@@ -1,0 +1,81 @@
+import { z } from "zod";
+
+/**
+ * Denge ve kural değerlerinin VARSAYILANLARI. Canlıda değerler `settings` tablosundan okunur
+ * (Değişmez kural 4). Kaynak: docs/GAME_DESIGN.md. Yeni bir sayı gerekiyorsa önce oraya bakılır;
+ * orada yoksa uydurulmaz, sorulur ve `TODO(design)` ile işaretlenir.
+ */
+export const SETTINGS = {
+  "engine.homeAdvantage": {
+    schema: z.number().min(0).max(0.1),
+    default: 0.015,
+    description: "Ev sahibi avantajı: başarı olasılıklarına eklenen sabit pay",
+  },
+  "engine.xgMultiplier": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 0.92,
+    description: "Genel xG çarpanı (maç başı gol dengesi)",
+  },
+  "league.matchdayCron": {
+    schema: z.string().min(9),
+    // GAME_DESIGN örneği: Salı ve Cuma 21:00. Açık soru: haftada 2 mi 3 mü?
+    default: "0 21 * * 2,5",
+    description: "Maç günü zamanlaması (cron)",
+  },
+  "league.timezone": {
+    schema: z.string(),
+    default: "Europe/Istanbul",
+    description: "Maç saatleri için saat dilimi",
+  },
+  "league.tacticLockMinutes": {
+    schema: z
+      .number()
+      .int()
+      .min(0)
+      .max(24 * 60),
+    default: 60,
+    description: "Taktik maçtan kaç dakika önce kilitlenir",
+  },
+  "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
+  "league.squadMax": {
+    schema: z.number().int(),
+    default: 25,
+    description: "A takım en fazla oyuncu",
+  },
+  "league.pafMax": { schema: z.number().int(), default: 15, description: "PAF en fazla oyuncu" },
+  "league.pafMaxAge": { schema: z.number().int(), default: 21, description: "PAF yaş sınırı" },
+  "economy.revenueShares": {
+    schema: z.object({ shared: z.number(), tickets: z.number(), performance: z.number() }),
+    default: { shared: 0.6, tickets: 0.25, performance: 0.15 },
+    description: "Gelir payları: ortak gelir, bilet, performans primi",
+  },
+  "economy.sellLevyRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.15,
+    description: "Oyuncu satışında lig ortak fonuna giden kesinti",
+  },
+  "generator.potentialMean": {
+    schema: z.number().min(30).max(90),
+    default: 60,
+    description: "Üretilen oyuncuların PO ortalaması",
+  },
+  "generator.potentialSd": {
+    schema: z.number().min(1).max(30),
+    default: 12.2,
+    description: "PO standart sapması (~%2'si 85 üstü)",
+  },
+  "potential.placeholderRangeWidth": {
+    schema: z.number().int().min(2).max(40),
+    // TODO(design): Faz 3/5'te hocanın "oyuncu tanıma" özelliğine bağlanacak (±4 … ±12).
+    default: 16,
+    description: "Geçici: potansiyel aralığının genişliği (hoca sistemi gelene kadar)",
+  },
+} as const satisfies Record<
+  string,
+  { schema: z.ZodTypeAny; default: unknown; description: string }
+>;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]["schema"]>;
+
+export const isSettingKey = (k: string): k is SettingKey => k in SETTINGS;

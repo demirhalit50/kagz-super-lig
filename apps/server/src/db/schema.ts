@@ -1,0 +1,320 @@
+import type {
+  Attributes,
+  MatchLineups,
+  MatchStats,
+  Position,
+  PositionFrame,
+  Tactic,
+} from "@kagz/shared";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  bigserial,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const id = () => uuid("id").primaryKey().defaultRandom();
+
+export const userRole = pgEnum("user_role", ["player", "admin"]);
+export const agingProfile = pgEnum("aging_profile", ["early", "normal", "late"]);
+export const personality = pgEnum("personality", [
+  "ambitious",
+  "lazy",
+  "professional",
+  "mediaDarling",
+]);
+export const fixtureStatus = pgEnum("fixture_status", [
+  "scheduled",
+  "locked",
+  "played",
+  "postponed",
+]);
+export const squadType = pgEnum("squad_type", ["first", "paf"]);
+export const facilityType = pgEnum("facility_type", ["stadium", "academy"]);
+export const auctionStatus = pgEnum("auction_status", ["scheduled", "open", "closed", "cancelled"]);
+
+// --- Kullanıcılar ve oturumlar ---
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  displayName: text("display_name").notNull(),
+  role: userRole("role").notNull().default("player"),
+  /** TODO(Faz 2): Admin girişi için TOTP iki faktörlü doğrulama. */
+  totpSecret: text("totp_secret"),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    /** Çerezdeki token'ın sha256 özeti. Token'ın kendisi saklanmaz. */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+// --- Kulüpler ve oyuncular ---
+
+export const clubs = pgTable("clubs", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  shortName: text("short_name").notNull(),
+  ownerUserId: uuid("owner_user_id")
+    .unique()
+    .references(() => users.id, { onDelete: "set null" }),
+  isBot: boolean("is_bot").notNull().default(true),
+  primaryColor: text("primary_color").notNull(),
+  secondaryColor: text("secondary_color").notNull(),
+  stadiumName: text("stadium_name").notNull(),
+  /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
+  budget: bigint("budget", { mode: "number" }).notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const players = pgTable(
+  "players",
+  {
+    id: id(),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    squad: squadType("squad").notNull().default("first"),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    age: integer("age").notNull(),
+    position: text("position").$type<Position>().notNull(),
+    shirtNumber: integer("shirt_number"),
+    attributes: jsonb("attributes").$type<Attributes>().notNull(),
+    currentAbility: integer("current_ability").notNull(),
+    personality: personality("personality").notNull(),
+    // --- GİZLİ DEĞERLER: asla API'ye çıkmaz (bkz. domain/players.ts) ---
+    potential: integer("potential").notNull(),
+    growthRate: real("growth_rate").notNull(),
+    agingProfile: agingProfile("aging_profile").notNull(),
+    /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
+    bigMomentsUsed: integer("big_moments_used").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("players_club_idx").on(t.clubId)],
+);
+
+export const playerHistory = pgTable(
+  "player_history",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    season: integer("season").notNull(),
+    week: integer("week").notNull(),
+    currentAbility: integer("current_ability").notNull(),
+    attributes: jsonb("attributes").$type<Attributes>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("player_history_player_idx").on(t.playerId, t.season, t.week)],
+);
+
+export const coaches = pgTable("coaches", {
+  id: id(),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  age: integer("age").notNull(),
+  /** Taktik bilgisi, hücum/savunma antrenmanı, kondisyoner, genç geliştirme, oyuncu tanıma (1–20). Faz 5. */
+  attributes: jsonb("attributes").$type<Record<string, number>>().notNull(),
+  salary: bigint("salary", { mode: "number" }).notNull().default(0),
+  contractUntilSeason: integer("contract_until_season"),
+  createdAt: createdAt(),
+});
+
+export const tactics = pgTable("tactics", {
+  clubId: uuid("club_id")
+    .primaryKey()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  tactic: jsonb("tactic").$type<Tactic>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// --- Fikstür ve maçlar ---
+
+export const fixtures = pgTable(
+  "fixtures",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    round: integer("round").notNull(),
+    homeClubId: uuid("home_club_id")
+      .notNull()
+      .references(() => clubs.id),
+    awayClubId: uuid("away_club_id")
+      .notNull()
+      .references(() => clubs.id),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    status: fixtureStatus("status").notNull().default("scheduled"),
+    /** GİZLİ (maç oynanana kadar). Commit-reveal: bkz. domain/commit-reveal.ts */
+    seed: text("seed").notNull(),
+    /** sha256(seed), maçtan önce herkese açık. */
+    seedHash: text("seed_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("fixtures_schedule_idx").on(t.status, t.scheduledAt),
+    uniqueIndex("fixtures_unique_pairing").on(t.season, t.round, t.homeClubId),
+  ],
+);
+
+export const matches = pgTable("matches", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  homeScore: integer("home_score").notNull(),
+  awayScore: integer("away_score").notNull(),
+  stats: jsonb("stats").$type<MatchStats>().notNull(),
+  lineups: jsonb("lineups").$type<MatchLineups>().notNull(),
+  /** Motora giren veri (yalnızca görünen özellikler). Seed ile birlikte maç yeniden oynatılabilir. */
+  engineInput: jsonb("engine_input").$type<Record<string, unknown>>().notNull(),
+  /** Saniyede 2 konum örneği. Faz 1'de boyut sorun olursa ayrı depolamaya taşınabilir. */
+  positions: jsonb("positions").$type<PositionFrame[]>().notNull(),
+  playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const matchEvents = pgTable(
+  "match_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    t: real("t").notNull(),
+    minute: integer("minute").notNull(),
+    type: text("type").notNull(),
+    side: text("side"),
+    playerId: text("player_id"),
+    targetPlayerId: text("target_player_id"),
+    zone: integer("zone"),
+    xg: real("xg"),
+    snapshot: jsonb("snapshot").$type<PositionFrame>().notNull(),
+  },
+  (t) => [uniqueIndex("match_events_fixture_seq").on(t.fixtureId, t.seq)],
+);
+
+// --- Transfer ve ekonomi (Faz 4) ---
+
+export const auctions = pgTable("auctions", {
+  id: id(),
+  window: text("window").notNull(),
+  playerId: uuid("player_id").references(() => players.id),
+  coachId: uuid("coach_id").references(() => coaches.id),
+  sellerClubId: uuid("seller_club_id").references(() => clubs.id),
+  basePrice: bigint("base_price", { mode: "number" }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  status: auctionStatus("status").notNull().default("scheduled"),
+  createdAt: createdAt(),
+});
+
+export const bids = pgTable(
+  "bids",
+  {
+    id: id(),
+    auctionId: uuid("auction_id")
+      .notNull()
+      .references(() => auctions.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("bids_auction_idx").on(t.auctionId, t.amount)],
+);
+
+export const budgetTransactions = pgTable(
+  "budget_transactions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id),
+    /** Pozitif gelir, negatif gider. */
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    kind: text("kind").notNull(),
+    description: text("description").notNull(),
+    reference: text("reference"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("budget_tx_club_idx").on(t.clubId, t.createdAt)],
+);
+
+export const facilities = pgTable(
+  "facilities",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    type: facilityType("type").notNull(),
+    level: integer("level").notNull().default(1),
+    upgradeCompletesAt: timestamp("upgrade_completes_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clubId, t.type] })],
+);
+
+export const news = pgTable("news", {
+  id: id(),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  clubId: uuid("club_id").references(() => clubs.id),
+  playerId: uuid("player_id").references(() => players.id),
+  createdAt: createdAt(),
+});
+
+// --- Ayarlar ve denetim ---
+
+/** Denge değerleri. Kod önce buraya bakar, yoksa settings/defaults.ts. */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+/**
+ * Append-only denetim kaydı. Migration'daki tetikleyici UPDATE/DELETE/TRUNCATE'i reddeder.
+ * Kullanıcı silinse bile kayıt kalsın diye yabancı anahtar yoktur; e-posta da saklanır.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    actorUserId: uuid("actor_user_id"),
+    actorEmail: text("actor_email"),
+    action: text("action").notNull(),
+    target: text("target"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [index("audit_log_created_idx").on(t.createdAt)],
+);

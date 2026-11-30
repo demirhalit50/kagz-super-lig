@@ -1,0 +1,61 @@
+import type { EnginePlayer } from "@kagz/engine";
+import { PlayerPublicSchema, type PlayerInternal, type PlayerPublic } from "@kagz/shared";
+import type { players } from "../db/schema";
+import { potentialRange } from "./potential";
+
+type PlayerRow = typeof players.$inferSelect;
+
+/** Veritabanı satırı → sunucu içi oyuncu (gizli değerler dahil). */
+export function rowToInternal(row: PlayerRow): PlayerInternal {
+  return {
+    id: row.id,
+    clubId: row.clubId,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    age: row.age,
+    position: row.position,
+    shirtNumber: row.shirtNumber,
+    attributes: row.attributes,
+    currentAbility: row.currentAbility,
+    personality: row.personality,
+    potential: row.potential,
+    growthRate: row.growthRate,
+    agingProfile: row.agingProfile,
+  };
+}
+
+/**
+ * Sunucu içi oyuncu → istemciye gidebilecek oyuncu. Gizli değerler (PO, GK, yaşlanma profili)
+ * burada düşer; PO yalnızca aralık olarak döner. Alanlar tek tek kopyalanır (spread YOK),
+ * böylece PlayerInternal'a eklenen yeni bir gizli alan yanlışlıkla sızmaz.
+ */
+export function toPublicPlayer(p: PlayerInternal, rangeWidth: number): PlayerPublic {
+  return PlayerPublicSchema.parse({
+    id: p.id,
+    clubId: p.clubId,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    age: p.age,
+    position: p.position,
+    shirtNumber: p.shirtNumber,
+    attributes: p.attributes,
+    currentAbility: p.currentAbility,
+    personality: p.personality,
+    potentialRange: potentialRange(
+      { playerId: p.id, potential: p.potential, currentAbility: p.currentAbility },
+      rangeWidth,
+    ),
+  });
+}
+
+/** Motor girdisi: yalnızca görünen değerler. */
+export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
+  return {
+    id: p.id,
+    name: `${p.firstName} ${p.lastName}`,
+    shirtNumber: p.shirtNumber,
+    position: p.position,
+    age: p.age,
+    attributes: p.attributes,
+  };
+}

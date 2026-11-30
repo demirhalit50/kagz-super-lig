@@ -1,0 +1,42 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { config as loadDotenv } from "dotenv";
+import { z } from "zod";
+
+// .env kök dizinde durur; pnpm --filter komutları paket dizininde çalışır.
+for (const candidate of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")]) {
+  if (existsSync(candidate)) {
+    loadDotenv({ path: candidate });
+    break;
+  }
+}
+
+const bool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().default(3000),
+  HOST: z.string().default("0.0.0.0"),
+  DATABASE_URL: z.string().url().default("postgres://kagz:kagz@localhost:5432/kagz"),
+  REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  SESSION_SECRET: z.string().min(16).default("dev-only-session-secret-change-me"),
+  WEB_ORIGIN: z.string().default("http://localhost:5173"),
+  ENABLE_SCHEDULER: bool.default("true"),
+  SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
+  SEED_ADMIN_PASSWORD: z.string().min(8).default("admin12345"),
+});
+
+export type AppConfig = z.infer<typeof EnvSchema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    console.error("Geçersiz ortam değişkenleri:", parsed.error.flatten().fieldErrors);
+    process.exit(1);
+  }
+  if (parsed.data.NODE_ENV === "production" && parsed.data.SESSION_SECRET.startsWith("dev-only")) {
+    console.error("Üretimde SESSION_SECRET ayarlanmalı.");
+    process.exit(1);
+  }
+  return parsed.data;
+}
