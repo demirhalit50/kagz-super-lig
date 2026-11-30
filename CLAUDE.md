@@ -71,7 +71,7 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 3. **Görev bitince:** Senkronizasyon C adımları uygulanır. PR açıklaması: ne, neden, nasıl test edildi, shared değişikliği var mı.
 4. **Kapsam dışına çıkılmaz.** Sonraki fazlardan bir şey gerekiyorsa uygulanmaz; ROADMAP'in **Notlar** bölümüne yazılır.
 5. **Kural uydurulmaz.** GAME_DESIGN.md ile çelişen ya da orada olmayan bir oyun kuralı veya sayı gerekiyorsa kullanıcıya sorulur. Geçici bir değer şart ise `settings` varsayılanı olarak eklenir, `TODO(design)` ile işaretlenir ve sorulur.
-6. **Frontend backend'i beklemez.** Henüz olmayan uçlar için önce `packages/shared` sözleşmesine şema eklenir (iki tarafın onayıyla), ardından `apps/web/src/mocks` içinde MSW mock'u yazılır.
+6. **Frontend backend'i beklemez.** Henüz olmayan uçlar için önce `packages/shared` sözleşmesine şema eklenir (diğer tarafa bilgi verilerek), ardından `apps/web/src/mocks` içinde MSW mock'u yazılır.
 7. **Ekleme yapmadan önce mevcut desenlere bak.** Yeni bir uç, sayfa, tablo ya da motor modülü eklemeden önce benzerini bul ve aynı yapıyı izle.
 
 ## Değişmez kurallar
