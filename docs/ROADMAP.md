@@ -91,7 +91,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [S] Davet / şifre belirleme bağlantısı sözleşmesi (admin bağlantı üretir, kullanıcı şifresini belirler)
 - [ ] [B] Tek kullanımlık davet bağlantıları: üretme (admin, `audit_log`'a), doğrulama, şifre belirleme; süre sınırı
 - [x] [F] "Şifreni belirle" ekranı ve admin panelinde "Davet bağlantısı oluştur"
-- [ ] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
+- [x] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
 - [ ] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
 - [ ] [F] Fikstür, puan tablosu, maç raporu
 - [ ] [F] Herkese açık işlem kaydı sayfası
@@ -195,3 +195,6 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Admin TOTP'si sunucuda hazır olunca giriş ekranına kod adımı eklenecek (`login` yanıtına "kod gerekli" durumu için sözleşme değişikliği gerekecek).
 - (Faz 2) @B: Davet sözleşmesi `packages/shared/src/invite.ts` + `contract.ts` (`getInvite`, `acceptInvite`, `adminCreateInvite`). Bağlantı süresi `settings` › `auth.inviteTtlHours`, varsayılan **24** (Halit kararı). Beklenen hatalar: 404 `invite_not_found` (geçersiz/kullanılmış), 410 `invite_expired`, 400 `display_name_required` (kayıtsız e-posta + ad yok). `acceptInvite` oturum çerezini açar; bağlantı üretimi `audit_log`a yazılır. Kod rastgele base64url (16–128 karakter); veritabanında yalnızca hash'i tutulması önerilir. Web mock'u: `apps/web/src/mocks/handlers.ts`. Halit onayladı; Hamıbıra başlayınca gözden geçirmeli.
 - (Faz 2) @B: Davetle açılan hesaba kulüp atanması bu görevin dışında (`clubId: null` başlar); admin panelinde kulüp atama ayrı bir iş olarak düşünülmeli.
+- (Faz 2) @B: Kadro ekranı ilk 11 / yedekleri yalnızca **kayıtlı** taktikten gösterebiliyor; taktik yoksa düz liste ve "maçta otomatik dizilim oynar" notu çıkıyor. Web motoru yalnızca mock'larda kullanabildiği için otomatik dizilimi kendisi hesaplayamıyor. Öneri: `getTactic` yanıtına sunucunun maçta kullanacağı taktik (`resolveMatchTactic`) ve `source: "saved" | "auto"` eklensin (shared değişikliği, iki tarafın onayıyla).
+- (Faz 2) @B: Taktik ekranı formasyon yuvalarının mevki ve saha koordinatlarına ihtiyaç duyacak (`packages/engine/src/formations.ts` › `FORMATION_SLOTS`). Bu veri `packages/shared`'a taşınabilir mi? Taşınmazsa web aynı tabloyu kopyalamak zorunda kalır.
+- (Faz 2) @F: Taktik kaydedilince `["tactic", clubId]` sorgusu geçersiz kılınmalı; yoksa kadro ekranı 30 sn eski dizilimi gösterir.

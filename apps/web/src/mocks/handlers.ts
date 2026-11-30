@@ -76,11 +76,12 @@ const invites = new Map<string, MockInvite>();
 export const DEMO_INVITE_TOKEN = "demo-davet-baglantisi-0001";
 export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
 
-/** Testler için (ve modül yüklenince): hesapları, davetleri ve oturumu başa döndürür. */
+/** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
 export function resetMockSession() {
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   invites.clear();
+  tactics.clear();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -193,7 +194,13 @@ export const handlers = [
     if (!club) return error(404, "not_found", "Kulüp bulunamadı");
     return { club, players: playersByClub.get(club.id) ?? [] };
   }),
-  handle(contract.getTactic, ({ params }) => ({ tactic: tactics.get(params.clubId!) ?? null })),
+  handle(contract.getTactic, ({ params }) => {
+    // Sunucudaki gibi: taktik yalnızca kulübün sahibine görünür (rakibin ilk 11'i gizli).
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün taktiğini görebilirsin");
+    }
+    return { tactic: tactics.get(params.clubId!) ?? null };
+  }),
   handle(contract.saveTactic, ({ params, body }) => {
     const parsed = contract.saveTactic.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz taktik");

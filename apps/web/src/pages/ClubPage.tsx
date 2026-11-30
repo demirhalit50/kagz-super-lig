@@ -1,20 +1,45 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { ROLE_LABELS, type PlayerPublic } from "@kagz/shared";
+import { useMemo } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
-import { SquadView } from "@/features/squad/SquadView";
-import { useClub, useClubs, useMe } from "@/hooks/queries";
+import { Badge } from "@/components/ui/badge";
+import {
+  BENCH_MAX,
+  groupSquad,
+  SQUAD_MAX,
+  SQUAD_MIN,
+  squadSizeStatus,
+  type SquadGroups,
+} from "@/features/squad/squad-groups";
+import { SquadView, type SquadSection } from "@/features/squad/SquadView";
+import { useClub, useClubs, useMe, useTactic } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
  * Kulübüm / kulüp detayı + kadro. `/club` kullanıcının kulübünü, `/clubs/:clubId` herhangi bir
- * kulübü gösterir. Giriş yapılmamışsa (Faz 2'de giriş ekranı gelecek) ilk kulüp gösterilir.
+ * kulübü gösterir. Kendi kulübünde kadro ilk 11 / yedekler / kadro dışı olarak gruplanır;
+ * başka kulübün taktiği gizli olduğu için orada düz liste gösterilir.
  */
 export function ClubPage() {
   const { clubId: paramId } = useParams();
   const navigate = useNavigate();
   const me = useMe();
   const clubs = useClubs();
-  const clubId = paramId ?? me.data?.user?.clubId ?? clubs.data?.[0]?.id;
+  const ownClubId = me.data?.user?.clubId ?? undefined;
+  const clubId = paramId ?? ownClubId ?? clubs.data?.[0]?.id;
+  const isOwn = !!clubId && clubId === ownClubId;
   const club = useClub(clubId);
+  const tactic = useTactic(isOwn ? clubId : undefined);
+
+  const players = club.data?.players;
+  const grouped = useMemo(() => {
+    if (!isOwn || !players || players.length < 11 || tactic.isPending || tactic.isError) {
+      return null;
+    }
+    return groupSquad(players, tactic.data.tactic?.tactic);
+  }, [isOwn, players, tactic.isPending, tactic.isError, tactic.data]);
+
+  const loading = club.isLoading || (!clubId && clubs.isLoading) || (isOwn && tactic.isLoading);
 
   return (
     <div>
@@ -39,7 +64,7 @@ export function ClubPage() {
         Kadro
       </PageTitle>
 
-      {club.isLoading || (!clubId && clubs.isLoading) ? (
+      {loading ? (
         <LoadingList />
       ) : club.error ? (
         <ErrorBox error={club.error} />
@@ -50,18 +75,110 @@ export function ClubPage() {
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>
               <p className="text-sm text-muted">
-                {club.data.club.ownerName ?? "Bot kulüp"} · {club.data.players.length} oyuncu · Ort.
-                MY{" "}
+                {club.data.club.ownerName ?? "Bot kulüp"} · Ort. MY{" "}
                 {Math.round(
                   club.data.players.reduce((s, p) => s + p.currentAbility, 0) /
                     Math.max(1, club.data.players.length),
                 )}
               </p>
             </div>
+            <SquadCount count={club.data.players.length} />
           </div>
-          <SquadView players={club.data.players} />
+
+          {isOwn && <SquadSizeWarning count={club.data.players.length} />}
+
+          {grouped ? (
+            <GroupedSquad players={club.data.players} grouped={grouped} />
+          ) : (
+            <>
+              {isOwn && tactic.isSuccess && <NoTacticNotice />}
+              <SquadView
+                players={club.data.players}
+                sheetFooter={isOwn ? <TacticLink /> : undefined}
+              />
+            </>
+          )}
         </>
       ) : null}
     </div>
+  );
+}
+
+function SquadCount({ count }: { count: number }) {
+  const status = squadSizeStatus(count);
+  return (
+    <Badge
+      variant={status === "ok" ? "outline" : "warning"}
+      className="ml-auto shrink-0 tabular-nums"
+      title={`Kadro en az ${SQUAD_MIN}, en fazla ${SQUAD_MAX} oyuncu`}
+    >
+      {count} / {SQUAD_MAX}
+    </Badge>
+  );
+}
+
+function SquadSizeWarning({ count }: { count: number }) {
+  const status = squadSizeStatus(count);
+  if (status === "ok") return null;
+  return (
+    <p
+      role="status"
+      className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+    >
+      {status === "short"
+        ? `Kadroda en az ${SQUAD_MIN} oyuncu olmalı, şu an ${count}. Açık artırmadan oyuncu almalısın.`
+        : `Kadro en fazla ${SQUAD_MAX} oyuncu olabilir, şu an ${count}.`}
+    </p>
+  );
+}
+
+function GroupedSquad({ players, grouped }: { players: PlayerPublic[]; grouped: SquadGroups }) {
+  const notes: Record<string, string> = {};
+  for (const s of grouped.starters) {
+    notes[s.player.id] = ROLE_LABELS[s.role];
+  }
+  for (const p of grouped.bench) notes[p.id] = "Yedek";
+
+  const sections: SquadSection[] = [
+    {
+      key: "starters",
+      title: "İlk 11",
+      meta: grouped.formation,
+      players: grouped.starters.map((s) => s.player),
+    },
+    {
+      key: "bench",
+      title: "Yedekler",
+      meta: `${grouped.bench.length} / ${BENCH_MAX}`,
+      players: grouped.bench,
+    },
+    { key: "reserves", title: "Kadro dışı", players: grouped.reserves },
+  ];
+
+  return (
+    <SquadView players={players} sections={sections} notes={notes} sheetFooter={<TacticLink />} />
+  );
+}
+
+function TacticLink() {
+  return (
+    <Link
+      to="/tactic"
+      className="flex min-h-11 items-center justify-center rounded-md border border-border text-sm hover:bg-surface-2"
+    >
+      Taktikte değiştir
+    </Link>
+  );
+}
+
+function NoTacticNotice() {
+  return (
+    <p className="mb-4 rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
+      Henüz taktik kaydetmedin; maçta otomatik dizilim oynar. İlk 11'ini ve yedeklerini{" "}
+      <Link to="/tactic" className="text-home underline">
+        Taktik
+      </Link>{" "}
+      ekranından seçebilirsin.
+    </p>
   );
 }

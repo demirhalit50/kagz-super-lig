@@ -3,11 +3,26 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, keyAttributes } from "./player-utils";
 
-/** Mobil kadro kartı (390 px için tasarlandı). */
-export function PlayerCard({ player }: { player: PlayerPublic }) {
+/**
+ * Mobil kadro kartı (390 px için tasarlandı). `onOpen` verilirse kartın tamamı dokunulabilir
+ * olur (isimdeki düğme kartı kaplar) ve oyuncu kartı penceresini açar.
+ */
+export function PlayerCard({
+  player,
+  note,
+  onOpen,
+}: {
+  player: PlayerPublic;
+  /** İlk 11'deki görev vb. kısa not (ör. "SF · Fırsatçı golcü"). */
+  note?: string;
+  onOpen?: () => void;
+}) {
   return (
     <article
-      className="flex gap-3 rounded-lg border border-border bg-surface p-3"
+      className={cn(
+        "relative flex gap-3 rounded-lg border border-border bg-surface p-3",
+        onOpen && "has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-home",
+      )}
       aria-label={fullName(player)}
     >
       <div className="flex w-11 shrink-0 flex-col items-center gap-1">
@@ -19,11 +34,24 @@ export function PlayerCard({ player }: { player: PlayerPublic }) {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="truncate font-sans text-sm font-semibold">{fullName(player)}</h3>
+          <h3 className="truncate font-sans text-sm font-semibold">
+            {onOpen ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                className="text-left outline-none after:absolute after:inset-0 after:rounded-lg"
+              >
+                {fullName(player)}
+              </button>
+            ) : (
+              fullName(player)
+            )}
+          </h3>
           <span className="font-display text-lg font-bold tabular-nums" title="Mevcut yetenek">
             {player.currentAbility}
           </span>
         </div>
+        {note && <p className="mt-0.5 truncate text-xs text-home">{note}</p>}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           <span>{player.age} yaş</span>
           <span>{PERSONALITY_LABELS[player.personality]}</span>
