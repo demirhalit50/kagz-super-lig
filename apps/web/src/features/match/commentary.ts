@@ -2,12 +2,14 @@ import type { MatchEvent } from "@kagz/shared";
 
 /**
  * Olaydan kısa Türkçe anlatım metni. Faz 6'da yapay zeka spikerle değişecek.
- * Rutin olaylar (pas, dribling) akışa yazılmaz; null döner.
+ * Rutin olaylar (pas, dribling) akışa yazılmaz; null döner. `prev` bir önceki olaydır: kendi
+ * kalesine golde `ownGoal`un ardından gelen `goal` olayı ayrı anlatılır.
  */
 export function describeEvent(
   e: MatchEvent,
   name: (playerId: string | null) => string,
   team: (side: MatchEvent["side"]) => string,
+  prev?: MatchEvent | null,
 ): string | null {
   const p = name(e.playerId);
   const target = name(e.targetPlayerId);
@@ -19,7 +21,21 @@ export function describeEvent(
     case "fullTime":
       return "Maç sona erdi.";
     case "goal":
-      return `GOOOL! ${p} topu ağlara gönderdi! (${team(e.side)})`;
+      return prev?.type === "ownGoal"
+        ? `GOL! Kendi kalesine gol, skor ${team(e.side)} lehine değişti.`
+        : `GOOOL! ${p} topu ağlara gönderdi! (${team(e.side)})`;
+    case "yellowCard":
+      return `${p} sarı kart gördü.`;
+    case "redCard":
+      return `KIRMIZI KART! ${p} oyundan atıldı, ${team(e.side)} eksik kaldı.`;
+    case "injury":
+      return `${p} sakatlandı, yerde tedavi görüyor.`;
+    case "penalty":
+      return `PENALTI! ${team(e.side)} penaltı kazandı, topun başında ${p}.`;
+    case "ownGoal":
+      return `Talihsiz an! ${p} topu kendi ağlarına gönderdi.`;
+    case "keeperError":
+      return `Kaleci ${p} büyük bir hata yaptı!`;
     case "shot":
       return `${p} şutunu çekiyor… (xG ${(e.xg ?? 0).toFixed(2)})`;
     case "save":

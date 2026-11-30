@@ -47,6 +47,7 @@ export function MatchReport({ match, homeName, awayName }: Props) {
                   .map((g, i) => (
                     <span key={i} className="truncate">
                       <span className="tabular-nums text-muted">{g.minute}'</span> {g.name}
+                      {g.ownGoal && <span className="text-muted"> (k.k.)</span>}
                     </span>
                   ))}
               </li>
