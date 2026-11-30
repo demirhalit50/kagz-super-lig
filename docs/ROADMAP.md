@@ -10,6 +10,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - "Sıradaki görevimi yap" → kullanıcının alanındaki ilk işaretlenmemiş kutu seçilir (bkz. [`CLAUDE.md`](../CLAUDE.md)).
 - Görev bitince kutu `- [x]` yapılır, gerekiyorsa altına kısa bir not düşülür.
 - Bir görev sırasında sonraki fazdan bir ihtiyaç çıkarsa **Notlar** bölümüne yazılır, uygulanmaz.
+- Her iş güncel `origin/main`'den açılan bir branch'te yapılır ve PR ile girer; kutu aynı PR'da işaretlenir (bkz. `CLAUDE.md` > Senkronizasyon).
+- Büyüyen bir görev alt maddelere bölünebilir. Diğer tarafı bekleyen ya da etkileyen konular **Notlar**'a `@F:` / `@B:` önekiyle yazılır. Faz kapsamı ve "Bitti sayılır" ölçütleri yalnızca kullanıcı onayıyla değişir.
 
 ---
 

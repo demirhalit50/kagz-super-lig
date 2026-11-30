@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/session-sync.mjs",
+            "timeout": 60,
+            "statusMessage": "GitHub ile senkronize ediliyor..."
+          }
+        ]
+      }
+    ]
+  }
+}
