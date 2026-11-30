@@ -1,5 +1,5 @@
-import { ROLE_LABELS, TRAINING_FOCUS_LABELS, type PlayerPublic } from "@kagz/shared";
-import { ChevronRight, ClipboardList, Dumbbell, Wallet } from "lucide-react";
+import { ROLE_LABELS, TRAINING_FOCUS_LABELS, YOUTH_MAX_AGE, type PlayerPublic } from "@kagz/shared";
+import { ChevronRight, ClipboardList, Dumbbell, Sprout, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -19,8 +19,10 @@ import {
   useClubFinance,
   useClubs,
   useMe,
+  useMoveSquadPlayer,
   useTactic,
   useTraining,
+  useYouthSquad,
 } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
@@ -97,21 +99,33 @@ export function ClubPage() {
 
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
           {isOwn && (
-            <div className="mb-4 grid gap-2 sm:grid-cols-3">
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
               <TrainingLink clubId={clubId} />
               <CoachLink clubId={clubId} />
+              <YouthLink clubId={clubId} />
               <FinanceLink clubId={clubId} />
+            </div>
+          )}
+          {!isOwn && (
+            <div className="mb-4">
+              <YouthLink clubId={club.data.club.id} />
             </div>
           )}
 
           {grouped ? (
-            <GroupedSquad players={club.data.players} grouped={grouped} />
+            <GroupedSquad
+              clubId={club.data.club.id}
+              players={club.data.players}
+              grouped={grouped}
+            />
           ) : (
             <>
               {isOwn && tactic.isSuccess && <NoTacticNotice />}
               <SquadView
                 players={club.data.players}
-                sheetFooter={isOwn ? <TacticLink /> : undefined}
+                sheetFooter={
+                  isOwn ? (p) => <OwnPlayerFooter clubId={clubId} player={p} /> : undefined
+                }
               />
             </>
           )}
@@ -149,7 +163,15 @@ function SquadSizeWarning({ count }: { count: number }) {
   );
 }
 
-function GroupedSquad({ players, grouped }: { players: PlayerPublic[]; grouped: SquadGroups }) {
+function GroupedSquad({
+  clubId,
+  players,
+  grouped,
+}: {
+  clubId: string;
+  players: PlayerPublic[];
+  grouped: SquadGroups;
+}) {
   const notes: Record<string, string> = {};
   for (const s of grouped.starters) {
     notes[s.player.id] = ROLE_LABELS[s.role];
@@ -173,7 +195,12 @@ function GroupedSquad({ players, grouped }: { players: PlayerPublic[]; grouped: 
   ];
 
   return (
-    <SquadView players={players} sections={sections} notes={notes} sheetFooter={<TacticLink />} />
+    <SquadView
+      players={players}
+      sections={sections}
+      notes={notes}
+      sheetFooter={(p) => <OwnPlayerFooter clubId={clubId} player={p} />}
+    />
   );
 }
 
@@ -257,5 +284,59 @@ function CoachLink({ clubId }: { clubId: string }) {
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>
+  );
+}
+
+/** PAF takımına kısa yol (her kulüpte; PAF kadroları herkese açık). */
+function YouthLink({ clubId }: { clubId: string }) {
+  const youth = useYouthSquad(clubId);
+  return (
+    <Link
+      to={`/clubs/${clubId}/youth`}
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Sprout className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">
+        PAF takım
+        {youth.data && (
+          <span className="ml-2 font-semibold tabular-nums">
+            {youth.data.players.length} oyuncu
+          </span>
+        )}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Kendi oyuncunun kartının altı: taktik bağlantısı ve (21 yaş ve altıysa) PAF'a gönder. */
+function OwnPlayerFooter({ clubId, player }: { clubId: string; player: PlayerPublic }) {
+  const move = useMoveSquadPlayer();
+  return (
+    <div className="flex flex-col gap-2">
+      <TacticLink />
+      {player.age <= YOUTH_MAX_AGE &&
+        (move.isSuccess ? (
+          <p role="status" className="text-center text-sm text-success">
+            PAF'a gönderildi.
+          </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={move.isPending}
+              onClick={() => move.mutate({ clubId, playerId: player.id, to: "youth" })}
+              className="flex min-h-11 items-center justify-center rounded-md border border-border text-sm hover:bg-surface-2 disabled:opacity-50"
+            >
+              PAF'a gönder
+            </button>
+            {move.error && (
+              <p role="alert" className="text-center text-sm text-danger">
+                {move.error.message}
+              </p>
+            )}
+          </>
+        ))}
+    </div>
   );
 }

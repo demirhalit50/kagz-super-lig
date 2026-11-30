@@ -315,3 +315,61 @@ export function usePlaceCoachBid() {
     onError: () => void qc.invalidateQueries({ queryKey: COACH_AUCTION_KEY }),
   });
 }
+
+/** PAF kadrosu (maç kadrosu ve kararlar yalnızca kendi kulübünde dolu gelir). */
+export const useYouthSquad = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["youth", clubId],
+    queryFn: () => api.getYouthSquad({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+export const useYouthLeague = () =>
+  useQuery({ queryKey: ["youth-league"], queryFn: () => api.getYouthLeague() });
+
+type YouthSquadData = Awaited<ReturnType<typeof api.getYouthSquad>>;
+
+/** PAF yazma işlemleri: yanıt güncel PAF kadrosudur, önbelleğe hemen yazılır. */
+function useYouthWrite<V>(fn: (v: V) => Promise<YouthSquadData>, alsoClub = false) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (squad) => {
+      qc.setQueryData(["youth", squad.clubId], squad);
+      if (alsoClub) {
+        void qc.invalidateQueries({ queryKey: ["club", squad.clubId] });
+        void qc.invalidateQueries({ queryKey: ["finance"] });
+      }
+    },
+  });
+}
+
+export const useSaveYouthLineup = () =>
+  useYouthWrite(
+    (v: { clubId: string; lineup: Parameters<typeof api.saveYouthLineup>[0]["body"]["lineup"] }) =>
+      api.saveYouthLineup({ params: { clubId: v.clubId }, body: { lineup: v.lineup } }),
+  );
+
+/** A takıma al / PAF'a gönder; A takım kadrosu da yenilenir. */
+export const useMoveSquadPlayer = () =>
+  useYouthWrite(
+    (v: { clubId: string; playerId: string; to: "first" | "youth" }) =>
+      api.moveSquadPlayer({
+        params: { clubId: v.clubId, playerId: v.playerId },
+        body: { to: v.to },
+      }),
+    true,
+  );
+
+export const useSaveAgeOutDecision = () =>
+  useYouthWrite(
+    (v: {
+      clubId: string;
+      playerId: string;
+      decision: Parameters<typeof api.saveAgeOutDecision>[0]["body"]["decision"];
+    }) =>
+      api.saveAgeOutDecision({
+        params: { clubId: v.clubId, playerId: v.playerId },
+        body: { decision: v.decision },
+      }),
+  );

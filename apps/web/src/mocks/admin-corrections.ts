@@ -11,6 +11,7 @@ import type {
   PlayerPublic,
 } from "@kagz/shared";
 import { clubs, freeAgents, playersByClub } from "./data";
+import { findYouthPlayer } from "./youth";
 
 type Flat = Record<string, unknown>;
 
@@ -22,7 +23,7 @@ export function findPlayer(id: string): PlayerPublic | undefined {
     const p = list.find((x) => x.id === id);
     if (p) return p;
   }
-  return freeAgents.find((x) => x.id === id);
+  return freeAgents.find((x) => x.id === id) ?? findYouthPlayer(id);
 }
 
 const listOf = (clubId: string | null) =>

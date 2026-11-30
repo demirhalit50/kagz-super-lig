@@ -37,6 +37,7 @@ import {
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
 import { liveHandlers, resetLiveRooms } from "./live";
 
@@ -200,6 +201,7 @@ export function resetMockSession() {
   seedAudit();
   resetPlayers();
   resetExtraTransactions();
+  resetYouth();
   resetAuction();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
@@ -341,6 +343,41 @@ export const handlers = [
     scheduleRival(r.lot.id);
     return { lot: r.lot, finance: r.finance };
   }),
+  // PAF: kadro ve lig herkese açık; maç kadrosu, taşıma ve kararlar yalnızca sahibine.
+  handle(contract.getYouthSquad, ({ params }) => {
+    if (!clubs.some((c) => c.id === params.clubId)) {
+      return error(404, "not_found", "Kulüp bulunamadı");
+    }
+    return youthSquad(params.clubId!, session.user()?.clubId === params.clubId);
+  }),
+  handle(contract.saveYouthLineup, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi PAF kadronu seçebilirsin");
+    }
+    const parsed = contract.saveYouthLineup.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_lineup", "11 oyuncu ve en fazla 7 yedek seç");
+    const r = saveLineup(params.clubId!, parsed.data.lineup);
+    return r.ok ? r.squad : error(r.status, r.code, r.message);
+  }),
+  handle(contract.moveSquadPlayer, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunu taşıyabilirsin");
+    }
+    const parsed = contract.moveSquadPlayer.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz hedef");
+    const r = movePlayer(params.clubId!, params.playerId!, parsed.data.to);
+    return r.ok ? r.squad : error(r.status, r.code, r.message);
+  }),
+  handle(contract.saveAgeOutDecision, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncun için karar verebilirsin");
+    }
+    const parsed = contract.saveAgeOutDecision.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz karar");
+    const r = saveDecision(params.clubId!, params.playerId!, parsed.data.decision);
+    return r.ok ? r.squad : error(r.status, r.code, r.message);
+  }),
+  handle(contract.getYouthLeague, () => youthLeague()),
   // Teknik direktör: hocalar herkese açık; maaş, sözleşme ve kovma yalnızca sahibine.
   handle(contract.listCoaches, () => coachesPublic()),
   handle(contract.getClubCoach, ({ params }) => {
