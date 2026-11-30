@@ -24,7 +24,7 @@ import {
   replayFixture,
   resetPlayers,
 } from "./data";
-import { updatePlayer } from "./admin-players";
+import { updateClub, updatePlayer } from "./admin-corrections";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -463,6 +463,18 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.player;
+  }),
+  handle(contract.adminUpdateClub, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminUpdateClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Değerler ya da gerekçe geçersiz");
+    const r = updateClub(params.clubId!, parsed.data.changes);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(session.user(), "club.update", r.club.id, r.before, {
+      ...r.after,
+      reason: parsed.data.reason,
+    });
+    return r.club;
   }),
 
   ...liveHandlers(() => session.user()),

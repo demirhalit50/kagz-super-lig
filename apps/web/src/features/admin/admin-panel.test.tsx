@@ -213,3 +213,52 @@ describe("süper admin oyuncu düzeltmesi", () => {
     expect(await lastAudit()).toMatchObject({ action: "player.update", after: { age: 30 } });
   });
 });
+
+describe("süper admin kulüp düzeltmesi", () => {
+  it("değişen alanlar kayda düşer; aynı ad 409, değişiklik yoksa 400", async () => {
+    const res = await api.adminUpdateClub({
+      params: { clubId: "club-1" },
+      body: { changes: { stadiumName: "Yeni Arena" }, reason: "stadyum adı yanlış" },
+    });
+    expect(res.stadiumName).toBe("Yeni Arena");
+    expect(await lastAudit()).toMatchObject({
+      action: "club.update",
+      target: "club-1",
+      before: { stadiumName: "Boğaziçi Arena" },
+      after: { stadiumName: "Yeni Arena", reason: "stadyum adı yanlış" },
+    });
+    await expect(
+      api.adminUpdateClub({
+        params: { clubId: "club-1" },
+        body: { changes: { shortName: "ege" }, reason: "kısaltma deneme" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "club_name_taken" });
+    await expect(
+      api.adminUpdateClub({
+        params: { clubId: "club-1" },
+        body: { changes: { stadiumName: "Yeni Arena" }, reason: "aynı değer" },
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "no_changes" });
+  });
+
+  it("ekranda: seçili kulübün adını düzeltir", async () => {
+    renderAdmin("/admin?tab=players");
+    const open = await screen.findByRole("button", { name: "Kulübü düzenle" });
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Kulübü düzelt" });
+    fireEvent.change(within(dialog).getByLabelText("Kulüp adı"), {
+      target: { value: "Boğaziçi Martıları SK" },
+    });
+    expect(within(dialog).getByText(/1 alan değişecek/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), {
+      target: { value: "resmi ad eksik" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await lastAudit()).toMatchObject({
+      action: "club.update",
+      after: { name: "Boğaziçi Martıları SK" },
+    });
+  });
+});

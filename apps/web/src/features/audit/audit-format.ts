@@ -18,6 +18,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "invite.create": "Davet bağlantısı üretildi",
   "secret.view": "Gizli değerler görüntülendi",
   "player.update": "Oyuncu verisi düzeltildi",
+  "club.update": "Kulüp verisi düzeltildi",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -41,6 +42,11 @@ const FIELD_LABELS: Record<string, string> = {
   position: "Mevki",
   shirtNumber: "Forma no",
   club: "Kulüp",
+  name: "Ad",
+  shortName: "Kısaltma",
+  primaryColor: "Ana renk",
+  secondaryColor: "İkinci renk",
+  stadiumName: "Stadyum",
   personality: "Karakter",
   currentAbility: "MY",
   ...ATTRIBUTE_LABELS,

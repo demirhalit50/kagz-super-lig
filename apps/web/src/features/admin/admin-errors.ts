@@ -7,6 +7,7 @@ const MESSAGES: Record<string, string> = {
   invalid_value: "Bu değer bu ayar için geçersiz.",
   forbidden: "Bu işlem için yönetici olmalısın.",
   no_changes: "Hiçbir alan değişmedi.",
+  club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
 };
 

@@ -160,9 +160,11 @@ export const playersByClub = new Map<string, PlayerPublic[]>(
 /** Kulüpsüz oyuncular (süper admin düzeltmesiyle serbest bırakılanlar). */
 export const freeAgents: PlayerPublic[] = [];
 const initialPlayers = structuredClone([...playersByClub]);
+const initialClubs = structuredClone(clubs);
 
-/** Testler için: oyuncuları ilk hâline döndürür. */
+/** Testler için: oyuncuları ve kulüp verisini ilk hâline döndürür. */
 export function resetPlayers() {
+  clubs.splice(0, clubs.length, ...structuredClone(initialClubs));
   playersByClub.clear();
   for (const [id, list] of structuredClone(initialPlayers)) playersByClub.set(id, list);
   freeAgents.length = 0;
