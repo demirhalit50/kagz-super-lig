@@ -1,20 +1,23 @@
+import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { z } from "zod";
 
 /**
  * Denge ve kural değerlerinin VARSAYILANLARI. Canlıda değerler `settings` tablosundan okunur
  * (Değişmez kural 4). Kaynak: docs/GAME_DESIGN.md. Yeni bir sayı gerekiyorsa önce oraya bakılır;
  * orada yoksa uydurulmaz, sorulur ve `TODO(design)` ile işaretlenir.
+ *
+ * Motor ayarlarının varsayılanı motorun kendisinden gelir: model değişince ikisi ayrışmasın.
  */
 export const SETTINGS = {
   "engine.homeAdvantage": {
     schema: z.number().min(0).max(0.1),
-    default: 0.015,
-    description: "Ev sahibi avantajı: başarı olasılıklarına eklenen sabit pay",
+    default: DEFAULT_ENGINE_CONFIG.homeAdvantage,
+    description: "Ev sahibi avantajı: ev sahibinin başarı oranlarına çarpan olarak eklenen pay",
   },
   "engine.xgMultiplier": {
     schema: z.number().min(0.5).max(1.5),
-    default: 0.92,
-    description: "Genel xG çarpanı (maç başı gol dengesi)",
+    default: DEFAULT_ENGINE_CONFIG.xgMultiplier,
+    description: "Genel xG çarpanı (maç başı gol dengesi, 1 = etkisiz)",
   },
   "league.matchdayCron": {
     schema: z.string().min(9),

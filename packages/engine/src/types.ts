@@ -32,9 +32,12 @@ export interface EngineTeam {
  * Motor yalnızca varsayılanları bilir.
  */
 export interface EngineConfig {
-  /** Ev sahibi başarı olasılıklarına eklenen sabit pay (ör. 0,015 = +1,5 puan). */
+  /**
+   * Ev sahibi avantajı. Topa sahip takımın başarı oranları ev sahibi hücumda (1 + 4·değer),
+   * deplasman hücumda (1 − 4·değer) ile çarpılır. 0,015 ≈ %50'lik bir olasılıkta ±1,5 puan.
+   */
   homeAdvantage: number;
-  /** Tüm şutların xG'sine uygulanan genel çarpan (denge ayarı). */
+  /** Tüm şutların xG'sine (oran olarak) uygulanan genel çarpan; maç başı gol dengesi. 1 = etkisiz. */
   xgMultiplier: number;
   /** Maç süresi (saniye). */
   matchLengthSeconds: number;
@@ -49,14 +52,25 @@ export interface EngineConfig {
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   homeAdvantage: 0.015,
-  xgMultiplier: 0.92,
+  xgMultiplier: 1,
   matchLengthSeconds: 90 * 60,
   frameIntervalSeconds: 0.5,
   recordFrames: true,
 };
 
+/**
+ * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
+ * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
+ */
+export const ENGINE_VERSION = "0.1.0";
+
 export interface MatchResult {
-  meta: { home: EngineTeam["meta"] | null; away: EngineTeam["meta"] | null; seed: string };
+  meta: {
+    home: EngineTeam["meta"] | null;
+    away: EngineTeam["meta"] | null;
+    seed: string;
+    engineVersion: string;
+  };
   score: Score;
   stats: MatchStats;
   lineups: MatchLineups;

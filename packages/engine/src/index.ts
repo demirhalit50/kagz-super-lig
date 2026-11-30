@@ -16,6 +16,7 @@ export {
 export { autoPickTactic, positionPenalty } from "./lineup";
 export {
   DEFAULT_ENGINE_CONFIG,
+  ENGINE_VERSION,
   type EngineConfig,
   type EnginePlayer,
   type EngineTeam,
