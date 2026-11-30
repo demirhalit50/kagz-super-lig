@@ -1,0 +1,433 @@
+import {
+  AGE_OUT_DECISION_LABELS,
+  AGE_OUT_DECISIONS,
+  POSITION_LABELS,
+  YOUTH_BENCH_MAX,
+  YOUTH_SQUAD_MAX,
+  YOUTH_STARTERS,
+  type AgeOutDecision,
+  type YouthLeague,
+  type YouthLineup,
+  type YouthPlayer,
+  type YouthSquad,
+} from "@kagz/shared";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { fieldClass } from "@/features/admin/ActionSheet";
+import {
+  useClubs,
+  useMe,
+  useMoveSquadPlayer,
+  useSaveAgeOutDecision,
+  useSaveYouthLineup,
+  useYouthLeague,
+  useYouthSquad,
+} from "@/hooks/queries";
+import { cn } from "@/lib/utils";
+import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+
+type Role = "starter" | "bench" | "none";
+const ROLE_OPTIONS: { value: Role; label: string }[] = [
+  { value: "starter", label: "İlk 11" },
+  { value: "bench", label: "Yedek" },
+  { value: "none", label: "Kadro dışı" },
+];
+
+const byAbility = (a: YouthPlayer, b: YouthPlayer) =>
+  b.player.currentAbility - a.player.currentAbility;
+
+/** Kayıtlı seçim; yoksa otomatik öneri (MY sırasıyla ilk 11 ve 7 yedek, sunucu da benzer seçer). */
+function rolesOf(l: YouthLineup | null, players: YouthPlayer[]): Record<string, Role> {
+  const lineup = l ?? {
+    starters: [...players]
+      .sort(byAbility)
+      .slice(0, YOUTH_STARTERS)
+      .map((y) => y.player.id),
+    bench: [...players]
+      .sort(byAbility)
+      .slice(YOUTH_STARTERS, YOUTH_STARTERS + YOUTH_BENCH_MAX)
+      .map((y) => y.player.id),
+  };
+  return Object.fromEntries([
+    ...lineup.starters.map((id) => [id, "starter" as const]),
+    ...lineup.bench.map((id) => [id, "bench" as const]),
+  ]);
+}
+
+/**
+ * PAF takım (GAME_DESIGN > PAF takım ve altyapı). Kadro herkese açık; kendi kulübünde maç kadrosu
+ * (11 + 7, seçilmezse otomatik), A takıma alma ve sezon sonu 21 yaş kararları. Altta PAF ligi.
+ */
+export function YouthPage() {
+  const { clubId: paramId } = useParams();
+  const me = useMe();
+  const ownClubId = me.data?.user?.clubId ?? undefined;
+  const clubId = paramId ?? ownClubId;
+  const isOwn = !!clubId && clubId === ownClubId;
+  const squad = useYouthSquad(clubId);
+  const clubs = useClubs();
+  const clubName = clubs.data?.find((c) => c.id === clubId)?.name;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>{isOwn || !clubName ? "PAF takım" : `${clubName} · PAF`}</PageTitle>
+      {!clubId ? (
+        <Placeholder phase="Kulübün yok">
+          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
+        </Placeholder>
+      ) : squad.isLoading ? (
+        <LoadingList rows={5} />
+      ) : squad.error || !squad.data ? (
+        <ErrorBox error={squad.error} />
+      ) : (
+        <>
+          <p className="-mt-2 text-sm text-muted">
+            {squad.data.players.length} / {YOUTH_SQUAD_MAX} oyuncu · 21 yaş ve altı
+          </p>
+          {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
+        </>
+      )}
+      <YouthLeagueCard league={useYouthLeague()} ownClubId={clubId} />
+    </div>
+  );
+}
+
+function PlayerLine({ y }: { y: YouthPlayer }) {
+  const p = y.player;
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <Link
+        to={`/players/${p.id}`}
+        className="truncate font-medium underline-offset-2 hover:underline"
+      >
+        {p.firstName} {p.lastName}
+      </Link>
+      <span className="text-xs text-muted tabular-nums">
+        {POSITION_LABELS[p.position]} · {p.age} yaş · MY {p.currentAbility} · PO{" "}
+        {p.potentialRange.min}–{p.potentialRange.max}
+      </span>
+      {(y.isNew || y.agesOut || y.movedThisWeek) && (
+        <span className="mt-1 flex flex-wrap gap-1">
+          {y.isNew && <Badge className="bg-success/15 text-success">Yeni</Badge>}
+          {y.agesOut && <Badge variant="outline">Sezon sonu 21+</Badge>}
+          {y.movedThisWeek && <Badge variant="outline">Bu hafta taşındı</Badge>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function YouthList({ players }: { players: YouthPlayer[] }) {
+  if (players.length === 0) return <p className="text-sm text-muted">PAF kadrosu boş.</p>;
+  return (
+    <Card>
+      <CardContent className="pt-4">
+        <ul className="flex flex-col" aria-label="PAF kadrosu">
+          {[...players].sort(byAbility).map((y) => (
+            <li
+              key={y.player.id}
+              className="flex border-b border-border/50 py-2 text-sm last:border-0"
+            >
+              <PlayerLine y={y} />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function OwnYouth({ squad }: { squad: YouthSquad }) {
+  const save = useSaveYouthLineup();
+  const move = useMoveSquadPlayer();
+  const [roles, setRoles] = useState<Record<string, Role>>(() =>
+    rolesOf(squad.lineup, squad.players),
+  );
+  const [dirty, setDirty] = useState(false);
+  // Sunucudaki kadro değişince (ör. oyuncu taşındı) kaydedilmemiş değişiklik yoksa eşitle.
+  useEffect(() => {
+    if (!dirty) setRoles(rolesOf(squad.lineup, squad.players));
+  }, [squad.lineup, squad.players, dirty]);
+
+  const ids = new Set(squad.players.map((y) => y.player.id));
+  const pick = (r: Role) => Object.keys(roles).filter((id) => roles[id] === r && ids.has(id));
+  const starters = pick("starter");
+  const bench = pick("bench");
+  const valid = starters.length === YOUTH_STARTERS && bench.length <= YOUTH_BENCH_MAX;
+  const auto = squad.lineup === null;
+
+  const setRole = (id: string, r: Role) => {
+    setRoles((m) => ({ ...m, [id]: r }));
+    setDirty(true);
+    save.reset();
+  };
+  const submit = (lineup: YouthLineup | null) =>
+    save.mutate(
+      { clubId: squad.clubId, lineup },
+      {
+        onSuccess: (s) => {
+          setRoles(rolesOf(s.lineup, s.players));
+          setDirty(false);
+        },
+      },
+    );
+
+  const agingOut = squad.players.filter((y) => y.agesOut);
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Maç kadrosu</CardTitle>
+          <p className="text-sm text-muted">
+            {auto && !dirty
+              ? "Şu an otomatik: sunucu her maçta en iyi 11'i ve yedekleri seçer (aşağıdaki öneri gibi). Değiştirip kaydedersen senin seçimin geçerli olur."
+              : "Kendi seçimin. PAF taktiğini sistem kurar; sen yalnızca oyuncuları seçersin."}
+          </p>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {move.error && (
+            <p role="alert" className="text-sm text-danger">
+              {move.error.message}
+            </p>
+          )}
+          <ul className="flex flex-col" aria-label="PAF kadrosu">
+            {[...squad.players].sort(byAbility).map((y) => {
+              const id = y.player.id;
+              const name = `${y.player.firstName} ${y.player.lastName}`;
+              return (
+                <li
+                  key={id}
+                  className="flex flex-col gap-2 border-b border-border/50 py-2 text-sm last:border-0"
+                >
+                  <PlayerLine y={y} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <label>
+                      <span className="sr-only">{name} rolü</span>
+                      <select
+                        className={cn(fieldClass, "h-11")}
+                        value={roles[id] ?? "none"}
+                        onChange={(e) => setRole(id, e.target.value as Role)}
+                      >
+                        {ROLE_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button
+                      variant="outline"
+                      className="h-11"
+                      aria-label={`${name}: A takıma al`}
+                      disabled={y.movedThisWeek || move.isPending}
+                      onClick={() => {
+                        save.reset();
+                        move.mutate({ clubId: squad.clubId, playerId: id, to: "first" });
+                      }}
+                    >
+                      A takıma al
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -mx-4 flex flex-col gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-0">
+            <p
+              className={cn("text-sm tabular-nums", valid ? "text-muted" : "text-danger")}
+              aria-live="polite"
+            >
+              İlk 11: {starters.length}/{YOUTH_STARTERS} · Yedek: {bench.length}/{YOUTH_BENCH_MAX}
+              {save.isSuccess && !dirty && <span className="ml-2 text-success">Kaydedildi</span>}
+            </p>
+            {save.error && (
+              <p role="alert" className="text-sm text-danger">
+                {save.error.message}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={(auto && !dirty) || save.isPending}
+                onClick={() => submit(null)}
+              >
+                Otomatiğe dön
+              </Button>
+              <Button
+                className="h-11"
+                disabled={!valid || !dirty || save.isPending}
+                onClick={() => submit({ starters, bench })}
+              >
+                Kadroyu kaydet
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {agingOut.length > 0 && <AgeOutCard squad={squad} players={agingOut} />}
+    </>
+  );
+}
+
+function AgeOutCard({ squad, players }: { squad: YouthSquad; players: YouthPlayer[] }) {
+  const save = useSaveAgeOutDecision();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sezon sonu: 21 yaş</CardTitle>
+        <p className="text-sm text-muted">
+          Bu oyuncular sezon sonunda PAF'ta kalamaz. Kararını şimdiden seçebilirsin; seçmezsen A
+          takımda yer varsa oraya alınır, yoksa havuza konur.
+        </p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {save.error && (
+          <p role="alert" className="text-sm text-danger">
+            {save.error.message}
+          </p>
+        )}
+        <ul className="flex flex-col gap-3" aria-label="21 yaş kararları">
+          {players.map((y) => {
+            const name = `${y.player.firstName} ${y.player.lastName}`;
+            return (
+              <li key={y.player.id} className="flex flex-col gap-2 text-sm">
+                <PlayerLine y={y} />
+                <label>
+                  <span className="sr-only">{name} için sezon sonu kararı</span>
+                  <select
+                    className={cn(fieldClass, "h-11")}
+                    value={squad.decisions?.[y.player.id] ?? ""}
+                    disabled={save.isPending}
+                    onChange={(e) =>
+                      save.mutate({
+                        clubId: squad.clubId,
+                        playerId: y.player.id,
+                        decision: (e.target.value || null) as AgeOutDecision | null,
+                      })
+                    }
+                  >
+                    <option value="">Seçilmedi (otomatik)</option>
+                    {AGE_OUT_DECISIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {AGE_OUT_DECISION_LABELS[d]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function YouthLeagueCard({
+  league,
+  ownClubId,
+}: {
+  league: ReturnType<typeof useYouthLeague>;
+  ownClubId: string | undefined;
+}) {
+  const clubs = useClubs();
+  const name = (id: string) => clubs.data?.find((c) => c.id === id)?.shortName ?? id;
+  const full = (id: string) => clubs.data?.find((c) => c.id === id)?.name ?? id;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>PAF ligi</CardTitle>
+        <p className="text-sm text-muted">
+          PAF takımları A takım maçlarıyla aynı gün kendi aralarında oynar.
+        </p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {league.isLoading ? (
+          <LoadingList rows={3} />
+        ) : league.error || !league.data ? (
+          <ErrorBox error={league.error} />
+        ) : (
+          <>
+            <LeagueTable data={league.data} full={full} ownClubId={ownClubId} />
+            {league.data.lastRound && (
+              <section aria-label="Son hafta">
+                <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+                  {league.data.lastRound.round}. hafta sonuçları
+                </h3>
+                <ul className="flex flex-col gap-2">
+                  {league.data.lastRound.results.map((r) => (
+                    <li
+                      key={r.homeClubId}
+                      className="rounded-md border border-border/60 px-3 py-2 text-sm"
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate">{name(r.homeClubId)}</span>
+                        <span className="shrink-0 font-semibold tabular-nums">
+                          {r.score.home} – {r.score.away}
+                        </span>
+                        <span className="truncate text-right">{name(r.awayClubId)}</span>
+                      </span>
+                      {r.scorers.length > 0 && (
+                        <span className="mt-1 block text-xs text-muted">
+                          {r.scorers.map((s) => `${s.name} ${s.minute}'`).join(", ")}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function LeagueTable({
+  data,
+  full,
+  ownClubId,
+}: {
+  data: YouthLeague;
+  full: (id: string) => string;
+  ownClubId: string | undefined;
+}) {
+  return (
+    <table className="w-full text-sm tabular-nums" aria-label="PAF ligi puan durumu">
+      <thead className="text-xs text-muted">
+        <tr>
+          <th className="w-8 py-1 text-left font-normal">#</th>
+          <th className="py-1 text-left font-normal">Kulüp</th>
+          <th className="w-8 py-1 text-right font-normal">O</th>
+          <th className="w-10 py-1 text-right font-normal">Av</th>
+          <th className="w-10 py-1 text-right font-normal">P</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map((r) => (
+          <tr
+            key={r.clubId}
+            className={cn("border-t border-border/50", r.clubId === ownClubId && "bg-surface-2")}
+          >
+            <td className="py-1.5">{r.position}</td>
+            <td className="max-w-0 truncate py-1.5">{full(r.clubId)}</td>
+            <td className="py-1.5 text-right">{r.played}</td>
+            <td className="py-1.5 text-right">
+              {r.goalDifference > 0 ? `+${r.goalDifference}` : r.goalDifference}
+            </td>
+            <td className="py-1.5 text-right font-semibold">{r.points}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

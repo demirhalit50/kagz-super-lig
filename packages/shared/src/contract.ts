@@ -32,6 +32,13 @@ import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
+import {
+  MoveSquadBodySchema,
+  SaveAgeOutDecisionBodySchema,
+  SaveYouthLineupBodySchema,
+  YouthLeagueSchema,
+  YouthSquadSchema,
+} from "./youth";
 
 /**
  * API sözleşmesi. Sunucu rotaları, istemci ve MSW mock'ları bu tek tanımdan beslenir.
@@ -267,6 +274,50 @@ export const contract = {
     params: z.object({ lotId: IdSchema }).strict(),
     body: PlaceBidBodySchema,
     response: PlaceCoachBidResponseSchema,
+    access: "user",
+  }),
+
+  // --- PAF takım ---
+  /** PAF kadrosu (herkese açık); maç kadrosu ve kararlar yalnızca sahibine, başkasına null. */
+  getYouthSquad: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/youth",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: YouthSquadSchema,
+    access: "user",
+  }),
+  /** PAF maç kadrosu (11 + en fazla 7 yedek; null = otomatik). 403; 400 `invalid_lineup`. */
+  saveYouthLineup: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/youth/lineup",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: SaveYouthLineupBodySchema,
+    response: YouthSquadSchema,
+    access: "user",
+  }),
+  /** Oyuncuyu A takıma al ya da PAF'a gönder. 403; 404; 409 `MOVE_SQUAD_ERROR_CODES`. */
+  moveSquadPlayer: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/players/:playerId/move",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    body: MoveSquadBodySchema,
+    response: YouthSquadSchema,
+    access: "user",
+  }),
+  /** 21'i geçecek genç için sezon sonu kararı. 403; 404; 409 `not_aging_out`. */
+  saveAgeOutDecision: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/youth/decisions/:playerId",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    body: SaveAgeOutDecisionBodySchema,
+    response: YouthSquadSchema,
+    access: "user",
+  }),
+  /** PAF ligi puan tablosu ve son haftanın sonuçları (herkese açık). */
+  getYouthLeague: endpoint({
+    method: "GET",
+    path: "/youth-league",
+    response: YouthLeagueSchema,
     access: "user",
   }),
 

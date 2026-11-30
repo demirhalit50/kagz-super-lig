@@ -27,7 +27,7 @@ export function SquadView({
   /** Oyuncu id → kısa görev notu. */
   notes?: Record<string, string>;
   /** Oyuncu kartının altına eklenecek içerik (ör. "Taktikte değiştir" bağlantısı). */
-  sheetFooter?: ReactNode;
+  sheetFooter?: ReactNode | ((player: PlayerPublic) => ReactNode);
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const close = useCallback(() => setOpenId(null), []);
@@ -65,7 +65,12 @@ export function SquadView({
       </div>
 
       {open && (
-        <PlayerSheet player={open} note={notes?.[open.id]} footer={sheetFooter} onClose={close} />
+        <PlayerSheet
+          player={open}
+          note={notes?.[open.id]}
+          footer={typeof sheetFooter === "function" ? sheetFooter(open) : sheetFooter}
+          onClose={close}
+        />
       )}
     </>
   );
