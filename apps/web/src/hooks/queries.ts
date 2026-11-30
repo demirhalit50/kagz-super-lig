@@ -242,6 +242,19 @@ export function usePlaceBid() {
         old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
       );
     },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["finance"] }),
     onError: () => void qc.invalidateQueries({ queryKey: AUCTION_KEY }),
   });
 }
+
+/** Tüm kulüplerin herkese açık finans özeti. */
+export const useFinances = () =>
+  useQuery({ queryKey: ["finances"], queryFn: () => api.listFinances() });
+
+/** Kendi kulübünün finans ayrıntısı. */
+export const useClubFinance = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["finance", clubId],
+    queryFn: () => api.getClubFinance({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });

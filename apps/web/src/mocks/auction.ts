@@ -14,21 +14,19 @@ import {
   type PlayerPublic,
 } from "@kagz/shared";
 import { clubs, playersByClub } from "./data";
+import {
+  budgetOf,
+  contractOf,
+  mockBasePrice,
+  round,
+  salaryOf,
+  squadWages,
+  wageCap,
+} from "./economy";
 
 const HOUR = 3_600_000;
 const EXTENSION_MS = 10 * 60_000;
 const SQUAD_MAX = 25;
-const BUDGET = 20_000_000;
-
-const round = (v: number, to: number) => Math.max(to, Math.round(v / to) * to);
-
-/** Mock taban fiyat: MY ile üstel artar, yaşla düşer. */
-export function mockBasePrice(ca: number, age: number): number {
-  const ageFactor = age <= 21 ? 1.3 : age <= 27 ? 1 : age <= 30 ? 0.8 : 0.5;
-  return round(250_000 * 1.06 ** (ca - 50) * ageFactor, 10_000);
-}
-const salaryOf = (ca: number, age: number) => round(mockBasePrice(ca, age) * 0.18, 1_000);
-const contractOf = (age: number) => (age <= 23 ? 3 : age <= 29 ? 2 : 1);
 
 interface LotState {
   base: Omit<
@@ -116,25 +114,22 @@ function viewLot(l: LotState, clubId: string | null, now: number): Lot {
   };
 }
 
-const squadSalary = (clubId: string) =>
-  (playersByClub.get(clubId) ?? []).reduce((s, p) => s + salaryOf(p.currentAbility, p.age), 0);
-
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
   const mine = lots.filter((l) => l.leaderClubId === clubId && lotStatus(l, now) === "open");
   const blocked = mine.reduce((s, l) => s + l.highest!, 0);
-  const wageTotal = squadSalary(clubId);
+  const wageTotal = squadWages(clubId);
+  const budget = budgetOf(clubId);
   return {
     clubId,
-    budget: BUDGET,
+    budget,
     blocked,
-    available: BUDGET - blocked,
+    available: Math.max(0, budget - blocked),
     squadCount: playersByClub.get(clubId)?.length ?? 0,
     leadingCount: mine.length,
     squadMax: SQUAD_MAX,
     wageTotal,
     leadingWages: mine.reduce((s, l) => s + l.base.salary, 0),
-    // Mock tavan: mevcut maaşın biraz üstü; birkaç pahalı oyuncuda dolar.
-    wageCap: round(wageTotal + 2_500_000, 100_000),
+    wageCap: wageCap(),
   };
 }
 
