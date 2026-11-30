@@ -7,8 +7,10 @@ import {
   crossSuccess,
   dribbleSuccess,
   foulChance,
+  keeperErrorChance,
   longBallSuccess,
   passDirection,
+  ownGoalChance,
   passSuccess,
   scale,
   shotOutcome,
@@ -147,7 +149,7 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(dr({ defenderRole: ROLE_BIAS.ballWinner })).toBeLessThan(dr());
   });
 
-  it("faul: pres ve top kazanan rolü ↑, iyi müdahale ↓, ceza sahası içinde 0", () => {
+  it("faul: pres ve top kazanan rolü ↑, iyi müdahale ↓, ceza sahasında daha seyrek (penaltı)", () => {
     const fc = (over: Partial<Parameters<typeof foulChance>[0]> = {}) =>
       foulChance({
         zone: EDGE,
@@ -159,7 +161,8 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(fc({ pressing: 5 })).toBeGreaterThan(fc());
     expect(fc({ defender: attrs({ tackling: 18 }) })).toBeLessThan(fc());
     expect(fc({ defenderRole: ROLE_BIAS.ballWinner })).toBeGreaterThan(fc());
-    expect(fc({ zone: BOX, pressing: 5 })).toBe(0);
+    expect(fc({ zone: BOX })).toBeGreaterThan(0);
+    expect(fc({ zone: BOX })).toBeLessThan(fc({ zone: WIDE_FINAL }));
     expect(fc({ zone: WIDE_FINAL })).toBeGreaterThan(0);
   });
 
@@ -183,6 +186,45 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(cr({ crosser: attrs({ crossing: 18 }) })).toBeGreaterThan(cr());
     expect(cr({ attackAerial: 15 })).toBeGreaterThan(cr());
     expect(cr({ keeper: { ...keeper, rushingOut: 20, handling: 20 } })).toBeLessThan(cr());
+  });
+});
+
+describe("nadir olaylar (GAME_DESIGN › Nadir olaylar)", () => {
+  it("kendi kalesine gol soğukkanlılığa, kaleci hatası top tutmaya bağlı; ikisi de seyrek", () => {
+    expect(ownGoalChance(attrs({ composure: 18 }))).toBeLessThan(ownGoalChance(attrs()));
+    expect(ownGoalChance(attrs({ composure: 4 }))).toBeGreaterThan(ownGoalChance(attrs()));
+    expect(ownGoalChance(attrs({ composure: 1 }))).toBeLessThan(0.01);
+    const keeper = attrs().goalkeeping;
+    expect(keeperErrorChance({ ...keeper, handling: 19 })).toBeLessThan(keeperErrorChance(keeper));
+    expect(keeperErrorChance({ ...keeper, handling: 5 })).toBeGreaterThan(
+      keeperErrorChance(keeper),
+    );
+    expect(keeperErrorChance({ ...keeper, handling: 1 })).toBeLessThan(0.03);
+  });
+
+  it("penaltı: xG ~0,76, bloke edilmez, kaleci etkiler", () => {
+    const xg = shotXg({
+      kind: "penalty",
+      zone: BOX,
+      quality: 0,
+      shooter: attrs(),
+      defPositioning: 18,
+      xgMultiplier: 1,
+    });
+    expect(xg).toBeCloseTo(0.76, 2);
+    const outcome = (keeper = attrs().goalkeeping) =>
+      shotOutcome({
+        xg,
+        kind: "penalty",
+        zone: BOX,
+        shooter: attrs(),
+        defPositioning: 18,
+        keeper,
+        homeOdds: 1,
+      });
+    expect(outcome().block).toBe(0);
+    const great = { reflexes: 20, gkPositioning: 20, handling: 20, rushingOut: 20 };
+    expect(outcome(great).goal).toBeLessThan(outcome().goal);
   });
 });
 

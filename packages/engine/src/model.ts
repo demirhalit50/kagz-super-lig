@@ -131,24 +131,28 @@ export const MODEL = {
     keeperClaim: 0.03,
   },
 
+  /**
+   * Şut. Taban xG'ler açık oyun içindir; penaltı, kendi kalesine gol ve kaleci hatası eklendiğinde
+   * (Faz 1 nadir olaylar) toplam golü 2,5–2,8'de tutmak için ~%9 düşürüldü.
+   */
   shot: {
     /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
-    boxXg: [0.097, 0.165, 0.29] as readonly number[],
+    boxXg: [0.088, 0.15, 0.265] as readonly number[],
     /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
     wideBoxFactor: 0.5,
     /** Ceza sahası dışı ayak şutu taban xG, bant 0–3; [orta koridor, kanat koridoru]. */
     outsideXg: [
       [0, 0],
       [0.005, 0.005],
-      [0.012, 0.01],
-      [0.034, 0.02],
+      [0.011, 0.009],
+      [0.031, 0.018],
     ] as readonly (readonly [number, number])[],
     /** Ceza sahası dışında pozisyon kalitesinin xG'ye etkisi (kalite başına). */
     outsideQuality: 0.5,
-    headerXg: 0.078,
-    volleyXg: 0.097,
-    cornerHeaderXg: 0.073,
-    freeKickXg: 0.058,
+    headerXg: 0.071,
+    volleyXg: 0.088,
+    cornerHeaderXg: 0.066,
+    freeKickXg: 0.053,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -192,6 +196,50 @@ export const MODEL = {
     threshold: 75,
     physicalLoss: 0.35,
     otherLoss: 0.15,
+  },
+
+  /**
+   * Disiplin ve nadir olaylar (GAME_DESIGN › Nadir olaylar). Hedef sıklıklar maç başına: sarı ~3,5,
+   * kırmızı ~0,1, penaltı ~0,3, kendi kalesine gol ~0,05, kaleci hatası ~0,04, sakatlık ~0,25.
+   * TODO(design): kart ve sakatlık sayıları GAME_DESIGN'da yok; geçici.
+   */
+  discipline: {
+    /** Faulün sarı kartla bitme olasılığı. */
+    yellow: 0.15,
+    /** Faulün doğrudan kırmızı kartla bitme olasılığı. */
+    straightRed: 0.002,
+    /**
+     * Sarı kartlı oyuncu: faule daha az girer ve hakem ikinci sarıda daha hoşgörülüdür
+     * (ikisi de bu oranla çarpılır).
+     */
+    bookedCaution: 0.5,
+    /** Eksik oyuncu başına, eksik takımın başarı oranı çarpanı (rakibinki aynı oranda artar). */
+    manDown: 0.85,
+  },
+  penalty: {
+    /** Ceza sahası içindeki faul olasılığı, dışarıdakinin bu kadarı. */
+    foulFactor: 0.3,
+    xg: 0.76,
+    skill: 0.03,
+  },
+  injury: {
+    /** Faulde, faul yapılan oyuncunun sakatlanma olasılığı (yorgunken artar). */
+    perFoul: 0.01,
+    /** Sakatlanan oyuncu (oyuncu değişikliği gelene kadar) bu kondisyonla devam eder. */
+    conditionAfter: 35,
+    /** Kaç maç yok: olasılık ağırlıkları. */
+    matches: [1, 2, 3, 4, 6] as readonly number[],
+    weights: [45, 25, 15, 10, 5] as readonly number[],
+  },
+  ownGoal: {
+    /** Uzaklaştırma ya da blokta topun kendi kalesine girme olasılığı (soğukkanlılık azaltır). */
+    perTouch: 0.0015,
+    composure: 0.08,
+  },
+  keeperError: {
+    /** Kurtarılacak şutta kalecinin hata yapıp gol yemesi (top tutma azaltır). */
+    perSave: 0.0055,
+    handling: 0.1,
   },
 
   /** Günün formu: seviye başına (−2…+2) tüm özelliklere eklenen puan (GAME_DESIGN › Oyuncu durumu). */

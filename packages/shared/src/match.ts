@@ -47,6 +47,22 @@ export const MATCH_EVENT_TYPES = [
   "goal",
   "halfTime",
   "fullTime",
+  // Faz 1 › oyuncu durumu ve nadir olaylar (GAME_DESIGN › Nadir olaylar). Yalnızca eklendi.
+  /** Sarı kart; `side`/`playerId` kartı gören oyuncu. */
+  "yellowCard",
+  /** Kırmızı kart (doğrudan ya da ikinci sarı). Oyuncu oyundan çıkar, takım eksik kalır. */
+  "redCard",
+  /** Sakatlık; `side`/`playerId` sakatlanan oyuncu. */
+  "injury",
+  /** Penaltı kazanıldı; `side`/`playerId` atacak oyuncu. Ardından `shot` gelir. */
+  "penalty",
+  /**
+   * Kendi kalesine gol; `side`/`playerId` topu kendi kalesine sokan savunmacı. Ardından golü
+   * kazanan takımın `goal` olayı gelir (`side` = yararlanan takım, `playerId` = aynı savunmacı).
+   */
+  "ownGoal",
+  /** Kaleci hatası; `side`/`playerId` kaleci. Ardından rakibin `goal` olayı gelir. */
+  "keeperError",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;

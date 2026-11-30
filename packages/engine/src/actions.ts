@@ -10,13 +10,15 @@ import {
   other,
   type MatchContext,
 } from "./context";
-import { moraleAfterGoal } from "./condition";
+import { moraleAfterGoal, tiredness } from "./condition";
 import { MODEL } from "./model";
 import {
   cornerSuccess,
   crossSuccess,
   dribbleSuccess,
   foulChance,
+  keeperErrorChance,
+  ownGoalChance,
   longBallBehindChance,
   longBallSuccess,
   passDirection,
@@ -28,7 +30,15 @@ import {
 } from "./modifiers";
 import { cornerPoint, PITCH_L, PITCH_W } from "./positions";
 import { chooseAction } from "./selector";
-import { pickAerialTarget, pickDefender, pickReceiver } from "./team";
+import {
+  penaltyTaker,
+  pickAerialTarget,
+  pickDefender,
+  pickReceiver,
+  refreshTeam,
+  sendOff,
+  type TeamState,
+} from "./team";
 import { inBox, isWide, mirrorZone, zoneKey, type Band, type Lane, type Zone } from "./zones";
 
 /**
@@ -239,12 +249,13 @@ function dribble(c: MatchContext): void {
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
 function loseDuel(c: MatchContext, defender: number): void {
   const D = defending(c);
-  const p = foulChance({
-    zone: c.zone,
-    defender: D.attrs[defender]!,
-    defenderRole: D.bias[defender]!,
-    pressing: D.ins.pressing,
-  });
+  const p =
+    foulChance({
+      zone: c.zone,
+      defender: D.attrs[defender]!,
+      defenderRole: D.bias[defender]!,
+      pressing: D.ins.pressing,
+    }) * (D.booked[defender] ? MODEL.discipline.bookedCaution : 1);
   if (c.rng.chance(p)) return foul(c, defender);
   emit(c, "tackle", other(c.pos), defender, { target: c.holder, targetSide: c.pos });
   advance(c, actionDuration(c) * 0.5);
@@ -255,10 +266,19 @@ function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
   c.stats.fouls[fouler]++;
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
+  book(c, defending(c), defender);
+  injure(c, attacking(c), c.holder, MODEL.injury.perFoul);
   advance(c, c.rng.range(...MODEL.duration.foul));
-  emit(c, "freeKick", c.pos, c.holder);
   c.quality = 0;
   const z = c.zone;
+  if (inBox(z)) {
+    // Ceza sahası içinde faul: penaltıyı takımın sahadaki en iyi şutçusu kullanır.
+    c.holder = penaltyTaker(attacking(c));
+    emit(c, "penalty", c.pos, c.holder);
+    keyframe(c);
+    return shoot(c, "penalty");
+  }
+  emit(c, "freeKick", c.pos, c.holder);
   if (z.band === 3 && z.lane === 1 && c.rng.chance(MODEL.restart.freeKickShot)) {
     return shoot(c, "freeKick");
   }
@@ -301,8 +321,70 @@ function cross(c: MatchContext): void {
 function clearance(c: MatchContext): void {
   const clearer = pickDefender(defending(c), OWN_BOX, c.rng);
   c.zone = BOX;
+  if (c.rng.chance(ownGoalChance(defending(c).attrs[clearer]!))) return ownGoal(c, clearer);
   emit(c, "interception", other(c.pos), clearer);
   turnover(c, clearer, OWN_BOX);
+}
+
+/** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */
+function ownGoal(c: MatchContext, defender: number): void {
+  emit(c, "ownGoal", other(c.pos), defender);
+  scoreGoal(c, defender, null, other(c.pos));
+}
+
+/**
+ * Gol: skor, moral ve santra. `scorer` golü atan yuva; kendi kalesine golde rakip takımdan
+ * (`scorerSide`). Golü kazanan her zaman topa sahip takımdır.
+ */
+function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSide?: Side): void {
+  const A = attacking(c);
+  const D = defending(c);
+  c.score[c.pos]++;
+  A.morale = moraleAfterGoal(A.morale, true);
+  D.morale = moraleAfterGoal(D.morale, false);
+  emit(c, "goal", c.pos, scorer, {
+    ...(xg !== null ? { xg } : {}),
+    ...(scorerSide ? { playerSide: scorerSide } : {}),
+  });
+  advance(c, c.rng.range(...MODEL.duration.goal));
+  // Devrenin son saniyesinde atılan golden sonra santra yok: devre arası / maç sonu gelir.
+  if (c.t < c.limit) kickoff(c, other(c.pos));
+}
+
+// --- Kart ve sakatlık ---
+
+/** Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. */
+function book(c: MatchContext, team: TeamState, slot: number): void {
+  const D = MODEL.discipline;
+  if (c.rng.chance(D.straightRed)) return sendOffPlayer(c, team, slot);
+  if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1))) return;
+  emit(c, "yellowCard", team.side, slot);
+  if (team.booked[slot]) return sendOffPlayer(c, team, slot);
+  team.booked[slot] = true;
+}
+
+function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
+  emit(c, "redCard", team.side, slot);
+  sendOff(team, slot, c.t);
+}
+
+/**
+ * Sakatlık: yorgun oyuncuda olasılık artar. Oyuncu değişikliği gelene kadar sakat oyuncu düşük
+ * kondisyonla oynamaya devam eder; kaç maç yok olduğu sonuca yazılır.
+ */
+function injure(c: MatchContext, team: TeamState, slot: number, base: number): void {
+  const p = base * (1 + tiredness(team.condition[slot]!));
+  if (!c.rng.chance(p)) return;
+  const I = MODEL.injury;
+  emit(c, "injury", team.side, slot);
+  team.condition[slot] = Math.min(team.condition[slot]!, I.conditionAfter);
+  refreshTeam(team);
+  c.injuries.push({
+    side: team.side,
+    slot,
+    minute: Math.min(90, Math.floor(c.t / 60) + 1),
+    matches: c.rng.weighted(I.matches, I.weights),
+  });
 }
 
 function corner(c: MatchContext): void {
@@ -373,23 +455,23 @@ function shoot(c: MatchContext, kind: ShotKind): void {
   });
   if (c.rng.chance(o.block)) {
     const blocker = pickDefender(D, mirrorZone(c.zone), c.rng);
+    if (inBox(c.zone) && c.rng.chance(ownGoalChance(D.attrs[blocker]!))) {
+      return ownGoal(c, blocker);
+    }
     emit(c, "block", other(c.pos), blocker);
     if (c.rng.chance(MODEL.restart.blockCorner)) return corner(c);
     return turnover(c, blocker, mirrorZone(c.zone));
   }
   if (c.rng.chance(o.goal)) {
-    c.score[c.pos]++;
-    A.morale = moraleAfterGoal(A.morale, true);
-    D.morale = moraleAfterGoal(D.morale, false);
     c.stats.shotsOnTarget[c.pos]++;
-    emit(c, "goal", c.pos, shooter, { xg });
-    advance(c, c.rng.range(...MODEL.duration.goal));
-    // Devrenin son saniyesinde atılan golden sonra santra yok: devre arası / maç sonu gelir.
-    if (c.t < c.limit) kickoff(c, other(c.pos));
-    return;
+    return scoreGoal(c, shooter, xg);
   }
   if (c.rng.chance(o.onTarget)) {
     c.stats.shotsOnTarget[c.pos]++;
+    if (c.rng.chance(keeperErrorChance(D.attrs[0]!.goalkeeping))) {
+      emit(c, "keeperError", other(c.pos), 0);
+      return scoreGoal(c, shooter, xg);
+    }
     emit(c, "save", other(c.pos), 0);
     advance(c, 1);
     if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c);

@@ -14,6 +14,8 @@ export interface PendingEvent {
   type: MatchEventType;
   side: Side | null;
   player: number | null;
+  /** Oyuncunun takımı `side`'dan farklıysa (kendi kalesine golde golü kazanan takım `side`). */
+  playerSide: Side | null;
   target: number | null;
   /** Hedef oyuncunun takımı (ör. faulde rakip oyuncu). */
   targetSide: Side | null;
@@ -37,6 +39,8 @@ export interface MatchContext {
   minute: number;
   /** Dakika başına 11+11 oyuncunun kondisyonu (maç ekranının kondisyon çubukları). */
   condition: ConditionSample[];
+  /** Maçta sakatlanan oyuncular (sunucu sonraki maçlarda kadro dışı bırakır). */
+  injuries: { side: Side; slot: number; minute: number; matches: number }[];
   /** Topa sahip takım ve topu taşıyan yuva. */
   pos: Side;
   holder: number;
@@ -68,6 +72,7 @@ export function createContext(
     t: 0,
     minute: 0,
     condition: [],
+    injuries: [],
     pos: "home",
     holder: 0,
     zone: { band: 2, lane: 1 },
@@ -93,13 +98,19 @@ export const defending = (c: MatchContext): TeamState => c.teams[other(c.pos)];
 /**
  * Topa sahip takımın başarı oranlarına gelen ortak çarpan:
  * - ev sahibi avantajı: ev sahibi hücumda (1 + 4·avantaj), deplasman hücumda (1 − 4·avantaj);
- * - maç içi moral farkı (küçük).
+ * - maç içi moral farkı (küçük);
+ * - kırmızı kartla eksik kalan oyuncular.
  * Avantaj ve moral farkı 0 ise etkisiz.
  */
 export function successOdds(c: MatchContext): number {
   const edge = c.pos === "home" ? c.cfg.homeAdvantage : -c.cfg.homeAdvantage;
-  const morale = c.teams[c.pos].morale - c.teams[other(c.pos)].morale;
-  return (1 + MODEL.homeOdds * edge) * scale(morale, MODEL.morale.effect);
+  const A = c.teams[c.pos];
+  const D = c.teams[other(c.pos)];
+  let odds = (1 + MODEL.homeOdds * edge) * scale(A.morale - D.morale, MODEL.morale.effect);
+  // Kırmızı kartla eksik kalan takım: her eksik oyuncu için çarpan (üs yerine çarpma: birebir aynı).
+  for (let i = 0; i < A.missing; i++) odds *= MODEL.discipline.manDown;
+  for (let i = 0; i < D.missing; i++) odds /= MODEL.discipline.manDown;
+  return odds;
 }
 
 /** Dakika başına kondisyon örneği (yuva sırasında, tamsayı). */
@@ -146,13 +157,14 @@ export function emit(
   type: MatchEventType,
   side: Side | null,
   player: number | null,
-  extra: { target?: number; targetSide?: Side; xg?: number; at?: number } = {},
+  extra: { target?: number; targetSide?: Side; xg?: number; at?: number; playerSide?: Side } = {},
 ): void {
   c.pending.push({
     t: extra.at ?? c.t,
     type,
     side,
     player,
+    playerSide: extra.playerSide ?? null,
     target: extra.target ?? null,
     targetSide: extra.target !== undefined ? (extra.targetSide ?? side) : null,
     // Bölge her zaman topun o anki fiziksel yerinden hesaplanır (iki bakıştan da aynı sayı).

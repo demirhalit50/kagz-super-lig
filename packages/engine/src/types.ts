@@ -7,6 +7,7 @@ import type {
   Position,
   PositionFrame,
   Score,
+  Side,
   Tactic,
 } from "@kagz/shared";
 
@@ -70,7 +71,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.2.0";
+export const ENGINE_VERSION = "0.3.0";
 
 export interface MatchResult {
   meta: {
@@ -86,4 +87,6 @@ export interface MatchResult {
   frames: PositionFrame[];
   /** Dakika başına (0…90) 11+11 oyuncunun kondisyonu, yuva sırasında (`MatchReplay.condition`). */
   condition: ConditionSample[];
+  /** Maçta sakatlananlar ve kaç maç oynayamayacakları (sunucu kadro dışı bırakır). */
+  injuries: { side: Side; playerId: string; minute: number; matches: number }[];
 }

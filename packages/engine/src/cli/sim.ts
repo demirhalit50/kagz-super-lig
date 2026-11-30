@@ -96,6 +96,12 @@ const report = {
     interceptions: perMatch(count("interception").all),
     fouls: perMatch(fouls),
     corners: perMatch(corners),
+    yellowCards: perMatch(count("yellowCard").all),
+    redCards: perMatch(count("redCard").all),
+    penalties: perMatch(count("penalty").all),
+    ownGoals: perMatch(count("ownGoal").all),
+    keeperErrors: perMatch(count("keeperError").all),
+    injuries: perMatch(count("injury").all),
   },
   topScorelines: [...scorelines.entries()]
     .sort((x, y) => y[1] - x[1])
@@ -130,6 +136,11 @@ if (values.json) {
   console.log(`  Orta             : ${f(ev.crosses, 1)}  (isabet %${f(ev.crossAccuracy, 1)})`);
   console.log(`  Top kapma        : ${f(ev.tackles, 1)}   Araya girme: ${f(ev.interceptions, 1)}`);
   console.log(`  Faul             : ${f(ev.fouls, 1)}   Korner: ${f(ev.corners, 1)}`);
+  console.log(`  Sarı / kırmızı   : ${f(ev.yellowCards, 2)} / ${f(ev.redCards, 3)}`);
+  console.log(
+    `  Penaltı          : ${f(ev.penalties, 3)}   Kendi kalesine: ${f(ev.ownGoals, 3)}   Kaleci hatası: ${f(ev.keeperErrors, 3)}`,
+  );
+  console.log(`  Sakatlık         : ${f(ev.injuries, 3)}`);
   console.log(`\nSkor dağılımı (en sık):`);
   for (const s of report.topScorelines) console.log(`  ${s.score.padEnd(5)} %${f(s.pct, 1)}`);
   console.log(`\nMaç başı gol:`);
