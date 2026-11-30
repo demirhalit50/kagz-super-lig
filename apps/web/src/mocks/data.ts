@@ -110,9 +110,15 @@ const CLUBS: Array<Omit<Club, "id" | "ownerName" | "isBot">> = [
 ];
 
 /** Mock modunda oturum açmış kullanıcı (kulüp 1'in sahibi, admin). */
+/**
+ * Mock giriş bilgileri: `.env.example`'daki SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD ile aynıdır,
+ * böylece mock ve gerçek sunucuda (seed sonrası) aynı test hesabıyla girilir.
+ */
+export const MOCK_PASSWORD = "admin12345";
+
 export const mockUser: User = {
   id: "user-1",
-  email: "halit@kagz.local",
+  email: "admin@kagz.local",
   displayName: "Halit",
   role: "admin",
   clubId: "club-1",

@@ -87,7 +87,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] Maç günü işi: commit-reveal seed, simülasyon, sonuçların ve olayların kaydı
 - [ ] [B] `settings` tablosu ve temel admin uçları (sezon başlatma, fikstür, maç erteleme ve yeniden oynatma), her işlem `audit_log`'a
 - [ ] [B] Admin girişinde TOTP iki faktörlü doğrulama
-- [ ] [F] Giriş ekranı
+- [x] [F] Giriş ekranı
+- [ ] [S] Davet / şifre belirleme bağlantısı sözleşmesi (admin bağlantı üretir, kullanıcı şifresini belirler)
+- [ ] [B] Tek kullanımlık davet bağlantıları: üretme (admin, `audit_log`'a), doğrulama, şifre belirleme; süre sınırı
+- [ ] [F] "Şifreni belirle" ekranı ve admin panelinde "Davet bağlantısı oluştur"
 - [ ] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
 - [ ] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
 - [ ] [F] Fikstür, puan tablosu, maç raporu
@@ -188,3 +191,5 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 0) Maç günü işi her maçı ayrı transaction'da oynatıyor; 6 maç ~2 sn. Büyük lig için paralelleştirme gerekirse Faz 2.
 - (Faz 1) @B: `MatchReplay.condition` (isteğe bağlı, dakika başına 11+11 oyuncu kondisyonu, 0–100) shared'a eklendi. Motor maç içi kondisyonu üretince sunucu bu alanı doldurmalı. Şimdilik web sahte değer kullanıyor (`apps/web/src/mocks/data.ts` › `mockCondition`). Halit onayladı; Hamıbıra başlayınca gözden geçirmeli.
 - (Faz 1) Baskı grafiği tanımı (Halit onayı): 5 dakikalık dilimde takımın rakip yarı sahadaki hücum hareketleri; şut 3, pas/uzun top/çalım/orta/korner/serbest vuruş 1.
+- (Faz 2) Hesaplar: açık kayıt ve e-postayla şifre sıfırlama yok (Halit kararı). Admin tek kullanımlık davet bağlantısı üretir, kişiye WhatsApp/Discord'dan iletir; aynı bağlantı unutulan şifre için de kullanılır.
+- (Faz 2) @B: Admin TOTP'si sunucuda hazır olunca giriş ekranına kod adımı eklenecek (`login` yanıtına "kod gerekli" durumu için sözleşme değişikliği gerekecek).
