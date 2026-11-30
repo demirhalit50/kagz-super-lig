@@ -1,0 +1,20 @@
+import { ApiRequestError } from "@kagz/shared";
+
+const MESSAGES: Record<string, string> = {
+  season_in_progress: "Sezon bitmeden yeni sezon başlatılamaz.",
+  fixture_not_postponable: "Oynanmış ya da canlı maç ertelenemez.",
+  fixture_not_played: "Yalnızca oynanmış maç yeniden oynatılır.",
+  invalid_value: "Bu değer bu ayar için geçersiz.",
+  forbidden: "Bu işlem için yönetici olmalısın.",
+};
+
+/** Admin işlemi hatasını Türkçe cümleye çevirir. */
+export function adminErrorMessage(err: unknown): string | null {
+  if (!err) return null;
+  if (err instanceof ApiRequestError) {
+    const known = MESSAGES[err.code];
+    if (known) return known;
+    if (err.status === 400) return "Girdiğin değerleri kontrol et.";
+  }
+  return "İşlem yapılamadı. Tekrar dene.";
+}

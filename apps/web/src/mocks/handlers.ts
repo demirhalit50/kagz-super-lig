@@ -21,6 +21,7 @@ import {
   MOCK_PASSWORD,
   mockUser,
   playersByClub,
+  replayFixture,
 } from "./data";
 import { liveHandlers, resetLiveRooms } from "./live";
 
@@ -32,13 +33,33 @@ import { liveHandlers, resetLiveRooms } from "./live";
 
 const API = "/api";
 const tactics = new Map<string, SavedTactic>();
-const settings: Setting[] = [
-  // Motor ayarlarının varsayılanı motordan okunur (sunucu da öyle yapıyor).
-  { key: "engine.homeAdvantage", value: DEFAULT_ENGINE_CONFIG.homeAdvantage, isDefault: true },
-  { key: "engine.xgMultiplier", value: DEFAULT_ENGINE_CONFIG.xgMultiplier, isDefault: true },
-  { key: "league.matchdayCron", value: "0 21 * * 2,5", isDefault: true },
-  { key: "league.tacticLockMinutes", value: 60, isDefault: true },
-];
+/** Sunucudaki `settings/defaults.ts`ten bir seçki (açıklamalar oradan). */
+function defaultSettings(): Setting[] {
+  const d = (key: string, value: unknown, description: string): Setting => ({
+    key,
+    value,
+    isDefault: true,
+    description,
+  });
+  return [
+    // Motor ayarlarının varsayılanı motordan okunur (sunucu da öyle yapıyor).
+    d(
+      "engine.homeAdvantage",
+      DEFAULT_ENGINE_CONFIG.homeAdvantage,
+      "Ev sahibi avantajı: ev sahibinin başarı oranlarına çarpan olarak eklenen pay",
+    ),
+    d(
+      "engine.xgMultiplier",
+      DEFAULT_ENGINE_CONFIG.xgMultiplier,
+      "Genel xG çarpanı (maç başı gol dengesi, 1 = etkisiz)",
+    ),
+    d("league.matchdayCron", "0 21 * * 2,5", "Maç günü zamanlaması (cron)"),
+    d("league.tacticLockMinutes", 60, "Taktik maçtan kaç dakika önce kilitlenir"),
+    d("league.squadMin", 18, "A takım en az oyuncu"),
+    d("league.squadMax", 25, "A takım en fazla oyuncu"),
+  ];
+}
+const settings: Setting[] = defaultSettings();
 
 /** Mock hesaplar (e-posta → kullanıcı + şifre). Davetle açılan hesaplar buraya eklenir. */
 const accounts = new Map<string, { user: User; password: string }>();
@@ -158,6 +179,7 @@ export function resetMockSession() {
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   invites.clear();
   tactics.clear();
+  settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
@@ -329,10 +351,18 @@ export const handlers = [
     return { entries, nextCursor: older.length > limit && last ? last.id : null };
   }),
 
-  handle(contract.adminListSettings, () => settings),
+  handle(contract.adminListSettings, () =>
+    session.user()?.role === "admin" ? settings : error(403, "forbidden", "Yetkin yok"),
+  ),
   handle(contract.adminUpdateSetting, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const s = settings.find((x) => x.key === params.key);
     if (!s) return error(404, "not_found", "Ayar bulunamadı");
+    // Sunucu her ayarı kendi Zod şemasıyla doğrular; mock yalnızca türü korur.
+    const next = (body as { value: unknown } | undefined)?.value;
+    if (typeof next !== typeof s.value) {
+      return error(400, "invalid_value", "Değer bu ayar için geçersiz");
+    }
     const before = { value: s.value };
     s.value = (body as { value: unknown }).value;
     s.isDefault = false;
@@ -363,9 +393,60 @@ export const handlers = [
     return { token, ...info };
   }),
   handle(contract.adminRunMatchday, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const jobId = `mock-${Date.now()}`;
     writeAudit(session.user(), "matchday.run", jobId);
     return { jobId };
+  }),
+
+  handle(contract.adminStartSeason, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminStartSeason.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçerli bir tarih seç");
+    // Mock'ta sezon hep sürüyor; yeni sezon yalnızca tüm maçlar oynanınca açılır.
+    if (fixtures.some((f) => f.status !== "played")) {
+      return error(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
+    }
+    return { season: (fixtures[0]?.season ?? 0) + 1, fixtureCount: fixtures.length };
+  }),
+  handle(contract.adminPostponeFixture, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const f = fixtures.find((x) => x.id === params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    const parsed = contract.adminPostponeFixture.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Tarih ya da gerekçe geçersiz");
+    if (f.status !== "scheduled" && f.status !== "locked") {
+      return error(409, "fixture_not_postponable", "Oynanmış ya da canlı maç ertelenemez");
+    }
+    const before = { scheduledAt: f.scheduledAt };
+    f.scheduledAt = parsed.data.scheduledAt;
+    writeAudit(session.user(), "fixture.postpone", f.id, before, {
+      scheduledAt: f.scheduledAt,
+      ...(parsed.data.reason ? { reason: parsed.data.reason } : {}),
+    });
+    return f;
+  }),
+  handle(contract.adminReplayFixture, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const f = fixtures.find((x) => x.id === params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    const parsed = contract.adminReplayFixture.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Tarih ya da gerekçe geçersiz");
+    if (f.status !== "played") {
+      return error(409, "fixture_not_played", "Yalnızca oynanmış maç yeniden oynatılır");
+    }
+    const old = fixturesWithScores().find((x) => x.id === f.id)?.score;
+    const before = {
+      score: old ? `${old.home}–${old.away}` : null,
+      seedHash: f.seedHash,
+    };
+    replayFixture(f, parsed.data.scheduledAt);
+    writeAudit(session.user(), "match.replay", f.id, before, {
+      seedHash: f.seedHash,
+      scheduledAt: f.scheduledAt,
+      reason: parsed.data.reason,
+    });
+    return f;
   }),
 
   ...liveHandlers(() => session.user()),
