@@ -105,7 +105,12 @@ export type LineupEntry = z.infer<typeof LineupEntrySchema>;
 export const MatchLineupsSchema = SidePair(z.array(LineupEntrySchema).length(11));
 export type MatchLineups = z.infer<typeof MatchLineupsSchema>;
 
-export const FIXTURE_STATUSES = ["scheduled", "locked", "played", "postponed"] as const;
+/**
+ * `live`: maç simüle edildi ve ortak saatle yayında. Bu sırada `getMatch` olay, istatistik, skor
+ * ve seed döndürmez; `getMatchReplay` 409 `match_live` verir. Veri yalnızca canlı akıştan gelir.
+ * Yayın bitince `played`.
+ */
+export const FIXTURE_STATUSES = ["scheduled", "locked", "live", "played", "postponed"] as const;
 export const FixtureStatusSchema = z.enum(FIXTURE_STATUSES);
 export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
 

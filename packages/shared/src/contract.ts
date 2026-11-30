@@ -10,6 +10,7 @@ import {
   InviteInfoSchema,
   InviteTokenSchema,
 } from "./invite";
+import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
@@ -190,6 +191,19 @@ export const contract = {
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: MatchReplaySchema,
     access: "public",
+  }),
+  /**
+   * Canlı maçta hız işlemi (2x iste / kabul / ret / 1x'e dön). Yalnızca maçın iki menajeri;
+   * seyirciye 403. Kural ihlalinde 409 `speed_conflict`, maç canlı değilse 409 `match_not_live`.
+   * Yanıt odanın yeni durumu (aynısı SSE ile herkese de gider). Akış: `liveStreamPath`.
+   */
+  liveSpeed: endpoint({
+    method: "POST",
+    path: "/matches/:fixtureId/live/speed",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: LiveSpeedBodySchema,
+    response: LiveStateSchema,
+    access: "user",
   }),
 
   // --- Admin (her işlem audit_log'a yazılır) ---

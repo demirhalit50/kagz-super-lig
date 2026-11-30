@@ -1,0 +1,242 @@
+import {
+  contract,
+  FRAME_INTERVAL_SECONDS,
+  LIVE_LOOKAHEAD_MATCH_SECONDS,
+  liveMatchTime,
+  type LiveMessage,
+  type LiveRole,
+  type LiveSpeed,
+  type LiveSpeedAction,
+  type LiveState,
+  type Side,
+  type SpeedChange,
+  type SpeedRequest,
+  type User,
+} from "@kagz/shared";
+import { http, HttpResponse } from "msw";
+import { fixtures, getResult } from "./data";
+
+/**
+ * Mock canlı oda (gerçekte sunucu, Faz 2 [B] "Canlı maç yayını"). Ortak saat shared'daki
+ * `liveMatchTime` ile hesaplanır. Rakip menajer bir bottur: 2x isteğini 3 saniye sonra kabul eder,
+ * kendisi hiç istek yapmaz. İstek süresi gerçekte `settings` › `live.speedRequestTtlSeconds`.
+ */
+const SPEED_REQUEST_TTL_MS = 30_000;
+const BOT_ACCEPT_MS = 3_000;
+const TICK_MS = 500;
+
+interface Room {
+  speedChanges: SpeedChange[];
+  speedRequest: SpeedRequest | null;
+  botTimer: ReturnType<typeof setTimeout> | null;
+  listeners: Set<() => void>;
+}
+const rooms = new Map<string, Room>();
+/** Açık akışların kapatıcıları (testlerde bağlantı kapanışı mock'a ulaşmayabiliyor). */
+const openStreams = new Set<() => void>();
+
+function room(fixtureId: string): Room {
+  let r = rooms.get(fixtureId);
+  if (!r) {
+    r = { speedChanges: [], speedRequest: null, botTimer: null, listeners: new Set() };
+    rooms.set(fixtureId, r);
+  }
+  return r;
+}
+
+/** Testler için: odaları başa döndürür. */
+export function resetLiveRooms() {
+  for (const stop of [...openStreams]) stop();
+  for (const r of rooms.values()) if (r.botTimer) clearTimeout(r.botTimer);
+  rooms.clear();
+}
+
+const fixtureOf = (id: string) => fixtures.find((f) => f.id === id);
+
+function roleOf(user: User | null, fixtureId: string): LiveRole {
+  const f = fixtureOf(fixtureId);
+  if (user?.clubId && f?.homeClubId === user.clubId) return "home";
+  if (user?.clubId && f?.awayClubId === user.clubId) return "away";
+  return "spectator";
+}
+
+function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
+  const f = fixtureOf(fixtureId)!;
+  const r = room(fixtureId);
+  const result = getResult(f);
+  const goals = result.events.filter((e) => e.type === "goal");
+  const startedMs = Date.parse(f.scheduledAt);
+  const endMatchSeconds = result.events.at(-1)?.t ?? 0;
+  const clock = { startedAt: f.scheduledAt, speedChanges: r.speedChanges, endMatchSeconds };
+  const time = liveMatchTime(
+    clock,
+    now - startedMs,
+    goals.map((g) => g.t),
+  );
+  if (r.speedRequest && Date.parse(r.speedRequest.expiresAt) <= now) r.speedRequest = null;
+  const phase = now < startedMs ? "waiting" : time.finished ? "finished" : "live";
+  // Yayın bitince maç "oynandı" olur; tam rapor ve tekrar normal uçlardan açılır.
+  if (phase === "finished" && f.status === "live") f.status = "played";
+  const shown = goals.filter((g) => g.t <= time.matchSeconds);
+  const opponent: Side = role === "away" ? "home" : "away";
+  const state: LiveState = {
+    fixtureId,
+    phase,
+    serverNow: new Date(now).toISOString(),
+    clock,
+    speed: r.speedChanges.at(-1)?.speed ?? 1,
+    speedRequest: r.speedRequest,
+    // Bot her zaman odada; kullanıcı yalnızca kendi tarafındaysa sayılır.
+    connected: {
+      home: opponent === "home" || role === "home",
+      away: opponent === "away" || role === "away",
+    },
+    role,
+    score: {
+      home: shown.filter((g) => g.side === "home").length,
+      away: shown.filter((g) => g.side === "away").length,
+    },
+  };
+  return { state, time, result, startedMs };
+}
+
+function notify(fixtureId: string) {
+  for (const l of room(fixtureId).listeners) l();
+}
+
+function setSpeed(fixtureId: string, speed: LiveSpeed) {
+  const f = fixtureOf(fixtureId)!;
+  const r = room(fixtureId);
+  r.speedRequest = null;
+  if (r.botTimer) clearTimeout(r.botTimer);
+  r.botTimer = null;
+  if ((r.speedChanges.at(-1)?.speed ?? 1) === speed) return;
+  r.speedChanges.push({ realMs: Math.max(0, Date.now() - Date.parse(f.scheduledAt)), speed });
+}
+
+const error = (status: number, code: string, message: string) =>
+  HttpResponse.json({ error: { code, message } }, { status });
+
+/** Hız işlemi kuralları (shared `LiveSpeedBodySchema` açıklaması). */
+function applySpeedAction(
+  fixtureId: string,
+  role: LiveRole,
+  action: LiveSpeedAction,
+): Response | null {
+  if (role === "spectator") return error(403, "forbidden", "Yalnızca maçın menajerleri hız seçer");
+  const r = room(fixtureId);
+  const { state } = snapshot(fixtureId, role);
+  if (state.phase !== "live") return error(409, "match_not_live", "Maç canlı değil");
+  const conflict = (m: string) => error(409, "speed_conflict", m);
+
+  if (action === "request") {
+    if (state.speed === 2 || r.speedRequest) return conflict("Zaten 2x ya da bekleyen istek var");
+    r.speedRequest = {
+      by: role,
+      speed: 2,
+      expiresAt: new Date(Date.now() + SPEED_REQUEST_TTL_MS).toISOString(),
+    };
+    r.botTimer = setTimeout(() => {
+      if (!r.speedRequest) return;
+      setSpeed(fixtureId, 2);
+      notify(fixtureId);
+    }, BOT_ACCEPT_MS);
+  } else if (action === "accept" || action === "decline") {
+    if (!r.speedRequest || r.speedRequest.by === role) return conflict("Yanıtlanacak istek yok");
+    if (action === "accept") setSpeed(fixtureId, 2);
+    else r.speedRequest = null;
+  } else {
+    setSpeed(fixtureId, 1);
+  }
+  return null;
+}
+
+const sse = (msg: LiveMessage) => `data: ${JSON.stringify(msg)}\n\n`;
+
+/** `getUser`: handlers.ts'teki mock oturumu (döngüsel içe aktarmayı önlemek için dışarıdan). */
+export function liveHandlers(getUser: () => User | null) {
+  return [
+    http.post(`/api${contract.liveSpeed.path}`, async ({ request, params }) => {
+      const user = getUser();
+      if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+      const id = String(params.fixtureId);
+      if (!fixtureOf(id)) return error(404, "not_found", "Maç bulunamadı");
+      const body = contract.liveSpeed.body.safeParse(await request.json().catch(() => null));
+      if (!body.success) return error(400, "bad_request", "Geçersiz işlem");
+      const role = roleOf(user, id);
+      const fail = applySpeedAction(id, role, body.data.action);
+      if (fail) return fail;
+      notify(id);
+      return HttpResponse.json(contract.liveSpeed.response.parse(snapshot(id, role).state));
+    }),
+
+    http.get("/api/matches/:fixtureId/live", ({ params, request }) => {
+      const id = String(params.fixtureId);
+      const f = fixtureOf(id);
+      if (!f) return error(404, "not_found", "Maç bulunamadı");
+      if (f.status !== "live") return error(409, "match_not_live", "Maç canlı değil");
+      const role = roleOf(getUser(), id);
+      const enc = new TextEncoder();
+      let sentEvents = 0;
+      let sentFrames = 0;
+      let lastState = "";
+      let stop = () => {};
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          const send = (m: LiveMessage) => ctrl.enqueue(enc.encode(sse(m)));
+          const tick = () => {
+            const { state, time, result } = snapshot(id, role);
+            // Durum değiştiyse (saat dışında) gönder.
+            const key = JSON.stringify({ ...state, serverNow: 0 });
+            if (key !== lastState) {
+              lastState = key;
+              send({ type: "state", state });
+            }
+            const horizon = time.matchSeconds + LIVE_LOOKAHEAD_MATCH_SECONDS;
+            const events = result.events.slice(sentEvents).filter((e) => e.t <= horizon);
+            if (events.length) {
+              sentEvents += events.length;
+              send({ type: "events", events });
+            }
+            const frameEnd = Math.min(
+              result.frames.length,
+              Math.floor(horizon / FRAME_INTERVAL_SECONDS) + 1,
+            );
+            if (frameEnd > sentFrames) {
+              send({
+                type: "frames",
+                from: sentFrames,
+                frames: result.frames.slice(sentFrames, frameEnd),
+              });
+              sentFrames = frameEnd;
+            }
+            if (state.phase === "finished") stop();
+          };
+          const timer = setInterval(tick, TICK_MS);
+          const listeners = room(id).listeners;
+          listeners.add(tick);
+          stop = () => {
+            openStreams.delete(stop);
+            clearInterval(timer);
+            listeners.delete(tick);
+            try {
+              ctrl.close();
+            } catch {
+              // zaten kapalı
+            }
+          };
+          openStreams.add(stop);
+          request.signal.addEventListener("abort", () => stop());
+          tick();
+        },
+        cancel() {
+          stop();
+        },
+      });
+      return new HttpResponse(stream, {
+        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+      });
+    }),
+  ];
+}

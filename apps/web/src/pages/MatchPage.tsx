@@ -32,7 +32,12 @@ export function MatchPage() {
         <ErrorBox error={match.error} />
       ) : match.data && !played ? (
         <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
-          <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
+          {match.data.fixture.status === "live" ? (
+            // Canlı izleme ekranı ayrı görev (Faz 2 [F] "Canlı maç izleme").
+            <p>Maç şu an canlı oynanıyor. Sonuç ve tekrar maç bitince açılır.</p>
+          ) : (
+            <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
+          )}
           <p className="mt-2 break-all text-xs">
             Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
           </p>
