@@ -13,6 +13,9 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
  * için **tek** odak seçer; seçenekler oyuncu kartındaki özellik gruplarıyla aynıdır. Seçilen grup
  * daha hızlı, diğerleri biraz daha yavaş gelişir; "Dengeli"de hepsi eşit. Çarpanlar sunucuda
  * `settings`'tedir. Odak her an değiştirilebilir; bir sonraki haftalık gelişim hesabında geçerlidir.
+ *
+ * PAF takımın ayrı bir odağı vardır (Halit kararı, 2026-12-01): aynı seçenekler ve çarpanlar,
+ * yalnızca PAF oyuncularına uygulanır (`getYouthTraining` / `saveYouthTraining`).
  */
 export const TRAINING_FOCUSES = [
   "balanced",

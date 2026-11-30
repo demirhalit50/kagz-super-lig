@@ -278,6 +278,22 @@ export const contract = {
   }),
 
   // --- PAF takım ---
+  /** PAF'ın ayrı antrenman odağı (Halit kararı); A takımla aynı seçenekler ve çarpanlar. Yalnızca sahibi. */
+  getYouthTraining: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/youth/training",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubTrainingSchema,
+    access: "user",
+  }),
+  saveYouthTraining: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/youth/training",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: SaveTrainingBodySchema,
+    response: ClubTrainingSchema,
+    access: "user",
+  }),
   /** PAF kadrosu (herkese açık); maç kadrosu ve kararlar yalnızca sahibine, başkasına null. */
   getYouthSquad: endpoint({
     method: "GET",

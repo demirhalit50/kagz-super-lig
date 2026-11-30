@@ -2,6 +2,7 @@ import {
   AGE_OUT_DECISION_LABELS,
   AGE_OUT_DECISIONS,
   POSITION_LABELS,
+  TRAINING_FOCUS_LABELS,
   YOUTH_BENCH_MAX,
   YOUTH_SQUAD_MAX,
   YOUTH_STARTERS,
@@ -12,6 +13,7 @@ import {
   type YouthSquad,
 } from "@kagz/shared";
 import { useEffect, useState } from "react";
+import { ChevronRight, Dumbbell } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,7 @@ import {
   useMoveSquadPlayer,
   useSaveAgeOutDecision,
   useSaveYouthLineup,
+  useTraining,
   useYouthLeague,
   useYouthSquad,
 } from "@/hooks/queries";
@@ -87,6 +90,7 @@ export function YouthPage() {
           <p className="-mt-2 text-sm text-muted">
             {squad.data.players.length} / {YOUTH_SQUAD_MAX} oyuncu · 21 yaş ve altı
           </p>
+          {isOwn && <YouthTrainingLink clubId={clubId} />}
           {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
         </>
       )}
@@ -429,5 +433,24 @@ function LeagueTable({
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** PAF'ın ayrı antrenman odağına kısa yol. */
+function YouthTrainingLink({ clubId }: { clubId: string }) {
+  const training = useTraining(clubId, "youth");
+  const focus = training.data?.focus;
+  return (
+    <Link
+      to="/training?squad=youth"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Dumbbell className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">
+        PAF antrenman odağı
+        {focus && <span className="ml-2 font-semibold">{TRAINING_FOCUS_LABELS[focus]}</span>}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
   );
 }

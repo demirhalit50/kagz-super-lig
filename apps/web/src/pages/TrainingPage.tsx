@@ -7,8 +7,9 @@ import {
 } from "@kagz/shared";
 import { Check, Save } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { useMe, useSaveTraining, useTraining } from "@/hooks/queries";
+import { useMe, useSaveTraining, useTraining, type TrainingSquad } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
@@ -20,16 +21,29 @@ export function focusDescription(focus: TrainingFocus): string {
   return keys.map((k) => ATTRIBUTE_LABELS[k]).join(", ");
 }
 
+const SQUADS: { key: TrainingSquad; label: string }[] = [
+  { key: "first", label: "A takım" },
+  { key: "youth", label: "PAF" },
+];
+
 /**
- * Antrenman odağı (GAME_DESIGN > Gelişim, "A"): kulüp tüm kadro için haftalık tek odak seçer.
- * Seçilen grup daha hızlı, diğerleri biraz daha yavaş gelişir.
+ * Antrenman odağı (GAME_DESIGN > Gelişim, "A"): kulüp A takım için haftalık tek odak seçer; PAF'ın
+ * ayrı bir odağı vardır (Halit kararı, `?squad=youth`). Seçilen grup daha hızlı, diğerleri biraz
+ * daha yavaş gelişir.
  */
 export function TrainingPage() {
   const me = useMe();
   const clubId = me.data?.user?.clubId ?? undefined;
-  const training = useTraining(clubId);
-  const save = useSaveTraining(clubId);
+  const [params, setParams] = useSearchParams();
+  const squad: TrainingSquad = params.get("squad") === "youth" ? "youth" : "first";
+  const training = useTraining(clubId, squad);
+  const save = useSaveTraining(clubId, squad);
   const [draft, setDraft] = useState<TrainingFocus | null>(null);
+  const switchSquad = (s: TrainingSquad) => {
+    setDraft(null);
+    save.reset();
+    setParams(s === "youth" ? { squad: "youth" } : {}, { replace: true });
+  };
 
   if (!clubId) {
     return (
@@ -49,9 +63,30 @@ export function TrainingPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Antrenman</PageTitle>
+      <div role="group" aria-label="Takım" className="grid grid-cols-2 gap-2">
+        {SQUADS.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            aria-pressed={squad === s.key}
+            onClick={() => switchSquad(s.key)}
+            className={cn(
+              "min-h-11 rounded-full border px-4 text-sm",
+              squad === s.key
+                ? "border-home bg-home/15 text-foreground"
+                : "border-border text-muted",
+            )}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
       <p className="text-sm text-muted">
-        Haftalık antrenman odağını seç. Seçtiğin özellik grubu daha hızlı, diğerleri biraz daha
-        yavaş gelişir. Değişiklik bir sonraki haftalık gelişimde geçerli olur.
+        {squad === "youth"
+          ? "PAF oyuncuları için haftalık odağı seç (A takımdan ayrı)."
+          : "A takım için haftalık odağı seç."}{" "}
+        Seçtiğin özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir. Değişiklik bir
+        sonraki haftalık gelişimde geçerli olur.
       </p>
 
       {training.isLoading ? (
@@ -60,7 +95,11 @@ export function TrainingPage() {
         <ErrorBox error={training.error} />
       ) : (
         <>
-          <div role="radiogroup" aria-label="Antrenman odağı" className="flex flex-col gap-2">
+          <div
+            role="radiogroup"
+            aria-label={squad === "youth" ? "PAF antrenman odağı" : "Antrenman odağı"}
+            className="flex flex-col gap-2"
+          >
             {TRAINING_FOCUSES.map((f) => {
               const checked = selected === f;
               return (
@@ -104,7 +143,9 @@ export function TrainingPage() {
                 ? "Kaydedilemedi. Biraz sonra tekrar dene."
                 : training.data?.updatedAt
                   ? `Son değişiklik: ${formatKickoff(training.data.updatedAt)}`
-                  : "Henüz odak seçilmedi; kadro dengeli çalışıyor."}
+                  : squad === "youth"
+                    ? "Henüz odak seçilmedi; PAF dengeli çalışıyor."
+                    : "Henüz odak seçilmedi; kadro dengeli çalışıyor."}
             </p>
             <Button
               disabled={!dirty || save.isPending}
