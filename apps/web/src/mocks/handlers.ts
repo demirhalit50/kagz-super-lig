@@ -1,4 +1,5 @@
 import {
+  computeStandings,
   contract,
   type Endpoint,
   type InviteInfo,
@@ -222,6 +223,13 @@ export const handlers = [
         (!clubId || f.homeClubId === clubId || f.awayClubId === clubId),
     );
   }),
+  handle(contract.getStandings, () => ({
+    season: fixtures[0]?.season ?? 1,
+    rows: computeStandings(
+      clubs.map((c) => c.id),
+      fixturesWithScores(),
+    ),
+  })),
   handle(contract.getMatch, ({ params }) => {
     const f = fixtures.find((x) => x.id === params.fixtureId);
     return f ? matchDetail(f) : error(404, "not_found", "Maç bulunamadı");

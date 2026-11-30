@@ -1,0 +1,143 @@
+import type { Club, FormResult, StandingRow } from "@kagz/shared";
+import { Link } from "react-router-dom";
+import { ClubBadge } from "@/components/ClubBadge";
+import { cn } from "@/lib/utils";
+
+const FORM_LABEL: Record<FormResult, string> = { W: "G", D: "B", L: "M" };
+const FORM_TEXT: Record<FormResult, string> = { W: "galibiyet", D: "beraberlik", L: "mağlubiyet" };
+const FORM_CLASS: Record<FormResult, string> = {
+  W: "bg-success/20 text-success",
+  D: "bg-surface-2 text-muted",
+  L: "bg-danger/20 text-danger",
+};
+
+/**
+ * Puan tablosu. Telefonda yalnızca sıra, kulüp, O, AV, P (dar ekranda kayma olmasın);
+ * md ve üstünde G/B/M, atılan/yenilen ve son 5 maç da görünür. Kendi kulübün vurgulanır.
+ */
+export function StandingsTable({
+  rows,
+  clubs,
+  ownClubId,
+}: {
+  rows: StandingRow[];
+  clubs: Map<string, Club>;
+  ownClubId?: string | null;
+}) {
+  const wide = "hidden md:table-cell";
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+      <table className="w-full text-sm tabular-nums">
+        <caption className="sr-only">Puan tablosu</caption>
+        <thead className="text-xs text-muted">
+          <tr className="border-b border-border">
+            <th scope="col" className="w-8 py-2 text-center font-medium">
+              #
+            </th>
+            <th scope="col" className="py-2 text-left font-medium">
+              Kulüp
+            </th>
+            <Th title="Oynanan">O</Th>
+            <Th title="Galibiyet" className={wide}>
+              G
+            </Th>
+            <Th title="Beraberlik" className={wide}>
+              B
+            </Th>
+            <Th title="Mağlubiyet" className={wide}>
+              M
+            </Th>
+            <Th title="Atılan gol" className={wide}>
+              A
+            </Th>
+            <Th title="Yenilen gol" className={wide}>
+              Y
+            </Th>
+            <Th title="Averaj">AV</Th>
+            <Th title="Puan" className="pr-3">
+              P
+            </Th>
+            <th scope="col" className={cn(wide, "py-2 pr-3 text-left font-medium")}>
+              Son 5
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const club = clubs.get(r.clubId);
+            const own = r.clubId === ownClubId;
+            return (
+              <tr
+                key={r.clubId}
+                className={cn("border-b border-border/50 last:border-0", own && "bg-home/10")}
+                aria-current={own ? "true" : undefined}
+              >
+                <td className="py-1 text-center text-muted">{r.position}</td>
+                <td className="max-w-0 py-1">
+                  <Link to={`/clubs/${r.clubId}`} className="flex min-h-11 items-center gap-2 pr-1">
+                    {club && <ClubBadge club={club} size="sm" />}
+                    <span className={cn("truncate", own && "font-semibold")}>
+                      {club?.name ?? r.clubId}
+                    </span>
+                  </Link>
+                </td>
+                <Td>{r.played}</Td>
+                <Td className={wide}>{r.won}</Td>
+                <Td className={wide}>{r.drawn}</Td>
+                <Td className={wide}>{r.lost}</Td>
+                <Td className={wide}>{r.goalsFor}</Td>
+                <Td className={wide}>{r.goalsAgainst}</Td>
+                <Td>{r.goalDifference > 0 ? `+${r.goalDifference}` : r.goalDifference}</Td>
+                <Td className="pr-3 font-display font-bold">{r.points}</Td>
+                <td className={cn(wide, "py-1 pr-3")}>
+                  <span
+                    className="flex gap-0.5"
+                    aria-label={`Son maçlar: ${r.form.map((x) => FORM_TEXT[x]).join(", ") || "yok"}`}
+                  >
+                    {r.form.map((x, i) => (
+                      <span
+                        key={i}
+                        aria-hidden="true"
+                        className={cn(
+                          "flex size-5 items-center justify-center rounded text-[10px] font-bold",
+                          FORM_CLASS[x],
+                        )}
+                      >
+                        {FORM_LABEL[x]}
+                      </span>
+                    ))}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="border-t border-border px-3 py-2 text-xs text-muted">
+        O: oynanan · AV: averaj · P: puan. Eşitlikte averaj, atılan gol, ikili maçlar.
+      </p>
+    </div>
+  );
+}
+
+function Th({
+  children,
+  title,
+  className,
+}: {
+  children: string;
+  title: string;
+  className?: string;
+}) {
+  return (
+    <th scope="col" title={title} className={cn("w-9 py-2 text-right font-medium", className)}>
+      <abbr title={title} className="no-underline">
+        {children}
+      </abbr>
+    </th>
+  );
+}
+
+function Td({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <td className={cn("py-1 text-right", className)}>{children}</td>;
+}
