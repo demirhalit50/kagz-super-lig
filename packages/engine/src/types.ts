@@ -1,5 +1,6 @@
 import type {
   Attributes,
+  ConditionSample,
   MatchEvent,
   MatchLineups,
   MatchStats,
@@ -17,6 +18,13 @@ export interface EnginePlayer {
   position: Position;
   age: number;
   attributes: Attributes;
+  /**
+   * Maça giriş kondisyonu (0–100). Yoksa 100. Son maçında yorulan oyuncu eksik başlayabilir;
+   * toparlanmayı sunucu hesaplar (GAME_DESIGN › Oyuncu durumu).
+   */
+  condition?: number;
+  /** Günün formu: −2 çok kötü … +2 çok iyi. Yoksa 0 (normal). Sunucu üretir. */
+  form?: number;
 }
 
 /** Motora giren takım. */
@@ -62,7 +70,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "0.2.0";
 
 export interface MatchResult {
   meta: {
@@ -76,4 +84,6 @@ export interface MatchResult {
   lineups: MatchLineups;
   events: MatchEvent[];
   frames: PositionFrame[];
+  /** Dakika başına (0…90) 11+11 oyuncunun kondisyonu, yuva sırasında (`MatchReplay.condition`). */
+  condition: ConditionSample[];
 }

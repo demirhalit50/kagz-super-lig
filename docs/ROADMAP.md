@@ -69,7 +69,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [B] Saha bölge modeli, topa sahip olma ve olay seçici (pas, dribling, şut, orta, faul, kayıp); oyuncu özellikleri ve taktik ayarları olasılık çarpanı olarak
   - Motor 0.1.0: 5 bant × 3 koridor (çıktı yine 3×3), oran (odds) çarpanları, rol eğilimleri. 10.000 maç: 2,77 gol, %24,6 beraberlik, 26 şut, gol/xG 1,01
 - [ ] [B] Maç içi kondisyon (yaşla ve presle hızlanan düşüş), moral, kart, sakatlık, ev sahibi avantajı (GAME_DESIGN › Oyuncu durumu, Nadir olaylar)
-  - [ ] Maç içi yorulma, maça giriş kondisyonu, günün formu, maç içi moral; dakika başı kondisyon çıktısı (`MatchReplay.condition`)
+  - [x] Maç içi yorulma, maça giriş kondisyonu, günün formu, maç içi moral; dakika başı kondisyon çıktısı (`MatchReplay.condition`)
   - [ ] Kart, sakatlık, penaltı, kendi kalesine gol, kaleci hatası (yeni olay türleri: shared)
 - [ ] [B] Taktiklerin birbirini kesmesi (yüksek hat – hızlı forvet, yoğun pres – kondisyon, geniş oyun – hava hakimiyeti, derin blok – kontra); orta büyüklük, `settings` ayarı, taktik tipleri arası bedel ölçümü
 - [ ] [B] Oyuncu değişikliği ve "geride kalırsak / öne geçersek" senaryo taktikleri
@@ -202,7 +202,7 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 0) Kulüp okuma uçları (`/clubs`, `/fixtures`, `/matches`) şimdilik girişsiz açık; Faz 2'de giriş zorunlu olacak mı karar verilmeli.
 - (Faz 0) Taktik kilidi (`league.tacticLockMinutes`) henüz uygulanmıyor: Faz 2.
 - (Faz 0) Maç günü işi her maçı ayrı transaction'da oynatıyor; 6 maç ~2 sn. Büyük lig için paralelleştirme gerekirse Faz 2.
-- (Faz 1) @B: `MatchReplay.condition` (isteğe bağlı, dakika başına 11+11 oyuncu kondisyonu, 0–100) shared'a eklendi. Motor maç içi kondisyonu üretince sunucu bu alanı doldurmalı. Şimdilik web sahte değer kullanıyor (`apps/web/src/mocks/data.ts` › `mockCondition`). Halit onayladı; Hamıbıra başlayınca gözden geçirmeli.
+- (Faz 1) `MatchReplay.condition` (dakika başına 11+11 oyuncu kondisyonu, 0–100) artık gerçek: motor 0.2.0 üretiyor, sunucu `matches.condition`'a yazıyor ve tekrar ucunda döndürüyor. @F: mock'taki `mockCondition` yerine motor çıktısı (`MatchResult.condition`) kullanılabilir.
 - (Faz 1) Baskı grafiği tanımı (Halit onayı): 5 dakikalık dilimde takımın rakip yarı sahadaki hücum hareketleri; şut 3, pas/uzun top/çalım/orta/korner/serbest vuruş 1.
 - (Faz 2) Hesaplar: açık kayıt ve e-postayla şifre sıfırlama yok (Halit kararı). Admin tek kullanımlık davet bağlantısı üretir, kişiye WhatsApp/Discord'dan iletir; aynı bağlantı unutulan şifre için de kullanılır.
 - (Faz 2) @B: Admin TOTP'si sunucuda hazır olunca giriş ekranına kod adımı eklenecek (`login` yanıtına "kod gerekli" durumu için sözleşme değişikliği gerekecek).
@@ -220,7 +220,7 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 1) Denge ölçümü 8 farklı takım setinde (1.500'er maç): gol 2,48–2,84 (ort. ~2,65), beraberlik %23–26, şut ~26, gol/xG 0,95–1,04. Sonuç takımların kaleci kalitesine duyarlı; kaleci merkezi 13 (üreticinin ortalaması). Denge testini daraltmak "Denge hedefleri" görevinde.
 - (Faz 1) Oyuncu seçimi (`team.ts`) ile görsel konum örnekleyicisi (`positions.ts`) aynı yerleşim mantığını ayrı ayrı tutuyor. "Saniyede 2 konum örneği… gerçekçi hareket" görevinde tek kaynağa indirilmeli.
 - (Faz 1) @F: Olay türleri ve şema değişmedi. Yeni: başarısız orta ve savunulan kornerden sonra savunmanın uzaklaştırması `interception` olarak yazılıyor; pası alan oyuncunun baskı altında topu kaybetmesi `tackle`. Web mock'undaki ayar listesinde (`apps/web/src/mocks/handlers.ts`) `engine.xgMultiplier` 0,92 görünüyor; motorun yeni varsayılanı 1 (sunucu varsayılanı artık motordan okuyor). → Yapıldı: web mock'u da `DEFAULT_ENGINE_CONFIG`'den okuyor.
-- (Faz 2) @B: Maç günü işi `MatchResult.meta.engineVersion`'ı maç kaydına yazmalı; commit-reveal ile yeniden oynatma doğru motor sürümüyle yapılmalı.
+- (Faz 2) Yapıldı: maç günü işi motor sürümünü `matches.engine_version`'a yazıyor; commit-reveal ile yeniden oynatma aynı sürümle yapılmalı.
 - (Faz 8) 3D gol tekrarı için topun yüksekliği gerekecek: `PositionFrame.ball` yalnızca [x, y]. Motor yüksekliği olay türünden (orta, uzun top, kafa vuruşu, şut) türetebilir; shared'a isteğe bağlı bir alan eklenmesi gerekir.
 - (Faz 6) Maç raporundaki "maçın hikâyesi" metni yapay zekâ işi; rapor ekranında yeri şimdilik yok, Faz 6'da eklenecek.
 - (Faz 2) @B: İşlem kaydı ucu eklendi: `GET /audit-log` (`getAuditLog`, `access: "user"`: yalnızca lig üyeleri, Halit kararı). Sorgu `cursor` (bu id'den eskiler) ve `limit` (varsayılan 50, en çok 100); yanıt `{ entries, nextCursor }`, en yeniden eskiye. Aktör yalnızca `{ userId, displayName }`: e-posta (`actor_email`) dönmez. `before`/`after` içinde `AUDIT_FORBIDDEN_KEYS` (PO, GK, yaşlanma profili, email, token, password, hash) bulunursa yanıt şeması reddeder; davet üretiminde kayda kod ve e-posta değil yalnızca tür yazılmalı, gizli değer görüntülemede (`secret.view`) değerin kendisi yazılmamalı. Web'in Türkçe adlarını bildiği işlemler: `seed`, `season.start`, `fixture.generate`, `fixture.postpone`, `fixture.cancel`, `match.replay`, `matchday.run`, `settings.update`, `invite.create`, `secret.view` (bilinmeyen ad olduğu gibi görünür; yeni işlem eklersen haber ver).

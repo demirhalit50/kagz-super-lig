@@ -5,11 +5,12 @@ import {
   attacking,
   defending,
   emit,
-  homeOdds,
   keyframe,
+  successOdds,
   other,
   type MatchContext,
 } from "./context";
+import { moraleAfterGoal } from "./condition";
 import { MODEL } from "./model";
 import {
   cornerSuccess,
@@ -78,7 +79,7 @@ export function step(c: MatchContext): void {
     {
       zone: c.zone,
       quality: c.quality,
-      player: A.players[c.holder]!.attributes,
+      player: A.attrs[c.holder]!,
       role: A.bias[c.holder]!,
       ins: A.ins,
       isKeeper: c.holder === 0,
@@ -121,11 +122,11 @@ function pass(c: MatchContext): void {
   const p = passSuccess({
     from: from.band,
     to: to.band,
-    passer: A.players[c.holder]!.attributes,
+    passer: A.attrs[c.holder]!,
     pressing: D.ins.pressing,
     defPositioning: D.defPositioning[zoneKey(mirrorZone(to))]!,
     tempo: A.ins.tempo,
-    homeOdds: homeOdds(c),
+    homeOdds: successOdds(c),
   });
   const duration = actionDuration(c);
 
@@ -159,11 +160,11 @@ function longBall(c: MatchContext): void {
   const to: Zone = { band, lane: pickLane(c, c.zone.lane) };
   const p = longBallSuccess({
     to: band,
-    passer: A.players[c.holder]!.attributes,
+    passer: A.attrs[c.holder]!,
     receiverAerial: A.attackAerial[zoneKey(to)]!,
     defenderAerial: D.defAerial[zoneKey(mirrorZone(to))]!,
     defensiveLine: D.ins.defensiveLine,
-    homeOdds: homeOdds(c),
+    homeOdds: successOdds(c),
   });
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
 
@@ -190,7 +191,7 @@ function longBall(c: MatchContext): void {
 function receiveUnderPressure(c: MatchContext): void {
   const A = attacking(c);
   const D = defending(c);
-  if (!c.rng.chance(touchLoss(c.zone.band, A.players[c.holder]!.attributes, D.ins.pressing))) {
+  if (!c.rng.chance(touchLoss(c.zone.band, A.attrs[c.holder]!, D.ins.pressing))) {
     return;
   }
   loseDuel(c, pickDefender(D, mirrorZone(c.zone), c.rng));
@@ -204,11 +205,11 @@ function dribble(c: MatchContext): void {
   const defender = pickDefender(D, mirrorZone(c.zone), c.rng);
   const p = dribbleSuccess({
     band: c.zone.band,
-    attacker: A.players[c.holder]!.attributes,
-    defender: D.players[defender]!.attributes,
+    attacker: A.attrs[c.holder]!,
+    defender: D.attrs[defender]!,
     defenderRole: D.bias[defender]!,
     pressing: D.ins.pressing,
-    homeOdds: homeOdds(c),
+    homeOdds: successOdds(c),
   });
   if (!c.rng.chance(p)) return loseDuel(c, defender);
 
@@ -240,7 +241,7 @@ function loseDuel(c: MatchContext, defender: number): void {
   const D = defending(c);
   const p = foulChance({
     zone: c.zone,
-    defender: D.players[defender]!.attributes,
+    defender: D.attrs[defender]!,
     defenderRole: D.bias[defender]!,
     pressing: D.ins.pressing,
   });
@@ -274,11 +275,11 @@ function cross(c: MatchContext): void {
   const D = defending(c);
   const p = crossSuccess({
     band: c.zone.band,
-    crosser: A.players[c.holder]!.attributes,
+    crosser: A.attrs[c.holder]!,
     attackAerial: A.attackAerial[zoneKey(BOX)]!,
     defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
-    keeper: D.players[0]!.attributes.goalkeeping,
-    homeOdds: homeOdds(c),
+    keeper: D.attrs[0]!.goalkeeping,
+    homeOdds: successOdds(c),
   });
   if (c.rng.chance(p)) {
     const target = pickAerialTarget(A, c.rng, c.holder);
@@ -323,8 +324,8 @@ function setPieceDelivery(c: MatchContext): void {
   const p = cornerSuccess({
     attackAerial: A.attackAerial[zoneKey(BOX)]!,
     defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
-    keeper: D.players[0]!.attributes.goalkeeping,
-    homeOdds: homeOdds(c),
+    keeper: D.attrs[0]!.goalkeeping,
+    homeOdds: successOdds(c),
   });
   if (c.rng.chance(p)) {
     const header = pickAerialTarget(A, c.rng, c.holder);
@@ -345,7 +346,7 @@ function shoot(c: MatchContext, kind: ShotKind): void {
   const A = attacking(c);
   const D = defending(c);
   const shooter = c.holder;
-  const attributes = A.players[shooter]!.attributes;
+  const attributes = A.attrs[shooter]!;
   const defPositioning = D.defPositioning[zoneKey(mirrorZone(c.zone))]!;
   const xg = shotXg({
     kind,
@@ -367,8 +368,8 @@ function shoot(c: MatchContext, kind: ShotKind): void {
     zone: c.zone,
     shooter: attributes,
     defPositioning,
-    keeper: D.players[0]!.attributes.goalkeeping,
-    homeOdds: homeOdds(c),
+    keeper: D.attrs[0]!.goalkeeping,
+    homeOdds: successOdds(c),
   });
   if (c.rng.chance(o.block)) {
     const blocker = pickDefender(D, mirrorZone(c.zone), c.rng);
@@ -378,6 +379,8 @@ function shoot(c: MatchContext, kind: ShotKind): void {
   }
   if (c.rng.chance(o.goal)) {
     c.score[c.pos]++;
+    A.morale = moraleAfterGoal(A.morale, true);
+    D.morale = moraleAfterGoal(D.morale, false);
     c.stats.shotsOnTarget[c.pos]++;
     emit(c, "goal", c.pos, shooter, { xg });
     advance(c, c.rng.range(...MODEL.duration.goal));

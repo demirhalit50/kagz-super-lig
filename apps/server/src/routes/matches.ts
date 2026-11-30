@@ -98,7 +98,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
 
   registerRoute(app, contract.getMatchReplay, async ({ params }) => {
     const [row] = await db
-      .select({ positions: matches.positions })
+      .select({ positions: matches.positions, condition: matches.condition })
       .from(matches)
       .where(eq(matches.fixtureId, params.fixtureId));
     if (!row) throw notFound("Maç tekrarı");
@@ -106,6 +106,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       fixtureId: params.fixtureId,
       frameInterval: FRAME_INTERVAL_SECONDS,
       frames: row.positions,
+      ...(row.condition ? { condition: row.condition } : {}),
     };
   });
 }

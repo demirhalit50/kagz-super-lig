@@ -1,9 +1,9 @@
 import type { LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { kickoff, step } from "./actions";
-import { createContext, emit, keyframe } from "./context";
+import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
 import { createPositionSampler } from "./positions";
 import { cyrb128 } from "./rng";
-import { buildTeam, type TeamState } from "./team";
+import { buildTeam, refreshTeam, type TeamState } from "./team";
 import {
   DEFAULT_ENGINE_CONFIG,
   ENGINE_VERSION,
@@ -41,12 +41,20 @@ export function simulateMatch(
   const c = createContext(cfg, seed, teams);
   const half = c.end / 2;
 
+  const play = () => {
+    tickMinutes(c, refreshTeam);
+    step(c);
+  };
+
+  recordCondition(c);
   kickoff(c, "home");
-  while (c.t < half) step(c);
+  while (c.t < half) play();
+  tickMinutes(c, refreshTeam);
   emit(c, "halfTime", null, null, { at: half });
   c.limit = c.end;
   kickoff(c, "away");
-  while (c.t < c.end) step(c);
+  while (c.t < c.end) play();
+  tickMinutes(c, refreshTeam);
   keyframe(c);
   emit(c, "fullTime", null, null, { at: c.end });
 
@@ -100,5 +108,6 @@ export function simulateMatch(
     lineups: { home: lineup(teams.home), away: lineup(teams.away) },
     events,
     frames,
+    condition: c.condition,
   };
 }

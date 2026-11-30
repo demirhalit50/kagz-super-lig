@@ -1,5 +1,6 @@
 import type {
   Attributes,
+  ConditionSample,
   MatchLineups,
   MatchStats,
   Position,
@@ -192,6 +193,10 @@ export const matches = pgTable("matches", {
   engineInput: jsonb("engine_input").$type<Record<string, unknown>>().notNull(),
   /** Saniyede 2 konum örneği. Faz 1'de boyut sorun olursa ayrı depolamaya taşınabilir. */
   positions: jsonb("positions").$type<PositionFrame[]>().notNull(),
+  /** Dakika başına 11+11 oyuncu kondisyonu (motor 0.2.0+). Eski maçlarda yok. */
+  condition: jsonb("condition").$type<ConditionSample[]>(),
+  /** Maçın oynandığı motor sürümü: yeniden oynatarak doğrulama aynı sürümle yapılmalı. */
+  engineVersion: text("engine_version"),
   playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
