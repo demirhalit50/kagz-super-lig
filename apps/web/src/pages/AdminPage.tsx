@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
+import { PlayersAdmin } from "@/features/admin/PlayersAdmin";
 import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
 import { useMe } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ import { PageTitle, Placeholder } from "./common";
 const TABS = [
   { key: "league", label: "Lig" },
   { key: "matches", label: "Maçlar" },
+  { key: "players", label: "Oyuncular" },
   { key: "settings", label: "Ayarlar" },
   { key: "invite", label: "Davet" },
 ] as const;
@@ -47,7 +49,7 @@ export function AdminPage() {
       <div
         role="tablist"
         aria-label="Admin"
-        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1"
+        className="grid grid-cols-5 gap-1 rounded-lg bg-surface p-1"
       >
         {TABS.map((t) => (
           <button
@@ -57,7 +59,7 @@ export function AdminPage() {
             aria-selected={tab === t.key}
             onClick={() => setParams(t.key === "league" ? {} : { tab: t.key }, { replace: true })}
             className={cn(
-              "min-h-11 rounded-md text-sm font-medium",
+              "min-h-11 rounded-md px-1 text-xs font-medium sm:text-sm",
               tab === t.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
             )}
           >
@@ -67,6 +69,7 @@ export function AdminPage() {
       </div>
       {tab === "league" && <LeagueAdmin />}
       {tab === "matches" && <FixturesAdmin />}
+      {tab === "players" && <PlayersAdmin />}
       {tab === "settings" && <SettingsAdmin />}
       {tab === "invite" && <InviteCard />}
     </div>

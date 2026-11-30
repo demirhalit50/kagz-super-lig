@@ -6,6 +6,8 @@ const MESSAGES: Record<string, string> = {
   fixture_not_played: "Yalnızca oynanmış maç yeniden oynatılır.",
   invalid_value: "Bu değer bu ayar için geçersiz.",
   forbidden: "Bu işlem için yönetici olmalısın.",
+  no_changes: "Hiçbir alan değişmedi.",
+  shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
 };
 
 /** Admin işlemi hatasını Türkçe cümleye çevirir. */

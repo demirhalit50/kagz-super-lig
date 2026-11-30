@@ -157,6 +157,17 @@ export const playersByClub = new Map<string, PlayerPublic[]>(
   ]),
 );
 
+/** Kulüpsüz oyuncular (süper admin düzeltmesiyle serbest bırakılanlar). */
+export const freeAgents: PlayerPublic[] = [];
+const initialPlayers = structuredClone([...playersByClub]);
+
+/** Testler için: oyuncuları ilk hâline döndürür. */
+export function resetPlayers() {
+  playersByClub.clear();
+  for (const [id, list] of structuredClone(initialPlayers)) playersByClub.set(id, list);
+  freeAgents.length = 0;
+}
+
 /** İlk iki hafta oynanmış kabul edilir. */
 const PLAYED_ROUNDS = 2;
 const START = Date.UTC(2026, 0, 6, 18); // Salı 21:00 (İstanbul)

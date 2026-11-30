@@ -4,7 +4,7 @@ import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { fixtures, MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { AdminPage } from "@/pages/AdminPage";
 import { fromLocalInput, toLocalInput } from "./admin-time";
@@ -135,5 +135,81 @@ describe("admin paneli ekranı", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await lastAudit()).toMatchObject({ target: "league.squadMax", after: { value: 26 } });
+  });
+});
+
+describe("süper admin oyuncu düzeltmesi", () => {
+  const first = () => playersByClub.get("club-1")![0]!;
+
+  it("değişen alanlar önceki/sonraki değerle kayda düşer, MY yeniden hesaplanır", async () => {
+    const p = first();
+    const attrs = structuredClone(p.attributes);
+    attrs.technical.passing = attrs.technical.passing === 20 ? 1 : 20;
+    const res = await api.adminUpdatePlayer({
+      params: { playerId: p.id },
+      body: { changes: { age: p.age + 1, attributes: attrs }, reason: "veri giriş hatası" },
+    });
+    expect(res.age).toBe(p.age);
+    expect(res.attributes.technical.passing).toBe(attrs.technical.passing);
+    const entry = await lastAudit();
+    expect(entry).toMatchObject({ action: "player.update", target: p.id });
+    expect(entry.before).toMatchObject({ age: res.age - 1 });
+    expect(entry.after).toMatchObject({
+      age: res.age,
+      passing: attrs.technical.passing,
+      reason: "veri giriş hatası",
+    });
+    // Gizli değerler ne yanıtta ne kayıtta.
+    for (const k of ["potential", "growthRate", "agingProfile"]) {
+      expect(res).not.toHaveProperty(k);
+      expect(entry.after).not.toHaveProperty(k);
+    }
+  });
+
+  it("başka kulübe taşır; kayıtta kulüp adı görünür", async () => {
+    const p = first();
+    await api.adminUpdatePlayer({
+      params: { playerId: p.id },
+      body: { changes: { clubId: "club-2", shirtNumber: 99 }, reason: "yanlış kulüpte" },
+    });
+    expect(playersByClub.get("club-2")!.some((x) => x.id === p.id)).toBe(true);
+    expect(playersByClub.get("club-1")!.some((x) => x.id === p.id)).toBe(false);
+    expect((await lastAudit()).after).toMatchObject({ club: "Ege Rüzgarı SK" });
+  });
+
+  it("dolu forma numarası 409, değişiklik yoksa 400", async () => {
+    const [a, b] = playersByClub.get("club-1")!;
+    await expect(
+      api.adminUpdatePlayer({
+        params: { playerId: a!.id },
+        body: { changes: { shirtNumber: b!.shirtNumber }, reason: "numara düzeltme" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "shirt_number_taken" });
+    await expect(
+      api.adminUpdatePlayer({
+        params: { playerId: a!.id },
+        body: { changes: { age: a!.age }, reason: "aynı değer" },
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "no_changes" });
+  });
+
+  it("ekranda: yaşı düzeltir, gerekçe olmadan kaydetmez", async () => {
+    renderAdmin("/admin?tab=players");
+    const p = first();
+    fireEvent.click(
+      await screen.findByRole("button", { name: `${p.firstName} ${p.lastName} düzenle` }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Oyuncuyu düzelt" });
+    const submit = within(dialog).getByRole("button", { name: "Kaydet" });
+    fireEvent.change(within(dialog).getByLabelText("Yaş"), { target: { value: "30" } });
+    expect(within(dialog).getByText(/1 alan değişecek/)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), {
+      target: { value: "yaş yanlış girilmiş" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(first().age).toBe(30);
+    expect(await lastAudit()).toMatchObject({ action: "player.update", after: { age: 30 } });
   });
 });
