@@ -42,12 +42,11 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 2. `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` geçer.
 3. ROADMAP kutusu aynı PR'da `- [x]` yapılır.
 4. Branch push'lanır ve `gh pr create` ile PR açılır (`.github/pull_request_template.md` doldurulur). `packages/shared` değiştiyse başlığa `[shared]` eklenir ve diğer taraf reviewer olarak eklenir.
-5. **Birleştirme (Halit kararı):** Her Claude **kendi** PR'ını CI yeşil olunca kullanıcıya sormadan birleştirir (`gh pr merge <no> --squash --delete-branch`, ardından yerel `main` güncellenir). Birleştirmeden önce kendisi inceler: diff'e son bir kez bakar, branch `origin/main`'e göre güncel mi, diğer tarafın açık PR'larıyla aynı dosyalara dokunuluyor mu. Kullanıcıya **yalnızca gerekliyse** sorulur:
-   - diğer tarafın klasörüne (bkz. Klasör sahipliği) dokunuluyorsa,
-   - `packages/shared`'da mevcut bir şema ya da uç geriye uyumsuz değişiyorsa (alan silme, yeniden adlandırma, zorunlu yeni alan),
-   - inceleme sırasında şüpheli bir şey görülürse.
+5. **Birleştirme (Halit kararı):** Her Claude **kendi** PR'ını CI yeşil olunca kullanıcıya sormadan birleştirir (`gh pr merge <no> --squash --delete-branch`, ardından yerel `main` güncellenir). Birleştirmeden önce kendisi inceler: diff'e son bir kez bakar, branch `origin/main`'e göre güncel mi, diğer tarafın açık PR'larıyla aynı dosyalara dokunuluyor mu. **Onay beklenmez, bilgi verilir:** Claude gerekli gördüğü kararı kendisi verir, sonra kullanıcıya kısaca ne yaptığını ve nedenini söyler. Şu durumlarda bilgi ayrıca açıkça verilir (PR açıklamasında, diğer taraf `@kullanıcı` ile etiketlenerek ve kullanıcıya verilen özette):
+   - `packages/shared`'da mevcut bir şema ya da uç geriye uyumsuz değişiyorsa (alan silme, yeniden adlandırma, zorunlu yeni alan); diğer tarafın etkilenen kodu ROADMAP Notlar'a `@B:` / `@F:` ile yazılır,
+   - GAME_DESIGN'da ayrıntısı olmayan bir oyun verisi (ör. mevkiye göre rol listesi) seçildiyse.
 
-   CI kırmızıysa düzeltilir, birleştirilmez. Diğer tarafın PR'ı birleştirilmez.
+   Yalnızca ciddi bir risk görülürse (veri kaybı, güvenlik, gizli değerin istemciye sızması, `main`'in bozulması) birleştirmeden önce kullanıcıya sorulur. CI kırmızıysa düzeltilir, birleştirilmez. Diğer tarafın PR'ı birleştirilmez.
 
 **D. ROADMAP bakımı (gerektikçe, sorulmadan):**
 
@@ -87,15 +86,15 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 
 ## Klasör sahipliği
 
-| Klasör            | Sahibi             | Not                                                                                                                             |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | Halit (frontend)   |                                                                                                                                 |
-| `apps/server`     | Hamıbıra (backend) |                                                                                                                                 |
-| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                              |
-| `packages/shared` | Ortak              | Yeni alan ya da uç eklemek: PR başlığında `[shared]`, diğer taraf reviewer. Geriye uyumsuz değişiklik: **iki tarafın onayıyla** |
-| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                             |
+| Klasör            | Sahibi             | Not                                                                                                                                          |
+| ----------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`        | Halit (frontend)   |                                                                                                                                              |
+| `apps/server`     | Hamıbıra (backend) |                                                                                                                                              |
+| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                                           |
+| `packages/shared` | Ortak              | Onay beklenmez: PR başlığında `[shared]`, diğer taraf etiketlenir ve reviewer eklenir. Geriye uyumsuz değişiklik ROADMAP Notlar'a da yazılır |
+| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                                          |
 
-Başkasının klasöründe değişiklik gerekiyorsa yapılmaz; not edilir ve kullanıcıya söylenir.
+Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (iki Claude aynı dosyaları değiştirip çakışmasın diye); ROADMAP Notlar'a `@B:` / `@F:` ile yazılır ve kullanıcıya söylenir.
 
 ## Kod stili
 
