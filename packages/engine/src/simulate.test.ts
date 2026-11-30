@@ -6,10 +6,11 @@ import {
   PITCH_WIDTH,
   PositionFrameSchema,
 } from "@kagz/shared";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PITCH_L, PITCH_W, simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
-import { DEFAULT_ENGINE_CONFIG } from "./types";
+import { DEFAULT_ENGINE_CONFIG, ENGINE_VERSION } from "./types";
 
 const [home, away] = makeBalancedTeams("sim-test", 2) as [
   ReturnType<typeof makeBalancedTeams>[number],
@@ -72,6 +73,28 @@ describe("simulateMatch", () => {
     }
     expect(result.events.filter((e) => e.type === "halfTime")).toHaveLength(1);
     expect(result.events.at(-1)!.type).toBe("fullTime");
+  });
+
+  it("devre arası tam 45. dakikada; saat hiçbir maçta geri gitmez", () => {
+    const half = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / 2;
+    for (let i = 0; i < 40; i++) {
+      const r = simulateMatch(home, away, `order:${i}`, { recordFrames: false });
+      for (let k = 1; k < r.events.length; k++) {
+        expect(r.events[k]!.t).toBeGreaterThanOrEqual(r.events[k - 1]!.t);
+      }
+      const ht = r.events.findIndex((e) => e.type === "halfTime");
+      expect(r.events[ht]!.t).toBe(half);
+      expect(r.events.slice(0, ht).every((e) => e.t <= half)).toBe(true);
+      expect(r.events[ht + 1]!.type).toBe("kickoff");
+    }
+  });
+
+  it("motor sürümü çıktıda ve package.json ile aynı", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      version: string;
+    };
+    expect(result.meta.engineVersion).toBe(ENGINE_VERSION);
+    expect(pkg.version).toBe(ENGINE_VERSION);
   });
 
   it("topa sahip olma toplamı 100", () => {

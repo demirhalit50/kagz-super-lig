@@ -66,7 +66,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 ## Faz 1 – Maç motoru
 
-- [ ] [B] Saha bölge modeli, topa sahip olma ve olay seçici (pas, dribling, şut, orta, faul, kayıp); oyuncu özellikleri ve taktik ayarları olasılık çarpanı olarak
+- [x] [B] Saha bölge modeli, topa sahip olma ve olay seçici (pas, dribling, şut, orta, faul, kayıp); oyuncu özellikleri ve taktik ayarları olasılık çarpanı olarak
+  - Motor 0.1.0: 5 bant × 3 koridor (çıktı yine 3×3), oran (odds) çarpanları, rol eğilimleri. 10.000 maç: 2,77 gol, %24,6 beraberlik, 26 şut, gol/xG 1,01
 - [ ] [B] Taktiklerin birbirini kesmesi (yüksek hat – hızlı forvet, yoğun pres – kondisyon, geniş oyun – hava hakimiyeti, derin blok – kontra)
 - [ ] [B] Maç içi kondisyon (yaşla ve presle hızlanan düşüş), moral, kart, sakatlık, ev sahibi avantajı
 - [ ] [B] Oyuncu değişikliği ve "geride kalırsak / öne geçersek" senaryo taktikleri
@@ -187,7 +188,7 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 0) Potansiyel aralığı şimdilik sabit genişlikli bir yer tutucu ile hesaplanıyor (`apps/server/src/domain/potential.ts`). Gerçek formül Faz 3'te, hoca etkisi Faz 5'te.
 - (Faz 0) Konum örnekleri `matches.positions` sütununda jsonb olarak tutuluyor. Boyut sorun olursa (Faz 1) sıkıştırma ya da ayrı tablo düşünülecek.
 - (Faz 0) GAME_DESIGN'daki "zincirleme kayıt" (hash zinciri) Faz 6'daki Discord günlük hash'i ile birlikte ele alınacak; henüz bir görevi yok.
-- (Faz 0) Motor taslağı: maç başı ~37 şut ve xG (~3,8) gerçek golden (~2,7) yüksek; kaleci etkisi xG'ye yansımıyor. Faz 1'de şut sayısı ~25'e, xG kalibrasyonuna bakılacak.
+- (Faz 0) Motor taslağı: maç başı ~37 şut ve xG (~3,8) gerçek golden (~2,7) yüksekti. Faz 1 olay seçicisiyle çözüldü: ~26 şut, xG ≈ gol (ortalama kaleciye karşı; kaleci etkisi ayrı). Ayrıntılı xG (mesafe, açı, öncesindeki çalımlar) "xG, oyuncu puanları…" görevinde.
 - (Faz 0) Kulüp okuma uçları (`/clubs`, `/fixtures`, `/matches`) şimdilik girişsiz açık; Faz 2'de giriş zorunlu olacak mı karar verilmeli.
 - (Faz 0) Taktik kilidi (`league.tacticLockMinutes`) henüz uygulanmıyor: Faz 2.
 - (Faz 0) Maç günü işi her maçı ayrı transaction'da oynatıyor; 6 maç ~2 sn. Büyük lig için paralelleştirme gerekirse Faz 2.
@@ -203,4 +204,11 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Taktik ekranı senaryoları (`scenarios.losing` / `winning`) tam talimat seti olarak kaydediyor. GAME_DESIGN senaryolarda oyuncu değişikliği de istiyor; `TacticSchema`'da bunun alanı yok. Motor senaryoları kullanmaya başlarken (Faz 1 "senaryo taktikleri" görevi) şemaya değişiklik alanı eklenirse web tarafı da eklenir.
 - (Faz 2) @B: Puan tablosu ucu eklendi: `GET /standings` (`getStandings`, herkese açık, `?season=` isteğe bağlı) → `StandingsSchema`. Hesap shared'daki `computeStandings(clubIds, fixtures)`; sunucu da aynı fonksiyonu kullanmalı ki mock ile sonuç aynı olsun. Sıralama: puan, averaj, atılan gol, eşit kalanlar arasında ikili maç mini tablosu. TODO(design): ikili maçlar da eşitse son ölçüt GAME_DESIGN'da yok; şimdilik kulüp id'si (yalnızca deterministik olsun diye).
 - (Faz 2) @B: Maç raporu için `MatchDetail`'e isteğe bağlı `ratings` ({home, away}: `{playerId, rating}` 1–10, bir ondalık) ve `playerOfTheMatchId` eklendi. Sunucu göndermezse web "puanlar henüz yok" der. Mock'taki puanlar SAHTE (olaylardan türeyen deterministik sayılar, oyun kuralı değil). TODO(design): puan formülü GAME_DESIGN'da yok; yalnızca "maçın oyuncusu (puan 9+)" geçiyor. Motor puanı üretince alanlar doldurulur.
+- (Faz 1) TODO(design): Rol eğilimleri (`packages/engine/src/model.ts` › `ROLE_BIAS`) GAME_DESIGN'da yok; yalnızca klasik kanat (orta ↑) ve ters ayaklı kanat (içe kat, şut ↑) tanımlı. Diğer roller için küçük eğilimler seçildi (ör. hedef santrfor hava topu ↑, fırsatçı golcü şut ↑, top kazanan top kapma ve faul ↑, kanat bek ileri). Onay bekliyor.
+- (Faz 1) Penaltı yok: GAME_DESIGN'da ve olay türlerinde tanımlı değil; motor ceza sahası içinde faul üretmiyor. Eklenecekse `MATCH_EVENT_TYPES`'a yeni tür (shared) ve web anlatımı gerekir.
+- (Faz 1) Denge ölçümü 8 farklı takım setinde (1.500'er maç): gol 2,48–2,84 (ort. ~2,65), beraberlik %23–26, şut ~26, gol/xG 0,95–1,04. Sonuç takımların kaleci kalitesine duyarlı; kaleci merkezi 13 (üreticinin ortalaması). Denge testini daraltmak "Denge hedefleri" görevinde.
+- (Faz 1) Oyuncu seçimi (`team.ts`) ile görsel konum örnekleyicisi (`positions.ts`) aynı yerleşim mantığını ayrı ayrı tutuyor. "Saniyede 2 konum örneği… gerçekçi hareket" görevinde tek kaynağa indirilmeli.
+- (Faz 1) @F: Olay türleri ve şema değişmedi. Yeni: başarısız orta ve savunulan kornerden sonra savunmanın uzaklaştırması `interception` olarak yazılıyor; pası alan oyuncunun baskı altında topu kaybetmesi `tackle`. Web mock'undaki ayar listesinde (`apps/web/src/mocks/handlers.ts`) `engine.xgMultiplier` 0,92 görünüyor; motorun yeni varsayılanı 1 (sunucu varsayılanı artık motordan okuyor).
+- (Faz 2) @B: Maç günü işi `MatchResult.meta.engineVersion`'ı maç kaydına yazmalı; commit-reveal ile yeniden oynatma doğru motor sürümüyle yapılmalı.
+- (Faz 8) 3D gol tekrarı için topun yüksekliği gerekecek: `PositionFrame.ball` yalnızca [x, y]. Motor yüksekliği olay türünden (orta, uzun top, kafa vuruşu, şut) türetebilir; shared'a isteğe bağlı bir alan eklenmesi gerekir.
 - (Faz 6) Maç raporundaki "maçın hikâyesi" metni yapay zekâ işi; rapor ekranında yeri şimdilik yok, Faz 6'da eklenecek.

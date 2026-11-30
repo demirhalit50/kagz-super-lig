@@ -33,6 +33,11 @@ let awayWins = 0;
 let shots = 0;
 let xg = 0;
 let homePossession = 0;
+let onTarget = 0;
+let fouls = 0;
+let corners = 0;
+/** Olay türüne göre toplam ve başarılı (hedefi olan) sayılar. */
+const eventCounts = new Map<string, { all: number; success: number }>();
 const scorelines = new Map<string, number>();
 const goalsPerMatch = new Map<number, number>();
 
@@ -48,6 +53,15 @@ for (let i = 0; i < matchCount; i++) {
   shots += r.stats.shots.home + r.stats.shots.away;
   xg += r.stats.xg.home + r.stats.xg.away;
   homePossession += r.stats.possession.home;
+  onTarget += r.stats.shotsOnTarget.home + r.stats.shotsOnTarget.away;
+  fouls += r.stats.fouls.home + r.stats.fouls.away;
+  corners += r.stats.corners.home + r.stats.corners.away;
+  for (const e of r.events) {
+    const c = eventCounts.get(e.type) ?? { all: 0, success: 0 };
+    c.all++;
+    if (e.targetPlayerId) c.success++;
+    eventCounts.set(e.type, c);
+  }
   const key = `${r.score.home}-${r.score.away}`;
   scorelines.set(key, (scorelines.get(key) ?? 0) + 1);
   goalsPerMatch.set(total, (goalsPerMatch.get(total) ?? 0) + 1);
@@ -55,6 +69,9 @@ for (let i = 0; i < matchCount; i++) {
 
 const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
 const pct = (n: number) => (100 * n) / matchCount;
+const count = (type: string) => eventCounts.get(type) ?? { all: 0, success: 0 };
+const perMatch = (n: number) => n / matchCount;
+const rate = (c: { all: number; success: number }) => (c.all ? (100 * c.success) / c.all : 0);
 const report = {
   matches: matchCount,
   avgGoals: goals / matchCount,
@@ -64,6 +81,22 @@ const report = {
   avgShots: shots / matchCount,
   avgXg: xg / matchCount,
   avgHomePossession: homePossession / matchCount,
+  shotsOnTargetRate: shots ? (100 * onTarget) / shots : 0,
+  goalsPerXg: xg ? goals / xg : 0,
+  /** Maç başına olay sayıları (iki takım toplamı). */
+  events: {
+    passes: perMatch(count("pass").all),
+    passAccuracy: rate(count("pass")),
+    longBalls: perMatch(count("longBall").all),
+    longBallAccuracy: rate(count("longBall")),
+    dribbles: perMatch(count("dribble").all),
+    crosses: perMatch(count("cross").all),
+    crossAccuracy: rate(count("cross")),
+    tackles: perMatch(count("tackle").all),
+    interceptions: perMatch(count("interception").all),
+    fouls: perMatch(fouls),
+    corners: perMatch(corners),
+  },
   topScorelines: [...scorelines.entries()]
     .sort((x, y) => y[1] - x[1])
     .slice(0, 12)
@@ -85,7 +118,18 @@ if (values.json) {
     `Ev / Ber. / Dep.   : %${f(report.homeWinRate, 1)} / %${f(report.drawRate, 1)} / %${f(report.awayWinRate, 1)}`,
   );
   console.log(`Ortalama şut       : ${f(report.avgShots, 1)}   xG: ${f(report.avgXg)}`);
+  console.log(
+    `İsabetli şut       : %${f(report.shotsOnTargetRate, 1)}   Gol / xG: ${f(report.goalsPerXg)}`,
+  );
   console.log(`Ev topa sahip olma : %${f(report.avgHomePossession, 1)}`);
+  const ev = report.events;
+  console.log(`\nMaç başına olaylar (iki takım):`);
+  console.log(`  Pas              : ${f(ev.passes, 0)}  (isabet %${f(ev.passAccuracy, 1)})`);
+  console.log(`  Uzun top         : ${f(ev.longBalls, 0)}  (isabet %${f(ev.longBallAccuracy, 1)})`);
+  console.log(`  Başarılı çalım   : ${f(ev.dribbles, 1)}`);
+  console.log(`  Orta             : ${f(ev.crosses, 1)}  (isabet %${f(ev.crossAccuracy, 1)})`);
+  console.log(`  Top kapma        : ${f(ev.tackles, 1)}   Araya girme: ${f(ev.interceptions, 1)}`);
+  console.log(`  Faul             : ${f(ev.fouls, 1)}   Korner: ${f(ev.corners, 1)}`);
   console.log(`\nSkor dağılımı (en sık):`);
   for (const s of report.topScorelines) console.log(`  ${s.score.padEnd(5)} %${f(s.pct, 1)}`);
   console.log(`\nMaç başı gol:`);

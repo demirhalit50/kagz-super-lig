@@ -79,6 +79,23 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 **Kimlikten bağımsızlık:** Motor oyunculara içeride dizilim yuvası indeksiyle erişir, id ve isimleri yalnızca çıktıya etiket olarak koyar. Adalet testi bunu doğrular.
 
+**Sürüm:** `MatchResult.meta.engineVersion` (`ENGINE_VERSION`, `packages/engine/package.json` ile aynı). Model değişince aynı seed farklı maç üretebilir; maçı yeniden oynatarak doğrulamak için maçın hangi sürümle oynandığı bilinmeli.
+
+### Motorun içi
+
+| Dosya          | Görevi                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `zones.ts`     | Saha bölge modeli: topa sahip takımın bakışından 5 bant (kendi ceza sahası … rakip ceza sahası) × 3 koridor. Dışarıya 3×3 |
+| `team.ts`      | Takım durumu ve oyuncu seçimi: topu kim alır, kim müdahale eder (formasyon yuvasının yeri, rol, talimat; kimlik değil)    |
+| `selector.ts`  | Olay seçici: topa sahip oyuncunun aksiyonu (pas, uzun top, çalım, orta, şut)                                              |
+| `modifiers.ts` | Olasılık çarpanları: özellik ve talimat farkları başarı oranlarını (odds) çarpar; saf fonksiyonlar                        |
+| `model.ts`     | Bütün katsayılar ve rol eğilimleri tek tabloda                                                                            |
+| `actions.ts`   | Aksiyonun sonucu: başarı, top kaybı, faul, duran top, şut sonucu; olay kaydı                                              |
+| `positions.ts` | 2 Hz konum örnekleri (yalnızca görsel, sonucu etkilemez)                                                                  |
+| `simulate.ts`  | Maç döngüsü ve çıktı                                                                                                      |
+
+Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (gol, beraberlik, şut, xG, pas isabeti, faul, korner).
+
 ## Gizli değer kuralı
 
 - Veritabanı: `players` tablosu `potential`, `growth_rate`, `aging_profile` sütunlarını içerir.

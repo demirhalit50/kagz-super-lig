@@ -1,0 +1,242 @@
+import type { Role } from "@kagz/shared";
+
+/**
+ * Motor modelinin katsayıları (Faz 1). Bütün sayılar burada; mantık `modifiers.ts`, `selector.ts`
+ * ve `actions.ts` içinde.
+ *
+ * Bunlar modelin iç yapısıdır (bir aksiyonun taban olasılığı, bir özelliğin etkisi). Lig
+ * yöneticisinin ayarlayacağı denge düğmeleri (ev sahibi avantajı, genel xG çarpanı) `EngineConfig`
+ * üzerinden `settings` tablosundan gelir.
+ *
+ * Diziler bant indeksine göredir (0 kendi ceza sahası … 4 rakip ceza sahası, bkz. `zones.ts`).
+ * Çarpan katsayıları `scale(fark, k)` içindir: özellik 10'dan 1 puan iyiyse oran (odds) ×(1 + k).
+ */
+
+export type Action = "pass" | "longBall" | "dribble" | "cross" | "shot";
+export const ACTIONS: readonly Action[] = ["pass", "longBall", "dribble", "cross", "shot"];
+
+type Weights = Record<Action, number>;
+type PerBand = readonly [number, number, number, number, number];
+
+export const MODEL = {
+  /**
+   * Özellik farklarının merkezi. Saha oyuncuları 10; kaleciler 13 (oyuncu üreticinin ilk 11'deki
+   * kalecilerinin ortalaması, birçok takım setinde ~13). xG "ortalama bir kaleciye karşı" gol
+   * olasılığı olduğu için kaleci merkezi lig ortalamasıyla aynı olmalı; yoksa toplam gol xG'den sapar.
+   */
+  pivot: { outfield: 10, keeper: 13 },
+
+  /** Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). */
+  actionWeights: {
+    central: [
+      { pass: 70, longBall: 24, dribble: 2, cross: 0, shot: 0 },
+      { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
+      { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0.5 },
+      { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2.8 },
+      { pass: 32, longBall: 0, dribble: 12, cross: 0, shot: 11.5 },
+    ] as readonly Weights[],
+    wide: [
+      { pass: 72, longBall: 18, dribble: 5, cross: 0, shot: 0 },
+      { pass: 72, longBall: 12, dribble: 10, cross: 0, shot: 0 },
+      { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0.2 },
+      { pass: 56, longBall: 2, dribble: 18, cross: 9, shot: 1 },
+      { pass: 36, longBall: 0, dribble: 16, cross: 30, shot: 2 },
+    ] as readonly Weights[],
+  },
+
+  /** Aksiyon seçimini değiştiren özellik ve talimat etkileri. */
+  choice: {
+    longBallStyle: 0.45,
+    longBallVision: 0.03,
+    dribbleSkill: 0.07,
+    dribbleMentality: 0.1,
+    crossWidth: 0.25,
+    crossSkill: 0.04,
+    shotMentality: 0.15,
+    shotSkill: 0.05,
+    /** İyi karar veren oyuncu uzaktan daha az şut çeker (ceza sahası dışı). */
+    longShotDecisions: 0.06,
+    /** Pozisyon kalitesi (0 normal, 1 iyi, 2 net) şut ağırlığını çarpar. */
+    shotQuality: [1, 2.5, 6] as readonly number[],
+  },
+
+  /** Kısa pasın yönü. */
+  direction: {
+    /** Son bantta pasın ceza sahasına gitme olasılığı: [ceza sahasından (yan pas), kanattan (geri çevrim)]. */
+    intoBox: [0.3, 0.5] as readonly [number, number],
+    /** İleri pas olasılığı (banda göre). Son bantta ileri yok. */
+    forward: [0.55, 0.42, 0.3, 0.22, 0] as PerBand,
+    /** Geri pas olasılığı (banda göre). */
+    back: [0, 0.05, 0.1, 0.16, 0.3] as PerBand,
+    mentality: 0.04,
+    tempo: 0.03,
+  },
+
+  pass: {
+    /** Taban başarı: hedef bant ileriyse `forward[hedef]`, değilse `lateral[başlangıç]`. */
+    forward: [0.92, 0.92, 0.84, 0.66, 0.27] as PerBand,
+    lateral: [0.95, 0.94, 0.9, 0.8, 0.74] as PerBand,
+    skill: 0.09,
+    pressing: 0.12,
+    positioning: 0.04,
+    tempo: 0.05,
+  },
+
+  longBall: {
+    /** Taban başarı, hedef banda göre. */
+    base: [0.6, 0.6, 0.56, 0.42, 0.2] as PerBand,
+    skill: 0.07,
+    aerial: 0.05,
+    /** Yüksek savunma hattının arkasına atılan topun başarısı. */
+    highLine: 0.25,
+    /** Rakip hattı yüksekse topun son banda (arkaya) gitme olasılığı. */
+    behindBase: 0.35,
+    behindLine: 0.08,
+  },
+
+  /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */
+  touch: {
+    base: [0.02, 0.025, 0.04, 0.06, 0.07] as PerBand,
+    skill: 0.08,
+    pressing: 0.25,
+  },
+
+  /** Çalım: hücumcu ile savunmacının ikili mücadelesi. */
+  duel: {
+    base: [0.55, 0.52, 0.5, 0.42, 0.36] as PerBand,
+    skill: 0.1,
+    pressing: 0.04,
+  },
+
+  /** Kaybedilen ikili mücadelenin faulle bitme olasılığı. Ceza sahası içinde 0 (penaltı yok). */
+  foul: {
+    base: [0.18, 0.2, 0.24, 0.28, 0.3] as PerBand,
+    tackling: 0.06,
+    pressing: 0.15,
+  },
+
+  cross: {
+    /** Taban başarı (topun bir arkadaşa ulaşması), banda göre; yalnızca 3 ve 4 kullanılır. */
+    base: [0, 0, 0.1, 0.14, 0.2] as PerBand,
+    skill: 0.08,
+    aerial: 0.06,
+    keeperClaim: 0.03,
+    /** Başarılı ortanın kafa yerine ayakla vurulma olasılığı. */
+    volley: 0.25,
+  },
+
+  corner: {
+    base: 0.28,
+    aerial: 0.06,
+    keeperClaim: 0.03,
+  },
+
+  shot: {
+    /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
+    boxXg: [0.097, 0.165, 0.29] as readonly number[],
+    /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
+    wideBoxFactor: 0.5,
+    /** Ceza sahası dışı ayak şutu taban xG, bant 0–3; [orta koridor, kanat koridoru]. */
+    outsideXg: [
+      [0, 0],
+      [0.005, 0.005],
+      [0.012, 0.01],
+      [0.034, 0.02],
+    ] as readonly (readonly [number, number])[],
+    /** Ceza sahası dışında pozisyon kalitesinin xG'ye etkisi (kalite başına). */
+    outsideQuality: 0.5,
+    headerXg: 0.078,
+    volleyXg: 0.097,
+    cornerHeaderXg: 0.073,
+    freeKickXg: 0.058,
+    skill: 0.07,
+    pressure: 0.03,
+    block: { box: 0.16, outside: 0.26, positioning: 0.04 },
+    /** Gol olmayan, bloke edilmeyen şutun kaleyi bulma olasılığı. */
+    onTarget: 0.38,
+    onTargetSkill: 0.05,
+    keeper: 0.07,
+  },
+
+  restart: {
+    blockCorner: 0.3,
+    saveCorner: 0.25,
+    crossCorner: 0.25,
+    /** Hücum bandının ortasındaki serbest vuruştan direkt şut. */
+    freeKickShot: 0.35,
+    /** Kanattaki serbest vuruşun ortaya çevrilmesi. */
+    freeKickCross: 0.5,
+  },
+
+  /** Ev sahibi avantajı: `homeAdvantage` × bu sayı, başarı oranlarına çarpan olarak eklenir. */
+  homeOdds: 4,
+
+  /** Aksiyon süreleri (saniye). */
+  duration: {
+    action: [2.5, 5] as readonly [number, number],
+    tempo: 0.06,
+    longBallExtra: 1.5,
+    foul: [15, 30] as readonly [number, number],
+    goal: [30, 50] as readonly [number, number],
+    miss: [6, 12] as readonly [number, number],
+    corner: [15, 25] as readonly [number, number],
+  },
+} as const;
+
+/**
+ * Rollerin olasılıklara etkisi. GAME_DESIGN yalnızca klasik kanat (çizgiye iner, orta yapar) ve
+ * ters ayaklı kanadı (içe kat eder, şut çeker) tanımlar; diğer roller için küçük eğilimler seçildi.
+ * TODO(design): rol etkileri GAME_DESIGN'da tanımlı değil; değerler geçici.
+ */
+export interface RoleBias {
+  /** Aksiyon seçim ağırlığı çarpanları. */
+  shot: number;
+  dribble: number;
+  cross: number;
+  longBall: number;
+  /** İleri pas olasılığına eklenen pay. */
+  forward: number;
+  /** Savunmada ikili mücadele gücü (rakibin çalım oranını böler). */
+  tackle: number;
+  /** Faul eğilimi (oran çarpanı). */
+  foul: number;
+  /** Hava toplarında hedef olma ağırlığı. */
+  aerial: number;
+  /** Hücumda konum kayması: ileri (x, saha boyunun oranı) ve kanattan içe (y). */
+  advance: number;
+  inside: number;
+}
+
+const N: RoleBias = {
+  shot: 1,
+  dribble: 1,
+  cross: 1,
+  longBall: 1,
+  forward: 0,
+  tackle: 1,
+  foul: 1,
+  aerial: 1,
+  advance: 0,
+  inside: 0,
+};
+
+export const ROLE_BIAS: Record<Role, RoleBias> = {
+  goalkeeper: { ...N, longBall: 1.3 },
+  sweeperKeeper: { ...N, longBall: 0.6 },
+  centralDefender: { ...N, longBall: 1.2, aerial: 1.1 },
+  ballPlayingDefender: { ...N, longBall: 1.1, forward: 0.06, dribble: 1.2 },
+  fullBack: { ...N },
+  wingBack: { ...N, advance: 0.08, cross: 1.2, dribble: 1.1 },
+  anchor: { ...N, advance: -0.04, forward: -0.04, tackle: 1.12 },
+  deepPlaymaker: { ...N, advance: -0.02, forward: 0.06, longBall: 1.3 },
+  boxToBox: { ...N, advance: 0.05, shot: 1.15 },
+  playmaker: { ...N, forward: 0.06 },
+  ballWinner: { ...N, tackle: 1.15, foul: 1.3 },
+  advancedPlaymaker: { ...N, forward: 0.06, dribble: 1.1 },
+  shadowStriker: { ...N, advance: 0.07, shot: 1.25 },
+  classicWinger: { ...N, cross: 1.35, dribble: 1.1, shot: 0.8 },
+  invertedWinger: { ...N, cross: 0.65, shot: 1.3, dribble: 1.15, inside: 0.1 },
+  targetMan: { ...N, aerial: 1.4, dribble: 0.8 },
+  poacher: { ...N, advance: 0.04, shot: 1.25, dribble: 0.85 },
+  falseNine: { ...N, advance: -0.08, forward: 0.06, shot: 0.85, dribble: 1.1 },
+};
