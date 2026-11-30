@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { InvitePage } from "@/features/auth/InvitePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
@@ -14,6 +15,7 @@ export function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
+      <Route path="invite/:token" element={<InvitePage />} />
       <Route
         element={
           <RequireAuth>

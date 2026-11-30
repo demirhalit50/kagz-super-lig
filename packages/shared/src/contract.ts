@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { IdSchema, OkSchema, UserSchema } from "./common";
+import {
+  AcceptInviteBodySchema,
+  AcceptInviteResponseSchema,
+  CreatedInviteSchema,
+  CreateInviteBodySchema,
+  InviteInfoSchema,
+  InviteTokenSchema,
+} from "./invite";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 
@@ -87,6 +95,23 @@ export const contract = {
     response: z.object({ user: UserSchema.nullable() }).strict(),
     access: "public",
   }),
+  /** Davet bağlantısını açar. 404: geçersiz ya da kullanılmış, 410: süresi dolmuş. */
+  getInvite: endpoint({
+    method: "GET",
+    path: "/auth/invites/:token",
+    params: z.object({ token: InviteTokenSchema }).strict(),
+    response: InviteInfoSchema,
+    access: "public",
+  }),
+  /** Şifreyi belirler, bağlantıyı kullanılmış sayar ve oturum açar. Hatalar getInvite ile aynı. */
+  acceptInvite: endpoint({
+    method: "POST",
+    path: "/auth/invites/:token/accept",
+    params: z.object({ token: InviteTokenSchema }).strict(),
+    body: AcceptInviteBodySchema,
+    response: AcceptInviteResponseSchema,
+    access: "public",
+  }),
 
   // --- Kulüpler ---
   listClubs: endpoint({
@@ -159,6 +184,14 @@ export const contract = {
     params: z.object({ key: z.string().min(1).max(100) }).strict(),
     body: z.object({ value: z.unknown() }).strict(),
     response: SettingSchema,
+    access: "admin",
+  }),
+  /** Tek kullanımlık davet / şifre belirleme bağlantısı üretir. 400: yeni hesapta ad eksik. */
+  adminCreateInvite: endpoint({
+    method: "POST",
+    path: "/admin/invites",
+    body: CreateInviteBodySchema,
+    response: CreatedInviteSchema,
     access: "admin",
   }),
   adminRunMatchday: endpoint({
