@@ -1,0 +1,110 @@
+import { PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
+import { Link, useParams } from "react-router-dom";
+import { ClubBadge } from "@/components/ClubBadge";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AbilityChart } from "@/features/player/AbilityChart";
+import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
+import { fullName } from "@/features/squad/player-utils";
+import { useClubs, usePlayer } from "@/hooks/queries";
+import { ErrorBox, LoadingList, PageTitle } from "./common";
+
+/**
+ * Oyuncu profili (GAME_DESIGN > Görünürlük): açık veriler, potansiyel aralığı, kişilik ve gelişim
+ * katsayısının yerine sezon sezon MY grafiği. Gizli değerler yoktur.
+ */
+export function PlayerPage() {
+  const { playerId } = useParams();
+  const profile = usePlayer(playerId);
+  const clubs = useClubs();
+
+  if (profile.isLoading) {
+    return (
+      <>
+        <PageTitle>Oyuncu</PageTitle>
+        <LoadingList rows={4} />
+      </>
+    );
+  }
+  if (profile.error || !profile.data) {
+    return (
+      <>
+        <PageTitle>Oyuncu</PageTitle>
+        <ErrorBox error={profile.error} />
+      </>
+    );
+  }
+
+  const { player, history } = profile.data;
+  const club = clubs.data?.find((c) => c.id === player.clubId);
+  const first = history[0];
+  const change = first && history.length > 1 ? player.currentAbility - first.currentAbility : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start gap-3">
+        <span className="font-display text-3xl font-bold text-muted tabular-nums">
+          {player.shirtNumber ?? "–"}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-bold md:text-2xl">{fullName(player)}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+            {club ? (
+              <Link
+                to={`/clubs/${club.id}`}
+                className="flex min-h-11 items-center gap-2 text-foreground underline-offset-2 hover:underline"
+              >
+                <ClubBadge club={club} size="sm" />
+                {club.name}
+              </Link>
+            ) : (
+              !player.clubId && <span>Serbest oyuncu</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-4 gap-2 text-center">
+        <Fact label="MY" value={player.currentAbility} strong />
+        <Fact
+          label="Potansiyel"
+          value={`${player.potentialRange.min}–${player.potentialRange.max}`}
+        />
+        <Fact label="Yaş" value={player.age} />
+        <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
+      </dl>
+      <p className="-mt-2 text-xs text-muted">
+        Potansiyel kesin değil, tahmini bir aralık. Teknik direktörün oyuncu tanıması arttıkça
+        daralır.
+      </p>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Sezon sezon MY</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <AbilityChart history={history} />
+          {change !== null && first && (
+            <p className="text-sm text-muted">
+              {first.season}. sezondan bu yana{" "}
+              <span className="font-semibold text-foreground tabular-nums">
+                {change > 0 ? `+${change}` : change}
+              </span>{" "}
+              MY.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Özellikler</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AttributeGroups player={player} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -183,7 +183,7 @@ export const useUpdatePlayer = () =>
         params: { playerId: v.playerId },
         body: { changes: v.changes, reason: v.reason },
       }),
-    [["club"], ["clubs"], ["match"]],
+    [["club"], ["clubs"], ["match"], ["player"]],
   );
 
 /** Süper admin: kulübün görünen verisini düzelt. */
@@ -213,3 +213,10 @@ export function useSaveTraining(clubId: string | undefined) {
     onSuccess: (saved) => qc.setQueryData(["training", clubId], saved),
   });
 }
+
+export const usePlayer = (playerId: string | undefined) =>
+  useQuery({
+    queryKey: ["player", playerId],
+    queryFn: () => api.getPlayer({ params: { playerId: playerId! } }),
+    enabled: !!playerId,
+  });

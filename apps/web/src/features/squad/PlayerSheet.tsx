@@ -9,8 +9,9 @@ import {
   type AttributeKey,
   type PlayerPublic,
 } from "@kagz/shared";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
@@ -106,34 +107,19 @@ export function PlayerSheet({
             <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
           </dl>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {orderedGroups(player).map((g) => (
-              <section key={g.title} aria-label={g.title}>
-                <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-                  {g.title}
-                </h3>
-                <dl>
-                  {g.keys.map((key) => {
-                    const v = readAttribute(player.attributes, key);
-                    return (
-                      <div
-                        key={key}
-                        className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm"
-                      >
-                        <dt className="text-muted">{ATTRIBUTE_LABELS[key]}</dt>
-                        <dd className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              </section>
-            ))}
-          </div>
+          <AttributeGroups player={player} />
 
           <p className="text-xs text-muted">
             Potansiyel kesin değil, tahmini bir aralık. Teknik direktörün oyuncu tanıması arttıkça
             daralır.
           </p>
+          <Link
+            to={`/players/${player.id}`}
+            className="flex min-h-11 items-center justify-between rounded-md border border-border px-3 text-sm font-medium hover:bg-surface-2"
+          >
+            Profili aç (sezon sezon MY)
+            <ChevronRight className="size-4 text-muted" aria-hidden />
+          </Link>
           {footer}
         </div>
       </div>
@@ -141,7 +127,36 @@ export function PlayerSheet({
   );
 }
 
-function Fact({
+/** Dört özellik grubu (kalecide kalecilik başta). Oyuncu kartı ve profil sayfası kullanır. */
+export function AttributeGroups({ player }: { player: PlayerPublic }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {orderedGroups(player).map((g) => (
+        <section key={g.title} aria-label={g.title}>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
+            {g.title}
+          </h3>
+          <dl>
+            {g.keys.map((key) => {
+              const v = readAttribute(player.attributes, key);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm"
+                >
+                  <dt className="text-muted">{ATTRIBUTE_LABELS[key]}</dt>
+                  <dd className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function Fact({
   label,
   value,
   strong,

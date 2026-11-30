@@ -104,3 +104,28 @@ export type PlayerInternal = z.infer<typeof PlayerInternalSchema>;
 
 /** Gizli alan adları. Sızıntı testlerinde kullanılır. */
 export const SECRET_PLAYER_FIELDS = ["potential", "growthRate", "agingProfile"] as const;
+
+/**
+ * Sezon sonu MY noktası (GAME_DESIGN > Görünürlük: gelişim katsayısı gizli, yerine sezon sezon
+ * MY grafiği). İçinde bulunulan sezonun noktası güncel MY'dir. `age` o sezondaki yaşı.
+ */
+export const AbilityHistoryPointSchema = z
+  .object({
+    season: z.number().int().min(1),
+    age: z.number().int().min(14).max(45),
+    currentAbility: z.number().int().min(1).max(100),
+  })
+  .strict();
+export type AbilityHistoryPoint = z.infer<typeof AbilityHistoryPointSchema>;
+
+/**
+ * Oyuncu profili: açık oyuncu verisi + sezon sezon MY geçmişi (eskiden yeniye, sezon başına
+ * bir nokta). Gizli değerler yoktur (`PlayerPublicSchema` strict).
+ */
+export const PlayerProfileSchema = z
+  .object({
+    player: PlayerPublicSchema,
+    history: z.array(AbilityHistoryPointSchema),
+  })
+  .strict();
+export type PlayerProfile = z.infer<typeof PlayerProfileSchema>;
