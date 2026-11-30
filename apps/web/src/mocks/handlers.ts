@@ -21,11 +21,12 @@ import {
   matchReplay,
   MOCK_PASSWORD,
   mockUser,
+  playerHistory,
   playersByClub,
   replayFixture,
   resetPlayers,
 } from "./data";
-import { updateClub, updatePlayer } from "./admin-corrections";
+import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -299,6 +300,11 @@ export const handlers = [
     const club = clubs.find((c) => c.id === params.clubId);
     if (!club) return error(404, "not_found", "Kulüp bulunamadı");
     return { club, players: playersByClub.get(club.id) ?? [] };
+  }),
+  handle(contract.getPlayer, ({ params }) => {
+    const player = findPlayer(params.playerId!);
+    if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
+    return { player, history: playerHistory(player) };
   }),
   // Antrenman odağı: taktik gibi yalnızca kulübün sahibine açık.
   handle(contract.getTraining, ({ params }) => {

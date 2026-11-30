@@ -20,7 +20,7 @@ import {
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
-import { PlayerPublicSchema } from "./player";
+import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
@@ -145,6 +145,14 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     response: ClubDetailSchema,
     access: "public",
+  }),
+  /** Oyuncu profili (lig üyelerine açık). 404 `not_found`. */
+  getPlayer: endpoint({
+    method: "GET",
+    path: "/players/:playerId",
+    params: z.object({ playerId: IdSchema }).strict(),
+    response: PlayerProfileSchema,
+    access: "user",
   }),
   getTactic: endpoint({
     method: "GET",

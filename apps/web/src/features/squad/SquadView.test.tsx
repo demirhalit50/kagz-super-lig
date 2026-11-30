@@ -1,4 +1,5 @@
 import { PlayerPublicSchema } from "@kagz/shared";
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { playersByClub } from "@/mocks/data";
@@ -13,7 +14,11 @@ describe("SquadView", () => {
   });
 
   it("mobil kart listesi ve masaüstü tablosunu oluşturur", () => {
-    render(<SquadView players={players} />);
+    render(
+      <MemoryRouter>
+        <SquadView players={players} />
+      </MemoryRouter>,
+    );
     const cards = screen.getByTestId("squad-cards");
     expect(within(cards).getAllByRole("article")).toHaveLength(20);
     const table = screen.getByTestId("squad-table");
@@ -23,14 +28,22 @@ describe("SquadView", () => {
 
   it("potansiyeli yalnızca aralık olarak gösterir", () => {
     const p = players[0]!;
-    render(<SquadView players={[p]} />);
+    render(
+      <MemoryRouter>
+        <SquadView players={[p]} />
+      </MemoryRouter>,
+    );
     expect(
       screen.getAllByText(`${p.potentialRange.min}–${p.potentialRange.max}`).length,
     ).toBeGreaterThan(0);
   });
 
   it("boş kadroda bilgi verir", () => {
-    render(<SquadView players={[]} />);
+    render(
+      <MemoryRouter>
+        <SquadView players={[]} />
+      </MemoryRouter>,
+    );
     expect(screen.getByText("Kadroda oyuncu yok.")).toBeInTheDocument();
   });
 });

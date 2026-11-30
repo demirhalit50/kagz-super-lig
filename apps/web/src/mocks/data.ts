@@ -14,6 +14,7 @@ import {
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
   type Club,
+  type AbilityHistoryPoint,
   type ConditionSample,
   type Fixture,
   type MatchDetail,
@@ -364,4 +365,27 @@ export function matchReplay(fixture: Fixture): MatchReplay {
     frames: r.frames,
     condition: mockCondition(fixture, r),
   };
+}
+
+/**
+ * Mock MY geçmişi: veride tek sezon olduğu için önceki sezonlar yaşa göre makul biçimde uydurulur
+ * (genç oyuncu her sezon belirgin gelişmiş, 29+ oyuncu biraz düşmüş). Sezon numaraları 1'in altına
+ * inmesin diye son nokta en az `geçmiş + 1`. sezon sayılır (yalnızca mock; gerçek ligin ilk
+ * sezonunda grafik tek noktadır). Sunucu gerçek kaydı döner.
+ */
+export function playerHistory(p: PlayerPublic): AbilityHistoryPoint[] {
+  const back = Math.max(0, Math.min(4, p.age - 17));
+  const season = Math.max(back + 1, ...fixtures.map((f) => f.season));
+  const jitter = [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7);
+  const points: AbilityHistoryPoint[] = [];
+  let ca = p.currentAbility;
+  for (let k = 0; k <= back; k++) {
+    if (k > 0) {
+      const age = p.age - k + 1; // bu sezona girerken yaşı
+      const growth = age <= 21 ? 6 : age <= 24 ? 4 : age <= 28 ? 1 : -2;
+      ca = Math.min(100, Math.max(1, ca - growth - ((jitter + k) % 3) + 1));
+    }
+    points.unshift({ season: season - k, age: p.age - k, currentAbility: ca });
+  }
+  return points;
 }
