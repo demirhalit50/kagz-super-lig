@@ -63,5 +63,35 @@ export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) 
     staleTime: Infinity,
   });
 
+/** Davet bağlantısı bilgisi. 404/410 hataları sayfada gösterilir, tekrar denenmez. */
+export const useInvite = (token: string | undefined) =>
+  useQuery({
+    queryKey: ["invite", token],
+    queryFn: () => api.getInvite({ params: { token: token! } }),
+    enabled: !!token,
+    retry: false,
+    staleTime: Infinity,
+  });
+
+/** Şifreyi belirler; sunucu oturum açtığı için "me" önbelleği yeni kullanıcıyla dolar. */
+export function useAcceptInvite(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => api.acceptInvite({ params: { token }, body: { password } }),
+    onSuccess: ({ user }) => {
+      qc.clear();
+      qc.setQueryData(["me"], { user });
+    },
+  });
+}
+
+type CreateInviteBody = Parameters<typeof api.adminCreateInvite>[0]["body"];
+
+export function useCreateInvite() {
+  return useMutation({
+    mutationFn: (body: CreateInviteBody) => api.adminCreateInvite({ body }),
+  });
+}
+
 export const useAdminSettings = (enabled: boolean) =>
   useQuery({ queryKey: ["admin", "settings"], queryFn: () => api.adminListSettings(), enabled });

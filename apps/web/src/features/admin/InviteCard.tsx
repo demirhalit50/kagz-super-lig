@@ -1,0 +1,166 @@
+import { ApiRequestError, type CreatedInvite } from "@kagz/shared";
+import { Check, Copy, Link2, Share2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { useCreateInvite } from "@/hooks/queries";
+
+export function inviteUrl(token: string, origin = window.location.origin): string {
+  return `${origin}/invite/${token}`;
+}
+
+export function createInviteErrorMessage(err: unknown): string {
+  if (err instanceof ApiRequestError) {
+    if (err.code === "display_name_required") {
+      return "Bu e-posta kayıtlı değil. Yeni üye için ad da yaz.";
+    }
+    if (err.status === 400) return "Geçerli bir e-posta gir (ad 2–40 karakter).";
+    if (err.status === 403) return "Bu işlem için yönetici olmalısın.";
+  }
+  return "Bağlantı oluşturulamadı. Biraz sonra tekrar dene.";
+}
+
+const expiryFormat = new Intl.DateTimeFormat("tr-TR", {
+  day: "numeric",
+  month: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * Admin: tek kullanımlık davet / şifre yenileme bağlantısı üretir.
+ * Kayıtlı e-posta → şifre yenileme, kayıtsız → yeni hesap. Bağlantı WhatsApp/Discord'dan iletilir.
+ */
+export function InviteCard() {
+  const create = useCreateInvite();
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) {
+      setFormError("E-posta gir.");
+      return;
+    }
+    setFormError(null);
+    create.mutate({
+      email: email.trim(),
+      ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+    });
+  };
+
+  const message = formError ?? (create.error ? createInviteErrorMessage(create.error) : null);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Davet bağlantısı</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <p className="text-sm text-muted">
+          Yeni üye için ya da şifresini unutan biri için tek kullanımlık bağlantı oluştur ve kişiye
+          WhatsApp ya da Discord'dan ilet.
+        </p>
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="invite-email" className="text-sm font-medium">
+              E-posta
+            </label>
+            <Input
+              id="invite-email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="invite-name" className="text-sm font-medium">
+              Ad <span className="font-normal text-muted">(yalnızca yeni üye için)</span>
+            </label>
+            <Input
+              id="invite-name"
+              autoComplete="off"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </div>
+          {message && (
+            <p
+              role="alert"
+              className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
+            >
+              {message}
+            </p>
+          )}
+          <Button type="submit" disabled={create.isPending} className="self-start">
+            <Link2 /> {create.isPending ? "Oluşturuluyor…" : "Davet bağlantısı oluştur"}
+          </Button>
+        </form>
+
+        {create.data && <CreatedLink invite={create.data} />}
+      </CardContent>
+    </Card>
+  );
+}
+
+function CreatedLink({ invite }: { invite: CreatedInvite }) {
+  const url = inviteUrl(invite.token);
+  const [copied, setCopied] = useState(false);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const share = () => {
+    void navigator
+      .share({ title: "KAGZ Süper Lig", text: "KAGZ Süper Lig şifre bağlantın:", url })
+      .catch(() => undefined);
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-2/50 p-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge variant={invite.kind === "new" ? "success" : "warning"}>
+          {invite.kind === "new" ? "Yeni hesap" : "Şifre yenileme"}
+        </Badge>
+        <span className="font-medium">{invite.displayName}</span>
+        <span className="break-all text-muted">{invite.email}</span>
+      </div>
+      <label htmlFor="invite-url" className="sr-only">
+        Bağlantı
+      </label>
+      <Input
+        id="invite-url"
+        readOnly
+        value={url}
+        onFocus={(e) => e.currentTarget.select()}
+        className="font-mono text-xs"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={() => void copy()}>
+          {copied ? <Check /> : <Copy />} {copied ? "Kopyalandı" : "Kopyala"}
+        </Button>
+        {canShare && (
+          <Button type="button" variant="secondary" onClick={share}>
+            <Share2 /> Paylaş
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted">
+        Tek kullanımlık. Son geçerlilik: {expiryFormat.format(new Date(invite.expiresAt))}
+      </p>
+    </div>
+  );
+}

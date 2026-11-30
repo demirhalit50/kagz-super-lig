@@ -1,4 +1,11 @@
-import { contract, type Endpoint, type SavedTactic, type Setting } from "@kagz/shared";
+import {
+  contract,
+  type Endpoint,
+  type InviteInfo,
+  type SavedTactic,
+  type Setting,
+  type User,
+} from "@kagz/shared";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import type { z } from "zod";
 import {
@@ -27,25 +34,32 @@ const settings: Setting[] = [
   { key: "league.tacticLockMinutes", value: 60, isDefault: true },
 ];
 
+/** Mock hesaplar (e-posta → kullanıcı + şifre). Davetle açılan hesaplar buraya eklenir. */
+const accounts = new Map<string, { user: User; password: string }>();
+
 /**
- * Mock oturum. Gerçek sunucudaki çerezli oturumun yerine geçer. Bellekte tutulur; tarayıcıda
- * sayfa yenilenince korunsun diye ayrıca localStorage'a yazılır (yoksa ya da bozuksa atlanır).
+ * Mock oturum: giriş yapan kullanıcının id'si. Gerçek sunucudaki çerezli oturumun yerine geçer.
+ * Bellekte tutulur; tarayıcıda sayfa yenilenince korunsun diye ayrıca localStorage'a yazılır.
  */
 const SESSION_KEY = "kagz-mock-session";
-function readStored(): boolean {
+function readStored(): string | null {
   try {
-    return globalThis.localStorage?.getItem(SESSION_KEY) === "1";
+    return globalThis.localStorage?.getItem(SESSION_KEY) ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
-let loggedIn = readStored();
+let sessionUserId: string | null = null;
 const session = {
-  get: () => loggedIn,
-  set(on: boolean) {
-    loggedIn = on;
+  user(): User | null {
+    if (!sessionUserId) return null;
+    for (const a of accounts.values()) if (a.user.id === sessionUserId) return a.user;
+    return null;
+  },
+  set(userId: string | null) {
+    sessionUserId = userId;
     try {
-      if (on) globalThis.localStorage?.setItem(SESSION_KEY, "1");
+      if (userId) globalThis.localStorage?.setItem(SESSION_KEY, userId);
       else globalThis.localStorage?.removeItem(SESSION_KEY);
     } catch {
       // depolama yoksa oturum yalnızca bu sayfa yüklemesinde yaşar
@@ -53,8 +67,54 @@ const session = {
   },
 };
 
-/** Testler için: mock oturumunu kapatır. */
-export const resetMockSession = () => session.set(false);
+/** Mock davetler. Süre gerçek sunucuda `settings` > `auth.inviteTtlHours` (varsayılan 24). */
+const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+type MockInvite = InviteInfo & { used: boolean };
+const invites = new Map<string, MockInvite>();
+
+/** Mock modda elle denemek için sabit bağlantılar: /invite/<kod> */
+export const DEMO_INVITE_TOKEN = "demo-davet-baglantisi-0001";
+export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
+
+/** Testler için (ve modül yüklenince): hesapları, davetleri ve oturumu başa döndürür. */
+export function resetMockSession() {
+  accounts.clear();
+  accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
+  invites.clear();
+  const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
+  invites.set(DEMO_INVITE_TOKEN, {
+    kind: "new",
+    email: "yeni.uye@kagz.local",
+    displayName: "Yeni Üye",
+    expiresAt: future,
+    used: false,
+  });
+  invites.set(DEMO_EXPIRED_TOKEN, {
+    kind: "reset",
+    email: mockUser.email,
+    displayName: mockUser.displayName,
+    expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    used: false,
+  });
+  session.set(null);
+}
+{
+  // Yenilemeden önceki oturumu koru (reset depoyu da temizler).
+  const stored = readStored();
+  resetMockSession();
+  session.set(stored);
+}
+
+/** Geçerli daveti döner ya da 404/410 yanıtı. */
+function findInvite(token: string | undefined): MockInvite | Response {
+  const inv = token ? invites.get(token) : undefined;
+  if (!inv || inv.used)
+    return error(404, "invite_not_found", "Bağlantı geçersiz ya da kullanılmış");
+  if (Date.parse(inv.expiresAt) <= Date.now()) {
+    return error(410, "invite_expired", "Bağlantının süresi dolmuş");
+  }
+  return inv;
+}
 
 const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: { code, message } }, { status });
@@ -88,18 +148,43 @@ export const handlers = [
     time: new Date().toISOString(),
   })),
 
-  handle(contract.me, () => ({ user: session.get() ? mockUser : null })),
+  handle(contract.me, () => ({ user: session.user() })),
   handle(contract.login, ({ body }) => {
     const b = body as { email?: string; password?: string } | undefined;
-    if (b?.email?.toLowerCase() !== mockUser.email || b.password !== MOCK_PASSWORD) {
+    const account = accounts.get(b?.email?.toLowerCase() ?? "");
+    if (!account || account.password !== b?.password) {
       return error(401, "invalid_credentials", "E-posta ya da şifre hatalı");
     }
-    session.set(true);
-    return { user: mockUser };
+    session.set(account.user.id);
+    return { user: account.user };
   }),
   handle(contract.logout, () => {
-    session.set(false);
+    session.set(null);
     return { ok: true };
+  }),
+  handle(contract.getInvite, ({ params }) => {
+    const inv = findInvite(params.token);
+    if (inv instanceof Response) return inv;
+    const { used: _used, ...info } = inv;
+    return info;
+  }),
+  handle(contract.acceptInvite, ({ params, body }) => {
+    const inv = findInvite(params.token);
+    if (inv instanceof Response) return inv;
+    const parsed = contract.acceptInvite.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Şifre en az 8 karakter olmalı");
+    const existing = accounts.get(inv.email);
+    const user: User = existing?.user ?? {
+      id: `user-${accounts.size + 1}`,
+      email: inv.email,
+      displayName: inv.displayName,
+      role: "player",
+      clubId: null,
+    };
+    accounts.set(inv.email, { user, password: parsed.data.password });
+    inv.used = true;
+    session.set(user.id);
+    return { user };
   }),
 
   handle(contract.listClubs, () => clubs),
@@ -147,6 +232,27 @@ export const handlers = [
     s.value = (body as { value: unknown }).value;
     s.isDefault = false;
     return s;
+  }),
+  handle(contract.adminCreateInvite, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCreateInvite.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçerli bir e-posta gir");
+    const { email, displayName } = parsed.data;
+    const existing = accounts.get(email);
+    if (!existing && !displayName) {
+      return error(400, "display_name_required", "Yeni hesap için ad gerekli");
+    }
+    const token = crypto.randomUUID().replaceAll("-", "");
+    const invite: MockInvite = {
+      kind: existing ? "reset" : "new",
+      email,
+      displayName: existing?.user.displayName ?? displayName!,
+      expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
+      used: false,
+    };
+    invites.set(token, invite);
+    const { used: _used, ...info } = invite;
+    return { token, ...info };
   }),
   handle(contract.adminRunMatchday, () => ({ jobId: `mock-${Date.now()}` })),
 ];

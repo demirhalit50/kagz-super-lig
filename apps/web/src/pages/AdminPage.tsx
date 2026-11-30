@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useAdminSettings, useMe } from "@/hooks/queries";
 import { api } from "@/lib/api";
+import { InviteCard } from "@/features/admin/InviteCard";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
 
 /** Admin paneli iskeleti. Tam panel Faz 2'de; her işlem sunucuda audit_log'a yazılır. */
@@ -38,6 +39,8 @@ export function AdminPage() {
         <p className="text-sm text-success">İş kuyruğa alındı: {runMatchday.data.jobId}</p>
       )}
       {runMatchday.error && <ErrorBox error={runMatchday.error} />}
+
+      <InviteCard />
 
       <Card>
         <CardHeader>
