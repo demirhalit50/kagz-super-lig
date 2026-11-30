@@ -2,7 +2,6 @@ import { ApiRequestError, FORMATIONS, type PlayerPublic, type Tactic } from "@ka
 import { Save, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   autoFill,
   changeFormation,
@@ -10,19 +9,19 @@ import {
   sameAsSaved,
   toTactic,
 } from "@/features/tactic/lineup-editor";
+import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
+import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { useClub, useMe, useSaveTactic, useTactic } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
 
-const INSTRUCTION_LABELS = {
-  mentality: "Oyun anlayışı",
-  pressing: "Pres yoğunluğu",
-  defensiveLine: "Savunma hattı",
-  tempo: "Tempo",
-  width: "Genişlik",
-  passingStyle: "Pas stili",
-} as const;
+const TABS = [
+  { key: "lineup", label: "Dizilim" },
+  { key: "roles", label: "Roller" },
+  { key: "instructions", label: "Talimatlar" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
 
 export function saveErrorMessage(err: unknown): string {
   if (err instanceof ApiRequestError) {
@@ -33,7 +32,7 @@ export function saveErrorMessage(err: unknown): string {
   return "Kaydedilemedi. Biraz sonra tekrar dene.";
 }
 
-/** Taktik ekranı: formasyon, ilk 11 ve yedekler. Roller ve talimatların düzenlenmesi sonraki adımda. */
+/** Taktik ekranı: dizilim (formasyon, ilk 11, yedekler), roller, talimatlar ve senaryolar. */
 export function TacticPage() {
   const me = useMe();
   const clubId = me.data?.user?.clubId ?? undefined;
@@ -90,6 +89,7 @@ function TacticEditor({
   const [{ draft: initial, fromSaved }] = useState(() => initialDraft(players, saved));
   const [draft, setDraft] = useState(initial);
   const [formError, setFormError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabKey>("lineup");
   const save = useSaveTactic(clubId);
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
@@ -114,58 +114,66 @@ function TacticEditor({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="Formasyon" className="flex flex-wrap gap-1.5">
-          {FORMATIONS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="radio"
-              aria-checked={draft.formation === f}
-              onClick={() => setDraft(changeFormation(draft, f, players))}
-              className={cn(
-                "min-h-11 rounded-md border px-3 font-display text-sm font-bold tabular-nums",
-                draft.formation === f
-                  ? "border-home bg-home/15 text-home"
-                  : "border-border hover:bg-surface-2",
-              )}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => setDraft(autoFill(players, draft.formation, draft.rest))}
-        >
-          <Wand2 /> Otomatik doldur
-        </Button>
+      <div
+        role="tablist"
+        aria-label="Taktik bölümleri"
+        className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            id={`tab-${t.key}`}
+            aria-selected={tab === t.key}
+            aria-controls={`panel-${t.key}`}
+            onClick={() => setTab(t.key)}
+            className={cn(
+              "min-h-11 rounded-md text-sm font-medium",
+              tab === t.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <LineupEditor draft={draft} players={players} onChange={setDraft} />
-
-        <Card className="self-start">
-          <CardHeader>
-            <CardTitle>Takım talimatları</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="text-sm">
-              {Object.entries(INSTRUCTION_LABELS).map(([key, label]) => (
-                <div key={key} className="flex justify-between border-b border-border/50 py-1.5">
-                  <dt className="text-muted">{label}</dt>
-                  <dd className="tabular-nums">
-                    {draft.rest.instructions[key as keyof typeof INSTRUCTION_LABELS]} / 5
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-2 text-xs text-muted">
-              Talimatlar ve rollerin düzenlenmesi bir sonraki güncellemede geliyor.
-            </p>
-          </CardContent>
-        </Card>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "lineup" && (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="radiogroup" aria-label="Formasyon" className="flex flex-wrap gap-1.5">
+                {FORMATIONS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.formation === f}
+                    onClick={() => setDraft(changeFormation(draft, f, players))}
+                    className={cn(
+                      "min-h-11 rounded-md border px-3 font-display text-sm font-bold tabular-nums",
+                      draft.formation === f
+                        ? "border-home bg-home/15 text-home"
+                        : "border-border hover:bg-surface-2",
+                    )}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setDraft(autoFill(players, draft.formation, draft.rest))}
+              >
+                <Wand2 /> Otomatik doldur
+              </Button>
+            </div>
+            <LineupEditor draft={draft} players={players} onChange={setDraft} />
+          </div>
+        )}
+        {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}
+        {tab === "instructions" && <InstructionsEditor draft={draft} onChange={setDraft} />}
       </div>
 
       {/* Kaydet çubuğu: telefonda alt menünün hemen üstünde sabit. */}

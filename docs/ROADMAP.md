@@ -92,9 +92,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] Tek kullanımlık davet bağlantıları: üretme (admin, `audit_log`'a), doğrulama, şifre belirleme; süre sınırı
 - [x] [F] "Şifreni belirle" ekranı ve admin panelinde "Davet bağlantısı oluştur"
 - [x] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
-- [ ] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
+- [x] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
   - [x] Formasyon, ilk 11 ve yedekler (dokun-seç, sürükle-bırak, otomatik doldur, kaydet)
-  - [ ] Roller, takım talimatları, senaryo taktikleri
+  - [x] Roller, takım talimatları, senaryo taktikleri
 - [ ] [F] Fikstür, puan tablosu, maç raporu
 - [ ] [F] Herkese açık işlem kaydı sayfası
 - [ ] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
@@ -200,3 +200,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Kadro ekranı ilk 11 / yedekleri yalnızca **kayıtlı** taktikten gösterebiliyor; taktik yoksa düz liste ve "maçta otomatik dizilim oynar" notu çıkıyor. Web motoru yalnızca mock'larda kullanabildiği için otomatik dizilimi kendisi hesaplayamıyor. Öneri: `getTactic` yanıtına sunucunun maçta kullanacağı taktik (`resolveMatchTactic`) ve `source: "saved" | "auto"` eklensin (shared değişikliği, iki tarafın onayıyla).
 - (Faz 2) @B: Formasyon tablosunun bir kopyası `packages/shared/src/formation.ts` › `FORMATION_LAYOUTS` olarak eklendi (motor shared'dan çalışma zamanında içe aktaramadığı için). `apps/web/src/mocks/formation-sync.test.ts` iki tabloyu karşılaştırır: `FORMATION_SLOTS`'u değiştirirsen shared'dakini de değiştir. Mevkiye göre roller: `POSITION_ROLES` (Halit onayı); sunucu `saveTactic`'te rolün yuvanın mevkiine uygunluğunu da doğrulayabilir.
 - (Faz 2) @B: Otomatik dizilimde (`autoPickTactic`) mevki cezası küçük kalıyor: MY'si yüksek bir oyuncu sıkça mevkisi dışında oynatılıyor (mock kadroda 11'in 5'i). Bilinçli değilse ceza artırılabilir. Web'deki "Otomatik doldur" aynı ölçüyü kullanıyor.
+- (Faz 2) @B: Taktik ekranı senaryoları (`scenarios.losing` / `winning`) tam talimat seti olarak kaydediyor. GAME_DESIGN senaryolarda oyuncu değişikliği de istiyor; `TacticSchema`'da bunun alanı yok. Motor senaryoları kullanmaya başlarken (Faz 1 "senaryo taktikleri" görevi) şemaya değişiklik alanı eklenirse web tarafı da eklenir.
