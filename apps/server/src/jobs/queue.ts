@@ -22,7 +22,17 @@ export async function startMatchdayJobs(
   redisUrl: string,
   log: { info: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
 ): Promise<MatchdayJobs> {
-  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
+  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
+  // Redis yoksa sonsuza dek beklemek yerine hızlıca hata ver; sunucu zamanlayıcısız açılır.
+  try {
+    await Promise.race([
+      connection.connect(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("zaman aşımı")), 3000)),
+    ]);
+  } catch (err) {
+    connection.disconnect();
+    throw new Error(`Redis'e bağlanılamadı (${redisUrl}): ${(err as Error).message}`);
+  }
   const queue = new Queue(MATCHDAY_QUEUE, { connection });
 
   const worker = new Worker(

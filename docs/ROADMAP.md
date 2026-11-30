@@ -17,46 +17,46 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 ### Kök ve ortam
 
-- [ ] [B] pnpm workspaces, ortak tsconfig (strict), ESLint + Prettier, `.gitignore`, `.editorconfig`
-- [ ] [B] `docker-compose.yml` (PostgreSQL, Redis; LiveKit yorum satırı), `.env.example`
-- [ ] [B] ESLint kuralı: motorda `Math.random`, `Date.now`, `new Date`, Node modülleri yasak
+- [x] [B] pnpm workspaces, ortak tsconfig (strict), ESLint + Prettier, `.gitignore`, `.editorconfig`
+- [x] [B] `docker-compose.yml` (PostgreSQL, Redis; LiveKit yorum satırı), `.env.example`
+- [x] [B] ESLint kuralı: motorda `Math.random`, `Date.now`, `new Date`, Node modülleri yasak
 
 ### packages/shared
 
-- [ ] [S] Özellik (Attributes), oyuncu (`PlayerPublic` / `PlayerInternal`), kulüp, taktik, fikstür, maç, maç olayı, konum karesi tipleri ve Zod şemaları
-- [ ] [S] API uç noktası sözleşmesi (yol, yöntem, istek ve yanıt şeması)
-- [ ] [S] Sözleşmeden tip güvenli `fetch` istemcisi
+- [x] [S] Özellik (Attributes), oyuncu (`PlayerPublic` / `PlayerInternal`), kulüp, taktik, fikstür, maç, maç olayı, konum karesi tipleri ve Zod şemaları
+- [x] [S] API uç noktası sözleşmesi (yol, yöntem, istek ve yanıt şeması)
+- [x] [S] Sözleşmeden tip güvenli `fetch` istemcisi
 
 ### packages/engine
 
-- [ ] [B] Seed'li RNG (xoshiro128\*\*) ve testleri
-- [ ] [B] Oyuncu üretici (Türkçe isimler, mevkiye göre özellikler, PO çan eğrisi, GK, yaşlanma profili, kişilik)
-- [ ] [B] `simulateMatch(home, away, seed)` taslağı: 3×3 bölge, topa sahip olma, olay seçimi, olay listesi, 2 Hz konum örnekleri
-- [ ] [B] CLI: `pnpm --filter @kagz/engine sim --matches 10000`
-- [ ] [B] Denge testi (1.000 maçta ortalama gol 2–3) ve adalet testi (kimlik değişimi sonucu değiştirmez)
+- [x] [B] Seed'li RNG (xoshiro128\*\*) ve testleri
+- [x] [B] Oyuncu üretici (Türkçe isimler, mevkiye göre özellikler, PO çan eğrisi, GK, yaşlanma profili, kişilik)
+- [x] [B] `simulateMatch(home, away, seed)` taslağı: 3×3 bölge, topa sahip olma, olay seçimi, olay listesi, 2 Hz konum örnekleri
+- [x] [B] CLI: `pnpm --filter @kagz/engine sim --matches 10000`
+- [x] [B] Denge testi (1.000 maçta ortalama gol 2–3) ve adalet testi (kimlik değişimi sonucu değiştirmez)
 
 ### apps/server
 
-- [ ] [B] Fastify uygulaması, `/health`, ortam değişkeni doğrulaması
-- [ ] [B] Drizzle şeması ve ilk migration (tüm temel tablolar, `audit_log` append-only tetikleyicisi)
-- [ ] [B] Kimlik doğrulama: e-posta + şifre (argon2), oturum çerezi, `player` / `admin` rolü, `/admin` rol kontrolü (TOTP: TODO)
-- [ ] [B] Örnek uçlar: kulüp listesi, kulüp + kadro (public tip), taktik kaydetme, fikstür, maç sonucu ve olayları
-- [ ] [B] `settings` okuyucu (DB değeri, yoksa koddaki varsayılan) ve `audit_log` yazıcı
-- [ ] [B] BullMQ maç günü işi iskeleti, commit-reveal seed
-- [ ] [B] `pnpm seed`: 12 kulüp × 20 oyuncu, çift devreli fikstür, bir admin
+- [x] [B] Fastify uygulaması, `/health`, ortam değişkeni doğrulaması
+- [x] [B] Drizzle şeması ve ilk migration (tüm temel tablolar, `audit_log` append-only tetikleyicisi)
+- [x] [B] Kimlik doğrulama: e-posta + şifre (argon2), oturum çerezi, `player` / `admin` rolü, `/admin` rol kontrolü (TOTP: TODO)
+- [x] [B] Örnek uçlar: kulüp listesi, kulüp + kadro (public tip), taktik kaydetme, fikstür, maç sonucu ve olayları
+- [x] [B] `settings` okuyucu (DB değeri, yoksa koddaki varsayılan) ve `audit_log` yazıcı
+- [x] [B] BullMQ maç günü işi iskeleti, commit-reveal seed
+- [x] [B] `pnpm seed`: 12 kulüp × 20 oyuncu, çift devreli fikstür, bir admin
 
 ### apps/web
 
-- [ ] [F] Vite + React + Tailwind + shadcn/ui, koyu tema, Inter + Space Grotesk, PWA manifest ve service worker
-- [ ] [F] Mobilde alt sekme çubuğu, masaüstünde yan menü; sayfa iskeletleri (Ana sayfa, Kulübüm, Taktik, Fikstür, Maç detayı, Admin)
-- [ ] [F] MSW mock API ve `VITE_API_MODE=mock|real` geçişi
-- [ ] [F] Kadro ekranı: mobilde kart, masaüstünde tablo
-- [ ] [F] Maç ekranı iskeleti: 2D saha, konum örneklerini oynatma, anlatım akışı, topa sahip olma ve xG şeridi, 1x/2x/4x, "Sonuca atla"
+- [x] [F] Vite + React + Tailwind + shadcn/ui, koyu tema, Inter + Space Grotesk, PWA manifest ve service worker
+- [x] [F] Mobilde alt sekme çubuğu, masaüstünde yan menü; sayfa iskeletleri (Ana sayfa, Kulübüm, Taktik, Fikstür, Maç detayı, Admin)
+- [x] [F] MSW mock API ve `VITE_API_MODE=mock|real` geçişi
+- [x] [F] Kadro ekranı: mobilde kart, masaüstünde tablo
+- [x] [F] Maç ekranı iskeleti: 2D saha, konum örneklerini oynatma, anlatım akışı, topa sahip olma ve xG şeridi, 1x/2x/4x, "Sonuca atla"
 
 ### CI ve belgeler
 
-- [ ] [B] GitHub Actions: install, lint, typecheck, test (yayın işi yok)
-- [ ] [S] README, CLAUDE.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP.md
+- [x] [B] GitHub Actions: install, lint, typecheck, test (yayın işi yok)
+- [x] [S] README, CLAUDE.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP.md
 
 **Bitti sayılır:** Kurulum komutları çalışır, testler geçer, kadro ekranı mock ve gerçek API ile görünür.
 
@@ -177,3 +177,7 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 0) Potansiyel aralığı şimdilik sabit genişlikli bir yer tutucu ile hesaplanıyor (`apps/server/src/domain/potential.ts`). Gerçek formül Faz 3'te, hoca etkisi Faz 5'te.
 - (Faz 0) Konum örnekleri `matches.positions` sütununda jsonb olarak tutuluyor. Boyut sorun olursa (Faz 1) sıkıştırma ya da ayrı tablo düşünülecek.
 - (Faz 0) GAME_DESIGN'daki "zincirleme kayıt" (hash zinciri) Faz 6'daki Discord günlük hash'i ile birlikte ele alınacak; henüz bir görevi yok.
+- (Faz 0) Motor taslağı: maç başı ~37 şut ve xG (~3,8) gerçek golden (~2,7) yüksek; kaleci etkisi xG'ye yansımıyor. Faz 1'de şut sayısı ~25'e, xG kalibrasyonuna bakılacak.
+- (Faz 0) Kulüp okuma uçları (`/clubs`, `/fixtures`, `/matches`) şimdilik girişsiz açık; Faz 2'de giriş zorunlu olacak mı karar verilmeli.
+- (Faz 0) Taktik kilidi (`league.tacticLockMinutes`) henüz uygulanmıyor: Faz 2.
+- (Faz 0) Maç günü işi her maçı ayrı transaction'da oynatıyor; 6 maç ~2 sn. Büyük lig için paralelleştirme gerekirse Faz 2.
