@@ -70,7 +70,7 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 3. **Motor her olayda 22 oyuncunun ve topun konumunu kaydeder** ve maç boyunca **saniyede 2 kez** konum örneği üretir. 2D maç ekranı (ve ileride 3D tekrar) bu veriden çalışır.
 4. **Denge değerleri koda gömülmez.** Gelişim katsayıları, gelir payları, maaş tavanı gibi sayılar `settings` tablosundan okunur. Kodda yalnızca varsayılanları bulunur (`apps/server/src/settings/defaults.ts`).
 5. **Her admin işlemi `audit_log` tablosuna yazılır** (kim, ne zaman, ne yaptı, önceki ve sonraki değer). Tablo append-only'dir: veritabanı tetikleyicisi UPDATE ve DELETE'i reddeder.
-6. **Mobil öncelik.** Tüm ekranlar önce 390 px genişlikte tasarlanır. Dokunma alanları en az 44×44 px. Hover'a bağlı bilgi yok. Geniş tablolar telefonda karta dönüşür.
+6. **Mobil öncelik.** Tüm ekranlar önce 390 px genişlikte tasarlanır. Dokunma alanları en az 44×44 px. Hover'a bağlı bilgi yok. Geniş tablolar telefonda karta dönüşür. **İstisna:** maç ekranı telefonda yatay gösterilir (GAME_DESIGN > Maç izleme kuralları).
 7. **Repoda yayın (deploy) ile ilgili hiçbir şey olmaz:** deploy workflow'u, sunucu adresi, SSH anahtarı, secret yok. Yayın repo dışında ve özel bir scriptle yapılır.
 
 ## Klasör sahipliği

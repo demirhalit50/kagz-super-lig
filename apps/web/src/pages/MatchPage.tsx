@@ -34,12 +34,23 @@ export function MatchPage() {
         </Placeholder>
       ) : match.data ? (
         <>
-          <MatchViewer
-            match={match.data}
-            replay={replay.data}
-            homeName={home?.name ?? "Ev sahibi"}
-            awayName={away?.name ?? "Deplasman"}
-          />
+          {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
+          <div className="landscape-stage">
+            <Link
+              to="/fixtures"
+              aria-label="Fikstüre dön"
+              className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+            >
+              <ArrowLeft className="size-5" />
+            </Link>
+            <MatchViewer
+              match={match.data}
+              replay={replay.data}
+              replayLoading={replay.isLoading}
+              homeName={home?.name ?? "Ev sahibi"}
+              awayName={away?.name ?? "Deplasman"}
+            />
+          </div>
           {match.data.seed && (
             <p className="break-all text-xs text-muted">
               Seed (reveal): <code>{match.data.seed}</code>
