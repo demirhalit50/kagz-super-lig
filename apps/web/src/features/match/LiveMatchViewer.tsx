@@ -1,0 +1,181 @@
+import {
+  ApiRequestError,
+  type LiveSpeedAction,
+  type LiveState,
+  type MatchLineups,
+} from "@kagz/shared";
+import { useMutation } from "@tanstack/react-query";
+import { Maximize } from "lucide-react";
+import { useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { enterLandscape } from "./landscape";
+import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-store";
+import { MatchStage } from "./MatchStage";
+import { useLiveClock, useLiveMatch } from "./useLiveMatch";
+
+interface Props {
+  fixtureId: string;
+  lineups: MatchLineups | null;
+  homeName: string;
+  awayName: string;
+}
+
+/**
+ * Canlı maç: ortak saatle oynar (GAME_DESIGN > Maç izleme kuralları). Duraklatma, geri sarma ve
+ * "Sonuca atla" yok; hız iki menajerin onayıyla 2x olur, biri istediği an 1x'e döndürür.
+ */
+export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { store, reconnecting, applyState } = useLiveMatch(fixtureId);
+  const time = useLiveClock(store);
+  const state = store.state;
+
+  const overlay = !state
+    ? "Canlı yayına bağlanılıyor…"
+    : state.phase === "waiting"
+      ? "Maç birazdan başlıyor."
+      : store.frames.length === 0
+        ? "Maç yükleniyor…"
+        : null;
+
+  return (
+    <div ref={rootRef} className="h-full">
+      <MatchStage
+        events={store.events}
+        lineups={lineups}
+        frames={store.frames}
+        interval={0.5}
+        t={time?.matchSeconds ?? 0}
+        goalHold={time?.goalPause ?? false}
+        homeName={homeName}
+        awayName={awayName}
+        overlay={overlay}
+        badge={
+          state?.phase === "live" ? (
+            <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">CANLI</span>
+          ) : null
+        }
+        controls={
+          <div className="flex flex-wrap items-center gap-2">
+            {state && (
+              <LiveSpeedControl
+                fixtureId={fixtureId}
+                store={store}
+                state={state}
+                onState={applyState}
+              />
+            )}
+            <Button
+              variant="outline"
+              size="icon"
+              className="ml-auto"
+              aria-label="Tam ekran"
+              onClick={() =>
+                void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null)
+              }
+            >
+              <Maximize />
+            </Button>
+            {reconnecting && (
+              <p role="status" className="w-full text-xs text-warning">
+                Bağlantı koptu, yeniden bağlanılıyor…
+              </p>
+            )}
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+function speedErrorMessage(err: unknown): string {
+  if (err instanceof ApiRequestError) {
+    if (err.status === 403) return "Hızı yalnızca maçın menajerleri seçer.";
+    if (err.status === 409) return "Hız bu arada değişti; ekran güncellendi.";
+  }
+  return "İstek gönderilemedi. Tekrar dene.";
+}
+
+function LiveSpeedControl({
+  fixtureId,
+  store,
+  state,
+  onState,
+}: {
+  fixtureId: string;
+  store: LiveStore;
+  state: LiveState;
+  onState: (s: LiveState) => void;
+}) {
+  const mutation = useMutation({
+    mutationFn: (action: LiveSpeedAction) =>
+      api.liveSpeed({ params: { fixtureId }, body: { action } }),
+    onSuccess: onState,
+  });
+  const view = speedControlView(state);
+  const left = requestSecondsLeft(store, Date.now());
+  const busy = mutation.isPending || state.phase !== "live";
+  const act = (a: LiveSpeedAction) => mutation.mutate(a);
+  const opponentSide = state.role === "home" ? "away" : "home";
+  const opponentAway = state.role !== "spectator" && !state.connected[opponentSide];
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="Hız">
+      <span
+        className={cn(
+          "flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2 text-sm font-bold tabular-nums",
+          state.speed === 2 ? "border-home bg-home/15 text-home" : "border-border",
+        )}
+        aria-label={`Hız ${state.speed}x`}
+      >
+        {state.speed}x
+      </span>
+
+      {view.kind === "spectator" && (
+        <span className="text-xs text-muted">Seyircisin; hızı menajerler seçer.</span>
+      )}
+      {view.kind === "ask" && (
+        <Button variant="outline" disabled={busy} onClick={() => act("request")}>
+          2x iste
+        </Button>
+      )}
+      {view.kind === "waiting" && (
+        <>
+          <span role="status" className="text-xs text-muted">
+            Rakibin onayı bekleniyor{left !== null ? ` (${left} sn)` : ""}
+          </span>
+          <Button variant="ghost" disabled={busy} onClick={() => act("reset")}>
+            Vazgeç
+          </Button>
+        </>
+      )}
+      {view.kind === "answer" && (
+        <>
+          <span role="status" className="text-xs font-semibold">
+            Rakip 2x istiyor{left !== null ? ` (${left} sn)` : ""}
+          </span>
+          <Button disabled={busy} onClick={() => act("accept")}>
+            Kabul
+          </Button>
+          <Button variant="outline" disabled={busy} onClick={() => act("decline")}>
+            Reddet
+          </Button>
+        </>
+      )}
+      {view.kind === "fast" && (
+        <Button variant="outline" disabled={busy} onClick={() => act("reset")}>
+          1x'e dön
+        </Button>
+      )}
+
+      {opponentAway && <span className="text-xs text-muted">Rakip şu an ekranda değil.</span>}
+      {mutation.error && (
+        <span role="alert" className="w-full text-xs text-danger">
+          {speedErrorMessage(mutation.error)}
+        </span>
+      )}
+    </div>
+  );
+}

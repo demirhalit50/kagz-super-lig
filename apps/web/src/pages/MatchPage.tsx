@@ -1,5 +1,6 @@
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
@@ -30,14 +31,26 @@ export function MatchPage() {
         <LoadingList rows={3} />
       ) : match.error ? (
         <ErrorBox error={match.error} />
+      ) : match.data?.fixture.status === "live" ? (
+        // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
+        <div className="landscape-stage">
+          <Link
+            to="/fixtures"
+            aria-label="Fikstüre dön"
+            className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+          >
+            <ArrowLeft className="size-5" />
+          </Link>
+          <LiveMatchViewer
+            fixtureId={match.data.fixture.id}
+            lineups={match.data.lineups}
+            homeName={home?.name ?? "Ev sahibi"}
+            awayName={away?.name ?? "Deplasman"}
+          />
+        </div>
       ) : match.data && !played ? (
         <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
-          {match.data.fixture.status === "live" ? (
-            // Canlı izleme ekranı ayrı görev (Faz 2 [F] "Canlı maç izleme").
-            <p>Maç şu an canlı oynanıyor. Sonuç ve tekrar maç bitince açılır.</p>
-          ) : (
-            <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
-          )}
+          <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
           <p className="mt-2 break-all text-xs">
             Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
           </p>

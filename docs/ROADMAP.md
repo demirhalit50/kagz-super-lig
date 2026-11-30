@@ -100,7 +100,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [F] Herkese açık işlem kaydı sayfası
 - [x] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
-- [ ] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
+- [x] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
 - [ ] [F] Temel admin paneli
 
 **Bitti sayılır:** 12 takımlı bir lig baştan sona otomatik oynanabiliyor.
@@ -216,3 +216,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Canlı izleme sözleşmesi `packages/shared/src/live.ts` (Halit kararları: lig üyeleri seyirci olarak izler ama hız seçemez; 2x isteği 30 sn sonra düşer → `settings` › `live.speedRequestTtlSeconds`, varsayılan 30, TODO(design)). Taşıma: SSE `GET /api/matches/:fixtureId/live` (`text/event-stream`, her `data:` satırı bir `LiveMessage`: `state` | `events` | `frames`) + `liveSpeed` POST (`request` / `accept` / `decline` / `reset`; seyirciye 403, kural ihlali 409 `speed_conflict`, canlı değilse 409 `match_not_live`). Ortak saat: `liveMatchTime(clock, realMs, goals)`: sunucu ve web aynı fonksiyonu kullanır; gol duraklaması (`GOAL_PAUSE_MS`) formülde. Olaylar ve konumlar saatin en çok `LIVE_LOOKAHEAD_MATCH_SECONDS` (30 maç sn) ilerisine kadar gönderilir; sonuç önceden sızmaz.
 - (Faz 2) @B: `FIXTURE_STATUSES`'a `live` eklendi (geriye uyumlu ama DB enum'u/migration gerekebilir). Maç günü işi simülasyondan sonra fikstürü `live` yapar, yayın bitince `played`. `live` iken `getMatch` olay, istatistik, skor ve seed döndürmemeli; `getMatchReplay` 409 `match_live`. Web mock'u: `apps/web/src/mocks/live.ts` (rakip menajer bot: 2x isteğini 3 sn sonra kabul eder).
 - (Faz 2) Kondisyon örnekleri (`MatchReplay.condition`) canlı akışta yok; canlı ekranda kondisyon gerekirse `frames` mesajına isteğe bağlı alan eklenir.
+- (Faz 2) @B: Canlı ekran `live` durumundaki maçta `getMatch`'ten **kadroları** (`lineups`) bekliyor (sahadaki numaralar ve anlatımdaki isimler için; sonuç sızdırmaz). Olay, istatistik, skor ve seed yine boş kalmalı. Maç bitince ekran `match`, `fixtures`, `standings` sorgularını yeniler; o anda fikstür `played` olmalı.

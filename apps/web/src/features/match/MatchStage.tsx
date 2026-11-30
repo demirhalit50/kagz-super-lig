@@ -1,0 +1,261 @@
+import type { ConditionSample, MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import { useMemo, useState, type ReactNode } from "react";
+import { formatMinute } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { describeEvent } from "./commentary";
+import { ConditionPanel } from "./ConditionPanel";
+import { Pitch } from "./Pitch";
+import { PressureChart } from "./PressureChart";
+import { StatBar } from "./StatBar";
+import {
+  ballCarrier,
+  computeLiveStats,
+  computePressure,
+  conditionAt,
+  eventCountAt,
+  interpolateFrame,
+} from "./replay";
+
+const PANEL_TABS = [
+  { id: "feed", label: "Anlatım" },
+  { id: "stats", label: "İstatistik" },
+  { id: "condition", label: "Kondisyon" },
+] as const;
+type PanelId = (typeof PANEL_TABS)[number]["id"];
+
+/** 90 dakikanın 5 dakikalık dilim sayısı (canlıda olaylar eksikken baskı grafiği genişliği). */
+const FULL_MATCH_SLICES = 18;
+
+export interface MatchStageProps {
+  events: MatchEvent[];
+  lineups: MatchLineups | null;
+  frames: PositionFrame[];
+  interval: number;
+  /** Maç saati (saniye). */
+  t: number;
+  /** Gol duraklamasında "GOL!" yazısı gösterilir. */
+  goalHold: boolean;
+  condition?: ConditionSample[];
+  homeName: string;
+  awayName: string;
+  /** Saha hazır değilken gösterilecek yazı (ör. "Maç yükleniyor…"). */
+  overlay?: string | null;
+  /** Oynatma ya da canlı kontrolleri (skor ve sahanın altında). */
+  controls: ReactNode;
+  /** Skorun yanında küçük etiket (ör. "CANLI"). */
+  badge?: ReactNode;
+}
+
+/**
+ * Maç ekranının ortak gövdesi: skor tabelası, 2D saha, gol yazısı ve sekmeli paneller (anlatım;
+ * topa sahip olma, xG, baskı grafiği; kondisyon). Saati dışarıdan alır: tekrar (`MatchViewer`) ve
+ * canlı yayın (`LiveMatchViewer`) aynı gövdeyi kullanır. Geniş alanda saha solda, paneller sağda.
+ */
+export function MatchStage({
+  events,
+  lineups,
+  frames,
+  interval,
+  t,
+  goalHold,
+  condition: conditionSamples,
+  homeName,
+  awayName,
+  overlay,
+  controls,
+  badge,
+}: MatchStageProps) {
+  const frame = useMemo(() => interpolateFrame(frames, t, interval), [frames, t, interval]);
+
+  // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
+  const count = eventCountAt(events, t);
+  const countT = count > 0 ? events[count - 1]!.t : 0;
+  const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
+  const carrier = useMemo(() => ballCarrier(events, count, lineups), [events, count, lineups]);
+
+  const [panel, setPanel] = useState<PanelId>("feed");
+  const fullPressure = useMemo(() => computePressure(events), [events]);
+  const pressureMax = useMemo(
+    () => Math.max(1, ...fullPressure.map((s) => Math.max(s.home, s.away))),
+    [fullPressure],
+  );
+  const pressure = useMemo(() => computePressure(events, countT), [events, countT]);
+  const conditionMinute = Math.floor(t / 60);
+  const condition = useMemo(
+    () => conditionAt(conditionSamples, conditionMinute * 60),
+    [conditionSamples, conditionMinute],
+  );
+
+  const names = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const side of ["home", "away"] as const) {
+      for (const p of lineups?.[side] ?? []) map.set(p.playerId, p.name);
+    }
+    return map;
+  }, [lineups]);
+
+  const feed = useMemo(() => {
+    const name = (id: string | null) => (id ? (names.get(id) ?? "?") : "");
+    const team = (s: MatchEvent["side"]) =>
+      s === "home" ? homeName : s === "away" ? awayName : "";
+    const out: { e: MatchEvent; text: string }[] = [];
+    for (let i = 0; i < count; i++) {
+      const e = events[i]!;
+      const text = describeEvent(e, name, team);
+      if (text) out.push({ e, text });
+    }
+    return out.reverse();
+  }, [events, count, names, homeName, awayName]);
+
+  const lastGoal = goalHold ? feed.find((f) => f.e.type === "goal") : undefined;
+
+  return (
+    <div className="@container h-full">
+      <div className="flex flex-col gap-3 @2xl:grid @2xl:h-full @2xl:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] @2xl:gap-3">
+        <div className="flex min-h-0 flex-col gap-2">
+          {/* Skor tabelası */}
+          <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
+            <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
+            <div className="text-center">
+              <div
+                className="font-display text-2xl font-bold tabular-nums @2xl:text-xl"
+                aria-live="polite"
+              >
+                {live.score.home} – {live.score.away}
+              </div>
+              <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
+                {badge}
+                {formatMinute(t)}
+              </div>
+            </div>
+            <span className="w-1/3 truncate text-right text-sm font-semibold text-away">
+              {awayName}
+            </span>
+          </div>
+
+          {/* Saha */}
+          <div className="relative flex min-h-0 items-center justify-center @2xl:flex-1">
+            <Pitch
+              frame={frame}
+              lineups={lineups}
+              carrier={carrier}
+              className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
+            />
+            {overlay && (
+              <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
+                {overlay}
+              </div>
+            )}
+            {lastGoal && (
+              <div
+                role="status"
+                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
+              >
+                <span
+                  className={cn(
+                    "font-display text-5xl font-bold tracking-wide drop-shadow",
+                    lastGoal.e.side === "home" ? "text-home" : "text-away",
+                  )}
+                >
+                  GOL!
+                </span>
+                <span className="mt-1 max-w-[80%] text-center text-sm font-semibold">
+                  {lastGoal.text}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {controls}
+        </div>
+
+        <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
+          {/* Panel sekmeleri */}
+          <div role="tablist" aria-label="Maç panelleri" className="flex border-b border-border">
+            {PANEL_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`tab-${tab.id}`}
+                aria-selected={panel === tab.id}
+                aria-controls={`panel-${tab.id}`}
+                onClick={() => setPanel(tab.id)}
+                className={cn(
+                  "min-h-11 flex-1 border-b-2 px-2 text-sm font-semibold",
+                  panel === tab.id
+                    ? "border-home text-foreground"
+                    : "border-transparent text-muted",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            role="tabpanel"
+            id={`panel-${panel}`}
+            aria-labelledby={`tab-${panel}`}
+            className="max-h-80 min-h-0 overflow-y-auto @2xl:max-h-none @2xl:flex-1"
+          >
+            {panel === "feed" && (
+              <ol>
+                {feed.length === 0 && (
+                  <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>
+                )}
+                {feed.map(({ e, text }) => (
+                  <li
+                    key={e.seq}
+                    className={cn(
+                      "flex gap-3 border-b border-border/60 px-3 py-2 text-sm last:border-0",
+                      e.type === "goal" && "bg-success/10 font-semibold",
+                    )}
+                  >
+                    <span className="w-8 shrink-0 text-right text-muted tabular-nums">
+                      {e.minute}'
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
+                      )}
+                    />
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {panel === "stats" && (
+              <div className="grid gap-3 p-3 text-xs">
+                <StatBar
+                  label="Topa sahip olma"
+                  home={live.possession.home}
+                  away={live.possession.away}
+                  suffix="%"
+                />
+                <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
+                <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
+                <PressureChart
+                  slices={pressure}
+                  totalSlices={Math.max(fullPressure.length, FULL_MATCH_SLICES)}
+                  max={pressureMax}
+                />
+              </div>
+            )}
+
+            {panel === "condition" && (
+              <ConditionPanel
+                sample={condition}
+                lineups={lineups}
+                homeName={homeName}
+                awayName={awayName}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

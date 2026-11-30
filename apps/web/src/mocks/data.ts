@@ -238,6 +238,10 @@ export function fixturesWithScores(): Fixture[] {
 }
 
 export function matchDetail(fixture: Fixture): MatchDetail {
+  if (fixture.status === "live") {
+    // Canlıyken yalnızca kadrolar; olay, istatistik, skor ve seed canlı akıştan/maç sonunda.
+    return { fixture, seed: null, stats: null, lineups: getResult(fixture).lineups, events: [] };
+  }
   if (fixture.status !== "played") {
     return { fixture, seed: null, stats: null, lineups: null, events: [] };
   }
