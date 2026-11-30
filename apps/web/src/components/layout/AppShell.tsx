@@ -1,8 +1,8 @@
-import { CalendarDays, Home, LayoutGrid, Shield, Users } from "lucide-react";
+import { CalendarDays, Home, LayoutGrid, LogOut, Shield, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
-import { useMe } from "@/hooks/queries";
+import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -53,8 +53,9 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto px-2 text-xs text-muted">
-          {data?.user ? data.user.displayName : "Misafir"}
+        <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
+          <span className="truncate">{data?.user?.displayName}</span>
+          <LogoutButton />
         </div>
       </aside>
 
@@ -62,6 +63,7 @@ export function AppShell() {
         {/* Mobil üst başlık */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
           <Brand />
+          <LogoutButton />
         </header>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
@@ -95,6 +97,23 @@ export function AppShell() {
         </nav>
       </div>
     </div>
+  );
+}
+
+function LogoutButton() {
+  const logout = useLogout();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
+      disabled={logout.isPending}
+      aria-label="Çıkış yap"
+      title="Çıkış yap"
+      className="flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+    >
+      <LogOut className="size-5" />
+    </button>
   );
 }
 

@@ -1,5 +1,7 @@
 import { Link, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { PageTitle } from "@/pages/common";
@@ -11,7 +13,14 @@ import { TacticPage } from "@/pages/TacticPage";
 export function App() {
   return (
     <Routes>
-      <Route element={<AppShell />}>
+      <Route path="login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
         <Route index element={<HomePage />} />
         <Route path="club" element={<ClubPage />} />
         <Route path="clubs/:clubId" element={<ClubPage />} />

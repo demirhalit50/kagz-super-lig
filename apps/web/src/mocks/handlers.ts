@@ -7,6 +7,7 @@ import {
   fixturesWithScores,
   matchDetail,
   matchReplay,
+  MOCK_PASSWORD,
   mockUser,
   playersByClub,
 } from "./data";
@@ -25,6 +26,35 @@ const settings: Setting[] = [
   { key: "league.matchdayCron", value: "0 21 * * 2,5", isDefault: true },
   { key: "league.tacticLockMinutes", value: 60, isDefault: true },
 ];
+
+/**
+ * Mock oturum. Gerçek sunucudaki çerezli oturumun yerine geçer. Bellekte tutulur; tarayıcıda
+ * sayfa yenilenince korunsun diye ayrıca localStorage'a yazılır (yoksa ya da bozuksa atlanır).
+ */
+const SESSION_KEY = "kagz-mock-session";
+function readStored(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+let loggedIn = readStored();
+const session = {
+  get: () => loggedIn,
+  set(on: boolean) {
+    loggedIn = on;
+    try {
+      if (on) globalThis.localStorage?.setItem(SESSION_KEY, "1");
+      else globalThis.localStorage?.removeItem(SESSION_KEY);
+    } catch {
+      // depolama yoksa oturum yalnızca bu sayfa yüklemesinde yaşar
+    }
+  },
+};
+
+/** Testler için: mock oturumunu kapatır. */
+export const resetMockSession = () => session.set(false);
 
 const error = (status: number, code: string, message: string) =>
   HttpResponse.json({ error: { code, message } }, { status });
@@ -58,9 +88,19 @@ export const handlers = [
     time: new Date().toISOString(),
   })),
 
-  handle(contract.me, () => ({ user: mockUser })),
-  handle(contract.login, () => ({ user: mockUser })),
-  handle(contract.logout, () => ({ ok: true })),
+  handle(contract.me, () => ({ user: session.get() ? mockUser : null })),
+  handle(contract.login, ({ body }) => {
+    const b = body as { email?: string; password?: string } | undefined;
+    if (b?.email?.toLowerCase() !== mockUser.email || b.password !== MOCK_PASSWORD) {
+      return error(401, "invalid_credentials", "E-posta ya da şifre hatalı");
+    }
+    session.set(true);
+    return { user: mockUser };
+  }),
+  handle(contract.logout, () => {
+    session.set(false);
+    return { ok: true };
+  }),
 
   handle(contract.listClubs, () => clubs),
   handle(contract.getClub, ({ params }) => {

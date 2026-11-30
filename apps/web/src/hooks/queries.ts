@@ -1,9 +1,32 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api.me() });
+
+type LoginBody = Parameters<typeof api.login>[0]["body"];
+
+/** Giriş: başarılıysa "me" önbelleğini yeni kullanıcıyla doldurur. */
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: LoginBody) => api.login({ body }),
+    onSuccess: ({ user }) => qc.setQueryData(["me"], { user }),
+  });
+}
+
+/** Çıkış: tüm önbelleği temizler (başka kullanıcının verisi kalmasın). */
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.logout(),
+    onSettled: () => {
+      qc.clear();
+      qc.setQueryData(["me"], { user: null });
+    },
+  });
+}
 
 export const useClubs = () =>
   useQuery({ queryKey: ["clubs"], queryFn: () => api.listClubs(), staleTime: 5 * 60_000 });
