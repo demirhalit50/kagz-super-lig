@@ -42,13 +42,25 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 2. `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` geçer.
 3. ROADMAP kutusu aynı PR'da `- [x]` yapılır.
 4. Branch push'lanır ve `gh pr create` ile PR açılır (`.github/pull_request_template.md` doldurulur). `packages/shared` değiştiyse başlığa `[shared]` eklenir ve diğer taraf reviewer olarak eklenir.
-5. PR'ı diğer kişi onaylamadan `main`'e birleştirilmez (kendi PR'ını birleştirme yalnızca kullanıcı açıkça isterse).
+5. **Birleştirme (Halit kararı):** Her Claude **kendi** PR'ını CI yeşil olunca kullanıcıya sormadan birleştirir (`gh pr merge <no> --squash --delete-branch`, ardından yerel `main` güncellenir). Birleştirmeden önce kendisi inceler: diff'e son bir kez bakar, branch `origin/main`'e göre güncel mi, diğer tarafın açık PR'larıyla aynı dosyalara dokunuluyor mu. Kullanıcıya **yalnızca gerekliyse** sorulur:
+   - diğer tarafın klasörüne (bkz. Klasör sahipliği) dokunuluyorsa,
+   - `packages/shared`'da mevcut bir şema ya da uç geriye uyumsuz değişiyorsa (alan silme, yeniden adlandırma, zorunlu yeni alan),
+   - inceleme sırasında şüpheli bir şey görülürse.
+
+   CI kırmızıysa düzeltilir, birleştirilmez. Diğer tarafın PR'ı birleştirilmez.
 
 **D. ROADMAP bakımı (gerektikçe, sorulmadan):**
 
 - Bir görev beklenenden büyükse alt maddelere bölünebilir; bağımlılık ya da sıra sorunu fark edilirse **Notlar**'a yazılır.
 - Diğer tarafın işine bağımlı bir şey çıkarsa Notlar'a `@B:` / `@F:` önekiyle yazılır.
 - Faz kapsamı, görev eklenip çıkarılması ya da "Bitti sayılır" ölçütleri **kullanıcıya sorulmadan değiştirilmez**.
+
+**E. Verimlilik (token ve zaman; her iki taraf için):**
+
+1. Tarayıcı kontrolünde sayfa önce **metin olarak** okunur (`read_page`, `get_page_text`, `find`). Ekran görüntüsü yalnızca görünümün kendisi önemliyse alınır: telefon boyutunda bir iki tane, küçük ölçekte.
+2. **CI beklenmez:** PR açılınca CI arka planda izlenir, bu sırada sıradaki görevin okumasına geçilir; CI bitince birleştirilir.
+3. **PR açıklaması kısa tutulur:** Ne / Neden / Nasıl test edildi / Shared değişikliği, her biri birkaç satır. Şablonun boş kalan bölümleri silinir.
+4. **Minik belge düzeltmeleri** (yazım, tablo satırı, küçük not) ayrı PR açılmaz; sıradaki görevin PR'ına eklenir. Kural değişiklikleri bundan hariçtir.
 
 ## Çalışma kuralları
 
@@ -75,13 +87,13 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 
 ## Klasör sahipliği
 
-| Klasör            | Sahibi             | Not                                                                                              |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
-| `apps/web`        | Halit (frontend)   |                                                                                                  |
-| `apps/server`     | Hamıbıra (backend) |                                                                                                  |
-| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                               |
-| `packages/shared` | Ortak              | Değişiklikler **iki tarafın onayıyla**. PR açıklamasında belirtilir, diğer taraf bilgilendirilir |
-| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                              |
+| Klasör            | Sahibi             | Not                                                                                                                             |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`        | Halit (frontend)   |                                                                                                                                 |
+| `apps/server`     | Hamıbıra (backend) |                                                                                                                                 |
+| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                              |
+| `packages/shared` | Ortak              | Yeni alan ya da uç eklemek: PR başlığında `[shared]`, diğer taraf reviewer. Geriye uyumsuz değişiklik: **iki tarafın onayıyla** |
+| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                             |
 
 Başkasının klasöründe değişiklik gerekiyorsa yapılmaz; not edilir ve kullanıcıya söylenir.
 
