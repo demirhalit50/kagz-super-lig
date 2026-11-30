@@ -23,6 +23,7 @@ import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
+import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
 
 /**
  * API sözleşmesi. Sunucu rotaları, istemci ve MSW mock'ları bu tek tanımdan beslenir.
@@ -158,6 +159,22 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: TacticSchema,
     response: SavedTacticSchema,
+    access: "user",
+  }),
+  /** Antrenman odağı. Taktik gibi yalnızca kulübün sahibi görür ve değiştirir; aksi 403. */
+  getTraining: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/training",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubTrainingSchema,
+    access: "user",
+  }),
+  saveTraining: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/training",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: SaveTrainingBodySchema,
+    response: ClubTrainingSchema,
     access: "user",
   }),
 

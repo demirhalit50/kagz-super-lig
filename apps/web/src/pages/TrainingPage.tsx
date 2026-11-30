@@ -1,0 +1,121 @@
+import {
+  ATTRIBUTE_LABELS,
+  TRAINING_FOCUS_ATTRIBUTES,
+  TRAINING_FOCUS_LABELS,
+  TRAINING_FOCUSES,
+  type TrainingFocus,
+} from "@kagz/shared";
+import { Check, Save } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useMe, useSaveTraining, useTraining } from "@/hooks/queries";
+import { formatKickoff } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+
+/** Odak kartında gösterilen açıklama. */
+export function focusDescription(focus: TrainingFocus): string {
+  const keys = TRAINING_FOCUS_ATTRIBUTES[focus];
+  if (keys.length === 0) return "Tüm özellik grupları eşit hızda gelişir.";
+  return keys.map((k) => ATTRIBUTE_LABELS[k]).join(", ");
+}
+
+/**
+ * Antrenman odağı (GAME_DESIGN > Gelişim, "A"): kulüp tüm kadro için haftalık tek odak seçer.
+ * Seçilen grup daha hızlı, diğerleri biraz daha yavaş gelişir.
+ */
+export function TrainingPage() {
+  const me = useMe();
+  const clubId = me.data?.user?.clubId ?? undefined;
+  const training = useTraining(clubId);
+  const save = useSaveTraining(clubId);
+  const [draft, setDraft] = useState<TrainingFocus | null>(null);
+
+  if (!clubId) {
+    return (
+      <>
+        <PageTitle>Antrenman</PageTitle>
+        <Placeholder phase="Kulübün yok">
+          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
+        </Placeholder>
+      </>
+    );
+  }
+
+  const current = training.data?.focus;
+  const selected = draft ?? current;
+  const dirty = !!draft && draft !== current;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>Antrenman</PageTitle>
+      <p className="text-sm text-muted">
+        Haftalık antrenman odağını seç. Seçtiğin özellik grubu daha hızlı, diğerleri biraz daha
+        yavaş gelişir. Değişiklik bir sonraki haftalık gelişimde geçerli olur.
+      </p>
+
+      {training.isLoading ? (
+        <LoadingList rows={5} />
+      ) : training.error ? (
+        <ErrorBox error={training.error} />
+      ) : (
+        <>
+          <div role="radiogroup" aria-label="Antrenman odağı" className="flex flex-col gap-2">
+            {TRAINING_FOCUSES.map((f) => {
+              const checked = selected === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  onClick={() => setDraft(f)}
+                  className={cn(
+                    "flex min-h-11 items-start gap-3 rounded-lg border p-3 text-left",
+                    checked ? "border-home bg-home/10" : "border-border bg-surface",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
+                      checked ? "border-home bg-home text-background" : "border-border",
+                    )}
+                  >
+                    {checked && <Check className="size-3.5" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2 font-semibold">
+                      {TRAINING_FOCUS_LABELS[f]}
+                      {current === f && (
+                        <span className="text-xs font-normal text-muted">(şu anki)</span>
+                      )}
+                    </span>
+                    <span className="block text-sm text-muted">{focusDescription(f)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted" aria-live="polite">
+              {save.isError
+                ? "Kaydedilemedi. Biraz sonra tekrar dene."
+                : training.data?.updatedAt
+                  ? `Son değişiklik: ${formatKickoff(training.data.updatedAt)}`
+                  : "Henüz odak seçilmedi; kadro dengeli çalışıyor."}
+            </p>
+            <Button
+              disabled={!dirty || save.isPending}
+              onClick={() => draft && save.mutate(draft, { onSuccess: () => setDraft(null) })}
+            >
+              <Save />
+              {save.isPending ? "Kaydediliyor…" : "Kaydet"}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

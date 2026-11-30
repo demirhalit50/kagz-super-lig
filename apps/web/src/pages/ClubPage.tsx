@@ -1,4 +1,5 @@
-import { ROLE_LABELS, type PlayerPublic } from "@kagz/shared";
+import { ROLE_LABELS, TRAINING_FOCUS_LABELS, type PlayerPublic } from "@kagz/shared";
+import { ChevronRight, Dumbbell } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -12,7 +13,7 @@ import {
   type SquadGroups,
 } from "@/features/squad/squad-groups";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
-import { useClub, useClubs, useMe, useTactic } from "@/hooks/queries";
+import { useClub, useClubs, useMe, useTactic, useTraining } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -86,6 +87,7 @@ export function ClubPage() {
           </div>
 
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
+          {isOwn && <TrainingLink clubId={clubId} />}
 
           {grouped ? (
             <GroupedSquad players={club.data.players} grouped={grouped} />
@@ -180,5 +182,24 @@ function NoTacticNotice() {
       </Link>{" "}
       ekranından seçebilirsin.
     </p>
+  );
+}
+
+/** Kendi kulübünde antrenman odağına kısa yol. */
+function TrainingLink({ clubId }: { clubId: string }) {
+  const training = useTraining(clubId);
+  const focus = training.data?.focus;
+  return (
+    <Link
+      to="/training"
+      className="mb-4 flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Dumbbell className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">
+        Antrenman odağı
+        {focus && <span className="ml-2 font-semibold">{TRAINING_FOCUS_LABELS[focus]}</span>}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
   );
 }
