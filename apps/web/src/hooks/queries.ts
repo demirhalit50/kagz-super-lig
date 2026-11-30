@@ -45,6 +45,18 @@ export const useTactic = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
+type SaveTacticBody = Parameters<typeof api.saveTactic>[0]["body"];
+
+/** Taktiği kaydeder ve önbelleği hemen günceller (kadro ekranı yeni dizilimi bekletmeden görür). */
+export function useSaveTactic(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (tactic: SaveTacticBody) =>
+      api.saveTactic({ params: { clubId: clubId! }, body: tactic }),
+    onSuccess: (saved) => qc.setQueryData(["tactic", clubId], { tactic: saved }),
+  });
+}
+
 export const useFixtures = (filter: { round?: number; clubId?: string } = {}) =>
   useQuery({ queryKey: ["fixtures", filter], queryFn: () => api.listFixtures({ query: filter }) });
 
