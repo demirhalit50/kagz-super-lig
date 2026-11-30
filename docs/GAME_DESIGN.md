@@ -227,9 +227,37 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 | Geniş oyun + orta    | Kafa vuruşu iyi forvetle, dar savunan rakibe karşı | Uzun stoperli, hava toplarında güçlü savunmaya karşı |
 | Derin blok + kontra  | Hücumcu, yüksek hat oynayan rakibe karşı           | Rakip de geride bekleyince gol yolları kapanır       |
 
+- Oyun genişliği talimatı savunmada da geçerlidir: dar oynayan takım dar savunur.
+- **Etkinin büyüklüğü orta:** doğru karşı taktik kazanma olasılığını yaklaşık 5–10 puan değiştirir; bu kabaca ev sahibi avantajı kadardır ve büyük kadro farkını kapatmaz. Büyüklük `settings` ile ayarlanır (test sezonundan sonra veriye göre). Her taktiğin bir bedeli olmalı: hiçbir taktik her rakibe karşı üstün olmamalı.
+
+**Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
+
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.
 
 **Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
+
+**Oyuncu durumu:** Oyuncu maça her zaman tam hazır girmez.
+
+- **Maça giriş kondisyonu:** Son maçında yorulan oyuncu bir sonraki maça eksik kondisyonla başlayabilir. Toparlanma yaşa, kondisyon özelliğine ve teknik direktörün kondisyoner özelliğine bağlıdır.
+- **Günün formu:** Her oyuncunun her maç için bir formu vardır. Bir önceki maç günü bitince belirlenir ve o maça kadar değişmez; takım sahibi formu kadro ve taktik ekranında açıkça görür ve dizilimini buna göre kurabilir. Rakip göremez. Form sunucuda doğrulanabilir şekilde üretilir; admin dahil kimse değiştiremez. Etkisi küçüktür:
+
+| Form        | Olasılık | Etki (o maç, tüm özellikler) |
+| ----------- | -------- | ---------------------------- |
+| ▲▲ Çok iyi  | %5       | +1                           |
+| ▲ İyi       | %20      | +0,5                         |
+| ● Normal    | %50      | 0                            |
+| ▼ Kötü      | %20      | −0,5                         |
+| ▼▼ Çok kötü | %5       | −1                           |
+
+- **Maçlar arası moral şimdilik yok.** Galibiyet serisinden beslenen moral kazananı daha çok kazandırır (kartopu). Basın toplantısıyla (Sosyal özellikler) birlikte yeniden düşünülecek.
+
+**Nadir olaylar:** Şans, sık ve küçük sapmalar yerine seyrek ama büyük etkili anlarla da gelir. Bu olaylar oyuncunun özelliklerine bağlıdır, tamamen kör şans değildir.
+
+| Olay               | Başlangıç sıklığı | Neye bağlı                   |
+| ------------------ | ----------------- | ---------------------------- |
+| Kendi kalesine gol | ~20 maçta 1       | Savunmacının soğukkanlılığı  |
+| Kaleci hatası      | ~25 maçta 1       | Kalecinin top tutma özelliği |
+| Penaltı            | Maç başına ~0,3   | Ceza sahası içindeki faul    |
 
 **Maç sonu raporu:** Skor, gol dakikaları, topa sahip olma, şutlar, xG zaman çizelgesi, oyuncu puanları, maçın oyuncusu ve maçın hikâyesini anlatan kısa bir metin.
 
