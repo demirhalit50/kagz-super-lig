@@ -92,7 +92,11 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
         {home && <ClubBadge club={home} size="sm" />}
       </span>
       <span className="w-16 shrink-0 text-center font-display font-bold tabular-nums">
-        {fixture.score ? (
+        {fixture.status === "live" ? (
+          <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
+            CANLI
+          </span>
+        ) : fixture.score ? (
           `${fixture.score.home} – ${fixture.score.away}`
         ) : (
           <span className="text-xs font-normal text-muted">

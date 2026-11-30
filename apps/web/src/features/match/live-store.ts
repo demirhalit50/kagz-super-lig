@@ -1,0 +1,79 @@
+import {
+  LiveMessageSchema,
+  liveMatchTime,
+  type LiveState,
+  type LiveTime,
+  type MatchEvent,
+  type PositionFrame,
+} from "@kagz/shared";
+
+/** Canlı odadan biriken veri. */
+export interface LiveStore {
+  state: LiveState | null;
+  events: MatchEvent[];
+  frames: PositionFrame[];
+  /** Sunucu saati − cihaz saati (ms). Ortak saati sunucuya göre hesaplamak için. */
+  offsetMs: number;
+}
+
+export const emptyLiveStore: LiveStore = { state: null, events: [], frames: [], offsetMs: 0 };
+
+/**
+ * SSE mesajını depoya işler (saf). Geçersiz mesaj yok sayılır. Olaylar `seq`e göre tekilleşir;
+ * yeniden bağlanınca sunucu baştan gönderse de çift kayıt olmaz. Konumlar `from` sırasına yazılır.
+ */
+export function applyLiveMessage(store: LiveStore, raw: unknown, deviceNow: number): LiveStore {
+  const parsed = LiveMessageSchema.safeParse(raw);
+  if (!parsed.success) return store;
+  const msg = parsed.data;
+  switch (msg.type) {
+    case "state":
+      return {
+        ...store,
+        state: msg.state,
+        offsetMs: Date.parse(msg.state.serverNow) - deviceNow,
+      };
+    case "events": {
+      const last = store.events.at(-1)?.seq ?? -1;
+      const fresh = msg.events.filter((e) => e.seq > last);
+      return fresh.length ? { ...store, events: [...store.events, ...fresh] } : store;
+    }
+    case "frames": {
+      if (msg.from > store.frames.length) return store; // boşluk: sonraki tam gönderimi bekle
+      const frames = store.frames.slice(0, msg.from).concat(msg.frames);
+      return frames.length > store.frames.length ? { ...store, frames } : store;
+    }
+  }
+}
+
+/** Ortak saate göre şu anki maç zamanı; açılmış gollerle (lookahead sayesinde yaklaşanlar dahil). */
+export function liveTimeNow(store: LiveStore, deviceNow: number): LiveTime | null {
+  const s = store.state;
+  if (!s) return null;
+  const realMs = deviceNow + store.offsetMs - Date.parse(s.clock.startedAt);
+  const goals = store.events.filter((e) => e.type === "goal").map((e) => e.t);
+  return liveMatchTime(s.clock, realMs, goals);
+}
+
+/** Bekleyen 2x isteğinin kalan süresi (sn), sunucu saatine göre. */
+export function requestSecondsLeft(store: LiveStore, deviceNow: number): number | null {
+  const req = store.state?.speedRequest;
+  if (!req) return null;
+  const left = (Date.parse(req.expiresAt) - (deviceNow + store.offsetMs)) / 1000;
+  return Math.max(0, Math.ceil(left));
+}
+
+export type SpeedControlView =
+  | { kind: "spectator" }
+  | { kind: "ask" }
+  | { kind: "waiting" }
+  | { kind: "answer" }
+  | { kind: "fast" };
+
+/** Hız kontrolünde ne gösterileceği (GAME_DESIGN > Maç izleme kuralları). */
+export function speedControlView(state: LiveState): SpeedControlView {
+  if (state.role === "spectator") return { kind: "spectator" };
+  if (state.speed === 2) return { kind: "fast" };
+  if (!state.speedRequest) return { kind: "ask" };
+  return state.speedRequest.by === state.role ? { kind: "waiting" } : { kind: "answer" };
+}
