@@ -1,7 +1,13 @@
 import { PlayerInternalSchema } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { computeCurrentAbility } from "./ability";
-import { generateBalancedSquads, generatePlayer, generateSquad, SQUAD_TEMPLATE } from "./generator";
+import {
+  generateBalancedSquads,
+  generatePlayer,
+  generateSquad,
+  SQUAD_TEMPLATE,
+  startingElevenStrength,
+} from "./generator";
 import { autoPickTactic } from "./lineup";
 import { Rng } from "./rng";
 
@@ -71,6 +77,47 @@ describe("generateBalancedSquads", () => {
     });
     const avg = totals.reduce((a, b) => a + b, 0) / totals.length;
     for (const t of totals) expect(Math.abs(t - avg) / avg).toBeLessThan(0.04);
+  });
+
+  it("ilk 11 güçleri de eşit (maçı ilk 11 oynar): en güçlü ile en zayıf arasında en fazla 1 MY", () => {
+    for (const seed of ["league", "eleven-2", "eleven-3"]) {
+      const strengths = generateBalancedSquads(new Rng(seed), 12).map(startingElevenStrength);
+      expect(Math.max(...strengths) - Math.min(...strengths)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("aynı seed aynı kadroları verir", () => {
+    expect(generateBalancedSquads(new Rng("same"), 4)).toEqual(
+      generateBalancedSquads(new Rng("same"), 4),
+    );
+  });
+
+  it("kura: en iyi oyuncular hep aynı kulübe gitmez (eski yılan dağıtımı ilk kulübe veriyordu)", () => {
+    const owners = { GK: [] as number[], CB: [] as number[] };
+    for (let i = 0; i < 24; i++) {
+      const squads = generateBalancedSquads(new Rng(`draw-${i}`), 4);
+      for (const position of ["GK", "CB"] as const) {
+        const best = Math.max(
+          ...squads
+            .flat()
+            .filter((p) => p.position === position)
+            .map((p) => p.currentAbility),
+        );
+        owners[position].push(
+          squads.findIndex((s) =>
+            s.some((p) => p.position === position && p.currentAbility === best),
+          ),
+        );
+      }
+    }
+    for (const list of Object.values(owners)) {
+      // 24 ligde 4 kulübün her biri en az bir kez en iyi oyuncuyu almalı, hiçbiri yarıdan fazlasını değil.
+      for (let club = 0; club < 4; club++) {
+        const n = list.filter((c) => c === club).length;
+        expect(n).toBeGreaterThan(0);
+        expect(n).toBeLessThanOrEqual(12);
+      }
+    }
   });
 
   it("her kadrodan geçerli bir otomatik taktik çıkar", () => {

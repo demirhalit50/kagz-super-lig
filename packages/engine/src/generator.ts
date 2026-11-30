@@ -7,6 +7,8 @@ import type {
   Position,
 } from "@kagz/shared";
 import { POSITION_WEIGHTS, computeCurrentAbility } from "./ability";
+import { FORMATION_SLOTS } from "./formations";
+import { autoPickTactic, positionPenalty } from "./lineup";
 import { FIRST_NAMES, LAST_NAMES } from "./names";
 import { Rng } from "./rng";
 
@@ -202,30 +204,157 @@ export function generateSquad(rng: Rng, config?: Partial<GeneratorConfig>): Gene
   );
 }
 
+/** Dengelemede ilk 11'i ölçmek için kullanılan formasyon (otomatik dizilimin varsayılanı). */
+const BALANCE_FORMATION = "4-4-2" as const;
+
+/**
+ * Bir kadronun ilk 11 gücü: otomatik dizilimdeki oyuncuların ortalama MY'si, mevkisi dışında
+ * oynayanlar için uygunluk cezası düşülerek. Maçı ilk 11 oynadığı için denge bununla ölçülür.
+ */
+export function startingElevenStrength(squad: readonly GeneratedPlayer[]): number {
+  const tactic = autoPickTactic(
+    squad.map((p, i) => ({
+      id: String(i),
+      position: p.position,
+      currentAbility: p.currentAbility,
+    })),
+    BALANCE_FORMATION,
+  );
+  const slots = FORMATION_SLOTS[BALANCE_FORMATION];
+  let sum = 0;
+  for (const entry of tactic.lineup) {
+    const p = squad[Number(entry.playerId)]!;
+    sum += p.currentAbility - positionPenalty(p.position, slots[entry.slot]!.position);
+  }
+  return sum / tactic.lineup.length;
+}
+
+const averageAbility = (squad: readonly GeneratedPlayer[]) =>
+  squad.reduce((s, p) => s + p.currentAbility, 0) / squad.length;
+
+const spread = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
+
+/** Ortalamadan sapmaların karesi toplamı: en uçtakiler kadar ortadakileri de dengeye çeker. */
+const deviation = (values: readonly number[]) => {
+  const mean = values.reduce((s, v) => s + v, 0) / values.length;
+  return values.reduce((s, v) => s + (v - mean) * (v - mean), 0);
+};
+
+/** Kadro ortalamasının dengedeki ağırlığı (ilk 11 farkına göre). */
+const SQUAD_SPREAD_WEIGHT = 0.25;
+/** Takas araması için üst sınır (deterministik, birkaç milisaniye). */
+const MAX_SWAP_ROUNDS = 40;
+
 /**
  * Toplam gücü eşit kadrolar (GAME_DESIGN: Başlangıç kadroları).
- * Her mevki için oyuncular MY'ye göre sıralanıp yılan sırasıyla (1→n, n→1) dağıtılır.
+ *
+ * Maçı ilk 11 oynadığı için yalnızca kadro toplamı değil ilk 11'in gücü de eşitlenir:
+ * 1. Her mevki için oyuncular üretilir ve MY'ye göre sıralanır.
+ * 2. Her turda en iyi oyuncu o ana kadar en zayıf kalan kulübe verilir: ilk turda (ilk 11 adayları)
+ *    ilk 11 toplamına, sonraki turlarda kadro toplamına bakılır.
+ * 3. Aynı mevkideki oyuncular kulüpler arasında takas edilerek ilk 11 güçleri (otomatik dizilimle
+ *    ölçülür) ve kadro ortalamaları birbirine yaklaştırılır.
+ *
+ * 4. Kadrolar kulüplere seed'li kurayla dağıtılır.
+ *
+ * Kadro içindeki sıra `SQUAD_TEMPLATE` ile aynıdır. Oyuncular eski sürümle aynı RNG sırasıyla üretilir.
  */
 export function generateBalancedSquads(
   rng: Rng,
   clubCount: number,
   config?: Partial<GeneratorConfig>,
 ): GeneratedPlayer[][] {
-  const squads: GeneratedPlayer[][] = Array.from({ length: clubCount }, () => []);
-  const byPosition = new Map<Position, number>();
-  for (const p of SQUAD_TEMPLATE) byPosition.set(p, (byPosition.get(p) ?? 0) + 1);
+  const positions = [...new Set(SQUAD_TEMPLATE)];
+  const slotsOf = new Map(
+    positions.map((pos) => [pos, SQUAD_TEMPLATE.flatMap((p, i) => (p === pos ? [i] : []))]),
+  );
 
-  let forward = true;
-  for (const [position, perClub] of byPosition) {
-    const pool = Array.from({ length: perClub * clubCount }, () =>
-      generatePlayer(rng, { position, age: squadAge(rng), config }),
-    ).sort((a, b) => b.currentAbility - a.currentAbility);
-    let idx = 0;
-    for (let round = 0; round < perClub; round++) {
-      const order = Array.from({ length: clubCount }, (_, i) => (forward ? i : clubCount - 1 - i));
-      for (const club of order) squads[club]!.push(pool[idx++]!);
-      forward = !forward;
+  // 1. Oyuncu havuzları (mevki sırasıyla; RNG tüketimi eski sürümle aynı).
+  const pools = new Map(
+    positions.map((position) => [
+      position,
+      Array.from({ length: slotsOf.get(position)!.length * clubCount }, () =>
+        generatePlayer(rng, { position, age: squadAge(rng), config }),
+      ).sort((a, b) => b.currentAbility - a.currentAbility),
+    ]),
+  );
+
+  // 2. Açgözlü dağıtım: en iyi oyuncu en zayıf kulübe.
+  const squads: GeneratedPlayer[][] = Array.from(
+    { length: clubCount },
+    () => new Array<GeneratedPlayer>(SQUAD_TEMPLATE.length),
+  );
+  const starterTotal = new Array<number>(clubCount).fill(0);
+  const squadTotal = new Array<number>(clubCount).fill(0);
+  for (const position of positions) {
+    const pool = pools.get(position)!;
+    slotsOf.get(position)!.forEach((slotIndex, round) => {
+      const key = round === 0 ? starterTotal : squadTotal;
+      const clubs = Array.from({ length: clubCount }, (_, i) => i).sort(
+        (a, b) => key[a]! - key[b]! || a - b,
+      );
+      clubs.forEach((club, k) => {
+        const player = pool[round * clubCount + k]!;
+        squads[club]![slotIndex] = player;
+        squadTotal[club]! += player.currentAbility;
+        if (round === 0) starterTotal[club]! += player.currentAbility;
+      });
+    });
+  }
+  if (clubCount < 2) return squads;
+
+  // 3. Takasla ilk 11 farkını küçült.
+  const eleven = squads.map(startingElevenStrength);
+  const average = squads.map(averageAbility);
+  const objective = () =>
+    spread(eleven) +
+    deviation(eleven) / clubCount +
+    SQUAD_SPREAD_WEIGHT * (spread(average) + deviation(average) / clubCount);
+  for (let round = 0; round < MAX_SWAP_ROUNDS; round++) {
+    const current = objective();
+    let best: { a: number; b: number; i: number; j: number; value: number } | null = null;
+    const strongest = eleven.indexOf(Math.max(...eleven));
+    const weakest = eleven.indexOf(Math.min(...eleven));
+    for (const a of [strongest, weakest]) {
+      for (let b = 0; b < clubCount; b++) {
+        if (b === a) continue;
+        for (const slots of slotsOf.values()) {
+          for (const i of slots) {
+            for (const j of slots) {
+              const pa = squads[a]![i]!;
+              const pb = squads[b]![j]!;
+              if (pa.currentAbility === pb.currentAbility) continue;
+              squads[a]![i] = pb;
+              squads[b]![j] = pa;
+              const [ea, eb, aa, ab] = [eleven[a]!, eleven[b]!, average[a]!, average[b]!];
+              eleven[a] = startingElevenStrength(squads[a]!);
+              eleven[b] = startingElevenStrength(squads[b]!);
+              average[a] = averageAbility(squads[a]!);
+              average[b] = averageAbility(squads[b]!);
+              const value = objective();
+              if (value < (best?.value ?? current) - 1e-9) best = { a, b, i, j, value };
+              squads[a]![i] = pa;
+              squads[b]![j] = pb;
+              [eleven[a], eleven[b], average[a], average[b]] = [ea, eb, aa, ab];
+            }
+          }
+        }
+      }
     }
+    if (!best) break;
+    const { a, b, i, j } = best;
+    [squads[a]![i], squads[b]![j]] = [squads[b]![j]!, squads[a]![i]!];
+    eleven[a] = startingElevenStrength(squads[a]!);
+    eleven[b] = startingElevenStrength(squads[b]!);
+    average[a] = averageAbility(squads[a]!);
+    average[b] = averageAbility(squads[b]!);
+  }
+
+  // 4. Kura: kadrolar kulüplere seed'li karıştırmayla dağıtılır. Dengelemeden kalan küçük fark
+  // (ör. en iyi kalecinin hep ilk kulübe gitmesi) hiçbir kulübe sistematik olarak gitmez.
+  for (let i = clubCount - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [squads[i], squads[j]] = [squads[j]!, squads[i]!];
   }
   return squads;
 }
