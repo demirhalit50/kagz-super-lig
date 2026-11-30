@@ -9,6 +9,7 @@ import {
   type Setting,
   type User,
 } from "@kagz/shared";
+import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import type { z } from "zod";
 import {
@@ -31,8 +32,9 @@ import {
 const API = "/api";
 const tactics = new Map<string, SavedTactic>();
 const settings: Setting[] = [
-  { key: "engine.homeAdvantage", value: 0.015, isDefault: true },
-  { key: "engine.xgMultiplier", value: 0.92, isDefault: true },
+  // Motor ayarlarının varsayılanı motordan okunur (sunucu da öyle yapıyor).
+  { key: "engine.homeAdvantage", value: DEFAULT_ENGINE_CONFIG.homeAdvantage, isDefault: true },
+  { key: "engine.xgMultiplier", value: DEFAULT_ENGINE_CONFIG.xgMultiplier, isDefault: true },
   { key: "league.matchdayCron", value: "0 21 * * 2,5", isDefault: true },
   { key: "league.tacticLockMinutes", value: 60, isDefault: true },
 ];
