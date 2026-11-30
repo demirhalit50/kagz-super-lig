@@ -14,6 +14,7 @@ import {
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
   type Club,
+  type ConditionSample,
   type Fixture,
   type MatchDetail,
   type MatchReplay,
@@ -229,10 +230,39 @@ export function matchDetail(fixture: Fixture): MatchDetail {
   };
 }
 
+/**
+ * SAHTE maç içi kondisyon: motor bunu henüz üretmiyor (Faz 1 [B]). Ekranı geliştirmek için
+ * oyuncunun kondisyon özelliğine göre 100'den yavaşça düşen deterministik değerler.
+ * Gerçek kural motorda olacak; buradaki sayılar oyun kuralı değildir.
+ */
+function mockCondition(fixture: Fixture, r: MatchResult): ConditionSample[] {
+  const rng = new Rng(`mock-condition-${fixture.id}`);
+  const lastMinute = Math.max(90, ...r.events.map((e) => e.minute));
+  const rates = (side: "home" | "away") => {
+    const clubId = side === "home" ? fixture.homeClubId : fixture.awayClubId;
+    const byId = new Map((playersByClub.get(clubId) ?? []).map((p) => [p.id, p]));
+    return r.lineups[side].map((entry) => {
+      const stamina = byId.get(entry.playerId)?.attributes.physical.stamina ?? 10;
+      const base = entry.slot === 0 ? 0.12 : 0.3 + (20 - stamina) * 0.02;
+      return base * rng.range(0.85, 1.15);
+    });
+  };
+  const home = rates("home");
+  const away = rates("away");
+  const at = (rate: number, m: number) => Math.max(35, Math.round(100 - rate * m));
+  return Array.from({ length: lastMinute + 1 }, (_, m) => ({
+    minute: m,
+    home: home.map((rate) => at(rate, m)),
+    away: away.map((rate) => at(rate, m)),
+  }));
+}
+
 export function matchReplay(fixture: Fixture): MatchReplay {
+  const r = getResult(fixture);
   return {
     fixtureId: fixture.id,
     frameInterval: FRAME_INTERVAL_SECONDS,
-    frames: getResult(fixture).frames,
+    frames: r.frames,
+    condition: mockCondition(fixture, r),
   };
 }

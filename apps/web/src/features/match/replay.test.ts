@@ -5,7 +5,10 @@ import {
   BASE_PLAYBACK_RATE,
   SPEEDS,
   ballCarrier,
+  LOW_CONDITION,
   computeLiveStats,
+  computePressure,
+  conditionAt,
   eventCountAt,
   goalTimes,
   interpolateFrame,
@@ -145,5 +148,51 @@ describe("describeEvent", () => {
   it("golü anlatır, rutin pası atlar", () => {
     expect(describeEvent(ev({ type: "goal", playerId: "p9" }), name, team)).toContain("Ali Kaya");
     expect(describeEvent(ev({ type: "pass" }), name, team)).toBeNull();
+  });
+});
+
+describe("computePressure", () => {
+  const at = (x: number) => ({ ...snap, ball: [x, 300] as [number, number] });
+  const events = [
+    ev({ seq: 0, t: 10, type: "pass", side: "home", snapshot: at(800) }), // rakip yarı: 1
+    ev({ seq: 1, t: 20, type: "pass", side: "home", snapshot: at(200) }), // kendi yarısı: 0
+    ev({ seq: 2, t: 30, type: "shot", side: "home", snapshot: at(950) }), // şut: 3
+    ev({ seq: 3, t: 31, type: "goal", side: "home", snapshot: at(1040) }),
+    ev({ seq: 4, t: 320, type: "dribble", side: "away", snapshot: at(300) }), // rakip yarı: 1
+    ev({ seq: 5, t: 330, type: "foul", side: "away", snapshot: at(300) }), // sayılmaz
+  ];
+
+  it("5 dakikalık dilimlerde rakip yarı sahadaki hücum hareketlerini sayar (şut 3)", () => {
+    const s = computePressure(events);
+    expect(s).toHaveLength(2);
+    expect(s[0]).toMatchObject({ startMinute: 0, home: 4, away: 0, goals: { home: 1, away: 0 } });
+    expect(s[1]).toMatchObject({ startMinute: 5, home: 0, away: 1 });
+  });
+
+  it("yalnızca t anına kadarki olayları sayar, oynanan dilimi boş da olsa gösterir", () => {
+    expect(computePressure(events, 25)).toHaveLength(1);
+    expect(computePressure(events, 25)[0]!.home).toBe(1);
+    expect(computePressure(events, 700)).toHaveLength(3);
+  });
+});
+
+describe("conditionAt", () => {
+  const sample = (minute: number, v: number) => ({
+    minute,
+    home: Array.from({ length: 11 }, () => v),
+    away: Array.from({ length: 11 }, () => v),
+  });
+  const samples = [sample(0, 100), sample(1, 99), sample(60, 59)];
+
+  it("t anının dakikasındaki ya da ondan önceki son örneği verir", () => {
+    expect(conditionAt(samples, 30)!.minute).toBe(0);
+    expect(conditionAt(samples, 61)!.minute).toBe(1);
+    expect(conditionAt(samples, 3700)!.home[0]).toBe(59);
+    expect(conditionAt(undefined, 10)).toBeNull();
+  });
+
+  it("%60 altı uyarı eşiği", () => {
+    expect(LOW_CONDITION).toBe(60);
+    expect(conditionAt(samples, 3700)!.home[0]! < LOW_CONDITION).toBe(true);
   });
 });
