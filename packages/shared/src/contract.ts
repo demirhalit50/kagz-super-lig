@@ -10,6 +10,7 @@ import {
   InviteTokenSchema,
 } from "./invite";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
+import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 
 /**
@@ -154,6 +155,14 @@ export const contract = {
       })
       .strict(),
     response: z.array(FixtureSchema),
+    access: "public",
+  }),
+  /** Puan tablosu (sunucu `computeStandings` ile hesaplar). `season` verilmezse güncel sezon. */
+  getStandings: endpoint({
+    method: "GET",
+    path: "/standings",
+    query: z.object({ season: z.coerce.number().int().min(1).optional() }).strict(),
+    response: StandingsSchema,
     access: "public",
   }),
   getMatch: endpoint({

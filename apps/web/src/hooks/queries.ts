@@ -60,6 +60,9 @@ export function useSaveTactic(clubId: string | undefined) {
 export const useFixtures = (filter: { round?: number; clubId?: string } = {}) =>
   useQuery({ queryKey: ["fixtures", filter], queryFn: () => api.listFixtures({ query: filter }) });
 
+export const useStandings = () =>
+  useQuery({ queryKey: ["standings"], queryFn: () => api.getStandings({ query: {} }) });
+
 export const useMatch = (fixtureId: string | undefined) =>
   useQuery({
     queryKey: ["match", fixtureId],
