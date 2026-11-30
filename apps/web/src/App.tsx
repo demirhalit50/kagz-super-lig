@@ -10,6 +10,7 @@ import { PageTitle } from "@/pages/common";
 import { FixturesPage } from "@/pages/FixturesPage";
 import { HomePage } from "@/pages/HomePage";
 import { MatchPage } from "@/pages/MatchPage";
+import { AuctionPage } from "@/pages/AuctionPage";
 import { PlayerPage } from "@/pages/PlayerPage";
 import { TacticPage } from "@/pages/TacticPage";
 import { TrainingPage } from "@/pages/TrainingPage";
@@ -29,6 +30,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="club" element={<ClubPage />} />
         <Route path="clubs/:clubId" element={<ClubPage />} />
+        <Route path="auction" element={<AuctionPage />} />
         <Route path="players/:playerId" element={<PlayerPage />} />
         <Route path="tactic" element={<TacticPage />} />
         <Route path="training" element={<TrainingPage />} />

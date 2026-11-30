@@ -1,4 +1,4 @@
-import { CalendarDays, Home, LayoutGrid, LogOut, Shield, Users } from "lucide-react";
+import { CalendarDays, Gavel, Home, LayoutGrid, LogOut, Shield, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ const NAV: NavItem[] = [
   { to: "/club", label: "Kulübüm", icon: <Users /> },
   { to: "/tactic", label: "Taktik", icon: <LayoutGrid /> },
   { to: "/fixtures", label: "Fikstür", icon: <CalendarDays /> },
+  { to: "/auction", label: "Transfer", icon: <Gavel /> },
   { to: "/admin", label: "Admin", icon: <Shield />, adminOnly: true },
 ];
 
