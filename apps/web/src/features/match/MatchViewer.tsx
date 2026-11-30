@@ -1,33 +1,56 @@
 import type { MatchDetail, MatchEvent, MatchReplay } from "@kagz/shared";
 import { FastForward, Pause, Play } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
+import { enterLandscape } from "./landscape";
 import { Pitch } from "./Pitch";
-import { SPEEDS, computeLiveStats, interpolateFrame } from "./replay";
+import {
+  SPEEDS,
+  ballCarrier,
+  computeLiveStats,
+  eventCountAt,
+  goalTimes,
+  interpolateFrame,
+} from "./replay";
 import { useReplayClock } from "./useReplayClock";
 
 interface Props {
   match: MatchDetail;
   replay: MatchReplay | undefined;
+  replayLoading?: boolean;
   homeName: string;
   awayName: string;
 }
 
-/** Maç ekranı: 2D saha, skor, hız seçimi, topa sahip olma / xG şeridi ve anlatım akışı. */
-export function MatchViewer({ match, replay, homeName, awayName }: Props) {
+/**
+ * Maç ekranı: 2D saha, skor, hız seçimi (1x/2x), gol duraklaması, topa sahip olma / xG şeridi
+ * ve anlatım akışı. Geniş alanda (yatay telefon, masaüstü) saha solda, paneller sağda durur.
+ */
+export function MatchViewer({ match, replay, replayLoading, homeName, awayName }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const frames = useMemo(() => replay?.frames ?? [], [replay]);
   const interval = replay?.frameInterval ?? 0.5;
   const duration = frames.length ? (frames.length - 1) * interval : 90 * 60;
-  const clock = useReplayClock(duration);
+  const goals = useMemo(() => goalTimes(match.events), [match.events]);
+  const goalSeconds = useMemo(() => goals.map((g) => g.t), [goals]);
+  const clock = useReplayClock(duration, goalSeconds);
 
   const frame = useMemo(
     () => interpolateFrame(frames, clock.t, interval),
     [frames, clock.t, interval],
   );
-  const live = useMemo(() => computeLiveStats(match.events, clock.t), [match.events, clock.t]);
+
+  // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
+  const count = eventCountAt(match.events, clock.t);
+  const countT = count > 0 ? match.events[count - 1]!.t : 0;
+  const live = useMemo(() => computeLiveStats(match.events, countT), [match.events, countT]);
+  const carrier = useMemo(
+    () => ballCarrier(match.events, count, match.lineups),
+    [match.events, count, match.lineups],
+  );
 
   const names = useMemo(() => {
     const map = new Map<string, string>();
@@ -42,110 +65,215 @@ export function MatchViewer({ match, replay, homeName, awayName }: Props) {
     const team = (s: MatchEvent["side"]) =>
       s === "home" ? homeName : s === "away" ? awayName : "";
     const out: { e: MatchEvent; text: string }[] = [];
-    for (const e of match.events) {
-      if (e.t > clock.t) break;
+    for (let i = 0; i < count; i++) {
+      const e = match.events[i]!;
       const text = describeEvent(e, name, team);
       if (text) out.push({ e, text });
     }
     return out.reverse();
-  }, [match.events, clock.t, names, homeName, awayName]);
+  }, [match.events, count, names, homeName, awayName]);
+
+  const lastGoal = clock.goalHold ? feed.find((f) => f.e.type === "goal") : undefined;
+  const ready = frames.length > 0;
+
+  const onPlay = () => {
+    if (!clock.playing) void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null);
+    clock.toggle();
+  };
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Skor tabelası */}
-      <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-4 py-3">
-        <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
-        <div className="text-center">
-          <div className="font-display text-3xl font-bold tabular-nums" aria-live="polite">
-            {live.score.home} – {live.score.away}
+    <div ref={rootRef} className="@container h-full">
+      <div className="flex flex-col gap-3 @2xl:grid @2xl:h-full @2xl:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] @2xl:gap-3">
+        <div className="flex min-h-0 flex-col gap-2">
+          {/* Skor tabelası */}
+          <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
+            <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
+            <div className="text-center">
+              <div
+                className="font-display text-2xl font-bold tabular-nums @2xl:text-xl"
+                aria-live="polite"
+              >
+                {live.score.home} – {live.score.away}
+              </div>
+              <div className="text-xs text-muted tabular-nums">{formatMinute(clock.t)}</div>
+            </div>
+            <span className="w-1/3 truncate text-right text-sm font-semibold text-away">
+              {awayName}
+            </span>
           </div>
-          <div className="text-xs text-muted tabular-nums">{formatMinute(clock.t)}</div>
-        </div>
-        <span className="w-1/3 truncate text-right text-sm font-semibold text-away">
-          {awayName}
-        </span>
-      </div>
 
-      <Pitch frame={frame} lineups={match.lineups} />
+          {/* Saha */}
+          <div className="relative flex min-h-0 items-center justify-center @2xl:flex-1">
+            <Pitch
+              frame={frame}
+              lineups={match.lineups}
+              carrier={carrier}
+              className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
+            />
+            {!ready && (
+              <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 text-sm text-muted">
+                {replayLoading ? "Maç yükleniyor…" : "Tekrar verisi yok."}
+              </div>
+            )}
+            {lastGoal && (
+              <div
+                role="status"
+                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
+              >
+                <span
+                  className={cn(
+                    "font-display text-5xl font-bold tracking-wide drop-shadow",
+                    lastGoal.e.side === "home" ? "text-home" : "text-away",
+                  )}
+                >
+                  GOL!
+                </span>
+                <span className="mt-1 max-w-[80%] text-center text-sm font-semibold">
+                  {lastGoal.text}
+                </span>
+              </div>
+            )}
+          </div>
 
-      {/* Oynatma kontrolleri */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="icon"
-          onClick={clock.toggle}
-          aria-label={clock.playing ? "Duraklat" : "Oynat"}
-          disabled={!frames.length}
-        >
-          {clock.playing ? <Pause /> : <Play />}
-        </Button>
-        <div className="flex rounded-md border border-border" role="group" aria-label="Hız">
-          {SPEEDS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => clock.setSpeed(s)}
-              aria-pressed={clock.speed === s}
-              className={cn(
-                "min-h-11 min-w-11 px-2 text-sm font-semibold tabular-nums",
-                clock.speed === s ? "bg-surface-2 text-foreground" : "text-muted",
-              )}
+          {/* Oynatma kontrolleri */}
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              onClick={onPlay}
+              aria-label={clock.playing ? "Duraklat" : "Oynat"}
+              disabled={!ready}
             >
-              {s}x
-            </button>
-          ))}
+              {clock.playing ? <Pause /> : <Play />}
+            </Button>
+            <div className="flex rounded-md border border-border" role="group" aria-label="Hız">
+              {SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => clock.setSpeed(s)}
+                  aria-pressed={clock.speed === s}
+                  className={cn(
+                    "min-h-11 min-w-11 px-2 text-sm font-semibold tabular-nums",
+                    clock.speed === s ? "bg-surface-2 text-foreground" : "text-muted",
+                  )}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
+            <Timeline
+              value={clock.t}
+              duration={duration}
+              goals={goals}
+              onChange={clock.setT}
+              className="hidden flex-1 @2xl:block"
+            />
+            <Button
+              variant="outline"
+              onClick={clock.jumpToEnd}
+              className="ml-auto"
+              disabled={!ready}
+            >
+              <FastForward /> <span className="@2xl:sr-only">Sonuca atla</span>
+            </Button>
+          </div>
+          <Timeline
+            value={clock.t}
+            duration={duration}
+            goals={goals}
+            onChange={clock.setT}
+            className="@2xl:hidden"
+          />
         </div>
-        <Button variant="outline" onClick={clock.jumpToEnd} className="ml-auto">
-          <FastForward /> Sonuca atla
-        </Button>
+
+        <div className="flex min-h-0 flex-col gap-3 @2xl:overflow-y-auto">
+          {/* Topa sahip olma ve xG şeridi */}
+          <div className="grid gap-2 rounded-lg border border-border bg-surface p-3 text-xs">
+            <StatBar
+              label="Topa sahip olma"
+              home={live.possession.home}
+              away={live.possession.away}
+              suffix="%"
+            />
+            <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
+            <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
+          </div>
+
+          {/* Anlatım akışı */}
+          <section
+            aria-label="Anlatım"
+            className="flex min-h-0 flex-col rounded-lg border border-border bg-surface"
+          >
+            <h2 className="border-b border-border px-3 py-2 text-sm font-bold">Anlatım</h2>
+            <ol className="max-h-72 overflow-y-auto @2xl:max-h-none">
+              {feed.length === 0 && (
+                <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>
+              )}
+              {feed.map(({ e, text }) => (
+                <li
+                  key={e.seq}
+                  className={cn(
+                    "flex gap-3 border-b border-border/60 px-3 py-2 text-sm last:border-0",
+                    e.type === "goal" && "bg-success/10 font-semibold",
+                  )}
+                >
+                  <span className="w-8 shrink-0 text-right text-muted tabular-nums">
+                    {e.minute}'
+                  </span>
+                  <span
+                    className={cn(
+                      "mt-1.5 size-2 shrink-0 rounded-full",
+                      e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
+                    )}
+                  />
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** Maç zamanı çubuğu; gollerin yeri takım renginde işaretlenir. */
+function Timeline({
+  value,
+  duration,
+  goals,
+  onChange,
+  className,
+}: {
+  value: number;
+  duration: number;
+  goals: { t: number; side: MatchEvent["side"] }[];
+  onChange: (t: number) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("relative", className)}>
       <input
         type="range"
         min={0}
         max={duration}
         step={1}
-        value={clock.t}
-        onChange={(e) => clock.setT(Number(e.target.value))}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
         aria-label="Maç zamanı"
-        className="h-11 w-full accent-[var(--color-home)]"
+        className="block h-11 w-full accent-[var(--color-home)]"
       />
-
-      {/* Topa sahip olma ve xG şeridi */}
-      <div className="grid gap-2 rounded-lg border border-border bg-surface p-3 text-xs">
-        <StatBar
-          label="Topa sahip olma"
-          home={live.possession.home}
-          away={live.possession.away}
-          suffix="%"
+      {goals.map((g, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute top-1 h-2 w-1 -translate-x-1/2 rounded-full",
+            g.side === "home" ? "bg-home" : "bg-away",
+          )}
+          style={{ left: `${(100 * g.t) / duration}%` }}
         />
-        <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
-        <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
-      </div>
-
-      {/* Anlatım akışı */}
-      <section aria-label="Anlatım" className="rounded-lg border border-border bg-surface">
-        <h2 className="border-b border-border px-3 py-2 text-sm font-bold">Anlatım</h2>
-        <ol className="max-h-72 overflow-y-auto">
-          {feed.length === 0 && <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>}
-          {feed.map(({ e, text }) => (
-            <li
-              key={e.seq}
-              className={cn(
-                "flex gap-3 border-b border-border/60 px-3 py-2 text-sm last:border-0",
-                e.type === "goal" && "bg-success/10 font-semibold",
-              )}
-            >
-              <span className="w-8 shrink-0 text-right text-muted tabular-nums">{e.minute}'</span>
-              <span
-                className={cn(
-                  "mt-1.5 size-2 shrink-0 rounded-full",
-                  e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
-                )}
-              />
-              <span>{text}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      ))}
     </div>
   );
 }

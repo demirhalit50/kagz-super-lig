@@ -73,7 +73,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] xG, oyuncu puanları, maçın oyuncusu, her gol için zorluk puanı
 - [ ] [B] Saniyede 2 konum örneği ve olay kaydı (gerçekçi hareket: oyuncular bölgelerine ve topa göre konumlanır)
 - [ ] [B] Denge hedefleri: maç başına 2,5–2,8 gol, yaklaşık %25 beraberlik. Adalet testi geçer
-- [ ] [F] 2D maç ekranı: motor çıktısını (JSON) oynatır, noktalar akıcı kayar
+- [x] [F] 2D maç ekranı: motor çıktısını (JSON) oynatır, noktalar akıcı kayar
 - [ ] [F] Maç ekranı panelleri: anlatım akışı, topa sahip olma ve xG şeridi, 5 dakikalık baskı grafiği, kondisyon çubukları (%60 altı sarı), hız seçimi, sonuca atla
 
 **Bitti sayılır:** CLI'dan 10.000 maç denge hedeflerinde, maç ekranı gerçek motor çıktısını oynatıyor.
@@ -92,6 +92,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
 - [ ] [F] Fikstür, puan tablosu, maç raporu
 - [ ] [F] Herkese açık işlem kaydı sayfası
+- [ ] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
+- [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
+- [ ] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
 - [ ] [F] Temel admin paneli
 
 **Bitti sayılır:** 12 takımlı bir lig baştan sona otomatik oynanabiliyor.

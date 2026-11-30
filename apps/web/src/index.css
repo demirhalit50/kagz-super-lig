@@ -59,3 +59,49 @@
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/*
+ * Maç ekranı sahnesi. Masaüstünde normal akışta, sabit yükseklikte durur.
+ * Telefonda (dar ya da alçak ekran) tüm ekranı kaplar; telefon dik tutuluyorsa içerik 90° döner
+ * ki ekran her zaman yatay görünsün (iPhone ekran kilidini desteklemez).
+ */
+.landscape-stage {
+  position: relative;
+  height: min(80dvh, 760px);
+}
+.landscape-stage-back {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 500px) {
+  .landscape-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    height: auto;
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.5rem max(0.5rem, env(safe-area-inset-right)) 0.5rem
+      max(0.5rem, env(safe-area-inset-left));
+    background: var(--color-background);
+    overflow: hidden;
+  }
+  .landscape-stage > :last-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .landscape-stage-back {
+    display: flex;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 767px) and (orientation: portrait) {
+  .landscape-stage {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+  }
+}

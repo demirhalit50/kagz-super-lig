@@ -1,16 +1,31 @@
-import type { MatchEvent, PositionFrame, Side } from "@kagz/shared";
+import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
+
+/** 90 dakikalık maçın 1x hızda kaç gerçek dakikada oynatılacağı (GAME_DESIGN > Maç izleme kuralları). */
+export const MATCH_WATCH_MINUTES = 30;
+/** 1x hızda gerçek saniye başına oynatılan maç saniyesi: 90 dk / 30 dk = 3. */
+export const BASE_PLAYBACK_RATE = 90 / MATCH_WATCH_MINUTES;
+export const SPEEDS = [1, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
+/** Gol anında oynatmanın duraklayacağı gerçek süre (ms). */
+export const GOAL_PAUSE_MS = 2000;
+
+/** Catmull-Rom eğrisi: p1 ile p2 arasında, p0 ve p3'ü komşu olarak kullanır. Örnek noktalardan geçer. */
+function catmullRom(p0: number, p1: number, p2: number, p3: number, f: number): number {
+  const f2 = f * f;
+  const f3 = f2 * f;
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * f +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * f3)
+  );
+}
 
 /**
- * 1x hızda saniyede kaç maç saniyesi oynatılır. 90 dakikalık maç 1x'te 6 dakika sürer.
- * TODO(design): GAME_DESIGN 1x'in ne anlama geldiğini tanımlamıyor; geçici seçim.
+ * t anındaki konumu saniyede 2 örnek arasından yumuşak bir eğriyle hesaplar.
+ * Doğrusal ara değerin aksine yön değişimleri köşeli değil, kavisli görünür.
  */
-export const BASE_PLAYBACK_RATE = 15;
-export const SPEEDS = [1, 2, 4] as const;
-export type Speed = (typeof SPEEDS)[number];
-
-const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
-
-/** t anındaki konumu iki örnek arasında doğrusal ara değerle hesaplar (akıcı hareket). */
 export function interpolateFrame(
   frames: PositionFrame[],
   t: number,
@@ -21,16 +36,39 @@ export function interpolateFrame(
   const exact = Math.max(0, Math.min(maxIndex, t / interval));
   const i = Math.floor(exact);
   const f = exact - i;
-  const a = frames[i]!;
-  const b = frames[Math.min(i + 1, maxIndex)]!;
-  if (f === 0 || a === b) return a;
-  const mix = (xs: number[], ys: number[]) => xs.map((x, k) => lerp(x, ys[k]!, f));
+  const b = frames[i]!;
+  if (f === 0 || i === maxIndex) return b;
+  const a = frames[Math.max(0, i - 1)]!;
+  const c = frames[i + 1]!;
+  const d = frames[Math.min(maxIndex, i + 2)]!;
+  const mix = (as: number[], bs: number[], cs: number[], ds: number[]) =>
+    bs.map((bv, k) => catmullRom(as[k]!, bv, cs[k]!, ds[k]!, f));
   return {
     t,
-    ball: [lerp(a.ball[0], b.ball[0], f), lerp(a.ball[1], b.ball[1], f)],
-    home: mix(a.home, b.home),
-    away: mix(a.away, b.away),
+    ball: [
+      catmullRom(a.ball[0], b.ball[0], c.ball[0], d.ball[0], f),
+      catmullRom(a.ball[1], b.ball[1], c.ball[1], d.ball[1], f),
+    ],
+    home: mix(a.home, b.home, c.home, d.home),
+    away: mix(a.away, b.away, c.away, d.away),
   };
+}
+
+/** t anına kadar (t dahil) gerçekleşmiş olay sayısı. Olaylar zamana göre sıralıdır (ikili arama). */
+export function eventCountAt(events: MatchEvent[], t: number): number {
+  let lo = 0;
+  let hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events[mid]!.t <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Gollerin maç saatleri (zaman çubuğu işaretleri ve gol duraklaması için). */
+export function goalTimes(events: MatchEvent[]): { t: number; side: Side | null }[] {
+  return events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side }));
 }
 
 /** Topa sahip takımı belirten olay türleri (aksiyonu yapan takım topa sahiptir). */
@@ -46,6 +84,27 @@ const POSSESSION_EVENTS = new Set([
   "interception",
   "tackle",
 ]);
+/** Topu bir arkadaşına gönderen olaylar: top alıcıya gider. */
+const DELIVERY_EVENTS = new Set(["pass", "longBall", "cross"]);
+
+/** İlk `count` olaya göre topun kimde olduğu (yan ve dizilim yuvası). Bilinmiyorsa null. */
+export function ballCarrier(
+  events: MatchEvent[],
+  count: number,
+  lineups: MatchLineups | null,
+): { side: Side; slot: number } | null {
+  if (!lineups) return null;
+  for (let i = count - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.type === "goal" || e.type === "halfTime" || e.type === "fullTime") return null;
+    if (!e.side || !POSSESSION_EVENTS.has(e.type)) continue;
+    const id = DELIVERY_EVENTS.has(e.type) ? (e.targetPlayerId ?? e.playerId) : e.playerId;
+    if (!id) return null;
+    const entry = lineups[e.side].find((p) => p.playerId === id);
+    return entry ? { side: e.side, slot: entry.slot } : null;
+  }
+  return null;
+}
 
 export interface LiveStats {
   score: Record<Side, number>;

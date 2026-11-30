@@ -243,7 +243,15 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 
 ## Maç ekranı, spiker ve sosyal özellikler
 
-**Maç ekranı:** Yukarıdan bakılan 2D saha, oyuncular forma renginde numaralı noktalar. Yanında spiker anlatımı, topa sahip olma ve xG, kondisyon çubukları (%60 altı sarı), 5 dakikalık dilimlerle baskı grafiği, hız seçimi (1x, 2x, 4x) ve "Sonuca atla". Görsellik aşama aşama artar: önce noktalar, sonra olaydan olaya kayan akıcı hareket. Renkler: arka plan #0E141B, yüzey #17202A, kenarlık #243140, metin #E8EEF4, ikincil metin #93A4B5, ev sahibi #4C9AFF, deplasman #FF9F43. Fontlar: Inter ve Space Grotesk.
+**Maç ekranı:** Yukarıdan bakılan 2D saha, oyuncular forma renginde numaralı noktalar. Yanında spiker anlatımı, topa sahip olma ve xG, kondisyon çubukları (%60 altı sarı), 5 dakikalık dilimlerle baskı grafiği, hız seçimi (1x, 2x) ve "Sonuca atla". Görsellik aşama aşama artar: önce noktalar, sonra olaydan olaya kayan akıcı hareket. Renkler: arka plan #0E141B, yüzey #17202A, kenarlık #243140, metin #E8EEF4, ikincil metin #93A4B5, ev sahibi #4C9AFF, deplasman #FF9F43. Fontlar: Inter ve Space Grotesk.
+
+**Maç izleme kuralları:**
+
+- **Süre:** 1x hızda maç 30 dakika sürer (bir yarı 15 dakika). 2x'te 15 dakika.
+- **Hız iki tarafın onayıyla değişir:** Maçın iki takımını da gerçek insanlar yönettiği için maç iki menajere aynı anda, ortak bir saatle canlı oynatılır. Varsayılan 1x'tir. Bir taraf 2x isterse diğer tarafa istek gider; yalnızca o da onaylarsa maç 2x'e geçer. Herhangi bir taraf istediği an 1x'e geri döndürebilir.
+- **Gol duraklaması:** Her golde oynatma kısa bir süre (yaklaşık 2 saniye) "GOL!" yazısıyla durur, sonra kaldığı yerden devam eder.
+- **Telefonda yatay:** Maç ekranı telefonda yatay gösterilir. Destekleyen telefonlarda tam ekran ve yatay kilit açılır; desteklemeyenlerde (ör. iPhone) telefon dik tutulsa bile ekran yan çevrilmiş olarak çizilir.
+- Maç bittikten sonra tekrar izlemede herkes kendi hızını serbestçe seçer ve "Sonuca atla" kullanılabilir.
 
 **Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı (Claude ya da GPT) kodda tek bir arayüzün arkasında durur, ayarla değiştirilir.
 

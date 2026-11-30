@@ -1,25 +1,33 @@
+import { memo } from "react";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
   type MatchLineups,
   type PositionFrame,
+  type Side,
 } from "@kagz/shared";
+import { cn } from "@/lib/utils";
 
 /**
  * Yukarıdan bakılan 2D saha (SVG, desimetre koordinatları). Ev sahibi soldan sağa hücum eder.
  * Oyuncular numaralı yuvarlaklar; ev sahibi mavi, deplasman turuncu.
+ * Topa sahip oyuncunun etrafında beyaz bir halka çizilir.
  */
-export function Pitch({
+export const Pitch = memo(function Pitch({
   frame,
   lineups,
+  carrier,
+  className,
 }: {
   frame: PositionFrame | null;
   lineups: MatchLineups | null;
+  carrier?: { side: Side; slot: number } | null;
+  className?: string;
 }) {
   return (
     <svg
       viewBox={`-20 -20 ${L + 40} ${W + 40}`}
-      className="block h-auto w-full rounded-lg"
+      className={cn("block h-auto w-full rounded-lg", className)}
       role="img"
       aria-label="Saha"
     >
@@ -48,8 +56,18 @@ export function Pitch({
 
       {frame && (
         <>
-          <Players coords={frame.home} side="home" lineup={lineups?.home} />
-          <Players coords={frame.away} side="away" lineup={lineups?.away} />
+          <Players
+            coords={frame.home}
+            side="home"
+            lineup={lineups?.home}
+            carrierSlot={carrier?.side === "home" ? carrier.slot : null}
+          />
+          <Players
+            coords={frame.away}
+            side="away"
+            lineup={lineups?.away}
+            carrierSlot={carrier?.side === "away" ? carrier.slot : null}
+          />
           <circle
             cx={frame.ball[0]}
             cy={frame.ball[1]}
@@ -62,16 +80,18 @@ export function Pitch({
       )}
     </svg>
   );
-}
+});
 
 function Players({
   coords,
   side,
   lineup,
+  carrierSlot,
 }: {
   coords: number[];
-  side: "home" | "away";
+  side: Side;
   lineup?: MatchLineups["home"];
+  carrierSlot: number | null;
 }) {
   const fill = side === "home" ? "var(--color-home)" : "var(--color-away)";
   const dots = [];
@@ -80,6 +100,9 @@ function Players({
     const number = lineup?.[slot]?.shirtNumber ?? slot + 1;
     dots.push(
       <g key={slot} transform={`translate(${coords[i]} ${coords[i + 1]})`}>
+        {slot === carrierSlot && (
+          <circle r={25} fill="none" stroke="#fff" strokeWidth={3} opacity={0.9} />
+        )}
         <circle
           r={17}
           fill={fill}

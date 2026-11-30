@@ -1,28 +1,66 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BASE_PLAYBACK_RATE, type Speed } from "./replay";
+import { BASE_PLAYBACK_RATE, GOAL_PAUSE_MS, type Speed } from "./replay";
 
-/** Maç tekrarı saati: requestAnimationFrame ile maç zamanını ilerletir. */
-export function useReplayClock(duration: number) {
-  const [t, setT] = useState(0);
+/**
+ * t anından `next`e ilerlerken aradan geçilen ilk gol saati (cur < g <= next). Yoksa null.
+ * Gol duraklaması bunu kullanır: oynatma golde durur, sonra devam eder.
+ */
+export function firstGoalCrossed(goals: number[], cur: number, next: number): number | null {
+  for (const g of goals) if (g > cur && g <= next) return g;
+  return null;
+}
+
+/**
+ * Maç tekrarı saati: requestAnimationFrame ile maç zamanını ilerletir.
+ * Oynatma sırasında bir gol anına gelince GOAL_PAUSE_MS kadar durur (`goalHold` true olur).
+ * Kullanıcı zaman çubuğuyla atladığında duraklama olmaz.
+ */
+export function useReplayClock(duration: number, goals: number[] = []) {
+  const [t, setTState] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
-  const last = useRef<number | null>(null);
+  const [goalHold, setGoalHold] = useState(false);
+  const tRef = useRef(0);
+  const holdUntil = useRef(0);
+  const goalsRef = useRef(goals);
+  goalsRef.current = goals;
+
+  const setT = useCallback((v: number) => {
+    tRef.current = v;
+    holdUntil.current = 0;
+    setGoalHold(false);
+    setTState(v);
+  }, []);
 
   useEffect(() => {
-    if (!playing) {
-      last.current = null;
-      return;
-    }
+    if (!playing) return;
     let raf = 0;
+    let last: number | null = null;
     const tick = (now: number) => {
-      const prev = last.current ?? now;
-      last.current = now;
-      const dt = (now - prev) / 1000;
-      setT((cur) => {
-        const next = Math.min(duration, cur + dt * BASE_PLAYBACK_RATE * speed);
-        if (next >= duration) setPlaying(false);
-        return next;
-      });
+      const dt = last === null ? 0 : (now - last) / 1000;
+      last = now;
+      if (holdUntil.current > 0) {
+        if (now < holdUntil.current) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        holdUntil.current = 0;
+        setGoalHold(false);
+      }
+      const cur = tRef.current;
+      let next = Math.min(duration, cur + dt * BASE_PLAYBACK_RATE * speed);
+      const goal = firstGoalCrossed(goalsRef.current, cur, next);
+      if (goal !== null) {
+        next = goal;
+        holdUntil.current = now + GOAL_PAUSE_MS;
+        setGoalHold(true);
+      }
+      tRef.current = next;
+      setTState(next);
+      if (next >= duration && goal === null) {
+        setPlaying(false);
+        return;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -30,14 +68,14 @@ export function useReplayClock(duration: number) {
   }, [playing, speed, duration]);
 
   const toggle = useCallback(() => {
-    setT((cur) => (cur >= duration ? 0 : cur));
+    if (tRef.current >= duration) setT(0);
     setPlaying((p) => !p);
-  }, [duration]);
+  }, [duration, setT]);
 
   const jumpToEnd = useCallback(() => {
     setPlaying(false);
     setT(duration);
-  }, [duration]);
+  }, [duration, setT]);
 
-  return { t, setT, playing, toggle, speed, setSpeed, jumpToEnd };
+  return { t, setT, playing, toggle, speed, setSpeed, jumpToEnd, goalHold };
 }
