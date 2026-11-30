@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+**/dist
+**/coverage
+**/dev-dist
+apps/server/drizzle
+apps/web/public/mockServiceWorker.js
+docs/GAME_DESIGN.pdf

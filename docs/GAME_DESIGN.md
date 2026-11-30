@@ -1,0 +1,291 @@
+# Arkadaş Ligi – Oyun Tasarım Dokümanı
+
+Bu dosya oyunun kuralları ve sayıları için tek kaynaktır. Buradaki tüm sayılar başlangıç değeridir; hepsi maç motorunda binlerce sezon simüle edilerek ayarlanacak ve canlıda `settings` tablosundan okunacak.
+
+## Genel bakış
+
+12 arkadaşla başlayıp 20–25 kişiye kadar büyüyebilecek, herkesin kendi kulübünü yönettiği, tarayıcıdan ve telefondan oynanan, maçları sunucuda belirli saatlerde simüle edilen kapalı bir futbol menajerlik ligi. Her kullanıcı kulübün başkanı ve menajeridir: taktiği kurar, kadroyu yönetir, açık artırmadan oyuncu alır, teknik direktör kiralar, PAF takımında genç yetiştirir, stadyumu büyütür.
+
+Tasarımın dört ilkesi:
+
+- **Adalet:** Kimse parayla ya da bilgiyle diğerlerinden kalıcı olarak kopamaz. Transfer açık artırması, ortak gelir ve maaş tavanı bunun için var.
+- **Kartopu önleme:** Başarı avantaj getirir ama bu avantaj azalan getiriyle büyür. Sonda kalan takımın 1–2 sezonda toparlanma yolu her zaman açık olmalı.
+- **Görünürlük:** Oyuncu bir şeyin neden olduğunu bir ekranda görebilmeli. Gizli değerler olabilir, ama sonuçları (gelişim geçmişi, maç istatistiği) her zaman görünür.
+- **Hikâye:** Son dakika golüyle potansiyeli artan genç, 33 yaşında oyun kurucuya dönüşen kanat, ucuza kapılan wonderkid. Sistemler arkadaşlar arasında anlatılacak anlar üretmeli.
+
+## Lig ve sezon yapısı
+
+Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki maç günüyle (ör. Salı ve Cuma 21:00) bir sezon gerçek zamanda yaklaşık 3 ay sürer. Kullanıcı sayısı 12'nin altında kalırsa boş yerleri bot takımlar doldurur.
+
+| Kural | Başlangıç değeri |
+| --- | --- |
+| Takım sayısı | 12 (eksikler bot) |
+| Maç günleri | Haftada 2, sabit saat |
+| Taktik teslimi | Maçtan 1 saat önce kilitlenir. Teslim etmeyen son kaydettiği taktiği oynar |
+| A takım kadrosu | En az 18, en fazla 25 oyuncu |
+| PAF kadrosu | En fazla 15 oyuncu, 21 yaş ve altı |
+| Puan | Galibiyet 3, beraberlik 1 |
+| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar |
+
+**Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
+
+**Sezon döngüsü:**
+
+1. **Sezon öncesi (1 hafta):** Yaz açık artırması, PAF'a yeni gençler, teknik direktör sözleşmeleri, hazırlık maçları.
+2. **İlk yarı (11 hafta):** Maçlar, haftalık gelişim.
+3. **Devre arası (birkaç gün):** Kısa kış açık artırması.
+4. **İkinci yarı (11 hafta):** Maçlar, haftalık gelişim.
+5. **Sezon sonu:** Ödüller, yaşlanma ve emeklilik, sözleşme bitişleri, tesis yatırımlarının tamamlanması.
+
+Lig 20–25 kullanıcıya çıkarsa iki lig ve düşme-çıkma eklenir. 12 kişi için tek lig yeterli. Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak: zayıf takımların sürpriz yapma şansı burada daha yüksek.
+
+## Oyuncu modeli
+
+Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen üç gizli değeri vardır. Şansın büyük kısmı bu üç değerde devreye girer, sonrası kullanıcının kararlarına bağlıdır.
+
+**Görünen özellikler (1–20):**
+
+- **Teknik:** Pas, şut, dribling, orta, top kontrolü, kafa vuruşu, müdahale.
+- **Zihinsel:** Oyun görüşü, pozisyon alma, karar verme, soğukkanlılık, çalışkanlık.
+- **Fiziksel:** Hız, kondisyon, güç, çeviklik.
+- **Kaleci:** Refleks, pozisyon, top tutma, çıkışlar (yalnızca kalecilerde).
+
+**Mevcut yetenek (MY):** Özelliklerin mevkiye göre ağırlıklı ortalaması, 1–100 arasında gösterilir.
+
+| Gizli değer | Ne belirler | Dağılım |
+| --- | --- | --- |
+| Potansiyel (PO) | Oyuncunun çıkabileceği MY tavanı | Çan eğrisi. Ortalama 60, oyuncuların yaklaşık %2'si 85 üstü (wonderkid) |
+| Gelişim katsayısı (GK) | Tavana ne kadar hızlı çıktığı | 0,6 ile 1,4 arası, ortalama 1,0 |
+| Yaşlanma profili | Düşüşün kaç yaşında başladığı | Erken (−2 yaş) %20, normal %60, geç (+2 yaş) %20 |
+
+PO ve GK birbirinden bağımsız üretilir.
+
+**Kişilik:** Hırslı, tembel, profesyonel, medya düşkünü gibi. Kişilik gelişim hızını biraz etkiler (tembel oyuncu antrenmanda daha yavaş gelişir) ve yapay zeka spikerin haberlerine malzeme olur.
+
+**Görünürlük:**
+
+- **Potansiyel aralık olarak görünür**, ör. "PO: 70–85". Aralığın genişliği teknik direktörün "oyuncu tanıma" özelliğine bağlıdır: iyi bir hoca ±4'e, kötü bir hoca ±12'ye kadar açar. Aralık gerçek değeri her zaman içerir ama ortalanmaz.
+- **Gelişim katsayısı tamamen gizli kalır.** Yerine oyuncu profilinde sezon sezon MY grafiği gösterilir.
+- **Yaşlanma profili gizli kalır**, ilk düşüşle kendini belli eder.
+
+## Gelişim, yaşlanma ve büyük anlar
+
+Gelişim her hafta sunucuda hesaplanır. Oyuncu potansiyeline yaklaştıkça yavaşlar, potansiyelini hiçbir zaman geçemez.
+
+**Haftalık gelişim:**
+
+```
+ΔMY = B_yaş × GK × A × S × T × (PO − MY) / PO + ε
+```
+
+- B (yaş tabanı): 16–20 yaş yüksek, 21–24 orta, 25–28 düşük, 29 ve üstü sıfır.
+- GK: oyuncunun gizli gelişim katsayısı.
+- A (antrenman): Haftalık antrenman odak seçimi. Seçilen özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir.
+- S (süre): Son 4 haftada A takımda ya da PAF'ta düzenli oynayan 1,0. Az oynayan 0,8, hiç oynamayan 0,5.
+- T (teknik direktör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası.
+- ε: Haftalık küçük, çok sınırlı rastgele sapma.
+
+Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
+
+**Yaşlanma (özellik bazında):**
+
+| Yaş (normal profil) | Fiziksel | Teknik | Zihinsel |
+| --- | --- | --- | --- |
+| 29'a kadar | Gelişir ya da sabit | Gelişir | Gelişir |
+| 30–32 | Hız ve kondisyon yavaş düşer | Sabit | Yavaş artar |
+| 33–35 | Hız, kondisyon ve çeviklik hızlı düşer | Yavaş düşer | Sabit |
+| 36 ve üstü | Hızlı düşer, emeklilik ihtimali her sezon artar | Düşer | Yavaş düşer |
+
+- Erken yaşlanan profil tabloyu 2 yaş öne, geç yaşlanan 2 yaş geriye kaydırır.
+- Kaleciler 3 yaş geç yaşlanır.
+- Kondisyon düşüşü maç motorunda iki yerde hissedilir: oyuncu maç içinde daha çabuk yorulur ve iki maç arasında daha geç toparlanır.
+
+**Büyük anlar:** Kritik bir anda belirleyici olan genç bir oyuncunun potansiyeli, belli bir şansla kalıcı olarak artar.
+
+| An | Önem puanı |
+| --- | --- |
+| Şampiyonluğu getiren gol ya da kurtarış | 1,0 |
+| 85. dakikadan sonra kazandıran gol | 0,7 |
+| Kendinden çok güçlü rakibe karşı kazandıran gol | 0,6 |
+| Hat-trick ya da maçın oyuncusu (puan 9+) | 0,3 |
+
+```
+ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
+```
+
+- Yaş çarpanı (Y): 18–21 yaş 1,0, 22–23 yaş 0,5, 24 ve üstü 0.
+- Zayıf takım bonusu: Takımı rakibinden ne kadar zayıfsa o kadar yüksek (en fazla +0,5).
+- Artış: Potansiyele +2 ile +5 arası. Oyuncu başına kariyer boyunca en fazla 2 kez.
+- Tetiklenince lig haber akışına "Kariyerinde dönüm noktası" haberi düşer. Artışın miktarı gösterilmez.
+
+## Transfer: açık artırma
+
+Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
+
+| Kural | Başlangıç değeri |
+| --- | --- |
+| Havuz büyüklüğü | Yaz 30 oyuncu, kış 12 oyuncu (lig yöneticisi belirler) |
+| Havuzun içeriği | Lig üretir. Mevki ve yaş dağılımı dengeli, birkaç yüksek potansiyelli genç dahil |
+| Açık artırma süresi | 48 saat, tüm oyuncular aynı anda |
+| Taban fiyat | MY ve yaşa göre otomatik |
+| Minimum artış | Mevcut teklifin %5'i |
+| Son dakika koruması | Son 10 dakikada teklif gelirse süre 10 dakika uzar |
+| Bloke | Teklif anında tutar kullanılabilir bütçeden düşer. Teklifin geçilirse anında geri gelir |
+| Kadro sınırı | Kadro + kazanılan oyuncular 25'i geçemez. Teklif verirken de kontrol edilir |
+| Maaş | Oyuncunun maaşı da teklifle birlikte maaş tavanına karşı kontrol edilir |
+
+**Teklif ekranında görünenler:** Oyuncunun görünen özellikleri, yaşı, MY'si, kendi teknik direktörünüzün verdiği potansiyel aralığı, en yüksek teklif ve kalan süre. Teklifi kimin verdiği açık artırma bitene kadar gizli kalır.
+
+**Oyuncu satma ve bırakma:**
+
+- Kullanıcı kendi oyuncusunu havuza koyabilir. Satış bedelinin %85'i kulübe, %15'i lig ortak fonuna gider.
+- Arkadaşlar arasında doğrudan takas ya da satış yoktur. Her el değiştirme açık artırmadan geçer.
+- İstenmeyen oyuncu serbest bırakılabilir. Kalan sözleşmesinin yarısı tazminat olarak ödenir.
+- Havuzda teklif almayan oyuncular dönem sonunda ligden silinir.
+
+## PAF takım ve altyapı
+
+Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PAF takımı vardır. Amaç gençlere süre vermektir.
+
+- **PAF ligi:** 12 PAF takımı A takım maçlarıyla aynı gün kendi aralarında oynar. Ayrıntılı simülasyon yapılmaz; skor, gol atanlar ve oyuncu dakikaları hesaplanır. PAF taktiğini kullanıcı belirlemez, ilk 11'i ve yedekleri seçmesi yeter.
+- **Yeni gençler:** Her sezon başında PAF'a 16–17 yaşında 3–6 yeni genç gelir. Sayı ve potansiyel dağılımı altyapı tesisi seviyesine bağlıdır.
+- **Yukarı alma:** Genç istendiği zaman A takıma alınabilir ve geri gönderilebilir (21 yaş sınırı içinde, haftada bir değişiklik).
+- **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır.
+- **A takım maçlarında yedek:** PAF oyuncusu A takımın maç kadrosuna yazılabilir. O hafta PAF maçında oynayamaz.
+
+| Altyapı seviyesi | Yeni genç / sezon | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
+| --- | --- | --- | --- |
+| 1 | 3 | 52 | %1 |
+| 2 | 4 | 56 | %2 |
+| 3 | 4 | 60 | %3 |
+| 4 | 5 | 63 | %4 |
+| 5 | 6 | 65 | %5 |
+
+**Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
+
+## Teknik direktör
+
+Taktik kararı kullanıcıdadır. Teknik direktör kiralanan bir personeldir. Her hocanın 6 özelliği vardır (1–20). Hocalar 2 güçlü ve 1 zayıf yönle üretilir.
+
+| Özellik | Neyi etkiler |
+| --- | --- |
+| Taktik bilgisi | Yeni taktiğe ne kadar hızlı alışıldığı (taktik uyumu) |
+| Hücum antrenmanı | Teknik özelliklerin gelişim hızı (T çarpanı) |
+| Savunma antrenmanı | Müdahale, pozisyon alma ve kaleci gelişimi |
+| Kondisyoner | Fiziksel gelişim, maç arası toparlanma, sakatlık riski |
+| Genç geliştirme | 21 yaş altı oyuncuların gelişim hızı |
+| Oyuncu tanıma | Potansiyel aralığının ne kadar dar göründüğü |
+
+**Örnek tipler:** Taktik dehası (taktik bilgisi ve hücum yüksek, genç geliştirme zayıf), Genç dostu (genç geliştirme ve oyuncu tanıma yüksek, taktik bilgisi zayıf), Disiplinci (savunma ve kondisyoner yüksek, hücum zayıf).
+
+**Kiralama:** Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur. Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
+
+**Hoca gelişimi:** Hocalar da yaşlanır ve gelişir. Başarılı bir sezon taktik bilgisini, çok genç oynatmak genç geliştirmeyi biraz artırır.
+
+## Stadyum ve ekonomi
+
+Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstüne eklenir. Lider ile sonuncu arasındaki yıllık gelir farkı yaklaşık 1,5 katı geçmez.
+
+| Gelir kalemi | Pay (başlangıç) | Nasıl dağılır |
+| --- | --- | --- |
+| Lig ortak geliri | %60 | Her kulübe eşit, sezon başında |
+| Bilet geliri | %25 | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
+| Performans primi | %15 | Galibiyet başına ve sezon sonu sıralamasına göre |
+
+**Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
+
+**Stadyum:** 5 seviye. Her seviye kapasiteyi artırır ama inşaat 1 ay sürer ve her seviyede bakım maliyeti yükselir. Ev sahibi avantajı stadyum seviyesinden bağımsız, sabit ve küçüktür.
+
+**Altyapı tesisi:** Aynı mantıkla 5 seviye (etkisi PAF bölümündeki tabloda). Stadyum ile altyapı aynı bütçeden beslenir.
+
+**Kartopu önlemleri:**
+
+- Gelirin %60'ı eşit dağılır.
+- Maaş tavanı: toplam maaş, lig ortak gelirinin belirli bir katını geçemez.
+- Tesis seviyelerinde azalan getiri ve artan bakım.
+- Açık artırmada bloke kuralı ve oyuncu satışında %15 kesinti.
+- Büyük anlar mekaniğinde zayıf takım bonusu.
+- Sezon sonu sıralamasında son 3 takım, bir sonraki açık artırmada 12 saat erken teklif verme hakkı alır (isteğe bağlı, testle karar verilecek).
+
+## Taktik ve maç motoru
+
+Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna göre bir sonraki olay (pas, dribling, şut, faul, kayıp) olasılıkla seçilir. Taktik ayarları ve oyuncu özellikleri bu olasılıkları değiştiren çarpanlardır.
+
+**Kullanıcının belirledikleri:**
+
+- **Formasyon:** 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2 vb.
+- **Roller:** Her mevki için 2–3 rol, ör. kanatta "klasik kanat" (çizgiye iner, orta yapar) ya da "ters ayaklı kanat" (içe kat eder, şut çeker).
+- **Takım talimatları:** Oyun anlayışı (defansif–hücumcu), pres yoğunluğu, savunma hattı yüksekliği, tempo, oyun genişliği, pas stili (kısa–uzun).
+- **Senaryo taktikleri:** Kullanıcı önceden "geride kalırsak" ve "öne geçersek" senaryoları için yedek taktik ve oyuncu değişiklikleri kaydeder. İlk sürümde canlı müdahale yok.
+
+**Taktiklerin birbirini kesmesi:**
+
+| Taktik | Güçlü olduğu durum | Zayıf kaldığı durum |
+| --- | --- | --- |
+| Yüksek savunma hattı | Rakibi kendi yarı sahasına hapseder | Hızlı forvetlere ve uzun topa karşı |
+| Yoğun pres | Teknikçe zayıf, kısa pasla çıkan rakibe karşı | Kondisyon çabuk biter, 60. dakikadan sonra düşüş |
+| Geniş oyun + orta | Kafa vuruşu iyi forvetle, dar savunan rakibe karşı | Uzun stoperli, hava toplarında güçlü savunmaya karşı |
+| Derin blok + kontra | Hücumcu, yüksek hat oynayan rakibe karşı | Rakip de geride bekleyince gol yolları kapanır |
+
+**Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.
+
+**Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
+
+**Maç sonu raporu:** Skor, gol dakikaları, topa sahip olma, şutlar, xG zaman çizelgesi, oyuncu puanları, maçın oyuncusu ve maçın hikâyesini anlatan kısa bir metin.
+
+**Uygulama kuralları:**
+
+- **Motoru kendimiz yazıyoruz.** Hazır motorlar (footballsim, Open Football, Openfoot Manager) sadece fikir kaynağı.
+- **Deterministik:** Aynı kadro, taktik ve rastgelelik tohumu (seed) her zaman aynı sonucu verir.
+- **Her olayda ve saniyede 2 kez oyuncu pozisyonları kaydedilir:** 2D maç ekranı ve ileride 3D gol tekrarı bu kayıttan çalışır.
+- **Ayrı paket:** `packages/engine` sunucuya bağımlı değildir. Denge hedefi: maç başına yaklaşık 2,5–2,8 gol, %25 civarı beraberlik.
+- Her golün bir zorluk puanı hesaplanır (düşük xG, mesafe, açı, öncesindeki çalımlar, vuruş tipi). Bu puan haftanın golü adaylarını belirler.
+
+## Maç ekranı, spiker ve sosyal özellikler
+
+**Maç ekranı:** Yukarıdan bakılan 2D saha, oyuncular forma renginde numaralı noktalar. Yanında spiker anlatımı, topa sahip olma ve xG, kondisyon çubukları (%60 altı sarı), 5 dakikalık dilimlerle baskı grafiği, hız seçimi (1x, 2x, 4x) ve "Sonuca atla". Görsellik aşama aşama artar: önce noktalar, sonra olaydan olaya kayan akıcı hareket. Renkler: arka plan #0E141B, yüzey #17202A, kenarlık #243140, metin #E8EEF4, ikincil metin #93A4B5, ev sahibi #4C9AFF, deplasman #FF9F43. Fontlar: Inter ve Space Grotesk.
+
+**Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı (Claude ya da GPT) kodda tek bir arayüzün arkasında durur, ayarla değiştirilir.
+
+| Özellik | Ne yapar | Öncelik |
+| --- | --- | --- |
+| Grup botu | Maç sonuçları, spiker yorumları, haftanın golü ve transfer bombaları Discord sunucusuna düşer | Yüksek |
+| Basın toplantısı | Maç öncesi sorulara sakin, sert ya da trol cevap seçilir. Moral biraz etkilenir, spiker haberleştirir | Yüksek |
+| Derbiler | Gergin geçen eşleşmeler otomatik derbi olur: daha dolu stadyum, daha fazla kart, spikerden daha fazla laf | Yüksek |
+| Haftanın golü | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar | Orta |
+| Sezon sonu ödül töreni | Altın Top, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer) | Orta |
+| Kulüp müzesi | Kupa dolabı, kulüp efsaneleri, en büyük galibiyet | Düşük |
+| Tahmin ligi | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok | Düşük |
+| 3D gol tekrarı | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır | Son |
+
+**Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
+
+## Admin paneli ve güven
+
+Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun kendisi de doğrulanabilir olmalı.
+
+**Panelde olanlar:** Lig yönetimi (sezon, fikstür, maç saatleri, erteleme, iptal, yeniden oynatma), açık artırma yönetimi, denge ayarları (`settings` tablosu), düzeltme araçları, spiker ayarları, sistem durumu ve duyurular.
+
+**Güven kuralları:**
+
+- **Herkese açık işlem kaydı:** Paneldeki her müdahale, herkesin gördüğü, silinemeyen bir sayfaya otomatik düşer.
+- **Gizli değerler adminde de gizli:** Panel potansiyeli ve gelişim katsayısını varsayılan olarak göstermez. Hata ayıklamak için açılırsa bu da kayda geçer.
+- **Admin girişi** iki faktörlü doğrulamalıdır ve sadece `/admin` altındadır.
+- **Doğrulanabilir maçlar (commit-reveal):** Maçtan önce seed'in hash'i yayımlanır, maçtan sonra seed açıklanır. İsteyen herkes maçı yeniden oynatıp aynı sonucu alır.
+- **Zincirleme kayıt:** Maç sonucu, transfer ve bütçe değişiklikleri bir öncekinin hash'ini içeren bir kayıtta tutulur. Günün son hash'i her gece Discord grubuna gönderilir.
+- **Adalet testi:** Takım kimlikleri değiştirilerek oynatılan binlerce maçta sonuç dağılımı değişmemelidir.
+
+## Teknik notlar
+
+- Mobil öncelikli tek web uygulaması (PWA). Butonlar en az 44 px; taktik ekranında telefonda dokun-seç, masaüstünde sürükle-bırak; geniş tablolar telefonda karta dönüşür.
+- Gizli değerler (PO, GK, yaşlanma profili) asla arayüze gönderilmez. API sadece hesaplanmış aralığı döner.
+- Yayın (deploy) repo dışında, admin tarafından yapılır. Repoda yayınla ilgili hiçbir şey yoktur.
+
+## Açık sorular
+
+- [ ] Maç günleri ve saatleri: haftada 2 mi, 3 mü?
+- [ ] Potansiyel aralığı önerisi (hocanın özelliğine göre daralan aralık) uygun mu?
+- [ ] Açık artırmada en yüksek teklifi kimin verdiği gizli mi kalsın, açık mı?
+- [ ] Son 3 takıma erken teklif hakkı verilsin mi?
+- [ ] Lig ilk sezonda kaç kullanıcıyla başlayacak, kaç bot gerekecek?
+- [ ] Spiker için Claude mu GPT mi? İki model aynı maçlarla karşılaştırılacak.
