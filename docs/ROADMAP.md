@@ -68,8 +68,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 - [x] [B] Saha bölge modeli, topa sahip olma ve olay seçici (pas, dribling, şut, orta, faul, kayıp); oyuncu özellikleri ve taktik ayarları olasılık çarpanı olarak
   - Motor 0.1.0: 5 bant × 3 koridor (çıktı yine 3×3), oran (odds) çarpanları, rol eğilimleri. 10.000 maç: 2,77 gol, %24,6 beraberlik, 26 şut, gol/xG 1,01
-- [ ] [B] Taktiklerin birbirini kesmesi (yüksek hat – hızlı forvet, yoğun pres – kondisyon, geniş oyun – hava hakimiyeti, derin blok – kontra)
-- [ ] [B] Maç içi kondisyon (yaşla ve presle hızlanan düşüş), moral, kart, sakatlık, ev sahibi avantajı
+- [ ] [B] Maç içi kondisyon (yaşla ve presle hızlanan düşüş), moral, kart, sakatlık, ev sahibi avantajı (GAME_DESIGN › Oyuncu durumu, Nadir olaylar)
+  - [ ] Maç içi yorulma, maça giriş kondisyonu, günün formu, maç içi moral; dakika başı kondisyon çıktısı (`MatchReplay.condition`)
+  - [ ] Kart, sakatlık, penaltı, kendi kalesine gol, kaleci hatası (yeni olay türleri: shared)
+- [ ] [B] Taktiklerin birbirini kesmesi (yüksek hat – hızlı forvet, yoğun pres – kondisyon, geniş oyun – hava hakimiyeti, derin blok – kontra); orta büyüklük, `settings` ayarı, taktik tipleri arası bedel ölçümü
 - [ ] [B] Oyuncu değişikliği ve "geride kalırsak / öne geçersek" senaryo taktikleri
 - [ ] [B] xG, oyuncu puanları, maçın oyuncusu, her gol için zorluk puanı
 - [ ] [B] Saniyede 2 konum örneği ve olay kaydı (gerçekçi hareket: oyuncular bölgelerine ve topa göre konumlanır)
@@ -107,6 +109,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [ ] [B] Oyuncu düzeltme sunucu ucu (`PUT /admin/players/:playerId`)
   - [x] [F] Kulüp verisi düzeltme: Admin > Düzeltme sekmesinde "Kulübü düzenle", sözleşme (`adminUpdateClub`) ve mock
   - [ ] [B] Kulüp düzeltme sunucu ucu (`PUT /admin/clubs/:clubId`)
+- [ ] [S] Oyuncu durumu ve maç öncesi görünürlük sözleşmesi: kadroda günün formu ve maça giriş kondisyonu (yalnızca takım sahibine), maçtan önce rakibin dizilimi (talimatlar gizli) (GAME_DESIGN › Oyuncu durumu, Maç öncesi görünürlük)
+- [ ] [B] Günün formunun doğrulanabilir üretimi ve saklanması, maçlar arası kondisyon toparlanması, rakip dizilimi ucu
+- [ ] [F] Kadro ve taktik ekranında günün formu ve kondisyon; maç öncesi rakibin dizilimi
 
 **Bitti sayılır:** 12 takımlı bir lig baştan sona otomatik oynanabiliyor.
 
@@ -209,8 +214,8 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Taktik ekranı senaryoları (`scenarios.losing` / `winning`) tam talimat seti olarak kaydediyor. GAME_DESIGN senaryolarda oyuncu değişikliği de istiyor; `TacticSchema`'da bunun alanı yok. Motor senaryoları kullanmaya başlarken (Faz 1 "senaryo taktikleri" görevi) şemaya değişiklik alanı eklenirse web tarafı da eklenir.
 - (Faz 2) @B: Puan tablosu ucu eklendi: `GET /standings` (`getStandings`, herkese açık, `?season=` isteğe bağlı) → `StandingsSchema`. Hesap shared'daki `computeStandings(clubIds, fixtures)`; sunucu da aynı fonksiyonu kullanmalı ki mock ile sonuç aynı olsun. Sıralama: puan, averaj, atılan gol, eşit kalanlar arasında ikili maç mini tablosu. TODO(design): ikili maçlar da eşitse son ölçüt GAME_DESIGN'da yok; şimdilik kulüp id'si (yalnızca deterministik olsun diye).
 - (Faz 2) @B: Maç raporu için `MatchDetail`'e isteğe bağlı `ratings` ({home, away}: `{playerId, rating}` 1–10, bir ondalık) ve `playerOfTheMatchId` eklendi. Sunucu göndermezse web "puanlar henüz yok" der. Mock'taki puanlar SAHTE (olaylardan türeyen deterministik sayılar, oyun kuralı değil). TODO(design): puan formülü GAME_DESIGN'da yok; yalnızca "maçın oyuncusu (puan 9+)" geçiyor. Motor puanı üretince alanlar doldurulur.
-- (Faz 1) TODO(design): Rol eğilimleri (`packages/engine/src/model.ts` › `ROLE_BIAS`) GAME_DESIGN'da yok; yalnızca klasik kanat (orta ↑) ve ters ayaklı kanat (içe kat, şut ↑) tanımlı. Diğer roller için küçük eğilimler seçildi (ör. hedef santrfor hava topu ↑, fırsatçı golcü şut ↑, top kazanan top kapma ve faul ↑, kanat bek ileri). Onay bekliyor.
-- (Faz 1) Penaltı yok: GAME_DESIGN'da ve olay türlerinde tanımlı değil; motor ceza sahası içinde faul üretmiyor. Eklenecekse `MATCH_EVENT_TYPES`'a yeni tür (shared) ve web anlatımı gerekir.
+- (Faz 1) TODO(design): Rol eğilimleri (`packages/engine/src/model.ts` › `ROLE_BIAS`) GAME_DESIGN'da yok; yalnızca klasik kanat (orta ↑) ve ters ayaklı kanat (içe kat, şut ↑) tanımlı. Diğer roller için küçük eğilimler seçildi (ör. hedef santrfor hava topu ↑, fırsatçı golcü şut ↑, top kazanan top kapma ve faul ↑, kanat bek ileri). Karar: ilk test sezonuna kadar olduğu gibi kalır, sonra veriye göre gözden geçirilir.
+- (Faz 1) Penaltı, kendi kalesine gol ve kaleci hatası kararlaştırıldı (GAME_DESIGN › Nadir olaylar); "Kart, sakatlık, penaltı…" alt görevinde eklenecek. Penaltı için `MATCH_EVENT_TYPES`'a yeni tür (shared) ve web anlatımı gerekir.
 - (Faz 1) Denge ölçümü 8 farklı takım setinde (1.500'er maç): gol 2,48–2,84 (ort. ~2,65), beraberlik %23–26, şut ~26, gol/xG 0,95–1,04. Sonuç takımların kaleci kalitesine duyarlı; kaleci merkezi 13 (üreticinin ortalaması). Denge testini daraltmak "Denge hedefleri" görevinde.
 - (Faz 1) Oyuncu seçimi (`team.ts`) ile görsel konum örnekleyicisi (`positions.ts`) aynı yerleşim mantığını ayrı ayrı tutuyor. "Saniyede 2 konum örneği… gerçekçi hareket" görevinde tek kaynağa indirilmeli.
 - (Faz 1) @F: Olay türleri ve şema değişmedi. Yeni: başarısız orta ve savunulan kornerden sonra savunmanın uzaklaştırması `interception` olarak yazılıyor; pası alan oyuncunun baskı altında topu kaybetmesi `tackle`. Web mock'undaki ayar listesinde (`apps/web/src/mocks/handlers.ts`) `engine.xgMultiplier` 0,92 görünüyor; motorun yeni varsayılanı 1 (sunucu varsayılanı artık motordan okuyor). → Yapıldı: web mock'u da `DEFAULT_ENGINE_CONFIG`'den okuyor.
