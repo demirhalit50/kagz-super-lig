@@ -1,0 +1,164 @@
+import type { AttributeKey, Attributes, TeamInstructions } from "@kagz/shared";
+import { describe, expect, it } from "vitest";
+import {
+  aerialEffect,
+  counterChance,
+  effectivePressing,
+  footraceChance,
+  footraceEffect,
+  lineEffect,
+  longBallLineEffect,
+  pressFreshness,
+  widthEffect,
+} from "./counters";
+import { MODEL } from "./model";
+import { simulateMatch } from "./simulate";
+import { makeBalancedTeams, relabel } from "./test-helpers";
+import type { EngineTeam, MatchResult } from "./types";
+
+const attrs = (over: Partial<Record<AttributeKey, number>> = {}): Attributes => {
+  const a: Attributes = {
+    technical: {
+      passing: 10,
+      shooting: 10,
+      dribbling: 10,
+      crossing: 10,
+      firstTouch: 10,
+      heading: 10,
+      tackling: 10,
+    },
+    mental: { vision: 10, positioning: 10, decisions: 10, composure: 10, workRate: 10 },
+    physical: { pace: 10, stamina: 10, strength: 10, agility: 10 },
+    goalkeeping: { reflexes: 13, gkPositioning: 13, handling: 13, rushingOut: 13 },
+  };
+  for (const [key, v] of Object.entries(over) as [AttributeKey, number][]) {
+    for (const group of Object.values(a) as Record<string, number>[])
+      if (key in group) group[key] = v;
+  }
+  return a;
+};
+
+const B3: TeamInstructions = {
+  mentality: 3,
+  pressing: 3,
+  defensiveLine: 3,
+  tempo: 3,
+  width: 3,
+  passingStyle: 3,
+};
+const ins = (over: Partial<TeamInstructions> = {}) => ({ ...B3, ...over });
+
+describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
+  it("yoğun pres: teknikçe zayıf ve kısa pasla çıkan rakibe karşı güçlü, yorulunca zayıflar", () => {
+    const base = effectivePressing(5, attrs(), B3, 100, 1);
+    expect(base).toBe(5);
+    expect(effectivePressing(5, attrs({ passing: 5 }), B3, 100, 1)).toBeGreaterThan(base);
+    expect(effectivePressing(5, attrs({ passing: 17 }), B3, 100, 1)).toBeLessThan(base);
+    expect(effectivePressing(5, attrs(), ins({ passingStyle: 1 }), 100, 1)).toBeGreaterThan(base);
+    expect(effectivePressing(5, attrs(), ins({ passingStyle: 5 }), 100, 1)).toBeLessThan(base);
+    expect(effectivePressing(5, attrs(), B3, 60, 1)).toBeLessThan(base);
+    expect(effectivePressing(5, attrs(), B3, 40, 1)).toBe(3);
+    // Düşük pres ve güç 0 etkilenmez.
+    expect(effectivePressing(2, attrs({ passing: 5 }), B3, 40, 1)).toBe(2);
+    expect(effectivePressing(5, attrs({ passing: 5 }), ins({ passingStyle: 1 }), 40, 0)).toBe(5);
+    expect(pressFreshness(100)).toBe(1);
+    expect(pressFreshness(MODEL.counters.pressSpentAt)).toBe(0);
+  });
+
+  it("savunma hattı: yüksek hat hapseder ama ceza sahasına boşluk bırakır; derin hattın önü boş", () => {
+    expect(lineEffect(1, 2, 5, 1)).toBeLessThan(1);
+    expect(lineEffect(1, 2, 1, 1)).toBeGreaterThan(1);
+    expect(lineEffect(3, 4, 5, 1)).toBeGreaterThan(1);
+    expect(lineEffect(3, 4, 1, 1)).toBeLessThan(1);
+    expect(lineEffect(2, 3, 1, 1)).toBeGreaterThan(1);
+    expect(lineEffect(3, 4, 5, 0)).toBe(1);
+    expect(longBallLineEffect(5, 1)).toBeGreaterThan(1);
+    expect(longBallLineEffect(1, 1)).toBeLessThan(1);
+  });
+
+  it("hız yarışı: hızlı forvet yüksek hatta kazanır; derin hatta arkada boşluk yok", () => {
+    expect(footraceEffect(16, 10, 5, 1)).toBeGreaterThan(1);
+    expect(footraceEffect(6, 12, 5, 1)).toBeLessThan(1);
+    expect(footraceEffect(16, 10, 2, 1)).toBe(1);
+    expect(footraceChance(16, 10, 5, 1)).toBeGreaterThan(footraceChance(10, 10, 5, 1));
+    expect(footraceChance(16, 10, 3, 1)).toBe(0);
+    expect(footraceChance(16, 10, 5, 0)).toBe(0);
+  });
+
+  it("genişlik: dar savunmaya karşı orta ve kanat kolay, merkez zor; hava hakimiyeti ortayı etkiler", () => {
+    expect(widthEffect("cross", 1, 1)).toBeGreaterThan(1);
+    expect(widthEffect("wing", 1, 1)).toBeGreaterThan(1);
+    expect(widthEffect("center", 1, 1)).toBeLessThan(1);
+    expect(widthEffect("cross", 5, 1)).toBeLessThan(1);
+    expect(aerialEffect(14, 10, 1)).toBeGreaterThan(1);
+    expect(aerialEffect(10, 14, 1)).toBeLessThan(1);
+    expect(aerialEffect(14, 10, 0)).toBe(1);
+  });
+
+  it("kontra: derin ve defansif takım hücumcu, yüksek hatlı rakibe karşı daha çok kontraya çıkar", () => {
+    const pace = { forwardPace: 10, defencePace: 10 };
+    const base = counterChance({ regain: B3, lost: B3, ...pace }, 1);
+    expect(base).toBeCloseTo(MODEL.counters.counterBase, 6);
+    const deep = ins({ mentality: 1, defensiveLine: 1 });
+    const exposed = ins({ mentality: 5, defensiveLine: 5 });
+    expect(counterChance({ regain: deep, lost: exposed, ...pace }, 1)).toBeGreaterThan(3 * base);
+    expect(counterChance({ regain: deep, lost: deep, ...pace }, 1)).toBeLessThan(
+      counterChance({ regain: deep, lost: exposed, ...pace }, 1) / 2,
+    );
+    expect(
+      counterChance({ regain: B3, lost: B3, forwardPace: 15, defencePace: 10 }, 1),
+    ).toBeGreaterThan(base);
+    expect(counterChance({ regain: deep, lost: exposed, ...pace }, 0)).toBeCloseTo(base, 6);
+  });
+});
+
+describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)", () => {
+  const base = makeBalancedTeams("counters", 12)[5]!;
+  const team = (id: string, over: Partial<TeamInstructions>): EngineTeam => {
+    const t = relabel(base, id, id);
+    return { ...t, tactic: { ...t.tactic, instructions: { ...B3, ...over } } };
+  };
+  const withPace = (t: EngineTeam, pace: number): EngineTeam => ({
+    ...t,
+    players: t.players.map((p) => ({
+      ...p,
+      attributes: { ...p.attributes, physical: { ...p.attributes.physical, pace } },
+    })),
+  });
+  const play = (a: EngineTeam, b: EngineTeam, label: string, n: number, s = 1): MatchResult[] =>
+    Array.from({ length: n }, (_, i) =>
+      i % 2 === 0
+        ? simulateMatch(a, b, `ct:${label}:${i}`, { recordFrames: false, tacticStrength: s })
+        : simulateMatch(b, a, `ct:${label}:${i}`, { recordFrames: false, tacticStrength: s }),
+    );
+  /** `a`nın bakışından maç başı puan (ev/deplasman dönüşümlü). */
+  const pointsOf = (rs: MatchResult[]) =>
+    rs.reduce((sum, r, i) => {
+      const [f, g] = i % 2 === 0 ? [r.score.home, r.score.away] : [r.score.away, r.score.home];
+      return sum + (f > g ? 3 : f === g ? 1 : 0);
+    }, 0) / rs.length;
+  const concededBy = (rs: MatchResult[]) =>
+    rs.reduce((sum, r, i) => sum + (i % 2 === 0 ? r.score.away : r.score.home), 0) / rs.length;
+
+  it("derin blok + kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili (güç 1 > güç 0)", () => {
+    const deep = team("deep", { mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 });
+    const high = team("high", { pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 });
+    const on = pointsOf(play(deep, high, "deep-high", 300, 1));
+    const off = pointsOf(play(deep, high, "deep-high", 300, 0));
+    expect(on).toBeGreaterThan(off + 0.08);
+    expect(on).toBeGreaterThan(1.38);
+  });
+
+  it("yüksek hat hızlı forvete karşı derin hattan daha çok gol yer", () => {
+    const fast = withPace(team("fast", {}), 18);
+    const slow = withPace(team("slow", {}), 6);
+    const gap = (line: number) => {
+      const t = team(`line${line}`, { defensiveLine: line });
+      return (
+        concededBy(play(t, fast, `pace-${line}`, 200)) -
+        concededBy(play(t, slow, `pace-${line}`, 200))
+      );
+    };
+    expect(gap(5)).toBeGreaterThan(gap(1) + 0.1);
+  });
+});

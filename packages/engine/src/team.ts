@@ -53,6 +53,10 @@ export interface TeamState {
   defPositioning: number[];
   /** Savunmada, bölgeye göre hava gücü. */
   defAerial: number[];
+  /** Savunmada, bölgeye göre hız (hız yarışları, kontra). */
+  defPace: number[];
+  /** Hücumda, bölgeye göre topu alacak oyuncuların hızı. */
+  attackPace: number[];
   /** Hücumda, bölgeye göre topu alacak oyuncuların hava gücü. */
   attackAerial: number[];
   /** Ceza sahasında hava topu hedefi olma ağırlıkları (orta ve kornerde). */
@@ -139,6 +143,8 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     defendWeights: [],
     defPositioning: [],
     defAerial: [],
+    defPace: [],
+    attackPace: [],
     attackAerial: [],
     aerialTargets: [],
   };
@@ -205,11 +211,14 @@ export function sendOff(state: TeamState, slot: number, t: number): void {
 function recomputeAggregates(state: TeamState): void {
   const positioning = state.attrs.map((a) => a.mental.positioning);
   const aerial = state.attrs.map(aerialSkill);
+  const pace = state.attrs.map((a) => a.physical.pace);
   for (let k = 0; k < ZONE_COUNT; k++) {
     const attack = state.attackWeights[k]!;
     const defend = state.defendWeights[k]!;
     state.defPositioning[k] = weightedAverage(defend, positioning);
     state.defAerial[k] = weightedAverage(defend, aerial);
+    state.defPace[k] = weightedAverage(defend, pace);
+    state.attackPace[k] = weightedAverage(attack, pace);
     state.attackAerial[k] = weightedAverage(
       attack.map((w, i) => w * state.bias[i]!.aerial),
       aerial,
@@ -219,6 +228,18 @@ function recomputeAggregates(state: TeamState): void {
   state.aerialTargets = box.map((w, i) =>
     i === 0 ? 0 : w * Math.max(1, aerial[i]! - 4) * state.bias[i]!.aerial,
   );
+}
+
+/** Sahadaki saha oyuncularının ortalama kondisyonu (presin yorgunluğu için). */
+export function averageCondition(state: TeamState): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 1; i < state.condition.length; i++) {
+    if (state.sentOffAt[i] !== Infinity) continue;
+    sum += state.condition[i]!;
+    n++;
+  }
+  return n ? sum / n : 100;
 }
 
 /** Penaltıyı kullanacak oyuncu: sahadaki en iyi şutçu (eşitlikte küçük yuva). */

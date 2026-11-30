@@ -82,6 +82,8 @@ export interface ActionInput {
   ins: TeamInstructions;
   /** Kaleci topu yalnızca pas ya da uzun topla oyuna sokar. */
   isKeeper?: boolean;
+  /** Kontra atak: uzun top ve hızlı ilerleme eğilimi artar. */
+  counter?: boolean;
 }
 
 /** Topa sahip oyuncunun aksiyon ağırlıkları: bölge profili × özellikler × talimatlar × rol. */
@@ -120,7 +122,8 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
       base.longBall *
       scale(dev3(i.ins.passingStyle), c.longBallStyle) *
       scale(dev(a.mental.vision), c.longBallVision) *
-      i.role.longBall,
+      i.role.longBall *
+      (i.counter ? MODEL.counters.counterLongBall : 1),
     dribble:
       base.dribble *
       scale(dev(a.technical.dribbling), c.dribbleSkill) *
@@ -158,6 +161,8 @@ export interface PassInput {
   from: Band;
   to: Band;
   passer: Attributes;
+  /** Pas atan takımın pas stili talimatı (1 kısa – 5 uzun). Verilmezse dengeli. */
+  passingStyle?: number;
   /** Savunan takımın pres talimatı (1–5). */
   pressing: number;
   /** Hedef bölgedeki savunmacıların ortalama pozisyon alması (1–20). */
@@ -176,6 +181,7 @@ export function passSuccess(i: PassInput): number {
       scale(-dev3(i.pressing), P.pressing) *
       scale(-dev(i.defPositioning), P.positioning) *
       scale(-dev3(i.tempo), P.tempo) *
+      scale(-dev3(i.passingStyle ?? 3), P.style) *
       i.homeOdds,
   );
 }
@@ -206,13 +212,25 @@ export function longBallBehindChance(defensiveLine: number): number {
   return clamp(MODEL.longBall.behindBase + MODEL.longBall.behindLine * dev3(defensiveLine), 0, 1);
 }
 
-/** Pası alan oyuncunun baskı altında topu kaybetme olasılığı ("kayıp"). */
-export function touchLoss(band: Band, receiver: Attributes, pressing: number): number {
+/** Pası alan oyuncunun baskı altında topu kaybetme olasılığı ("kayıp"). Uzun top daha zor. */
+export function touchLoss(
+  band: Band,
+  receiver: Attributes,
+  pressing: number,
+  longBall = false,
+): number {
   const T = MODEL.touch;
   return applyOdds(
     T.base[band],
-    scale(-dev(receiveSkill(receiver)), T.skill) * scale(dev3(pressing), T.pressing),
+    scale(-dev(receiveSkill(receiver)), T.skill) *
+      scale(dev3(pressing), T.pressing) *
+      (longBall ? T.longBall : 1),
   );
+}
+
+/** Savunan takımın oyun anlayışına göre son üçte birdeki (bant 3–4) başarı çarpanı. */
+export function compactness(band: Band, defenceMentality: number): number {
+  return band >= 3 ? scale(dev3(defenceMentality), MODEL.defence.compactness) : 1;
 }
 
 export interface DribbleInput {

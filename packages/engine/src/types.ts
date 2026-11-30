@@ -48,6 +48,11 @@ export interface EngineConfig {
   homeAdvantage: number;
   /** Tüm şutların xG'sine (oran olarak) uygulanan genel çarpan; maç başı gol dengesi. 1 = etkisiz. */
   xgMultiplier: number;
+  /**
+   * Taktiklerin birbirini kesme gücü (GAME_DESIGN › Taktiklerin birbirini kesmesi). 1 = orta
+   * (doğru karşı taktik ~5–10 kazanma puanı), 0 = eşleşmeler kapalı. Admin `settings` ile ayarlar.
+   */
+  tacticStrength: number;
   /** Maç süresi (saniye). */
   matchLengthSeconds: number;
   /** Konum örnekleme aralığı (saniye). 0,5 = saniyede 2 örnek. */
@@ -62,6 +67,7 @@ export interface EngineConfig {
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   homeAdvantage: 0.015,
   xgMultiplier: 1,
+  tacticStrength: 1,
   matchLengthSeconds: 90 * 60,
   frameIntervalSeconds: 0.5,
   recordFrames: true,
@@ -71,7 +77,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.3.0";
+export const ENGINE_VERSION = "0.4.0";
 
 export interface MatchResult {
   meta: {

@@ -2,10 +2,13 @@
  * Toplu maç simülasyonu ve denge raporu.
  *
  *   pnpm --filter @kagz/engine sim --matches 10000 [--teams 12] [--seed denge] [--json]
+ *   pnpm --filter @kagz/engine sim --archetypes --matches 6000 [--strength 1]   taktik tipleri tablosu
  */
 import { parseArgs } from "node:util";
+import type { TeamInstructions } from "@kagz/shared";
 import { simulateMatch } from "../simulate";
-import { makeBalancedTeams } from "../test-helpers";
+import { makeBalancedTeams, relabel } from "../test-helpers";
+import type { EngineTeam } from "../types";
 
 const { values } = parseArgs({
   options: {
@@ -13,6 +16,8 @@ const { values } = parseArgs({
     teams: { type: "string", default: "12" },
     seed: { type: "string", default: "kagz-sim" },
     json: { type: "boolean", default: false },
+    archetypes: { type: "boolean", default: false },
+    strength: { type: "string", default: "1" },
   },
   allowPositionals: true,
 });
@@ -22,6 +27,93 @@ const teamCount = Number(values.teams);
 if (!Number.isInteger(matchCount) || matchCount < 1)
   throw new Error("--matches pozitif tamsayı olmalı");
 if (!Number.isInteger(teamCount) || teamCount < 2) throw new Error("--teams en az 2 olmalı");
+
+const tacticStrength = Number(values.strength);
+
+/**
+ * Taktik tipleri tablosu (`--archetypes`): aynı kadro, yalnızca talimatlar farklı. Her tip diğer
+ * her tiple evinde ve deplasmanda oynar. Amaç: hiçbir taktik herkese karşı üstün olmamalı
+ * (GAME_DESIGN › Taktiklerin birbirini kesmesi: her taktiğin bir bedeli var).
+ */
+if (values.archetypes) {
+  const B3: TeamInstructions = {
+    mentality: 3,
+    pressing: 3,
+    defensiveLine: 3,
+    tempo: 3,
+    width: 3,
+    passingStyle: 3,
+  };
+  const ARCHETYPES: [string, TeamInstructions][] = [
+    ["Dengeli", B3],
+    ["Pres + yüksek hat", { ...B3, pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 }],
+    ["Derin blok + kontra", { ...B3, mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 }],
+    ["Geniş + orta", { ...B3, width: 5, passingStyle: 4 }],
+    ["Kısa pas hakimiyet", { ...B3, passingStyle: 1, tempo: 2, mentality: 4, pressing: 4 }],
+    ["Direkt uzun top", { ...B3, passingStyle: 5, tempo: 5, defensiveLine: 2 }],
+  ];
+  const perPair = Math.max(
+    1,
+    Math.round(matchCount / (ARCHETYPES.length * (ARCHETYPES.length - 1))),
+  );
+  const base = makeBalancedTeams(values.seed!, 12)[5]!;
+  const team = (i: number): EngineTeam => {
+    const t = relabel(base, `a${i}`, ARCHETYPES[i]![0]);
+    return { ...t, tactic: { ...t.tactic, instructions: ARCHETYPES[i]![1] } };
+  };
+  const n = ARCHETYPES.length;
+  // pts[i][j]: i'nin j'ye karşı maç başı puanı (ev + deplasman).
+  const pts = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  const games = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  let goals = 0;
+  let played = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      for (let m = 0; m < perPair; m++) {
+        const r = simulateMatch(team(i), team(j), `${values.seed}:arch:${i}:${j}:${m}`, {
+          recordFrames: false,
+          tacticStrength,
+        });
+        const [hp, ap] =
+          r.score.home > r.score.away ? [3, 0] : r.score.home < r.score.away ? [0, 3] : [1, 1];
+        pts[i]![j]! += hp;
+        pts[j]![i]! += ap;
+        games[i]![j]!++;
+        games[j]![i]!++;
+        goals += r.score.home + r.score.away;
+        played++;
+      }
+    }
+  }
+  const avg = (i: number, j: number) => pts[i]![j]! / games[i]![j]!;
+  const name = (i: number) => ARCHETYPES[i]![0].padEnd(20);
+  console.log(
+    `\nTaktik tipleri (aynı kadro, çift başına ${2 * perPair} maç, güç ${tacticStrength}, ort. gol ${(goals / played).toFixed(2)})`,
+  );
+  console.log(`Satır takımının sütun takımına karşı maç başı puanı (1,38 = eşit):\n`);
+  console.log(
+    " ".repeat(20) +
+      ARCHETYPES.map((_, j) => `  ${String(j + 1).padStart(4)}`).join("") +
+      "   ort.",
+  );
+  for (let i = 0; i < n; i++) {
+    const row = ARCHETYPES.map((_, j) => (i === j ? "     -" : `  ${avg(i, j).toFixed(2)}`));
+    const mean = ARCHETYPES.reduce((s, _, j) => (i === j ? s : s + avg(i, j)), 0) / (n - 1);
+    console.log(
+      `${String(i + 1)}. ${name(i).slice(0, 17).padEnd(17)}${row.join("")}   ${mean.toFixed(2)}`,
+    );
+  }
+  console.log();
+  for (let i = 0; i < n; i++) {
+    let worst = -1;
+    for (let j = 0; j < n; j++) if (j !== i && (worst < 0 || avg(i, j) < avg(i, worst))) worst = j;
+    console.log(
+      `${ARCHETYPES[i]![0]}: en zor rakibi ${ARCHETYPES[worst]![0]} (${avg(i, worst).toFixed(2)} puan/maç)`,
+    );
+  }
+  process.exit(0);
+}
 
 const teams = makeBalancedTeams(values.seed!, teamCount);
 const started = process.hrtime.bigint();
@@ -44,7 +136,10 @@ const goalsPerMatch = new Map<number, number>();
 for (let i = 0; i < matchCount; i++) {
   const h = i % teamCount;
   const a = (h + 1 + (Math.floor(i / teamCount) % (teamCount - 1))) % teamCount;
-  const r = simulateMatch(teams[h]!, teams[a]!, `${values.seed}:${i}`, { recordFrames: false });
+  const r = simulateMatch(teams[h]!, teams[a]!, `${values.seed}:${i}`, {
+    recordFrames: false,
+    tacticStrength,
+  });
   const total = r.score.home + r.score.away;
   goals += total;
   if (r.score.home > r.score.away) homeWins++;
