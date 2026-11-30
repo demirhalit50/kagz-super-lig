@@ -10,3 +10,4 @@ export * from "./contract";
 export * from "./client";
 export * from "./round-robin";
 export * from "./standings";
+export * from "./audit";

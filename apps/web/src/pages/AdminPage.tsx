@@ -1,9 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useAdminSettings, useMe } from "@/hooks/queries";
+import { AUDIT_LOG_KEY, useAdminSettings, useMe } from "@/hooks/queries";
 import { api } from "@/lib/api";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
@@ -13,7 +14,11 @@ export function AdminPage() {
   const me = useMe();
   const isAdmin = me.data?.user?.role === "admin";
   const settings = useAdminSettings(isAdmin);
-  const runMatchday = useMutation({ mutationFn: () => api.adminRunMatchday() });
+  const qc = useQueryClient();
+  const runMatchday = useMutation({
+    mutationFn: () => api.adminRunMatchday(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: AUDIT_LOG_KEY }),
+  });
 
   if (!isAdmin) {
     return (
@@ -39,6 +44,13 @@ export function AdminPage() {
         <p className="text-sm text-success">İş kuyruğa alındı: {runMatchday.data.jobId}</p>
       )}
       {runMatchday.error && <ErrorBox error={runMatchday.error} />}
+      <p className="text-sm text-muted">
+        Buradaki her işlem{" "}
+        <Link to="/log" className="text-home underline">
+          işlem kaydına
+        </Link>{" "}
+        düşer ve tüm lig üyeleri görür.
+      </p>
 
       <InviteCard />
 

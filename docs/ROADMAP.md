@@ -97,7 +97,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] Formasyon, ilk 11 ve yedekler (dokun-seç, sürükle-bırak, otomatik doldur, kaydet)
   - [x] Roller, takım talimatları, senaryo taktikleri
 - [x] [F] Fikstür, puan tablosu, maç raporu
-- [ ] [F] Herkese açık işlem kaydı sayfası
+- [x] [F] Herkese açık işlem kaydı sayfası
 - [ ] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
 - [ ] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
@@ -208,7 +208,8 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 1) Penaltı yok: GAME_DESIGN'da ve olay türlerinde tanımlı değil; motor ceza sahası içinde faul üretmiyor. Eklenecekse `MATCH_EVENT_TYPES`'a yeni tür (shared) ve web anlatımı gerekir.
 - (Faz 1) Denge ölçümü 8 farklı takım setinde (1.500'er maç): gol 2,48–2,84 (ort. ~2,65), beraberlik %23–26, şut ~26, gol/xG 0,95–1,04. Sonuç takımların kaleci kalitesine duyarlı; kaleci merkezi 13 (üreticinin ortalaması). Denge testini daraltmak "Denge hedefleri" görevinde.
 - (Faz 1) Oyuncu seçimi (`team.ts`) ile görsel konum örnekleyicisi (`positions.ts`) aynı yerleşim mantığını ayrı ayrı tutuyor. "Saniyede 2 konum örneği… gerçekçi hareket" görevinde tek kaynağa indirilmeli.
-- (Faz 1) @F: Olay türleri ve şema değişmedi. Yeni: başarısız orta ve savunulan kornerden sonra savunmanın uzaklaştırması `interception` olarak yazılıyor; pası alan oyuncunun baskı altında topu kaybetmesi `tackle`. Web mock'undaki ayar listesinde (`apps/web/src/mocks/handlers.ts`) `engine.xgMultiplier` 0,92 görünüyor; motorun yeni varsayılanı 1 (sunucu varsayılanı artık motordan okuyor).
+- (Faz 1) @F: Olay türleri ve şema değişmedi. Yeni: başarısız orta ve savunulan kornerden sonra savunmanın uzaklaştırması `interception` olarak yazılıyor; pası alan oyuncunun baskı altında topu kaybetmesi `tackle`. Web mock'undaki ayar listesinde (`apps/web/src/mocks/handlers.ts`) `engine.xgMultiplier` 0,92 görünüyor; motorun yeni varsayılanı 1 (sunucu varsayılanı artık motordan okuyor). → Yapıldı: web mock'u da `DEFAULT_ENGINE_CONFIG`'den okuyor.
 - (Faz 2) @B: Maç günü işi `MatchResult.meta.engineVersion`'ı maç kaydına yazmalı; commit-reveal ile yeniden oynatma doğru motor sürümüyle yapılmalı.
 - (Faz 8) 3D gol tekrarı için topun yüksekliği gerekecek: `PositionFrame.ball` yalnızca [x, y]. Motor yüksekliği olay türünden (orta, uzun top, kafa vuruşu, şut) türetebilir; shared'a isteğe bağlı bir alan eklenmesi gerekir.
 - (Faz 6) Maç raporundaki "maçın hikâyesi" metni yapay zekâ işi; rapor ekranında yeri şimdilik yok, Faz 6'da eklenecek.
+- (Faz 2) @B: İşlem kaydı ucu eklendi: `GET /audit-log` (`getAuditLog`, `access: "user"`: yalnızca lig üyeleri, Halit kararı). Sorgu `cursor` (bu id'den eskiler) ve `limit` (varsayılan 50, en çok 100); yanıt `{ entries, nextCursor }`, en yeniden eskiye. Aktör yalnızca `{ userId, displayName }`: e-posta (`actor_email`) dönmez. `before`/`after` içinde `AUDIT_FORBIDDEN_KEYS` (PO, GK, yaşlanma profili, email, token, password, hash) bulunursa yanıt şeması reddeder; davet üretiminde kayda kod ve e-posta değil yalnızca tür yazılmalı, gizli değer görüntülemede (`secret.view`) değerin kendisi yazılmamalı. Web'in Türkçe adlarını bildiği işlemler: `seed`, `season.start`, `fixture.generate`, `fixture.postpone`, `fixture.cancel`, `match.replay`, `matchday.run`, `settings.update`, `invite.create`, `secret.view` (bilinmeyen ad olduğu gibi görünür; yeni işlem eklersen haber ver).

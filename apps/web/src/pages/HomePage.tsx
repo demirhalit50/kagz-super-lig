@@ -1,4 +1,5 @@
 import type { Club, Fixture } from "@kagz/shared";
+import { ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,6 +68,13 @@ export function HomePage() {
           </Card>
         </div>
       )}
+
+      <Link
+        to="/log"
+        className="flex min-h-11 items-center gap-2 self-start rounded-md px-1 text-sm text-muted hover:text-foreground"
+      >
+        <ShieldCheck className="size-4" aria-hidden /> İşlem kaydı: admin işlemleri herkese açık
+      </Link>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -103,10 +103,23 @@ export function useAcceptInvite(token: string) {
 type CreateInviteBody = Parameters<typeof api.adminCreateInvite>[0]["body"];
 
 export function useCreateInvite() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateInviteBody) => api.adminCreateInvite({ body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: AUDIT_LOG_KEY }),
   });
 }
+
+/** Herkese açık işlem kaydı, sayfa sayfa (en yeniden eskiye). */
+export const AUDIT_LOG_KEY = ["audit-log"] as const;
+export const useAuditLog = () =>
+  useInfiniteQuery({
+    queryKey: AUDIT_LOG_KEY,
+    queryFn: ({ pageParam }) =>
+      api.getAuditLog({ query: pageParam === null ? {} : { cursor: pageParam } }),
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
 
 export const useAdminSettings = (enabled: boolean) =>
   useQuery({ queryKey: ["admin", "settings"], queryFn: () => api.adminListSettings(), enabled });

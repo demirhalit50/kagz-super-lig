@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import {
@@ -156,6 +157,17 @@ export const contract = {
       .strict(),
     response: z.array(FixtureSchema),
     access: "public",
+  }),
+  /**
+   * Herkese açık işlem kaydı (lig üyeleri görür; Halit kararı). En yeniden eskiye, sayfalı.
+   * Sunucu e-posta, davet kodu ve gizli oyuncu değerlerini döndürmez (şema da reddeder).
+   */
+  getAuditLog: endpoint({
+    method: "GET",
+    path: "/audit-log",
+    query: AuditLogQuerySchema,
+    response: AuditLogPageSchema,
+    access: "user",
   }),
   /** Puan tablosu (sunucu `computeStandings` ile hesaplar). `season` verilmezse güncel sezon. */
   getStandings: endpoint({
