@@ -20,12 +20,12 @@
          PostgreSQL (Drizzle)  ◀── server ──▶  Redis (BullMQ)
 ```
 
-| Paket | Sorumluluk | Bağımlılık kuralı |
-| --- | --- | --- |
-| `packages/shared` | Tipler, Zod şemaları, API sözleşmesi (`contract.ts`), tip güvenli `fetch` istemcisi, saf yardımcılar (ör. çift devreli fikstür) | Yalnızca `zod` |
-| `packages/engine` | Seed'li RNG, oyuncu üretici, maç simülasyonu, CLI | Çalışma zamanı bağımlılığı yok. Shared'dan yalnızca `import type` |
-| `apps/server` | HTTP API, kimlik doğrulama, veritabanı, zamanlanmış işler, gizli değerler | shared, engine |
-| `apps/web` | PWA arayüzü, MSW mock API | shared. Engine yalnızca `src/mocks` içinde (sahte veri üretmek için) |
+| Paket             | Sorumluluk                                                                                                                      | Bağımlılık kuralı                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `packages/shared` | Tipler, Zod şemaları, API sözleşmesi (`contract.ts`), tip güvenli `fetch` istemcisi, saf yardımcılar (ör. çift devreli fikstür) | Yalnızca `zod`                                                       |
+| `packages/engine` | Seed'li RNG, oyuncu üretici, maç simülasyonu, CLI                                                                               | Çalışma zamanı bağımlılığı yok. Shared'dan yalnızca `import type`    |
+| `apps/server`     | HTTP API, kimlik doğrulama, veritabanı, zamanlanmış işler, gizli değerler                                                       | shared, engine                                                       |
+| `apps/web`        | PWA arayüzü, MSW mock API                                                                                                       | shared. Engine yalnızca `src/mocks` içinde (sahte veri üretmek için) |
 
 ## API sözleşmesi
 
@@ -65,13 +65,13 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 **Çıktı (`MatchResult`):**
 
-| Alan | İçerik |
-| --- | --- |
-| `score` | `{ home, away }` |
-| `stats` | Topa sahip olma, şut, isabetli şut, xG, faul, korner (ev/deplasman) |
-| `events` | `MatchEvent[]`: `t` (saniye), `minute`, `type`, `side`, `playerId`, `xg`, `snapshot` (o andaki top + 22 oyuncu konumu) |
-| `frames` | `PositionFrame[]`: her 0,5 saniyede bir `{ t, ball: [x, y], home: [x0, y0, …, x10, y10], away: [...] }` |
-| `lineups` | Dizilim yuvası → oyuncu id eşlemesi |
+| Alan      | İçerik                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `score`   | `{ home, away }`                                                                                                       |
+| `stats`   | Topa sahip olma, şut, isabetli şut, xG, faul, korner (ev/deplasman)                                                    |
+| `events`  | `MatchEvent[]`: `t` (saniye), `minute`, `type`, `side`, `playerId`, `xg`, `snapshot` (o andaki top + 22 oyuncu konumu) |
+| `frames`  | `PositionFrame[]`: her 0,5 saniyede bir `{ t, ball: [x, y], home: [x0, y0, …, x10, y10], away: [...] }`                |
+| `lineups` | Dizilim yuvası → oyuncu id eşlemesi                                                                                    |
 
 **Koordinatlar:** Desimetre cinsinden tamsayı. `x` 0–1050 (sahanın boyu), `y` 0–680 (eni). Ev sahibi her zaman `x = 1050` yönüne hücum eder (devre değişimi görsel katmanda yapılabilir). Oyuncu dizileri dizilim yuvası sırasındadır (0 = kaleci).
 

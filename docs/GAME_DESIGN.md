@@ -17,15 +17,15 @@ Tasarımın dört ilkesi:
 
 Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki maç günüyle (ör. Salı ve Cuma 21:00) bir sezon gerçek zamanda yaklaşık 3 ay sürer. Kullanıcı sayısı 12'nin altında kalırsa boş yerleri bot takımlar doldurur.
 
-| Kural | Başlangıç değeri |
-| --- | --- |
-| Takım sayısı | 12 (eksikler bot) |
-| Maç günleri | Haftada 2, sabit saat |
-| Taktik teslimi | Maçtan 1 saat önce kilitlenir. Teslim etmeyen son kaydettiği taktiği oynar |
-| A takım kadrosu | En az 18, en fazla 25 oyuncu |
-| PAF kadrosu | En fazla 15 oyuncu, 21 yaş ve altı |
-| Puan | Galibiyet 3, beraberlik 1 |
-| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar |
+| Kural            | Başlangıç değeri                                                           |
+| ---------------- | -------------------------------------------------------------------------- |
+| Takım sayısı     | 12 (eksikler bot)                                                          |
+| Maç günleri      | Haftada 2, sabit saat                                                      |
+| Taktik teslimi   | Maçtan 1 saat önce kilitlenir. Teslim etmeyen son kaydettiği taktiği oynar |
+| A takım kadrosu  | En az 18, en fazla 25 oyuncu                                               |
+| PAF kadrosu      | En fazla 15 oyuncu, 21 yaş ve altı                                         |
+| Puan             | Galibiyet 3, beraberlik 1                                                  |
+| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar                                           |
 
 **Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
 
@@ -52,11 +52,11 @@ Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen ü�
 
 **Mevcut yetenek (MY):** Özelliklerin mevkiye göre ağırlıklı ortalaması, 1–100 arasında gösterilir.
 
-| Gizli değer | Ne belirler | Dağılım |
-| --- | --- | --- |
-| Potansiyel (PO) | Oyuncunun çıkabileceği MY tavanı | Çan eğrisi. Ortalama 60, oyuncuların yaklaşık %2'si 85 üstü (wonderkid) |
-| Gelişim katsayısı (GK) | Tavana ne kadar hızlı çıktığı | 0,6 ile 1,4 arası, ortalama 1,0 |
-| Yaşlanma profili | Düşüşün kaç yaşında başladığı | Erken (−2 yaş) %20, normal %60, geç (+2 yaş) %20 |
+| Gizli değer            | Ne belirler                      | Dağılım                                                                 |
+| ---------------------- | -------------------------------- | ----------------------------------------------------------------------- |
+| Potansiyel (PO)        | Oyuncunun çıkabileceği MY tavanı | Çan eğrisi. Ortalama 60, oyuncuların yaklaşık %2'si 85 üstü (wonderkid) |
+| Gelişim katsayısı (GK) | Tavana ne kadar hızlı çıktığı    | 0,6 ile 1,4 arası, ortalama 1,0                                         |
+| Yaşlanma profili       | Düşüşün kaç yaşında başladığı    | Erken (−2 yaş) %20, normal %60, geç (+2 yaş) %20                        |
 
 PO ve GK birbirinden bağımsız üretilir.
 
@@ -89,12 +89,12 @@ Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 
 **Yaşlanma (özellik bazında):**
 
-| Yaş (normal profil) | Fiziksel | Teknik | Zihinsel |
-| --- | --- | --- | --- |
-| 29'a kadar | Gelişir ya da sabit | Gelişir | Gelişir |
-| 30–32 | Hız ve kondisyon yavaş düşer | Sabit | Yavaş artar |
-| 33–35 | Hız, kondisyon ve çeviklik hızlı düşer | Yavaş düşer | Sabit |
-| 36 ve üstü | Hızlı düşer, emeklilik ihtimali her sezon artar | Düşer | Yavaş düşer |
+| Yaş (normal profil) | Fiziksel                                        | Teknik      | Zihinsel    |
+| ------------------- | ----------------------------------------------- | ----------- | ----------- |
+| 29'a kadar          | Gelişir ya da sabit                             | Gelişir     | Gelişir     |
+| 30–32               | Hız ve kondisyon yavaş düşer                    | Sabit       | Yavaş artar |
+| 33–35               | Hız, kondisyon ve çeviklik hızlı düşer          | Yavaş düşer | Sabit       |
+| 36 ve üstü          | Hızlı düşer, emeklilik ihtimali her sezon artar | Düşer       | Yavaş düşer |
 
 - Erken yaşlanan profil tabloyu 2 yaş öne, geç yaşlanan 2 yaş geriye kaydırır.
 - Kaleciler 3 yaş geç yaşlanır.
@@ -102,12 +102,12 @@ Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 
 **Büyük anlar:** Kritik bir anda belirleyici olan genç bir oyuncunun potansiyeli, belli bir şansla kalıcı olarak artar.
 
-| An | Önem puanı |
-| --- | --- |
-| Şampiyonluğu getiren gol ya da kurtarış | 1,0 |
-| 85. dakikadan sonra kazandıran gol | 0,7 |
-| Kendinden çok güçlü rakibe karşı kazandıran gol | 0,6 |
-| Hat-trick ya da maçın oyuncusu (puan 9+) | 0,3 |
+| An                                              | Önem puanı |
+| ----------------------------------------------- | ---------- |
+| Şampiyonluğu getiren gol ya da kurtarış         | 1,0        |
+| 85. dakikadan sonra kazandıran gol              | 0,7        |
+| Kendinden çok güçlü rakibe karşı kazandıran gol | 0,6        |
+| Hat-trick ya da maçın oyuncusu (puan 9+)        | 0,3        |
 
 ```
 ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
@@ -122,17 +122,17 @@ ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
 
 Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
 
-| Kural | Başlangıç değeri |
-| --- | --- |
-| Havuz büyüklüğü | Yaz 30 oyuncu, kış 12 oyuncu (lig yöneticisi belirler) |
-| Havuzun içeriği | Lig üretir. Mevki ve yaş dağılımı dengeli, birkaç yüksek potansiyelli genç dahil |
-| Açık artırma süresi | 48 saat, tüm oyuncular aynı anda |
-| Taban fiyat | MY ve yaşa göre otomatik |
-| Minimum artış | Mevcut teklifin %5'i |
-| Son dakika koruması | Son 10 dakikada teklif gelirse süre 10 dakika uzar |
-| Bloke | Teklif anında tutar kullanılabilir bütçeden düşer. Teklifin geçilirse anında geri gelir |
-| Kadro sınırı | Kadro + kazanılan oyuncular 25'i geçemez. Teklif verirken de kontrol edilir |
-| Maaş | Oyuncunun maaşı da teklifle birlikte maaş tavanına karşı kontrol edilir |
+| Kural               | Başlangıç değeri                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Havuz büyüklüğü     | Yaz 30 oyuncu, kış 12 oyuncu (lig yöneticisi belirler)                                  |
+| Havuzun içeriği     | Lig üretir. Mevki ve yaş dağılımı dengeli, birkaç yüksek potansiyelli genç dahil        |
+| Açık artırma süresi | 48 saat, tüm oyuncular aynı anda                                                        |
+| Taban fiyat         | MY ve yaşa göre otomatik                                                                |
+| Minimum artış       | Mevcut teklifin %5'i                                                                    |
+| Son dakika koruması | Son 10 dakikada teklif gelirse süre 10 dakika uzar                                      |
+| Bloke               | Teklif anında tutar kullanılabilir bütçeden düşer. Teklifin geçilirse anında geri gelir |
+| Kadro sınırı        | Kadro + kazanılan oyuncular 25'i geçemez. Teklif verirken de kontrol edilir             |
+| Maaş                | Oyuncunun maaşı da teklifle birlikte maaş tavanına karşı kontrol edilir                 |
 
 **Teklif ekranında görünenler:** Oyuncunun görünen özellikleri, yaşı, MY'si, kendi teknik direktörünüzün verdiği potansiyel aralığı, en yüksek teklif ve kalan süre. Teklifi kimin verdiği açık artırma bitene kadar gizli kalır.
 
@@ -154,12 +154,12 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 - **A takım maçlarında yedek:** PAF oyuncusu A takımın maç kadrosuna yazılabilir. O hafta PAF maçında oynayamaz.
 
 | Altyapı seviyesi | Yeni genç / sezon | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
-| --- | --- | --- | --- |
-| 1 | 3 | 52 | %1 |
-| 2 | 4 | 56 | %2 |
-| 3 | 4 | 60 | %3 |
-| 4 | 5 | 63 | %4 |
-| 5 | 6 | 65 | %5 |
+| ---------------- | ----------------- | ------------------- | ---------------------------------- |
+| 1                | 3                 | 52                  | %1                                 |
+| 2                | 4                 | 56                  | %2                                 |
+| 3                | 4                 | 60                  | %3                                 |
+| 4                | 5                 | 63                  | %4                                 |
+| 5                | 6                 | 65                  | %5                                 |
 
 **Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
 
@@ -167,14 +167,14 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 
 Taktik kararı kullanıcıdadır. Teknik direktör kiralanan bir personeldir. Her hocanın 6 özelliği vardır (1–20). Hocalar 2 güçlü ve 1 zayıf yönle üretilir.
 
-| Özellik | Neyi etkiler |
-| --- | --- |
-| Taktik bilgisi | Yeni taktiğe ne kadar hızlı alışıldığı (taktik uyumu) |
-| Hücum antrenmanı | Teknik özelliklerin gelişim hızı (T çarpanı) |
-| Savunma antrenmanı | Müdahale, pozisyon alma ve kaleci gelişimi |
-| Kondisyoner | Fiziksel gelişim, maç arası toparlanma, sakatlık riski |
-| Genç geliştirme | 21 yaş altı oyuncuların gelişim hızı |
-| Oyuncu tanıma | Potansiyel aralığının ne kadar dar göründüğü |
+| Özellik            | Neyi etkiler                                           |
+| ------------------ | ------------------------------------------------------ |
+| Taktik bilgisi     | Yeni taktiğe ne kadar hızlı alışıldığı (taktik uyumu)  |
+| Hücum antrenmanı   | Teknik özelliklerin gelişim hızı (T çarpanı)           |
+| Savunma antrenmanı | Müdahale, pozisyon alma ve kaleci gelişimi             |
+| Kondisyoner        | Fiziksel gelişim, maç arası toparlanma, sakatlık riski |
+| Genç geliştirme    | 21 yaş altı oyuncuların gelişim hızı                   |
+| Oyuncu tanıma      | Potansiyel aralığının ne kadar dar göründüğü           |
 
 **Örnek tipler:** Taktik dehası (taktik bilgisi ve hücum yüksek, genç geliştirme zayıf), Genç dostu (genç geliştirme ve oyuncu tanıma yüksek, taktik bilgisi zayıf), Disiplinci (savunma ve kondisyoner yüksek, hücum zayıf).
 
@@ -186,11 +186,11 @@ Taktik kararı kullanıcıdadır. Teknik direktör kiralanan bir personeldir. He
 
 Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstüne eklenir. Lider ile sonuncu arasındaki yıllık gelir farkı yaklaşık 1,5 katı geçmez.
 
-| Gelir kalemi | Pay (başlangıç) | Nasıl dağılır |
-| --- | --- | --- |
-| Lig ortak geliri | %60 | Her kulübe eşit, sezon başında |
-| Bilet geliri | %25 | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
-| Performans primi | %15 | Galibiyet başına ve sezon sonu sıralamasına göre |
+| Gelir kalemi     | Pay (başlangıç) | Nasıl dağılır                                                           |
+| ---------------- | --------------- | ----------------------------------------------------------------------- |
+| Lig ortak geliri | %60             | Her kulübe eşit, sezon başında                                          |
+| Bilet geliri     | %25             | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
+| Performans primi | %15             | Galibiyet başına ve sezon sonu sıralamasına göre                        |
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
 
@@ -220,12 +220,12 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 
 **Taktiklerin birbirini kesmesi:**
 
-| Taktik | Güçlü olduğu durum | Zayıf kaldığı durum |
-| --- | --- | --- |
-| Yüksek savunma hattı | Rakibi kendi yarı sahasına hapseder | Hızlı forvetlere ve uzun topa karşı |
-| Yoğun pres | Teknikçe zayıf, kısa pasla çıkan rakibe karşı | Kondisyon çabuk biter, 60. dakikadan sonra düşüş |
-| Geniş oyun + orta | Kafa vuruşu iyi forvetle, dar savunan rakibe karşı | Uzun stoperli, hava toplarında güçlü savunmaya karşı |
-| Derin blok + kontra | Hücumcu, yüksek hat oynayan rakibe karşı | Rakip de geride bekleyince gol yolları kapanır |
+| Taktik               | Güçlü olduğu durum                                 | Zayıf kaldığı durum                                  |
+| -------------------- | -------------------------------------------------- | ---------------------------------------------------- |
+| Yüksek savunma hattı | Rakibi kendi yarı sahasına hapseder                | Hızlı forvetlere ve uzun topa karşı                  |
+| Yoğun pres           | Teknikçe zayıf, kısa pasla çıkan rakibe karşı      | Kondisyon çabuk biter, 60. dakikadan sonra düşüş     |
+| Geniş oyun + orta    | Kafa vuruşu iyi forvetle, dar savunan rakibe karşı | Uzun stoperli, hava toplarında güçlü savunmaya karşı |
+| Derin blok + kontra  | Hücumcu, yüksek hat oynayan rakibe karşı           | Rakip de geride bekleyince gol yolları kapanır       |
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.
 
@@ -247,16 +247,16 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 
 **Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı (Claude ya da GPT) kodda tek bir arayüzün arkasında durur, ayarla değiştirilir.
 
-| Özellik | Ne yapar | Öncelik |
-| --- | --- | --- |
-| Grup botu | Maç sonuçları, spiker yorumları, haftanın golü ve transfer bombaları Discord sunucusuna düşer | Yüksek |
-| Basın toplantısı | Maç öncesi sorulara sakin, sert ya da trol cevap seçilir. Moral biraz etkilenir, spiker haberleştirir | Yüksek |
-| Derbiler | Gergin geçen eşleşmeler otomatik derbi olur: daha dolu stadyum, daha fazla kart, spikerden daha fazla laf | Yüksek |
-| Haftanın golü | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar | Orta |
-| Sezon sonu ödül töreni | Altın Top, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer) | Orta |
-| Kulüp müzesi | Kupa dolabı, kulüp efsaneleri, en büyük galibiyet | Düşük |
-| Tahmin ligi | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok | Düşük |
-| 3D gol tekrarı | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır | Son |
+| Özellik                | Ne yapar                                                                                                  | Öncelik |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | ------- |
+| Grup botu              | Maç sonuçları, spiker yorumları, haftanın golü ve transfer bombaları Discord sunucusuna düşer             | Yüksek  |
+| Basın toplantısı       | Maç öncesi sorulara sakin, sert ya da trol cevap seçilir. Moral biraz etkilenir, spiker haberleştirir     | Yüksek  |
+| Derbiler               | Gergin geçen eşleşmeler otomatik derbi olur: daha dolu stadyum, daha fazla kart, spikerden daha fazla laf | Yüksek  |
+| Haftanın golü          | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar                                                    | Orta    |
+| Sezon sonu ödül töreni | Altın Top, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer)                                   | Orta    |
+| Kulüp müzesi           | Kupa dolabı, kulüp efsaneleri, en büyük galibiyet                                                         | Düşük   |
+| Tahmin ligi            | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok                                        | Düşük   |
+| 3D gol tekrarı         | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır                                    | Son     |
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 

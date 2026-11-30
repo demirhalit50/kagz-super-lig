@@ -11,9 +11,7 @@ export type RequestArgs<E extends Endpoint> = (IsEmpty<z.input<E["params"]>> ext
   (IsEmpty<z.input<E["query"]>> extends true
     ? { query?: undefined }
     : { query?: z.input<E["query"]> }) &
-  (IsEmpty<z.input<E["body"]>> extends true
-    ? { body?: undefined }
-    : { body: z.input<E["body"]> });
+  (IsEmpty<z.input<E["body"]>> extends true ? { body?: undefined } : { body: z.input<E["body"]> });
 
 type ArgsTuple<E extends Endpoint> =
   IsEmpty<z.input<E["params"]>> extends true
@@ -23,7 +21,9 @@ type ArgsTuple<E extends Endpoint> =
     : [args: RequestArgs<E>];
 
 export type ApiClient = {
-  [K in keyof Contract]: (...args: ArgsTuple<Contract[K]>) => Promise<z.output<Contract[K]["response"]>>;
+  [K in keyof Contract]: (
+    ...args: ArgsTuple<Contract[K]>
+  ) => Promise<z.output<Contract[K]["response"]>>;
 };
 
 export class ApiRequestError extends Error {
@@ -61,7 +61,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const validate = options.validateResponses ?? true;
   const base = options.baseUrl.replace(/\/$/, "");
 
-  const call = async (ep: Endpoint, args: { params?: object; query?: object; body?: unknown } = {}) => {
+  const call = async (
+    ep: Endpoint,
+    args: { params?: object; query?: object; body?: unknown } = {},
+  ) => {
     let url = base + buildPath(ep.path, args.params as Record<string, unknown>);
     if (args.query) {
       const qs = new URLSearchParams();

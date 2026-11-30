@@ -40,13 +40,13 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 ## Klasör sahipliği
 
-| Klasör | Sahibi | Not |
-| --- | --- | --- |
-| `apps/web` | Halit (frontend) | |
-| `apps/server` | Backend geliştiricisi | |
-| `packages/engine` | Backend geliştiricisi | Saf TypeScript, dış bağımlılık yok |
-| `packages/shared` | Ortak | Değişiklikler **iki tarafın onayıyla**. PR açıklamasında belirtilir, diğer taraf bilgilendirilir |
-| `docs/` | Ortak | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir |
+| Klasör            | Sahibi                | Not                                                                                              |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
+| `apps/web`        | Halit (frontend)      |                                                                                                  |
+| `apps/server`     | Backend geliştiricisi |                                                                                                  |
+| `packages/engine` | Backend geliştiricisi | Saf TypeScript, dış bağımlılık yok                                                               |
+| `packages/shared` | Ortak                 | Değişiklikler **iki tarafın onayıyla**. PR açıklamasında belirtilir, diğer taraf bilgilendirilir |
+| `docs/`           | Ortak                 | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                              |
 
 Başkasının klasöründe değişiklik gerekiyorsa yapılmaz; not edilir ve kullanıcıya söylenir.
 

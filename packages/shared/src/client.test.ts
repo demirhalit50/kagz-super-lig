@@ -18,7 +18,10 @@ describe("createApiClient", () => {
     const api = createApiClient({ baseUrl: "/api/", fetch: fetchMock as typeof fetch });
     const res = await api.health();
     expect(res.status).toBe("ok");
-    expect(fetchMock).toHaveBeenCalledWith("/api/health", expect.objectContaining({ method: "GET" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/health",
+      expect.objectContaining({ method: "GET" }),
+    );
   });
 
   it("şemaya uymayan yanıtı reddeder", async () => {

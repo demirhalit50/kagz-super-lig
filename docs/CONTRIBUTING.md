@@ -2,11 +2,11 @@
 
 ## Branch adlandırma
 
-| Önek | Ne için | Örnek |
-| --- | --- | --- |
-| `feat/` | Yeni özellik | `feat/web-squad-screen` |
-| `fix/` | Hata düzeltme | `fix/engine-offside-zone` |
-| `chore/` | Araç, bağımlılık, yapılandırma, belge | `chore/ci-cache` |
+| Önek     | Ne için                               | Örnek                     |
+| -------- | ------------------------------------- | ------------------------- |
+| `feat/`  | Yeni özellik                          | `feat/web-squad-screen`   |
+| `fix/`   | Hata düzeltme                         | `fix/engine-offside-zone` |
+| `chore/` | Araç, bağımlılık, yapılandırma, belge | `chore/ci-cache`          |
 
 Branch adı kısa ve kebab-case olur. Mümkünse alanı içerir (`web`, `server`, `engine`, `shared`).
 

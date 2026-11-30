@@ -23,7 +23,12 @@ export const MENTAL_ATTRIBUTES = [
 
 export const PHYSICAL_ATTRIBUTES = ["pace", "stamina", "strength", "agility"] as const;
 
-export const GOALKEEPING_ATTRIBUTES = ["reflexes", "gkPositioning", "handling", "rushingOut"] as const;
+export const GOALKEEPING_ATTRIBUTES = [
+  "reflexes",
+  "gkPositioning",
+  "handling",
+  "rushingOut",
+] as const;
 
 export const ALL_ATTRIBUTES = [
   ...TECHNICAL_ATTRIBUTES,

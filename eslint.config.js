@@ -68,9 +68,17 @@ export default tseslint.config(
           message: "Motorda Date kullanılamaz: maç saatini kullan.",
         },
       ],
-      "no-restricted-imports": [
+      "@typescript-eslint/no-restricted-imports": [
         "error",
         {
+          paths: [
+            {
+              name: "@kagz/shared",
+              message: "Motorun çalışma zamanı bağımlılığı yok: shared'dan yalnızca `import type`.",
+              allowTypeImports: true,
+            },
+            { name: "zod", message: "Motorun dış bağımlılığı yok." },
+          ],
           patterns: [
             {
               group: ["node:*", "fs", "crypto", "path", "os", "@kagz/server*", "@kagz/web*"],
@@ -84,7 +92,26 @@ export default tseslint.config(
   {
     // CLI ve testler Node API kullanabilir ama yine Math.random kullanamaz.
     files: ["packages/engine/src/cli/**/*.ts", "packages/engine/src/**/*.test.ts"],
-    rules: { "no-restricted-imports": "off" },
+    rules: { "@typescript-eslint/no-restricted-imports": "off" },
+  },
+  {
+    // Web, motoru yalnızca mock veri üretmek için kullanabilir.
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/mocks/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@kagz/engine",
+              message: "Web motoru yalnızca src/mocks içinde kullanır; veriyi API'den al.",
+              allowTypeImports: true,
+            },
+          ],
+        },
+      ],
+    },
   },
   prettier,
 );

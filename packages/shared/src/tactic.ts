@@ -99,10 +99,7 @@ export const TacticSchema = z
       .array(LineupSlotSchema)
       .length(11)
       .refine((l) => new Set(l.map((s) => s.slot)).size === 11, "Her yuva bir kez kullanılmalı")
-      .refine(
-        (l) => new Set(l.map((s) => s.playerId)).size === 11,
-        "Bir oyuncu iki yuvada olamaz",
-      ),
+      .refine((l) => new Set(l.map((s) => s.playerId)).size === 11, "Bir oyuncu iki yuvada olamaz"),
     bench: z.array(IdSchema).max(7),
     instructions: TeamInstructionsSchema,
     /** Senaryo taktikleri (Faz 1'de motor kullanacak). */
