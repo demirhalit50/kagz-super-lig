@@ -258,3 +258,60 @@ export const useClubFinance = (clubId: string | undefined) =>
     queryFn: () => api.getClubFinance({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Tüm kulüplerin hocaları (herkese açık bilgi). */
+export const useCoaches = () =>
+  useQuery({ queryKey: ["coaches"], queryFn: () => api.listCoaches() });
+
+/** Kendi kulübünün hocası ve sözleşmesi. */
+export const useClubCoach = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["coach", clubId],
+    queryFn: () => api.getClubCoach({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Hocayı kov; tazminat bütçeden düşer. */
+export function useFireCoach() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clubId: string) => api.fireCoach({ params: { clubId } }),
+    onSuccess: (club) => qc.setQueryData(["coach", club.clubId], club),
+    onSettled: () => {
+      for (const key of [["coaches"], ["finance"], ["finances"], COACH_AUCTION_KEY, AUCTION_KEY]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}
+
+const COACH_AUCTION_KEY = ["auction", "coaches"];
+
+/** Hoca havuzu; dönem açıkken 5 sn'de bir yenilenir. */
+export const useCoachAuction = () =>
+  useQuery({
+    queryKey: COACH_AUCTION_KEY,
+    queryFn: () => api.getCoachAuction(),
+    refetchInterval: (q) => (q.state.data?.auction?.status === "open" ? 5_000 : false),
+  });
+
+/** Hocaya teklif; bloke oyuncu açık artırmasıyla ortak olduğundan o da yenilenir. */
+export function usePlaceCoachBid() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { lotId: string; amount: number }) =>
+      api.placeCoachBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
+    onSuccess: ({ lot, finance }) => {
+      qc.setQueryData(
+        COACH_AUCTION_KEY,
+        (old: Awaited<ReturnType<typeof api.getCoachAuction>> | undefined) =>
+          old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
+      );
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["finance"] });
+      void qc.invalidateQueries({ queryKey: AUCTION_KEY, exact: true });
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: COACH_AUCTION_KEY }),
+  });
+}

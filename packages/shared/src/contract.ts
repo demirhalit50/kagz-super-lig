@@ -10,6 +10,12 @@ import {
 import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
+import {
+  ClubCoachSchema,
+  CoachAuctionStateSchema,
+  CoachPublicSchema,
+  PlaceCoachBidResponseSchema,
+} from "./coach";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import { ClubFinanceDetailSchema, ClubFinanceSummarySchema } from "./finance";
 import {
@@ -220,6 +226,47 @@ export const contract = {
     params: z.object({ lotId: IdSchema }).strict(),
     body: PlaceBidBodySchema,
     response: PlaceBidResponseSchema,
+    access: "user",
+  }),
+
+  // --- Teknik direktör ---
+  /** Tüm kulüplerin hocaları (herkese açık bilgi; maaş ve sözleşme yok). */
+  listCoaches: endpoint({
+    method: "GET",
+    path: "/coaches",
+    response: z.array(CoachPublicSchema),
+    access: "user",
+  }),
+  /** Kulübün hocası ve sözleşmesi; yalnızca kulübün sahibi, aksi 403. */
+  getClubCoach: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/coach",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubCoachSchema,
+    access: "user",
+  }),
+  /** Hocayı kov (tazminat: kalan maaşın yarısı). 403 sahibi değil; 409 `FIRE_COACH_ERROR_CODES`. */
+  fireCoach: endpoint({
+    method: "DELETE",
+    path: "/clubs/:clubId/coach",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubCoachSchema,
+    access: "user",
+  }),
+  /** Hoca havuzu (oyuncu açık artırmasıyla aynı dönem ve kurallar). */
+  getCoachAuction: endpoint({
+    method: "GET",
+    path: "/auction/coaches",
+    response: CoachAuctionStateSchema,
+    access: "user",
+  }),
+  /** Hocaya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
+  placeCoachBid: endpoint({
+    method: "POST",
+    path: "/auction/coaches/:lotId/bids",
+    params: z.object({ lotId: IdSchema }).strict(),
+    body: PlaceBidBodySchema,
+    response: PlaceCoachBidResponseSchema,
     access: "user",
   }),
 
