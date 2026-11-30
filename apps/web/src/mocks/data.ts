@@ -177,6 +177,21 @@ export const fixtures: Fixture[] = generateDoubleRoundRobin(clubs.map((c) => c.i
   };
 });
 
+/**
+ * Canlı yayını denemek için: kendi kulübünün ilk oynanmamış maçı "canlı" ve sayfa açılmadan
+ * 1 dakika önce başlamış sayılır (ortak saat bu andan hesaplanır). Bkz. `mocks/live.ts`.
+ */
+export const LIVE_FIXTURE_ID = (() => {
+  const f = fixtures.find(
+    (x) =>
+      x.status === "scheduled" &&
+      (x.homeClubId === mockUser.clubId || x.awayClubId === mockUser.clubId),
+  )!;
+  f.status = "live";
+  f.scheduledAt = new Date(Date.now() - 60_000).toISOString();
+  return f.id;
+})();
+
 function engineTeam(clubId: string): EngineTeam {
   const players = playersByClub.get(clubId)!;
   return {

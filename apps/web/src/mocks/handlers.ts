@@ -22,6 +22,7 @@ import {
   mockUser,
   playersByClub,
 } from "./data";
+import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
  * MSW mock API. Yollar ve şemalar @kagz/shared sözleşmesinden gelir.
@@ -158,6 +159,7 @@ export function resetMockSession() {
   invites.clear();
   tactics.clear();
   seedAudit();
+  resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -311,6 +313,8 @@ export const handlers = [
   }),
   handle(contract.getMatchReplay, ({ params }) => {
     const f = fixtures.find((x) => x.id === params.fixtureId);
+    if (f?.status === "live")
+      return error(409, "match_live", "Maç canlı yayında; tekrar bitince açılır");
     if (!f || f.status !== "played") return error(404, "not_found", "Maç tekrarı yok");
     return matchReplay(f);
   }),
@@ -363,4 +367,6 @@ export const handlers = [
     writeAudit(session.user(), "matchday.run", jobId);
     return { jobId };
   }),
+
+  ...liveHandlers(() => session.user()),
 ];

@@ -7,14 +7,11 @@ import {
   type Side,
 } from "@kagz/shared";
 
-/** 90 dakikalık maçın 1x hızda kaç gerçek dakikada oynatılacağı (GAME_DESIGN > Maç izleme kuralları). */
-export const MATCH_WATCH_MINUTES = 30;
-/** 1x hızda gerçek saniye başına oynatılan maç saniyesi: 90 dk / 30 dk = 3. */
-export const BASE_PLAYBACK_RATE = 90 / MATCH_WATCH_MINUTES;
+// Süre ve gol duraklaması canlı yayınla ortak; tek kaynak shared (GAME_DESIGN > Maç izleme kuralları).
+export { BASE_PLAYBACK_RATE, GOAL_PAUSE_MS, MATCH_WATCH_MINUTES } from "@kagz/shared";
+
 export const SPEEDS = [1, 2] as const;
 export type Speed = (typeof SPEEDS)[number];
-/** Gol anında oynatmanın duraklayacağı gerçek süre (ms). */
-export const GOAL_PAUSE_MS = 2000;
 
 /** Catmull-Rom eğrisi: p1 ile p2 arasında, p0 ve p3'ü komşu olarak kullanır. Örnek noktalardan geçer. */
 function catmullRom(p0: number, p1: number, p2: number, p3: number, f: number): number {
