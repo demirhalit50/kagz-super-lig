@@ -50,6 +50,7 @@ import { liveHandlers, resetLiveRooms } from "./live";
 const API = "/api";
 const tactics = new Map<string, SavedTactic>();
 const trainings = new Map<string, ClubTraining>();
+const youthTrainings = new Map<string, ClubTraining>();
 /** Sunucudaki `settings/defaults.ts`ten bir seçki (açıklamalar oradan). */
 function defaultSettings(): Setting[] {
   const d = (key: string, value: unknown, description: string): Setting => ({
@@ -197,6 +198,7 @@ export function resetMockSession() {
   invites.clear();
   tactics.clear();
   trainings.clear();
+  youthTrainings.clear();
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
@@ -432,6 +434,33 @@ export const handlers = [
       updatedAt: new Date().toISOString(),
     };
     trainings.set(saved.clubId, saved);
+    return saved;
+  }),
+  // PAF antrenmanı: A takımınkiyle aynı kurallar, ayrı odak.
+  handle(contract.getYouthTraining, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün PAF antrenmanını görebilirsin");
+    }
+    return (
+      youthTrainings.get(params.clubId!) ?? {
+        clubId: params.clubId!,
+        focus: "balanced" as const,
+        updatedAt: null,
+      }
+    );
+  }),
+  handle(contract.saveYouthTraining, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün PAF antrenmanını değiştirebilirsin");
+    }
+    const parsed = contract.saveYouthTraining.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz antrenman odağı");
+    const saved: ClubTraining = {
+      clubId: params.clubId!,
+      focus: parsed.data.focus,
+      updatedAt: new Date().toISOString(),
+    };
+    youthTrainings.set(saved.clubId, saved);
     return saved;
   }),
   handle(contract.getTactic, ({ params }) => {

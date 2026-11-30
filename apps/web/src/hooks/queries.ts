@@ -197,20 +197,28 @@ export const useUpdateClub = () =>
     [["club"], ["clubs"]],
   );
 
-export const useTraining = (clubId: string | undefined) =>
+/** A takım ya da PAF antrenmanı. */
+export type TrainingSquad = "first" | "youth";
+
+export const useTraining = (clubId: string | undefined, squad: TrainingSquad = "first") =>
   useQuery({
-    queryKey: ["training", clubId],
-    queryFn: () => api.getTraining({ params: { clubId: clubId! } }),
+    queryKey: ["training", clubId, squad],
+    queryFn: () =>
+      squad === "youth"
+        ? api.getYouthTraining({ params: { clubId: clubId! } })
+        : api.getTraining({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
 
 /** Antrenman odağını kaydeder ve önbelleği hemen günceller. */
-export function useSaveTraining(clubId: string | undefined) {
+export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad = "first") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (focus: TrainingFocus) =>
-      api.saveTraining({ params: { clubId: clubId! }, body: { focus } }),
-    onSuccess: (saved) => qc.setQueryData(["training", clubId], saved),
+      squad === "youth"
+        ? api.saveYouthTraining({ params: { clubId: clubId! }, body: { focus } })
+        : api.saveTraining({ params: { clubId: clubId! }, body: { focus } }),
+    onSuccess: (saved) => qc.setQueryData(["training", clubId, squad], saved),
   });
 }
 

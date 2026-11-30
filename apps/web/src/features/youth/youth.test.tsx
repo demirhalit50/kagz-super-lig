@@ -125,6 +125,18 @@ describe("PAF uçları (mock)", () => {
     await expect(save(stays.player.id, "pool")).rejects.toMatchObject({ code: "not_aging_out" });
   });
 
+  it("PAF'ın antrenman odağı A takımdan ayrı; yalnızca sahibi", async () => {
+    const p = { params: { clubId: ownId } };
+    expect((await api.getYouthTraining(p)).focus).toBe("balanced");
+    const saved = await api.saveYouthTraining({ ...p, body: { focus: "physical" } });
+    expect(saved.focus).toBe("physical");
+    expect((await api.getYouthTraining(p)).focus).toBe("physical");
+    expect((await api.getTraining(p)).focus).toBe("balanced");
+    await expect(
+      api.saveYouthTraining({ params: { clubId: "club-2" }, body: { focus: "mental" } }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
   it("PAF ligi: tüm kulüpler tabloda; son hafta golcüleri skorla tutarlı", async () => {
     const league = await api.getYouthLeague();
     expect(league.rows).toHaveLength((await api.listClubs()).length);
