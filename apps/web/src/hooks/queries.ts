@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { AdminClubChanges, AdminPlayerChanges } from "@kagz/shared";
+import type { AdminClubChanges, AdminPlayerChanges, TrainingFocus } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
@@ -196,3 +196,20 @@ export const useUpdateClub = () =>
       }),
     [["club"], ["clubs"]],
   );
+
+export const useTraining = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["training", clubId],
+    queryFn: () => api.getTraining({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Antrenman odağını kaydeder ve önbelleği hemen günceller. */
+export function useSaveTraining(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (focus: TrainingFocus) =>
+      api.saveTraining({ params: { clubId: clubId! }, body: { focus } }),
+    onSuccess: (saved) => qc.setQueryData(["training", clubId], saved),
+  });
+}

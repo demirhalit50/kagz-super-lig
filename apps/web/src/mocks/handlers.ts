@@ -1,6 +1,7 @@
 import {
   AUDIT_PAGE_SIZE,
   type AuditEntry,
+  type ClubTraining,
   computeStandings,
   contract,
   type Endpoint,
@@ -35,6 +36,7 @@ import { liveHandlers, resetLiveRooms } from "./live";
 
 const API = "/api";
 const tactics = new Map<string, SavedTactic>();
+const trainings = new Map<string, ClubTraining>();
 /** Sunucudaki `settings/defaults.ts`ten bir seçki (açıklamalar oradan). */
 function defaultSettings(): Setting[] {
   const d = (key: string, value: unknown, description: string): Setting => ({
@@ -181,6 +183,7 @@ export function resetMockSession() {
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   invites.clear();
   tactics.clear();
+  trainings.clear();
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
@@ -296,6 +299,33 @@ export const handlers = [
     const club = clubs.find((c) => c.id === params.clubId);
     if (!club) return error(404, "not_found", "Kulüp bulunamadı");
     return { club, players: playersByClub.get(club.id) ?? [] };
+  }),
+  // Antrenman odağı: taktik gibi yalnızca kulübün sahibine açık.
+  handle(contract.getTraining, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün antrenmanını görebilirsin");
+    }
+    return (
+      trainings.get(params.clubId!) ?? {
+        clubId: params.clubId!,
+        focus: "balanced" as const,
+        updatedAt: null,
+      }
+    );
+  }),
+  handle(contract.saveTraining, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün antrenmanını değiştirebilirsin");
+    }
+    const parsed = contract.saveTraining.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz antrenman odağı");
+    const saved: ClubTraining = {
+      clubId: params.clubId!,
+      focus: parsed.data.focus,
+      updatedAt: new Date().toISOString(),
+    };
+    trainings.set(saved.clubId, saved);
+    return saved;
   }),
   handle(contract.getTactic, ({ params }) => {
     // Sunucudaki gibi: taktik yalnızca kulübün sahibine görünür (rakibin ilk 11'i gizli).
