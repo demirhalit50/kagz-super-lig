@@ -1,4 +1,11 @@
-import type { Role, Side, TeamInstructions } from "@kagz/shared";
+import type { Attributes, Role, Side, TeamInstructions } from "@kagz/shared";
+import {
+  drainPerMinute,
+  effectiveAttributes,
+  formLevel,
+  startingCondition,
+  tiredness,
+} from "./condition";
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill } from "./modifiers";
@@ -20,11 +27,23 @@ export interface TeamState {
   roles: Role[];
   bias: RoleBias[];
   ins: TeamInstructions;
+  /** O anki etkin özellikler (görünen özellikler + günün formu, yorgunluk düşülmüş). */
+  attrs: Attributes[];
+  /** O anki kondisyon (0–100). */
+  condition: number[];
+  /** Dakika başına kondisyon kaybı (maç boyunca sabit). */
+  drain: number[];
+  /** Günün formu (−2…+2). */
+  form: number[];
+  /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
+  tired: number[];
+  /** Maç içi moral (−1…+1). */
+  morale: number;
   /** Hücumda, top bu bölgedeyken (iç bölge indeksi) her yuvanın topu alma ağırlığı. */
   attackWeights: number[][];
   /** Savunmada, top (kendi bakışından) bu bölgedeyken her yuvanın topa müdahale ağırlığı. */
   defendWeights: number[][];
-  /** Savunmada, bölgeye göre müdahale edecek oyuncuların ortalama pozisyon alması. */
+  /** Savunmada, bölgeye göre müdahale edecek oyuncuların ortalama pozisyon alması (dakikada bir güncellenir). */
   defPositioning: number[];
   /** Savunmada, bölgeye göre hava gücü. */
   defAerial: number[];
@@ -91,13 +110,22 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
   }
   for (let i = 0; i < 11; i++) if (!players[i]) throw new Error(`Boş dizilim yuvası: ${i}`);
 
+  const ins = team.tactic.instructions;
+  const condition = players.map(startingCondition);
+  const form = players.map(formLevel);
   const state: TeamState = {
     side,
     slots,
     players,
     roles,
     bias: roles.map((r) => ROLE_BIAS[r]),
-    ins: team.tactic.instructions,
+    ins,
+    attrs: [],
+    condition,
+    drain: players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing)),
+    form,
+    tired: [],
+    morale: 0,
     attackWeights: [],
     defendWeights: [],
     defPositioning: [],
@@ -106,9 +134,7 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     aerialTargets: [],
   };
 
-  const positioning = players.map((p) => p.attributes.mental.positioning);
-  const aerial = players.map((p) => aerialSkill(p.attributes));
-
+  // Yerleşime bağlı ağırlıklar maç boyunca sabittir.
   for (const band of BANDS) {
     for (const lane of LANES) {
       const zone: Zone = { band, lane };
@@ -130,20 +156,47 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
       }
       state.attackWeights[zoneKey(zone)] = attack;
       state.defendWeights[zoneKey(zone)] = defend;
-      state.defPositioning[zoneKey(zone)] = weightedAverage(defend, positioning);
-      state.defAerial[zoneKey(zone)] = weightedAverage(defend, aerial);
-      state.attackAerial[zoneKey(zone)] = weightedAverage(
-        attack.map((w, i) => w * state.bias[i]!.aerial),
-        aerial,
-      );
     }
+  }
+  if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
+  refreshTeam(state);
+  return state;
+}
+
+/**
+ * Etkin özellikleri ve onlara bağlı toplamları (pozisyon alma, hava gücü) günceller. Yalnızca
+ * yorgunluğu değişen oyuncular yeniden hesaplanır; kondisyon eşiğin üstündeyken bir şey değişmez.
+ */
+export function refreshTeam(state: TeamState): void {
+  let changed = false;
+  for (let i = 0; i < state.players.length; i++) {
+    const tired = tiredness(state.condition[i]!);
+    if (state.attrs[i] && state.tired[i] === tired) continue;
+    state.attrs[i] = effectiveAttributes(
+      state.players[i]!.attributes,
+      state.form[i]!,
+      state.condition[i]!,
+    );
+    state.tired[i] = tired;
+    changed = true;
+  }
+  if (!changed) return;
+  const positioning = state.attrs.map((a) => a.mental.positioning);
+  const aerial = state.attrs.map(aerialSkill);
+  for (let k = 0; k < ZONE_COUNT; k++) {
+    const attack = state.attackWeights[k]!;
+    const defend = state.defendWeights[k]!;
+    state.defPositioning[k] = weightedAverage(defend, positioning);
+    state.defAerial[k] = weightedAverage(defend, aerial);
+    state.attackAerial[k] = weightedAverage(
+      attack.map((w, i) => w * state.bias[i]!.aerial),
+      aerial,
+    );
   }
   const box = state.attackWeights[zoneKey({ band: 4, lane: 1 })]!;
   state.aerialTargets = box.map((w, i) =>
     i === 0 ? 0 : w * Math.max(1, aerial[i]! - 4) * state.bias[i]!.aerial,
   );
-  if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
-  return state;
 }
 
 /** Ağırlıklı yuva seçimi; `exclude` yuvası seçilmez. Tek bir `rng.next()` tüketir. */

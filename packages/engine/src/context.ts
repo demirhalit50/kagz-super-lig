@@ -1,6 +1,7 @@
-import type { MatchEventType, MatchStats, Score, Side } from "@kagz/shared";
+import type { ConditionSample, MatchEventType, MatchStats, Score, Side } from "@kagz/shared";
+import { moraleDecay } from "./condition";
 import { MODEL } from "./model";
-import type { ChanceQuality } from "./modifiers";
+import { scale, type ChanceQuality } from "./modifiers";
 import { toAbs, type Keyframe } from "./positions";
 import { Rng } from "./rng";
 import type { TeamState } from "./team";
@@ -32,6 +33,10 @@ export interface MatchContext {
   /** Saatin geçemeyeceği sınır: ilk yarıda devre arası, sonra maç sonu. */
   limit: number;
   t: number;
+  /** Oyuncu durumunun en son güncellendiği maç dakikası. */
+  minute: number;
+  /** Dakika başına 11+11 oyuncunun kondisyonu (maç ekranının kondisyon çubukları). */
+  condition: ConditionSample[];
   /** Topa sahip takım ve topu taşıyan yuva. */
   pos: Side;
   holder: number;
@@ -61,6 +66,8 @@ export function createContext(
     end: cfg.matchLengthSeconds,
     limit: cfg.matchLengthSeconds / 2,
     t: 0,
+    minute: 0,
+    condition: [],
     pos: "home",
     holder: 0,
     zone: { band: 2, lane: 1 },
@@ -84,12 +91,43 @@ export const attacking = (c: MatchContext): TeamState => c.teams[c.pos];
 export const defending = (c: MatchContext): TeamState => c.teams[other(c.pos)];
 
 /**
- * Ev sahibi avantajı, topa sahip takımın başarı oranlarına çarpan olarak: ev sahibi hücumda
- * (1 + 4·avantaj), deplasman hücumda (1 − 4·avantaj). Avantaj 0 ise etkisiz.
+ * Topa sahip takımın başarı oranlarına gelen ortak çarpan:
+ * - ev sahibi avantajı: ev sahibi hücumda (1 + 4·avantaj), deplasman hücumda (1 − 4·avantaj);
+ * - maç içi moral farkı (küçük).
+ * Avantaj ve moral farkı 0 ise etkisiz.
  */
-export function homeOdds(c: MatchContext): number {
+export function successOdds(c: MatchContext): number {
   const edge = c.pos === "home" ? c.cfg.homeAdvantage : -c.cfg.homeAdvantage;
-  return 1 + MODEL.homeOdds * edge;
+  const morale = c.teams[c.pos].morale - c.teams[other(c.pos)].morale;
+  return (1 + MODEL.homeOdds * edge) * scale(morale, MODEL.morale.effect);
+}
+
+/** Dakika başına kondisyon örneği (yuva sırasında, tamsayı). */
+export function recordCondition(c: MatchContext): void {
+  c.condition.push({
+    minute: c.minute,
+    home: c.teams.home.condition.map((v) => Math.round(v)),
+    away: c.teams.away.condition.map((v) => Math.round(v)),
+  });
+}
+
+/**
+ * Saat ilerledikçe geçen her maç dakikası için oyuncu durumunu günceller: kondisyon düşer, moral
+ * dengeye döner, etkin özellikler yeniden hesaplanır ve kondisyon örneği yazılır.
+ */
+export function tickMinutes(c: MatchContext, refresh: (team: TeamState) => void): void {
+  const now = Math.floor(c.t / 60);
+  while (c.minute < now) {
+    c.minute++;
+    for (const team of [c.teams.home, c.teams.away]) {
+      for (let i = 0; i < team.condition.length; i++) {
+        team.condition[i] = Math.max(MODEL.condition.floor, team.condition[i]! - team.drain[i]!);
+      }
+      team.morale = moraleDecay(team.morale);
+      refresh(team);
+    }
+    recordCondition(c);
+  }
 }
 
 /** Topun şu anki konumunu kaydeder; nokta verilmezse bölge içinde görsel bir nokta seçilir. */

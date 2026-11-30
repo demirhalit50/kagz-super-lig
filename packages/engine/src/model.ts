@@ -171,6 +171,46 @@ export const MODEL = {
   /** Ev sahibi avantajı: `homeAdvantage` × bu sayı, başarı oranlarına çarpan olarak eklenir. */
   homeOdds: 4,
 
+  /**
+   * Maç içi kondisyon (GAME_DESIGN › Maç içi dinamikler, Oyuncu durumu). Kondisyon 0–100.
+   * TODO(design): GAME_DESIGN yalnızca yönü veriyor (yaşla ve presle hızlanır, yoğun preste
+   * 60. dakikadan sonra düşüş); sayılar geçici.
+   */
+  condition: {
+    /** Ortalama bir saha oyuncusunun dengeli preste dakika başına kaybı (90 dakikada ~32). */
+    drainPerMinute: 0.36,
+    keeperDrainPerMinute: 0.1,
+    /** Kondisyon özelliği 10'dan her puan iyi olunca kayıp oranı 1 / (1 + k) ile çarpılır. */
+    stamina: 0.06,
+    /** Bu yaştan sonra her yıl kayıp %2,5 artar. */
+    ageFrom: 29,
+    agePerYear: 0.025,
+    /** Pres talimatı dengeden her puan yoğun olunca kayıp (1 + k) ile çarpılır. */
+    pressing: 0.12,
+    floor: 20,
+    /** Bu kondisyonun altında özellikler düşmeye başlar; 0'da fiziksel %35, diğerleri %15 düşük. */
+    threshold: 75,
+    physicalLoss: 0.35,
+    otherLoss: 0.15,
+  },
+
+  /** Günün formu: seviye başına (−2…+2) tüm özelliklere eklenen puan (GAME_DESIGN › Oyuncu durumu). */
+  form: { perLevel: 0.5 },
+
+  /**
+   * Maç içi moral: gol atınca yükselir, yiyince düşer, zamanla dengeye döner. Takımlar arası moral
+   * farkı başarı oranlarını küçük bir çarpanla etkiler.
+   * TODO(design): sayılar geçici.
+   */
+  morale: {
+    goalFor: 0.1,
+    goalAgainst: 0.15,
+    /** Dakika başına dengeye dönüş oranı. */
+    decayPerMinute: 0.02,
+    max: 1,
+    effect: 0.06,
+  },
+
   /** Aksiyon süreleri (saniye). */
   duration: {
     action: [2.5, 5] as readonly [number, number],

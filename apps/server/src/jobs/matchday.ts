@@ -89,6 +89,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
         lineups: result.lineups,
         engineInput: { home, away, config, seed: fixture.seed },
         positions: result.frames,
+        condition: result.condition,
+        engineVersion: result.meta.engineVersion,
       });
       for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
         await tx.insert(matchEvents).values(
