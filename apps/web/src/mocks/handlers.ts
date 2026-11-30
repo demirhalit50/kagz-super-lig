@@ -27,8 +27,17 @@ import {
   resetPlayers,
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
-import { auctionState, financeOf, placeBid, resetAuction, scheduleRival } from "./auction";
-import { financeDetail, financeSummary } from "./economy";
+import {
+  auctionState,
+  coachAuctionState,
+  financeOf,
+  placeBid,
+  placeCoachBid,
+  resetAuction,
+  scheduleRival,
+} from "./auction";
+import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -190,6 +199,7 @@ export function resetMockSession() {
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
+  resetExtraTransactions();
   resetAuction();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
@@ -329,6 +339,35 @@ export const handlers = [
     const r = placeBid(clubId, params.lotId!, parsed.data.amount);
     if (!r.ok) return error(r.status, r.code, r.message, r.details);
     scheduleRival(r.lot.id);
+    return { lot: r.lot, finance: r.finance };
+  }),
+  // Teknik direktör: hocalar herkese açık; maaş, sözleşme ve kovma yalnızca sahibine.
+  handle(contract.listCoaches, () => coachesPublic()),
+  handle(contract.getClubCoach, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Sözleşmeyi yalnızca kulübün sahibi görür");
+    }
+    return clubCoach(params.clubId!);
+  }),
+  handle(contract.fireCoach, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi hocanı kovabilirsin");
+    }
+    const r = fireCoach(params.clubId!, financeOf(params.clubId!).available);
+    return r.ok ? r.club : error(409, r.code, r.message);
+  }),
+  handle(contract.getCoachAuction, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return coachAuctionState(user.clubId);
+  }),
+  handle(contract.placeCoachBid, ({ params, body }) => {
+    const clubId = session.user()?.clubId;
+    if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
+    const parsed = contract.placeCoachBid.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
+    const r = placeCoachBid(clubId, params.lotId!, parsed.data.amount);
+    if (!r.ok) return error(r.status, r.code, r.message, r.details);
     return { lot: r.lot, finance: r.finance };
   }),
   // Antrenman odağı: taktik gibi yalnızca kulübün sahibine açık.

@@ -10,9 +10,19 @@ import {
   type Auction,
   type AuctionFinance,
   type AuctionState,
+  type CoachAuctionState,
+  type CoachLot,
   type Lot,
   type PlayerPublic,
 } from "@kagz/shared";
+import {
+  checkCoachBid,
+  coachBlocked,
+  coachLots,
+  coachLotsEnd,
+  replaceCost,
+  resetCoaches,
+} from "./coach";
 import { clubs, playersByClub } from "./data";
 import {
   budgetOf,
@@ -94,6 +104,7 @@ export function resetAuction(now = Date.now()) {
     status: "open",
   };
   lots = buildPool();
+  resetCoaches(Date.parse(auction.endsAt));
 }
 resetAuction();
 
@@ -116,7 +127,7 @@ function viewLot(l: LotState, clubId: string | null, now: number): Lot {
 
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
   const mine = lots.filter((l) => l.leaderClubId === clubId && lotStatus(l, now) === "open");
-  const blocked = mine.reduce((s, l) => s + l.highest!, 0);
+  const blocked = mine.reduce((s, l) => s + l.highest!, 0) + coachBlocked(clubId, now);
   const wageTotal = squadWages(clubId);
   const budget = budgetOf(clubId);
   return {
@@ -210,4 +221,37 @@ export function scheduleRival(lotId: string) {
 export function setLotEndsAt(lotId: string, at: number) {
   const l = lots.find((x) => x.base.id === lotId);
   if (l) l.endsAt = at;
+}
+
+/** Hoca havuzu: oyuncu açık artırmasıyla aynı dönem; bloke ortak. */
+export function coachAuctionState(clubId: string | null, now = Date.now()): CoachAuctionState {
+  const end = Math.max(coachLotsEnd(), ...lots.map((l) => l.endsAt));
+  return {
+    auction: { ...auction, status: now >= end ? "closed" : auction.status },
+    lots: coachLots(clubId, now),
+    finance: clubId ? financeOf(clubId, now) : null,
+    replaceCost: clubId ? replaceCost(clubId) : null,
+    serverTime: new Date(now).toISOString(),
+  };
+}
+
+export type CoachBidOutcome =
+  | { ok: true; lot: CoachLot; finance: AuctionFinance }
+  | { ok: false; status: 404 | 409; code: string; message: string; details?: unknown };
+
+/**
+ * Hocaya teklif. Kazanılırsa eski hoca kovulacağı için tazminatı da kullanılabilir paradan
+ * ayrılmış sayılır. Kadro ve oyuncu maaş tavanı kontrolü yoktur (TODO(design)).
+ */
+export function placeCoachBid(
+  clubId: string,
+  lotId: string,
+  amount: number,
+  now = Date.now(),
+): CoachBidOutcome {
+  const available = financeOf(clubId, now).available - (replaceCost(clubId) ?? 0);
+  const r = checkCoachBid(clubId, lotId, amount, available, now);
+  if (!r.ok) return r;
+  const lot = r.apply();
+  return { ok: true, lot, finance: financeOf(clubId, now) };
 }

@@ -1,5 +1,5 @@
 import { ROLE_LABELS, TRAINING_FOCUS_LABELS, type PlayerPublic } from "@kagz/shared";
-import { ChevronRight, Dumbbell, Wallet } from "lucide-react";
+import { ChevronRight, ClipboardList, Dumbbell, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -13,7 +13,15 @@ import {
   type SquadGroups,
 } from "@/features/squad/squad-groups";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
-import { useClub, useClubFinance, useClubs, useMe, useTactic, useTraining } from "@/hooks/queries";
+import {
+  useClub,
+  useClubCoach,
+  useClubFinance,
+  useClubs,
+  useMe,
+  useTactic,
+  useTraining,
+} from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -89,8 +97,9 @@ export function ClubPage() {
 
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
           {isOwn && (
-            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+            <div className="mb-4 grid gap-2 sm:grid-cols-3">
               <TrainingLink clubId={clubId} />
+              <CoachLink clubId={clubId} />
               <FinanceLink clubId={clubId} />
             </div>
           )}
@@ -226,6 +235,25 @@ function FinanceLink({ clubId }: { clubId: string }) {
             {formatMoney(finance.data.available)}
           </span>
         )}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Kendi kulübünde teknik direktöre kısa yol. */
+function CoachLink({ clubId }: { clubId: string }) {
+  const coach = useClubCoach(clubId);
+  const c = coach.data?.coach;
+  return (
+    <Link
+      to="/coach"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <ClipboardList className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        Teknik direktör
+        {coach.data && <span className="ml-2 font-semibold">{c ? c.lastName : "Yok"}</span>}
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>

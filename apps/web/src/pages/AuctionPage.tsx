@@ -1,4 +1,4 @@
-import { AUCTION_KIND_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
+import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -133,6 +133,9 @@ export function AuctionPage() {
             <LotCard
               key={lot.id}
               lot={lot}
+              name={`${lot.player.firstName} ${lot.player.lastName}`}
+              subtitle={`${POSITION_LABELS[lot.player.position]} · ${lot.player.age} yaş · PO ${lot.player.potentialRange.min}–${lot.player.potentialRange.max}`}
+              rating={{ value: lot.player.currentAbility, label: "MY" }}
               now={now}
               auctionEndsAt={endsAt}
               outbid={myBids.has(lot.id)}
@@ -149,14 +152,22 @@ export function AuctionPage() {
         <>
           {/* Sabit teklif çubuğu listenin son kartını örtmesin. */}
           <div aria-hidden className="h-44" />
-          <BidBar lot={selected} onBid={(id) => setMyBids((s) => new Set(s).add(id))} />
+          <BidBar
+            lot={
+              selected && {
+                ...selected,
+                name: `${selected.player.firstName} ${selected.player.lastName}`,
+              }
+            }
+            onBid={(id) => setMyBids((s) => new Set(s).add(id))}
+          />
         </>
       )}
     </div>
   );
 }
 
-function FinanceStrip({ finance: f }: { finance: AuctionFinance }) {
+export function FinanceStrip({ finance: f }: { finance: AuctionFinance }) {
   return (
     <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
       <Fact label="Kullanılabilir" value={formatMoney(f.available)} strong />

@@ -50,6 +50,17 @@ function playedMatches() {
   return scored;
 }
 
+/** Sonradan eklenen hareketler (ör. hoca tazminatı). `resetExtraTransactions` ile temizlenir. */
+const extra = new Map<string, FinanceTransaction[]>();
+export function addTransaction(clubId: string, tx: FinanceTransaction) {
+  extra.set(clubId, [...(extra.get(clubId) ?? []), tx]);
+}
+export function resetExtraTransactions() {
+  extra.clear();
+}
+
+export const currentSeason = () => Math.max(...fixtures.map((f) => f.season));
+
 function clubTransactions(clubId: string): FinanceTransaction[] {
   const seasonStart = Date.parse(fixtures[0]!.scheduledAt) - 7 * DAY;
   const at = (ms: number) => new Date(ms).toISOString();
@@ -106,6 +117,7 @@ function clubTransactions(clubId: string): FinanceTransaction[] {
       description: `Oyuncu maaşları, ${f.round}. hafta`,
     });
   }
+  tx.push(...(extra.get(clubId) ?? []));
   return tx.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -133,7 +145,7 @@ export function financeDetail(clubId: string, blocked: number): ClubFinanceDetai
     .sort((a, b) => b.salary - a.salary);
   return {
     summary,
-    season: Math.max(...fixtures.map((f) => f.season)),
+    season: currentSeason(),
     blocked,
     available: Math.max(0, summary.budget - blocked),
     income: (["leagueShare", "tickets", "performance", "transferSale"] as const).map((kind) => ({

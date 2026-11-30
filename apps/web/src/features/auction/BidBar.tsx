@@ -3,19 +3,33 @@ import { Gavel } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/features/admin/ActionSheet";
-import { usePlaceBid } from "@/hooks/queries";
+import { usePlaceBid, usePlaceCoachBid } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { bidErrorMessage, parseAmount, quickBids } from "./auction-utils";
 
 const grouped = new Intl.NumberFormat("tr-TR");
 
+/** Teklif verilebilen şey: havuzdaki oyuncu ya da hoca. */
+export type BidTarget = Pick<Lot, "id" | "minNextBid" | "leading" | "status"> & { name: string };
+
 /**
- * Ekranın altında sabit teklif çubuğu (telefonda alt menünün hemen üstünde). Seçili oyuncu için
- * tutar girilir ya da hızlı düğmelerle seçilir.
+ * Ekranın altında sabit teklif çubuğu (telefonda alt menünün hemen üstünde). Seçili oyuncu ya da
+ * hoca için tutar girilir veya hızlı düğmelerle seçilir.
  */
-export function BidBar({ lot, onBid }: { lot: Lot | null; onBid: (lotId: string) => void }) {
-  const bid = usePlaceBid();
+export function BidBar({
+  lot,
+  onBid,
+  kind = "player",
+}: {
+  lot: BidTarget | null;
+  onBid: (lotId: string) => void;
+  kind?: "player" | "coach";
+}) {
+  const playerBid = usePlaceBid();
+  const coachBid = usePlaceCoachBid();
+  const bid = kind === "coach" ? coachBid : playerBid;
+  const noun = kind === "coach" ? "hoca" : "oyuncu";
   const [text, setText] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
@@ -57,7 +71,7 @@ export function BidBar({ lot, onBid }: { lot: Lot | null; onBid: (lotId: string)
     <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-0 md:left-[220px]">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
         {!lot ? (
-          <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir oyuncu seç.</p>
+          <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir {noun} seç.</p>
         ) : (
           <form
             className="flex flex-col gap-2"
@@ -68,9 +82,7 @@ export function BidBar({ lot, onBid }: { lot: Lot | null; onBid: (lotId: string)
             }}
           >
             <p className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="truncate font-semibold">
-                {lot.player.firstName} {lot.player.lastName}
-              </span>
+              <span className="truncate font-semibold">{lot.name}</span>
               <span className="shrink-0 text-xs text-muted tabular-nums">
                 En düşük teklif {formatMoney(lot.minNextBid)}
               </span>
@@ -128,7 +140,9 @@ export function BidBar({ lot, onBid }: { lot: Lot | null; onBid: (lotId: string)
                   : done && lot.leading
                     ? done
                     : !open
-                      ? "Bu oyuncunun süresi doldu."
+                      ? kind === "coach"
+                        ? "Bu hocanın süresi doldu."
+                        : "Bu oyuncunun süresi doldu."
                       : lot.leading
                         ? "En yüksek teklif senin; geçilirse para hemen bütçene döner."
                         : amount !== null && amount < lot.minNextBid

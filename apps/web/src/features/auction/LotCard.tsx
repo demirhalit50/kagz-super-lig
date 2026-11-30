@@ -1,16 +1,33 @@
-import { POSITION_LABELS, type Club, type Lot } from "@kagz/shared";
+import type { Club, Lot } from "@kagz/shared";
 import { CircleAlert, CircleCheck, Clock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/** Kartın ihtiyaç duyduğu teklif alanları (oyuncu ve hoca havuzunda aynı). */
+export type LotLike = Pick<
+  Lot,
+  | "id"
+  | "salary"
+  | "contractSeasons"
+  | "basePrice"
+  | "highestBid"
+  | "bidCount"
+  | "endsAt"
+  | "status"
+  | "leading"
+>;
+
 /**
- * Havuzdaki bir oyuncu. En yüksek teklifin tutarı görünür, kimin verdiği görünmez; yalnızca
+ * Havuzdaki bir oyuncu ya da hoca. En yüksek teklifin tutarı görünür, kimin verdiği görünmez; yalnızca
  * önde olup olmadığın ("Öndesin") ya da teklifinin geçildiği yazılır.
  */
 export function LotCard({
   lot,
+  name,
+  subtitle,
+  rating,
   now,
   auctionEndsAt,
   outbid,
@@ -19,7 +36,11 @@ export function LotCard({
   details,
   onSelect,
 }: {
-  lot: Lot;
+  lot: LotLike;
+  name: string;
+  subtitle: ReactNode;
+  /** Sağ üstteki büyük sayı (oyuncuda MY, hocada ortalama). */
+  rating: { value: ReactNode; label: string };
   now: number;
   auctionEndsAt: number;
   /** Bu oturumda teklif verdiğin ve artık önde olmadığın oyuncu. */
@@ -30,7 +51,6 @@ export function LotCard({
   details?: ReactNode;
   onSelect: () => void;
 }) {
-  const p = lot.player;
   const ends = Date.parse(lot.endsAt);
   const extended = lot.status === "open" && ends > auctionEndsAt;
 
@@ -40,7 +60,7 @@ export function LotCard({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`${p.firstName} ${p.lastName}`}
+        aria-label={name}
         className={cn(
           "flex w-full flex-col gap-2 rounded-lg border p-3 text-left text-sm",
           selected ? "border-home bg-home/10" : "border-border bg-surface",
@@ -48,19 +68,14 @@ export function LotCard({
       >
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0">
-            <span className="block truncate font-semibold">
-              {p.firstName} {p.lastName}
-            </span>
-            <span className="text-xs text-muted">
-              {POSITION_LABELS[p.position]} · {p.age} yaş · PO {p.potentialRange.min}–
-              {p.potentialRange.max}
-            </span>
+            <span className="block truncate font-semibold">{name}</span>
+            <span className="text-xs text-muted">{subtitle}</span>
           </span>
           <span className="shrink-0 text-right">
             <span className="block font-display text-xl leading-none font-bold tabular-nums">
-              {p.currentAbility}
+              {rating.value}
             </span>
-            <span className="text-[11px] text-muted">MY</span>
+            <span className="text-[11px] text-muted">{rating.label}</span>
           </span>
         </span>
 
