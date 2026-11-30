@@ -7,6 +7,7 @@ import {
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
 } from "./admin";
+import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { IdSchema, OkSchema, UserSchema } from "./common";
@@ -183,6 +184,24 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: SaveTrainingBodySchema,
     response: ClubTrainingSchema,
+    access: "user",
+  }),
+
+  // --- Transfer açık artırması ---
+  /** Açık (yoksa planlanmış ya da son biten) açık artırma, havuz ve kulübün para durumu. */
+  getAuction: endpoint({
+    method: "GET",
+    path: "/auction",
+    response: AuctionStateSchema,
+    access: "user",
+  }),
+  /** Teklif ver. 409: `BID_ERROR_CODES`; 404 `not_found`. */
+  placeBid: endpoint({
+    method: "POST",
+    path: "/auction/lots/:lotId/bids",
+    params: z.object({ lotId: IdSchema }).strict(),
+    body: PlaceBidBodySchema,
+    response: PlaceBidResponseSchema,
     access: "user",
   }),
 

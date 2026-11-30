@@ -220,3 +220,28 @@ export const usePlayer = (playerId: string | undefined) =>
     queryFn: () => api.getPlayer({ params: { playerId: playerId! } }),
     enabled: !!playerId,
   });
+
+export const AUCTION_KEY = ["auction"] as const;
+
+/** Açık artırma durumu; en yüksek teklifler ve süreler birkaç saniyede bir yenilenir. */
+export const useAuction = () =>
+  useQuery({
+    queryKey: AUCTION_KEY,
+    queryFn: () => api.getAuction(),
+    refetchInterval: (q) => (q.state.data?.auction?.status === "open" ? 5_000 : false),
+  });
+
+/** Teklif ver; başarılıysa oyuncu ve para durumu önbellekte hemen güncellenir. */
+export function usePlaceBid() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { lotId: string; amount: number }) =>
+      api.placeBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
+    onSuccess: ({ lot, finance }) => {
+      qc.setQueryData(AUCTION_KEY, (old: Awaited<ReturnType<typeof api.getAuction>> | undefined) =>
+        old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
+      );
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: AUCTION_KEY }),
+  });
+}

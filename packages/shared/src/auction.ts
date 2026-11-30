@@ -1,0 +1,125 @@
+import { z } from "zod";
+import { IdSchema, IsoDateTimeSchema } from "./common";
+import { PlayerPublicSchema } from "./player";
+
+/**
+ * Transfer açık artırması (GAME_DESIGN > Transfer: açık artırma). Kurallar:
+ * - Teklif kadar para bütçeden bloke edilir; teklif geçilince anında serbest kalır.
+ * - Minimum artış mevcut teklifin %5'i (`auction.minIncrement`); ilk teklif en az taban fiyat.
+ * - Son 10 dakikada teklif gelirse o oyuncunun süresi 10 dakika uzar.
+ * - Kadro + önde olunan oyuncular 25'i geçemez; maaş da tavana karşı kontrol edilir.
+ *
+ * Halit kararları: para birimi €, tutarlar tam sayı euro. Maaş (sezonluk) ve sözleşme süresi
+ * (1–3 sezon) sunucuda MY ve yaşa göre otomatik belirlenir, pazarlık yoktur. En yüksek teklifin
+ * **tutarı** herkese görünür, **kimin verdiği** açık artırma bitene kadar gizlidir; isteyen
+ * kulüp yalnızca kendisinin önde olup olmadığını (`leading`) görür.
+ */
+
+export const MoneySchema = z.number().int().min(0);
+
+/** Minimum artış oranı (GAME_DESIGN: %5). Sunucu `settings`'ten okur; istemci yalnızca öneri için. */
+export const AUCTION_MIN_INCREMENT = 0.05;
+
+/** Mevcut en yüksek teklife göre verilebilecek en düşük teklif. */
+export function minNextBid(basePrice: number, highestBid: number | null): number {
+  if (highestBid === null) return basePrice;
+  return Math.max(highestBid + 1, Math.ceil(highestBid * (1 + AUCTION_MIN_INCREMENT)));
+}
+
+export const AUCTION_KINDS = ["summer", "winter"] as const;
+export const AuctionKindSchema = z.enum(AUCTION_KINDS);
+export const AUCTION_KIND_LABELS: Record<z.infer<typeof AuctionKindSchema>, string> = {
+  summer: "Yaz",
+  winter: "Kış",
+};
+
+export const AuctionSchema = z
+  .object({
+    id: IdSchema,
+    season: z.number().int().min(1),
+    kind: AuctionKindSchema,
+    startsAt: IsoDateTimeSchema,
+    /** Planlanan bitiş; uzayan oyuncuların kendi `endsAt`'i daha geç olabilir. */
+    endsAt: IsoDateTimeSchema,
+    status: z.enum(["scheduled", "open", "closed"]),
+  })
+  .strict();
+export type Auction = z.infer<typeof AuctionSchema>;
+
+export const LotSchema = z
+  .object({
+    id: IdSchema,
+    player: PlayerPublicSchema,
+    /** Sezonluk maaş (€), sunucu belirler. */
+    salary: MoneySchema,
+    contractSeasons: z.number().int().min(1).max(3),
+    basePrice: MoneySchema,
+    /** En yüksek teklifin tutarı; kimin verdiği gizli. Teklif yoksa null. */
+    highestBid: MoneySchema.nullable(),
+    bidCount: z.number().int().min(0),
+    /** Verilebilecek en düşük teklif (`minNextBid`). */
+    minNextBid: MoneySchema,
+    /** Bu oyuncunun bitişi (son dakika uzatmaları dahil). */
+    endsAt: IsoDateTimeSchema,
+    status: z.enum(["open", "sold", "unsold"]),
+    /** İsteyen kulüp şu an en yüksek teklifi verdiyse true. */
+    leading: z.boolean(),
+    /** Satıldıysa kazanan kulüp; açıkken her zaman null. */
+    winnerClubId: IdSchema.nullable(),
+    /** Oyuncuyu havuza koyan kulüp (lig havuzuysa null). Kendi oyuncuna teklif verilemez. */
+    sellerClubId: IdSchema.nullable(),
+  })
+  .strict();
+export type Lot = z.infer<typeof LotSchema>;
+
+/** Açık artırmada kulübün para ve kadro durumu (yalnızca kulübün sahibine). */
+export const AuctionFinanceSchema = z
+  .object({
+    clubId: IdSchema,
+    budget: MoneySchema,
+    /** Önde olunan tekliflerin toplamı. */
+    blocked: MoneySchema,
+    /** `budget - blocked`. */
+    available: MoneySchema,
+    squadCount: z.number().int().min(0),
+    /** Önde olunan oyuncu sayısı. */
+    leadingCount: z.number().int().min(0),
+    squadMax: z.number().int().min(1),
+    /** Mevcut kadronun sezonluk maaş toplamı. */
+    wageTotal: MoneySchema,
+    /** Önde olunan oyuncuların sezonluk maaş toplamı. */
+    leadingWages: MoneySchema,
+    wageCap: MoneySchema,
+  })
+  .strict();
+export type AuctionFinance = z.infer<typeof AuctionFinanceSchema>;
+
+export const AuctionStateSchema = z
+  .object({
+    /** Açık, planlanmış ya da en son biten açık artırma; hiç yoksa null. */
+    auction: AuctionSchema.nullable(),
+    lots: z.array(LotSchema),
+    /** Kulübü olmayan kullanıcıda null. */
+    finance: AuctionFinanceSchema.nullable(),
+    /** Geri sayımı sunucu saatine bağlamak için. */
+    serverTime: IsoDateTimeSchema,
+  })
+  .strict();
+export type AuctionState = z.infer<typeof AuctionStateSchema>;
+
+export const PlaceBidBodySchema = z.object({ amount: MoneySchema.min(1) }).strict();
+
+export const PlaceBidResponseSchema = z
+  .object({ lot: LotSchema, finance: AuctionFinanceSchema })
+  .strict();
+
+/** Teklif hataları (hepsi 409). `bid_too_low`da `details.minNextBid` güncel en düşük teklif. */
+export const BID_ERROR_CODES = [
+  "bid_too_low",
+  "already_leading",
+  "own_player",
+  "insufficient_funds",
+  "squad_full",
+  "wage_cap_exceeded",
+  "auction_closed",
+] as const;

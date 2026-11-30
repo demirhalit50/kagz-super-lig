@@ -1,0 +1,153 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
+import { formatMoney, formatRemaining } from "@/lib/format";
+import { rivalBid, setLotEndsAt } from "@/mocks/auction";
+import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+import { AuctionPage } from "@/pages/AuctionPage";
+import { parseAmount, quickBids } from "./auction-utils";
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+});
+
+const state = () => api.getAuction();
+/** Henüz teklif almamış ilk oyuncu. */
+const freeLot = async (skip = 0) =>
+  (await state()).lots.filter((l) => l.highestBid === null)[skip]!;
+const bid = (lotId: string, amount: number) =>
+  api.placeBid({ params: { lotId }, body: { amount } });
+
+describe("açık artırma yardımcıları", () => {
+  it("para ve süre biçimi", () => {
+    expect(formatMoney(1_250_000)).toBe("€1,25 mn");
+    expect(formatMoney(850_000)).toBe("€850 bin");
+    expect(formatMoney(900)).toBe("€900");
+    expect(formatRemaining(41 * 3600_000 + 12 * 60_000)).toBe("1 g 17 sa");
+    expect(formatRemaining(2 * 3600_000 + 5 * 60_000)).toBe("2 sa 5 dk");
+    expect(formatRemaining(9 * 60_000 + 5_000)).toBe("9:05");
+    expect(formatRemaining(0)).toBe("Bitti");
+  });
+
+  it("tutar girdisi ve hızlı teklifler", () => {
+    expect(parseAmount("1.250.000")).toBe(1_250_000);
+    expect(parseAmount("€ 80 000")).toBe(80_000);
+    expect(parseAmount("1,5")).toBeNull();
+    expect(quickBids({ minNextBid: 80_000 }).map((q) => q.amount)).toEqual([
+      80_000, 90_000, 100_000,
+    ]);
+  });
+});
+
+describe("teklif kuralları (mock)", () => {
+  it("en yüksek teklif görünür, kimin verdiği görünmez; bloke ve geri dönüş", async () => {
+    const lot = await freeLot();
+    await expect(bid(lot.id, lot.basePrice - 1)).rejects.toMatchObject({
+      status: 409,
+      code: "bid_too_low",
+      details: { minNextBid: lot.basePrice },
+    });
+
+    const res = await bid(lot.id, lot.basePrice);
+    expect(res.lot).toMatchObject({ leading: true, highestBid: lot.basePrice, bidCount: 1 });
+    expect(res.lot.winnerClubId).toBeNull();
+    expect(res.finance).toMatchObject({ blocked: lot.basePrice, leadingCount: 1 });
+    await expect(bid(lot.id, res.lot.minNextBid)).rejects.toMatchObject({
+      code: "already_leading",
+    });
+
+    rivalBid(lot.id);
+    const after = (await state()).lots.find((l) => l.id === lot.id)!;
+    expect(after).toMatchObject({ leading: false, bidCount: 2 });
+    expect(after.highestBid).toBe(Math.ceil(lot.basePrice * 1.05));
+    expect(after).not.toHaveProperty("leaderClubId");
+    expect((await state()).finance).toMatchObject({ blocked: 0, leadingCount: 0 });
+  });
+
+  it("son 10 dakikada gelen teklif süreyi 10 dakika uzatır", async () => {
+    const lot = await freeLot();
+    setLotEndsAt(lot.id, Date.now() + 60_000);
+    const res = await bid(lot.id, lot.basePrice);
+    const left = Date.parse(res.lot.endsAt) - Date.now();
+    expect(left).toBeGreaterThan(9 * 60_000);
+    expect(left).toBeLessThanOrEqual(10 * 60_000);
+  });
+
+  it("bütçe ve kadro sınırı", async () => {
+    const lot = await freeLot();
+    await expect(bid(lot.id, 50_000_000)).rejects.toMatchObject({ code: "insufficient_funds" });
+    // Kadro 20; 5 oyuncuda önde olunca 6. teklif reddedilir.
+    for (let i = 0; i < 5; i++) {
+      const l = await freeLot(0);
+      await bid(l.id, l.basePrice);
+    }
+    const sixth = await freeLot(0);
+    await expect(bid(sixth.id, sixth.basePrice)).rejects.toMatchObject({ code: "squad_full" });
+  });
+});
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <AuctionPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("açık artırma ekranı", () => {
+  it("oyuncu seçilir, teklif verilir, kart 'Öndesin' olur", async () => {
+    const lot = await freeLot();
+    renderPage();
+    const name = `${lot.player.firstName} ${lot.player.lastName}`;
+    fireEvent.click(await screen.findByRole("button", { name }));
+    const form = screen.getByRole("form", { name: "Teklif" });
+    expect(within(form).getByRole("textbox")).toHaveValue(
+      new Intl.NumberFormat("tr-TR").format(lot.basePrice),
+    );
+
+    fireEvent.change(within(form).getByRole("textbox"), { target: { value: "1" } });
+    expect(within(form).getByRole("button", { name: /Teklif ver/ })).toBeDisabled();
+    fireEvent.click(within(form).getByRole("button", { name: /En düşük/ }));
+    fireEvent.click(within(form).getByRole("button", { name: /Teklif ver/ }));
+
+    await waitFor(() =>
+      expect(within(screen.getByRole("button", { name })).getByText("Öndesin")).toBeVisible(),
+    );
+    expect(within(form).getByText(/şu an öndesin/)).toBeInTheDocument();
+    expect(screen.getByText(formatMoney(lot.basePrice), { selector: "dd" })).toBeInTheDocument();
+  });
+
+  it("Öndeyim süzgeci yalnızca önde olunan oyuncuları gösterir", async () => {
+    const lot = await freeLot();
+    await bid(lot.id, lot.basePrice);
+    renderPage();
+    await screen.findByRole("list", { name: "Havuz" });
+    fireEvent.click(screen.getByRole("button", { name: "Öndeyim" }));
+    const items = within(screen.getByRole("list", { name: "Havuz" })).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+  });
+});

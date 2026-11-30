@@ -21,3 +21,26 @@ export function formatClock(seconds: number): string {
   const s = Math.floor(seconds % 60);
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
+
+const moneyNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
+
+/** Para (Halit kararı: €). 1.250.000 → "€1,25 mn", 850.000 → "€850 bin", 900 → "€900". */
+export function formatMoney(amount: number): string {
+  const sign = amount < 0 ? "−" : "";
+  const v = Math.abs(amount);
+  if (v >= 1_000_000) return `${sign}€${moneyNumber.format(Math.round(v / 10_000) / 100)} mn`;
+  if (v >= 1_000) return `${sign}€${moneyNumber.format(Math.round(v / 1_000))} bin`;
+  return `${sign}€${moneyNumber.format(v)}`;
+}
+
+/** Kalan süre: 1 saatten fazlaysa "41 sa 12 dk", azsa "9:05", bittiyse "Bitti". */
+export function formatRemaining(ms: number): string {
+  if (ms <= 0) return "Bitti";
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h >= 24) return `${Math.floor(h / 24)} g ${h % 24} sa`;
+  if (h >= 1) return `${h} sa ${m} dk`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}

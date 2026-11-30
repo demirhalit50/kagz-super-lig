@@ -27,6 +27,7 @@ import {
   resetPlayers,
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
+import { auctionState, placeBid, resetAuction, scheduleRival } from "./auction";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -188,6 +189,7 @@ export function resetMockSession() {
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
+  resetAuction();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -224,8 +226,8 @@ function findInvite(token: string | undefined): MockInvite | Response {
   return inv;
 }
 
-const error = (status: number, code: string, message: string) =>
-  HttpResponse.json({ error: { code, message } }, { status });
+const error = (status: number, code: string, message: string, details?: unknown) =>
+  HttpResponse.json({ error: { code, message, ...(details ? { details } : {}) } }, { status });
 
 function handle<E extends Endpoint>(
   ep: E,
@@ -305,6 +307,21 @@ export const handlers = [
     const player = findPlayer(params.playerId!);
     if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
     return { player, history: playerHistory(player) };
+  }),
+  handle(contract.getAuction, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return auctionState(user.clubId);
+  }),
+  handle(contract.placeBid, ({ params, body }) => {
+    const clubId = session.user()?.clubId;
+    if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
+    const parsed = contract.placeBid.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
+    const r = placeBid(clubId, params.lotId!, parsed.data.amount);
+    if (!r.ok) return error(r.status, r.code, r.message, r.details);
+    scheduleRival(r.lot.id);
+    return { lot: r.lot, finance: r.finance };
   }),
   // Antrenman odağı: taktik gibi yalnızca kulübün sahibine açık.
   handle(contract.getTraining, ({ params }) => {

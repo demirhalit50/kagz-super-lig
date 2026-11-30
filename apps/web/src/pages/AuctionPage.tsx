@@ -1,0 +1,159 @@
+import { AUCTION_KIND_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
+import { useMemo, useState } from "react";
+import { BidBar } from "@/features/auction/BidBar";
+import { LotCard } from "@/features/auction/LotCard";
+import { useServerNow } from "@/features/auction/auction-utils";
+import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
+import { positionGroup } from "@/features/squad/player-utils";
+import { useAuction, useClubs } from "@/hooks/queries";
+import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+
+const FILTERS = [
+  { key: "all", label: "Tümü" },
+  { key: "GK", label: "Kaleci" },
+  { key: "DEF", label: "Defans" },
+  { key: "MID", label: "Orta saha" },
+  { key: "ATT", label: "Forvet" },
+  { key: "leading", label: "Öndeyim" },
+] as const;
+type Filter = (typeof FILTERS)[number]["key"];
+
+const matches = (lot: Lot, f: Filter) =>
+  f === "all" ? true : f === "leading" ? lot.leading : positionGroup(lot.player.position) === f;
+
+/**
+ * Transfer açık artırması (GAME_DESIGN > Transfer). Havuz, en yüksek teklifler (kimin verdiği
+ * gizli) ve kalan süre birkaç saniyede bir yenilenir; teklif ekranın altındaki sabit çubuktan verilir.
+ */
+export function AuctionPage() {
+  const state = useAuction();
+  const clubs = useClubs();
+  const now = useServerNow(state.data?.serverTime, state.dataUpdatedAt);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Bu oturumda teklif verilen oyuncular ("Teklifin geçildi" için). */
+  const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
+  const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
+
+  if (state.isLoading) {
+    return (
+      <>
+        <PageTitle>Açık artırma</PageTitle>
+        <LoadingList rows={4} />
+      </>
+    );
+  }
+  if (state.error || !state.data) {
+    return (
+      <>
+        <PageTitle>Açık artırma</PageTitle>
+        <ErrorBox error={state.error} />
+      </>
+    );
+  }
+
+  const { auction, lots, finance } = state.data;
+  if (!auction) {
+    return (
+      <>
+        <PageTitle>Açık artırma</PageTitle>
+        <Placeholder phase="Transfer dönemi değil">
+          Şu an açık artırma yok. Yaz ve kış transfer dönemlerinde burada açılır.
+        </Placeholder>
+      </>
+    );
+  }
+
+  const endsAt = Date.parse(auction.endsAt);
+  const open = auction.status === "open";
+  const visible = lots.filter((l) => matches(l, filter));
+  const selected = lots.find((l) => l.id === selectedId) ?? null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>Açık artırma</PageTitle>
+      <p className="-mt-2 text-sm text-muted">
+        {AUCTION_KIND_LABELS[auction.kind]} dönemi · {auction.season}. sezon ·{" "}
+        {auction.status === "scheduled" ? (
+          <>{formatKickoff(auction.startsAt)}'te başlar</>
+        ) : open ? (
+          <span className="font-semibold text-foreground tabular-nums">
+            {formatRemaining(endsAt - now)} kaldı
+          </span>
+        ) : (
+          "Bitti"
+        )}
+      </p>
+
+      {finance && <FinanceStrip finance={finance} />}
+
+      <div
+        role="group"
+        aria-label="Mevkiye göre süz"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+      >
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            aria-pressed={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "min-h-11 shrink-0 rounded-full border px-4 text-sm",
+              filter === f.key
+                ? "border-home bg-home/15 text-foreground"
+                : "border-border text-muted",
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted">Bu süzgeçte oyuncu yok.</p>
+      ) : (
+        <ul className="flex flex-col gap-2" aria-label="Havuz">
+          {visible.map((lot) => (
+            <LotCard
+              key={lot.id}
+              lot={lot}
+              now={now}
+              auctionEndsAt={endsAt}
+              outbid={myBids.has(lot.id)}
+              selected={lot.id === selectedId}
+              winner={lot.winnerClubId ? clubById.get(lot.winnerClubId) : undefined}
+              details={lot.id === selectedId ? <AttributeGroups player={lot.player} /> : null}
+              onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
+            />
+          ))}
+        </ul>
+      )}
+
+      {open && finance && (
+        <>
+          {/* Sabit teklif çubuğu listenin son kartını örtmesin. */}
+          <div aria-hidden className="h-44" />
+          <BidBar lot={selected} onBid={(id) => setMyBids((s) => new Set(s).add(id))} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function FinanceStrip({ finance: f }: { finance: AuctionFinance }) {
+  return (
+    <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+      <Fact label="Kullanılabilir" value={formatMoney(f.available)} strong />
+      <Fact label="Bloke" value={formatMoney(f.blocked)} />
+      <Fact label="Kadro (+önde)" value={`${f.squadCount}+${f.leadingCount} / ${f.squadMax}`} />
+      <Fact
+        label="Maaş / tavan"
+        value={`${formatMoney(f.wageTotal + f.leadingWages)} / ${formatMoney(f.wageCap)}`}
+        small
+      />
+    </dl>
+  );
+}
