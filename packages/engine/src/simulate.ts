@@ -80,7 +80,7 @@ export function simulateMatch(
     minute: Math.min(90, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
     type: e.type,
     side: e.side,
-    playerId: idOf(e.side, e.player),
+    playerId: idOf(e.playerSide ?? e.side, e.player),
     targetPlayerId: idOf(e.targetSide, e.target),
     zone: e.zone,
     xg: e.xg,
@@ -109,5 +109,11 @@ export function simulateMatch(
     events,
     frames,
     condition: c.condition,
+    injuries: c.injuries.map((x) => ({
+      side: x.side,
+      playerId: teams[x.side].players[x.slot]!.id,
+      minute: x.minute,
+      matches: x.matches,
+    })),
   };
 }

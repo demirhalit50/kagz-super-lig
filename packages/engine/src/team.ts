@@ -39,6 +39,12 @@ export interface TeamState {
   tired: number[];
   /** Maç içi moral (−1…+1). */
   morale: number;
+  /** Sarı kart görmüş oyuncular. */
+  booked: boolean[];
+  /** Oyundan atılma anı (saniye); atılmadıysa Infinity. */
+  sentOffAt: number[];
+  /** Kırmızı kartla eksik oyuncu sayısı. */
+  missing: number;
   /** Hücumda, top bu bölgedeyken (iç bölge indeksi) her yuvanın topu alma ağırlığı. */
   attackWeights: number[][];
   /** Savunmada, top (kendi bakışından) bu bölgedeyken her yuvanın topa müdahale ağırlığı. */
@@ -126,6 +132,9 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     form,
     tired: [],
     morale: 0,
+    booked: players.map(() => false),
+    sentOffAt: players.map(() => Infinity),
+    missing: 0,
     attackWeights: [],
     defendWeights: [],
     defPositioning: [],
@@ -180,7 +189,20 @@ export function refreshTeam(state: TeamState): void {
     state.tired[i] = tired;
     changed = true;
   }
-  if (!changed) return;
+  if (changed) recomputeAggregates(state);
+}
+
+/** Oyuncu kırmızı kartla oyundan çıkar: topu alamaz, müdahale edemez; takım eksik kalır. */
+export function sendOff(state: TeamState, slot: number, t: number): void {
+  if (state.sentOffAt[slot] !== Infinity) return;
+  state.sentOffAt[slot] = t;
+  state.missing++;
+  for (const weights of [...state.attackWeights, ...state.defendWeights]) weights[slot] = 0;
+  recomputeAggregates(state);
+}
+
+/** Pozisyon alma ve hava gücü toplamları (etkin özelliklere ve ağırlıklara bağlı). */
+function recomputeAggregates(state: TeamState): void {
   const positioning = state.attrs.map((a) => a.mental.positioning);
   const aerial = state.attrs.map(aerialSkill);
   for (let k = 0; k < ZONE_COUNT; k++) {
@@ -197,6 +219,22 @@ export function refreshTeam(state: TeamState): void {
   state.aerialTargets = box.map((w, i) =>
     i === 0 ? 0 : w * Math.max(1, aerial[i]! - 4) * state.bias[i]!.aerial,
   );
+}
+
+/** Penaltıyı kullanacak oyuncu: sahadaki en iyi şutçu (eşitlikte küçük yuva). */
+export function penaltyTaker(state: TeamState): number {
+  let best = 1;
+  let bestSkill = -Infinity;
+  for (let i = 1; i < state.players.length; i++) {
+    if (state.sentOffAt[i] !== Infinity) continue;
+    const a = state.attrs[i]!;
+    const skill = 3 * a.technical.shooting + 2 * a.mental.composure;
+    if (skill > bestSkill) {
+      bestSkill = skill;
+      best = i;
+    }
+  }
+  return best;
 }
 
 /** Ağırlıklı yuva seçimi; `exclude` yuvası seçilmez. Tek bir `rng.next()` tüketir. */

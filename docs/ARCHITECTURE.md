@@ -90,7 +90,8 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 | `selector.ts`  | Olay seçici: topa sahip oyuncunun aksiyonu (pas, uzun top, çalım, orta, şut)                                              |
 | `modifiers.ts` | Olasılık çarpanları: özellik ve talimat farkları başarı oranlarını (odds) çarpar; saf fonksiyonlar                        |
 | `model.ts`     | Bütün katsayılar ve rol eğilimleri tek tabloda                                                                            |
-| `actions.ts`   | Aksiyonun sonucu: başarı, top kaybı, faul, duran top, şut sonucu; olay kaydı                                              |
+| `condition.ts` | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral (saf fonksiyonlar)                                    |
+| `actions.ts`   | Aksiyonun sonucu: başarı, top kaybı, faul, kart, penaltı, sakatlık, duran top, şut sonucu, nadir olaylar; olay kaydı      |
 | `positions.ts` | 2 Hz konum örnekleri (yalnızca görsel, sonucu etkilemez)                                                                  |
 | `simulate.ts`  | Maç döngüsü ve çıktı                                                                                                      |
 

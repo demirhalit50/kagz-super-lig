@@ -12,7 +12,7 @@ import { inBox, isWide, type Band, type Zone } from "./zones";
  */
 
 export type ChanceQuality = 0 | 1 | 2;
-export type ShotKind = "foot" | "header" | "volley" | "freeKick" | "cornerHeader";
+export type ShotKind = "foot" | "header" | "volley" | "freeKick" | "cornerHeader" | "penalty";
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
@@ -242,16 +242,31 @@ export interface FoulInput {
   pressing: number;
 }
 
-/** Kaybedilen ikili mücadelenin faulle bitme olasılığı. Ceza sahası içinde 0 (penaltı yok). */
+/**
+ * Kaybedilen ikili mücadelenin faulle bitme olasılığı. Ceza sahası içinde savunmacılar daha dikkatli:
+ * olasılık dışarıdakinin bir kesri ve faul penaltıdır.
+ */
 export function foulChance(i: FoulInput): number {
-  if (inBox(i.zone)) return 0;
   const F = MODEL.foul;
-  return applyOdds(
+  const p = applyOdds(
     F.base[i.zone.band],
     scale(-dev(i.defender.technical.tackling), F.tackling) *
       scale(dev3(i.pressing), F.pressing) *
       i.defenderRole.foul,
   );
+  return inBox(i.zone) ? p * MODEL.penalty.foulFactor : p;
+}
+
+/** Uzaklaştırma ya da blokta topun savunmacının kendi kalesine girme olasılığı. */
+export function ownGoalChance(defender: Attributes): number {
+  const O = MODEL.ownGoal;
+  return applyOdds(O.perTouch, scale(-dev(defender.mental.composure), O.composure));
+}
+
+/** Kurtarılacak bir şutta kalecinin hata yapıp gol yeme olasılığı. */
+export function keeperErrorChance(keeper: GoalkeepingAttributes): number {
+  const K = MODEL.keeperError;
+  return applyOdds(K.perSave, scale(-devKeeper(keeper.handling), K.handling));
 }
 
 export interface CrossInput {
@@ -299,6 +314,8 @@ export function baseXg(kind: ShotKind, zone: Zone, quality: ChanceQuality): numb
       return S.cornerHeaderXg;
     case "freeKick":
       return S.freeKickXg;
+    case "penalty":
+      return MODEL.penalty.xg;
     case "foot":
       if (zone.band === 4) return S.boxXg[quality]! * (inBox(zone) ? 1 : S.wideBoxFactor);
       return S.outsideXg[zone.band]![isWide(zone.lane) ? 1 : 0] * (1 + S.outsideQuality * quality);
@@ -319,9 +336,11 @@ export interface ShotInput {
 export function shotXg(i: ShotInput): number {
   const S = MODEL.shot;
   const m =
-    scale(dev(shotSkill(i.shooter, i.kind)), S.skill) *
-    scale(-dev(i.defPositioning), S.pressure) *
-    i.xgMultiplier;
+    i.kind === "penalty"
+      ? scale(dev(shotSkill(i.shooter, i.kind)), MODEL.penalty.skill) * i.xgMultiplier
+      : scale(dev(shotSkill(i.shooter, i.kind)), S.skill) *
+        scale(-dev(i.defPositioning), S.pressure) *
+        i.xgMultiplier;
   return round3(clamp(applyOdds(baseXg(i.kind, i.zone, i.quality), m), 0.01, 0.95));
 }
 
@@ -352,7 +371,10 @@ export function shotOutcome(i: ShotOutcomeInput): ShotOutcome {
   const S = MODEL.shot;
   const aerial = i.kind === "header" || i.kind === "cornerHeader" || i.kind === "volley";
   const blockBase = aerial ? 0.05 : inBox(i.zone) ? S.block.box : S.block.outside;
-  const block = applyOdds(blockBase, scale(dev(i.defPositioning), S.block.positioning));
+  const block =
+    i.kind === "penalty"
+      ? 0
+      : applyOdds(blockBase, scale(dev(i.defPositioning), S.block.positioning));
   const goal = applyOdds(
     Math.min(0.97, i.xg / (1 - block)),
     scale(-devKeeper(keeperSkill(i.keeper)), S.keeper) * i.homeOdds,

@@ -85,6 +85,8 @@ export function createPositionSampler(
       let nearest = -1;
       let nearestD = Infinity;
       const rel: [number, number][] = team.slots.map((s, slot) => {
+        // Kırmızı kart gören oyuncu atıldığı andan sonra orta çizgi hizasında kenarda durur.
+        if (t >= team.sentOffAt[slot]!) return [0.5, 0.02];
         let x: number;
         let y: number;
         if (slot === 0) {
