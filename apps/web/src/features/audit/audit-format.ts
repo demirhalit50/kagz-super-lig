@@ -1,0 +1,107 @@
+import type { AuditEntry } from "@kagz/shared";
+
+/** Bilinen işlemlerin Türkçe adı. Bilinmeyen işlem makine adıyla gösterilir. */
+export const ACTION_LABELS: Record<string, string> = {
+  seed: "Başlangıç verisi yüklendi",
+  "season.start": "Sezon başlatıldı",
+  "fixture.generate": "Fikstür üretildi",
+  "fixture.postpone": "Maç ertelendi",
+  "fixture.cancel": "Maç iptal edildi",
+  "match.replay": "Maç yeniden oynatıldı",
+  "matchday.run": "Maç günü çalıştırıldı",
+  "settings.update": "Ayar değiştirildi",
+  "invite.create": "Davet bağlantısı üretildi",
+  "secret.view": "Gizli değerler görüntülendi",
+};
+
+export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
+
+/** Bilinen alan adlarının Türkçesi; bilinmeyen alan olduğu gibi gösterilir. */
+const FIELD_LABELS: Record<string, string> = {
+  fixtures: "Maç",
+  rounds: "Hafta",
+  season: "Sezon",
+  clubs: "Kulüp",
+  players: "Oyuncu",
+  kind: "Tür",
+  scheduledAt: "Saat",
+};
+const VALUE_LABELS: Record<string, Record<string, string>> = {
+  kind: { new: "yeni hesap", reset: "şifre yenileme" },
+};
+
+export interface AuditChange {
+  /** Değişen alan; tek `value` alanlı kayıtlarda null. */
+  field: string | null;
+  before: string | null;
+  after: string | null;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const dateTime = new Intl.DateTimeFormat("tr-TR", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Istanbul",
+});
+
+function show(v: unknown, field?: string): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v === "string" && field && VALUE_LABELS[field]?.[v]) return VALUE_LABELS[field][v];
+  if (typeof v === "string") return ISO.test(v) ? dateTime.format(new Date(v)) : v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return JSON.stringify(v);
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Önceki/sonraki değerleri satırlara çevirir. İkisi de nesneyse anahtar anahtar karşılaştırır
+ * (yalnızca değişenler; yeni kayıtta hepsi). `{ value }` biçimi tek satır olur.
+ */
+export function auditChanges(entry: Pick<AuditEntry, "before" | "after">): AuditChange[] {
+  const { before, after } = entry;
+  if ((before === null || isRecord(before)) && (after === null || isRecord(after))) {
+    const b = before ?? {};
+    const a = after ?? {};
+    const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])];
+    return keys
+      .filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))
+      .map((k) => ({
+        field: k === "value" && keys.length === 1 ? null : (FIELD_LABELS[k] ?? k),
+        before: show(b[k], k),
+        after: show(a[k], k),
+      }));
+  }
+  return [{ field: null, before: show(before), after: show(after) }];
+}
+
+const dayFormat = new Intl.DateTimeFormat("tr-TR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Istanbul",
+});
+const timeFormat = new Intl.DateTimeFormat("tr-TR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Istanbul",
+});
+
+export const formatAuditDay = (iso: string) => dayFormat.format(new Date(iso));
+export const formatAuditTime = (iso: string) => timeFormat.format(new Date(iso));
+
+/** Kayıtları gün başlıklarına göre gruplar (sıra korunur). */
+export function groupByDay(entries: AuditEntry[]): { day: string; entries: AuditEntry[] }[] {
+  const out: { day: string; entries: AuditEntry[] }[] = [];
+  for (const e of entries) {
+    const day = formatAuditDay(e.createdAt);
+    const last = out.at(-1);
+    if (last?.day === day) last.entries.push(e);
+    else out.push({ day, entries: [e] });
+  }
+  return out;
+}

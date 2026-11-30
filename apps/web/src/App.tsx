@@ -4,6 +4,7 @@ import { InvitePage } from "@/features/auth/InvitePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
+import { AuditLogPage } from "@/pages/AuditLogPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { PageTitle } from "@/pages/common";
 import { FixturesPage } from "@/pages/FixturesPage";
@@ -30,6 +31,7 @@ export function App() {
         <Route path="fixtures" element={<FixturesPage />} />
         <Route path="matches/:fixtureId" element={<MatchPage />} />
         <Route path="admin" element={<AdminPage />} />
+        <Route path="log" element={<AuditLogPage />} />
         <Route
           path="*"
           element={

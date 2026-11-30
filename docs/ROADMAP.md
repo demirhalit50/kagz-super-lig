@@ -97,7 +97,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] Formasyon, ilk 11 ve yedekler (dokun-seç, sürükle-bırak, otomatik doldur, kaydet)
   - [x] Roller, takım talimatları, senaryo taktikleri
 - [x] [F] Fikstür, puan tablosu, maç raporu
-- [ ] [F] Herkese açık işlem kaydı sayfası
+- [x] [F] Herkese açık işlem kaydı sayfası
 - [ ] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
 - [ ] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
@@ -212,3 +212,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Maç günü işi `MatchResult.meta.engineVersion`'ı maç kaydına yazmalı; commit-reveal ile yeniden oynatma doğru motor sürümüyle yapılmalı.
 - (Faz 8) 3D gol tekrarı için topun yüksekliği gerekecek: `PositionFrame.ball` yalnızca [x, y]. Motor yüksekliği olay türünden (orta, uzun top, kafa vuruşu, şut) türetebilir; shared'a isteğe bağlı bir alan eklenmesi gerekir.
 - (Faz 6) Maç raporundaki "maçın hikâyesi" metni yapay zekâ işi; rapor ekranında yeri şimdilik yok, Faz 6'da eklenecek.
+- (Faz 2) @B: İşlem kaydı ucu eklendi: `GET /audit-log` (`getAuditLog`, `access: "user"`: yalnızca lig üyeleri, Halit kararı). Sorgu `cursor` (bu id'den eskiler) ve `limit` (varsayılan 50, en çok 100); yanıt `{ entries, nextCursor }`, en yeniden eskiye. Aktör yalnızca `{ userId, displayName }`: e-posta (`actor_email`) dönmez. `before`/`after` içinde `AUDIT_FORBIDDEN_KEYS` (PO, GK, yaşlanma profili, email, token, password, hash) bulunursa yanıt şeması reddeder; davet üretiminde kayda kod ve e-posta değil yalnızca tür yazılmalı, gizli değer görüntülemede (`secret.view`) değerin kendisi yazılmamalı. Web'in Türkçe adlarını bildiği işlemler: `seed`, `season.start`, `fixture.generate`, `fixture.postpone`, `fixture.cancel`, `match.replay`, `matchday.run`, `settings.update`, `invite.create`, `secret.view` (bilinmeyen ad olduğu gibi görünür; yeni işlem eklersen haber ver).

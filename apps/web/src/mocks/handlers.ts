@@ -1,4 +1,6 @@
 import {
+  AUDIT_PAGE_SIZE,
+  type AuditEntry,
   computeStandings,
   contract,
   type Endpoint,
@@ -77,12 +79,83 @@ const invites = new Map<string, MockInvite>();
 export const DEMO_INVITE_TOKEN = "demo-davet-baglantisi-0001";
 export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
 
+/**
+ * Mock işlem kaydı (gerçekte append-only `audit_log`). En yeni sonda tutulur.
+ * Sayfalamayı denemek için başlangıçta bir sayfadan fazla örnek kayıt üretilir.
+ */
+const audit: AuditEntry[] = [];
+function writeAudit(
+  actor: User | null,
+  action: string,
+  target: string | null,
+  before: unknown = null,
+  after: unknown = null,
+  at = new Date(),
+) {
+  audit.push({
+    id: audit.length + 1,
+    createdAt: at.toISOString(),
+    actor: actor && { userId: actor.id, displayName: actor.displayName },
+    action,
+    target,
+    before: before as AuditEntry["before"],
+    after: after as AuditEntry["after"],
+  });
+}
+
+/** Örnek geçmiş: seed, sezon, ayar değişiklikleri, maç günleri, bir erteleme. */
+function seedAudit() {
+  audit.length = 0;
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.now() - 40 * DAY;
+  const at = (d: number, h = 21) => new Date(start + d * DAY + h * 60 * 60 * 1000);
+  writeAudit(null, "seed", null, null, { clubs: 12, players: 240 }, at(0, 10));
+  writeAudit(mockUser, "season.start", "1", null, { season: 1, clubs: 12 }, at(0, 11));
+  writeAudit(mockUser, "fixture.generate", "1", null, { rounds: 22 }, at(0, 11));
+  writeAudit(
+    mockUser,
+    "settings.update",
+    "engine.homeAdvantage",
+    { value: 0.02 },
+    { value: 0.015 },
+    at(1, 18),
+  );
+  for (let d = 2; d < 38; d++) {
+    writeAudit(null, "matchday.run", `hafta-${d - 1}`, null, { fixtures: 6 }, at(d));
+    if (d % 6 === 0) {
+      writeAudit(mockUser, "invite.create", "Yeni Üye", null, { kind: "new" }, at(d, 15));
+    }
+    if (d % 5 === 0) {
+      const v = 60 + (d % 3) * 15;
+      writeAudit(
+        mockUser,
+        "settings.update",
+        "league.tacticLockMinutes",
+        { value: 60 },
+        { value: v },
+        at(d, 16),
+      );
+    }
+    if (d === 20) {
+      writeAudit(
+        mockUser,
+        "fixture.postpone",
+        "fx-61",
+        { scheduledAt: at(20).toISOString() },
+        { scheduledAt: at(23).toISOString() },
+        at(d, 19),
+      );
+    }
+  }
+}
+
 /** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
 export function resetMockSession() {
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   invites.clear();
   tactics.clear();
+  seedAudit();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -240,12 +313,24 @@ export const handlers = [
     return matchReplay(f);
   }),
 
+  handle(contract.getAuditLog, ({ url }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const q = contract.getAuditLog.query.parse(Object.fromEntries(url.searchParams));
+    const limit = q.limit ?? AUDIT_PAGE_SIZE;
+    const older = [...audit].reverse().filter((e) => q.cursor === undefined || e.id < q.cursor);
+    const entries = older.slice(0, limit);
+    const last = entries.at(-1);
+    return { entries, nextCursor: older.length > limit && last ? last.id : null };
+  }),
+
   handle(contract.adminListSettings, () => settings),
   handle(contract.adminUpdateSetting, ({ params, body }) => {
     const s = settings.find((x) => x.key === params.key);
     if (!s) return error(404, "not_found", "Ayar bulunamadı");
+    const before = { value: s.value };
     s.value = (body as { value: unknown }).value;
     s.isDefault = false;
+    writeAudit(session.user(), "settings.update", s.key, before, { value: s.value });
     return s;
   }),
   handle(contract.adminCreateInvite, ({ body }) => {
@@ -266,8 +351,14 @@ export const handlers = [
       used: false,
     };
     invites.set(token, invite);
+    // Kod ve e-posta kayda yazılmaz; yalnızca kime ve hangi tür.
+    writeAudit(session.user(), "invite.create", invite.displayName, null, { kind: invite.kind });
     const { used: _used, ...info } = invite;
     return { token, ...info };
   }),
-  handle(contract.adminRunMatchday, () => ({ jobId: `mock-${Date.now()}` })),
+  handle(contract.adminRunMatchday, () => {
+    const jobId = `mock-${Date.now()}`;
+    writeAudit(session.user(), "matchday.run", jobId);
+    return { jobId };
+  }),
 ];
