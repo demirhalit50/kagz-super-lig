@@ -30,6 +30,19 @@ describe("maç raporu yardımcıları", () => {
     expect(goals.every((g) => g.name !== "?")).toBe(true);
   });
 
+  it("kendi kalesine gol işaretlenir ve listede (k.k.) yazar", () => {
+    const i = match.events.findIndex((e) => e.type === "goal");
+    const goal = match.events[i]!;
+    const events = [...match.events];
+    events.splice(i, 0, { ...goal, type: "ownGoal", side: goal.side === "home" ? "away" : "home" });
+    const m = { ...match, events };
+    const goals = reportGoals(m);
+    expect(goals[0]!.ownGoal).toBe(true);
+    expect(goals.slice(1).every((g) => !g.ownGoal)).toBe(true);
+    renderReport(m);
+    expect(screen.getByRole("list", { name: "Goller" })).toHaveTextContent("(k.k.)");
+  });
+
   it("birikimli xG 0'dan başlar, azalmaz ve istatistikle aynı yerde biter", () => {
     const s = xgSeries(match.events);
     expect(s[0]).toEqual({ minute: 0, home: 0, away: 0 });

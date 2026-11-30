@@ -101,7 +101,7 @@ export function MatchStage({
     const out: { e: MatchEvent; text: string }[] = [];
     for (let i = 0; i < count; i++) {
       const e = events[i]!;
-      const text = describeEvent(e, name, team);
+      const text = describeEvent(e, name, team, events[i - 1]);
       if (text) out.push({ e, text });
     }
     return out.reverse();

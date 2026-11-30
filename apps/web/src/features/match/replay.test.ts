@@ -149,6 +149,20 @@ describe("describeEvent", () => {
     expect(describeEvent(ev({ type: "goal", playerId: "p9" }), name, team)).toContain("Ali Kaya");
     expect(describeEvent(ev({ type: "pass" }), name, team)).toBeNull();
   });
+
+  it("nadir olayları anlatır; kendi kalesine golde golü atanı değil, olayı anlatır", () => {
+    const say = (type: MatchEvent["type"], prev?: MatchEvent) =>
+      describeEvent(ev({ type, playerId: "p9", side: "home" }), name, team, prev);
+    expect(say("yellowCard")).toBe("Ali Kaya sarı kart gördü.");
+    expect(say("redCard")).toContain("Ev eksik kaldı");
+    expect(say("injury")).toContain("Ali Kaya sakatlandı");
+    expect(say("penalty")).toContain("topun başında Ali Kaya");
+    expect(say("ownGoal")).toContain("Ali Kaya topu kendi ağlarına");
+    expect(say("keeperError")).toContain("Kaleci Ali Kaya");
+    const own = say("goal", ev({ type: "ownGoal", playerId: "p9", side: "away" }));
+    expect(own).toContain("Kendi kalesine gol");
+    expect(own).not.toContain("Ali Kaya");
+  });
 });
 
 describe("computePressure", () => {

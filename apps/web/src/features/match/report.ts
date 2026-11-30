@@ -5,6 +5,8 @@ export interface ReportGoal {
   side: Side;
   playerId: string | null;
   name: string;
+  /** Kendi kalesine gol: `playerId` topu kendi kalesine sokan rakip savunmacı. */
+  ownGoal: boolean;
 }
 
 /** Oyuncu id → ad, iki kadrodan. */
@@ -19,14 +21,18 @@ export function lineupNames(lineups: MatchDetail["lineups"]): Map<string, string
 /** Gol listesi, dakika sırasıyla. */
 export function reportGoals(match: MatchDetail): ReportGoal[] {
   const names = lineupNames(match.lineups);
-  return match.events
-    .filter((e): e is MatchEvent & { side: Side } => e.type === "goal" && e.side !== null)
-    .map((e) => ({
+  const out: ReportGoal[] = [];
+  match.events.forEach((e, i) => {
+    if (e.type !== "goal" || e.side === null) return;
+    out.push({
       minute: e.minute,
       side: e.side,
       playerId: e.playerId,
       name: (e.playerId && names.get(e.playerId)) || "?",
-    }));
+      ownGoal: match.events[i - 1]?.type === "ownGoal",
+    });
+  });
+  return out;
 }
 
 export interface XgPoint {
