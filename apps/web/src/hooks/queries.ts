@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { AdminPlayerChanges } from "@kagz/shared";
+import type { AdminClubChanges, AdminPlayerChanges } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
@@ -184,4 +184,15 @@ export const useUpdatePlayer = () =>
         body: { changes: v.changes, reason: v.reason },
       }),
     [["club"], ["clubs"], ["match"]],
+  );
+
+/** Süper admin: kulübün görünen verisini düzelt. */
+export const useUpdateClub = () =>
+  useAdminMutation(
+    (v: { clubId: string; changes: AdminClubChanges; reason: string }) =>
+      api.adminUpdateClub({
+        params: { clubId: v.clubId },
+        body: { changes: v.changes, reason: v.reason },
+      }),
+    [["club"], ["clubs"]],
   );

@@ -3,6 +3,7 @@ import {
   PostponeFixtureBodySchema,
   ReplayFixtureBodySchema,
   AdminUpdatePlayerBodySchema,
+  AdminUpdateClubBodySchema,
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
 } from "./admin";
@@ -285,6 +286,18 @@ export const contract = {
     params: z.object({ playerId: IdSchema }).strict(),
     body: AdminUpdatePlayerBodySchema,
     response: PlayerPublicSchema,
+    access: "admin",
+  }),
+  /**
+   * Süper admin: kulübün görünen verisini düzelt (gerekçe zorunlu).
+   * 404 `not_found`, 400 `no_changes`, 409 `club_name_taken`.
+   */
+  adminUpdateClub: endpoint({
+    method: "PUT",
+    path: "/admin/clubs/:clubId",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminUpdateClubBodySchema,
+    response: ClubSchema,
     access: "admin",
   }),
 } as const;

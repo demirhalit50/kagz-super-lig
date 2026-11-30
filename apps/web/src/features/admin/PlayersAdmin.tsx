@@ -23,6 +23,7 @@ import { useClub, useClubs, useUpdatePlayer } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
 import { ActionSheet, fieldClass } from "./ActionSheet";
+import { EditClubSheet } from "./EditClubSheet";
 import { adminErrorMessage } from "./admin-errors";
 
 /**
@@ -36,6 +37,8 @@ export function PlayersAdmin() {
   const selected = clubId || clubs.data?.[0]?.id || "";
   const club = useClub(selected || undefined);
   const [editing, setEditing] = useState<PlayerPublic | null>(null);
+  const [editingClub, setEditingClub] = useState(false);
+  const selectedClub = clubs.data?.find((c) => c.id === selected);
   const players = [...(club.data?.players ?? [])].sort(
     (a, b) => (a.shirtNumber ?? 100) - (b.shirtNumber ?? 100),
   );
@@ -43,27 +46,32 @@ export function PlayersAdmin() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Oyuncu düzeltme</CardTitle>
+        <CardTitle>Kulüp ve oyuncu düzeltme</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm text-muted">
           Yalnızca bir hata olduğunda kullan. Değişiklikler önceki ve sonraki değerleriyle tüm lig
           üyelerine görünür.
         </p>
-        <label className="flex flex-col gap-1 text-sm">
-          Kulüp
-          <select
-            className={fieldClass}
-            value={selected}
-            onChange={(e) => setClubId(e.target.value)}
-          >
-            {clubs.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-end gap-2">
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+            Kulüp
+            <select
+              className={fieldClass}
+              value={selected}
+              onChange={(e) => setClubId(e.target.value)}
+            >
+              {clubs.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button variant="outline" disabled={!selectedClub} onClick={() => setEditingClub(true)}>
+            Kulübü düzenle
+          </Button>
+        </div>
         {club.isLoading ? (
           <LoadingList rows={4} />
         ) : club.error ? (
@@ -98,6 +106,9 @@ export function PlayersAdmin() {
           </ul>
         )}
       </CardContent>
+      {editingClub && selectedClub && (
+        <EditClubSheet club={selectedClub} onClose={() => setEditingClub(false)} />
+      )}
       {editing && (
         <EditPlayerSheet
           player={editing}

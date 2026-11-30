@@ -1,9 +1,15 @@
 /**
- * Mock süper admin oyuncu düzeltmesi. Sunucudaki davranışın kopyası: yalnızca açık alanlar
+ * Mock süper admin düzeltmeleri (oyuncu ve kulüp). Sunucudaki davranışın kopyası: yalnızca açık alanlar
  * değişir, MY yeniden hesaplanır, işlem kaydına yalnızca değişen alanlar düz anahtarlarla yazılır.
  */
 import { computeCurrentAbility } from "@kagz/engine";
-import type { AdminPlayerChanges, Attributes, PlayerPublic } from "@kagz/shared";
+import type {
+  AdminClubChanges,
+  AdminPlayerChanges,
+  Attributes,
+  Club,
+  PlayerPublic,
+} from "@kagz/shared";
 import { clubs, freeAgents, playersByClub } from "./data";
 
 type Flat = Record<string, unknown>;
@@ -98,4 +104,42 @@ export function updatePlayer(id: string, changes: AdminPlayerChanges): UpdateOut
     player.potentialRange = { min, max: Math.max(player.potentialRange.max, min) };
   }
   return { ok: true, player, before, after };
+}
+
+export type ClubOutcome =
+  | { ok: true; club: Club; before: Flat; after: Flat }
+  | { ok: false; status: 400 | 404 | 409; code: string; message: string };
+
+export function updateClub(id: string, changes: AdminClubChanges): ClubOutcome {
+  const club = clubs.find((c) => c.id === id);
+  if (!club) return { ok: false, status: 404, code: "not_found", message: "Kulüp bulunamadı" };
+  const before: Flat = {};
+  const after: Flat = {};
+  for (const [k, v] of Object.entries(changes)) {
+    const old = club[k as keyof AdminClubChanges];
+    if (old !== v) {
+      before[k] = old;
+      after[k] = v;
+    }
+  }
+  if (Object.keys(after).length === 0) {
+    return { ok: false, status: 400, code: "no_changes", message: "Hiçbir alan değişmedi" };
+  }
+  const same = (a: string, b: string) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
+  const taken = clubs.some(
+    (c) =>
+      c.id !== id &&
+      ((changes.name !== undefined && same(c.name, changes.name)) ||
+        (changes.shortName !== undefined && same(c.shortName, changes.shortName))),
+  );
+  if (taken) {
+    return {
+      ok: false,
+      status: 409,
+      code: "club_name_taken",
+      message: "Bu ad ya da kısaltma başka bir kulüpte",
+    };
+  }
+  Object.assign(club, changes);
+  return { ok: true, club, before, after };
 }

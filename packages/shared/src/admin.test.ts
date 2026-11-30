@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminUpdatePlayerBodySchema } from "./admin";
+import { AdminUpdateClubBodySchema, AdminUpdatePlayerBodySchema } from "./admin";
 import { SECRET_PLAYER_FIELDS } from "./player";
 
 describe("süper admin oyuncu düzeltmesi", () => {
@@ -25,5 +25,18 @@ describe("süper admin oyuncu düzeltmesi", () => {
     expect(
       AdminUpdatePlayerBodySchema.safeParse({ changes: { age: 20 }, reason: "kısa" }).success,
     ).toBe(false);
+  });
+});
+
+describe("süper admin kulüp düzeltmesi", () => {
+  it("görünen alanları kabul eder; sahiplik, bot durumu ve bozuk rengi reddeder", () => {
+    const ok = (changes: object) =>
+      AdminUpdateClubBodySchema.safeParse({ changes, reason: "yazım hatası" }).success;
+    expect(ok({ name: "Yeni Ad", primaryColor: "#112233" })).toBe(true);
+    expect(ok({ ownerName: "Biri" })).toBe(false);
+    expect(ok({ isBot: false })).toBe(false);
+    expect(ok({ primaryColor: "kırmızı" })).toBe(false);
+    expect(ok({ shortName: "ÇOKUZUN" })).toBe(false);
+    expect(ok({})).toBe(false);
   });
 });

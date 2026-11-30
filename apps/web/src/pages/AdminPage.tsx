@@ -11,7 +11,7 @@ import { PageTitle, Placeholder } from "./common";
 const TABS = [
   { key: "league", label: "Lig" },
   { key: "matches", label: "Maçlar" },
-  { key: "players", label: "Oyuncular" },
+  { key: "players", label: "Düzeltme" },
   { key: "settings", label: "Ayarlar" },
   { key: "invite", label: "Davet" },
 ] as const;

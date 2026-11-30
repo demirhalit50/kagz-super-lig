@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ClubSchema } from "./club";
 import { IsoDateTimeSchema } from "./common";
 import { PlayerPublicSchema } from "./player";
 
@@ -67,4 +68,29 @@ export type AdminPlayerChanges = z.infer<typeof AdminPlayerChangesSchema>;
  */
 export const AdminUpdatePlayerBodySchema = z
   .object({ changes: AdminPlayerChangesSchema, reason: ReasonSchema })
+  .strict();
+
+/**
+ * Süper admin kulüp düzeltmesi: kulübün görünen verisi (ad, kısaltma, renkler, stadyum adı).
+ * Sahiplik ve bot durumu bu uçla değişmez.
+ */
+export const AdminClubChangesSchema = ClubSchema.pick({
+  name: true,
+  shortName: true,
+  primaryColor: true,
+  secondaryColor: true,
+  stadiumName: true,
+})
+  .partial()
+  .strict()
+  .refine((c) => Object.keys(c).length > 0, "En az bir alan değişmeli");
+export type AdminClubChanges = z.infer<typeof AdminClubChangesSchema>;
+
+/**
+ * Hiçbir alan değişmiyorsa 400 `no_changes`; ad ya da kısaltma başka kulüpte varsa (büyük/küçük
+ * harf duyarsız) 409 `club_name_taken`. İşlem kaydı: `club.update`, hedef kulüp id'si; `before`/
+ * `after` yalnızca değişen alanlar, `after` ayrıca `reason`.
+ */
+export const AdminUpdateClubBodySchema = z
+  .object({ changes: AdminClubChangesSchema, reason: ReasonSchema })
   .strict();
