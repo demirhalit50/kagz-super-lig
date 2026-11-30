@@ -125,6 +125,15 @@ export const FixtureSchema = z
   .strict();
 export type Fixture = z.infer<typeof FixtureSchema>;
 
+/** Oyuncu maç puanı (1–10, bir ondalık). GAME_DESIGN > Maç sonu raporu. */
+export const PlayerRatingSchema = z
+  .object({ playerId: IdSchema, rating: z.number().min(1).max(10) })
+  .strict();
+export type PlayerRating = z.infer<typeof PlayerRatingSchema>;
+
+export const MatchRatingsSchema = SidePair(z.array(PlayerRatingSchema));
+export type MatchRatings = z.infer<typeof MatchRatingsSchema>;
+
 export const MatchDetailSchema = z
   .object({
     fixture: FixtureSchema,
@@ -133,6 +142,12 @@ export const MatchDetailSchema = z
     stats: MatchStatsSchema.nullable(),
     lineups: MatchLineupsSchema.nullable(),
     events: z.array(MatchEventSchema),
+    /**
+     * Oyuncu puanları ve maçın oyuncusu. İsteğe bağlı: motor puan üretene kadar sunucu bu
+     * alanları göndermez; web mock'la çalışır.
+     */
+    ratings: MatchRatingsSchema.nullable().optional(),
+    playerOfTheMatchId: IdSchema.nullable().optional(),
   })
   .strict();
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;

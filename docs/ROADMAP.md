@@ -95,7 +95,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
   - [x] Formasyon, ilk 11 ve yedekler (dokun-seç, sürükle-bırak, otomatik doldur, kaydet)
   - [x] Roller, takım talimatları, senaryo taktikleri
-- [ ] [F] Fikstür, puan tablosu, maç raporu
+- [x] [F] Fikstür, puan tablosu, maç raporu
 - [ ] [F] Herkese açık işlem kaydı sayfası
 - [ ] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
@@ -202,3 +202,5 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: Otomatik dizilimde (`autoPickTactic`) mevki cezası küçük kalıyor: MY'si yüksek bir oyuncu sıkça mevkisi dışında oynatılıyor (mock kadroda 11'in 5'i). Bilinçli değilse ceza artırılabilir. Web'deki "Otomatik doldur" aynı ölçüyü kullanıyor.
 - (Faz 2) @B: Taktik ekranı senaryoları (`scenarios.losing` / `winning`) tam talimat seti olarak kaydediyor. GAME_DESIGN senaryolarda oyuncu değişikliği de istiyor; `TacticSchema`'da bunun alanı yok. Motor senaryoları kullanmaya başlarken (Faz 1 "senaryo taktikleri" görevi) şemaya değişiklik alanı eklenirse web tarafı da eklenir.
 - (Faz 2) @B: Puan tablosu ucu eklendi: `GET /standings` (`getStandings`, herkese açık, `?season=` isteğe bağlı) → `StandingsSchema`. Hesap shared'daki `computeStandings(clubIds, fixtures)`; sunucu da aynı fonksiyonu kullanmalı ki mock ile sonuç aynı olsun. Sıralama: puan, averaj, atılan gol, eşit kalanlar arasında ikili maç mini tablosu. TODO(design): ikili maçlar da eşitse son ölçüt GAME_DESIGN'da yok; şimdilik kulüp id'si (yalnızca deterministik olsun diye).
+- (Faz 2) @B: Maç raporu için `MatchDetail`'e isteğe bağlı `ratings` ({home, away}: `{playerId, rating}` 1–10, bir ondalık) ve `playerOfTheMatchId` eklendi. Sunucu göndermezse web "puanlar henüz yok" der. Mock'taki puanlar SAHTE (olaylardan türeyen deterministik sayılar, oyun kuralı değil). TODO(design): puan formülü GAME_DESIGN'da yok; yalnızca "maçın oyuncusu (puan 9+)" geçiyor. Motor puanı üretince alanlar doldurulur.
+- (Faz 6) Maç raporundaki "maçın hikâyesi" metni yapay zekâ işi; rapor ekranında yeri şimdilik yok, Faz 6'da eklenecek.

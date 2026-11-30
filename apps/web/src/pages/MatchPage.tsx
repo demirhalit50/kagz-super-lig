@@ -1,13 +1,18 @@
-import { ArrowLeft } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, ClipboardList } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, Placeholder } from "./common";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
   const match = useMatch(fixtureId);
+  // İzle | Rapor. Telefonda sahne tam ekran olduğu için rapor ayrı görünümde açılır.
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "report" ? "report" : "watch";
   const played = match.data?.fixture.status === "played";
   const replay = useMatchReplay(fixtureId, played);
   const clubs = useClubs();
@@ -34,23 +39,64 @@ export function MatchPage() {
         </Placeholder>
       ) : match.data ? (
         <>
-          {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
-          <div className="landscape-stage">
-            <Link
-              to="/fixtures"
-              aria-label="Fikstüre dön"
-              className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
-            >
-              <ArrowLeft className="size-5" />
-            </Link>
-            <MatchViewer
+          <div
+            role="tablist"
+            aria-label="Maç"
+            className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+          >
+            {(
+              [
+                ["watch", "İzle"],
+                ["report", "Rapor"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                onClick={() =>
+                  setParams(key === "report" ? { view: "report" } : {}, { replace: true })
+                }
+                className={cn(
+                  "min-h-11 rounded-md text-sm font-medium",
+                  view === key
+                    ? "bg-surface-2 text-foreground"
+                    : "text-muted hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view === "watch" ? (
+            <>
+              {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
+              <div className="landscape-stage">
+                <Link
+                  to="?view=report"
+                  replace
+                  aria-label="Maç raporu"
+                  className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+                >
+                  <ClipboardList className="size-5" />
+                </Link>
+                <MatchViewer
+                  match={match.data}
+                  replay={replay.data}
+                  replayLoading={replay.isLoading}
+                  homeName={home?.name ?? "Ev sahibi"}
+                  awayName={away?.name ?? "Deplasman"}
+                />
+              </div>
+            </>
+          ) : (
+            <MatchReport
               match={match.data}
-              replay={replay.data}
-              replayLoading={replay.isLoading}
               homeName={home?.name ?? "Ev sahibi"}
               awayName={away?.name ?? "Deplasman"}
             />
-          </div>
+          )}
           {match.data.seed && (
             <p className="break-all text-xs text-muted">
               Seed (reveal): <code>{match.data.seed}</code>

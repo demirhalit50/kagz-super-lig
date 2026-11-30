@@ -1,0 +1,245 @@
+import type { MatchDetail, Side } from "@kagz/shared";
+import { Star } from "lucide-react";
+import { useMemo } from "react";
+import { cn } from "@/lib/utils";
+import { StatBar } from "./StatBar";
+import { lineupNames, ratingTone, reportGoals, xgSeries, type XgPoint } from "./report";
+
+interface Props {
+  match: MatchDetail;
+  homeName: string;
+  awayName: string;
+}
+
+/**
+ * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve goller, istatistikler, xG zaman
+ * çizelgesi, oyuncu puanları ve maçın oyuncusu. Maçın hikâyesi metni Faz 6'da (yapay zekâ).
+ */
+export function MatchReport({ match, homeName, awayName }: Props) {
+  const goals = useMemo(() => reportGoals(match), [match]);
+  const xg = useMemo(() => xgSeries(match.events), [match.events]);
+  const score = match.fixture.score;
+  const stats = match.stats;
+
+  return (
+    <section aria-labelledby="match-report-title" className="flex flex-col gap-3">
+      <h2 id="match-report-title" className="sr-only">
+        Maç raporu
+      </h2>
+
+      <div className="rounded-lg border border-border bg-surface p-3">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
+          <span className="truncate text-sm font-semibold text-home">{homeName}</span>
+          <span
+            className="font-display text-3xl font-bold tabular-nums"
+            aria-label={`Skor ${score?.home ?? 0} – ${score?.away ?? 0}`}
+          >
+            {score?.home ?? 0} – {score?.away ?? 0}
+          </span>
+          <span className="truncate text-sm font-semibold text-away">{awayName}</span>
+        </div>
+        {goals.length > 0 && (
+          <ul aria-label="Goller" className="mt-3 grid grid-cols-2 gap-x-3 text-xs">
+            {(["home", "away"] as const).map((side) => (
+              <li key={side} className={cn("flex flex-col gap-1", side === "away" && "text-right")}>
+                {goals
+                  .filter((g) => g.side === side)
+                  .map((g, i) => (
+                    <span key={i} className="truncate">
+                      <span className="tabular-nums text-muted">{g.minute}'</span> {g.name}
+                    </span>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {stats && (
+        <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
+          <StatBar
+            label="Topa sahip olma"
+            home={stats.possession.home}
+            away={stats.possession.away}
+            suffix="%"
+          />
+          <StatBar label="Şut" home={stats.shots.home} away={stats.shots.away} />
+          <StatBar
+            label="İsabetli şut"
+            home={stats.shotsOnTarget.home}
+            away={stats.shotsOnTarget.away}
+          />
+          <StatBar label="xG" home={round2(stats.xg.home)} away={round2(stats.xg.away)} />
+          <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
+          <StatBar label="Faul" home={stats.fouls.home} away={stats.fouls.away} />
+        </div>
+      )}
+
+      <div className="rounded-lg border border-border bg-surface p-3">
+        <XgChart points={xg} goals={goals} />
+      </div>
+
+      <Ratings match={match} homeName={homeName} awayName={awayName} />
+    </section>
+  );
+}
+
+/** Birikimli xG basamak grafiği; goller çizgi üzerinde nokta. */
+function XgChart({
+  points,
+  goals,
+}: {
+  points: XgPoint[];
+  goals: { minute: number; side: Side }[];
+}) {
+  const W = 300;
+  const H = 120;
+  const pad = 6;
+  const end = points.at(-1)?.minute ?? 90;
+  const top = Math.max(1, ...points.map((p) => Math.max(p.home, p.away)));
+  const x = (m: number) => pad + ((W - 2 * pad) * m) / end;
+  const y = (v: number) => H - pad - ((H - 2 * pad) * v) / top;
+  const path = (side: Side) =>
+    points
+      .map((p, i) => (i === 0 ? `M${x(p.minute)},${y(p[side])}` : `H${x(p.minute)}V${y(p[side])}`))
+      .join("");
+  const at = (side: Side, m: number) =>
+    [...points].reverse().find((p) => p.minute <= m)?.[side] ?? 0;
+  const last = points.at(-1);
+
+  return (
+    <figure className="m-0">
+      <figcaption className="mb-1 flex justify-between text-xs text-muted">
+        <span>xG zaman çizelgesi</span>
+        <span>birikimli</span>
+      </figcaption>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block h-32 w-full"
+        role="img"
+        aria-label={`Birikimli xG: ev sahibi ${last?.home.toFixed(2)}, deplasman ${last?.away.toFixed(2)}`}
+      >
+        <line
+          x1={x(45)}
+          y1={pad}
+          x2={x(45)}
+          y2={H - pad}
+          stroke="var(--color-border)"
+          strokeDasharray="3 3"
+        />
+        <line x1={pad} y1={H - pad} x2={W - pad} y2={H - pad} stroke="var(--color-border)" />
+        <path d={path("home")} fill="none" stroke="var(--color-home)" strokeWidth={2} />
+        <path d={path("away")} fill="none" stroke="var(--color-away)" strokeWidth={2} />
+        {goals.map((g, i) => (
+          <circle
+            key={i}
+            cx={x(g.minute)}
+            cy={y(at(g.side, g.minute))}
+            r={4}
+            fill={g.side === "home" ? "var(--color-home)" : "var(--color-away)"}
+            stroke="var(--color-surface)"
+            strokeWidth={1.5}
+          />
+        ))}
+      </svg>
+      <div className="mt-0.5 flex justify-between text-[10px] text-muted tabular-nums">
+        <span>0'</span>
+        <span>45'</span>
+        <span>{end}'</span>
+      </div>
+    </figure>
+  );
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+const TONE_CLASS = {
+  good: "bg-success/20 text-success",
+  ok: "bg-surface-2 text-foreground",
+  poor: "bg-danger/20 text-danger",
+} as const;
+
+function Ratings({ match, homeName, awayName }: Props) {
+  const ratings = match.ratings;
+  const names = useMemo(() => lineupNames(match.lineups), [match.lineups]);
+  if (!ratings || !match.lineups) {
+    return (
+      <p className="rounded-lg border border-border bg-surface p-3 text-sm text-muted">
+        Oyuncu puanları bu maç için henüz yok.
+      </p>
+    );
+  }
+  const motm = match.playerOfTheMatchId ?? null;
+  const motmName = motm ? names.get(motm) : undefined;
+  const motmRating = motm
+    ? [...ratings.home, ...ratings.away].find((r) => r.playerId === motm)?.rating
+    : undefined;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {motmName && (
+        <div className="flex items-center gap-3 rounded-lg border border-home/40 bg-home/10 p-3">
+          <Star className="size-5 shrink-0 fill-current text-home" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted">Maçın oyuncusu</p>
+            <p className="truncate font-semibold">{motmName}</p>
+          </div>
+          {motmRating !== undefined && (
+            <span className="font-display text-xl font-bold tabular-nums">
+              {motmRating.toFixed(1)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="grid gap-3 md:grid-cols-2">
+        {(["home", "away"] as const).map((side) => {
+          const bySlot = new Map(ratings[side].map((r) => [r.playerId, r.rating]));
+          return (
+            <div key={side} className="rounded-lg border border-border bg-surface">
+              <h3
+                className={cn(
+                  "border-b border-border px-3 py-2 text-sm font-semibold",
+                  side === "home" ? "text-home" : "text-away",
+                )}
+              >
+                {side === "home" ? homeName : awayName}
+              </h3>
+              <ul aria-label={`${side === "home" ? homeName : awayName} oyuncu puanları`}>
+                {match.lineups![side].map((p) => {
+                  const rating = bySlot.get(p.playerId);
+                  return (
+                    <li
+                      key={p.playerId}
+                      className="flex min-h-11 items-center gap-2 border-b border-border/50 px-3 text-sm last:border-0"
+                    >
+                      <span className="w-8 shrink-0 text-xs text-muted">{p.position}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {p.name}
+                        {p.playerId === motm && (
+                          <Star
+                            className="ml-1 inline size-3.5 fill-current text-home"
+                            aria-label="Maçın oyuncusu"
+                          />
+                        )}
+                      </span>
+                      {rating !== undefined && (
+                        <span
+                          className={cn(
+                            "w-10 rounded py-0.5 text-center text-xs font-bold tabular-nums",
+                            TONE_CLASS[ratingTone(rating)],
+                          )}
+                        >
+                          {rating.toFixed(1)}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
