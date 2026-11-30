@@ -77,9 +77,11 @@ export const MODEL = {
     forward: [0.92, 0.92, 0.84, 0.66, 0.27] as PerBand,
     lateral: [0.95, 0.94, 0.9, 0.8, 0.74] as PerBand,
     skill: 0.09,
-    pressing: 0.12,
+    pressing: 0.08,
     positioning: 0.04,
     tempo: 0.05,
+    /** Kısa pas stili kısa pasları daha isabetli yapar, uzun pas stili daha az (pas stili farkı başına). */
+    style: 0.06,
   },
 
   longBall: {
@@ -97,8 +99,10 @@ export const MODEL = {
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */
   touch: {
     base: [0.02, 0.025, 0.04, 0.06, 0.07] as PerBand,
+    /** Uzun topu karşılamak kısa pastan zordur (oran çarpanı): direkt oyunun bedeli. */
+    longBall: 2.5,
     skill: 0.08,
-    pressing: 0.25,
+    pressing: 0.18,
   },
 
   /** Çalım: hücumcu ile savunmacının ikili mücadelesi. */
@@ -190,7 +194,7 @@ export const MODEL = {
     ageFrom: 29,
     agePerYear: 0.025,
     /** Pres talimatı dengeden her puan yoğun olunca kayıp (1 + k) ile çarpılır. */
-    pressing: 0.12,
+    pressing: 0.15,
     floor: 20,
     /** Bu kondisyonun altında özellikler düşmeye başlar; 0'da fiziksel %35, diğerleri %15 düşük. */
     threshold: 75,
@@ -241,6 +245,53 @@ export const MODEL = {
     perSave: 0.0055,
     handling: 0.1,
   },
+
+  /**
+   * Taktiklerin birbirini kesmesi (GAME_DESIGN). Her katsayı `tacticStrength` ile çarpılır.
+   * TODO(design): GAME_DESIGN yalnızca yönü ve "orta" büyüklüğü veriyor; sayılar geçici.
+   */
+  counters: {
+    /** Yüksek hat rakibi hapseder: rakibin kendi yarısına (bant 1–2) ileri pası zorlaşır. */
+    lineTrap: 0.1,
+    /** Ceza sahasına giriş: yüksek hat boşluk bırakır, derin hat kalabalık (hat başına). */
+    lineSpace: 0.07,
+    /** Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. */
+    lineFront: 0.12,
+    /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
+    longBallLine: 0.06,
+    /** Yüksek hattın arkasına atılan topta hız yarışı (hız farkı × hat yüksekliği). */
+    footrace: 0.05,
+    /** Hız yarışını kazanan forvetin kaleciyle karşı karşıya kalma olasılığı (taban). */
+    footraceChance: 0.2,
+    /** Yoğun pres teknikçe zayıf ve kısa pasla çıkan rakibe daha etkili. */
+    pressTechnique: 0.06,
+    pressShortPassing: 0.15,
+    /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
+    pressFreshAt: 80,
+    pressSpentAt: 45,
+    /** Dar savunma: orta ve kanat oyunu kolaylaşır, merkez zorlaşır (genişlik farkı başına). */
+    narrowCross: 0.1,
+    narrowWing: 0.05,
+    narrowCenter: 0.03,
+    /** Hava hakimiyetinin orta ve kafa vuruşuna ek etkisi (kafa gücü farkı başına). */
+    aerial: 0.04,
+    /** Kontra: kendi yarısında top kazanınca. Taban olasılık ve etkiler. */
+    counterBase: 0.06,
+    counterSetup: 0.2,
+    counterExposure: 0.2,
+    counterPace: 0.05,
+    counterActions: 2,
+    counterForward: 0.35,
+    counterSuccess: 1.6,
+    counterLongBall: 1.5,
+  },
+
+  /**
+   * Oyun anlayışının savunma tarafı: defansif takım geride daha kalabalıktır. Savunan takımın
+   * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
+   * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.
+   */
+  defence: { compactness: 0.11 },
 
   /** Günün formu: seviye başına (−2…+2) tüm özelliklere eklenen puan (GAME_DESIGN › Oyuncu durumu). */
   form: { perLevel: 0.5 },

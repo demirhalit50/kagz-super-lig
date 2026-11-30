@@ -48,6 +48,10 @@ export interface MatchContext {
   zone: Zone;
   /** Pozisyon kalitesi: 0 normal, 1 iyi (geri çevrim, ara pas), 2 net (adam geçildi). */
   quality: ChanceQuality;
+  /** Kontra atakta kalan aksiyon sayısı (0 = kontra yok). */
+  counter: number;
+  /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
+  onCounter: boolean;
   score: Score;
   stats: MatchStats;
   possessionTime: Record<Side, number>;
@@ -77,6 +81,8 @@ export function createContext(
     holder: 0,
     zone: { band: 2, lane: 1 },
     quality: 0,
+    counter: 0,
+    onCounter: false,
     score: { home: 0, away: 0 },
     stats: {
       possession: { home: 0, away: 0 },

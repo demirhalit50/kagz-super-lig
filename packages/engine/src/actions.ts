@@ -11,8 +11,19 @@ import {
   type MatchContext,
 } from "./context";
 import { moraleAfterGoal, tiredness } from "./condition";
+import {
+  aerialEffect,
+  counterChance,
+  effectivePressing,
+  footraceChance,
+  footraceEffect,
+  lineEffect,
+  longBallLineEffect,
+  widthEffect,
+} from "./counters";
 import { MODEL } from "./model";
 import {
+  aerialSkill,
   cornerSuccess,
   crossSuccess,
   dribbleSuccess,
@@ -25,12 +36,15 @@ import {
   passSuccess,
   shotOutcome,
   shotXg,
+  compactness,
   touchLoss,
+  type ChanceQuality,
   type ShotKind,
 } from "./modifiers";
 import { cornerPoint, PITCH_L, PITCH_W } from "./positions";
 import { chooseAction } from "./selector";
 import {
+  averageCondition,
   penaltyTaker,
   pickAerialTarget,
   pickDefender,
@@ -58,7 +72,55 @@ function turnover(c: MatchContext, newHolder: number, zone: Zone): void {
   c.holder = newHolder;
   c.zone = zone;
   c.quality = 0;
+  c.onCounter = false;
+  c.counter = 0;
+  // Kendi yarısında top kazanan takım kontraya çıkabilir (taktiklerin birbirini kesmesi).
+  if (zone.band <= 2) {
+    const A = attacking(c);
+    const D = defending(c);
+    const chance = counterChance(
+      {
+        regain: A.ins,
+        lost: D.ins,
+        forwardPace: A.attackPace[zoneKey(BOX)]!,
+        defencePace: D.defPace[zoneKey(OWN_BOX)]!,
+      },
+      c.cfg.tacticStrength,
+    );
+    if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
+  }
   keyframe(c);
+}
+
+/** Taktik gücü (EngineConfig.tacticStrength). */
+const strength = (c: MatchContext) => c.cfg.tacticStrength;
+
+/** Savunan takımın topa sahip oyuncuya uyguladığı etkin pres. */
+function pressingOn(c: MatchContext): number {
+  const A = attacking(c);
+  const D = defending(c);
+  return effectivePressing(
+    D.ins.pressing,
+    A.attrs[c.holder]!,
+    A.ins,
+    averageCondition(D),
+    strength(c),
+  );
+}
+
+/** Kontra atakta pas ve uzun topun başarı çarpanı. */
+const counterOdds = (c: MatchContext) => (c.onCounter ? MODEL.counters.counterSuccess : 1);
+
+/** Yüksek hattın arkasına sarkan forvet hız yarışını kazanırsa kaleciyle karşı karşıya kalır. */
+function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQuality): ChanceQuality {
+  const D = defending(c);
+  const p = footraceChance(
+    attacking(c).attrs[receiver]!.physical.pace,
+    D.defPace[zoneKey(OWN_BOX)]!,
+    D.ins.defensiveLine,
+    strength(c),
+  );
+  return c.rng.chance(p) ? 2 : base;
 }
 
 /** Kaleci topu alır (aut, kurtarış): savunan takımın kalecisi, kendi ceza sahasında. */
@@ -74,6 +136,8 @@ function pickLane(c: MatchContext, current: Lane): Lane {
 
 export function kickoff(c: MatchContext, side: Side): void {
   c.pos = side;
+  c.counter = 0;
+  c.onCounter = false;
   c.zone = { band: 2, lane: 1 };
   c.quality = 0;
   c.holder = pickReceiver(attacking(c), c.zone, c.rng);
@@ -84,6 +148,8 @@ export function kickoff(c: MatchContext, side: Side): void {
 
 /** Maçın bir adımı: topa sahip oyuncu için bir aksiyon seçilir ve oynanır. */
 export function step(c: MatchContext): void {
+  c.onCounter = c.counter > 0;
+  if (c.onCounter) c.counter--;
   const A = attacking(c);
   const action = chooseAction(
     {
@@ -93,6 +159,7 @@ export function step(c: MatchContext): void {
       role: A.bias[c.holder]!,
       ins: A.ins,
       isKeeper: c.holder === 0,
+      counter: c.onCounter,
     },
     c.rng,
   );
@@ -122,7 +189,9 @@ function pass(c: MatchContext): void {
     const intoBox = MODEL.direction.intoBox[isWide(from.lane) ? 1 : 0];
     to = c.rng.chance(intoBox) ? BOX : { band: 3, lane: pickLane(c, from.lane) };
   } else {
-    const dir = passDirection(from.band, A.ins, A.bias[c.holder]!);
+    const dir = { ...passDirection(from.band, A.ins, A.bias[c.holder]!) };
+    if (c.onCounter)
+      dir.forward = Math.min(1 - dir.back, dir.forward + MODEL.counters.counterForward);
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
@@ -133,10 +202,24 @@ function pass(c: MatchContext): void {
     from: from.band,
     to: to.band,
     passer: A.attrs[c.holder]!,
-    pressing: D.ins.pressing,
+    pressing: pressingOn(c),
     defPositioning: D.defPositioning[zoneKey(mirrorZone(to))]!,
     tempo: A.ins.tempo,
-    homeOdds: successOdds(c),
+    passingStyle: A.ins.passingStyle,
+    homeOdds:
+      successOdds(c) *
+      counterOdds(c) *
+      compactness(to.band, D.ins.mentality) *
+      lineEffect(from.band, to.band, D.ins.defensiveLine, strength(c)) *
+      (inBox(to) ? widthEffect("center", D.ins.width, strength(c)) : 1) *
+      (to.band === 4 && from.band < 4
+        ? footraceEffect(
+            A.attackPace[zoneKey(to)]!,
+            D.defPace[zoneKey(mirrorZone(to))]!,
+            D.ins.defensiveLine,
+            strength(c),
+          )
+        : 1),
   });
   const duration = actionDuration(c);
 
@@ -145,8 +228,10 @@ function pass(c: MatchContext): void {
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     advance(c, duration);
     c.holder = receiver;
-    // Hücum bandından ya da kanattan ceza sahasına giden pas (ara pas, geri çevrim) iyi pozisyon.
-    c.quality = inBox(to) && from.band >= 3 ? 1 : 0;
+    // Hücum bandından ya da kanattan ceza sahasına giden pas (ara pas, geri çevrim) iyi pozisyon;
+    // kontrada ceza sahasına giriş de iyi pozisyondur.
+    c.quality = inBox(to) && (from.band >= 3 || c.onCounter) ? 1 : 0;
+    if (to.band === 4 && from.band === 3) c.quality = behindLineQuality(c, receiver, c.quality);
     c.zone = to;
     keyframe(c);
     receiveUnderPressure(c);
@@ -174,7 +259,18 @@ function longBall(c: MatchContext): void {
     receiverAerial: A.attackAerial[zoneKey(to)]!,
     defenderAerial: D.defAerial[zoneKey(mirrorZone(to))]!,
     defensiveLine: D.ins.defensiveLine,
-    homeOdds: successOdds(c),
+    homeOdds:
+      successOdds(c) *
+      counterOdds(c) *
+      longBallLineEffect(D.ins.defensiveLine, strength(c)) *
+      (band === 4
+        ? footraceEffect(
+            A.attackPace[zoneKey(to)]!,
+            D.defPace[zoneKey(mirrorZone(to))]!,
+            D.ins.defensiveLine,
+            strength(c),
+          )
+        : 1),
   });
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
 
@@ -184,9 +280,10 @@ function longBall(c: MatchContext): void {
     advance(c, duration);
     c.holder = receiver;
     c.quality = inBox(to) ? 1 : 0;
+    if (band === 4) c.quality = behindLineQuality(c, receiver, c.quality);
     c.zone = to;
     keyframe(c);
-    receiveUnderPressure(c);
+    receiveUnderPressure(c, true);
     return;
   }
   const winner = pickDefender(D, mirrorZone(to), c.rng);
@@ -198,10 +295,10 @@ function longBall(c: MatchContext): void {
 }
 
 /** Pası alan oyuncu baskı altında topu kaybedebilir (top kontrolü ↔ pres). */
-function receiveUnderPressure(c: MatchContext): void {
+function receiveUnderPressure(c: MatchContext, longBall = false): void {
   const A = attacking(c);
   const D = defending(c);
-  if (!c.rng.chance(touchLoss(c.zone.band, A.attrs[c.holder]!, D.ins.pressing))) {
+  if (!c.rng.chance(touchLoss(c.zone.band, A.attrs[c.holder]!, pressingOn(c), longBall))) {
     return;
   }
   loseDuel(c, pickDefender(D, mirrorZone(c.zone), c.rng));
@@ -218,8 +315,13 @@ function dribble(c: MatchContext): void {
     attacker: A.attrs[c.holder]!,
     defender: D.attrs[defender]!,
     defenderRole: D.bias[defender]!,
-    pressing: D.ins.pressing,
-    homeOdds: successOdds(c),
+    pressing: pressingOn(c),
+    homeOdds:
+      successOdds(c) *
+      compactness(c.zone.band, D.ins.mentality) *
+      (c.zone.band >= 3
+        ? widthEffect(isWide(c.zone.lane) ? "wing" : "center", D.ins.width, strength(c))
+        : 1),
   });
   if (!c.rng.chance(p)) return loseDuel(c, defender);
 
@@ -299,7 +401,11 @@ function cross(c: MatchContext): void {
     attackAerial: A.attackAerial[zoneKey(BOX)]!,
     defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
     keeper: D.attrs[0]!.goalkeeping,
-    homeOdds: successOdds(c),
+    homeOdds:
+      successOdds(c) *
+      compactness(c.zone.band, D.ins.mentality) *
+      widthEffect("cross", D.ins.width, strength(c)) *
+      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
   });
   if (c.rng.chance(p)) {
     const target = pickAerialTarget(A, c.rng, c.holder);
@@ -407,7 +513,9 @@ function setPieceDelivery(c: MatchContext): void {
     attackAerial: A.attackAerial[zoneKey(BOX)]!,
     defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
     keeper: D.attrs[0]!.goalkeeping,
-    homeOdds: successOdds(c),
+    homeOdds:
+      successOdds(c) *
+      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
   });
   if (c.rng.chance(p)) {
     const header = pickAerialTarget(A, c.rng, c.holder);
@@ -436,7 +544,11 @@ function shoot(c: MatchContext, kind: ShotKind): void {
     quality: c.quality,
     shooter: attributes,
     defPositioning,
-    xgMultiplier: c.cfg.xgMultiplier,
+    xgMultiplier:
+      c.cfg.xgMultiplier *
+      (kind === "header" || kind === "cornerHeader"
+        ? aerialEffect(aerialSkill(attributes), D.defAerial[zoneKey(OWN_BOX)]!, strength(c))
+        : 1),
   });
   c.quality = 0;
   c.stats.shots[c.pos]++;

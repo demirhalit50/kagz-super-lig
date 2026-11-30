@@ -48,6 +48,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
   const config: Partial<EngineConfig> = {
     homeAdvantage: await getSetting(db, "engine.homeAdvantage"),
     xgMultiplier: await getSetting(db, "engine.xgMultiplier"),
+    tacticStrength: await getSetting(db, "engine.tacticStrength"),
   };
 
   const due = await db

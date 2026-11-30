@@ -1,0 +1,154 @@
+import type { Attributes, TeamInstructions } from "@kagz/shared";
+import { MODEL } from "./model";
+import { applyOdds, clamp, passSkill, scale } from "./modifiers";
+import type { Band } from "./zones";
+
+/**
+ * Taktiklerin birbirini kesmesi (GAME_DESIGN › Taktik ve maç motoru). Saf fonksiyonlar; her etki
+ * `s` (EngineConfig.tacticStrength) ile çarpılır: s = 0 eşleşmeleri kapatır, 1 orta büyüklüktür.
+ *
+ * | Taktik              | Güçlü                                   | Bedeli                                   |
+ * | ------------------- | --------------------------------------- | ---------------------------------------- |
+ * | Yüksek hat          | rakibi kendi yarısına hapseder          | arkaya atılan top, hızlı forvet          |
+ * | Yoğun pres          | teknikçe zayıf, kısa pasla çıkan rakip  | kondisyon biter, etkisi düşer            |
+ * | Geniş oyun + orta   | dar savunan rakip, iyi kafacı forvet    | havada güçlü savunma                     |
+ * | Derin blok + kontra | hücumcu, yüksek hat oynayan rakip       | rakip de geride bekleyince yol kapanır   |
+ */
+
+const C = MODEL.counters;
+const dev3 = (v: number) => v - 3;
+
+/** Bir katsayıyı güçle ölçekler. */
+const k = (coefficient: number, s: number) => coefficient * s;
+
+// --- Yoğun pres ---
+
+/**
+ * Presleyen takımın yorgunluğu: ortalama saha oyuncusu kondisyonu `pressFreshAt` üstünde 1,
+ * `pressSpentAt` altında 0. Yoğun pres kondisyonu hızlı bitirdiği için etkisi maç ilerledikçe düşer.
+ */
+export function pressFreshness(averageCondition: number): number {
+  return clamp((averageCondition - C.pressSpentAt) / (C.pressFreshAt - C.pressSpentAt), 0, 1);
+}
+
+/**
+ * Etkin pres düzeyi (1–5 ölçeğinde, ondalıklı). Dengeden yoğun olan kısım:
+ * - teknikçe zayıf topa sahip oyuncuya ve kısa pasla çıkan takıma karşı büyür,
+ * - presleyen takım yoruldukça küçülür.
+ * Düşük pres (3 ve altı) olduğu gibi kalır.
+ */
+export function effectivePressing(
+  pressing: number,
+  holder: Attributes,
+  victim: TeamInstructions,
+  averageCondition: number,
+  s: number,
+): number {
+  const extra = dev3(pressing);
+  if (extra <= 0) return pressing;
+  const vulnerability =
+    scale(-(passSkill(holder) - MODEL.pivot.outfield), k(C.pressTechnique, s)) *
+    scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s));
+  const fatigue = 1 - s * (1 - pressFreshness(averageCondition));
+  return 3 + extra * vulnerability * clamp(fatigue, 0, 1);
+}
+
+// --- Savunma hattı ---
+
+/**
+ * Pas başarısına savunma hattının etkisi (savunan takımın hattı):
+ * - yüksek hat rakibin kendi yarısına (bant 1–2) ileri pasını zorlaştırır (hapseder),
+ * - ceza sahasına (bant 4) giriş yüksek hatta kolaylaşır (boşluk), derin hatta zorlaşır (kalabalık),
+ * - ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır (bloğun önü boş kalır).
+ */
+export function lineEffect(from: Band, to: Band, defensiveLine: number, s: number): number {
+  const line = dev3(defensiveLine);
+  if (to === 4) return scale(line, k(C.lineSpace, s));
+  // Derin hattın önünde (ceza sahası çevresi) boşluk kalır: derin blok topu oraya bırakır.
+  if (to === 3) return scale(-line, k(C.lineFront, s));
+  if (to > from && to <= 2) return scale(-line, k(C.lineTrap, s));
+  return 1;
+}
+
+/** Uzun topun savunan takımın hattına göre başarı çarpanı: derin hatta koşacak boşluk yoktur. */
+export function longBallLineEffect(defensiveLine: number, s: number): number {
+  return scale(dev3(defensiveLine), k(C.longBallLine, s));
+}
+
+/**
+ * Hattın arkasına atılan topta hız yarışı: forvet savunma hattından hızlıysa ve hat yüksekse
+ * başarı artar. Hat derinse (3 ve altı) arkada boşluk yoktur, etkisizdir.
+ */
+export function footraceEffect(
+  receiverPace: number,
+  linePace: number,
+  defensiveLine: number,
+  s: number,
+): number {
+  const exposure = Math.max(0, dev3(defensiveLine)) / 2;
+  return scale((receiverPace - linePace) * exposure, k(C.footrace, s));
+}
+
+/** Hız yarışını kazanan forvetin kaleciyle karşı karşıya kalma (net pozisyon) olasılığı. */
+export function footraceChance(
+  receiverPace: number,
+  linePace: number,
+  defensiveLine: number,
+  s: number,
+): number {
+  if (dev3(defensiveLine) <= 0 || s <= 0) return 0;
+  return applyOdds(C.footraceChance, footraceEffect(receiverPace, linePace, defensiveLine, s * 3));
+}
+
+// --- Genişlik ---
+
+export type WidthSituation = "cross" | "wing" | "center";
+
+/**
+ * Savunan takımın genişliği (dar savunma = düşük genişlik): ortaları ve kanat oyununu
+ * kolaylaştırır, merkezi zorlaştırır. Geniş savunmada tersi.
+ */
+export function widthEffect(situation: WidthSituation, defenceWidth: number, s: number): number {
+  const narrow = -dev3(defenceWidth);
+  switch (situation) {
+    case "cross":
+      return scale(narrow, k(C.narrowCross, s));
+    case "wing":
+      return scale(narrow, k(C.narrowWing, s));
+    case "center":
+      return scale(-narrow, k(C.narrowCenter, s));
+  }
+}
+
+/** Hava hakimiyetinin orta, korner ve kafa vuruşuna ek etkisi (kafa gücü farkı). */
+export function aerialEffect(attackAerial: number, defenceAerial: number, s: number): number {
+  return scale(attackAerial - defenceAerial, k(C.aerial, s));
+}
+
+// --- Kontra ---
+
+export interface CounterInput {
+  /** Topu kazanan takımın talimatları. */
+  regain: TeamInstructions;
+  /** Topu kaybeden takımın talimatları. */
+  lost: TeamInstructions;
+  /** Kazanan takımın forvet hızı ve kaybeden takımın savunma hızı. */
+  forwardPace: number;
+  defencePace: number;
+}
+
+/**
+ * Kendi yarısında top kazanan takımın kontraya çıkma olasılığı. Defansif ve derin takım kontraya
+ * hazırdır; hücumcu ve yüksek hat oynayan rakip açık verir; hızlı forvet yarışı kazanır.
+ * İki takım da derin oynarsa kontra neredeyse hiç çıkmaz.
+ */
+export function counterChance(i: CounterInput, s: number): number {
+  return applyOdds(
+    C.counterBase,
+    scale(-dev3(i.regain.mentality), k(C.counterSetup, s)) *
+      scale(-dev3(i.regain.defensiveLine), k(C.counterSetup, s)) *
+      scale(dev3(i.lost.mentality), k(C.counterExposure, s)) *
+      scale(dev3(i.lost.defensiveLine), k(C.counterExposure, s)) *
+      scale(i.forwardPace - i.defencePace, k(C.counterPace, s)),
+  );
+}

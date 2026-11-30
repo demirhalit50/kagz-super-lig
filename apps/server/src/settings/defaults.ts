@@ -19,6 +19,12 @@ export const SETTINGS = {
     default: DEFAULT_ENGINE_CONFIG.xgMultiplier,
     description: "Genel xG çarpanı (maç başı gol dengesi, 1 = etkisiz)",
   },
+  "engine.tacticStrength": {
+    schema: z.number().min(0).max(2),
+    default: DEFAULT_ENGINE_CONFIG.tacticStrength,
+    description:
+      "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
+  },
   "league.matchdayCron": {
     schema: z.string().min(9),
     // GAME_DESIGN örneği: Salı ve Cuma 21:00. Açık soru: haftada 2 mi 3 mü?
