@@ -8,6 +8,7 @@ import {
   type Position,
   type Role,
   type Tactic,
+  type TeamInstructions,
 } from "@kagz/shared";
 
 export const BENCH_SIZE = 7;
@@ -235,4 +236,48 @@ export function sameAsSaved(draft: LineupDraft, saved: Tactic | null | undefined
   if (!saved) return false;
   const t = toTactic(draft);
   return "tactic" in t && JSON.stringify(t.tactic) === JSON.stringify(TacticSchema.parse(saved));
+}
+
+export type InstructionKey = keyof TeamInstructions;
+export type ScenarioKey = "losing" | "winning";
+
+/** Takım talimatlarından birini değiştirir (1–5). */
+export function setInstruction(
+  draft: LineupDraft,
+  key: InstructionKey,
+  value: number,
+): LineupDraft {
+  return {
+    ...draft,
+    rest: { ...draft.rest, instructions: { ...draft.rest.instructions, [key]: value } },
+  };
+}
+
+/**
+ * Senaryoyu açar (o anki takım talimatlarıyla başlar) ya da kapatır.
+ * Senaryo yalnızca talimatları değiştirir; oyuncu değişikliği sözleşmede henüz yok.
+ */
+export function toggleScenario(draft: LineupDraft, which: ScenarioKey, on: boolean): LineupDraft {
+  const scenarios = { ...draft.rest.scenarios };
+  if (on) scenarios[which] = { ...draft.rest.instructions, ...scenarios[which] };
+  else delete scenarios[which];
+  const empty = !scenarios.losing && !scenarios.winning;
+  return { ...draft, rest: { ...draft.rest, scenarios: empty ? undefined : scenarios } };
+}
+
+export function setScenarioInstruction(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  key: InstructionKey,
+  value: number,
+): LineupDraft {
+  const current = draft.rest.scenarios?.[which];
+  if (!current) return draft;
+  return {
+    ...draft,
+    rest: {
+      ...draft.rest,
+      scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
+    },
+  };
 }

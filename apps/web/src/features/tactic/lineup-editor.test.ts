@@ -8,8 +8,11 @@ import {
   initialDraft,
   removeFromBench,
   sameAsSaved,
+  setInstruction,
   setRole,
+  setScenarioInstruction,
   swap,
+  toggleScenario,
   toTactic,
 } from "./lineup-editor";
 
@@ -80,5 +83,18 @@ describe("dizilim düzenleyici", () => {
     const d = autoFill(squad, "4-4-2");
     const r = toTactic({ ...d, slots: [...d.slots.slice(0, 10), null] });
     expect(r).toEqual({ error: "İlk 11'de 1 boş yuva var." });
+  });
+
+  it("talimat ve senaryolar değişir; senaryo kapanınca kaldırılır", () => {
+    let d = setInstruction(autoFill(squad, "4-4-2"), "pressing", 5);
+    expect(d.rest.instructions.pressing).toBe(5);
+    d = toggleScenario(d, "losing", true);
+    expect(d.rest.scenarios?.losing?.pressing).toBe(5);
+    d = setScenarioInstruction(d, "losing", "mentality", 5);
+    const t = toTactic(d);
+    expect("tactic" in t && t.tactic.scenarios?.losing?.mentality).toBe(5);
+    d = toggleScenario(d, "losing", false);
+    expect(d.rest.scenarios).toBeUndefined();
+    expect(setScenarioInstruction(d, "winning", "tempo", 1)).toBe(d);
   });
 });

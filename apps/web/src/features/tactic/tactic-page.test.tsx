@@ -80,4 +80,28 @@ describe("taktik ekranı", () => {
     expect(screen.getByText("Kaydedilmemiş değişiklik var.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled());
   });
+
+  it("rol, talimat ve senaryo değiştirip kaydeder", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Roller" }));
+    const gk = screen.getAllByRole("combobox")[0]!;
+    fireEvent.change(gk, { target: { value: "sweeperKeeper" } });
+    expect(screen.getByText(/savunmanın arkasını süpürür/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Pres yoğunluğu: 5 (Çok yoğun)" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Geride kalırsak senaryosu" }));
+    const losing = screen.getByRole("region", { name: "Geride kalırsak" });
+    fireEvent.click(within(losing).getByRole("radio", { name: "Oyun anlayışı: 5 (Hücumcu)" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    const saved = (await api.getTactic({ params: { clubId: "club-1" } })).tactic!.tactic;
+    expect(saved.lineup.find((s) => s.slot === 0)!.role).toBe("sweeperKeeper");
+    expect(saved.instructions.pressing).toBe(5);
+    expect(saved.scenarios?.losing).toMatchObject({ mentality: 5, pressing: 5 });
+    expect(saved.scenarios?.winning).toBeUndefined();
+  });
 });
