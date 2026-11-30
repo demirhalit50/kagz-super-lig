@@ -1,5 +1,7 @@
 import { AUCTION_KIND_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
+import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { BidBar } from "@/features/auction/BidBar";
 import { LotCard } from "@/features/auction/LotCard";
 import { useServerNow } from "@/features/auction/auction-utils";
@@ -87,7 +89,18 @@ export function AuctionPage() {
         )}
       </p>
 
-      {finance && <FinanceStrip finance={finance} />}
+      {finance && (
+        <div className="flex flex-col gap-1">
+          <FinanceStrip finance={finance} />
+          <Link
+            to="/finance"
+            className="flex min-h-11 items-center justify-end gap-1 text-sm text-home"
+          >
+            Finans ayrıntısı
+            <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        </div>
+      )}
 
       <div
         role="group"

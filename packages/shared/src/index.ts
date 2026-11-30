@@ -15,3 +15,4 @@ export * from "./live";
 export * from "./admin";
 export * from "./training";
 export * from "./auction";
+export * from "./finance";

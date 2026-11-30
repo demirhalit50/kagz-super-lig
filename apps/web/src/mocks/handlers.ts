@@ -27,7 +27,8 @@ import {
   resetPlayers,
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
-import { auctionState, placeBid, resetAuction, scheduleRival } from "./auction";
+import { auctionState, financeOf, placeBid, resetAuction, scheduleRival } from "./auction";
+import { financeDetail, financeSummary } from "./economy";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -307,6 +308,13 @@ export const handlers = [
     const player = findPlayer(params.playerId!);
     if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
     return { player, history: playerHistory(player) };
+  }),
+  handle(contract.listFinances, () => clubs.map((c) => financeSummary(c.id))),
+  handle(contract.getClubFinance, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Finans ayrıntısını yalnızca kulübün sahibi görür");
+    }
+    return financeDetail(params.clubId!, financeOf(params.clubId!).blocked);
   }),
   handle(contract.getAuction, () => {
     const user = session.user();

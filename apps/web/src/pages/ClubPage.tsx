@@ -1,5 +1,5 @@
 import { ROLE_LABELS, TRAINING_FOCUS_LABELS, type PlayerPublic } from "@kagz/shared";
-import { ChevronRight, Dumbbell } from "lucide-react";
+import { ChevronRight, Dumbbell, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -13,7 +13,8 @@ import {
   type SquadGroups,
 } from "@/features/squad/squad-groups";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
-import { useClub, useClubs, useMe, useTactic, useTraining } from "@/hooks/queries";
+import { useClub, useClubFinance, useClubs, useMe, useTactic, useTraining } from "@/hooks/queries";
+import { formatMoney } from "@/lib/format";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -87,7 +88,12 @@ export function ClubPage() {
           </div>
 
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
-          {isOwn && <TrainingLink clubId={clubId} />}
+          {isOwn && (
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              <TrainingLink clubId={clubId} />
+              <FinanceLink clubId={clubId} />
+            </div>
+          )}
 
           {grouped ? (
             <GroupedSquad players={club.data.players} grouped={grouped} />
@@ -192,12 +198,34 @@ function TrainingLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to="/training"
-      className="mb-4 flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
     >
       <Dumbbell className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">
         Antrenman odağı
         {focus && <span className="ml-2 font-semibold">{TRAINING_FOCUS_LABELS[focus]}</span>}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Kendi kulübünde finansa kısa yol (kullanılabilir para ile). */
+function FinanceLink({ clubId }: { clubId: string }) {
+  const finance = useClubFinance(clubId);
+  return (
+    <Link
+      to="/finance"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Wallet className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">
+        Finans
+        {finance.data && (
+          <span className="ml-2 font-semibold tabular-nums">
+            {formatMoney(finance.data.available)}
+          </span>
+        )}
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>

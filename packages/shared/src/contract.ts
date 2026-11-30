@@ -11,6 +11,7 @@ import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { IdSchema, OkSchema, UserSchema } from "./common";
+import { ClubFinanceDetailSchema, ClubFinanceSummarySchema } from "./finance";
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
@@ -184,6 +185,23 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: SaveTrainingBodySchema,
     response: ClubTrainingSchema,
+    access: "user",
+  }),
+
+  // --- Finans ---
+  /** Tüm kulüplerin herkese açık finans özeti (bütçe, maaş / tavan). */
+  listFinances: endpoint({
+    method: "GET",
+    path: "/finances",
+    response: z.array(ClubFinanceSummarySchema),
+    access: "user",
+  }),
+  /** Kulübün finans ayrıntısı; yalnızca kulübün sahibi, aksi 403. */
+  getClubFinance: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/finance",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubFinanceDetailSchema,
     access: "user",
   }),
 
