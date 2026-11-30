@@ -1,4 +1,11 @@
-import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
+import {
+  PITCH_LENGTH,
+  type ConditionSample,
+  type MatchEvent,
+  type MatchLineups,
+  type PositionFrame,
+  type Side,
+} from "@kagz/shared";
 
 /** 90 dakikalık maçın 1x hızda kaç gerçek dakikada oynatılacağı (GAME_DESIGN > Maç izleme kuralları). */
 export const MATCH_WATCH_MINUTES = 30;
@@ -145,4 +152,79 @@ export function computeLiveStats(events: MatchEvent[], t: number): LiveStats {
     xg: { home: Math.round(xg.home * 100) / 100, away: Math.round(xg.away * 100) / 100 },
     shots,
   };
+}
+
+/** Baskı grafiğinin dilim uzunluğu (dakika). GAME_DESIGN: "5 dakikalık dilimlerle baskı grafiği". */
+export const PRESSURE_SLICE_MINUTES = 5;
+/**
+ * Baskı puanı: takımın rakip yarı sahada yaptığı hücum hareketleri. Şut 3, diğerleri 1 sayar.
+ * (Halit'in onayıyla, 2026-11-30.)
+ */
+const PRESSURE_WEIGHTS: Partial<Record<MatchEvent["type"], number>> = {
+  shot: 3,
+  pass: 1,
+  longBall: 1,
+  dribble: 1,
+  cross: 1,
+  corner: 1,
+  freeKick: 1,
+};
+
+export interface PressureSlice {
+  /** Dilimin başladığı dakika (0, 5, 10, …). */
+  startMinute: number;
+  home: number;
+  away: number;
+  goals: Record<Side, number>;
+}
+
+/** Olayın rakip yarı sahada olup olmadığı (ev sahibi +x yönüne hücum eder). */
+function inOpponentHalf(e: MatchEvent): boolean {
+  const x = e.snapshot.ball[0];
+  return e.side === "home" ? x > PITCH_LENGTH / 2 : x < PITCH_LENGTH / 2;
+}
+
+/** t anına kadar (t dahil) oynanan 5 dakikalık dilimlerin baskı puanları. */
+export function computePressure(events: MatchEvent[], t = Infinity): PressureSlice[] {
+  const sliceSeconds = PRESSURE_SLICE_MINUTES * 60;
+  const slices: PressureSlice[] = [];
+  const slice = (i: number) => {
+    while (slices.length <= i) {
+      slices.push({
+        startMinute: slices.length * PRESSURE_SLICE_MINUTES,
+        home: 0,
+        away: 0,
+        goals: { home: 0, away: 0 },
+      });
+    }
+    return slices[i]!;
+  };
+  if (t >= 0 && Number.isFinite(t)) slice(Math.floor(t / sliceSeconds));
+  for (const e of events) {
+    if (e.t > t) break;
+    if (!e.side) continue;
+    const s = slice(Math.floor(e.t / sliceSeconds));
+    if (e.type === "goal") s.goals[e.side]++;
+    const w = PRESSURE_WEIGHTS[e.type];
+    if (w && inOpponentHalf(e)) s[e.side] += w;
+  }
+  return slices;
+}
+
+/** Kondisyon %60'ın altındaysa uyarı (sarı) gösterilir. */
+export const LOW_CONDITION = 60;
+
+/** t anındaki dakikanın kondisyon örneği (örnekler dakikaya göre sıralı). Yoksa null. */
+export function conditionAt(
+  samples: ConditionSample[] | undefined,
+  t: number,
+): ConditionSample | null {
+  if (!samples || samples.length === 0) return null;
+  const minute = Math.floor(t / 60);
+  let found = samples[0]!;
+  for (const s of samples) {
+    if (s.minute > minute) break;
+    found = s;
+  }
+  return found;
 }

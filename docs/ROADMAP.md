@@ -74,7 +74,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] Saniyede 2 konum örneği ve olay kaydı (gerçekçi hareket: oyuncular bölgelerine ve topa göre konumlanır)
 - [ ] [B] Denge hedefleri: maç başına 2,5–2,8 gol, yaklaşık %25 beraberlik. Adalet testi geçer
 - [x] [F] 2D maç ekranı: motor çıktısını (JSON) oynatır, noktalar akıcı kayar
-- [ ] [F] Maç ekranı panelleri: anlatım akışı, topa sahip olma ve xG şeridi, 5 dakikalık baskı grafiği, kondisyon çubukları (%60 altı sarı), hız seçimi, sonuca atla
+- [x] [F] Maç ekranı panelleri: anlatım akışı, topa sahip olma ve xG şeridi, 5 dakikalık baskı grafiği, kondisyon çubukları (%60 altı sarı), hız seçimi, sonuca atla
 
 **Bitti sayılır:** CLI'dan 10.000 maç denge hedeflerinde, maç ekranı gerçek motor çıktısını oynatıyor.
 
@@ -186,3 +186,5 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 0) Kulüp okuma uçları (`/clubs`, `/fixtures`, `/matches`) şimdilik girişsiz açık; Faz 2'de giriş zorunlu olacak mı karar verilmeli.
 - (Faz 0) Taktik kilidi (`league.tacticLockMinutes`) henüz uygulanmıyor: Faz 2.
 - (Faz 0) Maç günü işi her maçı ayrı transaction'da oynatıyor; 6 maç ~2 sn. Büyük lig için paralelleştirme gerekirse Faz 2.
+- (Faz 1) @B: `MatchReplay.condition` (isteğe bağlı, dakika başına 11+11 oyuncu kondisyonu, 0–100) shared'a eklendi. Motor maç içi kondisyonu üretince sunucu bu alanı doldurmalı. Şimdilik web sahte değer kullanıyor (`apps/web/src/mocks/data.ts` › `mockCondition`). Halit onayladı; Hamıbıra başlayınca gözden geçirmeli.
+- (Faz 1) Baskı grafiği tanımı (Halit onayı): 5 dakikalık dilimde takımın rakip yarı sahadaki hücum hareketleri; şut 3, pas/uzun top/çalım/orta/korner/serbest vuruş 1.

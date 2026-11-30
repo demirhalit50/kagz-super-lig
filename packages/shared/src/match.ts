@@ -137,11 +137,29 @@ export const MatchDetailSchema = z
   .strict();
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;
 
+/** Kondisyon yüzdesi (0–100). Maç ekranında %60 altı sarı gösterilir. */
+const ConditionValue = z.number().min(0).max(100);
+
+/** Bir maç dakikasındaki 11+11 oyuncunun kondisyonu, dizilim yuvası sırasında. */
+export const ConditionSampleSchema = z
+  .object({
+    minute: z.number().int().min(0).max(130),
+    home: z.array(ConditionValue).length(11),
+    away: z.array(ConditionValue).length(11),
+  })
+  .strict();
+export type ConditionSample = z.infer<typeof ConditionSampleSchema>;
+
 export const MatchReplaySchema = z
   .object({
     fixtureId: IdSchema,
     frameInterval: z.number(),
     frames: z.array(PositionFrameSchema),
+    /**
+     * Dakika başına oyuncu kondisyonu (dakikaya göre sıralı). İsteğe bağlı: motor maç içi
+     * kondisyonu üretene kadar (Faz 1 [B]) sunucu bu alanı göndermez; web mock'la çalışır.
+     */
+    condition: z.array(ConditionSampleSchema).optional(),
   })
   .strict();
 export type MatchReplay = z.infer<typeof MatchReplaySchema>;
