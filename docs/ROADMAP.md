@@ -1,0 +1,179 @@
+# Yol Haritası
+
+Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyasıdır. Bu dosya **ne yapılacağını ve hangi sırayla** söyler.
+
+**Etiketler:** `[F]` frontend (Halit, `apps/web`), `[B]` backend + motor (`apps/server`, `packages/engine`), `[S]` ortak (`packages/shared`, iki tarafın onayıyla).
+
+**Kurallar:**
+
+- Fazlar sırayla ilerler. Bir fazın kapsamı başka bir faza taşınmaz.
+- "Sıradaki görevimi yap" → kullanıcının alanındaki ilk işaretlenmemiş kutu seçilir (bkz. [`CLAUDE.md`](../CLAUDE.md)).
+- Görev bitince kutu `- [x]` yapılır, gerekiyorsa altına kısa bir not düşülür.
+- Bir görev sırasında sonraki fazdan bir ihtiyaç çıkarsa **Notlar** bölümüne yazılır, uygulanmaz.
+
+---
+
+## Faz 0 – İskelet
+
+### Kök ve ortam
+
+- [ ] [B] pnpm workspaces, ortak tsconfig (strict), ESLint + Prettier, `.gitignore`, `.editorconfig`
+- [ ] [B] `docker-compose.yml` (PostgreSQL, Redis; LiveKit yorum satırı), `.env.example`
+- [ ] [B] ESLint kuralı: motorda `Math.random`, `Date.now`, `new Date`, Node modülleri yasak
+
+### packages/shared
+
+- [ ] [S] Özellik (Attributes), oyuncu (`PlayerPublic` / `PlayerInternal`), kulüp, taktik, fikstür, maç, maç olayı, konum karesi tipleri ve Zod şemaları
+- [ ] [S] API uç noktası sözleşmesi (yol, yöntem, istek ve yanıt şeması)
+- [ ] [S] Sözleşmeden tip güvenli `fetch` istemcisi
+
+### packages/engine
+
+- [ ] [B] Seed'li RNG (xoshiro128\*\*) ve testleri
+- [ ] [B] Oyuncu üretici (Türkçe isimler, mevkiye göre özellikler, PO çan eğrisi, GK, yaşlanma profili, kişilik)
+- [ ] [B] `simulateMatch(home, away, seed)` taslağı: 3×3 bölge, topa sahip olma, olay seçimi, olay listesi, 2 Hz konum örnekleri
+- [ ] [B] CLI: `pnpm --filter @kagz/engine sim --matches 10000`
+- [ ] [B] Denge testi (1.000 maçta ortalama gol 2–3) ve adalet testi (kimlik değişimi sonucu değiştirmez)
+
+### apps/server
+
+- [ ] [B] Fastify uygulaması, `/health`, ortam değişkeni doğrulaması
+- [ ] [B] Drizzle şeması ve ilk migration (tüm temel tablolar, `audit_log` append-only tetikleyicisi)
+- [ ] [B] Kimlik doğrulama: e-posta + şifre (argon2), oturum çerezi, `player` / `admin` rolü, `/admin` rol kontrolü (TOTP: TODO)
+- [ ] [B] Örnek uçlar: kulüp listesi, kulüp + kadro (public tip), taktik kaydetme, fikstür, maç sonucu ve olayları
+- [ ] [B] `settings` okuyucu (DB değeri, yoksa koddaki varsayılan) ve `audit_log` yazıcı
+- [ ] [B] BullMQ maç günü işi iskeleti, commit-reveal seed
+- [ ] [B] `pnpm seed`: 12 kulüp × 20 oyuncu, çift devreli fikstür, bir admin
+
+### apps/web
+
+- [ ] [F] Vite + React + Tailwind + shadcn/ui, koyu tema, Inter + Space Grotesk, PWA manifest ve service worker
+- [ ] [F] Mobilde alt sekme çubuğu, masaüstünde yan menü; sayfa iskeletleri (Ana sayfa, Kulübüm, Taktik, Fikstür, Maç detayı, Admin)
+- [ ] [F] MSW mock API ve `VITE_API_MODE=mock|real` geçişi
+- [ ] [F] Kadro ekranı: mobilde kart, masaüstünde tablo
+- [ ] [F] Maç ekranı iskeleti: 2D saha, konum örneklerini oynatma, anlatım akışı, topa sahip olma ve xG şeridi, 1x/2x/4x, "Sonuca atla"
+
+### CI ve belgeler
+
+- [ ] [B] GitHub Actions: install, lint, typecheck, test (yayın işi yok)
+- [ ] [S] README, CLAUDE.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP.md
+
+**Bitti sayılır:** Kurulum komutları çalışır, testler geçer, kadro ekranı mock ve gerçek API ile görünür.
+
+---
+
+## Faz 1 – Maç motoru
+
+- [ ] [B] Saha bölge modeli, topa sahip olma ve olay seçici (pas, dribling, şut, orta, faul, kayıp); oyuncu özellikleri ve taktik ayarları olasılık çarpanı olarak
+- [ ] [B] Taktiklerin birbirini kesmesi (yüksek hat – hızlı forvet, yoğun pres – kondisyon, geniş oyun – hava hakimiyeti, derin blok – kontra)
+- [ ] [B] Maç içi kondisyon (yaşla ve presle hızlanan düşüş), moral, kart, sakatlık, ev sahibi avantajı
+- [ ] [B] Oyuncu değişikliği ve "geride kalırsak / öne geçersek" senaryo taktikleri
+- [ ] [B] xG, oyuncu puanları, maçın oyuncusu, her gol için zorluk puanı
+- [ ] [B] Saniyede 2 konum örneği ve olay kaydı (gerçekçi hareket: oyuncular bölgelerine ve topa göre konumlanır)
+- [ ] [B] Denge hedefleri: maç başına 2,5–2,8 gol, yaklaşık %25 beraberlik. Adalet testi geçer
+- [ ] [F] 2D maç ekranı: motor çıktısını (JSON) oynatır, noktalar akıcı kayar
+- [ ] [F] Maç ekranı panelleri: anlatım akışı, topa sahip olma ve xG şeridi, 5 dakikalık baskı grafiği, kondisyon çubukları (%60 altı sarı), hız seçimi, sonuca atla
+
+**Bitti sayılır:** CLI'dan 10.000 maç denge hedeflerinde, maç ekranı gerçek motor çıktısını oynatıyor.
+
+---
+
+## Faz 2 – Temel oyun döngüsü
+
+- [ ] [B] Kimlik doğrulama, kulüp, kadro ve taktik API'leri; taktik maçtan 1 saat önce kilitlenir (teslim etmeyen son taktiğini oynar)
+- [ ] [B] Çift devreli fikstür üretimi (eksik takımlar bot), puan tablosu ve eşitlik kuralları (averaj, atılan gol, ikili maçlar)
+- [ ] [B] Maç günü işi: commit-reveal seed, simülasyon, sonuçların ve olayların kaydı
+- [ ] [B] `settings` tablosu ve temel admin uçları (sezon başlatma, fikstür, maç erteleme ve yeniden oynatma), her işlem `audit_log`'a
+- [ ] [B] Admin girişinde TOTP iki faktörlü doğrulama
+- [ ] [F] Giriş ekranı
+- [ ] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
+- [ ] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
+- [ ] [F] Fikstür, puan tablosu, maç raporu
+- [ ] [F] Herkese açık işlem kaydı sayfası
+- [ ] [F] Temel admin paneli
+
+**Bitti sayılır:** 12 takımlı bir lig baştan sona otomatik oynanabiliyor.
+
+---
+
+## Faz 3 – Gelişim ve yaşlanma
+
+- [ ] [B] Haftalık gelişim formülü (yaş tabanı, GK, antrenman odağı, süre faktörü, TD çarpanı, potansiyele yaklaştıkça yavaşlama, küçük sapma)
+- [ ] [B] Özellik bazında yaşlanma ve yaşlanma profilleri, kaleci istisnası, emeklilik, sezon sonu işleri
+- [ ] [B] Büyük anlar mekaniği (önem puanı, yaş çarpanı, zayıf takım bonusu, kariyerde en fazla 2 kez) ve haber kaydı
+- [ ] [B] Potansiyel aralığı hesabı (gerçek değeri içerir, ortalanmaz; genişlik hocanın oyuncu tanımasına bağlı)
+- [ ] [F] Antrenman odağı ekranı
+- [ ] [F] Oyuncu profili (sezonluk MY grafiği, potansiyel aralığı, kişilik)
+
+**Bitti sayılır:** Arkadaşlarla ilk test sezonu başlayabilir.
+
+---
+
+## Faz 4 – Açık artırma ve ekonomi
+
+- [ ] [B] Havuz üretimi, taban fiyat
+- [ ] [B] Teklif ve bloke, minimum artış, son dakika uzatması, kadro ve maaş tavanı kontrolü
+- [ ] [B] Havuza oyuncu koyma (%15 kesinti), serbest bırakma (tazminat), teklif almayanların silinmesi
+- [ ] [B] Gelir (ortak gelir, bilet, performans primi) ve giderler, maaş tavanı, bütçe hareketleri
+- [ ] [F] Açık artırma ekranı (canlı güncellenen en yüksek teklif ve kalan süre, ekranın altında sabit teklif butonu)
+- [ ] [F] Bütçe ve finans ekranı
+
+**Bitti sayılır:** Bir transfer dönemi baştan sona çalışıyor, bloke kuralı testlerle doğrulanmış.
+
+---
+
+## Faz 5 – Teknik direktör, PAF takım ve tesisler
+
+- [ ] [B] Teknik direktör özellikleri, hoca açık artırması, sözleşme ve kovma, T çarpanı, potansiyel aralığı genişliğine etkisi, taktik uyumu
+- [ ] [B] PAF kadrosu, basit PAF ligi simülasyonu, sezonluk gençler, 21 yaş kuralı, yukarı alma
+- [ ] [B] Stadyum ve altyapı seviyeleri, inşaat süresi, bakım maliyeti, azalan getiri
+- [ ] [F] Teknik direktör ekranı
+- [ ] [F] PAF ekranı
+- [ ] [F] Tesis ekranı
+
+**Bitti sayılır:** Bir kulüp hoca kiralayıp PAF'tan genç yetiştirebiliyor ve tesislerini büyütebiliyor.
+
+---
+
+## Faz 6 – Yapay zeka spiker ve grup botu
+
+- [ ] [B] Sağlayıcıdan bağımsız yapay zeka arayüzü (Claude ya da GPT, ayarla seçilir), aylık harcama takibi
+- [ ] [B] Maç anlatımı, haberler ve dedikodular, toplu (batch) üretim
+- [ ] [B] Discord botu: maç sonuçları, spiker yorumları, haberler, günlük zincir hash'i
+- [ ] [F] Haber akışı
+- [ ] [F] Maç ekranında yapay zeka anlatımı
+- [ ] [F] Admin panelinde spiker ayarları
+
+**Bitti sayılır:** Her maç günü sonunda anlatımlar ve haberler otomatik üretilip Discord'a düşüyor.
+
+---
+
+## Faz 7 – Sosyal özellikler
+
+- [ ] [B][F] Basın toplantısı
+- [ ] [B][F] Derbiler
+- [ ] [B][F] Lig kupası
+- [ ] [B][F] Haftanın golü oylaması
+- [ ] [B][F] Sezon sonu ödül töreni
+- [ ] [B][F] LiveKit ile oyun içi sesli lobiler
+
+**Bitti sayılır:** Bir sezon kupası ve ödül töreniyle birlikte tamamlanıyor.
+
+---
+
+## Faz 8 – İleri özellikler
+
+- [ ] [F] Puskás adayları için Three.js ile 3D gol tekrarı
+- [ ] [B][F] Kulüp müzesi
+- [ ] [B][F] Tahmin ligi
+- [ ] [B][F] 20+ kullanıcı için iki lig ve düşme-çıkma
+
+---
+
+## Notlar
+
+Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
+
+- (Faz 0) Potansiyel aralığı şimdilik sabit genişlikli bir yer tutucu ile hesaplanıyor (`apps/server/src/domain/potential.ts`). Gerçek formül Faz 3'te, hoca etkisi Faz 5'te.
+- (Faz 0) Konum örnekleri `matches.positions` sütununda jsonb olarak tutuluyor. Boyut sorun olursa (Faz 1) sıkıştırma ya da ayrı tablo düşünülecek.
+- (Faz 0) GAME_DESIGN'daki "zincirleme kayıt" (hash zinciri) Faz 6'daki Discord günlük hash'i ile birlikte ele alınacak; henüz bir görevi yok.

@@ -1,0 +1,104 @@
+# Mimari
+
+## Katmanlar
+
+```
+┌──────────────┐     HTTP (JSON, /api/*)       ┌──────────────┐
+│   apps/web   │ ───────────────────────────▶ │  apps/server │
+│ React + Vite │ ◀─────────────────────────── │   Fastify    │
+└──────┬───────┘                               └──────┬───────┘
+       │ şemalar, tipler, istemci                     │ şemalar, tipler
+       ▼                                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                packages/shared (Zod sözleşmesi)              │
+└─────────────────────────────────────────────────────────────┘
+                                                      │ simulateMatch, generatePlayer
+                                                      ▼
+                                              ┌──────────────┐
+                                              │packages/engine│  saf TS, bağımlılık yok
+                                              └──────────────┘
+         PostgreSQL (Drizzle)  ◀── server ──▶  Redis (BullMQ)
+```
+
+| Paket | Sorumluluk | Bağımlılık kuralı |
+| --- | --- | --- |
+| `packages/shared` | Tipler, Zod şemaları, API sözleşmesi (`contract.ts`), tip güvenli `fetch` istemcisi, saf yardımcılar (ör. çift devreli fikstür) | Yalnızca `zod` |
+| `packages/engine` | Seed'li RNG, oyuncu üretici, maç simülasyonu, CLI | Çalışma zamanı bağımlılığı yok. Shared'dan yalnızca `import type` |
+| `apps/server` | HTTP API, kimlik doğrulama, veritabanı, zamanlanmış işler, gizli değerler | shared, engine |
+| `apps/web` | PWA arayüzü, MSW mock API | shared. Engine yalnızca `src/mocks` içinde (sahte veri üretmek için) |
+
+## API sözleşmesi
+
+`packages/shared/src/contract.ts` her uç noktayı tek bir nesne olarak tanımlar: `method`, `path`, `params`, `query`, `body` ve `response` şemaları.
+
+- **Sunucu** (`apps/server/src/http/route.ts`) aynı nesneyi alıp Fastify rotası kaydeder: istek parçalarını Zod ile doğrular, işleyicinin döndürdüğü değeri **yanıt şemasıyla `parse` eder**. Şemada olmayan bir alan (ör. `potential`) yanıta giremez.
+- **İstemci** (`packages/shared/src/client.ts`) aynı nesneden tip güvenli bir fonksiyon üretir: `api.getClub({ params: { clubId } })`. Yanıtı da şemayla doğrular.
+- **MSW** (`apps/web/src/mocks`) aynı yolları ve şemaları kullanır.
+
+Tüm uçlar `/api` önekiyle sunulur. Geliştirmede Vite `/api` isteklerini sunucuya yönlendirir (proxy), böylece çerezler aynı kökenden gider.
+
+## Veri akışı: taktikten maç ekranına
+
+```
+1. Kullanıcı taktiği kaydeder      PUT /api/clubs/:id/tactic  → tactics tablosu
+2. Fikstür üretilirken              seed = rastgele 32 bayt (hex)
+                                    fixtures.seed (gizli), fixtures.seed_hash = sha256(seed) (açık)
+3. Maç günü işi (BullMQ, cron)     o ana kadar oynanmamış maçları bulur
+4. Her maç için                     kadro + taktik → EngineTeam (yalnızca görünen özellikler)
+                                    simulateMatch(home, away, seed, config)
+5. Sonuç kaydı                      matches (skor, istatistik, engine_input, konum örnekleri, seed açıklanır)
+                                    match_events (olay listesi)
+                                    fixtures.status = 'played'
+6. İstemci                          GET /api/matches/:fixtureId         → skor, olaylar, istatistik, seed
+                                    GET /api/matches/:fixtureId/replay  → konum örnekleri
+```
+
+`config` (ev sahibi avantajı vb.) `settings` tablosundan okunur ve motora parametre olarak verilir; motor veritabanını bilmez.
+
+## Motorun girdi ve çıktısı
+
+```ts
+simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial<EngineConfig>): MatchResult
+```
+
+**Girdi (`EngineTeam`):** `tactic` (formasyon, 11 kişilik dizilim ve roller, yedekler, takım talimatları) ve `players` (id, forma numarası, mevki, yaş, görünen özellikler). Gizli değerler (PO, GK, yaşlanma profili) motora **girmez**; maç sonucu onlara bağlı değildir. Bu yüzden `engine_input` herkese açıklanabilir ve maç yeniden oynatılabilir.
+
+**Çıktı (`MatchResult`):**
+
+| Alan | İçerik |
+| --- | --- |
+| `score` | `{ home, away }` |
+| `stats` | Topa sahip olma, şut, isabetli şut, xG, faul, korner (ev/deplasman) |
+| `events` | `MatchEvent[]`: `t` (saniye), `minute`, `type`, `side`, `playerId`, `xg`, `snapshot` (o andaki top + 22 oyuncu konumu) |
+| `frames` | `PositionFrame[]`: her 0,5 saniyede bir `{ t, ball: [x, y], home: [x0, y0, …, x10, y10], away: [...] }` |
+| `lineups` | Dizilim yuvası → oyuncu id eşlemesi |
+
+**Koordinatlar:** Desimetre cinsinden tamsayı. `x` 0–1050 (sahanın boyu), `y` 0–680 (eni). Ev sahibi her zaman `x = 1050` yönüne hücum eder (devre değişimi görsel katmanda yapılabilir). Oyuncu dizileri dizilim yuvası sırasındadır (0 = kaleci).
+
+**Rastgelelik:** `seed` (string) → `cyrb128` ile 128 bitlik duruma çevrilir → `xoshiro128**`. Olaylar ve görsel hareket (konum titreşimi) **ayrı RNG akışları** kullanır; konum örnekleme sıklığı değişse bile skor değişmez.
+
+**Kimlikten bağımsızlık:** Motor oyunculara içeride dizilim yuvası indeksiyle erişir, id ve isimleri yalnızca çıktıya etiket olarak koyar. Adalet testi bunu doğrular.
+
+## Gizli değer kuralı
+
+- Veritabanı: `players` tablosu `potential`, `growth_rate`, `aging_profile` sütunlarını içerir.
+- Sunucu içinde oyuncu `PlayerInternal` tipindedir. API'ye çıkmadan önce `toPublicPlayer()` ile `PlayerPublic`'e çevrilir; potansiyel yerine `potentialRange: { min, max }` döner.
+- `PlayerPublicSchema` `.strict()`'tir ve yanıtlar bu şemayla parse edilir; fazladan alan hata verir. Bir test, yanıt JSON'unda gizli alan adlarının geçmediğini kontrol eder.
+- Admin paneli de gizli değerleri varsayılan olarak göstermez (Faz 2+; açılırsa `audit_log`'a yazılır).
+
+## Commit-reveal akışı
+
+1. **Commit:** Fikstür oluşturulurken her maç için `seed` üretilir. `seed_hash = sha256(seed)` fikstürle birlikte herkese açık döner; `seed` sunucuda gizli kalır.
+2. **Simülasyon:** Maç günü işi maçı bu seed ile oynatır.
+3. **Reveal:** Maç `played` olunca `seed` API'de görünür. Herkes `sha256(seed) === seed_hash` kontrolünü yapıp, `engine_input` ve `seed` ile `simulateMatch`'i çalıştırarak aynı sonucu alabilir.
+
+## Denge değerleri ve denetim kaydı
+
+- `settings` tablosu: `key` (metin) → `value` (jsonb). Kod önce tabloya bakar, yoksa `apps/server/src/settings/defaults.ts` içindeki varsayılanı kullanır.
+- `audit_log`: `actor_user_id`, `action`, `target`, `before`, `after`, `created_at`. Migration'daki tetikleyici `UPDATE` ve `DELETE`'i reddeder (append-only). Her admin uç noktası `writeAudit()` çağırır.
+
+## Kimlik doğrulama
+
+- E-posta + şifre (argon2id), `sessions` tablosunda rastgele token, `kagz_session` httpOnly çerezi.
+- Roller: `player`, `admin`. `/api/admin/*` uçları `requireAdmin` ile korunur.
+- TODO (Faz 2): Admin girişi için TOTP iki faktörlü doğrulama.
