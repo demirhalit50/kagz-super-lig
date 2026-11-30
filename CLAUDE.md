@@ -16,7 +16,7 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 | Kişi     | GitHub / git kullanıcısı | Alan                  | ROADMAP etiketi |
 | -------- | ------------------------ | --------------------- | --------------- |
 | Halit    | `demirhalit50`           | Frontend (`apps/web`) | `[F]`           |
-| Hamıbıra | _henüz belirlenmedi_     | Backend + motor       | `[B]`           |
+| Hamıbıra | `berat4144`              | Backend + motor       | `[B]`           |
 
 Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
 
