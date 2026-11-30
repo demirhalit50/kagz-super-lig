@@ -1,0 +1,238 @@
+/**
+ * Mock veri. Gerçek motor ve üreticiyle deterministik olarak üretilir; böylece maç ekranı
+ * backend olmadan da gerçek motor çıktısını oynatır. Tüm yanıtlar shared şemalarına uyar.
+ */
+import {
+  Rng,
+  autoPickTactic,
+  generateBalancedSquads,
+  simulateMatch,
+  type EngineTeam,
+  type MatchResult,
+} from "@kagz/engine";
+import {
+  FRAME_INTERVAL_SECONDS,
+  generateDoubleRoundRobin,
+  type Club,
+  type Fixture,
+  type MatchDetail,
+  type MatchReplay,
+  type PlayerPublic,
+  type User,
+} from "@kagz/shared";
+
+const CLUBS: Array<Omit<Club, "id" | "ownerName" | "isBot">> = [
+  {
+    name: "Boğaziçi Martıları",
+    shortName: "BOM",
+    primaryColor: "#4C9AFF",
+    secondaryColor: "#FFFFFF",
+    stadiumName: "Boğaziçi Arena",
+  },
+  {
+    name: "Ege Rüzgarı SK",
+    shortName: "EGE",
+    primaryColor: "#00B8D9",
+    secondaryColor: "#0E141B",
+    stadiumName: "Ege Arena",
+  },
+  {
+    name: "Kapadokya Atlıları",
+    shortName: "KAP",
+    primaryColor: "#C77D3A",
+    secondaryColor: "#FFF4E0",
+    stadiumName: "Kapadokya Arena",
+  },
+  {
+    name: "Toros Kaplanları",
+    shortName: "TOR",
+    primaryColor: "#FF9F43",
+    secondaryColor: "#1B1B1B",
+    stadiumName: "Toros Arena",
+  },
+  {
+    name: "Karadeniz Fırtınası",
+    shortName: "KDF",
+    primaryColor: "#2E7D32",
+    secondaryColor: "#E8F5E9",
+    stadiumName: "Karadeniz Arena",
+  },
+  {
+    name: "Mezopotamya Yıldızları",
+    shortName: "MEZ",
+    primaryColor: "#8E44AD",
+    secondaryColor: "#F5E6FF",
+    stadiumName: "Mezopotamya Arena",
+  },
+  {
+    name: "Trakya Şahinleri",
+    shortName: "TRK",
+    primaryColor: "#C0392B",
+    secondaryColor: "#FFFFFF",
+    stadiumName: "Trakya Arena",
+  },
+  {
+    name: "Akdeniz Yunusları",
+    shortName: "AKD",
+    primaryColor: "#1ABC9C",
+    secondaryColor: "#0B3D35",
+    stadiumName: "Akdeniz Arena",
+  },
+  {
+    name: "Erciyes Kurtları",
+    shortName: "ERC",
+    primaryColor: "#7F8C8D",
+    secondaryColor: "#F1C40F",
+    stadiumName: "Erciyes Arena",
+  },
+  {
+    name: "Fırat Kartalları",
+    shortName: "FIR",
+    primaryColor: "#F1C40F",
+    secondaryColor: "#1F2D3D",
+    stadiumName: "Fırat Arena",
+  },
+  {
+    name: "Uludağ Ayıları",
+    shortName: "ULU",
+    primaryColor: "#6D4C41",
+    secondaryColor: "#EFEBE9",
+    stadiumName: "Uludağ Arena",
+  },
+  {
+    name: "Van Gölü Kedileri",
+    shortName: "VAN",
+    primaryColor: "#ECF0F1",
+    secondaryColor: "#2C3E50",
+    stadiumName: "Van Arena",
+  },
+];
+
+/** Mock modunda oturum açmış kullanıcı (kulüp 1'in sahibi, admin). */
+export const mockUser: User = {
+  id: "user-1",
+  email: "halit@kagz.local",
+  displayName: "Halit",
+  role: "admin",
+  clubId: "club-1",
+};
+
+export const clubs: Club[] = CLUBS.map((c, i) => ({
+  ...c,
+  id: `club-${i + 1}`,
+  ownerName: i === 0 ? mockUser.displayName : null,
+  isBot: i !== 0,
+}));
+
+const squads = generateBalancedSquads(new Rng("kagz-mock-v1"), clubs.length);
+
+/** Mock'ta potansiyel aralığı basitçe üretilir; gerçek PO istemciye hiç gelmez. */
+export const playersByClub = new Map<string, PlayerPublic[]>(
+  clubs.map((club, ci) => [
+    club.id,
+    squads[ci]!.map((p, i) => {
+      const below = 3 + ((i * 7 + ci) % 10);
+      const min = Math.max(p.currentAbility, p.potential - below);
+      return {
+        id: `${club.id}-p${i + 1}`,
+        clubId: club.id,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        age: p.age,
+        position: p.position,
+        shirtNumber: i + 1,
+        attributes: p.attributes,
+        currentAbility: p.currentAbility,
+        personality: p.personality,
+        potentialRange: { min, max: Math.min(100, min + 16) },
+      };
+    }),
+  ]),
+);
+
+/** İlk iki hafta oynanmış kabul edilir. */
+const PLAYED_ROUNDS = 2;
+const START = Date.UTC(2026, 0, 6, 18); // Salı 21:00 (İstanbul)
+
+export const fixtures: Fixture[] = generateDoubleRoundRobin(clubs.map((c) => c.id)).map((p, i) => {
+  const week = Math.floor((p.round - 1) / 2);
+  const date = new Date(START + (week * 7 + (p.round % 2 === 0 ? 3 : 0)) * 86_400_000);
+  return {
+    id: `fx-${i + 1}`,
+    season: 1,
+    round: p.round,
+    homeClubId: p.home,
+    awayClubId: p.away,
+    scheduledAt: date.toISOString(),
+    status: p.round <= PLAYED_ROUNDS ? "played" : "scheduled",
+    seedHash: `mock-hash-${i + 1}`.padEnd(64, "0"),
+    score: null,
+  };
+});
+
+function engineTeam(clubId: string): EngineTeam {
+  const players = playersByClub.get(clubId)!;
+  return {
+    meta: { id: clubId, name: clubs.find((c) => c.id === clubId)!.name },
+    players: players.map((p) => ({
+      id: p.id,
+      name: `${p.firstName} ${p.lastName}`,
+      shirtNumber: p.shirtNumber,
+      position: p.position,
+      age: p.age,
+      attributes: p.attributes,
+    })),
+    tactic: autoPickTactic(players),
+  };
+}
+
+const results = new Map<string, MatchResult>();
+
+/** Maçı ilk istendiğinde gerçek motorla simüle eder ve önbelleğe alır. */
+export function getResult(fixture: Fixture): MatchResult {
+  let r = results.get(fixture.id);
+  if (!r) {
+    r = simulateMatch(
+      engineTeam(fixture.homeClubId),
+      engineTeam(fixture.awayClubId),
+      `mock-seed-${fixture.id}`,
+    );
+    results.set(fixture.id, r);
+  }
+  return r;
+}
+
+/** Skorları hesaplamak için yalnızca konumsuz hızlı simülasyon. */
+export function fixturesWithScores(): Fixture[] {
+  return fixtures.map((f) => {
+    if (f.status !== "played") return f;
+    const r =
+      results.get(f.id) ??
+      simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), `mock-seed-${f.id}`, {
+        recordFrames: false,
+      });
+    return { ...f, score: r.score };
+  });
+}
+
+export function matchDetail(fixture: Fixture): MatchDetail {
+  if (fixture.status !== "played") {
+    return { fixture, seed: null, stats: null, lineups: null, events: [] };
+  }
+  const r = getResult(fixture);
+  return {
+    fixture: { ...fixture, score: r.score },
+    seed: `mock-seed-${fixture.id}`,
+    stats: r.stats,
+    lineups: r.lineups,
+    events: r.events,
+  };
+}
+
+export function matchReplay(fixture: Fixture): MatchReplay {
+  return {
+    fixtureId: fixture.id,
+    frameInterval: FRAME_INTERVAL_SECONDS,
+    frames: getResult(fixture).frames,
+  };
+}

@@ -1,0 +1,114 @@
+import { CalendarDays, Home, LayoutGrid, Shield, Users } from "lucide-react";
+import type { ReactNode } from "react";
+import { NavLink, Outlet } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { useMe } from "@/hooks/queries";
+import { API_MODE } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ReactNode;
+  adminOnly?: boolean;
+}
+
+const NAV: NavItem[] = [
+  { to: "/", label: "Ana sayfa", icon: <Home /> },
+  { to: "/club", label: "Kulübüm", icon: <Users /> },
+  { to: "/tactic", label: "Taktik", icon: <LayoutGrid /> },
+  { to: "/fixtures", label: "Fikstür", icon: <CalendarDays /> },
+  { to: "/admin", label: "Admin", icon: <Shield />, adminOnly: true },
+];
+
+/**
+ * Uygulama iskeleti. Mobil (varsayılan): üstte başlık, altta sabit sekme çubuğu.
+ * Masaüstü (md+): solda yan menü.
+ */
+export function AppShell() {
+  const { data } = useMe();
+  const isAdmin = data?.user?.role === "admin";
+  const items = NAV.filter((i) => !i.adminOnly || isAdmin);
+
+  return (
+    <div className="min-h-dvh md:grid md:grid-cols-[220px_1fr]">
+      {/* Masaüstü yan menü */}
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-border bg-surface p-3 md:flex">
+        <Brand />
+        <nav className="mt-4 flex flex-col gap-1" aria-label="Ana menü">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === "/"}
+              className={({ isActive }) =>
+                cn(
+                  "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-muted transition-colors [&_svg]:size-5",
+                  isActive ? "bg-surface-2 text-foreground" : "hover:bg-surface-2/60",
+                )
+              }
+            >
+              {item.icon}
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto px-2 text-xs text-muted">
+          {data?.user ? data.user.displayName : "Misafir"}
+        </div>
+      </aside>
+
+      <div className="flex min-h-dvh flex-col">
+        {/* Mobil üst başlık */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
+          <Brand />
+        </header>
+
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
+          <Outlet />
+        </main>
+
+        {/* Mobil alt sekme çubuğu */}
+        <nav
+          className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface md:hidden"
+          aria-label="Alt menü"
+        >
+          <ul className="flex">
+            {items.map((item) => (
+              <li key={item.to} className="flex-1">
+                <NavLink
+                  to={item.to}
+                  end={item.to === "/"}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] [&_svg]:size-5",
+                      isActive ? "text-home" : "text-muted",
+                    )
+                  }
+                >
+                  {item.icon}
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2 px-1">
+      <span className="font-display text-lg font-bold tracking-tight">
+        KAGZ <span className="text-home">Süper Lig</span>
+      </span>
+      {API_MODE === "mock" && (
+        <Badge variant="warning" title="Sahte API (MSW) kullanılıyor">
+          mock
+        </Badge>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,104 @@
+import {
+  PITCH_LENGTH as L,
+  PITCH_WIDTH as W,
+  type MatchLineups,
+  type PositionFrame,
+} from "@kagz/shared";
+
+/**
+ * Yukarıdan bakılan 2D saha (SVG, desimetre koordinatları). Ev sahibi soldan sağa hücum eder.
+ * Oyuncular numaralı yuvarlaklar; ev sahibi mavi, deplasman turuncu.
+ */
+export function Pitch({
+  frame,
+  lineups,
+}: {
+  frame: PositionFrame | null;
+  lineups: MatchLineups | null;
+}) {
+  return (
+    <svg
+      viewBox={`-20 -20 ${L + 40} ${W + 40}`}
+      className="block h-auto w-full rounded-lg"
+      role="img"
+      aria-label="Saha"
+    >
+      <rect x={-20} y={-20} width={L + 40} height={W + 40} className="fill-pitch-dark" />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect
+          key={i}
+          x={(i * L) / 10}
+          y={0}
+          width={L / 10}
+          height={W}
+          className={i % 2 ? "fill-pitch" : "fill-pitch-dark"}
+        />
+      ))}
+      <g fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={3}>
+        <rect x={0} y={0} width={L} height={W} />
+        <line x1={L / 2} y1={0} x2={L / 2} y2={W} />
+        <circle cx={L / 2} cy={W / 2} r={91.5} />
+        <rect x={0} y={(W - 403) / 2} width={165} height={403} />
+        <rect x={L - 165} y={(W - 403) / 2} width={165} height={403} />
+        <rect x={0} y={(W - 183) / 2} width={55} height={183} />
+        <rect x={L - 55} y={(W - 183) / 2} width={55} height={183} />
+        <rect x={-12} y={(W - 73) / 2} width={12} height={73} />
+        <rect x={L} y={(W - 73) / 2} width={12} height={73} />
+      </g>
+
+      {frame && (
+        <>
+          <Players coords={frame.home} side="home" lineup={lineups?.home} />
+          <Players coords={frame.away} side="away" lineup={lineups?.away} />
+          <circle
+            cx={frame.ball[0]}
+            cy={frame.ball[1]}
+            r={8}
+            fill="#fff"
+            stroke="#0E141B"
+            strokeWidth={2}
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Players({
+  coords,
+  side,
+  lineup,
+}: {
+  coords: number[];
+  side: "home" | "away";
+  lineup?: MatchLineups["home"];
+}) {
+  const fill = side === "home" ? "var(--color-home)" : "var(--color-away)";
+  const dots = [];
+  for (let i = 0; i < coords.length; i += 2) {
+    const slot = i / 2;
+    const number = lineup?.[slot]?.shirtNumber ?? slot + 1;
+    dots.push(
+      <g key={slot} transform={`translate(${coords[i]} ${coords[i + 1]})`}>
+        <circle
+          r={17}
+          fill={fill}
+          stroke="#0E141B"
+          strokeWidth={2.5}
+          opacity={slot === 0 ? 0.8 : 1}
+        />
+        <text
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={17}
+          fontWeight={700}
+          fill="#0E141B"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {number}
+        </text>
+      </g>,
+    );
+  }
+  return <g>{dots}</g>;
+}

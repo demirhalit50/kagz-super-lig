@@ -17,3 +17,6 @@ deploy/
 *.pem
 *.key
 id_*
+
+# Yerel Claude araç ayarları
+.claude/
