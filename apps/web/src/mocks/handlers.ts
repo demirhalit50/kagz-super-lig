@@ -22,7 +22,9 @@ import {
   mockUser,
   playersByClub,
   replayFixture,
+  resetPlayers,
 } from "./data";
+import { updatePlayer } from "./admin-players";
 import { liveHandlers, resetLiveRooms } from "./live";
 
 /**
@@ -181,6 +183,7 @@ export function resetMockSession() {
   tactics.clear();
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
+  resetPlayers();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -447,6 +450,19 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return f;
+  }),
+  handle(contract.adminUpdatePlayer, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminUpdatePlayer.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Değerler ya da gerekçe geçersiz");
+    const r = updatePlayer(params.playerId!, parsed.data.changes);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(session.user(), "player.update", r.player.id, r.before, {
+      ...r.after,
+      player: `${r.player.firstName} ${r.player.lastName}`,
+      reason: parsed.data.reason,
+    });
+    return r.player;
   }),
 
   ...liveHandlers(() => session.user()),

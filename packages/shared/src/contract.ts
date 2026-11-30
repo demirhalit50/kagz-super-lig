@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   PostponeFixtureBodySchema,
   ReplayFixtureBodySchema,
+  AdminUpdatePlayerBodySchema,
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
 } from "./admin";
@@ -18,6 +19,7 @@ import {
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
+import { PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 
@@ -271,6 +273,18 @@ export const contract = {
     params: z.object({ fixtureId: IdSchema }).strict(),
     body: ReplayFixtureBodySchema,
     response: FixtureSchema,
+    access: "admin",
+  }),
+  /**
+   * Süper admin: oyuncunun açık verisini düzelt (gerekçe zorunlu). Gizli değerler değişmez.
+   * 404 `not_found`, 400 `no_changes`, 409 `shirt_number_taken`.
+   */
+  adminUpdatePlayer: endpoint({
+    method: "PUT",
+    path: "/admin/players/:playerId",
+    params: z.object({ playerId: IdSchema }).strict(),
+    body: AdminUpdatePlayerBodySchema,
+    response: PlayerPublicSchema,
     access: "admin",
   }),
 } as const;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "./common";
+import { PlayerPublicSchema } from "./player";
 
 /**
  * Admin lig yönetimi (GAME_DESIGN > Admin paneli ve güven). Her işlem sunucuda `audit_log`a yazılır
@@ -34,4 +35,36 @@ export const PostponeFixtureBodySchema = z
  */
 export const ReplayFixtureBodySchema = z
   .object({ scheduledAt: IsoDateTimeSchema, reason: ReasonSchema })
+  .strict();
+
+/**
+ * Süper admin düzeltmesi (Halit isteği): hata durumunda oyuncunun **açık** verisi düzeltilir.
+ * Gizli değerler (PO, GK, yaşlanma profili) bu uçla değişmez: işlem kaydı herkese açıktır ve
+ * önceki/sonraki değerler orada görünür. `currentAbility` ve `potentialRange` sunucuda yeniden
+ * hesaplanır, gönderilmez. `clubId: null` oyuncuyu serbest bırakır.
+ */
+export const AdminPlayerChangesSchema = PlayerPublicSchema.pick({
+  firstName: true,
+  lastName: true,
+  age: true,
+  position: true,
+  shirtNumber: true,
+  clubId: true,
+  personality: true,
+  attributes: true,
+})
+  .partial()
+  .strict()
+  .refine((c) => Object.keys(c).length > 0, "En az bir alan değişmeli");
+export type AdminPlayerChanges = z.infer<typeof AdminPlayerChangesSchema>;
+
+/**
+ * Hiçbir alan gerçekten değişmiyorsa 400 `no_changes`; forma numarası kulüpte kullanılıyorsa
+ * 409 `shirt_number_taken`. İşlem kaydı: `player.update`, hedef oyuncu id'si; `before`/`after`
+ * yalnızca değişen alanları düz anahtarlarla tutar (özellikler `passing` gibi kendi adıyla, kulüp
+ * `club` anahtarıyla kulüp adı ya da "Serbest"; MY değiştiyse `currentAbility`),
+ * `after` ayrıca `reason` ve `player` (ad soyad) içerir.
+ */
+export const AdminUpdatePlayerBodySchema = z
+  .object({ changes: AdminPlayerChangesSchema, reason: ReasonSchema })
   .strict();

@@ -1,4 +1,9 @@
-import type { AuditEntry } from "@kagz/shared";
+import {
+  ATTRIBUTE_LABELS,
+  PERSONALITY_LABELS,
+  POSITION_LABELS,
+  type AuditEntry,
+} from "@kagz/shared";
 
 /** Bilinen işlemlerin Türkçe adı. Bilinmeyen işlem makine adıyla gösterilir. */
 export const ACTION_LABELS: Record<string, string> = {
@@ -12,6 +17,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "settings.update": "Ayar değiştirildi",
   "invite.create": "Davet bağlantısı üretildi",
   "secret.view": "Gizli değerler görüntülendi",
+  "player.update": "Oyuncu verisi düzeltildi",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -28,9 +34,21 @@ const FIELD_LABELS: Record<string, string> = {
   reason: "Gerekçe",
   score: "Skor",
   seedHash: "Seed hash",
+  player: "Oyuncu",
+  firstName: "Ad",
+  lastName: "Soyad",
+  age: "Yaş",
+  position: "Mevki",
+  shirtNumber: "Forma no",
+  club: "Kulüp",
+  personality: "Karakter",
+  currentAbility: "MY",
+  ...ATTRIBUTE_LABELS,
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   kind: { new: "yeni hesap", reset: "şifre yenileme" },
+  position: POSITION_LABELS,
+  personality: PERSONALITY_LABELS,
 };
 
 export interface AuditChange {

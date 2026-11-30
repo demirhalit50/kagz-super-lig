@@ -1,0 +1,101 @@
+/**
+ * Mock süper admin oyuncu düzeltmesi. Sunucudaki davranışın kopyası: yalnızca açık alanlar
+ * değişir, MY yeniden hesaplanır, işlem kaydına yalnızca değişen alanlar düz anahtarlarla yazılır.
+ */
+import { computeCurrentAbility } from "@kagz/engine";
+import type { AdminPlayerChanges, Attributes, PlayerPublic } from "@kagz/shared";
+import { clubs, freeAgents, playersByClub } from "./data";
+
+type Flat = Record<string, unknown>;
+
+const clubName = (id: string | null) =>
+  id === null ? "Serbest" : (clubs.find((c) => c.id === id)?.name ?? id);
+
+export function findPlayer(id: string): PlayerPublic | undefined {
+  for (const list of playersByClub.values()) {
+    const p = list.find((x) => x.id === id);
+    if (p) return p;
+  }
+  return freeAgents.find((x) => x.id === id);
+}
+
+const listOf = (clubId: string | null) =>
+  clubId === null ? freeAgents : (playersByClub.get(clubId) ?? null);
+
+/** Özellikleri `passing: 14` gibi düz anahtarlara açar (özellik adları gruplar arasında tekil). */
+const flatAttributes = (a: Attributes): Flat => Object.assign({}, ...Object.values(a));
+
+export type UpdateOutcome =
+  | { ok: true; player: PlayerPublic; before: Flat; after: Flat }
+  | { ok: false; status: 400 | 404 | 409; code: string; message: string };
+
+export function updatePlayer(id: string, changes: AdminPlayerChanges): UpdateOutcome {
+  const player = findPlayer(id);
+  if (!player) return { ok: false, status: 404, code: "not_found", message: "Oyuncu bulunamadı" };
+  if (
+    changes.clubId !== undefined &&
+    changes.clubId !== null &&
+    !playersByClub.has(changes.clubId)
+  ) {
+    return { ok: false, status: 404, code: "not_found", message: "Kulüp bulunamadı" };
+  }
+
+  const before: Flat = {};
+  const after: Flat = {};
+  const { attributes, ...plain } = changes;
+  for (const [k, v] of Object.entries(plain)) {
+    const old = player[k as keyof typeof plain];
+    if (old === v) continue;
+    // Kulüp, kayıtta herkesin okuyabileceği adıyla yazılır.
+    const key = k === "clubId" ? "club" : k;
+    const show = (x: unknown) => (k === "clubId" ? clubName(x as string | null) : x);
+    before[key] = show(old);
+    after[key] = show(v);
+  }
+  if (attributes) {
+    const o = flatAttributes(player.attributes);
+    for (const [k, v] of Object.entries(flatAttributes(attributes))) {
+      if (o[k] !== v) {
+        before[k] = o[k];
+        after[k] = v;
+      }
+    }
+  }
+  if (Object.keys(after).length === 0) {
+    return { ok: false, status: 400, code: "no_changes", message: "Hiçbir alan değişmedi" };
+  }
+
+  const clubId = changes.clubId !== undefined ? changes.clubId : player.clubId;
+  const shirt = changes.shirtNumber !== undefined ? changes.shirtNumber : player.shirtNumber;
+  if (shirt !== null && clubId !== null) {
+    const taken = listOf(clubId)!.some((p) => p.id !== id && p.shirtNumber === shirt);
+    if (taken) {
+      return {
+        ok: false,
+        status: 409,
+        code: "shirt_number_taken",
+        message: "Bu forma numarası kulüpte kullanılıyor",
+      };
+    }
+  }
+
+  if (clubId !== player.clubId) {
+    const from = listOf(player.clubId)!;
+    from.splice(from.indexOf(player), 1);
+    listOf(clubId)!.push(player);
+  }
+  Object.assign(player, plain);
+  if (attributes) player.attributes = structuredClone(attributes);
+  if (attributes || changes.position) {
+    const ca = computeCurrentAbility(player.attributes, player.position);
+    if (ca !== player.currentAbility) {
+      before.currentAbility = player.currentAbility;
+      after.currentAbility = ca;
+    }
+    player.currentAbility = ca;
+    // Gerçek PO istemcide yok; mock aralığı yalnızca MY'nin altında kalmayacak şekilde kaydırır.
+    const min = Math.max(player.potentialRange.min, ca);
+    player.potentialRange = { min, max: Math.max(player.potentialRange.max, min) };
+  }
+  return { ok: true, player, before, after };
+}

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { AdminPlayerChanges } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
@@ -172,4 +173,15 @@ export const useReplayFixture = () =>
         body: { scheduledAt: v.scheduledAt, reason: v.reason },
       }),
     LEAGUE_KEYS,
+  );
+
+/** Süper admin: oyuncunun açık verisini düzelt. Kulüp kadroları ve maç verisi yenilenir. */
+export const useUpdatePlayer = () =>
+  useAdminMutation(
+    (v: { playerId: string; changes: AdminPlayerChanges; reason: string }) =>
+      api.adminUpdatePlayer({
+        params: { playerId: v.playerId },
+        body: { changes: v.changes, reason: v.reason },
+      }),
+    [["club"], ["clubs"], ["match"]],
   );
