@@ -19,4 +19,5 @@ deploy/
 id_*
 
 # Yerel Claude araç ayarları
-.claude/
+.claude/*
+!.claude/settings.json

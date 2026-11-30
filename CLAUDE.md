@@ -11,18 +11,53 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 - Yapılacak işler ve sırası: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Mimari ve veri akışı: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+## Kimlik → alan eşlemesi
+
+| Kişi     | GitHub / git kullanıcısı | Alan                  | ROADMAP etiketi |
+| -------- | ------------------------ | --------------------- | --------------- |
+| Halit    | `demirhalit50`           | Frontend (`apps/web`) | `[F]`           |
+| Hamıbıra | _henüz belirlenmedi_     | Backend + motor       | `[B]`           |
+
+Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
+
+## Senkronizasyon (KATI KURAL — her iki taraf için otomatik)
+
+İki kişi (ve iki ayrı Claude) aynı repoda paralel çalışır. Aşağıdaki adımlar **sorulmadan, her seferinde** uygulanır; atlanması kural ihlalidir.
+
+**A. Oturum başında** (SessionStart hook'u `scripts/session-sync.mjs` ile özetini bağlama koyar; hook çalışmadıysa elle yapılır):
+
+1. `git fetch --prune origin`; çalışma ağacı temizse ve `main`'deysen `git pull --ff-only`.
+2. `main`'e son oturumdan beri giren commit'ler (`git log --oneline -15 origin/main`) ve açık PR'lar (`gh pr list`) gözden geçirilir.
+3. `docs/ROADMAP.md` okunur. Diğer tarafın birleşen işleri senin işini etkiliyorsa (özellikle `packages/shared` değişiklikleri) kullanıcıya kısaca söylenir.
+
+**B. Bir göreve başlamadan önce:**
+
+1. Güncel `origin/main`'den yeni branch açılır: `git switch -c feat/<alan>-<konu> origin/main` (`fix/`, `chore/` da olur). `main` üzerinde asla commit atılmaz.
+2. Görevin dokunduğu yerler **okunur**: ilgili `packages/shared` şemaları ve `contract.ts`, diğer tarafın aynı özellik için yazdığı kod (ör. frontend görevi için ilgili sunucu rotası, backend görevi için ilgili web sayfası ve mock'u), ilgili ROADMAP Notları. Diğer tarafın değişikliği bir uyumsuzluk, eksik ya da fırsat gösteriyorsa plana yazılır.
+3. Diğer tarafın açık bir PR'ı aynı dosyalara dokunuyorsa, plan gösterilirken bu belirtilir.
+
+**C. Çalışırken ve bitirirken:**
+
+1. PR açmadan önce `git fetch` + `git rebase origin/main` (çatışma varsa çözülür, testler yeniden koşar).
+2. `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` geçer.
+3. ROADMAP kutusu aynı PR'da `- [x]` yapılır.
+4. Branch push'lanır ve `gh pr create` ile PR açılır (`.github/pull_request_template.md` doldurulur). `packages/shared` değiştiyse başlığa `[shared]` eklenir ve diğer taraf reviewer olarak eklenir.
+5. PR'ı diğer kişi onaylamadan `main`'e birleştirilmez (kendi PR'ını birleştirme yalnızca kullanıcı açıkça isterse).
+
+**D. ROADMAP bakımı (gerektikçe, sorulmadan):**
+
+- Bir görev beklenenden büyükse alt maddelere bölünebilir; bağımlılık ya da sıra sorunu fark edilirse **Notlar**'a yazılır.
+- Diğer tarafın işine bağımlı bir şey çıkarsa Notlar'a `@B:` / `@F:` önekiyle yazılır.
+- Faz kapsamı, görev eklenip çıkarılması ya da "Bitti sayılır" ölçütleri **kullanıcıya sorulmadan değiştirilmez**.
+
 ## Çalışma kuralları
 
-1. **Her oturumun başında** `docs/ROADMAP.md` okunur. İlgili bir kural veya sayı gerekiyorsa `docs/GAME_DESIGN.md`'nin ilgili bölümü okunur.
+1. **Her oturumun başında** yukarıdaki Senkronizasyon A adımları yapılır. İlgili bir kural veya sayı gerekiyorsa `docs/GAME_DESIGN.md`'nin ilgili bölümü okunur.
 2. **"Sıradaki görevimi yap" denince:**
-   - Kullanıcının alanı belirlenir: Halit → `[F]` (frontend). Backend geliştiricisi → `[B]` (backend + motor). Emin değilsen sor.
+   - Kullanıcının alanı **Kimlik → alan eşlemesi** tablosundan belirlenir. Emin değilsen sor.
    - ROADMAP'te en erken açık fazdaki, o alana ait **ilk işaretlenmemiş** görev seçilir. (`[B][F]` görevlerde yalnızca kendi tarafın yapılır.)
-   - Kısa bir plan gösterilir (hangi dosyalar, hangi testler, açık sorular). **Onaydan sonra** uygulanır.
-3. **Görev bitince:**
-   - Testler yazılır ve `pnpm lint`, `pnpm typecheck`, `pnpm test` geçer.
-   - ROADMAP'teki kutu `- [x]` yapılır.
-   - İş ayrı bir branch'te (`feat/…`, `fix/…`, `chore/…`) commit'lenir.
-   - Pull request açıklaması hazırlanır (ne, neden, nasıl test edildi, shared değişikliği var mı).
+   - Senkronizasyon B adımları yapılır, ardından kısa bir plan gösterilir (hangi dosyalar, hangi testler, açık sorular, diğer tarafın ilgili değişiklikleri). **Onaydan sonra** uygulanır.
+3. **Görev bitince:** Senkronizasyon C adımları uygulanır. PR açıklaması: ne, neden, nasıl test edildi, shared değişikliği var mı.
 4. **Kapsam dışına çıkılmaz.** Sonraki fazlardan bir şey gerekiyorsa uygulanmaz; ROADMAP'in **Notlar** bölümüne yazılır.
 5. **Kural uydurulmaz.** GAME_DESIGN.md ile çelişen ya da orada olmayan bir oyun kuralı veya sayı gerekiyorsa kullanıcıya sorulur. Geçici bir değer şart ise `settings` varsayılanı olarak eklenir, `TODO(design)` ile işaretlenir ve sorulur.
 6. **Frontend backend'i beklemez.** Henüz olmayan uçlar için önce `packages/shared` sözleşmesine şema eklenir (iki tarafın onayıyla), ardından `apps/web/src/mocks` içinde MSW mock'u yazılır.
@@ -40,13 +75,13 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 ## Klasör sahipliği
 
-| Klasör            | Sahibi                | Not                                                                                              |
-| ----------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
-| `apps/web`        | Halit (frontend)      |                                                                                                  |
-| `apps/server`     | Backend geliştiricisi |                                                                                                  |
-| `packages/engine` | Backend geliştiricisi | Saf TypeScript, dış bağımlılık yok                                                               |
-| `packages/shared` | Ortak                 | Değişiklikler **iki tarafın onayıyla**. PR açıklamasında belirtilir, diğer taraf bilgilendirilir |
-| `docs/`           | Ortak                 | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                              |
+| Klasör            | Sahibi             | Not                                                                                              |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `apps/web`        | Halit (frontend)   |                                                                                                  |
+| `apps/server`     | Hamıbıra (backend) |                                                                                                  |
+| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                               |
+| `packages/shared` | Ortak              | Değişiklikler **iki tarafın onayıyla**. PR açıklamasında belirtilir, diğer taraf bilgilendirilir |
+| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                              |
 
 Başkasının klasöründe değişiklik gerekiyorsa yapılmaz; not edilir ve kullanıcıya söylenir.
 

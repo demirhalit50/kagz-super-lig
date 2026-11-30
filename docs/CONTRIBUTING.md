@@ -12,6 +12,22 @@ Branch adı kısa ve kebab-case olur. Mümkünse alanı içerir (`web`, `server`
 
 `main` her zaman çalışır durumdadır. Doğrudan `main`'e commit atılmaz; her iş pull request ile girer.
 
+## Günlük akış (iki kişi paralel çalışırken)
+
+Bu akış `CLAUDE.md` > **Senkronizasyon** bölümünde katı kural olarak yazılıdır; Claude oturumları onu kendiliğinden uygular. Oturum başında `.claude/settings.json` içindeki SessionStart hook'u `scripts/session-sync.mjs`'i çalıştırır (fetch, temiz `main`'de ff-only pull, son commit'ler, açık PR'lar).
+
+```bash
+git fetch --prune origin
+git switch -c feat/web-<konu> origin/main     # her iş için yeni branch
+# ... çalış, commit'le ...
+git fetch && git rebase origin/main            # PR'dan önce güncelle
+pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
+git push -u origin HEAD
+gh pr create --fill                            # şablonu doldur
+```
+
+İşe başlamadan önce görevin dokunduğu yerler okunur: ilgili `packages/shared` şemaları, diğer tarafın aynı özellik için yazdığı kod ve ROADMAP Notları.
+
 ## Pull request'ler
 
 - **Küçük ve odaklı:** Bir PR, ROADMAP'teki tek bir göreve (ya da onun bir parçasına) karşılık gelir.
