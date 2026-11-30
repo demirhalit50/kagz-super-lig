@@ -1,0 +1,238 @@
+import {
+  DEFAULT_INSTRUCTIONS,
+  FORMATION_LAYOUTS,
+  POSITION_ROLES,
+  TacticSchema,
+  type Formation,
+  type PlayerPublic,
+  type Position,
+  type Role,
+  type Tactic,
+} from "@kagz/shared";
+
+export const BENCH_SIZE = 7;
+
+/** Düzenlenen taktik. Yuvalar formasyon sırasıyla; boş yuva `null`. */
+export interface LineupDraft {
+  formation: Formation;
+  slots: (string | null)[];
+  roles: Role[];
+  bench: string[];
+  /** Bu ekranda düzenlenmeyen alanlar olduğu gibi korunur. */
+  rest: Pick<Tactic, "instructions" | "scenarios">;
+}
+
+/** Bir oyuncunun bulunduğu yer: ilk 11 yuvası, yedek sırası ya da kadro dışı. */
+export type Spot =
+  | { kind: "slot"; index: number }
+  | { kind: "bench"; index: number }
+  | { kind: "reserve"; playerId: string };
+
+const GROUP: Record<Position, "GK" | "DEF" | "MID" | "WIDE" | "FWD"> = {
+  GK: "GK",
+  CB: "DEF",
+  LB: "DEF",
+  RB: "DEF",
+  DM: "MID",
+  CM: "MID",
+  AM: "MID",
+  LM: "WIDE",
+  RM: "WIDE",
+  LW: "WIDE",
+  RW: "WIDE",
+  ST: "FWD",
+};
+
+/** Oyuncu bu yuvada mevki dışı mı oynuyor? (Aynı grup, ör. LM↔RM, mevki dışı sayılmaz.) */
+export function isOutOfPosition(player: Position, slot: Position): boolean {
+  return GROUP[player] !== GROUP[slot];
+}
+
+/** Otomatik doldurma için uygunluk cezası (motorun kullandığıyla aynı ölçek). */
+function penalty(player: Position, slot: Position): number {
+  if (player === slot) return 0;
+  if (player === "GK" || slot === "GK") return 1000;
+  const a = GROUP[player];
+  const b = GROUP[slot];
+  if (a === b) return 6;
+  if ((a === "WIDE" && b === "FWD") || (a === "FWD" && b === "WIDE")) return 12;
+  if ((a === "MID" && b === "WIDE") || (a === "WIDE" && b === "MID")) return 12;
+  return 25;
+}
+
+const defaultRoles = (f: Formation): Role[] => FORMATION_LAYOUTS[f].map((s) => s.role);
+
+/**
+ * Her yuvaya en uygun oyuncu, yedeklere kalanların en iyileri (bir yedek kaleci dahil).
+ * Yalnızca başlangıç önerisi; maçta kullanılan otomatik dizilim sunucuda hesaplanır.
+ */
+export function autoFill(
+  players: PlayerPublic[],
+  formation: Formation,
+  rest: LineupDraft["rest"] = { instructions: DEFAULT_INSTRUCTIONS },
+): LineupDraft {
+  const used = new Set<string>();
+  const slots = FORMATION_LAYOUTS[formation].map((slot) => {
+    let best: PlayerPublic | null = null;
+    let bestScore = -Infinity;
+    for (const p of players) {
+      if (used.has(p.id)) continue;
+      const score = p.currentAbility - penalty(p.position, slot.position);
+      if (score > bestScore) {
+        best = p;
+        bestScore = score;
+      }
+    }
+    if (best) used.add(best.id);
+    return best?.id ?? null;
+  });
+
+  const left = players.filter((p) => !used.has(p.id));
+  const backupKeeper = left
+    .filter((p) => p.position === "GK")
+    .sort((a, b) => b.currentAbility - a.currentAbility)[0];
+  const others = left
+    .filter((p) => p !== backupKeeper)
+    .sort((a, b) => b.currentAbility - a.currentAbility);
+  const bench = [...(backupKeeper ? [backupKeeper] : []), ...others]
+    .slice(0, BENCH_SIZE)
+    .map((p) => p.id);
+
+  return { formation, slots, roles: defaultRoles(formation), bench, rest };
+}
+
+/** Kayıtlı taktik bu kadroyla kullanılabiliyorsa ondan, değilse otomatik doldurmayla başlar. */
+export function initialDraft(players: PlayerPublic[], saved: Tactic | null | undefined) {
+  if (saved) {
+    const ids = new Set(players.map((p) => p.id));
+    const all = [...saved.lineup.map((s) => s.playerId), ...saved.bench];
+    if (all.every((id) => ids.has(id))) {
+      const slots: (string | null)[] = Array(11).fill(null);
+      const roles = defaultRoles(saved.formation);
+      for (const s of saved.lineup) {
+        slots[s.slot] = s.playerId;
+        roles[s.slot] = s.role;
+      }
+      return {
+        draft: {
+          formation: saved.formation,
+          slots,
+          roles,
+          bench: [...saved.bench],
+          rest: { instructions: saved.instructions, scenarios: saved.scenarios },
+        } satisfies LineupDraft,
+        fromSaved: true,
+      };
+    }
+  }
+  return {
+    draft: autoFill(players, "4-4-2", saved ? { instructions: saved.instructions } : undefined),
+    fromSaved: false,
+  };
+}
+
+/**
+ * Formasyonu değiştirir. İlk 11'deki oyuncular korunur: önce doğal mevkii yuvayla aynı olanlar
+ * yerleşir, kalan yuvalara kalanlar sırayla girer. Roller yeni formasyonun varsayılanlarına döner.
+ */
+export function changeFormation(
+  draft: LineupDraft,
+  formation: Formation,
+  players: PlayerPublic[],
+): LineupDraft {
+  if (formation === draft.formation) return draft;
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const pool = draft.slots.filter((id): id is string => id !== null);
+  const layout = FORMATION_LAYOUTS[formation];
+  const slots: (string | null)[] = layout.map((slot) => {
+    const i = pool.findIndex((id) => byId.get(id)?.position === slot.position);
+    return i >= 0 ? pool.splice(i, 1)[0]! : null;
+  });
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i] === null && pool.length) slots[i] = pool.shift()!;
+  }
+  return { ...draft, formation, slots, roles: defaultRoles(formation) };
+}
+
+/** Oyuncunun şu anki yeri. */
+export function spotOf(draft: LineupDraft, playerId: string): Spot {
+  const s = draft.slots.indexOf(playerId);
+  if (s >= 0) return { kind: "slot", index: s };
+  const b = draft.bench.indexOf(playerId);
+  if (b >= 0) return { kind: "bench", index: b };
+  return { kind: "reserve", playerId };
+}
+
+function playerAt(draft: LineupDraft, spot: Spot): string | null {
+  if (spot.kind === "slot") return draft.slots[spot.index] ?? null;
+  if (spot.kind === "bench") return draft.bench[spot.index] ?? null;
+  return spot.playerId;
+}
+
+export const sameSpot = (a: Spot, b: Spot) =>
+  a.kind === b.kind &&
+  (a.kind === "reserve"
+    ? a.playerId === (b as typeof a).playerId
+    : a.index === (b as typeof a).index);
+
+/**
+ * İki yerdeki oyuncuları yer değiştirir. Yedek sırasının sonundaki boş yer (index = bench.length)
+ * hedef olabilir: oyuncu yedeklere eklenir. Kadro dışı ile ilk 11 / yedek arasında da değişir.
+ * Rol yuvaya aittir, oyuncuyla gitmez.
+ */
+export function swap(draft: LineupDraft, a: Spot, b: Spot): LineupDraft {
+  if (sameSpot(a, b)) return draft;
+  const pa = playerAt(draft, a);
+  const pb = playerAt(draft, b);
+  if (a.kind === "reserve" && b.kind === "reserve") return draft;
+
+  const slots = [...draft.slots];
+  let bench = [...draft.bench];
+  const put = (spot: Spot, id: string | null) => {
+    if (spot.kind === "slot") slots[spot.index] = id;
+    else if (spot.kind === "bench") {
+      if (id === null) bench[spot.index] = "";
+      else if (spot.index >= bench.length && bench.length < BENCH_SIZE) bench.push(id);
+      else bench[spot.index] = id;
+    }
+  };
+  put(a, pb);
+  put(b, pa);
+  bench = bench.filter((id) => id !== "");
+  return { ...draft, slots, bench };
+}
+
+/** Yedekteki oyuncuyu kadro dışına alır. */
+export function removeFromBench(draft: LineupDraft, index: number): LineupDraft {
+  return { ...draft, bench: draft.bench.filter((_, i) => i !== index) };
+}
+
+export function setRole(draft: LineupDraft, slot: number, role: Role): LineupDraft {
+  const pos = FORMATION_LAYOUTS[draft.formation][slot]?.position;
+  if (!pos || !POSITION_ROLES[pos].includes(role)) return draft;
+  const roles = [...draft.roles];
+  roles[slot] = role;
+  return { ...draft, roles };
+}
+
+/** Kaydedilebilir taktiğe çevirir; eksik varsa Türkçe hata döner. */
+export function toTactic(draft: LineupDraft): { tactic: Tactic } | { error: string } {
+  const empty = draft.slots.filter((id) => id === null).length;
+  if (empty > 0) return { error: `İlk 11'de ${empty} boş yuva var.` };
+  const parsed = TacticSchema.safeParse({
+    formation: draft.formation,
+    lineup: draft.slots.map((playerId, slot) => ({ slot, playerId, role: draft.roles[slot] })),
+    bench: draft.bench,
+    instructions: draft.rest.instructions,
+    ...(draft.rest.scenarios ? { scenarios: draft.rest.scenarios } : {}),
+  });
+  if (!parsed.success) return { error: "Taktik geçersiz. Aynı oyuncu iki yerde olamaz." };
+  return { tactic: parsed.data };
+}
+
+/** Kaydedilmiş hâliyle aynı mı? (Kaydet düğmesi ve "değişiklik var" uyarısı için.) */
+export function sameAsSaved(draft: LineupDraft, saved: Tactic | null | undefined): boolean {
+  if (!saved) return false;
+  const t = toTactic(draft);
+  return "tactic" in t && JSON.stringify(t.tactic) === JSON.stringify(TacticSchema.parse(saved));
+}

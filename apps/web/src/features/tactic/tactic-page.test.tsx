@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
+import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+import { TacticPage } from "@/pages/TacticPage";
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+});
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <TacticPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return qc;
+}
+
+describe("taktik ekranı", () => {
+  it("kayıt yokken öneriyle açılır; dokun-seç ile oyuncu değiştirip kaydeder", async () => {
+    renderPage();
+    expect(await screen.findByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled();
+
+    const reserves = screen.getByRole("region", { name: "Kadro dışı" });
+    const reserve = within(reserves).getAllByRole("button")[0]!;
+    const reserveText = reserve.textContent!;
+    const slot = screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
+    const before = slot.getAttribute("aria-label");
+
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(reserve);
+    const after = screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
+    expect(after.getAttribute("aria-label")).not.toBe(before);
+    expect(after).toHaveAttribute("aria-pressed", "false");
+    expect(within(reserves).queryByText(reserveText)).not.toBeInTheDocument();
+    expect(screen.getByText("Kaydedilmemiş değişiklik var.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    expect(await screen.findByText("Taktik kayıtlı.")).toBeInTheDocument();
+    const saved = await api.getTactic({ params: { clubId: "club-1" } });
+    expect(saved.tactic?.tactic.lineup).toHaveLength(11);
+  });
+
+  it("formasyon değişince kaydedilmemiş değişiklik uyarısı çıkar", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+
+    fireEvent.click(screen.getByRole("radio", { name: "3-5-2" }));
+    expect(screen.getByRole("radio", { name: "3-5-2" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Kaydedilmemiş değişiklik var.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled());
+  });
+});

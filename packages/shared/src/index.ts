@@ -4,6 +4,7 @@ export * from "./invite";
 export * from "./player";
 export * from "./club";
 export * from "./tactic";
+export * from "./formation";
 export * from "./match";
 export * from "./contract";
 export * from "./client";
