@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { IdSchema } from "./common";
+
+export const FORMATIONS = ["4-4-2", "4-3-3", "4-2-3-1", "3-5-2", "5-3-2"] as const;
+export const FormationSchema = z.enum(FORMATIONS);
+export type Formation = z.infer<typeof FormationSchema>;
+
+/** Her mevki için 2–3 rol (GAME_DESIGN: Taktik ve maç motoru). */
+export const ROLES = [
+  "goalkeeper",
+  "sweeperKeeper",
+  "centralDefender",
+  "ballPlayingDefender",
+  "fullBack",
+  "wingBack",
+  "anchor",
+  "deepPlaymaker",
+  "boxToBox",
+  "playmaker",
+  "ballWinner",
+  "advancedPlaymaker",
+  "shadowStriker",
+  "classicWinger",
+  "invertedWinger",
+  "targetMan",
+  "poacher",
+  "falseNine",
+] as const;
+export const RoleSchema = z.enum(ROLES);
+export type Role = z.infer<typeof RoleSchema>;
+
+export const ROLE_LABELS: Record<Role, string> = {
+  goalkeeper: "Kaleci",
+  sweeperKeeper: "Libero kaleci",
+  centralDefender: "Stoper",
+  ballPlayingDefender: "Oyun kurucu stoper",
+  fullBack: "Bek",
+  wingBack: "Kanat bek",
+  anchor: "Çapa",
+  deepPlaymaker: "Derin oyun kurucu",
+  boxToBox: "Box-to-box",
+  playmaker: "Oyun kurucu",
+  ballWinner: "Top kazanan",
+  advancedPlaymaker: "İleri oyun kurucu",
+  shadowStriker: "Gölge forvet",
+  classicWinger: "Klasik kanat",
+  invertedWinger: "Ters ayaklı kanat",
+  targetMan: "Hedef santrfor",
+  poacher: "Fırsatçı golcü",
+  falseNine: "Sahte 9",
+};
+
+/**
+ * Takım talimatları. Her biri 1–5 ölçeğinde, 3 = dengeli.
+ * TODO(design): Ölçek GAME_DESIGN'da tanımlı değil; 1–5 geçici seçimdir.
+ */
+const Scale = z.number().int().min(1).max(5);
+export const TeamInstructionsSchema = z
+  .object({
+    /** Oyun anlayışı: 1 defansif – 5 hücumcu */
+    mentality: Scale,
+    /** Pres yoğunluğu: 1 düşük – 5 çok yoğun */
+    pressing: Scale,
+    /** Savunma hattı: 1 derin – 5 yüksek */
+    defensiveLine: Scale,
+    /** Tempo: 1 yavaş – 5 hızlı */
+    tempo: Scale,
+    /** Oyun genişliği: 1 dar – 5 geniş */
+    width: Scale,
+    /** Pas stili: 1 kısa – 5 uzun */
+    passingStyle: Scale,
+  })
+  .strict();
+export type TeamInstructions = z.infer<typeof TeamInstructionsSchema>;
+
+export const DEFAULT_INSTRUCTIONS: TeamInstructions = {
+  mentality: 3,
+  pressing: 3,
+  defensiveLine: 3,
+  tempo: 3,
+  width: 3,
+  passingStyle: 3,
+};
+
+export const LineupSlotSchema = z
+  .object({
+    /** Dizilim yuvası, 0 = kaleci. Formasyonun yuva sırasıyla eşleşir. */
+    slot: z.number().int().min(0).max(10),
+    playerId: IdSchema,
+    role: RoleSchema,
+  })
+  .strict();
+export type LineupSlot = z.infer<typeof LineupSlotSchema>;
+
+export const TacticSchema = z
+  .object({
+    formation: FormationSchema,
+    lineup: z
+      .array(LineupSlotSchema)
+      .length(11)
+      .refine((l) => new Set(l.map((s) => s.slot)).size === 11, "Her yuva bir kez kullanılmalı")
+      .refine(
+        (l) => new Set(l.map((s) => s.playerId)).size === 11,
+        "Bir oyuncu iki yuvada olamaz",
+      ),
+    bench: z.array(IdSchema).max(7),
+    instructions: TeamInstructionsSchema,
+    /** Senaryo taktikleri (Faz 1'de motor kullanacak). */
+    scenarios: z
+      .object({
+        losing: TeamInstructionsSchema.partial().optional(),
+        winning: TeamInstructionsSchema.partial().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine((t) => !t.bench.some((id) => t.lineup.some((s) => s.playerId === id)), {
+    message: "Yedekteki oyuncu ilk 11'de olamaz",
+  });
+export type Tactic = z.infer<typeof TacticSchema>;
+
+export const SavedTacticSchema = z
+  .object({
+    clubId: IdSchema,
+    tactic: TacticSchema,
+    updatedAt: z.string(),
+  })
+  .strict();
+export type SavedTactic = z.infer<typeof SavedTacticSchema>;

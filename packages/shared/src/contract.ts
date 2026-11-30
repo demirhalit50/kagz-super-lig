@@ -1,0 +1,173 @@
+import { z } from "zod";
+import { ClubDetailSchema, ClubSchema } from "./club";
+import { IdSchema, OkSchema, UserSchema } from "./common";
+import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
+import { SavedTacticSchema, TacticSchema } from "./tactic";
+
+/**
+ * API sözleşmesi. Sunucu rotaları, istemci ve MSW mock'ları bu tek tanımdan beslenir.
+ * Yeni uç eklerken: buraya ekle → sunucuda `registerRoute` → web'de mock handler.
+ * Yollar `/api` önekine göredir.
+ */
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+
+export interface Endpoint<
+  P extends z.ZodTypeAny = z.ZodTypeAny,
+  Q extends z.ZodTypeAny = z.ZodTypeAny,
+  B extends z.ZodTypeAny = z.ZodTypeAny,
+  R extends z.ZodTypeAny = z.ZodTypeAny,
+> {
+  method: HttpMethod;
+  path: string;
+  params: P;
+  query: Q;
+  body: B;
+  response: R;
+  /** Erişim: herkese açık, giriş yapmış kullanıcı, admin. */
+  access: "public" | "user" | "admin";
+}
+
+const Empty = z.object({}).strict();
+type EmptySchema = typeof Empty;
+
+function endpoint<
+  P extends z.ZodTypeAny = EmptySchema,
+  Q extends z.ZodTypeAny = EmptySchema,
+  B extends z.ZodTypeAny = EmptySchema,
+  R extends z.ZodTypeAny = z.ZodTypeAny,
+>(def: {
+  method: HttpMethod;
+  path: string;
+  params?: P;
+  query?: Q;
+  body?: B;
+  response: R;
+  access: Endpoint["access"];
+}): Endpoint<P, Q, B, R> {
+  return {
+    method: def.method,
+    path: def.path,
+    params: (def.params ?? Empty) as P,
+    query: (def.query ?? Empty) as Q,
+    body: (def.body ?? Empty) as B,
+    response: def.response,
+    access: def.access,
+  };
+}
+
+export const LoginBodySchema = z
+  .object({ email: z.string().email(), password: z.string().min(8).max(200) })
+  .strict();
+
+export const HealthSchema = z
+  .object({ status: z.literal("ok"), db: z.enum(["ok", "down"]), time: z.string() })
+  .strict();
+
+export const SettingSchema = z
+  .object({ key: z.string(), value: z.unknown(), isDefault: z.boolean() })
+  .strict();
+export type Setting = z.infer<typeof SettingSchema>;
+
+export const contract = {
+  health: endpoint({ method: "GET", path: "/health", response: HealthSchema, access: "public" }),
+
+  // --- Kimlik doğrulama ---
+  login: endpoint({
+    method: "POST",
+    path: "/auth/login",
+    body: LoginBodySchema,
+    response: z.object({ user: UserSchema }).strict(),
+    access: "public",
+  }),
+  logout: endpoint({ method: "POST", path: "/auth/logout", response: OkSchema, access: "user" }),
+  me: endpoint({
+    method: "GET",
+    path: "/auth/me",
+    response: z.object({ user: UserSchema.nullable() }).strict(),
+    access: "public",
+  }),
+
+  // --- Kulüpler ---
+  listClubs: endpoint({
+    method: "GET",
+    path: "/clubs",
+    response: z.array(ClubSchema),
+    access: "public",
+  }),
+  getClub: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubDetailSchema,
+    access: "public",
+  }),
+  getTactic: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/tactic",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: z.object({ tactic: SavedTacticSchema.nullable() }).strict(),
+    access: "user",
+  }),
+  saveTactic: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/tactic",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: TacticSchema,
+    response: SavedTacticSchema,
+    access: "user",
+  }),
+
+  // --- Fikstür ve maçlar ---
+  listFixtures: endpoint({
+    method: "GET",
+    path: "/fixtures",
+    query: z
+      .object({
+        round: z.coerce.number().int().min(1).optional(),
+        clubId: IdSchema.optional(),
+      })
+      .strict(),
+    response: z.array(FixtureSchema),
+    access: "public",
+  }),
+  getMatch: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchDetailSchema,
+    access: "public",
+  }),
+  getMatchReplay: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/replay",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchReplaySchema,
+    access: "public",
+  }),
+
+  // --- Admin (her işlem audit_log'a yazılır) ---
+  adminListSettings: endpoint({
+    method: "GET",
+    path: "/admin/settings",
+    response: z.array(SettingSchema),
+    access: "admin",
+  }),
+  adminUpdateSetting: endpoint({
+    method: "PUT",
+    path: "/admin/settings/:key",
+    params: z.object({ key: z.string().min(1).max(100) }).strict(),
+    body: z.object({ value: z.unknown() }).strict(),
+    response: SettingSchema,
+    access: "admin",
+  }),
+  adminRunMatchday: endpoint({
+    method: "POST",
+    path: "/admin/matchday/run",
+    response: z.object({ jobId: z.string() }).strict(),
+    access: "admin",
+  }),
+} as const;
+
+export type Contract = typeof contract;
+export type EndpointName = keyof Contract;

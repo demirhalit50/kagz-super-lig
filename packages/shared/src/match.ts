@@ -1,0 +1,147 @@
+import { z } from "zod";
+import { IdSchema } from "./common";
+
+/** Saha ölçüleri desimetre cinsinden (105 m × 68 m). Ev sahibi x = PITCH_LENGTH yönüne hücum eder. */
+export const PITCH_LENGTH = 1050;
+export const PITCH_WIDTH = 680;
+/** Konum örnekleme aralığı (saniye). Saniyede 2 örnek. */
+export const FRAME_INTERVAL_SECONDS = 0.5;
+
+export const SideSchema = z.enum(["home", "away"]);
+export type Side = z.infer<typeof SideSchema>;
+
+const Coord = z.number().int();
+export const PointSchema = z.tuple([Coord, Coord]);
+export type Point = z.infer<typeof PointSchema>;
+
+/** 11 oyuncunun düz konum dizisi: [x0, y0, x1, y1, …], dizilim yuvası sırasında. */
+const TeamCoordsSchema = z.array(Coord).length(22);
+
+/** Belirli bir andaki top ve 22 oyuncunun konumu. */
+export const PositionFrameSchema = z
+  .object({
+    /** Maç saati (saniye). */
+    t: z.number().min(0),
+    ball: PointSchema,
+    home: TeamCoordsSchema,
+    away: TeamCoordsSchema,
+  })
+  .strict();
+export type PositionFrame = z.infer<typeof PositionFrameSchema>;
+
+export const MATCH_EVENT_TYPES = [
+  "kickoff",
+  "pass",
+  "longBall",
+  "dribble",
+  "cross",
+  "tackle",
+  "interception",
+  "foul",
+  "freeKick",
+  "corner",
+  "shot",
+  "save",
+  "miss",
+  "block",
+  "goal",
+  "halfTime",
+  "fullTime",
+] as const;
+export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
+export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;
+
+export const MatchEventSchema = z
+  .object({
+    /** Olay sırası (0'dan başlar). */
+    seq: z.number().int().min(0),
+    /** Maç saati (saniye). */
+    t: z.number().min(0),
+    minute: z.number().int().min(0),
+    type: MatchEventTypeSchema,
+    /** Olayı yapan takım (devre arası gibi olaylarda null). */
+    side: SideSchema.nullable(),
+    playerId: IdSchema.nullable(),
+    /** Pasın alıcısı, müdahale edilen oyuncu vb. */
+    targetPlayerId: IdSchema.nullable(),
+    /** 3×3 bölge: 0–8, ev sahibinin hücum yönüne göre (0 = ev sahibi sol-geri). */
+    zone: z.number().int().min(0).max(8).nullable(),
+    /** Şutlarda beklenen gol değeri. */
+    xg: z.number().min(0).max(1).nullable(),
+    /** Olay anındaki top ve 22 oyuncunun konumu. */
+    snapshot: PositionFrameSchema,
+  })
+  .strict();
+export type MatchEvent = z.infer<typeof MatchEventSchema>;
+
+const SidePair = <T extends z.ZodTypeAny>(s: T) => z.object({ home: s, away: s }).strict();
+
+export const MatchStatsSchema = z
+  .object({
+    possession: SidePair(z.number().min(0).max(100)),
+    shots: SidePair(z.number().int().min(0)),
+    shotsOnTarget: SidePair(z.number().int().min(0)),
+    xg: SidePair(z.number().min(0)),
+    fouls: SidePair(z.number().int().min(0)),
+    corners: SidePair(z.number().int().min(0)),
+  })
+  .strict();
+export type MatchStats = z.infer<typeof MatchStatsSchema>;
+
+export const ScoreSchema = SidePair(z.number().int().min(0));
+export type Score = z.infer<typeof ScoreSchema>;
+
+export const LineupEntrySchema = z
+  .object({
+    slot: z.number().int().min(0).max(10),
+    playerId: IdSchema,
+    shirtNumber: z.number().int().nullable(),
+    name: z.string(),
+    position: z.string(),
+  })
+  .strict();
+export type LineupEntry = z.infer<typeof LineupEntrySchema>;
+
+export const MatchLineupsSchema = SidePair(z.array(LineupEntrySchema).length(11));
+export type MatchLineups = z.infer<typeof MatchLineupsSchema>;
+
+export const FIXTURE_STATUSES = ["scheduled", "locked", "played", "postponed"] as const;
+export const FixtureStatusSchema = z.enum(FIXTURE_STATUSES);
+export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
+
+export const FixtureSchema = z
+  .object({
+    id: IdSchema,
+    season: z.number().int().min(1),
+    round: z.number().int().min(1),
+    homeClubId: IdSchema,
+    awayClubId: IdSchema,
+    scheduledAt: z.string(),
+    status: FixtureStatusSchema,
+    /** Commit: seed'in sha256 özeti. Maçtan önce herkese açık. */
+    seedHash: z.string(),
+    score: ScoreSchema.nullable(),
+  })
+  .strict();
+export type Fixture = z.infer<typeof FixtureSchema>;
+
+export const MatchDetailSchema = z
+  .object({
+    fixture: FixtureSchema,
+    /** Reveal: seed yalnızca maç oynandıktan sonra döner. */
+    seed: z.string().nullable(),
+    stats: MatchStatsSchema.nullable(),
+    lineups: MatchLineupsSchema.nullable(),
+    events: z.array(MatchEventSchema),
+  })
+  .strict();
+export type MatchDetail = z.infer<typeof MatchDetailSchema>;
+
+export const MatchReplaySchema = z
+  .object({
+    fixtureId: IdSchema,
+    frameInterval: z.number(),
+    frames: z.array(PositionFrameSchema),
+  })
+  .strict();
+export type MatchReplay = z.infer<typeof MatchReplaySchema>;

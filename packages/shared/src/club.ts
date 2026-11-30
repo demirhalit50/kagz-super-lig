@@ -1,0 +1,28 @@
+import { z } from "zod";
+import { IdSchema } from "./common";
+import { PlayerPublicSchema } from "./player";
+
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const ClubSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1),
+    shortName: z.string().min(2).max(4),
+    /** Kulübü yöneten kullanıcının görünen adı; bot kulüpte null. */
+    ownerName: z.string().nullable(),
+    isBot: z.boolean(),
+    primaryColor: HexColorSchema,
+    secondaryColor: HexColorSchema,
+    stadiumName: z.string(),
+  })
+  .strict();
+export type Club = z.infer<typeof ClubSchema>;
+
+export const ClubDetailSchema = z
+  .object({
+    club: ClubSchema,
+    players: z.array(PlayerPublicSchema),
+  })
+  .strict();
+export type ClubDetail = z.infer<typeof ClubDetailSchema>;

@@ -1,0 +1,106 @@
+import { z } from "zod";
+import { AttributesSchema } from "./attributes";
+import { IdSchema } from "./common";
+
+export const POSITIONS = [
+  "GK",
+  "CB",
+  "LB",
+  "RB",
+  "DM",
+  "CM",
+  "AM",
+  "LM",
+  "RM",
+  "LW",
+  "RW",
+  "ST",
+] as const;
+export const PositionSchema = z.enum(POSITIONS);
+export type Position = z.infer<typeof PositionSchema>;
+
+export const POSITION_LABELS: Record<Position, string> = {
+  GK: "KL",
+  CB: "STP",
+  LB: "SLB",
+  RB: "SĞB",
+  DM: "DOS",
+  CM: "MO",
+  AM: "OOS",
+  LM: "SLO",
+  RM: "SĞO",
+  LW: "SLK",
+  RW: "SĞK",
+  ST: "SF",
+};
+
+export const PERSONALITIES = ["ambitious", "lazy", "professional", "mediaDarling"] as const;
+export const PersonalitySchema = z.enum(PERSONALITIES);
+export type Personality = z.infer<typeof PersonalitySchema>;
+
+export const PERSONALITY_LABELS: Record<Personality, string> = {
+  ambitious: "Hırslı",
+  lazy: "Tembel",
+  professional: "Profesyonel",
+  mediaDarling: "Medya düşkünü",
+};
+
+export const AGING_PROFILES = ["early", "normal", "late"] as const;
+export const AgingProfileSchema = z.enum(AGING_PROFILES);
+export type AgingProfile = z.infer<typeof AgingProfileSchema>;
+
+/** Potansiyel istemciye yalnızca aralık olarak gider (GAME_DESIGN: Görünürlük). */
+export const PotentialRangeSchema = z
+  .object({
+    min: z.number().int().min(1).max(100),
+    max: z.number().int().min(1).max(100),
+  })
+  .strict()
+  .refine((r) => r.min <= r.max, "min, max'tan büyük olamaz");
+export type PotentialRange = z.infer<typeof PotentialRangeSchema>;
+
+const playerBaseShape = {
+  id: IdSchema,
+  clubId: IdSchema.nullable(),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  age: z.number().int().min(14).max(45),
+  position: PositionSchema,
+  shirtNumber: z.number().int().min(1).max(99).nullable(),
+  attributes: AttributesSchema,
+  /** Mevcut yetenek (MY), 1–100. Özelliklerin mevkiye göre ağırlıklı ortalaması. */
+  currentAbility: z.number().int().min(1).max(100),
+  personality: PersonalitySchema,
+};
+
+/**
+ * İstemciye gönderilebilen oyuncu. API yanıtları YALNIZCA bunu kullanır.
+ * `.strict()`: gizli bir alan yanlışlıkla eklenirse parse hata verir.
+ */
+export const PlayerPublicSchema = z
+  .object({
+    ...playerBaseShape,
+    potentialRange: PotentialRangeSchema,
+  })
+  .strict();
+export type PlayerPublic = z.infer<typeof PlayerPublicSchema>;
+
+/**
+ * Yalnızca sunucuda kullanılan oyuncu. Gizli değerleri içerir.
+ * UYARI: Bu şema hiçbir API yanıt şemasında kullanılamaz (contract.test.ts kontrol eder).
+ */
+export const PlayerInternalSchema = z
+  .object({
+    ...playerBaseShape,
+    /** PO: Oyuncunun çıkabileceği MY tavanı (1–100). GİZLİ. */
+    potential: z.number().int().min(1).max(100),
+    /** GK: Gelişim katsayısı, 0,6–1,4. GİZLİ. */
+    growthRate: z.number().min(0.6).max(1.4),
+    /** Yaşlanma profili. GİZLİ. */
+    agingProfile: AgingProfileSchema,
+  })
+  .strict();
+export type PlayerInternal = z.infer<typeof PlayerInternalSchema>;
+
+/** Gizli alan adları. Sızıntı testlerinde kullanılır. */
+export const SECRET_PLAYER_FIELDS = ["potential", "growthRate", "agingProfile"] as const;
