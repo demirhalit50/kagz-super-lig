@@ -209,6 +209,26 @@ function engineTeam(clubId: string): EngineTeam {
 }
 
 const results = new Map<string, MatchResult>();
+/** Yeniden oynatılan maçların sayacı: seed `mock-seed-<id>`, sonra `-r1`, `-r2`… */
+const replays = new Map<string, number>();
+
+export function seedOf(fixtureId: string): string {
+  const n = replays.get(fixtureId) ?? 0;
+  return `mock-seed-${fixtureId}${n ? `-r${n}` : ""}`;
+}
+
+/**
+ * Admin yeniden oynatması (mock): sonuç silinir, yeni seed, yeni seed hash'i hemen yayımlanır,
+ * maç `scheduledAt`te yeniden oynanacak. Gerçek kural sunucuda (shared `ReplayFixtureBodySchema`).
+ */
+export function replayFixture(fixture: Fixture, scheduledAt: string) {
+  replays.set(fixture.id, (replays.get(fixture.id) ?? 0) + 1);
+  results.delete(fixture.id);
+  fixture.status = "scheduled";
+  fixture.score = null;
+  fixture.scheduledAt = scheduledAt;
+  fixture.seedHash = `mock-hash-${seedOf(fixture.id)}`.padEnd(64, "0").slice(0, 64);
+}
 
 /** Maçı ilk istendiğinde gerçek motorla simüle eder ve önbelleğe alır. */
 export function getResult(fixture: Fixture): MatchResult {
@@ -217,7 +237,7 @@ export function getResult(fixture: Fixture): MatchResult {
     r = simulateMatch(
       engineTeam(fixture.homeClubId),
       engineTeam(fixture.awayClubId),
-      `mock-seed-${fixture.id}`,
+      seedOf(fixture.id),
     );
     results.set(fixture.id, r);
   }
@@ -230,7 +250,7 @@ export function fixturesWithScores(): Fixture[] {
     if (f.status !== "played") return f;
     const r =
       results.get(f.id) ??
-      simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), `mock-seed-${f.id}`, {
+      simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
         recordFrames: false,
       });
     return { ...f, score: r.score };
@@ -248,7 +268,7 @@ export function matchDetail(fixture: Fixture): MatchDetail {
   const r = getResult(fixture);
   return {
     fixture: { ...fixture, score: r.score },
-    seed: `mock-seed-${fixture.id}`,
+    seed: seedOf(fixture.id),
     stats: r.stats,
     lineups: r.lineups,
     events: r.events,

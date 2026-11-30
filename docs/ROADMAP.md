@@ -101,7 +101,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [S] Ortak canlı izleme sözleşmesi: maç odası, ortak saat, 2x isteği ve onayı (iki tarafın onayıyla)
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
 - [x] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
-- [ ] [F] Temel admin paneli
+- [x] [F] Temel admin paneli
+- [ ] [B][F] Süper admin düzeltme araçları: hata durumunda oyuncu (ve gerekirse kulüp) verisini düzenleme; her değişiklik önceki/sonraki değerle herkese açık işlem kaydına düşer ve değiştirilemez (Halit isteği)
 
 **Bitti sayılır:** 12 takımlı bir lig baştan sona otomatik oynanabiliyor.
 
@@ -217,3 +218,5 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @B: `FIXTURE_STATUSES`'a `live` eklendi (geriye uyumlu ama DB enum'u/migration gerekebilir). Maç günü işi simülasyondan sonra fikstürü `live` yapar, yayın bitince `played`. `live` iken `getMatch` olay, istatistik, skor ve seed döndürmemeli; `getMatchReplay` 409 `match_live`. Web mock'u: `apps/web/src/mocks/live.ts` (rakip menajer bot: 2x isteğini 3 sn sonra kabul eder).
 - (Faz 2) Kondisyon örnekleri (`MatchReplay.condition`) canlı akışta yok; canlı ekranda kondisyon gerekirse `frames` mesajına isteğe bağlı alan eklenir.
 - (Faz 2) @B: Canlı ekran `live` durumundaki maçta `getMatch`'ten **kadroları** (`lineups`) bekliyor (sahadaki numaralar ve anlatımdaki isimler için; sonuç sızdırmaz). Olay, istatistik, skor ve seed yine boş kalmalı. Maç bitince ekran `match`, `fixtures`, `standings` sorgularını yeniler; o anda fikstür `played` olmalı.
+- (Faz 2) @B: Admin lig uçları eklendi (`packages/shared/src/admin.ts` + `contract.ts`): `adminStartSeason` (POST `/admin/seasons`, `{ startsOn: "YYYY-MM-DD" }` → `{ season, fixtureCount }`, sezon sürerken 409 `season_in_progress`), `adminPostponeFixture` (POST `/admin/fixtures/:id/postpone`, `{ scheduledAt, reason? }`, oynanmış/canlı maçta 409 `fixture_not_postponable`), `adminReplayFixture` (POST `/admin/fixtures/:id/replay`, `{ scheduledAt, reason }` gerekçe 5–200 zorunlu, oynanmamışta 409 `fixture_not_played`). Yeniden oynatma kuralı (Halit kararı): sonuç silinir, **yeni seed** üretilir, yeni seed hash'i hemen yayımlanır, maç `scheduledAt`te yeniden oynanır. İşlem kaydı adları: `season.start`, `fixture.postpone` (after'da `reason`), `match.replay` (before: `score`, `seedHash`; after: `seedHash`, `scheduledAt`, `reason`). `SettingSchema`'ya isteğe bağlı `description` eklendi (`settings/defaults.ts`'teki açıklama gönderilebilir). Ayar güncellemede yanlış türe 400 `invalid_value` bekleniyor. Web mock'u: `apps/web/src/mocks/handlers.ts`.
+- (Faz 2) Admin girişindeki TOTP ekranı yok: [B] TOTP görevi sözleşmeyi (ör. giriş yanıtında `totpRequired`, ayrı doğrulama ucu) eklediğinde web tarafı yapılır. Maç iptali (GAME_DESIGN'da var) ROADMAP'te görev değil; gerekirse eklenir.

@@ -1,24 +1,29 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
-import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { AUDIT_LOG_KEY, useAdminSettings, useMe } from "@/hooks/queries";
-import { api } from "@/lib/api";
+import { Link, useSearchParams } from "react-router-dom";
+import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { InviteCard } from "@/features/admin/InviteCard";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
+import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
+import { useMe } from "@/hooks/queries";
+import { cn } from "@/lib/utils";
+import { PageTitle, Placeholder } from "./common";
 
-/** Admin paneli iskeleti. Tam panel Faz 2'de; her işlem sunucuda audit_log'a yazılır. */
+const TABS = [
+  { key: "league", label: "Lig" },
+  { key: "matches", label: "Maçlar" },
+  { key: "settings", label: "Ayarlar" },
+  { key: "invite", label: "Davet" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+/**
+ * Temel admin paneli (GAME_DESIGN > Admin paneli ve güven). Her işlem sunucuda `audit_log`a
+ * yazılır ve herkese açık işlem kaydında görünür. Seçili sekme adreste (`?tab=`).
+ */
 export function AdminPage() {
   const me = useMe();
   const isAdmin = me.data?.user?.role === "admin";
-  const settings = useAdminSettings(isAdmin);
-  const qc = useQueryClient();
-  const runMatchday = useMutation({
-    mutationFn: () => api.adminRunMatchday(),
-    onSuccess: () => qc.invalidateQueries({ queryKey: AUDIT_LOG_KEY }),
-  });
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.find((t) => t.key === params.get("tab"))?.key ?? "league";
 
   if (!isAdmin) {
     return (
@@ -31,19 +36,7 @@ export function AdminPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle
-        action={
-          <Button onClick={() => runMatchday.mutate()} disabled={runMatchday.isPending}>
-            <Play /> Maç gününü çalıştır
-          </Button>
-        }
-      >
-        Admin
-      </PageTitle>
-      {runMatchday.isSuccess && (
-        <p className="text-sm text-success">İş kuyruğa alındı: {runMatchday.data.jobId}</p>
-      )}
-      {runMatchday.error && <ErrorBox error={runMatchday.error} />}
+      <PageTitle>Admin</PageTitle>
       <p className="text-sm text-muted">
         Buradaki her işlem{" "}
         <Link to="/log" className="text-home underline">
@@ -51,36 +44,31 @@ export function AdminPage() {
         </Link>{" "}
         düşer ve tüm lig üyeleri görür.
       </p>
-
-      <InviteCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Denge ayarları</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {settings.isLoading ? (
-            <LoadingList rows={3} />
-          ) : settings.error ? (
-            <ErrorBox error={settings.error} />
-          ) : (
-            <ul className="text-sm">
-              {settings.data?.map((s) => (
-                <li
-                  key={s.key}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2"
-                >
-                  <code className="text-xs text-muted">{s.key}</code>
-                  <span className="flex items-center gap-2">
-                    <span className="font-mono text-xs">{JSON.stringify(s.value)}</span>
-                    {s.isDefault && <Badge variant="outline">varsayılan</Badge>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      <div
+        role="tablist"
+        aria-label="Admin"
+        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setParams(t.key === "league" ? {} : { tab: t.key }, { replace: true })}
+            className={cn(
+              "min-h-11 rounded-md text-sm font-medium",
+              tab === t.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "league" && <LeagueAdmin />}
+      {tab === "matches" && <FixturesAdmin />}
+      {tab === "settings" && <SettingsAdmin />}
+      {tab === "invite" && <InviteCard />}
     </div>
   );
 }

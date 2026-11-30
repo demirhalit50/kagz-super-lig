@@ -25,6 +25,9 @@ const FIELD_LABELS: Record<string, string> = {
   players: "Oyuncu",
   kind: "Tür",
   scheduledAt: "Saat",
+  reason: "Gerekçe",
+  score: "Skor",
+  seedHash: "Seed hash",
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   kind: { new: "yeni hesap", reset: "şifre yenileme" },

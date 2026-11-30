@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  PostponeFixtureBodySchema,
+  ReplayFixtureBodySchema,
+  StartSeasonBodySchema,
+  StartSeasonResponseSchema,
+} from "./admin";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { IdSchema, OkSchema, UserSchema } from "./common";
@@ -76,7 +82,13 @@ export const HealthSchema = z
   .strict();
 
 export const SettingSchema = z
-  .object({ key: z.string(), value: z.unknown(), isDefault: z.boolean() })
+  .object({
+    key: z.string(),
+    value: z.unknown(),
+    isDefault: z.boolean(),
+    /** Türkçe açıklama (sunucudaki varsayılan tanımından). İsteğe bağlı. */
+    description: z.string().optional(),
+  })
   .strict();
 export type Setting = z.infer<typeof SettingSchema>;
 
@@ -233,6 +245,32 @@ export const contract = {
     method: "POST",
     path: "/admin/matchday/run",
     response: z.object({ jobId: z.string() }).strict(),
+    access: "admin",
+  }),
+  /** Yeni sezon ve fikstürü. 409 `season_in_progress`. */
+  adminStartSeason: endpoint({
+    method: "POST",
+    path: "/admin/seasons",
+    body: StartSeasonBodySchema,
+    response: StartSeasonResponseSchema,
+    access: "admin",
+  }),
+  /** Maçı ertele. 409 `fixture_not_postponable` (oynanmış/canlı maç). */
+  adminPostponeFixture: endpoint({
+    method: "POST",
+    path: "/admin/fixtures/:fixtureId/postpone",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: PostponeFixtureBodySchema,
+    response: FixtureSchema,
+    access: "admin",
+  }),
+  /** Oynanmış maçı yeni seed'le yeniden oynat (gerekçe zorunlu). 409 `fixture_not_played`. */
+  adminReplayFixture: endpoint({
+    method: "POST",
+    path: "/admin/fixtures/:fixtureId/replay",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: ReplayFixtureBodySchema,
+    response: FixtureSchema,
     access: "admin",
   }),
 } as const;

@@ -123,3 +123,53 @@ export const useAuditLog = () =>
 
 export const useAdminSettings = (enabled: boolean) =>
   useQuery({ queryKey: ["admin", "settings"], queryFn: () => api.adminListSettings(), enabled });
+
+// --- Admin işlemleri: her biri işlem kaydına düşer; ilgili listeler yenilenir. ---
+
+export function useAdminMutation<V, R>(
+  fn: (v: V) => Promise<R>,
+  keys: readonly (readonly string[])[],
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const queryKey of [...keys, AUDIT_LOG_KEY]) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export const useUpdateSetting = () =>
+  useAdminMutation(
+    (v: { key: string; value: unknown }) =>
+      api.adminUpdateSetting({ params: { key: v.key }, body: { value: v.value } }),
+    [["admin", "settings"]],
+  );
+
+const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"]] as const;
+
+export const useRunMatchday = () =>
+  useAdminMutation(() => api.adminRunMatchday(), [["fixtures"], ["match"], ["standings"]]);
+
+export const useStartSeason = () =>
+  useAdminMutation((startsOn: string) => api.adminStartSeason({ body: { startsOn } }), LEAGUE_KEYS);
+
+export const usePostponeFixture = () =>
+  useAdminMutation(
+    (v: { fixtureId: string; scheduledAt: string; reason?: string }) =>
+      api.adminPostponeFixture({
+        params: { fixtureId: v.fixtureId },
+        body: { scheduledAt: v.scheduledAt, ...(v.reason ? { reason: v.reason } : {}) },
+      }),
+    LEAGUE_KEYS,
+  );
+
+export const useReplayFixture = () =>
+  useAdminMutation(
+    (v: { fixtureId: string; scheduledAt: string; reason: string }) =>
+      api.adminReplayFixture({
+        params: { fixtureId: v.fixtureId },
+        body: { scheduledAt: v.scheduledAt, reason: v.reason },
+      }),
+    LEAGUE_KEYS,
+  );

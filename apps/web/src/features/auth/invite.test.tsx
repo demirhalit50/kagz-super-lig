@@ -97,12 +97,12 @@ describe("admin davet kartı", () => {
   }
 
   it("kayıtsız e-postada ad ister, adla yeni hesap bağlantısı üretir ve bağlantı çalışır", async () => {
-    await loginAsAdminAt("/admin");
+    await loginAsAdminAt("/admin?tab=invite");
     fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "Ayse@Kagz.local" } });
     fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ad da yaz");
 
-    fireEvent.change(screen.getByLabelText(/^Ad/), { target: { value: "Ayşe" } });
+    fireEvent.change(screen.getByLabelText(/^Ad(\s|$)/), { target: { value: "Ayşe" } });
     fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
     expect(await screen.findByText("Yeni hesap")).toBeInTheDocument();
     const url = (screen.getByLabelText("Bağlantı") as HTMLInputElement).value;
@@ -115,7 +115,7 @@ describe("admin davet kartı", () => {
   });
 
   it("kayıtlı e-postada şifre yenileme bağlantısı üretir", async () => {
-    await loginAsAdminAt("/admin");
+    await loginAsAdminAt("/admin?tab=invite");
     fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: mockUser.email } });
     fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
     expect(await screen.findByText("Şifre yenileme")).toBeInTheDocument();
