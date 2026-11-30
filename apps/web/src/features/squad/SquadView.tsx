@@ -1,27 +1,93 @@
 import type { PlayerPublic } from "@kagz/shared";
+import { useCallback, useState, type ReactNode } from "react";
 import { PlayerCard } from "./PlayerCard";
+import { PlayerSheet } from "./PlayerSheet";
 import { SquadTable } from "./SquadTable";
 
-/** Kadro: mobilde kart listesi, masaüstünde (md+) tablo. */
-export function SquadView({ players }: { players: PlayerPublic[] }) {
+export interface SquadSection {
+  key: string;
+  title: string;
+  /** Başlığın yanındaki kısa bilgi (ör. "4-3-3" ya da "5 / 7"). */
+  meta?: string;
+  players: PlayerPublic[];
+}
+
+/**
+ * Kadro: mobilde kart listesi, masaüstünde (md+) tablo. Bölüm verilirse (ilk 11, yedekler, kadro
+ * dışı) her biri ayrı başlıkla gösterilir. Bir oyuncuya dokununca oyuncu kartı açılır.
+ */
+export function SquadView({
+  players,
+  sections,
+  notes,
+  sheetFooter,
+}: {
+  players: PlayerPublic[];
+  sections?: SquadSection[];
+  /** Oyuncu id → kısa görev notu. */
+  notes?: Record<string, string>;
+  /** Oyuncu kartının altına eklenecek içerik (ör. "Taktikte değiştir" bağlantısı). */
+  sheetFooter?: ReactNode;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const close = useCallback(() => setOpenId(null), []);
+  const open = players.find((p) => p.id === openId);
+
   if (players.length === 0) {
     return <p className="text-sm text-muted">Kadroda oyuncu yok.</p>;
   }
+
+  const list: SquadSection[] = sections ?? [{ key: "all", title: "", players }];
+
   return (
     <>
-      <ul className="flex flex-col gap-2 md:hidden" data-testid="squad-cards">
-        {players.map((p) => (
-          <li key={p.id}>
-            <PlayerCard player={p} />
-          </li>
+      <div className="flex flex-col gap-5 md:hidden" data-testid="squad-cards">
+        {list.map((s) => (
+          <Section key={s.key} section={s}>
+            <ul className="flex flex-col gap-2">
+              {s.players.map((p) => (
+                <li key={p.id}>
+                  <PlayerCard player={p} note={notes?.[p.id]} onOpen={() => setOpenId(p.id)} />
+                </li>
+              ))}
+            </ul>
+          </Section>
         ))}
-      </ul>
-      <div
-        className="hidden rounded-lg border border-border bg-surface md:block"
-        data-testid="squad-table"
-      >
-        <SquadTable players={players} />
       </div>
+      <div className="hidden flex-col gap-5 md:flex" data-testid="squad-table">
+        {list.map((s) => (
+          <Section key={s.key} section={s}>
+            <div className="rounded-lg border border-border bg-surface">
+              <SquadTable players={s.players} notes={notes} onOpen={(p) => setOpenId(p.id)} />
+            </div>
+          </Section>
+        ))}
+      </div>
+
+      {open && (
+        <PlayerSheet player={open} note={notes?.[open.id]} footer={sheetFooter} onClose={close} />
+      )}
     </>
+  );
+}
+
+function Section({ section, children }: { section: SquadSection; children: ReactNode }) {
+  if (!section.title) return <>{children}</>;
+  return (
+    <section aria-label={section.title}>
+      <h2 className="mb-2 flex items-baseline gap-2 text-sm font-semibold">
+        {section.title}
+        <span className="font-normal text-muted">
+          {section.meta ?? `${section.players.length} oyuncu`}
+        </span>
+      </h2>
+      {section.players.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted">
+          Bu bölümde oyuncu yok.
+        </p>
+      ) : (
+        children
+      )}
+    </section>
   );
 }

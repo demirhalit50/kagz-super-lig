@@ -1,0 +1,169 @@
+import {
+  ATTRIBUTE_LABELS,
+  GOALKEEPING_ATTRIBUTES,
+  MENTAL_ATTRIBUTES,
+  PERSONALITY_LABELS,
+  PHYSICAL_ATTRIBUTES,
+  POSITION_LABELS,
+  TECHNICAL_ATTRIBUTES,
+  type AttributeKey,
+  type PlayerPublic,
+} from "@kagz/shared";
+import { X } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { attributeTone, fullName, readAttribute } from "./player-utils";
+
+const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
+  { title: "Teknik", keys: TECHNICAL_ATTRIBUTES },
+  { title: "Zihinsel", keys: MENTAL_ATTRIBUTES },
+  { title: "Fiziksel", keys: PHYSICAL_ATTRIBUTES },
+  { title: "Kalecilik", keys: GOALKEEPING_ATTRIBUTES },
+];
+
+/** Kalecide kalecilik özellikleri başa alınır. */
+function orderedGroups(player: PlayerPublic) {
+  if (player.position !== "GK") return GROUPS;
+  return [GROUPS[3]!, ...GROUPS.slice(0, 3)];
+}
+
+/**
+ * Oyuncu kartı: telefonda alttan açılan, masaüstünde ortada duran pencere.
+ * Esc, arka plan ya da kapat düğmesi kapatır. Gizli değerler yok; potansiyel yalnızca aralık.
+ */
+export function PlayerSheet({
+  player,
+  note,
+  footer,
+  onClose,
+}: {
+  player: PlayerPublic;
+  note?: string;
+  footer?: ReactNode;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus?.();
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+      <div className="absolute inset-0 bg-black/60" aria-hidden="true" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="pb-safe relative max-h-[88dvh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-lg md:rounded-xl"
+      >
+        <div className="sticky top-0 flex items-start gap-3 border-b border-border bg-surface p-4">
+          <span className="font-display text-2xl font-bold text-muted tabular-nums">
+            {player.shirtNumber ?? "–"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="truncate text-lg font-bold">
+              {fullName(player)}
+            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+              {note && <span className="text-foreground">{note}</span>}
+            </div>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Kapat"
+            className="-m-2 flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-4 p-4">
+          <dl className="grid grid-cols-4 gap-2 text-center">
+            <Fact label="MY" value={player.currentAbility} strong />
+            <Fact
+              label="Potansiyel"
+              value={`${player.potentialRange.min}–${player.potentialRange.max}`}
+            />
+            <Fact label="Yaş" value={player.age} />
+            <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
+          </dl>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {orderedGroups(player).map((g) => (
+              <section key={g.title} aria-label={g.title}>
+                <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
+                  {g.title}
+                </h3>
+                <dl>
+                  {g.keys.map((key) => {
+                    const v = readAttribute(player.attributes, key);
+                    return (
+                      <div
+                        key={key}
+                        className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm"
+                      >
+                        <dt className="text-muted">{ATTRIBUTE_LABELS[key]}</dt>
+                        <dd className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </section>
+            ))}
+          </div>
+
+          <p className="text-xs text-muted">
+            Potansiyel kesin değil, tahmini bir aralık. Teknik direktörün oyuncu tanıması arttıkça
+            daralır.
+          </p>
+          {footer}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Fact({
+  label,
+  value,
+  strong,
+  small,
+}: {
+  label: string;
+  value: ReactNode;
+  strong?: boolean;
+  small?: boolean;
+}) {
+  return (
+    <div className="rounded-md bg-surface-2 px-1 py-2">
+      <dt className="text-[11px] text-muted">{label}</dt>
+      <dd
+        className={cn(
+          "tabular-nums",
+          strong ? "font-display text-xl font-bold" : "font-semibold",
+          small && "text-xs leading-5",
+        )}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}

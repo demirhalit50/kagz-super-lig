@@ -20,8 +20,16 @@ const COLUMNS = [
   { key: "stamina", label: "Kon" },
 ] as const;
 
-/** Masaüstü kadro tablosu. */
-export function SquadTable({ players }: { players: PlayerPublic[] }) {
+/** Masaüstü kadro tablosu. `notes` verilirse "Görev" sütunu, `onOpen` verilirse isim düğmesi eklenir. */
+export function SquadTable({
+  players,
+  notes,
+  onOpen,
+}: {
+  players: PlayerPublic[];
+  notes?: Record<string, string>;
+  onOpen?: (player: PlayerPublic) => void;
+}) {
   return (
     <Table>
       <TableHeader>
@@ -29,6 +37,7 @@ export function SquadTable({ players }: { players: PlayerPublic[] }) {
           <TableHead className="w-10 text-center">No</TableHead>
           <TableHead>Oyuncu</TableHead>
           <TableHead>Mevki</TableHead>
+          {notes && <TableHead>Görev</TableHead>}
           <TableHead className="text-right">Yaş</TableHead>
           <TableHead className="text-right">MY</TableHead>
           <TableHead className="text-right">PO</TableHead>
@@ -46,10 +55,23 @@ export function SquadTable({ players }: { players: PlayerPublic[] }) {
             <TableCell className="text-center text-muted tabular-nums">
               {p.shirtNumber ?? "–"}
             </TableCell>
-            <TableCell className="font-medium">{fullName(p)}</TableCell>
+            <TableCell className="font-medium">
+              {onOpen ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(p)}
+                  className="-mx-2 min-h-11 rounded-md px-2 text-left hover:bg-surface-2"
+                >
+                  {fullName(p)}
+                </button>
+              ) : (
+                fullName(p)
+              )}
+            </TableCell>
             <TableCell>
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>
             </TableCell>
+            {notes && <TableCell className="text-xs text-home">{notes[p.id] ?? ""}</TableCell>}
             <TableCell className="text-right tabular-nums">{p.age}</TableCell>
             <TableCell className="text-right font-display font-bold tabular-nums">
               {p.currentAbility}
