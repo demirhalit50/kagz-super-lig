@@ -126,6 +126,27 @@ Gelişim her hafta sunucuda hesaplanır. Oyuncu potansiyeline yaklaştıkça yav
 
 Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 
+**Gelişim sayıları (Hamıbıra kararı, 2026-12-01):** Hepsi `settings` › `development.*` ve `training.*` içindedir.
+
+| Değer                    | Sayı                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Yaş tabanı B             | 16–20 yaş 0,85; 21–24 yaş 0,5; 25–28 yaş 0,25; 29 ve üstü 0 (haftalık MY, potansiyele uzaklık oranı 1 iken) |
+| Düzenli oynama (S = 1,0) | Kulübün son 4 maçındaki dakikaların en az yarısı; daha azı "az oynayan", hiç dakika yoksa "hiç oynamayan"   |
+| Kişilik                  | Hırslı ×1,08; profesyonel ×1,04; medya düşkünü ×0,97; tembel ×0,90                                          |
+| Antrenman odağı A        | Seçilen özellik grubu ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1 (Halit kararı)                           |
+| Sapma ε                  | Haftada en çok ±0,03 MY; gelişimi eksiye düşürmez                                                           |
+| Özelliklere dağıtım      | Mevkinin ana özellikleri tam pay, yan özellikler yarım pay; saha oyuncusu kalecilikte gelişmez              |
+
+Sezonda 22 gelişim haftası vardır; bir haftanın gelişimi o haftanın bütün maçları bitince hesaplanır. Özellikler tam sayı kalır: haftalık küçük kazanımlar gizli bir ilerlemede birikir. Bu sayılarla 17 yaşında MY'si 50, potansiyeli 85 olan ve düzenli oynayan bir oyuncu ortalama olarak şöyle gelişir:
+
+| Gelişim katsayısı | 21 yaş | 25 yaş | 29 yaş |
+| ----------------- | ------ | ------ | ------ |
+| 0,6 (yavaş)       | 64     | 70     | 72     |
+| 1,0 (ortalama)    | 71     | 76     | 78     |
+| 1,4 (hızlı)       | 75     | 80     | 82     |
+
+Hiç oynamayan ortalama oyuncu 29 yaşında 70'te kalır.
+
 **Yaşlanma (özellik bazında):**
 
 | Yaş (normal profil) | Fiziksel                                        | Teknik      | Zihinsel    |
@@ -490,6 +511,8 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
 - **Herkese açık işlem kaydı:** Paneldeki her müdahale, herkesin gördüğü, silinemeyen bir sayfaya otomatik düşer.
 - **Gizli değerler adminde de gizli:** Panel potansiyeli ve gelişim katsayısını varsayılan olarak göstermez. Hata ayıklamak için açılırsa bu da kayda geçer.
 - **Admin girişi** iki faktörlü doğrulamalıdır ve sadece `/admin` altındadır.
+  - **Kod ne zaman sorulur (Hamıbıra kararı, 2026-12-01):** Admin aynı zamanda kulüp sahibi olduğu için oyuna herkes gibi e-posta ve şifreyle girer; telefondaki 6 haneli kod yalnızca admin paneline girerken sorulur ve 12 saat geçerlidir (`settings` › `auth.totpSessionHours`). Admin uçlarının hiçbiri kodsuz çalışmaz. Telefon kaybında kurulum yalnızca sunucudan sıfırlanır ve işlem kaydına düşer.
+- **Davet ve kulüp (Hamıbıra kararı, 2026-12-01):** Açık kayıt yoktur; admin kişiye tek kullanımlık bir bağlantı üretir. Bağlantıyı üretirken sahipsiz kulüplerden birini seçebilir: kişi şifresini belirlediği anda o kulübün sahibi olur ve kulüp bot olmaktan çıkar. Kimin hangi kulübü alacağı işlem kaydında görünür. Bir kulüp için aynı anda tek bekleyen davet olabilir.
 - **Doğrulanabilir maçlar (commit-reveal):** Maçtan önce seed'in hash'i yayımlanır, maçtan sonra seed açıklanır. İsteyen herkes maçı yeniden oynatıp aynı sonucu alır.
   - **Girdi taahhüdü (Hamıbıra kararı, 2026-12-01):** Maça 1 saat kala, taktik kilidiyle birlikte maçın girdisi dondurulur: iki takımın kadrosu (yalnızca görünen özellikler), taktiği ve motor ayarları. Girdinin özeti (seed ile tuzlanmış sha256) hemen yayımlanır; maç tam bu girdiyle oynanır, kilitten sonraki hiçbir değişiklik maçı etkilemez. Maçtan sonra seed ve girdi birlikte açıklanır; isteyen iki özeti yeniden hesaplar ve maçı aynı motor sürümüyle yeniden oynatır.
 - **Zincirleme kayıt:** Maç sonucu, transfer ve bütçe değişiklikleri bir öncekinin hash'ini içeren bir kayıtta tutulur. Günün son hash'i her gece Discord grubuna gönderilir.
