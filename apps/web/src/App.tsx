@@ -22,6 +22,7 @@ import { GoalOfWeekPage } from "./pages/GoalOfWeekPage";
 import { AwardsPage } from "./pages/AwardsPage";
 import { VoicePage } from "./pages/VoicePage";
 import { Goal3DPage } from "./pages/Goal3DPage";
+import { MuseumPage } from "./pages/MuseumPage";
 import { NewsPage } from "@/pages/NewsPage";
 
 export function App() {
@@ -53,6 +54,8 @@ export function App() {
         <Route path="awards" element={<AwardsPage />} />
         <Route path="voice" element={<VoicePage />} />
         <Route path="clubs/:clubId/facilities" element={<FacilitiesPage />} />
+        <Route path="museum" element={<MuseumPage />} />
+        <Route path="clubs/:clubId/museum" element={<MuseumPage />} />
         <Route path="fixtures" element={<FixturesPage />} />
         <Route path="matches/:fixtureId" element={<MatchPage />} />
         <Route path="matches/:fixtureId/3d" element={<Goal3DPage />} />

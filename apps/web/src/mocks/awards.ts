@@ -97,7 +97,7 @@ function bestPlayers(
 }
 
 /** SAHTE: mock'ta açık artırma geçmişi yok; bu sezon alınmış sayılan oyuncular ve bedelleri. */
-function mockPurchases(season: number): Array<{ player: PlayerPublic; fee: number }> {
+export function mockPurchases(season: number): Array<{ player: PlayerPublic; fee: number }> {
   const rng = new Rng(`flop:${season}`);
   const all = [...playersByClub.values()].flat();
   const out: Array<{ player: PlayerPublic; fee: number }> = [];

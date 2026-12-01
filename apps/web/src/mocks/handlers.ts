@@ -46,7 +46,8 @@ import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
 import { cup, cupFixtures, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
-import { resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
+import { mockPurchases, resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
+import { clubMuseum } from "./museum";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
@@ -128,6 +129,12 @@ function defaultSettings(): Setting[] {
     d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
     d("bot.strength.strong", 64, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
     d("bot.strength.veryStrong", 70, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
+    // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
+    d(
+      "museum.legendCount",
+      5,
+      "Kulüp müzesi: en çok maç ve en çok gol listelerinden kaç oyuncu efsane",
+    ),
     d("voice.matchRoomOpenMinutes", 15, "Maç ses odası maçtan kaç dakika önce açılır"),
     d("voice.matchRoomCloseMinutes", 15, "Maç ses odası maç bittikten kaç dakika sonra kapanır"),
     // TODO(design): çıkarılan kişinin odaya giriş yasağı süresi GAME_DESIGN'da yok.
@@ -589,6 +596,28 @@ export const handlers = [
     };
     youthTrainings.set(saved.clubId, saved);
     return saved;
+  }),
+  handle(contract.getClubMuseum, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!clubs.some((c) => c.id === params.clubId)) {
+      return error(404, "not_found", "Kulüp bulunamadı");
+    }
+    const input = awardsInput();
+    const awards = seasonAwards(input, null);
+    return clubMuseum(params.clubId!, {
+      fixtures: seasonFixtures(),
+      goalWinners: input.goalWinners,
+      awards,
+      championClubId: awards.championClubId,
+      cupWinnerClubId: input.cupWinnerClubId,
+      purchases: mockPurchases(awards.season).map((x) => ({
+        playerId: x.player.id,
+        clubId: x.player.clubId ?? "",
+        season: awards.season,
+        fee: x.fee,
+      })),
+      legendCount: numSetting("museum.legendCount"),
+    });
   }),
   handle(contract.getClubFacilities, ({ params }) => {
     if (!clubs.some((c) => c.id === params.clubId)) {
