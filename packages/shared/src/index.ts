@@ -19,3 +19,4 @@ export * from "./finance";
 export * from "./coach";
 export * from "./youth";
 export * from "./condition";
+export * from "./facility";

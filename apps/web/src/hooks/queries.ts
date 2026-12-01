@@ -1,6 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { AdminClubChanges, AdminPlayerChanges, TrainingFocus } from "@kagz/shared";
+import type {
+  AdminClubChanges,
+  AdminPlayerChanges,
+  FacilityKind,
+  TrainingFocus,
+} from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
@@ -219,6 +224,26 @@ export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad
         ? api.saveYouthTraining({ params: { clubId: clubId! }, body: { focus } })
         : api.saveTraining({ params: { clubId: clubId! }, body: { focus } }),
     onSuccess: (saved) => qc.setQueryData(["training", clubId, squad], saved),
+  });
+}
+
+export const useClubFacilities = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["facilities", clubId],
+    queryFn: () => api.getClubFacilities({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** İnşaat başlatır: yanıt güncel tesislerdir; bedel bütçeden düştüğü için finans da yenilenir. */
+export function useUpgradeFacility(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: FacilityKind) => api.upgradeFacility({ params: { clubId: clubId!, kind } }),
+    onSuccess: (data) => {
+      qc.setQueryData(["facilities", clubId], data);
+      void qc.invalidateQueries({ queryKey: ["finance"] });
+      void qc.invalidateQueries({ queryKey: AUCTION_KEY });
+    },
   });
 }
 

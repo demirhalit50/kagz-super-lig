@@ -38,6 +38,7 @@ import {
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
+import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
 import { liveHandlers, resetLiveRooms } from "./live";
@@ -206,6 +207,7 @@ export function resetMockSession() {
   resetExtraTransactions();
   resetYouth();
   resetAuction();
+  resetFacilities();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -463,6 +465,21 @@ export const handlers = [
     };
     youthTrainings.set(saved.clubId, saved);
     return saved;
+  }),
+  handle(contract.getClubFacilities, ({ params }) => {
+    if (!clubs.some((c) => c.id === params.clubId)) {
+      return error(404, "not_found", "Kulüp bulunamadı");
+    }
+    return clubFacilities(params.clubId!, session.user()?.clubId === params.clubId);
+  }),
+  handle(contract.upgradeFacility, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi tesislerini büyütebilirsin");
+    }
+    const kind = contract.upgradeFacility.params.safeParse(params);
+    if (!kind.success) return error(400, "bad_request", "Geçersiz tesis");
+    const r = upgradeFacility(kind.data.clubId, kind.data.kind);
+    return r.ok ? r.facilities : error(409, r.code, r.message);
   }),
   handle(contract.getSquadCondition, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
