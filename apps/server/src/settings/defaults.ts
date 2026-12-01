@@ -25,6 +25,12 @@ export const SETTINGS = {
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
   },
+  "auth.inviteTtlHours": {
+    schema: z.number().min(1).max(720),
+    // Halit kararı (ROADMAP Notlar): 24 saat.
+    default: 24,
+    description: "Davet / şifre belirleme bağlantısının geçerlilik süresi (saat)",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,
