@@ -13,6 +13,7 @@ import {
   type BettingRules,
   type CosmeticRules,
   type TrollRules,
+  type LiveBetRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
@@ -69,6 +70,7 @@ import {
   resetTrolls,
   trollShop,
 } from "./trolls";
+import { listLiveBets, liveBoard, placeLiveBet, resetLiveBetting } from "./live-betting";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
@@ -182,6 +184,8 @@ function defaultSettings(): Setting[] {
     d("troll.stadiumNameMaxLength", 40, "Trol: sahte stadyum adının en çok karakteri"),
     d("troll.extraMaxLength", 120, "Trol: yalan haber ek cümlesinin en çok karakteri"),
     d("market.bannerMaxLength", 40, "Kara market: pankart yazısının en çok karakteri"),
+    d("betting.liveOddsFactor", 0.6, "Canlı iddia: oran, maç öncesi oranın kaç katı (0,6 = %60)"),
+    d("betting.liveCloseMinute", 80, "Canlı iddia: bu dakikadan sonra kapanır"),
     d("betting.oddsBoost", 0.1, "İddia: oranlar adil orandan ne kadar cömert (0,1 = %10)"),
     // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
     d(
@@ -236,6 +240,12 @@ const trollRules = (): TrollRules => ({
   nicknameMaxLength: numSetting("troll.nicknameMaxLength"),
   stadiumNameMaxLength: numSetting("troll.stadiumNameMaxLength"),
   extraMaxLength: numSetting("troll.extraMaxLength"),
+});
+const liveBetRules = (): LiveBetRules => ({
+  oddsFactor: numSetting("betting.liveOddsFactor"),
+  closeMinute: numSetting("betting.liveCloseMinute"),
+  minStake: numSetting("betting.minStake"),
+  maxStake: numSetting("betting.maxStake"),
 });
 const voiceRules = (): VoiceRules => ({
   openMinutes: numSetting("voice.matchRoomOpenMinutes"),
@@ -435,6 +445,7 @@ export function resetMockSession() {
   resetBetting();
   resetCosmetics();
   resetTrolls();
+  resetLiveBetting();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -872,6 +883,25 @@ export const handlers = [
       { removed: true, reason: parsed.data.reason },
     );
     return { ok: true as const };
+  }),
+  handle(contract.getLiveBoard, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return liveBoard(seasonFixtures(), user, liveBetRules(), numSetting("betting.oddsBoost"));
+  }),
+  handle(contract.listLiveBets, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return listLiveBets(seasonFixtures(), user);
+  }),
+  handle(contract.placeLiveBet, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.placeLiveBet.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_bet", "Geçersiz bahis");
+    const r = placeLiveBet(seasonFixtures(), user, parsed.data, liveBetRules(), bettingRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.bet;
   }),
   handle(contract.listVoiceRooms, () => {
     const user = session.user();

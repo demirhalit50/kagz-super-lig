@@ -2,6 +2,7 @@ import { ArrowLeft, ClipboardList } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
+import { LiveBetButton } from "@/features/betting/LiveBetting";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
@@ -71,6 +72,7 @@ export function MatchPage() {
                 <ArrowLeft className="size-5" />
               </Link>
               <VoiceStageMic fixtureId={match.data.fixture.id} />
+              <LiveBetButton fixtureId={match.data.fixture.id} />
             </div>
             <LiveMatchViewer
               fixtureId={match.data.fixture.id}

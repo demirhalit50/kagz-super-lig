@@ -99,12 +99,17 @@ interface Priced {
   >;
 }
 
+/** Maç boyu beklenen gol (ev, deplasman): ilk 11'lerin gücünden. */
+export function teamLambdas(f: Fixture) {
+  const diff =
+    (strength(startingEleven(f.homeClubId)) - strength(startingEleven(f.awayClubId))) / 15;
+  return { lh: 1.45 * Math.exp(diff / 2), la: 1.15 * Math.exp(-diff / 2) };
+}
+
 function priceFixture(f: Fixture, boost: number): Priced {
   const home = startingEleven(f.homeClubId);
   const away = startingEleven(f.awayClubId);
-  const diff = (strength(home) - strength(away)) / 15;
-  const lh = 1.45 * Math.exp(diff / 2);
-  const la = 1.15 * Math.exp(-diff / 2);
+  const { lh, la } = teamLambdas(f);
   const ph = poisson(lh);
   const pa = poisson(la);
   const hh = poisson(lh / 2);
@@ -344,6 +349,9 @@ export function listCoupons(fixtures: Fixture[], user: User): Coupon[] {
     .reverse();
 }
 
+/** Cüzdana hareket ekleyen başka mock'lar (canlı iddia). */
+export const walletSources: ((fixtures: Fixture[], user: User) => WalletTx[])[] = [];
+
 export function wallet(fixtures: Fixture[], user: User, rules: BettingRules): Wallet {
   const txs: WalletTx[] = [
     {
@@ -406,6 +414,7 @@ export function wallet(fixtures: Fixture[], user: User, rules: BettingRules): Wa
         refId: x.itemId,
       }),
     );
+  for (const source of walletSources) txs.push(...source(fixtures, user));
   const balance = txs.reduce((a, t) => a + t.amount, 0);
   txs.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
   return { balance, transactions: txs.slice(0, 50) };

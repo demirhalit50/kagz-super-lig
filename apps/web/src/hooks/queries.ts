@@ -684,3 +684,29 @@ export const useAdminRemoveTroll = () =>
       api.adminRemoveTroll({ params: { trollId: v.trollId }, body: { reason: v.reason } }),
     [["admin-trolls"], ["trolls-active"], ["troll-shop"], ["news"]],
   );
+
+/** Canlı iddia bülteni (oranlar dakikada bir değişir; 5 sn'de bir tazelenir). */
+export const useLiveBoard = () =>
+  useQuery({
+    queryKey: ["live-board"],
+    queryFn: () => api.getLiveBoard(),
+    refetchInterval: 5_000,
+  });
+
+/** Canlı bahislerim. */
+export const useLiveBets = () =>
+  useQuery({ queryKey: ["live-bets"], queryFn: () => api.listLiveBets(), refetchInterval: 10_000 });
+
+/** Canlı bahis oyna (hata da olsa bülten tazelenir: oran değişmiş olabilir). */
+export function usePlaceLiveBet() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.placeLiveBet>[0]["body"]) =>
+      api.placeLiveBet({ body }),
+    onSettled: () => {
+      for (const queryKey of [["live-board"], ["live-bets"], ["wallet"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
