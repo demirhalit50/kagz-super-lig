@@ -25,6 +25,29 @@ export const SETTINGS = {
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
   },
+  // TODO(design): Toparlanma sayıları GAME_DESIGN'da yok (yalnızca "yaşa ve kondisyon özelliğine
+  // bağlıdır"). Ölçüm: ilk 11 maçı ~65–77 kondisyonla bitirir. Bu değerlerle ortalama oyuncu 3 günde
+  // tama yakın toparlanır; yaşlı ve kondisyonu düşük oyuncu eksik başlar. Hamıbıra'ya soruldu.
+  "condition.recoveryPerDay": {
+    schema: z.number().min(0).max(100),
+    default: 10,
+    description: "Maçlar arası kondisyon toparlanması (gün başına puan, ortalama oyuncu)",
+  },
+  "condition.recoveryAgeFrom": {
+    schema: z.number().int().min(14).max(45),
+    default: 28,
+    description: "Toparlanmanın yavaşlamaya başladığı yaş",
+  },
+  "condition.recoveryAgePenalty": {
+    schema: z.number().min(0).max(0.5),
+    default: 0.04,
+    description: "Bu yaştan sonraki her yıl için toparlanma kaybı (oran; en fazla yarıya iner)",
+  },
+  "condition.recoveryStaminaSpread": {
+    schema: z.number().min(0).max(1),
+    default: 0.2,
+    description: "Kondisyon özelliğinin toparlanmaya etkisi (1 → −oran, 20 → +oran)",
+  },
   "auth.inviteTtlHours": {
     schema: z.number().min(1).max(720),
     // Halit kararı (ROADMAP Notlar): 24 saat.

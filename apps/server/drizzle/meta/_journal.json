@@ -64,6 +64,13 @@
       "when": 1796141913144,
       "tag": "0008_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796142771878,
+      "tag": "0009_player_condition",
+      "breakpoints": true
     }
   ]
 }

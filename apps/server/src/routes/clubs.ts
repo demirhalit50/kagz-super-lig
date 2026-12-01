@@ -2,12 +2,17 @@ import { POSITIONS, contract, type Club } from "@kagz/shared";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { clubs, fixtures, players, tactics, users } from "../db/schema";
+import { clubs, fixtures, matchInputs, players, tactics, users } from "../db/schema";
+import { entryCondition, recoveryRules } from "../domain/condition";
+import { dayForm } from "../domain/day-form";
+import { matchSquad } from "../domain/discipline";
 import { rowToInternal, toPublicPlayer } from "../domain/players";
 import { tacticLock } from "../domain/tactic-lock";
+import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { getSetting } from "../settings/service";
+import { toFixture } from "./matches";
 
 /** `Club` yanıtının sütunları (sahip adı `users` ile birleştirilerek gelir). */
 export const clubColumns = {
@@ -49,10 +54,14 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
   });
 
   /** Taktik yalnızca kulübün sahibine açıktır (rakip maçtan önce göremez). */
-  const assertOwner = async (clubId: string, userClubId: string | null | undefined) => {
+  const assertOwner = async (
+    clubId: string,
+    userClubId: string | null | undefined,
+    message = "Yalnızca kendi kulübünün taktiğini görebilirsin",
+  ) => {
     const [club] = await db.select({ id: clubs.id }).from(clubs).where(eq(clubs.id, clubId));
     if (!club) throw notFound("Kulüp");
-    if (userClubId !== clubId) throw forbidden("Yalnızca kendi kulübünün taktiğini görebilirsin");
+    if (userClubId !== clubId) throw forbidden(message);
   };
 
   registerRoute(app, contract.getTactic, async ({ params, user }) => {
@@ -110,5 +119,134 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .values({ clubId: params.clubId, tactic: body, updatedAt })
       .onConflictDoUpdate({ target: tactics.clubId, set: { tactic: body, updatedAt } });
     return { clubId: params.clubId, tactic: body, updatedAt: updatedAt.toISOString() };
+  });
+
+  /** Kulübün sıradaki maçı: oynanmamış, ertelenmemiş en erken maç (yoksa null). */
+  const nextFixture = async (clubId: string) => {
+    const [row] = await db
+      .select()
+      .from(fixtures)
+      .where(
+        and(
+          or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
+          inArray(fixtures.status, ["scheduled", "locked"]),
+        ),
+      )
+      .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round))
+      .limit(1);
+    return row ?? null;
+  };
+  /** Kilitlenmiş maçın dondurulmuş girdisinde bu kulübün tarafı (kilitlenmemişse null). */
+  const frozenTeam = async (fixture: typeof fixtures.$inferSelect, clubId: string) => {
+    if (fixture.status !== "locked") return null;
+    const [row] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
+    if (!row) return null;
+    return fixture.homeClubId === clubId ? row.input.home : row.input.away;
+  };
+
+  /**
+   * Günün formu ve maça giriş kondisyonu (yalnızca kulübün sahibine; rakip göremez). İkisi de
+   * sıradaki maça aittir: form o maçın seed'inden türetilir, kondisyon maç saatine kadar
+   * toparlanmış değerdir. Maç kilitlendiyse dondurulmuş girdideki değerler döner.
+   */
+  registerRoute(app, contract.getSquadCondition, async ({ params, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Form ve kondisyonu yalnızca kulübün sahibi görür",
+    );
+    const fixture = await nextFixture(params.clubId);
+    const rules = await recoveryRules(db);
+    const rows = await db
+      .select()
+      .from(players)
+      .where(and(eq(players.clubId, params.clubId), eq(players.squad, "first")))
+      .orderBy(asc(players.shirtNumber), asc(players.id));
+    const frozen = fixture ? await frozenTeam(fixture, params.clubId) : null;
+    const locked = new Map(frozen?.players.map((p) => [p.id, p]));
+    const at = fixture?.scheduledAt ?? new Date();
+    return {
+      clubId: params.clubId,
+      fixtureId: fixture?.id ?? null,
+      players: rows.map((row) => {
+        const inInput = locked.get(row.id);
+        return {
+          playerId: row.id,
+          form: fixture ? (inInput?.form ?? dayForm(fixture.seed, row.id)) : 0,
+          condition: Math.round(
+            inInput?.condition ??
+              entryCondition(
+                {
+                  condition: row.condition,
+                  conditionAt: row.conditionAt,
+                  age: row.age,
+                  stamina: row.attributes.physical.stamina,
+                },
+                at,
+                rules,
+              ),
+          ),
+        };
+      }),
+    };
+  });
+
+  /**
+   * Sıradaki maç ve rakibin dizilimi (GAME_DESIGN › Maç öncesi görünürlük): yalnızca formasyon ve
+   * ilk 11; roller, talimatlar, senaryolar ve yedekler gizli. Kilitten önce rakibin o an kayıtlı
+   * taktiği (maça çıkabilecek kadroya uydurulmuş hâliyle), kilitten sonra dondurulmuş dizilim.
+   * Rakibin kayıtlı taktiği yoksa `lineup: null` (maçta otomatik dizilim oynar).
+   */
+  registerRoute(app, contract.getNextOpponent, async ({ params, user }) => {
+    await assertOwner(params.clubId, user?.clubId, "Yalnızca kendi maçının rakibini görebilirsin");
+    const fixture = await nextFixture(params.clubId);
+    if (!fixture) return null;
+    const opponentClubId =
+      fixture.homeClubId === params.clubId ? fixture.awayClubId : fixture.homeClubId;
+    const base = { fixture: toFixture(fixture, null), opponentClubId };
+
+    const frozen = await frozenTeam(fixture, opponentClubId);
+    if (frozen) {
+      const byId = new Map(frozen.players.map((p) => [p.id, p]));
+      return {
+        ...base,
+        lineup: {
+          formation: frozen.tactic.formation,
+          starters: frozen.tactic.lineup.map((s) => {
+            const p = byId.get(s.playerId)!;
+            return {
+              slot: s.slot,
+              playerId: p.id,
+              shirtNumber: p.shirtNumber,
+              name: p.name,
+              position: p.position,
+            };
+          }),
+        },
+      };
+    }
+
+    const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, opponentClubId));
+    const rows = await db.select().from(players).where(eq(players.clubId, opponentClubId));
+    const squad = matchSquad(rows);
+    if (!saved || squad.length < 11) return { ...base, lineup: null };
+    const tactic = repairTactic(saved.tactic, squad.map(rowToInternal));
+    const byId = new Map(squad.map((p) => [p.id, p]));
+    return {
+      ...base,
+      lineup: {
+        formation: tactic.formation,
+        starters: tactic.lineup.map((s) => {
+          const p = byId.get(s.playerId)!;
+          return {
+            slot: s.slot,
+            playerId: p.id,
+            shirtNumber: p.shirtNumber,
+            name: `${p.firstName} ${p.lastName}`,
+            position: p.position,
+          };
+        }),
+      },
+    };
   });
 }

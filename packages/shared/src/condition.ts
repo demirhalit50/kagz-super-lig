@@ -45,6 +45,35 @@ export const DAY_FORM_EFFECTS: Record<string, string> = {
   "-2": "−1",
 };
 
+/**
+ * Doğrulanabilir form (GAME_DESIGN: "Form sunucuda doğrulanabilir şekilde üretilir; admin dahil
+ * kimse değiştiremez"). Bir oyuncunun bir maçtaki formu, maçın gizli seed'inden türetilir:
+ *
+ *   form = dayFormFromDigest(sha256(dayFormPreimage(seed, playerId)))
+ *
+ * Seed'in özeti (`seedHash`) fikstür üretilirken yayımlanır; maçtan sonra seed açıklanınca herkes
+ * bütün formları yeniden hesaplayabilir (`pnpm --filter @kagz/engine verify`). Olasılık tablosu
+ * bu yüzden ayar değil, sabittir: maçtan önce de sonra da aynı kural geçerli olmalı.
+ */
+export const dayFormPreimage = (seed: string, playerId: string) =>
+  `kagz-day-form:v1\n${seed}\n${playerId}`;
+
+/** GAME_DESIGN tablosu: [birikimli olasılık, seviye] (%5 / %20 / %50 / %20 / %5). */
+export const DAY_FORM_DISTRIBUTION: readonly (readonly [number, DayForm])[] = [
+  [0.05, 2],
+  [0.25, 1],
+  [0.75, 0],
+  [0.95, -1],
+  [1, -2],
+];
+
+/** sha256 özetinin (hex) ilk 32 bitinden form seviyesi. */
+export function dayFormFromDigest(hexDigest: string): DayForm {
+  const roll = Number.parseInt(hexDigest.slice(0, 8), 16) / 2 ** 32;
+  for (const [limit, level] of DAY_FORM_DISTRIBUTION) if (roll < limit) return level;
+  return -2;
+}
+
 /** Kondisyon bu değerin altındaysa uyarı rengiyle gösterilir (maç ekranıyla aynı eşik). */
 export const CONDITION_WARNING_BELOW = 60;
 

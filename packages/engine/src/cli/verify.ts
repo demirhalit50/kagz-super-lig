@@ -7,14 +7,20 @@
  * Kontroller:
  * 1. sha256(seed) = maçtan önce yayımlanan `seedHash`
  * 2. sha256(seed + girdi) = kilit anında yayımlanan `inputHash`
- * 3. Aynı seed ve girdiyle yeniden oynatılan maç açıklanan skor ve istatistikleri verir
+ * 3. Girdideki günün formları seed'den türetilmiş (kimse elle değiştirmemiş)
+ * 4. Aynı seed ve girdiyle yeniden oynatılan maç açıklanan skor ve istatistikleri verir
  *
  * `seedHash` ve `inputHash`'i maçtan ÖNCE fikstür listesinden not ettiysen, dosyadakilerle aynı
  * olduklarına da bak: sonradan değiştirilemeyeceklerinin kanıtı budur.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { MatchVerificationSchema, matchInputPreimage } from "@kagz/shared";
+import {
+  MatchVerificationSchema,
+  dayFormFromDigest,
+  dayFormPreimage,
+  matchInputPreimage,
+} from "@kagz/shared";
 import { ENGINE_VERSION } from "../types";
 import { replayVerification } from "../verify";
 
@@ -50,6 +56,22 @@ line(
     : "Girdi (kadrolar, taktikler, ayarlar), kilit anında yayımlanan özetle (inputHash) uyuşuyor",
 );
 
+// Günün formu: her oyuncu için sha256("kagz-day-form:v1", seed, oyuncu) özetinden.
+const inputPlayers = [...v.input.home.players, ...v.input.away.players];
+const wrongForms = inputPlayers.filter(
+  (p) => (p.form ?? 0) !== dayFormFromDigest(sha256(dayFormPreimage(v.seed, p.id))),
+);
+// Form üretiminden önce oynanmış maçların girdisinde form yoktur.
+const formsOk = inputPlayers.every((p) => p.form === undefined) ? null : wrongForms.length === 0;
+line(
+  formsOk,
+  formsOk === null
+    ? "Girdide günün formu yok (maç, form üretiminden önce oynanmış)"
+    : formsOk
+      ? `Günün formları seed'den türetilmiş (${inputPlayers.length} oyuncu)`
+      : `Günün formu seed'le uyuşmayan oyuncular: ${wrongForms.map((p) => p.name).join(", ")}`,
+);
+
 const replay = replayVerification(v);
 line(
   replay.ok,
@@ -64,6 +86,6 @@ if (!replay.sameEngineVersion) {
   );
 }
 
-const ok = seedOk && inputOk !== false && replay.ok;
+const ok = seedOk && inputOk !== false && formsOk !== false && replay.ok;
 console.log(ok ? "\nDoğrulandı.\n" : "\nDOĞRULANAMADI.\n");
 process.exit(ok ? 0 : 1);

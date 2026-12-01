@@ -69,6 +69,8 @@ export interface TeamState {
   booked: boolean[];
   /** Oyundan atılma anı (saniye); atılmadıysa Infinity. */
   sentOffAt: number[];
+  /** Oyundan çıkan oyuncuların çıktıkları andaki kondisyonu (oyuncu id'sine göre). */
+  leftCondition: Record<string, number>;
   /** Kırmızı kartla eksik oyuncu sayısı. */
   missing: number;
   /** Hücumda, top bu bölgedeyken (iç bölge indeksi) her yuvanın topu alma ağırlığı. */
@@ -167,6 +169,7 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     morale: 0,
     booked: players.map(() => false),
     sentOffAt: players.map(() => Infinity),
+    leftCondition: {},
     missing: 0,
     attackWeights: [],
     defendWeights: [],
@@ -261,6 +264,7 @@ export function substitute(
   state.players[slot] = incoming;
   state.benchUsed[benchIndex] = true;
   state.subsUsed++;
+  state.leftCondition[out.id] = state.condition[slot]!;
   state.condition[slot] = startingCondition(incoming);
   state.form[slot] = formLevel(incoming);
   state.drain[slot] = drainPerMinute(incoming, slot === 0, state.ins.pressing, state.shift);
@@ -338,6 +342,21 @@ function recomputeAggregates(state: TeamState): void {
   state.aerialTargets = box.map((w, i) =>
     i === 0 ? 0 : w * Math.max(1, aerial[i]! - 4) * state.bias[i]!.aerial,
   );
+}
+
+/**
+ * Maçta oynayan her oyuncunun maçı bıraktığı andaki kondisyonu (0–100, bir ondalık): sahada
+ * bitirenler için son değer, değiştirilenler için çıktıkları an. Sunucu maçlar arası toparlanmayı
+ * bundan hesaplar (GAME_DESIGN › Oyuncu durumu: maça giriş kondisyonu).
+ */
+export function finalCondition(state: TeamState): Record<string, number> {
+  const out: Record<string, number> = {};
+  const round = (v: number) => Math.round(v * 10) / 10;
+  for (const [id, value] of Object.entries(state.leftCondition)) out[id] = round(value);
+  state.players.forEach((p, slot) => {
+    out[p.id] = round(state.condition[slot]!);
+  });
+  return out;
 }
 
 /** Sahadaki saha oyuncularının ortalama kondisyonu (presin yorgunluğu için). */
