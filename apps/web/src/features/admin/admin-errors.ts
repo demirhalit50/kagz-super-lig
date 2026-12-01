@@ -4,6 +4,7 @@ const MESSAGES: Record<string, string> = {
   season_in_progress: "Sezon bitmeden yeni sezon başlatılamaz.",
   fixture_not_postponable: "Oynanmış ya da canlı maç ertelenemez.",
   fixture_not_played: "Yalnızca oynanmış maç yeniden oynatılır.",
+  fixture_not_replayable: "Biten sezonun maçı yeniden oynatılamaz.",
   invalid_value: "Bu değer bu ayar için geçersiz.",
   forbidden: "Bu işlem için yönetici olmalısın.",
   totp_required: "Admin işlemleri için doğrulama kodu gerekiyor. Admin sayfasında kodu gir.",
