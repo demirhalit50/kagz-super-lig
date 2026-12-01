@@ -1,5 +1,6 @@
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
@@ -40,6 +41,9 @@ export function MatchPage() {
       <Link to="/fixtures" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
         <ArrowLeft className="size-4" /> Fikstür
       </Link>
+      {match.data?.fixture.competition === "cup" && (
+        <CupMatchNotice fixtureId={match.data.fixture.id} />
+      )}
       {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
       {match.isLoading ? (
         <LoadingList rows={3} />

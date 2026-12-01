@@ -3,6 +3,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
@@ -76,6 +77,8 @@ export function HomePage() {
           </Card>
         </div>
       )}
+
+      {myClub && <MyCupCard clubId={myClub.id} clubs={byId} />}
 
       <LatestNews />
 

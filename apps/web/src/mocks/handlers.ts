@@ -41,6 +41,7 @@ import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
 import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
+import { cup, cupFixtures, resetCup } from "./cup";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -94,6 +95,13 @@ function defaultSettings(): Setting[] {
     d("derby.seasonCarryOver", 0.5, "Yeni sezona devreden gerginlik payı"),
     d("derby.attendanceBonus", 0.15, "Derbide stadyum doluluğuna eklenen pay"),
     d("derby.cardMultiplier", 1.25, "Derbide kart olasılığı çarpanı"),
+    d("cup.underdogGap", 4, "Kupa ateşi: ligde en az kaç sıra aşağıdaki takım"),
+    d("cup.underdogBonus", 0.5, "Kupa ateşi: o maçta tüm özelliklere eklenen değer"),
+    d("cup.luckyLosers", 2, "1. turdan çeyrek finale çıkan en iyi kaybeden sayısı"),
+    d("cup.extraTimeMinutes", 30, "Beraberlikte uzatma süresi (dakika)"),
+    d("cup.prize.roundWin", 500_000, "Kupada tur geçen kulübe ödül (€)"),
+    d("cup.prize.runnerUp", 1_000_000, "Kupa finalinde kaybedene ödül (€)"),
+    d("cup.prize.winner", 2_000_000, "Kupa şampiyonuna ödül (€)"),
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
   ];
@@ -101,6 +109,20 @@ function defaultSettings(): Setting[] {
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const cupRules = () => ({
+  underdogGap: numSetting("cup.underdogGap"),
+  underdogBonus: numSetting("cup.underdogBonus"),
+  luckyLosers: numSetting("cup.luckyLosers"),
+  extraTimeMinutes: numSetting("cup.extraTimeMinutes"),
+  prizes: {
+    roundWin: numSetting("cup.prize.roundWin"),
+    runnerUp: numSetting("cup.prize.runnerUp"),
+    winner: numSetting("cup.prize.winner"),
+  },
+});
+/** Lig ve kupa maçları arasında id ile arar (maç ekranı). */
+const anyFixture = (id: string | undefined) =>
+  fixtures.find((x) => x.id === id) ?? cupFixtures(cupRules()).find((x) => x.id === id);
 const derbyRules = () => ({
   threshold: numSetting("derby.threshold"),
   attendanceBonus: numSetting("derby.attendanceBonus"),
@@ -250,6 +272,7 @@ export function resetMockSession() {
   resetFacilities();
   resetCommentator();
   resetPress();
+  resetCup();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -586,16 +609,20 @@ export const handlers = [
       fixturesWithScores(),
     ),
   })),
+  handle(contract.getCup, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return cup(cupRules());
+  }),
   handle(contract.getMatch, ({ params }) => {
-    const f = fixtures.find((x) => x.id === params.fixtureId);
+    const f = anyFixture(params.fixtureId);
     return f ? matchDetail(f) : error(404, "not_found", "Maç bulunamadı");
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
-    const c = matchCommentary(fixtures.find((x) => x.id === params.fixtureId));
+    const c = matchCommentary(anyFixture(params.fixtureId));
     return c ?? error(404, "not_found", "Maç bulunamadı");
   }),
   handle(contract.getMatchReplay, ({ params }) => {
-    const f = fixtures.find((x) => x.id === params.fixtureId);
+    const f = anyFixture(params.fixtureId);
     if (f?.status === "live")
       return error(409, "match_live", "Maç canlı yayında; tekrar bitince açılır");
     if (!f || f.status !== "played") return error(404, "not_found", "Maç tekrarı yok");
