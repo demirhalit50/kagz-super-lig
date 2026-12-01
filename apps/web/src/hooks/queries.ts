@@ -407,6 +407,14 @@ export const useNextOpponent = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
+/** Rakip analizi: sıradaki rakibin son 3 maçı (yalnızca kendi kulübü). */
+export const useOpponentAnalysis = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["opponent-analysis", clubId],
+    queryFn: () => api.getOpponentAnalysis({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
 export const usePlayer = (playerId: string | undefined) =>
   useQuery({
     queryKey: ["player", playerId],

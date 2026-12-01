@@ -48,6 +48,7 @@ import {
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
 import { answerPress, pressConference, resetPress } from "./press";
@@ -888,6 +889,13 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi maçının rakibini görebilirsin");
     }
     return nextOpponent(params.clubId!, (id) => tactics.get(id));
+  }),
+  handle(contract.getOpponentAnalysis, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi rakibinin analizini görebilirsin");
+    }
+    const next = nextOpponent(params.clubId!, (id) => tactics.get(id));
+    return next ? opponentAnalysis(next.opponentClubId) : null;
   }),
   handle(contract.getSeasonAwards, () => {
     const user = session.user();

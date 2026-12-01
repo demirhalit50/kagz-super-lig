@@ -64,6 +64,9 @@ export const MARKINGS = ["zone", "man"] as const;
 export const ATTACK_SIDES = ["mixed", "left", "center", "right"] as const;
 export const BUILD_UPS = ["mixed", "short", "long"] as const;
 export const AGGRESSIONS = ["careful", "normal", "hard"] as const;
+/** Ek taktik seçenekleri, paket 1 (GAME_DESIGN › Paket 1 ayrıntıları). */
+export const ON_LOSS = ["balanced", "press", "regroup"] as const;
+export const FINAL_THIRD = ["mixed", "cross", "throughBall", "workIntoBox"] as const;
 
 export const TacticOptionsSchema = z
   .object({
@@ -79,6 +82,10 @@ export const TacticOptionsSchema = z
     buildUp: z.enum(BUILD_UPS),
     /** Sertlik: dikkatli / normal / sert. */
     aggression: z.enum(AGGRESSIONS),
+    /** Top kaybedince: dengeli / hemen bas / yerine dön. */
+    onLoss: z.enum(ON_LOSS),
+    /** Son bölge: karışık / orta aç / araya pas / ceza sahasına gir. */
+    finalThird: z.enum(FINAL_THIRD),
   })
   .strict();
 export type TacticOptions = z.infer<typeof TacticOptionsSchema>;
@@ -90,6 +97,8 @@ export const DEFAULT_TACTIC_OPTIONS: TacticOptions = {
   attackSide: "mixed",
   buildUp: "mixed",
   aggression: "normal",
+  onLoss: "balanced",
+  finalThird: "mixed",
 };
 
 export const TeamInstructionsSchema = z
@@ -205,3 +214,32 @@ export const SavedTacticSchema = z
   })
   .strict();
 export type SavedTactic = z.infer<typeof SavedTacticSchema>;
+
+/**
+ * Rakip analizi (GAME_DESIGN › Paket 1 ayrıntıları): sıradaki rakibin son 3 oynanmış maçı.
+ * Veriler maçtan sonra açıklanan girdiden gelir (taktikler zaten herkese açık). `for` / `against`
+ * rakibin gözünden; `againstClubId` rakibin o maçtaki karşısındaki kulüp.
+ */
+export const OPPONENT_ANALYSIS_MATCHES = 3;
+
+export const OpponentAnalysisMatchSchema = z
+  .object({
+    fixtureId: IdSchema,
+    playedAt: z.string(),
+    againstClubId: IdSchema,
+    home: z.boolean(),
+    score: z.object({ for: z.number().int().min(0), against: z.number().int().min(0) }).strict(),
+    formation: FormationSchema,
+    instructions: TeamInstructionsSchema,
+  })
+  .strict();
+export type OpponentAnalysisMatch = z.infer<typeof OpponentAnalysisMatchSchema>;
+
+export const OpponentAnalysisSchema = z
+  .object({
+    opponentClubId: IdSchema,
+    /** Yeniden eskiye, en çok `OPPONENT_ANALYSIS_MATCHES`. */
+    matches: z.array(OpponentAnalysisMatchSchema).max(OPPONENT_ANALYSIS_MATCHES),
+  })
+  .strict();
+export type OpponentAnalysis = z.infer<typeof OpponentAnalysisSchema>;

@@ -38,6 +38,23 @@ export const TACTIC_OPTIONS = [
       hint: "Pres yapmayan rakibe karşı topa sahip olursun, kondisyon korunur. Bedeli: yoğun preste kendi yarı sahanda top kaybedersin, kontra fırsatı kaçar.",
     },
   ]),
+  def("onLoss", "Top kaybedince", [
+    {
+      value: "balanced",
+      label: "Dengeli",
+      hint: "Duruma göre: bazen basar, bazen yerine döner.",
+    },
+    {
+      value: "press",
+      label: "Hemen bas",
+      hint: "Tekniği zayıf rakipten topu hızla geri kazanırsın. Bedeli: kondisyon erir; pres kırılırsa arkada açık kalırsın.",
+    },
+    {
+      value: "regroup",
+      label: "Yerine dön",
+      hint: "Oyuncular topu kaybedince hemen savunma düzenine döner.",
+    },
+  ]),
   def("marking", "Markaj", [
     { value: "zone", label: "Alan", hint: "Her oyuncu kendi bölgesini savunur." },
     {
@@ -70,6 +87,28 @@ export const TACTIC_OPTIONS = [
       value: "right",
       label: "Sağ",
       hint: "Ataklar çoğunlukla sağdan gelir; rakibin o taraftaki savunmacısı zayıfsa avantaj. Bedeli: oyun tahmin edilebilir olur.",
+    },
+  ]),
+  def("finalThird", "Son bölge", [
+    {
+      value: "mixed",
+      label: "Karışık",
+      hint: "Ataklar duruma göre orta, pas ya da çalımla biter.",
+    },
+    {
+      value: "cross",
+      label: "Orta aç",
+      hint: "Hava hakimiyeti olan forvetle etkili. Bedeli: uzun stoperlere çarpar.",
+    },
+    {
+      value: "throughBall",
+      label: "Araya pas",
+      hint: "Yüksek hat oynayan rakibe karşı etkili. Bedeli: derin blokta kaybolur.",
+    },
+    {
+      value: "workIntoBox",
+      label: "Ceza sahasına gir",
+      hint: "Top yerden, paslaşarak ceza sahasına kadar taşınır.",
     },
   ]),
   def("buildUp", "Oyun kurulumu", [
