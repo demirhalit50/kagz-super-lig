@@ -1,9 +1,10 @@
 import type { Club, Fixture } from "@kagz/shared";
-import { ShieldCheck } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useClubs, useFixtures, useMe } from "@/hooks/queries";
+import { NewsCard } from "@/features/news/NewsCard";
+import { useClubs, useFixtures, useMe, useNews } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { LoadingList, PageTitle } from "./common";
 
@@ -69,6 +70,8 @@ export function HomePage() {
         </div>
       )}
 
+      <LatestNews />
+
       <Link
         to="/log"
         className="flex min-h-11 items-center gap-2 self-start rounded-md px-1 text-sm text-muted hover:text-foreground"
@@ -76,6 +79,36 @@ export function HomePage() {
         <ShieldCheck className="size-4" aria-hidden /> İşlem kaydı: admin işlemleri herkese açık
       </Link>
     </div>
+  );
+}
+
+/** Ana sayfada son 3 haber ve haber akışına bağlantı. */
+function LatestNews() {
+  const news = useNews();
+  const items = news.data?.pages[0]?.items.slice(0, 3) ?? [];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Son haberler</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        {news.isLoading && <LoadingList rows={2} />}
+        {news.isSuccess && items.length === 0 && (
+          <p className="text-sm text-muted">Henüz haber yok.</p>
+        )}
+        {items.map((n) => (
+          <Link key={n.id} to="/news" className="rounded-lg hover:opacity-90">
+            <NewsCard item={n} compact />
+          </Link>
+        ))}
+        <Link
+          to="/news"
+          className="flex min-h-11 items-center justify-between rounded-md px-1 text-sm text-home"
+        >
+          Tüm haberler <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      </CardContent>
+    </Card>
   );
 }
 

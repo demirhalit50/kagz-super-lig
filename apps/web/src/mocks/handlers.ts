@@ -38,6 +38,7 @@ import {
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
+import { listNews } from "./news";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
@@ -540,6 +541,12 @@ export const handlers = [
     return matchReplay(f);
   }),
 
+  handle(contract.listNews, ({ url }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const q = contract.listNews.query.safeParse(Object.fromEntries(url.searchParams));
+    if (!q.success) return error(400, "bad_request", "Geçersiz süzgeç");
+    return listNews(q.data);
+  }),
   handle(contract.getAuditLog, ({ url }) => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
     const q = contract.getAuditLog.query.parse(Object.fromEntries(url.searchParams));

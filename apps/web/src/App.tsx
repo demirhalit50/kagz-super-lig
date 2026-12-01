@@ -18,6 +18,7 @@ import { TrainingPage } from "@/pages/TrainingPage";
 import { CoachPage } from "@/pages/CoachPage";
 import { YouthPage } from "@/pages/YouthPage";
 import { FacilitiesPage } from "@/pages/FacilitiesPage";
+import { NewsPage } from "@/pages/NewsPage";
 
 export function App() {
   return (
@@ -43,6 +44,7 @@ export function App() {
         <Route path="youth" element={<YouthPage />} />
         <Route path="clubs/:clubId/youth" element={<YouthPage />} />
         <Route path="facilities" element={<FacilitiesPage />} />
+        <Route path="news" element={<NewsPage />} />
         <Route path="clubs/:clubId/facilities" element={<FacilitiesPage />} />
         <Route path="fixtures" element={<FixturesPage />} />
         <Route path="matches/:fixtureId" element={<MatchPage />} />
