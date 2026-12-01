@@ -572,3 +572,30 @@ export const useClubMuseum = (clubId: string | undefined) =>
     queryFn: () => api.getClubMuseum({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Jeton cüzdanı (kişisel hesap). */
+export const useWallet = () => useQuery({ queryKey: ["wallet"], queryFn: () => api.getWallet() });
+
+/** İddia bülteni: kuponu kapanmamış maçlar ve oranlar (kapanışlar için dakikada bir). */
+export const useBettingBoard = () =>
+  useQuery({
+    queryKey: ["betting-board"],
+    queryFn: () => api.getBettingBoard(),
+    refetchInterval: 60_000,
+  });
+
+/** Kuponlarım (yeniden eskiye). */
+export const useCoupons = () =>
+  useQuery({ queryKey: ["coupons"], queryFn: () => api.listCoupons() });
+
+/** Kupon oyna: cüzdan ve kuponlar yenilenir. */
+export function usePlaceCoupon() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.placeCoupon>[0]["body"]) => api.placeCoupon({ body }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["wallet"] });
+      void qc.invalidateQueries({ queryKey: ["coupons"] });
+    },
+  });
+}

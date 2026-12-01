@@ -7,6 +7,7 @@ import { API_MODE } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
+import { BettingHeaderLink } from "@/features/betting/BettingUi";
 
 interface NavItem {
   to: string;
@@ -68,6 +69,7 @@ function Shell() {
         <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
           <span className="truncate">{data?.user?.displayName}</span>
           <span className="flex">
+            <BettingHeaderLink />
             <VoiceHeaderLink />
             <LogoutButton />
           </span>
@@ -79,6 +81,7 @@ function Shell() {
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
           <Brand />
           <span className="flex">
+            <BettingHeaderLink />
             <VoiceHeaderLink />
             <LogoutButton />
           </span>

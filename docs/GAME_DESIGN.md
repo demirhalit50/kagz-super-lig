@@ -332,7 +332,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 | Haftanın golü          | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar                                                    | Orta    |
 | Sezon sonu ödül töreni | Kürdon'dor, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer)                                  | Orta    |
 | Kulüp müzesi           | Kupa dolabı, kulüp efsaneleri, en büyük galibiyet                                                         | Düşük   |
-| Tahmin ligi            | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok                                        | Düşük   |
+| İddia ve kara market   | Jetonla maç kuponu (banko sistemi); kazanılan jetonla kozmetik ve trol alınır. Gerçek para yok            | Düşük   |
 | 3D gol tekrarı         | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır                                    | Son     |
 
 **Haftanın golü (Halit kararı, 2026-12-01):**
@@ -366,6 +366,19 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker maçı daha çok anlatır ve öncesinde derbi haberi yazar. Sayılar `settings`'tedir.
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
+
+**İddia ve kara market (Halit kararı, 2026-12-01):** Tahmin ligi bir puan ligi değil, oyun içi jetonla oynanan bir iddia sistemidir.
+
+- **Jeton (kişisel hesap):** Menajerin kişisel hesabıdır; kulüp kasasından tamamen ayrıdır ve oyun ekonomisine (maaş, transfer, tesis) hiçbir etkisi yoktur. Kulübün kazandığı her maçta 1000, berabere kaldığı her maçta 400 jeton yatar; başlangıçta 1000 jeton verilir (`settings` › `betting.winReward` / `drawReward` / `startBalance`). **Jeton gerçek parayla alınamaz, gerçek paraya çevrilemez.**
+- **Kupon:** Maçtan 1 dakika öncesine kadar oynanır (`betting.closeMinutes`). Bir kuponda aynı maçtan tek seçim olur. Yatırılan jeton en az 10, en çok 500'dür (`betting.minStake` / `maxStake`).
+  - **Standart sekme:** Maç sonucu (1-X-2), çifte şans, ilk yarı sonucu, ilk yarı/maç sonu, 2,5 alt/üst, karşılıklı gol, toplam gol aralığı, tam skor.
+  - **Gelişmiş sekme:** Golü kim atar, ilk golü kim atar, ilk gol dakikası, kırmızı kart, penaltı, korner alt/üst (9,5), sarı kart alt/üst (3,5), maçın oyuncusu, kendi kalesine gol, 80. dakikadan sonra gol, hat-trick.
+  - Bahisler normal sürenin sonucuna göre (kupada uzatma ve penaltı sayılmaz) değerlendirilir. Kendi kalesine gol "golü kim atar" ve "ilk golü kim atar"da sayılmaz.
+- **Banko:** Kuponda 1–3 banko ve yanında en çok 8 seçim olur (`betting.minBankos` / `maxBankos` / `maxExtras`). Bankoların hepsi tutarsa ödeme garantidir: yatırılan × bankoların oranı. Tutan her ek seçim ödemeyi kendi oranıyla çarpar; tutmayan ek seçim kuponu yakmaz. Bir banko yatarsa kupon yanar. Ertelenen ya da iptal edilen maçın seçimi 1,00 oranla sayılır.
+- **Oranlar:** Takımların gücüne göre hesaplanır ve bilerek biraz cömerttir (adil orandan %10 yüksek, `betting.oddsBoost`). Oran kupon oynandığı anda sabitlenir.
+- **Kendi maçı:** Menajer kendi maçına yalnızca kendi takımının lehine oynayabilir (kendi takımının galibiyeti, galibiyet ya da beraberlik, kendi oyuncusunun golü gibi). Kendi takımının aleyhine ya da tarafsız (alt/üst, kart, korner) seçim yapılamaz.
+- **Kara market** (sonraki parçalar): Kozmetik (amblem süsleri, avatar, çerçeve, profil arka planı, isim rengi, kulüp teması, pankart) ve trol (24–72 saatlik lakap, oyuncuya lakap, yalan haber, amblem karalama, stadyum adı, pembe forma; kalkan ve ayna ile savunma). Troller oyunu etkilemez; yalan haber 24 saat sonra "yalan haber" diye açıklanır; admin trolü kaldırabilir. Ayrıntılar o parçada yazılacak.
+- **Canlı iddia** (en son parça): Maç sırasında, normal oranların yaklaşık %60'ıyla.
 
 **Kulüp müzesi (Halit kararı, 2026-12-01):** Bütün lig üyeleri her kulübün müzesine bakabilir.
 
