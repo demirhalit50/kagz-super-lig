@@ -278,6 +278,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 **Oyuncu durumu:** Oyuncu maça her zaman tam hazır girmez.
 
 - **Maça giriş kondisyonu:** Son maçında yorulan oyuncu bir sonraki maça eksik kondisyonla başlayabilir. Toparlanma yaşa, kondisyon özelliğine ve teknik direktörün kondisyoner özelliğine bağlıdır.
+  - **Toparlanma (Hamıbıra kararı, 2026-12-01):** Maçta oynayan oyuncu maçı bıraktığı andaki kondisyonla kalır ve sonraki maça kadar toparlanır: ortalama oyuncu günde 10 puan. 28 yaşından sonraki her yıl toparlanmayı %4 yavaşlatır (en fazla yarıya iner); kondisyon özelliği hızı ±%20 değiştirir (1 → −%20, 20 → +%20). Oynamayan oyuncu dinlenir. İlk 11 maçı genelde 65–77 kondisyonla bitirdiği için ortalama oyuncu 3 günde yaklaşık 98'e, 2 günde 88'e çıkar; 33 yaşında kondisyonu düşük bir oyuncu 3 günde 86 civarında kalır. Sayılar `settings` › `condition.*` içindedir; teknik direktörün kondisyoner etkisi hoca sistemiyle eklenir.
 - **Günün formu:** Her oyuncunun her maç için bir formu vardır. Bir önceki maç günü bitince belirlenir ve o maça kadar değişmez; takım sahibi formu kadro ve taktik ekranında açıkça görür ve dizilimini buna göre kurabilir. Rakip göremez. Form sunucuda doğrulanabilir şekilde üretilir; admin dahil kimse değiştiremez. Etkisi küçüktür:
 
 | Form        | Olasılık | Etki (o maç, tüm özellikler) |
@@ -336,6 +337,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 - **Hız iki tarafın onayıyla değişir:** Maçın iki takımını da gerçek insanlar yönettiği için maç iki menajere aynı anda, ortak bir saatle canlı oynatılır. Varsayılan 1x'tir. Bir taraf 2x isterse diğer tarafa istek gider; yalnızca o da onaylarsa maç 2x'e geçer. Herhangi bir taraf istediği an 1x'e geri döndürebilir.
 - **Gol duraklaması:** Her golde oynatma kısa bir süre (yaklaşık 2 saniye) "GOL!" yazısıyla durur, sonra kaldığı yerden devam eder.
 - **Telefonda yatay:** Maç ekranı telefonda yatay gösterilir. Destekleyen telefonlarda tam ekran ve yatay kilit açılır; desteklemeyenlerde (ör. iPhone) telefon dik tutulsa bile ekran yan çevrilmiş olarak çizilir.
+- **Bot takımlar (Hamıbıra kararı, 2026-12-01):** Rakip bot ise onaylayacak menajer olmadığından 2x isteği hemen kabul edilir (`settings` › `live.botAcceptsSpeed`). İki tarafı da bot olan maç da 1x hızda canlı yayınlanır; sonucu diğer maçlar gibi yayın bitince açıklanır.
 - Maç bittikten sonra tekrar izlemede herkes kendi hızını serbestçe seçer ve "Sonuca atla" kullanılabilir.
 
 **Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı (Claude ya da GPT) kodda tek bir arayüzün arkasında durur, ayarla değiştirilir.
