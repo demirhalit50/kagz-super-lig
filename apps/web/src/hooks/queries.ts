@@ -599,3 +599,40 @@ export function usePlaceCoupon() {
     },
   });
 }
+
+/** Kara market kozmetik vitrini. */
+export const useCosmeticShop = () =>
+  useQuery({ queryKey: ["cosmetic-shop"], queryFn: () => api.getCosmeticShop() });
+
+/** Menajeri olan kulüplerin görünümü (amblem süsü her rozette okunur; tek sorgu). */
+export const useClubLooks = () =>
+  useQuery({ queryKey: ["club-looks"], queryFn: () => api.listClubLooks(), staleTime: 60_000 });
+
+function useShopMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    // Hata da olsa yenile: bakiye ya da sahiplik başka yerde değişmiş olabilir.
+    onSettled: () => {
+      for (const queryKey of [["cosmetic-shop"], ["club-looks"], ["wallet"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+/** Kozmetik satın al (jeton düşer). */
+export const useBuyCosmetic = () =>
+  useShopMutation((itemId: string) => api.buyCosmetic({ params: { itemId } }));
+
+/** Kozmetik tak/çıkar, pankart yazısı. */
+export const useSaveLook = () =>
+  useShopMutation((body: Parameters<typeof api.saveLook>[0]["body"]) => api.saveLook({ body }));
+
+/** Admin: pankart yazısını sil. */
+export const useAdminClearBanner = () =>
+  useAdminMutation(
+    (v: { userId: string; reason: string }) =>
+      api.adminClearBanner({ params: { userId: v.userId }, body: { reason: v.reason } }),
+    [["club-looks"]],
+  );

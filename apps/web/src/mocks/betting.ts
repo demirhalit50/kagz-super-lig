@@ -232,9 +232,15 @@ interface StoredCoupon {
   selections: Omit<CouponSelection, "status">[];
 }
 const coupons: StoredCoupon[] = [];
+/** Kara market alışverişleri (cüzdandan düşer). */
+const purchases: { userId: string; itemId: string; amount: number; at: string }[] = [];
 export const resetBetting = () => {
   coupons.length = 0;
+  purchases.length = 0;
 };
+export function recordPurchase(userId: string, itemId: string, amount: number, now: number) {
+  purchases.push({ userId, itemId, amount, at: new Date(now).toISOString() });
+}
 
 const START_AT = Date.UTC(2026, 0, 1);
 
@@ -389,6 +395,17 @@ export function wallet(fixtures: Fixture[], user: User, rules: BettingRules): Wa
         refId: c.id,
       });
   }
+  purchases
+    .filter((x) => x.userId === user.id)
+    .forEach((x, i) =>
+      txs.push({
+        id: `tx-buy-${i + 1}`,
+        at: x.at,
+        kind: "purchase",
+        amount: -x.amount,
+        refId: x.itemId,
+      }),
+    );
   const balance = txs.reduce((a, t) => a + t.amount, 0);
   txs.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
   return { balance, transactions: txs.slice(0, 50) };

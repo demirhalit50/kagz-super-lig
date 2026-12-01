@@ -45,6 +45,13 @@ import {
   PlaceCouponBodySchema,
   WalletSchema,
 } from "./betting";
+import {
+  AdminClearBannerBodySchema,
+  ClubLooksSchema,
+  CosmeticShopSchema,
+  ManagerLookSchema,
+  SaveLookBodySchema,
+} from "./cosmetics";
 import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
@@ -510,6 +517,45 @@ export const contract = {
     body: PlaceCouponBodySchema,
     response: CouponSchema,
     access: "user",
+  }),
+  /** Kara market kozmetik vitrini (katalog shared `COSMETICS`, fiyatlar kurallarda). */
+  getCosmeticShop: endpoint({
+    method: "GET",
+    path: "/market/cosmetics",
+    response: CosmeticShopSchema,
+    access: "user",
+  }),
+  /** Kozmetik satın al: jeton düşer, eşya kalıcı olarak senin. 404 `not_found`; 409 `already_owned`, `insufficient_balance`. */
+  buyCosmetic: endpoint({
+    method: "POST",
+    path: "/market/cosmetics/:itemId/buy",
+    params: z.object({ itemId: IdSchema }).strict(),
+    response: CosmeticShopSchema,
+    access: "user",
+  }),
+  /** Kozmetik tak/çıkar ve pankart yazısı. 409 `not_owned`; 400 `wrong_slot`, `banner_text_rejected`. */
+  saveLook: endpoint({
+    method: "PUT",
+    path: "/me/look",
+    body: SaveLookBodySchema,
+    response: ManagerLookSchema,
+    access: "user",
+  }),
+  /** Menajeri olan kulüplerin görünümü (amblem süsü, profil kartı). Herkese açık. */
+  listClubLooks: endpoint({
+    method: "GET",
+    path: "/looks",
+    response: ClubLooksSchema,
+    access: "user",
+  }),
+  /** Admin: uygunsuz pankart yazısını siler (işlem kaydına düşer). */
+  adminClearBanner: endpoint({
+    method: "POST",
+    path: "/admin/looks/:userId/clear-banner",
+    params: z.object({ userId: IdSchema }).strict(),
+    body: AdminClearBannerBodySchema,
+    response: OkSchema,
+    access: "admin",
   }),
   /** Sesli odalar: lig odası ve maç odaları (açık ya da 24 saat içinde açılacak). */
   listVoiceRooms: endpoint({

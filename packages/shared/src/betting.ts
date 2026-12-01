@@ -403,14 +403,22 @@ export const CouponSchema = z
   .strict();
 export type Coupon = z.infer<typeof CouponSchema>;
 
-export const WALLET_TX_KINDS = ["start", "matchWin", "matchDraw", "stake", "payout"] as const;
+/** `purchase`: kara marketten alışveriş (eksi). */
+export const WALLET_TX_KINDS = [
+  "start",
+  "matchWin",
+  "matchDraw",
+  "stake",
+  "payout",
+  "purchase",
+] as const;
 export const WalletTxSchema = z
   .object({
     id: IdSchema,
     at: IsoDateTimeSchema,
     kind: z.enum(WALLET_TX_KINDS),
     amount: z.number().int(),
-    /** Maç ya da kupon. */
+    /** Maç, kupon ya da kara market eşyası. */
     refId: IdSchema.nullable(),
   })
   .strict();

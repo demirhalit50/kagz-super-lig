@@ -24,6 +24,7 @@ import { VoicePage } from "./pages/VoicePage";
 import { Goal3DPage } from "./pages/Goal3DPage";
 import { MuseumPage } from "./pages/MuseumPage";
 import { BettingPage } from "./pages/BettingPage";
+import { MarketPage } from "./pages/MarketPage";
 import { NewsPage } from "@/pages/NewsPage";
 
 export function App() {
@@ -56,6 +57,7 @@ export function App() {
         <Route path="voice" element={<VoicePage />} />
         <Route path="clubs/:clubId/facilities" element={<FacilitiesPage />} />
         <Route path="betting" element={<BettingPage />} />
+        <Route path="market" element={<MarketPage />} />
         <Route path="museum" element={<MuseumPage />} />
         <Route path="clubs/:clubId/museum" element={<MuseumPage />} />
         <Route path="fixtures" element={<FixturesPage />} />

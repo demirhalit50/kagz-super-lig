@@ -6,11 +6,13 @@ import {
   Dumbbell,
   Landmark,
   Sprout,
+  Store,
   Wallet,
 } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
+import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { Badge } from "@/components/ui/badge";
 import {
   BENCH_MAX,
@@ -45,6 +47,35 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
  * kulübü gösterir. Kendi kulübünde kadro ilk 11 / yedekler / kadro dışı olarak gruplanır;
  * başka kulübün taktiği gizli olduğu için orada düz liste gösterilir.
  */
+/** Menajerin kozmetikli kartı (bot kulüpte yok). */
+function ClubManagerCard({
+  clubId,
+  isOwn,
+  isAdmin,
+}: {
+  clubId: string;
+  isOwn: boolean;
+  isAdmin: boolean;
+}) {
+  const look = useClubLook(clubId);
+  if (!look) return null;
+  return (
+    <div className="mb-4">
+      <ManagerCard clubLook={look} isAdmin={isAdmin}>
+        {isOwn && (
+          <Link
+            to="/market"
+            aria-label="Kara market"
+            className="flex size-11 items-center justify-center rounded-md bg-black/20 hover:bg-black/30"
+          >
+            <Store className="size-5" />
+          </Link>
+        )}
+      </ManagerCard>
+    </div>
+  );
+}
+
 export function ClubPage() {
   const { clubId: paramId } = useParams();
   const navigate = useNavigate();
@@ -97,6 +128,11 @@ export function ClubPage() {
         <ErrorBox error={club.error} />
       ) : club.data ? (
         <>
+          <ClubManagerCard
+            clubId={club.data.club.id}
+            isOwn={isOwn}
+            isAdmin={me.data?.user?.role === "admin"}
+          />
           <div className="mb-4 flex items-center gap-3">
             <ClubBadge club={club.data.club} size="lg" />
             <div className="min-w-0">
