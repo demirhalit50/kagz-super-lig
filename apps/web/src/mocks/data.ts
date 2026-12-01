@@ -3,6 +3,7 @@
  * backend olmadan da gerçek motor çıktısını oynatır. Tüm yanıtlar shared şemalarına uyar.
  */
 import {
+  ENGINE_VERSION,
   Rng,
   autoPickTactic,
   generateBalancedSquads,
@@ -14,15 +15,18 @@ import {
 import {
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
+  matchInputPreimage,
   type Club,
   type AbilityHistoryPoint,
   type ConditionSample,
   type Fixture,
   type MatchDetail,
   type MatchReplay,
+  type MatchVerification,
   type PlayerPublic,
   type User,
 } from "@kagz/shared";
+import { sha256Hex } from "./sha256";
 
 const CLUBS: Array<Omit<Club, "id" | "ownerName" | "isBot">> = [
   {
@@ -210,7 +214,7 @@ export const fixtures: Fixture[] = generateDoubleRoundRobin(clubs.map((c) => c.i
     awayClubId: p.away,
     scheduledAt: date.toISOString(),
     status: p.round <= PLAYED_ROUNDS ? "played" : "scheduled",
-    seedHash: `mock-hash-${i + 1}`.padEnd(64, "0"),
+    seedHash: sha256Hex(`mock-seed-fx-${i + 1}`),
     score: null,
   };
 });
@@ -246,6 +250,30 @@ function engineTeam(clubId: string): EngineTeam {
   };
 }
 
+/**
+ * Doğrulama paketi (gerçeği sunucuda): seed, girdi ve sonuç. Mock girdide günün formu yok;
+ * özetler gerçek sha256.
+ */
+export function matchVerification(f: Fixture): MatchVerification {
+  const seed = seedOf(f.id);
+  const input = {
+    config: { ...MOCK_ENGINE },
+    home: engineTeam(f.homeClubId),
+    away: engineTeam(f.awayClubId),
+  };
+  const r = getResult(f);
+  return {
+    fixtureId: f.id,
+    seed,
+    seedHash: sha256Hex(seed),
+    inputHash: sha256Hex(matchInputPreimage(seed, input)),
+    engineVersion: ENGINE_VERSION,
+    input,
+    score: r.score,
+    stats: r.stats,
+  };
+}
+
 const results = new Map<string, MatchResult>();
 /** Yeniden oynatılan maçların sayacı: seed `mock-seed-<id>`, sonra `-r1`, `-r2`… */
 const replays = new Map<string, number>();
@@ -265,7 +293,7 @@ export function replayFixture(fixture: Fixture, scheduledAt: string) {
   fixture.status = "scheduled";
   fixture.score = null;
   fixture.scheduledAt = scheduledAt;
-  fixture.seedHash = `mock-hash-${seedOf(fixture.id)}`.padEnd(64, "0").slice(0, 64);
+  fixture.seedHash = sha256Hex(seedOf(fixture.id));
 }
 
 /** Mock maçları oyuncu değişikliği açık oynar (sunucu gibi; yedekler ekranda görünür). */

@@ -26,6 +26,7 @@ import {
   fixturesWithScores,
   leagueClubIds,
   matchDetail,
+  matchVerification,
   matchReplay,
   MOCK_PASSWORD,
   mockUser,
@@ -1118,6 +1119,12 @@ export const handlers = [
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));
     return c ?? error(404, "not_found", "Maç bulunamadı");
+  }),
+  handle(contract.getMatchVerification, ({ params }) => {
+    const f = anyFixture(params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    if (f.status !== "played") return error(409, "match_not_played", "Maç henüz oynanmadı");
+    return matchVerification(f);
   }),
   handle(contract.getMatchReplay, ({ params }) => {
     const f = anyFixture(params.fixtureId);
