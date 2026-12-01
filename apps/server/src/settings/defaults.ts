@@ -70,6 +70,37 @@ export const SETTINGS = {
     default: "Europe/Istanbul",
     description: "Maç saatleri için saat dilimi",
   },
+  // GAME_DESIGN › Bot takımlar (Halit kararı): 5 güç seviyesi = ilk 11 ortalama MY.
+  "bot.strength.veryWeak": {
+    schema: z.number().min(1).max(100),
+    default: 45,
+    description: "Bot takım gücü, çok zayıf (ilk 11 ortalama MY)",
+  },
+  "bot.strength.weak": {
+    schema: z.number().min(1).max(100),
+    default: 52,
+    description: "Bot takım gücü, zayıf (ilk 11 ortalama MY)",
+  },
+  "bot.strength.average": {
+    schema: z.number().min(1).max(100),
+    default: 58,
+    description: "Bot takım gücü, orta (ilk 11 ortalama MY)",
+  },
+  "bot.strength.strong": {
+    schema: z.number().min(1).max(100),
+    default: 64,
+    description: "Bot takım gücü, güçlü (ilk 11 ortalama MY)",
+  },
+  "bot.strength.veryStrong": {
+    schema: z.number().min(1).max(100),
+    default: 70,
+    description: "Bot takım gücü, çok güçlü (ilk 11 ortalama MY)",
+  },
+  "league.maxClubs": {
+    schema: z.number().int().min(2).max(40),
+    default: 25,
+    description: "Ligdeki en fazla kulüp sayısı (admin bu sayıya kadar bot takım oluşturabilir)",
+  },
   "league.teams": {
     schema: z.number().int().min(2).max(40),
     default: 12,

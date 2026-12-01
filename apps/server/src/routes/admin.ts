@@ -1,19 +1,23 @@
 import { contract } from "@kagz/shared";
-import { eq, sql } from "drizzle-orm";
+import { eq, max, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { fixtures, matchEvents, matchInputs, matches, settings } from "../db/schema";
+import { clubs, fixtures, matchEvents, matchInputs, matches, settings } from "../db/schema";
+import { clubNameTaken } from "../domain/clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
-import { currentSeason, startSeason } from "../league/service";
+import { currentSeason, insertBotClub, startSeason } from "../league/service";
 import { SETTINGS, isSettingKey } from "../settings/defaults";
 import { getAllSettings, getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
 type FixtureRow = typeof fixtures.$inferSelect;
+
+/** Kulüp oluşturma işlemleri sıraya girer (transaction boyunca tutulan danışma kilidi). */
+const CLUBS_LOCK = 7_210_002;
 
 /** Lig saat dilimindeki bugünün tarihi (YYYY-MM-DD). */
 function todayIn(timezone: string, now = new Date()): string {
@@ -80,6 +84,62 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
     });
     return { key, value: parsed.data, isDefault: false, description: def.description };
   });
+
+  /**
+   * Bot takım (GAME_DESIGN › Bot takımlar): seçilen güce göre üretilmiş kadroyla. Sezon sürüyorsa
+   * fikstürü bozmamak için sonraki sezon lige katılır (`startSeason` o an var olan bütün kulüpleri
+   * alır).
+   */
+  registerRoute(app, contract.adminCreateBotClub, async ({ body, user }) =>
+    db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      // Ad denetimi ve kulüp sayısı sınırı eşzamanlı isteklerde de tutsun.
+      await tx.execute(sql`select pg_advisory_xact_lock(${CLUBS_LOCK})`);
+      const existing = await tx
+        .select({ id: clubs.id, name: clubs.name, shortName: clubs.shortName })
+        .from(clubs);
+      const shortName = body.shortName.toLocaleUpperCase("tr");
+      if (clubNameTaken(existing, { name: body.name, shortName })) {
+        throw new HttpError(409, "club_name_taken", "Bu ad ya da kısaltma başka bir kulüpte");
+      }
+      const maxClubs = await getSetting(tx, "league.maxClubs");
+      if (existing.length >= maxClubs) {
+        throw new HttpError(409, "league_full", `Ligde en fazla ${maxClubs} kulüp olabilir`);
+      }
+
+      const { strength, ...identity } = body;
+      const created = await insertBotClub(
+        tx,
+        { ...identity, shortName },
+        await getSetting(tx, `bot.strength.${strength}`),
+        { potentialSd: await getSetting(tx, "generator.potentialSd") },
+      );
+      const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
+      const joinsSeason = (last?.season ?? 0) + 1;
+      const startingElevenAbility = Math.round(created.startingElevenAbility * 10) / 10;
+      await writeAudit(tx, {
+        actor: user,
+        action: "club.create",
+        target: created.id,
+        after: { name: body.name, shortName, strength, startingElevenAbility, joinsSeason },
+      });
+      return {
+        club: {
+          id: created.id,
+          ...identity,
+          shortName,
+          ownerName: null,
+          isBot: true,
+          // Hiç sezon yokken oluşturulan kulüp herkesle birlikte ilk sezona girer.
+          ...(last?.season == null ? {} : { joinsSeason }),
+        },
+        strength,
+        startingElevenAbility,
+        playerCount: created.playerCount,
+        joinsSeason,
+      };
+    }),
+  );
 
   registerRoute(app, contract.adminRunMatchday, async ({ user }) => {
     if (!jobs)

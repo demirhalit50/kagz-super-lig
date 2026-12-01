@@ -6,6 +6,7 @@ import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubs, players, tactics, users } from "../db/schema";
+import { clubNameTaken } from "../domain/clubs";
 import { rowToInternal, toPublicPlayer } from "../domain/players";
 import { repairTactic } from "../domain/tactics";
 import { HttpError, notFound } from "../http/errors";
@@ -177,15 +178,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
       }
       if (Object.keys(after).length === 0) throw noChanges();
 
-      // Ad ve kısaltma ligde tekildir (büyük/küçük harf ayrımı olmadan, Türkçe harflerle).
-      const same = (a: string, b: string) =>
-        a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
-      const taken = all.some(
-        (c) =>
-          c.id !== row.id &&
-          ((changes.name !== undefined && same(c.name, changes.name)) ||
-            (changes.shortName !== undefined && same(c.shortName, changes.shortName))),
-      );
+      const taken = clubNameTaken(all, changes, row.id);
       if (taken) {
         throw new HttpError(409, "club_name_taken", "Bu ad ya da kısaltma başka bir kulüpte");
       }

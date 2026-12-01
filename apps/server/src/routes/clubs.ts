@@ -11,6 +11,7 @@ import { tacticLock } from "../domain/tactic-lock";
 import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { joinsSeasonOf } from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
@@ -26,6 +27,9 @@ export const clubColumns = {
   stadiumName: clubs.stadiumName,
 };
 
+const withJoinsSeason = (club: Club, joinsSeason: number | undefined): Club =>
+  joinsSeason === undefined ? club : { ...club, joinsSeason };
+
 export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.listClubs, async () => {
     const rows: Club[] = await db
@@ -33,7 +37,9 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .from(clubs)
       .leftJoin(users, eq(users.id, clubs.ownerUserId))
       .orderBy(asc(clubs.name));
-    return rows;
+    // Sezon ortasında oluşturulan kulüp (bot) lige sonraki sezon katılır.
+    const joins = await joinsSeasonOf(db);
+    return rows.map((club) => withJoinsSeason(club, joins(club.id)));
   });
 
   registerRoute(app, contract.getClub, async ({ params }) => {
@@ -43,6 +49,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .leftJoin(users, eq(users.id, clubs.ownerUserId))
       .where(eq(clubs.id, params.clubId));
     if (!club) throw notFound("Kulüp");
+    const joins = await joinsSeasonOf(db);
     const width = await getSetting(db, "potential.placeholderRangeWidth");
     const rows = await db
       .select()
@@ -50,7 +57,10 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(and(eq(players.clubId, club.id), eq(players.squad, "first")));
     const order = (p: (typeof rows)[number]) => POSITIONS.indexOf(p.position);
     rows.sort((a, b) => order(a) - order(b) || (a.shirtNumber ?? 99) - (b.shirtNumber ?? 99));
-    return { club, players: rows.map((r) => toPublicPlayer(rowToInternal(r), width)) };
+    return {
+      club: withJoinsSeason(club, joins(club.id)),
+      players: rows.map((r) => toPublicPlayer(rowToInternal(r), width)),
+    };
   });
 
   /** Taktik yalnızca kulübün sahibine açıktır (rakip maçtan önce göremez). */
