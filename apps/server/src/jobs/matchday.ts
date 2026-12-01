@@ -4,6 +4,8 @@ import { and, asc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm
 import type { Db } from "../db/client";
 import { clubs, fixtures, matchEvents, matchInputs, matches, players, tactics } from "../db/schema";
 import { verifySeed } from "../domain/commit-reveal";
+import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
+import { dayForm } from "../domain/day-form";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
@@ -31,7 +33,17 @@ const EVENT_BATCH = 500;
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
-async function loadTeam(db: Db, clubId: string): Promise<EngineTeam> {
+/**
+ * Takımın maç girdisi. Her oyuncuya o maçtaki günün formu (maçın seed'inden, domain/day-form.ts)
+ * ve maç saatindeki giriş kondisyonu (domain/condition.ts) yazılır; ikisi de girdiyle birlikte
+ * dondurulur ve taahhüt edilir.
+ */
+async function loadTeam(
+  db: Db,
+  clubId: string,
+  fixture: Pick<FixtureRow, "seed" | "scheduledAt">,
+  recovery: RecoveryRules,
+): Promise<EngineTeam> {
   const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
   if (!club) throw new Error(`Kulüp yok: ${clubId}`);
   // Maç kadrosu: sakat ve cezalı olmayan A takım oyuncuları; 11 çıkmıyorsa PAF'tan tamamlanır
@@ -41,12 +53,26 @@ async function loadTeam(db: Db, clubId: string): Promise<EngineTeam> {
     .from(players)
     .where(eq(players.clubId, clubId))
     .orderBy(asc(players.shirtNumber), asc(players.id));
-  const squad = matchSquad(rows).map(rowToInternal);
+  const chosen = matchSquad(rows);
+  const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
   return {
     meta: { id: club.id, name: club.name },
-    players: squad.map(toEnginePlayer),
+    players: chosen.map((row, i) => ({
+      ...toEnginePlayer(squad[i]!),
+      form: dayForm(fixture.seed, row.id),
+      condition: entryCondition(
+        {
+          condition: row.condition,
+          conditionAt: row.conditionAt,
+          age: row.age,
+          stamina: row.attributes.physical.stamina,
+        },
+        fixture.scheduledAt,
+        recovery,
+      ),
+    })),
     tactic: resolveMatchTactic(saved?.tactic, squad),
   };
 }
@@ -69,11 +95,12 @@ async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
  */
 async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // jsonb'ye yazılıp okunacak: özet de aynı (JSON'dan geçmiş) değer üzerinden hesaplanır.
+  const recovery = await recoveryRules(tx);
   const input = JSON.parse(
     JSON.stringify({
       config: await engineConfig(tx),
-      home: await loadTeam(tx, fixture.homeClubId),
-      away: await loadTeam(tx, fixture.awayClubId),
+      home: await loadTeam(tx, fixture.homeClubId, fixture, recovery),
+      away: await loadTeam(tx, fixture.awayClubId, fixture, recovery),
     }),
   ) as MatchInput;
   await tx.insert(matchInputs).values({ fixtureId: fixture.id, input });
@@ -171,6 +198,21 @@ async function recordAvailability(
         })
         .where(eq(players.id, p.id));
     }
+  }
+}
+
+/**
+ * Oynayan oyuncuların maçı bıraktıkları andaki kondisyonu kaydedilir; sonraki maça giriş
+ * kondisyonu bundan toparlanarak hesaplanır. Oynamayanlar dinlenmeye devam eder (dokunulmaz).
+ */
+async function recordCondition(
+  tx: Db,
+  finalCondition: { home: Record<string, number>; away: Record<string, number> },
+  at: Date,
+): Promise<void> {
+  const entries = [...Object.entries(finalCondition.home), ...Object.entries(finalCondition.away)];
+  for (const [playerId, condition] of entries) {
+    await tx.update(players).set({ condition, conditionAt: at }).where(eq(players.id, playerId));
   }
 }
 
@@ -288,6 +330,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           );
         }
         await recordAvailability(tx, fixture, input, result);
+        await recordCondition(tx, result.finalCondition, now);
         // Reveal: durum "played" olunca API seed'i ve girdiyi gösterir.
         await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, id));
         return `${result.score.home}-${result.score.away}`;

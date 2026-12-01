@@ -65,7 +65,7 @@ docs/        Tasarım, yol haritası, mimari, katkı rehberi
 | `TEST_DATABASE_URL=… pnpm --filter @kagz/server test` | Sunucu testleri gerçek veritabanında (Postgres gerekli; `.env`'de de verilebilir)   |
 | `pnpm --filter @kagz/engine sim --matches 10000`      | Toplu maç simülasyonu ve denge raporu                                               |
 | `pnpm --filter @kagz/engine test`                     | Yalnızca motor testleri                                                             |
-| `pnpm --filter @kagz/engine verify <paket.json>`      | Oynanmış maçı doğrular: özetler + yeniden oynatma (`/api/matches/:id/verification`) |
+| `pnpm --filter @kagz/engine verify <paket.json>`      | Oynanmış maçı doğrular: özetler, formlar, yeniden oynatma (`…/verification` paketi) |
 | `pnpm db:generate`                                    | Şema değişince yeni migration üretir                                                |
 | `pnpm --filter @kagz/server totp:reset <e-posta>`     | Adminin iki faktörlü doğrulamasını sıfırlar (telefon kaybı); işlem kaydına yazılır  |
 | `pnpm db:migrate`                                     | Migration'ları uygular                                                              |

@@ -84,7 +84,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.8.0";
+export const ENGINE_VERSION = "0.8.1";
 
 export interface MatchResult {
   meta: {
@@ -103,6 +103,8 @@ export interface MatchResult {
   /** Oyuncu puanları (1–10) ve maçın oyuncusu (GAME_DESIGN › Maç sonu raporu). */
   ratings: MatchRatings;
   playerOfTheMatchId: string | null;
+  /** Oynayan her oyuncunun maçı bıraktığı andaki kondisyonu (oyuncu id'si → 0–100). */
+  finalCondition: { home: Record<string, number>; away: Record<string, number> };
   /** Maçta sakatlananlar ve kaç maç oynayamayacakları (sunucu kadro dışı bırakır). */
   injuries: { side: Side; playerId: string; minute: number; matches: number }[];
 }

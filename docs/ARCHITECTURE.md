@@ -128,6 +128,8 @@ Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 
 2. **Simülasyon:** Maç günü işi maçı bu seed ile oynatır.
 3. **Reveal:** Maç `played` olunca `seed` API'de görünür. Herkes `sha256(seed) === seed_hash` kontrolünü yapıp, `engine_input` ve `seed` ile `simulateMatch`'i çalıştırarak aynı sonucu alabilir.
 
+4. **Günün formu:** Her oyuncunun o maçtaki formu aynı seed'den türetilir (`sha256("kagz-day-form:v1\n" + seed + "\n" + playerId)` özetinin ilk 32 biti → olasılık tablosu; shared `condition.ts`). Sahibi formu maçtan önce görür ama seed'i öğrenemez; maçtan sonra doğrulama aracı bütün formları yeniden hesaplar. Form ve maça giriş kondisyonu kilit anında girdiye yazılır ve `input_hash` ile taahhüt edilir.
+
 ## Denge değerleri ve denetim kaydı
 
 - `settings` tablosu: `key` (metin) → `value` (jsonb). Kod önce tabloya bakar, yoksa `apps/server/src/settings/defaults.ts` içindeki varsayılanı kullanır.

@@ -150,6 +150,12 @@ export const players = pgTable(
     suspendedMatches: integer("suspended_matches").notNull().default(0),
     /** Bu sezon ceza sınırına doğru biriken sarı kart (sezon başında sıfırlanır). */
     yellowCards: integer("yellow_cards").notNull().default(0),
+    /**
+     * Son maçını bıraktığı andaki kondisyon (0–100) ve o an. Maça giriş kondisyonu bundan,
+     * geçen süreye göre toparlanarak hesaplanır (domain/condition.ts). Hiç oynamadıysa 100 / null.
+     */
+    condition: real("condition").notNull().default(100),
+    conditionAt: timestamp("condition_at", { withTimezone: true }),
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
     createdAt: createdAt(),

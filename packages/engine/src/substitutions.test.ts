@@ -181,3 +181,40 @@ describe("senaryo taktikleri", () => {
     expect(executed).toBeGreaterThan(0);
   });
 });
+
+describe("maç sonu kondisyonu", () => {
+  it("oynayan her oyuncu için yazılır; oynamayan yedek için yazılmaz", () => {
+    const results = play(A, B, "final-condition", 40);
+    let subbed = 0;
+    for (const r of results) {
+      for (const side of ["home", "away"] as const) {
+        const team = side === "home" ? A : B;
+        const final = r.finalCondition[side];
+        const starters = r.lineups[side].map((p) => p.playerId);
+        // İlk 11'in hepsi oynadı: değeri var, 0–100 arasında ve maç yorar (100'ün altında).
+        for (const id of starters) {
+          expect(final[id]).toBeGreaterThanOrEqual(0);
+          expect(final[id]).toBeLessThan(100);
+        }
+        // Yazılanlar: ilk 11 + oyuna giren yedekler; kadro dışından kimse yok.
+        const squad = new Set(team.players.map((p) => p.id));
+        const extra = Object.keys(final).filter((id) => !starters.includes(id));
+        expect(extra.every((id) => squad.has(id) && team.tactic.bench.includes(id))).toBe(true);
+        const subs = r.events.filter((e) => e.type === "substitution" && e.side === side).length;
+        expect(extra).toHaveLength(subs);
+        subbed += extra.length;
+      }
+    }
+    expect(subbed).toBeGreaterThan(0);
+  });
+
+  it("son dakika örneğiyle tutarlı: sahada bitiren oyuncunun değeri son kondisyon örneğidir", () => {
+    const r = simulateMatch(A, B, "final-condition-sample", { recordFrames: false });
+    const last = r.condition.at(-1)!;
+    r.lineups.home.forEach((p, slot) => {
+      expect(Math.abs(r.finalCondition.home[p.playerId]! - last.home[slot]!)).toBeLessThanOrEqual(
+        1,
+      );
+    });
+  });
+});

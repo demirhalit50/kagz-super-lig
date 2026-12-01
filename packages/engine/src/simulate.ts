@@ -4,7 +4,7 @@ import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./c
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
-import { buildTeam, refreshTeam, setMatchLevel, type TeamState } from "./team";
+import { buildTeam, finalCondition, refreshTeam, setMatchLevel, type TeamState } from "./team";
 import {
   DEFAULT_ENGINE_CONFIG,
   ENGINE_VERSION,
@@ -142,6 +142,7 @@ export function simulateMatch(
     events,
     frames,
     condition: c.condition,
+    finalCondition: { home: finalCondition(teams.home), away: finalCondition(teams.away) },
     ratings: awards.ratings,
     playerOfTheMatchId: awards.playerOfTheMatchId,
     injuries: c.injuries,
