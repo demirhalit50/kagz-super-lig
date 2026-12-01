@@ -100,6 +100,12 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
   return { state, time, result, startedMs };
 }
 
+/** Canlı iddia için: maçın evresi ve şu anki maç saniyesi (ortak saatle). */
+export function liveNow(fixtureId: string, now = Date.now()) {
+  const { state, time } = snapshot(fixtureId, "spectator", now);
+  return { phase: state.phase, matchSeconds: time.matchSeconds };
+}
+
 function notify(fixtureId: string) {
   for (const l of room(fixtureId).listeners) l();
 }

@@ -15,6 +15,7 @@ import {
   usePlaceCoupon,
   useWallet,
 } from "@/hooks/queries";
+import { LiveBettingPanel } from "@/features/betting/LiveBetting";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -29,7 +30,7 @@ export function BettingPage() {
   const clubs = useClubs();
   const fixtures = useFixtures();
   const place = usePlaceCoupon();
-  const [tab, setTab] = useState<"board" | "coupons">("board");
+  const [tab, setTab] = useState<"board" | "live" | "coupons">("board");
   const [picks, setPicks] = useState<SlipPick[]>([]);
   const [placed, setPlaced] = useState(false);
 
@@ -94,6 +95,7 @@ export function BettingPage() {
             {(
               [
                 ["board", "Maçlar"],
+                ["live", "Canlı"],
                 ["coupons", "Kuponlarım"],
               ] as const
             ).map(([k, label]) => (
@@ -112,7 +114,9 @@ export function BettingPage() {
             ))}
           </div>
 
-          {tab === "board" ? (
+          {tab === "live" ? (
+            <LiveBettingPanel />
+          ) : tab === "board" ? (
             <>
               {board.data.fixtures.length === 0 && (
                 <p className="text-sm text-muted">Şu an kuponu açık maç yok.</p>

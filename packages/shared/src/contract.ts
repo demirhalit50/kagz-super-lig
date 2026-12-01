@@ -61,6 +61,12 @@ import {
   TrollEffectsSchema,
   TrollShopSchema,
 } from "./trolls";
+import {
+  LiveBetSchema,
+  LiveBetsSchema,
+  LiveBoardSchema,
+  PlaceLiveBetBodySchema,
+} from "./live-betting";
 import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
@@ -526,6 +532,31 @@ export const contract = {
     path: "/betting/coupons",
     body: PlaceCouponBodySchema,
     response: CouponSchema,
+    access: "user",
+  }),
+  /** Canlı iddia bülteni: canlı maçlar, anlık oranlar (birkaç saniyede bir değişir). */
+  getLiveBoard: endpoint({
+    method: "GET",
+    path: "/betting/live",
+    response: LiveBoardSchema,
+    access: "user",
+  }),
+  /** Canlı bahislerim (yeniden eskiye). */
+  listLiveBets: endpoint({
+    method: "GET",
+    path: "/betting/live/bets",
+    response: LiveBetsSchema,
+    access: "user",
+  }),
+  /**
+   * Canlı bahis (tekli): jeton düşer, oran sabitlenir. 409 `betting_closed`, `odds_changed`,
+   * `insufficient_balance`, `own_match_restricted`; 400 `invalid_bet`.
+   */
+  placeLiveBet: endpoint({
+    method: "POST",
+    path: "/betting/live/bets",
+    body: PlaceLiveBetBodySchema,
+    response: LiveBetSchema,
     access: "user",
   }),
   /** Kara market kozmetik vitrini (katalog shared `COSMETICS`, fiyatlar kurallarda). */

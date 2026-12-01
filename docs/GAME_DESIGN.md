@@ -394,7 +394,13 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
   - **Yazar:** Trol sürerken kimin yaptığı gizlidir; trol bitince açıklanır (anonim değilse).
   - **Savunma:** Kalkan (800 jeton) 48 saat boyunca hiç trol yapılamaz. Ayna (1200 jeton) 72 saat içinde gelen ilk trolü yapana döndürür, yapanın adı hemen açıklanır (anonim olsa da), ayna tükenir; trolün jetonu yanar. Yapanın kulübünde aynı türden bir trol varsa dönen trol onun yerini alır.
   - **Admin** etkin trolleri (anonimler dahil) yapanıyla görür ve trolü kaldırabilir; kaldırma işlem kaydına düşer, yalan haberse haber de silinir.
-- **Canlı iddia** (en son parça): Maç sırasında, normal oranların yaklaşık %60'ıyla.
+- **Canlı iddia (Halit kararı, 2026-12-01):** Maç oynanırken, iddia sayfasının "Canlı" sekmesinden ya da canlı maç ekranındaki düğmeden oynanır.
+  - **Pazarlar:** maç sonucu (1-X-2), sıradaki gol (ev sahibi / deplasman / gol yok) ve 2,5 alt/üst. Sonucu artık belli olan seçenek listelenmez.
+  - **Tekli bahis:** kupon ve banko yoktur; her bahis tek seçim, 10–500 jeton (`betting.minStake` / `maxStake`).
+  - **Oranlar:** o anki skora ve kalan süreye göre hesaplanır, maç öncesi orana göre düşüktür (yaklaşık %60, `betting.liveOddsFactor`). Dakikada bir değişir; bahis oynandığı andaki oranla sabitlenir. Oran o arada düştüyse bahis alınmaz, yeni oran gösterilir.
+  - **Kapanış:** 80. dakikadan sonra canlı iddia kapanır (`betting.liveCloseMinute`).
+  - **Kendi maçı:** yalnızca kendi takımının galibiyeti ve sıradaki golü kendi takımının atması oynanabilir; beraberlik, "gol yok" ve alt/üst oynanamaz.
+  - **Değerlendirme:** normal süre sayılır. "Sıradaki gol" bahis anından sonraki ilk gole bakar; maç biter de gol olmazsa "gol yok" kazanır. Ertelenen maçın bahsi iade edilir.
 
 **Kulüp müzesi (Halit kararı, 2026-12-01):** Bütün lig üyeleri her kulübün müzesine bakabilir.
 
