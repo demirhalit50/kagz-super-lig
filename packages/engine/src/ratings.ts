@@ -1,0 +1,213 @@
+import type { MatchEvent, MatchLineups, MatchRatings, Score, Side } from "@kagz/shared";
+import { MODEL } from "./model";
+
+/**
+ * Maç sonu çıktıları (GAME_DESIGN › Maç sonu raporu): asistler, oyuncu puanları ve maçın oyuncusu.
+ * Maç bittikten sonra olay listesinden hesaplanır; maçın sonucunu etkilemez. Oyuncular yalnızca
+ * olaylarda adı geçtiği için ayırt edilir; kimliğe göre ayrıcalık yoktur.
+ */
+
+const DEFENDERS = new Set(["CB", "LB", "RB"]);
+const DELIVERIES = new Set(["pass", "longBall", "cross"]);
+/** Atak sırasında yazılan ama topa sahipliği değiştirmeyen olaylar. */
+const NEUTRAL = new Set(["substitution", "tacticChange", "injury", "yellowCard", "redCard"]);
+/** Atağı kesen olaylar: santra, devre arası, faul (duran top, penaltı). */
+const BREAKS = new Set(["kickoff", "halfTime", "foul", "penalty", "freeKick"]);
+
+const other = (s: Side): Side => (s === "home" ? "away" : "home");
+
+/**
+ * `index`teki olaydan geriye doğru, aynı atakta `playerId`ye topu veren son takım arkadaşının
+ * pas / uzun top / orta olayı. Rakibin topa dokunduğu ya da oyunun durduğu yerde durur.
+ */
+function deliveryTo(events: readonly MatchEvent[], index: number, side: Side, playerId: string) {
+  for (let j = index - 1; j >= 0; j--) {
+    const e = events[j]!;
+    if (BREAKS.has(e.type)) return null;
+    if (e.side && e.side !== side && !NEUTRAL.has(e.type)) return null;
+    if (
+      DELIVERIES.has(e.type) &&
+      e.side === side &&
+      e.targetPlayerId === playerId &&
+      e.playerId !== playerId
+    ) {
+      return e;
+    }
+  }
+  return null;
+}
+
+/** Gol (seq) → asist yapan oyuncu. Kendi kalesine golde ve penaltıda asist yoktur. */
+export function findAssists(events: readonly MatchEvent[]): Map<number, string> {
+  const out = new Map<number, string>();
+  events.forEach((g, k) => {
+    if (g.type !== "goal" || !g.side || !g.playerId) return;
+    if (events[k - 1]?.type === "ownGoal") return;
+    const d = deliveryTo(events, k, g.side, g.playerId);
+    if (d?.playerId) out.set(g.seq, d.playerId);
+  });
+  return out;
+}
+
+interface Participation {
+  side: Side;
+  position: string;
+  start: number;
+  end: number;
+  /** Çıktıdaki sıra: ilk 11, sonra oyuna girenler. */
+  order: number;
+}
+
+/** Kim, hangi mevkide, kaçıncı dakikadan kaçıncı dakikaya oynadı. */
+function participation(events: readonly MatchEvent[], lineups: MatchLineups) {
+  const map = new Map<string, Participation>();
+  let order = 0;
+  for (const side of ["home", "away"] as const) {
+    for (const p of lineups[side]) {
+      map.set(p.playerId, { side, position: p.position, start: 0, end: 90, order: order++ });
+    }
+  }
+  for (const e of events) {
+    if (e.type === "substitution" && e.playerId && e.targetPlayerId && e.side) {
+      const out = map.get(e.targetPlayerId);
+      if (out) out.end = e.minute;
+      map.set(e.playerId, {
+        side: e.side,
+        position: out?.position ?? "CM",
+        start: e.minute,
+        end: 90,
+        order: order++,
+      });
+    }
+    if (e.type === "redCard" && e.playerId) {
+      const p = map.get(e.playerId);
+      if (p) p.end = e.minute;
+    }
+  }
+  return map;
+}
+
+export interface MatchAwards {
+  ratings: MatchRatings;
+  playerOfTheMatchId: string | null;
+}
+
+/** Oyuncu puanları (1–10, bir ondalık) ve maçın oyuncusu. */
+export function computeRatings(
+  events: readonly MatchEvent[],
+  lineups: MatchLineups,
+  score: Score,
+): MatchAwards {
+  const R = MODEL.ratings;
+  const played = participation(events, lineups);
+  const points = new Map<string, number>();
+  const goals = new Map<string, number>();
+  const add = (id: string | null | undefined, v: number) => {
+    if (id && played.has(id)) points.set(id, (points.get(id) ?? 0) + v);
+  };
+  const onPitch = (side: Side, minute: number, filter: (p: Participation) => boolean) =>
+    [...played.entries()]
+      .filter(([, p]) => p.side === side && p.start <= minute && minute <= p.end && filter(p))
+      .map(([id]) => id);
+
+  const assists = findAssists(events);
+  events.forEach((e, k) => {
+    switch (e.type) {
+      case "pass":
+      case "longBall":
+        add(e.playerId, e.targetPlayerId ? R.passCompleted : R.passFailed);
+        break;
+      case "cross":
+        if (e.targetPlayerId) add(e.playerId, R.cross);
+        break;
+      case "dribble":
+        add(e.playerId, R.dribble);
+        break;
+      case "tackle":
+      case "interception":
+      case "block":
+        add(e.playerId, R.defensiveAction);
+        break;
+      case "save":
+        add(e.playerId, R.save);
+        break;
+      case "shot": {
+        // İsabetli şut (kurtarılan) ve şutu hazırlayan pas.
+        if (events[k + 1]?.type === "save") add(e.playerId, R.shotOnTarget);
+        if (!e.side || !e.playerId) break;
+        const d = deliveryTo(events, k, e.side, e.playerId);
+        const scored = events.slice(k + 1, k + 3).some((x) => x.type === "goal");
+        if (d && !scored) add(d.playerId, R.keyPass);
+        break;
+      }
+      case "goal": {
+        if (!e.side) break;
+        const own = events[k - 1]?.type === "ownGoal";
+        if (!own && e.playerId) {
+          const penalty = events.slice(Math.max(0, k - 3), k).some((x) => x.type === "penalty");
+          add(e.playerId, penalty ? R.penaltyGoal : R.goal);
+          goals.set(e.playerId, (goals.get(e.playerId) ?? 0) + 1);
+          add(assists.get(e.seq), R.assist);
+        }
+        const conceding = other(e.side);
+        for (const id of onPitch(conceding, e.minute, (p) => p.position === "GK")) {
+          add(id, R.concededKeeper);
+        }
+        for (const id of onPitch(conceding, e.minute, (p) => DEFENDERS.has(p.position))) {
+          add(id, R.concededDefender);
+        }
+        break;
+      }
+      case "ownGoal":
+        add(e.playerId, R.ownGoal);
+        break;
+      case "keeperError":
+        add(e.playerId, R.keeperError);
+        break;
+      case "foul": {
+        // Faulden sonra (kart ve sakatlık olaylarını atlayarak) penaltı geliyorsa: penaltıya sebep.
+        const next = events.slice(k + 1).find((x) => !NEUTRAL.has(x.type));
+        if (next?.type === "penalty") add(e.playerId, R.penaltyConceded);
+        break;
+      }
+      case "yellowCard":
+        add(e.playerId, R.yellow);
+        break;
+      case "redCard":
+        add(e.playerId, R.red);
+        break;
+    }
+  });
+
+  for (const [id, p] of played) {
+    const own = score[p.side];
+    const opp = score[other(p.side)];
+    if (own > opp) add(id, R.win);
+    else if (own < opp) add(id, R.loss);
+    if (opp === 0 && p.end - p.start >= R.cleanSheetMinutes) {
+      if (p.position === "GK") add(id, R.cleanSheetKeeper);
+      else if (DEFENDERS.has(p.position)) add(id, R.cleanSheetDefender);
+    }
+  }
+
+  const ratings: MatchRatings = { home: [], away: [] };
+  const rated: { id: string; side: Side; rating: number; order: number }[] = [];
+  for (const [id, p] of [...played.entries()].sort((a, b) => a[1].order - b[1].order)) {
+    if (p.end - p.start < R.minMinutes) continue;
+    const value = Math.min(10, Math.max(1, R.base + (points.get(id) ?? 0)));
+    const rating = Math.round(value * 10) / 10;
+    ratings[p.side].push({ playerId: id, rating });
+    rated.push({ id, side: p.side, rating, order: p.order });
+  }
+
+  // Maçın oyuncusu: en yüksek puan; eşitlikte kazanan takım, sonra çok gol, sonra kadro sırası.
+  const winner = score.home > score.away ? "home" : score.home < score.away ? "away" : null;
+  rated.sort(
+    (a, b) =>
+      b.rating - a.rating ||
+      Number(b.side === winner) - Number(a.side === winner) ||
+      (goals.get(b.id) ?? 0) - (goals.get(a.id) ?? 0) ||
+      a.order - b.order,
+  );
+  return { ratings, playerOfTheMatchId: rated[0]?.id ?? null };
+}

@@ -2,6 +2,7 @@ import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@
 import { kickoff, manageSubstitutions, step } from "./actions";
 import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
 import { createPositionSampler } from "./positions";
+import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
 import { buildTeam, refreshTeam, type TeamState } from "./team";
 import {
@@ -73,7 +74,7 @@ export function simulateMatch(
     for (let i = 0; i <= count; i++) frames.push(sampler(i * cfg.frameIntervalSeconds));
   }
 
-  const events: MatchEvent[] = c.pending.map((e, seq) => ({
+  const raw: MatchEvent[] = c.pending.map((e, seq) => ({
     seq,
     t: Math.round(e.t * 10) / 10,
     minute: Math.min(90, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
@@ -83,8 +84,14 @@ export function simulateMatch(
     targetPlayerId: e.targetPlayerId,
     zone: e.zone,
     xg: e.xg,
+    ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
     snapshot: sampler(e.t),
   }));
+  // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).
+  const assists = findAssists(raw);
+  const events = raw.map((e) =>
+    e.type === "goal" && assists.has(e.seq) ? { ...e, targetPlayerId: assists.get(e.seq)! } : e,
+  );
 
   const lineup = (team: TeamState): LineupEntry[] =>
     team.starters.map((p, slot) => ({
@@ -103,6 +110,13 @@ export function simulateMatch(
       position: p.position,
     }));
 
+  const lineups = {
+    home: lineup(teams.home),
+    away: lineup(teams.away),
+    bench: { home: bench(teams.home), away: bench(teams.away) },
+  };
+  const awards = computeRatings(events, lineups, c.score);
+
   return {
     meta: {
       home: homeInput.meta ?? null,
@@ -112,14 +126,12 @@ export function simulateMatch(
     },
     score: c.score,
     stats,
-    lineups: {
-      home: lineup(teams.home),
-      away: lineup(teams.away),
-      bench: { home: bench(teams.home), away: bench(teams.away) },
-    },
+    lineups,
     events,
     frames,
     condition: c.condition,
+    ratings: awards.ratings,
+    playerOfTheMatchId: awards.playerOfTheMatchId,
     injuries: c.injuries,
   };
 }

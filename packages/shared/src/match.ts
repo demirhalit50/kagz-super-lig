@@ -86,12 +86,20 @@ export const MatchEventSchema = z
     /** Olayı yapan takım (devre arası gibi olaylarda null). */
     side: SideSchema.nullable(),
     playerId: IdSchema.nullable(),
-    /** Pasın alıcısı, müdahale edilen oyuncu vb. */
+    /**
+     * Pasın alıcısı, müdahale edilen oyuncu vb. Gol olayında asist yapan oyuncu (yoksa null);
+     * oyuncu değişikliğinde çıkan oyuncu.
+     */
     targetPlayerId: IdSchema.nullable(),
     /** 3×3 bölge: 0–8, ev sahibinin hücum yönüne göre (0 = ev sahibi sol-geri). */
     zone: z.number().int().min(0).max(8).nullable(),
     /** Şutlarda beklenen gol değeri. */
     xg: z.number().min(0).max(1).nullable(),
+    /**
+     * Gol zorluk puanı (0–100; yalnızca gol olaylarında, kendi kalesine gol hariç). Haftanın golü
+     * adaylarını belirler (GAME_DESIGN). İsteğe bağlı: eski maçlarda yok.
+     */
+    difficulty: z.number().int().min(0).max(100).optional(),
     /** Olay anındaki top ve 22 oyuncunun konumu. */
     snapshot: PositionFrameSchema,
   })

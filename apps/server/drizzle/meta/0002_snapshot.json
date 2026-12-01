@@ -79,12 +79,8 @@
           "name": "auctions_player_id_players_id_fk",
           "tableFrom": "auctions",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -92,12 +88,8 @@
           "name": "auctions_coach_id_coaches_id_fk",
           "tableFrom": "auctions",
           "tableTo": "coaches",
-          "columnsFrom": [
-            "coach_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["coach_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -105,12 +97,8 @@
           "name": "auctions_seller_club_id_clubs_id_fk",
           "tableFrom": "auctions",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "seller_club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -264,12 +252,8 @@
           "name": "bids_auction_id_auctions_id_fk",
           "tableFrom": "bids",
           "tableTo": "auctions",
-          "columnsFrom": [
-            "auction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auction_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -277,12 +261,8 @@
           "name": "bids_club_id_clubs_id_fk",
           "tableFrom": "bids",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -369,12 +349,8 @@
           "name": "budget_transactions_club_id_clubs_id_fk",
           "tableFrom": "budget_transactions",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -460,12 +436,8 @@
           "name": "clubs_owner_user_id_users_id_fk",
           "tableFrom": "clubs",
           "tableTo": "users",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -475,16 +447,12 @@
         "clubs_name_unique": {
           "name": "clubs_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         },
         "clubs_owner_user_id_unique": {
           "name": "clubs_owner_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "owner_user_id"
-          ]
+          "columns": ["owner_user_id"]
         }
       },
       "policies": {},
@@ -553,12 +521,8 @@
           "name": "coaches_club_id_clubs_id_fk",
           "tableFrom": "coaches",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -613,12 +577,8 @@
           "name": "facilities_club_id_clubs_id_fk",
           "tableFrom": "facilities",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -626,10 +586,7 @@
       "compositePrimaryKeys": {
         "facilities_club_id_type_pk": {
           "name": "facilities_club_id_type_pk",
-          "columns": [
-            "club_id",
-            "type"
-          ]
+          "columns": ["club_id", "type"]
         }
       },
       "uniqueConstraints": {},
@@ -761,12 +718,8 @@
           "name": "fixtures_home_club_id_clubs_id_fk",
           "tableFrom": "fixtures",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "home_club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["home_club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -774,12 +727,8 @@
           "name": "fixtures_away_club_id_clubs_id_fk",
           "tableFrom": "fixtures",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "away_club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["away_club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -895,12 +844,8 @@
           "name": "match_events_fixture_id_fixtures_id_fk",
           "tableFrom": "match_events",
           "tableTo": "fixtures",
-          "columnsFrom": [
-            "fixture_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["fixture_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -983,12 +928,8 @@
           "name": "matches_fixture_id_fixtures_id_fk",
           "tableFrom": "matches",
           "tableTo": "fixtures",
-          "columnsFrom": [
-            "fixture_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["fixture_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1054,12 +995,8 @@
           "name": "news_club_id_clubs_id_fk",
           "tableFrom": "news",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1067,12 +1004,8 @@
           "name": "news_player_id_players_id_fk",
           "tableFrom": "news",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1165,12 +1098,8 @@
           "name": "player_history_player_id_players_id_fk",
           "tableFrom": "player_history",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1318,12 +1247,8 @@
           "name": "players_club_id_clubs_id_fk",
           "tableFrom": "players",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1386,12 +1311,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1438,12 +1359,8 @@
           "name": "settings_updated_by_users_id_fk",
           "tableFrom": "settings",
           "tableTo": "users",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1484,12 +1401,8 @@
           "name": "tactics_club_id_clubs_id_fk",
           "tableFrom": "tactics",
           "tableTo": "clubs",
-          "columnsFrom": [
-            "club_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["club_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1558,9 +1471,7 @@
         "users_email_unique": {
           "name": "users_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},
@@ -1572,65 +1483,37 @@
     "public.aging_profile": {
       "name": "aging_profile",
       "schema": "public",
-      "values": [
-        "early",
-        "normal",
-        "late"
-      ]
+      "values": ["early", "normal", "late"]
     },
     "public.auction_status": {
       "name": "auction_status",
       "schema": "public",
-      "values": [
-        "scheduled",
-        "open",
-        "closed",
-        "cancelled"
-      ]
+      "values": ["scheduled", "open", "closed", "cancelled"]
     },
     "public.facility_type": {
       "name": "facility_type",
       "schema": "public",
-      "values": [
-        "stadium",
-        "academy"
-      ]
+      "values": ["stadium", "academy"]
     },
     "public.fixture_status": {
       "name": "fixture_status",
       "schema": "public",
-      "values": [
-        "scheduled",
-        "locked",
-        "played",
-        "postponed"
-      ]
+      "values": ["scheduled", "locked", "played", "postponed"]
     },
     "public.personality": {
       "name": "personality",
       "schema": "public",
-      "values": [
-        "ambitious",
-        "lazy",
-        "professional",
-        "mediaDarling"
-      ]
+      "values": ["ambitious", "lazy", "professional", "mediaDarling"]
     },
     "public.squad_type": {
       "name": "squad_type",
       "schema": "public",
-      "values": [
-        "first",
-        "paf"
-      ]
+      "values": ["first", "paf"]
     },
     "public.user_role": {
       "name": "user_role",
       "schema": "public",
-      "values": [
-        "player",
-        "admin"
-      ]
+      "values": ["player", "admin"]
     }
   },
   "schemas": {},

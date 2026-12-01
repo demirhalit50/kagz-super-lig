@@ -3,6 +3,7 @@ import type {
   ConditionSample,
   MatchEvent,
   MatchLineups,
+  MatchRatings,
   MatchStats,
   Position,
   PositionFrame,
@@ -83,7 +84,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.5.0";
+export const ENGINE_VERSION = "0.6.0";
 
 export interface MatchResult {
   meta: {
@@ -99,6 +100,9 @@ export interface MatchResult {
   frames: PositionFrame[];
   /** Dakika başına (0…90) 11+11 oyuncunun kondisyonu, yuva sırasında (`MatchReplay.condition`). */
   condition: ConditionSample[];
+  /** Oyuncu puanları (1–10) ve maçın oyuncusu (GAME_DESIGN › Maç sonu raporu). */
+  ratings: MatchRatings;
+  playerOfTheMatchId: string | null;
   /** Maçta sakatlananlar ve kaç maç oynayamayacakları (sunucu kadro dışı bırakır). */
   injuries: { side: Side; playerId: string; minute: number; matches: number }[];
 }
