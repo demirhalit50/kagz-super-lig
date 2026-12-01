@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NewsCard } from "@/features/news/NewsCard";
-import { useClubs, useFixtures, useMe, useNews } from "@/hooks/queries";
+import { PressConferenceCard } from "@/features/press/PressConferenceCard";
+import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { LoadingList, PageTitle } from "./common";
 
@@ -14,6 +15,7 @@ export function HomePage() {
   const fixtures = useFixtures();
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
   const myClub = me.data?.user?.clubId ? byId.get(me.data.user.clubId) : undefined;
+  const press = usePressConference(myClub?.id);
 
   const all = fixtures.data ?? [];
   const results = all
@@ -39,6 +41,10 @@ export function HomePage() {
             </div>
           </Card>
         </Link>
+      )}
+
+      {myClub && press.data && (
+        <PressConferenceCard clubId={myClub.id} pc={press.data} clubs={clubs.data} />
       )}
 
       {fixtures.isLoading || clubs.isLoading ? (

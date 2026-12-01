@@ -33,6 +33,7 @@ import {
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsPageSchema, NewsQuerySchema } from "./news";
+import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
@@ -222,6 +223,30 @@ export const contract = {
     path: "/clubs/:clubId/next-opponent",
     params: z.object({ clubId: IdSchema }).strict(),
     response: NextOpponentSchema.nullable(),
+    access: "user",
+  }),
+
+  /**
+   * Sıradaki maçın basın toplantısı (3 soru, verilen cevaplar, moral). Yalnızca kulübün sahibi;
+   * aksi 403. Sezonda maç kalmadıysa `null`.
+   */
+  getPressConference: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/press-conference",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: PressConferenceSchema.nullable(),
+    access: "user",
+  }),
+  /**
+   * Bir soruya cevap verir (değiştirilemez). Yalnızca sahibi (aksi 403). 409:
+   * `already_answered`, `press_closed`, `stale_fixture`; 404 `not_found`.
+   */
+  answerPressQuestion: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/press-conference/answers",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AnswerPressBodySchema,
+    response: PressConferenceSchema,
     access: "user",
   }),
 

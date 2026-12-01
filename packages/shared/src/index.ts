@@ -23,3 +23,4 @@ export * from "./facility";
 export * from "./news";
 export * from "./ai-commentary";
 export * from "./commentator";
+export * from "./press";
