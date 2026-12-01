@@ -166,24 +166,30 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
         expect(p.yellowCards).toBe(expected.countedYellows.includes(p.id) ? 1 : 0);
       }
     }
-    // Test gerçekten kart görmüş olmalı (maç başı ~3,5 sarı).
-    expect(cards).toBeGreaterThan(3);
+    // Test gerçekten kart görmüş olmalı (maç başı ~3,5 sarı; 4 maçta hiç kart çıkmaması ~10⁻⁶).
+    expect(cards).toBeGreaterThan(0);
   }, 120_000);
 
   it("sarı kart sınırı: dördüncü sarıda 1 maç ceza ve sayaç sıfırlanır", async () => {
     expect(addYellow(3, RULES)).toEqual({ yellowCards: 0, ban: 1 });
-    // Herkes sınırın bir altında: bu maçta sarı gören herkes cezalı olur.
-    await db.update(players).set({ yellowCards: 3 });
-    const id = await addFixture(db, A.id, B.id, -5, "scheduled", 1, "sari-siniri");
-    await runMatchday(db);
-    const packet = MatchVerificationSchema.parse(
-      (await app.inject({ method: "GET", url: `/api/matches/${id}/verification` })).json(),
-    );
-    const replay = simulateMatch(packet.input.home, packet.input.away, packet.seed, {
-      ...packet.input.config,
-      recordFrames: false,
-    });
-    const expected = matchAftermath(replay.events, replay.injuries, RULES);
+    // Maç, oyuncu kimliklerine (günün formu, eşit MY'de dizilim) de bağlıdır; kimlikler her
+    // koşuda farklı olduğundan sabit seed aynı maçı vermez. Sarı kartlı bir maç çıkana kadar oynanır
+    // (kartsız maç ~%3).
+    let expected = matchAftermath([], [], RULES);
+    for (let round = 1; round <= 10 && expected.countedYellows.length === 0; round++) {
+      // Herkes sınırın bir altında: bu maçta sarı gören herkes cezalı olur.
+      await db.update(players).set({ yellowCards: 3, suspendedMatches: 0, injuredMatches: 0 });
+      const id = await addFixture(db, A.id, B.id, -5, "scheduled", round, `sari-siniri-${round}`);
+      await runMatchday(db);
+      const packet = MatchVerificationSchema.parse(
+        (await app.inject({ method: "GET", url: `/api/matches/${id}/verification` })).json(),
+      );
+      const replay = simulateMatch(packet.input.home, packet.input.away, packet.seed, {
+        ...packet.input.config,
+        recordFrames: false,
+      });
+      expected = matchAftermath(replay.events, replay.injuries, RULES);
+    }
     expect(expected.countedYellows.length).toBeGreaterThan(0);
     for (const playerId of expected.countedYellows) {
       const s = await state(playerId);
