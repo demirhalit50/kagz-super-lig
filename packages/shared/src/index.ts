@@ -25,3 +25,4 @@ export * from "./ai-commentary";
 export * from "./commentator";
 export * from "./press";
 export * from "./derby";
+export * from "./cup";

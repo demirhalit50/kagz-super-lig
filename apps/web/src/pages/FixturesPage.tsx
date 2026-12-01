@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
+import { CupView } from "@/features/cup/CupView";
 import { StandingsTable } from "@/features/league/StandingsTable";
 import { useClubs, useFixtures, useMe, useStandings } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
@@ -11,21 +12,23 @@ import { FixtureRow } from "./HomePage";
 const VIEWS = [
   { key: "fixtures", label: "Fikstür" },
   { key: "table", label: "Puan tablosu" },
+  { key: "cup", label: "Kupa" },
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 
-/** Fikstür ve puan tablosu. Seçili görünüm adres çubuğunda (`?view=table`) tutulur. */
+/** Fikstür, puan tablosu ve kupa. Seçili görünüm adres çubuğunda (`?view=table|cup`) tutulur. */
 export function FixturesPage() {
   const [params, setParams] = useSearchParams();
-  const view: View = params.get("view") === "table" ? "table" : "fixtures";
+  const raw = params.get("view");
+  const view: View = raw === "table" || raw === "cup" ? raw : "fixtures";
 
   return (
     <div>
-      <PageTitle>{view === "table" ? "Puan tablosu" : "Fikstür"}</PageTitle>
+      <PageTitle>{VIEWS.find((v) => v.key === view)!.label}</PageTitle>
       <div
         role="tablist"
         aria-label="Lig"
-        className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+        className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-surface p-1"
       >
         {VIEWS.map((v) => (
           <button
@@ -33,7 +36,9 @@ export function FixturesPage() {
             type="button"
             role="tab"
             aria-selected={view === v.key}
-            onClick={() => setParams(v.key === "table" ? { view: "table" } : {}, { replace: true })}
+            onClick={() =>
+              setParams(v.key === "fixtures" ? {} : { view: v.key }, { replace: true })
+            }
             className={cn(
               "min-h-11 rounded-md text-sm font-medium",
               view === v.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
@@ -43,7 +48,7 @@ export function FixturesPage() {
           </button>
         ))}
       </div>
-      {view === "table" ? <StandingsView /> : <FixturesView />}
+      {view === "table" ? <StandingsView /> : view === "cup" ? <CupView /> : <FixturesView />}
     </div>
   );
 }

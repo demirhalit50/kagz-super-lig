@@ -153,6 +153,11 @@ export const FIXTURE_STATUSES = ["scheduled", "locked", "live", "played", "postp
 export const FixtureStatusSchema = z.enum(FIXTURE_STATUSES);
 export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
 
+/** Maçın ait olduğu yarışma (GAME_DESIGN › Lig kupası). */
+export const COMPETITIONS = ["league", "cup"] as const;
+export const CompetitionSchema = z.enum(COMPETITIONS);
+export type Competition = z.infer<typeof CompetitionSchema>;
+
 export const FixtureSchema = z
   .object({
     id: IdSchema,
@@ -165,6 +170,11 @@ export const FixtureSchema = z
     /** Commit: seed'in sha256 özeti. Maçtan önce herkese açık. */
     seedHash: z.string(),
     score: ScoreSchema.nullable(),
+    /**
+     * Yoksa "league". Kupa maçında `round` kupa turunun sırasıdır (1–4); ayrıntı `getCup` ucunda.
+     * Faz 7'de eklendi, isteğe bağlı (geriye uyumlu).
+     */
+    competition: CompetitionSchema.optional(),
   })
   .strict();
 export type Fixture = z.infer<typeof FixtureSchema>;

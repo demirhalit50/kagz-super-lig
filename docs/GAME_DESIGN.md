@@ -39,6 +39,17 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki m
 
 Lig 20–25 kullanıcıya çıkarsa iki lig ve düşme-çıkma eklenir. 12 kişi için tek lig yeterli. Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak: zayıf takımların sürpriz yapma şansı burada daha yüksek.
 
+**Lig kupası (Halit kararı, 2026-12-01):**
+
+- **Katılım:** Ligdeki tüm takımlar 1. turdan başlar. 12 takımda 1. turda 6 maç oynanır; 6 galip ve en iyi 2 kaybeden ("şanslı kaybeden") çeyrek finale çıkar. Sonra yarı final ve final.
+- **Şanslı kaybeden sırası:** Önce penaltılarla elenenler, sonra en az farkla kaybedenler, sonra en çok gol atanlar, sonra ligde daha altta olanlar.
+- **Kura ve saha:** Her turun kurası, fikstür gibi doğrulanabilir seed'le önceki tur bitince çekilir. Ligde daha altta olan takım iç sahada oynar. Final tarafsız sahada oynanır (ev sahibi avantajı yok).
+- **Takvim:** Lig maç günlerinden ayrı, ligin 4., 9., 14. ve 19. haftasından sonraki Perşembe 21:00.
+- **Beraberlik:** 2×15 dakika uzatma; yine eşitse penaltı atışları (atanın bitiriciliği ve kalecinin özellikleri etkiler).
+- **Kupa ateşi:** Ligde en az 4 sıra aşağıda olan takım o maçta tüm özelliklere +0,5 alır.
+- **Ödül:** Tur geçen kulübe 0,5 mn, finalde kaybedene 1 mn, şampiyona 2 mn.
+- Kupa maçları lig puan tablosunu etkilemez. Sayılar `settings`'tedir.
+
 ## Oyuncu modeli
 
 Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen üç gizli değeri vardır. Şansın büyük kısmı bu üç değerde devreye girer, sonrası kullanıcının kararlarına bağlıdır.

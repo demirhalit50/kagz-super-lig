@@ -194,7 +194,7 @@ export const useUpdateCommentator = () =>
     [["admin", "commentator"]],
   );
 
-const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"], ["rivalries"]] as const;
+const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"], ["rivalries"], ["cup"]] as const;
 
 export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
 
@@ -287,6 +287,10 @@ export function useUpgradeFacility(clubId: string | undefined) {
     },
   });
 }
+
+/** Lig kupası (turlar, eşleşmeler, kural sayıları). */
+export const useCup = () =>
+  useQuery({ queryKey: ["cup"], queryFn: () => api.getCup({ query: {} }) });
 
 /** Kulüpler arası gerginlik ve derbiler (lig geneli). */
 export const useRivalries = () =>
