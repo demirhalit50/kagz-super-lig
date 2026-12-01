@@ -9,7 +9,8 @@ import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { getSetting } from "../settings/service";
 
-const clubColumns = {
+/** `Club` yanıtının sütunları (sahip adı `users` ile birleştirilerek gelir). */
+export const clubColumns = {
   id: clubs.id,
   name: clubs.name,
   shortName: clubs.shortName,
