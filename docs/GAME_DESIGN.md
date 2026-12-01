@@ -249,7 +249,16 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 | ▼ Kötü      | %20      | −0,5                         |
 | ▼▼ Çok kötü | %5       | −1                           |
 
-- **Maçlar arası moral şimdilik yok.** Galibiyet serisinden beslenen moral kazananı daha çok kazandırır (kartopu). Basın toplantısıyla (Sosyal özellikler) birlikte yeniden düşünülecek.
+- **Maçlar arası moral yok.** Galibiyet serisinden beslenen moral kazananı daha çok kazandırır (kartopu). Tek moral kaynağı basın toplantısıdır ve etkisi yalnızca o maç içindir.
+- **Basın toplantısı (Halit kararı, 2026-12-01):** Her lig maçından önce kulübe 3 soru gelir. Her soruya sakin, sert ya da trol bir hazır cevap seçilir; cevaplar taktik kilidine kadar verilebilir ve değiştirilemez. Cevaplanmayan soru 0 sayılır.
+
+| Cevap | Puan                       |
+| ----- | -------------------------- |
+| Sakin | 0                          |
+| Sert  | %70 ihtimalle +1, yoksa −1 |
+| Trol  | %50 ihtimalle +1, yoksa −1 |
+
+3 cevabın toplamı +2 ya da üstüyse **moral yüksek** (o maçta tüm oyunculara tüm özelliklerde +0,25), −2 ya da altıysa **moral düşük** (−0,25), arasıysa etkisiz. Etki bir sonraki maça taşınmaz. Moral yalnızca kulübün sahibine görünür; spiker cevapları haberleştirir ama puanı yazmaz. Sayılar `settings`'tedir.
 
 **Nadir olaylar:** Şans, sık ve küçük sapmalar yerine seyrek ama büyük etkili anlarla da gelir. Bu olaylar oyuncunun özelliklerine bağlıdır, tamamen kör şans değildir.
 

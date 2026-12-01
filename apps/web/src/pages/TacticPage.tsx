@@ -12,6 +12,7 @@ import {
 import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
+import { PressSummary } from "@/features/press/PressConferenceCard";
 import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
 import { toStatusMap } from "@/features/squad/PlayerStatus";
 import {
@@ -19,6 +20,7 @@ import {
   useClubs,
   useMe,
   useNextOpponent,
+  usePressConference,
   useSaveTactic,
   useSquadCondition,
   useTactic,
@@ -103,6 +105,7 @@ function TacticEditor({
   const save = useSaveTactic(clubId);
   const status = toStatusMap(useSquadCondition(clubId).data?.players);
   const next = useNextOpponent(clubId);
+  const press = usePressConference(clubId);
   const clubs = useClubs();
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
@@ -128,6 +131,7 @@ function TacticEditor({
       )}
 
       {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
+      {press.data && <PressSummary pc={press.data} />}
 
       <div
         role="tablist"

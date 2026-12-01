@@ -6,6 +6,7 @@ import type {
   CommentatorSettings,
   FacilityKind,
   NewsKind,
+  PressTone,
   TrainingFocus,
 } from "@kagz/shared";
 
@@ -284,6 +285,27 @@ export function useUpgradeFacility(clubId: string | undefined) {
       qc.setQueryData(["facilities", clubId], data);
       void qc.invalidateQueries({ queryKey: ["finance"] });
       void qc.invalidateQueries({ queryKey: AUCTION_KEY });
+    },
+  });
+}
+
+/** Sıradaki maçın basın toplantısı (yalnızca kendi kulübü). */
+export const usePressConference = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["press", clubId],
+    queryFn: () => api.getPressConference({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Basın toplantısında bir soruya cevap (değiştirilemez); spiker haberi akışa düşer. */
+export function useAnswerPress(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { fixtureId: string; questionId: string; tone: PressTone }) =>
+      api.answerPressQuestion({ params: { clubId: clubId! }, body: v }),
+    onSuccess: (data) => {
+      qc.setQueryData(["press", clubId], data);
+      void qc.invalidateQueries({ queryKey: ["news"] });
     },
   });
 }

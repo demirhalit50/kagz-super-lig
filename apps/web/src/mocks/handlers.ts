@@ -39,6 +39,7 @@ import {
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
+import { answerPress, pressConference, resetPress } from "./press";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -78,11 +79,23 @@ function defaultSettings(): Setting[] {
     ),
     d("league.matchdayCron", "0 21 * * 2,5", "Maç günü zamanlaması (cron)"),
     d("league.tacticLockMinutes", 60, "Taktik maçtan kaç dakika önce kilitlenir"),
+    d("press.harshSuccessChance", 0.7, "Basın toplantısında sert cevabın +1 getirme olasılığı"),
+    d("press.trollSuccessChance", 0.5, "Basın toplantısında trol cevabın +1 getirme olasılığı"),
+    d("press.moraleThreshold", 2, "Moralin değişmesi için gereken toplam puan (±)"),
+    d("press.moraleEffect", 0.25, "Moral yüksek/düşükken o maçta tüm özelliklere etkisi"),
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
   ];
 }
 const settings: Setting[] = defaultSettings();
+const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
+const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const pressRules = () => ({
+  harshSuccessChance: numSetting("press.harshSuccessChance"),
+  trollSuccessChance: numSetting("press.trollSuccessChance"),
+  threshold: numSetting("press.moraleThreshold"),
+  effect: numSetting("press.moraleEffect"),
+});
 
 /** Mock hesaplar (e-posta → kullanıcı + şifre). Davetle açılan hesaplar buraya eklenir. */
 const accounts = new Map<string, { user: User; password: string }>();
@@ -212,6 +225,7 @@ export function resetMockSession() {
   resetAuction();
   resetFacilities();
   resetCommentator();
+  resetPress();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -496,6 +510,22 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi maçının rakibini görebilirsin");
     }
     return nextOpponent(params.clubId!, (id) => tactics.get(id));
+  }),
+  handle(contract.getPressConference, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Basın toplantısını yalnızca kulübün sahibi görür");
+    }
+    return pressConference(params.clubId!, pressRules(), lockMinutes());
+  }),
+  handle(contract.answerPressQuestion, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübün adına konuşabilirsin");
+    }
+    const parsed = contract.answerPressQuestion.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz cevap");
+    const r = answerPress(params.clubId!, parsed.data, pressRules(), lockMinutes());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return pressConference(params.clubId!, pressRules(), lockMinutes())!;
   }),
   handle(contract.getTactic, ({ params }) => {
     // Sunucudaki gibi: taktik yalnızca kulübün sahibine görünür (rakibin ilk 11'i gizli).
