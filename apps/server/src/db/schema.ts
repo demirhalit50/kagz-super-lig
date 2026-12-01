@@ -13,6 +13,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -154,7 +155,19 @@ export const tactics = pgTable("tactics", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// --- Fikstür ve maçlar ---
+// --- Sezon, fikstür ve maçlar ---
+
+export const seasons = pgTable("seasons", {
+  season: integer("season").primaryKey(),
+  /** Sezonun başlangıç günü (YYYY-MM-DD, lig saat diliminde). */
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  /**
+   * Fikstür kurasının tohumu: açık verilerden türetilir, herkes yeniden hesaplayabilir
+   * (domain/fixture-draw.ts). Kura sırası puan tablosunda son eşitlik ölçütüdür.
+   */
+  drawSeed: text("draw_seed").notNull(),
+  createdAt: createdAt(),
+});
 
 export const fixtures = pgTable(
   "fixtures",

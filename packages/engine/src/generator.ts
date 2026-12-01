@@ -211,7 +211,9 @@ const BALANCE_FORMATION = "4-4-2" as const;
  * Bir kadronun ilk 11 gücü: otomatik dizilimdeki oyuncuların ortalama MY'si, mevkisi dışında
  * oynayanlar için uygunluk cezası düşülerek. Maçı ilk 11 oynadığı için denge bununla ölçülür.
  */
-export function startingElevenStrength(squad: readonly GeneratedPlayer[]): number {
+export function startingElevenStrength(
+  squad: readonly Pick<GeneratedPlayer, "position" | "currentAbility">[],
+): number {
   const tactic = autoPickTactic(
     squad.map((p, i) => ({
       id: String(i),
@@ -227,6 +229,30 @@ export function startingElevenStrength(squad: readonly GeneratedPlayer[]): numbe
     sum += p.currentAbility - positionPenalty(p.position, slots[entry.slot]!.position);
   }
   return sum / tactic.lineup.length;
+}
+
+/**
+ * İlk 11 ortalaması hedef güce (MY) en yakın kadro: üreticinin potansiyel ortalaması ikili aramayla
+ * ayarlanır (bot takımlar; GAME_DESIGN › Bot takımlar). Aynı seed her zaman aynı kadroyu verir.
+ */
+export function squadOfStrength(
+  seed: string,
+  target: number,
+  config: Partial<GeneratorConfig> = {},
+): GeneratedPlayer[] {
+  let lo = 15;
+  let hi = 110;
+  let best: { squad: GeneratedPlayer[]; gap: number } | null = null;
+  for (let i = 0; i < 14; i++) {
+    const mean = (lo + hi) / 2;
+    const squad = generateSquad(new Rng(seed), { ...config, potentialMean: mean });
+    const strength = startingElevenStrength(squad);
+    const gap = Math.abs(strength - target);
+    if (!best || gap < best.gap) best = { squad, gap };
+    if (strength < target) lo = mean;
+    else hi = mean;
+  }
+  return best!.squad;
 }
 
 const averageAbility = (squad: readonly GeneratedPlayer[]) =>

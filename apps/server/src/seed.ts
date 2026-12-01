@@ -6,15 +6,15 @@
  */
 import { parseArgs } from "node:util";
 import { Rng, generateBalancedSquads } from "@kagz/engine";
-import { generateDoubleRoundRobin } from "@kagz/shared";
 import { sql } from "drizzle-orm";
 import { writeAudit } from "./audit/audit";
 import { hashPassword } from "./auth/password";
 import { loadConfig } from "./config";
 import { createDb } from "./db/client";
-import { clubs, facilities, fixtures, players, users } from "./db/schema";
-import { generateMatchSeed, hashSeed } from "./domain/commit-reveal";
+import { clubs, facilities, players, users } from "./db/schema";
+import { squadRows } from "./domain/players";
 import { runMatchday } from "./jobs/matchday";
+import { startSeason } from "./league/service";
 import { getSetting } from "./settings/service";
 
 const { values } = parseArgs({
@@ -40,21 +40,8 @@ const CLUBS = [
   { name: "Van Gölü Kedileri", short: "VAN", primary: "#ECF0F1", secondary: "#2C3E50" },
 ];
 
-/** Bir sonraki Salı 21:00 (İstanbul, UTC+3) → 18:00 UTC. */
-function firstMatchday(from = new Date()): Date {
-  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(), 18));
-  const daysUntilTuesday = (2 - d.getUTCDay() + 7) % 7 || 7;
-  d.setUTCDate(d.getUTCDate() + daysUntilTuesday);
-  return d;
-}
-
-/** Hafta r: tek haftalar Salı, çift haftalar Cuma. TODO(design): haftada 2 mi 3 mü? */
-function roundDate(start: Date, round: number): Date {
-  const week = Math.floor((round - 1) / 2);
-  const d = new Date(start);
-  d.setUTCDate(d.getUTCDate() + week * 7 + (round % 2 === 0 ? 3 : 0));
-  return d;
-}
+/** Yarının tarihi (YYYY-MM-DD): sezon yarından sonraki ilk maç gününde başlar. */
+const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
 const config = loadConfig();
 const { db, close } = createDb(config.DATABASE_URL);
@@ -69,7 +56,7 @@ try {
   } else {
     if (values.reset) {
       // audit_log append-only olduğu için silinmez.
-      await db.execute(sql`truncate table match_events, matches, fixtures, tactics, bids, auctions,
+      await db.execute(sql`truncate table match_events, matches, fixtures, seasons, tactics, bids, auctions,
         budget_transactions, facilities, news, player_history, players, coaches, clubs, sessions,
         settings, users restart identity cascade`);
       console.log("Mevcut oyun verisi silindi.");
@@ -105,24 +92,9 @@ try {
       potentialSd: await getSetting(db, "generator.potentialSd"),
     };
     const squads = generateBalancedSquads(new Rng(values.seed!), clubRows.length, generatorConfig);
-    await db.insert(players).values(
-      squads.flatMap((squad, ci) =>
-        squad.map((p, i) => ({
-          clubId: clubRows[ci]!.id,
-          firstName: p.firstName,
-          lastName: p.lastName,
-          age: p.age,
-          position: p.position,
-          shirtNumber: i + 1,
-          attributes: p.attributes,
-          currentAbility: p.currentAbility,
-          personality: p.personality,
-          potential: p.potential,
-          growthRate: p.growthRate,
-          agingProfile: p.agingProfile,
-        })),
-      ),
-    );
+    await db
+      .insert(players)
+      .values(squads.flatMap((squad, ci) => squadRows(clubRows[ci]!.id, squad)));
 
     await db.insert(facilities).values(
       clubRows.flatMap((c) => [
@@ -131,31 +103,17 @@ try {
       ]),
     );
 
-    const start = firstMatchday();
-    const pairings = generateDoubleRoundRobin(clubRows.map((c) => c.id));
-    await db.insert(fixtures).values(
-      pairings.map((p) => {
-        const seed = generateMatchSeed();
-        return {
-          season: 1,
-          round: p.round,
-          homeClubId: p.home,
-          awayClubId: p.away,
-          scheduledAt: roundDate(start, p.round),
-          seed,
-          seedHash: hashSeed(seed),
-        };
-      }),
-    );
-
     await writeAudit(db, {
       actor: null,
       action: "seed",
-      after: { clubs: clubRows.length, players: squads.flat().length, fixtures: pairings.length },
+      after: { clubs: clubRows.length, players: squads.flat().length },
     });
 
+    // Fikstür: doğrulanabilir kura, maç günleri `league.matchdayCron`'dan (eksik takım varsa bot).
+    const season = await startSeason(db, { startsOn: tomorrow(), actor: null });
+
     console.log(
-      `Seed tamam: ${clubRows.length} kulüp, ${squads.flat().length} oyuncu, ${pairings.length} maç.`,
+      `Seed tamam: ${clubRows.length} kulüp, ${squads.flat().length} oyuncu, ${season.fixtureCount} maç.`,
     );
     console.log(`Admin: ${config.SEED_ADMIN_EMAIL} (şifre .env içindeki SEED_ADMIN_PASSWORD)`);
   }

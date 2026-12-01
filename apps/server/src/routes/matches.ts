@@ -5,12 +5,16 @@ import type { AppDeps } from "../app";
 import { fixtures, matchEvents, matches } from "../db/schema";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { currentSeason } from "../league/service";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 type MatchRow = typeof matches.$inferSelect;
 
 /** Fikstür satırı → API. Seed burada YOKTUR (yalnızca hash'i). */
-function toFixture(f: FixtureRow, m: Pick<MatchRow, "homeScore" | "awayScore"> | null): Fixture {
+export function toFixture(
+  f: FixtureRow,
+  m: Pick<MatchRow, "homeScore" | "awayScore"> | null,
+): Fixture {
   return {
     id: f.id,
     season: f.season,
@@ -26,7 +30,8 @@ function toFixture(f: FixtureRow, m: Pick<MatchRow, "homeScore" | "awayScore"> |
 
 export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.listFixtures, async ({ query }) => {
-    const filters: SQL[] = [];
+    // Varsayılan: içinde bulunulan sezon (eski sezonların maçları karışmasın).
+    const filters: SQL[] = [eq(fixtures.season, query.season ?? (await currentSeason(db)))];
     if (query.round) filters.push(eq(fixtures.round, query.round));
     if (query.clubId) {
       filters.push(
@@ -41,7 +46,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       })
       .from(fixtures)
       .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-      .where(filters.length ? and(...filters) : undefined)
+      .where(and(...filters))
       .orderBy(asc(fixtures.round), asc(fixtures.scheduledAt));
     return rows.map((r) =>
       toFixture(

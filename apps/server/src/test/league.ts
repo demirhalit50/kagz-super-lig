@@ -35,13 +35,15 @@ export interface TestClub {
 
 /**
  * Test ligi: her kulübün bir sahibi (kullanıcı), 20 A takım oyuncusu ve 1 PAF oyuncusu var.
- * Fikstür eklenmez (testler `addFixture` ile kendi maçlarını kurar).
+ * Fikstür eklenmez (testler `addFixture` ya da `startSeason` ile kendi maçlarını kurar).
+ * Sonradan kulüp eklemek için `first` ile numaralandırma kaydırılır.
  */
-export async function seedTestLeague(db: Db, count = 2): Promise<TestClub[]> {
+export async function seedTestLeague(db: Db, count = 2, first = 0): Promise<TestClub[]> {
   const passwordHash = await hashPassword(TEST_PASSWORD);
-  const squads = generateBalancedSquads(new Rng("server-test"), count);
+  const squads = generateBalancedSquads(new Rng(`server-test:${first}`), count);
   const out: TestClub[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let k = 0; k < count; k++) {
+    const i = first + k;
     const email = `sahip${i + 1}@test.local`;
     const [user] = await db
       .insert(users)
@@ -59,7 +61,7 @@ export async function seedTestLeague(db: Db, count = 2): Promise<TestClub[]> {
         isBot: false,
       })
       .returning({ id: clubs.id });
-    const squad = squads[i]!;
+    const squad = squads[k]!;
     const rows = await db
       .insert(players)
       .values(

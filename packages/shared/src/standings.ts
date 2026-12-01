@@ -4,7 +4,7 @@ import type { Fixture } from "./match";
 
 /**
  * Puan tablosu. Kurallar (GAME_DESIGN > Lig yapısı): galibiyet 3, beraberlik 1 puan.
- * Puan eşitliğinde sırasıyla averaj, atılan gol, ikili maçlar.
+ * Puan eşitliğinde sırasıyla averaj, atılan gol, ikili maçlar, sezonun kura sırası.
  * Hesap burada tek yerde durur; sunucu ve web mock'u aynı fonksiyonu kullanır.
  */
 
@@ -103,10 +103,45 @@ const primary = (a: Tally, b: Tally) =>
   b.goalsFor - a.goalsFor;
 
 /**
- * Oynanmış maçlardan puan tablosu. Puan, averaj ve atılan golde eşit kalan takımlar kendi
- * aralarındaki maçlardan kurulan mini tabloya göre (puan, averaj, atılan gol) sıralanır.
- * Hâlâ eşitlerse sıra kulüp id'sine göre sabitlenir (yalnızca deterministik olsun diye).
- * TODO(design): ikili maçlar da eşitse ne olacağı GAME_DESIGN'da tanımlı değil.
+ * Puan, averaj ve atılan golde eşit kalan takımları ikili maçlarla ayırır: aralarındaki maçlardan
+ * bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo yalnızca bir kısmını ayırırsa,
+ * hâlâ eşit kalanlara yalnızca kendi aralarındaki maçlarla yeniden bakılır. Hiç ayrışmayan grup
+ * `rank` sırasıyla (sezonun kura sırası) dizilir.
+ */
+function breakTie(
+  group: readonly Tally[],
+  games: readonly Played[],
+  rank: ReadonlyMap<string, number>,
+): Tally[] {
+  if (group.length < 2) return [...group];
+  const ids = new Set(group.map((g) => g.clubId));
+  const h2h = tally(
+    [...ids],
+    games.filter((g) => ids.has(g.homeClubId) && ids.has(g.awayClubId)),
+  );
+  const mini = (t: Tally) => h2h.get(t.clubId)!;
+  const sorted = [...group].sort((a, b) => primary(mini(a), mini(b)));
+  const out: Tally[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i + 1;
+    while (j < sorted.length && primary(mini(sorted[i]!), mini(sorted[j]!)) === 0) j++;
+    const still = sorted.slice(i, j);
+    if (still.length === group.length) {
+      // İkili maçlar hiçbirini ayırmadı: kura sırası.
+      out.push(...still.sort((a, b) => rank.get(a.clubId)! - rank.get(b.clubId)!));
+    } else {
+      out.push(...breakTie(still, games, rank));
+    }
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Oynanmış maçlardan puan tablosu. Sıra: puan, averaj, atılan gol; hâlâ eşit kalanlar ikili
+ * maçlarla ayrılır (`breakTie`). İkili maçlar da eşitse `clubIds` sırası belirler: sunucu burada
+ * sezonun kura sırasını verir (GAME_DESIGN › Lig ve sezon yapısı), böylece son ölçüt kimsenin
+ * değiştiremeyeceği, herkesin doğrulayabileceği bir sıradır.
  */
 export function computeStandings(
   clubIds: readonly string[],
@@ -119,27 +154,14 @@ export function computeStandings(
     (f): f is typeof f & Played => f.status === "played" && f.score !== null,
   );
   const all = tally(clubIds, games);
+  const rank = new Map(clubIds.map((id, i) => [id, i]));
   const sorted = [...all.values()].sort((a, b) => primary(a, b));
 
-  // Eşit grupları ikili maçlarla sırala.
   const out: Tally[] = [];
   for (let i = 0; i < sorted.length;) {
     let j = i + 1;
     while (j < sorted.length && primary(sorted[i]!, sorted[j]!) === 0) j++;
-    const group = sorted.slice(i, j);
-    if (group.length > 1) {
-      const ids = new Set(group.map((g) => g.clubId));
-      const h2h = tally(
-        [...ids],
-        games.filter((g) => ids.has(g.homeClubId) && ids.has(g.awayClubId)),
-      );
-      group.sort(
-        (a, b) =>
-          primary(h2h.get(a.clubId)!, h2h.get(b.clubId)!) ||
-          (a.clubId < b.clubId ? -1 : a.clubId > b.clubId ? 1 : 0),
-      );
-    }
-    out.push(...group);
+    out.push(...breakTie(sorted.slice(i, j), games, rank));
     i = j;
   }
 

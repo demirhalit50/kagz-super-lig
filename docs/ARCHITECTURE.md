@@ -41,7 +41,9 @@ Tüm uçlar `/api` önekiyle sunulur. Geliştirmede Vite `/api` isteklerini sunu
 
 ```
 1. Kullanıcı taktiği kaydeder      PUT /api/clubs/:id/tactic  → tactics tablosu
-2. Fikstür üretilirken              seed = rastgele 32 bayt (hex)
+2. Sezon başlarken (startSeason)   eksik takımlar bot; doğrulanabilir kura → çift devreli fikstür,
+                                    haftalar maç günlerine (league.matchdayCron); seasons.draw_seed (açık)
+                                    her maç için seed = rastgele 32 bayt (hex)
                                     fixtures.seed (gizli), fixtures.seed_hash = sha256(seed) (açık)
 3. Maç günü işi (BullMQ, cron)     o ana kadar oynanmamış maçları bulur
 4. Her maç için                     kadro + taktik → EngineTeam (yalnızca görünen özellikler)
@@ -54,6 +56,8 @@ Tüm uçlar `/api` önekiyle sunulur. Geliştirmede Vite `/api` isteklerini sunu
 ```
 
 `config` (ev sahibi avantajı vb.) `settings` tablosundan okunur ve motora parametre olarak verilir; motor veritabanını bilmez.
+
+**Sezon ve puan tablosu:** `apps/server/src/league/service.ts` › `startSeason` sezonu kurar (önceki sezon bitmiş olmalı). Kura `domain/fixture-draw.ts`'tedir: tohum yalnızca açık verilerden (sezon, kulüp listesi, önceki sezonun açıklanmış maç tohumları) türetilir ve işlem kaydına yazılır. Puan tablosu (`GET /api/standings`) shared'daki `computeStandings` ile hesaplanır; son eşitlik ölçütü sezonun kura sırasıdır. Web mock'u aynı fonksiyonu kullanır.
 
 ## Motorun girdi ve çıktısı
 

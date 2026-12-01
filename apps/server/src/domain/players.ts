@@ -1,4 +1,4 @@
-import type { EnginePlayer } from "@kagz/engine";
+import type { EnginePlayer, GeneratedPlayer } from "@kagz/engine";
 import { PlayerPublicSchema, type PlayerInternal, type PlayerPublic } from "@kagz/shared";
 import type { players } from "../db/schema";
 import { potentialRange } from "./potential";
@@ -58,4 +58,25 @@ export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
     age: p.age,
     attributes: p.attributes,
   };
+}
+
+/** Üretilmiş kadro → `players` tablosu satırları (A takım; forma numarası kadro sırasıyla). */
+export function squadRows(
+  clubId: string,
+  squad: readonly GeneratedPlayer[],
+): (typeof players.$inferInsert)[] {
+  return squad.map((p, i) => ({
+    clubId,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    age: p.age,
+    position: p.position,
+    shirtNumber: i + 1,
+    attributes: p.attributes,
+    currentAbility: p.currentAbility,
+    personality: p.personality,
+    potential: p.potential,
+    growthRate: p.growthRate,
+    agingProfile: p.agingProfile,
+  }));
 }

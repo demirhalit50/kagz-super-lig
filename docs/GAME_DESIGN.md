@@ -35,7 +35,18 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki m
 | A takım kadrosu  | En az 18, en fazla 25 oyuncu                                               |
 | PAF kadrosu      | En fazla 15 oyuncu, 21 yaş ve altı                                         |
 | Puan             | Galibiyet 3, beraberlik 1                                                  |
-| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar                                           |
+| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar, kura sırası                              |
+
+**Eksikleri dolduran botlar (Hamıbıra kararı, 2026-12-01):** Sezon başlarken kulüp sayısı 12'nin (`settings` › `league.teams`) altındaysa eksikler otomatik bot takımla tamamlanır. Kulüp sayısı tekse bir bot daha eklenir: bay haftası olmaz, herkes her hafta oynar. Bu botların ilk 11 gücü, kullanıcı takımlarının ortalamasının 5 MY altındadır (`league.fillBotOffset`): bot dolgu takımıdır, şampiyonluğu belirlememelidir. Herkes botlarla ikişer kez oynadığı için kullanıcılar arasında adildir.
+
+**Fikstür kurası (Hamıbıra kararı, 2026-12-01):** Çift devrede herkes herkesle bir evinde bir deplasmanda oynar; kura yalnızca sırayı belirler. Kura doğrulanabilir ve yeniden çekilemez: tohumu yalnızca herkesin bildiği verilerden türetilir.
+
+- Kura tohumu = sha256(`kagz-fixture-draw:v1|<sezon>|<kulüp id'leri, sıralı>|<önceki sezon özeti>`). Önceki sezon özeti, o sezonun bütün maç tohumlarının (sıralı) sha256'sıdır; maç tohumları maçlar oynandıkça açıklandığı için yeni sezonun kurası son maç oynanmadan bilinemez. İlk sezonda özet yerine `genesis` yazılır.
+- Başlangıç tarihi tohuma girmez (tarihi admin seçer; tarih deneyerek kura seçilemesin).
+- Kura sırası: kulüpler sha256(`<tohum>:<kulüp id>`) değerine göre dizilir; fikstür bu sırayla kurulur. Tohum işlem kaydında yayımlanır, isteyen aynı fikstürü yeniden hesaplar.
+- Haftalar sırayla maç günlerine düşer (`league.matchdayCron`, `league.timezone`).
+
+**Puan eşitliği (Hamıbıra kararı, 2026-12-01):** Sıra puan, averaj, atılan gole göre belirlenir. Hâlâ eşit kalan takımlar ikili maçlarla ayrılır: kendi aralarındaki maçlardan bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo yalnızca bir kısmını ayırırsa, eşit kalanlara yalnızca kendi maçlarıyla yeniden bakılır. İkili maçlar da eşitse sezonun **kura sırası** belirler: kimse değiştiremez, herkes doğrulayabilir (kulüp adı ya da sırası kullanılmaz). Aynı sıra sezon içinde de geçerlidir (kupa kurası gibi kurallar lig sırasını kullanır).
 
 **Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
 

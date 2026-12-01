@@ -1,19 +1,13 @@
 import { contract, type AbilityHistoryPoint } from "@kagz/shared";
-import { desc, eq, max } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import type { Db } from "../db/client";
-import { fixtures, playerHistory, players } from "../db/schema";
+import { playerHistory, players } from "../db/schema";
 import { rowToInternal, toPublicPlayer } from "../domain/players";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { currentSeason } from "../league/service";
 import { getSetting } from "../settings/service";
-
-/** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
-export async function currentSeason(db: Db): Promise<number> {
-  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
-  return row?.season ?? 1;
-}
 
 /**
  * Sezon sezon MY geçmişi (eskiden yeniye): geçmiş sezonların her biri için o sezonun son haftalık
