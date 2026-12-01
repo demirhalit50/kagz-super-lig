@@ -1,0 +1,253 @@
+import type { TacticOptions, TeamInstructions } from "@kagz/shared";
+import { MODEL } from "./model";
+import { applyOdds, scale } from "./modifiers";
+import type { Band, Lane } from "./zones";
+
+/**
+ * Ayrıntılı talimatlar (GAME_DESIGN › Taktik ve maç motoru › Ayrıntılı talimatlar). Saf fonksiyonlar;
+ * her etki `s` (EngineConfig.tacticStrength) ile ölçeklenir ve varsayılan seçenekte **tam olarak 1**
+ * döner: talimat seçmeyen takımın maçı eskisiyle birebir aynı oynanır.
+ *
+ * | Talimat        | Güçlü olduğu durum                               | Bedeli                                      |
+ * | -------------- | ------------------------------------------------ | ------------------------------------------- |
+ * | Hemen ileri    | hücumcu, yüksek hat oynayan rakibe karşı kontra  | aceleyle top kaybı                          |
+ * | Topu tut       | pres yapmayan rakip; kondisyon korunur           | yoğun preste kendi yarısında kayıp, kontra yok |
+ * | Adam adama     | tekniği zayıf rakipten top kazanılır             | iyi çalımcı geçince boşluk; kondisyon       |
+ * | Ofsayt tuzağı  | arkaya atılan topu keser (yüksek hat, iyi pozisyon alma) | bozulursa forvet kaleciyle karşı karşıya |
+ * | Hücum yönü     | rakibin o taraftaki zayıf savunmacısı            | tahmin edilebilir: o koridorda başarı düşer |
+ * | Kısa kurulum   | pres yapmayan rakibe karşı rahat çıkış           | yoğun preste geride top kaybı               |
+ * | Uzun kurulum   | presi atlar, kafası iyi forvet                   | hava topu kaybı                             |
+ * | Sert / dikkatli| sert: daha çok top kazanma                       | sert: faul, kart, penaltı                   |
+ */
+
+const O = MODEL.options;
+const k = (coefficient: number, s: number) => coefficient * s;
+
+/** Motorun kendi varsayılanları (shared `DEFAULT_TACTIC_OPTIONS` ile aynı; test karşılaştırır). */
+export const NO_OPTIONS: TacticOptions = {
+  transition: "balanced",
+  marking: "zone",
+  offsideTrap: false,
+  attackSide: "mixed",
+  buildUp: "mixed",
+  aggression: "normal",
+  // Ek seçenekler, paket 1: motordaki etkileri ayrı görevde (ROADMAP › Faz 3); şimdilik etkisiz.
+  onLoss: "balanced",
+  finalThird: "mixed",
+};
+
+/** Talimatlardaki seçenekler; verilmeyen alan varsayılandır. */
+export function optionsOf(ins: Partial<TeamInstructions>): TacticOptions {
+  return {
+    transition: ins.transition ?? NO_OPTIONS.transition,
+    marking: ins.marking ?? NO_OPTIONS.marking,
+    offsideTrap: ins.offsideTrap ?? NO_OPTIONS.offsideTrap,
+    attackSide: ins.attackSide ?? NO_OPTIONS.attackSide,
+    buildUp: ins.buildUp ?? NO_OPTIONS.buildUp,
+    aggression: ins.aggression ?? NO_OPTIONS.aggression,
+    onLoss: ins.onLoss ?? NO_OPTIONS.onLoss,
+    finalThird: ins.finalThird ?? NO_OPTIONS.finalThird,
+  };
+}
+
+const sign = (plus: boolean, minus: boolean) => (plus ? 1 : minus ? -1 : 0);
+
+// --- Top kazanınca ---
+
+/** Kontraya çıkma oranının çarpanı: hemen ileri artırır, topu tut azaltır. */
+export function transitionCounter(option: TacticOptions["transition"], s: number): number {
+  if (option === "direct") return scale(1, k(O.transitionCounter, s));
+  if (option === "hold") return scale(-1, k(O.holdCounter, s));
+  return 1;
+}
+
+/** Top kazanıldıktan sonraki pencerede ileri pas payına eklenen miktar. */
+export function transitionForward(option: TacticOptions["transition"], s: number): number {
+  if (option === "direct") return k(O.transitionForward, s);
+  if (option === "hold") return -k(O.holdForward, s);
+  return 0;
+}
+
+/**
+ * Pencere içinde pas / uzun top başarı çarpanı.
+ * - Hemen ileri: aceleyle oynanır, başarı düşer.
+ * - Topu tut: güvenli pas; kendi yarısında (bant 0–2) rakip pres düşükse rahat çıkılır, yoğunsa
+ *   top kaybedilir.
+ */
+export function transitionPassOdds(
+  option: TacticOptions["transition"],
+  from: Band,
+  pressing: number,
+  s: number,
+): number {
+  if (option === "direct") return scale(-1, k(O.transitionRush, s));
+  if (option === "hold") {
+    const press = pressing - 3;
+    // Kendi yarısında: pres düşükse rahat çıkılır (holdEase), yoğunsa top kaybedilir (holdPress).
+    const own = from > 2 ? 1 : scale(-press, k(press < 0 ? O.holdEase : O.holdPress, s));
+    return scale(1, k(O.holdCalm, s)) * own;
+  }
+  return 1;
+}
+
+// --- Markaj ---
+
+/**
+ * Adam adama markajda ikili mücadelenin hücumcu lehine oran çarpanı: yakın takip savunana avantaj
+ * verir (`manEdge`); tekniği zayıf oyuncu ezilir, çok iyi olan adamından kurtulur. `skill`: mücadeledeki özellik (top
+ * kontrolü ya da çalım), 1–20.
+ */
+export function manMarkingOdds(option: TacticOptions["marking"], skill: number, s: number): number {
+  if (option !== "man") return 1;
+  return scale(skill - MODEL.pivot.outfield - O.manEdge, k(O.manSkill, s));
+}
+
+/** Adam adama markajda adamını geçen oyuncunun pozisyon kalitesinin artma olasılığı. */
+export function manBeatenChance(option: TacticOptions["marking"], s: number): number {
+  return option === "man" ? Math.min(1, k(O.manBeaten, s)) : 0;
+}
+
+// --- Ofsayt tuzağı ---
+
+/**
+ * Tuzağın kalitesi (oran çarpanı): savunmanın pozisyon alması ve hattın yüksekliğiyle artar.
+ * 1'in üstü tuzağın tuttuğu, altı bozulduğu yöne.
+ */
+export function trapQuality(linePositioning: number, defensiveLine: number, s: number): number {
+  return (
+    scale(linePositioning - MODEL.pivot.outfield, k(O.trapPositioning, s)) *
+    scale(defensiveLine - 3, k(O.trapLine, s))
+  );
+}
+
+/** Arkaya atılan topta forvetin ofsayta düşme olasılığı. */
+export const trapCatchChance = (quality: number): number => applyOdds(O.trapCatch, quality);
+
+/** Tuzak tutmadıysa forvetin savunmanın arkasında tek başına kalma olasılığı. */
+export const trapBeatenChance = (quality: number): number => applyOdds(O.trapBeaten, 1 / quality);
+
+// --- Hücum yönü ---
+
+/** Seçilen hücum yönünün koridoru (0 sol, 1 merkez, 2 sağ); karışıkta null. */
+export function focusLane(option: TacticOptions["attackSide"]): Lane | null {
+  return option === "left" ? 0 : option === "center" ? 1 : option === "right" ? 2 : null;
+}
+
+/** Pasın gideceği koridorun ağırlık çarpanı. */
+export function sideWeight(option: TacticOptions["attackSide"], lane: Lane): number {
+  return focusLane(option) === lane ? O.sideBias : 1;
+}
+
+/**
+ * Atakların yığıldığı koridorda (orta saha ve ilerisi) hücum eden lehine oran çarpanı:
+ * - merkezde tahmin edilebilirlik (savunma hazırdır), kanatta sayısal üstünlük,
+ * - yalnız bırakma: başarı, rakibin o koridordaki savunmacılarının pozisyon almasına
+ *   (`defPositioning`, 1–20) daha duyarlı olur: zayıfsa kazandırır, güçlüyse ataklar tıkanır.
+ */
+export function sideOdds(
+  option: TacticOptions["attackSide"],
+  band: Band,
+  lane: Lane,
+  defPositioning: number,
+  s: number,
+): number {
+  if (band < 2 || focusLane(option) !== lane) return 1;
+  return (
+    (lane === 1 ? scale(-1, k(O.sidePredictableCenter, s)) : scale(1, k(O.sideOverloadWing, s))) *
+    scale(MODEL.pivot.outfield - defPositioning, k(O.sideIsolation, s))
+  );
+}
+
+// --- Oyun kurulumu ---
+
+/**
+ * Uzun kurulumda kendi ceza sahasından atılan uzun top forvetlere gider (bir bant ileri): sonucu
+ * forvetlerin ve rakip stoperlerin hava gücü belirler.
+ */
+export const buildUpLongTarget = (option: TacticOptions["buildUp"], from: Band): boolean =>
+  option === "long" && from === 0;
+
+/** Kaleci ve kendi ceza sahasındaki oyuncunun uzun top ağırlığı çarpanı. */
+export function buildUpLongBall(option: TacticOptions["buildUp"], band: Band): number {
+  if (band > 0) return 1;
+  return option === "short" ? O.buildShort : option === "long" ? O.buildLong : 1;
+}
+
+/**
+ * Kısa kurulumda kendi savunma üçlüsünde (bant 0–1) hücum eden lehine oran çarpanı: rakip pres
+ * dengeden düşükse rahat çıkılır, yoğunsa kaleci ve stoperler hata yapar.
+ */
+export function buildUpOdds(
+  option: TacticOptions["buildUp"],
+  band: Band,
+  pressing: number,
+  s: number,
+): number {
+  return option === "short" && band <= 1 ? scale(-(pressing - 3), k(O.buildPress, s)) : 1;
+}
+
+/**
+ * Uzun kurulumda kendi savunma üçlüsünden (bant 0–1) atılan uzun topun oran çarpanı: uzun top
+ * daha çok kaybedilir ama presi atlar (rakip ne kadar önde basıyorsa arkası o kadar boştur) ve
+ * hava topuna dayanır (`aerialEdge`: hedef bölgede hücumcuların kafa gücü − savunmacılarınki).
+ */
+export function buildUpLongOdds(
+  option: TacticOptions["buildUp"],
+  band: Band,
+  pressing: number,
+  aerialEdge: number,
+  s: number,
+): number {
+  if (option !== "long" || band > 1) return 1;
+  return (
+    scale(-1, k(O.buildLongCost, s)) *
+    scale(pressing - 3, k(O.buildSkip, s)) *
+    scale(aerialEdge, k(O.buildAerial, s))
+  );
+}
+
+// --- Sertlik ---
+
+const hardness = (option: TacticOptions["aggression"]) =>
+  sign(option === "hard", option === "careful");
+
+/** İkili mücadelede savunan lehine oran çarpanı (sert: daha çok top kazanılır). */
+export function aggressionWin(option: TacticOptions["aggression"], s: number): number {
+  return scale(hardness(option), k(O.aggressionWin, s));
+}
+
+/** Kaybedilen ikili mücadelenin faulle bitme oranının çarpanı. */
+export function aggressionFoul(option: TacticOptions["aggression"], s: number): number {
+  return scale(hardness(option), k(O.aggressionFoul, s));
+}
+
+/** Faulün kartla bitme oranının çarpanı. */
+export function aggressionCard(option: TacticOptions["aggression"], s: number): number {
+  return scale(hardness(option), k(O.aggressionCard, s));
+}
+
+// --- Kondisyon ---
+
+/** Seçeneklerin saha oyuncularının kondisyon kaybına etkisi (adam adama yorar, topu tutmak dinlendirir). */
+export function optionsDrain(options: TacticOptions, s: number): number {
+  return (
+    (options.marking === "man" ? 1 + k(O.manDrain, s) : 1) *
+    (options.transition === "hold" ? 1 - k(O.holdRest, s) : 1)
+  );
+}
+
+// --- Yakın markaj ---
+
+/** Markajdaki oyuncunun topu alma ağırlığı çarpanı. */
+export const tightReceive = (s: number): number => Math.max(0, 1 - k(O.tightReceive, s));
+/** Markajdaki oyuncunun pas, çalım ve top kontrolünde hücum eden lehine oran çarpanı. */
+export const tightSuccess = (s: number): number => scale(-1, k(O.tightSuccess, s));
+/** Markajı yapan oyuncunun kondisyon kaybı çarpanı. */
+export const tightDrain = (s: number): number => 1 + k(O.tightDrain, s);
+/** Markajı yapan oyuncunun kendi bölgesindeki savunma ağırlığı çarpanı. */
+export const tightVacate = (s: number): number => Math.max(0, 1 - k(O.tightVacate, s));
+/**
+ * Markajı yapan oyuncunun bıraktığı boşluk: `share` o oyuncunun bölgedeki savunma ağırlığındaki
+ * payıdır (0–1); rakibin o bölgedeki başarı oranı bu kadar artar. Pay 0 iken tam olarak 1.
+ */
+export const tightGap = (share: number, s: number): number => 1 + share * k(O.tightGap, s);

@@ -1,6 +1,6 @@
 {
   "name": "@kagz/engine",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Deterministik, olay tabanlı maç motoru. Çalışma zamanı bağımlılığı yok.",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "sim": "tsx src/cli/sim.ts",
-    "verify": "tsx src/cli/verify.ts"
+    "verify": "tsx src/cli/verify.ts",
+    "tactics": "tsx src/cli/tactics.ts"
   },
   "devDependencies": {
     "@kagz/shared": "workspace:*",

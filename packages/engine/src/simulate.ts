@@ -4,7 +4,14 @@ import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./c
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
-import { buildTeam, finalCondition, refreshTeam, setMatchLevel, type TeamState } from "./team";
+import {
+  buildTeam,
+  finalCondition,
+  refreshTeam,
+  resolveTightMarking,
+  setMatchLevel,
+  type TeamState,
+} from "./team";
 import {
   DEFAULT_ENGINE_CONFIG,
   ENGINE_VERSION,
@@ -36,11 +43,12 @@ export function simulateMatch(
 ): MatchResult {
   const cfg: EngineConfig = { ...DEFAULT_ENGINE_CONFIG, ...configOverrides };
   const teams: Record<Side, TeamState> = {
-    home: buildTeam(homeInput, "home"),
-    away: buildTeam(awayInput, "away"),
+    home: buildTeam(homeInput, "home", cfg.tacticStrength),
+    away: buildTeam(awayInput, "away", cfg.tacticStrength),
   };
   // Her karşılaştırma rakibe göreli: maçın ortalama seviyesi referansa kaydırılır.
   setMatchLevel(teams.home, teams.away);
+  resolveTightMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
   const half = c.end / 2;
 

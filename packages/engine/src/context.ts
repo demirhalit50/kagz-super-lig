@@ -65,6 +65,10 @@ export interface MatchContext {
   lastShot: ShotRecord | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
+  /** Top kazanıldıktan sonra "top kazanınca" talimatının geçerli olduğu kalan aksiyon sayısı. */
+  regainWindow: number;
+  /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
+  inTransition: boolean;
   score: Score;
   stats: MatchStats;
   possessionTime: Record<Side, number>;
@@ -105,6 +109,8 @@ export function createContext(
     possessionDribbles: 0,
     lastShot: null,
     onCounter: false,
+    regainWindow: 0,
+    inTransition: false,
     score: { home: 0, away: 0 },
     stats: {
       possession: { home: 0, away: 0 },
