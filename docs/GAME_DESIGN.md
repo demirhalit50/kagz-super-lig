@@ -337,6 +337,13 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | 3     | Oyuncu    | Kendi oyuncuna: serbest dolaş                                       | Yaratıcı yıldız                              | Takım düzeni bozulur                                       |
 | 3     | Oyuncu    | Rakip oyuncuya: sert gir / pres yap                                 | Kondisyonu ya da soğukkanlılığı zayıf rakip  | Kart; pres yapan yorulur                                   |
 
+**Paket 1 ayrıntıları (Halit kararı, 2026-12-01):**
+
+- **Top kaybedince:** **Dengeli** (varsayılan) / Hemen bas / Yerine dön.
+- **Son bölge:** **Karışık** (varsayılan) / Orta aç / Araya pas / Ceza sahasına gir.
+- Bu iki seçenek de diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
+- **Rakip analizi:** Taktik ekranında sıradaki rakibin **son 3 oynanmış maçı** gösterilir: her maçta rakibin formasyonu, skor ve maçtaki takım talimatları ile ayrıntılı talimatları. Altında kısa bir özet (en sık formasyon, hep aynı kalan talimatlar). Bunlar maçtan sonra doğrulama için zaten açıklanan girdiden gelir; maçtan önceki gizlilik bozulmaz. Yalnızca kulübün sahibi kendi sıradaki rakibinin analizini görür.
+
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.

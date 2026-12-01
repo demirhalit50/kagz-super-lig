@@ -16,12 +16,14 @@ import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { PressSummary } from "@/features/press/PressConferenceCard";
 import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
+import { OpponentAnalysisCard } from "@/features/tactic/OpponentAnalysisCard";
 import { toStatusMap } from "@/features/squad/PlayerStatus";
 import {
   useClub,
   useClubs,
   useMe,
   useNextOpponent,
+  useOpponentAnalysis,
   usePressConference,
   useSaveTactic,
   useSquadCondition,
@@ -107,6 +109,7 @@ function TacticEditor({
   const save = useSaveTactic(clubId);
   const status = toStatusMap(useSquadCondition(clubId).data?.players);
   const next = useNextOpponent(clubId);
+  const analysis = useOpponentAnalysis(clubId);
   const press = usePressConference(clubId);
   const clubs = useClubs();
   const current = save.data?.tactic ?? saved;
@@ -133,6 +136,7 @@ function TacticEditor({
       )}
 
       {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
+      {analysis.isSuccess && <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} />}
       {press.data && <PressSummary pc={press.data} />}
 
       <div

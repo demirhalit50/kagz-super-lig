@@ -78,7 +78,7 @@ import {
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
-import { SavedTacticSchema, TacticSchema } from "./tactic";
+import { OpponentAnalysisSchema, SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
 import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
 import { MatchVerificationSchema } from "./verification";
@@ -267,6 +267,17 @@ export const contract = {
     path: "/clubs/:clubId/next-opponent",
     params: z.object({ clubId: IdSchema }).strict(),
     response: NextOpponentSchema.nullable(),
+    access: "user",
+  }),
+  /**
+   * Rakip analizi: sıradaki rakibin son 3 oynanmış maçında formasyon, skor ve talimatlar
+   * (açıklanmış maç girdisinden). Yalnızca kulübün sahibi; aksi 403. Sıradaki maç yoksa `null`.
+   */
+  getOpponentAnalysis: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/opponent-analysis",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: OpponentAnalysisSchema.nullable(),
     access: "user",
   }),
 

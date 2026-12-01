@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { TacticPage } from "@/pages/TacticPage";
+import { analysisSummary } from "./OpponentAnalysisCard";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -137,5 +138,59 @@ describe("taktik ekranı", () => {
     expect(saved.instructions).not.toHaveProperty("aggression");
     expect(saved.tightMarking).toBe(target);
     expect(saved.scenarios?.winning).toMatchObject({ transition: "hold", offsideTrap: true });
+  });
+
+  it("paket 1: top kaybedince ve son bölge kaydedilir", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    const options = screen.getByRole("region", { name: "Ayrıntılı talimatlar" });
+    fireEvent.click(within(options).getByRole("radio", { name: "Top kaybedince: Hemen bas" }));
+    fireEvent.click(within(options).getByRole("radio", { name: "Son bölge: Araya pas" }));
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    const saved = (await api.getTactic({ params: { clubId: "club-1" } })).tactic!.tactic;
+    expect(saved.instructions).toMatchObject({ onLoss: "press", finalThird: "throughBall" });
+  });
+
+  it("rakip analizi: sıradaki rakibin son maçları ve özet", async () => {
+    renderPage();
+    const card = await screen.findByRole("region", { name: "Rakip analizi" });
+    expect(within(card).getByText(/son \d maç/)).toBeInTheDocument();
+    const analysis = await api.getOpponentAnalysis({ params: { clubId: "club-1" } });
+    expect(analysis!.matches.length).toBeGreaterThan(0);
+    expect(analysis!.matches.length).toBeLessThanOrEqual(3);
+    expect(within(card).getByText(/Son \d maçta \d kez/)).toBeInTheDocument();
+    await expect(api.getOpponentAnalysis({ params: { clubId: "club-2" } })).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+});
+
+describe("rakip analizi özeti", () => {
+  it("en sık formasyonu ve her maçta aynı kalan talimatları bulur", () => {
+    const m = (formation: "4-4-2" | "4-3-3", pressing: number) => ({
+      fixtureId: `f-${formation}-${pressing}`,
+      playedAt: "2026-12-01T18:00:00.000Z",
+      againstClubId: "club-3",
+      home: true,
+      score: { for: 1, against: 0 },
+      formation,
+      instructions: {
+        mentality: 3,
+        pressing,
+        defensiveLine: 5,
+        tempo: 3,
+        width: 3,
+        passingStyle: 3,
+        offsideTrap: true,
+      },
+    });
+    const s = analysisSummary({
+      opponentClubId: "club-2",
+      matches: [m("4-3-3", 5), m("4-3-3", 3), m("4-4-2", 5)],
+    })!;
+    expect(s).toMatchObject({ formation: "4-3-3", formationCount: 2 });
+    expect(s.constant).toEqual(["Savunma hattı: 5/5 (yüksek)", "Ofsayt tuzağı: Açık"]);
   });
 });
