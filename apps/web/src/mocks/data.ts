@@ -164,6 +164,21 @@ export const playersByClub = new Map<string, PlayerPublic[]>(
   clubs.map((club, ci) => [club.id, publicSquad(club.id, squads[ci]!, ci)]),
 );
 
+/**
+ * Mock sakatlık, ceza ve sarı kartlar (gerçeğinde sunucu maç sonuçlarından doldurur). Her kulübün
+ * en yetenekli saha oyuncularından biri sakat, biri cezalı; birkaçında sarı kart birikmiş.
+ */
+for (const [ci, club] of clubs.entries()) {
+  const outfield = (playersByClub.get(club.id) ?? [])
+    .filter((p) => p.position !== "GK")
+    .sort((a, b) => b.currentAbility - a.currentAbility);
+  const [a, b, c, d] = outfield;
+  if (a && ci % 2 === 0) a.injuredMatches = 1 + (ci % 3);
+  if (b && ci % 3 === 0) b.suspendedMatches = 1;
+  if (c) c.yellowCards = 1 + (ci % 3);
+  if (d && ci % 2 === 1) d.yellowCards = 1;
+}
+
 /** Bu sezon ligde (ve kupada) oynayan kulüpler: sonraki sezon katılacak botlar hariç. */
 export const leagueClubIds = () => clubs.filter((c) => !c.joinsSeason).map((c) => c.id);
 

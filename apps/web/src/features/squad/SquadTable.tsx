@@ -1,3 +1,4 @@
+import { AvailabilityTags } from "@/features/squad/Availability";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +76,7 @@ export function SquadTable({
                 fullName(p)
               )}
               <NickTag playerId={p.id} />
+              <AvailabilityTags player={p} className="ml-1" />
             </TableCell>
             <TableCell>
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>

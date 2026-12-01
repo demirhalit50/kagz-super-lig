@@ -1,3 +1,4 @@
+import { isAvailable } from "@/features/squad/Availability";
 import {
   DEFAULT_INSTRUCTIONS,
   MAX_SUBSTITUTIONS,
@@ -75,10 +76,13 @@ export function autoFill(
   rest: LineupDraft["rest"] = { instructions: DEFAULT_INSTRUCTIONS },
 ): LineupDraft {
   const used = new Set<string>();
+  // Sakat ve cezalı oyuncular yalnızca 11 kişi çıkmıyorsa ilk 11'e konur.
+  const fit = players.filter(isAvailable);
+  const candidates = fit.length >= FORMATION_LAYOUTS[formation].length ? fit : players;
   const slots = FORMATION_LAYOUTS[formation].map((slot) => {
     let best: PlayerPublic | null = null;
     let bestScore = -Infinity;
-    for (const p of players) {
+    for (const p of candidates) {
       if (used.has(p.id)) continue;
       const score = p.currentAbility - penalty(p.position, slot.position);
       if (score > bestScore) {

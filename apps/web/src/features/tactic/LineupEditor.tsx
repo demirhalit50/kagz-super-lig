@@ -1,3 +1,4 @@
+import { AvailabilityTags } from "@/features/squad/Availability";
 import {
   CONDITION_WARNING_BELOW,
   FORMATION_LAYOUTS,
@@ -257,6 +258,7 @@ function PlayerRow({
       <span className="min-w-0 flex-1 truncate">
         {player.firstName} {player.lastName}
       </span>
+      <AvailabilityTags player={player} compact />
       {status && <FormMark form={status.form} />}
       {status && (
         <ConditionMeter value={status.condition} className="hidden min-[400px]:inline-flex" />
