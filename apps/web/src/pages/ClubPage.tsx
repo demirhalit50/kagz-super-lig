@@ -1,5 +1,5 @@
 import { ROLE_LABELS, TRAINING_FOCUS_LABELS, YOUTH_MAX_AGE, type PlayerPublic } from "@kagz/shared";
-import { ChevronRight, ClipboardList, Dumbbell, Sprout, Wallet } from "lucide-react";
+import { Building2, ChevronRight, ClipboardList, Dumbbell, Sprout, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -17,6 +17,7 @@ import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
   useClub,
   useClubCoach,
+  useClubFacilities,
   useClubFinance,
   useClubs,
   useMe,
@@ -108,11 +109,13 @@ export function ClubPage() {
               <CoachLink clubId={clubId} />
               <YouthLink clubId={clubId} />
               <FinanceLink clubId={clubId} />
+              <FacilitiesLink clubId={clubId} own />
             </div>
           )}
           {!isOwn && (
-            <div className="mb-4">
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
               <YouthLink clubId={club.data.club.id} />
+              <FacilitiesLink clubId={club.data.club.id} />
             </div>
           )}
 
@@ -290,6 +293,30 @@ function CoachLink({ clubId }: { clubId: string }) {
       <span className="min-w-0 flex-1 truncate">
         Teknik direktör
         {coach.data && <span className="ml-2 font-semibold">{c ? c.lastName : "Yok"}</span>}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Tesislere kısa yol (her kulüpte; seviyeler herkese açık). */
+function FacilitiesLink({ clubId, own = false }: { clubId: string; own?: boolean }) {
+  const f = useClubFacilities(clubId);
+  const building = f.data && (f.data.stadium.construction ?? f.data.academy.construction);
+  return (
+    <Link
+      to={own ? "/facilities" : `/clubs/${clubId}/facilities`}
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Building2 className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        Tesisler
+        {f.data && (
+          <span className="ml-2 font-semibold tabular-nums">
+            Stadyum {f.data.stadium.level} · Altyapı {f.data.academy.level}
+          </span>
+        )}
+        {building && <span className="ml-2 text-xs text-warning">inşaat</span>}
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>

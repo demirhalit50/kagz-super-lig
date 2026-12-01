@@ -18,6 +18,7 @@ import {
   PlaceCoachBidResponseSchema,
 } from "./coach";
 import { IdSchema, OkSchema, UserSchema } from "./common";
+import { ClubFacilitiesSchema, FacilityKindSchema } from "./facility";
 import { ClubFinanceDetailSchema, ClubFinanceSummarySchema } from "./finance";
 import {
   AcceptInviteBodySchema,
@@ -218,6 +219,27 @@ export const contract = {
     path: "/clubs/:clubId/next-opponent",
     params: z.object({ clubId: IdSchema }).strict(),
     response: NextOpponentSchema.nullable(),
+    access: "user",
+  }),
+
+  // --- Tesisler ---
+  /** Stadyum ve altyapı seviyeleri (herkese açık; `available` yalnızca sahibine). */
+  getClubFacilities: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/facilities",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubFacilitiesSchema,
+    access: "user",
+  }),
+  /**
+   * Bir seviye yükseltme başlatır; bedel peşin düşer. Yalnızca sahibi (aksi 403). 409:
+   * `max_level`, `under_construction`, `insufficient_funds`.
+   */
+  upgradeFacility: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/facilities/:kind/upgrade",
+    params: z.object({ clubId: IdSchema, kind: FacilityKindSchema }).strict(),
+    response: ClubFacilitiesSchema,
     access: "user",
   }),
 
