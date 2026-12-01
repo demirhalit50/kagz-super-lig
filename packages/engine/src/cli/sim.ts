@@ -3,6 +3,7 @@
  *
  *   pnpm --filter @kagz/engine sim --matches 10000 [--teams 12] [--seed denge] [--json]
  *   pnpm --filter @kagz/engine sim --archetypes --matches 6000 [--strength 1]   taktik tipleri tablosu
+ *   --subs: oyuncu değişikliği açık (sunucu gerçek maçlarda açar)
  */
 import { parseArgs } from "node:util";
 import type { TeamInstructions } from "@kagz/shared";
@@ -18,6 +19,7 @@ const { values } = parseArgs({
     json: { type: "boolean", default: false },
     archetypes: { type: "boolean", default: false },
     strength: { type: "string", default: "1" },
+    subs: { type: "boolean", default: false },
   },
   allowPositionals: true,
 });
@@ -74,6 +76,7 @@ if (values.archetypes) {
         const r = simulateMatch(team(i), team(j), `${values.seed}:arch:${i}:${j}:${m}`, {
           recordFrames: false,
           tacticStrength,
+          substitutions: values.subs,
         });
         const [hp, ap] =
           r.score.home > r.score.away ? [3, 0] : r.score.home < r.score.away ? [0, 3] : [1, 1];
@@ -139,6 +142,7 @@ for (let i = 0; i < matchCount; i++) {
   const r = simulateMatch(teams[h]!, teams[a]!, `${values.seed}:${i}`, {
     recordFrames: false,
     tacticStrength,
+    substitutions: values.subs,
   });
   const total = r.score.home + r.score.away;
   goals += total;
@@ -197,6 +201,7 @@ const report = {
     ownGoals: perMatch(count("ownGoal").all),
     keeperErrors: perMatch(count("keeperError").all),
     injuries: perMatch(count("injury").all),
+    substitutions: perMatch(count("substitution").all),
   },
   topScorelines: [...scorelines.entries()]
     .sort((x, y) => y[1] - x[1])
@@ -235,7 +240,9 @@ if (values.json) {
   console.log(
     `  Penaltı          : ${f(ev.penalties, 3)}   Kendi kalesine: ${f(ev.ownGoals, 3)}   Kaleci hatası: ${f(ev.keeperErrors, 3)}`,
   );
-  console.log(`  Sakatlık         : ${f(ev.injuries, 3)}`);
+  console.log(
+    `  Sakatlık         : ${f(ev.injuries, 3)}   Oyuncu değişikliği: ${f(ev.substitutions, 2)}`,
+  );
   console.log(`\nSkor dağılımı (en sık):`);
   for (const s of report.topScorelines) console.log(`  ${s.score.padEnd(5)} %${f(s.pct, 1)}`);
   console.log(`\nMaç başı gol:`);

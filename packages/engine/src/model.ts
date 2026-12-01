@@ -293,6 +293,21 @@ export const MODEL = {
    */
   defence: { compactness: 0.11 },
 
+  /**
+   * Oyuncu değişikliği (GAME_DESIGN › Senaryo taktikleri). `max` shared `MAX_SUBSTITUTIONS` ile
+   * aynı olmalı (test eder). TODO(design): sayılar GAME_DESIGN'da yok.
+   */
+  substitutions: {
+    max: 5,
+    /** Senaryo değişikliğinde dakika verilmezse en erken bu dakika. */
+    scenarioMinute: 60,
+    /** Otomatik yorgunluk değişikliği: bu dakikadan sonra, kondisyon bu değerin altındaysa. */
+    fatigueMinute: 60,
+    fatigueBelow: 65,
+    /** Yorgunluk değişikliklerinde sakatlık için yedekte tutulan hak. */
+    reserveForInjury: 1,
+  },
+
   /** Günün formu: seviye başına (−2…+2) tüm özelliklere eklenen puan (GAME_DESIGN › Oyuncu durumu). */
   form: { perLevel: 0.5 },
 

@@ -8,17 +8,16 @@ import type { TeamState } from "./team";
 import type { EngineConfig } from "./types";
 import { outputZone, zonePoint, type Zone } from "./zones";
 
-/** Çıktıya dönüşmeden önceki olay: oyuncular yuva indeksiyle tutulur (kimlikten bağımsız). */
+/**
+ * Çıktıya dönüşmeden önceki olay. Oyuncu kimliği olay anında çözülür: oyuncu değişikliğinden sonra
+ * aynı yuvada başka oyuncu olabilir. (Motor mantığı kimliğe bakmaz; kimlik yalnızca çıktıya yazılır.)
+ */
 export interface PendingEvent {
   t: number;
   type: MatchEventType;
   side: Side | null;
-  player: number | null;
-  /** Oyuncunun takımı `side`'dan farklıysa (kendi kalesine golde golü kazanan takım `side`). */
-  playerSide: Side | null;
-  target: number | null;
-  /** Hedef oyuncunun takımı (ör. faulde rakip oyuncu). */
-  targetSide: Side | null;
+  playerId: string | null;
+  targetPlayerId: string | null;
   zone: number | null;
   xg: number | null;
 }
@@ -40,7 +39,7 @@ export interface MatchContext {
   /** Dakika başına 11+11 oyuncunun kondisyonu (maç ekranının kondisyon çubukları). */
   condition: ConditionSample[];
   /** Maçta sakatlanan oyuncular (sunucu sonraki maçlarda kadro dışı bırakır). */
-  injuries: { side: Side; slot: number; minute: number; matches: number }[];
+  injuries: { side: Side; playerId: string; minute: number; matches: number }[];
   /** Topa sahip takım ve topu taşıyan yuva. */
   pos: Side;
   holder: number;
@@ -165,14 +164,36 @@ export function emit(
   player: number | null,
   extra: { target?: number; targetSide?: Side; xg?: number; at?: number; playerSide?: Side } = {},
 ): void {
+  const playerSide = extra.playerSide ?? side;
+  const targetSide = extra.targetSide ?? side;
+  emitIds(
+    c,
+    type,
+    side,
+    playerSide && player !== null ? c.teams[playerSide].players[player]!.id : null,
+    targetSide && extra.target !== undefined ? c.teams[targetSide].players[extra.target]!.id : null,
+    {
+      ...(extra.xg !== undefined ? { xg: extra.xg } : {}),
+      ...(extra.at !== undefined ? { at: extra.at } : {}),
+    },
+  );
+}
+
+/** Olayı oyuncu kimlikleriyle yazar (oyuncu değişikliği gibi yuvası olmayan oyuncular için). */
+export function emitIds(
+  c: MatchContext,
+  type: MatchEventType,
+  side: Side | null,
+  playerId: string | null,
+  targetPlayerId: string | null,
+  extra: { xg?: number; at?: number } = {},
+): void {
   c.pending.push({
     t: extra.at ?? c.t,
     type,
     side,
-    player,
-    playerSide: extra.playerSide ?? null,
-    target: extra.target ?? null,
-    targetSide: extra.target !== undefined ? (extra.targetSide ?? side) : null,
+    playerId,
+    targetPlayerId,
     // Bölge her zaman topun o anki fiziksel yerinden hesaplanır (iki bakıştan da aynı sayı).
     zone: side ? outputZone(c.pos, c.zone) : null,
     xg: extra.xg ?? null,

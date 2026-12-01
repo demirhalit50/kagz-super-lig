@@ -1,0 +1,183 @@
+import { MAX_SUBSTITUTIONS, MatchLineupsSchema, type TeamInstructions } from "@kagz/shared";
+import { describe, expect, it } from "vitest";
+import { MODEL } from "./model";
+import { simulateMatch } from "./simulate";
+import { makeBalancedTeams } from "./test-helpers";
+import type { EngineTeam, MatchResult } from "./types";
+
+/**
+ * Oyuncu değişikliği ve senaryo taktikleri (GAME_DESIGN › Senaryo taktikleri). Sonuçlar
+ * deterministiktir.
+ */
+
+const [A, B] = makeBalancedTeams("substitutions", 2) as [EngineTeam, EngineTeam];
+const N = 150;
+const ON = { recordFrames: false, substitutions: true } as const;
+
+const play = (home: EngineTeam, away: EngineTeam, label: string, n = N): MatchResult[] =>
+  Array.from({ length: n }, (_, i) => simulateMatch(home, away, `subs:${label}:${i}`, ON));
+
+/** Golden sonraki skor (o ana kadarki gol olaylarından). */
+const scoreAt = (r: MatchResult, seq: number) => {
+  const s = { home: 0, away: 0 };
+  for (const e of r.events) {
+    if (e.seq > seq) break;
+    if (e.type === "goal" && e.side) s[e.side]++;
+  }
+  return s;
+};
+
+describe("oyuncu değişikliği", () => {
+  it("varsayılan kapalı: değişiklik olmaz ama yedekler kadroda yazılı", () => {
+    const r = simulateMatch(A, B, "subs-off", { recordFrames: false });
+    expect(r.events.some((e) => e.type === "substitution")).toBe(false);
+    expect(r.lineups.bench!.home).toHaveLength(A.tactic.bench.length);
+    expect(() => MatchLineupsSchema.parse(r.lineups)).not.toThrow();
+  });
+
+  it("motorun hak sayısı shared ile aynı", () => {
+    expect(MODEL.substitutions.max).toBe(MAX_SUBSTITUTIONS);
+  });
+
+  const results = play(A, B, "basic");
+
+  it("takım başına en fazla 5 değişiklik; giren yedekten, çıkan sahadan; kimse iki kez girmez", () => {
+    let total = 0;
+    for (const r of results) {
+      for (const side of ["home", "away"] as const) {
+        const bench = new Set(r.lineups.bench![side].map((p) => p.playerId));
+        const onPitch = new Set(r.lineups[side].map((p) => p.playerId));
+        const subs = r.events.filter((e) => e.type === "substitution" && e.side === side);
+        expect(subs.length).toBeLessThanOrEqual(MAX_SUBSTITUTIONS);
+        total += subs.length;
+        for (const s of subs) {
+          expect(bench.has(s.playerId!)).toBe(true);
+          expect(onPitch.has(s.targetPlayerId!)).toBe(true);
+          bench.delete(s.playerId!);
+          onPitch.delete(s.targetPlayerId!);
+          onPitch.add(s.playerId!);
+        }
+      }
+    }
+    expect(total / results.length).toBeGreaterThan(2);
+  });
+
+  it("çıkan oyuncunun sonradan, giren oyuncunun önceden olayı yok", () => {
+    for (const r of results) {
+      for (const s of r.events.filter((e) => e.type === "substitution")) {
+        const after = r.events.filter((e) => e.seq > s.seq && e.type !== "substitution");
+        const before = r.events.filter((e) => e.seq < s.seq);
+        expect(after.some((e) => e.playerId === s.targetPlayerId)).toBe(false);
+        expect(before.some((e) => e.playerId === s.playerId)).toBe(false);
+      }
+    }
+  });
+
+  it("sakatlanan oyuncu (hak varsa) değiştirilir; kırmızı kart görenin yerine kimse girmez", () => {
+    let injuries = 0;
+    let replaced = 0;
+    for (const r of results) {
+      for (const inj of r.events.filter((e) => e.type === "injury")) {
+        injuries++;
+        const sub = r.events.find(
+          (e) => e.type === "substitution" && e.targetPlayerId === inj.playerId && e.seq > inj.seq,
+        );
+        if (sub) {
+          replaced++;
+          expect(sub.minute - inj.minute).toBeLessThanOrEqual(2);
+        }
+      }
+      for (const red of r.events.filter((e) => e.type === "redCard")) {
+        expect(
+          r.events.some((e) => e.type === "substitution" && e.targetPlayerId === red.playerId),
+        ).toBe(false);
+      }
+    }
+    expect(injuries).toBeGreaterThan(0);
+    expect(replaced / injuries).toBeGreaterThan(0.8);
+  });
+
+  it("deterministiktir", () => {
+    expect(simulateMatch(A, B, "subs-det", ON)).toEqual(simulateMatch(A, B, "subs-det", ON));
+  });
+});
+
+describe("senaryo taktikleri", () => {
+  const attacking: Partial<TeamInstructions> = { mentality: 5, tempo: 5, pressing: 5 };
+  const withScenario: EngineTeam = {
+    ...A,
+    tactic: { ...A.tactic, scenarios: { losing: attacking } },
+  };
+
+  it("geriye düşünce senaryoya geçilir, eşitlenince asıl taktiğe dönülür", () => {
+    let checked = 0;
+    for (const r of play(withScenario, B, "scenario", 80)) {
+      for (const tc of r.events.filter((e) => e.type === "tacticChange" && e.side === "home")) {
+        const s = scoreAt(r, tc.seq);
+        // Geçiş: geride; dönüş: eşit (önde senaryosu tanımlı değil, asıl taktikte kalınır).
+        expect(s.home <= s.away).toBe(true);
+        checked++;
+      }
+      // Geride kalınan her maçta en az bir geçiş olur.
+      const firstBehind = r.events.find((e) => {
+        if (e.type !== "goal") return false;
+        const s = scoreAt(r, e.seq);
+        return s.home < s.away;
+      });
+      if (firstBehind) {
+        expect(
+          r.events.some(
+            (e) => e.type === "tacticChange" && e.side === "home" && e.seq > firstBehind.seq,
+          ),
+        ).toBe(true);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("geride kalınca hücuma geçen takım (senaryo) o sırada daha çok şut çeker", () => {
+    /** Ev sahibi gerideyken çektiği şut sayısı. */
+    const shotsWhileBehind = (rs: MatchResult[]) =>
+      rs.reduce((n, r) => {
+        const s = { home: 0, away: 0 };
+        for (const e of r.events) {
+          if (e.type === "goal" && e.side) s[e.side]++;
+          if (e.type === "shot" && e.side === "home" && s.home < s.away) n++;
+        }
+        return n;
+      }, 0);
+    const withPlan = shotsWhileBehind(play(withScenario, B, "pressure", 200));
+    const without = shotsWhileBehind(play(A, B, "pressure", 200));
+    expect(withPlan).toBeGreaterThan(without * 1.1);
+  });
+
+  it("senaryosu olmayan takım taktik değiştirmez", () => {
+    for (const r of play(A, B, "no-scenario", 40)) {
+      expect(r.events.some((e) => e.type === "tacticChange")).toBe(false);
+    }
+  });
+
+  it("senaryo değişikliği yalnızca senaryo devredeyken ve dakikası gelince yapılır", () => {
+    const out = A.tactic.lineup.find((s) => s.slot === 9)!.playerId;
+    const incoming = A.tactic.bench[A.tactic.bench.length - 1]!;
+    const planned: EngineTeam = {
+      ...withScenario,
+      tactic: {
+        ...withScenario.tactic,
+        substitutions: { losing: [{ outPlayerId: out, inPlayerId: incoming, minute: 30 }] },
+      },
+    };
+    let executed = 0;
+    for (const r of play(planned, B, "planned", 120)) {
+      const sub = r.events.find(
+        (e) => e.type === "substitution" && e.playerId === incoming && e.targetPlayerId === out,
+      );
+      if (!sub) continue;
+      executed++;
+      expect(sub.minute).toBeGreaterThanOrEqual(30);
+      const s = scoreAt(r, sub.seq);
+      expect(s.home).toBeLessThan(s.away);
+    }
+    expect(executed).toBeGreaterThan(0);
+  });
+});
