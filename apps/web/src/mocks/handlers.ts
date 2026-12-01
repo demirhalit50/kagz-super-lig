@@ -10,6 +10,7 @@ import {
   type SavedTactic,
   type Setting,
   type User,
+  type BettingRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
@@ -48,6 +49,7 @@ import { cup, cupFixtures, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { mockPurchases, resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
 import { clubMuseum } from "./museum";
+import { bettingBoard, listCoupons, placeCoupon, resetBetting, wallet } from "./betting";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
@@ -129,6 +131,16 @@ function defaultSettings(): Setting[] {
     d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
     d("bot.strength.strong", 64, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
     d("bot.strength.veryStrong", 70, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
+    d("betting.winReward", 1000, "İddia: kulüp maç kazanınca menajerin hesabına yatan jeton"),
+    d("betting.drawReward", 400, "İddia: kulüp berabere kalınca yatan jeton"),
+    d("betting.startBalance", 1000, "İddia: başlangıç jetonu"),
+    d("betting.minStake", 10, "İddia: kupona en az yatırılan jeton"),
+    d("betting.maxStake", 500, "İddia: kupona en çok yatırılan jeton"),
+    d("betting.minBankos", 1, "İddia: kuponda en az banko"),
+    d("betting.maxBankos", 3, "İddia: kuponda en çok banko"),
+    d("betting.maxExtras", 8, "İddia: bankoların yanına en çok ek seçim"),
+    d("betting.closeMinutes", 1, "İddia: kupon maçtan kaç dakika önce kapanır"),
+    d("betting.oddsBoost", 0.1, "İddia: oranlar adil orandan ne kadar cömert (0,1 = %10)"),
     // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
     d(
       "museum.legendCount",
@@ -144,6 +156,18 @@ function defaultSettings(): Setting[] {
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const bettingRules = (): BettingRules => ({
+  winReward: numSetting("betting.winReward"),
+  drawReward: numSetting("betting.drawReward"),
+  startBalance: numSetting("betting.startBalance"),
+  minStake: numSetting("betting.minStake"),
+  maxStake: numSetting("betting.maxStake"),
+  minBankos: numSetting("betting.minBankos"),
+  maxBankos: numSetting("betting.maxBankos"),
+  maxExtras: numSetting("betting.maxExtras"),
+  closeMinutes: numSetting("betting.closeMinutes"),
+  oddsBoost: numSetting("betting.oddsBoost"),
+});
 const voiceRules = (): VoiceRules => ({
   openMinutes: numSetting("voice.matchRoomOpenMinutes"),
   closeMinutes: numSetting("voice.matchRoomCloseMinutes"),
@@ -339,6 +363,7 @@ export function resetMockSession() {
   resetGoalOfWeek();
   resetAwards();
   resetVoice();
+  resetBetting();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -659,6 +684,30 @@ export const handlers = [
     const r = voteAward(awardsInput(), user, parsed.data);
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.awards;
+  }),
+  handle(contract.getWallet, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return wallet(seasonFixtures(), user, bettingRules());
+  }),
+  handle(contract.getBettingBoard, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return bettingBoard(seasonFixtures(), user, bettingRules());
+  }),
+  handle(contract.listCoupons, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return listCoupons(seasonFixtures(), user);
+  }),
+  handle(contract.placeCoupon, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.placeCoupon.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_coupon", "Kupon geçersiz");
+    const r = placeCoupon(seasonFixtures(), user, parsed.data, bettingRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.coupon;
   }),
   handle(contract.listVoiceRooms, () => {
     const user = session.user();

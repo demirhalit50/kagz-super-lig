@@ -38,6 +38,13 @@ import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
 import { ClubMuseumSchema } from "./museum";
+import {
+  BettingBoardSchema,
+  CouponSchema,
+  CouponsSchema,
+  PlaceCouponBodySchema,
+  WalletSchema,
+} from "./betting";
 import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
@@ -473,6 +480,34 @@ export const contract = {
     path: "/cup",
     query: CupQuerySchema,
     response: CupSchema,
+    access: "user",
+  }),
+  /** Menajerin jeton cüzdanı (kişisel hesap; kulüp kasasından ayrı). */
+  getWallet: endpoint({ method: "GET", path: "/wallet", response: WalletSchema, access: "user" }),
+  /** İddia bülteni: kuponu henüz kapanmamış maçlar ve oranlar. */
+  getBettingBoard: endpoint({
+    method: "GET",
+    path: "/betting/board",
+    response: BettingBoardSchema,
+    access: "user",
+  }),
+  /** Menajerin kuponları (yeniden eskiye; sonuçlanmışlar dahil). */
+  listCoupons: endpoint({
+    method: "GET",
+    path: "/betting/coupons",
+    response: CouponsSchema,
+    access: "user",
+  }),
+  /**
+   * Kupon oyna: jeton düşer, oranlar sabitlenir. 409 `betting_closed`, `insufficient_balance`,
+   * `own_match_restricted`; 400 `invalid_coupon` (banko sayısı, aynı maç, yatırılan sınırı,
+   * bilinmeyen seçim).
+   */
+  placeCoupon: endpoint({
+    method: "POST",
+    path: "/betting/coupons",
+    body: PlaceCouponBodySchema,
+    response: CouponSchema,
     access: "user",
   }),
   /** Sesli odalar: lig odası ve maç odaları (açık ya da 24 saat içinde açılacak). */
