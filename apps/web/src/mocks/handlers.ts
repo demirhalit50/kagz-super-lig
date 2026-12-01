@@ -97,7 +97,6 @@ function defaultSettings(): Setting[] {
     d("derby.cardMultiplier", 1.25, "Derbide kart olasılığı çarpanı"),
     d("cup.underdogGap", 4, "Kupa ateşi: ligde en az kaç sıra aşağıdaki takım"),
     d("cup.underdogBonus", 0.5, "Kupa ateşi: o maçta tüm özelliklere eklenen değer"),
-    d("cup.luckyLosers", 2, "1. turdan çeyrek finale çıkan en iyi kaybeden sayısı"),
     d("cup.extraTimeMinutes", 30, "Beraberlikte uzatma süresi (dakika)"),
     d("cup.prize.roundWin", 500_000, "Kupada tur geçen kulübe ödül (€)"),
     d("cup.prize.runnerUp", 1_000_000, "Kupa finalinde kaybedene ödül (€)"),
@@ -112,7 +111,6 @@ const lockMinutes = () => numSetting("league.tacticLockMinutes");
 const cupRules = () => ({
   underdogGap: numSetting("cup.underdogGap"),
   underdogBonus: numSetting("cup.underdogBonus"),
-  luckyLosers: numSetting("cup.luckyLosers"),
   extraTimeMinutes: numSetting("cup.extraTimeMinutes"),
   prizes: {
     roundWin: numSetting("cup.prize.roundWin"),

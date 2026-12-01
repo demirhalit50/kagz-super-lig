@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { setCupProgress } from "@/mocks/cup";
+import { cup as mockCup, setCupProgress } from "@/mocks/cup";
 import { MOCK_PASSWORD, clubs, fixturesWithScores, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { CupView } from "./CupView";
@@ -58,7 +58,6 @@ describe("lig kupası (mock)", () => {
     expect(cup.rules).toEqual({
       underdogGap: 4,
       underdogBonus: 0.5,
-      luckyLosers: 2,
       extraTimeMinutes: 30,
       prizes: { roundWin: 500_000, runnerUp: 1_000_000, winner: 2_000_000 },
     });
@@ -98,6 +97,31 @@ describe("lig kupası (mock)", () => {
     // Kupa maçları lig fikstüründe ve puan tablosunda yok.
     const league = await api.listFixtures();
     expect(league.some((f) => f.competition === "cup")).toBe(false);
+  });
+});
+
+describe("kupa takım sayısından bağımsız (mock kura)", () => {
+  const rules = {
+    underdogGap: 4,
+    underdogBonus: 0.5,
+    extraTimeMinutes: 30,
+    prizes: { roundWin: 1, runnerUp: 1, winner: 1 },
+  };
+  it.each([
+    [13, 6, 1, 4],
+    [20, 10, 0, 5],
+    [12, 6, 0, 4],
+  ])("%i takım: 1. turda %i maç, %i bay, %i tur", (n, ties, byes, rounds) => {
+    setCupProgress(0);
+    const ids = Array.from({ length: n }, (_, i) => `t-${i + 1}`);
+    const c = mockCup(rules, ids);
+    expect(c.rounds).toHaveLength(rounds);
+    const first = c.rounds[0]!;
+    expect(first.ties).toHaveLength(ties);
+    expect(first.byeClubIds).toHaveLength(byes);
+    const seen = [...first.ties.flatMap((t) => [t.homeClubId, t.awayClubId]), ...first.byeClubIds];
+    expect(new Set(seen).size).toBe(n);
+    expect(c.rounds.at(-1)!.round).toBe("final");
   });
 });
 
