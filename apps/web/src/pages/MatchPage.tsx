@@ -22,6 +22,9 @@ export function MatchPage() {
   // İzle | Rapor. Telefonda sahne tam ekran olduğu için rapor ayrı görünümde açılır.
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "report" ? "report" : "watch";
+  // Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
+  const startAtParam = Number(params.get("t"));
+  const startAt = Number.isFinite(startAtParam) && startAtParam > 0 ? startAtParam : 0;
   const played = match.data?.fixture.status === "played";
   const replay = useMatchReplay(fixtureId, played);
   const commentary = useMatchCommentary(fixtureId, played);
@@ -124,6 +127,7 @@ export function MatchPage() {
                   commentary={commentary.data}
                   homeName={home?.name ?? "Ev sahibi"}
                   awayName={away?.name ?? "Deplasman"}
+                  startAt={startAt}
                 />
               </div>
             </>

@@ -26,3 +26,4 @@ export * from "./commentator";
 export * from "./press";
 export * from "./derby";
 export * from "./cup";
+export * from "./goal-of-week";

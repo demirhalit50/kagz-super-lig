@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
+  GoalOfWeekOverview,
   AdminPlayerChanges,
   CommentatorSettings,
   FacilityKind,
@@ -195,7 +196,14 @@ export const useUpdateCommentator = () =>
     [["admin", "commentator"]],
   );
 
-const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"], ["rivalries"], ["cup"]] as const;
+const LEAGUE_KEYS = [
+  ["fixtures"],
+  ["match"],
+  ["standings"],
+  ["rivalries"],
+  ["cup"],
+  ["goal-of-week"],
+] as const;
 
 export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
 
@@ -311,6 +319,25 @@ export const usePressConference = (clubId: string | undefined) =>
     queryFn: () => api.getPressConference({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Haftanın golü: son haftanın adayları ve sezonun kazananları. */
+export const useGoalOfWeek = () =>
+  useQuery({ queryKey: ["goal-of-week"], queryFn: () => api.getGoalOfWeek() });
+
+/** Haftanın golüne oy (kapanana kadar değiştirilebilir). */
+export function useVoteGoalOfWeek() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { season: number; week: number; candidateId: string }) =>
+      api.voteGoalOfWeek({ body }),
+    onSuccess: (week) => {
+      qc.setQueryData(["goal-of-week"], (old: GoalOfWeekOverview | undefined) =>
+        old ? { ...old, current: week } : old,
+      );
+      void qc.invalidateQueries({ queryKey: ["goal-of-week"] });
+    },
+  });
+}
 
 /** Basın toplantısında bir soruya cevap (değiştirilemez); spiker haberi akışa düşer. */
 export function useAnswerPress(clubId: string | undefined) {

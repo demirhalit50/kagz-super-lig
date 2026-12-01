@@ -16,6 +16,8 @@ interface Props {
   commentary?: MatchCommentary;
   homeName: string;
   awayName: string;
+  /** Tekrarın başlayacağı saniye (ör. haftanın golü bağlantısı). */
+  startAt?: number;
 }
 
 /**
@@ -29,6 +31,7 @@ export function MatchViewer({
   commentary,
   homeName,
   awayName,
+  startAt = 0,
 }: Props) {
   const aiCommentary = useMemo(
     () =>
@@ -46,7 +49,7 @@ export function MatchViewer({
   const duration = frames.length ? (frames.length - 1) * interval : 90 * 60;
   const goals = useMemo(() => goalTimes(match.events), [match.events]);
   const goalSeconds = useMemo(() => goals.map((g) => g.t), [goals]);
-  const clock = useReplayClock(duration, goalSeconds);
+  const clock = useReplayClock(duration, goalSeconds, startAt);
   const ready = frames.length > 0;
 
   const onPlay = () => {

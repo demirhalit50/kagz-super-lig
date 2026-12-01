@@ -15,12 +15,12 @@ export function firstGoalCrossed(goals: number[], cur: number, next: number): nu
  * Oynatma sırasında bir gol anına gelince GOAL_PAUSE_MS kadar durur (`goalHold` true olur).
  * Kullanıcı zaman çubuğuyla atladığında duraklama olmaz.
  */
-export function useReplayClock(duration: number, goals: number[] = []) {
-  const [t, setTState] = useState(0);
+export function useReplayClock(duration: number, goals: number[] = [], startAt = 0) {
+  const [t, setTState] = useState(() => Math.min(Math.max(0, startAt), duration));
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
   const [goalHold, setGoalHold] = useState(false);
-  const tRef = useRef(0);
+  const tRef = useRef(Math.min(Math.max(0, startAt), duration));
   const holdUntil = useRef(0);
   const goalsRef = useRef(goals);
   goalsRef.current = goals;
