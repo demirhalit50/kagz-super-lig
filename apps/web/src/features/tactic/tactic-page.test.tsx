@@ -106,10 +106,38 @@ describe("taktik ekranı", () => {
     expect(saved.scenarios?.winning).toBeUndefined();
   });
 
+  it("talimatlar Temel görünümle açılır; Gelişmiş ayrıntılı talimatları gösterir", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    expect(screen.getByRole("radio", { name: "Temel" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("region", { name: "Ayrıntılı talimatlar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Takım talimatları" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Gelişmiş" }));
+    const options = screen.getByRole("region", { name: "Ayrıntılı talimatlar" });
+    fireEvent.click(within(options).getByRole("radio", { name: "Sertlik: Sert" }));
+
+    // Temel'e dönünce ayar gizlenir ama geçerli olduğu yazılır; sekme değişince görünüm korunur.
+    fireEvent.click(screen.getByRole("radio", { name: "Temel" }));
+    expect(screen.getByText(/seçtiğin 1 ayar maçta geçerli/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Dizilim" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    expect(screen.getByRole("radio", { name: "Temel" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Göster" }));
+    expect(screen.getByRole("region", { name: "Ayrıntılı talimatlar" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    const saved = (await api.getTactic({ params: { clubId: "club-1" } })).tactic!.tactic;
+    expect(saved.instructions).toMatchObject({ aggression: "hard" });
+  });
+
   it("ayrıntılı talimatlar ve yakın markaj kaydedilir; varsayılan alan yazılmaz", async () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
     fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Gelişmiş" }));
 
     const options = screen.getByRole("region", { name: "Ayrıntılı talimatlar" });
     expect(within(options).getByRole("radio", { name: "Markaj: Alan" })).toHaveAttribute(
@@ -144,6 +172,7 @@ describe("taktik ekranı", () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
     fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Gelişmiş" }));
     const options = screen.getByRole("region", { name: "Ayrıntılı talimatlar" });
     fireEvent.click(within(options).getByRole("radio", { name: "Top kaybedince: Hemen bas" }));
     fireEvent.click(within(options).getByRole("radio", { name: "Son bölge: Araya pas" }));
