@@ -1,0 +1,221 @@
+import { randomBytes } from "node:crypto";
+import { squadOfStrength, startingElevenStrength } from "@kagz/engine";
+import { generateDoubleRoundRobin, type User } from "@kagz/shared";
+import { and, eq, max, ne, sql } from "drizzle-orm";
+import { writeAudit } from "../audit/audit";
+import type { Db } from "../db/client";
+import { clubs, facilities, fixtures, players, seasons } from "../db/schema";
+import { leagueSize, pickBotIdentities } from "../domain/bot-clubs";
+import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
+import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
+import { matchdayDates } from "../domain/matchdays";
+import { squadRows } from "../domain/players";
+import { HttpError } from "../http/errors";
+import { getSetting } from "../settings/service";
+
+/** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
+export async function currentSeason(db: Db): Promise<number> {
+  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  return row?.season ?? 1;
+}
+
+/** Sezonun kulüpleri: o sezonun fikstüründe yer alanlar (fikstür yoksa boş). */
+export async function seasonClubIds(db: Db, season: number): Promise<string[]> {
+  const rows = await db
+    .select({ home: fixtures.homeClubId, away: fixtures.awayClubId })
+    .from(fixtures)
+    .where(eq(fixtures.season, season));
+  return [...new Set(rows.flatMap((r) => [r.home, r.away]))];
+}
+
+/**
+ * Kulüplerin sezonun kura sırasına göre dizilişi (puan tablosunda son eşitlik ölçütü). Kura
+ * tohumu olmayan eski sezonlarda (seasons satırı yok) sezon numarasından türetilen sabit bir
+ * tohum kullanılır: sıra yine deterministik ve kulüp adından/id sırasından bağımsızdır.
+ */
+export async function seasonLotOrder(
+  db: Db,
+  season: number,
+  clubIds: readonly string[],
+): Promise<string[]> {
+  const [row] = await db
+    .select({ drawSeed: seasons.drawSeed })
+    .from(seasons)
+    .where(eq(seasons.season, season));
+  return drawOrder(clubIds, row?.drawSeed ?? `legacy:${season}`);
+}
+
+/** Kulüplerin A takım ilk 11 gücü (otomatik dizilimle; motorun denge ölçüsü). */
+async function clubStrengths(db: Db): Promise<Map<string, number>> {
+  const rows = await db
+    .select({
+      clubId: players.clubId,
+      position: players.position,
+      currentAbility: players.currentAbility,
+    })
+    .from(players)
+    .where(eq(players.squad, "first"));
+  const squads = new Map<
+    string,
+    { position: (typeof rows)[number]["position"]; currentAbility: number }[]
+  >();
+  for (const r of rows) {
+    if (!r.clubId) continue;
+    const list = squads.get(r.clubId) ?? [];
+    list.push({ position: r.position, currentAbility: r.currentAbility });
+    squads.set(r.clubId, list);
+  }
+  const out = new Map<string, number>();
+  for (const [clubId, squad] of squads) {
+    if (squad.length >= 11) out.set(clubId, startingElevenStrength(squad));
+  }
+  return out;
+}
+
+const mean = (values: readonly number[]) => values.reduce((s, v) => s + v, 0) / values.length;
+
+export interface StartSeasonResult {
+  season: number;
+  fixtureCount: number;
+  /** Eksik yerleri doldurmak için oluşturulan bot takımların adları. */
+  botsCreated: string[];
+  drawSeed: string;
+}
+
+/** Aynı anda iki sezon başlatılmasın (transaction boyunca tutulan danışma kilidi). */
+const SEASON_LOCK = 7_210_001;
+
+/**
+ * Yeni sezonu başlatır (GAME_DESIGN › Lig ve sezon yapısı):
+ * 1. Önceki sezon bitmiş olmalı (bütün maçlar oynanmış); değilse 409 `season_in_progress`.
+ * 2. Kulüp sayısı `league.teams`'in altındaysa ya da tekse eksikler bot takımla tamamlanır; botların
+ *    ilk 11 gücü kullanıcı takımlarının ortalaması + `league.fillBotOffset` (varsayılan −5 MY).
+ * 3. Doğrulanabilir kura (domain/fixture-draw.ts) ile çift devreli fikstür kurulur; her hafta
+ *    `league.matchdayCron`'un bir sonraki maç gününe düşer; her maça commit-reveal seed'i üretilir.
+ * 4. İşlem `audit_log`'a yazılır (kura tohumu dahil; maç seed'leri ASLA yazılmaz).
+ *
+ * @param startsOn İlk maç gününün aranacağı gün, YYYY-MM-DD (lig saat diliminde; o gün dahil).
+ */
+export async function startSeason(
+  db: Db,
+  opts: { startsOn: string; actor: Pick<User, "id" | "email"> | null },
+): Promise<StartSeasonResult> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(${SEASON_LOCK})`);
+
+    const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
+    const previous = last?.season ?? null;
+    if (previous !== null) {
+      const [open] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(fixtures)
+        .where(and(eq(fixtures.season, previous), ne(fixtures.status, "played")));
+      if ((open?.n ?? 0) > 0) {
+        throw new HttpError(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
+      }
+    }
+    const season = (previous ?? 0) + 1;
+
+    // --- Kulüpler: eksikler bot ---
+    const existing = await tx
+      .select({ id: clubs.id, name: clubs.name, isBot: clubs.isBot })
+      .from(clubs);
+    if (existing.length === 0) throw new HttpError(409, "no_clubs", "Lige katılacak kulüp yok");
+    const size = leagueSize(existing.length, await getSetting(tx, "league.teams"));
+    const botsCreated: string[] = [];
+    if (size > existing.length) {
+      const strengths = await clubStrengths(tx);
+      const of = (list: typeof existing) =>
+        list.map((c) => strengths.get(c.id)).filter((v): v is number => v !== undefined);
+      const humans = of(existing.filter((c) => !c.isBot));
+      const reference = humans.length ? humans : of(existing);
+      if (reference.length === 0) {
+        throw new HttpError(409, "no_squads", "Kulüplerin kadrosu yok; bot gücü belirlenemiyor");
+      }
+      const target = mean(reference) + (await getSetting(tx, "league.fillBotOffset"));
+      const generator = { potentialSd: await getSetting(tx, "generator.potentialSd") };
+      const identities = pickBotIdentities(
+        existing.map((c) => c.name),
+        size - existing.length,
+      );
+      for (const identity of identities) {
+        const [club] = await tx
+          .insert(clubs)
+          .values({
+            ...identity,
+            stadiumName: `${identity.name.split(" ")[0]} Arena`,
+            ownerUserId: null,
+            isBot: true,
+          })
+          .returning({ id: clubs.id });
+        const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
+        await tx.insert(players).values(squadRows(club!.id, squad));
+        await tx.insert(facilities).values([
+          { clubId: club!.id, type: "stadium" as const, level: 1 },
+          { clubId: club!.id, type: "academy" as const, level: 1 },
+        ]);
+        botsCreated.push(identity.name);
+      }
+    }
+
+    // --- Kura ve fikstür ---
+    const clubIds = (await tx.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+    const previousDigest =
+      previous === null
+        ? GENESIS_DIGEST
+        : seasonDigest(
+            (
+              await tx
+                .select({ seed: fixtures.seed })
+                .from(fixtures)
+                .where(eq(fixtures.season, previous))
+            ).map((f) => f.seed),
+          );
+    const seed = drawSeed(season, clubIds, previousDigest);
+    const pairings = generateDoubleRoundRobin(drawOrder(clubIds, seed));
+    const rounds = pairings.reduce((m, p) => Math.max(m, p.round), 0);
+    const dates = matchdayDates(
+      opts.startsOn,
+      await getSetting(tx, "league.matchdayCron"),
+      await getSetting(tx, "league.timezone"),
+      rounds,
+    );
+
+    await tx.insert(seasons).values({ season, startsOn: opts.startsOn, drawSeed: seed });
+    await tx.insert(fixtures).values(
+      pairings.map((p) => {
+        const matchSeed = generateMatchSeed();
+        return {
+          season,
+          round: p.round,
+          homeClubId: p.home,
+          awayClubId: p.away,
+          scheduledAt: dates[p.round - 1]!,
+          seed: matchSeed,
+          seedHash: hashSeed(matchSeed),
+        };
+      }),
+    );
+
+    await writeAudit(tx, {
+      actor: opts.actor,
+      action: "season.start",
+      target: String(season),
+      after: {
+        season,
+        clubs: clubIds.length,
+        rounds,
+        fixtures: pairings.length,
+        startsOn: opts.startsOn,
+        firstMatchAt: dates[0]?.toISOString() ?? null,
+        lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
+        ...(botsCreated.length ? { botsCreated } : {}),
+        drawSeed: seed,
+        previousSeasonDigest: previousDigest,
+      },
+    });
+
+    return { season, fixtureCount: pairings.length, botsCreated, drawSeed: seed };
+  });
+}

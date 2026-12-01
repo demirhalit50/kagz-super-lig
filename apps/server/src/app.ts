@@ -11,6 +11,7 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
 import { healthRoutes } from "./routes/health";
+import { leagueRoutes } from "./routes/league";
 import { matchRoutes } from "./routes/matches";
 import { playerRoutes } from "./routes/players";
 
@@ -41,6 +42,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   clubRoutes(app, deps);
   playerRoutes(app, deps);
   matchRoutes(app, deps);
+  leagueRoutes(app, deps);
   adminRoutes(app, deps);
 
   return app;

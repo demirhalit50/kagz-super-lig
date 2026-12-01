@@ -451,6 +451,8 @@ export const contract = {
     path: "/fixtures",
     query: z
       .object({
+        /** Sezon; verilmezse içinde bulunulan sezon. */
+        season: z.coerce.number().int().min(1).optional(),
         round: z.coerce.number().int().min(1).optional(),
         clubId: IdSchema.optional(),
       })

@@ -7,6 +7,7 @@ export {
   generateSquad,
   generateBalancedSquads,
   startingElevenStrength,
+  squadOfStrength,
   generateName,
   DEFAULT_GENERATOR_CONFIG,
   SQUAD_TEMPLATE,

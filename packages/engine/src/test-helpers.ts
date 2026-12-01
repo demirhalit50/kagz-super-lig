@@ -1,10 +1,7 @@
 import type { Formation, TeamInstructions } from "@kagz/shared";
-import {
-  generateBalancedSquads,
-  generateSquad,
-  startingElevenStrength,
-  type GeneratedPlayer,
-} from "./generator";
+import { generateBalancedSquads, squadOfStrength, type GeneratedPlayer } from "./generator";
+
+export { squadOfStrength };
 import { autoPickTactic } from "./lineup";
 import { Rng } from "./rng";
 import type { EnginePlayer, EngineTeam } from "./types";
@@ -43,26 +40,6 @@ export function toEngineTeam(
 export function makeBalancedTeams(seed: string, count: number): EngineTeam[] {
   const squads = generateBalancedSquads(new Rng(seed), count);
   return squads.map((s, i) => toEngineTeam(s, `club${i + 1}`));
-}
-
-/**
- * İlk 11 ortalaması hedef güce (MY) en yakın kadro: üreticinin potansiyel ortalaması ikili aramayla
- * ayarlanır (bot takımlar gibi; GAME_DESIGN › Bot takımlar). Aynı seed her zaman aynı kadroyu verir.
- */
-export function squadOfStrength(seed: string, target: number): GeneratedPlayer[] {
-  let lo = 15;
-  let hi = 110;
-  let best: { squad: GeneratedPlayer[]; gap: number } | null = null;
-  for (let i = 0; i < 14; i++) {
-    const mean = (lo + hi) / 2;
-    const squad = generateSquad(new Rng(seed), { potentialMean: mean });
-    const strength = startingElevenStrength(squad);
-    const gap = Math.abs(strength - target);
-    if (!best || gap < best.gap) best = { squad, gap };
-    if (strength < target) lo = mean;
-    else hi = mean;
-  }
-  return best!.squad;
 }
 
 /** Bir takımın kimliğini (meta + oyuncu id/isimleri) yeniden etiketler; özellikler aynı kalır. */

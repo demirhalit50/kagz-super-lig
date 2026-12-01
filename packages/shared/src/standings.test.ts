@@ -66,6 +66,34 @@ describe("puan tablosu", () => {
     expect(ab[0]!.clubId).toBe("b");
   });
 
+  it("üçlü eşitlikte biri ayrışınca kalan ikisine kendi maçlarıyla yeniden bakılır", () => {
+    // a, b, c: puan, averaj ve atılan golde eşit. Üçlü mini tabloda a öne geçer (daha çok gol),
+    // b ile c mini tabloda da eşit kalır; aralarındaki maçı c kazandığı için c ikinci olur.
+    const rows = computeStandings(
+      ["a", "b", "c", "d"],
+      [
+        game(1, "a", "c", 2, 1),
+        game(2, "c", "b", 1, 0),
+        game(3, "b", "a", 2, 1),
+        game(4, "a", "d", 0, 0),
+        game(5, "b", "d", 1, 1),
+        game(6, "c", "d", 1, 1),
+      ],
+    );
+    const top = rows.slice(0, 3);
+    expect(new Set(top.map((r) => `${r.points}/${r.goalDifference}/${r.goalsFor}`)).size).toBe(1);
+    expect(rows.map((r) => r.clubId)).toEqual(["a", "c", "b", "d"]);
+  });
+
+  it("ikili maçlar da eşitse verilen kulüp sırası (kura sırası) belirler", () => {
+    // Hiç maç yok: sıra id'ye göre değil, verilen sıraya göre.
+    expect(computeStandings(["c", "a", "b"], []).map((r) => r.clubId)).toEqual(["c", "a", "b"]);
+    // İki maç da berabere: b ve a her ölçütte eşit.
+    const rows = computeStandings(["b", "a"], [game(1, "a", "b", 1, 1), game(2, "b", "a", 1, 1)]);
+    expect(rows.map((r) => r.clubId)).toEqual(["b", "a"]);
+    expect(rows.map((r) => r.position)).toEqual([1, 2]);
+  });
+
   it("form son 5 maçı eskiden yeniye verir", () => {
     const games = [1, 2, 3, 4, 5, 6].map((r) => game(r, "a", "b", r % 2 ? 1 : 0, 0));
     const a = computeStandings(["a", "b"], games).find((r) => r.clubId === "a")!;

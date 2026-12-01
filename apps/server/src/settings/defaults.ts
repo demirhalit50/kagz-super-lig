@@ -36,6 +36,17 @@ export const SETTINGS = {
     default: "Europe/Istanbul",
     description: "Maç saatleri için saat dilimi",
   },
+  "league.teams": {
+    schema: z.number().int().min(2).max(40),
+    default: 12,
+    description: "Ligde en az takım sayısı; eksikler sezon başında bot takımla tamamlanır",
+  },
+  "league.fillBotOffset": {
+    schema: z.number().min(-30).max(10),
+    default: -5,
+    description:
+      "Eksikleri dolduran botların ilk 11 gücü: kullanıcı takımlarının ortalamasına göre MY farkı",
+  },
   "league.tacticLockMinutes": {
     schema: z
       .number()
