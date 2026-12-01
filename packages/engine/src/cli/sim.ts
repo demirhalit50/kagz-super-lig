@@ -1,14 +1,19 @@
 /**
  * Toplu maç simülasyonu ve denge raporu.
  *
- *   pnpm --filter @kagz/engine sim --matches 10000 [--teams 12] [--seed denge] [--json]
- *   pnpm --filter @kagz/engine sim --archetypes --matches 6000 [--strength 1]   taktik tipleri tablosu
- *   --subs: oyuncu değişikliği açık (sunucu gerçek maçlarda açar)
+ *   pnpm --filter @kagz/engine sim --matches 10000 [--sets 4] [--teams 12] [--seed denge] [--json]
+ *   pnpm --filter @kagz/engine sim --league mixed --matches 10000   farklı güçte takımlar (botlar gibi)
+ *   pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]   taktik tipleri tablosu
+ *   --no-subs: oyuncu değişikliği kapalı (varsayılan açık; sunucu gerçek maçlarda açar)
+ *
+ * Dengeli lig (`--league balanced`, varsayılan): maçlar `--sets` kadar farklı dengeli takım setine
+ * bölünür; tek bir setin kadro şansı (ör. kalecilerin ortalaması) sonucu belirlemesin.
  */
 import { parseArgs } from "node:util";
 import type { TeamInstructions } from "@kagz/shared";
+import { startingElevenStrength } from "../generator";
 import { simulateMatch } from "../simulate";
-import { makeBalancedTeams, relabel } from "../test-helpers";
+import { makeBalancedTeams, relabel, squadOfStrength, toEngineTeam } from "../test-helpers";
 import type { EngineTeam } from "../types";
 
 const { values } = parseArgs({
@@ -19,18 +24,29 @@ const { values } = parseArgs({
     json: { type: "boolean", default: false },
     archetypes: { type: "boolean", default: false },
     strength: { type: "string", default: "1" },
-    subs: { type: "boolean", default: false },
+    subs: { type: "boolean", default: true },
+    sets: { type: "string", default: "4" },
+    league: { type: "string", default: "balanced" },
   },
   allowPositionals: true,
+  allowNegative: true,
 });
 
 const matchCount = Number(values.matches);
-const teamCount = Number(values.teams);
+const teamCount = values.league === "mixed" ? 12 : Number(values.teams);
 if (!Number.isInteger(matchCount) || matchCount < 1)
   throw new Error("--matches pozitif tamsayı olmalı");
 if (!Number.isInteger(teamCount) || teamCount < 2) throw new Error("--teams en az 2 olmalı");
 
 const tacticStrength = Number(values.strength);
+const setCount = Number(values.sets);
+if (!Number.isInteger(setCount) || setCount < 1) throw new Error("--sets pozitif tamsayı olmalı");
+if (values.league !== "balanced" && values.league !== "mixed") {
+  throw new Error("--league balanced ya da mixed olmalı");
+}
+
+/** Örnek karışık lig: bot güç seviyeleri (GAME_DESIGN › Bot takımlar, ilk 11 ortalama MY). */
+const MIXED_LEAGUE = [45, 52, 52, 58, 58, 58, 58, 58, 64, 64, 70, 70];
 
 /**
  * Taktik tipleri tablosu (`--archetypes`): aynı kadro, yalnızca talimatlar farklı. Her tip diğer
@@ -118,7 +134,27 @@ if (values.archetypes) {
   process.exit(0);
 }
 
-const teams = makeBalancedTeams(values.seed!, teamCount);
+/**
+ * Takım setleri: dengeli ligde `--sets` kadar farklı set (güç farkı yok sayılır), karışık ligde
+ * bot güçlerinde tek set (ilk 11 gücüyle).
+ */
+const leagues: { teams: EngineTeam[]; strengths: number[] }[] =
+  values.league === "mixed"
+    ? [
+        (() => {
+          const squads = MIXED_LEAGUE.map((target, i) =>
+            squadOfStrength(`${values.seed}:mixed:${i}`, target),
+          );
+          return {
+            teams: squads.map((squad, i) => toEngineTeam(squad, `m${i + 1}`)),
+            strengths: squads.map(startingElevenStrength),
+          };
+        })(),
+      ]
+    : Array.from({ length: setCount }, (_, k) => ({
+        teams: makeBalancedTeams(setCount === 1 ? values.seed! : `${values.seed}:${k}`, teamCount),
+        strengths: new Array<number>(teamCount).fill(0),
+      }));
 const started = process.hrtime.bigint();
 
 let goals = 0;
@@ -135,10 +171,19 @@ let corners = 0;
 const eventCounts = new Map<string, { all: number; success: number }>();
 const scorelines = new Map<string, number>();
 const goalsPerMatch = new Map<number, number>();
+/** Set başına gol ve beraberlik (dengeli ligde setler arası fark). */
+const perSet = leagues.map(() => ({ n: 0, goals: 0, draws: 0 }));
+/** Güç farkına göre güçlü takımın galibiyet / beraberlik / mağlubiyeti (karışık lig). */
+const GAP_BUCKETS = ["0–2", "3–6", "7–12", "13+"] as const;
+const gapBucket = (gap: number) => (gap < 2.5 ? 0 : gap < 6.5 ? 1 : gap < 12.5 ? 2 : 3);
+const byGap = GAP_BUCKETS.map(() => ({ n: 0, win: 0, draw: 0, loss: 0, goals: 0 }));
 
 for (let i = 0; i < matchCount; i++) {
-  const h = i % teamCount;
-  const a = (h + 1 + (Math.floor(i / teamCount) % (teamCount - 1))) % teamCount;
+  const set = i % leagues.length;
+  const { teams, strengths } = leagues[set]!;
+  const j = Math.floor(i / leagues.length);
+  const h = j % teamCount;
+  const a = (h + 1 + (Math.floor(j / teamCount) % (teamCount - 1))) % teamCount;
   const r = simulateMatch(teams[h]!, teams[a]!, `${values.seed}:${i}`, {
     recordFrames: false,
     tacticStrength,
@@ -149,6 +194,17 @@ for (let i = 0; i < matchCount; i++) {
   if (r.score.home > r.score.away) homeWins++;
   else if (r.score.home === r.score.away) draws++;
   else awayWins++;
+  perSet[set]!.n++;
+  perSet[set]!.goals += total;
+  if (r.score.home === r.score.away) perSet[set]!.draws++;
+  const gap = strengths[h]! - strengths[a]!;
+  const bucket = byGap[gapBucket(Math.abs(gap))]!;
+  const strongMargin = gap >= 0 ? r.score.home - r.score.away : r.score.away - r.score.home;
+  bucket.n++;
+  bucket.goals += total;
+  if (strongMargin > 0) bucket.win++;
+  else if (strongMargin === 0) bucket.draw++;
+  else bucket.loss++;
   shots += r.stats.shots.home + r.stats.shots.away;
   xg += r.stats.xg.home + r.stats.xg.away;
   homePossession += r.stats.possession.home;
@@ -210,6 +266,16 @@ const report = {
   goalsDistribution: [...goalsPerMatch.entries()]
     .sort((x, y) => x[0] - y[0])
     .map(([g, n]) => ({ goals: g, pct: pct(n) })),
+  sets: perSet.map((p) => ({ avgGoals: p.goals / p.n, drawRate: (100 * p.draws) / p.n })),
+  /** Güç farkına göre (ilk 11 MY farkı) güçlü takımın sonuçları; dengeli ligde çoğu 0–2. */
+  byStrengthGap: GAP_BUCKETS.map((label, k) => ({
+    gap: label,
+    matches: byGap[k]!.n,
+    win: byGap[k]!.n ? (100 * byGap[k]!.win) / byGap[k]!.n : 0,
+    draw: byGap[k]!.n ? (100 * byGap[k]!.draw) / byGap[k]!.n : 0,
+    loss: byGap[k]!.n ? (100 * byGap[k]!.loss) / byGap[k]!.n : 0,
+    avgGoals: byGap[k]!.n ? byGap[k]!.goals / byGap[k]!.n : 0,
+  })),
   msPerMatch: elapsedMs / matchCount,
 };
 
@@ -217,7 +283,12 @@ if (values.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
   const f = (n: number, d = 2) => n.toFixed(d);
-  console.log(`\n${matchCount} maç simüle edildi (${teamCount} takım, seed "${values.seed}")\n`);
+  const league =
+    values.league === "mixed"
+      ? `karışık lig: ${MIXED_LEAGUE.join(", ")} MY`
+      : `${leagues.length} dengeli takım seti × ${teamCount} takım`;
+  const subs = values.subs ? "oyuncu değişikliği açık" : "oyuncu değişikliği kapalı";
+  console.log(`\n${matchCount} maç simüle edildi (${league}, ${subs}, seed "${values.seed}")\n`);
   console.log(`Ortalama gol       : ${f(report.avgGoals)}   (hedef 2,5–2,8)`);
   console.log(`Beraberlik oranı   : %${f(report.drawRate, 1)}   (hedef ~%25)`);
   console.log(
@@ -243,6 +314,21 @@ if (values.json) {
   console.log(
     `  Sakatlık         : ${f(ev.injuries, 3)}   Oyuncu değişikliği: ${f(ev.substitutions, 2)}`,
   );
+  if (report.sets.length > 1) {
+    console.log(`\nTakım setleri (gol / beraberlik):`);
+    console.log(
+      "  " + report.sets.map((x) => `${f(x.avgGoals)} / %${f(x.drawRate, 1)}`).join("   "),
+    );
+  }
+  if (values.league === "mixed") {
+    console.log(`\nGüç farkına göre (ilk 11 MY farkı) güçlü takım G / B / M ve gol:`);
+    for (const g of report.byStrengthGap) {
+      if (!g.matches) continue;
+      console.log(
+        `  ${g.gap.padEnd(6)} %${f(g.win, 0)} / %${f(g.draw, 0)} / %${f(g.loss, 0)}   gol ${f(g.avgGoals)}   (${g.matches} maç)`,
+      );
+    }
+  }
   console.log(`\nSkor dağılımı (en sık):`);
   for (const s of report.topScorelines) console.log(`  ${s.score.padEnd(5)} %${f(s.pct, 1)}`);
   console.log(`\nMaç başı gol:`);

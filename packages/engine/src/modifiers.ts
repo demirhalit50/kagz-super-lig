@@ -194,8 +194,16 @@ export interface LongBallInput {
   defenderAerial: number;
   /** Savunan takımın savunma hattı talimatı (1–5). */
   defensiveLine: number;
+  /** Uzun topu atan takımın pas stili (1–5); verilmezse dengeli. */
+  passingStyle?: number;
   homeOdds: number;
 }
+
+/**
+ * Doğrudan oyun ağırlığı: uzun topu arkaya, koşu yoluna atan takım (pas stili 5) savunma hattının
+ * yüksekliğine iki kat duyarlıdır; dengeli takım (3) bir kat, kısa paslı takım (1) hiç.
+ */
+export const directness = (passingStyle = 3): number => Math.max(0, 1 + dev3(passingStyle) / 2);
 
 export function longBallSuccess(i: LongBallInput): number {
   const L = MODEL.longBall;
@@ -203,13 +211,21 @@ export function longBallSuccess(i: LongBallInput): number {
     scale(dev(passSkill(i.passer)), L.skill) *
     scale(i.receiverAerial - i.defenderAerial, L.aerial) *
     i.homeOdds;
-  if (i.to === 4) m *= scale(dev3(i.defensiveLine), L.highLine);
+  if (i.to === 4) m *= scale(dev3(i.defensiveLine) * directness(i.passingStyle), L.highLine);
   return applyOdds(L.base[i.to], m);
 }
 
-/** Uzun topun savunma hattının arkasına (bir bant daha ileri) gitme olasılığı. */
-export function longBallBehindChance(defensiveLine: number): number {
-  return clamp(MODEL.longBall.behindBase + MODEL.longBall.behindLine * dev3(defensiveLine), 0, 1);
+/**
+ * Uzun topun savunma hattının arkasına (bir bant daha ileri) gitme olasılığı: yüksek hatta artar;
+ * doğrudan oynayan takım arkaya daha çok atar.
+ */
+export function longBallBehindChance(defensiveLine: number, passingStyle = 3): number {
+  return clamp(
+    MODEL.longBall.behindBase +
+      MODEL.longBall.behindLine * dev3(defensiveLine) * directness(passingStyle),
+    0,
+    1,
+  );
 }
 
 /** Pası alan oyuncunun baskı altında topu kaybetme olasılığı ("kayıp"). Uzun top daha zor. */

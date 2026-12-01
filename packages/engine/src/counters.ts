@@ -1,6 +1,6 @@
 import type { Attributes, TeamInstructions } from "@kagz/shared";
 import { MODEL } from "./model";
-import { applyOdds, clamp, passSkill, scale } from "./modifiers";
+import { applyOdds, clamp, directness, passSkill, scale } from "./modifiers";
 import type { Band } from "./zones";
 
 /**
@@ -70,9 +70,12 @@ export function lineEffect(from: Band, to: Band, defensiveLine: number, s: numbe
   return 1;
 }
 
-/** Uzun topun savunan takımın hattına göre başarı çarpanı: derin hatta koşacak boşluk yoktur. */
-export function longBallLineEffect(defensiveLine: number, s: number): number {
-  return scale(dev3(defensiveLine), k(C.longBallLine, s));
+/**
+ * Uzun topun savunan takımın hattına göre başarı çarpanı: derin hatta koşacak boşluk yoktur,
+ * yüksek hattın arkası boştur. Etki uzun topu atan takımın doğrudan oyun ağırlığıyla büyür.
+ */
+export function longBallLineEffect(defensiveLine: number, passingStyle: number, s: number): number {
+  return scale(dev3(defensiveLine) * directness(passingStyle), k(C.longBallLine, s));
 }
 
 /**
@@ -118,6 +121,14 @@ export function widthEffect(situation: WidthSituation, defenceWidth: number, s: 
     case "center":
       return scale(-narrow, k(C.narrowCenter, s));
   }
+}
+
+/**
+ * Hücum genişliği: geniş oynayan takım savunmayı açar, merkezden ceza sahasına giriş ve merkezde
+ * çalım kolaylaşır; dar oynayan takımda savunma derli toplu kalır, merkez zorlaşır.
+ */
+export function stretchEffect(attackWidth: number, s: number): number {
+  return scale(dev3(attackWidth), k(C.stretch, s));
 }
 
 /** Hava hakimiyetinin orta, korner ve kafa vuruşuna ek etkisi (kafa gücü farkı). */

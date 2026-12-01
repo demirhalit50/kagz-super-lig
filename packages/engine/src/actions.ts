@@ -22,6 +22,7 @@ import {
   footraceEffect,
   lineEffect,
   longBallLineEffect,
+  stretchEffect,
   widthEffect,
 } from "./counters";
 import { MODEL } from "./model";
@@ -242,7 +243,9 @@ function pass(c: MatchContext): void {
       counterOdds(c) *
       compactness(to.band, D.ins.mentality) *
       lineEffect(from.band, to.band, D.ins.defensiveLine, strength(c)) *
-      (inBox(to) ? widthEffect("center", D.ins.width, strength(c)) : 1) *
+      (inBox(to)
+        ? widthEffect("center", D.ins.width, strength(c)) * stretchEffect(A.ins.width, strength(c))
+        : 1) *
       (to.band === 4 && from.band < 4
         ? footraceEffect(
             A.attackPace[zoneKey(to)]!,
@@ -281,7 +284,9 @@ function longBall(c: MatchContext): void {
   const A = attacking(c);
   const D = defending(c);
   let band = Math.min(4, c.zone.band + 2) as Band;
-  if (band < 4 && c.rng.chance(longBallBehindChance(D.ins.defensiveLine))) {
+  // Kontra doğrudan oyundur: uzun top hattın arkasına, koşu yoluna atılır.
+  const style = c.onCounter ? 5 : A.ins.passingStyle;
+  if (band < 4 && c.rng.chance(longBallBehindChance(D.ins.defensiveLine, style))) {
     band = (band + 1) as Band;
   }
   const to: Zone = { band, lane: pickLane(c, c.zone.lane) };
@@ -291,10 +296,11 @@ function longBall(c: MatchContext): void {
     receiverAerial: A.attackAerial[zoneKey(to)]!,
     defenderAerial: D.defAerial[zoneKey(mirrorZone(to))]!,
     defensiveLine: D.ins.defensiveLine,
+    passingStyle: style,
     homeOdds:
       successOdds(c) *
       counterOdds(c) *
-      longBallLineEffect(D.ins.defensiveLine, strength(c)) *
+      longBallLineEffect(D.ins.defensiveLine, style, strength(c)) *
       (band === 4
         ? footraceEffect(
             A.attackPace[zoneKey(to)]!,
@@ -353,7 +359,10 @@ function dribble(c: MatchContext): void {
       successOdds(c) *
       compactness(c.zone.band, D.ins.mentality) *
       (c.zone.band >= 3
-        ? widthEffect(isWide(c.zone.lane) ? "wing" : "center", D.ins.width, strength(c))
+        ? isWide(c.zone.lane)
+          ? widthEffect("wing", D.ins.width, strength(c))
+          : widthEffect("center", D.ins.width, strength(c)) *
+            stretchEffect(A.ins.width, strength(c))
         : 1),
   });
   if (!c.rng.chance(p)) return loseDuel(c, defender);

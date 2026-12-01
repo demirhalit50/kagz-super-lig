@@ -72,8 +72,12 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     expect(lineEffect(3, 4, 1, 1)).toBeLessThan(1);
     expect(lineEffect(2, 3, 1, 1)).toBeGreaterThan(1);
     expect(lineEffect(3, 4, 5, 0)).toBe(1);
-    expect(longBallLineEffect(5, 1)).toBeGreaterThan(1);
-    expect(longBallLineEffect(1, 1)).toBeLessThan(1);
+    expect(longBallLineEffect(5, 3, 1)).toBeGreaterThan(1);
+    expect(longBallLineEffect(1, 3, 1)).toBeLessThan(1);
+    // Doğrudan oynayan takım hatta daha duyarlı; kısa paslı takım hiç.
+    expect(longBallLineEffect(5, 5, 1)).toBeGreaterThan(longBallLineEffect(5, 3, 1));
+    expect(longBallLineEffect(1, 5, 1)).toBeLessThan(longBallLineEffect(1, 3, 1));
+    expect(longBallLineEffect(5, 1, 1)).toBe(1);
   });
 
   it("hız yarışı: hızlı forvet yüksek hatta kazanır; derin hatta arkada boşluk yok", () => {

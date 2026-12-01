@@ -93,7 +93,7 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 | `modifiers.ts`  | Olasılık çarpanları: özellik ve talimat farkları başarı oranlarını (odds) çarpar; saf fonksiyonlar                        |
 | `model.ts`      | Bütün katsayılar ve rol eğilimleri tek tabloda                                                                            |
 | `counters.ts`   | Taktiklerin birbirini kesmesi: pres, savunma hattı, genişlik, hava hakimiyeti, kontra (`tacticStrength` ile ölçeklenir)   |
-| `condition.ts`  | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral (saf fonksiyonlar)                                    |
+| `condition.ts`  | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral, maç seviyesi kayması (saf fonksiyonlar)              |
 | `actions.ts`    | Aksiyonun sonucu: başarı, top kaybı, faul, kart, penaltı, sakatlık, duran top, şut sonucu, nadir olaylar; olay kaydı      |
 | `shape.ts`      | Takım şekli: topa ve talimata göre yuvanın yeri (oyuncu seçimi ve görsel hareket aynı formülü kullanır)                   |
 | `positions.ts`  | Topun izi (`Keyframe`), saha ölçüleri, vuruş hızları (yalnızca görsel)                                                    |
@@ -102,7 +102,9 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 | `difficulty.ts` | Gol zorluk puanı (0–100): düşük xG, mesafe, açı, çalım, vuruş tipi                                                        |
 | `simulate.ts`   | Maç döngüsü ve çıktı                                                                                                      |
 
-Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar). Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 9000 [--strength 1]`.
+**Maç seviyesi:** Maç başında iki ilk 11'in ortalama özelliği referans seviyeyle (`MODEL.level`, dengeli başlangıç kadrolarının ortalaması) karşılaştırılır, fark bütün oyuncuların etkin özelliklerinden çıkarılır (`team.ts` › `setMatchLevel`). Böylece her karşılaştırma rakibe görelidir: lig toptan güçlense ya da zayıflasa gol ve beraberlik oranı kaymaz, güçlü takım zayıfa karşı yine güçlüdür. Oyuncu hareketi (hız) görünen özellikleri kullanır.
+
+Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 4 dengeli takım setinin ortalaması; gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar), `--league mixed` (bot güçlerinde karışık lig, güç farkına göre sonuçlar), `--no-subs`. Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]`.
 
 ## Gizli değer kuralı
 

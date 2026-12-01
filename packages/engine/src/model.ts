@@ -26,6 +26,16 @@ export const MODEL = {
    */
   pivot: { outfield: 10, keeper: 13 },
 
+  /**
+   * Maç seviyesi: etkin özellikler maçtaki iki ilk 11'in ortalama seviyesine göre kaydırılır
+   * (`team.ts` › `setMatchLevel`). Böylece her karşılaştırma rakibe görelidir: herkesin güçlendiği
+   * bir lig, ortalama bir ligle aynı gol ve beraberlik oranını verir (Denge hedefleri); güçlü takım
+   * zayıfa karşı yine güçlüdür. Referanslar dengeli başlangıç kadrolarının ilk 11 ortalaması
+   * (30 takım seti): saha oyuncularının teknik/zihinsel/fiziksel özellikleri ve kalecilerin
+   * kalecilik özellikleri.
+   */
+  level: { outfield: 10.5, keeper: 12.9 },
+
   /** Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). */
   actionWeights: {
     central: [
@@ -81,7 +91,7 @@ export const MODEL = {
     positioning: 0.04,
     tempo: 0.05,
     /** Kısa pas stili kısa pasları daha isabetli yapar, uzun pas stili daha az (pas stili farkı başına). */
-    style: 0.06,
+    style: 0.08,
   },
 
   longBall: {
@@ -90,10 +100,10 @@ export const MODEL = {
     skill: 0.07,
     aerial: 0.05,
     /** Yüksek savunma hattının arkasına atılan topun başarısı. */
-    highLine: 0.25,
+    highLine: 0.1,
     /** Rakip hattı yüksekse topun son banda (arkaya) gitme olasılığı. */
     behindBase: 0.35,
-    behindLine: 0.08,
+    behindLine: 0.04,
   },
 
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */
@@ -137,26 +147,27 @@ export const MODEL = {
 
   /**
    * Şut. Taban xG'ler açık oyun içindir; penaltı, kendi kalesine gol ve kaleci hatası eklendiğinde
-   * (Faz 1 nadir olaylar) toplam golü 2,5–2,8'de tutmak için ~%9 düşürüldü.
+   * (Faz 1 nadir olaylar) toplam golü 2,5–2,8'de tutmak için ~%9 düşürüldü; Faz 1 denge
+   * hedeflerinde (maç seviyesi ve taktik ayarından sonra) ~%2 daha.
    */
   shot: {
     /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
-    boxXg: [0.088, 0.15, 0.265] as readonly number[],
+    boxXg: [0.087, 0.147, 0.26] as readonly number[],
     /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
     wideBoxFactor: 0.5,
     /** Ceza sahası dışı ayak şutu taban xG, bant 0–3; [orta koridor, kanat koridoru]. */
     outsideXg: [
       [0, 0],
       [0.005, 0.005],
-      [0.011, 0.009],
-      [0.031, 0.018],
+      [0.0107, 0.0087],
+      [0.0305, 0.0176],
     ] as readonly (readonly [number, number])[],
     /** Ceza sahası dışında pozisyon kalitesinin xG'ye etkisi (kalite başına). */
     outsideQuality: 0.5,
-    headerXg: 0.071,
-    volleyXg: 0.088,
-    cornerHeaderXg: 0.066,
-    freeKickXg: 0.053,
+    headerXg: 0.07,
+    volleyXg: 0.087,
+    cornerHeaderXg: 0.065,
+    freeKickXg: 0.052,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -252,20 +263,20 @@ export const MODEL = {
    */
   counters: {
     /** Yüksek hat rakibi hapseder: rakibin kendi yarısına (bant 1–2) ileri pası zorlaşır. */
-    lineTrap: 0.1,
+    lineTrap: 0.18,
     /** Ceza sahasına giriş: yüksek hat boşluk bırakır, derin hat kalabalık (hat başına). */
-    lineSpace: 0.07,
+    lineSpace: 0.02,
     /** Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. */
-    lineFront: 0.12,
+    lineFront: 0.14,
     /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
     longBallLine: 0.06,
     /** Yüksek hattın arkasına atılan topta hız yarışı (hız farkı × hat yüksekliği). */
     footrace: 0.05,
     /** Hız yarışını kazanan forvetin kaleciyle karşı karşıya kalma olasılığı (taban). */
-    footraceChance: 0.2,
+    footraceChance: 0.1,
     /** Yoğun pres teknikçe zayıf ve kısa pasla çıkan rakibe daha etkili. */
     pressTechnique: 0.06,
-    pressShortPassing: 0.15,
+    pressShortPassing: 0.3,
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
     pressSpentAt: 45,
@@ -273,16 +284,21 @@ export const MODEL = {
     narrowCross: 0.1,
     narrowWing: 0.05,
     narrowCenter: 0.03,
+    /**
+     * Hücum genişliği savunmayı açar: geniş oynayan takımın merkezden ceza sahasına girişi ve
+     * çalımı kolaylaşır, dar oynayanınki zorlaşır (savunma derli toplu kalır; genişlik farkı başına).
+     */
+    stretch: 0.05,
     /** Hava hakimiyetinin orta ve kafa vuruşuna ek etkisi (kafa gücü farkı başına). */
     aerial: 0.04,
     /** Kontra: kendi yarısında top kazanınca. Taban olasılık ve etkiler. */
-    counterBase: 0.06,
+    counterBase: 0.08,
     counterSetup: 0.2,
-    counterExposure: 0.2,
+    counterExposure: 0.3,
     counterPace: 0.05,
     counterActions: 2,
     counterForward: 0.35,
-    counterSuccess: 1.6,
+    counterSuccess: 2,
     counterLongBall: 1.5,
   },
 
