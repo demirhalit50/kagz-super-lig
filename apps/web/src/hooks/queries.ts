@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import type {
   AdminClubChanges,
   AdminPlayerChanges,
+  CommentatorSettings,
   FacilityKind,
   NewsKind,
   TrainingFocus,
@@ -176,6 +177,20 @@ export const useUpdateSetting = () =>
     (v: { key: string; value: unknown }) =>
       api.adminUpdateSetting({ params: { key: v.key }, body: { value: v.value } }),
     [["admin", "settings"]],
+  );
+
+export const useCommentator = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["admin", "commentator"],
+    queryFn: () => api.adminGetCommentator(),
+    enabled,
+  });
+
+export const useUpdateCommentator = () =>
+  useAdminMutation(
+    (v: { settings: CommentatorSettings; reason: string }) =>
+      api.adminUpdateCommentator({ body: v }),
+    [["admin", "commentator"]],
   );
 
 const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"]] as const;

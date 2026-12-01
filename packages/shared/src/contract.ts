@@ -11,6 +11,7 @@ import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { MatchCommentarySchema } from "./ai-commentary";
 import { ClubDetailSchema, ClubSchema } from "./club";
+import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentator";
 import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
   ClubCoachSchema,
@@ -473,6 +474,21 @@ export const contract = {
     params: z.object({ key: z.string().min(1).max(100) }).strict(),
     body: z.object({ value: z.unknown() }).strict(),
     response: SettingSchema,
+    access: "admin",
+  }),
+  /** Spiker ayarları ve bu ayın kullanımı (anahtarlar asla; yalnızca tanımlı mı). */
+  adminGetCommentator: endpoint({
+    method: "GET",
+    path: "/admin/commentator",
+    response: CommentatorStateSchema,
+    access: "admin",
+  }),
+  /** Spiker ayarlarını değiştirir; gerekçeyle işlem kaydına. 409 `provider_key_missing`, 400 `no_changes`. */
+  adminUpdateCommentator: endpoint({
+    method: "PUT",
+    path: "/admin/commentator",
+    body: UpdateCommentatorBodySchema,
+    response: CommentatorStateSchema,
     access: "admin",
   }),
   /** Tek kullanımlık davet / şifre belirleme bağlantısı üretir. 400: yeni hesapta ad eksik. */
