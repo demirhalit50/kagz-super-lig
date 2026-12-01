@@ -1,10 +1,11 @@
 import { POSITIONS, contract, type Club } from "@kagz/shared";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { clubs, players, tactics, users } from "../db/schema";
+import { clubs, fixtures, players, tactics, users } from "../db/schema";
 import { rowToInternal, toPublicPlayer } from "../domain/players";
-import { badRequest, forbidden, notFound } from "../http/errors";
+import { tacticLock } from "../domain/tactic-lock";
+import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { getSetting } from "../settings/service";
 
@@ -65,15 +66,42 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
 
   registerRoute(app, contract.saveTactic, async ({ params, body, user }) => {
     await assertOwner(params.clubId, user?.clubId);
-    // TODO(Faz 2): Maçtan `league.tacticLockMinutes` önce kilitle.
+
+    // Kilit: sıradaki maça `league.tacticLockMinutes` kala (ya da maç başladıysa) maç oynanana
+    // kadar taktik değişmez; maçta kilit anındaki taktik oynar (teslim etmeyen son taktiğini oynar).
+    const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
+    const pending = await db
+      .select({ id: fixtures.id, scheduledAt: fixtures.scheduledAt, status: fixtures.status })
+      .from(fixtures)
+      .where(
+        and(
+          or(eq(fixtures.homeClubId, params.clubId), eq(fixtures.awayClubId, params.clubId)),
+          // "live" veritabanına canlı yayın göreviyle eklenecek (tacticLock onu da kilitli sayar).
+          inArray(fixtures.status, ["scheduled", "locked"]),
+        ),
+      );
+    const lock = tacticLock(pending, new Date(), lockMinutes);
+    if (lock?.locked) {
+      throw new HttpError(
+        409,
+        "tactic_locked",
+        `Taktik maçtan ${lockMinutes} dakika önce kilitlenir; maç bitince yeniden açılır`,
+        { fixtureId: lock.fixtureId, locksAt: lock.locksAt.toISOString() },
+      );
+    }
+
+    // İlk 11 ve yedekler yalnızca A takımdan (maç günü yalnızca A takım yüklenir).
+    // TODO(Faz 5): PAF oyuncusu yedeğe yazılabilecek (ROADMAP Notlar).
     const squad = await db
       .select({ id: players.id })
       .from(players)
-      .where(eq(players.clubId, params.clubId));
+      .where(and(eq(players.clubId, params.clubId), eq(players.squad, "first")));
     const ids = new Set(squad.map((p) => p.id));
     const used = [...body.lineup.map((s) => s.playerId), ...body.bench];
     const foreign = used.filter((id) => !ids.has(id));
-    if (foreign.length) throw badRequest("Kadroda olmayan oyuncu", { playerIds: foreign });
+    if (foreign.length) {
+      throw badRequest("A takım kadrosunda olmayan oyuncu", { playerIds: foreign });
+    }
 
     const updatedAt = new Date();
     await db

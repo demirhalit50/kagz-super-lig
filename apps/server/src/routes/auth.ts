@@ -8,6 +8,7 @@ import {
   loadUserById,
   setSessionCookie,
 } from "../auth/sessions";
+import { LoginLimiter } from "../auth/login-limiter";
 import { hashPassword, verifyPassword } from "../auth/password";
 import type { AppDeps } from "../app";
 import { users } from "../db/schema";
@@ -17,14 +18,32 @@ import { registerRoute } from "../http/route";
 // Var olmayan kullanıcıda da aynı süreyi harcamak için (kullanıcı adı tahmini zorlaşsın).
 let dummyHash: Promise<string> | null = null;
 
-export function authRoutes(app: FastifyInstance, { db, config }: AppDeps) {
-  registerRoute(app, contract.login, async ({ body, reply }) => {
-    const [row] = await db.select().from(users).where(eq(users.email, body.email.toLowerCase()));
+export function authRoutes(app: FastifyInstance, { db, config, loginLimiter }: AppDeps) {
+  const limiter = loginLimiter ?? new LoginLimiter();
+
+  registerRoute(app, contract.login, async ({ body, req, reply }) => {
+    const email = body.email.toLowerCase();
+    // Kaba kuvvete karşı: çok sayıda hatalı denemeden sonra şifre hiç denenmez (429).
+    const gate = limiter.check(email, req.ip);
+    if (!gate.allowed) {
+      const minutes = Math.ceil(gate.retryAfterMs / 60_000);
+      reply.header("retry-after", String(Math.ceil(gate.retryAfterMs / 1000)));
+      throw new HttpError(
+        429,
+        "too_many_attempts",
+        `Çok fazla hatalı giriş. ${minutes} dakika sonra tekrar dene.`,
+      );
+    }
+    const [row] = await db.select().from(users).where(eq(users.email, email));
     dummyHash ??= hashPassword("timing-equalizer-password");
     const ok = row
       ? await verifyPassword(row.passwordHash, body.password)
       : (await verifyPassword(await dummyHash, body.password), false);
-    if (!row || !ok) throw new HttpError(401, "invalid_credentials", "E-posta ya da şifre hatalı");
+    if (!row || !ok) {
+      limiter.fail(email, req.ip);
+      throw new HttpError(401, "invalid_credentials", "E-posta ya da şifre hatalı");
+    }
+    limiter.succeed(email);
     // TODO(Faz 2): Admin rolündeki kullanıcılar için TOTP ikinci adımı.
     const { token, expiresAt } = await createSession(db, row.id);
     setSessionCookie(reply, token, expiresAt, config.NODE_ENV === "production");

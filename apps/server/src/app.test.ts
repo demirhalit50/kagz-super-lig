@@ -12,6 +12,7 @@ const config: AppConfig = {
   SESSION_SECRET: "test-secret-test-secret",
   WEB_ORIGIN: "http://localhost:5173",
   ENABLE_SCHEDULER: false,
+  TRUST_PROXY: false,
   SEED_ADMIN_EMAIL: "admin@kagz.local",
   SEED_ADMIN_PASSWORD: "admin12345",
 };

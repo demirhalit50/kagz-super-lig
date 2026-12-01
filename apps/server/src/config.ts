@@ -22,6 +22,8 @@ const EnvSchema = z.object({
   SESSION_SECRET: z.string().min(16).default("dev-only-session-secret-change-me"),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   ENABLE_SCHEDULER: bool.default("true"),
+  /** Sunucu ters vekil (nginx vb.) arkasındaysa true: istemci IP'si X-Forwarded-For'dan okunur. */
+  TRUST_PROXY: bool.default("false"),
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default("admin12345"),
 });
