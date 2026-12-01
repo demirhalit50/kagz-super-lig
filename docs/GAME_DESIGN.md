@@ -356,6 +356,13 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 
+**3D gol tekrarı (Halit kararı, 2026-12-01):**
+
+- Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır.
+- Tekrar golden 12 saniye önce başlar (önceki başlama vuruşundan geriye gitmez), golden 2 saniye sonra biter. Golden önceki son 3 saniye yarım hızda (ağır çekim) oynar. Durdur, baştan oynat ve yarım hız düğmeleri vardır.
+- Kamera hazır açılardan biridir: yayın (topu izler), kale arkası, şutçunun arkası.
+- Motor topun yüksekliğini kaydetmez; ekran olay türünden tahmin eder: orta, uzun top, korner ve serbest vuruş yay çizer, şut kaleye golün zorluğuna göre yüksekte girer. Motor ileride yükseklik verirse o kullanılır.
+
 **Ses odaları (Halit kararı, 2026-12-01):**
 
 - **Lig odası:** Her zaman açıktır, bütün lig üyeleri konuşabilir.

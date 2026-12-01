@@ -5,7 +5,7 @@ import {
   type GoalOfWeek,
   type GoalOfWeekWinner,
 } from "@kagz/shared";
-import { Check, Lock, PlayCircle, Trophy, Vote } from "lucide-react";
+import { Check, Lock, PlayCircle, Trophy, Vote, Box } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,26 @@ export const weekRange = (g: Pick<GoalOfWeek, "from" | "to">) =>
 /** Golün tekrarına bağlantı: golden biraz önce başlar. */
 export const goalReplayLink = (c: Pick<GoalCandidate, "fixtureId" | "t">) =>
   `/matches/${c.fixtureId}?t=${Math.max(0, Math.floor(c.t) - 12)}`;
+
+/** 3D gol tekrarı (Faz 8): golün maç saatiyle açılır. */
+export const goal3dLink = (c: Pick<GoalCandidate, "fixtureId" | "t">) =>
+  `/matches/${c.fixtureId}/3d?t=${c.t}`;
+
+/** "Golü izle" ve "3D izle" bağlantıları (haftanın golü ve Puskás adayları). */
+export function GoalWatchLinks({ goal }: { goal: Pick<GoalCandidate, "fixtureId" | "t"> }) {
+  const cls =
+    "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-home hover:bg-surface-2";
+  return (
+    <>
+      <Link to={goalReplayLink(goal)} className={cls}>
+        <PlayCircle className="size-4" aria-hidden /> Golü izle
+      </Link>
+      <Link to={goal3dLink(goal)} className={cls}>
+        <Box className="size-4" aria-hidden /> 3D izle
+      </Link>
+    </>
+  );
+}
 
 function CandidateCard({
   c,
@@ -90,12 +110,7 @@ function CandidateCard({
         <div className="h-full rounded-full bg-home" style={{ width: `${c.difficulty}%` }} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to={goalReplayLink(c)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-home hover:bg-surface-2"
-        >
-          <PlayCircle className="size-4" aria-hidden /> Golü izle
-        </Link>
+        <GoalWatchLinks goal={c} />
         <span className="flex-1" />
         {winner && (
           <span className="inline-flex items-center gap-1 rounded bg-warning/15 px-2 py-1 text-xs font-semibold text-warning">

@@ -1,0 +1,77 @@
+import { ArrowLeft } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { goalClip } from "@/features/goal3d/clip";
+import { Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
+import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
+import { ErrorBox, LoadingList } from "./common";
+
+/** 3D gol tekrarı sayfası: `/matches/:fixtureId/3d?t=<golün maç saati>`. */
+export function Goal3DPage() {
+  const { fixtureId } = useParams();
+  const [params] = useSearchParams();
+  const t = Number(params.get("t"));
+  const match = useMatch(fixtureId);
+  const played = match.data?.fixture.status === "played";
+  const replay = useMatchReplay(fixtureId, played);
+  const clubs = useClubs();
+  const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
+  const back = `/matches/${fixtureId}${Number.isFinite(t) ? `?t=${Math.max(0, Math.floor(t) - 12)}` : ""}`;
+
+  const data = match.data;
+  const home = data ? byId.get(data.fixture.homeClubId) : undefined;
+  const away = data ? byId.get(data.fixture.awayClubId) : undefined;
+  const clip = data && Number.isFinite(t) ? goalClip(data.events, t) : null;
+  const scorer =
+    clip &&
+    [
+      ...(data?.lineups?.home ?? []),
+      ...(data?.lineups?.away ?? []),
+      ...(data?.lineups?.bench?.home ?? []),
+      ...(data?.lineups?.bench?.away ?? []),
+    ].find((p) => p.playerId === clip.goal.playerId);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Link to={back} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
+        <ArrowLeft className="size-4" /> 2D tekrar
+      </Link>
+      {match.isLoading || replay.isLoading ? (
+        <LoadingList rows={3} />
+      ) : match.error || replay.error ? (
+        <ErrorBox error={match.error ?? replay.error} />
+      ) : !data || !played || !replay.data ? (
+        <p className="text-sm text-muted">Maç oynanınca 3D tekrar açılır.</p>
+      ) : (
+        <div className="landscape-stage">
+          <Link
+            to={back}
+            aria-label="2D tekrara dön"
+            className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+          >
+            <ArrowLeft className="size-5" />
+          </Link>
+          <div className="flex min-h-0 flex-col gap-2">
+            <h1 className="truncate font-display text-base font-bold md:text-lg">
+              {scorer ? `${scorer.name}, ${clip!.goal.minute}'` : "Gol"}
+              <span className="font-normal text-muted">
+                {" "}
+                · {home?.shortName ?? "?"} – {away?.shortName ?? "?"}
+              </span>
+            </h1>
+            <div className="min-h-0 flex-1">
+              <Goal3DViewer
+                events={data.events}
+                frames={replay.data.frames}
+                frameInterval={replay.data.frameInterval}
+                lineups={data.lineups}
+                goalT={t}
+                homeColor={home?.primaryColor ?? "#3b82f6"}
+                awayColor={away?.primaryColor ?? "#f97316"}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,142 @@
+import type { MatchEvent, PositionFrame } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { goal3dLink } from "@/features/goal-of-week/GoalOfWeek";
+import { api } from "@/lib/api";
+import { fixtures, getResult, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+import { Goal3DPage } from "@/pages/Goal3DPage";
+import {
+  ballHeight,
+  CLIP_BEFORE_SECONDS,
+  clipMatchTime,
+  clipRealDuration,
+  goalClip,
+  SLOW_WINDOW_SECONDS,
+} from "./clip";
+
+const frame: PositionFrame = {
+  t: 0,
+  ball: [0, 0],
+  home: Array(22).fill(0),
+  away: Array(22).fill(0),
+};
+let seq = 0;
+const ev = (t: number, type: MatchEvent["type"], extra: Partial<MatchEvent> = {}): MatchEvent => ({
+  seq: seq++,
+  t,
+  minute: Math.floor(t / 60),
+  type,
+  side: "home",
+  playerId: "p9",
+  targetPlayerId: null,
+  zone: null,
+  xg: null,
+  snapshot: frame,
+  ...extra,
+});
+
+describe("3D tekrar zamanlaması", () => {
+  seq = 0;
+  const events = [
+    ev(0, "kickoff"),
+    ev(100, "pass"),
+    ev(110, "cross"),
+    ev(112, "shot", { xg: 0.3 }),
+    ev(113, "goal", { difficulty: 90 }),
+    ev(130, "kickoff", { side: "away" }),
+    ev(135, "shot", { side: "away", xg: 0.5 }),
+    ev(136, "goal", { side: "away", difficulty: 10 }),
+  ];
+
+  it("golden 12 sn önce başlar, son 3 sn ağır çekim", () => {
+    const c = goalClip(events, 113)!;
+    expect(c.goal.t).toBe(113);
+    expect(c.start).toBe(113 - CLIP_BEFORE_SECONDS);
+    expect(c.slowFrom).toBe(113 - SLOW_WINDOW_SECONDS);
+    expect(c.side).toBe("home");
+    expect(c.goalX).toBe(1050);
+    // 9 sn normal + (3 + 2) sn yarım hızda = 19 sn
+    expect(clipRealDuration(c)).toBeCloseTo(19);
+    expect(clipMatchTime(c, 0)).toBe(c.start);
+    expect(clipMatchTime(c, 9)).toBe(110);
+    expect(clipMatchTime(c, 11)).toBe(111);
+    expect(clipMatchTime(c, 100)).toBe(c.end);
+  });
+
+  it("tekrar önceki golün başlama vuruşundan geriye gitmez; deplasman sola hücum eder", () => {
+    const c = goalClip(events, 136)!;
+    expect(c.start).toBe(130);
+    expect(c.goalX).toBe(0);
+  });
+
+  it("top yüksekliği: orta havada, pas yerde, zor gol köşeye", () => {
+    expect(ballHeight(events, 105)).toBe(0);
+    expect(ballHeight(events, 111)).toBeCloseTo(4); // ortanın tepesi
+    expect(ballHeight(events, 112.999)).toBeGreaterThan(2);
+    expect(ballHeight(events, 112.999)).toBeLessThanOrEqual(2.2);
+    // Kolay gol alçaktan girer.
+    expect(ballHeight(events, 135.999)).toBeLessThan(0.6);
+  });
+
+  it("deterministik: aynı girdi aynı yükseklik", () => {
+    expect(ballHeight(events, 112.5)).toBe(ballHeight(events, 112.5));
+  });
+});
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  resetMockSession();
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+});
+
+describe("3D tekrar sayfası", () => {
+  it("bağlantı golün saatiyle açılır; WebGL yoksa açıklama ve 2D'ye dönüş", async () => {
+    // jsdom canvas çizemez (WebGL yok); uyarı yazmasın diye null döndür.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const f = fixtures.find(
+      (x) => x.status === "played" && getResult(x).events.some((e) => e.type === "goal"),
+    )!;
+    const goal = getResult(f).events.find((e) => e.type === "goal")!;
+    const link = goal3dLink({ fixtureId: f.id, t: goal.t });
+    expect(link).toBe(`/matches/${f.id}/3d?t=${goal.t}`);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[link]}>
+          <Routes>
+            <Route path="/matches/:fixtureId/3d" element={<Goal3DPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    // jsdom WebGL çizemez: açıklama çıkar.
+    expect(await screen.findByRole("alert", {}, { timeout: 15_000 })).toHaveTextContent(
+      "3D çizemiyor",
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`${goal.minute}'`);
+    expect(screen.getAllByRole("link", { name: /2D tekrar/ })[0]).toHaveAttribute(
+      "href",
+      `/matches/${f.id}?t=${Math.max(0, Math.floor(goal.t) - 12)}`,
+    );
+  }, 30_000);
+});

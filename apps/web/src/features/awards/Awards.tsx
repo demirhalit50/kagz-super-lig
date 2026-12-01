@@ -15,7 +15,7 @@ import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { goalReplayLink } from "@/features/goal-of-week/GoalOfWeek";
+import { GoalWatchLinks } from "@/features/goal-of-week/GoalOfWeek";
 import { formatKickoff, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -109,14 +109,7 @@ function CandidateRow({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {c.goal && (
-          <Link
-            to={goalReplayLink(c.goal)}
-            className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-home hover:bg-surface-2"
-          >
-            <PlayCircle className="size-4" aria-hidden /> Golü izle
-          </Link>
-        )}
+        {c.goal && <GoalWatchLinks goal={c.goal} />}
         <span className="flex-1" />
         {c.votes !== null && <span className="text-sm tabular-nums text-muted">{c.votes} oy</span>}
         {status === "voting" &&
