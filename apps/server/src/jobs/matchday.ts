@@ -49,6 +49,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     homeAdvantage: await getSetting(db, "engine.homeAdvantage"),
     xgMultiplier: await getSetting(db, "engine.xgMultiplier"),
     tacticStrength: await getSetting(db, "engine.tacticStrength"),
+    // Oyuncu değişikliği gerçek maçlarda açık (motor varsayılanı web yedek adlarını gösterene kadar kapalı).
+    substitutions: true,
   };
 
   const due = await db

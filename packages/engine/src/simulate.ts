@@ -1,5 +1,5 @@
-import type { LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
-import { kickoff, step } from "./actions";
+import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
+import { kickoff, manageSubstitutions, step } from "./actions";
 import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
 import { createPositionSampler } from "./positions";
 import { cyrb128 } from "./rng";
@@ -42,7 +42,9 @@ export function simulateMatch(
   const half = c.end / 2;
 
   const play = () => {
+    const before = c.minute;
     tickMinutes(c, refreshTeam);
+    if (cfg.substitutions && c.minute !== before) manageSubstitutions(c);
     step(c);
   };
 
@@ -71,29 +73,34 @@ export function simulateMatch(
     for (let i = 0; i <= count; i++) frames.push(sampler(i * cfg.frameIntervalSeconds));
   }
 
-  const idOf = (side: Side | null, slot: number | null) =>
-    side && slot !== null ? teams[side].players[slot]!.id : null;
-
   const events: MatchEvent[] = c.pending.map((e, seq) => ({
     seq,
     t: Math.round(e.t * 10) / 10,
     minute: Math.min(90, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
     type: e.type,
     side: e.side,
-    playerId: idOf(e.playerSide ?? e.side, e.player),
-    targetPlayerId: idOf(e.targetSide, e.target),
+    playerId: e.playerId,
+    targetPlayerId: e.targetPlayerId,
     zone: e.zone,
     xg: e.xg,
     snapshot: sampler(e.t),
   }));
 
   const lineup = (team: TeamState): LineupEntry[] =>
-    team.players.map((p, slot) => ({
+    team.starters.map((p, slot) => ({
       slot,
       playerId: p.id,
       shirtNumber: p.shirtNumber,
       name: p.name,
       position: team.slots[slot]!.position,
+    }));
+
+  const bench = (team: TeamState): BenchEntry[] =>
+    team.bench.map((p) => ({
+      playerId: p.id,
+      shirtNumber: p.shirtNumber,
+      name: p.name,
+      position: p.position,
     }));
 
   return {
@@ -105,15 +112,14 @@ export function simulateMatch(
     },
     score: c.score,
     stats,
-    lineups: { home: lineup(teams.home), away: lineup(teams.away) },
+    lineups: {
+      home: lineup(teams.home),
+      away: lineup(teams.away),
+      bench: { home: bench(teams.home), away: bench(teams.away) },
+    },
     events,
     frames,
     condition: c.condition,
-    injuries: c.injuries.map((x) => ({
-      side: x.side,
-      playerId: teams[x.side].players[x.slot]!.id,
-      minute: x.minute,
-      matches: x.matches,
-    })),
+    injuries: c.injuries,
   };
 }

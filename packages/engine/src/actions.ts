@@ -5,6 +5,7 @@ import {
   attacking,
   defending,
   emit,
+  emitIds,
   keyframe,
   successOdds,
   other,
@@ -45,12 +46,15 @@ import { cornerPoint, PITCH_L, PITCH_W } from "./positions";
 import { chooseAction } from "./selector";
 import {
   averageCondition,
+  bestBenchFor,
   penaltyTaker,
   pickAerialTarget,
   pickDefender,
   pickReceiver,
   refreshTeam,
   sendOff,
+  setInstructions,
+  substitute,
   type TeamState,
 } from "./team";
 import { inBox, isWide, mirrorZone, zoneKey, type Band, type Lane, type Zone } from "./zones";
@@ -453,8 +457,85 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
     ...(scorerSide ? { playerSide: scorerSide } : {}),
   });
   advance(c, c.rng.range(...MODEL.duration.goal));
+  updateScenarios(c);
   // Devrenin son saniyesinde atılan golden sonra santra yok: devre arası / maç sonu gelir.
   if (c.t < c.limit) kickoff(c, other(c.pos));
+}
+
+// --- Senaryo taktikleri ve oyuncu değişikliği (GAME_DESIGN › Senaryo taktikleri) ---
+
+const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
+  (Object.keys(a) as (keyof TeamState["ins"])[]).every((k) => a[k] === b[k]);
+
+/**
+ * Skora göre senaryo: geride `losing`, önde `winning`, eşitlikte asıl talimatlar. Talimatlar
+ * gerçekten değişirse `tacticChange` olayı yazılır.
+ */
+function updateScenarios(c: MatchContext): void {
+  for (const team of [c.teams.home, c.teams.away]) {
+    const diff = c.score[team.side] - c.score[other(team.side)];
+    const scenario = diff < 0 ? "losing" : diff > 0 ? "winning" : "base";
+    if (scenario === team.scenario) continue;
+    team.scenario = scenario;
+    const target =
+      scenario === "base"
+        ? team.baseIns
+        : { ...team.baseIns, ...(team.scenarios?.[scenario] ?? {}) };
+    if (sameInstructions(target, team.ins)) continue;
+    setInstructions(team, target);
+    emit(c, "tacticChange", team.side, null);
+  }
+}
+
+function makeSubstitution(
+  c: MatchContext,
+  team: TeamState,
+  slot: number,
+  benchIndex: number,
+): void {
+  const { outId, inId } = substitute(team, slot, benchIndex);
+  emitIds(c, "substitution", team.side, inId, outId);
+}
+
+/**
+ * Her maç dakikasında oyuncu değişikliği kararları (en fazla `max` hak):
+ * 1. sakat oyuncu hemen çıkar (yerine o mevkiye en uygun yedek),
+ * 2. senaryo devredeyse kullanıcının listesi (dakikası gelmişse),
+ * 3. 60. dakikadan sonra kondisyonu çok düşen oyuncu (bir hak sakatlık için saklanır).
+ * Kırmızı kart gören oyuncunun yerine kimse giremez.
+ */
+export function manageSubstitutions(c: MatchContext): void {
+  const S = MODEL.substitutions;
+  for (const team of [c.teams.home, c.teams.away]) {
+    const onPitch = (slot: number) => team.sentOffAt[slot] === Infinity;
+    for (let slot = 0; slot < team.players.length; slot++) {
+      if (!team.injured[slot] || !onPitch(slot) || team.subsUsed >= S.max) continue;
+      const b = bestBenchFor(team, slot);
+      if (b >= 0) makeSubstitution(c, team, slot, b);
+    }
+    if (team.scenario !== "base") {
+      (team.plans?.[team.scenario] ?? []).forEach((plan, i) => {
+        const key = `${team.scenario}:${i}`;
+        if (team.plansDone.has(key) || c.minute < (plan.minute ?? S.scenarioMinute)) return;
+        if (team.subsUsed >= S.max) return;
+        team.plansDone.add(key);
+        const slot = team.players.findIndex((p, k) => p.id === plan.outPlayerId && onPitch(k));
+        const b = team.bench.findIndex((p, k) => p.id === plan.inPlayerId && !team.benchUsed[k]);
+        if (slot >= 0 && b >= 0) makeSubstitution(c, team, slot, b);
+      });
+    }
+    if (c.minute >= S.fatigueMinute && team.subsUsed < S.max - S.reserveForInjury) {
+      let slot = -1;
+      for (let k = 0; k < team.players.length; k++) {
+        if (!onPitch(k) || team.condition[k]! >= S.fatigueBelow) continue;
+        if (slot < 0 || team.condition[k]! < team.condition[slot]!) slot = k;
+      }
+      if (slot >= 0) {
+        const b = bestBenchFor(team, slot);
+        if (b >= 0) makeSubstitution(c, team, slot, b);
+      }
+    }
+  }
 }
 
 // --- Kart ve sakatlık ---
@@ -485,9 +566,10 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
   emit(c, "injury", team.side, slot);
   team.condition[slot] = Math.min(team.condition[slot]!, I.conditionAfter);
   refreshTeam(team);
+  team.injured[slot] = true;
   c.injuries.push({
     side: team.side,
-    slot,
+    playerId: team.players[slot]!.id,
     minute: Math.min(90, Math.floor(c.t / 60) + 1),
     matches: c.rng.weighted(I.matches, I.weights),
   });

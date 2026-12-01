@@ -53,6 +53,11 @@ export interface EngineConfig {
    * (doğru karşı taktik ~5–10 kazanma puanı), 0 = eşleşmeler kapalı. Admin `settings` ile ayarlar.
    */
   tacticStrength: number;
+  /**
+   * Oyuncu değişikliği (sakatlık, yorgunluk, senaryo listesi). Web yedeklerin adını gösterene kadar
+   * varsayılan kapalı; sunucu gerçek maçlarda açar. Senaryo talimatları her zaman uygulanır.
+   */
+  substitutions: boolean;
   /** Maç süresi (saniye). */
   matchLengthSeconds: number;
   /** Konum örnekleme aralığı (saniye). 0,5 = saniyede 2 örnek. */
@@ -68,6 +73,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   homeAdvantage: 0.015,
   xgMultiplier: 1,
   tacticStrength: 1,
+  substitutions: false,
   matchLengthSeconds: 90 * 60,
   frameIntervalSeconds: 0.5,
   recordFrames: true,
@@ -77,7 +83,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.4.0";
+export const ENGINE_VERSION = "0.5.0";
 
 export interface MatchResult {
   meta: {

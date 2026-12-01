@@ -1,4 +1,5 @@
-import type { Attributes, Role, Side, TeamInstructions } from "@kagz/shared";
+import type { Attributes, Role, Side, Tactic, TeamInstructions } from "@kagz/shared";
+import { computeCurrentAbility } from "./ability";
 import {
   drainPerMinute,
   effectiveAttributes,
@@ -7,6 +8,7 @@ import {
   tiredness,
 } from "./condition";
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
+import { positionPenalty } from "./lineup";
 import { ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill } from "./modifiers";
 import type { Rng } from "./rng";
@@ -22,11 +24,29 @@ import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneKey, type Zone } from "./zone
 export interface TeamState {
   side: Side;
   slots: FormationSlot[];
-  /** Yuva indeksine göre oyuncular (0 = kaleci). */
+  /** Yuva indeksine göre sahadaki oyuncular (0 = kaleci). Oyuncu değişikliğinde güncellenir. */
   players: EnginePlayer[];
+  /** Maça başlayan ilk 11 (çıktıdaki kadro). */
+  starters: EnginePlayer[];
+  /** Yedekler (taktikteki sırayla) ve oyuna girip girmedikleri. */
+  bench: EnginePlayer[];
+  benchUsed: boolean[];
   roles: Role[];
   bias: RoleBias[];
+  /** O anki takım talimatları (senaryoya göre değişir). */
   ins: TeamInstructions;
+  /** Asıl talimatlar ve senaryolar (GAME_DESIGN › Senaryo taktikleri). */
+  baseIns: TeamInstructions;
+  scenarios: Tactic["scenarios"];
+  plans: Tactic["substitutions"];
+  /** Devredeki senaryo: eşit skorda asıl taktik. */
+  scenario: "base" | "losing" | "winning";
+  /** Yapılan (ya da artık yapılamayacak) senaryo değişiklikleri: "losing:0" gibi. */
+  plansDone: Set<string>;
+  /** Kullanılan oyuncu değişikliği hakkı. */
+  subsUsed: number;
+  /** Sahadaki sakat oyuncular (yuvaya göre). */
+  injured: boolean[];
   /** O anki etkin özellikler (görünen özellikler + günün formu, yorgunluk düşülmüş). */
   attrs: Attributes[];
   /** O anki kondisyon (0–100). */
@@ -120,6 +140,12 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
   }
   for (let i = 0; i < 11; i++) if (!players[i]) throw new Error(`Boş dizilim yuvası: ${i}`);
 
+  const bench = team.tactic.bench.map((id) => {
+    const p = byId.get(id);
+    if (!p) throw new Error(`Yedekteki oyuncu kadroda yok: ${id}`);
+    return p;
+  });
+
   const ins = team.tactic.instructions;
   const condition = players.map(startingCondition);
   const form = players.map(formLevel);
@@ -127,9 +153,19 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     side,
     slots,
     players,
+    starters: [...players],
+    bench,
+    benchUsed: bench.map(() => false),
     roles,
     bias: roles.map((r) => ROLE_BIAS[r]),
     ins,
+    baseIns: ins,
+    scenarios: team.tactic.scenarios,
+    plans: team.tactic.substitutions,
+    scenario: "base",
+    plansDone: new Set(),
+    subsUsed: 0,
+    injured: players.map(() => false),
     attrs: [],
     condition,
     drain: players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing)),
@@ -148,8 +184,17 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     attackAerial: [],
     aerialTargets: [],
   };
+  computeWeights(state);
+  if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
+  refreshTeam(state);
+  return state;
+}
 
-  // Yerleşime bağlı ağırlıklar maç boyunca sabittir.
+/**
+ * Yerleşime bağlı topu alma ve müdahale ağırlıkları (talimatlara bağlı: genişlik, hat). Kırmızı
+ * kart gören oyuncunun ağırlığı 0'dır.
+ */
+function computeWeights(state: TeamState): void {
   for (const band of BANDS) {
     for (const lane of LANES) {
       const zone: Zone = { band, lane };
@@ -157,6 +202,11 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
       const attack: number[] = [];
       const defend: number[] = [];
       for (let i = 0; i < 11; i++) {
+        if (state.sentOffAt[i] !== Infinity) {
+          attack.push(0);
+          defend.push(0);
+          continue;
+        }
         if (i === 0) {
           // Kaleci yalnızca kendi ceza sahasında pas alır; savunmada şutlarda ayrıca hesaplanır.
           const [gx, gy] = attackPosition(state, 0, zone);
@@ -173,9 +223,58 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
       state.defendWeights[zoneKey(zone)] = defend;
     }
   }
-  if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
+}
+
+/** Takım talimatlarını değiştirir (senaryo taktiği): yerleşim ve kondisyon kaybı yeniden hesaplanır. */
+export function setInstructions(state: TeamState, ins: TeamInstructions): void {
+  state.ins = ins;
+  state.drain = state.players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing));
+  computeWeights(state);
+  recomputeAggregates(state);
+}
+
+/**
+ * Yuvaya en uygun kullanılmamış yedek: o mevkideki mevcut yetenek eksi mevki uygunluk cezası;
+ * eşitlikte taktikteki sıra (kimlik değil). Uygun yedek yoksa −1.
+ */
+export function bestBenchFor(state: TeamState, slot: number): number {
+  const position = state.slots[slot]!.position;
+  let best = -1;
+  let bestScore = -Infinity;
+  state.bench.forEach((p, i) => {
+    if (state.benchUsed[i]) return;
+    const score =
+      computeCurrentAbility(p.attributes, position) - positionPenalty(p.position, position);
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/**
+ * Oyuncu değişikliği: yedek, çıkanın yuvasına ve rolüne geçer; kendi maça giriş kondisyonu ve
+ * günün formuyla oynar. Çıkan ve giren oyuncunun kimliğini döner.
+ */
+export function substitute(
+  state: TeamState,
+  slot: number,
+  benchIndex: number,
+): { outId: string; inId: string } {
+  const out = state.players[slot]!;
+  const incoming = state.bench[benchIndex]!;
+  state.players[slot] = incoming;
+  state.benchUsed[benchIndex] = true;
+  state.subsUsed++;
+  state.condition[slot] = startingCondition(incoming);
+  state.form[slot] = formLevel(incoming);
+  state.drain[slot] = drainPerMinute(incoming, slot === 0, state.ins.pressing);
+  state.booked[slot] = false;
+  state.injured[slot] = false;
+  state.attrs[slot] = undefined as unknown as Attributes; // refreshTeam yeniden hesaplar
   refreshTeam(state);
-  return state;
+  return { outId: out.id, inId: incoming.id };
 }
 
 /**

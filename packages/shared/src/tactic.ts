@@ -92,6 +92,24 @@ export const LineupSlotSchema = z
   .strict();
 export type LineupSlot = z.infer<typeof LineupSlotSchema>;
 
+/** Maç başına oyuncu değişikliği hakkı (otomatik değişiklikler dahil). TODO(design): GAME_DESIGN'da yok. */
+export const MAX_SUBSTITUTIONS = 5;
+
+/** Senaryoya bağlı oyuncu değişikliği: senaryo devredeyken, en erken `minute`'te yapılır. */
+export const SubstitutionPlanSchema = z
+  .object({
+    /** Çıkacak oyuncu (ilk 11'den). */
+    outPlayerId: IdSchema,
+    /** Girecek oyuncu (yedeklerden). */
+    inPlayerId: IdSchema,
+    /** En erken dakika. Verilmezse 60. */
+    minute: z.number().int().min(1).max(90).optional(),
+  })
+  .strict();
+export type SubstitutionPlan = z.infer<typeof SubstitutionPlanSchema>;
+
+const ScenarioSubstitutions = z.array(SubstitutionPlanSchema).max(MAX_SUBSTITUTIONS);
+
 export const TacticSchema = z
   .object({
     formation: FormationSchema,
@@ -110,11 +128,30 @@ export const TacticSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Senaryolara bağlı oyuncu değişiklikleri (GAME_DESIGN › Senaryo taktikleri). Senaryo
+     * devredeyken (geride / önde) yapılır; çıkan ilk 11'den, giren yedeklerden olmalı.
+     */
+    substitutions: z
+      .object({
+        losing: ScenarioSubstitutions.optional(),
+        winning: ScenarioSubstitutions.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((t) => !t.bench.some((id) => t.lineup.some((s) => s.playerId === id)), {
     message: "Yedekteki oyuncu ilk 11'de olamaz",
-  });
+  })
+  .refine(
+    (t) =>
+      [...(t.substitutions?.losing ?? []), ...(t.substitutions?.winning ?? [])].every(
+        (sub) =>
+          t.lineup.some((s) => s.playerId === sub.outPlayerId) && t.bench.includes(sub.inPlayerId),
+      ),
+    { message: "Senaryo değişikliğinde çıkan ilk 11'den, giren yedeklerden olmalı" },
+  );
 export type Tactic = z.infer<typeof TacticSchema>;
 
 export const SavedTacticSchema = z

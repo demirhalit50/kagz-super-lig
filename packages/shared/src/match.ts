@@ -63,6 +63,14 @@ export const MATCH_EVENT_TYPES = [
   "ownGoal",
   /** Kaleci hatası; `side`/`playerId` kaleci. Ardından rakibin `goal` olayı gelir. */
   "keeperError",
+  // Faz 1 › oyuncu değişikliği ve senaryo taktikleri. Yalnızca eklendi.
+  /** Oyuncu değişikliği; `playerId` giren, `targetPlayerId` çıkan oyuncu. */
+  "substitution",
+  /**
+   * Senaryo taktiğine geçiş ya da asıl taktiğe dönüş (GAME_DESIGN › Senaryo taktikleri); `side`
+   * taktiği değişen takım. Hangi senaryo olduğu o anki skordan anlaşılır (geride / önde / eşit).
+   */
+  "tacticChange",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;
@@ -118,7 +126,22 @@ export const LineupEntrySchema = z
   .strict();
 export type LineupEntry = z.infer<typeof LineupEntrySchema>;
 
-export const MatchLineupsSchema = SidePair(z.array(LineupEntrySchema).length(11));
+/** Yedek: ilk 11 dışında maç kadrosunda olan oyuncu (yuvası yok). */
+export const BenchEntrySchema = LineupEntrySchema.omit({ slot: true });
+export type BenchEntry = z.infer<typeof BenchEntrySchema>;
+
+export const MatchLineupsSchema = z
+  .object({
+    /** İlk 11 (yuva sırasında). */
+    home: z.array(LineupEntrySchema).length(11),
+    away: z.array(LineupEntrySchema).length(11),
+    /**
+     * Yedekler. Oyuna giren yedeklerin adı için gerekir (oyuncu değişikliği). İsteğe bağlı: eski
+     * maçlarda yok.
+     */
+    bench: SidePair(z.array(BenchEntrySchema).max(7)).optional(),
+  })
+  .strict();
 export type MatchLineups = z.infer<typeof MatchLineupsSchema>;
 
 /**
