@@ -1,5 +1,6 @@
 import { NEWS_KIND_LABELS, NEWS_KINDS, type NewsKind } from "@kagz/shared";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Goal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NewsCard } from "@/features/news/NewsCard";
 import { useMe, useNews } from "@/hooks/queries";
@@ -32,7 +33,18 @@ export function NewsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle>Haberler</PageTitle>
+      <PageTitle
+        action={
+          <Link
+            to="/goal-of-week"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-surface-2"
+          >
+            <Goal className="size-4" aria-hidden /> Haftanın golü
+          </Link>
+        }
+      >
+        Haberler
+      </PageTitle>
 
       <div className="flex flex-col gap-2">
         <div

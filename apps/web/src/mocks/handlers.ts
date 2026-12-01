@@ -45,6 +45,7 @@ import { listNews } from "./news";
 import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
 import { cup, cupFixtures, resetCup } from "./cup";
+import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -107,6 +108,7 @@ function defaultSettings(): Setting[] {
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
     d("league.maxClubs", 25, "Ligde en fazla kulüp (bot dahil)"),
+    d("goalOfWeek.candidates", 5, "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)"),
     d("bot.strength.veryWeak", 45, "Bot gücü 'Çok zayıf': ilk 11 ortalama MY"),
     d("bot.strength.weak", 52, "Bot gücü 'Zayıf': ilk 11 ortalama MY"),
     d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
@@ -117,6 +119,9 @@ function defaultSettings(): Setting[] {
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+/** Sezonun bütün maçları: lig ve kupa. */
+const seasonFixtures = () => [...fixtures, ...cupFixtures(cupRules())];
+
 const cupRules = () => ({
   underdogGap: numSetting("cup.underdogGap"),
   underdogBonus: numSetting("cup.underdogBonus"),
@@ -280,6 +285,7 @@ export function resetMockSession() {
   resetCommentator();
   resetPress();
   resetCup();
+  resetGoalOfWeek();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -564,6 +570,25 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi maçının rakibini görebilirsin");
     }
     return nextOpponent(params.clubId!, (id) => tactics.get(id));
+  }),
+  handle(contract.getGoalOfWeek, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return goalOfWeek(seasonFixtures(), user, numSetting("goalOfWeek.candidates"));
+  }),
+  handle(contract.voteGoalOfWeek, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.voteGoalOfWeek.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz oy");
+    const r = voteGoalOfWeek(
+      seasonFixtures(),
+      user,
+      parsed.data,
+      numSetting("goalOfWeek.candidates"),
+    );
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.week;
   }),
   handle(contract.getPressConference, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {

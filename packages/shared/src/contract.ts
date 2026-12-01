@@ -38,6 +38,11 @@ import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
+import {
+  GoalOfWeekOverviewSchema,
+  GoalOfWeekSchema,
+  VoteGoalOfWeekBodySchema,
+} from "./goal-of-week";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
@@ -245,6 +250,24 @@ export const contract = {
    * Bir soruya cevap verir (değiştirilemez). Yalnızca sahibi (aksi 403). 409:
    * `already_answered`, `press_closed`, `stale_fixture`; 404 `not_found`.
    */
+  /** Haftanın golü: son haftanın adayları (oylar kapanana kadar gizli) ve sezonun kazananları. */
+  getGoalOfWeek: endpoint({
+    method: "GET",
+    path: "/goal-of-week",
+    response: GoalOfWeekOverviewSchema,
+    access: "user",
+  }),
+  /**
+   * Haftanın golüne oy (haftada 1, kapanana kadar değiştirilebilir). 409 `voting_closed`,
+   * 409 `own_club_goal`, 404 `not_candidate`.
+   */
+  voteGoalOfWeek: endpoint({
+    method: "POST",
+    path: "/goal-of-week/votes",
+    body: VoteGoalOfWeekBodySchema,
+    response: GoalOfWeekSchema,
+    access: "user",
+  }),
   answerPressQuestion: endpoint({
     method: "POST",
     path: "/clubs/:clubId/press-conference/answers",

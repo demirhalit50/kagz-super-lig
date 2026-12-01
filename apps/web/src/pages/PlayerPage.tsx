@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AbilityChart } from "@/features/player/AbilityChart";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
-import { useClubs, usePlayer } from "@/hooks/queries";
+import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
+import { useClubs, useGoalOfWeek, usePlayer } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -17,6 +18,9 @@ export function PlayerPage() {
   const { playerId } = useParams();
   const profile = usePlayer(playerId);
   const clubs = useClubs();
+  const awards = (useGoalOfWeek().data?.winners ?? []).filter(
+    (w) => w.candidate.playerId === playerId,
+  );
 
   if (profile.isLoading) {
     return (
@@ -64,6 +68,8 @@ export function PlayerPage() {
           </div>
         </div>
       </div>
+
+      <PlayerGoalOfWeekAwards winners={awards} />
 
       <dl className="grid grid-cols-4 gap-2 text-center">
         <Fact label="MY" value={player.currentAbility} strong />
