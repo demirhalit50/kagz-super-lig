@@ -8,6 +8,7 @@ import type { Db } from "./db/client";
 import { registerErrorHandler } from "./http/errors";
 import type { MatchdayJobs } from "./jobs/queue";
 import { adminRoutes } from "./routes/admin";
+import { adminCorrectionRoutes } from "./routes/admin-corrections";
 import { auditRoutes } from "./routes/audit";
 import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
@@ -57,6 +58,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   matchRoutes(app, deps);
   leagueRoutes(app, deps);
   adminRoutes(app, deps);
+  adminCorrectionRoutes(app, deps);
   auditRoutes(app, deps);
 
   return app;

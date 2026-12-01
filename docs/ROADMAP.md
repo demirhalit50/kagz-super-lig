@@ -116,11 +116,12 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] Canlı maç yayını: sunucu saatiyle senkron oynatma, 2x isteği/onayı, 1x'e dönüş (GAME_DESIGN > Maç izleme kuralları)
 - [x] [F] Canlı maç izleme: ortak saate bağlanma, 2x isteği gönderme/onaylama ekranı
 - [x] [F] Temel admin paneli
-- [ ] [B][F] Süper admin düzeltme araçları: hata durumunda oyuncu (ve gerekirse kulüp) verisini düzenleme; her değişiklik önceki/sonraki değerle herkese açık işlem kaydına düşer ve değiştirilemez (Halit isteği)
+- [x] [B][F] Süper admin düzeltme araçları: hata durumunda oyuncu (ve gerekirse kulüp) verisini düzenleme; her değişiklik önceki/sonraki değerle herkese açık işlem kaydına düşer ve değiştirilemez (Halit isteği)
   - [x] [F] Oyuncu düzeltme: Admin > Oyuncular sekmesi, sözleşme (`adminUpdatePlayer`) ve mock
-  - [ ] [B] Oyuncu düzeltme sunucu ucu (`PUT /admin/players/:playerId`)
+  - [x] [B] Oyuncu düzeltme sunucu ucu (`PUT /admin/players/:playerId`)
+    - Özellik ya da mevki değişince MY yeniden hesaplanır (gizli potansiyel yalnızca MY onu aşarsa MY'ye çekilir, kayda yazılmaz); forma numarası kulüp genelinde (A takım + PAF) tekil; kulüp değişince oyuncu eski kulübün kayıtlı taktiğinden çıkar, yuvası en uygun oyuncuyla dolar. Kilitlenmiş maç dondurulmuş girdiyle oynanır: düzeltme sonraki maçtan itibaren geçerlidir
   - [x] [F] Kulüp verisi düzeltme: Admin > Düzeltme sekmesinde "Kulübü düzenle", sözleşme (`adminUpdateClub`) ve mock
-  - [ ] [B] Kulüp düzeltme sunucu ucu (`PUT /admin/clubs/:clubId`)
+  - [x] [B] Kulüp düzeltme sunucu ucu (`PUT /admin/clubs/:clubId`)
 - [x] [S] Oyuncu durumu ve maç öncesi görünürlük sözleşmesi: kadroda günün formu ve maça giriş kondisyonu (yalnızca takım sahibine), maçtan önce rakibin dizilimi (talimatlar gizli) (GAME_DESIGN › Oyuncu durumu, Maç öncesi görünürlük)
 - [ ] [B] Günün formunun doğrulanabilir üretimi ve saklanması, maçlar arası kondisyon toparlanması, rakip dizilimi ucu
 - [x] [F] Kadro ve taktik ekranında günün formu ve kondisyon; maç öncesi rakibin dizilimi
