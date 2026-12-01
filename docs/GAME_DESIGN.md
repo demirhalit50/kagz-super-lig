@@ -284,6 +284,38 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 - Yakın markajda oyuncu, maçtan önce görünen rakip ilk 11'den seçilir. Seçilen oyuncu maçta oynamıyorsa talimatın etkisi olmaz.
 - Hiçbir ayrıntılı talimat her rakibe karşı üstün olmamalı; her birinin bedeli yukarıdaki tablodadır.
 
+**Ek taktik seçenekleri (Hamıbıra kararı, 2026-12-01):** Ayrıntılı talimatların (yukarıdaki 7 talimat) üstüne 25 seçenek daha eklenir; kurallar aynıdır: her seçeneğin güçlü olduğu bir durum ve bir bedeli vardır, varsayılanı nötrdür (hiç dokunmayan kulüp dezavantajlı olmaz), etkisi orta büyüklüktedir ve `settings` ile ayarlanır. Her seçenek eklenirken taktik tipleri arası bedel ölçümü yapılır. Oyuncu modelinde ayak bilgisi olmadığı için "zayıf ayağına zorla" gibi seçenekler yoktur.
+
+Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordaki etkileriyle birlikte ilk test sezonundan önce; **paket 2** test sezonundan sonra; **paket 3** daha sonra.
+
+| Paket | Grup      | Seçenek                                                             | Güçlü olduğu durum                           | Bedeli                                                     |
+| ----- | --------- | ------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------- |
+| 1     | Geçiş     | Top kaybedince: hemen bas / yerine dön                              | Bas: tekniği zayıf rakip                     | Kondisyon erir; pres kırılırsa açık kalınır                |
+| 1     | Hücum     | Son bölge: orta aç / araya pas / ceza sahasına gir                  | Orta: hava hakimiyeti; ara pası: yüksek hat  | Orta: uzun stopere çarpar; ara pası: derin blokta kaybolur |
+| 1     | Plan      | Rakip analizi: rakibin son maçlardaki dizilim ve eğilimleri         | Rakibe göre plan kurmanın temeli             | Yok (bilgi); maç girdileri maçtan sonra zaten açık         |
+| 2     | Duran top | Korner: yakın direk / uzak direk / kısa / ceza yayı                 | Hava: uzun oyuncular; kısa: teknik takım     | Kısa: gol şansı düşer                                      |
+| 2     | Duran top | Korner savunması: alan / adam; ileride adam bırak                   | İleride adam: kontra golü                    | Sahada bir eksik savunulur                                 |
+| 2     | Duran top | Serbest vuruş: direkt şut / orta                                    | Şut: iyi vurucu                              | Baraja çarpar, top kaybı                                   |
+| 2     | Duran top | Vurucular (penaltı, serbest vuruş, korner) ve kaptan                | Doğru oyuncu doğru işte                      | Yok (seçim)                                                |
+| 2     | Maç içi   | Yeni senaryolar: 10 kişi kalınca, son 15 dakika, erken gol yiyince  | Duruma hazır plan                            | Yok (seçim)                                                |
+| 2     | Maç içi   | Senaryoda formasyon değişikliği                                     | Gerideyken hücum formasyonu                  | Taktik uyumu kaybı                                         |
+| 2     | Plan      | Yeni formasyonlar: 4-1-4-1, 4-4-1-1, 3-4-3, 5-4-1, 4-3-1-2, 4-2-2-2 | Kadroya uygun dizilim                        | Yok (seçim)                                                |
+| 3     | Hücum     | Şut tercihi: gördüğün yerde vur / sabırlı                           | Vur: iyi şutçular, kalabalık savunma         | Düşük xG'li çok şut, top kaybı                             |
+| 3     | Hücum     | Orta tipi: erken / çizgiye in / yerden kes                          | Erken: hızlı forvet; yerden: kısa forvet     | Erken orta isabetsiz; çizgiye inmek zaman alır             |
+| 3     | Hücum     | Bek bindirmesi: bindir / içe kat et / yerinde kal                   | Dar savunan rakip                            | Arkada kontra boşluğu                                      |
+| 3     | Hücum     | Hedef forvete oyna                                                  | Güçlü, uzun forvet                           | Tek kanala bağlı kalınır                                   |
+| 3     | Hücum     | Çalım: serbest / az                                                 | Çalımcı kanatlar, yavaş bekler               | Top kaybı ve kontra                                        |
+| 3     | Savunma   | Pres yönü: içe zorla / kanada zorla                                 | İçe: zayıf orta saha; kanada: zayıf kanatlar | Yanlış yön rakibin gücüne oynatır                          |
+| 3     | Savunma   | Savunma genişliği: dar / geniş                                      | Dar: merkezden oynayan rakip                 | Dar: ortalara açık; geniş: ara pası yer                    |
+| 3     | Savunma   | Ortayı engelle / içeri davet et                                     | Engelle: hava gücü yüksek rakip              | Bekler yorulur, çalımla geçilir                            |
+| 3     | Savunma   | Bir rakibe çift markaj                                              | Çok güçlü tek oyuncu                         | Başka bir rakip boş kalır                                  |
+| 3     | Geçiş     | Kaleci dağıtımı: hızlı çıkar / yavaşlat                             | Hızlı: öne çıkmış rakip                      | Hatalı çıkış, kondisyon                                    |
+| 3     | Geçiş     | Zaman geçir                                                         | Öndeyken son dakikalar                       | Sarı kart, hücum durur                                     |
+| 3     | Oyuncu    | Kendi oyuncuna: ileri çık / yerinde kal                             | Hücumcu bek, gol atan orta saha              | Arkasında boşluk                                           |
+| 3     | Oyuncu    | Kendi oyuncuna: daha çok şut / daha çok pas                         | Oyuncunun güçlü yanı                         | Zayıf yanını kullanmaz olur                                |
+| 3     | Oyuncu    | Kendi oyuncuna: serbest dolaş                                       | Yaratıcı yıldız                              | Takım düzeni bozulur                                       |
+| 3     | Oyuncu    | Rakip oyuncuya: sert gir / pres yap                                 | Kondisyonu ya da soğukkanlılığı zayıf rakip  | Kart; pres yapan yorulur                                   |
+
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.
