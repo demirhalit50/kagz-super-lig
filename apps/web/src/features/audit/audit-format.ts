@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "player.update": "Oyuncu verisi düzeltildi",
   "club.update": "Kulüp verisi düzeltildi",
   "club.create": "Bot takım oluşturuldu",
+  "voice.kick": "Ses odasından çıkarıldı",
   "commentator.update": "Spiker ayarları değiştirildi",
 };
 
@@ -46,6 +47,8 @@ const FIELD_LABELS: Record<string, string> = {
   shirtNumber: "Forma no",
   club: "Kulüp",
   name: "Ad",
+  userId: "Kullanıcı",
+  minutes: "Süre (dk)",
   shortName: "Kısaltma",
   primaryColor: "Ana renk",
   secondaryColor: "İkinci renk",

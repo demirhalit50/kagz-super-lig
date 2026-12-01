@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
+import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 
 interface NavItem {
   to: string;
@@ -27,7 +29,16 @@ const NAV: NavItem[] = [
  * Masaüstü (md+): solda yan menü.
  */
 export function AppShell() {
+  return (
+    <VoiceProvider>
+      <Shell />
+    </VoiceProvider>
+  );
+}
+
+function Shell() {
   const { data } = useMe();
+  const voice = useVoice();
   const isAdmin = data?.user?.role === "admin";
   const items = NAV.filter((i) => !i.adminOnly || isAdmin);
 
@@ -56,7 +67,10 @@ export function AppShell() {
         </nav>
         <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
           <span className="truncate">{data?.user?.displayName}</span>
-          <LogoutButton />
+          <span className="flex">
+            <VoiceHeaderLink />
+            <LogoutButton />
+          </span>
         </div>
       </aside>
 
@@ -64,12 +78,21 @@ export function AppShell() {
         {/* Mobil üst başlık */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
           <Brand />
-          <LogoutButton />
+          <span className="flex">
+            <VoiceHeaderLink />
+            <LogoutButton />
+          </span>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
+        <main
+          className={cn(
+            "mx-auto w-full max-w-5xl flex-1 px-4 pt-4 md:px-8 md:pt-8",
+            voice.status === "idle" ? "pb-24 md:pb-8" : "pb-44 md:pb-28",
+          )}
+        >
           <Outlet />
         </main>
+        <VoiceBar />
 
         {/* Mobil alt sekme çubuğu */}
         <nav

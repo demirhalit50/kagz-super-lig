@@ -5,6 +5,7 @@ import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
+import { MatchVoiceButton, VoiceStageMic } from "@/features/voice/VoiceUi";
 import {
   useClubs,
   useMatch,
@@ -48,6 +49,7 @@ export function MatchPage() {
         <CupMatchNotice fixtureId={match.data.fixture.id} />
       )}
       {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
+      {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
       {match.isLoading ? (
         <LoadingList rows={3} />
       ) : match.error ? (
@@ -55,13 +57,17 @@ export function MatchPage() {
       ) : match.data?.fixture.status === "live" ? (
         // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
         <div className="landscape-stage">
-          <Link
-            to="/fixtures"
-            aria-label="Fikstüre dön"
-            className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
-          >
-            <ArrowLeft className="size-5" />
-          </Link>
+          {/* Telefonda sahne tam ekran: ses şeridi görünmez, mikrofon düğmesi burada durur. */}
+          <div className="landscape-stage-back flex-col gap-2">
+            <Link
+              to="/fixtures"
+              aria-label="Fikstüre dön"
+              className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
+            >
+              <ArrowLeft className="size-5" />
+            </Link>
+            <VoiceStageMic fixtureId={match.data.fixture.id} />
+          </div>
           <LiveMatchViewer
             fixtureId={match.data.fixture.id}
             lineups={match.data.lineups}
