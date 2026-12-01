@@ -356,6 +356,14 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 
+**Ses odaları (Halit kararı, 2026-12-01):**
+
+- **Lig odası:** Her zaman açıktır, bütün lig üyeleri konuşabilir.
+- **Maç odası:** Her maçın kendi odası vardır. Maçtan 15 dakika önce açılır, maç bittikten 15 dakika sonra kapanır (`settings` › `voice.matchRoomOpenMinutes` / `voice.matchRoomCloseMinutes`). İki menajer konuşur, diğer üyeler yalnızca dinler.
+- **Mikrofon:** Odaya mikrofon kapalı girilir; kişi aç-kapa düğmesiyle açar. Sayfalar arasında gezerken oda açık kalır.
+- **Moderasyon:** Herkes bir kişiyi yalnızca kendisi için sessize alabilir (başkaları duymaya devam eder). Admin bir kişiyi gerekçe yazarak odadan çıkarabilir; işlem kaydına düşer ve kişi bir süre o odaya giremez (`voice.kickMinutes`).
+- **Kayıt yok:** Konuşmalar kaydedilmez.
+
 ## Admin paneli ve güven
 
 Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun kendisi de doğrulanabilir olmalı.

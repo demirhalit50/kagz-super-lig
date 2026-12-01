@@ -47,6 +47,7 @@ import { rivalries } from "./derby";
 import { cup, cupFixtures, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
+import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -127,11 +128,20 @@ function defaultSettings(): Setting[] {
     d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
     d("bot.strength.strong", 64, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
     d("bot.strength.veryStrong", 70, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
+    d("voice.matchRoomOpenMinutes", 15, "Maç ses odası maçtan kaç dakika önce açılır"),
+    d("voice.matchRoomCloseMinutes", 15, "Maç ses odası maç bittikten kaç dakika sonra kapanır"),
+    // TODO(design): çıkarılan kişinin odaya giriş yasağı süresi GAME_DESIGN'da yok.
+    d("voice.kickMinutes", 60, "Admin ses odasından çıkardığı kişi kaç dakika giremez"),
   ];
 }
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const voiceRules = (): VoiceRules => ({
+  openMinutes: numSetting("voice.matchRoomOpenMinutes"),
+  closeMinutes: numSetting("voice.matchRoomCloseMinutes"),
+  kickMinutes: numSetting("voice.kickMinutes"),
+});
 /** Sezonun bütün maçları: lig ve kupa. */
 const seasonFixtures = () => [...fixtures, ...cupFixtures(cupRules())];
 
@@ -321,6 +331,7 @@ export function resetMockSession() {
   resetCup();
   resetGoalOfWeek();
   resetAwards();
+  resetVoice();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -620,6 +631,18 @@ export const handlers = [
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.awards;
   }),
+  handle(contract.listVoiceRooms, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return voiceRooms(seasonFixtures(), user, voiceRules());
+  }),
+  handle(contract.joinVoiceRoom, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const r = joinVoice(seasonFixtures(), user, params.roomId!, voiceRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.token;
+  }),
   handle(contract.getGoalOfWeek, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
@@ -848,6 +871,27 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.club;
+  }),
+  handle(contract.adminKickVoiceParticipant, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminKickVoiceParticipant.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const r = kickFromVoice(
+      seasonFixtures(),
+      admin,
+      params.roomId!,
+      parsed.data.userId,
+      voiceRules(),
+    );
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(admin, "voice.kick", params.roomId!, null, {
+      userId: parsed.data.userId,
+      name: r.name,
+      reason: parsed.data.reason,
+      minutes: voiceRules().kickMinutes,
+    });
+    return { ok: true as const };
   }),
   handle(contract.adminCreateBotClub, ({ body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

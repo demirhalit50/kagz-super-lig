@@ -37,6 +37,7 @@ import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
+import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
 import {
@@ -463,6 +464,24 @@ export const contract = {
     response: CupSchema,
     access: "user",
   }),
+  /** Sesli odalar: lig odası ve maç odaları (açık ya da 24 saat içinde açılacak). */
+  listVoiceRooms: endpoint({
+    method: "GET",
+    path: "/voice/rooms",
+    response: VoiceRoomsSchema,
+    access: "user",
+  }),
+  /**
+   * Odaya katılmak için kısa ömürlü LiveKit token'ı. Maç odasında menajer değilse dinleyici
+   * (`canSpeak: false`). 409 `room_closed`, 403 `voice_kicked`, 404 `not_found`.
+   */
+  joinVoiceRoom: endpoint({
+    method: "POST",
+    path: "/voice/rooms/:roomId/token",
+    params: z.object({ roomId: IdSchema }).strict(),
+    response: VoiceTokenSchema,
+    access: "user",
+  }),
   /** Sezon sonu ödülleri: adaylar, oylama ve tören (oylar kapanana kadar gizli). */
   getSeasonAwards: endpoint({
     method: "GET",
@@ -637,6 +656,18 @@ export const contract = {
    * Süper admin: kulübün görünen verisini düzelt (gerekçe zorunlu).
    * 404 `not_found`, 400 `no_changes`, 409 `club_name_taken`.
    */
+  /**
+   * Admin: kişiyi sesli odadan çıkarır (gerekçe zorunlu, işlem kaydına `voice.kick`). Kişi
+   * `voice.kickMinutes` dk o odaya giremez. 404 `not_found` (oda ya da kişi odada yok).
+   */
+  adminKickVoiceParticipant: endpoint({
+    method: "POST",
+    path: "/admin/voice/rooms/:roomId/kick",
+    params: z.object({ roomId: IdSchema }).strict(),
+    body: AdminVoiceKickBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
   adminUpdateClub: endpoint({
     method: "PUT",
     path: "/admin/clubs/:clubId",

@@ -545,3 +545,22 @@ export const useSaveAgeOutDecision = () =>
         body: { decision: v.decision },
       }),
   );
+
+/** Sesli odalar: lig odası ve maç odaları (açılış saatleri değiştiği için 30 sn'de bir). */
+export const useVoiceRooms = () =>
+  useQuery({
+    queryKey: ["voice-rooms"],
+    queryFn: () => api.listVoiceRooms(),
+    refetchInterval: 30_000,
+  });
+
+/** Admin: kişiyi ses odasından çıkarır (işlem kaydına düşer). */
+export const useKickVoiceParticipant = () =>
+  useAdminMutation(
+    (v: { roomId: string; userId: string; reason: string }) =>
+      api.adminKickVoiceParticipant({
+        params: { roomId: v.roomId },
+        body: { userId: v.userId, reason: v.reason },
+      }),
+    [["voice-rooms"]],
+  );

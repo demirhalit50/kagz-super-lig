@@ -28,3 +28,4 @@ export * from "./derby";
 export * from "./cup";
 export * from "./goal-of-week";
 export * from "./awards";
+export * from "./voice";

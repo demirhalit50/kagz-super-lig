@@ -1,0 +1,221 @@
+import { LEAGUE_VOICE_ROOM_ID, matchVoiceRoomId } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
+import { fixtures, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+import { banFromVoice } from "@/mocks/voice";
+import { VoicePage } from "@/pages/VoicePage";
+import { FakeVoiceSession } from "./session";
+import { VoiceProvider } from "./VoiceProvider";
+import { VoiceBar } from "./VoiceUi";
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  resetMockSession();
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+});
+
+const liveRoomId = matchVoiceRoomId(LIVE_FIXTURE_ID);
+
+describe("sesli odalar (mock)", () => {
+  it("lig odası her zaman açık; canlı maçın odası açık, menajer konuşur", async () => {
+    const rooms = await api.listVoiceRooms();
+    expect(rooms[0]).toMatchObject({ id: LEAGUE_VOICE_ROOM_ID, open: true, canSpeak: true });
+    const live = rooms.find((r) => r.id === liveRoomId);
+    expect(live).toMatchObject({ kind: "match", open: true, canSpeak: true });
+    // 24 saatten uzak maçlar listede yok; oynanmışlar kapalı sayılır.
+    const played = fixtures.find((f) => f.status === "played")!;
+    expect(rooms.some((r) => r.fixtureId === played.id)).toBe(false);
+  });
+
+  it("başkalarının maç odasında dinleyici olunur", async () => {
+    const other = fixtures.find(
+      (f) =>
+        f.status === "scheduled" &&
+        f.homeClubId !== mockUser.clubId &&
+        f.awayClubId !== mockUser.clubId,
+    )!;
+    const saved = { status: other.status, at: other.scheduledAt };
+    other.status = "live";
+    try {
+      const rooms = await api.listVoiceRooms();
+      expect(rooms.find((r) => r.fixtureId === other.id)).toMatchObject({
+        open: true,
+        canSpeak: false,
+      });
+      const t = await api.joinVoiceRoom({ params: { roomId: matchVoiceRoomId(other.id) } });
+      expect(t.canSpeak).toBe(false);
+    } finally {
+      other.status = saved.status;
+      other.scheduledAt = saved.at;
+    }
+  });
+
+  it("açılmamış maç odasına girilemez", async () => {
+    const next = fixtures.find((f) => f.status === "scheduled")!;
+    const saved = next.scheduledAt;
+    // 2 saat sonra başlıyor: oda 15 dk önce açılır.
+    next.scheduledAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    try {
+      const room = (await api.listVoiceRooms()).find((r) => r.fixtureId === next.id)!;
+      expect(room.open).toBe(false);
+      expect(Date.parse(room.opensAt!)).toBe(Date.parse(next.scheduledAt) - 15 * 60_000);
+      await expect(api.joinVoiceRoom({ params: { roomId: room.id } })).rejects.toMatchObject({
+        status: 409,
+        code: "room_closed",
+      });
+    } finally {
+      next.scheduledAt = saved;
+    }
+  });
+
+  it("token LiveKit anahtarı taşımaz; çıkarılan kişi giremez", async () => {
+    const t = await api.joinVoiceRoom({ params: { roomId: LEAGUE_VOICE_ROOM_ID } });
+    expect(Object.keys(t).sort()).toEqual(
+      ["canSpeak", "expiresAt", "identity", "roomId", "token", "url"].sort(),
+    );
+    banFromVoice(LEAGUE_VOICE_ROOM_ID, mockUser.id, Date.now() + 60_000);
+    await expect(
+      api.joinVoiceRoom({ params: { roomId: LEAGUE_VOICE_ROOM_ID } }),
+    ).rejects.toMatchObject({ status: 403, code: "voice_kicked" });
+  });
+
+  it("admin çıkarınca kişi düşer ve işlem kaydına yazılır", async () => {
+    await api.adminKickVoiceParticipant({
+      params: { roomId: LEAGUE_VOICE_ROOM_ID },
+      body: { userId: "user-2", reason: "Odada küfür etti" },
+    });
+    const log = (await api.getAuditLog({ query: { limit: 1 } })).entries[0]!;
+    expect(log).toMatchObject({
+      action: "voice.kick",
+      target: LEAGUE_VOICE_ROOM_ID,
+      after: { userId: "user-2", reason: "Odada küfür etti", minutes: 60 },
+    });
+    const rooms = await api.listVoiceRooms();
+    expect(rooms[0]!.participantCount).toBe(2);
+    await expect(
+      api.adminKickVoiceParticipant({
+        params: { roomId: LEAGUE_VOICE_ROOM_ID },
+        body: { userId: "user-2", reason: "Yine küfür etti" },
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
+});
+
+const renderVoice = () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={["/voice"]}>
+        <VoiceProvider>
+          <Routes>
+            <Route path="/voice" element={<VoicePage />} />
+          </Routes>
+          <VoiceBar />
+        </VoiceProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+const leagueCard = async () =>
+  (await screen.findByText("Lig odası", { selector: "ul span" })).closest("li")!;
+
+describe("Ses ekranı", () => {
+  it("odaya mikrofon kapalı girilir, aç-kapa çalışır, ayrılınca şerit kaybolur", async () => {
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    const bar = await screen.findByRole("region", { name: "Ses odası" });
+    const mic = await within(bar).findByRole("button", { name: "Mikrofonu aç" });
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+    const list = screen.getByRole("list", { name: "Odadaki kişiler" });
+    expect(within(list).getByText("(sen)")).toBeInTheDocument();
+    expect(within(list).getByText("Hamıbıra")).toBeInTheDocument();
+    expect(within(list).getAllByText("Mikrofon kapalı")).toHaveLength(1);
+
+    fireEvent.click(mic);
+    expect(await within(bar).findByRole("button", { name: "Mikrofonu kapat" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Odadan ayrıl" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull());
+  });
+
+  it("birini yalnızca kendin için sessize alırsın", async () => {
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    const btn = await screen.findByRole("button", { name: "Emre benim için sessize al" });
+    fireEvent.click(btn);
+    expect(screen.getByRole("button", { name: "Emre sesini aç" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText(/senin için sessiz/)).toBeInTheDocument();
+  });
+
+  it("admin gerekçeyle çıkarır; kişi listeden düşer", async () => {
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kerem odadan çıkar" }));
+    const dialog = screen.getByRole("dialog");
+    const submit = within(dialog).getByRole("button", { name: "Çıkar" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Gerekçe"), {
+      target: { value: "Sürekli bağırıyor" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const list = screen.getByRole("list", { name: "Odadaki kişiler" });
+    expect(within(list).queryByText("Kerem")).toBeNull();
+  });
+
+  it("çıkarılmış kişi girmeye çalışınca açıklama görür", async () => {
+    banFromVoice(LEAGUE_VOICE_ROOM_ID, mockUser.id, Date.now() + 60_000);
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin seni bu odadan çıkardı");
+    expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
+  });
+
+  it("sunucu oturumu bitirince (çıkarma) şerit kapanır ve neden yazılır", async () => {
+    const sessions: FakeVoiceSession[] = [];
+    const orig = FakeVoiceSession.prototype.subscribe;
+    const spy = vi.spyOn(FakeVoiceSession.prototype, "subscribe").mockImplementation(function (
+      this: FakeVoiceSession,
+      cb,
+    ) {
+      sessions.push(this);
+      return orig.call(this, cb);
+    });
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    await screen.findByRole("region", { name: "Ses odası" });
+    act(() => sessions[0]!.end("kicked"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin seni odadan çıkardı.");
+    expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
+    spy.mockRestore();
+  });
+});
