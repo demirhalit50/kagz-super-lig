@@ -37,6 +37,7 @@ import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
+import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
 import {
   GoalOfWeekOverviewSchema,
@@ -460,6 +461,25 @@ export const contract = {
     path: "/cup",
     query: CupQuerySchema,
     response: CupSchema,
+    access: "user",
+  }),
+  /** Sezon sonu ödülleri: adaylar, oylama ve tören (oylar kapanana kadar gizli). */
+  getSeasonAwards: endpoint({
+    method: "GET",
+    path: "/awards",
+    query: SeasonAwardsQuerySchema,
+    response: SeasonAwardsSchema,
+    access: "user",
+  }),
+  /**
+   * Ödül oyu (her ödülde 1, kapanana kadar değiştirilebilir). 409 `voting_closed`,
+   * 409 `own_club_player`, 404 `not_candidate`.
+   */
+  voteAward: endpoint({
+    method: "POST",
+    path: "/awards/votes",
+    body: VoteAwardBodySchema,
+    response: SeasonAwardsSchema,
     access: "user",
   }),
   /** Kulüpler arası gerginlik ve derbiler (herkese açık lig bilgisi). */

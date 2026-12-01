@@ -46,6 +46,7 @@ import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
 import { cup, cupFixtures, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
+import { resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -109,6 +110,18 @@ function defaultSettings(): Setting[] {
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
     d("league.maxClubs", 25, "Ligde en fazla kulüp (bot dahil)"),
     d("goalOfWeek.candidates", 5, "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)"),
+    d("awards.votingDays", 3, "Sezon sonu ödül oylaması kaç gün açık (son lig maçından sonra)"),
+    d("awards.candidates", 5, "Sezon sonu ödüllerinde aday sayısı (Puskás hariç)"),
+    d(
+      "awards.minMatchShare",
+      0.5,
+      "Ödül adayı olmak için kulübün lig maçlarının en az bu oranında oynamak",
+    ),
+    d("awards.youngMaxAge", 21, "Yılın genç oyuncusu için en büyük yaş"),
+    d("awards.potentialChance", 0.25, "Ödül kazananın (Çöp hariç) PO artışı olasılığı"),
+    d("awards.potentialBoost", 3, "Ödül kazananın PO artışı"),
+    d("awards.growthChance", 0.25, "Ödül kazananın (Çöp hariç) GK artışı olasılığı"),
+    d("awards.growthBoost", 0.1, "Ödül kazananın GK artışı"),
     d("bot.strength.veryWeak", 45, "Bot gücü 'Çok zayıf': ilk 11 ortalama MY"),
     d("bot.strength.weak", 52, "Bot gücü 'Zayıf': ilk 11 ortalama MY"),
     d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
@@ -121,6 +134,27 @@ const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
 /** Sezonun bütün maçları: lig ve kupa. */
 const seasonFixtures = () => [...fixtures, ...cupFixtures(cupRules())];
+
+/** Sezon sonu ödülleri için girdi: lig maçları, haftanın golü kazananları, şampiyonlar, kurallar. */
+function awardsInput(): AwardsInput {
+  const c = cup(cupRules());
+  return {
+    league: fixtures,
+    goalWinners: goalOfWeek(seasonFixtures(), null, numSetting("goalOfWeek.candidates")).winners,
+    championClubId: computeStandings(leagueClubIds(), fixturesWithScores())[0]?.clubId ?? null,
+    cupWinnerClubId: c.rounds.at(-1)?.ties[0]?.winnerClubId ?? null,
+    rules: {
+      votingDays: numSetting("awards.votingDays"),
+      candidates: numSetting("awards.candidates"),
+      minMatchShare: numSetting("awards.minMatchShare"),
+      youngMaxAge: numSetting("awards.youngMaxAge"),
+      potentialChance: numSetting("awards.potentialChance"),
+      potentialBoost: numSetting("awards.potentialBoost"),
+      growthChance: numSetting("awards.growthChance"),
+      growthBoost: numSetting("awards.growthBoost"),
+    },
+  };
+}
 
 const cupRules = () => ({
   underdogGap: numSetting("cup.underdogGap"),
@@ -286,6 +320,7 @@ export function resetMockSession() {
   resetPress();
   resetCup();
   resetGoalOfWeek();
+  resetAwards();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -570,6 +605,20 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi maçının rakibini görebilirsin");
     }
     return nextOpponent(params.clubId!, (id) => tactics.get(id));
+  }),
+  handle(contract.getSeasonAwards, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return seasonAwards(awardsInput(), user);
+  }),
+  handle(contract.voteAward, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.voteAward.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz oy");
+    const r = voteAward(awardsInput(), user, parsed.data);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.awards;
   }),
   handle(contract.getGoalOfWeek, () => {
     const user = session.user();
