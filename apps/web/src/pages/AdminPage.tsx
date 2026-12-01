@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { CommentatorAdmin } from "@/features/admin/CommentatorAdmin";
 import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
@@ -13,6 +14,7 @@ const TABS = [
   { key: "matches", label: "Maçlar" },
   { key: "players", label: "Düzeltme" },
   { key: "settings", label: "Ayarlar" },
+  { key: "commentator", label: "Spiker" },
   { key: "invite", label: "Davet" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -49,7 +51,7 @@ export function AdminPage() {
       <div
         role="tablist"
         aria-label="Admin"
-        className="grid grid-cols-5 gap-1 rounded-lg bg-surface p-1"
+        className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-6"
       >
         {TABS.map((t) => (
           <button
@@ -71,6 +73,7 @@ export function AdminPage() {
       {tab === "matches" && <FixturesAdmin />}
       {tab === "players" && <PlayersAdmin />}
       {tab === "settings" && <SettingsAdmin />}
+      {tab === "commentator" && <CommentatorAdmin />}
       {tab === "invite" && <InviteCard />}
     </div>
   );

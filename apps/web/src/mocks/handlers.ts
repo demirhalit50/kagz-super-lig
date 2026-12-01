@@ -40,6 +40,7 @@ import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
 import { matchCommentary } from "./ai-commentary";
+import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
@@ -210,6 +211,7 @@ export function resetMockSession() {
   resetYouth();
   resetAuction();
   resetFacilities();
+  resetCommentator();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -683,6 +685,21 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.club;
+  }),
+  handle(contract.adminGetCommentator, () =>
+    session.user()?.role === "admin" ? commentatorState() : error(403, "forbidden", "Yetkin yok"),
+  ),
+  handle(contract.adminUpdateCommentator, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminUpdateCommentator.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Değerler ya da gerekçe geçersiz");
+    const r = updateCommentator(parsed.data.settings);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(session.user(), "commentator.update", "spiker", r.before, {
+      ...r.after,
+      reason: parsed.data.reason,
+    });
+    return commentatorState();
   }),
 
   ...liveHandlers(() => session.user()),

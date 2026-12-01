@@ -19,6 +19,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "secret.view": "Gizli değerler görüntülendi",
   "player.update": "Oyuncu verisi düzeltildi",
   "club.update": "Kulüp verisi düzeltildi",
+  "commentator.update": "Spiker ayarları değiştirildi",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;

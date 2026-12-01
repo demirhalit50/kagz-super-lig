@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   no_changes: "Hiçbir alan değişmedi.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
+  provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };
 
 /** Admin işlemi hatasını Türkçe cümleye çevirir. */
