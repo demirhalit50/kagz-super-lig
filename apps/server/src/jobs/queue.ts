@@ -5,7 +5,10 @@ import { runMatchday } from "./matchday";
 
 export const MATCHDAY_QUEUE = "matchday";
 const SCHEDULER_ID = "matchday-cron";
-/** İş her dakika çalışır: kilit anı gelen maçı kilitler, saati gelen maçı oynatır. */
+/**
+ * İş her dakika çalışır: kilit anı gelen maçı kilitler, saati gelen maçı simüle edip yayına alır,
+ * yayını biten maçı kesinleştirir.
+ */
 const TICK_MS = 60_000;
 
 export interface MatchdayJobs {
@@ -42,10 +45,10 @@ export async function startMatchdayJobs(
   const worker = new Worker(
     MATCHDAY_QUEUE,
     async () => {
-      const summary = await runMatchday(db);
+      const summary = await runMatchday(db, { broadcast: true });
       // Her dakika çalıştığı için yalnızca bir şey olduğunda yazılır.
       if (summary.failed.length) log.error({ summary }, "Maç günü işinde hata veren maç var");
-      else if (summary.locked.length || summary.played.length) {
+      else if (summary.locked.length || summary.started.length || summary.played.length) {
         log.info({ summary }, "Maç günü işi tamamlandı");
       }
       return summary;

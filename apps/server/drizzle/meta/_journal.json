@@ -71,6 +71,13 @@
       "when": 1796142771878,
       "tag": "0009_player_condition",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796144120530,
+      "tag": "0010_live_broadcast",
+      "breakpoints": true
     }
   ]
 }

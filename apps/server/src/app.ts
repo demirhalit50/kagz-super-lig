@@ -6,6 +6,7 @@ import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
 import type { Db } from "./db/client";
 import { registerErrorHandler } from "./http/errors";
+import { LiveRooms } from "./live/rooms";
 import type { MatchdayJobs } from "./jobs/queue";
 import { adminRoutes } from "./routes/admin";
 import { adminCorrectionRoutes } from "./routes/admin-corrections";
@@ -15,9 +16,16 @@ import { clubRoutes } from "./routes/clubs";
 import { healthRoutes } from "./routes/health";
 import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
+import { liveRoutes } from "./routes/live";
 import { matchRoutes } from "./routes/matches";
 import { playerRoutes } from "./routes/players";
 import { totpRoutes } from "./routes/totp";
+
+declare module "fastify" {
+  interface FastifyInstance {
+    liveRooms: LiveRooms;
+  }
+}
 
 export interface AppDeps {
   db: Db;
@@ -26,8 +34,10 @@ export interface AppDeps {
   jobs?: Pick<MatchdayJobs, "enqueueNow">;
   /** Hatalı giriş sınırı (testlerde saat ve sınırlar verilebilir). Yoksa varsayılan. */
   loginLimiter?: LoginLimiter;
-  /** Saat (testlerde ilerletilebilir); yoksa sistem saati. TOTP ve doğrulama süresi kullanır. */
+  /** Saat (testlerde ilerletilebilir); yoksa sistem saati. TOTP, davet ve canlı yayın kullanır. */
   now?: () => Date;
+  /** Canlı oda zamanlayıcısı (ms); 0: zamanlayıcı yok, testler `app.liveRooms.tick()` çağırır. */
+  liveTickMs?: number;
 }
 
 /** Admin iki faktör politikası (oturum kancası ve giriş uçları aynısını kullanır). */
@@ -49,6 +59,16 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   registerErrorHandler(app);
   registerSessionHook(app, deps.db, adminPolicy(deps));
 
+  // Canlı maç odaları: bağlantılar ve bekleyen hız istekleri bu süreçte tutulur.
+  const liveRooms = new LiveRooms({
+    db: deps.db,
+    now: deps.now ?? (() => new Date()),
+    log: app.log,
+    ...(deps.liveTickMs !== undefined ? { tickMs: deps.liveTickMs } : {}),
+  });
+  app.decorate("liveRooms", liveRooms);
+  app.addHook("onClose", async () => liveRooms.close());
+
   healthRoutes(app, deps);
   authRoutes(app, deps);
   totpRoutes(app, deps);
@@ -56,6 +76,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   clubRoutes(app, deps);
   playerRoutes(app, deps);
   matchRoutes(app, deps);
+  liveRoutes(app, deps, liveRooms);
   leagueRoutes(app, deps);
   adminRoutes(app, deps);
   adminCorrectionRoutes(app, deps);

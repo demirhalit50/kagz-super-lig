@@ -31,7 +31,25 @@ export function toFixture(
     status: f.status,
     seedHash: f.seedHash,
     inputHash: f.inputHash,
-    score: m ? { home: m.homeScore, away: m.awayScore } : null,
+    // Canlı maçın sonucu kayıtlıdır ama yayın bitene (`played`) kadar hiçbir yanıta girmez.
+    score: m && f.status === "played" ? { home: m.homeScore, away: m.awayScore } : null,
+  };
+}
+
+/** `match_events` satırı → sözleşmedeki olay. */
+export function toMatchEvent(e: typeof matchEvents.$inferSelect): MatchEvent {
+  return {
+    seq: e.seq,
+    t: e.t,
+    minute: e.minute,
+    type: e.type as MatchEvent["type"],
+    side: e.side as MatchEvent["side"],
+    playerId: e.playerId,
+    targetPlayerId: e.targetPlayerId,
+    zone: e.zone,
+    xg: e.xg,
+    ...(e.difficulty !== null ? { difficulty: e.difficulty } : {}),
+    snapshot: e.snapshot,
   };
 }
 
@@ -87,26 +105,15 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
             .from(matchEvents)
             .where(eq(matchEvents.fixtureId, fixture.id))
             .orderBy(asc(matchEvents.seq))
-        ).map((e) => ({
-          seq: e.seq,
-          t: e.t,
-          minute: e.minute,
-          type: e.type as MatchEvent["type"],
-          side: e.side as MatchEvent["side"],
-          playerId: e.playerId,
-          targetPlayerId: e.targetPlayerId,
-          zone: e.zone,
-          xg: e.xg,
-          ...(e.difficulty !== null ? { difficulty: e.difficulty } : {}),
-          snapshot: e.snapshot,
-        }))
+        ).map(toMatchEvent)
       : [];
     return {
       fixture: toFixture(fixture, played ? match : null),
       // Reveal: seed yalnızca maç oynandıktan sonra açıklanır.
       seed: played ? fixture.seed : null,
       stats: played ? match.stats : null,
-      lineups: played ? match.lineups : null,
+      // Canlı maçta kadrolar görünür (sahadaki numaralar ve anlatım için); sonuç sızdırmaz.
+      lineups: match && (played || fixture.status === "live") ? match.lineups : null,
       events,
       // Puanlar motor 0.6.0+ ile oynanan maçlarda var; yoksa web "puanlar henüz yok" der.
       ...(played && match.ratings
@@ -155,10 +162,18 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
 
   registerRoute(app, contract.getMatchReplay, async ({ params }) => {
     const [row] = await db
-      .select({ positions: matches.positions, condition: matches.condition })
+      .select({
+        status: fixtures.status,
+        positions: matches.positions,
+        condition: matches.condition,
+      })
       .from(matches)
+      .innerJoin(fixtures, eq(fixtures.id, matches.fixtureId))
       .where(eq(matches.fixtureId, params.fixtureId));
     if (!row) throw notFound("Maç tekrarı");
+    if (row.status === "live") {
+      throw new HttpError(409, "match_live", "Maç canlı yayında; tekrar yayın bitince açılır");
+    }
     return {
       fixtureId: params.fixtureId,
       frameInterval: FRAME_INTERVAL_SECONDS,
