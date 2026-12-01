@@ -48,6 +48,11 @@ export const NewsItemSchema = z
     fixtureId: IdSchema.nullable(),
     clubIds: z.array(IdSchema),
     playerIds: z.array(IdSchema),
+    /**
+     * Yalan haber (kara market trolü), açıklandıktan sonra: "YALAN HABER, X yaptırdı".
+     * Açıklanana kadar alan hiç gönderilmez; haber gerçek gibi durur. Anonimse `authorName` null.
+     */
+    fake: z.object({ authorName: z.string().nullable() }).strict().optional(),
   })
   .strict();
 export type NewsItem = z.infer<typeof NewsItemSchema>;

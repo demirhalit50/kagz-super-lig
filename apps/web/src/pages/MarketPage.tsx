@@ -10,7 +10,8 @@ import {
 } from "@kagz/shared";
 import { Coins, Ticket } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { TrollTab } from "@/features/trolls/TrollTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,42 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
  * Kalıcıdır, her türden bir tane takılır, oyuna etkisi yoktur.
  */
 export function MarketPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "troll" ? "troll" : "cosmetics";
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle>Kara market</PageTitle>
+      <div
+        role="tablist"
+        aria-label="Kara market"
+        className="flex gap-1 rounded-lg bg-surface-2 p-1"
+      >
+        {(
+          [
+            ["cosmetics", "Kozmetik"],
+            ["troll", "Trol"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setParams(k === "troll" ? { tab: "troll" } : {}, { replace: true })}
+            className={cn(
+              "min-h-11 flex-1 rounded-md px-3 text-sm font-medium",
+              tab === k ? "bg-background shadow-sm" : "text-muted",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "troll" ? <TrollTab /> : <CosmeticsTab />}
+    </div>
+  );
+}
+
+function CosmeticsTab() {
   const me = useMe();
   const shop = useCosmeticShop();
   const [slot, setSlot] = useState<CosmeticSlot>("avatar");
@@ -32,7 +69,6 @@ export function MarketPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle>Kara market</PageTitle>
       {shop.isLoading ? (
         <LoadingList rows={4} />
       ) : shop.error || !shop.data ? (

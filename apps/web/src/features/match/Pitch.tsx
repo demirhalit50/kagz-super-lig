@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, createContext, useContext } from "react";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
  * Oyuncular numaralı yuvarlaklar; ev sahibi mavi, deplasman turuncu.
  * Topa sahip oyuncunun etrafında beyaz bir halka çizilir.
  */
+/** Takımların forma rengini değiştirir (ör. pembe forma trolü). Varsayılan: tema renkleri. */
+export const KitColorsContext = createContext<Partial<Record<Side, string>>>({});
+
 export const Pitch = memo(function Pitch({
   frame,
   lineups,
@@ -93,7 +96,8 @@ function Players({
   lineup?: MatchLineups["home"];
   carrierSlot: number | null;
 }) {
-  const fill = side === "home" ? "var(--color-home)" : "var(--color-away)";
+  const kits = useContext(KitColorsContext);
+  const fill = kits[side] ?? (side === "home" ? "var(--color-home)" : "var(--color-away)");
   const dots = [];
   for (let i = 0; i < coords.length; i += 2) {
     const slot = i / 2;

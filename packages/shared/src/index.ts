@@ -33,3 +33,4 @@ export * from "./museum";
 export * from "./betting";
 export * from "./verification";
 export * from "./cosmetics";
+export * from "./trolls";

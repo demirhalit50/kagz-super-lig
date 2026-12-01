@@ -12,6 +12,7 @@ import {
   type User,
   type BettingRules,
   type CosmeticRules,
+  type TrollRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
@@ -59,6 +60,15 @@ import {
   resetCosmetics,
   saveLook,
 } from "./cosmetics";
+import {
+  activeEffects,
+  adminTrolls,
+  buyDefense,
+  placeTroll,
+  removeTroll,
+  resetTrolls,
+  trollShop,
+} from "./trolls";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
@@ -152,6 +162,25 @@ function defaultSettings(): Setting[] {
     d("market.priceCommon", 500, "Kara market: sıradan kozmetik fiyatı (jeton)"),
     d("market.priceRare", 2000, "Kara market: nadir kozmetik fiyatı (jeton)"),
     d("market.priceLegendary", 6000, "Kara market: efsane kozmetik fiyatı (jeton)"),
+    d(
+      "troll.price.managerNickname",
+      300,
+      "Trol: menajere lakap, 24 saatlik fiyat (48 sa ×1,5, 72 sa ×2)",
+    ),
+    d("troll.price.playerNickname", 300, "Trol: oyuncuya lakap, 24 saatlik fiyat"),
+    d("troll.price.emblemScribble", 500, "Trol: amblem karalama, 24 saatlik fiyat"),
+    d("troll.price.stadiumName", 500, "Trol: stadyum adı, 24 saatlik fiyat"),
+    d("troll.price.pinkKit", 700, "Trol: pembe forma, 24 saatlik fiyat"),
+    d("troll.price.fakeNews", 800, "Trol: yalan haber fiyatı (hep 24 saat)"),
+    d("troll.anonMultiplier", 2, "Trol: anonim kalmanın fiyat çarpanı"),
+    d("troll.shieldPrice", 800, "Trol: kalkan fiyatı"),
+    d("troll.shieldHours", 48, "Trol: kalkan süresi (saat)"),
+    d("troll.mirrorPrice", 1200, "Trol: ayna fiyatı"),
+    d("troll.mirrorHours", 72, "Trol: ayna süresi (saat; ilk trolde tükenir)"),
+    d("troll.fakeNewsRevealHours", 24, "Trol: yalan haber kaç saat sonra açıklanır"),
+    d("troll.nicknameMaxLength", 24, "Trol: lakabın en çok karakteri"),
+    d("troll.stadiumNameMaxLength", 40, "Trol: sahte stadyum adının en çok karakteri"),
+    d("troll.extraMaxLength", 120, "Trol: yalan haber ek cümlesinin en çok karakteri"),
     d("market.bannerMaxLength", 40, "Kara market: pankart yazısının en çok karakteri"),
     d("betting.oddsBoost", 0.1, "İddia: oranlar adil orandan ne kadar cömert (0,1 = %10)"),
     // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
@@ -188,6 +217,25 @@ const cosmeticRules = (): CosmeticRules => ({
     legendary: numSetting("market.priceLegendary"),
   },
   bannerMaxLength: numSetting("market.bannerMaxLength"),
+});
+const trollRules = (): TrollRules => ({
+  prices: {
+    managerNickname: numSetting("troll.price.managerNickname"),
+    playerNickname: numSetting("troll.price.playerNickname"),
+    emblemScribble: numSetting("troll.price.emblemScribble"),
+    stadiumName: numSetting("troll.price.stadiumName"),
+    pinkKit: numSetting("troll.price.pinkKit"),
+    fakeNews: numSetting("troll.price.fakeNews"),
+  },
+  anonMultiplier: numSetting("troll.anonMultiplier"),
+  shieldPrice: numSetting("troll.shieldPrice"),
+  shieldHours: numSetting("troll.shieldHours"),
+  mirrorPrice: numSetting("troll.mirrorPrice"),
+  mirrorHours: numSetting("troll.mirrorHours"),
+  fakeNewsRevealHours: numSetting("troll.fakeNewsRevealHours"),
+  nicknameMaxLength: numSetting("troll.nicknameMaxLength"),
+  stadiumNameMaxLength: numSetting("troll.stadiumNameMaxLength"),
+  extraMaxLength: numSetting("troll.extraMaxLength"),
 });
 const voiceRules = (): VoiceRules => ({
   openMinutes: numSetting("voice.matchRoomOpenMinutes"),
@@ -386,6 +434,7 @@ export function resetMockSession() {
   resetVoice();
   resetBetting();
   resetCosmetics();
+  resetTrolls();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -772,6 +821,55 @@ export const handlers = [
         bannerText: null,
         reason: parsed.data.reason,
       },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.getTrollShop, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return trollShop(seasonFixtures(), user, trollRules(), bettingRules());
+  }),
+  handle(contract.placeTroll, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.placeTroll.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_troll", "Geçersiz trol");
+    const r = placeTroll(seasonFixtures(), user, parsed.data, trollRules(), bettingRules(), [
+      mockUser,
+    ]);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return { troll: r.troll, reflected: r.reflected };
+  }),
+  handle(contract.buyDefense, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const kind = params.kind === "mirror" ? "mirror" : "shield";
+    const r = buyDefense(seasonFixtures(), user, kind, trollRules(), bettingRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.shop;
+  }),
+  handle(contract.listActiveTrolls, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return activeEffects();
+  }),
+  handle(contract.adminListTrolls, () => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return adminTrolls(admin);
+  }),
+  handle(contract.adminRemoveTroll, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRemoveTroll.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const t = removeTroll(params.trollId!);
+    if (!t) return error(404, "not_found", "Trol bulunamadı");
+    writeAudit(
+      admin,
+      "troll.remove",
+      t.id,
+      { kind: t.kind, targetClubId: t.targetClubId, text: t.text, authorId: t.authorId },
+      { removed: true, reason: parsed.data.reason },
     );
     return { ok: true as const };
   }),

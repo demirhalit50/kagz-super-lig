@@ -1,3 +1,4 @@
+import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -73,6 +74,7 @@ export function SquadTable({
               ) : (
                 fullName(p)
               )}
+              <NickTag playerId={p.id} />
             </TableCell>
             <TableCell>
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>

@@ -5,6 +5,7 @@ import { useContext, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionSheet, fieldClass } from "@/features/admin/ActionSheet";
 import { useAdminClearBanner, useClubLooks } from "@/hooks/queries";
+import { useClubTroll } from "@/features/trolls/effects";
 import { cn } from "@/lib/utils";
 
 /** Renk listesi → CSS arka planı (tek renk düz, fazlası soldan sağa geçiş). */
@@ -112,9 +113,7 @@ export function ManagerCard({
         <ManagerAvatar look={look} name={displayName} />
         <div className="min-w-0 flex-1">
           <p className={cn("text-xs", bg ? "text-white/70" : "text-muted")}>Menajer</p>
-          <p className="truncate font-display text-lg font-bold" style={nameStyle(look)}>
-            {displayName}
-          </p>
+          <ManagerName clubId={clubLook.clubId} name={displayName} look={look} />
         </div>
         {children}
       </div>
@@ -137,6 +136,19 @@ export function ManagerCard({
       )}
       {clearing && <ClearBannerSheet clubLook={clubLook} onClose={() => setClearing(false)} />}
     </section>
+  );
+}
+
+/** İsim (isim rengiyle); trol lakabı varsa lakap büyük, gerçek ad küçük. */
+function ManagerName({ clubId, name, look }: { clubId: string; name: string; look: ManagerLook }) {
+  const nick = useClubTroll(clubId, "managerNickname");
+  return (
+    <>
+      <p className="truncate font-display text-lg font-bold" style={nameStyle(look)}>
+        {nick?.text ? `“${nick.text}”` : name}
+      </p>
+      {nick?.text && <p className="truncate text-xs opacity-70">{name}</p>}
+    </>
   );
 }
 
