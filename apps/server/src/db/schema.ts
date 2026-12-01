@@ -32,6 +32,7 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 const id = () => uuid("id").primaryKey().defaultRandom();
 
 export const userRole = pgEnum("user_role", ["player", "admin"]);
+export const inviteKind = pgEnum("invite_kind", ["new", "reset"]);
 export const agingProfile = pgEnum("aging_profile", ["early", "normal", "late"]);
 export const personality = pgEnum("personality", [
   "ambitious",
@@ -82,6 +83,29 @@ export const sessions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/**
+ * Tek kullanımlık davet / şifre belirleme bağlantıları (shared `invite.ts`). Bağlantıdaki kod
+ * saklanmaz; yalnızca özeti durur (veritabanını gören bağlantıyı kullanamaz).
+ */
+export const invites = pgTable(
+  "invites",
+  {
+    /** Bağlantıdaki kodun sha256 özeti. */
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    displayName: text("display_name").notNull(),
+    kind: inviteKind("kind").notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Doluysa bağlantı kullanılmıştır (bir daha geçmez). */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invites_email_idx").on(t.email)],
 );
 
 // --- Kulüpler ve oyuncular ---

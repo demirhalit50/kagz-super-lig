@@ -136,5 +136,6 @@ Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 
 ## Kimlik doğrulama
 
 - E-posta + şifre (argon2id), `sessions` tablosunda rastgele token, `kagz_session` httpOnly çerezi.
+- Açık kayıt ve e-postayla şifre sıfırlama yok: admin tek kullanımlık bağlantı üretir (`POST /api/admin/invites`), kişi `/invite/:token` adresinde şifresini belirler (`/api/auth/invites/:token`, `…/accept`). `invites` tablosunda kodun yalnızca sha256 özeti durur; süre `auth.inviteTtlHours`.
 - Roller: `player`, `admin`. `/api/admin/*` uçları `requireAdmin` ile korunur.
 - Admin iki faktörlü doğrulama (TOTP, RFC 6238): giriş herkes için e-posta + şifredir; `access: "admin"` uçları ayrıca oturumun kodla doğrulanmış olmasını ister (`sessions.totp_verified_at`, geçerlilik `auth.totpSessionHours`). Kurulum ve doğrulama `/api/auth/totp/*` (shared `totp.ts`). Gizli anahtar veritabanında şifreli durur (AES-256-GCM, anahtar `SESSION_SECRET`'tan türetilir); kullanılan kod yeniden geçmez (`users.totp_last_step`), denemeler sınırlıdır. `ADMIN_TOTP_REQUIRED` (varsayılan true, üretimde kapatılamaz) kurulumu zorunlu kılar. Telefon kaybında sunucuda `pnpm --filter @kagz/server totp:reset <e-posta>`.
