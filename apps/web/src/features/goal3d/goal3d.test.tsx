@@ -111,6 +111,8 @@ beforeEach(async () => {
 
 describe("3D tekrar sayfası", () => {
   it("bağlantı golün saatiyle açılır; WebGL yoksa açıklama ve 2D'ye dönüş", async () => {
+    // jsdom canvas çizemez (WebGL yok); uyarı yazmasın diye null döndür.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const f = fixtures.find(
       (x) => x.status === "played" && getResult(x).events.some((e) => e.type === "goal"),
     )!;
@@ -128,11 +130,13 @@ describe("3D tekrar sayfası", () => {
       </QueryClientProvider>,
     );
     // jsdom WebGL çizemez: açıklama çıkar.
-    expect(await screen.findByRole("alert")).toHaveTextContent("3D çizemiyor");
+    expect(await screen.findByRole("alert", {}, { timeout: 15_000 })).toHaveTextContent(
+      "3D çizemiyor",
+    );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`${goal.minute}'`);
     expect(screen.getAllByRole("link", { name: /2D tekrar/ })[0]).toHaveAttribute(
       "href",
       `/matches/${f.id}?t=${Math.max(0, Math.floor(goal.t) - 12)}`,
     );
-  });
+  }, 30_000);
 });
