@@ -1,12 +1,19 @@
-import type { ConditionSample, MatchEventType, MatchStats, Score, Side } from "@kagz/shared";
+import type {
+  ConditionSample,
+  MatchEventType,
+  MatchStats,
+  Score,
+  Side,
+  TeamInstructions,
+} from "@kagz/shared";
 import { moraleDecay } from "./condition";
 import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
-import { toAbs, type Keyframe } from "./positions";
+import { toAbs, type BallPhase, type Keyframe } from "./positions";
 import { Rng } from "./rng";
 import type { TeamState } from "./team";
-import type { EngineConfig } from "./types";
+import type { EngineConfig, EnginePlayer } from "./types";
 import { outputZone, zonePoint, type Zone } from "./zones";
 
 /**
@@ -62,6 +69,13 @@ export interface MatchContext {
   stats: MatchStats;
   possessionTime: Record<Side, number>;
   keyframes: Keyframe[];
+  /** Bir sonraki top kaydına vuruşla gidilecek (görsel): vuruş anı (yoksa varıştan geriye) ve hız. */
+  pendingKick: { at?: number; speed: number } | null;
+  /** Son şutun anı (görsel: top ağlara / kaleciye / auta bu andan uçar). */
+  shotAt: number;
+  /** Görsel hareket için zaman çizelgesi: talimat değişiklikleri ve oyuncu değişiklikleri. */
+  insChanges: { t: number; side: Side; ins: TeamInstructions }[];
+  subs: { t: number; side: Side; slot: number; player: EnginePlayer }[];
   pending: PendingEvent[];
 }
 
@@ -102,6 +116,10 @@ export function createContext(
     },
     possessionTime: { home: 0, away: 0 },
     keyframes: [],
+    pendingKick: null,
+    shotAt: 0,
+    insChanges: [],
+    subs: [],
     pending: [],
   };
 }
@@ -155,15 +173,38 @@ export function tickMinutes(c: MatchContext, refresh: (team: TeamState) => void)
   }
 }
 
-/** Topun şu anki konumunu kaydeder; nokta verilmezse bölge içinde görsel bir nokta seçilir. */
-export function keyframe(c: MatchContext, point?: [number, number]): void {
+/** Bir sonraki top kaydına top vuruşla gider (görsel). `at` verilmezse varış anından geriye. */
+export function kickTo(c: MatchContext, speed: number, at?: number): void {
+  c.pendingKick = at === undefined ? { speed } : { at, speed };
+}
+
+/**
+ * Topun şu anki konumunu kaydeder (görsel); nokta verilmezse bölge içinde görsel bir nokta seçilir.
+ * Bekleyen vuruş varsa (ve duran top değilse) top buraya o vuruşla gelir.
+ */
+export function keyframe(
+  c: MatchContext,
+  point?: [number, number],
+  opts: { phase?: BallPhase; place?: boolean; holder?: number; side?: Side } = {},
+): void {
   let xy = point;
   if (!xy) {
     const u = c.vis.next();
     const v = c.vis.next();
     xy = toAbs(c.pos, ...zonePoint(c.zone, u, v));
   }
-  c.keyframes.push({ t: c.t, x: xy[0], y: xy[1], side: c.pos, holder: c.holder });
+  const kick = !opts.place ? c.pendingKick : null;
+  c.pendingKick = null;
+  c.keyframes.push({
+    t: c.t,
+    x: xy[0],
+    y: xy[1],
+    side: opts.side ?? c.pos,
+    holder: opts.holder ?? c.holder,
+    ...(kick ? { speed: kick.speed, ...(kick.at !== undefined ? { kickAt: kick.at } : {}) } : {}),
+    ...(opts.place ? { place: true } : {}),
+    phase: opts.phase ?? "open",
+  });
 }
 
 export function emit(

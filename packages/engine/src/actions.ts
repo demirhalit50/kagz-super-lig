@@ -6,6 +6,7 @@ import {
   defending,
   emit,
   emitIds,
+  kickTo,
   keyframe,
   successOdds,
   other,
@@ -43,7 +44,7 @@ import {
   type ChanceQuality,
   type ShotKind,
 } from "./modifiers";
-import { cornerPoint, PITCH_L, PITCH_W, toAbs } from "./positions";
+import { BALL_SPEED, cornerPoint, PITCH_L, PITCH_W, toAbs, type BallPhase } from "./positions";
 import { chooseAction } from "./selector";
 import {
   averageCondition,
@@ -83,7 +84,12 @@ const BOX: Zone = { band: 4, lane: 1 };
 const OWN_BOX: Zone = { band: 0, lane: 1 };
 
 /** Topu yeni takıma verir. `zone` yeni takımın bakışındandır. */
-function turnover(c: MatchContext, newHolder: number, zone: Zone): void {
+function turnover(
+  c: MatchContext,
+  newHolder: number,
+  zone: Zone,
+  view: { phase?: BallPhase; place?: boolean } = {},
+): void {
   c.pos = other(c.pos);
   c.holder = newHolder;
   c.zone = zone;
@@ -106,7 +112,7 @@ function turnover(c: MatchContext, newHolder: number, zone: Zone): void {
     );
     if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
   }
-  keyframe(c);
+  keyframe(c, undefined, view);
 }
 
 /** Taktik gücü (EngineConfig.tacticStrength). */
@@ -141,7 +147,14 @@ function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQualit
 }
 
 /** Kaleci topu alır (aut, kurtarış): savunan takımın kalecisi, kendi ceza sahasında. */
-const keeperBall = (c: MatchContext) => turnover(c, 0, OWN_BOX);
+const keeperBall = (c: MatchContext, goalKick = false) =>
+  turnover(c, 0, OWN_BOX, goalKick ? { phase: "goalKick", place: true } : {});
+
+/** Topun kale ağzında yana sapması (şut noktasına göre; görsel). */
+const netOffset = (c: MatchContext) => {
+  const y = c.lastShot ? (c.lastShot.y - 0.5) * 0.3 : 0;
+  return y < -0.04 ? -0.04 : y > 0.04 ? 0.04 : y;
+};
 
 /** Pasın gideceği koridor: genişlik talimatı kanatları, mevcut koridor süreklilik kazanır. */
 function pickLane(c: MatchContext, current: Lane): Lane {
@@ -159,7 +172,7 @@ export function kickoff(c: MatchContext, side: Side): void {
   c.zone = { band: 2, lane: 1 };
   c.quality = 0;
   c.holder = pickReceiver(attacking(c), c.zone, c.rng);
-  keyframe(c, [PITCH_L / 2, PITCH_W / 2]);
+  keyframe(c, [PITCH_L / 2, PITCH_W / 2], { phase: "kickoff", place: true });
   emit(c, "kickoff", side, c.holder);
   advance(c, 2);
 }
@@ -240,6 +253,7 @@ function pass(c: MatchContext): void {
         : 1),
   });
   const duration = actionDuration(c);
+  kickTo(c, BALL_SPEED.pass, c.t);
 
   if (c.rng.chance(p)) {
     const receiver = pickReceiver(A, to, c.rng, c.holder);
@@ -291,6 +305,7 @@ function longBall(c: MatchContext): void {
         : 1),
   });
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
+  kickTo(c, BALL_SPEED.longBall, c.t);
 
   if (c.rng.chance(p)) {
     const receiver = pickReceiver(A, to, c.rng, c.holder);
@@ -396,17 +411,17 @@ function foul(c: MatchContext, defender: number): void {
     // Ceza sahası içinde faul: penaltıyı takımın sahadaki en iyi şutçusu kullanır.
     c.holder = penaltyTaker(attacking(c));
     emit(c, "penalty", c.pos, c.holder);
-    keyframe(c);
+    keyframe(c, toAbs(c.pos, ...PENALTY_SPOT), { phase: "penalty", place: true });
     return shoot(c, "penalty");
   }
   emit(c, "freeKick", c.pos, c.holder);
+  keyframe(c, undefined, { phase: "freeKick", place: true });
   if (z.band === 3 && z.lane === 1 && c.rng.chance(MODEL.restart.freeKickShot)) {
     return shoot(c, "freeKick");
   }
   if (z.band >= 3 && isWide(z.lane) && c.rng.chance(MODEL.restart.freeKickCross)) {
     return setPieceDelivery(c);
   }
-  keyframe(c);
 }
 
 // --- Orta ve duran toplar ---
@@ -426,6 +441,7 @@ function cross(c: MatchContext): void {
       widthEffect("cross", D.ins.width, strength(c)) *
       aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
   });
+  kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
     const target = pickAerialTarget(A, c.rng, c.holder);
     emit(c, "cross", c.pos, c.holder, { target });
@@ -473,6 +489,9 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
     ...(scorerSide ? { playerSide: scorerSide } : {}),
     ...(!scorerSide && c.lastShot ? { difficulty: goalDifficulty(c.lastShot) } : {}),
   });
+  // Görsel: top ağlara (şuttan ya da kendi kalesine golde sekmeden).
+  kickTo(c, BALL_SPEED.shot, scorerSide || !c.lastShot ? c.t : c.shotAt);
+  keyframe(c, toAbs(c.pos, 0.995, 0.5 + netOffset(c)), { phase: "goal", holder: -1 });
   advance(c, c.rng.range(...MODEL.duration.goal));
   updateScenarios(c);
   // Devrenin son saniyesinde atılan golden sonra santra yok: devre arası / maç sonu gelir.
@@ -500,6 +519,7 @@ function updateScenarios(c: MatchContext): void {
         : { ...team.baseIns, ...(team.scenarios?.[scenario] ?? {}) };
     if (sameInstructions(target, team.ins)) continue;
     setInstructions(team, target);
+    c.insChanges.push({ t: c.t, side: team.side, ins: target });
     emit(c, "tacticChange", team.side, null);
   }
 }
@@ -511,6 +531,7 @@ function makeSubstitution(
   benchIndex: number,
 ): void {
   const { outId, inId } = substitute(team, slot, benchIndex);
+  c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
 }
 
@@ -598,7 +619,7 @@ function corner(c: MatchContext): void {
   c.zone = { band: 4, lane };
   c.quality = 0;
   c.holder = pickReceiver(attacking(c), c.zone, c.rng);
-  keyframe(c, cornerPoint(c.pos, lane));
+  keyframe(c, cornerPoint(c.pos, lane), { phase: "corner", place: true });
   emit(c, "corner", c.pos, c.holder);
   advance(c, c.rng.range(...MODEL.duration.corner));
   setPieceDelivery(c);
@@ -616,6 +637,7 @@ function setPieceDelivery(c: MatchContext): void {
       successOdds(c) *
       aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
   });
+  kickTo(c, BALL_SPEED.cross);
   if (c.rng.chance(p)) {
     const header = pickAerialTarget(A, c.rng, c.holder);
     emit(c, "cross", c.pos, c.holder, { target: header });
@@ -640,7 +662,12 @@ function shoot(c: MatchContext, kind: ShotKind): void {
   // Şut noktası: penaltı noktası ya da bölgenin içinde bir nokta (xG ve zorluk puanı için).
   const [sx, sy] =
     kind === "penalty" ? PENALTY_SPOT : zonePoint(c.zone, c.rng.next(), c.rng.next());
-  keyframe(c, toAbs(c.pos, sx, sy));
+  keyframe(
+    c,
+    toAbs(c.pos, sx, sy),
+    kind === "penalty" || kind === "freeKick" ? { phase: kind, place: true } : {},
+  );
+  c.shotAt = c.t;
   const xg = shotXg({
     kind,
     zone: c.zone,
@@ -676,6 +703,7 @@ function shoot(c: MatchContext, kind: ShotKind): void {
       return ownGoal(c, blocker);
     }
     emit(c, "block", other(c.pos), blocker);
+    kickTo(c, BALL_SPEED.shot, c.shotAt);
     if (c.rng.chance(MODEL.restart.blockCorner)) return corner(c);
     return turnover(c, blocker, mirrorZone(c.zone));
   }
@@ -690,11 +718,18 @@ function shoot(c: MatchContext, kind: ShotKind): void {
       return scoreGoal(c, shooter, xg);
     }
     emit(c, "save", other(c.pos), 0);
+    kickTo(c, BALL_SPEED.shot, c.shotAt);
+    keyframe(c, toAbs(other(c.pos), 0.03, 0.5 - netOffset(c)), { side: other(c.pos), holder: 0 });
     advance(c, 1);
     if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c);
     return keeperBall(c);
   }
   emit(c, "miss", c.pos, shooter);
+  kickTo(c, BALL_SPEED.shot, c.shotAt);
+  keyframe(c, toAbs(c.pos, 0.999, (c.lastShot?.y ?? 0.5) >= 0.5 ? 0.6 : 0.4), {
+    phase: "out",
+    holder: -1,
+  });
   advance(c, c.rng.range(...MODEL.duration.miss));
-  keeperBall(c);
+  keeperBall(c, true);
 }

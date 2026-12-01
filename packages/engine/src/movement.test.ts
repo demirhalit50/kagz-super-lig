@@ -1,0 +1,234 @@
+import type { ConditionSample, MatchEvent, PositionFrame, Side } from "@kagz/shared";
+import { describe, expect, it } from "vitest";
+import { simulateMovement } from "./movement";
+import type { Keyframe } from "./positions";
+import { simulateMatch } from "./simulate";
+import { buildTeam } from "./team";
+import { makeBalancedTeams } from "./test-helpers";
+import { DEFAULT_ENGINE_CONFIG, type EnginePlayer, type EngineTeam } from "./types";
+
+const [A, B] = makeBalancedTeams("movement-test", 2) as [EngineTeam, EngineTeam];
+
+// --- Tek oyuncunun topla koşusu (yapay top izi) ---
+
+/** Ev sahibinin bu yuvadaki oyuncusu topu orta noktadan rakip kaleye doğru sürer. */
+const CARRIER = 9;
+
+type Attrs = EnginePlayer["attributes"];
+
+/** Topu süren oyuncunun özelliklerini değiştirir (diğer her şey aynı). */
+function withCarrier(change: (a: Attrs) => Attrs): EngineTeam {
+  const id = A.tactic.lineup.find((e) => e.slot === CARRIER)!.playerId;
+  return {
+    ...A,
+    players: A.players.map((p) => (p.id === id ? { ...p, attributes: change(p.attributes) } : p)),
+  };
+}
+
+const physical = (pace: number, agility: number, dribbling: number) => (a: Attrs) => ({
+  ...a,
+  physical: { ...a.physical, pace, agility },
+  technical: { ...a.technical, dribbling },
+});
+
+/** Topu süren oyuncunun t anına kadar aldığı yol (m) ve topa uzaklığı (m). */
+function carryRun(home: EngineTeam, t: number, carrierCondition = 100) {
+  const keyframes: Keyframe[] = [
+    { t: 0, x: 525, y: 340, side: "home", holder: CARRIER, place: true, phase: "open" },
+    { t: 60, x: 1000, y: 340, side: "home", holder: CARRIER, phase: "open" },
+  ];
+  const full = (v: number) => Array.from({ length: 11 }, () => v);
+  const condition: ConditionSample[] = [
+    {
+      minute: 0,
+      home: full(100).map((v, i) => (i === CARRIER ? carrierCondition : v)),
+      away: full(100),
+    },
+  ];
+  const { frames } = simulateMovement(
+    {
+      keyframes,
+      teams: { home: buildTeam(home, "home"), away: buildTeam(B, "away") },
+      insChanges: [],
+      subs: [],
+      condition,
+      seedHash: 1,
+      end: 60,
+      half: 1e9,
+      dt: 0.5,
+    },
+    [],
+    true,
+  );
+  const at = (f: PositionFrame) => [f.home[2 * CARRIER]! / 10, f.home[2 * CARRIER + 1]! / 10];
+  const [x0, y0] = at(frames[0]!);
+  const f = frames[Math.round(t / 0.5)]!;
+  const [x, y] = at(f);
+  return {
+    distance: Math.hypot(x! - x0!, y! - y0!),
+    toBall: Math.hypot(f.ball[0] / 10 - x!, f.ball[1] / 10 - y!),
+  };
+}
+
+describe("oyuncu hareketi özelliklere bağlı", () => {
+  it("hızlı oyuncu daha hızlı koşar", () => {
+    const fast = carryRun(withCarrier(physical(20, 10, 10)), 6).distance;
+    const slow = carryRun(withCarrier(physical(1, 10, 10)), 6).distance;
+    expect(fast).toBeGreaterThan(slow * 1.4);
+  });
+
+  it("dripling iyi olan top ayağındayken daha az yavaşlar", () => {
+    const good = carryRun(withCarrier(physical(10, 10, 20)), 6).distance;
+    const poor = carryRun(withCarrier(physical(10, 10, 1)), 6).distance;
+    expect(good).toBeGreaterThan(poor * 1.2);
+  });
+
+  it("çevik oyuncu daha çabuk hızlanır", () => {
+    const agile = carryRun(withCarrier(physical(10, 20, 10)), 1).distance;
+    const stiff = carryRun(withCarrier(physical(10, 1, 10)), 1).distance;
+    expect(agile).toBeGreaterThan(stiff * 1.5);
+  });
+
+  it("yorgun oyuncu daha yavaş koşar", () => {
+    const team = withCarrier(physical(10, 10, 10));
+    expect(carryRun(team, 6, 20).distance).toBeLessThan(carryRun(team, 6, 100).distance * 0.9);
+  });
+
+  it("top süren oyuncunun ayağında kalır", () => {
+    expect(carryRun(withCarrier(physical(15, 15, 15)), 6).toBall).toBeLessThan(1.6);
+  });
+});
+
+// --- Gerçek maçlar ---
+
+const L = 1050;
+const W = 680;
+const HALF = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / 2;
+const other = (s: Side): Side => (s === "home" ? "away" : "home");
+const players = (f: PositionFrame, side: Side) =>
+  Array.from({ length: 11 }, (_, j) => [f[side][2 * j]!, f[side][2 * j + 1]!] as const);
+/** Kale önündeki ceza sahası (desimetre); `right`: x = 1050'deki kale. */
+const inBox = (x: number, y: number, right: boolean) =>
+  (right ? x > L - 165 : x < 165) && Math.abs(y - W / 2) < 201.5;
+/** Olaydan hemen önceki kare (olay anındaki ara değer vuruşun ilk anını içerebilir). */
+const frameBefore = (frames: PositionFrame[], t: number) => frames[Math.floor(t / 0.5)]!;
+
+const matches = Array.from({ length: 10 }, (_, i) =>
+  simulateMatch(A, B, `movement:${i}`, { substitutions: true }),
+);
+
+describe("maçta gerçekçi hareket", () => {
+  it("ışınlanma yok: oyuncu yarım saniyede en fazla azami hızı kadar yol alır", () => {
+    let largest = 0;
+    for (const r of matches) {
+      const subs = r.events.filter((e) => e.type === "substitution");
+      for (let i = 1; i < r.frames.length; i++) {
+        const a = r.frames[i - 1]!;
+        const b = r.frames[i]!;
+        if (b.t === HALF) continue; // devre arasında santra dizilişi
+        for (const side of ["home", "away"] as const) {
+          // Oyuna giren yedek kenar çizgisinde belirir.
+          if (subs.some((e) => e.side === side && e.t > a.t - 0.5 && e.t <= b.t)) continue;
+          const pa = players(a, side);
+          players(b, side).forEach(([x, y], j) => {
+            largest = Math.max(largest, Math.hypot(x - pa[j]![0], y - pa[j]![1]));
+          });
+        }
+      }
+    }
+    // En hızlı oyuncu ≈ 9 m/s: yarım saniyede ≈ 4,5 m (desimetre).
+    expect(largest).toBeGreaterThan(30);
+    expect(largest).toBeLessThanOrEqual(9.1 * 0.5 * 10);
+  });
+
+  it("kornerde ceza sahası dolar", () => {
+    const att: number[] = [];
+    const def: number[] = [];
+    for (const r of matches) {
+      r.events.forEach((e, i) => {
+        if (e.type !== "corner") return;
+        const cross = r.events.slice(i + 1).find((x) => x.type === "cross");
+        if (!cross) return;
+        const right = e.side === "home";
+        const f = frameBefore(r.frames, cross.t);
+        att.push(players(f, e.side!).filter(([x, y]) => inBox(x, y, right)).length);
+        def.push(players(f, other(e.side!)).filter(([x, y]) => inBox(x, y, right)).length);
+      });
+    }
+    const avg = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+    expect(att.length).toBeGreaterThan(20);
+    expect(avg(att)).toBeGreaterThan(3);
+    expect(avg(def)).toBeGreaterThan(5);
+  });
+
+  it("penaltıda ceza sahasında yalnızca atan ve kaleci var", () => {
+    let penalties = 0;
+    for (const r of matches) {
+      r.events.forEach((e, i) => {
+        if (e.type !== "penalty") return;
+        const shot = r.events.slice(i + 1).find((x) => x.type === "shot")!;
+        const f = frameBefore(r.frames, shot.t);
+        const right = e.side === "home";
+        const spot = right ? L - 110 : 110;
+        // Atan: penaltı noktasına en yakın hücumcu.
+        const att = players(f, e.side!);
+        const dist = att.map(([x, y]) => Math.hypot(x - spot, y - W / 2));
+        const taker = dist.indexOf(Math.min(...dist));
+        const intruders = [
+          ...att.filter(([x, y], j) => j !== taker && inBox(x, y, right)),
+          ...players(f, other(e.side!)).filter(([x, y], j) => j !== 0 && inBox(x, y, right)),
+        ];
+        expect(intruders).toHaveLength(0);
+        penalties++;
+      });
+    }
+    expect(penalties).toBeGreaterThan(0);
+  });
+
+  it("serbest vuruşta rakip 9,15 m uzakta", () => {
+    const gaps: number[] = [];
+    for (const r of matches) {
+      for (const e of r.events) {
+        // Devre ya da maç sonuna denk gelen fauller beklemesiz kullanılır.
+        if (e.type !== "freeKick" || e.t === HALF) continue;
+        const f = frameBefore(r.frames, e.t);
+        const [bx, by] = f.ball;
+        const opp = players(f, other(e.side!)).filter((_, j) => j !== 0);
+        gaps.push(Math.min(...opp.map(([x, y]) => Math.hypot(x - bx, y - by) / 10)));
+      }
+    }
+    gaps.sort((a, b) => a - b);
+    expect(gaps.length).toBeGreaterThan(100);
+    expect(gaps[Math.floor(gaps.length * 0.05)]).toBeGreaterThan(8);
+  });
+
+  it("golden sonra santrada iki takım kendi yarı sahasında", () => {
+    let kickoffs = 0;
+    for (const r of matches) {
+      r.events.forEach((e: MatchEvent, i) => {
+        if (e.type !== "kickoff" || r.events[i - 1]?.type !== "goal") return;
+        const f = frameBefore(r.frames, e.t);
+        const near = ([x, y]: readonly [number, number]) => Math.hypot(x - L / 2, y - W / 2) < 20;
+        const home = players(f, "home").filter((p) => !near(p));
+        const away = players(f, "away").filter((p) => !near(p));
+        expect(home.every(([x]) => x <= L / 2 + 10)).toBe(true);
+        expect(away.every(([x]) => x >= L / 2 - 10)).toBe(true);
+        kickoffs++;
+      });
+    }
+    expect(kickoffs).toBeGreaterThan(0);
+  });
+
+  it("golde top ağlara gider (en geç 1 sn içinde)", () => {
+    let goals = 0;
+    for (const r of matches) {
+      for (const e of r.events.filter((x) => x.type === "goal")) {
+        const i = Math.ceil(e.t / 0.5);
+        const inNet = r.frames.slice(i, i + 3).some((f) => f.ball[0] < 15 || f.ball[0] > L - 15);
+        expect(inNet).toBe(true);
+        goals++;
+      }
+    }
+    expect(goals).toBeGreaterThan(5);
+  });
+});

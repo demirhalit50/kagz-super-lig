@@ -32,9 +32,14 @@ describe("simulateMatch", () => {
 
   it("konum örneklerini kapatmak sonucu değiştirmez", () => {
     const noFrames = simulateMatch(home, away, "seed-1", { recordFrames: false });
+    // Hızlı yolda oyuncular hedef konumlarında (adım adım hareket yok): yalnızca konumlar farklı.
+    const withoutSnapshots = (r: typeof result) => r.events.map((e) => ({ ...e, snapshot: null }));
     expect(noFrames.score).toEqual(result.score);
-    expect(noFrames.events).toEqual(result.events);
+    expect(noFrames.stats).toEqual(result.stats);
+    expect(noFrames.ratings).toEqual(result.ratings);
+    expect(withoutSnapshots(noFrames)).toEqual(withoutSnapshots(result));
     expect(noFrames.frames).toHaveLength(0);
+    for (const e of noFrames.events) PositionFrameSchema.parse(e.snapshot);
   });
 
   it("saniyede 2 konum örneği üretir", () => {

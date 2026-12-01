@@ -12,6 +12,7 @@ import { positionPenalty } from "./lineup";
 import { ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill } from "./modifiers";
 import type { Rng } from "./rng";
+import { attackShape, defendShape } from "./shape";
 import type { EnginePlayer, EngineTeam } from "./types";
 import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneKey, type Zone } from "./zones";
 
@@ -92,29 +93,15 @@ function proximity(dx: number, dy: number): number {
   return 1 / (SPREAD + dx * dx + 0.5 * dy * dy);
 }
 
-/**
- * Yuvanın hücumdaki yeri (takıma göreli), top `zone` merkezindeyken. Görsel konum örnekleyicisiyle
- * aynı mantık: takım topla birlikte ileri-geri kayar, genişlik talimatı kanatları açar.
- */
+/** Yuvanın hücumdaki yeri, top `zone` merkezindeyken (bkz. `shape.ts`). */
 function attackPosition(team: TeamState, slot: number, zone: Zone): [number, number] {
-  const s = team.slots[slot]!;
-  const role = team.bias[slot]!;
-  const [bx] = zoneCenter(zone);
-  const x = s.x + 0.42 * (bx - 0.5) + 0.1 + role.advance;
-  let y = 0.5 + (s.y - 0.5) * (1 + 0.07 * (team.ins.width - 3));
-  // Ters ayaklı kanat ve benzeri roller hücumun son bölümünde içe kat eder.
-  if (role.inside > 0 && bx > 0.6)
-    y = y < 0.5 ? Math.min(0.5, y + role.inside) : Math.max(0.5, y - role.inside);
-  return [x, y];
+  return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, zoneCenter(zone)[0]);
 }
 
-/** Yuvanın savunmadaki yeri (takıma göreli), top (kendi bakışından) `zone` merkezindeyken. */
+/** Yuvanın savunmadaki yeri, top (kendi bakışından) `zone` merkezindeyken (bkz. `shape.ts`). */
 function defendPosition(team: TeamState, slot: number, zone: Zone): [number, number] {
-  const s = team.slots[slot]!;
   const [bx, by] = zoneCenter(zone);
-  const x = s.x + 0.42 * (bx - 0.5) + 0.02 * (team.ins.defensiveLine - 3);
-  const y = 0.5 + (s.y - 0.5) * 0.82 + (by - 0.5) * 0.22;
-  return [x, y];
+  return defendShape(team.slots[slot]!, team.ins, bx, by);
 }
 
 function weightedAverage(weights: readonly number[], values: readonly number[]): number {

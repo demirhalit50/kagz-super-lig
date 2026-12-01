@@ -121,13 +121,21 @@ function rotl(x: number, k: number): number {
  */
 export function hash32(...values: number[]): number {
   let h = 0x811c9dc5;
-  for (const v of values) {
-    h = Math.imul(h ^ (v | 0), 0x01000193);
-    h ^= h >>> 15;
-    h = Math.imul(h, 0x2c1b3c6d);
-    h ^= h >>> 12;
-  }
+  for (const v of values) h = mix32(h, v);
   return h >>> 0;
+}
+
+function mix32(h: number, v: number): number {
+  h = Math.imul(h ^ (v | 0), 0x01000193);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  return h ^ (h >>> 12);
+}
+
+/** `hashUnit(a, b, c, d)` ile aynı sonuç; dizi oluşturmadan (sık çağrılan görsel gürültü için). */
+export function hashUnit4(a: number, b: number, c: number, d: number): number {
+  const h = mix32(mix32(mix32(mix32(0x811c9dc5, a), b), c), d) >>> 0;
+  return (h / 4294967295) * 2 - 1;
 }
 
 /** hash32 sonucunu [-1, 1] aralığına çevirir. */
