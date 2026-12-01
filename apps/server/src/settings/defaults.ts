@@ -68,8 +68,6 @@ export const SETTINGS = {
   },
   "discipline.yellowLimit": {
     schema: z.number().int().min(2).max(20),
-    // TODO(design): sarı kart birikimi kararlaştırıldı (Hamıbıra, 2026-12-01) ama eşik söylenmedi;
-    // 4 Süper Lig'deki değer. Onay bekliyor.
     default: 4,
     description: "Kaç sarı kartta ceza gelir (sezon içinde biriken)",
   },

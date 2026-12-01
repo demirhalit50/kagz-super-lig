@@ -136,3 +136,14 @@ export async function login(
   if (!cookie) throw new Error("Oturum çerezi yok");
   return `${SESSION_COOKIE}=${cookie.value}`;
 }
+
+/** Admin kullanıcı ekler (kulüpsüz); e-postasını döner. Şifre `TEST_PASSWORD`. */
+export async function addAdmin(db: Db, email = "yonetici@test.local"): Promise<string> {
+  await db.insert(users).values({
+    email,
+    passwordHash: await hashPassword(TEST_PASSWORD),
+    displayName: "Lig Yöneticisi",
+    role: "admin",
+  });
+  return email;
+}

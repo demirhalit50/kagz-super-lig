@@ -304,8 +304,9 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 
 - **Sakatlık:** Sakatlanan oyuncu, motorun belirlediği süre boyunca (1–6 maç) kulübünün maçlarında oynayamaz.
 - **Kırmızı kart:** Direkt kırmızı 2 maç, ikinci sarıdan kırmızı 1 maç cezadır. İkinci sarıdan atılan oyuncunun o maçtaki sarıları birikime sayılmaz.
-- **Sarı kart birikimi:** Sarı kartlar sezon boyunca birikir; 4. sarı kartta 1 maç ceza gelir ve sayaç sıfırlanır (eşik onay bekliyor). Birikim yeni sezonda sıfırlanır; sakatlık ve ceza süreleri devreder.
+- **Sarı kart birikimi:** Sarı kartlar sezon boyunca birikir; 4. sarı kartta 1 maç ceza gelir ve sayaç sıfırlanır. Birikim yeni sezonda sıfırlanır; sakatlık ve ceza süreleri devreder.
 - **Maç kadrosu:** Kadro dışı oyuncu taktik kilidinde dizilimden çıkarılır, yeri en uygun oyuncuyla doldurulur. 11 kişi çıkaramayan takım eksiğini PAF'tan tamamlar; o da yetmezse sakat oyuncu oynatılır (süresi azalmaz).
+- **Yeniden oynatılan maç:** Admin bir maçı yeniden oynatırsa sonuç silinir; o maçta görülen kartlar, cezalar ve sakatlıklar geçerli kalır.
 - Sakatlıklar ve cezalar herkese açıktır. Sayılar `settings` › `discipline.*`.
 
 **Maç sonu raporu:** Skor, gol dakikaları, topa sahip olma, şutlar, xG zaman çizelgesi, oyuncu puanları, maçın oyuncusu ve maçın hikâyesini anlatan kısa bir metin.

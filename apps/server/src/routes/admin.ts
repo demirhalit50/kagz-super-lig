@@ -1,13 +1,43 @@
 import { contract } from "@kagz/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
-import { settings } from "../db/schema";
+import type { Db } from "../db/client";
+import { fixtures, matchEvents, matchInputs, matches, settings } from "../db/schema";
+import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { currentSeason, startSeason } from "../league/service";
 import { SETTINGS, isSettingKey } from "../settings/defaults";
-import { getAllSettings } from "../settings/service";
+import { getAllSettings, getSetting } from "../settings/service";
+import { toFixture } from "./matches";
+
+type FixtureRow = typeof fixtures.$inferSelect;
+
+/** Lig saat dilimindeki bugünün tarihi (YYYY-MM-DD). */
+function todayIn(timezone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/** Maç satırını işlem boyunca kilitler (maç günü işiyle aynı anda işlenmesin); yoksa 404. */
+async function lockFixtureRow(tx: Db, id: string): Promise<FixtureRow> {
+  await tx.execute(sql`select id from fixtures where id = ${id} for update`);
+  const [fixture] = await tx.select().from(fixtures).where(eq(fixtures.id, id));
+  if (!fixture) throw notFound("Maç");
+  return fixture;
+}
+
+function futureDate(iso: string): Date {
+  const at = new Date(iso);
+  if (!(at.getTime() > Date.now())) throw badRequest("Yeni maç saati gelecekte olmalı");
+  return at;
+}
 
 /**
  * Admin uçları. Hepsi `access: "admin"` (route.ts kontrol eder) ve her DEĞİŞİKLİK
@@ -18,28 +48,37 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
 
   registerRoute(app, contract.adminUpdateSetting, async ({ params, body, user }) => {
     if (!isSettingKey(params.key)) throw notFound("Ayar");
-    const def = SETTINGS[params.key];
+    const key = params.key;
+    const def = SETTINGS[key];
     const parsed = def.schema.safeParse(body.value);
-    if (!parsed.success) throw badRequest("Geçersiz ayar değeri", parsed.error.flatten());
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        "invalid_value",
+        "Değer bu ayar için geçersiz",
+        parsed.error.flatten(),
+      );
+    }
 
     await db.transaction(async (tx) => {
-      const [before] = await tx.select().from(settings).where(eq(settings.key, params.key));
+      const [before] = await tx.select().from(settings).where(eq(settings.key, key));
       await tx
         .insert(settings)
-        .values({ key: params.key, value: parsed.data, updatedBy: user!.id })
+        .values({ key, value: parsed.data, updatedBy: user!.id })
         .onConflictDoUpdate({
           target: settings.key,
           set: { value: parsed.data, updatedBy: user!.id, updatedAt: new Date() },
         });
+      // `{ value }` biçimi: işlem kaydı sayfası tek satırda "önce → sonra" gösterir.
       await writeAudit(tx, {
         actor: user,
         action: "settings.update",
-        target: params.key,
-        before: before ? before.value : { default: def.default },
-        after: parsed.data,
+        target: key,
+        before: { value: before ? before.value : def.default },
+        after: { value: parsed.data },
       });
     });
-    return { key: params.key, value: parsed.data, isDefault: false };
+    return { key, value: parsed.data, isDefault: false, description: def.description };
   });
 
   registerRoute(app, contract.adminRunMatchday, async ({ user }) => {
@@ -48,5 +87,106 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
     const jobId = await jobs.enqueueNow();
     await writeAudit(db, { actor: user, action: "matchday.run", target: jobId });
     return { jobId };
+  });
+
+  /**
+   * Yeni sezon: eksikler bot, doğrulanabilir kura, fikstür (league/service.ts › startSeason).
+   * İşlem kaydı `season.start` orada, aynı transaction'da yazılır.
+   */
+  registerRoute(app, contract.adminStartSeason, async ({ body, user }) => {
+    // Geçmiş bir günden başlatılırsa ilk haftalar anında oynanırdı.
+    if (body.startsOn < todayIn(await getSetting(db, "league.timezone"))) {
+      throw badRequest("Sezon geçmiş bir günden başlatılamaz");
+    }
+    const result = await startSeason(db, { startsOn: body.startsOn, actor: user });
+    return { season: result.season, fixtureCount: result.fixtureCount };
+  });
+
+  /**
+   * Maçı erteler: yalnızca oynanmamış maç, yeni saat gelecekte. Maç kilitliyse kilit geri alınır
+   * (dondurulan girdi ve yayımlanan özeti silinir, taktikler yeniden açılır); yeni saatine
+   * `league.tacticLockMinutes` kala yeniden kilitlenir.
+   */
+  registerRoute(app, contract.adminPostponeFixture, async ({ params, body, user }) => {
+    const scheduledAt = futureDate(body.scheduledAt);
+    return db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      const fixture = await lockFixtureRow(tx, params.fixtureId);
+      if (fixture.status !== "scheduled" && fixture.status !== "locked") {
+        throw new HttpError(409, "fixture_not_postponable", "Oynanmış ya da canlı maç ertelenemez");
+      }
+      await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
+      const [updated] = await tx
+        .update(fixtures)
+        .set({ scheduledAt, status: "scheduled", inputHash: null })
+        .where(eq(fixtures.id, fixture.id))
+        .returning();
+      await writeAudit(tx, {
+        actor: user,
+        action: "fixture.postpone",
+        target: fixture.id,
+        before: { scheduledAt: fixture.scheduledAt.toISOString() },
+        after: {
+          scheduledAt: scheduledAt.toISOString(),
+          ...(body.reason ? { reason: body.reason } : {}),
+        },
+      });
+      return toFixture(updated!, null);
+    });
+  });
+
+  /**
+   * Oynanmış maçı yeniden oynatır (Halit kararı): sonuç, olaylar ve dondurulan girdi silinir,
+   * **yeni seed** üretilir ve hash'i hemen yayımlanır (commit-reveal korunur); maç verilen saatte
+   * yeniden oynanır. O maçta yazılan kartlar, cezalar ve sakatlıklar geçerli kalır (Hamıbıra
+   * kararı). Yalnızca içinde bulunulan sezonun maçı: biten sezonun maç tohumları yeni sezonun
+   * kurasına girmiştir.
+   */
+  registerRoute(app, contract.adminReplayFixture, async ({ params, body, user }) => {
+    const scheduledAt = futureDate(body.scheduledAt);
+    return db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      const fixture = await lockFixtureRow(tx, params.fixtureId);
+      if (fixture.status !== "played") {
+        throw new HttpError(409, "fixture_not_played", "Yalnızca oynanmış maç yeniden oynatılır");
+      }
+      if (fixture.season !== (await currentSeason(tx))) {
+        throw new HttpError(
+          409,
+          "fixture_not_replayable",
+          "Biten sezonun maçı yeniden oynatılamaz",
+        );
+      }
+      const [old] = await tx
+        .select({ homeScore: matches.homeScore, awayScore: matches.awayScore })
+        .from(matches)
+        .where(eq(matches.fixtureId, fixture.id));
+
+      await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixture.id));
+      await tx.delete(matches).where(eq(matches.fixtureId, fixture.id));
+      await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
+      const seed = generateMatchSeed();
+      const [updated] = await tx
+        .update(fixtures)
+        .set({ seed, seedHash: hashSeed(seed), inputHash: null, status: "scheduled", scheduledAt })
+        .where(eq(fixtures.id, fixture.id))
+        .returning();
+      // Yeni seed ASLA kayda yazılmaz; yalnızca hash'i.
+      await writeAudit(tx, {
+        actor: user,
+        action: "match.replay",
+        target: fixture.id,
+        before: {
+          score: old ? `${old.homeScore}–${old.awayScore}` : null,
+          seedHash: fixture.seedHash,
+        },
+        after: {
+          seedHash: updated!.seedHash,
+          scheduledAt: scheduledAt.toISOString(),
+          reason: body.reason,
+        },
+      });
+      return toFixture(updated!, null);
+    });
   });
 }
