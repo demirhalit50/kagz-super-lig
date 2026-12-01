@@ -1,11 +1,12 @@
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import type { Db } from "../db/client";
-import { getSetting } from "../settings/service";
 import { runMatchday } from "./matchday";
 
 export const MATCHDAY_QUEUE = "matchday";
 const SCHEDULER_ID = "matchday-cron";
+/** İş her dakika çalışır: kilit anı gelen maçı kilitler, saati gelen maçı oynatır. */
+const TICK_MS = 60_000;
 
 export interface MatchdayJobs {
   queue: Queue;
@@ -14,8 +15,11 @@ export interface MatchdayJobs {
 }
 
 /**
- * BullMQ kuyruğu ve işçisi. Zamanlama `settings` tablosundaki cron'dan okunur.
- * Sunucu birden fazla kopya çalışsa bile BullMQ zamanlayıcıyı tek kez tetikler.
+ * BullMQ kuyruğu ve işçisi. İş her dakika çalışır; hangi maçın kilitleneceği ve oynanacağı
+ * fikstür saatlerinden okunur (ertelenen maç hangi saate alınırsa alınsın oynanır, sunucu kapalı
+ * kaldıysa gecikenler ilk çalışmada telafi edilir). Maç günleri (`league.matchdayCron`) yalnızca
+ * fikstür üretilirken kullanılır. Sunucu birden fazla kopya çalışsa bile BullMQ zamanlayıcıyı tek
+ * kez tetikler.
  */
 export async function startMatchdayJobs(
   db: Db,
@@ -39,17 +43,23 @@ export async function startMatchdayJobs(
     MATCHDAY_QUEUE,
     async () => {
       const summary = await runMatchday(db);
-      log.info({ summary }, "Maç günü işi tamamlandı");
+      // Her dakika çalıştığı için yalnızca bir şey olduğunda yazılır.
+      if (summary.failed.length) log.error({ summary }, "Maç günü işinde hata veren maç var");
+      else if (summary.locked.length || summary.played.length) {
+        log.info({ summary }, "Maç günü işi tamamlandı");
+      }
       return summary;
     },
     { connection, concurrency: 1 },
   );
   worker.on("failed", (job, err) => log.error({ jobId: job?.id, err }, "Maç günü işi başarısız"));
 
-  const pattern = await getSetting(db, "league.matchdayCron");
-  const tz = await getSetting(db, "league.timezone");
-  await queue.upsertJobScheduler(SCHEDULER_ID, { pattern, tz }, { name: "run" });
-  log.info({ pattern, tz }, "Maç günü zamanlayıcısı kuruldu");
+  await queue.upsertJobScheduler(
+    SCHEDULER_ID,
+    { every: TICK_MS },
+    { name: "run", opts: { removeOnComplete: 60, removeOnFail: 200 } },
+  );
+  log.info({ everyMs: TICK_MS }, "Maç günü zamanlayıcısı kuruldu");
 
   return {
     queue,

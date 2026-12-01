@@ -57,6 +57,7 @@ import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
+import { MatchVerificationSchema } from "./verification";
 import {
   MoveSquadBodySchema,
   SaveAgeOutDecisionBodySchema,
@@ -593,6 +594,17 @@ export const contract = {
     path: "/matches/:fixtureId/commentary",
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: MatchCommentarySchema,
+    access: "public",
+  }),
+  /**
+   * Doğrulama paketi (commit-reveal): seed, dondurulan girdi ve sonuç. Yalnızca oynanmış maçta;
+   * aksi 409 `match_not_played`. `pnpm --filter @kagz/engine verify` ile yeniden oynatılır.
+   */
+  getMatchVerification: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/verification",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchVerificationSchema,
     access: "public",
   }),
   getMatchReplay: endpoint({

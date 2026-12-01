@@ -177,6 +177,11 @@ export const FixtureSchema = z
     status: FixtureStatusSchema,
     /** Commit: seed'in sha256 özeti. Maçtan önce herkese açık. */
     seedHash: z.string(),
+    /**
+     * Commit: taktik kilidinde dondurulan maç girdisinin özeti (bkz. `verification.ts`). Kilitten
+     * önce null. İsteğe bağlı (geriye uyumlu).
+     */
+    inputHash: z.string().nullable().optional(),
     score: ScoreSchema.nullable(),
     /**
      * Yoksa "league". Kupa maçında `round` kupa turunun sırasıdır (1–4); ayrıntı `getCup` ucunda.

@@ -1,6 +1,7 @@
 import type {
   Attributes,
   ConditionSample,
+  MatchInput,
   MatchLineups,
   MatchRatings,
   MatchStats,
@@ -187,6 +188,11 @@ export const fixtures = pgTable(
     seed: text("seed").notNull(),
     /** sha256(seed), maçtan önce herkese açık. */
     seedHash: text("seed_hash").notNull(),
+    /**
+     * Taktik kilidinde dondurulan girdinin özeti (sha256(seed + girdi)), kilitten sonra herkese açık.
+     * Girdinin kendisi `match_inputs` tablosundadır.
+     */
+    inputHash: text("input_hash"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -194,6 +200,19 @@ export const fixtures = pgTable(
     uniqueIndex("fixtures_unique_pairing").on(t.season, t.round, t.homeClubId),
   ],
 );
+
+/**
+ * Kilit anında dondurulan maç girdisi (iki takımın kadrosu, taktiği, motor ayarları). Maç tam bu
+ * girdiyle oynanır. Maç oynanana kadar GİZLİDİR (rakibin taktiğini içerir); sonra doğrulama
+ * ucundan açıklanır.
+ */
+export const matchInputs = pgTable("match_inputs", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  input: jsonb("input").$type<MatchInput>().notNull(),
+  lockedAt: timestamp("locked_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const matches = pgTable("matches", {
   fixtureId: uuid("fixture_id")

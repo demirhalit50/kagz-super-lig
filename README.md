@@ -56,18 +56,19 @@ docs/        Tasarım, yol haritası, mimari, katkı rehberi
 
 ## Sık kullanılan komutlar
 
-| Komut                                                 | Ne yapar                                                                          |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `pnpm dev`                                            | Web ve sunucuyu birlikte başlatır                                                 |
-| `pnpm lint` / `pnpm format`                           | ESLint / Prettier                                                                 |
-| `pnpm typecheck`                                      | Tüm paketlerde TypeScript kontrolü                                                |
-| `pnpm test`                                           | Tüm testler (motor denge ve adalet testleri dahil)                                |
-| `TEST_DATABASE_URL=… pnpm --filter @kagz/server test` | Sunucu testleri gerçek veritabanında (Postgres gerekli; `.env`'de de verilebilir) |
-| `pnpm --filter @kagz/engine sim --matches 10000`      | Toplu maç simülasyonu ve denge raporu                                             |
-| `pnpm --filter @kagz/engine test`                     | Yalnızca motor testleri                                                           |
-| `pnpm db:generate`                                    | Şema değişince yeni migration üretir                                              |
-| `pnpm db:migrate`                                     | Migration'ları uygular                                                            |
-| `pnpm seed [--reset] [--play N]`                      | Geliştirme verisi                                                                 |
+| Komut                                                 | Ne yapar                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm dev`                                            | Web ve sunucuyu birlikte başlatır                                                   |
+| `pnpm lint` / `pnpm format`                           | ESLint / Prettier                                                                   |
+| `pnpm typecheck`                                      | Tüm paketlerde TypeScript kontrolü                                                  |
+| `pnpm test`                                           | Tüm testler (motor denge ve adalet testleri dahil)                                  |
+| `TEST_DATABASE_URL=… pnpm --filter @kagz/server test` | Sunucu testleri gerçek veritabanında (Postgres gerekli; `.env`'de de verilebilir)   |
+| `pnpm --filter @kagz/engine sim --matches 10000`      | Toplu maç simülasyonu ve denge raporu                                               |
+| `pnpm --filter @kagz/engine test`                     | Yalnızca motor testleri                                                             |
+| `pnpm --filter @kagz/engine verify <paket.json>`      | Oynanmış maçı doğrular: özetler + yeniden oynatma (`/api/matches/:id/verification`) |
+| `pnpm db:generate`                                    | Şema değişince yeni migration üretir                                                |
+| `pnpm db:migrate`                                     | Migration'ları uygular                                                              |
+| `pnpm seed [--reset] [--play N]`                      | Geliştirme verisi                                                                   |
 
 ## Yayın
 

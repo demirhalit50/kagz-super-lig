@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { SECRET_PLAYER_FIELDS } from "./player";
+import { DEFAULT_INSTRUCTIONS, type Tactic } from "./tactic";
+import {
+  MatchInputSchema,
+  canonicalJson,
+  matchInputPreimage,
+  type MatchInput,
+} from "./verification";
+
+const attributes = {
+  technical: {
+    passing: 10,
+    shooting: 10,
+    dribbling: 10,
+    firstTouch: 10,
+    tackling: 10,
+    heading: 10,
+    crossing: 10,
+  },
+  mental: { vision: 10, decisions: 10, composure: 10, positioning: 10, workRate: 10 },
+  physical: { pace: 10, stamina: 10, strength: 10, agility: 10 },
+  goalkeeping: { reflexes: 10, handling: 10, gkPositioning: 10, rushingOut: 10 },
+};
+
+const team = (prefix: string) => {
+  const players = Array.from({ length: 12 }, (_, i) => ({
+    id: `${prefix}${i}`,
+    name: `Oyuncu ${i}`,
+    shirtNumber: i + 1,
+    position: i === 0 ? ("GK" as const) : ("CM" as const),
+    age: 24,
+    attributes,
+  }));
+  const tactic: Tactic = {
+    formation: "4-4-2",
+    lineup: players.slice(0, 11).map((p, slot) => ({
+      slot,
+      playerId: p.id,
+      role: slot === 0 ? ("goalkeeper" as const) : ("boxToBox" as const),
+    })),
+    bench: [players[11]!.id],
+    instructions: DEFAULT_INSTRUCTIONS,
+  };
+  return { meta: { id: prefix, name: prefix }, players, tactic };
+};
+
+const input: MatchInput = {
+  config: { homeAdvantage: 0.015, substitutions: true },
+  home: team("h"),
+  away: team("a"),
+};
+
+describe("sabit sıralı JSON", () => {
+  it("anahtar sırasından bağımsız, dizi sırasına bağlı", () => {
+    expect(canonicalJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
+    expect(canonicalJson({ a: 1, b: 2 })).toBe(canonicalJson({ b: 2, a: 1 }));
+    expect(canonicalJson([1, 2])).not.toBe(canonicalJson([2, 1]));
+  });
+
+  it("undefined alan atılır; JSON'a gidip gelmek sonucu değiştirmez", () => {
+    expect(canonicalJson({ a: undefined, b: null, c: "x" })).toBe('{"b":null,"c":"x"}');
+    const value = { n: 0.015, e: 1e-7, big: 123456789.125, s: 'ş"\n', list: [true, null] };
+    expect(canonicalJson(JSON.parse(JSON.stringify(value)))).toBe(canonicalJson(value));
+  });
+});
+
+describe("maç girdisi", () => {
+  it("şema geçerli girdiyi kabul eder ve değerleri değiştirmez", () => {
+    const parsed = MatchInputSchema.parse(input);
+    expect(canonicalJson(parsed)).toBe(canonicalJson(input));
+  });
+
+  it("gizli oyuncu alanı içeren girdiyi reddeder", () => {
+    for (const secret of SECRET_PLAYER_FIELDS) {
+      const leaky = structuredClone(input) as unknown as {
+        home: { players: Record<string, unknown>[] };
+      };
+      leaky.home.players[3]![secret] = 80;
+      expect(MatchInputSchema.safeParse(leaky).success).toBe(false);
+    }
+  });
+
+  it("özetin ön görüntüsü seed'e ve girdinin her ayrıntısına bağlı", () => {
+    const base = matchInputPreimage("seed-1", input);
+    expect(base.startsWith("seed-1\n{")).toBe(true);
+    expect(matchInputPreimage("seed-2", input)).not.toBe(base);
+    const changed = structuredClone(input);
+    changed.away.tactic.instructions = { ...DEFAULT_INSTRUCTIONS, pressing: 5 };
+    expect(matchInputPreimage("seed-1", changed)).not.toBe(base);
+  });
+});

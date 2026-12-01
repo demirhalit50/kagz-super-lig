@@ -1,5 +1,6 @@
 export { Rng, cyrb128, hash32, hashUnit } from "./rng";
 export { simulateMatch, PITCH_L, PITCH_W } from "./simulate";
+export { replayVerification, type ReplayCheck } from "./verify";
 export { computeCurrentAbility, weightedAttributeAverage, POSITION_WEIGHTS } from "./ability";
 export { FORMATION_SLOTS, slotLine, type FormationSlot } from "./formations";
 export {
