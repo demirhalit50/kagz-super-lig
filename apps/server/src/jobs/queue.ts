@@ -48,7 +48,12 @@ export async function startMatchdayJobs(
       const summary = await runMatchday(db, { broadcast: true });
       // Her dakika çalıştığı için yalnızca bir şey olduğunda yazılır.
       if (summary.failed.length) log.error({ summary }, "Maç günü işinde hata veren maç var");
-      else if (summary.locked.length || summary.started.length || summary.played.length) {
+      else if (
+        summary.locked.length ||
+        summary.started.length ||
+        summary.played.length ||
+        summary.developed.length
+      ) {
         log.info({ summary }, "Maç günü işi tamamlandı");
       }
       return summary;

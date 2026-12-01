@@ -19,6 +19,7 @@ import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
+import { runDueDevelopment } from "../league/development";
 import { getSetting } from "../settings/service";
 
 export interface MatchdayOptions {
@@ -41,10 +42,12 @@ export interface MatchdaySummary {
   started: string[];
   /** Sonucu kesinleşen maçlar (`played`). */
   played: { fixtureId: string; score: string }[];
+  /** Haftalık gelişimi hesaplanan haftalar (bütün maçları biten turlar). */
+  developed: number[];
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
-  failed: { fixtureId: string; step: "lock" | "play" | "finish"; error: string }[];
+  failed: { fixtureId: string; step: "lock" | "play" | "finish" | "develop"; error: string }[];
 }
 
 const EVENT_BATCH = 500;
@@ -304,6 +307,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  *    kaydedilir. Yayınsız kipte durum hemen `played` olur (seed ve girdi artık açıklanabilir);
  *    yayında `live` olur ve sonuç gizli kalır.
  * 3. **Yayın sonu:** ortak saati maçın sonuna varan canlı maçlar kesinleşir (`played`).
+ * 4. **Haftalık gelişim:** bütün maçları biten haftanın oyuncu gelişimi hesaplanır.
  *
  * Her maç kendi transaction'ında işlenir; `FOR UPDATE SKIP LOCKED` ile aynı maç iki kez işlenmez.
  * Bir maçtaki hata diğerlerini durdurmaz: maç `failed` listesine girer ve sonraki çalışmada
@@ -311,7 +315,14 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  */
 export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promise<MatchdaySummary> {
   const now = options.now ?? new Date();
-  const summary: MatchdaySummary = { locked: [], started: [], played: [], skipped: 0, failed: [] };
+  const summary: MatchdaySummary = {
+    locked: [],
+    started: [],
+    played: [],
+    developed: [],
+    skipped: 0,
+    failed: [],
+  };
   const broadcast = options.broadcast === true && options.upToRound === undefined;
   const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
   const due = (cutoff: Date) =>
@@ -461,5 +472,13 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
       }
     }
   }
+  // --- 4. Haftalık gelişim ---
+  // Bütün maçları biten haftanın gelişimi bir kez hesaplanır (GAME_DESIGN › Gelişim).
+  try {
+    summary.developed = await runDueDevelopment(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "develop", error: message(err) });
+  }
+
   return summary;
 }

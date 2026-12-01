@@ -130,6 +130,39 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     return { clubId: params.clubId, tactic: body, updatedAt: updatedAt.toISOString() };
   });
 
+  /**
+   * Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı): kulüp bütün A takım için tek odak
+   * seçer. Taktik gibi yalnızca sahibine açıktır; kilit yoktur, bir sonraki haftalık gelişim
+   * hesabında geçerli olur.
+   */
+  const training = async (clubId: string) => {
+    const [row] = await db
+      .select({ focus: clubs.trainingFocus, updatedAt: clubs.trainingUpdatedAt })
+      .from(clubs)
+      .where(eq(clubs.id, clubId));
+    return { clubId, focus: row!.focus, updatedAt: row!.updatedAt?.toISOString() ?? null };
+  };
+  registerRoute(app, contract.getTraining, async ({ params, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün antrenmanını görebilirsin",
+    );
+    return training(params.clubId);
+  });
+  registerRoute(app, contract.saveTraining, async ({ params, body, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün antrenmanını değiştirebilirsin",
+    );
+    await db
+      .update(clubs)
+      .set({ trainingFocus: body.focus, trainingUpdatedAt: new Date() })
+      .where(eq(clubs.id, params.clubId));
+    return training(params.clubId);
+  });
+
   /** Kulübün sıradaki maçı: oynanmamış, ertelenmemiş en erken maç (yoksa null). */
   const nextFixture = async (clubId: string) => {
     const [row] = await db

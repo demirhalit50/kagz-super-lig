@@ -25,3 +25,16 @@ export {
   type EngineTeam,
   type MatchResult,
 } from "./types";
+export {
+  DEFAULT_DEVELOPMENT_RULES,
+  ageBase,
+  developPlayer,
+  weeklyGain,
+  type AttributeProgress,
+  type DevelopmentContext,
+  type DevelopmentPlayer,
+  type DevelopmentResult,
+  type DevelopmentRules,
+  type PlayingTime,
+} from "./development";
+export { minutesPlayed } from "./ratings";

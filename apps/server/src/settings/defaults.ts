@@ -48,6 +48,81 @@ export const SETTINGS = {
     default: 0.2,
     description: "Kondisyon özelliğinin toparlanmaya etkisi (1 → −oran, 20 → +oran)",
   },
+  // --- Haftalık gelişim (GAME_DESIGN › Gelişim): ΔMY = B × GK × A × S × T × (PO − MY) / PO + ε ---
+  // TODO(design): GAME_DESIGN yaş tabanını yalnızca "yüksek / orta / düşük" diye veriyor; sayılar,
+  // süre eşiği, kişilik etkisi ve sapma geçici. Ölçüm ROADMAP Notlar'da. Hamıbıra'ya soruldu.
+  "development.ageBase.young": {
+    schema: z.number().min(0).max(5),
+    default: 0.85,
+    description: "Yaş tabanı B, 16–20 yaş (haftalık MY; potansiyele uzaklık oranı 1 iken)",
+  },
+  "development.ageBase.mid": {
+    schema: z.number().min(0).max(5),
+    default: 0.5,
+    description: "Yaş tabanı B, 21–24 yaş",
+  },
+  "development.ageBase.late": {
+    schema: z.number().min(0).max(5),
+    default: 0.25,
+    description: "Yaş tabanı B, 25–28 yaş (29 ve üstü 0)",
+  },
+  // GAME_DESIGN: düzenli oynayan 1,0, az oynayan 0,8, hiç oynamayan 0,5.
+  "development.minutes.partialFactor": {
+    schema: z.number().min(0).max(1),
+    default: 0.8,
+    description: "Süre faktörü S: son 4 haftada az oynayan",
+  },
+  "development.minutes.noneFactor": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Süre faktörü S: son 4 haftada hiç oynamayan",
+  },
+  "development.minutes.regularShare": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Düzenli oynayan sayılmak için son 4 maçtaki dakikaların en az bu oranı",
+  },
+  "development.personality.ambitious": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 1.08,
+    description: "Kişilik çarpanı: hırslı",
+  },
+  "development.personality.professional": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 1.04,
+    description: "Kişilik çarpanı: profesyonel",
+  },
+  "development.personality.mediaDarling": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 0.97,
+    description: "Kişilik çarpanı: medya düşkünü",
+  },
+  "development.personality.lazy": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 0.9,
+    description: "Kişilik çarpanı: tembel",
+  },
+  "development.noise": {
+    schema: z.number().min(0).max(1),
+    default: 0.03,
+    description: "Haftalık rastgele sapma ε (MY puanı, ±)",
+  },
+  "development.secondaryShare": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Mevkinin ana özellikleri dışındaki özelliklerin gelişim payı",
+  },
+  // Halit kararı (2026-12-01): seçilen grup ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1.
+  "training.focusMultiplier": {
+    schema: z.number().min(1).max(2),
+    default: 1.2,
+    description: "Antrenman odağı: seçilen özellik grubunun gelişim çarpanı",
+  },
+  "training.otherMultiplier": {
+    schema: z.number().min(0).max(1),
+    default: 0.93,
+    description: "Antrenman odağı: diğer grupların gelişim çarpanı",
+  },
   "auth.inviteTtlHours": {
     schema: z.number().min(1).max(720),
     // Halit kararı (ROADMAP Notlar): 24 saat.

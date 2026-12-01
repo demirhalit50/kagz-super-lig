@@ -75,7 +75,14 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     const later = await addFixture(db, C.id, D.id, 120, "scheduled", 2);
 
     const summary = await runMatchday(db);
-    expect(summary).toEqual({ locked: [soon], started: [], played: [], skipped: 0, failed: [] });
+    expect(summary).toEqual({
+      locked: [soon],
+      started: [],
+      played: [],
+      developed: [],
+      skipped: 0,
+      failed: [],
+    });
 
     const row = await fixtureRow(soon);
     const input = await lockedInput(soon);
@@ -106,6 +113,7 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
       locked: [],
       started: [],
       played: [],
+      developed: [],
       skipped: 0,
       failed: [],
     });

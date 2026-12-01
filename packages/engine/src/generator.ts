@@ -55,7 +55,7 @@ export interface GeneratePlayerOptions {
   config?: Partial<GeneratorConfig>;
 }
 
-const ATTRIBUTE_GROUPS = {
+export const ATTRIBUTE_GROUPS = {
   technical: ["passing", "shooting", "dribbling", "crossing", "firstTouch", "heading", "tackling"],
   mental: ["vision", "positioning", "decisions", "composure", "workRate"],
   physical: ["pace", "stamina", "strength", "agility"],
