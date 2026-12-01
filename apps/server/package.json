@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "totp:reset": "tsx src/totp-reset.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.1",

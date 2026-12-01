@@ -57,8 +57,14 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   displayName: text("display_name").notNull(),
   role: userRole("role").notNull().default("player"),
-  /** TODO(Faz 2): Admin girişi için TOTP iki faktörlü doğrulama. */
+  /**
+   * Admin iki faktörlü doğrulama (auth/totp.ts). Anahtarlar şifreli saklanır (auth/secret-box.ts)
+   * ve hiçbir yanıtta dönmez. `totpSecret` doluysa kurulum tamamdır; `totpPendingSecret` henüz
+   * onaylanmamış kurulumdur. `totpLastStep`: son kabul edilen kodun adımı (tekrar kullanım yok).
+   */
   totpSecret: text("totp_secret"),
+  totpPendingSecret: text("totp_pending_secret"),
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
   createdAt: createdAt(),
 });
 
@@ -71,6 +77,8 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Bu oturumda TOTP kodunun en son doğrulandığı an (admin uçları için). */
+    totpVerifiedAt: timestamp("totp_verified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],

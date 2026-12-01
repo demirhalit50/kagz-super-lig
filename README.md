@@ -67,6 +67,7 @@ docs/        Tasarım, yol haritası, mimari, katkı rehberi
 | `pnpm --filter @kagz/engine test`                     | Yalnızca motor testleri                                                             |
 | `pnpm --filter @kagz/engine verify <paket.json>`      | Oynanmış maçı doğrular: özetler + yeniden oynatma (`/api/matches/:id/verification`) |
 | `pnpm db:generate`                                    | Şema değişince yeni migration üretir                                                |
+| `pnpm --filter @kagz/server totp:reset <e-posta>`     | Adminin iki faktörlü doğrulamasını sıfırlar (telefon kaybı); işlem kaydına yazılır  |
 | `pnpm db:migrate`                                     | Migration'ları uygular                                                              |
 | `pnpm seed [--reset] [--play N]`                      | Geliştirme verisi                                                                   |
 

@@ -22,6 +22,11 @@ const EnvSchema = z.object({
   SESSION_SECRET: z.string().min(16).default("dev-only-session-secret-change-me"),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   ENABLE_SCHEDULER: bool.default("true"),
+  /**
+   * Adminler iki faktörlü doğrulamayı kurmak zorunda mı. Üretimde her zaman true olmalı; yalnızca
+   * yerel geliştirmede false yapılır (kurulum yapmış admin için kod her durumda istenir).
+   */
+  ADMIN_TOTP_REQUIRED: bool.default("true"),
   /** Sunucu ters vekil (nginx vb.) arkasındaysa true: istemci IP'si X-Forwarded-For'dan okunur. */
   TRUST_PROXY: bool.default("false"),
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
@@ -38,6 +43,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (parsed.data.NODE_ENV === "production" && parsed.data.SESSION_SECRET.startsWith("dev-only")) {
     console.error("Üretimde SESSION_SECRET ayarlanmalı.");
+    process.exit(1);
+  }
+  if (parsed.data.NODE_ENV === "production" && !parsed.data.ADMIN_TOTP_REQUIRED) {
+    console.error("Üretimde ADMIN_TOTP_REQUIRED kapatılamaz (admin girişi iki faktörlü olmalı).");
     process.exit(1);
   }
   return parsed.data;
