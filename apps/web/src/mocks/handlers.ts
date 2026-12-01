@@ -39,6 +39,7 @@ import {
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
+import { matchCommentary } from "./ai-commentary";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
@@ -532,6 +533,10 @@ export const handlers = [
   handle(contract.getMatch, ({ params }) => {
     const f = fixtures.find((x) => x.id === params.fixtureId);
     return f ? matchDetail(f) : error(404, "not_found", "Maç bulunamadı");
+  }),
+  handle(contract.getMatchCommentary, ({ params }) => {
+    const c = matchCommentary(fixtures.find((x) => x.id === params.fixtureId));
+    return c ?? error(404, "not_found", "Maç bulunamadı");
   }),
   handle(contract.getMatchReplay, ({ params }) => {
     const f = fixtures.find((x) => x.id === params.fixtureId);

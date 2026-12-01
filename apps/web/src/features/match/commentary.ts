@@ -1,7 +1,7 @@
 import type { MatchEvent } from "@kagz/shared";
 
 /**
- * Olaydan kısa Türkçe anlatım metni. Faz 6'da yapay zeka spikerle değişecek.
+ * Olaydan kısa Türkçe anlatım metni (kural tabanlı). Canlıda ve yapay zeka satırı olmayan olaylarda kullanılır.
  * Rutin olaylar (pas, dribling) akışa yazılmaz; null döner. `prev` bir önceki olaydır: kendi
  * kalesine golde `ownGoal`un ardından gelen `goal` olayı ayrı anlatılır.
  */

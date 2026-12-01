@@ -9,6 +9,7 @@ import {
 } from "./admin";
 import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
+import { MatchCommentarySchema } from "./ai-commentary";
 import { ClubDetailSchema, ClubSchema } from "./club";
 import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
@@ -425,6 +426,17 @@ export const contract = {
     path: "/matches/:fixtureId",
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: MatchDetailSchema,
+    access: "public",
+  }),
+  /**
+   * Maçın yapay zeka spiker anlatımı. Canlı ya da oynanmamış maçta `status: "pending"` ve satır
+   * yok. 404 `not_found`.
+   */
+  getMatchCommentary: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/commentary",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchCommentarySchema,
     access: "public",
   }),
   getMatchReplay: endpoint({

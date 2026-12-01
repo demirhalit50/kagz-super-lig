@@ -1,4 +1,4 @@
-import type { MatchDetail, MatchEvent, MatchReplay } from "@kagz/shared";
+import type { MatchCommentary, MatchDetail, MatchEvent, MatchReplay } from "@kagz/shared";
 import { FastForward, Pause, Play } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ interface Props {
   match: MatchDetail;
   replay: MatchReplay | undefined;
   replayLoading?: boolean;
+  /** Yapay zeka spiker anlatımı; hazır değilse kısa anlatım. */
+  commentary?: MatchCommentary;
   homeName: string;
   awayName: string;
 }
@@ -20,7 +22,24 @@ interface Props {
  * Oynanmış maçın tekrarı: ortak maç gövdesi (`MatchStage`) + oynat/duraklat, serbest hız seçimi
  * (1x/2x), zaman çubuğu ve "Sonuca atla" (GAME_DESIGN: maç bittikten sonra herkes kendi hızını seçer).
  */
-export function MatchViewer({ match, replay, replayLoading, homeName, awayName }: Props) {
+export function MatchViewer({
+  match,
+  replay,
+  replayLoading,
+  commentary,
+  homeName,
+  awayName,
+}: Props) {
+  const aiCommentary = useMemo(
+    () =>
+      commentary?.status === "ready" && commentary.author
+        ? {
+            author: commentary.author,
+            lines: new Map(commentary.lines.map((l) => [l.seq, l.text])),
+          }
+        : null,
+    [commentary],
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const frames = useMemo(() => replay?.frames ?? [], [replay]);
   const interval = replay?.frameInterval ?? 0.5;
@@ -47,6 +66,7 @@ export function MatchViewer({ match, replay, replayLoading, homeName, awayName }
         condition={replay?.condition}
         homeName={homeName}
         awayName={awayName}
+        aiCommentary={aiCommentary}
         overlay={ready ? null : replayLoading ? "Maç yükleniyor…" : "Tekrar verisi yok."}
         controls={
           <>
