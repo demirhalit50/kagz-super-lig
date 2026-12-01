@@ -308,6 +308,53 @@ export const MODEL = {
     reserveForInjury: 1,
   },
 
+  /**
+   * Oyuncu puanı (1–10, bir ondalık; `ratings.ts`). Taban + olaylar. Hedef: ortalama ~6,6, maçın
+   * oyuncusu ~8, maçların ~%10–15'inde 9+ (büyük anlar mekaniği 9+'ı kullanır).
+   * TODO(design): GAME_DESIGN'da formül yok. Onaylı plandaki ağırlıklarla başlandı; sık olaylar (pas,
+   * araya girme, çalım, kurtarış) motorun olay hacmine göre küçültüldü ki dağılım hedefte kalsın.
+   */
+  ratings: {
+    base: 5.9,
+    minMinutes: 10,
+    goal: 1,
+    penaltyGoal: 0.6,
+    assist: 0.6,
+    keyPass: 0.1,
+    shotOnTarget: 0.1,
+    dribble: 0.05,
+    cross: 0.05,
+    defensiveAction: 0.03,
+    passCompleted: 0.004,
+    passFailed: -0.02,
+    save: 0.2,
+    concededKeeper: -0.35,
+    concededDefender: -0.15,
+    cleanSheetKeeper: 0.5,
+    cleanSheetDefender: 0.3,
+    cleanSheetMinutes: 60,
+    yellow: -0.3,
+    red: -1.5,
+    ownGoal: -1,
+    keeperError: -1,
+    penaltyConceded: -0.5,
+    win: 0.3,
+    loss: -0.3,
+  },
+
+  /** Gol zorluk puanı ağırlıkları (`difficulty.ts`). TODO(design): GAME_DESIGN yalnızca etkenleri sayıyor. */
+  difficulty: {
+    lowXg: 45,
+    distance: 20,
+    angle: 15,
+    perDribble: 5,
+    maxDribbles: 3,
+    penalty: 5,
+    kind: { volley: 10, header: 5, cornerHeader: 5, freeKick: 20 } as Partial<
+      Record<"foot" | "header" | "volley" | "freeKick" | "cornerHeader" | "penalty", number>
+    >,
+  },
+
   /** Günün formu: seviye başına (−2…+2) tüm özelliklere eklenen puan (GAME_DESIGN › Oyuncu durumu). */
   form: { perLevel: 0.5 },
 

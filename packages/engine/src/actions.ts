@@ -12,6 +12,7 @@ import {
   type MatchContext,
 } from "./context";
 import { moraleAfterGoal, tiredness } from "./condition";
+import { goalDifficulty } from "./difficulty";
 import {
   aerialEffect,
   counterChance,
@@ -42,7 +43,7 @@ import {
   type ChanceQuality,
   type ShotKind,
 } from "./modifiers";
-import { cornerPoint, PITCH_L, PITCH_W } from "./positions";
+import { cornerPoint, PITCH_L, PITCH_W, toAbs } from "./positions";
 import { chooseAction } from "./selector";
 import {
   averageCondition,
@@ -57,7 +58,18 @@ import {
   substitute,
   type TeamState,
 } from "./team";
-import { inBox, isWide, mirrorZone, zoneKey, type Band, type Lane, type Zone } from "./zones";
+import {
+  geometryFactor,
+  inBox,
+  isWide,
+  mirrorZone,
+  PENALTY_SPOT,
+  zoneKey,
+  zonePoint,
+  type Band,
+  type Lane,
+  type Zone,
+} from "./zones";
 
 /**
  * Aksiyonlar: seçilen olayın sonucunu belirler, olayları ve topun konumunu kaydeder.
@@ -78,6 +90,7 @@ function turnover(c: MatchContext, newHolder: number, zone: Zone): void {
   c.quality = 0;
   c.onCounter = false;
   c.counter = 0;
+  c.possessionDribbles = 0;
   // Kendi yarısında top kazanan takım kontraya çıkabilir (taktiklerin birbirini kesmesi).
   if (zone.band <= 2) {
     const A = attacking(c);
@@ -142,6 +155,7 @@ export function kickoff(c: MatchContext, side: Side): void {
   c.pos = side;
   c.counter = 0;
   c.onCounter = false;
+  c.possessionDribbles = 0;
   c.zone = { band: 2, lane: 1 };
   c.quality = 0;
   c.holder = pickReceiver(attacking(c), c.zone, c.rng);
@@ -330,6 +344,7 @@ function dribble(c: MatchContext): void {
   if (!c.rng.chance(p)) return loseDuel(c, defender);
 
   emit(c, "dribble", c.pos, c.holder, { target: defender, targetSide: other(c.pos) });
+  c.possessionDribbles++;
   advance(c, actionDuration(c));
   const z = c.zone;
   const cutsInside = A.bias[c.holder]!.inside > 0;
@@ -438,6 +453,7 @@ function clearance(c: MatchContext): void {
 
 /** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */
 function ownGoal(c: MatchContext, defender: number): void {
+  c.lastShot = null;
   emit(c, "ownGoal", other(c.pos), defender);
   scoreGoal(c, defender, null, other(c.pos));
 }
@@ -455,6 +471,7 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   emit(c, "goal", c.pos, scorer, {
     ...(xg !== null ? { xg } : {}),
     ...(scorerSide ? { playerSide: scorerSide } : {}),
+    ...(!scorerSide && c.lastShot ? { difficulty: goalDifficulty(c.lastShot) } : {}),
   });
   advance(c, c.rng.range(...MODEL.duration.goal));
   updateScenarios(c);
@@ -620,12 +637,17 @@ function shoot(c: MatchContext, kind: ShotKind): void {
   const shooter = c.holder;
   const attributes = A.attrs[shooter]!;
   const defPositioning = D.defPositioning[zoneKey(mirrorZone(c.zone))]!;
+  // Şut noktası: penaltı noktası ya da bölgenin içinde bir nokta (xG ve zorluk puanı için).
+  const [sx, sy] =
+    kind === "penalty" ? PENALTY_SPOT : zonePoint(c.zone, c.rng.next(), c.rng.next());
+  keyframe(c, toAbs(c.pos, sx, sy));
   const xg = shotXg({
     kind,
     zone: c.zone,
     quality: c.quality,
     shooter: attributes,
     defPositioning,
+    geometry: kind === "penalty" ? 1 : geometryFactor(c.zone, sx, sy),
     xgMultiplier:
       c.cfg.xgMultiplier *
       (kind === "header" || kind === "cornerHeader"
@@ -633,6 +655,7 @@ function shoot(c: MatchContext, kind: ShotKind): void {
         : 1),
   });
   c.quality = 0;
+  c.lastShot = { kind, x: sx, y: sy, xg, dribbles: c.possessionDribbles };
   c.stats.shots[c.pos]++;
   c.stats.xg[c.pos] = Math.round((c.stats.xg[c.pos] + xg) * 1000) / 1000;
   emit(c, "shot", c.pos, shooter, { xg });

@@ -83,18 +83,20 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 ### Motorun içi
 
-| Dosya          | Görevi                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `zones.ts`     | Saha bölge modeli: topa sahip takımın bakışından 5 bant (kendi ceza sahası … rakip ceza sahası) × 3 koridor. Dışarıya 3×3 |
-| `team.ts`      | Takım durumu ve oyuncu seçimi: topu kim alır, kim müdahale eder (formasyon yuvasının yeri, rol, talimat; kimlik değil)    |
-| `selector.ts`  | Olay seçici: topa sahip oyuncunun aksiyonu (pas, uzun top, çalım, orta, şut)                                              |
-| `modifiers.ts` | Olasılık çarpanları: özellik ve talimat farkları başarı oranlarını (odds) çarpar; saf fonksiyonlar                        |
-| `model.ts`     | Bütün katsayılar ve rol eğilimleri tek tabloda                                                                            |
-| `counters.ts`  | Taktiklerin birbirini kesmesi: pres, savunma hattı, genişlik, hava hakimiyeti, kontra (`tacticStrength` ile ölçeklenir)   |
-| `condition.ts` | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral (saf fonksiyonlar)                                    |
-| `actions.ts`   | Aksiyonun sonucu: başarı, top kaybı, faul, kart, penaltı, sakatlık, duran top, şut sonucu, nadir olaylar; olay kaydı      |
-| `positions.ts` | 2 Hz konum örnekleri (yalnızca görsel, sonucu etkilemez)                                                                  |
-| `simulate.ts`  | Maç döngüsü ve çıktı                                                                                                      |
+| Dosya           | Görevi                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `zones.ts`      | Saha bölge modeli: topa sahip takımın bakışından 5 bant (kendi ceza sahası … rakip ceza sahası) × 3 koridor. Dışarıya 3×3 |
+| `team.ts`       | Takım durumu ve oyuncu seçimi: topu kim alır, kim müdahale eder (formasyon yuvasının yeri, rol, talimat; kimlik değil)    |
+| `selector.ts`   | Olay seçici: topa sahip oyuncunun aksiyonu (pas, uzun top, çalım, orta, şut)                                              |
+| `modifiers.ts`  | Olasılık çarpanları: özellik ve talimat farkları başarı oranlarını (odds) çarpar; saf fonksiyonlar                        |
+| `model.ts`      | Bütün katsayılar ve rol eğilimleri tek tabloda                                                                            |
+| `counters.ts`   | Taktiklerin birbirini kesmesi: pres, savunma hattı, genişlik, hava hakimiyeti, kontra (`tacticStrength` ile ölçeklenir)   |
+| `condition.ts`  | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral (saf fonksiyonlar)                                    |
+| `actions.ts`    | Aksiyonun sonucu: başarı, top kaybı, faul, kart, penaltı, sakatlık, duran top, şut sonucu, nadir olaylar; olay kaydı      |
+| `positions.ts`  | 2 Hz konum örnekleri (yalnızca görsel, sonucu etkilemez)                                                                  |
+| `ratings.ts`    | Maç sonu: asist, oyuncu puanları (1–10), maçın oyuncusu (olaylardan; sonucu etkilemez)                                    |
+| `difficulty.ts` | Gol zorluk puanı (0–100): düşük xG, mesafe, açı, çalım, vuruş tipi                                                        |
+| `simulate.ts`   | Maç döngüsü ve çıktı                                                                                                      |
 
 Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar). Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 9000 [--strength 1]`.
 

@@ -2,6 +2,7 @@ import type {
   Attributes,
   ConditionSample,
   MatchLineups,
+  MatchRatings,
   MatchStats,
   Position,
   PositionFrame,
@@ -197,6 +198,9 @@ export const matches = pgTable("matches", {
   condition: jsonb("condition").$type<ConditionSample[]>(),
   /** Maçın oynandığı motor sürümü: yeniden oynatarak doğrulama aynı sürümle yapılmalı. */
   engineVersion: text("engine_version"),
+  /** Oyuncu puanları ve maçın oyuncusu (motor 0.6.0+). Eski maçlarda yok. */
+  ratings: jsonb("ratings").$type<MatchRatings>(),
+  playerOfTheMatchId: text("player_of_the_match_id"),
   playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -216,6 +220,8 @@ export const matchEvents = pgTable(
     targetPlayerId: text("target_player_id"),
     zone: integer("zone"),
     xg: real("xg"),
+    /** Gol zorluk puanı (0–100; yalnızca gol olaylarında). */
+    difficulty: integer("difficulty"),
     snapshot: jsonb("snapshot").$type<PositionFrame>().notNull(),
   },
   (t) => [uniqueIndex("match_events_fixture_seq").on(t.fixtureId, t.seq)],

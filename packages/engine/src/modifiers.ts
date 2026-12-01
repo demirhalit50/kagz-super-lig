@@ -348,6 +348,8 @@ export interface ShotInput {
   /** Şutun çekildiği bölgedeki savunmacıların ortalama pozisyon alması (1–20). */
   defPositioning: number;
   xgMultiplier: number;
+  /** Şut noktasının geometri çarpanı (`zones.ts` › `geometryFactor`). Verilmezse 1. */
+  geometry?: number;
 }
 
 /** Beklenen gol değeri: ortalama bir kaleciye karşı bu şutun gol olma olasılığı. */
@@ -359,7 +361,9 @@ export function shotXg(i: ShotInput): number {
       : scale(dev(shotSkill(i.shooter, i.kind)), S.skill) *
         scale(-dev(i.defPositioning), S.pressure) *
         i.xgMultiplier;
-  return round3(clamp(applyOdds(baseXg(i.kind, i.zone, i.quality), m), 0.01, 0.95));
+  return round3(
+    clamp(applyOdds(baseXg(i.kind, i.zone, i.quality), m * (i.geometry ?? 1)), 0.01, 0.95),
+  );
 }
 
 export interface ShotOutcomeInput {

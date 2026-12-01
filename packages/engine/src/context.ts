@@ -1,5 +1,6 @@
 import type { ConditionSample, MatchEventType, MatchStats, Score, Side } from "@kagz/shared";
 import { moraleDecay } from "./condition";
+import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
 import { toAbs, type Keyframe } from "./positions";
@@ -20,6 +21,8 @@ export interface PendingEvent {
   targetPlayerId: string | null;
   zone: number | null;
   xg: number | null;
+  /** Gol zorluk puanı (yalnızca gol olaylarında, kendi kalesine gol hariç). */
+  difficulty?: number;
 }
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
@@ -49,6 +52,10 @@ export interface MatchContext {
   quality: ChanceQuality;
   /** Kontra atakta kalan aksiyon sayısı (0 = kontra yok). */
   counter: number;
+  /** Bu atakta yapılan başarılı çalım sayısı (gol zorluk puanı için). */
+  possessionDribbles: number;
+  /** Son şutun kaydı (gol zorluk puanı için). */
+  lastShot: ShotRecord | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
   score: Score;
@@ -81,6 +88,8 @@ export function createContext(
     zone: { band: 2, lane: 1 },
     quality: 0,
     counter: 0,
+    possessionDribbles: 0,
+    lastShot: null,
     onCounter: false,
     score: { home: 0, away: 0 },
     stats: {
@@ -162,7 +171,14 @@ export function emit(
   type: MatchEventType,
   side: Side | null,
   player: number | null,
-  extra: { target?: number; targetSide?: Side; xg?: number; at?: number; playerSide?: Side } = {},
+  extra: {
+    target?: number;
+    targetSide?: Side;
+    xg?: number;
+    at?: number;
+    playerSide?: Side;
+    difficulty?: number;
+  } = {},
 ): void {
   const playerSide = extra.playerSide ?? side;
   const targetSide = extra.targetSide ?? side;
@@ -175,6 +191,7 @@ export function emit(
     {
       ...(extra.xg !== undefined ? { xg: extra.xg } : {}),
       ...(extra.at !== undefined ? { at: extra.at } : {}),
+      ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
     },
   );
 }
@@ -186,9 +203,10 @@ export function emitIds(
   side: Side | null,
   playerId: string | null,
   targetPlayerId: string | null,
-  extra: { xg?: number; at?: number } = {},
+  extra: { xg?: number; at?: number; difficulty?: number } = {},
 ): void {
   c.pending.push({
+    ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
     t: extra.at ?? c.t,
     type,
     side,

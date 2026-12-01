@@ -62,6 +62,8 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
         awayScore: matches.awayScore,
         stats: matches.stats,
         lineups: matches.lineups,
+        ratings: matches.ratings,
+        playerOfTheMatchId: matches.playerOfTheMatchId,
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixture.id));
@@ -83,6 +85,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
           targetPlayerId: e.targetPlayerId,
           zone: e.zone,
           xg: e.xg,
+          ...(e.difficulty !== null ? { difficulty: e.difficulty } : {}),
           snapshot: e.snapshot,
         }))
       : [];
@@ -93,6 +96,10 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       stats: played ? match.stats : null,
       lineups: played ? match.lineups : null,
       events,
+      // Puanlar motor 0.6.0+ ile oynanan maçlarda var; yoksa web "puanlar henüz yok" der.
+      ...(played && match.ratings
+        ? { ratings: match.ratings, playerOfTheMatchId: match.playerOfTheMatchId }
+        : {}),
     };
   });
 

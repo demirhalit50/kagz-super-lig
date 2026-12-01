@@ -73,3 +73,66 @@ export function zonePoint(z: Zone, u: number, v: number): [number, number] {
   const hi = BAND_EDGES[z.band + 1]!;
   return [lo + (hi - lo) * (0.15 + 0.7 * u), (z.lane + 0.15 + 0.7 * v) / 3];
 }
+
+// --- Şut geometrisi (xG ve gol zorluk puanı) ---
+
+/** Saha ölçüleri (metre) ve kale genişliği. */
+const LENGTH_M = 105;
+const WIDTH_M = 68;
+const GOAL_M = 7.32;
+
+export interface ShotGeometry {
+  /** Kale çizgisine uzaklık ve kale ortasından yana sapma (metre). */
+  dx: number;
+  dy: number;
+  /** Uzaklığın karesi (metre²). */
+  distanceSq: number;
+  /**
+   * Kaleyi görme açısının yaklaşığı: 7,32 · dx / (dx² + dy²). Küçük açılarda açının tanjantına
+   * yakındır; trigonometri kullanılmaz (her platformda birebir aynı).
+   */
+  view: number;
+}
+
+/** Takıma göreli şut noktasından (x 0–1 boy, y 0–1 en; rakip kale x = 1'de) geometri. */
+export function shotGeometry(x: number, y: number): ShotGeometry {
+  const dx = Math.max(0.5, (1 - x) * LENGTH_M);
+  const dy = Math.abs(y - 0.5) * WIDTH_M;
+  const distanceSq = dx * dx + dy * dy;
+  return { dx, dy, distanceSq, view: (GOAL_M * dx) / distanceSq };
+}
+
+/** Penaltı noktası (takıma göreli). */
+export const PENALTY_SPOT: [number, number] = [1 - 11 / LENGTH_M, 0.5];
+
+/**
+ * Bölgelerin ortalama görüş açısı: `zonePoint`'in kullandığı tekdüze dağılım üzerinde sabit bir
+ * ızgarayla (rastgelelik yok). xG geometri çarpanı bölge ortalamasında 1 olsun diye.
+ */
+const ZONE_MEAN_VIEW: readonly number[] = (() => {
+  const out: number[] = [];
+  const steps = 24;
+  for (const band of BANDS) {
+    for (const lane of LANES) {
+      let sum = 0;
+      for (let i = 0; i < steps; i++) {
+        for (let j = 0; j < steps; j++) {
+          const [x, y] = zonePoint({ band, lane }, (i + 0.5) / steps, (j + 0.5) / steps);
+          sum += shotGeometry(x, y).view;
+        }
+      }
+      out[zoneKey({ band, lane })] = sum / (steps * steps);
+    }
+  }
+  return out;
+})();
+
+/**
+ * Şut noktasının xG çarpanı: aynı bölgede kaleyi daha iyi gören nokta daha yüksek. Bölge
+ * ortalamasında ~1 (gol dengesi değişmez); 0,4–2 arasında.
+ */
+export function geometryFactor(zone: Zone, x: number, y: number): number {
+  const ratio = shotGeometry(x, y).view / ZONE_MEAN_VIEW[zoneKey(zone)]!;
+  const f = 0.5 + 0.5 * ratio;
+  return f < 0.4 ? 0.4 : f > 2 ? 2 : f;
+}

@@ -94,6 +94,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
         positions: result.frames,
         condition: result.condition,
         engineVersion: result.meta.engineVersion,
+        ratings: result.ratings,
+        playerOfTheMatchId: result.playerOfTheMatchId,
       });
       for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
         await tx.insert(matchEvents).values(
@@ -108,6 +110,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
             targetPlayerId: e.targetPlayerId,
             zone: e.zone,
             xg: e.xg,
+            difficulty: e.difficulty ?? null,
             snapshot: e.snapshot,
           })),
         );
