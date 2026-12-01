@@ -37,6 +37,7 @@ import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
+import { ClubMuseumSchema } from "./museum";
 import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
@@ -281,6 +282,14 @@ export const contract = {
 
   // --- Tesisler ---
   /** Stadyum ve altyapı seviyeleri (herkese açık; `available` yalnızca sahibine). */
+  /** Kulüp müzesi: kupa dolabı, efsaneler, rekorlar (bütün lig üyelerine açık). 404 `not_found`. */
+  getClubMuseum: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/museum",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubMuseumSchema,
+    access: "user",
+  }),
   getClubFacilities: endpoint({
     method: "GET",
     path: "/clubs/:clubId/facilities",

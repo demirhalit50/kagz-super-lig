@@ -1,5 +1,13 @@
 import { ROLE_LABELS, TRAINING_FOCUS_LABELS, YOUTH_MAX_AGE, type PlayerPublic } from "@kagz/shared";
-import { Building2, ChevronRight, ClipboardList, Dumbbell, Sprout, Wallet } from "lucide-react";
+import {
+  Building2,
+  ChevronRight,
+  ClipboardList,
+  Dumbbell,
+  Landmark,
+  Sprout,
+  Wallet,
+} from "lucide-react";
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -20,6 +28,7 @@ import {
   useClubCoach,
   useClubFacilities,
   useClubFinance,
+  useClubMuseum,
   useClubs,
   useMe,
   useMoveSquadPlayer,
@@ -111,12 +120,14 @@ export function ClubPage() {
               <YouthLink clubId={clubId} />
               <FinanceLink clubId={clubId} />
               <FacilitiesLink clubId={clubId} own />
+              <MuseumLink clubId={clubId} own />
             </div>
           )}
           {!isOwn && (
             <div className="mb-4 grid gap-2 sm:grid-cols-2">
               <YouthLink clubId={club.data.club.id} />
               <FacilitiesLink clubId={club.data.club.id} />
+              <MuseumLink clubId={club.data.club.id} />
             </div>
           )}
 
@@ -303,6 +314,27 @@ function CoachLink({ clubId }: { clubId: string }) {
 }
 
 /** Tesislere kısa yol (her kulüpte; seviyeler herkese açık). */
+/** Kulüp müzesine kısa yol (kupa sayısıyla). */
+function MuseumLink({ clubId, own = false }: { clubId: string; own?: boolean }) {
+  const m = useClubMuseum(clubId);
+  const titles = m.data?.trophies.filter((t) => t.kind === "league" || t.kind === "cup").length;
+  return (
+    <Link
+      to={own ? "/museum" : `/clubs/${clubId}/museum`}
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Landmark className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        Müze
+        {titles !== undefined && (
+          <span className="ml-2 font-semibold tabular-nums">{titles} şampiyonluk</span>
+        )}
+      </span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
 function FacilitiesLink({ clubId, own = false }: { clubId: string; own?: boolean }) {
   const f = useClubFacilities(clubId);
   const building = f.data && (f.data.stadium.construction ?? f.data.academy.construction);

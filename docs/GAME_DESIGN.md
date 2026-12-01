@@ -356,6 +356,12 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 
+**Kulüp müzesi (Halit kararı, 2026-12-01):** Bütün lig üyeleri her kulübün müzesine bakabilir.
+
+- **Kupa dolabı:** Lig ve kupa şampiyonlukları, kulüp oyuncularının kazandığı Kürdon'dor, Puskás ve yılın genç oyuncusu ödülleri, haftanın golleri. Yılın Çöpü de "utanç köşesi"nde sergilenir.
+- **Efsaneler:** İstatistikten otomatik seçilir: kulüpte en çok maç oynayan ve en çok gol atan oyuncular (her listeden `settings` › `museum.legendCount`, varsayılan 5) ile Kürdon'dor, Puskás ya da genç oyuncu ödülü kazananlar. Satılan ya da emekli olan oyuncu efsane olarak kalır.
+- **Rekorlar:** En büyük galibiyet, bir oyuncunun kulüpte bir sezonda attığı en çok gol, açık artırmada ödenen en yüksek bedel.
+
 **3D gol tekrarı (Halit kararı, 2026-12-01):**
 
 - Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır.

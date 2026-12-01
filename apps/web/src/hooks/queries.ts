@@ -564,3 +564,11 @@ export const useKickVoiceParticipant = () =>
       }),
     [["voice-rooms"]],
   );
+
+/** Kulüp müzesi: kupa dolabı, efsaneler, rekorlar (herkese açık). */
+export const useClubMuseum = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["museum", clubId],
+    queryFn: () => api.getClubMuseum({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
