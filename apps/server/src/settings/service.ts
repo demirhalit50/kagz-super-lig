@@ -21,6 +21,11 @@ export async function getAllSettings(db: Db) {
   const stored = new Map(rows.map((r) => [r.key, r.value]));
   return (Object.keys(SETTINGS) as SettingKey[]).map((key) => {
     const has = stored.has(key) && SETTINGS[key].schema.safeParse(stored.get(key)).success;
-    return { key, value: has ? stored.get(key) : SETTINGS[key].default, isDefault: !has };
+    return {
+      key,
+      value: has ? stored.get(key) : SETTINGS[key].default,
+      isDefault: !has,
+      description: SETTINGS[key].description,
+    };
   });
 }
