@@ -31,6 +31,9 @@ export const NO_OPTIONS: TacticOptions = {
   attackSide: "mixed",
   buildUp: "mixed",
   aggression: "normal",
+  // Ek seçenekler, paket 1: motordaki etkileri ayrı görevde (ROADMAP › Faz 3); şimdilik etkisiz.
+  onLoss: "balanced",
+  finalThird: "mixed",
 };
 
 /** Talimatlardaki seçenekler; verilmeyen alan varsayılandır. */
@@ -42,6 +45,8 @@ export function optionsOf(ins: Partial<TeamInstructions>): TacticOptions {
     attackSide: ins.attackSide ?? NO_OPTIONS.attackSide,
     buildUp: ins.buildUp ?? NO_OPTIONS.buildUp,
     aggression: ins.aggression ?? NO_OPTIONS.aggression,
+    onLoss: ins.onLoss ?? NO_OPTIONS.onLoss,
+    finalThird: ins.finalThird ?? NO_OPTIONS.finalThird,
   };
 }
 
