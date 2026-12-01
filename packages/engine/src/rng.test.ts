@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Rng, cyrb128, hash32 } from "./rng";
+import { Rng, cyrb128, hash32, hashUnit, hashUnit4 } from "./rng";
 
 const take = (rng: Rng, n: number) => Array.from({ length: n }, () => rng.nextUint32());
 
@@ -76,6 +76,15 @@ describe("Rng", () => {
     for (let i = 0; i < 10_000; i++) if (rng.weighted(["a", "b"], [3, 1]) === "a") a++;
     expect(a / 10_000).toBeGreaterThan(0.72);
     expect(a / 10_000).toBeLessThan(0.78);
+  });
+
+  it("hashUnit4, hashUnit ile aynı sonucu verir", () => {
+    const cases: [number, number, number, number][] = [
+      [1, 2, 3, 4],
+      [123456789, 16, 1, 0],
+      [-5, 32, 2, 1799],
+    ];
+    for (const [a, b, c, d] of cases) expect(hashUnit4(a, b, c, d)).toBe(hashUnit(a, b, c, d));
   });
 
   it("hash32 durumsuzdur", () => {

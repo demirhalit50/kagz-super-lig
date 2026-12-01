@@ -75,7 +75,9 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 **Koordinatlar:** Desimetre cinsinden tamsayı. `x` 0–1050 (sahanın boyu), `y` 0–680 (eni). Ev sahibi her zaman `x = 1050` yönüne hücum eder (devre değişimi görsel katmanda yapılabilir). Oyuncu dizileri dizilim yuvası sırasındadır (0 = kaleci).
 
-**Rastgelelik:** `seed` (string) → `cyrb128` ile 128 bitlik duruma çevrilir → `xoshiro128**`. Olaylar ve görsel hareket (konum titreşimi) **ayrı RNG akışları** kullanır; konum örnekleme sıklığı değişse bile skor değişmez.
+**Rastgelelik:** `seed` (string) → `cyrb128` ile 128 bitlik duruma çevrilir → `xoshiro128**`. Olaylar ve görsel hareket (topun bölge içindeki noktası, oyuncu canlılık gürültüsü) **ayrı RNG akışları** kullanır; konum örnekleme sıklığı ya da hareket hesabı değişse bile skor değişmez.
+
+**Hareket (yalnızca görsel):** Maç olaylarla oynandıktan sonra `movement.ts` topun izinden (`Keyframe`: vuruş, taşıma, duran top) yarım saniyelik adımlarla 22 oyuncunun ve topun hareketini hesaplar: her oyuncu hedefine hız, ivme ve yorgunluk sınırıyla koşar (ışınlanma yok). Kareler (`frames`) ve olay anlık görüntüleri (`snapshot`) buradan gelir. `recordFrames: false` iken adım adım hareket yapılmaz, olay anlarında oyuncular hedef konumlarındadır (denge simülasyonu hızlı kalsın diye).
 
 **Kimlikten bağımsızlık:** Motor oyunculara içeride dizilim yuvası indeksiyle erişir, id ve isimleri yalnızca çıktıya etiket olarak koyar. Adalet testi bunu doğrular.
 
@@ -93,7 +95,9 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 | `counters.ts`   | Taktiklerin birbirini kesmesi: pres, savunma hattı, genişlik, hava hakimiyeti, kontra (`tacticStrength` ile ölçeklenir)   |
 | `condition.ts`  | Oyuncu durumu: maç içi kondisyon düşüşü, günün formu, maç içi moral (saf fonksiyonlar)                                    |
 | `actions.ts`    | Aksiyonun sonucu: başarı, top kaybı, faul, kart, penaltı, sakatlık, duran top, şut sonucu, nadir olaylar; olay kaydı      |
-| `positions.ts`  | 2 Hz konum örnekleri (yalnızca görsel, sonucu etkilemez)                                                                  |
+| `shape.ts`      | Takım şekli: topa ve talimata göre yuvanın yeri (oyuncu seçimi ve görsel hareket aynı formülü kullanır)                   |
+| `positions.ts`  | Topun izi (`Keyframe`), saha ölçüleri, vuruş hızları (yalnızca görsel)                                                    |
+| `movement.ts`   | 2 Hz ataletli oyuncu ve top hareketi, duran top dizilişleri (yalnızca görsel, sonucu etkilemez)                           |
 | `ratings.ts`    | Maç sonu: asist, oyuncu puanları (1–10), maçın oyuncusu (olaylardan; sonucu etkilemez)                                    |
 | `difficulty.ts` | Gol zorluk puanı (0–100): düşük xG, mesafe, açı, çalım, vuruş tipi                                                        |
 | `simulate.ts`   | Maç döngüsü ve çıktı                                                                                                      |

@@ -1,7 +1,7 @@
 import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { kickoff, manageSubstitutions, step } from "./actions";
 import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
-import { createPositionSampler } from "./positions";
+import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
 import { buildTeam, refreshTeam, type TeamState } from "./team";
@@ -66,13 +66,23 @@ export function simulateMatch(
   stats.possession.home = Math.round((100 * c.possessionTime.home) / totalPos);
   stats.possession.away = 100 - stats.possession.home;
 
-  // --- Konumlar (yalnızca görsel) ---
-  const sampler = createPositionSampler(c.keyframes, teams, cyrb128(seed)[0]);
-  const frames: PositionFrame[] = [];
-  if (cfg.recordFrames) {
-    const count = Math.floor(c.end / cfg.frameIntervalSeconds);
-    for (let i = 0; i <= count; i++) frames.push(sampler(i * cfg.frameIntervalSeconds));
-  }
+  // --- Konumlar (yalnızca görsel): topun izinden ataletli oyuncu hareketi ---
+  const movement = simulateMovement(
+    {
+      keyframes: c.keyframes,
+      teams,
+      insChanges: c.insChanges,
+      subs: c.subs,
+      condition: c.condition,
+      seedHash: cyrb128(seed)[0],
+      end: c.end,
+      half,
+      dt: cfg.frameIntervalSeconds,
+    },
+    c.pending.map((e) => e.t),
+    cfg.recordFrames,
+  );
+  const frames: PositionFrame[] = movement.frames;
 
   const raw: MatchEvent[] = c.pending.map((e, seq) => ({
     seq,
@@ -85,7 +95,7 @@ export function simulateMatch(
     zone: e.zone,
     xg: e.xg,
     ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
-    snapshot: sampler(e.t),
+    snapshot: movement.snapshots[seq]!,
   }));
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).
   const assists = findAssists(raw);
