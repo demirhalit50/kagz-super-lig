@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   totp_required: "Admin işlemleri için doğrulama kodu gerekiyor. Admin sayfasında kodu gir.",
   totp_setup_required: "Önce Admin sayfasında iki faktörlü doğrulamayı kur.",
   no_changes: "Hiçbir alan değişmedi.",
+  invalid_divisions: "Lig dağılımı geçersiz: her kulüp bir ligde, her ligde en az 2 kulüp olmalı.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   league_full: "Lig dolu: kulüp sınırına ulaşıldı (Ayarlar › league.maxClubs).",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",

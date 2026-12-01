@@ -11,6 +11,8 @@ import type {
   NewsKind,
   PressTone,
   TrainingFocus,
+  Division,
+  DivisionMap,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -72,8 +74,22 @@ export function useSaveTactic(clubId: string | undefined) {
 export const useFixtures = (filter: { round?: number; clubId?: string } = {}) =>
   useQuery({ queryKey: ["fixtures", filter], queryFn: () => api.listFixtures({ query: filter }) });
 
-export const useStandings = () =>
-  useQuery({ queryKey: ["standings"], queryFn: () => api.getStandings({ query: {} }) });
+export const useStandings = (division?: Division) =>
+  useQuery({
+    queryKey: ["standings", division ?? null],
+    queryFn: () => api.getStandings({ query: division ? { division } : {} }),
+  });
+
+/** Sezonun lig yapısı (tek lig / iki lig). */
+export const useLeagueStructure = () =>
+  useQuery({
+    queryKey: ["league-structure"],
+    queryFn: () => api.getLeagueStructure({ query: {} }),
+  });
+
+/** Admin yeni sezon formu: lig dağılımı önerisi. */
+export const useSeasonPlan = (enabled: boolean) =>
+  useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });
 
 export const useMatch = (fixtureId: string | undefined) =>
   useQuery({
@@ -201,6 +217,9 @@ const LEAGUE_KEYS = [
   ["fixtures"],
   ["match"],
   ["standings"],
+  ["league-structure"],
+  ["season-plan"],
+  ["clubs"],
   ["rivalries"],
   ["cup"],
   ["goal-of-week"],
@@ -210,7 +229,10 @@ const LEAGUE_KEYS = [
 export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
 
 export const useStartSeason = () =>
-  useAdminMutation((startsOn: string) => api.adminStartSeason({ body: { startsOn } }), LEAGUE_KEYS);
+  useAdminMutation(
+    (body: { startsOn: string; divisions?: DivisionMap }) => api.adminStartSeason({ body }),
+    LEAGUE_KEYS,
+  );
 
 export const usePostponeFixture = () =>
   useAdminMutation(

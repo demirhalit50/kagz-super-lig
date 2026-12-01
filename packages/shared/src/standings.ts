@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
+import { DivisionSchema } from "./divisions";
 import type { Fixture } from "./match";
 
 /**
@@ -33,7 +34,12 @@ export const StandingRowSchema = z
 export type StandingRow = z.infer<typeof StandingRowSchema>;
 
 export const StandingsSchema = z
-  .object({ season: z.number().int().min(1), rows: z.array(StandingRowSchema) })
+  .object({
+    season: z.number().int().min(1),
+    rows: z.array(StandingRowSchema),
+    /** İki lig varken tablonun ligi. */
+    division: DivisionSchema.optional(),
+  })
   .strict();
 export type Standings = z.infer<typeof StandingsSchema>;
 

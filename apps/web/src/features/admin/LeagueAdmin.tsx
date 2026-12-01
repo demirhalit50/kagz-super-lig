@@ -1,13 +1,14 @@
-import type { Fixture } from "@kagz/shared";
+import type { DivisionMap, Fixture } from "@kagz/shared";
 import { CalendarPlus, Play } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useFixtures, useRunMatchday, useStartSeason } from "@/hooks/queries";
+import { useFixtures, useLeagueStructure, useRunMatchday, useStartSeason } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { ActionSheet, fieldClass } from "./ActionSheet";
 import { adminErrorMessage } from "./admin-errors";
 import { todayIstanbul } from "./admin-time";
+import { SeasonDivisions, seasonDivisionsReady } from "./SeasonDivisions";
 
 /** Sezon durumu ve lig işleri: maç gününü elle çalıştırma, yeni sezon başlatma. */
 export function LeagueAdmin() {
@@ -22,6 +23,11 @@ export function LeagueAdmin() {
   const startSeason = useStartSeason();
   const [sheet, setSheet] = useState<"season" | "matchday" | null>(null);
   const [startsOn, setStartsOn] = useState(todayIstanbul());
+  const structure = useLeagueStructure();
+  const [two, setTwo] = useState<boolean | null>(null);
+  const [divisions, setDivisions] = useState<DivisionMap | null>(null);
+  // Varsayılan: bu sezonun yapısı (iki lig oynanıyorsa iki lig).
+  const twoLeagues = two ?? structure.data?.divisions.length === 2;
 
   return (
     <Card>
@@ -84,10 +90,17 @@ export function LeagueAdmin() {
           title="Yeni sezon başlat"
           submitLabel="Başlat"
           submitting={startSeason.isPending}
-          canSubmit={/^\d{4}-\d{2}-\d{2}$/.test(startsOn)}
+          canSubmit={
+            /^\d{4}-\d{2}-\d{2}$/.test(startsOn) && seasonDivisionsReady(twoLeagues, divisions)
+          }
           error={adminErrorMessage(startSeason.error)}
           onClose={() => setSheet(null)}
-          onSubmit={() => startSeason.mutate(startsOn, { onSuccess: () => setSheet(null) })}
+          onSubmit={() =>
+            startSeason.mutate(
+              { startsOn, ...(twoLeagues && divisions ? { divisions } : {}) },
+              { onSuccess: () => setSheet(null) },
+            )
+          }
         >
           <label className="flex flex-col gap-1 text-sm">
             İlk maç günü
@@ -101,6 +114,12 @@ export function LeagueAdmin() {
           <p className="text-xs text-muted">
             Çift devreli fikstür bu günden itibaren maç günü saatlerine yerleştirilir.
           </p>
+          <SeasonDivisions
+            two={twoLeagues}
+            onTwoChange={setTwo}
+            value={divisions}
+            onChange={setDivisions}
+          />
         </ActionSheet>
       )}
       {startSeason.isSuccess && (
