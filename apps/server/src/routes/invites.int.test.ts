@@ -102,6 +102,7 @@ describe.runIf(HAS_TEST_DB)("davet bağlantıları (gerçek veritabanı)", () =>
       email: "yeni@test.local",
       displayName: "Yeni Üye",
       expiresAt: invite.expiresAt,
+      club: null,
     });
     const unknown = await call("GET", `/api/auth/invites/${"x".repeat(43)}`);
     expect(unknown.statusCode).toBe(404);

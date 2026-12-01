@@ -49,8 +49,7 @@ export const SETTINGS = {
     description: "Kondisyon özelliğinin toparlanmaya etkisi (1 → −oran, 20 → +oran)",
   },
   // --- Haftalık gelişim (GAME_DESIGN › Gelişim): ΔMY = B × GK × A × S × T × (PO − MY) / PO + ε ---
-  // TODO(design): GAME_DESIGN yaş tabanını yalnızca "yüksek / orta / düşük" diye veriyor; sayılar,
-  // süre eşiği, kişilik etkisi ve sapma geçici. Ölçüm ROADMAP Notlar'da. Hamıbıra'ya soruldu.
+  // Sayılar GAME_DESIGN › Gelişim sayıları tablosunda (Hamıbıra kararı, 2026-12-01).
   "development.ageBase.young": {
     schema: z.number().min(0).max(5),
     default: 0.85,

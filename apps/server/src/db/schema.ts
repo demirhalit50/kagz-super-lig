@@ -105,6 +105,8 @@ export const invites = pgTable(
     createdByUserId: uuid("created_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    /** Bağlantı kullanılınca kişinin sahibi olacağı kulüp (GAME_DESIGN › Davet ve kulüp). */
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     /** Doluysa bağlantı kullanılmıştır (bir daha geçmez). */
     usedAt: timestamp("used_at", { withTimezone: true }),
