@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { IdSchema } from "./common";
+import { FixtureSchema, LineupEntrySchema } from "./match";
+import { FormationSchema } from "./tactic";
+
+/**
+ * Oyuncu durumu ve maç öncesi görünürlük (GAME_DESIGN › Oyuncu durumu, Maç öncesi görünürlük).
+ *
+ * - **Günün formu:** her oyuncunun bir sonraki maç için formu. Bir önceki maç günü bitince
+ *   belirlenir ve o maça kadar değişmez. Seviye motorun `EnginePlayer.form` girdisiyle aynıdır
+ *   (−2…+2). Yalnızca kulübün sahibi görür.
+ * - **Maça giriş kondisyonu:** 0–100. Son maçında yorulan oyuncu eksik başlar.
+ * - **Rakibin dizilimi:** maçtan önce formasyon ve ilk 11 görünür; roller, talimatlar ve
+ *   senaryolar gizli.
+ *
+ * Halit kararı (öneri, 2026-12-01): rakibin **şu an kayıtlı** dizilimi gösterilir; taktik maçtan
+ * 1 saat önce kilitlenince kesinleşir. Rakibin kayıtlı taktiği yoksa `lineup: null` (maçta
+ * otomatik dizilim oynar).
+ */
+
+export const DAY_FORM_LEVELS = [2, 1, 0, -1, -2] as const;
+export const DayFormSchema = z.number().int().min(-2).max(2);
+export type DayForm = z.infer<typeof DayFormSchema>;
+
+export const DAY_FORM_LABELS: Record<string, string> = {
+  "2": "Çok iyi",
+  "1": "İyi",
+  "0": "Normal",
+  "-1": "Kötü",
+  "-2": "Çok kötü",
+};
+export const DAY_FORM_SYMBOLS: Record<string, string> = {
+  "2": "▲▲",
+  "1": "▲",
+  "0": "●",
+  "-1": "▼",
+  "-2": "▼▼",
+};
+/** O maçta tüm özelliklere etkisi (GAME_DESIGN tablosu; motordaki değer `MODEL`'dedir). */
+export const DAY_FORM_EFFECTS: Record<string, string> = {
+  "2": "+1",
+  "1": "+0,5",
+  "0": "0",
+  "-1": "−0,5",
+  "-2": "−1",
+};
+
+/** Kondisyon bu değerin altındaysa uyarı rengiyle gösterilir (maç ekranıyla aynı eşik). */
+export const CONDITION_WARNING_BELOW = 60;
+
+export const PlayerConditionSchema = z
+  .object({
+    playerId: IdSchema,
+    form: DayFormSchema,
+    /** Maça giriş kondisyonu, 0–100. */
+    condition: z.number().int().min(0).max(100),
+  })
+  .strict();
+export type PlayerCondition = z.infer<typeof PlayerConditionSchema>;
+
+/** Kulübün A takım oyuncularının durumu (yalnızca sahibine). */
+export const SquadConditionSchema = z
+  .object({
+    clubId: IdSchema,
+    /** Formun ait olduğu maç; sezonda maç kalmadıysa null. */
+    fixtureId: IdSchema.nullable(),
+    players: z.array(PlayerConditionSchema),
+  })
+  .strict();
+export type SquadCondition = z.infer<typeof SquadConditionSchema>;
+
+/** Sıradaki maç ve rakibin dizilimi (yalnızca kulübün sahibine). */
+export const NextOpponentSchema = z
+  .object({
+    fixture: FixtureSchema,
+    opponentClubId: IdSchema,
+    lineup: z
+      .object({
+        formation: FormationSchema,
+        starters: z.array(LineupEntrySchema).length(11),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type NextOpponent = z.infer<typeof NextOpponentSchema>;
+
+export const formLabel = (f: number) => DAY_FORM_LABELS[String(f)] ?? "Normal";
+export const formSymbol = (f: number) => DAY_FORM_SYMBOLS[String(f)] ?? "●";

@@ -12,6 +12,7 @@ import {
   squadSizeStatus,
   type SquadGroups,
 } from "@/features/squad/squad-groups";
+import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
   useClub,
@@ -20,6 +21,7 @@ import {
   useClubs,
   useMe,
   useMoveSquadPlayer,
+  useSquadCondition,
   useTactic,
   useTraining,
   useYouthSquad,
@@ -42,6 +44,8 @@ export function ClubPage() {
   const isOwn = !!clubId && clubId === ownClubId;
   const club = useClub(clubId);
   const tactic = useTactic(isOwn ? clubId : undefined);
+  const condition = useSquadCondition(isOwn ? clubId : undefined);
+  const status = toStatusMap(condition.data?.players);
 
   const players = club.data?.players;
   const grouped = useMemo(() => {
@@ -117,12 +121,14 @@ export function ClubPage() {
               clubId={club.data.club.id}
               players={club.data.players}
               grouped={grouped}
+              status={status}
             />
           ) : (
             <>
               {isOwn && tactic.isSuccess && <NoTacticNotice />}
               <SquadView
                 players={club.data.players}
+                status={status}
                 sheetFooter={
                   isOwn ? (p) => <OwnPlayerFooter clubId={clubId} player={p} /> : undefined
                 }
@@ -167,10 +173,12 @@ function GroupedSquad({
   clubId,
   players,
   grouped,
+  status,
 }: {
   clubId: string;
   players: PlayerPublic[];
   grouped: SquadGroups;
+  status?: StatusMap;
 }) {
   const notes: Record<string, string> = {};
   for (const s of grouped.starters) {
@@ -199,6 +207,7 @@ function GroupedSquad({
       players={players}
       sections={sections}
       notes={notes}
+      status={status}
       sheetFooter={(p) => <OwnPlayerFooter clubId={clubId} player={p} />}
     />
   );

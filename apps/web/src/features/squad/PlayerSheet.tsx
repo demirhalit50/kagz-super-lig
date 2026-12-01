@@ -7,6 +7,7 @@ import {
   POSITION_LABELS,
   TECHNICAL_ATTRIBUTES,
   type AttributeKey,
+  type PlayerCondition,
   type PlayerPublic,
 } from "@kagz/shared";
 import { ChevronRight, X } from "lucide-react";
@@ -15,6 +16,7 @@ import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
+import { PlayerStatusDetail } from "./PlayerStatus";
 
 const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
   { title: "Teknik", keys: TECHNICAL_ATTRIBUTES },
@@ -36,11 +38,14 @@ function orderedGroups(player: PlayerPublic) {
 export function PlayerSheet({
   player,
   note,
+  status,
   footer,
   onClose,
 }: {
   player: PlayerPublic;
   note?: string;
+  /** Günün formu ve kondisyon (yalnızca kendi kulübünde). */
+  status?: PlayerCondition;
   footer?: ReactNode;
   onClose: () => void;
 }) {
@@ -106,6 +111,8 @@ export function PlayerSheet({
             <Fact label="Yaş" value={player.age} />
             <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
           </dl>
+
+          {status && <PlayerStatusDetail status={status} />}
 
           <AttributeGroups player={player} />
 

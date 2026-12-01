@@ -37,6 +37,7 @@ import {
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { nextOpponent, squadCondition } from "./condition";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
 import { liveHandlers, resetLiveRooms } from "./live";
@@ -462,6 +463,18 @@ export const handlers = [
     };
     youthTrainings.set(saved.clubId, saved);
     return saved;
+  }),
+  handle(contract.getSquadCondition, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Form ve kondisyonu yalnızca kulübün sahibi görür");
+    }
+    return squadCondition(params.clubId!);
+  }),
+  handle(contract.getNextOpponent, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi maçının rakibini görebilirsin");
+    }
+    return nextOpponent(params.clubId!, (id) => tactics.get(id));
   }),
   handle(contract.getTactic, ({ params }) => {
     // Sunucudaki gibi: taktik yalnızca kulübün sahibine görünür (rakibin ilk 11'i gizli).

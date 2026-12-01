@@ -1,7 +1,13 @@
-import { PERSONALITY_LABELS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
+import {
+  PERSONALITY_LABELS,
+  POSITION_LABELS,
+  type PlayerCondition,
+  type PlayerPublic,
+} from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, keyAttributes } from "./player-utils";
+import { PlayerStatus } from "./PlayerStatus";
 
 /**
  * Mobil kadro kartı (390 px için tasarlandı). `onOpen` verilirse kartın tamamı dokunulabilir
@@ -10,9 +16,12 @@ import { attributeTone, fullName, keyAttributes } from "./player-utils";
 export function PlayerCard({
   player,
   note,
+  status,
   onOpen,
 }: {
   player: PlayerPublic;
+  /** Günün formu ve kondisyon (yalnızca kendi kulübünde). */
+  status?: PlayerCondition;
   /** İlk 11'deki görev vb. kısa not (ör. "SF · Fırsatçı golcü"). */
   note?: string;
   onOpen?: () => void;
@@ -53,6 +62,7 @@ export function PlayerCard({
         </div>
         {note && <p className="mt-0.5 truncate text-xs text-home">{note}</p>}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          {status && <PlayerStatus status={status} />}
           <span>{player.age} yaş</span>
           <span>{PERSONALITY_LABELS[player.personality]}</span>
           <span>

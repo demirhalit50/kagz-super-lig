@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
+import { ConditionMeter, FormMark, type StatusMap } from "./PlayerStatus";
 
 const COLUMNS = [
   { key: "passing", label: "Pas" },
@@ -24,10 +25,13 @@ const COLUMNS = [
 export function SquadTable({
   players,
   notes,
+  status,
   onOpen,
 }: {
   players: PlayerPublic[];
   notes?: Record<string, string>;
+  /** Verilirse "Form" ve "Kon." sütunları eklenir (yalnızca kendi kulübünde). */
+  status?: StatusMap;
   onOpen?: (player: PlayerPublic) => void;
 }) {
   return (
@@ -38,6 +42,8 @@ export function SquadTable({
           <TableHead>Oyuncu</TableHead>
           <TableHead>Mevki</TableHead>
           {notes && <TableHead>Görev</TableHead>}
+          {status && <TableHead className="text-center">Form</TableHead>}
+          {status && <TableHead>Kondisyon</TableHead>}
           <TableHead className="text-right">Yaş</TableHead>
           <TableHead className="text-right">MY</TableHead>
           <TableHead className="text-right">PO</TableHead>
@@ -72,6 +78,16 @@ export function SquadTable({
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>
             </TableCell>
             {notes && <TableCell className="text-xs text-home">{notes[p.id] ?? ""}</TableCell>}
+            {status && (
+              <TableCell className="text-center">
+                {status[p.id] && <FormMark form={status[p.id]!.form} />}
+              </TableCell>
+            )}
+            {status && (
+              <TableCell>
+                {status[p.id] && <ConditionMeter value={status[p.id]!.condition} />}
+              </TableCell>
+            )}
             <TableCell className="text-right tabular-nums">{p.age}</TableCell>
             <TableCell className="text-right font-display font-bold tabular-nums">
               {p.currentAbility}

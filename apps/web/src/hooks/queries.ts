@@ -222,6 +222,22 @@ export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad
   });
 }
 
+/** Günün formu ve maça giriş kondisyonu (yalnızca kendi kulübü). */
+export const useSquadCondition = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["condition", clubId],
+    queryFn: () => api.getSquadCondition({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Sıradaki maç ve rakibin dizilimi (yalnızca kendi kulübü). */
+export const useNextOpponent = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["next-opponent", clubId],
+    queryFn: () => api.getNextOpponent({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
 export const usePlayer = (playerId: string | undefined) =>
   useQuery({
     queryKey: ["player", playerId],
@@ -346,6 +362,7 @@ function useYouthWrite<V>(fn: (v: V) => Promise<YouthSquadData>, alsoClub = fals
       qc.setQueryData(["youth", squad.clubId], squad);
       if (alsoClub) {
         void qc.invalidateQueries({ queryKey: ["club", squad.clubId] });
+        void qc.invalidateQueries({ queryKey: ["condition", squad.clubId] });
         void qc.invalidateQueries({ queryKey: ["finance"] });
       }
     },

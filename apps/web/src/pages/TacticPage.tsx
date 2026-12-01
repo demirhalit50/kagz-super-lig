@@ -12,7 +12,17 @@ import {
 import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
-import { useClub, useMe, useSaveTactic, useTactic } from "@/hooks/queries";
+import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
+import { toStatusMap } from "@/features/squad/PlayerStatus";
+import {
+  useClub,
+  useClubs,
+  useMe,
+  useNextOpponent,
+  useSaveTactic,
+  useSquadCondition,
+  useTactic,
+} from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
 
@@ -91,6 +101,9 @@ function TacticEditor({
   const [formError, setFormError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("lineup");
   const save = useSaveTactic(clubId);
+  const status = toStatusMap(useSquadCondition(clubId).data?.players);
+  const next = useNextOpponent(clubId);
+  const clubs = useClubs();
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
 
@@ -113,6 +126,8 @@ function TacticEditor({
           kaydedebilirsin.
         </p>
       )}
+
+      {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
 
       <div
         role="tablist"
@@ -169,7 +184,7 @@ function TacticEditor({
                 <Wand2 /> Otomatik doldur
               </Button>
             </div>
-            <LineupEditor draft={draft} players={players} onChange={setDraft} />
+            <LineupEditor draft={draft} players={players} status={status} onChange={setDraft} />
           </div>
         )}
         {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}

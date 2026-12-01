@@ -2,6 +2,7 @@ import type { PlayerPublic } from "@kagz/shared";
 import { useCallback, useState, type ReactNode } from "react";
 import { PlayerCard } from "./PlayerCard";
 import { PlayerSheet } from "./PlayerSheet";
+import type { StatusMap } from "./PlayerStatus";
 import { SquadTable } from "./SquadTable";
 
 export interface SquadSection {
@@ -20,12 +21,15 @@ export function SquadView({
   players,
   sections,
   notes,
+  status,
   sheetFooter,
 }: {
   players: PlayerPublic[];
   sections?: SquadSection[];
   /** Oyuncu id → kısa görev notu. */
   notes?: Record<string, string>;
+  /** Günün formu ve kondisyon (yalnızca kendi kulübünde). */
+  status?: StatusMap;
   /** Oyuncu kartının altına eklenecek içerik (ör. "Taktikte değiştir" bağlantısı). */
   sheetFooter?: ReactNode | ((player: PlayerPublic) => ReactNode);
 }) {
@@ -47,7 +51,12 @@ export function SquadView({
             <ul className="flex flex-col gap-2">
               {s.players.map((p) => (
                 <li key={p.id}>
-                  <PlayerCard player={p} note={notes?.[p.id]} onOpen={() => setOpenId(p.id)} />
+                  <PlayerCard
+                    player={p}
+                    note={notes?.[p.id]}
+                    status={status?.[p.id]}
+                    onOpen={() => setOpenId(p.id)}
+                  />
                 </li>
               ))}
             </ul>
@@ -58,7 +67,12 @@ export function SquadView({
         {list.map((s) => (
           <Section key={s.key} section={s}>
             <div className="rounded-lg border border-border bg-surface">
-              <SquadTable players={s.players} notes={notes} onOpen={(p) => setOpenId(p.id)} />
+              <SquadTable
+                players={s.players}
+                notes={notes}
+                status={status}
+                onOpen={(p) => setOpenId(p.id)}
+              />
             </div>
           </Section>
         ))}
@@ -68,6 +82,7 @@ export function SquadView({
         <PlayerSheet
           player={open}
           note={notes?.[open.id]}
+          status={status?.[open.id]}
           footer={typeof sheetFooter === "function" ? sheetFooter(open) : sheetFooter}
           onClose={close}
         />
