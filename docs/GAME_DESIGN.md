@@ -303,6 +303,19 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 | Tahmin ligi            | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok                                        | Düşük   |
 | 3D gol tekrarı         | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır                                    | Son     |
 
+**Derbiler (Halit kararı, 2026-12-01):** Her iki kulüp arasında karşılaştıkça biriken bir gerginlik puanı vardır. Puan eşiğe (10) ulaşınca eşleşme otomatik derbi olur. Her yeni sezonda puanlar yarıya iner; gerginlik sürmezse derbi söner. Gerginlik ve derbiler herkese açıktır.
+
+| Olay                                               | Gerginlik |
+| -------------------------------------------------- | --------- |
+| Kırmızı kart (her biri)                            | +3        |
+| Sarı kart (her biri)                               | +1        |
+| Bir farklı ya da berabere maç                      | +2        |
+| Son 10 dakikada gol (her biri)                     | +2        |
+| 4 ve üstü farklı maç                               | +3        |
+| Basın toplantısında o rakibe sert ya da trol cevap | +1        |
+
+Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker maçı daha çok anlatır ve öncesinde derbi haberi yazar. Sayılar `settings`'tedir.
+
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 
 ## Admin paneli ve güven

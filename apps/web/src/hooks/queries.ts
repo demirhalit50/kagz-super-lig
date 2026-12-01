@@ -194,10 +194,9 @@ export const useUpdateCommentator = () =>
     [["admin", "commentator"]],
   );
 
-const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"]] as const;
+const LEAGUE_KEYS = [["fixtures"], ["match"], ["standings"], ["rivalries"]] as const;
 
-export const useRunMatchday = () =>
-  useAdminMutation(() => api.adminRunMatchday(), [["fixtures"], ["match"], ["standings"]]);
+export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
 
 export const useStartSeason = () =>
   useAdminMutation((startsOn: string) => api.adminStartSeason({ body: { startsOn } }), LEAGUE_KEYS);
@@ -289,6 +288,10 @@ export function useUpgradeFacility(clubId: string | undefined) {
   });
 }
 
+/** Kulüpler arası gerginlik ve derbiler (lig geneli). */
+export const useRivalries = () =>
+  useQuery({ queryKey: ["rivalries"], queryFn: () => api.listRivalries(), staleTime: 60_000 });
+
 /** Sıradaki maçın basın toplantısı (yalnızca kendi kulübü). */
 export const usePressConference = (clubId: string | undefined) =>
   useQuery({
@@ -306,6 +309,7 @@ export function useAnswerPress(clubId: string | undefined) {
     onSuccess: (data) => {
       qc.setQueryData(["press", clubId], data);
       void qc.invalidateQueries({ queryKey: ["news"] });
+      void qc.invalidateQueries({ queryKey: ["rivalries"] });
     },
   });
 }

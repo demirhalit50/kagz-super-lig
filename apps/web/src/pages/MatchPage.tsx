@@ -1,9 +1,16 @@
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
-import { useClubs, useMatch, useMatchCommentary, useMatchReplay } from "@/hooks/queries";
+import {
+  useClubs,
+  useMatch,
+  useMatchCommentary,
+  useMatchReplay,
+  useRivalries,
+} from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, Placeholder } from "./common";
@@ -22,12 +29,18 @@ export function MatchPage() {
 
   const home = match.data ? byId.get(match.data.fixture.homeClubId) : undefined;
   const away = match.data ? byId.get(match.data.fixture.awayClubId) : undefined;
+  const rules = useRivalries().data?.rules;
+  const derby = useDerbyLookup()(
+    match.data?.fixture.homeClubId ?? "",
+    match.data?.fixture.awayClubId ?? "",
+  );
 
   return (
     <div className="flex flex-col gap-3">
       <Link to="/fixtures" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
         <ArrowLeft className="size-4" /> Fikstür
       </Link>
+      {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
       {match.isLoading ? (
         <LoadingList rows={3} />
       ) : match.error ? (

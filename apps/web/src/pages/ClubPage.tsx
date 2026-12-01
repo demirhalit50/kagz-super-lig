@@ -12,6 +12,7 @@ import {
   squadSizeStatus,
   type SquadGroups,
 } from "@/features/squad/squad-groups";
+import { RivalryCard } from "@/features/derby/Derby";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
@@ -118,6 +119,8 @@ export function ClubPage() {
               <FacilitiesLink clubId={club.data.club.id} />
             </div>
           )}
+
+          <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
 
           {grouped ? (
             <GroupedSquad
