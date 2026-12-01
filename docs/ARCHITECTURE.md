@@ -130,6 +130,17 @@ Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 
 
 4. **Günün formu:** Her oyuncunun o maçtaki formu aynı seed'den türetilir (`sha256("kagz-day-form:v1\n" + seed + "\n" + playerId)` özetinin ilk 32 biti → olasılık tablosu; shared `condition.ts`). Sahibi formu maçtan önce görür ama seed'i öğrenemez; maçtan sonra doğrulama aracı bütün formları yeniden hesaplar. Form ve maça giriş kondisyonu kilit anında girdiye yazılır ve `input_hash` ile taahhüt edilir.
 
+## Canlı maç yayını
+
+GAME_DESIGN › Maç izleme kuralları; sözleşme `packages/shared/src/live.ts`.
+
+1. **Simülasyon:** Maç günü işi (her dakika) saati gelen maçı ~1 dakika önce dondurulmuş girdiyle oynatır; sonuç, olaylar ve konumlar kaydedilir, fikstür `live` olur, `matches.live_started_at` maç saatidir. Sonuç bu andan yayın bitene kadar hiçbir API yanıtına girmez; oyunculara etkisi (`matches.aftermath`: sakatlıklar, maç sonu kondisyonu; kartlar olaylardan) bekletilir.
+2. **Ortak saat:** `liveMatchTime(başlangıç, hız değişiklikleri, gol anları)` sunucuda ve istemcide aynı fonksiyondur (1x'te 1 gerçek saniye = 3 maç saniyesi, her golde 2 saniye duraklama). Hız değişiklikleri `matches.live_speed_changes`'te kalıcıdır.
+3. **Oda** (`apps/server/src/live/rooms.ts`): süreç içi; her 500 ms'de izleyenlere `state` (değiştiyse) ve saatin en çok 30 maç saniyesi ilerisine kadar `events` / `frames` gönderir (SSE, `GET /api/matches/:id/live`). Hız kuralları saf fonksiyondur (`live/speed.ts`): 2x isteği yalnızca rakibin onayıyla geçer, her taraf 1x'e döndürebilir, seyirci hız seçemez. Bekleyen istek ve bağlantılar bellektedir (tek sunucu kopyası varsayılır).
+4. **Yayın sonu:** Saat maçın sonuna varınca `finishLiveFixture` oyunculara etkiyi işler ve fikstürü `played` yapar (reveal); oda `finished` bildirir. İzleyen yoksa ya da sunucu yeniden başladıysa aynı fonksiyonu maç günü işi çağırır (iki kez çağrılması zararsız).
+
+Yayınsız kip (`runMatchday` varsayılanı; testler, `pnpm seed`): maç oynatıldığı anda `played` olur.
+
 ## Denge değerleri ve denetim kaydı
 
 - `settings` tablosu: `key` (metin) → `value` (jsonb). Kod önce tabloya bakar, yoksa `apps/server/src/settings/defaults.ts` içindeki varsayılanı kullanır.

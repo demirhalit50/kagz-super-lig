@@ -59,6 +59,18 @@ export const SETTINGS = {
     default: 12,
     description: "Admin panelinde kod doğrulamasının geçerli kaldığı süre (saat)",
   },
+  "live.speedRequestTtlSeconds": {
+    schema: z.number().int().min(5).max(300),
+    default: 30,
+    description: "Canlı maçta 2x isteğinin yanıt bekleme süresi (saniye)",
+  },
+  // TODO(design): GAME_DESIGN yalnızca iki gerçek menajeri anlatıyor. Rakip bot ise onaylayacak
+  // kimse olmadığından istek hemen kabul edilir. Hamıbıra'ya soruldu.
+  "live.botAcceptsSpeed": {
+    schema: z.boolean(),
+    default: true,
+    description: "Canlı maçta rakip bot ise 2x isteği kendiliğinden kabul edilir",
+  },
   "league.matchdayCron": {
     schema: z.string().min(9),
     // GAME_DESIGN örneği: Salı ve Cuma 21:00. Açık soru: haftada 2 mi 3 mü?

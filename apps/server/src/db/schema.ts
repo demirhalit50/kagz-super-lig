@@ -7,6 +7,7 @@ import type {
   MatchStats,
   Position,
   PositionFrame,
+  SpeedChange,
   Tactic,
 } from "@kagz/shared";
 import { sql } from "drizzle-orm";
@@ -43,6 +44,8 @@ export const personality = pgEnum("personality", [
 export const fixtureStatus = pgEnum("fixture_status", [
   "scheduled",
   "locked",
+  /** Simüle edildi, ortak saatle yayında; sonuç yayın bitince (`played`) açıklanır. */
+  "live",
   "played",
   "postponed",
 ]);
@@ -278,7 +281,21 @@ export const matches = pgTable("matches", {
   ratings: jsonb("ratings").$type<MatchRatings>(),
   playerOfTheMatchId: text("player_of_the_match_id"),
   playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Canlı yayının başladığı an (ortak saatin sıfırı); yayınsız oynanan maçta null. */
+  liveStartedAt: timestamp("live_started_at", { withTimezone: true }),
+  /** Yayındaki hız değişiklikleri; ortak saat bunlardan hesaplanır (shared `liveMatchTime`). */
+  liveSpeedChanges: jsonb("live_speed_changes").$type<SpeedChange[]>().notNull().default([]),
+  /**
+   * Maçın oyunculara etkisi (sakatlıklar, maç sonu kondisyonu). Yayın bitince işlenir: canlı
+   * maçın sonucu oyuncu durumundan sızmasın. Yayınsız oynanan maçta hemen işlenir.
+   */
+  aftermath: jsonb("aftermath").$type<MatchAftermathData>(),
 });
+
+export interface MatchAftermathData {
+  injuries: { playerId: string; matches: number }[];
+  finalCondition: { home: Record<string, number>; away: Record<string, number> };
+}
 
 export const matchEvents = pgTable(
   "match_events",

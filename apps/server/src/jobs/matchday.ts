@@ -1,8 +1,17 @@
 import { simulateMatch, type EngineConfig, type EngineTeam } from "@kagz/engine";
-import type { MatchInput } from "@kagz/shared";
+import { liveMatchTime, type MatchInput } from "@kagz/shared";
 import { and, asc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { clubs, fixtures, matchEvents, matchInputs, matches, players, tactics } from "../db/schema";
+import {
+  clubs,
+  fixtures,
+  matchEvents,
+  matchInputs,
+  matches,
+  players,
+  tactics,
+  type MatchAftermathData,
+} from "../db/schema";
 import { verifySeed } from "../domain/commit-reveal";
 import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
@@ -17,16 +26,25 @@ export interface MatchdayOptions {
   now?: Date;
   /** Geliştirme için: tarihe bakmadan bu hafta ve öncesini kilitle ve oynat. */
   upToRound?: number;
+  /**
+   * Canlı yayın (GAME_DESIGN › Maç izleme kuralları): saati gelen maç simüle edilir ve `live`
+   * olur; sonuç ve oyunculara etkisi yayın bitince işlenir. Kapalıyken (testler, `seed`,
+   * `upToRound`) maç hemen `played` olur.
+   */
+  broadcast?: boolean;
 }
 
 export interface MatchdaySummary {
   /** Bu çalışmada kilitlenen (girdisi dondurulan) maçlar. */
   locked: string[];
+  /** Yayını başlayan maçlar (`live`); skor yayın bitene kadar hiçbir yere yazılmaz. */
+  started: string[];
+  /** Sonucu kesinleşen maçlar (`played`). */
   played: { fixtureId: string; score: string }[];
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
-  failed: { fixtureId: string; step: "lock" | "play"; error: string }[];
+  failed: { fixtureId: string; step: "lock" | "play" | "finish"; error: string }[];
 }
 
 const EVENT_BATCH = 500;
@@ -115,7 +133,7 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
 async function claim(
   tx: Db,
   id: string,
-  statuses: readonly ("scheduled" | "locked")[],
+  statuses: readonly ("scheduled" | "locked" | "live")[],
 ): Promise<FixtureRow | null> {
   const held = await tx.execute<{ id: string }>(
     sql`select id from fixtures where id = ${id} and status in ${sql.raw(
@@ -216,6 +234,66 @@ async function recordCondition(
   }
 }
 
+/**
+ * Maçı kesinleştirir: oyunculara etkisi (kadro dışı sayaçları, sakatlık, kart, kondisyon) işlenir
+ * ve durum `played` olur. Bundan sonra skor, olaylar, seed ve girdi API'de görünür (reveal).
+ */
+async function finalizeFixture(
+  tx: Db,
+  fixture: FixtureRow,
+  input: MatchInput,
+  events: readonly { type: string; playerId: string | null }[],
+  aftermath: MatchAftermathData,
+  at: Date,
+): Promise<void> {
+  await recordAvailability(tx, fixture, input, { events, injuries: aftermath.injuries });
+  await recordCondition(tx, aftermath.finalCondition, at);
+  await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
+}
+
+/**
+ * Yayını biten canlı maçı kesinleştirir. Ortak saat (başlangıç + hız değişiklikleri + gol
+ * duraklamaları, shared `liveMatchTime`) maçın sonuna vardıysa `played` yapar ve skoru döner;
+ * yayın sürüyorsa `"not_due"`, maç canlı değilse ya da başka bir işçi tutuyorsa `null`.
+ * Hem maç günü işi hem canlı oda çağırır; iki kez çağrılması zararsızdır.
+ */
+export async function finishLiveFixture(
+  db: Db,
+  fixtureId: string,
+  now: Date,
+): Promise<string | "not_due" | null> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    const fixture = await claim(tx, fixtureId, ["live"]);
+    if (!fixture) return null;
+    const [match] = await tx.select().from(matches).where(eq(matches.fixtureId, fixtureId));
+    const [locked] = await tx
+      .select()
+      .from(matchInputs)
+      .where(eq(matchInputs.fixtureId, fixtureId));
+    if (!match || !match.aftermath || !locked) {
+      throw new Error(`Canlı maçın kaydı eksik: ${fixtureId}`);
+    }
+    const events = await tx
+      .select({ t: matchEvents.t, type: matchEvents.type, playerId: matchEvents.playerId })
+      .from(matchEvents)
+      .where(eq(matchEvents.fixtureId, fixtureId))
+      .orderBy(asc(matchEvents.seq));
+    const startedAt = match.liveStartedAt ?? fixture.scheduledAt;
+    const time = liveMatchTime(
+      { speedChanges: match.liveSpeedChanges, endMatchSeconds: events.at(-1)?.t ?? 0 },
+      now.getTime() - startedAt.getTime(),
+      events.filter((e) => e.type === "goal").map((e) => e.t),
+    );
+    if (!time.finished) return "not_due";
+    await finalizeFixture(tx, fixture, locked.input, events, match.aftermath, now);
+    return `${match.homeScore}-${match.awayScore}`;
+  });
+}
+
+/** Maçlar saatinden bu kadar önce simüle edilir: oda hazır olur, yayın tam saatinde başlar. */
+const BROADCAST_LEAD_MS = 75_000;
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
@@ -223,7 +301,9 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  * 1. **Kilit:** maç saatine `league.tacticLockMinutes` kalan maçların girdisi dondurulur
  *    (`lockFixture`), durum `locked` olur.
  * 2. **Oynatma:** saati gelen maçlar dondurulan girdiyle motorda oynatılır; sonuç ve olaylar
- *    kaydedilir, durum `played` olur (seed ve girdi artık açıklanabilir).
+ *    kaydedilir. Yayınsız kipte durum hemen `played` olur (seed ve girdi artık açıklanabilir);
+ *    yayında `live` olur ve sonuç gizli kalır.
+ * 3. **Yayın sonu:** ortak saati maçın sonuna varan canlı maçlar kesinleşir (`played`).
  *
  * Her maç kendi transaction'ında işlenir; `FOR UPDATE SKIP LOCKED` ile aynı maç iki kez işlenmez.
  * Bir maçtaki hata diğerlerini durdurmaz: maç `failed` listesine girer ve sonraki çalışmada
@@ -231,7 +311,8 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  */
 export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promise<MatchdaySummary> {
   const now = options.now ?? new Date();
-  const summary: MatchdaySummary = { locked: [], played: [], skipped: 0, failed: [] };
+  const summary: MatchdaySummary = { locked: [], started: [], played: [], skipped: 0, failed: [] };
+  const broadcast = options.broadcast === true && options.upToRound === undefined;
   const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
   const due = (cutoff: Date) =>
     options.upToRound !== undefined
@@ -266,7 +347,13 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
   const toPlay = await db
     .select({ id: fixtures.id })
     .from(fixtures)
-    .where(and(inArray(fixtures.status, ["scheduled", "locked"]), due(now)))
+    .where(
+      and(
+        inArray(fixtures.status, ["scheduled", "locked"]),
+        // Yayında maç biraz önce simüle edilir; oda saatinde açılır (`waiting` → `live`).
+        due(broadcast ? new Date(now.getTime() + BROADCAST_LEAD_MS) : now),
+      ),
+    )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round));
   for (const { id } of toPlay) {
     // Kilidi az önce hata veren maç aynı çalışmada yeniden denenmez (tek hata kaydı).
@@ -297,6 +384,10 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
         }
 
         const result = simulateMatch(input.home, input.away, fixture.seed, input.config);
+        const aftermath: MatchAftermathData = {
+          injuries: result.injuries.map((i) => ({ playerId: i.playerId, matches: i.matches })),
+          finalCondition: result.finalCondition,
+        };
 
         await tx.insert(matches).values({
           fixtureId: id,
@@ -310,6 +401,13 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           engineVersion: result.meta.engineVersion,
           ratings: result.ratings,
           playerOfTheMatchId: result.playerOfTheMatchId,
+          ...(broadcast
+            ? {
+                // Geç kalan iş (sunucu kapalıydı) maçı şimdi başlatır; kimse ortasından izlemez.
+                liveStartedAt: new Date(Math.max(fixture.scheduledAt.getTime(), now.getTime())),
+                aftermath,
+              }
+            : {}),
         });
         for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
           await tx.insert(matchEvents).values(
@@ -329,16 +427,38 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
             })),
           );
         }
-        await recordAvailability(tx, fixture, input, result);
-        await recordCondition(tx, result.finalCondition, now);
-        // Reveal: durum "played" olunca API seed'i ve girdiyi gösterir.
-        await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, id));
+        if (broadcast) {
+          // Sonuç kayıtlı ama gizli: yayın bitene kadar yalnızca canlı akıştan, ortak saatle açılır.
+          await tx.update(fixtures).set({ status: "live" }).where(eq(fixtures.id, id));
+          return "live" as const;
+        }
+        await finalizeFixture(tx, fixture, input, result.events, aftermath, now);
         return `${result.score.home}-${result.score.away}`;
       });
-      if (played) summary.played.push({ fixtureId: id, score: played });
+      if (played === "live") summary.started.push(id);
+      else if (played) summary.played.push({ fixtureId: id, score: played });
       else summary.skipped++;
     } catch (err) {
       summary.failed.push({ fixtureId: id, step: "play", error: message(err) });
+    }
+  }
+
+  // --- 3. Yayını biten maçlar ---
+  // Canlı oda izleyici varken maçı bittiği an kesinleştirir; izleyen yoksa ya da sunucu yeniden
+  // başladıysa bu adım tamamlar.
+  if (options.upToRound === undefined) {
+    const live = await db
+      .select({ id: fixtures.id })
+      .from(fixtures)
+      .where(eq(fixtures.status, "live"))
+      .orderBy(asc(fixtures.scheduledAt));
+    for (const { id } of live) {
+      try {
+        const score = await finishLiveFixture(db, id, now);
+        if (score && score !== "not_due") summary.played.push({ fixtureId: id, score });
+      } catch (err) {
+        summary.failed.push({ fixtureId: id, step: "finish", error: message(err) });
+      }
     }
   }
   return summary;

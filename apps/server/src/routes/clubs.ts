@@ -96,8 +96,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(
         and(
           or(eq(fixtures.homeClubId, params.clubId), eq(fixtures.awayClubId, params.clubId)),
-          // "live" veritabanına canlı yayın göreviyle eklenecek (tacticLock onu da kilitli sayar).
-          inArray(fixtures.status, ["scheduled", "locked"]),
+          inArray(fixtures.status, ["scheduled", "locked", "live"]),
         ),
       );
     const lock = tacticLock(pending, new Date(), lockMinutes);
