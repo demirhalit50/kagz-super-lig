@@ -4,6 +4,7 @@ import type {
   AdminClubChanges,
   AdminPlayerChanges,
   FacilityKind,
+  NewsKind,
   TrainingFocus,
 } from "@kagz/shared";
 
@@ -124,6 +125,22 @@ export const useAuditLog = () =>
     queryFn: ({ pageParam }) =>
       api.getAuditLog({ query: pageParam === null ? {} : { cursor: pageParam } }),
     initialPageParam: null as number | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+/** Haber akışı: "Daha fazla" ile eski sayfalar eklenir. */
+export const useNews = (filter: { clubId?: string; kind?: NewsKind } = {}) =>
+  useInfiniteQuery({
+    queryKey: ["news", filter.clubId ?? null, filter.kind ?? null],
+    queryFn: ({ pageParam }) =>
+      api.listNews({
+        query: {
+          ...(filter.clubId ? { clubId: filter.clubId } : {}),
+          ...(filter.kind ? { kind: filter.kind } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+      }),
+    initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
 

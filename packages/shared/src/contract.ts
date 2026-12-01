@@ -30,6 +30,7 @@ import {
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
+import { NewsPageSchema, NewsQuerySchema } from "./news";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
@@ -396,6 +397,14 @@ export const contract = {
    * Herkese açık işlem kaydı (lig üyeleri görür; Halit kararı). En yeniden eskiye, sayfalı.
    * Sunucu e-posta, davet kodu ve gizli oyuncu değerlerini döndürmez (şema da reddeder).
    */
+  /** Lig haber akışı (en yeniden eskiye). `clubId` ve `kind` ile süzülebilir. */
+  listNews: endpoint({
+    method: "GET",
+    path: "/news",
+    query: NewsQuerySchema,
+    response: NewsPageSchema,
+    access: "user",
+  }),
   getAuditLog: endpoint({
     method: "GET",
     path: "/audit-log",
