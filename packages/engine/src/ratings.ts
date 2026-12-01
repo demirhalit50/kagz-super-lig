@@ -87,6 +87,21 @@ function participation(events: readonly MatchEvent[], lineups: MatchLineups) {
   return map;
 }
 
+/**
+ * Oyuncu başına oynanan dakika: ilk 11 baştan, yedek girdiği dakikadan; değiştirilen ya da oyundan
+ * atılan oyuncu o dakikaya kadar. Sunucu haftalık gelişimin süre faktörünü (S) bundan hesaplar.
+ */
+export function minutesPlayed(
+  events: readonly Pick<MatchEvent, "type" | "minute" | "side" | "playerId" | "targetPlayerId">[],
+  lineups: MatchLineups,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, p] of participation(events as readonly MatchEvent[], lineups)) {
+    out[id] = Math.max(0, p.end - p.start);
+  }
+  return out;
+}
+
 export interface MatchAwards {
   ratings: MatchRatings;
   playerOfTheMatchId: string | null;

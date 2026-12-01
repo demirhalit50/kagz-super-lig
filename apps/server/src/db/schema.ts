@@ -1,4 +1,5 @@
 import type {
+  AttributeKey,
   Attributes,
   ConditionSample,
   MatchInput,
@@ -9,6 +10,7 @@ import type {
   PositionFrame,
   SpeedChange,
   Tactic,
+  TrainingFocus,
 } from "@kagz/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -126,6 +128,9 @@ export const clubs = pgTable("clubs", {
   stadiumName: text("stadium_name").notNull(),
   /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
   budget: bigint("budget", { mode: "number" }).notNull().default(0),
+  /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
+  trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
+  trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -159,6 +164,14 @@ export const players = pgTable(
      */
     condition: real("condition").notNull().default(100),
     conditionAt: timestamp("condition_at", { withTimezone: true }),
+    /**
+     * GİZLİ: özellik başına birikmiş kesirli gelişim (0–1). Haftalık küçük kazanımlar burada
+     * birikir, 1'i geçince özellik bir artar. Gelişim hızını ele verdiği için API'ye çıkmaz.
+     */
+    attributeProgress: jsonb("attribute_progress")
+      .$type<Partial<Record<AttributeKey, number>>>()
+      .notNull()
+      .default({}),
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
     createdAt: createdAt(),
@@ -181,6 +194,18 @@ export const playerHistory = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("player_history_player_idx").on(t.playerId, t.season, t.week)],
+);
+
+/** Haftalık gelişimin hangi hafta için çalıştığı (aynı hafta iki kez işlenmesin). */
+export const developmentRuns = pgTable(
+  "development_runs",
+  {
+    season: integer("season").notNull(),
+    week: integer("week").notNull(),
+    players: integer("players").notNull(),
+    ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.week] })],
 );
 
 export const coaches = pgTable("coaches", {
