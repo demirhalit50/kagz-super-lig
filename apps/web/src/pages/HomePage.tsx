@@ -134,13 +134,15 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
   return (
     <Link
       to={`/matches/${fixture.id}`}
-      className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm hover:bg-surface-2"
+      className="flex min-h-11 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm hover:bg-surface-2 sm:gap-2 sm:px-2"
     >
-      <span className="flex flex-1 items-center justify-end gap-2 truncate text-right">
-        <span className="truncate">{home?.name ?? "?"}</span>
+      <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right sm:gap-2">
+        <span className="line-clamp-2 text-xs leading-tight break-words hyphens-auto sm:text-sm">
+          {home?.name ?? "?"}
+        </span>
         {home && <ClubBadge club={home} size="sm" />}
       </span>
-      <span className="flex w-16 shrink-0 flex-col items-center gap-0.5 text-center font-display font-bold tabular-nums">
+      <span className="flex w-14 shrink-0 flex-col items-center gap-0.5 text-center font-display font-bold tabular-nums sm:w-16">
         {fixture.status === "live" ? (
           <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
             CANLI
@@ -154,9 +156,11 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
         )}
         {derby && <DerbyBadge />}
       </span>
-      <span className="flex flex-1 items-center gap-2 truncate">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
         {away && <ClubBadge club={away} size="sm" />}
-        <span className="truncate">{away?.name ?? "?"}</span>
+        <span className="line-clamp-2 text-xs leading-tight break-words hyphens-auto sm:text-sm">
+          {away?.name ?? "?"}
+        </span>
       </span>
     </Link>
   );
