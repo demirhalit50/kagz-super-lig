@@ -1,4 +1,5 @@
 import type { ConditionSample, MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import { Sparkles } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,13 @@ export interface MatchStageProps {
   controls: ReactNode;
   /** Skorun yanında küçük etiket (ör. "CANLI"). */
   badge?: ReactNode;
+  /** Yapay zeka spiker anlatımı (olay seq → metin). Yoksa yalnızca kısa anlatım. */
+  aiCommentary?: AiCommentary | null;
+}
+
+export interface AiCommentary {
+  author: string;
+  lines: ReadonlyMap<number, string>;
 }
 
 /**
@@ -64,7 +72,10 @@ export function MatchStage({
   overlay,
   controls,
   badge,
+  aiCommentary,
 }: MatchStageProps) {
+  const [useAi, setUseAi] = useState(true);
+  const ai = useAi ? aiCommentary : null;
   const frame = useMemo(() => interpolateFrame(frames, t, interval), [frames, t, interval]);
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
@@ -98,14 +109,15 @@ export function MatchStage({
     const name = (id: string | null) => (id ? (names.get(id) ?? "?") : "");
     const team = (s: MatchEvent["side"]) =>
       s === "home" ? homeName : s === "away" ? awayName : "";
-    const out: { e: MatchEvent; text: string }[] = [];
+    const out: { e: MatchEvent; text: string; isAi: boolean }[] = [];
     for (let i = 0; i < count; i++) {
       const e = events[i]!;
-      const text = describeEvent(e, name, team, events[i - 1]);
-      if (text) out.push({ e, text });
+      const aiText = ai?.lines.get(e.seq);
+      const text = aiText ?? describeEvent(e, name, team, events[i - 1]);
+      if (text) out.push({ e, text, isAi: !!aiText });
     }
     return out.reverse();
-  }, [events, count, names, homeName, awayName]);
+  }, [events, count, names, homeName, awayName, ai]);
 
   const lastGoal = goalHold ? feed.find((f) => f.e.type === "goal") : undefined;
 
@@ -199,12 +211,41 @@ export function MatchStage({
             aria-labelledby={`tab-${panel}`}
             className="max-h-80 min-h-0 overflow-y-auto @2xl:max-h-none @2xl:flex-1"
           >
+            {panel === "feed" && aiCommentary && (
+              <div
+                role="radiogroup"
+                aria-label="Anlatım türü"
+                className="sticky top-0 z-10 flex gap-1 border-b border-border bg-surface p-1"
+              >
+                {(
+                  [
+                    [true, aiCommentary.author],
+                    [false, "Kısa anlatım"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={useAi === value}
+                    onClick={() => setUseAi(value)}
+                    className={cn(
+                      "inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium",
+                      useAi === value ? "bg-surface-2 text-foreground" : "text-muted",
+                    )}
+                  >
+                    {value && <Sparkles className="size-3.5" aria-hidden />}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {panel === "feed" && (
               <ol>
                 {feed.length === 0 && (
                   <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>
                 )}
-                {feed.map(({ e, text }) => (
+                {feed.map(({ e, text, isAi }) => (
                   <li
                     key={e.seq}
                     className={cn(
@@ -221,7 +262,10 @@ export function MatchStage({
                         e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
                       )}
                     />
-                    <span>{text}</span>
+                    <span>
+                      {text}
+                      {isAi && <span className="sr-only"> (yapay zeka)</span>}
+                    </span>
                   </li>
                 ))}
               </ol>

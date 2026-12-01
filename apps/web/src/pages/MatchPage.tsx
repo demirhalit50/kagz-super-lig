@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
-import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
+import { useClubs, useMatch, useMatchCommentary, useMatchReplay } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, Placeholder } from "./common";
@@ -16,6 +16,7 @@ export function MatchPage() {
   const view = params.get("view") === "report" ? "report" : "watch";
   const played = match.data?.fixture.status === "played";
   const replay = useMatchReplay(fixtureId, played);
+  const commentary = useMatchCommentary(fixtureId, played);
   const clubs = useClubs();
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
 
@@ -103,6 +104,7 @@ export function MatchPage() {
                   match={match.data}
                   replay={replay.data}
                   replayLoading={replay.isLoading}
+                  commentary={commentary.data}
                   homeName={home?.name ?? "Ev sahibi"}
                   awayName={away?.name ?? "Deplasman"}
                 />

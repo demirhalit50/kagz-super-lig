@@ -85,6 +85,15 @@ export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) 
     staleTime: Infinity,
   });
 
+/** Yapay zeka spiker anlatımı (yalnızca oynanmış maçta istenir). */
+export const useMatchCommentary = (fixtureId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["commentary", fixtureId],
+    queryFn: () => api.getMatchCommentary({ params: { fixtureId: fixtureId! } }),
+    enabled: !!fixtureId && enabled,
+    staleTime: Infinity,
+  });
+
 /** Davet bağlantısı bilgisi. 404/410 hataları sayfada gösterilir, tekrar denenmez. */
 export const useInvite = (token: string | undefined) =>
   useQuery({
