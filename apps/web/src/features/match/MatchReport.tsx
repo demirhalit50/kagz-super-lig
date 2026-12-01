@@ -38,14 +38,18 @@ export function MatchReport({ match, homeName, awayName }: Props) {
 
       <div className="rounded-lg border border-border bg-surface p-3">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
-          <span className="truncate text-sm font-semibold text-home">{homeName}</span>
+          <span className="line-clamp-2 text-sm leading-tight font-semibold text-home">
+            {homeName}
+          </span>
           <span
             className="font-display text-3xl font-bold tabular-nums"
             aria-label={`Skor ${score?.home ?? 0} – ${score?.away ?? 0}`}
           >
             {score?.home ?? 0} – {score?.away ?? 0}
           </span>
-          <span className="truncate text-sm font-semibold text-away">{awayName}</span>
+          <span className="line-clamp-2 text-sm leading-tight font-semibold text-away">
+            {awayName}
+          </span>
         </div>
         {goals.length > 0 && (
           <ul aria-label="Goller" className="mt-3 grid grid-cols-2 gap-x-3 text-xs">

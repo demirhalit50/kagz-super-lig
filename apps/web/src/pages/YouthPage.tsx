@@ -105,7 +105,7 @@ function PlayerLine({ y }: { y: YouthPlayer }) {
     <span className="flex min-w-0 flex-1 flex-col">
       <Link
         to={`/players/${p.id}`}
-        className="truncate font-medium underline-offset-2 hover:underline"
+        className="block min-h-11 content-center truncate font-medium underline-offset-2 hover:underline"
       >
         {p.firstName} {p.lastName}
       </Link>
