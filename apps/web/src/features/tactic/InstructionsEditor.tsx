@@ -1,6 +1,7 @@
 import type { NextOpponent, PlayerPublic, TeamInstructions } from "@kagz/shared";
 import { cn } from "@/lib/utils";
 import {
+  advancedCount,
   effectiveOptions,
   setInstruction,
   setOption,
@@ -141,21 +142,76 @@ const SCENARIOS: { key: ScenarioKey; title: string; text: string }[] = [
   { key: "winning", title: "Öne geçersek", text: "Biz öndeyken bu talimatlar kullanılır." },
 ];
 
-/** Takım talimatları ve "geride kalırsak / öne geçersek" senaryoları. */
+const MODES = [
+  { advanced: false, label: "Temel" },
+  { advanced: true, label: "Gelişmiş" },
+] as const;
+
+/**
+ * Takım talimatları ve "geride kalırsak / öne geçersek" senaryoları. Temel görünümde ölçekli
+ * talimatlar, senaryolar ve değişiklikler; Gelişmiş görünümde ayrıca ayrıntılı talimatlar ve yakın
+ * markaj. Görünüm yalnızca ekranı değiştirir: gizlenen ayarlar maçta geçerli kalır.
+ */
 export function InstructionsEditor({
   draft,
   players,
   opponent,
+  advanced = true,
+  onAdvancedChange,
   onChange,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
   /** Sıradaki rakip (yakın markaj seçimi için); bilinmiyorsa `undefined`. */
   opponent?: NextOpponent | null;
+  /** Gelişmiş görünüm açık mı (verilmezse açık). */
+  advanced?: boolean;
+  onAdvancedChange?: (advanced: boolean) => void;
   onChange: (next: LineupDraft) => void;
 }) {
+  const hidden = advanced ? 0 : advancedCount(draft);
   return (
     <div className="flex flex-col gap-6">
+      {onAdvancedChange && (
+        <div className="flex flex-col gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Talimat görünümü"
+            className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+          >
+            {MODES.map((m) => (
+              <button
+                key={m.label}
+                type="button"
+                role="radio"
+                aria-checked={advanced === m.advanced}
+                onClick={() => onAdvancedChange(m.advanced)}
+                className={cn(
+                  "min-h-11 rounded-md text-sm font-medium",
+                  advanced === m.advanced
+                    ? "bg-surface-2 text-foreground"
+                    : "text-muted hover:text-foreground",
+                )}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {hidden > 0 && (
+            <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-xs">
+              Gelişmiş görünümde seçtiğin {hidden} ayar maçta geçerli.{" "}
+              <button
+                type="button"
+                onClick={() => onAdvancedChange(true)}
+                className="min-h-11 font-medium text-home underline"
+              >
+                Göster
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
       <section
         aria-labelledby="ins-base"
         className="rounded-lg border border-border bg-surface p-4"
@@ -171,30 +227,32 @@ export function InstructionsEditor({
         />
       </section>
 
-      <section
-        aria-labelledby="ins-options"
-        className="rounded-lg border border-border bg-surface p-4"
-      >
-        <h2 id="ins-options" className="font-semibold">
-          Ayrıntılı talimatlar
-        </h2>
-        <p className="mb-3 text-xs text-muted">
-          Her talimatın güçlü olduğu ve zayıf kaldığı bir rakip var. İlk seçenek talimat vermemek
-          demektir.
-        </p>
-        <div className="flex flex-col gap-3">
-          <TacticOptionsSet
-            prefix="base"
-            values={effectiveOptions(draft.rest.instructions)}
-            onChange={(k, v) => onChange(setOption(draft, k, v))}
-          />
-          <TightMarkingPicker
-            opponent={opponent}
-            value={draft.rest.tightMarking}
-            onChange={(id) => onChange(setTightMarking(draft, id))}
-          />
-        </div>
-      </section>
+      {advanced && (
+        <section
+          aria-labelledby="ins-options"
+          className="rounded-lg border border-border bg-surface p-4"
+        >
+          <h2 id="ins-options" className="font-semibold">
+            Ayrıntılı talimatlar
+          </h2>
+          <p className="mb-3 text-xs text-muted">
+            Her talimatın güçlü olduğu ve zayıf kaldığı bir rakip var. İlk seçenek talimat vermemek
+            demektir.
+          </p>
+          <div className="flex flex-col gap-3">
+            <TacticOptionsSet
+              prefix="base"
+              values={effectiveOptions(draft.rest.instructions)}
+              onChange={(k, v) => onChange(setOption(draft, k, v))}
+            />
+            <TightMarkingPicker
+              opponent={opponent}
+              value={draft.rest.tightMarking}
+              onChange={(id) => onChange(setTightMarking(draft, id))}
+            />
+          </div>
+        </section>
+      )}
 
       {SCENARIOS.map((s) => {
         const values = draft.rest.scenarios?.[s.key];
@@ -241,18 +299,20 @@ export function InstructionsEditor({
                   values={{ ...draft.rest.instructions, ...values }}
                   onChange={(k, v) => onChange(setScenarioInstruction(draft, s.key, k, v))}
                 />
-                <details className="mt-3 rounded-md bg-surface-2 px-3">
-                  <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
-                    Ayrıntılı talimatlar
-                  </summary>
-                  <div className="pb-3">
-                    <TacticOptionsSet
-                      prefix={s.key}
-                      values={effectiveOptions(draft.rest.instructions, values)}
-                      onChange={(k, v) => onChange(setScenarioOption(draft, s.key, k, v))}
-                    />
-                  </div>
-                </details>
+                {advanced && (
+                  <details className="mt-3 rounded-md bg-surface-2 px-3">
+                    <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+                      Ayrıntılı talimatlar
+                    </summary>
+                    <div className="pb-3">
+                      <TacticOptionsSet
+                        prefix={s.key}
+                        values={effectiveOptions(draft.rest.instructions, values)}
+                        onChange={(k, v) => onChange(setScenarioOption(draft, s.key, k, v))}
+                      />
+                    </div>
+                  </details>
+                )}
               </div>
             )}
             <SubstitutionsEditor

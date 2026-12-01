@@ -4,6 +4,7 @@ import { Save, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  advancedCount,
   autoFill,
   changeFormation,
   initialDraft,
@@ -106,6 +107,8 @@ function TacticEditor({
   const [draft, setDraft] = useState(initial);
   const [formError, setFormError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("lineup");
+  // Talimatlarda Temel / Gelişmiş görünüm; kayıtlı gelişmiş ayar varsa Gelişmiş açılır.
+  const [advanced, setAdvanced] = useState(() => advancedCount(initial) > 0);
   const save = useSaveTactic(clubId);
   const status = toStatusMap(useSquadCondition(clubId).data?.players);
   const next = useNextOpponent(clubId);
@@ -204,6 +207,8 @@ function TacticEditor({
             draft={draft}
             players={players}
             opponent={next.data}
+            advanced={advanced}
+            onAdvancedChange={setAdvanced}
             onChange={setDraft}
           />
         )}

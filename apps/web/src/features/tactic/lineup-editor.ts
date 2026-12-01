@@ -396,3 +396,18 @@ export function addSubstitution(draft: LineupDraft, which: ScenarioKey): LineupD
     { outPlayerId: out, inPlayerId: inn, minute: DEFAULT_SUB_MINUTE },
   ]);
 }
+
+/**
+ * Taslakta geçerli olan "gelişmiş" ayar sayısı: varsayılandan farklı ayrıntılı talimatlar, yakın
+ * markaj ve senaryoda asıl taktikten farklı ayrıntılı talimatlar. Temel görünümde uyarı için.
+ */
+export function advancedCount(draft: LineupDraft): number {
+  const keys = Object.keys(DEFAULT_TACTIC_OPTIONS) as OptionKey[];
+  const base = effectiveOptions(draft.rest.instructions);
+  let n = keys.filter((k) => base[k] !== DEFAULT_TACTIC_OPTIONS[k]).length;
+  if (draft.rest.tightMarking) n++;
+  for (const sc of Object.values(draft.rest.scenarios ?? {})) {
+    n += keys.filter((k) => sc?.[k] !== undefined && sc[k] !== base[k]).length;
+  }
+  return n;
+}
