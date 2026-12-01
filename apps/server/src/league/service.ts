@@ -5,7 +5,7 @@ import { and, eq, gt, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubs, facilities, fixtures, players, seasons } from "../db/schema";
-import { leagueSize, pickBotIdentities } from "../domain/bot-clubs";
+import { leagueSize, pickBotIdentities, type BotClubIdentity } from "../domain/bot-clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
 import { matchdayDates } from "../domain/matchdays";
@@ -17,6 +17,19 @@ import { getSetting } from "../settings/service";
 export async function currentSeason(db: Db): Promise<number> {
   const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
   return row?.season ?? 1;
+}
+
+/**
+ * Kulübün lige katılacağı sezon; kulüp zaten ligde oynuyorsa (ya da henüz hiç sezon yoksa)
+ * `undefined`. Sezon sürerken oluşturulan kulüp fikstürü bozmamak için sonraki sezon katılır:
+ * `startSeason` o an var olan bütün kulüpleri alır.
+ */
+export async function joinsSeasonOf(db: Db): Promise<(clubId: string) => number | undefined> {
+  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  if (row?.season == null) return () => undefined;
+  const playing = new Set(await seasonClubIds(db, row.season));
+  const next = row.season + 1;
+  return (clubId) => (playing.has(clubId) ? undefined : next);
 }
 
 /** Sezonun kulüpleri: o sezonun fikstüründe yer alanlar (fikstür yoksa boş). */
@@ -73,6 +86,33 @@ async function clubStrengths(db: Db): Promise<Map<string, number>> {
 }
 
 const mean = (values: readonly number[]) => values.reduce((s, v) => s + v, 0) / values.length;
+
+/**
+ * Bot kulüp: kulüp satırı, hedef güce göre üretilmiş kadro (normal üretici; gizli değerleriyle) ve
+ * başlangıç tesisleri. Sezon başındaki dolgu botları ve adminin oluşturduğu botlar aynı yolu izler.
+ */
+export async function insertBotClub(
+  tx: Db,
+  identity: BotClubIdentity & { stadiumName: string },
+  target: number,
+  generator: { potentialSd: number },
+): Promise<{ id: string; startingElevenAbility: number; playerCount: number }> {
+  const [club] = await tx
+    .insert(clubs)
+    .values({ ...identity, ownerUserId: null, isBot: true })
+    .returning({ id: clubs.id });
+  const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
+  await tx.insert(players).values(squadRows(club!.id, squad));
+  await tx.insert(facilities).values([
+    { clubId: club!.id, type: "stadium" as const, level: 1 },
+    { clubId: club!.id, type: "academy" as const, level: 1 },
+  ]);
+  return {
+    id: club!.id,
+    startingElevenAbility: startingElevenStrength(squad),
+    playerCount: squad.length,
+  };
+}
 
 export interface StartSeasonResult {
   season: number;
@@ -140,21 +180,12 @@ export async function startSeason(
         size - existing.length,
       );
       for (const identity of identities) {
-        const [club] = await tx
-          .insert(clubs)
-          .values({
-            ...identity,
-            stadiumName: `${identity.name.split(" ")[0]} Arena`,
-            ownerUserId: null,
-            isBot: true,
-          })
-          .returning({ id: clubs.id });
-        const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
-        await tx.insert(players).values(squadRows(club!.id, squad));
-        await tx.insert(facilities).values([
-          { clubId: club!.id, type: "stadium" as const, level: 1 },
-          { clubId: club!.id, type: "academy" as const, level: 1 },
-        ]);
+        await insertBotClub(
+          tx,
+          { ...identity, stadiumName: `${identity.name.split(" ")[0]} Arena` },
+          target,
+          generator,
+        );
         botsCreated.push(identity.name);
       }
     }
