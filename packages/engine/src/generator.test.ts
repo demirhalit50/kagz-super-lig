@@ -6,6 +6,7 @@ import {
   generatePlayer,
   generateSquad,
   SQUAD_TEMPLATE,
+  squadOfStrength,
   startingElevenStrength,
 } from "./generator";
 import { autoPickTactic } from "./lineup";
@@ -132,5 +133,19 @@ describe("generateBalancedSquads", () => {
     expect(tactic.lineup).toHaveLength(11);
     expect(new Set(tactic.lineup.map((s) => s.playerId)).size).toBe(11);
     expect(squad![Number(tactic.lineup[0]!.playerId.slice(1))]!.position).toBe("GK");
+  });
+});
+
+describe("squadOfStrength", () => {
+  it("ilk 11 ortalaması her seed'de hedefe en çok 1 MY uzak; aynı seed aynı kadro", () => {
+    let worst = 0;
+    for (let i = 0; i < 300; i++) {
+      const target = 45 + (i % 6) * 5;
+      const squad = squadOfStrength(`strength:${i}`, target);
+      expect(squad).toHaveLength(20);
+      worst = Math.max(worst, Math.abs(startingElevenStrength(squad) - target));
+    }
+    expect(worst).toBeLessThanOrEqual(1);
+    expect(squadOfStrength("strength:same", 58)).toEqual(squadOfStrength("strength:same", 58));
   });
 });

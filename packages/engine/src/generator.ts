@@ -231,26 +231,37 @@ export function startingElevenStrength(
   return sum / tactic.lineup.length;
 }
 
+/** Hedef güce bu kadar yaklaşan kadro yeterlidir; daha uzaktaysa başka bir kadro denenir. */
+const STRENGTH_TOLERANCE = 1;
+const STRENGTH_ATTEMPTS = 5;
+
 /**
  * İlk 11 ortalaması hedef güce (MY) en yakın kadro: üreticinin potansiyel ortalaması ikili aramayla
  * ayarlanır (bot takımlar; GAME_DESIGN › Bot takımlar). Aynı seed her zaman aynı kadroyu verir.
+ * Üretim kesikli olduğu için arama nadiren hedefi ıskalar (~%1 kadro 1 MY'den uzak kalır); o
+ * zaman seed'den türetilen yeni kadrolar denenir ve en yakını seçilir.
  */
 export function squadOfStrength(
   seed: string,
   target: number,
   config: Partial<GeneratorConfig> = {},
 ): GeneratedPlayer[] {
-  let lo = 15;
-  let hi = 110;
   let best: { squad: GeneratedPlayer[]; gap: number } | null = null;
-  for (let i = 0; i < 14; i++) {
-    const mean = (lo + hi) / 2;
-    const squad = generateSquad(new Rng(seed), { ...config, potentialMean: mean });
-    const strength = startingElevenStrength(squad);
-    const gap = Math.abs(strength - target);
-    if (!best || gap < best.gap) best = { squad, gap };
-    if (strength < target) lo = mean;
-    else hi = mean;
+  for (let attempt = 0; attempt < STRENGTH_ATTEMPTS; attempt++) {
+    // İlk deneme seed'in kendisi: toleransın içindeki kadrolar eskisiyle aynı çıkar.
+    const attemptSeed = attempt === 0 ? seed : `${seed}:${attempt}`;
+    let lo = 15;
+    let hi = 110;
+    for (let i = 0; i < 14; i++) {
+      const mean = (lo + hi) / 2;
+      const squad = generateSquad(new Rng(attemptSeed), { ...config, potentialMean: mean });
+      const strength = startingElevenStrength(squad);
+      const gap = Math.abs(strength - target);
+      if (!best || gap < best.gap) best = { squad, gap };
+      if (strength < target) lo = mean;
+      else hi = mean;
+    }
+    if (best!.gap <= STRENGTH_TOLERANCE) break;
   }
   return best!.squad;
 }
