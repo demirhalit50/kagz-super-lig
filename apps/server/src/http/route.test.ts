@@ -1,15 +1,18 @@
 import { contract, type User } from "@kagz/shared";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
+import type { AdminAccess } from "../auth/sessions";
 import { registerErrorHandler } from "./errors";
 import { registerRoute } from "./route";
 
-function makeApp(user: User | null) {
+function makeApp(user: User | null, adminAccess: AdminAccess = "ok") {
   const app = Fastify();
   app.decorateRequest("user", null);
   app.decorateRequest("sessionId", null);
+  app.decorateRequest("adminAccess", null);
   app.addHook("onRequest", async (req) => {
     req.user = user;
+    req.adminAccess = user?.role === "admin" ? adminAccess : null;
   });
   registerErrorHandler(app);
   return app;
@@ -110,5 +113,16 @@ describe("registerRoute", () => {
     expect((await asAdmin.inject({ method: "GET", url: "/api/admin/settings" })).statusCode).toBe(
       200,
     );
+  });
+
+  it("admin uçları: kod doğrulanmamış admin → 403 (kurulum yoksa ayrı kod)", async () => {
+    const handler = async () => [];
+    for (const access of ["totp_required", "totp_setup_required"] as const) {
+      const app = makeApp(admin, access);
+      registerRoute(app, contract.adminListSettings, handler);
+      const res = await app.inject({ method: "GET", url: "/api/admin/settings" });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe(access);
+    }
   });
 });

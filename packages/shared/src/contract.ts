@@ -73,6 +73,7 @@ import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
+import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
 import { MatchVerificationSchema } from "./verification";
 import {
   MoveSquadBodySchema,
@@ -730,6 +731,31 @@ export const contract = {
     params: z.object({ fixtureId: IdSchema }).strict(),
     body: LiveSpeedBodySchema,
     response: LiveStateSchema,
+    access: "user",
+  }),
+
+  // --- Admin iki faktörlü doğrulama (bkz. totp.ts; erişim "user": rol sunucuda denetlenir) ---
+  /** Kurulumu başlatır: gizli anahtar ve QR adresi. 409 `totp_already_enabled`. */
+  adminTotpSetup: endpoint({
+    method: "POST",
+    path: "/auth/totp/setup",
+    response: TotpSetupSchema,
+    access: "user",
+  }),
+  /** Kurulumu ilk kodla tamamlar ve oturumu doğrular. 409 `totp_setup_missing`. */
+  adminTotpEnable: endpoint({
+    method: "POST",
+    path: "/auth/totp/enable",
+    body: TotpCodeBodySchema,
+    response: TotpUserResponseSchema,
+    access: "user",
+  }),
+  /** Admin paneline giriş: kodla oturumu doğrular. 400 `invalid_totp`, 409 `totp_not_enabled`. */
+  adminTotpVerify: endpoint({
+    method: "POST",
+    path: "/auth/totp/verify",
+    body: TotpCodeBodySchema,
+    response: TotpUserResponseSchema,
     access: "user",
   }),
 

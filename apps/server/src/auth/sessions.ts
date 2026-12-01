@@ -1,17 +1,28 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { User } from "@kagz/shared";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "../db/client";
 import { clubs, sessions, users } from "../db/schema";
+import { getSetting } from "../settings/service";
 
 export const SESSION_COOKIE = "kagz_session";
 const SESSION_DAYS = 30;
+
+/**
+ * Oturumun admin uçlarına erişimi (GAME_DESIGN: admin girişi iki faktörlüdür):
+ * - `ok`: açık.
+ * - `totp_required`: kurulum var ama bu oturumda kod girilmemiş ya da süresi dolmuş.
+ * - `totp_setup_required`: kurulum yapılmamış (ve `ADMIN_TOTP_REQUIRED` açık).
+ */
+export type AdminAccess = "ok" | "totp_required" | "totp_setup_required";
 
 declare module "fastify" {
   interface FastifyRequest {
     user: User | null;
     sessionId: string | null;
+    /** Yalnızca admin kullanıcıda dolu. */
+    adminAccess: AdminAccess | null;
   }
 }
 
@@ -51,26 +62,60 @@ export function clearSessionCookie(reply: FastifyReply) {
   reply.clearCookie(SESSION_COOKIE, { path: "/" });
 }
 
-export async function loadUserById(db: Db, userId: string): Promise<User | null> {
-  const rows = await db
+export interface AdminPolicy {
+  /** Adminler iki faktörlü doğrulamayı kurmak zorunda mı (`ADMIN_TOTP_REQUIRED`). */
+  totpRequired: boolean;
+  now: () => Date;
+}
+
+/**
+ * Kullanıcıyı ve (adminse) bu oturumun admin erişimini yükler. `totpVerifiedAt`: oturumda kodun
+ * en son doğrulandığı an; yeni oturumda null.
+ */
+export async function loadSessionUser(
+  db: Db,
+  userId: string,
+  totpVerifiedAt: Date | null,
+  policy: AdminPolicy,
+): Promise<{ user: User; adminAccess: AdminAccess | null } | null> {
+  const [row] = await db
     .select({
       id: users.id,
       email: users.email,
       displayName: users.displayName,
       role: users.role,
       clubId: clubs.id,
+      totpEnabled: sql<boolean>`${users.totpSecret} is not null`,
     })
     .from(users)
     .leftJoin(clubs, eq(clubs.ownerUserId, users.id))
     .where(eq(users.id, userId))
     .limit(1);
-  return rows[0] ?? null;
+  if (!row) return null;
+  const { totpEnabled, ...user } = row;
+  if (user.role !== "admin") return { user, adminAccess: null };
+
+  let adminAccess: AdminAccess;
+  if (!totpEnabled) {
+    adminAccess = policy.totpRequired ? "totp_setup_required" : "ok";
+  } else {
+    const hours = await getSetting(db, "auth.totpSessionHours");
+    const fresh =
+      totpVerifiedAt !== null &&
+      policy.now().getTime() - totpVerifiedAt.getTime() < hours * 3_600_000;
+    adminAccess = fresh ? "ok" : "totp_required";
+  }
+  return {
+    user: { ...user, totp: { enabled: totpEnabled, verified: adminAccess === "ok" } },
+    adminAccess,
+  };
 }
 
-/** Her istekte çerezden oturumu çözüp `req.user`'ı doldurur. */
-export function registerSessionHook(app: FastifyInstance, db: Db) {
+/** Her istekte çerezden oturumu çözüp `req.user` ve `req.adminAccess`'i doldurur. */
+export function registerSessionHook(app: FastifyInstance, db: Db, policy: AdminPolicy) {
   app.decorateRequest("user", null);
   app.decorateRequest("sessionId", null);
+  app.decorateRequest("adminAccess", null);
   app.addHook("onRequest", async (req) => {
     const raw = req.cookies[SESSION_COOKIE];
     if (!raw) return;
@@ -78,13 +123,16 @@ export function registerSessionHook(app: FastifyInstance, db: Db) {
     if (!unsigned.valid || !unsigned.value) return;
     const sessionId = sha256(unsigned.value);
     const rows = await db
-      .select({ userId: sessions.userId })
+      .select({ userId: sessions.userId, totpVerifiedAt: sessions.totpVerifiedAt })
       .from(sessions)
       .where(and(eq(sessions.id, sessionId), gt(sessions.expiresAt, new Date())))
       .limit(1);
     const row = rows[0];
     if (!row) return;
+    const loaded = await loadSessionUser(db, row.userId, row.totpVerifiedAt, policy);
+    if (!loaded) return;
     req.sessionId = sessionId;
-    req.user = await loadUserById(db, row.userId);
+    req.user = loaded.user;
+    req.adminAccess = loaded.adminAccess;
   });
 }

@@ -50,6 +50,13 @@
       "when": 1796136892832,
       "tag": "0006_player_absences",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796141311225,
+      "tag": "0007_admin_totp",
+      "breakpoints": true
     }
   ]
 }

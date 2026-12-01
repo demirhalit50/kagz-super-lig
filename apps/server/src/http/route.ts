@@ -33,8 +33,18 @@ export function registerRoute<E extends Endpoint>(
     handler: async (req, reply) => {
       const user = req.user;
       if (endpoint.access !== "public" && !user) throw unauthorized();
-      if (endpoint.access === "admin" && user?.role !== "admin") {
-        throw forbidden("Bu uç yalnızca adminler içindir");
+      if (endpoint.access === "admin") {
+        if (user?.role !== "admin") throw forbidden("Bu uç yalnızca adminler içindir");
+        // Admin girişi iki faktörlüdür: oturum TOTP ile doğrulanmış olmalı (auth/sessions.ts).
+        if (req.adminAccess !== "ok") {
+          throw req.adminAccess === "totp_setup_required"
+            ? new HttpError(
+                403,
+                "totp_setup_required",
+                "Admin paneli için önce iki faktörlü doğrulamayı kurmalısın",
+              )
+            : new HttpError(403, "totp_required", "Admin paneli için doğrulama kodunu gir");
+        }
       }
 
       const parse = <S extends z.ZodTypeAny>(schema: S, value: unknown, part: string) => {

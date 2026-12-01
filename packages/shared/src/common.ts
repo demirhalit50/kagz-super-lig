@@ -28,6 +28,11 @@ export const UserSchema = z
     displayName: z.string(),
     role: UserRoleSchema,
     clubId: IdSchema.nullable(),
+    /**
+     * Yalnızca adminlerde: iki faktörlü doğrulamanın durumu (bkz. `totp.ts`). `enabled`: kurulum
+     * yapılmış mı; `verified`: bu oturumda admin uçları açık mı.
+     */
+    totp: z.object({ enabled: z.boolean(), verified: z.boolean() }).strict().optional(),
   })
   .strict();
 export type User = z.infer<typeof UserSchema>;

@@ -2,7 +2,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { LoginLimiter } from "./auth/login-limiter";
-import { registerSessionHook } from "./auth/sessions";
+import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
 import type { Db } from "./db/client";
 import { registerErrorHandler } from "./http/errors";
@@ -15,6 +15,7 @@ import { healthRoutes } from "./routes/health";
 import { leagueRoutes } from "./routes/league";
 import { matchRoutes } from "./routes/matches";
 import { playerRoutes } from "./routes/players";
+import { totpRoutes } from "./routes/totp";
 
 export interface AppDeps {
   db: Db;
@@ -23,7 +24,15 @@ export interface AppDeps {
   jobs?: Pick<MatchdayJobs, "enqueueNow">;
   /** Hatalı giriş sınırı (testlerde saat ve sınırlar verilebilir). Yoksa varsayılan. */
   loginLimiter?: LoginLimiter;
+  /** Saat (testlerde ilerletilebilir); yoksa sistem saati. TOTP ve doğrulama süresi kullanır. */
+  now?: () => Date;
 }
+
+/** Admin iki faktör politikası (oturum kancası ve giriş uçları aynısını kullanır). */
+export const adminPolicy = (deps: Pick<AppDeps, "config" | "now">): AdminPolicy => ({
+  totpRequired: deps.config.ADMIN_TOTP_REQUIRED,
+  now: deps.now ?? (() => new Date()),
+});
 
 export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   const app = Fastify({
@@ -36,10 +45,11 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   await app.register(cookie, { secret: deps.config.SESSION_SECRET });
   await app.register(cors, { origin: deps.config.WEB_ORIGIN.split(","), credentials: true });
   registerErrorHandler(app);
-  registerSessionHook(app, deps.db);
+  registerSessionHook(app, deps.db, adminPolicy(deps));
 
   healthRoutes(app, deps);
   authRoutes(app, deps);
+  totpRoutes(app, deps);
   clubRoutes(app, deps);
   playerRoutes(app, deps);
   matchRoutes(app, deps);

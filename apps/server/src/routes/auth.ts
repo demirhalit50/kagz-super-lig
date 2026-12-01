@@ -5,12 +5,12 @@ import {
   clearSessionCookie,
   createSession,
   deleteSession,
-  loadUserById,
+  loadSessionUser,
   setSessionCookie,
 } from "../auth/sessions";
 import { LoginLimiter } from "../auth/login-limiter";
 import { hashPassword, verifyPassword } from "../auth/password";
-import type { AppDeps } from "../app";
+import { adminPolicy, type AppDeps } from "../app";
 import { users } from "../db/schema";
 import { HttpError } from "../http/errors";
 import { registerRoute } from "../http/route";
@@ -18,7 +18,8 @@ import { registerRoute } from "../http/route";
 // Var olmayan kullanıcıda da aynı süreyi harcamak için (kullanıcı adı tahmini zorlaşsın).
 let dummyHash: Promise<string> | null = null;
 
-export function authRoutes(app: FastifyInstance, { db, config, loginLimiter }: AppDeps) {
+export function authRoutes(app: FastifyInstance, deps: AppDeps) {
+  const { db, config, loginLimiter } = deps;
   const limiter = loginLimiter ?? new LoginLimiter();
 
   registerRoute(app, contract.login, async ({ body, req, reply }) => {
@@ -44,12 +45,12 @@ export function authRoutes(app: FastifyInstance, { db, config, loginLimiter }: A
       throw new HttpError(401, "invalid_credentials", "E-posta ya da şifre hatalı");
     }
     limiter.succeed(email);
-    // TODO(Faz 2): Admin rolündeki kullanıcılar için TOTP ikinci adımı.
+    // Admin de şifreyle girer; admin uçları ayrıca TOTP kodu ister (routes/totp.ts).
     const { token, expiresAt } = await createSession(db, row.id);
     setSessionCookie(reply, token, expiresAt, config.NODE_ENV === "production");
-    const user = await loadUserById(db, row.id);
-    if (!user) throw new HttpError(500, "internal", "Kullanıcı yüklenemedi");
-    return { user };
+    const loaded = await loadSessionUser(db, row.id, null, adminPolicy(deps));
+    if (!loaded) throw new HttpError(500, "internal", "Kullanıcı yüklenemedi");
+    return { user: loaded.user };
   });
 
   registerRoute(app, contract.logout, async ({ req, reply }) => {

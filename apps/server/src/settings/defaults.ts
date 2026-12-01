@@ -25,6 +25,11 @@ export const SETTINGS = {
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
   },
+  "auth.totpSessionHours": {
+    schema: z.number().min(0.25).max(720),
+    default: 12,
+    description: "Admin panelinde kod doğrulamasının geçerli kaldığı süre (saat)",
+  },
   "league.matchdayCron": {
     schema: z.string().min(9),
     // GAME_DESIGN örneği: Salı ve Cuma 21:00. Açık soru: haftada 2 mi 3 mü?
