@@ -1,3 +1,4 @@
+import { isAvailable, unavailableText } from "@/features/squad/Availability";
 import { ApiRequestError, FORMATIONS, type PlayerPublic, type Tactic } from "@kagz/shared";
 import { Save, Wand2 } from "lucide-react";
 import { useState } from "react";
@@ -8,6 +9,7 @@ import {
   initialDraft,
   sameAsSaved,
   toTactic,
+  type LineupDraft,
 } from "@/features/tactic/lineup-editor";
 import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
@@ -188,6 +190,7 @@ function TacticEditor({
                 <Wand2 /> Otomatik doldur
               </Button>
             </div>
+            <UnavailableWarning draft={draft} players={players} />
             <LineupEditor draft={draft} players={players} status={status} onChange={setDraft} />
           </div>
         )}
@@ -214,6 +217,29 @@ function TacticEditor({
           <Save /> Kaydet
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** İlk 11'de bir sonraki maçta oynayamayacak oyuncu varsa uyarı (kilitte yeri otomatik dolar). */
+function UnavailableWarning({ draft, players }: { draft: LineupDraft; players: PlayerPublic[] }) {
+  const out = draft.slots
+    .map((id) => players.find((p) => p.id === id))
+    .filter((p): p is PlayerPublic => !!p && !isAvailable(p));
+  if (out.length === 0) return null;
+  return (
+    <div role="status" className="rounded-lg border border-danger/50 bg-danger/10 p-3 text-sm">
+      <p className="font-medium">İlk 11'de bir sonraki maçta oynayamayacak oyuncu var:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {out.map((p) => (
+          <li key={p.id}>
+            {p.firstName} {p.lastName} ({unavailableText(p)})
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-muted">
+        Değiştirmezsen taktik kilitlenince yerine otomatik olarak başka bir oyuncu konur.
+      </p>
     </div>
   );
 }

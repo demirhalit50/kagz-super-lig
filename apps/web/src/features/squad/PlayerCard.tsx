@@ -1,3 +1,4 @@
+import { AvailabilityTags } from "@/features/squad/Availability";
 import { NickTag } from "@/features/trolls/effects";
 import {
   PERSONALITY_LABELS,
@@ -63,6 +64,7 @@ export function PlayerCard({
           </span>
         </div>
         {note && <p className="mt-0.5 truncate text-xs text-home">{note}</p>}
+        <AvailabilityTags player={player} className="mt-1" />
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           {status && <PlayerStatus status={status} />}
           <span>{player.age} yaş</span>

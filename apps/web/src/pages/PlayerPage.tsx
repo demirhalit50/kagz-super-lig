@@ -1,3 +1,4 @@
+import { AvailabilityTags } from "@/features/squad/Availability";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
 import { Link, useParams } from "react-router-dom";
@@ -61,6 +62,7 @@ export function PlayerPage() {
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+            <AvailabilityTags player={player} />
             {club ? (
               <Link
                 to={`/clubs/${club.id}`}
