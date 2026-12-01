@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
+import { DivisionSchema } from "./divisions";
 
 /** Saha ölçüleri desimetre cinsinden (105 m × 68 m). Ev sahibi x = PITCH_LENGTH yönüne hücum eder. */
 export const PITCH_LENGTH = 1050;
@@ -162,7 +163,8 @@ export const FixtureStatusSchema = z.enum(FIXTURE_STATUSES);
 export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
 
 /** Maçın ait olduğu yarışma (GAME_DESIGN › Lig kupası). */
-export const COMPETITIONS = ["league", "cup"] as const;
+/** `playoff`: iki lig varken Süper Lig – 1. Lig play-off maçı (bkz. `divisions.ts`). */
+export const COMPETITIONS = ["league", "cup", "playoff"] as const;
 export const CompetitionSchema = z.enum(COMPETITIONS);
 export type Competition = z.infer<typeof CompetitionSchema>;
 
@@ -188,6 +190,8 @@ export const FixtureSchema = z
      * Faz 7'de eklendi, isteğe bağlı (geriye uyumlu).
      */
     competition: CompetitionSchema.optional(),
+    /** İki lig oynanan sezonda lig maçının ligi; tek ligde ve kupada alan yok. */
+    division: DivisionSchema.optional(),
   })
   .strict();
 export type Fixture = z.infer<typeof FixtureSchema>;

@@ -41,6 +41,7 @@ import {
   useYouthSquad,
 } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
+import { DivisionBadge } from "@/features/league/Divisions";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -143,7 +144,10 @@ export function ClubPage() {
           <div className="mb-4 flex items-center gap-3">
             <ClubBadge club={club.data.club} size="lg" />
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>
+                <DivisionBadge club={club.data.club} />
+              </div>
               <p className="text-sm text-muted">
                 {club.data.club.ownerName ?? "Bot kulüp"} · Ort. MY{" "}
                 {Math.round(

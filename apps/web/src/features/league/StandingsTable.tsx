@@ -1,7 +1,14 @@
-import type { Club, FormResult, StandingRow } from "@kagz/shared";
+import {
+  DIVISION_ZONE_LABELS,
+  type Club,
+  type DivisionZone,
+  type FormResult,
+  type StandingRow,
+} from "@kagz/shared";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { cn } from "@/lib/utils";
+import { ZONE_BAR } from "./Divisions";
 
 const FORM_LABEL: Record<FormResult, string> = { W: "G", D: "B", L: "M" };
 const FORM_TEXT: Record<FormResult, string> = { W: "galibiyet", D: "beraberlik", L: "mağlubiyet" };
@@ -19,11 +26,19 @@ export function StandingsTable({
   rows,
   clubs,
   ownClubId,
+  zoneOf,
 }: {
   rows: StandingRow[];
   clubs: Map<string, Club>;
   ownClubId?: string | null;
+  /** İki lig varken sıranın bölgesi (çıkar / play-off / düşer). */
+  zoneOf?: (position: number) => DivisionZone | null;
 }) {
+  const zones = zoneOf
+    ? (["promotion", "playoff", "relegation"] as const).filter((z) =>
+        rows.some((r) => zoneOf(r.position) === z),
+      )
+    : [];
   const wide = "hidden md:table-cell";
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -66,13 +81,23 @@ export function StandingsTable({
           {rows.map((r) => {
             const club = clubs.get(r.clubId);
             const own = r.clubId === ownClubId;
+            const zone = zoneOf?.(r.position) ?? null;
             return (
               <tr
                 key={r.clubId}
                 className={cn("border-b border-border/50 last:border-0", own && "bg-home/10")}
                 aria-current={own ? "true" : undefined}
               >
-                <td className="py-1 text-center text-muted">{r.position}</td>
+                <td className="relative py-1 text-center text-muted">
+                  {zone && (
+                    <span
+                      aria-hidden="true"
+                      className={cn("absolute inset-y-1 left-0 w-1 rounded-r", ZONE_BAR[zone])}
+                    />
+                  )}
+                  {r.position}
+                  {zone && <span className="sr-only">, {DIVISION_ZONE_LABELS[zone]}</span>}
+                </td>
                 <td className="max-w-0 py-1">
                   <Link to={`/clubs/${r.clubId}`} className="flex min-h-11 items-center gap-2 pr-1">
                     {club && <ClubBadge club={club} size="sm" />}
@@ -113,6 +138,16 @@ export function StandingsTable({
           })}
         </tbody>
       </table>
+      {zones.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 text-xs">
+          {zones.map((z) => (
+            <li key={z} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={cn("h-3 w-1 rounded", ZONE_BAR[z])} />
+              {DIVISION_ZONE_LABELS[z]}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="border-t border-border px-3 py-2 text-xs text-muted">
         O: oynanan · AV: averaj · P: puan. Eşitlikte averaj, atılan gol, ikili maçlar.
       </p>

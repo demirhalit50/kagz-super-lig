@@ -77,6 +77,7 @@ import {
 } from "./goal-of-week";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
+import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
 import { SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
 import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
@@ -486,6 +487,8 @@ export const contract = {
         season: z.coerce.number().int().min(1).optional(),
         round: z.coerce.number().int().min(1).optional(),
         clubId: IdSchema.optional(),
+        /** İki lig varken yalnızca o ligin maçları. */
+        division: DivisionSchema.optional(),
       })
       .strict(),
     response: z.array(FixtureSchema),
@@ -711,8 +714,22 @@ export const contract = {
   getStandings: endpoint({
     method: "GET",
     path: "/standings",
-    query: z.object({ season: z.coerce.number().int().min(1).optional() }).strict(),
+    query: z
+      .object({
+        season: z.coerce.number().int().min(1).optional(),
+        /** İki lig varken o ligin tablosu; verilmezse Süper Lig (tek ligde tek tablo). */
+        division: DivisionSchema.optional(),
+      })
+      .strict(),
     response: StandingsSchema,
+    access: "public",
+  }),
+  /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */
+  getLeagueStructure: endpoint({
+    method: "GET",
+    path: "/league/structure",
+    query: z.object({ season: z.coerce.number().int().min(1).optional() }).strict(),
+    response: LeagueStructureSchema,
     access: "public",
   }),
   getMatch: endpoint({
@@ -834,7 +851,14 @@ export const contract = {
     response: z.object({ jobId: z.string() }).strict(),
     access: "admin",
   }),
-  /** Yeni sezon ve fikstürü. 409 `season_in_progress`. */
+  /** Yeni sezon formu için lig dağılımı önerisi (bkz. `SeasonPlanSchema`). */
+  adminGetSeasonPlan: endpoint({
+    method: "GET",
+    path: "/admin/season-plan",
+    response: SeasonPlanSchema,
+    access: "admin",
+  }),
+  /** Yeni sezon ve fikstürü. 409 `season_in_progress`, 400 `invalid_divisions`. */
   adminStartSeason: endpoint({
     method: "POST",
     path: "/admin/seasons",

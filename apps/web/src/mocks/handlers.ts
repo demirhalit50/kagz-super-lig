@@ -14,6 +14,8 @@ import {
   type CosmeticRules,
   type TrollRules,
   type LiveBetRules,
+  divisionMapProblem,
+  type DivisionRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
@@ -70,6 +72,16 @@ import {
   resetTrolls,
   trollShop,
 } from "./trolls";
+import {
+  divisionStandings,
+  leagueStructure,
+  nextSeasonClubIds,
+  resetDivisions,
+  seasonPlan,
+  setMockDivisions,
+  tagFixture,
+  withDivision,
+} from "./divisions";
 import { listLiveBets, liveBoard, placeLiveBet, resetLiveBetting } from "./live-betting";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
@@ -134,6 +146,13 @@ function defaultSettings(): Setting[] {
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
     d("league.maxClubs", 25, "Ligde en fazla kulüp (bot dahil)"),
+    d("league.relegationSpots", 2, "İki lig varken doğrudan düşen / çıkan takım sayısı"),
+    d("league.playoff", true, "İki lig varken Süper Lig – 1. Lig play-off maçı oynanır mı"),
+    d(
+      "league.firstDivisionIncomeFactor",
+      0.6,
+      "1. Lig'de maç, yayın ve sıralama gelirinin Süper Lig'e oranı",
+    ),
     d("goalOfWeek.candidates", 5, "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)"),
     d("awards.votingDays", 3, "Sezon sonu ödül oylaması kaç gün açık (son lig maçından sonra)"),
     d("awards.candidates", 5, "Sezon sonu ödüllerinde aday sayısı (Puskás hariç)"),
@@ -202,6 +221,11 @@ function defaultSettings(): Setting[] {
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const divisionRules = (): DivisionRules => ({
+  directSpots: numSetting("league.relegationSpots"),
+  playoff: settings.find((x) => x.key === "league.playoff")?.value === true,
+  firstIncomeFactor: numSetting("league.firstDivisionIncomeFactor"),
+});
 const bettingRules = (): BettingRules => ({
   winReward: numSetting("betting.winReward"),
   drawReward: numSetting("betting.drawReward"),
@@ -490,6 +514,7 @@ export function resetMockSession() {
   resetBetting();
   resetCosmetics();
   resetTrolls();
+  resetDivisions();
   resetLiveBetting();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
@@ -642,10 +667,11 @@ export const handlers = [
     return { user };
   }),
 
-  handle(contract.listClubs, () => clubs),
+  handle(contract.listClubs, () => clubs.map(withDivision)),
   handle(contract.getClub, ({ params }) => {
-    const club = clubs.find((c) => c.id === params.clubId);
-    if (!club) return error(404, "not_found", "Kulüp bulunamadı");
+    const found = clubs.find((c) => c.id === params.clubId);
+    if (!found) return error(404, "not_found", "Kulüp bulunamadı");
+    const club = withDivision(found);
     return { club, players: playersByClub.get(club.id) ?? [] };
   }),
   handle(contract.getPlayer, ({ params }) => {
@@ -1061,16 +1087,26 @@ export const handlers = [
   handle(contract.listFixtures, ({ url }) => {
     const round = url.searchParams.get("round");
     const clubId = url.searchParams.get("clubId");
-    return fixturesWithScores().filter(
-      (f) =>
-        (!round || f.round === Number(round)) &&
-        (!clubId || f.homeClubId === clubId || f.awayClubId === clubId),
-    );
+    const division = url.searchParams.get("division");
+    return fixturesWithScores()
+      .map(tagFixture)
+      .filter(
+        (f) =>
+          (!division || f.division === division) &&
+          (!round || f.round === Number(round)) &&
+          (!clubId || f.homeClubId === clubId || f.awayClubId === clubId),
+      );
   }),
-  handle(contract.getStandings, () => ({
-    season: fixtures[0]?.season ?? 1,
-    rows: computeStandings(leagueClubIds(), fixturesWithScores()),
-  })),
+  handle(contract.getStandings, ({ url }) => {
+    const d = url.searchParams.get("division");
+    return divisionStandings(d === "super" || d === "first" ? d : undefined);
+  }),
+  handle(contract.getLeagueStructure, () => leagueStructure(divisionRules())),
+  handle(contract.adminGetSeasonPlan, () =>
+    session.user()?.role === "admin"
+      ? seasonPlan(divisionRules())
+      : error(403, "forbidden", "Yetkin yok"),
+  ),
   handle(contract.getCup, () => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
     return cup(cupRules());
@@ -1163,10 +1199,14 @@ export const handlers = [
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const parsed = contract.adminStartSeason.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçerli bir tarih seç");
+    const divs = parsed.data.divisions;
+    const problem = divs ? divisionMapProblem(divs, nextSeasonClubIds()) : null;
+    if (problem) return error(400, "invalid_divisions", problem);
     // Mock'ta sezon hep sürüyor; yeni sezon yalnızca tüm maçlar oynanınca açılır.
     if (fixtures.some((f) => f.status !== "played")) {
       return error(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
     }
+    setMockDivisions(divs ?? null);
     return { season: (fixtures[0]?.season ?? 0) + 1, fixtureCount: fixtures.length };
   }),
   handle(contract.adminPostponeFixture, ({ params, body }) => {

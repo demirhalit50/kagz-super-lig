@@ -58,7 +58,14 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki m
 4. **İkinci yarı (11 hafta):** Maçlar, haftalık gelişim.
 5. **Sezon sonu:** Ödüller, yaşlanma ve emeklilik, sözleşme bitişleri, tesis yatırımlarının tamamlanması.
 
-Lig 20–25 kullanıcıya çıkarsa iki lig ve düşme-çıkma eklenir. 12 kişi için tek lig yeterli. Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak: zayıf takımların sürpriz yapma şansı burada daha yüksek.
+**İki lig ve düşme-çıkma (Halit kararı, 2026-12-01):** Varsayılan tek lig. İkinci lig isteğe bağlıdır: admin yeni sezonu başlatırken "İki lig" seçer ve her kulübü Süper Lig ya da 1. Lig'e atar (her işlem işlem kaydına düşer). Lig büyüklüğü sabit değildir; her lig kendisine atanan kulüplerle çift devreli oynar, her ligde en az 2 kulüp olur.
+
+- **Sezon sonu:** Süper Lig'in son 2 takımı düşer, 1. Lig'in ilk 2 takımı çıkar (`league.relegationSpots`). Ayrıca Süper Lig'in sondan 3.'sü ile 1. Lig'in 3.'sü tek maçlık play-off oynar (`league.playoff`): tarafsız saha, berabere biterse uzatma ve penaltı (kupadaki gibi); kazanan gelecek sezon Süper Lig'de oynar. Lig küçükse düşen sayısı küçük ligin yarısına kısılır, play-off'a yer kalmazsa oynanmaz.
+- **Öneri:** Admin formu önceden doldurulur: iki lig oynandıysa düşme-çıkma ve play-off sonucu, tek lig oynandıysa puan tablosunun üst yarısı Süper Lig'e. Lige yeni giren kulüpler 1. Lig'e önerilir. Admin öneriyi değiştirebilir.
+- **Ekonomi:** 1. Lig'de maç geliri, yayın geliri ve sezon sonu sıralama ödülü Süper Lig'in %60'ıdır (`league.firstDivisionIncomeFactor`).
+- **Ortak olanlar:** Lig kupası, sezon ödülleri ve iddia iki lige ortaktır. Kupada "ligde daha altta" sırası için 1. Lig takımları Süper Lig'in altında sayılır (genel sıra: Süper Lig sırası, sonra 1. Lig sırası).
+
+Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak: zayıf takımların sürpriz yapma şansı burada daha yüksek.
 
 **Lig kupası (Halit kararı, 2026-12-01):**
 

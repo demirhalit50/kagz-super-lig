@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ClubSchema } from "./club";
 import { IsoDateTimeSchema } from "./common";
+import { DivisionMapSchema } from "./divisions";
 import { PlayerPublicSchema } from "./player";
 
 /**
@@ -15,7 +16,16 @@ export const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-D
  * Yeni sezon: çift devreli fikstür `startsOn` gününden itibaren `league.matchdayCron` saatlerine
  * yerleştirilir. Devam eden (oynanmamış maçı olan) sezon varken 409 `season_in_progress`.
  */
-export const StartSeasonBodySchema = z.object({ startsOn: DateOnlySchema }).strict();
+export const StartSeasonBodySchema = z
+  .object({
+    startsOn: DateOnlySchema,
+    /**
+     * İsteğe bağlı: iki lig. Her kulüp bir lige atanır (shared `divisionMapProblem`); yoksa tek
+     * lig. Geçersizse 400 `invalid_divisions`.
+     */
+    divisions: DivisionMapSchema.optional(),
+  })
+  .strict();
 export const StartSeasonResponseSchema = z
   .object({ season: z.number().int().min(1), fixtureCount: z.number().int().min(0) })
   .strict();

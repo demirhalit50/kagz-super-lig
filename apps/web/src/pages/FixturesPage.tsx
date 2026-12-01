@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { CupView } from "@/features/cup/CupView";
+import { DivisionTabs, PlayoffCard, useDivisionChoice, zoneFor } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
 import { useClubs, useFixtures, useMe, useStandings } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
@@ -54,7 +55,8 @@ export function FixturesPage() {
 }
 
 function StandingsView() {
-  const standings = useStandings();
+  const { two, division, setDivision, structure } = useDivisionChoice();
+  const standings = useStandings(division);
   const clubs = useClubs();
   const me = useMe();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
@@ -63,37 +65,49 @@ function StandingsView() {
   if (standings.error) return <ErrorBox error={standings.error} />;
   if (!standings.data) return null;
   return (
-    <StandingsTable
-      rows={standings.data.rows}
-      clubs={byId}
-      ownClubId={me.data?.user?.clubId ?? null}
-    />
+    <>
+      {two && division && <DivisionTabs division={division} onChange={setDivision} />}
+      {two && structure && <PlayoffCard structure={structure} clubs={byId} />}
+      <StandingsTable
+        rows={standings.data.rows}
+        clubs={byId}
+        ownClubId={me.data?.user?.clubId ?? null}
+        zoneOf={zoneFor(structure, division)}
+      />
+    </>
   );
 }
 
 function FixturesView() {
+  const { two, division, setDivision } = useDivisionChoice();
   const fixtures = useFixtures();
   const clubs = useClubs();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
+  // İki lig varken yalnızca seçili ligin maçları.
+  const list = useMemo(
+    () => (fixtures.data ?? []).filter((f) => !two || f.division === division),
+    [fixtures.data, two, division],
+  );
   const rounds = useMemo(
-    () => [...new Set((fixtures.data ?? []).map((f) => f.round))].sort((a, b) => a - b),
-    [fixtures.data],
+    () => [...new Set(list.map((f) => f.round))].sort((a, b) => a - b),
+    [list],
   );
   const [round, setRound] = useState<number | null>(null);
 
   // Varsayılan: oynanmamış ilk hafta.
   useEffect(() => {
-    if (round === null && fixtures.data?.length) {
-      setRound(fixtures.data.find((f) => f.status !== "played")?.round ?? rounds.at(-1) ?? 1);
+    if (round === null && list.length) {
+      setRound(list.find((f) => f.status !== "played")?.round ?? rounds.at(-1) ?? 1);
     }
-  }, [fixtures.data, round, rounds]);
+  }, [list, round, rounds]);
 
-  const inRound = (fixtures.data ?? []).filter((f) => f.round === round);
+  const inRound = list.filter((f) => f.round === round);
 
   if (fixtures.error) return <ErrorBox error={fixtures.error} />;
   if (fixtures.isLoading) return <LoadingList />;
   return (
     <>
+      {two && division && <DivisionTabs division={division} onChange={setDivision} />}
       <div
         className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 pb-1"
         role="tablist"
