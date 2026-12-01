@@ -6,6 +6,8 @@ const MESSAGES: Record<string, string> = {
   fixture_not_played: "Yalnızca oynanmış maç yeniden oynatılır.",
   invalid_value: "Bu değer bu ayar için geçersiz.",
   forbidden: "Bu işlem için yönetici olmalısın.",
+  totp_required: "Admin işlemleri için doğrulama kodu gerekiyor. Admin sayfasında kodu gir.",
+  totp_setup_required: "Önce Admin sayfasında iki faktörlü doğrulamayı kur.",
   no_changes: "Hiçbir alan değişmedi.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   league_full: "Lig dolu: kulüp sınırına ulaşıldı (Ayarlar › league.maxClubs).",
