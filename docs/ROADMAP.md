@@ -155,6 +155,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [B] Potansiyel aralığı hesabı (gerçek değeri içerir, ortalanmaz; genişlik hocanın oyuncu tanımasına bağlı)
 - [x] [F] Antrenman odağı ekranı
 - [x] [F] Oyuncu profili (sezonluk MY grafiği, potansiyel aralığı, kişilik)
+- [ ] [B][F] Ek taktik seçenekleri, paket 1 (Hamıbıra kararı, 2026-12-01; GAME_DESIGN › Ek taktik seçenekleri): top kaybedince, son bölge, rakip analizi
+  - [ ] [S] Sözleşme: `TacticOptions`'a yeni alanlar (isteğe bağlı, nötr varsayılan) ve rakip analizi ucu
+  - [ ] [B] Motorda etkiler ve bedel ölçümü; rakip analizi ucu (rakibin son maçlardaki dizilim ve eğilimleri, maçtan sonra açıklanan girdilerden)
+  - [ ] [F] Taktik ekranında yeni seçenekler ve rakip analizi kartı
 
 **Bitti sayılır:** Arkadaşlarla ilk test sezonu başlayabilir.
 
@@ -242,6 +246,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - Canlı iddia (düşük oranlar; 3 pazar, tekli, 80. dakikada kapanır)
     - [x] [F] İddia sayfasında "Canlı" sekmesi, canlı maç ekranında düğme ve pencere, mock
     - [ ] [B] Uçlar, canlı oran hesabı, bahis sonrası ödeme
+- [ ] [B][F] Ek taktik seçenekleri, paket 2 (ilk test sezonundan sonra): korner ve serbest vuruş planları, vurucular ve kaptan, yeni senaryolar, senaryoda formasyon değişikliği, yeni formasyonlar
+- [ ] [B][F] Ek taktik seçenekleri, paket 3: oyuncuya özel talimatlar ve kalan seçenekler (GAME_DESIGN tablosu)
 - [ ] [B][F] İki lig ve düşme-çıkma (isteğe bağlı ikinci lig; Halit kararı 2026-12-01)
   - [x] [F] Fikstür ve puan tablosunda lig sekmeleri (yalnızca iki lig varken), çıkış/play-off/düşme bölgeleri, play-off kartı, kulüp sayfasında lig rozeti, admin yeni sezon formunda lig dağılımı; sözleşme (`divisions.ts`) ve mock
   - [ ] [B] Sunucu: lige göre fikstür ve tablo, play-off maçı, sezon planı, dağılım doğrulaması, 1. Lig gelir oranı, kupada genel sıra
@@ -347,3 +353,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 2) @F: Canlı yayın sunucuda hazır (sözleşme değişmedi). Mock'tan farkları: maç saatinden ~1 dakika önce `live` olur ve akış açılır, o sırada `phase: "waiting"` (hız işlemi 409 `match_not_live`); rakip gerçek menajerse isteğe kendisi yanıt verir (mock'taki 3 saniyelik bot yok), rakip bot kulüpse istek hemen 2x olur ve `speedRequest` hiç oluşmaz; `connected` bot tarafında hep `true`; akış giriş ister (401), canlı olmayan maçta 409 `match_not_live`, bilinmeyen maçta 404 (EventSource HTTP hatasında yeniden bağlanmaz: akış yalnızca fikstür `live` iken açılmalı); geç bağlanana birikmiş `frames` 1200'lük parçalarla gelir; 15 saniyede bir `: ping` yorum satırı gider. `getSquadCondition` / `getNextOpponent` canlı maçı atlayıp bir sonraki maçı gösterir.
 - (Faz 3) TODO(design): Haftalık gelişimin sayıları. GAME_DESIGN yaş tabanını yalnızca "yüksek / orta / düşük" diye veriyor; geçici `settings`: `development.ageBase` 0,85 (16–20) / 0,5 (21–24) / 0,25 (25–28), süre eşiği `development.minutes.regularShare` 0,5 (son 4 maçtaki dakikaların yarısı = düzenli), kişilik çarpanları hırslı 1,08 / profesyonel 1,04 / medya düşkünü 0,97 / tembel 0,90, sapma ±0,03 MY/hafta, yan özellik payı 0,5. Ölçüm (60 oyuncu ortalaması, 17 yaşında MY 50, PO 85, sezonda 22 hafta, düzenli oynuyor): GK 1,0 → 21 yaşında 71, 25'te 76, 29'da 78 (PO'nun %92'si); GK 0,6 → 64 / 70 / 72; GK 1,4 → 75 / 80 / 82; hiç oynamayan (GK 1,0) 29'da 70. PO 65 → 57 / 61 / 62. Üreticinin başlangıç eğrisi (yaşla doğrusal) formülün eğrisinden (önce hızlı, sonra yavaş) farklı: formülle yetişen gençler 21–25 yaşta üretilmiş yaşıtlarından biraz güçlü olur; maç motoru rakibe göreli çalıştığı için gol dengesi etkilenmez. Hamıbıra'ya soruldu.
 - (Faz 3) @F: Antrenman odağı uçları sunucuda hazır (`getTraining` / `saveTraining`, sözleşme değişmedi). Haftalık gelişim her tur bitince hesaplanıyor; oyuncu profilindeki sezonluk grafik için sezon sonu kaydı `player_history`'de birikiyor (içinde bulunulan sezonun son noktası güncel MY). PAF odağı uçları (`getYouthTraining` / `saveYouthTraining`) Faz 5'te.
+- (Faz 3 / Faz 8) Karar (Hamıbıra, 2026-12-01): ayrıntılı talimatların (Halit'in 7 talimatı, #76) üstüne 25 ek taktik seçeneği kabul edildi; liste ve bedeller GAME_DESIGN › Ek taktik seçenekleri'nde, üç paket. Paket 1 (top kaybedince, son bölge, rakip analizi) Faz 3'ün sonunda, paket 2 ve 3 Faz 8'de. @F: seçenek sayısı artınca taktik ekranı "Temel" / "Gelişmiş" diye ikiye ayrılabilir (Hamıbıra önerisi; ekran Halit'in alanı, düzeni o belirler). Sözleşme değişiklikleri geriye uyumlu olacak (isteğe bağlı alan, nötr varsayılan).
