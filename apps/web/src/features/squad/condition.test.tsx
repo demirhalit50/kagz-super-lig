@@ -1,0 +1,84 @@
+import { NextOpponentSchema, SquadConditionSchema } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
+import { MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+import { TacticPage } from "@/pages/TacticPage";
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+});
+
+const ownId = mockUser.clubId!;
+
+describe("oyuncu durumu uçları (mock)", () => {
+  it("form ve kondisyon yalnızca sahibine; her oyuncu için bir kayıt", async () => {
+    const c = await api.getSquadCondition({ params: { clubId: ownId } });
+    expect(SquadConditionSchema.safeParse(c).success).toBe(true);
+    expect(c.players.map((p) => p.playerId).sort()).toEqual(
+      playersByClub
+        .get(ownId)!
+        .map((p) => p.id)
+        .sort(),
+    );
+    expect(c.fixtureId).not.toBeNull();
+    // Aynı maç için form değişmez.
+    expect(await api.getSquadCondition({ params: { clubId: ownId } })).toEqual(c);
+    await expect(api.getSquadCondition({ params: { clubId: "club-2" } })).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("sıradaki rakip: kendi kulübü değil, 11 kişilik dizilim; roller yok", async () => {
+    const next = await api.getNextOpponent({ params: { clubId: ownId } });
+    expect(NextOpponentSchema.safeParse(next).success).toBe(true);
+    expect(next!.opponentClubId).not.toBe(ownId);
+    expect([next!.fixture.homeClubId, next!.fixture.awayClubId]).toContain(ownId);
+    expect(next!.lineup!.starters).toHaveLength(11);
+    expect(JSON.stringify(next)).not.toMatch(/"role"|instructions/);
+    await expect(api.getNextOpponent({ params: { clubId: "club-2" } })).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+});
+
+describe("taktik ekranında durum ve rakip", () => {
+  it("rakip kartı açılır; listelerde form ve kondisyon görünür", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <TacticPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const card = await screen.findByRole("region", { name: "Sıradaki rakip" });
+    fireEvent.click(within(card).getByText(/hafta/));
+    expect(within(card).getByRole("list", { name: "Rakibin ilk 11'i" }).children).toHaveLength(11);
+
+    const reserves = await screen.findByRole("region", { name: "Kadro dışı" });
+    expect((await within(reserves).findAllByLabelText(/^Form: /)).length).toBeGreaterThan(0);
+    expect(within(reserves).getAllByLabelText(/^Kondisyon %/).length).toBeGreaterThan(0);
+  });
+});

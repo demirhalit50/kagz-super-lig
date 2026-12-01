@@ -1,6 +1,14 @@
-import { FORMATION_LAYOUTS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
+import {
+  CONDITION_WARNING_BELOW,
+  FORMATION_LAYOUTS,
+  formLabel,
+  POSITION_LABELS,
+  type PlayerCondition,
+  type PlayerPublic,
+} from "@kagz/shared";
 import { useState, type DragEvent, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ConditionMeter, FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
 import {
   BENCH_SIZE,
@@ -21,10 +29,13 @@ const DRAG_TYPE = "application/x-kagz-spot";
 export function LineupEditor({
   draft,
   players,
+  status,
   onChange,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
+  /** Günün formu ve kondisyon; verilirse sahada ve listelerde gösterilir. */
+  status?: StatusMap;
   onChange: (next: LineupDraft) => void;
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
@@ -90,6 +101,7 @@ export function LineupEditor({
           const p = id ? byId.get(id) : undefined;
           const spot: Spot = { kind: "slot", index: i };
           const off = p && isOutOfPosition(p.position, slot.position);
+          const st = p ? status?.[p.id] : undefined;
           return (
             <button
               key={i}
@@ -97,7 +109,7 @@ export function LineupEditor({
               {...dnd(spot)}
               onClick={() => pick(spot)}
               aria-pressed={isSel(spot)}
-              aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}`}
+              aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
               className="absolute flex w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
               style={{
                 left: `${Math.min(92, Math.max(8, slot.y * 100))}%`,
@@ -117,8 +129,14 @@ export function LineupEditor({
                 {p ? (p.shirtNumber ?? "–") : POSITION_LABELS[slot.position]}
               </span>
               <span className="max-w-full truncate rounded bg-black/50 px-1 text-[11px] leading-4 text-white">
+                {st && st.form !== 0 && <FormMark form={st.form} className="mr-0.5 text-[10px]" />}
                 {p ? p.lastName : POSITION_LABELS[slot.position]}
               </span>
+              {st && st.condition < CONDITION_WARNING_BELOW && (
+                <span className="rounded bg-warning px-1 text-[10px] leading-4 font-semibold text-black tabular-nums">
+                  %{st.condition}
+                </span>
+              )}
             </button>
           );
         })}
@@ -143,6 +161,7 @@ export function LineupEditor({
                 {p ? (
                   <PlayerRow
                     player={p}
+                    status={status?.[p.id]}
                     selected={isSel(spot)}
                     onClick={() => pick(spot)}
                     dnd={dnd(spot)}
@@ -186,6 +205,7 @@ export function LineupEditor({
                 <li key={p.id}>
                   <PlayerRow
                     player={p}
+                    status={status?.[p.id]}
                     selected={isSel(spot)}
                     onClick={() => pick(spot)}
                     dnd={dnd(spot)}
@@ -209,11 +229,13 @@ interface Dnd {
 
 function PlayerRow({
   player,
+  status,
   selected,
   onClick,
   dnd,
 }: {
   player: PlayerPublic;
+  status?: PlayerCondition;
   selected: boolean;
   onClick: () => void;
   dnd: Dnd;
@@ -235,6 +257,10 @@ function PlayerRow({
       <span className="min-w-0 flex-1 truncate">
         {player.firstName} {player.lastName}
       </span>
+      {status && <FormMark form={status.form} />}
+      {status && (
+        <ConditionMeter value={status.condition} className="hidden min-[400px]:inline-flex" />
+      )}
       <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
       <span className="w-7 text-right font-display font-bold tabular-nums">
         {player.currentAbility}

@@ -10,6 +10,7 @@ import {
 import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { ClubDetailSchema, ClubSchema } from "./club";
+import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
   ClubCoachSchema,
   CoachAuctionStateSchema,
@@ -198,6 +199,25 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: SaveTrainingBodySchema,
     response: ClubTrainingSchema,
+    access: "user",
+  }),
+  /** Günün formu ve maça giriş kondisyonu (A takım). Yalnızca kulübün sahibi; aksi 403. */
+  getSquadCondition: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/condition",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: SquadConditionSchema,
+    access: "user",
+  }),
+  /**
+   * Sıradaki maç ve rakibin dizilimi (formasyon + ilk 11; roller ve talimatlar gizli). Yalnızca
+   * kulübün sahibi; aksi 403. Sezonda maç kalmadıysa `null`.
+   */
+  getNextOpponent: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/next-opponent",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: NextOpponentSchema.nullable(),
     access: "user",
   }),
 
