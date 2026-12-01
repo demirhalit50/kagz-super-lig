@@ -7,7 +7,7 @@ import {
   type MatchDetail,
   type Tactic,
 } from "@kagz/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -190,8 +190,9 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
   it("bir maçtaki hata diğerlerini durdurmaz; sorun düzelince maç oynanır", async () => {
     const ok = await addFixture(db, A.id, B.id, -5);
     const broken = await addFixture(db, C.id, D.id, -5);
-    // C'nin A takımında 11 oyuncu kalmaz.
-    await db.update(players).set({ squad: "paf" }).where(eq(players.clubId, C.id));
+    // C'nin oyuncusu kalmaz (PAF dahil): 11 kişi çıkaramaz.
+    const squad = [...C.first, C.paf];
+    await db.update(players).set({ clubId: null }).where(inArray(players.id, squad));
 
     const summary = await runMatchday(db);
     expect(summary.played.map((p) => p.fixtureId)).toEqual([ok]);
@@ -200,8 +201,7 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     expect(summary.failed[0]!.error).toContain("11 oyuncusu yok");
     expect(await fixtureRow(broken)).toMatchObject({ status: "scheduled", inputHash: null });
 
-    await db.update(players).set({ squad: "first" }).where(eq(players.clubId, C.id));
-    await db.update(players).set({ squad: "paf" }).where(eq(players.id, C.paf));
+    await db.update(players).set({ clubId: C.id }).where(inArray(players.id, squad));
     const retry = await runMatchday(db);
     expect(retry.played.map((p) => p.fixtureId)).toEqual([broken]);
     expect(retry.failed).toEqual([]);

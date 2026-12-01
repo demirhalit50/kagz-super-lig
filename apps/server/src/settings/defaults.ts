@@ -56,6 +56,28 @@ export const SETTINGS = {
     default: 60,
     description: "Taktik maçtan kaç dakika önce kilitlenir",
   },
+  "discipline.directRedBan": {
+    schema: z.number().int().min(0).max(10),
+    default: 2,
+    description: "Direkt kırmızı kartın cezası (maç)",
+  },
+  "discipline.secondYellowBan": {
+    schema: z.number().int().min(0).max(10),
+    default: 1,
+    description: "İkinci sarıdan kırmızı kartın cezası (maç)",
+  },
+  "discipline.yellowLimit": {
+    schema: z.number().int().min(2).max(20),
+    // TODO(design): sarı kart birikimi kararlaştırıldı (Hamıbıra, 2026-12-01) ama eşik söylenmedi;
+    // 4 Süper Lig'deki değer. Onay bekliyor.
+    default: 4,
+    description: "Kaç sarı kartta ceza gelir (sezon içinde biriken)",
+  },
+  "discipline.yellowBan": {
+    schema: z.number().int().min(0).max(10),
+    default: 1,
+    description: "Sarı kart sınırına ulaşmanın cezası (maç)",
+  },
   "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
   "league.squadMax": {
     schema: z.number().int(),

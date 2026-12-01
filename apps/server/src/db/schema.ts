@@ -112,6 +112,12 @@ export const players = pgTable(
     potential: integer("potential").notNull(),
     growthRate: real("growth_rate").notNull(),
     agingProfile: agingProfile("aging_profile").notNull(),
+    /** Sakatlık: kulübün kaç maçında daha oynayamaz (maç günü işi yazar ve azaltır). */
+    injuredMatches: integer("injured_matches").notNull().default(0),
+    /** Kart cezası: kaç maç daha cezalı. */
+    suspendedMatches: integer("suspended_matches").notNull().default(0),
+    /** Bu sezon ceza sınırına doğru biriken sarı kart (sezon başında sıfırlanır). */
+    yellowCards: integer("yellow_cards").notNull().default(0),
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
     createdAt: createdAt(),
