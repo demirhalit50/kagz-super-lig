@@ -303,6 +303,104 @@ export const MODEL = {
   },
 
   /**
+   * Ayrıntılı talimatlar (GAME_DESIGN › Ayrıntılı talimatlar; `options.ts`). Her talimatın güçlü
+   * olduğu bir durum ve bir bedeli vardır; etkiler `tacticStrength` ile ölçeklenir ve varsayılan
+   * seçeneklerde tam olarak 1'dir (talimat yok = bugünkü davranış).
+   * TODO(design): katsayılar geçici; ölçüm `pnpm --filter @kagz/engine tactics`.
+   */
+  options: {
+    // --- Top kazanınca ---
+    /** Top kazanıldıktan sonra talimatın geçerli olduğu aksiyon sayısı. */
+    transitionWindow: 4,
+    /** Hemen ileri: kontraya çıkma oranı ×(1+k). */
+    transitionCounter: 1.2,
+    /** Topu tut: kontraya çıkma oranı ÷(1+k). */
+    holdCounter: 0.3,
+    /** Topu tut: pencere içinde ileri pas payından çıkarılan miktar. */
+    holdForward: 0.06,
+    /** Pencere içinde ileri pas payına eklenen / çıkarılan miktar. */
+    transitionForward: 0.12,
+    /** Hemen ileri: pencere içinde pas ve uzun top başarı oranı ÷(1+k) (aceleyle top kaybı). */
+    transitionRush: 0.18,
+    /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
+     * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
+    holdPress: 0.07,
+    /** Topu tut: kendi yarısında, rakip pres dengeden her puan düşükse pas başarısı ×(1+k). */
+    holdEase: 0.12,
+    /** Topu tut: pencere içinde güvenli pas, başarı oranı ×(1+k). */
+    holdCalm: 0.1,
+    /** Topu tut: kondisyon kaybı bu oranda azalır. */
+    holdRest: 0.04,
+    // --- Markaj: adam adama ---
+    /** Top kontrolü ve çalım hücumcunun tekniğine daha duyarlı olur (özellik puanı başına). */
+    manSkill: 0.08,
+    /** Yakın takip savunana avantajdır: hücumcu ancak dengenin bu kadar üstündeyse kazançlı çıkar. */
+    manEdge: 2,
+    /** Adamını geçen oyuncunun arkasında boşluk: pozisyon kalitesinin bir artma olasılığı. */
+    manBeaten: 0.25,
+    /** Adam adama markaj yorar: kondisyon kaybı bu oranda artar. */
+    manDrain: 0.06,
+    // --- Ofsayt tuzağı ---
+    /** Arkaya atılan topta forvetin ofsayta düşme olasılığı (taban). */
+    trapCatch: 0.17,
+    /** Tuzak bozulursa forvetin kaleciyle karşı karşıya kalma olasılığı (taban). */
+    trapBeaten: 0.2,
+    /** Savunmanın pozisyon alması (özellik puanı başına) ve hat yüksekliği (hat başına). */
+    trapPositioning: 0.1,
+    trapLine: 0.3,
+    // --- Hücum yönü ---
+    /** Seçilen koridorun pas ağırlığı çarpanı. */
+    sideBias: 2.2,
+    /**
+     * Tahmin edilebilirlik: merkez kaleye en kısa yoldur, yığılınca en çok o kapanır; merkez
+     * seçilince orada (orta saha ve ilerisi) başarı oranı ÷(1+k). Kanat oyununun bedeli kendi
+     * içindedir (ortaya dayanır, pozisyon değeri düşüktür).
+     */
+    sidePredictableCenter: 0.22,
+    /** Kanada yığılma sayısal üstünlük kurar: seçilen kanatta başarı oranı ×(1+k). */
+    sideOverloadWing: 0.1,
+    /**
+     * Yığılma rakibin o koridordaki savunmacılarını yalnız bırakır: seçilen koridorda başarı,
+     * oradaki savunmanın pozisyon almasına daha duyarlı olur (özellik puanı başına). Zayıf
+     * savunmacıya karşı kazandırır, güçlüye karşı ataklar tıkanır.
+     */
+    sideIsolation: 0.1,
+    // --- Oyun kurulumu ---
+    /** Kaleci ve kendi ceza sahasındaki oyuncunun uzun top ağırlığı çarpanı. */
+    buildShort: 0.35,
+    buildLong: 2.5,
+    /** Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, rakip presine göre (pres başına). */
+    buildPress: 0.18,
+    /** Uzun kurulum: kendi savunma üçlüsünden atılan uzun topun başarı oranı ÷(1+k) (top kaybı). */
+    buildLongCost: 1,
+    /** Uzun kurulum hava topuna dayanır: hedef bölgedeki kafa gücü farkı başına (özellik puanı). */
+    buildAerial: 0.1,
+    /** Uzun kurulum presi atlar: rakip pres dengeden her puan yüksekse uzun top başarısı ×(1+k). */
+    buildSkip: 0.12,
+    // --- Sertlik ---
+    /** Sert: ikili mücadelede top kazanma oranı ×(1+k); dikkatli: ÷(1+k). */
+    aggressionWin: 0.25,
+    /** Sert: faul oranı ×(1+k); dikkatli: ÷(1+k). */
+    aggressionFoul: 0.25,
+    /** Sert: faulün kartla bitme oranı ×(1+k); dikkatli: ÷(1+k). */
+    aggressionCard: 0.2,
+    // --- Yakın markaj ---
+    /** Markajdaki oyuncunun topu alma ağırlığı bu oranda azalır. */
+    tightReceive: 0.45,
+    /** Markajdaki oyuncunun pas, çalım ve top kontrolü başarı oranı ÷(1+k). */
+    tightSuccess: 0.3,
+    /** Markajı yapan oyuncunun kondisyon kaybı bu oranda artar. */
+    tightDrain: 0.25,
+    /** Markajı yapan oyuncunun kendi bölgesindeki savunma ağırlığı bu oranda azalır. */
+    tightVacate: 0.6,
+    /**
+     * Markajı yapan oyuncunun bıraktığı boşluk: bir bölgedeki savunma ağırlığındaki payı kadar,
+     * rakibin o bölgedeki başarı oranı artar (pay 1 iken ×(1+k)).
+     */
+    tightGap: 0.6,
+  },
+
+  /**
    * Oyun anlayışının savunma tarafı: defansif takım geride daha kalabalıktır. Savunan takımın
    * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
    * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.

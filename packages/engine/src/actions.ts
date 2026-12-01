@@ -28,6 +28,8 @@ import {
 import { MODEL } from "./model";
 import {
   aerialSkill,
+  applyOdds,
+  clamp,
   cornerSuccess,
   crossSuccess,
   dribbleSuccess,
@@ -41,10 +43,33 @@ import {
   shotOutcome,
   shotXg,
   compactness,
+  dribbleSkill,
+  receiveSkill,
   touchLoss,
   type ChanceQuality,
   type ShotKind,
 } from "./modifiers";
+import {
+  aggressionCard,
+  aggressionFoul,
+  aggressionWin,
+  buildUpLongBall,
+  buildUpOdds,
+  manBeatenChance,
+  buildUpLongOdds,
+  buildUpLongTarget,
+  manMarkingOdds,
+  sideOdds,
+  sideWeight,
+  tightGap,
+  tightSuccess,
+  transitionCounter,
+  transitionForward,
+  transitionPassOdds,
+  trapBeatenChance,
+  trapCatchChance,
+  trapQuality,
+} from "./options";
 import { BALL_SPEED, cornerPoint, PITCH_L, PITCH_W, toAbs, type BallPhase } from "./positions";
 import { chooseAction } from "./selector";
 import {
@@ -55,6 +80,7 @@ import {
   pickDefender,
   pickReceiver,
   refreshTeam,
+  resolveTightMarking,
   sendOff,
   setInstructions,
   substitute,
@@ -98,11 +124,13 @@ function turnover(
   c.onCounter = false;
   c.counter = 0;
   c.possessionDribbles = 0;
+  // "Top kazanınca" talimatı sonraki birkaç aksiyonda geçerlidir.
+  c.regainWindow = MODEL.options.transitionWindow;
   // Kendi yarısında top kazanan takım kontraya çıkabilir (taktiklerin birbirini kesmesi).
   if (zone.band <= 2) {
     const A = attacking(c);
     const D = defending(c);
-    const chance = counterChance(
+    let chance = counterChance(
       {
         regain: A.ins,
         lost: D.ins,
@@ -111,6 +139,9 @@ function turnover(
       },
       c.cfg.tacticStrength,
     );
+    // Hemen ileri kontrayı çoğaltır, topu tutmak azaltır.
+    const transition = transitionCounter(A.opt.transition, c.cfg.tacticStrength);
+    if (transition !== 1) chance = applyOdds(chance, transition);
     if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
   }
   keyframe(c, undefined, view);
@@ -134,6 +165,69 @@ function pressingOn(c: MatchContext): number {
 
 /** Kontra atakta pas ve uzun topun başarı çarpanı. */
 const counterOdds = (c: MatchContext) => (c.onCounter ? MODEL.counters.counterSuccess : 1);
+
+/**
+ * Ayrıntılı talimatların topla yapılan aksiyona etkisi (hücum eden lehine oran çarpanı): hücum
+ * yönü seçildiyse o koridorda savunma hazırdır; yakın markajdaki oyuncu zorlanır. Varsayılanlarda 1.
+ */
+function optionOdds(c: MatchContext, to: Zone): number {
+  const A = attacking(c);
+  const D = defending(c);
+  const there = zoneKey(mirrorZone(to));
+  return (
+    sideOdds(A.opt.attackSide, to.band, to.lane, D.defPositioning[there]!, strength(c)) *
+    (c.holder === A.markedSlot ? tightSuccess(strength(c)) : 1) *
+    // Rakibin yakın markaj görevlisinin bıraktığı boşluk.
+    tightGap(D.gaps[there]!, strength(c))
+  );
+}
+
+/**
+ * Kendi yarısından çıkışta "top kazanınca" ve "oyun kurulumu" talimatlarının pas / uzun top
+ * başarısına etkisi (rakibin etkin presine göre). Varsayılanlarda 1.
+ */
+function buildOdds(c: MatchContext, from: Band, pressing: number): number {
+  const A = attacking(c);
+  return (
+    transitionPassOdds(
+      c.inTransition ? A.opt.transition : "balanced",
+      from,
+      pressing,
+      strength(c),
+    ) * buildUpOdds(A.opt.buildUp, from, pressing, strength(c))
+  );
+}
+
+/**
+ * Ofsayt tuzağı (savunan takımın talimatı): arkaya atılan topta forvet ofsayta düşebilir; tuzak
+ * tutmazsa savunmanın arkasında tek başına kalabilir. Dönüş: `"offside"`, `"through"` ya da null.
+ * Yalnızca tuzak açıkken rastgele sayı tüketir.
+ */
+function offsideTrap(c: MatchContext): "offside" | "through" | null {
+  const D = defending(c);
+  if (!D.opt.offsideTrap || strength(c) <= 0) return null;
+  const quality = trapQuality(
+    D.defPositioning[zoneKey(OWN_BOX)]!,
+    D.ins.defensiveLine,
+    strength(c),
+  );
+  if (c.rng.chance(trapCatchChance(quality))) return "offside";
+  return c.rng.chance(trapBeatenChance(quality)) ? "through" : null;
+}
+
+/** Ofsayt: atak biter, savunan takım topu serbest vuruşla kullanır. */
+function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration: number): void {
+  const D = defending(c);
+  emit(c, type, c.pos, c.holder);
+  advance(c, duration);
+  c.zone = to;
+  const taker = pickDefender(D, mirrorZone(to), c.rng);
+  turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true });
+  // Duran toptan kontra çıkmaz.
+  c.counter = 0;
+  emit(c, "freeKick", c.pos, c.holder);
+  advance(c, c.rng.range(...MODEL.duration.foul));
+}
 
 /** Yüksek hattın arkasına sarkan forvet hız yarışını kazanırsa kaleciyle karşı karşıya kalır. */
 function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQuality): ChanceQuality {
@@ -159,8 +253,14 @@ const netOffset = (c: MatchContext) => {
 
 /** Pasın gideceği koridor: genişlik talimatı kanatları, mevcut koridor süreklilik kazanır. */
 function pickLane(c: MatchContext, current: Lane): Lane {
-  const wide = 1 + 0.2 * (attacking(c).ins.width - 3);
-  const w = [wide, 1.2, wide];
+  const A = attacking(c);
+  const wide = 1 + 0.2 * (A.ins.width - 3);
+  // Hücum yönü talimatı seçilen koridoru öne çıkarır.
+  const w = [
+    wide * sideWeight(A.opt.attackSide, 0),
+    1.2 * sideWeight(A.opt.attackSide, 1),
+    wide * sideWeight(A.opt.attackSide, 2),
+  ];
   w[current] = w[current]! * 1.6;
   return c.rng.weighted([0, 1, 2] as const, w);
 }
@@ -182,6 +282,8 @@ export function kickoff(c: MatchContext, side: Side): void {
 export function step(c: MatchContext): void {
   c.onCounter = c.counter > 0;
   if (c.onCounter) c.counter--;
+  c.inTransition = c.regainWindow > 0;
+  if (c.inTransition) c.regainWindow--;
   const A = attacking(c);
   const action = chooseAction(
     {
@@ -192,6 +294,7 @@ export function step(c: MatchContext): void {
       ins: A.ins,
       isKeeper: c.holder === 0,
       counter: c.onCounter,
+      longBallFactor: buildUpLongBall(A.opt.buildUp, c.zone.band),
     },
     c.rng,
   );
@@ -224,23 +327,29 @@ function pass(c: MatchContext): void {
     const dir = { ...passDirection(from.band, A.ins, A.bias[c.holder]!) };
     if (c.onCounter)
       dir.forward = Math.min(1 - dir.back, dir.forward + MODEL.counters.counterForward);
+    // Top kazanınca: hemen ileri oynayan takım dikine, topu tutan takım yana ve geriye oynar.
+    const push = c.inTransition ? transitionForward(A.opt.transition, strength(c)) : 0;
+    if (push !== 0) dir.forward = clamp(dir.forward + push, 0.05, 1 - dir.back - 0.05);
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
     to = { band: band as Band, lane: pickLane(c, from.lane) };
   }
 
+  const pressing = pressingOn(c);
   const p = passSuccess({
     from: from.band,
     to: to.band,
     passer: A.attrs[c.holder]!,
-    pressing: pressingOn(c),
+    pressing,
     defPositioning: D.defPositioning[zoneKey(mirrorZone(to))]!,
     tempo: A.ins.tempo,
     passingStyle: A.ins.passingStyle,
     homeOdds:
       successOdds(c) *
       counterOdds(c) *
+      optionOdds(c, to) *
+      buildOdds(c, from.band, pressing) *
       compactness(to.band, D.ins.mentality) *
       lineEffect(from.band, to.band, D.ins.defensiveLine, strength(c)) *
       (inBox(to)
@@ -257,6 +366,9 @@ function pass(c: MatchContext): void {
   });
   const duration = actionDuration(c);
   kickTo(c, BALL_SPEED.pass, c.t);
+  // Arkaya atılan pas (son banda dışarıdan): ofsayt tuzağı.
+  const trap = to.band === 4 && from.band < 4 ? offsideTrap(c) : null;
+  if (trap === "offside") return offside(c, to, "pass", duration * 0.6);
 
   if (c.rng.chance(p)) {
     const receiver = pickReceiver(A, to, c.rng, c.holder);
@@ -267,6 +379,8 @@ function pass(c: MatchContext): void {
     // kontrada ceza sahasına giriş de iyi pozisyondur.
     c.quality = inBox(to) && (from.band >= 3 || c.onCounter) ? 1 : 0;
     if (to.band === 4 && from.band === 3) c.quality = behindLineQuality(c, receiver, c.quality);
+    // Tuzak bozuldu: forvet savunmanın arkasında (ceza sahasında kaleciyle karşı karşıya).
+    if (trap === "through") c.quality = inBox(to) ? 2 : 1;
     c.zone = to;
     keyframe(c);
     receiveUnderPressure(c);
@@ -284,6 +398,8 @@ function longBall(c: MatchContext): void {
   const A = attacking(c);
   const D = defending(c);
   let band = Math.min(4, c.zone.band + 2) as Band;
+  // Uzun kurulum: kendi ceza sahasından atılan top forvetlere gider.
+  if (buildUpLongTarget(A.opt.buildUp, c.zone.band)) band = 3;
   // Kontra doğrudan oyundur: uzun top hattın arkasına, koşu yoluna atılır.
   const style = c.onCounter ? 5 : A.ins.passingStyle;
   if (band < 4 && c.rng.chance(longBallBehindChance(D.ins.defensiveLine, style))) {
@@ -300,6 +416,20 @@ function longBall(c: MatchContext): void {
     homeOdds:
       successOdds(c) *
       counterOdds(c) *
+      optionOdds(c, to) *
+      transitionPassOdds(
+        c.inTransition ? A.opt.transition : "balanced",
+        c.zone.band,
+        pressingOn(c),
+        strength(c),
+      ) *
+      buildUpLongOdds(
+        A.opt.buildUp,
+        c.zone.band,
+        pressingOn(c),
+        A.attackAerial[zoneKey(to)]! - D.defAerial[zoneKey(mirrorZone(to))]!,
+        strength(c),
+      ) *
       longBallLineEffect(D.ins.defensiveLine, style, strength(c)) *
       (band === 4
         ? footraceEffect(
@@ -312,6 +442,9 @@ function longBall(c: MatchContext): void {
   });
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
   kickTo(c, BALL_SPEED.longBall, c.t);
+  // Hattın arkasına atılan uzun top: ofsayt tuzağı.
+  const trap = band === 4 ? offsideTrap(c) : null;
+  if (trap === "offside") return offside(c, to, "longBall", duration);
 
   if (c.rng.chance(p)) {
     const receiver = pickReceiver(A, to, c.rng, c.holder);
@@ -320,6 +453,7 @@ function longBall(c: MatchContext): void {
     c.holder = receiver;
     c.quality = inBox(to) ? 1 : 0;
     if (band === 4) c.quality = behindLineQuality(c, receiver, c.quality);
+    if (trap === "through") c.quality = inBox(to) ? 2 : 1;
     c.zone = to;
     keyframe(c);
     receiveUnderPressure(c, true);
@@ -337,9 +471,19 @@ function longBall(c: MatchContext): void {
 function receiveUnderPressure(c: MatchContext, longBall = false): void {
   const A = attacking(c);
   const D = defending(c);
-  if (!c.rng.chance(touchLoss(c.zone.band, A.attrs[c.holder]!, pressingOn(c), longBall))) {
-    return;
-  }
+  const s = strength(c);
+  const pressing = pressingOn(c);
+  let p = touchLoss(c.zone.band, A.attrs[c.holder]!, pressing, longBall);
+  // Ayrıntılı talimatlar (top kaybı oranının çarpanı): sert takım topu daha çok kazanır; adam
+  // adama markaj tekniği zayıf oyuncuyu ezer; kısa kurulum yoğun preste hata yaptırır; yakın
+  // markajdaki oyuncu topu saklayamaz.
+  const options =
+    aggressionWin(D.opt.aggression, s) /
+    (manMarkingOdds(D.opt.marking, receiveSkill(A.attrs[c.holder]!), s) *
+      buildUpOdds(A.opt.buildUp, c.zone.band, pressing, s) *
+      (c.holder === A.markedSlot ? tightSuccess(s) : 1));
+  if (options !== 1) p = applyOdds(p, options);
+  if (!c.rng.chance(p)) return;
   loseDuel(c, pickDefender(D, mirrorZone(c.zone), c.rng));
 }
 
@@ -356,7 +500,10 @@ function dribble(c: MatchContext): void {
     defenderRole: D.bias[defender]!,
     pressing: pressingOn(c),
     homeOdds:
-      successOdds(c) *
+      ((successOdds(c) *
+        optionOdds(c, c.zone) *
+        manMarkingOdds(D.opt.marking, dribbleSkill(A.attrs[c.holder]!), strength(c))) /
+        aggressionWin(D.opt.aggression, strength(c))) *
       compactness(c.zone.band, D.ins.mentality) *
       (c.zone.band >= 3
         ? isWide(c.zone.lane)
@@ -388,19 +535,27 @@ function dribble(c: MatchContext): void {
     c.zone = { band: (z.band + 1) as Band, lane: z.lane };
     c.quality = inBox(c.zone) ? 1 : 0;
   }
+  // Adam adama markajda adamını geçen oyuncunun arkası boştur.
+  const beaten = manBeatenChance(D.opt.marking, strength(c));
+  if (beaten > 0 && c.zone.band >= 3 && c.quality < 2 && c.rng.chance(beaten)) {
+    c.quality = (c.quality + 1) as ChanceQuality;
+  }
   keyframe(c);
 }
 
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
 function loseDuel(c: MatchContext, defender: number): void {
   const D = defending(c);
-  const p =
+  let p =
     foulChance({
       zone: c.zone,
       defender: D.attrs[defender]!,
       defenderRole: D.bias[defender]!,
       pressing: D.ins.pressing,
     }) * (D.booked[defender] ? MODEL.discipline.bookedCaution : 1);
+  // Sert oynayan takım daha çok faul yapar, dikkatli oynayan daha az.
+  const hardness = aggressionFoul(D.opt.aggression, strength(c));
+  if (hardness !== 1) p = applyOdds(p, hardness);
   if (c.rng.chance(p)) return foul(c, defender);
   emit(c, "tackle", other(c.pos), defender, { target: c.holder, targetSide: c.pos });
   advance(c, actionDuration(c) * 0.5);
@@ -446,6 +601,7 @@ function cross(c: MatchContext): void {
     keeper: D.attrs[0]!.goalkeeping,
     homeOdds:
       successOdds(c) *
+      optionOdds(c, c.zone) *
       compactness(c.zone.band, D.ins.mentality) *
       widthEffect("cross", D.ins.width, strength(c)) *
       aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
@@ -510,7 +666,9 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
 // --- Senaryo taktikleri ve oyuncu değişikliği (GAME_DESIGN › Senaryo taktikleri) ---
 
 const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
-  (Object.keys(a) as (keyof TeamState["ins"])[]).every((k) => a[k] === b[k]);
+  ([...new Set([...Object.keys(a), ...Object.keys(b)])] as (keyof TeamState["ins"])[]).every(
+    (k) => a[k] === b[k],
+  );
 
 /**
  * Skora göre senaryo: geride `losing`, önde `winning`, eşitlikte asıl talimatlar. Talimatlar
@@ -542,6 +700,7 @@ function makeSubstitution(
   const { outId, inId } = substitute(team, slot, benchIndex);
   c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
+  resolveTightMarking(c.teams.home, c.teams.away);
 }
 
 /**
@@ -590,8 +749,10 @@ export function manageSubstitutions(c: MatchContext): void {
 /** Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. */
 function book(c: MatchContext, team: TeamState, slot: number): void {
   const D = MODEL.discipline;
-  if (c.rng.chance(D.straightRed)) return sendOffPlayer(c, team, slot);
-  if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1))) return;
+  // Sert oynayan takımın faulleri daha çok kartla biter.
+  const card = aggressionCard(team.opt.aggression, strength(c));
+  if (c.rng.chance(D.straightRed * card)) return sendOffPlayer(c, team, slot);
+  if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1) * card)) return;
   emit(c, "yellowCard", team.side, slot);
   if (team.booked[slot]) return sendOffPlayer(c, team, slot);
   team.booked[slot] = true;
@@ -600,6 +761,7 @@ function book(c: MatchContext, team: TeamState, slot: number): void {
 function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "redCard", team.side, slot);
   sendOff(team, slot, c.t);
+  resolveTightMarking(c.teams.home, c.teams.away);
 }
 
 /**

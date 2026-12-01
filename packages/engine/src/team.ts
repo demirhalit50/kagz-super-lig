@@ -1,4 +1,4 @@
-import type { Attributes, Role, Side, Tactic, TeamInstructions } from "@kagz/shared";
+import type { Attributes, Role, Side, Tactic, TacticOptions, TeamInstructions } from "@kagz/shared";
 import { weightedAttributeAverage } from "./ability";
 import {
   drainPerMinute,
@@ -14,6 +14,7 @@ import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
 import { ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill } from "./modifiers";
+import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
 import type { Rng } from "./rng";
 import { attackShape, defendShape } from "./shape";
 import type { EnginePlayer, EngineTeam } from "./types";
@@ -41,6 +42,20 @@ export interface TeamState {
   bias: RoleBias[];
   /** O anki takım talimatları (senaryoya göre değişir). */
   ins: TeamInstructions;
+  /** Talimatlardaki ayrıntılı seçenekler, varsayılanlarla doldurulmuş (`options.ts`). */
+  opt: TacticOptions;
+  /** Taktik gücü (EngineConfig.tacticStrength): seçeneklerin kondisyon ve yerleşim etkileri için. */
+  strength: number;
+  /** Yakın markaj: taktikte seçilen rakip oyuncunun id'si (yoksa undefined). */
+  tightTarget: string | undefined;
+  /** Bu takımda rakibin yakın markajındaki yuva (−1: yok) ve rakibi markajlayan yuva (−1: yok). */
+  markedSlot: number;
+  markerSlot: number;
+  /**
+   * Yakın markaj görevindeki oyuncunun bıraktığı boşluk: bölgeye göre (kendi bakışından), o
+   * oyuncunun normal savunma ağırlığındaki payı (0–1). Görev yoksa hepsi 0.
+   */
+  gaps: number[];
   /** Asıl talimatlar ve senaryolar (GAME_DESIGN › Senaryo taktikleri). */
   baseIns: TeamInstructions;
   scenarios: Tactic["scenarios"];
@@ -121,7 +136,7 @@ function weightedAverage(weights: readonly number[], values: readonly number[]):
   return sw > 0 ? sv / sw : 10;
 }
 
-export function buildTeam(team: EngineTeam, side: Side): TeamState {
+export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState {
   const slots = FORMATION_SLOTS[team.tactic.formation];
   const byId = new Map(team.players.map((p) => [p.id, p]));
   const players: EnginePlayer[] = new Array(11);
@@ -154,6 +169,12 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     roles,
     bias: roles.map((r) => ROLE_BIAS[r]),
     ins,
+    opt: optionsOf(ins),
+    strength,
+    tightTarget: team.tactic.tightMarking,
+    markedSlot: -1,
+    markerSlot: -1,
+    gaps: [],
     baseIns: ins,
     scenarios: team.tactic.scenarios,
     plans: team.tactic.substitutions,
@@ -163,7 +184,7 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     injured: players.map(() => false),
     attrs: [],
     condition,
-    drain: players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing)),
+    drain: [],
     form,
     tired: [],
     morale: 0,
@@ -180,10 +201,77 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
     attackAerial: [],
     aerialTargets: [],
   };
+  computeDrain(state);
   computeWeights(state);
   if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
   refreshTeam(state);
   return state;
+}
+
+/**
+ * Yuvadaki oyuncunun dakika başına kondisyon kaybı: özellikler, yaş ve pres; ayrıntılı
+ * talimatlar (adam adama yorar, topu tutmak dinlendirir) ve yakın markaj görevi.
+ */
+function slotDrain(state: TeamState, slot: number): number {
+  const base = drainPerMinute(state.players[slot]!, slot === 0, state.ins.pressing, state.shift);
+  if (slot === 0) return base;
+  return (
+    base *
+    optionsDrain(state.opt, state.strength) *
+    (slot === state.markerSlot ? tightDrain(state.strength) : 1)
+  );
+}
+
+function computeDrain(state: TeamState): void {
+  state.drain = state.players.map((_, i) => slotDrain(state, i));
+}
+
+/**
+ * Yakın markajı çözer (GAME_DESIGN › Ayrıntılı talimatlar): taktikte seçilen rakip oyuncu sahadaysa
+ * onu, formasyonda o bölgeye en yakın saha oyuncusu takip eder. Oyuncu sahada değilse talimat
+ * etkisizdir. Maç başında, oyuncu değişikliğinde ve kırmızı kartta yeniden çağrılır; hiçbir takım
+ * yakın markaj seçmediyse hiçbir şey değişmez.
+ */
+export function resolveTightMarking(home: TeamState, away: TeamState): void {
+  for (const [marking, target] of [
+    [home, away],
+    [away, home],
+  ] as const) {
+    const onPitch = (team: TeamState, i: number) => team.sentOffAt[i] === Infinity;
+    const marked =
+      marking.tightTarget === undefined
+        ? -1
+        : target.players.findIndex((p, i) => p.id === marking.tightTarget && onPitch(target, i));
+    let marker = -1;
+    if (marked >= 0) {
+      // Hedefin sahadaki yeri, markaj yapan takımın bakışından (saha aynalanır).
+      const tx = 1 - target.slots[marked]!.x;
+      const ty = 1 - target.slots[marked]!.y;
+      let best = Infinity;
+      for (let i = 1; i < marking.players.length; i++) {
+        if (!onPitch(marking, i)) continue;
+        const dx = marking.slots[i]!.x - tx;
+        const dy = marking.slots[i]!.y - ty;
+        const distance = dx * dx + dy * dy;
+        if (distance < best) {
+          best = distance;
+          marker = i;
+        }
+      }
+    }
+    const effective = marker >= 0 ? marked : -1;
+    if (target.markedSlot !== effective) {
+      target.markedSlot = effective;
+      computeWeights(target);
+      recomputeAggregates(target);
+    }
+    if (marking.markerSlot !== marker) {
+      marking.markerSlot = marker;
+      computeDrain(marking);
+      computeWeights(marking);
+      recomputeAggregates(marking);
+    }
+  }
 }
 
 /**
@@ -211,10 +299,24 @@ function computeWeights(state: TeamState): void {
           continue;
         }
         const [ax, ay] = attackPosition(state, i, zone);
-        attack.push(proximity(ax - zx, ay - zy));
+        // Yakın markajdaki oyuncu topla daha az buluşur; markajı yapan kendi bölgesini boşaltır.
+        attack.push(
+          proximity(ax - zx, ay - zy) *
+            (i === state.markedSlot ? tightReceive(state.strength) : 1) *
+            // Markaj görevindeki oyuncu hücuma da daha az katılır.
+            (i === state.markerSlot ? tightVacate(state.strength) : 1),
+        );
         const [dx, dy] = defendPosition(state, i, zone);
         defend.push(proximity(dx - zx, dy - zy));
       }
+      // Yakın markaj görevindeki oyuncu kendi bölgesini bırakır: ağırlığı düşer, payı boşluk olur.
+      let gap = 0;
+      const marker = state.markerSlot;
+      if (marker >= 0 && defend[marker]! > 0) {
+        gap = defend[marker]! / defend.reduce((sum, w) => sum + w, 0);
+        defend[marker] = defend[marker]! * tightVacate(state.strength);
+      }
+      state.gaps[zoneKey(zone)] = gap;
       state.attackWeights[zoneKey(zone)] = attack;
       state.defendWeights[zoneKey(zone)] = defend;
     }
@@ -224,7 +326,8 @@ function computeWeights(state: TeamState): void {
 /** Takım talimatlarını değiştirir (senaryo taktiği): yerleşim ve kondisyon kaybı yeniden hesaplanır. */
 export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   state.ins = ins;
-  state.drain = state.players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing, state.shift));
+  state.opt = optionsOf(ins);
+  computeDrain(state);
   computeWeights(state);
   recomputeAggregates(state);
 }
@@ -267,7 +370,7 @@ export function substitute(
   state.leftCondition[out.id] = state.condition[slot]!;
   state.condition[slot] = startingCondition(incoming);
   state.form[slot] = formLevel(incoming);
-  state.drain[slot] = drainPerMinute(incoming, slot === 0, state.ins.pressing, state.shift);
+  state.drain[slot] = slotDrain(state, slot);
   state.booked[slot] = false;
   state.injured[slot] = false;
   state.attrs[slot] = undefined as unknown as Attributes; // refreshTeam yeniden hesaplar
@@ -304,9 +407,7 @@ export function setMatchLevel(home: TeamState, away: TeamState): void {
   const shift = matchLevelShift([home.starters, away.starters]);
   for (const state of [home, away]) {
     state.shift = shift;
-    state.drain = state.players.map((p, i) =>
-      drainPerMinute(p, i === 0, state.ins.pressing, shift),
-    );
+    computeDrain(state);
     state.attrs = [];
     refreshTeam(state);
   }

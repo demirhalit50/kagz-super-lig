@@ -66,6 +66,7 @@ docs/        Tasarım, yol haritası, mimari, katkı rehberi
 | `pnpm --filter @kagz/engine sim --matches 10000`      | Toplu maç simülasyonu ve denge raporu                                               |
 | `pnpm --filter @kagz/engine test`                     | Yalnızca motor testleri                                                             |
 | `pnpm --filter @kagz/engine verify <paket.json>`      | Oynanmış maçı doğrular: özetler, formlar, yeniden oynatma (`…/verification` paketi) |
+| `pnpm --filter @kagz/engine tactics`                  | Ayrıntılı taktik talimatlarının bedel ölçümü (talimatlı / talimatsız puan farkı)    |
 | `pnpm db:generate`                                    | Şema değişince yeni migration üretir                                                |
 | `pnpm --filter @kagz/server totp:reset <e-posta>`     | Adminin iki faktörlü doğrulamasını sıfırlar (telefon kaybı); işlem kaydına yazılır  |
 | `pnpm db:migrate`                                     | Migration'ları uygular                                                              |

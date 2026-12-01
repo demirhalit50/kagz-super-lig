@@ -84,6 +84,8 @@ export interface ActionInput {
   isKeeper?: boolean;
   /** Kontra atak: uzun top ve hızlı ilerleme eğilimi artar. */
   counter?: boolean;
+  /** Oyun kurulumu talimatının uzun top ağırlığına çarpanı (`options.ts`); verilmezse 1. */
+  longBallFactor?: number;
 }
 
 /** Topa sahip oyuncunun aksiyon ağırlıkları: bölge profili × özellikler × talimatlar × rol. */
@@ -95,7 +97,8 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
       longBall:
         base.longBall *
         scale(dev3(i.ins.passingStyle), MODEL.choice.longBallStyle) *
-        i.role.longBall,
+        i.role.longBall *
+        (i.longBallFactor ?? 1),
       dribble: 0,
       cross: 0,
       shot: 0,
@@ -123,7 +126,8 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
       scale(dev3(i.ins.passingStyle), c.longBallStyle) *
       scale(dev(a.mental.vision), c.longBallVision) *
       i.role.longBall *
-      (i.counter ? MODEL.counters.counterLongBall : 1),
+      (i.counter ? MODEL.counters.counterLongBall : 1) *
+      (i.longBallFactor ?? 1),
     dribble:
       base.dribble *
       scale(dev(a.technical.dribbling), c.dribbleSkill) *
