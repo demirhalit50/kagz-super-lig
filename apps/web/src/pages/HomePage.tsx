@@ -3,6 +3,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
@@ -121,6 +122,7 @@ function LatestNews() {
 export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<string, Club> }) {
   const home = clubs.get(fixture.homeClubId);
   const away = clubs.get(fixture.awayClubId);
+  const derby = useDerbyLookup()(fixture.homeClubId, fixture.awayClubId);
   return (
     <Link
       to={`/matches/${fixture.id}`}
@@ -130,7 +132,7 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
         <span className="truncate">{home?.name ?? "?"}</span>
         {home && <ClubBadge club={home} size="sm" />}
       </span>
-      <span className="w-16 shrink-0 text-center font-display font-bold tabular-nums">
+      <span className="flex w-16 shrink-0 flex-col items-center gap-0.5 text-center font-display font-bold tabular-nums">
         {fixture.status === "live" ? (
           <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
             CANLI
@@ -142,6 +144,7 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
             {formatKickoff(fixture.scheduledAt).split(" ").slice(-1)}
           </span>
         )}
+        {derby && <DerbyBadge />}
       </span>
       <span className="flex flex-1 items-center gap-2 truncate">
         {away && <ClubBadge club={away} size="sm" />}

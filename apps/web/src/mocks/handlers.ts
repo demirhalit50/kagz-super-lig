@@ -40,6 +40,7 @@ import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
 import { answerPress, pressConference, resetPress } from "./press";
+import { rivalries } from "./derby";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
@@ -83,6 +84,16 @@ function defaultSettings(): Setting[] {
     d("press.trollSuccessChance", 0.5, "Basın toplantısında trol cevabın +1 getirme olasılığı"),
     d("press.moraleThreshold", 2, "Moralin değişmesi için gereken toplam puan (±)"),
     d("press.moraleEffect", 0.25, "Moral yüksek/düşükken o maçta tüm özelliklere etkisi"),
+    d("derby.threshold", 10, "Eşleşmenin derbi olması için gereken gerginlik puanı"),
+    d("derby.points.redCard", 3, "Gerginlik: kırmızı kart başına"),
+    d("derby.points.yellowCard", 1, "Gerginlik: sarı kart başına"),
+    d("derby.points.closeResult", 2, "Gerginlik: bir farklı ya da berabere maç"),
+    d("derby.points.lateGoal", 2, "Gerginlik: son 10 dakikada gol başına"),
+    d("derby.points.thrashing", 3, "Gerginlik: 4 ve üstü farklı maç"),
+    d("derby.points.pressRemark", 1, "Gerginlik: basında rakibe sert ya da trol cevap başına"),
+    d("derby.seasonCarryOver", 0.5, "Yeni sezona devreden gerginlik payı"),
+    d("derby.attendanceBonus", 0.15, "Derbide stadyum doluluğuna eklenen pay"),
+    d("derby.cardMultiplier", 1.25, "Derbide kart olasılığı çarpanı"),
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
   ];
@@ -90,6 +101,19 @@ function defaultSettings(): Setting[] {
 const settings: Setting[] = defaultSettings();
 const numSetting = (key: string) => Number(settings.find((s) => s.key === key)?.value);
 const lockMinutes = () => numSetting("league.tacticLockMinutes");
+const derbyRules = () => ({
+  threshold: numSetting("derby.threshold"),
+  attendanceBonus: numSetting("derby.attendanceBonus"),
+  cardMultiplier: numSetting("derby.cardMultiplier"),
+});
+const tensionPoints = () => ({
+  redCard: numSetting("derby.points.redCard"),
+  yellowCard: numSetting("derby.points.yellowCard"),
+  closeResult: numSetting("derby.points.closeResult"),
+  lateGoal: numSetting("derby.points.lateGoal"),
+  thrashing: numSetting("derby.points.thrashing"),
+  pressRemark: numSetting("derby.points.pressRemark"),
+});
 const pressRules = () => ({
   harshSuccessChance: numSetting("press.harshSuccessChance"),
   trollSuccessChance: numSetting("press.trollSuccessChance"),
@@ -578,6 +602,10 @@ export const handlers = [
     return matchReplay(f);
   }),
 
+  handle(contract.listRivalries, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return rivalries(derbyRules(), tensionPoints());
+  }),
   handle(contract.listNews, ({ url }) => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
     const q = contract.listNews.query.safeParse(Object.fromEntries(url.searchParams));

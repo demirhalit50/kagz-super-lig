@@ -258,6 +258,20 @@ export function getResult(fixture: Fixture): MatchResult {
   return r;
 }
 
+const quickResults = new Map<string, MatchResult>();
+/** Konumsuz hızlı simülasyon (olaylar ve skor); önbellekli. */
+export function quickResult(f: Fixture): MatchResult {
+  const key = `${f.id}:${seedOf(f.id)}`;
+  let r = results.get(f.id) ?? quickResults.get(key);
+  if (!r) {
+    r = simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
+      recordFrames: false,
+    });
+    quickResults.set(key, r);
+  }
+  return r;
+}
+
 /** Skorları hesaplamak için yalnızca konumsuz hızlı simülasyon. */
 export function fixturesWithScores(): Fixture[] {
   return fixtures.map((f) => {

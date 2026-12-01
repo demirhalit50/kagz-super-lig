@@ -13,7 +13,7 @@ import {
   type PressRules,
   type PressTone,
 } from "@kagz/shared";
-import { clubs } from "./data";
+import { clubs, fixtures } from "./data";
 import { nextFixture } from "./condition";
 
 const QUESTIONS: { text: string; calm: string; harsh: string; troll: string }[] = [
@@ -188,4 +188,24 @@ export function pressNews(): NewsItem[] {
     }
   }
   return items;
+}
+
+/** Basın toplantısında rakibe verilen sert ve trol cevaplar (derbi gerginliği için). */
+export function pressRemarks(): {
+  clubId: string;
+  opponentClubId: string;
+  fixtureId: string;
+  count: number;
+}[] {
+  const out = [];
+  for (const [key, map] of answers) {
+    const [clubId, fixtureId] = key.split(":") as [string, string];
+    const f = fixtures.find((x) => x.id === fixtureId);
+    if (!f) continue;
+    const count = [...map.values()].filter((a) => a.tone !== "calm").length;
+    if (count === 0) continue;
+    const opponentClubId = f.homeClubId === clubId ? f.awayClubId : f.homeClubId;
+    out.push({ clubId, opponentClubId, fixtureId, count });
+  }
+  return out;
 }

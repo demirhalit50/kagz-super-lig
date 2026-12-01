@@ -33,6 +33,7 @@ import {
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsPageSchema, NewsQuerySchema } from "./news";
+import { RivalriesSchema } from "./derby";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
@@ -424,6 +425,13 @@ export const contract = {
    * Herkese açık işlem kaydı (lig üyeleri görür; Halit kararı). En yeniden eskiye, sayfalı.
    * Sunucu e-posta, davet kodu ve gizli oyuncu değerlerini döndürmez (şema da reddeder).
    */
+  /** Kulüpler arası gerginlik ve derbiler (herkese açık lig bilgisi). */
+  listRivalries: endpoint({
+    method: "GET",
+    path: "/rivalries",
+    response: RivalriesSchema,
+    access: "user",
+  }),
   /** Lig haber akışı (en yeniden eskiye). `clubId` ve `kind` ile süzülebilir. */
   listNews: endpoint({
     method: "GET",
