@@ -130,6 +130,11 @@ function RoundSection({
           {round.luckyLoserClubIds.map((id) => clubs.get(id)?.name ?? "?").join(", ")}
         </p>
       )}
+      {round.byeClubIds.length > 0 && (
+        <p className="text-xs text-muted">
+          Bay geçen: {round.byeClubIds.map((id) => clubs.get(id)?.name ?? "?").join(", ")}
+        </p>
+      )}
     </section>
   );
 }
@@ -143,8 +148,8 @@ function Rules({ cup }: { cup: Cup }) {
       </summary>
       <ul className="flex list-disc flex-col gap-1 px-7 pb-3 text-muted">
         <li>
-          Tek maç eleme. Tüm takımlar 1. turdan başlar; galipler ve en iyi {r.luckyLosers} kaybeden
-          çeyrek finale çıkar.
+          Tek maç eleme. Tüm takımlar 1. turda oynar (tek sayıdaysa ligde en altta olan bay geçer).
+          Bir sonraki tur 4, 8 ya da 16 takıma en iyi kaybedenlerle tamamlanır.
         </li>
         <li>
           Ligde daha altta olan iç sahada oynar. Final tarafsız sahada. Ligde en az {r.underdogGap}{" "}

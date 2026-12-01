@@ -8,6 +8,8 @@
 import { Rng } from "@kagz/engine";
 import {
   CUP_ROUNDS,
+  cupBracket,
+  cupSchedule,
   computeStandings,
   type Cup,
   type CupRound,
@@ -17,11 +19,10 @@ import {
 } from "@kagz/shared";
 import { clubs, fixtures, fixturesWithScores, quickResult } from "./data";
 
-export const CUP_AFTER_LEAGUE_ROUNDS = [4, 9, 14, 19] as const;
 const DAY = 86_400_000;
 
 let progress = 1;
-/** Kaç turun oynanmış sayılacağı (0–4). Testler ve mock ekranı için. */
+/** Kaç turun oynanmış sayılacağı. Testler ve mock ekranı için. */
 export const setCupProgress = (n: number) => {
   progress = Math.max(0, Math.min(CUP_ROUNDS.length, n));
 };
@@ -109,24 +110,38 @@ function luckyLosers(ties: CupTie[], pos: Map<string, number>, n: number): strin
   return losers.slice(0, n).map((l) => l.loser);
 }
 
-function build(rules: CupRules): { cup: Cup; fixtures: Fixture[] } {
+function build(
+  rules: CupRules,
+  clubIds: string[] = clubs.map((c) => c.id),
+): { cup: Cup; fixtures: Fixture[] } {
   const allFixtures: Fixture[] = [];
   const pos = leaguePositions();
   const rounds: CupRound[] = [];
-  let participants = clubs.map((c) => c.id);
+  let participants = [...clubIds];
   let championClubId: string | null = null;
-  CUP_ROUNDS.forEach((round, ri) => {
-    const afterLeagueRound = CUP_AFTER_LEAGUE_ROUNDS[ri]!;
+  const bracket = cupBracket(participants.length);
+  const leagueRounds = Math.max(...fixtures.map((f) => f.round));
+  const schedule = cupSchedule(leagueRounds, bracket.rounds.length);
+  bracket.rounds.forEach((round, ri) => {
+    const afterLeagueRound = schedule[ri]!;
     const scheduledAt = cupDate(afterLeagueRound);
     const drawn = ri <= progress && participants.length >= 2;
+    const last = ri === bracket.rounds.length - 1;
     const ties: CupTie[] = [];
     let lucky: string[] = [];
+    let byes: string[] = [];
     if (drawn) {
       const rng = new Rng(`kagz-mock-cup-draw-${round}`);
-      const pool = [...participants];
+      let pool = [...participants];
+      if (round === "firstRound" && bracket.byes > 0) {
+        // Tek sayıda takımda ligde en altta olan bay geçer.
+        const bye = [...pool].sort((a, b) => (pos.get(b) ?? 0) - (pos.get(a) ?? 0))[0]!;
+        byes = [bye];
+        pool = pool.filter((id) => id !== bye);
+      }
       const order: string[] = [];
       while (pool.length) order.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]!);
-      const neutral = round === "final";
+      const neutral = last;
       for (let i = 0; i + 1 < order.length; i += 2) {
         const a = order[i]!;
         const b = order[i + 1]!;
@@ -166,12 +181,20 @@ function build(rules: CupRules): { cup: Cup; fixtures: Fixture[] } {
       }
       if (ri < progress) {
         const winners = ties.map((t) => t.winnerClubId!);
-        if (round === "firstRound") lucky = luckyLosers(ties, pos, rules.luckyLosers);
-        participants = [...winners, ...lucky];
-        if (round === "final") championClubId = winners[0] ?? null;
+        if (round === "firstRound") lucky = luckyLosers(ties, pos, bracket.luckyLosers);
+        participants = [...winners, ...byes, ...lucky];
+        if (last) championClubId = winners[0] ?? null;
       }
     }
-    rounds.push({ round, afterLeagueRound, scheduledAt, drawn, ties, luckyLoserClubIds: lucky });
+    rounds.push({
+      round,
+      afterLeagueRound,
+      scheduledAt,
+      drawn,
+      ties,
+      luckyLoserClubIds: lucky,
+      byeClubIds: byes,
+    });
   });
   return { cup: { season: 1, rounds, championClubId, rules }, fixtures: allFixtures };
 }
@@ -181,6 +204,7 @@ export function cupFixtures(rules: CupRules): Fixture[] {
   return build(rules).fixtures;
 }
 
-export function cup(rules: CupRules): Cup {
-  return build(rules).cup;
+/** `clubIds` testlerde farklı takım sayılarını denemek için (oynanan tur yoksa motor gerekmez). */
+export function cup(rules: CupRules, clubIds?: string[]): Cup {
+  return build(rules, clubIds).cup;
 }

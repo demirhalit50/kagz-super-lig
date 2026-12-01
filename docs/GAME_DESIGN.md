@@ -41,10 +41,10 @@ Lig 20–25 kullanıcıya çıkarsa iki lig ve düşme-çıkma eklenir. 12 kişi
 
 **Lig kupası (Halit kararı, 2026-12-01):**
 
-- **Katılım:** Ligdeki tüm takımlar 1. turdan başlar. 12 takımda 1. turda 6 maç oynanır; 6 galip ve en iyi 2 kaybeden ("şanslı kaybeden") çeyrek finale çıkar. Sonra yarı final ve final.
+- **Katılım (takım sayısından bağımsız):** Ligdeki tüm takımlar 1. turda oynar; takım sayısı tekse ligde en altta olan bay geçer. 1. turdan çıkanlar bir sonraki 2'nin kuvvetine (4, 8, 16, 32) en iyi kaybedenlerle ("şanslı kaybeden") tamamlanır; sonra normal eleme. Örnekler: 12 takım → 6 galip + 2 şanslı kaybeden çeyrek finale; 13 → 6 + 1 bay + 1; 16 → 8 galip; 20 → 10 + 6 son 16'ya; 24 → 12 + 4.
 - **Şanslı kaybeden sırası:** Önce penaltılarla elenenler, sonra en az farkla kaybedenler, sonra en çok gol atanlar, sonra ligde daha altta olanlar.
 - **Kura ve saha:** Her turun kurası, fikstür gibi doğrulanabilir seed'le önceki tur bitince çekilir. Ligde daha altta olan takım iç sahada oynar. Final tarafsız sahada oynanır (ev sahibi avantajı yok).
-- **Takvim:** Lig maç günlerinden ayrı, ligin 4., 9., 14. ve 19. haftasından sonraki Perşembe 21:00.
+- **Takvim:** Lig maç günlerinden ayrı, Perşembe 21:00. Turlar sezona eşit aralıkla yayılır (k. tur ≈ lig haftası × k / (tur sayısı + 1)); 22 haftalık sezonda 4 tur: 4., 9., 13. ve 18. haftadan sonra.
 - **Beraberlik:** 2×15 dakika uzatma; yine eşitse penaltı atışları (atanın bitiriciliği ve kalecinin özellikleri etkiler).
 - **Kupa ateşi:** Ligde en az 4 sıra aşağıda olan takım o maçta tüm özelliklere +0,5 alır.
 - **Ödül:** Tur geçen kulübe 0,5 mn, finalde kaybedene 1 mn, şampiyona 2 mn.
