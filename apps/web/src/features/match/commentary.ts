@@ -24,6 +24,10 @@ export function describeEvent(
       return prev?.type === "ownGoal"
         ? `GOL! Kendi kalesine gol, skor ${team(e.side)} lehine değişti.`
         : `GOOOL! ${p} topu ağlara gönderdi! (${team(e.side)})`;
+    case "substitution":
+      return `Oyuncu değişikliği (${team(e.side)}): ${p} oyuna girdi, ${target} çıktı.`;
+    case "tacticChange":
+      return `${team(e.side)} oyun planını değiştirdi.`;
     case "yellowCard":
       return `${p} sarı kart gördü.`;
     case "redCard":

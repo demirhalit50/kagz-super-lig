@@ -62,14 +62,22 @@ describe("maç raporu yardımcıları", () => {
 });
 
 describe("maç raporu ekranı", () => {
-  it("skor, istatistik, xG grafiği, 22 oyuncu puanı ve maçın oyuncusu", () => {
+  it("skor, istatistik, xG grafiği, oyuncu puanları (giren yedekler dahil) ve maçın oyuncusu", () => {
     renderReport();
     const { home, away } = match.fixture.score!;
     expect(screen.getByLabelText(`Skor ${home} – ${away}`)).toBeInTheDocument();
     expect(screen.getByText("İsabetli şut")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Birikimli xG/ })).toBeInTheDocument();
     const lists = screen.getAllByRole("list", { name: /oyuncu puanları/ });
-    expect(lists.map((l) => within(l).getAllByRole("listitem").length)).toEqual([11, 11]);
+    const subs = (side: "home" | "away") =>
+      match.events.filter((e) => e.type === "substitution" && e.side === side).length;
+    expect(lists.map((l) => within(l).getAllByRole("listitem").length)).toEqual([
+      11 + subs("home"),
+      11 + subs("away"),
+    ]);
+    if (subs("home") + subs("away") > 0) {
+      expect(screen.getByText("Oyuncu değişiklikleri")).toBeInTheDocument();
+    }
     expect(screen.getByText("Maçın oyuncusu")).toBeInTheDocument();
   });
 

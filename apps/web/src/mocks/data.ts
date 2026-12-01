@@ -244,6 +244,9 @@ export function replayFixture(fixture: Fixture, scheduledAt: string) {
   fixture.seedHash = `mock-hash-${seedOf(fixture.id)}`.padEnd(64, "0").slice(0, 64);
 }
 
+/** Mock maçları oyuncu değişikliği açık oynar (sunucu gibi; yedekler ekranda görünür). */
+const MOCK_ENGINE = { substitutions: true } as const;
+
 /** Maçı ilk istendiğinde gerçek motorla simüle eder ve önbelleğe alır. */
 export function getResult(fixture: Fixture): MatchResult {
   let r = results.get(fixture.id);
@@ -252,6 +255,7 @@ export function getResult(fixture: Fixture): MatchResult {
       engineTeam(fixture.homeClubId),
       engineTeam(fixture.awayClubId),
       seedOf(fixture.id),
+      MOCK_ENGINE,
     );
     results.set(fixture.id, r);
   }
@@ -265,6 +269,7 @@ export function quickResult(f: Fixture): MatchResult {
   let r = results.get(f.id) ?? quickResults.get(key);
   if (!r) {
     r = simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
+      ...MOCK_ENGINE,
       recordFrames: false,
     });
     quickResults.set(key, r);
@@ -279,6 +284,7 @@ export function fixturesWithScores(): Fixture[] {
     const r =
       results.get(f.id) ??
       simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
+        ...MOCK_ENGINE,
         recordFrames: false,
       });
     return { ...f, score: r.score };

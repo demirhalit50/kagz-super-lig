@@ -36,6 +36,13 @@ const T: Partial<Record<MatchEvent["type"], string[]>> = {
     "{p} şansını denedi. Top kaleyi değil, ileride bir gün kaleyi görmeyi hedefliyordu.",
     "{p} sert vurdu! Tribündeki bir taraftar topu yakaladı, kaleciden iyi tuttu.",
   ],
+  substitution: [
+    "{team} kenarı hareketli: {p} oyuna giriyor, {q} kulübeye. Çıkan pek mutlu görünmüyor.",
+    "Değişiklik! {p} ısınmayı bitirdi, sahaya koşuyor. {q} ise doğruca suya.",
+  ],
+  tacticChange: [
+    "{team} teknik ekibi tahtaya bir şeyler çiziyor. Plan değişti, umarım onlar da anladı.",
+  ],
   halfTime: ["İlk yarı bitti. Herkes soyunma odasına, ben de börek tezgâhına."],
   fullTime: ["Ve maç bitti! Kazananlar sevinsin, kaybedenler bana yazmasın."],
 };
@@ -51,6 +58,7 @@ export function matchCommentary(fixture: Fixture | undefined): MatchCommentary |
   const names = new Map<string, string>();
   for (const side of ["home", "away"] as const) {
     for (const p of detail.lineups?.[side] ?? []) names.set(p.playerId, p.name);
+    for (const p of detail.lineups?.bench?.[side] ?? []) names.set(p.playerId, p.name);
   }
   const team = (s: MatchEvent["side"]) =>
     s === "home" ? clubName(fixture.homeClubId) : s === "away" ? clubName(fixture.awayClubId) : "";
@@ -66,7 +74,8 @@ export function matchCommentary(fixture: Fixture | undefined): MatchCommentary |
     const text = rng
       .pick(options)
       .replace("{p}", e.playerId ? (names.get(e.playerId) ?? "?") : "")
-      .replace("{team}", team(e.side));
+      .replace("{team}", team(e.side))
+      .replace("{q}", e.targetPlayerId ? (names.get(e.targetPlayerId) ?? "?") : "");
     lines.push({ seq: e.seq, text });
   }
   return { fixtureId: fixture.id, status: "ready", author: AUTHOR, lines };

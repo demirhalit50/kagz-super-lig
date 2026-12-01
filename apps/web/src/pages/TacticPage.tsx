@@ -192,7 +192,9 @@ function TacticEditor({
           </div>
         )}
         {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}
-        {tab === "instructions" && <InstructionsEditor draft={draft} onChange={setDraft} />}
+        {tab === "instructions" && (
+          <InstructionsEditor draft={draft} players={players} onChange={setDraft} />
+        )}
       </div>
 
       {/* Kaydet çubuğu: telefonda alt menünün hemen üstünde sabit. */}

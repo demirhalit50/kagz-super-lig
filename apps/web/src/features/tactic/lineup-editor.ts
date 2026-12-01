@@ -1,5 +1,6 @@
 import {
   DEFAULT_INSTRUCTIONS,
+  MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
   TacticSchema,
@@ -7,6 +8,7 @@ import {
   type PlayerPublic,
   type Position,
   type Role,
+  type SubstitutionPlan,
   type Tactic,
   type TeamInstructions,
 } from "@kagz/shared";
@@ -20,7 +22,7 @@ export interface LineupDraft {
   roles: Role[];
   bench: string[];
   /** Bu ekranda düzenlenmeyen alanlar olduğu gibi korunur. */
-  rest: Pick<Tactic, "instructions" | "scenarios">;
+  rest: Pick<Tactic, "instructions" | "scenarios" | "substitutions">;
 }
 
 /** Bir oyuncunun bulunduğu yer: ilk 11 yuvası, yedek sırası ya da kadro dışı. */
@@ -120,7 +122,11 @@ export function initialDraft(players: PlayerPublic[], saved: Tactic | null | und
           slots,
           roles,
           bench: [...saved.bench],
-          rest: { instructions: saved.instructions, scenarios: saved.scenarios },
+          rest: {
+            instructions: saved.instructions,
+            scenarios: saved.scenarios,
+            substitutions: saved.substitutions,
+          },
         } satisfies LineupDraft,
         fromSaved: true,
       };
@@ -226,6 +232,7 @@ export function toTactic(draft: LineupDraft): { tactic: Tactic } | { error: stri
     bench: draft.bench,
     instructions: draft.rest.instructions,
     ...(draft.rest.scenarios ? { scenarios: draft.rest.scenarios } : {}),
+    ...validSubstitutions(draft),
   });
   if (!parsed.success) return { error: "Taktik geçersiz. Aynı oyuncu iki yerde olamaz." };
   return { tactic: parsed.data };
@@ -255,7 +262,7 @@ export function setInstruction(
 
 /**
  * Senaryoyu açar (o anki takım talimatlarıyla başlar) ya da kapatır.
- * Senaryo yalnızca talimatları değiştirir; oyuncu değişikliği sözleşmede henüz yok.
+ * Senaryo talimatları; oyuncu değişiklikleri ayrı tutulur (`setSubstitutions`).
  */
 export function toggleScenario(draft: LineupDraft, which: ScenarioKey, on: boolean): LineupDraft {
   const scenarios = { ...draft.rest.scenarios };
@@ -280,4 +287,51 @@ export function setScenarioInstruction(
       scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
     },
   };
+}
+
+/** Senaryo değişikliğinde varsayılan en erken dakika (motorla aynı). */
+export const DEFAULT_SUB_MINUTE = 60;
+
+/** Değişiklik hâlâ geçerli mi: çıkan ilk 11'de, giren yedekte. */
+export function isValidSub(draft: LineupDraft, sub: SubstitutionPlan): boolean {
+  return draft.slots.includes(sub.outPlayerId) && draft.bench.includes(sub.inPlayerId);
+}
+
+/**
+ * Kaydedilecek senaryo değişiklikleri: kadro değişince geçersiz kalanlar (çıkan artık ilk 11'de
+ * değil, giren yedekte değil) atılır. Hiç kalmazsa alan hiç gönderilmez.
+ */
+export function validSubstitutions(draft: LineupDraft): Pick<Tactic, "substitutions"> {
+  const out: NonNullable<Tactic["substitutions"]> = {};
+  for (const k of ["losing", "winning"] as const) {
+    const list = (draft.rest.substitutions?.[k] ?? []).filter((x) => isValidSub(draft, x));
+    if (list.length) out[k] = list.slice(0, MAX_SUBSTITUTIONS);
+  }
+  return out.losing || out.winning ? { substitutions: out } : {};
+}
+
+export function setSubstitutions(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  list: SubstitutionPlan[],
+): LineupDraft {
+  const subs = { ...draft.rest.substitutions, [which]: list };
+  if (list.length === 0) delete subs[which];
+  const empty = !subs.losing?.length && !subs.winning?.length;
+  return { ...draft, rest: { ...draft.rest, substitutions: empty ? undefined : subs } };
+}
+
+/** Senaryoya yeni değişiklik: henüz listede olmayan ilk oyuncu ve ilk yedek. */
+export function addSubstitution(draft: LineupDraft, which: ScenarioKey): LineupDraft {
+  const list = draft.rest.substitutions?.[which] ?? [];
+  if (list.length >= MAX_SUBSTITUTIONS) return draft;
+  const usedOut = new Set(list.map((x) => x.outPlayerId));
+  const usedIn = new Set(list.map((x) => x.inPlayerId));
+  const out = [...draft.slots].reverse().find((id): id is string => !!id && !usedOut.has(id));
+  const inn = draft.bench.find((id) => !usedIn.has(id));
+  if (!out || !inn) return draft;
+  return setSubstitutions(draft, which, [
+    ...list,
+    { outPlayerId: out, inPlayerId: inn, minute: DEFAULT_SUB_MINUTE },
+  ]);
 }

@@ -9,13 +9,34 @@ export interface ReportGoal {
   ownGoal: boolean;
 }
 
-/** Oyuncu id → ad, iki kadrodan. */
+/** Oyuncu id → ad, iki kadrodan ve yedeklerden. */
 export function lineupNames(lineups: MatchDetail["lineups"]): Map<string, string> {
   const map = new Map<string, string>();
   for (const side of ["home", "away"] as const) {
     for (const p of lineups?.[side] ?? []) map.set(p.playerId, p.name);
+    for (const p of lineups?.bench?.[side] ?? []) map.set(p.playerId, p.name);
   }
   return map;
+}
+
+export interface ReportSubstitution {
+  minute: number;
+  side: Side;
+  inName: string;
+  outName: string;
+}
+
+/** Oyuncu değişiklikleri, dakika sırasıyla. */
+export function reportSubstitutions(match: MatchDetail): ReportSubstitution[] {
+  const names = lineupNames(match.lineups);
+  return match.events
+    .filter((e) => e.type === "substitution" && e.side !== null)
+    .map((e) => ({
+      minute: e.minute,
+      side: e.side!,
+      inName: (e.playerId && names.get(e.playerId)) || "?",
+      outName: (e.targetPlayerId && names.get(e.targetPlayerId)) || "?",
+    }));
 }
 
 /** Gol listesi, dakika sırasıyla. */
