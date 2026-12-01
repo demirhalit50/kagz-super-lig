@@ -17,7 +17,7 @@ import {
   type CupTie,
   type Fixture,
 } from "@kagz/shared";
-import { clubs, fixtures, fixturesWithScores, quickResult } from "./data";
+import { leagueClubIds, fixtures, fixturesWithScores, quickResult } from "./data";
 
 const DAY = 86_400_000;
 
@@ -40,10 +40,7 @@ function cupDate(afterLeagueRound: number): string {
 }
 
 function leaguePositions(): Map<string, number> {
-  const rows = computeStandings(
-    clubs.map((c) => c.id),
-    fixturesWithScores(),
-  );
+  const rows = computeStandings(leagueClubIds(), fixturesWithScores());
   return new Map(rows.map((r) => [r.clubId, r.position]));
 }
 
@@ -112,7 +109,7 @@ function luckyLosers(ties: CupTie[], pos: Map<string, number>, n: number): strin
 
 function build(
   rules: CupRules,
-  clubIds: string[] = clubs.map((c) => c.id),
+  clubIds: string[] = leagueClubIds(),
 ): { cup: Cup; fixtures: Fixture[] } {
   const allFixtures: Fixture[] = [];
   const pos = leaguePositions();

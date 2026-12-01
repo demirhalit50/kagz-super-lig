@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api";
 import type {
   AdminClubChanges,
+  AdminCreateBotClubBody,
   AdminPlayerChanges,
   CommentatorSettings,
   FacilityKind,
@@ -241,6 +242,13 @@ export const useUpdateClub = () =>
         body: { changes: v.changes, reason: v.reason },
       }),
     [["club"], ["clubs"]],
+  );
+
+/** Bot takım oluştur: kulüp listesi (ve kulüp sayfaları) yenilenir. */
+export const useCreateBotClub = () =>
+  useAdminMutation(
+    (body: AdminCreateBotClubBody) => api.adminCreateBotClub({ body }),
+    [["clubs"], ["club"]],
   );
 
 /** A takım ya da PAF antrenmanı. */

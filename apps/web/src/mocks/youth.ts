@@ -16,7 +16,7 @@ import {
   type YouthResult,
   type YouthSquad,
 } from "@kagz/shared";
-import { clubs, fixtures, playersByClub } from "./data";
+import { clubs, leagueClubIds, fixtures, playersByClub } from "./data";
 
 const FIRST_SQUAD_MAX = 25;
 const WEEK = 7 * 86_400_000;
@@ -218,7 +218,7 @@ export function youthLeague(): YouthLeague {
   const played = fixtures.filter((f) => f.status === "played");
   const results = new Map(played.map((f) => [f.id, youthResult(f)]));
   const rows = computeStandings(
-    clubs.map((c) => c.id),
+    leagueClubIds(),
     played.map((f) => ({ ...f, score: results.get(f.id)!.score })),
   );
   const round = played.length ? Math.max(...played.map((f) => f.round)) : null;

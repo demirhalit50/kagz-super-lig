@@ -1,5 +1,6 @@
 import {
   AUDIT_PAGE_SIZE,
+  botStrengthSettingKey,
   type AuditEntry,
   type ClubTraining,
   computeStandings,
@@ -17,6 +18,7 @@ import {
   clubs,
   fixtures,
   fixturesWithScores,
+  leagueClubIds,
   matchDetail,
   matchReplay,
   MOCK_PASSWORD,
@@ -27,6 +29,7 @@ import {
   resetPlayers,
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
+import { createBotClub } from "./bots";
 import {
   auctionState,
   coachAuctionState,
@@ -103,6 +106,12 @@ function defaultSettings(): Setting[] {
     d("cup.prize.winner", 2_000_000, "Kupa şampiyonuna ödül (€)"),
     d("league.squadMin", 18, "A takım en az oyuncu"),
     d("league.squadMax", 25, "A takım en fazla oyuncu"),
+    d("league.maxClubs", 25, "Ligde en fazla kulüp (bot dahil)"),
+    d("bot.strength.veryWeak", 45, "Bot gücü 'Çok zayıf': ilk 11 ortalama MY"),
+    d("bot.strength.weak", 52, "Bot gücü 'Zayıf': ilk 11 ortalama MY"),
+    d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
+    d("bot.strength.strong", 64, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
+    d("bot.strength.veryStrong", 70, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
   ];
 }
 const settings: Setting[] = defaultSettings();
@@ -389,7 +398,7 @@ export const handlers = [
     if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
     return { player, history: playerHistory(player) };
   }),
-  handle(contract.listFinances, () => clubs.map((c) => financeSummary(c.id))),
+  handle(contract.listFinances, () => leagueClubIds().map((id) => financeSummary(id))),
   handle(contract.getClubFinance, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Finans ayrıntısını yalnızca kulübün sahibi görür");
@@ -602,10 +611,7 @@ export const handlers = [
   }),
   handle(contract.getStandings, () => ({
     season: fixtures[0]?.season ?? 1,
-    rows: computeStandings(
-      clubs.map((c) => c.id),
-      fixturesWithScores(),
-    ),
+    rows: computeStandings(leagueClubIds(), fixturesWithScores()),
   })),
   handle(contract.getCup, () => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
@@ -768,6 +774,26 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.club;
+  }),
+  handle(contract.adminCreateBotClub, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCreateBotClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Kulüp bilgileri geçersiz");
+    const r = createBotClub(
+      parsed.data,
+      numSetting(botStrengthSettingKey(parsed.data.strength)),
+      numSetting("league.maxClubs"),
+    );
+    if (!r.ok) return error(r.status, r.code, r.message);
+    const { club, strength, startingElevenAbility, joinsSeason } = r.created;
+    writeAudit(session.user(), "club.create", club.id, null, {
+      name: club.name,
+      shortName: club.shortName,
+      strength,
+      startingElevenAbility,
+      joinsSeason,
+    });
+    return r.created;
   }),
   handle(contract.adminGetCommentator, () =>
     session.user()?.role === "admin" ? commentatorState() : error(403, "forbidden", "Yetkin yok"),

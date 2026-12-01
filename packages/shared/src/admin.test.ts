@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AdminUpdateClubBodySchema, AdminUpdatePlayerBodySchema } from "./admin";
+import {
+  AdminCreateBotClubBodySchema,
+  AdminUpdateClubBodySchema,
+  AdminUpdatePlayerBodySchema,
+  BOT_STRENGTHS,
+} from "./admin";
 import { SECRET_PLAYER_FIELDS } from "./player";
 
 describe("süper admin oyuncu düzeltmesi", () => {
@@ -38,5 +43,31 @@ describe("süper admin kulüp düzeltmesi", () => {
     expect(ok({ primaryColor: "kırmızı" })).toBe(false);
     expect(ok({ shortName: "ÇOKUZUN" })).toBe(false);
     expect(ok({})).toBe(false);
+  });
+});
+
+describe("bot takım oluşturma", () => {
+  const body = {
+    name: "Ege Fırtınası",
+    shortName: "EGF",
+    primaryColor: "#123456",
+    secondaryColor: "#FFFFFF",
+    stadiumName: "Ege Arena",
+    strength: "average",
+  };
+  it("5 güç seviyesini kabul eder", () => {
+    expect(BOT_STRENGTHS).toHaveLength(5);
+    for (const strength of BOT_STRENGTHS) {
+      expect(AdminCreateBotClubBodySchema.safeParse({ ...body, strength }).success).toBe(true);
+    }
+  });
+  it("bilinmeyen güç, sahiplik, bozuk renk ve kısa adı reddeder", () => {
+    const bad = (x: object) => AdminCreateBotClubBodySchema.safeParse({ ...body, ...x }).success;
+    expect(bad({ strength: "legend" })).toBe(false);
+    expect(bad({ isBot: false })).toBe(false);
+    expect(bad({ ownerName: "Ali" })).toBe(false);
+    expect(bad({ primaryColor: "red" })).toBe(false);
+    expect(bad({ name: "A" })).toBe(false);
+    expect(bad({ shortName: "ABCDE" })).toBe(false);
   });
 });

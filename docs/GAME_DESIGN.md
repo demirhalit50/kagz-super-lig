@@ -17,6 +17,16 @@ Tasarımın dört ilkesi:
 
 Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki maç günüyle (ör. Salı ve Cuma 21:00) bir sezon gerçek zamanda yaklaşık 3 ay sürer. Kullanıcı sayısı 12'nin altında kalırsa boş yerleri bot takımlar doldurur.
 
+**Bot takımlar (Halit kararı, 2026-12-01):** Admin, panelden bot takım oluşturabilir. Her botun bir gücü vardır; kadro normal oyuncu üreticisiyle kurulur ve ilk 11'in ortalama MY'si seçilen güce yakın olur. Sezon sürerken oluşturulan bot fikstürü bozmamak için **sonraki sezon** lige ve kupaya katılır. Toplam kulüp sayısı `settings` › `league.maxClubs` (varsayılan 25) ile sınırlıdır.
+
+| Güç       | İlk 11 ortalama MY (`settings` › `bot.strength.*`) |
+| --------- | -------------------------------------------------- |
+| Çok zayıf | 45                                                 |
+| Zayıf     | 52                                                 |
+| Orta      | 58                                                 |
+| Güçlü     | 64                                                 |
+| Çok güçlü | 70                                                 |
+
 | Kural            | Başlangıç değeri                                                           |
 | ---------------- | -------------------------------------------------------------------------- |
 | Takım sayısı     | 12 (eksikler bot)                                                          |

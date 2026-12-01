@@ -4,6 +4,8 @@ import {
   ReplayFixtureBodySchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
+  AdminCreateBotClubBodySchema,
+  CreatedBotClubSchema,
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
 } from "./admin";
@@ -598,6 +600,17 @@ export const contract = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: AdminUpdateClubBodySchema,
     response: ClubSchema,
+    access: "admin",
+  }),
+  /**
+   * Bot takım oluştur (seçilen güce göre kadroyla). Sezon sürüyorsa bot sonraki sezon katılır.
+   * 409 `club_name_taken`, 409 `league_full`.
+   */
+  adminCreateBotClub: endpoint({
+    method: "POST",
+    path: "/admin/clubs",
+    body: AdminCreateBotClubBodySchema,
+    response: CreatedBotClubSchema,
     access: "admin",
   }),
 } as const;

@@ -11,7 +11,7 @@ import {
   type TensionEntry,
   type TensionReason,
 } from "@kagz/shared";
-import { clubs, fixtures, mockUser, quickResult } from "./data";
+import { fixtures, leagueClubIds, mockUser, quickResult } from "./data";
 import { nextFixture } from "./condition";
 import { pressRemarks } from "./press";
 
@@ -23,9 +23,9 @@ function carryOver(): Map<string, number> {
   const m = new Map<string, number>();
   const next = mockUser.clubId ? nextFixture(mockUser.clubId) : undefined;
   if (next) m.set(rivalryKey(next.homeClubId, next.awayClubId), 10);
-  const [a, b, c, d] = clubs.slice(-4);
-  if (a && b) m.set(rivalryKey(a.id, b.id), 7);
-  if (c && d) m.set(rivalryKey(c.id, d.id), 4);
+  const [a, b, c, d] = leagueClubIds().slice(-4);
+  if (a && b) m.set(rivalryKey(a, b), 7);
+  if (c && d) m.set(rivalryKey(c, d), 4);
   return m;
 }
 

@@ -8,6 +8,7 @@ import {
   generateBalancedSquads,
   simulateMatch,
   type EngineTeam,
+  type GeneratedPlayer,
   type MatchResult,
 } from "@kagz/engine";
 import {
@@ -135,28 +136,36 @@ export const clubs: Club[] = CLUBS.map((c, i) => ({
 const squads = generateBalancedSquads(new Rng("kagz-mock-v1"), clubs.length);
 
 /** Mock'ta potansiyel aralığı basitçe üretilir; gerçek PO istemciye hiç gelmez. */
+export function publicSquad(
+  clubId: string,
+  squad: readonly GeneratedPlayer[],
+  salt: number,
+): PlayerPublic[] {
+  return squad.map((p, i) => {
+    const below = 3 + ((i * 7 + salt) % 10);
+    const min = Math.max(p.currentAbility, p.potential - below);
+    return {
+      id: `${clubId}-p${i + 1}`,
+      clubId,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      age: p.age,
+      position: p.position,
+      shirtNumber: i + 1,
+      attributes: p.attributes,
+      currentAbility: p.currentAbility,
+      personality: p.personality,
+      potentialRange: { min, max: Math.min(100, min + 16) },
+    };
+  });
+}
+
 export const playersByClub = new Map<string, PlayerPublic[]>(
-  clubs.map((club, ci) => [
-    club.id,
-    squads[ci]!.map((p, i) => {
-      const below = 3 + ((i * 7 + ci) % 10);
-      const min = Math.max(p.currentAbility, p.potential - below);
-      return {
-        id: `${club.id}-p${i + 1}`,
-        clubId: club.id,
-        firstName: p.firstName,
-        lastName: p.lastName,
-        age: p.age,
-        position: p.position,
-        shirtNumber: i + 1,
-        attributes: p.attributes,
-        currentAbility: p.currentAbility,
-        personality: p.personality,
-        potentialRange: { min, max: Math.min(100, min + 16) },
-      };
-    }),
-  ]),
+  clubs.map((club, ci) => [club.id, publicSquad(club.id, squads[ci]!, ci)]),
 );
+
+/** Bu sezon ligde (ve kupada) oynayan kulüpler: sonraki sezon katılacak botlar hariç. */
+export const leagueClubIds = () => clubs.filter((c) => !c.joinsSeason).map((c) => c.id);
 
 /** Kulüpsüz oyuncular (süper admin düzeltmesiyle serbest bırakılanlar). */
 export const freeAgents: PlayerPublic[] = [];
