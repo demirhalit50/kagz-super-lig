@@ -1,9 +1,12 @@
 import type { Attributes, Role, Side, Tactic, TeamInstructions } from "@kagz/shared";
-import { computeCurrentAbility } from "./ability";
+import { weightedAttributeAverage } from "./ability";
 import {
   drainPerMinute,
   effectiveAttributes,
   formLevel,
+  type LevelShift,
+  matchLevelShift,
+  NO_SHIFT,
   startingCondition,
   tiredness,
 } from "./condition";
@@ -24,6 +27,8 @@ import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneKey, type Zone } from "./zone
  */
 export interface TeamState {
   side: Side;
+  /** Maç seviyesi kayması (iki takımda aynı; `setMatchLevel`). */
+  shift: LevelShift;
   slots: FormationSlot[];
   /** Yuva indeksine göre sahadaki oyuncular (0 = kaleci). Oyuncu değişikliğinde güncellenir. */
   players: EnginePlayer[];
@@ -138,6 +143,7 @@ export function buildTeam(team: EngineTeam, side: Side): TeamState {
   const form = players.map(formLevel);
   const state: TeamState = {
     side,
+    shift: NO_SHIFT,
     slots,
     players,
     starters: [...players],
@@ -215,14 +221,15 @@ function computeWeights(state: TeamState): void {
 /** Takım talimatlarını değiştirir (senaryo taktiği): yerleşim ve kondisyon kaybı yeniden hesaplanır. */
 export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   state.ins = ins;
-  state.drain = state.players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing));
+  state.drain = state.players.map((p, i) => drainPerMinute(p, i === 0, ins.pressing, state.shift));
   computeWeights(state);
   recomputeAggregates(state);
 }
 
 /**
  * Yuvaya en uygun kullanılmamış yedek: o mevkideki mevcut yetenek eksi mevki uygunluk cezası;
- * eşitlikte taktikteki sıra (kimlik değil). Uygun yedek yoksa −1.
+ * eşitlikte taktikteki sıra (kimlik değil). Uygun yedek yoksa −1. Yetenek yuvarlanmadan
+ * karşılaştırılır: bütün oyuncular aynı miktarda güçlense de seçim değişmez (lig seviyesi).
  */
 export function bestBenchFor(state: TeamState, slot: number): number {
   const position = state.slots[slot]!.position;
@@ -230,8 +237,8 @@ export function bestBenchFor(state: TeamState, slot: number): number {
   let bestScore = -Infinity;
   state.bench.forEach((p, i) => {
     if (state.benchUsed[i]) return;
-    const score =
-      computeCurrentAbility(p.attributes, position) - positionPenalty(p.position, position);
+    const ability = ((weightedAttributeAverage(p.attributes, position) - 1) / 19) * 99 + 1;
+    const score = ability - positionPenalty(p.position, position);
     if (score > bestScore) {
       bestScore = score;
       best = i;
@@ -256,7 +263,7 @@ export function substitute(
   state.subsUsed++;
   state.condition[slot] = startingCondition(incoming);
   state.form[slot] = formLevel(incoming);
-  state.drain[slot] = drainPerMinute(incoming, slot === 0, state.ins.pressing);
+  state.drain[slot] = drainPerMinute(incoming, slot === 0, state.ins.pressing, state.shift);
   state.booked[slot] = false;
   state.injured[slot] = false;
   state.attrs[slot] = undefined as unknown as Attributes; // refreshTeam yeniden hesaplar
@@ -277,11 +284,28 @@ export function refreshTeam(state: TeamState): void {
       state.players[i]!.attributes,
       state.form[i]!,
       state.condition[i]!,
+      state.shift,
     );
     state.tired[i] = tired;
     changed = true;
   }
   if (changed) recomputeAggregates(state);
+}
+
+/**
+ * Maç seviyesini iki takıma uygular (maç başında, ilk 11'lerden): etkin özellikler ve kondisyon
+ * kaybı yeniden hesaplanır. Oyuna sonradan giren yedekler aynı kaymayla oynar.
+ */
+export function setMatchLevel(home: TeamState, away: TeamState): void {
+  const shift = matchLevelShift([home.starters, away.starters]);
+  for (const state of [home, away]) {
+    state.shift = shift;
+    state.drain = state.players.map((p, i) =>
+      drainPerMinute(p, i === 0, state.ins.pressing, shift),
+    );
+    state.attrs = [];
+    refreshTeam(state);
+  }
 }
 
 /** Oyuncu kırmızı kartla oyundan çıkar: topu alamaz, müdahale edemez; takım eksik kalır. */
