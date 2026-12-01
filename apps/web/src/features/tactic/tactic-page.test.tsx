@@ -104,4 +104,38 @@ describe("taktik ekranı", () => {
     expect(saved.scenarios?.losing).toMatchObject({ mentality: 5, pressing: 5 });
     expect(saved.scenarios?.winning).toBeUndefined();
   });
+
+  it("ayrıntılı talimatlar ve yakın markaj kaydedilir; varsayılan alan yazılmaz", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
+
+    const options = screen.getByRole("region", { name: "Ayrıntılı talimatlar" });
+    expect(within(options).getByRole("radio", { name: "Markaj: Alan" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    fireEvent.click(within(options).getByRole("radio", { name: "Top kazanınca: Hemen ileri" }));
+    fireEvent.click(within(options).getByRole("radio", { name: "Ofsayt tuzağı: Açık" }));
+    fireEvent.click(within(options).getByRole("radio", { name: "Sertlik: Sert" }));
+    fireEvent.click(within(options).getByRole("radio", { name: "Sertlik: Normal" }));
+    expect(screen.getByText(/Hücumcu ve yüksek hat oynayan rakibe karşı kontra/)).toBeTruthy();
+
+    const picker = await screen.findByRole("combobox", { name: "Yakın markaj" });
+    await waitFor(() => expect(picker.querySelectorAll("option").length).toBe(12));
+    const target = picker.querySelectorAll("option")[3]!.getAttribute("value")!;
+    fireEvent.change(picker, { target: { value: target } });
+
+    fireEvent.click(screen.getByRole("switch", { name: "Öne geçersek senaryosu" }));
+    const winning = screen.getByRole("region", { name: "Öne geçersek" });
+    fireEvent.click(within(winning).getByRole("radio", { name: "Top kazanınca: Topu tut" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    const saved = (await api.getTactic({ params: { clubId: "club-1" } })).tactic!.tactic;
+    expect(saved.instructions).toMatchObject({ transition: "direct", offsideTrap: true });
+    expect(saved.instructions).not.toHaveProperty("aggression");
+    expect(saved.tightMarking).toBe(target);
+    expect(saved.scenarios?.winning).toMatchObject({ transition: "hold", offsideTrap: true });
+  });
 });

@@ -55,6 +55,43 @@ export const ROLE_LABELS: Record<Role, string> = {
  * TODO(design): Ölçek GAME_DESIGN'da tanımlı değil; 1–5 geçici seçimdir.
  */
 const Scale = z.number().int().min(1).max(5);
+/**
+ * Ayrıntılı talimatlar (GAME_DESIGN › Taktik ve maç motoru › Ayrıntılı talimatlar). Hepsi isteğe
+ * bağlıdır; alan yoksa `DEFAULT_TACTIC_OPTIONS` geçerlidir (talimat yok = bugünkü davranış).
+ */
+export const TRANSITIONS = ["balanced", "direct", "hold"] as const;
+export const MARKINGS = ["zone", "man"] as const;
+export const ATTACK_SIDES = ["mixed", "left", "center", "right"] as const;
+export const BUILD_UPS = ["mixed", "short", "long"] as const;
+export const AGGRESSIONS = ["careful", "normal", "hard"] as const;
+
+export const TacticOptionsSchema = z
+  .object({
+    /** Top kazanınca: dengeli / hemen ileri / topu tut. */
+    transition: z.enum(TRANSITIONS),
+    /** Markaj: alan / adam adama. */
+    marking: z.enum(MARKINGS),
+    /** Ofsayt tuzağı. */
+    offsideTrap: z.boolean(),
+    /** Hücum yönü: karışık / sol / merkez / sağ. */
+    attackSide: z.enum(ATTACK_SIDES),
+    /** Oyun kurulumu (kaleciden): karışık / kısa / uzun. */
+    buildUp: z.enum(BUILD_UPS),
+    /** Sertlik: dikkatli / normal / sert. */
+    aggression: z.enum(AGGRESSIONS),
+  })
+  .strict();
+export type TacticOptions = z.infer<typeof TacticOptionsSchema>;
+
+export const DEFAULT_TACTIC_OPTIONS: TacticOptions = {
+  transition: "balanced",
+  marking: "zone",
+  offsideTrap: false,
+  attackSide: "mixed",
+  buildUp: "mixed",
+  aggression: "normal",
+};
+
 export const TeamInstructionsSchema = z
   .object({
     /** Oyun anlayışı: 1 defansif – 5 hücumcu */
@@ -69,6 +106,7 @@ export const TeamInstructionsSchema = z
     width: Scale,
     /** Pas stili: 1 kısa – 5 uzun */
     passingStyle: Scale,
+    ...TacticOptionsSchema.partial().shape,
   })
   .strict();
 export type TeamInstructions = z.infer<typeof TeamInstructionsSchema>;
@@ -120,6 +158,11 @@ export const TacticSchema = z
       .refine((l) => new Set(l.map((s) => s.playerId)).size === 11, "Bir oyuncu iki yuvada olamaz"),
     bench: z.array(IdSchema).max(7),
     instructions: TeamInstructionsSchema,
+    /**
+     * Yakın markaj: rakibin maç öncesi görünen ilk 11'inden bir oyuncu. Takip edeni motor seçer;
+     * oyuncu maçta oynamıyorsa etkisizdir. Senaryolarda değişmez.
+     */
+    tightMarking: IdSchema.optional(),
     /** Senaryo taktikleri (Faz 1'de motor kullanacak). */
     scenarios: z
       .object({
