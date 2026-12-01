@@ -206,7 +206,13 @@ export function GoalOfWeekWinners({
     <Card>
       <CardHeader>
         <CardTitle>Sezonun kazananları</CardTitle>
-        <p className="text-sm text-muted">Sezon sonu Puskás ödülünün adayları bunlardır.</p>
+        <p className="text-sm text-muted">
+          Sezon sonu{" "}
+          <Link to="/awards" className="text-home underline">
+            Puskás ödülünün
+          </Link>{" "}
+          adayları bunlardır.
+        </p>
       </CardHeader>
       <CardContent>
         {winners.length === 0 ? (

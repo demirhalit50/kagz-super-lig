@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
+  AwardKind,
   GoalOfWeekOverview,
   AdminPlayerChanges,
   CommentatorSettings,
@@ -203,6 +204,7 @@ const LEAGUE_KEYS = [
   ["rivalries"],
   ["cup"],
   ["goal-of-week"],
+  ["awards"],
 ] as const;
 
 export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
@@ -319,6 +321,20 @@ export const usePressConference = (clubId: string | undefined) =>
     queryFn: () => api.getPressConference({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Sezon sonu ödülleri (içinde bulunulan sezon). */
+export const useSeasonAwards = () =>
+  useQuery({ queryKey: ["awards"], queryFn: () => api.getSeasonAwards({ query: {} }) });
+
+/** Ödül oyu (kapanana kadar değiştirilebilir). */
+export function useVoteAward() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { season: number; kind: AwardKind; candidateId: string }) =>
+      api.voteAward({ body }),
+    onSuccess: (data) => qc.setQueryData(["awards"], data),
+  });
+}
 
 /** Haftanın golü: son haftanın adayları ve sezonun kazananları. */
 export const useGoalOfWeek = () =>

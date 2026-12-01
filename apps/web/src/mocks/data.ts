@@ -290,13 +290,7 @@ export function quickResult(f: Fixture): MatchResult {
 export function fixturesWithScores(): Fixture[] {
   return fixtures.map((f) => {
     if (f.status !== "played") return f;
-    const r =
-      results.get(f.id) ??
-      simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
-        ...MOCK_ENGINE,
-        recordFrames: false,
-      });
-    return { ...f, score: r.score };
+    return { ...f, score: quickResult(f).score };
   });
 }
 

@@ -319,7 +319,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 | Basın toplantısı       | Maç öncesi sorulara sakin, sert ya da trol cevap seçilir. Moral biraz etkilenir, spiker haberleştirir     | Yüksek  |
 | Derbiler               | Gergin geçen eşleşmeler otomatik derbi olur: daha dolu stadyum, daha fazla kart, spikerden daha fazla laf | Yüksek  |
 | Haftanın golü          | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar                                                    | Orta    |
-| Sezon sonu ödül töreni | Altın Top, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer)                                   | Orta    |
+| Sezon sonu ödül töreni | Kürdon'dor, Puskás, yılın genç oyuncusu, "Yılın Çöpü" (en kötü transfer)                                  | Orta    |
 | Kulüp müzesi           | Kupa dolabı, kulüp efsaneleri, en büyük galibiyet                                                         | Düşük   |
 | Tahmin ligi            | Haftanın maçları tahmin edilir, ayrı puan tablosu. Gerçek para yok                                        | Düşük   |
 | 3D gol tekrarı         | Puskás adayları Three.js ile 3D sahada, ağır çekimle yeniden oynatılır                                    | Son     |
@@ -330,6 +330,16 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 - **Oy:** Her lig üyesi haftada 1 oy verir ve oylama kapanana kadar oyunu değiştirebilir. Kendi takımının golüne oy veremez.
 - **Süre:** Oylama, sonraki haftanın ilk maçı başlayınca kapanır. Oy sayıları kapanışa kadar gizlidir. Eşitlikte zorluk puanı yüksek olan gol, o da eşitse önce atılan gol kazanır.
 - **Ödül:** Para yok. Kazanan haberlerde ve oyuncu profilinde görünür; sezon sonu Puskás ödülünün adayları bu kazananlardan seçilir.
+
+**Sezon sonu ödülleri (Halit kararı, 2026-12-01):** Dört ödül var: **Kürdon'dor** (sezonun oyuncusu; Altın Top'un ligdeki adı), **Puskás** (sezonun golü), **Yılın genç oyuncusu** ve **Yılın Çöpü** (en kötü transfer).
+
+- **Adaylar:** Sistem istatistikten seçer (aday sayısı `settings` › `awards.candidates`, varsayılan 5).
+  - Kürdon'dor: kulübünün lig maçlarının en az yarısında oynamış (`awards.minMatchShare`) ve maç puanı ortalaması en yüksek oyuncular.
+  - Genç: aynı ölçü, 21 yaş ve altı (`awards.youngMaxAge`).
+  - Puskás: sezonun haftanın golü kazananları.
+  - Yılın Çöpü: o sezon açık artırmada alınanlar arasından ödenen paraya göre en kötü oynayanlar (pahalı ama kötü).
+- **Oylama:** Son lig maçından sonra 3 gün açıktır (`awards.votingDays`). Her ödülde 1 oy verilir ve kapanana kadar değiştirilebilir. Kendi takımının oyuncusuna oy verilemez. Oylar kapanana kadar gizlidir; sonra bütün kazananlar tören sayfasında birlikte açıklanır. Törende lig ve kupa şampiyonu da gösterilir.
+- **Ödül:** Kürdon'dor, Puskás ve genç oyuncu ödülünü kazanan oyuncunun potansiyeli %25 ihtimalle +3 artar (en fazla 99). Bundan bağımsız olarak gelişim katsayısı da %25 ihtimalle +0,1 artar (`awards.potentialChance` / `potentialBoost` / `growthChance` / `growthBoost`). Sonuç gizli kalır. Yılın Çöpü'nün ödülü yok; yalnızca utanç.
 
 **Derbiler (Halit kararı, 2026-12-01):** Her iki kulüp arasında karşılaştıkça biriken bir gerginlik puanı vardır. Puan eşiğe (10) ulaşınca eşleşme otomatik derbi olur. Her yeni sezonda puanlar yarıya iner; gerginlik sürmezse derbi söner. Gerginlik ve derbiler herkese açıktır.
 
