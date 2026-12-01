@@ -94,3 +94,58 @@ export type AdminClubChanges = z.infer<typeof AdminClubChangesSchema>;
 export const AdminUpdateClubBodySchema = z
   .object({ changes: AdminClubChangesSchema, reason: ReasonSchema })
   .strict();
+
+/**
+ * Bot takım gücü (Halit kararı): 5 seviye. Her seviye ilk 11'in hedef ortalama MY'sidir ve
+ * `settings` › `bot.strength.<seviye>` anahtarından okunur (varsayılan 45 / 52 / 58 / 64 / 70).
+ */
+export const BOT_STRENGTHS = ["veryWeak", "weak", "average", "strong", "veryStrong"] as const;
+export const BotStrengthSchema = z.enum(BOT_STRENGTHS);
+export type BotStrength = z.infer<typeof BotStrengthSchema>;
+export const BOT_STRENGTH_LABELS: Record<BotStrength, string> = {
+  veryWeak: "Çok zayıf",
+  weak: "Zayıf",
+  average: "Orta",
+  strong: "Güçlü",
+  veryStrong: "Çok güçlü",
+};
+export const botStrengthSettingKey = (s: BotStrength) => `bot.strength.${s}`;
+
+/**
+ * Admin bot takım oluşturur: kulüp ve seçilen güce göre üretilmiş tam kadro (oyuncular normal
+ * üreticiyle, gizli değerleriyle birlikte sunucuda). Sezon sürerken oluşturulan bot **sonraki
+ * sezon** lige ve kupaya katılır (Halit kararı); fikstür bozulmaz. Toplam kulüp sayısı
+ * `settings` › `league.maxClubs` (varsayılan 25) ile sınırlı.
+ */
+export const AdminCreateBotClubBodySchema = ClubSchema.pick({
+  name: true,
+  shortName: true,
+  primaryColor: true,
+  secondaryColor: true,
+  stadiumName: true,
+})
+  .extend({
+    name: z.string().trim().min(2).max(40),
+    stadiumName: z.string().trim().min(2).max(40),
+    strength: BotStrengthSchema,
+  })
+  .strict();
+export type AdminCreateBotClubBody = z.infer<typeof AdminCreateBotClubBodySchema>;
+
+/**
+ * Hatalar: 409 `club_name_taken` (ad ya da kısaltma başka kulüpte, büyük/küçük harf duyarsız),
+ * 409 `league_full`. İşlem kaydı: `club.create`, hedef yeni kulüp id'si; `after`: `name`,
+ * `shortName`, `strength`, `startingElevenAbility`, `joinsSeason`.
+ */
+export const CreatedBotClubSchema = z
+  .object({
+    club: ClubSchema,
+    strength: BotStrengthSchema,
+    /** Üretilen kadronun otomatik dizilimdeki ilk 11 ortalama MY'si (açık değer). */
+    startingElevenAbility: z.number().min(1).max(100),
+    playerCount: z.number().int().min(1),
+    /** Lige ve kupaya katılacağı sezon. */
+    joinsSeason: z.number().int().min(1),
+  })
+  .strict();
+export type CreatedBotClub = z.infer<typeof CreatedBotClubSchema>;

@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   forbidden: "Bu işlem için yönetici olmalısın.",
   no_changes: "Hiçbir alan değişmedi.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
+  league_full: "Lig dolu: kulüp sınırına ulaşıldı (Ayarlar › league.maxClubs).",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
   provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };

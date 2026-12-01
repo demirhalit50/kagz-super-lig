@@ -15,6 +15,11 @@ export const ClubSchema = z
     primaryColor: HexColorSchema,
     secondaryColor: HexColorSchema,
     stadiumName: z.string(),
+    /**
+     * Yalnızca lige henüz katılmamış kulüpte: sezon ortasında oluşturulan bot takım bu sezondan
+     * itibaren lige ve kupaya girer. Alan yoksa kulüp ligde oynuyor.
+     */
+    joinsSeason: z.number().int().min(1).optional(),
   })
   .strict();
 export type Club = z.infer<typeof ClubSchema>;

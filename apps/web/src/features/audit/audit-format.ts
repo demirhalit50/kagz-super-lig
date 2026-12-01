@@ -1,5 +1,6 @@
 import {
   ATTRIBUTE_LABELS,
+  BOT_STRENGTH_LABELS,
   PERSONALITY_LABELS,
   POSITION_LABELS,
   type AuditEntry,
@@ -19,6 +20,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "secret.view": "Gizli değerler görüntülendi",
   "player.update": "Oyuncu verisi düzeltildi",
   "club.update": "Kulüp verisi düzeltildi",
+  "club.create": "Bot takım oluşturuldu",
   "commentator.update": "Spiker ayarları değiştirildi",
 };
 
@@ -50,12 +52,15 @@ const FIELD_LABELS: Record<string, string> = {
   stadiumName: "Stadyum",
   personality: "Karakter",
   currentAbility: "MY",
+  startingElevenAbility: "İlk 11 ort. MY",
+  joinsSeason: "Katılacağı sezon",
   ...ATTRIBUTE_LABELS,
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   kind: { new: "yeni hesap", reset: "şifre yenileme" },
   position: POSITION_LABELS,
   personality: PERSONALITY_LABELS,
+  strength: BOT_STRENGTH_LABELS,
 };
 
 export interface AuditChange {

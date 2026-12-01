@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { BotClubsAdmin } from "@/features/admin/BotClubsAdmin";
 import { CommentatorAdmin } from "@/features/admin/CommentatorAdmin";
 import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { InviteCard } from "@/features/admin/InviteCard";
@@ -69,7 +70,12 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === "league" && <LeagueAdmin />}
+      {tab === "league" && (
+        <>
+          <LeagueAdmin />
+          <BotClubsAdmin />
+        </>
+      )}
       {tab === "matches" && <FixturesAdmin />}
       {tab === "players" && <PlayersAdmin />}
       {tab === "settings" && <SettingsAdmin />}
