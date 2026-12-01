@@ -6,6 +6,7 @@ import { Rng } from "@kagz/engine";
 import { NEWS_PAGE_SIZE, type NewsItem, type NewsPage, type NewsQuery } from "@kagz/shared";
 import { clubs, fixtures, fixturesWithScores, playersByClub } from "./data";
 import { pressNews } from "./press";
+import { fakeNewsItems } from "./trolls";
 
 const SPIKER = "Spiker Rıza";
 const HOUR = 3_600_000;
@@ -142,7 +143,7 @@ function build(): NewsItem[] {
       playerIds: [star.id],
     });
   }
-  items.push(...pressNews());
+  items.push(...pressNews(), ...fakeNewsItems());
   return items.sort((x, y) => y.publishedAt.localeCompare(x.publishedAt) || (x.id < y.id ? 1 : -1));
 }
 

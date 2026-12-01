@@ -636,3 +636,51 @@ export const useAdminClearBanner = () =>
       api.adminClearBanner({ params: { userId: v.userId }, body: { reason: v.reason } }),
     [["club-looks"]],
   );
+
+/** Kara market trol vitrini. */
+export const useTrollShop = () =>
+  useQuery({ queryKey: ["troll-shop"], queryFn: () => api.getTrollShop() });
+
+/** Görünüşe uygulanan etkin troller (her rozet ve isim okur; tek sorgu). */
+export const useActiveTrolls = () =>
+  useQuery({
+    queryKey: ["trolls-active"],
+    queryFn: () => api.listActiveTrolls(),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+
+function useTrollMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    // Hata da olsa yenile: kalkan, ayna ya da bakiye başka yerde değişmiş olabilir.
+    onSettled: () => {
+      for (const queryKey of [["troll-shop"], ["trolls-active"], ["wallet"], ["news"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+/** Trol yap (jeton düşer; ayna varsa sana döner). */
+export const usePlaceTroll = () =>
+  useTrollMutation((body: Parameters<typeof api.placeTroll>[0]["body"]) =>
+    api.placeTroll({ body }),
+  );
+
+/** Kalkan ya da ayna al. */
+export const useBuyDefense = () =>
+  useTrollMutation((kind: "shield" | "mirror") => api.buyDefense({ params: { kind } }));
+
+/** Admin: etkin troller, yazarıyla. */
+export const useAdminTrolls = () =>
+  useQuery({ queryKey: ["admin-trolls"], queryFn: () => api.adminListTrolls() });
+
+/** Admin: trolü kaldır. */
+export const useAdminRemoveTroll = () =>
+  useAdminMutation(
+    (v: { trollId: string; reason: string }) =>
+      api.adminRemoveTroll({ params: { trollId: v.trollId }, body: { reason: v.reason } }),
+    [["admin-trolls"], ["trolls-active"], ["troll-shop"], ["news"]],
+  );

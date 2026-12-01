@@ -1,3 +1,4 @@
+import { NickTag } from "@/features/trolls/effects";
 import {
   PERSONALITY_LABELS,
   POSITION_LABELS,
@@ -55,6 +56,7 @@ export function PlayerCard({
             ) : (
               fullName(player)
             )}
+            <NickTag playerId={player.id} />
           </h3>
           <span className="font-display text-lg font-bold tabular-nums" title="Mevcut yetenek">
             {player.currentAbility}

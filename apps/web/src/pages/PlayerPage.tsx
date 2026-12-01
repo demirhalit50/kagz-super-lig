@@ -1,3 +1,4 @@
+import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -54,7 +55,10 @@ export function PlayerPage() {
           {player.shirtNumber ?? "–"}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold md:text-2xl">{fullName(player)}</h1>
+          <h1 className="truncate text-xl font-bold md:text-2xl">
+            {fullName(player)}
+            <NickTag playerId={player.id} />
+          </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
             {club ? (

@@ -52,6 +52,15 @@ import {
   ManagerLookSchema,
   SaveLookBodySchema,
 } from "./cosmetics";
+import {
+  AdminRemoveTrollBodySchema,
+  AdminTrollsSchema,
+  DefenseKindSchema,
+  PlaceTrollBodySchema,
+  PlaceTrollResultSchema,
+  TrollEffectsSchema,
+  TrollShopSchema,
+} from "./trolls";
 import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
@@ -547,6 +556,56 @@ export const contract = {
     path: "/looks",
     response: ClubLooksSchema,
     access: "user",
+  }),
+  /** Kara market trol vitrini: kurallar, bakiye, savunmalar, yaptıkların ve sana yapılanlar. */
+  getTrollShop: endpoint({
+    method: "GET",
+    path: "/market/trolls",
+    response: TrollShopSchema,
+    access: "user",
+  }),
+  /**
+   * Trol yap: jeton düşer. Hedefin aynası varsa trol sana döner (`reflected`), adın açıklanır.
+   * 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `shielded`,
+   * `troll_active`, `insufficient_balance`.
+   */
+  placeTroll: endpoint({
+    method: "POST",
+    path: "/market/trolls",
+    body: PlaceTrollBodySchema,
+    response: PlaceTrollResultSchema,
+    access: "user",
+  }),
+  /** Kalkan ya da ayna al. 409 `defense_active`, `insufficient_balance`. */
+  buyDefense: endpoint({
+    method: "POST",
+    path: "/market/defenses/:kind",
+    params: z.object({ kind: DefenseKindSchema }).strict(),
+    response: TrollShopSchema,
+    access: "user",
+  }),
+  /** Görünüşe uygulanan etkin troller (yalan haber hariç). Herkese açık, yazar yok. */
+  listActiveTrolls: endpoint({
+    method: "GET",
+    path: "/trolls/active",
+    response: TrollEffectsSchema,
+    access: "user",
+  }),
+  /** Admin: etkin troller, yazarıyla. */
+  adminListTrolls: endpoint({
+    method: "GET",
+    path: "/admin/trolls",
+    response: AdminTrollsSchema,
+    access: "admin",
+  }),
+  /** Admin: trolü kaldırır (yalan haberse haber de silinir; işlem kaydına düşer). */
+  adminRemoveTroll: endpoint({
+    method: "POST",
+    path: "/admin/trolls/:trollId/remove",
+    params: z.object({ trollId: IdSchema }).strict(),
+    body: AdminRemoveTrollBodySchema,
+    response: OkSchema,
+    access: "admin",
   }),
   /** Admin: uygunsuz pankart yazısını siler (işlem kaydına düşer). */
   adminClearBanner: endpoint({

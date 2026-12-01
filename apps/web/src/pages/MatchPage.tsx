@@ -5,6 +5,8 @@ import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchViewer } from "@/features/match/MatchViewer";
+import { KitColorsContext } from "@/features/match/Pitch";
+import { useKitColors } from "@/features/trolls/effects";
 import { MatchVoiceButton, VoiceStageMic } from "@/features/voice/VoiceUi";
 import {
   useClubs,
@@ -35,122 +37,125 @@ export function MatchPage() {
   const home = match.data ? byId.get(match.data.fixture.homeClubId) : undefined;
   const away = match.data ? byId.get(match.data.fixture.awayClubId) : undefined;
   const rules = useRivalries().data?.rules;
+  const kits = useKitColors(match.data?.fixture.homeClubId, match.data?.fixture.awayClubId);
   const derby = useDerbyLookup()(
     match.data?.fixture.homeClubId ?? "",
     match.data?.fixture.awayClubId ?? "",
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      <Link to="/fixtures" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
-        <ArrowLeft className="size-4" /> Fikstür
-      </Link>
-      {match.data?.fixture.competition === "cup" && (
-        <CupMatchNotice fixtureId={match.data.fixture.id} />
-      )}
-      {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
-      {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
-      {match.isLoading ? (
-        <LoadingList rows={3} />
-      ) : match.error ? (
-        <ErrorBox error={match.error} />
-      ) : match.data?.fixture.status === "live" ? (
-        // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
-        <div className="landscape-stage">
-          {/* Telefonda sahne tam ekran: ses şeridi görünmez, mikrofon düğmesi burada durur. */}
-          <div className="landscape-stage-back flex-col gap-2">
-            <Link
-              to="/fixtures"
-              aria-label="Fikstüre dön"
-              className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
-            >
-              <ArrowLeft className="size-5" />
-            </Link>
-            <VoiceStageMic fixtureId={match.data.fixture.id} />
-          </div>
-          <LiveMatchViewer
-            fixtureId={match.data.fixture.id}
-            lineups={match.data.lineups}
-            homeName={home?.name ?? "Ev sahibi"}
-            awayName={away?.name ?? "Deplasman"}
-          />
-        </div>
-      ) : match.data && !played ? (
-        <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
-          <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
-          <p className="mt-2 break-all text-xs">
-            Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
-          </p>
-        </Placeholder>
-      ) : match.data ? (
-        <>
-          <div
-            role="tablist"
-            aria-label="Maç"
-            className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
-          >
-            {(
-              [
-                ["watch", "İzle"],
-                ["report", "Rapor"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={view === key}
-                onClick={() =>
-                  setParams(key === "report" ? { view: "report" } : {}, { replace: true })
-                }
-                className={cn(
-                  "min-h-11 rounded-md text-sm font-medium",
-                  view === key
-                    ? "bg-surface-2 text-foreground"
-                    : "text-muted hover:text-foreground",
-                )}
+    <KitColorsContext.Provider value={kits}>
+      <div className="flex flex-col gap-3">
+        <Link to="/fixtures" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
+          <ArrowLeft className="size-4" /> Fikstür
+        </Link>
+        {match.data?.fixture.competition === "cup" && (
+          <CupMatchNotice fixtureId={match.data.fixture.id} />
+        )}
+        {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
+        {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
+        {match.isLoading ? (
+          <LoadingList rows={3} />
+        ) : match.error ? (
+          <ErrorBox error={match.error} />
+        ) : match.data?.fixture.status === "live" ? (
+          // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
+          <div className="landscape-stage">
+            {/* Telefonda sahne tam ekran: ses şeridi görünmez, mikrofon düğmesi burada durur. */}
+            <div className="landscape-stage-back flex-col gap-2">
+              <Link
+                to="/fixtures"
+                aria-label="Fikstüre dön"
+                className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
               >
-                {label}
-              </button>
-            ))}
-          </div>
-          {view === "watch" ? (
-            <>
-              {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
-              <div className="landscape-stage">
-                <Link
-                  to="?view=report"
-                  replace
-                  aria-label="Maç raporu"
-                  className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
-                >
-                  <ClipboardList className="size-5" />
-                </Link>
-                <MatchViewer
-                  match={match.data}
-                  replay={replay.data}
-                  replayLoading={replay.isLoading}
-                  commentary={commentary.data}
-                  homeName={home?.name ?? "Ev sahibi"}
-                  awayName={away?.name ?? "Deplasman"}
-                  startAt={startAt}
-                />
-              </div>
-            </>
-          ) : (
-            <MatchReport
-              match={match.data}
+                <ArrowLeft className="size-5" />
+              </Link>
+              <VoiceStageMic fixtureId={match.data.fixture.id} />
+            </div>
+            <LiveMatchViewer
+              fixtureId={match.data.fixture.id}
+              lineups={match.data.lineups}
               homeName={home?.name ?? "Ev sahibi"}
               awayName={away?.name ?? "Deplasman"}
             />
-          )}
-          {match.data.seed && (
-            <p className="break-all text-xs text-muted">
-              Seed (reveal): <code>{match.data.seed}</code>
+          </div>
+        ) : match.data && !played ? (
+          <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
+            <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
+            <p className="mt-2 break-all text-xs">
+              Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
             </p>
-          )}
-        </>
-      ) : null}
-    </div>
+          </Placeholder>
+        ) : match.data ? (
+          <>
+            <div
+              role="tablist"
+              aria-label="Maç"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
+            >
+              {(
+                [
+                  ["watch", "İzle"],
+                  ["report", "Rapor"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === key}
+                  onClick={() =>
+                    setParams(key === "report" ? { view: "report" } : {}, { replace: true })
+                  }
+                  className={cn(
+                    "min-h-11 rounded-md text-sm font-medium",
+                    view === key
+                      ? "bg-surface-2 text-foreground"
+                      : "text-muted hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {view === "watch" ? (
+              <>
+                {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
+                <div className="landscape-stage">
+                  <Link
+                    to="?view=report"
+                    replace
+                    aria-label="Maç raporu"
+                    className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+                  >
+                    <ClipboardList className="size-5" />
+                  </Link>
+                  <MatchViewer
+                    match={match.data}
+                    replay={replay.data}
+                    replayLoading={replay.isLoading}
+                    commentary={commentary.data}
+                    homeName={home?.name ?? "Ev sahibi"}
+                    awayName={away?.name ?? "Deplasman"}
+                    startAt={startAt}
+                  />
+                </div>
+              </>
+            ) : (
+              <MatchReport
+                match={match.data}
+                homeName={home?.name ?? "Ev sahibi"}
+                awayName={away?.name ?? "Deplasman"}
+              />
+            )}
+            {match.data.seed && (
+              <p className="break-all text-xs text-muted">
+                Seed (reveal): <code>{match.data.seed}</code>
+              </p>
+            )}
+          </>
+        ) : null}
+      </div>
+    </KitColorsContext.Provider>
   );
 }

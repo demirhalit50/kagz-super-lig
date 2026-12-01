@@ -13,6 +13,7 @@ import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
+import { useClubTroll } from "@/features/trolls/effects";
 import { Badge } from "@/components/ui/badge";
 import {
   BENCH_MAX,
@@ -47,6 +48,12 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
  * kulübü gösterir. Kendi kulübünde kadro ilk 11 / yedekler / kadro dışı olarak gruplanır;
  * başka kulübün taktiği gizli olduğu için orada düz liste gösterilir.
  */
+/** Stadyum adı (trol varsa sahte ad). */
+function StadiumName({ clubId, name }: { clubId: string; name: string }) {
+  const troll = useClubTroll(clubId, "stadiumName");
+  return <p className="truncate text-sm text-muted">Stadyum: {troll?.text ?? name}</p>;
+}
+
 /** Menajerin kozmetikli kartı (bot kulüpte yok). */
 function ClubManagerCard({
   clubId,
@@ -144,6 +151,7 @@ export function ClubPage() {
                     Math.max(1, club.data.players.length),
                 )}
               </p>
+              <StadiumName clubId={club.data.club.id} name={club.data.club.stadiumName} />
             </div>
             <SquadCount count={club.data.players.length} />
           </div>

@@ -261,19 +261,22 @@ function normalize(text: string): string {
     .replace(/(.)\1{2,}/g, "$1");
 }
 
+/** Küfür filtresi (pankart, trol lakabı, yalan haber): uygunsuz kelime varsa true. */
+export function isOffensive(text: string): boolean {
+  const words = normalize(text)
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean);
+  const squashed = words.join("");
+  return (
+    words.some((w) => BLOCKED_WORDS.includes(w)) || BLOCKED_ROOTS.some((r) => squashed.includes(r))
+  );
+}
+
 /** Pankart yazısı uygun değilse Türkçe gerekçe, uygunsa null. */
 export function bannerTextProblem(text: string, maxLength: number): string | null {
   const t = text.trim();
   if (t.length === 0) return "Pankart yazısı boş olamaz";
   if (t.length > maxLength) return `Pankart yazısı en çok ${maxLength} karakter`;
-  const n = normalize(t);
-  const words = n.split(/[^\p{L}]+/u).filter(Boolean);
-  const squashed = words.join("");
-  if (
-    words.some((w) => BLOCKED_WORDS.includes(w)) ||
-    BLOCKED_ROOTS.some((r) => squashed.includes(r))
-  ) {
-    return "Pankart yazısı uygunsuz kelime içeriyor";
-  }
+  if (isOffensive(t)) return "Pankart yazısı uygunsuz kelime içeriyor";
   return null;
 }

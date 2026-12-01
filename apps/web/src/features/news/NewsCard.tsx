@@ -42,7 +42,19 @@ export function NewsCard({ item, compact = false }: { item: NewsItem; compact?: 
         </Badge>
         <time dateTime={item.publishedAt}>{relativeTime(item.publishedAt)}</time>
       </div>
-      <h3 className="text-sm leading-snug font-semibold">{item.title}</h3>
+      {item.fake && (
+        <p
+          role="note"
+          className="-rotate-1 self-start rounded border-2 border-danger px-2 py-0.5 font-display text-sm font-bold tracking-wide text-danger uppercase"
+        >
+          Yalan haber{item.fake.authorName ? `, ${item.fake.authorName} yaptırdı` : " (anonim)"}
+        </p>
+      )}
+      <h3
+        className={cn("text-sm leading-snug font-semibold", item.fake && "line-through opacity-70")}
+      >
+        {item.title}
+      </h3>
       {!compact && (
         <>
           <p className={cn("text-sm text-muted", !open && long && "line-clamp-3")}>{item.body}</p>
