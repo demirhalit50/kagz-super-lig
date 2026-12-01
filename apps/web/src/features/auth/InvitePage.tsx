@@ -23,6 +23,15 @@ export function inviteErrorMessage(err: unknown): { text: string; dead: boolean 
         dead: true,
       };
     }
+    if (err.code === "club_not_available" || err.code === "user_has_club") {
+      return {
+        text:
+          err.code === "user_has_club"
+            ? "Zaten bir kulübün var; bu bağlantıdaki kulüp verilemedi. Lig yöneticisinden yeni bir bağlantı iste."
+            : "Bu bağlantıdaki kulübün artık bir sahibi var. Lig yöneticisinden yeni bir bağlantı iste.",
+        dead: true,
+      };
+    }
     if (err.status === 400) {
       return { text: `Şifre en az ${PASSWORD_MIN} karakter olmalı.`, dead: false };
     }
@@ -117,6 +126,12 @@ export function InvitePage() {
         <div>
           <p className="font-semibold">Merhaba {info.displayName}</p>
           <p className="text-sm break-all text-muted">{info.email}</p>
+          {info.club && (
+            <p className="mt-3 rounded-md border border-home/40 bg-home/10 px-3 py-2 text-sm">
+              Şifreni kaydettiğinde <span className="font-semibold">{info.club.name}</span> (
+              {info.club.shortName}) kulübünün menajeri olacaksın.
+            </p>
+          )}
           {/* Şifre yöneticisi yeni şifreyi doğru hesaba kaydetsin diye. */}
           <input
             type="email"

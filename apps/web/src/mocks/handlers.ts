@@ -6,6 +6,7 @@ import {
   computeStandings,
   contract,
   type Endpoint,
+  type InviteClub,
   type InviteInfo,
   type SavedTactic,
   type Setting,
@@ -660,13 +661,27 @@ export const handlers = [
     const parsed = contract.acceptInvite.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Şifre en az 8 karakter olmalı");
     const existing = accounts.get(inv.email);
-    const user: User = existing?.user ?? {
+    let user: User = existing?.user ?? {
       id: `user-${accounts.size + 1}`,
       email: inv.email,
       displayName: inv.displayName,
       role: "player",
       clubId: null,
     };
+    if (inv.club) {
+      // Arada durum değiştiyse bağlantı harcanmaz (sunucuyla aynı).
+      const club = clubs.find((c) => c.id === inv.club!.id);
+      if (!club || club.ownerName) {
+        return error(409, "club_not_available", "Bu kulübün artık bir sahibi var");
+      }
+      if (user.clubId) return error(409, "user_has_club", "Zaten bir kulübün var");
+      Object.assign(club, { ownerName: user.displayName, isBot: false });
+      user = { ...user, clubId: club.id };
+      writeAudit(user, "club.assign", club.id, null, {
+        club: club.name,
+        owner: user.displayName,
+      });
+    }
     accounts.set(inv.email, { user, password: parsed.data.password });
     inv.used = true;
     session.set(user.id);
@@ -1181,10 +1196,28 @@ export const handlers = [
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const parsed = contract.adminCreateInvite.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçerli bir e-posta gir");
-    const { email, displayName } = parsed.data;
+    const { email, displayName, clubId } = parsed.data;
     const existing = accounts.get(email);
     if (!existing && !displayName) {
       return error(400, "display_name_required", "Yeni hesap için ad gerekli");
+    }
+    let club: InviteClub | null = null;
+    if (clubId) {
+      const row = clubs.find((c) => c.id === clubId);
+      if (!row) return error(404, "not_found", "Kulüp bulunamadı");
+      if (row.ownerName) {
+        return error(409, "club_not_available", "Bu kulübün zaten bir sahibi var");
+      }
+      if (existing?.user.clubId) {
+        return error(409, "user_has_club", "Bu kişinin zaten bir kulübü var");
+      }
+      const reserved = [...invites.values()].some(
+        (i) => i.club?.id === clubId && !i.used && Date.parse(i.expiresAt) > Date.now(),
+      );
+      if (reserved) {
+        return error(409, "club_reserved", "Bu kulüp için bekleyen başka bir davet var");
+      }
+      club = { id: row.id, name: row.name, shortName: row.shortName };
     }
     const token = crypto.randomUUID().replaceAll("-", "");
     const invite: MockInvite = {
@@ -1192,11 +1225,15 @@ export const handlers = [
       email,
       displayName: existing?.user.displayName ?? displayName!,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
+      club,
       used: false,
     };
     invites.set(token, invite);
-    // Kod ve e-posta kayda yazılmaz; yalnızca kime ve hangi tür.
-    writeAudit(session.user(), "invite.create", invite.displayName, null, { kind: invite.kind });
+    // Kod ve e-posta kayda yazılmaz; yalnızca kime, hangi tür ve hangi kulüp.
+    writeAudit(session.user(), "invite.create", invite.displayName, null, {
+      kind: invite.kind,
+      ...(club ? { club: club.name } : {}),
+    });
     const { used: _used, ...info } = invite;
     return { token, ...info };
   }),

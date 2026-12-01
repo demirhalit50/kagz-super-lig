@@ -107,10 +107,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [B] Tek kullanımlık davet bağlantıları: üretme (admin, `audit_log`'a), doğrulama, şifre belirleme; süre sınırı
   - `invites` tablosu (kodun yalnızca özeti durur), süre `auth.inviteTtlHours` (24). Kayıtlı e-posta → şifre yenileme (eski oturumlar düşer, kulüp ve admin iki faktör kurulumu kalır), kayıtsız → yeni hesap (`player`, kulüpsüz). Aynı kişiye yeni bağlantı öncekini geçersiz kılar; bağlantı tek kullanımlık (eşzamanlı iki istekte biri geçer). Kayıt: `invite.create` (hedef: ad, `after: { kind }`; kod ve e-posta yok)
 - [x] [F] "Şifreni belirle" ekranı ve admin panelinde "Davet bağlantısı oluştur"
-- [ ] [S][B][F] Davetle kulüp atama (Hamıbıra kararı, 2026-12-01; GAME_DESIGN › Davet ve kulüp): admin daveti üretirken sahipsiz kulüp seçer; kişi şifresini belirleyince kulübün sahibi olur
+- [x] [S][B][F] Davetle kulüp atama (Hamıbıra kararı, 2026-12-01; GAME_DESIGN › Davet ve kulüp): admin daveti üretirken sahipsiz kulüp seçer; kişi şifresini belirleyince kulübün sahibi olur
   - [x] [S] Sözleşme: `CreateInviteBody.clubId` (isteğe bağlı), `CreatedInvite.club` ve `InviteInfo.club` (geriye uyumlu)
   - [x] [B] Sunucu: kulüp sahipsiz ve başkasına ayrılmamış olmalı (409 `club_not_available` / `club_reserved`), kulübü olan kişiye verilmez (409 `user_has_club`); kabulde sahiplik ve `isBot: false` aynı transaction'da; işlem kaydı `invite.create` (`club`) ve `club.assign`
-  - [ ] [F] Davet formunda kulüp seçimi (sahipsiz kulüpler), davet ekranında "şu kulübü yöneteceksin" bilgisi
+  - [x] [F] Davet formunda kulüp seçimi (sahipsiz kulüpler), davet ekranında "şu kulübü yöneteceksin" bilgisi
 - [x] [F] Kadro ekranı (ilk 11, yedekler, oyuncu kartı)
 - [x] [F] Taktik ekranı: formasyon, roller, takım talimatları, senaryo taktikleri; mobilde dokun-seç, masaüstünde sürükle-bırak
   - [x] Formasyon, ilk 11 ve yedekler (dokun-seç, sürükle-bırak, otomatik doldur, kaydet)

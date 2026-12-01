@@ -4,6 +4,7 @@ import { setupServer } from "msw/node";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import {
   DEMO_EXPIRED_TOKEN,
@@ -125,5 +126,36 @@ describe("admin davet kartı", () => {
     fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: mockUser.email } });
     fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
     expect(await screen.findByText("Şifre yenileme")).toBeInTheDocument();
+  });
+
+  it("sahipsiz kulüple davet: kişi şifresini belirleyince kulübün sahibi olur", async () => {
+    await loginAsAdminAt("/admin?tab=invite");
+    const select = screen.getByLabelText(/^Kulüp/) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+    const owned = [...select.options].map((o) => o.value);
+    expect(owned).not.toContain("club-1"); // sahibi olan kulüp listede yok
+    fireEvent.change(select, { target: { value: "club-2" } });
+    const clubName = select.selectedOptions[0]!.textContent!.replace(/ \(.*\)$/, "");
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "can@kagz.local" } });
+    fireEvent.change(screen.getByLabelText(/^Ad(\s|$)/), { target: { value: "Can" } });
+    fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
+    expect(await screen.findByText(clubName)).toBeInTheDocument();
+    const url = (screen.getByLabelText("Bağlantı") as HTMLInputElement).value;
+
+    // Aynı kulübe ikinci davet: bekleyen davet var.
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "ece@kagz.local" } });
+    fireEvent.change(screen.getByLabelText(/^Ad(\s|$)/), { target: { value: "Ece" } });
+    fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("bekleyen başka bir davet");
+
+    cleanup();
+    renderAt(new URL(url).pathname);
+    expect(await screen.findByText(/kulübünün menajeri olacaksın/)).toHaveTextContent(clubName);
+    setPasswords("yenisifre123", "yenisifre123");
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
+    const me = await api.me();
+    expect(me.user?.clubId).toBe("club-2");
+    const club = await api.getClub({ params: { clubId: "club-2" } });
+    expect(club.club).toMatchObject({ ownerName: "Can", isBot: false });
   });
 });

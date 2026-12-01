@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useCreateInvite } from "@/hooks/queries";
+import { useClubs, useCreateInvite } from "@/hooks/queries";
 
 export function inviteUrl(token: string, origin = window.location.origin): string {
   return `${origin}/invite/${token}`;
@@ -16,6 +16,12 @@ export function createInviteErrorMessage(err: unknown): string {
     if (err.code === "display_name_required") {
       return "Bu e-posta kayıtlı değil. Yeni üye için ad da yaz.";
     }
+    if (err.code === "club_not_available") return "Bu kulübün artık bir sahibi var.";
+    if (err.code === "club_reserved") {
+      return "Bu kulüp için bekleyen başka bir davet var. O bağlantı kullanılınca ya da süresi dolunca yeniden dene.";
+    }
+    if (err.code === "user_has_club") return "Bu kişinin zaten bir kulübü var; kulüpsüz davet et.";
+    if (err.status === 404) return "Kulüp bulunamadı.";
     if (err.status === 400) return "Geçerli bir e-posta gir (ad 2–40 karakter).";
     if (err.status === 403) return "Bu işlem için yönetici olmalısın.";
   }
@@ -35,8 +41,14 @@ const expiryFormat = new Intl.DateTimeFormat("tr-TR", {
  */
 export function InviteCard() {
   const create = useCreateInvite();
+  const clubs = useClubs();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [clubId, setClubId] = useState("");
+  // Sahipsiz kulüpler (botlar dahil): davetle verilebilir.
+  const freeClubs = (clubs.data ?? [])
+    .filter((c) => c.ownerName === null)
+    .sort((a, b) => a.name.localeCompare(b.name, "tr"));
   const [formError, setFormError] = useState<string | null>(null);
 
   const onSubmit = (e: FormEvent) => {
@@ -49,6 +61,7 @@ export function InviteCard() {
     create.mutate({
       email: email.trim(),
       ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+      ...(clubId ? { clubId } : {}),
     });
   };
 
@@ -90,6 +103,30 @@ export function InviteCard() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
             />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="invite-club" className="text-sm font-medium">
+              Kulüp <span className="font-normal text-muted">(isteğe bağlı)</span>
+            </label>
+            <select
+              id="invite-club"
+              value={clubId}
+              onChange={(e) => setClubId(e.target.value)}
+              aria-describedby="invite-club-hint"
+              className="min-h-11 rounded-md border border-border bg-surface px-2 text-sm"
+            >
+              <option value="">Kulüp verme</option>
+              {freeClubs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.shortName})
+                </option>
+              ))}
+            </select>
+            <p id="invite-club-hint" className="text-xs text-muted">
+              {freeClubs.length === 0 && clubs.isSuccess
+                ? "Sahipsiz kulüp yok."
+                : "Kişi şifresini belirleyince bu kulübün sahibi olur; kulüp bot olmaktan çıkar."}
+            </p>
           </div>
           {message && (
             <p
@@ -138,6 +175,11 @@ function CreatedLink({ invite }: { invite: CreatedInvite }) {
         <span className="font-medium">{invite.displayName}</span>
         <span className="break-all text-muted">{invite.email}</span>
       </div>
+      {invite.club && (
+        <p className="text-sm">
+          Kulüp: <span className="font-semibold">{invite.club.name}</span> ({invite.club.shortName})
+        </p>
+      )}
       <label htmlFor="invite-url" className="sr-only">
         Bağlantı
       </label>
