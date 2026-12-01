@@ -5,6 +5,7 @@ import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { MatchReport } from "@/features/match/MatchReport";
+import { MatchVerificationPanel } from "@/features/match/MatchVerification";
 import { MatchViewer } from "@/features/match/MatchViewer";
 import { KitColorsContext } from "@/features/match/Pitch";
 import { useKitColors } from "@/features/trolls/effects";
@@ -150,11 +151,7 @@ export function MatchPage() {
                 awayName={away?.name ?? "Deplasman"}
               />
             )}
-            {match.data.seed && (
-              <p className="break-all text-xs text-muted">
-                Seed (reveal): <code>{match.data.seed}</code>
-              </p>
-            )}
+            {played && <MatchVerificationPanel fixture={match.data.fixture} />}
           </>
         ) : null}
       </div>

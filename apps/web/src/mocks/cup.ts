@@ -1,3 +1,4 @@
+import { sha256Hex } from "./sha256";
 /**
  * Mock lig kupası. Kural GAME_DESIGN › Lig kupası; sayılar mock ayarlarından gelir.
  *
@@ -154,7 +155,7 @@ function build(
           awayClubId: away,
           scheduledAt,
           status: ri < progress ? "played" : "scheduled",
-          seedHash: `mock-hash-cup-${ri + 1}-${i / 2 + 1}`.padEnd(64, "0"),
+          seedHash: sha256Hex(`mock-seed-cup-${ri + 1}-${i / 2 + 1}`),
           score: null,
           competition: "cup",
         };
