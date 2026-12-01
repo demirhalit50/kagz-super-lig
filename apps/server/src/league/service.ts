@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { squadOfStrength, startingElevenStrength } from "@kagz/engine";
 import { generateDoubleRoundRobin, type User } from "@kagz/shared";
-import { and, eq, max, ne, sql } from "drizzle-orm";
+import { and, eq, gt, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubs, facilities, fixtures, players, seasons } from "../db/schema";
@@ -181,6 +181,9 @@ export async function startSeason(
       await getSetting(tx, "league.timezone"),
       rounds,
     );
+
+    // Sarı kart birikimi sezonla birlikte sıfırlanır (sakatlık ve ceza süreleri devreder).
+    await tx.update(players).set({ yellowCards: 0 }).where(gt(players.yellowCards, 0));
 
     await tx.insert(seasons).values({ season, startsOn: opts.startsOn, drawSeed: seed });
     await tx.insert(fixtures).values(

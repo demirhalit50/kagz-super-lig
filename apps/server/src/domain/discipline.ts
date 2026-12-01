@@ -1,0 +1,115 @@
+import type { MatchEvent } from "@kagz/shared";
+
+/**
+ * Sakatlık ve kart cezaları (GAME_DESIGN › Sakatlık ve kart cezaları). Maçtan çıkan olaylardan
+ * oyuncuların sonraki maçlardaki durumunu hesaplar. Saf fonksiyonlar; veritabanına
+ * `jobs/matchday.ts` yazar.
+ */
+
+export interface DisciplineRules {
+  /** Direkt kırmızı kartın cezası (maç). */
+  directRedBan: number;
+  /** İkinci sarıdan kırmızı kartın cezası (maç). */
+  secondYellowBan: number;
+  /** Kaç sarı kartta ceza gelir (sezon içinde biriken). */
+  yellowLimit: number;
+  /** Sarı kart sınırına ulaşmanın cezası (maç). */
+  yellowBan: number;
+}
+
+export interface MatchAftermath {
+  /** Oyuncu → bu maçtaki kırmızı karttan gelen ceza (maç). */
+  bans: Map<string, number>;
+  /** Birikime sayılan sarı kartı olan oyuncular (maç başına en fazla bir kart sayılır). */
+  countedYellows: string[];
+  /** Oyuncu → sakatlık süresi (maç). */
+  injuries: Map<string, number>;
+}
+
+type CardEvent = Pick<MatchEvent, "type" | "playerId">;
+
+/**
+ * Maçın kart ve sakatlık sonuçları:
+ * - İkinci sarıdan atılan oyuncu (maçta iki sarı + kırmızı): `secondYellowBan`; o maçtaki sarıları
+ *   birikime sayılmaz (cezası zaten verildi).
+ * - Direkt kırmızı: `directRedBan`; aynı maçta daha önce gördüğü tek sarı birikime sayılır.
+ * - Tek sarı: birikime sayılır.
+ */
+export function matchAftermath(
+  events: readonly CardEvent[],
+  injuries: readonly { playerId: string; matches: number }[],
+  rules: Pick<DisciplineRules, "directRedBan" | "secondYellowBan">,
+): MatchAftermath {
+  const yellows = new Map<string, number>();
+  const reds = new Set<string>();
+  for (const e of events) {
+    if (!e.playerId) continue;
+    if (e.type === "yellowCard") yellows.set(e.playerId, (yellows.get(e.playerId) ?? 0) + 1);
+    else if (e.type === "redCard") reds.add(e.playerId);
+  }
+  const bans = new Map<string, number>();
+  const countedYellows: string[] = [];
+  for (const playerId of reds) {
+    const secondYellow = (yellows.get(playerId) ?? 0) >= 2;
+    bans.set(playerId, secondYellow ? rules.secondYellowBan : rules.directRedBan);
+    if (secondYellow) yellows.delete(playerId);
+  }
+  for (const [playerId, count] of yellows) if (count >= 1) countedYellows.push(playerId);
+
+  const out = new Map<string, number>();
+  for (const i of injuries) out.set(i.playerId, Math.max(out.get(i.playerId) ?? 0, i.matches));
+  return { bans, countedYellows, injuries: out };
+}
+
+/**
+ * Sarı kart birikimi: bir kart daha görünce yeni sayaç ve gelen ceza. Sınıra ulaşınca ceza yazılır
+ * ve sayaç sıfırlanır.
+ */
+export function addYellow(
+  current: number,
+  rules: Pick<DisciplineRules, "yellowLimit" | "yellowBan">,
+): { yellowCards: number; ban: number } {
+  const next = current + 1;
+  return next >= rules.yellowLimit
+    ? { yellowCards: 0, ban: rules.yellowBan }
+    : { yellowCards: next, ban: 0 };
+}
+
+export interface SquadCandidate {
+  id: string;
+  squad: "first" | "paf";
+  currentAbility: number;
+  injuredMatches: number;
+  suspendedMatches: number;
+}
+
+const available = (p: SquadCandidate) => p.injuredMatches === 0 && p.suspendedMatches === 0;
+
+/**
+ * Maç kadrosu: A takımın sakat ve cezalı olmayan oyuncuları. 11 kişi çıkmıyorsa eksik sayıda PAF
+ * oyuncusu eklenir (en yüksek MY); o da yetmezse son çare olarak kadro dışı A takım oyuncuları
+ * (önce sakatlar, sonra cezalılar). Dönen sıra girişteki sırayı korur (A takım, sonra eklenenler).
+ */
+export function matchSquad<T extends SquadCandidate>(players: readonly T[]): T[] {
+  const first = players.filter((p) => p.squad === "first");
+  const pool = first.filter(available);
+  const need = () => Math.max(0, 11 - pool.length);
+  const byAbility = (a: T, b: T) =>
+    b.currentAbility - a.currentAbility || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  if (need() > 0) {
+    const paf = players.filter((p) => p.squad === "paf" && available(p)).sort(byAbility);
+    pool.push(...paf.slice(0, need()));
+  }
+  if (need() > 0) {
+    const out = first
+      .filter((p) => !available(p))
+      .sort(
+        (a, b) =>
+          Number(a.suspendedMatches > 0) - Number(b.suspendedMatches > 0) ||
+          a.injuredMatches - b.injuredMatches ||
+          byAbility(a, b),
+      );
+    pool.push(...out.slice(0, need()));
+  }
+  return pool;
+}

@@ -1,9 +1,10 @@
 import { simulateMatch, type EngineConfig, type EngineTeam } from "@kagz/engine";
 import type { MatchInput } from "@kagz/shared";
-import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { clubs, fixtures, matchEvents, matchInputs, matches, players, tactics } from "../db/schema";
 import { verifySeed } from "../domain/commit-reveal";
+import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
@@ -33,13 +34,14 @@ type FixtureRow = typeof fixtures.$inferSelect;
 async function loadTeam(db: Db, clubId: string): Promise<EngineTeam> {
   const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
   if (!club) throw new Error(`Kulüp yok: ${clubId}`);
-  const squad = (
-    await db
-      .select()
-      .from(players)
-      .where(and(eq(players.clubId, clubId), eq(players.squad, "first")))
-      .orderBy(asc(players.shirtNumber))
-  ).map(rowToInternal);
+  // Maç kadrosu: sakat ve cezalı olmayan A takım oyuncuları; 11 çıkmıyorsa PAF'tan tamamlanır
+  // (GAME_DESIGN › Sakatlık ve kart cezaları).
+  const rows = await db
+    .select()
+    .from(players)
+    .where(eq(players.clubId, clubId))
+    .orderBy(asc(players.shirtNumber), asc(players.id));
+  const squad = matchSquad(rows).map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
   return {
@@ -96,6 +98,80 @@ async function claim(
   if (held.length === 0) return null;
   const [fixture] = await tx.select().from(fixtures).where(eq(fixtures.id, id));
   return fixture ?? null;
+}
+
+/**
+ * Maçtan sonra oyuncuların durumu (GAME_DESIGN › Sakatlık ve kart cezaları), maçla aynı
+ * transaction'da:
+ * 1. Bu maçta kadro dışı kalan (girdide olmayan) sakat ve cezalı oyuncular bir maçını tamamlar.
+ * 2. Maçtaki sakatlıklar, kırmızı kart cezaları ve sarı kart birikimi yazılır.
+ */
+async function recordAvailability(
+  tx: Db,
+  fixture: FixtureRow,
+  input: MatchInput,
+  result: {
+    events: readonly { type: string; playerId: string | null }[];
+    injuries: readonly { playerId: string; matches: number }[];
+  },
+): Promise<void> {
+  const rules: DisciplineRules = {
+    directRedBan: await getSetting(tx, "discipline.directRedBan"),
+    secondYellowBan: await getSetting(tx, "discipline.secondYellowBan"),
+    yellowLimit: await getSetting(tx, "discipline.yellowLimit"),
+    yellowBan: await getSetting(tx, "discipline.yellowBan"),
+  };
+
+  // 1. Kadro dışı kalanlar bir maç eksiltir (son çare olarak oynatılan oyuncu eksiltmez).
+  const played = [...input.home.players, ...input.away.players].map((p) => p.id);
+  await tx
+    .update(players)
+    .set({
+      injuredMatches: sql`greatest(${players.injuredMatches} - 1, 0)`,
+      suspendedMatches: sql`greatest(${players.suspendedMatches} - 1, 0)`,
+    })
+    .where(
+      and(
+        inArray(players.clubId, [fixture.homeClubId, fixture.awayClubId]),
+        or(gt(players.injuredMatches, 0), gt(players.suspendedMatches, 0)),
+        notInArray(players.id, played),
+      ),
+    );
+
+  // 2. Bu maçın sonuçları.
+  const aftermath = matchAftermath(
+    result.events as Parameters<typeof matchAftermath>[0],
+    result.injuries,
+    rules,
+  );
+  for (const [playerId, matchCount] of aftermath.injuries) {
+    await tx
+      .update(players)
+      .set({ injuredMatches: sql`greatest(${players.injuredMatches}, ${matchCount})` })
+      .where(eq(players.id, playerId));
+  }
+  for (const [playerId, ban] of aftermath.bans) {
+    await tx
+      .update(players)
+      .set({ suspendedMatches: sql`${players.suspendedMatches} + ${ban}` })
+      .where(eq(players.id, playerId));
+  }
+  if (aftermath.countedYellows.length > 0) {
+    const booked = await tx
+      .select({ id: players.id, yellowCards: players.yellowCards })
+      .from(players)
+      .where(inArray(players.id, aftermath.countedYellows));
+    for (const p of booked) {
+      const next = addYellow(p.yellowCards, rules);
+      await tx
+        .update(players)
+        .set({
+          yellowCards: next.yellowCards,
+          suspendedMatches: sql`${players.suspendedMatches} + ${next.ban}`,
+        })
+        .where(eq(players.id, p.id));
+    }
+  }
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -211,6 +287,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
             })),
           );
         }
+        await recordAvailability(tx, fixture, input, result);
         // Reveal: durum "played" olunca API seed'i ve girdiyi gösterir.
         await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, id));
         return `${result.score.home}-${result.score.away}`;

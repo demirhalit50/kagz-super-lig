@@ -101,8 +101,9 @@ export async function addFixture(
   inMinutes: number,
   status: FixtureStatus = "scheduled",
   round = 1,
+  /** Verilirse maç bu seed'le oynanır (sonucu belirli testler için). */
+  seed = generateMatchSeed(),
 ): Promise<string> {
-  const seed = generateMatchSeed();
   const [row] = await db
     .insert(fixtures)
     .values({

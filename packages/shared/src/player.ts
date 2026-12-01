@@ -71,6 +71,15 @@ const playerBaseShape = {
   /** Mevcut yetenek (MY), 1–100. Özelliklerin mevkiye göre ağırlıklı ortalaması. */
   currentAbility: z.number().int().min(1).max(100),
   personality: PersonalitySchema,
+  /**
+   * Kadro dışı kalma (GAME_DESIGN › Sakatlık ve kart cezaları). Herkese açık; sunucu doldurur,
+   * isteğe bağlı (geriye uyumlu). `injuredMatches` / `suspendedMatches`: oyuncunun kulübünün kaç
+   * maçında daha oynayamayacağı (0 ya da yok: oynayabilir). `yellowCards`: bu sezon ceza sınırına
+   * doğru biriken sarı kart.
+   */
+  injuredMatches: z.number().int().min(0).optional(),
+  suspendedMatches: z.number().int().min(0).optional(),
+  yellowCards: z.number().int().min(0).optional(),
 };
 
 /**
