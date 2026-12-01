@@ -342,6 +342,48 @@ const session = {
   },
 };
 
+/**
+ * Mock admin iki faktörlü doğrulama (gerçeği sunucuda, `packages/shared/src/totp.ts`).
+ * Mock'ta `000000` dışındaki her 6 haneli kod geçer; üst üste 5 yanlış koddan sonra 429.
+ * Doğrulama oturuma bağlıdır: giriş ve çıkışta düşer.
+ */
+export const MOCK_TOTP_CODE = "123456";
+const MOCK_TOTP_SECRET = "JBSWY3DPEHPK3PXPKAGZMOCK";
+interface TotpState {
+  enabled: boolean;
+  verified: boolean;
+  pending: boolean;
+  fails: number;
+}
+const totpStates = new Map<string, TotpState>();
+function totpOf(user: User): TotpState {
+  let t = totpStates.get(user.id);
+  if (!t) {
+    t = { enabled: false, verified: false, pending: false, fails: 0 };
+    totpStates.set(user.id, t);
+  }
+  return t;
+}
+/** Testler için: sunucudaki `totp:reset` gibi kurulumu siler. */
+export function mockTotpReset(userId: string) {
+  totpStates.set(userId, { enabled: false, verified: false, pending: false, fails: 0 });
+}
+/** Adminlere iki faktör durumu eklenir (`User.totp`). */
+function withTotp(user: User | null): User | null {
+  if (!user || user.role !== "admin") return user;
+  const t = totpOf(user);
+  return { ...user, totp: { enabled: t.enabled, verified: t.verified } };
+}
+function checkTotpCode(t: TotpState, code: string): Response | null {
+  if (t.fails >= 5) return error(429, "too_many_attempts", "Çok fazla deneme");
+  if (code === "000000") {
+    t.fails += 1;
+    return error(400, "invalid_totp", "Kod geçersiz");
+  }
+  t.fails = 0;
+  return null;
+}
+
 /** Mock davetler. Süre gerçek sunucuda `settings` > `auth.inviteTtlHours` (varsayılan 24). */
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 type MockInvite = InviteInfo & { used: boolean };
@@ -426,6 +468,9 @@ export function resetMockSession() {
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   invites.clear();
+  totpStates.clear();
+  // Mock admin kurulumu yapmış başlar; panele girerken kod sorulur.
+  totpStates.set(mockUser.id, { enabled: true, verified: false, pending: false, fails: 0 });
   tactics.clear();
   trainings.clear();
   youthTrainings.clear();
@@ -514,7 +559,7 @@ export const handlers = [
     time: new Date().toISOString(),
   })),
 
-  handle(contract.me, () => ({ user: session.user() })),
+  handle(contract.me, () => ({ user: withTotp(session.user()) })),
   handle(contract.login, ({ body }) => {
     const b = body as { email?: string; password?: string } | undefined;
     const account = accounts.get(b?.email?.toLowerCase() ?? "");
@@ -522,11 +567,55 @@ export const handlers = [
       return error(401, "invalid_credentials", "E-posta ya da şifre hatalı");
     }
     session.set(account.user.id);
-    return { user: account.user };
+    if (account.user.role === "admin") totpOf(account.user).verified = false;
+    return { user: withTotp(account.user)! };
   }),
   handle(contract.logout, () => {
+    const out = session.user();
+    if (out) totpOf(out).verified = false;
     session.set(null);
     return { ok: true };
+  }),
+  handle(contract.adminTotpSetup, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const t = totpOf(user);
+    if (t.enabled) return error(409, "totp_already_enabled", "Zaten kurulu");
+    t.pending = true;
+    const label = encodeURIComponent(`KAGZ Süper Lig:${user.email}`);
+    return {
+      secret: MOCK_TOTP_SECRET,
+      otpauthUrl: `otpauth://totp/${label}?secret=${MOCK_TOTP_SECRET}&issuer=KAGZ%20S%C3%BCper%20Lig`,
+    };
+  }),
+  handle(contract.adminTotpEnable, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminTotpEnable.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_totp", "6 haneli kod gir");
+    const t = totpOf(user);
+    if (t.enabled) return error(409, "totp_already_enabled", "Zaten kurulu");
+    if (!t.pending) return error(409, "totp_setup_missing", "Önce kurulumu başlat");
+    const bad = checkTotpCode(t, parsed.data.code);
+    if (bad) return bad;
+    Object.assign(t, { enabled: true, verified: true, pending: false });
+    writeAudit(user, "totp.enable", user.id, null, null);
+    return { user: withTotp(user)! };
+  }),
+  handle(contract.adminTotpVerify, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminTotpVerify.body.safeParse(body);
+    if (!parsed.success) return error(400, "invalid_totp", "6 haneli kod gir");
+    const t = totpOf(user);
+    if (!t.enabled) return error(409, "totp_not_enabled", "Kurulum yok");
+    const bad = checkTotpCode(t, parsed.data.code);
+    if (bad) return bad;
+    t.verified = true;
+    return { user: withTotp(user)! };
   }),
   handle(contract.getInvite, ({ params }) => {
     const inv = findInvite(params.token);

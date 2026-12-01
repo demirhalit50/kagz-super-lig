@@ -6,6 +6,7 @@ import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
 import { PlayersAdmin } from "@/features/admin/PlayersAdmin";
 import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
+import { AdminTotpGate } from "@/features/admin/TotpGate";
 import { useMe } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { PageTitle, Placeholder } from "./common";
@@ -40,6 +41,17 @@ export function AdminPage() {
   }
 
   return (
+    <AdminTotpGate>
+      <AdminPanel
+        tab={tab}
+        setTab={(t) => setParams(t === "league" ? {} : { tab: t }, { replace: true })}
+      />
+    </AdminTotpGate>
+  );
+}
+
+function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  return (
     <div className="flex flex-col gap-4">
       <PageTitle>Admin</PageTitle>
       <p className="text-sm text-muted">
@@ -60,7 +72,7 @@ export function AdminPage() {
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            onClick={() => setParams(t.key === "league" ? {} : { tab: t.key }, { replace: true })}
+            onClick={() => setTab(t.key)}
             className={cn(
               "min-h-11 rounded-md px-1 text-xs font-medium sm:text-sm",
               tab === t.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",

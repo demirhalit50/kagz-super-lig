@@ -9,6 +9,7 @@ import {
   DEMO_EXPIRED_TOKEN,
   DEMO_INVITE_TOKEN,
   handlers,
+  MOCK_TOTP_CODE,
   resetMockSession,
 } from "@/mocks/handlers";
 
@@ -93,6 +94,11 @@ describe("admin davet kartı", () => {
     });
     fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: MOCK_PASSWORD } });
     fireEvent.click(screen.getByRole("button", { name: /Giriş yap/ }));
+    // Admin paneli önce iki faktörlü kodu ister.
+    fireEvent.change(await screen.findByLabelText("6 haneli kod"), {
+      target: { value: MOCK_TOTP_CODE },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Doğrula" }));
     await screen.findByRole("heading", { name: "Davet bağlantısı" });
   }
 

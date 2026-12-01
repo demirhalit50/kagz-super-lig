@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { fixtures, MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
-import { handlers, resetMockSession } from "@/mocks/handlers";
+import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
 import { AdminPage } from "@/pages/AdminPage";
 import { fromLocalInput, toLocalInput } from "./admin-time";
 import { parseSettingInput } from "./SettingsAdmin";
@@ -30,6 +30,7 @@ afterAll(() => {
 beforeEach(async () => {
   resetMockSession();
   await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+  await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
 });
 
 const lastAudit = async () => (await api.getAuditLog({ query: { limit: 1 } })).entries[0]!;
