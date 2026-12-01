@@ -45,17 +45,22 @@ Tüm uçlar `/api` önekiyle sunulur. Geliştirmede Vite `/api` isteklerini sunu
                                     haftalar maç günlerine (league.matchdayCron); seasons.draw_seed (açık)
                                     her maç için seed = rastgele 32 bayt (hex)
                                     fixtures.seed (gizli), fixtures.seed_hash = sha256(seed) (açık)
-3. Maç günü işi (BullMQ, cron)     o ana kadar oynanmamış maçları bulur
-4. Her maç için                     kadro + taktik → EngineTeam (yalnızca görünen özellikler)
-                                    simulateMatch(home, away, seed, config)
-5. Sonuç kaydı                      matches (skor, istatistik, engine_input, konum örnekleri, seed açıklanır)
+3. Maç günü işi (BullMQ, her dakika) kilit anı ve maç saati gelen maçları bulur (runMatchday)
+4. Kilit (maça 1 saat kala)         kadro + taktik → EngineTeam (yalnızca görünen özellikler) + motor ayarları
+                                    girdi dondurulur: match_inputs (gizli)
+                                    fixtures.input_hash = sha256(seed + girdi) (açık), fixtures.status = 'locked'
+5. Maç saatinde                     simulateMatch(girdi.home, girdi.away, seed, girdi.config)
+6. Sonuç kaydı                      matches (skor, istatistik, engine_input, konum örnekleri)
                                     match_events (olay listesi)
-                                    fixtures.status = 'played'
-6. İstemci                          GET /api/matches/:fixtureId         → skor, olaylar, istatistik, seed
-                                    GET /api/matches/:fixtureId/replay  → konum örnekleri
+                                    fixtures.status = 'played' (seed ve girdi artık açıklanır)
+7. İstemci                          GET /api/matches/:fixtureId               → skor, olaylar, istatistik, seed
+                                    GET /api/matches/:fixtureId/replay        → konum örnekleri
+                                    GET /api/matches/:fixtureId/verification  → seed + girdi (doğrulama paketi)
 ```
 
 `config` (ev sahibi avantajı vb.) `settings` tablosundan okunur ve motora parametre olarak verilir; motor veritabanını bilmez.
+
+**Maç günü işi:** Her dakika çalışır; her maç kendi transaction'ında işlenir (`FOR UPDATE SKIP LOCKED`), bir maçtaki hata diğerlerini durdurmaz ve sonraki dakikada yeniden denenir. Kilit anında motor ayarları (`config`) girdiyle birlikte dondurulur. Oynatmadan önce girdinin özeti yeniden hesaplanıp yayımlanan özetle karşılaştırılır; tutmazsa maç oynanmaz. Doğrulama: `pnpm --filter @kagz/engine verify <doğrulama paketi.json>` iki özeti kontrol eder ve maçı yeniden oynatır.
 
 **Sezon ve puan tablosu:** `apps/server/src/league/service.ts` › `startSeason` sezonu kurar (önceki sezon bitmiş olmalı). Kura `domain/fixture-draw.ts`'tedir: tohum yalnızca açık verilerden (sezon, kulüp listesi, önceki sezonun açıklanmış maç tohumları) türetilir ve işlem kaydına yazılır. Puan tablosu (`GET /api/standings`) shared'daki `computeStandings` ile hesaplanır; son eşitlik ölçütü sezonun kura sırasıdır. Web mock'u aynı fonksiyonu kullanır.
 

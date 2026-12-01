@@ -1,9 +1,15 @@
-import { FRAME_INTERVAL_SECONDS, contract, type Fixture, type MatchEvent } from "@kagz/shared";
+import {
+  FRAME_INTERVAL_SECONDS,
+  MatchInputSchema,
+  contract,
+  type Fixture,
+  type MatchEvent,
+} from "@kagz/shared";
 import { and, asc, eq, or, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { fixtures, matchEvents, matches } from "../db/schema";
-import { notFound } from "../http/errors";
+import { fixtures, matchEvents, matchInputs, matches } from "../db/schema";
+import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { currentSeason } from "../league/service";
 
@@ -24,6 +30,7 @@ export function toFixture(
     scheduledAt: f.scheduledAt.toISOString(),
     status: f.status,
     seedHash: f.seedHash,
+    inputHash: f.inputHash,
     score: m ? { home: m.homeScore, away: m.awayScore } : null,
   };
 }
@@ -105,6 +112,44 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       ...(played && match.ratings
         ? { ratings: match.ratings, playerOfTheMatchId: match.playerOfTheMatchId }
         : {}),
+    };
+  });
+
+  /**
+   * Doğrulama paketi (commit-reveal). Yalnızca oynanmış maçta: girdi rakibin taktiğini içerir,
+   * maçtan önce açıklanmaz. Yanıt şemadan geçtiği için girdide gizli oyuncu değeri bulunamaz.
+   */
+  registerRoute(app, contract.getMatchVerification, async ({ params }) => {
+    const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, params.fixtureId));
+    if (!fixture) throw notFound("Maç");
+    const [match] = await db
+      .select({
+        homeScore: matches.homeScore,
+        awayScore: matches.awayScore,
+        stats: matches.stats,
+        engineInput: matches.engineInput,
+        engineVersion: matches.engineVersion,
+      })
+      .from(matches)
+      .where(eq(matches.fixtureId, fixture.id));
+    if (fixture.status !== "played" || !match) {
+      throw new HttpError(409, "match_not_played", "Girdi ve seed maç oynandıktan sonra açıklanır");
+    }
+    const [locked] = await db
+      .select({ input: matchInputs.input })
+      .from(matchInputs)
+      .where(eq(matchInputs.fixtureId, fixture.id));
+    // Girdi taahhüdünden önce oynanmış maçlarda girdi maç kaydından okunur (özeti yoktur).
+    const { seed: _seed, ...legacy } = match.engineInput;
+    return {
+      fixtureId: fixture.id,
+      seed: fixture.seed,
+      seedHash: fixture.seedHash,
+      inputHash: fixture.inputHash,
+      engineVersion: match.engineVersion,
+      input: MatchInputSchema.parse(locked?.input ?? legacy),
+      score: { home: match.homeScore, away: match.awayScore },
+      stats: match.stats,
     };
   });
 

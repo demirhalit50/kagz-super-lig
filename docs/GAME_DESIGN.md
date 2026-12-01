@@ -413,6 +413,7 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
 - **Gizli değerler adminde de gizli:** Panel potansiyeli ve gelişim katsayısını varsayılan olarak göstermez. Hata ayıklamak için açılırsa bu da kayda geçer.
 - **Admin girişi** iki faktörlü doğrulamalıdır ve sadece `/admin` altındadır.
 - **Doğrulanabilir maçlar (commit-reveal):** Maçtan önce seed'in hash'i yayımlanır, maçtan sonra seed açıklanır. İsteyen herkes maçı yeniden oynatıp aynı sonucu alır.
+  - **Girdi taahhüdü (Hamıbıra kararı, 2026-12-01):** Maça 1 saat kala, taktik kilidiyle birlikte maçın girdisi dondurulur: iki takımın kadrosu (yalnızca görünen özellikler), taktiği ve motor ayarları. Girdinin özeti (seed ile tuzlanmış sha256) hemen yayımlanır; maç tam bu girdiyle oynanır, kilitten sonraki hiçbir değişiklik maçı etkilemez. Maçtan sonra seed ve girdi birlikte açıklanır; isteyen iki özeti yeniden hesaplar ve maçı aynı motor sürümüyle yeniden oynatır.
 - **Zincirleme kayıt:** Maç sonucu, transfer ve bütçe değişiklikleri bir öncekinin hash'ini içeren bir kayıtta tutulur. Günün son hash'i her gece Discord grubuna gönderilir.
 - **Adalet testi:** Takım kimlikleri değiştirilerek oynatılan binlerce maçta sonuç dağılımı değişmemelidir.
 

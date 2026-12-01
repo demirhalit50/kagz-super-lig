@@ -31,3 +31,4 @@ export * from "./awards";
 export * from "./voice";
 export * from "./museum";
 export * from "./betting";
+export * from "./verification";

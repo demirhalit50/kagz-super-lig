@@ -1,0 +1,113 @@
+import { z } from "zod";
+import { AttributesSchema } from "./attributes";
+import { IdSchema } from "./common";
+import { MatchStatsSchema, ScoreSchema } from "./match";
+import { PositionSchema } from "./player";
+import { TacticSchema } from "./tactic";
+
+/**
+ * Doğrulanabilir maçlar (GAME_DESIGN › Admin paneli ve güven › commit-reveal).
+ *
+ * Taahhüt (maçtan önce herkese açık):
+ * - `seedHash` = sha256(seed): fikstür üretilirken.
+ * - `inputHash` = sha256(`matchInputPreimage(seed, input)`): maçtan 1 saat önce, taktik kilidiyle
+ *   birlikte. Girdi o anda dondurulur: iki takımın kadrosu (yalnızca görünen özellikler), taktiği
+ *   ve motor ayarları. Özet gizli seed'le tuzlandığı için girdi (rakibin taktiği) özetinden
+ *   tahmin edilemez.
+ *
+ * Açıklama (maç oynandıktan sonra, `getMatchVerification`): seed ve girdi. İsteyen herkes iki
+ * özeti yeniden hesaplar ve maçı aynı motor sürümüyle yeniden oynatıp aynı sonucu alır:
+ * `pnpm --filter @kagz/engine verify <indirilen dosya>`.
+ */
+
+/** Motora giren oyuncu: yalnızca görünen değerler (gizli değerler girdide YOKTUR; şema reddeder). */
+export const MatchInputPlayerSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string(),
+    shirtNumber: z.number().int().nullable(),
+    position: PositionSchema,
+    age: z.number().int(),
+    attributes: AttributesSchema,
+    /** Maça giriş kondisyonu (0–100); yoksa 100. */
+    condition: z.number().optional(),
+    /** Günün formu (−2…+2); yoksa 0. */
+    form: z.number().optional(),
+  })
+  .strict();
+
+export const MatchInputTeamSchema = z
+  .object({
+    meta: z
+      .object({ id: z.string(), name: z.string(), owner: z.string().nullable().optional() })
+      .strict()
+      .optional(),
+    players: z.array(MatchInputPlayerSchema),
+    tactic: TacticSchema,
+  })
+  .strict();
+
+/** Motor ayarları (`settings` › `engine.*`); verilmeyenler motorun varsayılanıdır. */
+export const MatchInputConfigSchema = z
+  .object({
+    homeAdvantage: z.number(),
+    xgMultiplier: z.number(),
+    tacticStrength: z.number(),
+    substitutions: z.boolean(),
+    matchLengthSeconds: z.number(),
+    frameIntervalSeconds: z.number(),
+    recordFrames: z.boolean(),
+  })
+  .partial()
+  .strict();
+
+/** Maçın dondurulan girdisi: `simulateMatch(home, away, seed, config)`. */
+export const MatchInputSchema = z
+  .object({
+    config: MatchInputConfigSchema,
+    home: MatchInputTeamSchema,
+    away: MatchInputTeamSchema,
+  })
+  .strict();
+export type MatchInput = z.infer<typeof MatchInputSchema>;
+
+/**
+ * Oynanmış maçın doğrulama paketi. Oynanmamış maçta 409 `match_not_played` (girdi rakibin taktiğini
+ * içerir; maçtan önce açıklanmaz).
+ */
+export const MatchVerificationSchema = z
+  .object({
+    fixtureId: IdSchema,
+    seed: z.string(),
+    seedHash: z.string(),
+    /** Kilit anında yayımlanan girdi özeti; bu özellikten önce oynanmış maçlarda null. */
+    inputHash: z.string().nullable(),
+    /** Maçın oynandığı motor sürümü: yeniden oynatma aynı sürümle yapılmalı. */
+    engineVersion: z.string().nullable(),
+    input: MatchInputSchema,
+    /** Karşılaştırılacak sonuç. */
+    score: ScoreSchema,
+    stats: MatchStatsSchema,
+  })
+  .strict();
+export type MatchVerification = z.infer<typeof MatchVerificationSchema>;
+
+/**
+ * Sabit sıralı JSON: nesne anahtarları sıralanır, dizilerin sırası korunur, `undefined` alanlar
+ * atılır. Aynı veri her dilde ve her anahtar sırasıyla aynı metni verir; özetler bunun üzerinden
+ * hesaplanır.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => (v === undefined ? "null" : canonicalJson(v))).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
+/** Girdi özetinin ön görüntüsü: `inputHash = sha256(matchInputPreimage(seed, input))`. */
+export const matchInputPreimage = (seed: string, input: MatchInput): string =>
+  `${seed}\n${canonicalJson(input)}`;

@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "sim": "tsx src/cli/sim.ts"
+    "sim": "tsx src/cli/sim.ts",
+    "verify": "tsx src/cli/verify.ts"
   },
   "devDependencies": {
     "@kagz/shared": "workspace:*",
