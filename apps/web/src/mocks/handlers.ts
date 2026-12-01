@@ -11,6 +11,7 @@ import {
   type Setting,
   type User,
   type BettingRules,
+  type CosmeticRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
@@ -50,6 +51,14 @@ import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { mockPurchases, resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
 import { clubMuseum } from "./museum";
 import { bettingBoard, listCoupons, placeCoupon, resetBetting, wallet } from "./betting";
+import {
+  buyCosmetic,
+  clearBanner,
+  clubLooks,
+  cosmeticShop,
+  resetCosmetics,
+  saveLook,
+} from "./cosmetics";
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
@@ -140,6 +149,10 @@ function defaultSettings(): Setting[] {
     d("betting.maxBankos", 3, "İddia: kuponda en çok banko"),
     d("betting.maxExtras", 8, "İddia: bankoların yanına en çok ek seçim"),
     d("betting.closeMinutes", 1, "İddia: kupon maçtan kaç dakika önce kapanır"),
+    d("market.priceCommon", 500, "Kara market: sıradan kozmetik fiyatı (jeton)"),
+    d("market.priceRare", 2000, "Kara market: nadir kozmetik fiyatı (jeton)"),
+    d("market.priceLegendary", 6000, "Kara market: efsane kozmetik fiyatı (jeton)"),
+    d("market.bannerMaxLength", 40, "Kara market: pankart yazısının en çok karakteri"),
     d("betting.oddsBoost", 0.1, "İddia: oranlar adil orandan ne kadar cömert (0,1 = %10)"),
     // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
     d(
@@ -167,6 +180,14 @@ const bettingRules = (): BettingRules => ({
   maxExtras: numSetting("betting.maxExtras"),
   closeMinutes: numSetting("betting.closeMinutes"),
   oddsBoost: numSetting("betting.oddsBoost"),
+});
+const cosmeticRules = (): CosmeticRules => ({
+  prices: {
+    common: numSetting("market.priceCommon"),
+    rare: numSetting("market.priceRare"),
+    legendary: numSetting("market.priceLegendary"),
+  },
+  bannerMaxLength: numSetting("market.bannerMaxLength"),
 });
 const voiceRules = (): VoiceRules => ({
   openMinutes: numSetting("voice.matchRoomOpenMinutes"),
@@ -364,6 +385,7 @@ export function resetMockSession() {
   resetAwards();
   resetVoice();
   resetBetting();
+  resetCosmetics();
   resetLiveRooms();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -708,6 +730,50 @@ export const handlers = [
     const r = placeCoupon(seasonFixtures(), user, parsed.data, bettingRules());
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.coupon;
+  }),
+  handle(contract.getCosmeticShop, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return cosmeticShop(seasonFixtures(), user, cosmeticRules(), bettingRules());
+  }),
+  handle(contract.buyCosmetic, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const r = buyCosmetic(seasonFixtures(), user, params.itemId!, cosmeticRules(), bettingRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.shop;
+  }),
+  handle(contract.saveLook, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.saveLook.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = saveLook(user, parsed.data, cosmeticRules());
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return r.look;
+  }),
+  handle(contract.listClubLooks, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return clubLooks([mockUser]);
+  }),
+  handle(contract.adminClearBanner, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminClearBanner.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    if (params.userId !== mockUser.id) return error(404, "not_found", "Menajer bulunamadı");
+    const before = clearBanner(params.userId);
+    writeAudit(
+      admin,
+      "look.clearBanner",
+      params.userId,
+      { bannerText: before },
+      {
+        bannerText: null,
+        reason: parsed.data.reason,
+      },
+    );
+    return { ok: true as const };
   }),
   handle(contract.listVoiceRooms, () => {
     const user = session.user();

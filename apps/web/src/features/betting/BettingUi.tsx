@@ -15,7 +15,7 @@ import {
   type Wallet,
   type WalletTx,
 } from "@kagz/shared";
-import { Check, CircleDashed, Coins, Ticket, Trash2, X } from "lucide-react";
+import { Check, CircleDashed, Coins, Store, Ticket, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +60,7 @@ const TX_LABELS: Record<WalletTx["kind"], string> = {
   matchDraw: "Kulüp berabere kaldı",
   stake: "Kupon oynandı",
   payout: "Kupon kazandı",
+  purchase: "Kara market",
 };
 
 export function WalletCard({ wallet }: { wallet: Wallet }) {
@@ -76,6 +77,12 @@ export function WalletCard({ wallet }: { wallet: Wallet }) {
         Kişisel hesabın: kulüp kasasından ayrı, gerçek parayla alınmaz. Kulübün kazanınca ve
         berabere kalınca yatar.
       </p>
+      <Link
+        to="/market"
+        className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-surface-2"
+      >
+        <Store className="size-4" /> Kara market
+      </Link>
       <details className="mt-2">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
           Hesap hareketleri
