@@ -25,9 +25,9 @@ export const SETTINGS = {
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
   },
-  // TODO(design): Toparlanma sayıları GAME_DESIGN'da yok (yalnızca "yaşa ve kondisyon özelliğine
-  // bağlıdır"). Ölçüm: ilk 11 maçı ~65–77 kondisyonla bitirir. Bu değerlerle ortalama oyuncu 3 günde
-  // tama yakın toparlanır; yaşlı ve kondisyonu düşük oyuncu eksik başlar. Hamıbıra'ya soruldu.
+  // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
+  // ~65–77 kondisyonla bitirir; ortalama oyuncu 3 günde tama yakın toparlanır, yaşlı ve kondisyonu
+  // düşük oyuncu eksik başlar.
   "condition.recoveryPerDay": {
     schema: z.number().min(0).max(100),
     default: 10,
@@ -64,8 +64,8 @@ export const SETTINGS = {
     default: 30,
     description: "Canlı maçta 2x isteğinin yanıt bekleme süresi (saniye)",
   },
-  // TODO(design): GAME_DESIGN yalnızca iki gerçek menajeri anlatıyor. Rakip bot ise onaylayacak
-  // kimse olmadığından istek hemen kabul edilir. Hamıbıra'ya soruldu.
+  // GAME_DESIGN › Maç izleme kuralları › Bot takımlar (Hamıbıra kararı, 2026-12-01): rakip bot
+  // ise onaylayacak menajer olmadığından istek hemen kabul edilir.
   "live.botAcceptsSpeed": {
     schema: z.boolean(),
     default: true,
