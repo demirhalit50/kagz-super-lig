@@ -1,9 +1,17 @@
 import type { MatchDetail, Side } from "@kagz/shared";
-import { Star } from "lucide-react";
+import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { StatBar } from "./StatBar";
-import { lineupNames, ratingTone, reportGoals, xgSeries, type XgPoint } from "./report";
+import {
+  lineupNames,
+  ratingTone,
+  reportGoals,
+  reportSubstitutions,
+  xgSeries,
+  type ReportSubstitution,
+  type XgPoint,
+} from "./report";
 
 interface Props {
   match: MatchDetail;
@@ -17,6 +25,7 @@ interface Props {
  */
 export function MatchReport({ match, homeName, awayName }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
+  const subs = useMemo(() => reportSubstitutions(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
   const score = match.fixture.score;
   const stats = match.stats;
@@ -55,6 +64,8 @@ export function MatchReport({ match, homeName, awayName }: Props) {
           </ul>
         )}
       </div>
+
+      {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
 
       {stats && (
         <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
@@ -154,6 +165,55 @@ function XgChart({
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
+function Substitutions({
+  subs,
+  homeName,
+  awayName,
+}: {
+  subs: ReportSubstitution[];
+  homeName: string;
+  awayName: string;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-surface p-3">
+      <h3 className="mb-2 text-sm font-semibold">Oyuncu değişiklikleri</h3>
+      <div className="grid gap-3 text-xs sm:grid-cols-2">
+        {(["home", "away"] as const).map((side) => {
+          const list = subs.filter((x) => x.side === side);
+          const name = side === "home" ? homeName : awayName;
+          return (
+            <ul
+              key={side}
+              aria-label={`${name} oyuncu değişiklikleri`}
+              className="flex flex-col gap-1.5"
+            >
+              <li className={cn("font-semibold", side === "home" ? "text-home" : "text-away")}>
+                {name}
+              </li>
+              {list.length === 0 && <li className="text-muted">Değişiklik yok</li>}
+              {list.map((x, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="w-7 shrink-0 tabular-nums text-muted">{x.minute}'</span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1">
+                      <ArrowUp className="size-3 shrink-0 text-success" aria-label="Giren" />
+                      <span className="truncate">{x.inName}</span>
+                    </span>
+                    <span className="flex items-center gap-1 text-muted">
+                      <ArrowDown className="size-3 shrink-0 text-danger" aria-label="Çıkan" />
+                      <span className="truncate">{x.outName}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const TONE_CLASS = {
   good: "bg-success/20 text-success",
   ok: "bg-surface-2 text-foreground",
@@ -195,6 +255,15 @@ function Ratings({ match, homeName, awayName }: Props) {
       <div className="grid gap-3 md:grid-cols-2">
         {(["home", "away"] as const).map((side) => {
           const bySlot = new Map(ratings[side].map((r) => [r.playerId, r.rating]));
+          const enteredAt = new Map(
+            match.events
+              .filter((e) => e.type === "substitution" && e.side === side && e.playerId)
+              .map((e) => [e.playerId!, e.minute]),
+          );
+          const players = [
+            ...match.lineups![side],
+            ...(match.lineups!.bench?.[side] ?? []).filter((p) => enteredAt.has(p.playerId)),
+          ];
           return (
             <div key={side} className="rounded-lg border border-border bg-surface">
               <h3
@@ -206,7 +275,7 @@ function Ratings({ match, homeName, awayName }: Props) {
                 {side === "home" ? homeName : awayName}
               </h3>
               <ul aria-label={`${side === "home" ? homeName : awayName} oyuncu puanları`}>
-                {match.lineups![side].map((p) => {
+                {players.map((p) => {
                   const rating = bySlot.get(p.playerId);
                   return (
                     <li
@@ -216,6 +285,11 @@ function Ratings({ match, homeName, awayName }: Props) {
                       <span className="w-8 shrink-0 text-xs text-muted">{p.position}</span>
                       <span className="min-w-0 flex-1 truncate">
                         {p.name}
+                        {enteredAt.has(p.playerId) && (
+                          <span className="ml-1 text-xs text-muted">
+                            (↑{enteredAt.get(p.playerId)}')
+                          </span>
+                        )}
                         {p.playerId === motm && (
                           <Star
                             className="ml-1 inline size-3.5 fill-current text-home"

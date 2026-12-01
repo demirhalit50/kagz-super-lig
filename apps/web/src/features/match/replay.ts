@@ -88,6 +88,29 @@ const POSSESSION_EVENTS = new Set([
   "interception",
   "tackle",
 ]);
+/**
+ * İlk `count` olaydaki oyuncu değişikliklerine göre sahadaki dizilim. Motor değişiklikte giren
+ * oyuncuyu çıkanın yuvasına koyar (konum örnekleri yuva sırasıyla). Yedekler yoksa aynen döner.
+ */
+export function lineupsAt(
+  lineups: MatchLineups | null,
+  events: MatchEvent[],
+  count: number,
+): MatchLineups | null {
+  if (!lineups?.bench) return lineups;
+  let cur: Pick<MatchLineups, "home" | "away"> | null = null;
+  for (let i = 0; i < count; i++) {
+    const e = events[i]!;
+    if (e.type !== "substitution" || !e.side) continue;
+    cur ??= { home: [...lineups.home], away: [...lineups.away] };
+    const list = cur[e.side];
+    const idx = list.findIndex((p) => p.playerId === e.targetPlayerId);
+    const sub = lineups.bench[e.side].find((p) => p.playerId === e.playerId);
+    if (idx >= 0 && sub) list[idx] = { ...sub, slot: list[idx]!.slot };
+  }
+  return cur ? { ...lineups, ...cur } : lineups;
+}
+
 /** Topu bir arkadaşına gönderen olaylar: top alıcıya gider. */
 const DELIVERY_EVENTS = new Set(["pass", "longBall", "cross"]);
 

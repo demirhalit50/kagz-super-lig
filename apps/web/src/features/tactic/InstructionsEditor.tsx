@@ -1,4 +1,4 @@
-import type { TeamInstructions } from "@kagz/shared";
+import type { PlayerPublic, TeamInstructions } from "@kagz/shared";
 import { cn } from "@/lib/utils";
 import {
   setInstruction,
@@ -8,6 +8,7 @@ import {
   type LineupDraft,
   type ScenarioKey,
 } from "./lineup-editor";
+import { SubstitutionsEditor } from "./SubstitutionsEditor";
 
 /**
  * Talimat ölçeği 1–5 (3 = dengeli). Uç etiketleri shared'daki tanımdan; ipuçları
@@ -138,9 +139,11 @@ const SCENARIOS: { key: ScenarioKey; title: string; text: string }[] = [
 /** Takım talimatları ve "geride kalırsak / öne geçersek" senaryoları. */
 export function InstructionsEditor({
   draft,
+  players,
   onChange,
 }: {
   draft: LineupDraft;
+  players: PlayerPublic[];
   onChange: (next: LineupDraft) => void;
 }) {
   return (
@@ -207,11 +210,19 @@ export function InstructionsEditor({
                 />
               </div>
             )}
+            <SubstitutionsEditor
+              draft={draft}
+              players={players}
+              which={s.key}
+              title={s.title}
+              onChange={onChange}
+            />
           </section>
         );
       })}
       <p className="text-xs text-muted">
-        Senaryolara oyuncu değişikliği eklemek sonraki bir güncellemede gelecek.
+        Maçta en fazla 5 oyuncu değişikliği yapılır. Sakatlanan oyuncu hemen, yorulan oyuncu 60.
+        dakikadan sonra otomatik değişebilir; bir hak sakatlık için saklanır.
       </p>
     </div>
   );

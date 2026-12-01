@@ -15,7 +15,9 @@ import {
   conditionAt,
   eventCountAt,
   interpolateFrame,
+  lineupsAt,
 } from "./replay";
+import { lineupNames } from "./report";
 
 const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
@@ -82,7 +84,9 @@ export function MatchStage({
   const count = eventCountAt(events, t);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
-  const carrier = useMemo(() => ballCarrier(events, count, lineups), [events, count, lineups]);
+  // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
+  const onPitch = useMemo(() => lineupsAt(lineups, events, count), [lineups, events, count]);
+  const carrier = useMemo(() => ballCarrier(events, count, onPitch), [events, count, onPitch]);
 
   const [panel, setPanel] = useState<PanelId>("feed");
   const fullPressure = useMemo(() => computePressure(events), [events]);
@@ -97,13 +101,7 @@ export function MatchStage({
     [conditionSamples, conditionMinute],
   );
 
-  const names = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const side of ["home", "away"] as const) {
-      for (const p of lineups?.[side] ?? []) map.set(p.playerId, p.name);
-    }
-    return map;
-  }, [lineups]);
+  const names = useMemo(() => lineupNames(lineups), [lineups]);
 
   const feed = useMemo(() => {
     const name = (id: string | null) => (id ? (names.get(id) ?? "?") : "");
@@ -149,7 +147,7 @@ export function MatchStage({
           <div className="relative flex min-h-0 items-center justify-center @2xl:flex-1">
             <Pitch
               frame={frame}
-              lineups={lineups}
+              lineups={onPitch}
               carrier={carrier}
               className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
             />
@@ -292,7 +290,7 @@ export function MatchStage({
             {panel === "condition" && (
               <ConditionPanel
                 sample={condition}
-                lineups={lineups}
+                lineups={onPitch}
                 homeName={homeName}
                 awayName={awayName}
               />
