@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, UserSchema } from "./common";
+import { IdSchema, IsoDateTimeSchema, UserSchema } from "./common";
 
 /**
  * Tek kullanımlık davet / şifre belirleme bağlantıları.
@@ -26,11 +26,31 @@ export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 200;
 export const NewPasswordSchema = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX);
 
-/** Admin: bağlantı oluşturma isteği. `displayName` yalnızca yeni hesapta kullanılır. */
+/**
+ * Davetle verilen kulüp (Hamıbıra kararı, 2026-12-01; GAME_DESIGN › Davet ve kulüp). Admin
+ * bağlantıyı üretirken sahipsiz bir kulüp seçebilir: kişi şifresini belirlediği anda o kulübün
+ * sahibi olur ve kulüp bot olmaktan çıkar. Seçim sunucuda davetle birlikte saklanır (bağlantının
+ * içinde değildir). Sahipsiz kulüpler `listClubs`'ta `ownerName: null` olanlardır.
+ *
+ * Üretirken hatalar: 404 `not_found` (kulüp yok), 409 `club_not_available` (kulübün sahibi var),
+ * 409 `club_reserved` (başka birinin bekleyen daveti bu kulüp için), 409 `user_has_club` (kayıtlı
+ * kişinin zaten kulübü var). Kabulde: 409 `club_not_available` / `user_has_club` (arada durum
+ * değiştiyse; bağlantı harcanmaz, admin yenisini üretir).
+ */
+export const InviteClubSchema = z
+  .object({ id: IdSchema, name: z.string(), shortName: z.string() })
+  .strict();
+export type InviteClub = z.infer<typeof InviteClubSchema>;
+
+/**
+ * Admin: bağlantı oluşturma isteği. `displayName` yalnızca yeni hesapta kullanılır. `clubId`
+ * isteğe bağlıdır; verilmezse hesap kulüpsüz açılır (ya da kulübü değişmez).
+ */
 export const CreateInviteBodySchema = z
   .object({
     email: z.string().trim().toLowerCase().email(),
     displayName: z.string().trim().min(2).max(40).optional(),
+    clubId: IdSchema.optional(),
   })
   .strict();
 export type CreateInviteBody = z.infer<typeof CreateInviteBodySchema>;
@@ -42,6 +62,8 @@ export const CreatedInviteSchema = z
     email: z.string().email(),
     displayName: z.string(),
     expiresAt: IsoDateTimeSchema,
+    /** Bağlantıyla verilecek kulüp; kulüp seçilmediyse null (eski yanıtlarda alan yok). */
+    club: InviteClubSchema.nullable().optional(),
   })
   .strict();
 export type CreatedInvite = z.infer<typeof CreatedInviteSchema>;
@@ -53,6 +75,8 @@ export const InviteInfoSchema = z
     email: z.string().email(),
     displayName: z.string(),
     expiresAt: IsoDateTimeSchema,
+    /** Şifre belirlenince kişinin sahibi olacağı kulüp; yoksa null (eski yanıtlarda alan yok). */
+    club: InviteClubSchema.nullable().optional(),
   })
   .strict();
 export type InviteInfo = z.infer<typeof InviteInfoSchema>;

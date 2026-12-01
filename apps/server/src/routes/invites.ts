@@ -1,18 +1,22 @@
 import { createHash, randomBytes } from "node:crypto";
-import { contract } from "@kagz/shared";
-import { eq, sql } from "drizzle-orm";
+import { contract, type InviteClub } from "@kagz/shared";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { adminPolicy, type AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import { hashPassword } from "../auth/password";
 import { createSession, loadSessionUser, setSessionCookie } from "../auth/sessions";
 import type { Db } from "../db/client";
-import { invites, sessions, users } from "../db/schema";
-import { HttpError } from "../http/errors";
+import { clubs, invites, sessions, users } from "../db/schema";
+import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { getSetting } from "../settings/service";
 
 type InviteRow = typeof invites.$inferSelect;
+
+const ownsClub = async (conn: Db, userId: string): Promise<boolean> =>
+  (await conn.select({ id: clubs.id }).from(clubs).where(eq(clubs.ownerUserId, userId)).limit(1))
+    .length > 0;
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -44,7 +48,7 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
     db.transaction(async (transaction) => {
       const tx = transaction as unknown as Db;
       const [existing] = await tx
-        .select({ displayName: users.displayName })
+        .select({ id: users.id, displayName: users.displayName })
         .from(users)
         .where(eq(users.email, body.email));
       // Kayıtlı e-posta: şifre yenileme (ad hesabınki kalır). Kayıtsız: yeni hesap, ad gerekli.
@@ -53,8 +57,50 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         throw new HttpError(400, "display_name_required", "Yeni hesap için ad gerekli");
       }
       const kind = existing ? ("reset" as const) : ("new" as const);
+      const now = policy.now();
+
+      // Davetle verilecek kulüp (GAME_DESIGN › Davet ve kulüp): sahipsiz olmalı, başka birine
+      // söz verilmemiş olmalı, kişinin de kulübü olmamalı.
+      let club: InviteClub | null = null;
+      if (body.clubId) {
+        // Kulüp satırı kilitlenir: aynı kulübe eşzamanlı iki davet üretilemesin.
+        await tx.execute(sql`select id from clubs where id = ${body.clubId} for update`);
+        const [row] = await tx
+          .select({
+            id: clubs.id,
+            name: clubs.name,
+            shortName: clubs.shortName,
+            ownerUserId: clubs.ownerUserId,
+          })
+          .from(clubs)
+          .where(eq(clubs.id, body.clubId));
+        if (!row) throw notFound("Kulüp");
+        if (row.ownerUserId) {
+          throw new HttpError(409, "club_not_available", "Bu kulübün zaten bir sahibi var");
+        }
+        if (existing && (await ownsClub(tx, existing.id))) {
+          throw new HttpError(409, "user_has_club", "Bu kişinin zaten bir kulübü var");
+        }
+        const [reserved] = await tx
+          .select({ id: invites.id })
+          .from(invites)
+          .where(
+            and(
+              eq(invites.clubId, row.id),
+              isNull(invites.usedAt),
+              gt(invites.expiresAt, now),
+              ne(invites.email, body.email),
+            ),
+          )
+          .limit(1);
+        if (reserved) {
+          throw new HttpError(409, "club_reserved", "Bu kulüp için bekleyen başka bir davet var");
+        }
+        club = { id: row.id, name: row.name, shortName: row.shortName };
+      }
+
       const hours = await getSetting(tx, "auth.inviteTtlHours");
-      const expiresAt = new Date(policy.now().getTime() + hours * 3_600_000);
+      const expiresAt = new Date(now.getTime() + hours * 3_600_000);
       const token = randomBytes(32).toString("base64url");
       // Aynı kişiye yeni bağlantı üretilince öncekiler geçersiz olur (tek geçerli bağlantı).
       await tx.delete(invites).where(eq(invites.email, body.email));
@@ -64,26 +110,41 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         displayName,
         kind,
         createdByUserId: user?.id ?? null,
+        clubId: club?.id ?? null,
         expiresAt,
       });
-      // Herkese açık kayıt: kime ve hangi tür. Kod ve e-posta yazılmaz.
+      // Herkese açık kayıt: kime, hangi tür ve (varsa) hangi kulüp. Kod ve e-posta yazılmaz.
       await writeAudit(tx, {
         actor: user,
         action: "invite.create",
         target: displayName,
-        after: { kind },
+        after: { kind, ...(club ? { club: club.name } : {}) },
       });
-      return { token, kind, email: body.email, displayName, expiresAt: expiresAt.toISOString() };
+      return {
+        token,
+        kind,
+        email: body.email,
+        displayName,
+        expiresAt: expiresAt.toISOString(),
+        club,
+      };
     }),
   );
 
   registerRoute(app, contract.getInvite, async ({ params }) => {
     const invite = await findInvite(db, params.token);
+    const [club] = invite.clubId
+      ? await db
+          .select({ id: clubs.id, name: clubs.name, shortName: clubs.shortName })
+          .from(clubs)
+          .where(eq(clubs.id, invite.clubId))
+      : [];
     return {
       kind: invite.kind,
       email: invite.email,
       displayName: invite.displayName,
       expiresAt: invite.expiresAt.toISOString(),
+      club: club ?? null,
     };
   });
 
@@ -115,6 +176,32 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
           .values({ email: invite.email, passwordHash, displayName: invite.displayName })
           .returning({ id: users.id });
         id = created!.id;
+      }
+      if (invite.clubId) {
+        // Kulüp bu arada başkasına verilmiş olabilir: o zaman hiçbir şey değişmez (hesap da
+        // açılmaz, bağlantı da harcanmaz); admin yeni bir bağlantı üretir.
+        await tx.execute(sql`select id from clubs where id = ${invite.clubId} for update`);
+        const [club] = await tx
+          .select({ id: clubs.id, name: clubs.name, ownerUserId: clubs.ownerUserId })
+          .from(clubs)
+          .where(eq(clubs.id, invite.clubId));
+        if (!club || club.ownerUserId) {
+          throw new HttpError(
+            409,
+            "club_not_available",
+            "Kulüp artık boşta değil; lig yöneticisinden yeni bir bağlantı iste",
+          );
+        }
+        if (await ownsClub(tx, id)) {
+          throw new HttpError(409, "user_has_club", "Zaten bir kulübün var");
+        }
+        await tx.update(clubs).set({ ownerUserId: id, isBot: false }).where(eq(clubs.id, club.id));
+        await writeAudit(tx, {
+          actor: { id, email: invite.email },
+          action: "club.assign",
+          target: club.id,
+          after: { club: club.name, owner: invite.displayName },
+        });
       }
       await tx.update(invites).set({ usedAt: policy.now() }).where(eq(invites.id, invite.id));
       return id;
