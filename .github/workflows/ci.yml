@@ -17,6 +17,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Sunucu testleri gerçek veritabanında koşar (her test dosyası geçici bir veritabanı açar).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kagz
+          POSTGRES_PASSWORD: kagz
+          POSTGRES_DB: kagz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kagz"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -39,5 +54,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test (motor denge ve adalet testleri dahil)
+      - name: Test (motor denge ve adalet testleri, sunucu veritabanı testleri dahil)
         run: pnpm test
+        env:
+          TEST_DATABASE_URL: postgres://kagz:kagz@localhost:5432/kagz

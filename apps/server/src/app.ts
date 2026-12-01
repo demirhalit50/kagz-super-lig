@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import type { LoginLimiter } from "./auth/login-limiter";
 import { registerSessionHook } from "./auth/sessions";
 import type { AppConfig } from "./config";
 import type { Db } from "./db/client";
@@ -11,17 +12,22 @@ import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
 import { healthRoutes } from "./routes/health";
 import { matchRoutes } from "./routes/matches";
+import { playerRoutes } from "./routes/players";
 
 export interface AppDeps {
   db: Db;
   config: AppConfig;
   /** Zamanlayıcı kapalıysa (ENABLE_SCHEDULER=false) yoktur. */
   jobs?: Pick<MatchdayJobs, "enqueueNow">;
+  /** Hatalı giriş sınırı (testlerde saat ve sınırlar verilebilir). Yoksa varsayılan. */
+  loginLimiter?: LoginLimiter;
 }
 
 export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   const app = Fastify({
     logger: deps.config.NODE_ENV === "test" ? false : { level: "info", transport: undefined },
+    // Ters vekil (proxy) arkasında gerçek istemci IP'si (giriş sınırı IP'ye göre de sayar).
+    trustProxy: deps.config.TRUST_PROXY,
     ...options,
   });
 
@@ -33,6 +39,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   healthRoutes(app, deps);
   authRoutes(app, deps);
   clubRoutes(app, deps);
+  playerRoutes(app, deps);
   matchRoutes(app, deps);
   adminRoutes(app, deps);
 
