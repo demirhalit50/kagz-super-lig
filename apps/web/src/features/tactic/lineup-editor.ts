@@ -1,6 +1,7 @@
 import { isAvailable } from "@/features/squad/Availability";
 import {
   DEFAULT_INSTRUCTIONS,
+  DEFAULT_TACTIC_OPTIONS,
   MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
@@ -11,6 +12,7 @@ import {
   type Role,
   type SubstitutionPlan,
   type Tactic,
+  type TacticOptions,
   type TeamInstructions,
 } from "@kagz/shared";
 
@@ -23,7 +25,7 @@ export interface LineupDraft {
   roles: Role[];
   bench: string[];
   /** Bu ekranda düzenlenmeyen alanlar olduğu gibi korunur. */
-  rest: Pick<Tactic, "instructions" | "scenarios" | "substitutions">;
+  rest: Pick<Tactic, "instructions" | "scenarios" | "substitutions" | "tightMarking">;
 }
 
 /** Bir oyuncunun bulunduğu yer: ilk 11 yuvası, yedek sırası ya da kadro dışı. */
@@ -130,6 +132,7 @@ export function initialDraft(players: PlayerPublic[], saved: Tactic | null | und
             instructions: saved.instructions,
             scenarios: saved.scenarios,
             substitutions: saved.substitutions,
+            tightMarking: saved.tightMarking,
           },
         } satisfies LineupDraft,
         fromSaved: true,
@@ -235,6 +238,7 @@ export function toTactic(draft: LineupDraft): { tactic: Tactic } | { error: stri
     lineup: draft.slots.map((playerId, slot) => ({ slot, playerId, role: draft.roles[slot] })),
     bench: draft.bench,
     instructions: draft.rest.instructions,
+    ...(draft.rest.tightMarking ? { tightMarking: draft.rest.tightMarking } : {}),
     ...(draft.rest.scenarios ? { scenarios: draft.rest.scenarios } : {}),
     ...validSubstitutions(draft),
   });
@@ -249,7 +253,9 @@ export function sameAsSaved(draft: LineupDraft, saved: Tactic | null | undefined
   return "tactic" in t && JSON.stringify(t.tactic) === JSON.stringify(TacticSchema.parse(saved));
 }
 
-export type InstructionKey = keyof TeamInstructions;
+/** 1–5 ölçekli talimatlar (ayrıntılı talimatlar `OptionKey`). */
+export type InstructionKey = Exclude<keyof TeamInstructions, keyof TacticOptions>;
+export type OptionKey = keyof TacticOptions;
 export type ScenarioKey = "losing" | "winning";
 
 /** Takım talimatlarından birini değiştirir (1–5). */
@@ -291,6 +297,57 @@ export function setScenarioInstruction(
       scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
     },
   };
+}
+
+/**
+ * Ayrıntılı talimatı değiştirir. Asıl taktikte varsayılana dönen alan silinir (alan yok =
+ * varsayılan). Senaryoda her zaman yazılır: senaryoda olmayan alan asıl taktikten gelir.
+ */
+export function setOption<K extends OptionKey>(
+  draft: LineupDraft,
+  key: K,
+  value: TacticOptions[K],
+): LineupDraft {
+  const instructions: TeamInstructions = { ...draft.rest.instructions, [key]: value };
+  if (value === DEFAULT_TACTIC_OPTIONS[key]) delete instructions[key];
+  return { ...draft, rest: { ...draft.rest, instructions } };
+}
+
+export function setScenarioOption<K extends OptionKey>(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  key: K,
+  value: TacticOptions[K],
+): LineupDraft {
+  const current = draft.rest.scenarios?.[which];
+  if (!current) return draft;
+  return {
+    ...draft,
+    rest: {
+      ...draft.rest,
+      scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
+    },
+  };
+}
+
+/** Asıl taktikte geçerli ayrıntılı talimatlar (yok olan alan varsayılan). */
+export function effectiveOptions(
+  ...layers: (Partial<TeamInstructions> | undefined)[]
+): TacticOptions {
+  const out = { ...DEFAULT_TACTIC_OPTIONS };
+  for (const l of layers) {
+    for (const k of Object.keys(DEFAULT_TACTIC_OPTIONS) as OptionKey[]) {
+      if (l?.[k] !== undefined) (out as Record<OptionKey, unknown>)[k] = l[k];
+    }
+  }
+  return out;
+}
+
+/** Yakın markaj: rakip oyuncunun id'si ya da `undefined` (yok). */
+export function setTightMarking(draft: LineupDraft, playerId: string | undefined): LineupDraft {
+  const rest = { ...draft.rest, tightMarking: playerId };
+  if (!playerId) delete rest.tightMarking;
+  return { ...draft, rest };
 }
 
 /** Senaryo değişikliğinde varsayılan en erken dakika (motorla aynı). */

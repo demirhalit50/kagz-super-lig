@@ -196,7 +196,12 @@ function TacticEditor({
         )}
         {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}
         {tab === "instructions" && (
-          <InstructionsEditor draft={draft} players={players} onChange={setDraft} />
+          <InstructionsEditor
+            draft={draft}
+            players={players}
+            opponent={next.data}
+            onChange={setDraft}
+          />
         )}
       </div>
 

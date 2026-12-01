@@ -1,14 +1,19 @@
-import type { PlayerPublic, TeamInstructions } from "@kagz/shared";
+import type { NextOpponent, PlayerPublic, TeamInstructions } from "@kagz/shared";
 import { cn } from "@/lib/utils";
 import {
+  effectiveOptions,
   setInstruction,
+  setOption,
   setScenarioInstruction,
+  setScenarioOption,
+  setTightMarking,
   toggleScenario,
   type InstructionKey,
   type LineupDraft,
   type ScenarioKey,
 } from "./lineup-editor";
 import { SubstitutionsEditor } from "./SubstitutionsEditor";
+import { TacticOptionsSet, TightMarkingPicker } from "./TacticOptionsEditor";
 
 /**
  * Talimat ölçeği 1–5 (3 = dengeli). Uç etiketleri shared'daki tanımdan; ipuçları
@@ -140,10 +145,13 @@ const SCENARIOS: { key: ScenarioKey; title: string; text: string }[] = [
 export function InstructionsEditor({
   draft,
   players,
+  opponent,
   onChange,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
+  /** Sıradaki rakip (yakın markaj seçimi için); bilinmiyorsa `undefined`. */
+  opponent?: NextOpponent | null;
   onChange: (next: LineupDraft) => void;
 }) {
   return (
@@ -161,6 +169,31 @@ export function InstructionsEditor({
           onChange={(k, v) => onChange(setInstruction(draft, k, v))}
           withHints
         />
+      </section>
+
+      <section
+        aria-labelledby="ins-options"
+        className="rounded-lg border border-border bg-surface p-4"
+      >
+        <h2 id="ins-options" className="font-semibold">
+          Ayrıntılı talimatlar
+        </h2>
+        <p className="mb-3 text-xs text-muted">
+          Her talimatın güçlü olduğu ve zayıf kaldığı bir rakip var. İlk seçenek talimat vermemek
+          demektir.
+        </p>
+        <div className="flex flex-col gap-3">
+          <TacticOptionsSet
+            prefix="base"
+            values={effectiveOptions(draft.rest.instructions)}
+            onChange={(k, v) => onChange(setOption(draft, k, v))}
+          />
+          <TightMarkingPicker
+            opponent={opponent}
+            value={draft.rest.tightMarking}
+            onChange={(id) => onChange(setTightMarking(draft, id))}
+          />
+        </div>
       </section>
 
       {SCENARIOS.map((s) => {
@@ -208,6 +241,18 @@ export function InstructionsEditor({
                   values={{ ...draft.rest.instructions, ...values }}
                   onChange={(k, v) => onChange(setScenarioInstruction(draft, s.key, k, v))}
                 />
+                <details className="mt-3 rounded-md bg-surface-2 px-3">
+                  <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+                    Ayrıntılı talimatlar
+                  </summary>
+                  <div className="pb-3">
+                    <TacticOptionsSet
+                      prefix={s.key}
+                      values={effectiveOptions(draft.rest.instructions, values)}
+                      onChange={(k, v) => onChange(setScenarioOption(draft, s.key, k, v))}
+                    />
+                  </div>
+                </details>
               </div>
             )}
             <SubstitutionsEditor
