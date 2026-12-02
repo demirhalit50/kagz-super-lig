@@ -17,6 +17,7 @@ import {
   news,
   players,
   pressQuestions,
+  rivalryEntries,
   settings,
 } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
@@ -100,6 +101,8 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B, C, D] = (await seedTestLeague(db, 4)) as [TestClub, TestClub, TestClub, TestClub];
+    // Aynı kulüpler art arda oynar; biriken gerginlik maçı derbiye çevirmesin (derbi ayrı testte).
+    await db.insert(settings).values({ key: "derby.threshold", value: 1000 });
     app = await buildApp({ db, config: testConfig, ai: clients });
     adminCookie = await login(app, await addAdmin(db));
   });
@@ -113,6 +116,8 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     ai.requests.length = 0;
     ai.reply = writeNews;
     await db.delete(aiRequests);
+    // Aynı iki kulüp çok maç oynar; birikmiş gerginlik maçları derbi yapmasın.
+    await db.delete(rivalryEntries);
     // Önceki testlerin maçları eskir: her test yalnızca kendi haftasını görür.
     await db.update(matches).set({ playedAt: new Date(0) });
     await save(ON);

@@ -1,4 +1,9 @@
-import { computeStandings, type NewsKind, type Position } from "@kagz/shared";
+import {
+  TENSION_REASON_LABELS,
+  computeStandings,
+  type NewsKind,
+  type Position,
+} from "@kagz/shared";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
@@ -17,8 +22,10 @@ import { seasonClubIds, seasonLotOrder } from "../league/service";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
+import { pairEntries, tensionOf } from "../league/derby";
 import { pressAnswers } from "../league/press";
 import {
+  derbyPreviewPrompt,
   headlinePrompt,
   interviewPrompt,
   matchReportPrompt,
@@ -90,6 +97,70 @@ async function reportDraft(db: Db, persona: Persona, fixtureId: string): Promise
   };
 }
 
+/** Sezonun puan durumu, `maxRound`. haftaya kadar oynanmış maçlarla (shared `computeStandings`). */
+async function seasonTable(db: Db, season: number, maxRound: number) {
+  const rows = await db
+    .select({
+      fixture: fixtures,
+      homeScore: matches.homeScore,
+      awayScore: matches.awayScore,
+    })
+    .from(fixtures)
+    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(and(eq(fixtures.season, season), lte(fixtures.round, maxRound)));
+  const clubIds = await seasonClubIds(db, season);
+  return computeStandings(
+    await seasonLotOrder(db, season, clubIds),
+    rows.map((r) => ({
+      homeClubId: r.fixture.homeClubId,
+      awayClubId: r.fixture.awayClubId,
+      round: r.fixture.round,
+      scheduledAt: r.fixture.scheduledAt.toISOString(),
+      status: r.fixture.status,
+      score:
+        r.homeScore === null || r.awayScore === null
+          ? null
+          : { home: r.homeScore, away: r.awayScore },
+    })),
+  );
+}
+
+async function derbyDraft(db: Db, persona: Persona, fixtureId: string): Promise<Draft | null> {
+  const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
+  if (!fixture?.derby) return null;
+  const entries = await pairEntries(db, fixture.homeClubId, fixture.awayClubId, fixture.season, 8);
+  const names = new Map(
+    (
+      await db
+        .select({ id: clubs.id, name: clubs.name })
+        .from(clubs)
+        .where(inArray(clubs.id, [fixture.homeClubId, fixture.awayClubId]))
+    ).map((c) => [c.id, c.name]),
+  );
+  const club = (id: string) => names.get(id) ?? "?";
+  const table = await seasonTable(db, fixture.season, fixture.round - 1);
+  return {
+    kind: "headline",
+    tier: "featured",
+    prompt: derbyPreviewPrompt(persona, {
+      home: club(fixture.homeClubId),
+      away: club(fixture.awayClubId),
+      round: fixture.round,
+      tension: await tensionOf(db, fixture.homeClubId, fixture.awayClubId, fixture.season),
+      reasons: entries.map(
+        (e) =>
+          `${TENSION_REASON_LABELS[e.reason]}${e.count > 1 ? ` ×${e.count}` : ""}: ${e.points} puan`,
+      ),
+      standings: table
+        .filter((t) => t.clubId === fixture.homeClubId || t.clubId === fixture.awayClubId)
+        .map((t) => ({ club: club(t.clubId), position: t.position, points: t.points })),
+    }),
+    fixtureId,
+    clubIds: [fixture.homeClubId, fixture.awayClubId],
+    playerIds: [],
+  };
+}
+
 async function headlineDraft(
   db: Db,
   persona: Persona,
@@ -106,29 +177,19 @@ async function headlineDraft(
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), lte(fixtures.round, round)));
-  const clubIds = await seasonClubIds(db, season);
+    .where(and(eq(fixtures.season, season), eq(fixtures.round, round)));
   const names = new Map(
     (await db.select({ id: clubs.id, name: clubs.name }).from(clubs)).map((c) => [c.id, c.name]),
   );
   const club = (id: string) => names.get(id) ?? "?";
-  const thisRound = rows.filter((r) => r.fixture.round === round);
-  if (thisRound.some((r) => r.fixture.status !== "played" || r.homeScore === null)) return null;
+  const thisRound = rows;
+  if (
+    thisRound.length === 0 ||
+    thisRound.some((r) => r.fixture.status !== "played" || r.homeScore === null)
+  )
+    return null;
 
-  const standings = computeStandings(
-    await seasonLotOrder(db, season, clubIds),
-    rows.map((r) => ({
-      homeClubId: r.fixture.homeClubId,
-      awayClubId: r.fixture.awayClubId,
-      round: r.fixture.round,
-      scheduledAt: r.fixture.scheduledAt.toISOString(),
-      status: r.fixture.status,
-      score:
-        r.homeScore === null || r.awayScore === null
-          ? null
-          : { home: r.homeScore, away: r.awayScore },
-    })),
-  );
+  const standings = await seasonTable(db, season, round);
   const potm = (r: (typeof thisRound)[number]) => {
     if (!r.playerOfTheMatchId || !r.lineups) return null;
     const all = [
@@ -294,6 +355,21 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
       key: `interview:${fixtureId}:${clubId}`,
       draft: () => interviewDraft(db, persona, fixtureId, clubId),
     });
+  }
+
+  // Derbi öncesi haber: kilitte derbi olan, henüz kesinleşmemiş maçlar.
+  const derbies = await db
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .where(
+      and(
+        eq(fixtures.derby, true),
+        inArray(fixtures.status, ["locked", "live"]),
+        sql`${fixtures.scheduledAt} >= ${since.toISOString()}::timestamptz`,
+      ),
+    );
+  for (const { id } of derbies) {
+    tasks.push({ key: `derbyPreview:${id}`, draft: () => derbyDraft(db, persona, id) });
   }
 
   const played = await db

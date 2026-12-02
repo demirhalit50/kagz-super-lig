@@ -93,6 +93,8 @@ export interface StoryMatch {
   stats: MatchStats;
   lineups: MatchLineups;
   playerOfTheMatchId: string | null;
+  /** Derbi maçı mı (GAME_DESIGN › Derbiler); spiker buna göre daha hararetli anlatır. */
+  derby?: boolean;
   /** Maçın bütün olayları (seçim ve skor takibi için). */
   events: StoryEvent[];
 }
@@ -217,6 +219,9 @@ export function matchFacts(match: StoryMatch): string[] {
     `İstatistik (ev–deplasman): topla oynama %${Math.round(s.possession.home)}–%${Math.round(s.possession.away)}, şut ${s.shots.home}–${s.shots.away}, isabetli şut ${s.shotsOnTarget.home}–${s.shotsOnTarget.away}, korner ${s.corners.home}–${s.corners.away}, faul ${s.fouls.home}–${s.fouls.away}.`,
     ...(match.playerOfTheMatchId
       ? [`Maçın oyuncusu: ${names.get(match.playerOfTheMatchId) ?? "?"}.`]
+      : []),
+    ...(match.derby
+      ? ["Bu maç bir DERBİ: iki takım arasında gerginlik çok yüksek, tribünler tıklım tıklım."]
       : []),
   ];
 }

@@ -4,7 +4,15 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { aiRequests, clubs, matchCommentaries, matchEvents, matches, settings } from "../db/schema";
+import {
+  aiRequests,
+  clubs,
+  matchCommentaries,
+  matchEvents,
+  matches,
+  rivalryEntries,
+  settings,
+} from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { COMMENTATOR_DEFAULTS } from "../settings/defaults";
 import { fakeAiClient } from "../test/ai";
@@ -71,6 +79,8 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
+    // Aynı kulüpler art arda oynar; biriken gerginlik maçı derbiye çevirmesin (derbi ayrı testte).
+    await db.insert(settings).values({ key: "derby.threshold", value: 1000 });
     app = await buildApp({ db, config: testConfig, ai: clients });
   });
 
@@ -84,6 +94,8 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
     ai.reply = writeAll;
     await db.delete(matchCommentaries);
     await db.delete(aiRequests);
+    // Aynı iki kulüp çok maç oynar; birikmiş gerginlik maçları derbi yapmasın.
+    await db.delete(rivalryEntries);
     // Önceki testlerin maçları eskir: her test yalnızca kendi oynattığı maçları görür.
     await db.update(matches).set({ playedAt: new Date(0) });
     await db.delete(settings).where(eq(settings.key, "commentator.generation"));

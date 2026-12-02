@@ -878,6 +878,68 @@ export const SETTINGS = {
     description:
       "Moral yüksek/düşükken o maçta bütün oyuncuların bütün özelliklerine eklenen değer",
   },
+  // --- Derbiler (GAME_DESIGN › Derbiler; Halit kararı, 2026-12-01) ---
+  "derby.threshold": {
+    schema: z.number().int().min(1).max(100),
+    default: 10,
+    description: "Gerginlik bu puana ulaşınca eşleşme derbi olur",
+  },
+  "derby.points.redCard": {
+    schema: z.number().int().min(0).max(20),
+    default: 3,
+    description: "Gerginlik: maçtaki her kırmızı kart",
+  },
+  "derby.points.yellowCard": {
+    schema: z.number().int().min(0).max(20),
+    default: 1,
+    description: "Gerginlik: maçtaki her sarı kart",
+  },
+  "derby.points.closeResult": {
+    schema: z.number().int().min(0).max(20),
+    default: 2,
+    description: "Gerginlik: bir farklı ya da berabere biten maç",
+  },
+  "derby.points.lateGoal": {
+    schema: z.number().int().min(0).max(20),
+    default: 2,
+    description: "Gerginlik: son dakikalarda atılan her gol (bkz. derby.lateGoalMinute)",
+  },
+  "derby.points.thrashing": {
+    schema: z.number().int().min(0).max(20),
+    default: 3,
+    description: "Gerginlik: 4 ve daha çok farklı biten maç",
+  },
+  "derby.points.pressRemark": {
+    schema: z.number().int().min(0).max(20),
+    default: 1,
+    description: "Gerginlik: o maçın basın toplantısındaki her sert ya da trol cevap",
+  },
+  "derby.lateGoalMinute": {
+    schema: z.number().int().min(1).max(90),
+    default: 80,
+    description: "Bu dakika ve sonrasında atılan gol 'son dakika golü' sayılır",
+  },
+  "derby.seasonCarryOver": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Yeni sezona devreden gerginlik oranı (aşağı yuvarlanır)",
+  },
+  "derby.attendanceBonus": {
+    schema: z.number().min(0).max(1),
+    default: 0.15,
+    description: "Derbide stadyum doluluğuna eklenen pay (0,15 = +%15; en çok tam dolu)",
+  },
+  "derby.cardMultiplier": {
+    schema: z.number().min(1).max(3),
+    default: 1.25,
+    description: "Derbide kart olasılığı çarpanı",
+  },
+  "derby.commentaryMultiplier": {
+    schema: z.number().min(1).max(3),
+    // TODO(design): "spiker derbiyi daha çok anlatır" için seçtiğim değer (Hamıbıra'ya soruldu).
+    default: 1.5,
+    description: "Derbide spikerin anlatım satırı sınırının çarpanı",
+  },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.

@@ -12,6 +12,7 @@ import {
   matchInputs,
   matches,
   news,
+  rivalryEntries,
   seasons,
   settings,
 } from "../db/schema";
@@ -246,11 +247,20 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
           and(eq(news.fixtureId, fixture.id), eq(news.source, "ai"), eq(news.kind, "matchReport")),
         );
       await tx.delete(aiNews).where(eq(aiNews.key, `matchReport:${fixture.id}`));
+      // Maçın derbi gerginliği kalemleri yeni maçla yeniden yazılır; derbi kararı yeni kilitte.
+      await tx.delete(rivalryEntries).where(eq(rivalryEntries.fixtureId, fixture.id));
       await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
       const seed = generateMatchSeed();
       const [updated] = await tx
         .update(fixtures)
-        .set({ seed, seedHash: hashSeed(seed), inputHash: null, status: "scheduled", scheduledAt })
+        .set({
+          seed,
+          seedHash: hashSeed(seed),
+          inputHash: null,
+          status: "scheduled",
+          scheduledAt,
+          derby: false,
+        })
         .where(eq(fixtures.id, fixture.id))
         .returning();
       // Yeni seed ASLA kayda yazılmaz; yalnızca hash'i.

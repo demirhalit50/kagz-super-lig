@@ -831,8 +831,8 @@ export function manageSubstitutions(c: MatchContext): void {
 /** Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. */
 function book(c: MatchContext, team: TeamState, slot: number): void {
   const D = MODEL.discipline;
-  // Sert oynayan takımın faulleri daha çok kartla biter.
-  const card = aggressionCard(team.opt.aggression, strength(c));
+  // Sert oynayan takımın faulleri daha çok kartla biter; derbide bütün kartlar artar.
+  const card = aggressionCard(team.opt.aggression, strength(c)) * c.cfg.cardMultiplier;
   if (c.rng.chance(D.straightRed * card)) return sendOffPlayer(c, team, slot);
   if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1) * card)) return;
   emit(c, "yellowCard", team.side, slot);
