@@ -1,4 +1,5 @@
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
+import type { CommentatorSettings } from "@kagz/shared";
 import { z } from "zod";
 
 /**
@@ -849,10 +850,45 @@ export const SETTINGS = {
     description:
       "Altyapı tesisi seviyeleri (1–5): o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Gelen genç sayısı youth.intakeCount'tan",
   },
+  // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
+  // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
+  // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.
+  "commentator.fallbackPrice": {
+    schema: z.object({ inputPerMTok: z.number().min(0), outputPerMTok: z.number().min(0) }),
+    // TODO(design): OpenRouter her yanıtta ücreti bildirir; bu yalnızca bildirmediği durum için.
+    // Aylık sınır aşılmasın diye bilerek pahalı (en pahalı aday modelin üstünde) tutuldu.
+    default: { inputPerMTok: 5, outputPerMTok: 25 },
+    description:
+      "Sağlayıcı ücreti bildirmezse harcamaya yazılacak tahmini fiyat (ABD doları / 1 milyon belirteç)",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }
 >;
+
+/**
+ * Spiker ayarlarının varsayılanı (admin panelinden değişir; `settings` tablosunda `commentator`
+ * anahtarında durur). Hamıbıra kararları (2026-12-02): tek sağlayıcı OpenRouter, belirleyici olan
+ * fiyat. Kapalı başlar: anahtar sunucuya eklenince panelden açılır.
+ *
+ * TODO(design): model seçimi ölçülmedi. Ucuz modellerin hepsi bu kullanımda ayda birkaç sent
+ * tutuyor; Türkçe anlatım kalitesi aynı maçlar farklı modellere yazdırılarak karşılaştırılacak
+ * (GAME_DESIGN › Açık sorular). Aylık sınır 2 $: tahmini harcamanın (~0,12 $) çok üstünde, bir
+ * hata durumunda zararı sınırlar.
+ */
+export const COMMENTATOR_DEFAULTS: CommentatorSettings = {
+  enabled: false,
+  provider: "openrouter",
+  routineModel: "anthropic/claude-haiku-5.5",
+  featuredModel: "anthropic/claude-haiku-5.5",
+  persona: {
+    name: "Spiker Rıza",
+    style:
+      "Trol, esprili ama kırıcı olmayan bir futbol spikeri. Kısa cümleler, abartılı benzetmeler.",
+  },
+  monthlyBudgetUsd: 2,
+  features: { matchCommentary: true, news: true },
+};
 
 export type SettingKey = keyof typeof SETTINGS;
 export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]["schema"]>;

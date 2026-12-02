@@ -1,5 +1,6 @@
 import type { BigMomentKind } from "@kagz/engine";
 import type {
+  AiProvider,
   AttributeKey,
   Attributes,
   AgeOutDecision,
@@ -31,6 +32,7 @@ import {
   boolean,
   customType,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -755,6 +757,36 @@ export const settings = pgTable("settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });
+
+/**
+ * Dil modeline giden her istek (yapay zeka spiker). Aylık harcama buradan toplanır; başarısız
+ * istek de satırdır (ücreti 0, `error` dolu). Spiker ayarlarının kendisi `settings` tablosunda
+ * `commentator` anahtarındadır (denge ayarları listesinde görünmez; kendi admin ucu vardır).
+ * İstek ve yanıt metni saklanmaz; anahtar hiçbir alana yazılmaz.
+ */
+export const aiRequests = pgTable(
+  "ai_requests",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    /** "YYYY-MM" (lig saat dilimi): aylık harcama bu alana göre toplanır. */
+    month: text("month").notNull(),
+    /** Ne için üretildi: `matchCommentary`, `news` ya da `comparison` (model karşılaştırma). */
+    feature: text("feature").notNull(),
+    /** İsteğin konusu (ör. maç kimliği); yoksa null. */
+    subject: text("subject"),
+    provider: text("provider").$type<AiProvider>().notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    /** ABD doları. Sağlayıcı bildirmediyse `commentator.fallbackPrice` ile tahmin edilir. */
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    durationMs: integer("duration_ms").notNull().default(0),
+    /** Hata (kısa, anahtar içermez); başarılıysa null. */
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_requests_month_idx").on(t.month)],
+);
 
 /**
  * Append-only denetim kaydı. Migration'daki tetikleyici UPDATE/DELETE/TRUNCATE'i reddeder.

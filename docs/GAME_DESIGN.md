@@ -474,11 +474,14 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Bot takımlar (Hamıbıra kararı, 2026-12-01):** Rakip bot ise onaylayacak menajer olmadığından 2x isteği hemen kabul edilir (`settings` › `live.botAcceptsSpeed`). İki tarafı da bot olan maç da 1x hızda canlı yayınlanır; sonucu diğer maçlar gibi yayın bitince açıklanır.
 - Maç bittikten sonra tekrar izlemede herkes kendi hızını serbestçe seçer ve "Sonuca atla" kullanılabilir.
 
-**Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı (Claude ya da GPT) kodda tek bir arayüzün arkasında durur, ayarla değiştirilir.
+**Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı kodda tek bir arayüzün arkasında durur.
+
+- **Sağlayıcı OpenRouter (Hamıbıra kararı, 2026-12-02):** Dil modeline yalnızca OpenRouter üzerinden ulaşılır: tek anahtarla Claude, GPT ve diğer modeller. Hangi modelin yazacağı admin panelinden seçilir (rutin ve öne çıkan içerik için ayrı ayrı). Belirleyici olan fiyattır. Anahtar yalnızca sunucunun ortam değişkenindedir.
+- **Aylık harcama sınırı:** Her istek ve ücreti kaydedilir. Sınır dolunca yeni metin üretilmez (maçlar ve oyun etkilenmez; maçta kısa anlatım, akışta sistem haberleri sürer), ay başında yeniden başlar. Başlangıç değerleri (model: Claude Haiku 5.5, sınır: ayda 2 $) panelden değişir; model seçimi henüz ölçülmedi (bkz. Açık sorular).
+- **Grup botu yok (Hamıbıra kararı, 2026-12-02):** Maç sonuçları, spiker yorumları ve haberler yalnızca sitede yayımlanır (maç ekranı ve haber akışı); Discord'a bot bağlanmaz.
 
 | Özellik                | Ne yapar                                                                                                  | Öncelik |
 | ---------------------- | --------------------------------------------------------------------------------------------------------- | ------- |
-| Grup botu              | Maç sonuçları, spiker yorumları, haftanın golü ve transfer bombaları Discord sunucusuna düşer             | Yüksek  |
 | Basın toplantısı       | Maç öncesi sorulara sakin, sert ya da trol cevap seçilir. Moral biraz etkilenir, spiker haberleştirir     | Yüksek  |
 | Derbiler               | Gergin geçen eşleşmeler otomatik derbi olur: daha dolu stadyum, daha fazla kart, spikerden daha fazla laf | Yüksek  |
 | Haftanın golü          | Zorluk puanı yüksek goller aday olur, arkadaşlar oylar                                                    | Orta    |
@@ -604,4 +607,5 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
 - [ ] Açık artırmada en yüksek teklifi kimin verdiği gizli mi kalsın, açık mı?
 - [ ] Son 3 takıma erken teklif hakkı verilsin mi?
 - [ ] Lig ilk sezonda kaç kullanıcıyla başlayacak, kaç bot gerekecek?
-- [ ] Spiker için Claude mu GPT mi? İki model aynı maçlarla karşılaştırılacak.
+- [ ] Spiker hangi modelle yazacak? Sağlayıcı OpenRouter (karar, 2026-12-02). Ucuz modellerin hepsi ayda birkaç sent tutuyor; Türkçe anlatım kalitesi aynı maçlar aday modellere yazdırılarak karşılaştırılacak.
+- [ ] Zincirleme kaydın günlük hash'i nerede yayımlanacak? Discord botu kaldırıldığı (2026-12-02) için "her gece Discord grubuna gönderilir" kuralının yeri belirsiz.

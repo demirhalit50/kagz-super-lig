@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import type { AiClients } from "./ai/provider";
 import type { LoginLimiter } from "./auth/login-limiter";
 import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
@@ -15,6 +16,7 @@ import { auditRoutes } from "./routes/audit";
 import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
 import { coachRoutes } from "./routes/coaches";
+import { commentatorRoutes } from "./routes/commentator";
 import { crestRoutes } from "./routes/crest";
 import { facilityRoutes } from "./routes/facilities";
 import { financeRoutes } from "./routes/finance";
@@ -46,6 +48,11 @@ export interface AppDeps {
   now?: () => Date;
   /** Canlı oda zamanlayıcısı (ms); 0: zamanlayıcı yok, testler `app.liveRooms.tick()` çağırır. */
   liveTickMs?: number;
+  /**
+   * Dil modeli istemcileri (yapay zeka spiker). Yoksa ortam değişkenlerindeki anahtarlardan
+   * kurulur; testler sahte istemci verir.
+   */
+  ai?: AiClients;
 }
 
 /** Admin iki faktör politikası (oturum kancası ve giriş uçları aynısını kullanır). */
@@ -88,6 +95,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   leagueRoutes(app, deps);
   adminRoutes(app, deps);
   adminCorrectionRoutes(app, deps);
+  commentatorRoutes(app, deps);
   auditRoutes(app, deps);
   newsRoutes(app, deps);
   auctionRoutes(app, deps);
