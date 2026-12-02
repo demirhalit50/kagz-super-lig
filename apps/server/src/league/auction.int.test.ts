@@ -10,6 +10,7 @@ import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { login, seedTestLeague, testConfig, type TestClub } from "../test/league";
 import { pricingRules, runDueAuctions } from "./auction";
+import { runSeasonEnd } from "./season-end";
 import { startSeason } from "./service";
 
 const HOUR = 3_600_000;
@@ -117,9 +118,10 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     );
     expect(s.finance).toEqual({
       clubId: A.id,
-      budget: 14_000_000,
+      // Açılış bakiyesi (14 M €) + sezonluk ortak gelir (6 M €).
+      budget: 20_000_000,
       blocked: 0,
-      available: 14_000_000,
+      available: 20_000_000,
       squadCount: 20,
       leadingCount: 0,
       squadMax: 25,
@@ -216,6 +218,33 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     const { state: s } = await state();
     expect(s.auction).toMatchObject({ id: winter.id, kind: "winter", status: "open" });
     expect(s.lots).toHaveLength(12);
+  });
+
+  it("sezon sonu işi açık havuzdaki oyunculara dokunmaz (henüz ligde değiller)", async () => {
+    const pool = await db.select().from(players).where(isNull(players.clubId));
+    expect(pool.length).toBe(42);
+    // Yaşlı bir havuz oyuncusu: ligde olsaydı emekliliğini açıklardı.
+    await db.update(players).set({ age: 44 }).where(eq(players.id, pool[0]!.id));
+    await db.update(fixtures).set({ status: "played" });
+    const summary = await runSeasonEnd(db, 1, new Date());
+    expect(summary?.season).toBe(1);
+    expect(summary!.retired.concat(summary!.announced).some((x) => x.includes("Serbest"))).toBe(
+      false,
+    );
+    const after = new Map(
+      (await db.select().from(players).where(isNull(players.clubId))).map((p) => [p.id, p]),
+    );
+    expect(after.size).toBe(42);
+    for (const p of pool) {
+      expect(after.get(p.id)).toMatchObject({
+        age: p.id === pool[0]!.id ? 44 : p.age,
+        retiresAfterSeason: null,
+        retiredSeason: null,
+      });
+    }
+    // Kulüplü oyuncular yaşlandı.
+    const [clubbed] = await db.select().from(players).where(eq(players.id, A.first[0]!));
+    expect(clubbed!.age).toBeGreaterThan(16);
   });
 });
 

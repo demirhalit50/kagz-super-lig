@@ -14,6 +14,7 @@ import { auctionRoutes } from "./routes/auction";
 import { auditRoutes } from "./routes/audit";
 import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
+import { financeRoutes } from "./routes/finance";
 import { healthRoutes } from "./routes/health";
 import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
@@ -85,6 +86,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   auditRoutes(app, deps);
   newsRoutes(app, deps);
   auctionRoutes(app, deps);
+  financeRoutes(app, deps);
 
   return app;
 }

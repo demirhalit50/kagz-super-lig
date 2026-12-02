@@ -446,6 +446,8 @@ export const budgetTransactions = pgTable(
     kind: text("kind").$type<FinanceKind>().notNull(),
     description: text("description").notNull(),
     reference: text("reference"),
+    /** Hareketin ait olduğu sezon (sezonluk gelir-gider dökümü için). */
+    season: integer("season"),
     createdAt: createdAt(),
   },
   (t) => [index("budget_tx_club_idx").on(t.clubId, t.createdAt)],

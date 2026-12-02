@@ -1,8 +1,20 @@
-import type { FinanceKind } from "@kagz/shared";
-import { eq, sql } from "drizzle-orm";
+import {
+  EXPENSE_KINDS,
+  INCOME_KINDS,
+  computeStandings,
+  type ClubFinanceDetail,
+  type ClubFinanceSummary,
+  type FinanceKind,
+  type Score,
+} from "@kagz/shared";
+import { asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { budgetTransactions, clubs } from "../db/schema";
+import { budgetTransactions, clubs, fixtures, matches, players } from "../db/schema";
+import { wageCap } from "../domain/pricing";
+import { formPoints, ticketIncome, type Result } from "../domain/tickets";
 import { getSetting } from "../settings/service";
+
+type FixtureRow = typeof fixtures.$inferSelect;
 
 /**
  * Bütçe hareketi yazar ve kulübün bütçesini aynı anda günceller: bütçe her zaman hareketlerin
@@ -15,6 +27,7 @@ export async function addTransaction(
     amount: number;
     kind: FinanceKind;
     description: string;
+    season: number | null;
     reference?: string | null;
     at?: Date;
   },
@@ -24,6 +37,7 @@ export async function addTransaction(
     amount: entry.amount,
     kind: entry.kind,
     description: entry.description,
+    season: entry.season,
     reference: entry.reference ?? null,
     ...(entry.at ? { createdAt: entry.at } : {}),
   });
@@ -37,7 +51,7 @@ export async function addTransaction(
  * Açılış bakiyesi (GAME_DESIGN › Ekonomi sayıları: 14 M €): henüz almamış her kulübe bir kez
  * yazılır. Sezon başlatılırken çağrılır; lige sonradan katılan kulüp ilk sezonunda alır.
  */
-export async function ensureOpeningBudgets(tx: Db, at: Date): Promise<number> {
+export async function ensureOpeningBudgets(tx: Db, season: number, at: Date): Promise<number> {
   const amount = await getSetting(tx, "economy.openingBudget");
   const rows = await tx
     .select({ id: clubs.id })
@@ -51,8 +65,262 @@ export async function ensureOpeningBudgets(tx: Db, at: Date): Promise<number> {
       amount,
       kind: "opening",
       description: "Açılış bakiyesi",
+      season,
       at,
     });
   }
   return rows.length;
+}
+
+/** Lig ortak geliri: sezon başında sezonun her kulübüne eşit (GAME_DESIGN: gelirin %60'ı). */
+export async function payLeagueShare(
+  tx: Db,
+  season: number,
+  clubIds: readonly string[],
+  at: Date,
+): Promise<void> {
+  const amount = await getSetting(tx, "economy.leagueSharePerClub");
+  if (amount <= 0) return;
+  for (const clubId of clubIds) {
+    await addTransaction(tx, {
+      clubId,
+      amount,
+      kind: "leagueShare",
+      description: "Lig ortak geliri (sezonluk)",
+      season,
+      reference: `season:${season}`,
+      at,
+    });
+  }
+}
+
+/**
+ * Kesinleşen maçın parası (GAME_DESIGN › Stadyum ve ekonomi):
+ * - **Bilet geliri** ev sahibine: doluluk, son 5 maçtaki formuna ve rakibin puan tablosundaki
+ *   sırasına bağlıdır (`domain/tickets.ts`).
+ * - **Performans primi:** galibiyet ve beraberlik başına.
+ * - **Oyuncu maaşları:** kulübün sezonluk maaş toplamı sezonun hafta sayısına bölünür, her hafta
+ *   maçtan sonra ödenir (sezon ortasında alınan oyuncunun maaşı sonraki haftalardan itibaren).
+ *
+ * Maç yeniden oynatılırsa (admin) parası bir kez daha yazılmaz: ilk maçın hareketleri geçerli kalır.
+ */
+export async function recordMatchFinance(
+  tx: Db,
+  fixture: FixtureRow,
+  score: Score,
+  at: Date,
+): Promise<void> {
+  const [already] = await tx
+    .select({ id: budgetTransactions.id })
+    .from(budgetTransactions)
+    .where(eq(budgetTransactions.reference, fixture.id))
+    .limit(1);
+  if (already) return;
+
+  const rows = await tx
+    .select({
+      id: fixtures.id,
+      homeClubId: fixtures.homeClubId,
+      awayClubId: fixtures.awayClubId,
+      round: fixtures.round,
+      scheduledAt: fixtures.scheduledAt,
+      status: fixtures.status,
+      homeScore: matches.homeScore,
+      awayScore: matches.awayScore,
+    })
+    .from(fixtures)
+    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(eq(fixtures.season, fixture.season))
+    .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round));
+  const rounds = rows.reduce((m, r) => Math.max(m, r.round), 1);
+  // Bu maçtan önce oynanmış maçlar: form ve sıra bunlardan.
+  const earlier = rows
+    .filter(
+      (r) =>
+        r.id !== fixture.id &&
+        r.status === "played" &&
+        r.homeScore !== null &&
+        r.awayScore !== null,
+    )
+    .map((r) => ({
+      homeClubId: r.homeClubId,
+      awayClubId: r.awayClubId,
+      round: r.round,
+      scheduledAt: r.scheduledAt.toISOString(),
+      status: "played" as const,
+      score: { home: r.homeScore!, away: r.awayScore! },
+    }));
+  // Sıra yalnızca doluluk için: eşitlikte kura sırasına bakmaya gerek yok.
+  const clubIds = [...new Set(rows.flatMap((r) => [r.homeClubId, r.awayClubId]))];
+  const table = computeStandings(clubIds, earlier);
+  const home = table.find((r) => r.clubId === fixture.homeClubId);
+  const away = table.find((r) => r.clubId === fixture.awayClubId);
+  // Rakip en az bir maç oynamadıysa sırası anlamsızdır.
+  const opponentRank = away && away.played > 0 ? away.position : null;
+
+  const names = new Map(
+    (
+      await tx
+        .select({ id: clubs.id, name: clubs.name })
+        .from(clubs)
+        .where(inArray(clubs.id, [fixture.homeClubId, fixture.awayClubId]))
+    ).map((c) => [c.id, c.name]),
+  );
+  const wages = new Map(
+    (
+      await tx
+        .select({ clubId: players.clubId, total: sql<number>`sum(${players.salary})::float` })
+        .from(players)
+        .where(inArray(players.clubId, [fixture.homeClubId, fixture.awayClubId]))
+        .groupBy(players.clubId)
+    ).map((w) => [w.clubId, w.total]),
+  );
+  const tickets = ticketIncome(
+    formPoints((home?.form ?? []) as Result[]),
+    opponentRank,
+    clubIds.length,
+    await getSetting(tx, "economy.tickets"),
+  );
+  const winBonus = await getSetting(tx, "economy.winBonus");
+  const drawBonus = await getSetting(tx, "economy.drawBonus");
+
+  const base = { season: fixture.season, reference: fixture.id, at };
+  for (const side of ["home", "away"] as const) {
+    const clubId = side === "home" ? fixture.homeClubId : fixture.awayClubId;
+    const rival = names.get(side === "home" ? fixture.awayClubId : fixture.homeClubId) ?? "?";
+    const mine = score[side];
+    const theirs = score[side === "home" ? "away" : "home"];
+    if (side === "home" && tickets > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: tickets,
+        kind: "tickets",
+        description: `Bilet geliri: ${rival} maçı`,
+      });
+    }
+    const bonus = mine > theirs ? winBonus : mine === theirs ? drawBonus : 0;
+    if (bonus > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: bonus,
+        kind: "performance",
+        description: `${mine > theirs ? "Galibiyet" : "Beraberlik"} primi: ${rival}`,
+      });
+    }
+    const weekly = Math.round((wages.get(clubId) ?? 0) / rounds);
+    if (weekly > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: -weekly,
+        kind: "playerWages",
+        description: `Oyuncu maaşları, ${fixture.round}. hafta`,
+      });
+    }
+  }
+}
+
+/** Maaş tavanı (€): herkes için aynı. */
+export async function leagueWageCap(db: Db): Promise<number> {
+  return wageCap(
+    await getSetting(db, "economy.leagueSharePerClub"),
+    await getSetting(db, "economy.wageCapMultiple"),
+  );
+}
+
+/** Herkese açık özet: bütçe, maaş toplamı ve tavan (GAME_DESIGN › Finans görünürlüğü). */
+export async function financeSummaries(db: Db): Promise<ClubFinanceSummary[]> {
+  const cap = await leagueWageCap(db);
+  const rows = await db
+    .select({
+      clubId: clubs.id,
+      budget: clubs.budget,
+      wageTotal: sql<number>`coalesce(sum(${players.salary}), 0)::float`,
+    })
+    .from(clubs)
+    .leftJoin(players, eq(players.clubId, clubs.id))
+    .groupBy(clubs.id)
+    .orderBy(asc(clubs.name));
+  return rows.map((r) => ({
+    clubId: r.clubId,
+    budget: Math.max(0, r.budget),
+    wageTotal: r.wageTotal,
+    wageCap: cap,
+  }));
+}
+
+/**
+ * Kulübün finans ayrıntısı (yalnızca sahibine): bu sezonun kalem kalem gelir-gideri, oyuncu
+ * maaşları ve bütün bütçe hareketleri. `blocked` açık artırmada önde olunan tekliflerin toplamıdır.
+ */
+export async function financeDetail(
+  db: Db,
+  clubId: string,
+  blocked: number,
+): Promise<ClubFinanceDetail | null> {
+  const [club] = await db.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
+  if (!club) return null;
+  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const season = last?.season ?? 1;
+  const squad = await db
+    .select()
+    .from(players)
+    .where(eq(players.clubId, clubId))
+    .orderBy(desc(players.salary), asc(players.lastName));
+  const txs = await db
+    .select()
+    .from(budgetTransactions)
+    .where(eq(budgetTransactions.clubId, clubId))
+    .orderBy(desc(budgetTransactions.createdAt), desc(budgetTransactions.id));
+  const sums = new Map<FinanceKind, number>();
+  for (const t of txs) {
+    if (t.season === season) sums.set(t.kind, (sums.get(t.kind) ?? 0) + t.amount);
+  }
+  const budget = Math.max(0, club.budget);
+  return {
+    summary: {
+      clubId,
+      budget,
+      wageTotal: squad.reduce((s, p) => s + p.salary, 0),
+      wageCap: await leagueWageCap(db),
+    },
+    season,
+    blocked,
+    available: Math.max(0, budget - blocked),
+    income: INCOME_KINDS.map((kind) => ({ kind, amount: Math.max(0, sums.get(kind) ?? 0) })),
+    expenses: EXPENSE_KINDS.map((kind) => ({ kind, amount: Math.max(0, -(sums.get(kind) ?? 0)) })),
+    wages: squad.map((p) => ({
+      playerId: p.id,
+      name: `${p.firstName} ${p.lastName}`,
+      position: p.position,
+      salary: p.salary,
+      contractSeasonsLeft: Math.min(
+        5,
+        Math.max(0, (p.contractUntilSeason ?? season - 1) - season + 1),
+      ),
+    })),
+    transactions: txs.map((t) => ({
+      id: String(t.id),
+      at: t.createdAt.toISOString(),
+      kind: t.kind,
+      amount: t.amount,
+      description: t.description,
+    })),
+  };
+}
+
+/** Kulübün açık artırmada önde olduğu tekliflerin toplamı (kesinleşmemiş oyuncular). */
+export async function blockedOf(db: Db, clubId: string): Promise<number> {
+  const rows = await db.execute<{ blocked: number }>(sql`
+    select coalesce(sum(top.amount), 0)::float as blocked
+    from auction_lots l
+    join lateral (
+      select b.club_id, b.amount from bids b
+      where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
+    ) top on true
+    where l.status = 'open' and top.club_id = ${clubId}
+  `);
+  return rows[0]?.blocked ?? 0;
 }

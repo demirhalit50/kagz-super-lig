@@ -464,6 +464,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         amount: -winner.amount,
         kind: "transferPurchase",
         description: `Transfer: ${player.firstName} ${player.lastName}`,
+        season: auction.season,
         reference: lot.id,
         at: now,
       });
