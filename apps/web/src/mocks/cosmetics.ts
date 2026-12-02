@@ -1,4 +1,5 @@
 import {
+  CLUB_COSMETIC_SLOTS,
   bannerTextProblem,
   COSMETIC_SLOTS,
   cosmeticById,
@@ -56,6 +57,14 @@ export function buyCosmetic(
   const mine = ownedBy(user.id);
   if (mine.has(itemId)) {
     return { ok: false, status: 409, code: "already_owned", message: "Bu eşya zaten senin" };
+  }
+  if (!user.clubId && CLUB_COSMETIC_SLOTS.includes(item.slot)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "club_required",
+      message: "Bu eşya kulüp için; misafir yalnızca kişisel eşya alabilir",
+    };
   }
   const price = rules.prices[item.rarity];
   if (wallet(fixtures, user, betting).balance < price) {

@@ -50,6 +50,7 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Ad",
   userId: "Kullanıcı",
   owner: "Sahibi",
+  role: "Rol",
   minutes: "Süre (dk)",
   shortName: "Kısaltma",
   primaryColor: "Ana renk",
@@ -63,6 +64,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   kind: { new: "yeni hesap", reset: "şifre yenileme" },
+  role: { guest: "misafir", player: "menajer" },
   position: POSITION_LABELS,
   personality: PERSONALITY_LABELS,
   strength: BOT_STRENGTH_LABELS,

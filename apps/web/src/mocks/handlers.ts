@@ -30,6 +30,7 @@ import {
   matchVerification,
   matchReplay,
   MOCK_PASSWORD,
+  mockGuest,
   mockUser,
   playerHistory,
   playersByClub,
@@ -57,7 +58,14 @@ import { cup, cupFixtures, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { mockPurchases, resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
 import { clubMuseum } from "./museum";
-import { bettingBoard, listCoupons, placeCoupon, resetBetting, wallet } from "./betting";
+import {
+  bettingBoard,
+  listCoupons,
+  placeCoupon,
+  resetBetting,
+  setFavorite,
+  wallet,
+} from "./betting";
 import {
   buyCosmetic,
   clearBanner,
@@ -499,6 +507,7 @@ function seedAudit() {
 export function resetMockSession() {
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
+  accounts.set(mockGuest.email, { user: mockGuest, password: MOCK_PASSWORD });
   invites.clear();
   totpStates.clear();
   // Mock admin kurulumu yapmış başlar; panele girerken kod sorulur.
@@ -650,6 +659,20 @@ export const handlers = [
     t.verified = true;
     return { user: withTotp(user)! };
   }),
+  handle(contract.setFavoriteClub, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role !== "guest") return error(403, "guest_only", "Favori takım yalnızca misafirde");
+    const parsed = contract.setFavoriteClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Kulüp seç");
+    if (!clubs.some((c) => c.id === parsed.data.clubId)) {
+      return error(404, "not_found", "Kulüp bulunamadı");
+    }
+    const next: User = { ...user, favoriteClubId: parsed.data.clubId };
+    accounts.set(user.email, { ...accounts.get(user.email)!, user: next });
+    setFavorite(user.id, parsed.data.clubId);
+    return { user: next };
+  }),
   handle(contract.getInvite, ({ params }) => {
     const inv = findInvite(params.token);
     if (inv instanceof Response) return inv;
@@ -669,6 +692,10 @@ export const handlers = [
       role: "player",
       clubId: null,
     };
+    if (inv.role === "guest") {
+      if (user.clubId) return error(409, "user_has_club", "Zaten bir kulübün var");
+      if (user.role !== "admin") user = { ...user, role: "guest", favoriteClubId: null };
+    }
     if (inv.club) {
       // Arada durum değiştiyse bağlantı harcanmaz (sunucuyla aynı).
       const club = clubs.find((c) => c.id === inv.club!.id);
@@ -677,7 +704,9 @@ export const handlers = [
       }
       if (user.clubId) return error(409, "user_has_club", "Zaten bir kulübün var");
       Object.assign(club, { ownerName: user.displayName, isBot: false });
-      user = { ...user, clubId: club.id };
+      // Misafir menajer olur: favorisi silinir, jetonu kalır.
+      const { favoriteClubId: _fav, ...rest } = user;
+      user = { ...rest, role: user.role === "guest" ? "player" : user.role, clubId: club.id };
       writeAudit(user, "club.assign", club.id, null, {
         club: club.name,
         owner: user.displayName,
@@ -987,6 +1016,7 @@ export const handlers = [
   handle(contract.placeTroll, ({ body }) => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!user.clubId) return error(403, "club_required", "Trol için kulübün olmalı");
     const parsed = contract.placeTroll.body.safeParse(body);
     if (!parsed.success) return error(400, "invalid_troll", "Geçersiz trol");
     const r = placeTroll(seasonFixtures(), user, parsed.data, trollRules(), bettingRules(), [
@@ -998,6 +1028,7 @@ export const handlers = [
   handle(contract.buyDefense, ({ params }) => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!user.clubId) return error(403, "club_required", "Savunma için kulübün olmalı");
     const kind = params.kind === "mirror" ? "mirror" : "shield";
     const r = buyDefense(seasonFixtures(), user, kind, trollRules(), bettingRules());
     if (!r.ok) return error(r.status, r.code, r.message);
@@ -1204,10 +1235,19 @@ export const handlers = [
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const parsed = contract.adminCreateInvite.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçerli bir e-posta gir");
-    const { email, displayName, clubId } = parsed.data;
+    const { email, displayName, clubId, role } = parsed.data;
     const existing = accounts.get(email);
     if (!existing && !displayName) {
       return error(400, "display_name_required", "Yeni hesap için ad gerekli");
+    }
+    if (role === "guest") {
+      if (clubId) return error(400, "guest_no_club", "Misafire kulüp verilemez");
+      if (existing?.user.role === "admin") {
+        return error(409, "user_is_admin", "Bu kişi yönetici; misafir yapılamaz");
+      }
+      if (existing?.user.clubId) {
+        return error(409, "user_has_club", "Bu kişinin zaten bir kulübü var");
+      }
     }
     let club: InviteClub | null = null;
     if (clubId) {
@@ -1234,6 +1274,9 @@ export const handlers = [
       displayName: existing?.user.displayName ?? displayName!,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
       club,
+      ...(role === "guest" || (!role && !club && existing?.user.role === "guest")
+        ? { role: "guest" as const }
+        : {}),
       used: false,
     };
     invites.set(token, invite);
@@ -1241,6 +1284,7 @@ export const handlers = [
     writeAudit(session.user(), "invite.create", invite.displayName, null, {
       kind: invite.kind,
       ...(club ? { club: club.name } : {}),
+      ...(invite.role === "guest" ? { role: "guest" } : {}),
     });
     const { used: _used, ...info } = invite;
     return { token, ...info };

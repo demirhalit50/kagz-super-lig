@@ -225,7 +225,8 @@ export const AdminRemoveTrollBodySchema = z
 
 /**
  * Trol: 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `shielded`,
- * `troll_active`, `insufficient_balance`. Savunma: 409 `defense_active`, `insufficient_balance`.
+ * `troll_active`, `insufficient_balance`; 403 `club_required` (misafir trol yapamaz). Savunma: 409
+ * `defense_active`, `insufficient_balance`, 403 `club_required`.
  */
 export const TROLL_ERROR_CODES = [
   "invalid_troll",
@@ -236,4 +237,5 @@ export const TROLL_ERROR_CODES = [
   "troll_active",
   "insufficient_balance",
   "defense_active",
+  "club_required",
 ] as const;

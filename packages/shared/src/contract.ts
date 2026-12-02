@@ -31,6 +31,7 @@ import {
   CreateInviteBodySchema,
   InviteInfoSchema,
   InviteTokenSchema,
+  SetFavoriteClubBodySchema,
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
@@ -178,6 +179,14 @@ export const contract = {
     path: "/auth/me",
     response: z.object({ user: UserSchema.nullable() }).strict(),
     access: "public",
+  }),
+  /** Misafirin favori takımı. 403 `guest_only`, 404 `not_found` (bkz. invite.ts). */
+  setFavoriteClub: endpoint({
+    method: "PUT",
+    path: "/auth/me/favorite-club",
+    body: SetFavoriteClubBodySchema,
+    response: z.object({ user: UserSchema }).strict(),
+    access: "user",
   }),
   /** Davet bağlantısını açar. 404: geçersiz ya da kullanılmış, 410: süresi dolmuş. */
   getInvite: endpoint({

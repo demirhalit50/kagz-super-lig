@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubFacilities, useClubs, useMe, useUpgradeFacility } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 const DAY = 86_400_000;
 const number = (n: number) => n.toLocaleString("tr-TR");
@@ -49,9 +49,7 @@ export function FacilitiesPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>{isOwn || !club ? "Tesisler" : `${club.name} tesisleri`}</PageTitle>
       {!clubId ? (
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       ) : facilities.isLoading ? (
         <LoadingList rows={2} />
       ) : facilities.error || !facilities.data ? (

@@ -130,6 +130,16 @@ export const mockUser: User = {
   clubId: "club-1",
 };
 
+/** Mock misafir (GAME_DESIGN › Misafir): kulübü yok, favorisi 3. kulüp. Şifre aynı. */
+export const mockGuest: User = {
+  id: "user-guest",
+  email: "misafir@kagz.local",
+  displayName: "Misafir Deniz",
+  role: "guest",
+  clubId: null,
+  favoriteClubId: "club-3",
+};
+
 export const clubs: Club[] = CLUBS.map((c, i) => ({
   ...c,
   id: `club-${i + 1}`,

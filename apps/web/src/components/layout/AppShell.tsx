@@ -1,4 +1,14 @@
-import { CalendarDays, Gavel, Home, LayoutGrid, LogOut, Shield, Users } from "lucide-react";
+import {
+  CalendarDays,
+  Gavel,
+  Home,
+  LayoutGrid,
+  LogOut,
+  Shield,
+  ShoppingBag,
+  Ticket,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -14,14 +24,20 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  /** Misafir menüsünde görünmez (kulüp ister). */
+  clubOnly?: boolean;
+  /** Yalnızca misafir menüsünde. */
+  guestOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
   { to: "/", label: "Ana sayfa", icon: <Home /> },
-  { to: "/club", label: "Kulübüm", icon: <Users /> },
-  { to: "/tactic", label: "Taktik", icon: <LayoutGrid /> },
+  { to: "/club", label: "Kulübüm", icon: <Users />, clubOnly: true },
+  { to: "/tactic", label: "Taktik", icon: <LayoutGrid />, clubOnly: true },
   { to: "/fixtures", label: "Fikstür", icon: <CalendarDays /> },
-  { to: "/auction", label: "Transfer", icon: <Gavel /> },
+  { to: "/auction", label: "Transfer", icon: <Gavel />, clubOnly: true },
+  { to: "/betting", label: "İddia", icon: <Ticket />, guestOnly: true },
+  { to: "/market", label: "Kara market", icon: <ShoppingBag />, guestOnly: true },
   { to: "/admin", label: "Admin", icon: <Shield />, adminOnly: true },
 ];
 
@@ -41,7 +57,10 @@ function Shell() {
   const { data } = useMe();
   const voice = useVoice();
   const isAdmin = data?.user?.role === "admin";
-  const items = NAV.filter((i) => !i.adminOnly || isAdmin);
+  const isGuest = data?.user?.role === "guest";
+  const items = NAV.filter(
+    (i) => (!i.adminOnly || isAdmin) && (isGuest ? !i.clubOnly : !i.guestOnly),
+  );
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[220px_1fr]">

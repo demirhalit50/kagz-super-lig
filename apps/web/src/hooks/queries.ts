@@ -19,6 +19,18 @@ import type {
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api.me() });
 
+/** Misafirin favori takımı: "me" önbelleği güncellenir, cüzdan yeniden okunur. */
+export function useSetFavoriteClub() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clubId: string) => api.setFavoriteClub({ body: { clubId } }),
+    onSuccess: ({ user }) => {
+      qc.setQueryData(["me"], { user });
+      void qc.invalidateQueries({ queryKey: ["wallet"] });
+    },
+  });
+}
+
 type LoginBody = Parameters<typeof api.login>[0]["body"];
 
 /** Giriş: başarılıysa "me" önbelleğini yeni kullanıcıyla doldurur. */

@@ -132,6 +132,13 @@ export function InvitePage() {
               {info.club.shortName}) kulübünün menajeri olacaksın.
             </p>
           )}
+          {info.role === "guest" && (
+            <p className="mt-3 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm">
+              Lige <span className="font-semibold">misafir</span> olarak katılıyorsun: maçları
+              izler, favori takımını seçer ve başlangıç jetonuyla iddia oynarsın. Takım
+              yönetemezsin.
+            </p>
+          )}
           {/* Şifre yöneticisi yeni şifreyi doğru hesaba kaydetsin diye. */}
           <input
             type="email"

@@ -13,7 +13,7 @@ import { Fact } from "@/features/squad/PlayerSheet";
 import { useClubFinance, useClubs, useFinances, useMe } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 const dayFormat = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
@@ -36,9 +36,7 @@ export function FinancePage() {
     <div className="flex flex-col gap-4">
       <PageTitle>Finans</PageTitle>
       {!clubId ? (
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       ) : detail.isLoading ? (
         <LoadingList rows={4} />
       ) : detail.error || !detail.data ? (

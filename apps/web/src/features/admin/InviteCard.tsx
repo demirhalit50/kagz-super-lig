@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useClubs, useCreateInvite } from "@/hooks/queries";
+import { cn } from "@/lib/utils";
 
 export function inviteUrl(token: string, origin = window.location.origin): string {
   return `${origin}/invite/${token}`;
@@ -20,7 +21,11 @@ export function createInviteErrorMessage(err: unknown): string {
     if (err.code === "club_reserved") {
       return "Bu kulüp için bekleyen başka bir davet var. O bağlantı kullanılınca ya da süresi dolunca yeniden dene.";
     }
-    if (err.code === "user_has_club") return "Bu kişinin zaten bir kulübü var; kulüpsüz davet et.";
+    if (err.code === "user_has_club") {
+      return "Bu kişinin zaten bir kulübü var; kulüpsüz menajer daveti gönder.";
+    }
+    if (err.code === "user_is_admin") return "Bu kişi yönetici; misafir yapılamaz.";
+    if (err.code === "guest_no_club") return "Misafire kulüp verilemez.";
     if (err.status === 404) return "Kulüp bulunamadı.";
     if (err.status === 400) return "Geçerli bir e-posta gir (ad 2–40 karakter).";
     if (err.status === 403) return "Bu işlem için yönetici olmalısın.";
@@ -45,6 +50,7 @@ export function InviteCard() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [clubId, setClubId] = useState("");
+  const [guest, setGuest] = useState(false);
   // Sahipsiz kulüpler (botlar dahil): davetle verilebilir.
   const freeClubs = (clubs.data ?? [])
     .filter((c) => c.ownerName === null)
@@ -61,7 +67,7 @@ export function InviteCard() {
     create.mutate({
       email: email.trim(),
       ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
-      ...(clubId ? { clubId } : {}),
+      ...(guest ? { role: "guest" as const } : clubId ? { clubId } : {}),
     });
   };
 
@@ -105,29 +111,68 @@ export function InviteCard() {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="invite-club" className="text-sm font-medium">
-              Kulüp <span className="font-normal text-muted">(isteğe bağlı)</span>
-            </label>
-            <select
-              id="invite-club"
-              value={clubId}
-              onChange={(e) => setClubId(e.target.value)}
-              aria-describedby="invite-club-hint"
-              className="min-h-11 rounded-md border border-border bg-surface px-2 text-sm"
+            <span id="invite-role" className="text-sm font-medium">
+              Hesap türü
+            </span>
+            <div
+              role="radiogroup"
+              aria-labelledby="invite-role"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1"
             >
-              <option value="">Kulüp verme</option>
-              {freeClubs.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.shortName})
-                </option>
+              {(
+                [
+                  [false, "Menajer"],
+                  [true, "Misafir"],
+                ] as const
+              ).map(([g, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={guest === g}
+                  onClick={() => setGuest(g)}
+                  className={cn(
+                    "min-h-11 rounded-md text-sm font-medium",
+                    guest === g ? "bg-background shadow-sm" : "text-muted",
+                  )}
+                >
+                  {label}
+                </button>
               ))}
-            </select>
-            <p id="invite-club-hint" className="text-xs text-muted">
-              {freeClubs.length === 0 && clubs.isSuccess
-                ? "Sahipsiz kulüp yok."
-                : "Kişi şifresini belirleyince bu kulübün sahibi olur; kulüp bot olmaktan çıkar."}
-            </p>
+            </div>
+            {guest && (
+              <p className="text-xs text-muted">
+                Misafir siteyi gezer, favori takımını seçip iddia oynar; takım yönetemez. Sonradan
+                kulüplü menajer davetiyle menajer yapılabilir.
+              </p>
+            )}
           </div>
+          {!guest && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="invite-club" className="text-sm font-medium">
+                Kulüp <span className="font-normal text-muted">(isteğe bağlı)</span>
+              </label>
+              <select
+                id="invite-club"
+                value={clubId}
+                onChange={(e) => setClubId(e.target.value)}
+                aria-describedby="invite-club-hint"
+                className="min-h-11 rounded-md border border-border bg-surface px-2 text-sm"
+              >
+                <option value="">Kulüp verme</option>
+                {freeClubs.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.shortName})
+                  </option>
+                ))}
+              </select>
+              <p id="invite-club-hint" className="text-xs text-muted">
+                {freeClubs.length === 0 && clubs.isSuccess
+                  ? "Sahipsiz kulüp yok."
+                  : "Kişi şifresini belirleyince bu kulübün sahibi olur; kulüp bot olmaktan çıkar."}
+              </p>
+            </div>
+          )}
           {message && (
             <p
               role="alert"
@@ -172,6 +217,7 @@ function CreatedLink({ invite }: { invite: CreatedInvite }) {
         <Badge variant={invite.kind === "new" ? "success" : "warning"}>
           {invite.kind === "new" ? "Yeni hesap" : "Şifre yenileme"}
         </Badge>
+        {invite.role === "guest" && <Badge variant="outline">Misafir</Badge>}
         <span className="font-medium">{invite.displayName}</span>
         <span className="break-all text-muted">{invite.email}</span>
       </div>
