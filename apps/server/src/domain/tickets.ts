@@ -1,10 +1,10 @@
 /**
  * Bilet geliri (GAME_DESIGN › Stadyum ve ekonomi): kapasite × doluluk. Doluluk ev sahibinin
- * formuna ve rakibin gücüne bağlıdır. Stadyum seviyesi (kapasite) Faz 5'te çarpan olarak eklenir;
- * derbi etkisi Faz 7'de. Saf fonksiyonlar; sayılar `settings` › `economy.tickets`.
+ * formuna ve rakibin gücüne bağlıdır; kapasite stadyum seviyesinden gelir. Derbi etkisi Faz 7'de.
+ * Saf fonksiyonlar; sayılar `settings` › `economy.tickets` ve `facility.stadium`.
  */
 export interface TicketRules {
-  /** Tam dolu stadyumun maç geliri (€). */
+  /** Tam dolu 1. seviye stadyumun maç geliri (€); büyük stadyumda kapasiteyle orantılı artar. */
   fullHouse: number;
   baseOccupancy: number;
   /** Son 5 maçtaki her galibiyet dolulukta bu kadar artış, her yenilgi bu kadar düşüş. */
@@ -39,14 +39,17 @@ export function occupancy(
   return Math.min(1, Math.max(rules.minOccupancy, value));
 }
 
-/** Maçın bilet geliri (€), bin €'ya yuvarlanır. */
+/**
+ * Maçın bilet geliri (€), bin €'ya yuvarlanır. `capacityFactor`: ev sahibinin stadyum kapasitesinin
+ * 1. seviye stadyuma oranı (büyük stadyum aynı dolulukta daha çok bilet satar).
+ */
 export function ticketIncome(
   form: number,
   opponentRank: number | null,
   clubCount: number,
   rules: TicketRules,
+  capacityFactor = 1,
 ): number {
-  return (
-    Math.round((rules.fullHouse * occupancy(form, opponentRank, clubCount, rules)) / 1_000) * 1_000
-  );
+  const full = rules.fullHouse * Math.max(0, capacityFactor);
+  return Math.round((full * occupancy(form, opponentRank, clubCount, rules)) / 1_000) * 1_000;
 }

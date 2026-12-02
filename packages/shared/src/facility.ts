@@ -4,12 +4,15 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
  * Tesisler (GAME_DESIGN › Stadyum ve ekonomi, PAF takım ve altyapı): stadyum ve altyapı, 5'er
- * seviye. Her seviye inşaatı 1 ay sürer; seviye arttıkça bakım maliyeti yükselir, getirisi azalır.
- * Stadyum kapasiteyi (bilet geliri), altyapı her sezon gelen genç sayısını ve potansiyelini
- * belirler. Ev sahibi avantajı stadyumdan bağımsızdır.
+ * seviye. Her seviye inşaatı `constructionDays` gün sürer (14; Hamıbıra kararı, 2026-12-02); seviye
+ * arttıkça bakım maliyeti yükselir, getirisi azalır. Stadyum kapasiteyi (bilet geliri), altyapı
+ * her sezon gelen genç **sayısını** belirler. Gençlerin kalitesi (ortalama potansiyel, wonderkid
+ * ihtimali) seviyeye değil kulübün genç yetenek avcısına bağlıdır (bkz. scout.ts): `youth`
+ * içindeki bu iki alan her seviyede kulübün o anki avcısının değerini taşır. Ev sahibi avantajı
+ * stadyumdan bağımsızdır.
  *
  * Seviye tablosu (kapasite, bedel, bakım) sunucuda `settings`'tedir ve yanıtta `levels` olarak
- * gelir; web sayı tutmaz. GAME_DESIGN'da olmayan sayılar (kapasite, bedel, bakım): TODO(design).
+ * gelir; web sayı tutmaz.
  *
  * Halit kararları (öneri, 2026-12-01):
  * - Tesis seviyeleri ve inşaatlar **herkese açık**; bütçe bilgisi (`available`) yalnızca sahibine.

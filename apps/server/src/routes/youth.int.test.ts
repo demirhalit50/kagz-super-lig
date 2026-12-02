@@ -272,7 +272,9 @@ describe.runIf(HAS_TEST_DB)(
       const undone = await decide(cookieA, A.id, young.id, null);
       expect(YouthSquadSchema.parse(undone.json()).decisions).toEqual({});
       expect((await decide(cookieB, A.id, young.id, "pool")).statusCode).toBe(403);
-      expect((await decide(cookieA, A.id, A.first[5]!, "pool")).statusCode).toBe(404);
+      // (Önceki testte bazı A takım oyuncuları PAF'a gönderildi: hâlâ A takımda olan biri seçilir.)
+      const [inFirst] = await squadRows(A.id, "first");
+      expect((await decide(cookieA, A.id, inFirst!.id, "pool")).statusCode).toBe(404);
       expect((await decide(cookieA, A.id, young.id, "sat")).statusCode).toBe(400);
     });
 

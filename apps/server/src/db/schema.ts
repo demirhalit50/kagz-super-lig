@@ -685,6 +685,8 @@ export const facilities = pgTable(
       .references(() => clubs.id, { onDelete: "cascade" }),
     type: facilityType("type").notNull(),
     level: integer("level").notNull().default(1),
+    /** Süren inşaat (bir üst seviyeye): başladığı ve biteceği an; inşaat yoksa null. */
+    upgradeStartedAt: timestamp("upgrade_started_at", { withTimezone: true }),
     upgradeCompletesAt: timestamp("upgrade_completes_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

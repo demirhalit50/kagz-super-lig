@@ -1,0 +1,1 @@
+ALTER TABLE "facilities" ADD COLUMN "upgrade_started_at" timestamp with time zone;

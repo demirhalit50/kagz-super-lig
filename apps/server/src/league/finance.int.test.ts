@@ -186,8 +186,15 @@ describe.runIf(HAS_TEST_DB)("gelir, gider ve finans uçları (gerçek veritaban�
     ]);
     expect(detail.expenses.find((e) => e.kind === "playerWages")!.amount).toBe(sum("playerWages"));
     expect(sum("playerWages")).toBeGreaterThan(0);
+    // Tesis bakımı da her hafta ödenir (1. seviye stadyum ve altyapı); başka gider yok.
+    expect(detail.expenses.find((e) => e.kind === "facilityUpkeep")!.amount).toBe(
+      sum("facilityUpkeep"),
+    );
+    expect(sum("facilityUpkeep")).toBeGreaterThan(0);
     expect(
-      detail.expenses.filter((e) => e.kind !== "playerWages").every((e) => e.amount === 0),
+      detail.expenses
+        .filter((e) => e.kind !== "playerWages" && e.kind !== "facilityUpkeep")
+        .every((e) => e.amount === 0),
     ).toBe(true);
 
     // Maaşlar: A takım, pahalıdan ucuza; sözleşmenin kalan sezonu (bu sezon dahil). PAF

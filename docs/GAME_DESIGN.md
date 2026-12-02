@@ -301,9 +301,21 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
 
-**Stadyum:** 5 seviye. Her seviye kapasiteyi artırır ama inşaat 1 ay sürer ve her seviyede bakım maliyeti yükselir. Ev sahibi avantajı stadyum seviyesinden bağımsız, sabit ve küçüktür.
+**Stadyum:** 5 seviye. Her seviye kapasiteyi artırır ama inşaat zaman alır ve her seviyede bakım maliyeti yükselir. Bilet geliri kapasiteyle orantılıdır. Ev sahibi avantajı stadyum seviyesinden bağımsız, sabit ve küçüktür.
 
 **Altyapı tesisi:** Aynı mantıkla 5 seviye (etkisi PAF bölümündeki tabloda). Stadyum ile altyapı aynı bütçeden beslenir.
+
+**Tesis sayıları (Hamıbıra kararı, 2026-12-02):** Bir seviye inşaatı **14 gün** sürer (bir sezon yaklaşık 3 ay olduğu için 1 ay uzun bulundu). Bedel inşaat başlarken peşin ödenir, başlayan inşaat iptal edilmez; inşaat bitene kadar eski seviye ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir, bir tesiste aynı anda tek seviye. Bakım, maaşlar gibi her hafta maçtan sonra ödenir.
+
+| Seviye | Stadyum kapasitesi | Stadyum yükseltme | Stadyum bakımı / sezon | Altyapı yükseltme | Altyapı bakımı / sezon |
+| ------ | ------------------ | ----------------- | ---------------------- | ----------------- | ---------------------- |
+| 1      | 12.000             | –                 | 200 bin €              | –                 | 150 bin €              |
+| 2      | 18.000             | 2,5 M €           | 350 bin €              | 1,5 M €           | 250 bin €              |
+| 3      | 25.000             | 4 M €             | 550 bin €              | 2,5 M €           | 400 bin €              |
+| 4      | 32.000             | 6 M €             | 800 bin €              | 4 M €             | 600 bin €              |
+| 5      | 40.000             | 9 M €             | 1,1 M €                | 6 M €             | 850 bin €              |
+
+Sayılar `settings` › `facility.constructionDays`, `facility.stadium`, `facility.academy` içindedir.
 
 **Kartopu önlemleri:**
 

@@ -24,6 +24,7 @@ import { formPoints, ticketIncome, type Result } from "../domain/tickets";
 import { getSetting } from "../settings/service";
 import { listedPlayerIds, pricingRules } from "./auction";
 import { seasonState, wageRow } from "./contracts";
+import { facilityFinance } from "./facilities";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -113,6 +114,7 @@ export async function payLeagueShare(
  * - **Oyuncu maaşları:** kulübün sezonluk maaş toplamı sezonun hafta sayısına bölünür, her hafta
  *   maçtan sonra ödenir (sezon ortasında alınan oyuncunun maaşı sonraki haftalardan itibaren).
  * - **Antrenör ve genç yetenek avcısı maaşı:** aynı şekilde haftalık ödenir.
+ * - **Tesis bakımı:** stadyum ve altyapının sezonluk bakımı da haftalık ödenir.
  *
  * Maç yeniden oynatılırsa (admin) parası bir kez daha yazılmaz: ilk maçın hareketleri geçerli kalır.
  */
@@ -203,11 +205,14 @@ export async function recordMatchFinance(
         .where(inArray(scouts.clubId, [fixture.homeClubId, fixture.awayClubId]))
     ).map((c) => [c.clubId, c.salary]),
   );
+  const facility = await facilityFinance(tx, [fixture.homeClubId, fixture.awayClubId]);
   const tickets = ticketIncome(
     formPoints((home?.form ?? []) as Result[]),
     opponentRank,
     clubIds.length,
     await getSetting(tx, "economy.tickets"),
+    // Büyük stadyum aynı dolulukta daha çok bilet satar.
+    facility.capacityFactor(fixture.homeClubId),
   );
   const winBonus = await getSetting(tx, "economy.winBonus");
   const drawBonus = await getSetting(tx, "economy.drawBonus");
@@ -255,6 +260,17 @@ export async function recordMatchFinance(
         amount: -coachWeekly,
         kind: "coachWages",
         description: `Antrenör maaşı, ${fixture.round}. hafta`,
+      });
+    }
+    // Tesis bakımı: stadyum ve altyapının sezonluk bakımı haftalara bölünür.
+    const upkeepWeekly = Math.round(facility.upkeep(clubId) / rounds);
+    if (upkeepWeekly > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: -upkeepWeekly,
+        kind: "facilityUpkeep",
+        description: `Tesis bakımı, ${fixture.round}. hafta`,
       });
     }
     // Avcının maaşı da personel gideridir (`coachWages` kalemi).
