@@ -203,7 +203,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] Logo: amblem, yatay ve dikey logo; favicon, PWA ikonları, başlıktaki marka. Taslak Claude Design'dan ([`DESIGN_PROMPTS.md`](./DESIGN_PROMPTS.md)), son seçim Halit'in
   - [x] [F] Ana sayfa merkez ekranı: kulüp kartı (sıra, puan, form, bütçe), geri sayımlı sıradaki maç kartı (taktik durumu, "Taktiği düzenle"), menüde olmayan sayfalara hızlı erişim ızgarası, mini puan tablosu
 - [ ] [F] İlk test sezonu hazırlığı
-  - [ ] [F] İlk girişte kısa "Nasıl oynanır" turu, sonradan menüden de açılır; içerik yalnızca GAME_DESIGN'daki kurallardan (taktik kilidi, maç günleri, gelişim, transfer)
+  - [x] [F] İlk girişte kısa "Nasıl oynanır" turu, sonradan menüden de açılır; içerik yalnızca GAME_DESIGN'daki kurallardan (taktik kilidi, maç günleri, gelişim, transfer)
   - [ ] [F] 390 px'te bütün ekranların taranması: boş, yükleme ve hata durumları, dokunma alanları
 
 **Bitti sayılır:** Arkadaşlarla ilk test sezonu başlayabilir.

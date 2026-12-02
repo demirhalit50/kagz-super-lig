@@ -1,6 +1,7 @@
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
   Building2,
+  CircleHelp,
   ChevronRight,
   Dumbbell,
   Landmark,
@@ -252,6 +253,7 @@ const QUICK_LINKS: QuickLink[] = [
   { to: "/awards", label: "Ödüller", icon: <Trophy />, feature: "awards" },
   { to: "/voice", label: "Sesli odalar", icon: <Mic />, feature: "voice" },
   { to: "/log", label: "İşlem kaydı", icon: <ScrollText /> },
+  { to: "/how-to-play", label: "Nasıl oynanır", icon: <CircleHelp /> },
 ];
 
 /** Menüde olmayan sayfalara hızlı erişim ızgarası. */
