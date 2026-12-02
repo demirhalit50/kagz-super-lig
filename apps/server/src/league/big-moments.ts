@@ -9,13 +9,14 @@ import {
   type BigMomentRules,
 } from "@kagz/engine";
 import type { MatchInput, MatchRatings, Score, Side } from "@kagz/shared";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { bigMoments, clubs, fixtures, matches, news, players } from "../db/schema";
 import { secretSeed } from "../domain/secret-seed";
 import { clinchedChampion, type TitleFixture } from "../domain/title";
 import { getSetting } from "../settings/service";
 import { seasonLotOrder } from "./service";
+import { leagueOnly } from "./competition";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -60,6 +61,8 @@ export interface TriggeredBigMoment {
  * rakibin başka bir maçtaki puan kaybıyla geldiyse o maçta kimseye an yazılmaz.
  */
 export async function titleSide(tx: Db, fixture: FixtureRow, score: Score): Promise<Side | null> {
+  // Şampiyonluk yalnızca lig maçıyla kesinleşir.
+  if (fixture.competition !== "league") return null;
   const rows = await tx
     .select({
       id: fixtures.id,
@@ -73,7 +76,7 @@ export async function titleSide(tx: Db, fixture: FixtureRow, score: Score): Prom
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(eq(fixtures.season, fixture.season));
+    .where(and(eq(fixtures.season, fixture.season), leagueOnly()));
   const others: TitleFixture[] = rows
     .filter((r) => r.id !== fixture.id)
     .map((r) => ({

@@ -56,6 +56,8 @@ describe.runIf(HAS_TEST_DB)("PAF ligi ve PAF antrenman odağı (gerçek veritaba
     await db.insert(settings).values([
       { key: "league.teams", value: 2 },
       { key: "auction.enabled", value: false },
+      // Kupa ayrı testte (cup.int.test.ts).
+      { key: "cup.enabled", value: false },
       { key: "bigMoments.baseChance", value: 0 },
     ]);
     app = await buildApp({ db, config: testConfig });

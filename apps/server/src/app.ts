@@ -19,6 +19,7 @@ import { clubRoutes } from "./routes/clubs";
 import { coachRoutes } from "./routes/coaches";
 import { commentatorRoutes } from "./routes/commentator";
 import { crestRoutes } from "./routes/crest";
+import { cupRoutes } from "./routes/cup";
 import { facilityRoutes } from "./routes/facilities";
 import { financeRoutes } from "./routes/finance";
 import { goalOfWeekRoutes } from "./routes/goal-of-week";
@@ -111,6 +112,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   facilityRoutes(app, deps);
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);
+  cupRoutes(app, deps);
   financeRoutes(app, deps);
   goalOfWeekRoutes(app, deps);
   museumRoutes(app, deps);

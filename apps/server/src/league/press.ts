@@ -15,6 +15,7 @@ import { secretSeed } from "../domain/secret-seed";
 import { tacticLock } from "../domain/tactic-lock";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { leagueOnly } from "./competition";
 
 /**
  * Basın toplantısı (GAME_DESIGN › Basın toplantısı). Kulübün sıradaki lig maçından önce 3 soru;
@@ -53,6 +54,8 @@ async function currentLock(db: Db, clubId: string, now: Date) {
       and(
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
         inArray(fixtures.status, ["scheduled", "locked", "live"]),
+        // Basın toplantısı lig maçlarından önce (GAME_DESIGN › Basın toplantısı).
+        leagueOnly(),
       ),
     );
   const lock = tacticLock(pending, now, await getSetting(db, "league.tacticLockMinutes"));

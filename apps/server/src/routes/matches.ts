@@ -12,6 +12,7 @@ import { fixtures, matchEvents, matchInputs, matches } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { currentSeason } from "../league/service";
+import { leagueOnly } from "../league/competition";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 type MatchRow = typeof matches.$inferSelect;
@@ -31,6 +32,7 @@ export function toFixture(
     status: f.status,
     seedHash: f.seedHash,
     inputHash: f.inputHash,
+    competition: f.competition,
     // Canlı maçın sonucu kayıtlıdır ama yayın bitene (`played`) kadar hiçbir yanıta girmez.
     score: m && f.status === "played" ? { home: m.homeScore, away: m.awayScore } : null,
   };
@@ -55,8 +57,12 @@ export function toMatchEvent(e: typeof matchEvents.$inferSelect): MatchEvent {
 
 export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.listFixtures, async ({ query }) => {
-    // Varsayılan: içinde bulunulan sezon (eski sezonların maçları karışmasın).
-    const filters: SQL[] = [eq(fixtures.season, query.season ?? (await currentSeason(db)))];
+    // Varsayılan: içinde bulunulan sezon (eski sezonların maçları karışmasın). Yalnızca lig
+    // maçları: kupa maçları kupa ucundadır (`getCup`).
+    const filters: SQL[] = [
+      eq(fixtures.season, query.season ?? (await currentSeason(db))),
+      leagueOnly(),
+    ];
     if (query.round) filters.push(eq(fixtures.round, query.round));
     if (query.clubId) {
       filters.push(

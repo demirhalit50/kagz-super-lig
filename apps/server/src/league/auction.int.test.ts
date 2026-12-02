@@ -43,6 +43,8 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     await db.insert(settings).values([
       { key: "league.teams", value: 4 },
       { key: "auction.enabled", value: true },
+      // Kupa ayrı testte (cup.int.test.ts).
+      { key: "cup.enabled", value: false },
     ]);
     app = await buildApp({ db, config: testConfig });
     cookie = await login(app, A.email);
@@ -264,6 +266,8 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri kapalıyken (gerçek veritaban�
       await db.insert(settings).values([
         { key: "league.teams", value: 2 },
         { key: "auction.enabled", value: false },
+        // Kupa ayrı testte (cup.int.test.ts).
+        { key: "cup.enabled", value: false },
       ]);
       await startSeason(db, { startsOn: inDays(3), actor: null });
       expect(await db.select().from(auctions)).toEqual([]);

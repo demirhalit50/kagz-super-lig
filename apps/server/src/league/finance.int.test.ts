@@ -60,6 +60,8 @@ describe.runIf(HAS_TEST_DB)("gelir, gider ve finans uçları (gerçek veritaban�
       { key: "league.teams", value: 4 },
       // Bu dosya yalnızca gelir-gideri sınar; transfer dönemleri ayrı testte.
       { key: "auction.enabled", value: false },
+      // Kupa ayrı testte (cup.int.test.ts).
+      { key: "cup.enabled", value: false },
       { key: "bigMoments.baseChance", value: 0 },
     ]);
     app = await buildApp({ db, config: testConfig });

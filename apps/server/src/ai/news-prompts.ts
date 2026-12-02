@@ -210,6 +210,8 @@ export function interviewPrompt(
 }
 
 export interface DerbyFacts {
+  /** Kupa maçı mı (lig haftası yerine "kupa derbisi"). */
+  cup?: boolean;
   home: string;
   away: string;
   round: number;
@@ -232,7 +234,7 @@ export function derbyPreviewPrompt(
       900,
     ),
     prompt: [
-      `${facts.round}. hafta derbisi: ${clean(facts.home)} (ev sahibi) – ${clean(facts.away)} (deplasman).`,
+      `${facts.cup ? "Kupa derbisi" : `${facts.round}. hafta derbisi`}: ${clean(facts.home)} (ev sahibi) – ${clean(facts.away)} (deplasman).`,
       `Gerginlik puanı: ${facts.tension}.`,
       "Gerginliğin nedenleri (en yeniden):",
       ...facts.reasons.map((r) => `- ${r}`),

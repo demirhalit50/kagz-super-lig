@@ -1,0 +1,279 @@
+import { CupSchema, FixtureSchema, type Cup } from "@kagz/shared";
+import { and, eq, like } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildApp } from "../app";
+import type { Db } from "../db/client";
+import {
+  budgetTransactions,
+  cupRounds,
+  fixtures,
+  matchInputs,
+  matches,
+  seasons,
+  settings,
+} from "../db/schema";
+import { drawOrder } from "../domain/fixture-draw";
+import { runMatchday } from "../jobs/matchday";
+import { HAS_TEST_DB, createTestDb } from "../test/db";
+import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
+import { cupDrawSeed } from "./cup";
+import { startSeason } from "./service";
+
+const STARTS_ON = "2027-03-01";
+
+describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  let app: FastifyInstance;
+  let clubsOf: TestClub[];
+  let cookie: string;
+  let adminCookie: string;
+
+  const cup = async (query = ""): Promise<Cup> => {
+    const res = await app.inject({ method: "GET", url: `/api/cup${query}`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    return CupSchema.parse(res.json());
+  };
+  /** Kupa turunun maçlarını şimdiye çekip oynatır (lig maçları ileri tarihte kalır). */
+  const playCupRound = async (round: number) => {
+    await db
+      .update(fixtures)
+      .set({ scheduledAt: new Date(Date.now() - 60_000) })
+      .where(and(eq(fixtures.competition, "cup"), eq(fixtures.round, round)));
+    return runMatchday(db);
+  };
+  const istanbul = (d: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Istanbul",
+      weekday: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(d));
+
+  beforeAll(async () => {
+    ({ db, close } = await createTestDb());
+    clubsOf = await seedTestLeague(db, 6);
+    await db.insert(settings).values([
+      { key: "league.teams", value: 6 },
+      { key: "auction.enabled", value: false },
+    ]);
+    app = await buildApp({ db, config: testConfig });
+    cookie = await login(app, clubsOf[0]!.email);
+    adminCookie = await login(app, await addAdmin(db));
+    await startSeason(db, { startsOn: STARTS_ON, actor: null });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await close?.();
+  });
+
+  it("sezon başında takvim ve 1. tur kurası: 6 takım → 3 maç + 1 şanslı kaybeden, yarı final, final", async () => {
+    const c = await cup();
+    expect(c.season).toBe(1);
+    expect(c.rounds.map((r) => r.round)).toEqual(["firstRound", "semiFinal", "final"]);
+    // 10 haftalık sezonda turlar 3., 5. ve 8. haftadan sonra.
+    expect(c.rounds.map((r) => r.afterLeagueRound)).toEqual([3, 5, 8]);
+    const leagueDates = await db
+      .select({ round: fixtures.round, at: fixtures.scheduledAt })
+      .from(fixtures)
+      .where(eq(fixtures.competition, "league"));
+    for (const r of c.rounds) {
+      // Ligin o haftasından sonraki Perşembe 21:00 (İstanbul).
+      expect(istanbul(r.scheduledAt)).toBe("Thursday 21:00");
+      const week = leagueDates.find((d) => d.round === r.afterLeagueRound)!.at.getTime();
+      expect(Date.parse(r.scheduledAt)).toBeGreaterThan(week);
+      expect(Date.parse(r.scheduledAt) - week).toBeLessThan(7 * 86_400_000);
+    }
+    expect(c.rounds.map((r) => r.drawn)).toEqual([true, false, false]);
+    expect(c.rounds[0]!.ties).toHaveLength(3);
+    expect(c.rounds[1]!.ties).toEqual([]);
+    expect(c.rules).toEqual({
+      underdogGap: 4,
+      underdogBonus: 0.5,
+      extraTimeMinutes: 30,
+      prizes: { roundWin: 500_000, runnerUp: 1_000_000, winner: 2_000_000 },
+    });
+    expect(c.championClubId).toBeNull();
+    // Bütün kulüpler 1. turda, her biri bir kez.
+    const teams = c.rounds[0]!.ties.flatMap((t) => [t.homeClubId, t.awayClubId]);
+    expect(new Set(teams).size).toBe(6);
+    expect(c.rounds[0]!.ties.every((t) => !t.neutral && t.score === null)).toBe(true);
+  });
+
+  it("kura doğrulanabilir; ligde daha altta olan iç sahada", async () => {
+    const c = await cup();
+    const [season] = await db.select().from(seasons).where(eq(seasons.season, 1));
+    const [round] = await db
+      .select()
+      .from(cupRounds)
+      .where(and(eq(cupRounds.season, 1), eq(cupRounds.position, 0)));
+    const seed = cupDrawSeed(1, 0, season!.drawSeed, []);
+    expect(round!.drawSeed).toBe(seed);
+    const teams = c.rounds[0]!.ties.flatMap((t) => [t.homeClubId, t.awayClubId]);
+    const order = drawOrder(teams, seed);
+    // Sezon başında puan yok: sıra sezonun kura sırası; ikililer tohum sırasıyla.
+    const lot = drawOrder(teams, season!.drawSeed);
+    for (let i = 0; i < 3; i++) {
+      const pair = [order[2 * i]!, order[2 * i + 1]!];
+      const tie = c.rounds[0]!.ties.find((t) => pair.includes(t.homeClubId))!;
+      expect(new Set([tie.homeClubId, tie.awayClubId])).toEqual(new Set(pair));
+      expect(lot.indexOf(tie.homeClubId)).toBeGreaterThan(lot.indexOf(tie.awayClubId));
+      // Kupa ateşi: en az 4 sıra fark varsa alttaki takım.
+      const gap = lot.indexOf(tie.homeClubId) - lot.indexOf(tie.awayClubId);
+      expect(tie.underdogClubId).toBe(gap >= 4 ? tie.homeClubId : null);
+    }
+  });
+
+  it("kupa maçları lig fikstürüne ve puan tablosuna girmez; maç ekranında açılır", async () => {
+    const list = await app.inject({ method: "GET", url: "/api/fixtures", headers: { cookie } });
+    const fixturesList = FixtureSchema.array().parse(list.json());
+    expect(fixturesList).toHaveLength(30);
+    expect(fixturesList.every((f) => f.competition === "league")).toBe(true);
+    const tie = (await cup()).rounds[0]!.ties[0]!;
+    const match = await app.inject({
+      method: "GET",
+      url: `/api/matches/${tie.fixtureId}`,
+      headers: { cookie },
+    });
+    expect(match.statusCode).toBe(200);
+    expect((match.json() as { fixture: { competition: string } }).fixture.competition).toBe("cup");
+  });
+
+  it("1. tur oynanır: uzatma / penaltı, ödül, şanslı kaybeden, yarı final kurası", async () => {
+    const summary = await playCupRound(1);
+    expect(summary.played).toHaveLength(3);
+    expect(summary.developed).toEqual([]);
+
+    const c = await cup();
+    const ties = c.rounds[0]!.ties;
+    for (const t of ties) {
+      expect(t.status).toBe("played");
+      expect(t.score).not.toBeNull();
+      expect(t.winnerClubId).not.toBeNull();
+      // Kupa ayarları maç girdisinde: uzatma, penaltı; kupa ateşi alttaki takıma.
+      const [input] = await db
+        .select()
+        .from(matchInputs)
+        .where(eq(matchInputs.fixtureId, t.fixtureId));
+      expect(input!.input.config).toMatchObject({ extraTimeSeconds: 1800, penaltyShootout: true });
+      expect(input!.input.config.homeAdvantage).not.toBe(0);
+      expect(input!.input.home.underdogBonus).toBe(
+        t.underdogClubId === t.homeClubId ? 0.5 : undefined,
+      );
+      const s = t.score!;
+      if (s.home !== s.away) {
+        expect(t.winnerClubId).toBe(s.home > s.away ? t.homeClubId : t.awayClubId);
+        expect(t.penalties).toBeNull();
+      } else {
+        expect(t.decidedBy).toBe("penalties");
+        expect(t.penalties!.home).not.toBe(t.penalties!.away);
+        expect(t.winnerClubId).toBe(
+          t.penalties!.home > t.penalties!.away ? t.homeClubId : t.awayClubId,
+        );
+      }
+      const [m] = await db.select().from(matches).where(eq(matches.fixtureId, t.fixtureId));
+      expect(t.decidedBy).toBe(t.penalties ? "penalties" : m!.extraTime ? "extraTime" : "regular");
+    }
+
+    // Tur geçene 0,5 mn.
+    const prizes = await db
+      .select()
+      .from(budgetTransactions)
+      .where(like(budgetTransactions.description, "Kupa: 1. tur geçildi"));
+    expect(prizes.map((p) => p.clubId).sort()).toEqual(ties.map((t) => t.winnerClubId).sort());
+    expect(prizes.every((p) => p.amount === 500_000 && p.kind === "performance")).toBe(true);
+
+    // Şanslı kaybeden: penaltıyla elenen, sonra az farkla kaybeden, sonra çok gol atan.
+    const losers = ties.map((t) => {
+      const homeLost = t.winnerClubId === t.awayClubId;
+      return {
+        clubId: homeLost ? t.homeClubId : t.awayClubId,
+        penalties: t.penalties !== null,
+        margin: Math.abs(t.score!.home - t.score!.away),
+        goals: homeLost ? t.score!.home : t.score!.away,
+      };
+    });
+    const best = [...losers].sort(
+      (a, b) =>
+        Number(b.penalties) - Number(a.penalties) || a.margin - b.margin || b.goals - a.goals,
+    );
+    expect(c.rounds[0]!.luckyLoserClubIds).toHaveLength(1);
+    const lucky = c.rounds[0]!.luckyLoserClubIds[0]!;
+    const tiedWithBest = best.filter(
+      (l) =>
+        l.penalties === best[0]!.penalties &&
+        l.margin === best[0]!.margin &&
+        l.goals === best[0]!.goals,
+    );
+    expect(tiedWithBest.map((l) => l.clubId)).toContain(lucky);
+
+    // Yarı final: 3 galip + şanslı kaybeden.
+    expect(c.rounds[1]!.drawn).toBe(true);
+    const semis = c.rounds[1]!.ties.flatMap((t) => [t.homeClubId, t.awayClubId]);
+    expect(new Set(semis)).toEqual(new Set([...ties.map((t) => t.winnerClubId!), lucky]));
+    expect(c.rounds[2]!.drawn).toBe(false);
+  });
+
+  it("kupa maçları lig tablosunu etkilemez", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/standings", headers: { cookie } });
+    const table = res.json() as { rows: { played: number; points: number }[] };
+    expect(table.rows.every((r) => r.played === 0 && r.points === 0)).toBe(true);
+  });
+
+  it("kupa maçı yeniden oynatılamaz", async () => {
+    const tie = (await cup()).rounds[0]!.ties[0]!;
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/admin/fixtures/${tie.fixtureId}/replay`,
+      headers: { cookie: adminCookie },
+      payload: {
+        scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+        reason: "Kupa maçını yeniden oynatmayı deniyoruz",
+      },
+    });
+    expect(res.statusCode).toBe(409);
+  });
+
+  it("yarı final ve final: final tarafsız sahada; şampiyon ve finalist ödülleri", async () => {
+    await playCupRound(2);
+    let c = await cup();
+    expect(c.rounds[1]!.ties.every((t) => t.winnerClubId !== null)).toBe(true);
+    expect(c.rounds[2]!.drawn).toBe(true);
+    const final = c.rounds[2]!.ties[0]!;
+    expect(final.neutral).toBe(true);
+    expect(new Set([final.homeClubId, final.awayClubId])).toEqual(
+      new Set(c.rounds[1]!.ties.map((t) => t.winnerClubId)),
+    );
+
+    await playCupRound(3);
+    c = await cup();
+    const played = c.rounds[2]!.ties[0]!;
+    expect(c.championClubId).toBe(played.winnerClubId);
+    const [input] = await db
+      .select()
+      .from(matchInputs)
+      .where(eq(matchInputs.fixtureId, played.fixtureId));
+    expect(input!.input.config.homeAdvantage).toBe(0);
+    const runnerUp =
+      played.winnerClubId === played.homeClubId ? played.awayClubId : played.homeClubId;
+    const finalPrizes = await db
+      .select()
+      .from(budgetTransactions)
+      .where(eq(budgetTransactions.reference, played.fixtureId));
+    expect(finalPrizes.map((p) => [p.clubId, p.amount, p.description]).sort()).toEqual(
+      [
+        [played.winnerClubId, 2_000_000, "Kupa şampiyonluğu ödülü"],
+        [runnerUp, 1_000_000, "Kupa finali ödülü"],
+      ].sort(),
+    );
+    // Kupa maçlarında bilet, maaş, PAF maçı yok.
+    expect(finalPrizes.some((p) => p.kind === "tickets" || p.kind === "playerWages")).toBe(false);
+  });
+
+  it("kupası olmayan sezon 404", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/cup?season=9", headers: { cookie } });
+    expect(res.statusCode).toBe(404);
+  });
+});

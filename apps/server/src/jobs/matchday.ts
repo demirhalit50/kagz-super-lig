@@ -15,6 +15,7 @@ import {
 import { verifySeed } from "../domain/commit-reveal";
 import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
+import { cupMatchSetup, recordCupResult } from "../league/cup";
 import { isDerby, recordTension } from "../league/derby";
 import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
@@ -167,14 +168,25 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // Derbi (GAME_DESIGN › Derbiler): gerginlik kilit anında eşiğe ulaştıysa kart olasılığı artar.
   const derby = await isDerby(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
   const cardMultiplier = derby ? await getSetting(tx, "derby.cardMultiplier") : 1;
+  // Kupa (GAME_DESIGN › Lig kupası): uzatma ve penaltı, finalde tarafsız saha, kupa ateşi.
+  const cup = fixture.competition === "cup" ? await cupMatchSetup(tx, fixture) : null;
+  const underdog = (clubId: string) =>
+    cup && cup.underdogClubId === clubId ? { underdogBonus: cup.underdogBonus } : {};
   const input = JSON.parse(
     JSON.stringify({
       config: {
         ...(await engineConfig(tx)),
         ...(cardMultiplier !== 1 ? { cardMultiplier } : {}),
+        ...(cup?.config ?? {}),
       },
-      home: await loadTeam(tx, fixture.homeClubId, fixture, recovery),
-      away: await loadTeam(tx, fixture.awayClubId, fixture, recovery),
+      home: {
+        ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery)),
+        ...underdog(fixture.homeClubId),
+      },
+      away: {
+        ...(await loadTeam(tx, fixture.awayClubId, fixture, recovery)),
+        ...underdog(fixture.awayClubId),
+      },
     }),
   ) as MatchInput;
   await tx.insert(matchInputs).values({ fixtureId: fixture.id, input });
@@ -312,9 +324,14 @@ async function finalizeFixture(
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await recordBigMoments(tx, fixture, input, match, at);
   await recordTension(tx, fixture, match, at);
-  await recordMatchFinance(tx, fixture, match.score, at);
-  // PAF maçı A takım maçıyla aynı gün oynanır (basit hesap; sonucu da birlikte açılır).
-  await playYouthMatch(tx, fixture, input, at);
+  if (fixture.competition === "league") {
+    await recordMatchFinance(tx, fixture, match.score, at);
+    // PAF maçı A takım maçıyla aynı gün oynanır (basit hesap; sonucu da birlikte açılır).
+    await playYouthMatch(tx, fixture, input, at);
+  } else if (fixture.competition === "cup") {
+    // Kupa: kazanan, ödül; tur bittiyse sonraki turun kurası (GAME_DESIGN › Lig kupası).
+    await recordCupResult(tx, fixture, at);
+  }
 }
 
 /**
@@ -500,6 +517,10 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           engineVersion: result.meta.engineVersion,
           ratings: result.ratings,
           playerOfTheMatchId: result.playerOfTheMatchId,
+          // Kupa: uzatma ve penaltı atışları (lig maçında hiç oynanmaz).
+          extraTime: result.extraTime,
+          penaltiesHome: result.penalties?.home ?? null,
+          penaltiesAway: result.penalties?.away ?? null,
           ...(broadcast
             ? {
                 // Geç kalan iş (sunucu kapalıydı) maçı şimdi başlatır; kimse ortasından izlemez.

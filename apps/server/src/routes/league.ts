@@ -1,5 +1,5 @@
 import { computeStandings, contract } from "@kagz/shared";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { clubs, fixtures, matches } from "../db/schema";
@@ -7,6 +7,7 @@ import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
 import { toFixture } from "./matches";
+import { leagueOnly } from "../league/competition";
 
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
@@ -30,7 +31,7 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
       })
       .from(fixtures)
       .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-      .where(eq(fixtures.season, season))
+      .where(and(eq(fixtures.season, season), leagueOnly()))
       .orderBy(asc(fixtures.round), asc(fixtures.scheduledAt));
     const played = rows.map((r) =>
       toFixture(

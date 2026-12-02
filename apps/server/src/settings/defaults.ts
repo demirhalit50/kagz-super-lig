@@ -1000,6 +1000,49 @@ export const SETTINGS = {
     default: 1.5,
     description: "Derbide spikerin anlatım satırı sınırının çarpanı",
   },
+  // --- Lig kupası (GAME_DESIGN › Lig kupası; Halit kararı, 2026-12-01) ---
+  "cup.enabled": {
+    schema: z.boolean(),
+    default: true,
+    description: "Lig kupası oynansın mı (sezon başlatılırken bakılır)",
+  },
+  "cup.matchCron": {
+    schema: z.string().min(9),
+    // GAME_DESIGN: lig maç günlerinden ayrı, Perşembe 21:00.
+    default: "0 21 * * 4",
+    description:
+      "Kupa maçlarının günü ve saati (cron, lig saat diliminde); ligin o haftasından sonraki ilk an",
+  },
+  "cup.underdogGap": {
+    schema: z.number().int().min(1).max(30),
+    default: 4,
+    description: "Kupa ateşi: ligde en az bu kadar sıra aşağıda olan takım",
+  },
+  "cup.underdogBonus": {
+    schema: z.number().min(0).max(2),
+    default: 0.5,
+    description: "Kupa ateşi: o maçta bütün özelliklere eklenen değer",
+  },
+  "cup.extraTimeMinutes": {
+    schema: z.number().int().min(0).max(60),
+    default: 30,
+    description: "Beraberlikte uzatma süresi (dakika); 0 = doğrudan penaltı",
+  },
+  "cup.prize.roundWin": {
+    schema: z.number().int().min(0),
+    default: 500_000,
+    description: "Kupada tur geçen kulübe ödül (€)",
+  },
+  "cup.prize.runnerUp": {
+    schema: z.number().int().min(0),
+    default: 1_000_000,
+    description: "Kupa finalinde kaybedene ödül (€)",
+  },
+  "cup.prize.winner": {
+    schema: z.number().int().min(0),
+    default: 2_000_000,
+    description: "Kupa şampiyonuna ödül (€)",
+  },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.

@@ -5,12 +5,13 @@ import {
   computeStandings,
   type CoachAttributes,
 } from "@kagz/shared";
-import { asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, max } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { clubs, coaches, fixtures, matches, players } from "../db/schema";
 import { getSetting } from "../settings/service";
 import { recentMinutes } from "./development";
 import { seasonClubIds, seasonLotOrder } from "./service";
+import { leagueOnly } from "./competition";
 
 export interface CoachGrowthSummary {
   /** Gelişenler: "Ad Soyad (Kulüp): Taktik bilgisi +1". */
@@ -35,7 +36,7 @@ async function topClubs(tx: Db, season: number, count: number): Promise<Set<stri
     })
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(eq(fixtures.season, season))
+    .where(and(eq(fixtures.season, season), leagueOnly()))
     .orderBy(asc(fixtures.round), asc(fixtures.scheduledAt));
   const played = rows.map((r) => ({
     homeClubId: r.homeClubId,
@@ -58,7 +59,7 @@ async function youthShares(tx: Db, season: number, underAge: number): Promise<Ma
   const [last] = await tx
     .select({ round: max(fixtures.round) })
     .from(fixtures)
-    .where(eq(fixtures.season, season));
+    .where(and(eq(fixtures.season, season), leagueOnly()));
   const minutes = await recentMinutes(tx, season, last?.round ?? 0, Number.POSITIVE_INFINITY);
   const squad = await tx
     .select({ id: players.id, clubId: players.clubId, age: players.age })

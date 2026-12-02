@@ -7,7 +7,9 @@ import type {
   Auction,
   CoachAttributes,
   CommentaryLine,
+  Competition,
   CrestTemplate,
+  CupRoundKey,
   FinanceKind,
   InviteRole,
   KitPattern,
@@ -458,11 +460,17 @@ export const fixtures = pgTable(
      * Kart çarpanı maç girdisine yazılır; bilet doluluğu ve spiker de buna bakar.
      */
     derby: boolean("derby").notNull().default(false),
+    /**
+     * Yarışma (shared `Competition`): lig maçı ya da kupa maçı. Lig hesapları (puan tablosu, haftalık
+     * gelişim, maaşlar, PAF maçı, basın toplantısı) yalnızca lig maçlarına bakar. Kupa maçının
+     * `round`'u kupa turunun sırasıdır (1 = 1. tur).
+     */
+    competition: text("competition").$type<Competition>().notNull().default("league"),
     createdAt: createdAt(),
   },
   (t) => [
     index("fixtures_schedule_idx").on(t.status, t.scheduledAt),
-    uniqueIndex("fixtures_unique_pairing").on(t.season, t.round, t.homeClubId),
+    uniqueIndex("fixtures_unique_pairing").on(t.season, t.competition, t.round, t.homeClubId),
   ],
 );
 
@@ -499,6 +507,11 @@ export const matches = pgTable("matches", {
   ratings: jsonb("ratings").$type<MatchRatings>(),
   playerOfTheMatchId: text("player_of_the_match_id"),
   playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Uzatma oynandı mı (kupa); skor uzatma sonrası skordur. */
+  extraTime: boolean("extra_time").notNull().default(false),
+  /** Penaltı atışlarının skoru (kupa); atış olmadıysa null. */
+  penaltiesHome: integer("penalties_home"),
+  penaltiesAway: integer("penalties_away"),
   /** Canlı yayının başladığı an (ortak saatin sıfırı); yayınsız oynanan maçta null. */
   liveStartedAt: timestamp("live_started_at", { withTimezone: true }),
   /** Yayındaki hız değişiklikleri; ortak saat bunlardan hesaplanır (shared `liveMatchTime`). */
@@ -770,6 +783,59 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Lig kupası turları (GAME_DESIGN › Lig kupası). Sezon başında bütün turların takvimi yazılır;
+ * her turun kurası önceki tur bitince çekilir (`drawnAt`). Kura tohumu açık verilerden türetilir
+ * (`league/cup.ts` › `cupDrawSeed`).
+ */
+export const cupRounds = pgTable(
+  "cup_rounds",
+  {
+    season: integer("season").notNull(),
+    /** Turun sırası (0 = 1. tur). */
+    position: integer("position").notNull(),
+    key: text("key").$type<CupRoundKey>().notNull(),
+    afterLeagueRound: integer("after_league_round").notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    drawSeed: text("draw_seed"),
+    drawnAt: timestamp("drawn_at", { withTimezone: true }),
+    /** Yalnızca 1. tur: bir üst tura en iyi kaybeden olarak çıkanlar (tur bitince yazılır). */
+    luckyLoserClubIds: uuid("lucky_loser_club_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** Yalnızca 1. tur ve tek sayıda takımda: maç oynamadan geçen. */
+    byeClubIds: uuid("bye_club_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.position] })],
+);
+
+/** Kupa eşleşmesi: bir maç (`fixtures`, `competition = 'cup'`) ve kazananı. */
+export const cupTies = pgTable(
+  "cup_ties",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    position: integer("position").notNull(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    /** Tarafsız saha (final): ev sahibi avantajı yok. */
+    neutral: boolean("neutral").notNull().default(false),
+    /** Kupa ateşi alan takım (kurada ligde en az `cup.underdogGap` sıra aşağıda olan). */
+    underdogClubId: uuid("underdog_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("cup_ties_fixture").on(t.fixtureId),
+    index("cup_ties_round").on(t.season, t.position),
+  ],
+);
 
 /**
  * Derbi gerginliği (GAME_DESIGN › Derbiler): iki kulüp arasında biriken puanın kalemleri. Bir
