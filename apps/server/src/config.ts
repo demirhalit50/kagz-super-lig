@@ -33,6 +33,14 @@ const EnvSchema = z.object({
   ADMIN_TOTP_REQUIRED: bool.default("true"),
   /** Sunucu ters vekil (nginx vb.) arkasındaysa true: istemci IP'si X-Forwarded-For'dan okunur. */
   TRUST_PROXY: bool.default("false"),
+  /**
+   * Yapay zeka spikerin OpenRouter anahtarı. Yalnızca burada (ortam değişkeni) durur: veritabanına,
+   * yanıta, kayıtlara ve işlem kaydına yazılmaz. Tanımlı değilse spiker açılamaz, oyun etkilenmez.
+   */
+  OPENROUTER_API_KEY: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().min(1).optional(),
+  ),
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });

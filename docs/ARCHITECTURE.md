@@ -146,6 +146,14 @@ Yayınsız kip (`runMatchday` varsayılanı; testler, `pnpm seed`): maç oynatı
 - `settings` tablosu: `key` (metin) → `value` (jsonb). Kod önce tabloya bakar, yoksa `apps/server/src/settings/defaults.ts` içindeki varsayılanı kullanır.
 - `audit_log`: `actor_user_id`, `action`, `target`, `before`, `after`, `created_at`. Migration'daki tetikleyici `UPDATE` ve `DELETE`'i reddeder (append-only). Her admin uç noktası `writeAudit()` çağırır.
 
+## Yapay zeka spiker
+
+- **Sağlayıcı arayüzü** (`apps/server/src/ai/provider.ts`): `AiClient.complete({ model, system, prompt, maxOutputTokens })` → metin, belirteç sayıları ve ücret. Tek bağdaştırıcı `openrouter.ts` (OpenRouter'ın OpenAI uyumlu ucu, `fetch` ile); yeni sağlayıcı aynı arayüzü uygular. Testler `test/ai.ts`'teki sahte istemciyi kullanır, ağa çıkmaz.
+- **Anahtar** yalnızca `OPENROUTER_API_KEY` ortam değişkenindedir: veritabanına, yanıta, kayıtlara yazılmaz. Panel yalnızca tanımlı olup olmadığını görür.
+- **Tek kapı** (`ai/commentator.ts` › `generate`): spiker ve özellik açık mı, anahtar var mı, aylık sınır doldu mu diye bakar; gönderdiği her isteği (hata dahil) `ai_requests` tablosuna yazar. Aylık harcama bu tablodan toplanır (ay, lig saat dilimine göre). Hata fırlatmaz: üretim yoksa oyun aynen devam eder.
+- **Ayarlar** (model, karakter, aylık sınır, açık özellikler) `settings` tablosunda `commentator` anahtarındadır; denge ayarları listesinde görünmez, `PUT /api/admin/commentator` ile gerekçeli değişir (`commentator.update` işlem kaydı). Varsayılanı `settings/defaults.ts` › `COMMENTATOR_DEFAULTS`.
+- Dil modeline gizli oyuncu değerleri gönderilmez: istemi kuran kod yalnızca herkese açık veriyi kullanır.
+
 ## Kimlik doğrulama
 
 - E-posta + şifre (argon2id), `sessions` tablosunda rastgele token, `kagz_session` httpOnly çerezi.
