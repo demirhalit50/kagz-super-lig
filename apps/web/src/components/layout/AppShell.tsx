@@ -14,6 +14,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
+import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
@@ -28,6 +29,8 @@ interface NavItem {
   clubOnly?: boolean;
   /** Yalnızca misafir menüsünde. */
   guestOnly?: boolean;
+  /** Sunucusu hazır değilse yanında "Yakında" görünür (lib/features.ts). */
+  feature?: FeatureKey;
 }
 
 const NAV: NavItem[] = [
@@ -36,8 +39,14 @@ const NAV: NavItem[] = [
   { to: "/tactic", label: "Taktik", icon: <LayoutGrid />, clubOnly: true },
   { to: "/fixtures", label: "Fikstür", icon: <CalendarDays /> },
   { to: "/auction", label: "Transfer", icon: <Gavel />, clubOnly: true },
-  { to: "/betting", label: "İddia", icon: <Ticket />, guestOnly: true },
-  { to: "/market", label: "Kara market", icon: <ShoppingBag />, guestOnly: true },
+  { to: "/betting", label: "İddia", icon: <Ticket />, guestOnly: true, feature: "betting" },
+  {
+    to: "/market",
+    label: "Kara market",
+    icon: <ShoppingBag />,
+    guestOnly: true,
+    feature: "market",
+  },
   { to: "/admin", label: "Admin", icon: <Shield />, adminOnly: true },
 ];
 
@@ -82,14 +91,15 @@ function Shell() {
             >
               {item.icon}
               {item.label}
+              {item.feature && !isFeatureReady(item.feature) && <SoonBadge />}
             </NavLink>
           ))}
         </nav>
         <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
           <span className="truncate">{data?.user?.displayName}</span>
           <span className="flex">
-            <BettingHeaderLink />
-            <VoiceHeaderLink />
+            {isFeatureReady("betting") && <BettingHeaderLink />}
+            {isFeatureReady("voice") && <VoiceHeaderLink />}
             <LogoutButton />
           </span>
         </div>
@@ -100,8 +110,8 @@ function Shell() {
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
           <Brand />
           <span className="flex">
-            <BettingHeaderLink />
-            <VoiceHeaderLink />
+            {isFeatureReady("betting") && <BettingHeaderLink />}
+            {isFeatureReady("voice") && <VoiceHeaderLink />}
             <LogoutButton />
           </span>
         </header>
@@ -136,6 +146,7 @@ function Shell() {
                 >
                   {item.icon}
                   {item.label}
+                  {item.feature && !isFeatureReady(item.feature) && <SoonBadge />}
                 </NavLink>
               </li>
             ))}
@@ -143,6 +154,14 @@ function Shell() {
         </nav>
       </div>
     </div>
+  );
+}
+
+function SoonBadge() {
+  return (
+    <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
+      Yakında
+    </Badge>
   );
 }
 
