@@ -804,6 +804,51 @@ export const SETTINGS = {
     default: 70,
     description: "Avcı bu yaşa gelince sezon sonunda emekli olur",
   },
+  // --- Tesisler (GAME_DESIGN › Stadyum ve ekonomi; Hamıbıra kararı, 2026-12-02) ---
+  "facility.constructionDays": {
+    schema: z.number().int().min(1).max(120),
+    default: 14,
+    description: "Bir seviye inşaatının süresi (gün)",
+  },
+  "facility.stadium": {
+    schema: z
+      .array(
+        z.object({
+          capacity: z.number().int().min(0),
+          upgradeCost: z.number().int().min(0),
+          upkeepPerSeason: z.number().int().min(0),
+        }),
+      )
+      .length(5),
+    default: [
+      { capacity: 12_000, upgradeCost: 0, upkeepPerSeason: 200_000 },
+      { capacity: 18_000, upgradeCost: 2_500_000, upkeepPerSeason: 350_000 },
+      { capacity: 25_000, upgradeCost: 4_000_000, upkeepPerSeason: 550_000 },
+      { capacity: 32_000, upgradeCost: 6_000_000, upkeepPerSeason: 800_000 },
+      { capacity: 40_000, upgradeCost: 9_000_000, upkeepPerSeason: 1_100_000 },
+    ],
+    description:
+      "Stadyum seviyeleri (1–5): kapasite, o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Bilet geliri kapasiteyle orantılıdır (1. seviye = economy.tickets.fullHouse)",
+  },
+  "facility.academy": {
+    schema: z
+      .array(
+        z.object({
+          upgradeCost: z.number().int().min(0),
+          upkeepPerSeason: z.number().int().min(0),
+        }),
+      )
+      .length(5),
+    default: [
+      { upgradeCost: 0, upkeepPerSeason: 150_000 },
+      { upgradeCost: 1_500_000, upkeepPerSeason: 250_000 },
+      { upgradeCost: 2_500_000, upkeepPerSeason: 400_000 },
+      { upgradeCost: 4_000_000, upkeepPerSeason: 600_000 },
+      { upgradeCost: 6_000_000, upkeepPerSeason: 850_000 },
+    ],
+    description:
+      "Altyapı tesisi seviyeleri (1–5): o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Gelen genç sayısı youth.intakeCount'tan",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

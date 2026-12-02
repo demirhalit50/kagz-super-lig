@@ -26,6 +26,7 @@ import {
   type OpenedAuction,
 } from "../league/auction";
 import { clubRecoveryFactor, teamStaff } from "../league/coach-effects";
+import { completeConstructions } from "../league/facilities";
 import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
@@ -61,12 +62,14 @@ export interface MatchdaySummary {
   auctionsOpened: OpenedAuction[];
   /** Bu çalışmada kapanan transfer dönemleri (bütün oyuncuları kesinleşti). */
   auctionsClosed: ClosedAuction[];
+  /** Bu çalışmada biten tesis inşaatı sayısı. */
+  constructionsCompleted: number;
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
   failed: {
     fixtureId: string;
-    step: "lock" | "play" | "finish" | "develop" | "seasonEnd" | "auction";
+    step: "lock" | "play" | "finish" | "develop" | "seasonEnd" | "auction" | "facilities";
     error: string;
   }[];
 }
@@ -381,6 +384,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     seasonEnded: null,
     auctionsOpened: [],
     auctionsClosed: [],
+    constructionsCompleted: 0,
     skipped: 0,
     failed: [],
   };
@@ -549,7 +553,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.failed.push({ fixtureId: "", step: "seasonEnd", error: message(err) });
   }
 
-  // --- 6. Transfer dönemleri ---
+  // --- 6. Tesis inşaatları: süresi dolan inşaat biter, tesis bir üst seviyeye çıkar ---
+  try {
+    summary.constructionsCompleted = await completeConstructions(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "facilities", error: message(err) });
+  }
+
+  // --- 7. Transfer dönemleri ---
   // Takvimdeki saati gelen dönem açılır: havuz üretilir; süresi dolan oyuncular kesinleşir ve biten
   // dönem kapanır (GAME_DESIGN › Transfer: açık artırma).
   try {
