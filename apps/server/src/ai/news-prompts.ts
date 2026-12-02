@@ -246,6 +246,38 @@ export function derbyPreviewPrompt(
   };
 }
 
+export interface AwardsFacts {
+  season: number;
+  /** Ödül adı, kazanan, kulübü ve (varsa) oy sayısı. */
+  winners: { award: string; player: string; club: string; votes: number | null }[];
+  champion: string | null;
+  cupWinner: string | null;
+}
+
+export function awardsPrompt(
+  persona: { name: string; style: string },
+  facts: AwardsFacts,
+): NewsPrompt {
+  return {
+    system: system(
+      persona,
+      "Görev: Sezon sonu ödül törenini haberleştir. Her ödülün kazananını kutla; Yılın Çöpü'yle (sezonun en kötü transferi) dalga geç ama kırıcı olma.",
+      ["- Ödül adlarını ve kazananları verildiği gibi yaz."],
+      1200,
+    ),
+    prompt: [
+      `${facts.season}. sezon ödülleri:`,
+      ...facts.winners.map(
+        (w) =>
+          `- ${w.award}: ${clean(w.player)} (${clean(w.club)})${w.votes === null ? "" : `, ${w.votes} oy`}`,
+      ),
+      ...(facts.champion ? [`Lig şampiyonu: ${clean(facts.champion)}.`] : []),
+      ...(facts.cupWinner ? [`Kupa şampiyonu: ${clean(facts.cupWinner)}.`] : []),
+    ].join("\n"),
+    maxOutputTokens: 1200,
+  };
+}
+
 const DraftSchema = z.object({ title: z.string(), body: z.string() });
 
 /**
