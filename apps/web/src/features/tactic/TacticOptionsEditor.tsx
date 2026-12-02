@@ -1,11 +1,14 @@
 import {
   POSITION_LABELS,
   type NextOpponent,
+  type PlayerPublic,
   type Position,
+  type SetPieceOptions,
+  type SetPieceTaker,
   type TacticOptions,
 } from "@kagz/shared";
 import { cn } from "@/lib/utils";
-import type { OptionKey } from "./lineup-editor";
+import { setTaker, type LineupDraft, type OptionKey, type SetPieceKey } from "./lineup-editor";
 
 /**
  * Ayrıntılı talimatlar (GAME_DESIGN › Taktik ve maç motoru › Ayrıntılı talimatlar). Her seçeneğin
@@ -213,6 +216,211 @@ export function TacticOptionsSet({
           onChange={(v) => onChange(o.key, v)}
         />
       ))}
+    </div>
+  );
+}
+
+/** Paket 2 duran top talimatları (GAME_DESIGN › Paket 2 ayrıntıları); ilk değer varsayılan. */
+type SetPieceChoice<K extends SetPieceKey> = {
+  value: SetPieceOptions[K];
+  label: string;
+  hint: string;
+};
+const sp = <K extends SetPieceKey>(key: K, label: string, choices: SetPieceChoice<K>[]) => ({
+  key,
+  label,
+  choices,
+});
+
+export const SET_PIECE_OPTIONS = [
+  sp("corners", "Korner", [
+    { value: "mixed", label: "Karışık", hint: "Korner duruma göre kullanılır." },
+    {
+      value: "nearPost",
+      label: "Yakın direk",
+      hint: "Uzun ve kafası iyi oyuncularla etkili. Bedeli: havada güçlü savunmaya çarpar.",
+    },
+    {
+      value: "farPost",
+      label: "Uzak direk",
+      hint: "Uzun ve kafası iyi oyuncularla etkili. Bedeli: havada güçlü savunmaya çarpar.",
+    },
+    {
+      value: "short",
+      label: "Kısa",
+      hint: "Teknik takımla topu kaybetmeden oyuna sokarsın. Bedeli: gol şansı düşer.",
+    },
+    {
+      value: "edgeOfBox",
+      label: "Ceza yayı",
+      hint: "Top ceza yayındaki şutçuya gelir; iyi şutçuyla etkili. Bedeli: top kaybında kontra.",
+    },
+  ]),
+  sp("cornerDefense", "Korner savunması", [
+    { value: "mixed", label: "Karışık", hint: "Alan ve adam savunması karışık." },
+    { value: "zone", label: "Alan", hint: "Her oyuncu kendi bölgesini savunur." },
+    { value: "man", label: "Adam", hint: "Her oyuncu bir rakibi tutar." },
+  ]),
+  sp("leaveForward", "Kornerde ileride adam bırak", [
+    { value: false, label: "Hayır", hint: "Herkes savunmaya döner." },
+    {
+      value: true,
+      label: "Evet",
+      hint: "Kontra golü şansı. Bedeli: kornerde sahada bir eksik savunursun.",
+    },
+  ]),
+  sp("freeKicks", "Serbest vuruş", [
+    { value: "mixed", label: "Karışık", hint: "Duruma göre şut ya da orta." },
+    {
+      value: "shoot",
+      label: "Direkt şut",
+      hint: "İyi bir vurucuyla etkili. Bedeli: baraja çarpar, top kaybı.",
+    },
+    {
+      value: "cross",
+      label: "Orta",
+      hint: "Top ceza sahasına havalanır; uzun oyuncularla etkili.",
+    },
+  ]),
+] as const;
+
+/** Duran top talimatları (asıl taktikte ve senaryolarda aynı bileşen). */
+export function SetPieceOptionsSet({
+  prefix,
+  values,
+  onChange,
+}: {
+  prefix: string;
+  values: SetPieceOptions;
+  onChange: <K extends SetPieceKey>(key: K, v: SetPieceOptions[K]) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      {SET_PIECE_OPTIONS.map((o) => (
+        <ChoiceGroup
+          key={o.key}
+          id={`${prefix}-sp-${o.key}`}
+          label={o.label}
+          choices={o.choices as readonly { value: string | boolean; label: string; hint: string }[]}
+          value={values[o.key]}
+          onChange={(v) => onChange(o.key, v as SetPieceOptions[typeof o.key])}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Seçenek grubu (değer tipinden bağımsız); `OptionGroup` ile aynı görünüm. */
+function ChoiceGroup({
+  id,
+  label,
+  choices,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  choices: readonly { value: string | boolean; label: string; hint: string }[];
+  value: string | boolean;
+  onChange: (v: string | boolean) => void;
+}) {
+  const selected = choices.find((c) => c.value === value) ?? choices[0]!;
+  const cols = ["", "", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-3"];
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-border/50 pb-3 last:border-0">
+      <span id={id} className="text-sm font-medium">
+        {label}
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={id}
+        className={cn("grid gap-1", cols[choices.length])}
+      >
+        {choices.map((c) => (
+          <button
+            key={String(c.value)}
+            type="button"
+            role="radio"
+            aria-checked={value === c.value}
+            aria-label={`${label}: ${c.label}`}
+            onClick={() => onChange(c.value)}
+            className={cn(
+              "min-h-11 rounded-md border px-1 text-sm font-medium",
+              value === c.value
+                ? "border-home bg-home/15 text-home"
+                : "border-border hover:bg-surface-2",
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted">{selected.hint}</p>
+    </div>
+  );
+}
+
+const TAKERS: { key: SetPieceTaker; label: string }[] = [
+  { key: "penalty", label: "Penaltı" },
+  { key: "freeKick", label: "Serbest vuruş" },
+  { key: "corner", label: "Korner" },
+  { key: "captain", label: "Kaptan" },
+];
+
+/**
+ * Vurucular ve kaptan (paket 2): ilk 11'den. Seçilmezse ya da oyuncu sahada değilse motor seçer;
+ * kaptanın oyuna etkisi yok.
+ */
+export function SetPieceTakersEditor({
+  draft,
+  players,
+  onChange,
+}: {
+  draft: LineupDraft;
+  players: PlayerPublic[];
+  onChange: (next: LineupDraft) => void;
+}) {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const starters = draft.slots.filter((id): id is string => !!id);
+  const label = (id: string) => {
+    const p = byId.get(id);
+    return p ? `${p.shirtNumber ?? "–"} ${p.firstName} ${p.lastName} (${p.position})` : "?";
+  };
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {TAKERS.map((t) => {
+        const value = draft.rest.setPieceTakers?.[t.key];
+        const gone = value !== undefined && !starters.includes(value);
+        return (
+          <div key={t.key} className="flex flex-col gap-1.5">
+            <label htmlFor={`taker-${t.key}`} className="text-sm font-medium">
+              {t.label}
+            </label>
+            <select
+              id={`taker-${t.key}`}
+              value={gone ? "" : (value ?? "")}
+              onChange={(e) => onChange(setTaker(draft, t.key, e.target.value || undefined))}
+              className="min-h-11 rounded-md border border-border bg-surface px-2 text-sm"
+            >
+              <option value="">Motor seçsin</option>
+              {starters.map((id) => (
+                <option key={id} value={id}>
+                  {label(id)}
+                </option>
+              ))}
+            </select>
+            {gone && (
+              <p className="text-xs text-warning">
+                Seçtiğin oyuncu artık ilk 11'de değil; kaydedince motor seçer.
+              </p>
+            )}
+          </div>
+        );
+      })}
+      <p className="text-xs text-muted sm:col-span-2">
+        Seçtiğin oyuncu oyundan çıkarsa ya da atılırsa yerine motor seçer. Kaptanın oyuna etkisi
+        yok, kol bandı olarak görünür.
+      </p>
     </div>
   );
 }

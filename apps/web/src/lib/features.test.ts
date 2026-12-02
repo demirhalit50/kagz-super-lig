@@ -29,12 +29,15 @@ describe("özellik listesi", () => {
 });
 
 describe("guardApiClient", () => {
-  const pending = (Object.keys(FEATURES) as FeatureKey[]).find((f) => !FEATURES[f].ready);
+  // Ucu olan ilk hazır olmayan özellik (ucu olmayan bayraklar, ör. taktik paket 2, atlanır).
+  const pending = (Object.keys(FEATURES) as FeatureKey[]).find(
+    (f) => !FEATURES[f].ready && FEATURES[f].endpoints.length > 0,
+  );
 
   it.runIf(pending)(
     "gerçek modda hazır olmayan uç istek atmadan Yakında hatası verir",
     async () => {
-      const name = FEATURES[pending!].endpoints[0];
+      const name = FEATURES[pending!].endpoints[0] as string;
       const call = vi.fn(() => Promise.resolve("sunucu"));
       const login = vi.fn(() => Promise.resolve("ok"));
       const client = guardApiClient({ [name]: call, login } as Record<string, typeof call>, "real");

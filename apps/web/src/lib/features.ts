@@ -108,6 +108,11 @@ export const FEATURES = {
       "adminRemoveTroll",
     ],
   },
+  /**
+   * Ek taktik seçenekleri, paket 2 (duran toplar, vurucular ve kaptan, yeni senaryolar, senaryoda
+   * formasyon). Yeni uç yok: taktik şemasındaki alanları motor kullanmaya başlayınca açılır.
+   */
+  tacticsPack2: { label: "Taktik paket 2", ready: false, endpoints: [] },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;
