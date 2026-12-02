@@ -76,7 +76,14 @@ export async function titleSide(tx: Db, fixture: FixtureRow, score: Score): Prom
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, fixture.season), leagueOnly()));
+    .where(
+      and(
+        eq(fixtures.season, fixture.season),
+        leagueOnly(),
+        // İki ligde şampiyonluk maçın kendi liginde (1. Lig'de "şampiyonluk" da sayılır).
+        fixture.division === null ? undefined : eq(fixtures.division, fixture.division),
+      ),
+    );
   const others: TitleFixture[] = rows
     .filter((r) => r.id !== fixture.id)
     .map((r) => ({

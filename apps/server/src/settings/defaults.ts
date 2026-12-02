@@ -1021,6 +1021,23 @@ export const SETTINGS = {
     default: 1.5,
     description: "Derbide spikerin anlatım satırı sınırının çarpanı",
   },
+  // --- İki lig ve düşme-çıkma (GAME_DESIGN › Lig yapısı; Halit kararı, 2026-12-01) ---
+  "league.relegationSpots": {
+    schema: z.number().int().min(0).max(10),
+    default: 2,
+    description: "İki lig varken Süper Lig'den düşen ve 1. Lig'den çıkan takım sayısı",
+  },
+  "league.playoff": {
+    schema: z.boolean(),
+    default: true,
+    description:
+      "İki lig varken Süper Lig'in sondan bir üstü ile 1. Lig'in bir altı play-off oynar",
+  },
+  "league.firstDivisionIncomeFactor": {
+    schema: z.number().min(0).max(1),
+    default: 0.6,
+    description: "1. Lig'de bilet ve lig ortak gelirinin Süper Lig'e oranı",
+  },
   // --- Lig kupası (GAME_DESIGN › Lig kupası; Halit kararı, 2026-12-01) ---
   "cup.enabled": {
     schema: z.boolean(),

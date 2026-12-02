@@ -1,13 +1,11 @@
 import { computeStandings, contract } from "@kagz/shared";
-import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { clubs, fixtures, matches } from "../db/schema";
+import { clubs } from "../db/schema";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { divisionMapOf, divisionTable, leagueStructure } from "../league/divisions";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
-import { toFixture } from "./matches";
-import { leagueOnly } from "../league/competition";
 
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
@@ -18,32 +16,24 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.getStandings, async ({ query }) => {
     const current = await currentSeason(db);
     const season = query.season ?? current;
-    let clubIds = await seasonClubIds(db, season);
-    if (clubIds.length === 0) {
-      if (season !== current) throw notFound("Sezon");
-      clubIds = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+    const map = await divisionMapOf(db, season);
+    if (!map) {
+      const clubIds = await seasonClubIds(db, season);
+      if (clubIds.length === 0) {
+        if (season !== current) throw notFound("Sezon");
+        // Sezon henüz başlamadı: bütün kulüpler sıfır puanla.
+        const all = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+        return { season, rows: computeStandings(await seasonLotOrder(db, season, all), []) };
+      }
+      return { season, rows: await divisionTable(db, season, null) };
     }
-    const rows = await db
-      .select({
-        fixture: fixtures,
-        homeScore: matches.homeScore,
-        awayScore: matches.awayScore,
-      })
-      .from(fixtures)
-      .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-      .where(and(eq(fixtures.season, season), leagueOnly()))
-      .orderBy(asc(fixtures.round), asc(fixtures.scheduledAt));
-    const played = rows.map((r) =>
-      toFixture(
-        r.fixture,
-        r.homeScore === null || r.awayScore === null
-          ? null
-          : { homeScore: r.homeScore, awayScore: r.awayScore },
-      ),
-    );
-    return {
-      season,
-      rows: computeStandings(await seasonLotOrder(db, season, clubIds), played),
-    };
+    // İki lig: istenen lig (verilmezse Süper Lig).
+    const division = query.division ?? "super";
+    return { season, division, rows: await divisionTable(db, season, division) };
   });
+
+  /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */
+  registerRoute(app, contract.getLeagueStructure, async ({ query }) =>
+    leagueStructure(db, query.season),
+  );
 }
