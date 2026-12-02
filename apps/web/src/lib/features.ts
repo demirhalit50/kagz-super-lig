@@ -73,7 +73,7 @@ export const FEATURES = {
     ready: false,
     endpoints: ["listVoiceRooms", "joinVoiceRoom", "adminKickVoiceParticipant"],
   },
-  museum: { label: "Kulüp müzesi", ready: false, endpoints: ["getClubMuseum"] },
+  museum: { label: "Kulüp müzesi", ready: true, endpoints: ["getClubMuseum"] },
   crest: {
     label: "Kulüp arması",
     ready: true,

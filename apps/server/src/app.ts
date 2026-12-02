@@ -26,6 +26,7 @@ import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
 import { liveRoutes } from "./routes/live";
 import { matchRoutes } from "./routes/matches";
+import { museumRoutes } from "./routes/museum";
 import { newsRoutes } from "./routes/news";
 import { playerRoutes } from "./routes/players";
 import { pressRoutes } from "./routes/press";
@@ -111,6 +112,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   rivalryRoutes(app, deps);
   financeRoutes(app, deps);
   goalOfWeekRoutes(app, deps);
+  museumRoutes(app, deps);
 
   return app;
 }
