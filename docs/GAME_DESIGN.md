@@ -213,6 +213,22 @@ Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, 
 - İstenmeyen oyuncu serbest bırakılabilir. Kalan sözleşmesinin yarısı tazminat olarak ödenir.
 - Havuzda teklif almayan oyuncular dönem sonunda ligden silinir.
 
+**Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir.
+
+- **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (21:00 maçında ertesi gün 12:00). İkisi de 48 saat sürer; saati gelince lig havuzu kendiliğinden çıkarır.
+- **Devre arası:** İkinci yarının ilk maçı, ilk yarının son maçından en az 4 gün sonradır (gerekirse bir maç günü atlanır); kış dönemi bu boşlukta biter.
+- **Sözleşmesi biten oyuncu:** Kulüp, oyuncunun güncel maaşıyla sözleşmeyi yenileyebilir (maaş tavanı izin veriyorsa). Yenilemezse oyuncu yaz havuzuna düşer.
+
+| Sayı             | Başlangıç değeri                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| Açılış bütçesi   | 14 M €                                                                                                   |
+| Lig ortak geliri | Kulüp başına sezonda 6 M €                                                                               |
+| Maaş tavanı      | Ortak gelirin %60'ı (3,6 M €), herkes için aynı                                                          |
+| Performans primi | Galibiyet 150 bin €, beraberlik 50 bin €                                                                 |
+| Taban fiyat      | 250 bin € × 1,06^(MY − 50) × yaş çarpanı (21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5) |
+| Sezonluk maaş    | Taban fiyatın %18'i                                                                                      |
+| Sözleşme süresi  | 23 yaşa kadar 3 sezon, 29'a kadar 2, sonrası 1 (mevcut oyunculara da aynı formül)                        |
+
 ## PAF takım ve altyapı
 
 Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PAF takımı vardır. Amaç gençlere süre vermektir.

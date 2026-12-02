@@ -2,6 +2,8 @@ import type { BigMomentKind } from "@kagz/engine";
 import type {
   AttributeKey,
   Attributes,
+  Auction,
+  Lot,
   ConditionSample,
   MatchInput,
   MatchLineups,
@@ -183,6 +185,12 @@ export const players = pgTable(
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
     /**
+     * Sezonluk maaş (€) ve sözleşmenin bittiği sezon (o sezonun sonuna kadar geçerli). Maaş yalnızca
+     * kulübün sahibine gösterilir (finans ayrıntısı). Kulüpsüz oyuncuda 0 / null.
+     */
+    salary: bigint("salary", { mode: "number" }).notNull().default(0),
+    contractUntilSeason: integer("contract_until_season"),
+    /**
      * GİZLİ: potansiyel aralığının kaydırmasını belirleyen rastgele tohum (domain/potential.ts).
      * Asla API'ye çıkmaz: bilen biri aralıktan gerçek potansiyeli geri hesaplayabilir.
      */
@@ -362,33 +370,67 @@ export const matchEvents = pgTable(
 
 // --- Transfer ve ekonomi (Faz 4) ---
 
-export const auctions = pgTable("auctions", {
-  id: id(),
-  window: text("window").notNull(),
-  playerId: uuid("player_id").references(() => players.id),
-  coachId: uuid("coach_id").references(() => coaches.id),
-  sellerClubId: uuid("seller_club_id").references(() => clubs.id),
-  basePrice: bigint("base_price", { mode: "number" }).notNull(),
-  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
-  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
-  status: auctionStatus("status").notNull().default("scheduled"),
-  createdAt: createdAt(),
-});
+/**
+ * Transfer dönemi (GAME_DESIGN › Transfer: açık artırma). Sezon başlatılırken yaz ve kış dönemleri
+ * takvime yazılır (`scheduled`); saati gelince havuz üretilir ve dönem açılır (`open`).
+ */
+export const auctions = pgTable(
+  "auctions",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    kind: text("kind").$type<Auction["kind"]>().notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    /** Planlanan bitiş; son dakikada teklif alan oyuncunun kendi bitişi (`auction_lots.ends_at`) uzar. */
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: auctionStatus("status").notNull().default("scheduled"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("auctions_season_kind").on(t.season, t.kind)],
+);
 
-export const bids = pgTable(
-  "bids",
+/** Havuzdaki bir oyuncu: taban fiyatı, kazanana yazılacak maaşı ve sözleşme süresi. */
+export const auctionLots = pgTable(
+  "auction_lots",
   {
     id: id(),
     auctionId: uuid("auction_id")
       .notNull()
       .references(() => auctions.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    /** Oyuncuyu havuza koyan kulüp; lig havuzuysa null. */
+    sellerClubId: uuid("seller_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    basePrice: bigint("base_price", { mode: "number" }).notNull(),
+    /** Sezonluk maaş (€) ve sözleşme süresi (sezon); pazarlık yok, sunucu belirler. */
+    salary: bigint("salary", { mode: "number" }).notNull(),
+    contractSeasons: integer("contract_seasons").notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<Lot["status"]>().notNull().default("open"),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("auction_lots_auction_player").on(t.auctionId, t.playerId),
+    index("auction_lots_player_idx").on(t.playerId),
+  ],
+);
+
+export const bids = pgTable(
+  "bids",
+  {
+    id: id(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => auctionLots.id, { onDelete: "cascade" }),
     clubId: uuid("club_id")
       .notNull()
       .references(() => clubs.id),
     amount: bigint("amount", { mode: "number" }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("bids_auction_idx").on(t.auctionId, t.amount)],
+  (t) => [index("bids_lot_idx").on(t.lotId, t.amount)],
 );
 
 export const budgetTransactions = pgTable(

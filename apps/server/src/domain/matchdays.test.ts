@@ -44,4 +44,40 @@ describe("maç günleri", () => {
     expect(d).toHaveLength(22);
     for (let i = 1; i < d.length; i++) expect(d[i]!.getTime()).toBeGreaterThan(d[i - 1]!.getTime());
   });
+
+  it("devre arası: ilk yarının son maçından en az 4 gün sonra; gerekirse bir maç günü atlanır", () => {
+    const cron = "0 21 * * 2,5";
+    // Salı başlayan sezonda 3. hafta Salı'ya düşer: Cuma (3 gün sonra) atlanır, sonraki Salı oynanır.
+    const tuesday = matchdayDates("2026-12-08", cron, "Europe/Istanbul", 6, {
+      afterRound: 3,
+      days: 4,
+    });
+    expect(iso(tuesday)).toEqual([
+      "2026-12-08T18:00:00.000Z",
+      "2026-12-11T18:00:00.000Z",
+      "2026-12-15T18:00:00.000Z",
+      "2026-12-22T18:00:00.000Z",
+      "2026-12-25T18:00:00.000Z",
+      "2026-12-29T18:00:00.000Z",
+    ]);
+    // Cuma başlayan sezonda 3. hafta Cuma'ya düşer: sonraki Salı zaten 4 gün sonradır, atlama yok.
+    const friday = matchdayDates("2026-12-11", cron, "Europe/Istanbul", 4, {
+      afterRound: 3,
+      days: 4,
+    });
+    expect(iso(friday)).toEqual(iso(matchdayDates("2026-12-11", cron, "Europe/Istanbul", 4)));
+    // Uzun ara: 10 gün.
+    const long = matchdayDates("2026-12-08", cron, "Europe/Istanbul", 3, {
+      afterRound: 2,
+      days: 10,
+    });
+    expect(iso(long)[2]).toBe("2026-12-22T18:00:00.000Z");
+    // Ara 0 gün ya da devre sezonun sonundaysa takvim değişmez.
+    expect(
+      iso(matchdayDates("2026-12-08", cron, "Europe/Istanbul", 4, { afterRound: 2, days: 0 })),
+    ).toEqual(iso(matchdayDates("2026-12-08", cron, "Europe/Istanbul", 4)));
+    expect(
+      iso(matchdayDates("2026-12-08", cron, "Europe/Istanbul", 4, { afterRound: 4, days: 4 })),
+    ).toEqual(iso(matchdayDates("2026-12-08", cron, "Europe/Istanbul", 4)));
+  });
 });

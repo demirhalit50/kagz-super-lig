@@ -56,7 +56,7 @@ try {
   } else {
     if (values.reset) {
       // audit_log append-only olduğu için silinmez.
-      await db.execute(sql`truncate table match_events, matches, fixtures, seasons, tactics, bids, auctions,
+      await db.execute(sql`truncate table match_events, matches, fixtures, seasons, tactics, bids, auction_lots, auctions,
         budget_transactions, facilities, news, player_history, players, coaches, clubs, sessions,
         settings, users restart identity cascade`);
       console.log("Mevcut oyun verisi silindi.");

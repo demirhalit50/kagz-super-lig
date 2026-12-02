@@ -110,10 +110,16 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
 
   it("maçlar maç günlerine düşer (Salı ve Cuma 21:00 İstanbul)", async () => {
     const rows = await seasonFixtures(1);
-    const dates = matchdayDates(STARTS_ON, "0 21 * * 2,5", "Europe/Istanbul", 22);
+    const dates = matchdayDates(STARTS_ON, "0 21 * * 2,5", "Europe/Istanbul", 22, {
+      afterRound: 11,
+      days: 4,
+    });
     expect(dates[0]!.toISOString()).toBe("2026-12-08T18:00:00.000Z");
     for (const f of rows)
       expect(f.scheduledAt.toISOString()).toBe(dates[f.round - 1]!.toISOString());
+    // Devre arası: 11. hafta Salı'ya düşer, Cuma atlanır; ikinci yarı bir hafta sonra başlar.
+    expect(dates[11]!.getTime() - dates[10]!.getTime()).toBe(7 * 86_400_000);
+    expect(dates[10]!.getTime() - dates[9]!.getTime()).toBeLessThan(5 * 86_400_000);
   });
 
   it("kura herkesçe yeniden hesaplanabilir; maç tohumları gizli, hash'leri kayıtlı", async () => {

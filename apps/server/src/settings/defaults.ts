@@ -368,6 +368,119 @@ export const SETTINGS = {
   },
   "league.pafMax": { schema: z.number().int(), default: 15, description: "PAF en fazla oyuncu" },
   "league.pafMaxAge": { schema: z.number().int(), default: 21, description: "PAF yaş sınırı" },
+  // --- Transfer dönemleri ve ekonomi (Hamıbıra kararı, 2026-12-02; GAME_DESIGN › Transfer) ---
+  "auction.enabled": {
+    schema: z.boolean(),
+    // Teklif verme (Faz 4'ün sonraki görevi) gelene kadar kapalı: dönemler takvime yazılmaz.
+    default: false,
+    description: "Transfer dönemleri sezon başlatılırken takvime yazılsın mı",
+  },
+  "auction.poolSize": {
+    schema: z.object({
+      summer: z.number().int().min(0).max(200),
+      winter: z.number().int().min(0).max(200),
+    }),
+    default: { summer: 30, winter: 12 },
+    description: "Havuz büyüklüğü: yaz ve kış döneminde ligin havuza çıkardığı oyuncu sayısı",
+  },
+  "auction.pool": {
+    schema: z.object({
+      abilitySd: z.number().min(0).max(30),
+      abilitySpread: z.number().min(0).max(40),
+      starShare: z.number().min(0).max(1),
+      starPotentialMin: z.number().int().min(1).max(100),
+      starPotentialMax: z.number().int().min(1).max(100),
+    }),
+    // TODO(design): GAME_DESIGN "dengeli, birkaç yüksek potansiyelli genç" diyor; sayılar seçildi.
+    default: {
+      abilitySd: 6,
+      abilitySpread: 12,
+      starShare: 0.1,
+      starPotentialMin: 82,
+      starPotentialMax: 92,
+    },
+    description:
+      "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
+  },
+  "auction.durationHours": {
+    schema: z.number().min(1).max(336),
+    default: 48,
+    description: "Transfer döneminin süresi (saat); tüm oyuncular aynı anda",
+  },
+  "auction.summerOpensDaysBefore": {
+    schema: z.number().min(0).max(30),
+    default: 7,
+    description: "Yaz dönemi sezonun ilk maçından bu kadar gün önce açılır (sezon öncesi haftası)",
+  },
+  "auction.winterOpensAfterHours": {
+    schema: z.number().min(0).max(96),
+    default: 15,
+    description:
+      "Kış dönemi ilk yarının son maçından bu kadar saat sonra açılır (21:00 maçında ertesi gün 12:00)",
+  },
+  "league.midSeasonBreakDays": {
+    schema: z.number().int().min(0).max(30),
+    default: 4,
+    description:
+      "Devre arası: ikinci yarının ilk maçı, ilk yarının son maçından en az bu kadar gün sonra",
+  },
+  "auction.basePrice": {
+    schema: z.object({
+      base: z.number().min(1),
+      growth: z.number().min(1).max(2),
+      pivot: z.number().min(1).max(100),
+    }),
+    default: { base: 250_000, growth: 1.06, pivot: 50 },
+    description: "Taban fiyat (€): base × growth^(MY − pivot) × yaş çarpanı",
+  },
+  "auction.ageFactors": {
+    schema: z.object({
+      youngTo: z.number().int(),
+      young: z.number().min(0),
+      primeTo: z.number().int(),
+      prime: z.number().min(0),
+      matureTo: z.number().int(),
+      mature: z.number().min(0),
+      old: z.number().min(0),
+    }),
+    default: {
+      youngTo: 21,
+      young: 1.3,
+      primeTo: 27,
+      prime: 1,
+      matureTo: 30,
+      mature: 0.8,
+      old: 0.5,
+    },
+    description:
+      "Taban fiyatın yaş çarpanı: 21'e kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5",
+  },
+  "economy.wageShare": {
+    schema: z.number().min(0).max(1),
+    default: 0.18,
+    description: "Sezonluk maaş: oyuncunun taban fiyatının bu oranı",
+  },
+  "contract.seasons": {
+    schema: z.object({
+      youngTo: z.number().int(),
+      young: z.number().int().min(1).max(3),
+      primeTo: z.number().int(),
+      prime: z.number().int().min(1).max(3),
+      old: z.number().int().min(1).max(3),
+    }),
+    default: { youngTo: 23, young: 3, primeTo: 29, prime: 2, old: 1 },
+    description: "Sözleşme süresi (sezon): 23 yaşa kadar 3, 29'a kadar 2, sonrası 1",
+  },
+  "economy.leagueSharePerClub": {
+    schema: z.number().int().min(0),
+    default: 6_000_000,
+    description: "Kulüp başına sezonluk lig ortak geliri (€)",
+  },
+  "economy.wageCapMultiple": {
+    schema: z.number().min(0).max(10),
+    default: 0.6,
+    description: "Maaş tavanı: lig ortak gelirinin bu katı (herkes için aynı)",
+  },
   "economy.revenueShares": {
     schema: z.object({ shared: z.number(), tickets: z.number(), performance: z.number() }),
     default: { shared: 0.6, tickets: 0.25, performance: 0.15 },

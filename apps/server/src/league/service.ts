@@ -12,6 +12,7 @@ import { matchdayDates } from "../domain/matchdays";
 import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { ensureContracts, scheduleAuctions } from "./auction";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
@@ -213,11 +214,14 @@ export async function startSeason(
     const seed = drawSeed(season, clubIds, previousDigest);
     const pairings = generateDoubleRoundRobin(drawOrder(clubIds, seed));
     const rounds = pairings.reduce((m, p) => Math.max(m, p.round), 0);
+    // Devre arası: ikinci yarı, ilk yarının son maçından en az `league.midSeasonBreakDays` gün sonra
+    // başlar (kış transfer dönemi bu boşluktadır).
     const dates = matchdayDates(
       opts.startsOn,
       await getSetting(tx, "league.matchdayCron"),
       await getSetting(tx, "league.timezone"),
       rounds,
+      { afterRound: rounds / 2, days: await getSetting(tx, "league.midSeasonBreakDays") },
     );
 
     // Sarı kart birikimi sezonla birlikte sıfırlanır (sakatlık ve ceza süreleri devreder).
@@ -239,6 +243,10 @@ export async function startSeason(
       }),
     );
 
+    // --- Sözleşmeler ve transfer dönemleri ---
+    await ensureContracts(tx, season);
+    const windows = await scheduleAuctions(tx, season, dates, new Date());
+
     await writeAudit(tx, {
       actor: opts.actor,
       action: "season.start",
@@ -253,6 +261,15 @@ export async function startSeason(
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
         ...(squadFill.length ? { squadFill } : {}),
+        ...(windows.length
+          ? {
+              transferWindows: windows.map((w) => ({
+                kind: w.kind,
+                startsAt: w.startsAt.toISOString(),
+                endsAt: w.endsAt.toISOString(),
+              })),
+            }
+          : {}),
         drawSeed: seed,
         previousSeasonDigest: previousDigest,
       },
