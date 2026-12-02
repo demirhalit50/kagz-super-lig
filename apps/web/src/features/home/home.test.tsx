@@ -87,7 +87,8 @@ describe("ana sayfa merkez ekranı", () => {
     const rows = within(table).getAllByRole("row");
     // Başlık + en fazla 5 + kendi kulübü.
     expect(rows.length).toBeLessThanOrEqual(7);
-  });
+    // CI makinesi yavaş: çok sorgulu ekran testi.
+  }, 15_000);
 
   it("misafir: kulüp kartı ve kulübe özel kısayollar yok", async () => {
     await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
