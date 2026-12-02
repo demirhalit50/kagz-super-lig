@@ -326,6 +326,7 @@ async function finalizeFixture(
   });
   await recordCondition(tx, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
+  await tx.update(matches).set({ finishedAt: at }).where(eq(matches.fixtureId, fixture.id));
   await recordBigMoments(tx, fixture, input, match, at);
   await recordTension(tx, fixture, match, at);
   if (fixture.competition === "league") {

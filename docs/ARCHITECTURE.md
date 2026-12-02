@@ -158,6 +158,11 @@ Yayınsız kip (`runMatchday` varsayılanı; testler, `pnpm seed`): maç oynatı
 - **Basın toplantısı röportajı:** kilit geçince cevaplanmış toplantılar (`press_questions`) aynı işle `interview` haberi olur; modele soru ve seçilen hazır cevabın metni gider, puan ve moral gitmez.
 - **Model karşılaştırması:** `pnpm --filter @kagz/server ai:compare [--models a,b] [--fixture id] [--out dosya.md]` oynanmış bir maçı aynı istemle birkaç modele yazdırır; spikerin ayarına ve anlatımına dokunmaz, harcamaya `comparison` olarak yazılır.
 
+## Sesli lobiler
+
+- `apps/server/src/voice/livekit.ts`: LiveKit (`livekit-server-sdk`) bağdaştırıcısı: oda token'ı (JWT; `canPublish` yalnızca konuşabilene), odadaki kişi sayısı, çıkarma. `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` yalnızca sunucuda; istemci yalnızca adresi ve kısa ömürlü token'ı alır. Testler sahte sunucu verir (`AppDeps.voice`).
+- `voice/rooms.ts`: lig odası her zaman açık; maç odası `voice.matchRoomOpenMinutes` önce açılır, maç kesinleştikten (`matches.finished_at`) `voice.matchRoomCloseMinutes` sonra kapanır. Çıkarılanlar `voice_kicks`'te, işlem kaydında `voice.kick`. LiveKit sunucusu repo dışında kurulur.
+
 ## Kimlik doğrulama
 
 - E-posta + şifre (argon2id), `sessions` tablosunda rastgele token, `kagz_session` httpOnly çerezi.

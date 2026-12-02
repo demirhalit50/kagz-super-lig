@@ -513,6 +513,8 @@ export const matches = pgTable("matches", {
   /** Penaltı atışlarının skoru (kupa); atış olmadıysa null. */
   penaltiesHome: integer("penalties_home"),
   penaltiesAway: integer("penalties_away"),
+  /** Maçın kesinleştiği an (`played`); maç ses odası bundan `voice.matchRoomCloseMinutes` sonra kapanır. */
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
   /** Canlı yayının başladığı an (ortak saatin sıfırı); yayınsız oynanan maçta null. */
   liveStartedAt: timestamp("live_started_at", { withTimezone: true }),
   /** Yayındaki hız değişiklikleri; ortak saat bunlardan hesaplanır (shared `liveMatchTime`). */
@@ -784,6 +786,25 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Ses odasından çıkarılanlar (GAME_DESIGN › Sesli lobiler): `until`'e kadar o odaya token
+ * verilmez. Her çıkarma ayrıca işlem kaydına (`voice.kick`) yazılır.
+ */
+export const voiceKicks = pgTable(
+  "voice_kicks",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    roomId: text("room_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    until: timestamp("until", { withTimezone: true }).notNull(),
+    actorUserId: uuid("actor_user_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("voice_kicks_room_user").on(t.roomId, t.userId)],
+);
 
 /**
  * Sezon sonu ödülleri (GAME_DESIGN › Sezon sonu ödülleri): ligin son maçı bitince oylama açılır,

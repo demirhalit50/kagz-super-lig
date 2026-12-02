@@ -15,6 +15,12 @@ for (const candidate of [resolve(process.cwd(), ".env"), resolve(process.cwd(), 
 
 const bool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
 
+/** Boş bırakılan ortam değişkeni tanımsız sayılır. */
+const optionalText = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+  z.string().trim().min(1).optional(),
+);
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().default(3000),
@@ -41,6 +47,13 @@ const EnvSchema = z.object({
     (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
     z.string().trim().min(1).optional(),
   ),
+  /**
+   * Sesli lobiler (LiveKit, repo dışında kurulur). Adres istemciye gider (wss://…); anahtar ve
+   * gizli anahtar yalnızca sunucuda kalır. Üçü de tanımlı değilse ses odaları kapalı görünür.
+   */
+  LIVEKIT_URL: optionalText,
+  LIVEKIT_API_KEY: optionalText,
+  LIVEKIT_API_SECRET: optionalText,
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });

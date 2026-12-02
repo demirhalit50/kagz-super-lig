@@ -1,0 +1,259 @@
+import {
+  LEAGUE_VOICE_ROOM_ID,
+  matchVoiceRoomId,
+  type User,
+  type VoiceRoom,
+  type VoiceToken,
+} from "@kagz/shared";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { writeAudit } from "../audit/audit";
+import type { Db } from "../db/client";
+import { fixtures, matches, users, voiceKicks } from "../db/schema";
+import { HttpError, notFound } from "../http/errors";
+import { getSetting } from "../settings/service";
+import type { VoiceBackend } from "./livekit";
+
+/**
+ * Oyun içi ses odaları (GAME_DESIGN › Sesli lobiler; shared `voice.ts`):
+ * - Lig odası her zaman açık, herkes konuşur.
+ * - Maç odası maçtan `voice.matchRoomOpenMinutes` önce açılır, maç kesinleştikten
+ *   `voice.matchRoomCloseMinutes` sonra kapanır; iki menajer konuşur, diğerleri dinler.
+ * - Admin birini odadan çıkarabilir: `voice.kickMinutes` boyunca o odaya giremez.
+ * Ses sunucusu (LiveKit) tanımlı değilse bütün odalar kapalı görünür.
+ */
+
+const MIN = 60_000;
+const LISTING_WINDOW_MS = 24 * 60 * MIN;
+const MATCH_PREFIX = "match-";
+
+interface MatchRoomRow {
+  id: string;
+  homeClubId: string;
+  awayClubId: string;
+  scheduledAt: Date;
+  status: string;
+  finishedAt: Date | null;
+}
+
+async function voiceRules(db: Db) {
+  return {
+    openMinutes: await getSetting(db, "voice.matchRoomOpenMinutes"),
+    closeMinutes: await getSetting(db, "voice.matchRoomCloseMinutes"),
+    kickMinutes: await getSetting(db, "voice.kickMinutes"),
+    tokenMinutes: await getSetting(db, "voice.tokenMinutes"),
+  };
+}
+
+type Rules = Awaited<ReturnType<typeof voiceRules>>;
+
+function matchRoom(
+  f: MatchRoomRow,
+  user: Pick<User, "clubId">,
+  rules: Rules,
+  now: Date,
+  serverReady: boolean,
+): Omit<VoiceRoom, "participantCount"> | null {
+  if (f.status === "postponed") return null;
+  const opensAt = new Date(f.scheduledAt.getTime() - rules.openMinutes * MIN);
+  const closesAt = f.finishedAt
+    ? new Date(f.finishedAt.getTime() + rules.closeMinutes * MIN)
+    : null;
+  if (closesAt && closesAt.getTime() <= now.getTime()) return null;
+  return {
+    id: matchVoiceRoomId(f.id),
+    kind: "match",
+    fixtureId: f.id,
+    homeClubId: f.homeClubId,
+    awayClubId: f.awayClubId,
+    opensAt: opensAt.toISOString(),
+    closesAt: closesAt?.toISOString() ?? null,
+    open: serverReady && opensAt.getTime() <= now.getTime(),
+    canSpeak: user.clubId === f.homeClubId || user.clubId === f.awayClubId,
+  };
+}
+
+const matchRows = (db: Db) =>
+  db
+    .select({
+      id: fixtures.id,
+      homeClubId: fixtures.homeClubId,
+      awayClubId: fixtures.awayClubId,
+      scheduledAt: fixtures.scheduledAt,
+      status: fixtures.status,
+      finishedAt: matches.finishedAt,
+    })
+    .from(fixtures)
+    .leftJoin(matches, eq(matches.fixtureId, fixtures.id));
+
+function leagueRoom(serverReady: boolean): Omit<VoiceRoom, "participantCount"> {
+  return {
+    id: LEAGUE_VOICE_ROOM_ID,
+    kind: "league",
+    fixtureId: null,
+    homeClubId: null,
+    awayClubId: null,
+    opensAt: null,
+    closesAt: null,
+    open: serverReady,
+    canSpeak: true,
+  };
+}
+
+/** Odayı kimliğinden bulur (lig odası ya da `match-<maç>`); yoksa ya da listelenmiyorsa null. */
+async function findRoom(
+  db: Db,
+  roomId: string,
+  user: Pick<User, "clubId">,
+  rules: Rules,
+  now: Date,
+  serverReady: boolean,
+) {
+  if (roomId === LEAGUE_VOICE_ROOM_ID) return leagueRoom(serverReady);
+  if (!roomId.startsWith(MATCH_PREFIX)) return null;
+  const fixtureId = roomId.slice(MATCH_PREFIX.length);
+  if (!/^[0-9a-f-]{36}$/i.test(fixtureId)) return null;
+  const [row] = await matchRows(db).where(eq(fixtures.id, fixtureId));
+  return row ? matchRoom(row, user, rules, now, serverReady) : null;
+}
+
+/** Lig odası, açık maç odaları ve 24 saat içinde açılacaklar. */
+export async function listVoiceRooms(
+  db: Db,
+  backend: VoiceBackend | null,
+  user: Pick<User, "clubId">,
+  now: Date,
+): Promise<VoiceRoom[]> {
+  const rules = await voiceRules(db);
+  const ready = backend !== null;
+  const horizon = new Date(now.getTime() + LISTING_WINDOW_MS + rules.openMinutes * MIN);
+  const rows = await matchRows(db).where(
+    and(
+      inArray(fixtures.status, ["scheduled", "locked", "live", "played"]),
+      sql`${fixtures.scheduledAt} <= ${horizon.toISOString()}::timestamptz`,
+      // Oynanmış maçların yalnızca yeni bitenleri (oda kapanmamış olabilir).
+      sql`(${matches.finishedAt} is null or ${matches.finishedAt} > ${new Date(
+        now.getTime() - rules.closeMinutes * MIN,
+      ).toISOString()}::timestamptz)`,
+    ),
+  );
+  const rooms = [
+    leagueRoom(ready),
+    ...rows
+      .map((r) => matchRoom(r, user, rules, now, ready))
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .filter((r) => r.open || Date.parse(r.opensAt!) - now.getTime() <= LISTING_WINDOW_MS)
+      .sort((a, b) => Number(b.open) - Number(a.open) || a.opensAt!.localeCompare(b.opensAt!)),
+  ].slice(0, 100);
+  return Promise.all(
+    rooms.map(async (r) => ({
+      ...r,
+      participantCount: r.open && backend ? await backend.participantCount(r.id) : 0,
+    })),
+  );
+}
+
+async function kickedUntil(db: Db, roomId: string, userId: string, now: Date) {
+  const [row] = await db
+    .select({ until: voiceKicks.until })
+    .from(voiceKicks)
+    .where(
+      and(eq(voiceKicks.roomId, roomId), eq(voiceKicks.userId, userId), gt(voiceKicks.until, now)),
+    )
+    .orderBy(desc(voiceKicks.until))
+    .limit(1);
+  return row?.until ?? null;
+}
+
+/**
+ * Odaya katılmak için kısa ömürlü token. 404 `not_found`, 409 `room_closed` (açılmadı, kapandı
+ * ya da ses sunucusu tanımlı değil), 403 `voice_kicked`.
+ */
+export async function joinVoiceRoom(
+  db: Db,
+  backend: VoiceBackend | null,
+  user: Pick<User, "id" | "clubId" | "displayName">,
+  roomId: string,
+  now: Date,
+): Promise<VoiceToken> {
+  const rules = await voiceRules(db);
+  const room = await findRoom(db, roomId, user, rules, now, backend !== null);
+  if (!room) throw notFound("Ses odası");
+  if (!backend) {
+    throw new HttpError(409, "room_closed", "Ses sunucusu henüz kurulmadı");
+  }
+  if (!room.open) throw new HttpError(409, "room_closed", "Oda henüz açılmadı");
+  if (await kickedUntil(db, room.id, user.id, now)) {
+    throw new HttpError(403, "voice_kicked", "Admin seni bu odadan çıkardı; bir süre giremezsin");
+  }
+  const ttlSeconds = rules.tokenMinutes * 60;
+  return {
+    roomId: room.id,
+    url: backend.url,
+    token: await backend.token({
+      roomId: room.id,
+      identity: user.id,
+      name: user.displayName,
+      canSpeak: room.canSpeak,
+      ttlSeconds,
+    }),
+    identity: user.id,
+    canSpeak: room.canSpeak,
+    expiresAt: new Date(now.getTime() + ttlSeconds * 1000).toISOString(),
+  };
+}
+
+/**
+ * Admin birini odadan çıkarır: LiveKit'ten düşürülür, `voice.kickMinutes` boyunca o odaya token
+ * verilmez; işlem kaydına `voice.kick`. 404 `not_found` (oda ya da kullanıcı yok).
+ */
+export async function kickVoiceParticipant(
+  db: Db,
+  backend: VoiceBackend | null,
+  actor: Pick<User, "id" | "email">,
+  roomId: string,
+  body: { userId: string; reason: string },
+  now: Date,
+): Promise<void> {
+  const rules = await voiceRules(db);
+  const valid =
+    roomId === LEAGUE_VOICE_ROOM_ID ||
+    (roomId.startsWith(MATCH_PREFIX) &&
+      /^[0-9a-f-]{36}$/i.test(roomId.slice(MATCH_PREFIX.length)) &&
+      (
+        await db
+          .select({ id: fixtures.id })
+          .from(fixtures)
+          .where(eq(fixtures.id, roomId.slice(MATCH_PREFIX.length)))
+      ).length > 0);
+  if (!valid) throw notFound("Ses odası");
+  const [target] = /^[0-9a-f-]{36}$/i.test(body.userId)
+    ? await db
+        .select({ id: users.id, displayName: users.displayName })
+        .from(users)
+        .where(eq(users.id, body.userId))
+    : [];
+  if (!target) throw notFound("Kullanıcı");
+  const until = new Date(now.getTime() + rules.kickMinutes * MIN);
+  await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.insert(voiceKicks).values({
+      roomId,
+      userId: target.id,
+      until,
+      actorUserId: actor.id,
+      createdAt: now,
+    });
+    await writeAudit(tx, {
+      actor,
+      action: "voice.kick",
+      target: roomId,
+      after: {
+        userId: target.id,
+        name: target.displayName,
+        reason: body.reason,
+        minutes: rules.kickMinutes,
+      },
+    });
+  });
+  if (backend) await backend.remove(roomId, target.id);
+}
