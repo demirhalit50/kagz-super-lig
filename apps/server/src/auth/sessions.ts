@@ -85,6 +85,7 @@ export async function loadSessionUser(
       displayName: users.displayName,
       role: users.role,
       clubId: clubs.id,
+      favoriteClubId: users.favoriteClubId,
       totpEnabled: sql<boolean>`${users.totpSecret} is not null`,
     })
     .from(users)
@@ -92,7 +93,9 @@ export async function loadSessionUser(
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
-  const { totpEnabled, ...user } = row;
+  const { totpEnabled, favoriteClubId, ...base } = row;
+  // Favori takım yalnızca misafirde döner (henüz seçmediyse null).
+  const user = base.role === "guest" ? { ...base, favoriteClubId } : base;
   if (user.role !== "admin") return { user, adminAccess: null };
 
   let adminAccess: AdminAccess;

@@ -1,8 +1,11 @@
 import { OPPONENT_ANALYSIS_MATCHES, POSITIONS, contract, type Club } from "@kagz/shared";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
+import { writeAudit } from "../audit/audit";
+import type { Db } from "../db/client";
 import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "../db/schema";
+import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { entryCondition, recoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
@@ -12,7 +15,7 @@ import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { viewerPotentialView } from "../league/scouting";
-import { joinsSeasonOf } from "../league/service";
+import { clubStrengths, insertBotClub, joinsSeasonOf } from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
@@ -26,21 +29,123 @@ export const clubColumns = {
   primaryColor: clubs.primaryColor,
   secondaryColor: clubs.secondaryColor,
   stadiumName: clubs.stadiumName,
+  kitPattern: clubs.kitPattern,
 };
 
-const withJoinsSeason = (club: Club, joinsSeason: number | undefined): Club =>
-  joinsSeason === undefined ? club : { ...club, joinsSeason };
+type ClubRow = Omit<Club, "kitPattern" | "joinsSeason"> & { kitPattern: Club["kitPattern"] | null };
+
+/** Satır → shared `Club`: forma tipi yoksa (düz) ve katılım sezonu yoksa alan hiç gönderilmez. */
+export function toClub(row: ClubRow, joinsSeason?: number): Club {
+  const { kitPattern, ...club } = row;
+  return {
+    ...club,
+    ...(kitPattern ? { kitPattern } : {}),
+    ...(joinsSeason === undefined ? {} : { joinsSeason }),
+  };
+}
 
 export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.listClubs, async () => {
-    const rows: Club[] = await db
+    const rows = await db
       .select(clubColumns)
       .from(clubs)
       .leftJoin(users, eq(users.id, clubs.ownerUserId))
       .orderBy(asc(clubs.name));
-    // Sezon ortasında oluşturulan kulüp (bot) lige sonraki sezon katılır.
+    // Sezon ortasında oluşturulan kulüp lige sonraki sezon katılır.
     const joins = await joinsSeasonOf(db);
-    return rows.map((club) => withJoinsSeason(club, joins(club.id)));
+    return rows.map((club) => toClub(club, joins(club.id)));
+  });
+
+  /**
+   * Menajer kendi kulübünü kurar (GAME_DESIGN › Kulüp kurma): kulübü olmayan, misafir olmayan
+   * kullanıcı ad, kısaltma, stadyum, iki renk ve forma tipi seçer. Kadro normal üreticiyle, ilk 11
+   * gücü ligdeki kulüplerin ilk 11 ortalamasına yakın olacak şekilde üretilir. Sezon sürüyorsa
+   * kulüp bir sonraki sezondan lige katılır (bot kulüp kuralı). Kuruluş işlem kaydına düşer.
+   */
+  registerRoute(app, contract.createClub, async ({ body, user }) => {
+    if (!user) throw forbidden();
+    if (user.role === "guest") {
+      throw new HttpError(403, "guest_cannot_own_club", "Misafir hesabı kulüp kuramaz");
+    }
+    if (body.primaryColor.toLowerCase() === body.secondaryColor.toLowerCase()) {
+      throw badRequest("Ana renk ve ikinci renk farklı olmalı");
+    }
+    return db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      // Ad denetimi, kulüp sayısı sınırı ve "tek kulüp" kuralı eşzamanlı isteklerde de tutsun.
+      await tx.execute(sql`select pg_advisory_xact_lock(${CLUBS_LOCK})`);
+      const existing = await tx
+        .select({
+          id: clubs.id,
+          name: clubs.name,
+          shortName: clubs.shortName,
+          ownerUserId: clubs.ownerUserId,
+        })
+        .from(clubs);
+      if (existing.some((c) => c.ownerUserId === user.id)) {
+        throw new HttpError(409, "user_has_club", "Zaten bir kulübün var");
+      }
+      const shortName = body.shortName.toLocaleUpperCase("tr");
+      if (clubNameTaken(existing, { name: body.name, shortName })) {
+        throw new HttpError(409, "club_name_taken", "Bu ad ya da kısaltma başka bir kulüpte");
+      }
+      const maxClubs = await getSetting(tx, "league.maxClubs");
+      if (existing.length >= maxClubs) {
+        throw new HttpError(409, "league_full", `Ligde en fazla ${maxClubs} kulüp olabilir`);
+      }
+
+      // Hedef güç: ligdeki kulüplerin ilk 11 ortalaması; henüz kulüp yoksa "orta" bot gücü.
+      const strengths = [...(await clubStrengths(tx)).values()];
+      const target = strengths.length
+        ? strengths.reduce((s, v) => s + v, 0) / strengths.length
+        : await getSetting(tx, "bot.strength.average");
+      const created = await insertBotClub(
+        tx,
+        {
+          name: body.name,
+          shortName,
+          stadiumName: body.stadiumName,
+          primaryColor: body.primaryColor,
+          secondaryColor: body.secondaryColor,
+          kitPattern: body.kitPattern,
+          ownerUserId: user.id,
+        },
+        target,
+        { potentialSd: await getSetting(tx, "generator.potentialSd") },
+      );
+      const joinsSeason = (await joinsSeasonOf(tx))(created.id);
+      const startingElevenAbility = Math.round(created.startingElevenAbility * 10) / 10;
+      await writeAudit(tx, {
+        actor: user,
+        action: "club.found",
+        target: created.id,
+        after: {
+          name: body.name,
+          shortName,
+          owner: user.displayName,
+          startingElevenAbility,
+          ...(joinsSeason === undefined ? {} : { joinsSeason }),
+        },
+      });
+      return {
+        club: toClub(
+          {
+            id: created.id,
+            name: body.name,
+            shortName,
+            ownerName: user.displayName,
+            isBot: false,
+            primaryColor: body.primaryColor,
+            secondaryColor: body.secondaryColor,
+            stadiumName: body.stadiumName,
+            kitPattern: body.kitPattern,
+          },
+          joinsSeason,
+        ),
+        startingElevenAbility,
+        playerCount: created.playerCount,
+      };
+    });
   });
 
   registerRoute(app, contract.getClub, async ({ params, user }) => {
@@ -60,7 +165,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     const order = (p: (typeof rows)[number]) => POSITIONS.indexOf(p.position);
     rows.sort((a, b) => order(a) - order(b) || (a.shirtNumber ?? 99) - (b.shirtNumber ?? 99));
     return {
-      club: withJoinsSeason(club, joins(club.id)),
+      club: toClub(club, joins(club.id)),
       players: rows.map((r) => rowToPublic(r, view)),
     };
   });

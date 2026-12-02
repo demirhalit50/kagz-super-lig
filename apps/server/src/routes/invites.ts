@@ -10,6 +10,7 @@ import type { Db } from "../db/client";
 import { clubs, invites, sessions, users } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { setFavorite } from "../league/favorites";
 import { getSetting } from "../settings/service";
 
 type InviteRow = typeof invites.$inferSelect;
@@ -17,6 +18,16 @@ type InviteRow = typeof invites.$inferSelect;
 const ownsClub = async (conn: Db, userId: string): Promise<boolean> =>
   (await conn.select({ id: clubs.id }).from(clubs).where(eq(clubs.ownerUserId, userId)).limit(1))
     .length > 0;
+
+/** Kayıtlı kişi misafir yapılabilir mi: yönetici ya da kulübü olan biri misafir olamaz. */
+async function assertCanBeGuest(conn: Db, user: { id: string; role: string }): Promise<void> {
+  if (user.role === "admin") {
+    throw new HttpError(409, "user_is_admin", "Yönetici misafir yapılamaz");
+  }
+  if (await ownsClub(conn, user.id)) {
+    throw new HttpError(409, "user_has_club", "Bu kişinin zaten bir kulübü var");
+  }
+}
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -47,10 +58,16 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
   registerRoute(app, contract.adminCreateInvite, async ({ body, user }) =>
     db.transaction(async (transaction) => {
       const tx = transaction as unknown as Db;
+      // Misafir kulüp alamaz (GAME_DESIGN › Misafir).
+      if (body.role === "guest" && body.clubId) {
+        throw new HttpError(400, "guest_no_club", "Misafir davetinde kulüp seçilemez");
+      }
       const [existing] = await tx
-        .select({ id: users.id, displayName: users.displayName })
+        .select({ id: users.id, displayName: users.displayName, role: users.role })
         .from(users)
         .where(eq(users.email, body.email));
+      // Kayıtlı kişi misafir yapılacaksa: yöneticiyse ya da kulübü varsa olmaz.
+      if (existing && body.role === "guest") await assertCanBeGuest(tx, existing);
       // Kayıtlı e-posta: şifre yenileme (ad hesabınki kalır). Kayıtsız: yeni hesap, ad gerekli.
       const displayName = existing?.displayName ?? body.displayName;
       if (!displayName) {
@@ -111,14 +128,19 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         kind,
         createdByUserId: user?.id ?? null,
         clubId: club?.id ?? null,
+        role: body.role ?? null,
         expiresAt,
       });
-      // Herkese açık kayıt: kime, hangi tür ve (varsa) hangi kulüp. Kod ve e-posta yazılmaz.
+      // Herkese açık kayıt: kime, hangi tür, (varsa) hangi kulüp ve misafir mi. Kod ve e-posta yazılmaz.
       await writeAudit(tx, {
         actor: user,
         action: "invite.create",
         target: displayName,
-        after: { kind, ...(club ? { club: club.name } : {}) },
+        after: {
+          kind,
+          ...(club ? { club: club.name } : {}),
+          ...(body.role === "guest" ? { role: "guest" } : {}),
+        },
       });
       return {
         token,
@@ -127,6 +149,7 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         displayName,
         expiresAt: expiresAt.toISOString(),
         club,
+        ...(body.role ? { role: body.role } : {}),
       };
     }),
   );
@@ -145,6 +168,7 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
       displayName: invite.displayName,
       expiresAt: invite.expiresAt.toISOString(),
       club: club ?? null,
+      ...(invite.role ? { role: invite.role } : {}),
     };
   });
 
@@ -161,19 +185,35 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
       );
       const invite = await findInvite(tx, params.token);
       const [existing] = await tx
-        .select({ id: users.id })
+        .select({ id: users.id, role: users.role })
         .from(users)
         .where(eq(users.email, invite.email));
+      const now = policy.now();
       let id: string;
       if (existing) {
         id = existing.id;
         await tx.update(users).set({ passwordHash }).where(eq(users.id, id));
         // Şifre değişti: eski oturumların hepsi düşer.
         await tx.delete(sessions).where(eq(sessions.userId, id));
+        // Rol (GAME_DESIGN › Misafir): misafir daveti kulüpsüz menajeri misafir yapar; kulüplü ya da
+        // "menajer" daveti misafiri menajer yapar (favorisi silinir). Rolsüz davet rolü değiştirmez;
+        // yönetici her zaman yönetici kalır.
+        if (invite.role === "guest" && existing.role !== "guest") {
+          await assertCanBeGuest(tx, existing);
+          await tx.update(users).set({ role: "guest" }).where(eq(users.id, id));
+        } else if (existing.role === "guest" && (invite.clubId || invite.role === "player")) {
+          await tx.update(users).set({ role: "player" }).where(eq(users.id, id));
+          await setFavorite(tx, id, null, now);
+        }
       } else {
         const [created] = await tx
           .insert(users)
-          .values({ email: invite.email, passwordHash, displayName: invite.displayName })
+          .values({
+            email: invite.email,
+            passwordHash,
+            displayName: invite.displayName,
+            role: invite.role ?? "player",
+          })
           .returning({ id: users.id });
         id = created!.id;
       }
@@ -203,7 +243,7 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
           after: { club: club.name, owner: invite.displayName },
         });
       }
-      await tx.update(invites).set({ usedAt: policy.now() }).where(eq(invites.id, invite.id));
+      await tx.update(invites).set({ usedAt: now }).where(eq(invites.id, invite.id));
       return id;
     });
 

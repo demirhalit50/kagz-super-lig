@@ -15,3 +15,6 @@ export function clubNameTaken(
         (wanted.shortName !== undefined && same(c.shortName, wanted.shortName))),
   );
 }
+
+/** Kulüp oluşturma (bot ya da menajerin kurduğu) eşzamanlı isteklerde sıraya girsin. */
+export const CLUBS_LOCK = 7_210_002;

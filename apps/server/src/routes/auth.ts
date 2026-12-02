@@ -11,9 +11,11 @@ import {
 import { LoginLimiter } from "../auth/login-limiter";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { adminPolicy, type AppDeps } from "../app";
-import { users } from "../db/schema";
-import { HttpError } from "../http/errors";
+import type { Db } from "../db/client";
+import { clubs, users } from "../db/schema";
+import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { setFavorite } from "../league/favorites";
 
 // Var olmayan kullanıcıda da aynı süreyi harcamak için (kullanıcı adı tahmini zorlaşsın).
 let dummyHash: Promise<string> | null = null;
@@ -60,4 +62,22 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps) {
   });
 
   registerRoute(app, contract.me, async ({ user }) => ({ user }));
+
+  /**
+   * Misafirin favori takımı (GAME_DESIGN › Misafir). İstediği zaman değiştirebilir; her değişiklik
+   * geçmişe yazılır (ödül, maçın taktik kilidi anındaki favoriye göre verilir).
+   */
+  registerRoute(app, contract.setFavoriteClub, async ({ body, user }) => {
+    if (user?.role !== "guest") {
+      throw new HttpError(403, "guest_only", "Favori takımı yalnızca misafirler seçer");
+    }
+    const [club] = await db.select({ id: clubs.id }).from(clubs).where(eq(clubs.id, body.clubId));
+    if (!club) throw notFound("Kulüp");
+    if (user.favoriteClubId !== club.id) {
+      await db.transaction((tx) =>
+        setFavorite(tx as unknown as Db, user.id, club.id, adminPolicy(deps).now()),
+      );
+    }
+    return { user: { ...user, favoriteClubId: club.id } };
+  });
 }
