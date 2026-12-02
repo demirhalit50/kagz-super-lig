@@ -28,7 +28,8 @@ import { startSeason } from "./service";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const OPENING = 14_000_000;
+/** Sezon başındaki bütçe: açılış bakiyesi (14 M €) + sezonluk ortak gelir (6 M €). */
+const OPENING = 20_000_000;
 const inDays = (d: number) => new Date(Date.now() + d * DAY).toISOString().slice(0, 10);
 
 describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçek veritabanı)", () => {
@@ -102,7 +103,7 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
       .from(budgetTransactions)
       .where(eq(budgetTransactions.kind, "opening"));
     expect(opening).toHaveLength(4);
-    expect(opening.every((t) => t.amount === OPENING)).toBe(true);
+    expect(opening.every((t) => t.amount === 14_000_000 && t.season === 1)).toBe(true);
     expect((await state(cookieA)).finance).toMatchObject({
       budget: OPENING,
       blocked: 0,
@@ -133,6 +134,24 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
     });
     // Bütçe değişmez: para yalnızca blokedir, hareket yazılmaz.
     expect(await budgetOf(A.id)).toBe(OPENING);
+    // Finans ayrıntısında da bloke görünür; herkese açık özette yoktur.
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/clubs/${A.id}/finance`,
+      headers: { cookie: cookieA },
+    });
+    expect(detail.json()).toMatchObject({
+      blocked: lot.basePrice,
+      available: OPENING - lot.basePrice,
+      summary: { budget: OPENING },
+    });
+    const summaries = await app.inject({
+      method: "GET",
+      url: "/api/finances",
+      headers: { cookie: cookieB },
+    });
+    expect(summaries.statusCode).toBe(200);
+    expect(summaries.body).not.toContain("blocked");
 
     const rival = await app.inject({
       method: "GET",

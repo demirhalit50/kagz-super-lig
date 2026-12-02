@@ -59,6 +59,8 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
       { key: "league.teams", value: 4 },
       { key: "retirement.baseChance", value: 1 },
       { key: "retirement.maxChance", value: 1 },
+      // Transfer dönemleri kapalı: havuzdaki oyuncular bu dosyanın sayımlarına karışmasın.
+      { key: "auction.enabled", value: false },
     ]);
     app = await buildApp({ db, config: testConfig });
     adminCookie = await login(app, await addAdmin(db));

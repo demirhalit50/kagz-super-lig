@@ -491,6 +491,37 @@ export const SETTINGS = {
     default: 0.6,
     description: "Maaş tavanı: lig ortak gelirinin bu katı (herkes için aynı)",
   },
+  "economy.winBonus": {
+    schema: z.number().int().min(0),
+    default: 150_000,
+    description: "Performans primi: galibiyet başına (€)",
+  },
+  "economy.drawBonus": {
+    schema: z.number().int().min(0),
+    default: 50_000,
+    description: "Performans primi: beraberlik başına (€)",
+  },
+  "economy.tickets": {
+    schema: z.object({
+      fullHouse: z.number().int().min(0),
+      baseOccupancy: z.number().min(0).max(1),
+      formStep: z.number().min(0).max(0.2),
+      opponentSwing: z.number().min(0).max(0.5),
+      minOccupancy: z.number().min(0).max(1),
+    }),
+    // GAME_DESIGN: bilet geliri = kapasite × doluluk; doluluk form ve rakibin gücüne bağlı.
+    // TODO(design): sayılar seçildi (ortalama maç ≈ 225 bin €, gelirin ~%25'i). Stadyum seviyesi
+    // (kapasite) Faz 5'te çarpan olarak eklenecek.
+    default: {
+      fullHouse: 300_000,
+      baseOccupancy: 0.75,
+      formStep: 0.03,
+      opponentSwing: 0.1,
+      minOccupancy: 0.4,
+    },
+    description:
+      "Bilet geliri: dolu stadyum geliri (€), taban doluluk, son 5 maçın formu başına doluluk, rakibin sırasına göre en çok fark, en az doluluk",
+  },
   "economy.revenueShares": {
     schema: z.object({ shared: z.number(), tickets: z.number(), performance: z.number() }),
     default: { shared: 0.6, tickets: 0.25, performance: 0.15 },

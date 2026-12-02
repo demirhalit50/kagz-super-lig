@@ -12,7 +12,7 @@ import type { Position } from "@kagz/shared";
 import { and, asc, eq, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
+import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { getSetting } from "../settings/service";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
@@ -108,11 +108,19 @@ export async function seasonEndInTx(
       (c) => [c.id, c],
     ),
   );
-  const all = await tx
-    .select()
-    .from(players)
-    .where(isNull(players.retiredSeason))
-    .orderBy(asc(players.id));
+  // Açık transfer havuzundaki oyuncular henüz ligde değildir (kulüpleri yok): yaşlanmaz, emeklilik
+  // açıklamaz. Olağan takvimde havuz sezon sonundan çok önce kapanır; bu yalnızca bir güvencedir.
+  const inPool = new Set(
+    (
+      await tx
+        .select({ playerId: auctionLots.playerId })
+        .from(auctionLots)
+        .where(eq(auctionLots.status, "open"))
+    ).map((l) => l.playerId),
+  );
+  const all = (
+    await tx.select().from(players).where(isNull(players.retiredSeason)).orderBy(asc(players.id))
+  ).filter((p) => p.clubId !== null || !inPool.has(p.id));
   const summary: SeasonEndSummary = { season, retired: [], announced: [], replaced: 0 };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;

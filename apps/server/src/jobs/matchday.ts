@@ -27,6 +27,7 @@ import {
 } from "../league/auction";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
+import { recordMatchFinance } from "../league/finance";
 import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
 
@@ -258,7 +259,8 @@ async function recordCondition(
 /**
  * Maçı kesinleştirir: oyunculara etkisi (kadro dışı sayaçları, sakatlık, kart, kondisyon) işlenir
  * ve durum `played` olur. Bundan sonra skor, olaylar, seed ve girdi API'de görünür (reveal).
- * Sonuç herkese açıldığı için büyük anlar da burada işlenir (haber yayın bitmeden düşmez).
+ * Sonuç herkese açıldığı için büyük anlar ve maçın parası (bilet, prim, haftalık maaş) da burada
+ * işlenir: haber ve bütçe hareketi yayın bitmeden düşmez.
  */
 async function finalizeFixture(
   tx: Db,
@@ -275,6 +277,7 @@ async function finalizeFixture(
   await recordCondition(tx, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await recordBigMoments(tx, fixture, input, match, at);
+  await recordMatchFinance(tx, fixture, match.score, at);
 }
 
 /**
