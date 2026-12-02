@@ -1,8 +1,6 @@
 import {
   ADMIN_REASON_MAX,
   ADMIN_REASON_MIN,
-  AI_PROVIDER_LABELS,
-  AI_PROVIDERS,
   COMMENTATOR_FEATURE_LABELS,
   COMMENTATOR_FEATURES,
   CommentatorSettingsSchema,
@@ -23,8 +21,11 @@ import { adminErrorMessage } from "./admin-errors";
 const usd = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 
+/** Tek sağlayıcı (Hamıbıra kararı, 2026-12-02): tek anahtarla Claude, GPT ve diğer modeller. */
+const PROVIDER = "openrouter" as const;
+
 /**
- * Spiker ayarları (GAME_DESIGN › Yapay zeka spiker): sağlayıcı, modeller, karakter, açık
+ * Spiker ayarları (GAME_DESIGN › Yapay zeka spiker): modeller, karakter, açık
  * özellikler ve aylık bütçe; bu ayın harcaması. API anahtarları burada yoktur, sunucudadır.
  */
 export function CommentatorAdmin() {
@@ -85,14 +86,12 @@ function Usage({ state }: { state: CommentatorState }) {
           </p>
         )}
         <ul aria-label="API anahtarları" className="flex flex-wrap gap-2">
-          {AI_PROVIDERS.map((p) => (
-            <li key={p}>
-              <Badge variant={state.keys[p] ? "outline" : "warning"}>
-                <KeyRound className="size-3" aria-hidden /> {AI_PROVIDER_LABELS[p]}:{" "}
-                {state.keys[p] ? "anahtar tanımlı" : "anahtar yok"}
-              </Badge>
-            </li>
-          ))}
+          <li>
+            <Badge variant={state.keys[PROVIDER] ? "outline" : "warning"}>
+              <KeyRound className="size-3" aria-hidden /> OpenRouter:{" "}
+              {state.keys[PROVIDER] ? "anahtar tanımlı" : "anahtar yok"}
+            </Badge>
+          </li>
         </ul>
         <p className="text-xs text-muted">
           Anahtarlar güvenlik için yalnızca sunucuda tutulur ve buradan girilmez.
@@ -103,7 +102,8 @@ function Usage({ state }: { state: CommentatorState }) {
 }
 
 function CommentatorForm({ state }: { state: CommentatorState }) {
-  const [form, setForm] = useState<CommentatorSettings>(state.settings);
+  // Eski kayıtta başka sağlayıcı kalmışsa OpenRouter'a geçer (kaydedilince düzelir).
+  const [form, setForm] = useState<CommentatorSettings>({ ...state.settings, provider: PROVIDER });
   const [budgetText, setBudgetText] = useState(String(state.settings.monthlyBudgetUsd));
   const [confirming, setConfirming] = useState(false);
   const set = <K extends keyof CommentatorSettings>(k: K, v: CommentatorSettings[K]) =>
@@ -140,33 +140,20 @@ function CommentatorForm({ state }: { state: CommentatorState }) {
             </span>
           </label>
 
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-medium">Sağlayıcı</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {AI_PROVIDERS.map((p) => (
-                <label
-                  key={p}
-                  className={cn(
-                    "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3",
-                    form.provider === p ? "border-home bg-home/10" : "border-border",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="provider"
-                    checked={form.provider === p}
-                    onChange={() => set("provider", p)}
-                  />
-                  {AI_PROVIDER_LABELS[p]}
-                </label>
-              ))}
-            </div>
+          <div className="flex flex-col gap-1">
+            <p>
+              <span className="font-medium">Sağlayıcı:</span> OpenRouter
+            </p>
+            <p className="text-xs text-muted">
+              Tek anahtarla Claude, GPT ve diğer modeller. Model adları OpenRouter kimliğiyle
+              yazılır (ör. anthropic/claude-haiku-5.5).
+            </p>
             {keyMissing && (
               <p className="text-xs text-warning">
-                Bu sağlayıcının anahtarı sunucuda yok; spiker açıkken kaydedilemez.
+                OpenRouter anahtarı sunucuda yok; spiker açıkken kaydedilemez.
               </p>
             )}
-          </fieldset>
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">

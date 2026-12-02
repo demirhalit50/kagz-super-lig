@@ -60,7 +60,7 @@ describe("spiker ayarları uçları (mock)", () => {
 });
 
 describe("spiker ayarları ekranı", () => {
-  it("bütçe değişir, gerekçeyle kaydedilir; anahtarsız sağlayıcıda kaydet kapalı", async () => {
+  it("tek sağlayıcı OpenRouter; bütçe değişir, gerekçeyle kaydedilir", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -72,13 +72,10 @@ describe("spiker ayarları ekranı", () => {
     const save = await screen.findByRole("button", { name: "Kaydet" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("list", { name: "API anahtarları" }).textContent).toMatch(
-      /anahtar yok/,
+      /OpenRouter: anahtar tanımlı/,
     );
-
-    fireEvent.click(screen.getByRole("radio", { name: "GPT (OpenAI)" }));
-    expect(screen.getByText(/anahtarı sunucuda yok/)).toBeTruthy();
-    expect((save as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: "OpenRouter" }));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/anahtarı sunucuda yok/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/Aylık bütçe \(USD\)/), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));
