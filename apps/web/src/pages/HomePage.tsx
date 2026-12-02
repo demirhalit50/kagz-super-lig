@@ -1,5 +1,5 @@
 import type { Club, Fixture } from "@kagz/shared";
-import { ChevronRight, ShieldCheck } from "lucide-react";
+import { ChevronRight, ShieldCheck, Shirt } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,6 +37,21 @@ export function HomePage() {
       </PageTitle>
 
       <FavoriteClubCard />
+
+      {me.data?.user?.role !== "guest" && me.data?.user && !me.data.user.clubId && (
+        <Link to="/create-club">
+          <Card className="flex items-center gap-3 border-home/50 p-4 transition-colors hover:bg-surface-2">
+            <Shirt className="size-8 text-home" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Kulübünü kur</p>
+              <p className="text-sm text-muted">
+                Adını, renklerini ve formanı seç; kadron otomatik oluşur.
+              </p>
+            </div>
+            <ChevronRight className="size-5 text-muted" aria-hidden />
+          </Card>
+        </Link>
+      )}
 
       {myClub && (
         <Link to="/club">

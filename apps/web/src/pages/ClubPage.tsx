@@ -12,6 +12,7 @@ import {
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
+import { Kit } from "@/components/Kit";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { useClubTroll } from "@/features/trolls/effects";
 import { Badge } from "@/components/ui/badge";
@@ -143,6 +144,13 @@ export function ClubPage() {
           />
           <div className="mb-4 flex items-center gap-3">
             <ClubBadge club={club.data.club} size="lg" />
+            <Kit
+              primary={club.data.club.primaryColor}
+              secondary={club.data.club.secondaryColor}
+              pattern={club.data.club.kitPattern}
+              className="size-10 shrink-0 text-foreground"
+              title="Forma"
+            />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>

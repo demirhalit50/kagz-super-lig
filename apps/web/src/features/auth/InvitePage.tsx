@@ -106,7 +106,11 @@ export function InvitePage() {
       return;
     }
     setFormError(null);
-    accept.mutate(password, { onSuccess: () => navigate("/", { replace: true }) });
+    // Kulübü olmayan yeni menajer doğrudan kulüp kurmaya gider.
+    accept.mutate(password, {
+      onSuccess: ({ user }) =>
+        navigate(user.role === "player" && !user.clubId ? "/create-club" : "/", { replace: true }),
+    });
   };
 
   const message = formError ?? acceptError?.text ?? null;

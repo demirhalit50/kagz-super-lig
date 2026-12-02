@@ -69,11 +69,11 @@ describe("şifreni belirle", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Şifreler aynı değil.");
   });
 
-  it("şifreyi kaydedince giriş yapmış olarak ana sayfaya gider, bağlantı bir daha açılmaz", async () => {
+  it("şifreyi kaydedince giriş yapar, kulübü yoksa kulüp kurmaya gider; bağlantı bir daha açılmaz", async () => {
     renderAt(`/invite/${DEMO_INVITE_TOKEN}`);
     await screen.findByText("Merhaba Yeni Üye");
     setPasswords("yenisifre123", "yenisifre123");
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/"));
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/create-club"));
     cleanup();
 
     renderAt(`/invite/${DEMO_INVITE_TOKEN}`);

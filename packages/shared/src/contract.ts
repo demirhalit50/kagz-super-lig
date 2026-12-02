@@ -12,7 +12,7 @@ import {
 import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { MatchCommentarySchema } from "./ai-commentary";
-import { ClubDetailSchema, ClubSchema } from "./club";
+import { ClubDetailSchema, ClubSchema, CreateClubBodySchema, CreatedClubSchema } from "./club";
 import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentator";
 import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
@@ -207,6 +207,14 @@ export const contract = {
   }),
 
   // --- Kulüpler ---
+  /** Menajer kendi kulübünü kurar; kişi o kulübün sahibi olur (bkz. club.ts › CreateClubBody). */
+  createClub: endpoint({
+    method: "POST",
+    path: "/clubs",
+    body: CreateClubBodySchema,
+    response: CreatedClubSchema,
+    access: "user",
+  }),
   listClubs: endpoint({
     method: "GET",
     path: "/clubs",
