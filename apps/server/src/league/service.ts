@@ -13,6 +13,7 @@ import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { ensureContracts, scheduleAuctions } from "./auction";
+import { carryOverTension } from "./derby";
 import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
@@ -173,6 +174,8 @@ export async function startSeason(
     // Önceki sezon kapanmamışsa (maç günü işi henüz çalışmadıysa) önce o kapanır: emeklilik,
     // yaşlanma ve yaş yeni sezondan önce işlenmiş olmalı.
     if (previous !== null) await seasonEndInTx(tx, previous, new Date());
+    // Derbi gerginliğinin yarısı yeni sezona devreder (GAME_DESIGN › Derbiler).
+    if (previous !== null) await carryOverTension(tx, season, new Date());
 
     // --- Kulüpler: eksikler bot ---
     const existing = await tx

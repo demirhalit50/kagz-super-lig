@@ -213,6 +213,8 @@ export async function recordMatchFinance(
     await getSetting(tx, "economy.tickets"),
     // Büyük stadyum aynı dolulukta daha çok bilet satar.
     facility.capacityFactor(fixture.homeClubId),
+    // Derbide stadyum daha dolu (GAME_DESIGN › Derbiler).
+    fixture.derby ? await getSetting(tx, "derby.attendanceBonus") : 0,
   );
   const winBonus = await getSetting(tx, "economy.winBonus");
   const drawBonus = await getSetting(tx, "economy.drawBonus");

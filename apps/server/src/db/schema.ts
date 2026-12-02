@@ -24,6 +24,7 @@ import type {
   PositionFrame,
   SpeedChange,
   Tactic,
+  TensionReason,
   TrainingFocus,
   YouthLineup,
   YouthResult,
@@ -452,6 +453,11 @@ export const fixtures = pgTable(
      * Girdinin kendisi `match_inputs` tablosundadır.
      */
     inputHash: text("input_hash"),
+    /**
+     * Derbi mi (GAME_DESIGN › Derbiler): taktik kilidinde iki kulübün gerginliği eşiğe ulaştıysa.
+     * Kart çarpanı maç girdisine yazılır; bilet doluluğu ve spiker de buna bakar.
+     */
+    derby: boolean("derby").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -764,6 +770,32 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Derbi gerginliği (GAME_DESIGN › Derbiler): iki kulüp arasında biriken puanın kalemleri. Bir
+ * eşleşmenin gerginliği o sezonun kalemlerinin toplamıdır; yeni sezonda önceki toplamın yarısı
+ * `carryOver` olarak devreder. Kulüpler id'ye göre sıralıdır (`clubLow` < `clubHigh`).
+ */
+export const rivalryEntries = pgTable(
+  "rivalry_entries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    season: integer("season").notNull(),
+    clubLow: uuid("club_low")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    clubHigh: uuid("club_high")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Kalemi doğuran maç; geçen sezondan devreden puanda null. */
+    fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "cascade" }),
+    reason: text("reason").$type<TensionReason>().notNull(),
+    points: integer("points").notNull(),
+    count: integer("count").notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rivalry_entries_pair").on(t.season, t.clubLow, t.clubHigh)],
+);
 
 /**
  * Basın toplantısı soruları (GAME_DESIGN › Basın toplantısı): kulübün bir maç öncesi aldığı 3 soru

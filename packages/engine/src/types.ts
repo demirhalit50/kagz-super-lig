@@ -89,6 +89,11 @@ export interface EngineConfig {
    * simülasyonları hız için kapatır. Sonucu (skor, olaylar) ETKİLEMEZ.
    */
   recordFrames: boolean;
+  /**
+   * Kart olasılığı çarpanı (GAME_DESIGN › Derbiler: derbide ×1,25). Bütün faullerin sarı ve
+   * doğrudan kırmızı kart olasılığı bununla çarpılır. 1 = etkisiz.
+   */
+  cardMultiplier: number;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -99,13 +104,14 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   matchLengthSeconds: 90 * 60,
   frameIntervalSeconds: 0.5,
   recordFrames: true,
+  cardMultiplier: 1,
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.12.0";
+export const ENGINE_VERSION = "0.13.0";
 
 export interface MatchResult {
   meta: {

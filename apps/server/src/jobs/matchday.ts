@@ -15,6 +15,7 @@ import {
 import { verifySeed } from "../domain/commit-reveal";
 import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
+import { isDerby, recordTension } from "../league/derby";
 import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
@@ -161,9 +162,15 @@ async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
 async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // jsonb'ye yazılıp okunacak: özet de aynı (JSON'dan geçmiş) değer üzerinden hesaplanır.
   const recovery = await recoveryRules(tx);
+  // Derbi (GAME_DESIGN › Derbiler): gerginlik kilit anında eşiğe ulaştıysa kart olasılığı artar.
+  const derby = await isDerby(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
+  const cardMultiplier = derby ? await getSetting(tx, "derby.cardMultiplier") : 1;
   const input = JSON.parse(
     JSON.stringify({
-      config: await engineConfig(tx),
+      config: {
+        ...(await engineConfig(tx)),
+        ...(cardMultiplier !== 1 ? { cardMultiplier } : {}),
+      },
       home: await loadTeam(tx, fixture.homeClubId, fixture, recovery),
       away: await loadTeam(tx, fixture.awayClubId, fixture, recovery),
     }),
@@ -171,7 +178,7 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   await tx.insert(matchInputs).values({ fixtureId: fixture.id, input });
   await tx
     .update(fixtures)
-    .set({ status: "locked", inputHash: hashMatchInput(fixture.seed, input) })
+    .set({ status: "locked", inputHash: hashMatchInput(fixture.seed, input), derby })
     .where(eq(fixtures.id, fixture.id));
   return input;
 }
@@ -302,6 +309,7 @@ async function finalizeFixture(
   await recordCondition(tx, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await recordBigMoments(tx, fixture, input, match, at);
+  await recordTension(tx, fixture, match, at);
   await recordMatchFinance(tx, fixture, match.score, at);
   // PAF maçı A takım maçıyla aynı gün oynanır (basit hesap; sonucu da birlikte açılır).
   await playYouthMatch(tx, fixture, input, at);

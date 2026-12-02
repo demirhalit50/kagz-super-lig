@@ -73,6 +73,8 @@ export const MatchInputConfigSchema = z
     matchLengthSeconds: z.number(),
     frameIntervalSeconds: z.number(),
     recordFrames: z.boolean(),
+    /** Kart olasılığı çarpanı (derbide `derby.cardMultiplier`); yoksa 1. */
+    cardMultiplier: z.number().min(1).max(3),
   })
   .partial()
   .strict();

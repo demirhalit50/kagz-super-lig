@@ -30,6 +30,13 @@ describe("bilet geliri", () => {
     expect(occupancy(-5, 12, 12, { ...RULES, minOccupancy: 0.6 })).toBe(0.6);
   });
 
+  it("derbide doluluk artar, tam doluyu aşmaz", () => {
+    expect(occupancy(0, null, 12, RULES, 0.15)).toBeCloseTo(0.9, 10);
+    expect(occupancy(5, 1, 12, RULES, 0.15)).toBe(1);
+    expect(ticketIncome(0, null, 12, RULES, 1, 0.15)).toBe(270_000);
+    expect(ticketIncome(0, null, 12, RULES, 2, 0.15)).toBe(540_000);
+  });
+
   it("ortalama maç yaklaşık 225 bin € getirir; gelir bin €'ya yuvarlanır", () => {
     expect(ticketIncome(0, null, 12, RULES)).toBe(225_000);
     expect(ticketIncome(5, 1, 12, RULES)).toBe(300_000);

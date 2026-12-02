@@ -35,6 +35,7 @@ export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch 
     .select({
       round: fixtures.round,
       status: fixtures.status,
+      derby: fixtures.derby,
       homeClubId: fixtures.homeClubId,
       awayClubId: fixtures.awayClubId,
       homeScore: matches.homeScore,
@@ -76,6 +77,7 @@ export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch 
     stats: row.stats,
     lineups: row.lineups,
     playerOfTheMatchId: row.playerOfTheMatchId,
+    derby: row.derby,
     events: events.map((e) => ({
       ...e,
       type: e.type as MatchEventType,
@@ -92,7 +94,11 @@ export async function matchCommentaryPrompt(
   const match = await storyMatch(db, fixtureId);
   if (!match) return null;
   const { persona } = await commentatorSettings(db);
-  const { matchLines } = await getSetting(db, "commentator.generation");
+  const base = (await getSetting(db, "commentator.generation")).matchLines;
+  // Derbide spiker daha çok anlatır (GAME_DESIGN › Derbiler).
+  const matchLines = match.derby
+    ? Math.round(base * (await getSetting(db, "derby.commentaryMultiplier")))
+    : base;
   return {
     ...commentaryPrompt(persona, match, matchLines),
     maxOutputTokens: matchLines * TOKENS_PER_LINE + TOKENS_BASE,

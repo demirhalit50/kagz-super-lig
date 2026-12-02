@@ -209,6 +209,41 @@ export function interviewPrompt(
   };
 }
 
+export interface DerbyFacts {
+  home: string;
+  away: string;
+  round: number;
+  tension: number;
+  /** Gerginliğin kalemleri, en yeniden eskiye (ör. "Kırmızı kart ×2: 6 puan"). */
+  reasons: string[];
+  /** İki takımın puan durumundaki yeri ve puanı. */
+  standings: { club: string; position: number; points: number }[];
+}
+
+export function derbyPreviewPrompt(
+  persona: { name: string; style: string },
+  facts: DerbyFacts,
+): NewsPrompt {
+  return {
+    system: system(
+      persona,
+      "Görev: Birazdan oynanacak bir DERBİ için maç öncesi haber yaz. İki takım arasındaki gerginliği ve geçmişini ateşli, esprili bir dille anlat; sonucu tahmin etme.",
+      ["- Gerginliğin nedenlerini verildiği gibi kullan; yeni olay uydurma."],
+      900,
+    ),
+    prompt: [
+      `${facts.round}. hafta derbisi: ${clean(facts.home)} (ev sahibi) – ${clean(facts.away)} (deplasman).`,
+      `Gerginlik puanı: ${facts.tension}.`,
+      "Gerginliğin nedenleri (en yeniden):",
+      ...facts.reasons.map((r) => `- ${r}`),
+      "",
+      "Puan durumu:",
+      ...facts.standings.map((t) => `- ${clean(t.club)}: ${t.position}. sırada, ${t.points} puan`),
+    ].join("\n"),
+    maxOutputTokens: 900,
+  };
+}
+
 const DraftSchema = z.object({ title: z.string(), body: z.string() });
 
 /**

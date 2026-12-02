@@ -17,6 +17,7 @@ import {
   news,
   players,
   pressQuestions,
+  rivalryEntries,
   settings,
 } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
@@ -113,6 +114,8 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     ai.requests.length = 0;
     ai.reply = writeNews;
     await db.delete(aiRequests);
+    // Aynı iki kulüp çok maç oynar; birikmiş gerginlik maçları derbi yapmasın.
+    await db.delete(rivalryEntries);
     // Önceki testlerin maçları eskir: her test yalnızca kendi haftasını görür.
     await db.update(matches).set({ playedAt: new Date(0) });
     await save(ON);
