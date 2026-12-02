@@ -22,6 +22,7 @@ import { secretSeed } from "../domain/secret-seed";
 import { getSetting } from "../settings/service";
 import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
+import { leagueOnly } from "./competition";
 
 /** Süre faktörü (S) kaç maça bakar: GAME_DESIGN "son 4 hafta". */
 const MINUTES_WINDOW = 4;
@@ -68,7 +69,12 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
     .select({ id: fixtures.id, home: fixtures.homeClubId, away: fixtures.awayClubId })
     .from(fixtures)
     .where(
-      and(eq(fixtures.season, season), eq(fixtures.status, "played"), lte(fixtures.round, week)),
+      and(
+        eq(fixtures.season, season),
+        leagueOnly(),
+        eq(fixtures.status, "played"),
+        lte(fixtures.round, week),
+      ),
     )
     .orderBy(sql`${fixtures.round} desc`, sql`${fixtures.scheduledAt} desc`);
   const matchesOf = new Map<string, string[]>();
@@ -258,7 +264,7 @@ export async function runDueDevelopment(db: Db, now = new Date()): Promise<numbe
       open: sql<number>`count(*) filter (where ${fixtures.status} <> 'played')::int`,
     })
     .from(fixtures)
-    .where(eq(fixtures.season, season))
+    .where(and(eq(fixtures.season, season), leagueOnly()))
     .groupBy(fixtures.round)
     .orderBy(asc(fixtures.round));
   const complete = rounds.filter((r) => r.open === 0).map((r) => r.round);

@@ -13,10 +13,12 @@ import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { ensureContracts, scheduleAuctions } from "./auction";
+import { scheduleCup } from "./cup";
 import { carryOverTension } from "./derby";
 import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
+import { leagueOnly } from "./competition";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -37,12 +39,12 @@ export async function joinsSeasonOf(db: Db): Promise<(clubId: string) => number 
   return (clubId) => (playing.has(clubId) ? undefined : next);
 }
 
-/** Sezonun kulüpleri: o sezonun fikstüründe yer alanlar (fikstür yoksa boş). */
+/** Sezonun kulüpleri: o sezonun lig fikstüründe yer alanlar (fikstür yoksa boş). */
 export async function seasonClubIds(db: Db, season: number): Promise<string[]> {
   const rows = await db
     .select({ home: fixtures.homeClubId, away: fixtures.awayClubId })
     .from(fixtures)
-    .where(eq(fixtures.season, season));
+    .where(and(eq(fixtures.season, season), leagueOnly()));
   return [...new Set(rows.flatMap((r) => [r.home, r.away]))];
 }
 
@@ -260,6 +262,9 @@ export async function startSeason(
       }),
     );
 
+    // --- Lig kupası: turların takvimi ve 1. turun kurası (GAME_DESIGN › Lig kupası) ---
+    const cup = await scheduleCup(tx, season, clubIds, dates, new Date());
+
     // --- Sözleşmeler, açılış bakiyesi ve transfer dönemleri ---
     await ensureContracts(tx, season);
     await ensureOpeningBudgets(tx, season, new Date());
@@ -284,6 +289,7 @@ export async function startSeason(
         firstMatchAt: dates[0]?.toISOString() ?? null,
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
+        ...(cup ? { cup } : {}),
         ...(squadFill.length ? { squadFill } : {}),
         ...(youthSeeded.players ? { youthSeeded } : {}),
         ...(youthArrived?.players ? { youthIntake: youthArrived } : {}),

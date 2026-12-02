@@ -12,7 +12,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, clubs, facilities, fixtures, players, seasons } from "../db/schema";
+import { auditLog, clubs, facilities, fixtures, players, seasons, settings } from "../db/schema";
 import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
 import { matchdayDates } from "../domain/matchdays";
 import { HttpError } from "../http/errors";
@@ -33,6 +33,8 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     humans = await seedTestLeague(db, 3);
+    // Bu dosya ligin fikstürünü sınar; kupa ayrı testte (cup.int.test.ts).
+    await db.insert(settings).values({ key: "cup.enabled", value: false });
     app = await buildApp({ db, config: testConfig });
   });
 

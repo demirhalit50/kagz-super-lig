@@ -8,7 +8,7 @@ import {
   type FinanceKind,
   type Score,
 } from "@kagz/shared";
-import { asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   budgetTransactions,
@@ -25,6 +25,7 @@ import { getSetting } from "../settings/service";
 import { listedPlayerIds, pricingRules } from "./auction";
 import { seasonState, wageRow } from "./contracts";
 import { facilityFinance } from "./facilities";
+import { leagueOnly } from "./competition";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -144,7 +145,7 @@ export async function recordMatchFinance(
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(eq(fixtures.season, fixture.season))
+    .where(and(eq(fixtures.season, fixture.season), leagueOnly()))
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round));
   const rounds = rows.reduce((m, r) => Math.max(m, r.round), 1);
   // Bu maçtan önce oynanmış maçlar: form ve sıra bunlardan.

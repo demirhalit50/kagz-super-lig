@@ -22,6 +22,7 @@ import { seasonClubIds, seasonLotOrder } from "../league/service";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
+import { leagueOnly } from "../league/competition";
 import { pairEntries, tensionOf } from "../league/derby";
 import { pressAnswers } from "../league/press";
 import {
@@ -107,7 +108,7 @@ async function seasonTable(db: Db, season: number, maxRound: number) {
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), lte(fixtures.round, maxRound)));
+    .where(and(eq(fixtures.season, season), leagueOnly(), lte(fixtures.round, maxRound)));
   const clubIds = await seasonClubIds(db, season);
   return computeStandings(
     await seasonLotOrder(db, season, clubIds),
@@ -138,11 +139,17 @@ async function derbyDraft(db: Db, persona: Persona, fixtureId: string): Promise<
     ).map((c) => [c.id, c.name]),
   );
   const club = (id: string) => names.get(id) ?? "?";
-  const table = await seasonTable(db, fixture.season, fixture.round - 1);
+  // Lig maçında o haftadan önceki tablo; kupa maçında güncel tablo.
+  const table = await seasonTable(
+    db,
+    fixture.season,
+    fixture.competition === "league" ? fixture.round - 1 : Number.MAX_SAFE_INTEGER,
+  );
   return {
     kind: "headline",
     tier: "featured",
     prompt: derbyPreviewPrompt(persona, {
+      cup: fixture.competition === "cup",
       home: club(fixture.homeClubId),
       away: club(fixture.awayClubId),
       round: fixture.round,
@@ -177,7 +184,7 @@ async function headlineDraft(
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), eq(fixtures.round, round)));
+    .where(and(eq(fixtures.season, season), leagueOnly(), eq(fixtures.round, round)));
   const names = new Map(
     (await db.select({ id: clubs.id, name: clubs.name }).from(clubs)).map((c) => [c.id, c.name]),
   );
@@ -391,6 +398,7 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
   const rounds = await db.execute<{ season: number; round: number }>(sql`
     select f.season, f.round
     from fixtures f left join matches m on m.fixture_id = f.id
+    where f.competition = 'league'
     group by f.season, f.round
     having bool_and(f.status = 'played') and max(m.played_at) >= ${since.toISOString()}::timestamptz
     order by f.season, f.round`);

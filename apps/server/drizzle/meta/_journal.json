@@ -239,6 +239,13 @@
       "when": 1796227501910,
       "tag": "0033_betting",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796229136169,
+      "tag": "0034_league_cup",
+      "breakpoints": true
     }
   ]
 }

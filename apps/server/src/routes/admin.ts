@@ -220,6 +220,10 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
       if (fixture.status !== "played") {
         throw new HttpError(409, "fixture_not_played", "Yalnızca oynanmış maç yeniden oynatılır");
       }
+      // Kupa maçının sonucu sonraki turun kurasına ve ödüllere girdi: yeniden oynatılamaz.
+      if (fixture.competition !== "league") {
+        throw new HttpError(409, "fixture_not_replayable", "Kupa maçı yeniden oynatılamaz");
+      }
       const [closed] = await tx
         .select({ endedAt: seasons.endedAt })
         .from(seasons)
