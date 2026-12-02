@@ -272,6 +272,8 @@ Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocan
 
 **Örnek tipler:** Taktik dehası (taktik bilgisi ve hücum yüksek, genç geliştirme zayıf), Genç dostu (genç geliştirme ve oyuncu tanıma yüksek, taktik bilgisi zayıf), Disiplinci (savunma ve kondisyoner yüksek, hücum zayıf).
 
+**Genel seviye ve maaş (Hamıbıra kararı, 2026-12-02):** Antrenörlerin yalnızca güçlü ve zayıf yönleri değil, genel yetenekleri de birbirinden farklıdır: çoğu orta seviyededir, birkaçı çok iyi, birkaçı zayıftır. İyi bir antrenörün zayıf yönü bile vasat bir antrenörün ortalamasına yakındır. Maaş ve havuzdaki taban fiyat altı özelliğin ortalamasına göre belirlenir: yetenekli antrenör pahalıdır. Sayılar `settings` › `coach.generator`, `coach.salary`, `coach.basePriceMultiple` içindedir.
+
 **Kiralama:** Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur. Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
 
 **Hoca gelişimi:** Hocalar da yaşlanır ve gelişir. Başarılı bir sezon taktik bilgisini, çok genç oynatmak genç geliştirmeyi biraz artırır.

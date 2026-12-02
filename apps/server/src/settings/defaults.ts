@@ -584,6 +584,7 @@ export const SETTINGS = {
       weakMax: z.number().int().min(1).max(20),
       ageMin: z.number().int().min(25).max(80),
       ageMax: z.number().int().min(25).max(80),
+      levelSpread: z.number().int().min(0).max(6),
     }),
     default: {
       strongMin: 14,
@@ -594,9 +595,12 @@ export const SETTINGS = {
       weakMax: 6,
       ageMin: 35,
       ageMax: 66,
+      // Hamıbıra kararı (2026-12-02): antrenörlerin genel yeteneği de farklı olsun. ±3 ile
+      // ortalamalar yaklaşık 6–17, maaşlar yaklaşık 100–470 bin € arasına yayılır.
+      levelSpread: 3,
     },
     description:
-      "Üretilen antrenör: 2 güçlü yön, 1 zayıf yön ve diğer 3 özelliğin aralıkları (1–20); yaş aralığı",
+      "Üretilen antrenör: 2 güçlü yön, 1 zayıf yön ve diğer 3 özelliğin aralıkları (1–20); yaş aralığı; genel seviye farkı (bütün aralıklar ±levelSpread kayar, çoğu antrenör ortada)",
   },
   // TODO(design): antrenör maaşı ve taban fiyat formülü GAME_DESIGN'da yok; mock'taki ölçek.
   "coach.salary": {

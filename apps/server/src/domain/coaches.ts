@@ -14,6 +14,11 @@ export interface CoachGeneratorRules {
   weakMax: number;
   ageMin: number;
   ageMax: number;
+  /**
+   * Genel seviye farkı: her antrenörün bütün aralıkları −levelSpread … +levelSpread arası bir
+   * seviye kadar kayar (çoğu ortada, uçlar seyrek). 0 ise herkes aynı seviyededir.
+   */
+  levelSpread: number;
 }
 
 export interface GeneratedCoach {
@@ -23,25 +28,41 @@ export interface GeneratedCoach {
   attributes: CoachAttributes;
 }
 
+const clamp = (value: number) => Math.min(20, Math.max(1, value));
 const between = (rng: Rng, a: number, b: number) => rng.int(Math.min(a, b), Math.max(a, b));
 
 /**
- * Antrenör üretir: 6 özellikten rastgele ikisi güçlü, biri zayıf yön olur (aralıklar ayrıktır,
- * böylece shared `coachProfile` aynı yönleri bulur); kalan üçü ortadadır.
+ * Antrenörün genel seviyesi: iki zarın ortalaması gibi çekilir, böylece çoğu antrenör ortadadır;
+ * çok iyi (+spread) ve çok zayıf (−spread) antrenör seyrektir.
+ */
+export function coachLevel(rng: Rng, spread: number): number {
+  const s = Math.max(0, Math.round(spread));
+  if (s === 0) return 0;
+  return Math.round((rng.int(-s, s) + rng.int(-s, s)) / 2);
+}
+
+/**
+ * Antrenör üretir (GAME_DESIGN › Antrenör):
+ * - 6 özellikten rastgele ikisi güçlü, biri zayıf yön olur; kalan üçü ortadadır. Aralıklar
+ *   ayrıktır, böylece shared `coachProfile` aynı yönleri bulur.
+ * - Genel seviye antrenörden antrenöre değişir: bütün aralıklar seviye kadar kayar (1–20 içinde
+ *   kalır). İyi antrenörün zayıf yönü bile vasat antrenörün ortasına yakındır.
  */
 export function generateCoach(rng: Rng, rules: CoachGeneratorRules): GeneratedCoach {
   const keys: CoachAttributeKey[] = [...COACH_ATTRIBUTES];
   const take = () => keys.splice(rng.int(0, keys.length - 1), 1)[0]!;
   const strong = [take(), take()];
   const weak = take();
+  const level = coachLevel(rng, rules.levelSpread);
+  const draw = (min: number, max: number) => between(rng, clamp(min + level), clamp(max + level));
   const attributes = Object.fromEntries(
     COACH_ATTRIBUTES.map((key) => [
       key,
       strong.includes(key)
-        ? between(rng, rules.strongMin, rules.strongMax)
+        ? draw(rules.strongMin, rules.strongMax)
         : key === weak
-          ? between(rng, rules.weakMin, rules.weakMax)
-          : between(rng, rules.otherMin, rules.otherMax),
+          ? draw(rules.weakMin, rules.weakMax)
+          : draw(rules.otherMin, rules.otherMax),
     ]),
   ) as CoachAttributes;
   return { ...generateName(rng), age: between(rng, rules.ageMin, rules.ageMax), attributes };

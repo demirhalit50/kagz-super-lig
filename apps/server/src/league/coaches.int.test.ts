@@ -142,11 +142,12 @@ describe.runIf(HAS_TEST_DB)(
         });
         expect(lot.minNextBid).toBe(lot.basePrice);
         expect(lot.coach.clubId).toBeNull();
+        // Güçlü ve zayıf yön, antrenörün genel seviyesi ne olursa olsun belirgindir.
         const profile = coachProfile(lot.coach.attributes);
-        for (const key of profile.strengths) {
-          expect(lot.coach.attributes[key]).toBeGreaterThanOrEqual(gen.strongMin);
-        }
-        expect(lot.coach.attributes[profile.weakness]).toBeLessThanOrEqual(gen.weakMax);
+        const sorted = Object.values(lot.coach.attributes).sort((a, b) => b - a);
+        expect(lot.coach.attributes[profile.strengths[1]]).toBeGreaterThan(sorted[2]!);
+        expect(lot.coach.attributes[profile.weakness]).toBeLessThan(sorted[4]!);
+        expect(sorted[1]).toBeGreaterThanOrEqual(gen.strongMin - gen.levelSpread);
       }
       const first = await state(cookieA);
       expect(first.auction).toMatchObject({ season: 1, kind: "summer", status: "open" });
