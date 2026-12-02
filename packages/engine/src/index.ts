@@ -71,3 +71,12 @@ export {
   type BigMomentMatch,
   type BigMomentRules,
 } from "./big-moments";
+export {
+  DEFAULT_YOUTH_MATCH_RULES,
+  simulateYouthMatch,
+  youthTeamStrength,
+  type YouthMatchPlayer,
+  type YouthMatchResult,
+  type YouthMatchRules,
+  type YouthMatchTeam,
+} from "./youth-match";

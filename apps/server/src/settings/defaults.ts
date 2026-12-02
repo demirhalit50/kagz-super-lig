@@ -739,6 +739,26 @@ export const SETTINGS = {
     default: 7,
     description: "Yeni gençlerin potansiyelinin ortalama çevresindeki yayılımı (standart sapma)",
   },
+  // TODO(design): basit PAF maçının sayıları GAME_DESIGN'da yok ("ayrıntılı simülasyon yapılmaz").
+  // Ölçüm (2000 maç): eşit takımlarda 2,70 gol, ev %44 / deplasman %31; 10 MY güçlü ev sahibi %70.
+  "youth.match": {
+    schema: z.object({
+      baseGoals: z.number().min(0.1).max(4),
+      abilityScale: z.number().min(0).max(0.2),
+      homeEdge: z.number().min(0).max(0.5),
+      missingPenalty: z.number().min(0).max(20),
+      substitutions: z.number().int().min(0).max(7),
+    }),
+    default: {
+      baseGoals: 1.35,
+      abilityScale: 0.04,
+      homeEdge: 0.08,
+      missingPenalty: 3,
+      substitutions: 3,
+    },
+    description:
+      "Basit PAF maçı: eşit takımda takım başına beklenen gol, güç farkının etkisi (MY puanı başına), ev sahibi avantajı, eksik oyuncu cezası (MY), oyuncu değişikliği sayısı",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

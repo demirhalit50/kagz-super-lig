@@ -22,6 +22,7 @@ import type {
   Tactic,
   TrainingFocus,
   YouthLineup,
+  YouthResult,
 } from "@kagz/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -180,6 +181,12 @@ export const clubs = pgTable("clubs", {
   /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
   trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
   trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
+  /** PAF'ın ayrı antrenman odağı (Halit kararı, 2026-12-01); seçenekler A takımla aynı. */
+  youthTrainingFocus: text("youth_training_focus")
+    .$type<TrainingFocus>()
+    .notNull()
+    .default("balanced"),
+  youthTrainingUpdatedAt: timestamp("youth_training_updated_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -316,6 +323,22 @@ export const coaches = pgTable(
     uniqueIndex("coaches_club").on(t.clubId),
   ],
 );
+
+/**
+ * PAF maçı (GAME_DESIGN › PAF ligi): A takım maçıyla aynı eşleşme, aynı gün; basit hesap (skor, gol
+ * atanlar, dakikalar). A takım maçı kesinleşince yazılır.
+ */
+export const youthMatches = pgTable("youth_matches", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  homeScore: integer("home_score").notNull(),
+  awayScore: integer("away_score").notNull(),
+  scorers: jsonb("scorers").$type<YouthResult["scorers"]>().notNull(),
+  /** Oyuncu başına oynanan dakika (haftalık gelişimin süre faktörü). */
+  minutes: jsonb("minutes").$type<Record<string, number>>().notNull(),
+  playedAt: timestamp("played_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const tactics = pgTable("tactics", {
   clubId: uuid("club_id")

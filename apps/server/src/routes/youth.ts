@@ -1,10 +1,13 @@
-import { contract } from "@kagz/shared";
+import { contract, type ClubTraining } from "@kagz/shared";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { forbidden } from "../http/errors";
+import { clubs } from "../db/schema";
+import { forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { viewerPotentialView } from "../league/scouting";
 import { moveSquadPlayer, saveAgeOutDecision, saveYouthLineup, youthSquad } from "../league/youth";
+import { youthLeague } from "../league/youth-league";
 
 /** PAF takım uçları (GAME_DESIGN › PAF takım ve altyapı). */
 export function youthRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -48,6 +51,31 @@ export function youthRoutes(app: FastifyInstance, deps: AppDeps) {
       now: clock(),
     });
     return ownSquad(params.clubId);
+  });
+
+  /** PAF ligi: puan tablosu ve son haftanın sonuçları (herkese açık). */
+  registerRoute(app, contract.getYouthLeague, async () => youthLeague(db));
+
+  /** PAF'ın ayrı antrenman odağı (yalnızca sahibine); seçenekler ve çarpanlar A takımla aynı. */
+  const youthTraining = async (clubId: string): Promise<ClubTraining> => {
+    const [row] = await db
+      .select({ focus: clubs.youthTrainingFocus, updatedAt: clubs.youthTrainingUpdatedAt })
+      .from(clubs)
+      .where(eq(clubs.id, clubId));
+    if (!row) throw notFound("Kulüp");
+    return { clubId, focus: row.focus, updatedAt: row.updatedAt?.toISOString() ?? null };
+  };
+  registerRoute(app, contract.getYouthTraining, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return youthTraining(params.clubId);
+  });
+  registerRoute(app, contract.saveYouthTraining, async ({ params, body, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    await db
+      .update(clubs)
+      .set({ youthTrainingFocus: body.focus, youthTrainingUpdatedAt: clock() })
+      .where(eq(clubs.id, params.clubId));
+    return youthTraining(params.clubId);
   });
 
   /** 21'i geçecek genç için sezon sonu kararı (null: kararı geri al). */
