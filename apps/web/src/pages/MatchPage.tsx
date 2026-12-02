@@ -17,6 +17,7 @@ import {
   useMatchReplay,
   useRivalries,
 } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, Placeholder } from "./common";
@@ -73,7 +74,7 @@ export function MatchPage() {
                 <ArrowLeft className="size-5" />
               </Link>
               <VoiceStageMic fixtureId={match.data.fixture.id} />
-              <LiveBetButton fixtureId={match.data.fixture.id} />
+              {isFeatureReady("liveBetting") && <LiveBetButton fixtureId={match.data.fixture.id} />}
             </div>
             <LiveMatchViewer
               fixtureId={match.data.fixture.id}

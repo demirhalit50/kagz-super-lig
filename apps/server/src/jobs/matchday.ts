@@ -35,6 +35,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
+import { settleBetting } from "../social/betting";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
 
 export interface MatchdayOptions {
@@ -80,7 +81,8 @@ export interface MatchdaySummary {
       | "seasonEnd"
       | "auction"
       | "facilities"
-      | "goalOfWeek";
+      | "goalOfWeek"
+      | "betting";
     error: string;
   }[];
 }
@@ -571,6 +573,13 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await closeDueGoalOfWeeks(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "goalOfWeek", error: message(err) });
+  }
+
+  // --- 4c. İddia: biten maçların jeton ödülleri ve kuponların sonuçlanması ---
+  try {
+    await settleBetting(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "betting", error: message(err) });
   }
 
   // --- 5. Sezon sonu ---

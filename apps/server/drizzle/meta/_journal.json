@@ -232,6 +232,13 @@
       "when": 1796225783902,
       "tag": "0032_derbies",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796227501910,
+      "tag": "0033_betting",
+      "breakpoints": true
     }
   ]
 }

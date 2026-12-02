@@ -1,6 +1,15 @@
-import type { GoalCandidate } from "@kagz/shared";
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { users } from "./schema";
+import type { Coupon, CouponSelection, GoalCandidate, WalletTx } from "@kagz/shared";
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { fixtures, users } from "./schema";
 
 /**
  * Sosyal özelliklerin tabloları (CLAUDE.md › Halit'e atanan sunucu işleri): haftanın golü,
@@ -44,3 +53,61 @@ export const goalOfWeekResults = pgTable(
   },
   (t) => [primaryKey({ columns: [t.season, t.week] })],
 );
+
+/**
+ * Jeton cüzdanının hareketleri (GAME_DESIGN › İddia ve kara market). Bakiye = hareketlerin
+ * toplamı. Kulüp kasasından tamamen ayrıdır; jeton satın alınamaz, kulüp bütçesine aktarılamaz.
+ * `dedupeKey` aynı hareketin iki kez yazılmasını engeller (ör. `match:<fixtureId>:<userId>`,
+ * `payout:<couponId>`).
+ */
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<WalletTx["kind"]>().notNull(),
+    amount: integer("amount").notNull(),
+    /** Maç, kupon ya da kara market eşyası. */
+    refId: text("ref_id"),
+    dedupeKey: text("dedupe_key").notNull().unique(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("wallet_transactions_user_idx").on(t.userId, t.at)],
+);
+
+/** Kuponda sabitlenen seçim. `status` yalnızca kupon sonuçlanınca yazılır. */
+export type StoredSelection = Omit<CouponSelection, "status"> & {
+  status?: CouponSelection["status"];
+};
+
+/** Maç öncesi kuponlar: oranlar oynandığı anda sabitlenir, jeton hemen düşer. */
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+    stake: integer("stake").notNull(),
+    selections: jsonb("selections").$type<StoredSelection[]>().notNull(),
+    status: text("status").$type<Coupon["status"]>().notNull().default("open"),
+    /** Sonuçlanınca ödenen (yandıysa 0). */
+    payout: integer("payout"),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("coupons_user_idx").on(t.userId, t.placedAt),
+    index("coupons_status_idx").on(t.status),
+  ],
+);
+
+/** Maç ödülleri (galibiyet / beraberlik jetonu) dağıtılmış maçlar: her maç bir kez işlenir. */
+export const bettingSettledFixtures = pgTable("betting_settled_fixtures", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  settledAt: timestamp("settled_at", { withTimezone: true }).notNull().defaultNow(),
+});
