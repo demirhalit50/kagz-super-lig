@@ -42,17 +42,14 @@ describe("spiker ayarları sözleşmesi", () => {
     );
   });
 
-  it("kaldırılacak alanlar web güncellenene kadar kabul edilir", () => {
-    const old = {
-      settings: {
-        ...SETTINGS,
-        provider: "claude",
-        features: { matchCommentary: true, news: true, discord: true },
-      },
-      usage: USAGE,
-      keys: { claude: true, gpt: false },
-    };
-    expect(CommentatorStateSchema.safeParse(old).success).toBe(true);
+  it("eski sağlayıcılar ve Discord kaldırıldı", () => {
+    const bad = (settings: object) =>
+      CommentatorStateSchema.safeParse({ settings, usage: USAGE, keys: {} }).success;
+    expect(bad({ ...SETTINGS, provider: "claude" })).toBe(false);
+    expect(
+      bad({ ...SETTINGS, features: { matchCommentary: true, news: true, discord: true } }),
+    ).toBe(false);
+    expect(bad(SETTINGS)).toBe(true);
   });
 
   it("ayar sınırları: bütçe eksi olamaz, model boş olamaz, fazladan alan reddedilir", () => {
