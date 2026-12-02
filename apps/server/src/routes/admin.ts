@@ -13,7 +13,7 @@ import {
   seasons,
   settings,
 } from "../db/schema";
-import { clubNameTaken } from "../domain/clubs";
+import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
@@ -25,7 +25,6 @@ import { toFixture } from "./matches";
 type FixtureRow = typeof fixtures.$inferSelect;
 
 /** Kulüp oluşturma işlemleri sıraya girer (transaction boyunca tutulan danışma kilidi). */
-const CLUBS_LOCK = 7_210_002;
 
 /** Lig saat dilimindeki bugünün tarihi (YYYY-MM-DD). */
 function todayIn(timezone: string, now = new Date()): string {

@@ -4,6 +4,8 @@ import type {
   Attributes,
   Auction,
   FinanceKind,
+  InviteRole,
+  KitPattern,
   Lot,
   ConditionSample,
   MatchInput,
@@ -39,7 +41,7 @@ import {
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const id = () => uuid("id").primaryKey().defaultRandom();
 
-export const userRole = pgEnum("user_role", ["player", "admin"]);
+export const userRole = pgEnum("user_role", ["player", "admin", "guest"]);
 export const inviteKind = pgEnum("invite_kind", ["new", "reset"]);
 export const agingProfile = pgEnum("aging_profile", ["early", "normal", "late"]);
 export const personality = pgEnum("personality", [
@@ -68,6 +70,11 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   displayName: text("display_name").notNull(),
   role: userRole("role").notNull().default("player"),
+  /**
+   * Yalnızca misafirde (`role: guest`): favori takım. Geçmişi `favorite_history`'dedir (ödül,
+   * maçın taktik kilidi anındaki favoriye göre verilir). FK `favorite_history` üzerinden denetlenir.
+   */
+  favoriteClubId: uuid("favorite_club_id"),
   /**
    * Admin iki faktörlü doğrulama (auth/totp.ts). Anahtarlar şifreli saklanır (auth/secret-box.ts)
    * ve hiçbir yanıtta dönmez. `totpSecret` doluysa kurulum tamamdır; `totpPendingSecret` henüz
@@ -112,6 +119,8 @@ export const invites = pgTable(
     }),
     /** Bağlantı kullanılınca kişinin sahibi olacağı kulüp (GAME_DESIGN › Davet ve kulüp). */
     clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    /** Şifre belirlenince hesabın rolü; null ise rol değişmez (yeni hesapta `player`). */
+    role: text("role").$type<InviteRole>(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     /** Doluysa bağlantı kullanılmıştır (bir daha geçmez). */
     usedAt: timestamp("used_at", { withTimezone: true }),
@@ -133,6 +142,8 @@ export const clubs = pgTable("clubs", {
   primaryColor: text("primary_color").notNull(),
   secondaryColor: text("secondary_color").notNull(),
   stadiumName: text("stadium_name").notNull(),
+  /** Forma tipi (GAME_DESIGN › Kulüp kurma); null ise düz. */
+  kitPattern: text("kit_pattern").$type<KitPattern>(),
   /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
   budget: bigint("budget", { mode: "number" }).notNull().default(0),
   /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
@@ -367,6 +378,24 @@ export const matchEvents = pgTable(
     snapshot: jsonb("snapshot").$type<PositionFrame>().notNull(),
   },
   (t) => [uniqueIndex("match_events_fixture_seq").on(t.fixtureId, t.seq)],
+);
+
+/**
+ * Misafirin favori takım geçmişi (GAME_DESIGN › Misafir): her değişiklik bir satırdır; `clubId`
+ * null ise favori o andan itibaren yoktur (ör. misafir menajer oldu). Belirli bir andaki favori,
+ * o andan önceki son satırdır.
+ */
+export const favoriteHistory = pgTable(
+  "favorite_history",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+    since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("favorite_history_user_idx").on(t.userId, t.since)],
 );
 
 // --- Transfer ve ekonomi (Faz 4) ---

@@ -1,5 +1,5 @@
 import { computeCurrentAbility } from "@kagz/engine";
-import { contract, type Attributes, type Club } from "@kagz/shared";
+import { contract, type Attributes } from "@kagz/shared";
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
@@ -12,7 +12,7 @@ import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { viewerPotentialView } from "../league/scouting";
 import { dropFromTactic } from "../league/squad-tactic";
-import { clubColumns } from "./clubs";
+import { clubColumns, toClub } from "./clubs";
 
 type Flat = Record<string, unknown>;
 
@@ -174,7 +174,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         .from(clubs)
         .leftJoin(users, eq(users.id, clubs.ownerUserId))
         .where(eq(clubs.id, row.id));
-      return club as Club;
+      return toClub(club!);
     });
   });
 }

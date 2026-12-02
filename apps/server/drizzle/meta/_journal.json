@@ -127,6 +127,20 @@
       "when": 1796198985441,
       "tag": "0017_budget_tx_season",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796200859904,
+      "tag": "0018_guest_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796201511883,
+      "tag": "0019_club_kit_pattern",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { squadOfStrength, startingElevenStrength } from "@kagz/engine";
-import { generateDoubleRoundRobin, type User } from "@kagz/shared";
+import { generateDoubleRoundRobin, type KitPattern, type User } from "@kagz/shared";
 import { and, eq, gt, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
@@ -62,7 +62,7 @@ export async function seasonLotOrder(
 }
 
 /** Kulüplerin A takım ilk 11 gücü (otomatik dizilimle; motorun denge ölçüsü). */
-async function clubStrengths(db: Db): Promise<Map<string, number>> {
+export async function clubStrengths(db: Db): Promise<Map<string, number>> {
   const rows = await db
     .select({
       clubId: players.clubId,
@@ -96,13 +96,23 @@ const mean = (values: readonly number[]) => values.reduce((s, v) => s + v, 0) / 
  */
 export async function insertBotClub(
   tx: Db,
-  identity: BotClubIdentity & { stadiumName: string },
+  identity: BotClubIdentity & {
+    stadiumName: string;
+    /** Menajerin kurduğu kulüpte sahibi ve forma tipi; bot kulüpte yok. */
+    ownerUserId?: string;
+    kitPattern?: KitPattern;
+  },
   target: number,
   generator: { potentialSd: number },
 ): Promise<{ id: string; startingElevenAbility: number; playerCount: number }> {
   const [club] = await tx
     .insert(clubs)
-    .values({ ...identity, ownerUserId: null, isBot: true })
+    .values({
+      ...identity,
+      ownerUserId: identity.ownerUserId ?? null,
+      isBot: identity.ownerUserId === undefined,
+      kitPattern: identity.kitPattern ?? null,
+    })
     .returning({ id: clubs.id });
   const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
   await tx.insert(players).values(squadRows(club!.id, squad));
