@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { useMe } from "@/hooks/queries";
 import type { ReactNode } from "react";
+import { Hourglass } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FEATURES, isComingSoonError, isFeatureReady, type FeatureKey } from "@/lib/features";
 
 export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
@@ -22,7 +24,35 @@ export function LoadingList({ rows = 6 }: { rows?: number }) {
   );
 }
 
+/** Sunucusu henüz hazır olmayan özellik için kart (lib/features.ts). */
+export function ComingSoon({ feature }: { feature?: FeatureKey }) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-dashed border-border p-4 text-sm text-muted">
+      <Hourglass className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <p>
+        <span className="font-semibold text-foreground">
+          {feature ? `${FEATURES[feature].label}: yakında` : "Yakında"}
+        </span>
+        <br />
+        Bu özellik hazırlanıyor; sunucusu hazır olunca burada açılacak.
+      </p>
+    </div>
+  );
+}
+
+/** Özellik hazır değilse sayfa yerine başlık ve "Yakında" kartı gösterir. */
+export function FeatureGate({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
+  if (isFeatureReady(feature)) return <>{children}</>;
+  return (
+    <>
+      <PageTitle>{FEATURES[feature].label}</PageTitle>
+      <ComingSoon feature={feature} />
+    </>
+  );
+}
+
 export function ErrorBox({ error }: { error: unknown }) {
+  if (isComingSoonError(error)) return <ComingSoon />;
   const message = error instanceof Error ? error.message : "Bilinmeyen hata";
   return (
     <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm">

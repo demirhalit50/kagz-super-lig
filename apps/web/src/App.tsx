@@ -7,7 +7,7 @@ import { AdminPage } from "@/pages/AdminPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
-import { PageTitle } from "@/pages/common";
+import { FeatureGate, PageTitle } from "@/pages/common";
 import { FixturesPage } from "@/pages/FixturesPage";
 import { HomePage } from "@/pages/HomePage";
 import { MatchPage } from "@/pages/MatchPage";
@@ -49,19 +49,103 @@ export function App() {
         <Route path="players/:playerId" element={<PlayerPage />} />
         <Route path="tactic" element={<TacticPage />} />
         <Route path="training" element={<TrainingPage />} />
-        <Route path="coach" element={<CoachPage />} />
-        <Route path="youth" element={<YouthPage />} />
-        <Route path="clubs/:clubId/youth" element={<YouthPage />} />
-        <Route path="facilities" element={<FacilitiesPage />} />
+        <Route
+          path="coach"
+          element={
+            <FeatureGate feature="coach">
+              <CoachPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="youth"
+          element={
+            <FeatureGate feature="youth">
+              <YouthPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="clubs/:clubId/youth"
+          element={
+            <FeatureGate feature="youth">
+              <YouthPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="facilities"
+          element={
+            <FeatureGate feature="facilities">
+              <FacilitiesPage />
+            </FeatureGate>
+          }
+        />
         <Route path="news" element={<NewsPage />} />
-        <Route path="goal-of-week" element={<GoalOfWeekPage />} />
-        <Route path="awards" element={<AwardsPage />} />
-        <Route path="voice" element={<VoicePage />} />
-        <Route path="clubs/:clubId/facilities" element={<FacilitiesPage />} />
-        <Route path="betting" element={<BettingPage />} />
-        <Route path="market" element={<MarketPage />} />
-        <Route path="museum" element={<MuseumPage />} />
-        <Route path="clubs/:clubId/museum" element={<MuseumPage />} />
+        <Route
+          path="goal-of-week"
+          element={
+            <FeatureGate feature="goalOfWeek">
+              <GoalOfWeekPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="awards"
+          element={
+            <FeatureGate feature="awards">
+              <AwardsPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="voice"
+          element={
+            <FeatureGate feature="voice">
+              <VoicePage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="clubs/:clubId/facilities"
+          element={
+            <FeatureGate feature="facilities">
+              <FacilitiesPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="betting"
+          element={
+            <FeatureGate feature="betting">
+              <BettingPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="market"
+          element={
+            <FeatureGate feature="market">
+              <MarketPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="museum"
+          element={
+            <FeatureGate feature="museum">
+              <MuseumPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="clubs/:clubId/museum"
+          element={
+            <FeatureGate feature="museum">
+              <MuseumPage />
+            </FeatureGate>
+          }
+        />
         <Route path="fixtures" element={<FixturesPage />} />
         <Route path="matches/:fixtureId" element={<MatchPage />} />
         <Route path="matches/:fixtureId/3d" element={<Goal3DPage />} />

@@ -1,0 +1,142 @@
+import { ApiRequestError, type contract } from "@kagz/shared";
+import { API_MODE, type ApiMode } from "./api-mode";
+
+type EndpointName = keyof typeof contract;
+
+interface Feature {
+  label: string;
+  /** Sunucu ucu hazır mı? Hazır olunca yalnızca bu satır `true` yapılır. */
+  ready: boolean;
+  /** Bu özelliğin uçları; hazır değilken gerçek modda hiç istenmez. */
+  endpoints: readonly EndpointName[];
+}
+
+/**
+ * Hangi özelliğin sunucuda hazır olduğunun TEK listesi (ROADMAP Faz 3 › gerçek sunucu denemesi).
+ * Mock modunda her şey hazır sayılır; gerçek modda hazır olmayan özellik menüde ve sayfada
+ * "Yakında" görünür, uçlarına istek gitmez. Burada olmayan her uç hazır sayılır.
+ */
+export const FEATURES = {
+  coach: {
+    label: "Teknik direktör",
+    ready: false,
+    endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
+  },
+  youth: {
+    label: "PAF takım",
+    ready: false,
+    endpoints: [
+      "getYouthSquad",
+      "getYouthTraining",
+      "getYouthLeague",
+      "saveYouthLineup",
+      "saveYouthTraining",
+      "saveAgeOutDecision",
+      "moveSquadPlayer",
+    ],
+  },
+  facilities: {
+    label: "Tesisler",
+    ready: false,
+    endpoints: ["getClubFacilities", "upgradeFacility"],
+  },
+  cup: { label: "Kupa", ready: false, endpoints: ["getCup"] },
+  press: {
+    label: "Basın toplantısı",
+    ready: false,
+    endpoints: ["getPressConference", "answerPressQuestion"],
+  },
+  rivalries: { label: "Derbiler", ready: false, endpoints: ["listRivalries"] },
+  divisions: {
+    label: "Lig yapısı",
+    ready: false,
+    endpoints: ["getLeagueStructure", "adminGetSeasonPlan"],
+  },
+  commentary: {
+    label: "Yapay zeka spiker",
+    ready: false,
+    endpoints: ["getMatchCommentary", "adminGetCommentator", "adminUpdateCommentator"],
+  },
+  goalOfWeek: {
+    label: "Haftanın golü",
+    ready: false,
+    endpoints: ["getGoalOfWeek", "voteGoalOfWeek"],
+  },
+  awards: { label: "Ödül töreni", ready: false, endpoints: ["getSeasonAwards", "voteAward"] },
+  voice: {
+    label: "Sesli odalar",
+    ready: false,
+    endpoints: ["listVoiceRooms", "joinVoiceRoom", "adminKickVoiceParticipant"],
+  },
+  museum: { label: "Kulüp müzesi", ready: false, endpoints: ["getClubMuseum"] },
+  betting: {
+    label: "İddia",
+    ready: false,
+    endpoints: [
+      "getWallet",
+      "getBettingBoard",
+      "placeCoupon",
+      "listCoupons",
+      "getLiveBoard",
+      "listLiveBets",
+      "placeLiveBet",
+    ],
+  },
+  market: {
+    label: "Kara market",
+    ready: false,
+    endpoints: [
+      "getCosmeticShop",
+      "buyCosmetic",
+      "listClubLooks",
+      "saveLook",
+      "getTrollShop",
+      "placeTroll",
+      "buyDefense",
+      "listActiveTrolls",
+      "adminListTrolls",
+      "adminRemoveTroll",
+      "adminClearBanner",
+    ],
+  },
+} as const satisfies Record<string, Feature>;
+
+export type FeatureKey = keyof typeof FEATURES;
+
+export function isFeatureReady(feature: FeatureKey, mode: ApiMode = API_MODE): boolean {
+  return mode === "mock" || FEATURES[feature].ready;
+}
+
+const ENDPOINT_FEATURE = new Map<string, FeatureKey>(
+  (Object.keys(FEATURES) as FeatureKey[]).flatMap((f) =>
+    FEATURES[f].endpoints.map((e) => [e, f] as const),
+  ),
+);
+
+/** Ucun ait olduğu özellik hazır değilse `true` (gerçek modda istek atılmaz). */
+export function isEndpointPending(endpoint: string, mode: ApiMode = API_MODE): boolean {
+  const feature = ENDPOINT_FEATURE.get(endpoint);
+  return feature !== undefined && !isFeatureReady(feature, mode);
+}
+
+export const COMING_SOON_CODE = "coming_soon";
+
+export function isComingSoonError(err: unknown): boolean {
+  return err instanceof ApiRequestError && err.code === COMING_SOON_CODE;
+}
+
+/**
+ * API istemcisini sarar: hazır olmayan özelliğin uçları sunucuya gitmeden "Yakında" hatasıyla
+ * döner (404 `coming_soon`). Böylece sayfalar ve sayfa içi bölümler aynı yoldan "Yakında" gösterir.
+ */
+export function guardApiClient<T extends object>(client: T, mode: ApiMode = API_MODE): T {
+  if (mode === "mock") return client;
+  const guarded = { ...client } as Record<string, unknown>;
+  for (const name of Object.keys(guarded)) {
+    if (isEndpointPending(name, mode)) {
+      guarded[name] = () =>
+        Promise.reject(new ApiRequestError(404, COMING_SOON_CODE, "Bu özellik yakında geliyor."));
+    }
+  }
+  return guarded as T;
+}

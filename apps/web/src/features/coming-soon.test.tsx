@@ -1,0 +1,74 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "@/App";
+import { api } from "@/lib/api";
+import { FEATURES } from "@/lib/features";
+import { MOCK_PASSWORD, mockGuest, mockUser } from "@/mocks/data";
+import { handlers, resetMockSession } from "@/mocks/handlers";
+
+// Gerçek sunucu modu taklit edilir: hazır olmayan özellikler "Yakında" görünmeli.
+vi.mock("@/lib/api-mode", () => ({ API_MODE: "real" }));
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(() => resetMockSession());
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe.runIf(!FEATURES.betting.ready)("gerçek modda hazır olmayan özellik", () => {
+  it("sayfa yerine Yakında kartı, menüde Yakında rozeti", async () => {
+    await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
+    renderAt("/betting");
+    expect(await screen.findByRole("heading", { name: "İddia" })).toBeInTheDocument();
+    expect(screen.getByText("İddia: yakında")).toBeInTheDocument();
+    const menu = screen.getByRole("navigation", { name: "Ana menü" });
+    const link = within(menu).getByRole("link", { name: /İddia/ });
+    expect(link).toHaveTextContent("Yakında");
+  });
+
+  it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
+    await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+    for (const [path, heading] of [
+      ["/fixtures", "Fikstür"],
+      ["/tactic", "Taktik"],
+    ] as const) {
+      renderAt(path);
+      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+      cleanup();
+    }
+    renderAt("/");
+    expect(await screen.findAllByRole("heading")).not.toHaveLength(0);
+    expect(screen.queryByText(/Veri yüklenemedi/)).not.toBeInTheDocument();
+  });
+
+  it("hazır olmayan uca istek gitmez, Yakında hatası döner", async () => {
+    await expect(api.getWallet()).rejects.toMatchObject({ status: 404, code: "coming_soon" });
+  });
+});
