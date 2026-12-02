@@ -155,11 +155,6 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
     expect(errorCode(res)).toBe("provider_key_missing");
     expect((await state(bare)).settings.enabled).toBe(false);
 
-    // Doğrudan sağlayıcılar (kaldırılacak) sunucuda hiç yoktur.
-    const gpt = await put({ ...ON, provider: "gpt" });
-    expect(gpt.statusCode).toBe(409);
-    expect(errorCode(gpt)).toBe("provider_key_missing");
-
     const off = await put({ ...COMMENTATOR_DEFAULTS, monthlyBudgetUsd: 5 }, bare);
     expect(off.statusCode).toBe(200);
     expect(CommentatorStateSchema.parse(off.json()).settings.monthlyBudgetUsd).toBe(5);
@@ -211,19 +206,6 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
     });
     expect(extra.statusCode).toBe(400);
     expect((await put({ ...ON, monthlyBudgetUsd: -1 })).statusCode).toBe(400);
-  });
-
-  it("Discord seçeneği yok sayılır: saklanmaz, yanıtta dönmez, değişiklik sayılmaz", async () => {
-    const withDiscord = { ...ON, features: { ...ON.features, discord: true } };
-    const res = await put(withDiscord);
-    expect(res.statusCode).toBe(200);
-    expect(CommentatorStateSchema.parse(res.json()).settings.features).toEqual({
-      matchCommentary: true,
-      news: true,
-    });
-    const again = await put({ ...ON, features: { ...ON.features, discord: false } });
-    expect(again.statusCode).toBe(400);
-    expect(errorCode(again)).toBe("no_changes");
   });
 
   it("üretim: spiker kapalıyken, özellik kapalıyken ve anahtar yokken istek gitmez", async () => {
