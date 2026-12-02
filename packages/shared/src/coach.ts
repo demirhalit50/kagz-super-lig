@@ -3,7 +3,7 @@ import { AuctionFinanceSchema, AuctionSchema, MoneySchema } from "./auction";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
- * Teknik direktör (GAME_DESIGN > Teknik direktör). Her hocanın 6 özelliği vardır (1–20); hocalar
+ * Antrenör (GAME_DESIGN > Antrenör). Her hocanın 6 özelliği vardır (1–20); hocalar
  * 2 güçlü ve 1 zayıf yönle üretilir. Hocalar sezon öncesinde oyuncularla aynı açık artırma
  * kurallarıyla (bloke, %5 artış, son dakika uzatması) kiralanır; sözleşme 1–3 sezon, erken kovmak
  * kalan maaşın yarısına mal olur.

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { PotentialRange } from "@kagz/shared";
 
 /**
- * Potansiyelin istemciye gösterilen ARALIĞI (GAME_DESIGN › Görünürlük, Teknik direktör):
+ * Potansiyelin istemciye gösterilen ARALIĞI (GAME_DESIGN › Görünürlük, Antrenör):
  *
  * - Aralık gerçek değeri her zaman içerir ama ortalanmaz.
  * - Genişlik, bakan kulübün hocasının "oyuncu tanıma" özelliğine bağlıdır: en iyi hoca ±4, en

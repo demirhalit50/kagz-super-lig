@@ -21,7 +21,8 @@ let cookieC: string;
 
 const coach = (clubId: string, playerJudging: number) => ({
   clubId,
-  name: `Hoca ${playerJudging}`,
+  firstName: "Antrenör",
+  lastName: String(playerJudging),
   age: 50,
   attributes: {
     tacticalKnowledge: 10,

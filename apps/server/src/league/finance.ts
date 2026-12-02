@@ -2,6 +2,7 @@ import {
   EXPENSE_KINDS,
   INCOME_KINDS,
   computeStandings,
+  type AuctionFinance,
   type ClubFinanceDetail,
   type ClubFinanceSummary,
   type FinanceKind,
@@ -9,7 +10,7 @@ import {
 } from "@kagz/shared";
 import { asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { budgetTransactions, clubs, fixtures, matches, players } from "../db/schema";
+import { budgetTransactions, clubs, coaches, fixtures, matches, players } from "../db/schema";
 import { wageCap } from "../domain/pricing";
 import { formPoints, ticketIncome, type Result } from "../domain/tickets";
 import { getSetting } from "../settings/service";
@@ -103,6 +104,7 @@ export async function payLeagueShare(
  * - **Performans primi:** galibiyet ve beraberlik başına.
  * - **Oyuncu maaşları:** kulübün sezonluk maaş toplamı sezonun hafta sayısına bölünür, her hafta
  *   maçtan sonra ödenir (sezon ortasında alınan oyuncunun maaşı sonraki haftalardan itibaren).
+ * - **Antrenör maaşı:** aynı şekilde haftalık ödenir.
  *
  * Maç yeniden oynatılırsa (admin) parası bir kez daha yazılmaz: ilk maçın hareketleri geçerli kalır.
  */
@@ -177,6 +179,14 @@ export async function recordMatchFinance(
         .groupBy(players.clubId)
     ).map((w) => [w.clubId, w.total]),
   );
+  const coachWages = new Map(
+    (
+      await tx
+        .select({ clubId: coaches.clubId, salary: coaches.salary })
+        .from(coaches)
+        .where(inArray(coaches.clubId, [fixture.homeClubId, fixture.awayClubId]))
+    ).map((c) => [c.clubId, c.salary]),
+  );
   const tickets = ticketIncome(
     formPoints((home?.form ?? []) as Result[]),
     opponentRank,
@@ -219,6 +229,16 @@ export async function recordMatchFinance(
         amount: -weekly,
         kind: "playerWages",
         description: `Oyuncu maaşları, ${fixture.round}. hafta`,
+      });
+    }
+    const coachWeekly = Math.round((coachWages.get(clubId) ?? 0) / rounds);
+    if (coachWeekly > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: -coachWeekly,
+        kind: "coachWages",
+        description: `Antrenör maaşı, ${fixture.round}. hafta`,
       });
     }
   }
@@ -310,10 +330,19 @@ export async function financeDetail(
   };
 }
 
-/** Kulübün açık artırmada önde olduğu tekliflerin toplamı (kesinleşmemiş oyuncular). */
-export async function blockedOf(db: Db, clubId: string): Promise<number> {
-  const rows = await db.execute<{ blocked: number }>(sql`
-    select coalesce(sum(top.amount), 0)::float as blocked
+/**
+ * Kulübün açık artırmada önde olduğu, henüz kesinleşmemiş teklifler: oyuncu tekliflerinin toplamı,
+ * sayısı ve maaşları ile antrenör tekliflerinin toplamı. Bloke ayrı yazılmaz, her zaman öndeki
+ * tekliflerden hesaplanır.
+ */
+async function leadingBids(
+  db: Db,
+  clubId: string,
+): Promise<{ players: number; count: number; wages: number; coaches: number }> {
+  const [players] = await db.execute<{ blocked: number; count: number; wages: number }>(sql`
+    select coalesce(sum(top.amount), 0)::float as blocked,
+           count(*)::int as count,
+           coalesce(sum(l.salary), 0)::float as wages
     from auction_lots l
     join lateral (
       select b.club_id, b.amount from bids b
@@ -321,5 +350,52 @@ export async function blockedOf(db: Db, clubId: string): Promise<number> {
     ) top on true
     where l.status = 'open' and top.club_id = ${clubId}
   `);
-  return rows[0]?.blocked ?? 0;
+  const [coachRow] = await db.execute<{ blocked: number }>(sql`
+    select coalesce(sum(top.amount), 0)::float as blocked
+    from coach_lots l
+    join lateral (
+      select b.club_id, b.amount from coach_bids b
+      where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
+    ) top on true
+    where l.status = 'open' and top.club_id = ${clubId}
+  `);
+  return {
+    players: players?.blocked ?? 0,
+    count: players?.count ?? 0,
+    wages: players?.wages ?? 0,
+    coaches: coachRow?.blocked ?? 0,
+  };
+}
+
+/** Bloke (€): önde olunan oyuncu ve antrenör tekliflerinin toplamı. */
+export async function blockedOf(db: Db, clubId: string): Promise<number> {
+  const leading = await leadingBids(db, clubId);
+  return leading.players + leading.coaches;
+}
+
+/**
+ * Kulübün açık artırmadaki para ve kadro durumu (shared `AuctionFinance`); oyuncu ve antrenör
+ * havuzunda ortaktır. Maaş tavanı ve kadro sayısı yalnızca oyuncuları sayar.
+ */
+export async function auctionFinance(db: Db, clubId: string): Promise<AuctionFinance> {
+  const [club] = await db.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
+  const squad = await db
+    .select({ squad: players.squad, salary: players.salary })
+    .from(players)
+    .where(eq(players.clubId, clubId));
+  const leading = await leadingBids(db, clubId);
+  const budget = Math.max(0, club?.budget ?? 0);
+  const blocked = leading.players + leading.coaches;
+  return {
+    clubId,
+    budget,
+    blocked,
+    available: Math.max(0, budget - blocked),
+    squadCount: squad.filter((p) => p.squad === "first").length,
+    leadingCount: leading.count,
+    squadMax: await getSetting(db, "league.squadMax"),
+    wageTotal: squad.reduce((s, p) => s + p.salary, 0),
+    leadingWages: leading.wages,
+    wageCap: await leagueWageCap(db),
+  };
 }

@@ -3,6 +3,7 @@ import type {
   AttributeKey,
   Attributes,
   Auction,
+  CoachAttributes,
   FinanceKind,
   InviteRole,
   KitPattern,
@@ -241,17 +242,30 @@ export const developmentRuns = pgTable(
   (t) => [primaryKey({ columns: [t.season, t.week] })],
 );
 
-export const coaches = pgTable("coaches", {
-  id: id(),
-  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
-  name: text("name").notNull(),
-  age: integer("age").notNull(),
-  /** Taktik bilgisi, hücum/savunma antrenmanı, kondisyoner, genç geliştirme, oyuncu tanıma (1–20). Faz 5. */
-  attributes: jsonb("attributes").$type<Record<string, number>>().notNull(),
-  salary: bigint("salary", { mode: "number" }).notNull().default(0),
-  contractUntilSeason: integer("contract_until_season"),
-  createdAt: createdAt(),
-});
+/**
+ * Antrenör (GAME_DESIGN › Antrenör): kulübün kiraladığı personel. `clubId` boşsa serbesttir ve
+ * sıradaki yaz döneminin antrenör havuzuna çıkar.
+ */
+export const coaches = pgTable(
+  "coaches",
+  {
+    id: id(),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    age: integer("age").notNull(),
+    /** Taktik bilgisi, hücum/savunma antrenmanı, kondisyoner, genç geliştirme, oyuncu tanıma (1–20). */
+    attributes: jsonb("attributes").$type<CoachAttributes>().notNull(),
+    /** Sezonluk maaş (€) ve sözleşmenin bittiği sezon (dahil); serbest antrenörde 0 ve null. */
+    salary: bigint("salary", { mode: "number" }).notNull().default(0),
+    contractUntilSeason: integer("contract_until_season"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Bir kulübün en fazla bir antrenörü olur.
+    uniqueIndex("coaches_club").on(t.clubId),
+  ],
+);
 
 export const tactics = pgTable("tactics", {
   clubId: uuid("club_id")
@@ -467,6 +481,44 @@ export const bids = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("bids_lot_idx").on(t.lotId, t.amount)],
+);
+
+/** Yaz döneminin antrenör havuzundaki bir antrenör (teklif kuralları oyuncu havuzuyla aynı). */
+export const coachLots = pgTable(
+  "coach_lots",
+  {
+    id: id(),
+    auctionId: uuid("auction_id")
+      .notNull()
+      .references(() => auctions.id, { onDelete: "cascade" }),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => coaches.id, { onDelete: "cascade" }),
+    basePrice: bigint("base_price", { mode: "number" }).notNull(),
+    salary: bigint("salary", { mode: "number" }).notNull(),
+    contractSeasons: integer("contract_seasons").notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<Lot["status"]>().notNull().default("open"),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("coach_lots_auction_coach").on(t.auctionId, t.coachId)],
+);
+
+export const coachBids = pgTable(
+  "coach_bids",
+  {
+    id: id(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => coachLots.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("coach_bids_lot_idx").on(t.lotId, t.amount)],
 );
 
 export const budgetTransactions = pgTable(

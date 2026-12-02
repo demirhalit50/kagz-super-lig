@@ -4,7 +4,7 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 ## Proje özeti
 
-**KAGZ Süper Lig**, tarayıcıdan ve telefondan oynanan kapalı bir arkadaş futbol menajerlik ligi (12 kişiyle başlar, 20–25'e çıkabilir). Her kullanıcı bir kulüp yönetir: kadro, taktik, açık artırmayla transfer, PAF (genç) takım, teknik direktör, stadyum. Maçlar sunucuda belirli saatlerde (haftada 2–3 maç günü) kendi yazdığımız olay tabanlı, olasılıklı ve deterministik bir motorla simüle edilir. Kullanıcı canlı oynamaz; maçtan önce taktiğini kaydeder.
+**KAGZ Süper Lig**, tarayıcıdan ve telefondan oynanan kapalı bir arkadaş futbol menajerlik ligi (12 kişiyle başlar, 20–25'e çıkabilir). Her kullanıcı bir kulüp yönetir: kadro, taktik, açık artırmayla transfer, PAF (genç) takım, antrenör, stadyum. Maçlar sunucuda belirli saatlerde (haftada 2–3 maç günü) kendi yazdığımız olay tabanlı, olasılıklı ve deterministik bir motorla simüle edilir. Kullanıcı canlı oynamaz; maçtan önce taktiğini kaydeder.
 
 - **Arayüz dili Türkçe**, kod (değişken, fonksiyon, dosya adları) **İngilizce**. Kod yorumları ve belgeler Türkçe olabilir.
 - Oyun kuralları ve sayıları için **tek kaynak** [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md).

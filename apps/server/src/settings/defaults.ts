@@ -566,6 +566,63 @@ export const SETTINGS = {
     description:
       "Potansiyel aralığı: en kötü hocanın (oyuncu tanıma 1) ve hocasız kulübün yarı genişliği",
   },
+  // --- Antrenör (GAME_DESIGN › Antrenör). Havuz büyüklüğü, sözleşme süresi ve kovma tazminatı
+  // GAME_DESIGN'dan; üretim aralıkları, maaş ve taban fiyat web mock'unun ölçeği.
+  "coach.poolExtra": {
+    schema: z.number().int().min(0).max(20),
+    default: 4,
+    description: "Yaz dönemi antrenör havuzu: kullanıcısı olan kulüp sayısı + bu kadar antrenör",
+  },
+  // TODO(design): üretim aralıkları GAME_DESIGN'da yok ("2 güçlü, 1 zayıf yön"); mock'taki değerler.
+  "coach.generator": {
+    schema: z.object({
+      strongMin: z.number().int().min(1).max(20),
+      strongMax: z.number().int().min(1).max(20),
+      otherMin: z.number().int().min(1).max(20),
+      otherMax: z.number().int().min(1).max(20),
+      weakMin: z.number().int().min(1).max(20),
+      weakMax: z.number().int().min(1).max(20),
+      ageMin: z.number().int().min(25).max(80),
+      ageMax: z.number().int().min(25).max(80),
+    }),
+    default: {
+      strongMin: 14,
+      strongMax: 19,
+      otherMin: 8,
+      otherMax: 13,
+      weakMin: 2,
+      weakMax: 6,
+      ageMin: 35,
+      ageMax: 66,
+    },
+    description:
+      "Üretilen antrenör: 2 güçlü yön, 1 zayıf yön ve diğer 3 özelliğin aralıkları (1–20); yaş aralığı",
+  },
+  // TODO(design): antrenör maaşı ve taban fiyat formülü GAME_DESIGN'da yok; mock'taki ölçek.
+  "coach.salary": {
+    schema: z.object({
+      base: z.number().min(1),
+      growth: z.number().min(1).max(2),
+      pivot: z.number().min(1).max(20),
+    }),
+    default: { base: 180_000, growth: 1.15, pivot: 10 },
+    description: "Antrenörün sezonluk maaşı (€): base × growth^(özellik ortalaması − pivot)",
+  },
+  "coach.basePriceMultiple": {
+    schema: z.number().min(0).max(20),
+    default: 2.5,
+    description: "Antrenörün havuzdaki taban fiyatı: sezonluk maaşının bu katı",
+  },
+  "coach.contractSeasons": {
+    schema: z.object({ min: z.number().int().min(1).max(3), max: z.number().int().min(1).max(3) }),
+    default: { min: 1, max: 3 },
+    description: "Antrenör sözleşmesi: havuza çıkarken bu aralıkta rastgele sezon sayısı",
+  },
+  "coach.fireCompensationRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Antrenörü erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

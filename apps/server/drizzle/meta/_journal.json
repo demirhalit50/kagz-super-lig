@@ -148,6 +148,13 @@
       "when": 1796203433963,
       "tag": "0020_auction_lot_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796207109421,
+      "tag": "0021_coach_pool",
+      "breakpoints": true
     }
   ]
 }

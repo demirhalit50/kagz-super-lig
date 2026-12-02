@@ -14,6 +14,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { getSetting } from "../settings/service";
+import { expireCoachContracts } from "./coaches";
 import { expireContracts } from "./contracts";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
@@ -69,6 +70,8 @@ export interface SeasonEndSummary {
   contractsExpired: string[];
   /** Bot kulüplerin kendiliğinden yenilediği sözleşme sayısı. */
   contractsRenewedByBots: number;
+  /** Sözleşmesi bitip serbest kalan antrenörler: "Ad Soyad (Kulüp)". */
+  coachContractsExpired: string[];
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -133,6 +136,7 @@ export async function seasonEndInTx(
     replaced: 0,
     contractsExpired: [],
     contractsRenewedByBots: 0,
+    coachContractsExpired: [],
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -217,6 +221,7 @@ export async function seasonEndInTx(
   const contracts = await expireContracts(tx, season, now);
   summary.contractsExpired = contracts.expired;
   summary.contractsRenewedByBots = contracts.renewedByBots;
+  summary.coachContractsExpired = await expireCoachContracts(tx, season);
 
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {
@@ -230,6 +235,9 @@ export async function seasonEndInTx(
       ...(summary.replaced ? { replaced: summary.replaced } : {}),
       ...(contracts.expired.length ? { contractsExpired: contracts.expired } : {}),
       ...(contracts.renewedByBots ? { contractsRenewedByBots: contracts.renewedByBots } : {}),
+      ...(summary.coachContractsExpired.length
+        ? { coachContractsExpired: summary.coachContractsExpired }
+        : {}),
     },
   });
   return summary;
