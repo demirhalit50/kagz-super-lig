@@ -4,6 +4,8 @@
  *
  *   pnpm --filter @kagz/engine tactics [--matches 2000] [--only sertlik] [--strength 1]
  *
+ * `--only` grup ya da durum adının bir parçasıdır (ör. `--only "yerine dön"`).
+ *
  * Her satır bir durumdur: aynı takımlar ve aynı rakipler, bir kez talimatla bir kez talimatsız
  * oynar. "Δ puan" talimatı seçen takımın maç başına puan farkıdır (ev ve deplasman eşit sayıda);
  * 0,10 puan kabaca 3–4 kazanma puanına denk gelir. Ölçüm gürültüsü 2000 maçta yaklaşık ±0,04.
@@ -67,7 +69,8 @@ function shift(
 
 const outfield = (s: { position: string }) => s.position !== "GK";
 const defenders = (s: { x: number; position: string }) => s.position !== "GK" && s.x < 0.3;
-const forwards = (s: { x: number }) => s.x >= 0.6;
+/** En ilerideki hat (forvetler ve ileri kanatlar): 4-4-2'de santrforlar x = 0,56'dadır. */
+const forwards = (s: { x: number }) => s.x >= 0.5;
 /** Rakibin sağ kanadı (bizim sol kanadımızın karşısı). */
 const rightSide = (s: { y: number; position: string }) => s.position !== "GK" && s.y > 0.6;
 const TECHNIQUE: AttributeKey[] = ["passing", "firstTouch", "dribbling"];
@@ -230,6 +233,81 @@ const SCENARIOS: Scenario[] = [
     them: makeStar,
   },
   { group: "yakın markaj", name: "sıradan bir orta sahaya (−)", option: markOrdinary },
+  // --- Ek seçenekler, paket 1 ---
+  { group: "top kaybedince", name: "hemen bas · nötr rakip", option: ins({ onLoss: "press" }) },
+  {
+    group: "top kaybedince",
+    name: "hemen bas · tekniği zayıf rakip (+)",
+    option: ins({ onLoss: "press" }),
+    them: shift(outfield, TECHNIQUE, -3),
+  },
+  {
+    group: "top kaybedince",
+    name: "hemen bas · tekniği iyi rakip (−)",
+    option: ins({ onLoss: "press" }),
+    them: shift(outfield, TECHNIQUE, 3),
+  },
+  { group: "top kaybedince", name: "yerine dön · nötr rakip", option: ins({ onLoss: "regroup" }) },
+  {
+    group: "top kaybedince",
+    name: "yerine dön · hücumcu oynarken hızlı, kontracı rakip (+)",
+    option: ins({ onLoss: "regroup" }),
+    us: ins({ mentality: 5, defensiveLine: 5 }),
+    them: both(ins({ transition: "direct" }), shift(forwards, ["pace"], 3)),
+  },
+  {
+    group: "top kaybedince",
+    name: "yerine dön · sabırlı, kısa pas oynayan rakip (−)",
+    option: ins({ onLoss: "regroup" }),
+    them: ins({ transition: "hold", passingStyle: 1, tempo: 2 }),
+  },
+  { group: "son bölge", name: "orta aç · nötr rakip", option: ins({ finalThird: "cross" }) },
+  {
+    group: "son bölge",
+    name: "orta aç · kafası iyi forvetler (+)",
+    option: ins({ finalThird: "cross" }),
+    us: shift(forwards, AERIAL, 4),
+  },
+  {
+    group: "son bölge",
+    name: "orta aç · havada güçlü stoperler (−)",
+    option: ins({ finalThird: "cross" }),
+    them: shift(defenders, AERIAL, 4),
+  },
+  {
+    group: "son bölge",
+    name: "araya pas · nötr rakip",
+    option: ins({ finalThird: "throughBall" }),
+  },
+  {
+    group: "son bölge",
+    name: "araya pas · yüksek hatlı rakip (+)",
+    option: ins({ finalThird: "throughBall" }),
+    them: ins({ defensiveLine: 5 }),
+  },
+  {
+    group: "son bölge",
+    name: "araya pas · derin hatlı rakip (−)",
+    option: ins({ finalThird: "throughBall" }),
+    them: ins({ defensiveLine: 1 }),
+  },
+  {
+    group: "son bölge",
+    name: "ceza sahasına gir · nötr rakip",
+    option: ins({ finalThird: "workIntoBox" }),
+  },
+  {
+    group: "son bölge",
+    name: "ceza sahasına gir · geniş savunan rakip (+)",
+    option: ins({ finalThird: "workIntoBox" }),
+    them: ins({ width: 5 }),
+  },
+  {
+    group: "son bölge",
+    name: "ceza sahasına gir · dar savunan rakip (−)",
+    option: ins({ finalThird: "workIntoBox" }),
+    them: ins({ width: 1 }),
+  },
 ];
 
 interface Totals {
@@ -295,7 +373,8 @@ console.log(
 );
 let group = "";
 for (const scenario of SCENARIOS) {
-  if (values.only && !scenario.group.includes(String(values.only))) continue;
+  const only = String(values.only);
+  if (only && !scenario.group.includes(only) && !scenario.name.includes(only)) continue;
   if (scenario.group !== group) {
     group = scenario.group;
     console.log(`— ${group}`);

@@ -11,13 +11,23 @@ import {
   buildUpLongOdds,
   buildUpLongTarget,
   buildUpOdds,
+  crossOdds,
+  finalThirdForward,
+  finalThirdIntoBox,
+  finalThirdWeights,
   focusLane,
   manBeatenChance,
   manMarkingOdds,
+  onLossCounter,
+  onLossCover,
+  onLossOdds,
   optionsDrain,
   optionsOf,
+  pressBrokenChance,
   sideOdds,
   sideWeight,
+  throughChance,
+  throughOdds,
   tightDrain,
   tightGap,
   tightReceive,
@@ -29,6 +39,8 @@ import {
   trapBeatenChance,
   trapCatchChance,
   trapQuality,
+  workChance,
+  workOdds,
 } from "./options";
 import { simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
@@ -81,10 +93,23 @@ describe("ayrıntılı talimatlar: kurallar", () => {
       expect(aggressionFoul("normal", s)).toBe(1);
       expect(aggressionCard("normal", s)).toBe(1);
       expect(optionsDrain(NO_OPTIONS, s)).toBe(1);
+      // Paket 1.
+      expect(onLossCounter("balanced", s)).toBe(1);
+      expect(onLossCover("balanced", s)).toBe(1);
+      expect(onLossOdds("balanced", { skill: 3, forward: true }, s)).toBe(1);
+      expect(pressBrokenChance("balanced", s)).toBe(0);
+      expect(crossOdds("mixed", 5, s)).toBe(1);
+      expect(throughOdds("mixed", 5, s)).toBe(1);
+      expect(throughChance("mixed", 5, s)).toBe(0);
+      expect(workOdds("mixed", 1, s)).toBe(1);
+      expect(workChance("mixed", s)).toBe(0);
     }
     expect(sideWeight("mixed", 0)).toBe(1);
     expect(buildUpLongBall("mixed", 0)).toBe(1);
     expect(focusLane("mixed")).toBeNull();
+    expect(finalThirdWeights("mixed", 4, false)).toEqual({ cross: 1, shot: 1 });
+    expect(finalThirdForward("mixed", 3)).toBe(0);
+    expect(finalThirdIntoBox("mixed")).toBe(0);
   });
 
   it("taktik gücü 0 iken güce bağlı etkiler kapanır", () => {
@@ -99,6 +124,78 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     expect(aggressionFoul("hard", 0)).toBe(1);
     expect(optionsDrain({ ...NO_OPTIONS, marking: "man", transition: "hold" }, 0)).toBe(1);
     expect([tightReceive(0), tightSuccess(0), tightDrain(0), tightVacate(0)]).toEqual([1, 1, 1, 1]);
+    // Paket 1.
+    expect(onLossCounter("regroup", 0)).toBe(1);
+    expect(onLossCover("regroup", 0)).toBe(1);
+    expect(onLossOdds("press", { skill: 4, forward: true }, 0)).toBe(1);
+    expect(onLossOdds("regroup", { skill: 4, forward: false }, 0)).toBe(1);
+    expect(pressBrokenChance("press", 0)).toBe(0);
+    expect(optionsDrain({ ...NO_OPTIONS, onLoss: "press" }, 0)).toBe(1);
+    expect(crossOdds("cross", 5, 0)).toBe(1);
+    expect(throughOdds("throughBall", 5, 0)).toBe(1);
+    expect(throughChance("throughBall", 5, 0)).toBe(0);
+    expect(workOdds("workIntoBox", 1, 0)).toBe(1);
+    expect(workChance("workIntoBox", 0)).toBe(0);
+  });
+
+  it("top kaybedince: hemen bas tekniği zayıf oyuncuyu ezer, iyi olan presten çıkar; yorar", () => {
+    const press = (skill: number) => onLossOdds("press", { skill, forward: true }, 1);
+    expect(press(6)).toBeLessThan(press(10));
+    expect(press(10)).toBeLessThan(1);
+    expect(press(16)).toBeGreaterThan(1);
+    // Baskı altındaki oyuncu için pasın yönü fark etmez.
+    expect(onLossOdds("press", { skill: 8, forward: false }, 1)).toBe(press(8));
+    expect(pressBrokenChance("press", 1)).toBeGreaterThan(0);
+    expect(pressBrokenChance("regroup", 1)).toBe(0);
+    expect(optionsDrain({ ...NO_OPTIONS, onLoss: "press" }, 1)).toBeGreaterThan(1);
+    expect(optionsDrain({ ...NO_OPTIONS, onLoss: "regroup" }, 1)).toBe(1);
+  });
+
+  it("top kaybedince: yerine dönen takıma kontra zorlaşır, ileri oynamak zorlaşır; rakip topa rahat sahip olur", () => {
+    expect(onLossCounter("regroup", 1)).toBeLessThan(1);
+    expect(onLossCounter("press", 1)).toBe(1);
+    expect(onLossCover("regroup", 1)).toBeLessThan(1);
+    expect(onLossCover("press", 1)).toBe(1);
+    expect(onLossOdds("regroup", { skill: 10, forward: true }, 1)).toBeLessThan(1);
+    expect(onLossOdds("regroup", { skill: 10, forward: false }, 1)).toBeGreaterThan(1);
+    // Yerine dönen takım baskı yapmaz: rakibin tekniği fark etmez.
+    expect(onLossOdds("regroup", { skill: 3, forward: false }, 1)).toBe(
+      onLossOdds("regroup", { skill: 18, forward: false }, 1),
+    );
+  });
+
+  it("son bölge: orta aç hava gücüne dayanır; yalnızca son üçte birde ortayı çoğaltır", () => {
+    expect(finalThirdWeights("cross", 2, false)).toEqual({ cross: 1, shot: 1 });
+    expect(finalThirdWeights("cross", 3, false).cross).toBeGreaterThan(1);
+    expect(finalThirdWeights("cross", 4, false).cross).toBeGreaterThan(1);
+    expect(crossOdds("cross", 3, 1)).toBeGreaterThan(1);
+    expect(crossOdds("cross", 0, 1)).toBeLessThan(1);
+    expect(crossOdds("cross", -3, 1)).toBeLessThan(crossOdds("cross", 0, 1));
+  });
+
+  it("son bölge: araya pas yüksek hatta tutar ve forveti boşa çıkarır, derin blokta kaybolur", () => {
+    expect(finalThirdForward("throughBall", 3)).toBeGreaterThan(0);
+    expect(finalThirdForward("throughBall", 2)).toBe(0);
+    expect(throughOdds("throughBall", 5, 1)).toBeGreaterThan(1);
+    expect(throughOdds("throughBall", 3, 1)).toBeLessThan(1);
+    expect(throughOdds("throughBall", 1, 1)).toBeLessThan(throughOdds("throughBall", 3, 1));
+    expect(throughChance("throughBall", 5, 1)).toBeGreaterThan(throughChance("throughBall", 3, 1));
+    expect(throughChance("throughBall", 1, 1)).toBeLessThan(throughChance("throughBall", 3, 1));
+    expect(throughChance("throughBall", 1, 1)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("son bölge: ceza sahasına giren takım uzaktan şut ve ortayı azaltır; geniş savunmada işler, darda tıkanır", () => {
+    const outside = finalThirdWeights("workIntoBox", 3, false);
+    expect(outside.shot).toBeLessThan(1);
+    expect(outside.cross).toBeLessThan(1);
+    // Ceza sahasının içinde şut kısılmaz.
+    expect(finalThirdWeights("workIntoBox", 4, true).shot).toBe(1);
+    expect(finalThirdIntoBox("workIntoBox")).toBeGreaterThan(0);
+    expect(finalThirdForward("workIntoBox", 3)).toBeGreaterThan(0);
+    expect(workOdds("workIntoBox", 5, 1)).toBeGreaterThan(1);
+    expect(workOdds("workIntoBox", 3, 1)).toBeLessThan(1);
+    expect(workOdds("workIntoBox", 1, 1)).toBeLessThan(workOdds("workIntoBox", 3, 1));
+    expect(workChance("workIntoBox", 1)).toBeGreaterThan(0);
   });
 
   it("top kazanınca: hemen ileri kontrayı artırır ama aceleyle oynar; topu tut tersini yapar", () => {
@@ -290,6 +387,47 @@ describe("ayrıntılı talimatlar: maçta", () => {
     const base = end(A);
     expect(end(withIns(A, { marking: "man" }))).toBeLessThan(base);
     expect(end(withIns(A, { transition: "hold" }))).toBeGreaterThan(base);
+    expect(end(withIns(A, { onLoss: "press" }))).toBeLessThan(base);
+  });
+
+  it("son bölge: orta açan takım daha çok, ceza sahasına giren daha az orta yapar ve uzaktan şut çeker", () => {
+    const n = 40;
+    const crosses = (rs: MatchResult[]) =>
+      count(rs, (e) => e.side === "home" && e.type === "cross") / n;
+    // Ev sahibinin kanat bölgelerinden (ceza sahası dışı) şutları; çıktı bölgesi 5 merkezdir.
+    const longShots = (rs: MatchResult[]) =>
+      count(rs, (e) => e.side === "home" && e.type === "shot" && e.zone !== 5) / n;
+    const mixed = play(A, B, "son-bolge", n);
+    const cross = play(withIns(A, { finalThird: "cross" }), B, "son-bolge", n);
+    const work = play(withIns(A, { finalThird: "workIntoBox" }), B, "son-bolge", n);
+    expect(crosses(cross)).toBeGreaterThan(crosses(mixed) * 1.12);
+    expect(crosses(work)).toBeLessThan(crosses(mixed) * 0.92);
+    expect(longShots(work)).toBeLessThan(longShots(mixed) * 0.92);
+  });
+
+  it("top kaybedince: hemen basan takım tekniği zayıf rakipten daha çok top kapar", () => {
+    const n = 50;
+    // Rakibin (deplasman) topla yaptığı her şeyi zorlaştırmak için tekniği düşürülür.
+    const weak: EngineTeam = {
+      ...B,
+      players: B.players.map((p) => ({
+        ...p,
+        attributes: {
+          ...p.attributes,
+          technical: {
+            ...p.attributes.technical,
+            passing: Math.max(1, p.attributes.technical.passing - 4),
+            firstTouch: Math.max(1, p.attributes.technical.firstTouch - 4),
+            dribbling: Math.max(1, p.attributes.technical.dribbling - 4),
+          },
+        },
+      })),
+    };
+    const regains = (rs: MatchResult[]) =>
+      count(rs, (e) => e.side === "home" && (e.type === "tackle" || e.type === "interception")) / n;
+    const base = regains(play(A, weak, "bas", n));
+    const press = regains(play(withIns(A, { onLoss: "press" }), weak, "bas", n));
+    expect(press).toBeGreaterThan(base * 1.02);
   });
 
   it("yakın markaj: hedef topla daha az buluşur; sahada olmayan oyuncu seçilirse etkisizdir", () => {
@@ -326,14 +464,20 @@ describe("ayrıntılı talimatlar: maçta", () => {
 
   it("taktik gücü 0 iken güce bağlı talimatlar maçı değiştirmez", () => {
     const zero = { ...OFF, tacticStrength: 0 };
-    const tuned = withIns(A, { transition: "direct", marking: "man", aggression: "hard" });
+    const tuned = withIns(A, {
+      transition: "direct",
+      marking: "man",
+      aggression: "hard",
+      onLoss: "press",
+    });
     const marked: EngineTeam = {
       ...tuned,
       tactic: { ...tuned.tactic, tightMarking: B.tactic.lineup[9]!.playerId },
     };
     for (let i = 0; i < 4; i++) {
       const seed = `opt:sifir:${i}`;
-      expect(outcome(simulateMatch(marked, withIns(B, { offsideTrap: true }), seed, zero))).toEqual(
+      const rival = withIns(B, { offsideTrap: true, onLoss: "regroup" });
+      expect(outcome(simulateMatch(marked, rival, seed, zero))).toEqual(
         outcome(simulateMatch(A, B, seed, zero)),
       );
     }

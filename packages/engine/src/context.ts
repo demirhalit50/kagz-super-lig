@@ -69,6 +69,13 @@ export interface MatchContext {
   regainWindow: number;
   /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
   inTransition: boolean;
+  /**
+   * Açık oyunda top kaybından sonra, topu kaybeden takımın "top kaybedince" talimatının geçerli
+   * olduğu kalan rakip aksiyon sayısı (duran topta ve kaleci topu tutunca 0).
+   */
+  lossWindow: number;
+  /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
+  afterLoss: boolean;
   score: Score;
   stats: MatchStats;
   possessionTime: Record<Side, number>;
@@ -111,6 +118,8 @@ export function createContext(
     onCounter: false,
     regainWindow: 0,
     inTransition: false,
+    lossWindow: 0,
+    afterLoss: false,
     score: { home: 0, away: 0 },
     stats: {
       possession: { home: 0, away: 0 },

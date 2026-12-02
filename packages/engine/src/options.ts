@@ -18,6 +18,16 @@ import type { Band, Lane } from "./zones";
  * | Kısa kurulum   | pres yapmayan rakibe karşı rahat çıkış           | yoğun preste geride top kaybı               |
  * | Uzun kurulum   | presi atlar, kafası iyi forvet                   | hava topu kaybı                             |
  * | Sert / dikkatli| sert: daha çok top kazanma                       | sert: faul, kart, penaltı                   |
+ *
+ * Ek seçenekler, paket 1 (GAME_DESIGN › Ek taktik seçenekleri):
+ *
+ * | Seçenek          | Güçlü olduğu durum                             | Bedeli                                        |
+ * | ---------------- | ---------------------------------------------- | --------------------------------------------- |
+ * | Hemen bas        | tekniği zayıf rakip topu hemen geri verir      | kondisyon erir; pres kırılırsa kontra yenir   |
+ * | Yerine dön       | kontra oynayan rakip                           | rakip baskısız, rahatça oyun kurar            |
+ * | Orta aç          | ceza sahasında hava hakimiyeti                 | uzun stopere çarpar, beklenen orta            |
+ * | Araya pas        | yüksek hat                                     | riskli pas; derin blokta kaybolur             |
+ * | Ceza sahasına gir| geniş savunan rakip; pozisyon kalitesi artar   | az şut; dar savunmada top kaybı               |
  */
 
 const O = MODEL.options;
@@ -31,7 +41,6 @@ export const NO_OPTIONS: TacticOptions = {
   attackSide: "mixed",
   buildUp: "mixed",
   aggression: "normal",
-  // Ek seçenekler, paket 1: motordaki etkileri ayrı görevde (ROADMAP › Faz 3); şimdilik etkisiz.
   onLoss: "balanced",
   finalThird: "mixed",
 };
@@ -228,12 +237,127 @@ export function aggressionCard(option: TacticOptions["aggression"], s: number): 
 
 // --- Kondisyon ---
 
-/** Seçeneklerin saha oyuncularının kondisyon kaybına etkisi (adam adama yorar, topu tutmak dinlendirir). */
+/**
+ * Seçeneklerin saha oyuncularının kondisyon kaybına etkisi (adam adama ve hemen basmak yorar, topu
+ * tutmak dinlendirir).
+ */
 export function optionsDrain(options: TacticOptions, s: number): number {
   return (
     (options.marking === "man" ? 1 + k(O.manDrain, s) : 1) *
-    (options.transition === "hold" ? 1 - k(O.holdRest, s) : 1)
+    (options.transition === "hold" ? 1 - k(O.holdRest, s) : 1) *
+    (options.onLoss === "press" ? 1 + k(O.pressDrain, s) : 1)
   );
+}
+
+// --- Top kaybedince (paket 1) ---
+
+/** Topu kaybeden takımın talimatına göre rakibin kontraya çıkma oranının çarpanı. */
+export function onLossCounter(option: TacticOptions["onLoss"], s: number): number {
+  return option === "regroup" ? scale(-1, k(O.regroupCounter, s)) : 1;
+}
+
+/** Yerine dönen takıma karşı çıkılan kontrada pas ve uzun topun oran çarpanı (savunma yerindedir). */
+export function onLossCover(option: TacticOptions["onLoss"], s: number): number {
+  return option === "regroup" ? scale(-1, k(O.regroupCover, s)) : 1;
+}
+
+/**
+ * Top kaybından hemen sonraki pencerede, topu kazanan takım lehine oran çarpanı (pas, çalım, top
+ * kontrolü). `option` topu KAYBEDEN takımın talimatıdır.
+ * - Hemen bas: baskı altındaki oyuncunun tekniğine (`skill`, 1–20) göre; zayıfsa topu geri verir.
+ * - Yerine dön: savunma yerleşir, ileri oynamak (`forward`: ileri pas, çalım) zorlaşır; ama topa
+ *   baskı yoktur, rakip yan ve geri paslarla rahatça topa sahip olur.
+ */
+export function onLossOdds(
+  option: TacticOptions["onLoss"],
+  play: { skill: number; forward: boolean },
+  s: number,
+): number {
+  if (option === "press") {
+    return scale(play.skill - MODEL.pivot.outfield - O.pressEdge, k(O.pressSkill, s));
+  }
+  if (option === "regroup") {
+    return play.forward ? scale(-1, k(O.regroupBlock, s)) : scale(1, k(O.regroupEase, s));
+  }
+  return 1;
+}
+
+/** Hemen basan takımın presi kırılınca (ileri pas ya da çalım) rakibin kontraya dönme olasılığı. */
+export function pressBrokenChance(option: TacticOptions["onLoss"], s: number): number {
+  return option === "press" ? Math.min(1, k(O.pressBroken, s)) : 0;
+}
+
+// --- Son bölge (paket 1) ---
+
+/** Son üçte birde (bant 3–4) orta ve ceza sahası dışından şut ağırlığı çarpanları. */
+export function finalThirdWeights(
+  option: TacticOptions["finalThird"],
+  band: Band,
+  inBox: boolean,
+): { cross: number; shot: number } {
+  if (band < 3) return { cross: 1, shot: 1 };
+  if (option === "cross") return { cross: O.crossMore, shot: 1 };
+  if (option === "workIntoBox") return { cross: O.workCross, shot: inBox ? 1 : O.workShot };
+  return { cross: 1, shot: 1 };
+}
+
+/** Hücum bandından (bant 3) ileri pas payına eklenen miktar. */
+export function finalThirdForward(option: TacticOptions["finalThird"], band: Band): number {
+  if (band !== 3) return 0;
+  return option === "throughBall" ? O.throughForward : option === "workIntoBox" ? O.workForward : 0;
+}
+
+/** Son banttan (bant 4) pasın ceza sahasına gitme olasılığına eklenen miktar. */
+export const finalThirdIntoBox = (option: TacticOptions["finalThird"]): number =>
+  option === "workIntoBox" ? O.workBox : 0;
+
+/**
+ * Orta aç: ortanın hücum eden lehine oran çarpanı. Hava topuna dayanır (`aerialEdge`: ceza
+ * sahasında hücumcuların kafa gücü − savunmacılarınki) ve beklenir.
+ */
+export function crossOdds(
+  option: TacticOptions["finalThird"],
+  aerialEdge: number,
+  s: number,
+): number {
+  if (option !== "cross") return 1;
+  return scale(aerialEdge, k(O.crossAerial, s)) * scale(-1, k(O.crossPredictable, s));
+}
+
+/** Araya pas: hücum bandından son banda atılan pasın oran çarpanı (rakip hattına göre). */
+export function throughOdds(
+  option: TacticOptions["finalThird"],
+  defensiveLine: number,
+  s: number,
+): number {
+  if (option !== "throughBall") return 1;
+  return scale(defensiveLine - 3, k(O.throughLine, s)) * scale(-1, k(O.throughRisk, s));
+}
+
+/** Araya pas tutunca forvetin savunmanın arkasında kalma olasılığı: yüksek hatta artar. */
+export function throughChance(
+  option: TacticOptions["finalThird"],
+  defensiveLine: number,
+  s: number,
+): number {
+  if (option !== "throughBall") return 0;
+  const line = Math.max(0, 1 + O.throughChanceLine * (defensiveLine - 3));
+  return Math.min(1, k(O.throughChance, s) * line);
+}
+
+/** Ceza sahasına gir: ceza sahasına pasın oran çarpanı (rakibin savunma genişliğine göre). */
+export function workOdds(
+  option: TacticOptions["finalThird"],
+  defensiveWidth: number,
+  s: number,
+): number {
+  if (option !== "workIntoBox") return 1;
+  return scale(defensiveWidth - 3, k(O.workWidth, s)) * scale(-1, k(O.workCrowd, s));
+}
+
+/** Ceza sahasına pasla giren oyuncunun pozisyon kalitesinin artma olasılığı. */
+export function workChance(option: TacticOptions["finalThird"], s: number): number {
+  return option === "workIntoBox" ? Math.min(1, k(O.workQuality, s)) : 0;
 }
 
 // --- Yakın markaj ---
