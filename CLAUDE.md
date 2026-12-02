@@ -20,6 +20,8 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
 
+ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunucu)` Halit'e atanmış bir sunucu işidir (bkz. **Klasör sahipliği › Halit'e atanan sunucu işleri**).
+
 ## Senkronizasyon (KATI KURAL — her iki taraf için otomatik)
 
 İki kişi (ve iki ayrı Claude) aynı repoda paralel çalışır. Aşağıdaki adımlar **sorulmadan, her seferinde** uygulanır; atlanması kural ihlalidir.
@@ -89,12 +91,22 @@ Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından bel
 | Klasör            | Sahibi             | Not                                                                                                                                          |
 | ----------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`        | Halit (frontend)   |                                                                                                                                              |
-| `apps/server`     | Hamıbıra (backend) |                                                                                                                                              |
+| `apps/server`     | Hamıbıra (backend) | İstisna: Halit'e atanan sunucu işleri (aşağıda)                                                                                              |
 | `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                                           |
 | `packages/shared` | Ortak              | Onay beklenmez: PR başlığında `[shared]`, diğer taraf etiketlenir ve reviewer eklenir. Geriye uyumsuz değişiklik ROADMAP Notlar'a da yazılır |
 | `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                                          |
 
-Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (iki Claude aynı dosyaları değiştirip çakışmasın diye); ROADMAP Notlar'a `@B:` / `@F:` ile yazılır ve kullanıcıya söylenir.
+Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (iki Claude aynı dosyaları değiştirip çakışmasın diye; tek istisna aşağıda); ROADMAP Notlar'a `@B:` / `@F:` ile yazılır ve kullanıcıya söylenir.
+
+### Halit'e atanan sunucu işleri (Hamıbıra kararı, 2026-12-02)
+
+ROADMAP'te `[F] (sunucu)` ile işaretli işler `apps/server`'da olsa da Halit'indir: haftanın golü, kulüp müzesi, iddia (maç öncesi ve canlı) ile jeton, kara market (kozmetik ve trol). Diğer sunucu işleri ve motor Hamıbıra'da kalır.
+
+- **Kod yeri:** iş kuralları `apps/server/src/social/`, uçlar `apps/server/src/routes/` altında özelliğe göre ayrı dosyalarda (`goal-of-week.ts`, `museum.ts`, `betting.ts`, `market.ts` gibi), tablolar `apps/server/src/db/schema-social.ts`'de. Testler mevcut desenle (`*.test.ts`, `*.int.test.ts`).
+- **Ortak dosyalara yalnızca bağlama satırı eklenir:** `app.ts` (rota kaydı); `db/client.ts` ve `drizzle.config.ts` (sosyal şemanın eklenmesi, bir kez); `settings/defaults.ts` (kendi önekiyle: `goalOfWeek.*`, `betting.*`, `market.*` …); `jobs/matchday.ts` (maç ya da hafta bitince `social/`'daki bir fonksiyonu çağıran tek satır). Bu dosyalara dokunan PR'da Hamıbıra etiketlenir.
+- **Hamıbıra'nın diğer kodu ve motor değiştirilmez;** dışa açık fonksiyonları çağrılabilir. Değişiklik gerekiyorsa ROADMAP Notlar'a `@B:` yazılır.
+- **Migration'lar sıralı numaralıdır:** birleştirmeden önce rebase edilir; bu arada `origin/main`'e yeni migration girdiyse kendi migration'ı silinip `pnpm --filter @kagz/server db:generate` ile yeniden üretilir.
+- Sunucu kuralları aynen geçerlidir: gövde Zod ile doğrulanır, yanıt shared şemasıyla `parse` edilir, gizli değerler sızmaz, admin işlemleri `audit_log`'a yazılır, denge sayıları `settings`'ten okunur.
 
 ## Kod stili
 
