@@ -179,7 +179,8 @@ describe("canlı maç ekranı", () => {
         },
       }),
     });
-    expect(screen.getByText(/Rakip 2x istiyor \(20 sn\)/)).toBeInTheDocument();
+    // Makine yüklüyken geri sayım ekrana gelmeden 19'a düşebilir.
+    expect(screen.getByText(/Rakip 2x istiyor \((19|20) sn\)/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Kabul" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reddet" })).toBeInTheDocument();
     unmount();
