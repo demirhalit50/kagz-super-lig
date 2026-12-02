@@ -1,21 +1,21 @@
 /**
- * Mock spiker ayarları. Kullanım rakamları SAHTE. Anahtar durumu: Claude tanımlı, GPT değil
- * (409 `provider_key_missing` yolunu denemek için).
+ * Mock spiker ayarları. Kullanım rakamları SAHTE. Sunucu gibi: tek sağlayıcı OpenRouter (anahtarı
+ * tanımlı); Claude ve GPT seçilip açılırsa 409 `provider_key_missing`. Model adları OpenRouter kimliği.
  */
 import type { CommentatorSettings, CommentatorState } from "@kagz/shared";
 
 const DEFAULTS: CommentatorSettings = {
   enabled: true,
-  provider: "claude",
-  routineModel: "claude-haiku-5-5",
-  featuredModel: "claude-sonnet-5-5",
+  provider: "openrouter",
+  routineModel: "anthropic/claude-haiku-5.5",
+  featuredModel: "anthropic/claude-sonnet-5.5",
   persona: {
     name: "Spiker Rıza",
     style:
       "Trol, esprili ama kırıcı olmayan bir futbol spikeri. Kısa cümleler, abartılı benzetmeler.",
   },
   monthlyBudgetUsd: 20,
-  features: { matchCommentary: true, news: true, discord: true },
+  features: { matchCommentary: true, news: true },
 };
 
 let settings: CommentatorSettings = structuredClone(DEFAULTS);
@@ -34,7 +34,7 @@ export function commentatorState(now = Date.now()): CommentatorState {
       lastRunAt: new Date(now - 20 * 3_600_000).toISOString(),
       lastError: null,
     },
-    keys: { claude: true, gpt: false },
+    keys: { openrouter: true },
   };
 }
 

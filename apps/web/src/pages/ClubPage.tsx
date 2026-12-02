@@ -365,7 +365,7 @@ function FinanceLink({ clubId }: { clubId: string }) {
   );
 }
 
-/** Kendi kulübünde teknik direktöre kısa yol. */
+/** Kendi kulübünde antrenöre kısa yol. */
 function CoachLink({ clubId }: { clubId: string }) {
   const coach = useClubCoach(clubId);
   const c = coach.data?.coach;
@@ -376,7 +376,7 @@ function CoachLink({ clubId }: { clubId: string }) {
     >
       <ClipboardList className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">
-        Teknik direktör
+        Antrenör
         {coach.data && <span className="ml-2 font-semibold">{c ? c.lastName : "Yok"}</span>}
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden />

@@ -35,7 +35,7 @@ beforeEach(async () => {
 const ownId = mockUser.clubId!;
 const freeLot = async () => (await api.getCoachAuction()).lots.find((l) => l.highestBid === null)!;
 
-describe("teknik direktör uçları (mock)", () => {
+describe("antrenör uçları (mock)", () => {
   it("hocalar herkese açık; 2 güçlü 1 zayıf yön; maaş ve sözleşme yok", async () => {
     const list = await api.listCoaches();
     expect(list.length).toBeGreaterThan(1);
@@ -119,7 +119,7 @@ function renderPage() {
   );
 }
 
-describe("teknik direktör ekranı", () => {
+describe("antrenör ekranı", () => {
   it("hoca, havuz ve lig geneli görünür; kovma onay ister", async () => {
     const own = await api.getClubCoach({ params: { clubId: ownId } });
     const coach = own.coach!;

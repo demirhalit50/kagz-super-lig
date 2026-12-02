@@ -88,6 +88,13 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
         Seviye arttıkça getiri azalır, bakım maliyeti artar. Ev sahibi avantajı stadyumdan
         bağımsızdır.
       </p>
+      <p className="text-xs text-muted">
+        Altyapı seviyesi sezonda kaç genç geleceğini belirler; gençlerin kalitesi{" "}
+        <Link to="/scout" className="text-foreground underline">
+          yetenek avcına
+        </Link>{" "}
+        bağlı.
+      </p>
     </>
   );
 }
@@ -108,16 +115,14 @@ function Pips({ level, building }: { level: number; building: number | null }) {
   );
 }
 
-/** Seviyenin ana etkisi (stadyumda kapasite, altyapıda genç sayısı ve potansiyel). */
+/**
+ * Seviyenin ana etkisi: stadyumda kapasite, altyapıda sezonluk genç sayısı. Gençlerin kalitesi
+ * (potansiyel, harika çocuk şansı) seviyeye değil yetenek avcısına bağlı (sunucu öyle hesaplar).
+ */
 function Effect({ l }: { l: FacilityLevel }) {
   if (l.capacity !== null) return <>{number(l.capacity)} koltuk</>;
   if (l.youth) {
-    return (
-      <>
-        {l.youth.perSeason} genç/sezon · ort. PO {l.youth.averagePotential} · 85+ %
-        {l.youth.wonderkidPercent}
-      </>
-    );
+    return <>{l.youth.perSeason} genç/sezon</>;
   }
   return null;
 }
@@ -288,7 +293,7 @@ function LevelTable({ facility }: { facility: Facility }) {
         <thead className="text-muted">
           <tr>
             <th className="py-1 text-left font-normal">Sv.</th>
-            <th className="py-1 text-right font-normal">{stadium ? "Kapasite" : "Genç / PO"}</th>
+            <th className="py-1 text-right font-normal">{stadium ? "Kapasite" : "Genç / sezon"}</th>
             <th className="py-1 text-right font-normal">Bedel</th>
             <th className="py-1 text-right font-normal">Bakım</th>
           </tr>
@@ -301,11 +306,7 @@ function LevelTable({ facility }: { facility: Facility }) {
             >
               <td className="py-1.5">{l.level}</td>
               <td className="py-1.5 text-right">
-                {l.capacity !== null
-                  ? number(l.capacity)
-                  : l.youth
-                    ? `${l.youth.perSeason} / ${l.youth.averagePotential}`
-                    : "–"}
+                {l.capacity !== null ? number(l.capacity) : l.youth ? l.youth.perSeason : "–"}
               </td>
               <td className="py-1.5 text-right">
                 {l.upgradeCost ? formatMoney(l.upgradeCost) : "–"}

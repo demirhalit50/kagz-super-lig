@@ -236,7 +236,7 @@ interface QuickLink {
 /** Menüde olmayan sayfalar. */
 const QUICK_LINKS: QuickLink[] = [
   { to: "/training", label: "Antrenman", icon: <Dumbbell />, clubOnly: true },
-  { to: "/coach", label: "Teknik direktör", icon: <UserRound />, clubOnly: true, feature: "coach" },
+  { to: "/coach", label: "Antrenör", icon: <UserRound />, clubOnly: true, feature: "coach" },
   { to: "/youth", label: "PAF takım", icon: <Sprout />, clubOnly: true, feature: "youth" },
   { to: "/scout", label: "Yetenek avcısı", icon: <Telescope />, clubOnly: true, feature: "scout" },
   {

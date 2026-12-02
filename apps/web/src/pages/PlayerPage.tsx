@@ -91,8 +91,7 @@ export function PlayerPage() {
         <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
       </dl>
       <p className="-mt-2 text-xs text-muted">
-        Potansiyel kesin değil, tahmini bir aralık. Teknik direktörün oyuncu tanıması arttıkça
-        daralır.
+        Potansiyel kesin değil, tahmini bir aralık. Antrenörün oyuncu tanıması arttıkça daralır.
       </p>
 
       <Card>

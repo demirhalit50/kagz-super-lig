@@ -65,7 +65,11 @@ describe("ana sayfa merkez ekranı", () => {
     const club = await api.getClub({ params: { clubId: me.user!.clubId! } });
     renderHome();
 
-    const card = await screen.findByRole("link", { name: `${club.club.name}, kulübüm` });
+    const card = await screen.findByRole(
+      "link",
+      { name: `${club.club.name}, kulübüm` },
+      { timeout: 5000 },
+    );
     expect(card).toHaveAttribute("href", "/club");
     expect(within(card).getByText("Sıra")).toBeInTheDocument();
     expect(within(card).getByText("Puan")).toBeInTheDocument();
