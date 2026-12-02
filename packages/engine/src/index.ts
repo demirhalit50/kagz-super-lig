@@ -50,3 +50,16 @@ export {
   type AgingResult,
   type AgingRules,
 } from "./aging";
+export {
+  DEFAULT_BIG_MOMENT_RULES,
+  bigMomentAgeFactor,
+  bigMomentChance,
+  detectBigMoments,
+  lineupStrength,
+  rollBigMoment,
+  underdogBonus,
+  type BigMoment,
+  type BigMomentKind,
+  type BigMomentMatch,
+  type BigMomentRules,
+} from "./big-moments";

@@ -174,6 +174,76 @@ export const SETTINGS = {
     description:
       "Kadro eksiği için üretilen oyuncunun gücü: lig A takım ortalaması + bu değer (MY)",
   },
+  // GAME_DESIGN › Büyük anlar: ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu).
+  "bigMoments.baseChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.25,
+    description: "Büyük an formülündeki sabit",
+  },
+  "bigMoments.importance": {
+    schema: z.object({
+      title: z.number().min(0).max(1),
+      lateWinner: z.number().min(0).max(1),
+      giantKilling: z.number().min(0).max(1),
+      performance: z.number().min(0).max(1),
+    }),
+    default: { title: 1, lateWinner: 0.7, giantKilling: 0.6, performance: 0.3 },
+    description:
+      "Önem puanları: şampiyonluk golü / kurtarışı, son dakika golü, güçlü rakibe gol, hat-trick ya da maçın oyuncusu",
+  },
+  "bigMoments.lateMinute": {
+    schema: z.number().int().min(45).max(90),
+    default: 85,
+    description: "Kazandıran gol bu dakikadan sonra atıldıysa son dakika golü sayılır",
+  },
+  "bigMoments.starRating": {
+    schema: z.number().min(1).max(10),
+    default: 9,
+    description: "Maçın oyuncusunun büyük an sayılması için en az maç puanı",
+  },
+  "bigMoments.age": {
+    schema: z.object({
+      fullTo: z.number().int().min(15).max(45),
+      halfTo: z.number().int().min(15).max(45),
+      halfFactor: z.number().min(0).max(1),
+    }),
+    // GAME_DESIGN: 18–21 yaş 1,0; 22–23 yaş 0,5; 24 ve üstü 0. TODO(design): 18'den küçükler
+    // (PAF'tan çıkan 16–17 yaşındakiler) tabloda yok; 18–21 gibi sayılıyor.
+    default: { fullTo: 21, halfTo: 23, halfFactor: 0.5 },
+    description: "Yaş çarpanı: şu yaşa kadar tam, şu yaşa kadar yarım (çarpanıyla), sonrası sıfır",
+  },
+  "bigMoments.underdog": {
+    schema: z.object({ max: z.number().min(0).max(2), fullGap: z.number().min(0).max(50) }),
+    // TODO(design): GAME_DESIGN yalnızca üst sınırı (+0,5) veriyor; bonusun tam olduğu fark seçildi.
+    default: { max: 0.5, fullGap: 10 },
+    description:
+      "Zayıf takım bonusu: ilk 11 ortalama MY farkı şu kadar olunca en fazla bonus; arası doğrusal",
+  },
+  "bigMoments.strongerGap": {
+    schema: z.number().min(0).max(50),
+    // TODO(design): "kendinden çok güçlü rakip" eşiği GAME_DESIGN'da yok.
+    default: 5,
+    description: "Rakibin ilk 11 ortalama MY'si en az bu kadar yüksekse çok güçlü rakip sayılır",
+  },
+  "bigMoments.titleSaveMinute": {
+    schema: z.number().int().min(0).max(90),
+    // TODO(design): "şampiyonluğu getiren kurtarış"ın tanımı GAME_DESIGN'da yok.
+    default: 75,
+    description: "Şampiyonluk maçında bu dakikadan sonra, sonucu koruyan kurtarış büyük an sayılır",
+  },
+  "bigMoments.gain": {
+    schema: z.object({
+      min: z.number().int().min(0).max(20),
+      max: z.number().int().min(0).max(20),
+    }),
+    default: { min: 2, max: 5 },
+    description: "Büyük an tutunca potansiyel artışı (iki uç dahil)",
+  },
+  "bigMoments.careerMax": {
+    schema: z.number().int().min(0).max(10),
+    default: 2,
+    description: "Bir oyuncu kariyeri boyunca en fazla kaç büyük an yaşar",
+  },
   // Halit kararı (2026-12-01): seçilen grup ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1.
   "training.focusMultiplier": {
     schema: z.number().min(1).max(2),

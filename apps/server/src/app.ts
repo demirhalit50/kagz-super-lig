@@ -18,6 +18,7 @@ import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
 import { liveRoutes } from "./routes/live";
 import { matchRoutes } from "./routes/matches";
+import { newsRoutes } from "./routes/news";
 import { playerRoutes } from "./routes/players";
 import { totpRoutes } from "./routes/totp";
 
@@ -81,6 +82,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   adminRoutes(app, deps);
   adminCorrectionRoutes(app, deps);
   auditRoutes(app, deps);
+  newsRoutes(app, deps);
 
   return app;
 }

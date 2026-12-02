@@ -18,6 +18,7 @@ import {
   matches,
   playerHistory,
   players,
+  settings,
 } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -59,6 +60,8 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
+    // Büyük anlar kapalı: maçta potansiyeli artan oyuncu, aşağıdaki yeniden hesaplamayı bozmasın.
+    await db.insert(settings).values({ key: "bigMoments.baseChance", value: 0 });
     app = await buildApp({ db, config: testConfig });
     cookieA = await login(app, A.email);
     cookieB = await login(app, B.email);

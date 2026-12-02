@@ -1,3 +1,4 @@
+import type { BigMomentKind } from "@kagz/engine";
 import type {
   AttributeKey,
   Attributes,
@@ -6,6 +7,7 @@ import type {
   MatchLineups,
   MatchRatings,
   MatchStats,
+  NewsKind,
   Position,
   PositionFrame,
   SpeedChange,
@@ -415,15 +417,58 @@ export const facilities = pgTable(
   (t) => [primaryKey({ columns: [t.clubId, t.type] })],
 );
 
-export const news = pgTable("news", {
-  id: id(),
-  kind: text("kind").notNull(),
-  title: text("title").notNull(),
-  body: text("body").notNull(),
-  clubId: uuid("club_id").references(() => clubs.id),
-  playerId: uuid("player_id").references(() => players.id),
-  createdAt: createdAt(),
-});
+/**
+ * Lig haber akışı (shared `NewsItem`). Sistem haberleri (büyük anlar, duyurular) ve ileride yapay
+ * zeka spikerin yazdıkları. Metinler gizli değer içermez (büyük anlarda artış miktarı yazılmaz).
+ */
+export const news = pgTable(
+  "news",
+  {
+    id: id(),
+    kind: text("kind").$type<NewsKind>().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** Yazarın görünen adı (ör. "Lig yönetimi"). */
+    author: text("author").notNull().default("Lig yönetimi"),
+    source: text("source").$type<"ai" | "system">().notNull().default("system"),
+    fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+    /** Haberin ilgili olduğu kulüpler ve oyuncular ("Kulübüm" süzgeci ve bağlantılar için). */
+    clubIds: uuid("club_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    playerIds: uuid("player_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("news_created_idx").on(t.createdAt)],
+);
+
+/**
+ * Büyük anlar (GAME_DESIGN › Büyük anlar): tutan her an bir satırdır. GİZLİ: artış miktarı ve
+ * potansiyel yalnızca sunucuda kalır; herkese açık olan haberdir (`news`).
+ */
+export const bigMoments = pgTable(
+  "big_moments",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+    season: integer("season").notNull(),
+    kind: text("kind").$type<BigMomentKind>().notNull(),
+    importance: real("importance").notNull(),
+    chance: real("chance").notNull(),
+    gain: integer("gain").notNull(),
+    potentialBefore: integer("potential_before").notNull(),
+    potentialAfter: integer("potential_after").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("big_moments_player_idx").on(t.playerId)],
+);
 
 // --- Ayarlar ve denetim ---
 
