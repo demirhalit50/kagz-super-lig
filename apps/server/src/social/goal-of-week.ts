@@ -168,15 +168,13 @@ async function loadWeeks(db: Db): Promise<Week[]> {
       status: fixtures.status,
       homeClubId: fixtures.homeClubId,
       awayClubId: fixtures.awayClubId,
+      competition: fixtures.competition,
     })
     .from(fixtures)
     .orderBy(asc(fixtures.scheduledAt));
   const timeZone = await getSetting(db, "league.timezone");
-  // Kupa sunucuda henüz yok: bütün maçlar lig maçı. Kupa gelince `competition` buradan okunur.
-  return groupWeeks(
-    rows.map((r) => ({ ...r, competition: "league" as const })),
-    timeZone,
-  );
+  // Lig ve kupa maçları aynı haftada sayılır; aday kartında kupa golü "Kupa" etiketiyle görünür.
+  return groupWeeks(rows, timeZone);
 }
 
 /** Haftanın adayları (maç olaylarından, oy sayıları olmadan). */

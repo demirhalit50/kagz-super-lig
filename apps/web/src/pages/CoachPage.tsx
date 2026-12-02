@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder, NoClubPlaceholder } from "./common";
 
 /**
- * Teknik direktör (GAME_DESIGN > Teknik direktör). Kendi hocan ve sözleşmen, kovma, hoca havuzu
+ * Antrenör (GAME_DESIGN > Antrenör). Kendi hocan ve sözleşmen, kovma, hoca havuzu
  * (oyuncu açık artırmasıyla aynı kurallar) ve lig genelinde kimin hangi hocayla çalıştığı.
  */
 export function CoachPage() {
@@ -31,7 +31,7 @@ export function CoachPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle>Teknik direktör</PageTitle>
+      <PageTitle>Antrenör</PageTitle>
       {!clubId ? (
         <NoClubPlaceholder />
       ) : own.isLoading ? (

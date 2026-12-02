@@ -78,7 +78,7 @@ describe("spiker ayarları ekranı", () => {
     fireEvent.click(screen.getByRole("radio", { name: "GPT (OpenAI)" }));
     expect(screen.getByText(/anahtarı sunucuda yok/)).toBeTruthy();
     expect((save as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: "Claude (Anthropic)" }));
+    fireEvent.click(screen.getByRole("radio", { name: "OpenRouter" }));
 
     fireEvent.change(screen.getByLabelText(/Aylık bütçe \(USD\)/), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: "Kaydet" }));

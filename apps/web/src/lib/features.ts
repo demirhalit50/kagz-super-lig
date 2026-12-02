@@ -18,7 +18,7 @@ interface Feature {
  */
 export const FEATURES = {
   coach: {
-    label: "Teknik direktör",
+    label: "Antrenör",
     ready: true,
     endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
   },
@@ -29,7 +29,7 @@ export const FEATURES = {
   },
   youth: {
     label: "PAF takım",
-    ready: false,
+    ready: true,
     endpoints: [
       "getYouthSquad",
       "getYouthTraining",
@@ -42,16 +42,16 @@ export const FEATURES = {
   },
   facilities: {
     label: "Tesisler",
-    ready: false,
+    ready: true,
     endpoints: ["getClubFacilities", "upgradeFacility"],
   },
-  cup: { label: "Kupa", ready: false, endpoints: ["getCup"] },
+  cup: { label: "Kupa", ready: true, endpoints: ["getCup"] },
   press: {
     label: "Basın toplantısı",
-    ready: false,
+    ready: true,
     endpoints: ["getPressConference", "answerPressQuestion"],
   },
-  rivalries: { label: "Derbiler", ready: false, endpoints: ["listRivalries"] },
+  rivalries: { label: "Derbiler", ready: true, endpoints: ["listRivalries"] },
   divisions: {
     label: "Lig yapısı",
     ready: false,
@@ -59,7 +59,7 @@ export const FEATURES = {
   },
   commentary: {
     label: "Yapay zeka spiker",
-    ready: false,
+    ready: true,
     endpoints: ["getMatchCommentary", "adminGetCommentator", "adminUpdateCommentator"],
   },
   goalOfWeek: {

@@ -117,8 +117,7 @@ export function PlayerSheet({
           <AttributeGroups player={player} />
 
           <p className="text-xs text-muted">
-            Potansiyel kesin değil, tahmini bir aralık. Teknik direktörün oyuncu tanıması arttıkça
-            daralır.
+            Potansiyel kesin değil, tahmini bir aralık. Antrenörün oyuncu tanıması arttıkça daralır.
           </p>
           <Link
             to={`/players/${player.id}`}
