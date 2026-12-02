@@ -11,6 +11,7 @@ import type {
   Side,
   Tactic,
 } from "@kagz/shared";
+import type { ShootoutKick } from "./shootout";
 
 /** Motora giren oyuncu. Yalnızca görünen değerler; gizli değerler (PO, GK, yaşlanma) GİRMEZ. */
 export interface EnginePlayer {
@@ -46,6 +47,11 @@ export interface EngineTeam {
    * hesaplar ve girdiyle dondurur; yoksa 0. Maç içi moralden (gol sevinci) ayrıdır.
    */
   moraleBonus?: number;
+  /**
+   * Kupa ateşi (GAME_DESIGN › Lig kupası): ligde en az `cup.underdogGap` sıra aşağıdaki takıma o
+   * kupa maçında bütün özelliklere eklenen değer (+0,5). Moralle toplanır; yoksa 0.
+   */
+  underdogBonus?: number;
 }
 
 export interface TeamStaff {
@@ -94,6 +100,13 @@ export interface EngineConfig {
    * doğrudan kırmızı kart olasılığı bununla çarpılır. 1 = etkisiz.
    */
   cardMultiplier: number;
+  /**
+   * Uzatma (GAME_DESIGN › Lig kupası): normal süre berabere biterse bu kadar saniye daha oynanır
+   * (2×15 dakika = 1800). 0 = uzatma yok (lig maçı).
+   */
+  extraTimeSeconds: number;
+  /** Uzatmadan (ya da uzatma yoksa normal süreden) sonra eşitlik sürerse penaltı atışları. */
+  penaltyShootout: boolean;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -105,13 +118,15 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   frameIntervalSeconds: 0.5,
   recordFrames: true,
   cardMultiplier: 1,
+  extraTimeSeconds: 0,
+  penaltyShootout: false,
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.13.0";
+export const ENGINE_VERSION = "0.14.0";
 
 export interface MatchResult {
   meta: {
@@ -134,4 +149,10 @@ export interface MatchResult {
   finalCondition: { home: Record<string, number>; away: Record<string, number> };
   /** Maçta sakatlananlar ve kaç maç oynayamayacakları (sunucu kadro dışı bırakır). */
   injuries: { side: Side; playerId: string; minute: number; matches: number }[];
+  /** Uzatma oynandı mı (skor uzatma sonrası skordur). */
+  extraTime: boolean;
+  /** Penaltı atışlarının skoru; atış olmadıysa null. */
+  penalties: Score | null;
+  /** Penaltı atışları sırasıyla (atış olmadıysa boş). */
+  shootout: ShootoutKick[];
 }

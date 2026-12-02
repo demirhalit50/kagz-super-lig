@@ -862,7 +862,7 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
   c.injuries.push({
     side: team.side,
     playerId: team.players[slot]!.id,
-    minute: Math.min(90, Math.floor(c.t / 60) + 1),
+    minute: Math.min(c.end / 60, Math.floor(c.t / 60) + 1),
     matches: c.rng.weighted(I.matches, I.weights),
   });
 }

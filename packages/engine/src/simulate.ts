@@ -1,6 +1,7 @@
 import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { kickoff, manageSubstitutions, step } from "./actions";
 import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
+import { penaltyShootout } from "./shootout";
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
@@ -67,9 +68,20 @@ export function simulateMatch(
   c.limit = c.end;
   kickoff(c, "away");
   while (c.t < c.end) play();
+  // Uzatma (kupa): normal süre berabere bittiyse maç aynı akışla sürer; ev sahibi başlar.
+  const extraTime = cfg.extraTimeSeconds > 0 && c.score.home === c.score.away;
+  if (extraTime) {
+    tickMinutes(c, refreshTeam);
+    c.end += cfg.extraTimeSeconds;
+    c.limit = c.end;
+    kickoff(c, "home");
+    while (c.t < c.end) play();
+  }
   tickMinutes(c, refreshTeam);
   keyframe(c);
   emit(c, "fullTime", null, null, { at: c.end });
+  // Penaltı atışları maçın rastgele dizisinden, maç bittikten sonra çekilir: maçı değiştirmez.
+  const shootout = cfg.penaltyShootout && c.score.home === c.score.away ? penaltyShootout(c) : null;
 
   const stats = c.stats;
   const totalPos = c.possessionTime.home + c.possessionTime.away || 1;
@@ -97,7 +109,7 @@ export function simulateMatch(
   const raw: MatchEvent[] = c.pending.map((e, seq) => ({
     seq,
     t: Math.round(e.t * 10) / 10,
-    minute: Math.min(90, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
+    minute: Math.min(c.end / 60, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
     type: e.type,
     side: e.side,
     playerId: e.playerId,
@@ -154,5 +166,8 @@ export function simulateMatch(
     ratings: awards.ratings,
     playerOfTheMatchId: awards.playerOfTheMatchId,
     injuries: c.injuries,
+    extraTime,
+    penalties: shootout?.score ?? null,
+    shootout: shootout?.kicks ?? [],
   };
 }
