@@ -1,4 +1,4 @@
-import { NewsPageSchema, type CommentatorSettings } from "@kagz/shared";
+import { NewsPageSchema, PRESS_TONES, type CommentatorSettings } from "@kagz/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -11,10 +11,12 @@ import {
   auctions,
   bids,
   clubs,
+  fixtures,
   matchEvents,
   matches,
   news,
   players,
+  pressQuestions,
   settings,
 } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
@@ -42,13 +44,15 @@ const ON: CommentatorSettings = {
 
 /** İsteğin hangi haber için olduğu (sistem isteminden). */
 const kindOf = (r: AiRequest) =>
-  r.system.includes("maçın raporunu")
-    ? "matchReport"
-    : r.system.includes("manşet")
-      ? "headline"
-      : r.system.includes("dedikodusu")
-        ? "transferRumor"
-        : "?";
+  r.system.includes("basın toplantısını")
+    ? "interview"
+    : r.system.includes("maçın raporunu")
+      ? "matchReport"
+      : r.system.includes("manşet")
+        ? "headline"
+        : r.system.includes("dedikodusu")
+          ? "transferRumor"
+          : "?";
 const writeNews = (r: AiRequest) => ({
   text: JSON.stringify({ title: `Başlık ${kindOf(r)}`, body: `Gövde.\n\nİkinci paragraf.` }),
 });
@@ -288,6 +292,53 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     expect((await run()).written).toEqual([]);
     expect(ai.requests).toHaveLength(0);
     expect(await aiNewsOf(first)).toEqual([]);
+  });
+
+  it("basın toplantısı röportajı: kilit geçince cevaplar aynen aktarılır, puan gitmez", async () => {
+    const [first] = await addRound();
+    // Maç 30 dakika sonra: kilit geçti, maç oynanmadı.
+    await db
+      .update(fixtures)
+      .set({ scheduledAt: new Date(Date.now() + 30 * 60_000) })
+      .where(eq(fixtures.id, first));
+    const options = PRESS_TONES.map((tone) => ({ tone, text: `${tone} cevap` }));
+    await db.insert(pressQuestions).values([
+      {
+        fixtureId: first,
+        clubId: A.id,
+        position: 0,
+        template: 0,
+        text: "Birinci soru?",
+        options,
+        tone: "harsh",
+        delta: -1,
+      },
+      { fixtureId: first, clubId: A.id, position: 1, template: 1, text: "İkinci soru?", options },
+      {
+        fixtureId: first,
+        clubId: A.id,
+        position: 2,
+        template: 2,
+        text: "Üçüncü soru?",
+        options,
+        tone: "troll",
+        delta: 1,
+      },
+      // B toplantıya girdi ama cevap vermedi: röportaj yok.
+      { fixtureId: first, clubId: B.id, position: 0, template: 0, text: "Soru?", options },
+    ]);
+    // Kilitlenmeden önce yazılmaz (cevaplar değişebilir).
+    expect((await run()).written).toEqual([]);
+
+    await runMatchday(db);
+    expect((await run()).written).toEqual([`interview:${first}:${A.id}`]);
+    const request = ai.requests.find((r) => kindOf(r) === "interview")!;
+    expect(request.prompt).toContain('Soru: Birinci soru?\nCevap: "harsh cevap"');
+    expect(request.prompt).toContain('Soru: Üçüncü soru?\nCevap: "troll cevap"');
+    expect(request.prompt).not.toContain("İkinci soru?");
+    expect(request.prompt).not.toMatch(/-1|\+1|moral|puan/i);
+    const [item] = await db.select().from(news).where(eq(news.kind, "interview"));
+    expect(item).toMatchObject({ fixtureId: first, source: "ai", clubIds: [A.id, B.id] });
   });
 
   it("aylık sınır dolunca durur", async () => {

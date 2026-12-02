@@ -850,6 +850,28 @@ export const SETTINGS = {
     description:
       "Altyapı tesisi seviyeleri (1–5): o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Gelen genç sayısı youth.intakeCount'tan",
   },
+  // --- Basın toplantısı (GAME_DESIGN › Basın toplantısı; Halit kararı, 2026-12-01) ---
+  "press.harshSuccessChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.7,
+    description: "Basın toplantısında sert cevabın +1 getirme olasılığı (yoksa −1)",
+  },
+  "press.trollSuccessChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Basın toplantısında trol cevabın +1 getirme olasılığı (yoksa −1)",
+  },
+  "press.moraleThreshold": {
+    schema: z.number().int().min(1).max(3),
+    default: 2,
+    description: "Moralin değişmesi için 3 cevabın toplamının ulaşması gereken değer (±)",
+  },
+  "press.moraleEffect": {
+    schema: z.number().min(0).max(2),
+    default: 0.25,
+    description:
+      "Moral yüksek/düşükken o maçta bütün oyuncuların bütün özelliklerine eklenen değer",
+  },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.

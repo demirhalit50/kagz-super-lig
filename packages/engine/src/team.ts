@@ -76,6 +76,8 @@ export interface TeamState {
   drain: number[];
   /** Günün formu (−2…+2). */
   form: number[];
+  /** Basın toplantısı morali: bütün özelliklere eklenen değer (yoksa 0). */
+  moraleBonus: number;
   /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
   tired: number[];
   /** Maç içi moral (−1…+1). */
@@ -140,6 +142,9 @@ function weightedAverage(weights: readonly number[], values: readonly number[]):
   return sw > 0 ? sv / sw : 10;
 }
 
+/** Basın toplantısı moralinin üst sınırı (özellik puanı; girdi bozuksa maçı çarpıtmasın). */
+const MAX_MORALE_BONUS = 2;
+
 export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState {
   const slots = FORMATION_SLOTS[team.tactic.formation];
   const byId = new Map(team.players.map((p) => [p.id, p]));
@@ -190,6 +195,7 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     condition,
     drain: [],
     form,
+    moraleBonus: Math.min(MAX_MORALE_BONUS, Math.max(-MAX_MORALE_BONUS, team.moraleBonus ?? 0)),
     tired: [],
     morale: 0,
     booked: players.map(() => false),
@@ -398,6 +404,7 @@ export function refreshTeam(state: TeamState): void {
       state.form[i]!,
       state.condition[i]!,
       state.shift,
+      state.moraleBonus,
     );
     state.tired[i] = tired;
     changed = true;
