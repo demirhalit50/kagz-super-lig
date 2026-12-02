@@ -20,6 +20,7 @@ import {
   players,
   settings,
 } from "../db/schema";
+import { secretSeed } from "../domain/secret-seed";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -173,7 +174,7 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
         },
         ctx,
         rules,
-        new Rng(`kagz-development:1:2:${row.id}`),
+        new Rng(secretSeed(`kagz-development:1:2:${row.id}`)),
       );
       const now = after.get(row.id)!;
       expect(now.attributes).toEqual(expected.attributes);

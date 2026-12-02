@@ -12,6 +12,7 @@ import type { MatchInput, MatchRatings, Score, Side } from "@kagz/shared";
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { bigMoments, clubs, fixtures, matches, news, players } from "../db/schema";
+import { secretSeed } from "../domain/secret-seed";
 import { clinchedChampion, type TitleFixture } from "../domain/title";
 import { getSetting } from "../settings/service";
 import { seasonLotOrder } from "./service";
@@ -191,7 +192,11 @@ export async function recordBigMoments(
       rules,
     );
     if (chance <= 0) continue;
-    const roll = rollBigMoment(new Rng(`kagz-big-moment:${fixture.seed}:${p.id}`), chance, rules);
+    const roll = rollBigMoment(
+      new Rng(secretSeed(`kagz-big-moment:${fixture.seed}:${p.id}`)),
+      chance,
+      rules,
+    );
     if (roll === null) continue;
 
     const potential = Math.min(POTENTIAL_MAX, p.potential + roll);

@@ -18,6 +18,7 @@ import {
   youthMatches,
 } from "../db/schema";
 import { developmentMultipliers } from "../domain/coach-effects";
+import { secretSeed } from "../domain/secret-seed";
 import { getSetting } from "../settings/service";
 import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
@@ -214,7 +215,7 @@ export async function runWeeklyDevelopment(
           coach: developmentMultipliers(coachOf.get(clubId) ?? null, row.age, coachRules),
         },
         rules,
-        new Rng(`kagz-development:${season}:${week}:${row.id}`),
+        new Rng(secretSeed(`kagz-development:${season}:${week}:${row.id}`)),
       );
       await tx
         .update(players)

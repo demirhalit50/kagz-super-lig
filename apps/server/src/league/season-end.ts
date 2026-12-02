@@ -13,6 +13,7 @@ import { and, asc, eq, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
+import { secretSeed } from "../domain/secret-seed";
 import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts } from "./coaches";
@@ -168,7 +169,7 @@ export async function seasonEndInTx(
             .select({ peak: max(playerHistory.currentAbility) })
             .from(playerHistory)
             .where(eq(playerHistory.playerId, p.id));
-          const rng = new Rng(`kagz-replacement:${season}:${p.id}`);
+          const rng = new Rng(secretSeed(`kagz-replacement:${season}:${p.id}`));
           const replacement = playerOfAbility(rng, {
             position: p.position,
             age: rng.int(...REPLACEMENT_AGE),
@@ -187,7 +188,7 @@ export async function seasonEndInTx(
     }
 
     // --- 2. Yaşlanma ve yaş ---
-    const rng = new Rng(`kagz-season-end:${season}:${p.id}`);
+    const rng = new Rng(secretSeed(`kagz-season-end:${season}:${p.id}`));
     const aged = agePlayer(
       {
         age: p.age,
@@ -360,7 +361,7 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
       let shirtNumber = 1;
       while (usedNumbers.has(shirtNumber)) shirtNumber++;
       usedNumbers.add(shirtNumber);
-      const rng = new Rng(`kagz-squad-fill:${season}:${club.id}:${i}`);
+      const rng = new Rng(secretSeed(`kagz-squad-fill:${season}:${club.id}:${i}`));
       const generated = playerOfAbility(rng, {
         position,
         age: rng.int(...FILL_AGE),

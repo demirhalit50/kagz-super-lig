@@ -7,6 +7,7 @@ import { SESSION_COOKIE } from "../auth/sessions";
 import type { Db } from "../db/client";
 import { clubs, fixtures, players, users } from "../db/schema";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
+import { DEV_GAME_SEED_SECRET } from "../domain/secret-seed";
 
 export const TEST_PASSWORD = "test-sifre-123";
 
@@ -17,6 +18,7 @@ export const testConfig: AppConfig = {
   DATABASE_URL: "postgres://unused@localhost:5432/unused",
   REDIS_URL: "redis://localhost:6379",
   SESSION_SECRET: "test-secret-test-secret",
+  GAME_SEED_SECRET: DEV_GAME_SEED_SECRET,
   WEB_ORIGIN: "http://localhost:5173",
   ENABLE_SCHEDULER: false,
   TRUST_PROXY: false,
