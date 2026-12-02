@@ -13,6 +13,7 @@ import { adminRoutes } from "./routes/admin";
 import { adminCorrectionRoutes } from "./routes/admin-corrections";
 import { auctionRoutes } from "./routes/auction";
 import { auditRoutes } from "./routes/audit";
+import { awardRoutes } from "./routes/awards";
 import { authRoutes } from "./routes/auth";
 import { bettingRoutes } from "./routes/betting";
 import { cosmeticsRoutes } from "./routes/cosmetics";
@@ -114,6 +115,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);
   cupRoutes(app, deps);
+  awardRoutes(app, deps);
   financeRoutes(app, deps);
   goalOfWeekRoutes(app, deps);
   museumRoutes(app, deps);

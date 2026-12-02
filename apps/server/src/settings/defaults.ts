@@ -1064,6 +1064,61 @@ export const SETTINGS = {
     default: 2_000_000,
     description: "Kupa şampiyonuna ödül (€)",
   },
+  // --- Sezon sonu ödülleri (GAME_DESIGN › Sezon sonu ödülleri; Halit kararı, 2026-12-01) ---
+  "awards.votingDays": {
+    schema: z.number().min(0).max(30),
+    default: 3,
+    description: "Ödül oylaması ligin son maçından sonra kaç gün açık",
+  },
+  "awards.candidates": {
+    schema: z.number().int().min(1).max(30),
+    default: 5,
+    description: "Her ödülde aday sayısı",
+  },
+  "awards.minMatchShare": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description:
+      "Kürdon'dor ve genç oyuncu adayı olmak için kulübünün lig maçlarının en az bu kadarında oynamış olmak",
+  },
+  "awards.youngMaxAge": {
+    schema: z.number().int().min(14).max(30),
+    default: 21,
+    description: "Yılın genç oyuncusu: en çok bu yaş",
+  },
+  "awards.potentialChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.25,
+    description: "Ödül kazananının potansiyelinin artma olasılığı",
+  },
+  "awards.potentialBoost": {
+    schema: z.number().int().min(0).max(20),
+    default: 3,
+    description: "Ödül kazananının potansiyel artışı (en çok 99)",
+  },
+  "awards.growthChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.25,
+    description: "Ödül kazananının gelişim katsayısının artma olasılığı (potansiyelden bağımsız)",
+  },
+  "awards.growthBoost": {
+    schema: z.number().min(0).max(1),
+    default: 0.1,
+    description: "Ödül kazananının gelişim katsayısı artışı (en çok üretici tavanı)",
+  },
+  "awards.flop": {
+    schema: z.object({
+      reference: z.number().min(1).max(10),
+      minMatches: z.number().int().min(0),
+      assumedRating: z.number().min(1).max(10),
+    }),
+    // TODO(design): GAME_DESIGN yalnızca "pahalı ama kötü" diyor. Halit'in mock'undaki formül:
+    // puan = ödenen bedel × (reference − maç puanı ortalaması); minMatches'tan az oynayanın
+    // ortalaması assumedRating sayılır.
+    default: { reference: 7, minMatches: 3, assumedRating: 5.5 },
+    description:
+      "Yılın Çöpü: puan = bedel × (referans − ortalama); az oynayanın ortalaması varsayılan",
+  },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.

@@ -3,6 +3,7 @@ import type {
   AiProvider,
   AttributeKey,
   Attributes,
+  AwardKind,
   AgeOutDecision,
   Auction,
   CoachAttributes,
@@ -783,6 +784,70 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Sezon sonu ödülleri (GAME_DESIGN › Sezon sonu ödülleri): ligin son maçı bitince oylama açılır,
+ * `closesAt`'te kazananlar açıklanır (`revealedAt`).
+ */
+export const awardSeasons = pgTable("award_seasons", {
+  season: integer("season").primaryKey(),
+  opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+  closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+  revealedAt: timestamp("revealed_at", { withTimezone: true }),
+});
+
+/**
+ * Ödül adayları (oylama açılırken istatistikten seçilir; o anki bilgilerle donar).
+ * GİZLİ: `potentialGain` ve `growthGain` (kazanana uygulanan artış) yalnızca sunucuda kalır.
+ */
+export const awardCandidates = pgTable(
+  "award_candidates",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    kind: text("kind").$type<AwardKind>().notNull(),
+    /** İstatistik sırası (0 = en iyi); oylar eşitse bu sıra belirler. */
+    position: integer("position").notNull(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    playerName: text("player_name").notNull(),
+    age: integer("age").notNull(),
+    matches: integer("matches").notNull(),
+    averageRating: real("average_rating"),
+    transferFee: bigint("transfer_fee", { mode: "number" }),
+    /** Yalnızca Puskás: aday gol (shared `AwardGoalSchema`). */
+    goal: jsonb("goal").$type<{
+      fixtureId: string;
+      week: number;
+      t: number;
+      minute: number;
+      difficulty: number;
+    }>(),
+    winner: boolean("winner").notNull().default(false),
+    potentialGain: integer("potential_gain"),
+    growthGain: real("growth_gain"),
+  },
+  (t) => [uniqueIndex("award_candidates_slot").on(t.season, t.kind, t.playerId)],
+);
+
+/** Ödül oyları: kullanıcı başına ödül başına 1 oy, kapanana kadar değiştirilebilir. */
+export const awardVotes = pgTable(
+  "award_votes",
+  {
+    season: integer("season").notNull(),
+    kind: text("kind").$type<AwardKind>().notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => awardCandidates.id, { onDelete: "cascade" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.kind, t.userId] })],
+);
 
 /**
  * Lig kupası turları (GAME_DESIGN › Lig kupası). Sezon başında bütün turların takvimi yazılır;

@@ -253,6 +253,13 @@
       "when": 1796231247077,
       "tag": "0035_cosmetics",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796240976286,
+      "tag": "0036_season_awards",
+      "breakpoints": true
     }
   ]
 }

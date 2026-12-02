@@ -15,6 +15,7 @@ import {
 import { verifySeed } from "../domain/commit-reveal";
 import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
+import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
 import { isDerby, recordTension } from "../league/derby";
 import { pressMoraleBonus } from "../league/press";
@@ -63,6 +64,8 @@ export interface MatchdaySummary {
   developed: number[];
   /** Bu çalışmada kapanan sezon (yaşlanma ve emeklilik işlendi); yoksa null. */
   seasonEnded: number | null;
+  /** Sezon ödülleri: oylaması açılan ve kazananları açıklanan sezonlar. */
+  awards: { opened: number[]; revealed: number[] };
   /** Bu çalışmada açılan transfer dönemleri (havuzu üretildi). */
   auctionsOpened: OpenedAuction[];
   /** Bu çalışmada kapanan transfer dönemleri (bütün oyuncuları kesinleşti). */
@@ -79,6 +82,7 @@ export interface MatchdaySummary {
       | "play"
       | "finish"
       | "develop"
+      | "awards"
       | "seasonEnd"
       | "auction"
       | "facilities"
@@ -422,6 +426,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     played: [],
     developed: [],
     seasonEnded: null,
+    awards: { opened: [], revealed: [] },
     auctionsOpened: [],
     auctionsClosed: [],
     constructionsCompleted: 0,
@@ -601,6 +606,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await settleBetting(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "betting", error: message(err) });
+  }
+
+  // --- Sezon ödülleri: ligin son maçı bitince oylama açılır, süresi dolunca açıklanır. Sezon
+  // sonundan önce: adaylar sezonun yaşlarıyla ve kulüpleriyle seçilir.
+  try {
+    summary.awards = await runDueAwards(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "awards", error: message(err) });
   }
 
   // --- 5. Sezon sonu ---

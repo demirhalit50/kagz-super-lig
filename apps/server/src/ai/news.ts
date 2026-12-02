@@ -1,4 +1,5 @@
 import {
+  AWARD_LABELS,
   TENSION_REASON_LABELS,
   computeStandings,
   type NewsKind,
@@ -9,6 +10,7 @@ import type { Db } from "../db/client";
 import {
   aiNews,
   auctionLots,
+  awardSeasons,
   pressQuestions,
   auctions,
   bids,
@@ -22,10 +24,12 @@ import { seasonClubIds, seasonLotOrder } from "../league/service";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
+import { seasonAwards } from "../league/awards";
 import { leagueOnly } from "../league/competition";
 import { pairEntries, tensionOf } from "../league/derby";
 import { pressAnswers } from "../league/press";
 import {
+  awardsPrompt,
   derbyPreviewPrompt,
   headlinePrompt,
   interviewPrompt,
@@ -41,7 +45,7 @@ import type { AiClients } from "./provider";
 /**
  * Spikerin haberleri (GAME_DESIGN › Yapay zeka spiker): basın toplantısı röportajı (kilit geçince),
  * maç raporu (her kesinleşen maç), haftanın manşeti (haftanın bütün maçları bitince) ve transfer
- * dedikodusu (hafta bitince açık artırma sürüyorsa). Haberler `news` tablosuna `source: "ai"` olarak düşer; akış (`listNews`) aynıdır.
+ * dedikodusu (hafta bitince açık artırma sürüyorsa), sezon ödül töreni (kazananlar açıklanınca). Haberler `news` tablosuna `source: "ai"` olarak düşer; akış (`listNews`) aynıdır.
  *
  * Anlatım gibi arka planda, maç günü işinden bağımsız yazılır; aynı haber iki kez yazılmasın diye
  * `ai_news`'te iş kaydı tutulur. Spiker kapalıyken, sınır doluyken ya da `maxAgeHours`'tan eski
@@ -270,6 +274,54 @@ async function interviewDraft(
   };
 }
 
+async function awardsDraft(db: Db, persona: Persona, season: number): Promise<Draft | null> {
+  const state = await seasonAwards(db, null, season);
+  if (state.status !== "revealed") return null;
+  const ids = [
+    ...state.awards.flatMap((a) => a.candidates.map((c) => c.clubId)),
+    ...(state.championClubId ? [state.championClubId] : []),
+    ...(state.cupWinnerClubId ? [state.cupWinnerClubId] : []),
+  ];
+  const names = new Map(
+    (ids.length
+      ? await db
+          .select({ id: clubs.id, name: clubs.name })
+          .from(clubs)
+          .where(inArray(clubs.id, [...new Set(ids)]))
+      : []
+    ).map((c) => [c.id, c.name]),
+  );
+  const winners = state.awards.flatMap((a) => {
+    const w = a.candidates.find((c) => c.id === a.winnerId);
+    return w
+      ? [
+          {
+            award: AWARD_LABELS[a.kind],
+            player: w.playerName,
+            club: names.get(w.clubId) ?? "?",
+            votes: w.votes,
+            playerId: w.playerId,
+            clubId: w.clubId,
+          },
+        ]
+      : [];
+  });
+  if (winners.length === 0) return null;
+  return {
+    kind: "headline",
+    tier: "featured",
+    prompt: awardsPrompt(persona, {
+      season,
+      winners,
+      champion: state.championClubId ? (names.get(state.championClubId) ?? null) : null,
+      cupWinner: state.cupWinnerClubId ? (names.get(state.cupWinnerClubId) ?? null) : null,
+    }),
+    fixtureId: null,
+    clubIds: [...new Set(winners.map((w) => w.clubId))],
+    playerIds: winners.map((w) => w.playerId),
+  };
+}
+
 /** Açık artırmada en çok teklif alan oyuncular (yalnızca herkese açık bilgi). */
 async function rumorLots(
   db: Db,
@@ -425,6 +477,15 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
         });
       }
     }
+  }
+
+  // Sezon ödülleri açıklandıysa tören haberi.
+  const revealed = await db
+    .select({ season: awardSeasons.season })
+    .from(awardSeasons)
+    .where(sql`${awardSeasons.revealedAt} >= ${since.toISOString()}::timestamptz`);
+  for (const { season } of revealed) {
+    tasks.push({ key: `awards:${season}`, draft: () => awardsDraft(db, persona, season) });
   }
 
   // Yazılmış, deneme hakkı bitmiş ya da şu an yazılmakta olanlar çıkarılır.
