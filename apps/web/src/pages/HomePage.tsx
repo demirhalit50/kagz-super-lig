@@ -20,7 +20,7 @@ import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
-import { LoadingList, PageTitle } from "./common";
+import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 export function HomePage() {
   const me = useMe();
@@ -41,6 +41,7 @@ export function HomePage() {
   const rows = standings.data?.rows ?? [];
   const myRow = myClub ? rows.find((r) => r.clubId === myClub.id) : undefined;
   const loading = fixtures.isLoading || clubs.isLoading;
+  const loadError = fixtures.error ?? clubs.error;
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,7 +71,7 @@ export function HomePage() {
           <ClubHubCard club={myClub} row={myRow} />
           {loading ? (
             <LoadingList rows={2} />
-          ) : (
+          ) : loadError ? null : (
             <NextMatchCard club={myClub} fixture={nextFixtureOf(all, myClub.id)} clubs={byId} />
           )}
         </div>
@@ -84,7 +85,9 @@ export function HomePage() {
 
       {standings.data && <MiniStandings rows={rows} clubs={byId} ownClubId={myClub?.id ?? null} />}
 
-      {loading ? (
+      {loadError ? (
+        <ErrorBox error={loadError} />
+      ) : loading ? (
         <LoadingList rows={3} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -141,6 +144,7 @@ function LatestNews() {
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {news.isLoading && <LoadingList rows={2} />}
+        {news.error && <ErrorBox error={news.error} />}
         {news.isSuccess && items.length === 0 && (
           <p className="text-sm text-muted">Henüz haber yok.</p>
         )}
