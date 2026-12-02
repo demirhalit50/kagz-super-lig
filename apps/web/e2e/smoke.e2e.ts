@@ -11,6 +11,9 @@ async function acceptInvite(page: Page, token: string) {
   await page.getByLabel("Şifre tekrar").fill(PASSWORD);
   await page.getByRole("button", { name: /Şifremi kaydet/ }).click();
   await expect(page).not.toHaveURL(/\/invite\//);
+  // İlk girişte "Nasıl oynanır" turu açılır.
+  await page.getByRole("button", { name: "Atla" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 test("davetle kayıt → kulübüyle giriş → taktik kaydet → maç oynanır → maç raporu", async ({

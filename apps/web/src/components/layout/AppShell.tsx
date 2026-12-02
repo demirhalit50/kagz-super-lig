@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  CircleHelp,
   Gavel,
   Home,
   LayoutGrid,
@@ -18,6 +19,7 @@ import { API_MODE } from "@/lib/api";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
+import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 import { BettingHeaderLink } from "@/features/betting/BettingUi";
 
@@ -101,6 +103,7 @@ function Shell() {
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
+            <HelpLink />
             <LogoutButton />
           </span>
         </div>
@@ -113,6 +116,7 @@ function Shell() {
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
+            <HelpLink />
             <LogoutButton />
           </span>
         </header>
@@ -126,6 +130,7 @@ function Shell() {
           <Outlet />
         </main>
         <VoiceBar />
+        <HowToPlayAutoOpen />
 
         {/* Mobil alt sekme çubuğu */}
         <nav
@@ -163,6 +168,19 @@ function SoonBadge() {
     <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
       Yakında
     </Badge>
+  );
+}
+
+function HelpLink() {
+  return (
+    <Link
+      to="/how-to-play"
+      aria-label="Nasıl oynanır"
+      title="Nasıl oynanır"
+      className="flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground"
+    >
+      <CircleHelp className="size-5" />
+    </Link>
   );
 }
 

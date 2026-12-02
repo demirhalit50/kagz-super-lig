@@ -28,6 +28,7 @@ import { MuseumPage } from "./pages/MuseumPage";
 import { BettingPage } from "./pages/BettingPage";
 import { MarketPage } from "./pages/MarketPage";
 import { NewsPage } from "@/pages/NewsPage";
+import { HowToPlayPage } from "@/pages/HowToPlayPage";
 
 export function App() {
   return (
@@ -160,6 +161,7 @@ export function App() {
         <Route path="matches/:fixtureId/3d" element={<Goal3DPage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="log" element={<AuditLogPage />} />
+        <Route path="how-to-play" element={<HowToPlayPage />} />
         <Route
           path="*"
           element={
