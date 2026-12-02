@@ -71,3 +71,58 @@ export function developmentMultipliers(
 export function recoveryFactor(coach: CoachAttributes | null, spread: number): number {
   return coach ? coachFactor(coach.fitnessCoaching, spread) : 1;
 }
+
+/** Kondisyoner: oyuncuların sakatlanma olasılığının çarpanı (iyi kondisyoner düşürür; antrenörsüz 1). */
+export function injuryRiskFactor(coach: CoachAttributes | null, spread: number): number {
+  return coach ? 2 - coachFactor(coach.fitnessCoaching, spread) : 1;
+}
+
+export interface FamiliarityRules {
+  /** Hiç oynanmamış formasyonun ilk maçındaki verim kaybı (0–0,5). */
+  maxLoss: number;
+  /** Kulübün son kaç maçına bakılır. */
+  window: number;
+  /** Alışmak için gereken maç: taktik bilgisi 20 olan antrenörle. */
+  matchesBest: number;
+  /** ... taktik bilgisi 1 olan antrenörle. */
+  matchesWorst: number;
+  /** ... antrenörsüz kulüpte. */
+  matchesNoCoach: number;
+}
+
+/** Yeni formasyona alışmak için gereken maç sayısı (antrenörün taktik bilgisine göre). */
+export function adaptationMatches(coach: CoachAttributes | null, rules: FamiliarityRules): number {
+  if (!coach) return Math.max(1, Math.round(rules.matchesNoCoach));
+  const matches = coachScale(coach.tacticalKnowledge, rules.matchesWorst, rules.matchesBest);
+  return Math.max(1, Math.round(matches));
+}
+
+/**
+ * Taktik uyumu (GAME_DESIGN › Taktik sistemi): takımın bu maçta oynayacağı formasyona ne kadar
+ * yabancı olduğu, verim kaybı olarak (0 … maxLoss).
+ *
+ * Takım bir formasyonu oynadıkça alışır: son `window` maçının en az `needed` tanesinde oynadığı
+ * formasyona tam alışkındır; daha azında oynadıysa eksik her maç için kayıp eşit adımlarla artar
+ * (hiç oynamadıysa `maxLoss`). Böylece yeni formasyona geçen takım `needed` maç boyunca azalan bir
+ * kayıp yaşar; eskiden alıştığı formasyona dönen takım kayıp yaşamaz.
+ *
+ * @param history Kulübün önceki maçlarındaki formasyonlar, yeniden eskiye. Pencereyi dolduracak
+ *   kadar maçı yoksa eksik kalanlar bilinen en eski formasyonuyla oynanmış sayılır (takımın ana
+ *   düzeni); hiç maçı yoksa kayıp yoktur.
+ */
+export function unfamiliarity(
+  current: string,
+  history: readonly string[],
+  needed: number,
+  rules: FamiliarityRules,
+): number {
+  if (history.length === 0 || rules.maxLoss <= 0) return 0;
+  const window = Math.max(1, Math.round(rules.window));
+  const recent = history.slice(0, window);
+  const oldest = history[history.length - 1]!;
+  const played =
+    recent.filter((f) => f === current).length + (oldest === current ? window - recent.length : 0);
+  const need = Math.max(1, Math.min(window, Math.round(needed)));
+  if (played >= need) return 0;
+  return (rules.maxLoss * (need - played)) / need;
+}

@@ -653,6 +653,27 @@ export const SETTINGS = {
     description:
       "Kondisyonerin maçlar arası toparlanmaya etkisi: özellik 20 iken +oran, 1 iken −oran",
   },
+  // TODO(design): kondisyonerin sakatlık riskine etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%15).
+  "coach.injurySpread": {
+    schema: z.number().min(0).max(0.9),
+    default: 0.15,
+    description:
+      "Kondisyonerin sakatlık riskine etkisi: özellik 20 iken −oran, 1 iken +oran (motor girdisi)",
+  },
+  // TODO(design): taktik uyumunun sayıları GAME_DESIGN'da yok ("birkaç maç verim kaybeder").
+  // Ölçüm (800 maç): %6 kayıp kazanma olasılığını ~8 puan, %4 ~6 puan, %2 ~2 puan düşürür.
+  "coach.tacticFamiliarity": {
+    schema: z.object({
+      maxLoss: z.number().min(0).max(0.5),
+      window: z.number().int().min(1).max(50),
+      matchesBest: z.number().min(1).max(20),
+      matchesWorst: z.number().min(1).max(20),
+      matchesNoCoach: z.number().min(1).max(20),
+    }),
+    default: { maxLoss: 0.06, window: 10, matchesBest: 1, matchesWorst: 5, matchesNoCoach: 4 },
+    description:
+      "Taktik uyumu: hiç oynanmamış formasyonun ilk maçındaki verim kaybı (maxLoss), bakılan maç sayısı (window) ve alışma süresi (antrenörün taktik bilgisi 20 iken matchesBest, 1 iken matchesWorst, antrenörsüz matchesNoCoach maç)",
+  },
   // TODO(design): antrenörün gelişimi ve yaşlanması GAME_DESIGN'da yalnızca "biraz artar" diye
   // geçer; sayılar öneridir.
   "coach.growth": {

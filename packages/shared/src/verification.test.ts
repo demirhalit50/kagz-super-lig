@@ -81,6 +81,20 @@ describe("maç girdisi", () => {
     }
   });
 
+  it("antrenör etkileri (staff) isteğe bağlıdır; bilinmeyen alan ve sınır dışı değer reddedilir", () => {
+    const withStaff = structuredClone(input);
+    withStaff.home.staff = { injuryRisk: 0.85, unfamiliarity: 0.06 };
+    withStaff.away.staff = {};
+    expect(canonicalJson(MatchInputSchema.parse(withStaff))).toBe(canonicalJson(withStaff));
+    // Etki, girdinin özetine de girer: maç yeniden oynatılarak doğrulanabilir.
+    expect(matchInputPreimage("s", withStaff)).not.toBe(matchInputPreimage("s", input));
+    for (const staff of [{ coachName: "x" }, { unfamiliarity: 0.9 }, { injuryRisk: -1 }]) {
+      const bad = structuredClone(input) as unknown as { home: { staff: unknown } };
+      bad.home.staff = staff;
+      expect(MatchInputSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
   it("özetin ön görüntüsü seed'e ve girdinin her ayrıntısına bağlı", () => {
     const base = matchInputPreimage("seed-1", input);
     expect(base.startsWith("seed-1\n{")).toBe(true);

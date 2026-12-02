@@ -1,8 +1,15 @@
+import type { TeamStaff } from "@kagz/engine";
 import type { CoachAttributes } from "@kagz/shared";
-import { eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { coaches } from "../db/schema";
-import { recoveryFactor, type CoachDevelopmentRules } from "../domain/coach-effects";
+import { coaches, fixtures, matchInputs } from "../db/schema";
+import {
+  adaptationMatches,
+  injuryRiskFactor,
+  recoveryFactor,
+  unfamiliarity,
+  type CoachDevelopmentRules,
+} from "../domain/coach-effects";
 import { getSetting } from "../settings/service";
 
 /** Kulübün antrenörünün özellikleri; antrenörü yoksa null. */
@@ -38,4 +45,57 @@ export async function clubRecoveryFactor(db: Db, clubId: string): Promise<number
     await coachAttributesOf(db, clubId),
     await getSetting(db, "coach.recoverySpread"),
   );
+}
+
+/** Kulübün `before` anından önceki maçlarında oynadığı formasyonlar, yeniden eskiye. */
+async function formationHistory(
+  db: Db,
+  clubId: string,
+  fixture: { id: string; scheduledAt: Date },
+  limit: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({
+      formation: sql<string | null>`case when ${fixtures.homeClubId} = ${clubId}
+        then ${matchInputs.input}->'home'->'tactic'->>'formation'
+        else ${matchInputs.input}->'away'->'tactic'->>'formation' end`,
+    })
+    .from(fixtures)
+    .innerJoin(matchInputs, eq(matchInputs.fixtureId, fixtures.id))
+    .where(
+      and(
+        or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
+        inArray(fixtures.status, ["played", "live"]),
+        lt(fixtures.scheduledAt, fixture.scheduledAt),
+        ne(fixtures.id, fixture.id),
+      ),
+    )
+    .orderBy(desc(fixtures.scheduledAt))
+    .limit(limit);
+  return rows.flatMap((r) => (r.formation ? [r.formation] : []));
+}
+
+const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
+
+/**
+ * Antrenörün bu maça etkileri (motor girdisi `staff`): kondisyonerin sakatlık riski çarpanı ve
+ * takımın oynayacağı formasyona alışma kaybı (antrenörün taktik bilgisi alışma süresini belirler).
+ * Etkisiz değerler yazılmaz; hepsi etkisizse undefined döner (girdi antrenörsüz maçla aynı kalır).
+ */
+export async function teamStaff(
+  db: Db,
+  clubId: string,
+  fixture: { id: string; scheduledAt: Date },
+  formation: string,
+): Promise<TeamStaff | undefined> {
+  const coach = await coachAttributesOf(db, clubId);
+  const injuryRisk = round4(injuryRiskFactor(coach, await getSetting(db, "coach.injurySpread")));
+  const rules = await getSetting(db, "coach.tacticFamiliarity");
+  const history = await formationHistory(db, clubId, fixture, rules.window);
+  const loss = round4(unfamiliarity(formation, history, adaptationMatches(coach, rules), rules));
+  const staff: TeamStaff = {
+    ...(injuryRisk !== 1 ? { injuryRisk } : {}),
+    ...(loss > 0 ? { unfamiliarity: loss } : {}),
+  };
+  return Object.keys(staff).length > 0 ? staff : undefined;
 }

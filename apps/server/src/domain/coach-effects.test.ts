@@ -3,10 +3,13 @@ import { COACH_ATTRIBUTES, type CoachAttributes } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import {
   TRAINED_BY,
+  adaptationMatches,
   coachFactor,
   coachScale,
   developmentMultipliers,
+  injuryRiskFactor,
   recoveryFactor,
+  unfamiliarity,
 } from "./coach-effects";
 
 const RULES = { min: 0.85, max: 1.15, youthUnderAge: 21, noCoach: 1 };
@@ -92,5 +95,55 @@ describe("kondisyonerin toparlanmaya etkisi", () => {
     expect(recoveryFactor(coach({ fitnessCoaching: 20 }), 0.1)).toBeCloseTo(1.1, 10);
     expect(recoveryFactor(coach({ fitnessCoaching: 1 }), 0.1)).toBeCloseTo(0.9, 10);
     expect(recoveryFactor(null, 0.1)).toBe(1);
+  });
+});
+
+describe("kondisyonerin sakatlık riskine etkisi", () => {
+  it("20 → −%15, 1 → +%15, antrenörsüz nötr", () => {
+    expect(injuryRiskFactor(coach({ fitnessCoaching: 20 }), 0.15)).toBeCloseTo(0.85, 10);
+    expect(injuryRiskFactor(coach({ fitnessCoaching: 1 }), 0.15)).toBeCloseTo(1.15, 10);
+    expect(injuryRiskFactor(null, 0.15)).toBe(1);
+  });
+});
+
+describe("taktik uyumu", () => {
+  const F = { maxLoss: 0.06, window: 10, matchesBest: 1, matchesWorst: 5, matchesNoCoach: 4 };
+  const many = (formation: string, n: number) => Array.from({ length: n }, () => formation);
+
+  it("alışma süresi taktik bilgisine göre 1–5 maç; antrenörsüz 4", () => {
+    expect(adaptationMatches(coach({ tacticalKnowledge: 20 }), F)).toBe(1);
+    expect(adaptationMatches(coach({ tacticalKnowledge: 15 }), F)).toBe(2);
+    expect(adaptationMatches(coach({ tacticalKnowledge: 10 }), F)).toBe(3);
+    expect(adaptationMatches(coach({ tacticalKnowledge: 5 }), F)).toBe(4);
+    expect(adaptationMatches(coach({ tacticalKnowledge: 1 }), F)).toBe(5);
+    expect(adaptationMatches(null, F)).toBe(4);
+  });
+
+  it("hep aynı formasyonu oynayan takım kayıp yaşamaz; hiç maçı olmayan da", () => {
+    expect(unfamiliarity("4-4-2", many("4-4-2", 10), 3, F)).toBe(0);
+    expect(unfamiliarity("4-4-2", ["4-4-2"], 5, F)).toBe(0);
+    expect(unfamiliarity("4-3-3", [], 5, F)).toBe(0);
+  });
+
+  it("yeni formasyona geçen takım azalan kayıp yaşar: 3 maçta %6, %4, %2, sonra sıfır", () => {
+    const old = many("4-4-2", 10);
+    const after = (played: number) => [...many("4-3-3", played), ...old];
+    expect(unfamiliarity("4-3-3", after(0), 3, F)).toBeCloseTo(0.06, 10);
+    expect(unfamiliarity("4-3-3", after(1), 3, F)).toBeCloseTo(0.04, 10);
+    expect(unfamiliarity("4-3-3", after(2), 3, F)).toBeCloseTo(0.02, 10);
+    expect(unfamiliarity("4-3-3", after(3), 3, F)).toBe(0);
+    // İyi antrenörle tek maç, kötü antrenörle beş maç sürer.
+    expect(unfamiliarity("4-3-3", after(1), 1, F)).toBe(0);
+    expect(unfamiliarity("4-3-3", after(4), 5, F)).toBeCloseTo(0.012, 10);
+    // Tek maçlık geçmişi olan takım da başka formasyona geçince tam kayıp yaşar.
+    expect(unfamiliarity("4-3-3", ["4-4-2"], 3, F)).toBeCloseTo(0.06, 10);
+  });
+
+  it("eskiden alıştığı formasyona dönen takım kayıp yaşamaz", () => {
+    const history = [...many("4-3-3", 3), ...many("4-4-2", 7)];
+    expect(unfamiliarity("4-4-2", history, 5, F)).toBe(0);
+    expect(unfamiliarity("4-3-3", history, 3, F)).toBe(0);
+    // Pencereden çıkan formasyon unutulur.
+    expect(unfamiliarity("4-4-2", many("4-3-3", 10), 3, F)).toBeCloseTo(0.06, 10);
   });
 });

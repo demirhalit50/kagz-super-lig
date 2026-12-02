@@ -26,6 +26,7 @@ import { entryCondition, recoveryRules } from "../domain/condition";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
+import { teamStaff } from "./coach-effects";
 import { runWeeklyDevelopment } from "./development";
 import { runSeasonEnd } from "./season-end";
 
@@ -203,6 +204,15 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
       expect(good.get(player!.id)).toBe(entryCondition(state, fixture!.scheduledAt, rules, 1.1));
       expect(none.get(player!.id)).toBe(entryCondition(state, fixture!.scheduledAt, rules));
 
+      // B'nin önceki iki maçı başka bir formasyonla oynanmış: bu maçta düzenine yabancı.
+      for (const [i, minutes] of [-3000, -6000].entries()) {
+        const past = await addFixture(db, B.id, A.id, minutes, "played", 7 + i);
+        const team = { players: [], tactic: { formation: "eski-düzen" } };
+        await db
+          .insert(matchInputs)
+          .values({ fixtureId: past, input: { config: {}, home: team, away: team } as never });
+      }
+
       // Maç kilitlenince aynı değerler girdiyle dondurulur.
       await runMatchday(db, { now: new Date(fixture!.scheduledAt.getTime() - 60_000) });
       const [locked] = await db
@@ -210,6 +220,39 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
         .from(matchInputs)
         .where(eq(matchInputs.fixtureId, fixtureId));
       for (const p of locked!.input.home.players) expect(p.condition).toBe(good.get(p.id));
+      // Kondisyoner 20: sakatlık riski −%15. Taktik bilgisi 10: alışma 3 maç, ilk maçta tam kayıp.
+      expect(locked!.input.home.staff).toEqual({ injuryRisk: 0.85, unfamiliarity: 0.06 });
+      // C'nin antrenörü ve geçmişi yok: etkisiz, alan hiç yazılmaz.
+      expect("staff" in locked!.input.away).toBe(false);
+    });
+
+    it("alışılan formasyonda kayıp yoktur; iyi taktisyen süreyi kısaltır", async () => {
+      const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
+      const formation = (
+        await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, fixtureId))
+      )[0]!.input.home.tactic.formation;
+      const staffAt = async (attributes: CoachAttributes | null, history: string[]) => {
+        await db.delete(fixtures).where(eq(fixtures.status, "played"));
+        for (const [i, used] of history.entries()) {
+          const past = await addFixture(db, B.id, A.id, -3000 * (i + 1), "played", 7 + i);
+          const team = { players: [], tactic: { formation: used } };
+          await db
+            .insert(matchInputs)
+            .values({ fixtureId: past, input: { config: {}, home: team, away: team } as never });
+        }
+        await setCoach(B.id, attributes);
+        return teamStaff(db, B.id, fixture!, formation);
+      };
+      // Hep bu formasyonla oynamış, antrenörsüz: tamamen etkisiz.
+      expect(await staffAt(null, [formation, formation])).toBeUndefined();
+      // Yeni düzende bir maç oynamış: antrenörsüz 4 maçta alışır (kalan 3/4), kötü taktisyenle 5.
+      const once = [formation, "eski-düzen", "eski-düzen"];
+      expect(await staffAt(null, once)).toEqual({ unfamiliarity: 0.045 });
+      expect((await staffAt(flat(10, { tacticalKnowledge: 1 }), once))!.unfamiliarity).toBe(0.048);
+      // İyi taktisyen tek maçta alıştırır; kötü kondisyoner sakatlık riskini artırır.
+      expect(await staffAt(flat(10, { tacticalKnowledge: 20, fitnessCoaching: 1 }), once)).toEqual({
+        injuryRisk: 1.15,
+      });
     });
   });
 
