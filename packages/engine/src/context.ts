@@ -146,8 +146,9 @@ export const defending = (c: MatchContext): TeamState => c.teams[other(c.pos)];
  * Topa sahip takımın başarı oranlarına gelen ortak çarpan:
  * - ev sahibi avantajı: ev sahibi hücumda (1 + 4·avantaj), deplasman hücumda (1 − 4·avantaj);
  * - maç içi moral farkı (küçük);
- * - kırmızı kartla eksik kalan oyuncular.
- * Avantaj ve moral farkı 0 ise etkisiz.
+ * - kırmızı kartla eksik kalan oyuncular;
+ * - taktik uyumu: yeni formasyonuna alışmamış takım hücumda da savunmada da verim kaybeder.
+ * Avantaj ve moral farkı 0, takımlar formasyonlarına alışkınsa etkisiz.
  */
 export function successOdds(c: MatchContext): number {
   const edge = c.pos === "home" ? c.cfg.homeAdvantage : -c.cfg.homeAdvantage;
@@ -157,6 +158,9 @@ export function successOdds(c: MatchContext): number {
   // Kırmızı kartla eksik kalan takım: her eksik oyuncu için çarpan (üs yerine çarpma: birebir aynı).
   for (let i = 0; i < A.missing; i++) odds *= MODEL.discipline.manDown;
   for (let i = 0; i < D.missing; i++) odds /= MODEL.discipline.manDown;
+  // Tam uyumda çarpan tam 1'dir: sonuç birebir aynı kalır.
+  odds *= A.familiarity;
+  odds /= D.familiarity;
   return odds;
 }
 

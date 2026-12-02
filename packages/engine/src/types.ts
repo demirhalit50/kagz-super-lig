@@ -35,6 +35,21 @@ export interface EngineTeam {
   meta?: { id: string; name: string; owner?: string | null };
   players: EnginePlayer[];
   tactic: Tactic;
+  /**
+   * Antrenörün maça etkileri (GAME_DESIGN › Antrenör). Sunucu antrenörün özelliklerinden hesaplar
+   * ve maç girdisiyle birlikte dondurur; motor antrenörü tanımaz. Verilmezse etkisizdir.
+   */
+  staff?: TeamStaff;
+}
+
+export interface TeamStaff {
+  /** Kondisyoner: takımın oyuncularının sakatlanma olasılığının çarpanı (1 nötr; yoksa 1). */
+  injuryRisk?: number;
+  /**
+   * Taktik uyumu: takım yeni formasyonuna henüz alışmadıysa verim kaybı (0–0,5; yoksa 0). Topa
+   * sahipken başarı oranları (1 − değer) ile çarpılır, savunurken rakibinki aynı oranda artar.
+   */
+  unfamiliarity?: number;
 }
 
 /**
@@ -84,7 +99,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.10.0";
+export const ENGINE_VERSION = "0.11.0";
 
 export interface MatchResult {
   meta: {

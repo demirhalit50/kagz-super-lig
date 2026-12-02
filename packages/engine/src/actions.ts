@@ -847,11 +847,12 @@ function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
 }
 
 /**
- * Sakatlık: yorgun oyuncuda olasılık artar. Oyuncu değişikliği gelene kadar sakat oyuncu düşük
+ * Sakatlık: yorgun oyuncuda olasılık artar; iyi kondisyoneri olan takımda azalır. Oyuncu değişikliği gelene kadar sakat oyuncu düşük
  * kondisyonla oynamaya devam eder; kaç maç yok olduğu sonuca yazılır.
  */
 function injure(c: MatchContext, team: TeamState, slot: number, base: number): void {
-  const p = base * (1 + tiredness(team.condition[slot]!));
+  // Kondisyoner: takımın sakatlık riski çarpanı (antrenörsüz 1, sonuç birebir aynı).
+  const p = base * (1 + tiredness(team.condition[slot]!)) * team.injuryRisk;
   if (!c.rng.chance(p)) return;
   const I = MODEL.injury;
   emit(c, "injury", team.side, slot);

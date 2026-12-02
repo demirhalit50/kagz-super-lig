@@ -88,6 +88,10 @@ export interface TeamState {
   leftCondition: Record<string, number>;
   /** Kırmızı kartla eksik oyuncu sayısı. */
   missing: number;
+  /** Sakatlık riski çarpanı (kondisyoner; nötr 1). */
+  injuryRisk: number;
+  /** Taktik uyumu: başarı oranı çarpanı (1 − alışma kaybı; tam uyumda 1). */
+  familiarity: number;
   /** Hücumda, top bu bölgedeyken (iç bölge indeksi) her yuvanın topu alma ağırlığı. */
   attackWeights: number[][];
   /** Savunmada, top (kendi bakışından) bu bölgedeyken her yuvanın topa müdahale ağırlığı. */
@@ -192,6 +196,8 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     sentOffAt: players.map(() => Infinity),
     leftCondition: {},
     missing: 0,
+    injuryRisk: Math.max(0, team.staff?.injuryRisk ?? 1),
+    familiarity: 1 - Math.min(0.5, Math.max(0, team.staff?.unfamiliarity ?? 0)),
     attackWeights: [],
     defendWeights: [],
     defPositioning: [],

@@ -44,6 +44,17 @@ export const MatchInputTeamSchema = z
       .optional(),
     players: z.array(MatchInputPlayerSchema),
     tactic: TacticSchema,
+    /**
+     * Antrenörün maça etkileri (GAME_DESIGN › Antrenör): kondisyonerin sakatlık riski çarpanı ve
+     * yeni formasyona alışma kaybı. Sunucu kilit anında hesaplar; etkisizse alan hiç yazılmaz.
+     */
+    staff: z
+      .object({
+        injuryRisk: z.number().min(0).max(3).optional(),
+        unfamiliarity: z.number().min(0).max(0.5).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
