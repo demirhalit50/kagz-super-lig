@@ -5,11 +5,14 @@ import {
   advancedCount,
   BASIC_SCENARIOS,
   effectiveOptions,
+  effectivePlayStyle,
   effectiveSetPieces,
   setInstruction,
   setOption,
+  setPlayStyle,
   setScenarioInstruction,
   setScenarioOption,
+  setScenarioPlayStyle,
   setScenarioSetPiece,
   setSetPiece,
   setTightMarking,
@@ -18,6 +21,13 @@ import {
   type LineupDraft,
   type ScenarioKey,
 } from "./lineup-editor";
+import {
+  DoubleMarkingPicker,
+  OpponentInstructionsEditor,
+  PlayerInstructionsEditor,
+  PlayStyleOptionsSet,
+  TargetForwardPicker,
+} from "./Pack3Editors";
 import { ScenarioFormationEditor } from "./ScenarioFormationEditor";
 import { SubstitutionsEditor } from "./SubstitutionsEditor";
 import {
@@ -190,7 +200,10 @@ export function InstructionsEditor({
   onAdvancedChange,
   onChange,
   pack2 = isFeatureReady("tacticsPack2"),
+  pack3 = isFeatureReady("tacticsPack3"),
 }: {
+  /** Paket 3 seçenekleri gösterilsin mi (motor desteklemeden gerçek modda kapalı). */
+  pack3?: boolean;
   /** Paket 2 seçenekleri gösterilsin mi (motor desteklemeden gerçek modda kapalı). */
   pack2?: boolean;
   draft: LineupDraft;
@@ -204,6 +217,7 @@ export function InstructionsEditor({
 }) {
   const hidden = advanced ? 0 : advancedCount(draft);
   const extras = pack2 && advanced;
+  const extras3 = pack3 && advanced;
   const scenarios = SCENARIOS.filter((s) => extras || BASIC_SCENARIOS.includes(s.key));
   return (
     <div className="flex flex-col gap-6">
@@ -310,6 +324,59 @@ export function InstructionsEditor({
         </section>
       )}
 
+      {extras3 && (
+        <>
+          <section
+            aria-labelledby="ins-play-style"
+            className="rounded-lg border border-border bg-surface p-4"
+          >
+            <h2 id="ins-play-style" className="font-semibold">
+              Oyun tarzı
+            </h2>
+            <p className="mb-3 text-xs text-muted">
+              Hücum, savunma ve geçiş için ek talimatlar; ilk seçenek talimat vermemek demektir.
+            </p>
+            <PlayStyleOptionsSet
+              prefix="base"
+              values={effectivePlayStyle(draft.rest.instructions)}
+              onChange={(k, v) => onChange(setPlayStyle(draft, k, v))}
+            />
+            {effectivePlayStyle(draft.rest.instructions).targetForward && (
+              <div className="mt-3">
+                <TargetForwardPicker draft={draft} players={players} onChange={onChange} />
+              </div>
+            )}
+            <div className="mt-3 border-t border-border/50 pt-3">
+              <DoubleMarkingPicker draft={draft} opponent={opponent} onChange={onChange} />
+            </div>
+          </section>
+          <section
+            aria-labelledby="ins-players"
+            className="rounded-lg border border-border bg-surface p-4"
+          >
+            <h2 id="ins-players" className="font-semibold">
+              Oyuncu talimatları
+            </h2>
+            <p className="mb-3 text-xs text-muted">
+              İlk 11'deki oyunculara (kaleci hariç) ayrı talimat; bütün maç geçerli.
+            </p>
+            <PlayerInstructionsEditor draft={draft} players={players} onChange={onChange} />
+          </section>
+          <section
+            aria-labelledby="ins-opponents"
+            className="rounded-lg border border-border bg-surface p-4"
+          >
+            <h2 id="ins-opponents" className="font-semibold">
+              Rakip oyunculara talimat
+            </h2>
+            <p className="mb-3 text-xs text-muted">
+              Rakibin görünen ilk 11'inden en fazla 2 oyuncu.
+            </p>
+            <OpponentInstructionsEditor draft={draft} opponent={opponent} onChange={onChange} />
+          </section>
+        </>
+      )}
+
       {scenarios.map((s) => {
         const values = draft.rest.scenarios?.[s.key];
         const on = !!values;
@@ -366,6 +433,15 @@ export function InstructionsEditor({
                         values={effectiveOptions(draft.rest.instructions, values)}
                         onChange={(k, v) => onChange(setScenarioOption(draft, s.key, k, v))}
                       />
+                      {extras3 && (
+                        <div className="mt-3 border-t border-border/50 pt-3">
+                          <PlayStyleOptionsSet
+                            prefix={s.key}
+                            values={effectivePlayStyle(draft.rest.instructions, values)}
+                            onChange={(k, v) => onChange(setScenarioPlayStyle(draft, s.key, k, v))}
+                          />
+                        </div>
+                      )}
                       {extras && (
                         <div className="mt-3 border-t border-border/50 pt-3">
                           <SetPieceOptionsSet

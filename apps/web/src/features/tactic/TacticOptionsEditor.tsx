@@ -311,7 +311,7 @@ export function SetPieceOptionsSet({
 }
 
 /** Seçenek grubu (değer tipinden bağımsız); `OptionGroup` ile aynı görünüm. */
-function ChoiceGroup({
+export function ChoiceGroup({
   id,
   label,
   choices,

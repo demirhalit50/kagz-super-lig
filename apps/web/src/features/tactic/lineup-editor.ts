@@ -1,6 +1,7 @@
 import { isAvailable } from "@/features/squad/Availability";
 import {
   DEFAULT_INSTRUCTIONS,
+  DEFAULT_PLAY_STYLE_OPTIONS,
   DEFAULT_SET_PIECE_OPTIONS,
   DEFAULT_TACTIC_OPTIONS,
   MAX_SUBSTITUTIONS,
@@ -9,6 +10,9 @@ import {
   SCENARIOS,
   TacticSchema,
   type Formation,
+  type OpponentInstruction,
+  type PlayerInstruction,
+  type PlayStyleOptions,
   type PlayerPublic,
   type Position,
   type Role,
@@ -39,6 +43,10 @@ export interface LineupDraft {
     | "tightMarking"
     | "scenarioShapes"
     | "setPieceTakers"
+    | "targetForwardId"
+    | "doubleMarking"
+    | "playerInstructions"
+    | "opponentInstructions"
   >;
 }
 
@@ -149,6 +157,10 @@ export function initialDraft(players: PlayerPublic[], saved: Tactic | null | und
             tightMarking: saved.tightMarking,
             scenarioShapes: saved.scenarioShapes,
             setPieceTakers: saved.setPieceTakers,
+            targetForwardId: saved.targetForwardId,
+            doubleMarking: saved.doubleMarking,
+            playerInstructions: saved.playerInstructions,
+            opponentInstructions: saved.opponentInstructions,
           },
         } satisfies LineupDraft,
         fromSaved: true,
@@ -285,6 +297,7 @@ export function toTactic(draft: LineupDraft): { tactic: Tactic } | { error: stri
     ...validSubstitutions(draft),
     ...validShapes(draft),
     ...validTakers(draft),
+    ...validPack3(draft),
   });
   if (!parsed.success) return { error: "Taktik geçersiz. Aynı oyuncu iki yerde olamaz." };
   return { tactic: parsed.data };
@@ -300,11 +313,13 @@ export function sameAsSaved(draft: LineupDraft, saved: Tactic | null | undefined
 /** 1–5 ölçekli talimatlar (ayrıntılı talimatlar `OptionKey`). */
 export type InstructionKey = Exclude<
   keyof TeamInstructions,
-  keyof TacticOptions | keyof SetPieceOptions
+  keyof TacticOptions | keyof SetPieceOptions | keyof PlayStyleOptions
 >;
 export type OptionKey = keyof TacticOptions;
 /** Paket 2 duran top talimatları. */
 export type SetPieceKey = keyof SetPieceOptions;
+/** Paket 3 oyun tarzı talimatları. */
+export type PlayStyleKey = keyof PlayStyleOptions;
 export type ScenarioKey = Scenario;
 
 /** Takım talimatlarından birini değiştirir (1–5). */
@@ -454,11 +469,13 @@ export function advancedCount(draft: LineupDraft): number {
   const defaults: Record<string, unknown> = {
     ...DEFAULT_TACTIC_OPTIONS,
     ...DEFAULT_SET_PIECE_OPTIONS,
+    ...DEFAULT_PLAY_STYLE_OPTIONS,
   };
-  const keys = Object.keys(defaults) as (OptionKey | SetPieceKey)[];
+  const keys = Object.keys(defaults) as (OptionKey | SetPieceKey | PlayStyleKey)[];
   const base: Record<string, unknown> = {
     ...effectiveOptions(draft.rest.instructions),
     ...effectiveSetPieces(draft.rest.instructions),
+    ...effectivePlayStyle(draft.rest.instructions),
   };
   let n = keys.filter((k) => base[k] !== defaults[k]).length;
   if (draft.rest.tightMarking) n++;
@@ -471,6 +488,10 @@ export function advancedCount(draft: LineupDraft): number {
   }
   n += Object.keys(draft.rest.scenarioShapes ?? {}).length;
   n += Object.keys(draft.rest.setPieceTakers ?? {}).length;
+  if (draft.rest.targetForwardId) n++;
+  if (draft.rest.doubleMarking) n++;
+  n += draft.rest.playerInstructions?.length ?? 0;
+  n += draft.rest.opponentInstructions?.length ?? 0;
   return n;
 }
 
@@ -627,4 +648,122 @@ function validTakers(draft: LineupDraft): Pick<Tactic, "setPieceTakers"> {
     ),
   );
   return Object.keys(out).length ? { setPieceTakers: out } : {};
+}
+
+/** Geçerli oyun tarzı talimatları (paket 3; yok olan alan varsayılan). */
+export function effectivePlayStyle(
+  ...layers: (Partial<TeamInstructions> | undefined)[]
+): PlayStyleOptions {
+  const out = { ...DEFAULT_PLAY_STYLE_OPTIONS };
+  for (const l of layers) {
+    for (const k of Object.keys(DEFAULT_PLAY_STYLE_OPTIONS) as PlayStyleKey[]) {
+      if (l?.[k] !== undefined) (out as Record<PlayStyleKey, unknown>)[k] = l[k];
+    }
+  }
+  return out;
+}
+
+/** Oyun tarzı talimatı: asıl taktikte varsayılana dönen alan silinir, senaryoda hep yazılır. */
+export function setPlayStyle<K extends PlayStyleKey>(
+  draft: LineupDraft,
+  key: K,
+  value: PlayStyleOptions[K],
+): LineupDraft {
+  const instructions: TeamInstructions = { ...draft.rest.instructions, [key]: value };
+  if (value === DEFAULT_PLAY_STYLE_OPTIONS[key]) delete instructions[key];
+  return { ...draft, rest: { ...draft.rest, instructions } };
+}
+
+export function setScenarioPlayStyle<K extends PlayStyleKey>(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  key: K,
+  value: PlayStyleOptions[K],
+): LineupDraft {
+  const current = draft.rest.scenarios?.[which];
+  if (!current) return draft;
+  return {
+    ...draft,
+    rest: {
+      ...draft.rest,
+      scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
+    },
+  };
+}
+
+/** Hedef forvet ya da çift markaj (paket 3): oyuncu id'si ya da `undefined` (yok). */
+export function setPack3Pick(
+  draft: LineupDraft,
+  key: "targetForwardId" | "doubleMarking",
+  playerId: string | undefined,
+): LineupDraft {
+  const rest = { ...draft.rest, [key]: playerId };
+  if (!playerId) delete rest[key];
+  return { ...draft, rest };
+}
+
+/** İlk 11'deki oyuncunun talimatı (yoksa boş: her şey normal). */
+export function playerInstruction(draft: LineupDraft, playerId: string): PlayerInstruction {
+  return draft.rest.playerInstructions?.find((p) => p.playerId === playerId) ?? { playerId };
+}
+
+/**
+ * Oyuncu talimatını değiştirir; `undefined` alan normale döner. Her şey normalse oyuncu listeden
+ * çıkar. Serbest dolaş başka oyuncudaysa ondan alınır (takımda en fazla 1).
+ */
+export function setPlayerInstruction(
+  draft: LineupDraft,
+  playerId: string,
+  patch: Partial<Omit<PlayerInstruction, "playerId">>,
+): LineupDraft {
+  const next: PlayerInstruction = { ...playerInstruction(draft, playerId), ...patch };
+  for (const k of ["positioning", "focus", "freeRole"] as const) {
+    if (next[k] === undefined) delete next[k];
+  }
+  let list = (draft.rest.playerInstructions ?? []).filter((p) => p.playerId !== playerId);
+  if (next.freeRole) {
+    list = list.flatMap((p) => {
+      if (!p.freeRole) return [p];
+      const { freeRole: _drop, ...restOf } = p;
+      return Object.keys(restOf).length > 1 ? [restOf] : [];
+    });
+  }
+  if (Object.keys(next).length > 1) list.push(next);
+  return {
+    ...draft,
+    rest: { ...draft.rest, playerInstructions: list.length ? list : undefined },
+  };
+}
+
+/** Rakip oyuncu talimatları (paket 3); en fazla `MAX_OPPONENT_INSTRUCTIONS`. */
+export function setOpponentInstructions(
+  draft: LineupDraft,
+  list: OpponentInstruction[],
+): LineupDraft {
+  return {
+    ...draft,
+    rest: { ...draft.rest, opponentInstructions: list.length ? list : undefined },
+  };
+}
+
+/**
+ * Kaydedilecek paket 3 seçimleri: hedef forvet ilk 11'de olmalı; çift markaj yakın markajla
+ * aynıysa atılır; oyuncu talimatlarından ilk 11'de (kaleci yuvası hariç) olmayanlar atılır.
+ */
+function validPack3(
+  draft: LineupDraft,
+): Pick<
+  Tactic,
+  "targetForwardId" | "doubleMarking" | "playerInstructions" | "opponentInstructions"
+> {
+  const { targetForwardId, doubleMarking, tightMarking } = draft.rest;
+  const outfield = new Set(draft.slots.slice(1).filter((id): id is string => !!id));
+  const players = (draft.rest.playerInstructions ?? []).filter((p) => outfield.has(p.playerId));
+  const opponents = draft.rest.opponentInstructions ?? [];
+  return {
+    ...(targetForwardId && draft.slots.includes(targetForwardId) ? { targetForwardId } : {}),
+    ...(doubleMarking && doubleMarking !== tightMarking ? { doubleMarking } : {}),
+    ...(players.length ? { playerInstructions: players } : {}),
+    ...(opponents.length ? { opponentInstructions: opponents } : {}),
+  };
 }
