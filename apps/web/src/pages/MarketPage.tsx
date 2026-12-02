@@ -1,4 +1,5 @@
 import {
+  CLUB_COSMETIC_SLOTS,
   bannerTextProblem,
   COSMETIC_SLOT_LABELS,
   COSMETIC_SLOTS,
@@ -28,6 +29,7 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
 export function MarketPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "troll" ? "troll" : "cosmetics";
+  const guest = useMe().data?.user?.role === "guest";
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>Kara market</PageTitle>
@@ -56,7 +58,17 @@ export function MarketPage() {
           </button>
         ))}
       </div>
-      {tab === "troll" ? <TrollTab /> : <CosmeticsTab />}
+      {tab === "troll" ? (
+        guest ? (
+          <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
+            Trol için kulübün olmalı. Misafirler jetonla iddia oynar ve kişisel eşya alır.
+          </p>
+        ) : (
+          <TrollTab />
+        )
+      ) : (
+        <CosmeticsTab />
+      )}
     </div>
   );
 }
@@ -108,22 +120,24 @@ function CosmeticsTab() {
             aria-label="Kozmetik türü"
             className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
           >
-            {COSMETIC_SLOTS.map((s) => (
-              <button
-                key={s}
-                role="tab"
-                aria-selected={slot === s}
-                onClick={() => setSlot(s)}
-                className={cn(
-                  "min-h-11 shrink-0 rounded-full border px-4 text-sm font-medium",
-                  slot === s
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border text-muted",
-                )}
-              >
-                {COSMETIC_SLOT_LABELS[s]}
-              </button>
-            ))}
+            {COSMETIC_SLOTS.filter((s) => user?.clubId || !CLUB_COSMETIC_SLOTS.includes(s)).map(
+              (s) => (
+                <button
+                  key={s}
+                  role="tab"
+                  aria-selected={slot === s}
+                  onClick={() => setSlot(s)}
+                  className={cn(
+                    "min-h-11 shrink-0 rounded-full border px-4 text-sm font-medium",
+                    slot === s
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border text-muted",
+                  )}
+                >
+                  {COSMETIC_SLOT_LABELS[s]}
+                </button>
+              ),
+            )}
           </div>
           {slot === "banner" && <BannerTextEditor shop={shop.data} />}
           <ul

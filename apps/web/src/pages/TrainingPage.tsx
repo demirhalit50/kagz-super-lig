@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useMe, useSaveTraining, useTraining, type TrainingSquad } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 /** Odak kartında gösterilen açıklama. */
 export function focusDescription(focus: TrainingFocus): string {
@@ -49,9 +49,7 @@ export function TrainingPage() {
     return (
       <>
         <PageTitle>Antrenman</PageTitle>
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       </>
     );
   }

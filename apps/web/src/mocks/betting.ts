@@ -239,9 +239,27 @@ interface StoredCoupon {
 const coupons: StoredCoupon[] = [];
 /** Kara market alışverişleri (cüzdandan düşer). */
 const purchases: { userId: string; itemId: string; amount: number; at: string }[] = [];
+/**
+ * Misafirlerin favori geçmişi: `from` anından itibaren geçerli takım. Ödül, maçın taktik kilidi
+ * anındaki (maça 60 dakika kala) favoriye göre verilir (GAME_DESIGN › Misafir).
+ */
+const favorites = new Map<string, { clubId: string; from: number }[]>();
+export const FAVORITE_LOCK_MS = 60 * 60 * 1000;
+export function setFavorite(userId: string, clubId: string, now = Date.now()) {
+  favorites.set(userId, [...(favorites.get(userId) ?? []), { clubId, from: now }]);
+}
+function favoriteAt(userId: string, at: number): string | null {
+  let out: string | null = null;
+  for (const h of favorites.get(userId) ?? []) if (h.from <= at) out = h.clubId;
+  return out;
+}
+
 export const resetBetting = () => {
   coupons.length = 0;
   purchases.length = 0;
+  favorites.clear();
+  // Mock misafir sezonun başından beri aynı takımı tutuyor.
+  favorites.set("user-guest", [{ clubId: "club-3", from: 0 }]);
 };
 export function recordPurchase(userId: string, itemId: string, amount: number, now: number) {
   purchases.push({ userId, itemId, amount, at: new Date(now).toISOString() });
@@ -271,6 +289,13 @@ function openFixtures(fixtures: Fixture[], rules: BettingRules, now: number) {
       const at = now + (f.round === rounds[0] ? 2 * HOUR : 48 * HOUR);
       return { f, scheduledAt: at, closesAt: at - rules.closeMinutes * 60_000 };
     });
+}
+
+/** Ödül için taraf: menajerde kendi kulübü, misafirde kilit anındaki favorisi. */
+function rewardSide(user: User, f: Fixture): "home" | "away" | null {
+  if (user.role !== "guest") return sideOf(user, f);
+  const fav = favoriteAt(user.id, Date.parse(f.scheduledAt) - FAVORITE_LOCK_MS);
+  return fav === f.homeClubId ? "home" : fav === f.awayClubId ? "away" : null;
 }
 
 function sideOf(user: User, f: Fixture): "home" | "away" | null {
@@ -363,7 +388,7 @@ export function wallet(fixtures: Fixture[], user: User, rules: BettingRules): Wa
     },
   ];
   for (const f of fixtures) {
-    const side = sideOf(user, f);
+    const side = rewardSide(user, f);
     if (!side || f.status !== "played") continue;
     const s = quickResult(f).score;
     const mine = s[side];

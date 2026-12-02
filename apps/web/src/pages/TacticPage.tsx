@@ -31,7 +31,7 @@ import {
   useTactic,
 } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 const TABS = [
   { key: "lineup", label: "Dizilim" },
@@ -60,9 +60,7 @@ export function TacticPage() {
     return (
       <>
         <PageTitle>Taktik</PageTitle>
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       </>
     );
   }

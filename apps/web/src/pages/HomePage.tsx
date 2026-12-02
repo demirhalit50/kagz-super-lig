@@ -7,6 +7,7 @@ import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
 import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
+import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
@@ -34,6 +35,8 @@ export function HomePage() {
       <PageTitle>
         {me.data?.user ? `Hoş geldin, ${me.data.user.displayName}` : "KAGZ Süper Lig"}
       </PageTitle>
+
+      <FavoriteClubCard />
 
       {myClub && (
         <Link to="/club">

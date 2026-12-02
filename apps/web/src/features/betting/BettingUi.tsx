@@ -56,8 +56,8 @@ export function BettingHeaderLink() {
 
 const TX_LABELS: Record<WalletTx["kind"], string> = {
   start: "Başlangıç jetonu",
-  matchWin: "Kulüp kazandı",
-  matchDraw: "Kulüp berabere kaldı",
+  matchWin: "Takımın kazandı",
+  matchDraw: "Takımın berabere kaldı",
   stake: "Kupon oynandı",
   payout: "Kupon kazandı",
   purchase: "Kara market",

@@ -30,7 +30,7 @@ import {
   useYouthSquad,
 } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 type Role = "starter" | "bench" | "none";
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
@@ -78,9 +78,7 @@ export function YouthPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>{isOwn || !clubName ? "PAF takım" : `${clubName} · PAF`}</PageTitle>
       {!clubId ? (
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       ) : squad.isLoading ? (
         <LoadingList rows={5} />
       ) : squad.error || !squad.data ? (

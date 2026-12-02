@@ -1,3 +1,4 @@
+import { useMe } from "@/hooks/queries";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -35,5 +36,19 @@ export function Placeholder({ phase, children }: { phase: string; children: Reac
       <p className="mb-1 font-semibold text-foreground">{phase}</p>
       {children}
     </div>
+  );
+}
+
+/** Kulübü olmayan kullanıcıya: misafirse takım yönetemeyeceği, değilse kulüp beklediği yazılır. */
+export function NoClubPlaceholder() {
+  const guest = useMe().data?.user?.role === "guest";
+  return guest ? (
+    <Placeholder phase="Misafirsin">
+      Misafirler takım yönetemez. Maçları izleyebilir, favori takımını seçip iddia oynayabilirsin.
+    </Placeholder>
+  ) : (
+    <Placeholder phase="Kulübün yok">
+      Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
+    </Placeholder>
   );
 }

@@ -18,7 +18,7 @@ import {
 } from "@/hooks/queries";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, Placeholder, NoClubPlaceholder } from "./common";
 
 /**
  * Teknik direktör (GAME_DESIGN > Teknik direktör). Kendi hocan ve sözleşmen, kovma, hoca havuzu
@@ -33,9 +33,7 @@ export function CoachPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>Teknik direktör</PageTitle>
       {!clubId ? (
-        <Placeholder phase="Kulübün yok">
-          Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
-        </Placeholder>
+        <NoClubPlaceholder />
       ) : own.isLoading ? (
         <LoadingList rows={3} />
       ) : own.error || !own.data ? (

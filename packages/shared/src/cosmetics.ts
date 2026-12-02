@@ -200,7 +200,8 @@ export const AdminClearBannerBodySchema = z
   .strict();
 
 /**
- * Satın alma: 404 `not_found`, 409 `already_owned`, `insufficient_balance`.
+ * Satın alma: 404 `not_found`, 409 `already_owned`, `insufficient_balance`, `club_required`
+ * (misafir yalnızca kişisel eşya alır: avatar, çerçeve, arka plan, isim rengi).
  * Takma: 409 `not_owned`, 400 `wrong_slot`, `banner_text_rejected`.
  */
 export const COSMETIC_ERROR_CODES = [
@@ -210,7 +211,11 @@ export const COSMETIC_ERROR_CODES = [
   "not_owned",
   "wrong_slot",
   "banner_text_rejected",
+  "club_required",
 ] as const;
+
+/** Kulübü olmayan (misafir) için alınamayan türler: kulüp rozetinde ya da sayfasında görünürler. */
+export const CLUB_COSMETIC_SLOTS: readonly CosmeticSlot[] = ["emblemDecor", "clubTheme", "banner"];
 
 // --- Küfür filtresi ---
 

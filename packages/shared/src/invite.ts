@@ -15,6 +15,18 @@ export const INVITE_KINDS = ["new", "reset"] as const;
 export const InviteKindSchema = z.enum(INVITE_KINDS);
 export type InviteKind = z.infer<typeof InviteKindSchema>;
 
+/**
+ * Davetle açılan hesabın rolü (Halit kararı, 2026-12-02; GAME_DESIGN › Misafir). Verilmezse
+ * `player`. `guest` (misafir) kulüp alamaz: `clubId` ile birlikte 400 `guest_no_club`.
+ * Kayıtlı kişiye `guest` daveti: kulübü varsa 409 `user_has_club`, admin ise 409
+ * `user_is_admin`; kulüpsüz menajer şifresini belirleyince misafir olur. Misafire kulüplü davet
+ * verilirse şifresini belirleyince menajer olur (favorisi silinir, jetonu kalır). Rol verilmeyen
+ * şifre yenileme daveti rolü değiştirmez.
+ */
+export const INVITE_ROLES = ["player", "guest"] as const;
+export const InviteRoleSchema = z.enum(INVITE_ROLES);
+export type InviteRole = z.infer<typeof InviteRoleSchema>;
+
 /** URL'de taşınan rastgele kod (base64url). */
 export const InviteTokenSchema = z
   .string()
@@ -51,6 +63,7 @@ export const CreateInviteBodySchema = z
     email: z.string().trim().toLowerCase().email(),
     displayName: z.string().trim().min(2).max(40).optional(),
     clubId: IdSchema.optional(),
+    role: InviteRoleSchema.optional(),
   })
   .strict();
 export type CreateInviteBody = z.infer<typeof CreateInviteBodySchema>;
@@ -64,6 +77,8 @@ export const CreatedInviteSchema = z
     expiresAt: IsoDateTimeSchema,
     /** Bağlantıyla verilecek kulüp; kulüp seçilmediyse null (eski yanıtlarda alan yok). */
     club: InviteClubSchema.nullable().optional(),
+    /** Şifre belirlenince hesabın rolü (alan yoksa `player`). */
+    role: InviteRoleSchema.optional(),
   })
   .strict();
 export type CreatedInvite = z.infer<typeof CreatedInviteSchema>;
@@ -77,6 +92,8 @@ export const InviteInfoSchema = z
     expiresAt: IsoDateTimeSchema,
     /** Şifre belirlenince kişinin sahibi olacağı kulüp; yoksa null (eski yanıtlarda alan yok). */
     club: InviteClubSchema.nullable().optional(),
+    /** Şifre belirlenince hesabın rolü (alan yoksa `player`). */
+    role: InviteRoleSchema.optional(),
   })
   .strict();
 export type InviteInfo = z.infer<typeof InviteInfoSchema>;
@@ -85,3 +102,11 @@ export const AcceptInviteBodySchema = z.object({ password: NewPasswordSchema }).
 
 /** Şifre kaydedilince kullanıcı giriş yapmış olur (oturum çerezi açılır). */
 export const AcceptInviteResponseSchema = z.object({ user: UserSchema }).strict();
+
+/**
+ * Misafirin favori takımı (GAME_DESIGN › Misafir). İstediği zaman değiştirebilir; bir maçın ödülü
+ * o maçın taktik kilidi anında (maça 1 saat kala) favori olan takıma göre verilir. Hatalar: 403
+ * `guest_only` (misafir değil), 404 `not_found` (kulüp yok).
+ */
+export const SetFavoriteClubBodySchema = z.object({ clubId: IdSchema }).strict();
+export type SetFavoriteClubBody = z.infer<typeof SetFavoriteClubBodySchema>;
