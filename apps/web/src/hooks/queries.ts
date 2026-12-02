@@ -31,6 +31,17 @@ export function useSetFavoriteClub() {
   });
 }
 
+/** Menajer kendi kulübünü kurar: kullanıcı ve kulüp listesi yeniden okunur. */
+export function useCreateClub() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.createClub>[0]["body"]) => api.createClub({ body }),
+    onSuccess: () => {
+      for (const queryKey of [["me"], ["clubs"]]) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
+
 type LoginBody = Parameters<typeof api.login>[0]["body"];
 
 /** Giriş: başarılıysa "me" önbelleğini yeni kullanıcıyla doldurur. */

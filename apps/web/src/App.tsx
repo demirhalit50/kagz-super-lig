@@ -6,6 +6,7 @@ import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
 import { ClubPage } from "@/pages/ClubPage";
+import { CreateClubPage } from "./pages/CreateClubPage";
 import { PageTitle } from "@/pages/common";
 import { FixturesPage } from "@/pages/FixturesPage";
 import { HomePage } from "@/pages/HomePage";
@@ -41,6 +42,7 @@ export function App() {
       >
         <Route index element={<HomePage />} />
         <Route path="club" element={<ClubPage />} />
+        <Route path="create-club" element={<CreateClubPage />} />
         <Route path="clubs/:clubId" element={<ClubPage />} />
         <Route path="auction" element={<AuctionPage />} />
         <Route path="finance" element={<FinancePage />} />

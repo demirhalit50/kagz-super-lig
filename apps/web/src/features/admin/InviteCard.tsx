@@ -159,7 +159,7 @@ export function InviteCard() {
                 aria-describedby="invite-club-hint"
                 className="min-h-11 rounded-md border border-border bg-surface px-2 text-sm"
               >
-                <option value="">Kulüp verme</option>
+                <option value="">Kulüp verme (kendisi kurar)</option>
                 {freeClubs.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.shortName})
@@ -169,7 +169,9 @@ export function InviteCard() {
               <p id="invite-club-hint" className="text-xs text-muted">
                 {freeClubs.length === 0 && clubs.isSuccess
                   ? "Sahipsiz kulüp yok."
-                  : "Kişi şifresini belirleyince bu kulübün sahibi olur; kulüp bot olmaktan çıkar."}
+                  : clubId
+                    ? "Kişi şifresini belirleyince bu kulübün sahibi olur; kulüp bot olmaktan çıkar."
+                    : "Kulüp seçmezsen kişi şifresini belirleyince kendi kulübünü kurar (ad, renk, forma)."}
               </p>
             </div>
           )}

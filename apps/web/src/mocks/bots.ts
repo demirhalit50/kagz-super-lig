@@ -1,5 +1,12 @@
 import { Rng, generateSquad, startingElevenStrength, type GeneratedPlayer } from "@kagz/engine";
-import type { AdminCreateBotClubBody, Club, CreatedBotClub } from "@kagz/shared";
+import type {
+  AdminCreateBotClubBody,
+  Club,
+  CreateClubBody,
+  CreatedBotClub,
+  CreatedClub,
+  User,
+} from "@kagz/shared";
 import { clubs, fixtures, playersByClub, publicSquad } from "./data";
 
 /**
@@ -72,6 +79,64 @@ export function createBotClub(
       startingElevenAbility: Math.round(startingElevenStrength(squad) * 10) / 10,
       playerCount: squad.length,
       joinsSeason,
+    },
+  };
+}
+
+/** Ligde oynayan kulüplerin ilk 11 ortalaması (kurulan kulübün hedef gücü). */
+export function leagueAverageStrength(): number {
+  const playing = clubs.filter((c) => c.joinsSeason === undefined);
+  const values = playing.map((c) => startingElevenStrength(playersByClub.get(c.id) ?? []));
+  return values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
+}
+
+/**
+ * Menajer kendi kulübünü kurar (GAME_DESIGN › Kulüp kurma). Mock'ta sezon hep sürdüğü için kulüp
+ * bir sonraki sezondan katılır; gerçek sunucuda hiç sezon başlamadıysa ilk sezona girer.
+ */
+export function createOwnClub(
+  body: CreateClubBody,
+  user: User,
+  maxClubs: number,
+): { ok: true; created: CreatedClub } | { ok: false; status: 409; code: string; message: string } {
+  const same = (a: string, b: string) => a.toLocaleLowerCase("tr") === b.toLocaleLowerCase("tr");
+  if (clubs.some((c) => same(c.name, body.name) || same(c.shortName, body.shortName))) {
+    return {
+      ok: false,
+      status: 409,
+      code: "club_name_taken",
+      message: "Bu ad ya da kısaltma başka bir kulüpte",
+    };
+  }
+  if (clubs.length >= maxClubs) {
+    return {
+      ok: false,
+      status: 409,
+      code: "league_full",
+      message: `Ligde en fazla ${maxClubs} kulüp olabilir`,
+    };
+  }
+  const ids = new Set(clubs.map((c) => c.id));
+  let n = clubs.length + 1;
+  while (ids.has(`club-${n}`)) n++;
+  const season = fixtures[0]?.season;
+  const club: Club = {
+    ...body,
+    shortName: body.shortName.toLocaleUpperCase("tr"),
+    id: `club-${n}`,
+    ownerName: user.displayName,
+    isBot: false,
+    ...(season !== undefined ? { joinsSeason: season + 1 } : {}),
+  };
+  const squad = botSquad(`club:${club.name}`, leagueAverageStrength());
+  clubs.push(club);
+  playersByClub.set(club.id, publicSquad(club.id, squad, n));
+  return {
+    ok: true,
+    created: {
+      club,
+      startingElevenAbility: Math.round(startingElevenStrength(squad) * 10) / 10,
+      playerCount: squad.length,
     },
   };
 }

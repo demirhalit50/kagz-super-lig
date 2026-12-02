@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useMe } from "@/hooks/queries";
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,7 +40,7 @@ export function Placeholder({ phase, children }: { phase: string; children: Reac
   );
 }
 
-/** Kulübü olmayan kullanıcıya: misafirse takım yönetemeyeceği, değilse kulüp beklediği yazılır. */
+/** Kulübü olmayan kullanıcıya: misafirse takım yönetemeyeceği, değilse kulüp kurma bağlantısı. */
 export function NoClubPlaceholder() {
   const guest = useMe().data?.user?.role === "guest";
   return guest ? (
@@ -48,7 +49,10 @@ export function NoClubPlaceholder() {
     </Placeholder>
   ) : (
     <Placeholder phase="Kulübün yok">
-      Henüz sana bir kulüp atanmadı. Lig yöneticisine yaz.
+      Henüz bir kulübün yok.{" "}
+      <Link to="/create-club" className="font-medium text-home underline">
+        Kulübünü kur
+      </Link>
     </Placeholder>
   );
 }

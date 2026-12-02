@@ -38,7 +38,7 @@ import {
   resetPlayers,
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
-import { createBotClub } from "./bots";
+import { createBotClub, createOwnClub } from "./bots";
 import {
   auctionState,
   coachAuctionState,
@@ -718,6 +718,27 @@ export const handlers = [
     return { user };
   }),
 
+  handle(contract.createClub, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role === "guest")
+      return error(403, "guest_cannot_own_club", "Misafirler kulüp kuramaz");
+    if (user.clubId) return error(409, "user_has_club", "Zaten bir kulübün var");
+    const parsed = contract.createClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Kulüp bilgileri geçersiz");
+    const r = createOwnClub(parsed.data, user, numSetting("league.maxClubs"));
+    if (!r.ok) return error(r.status, r.code, r.message);
+    const { club, startingElevenAbility } = r.created;
+    accounts.set(user.email, { ...accounts.get(user.email)!, user: { ...user, clubId: club.id } });
+    writeAudit(user, "club.found", club.id, null, {
+      name: club.name,
+      shortName: club.shortName,
+      owner: user.displayName,
+      startingElevenAbility,
+      ...(club.joinsSeason ? { joinsSeason: club.joinsSeason } : {}),
+    });
+    return r.created;
+  }),
   handle(contract.listClubs, () => clubs.map(withDivision)),
   handle(contract.getClub, ({ params }) => {
     const found = clubs.find((c) => c.id === params.clubId);
