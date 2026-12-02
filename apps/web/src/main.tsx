@@ -5,13 +5,20 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { handleTotpRequired } from "./features/admin/TotpGate";
 import { API_MODE } from "./lib/api";
+import { shouldRetryQuery } from "./lib/query-retry";
 import "./index.css";
 
 // Admin isteği "kod gerekli" ile düşerse (doğrulama 12 saatte düşer) panel kod ekranına döner.
 const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (err) => handleTotpRequired(queryClient, err) }),
   mutationCache: new MutationCache({ onError: (err) => handleTotpRequired(queryClient, err) }),
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
+  defaultOptions: {
+    queries: {
+      retry: shouldRetryQuery,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+    },
+  },
 });
 
 /** VITE_API_MODE=mock iken MSW sahte API'yi başlatır (yalnızca geliştirmede). */
