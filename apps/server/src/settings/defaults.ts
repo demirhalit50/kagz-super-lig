@@ -290,6 +290,12 @@ export const SETTINGS = {
     default: "Europe/Istanbul",
     description: "Maç saatleri için saat dilimi",
   },
+  // GAME_DESIGN › Haftanın golü (Halit kararı, 2026-12-01).
+  "goalOfWeek.candidates": {
+    schema: z.number().int().min(1).max(10),
+    default: 5,
+    description: "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)",
+  },
   // GAME_DESIGN › Bot takımlar (Halit kararı): 5 güç seviyesi = ilk 11 ortalama MY.
   "bot.strength.veryWeak": {
     schema: z.number().min(1).max(100),
