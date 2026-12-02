@@ -79,6 +79,8 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
+    // Aynı kulüpler art arda oynar; biriken gerginlik maçı derbiye çevirmesin (derbi ayrı testte).
+    await db.insert(settings).values({ key: "derby.threshold", value: 1000 });
     app = await buildApp({ db, config: testConfig, ai: clients });
   });
 
