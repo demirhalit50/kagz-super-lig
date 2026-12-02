@@ -19,7 +19,12 @@ import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
-import { runDueAuctions, type OpenedAuction } from "../league/auction";
+import {
+  runDueAuctions,
+  settleAuctions,
+  type ClosedAuction,
+  type OpenedAuction,
+} from "../league/auction";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { runDueSeasonEnd } from "../league/season-end";
@@ -51,6 +56,8 @@ export interface MatchdaySummary {
   seasonEnded: number | null;
   /** Bu çalışmada açılan transfer dönemleri (havuzu üretildi). */
   auctionsOpened: OpenedAuction[];
+  /** Bu çalışmada kapanan transfer dönemleri (bütün oyuncuları kesinleşti). */
+  auctionsClosed: ClosedAuction[];
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
@@ -343,7 +350,8 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  * 3. **Yayın sonu:** ortak saati maçın sonuna varan canlı maçlar kesinleşir (`played`).
  * 4. **Haftalık gelişim:** bütün maçları biten haftanın oyuncu gelişimi hesaplanır.
  * 5. **Sezon sonu:** sezonun bütün maçları bitince emeklilik ve yaşlanma işlenir (bir kez).
- * 6. **Transfer dönemleri:** takvimdeki saati gelen dönem açılır, havuzu üretilir.
+ * 6. **Transfer dönemleri:** takvimdeki saati gelen dönem açılır, havuzu üretilir; süresi dolan
+ *    oyuncular kesinleşir (kazanan oyuncuyu alır ve öder), biten dönem kapanır.
  *
  * Her maç kendi transaction'ında işlenir; `FOR UPDATE SKIP LOCKED` ile aynı maç iki kez işlenmez.
  * Bir maçtaki hata diğerlerini durdurmaz: maç `failed` listesine girer ve sonraki çalışmada
@@ -358,6 +366,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     developed: [],
     seasonEnded: null,
     auctionsOpened: [],
+    auctionsClosed: [],
     skipped: 0,
     failed: [],
   };
@@ -527,9 +536,11 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
   }
 
   // --- 6. Transfer dönemleri ---
-  // Takvimdeki saati gelen dönem açılır: havuz üretilir (GAME_DESIGN › Transfer: açık artırma).
+  // Takvimdeki saati gelen dönem açılır: havuz üretilir; süresi dolan oyuncular kesinleşir ve biten
+  // dönem kapanır (GAME_DESIGN › Transfer: açık artırma).
   try {
     summary.auctionsOpened = await runDueAuctions(db, now);
+    summary.auctionsClosed = await settleAuctions(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "auction", error: message(err) });
   }

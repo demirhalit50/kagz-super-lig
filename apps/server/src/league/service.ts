@@ -13,6 +13,7 @@ import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { ensureContracts, scheduleAuctions } from "./auction";
+import { ensureOpeningBudgets } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
@@ -243,8 +244,9 @@ export async function startSeason(
       }),
     );
 
-    // --- Sözleşmeler ve transfer dönemleri ---
+    // --- Sözleşmeler, açılış bakiyesi ve transfer dönemleri ---
     await ensureContracts(tx, season);
+    await ensureOpeningBudgets(tx, new Date());
     const windows = await scheduleAuctions(tx, season, dates, new Date());
 
     await writeAudit(tx, {

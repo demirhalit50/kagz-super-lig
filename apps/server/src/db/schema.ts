@@ -3,6 +3,7 @@ import type {
   AttributeKey,
   Attributes,
   Auction,
+  FinanceKind,
   Lot,
   ConditionSample,
   MatchInput,
@@ -442,7 +443,7 @@ export const budgetTransactions = pgTable(
       .references(() => clubs.id),
     /** Pozitif gelir, negatif gider. */
     amount: bigint("amount", { mode: "number" }).notNull(),
-    kind: text("kind").notNull(),
+    kind: text("kind").$type<FinanceKind>().notNull(),
     description: text("description").notNull(),
     reference: text("reference"),
     createdAt: createdAt(),

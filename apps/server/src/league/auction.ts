@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { Rng, generateAuctionPool } from "@kagz/engine";
-import { minNextBid, type Auction, type AuctionFinance, type AuctionState } from "@kagz/shared";
+import {
+  minNextBid,
+  type Auction,
+  type AuctionFinance,
+  type AuctionState,
+  type BID_ERROR_CODES,
+} from "@kagz/shared";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
@@ -14,7 +20,9 @@ import {
   wageCap,
   type PricingRules,
 } from "../domain/pricing";
+import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { addTransaction } from "./finance";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -209,6 +217,9 @@ async function currentAuction(db: Db) {
  * Açık artırmanın durumu (shared `AuctionState`). En yüksek teklifin tutarı herkese görünür, kimin
  * verdiği gizlidir: `leading` yalnızca soran kulübün kendisi için hesaplanır, `winnerClubId` oyuncu
  * satılınca dolar. Potansiyel aralığı soranın hocasına göredir (`view`).
+ *
+ * Süresi dolan ama henüz kesinleştirilmemiş oyuncu (iş dakikada bir çalışır) sonucuyla gösterilir:
+ * teklif varsa satılmış, yoksa satılmamış. Parası kesinleşene kadar blokede kalır.
  */
 export async function auctionState(
   db: Db,
@@ -246,8 +257,20 @@ export async function auctionState(
     counts.set(b.lotId, (counts.get(b.lotId) ?? 0) + 1);
   }
 
+  let blocked = 0;
+  let leadingCount = 0;
+  let leadingWages = 0;
   const lots = lotRows.map(({ lot, player }) => {
     const highest = top.get(lot.id) ?? null;
+    const mine = clubId !== null && highest?.clubId === clubId;
+    // Kesinleşmemiş her oyuncuda öndeki teklif blokedir (süresi dolmuş olsa bile).
+    if (lot.status === "open" && mine && highest) {
+      blocked += highest.amount;
+      leadingCount++;
+      leadingWages += lot.salary;
+    }
+    const ended = lot.endsAt.getTime() <= now.getTime();
+    const status = lot.status === "open" && ended ? (highest ? "sold" : "unsold") : lot.status;
     return {
       id: lot.id,
       player: rowToPublic(player, view),
@@ -258,9 +281,9 @@ export async function auctionState(
       bidCount: counts.get(lot.id) ?? 0,
       minNextBid: minNextBid(lot.basePrice, highest?.amount ?? null),
       endsAt: lot.endsAt.toISOString(),
-      status: lot.status,
-      leading: lot.status === "open" && clubId !== null && highest?.clubId === clubId,
-      winnerClubId: lot.status === "sold" ? lot.winnerClubId : null,
+      status,
+      leading: status === "open" && mine,
+      winnerClubId: status === "sold" ? (lot.winnerClubId ?? highest?.clubId ?? null) : null,
       sellerClubId: lot.sellerClubId,
     };
   });
@@ -275,19 +298,17 @@ export async function auctionState(
       .select({ squad: players.squad, salary: players.salary })
       .from(players)
       .where(eq(players.clubId, clubId));
-    const leading = lots.filter((l) => l.leading);
     const budget = Math.max(0, club?.budget ?? 0);
-    const blocked = leading.reduce((s, l) => s + (l.highestBid ?? 0), 0);
     finance = {
       clubId,
       budget,
       blocked,
       available: Math.max(0, budget - blocked),
       squadCount: squad.filter((p) => p.squad === "first").length,
-      leadingCount: leading.length,
+      leadingCount,
       squadMax: await getSetting(db, "league.squadMax"),
       wageTotal: squad.reduce((s, p) => s + p.salary, 0),
-      leadingWages: leading.reduce((s, l) => s + l.salary, 0),
+      leadingWages,
       wageCap: wageCap(
         await getSetting(db, "economy.leagueSharePerClub"),
         await getSetting(db, "economy.wageCapMultiple"),
@@ -310,4 +331,232 @@ export async function auctionState(
     finance,
     serverTime: now.toISOString(),
   };
+}
+
+const bidError = (code: (typeof BID_ERROR_CODES)[number], message: string, details?: unknown) =>
+  new HttpError(409, code, message, details);
+
+/**
+ * Teklif (GAME_DESIGN › Transfer: açık artırma):
+ * - en az taban fiyat ya da en yüksek teklifin %5 fazlası (shared `minNextBid`);
+ * - **bloke:** öndeki tekliflerin toplamı kullanılabilir bütçeden düşer; teklif geçilince kendiliğinden
+ *   serbest kalır (bloke ayrı yazılmaz, her zaman öndeki tekliflerden hesaplanır);
+ * - kadro + önde olunan oyuncular `league.squadMax`'i, maaşlar tavanı geçemez;
+ * - **son dakika koruması:** bitişe `auction.extensionMinutes`'ten az kala gelen teklif, o oyuncunun
+ *   süresini şu andan itibaren o kadar uzatır.
+ *
+ * Önce kulübün, sonra oyuncunun satırı kilitlenir: aynı kulübün iki teklifi ve aynı oyuncuya iki
+ * teklif sıraya girer, kimse olmayan parayı harcayamaz.
+ */
+export async function placeBid(
+  db: Db,
+  bid: { clubId: string; lotId: string; amount: number; view: PotentialView; now: Date },
+): Promise<{ lot: AuctionState["lots"][number]; finance: AuctionFinance }> {
+  const { clubId, lotId, amount, view, now } = bid;
+  const extension = (await getSetting(db, "auction.extensionMinutes")) * 60_000;
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
+    await tx.execute(sql`select id from auction_lots where id = ${lotId} for update`);
+    const [row] = await tx.select().from(auctionLots).where(eq(auctionLots.id, lotId));
+    if (!row) throw new HttpError(404, "not_found", "Oyuncu havuzda yok");
+
+    const before = await auctionState(tx, clubId, view, now);
+    const lot = before.lots.find((l) => l.id === lotId);
+    const finance = before.finance!;
+    if (!lot || before.auction?.status !== "open" || lot.status !== "open") {
+      throw bidError("auction_closed", "Bu oyuncunun süresi doldu");
+    }
+    if (lot.sellerClubId === clubId) {
+      throw bidError("own_player", "Kendi oyuncuna teklif veremezsin");
+    }
+    if (lot.leading) throw bidError("already_leading", "En yüksek teklif zaten senin");
+    if (amount < lot.minNextBid) {
+      throw bidError("bid_too_low", "Teklif çok düşük", { minNextBid: lot.minNextBid });
+    }
+    if (amount > finance.available) {
+      throw bidError("insufficient_funds", "Kullanılabilir bütçe yetmiyor");
+    }
+    if (finance.squadCount + finance.leadingCount + 1 > finance.squadMax) {
+      throw bidError("squad_full", "Kadro dolu");
+    }
+    if (finance.wageTotal + finance.leadingWages + lot.salary > finance.wageCap) {
+      throw bidError("wage_cap_exceeded", "Maaş tavanı aşılıyor");
+    }
+
+    await tx.insert(bids).values({ lotId, clubId, amount, createdAt: now });
+    if (row.endsAt.getTime() - now.getTime() < extension) {
+      await tx
+        .update(auctionLots)
+        .set({ endsAt: new Date(now.getTime() + extension) })
+        .where(eq(auctionLots.id, lotId));
+    }
+    const after = await auctionState(tx, clubId, view, now);
+    return { lot: after.lots.find((l) => l.id === lotId)!, finance: after.finance! };
+  });
+}
+
+export interface ClosedAuction {
+  season: number;
+  kind: Auction["kind"];
+  sold: number;
+  unsold: number;
+}
+
+/** Kulüpte kullanılmayan en küçük forma numarası. */
+async function freeShirtNumber(tx: Db, clubId: string): Promise<number | null> {
+  const rows = await tx
+    .select({ n: players.shirtNumber })
+    .from(players)
+    .where(eq(players.clubId, clubId));
+  const used = new Set(rows.map((r) => r.n));
+  for (let n = 1; n <= 99; n++) if (!used.has(n)) return n;
+  return null;
+}
+
+/**
+ * Süresi dolan oyuncuları kesinleştirir ve biten dönemi kapatır (maç günü işi her dakika çağırır):
+ * - teklif alan oyuncu en yüksek teklifi verenin A takımına geçer; maaşı ve sözleşmesi yazılır
+ *   (sözleşme dönemin sezonundan başlar), bedeli kulübün bütçesinden `transferPurchase` olarak düşer;
+ * - teklif almayan oyuncu `unsold` olur;
+ * - bütün oyuncuları kesinleşen ve süresi dolan dönem kapanır: satışlar işlem kaydına yazılır,
+ *   ligin havuza çıkardığı ve teklif almayan oyuncular silinir.
+ */
+export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]> {
+  const due = await db
+    .select({ id: auctionLots.id })
+    .from(auctionLots)
+    .where(and(eq(auctionLots.status, "open"), lte(auctionLots.endsAt, now)))
+    .orderBy(asc(auctionLots.endsAt), asc(auctionLots.id));
+  for (const { id } of due) {
+    await db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      await tx.execute(sql`select id from auction_lots where id = ${id} for update`);
+      const [lot] = await tx.select().from(auctionLots).where(eq(auctionLots.id, id));
+      // Bu arada gelen bir teklif süreyi uzatmış olabilir.
+      if (!lot || lot.status !== "open" || lot.endsAt.getTime() > now.getTime()) return;
+      const [winner] = await tx
+        .select({ clubId: bids.clubId, amount: bids.amount })
+        .from(bids)
+        .where(eq(bids.lotId, id))
+        .orderBy(desc(bids.amount), asc(bids.createdAt))
+        .limit(1);
+      if (!winner) {
+        await tx.update(auctionLots).set({ status: "unsold" }).where(eq(auctionLots.id, id));
+        return;
+      }
+      const [auction] = await tx.select().from(auctions).where(eq(auctions.id, lot.auctionId));
+      const [player] = await tx.select().from(players).where(eq(players.id, lot.playerId));
+      if (!auction || !player) throw new Error(`Açık artırma kaydı eksik: ${id}`);
+      await tx
+        .update(players)
+        .set({
+          clubId: winner.clubId,
+          squad: "first",
+          shirtNumber: await freeShirtNumber(tx, winner.clubId),
+          salary: lot.salary,
+          contractUntilSeason: auction.season + lot.contractSeasons - 1,
+          updatedAt: now,
+        })
+        .where(eq(players.id, player.id));
+      await addTransaction(tx, {
+        clubId: winner.clubId,
+        amount: -winner.amount,
+        kind: "transferPurchase",
+        description: `Transfer: ${player.firstName} ${player.lastName}`,
+        reference: lot.id,
+        at: now,
+      });
+      await tx
+        .update(auctionLots)
+        .set({ status: "sold", winnerClubId: winner.clubId })
+        .where(eq(auctionLots.id, id));
+    });
+  }
+
+  // Süresi dolan ve açık oyuncusu kalmayan dönem kapanır.
+  const open = await db
+    .select()
+    .from(auctions)
+    .where(and(eq(auctions.status, "open"), lte(auctions.endsAt, now)));
+  const closed: ClosedAuction[] = [];
+  for (const candidate of open) {
+    const result = await db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      await tx.execute(sql`select pg_advisory_xact_lock(${AUCTION_LOCK})`);
+      const [auction] = await tx.select().from(auctions).where(eq(auctions.id, candidate.id));
+      if (!auction || auction.status !== "open") return null;
+      const lots = await tx
+        .select({
+          status: auctionLots.status,
+          winner: clubs.name,
+          firstName: players.firstName,
+          lastName: players.lastName,
+          lotId: auctionLots.id,
+        })
+        .from(auctionLots)
+        .innerJoin(players, eq(players.id, auctionLots.playerId))
+        .leftJoin(clubs, eq(clubs.id, auctionLots.winnerClubId))
+        .where(eq(auctionLots.auctionId, auction.id))
+        .orderBy(asc(auctionLots.id));
+      if (lots.some((l) => l.status === "open")) return null;
+      const prices = new Map(
+        (
+          await tx
+            .select({ lotId: bids.lotId, amount: sql<number>`max(${bids.amount})::float` })
+            .from(bids)
+            .innerJoin(auctionLots, eq(auctionLots.id, bids.lotId))
+            .where(eq(auctionLots.auctionId, auction.id))
+            .groupBy(bids.lotId)
+        ).map((b) => [b.lotId, b.amount]),
+      );
+      const sales = lots
+        .filter((l) => l.status === "sold")
+        .map((l) => ({
+          player: `${l.firstName} ${l.lastName}`,
+          club: l.winner,
+          amount: prices.get(l.lotId) ?? 0,
+        }))
+        .sort((a, b) => b.amount - a.amount);
+      await tx.update(auctions).set({ status: "closed" }).where(eq(auctions.id, auction.id));
+      // Ligin havuza çıkardığı ve teklif almayan oyuncular ligden silinir (GAME_DESIGN › Oyuncu
+      // satma ve bırakma); kayıtları da (hiç oynamadılar) birlikte gider.
+      const leftovers = await tx
+        .select({ playerId: auctionLots.playerId })
+        .from(auctionLots)
+        .where(
+          and(
+            eq(auctionLots.auctionId, auction.id),
+            eq(auctionLots.status, "unsold"),
+            isNull(auctionLots.sellerClubId),
+          ),
+        );
+      if (leftovers.length > 0) {
+        await tx.delete(players).where(
+          and(
+            inArray(
+              players.id,
+              leftovers.map((l) => l.playerId),
+            ),
+            isNull(players.clubId),
+          ),
+        );
+      }
+      const summary = {
+        season: auction.season,
+        kind: auction.kind,
+        sold: sales.length,
+        unsold: lots.length - sales.length,
+      };
+      await writeAudit(tx, {
+        actor: null,
+        action: "auction.close",
+        target: `${auction.season}:${auction.kind}`,
+        after: { ...summary, total: sales.reduce((s, x) => s + x.amount, 0), sales },
+      });
+      return summary;
+    });
+    if (result) closed.push(result);
+  }
+  return closed;
 }
