@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { runMatchCommentaries } from "../ai/commentary";
+import { runNews } from "../ai/news";
 import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import { runMatchday } from "./matchday";
@@ -82,15 +83,20 @@ export async function startMatchdayJobs(
   );
   log.info({ everyMs: TICK_MS }, "Maç günü zamanlayıcısı kuruldu");
 
-  // Spiker: kesinleşen maçların anlatımı. Spiker kapalıyken ya da anahtar yokken iş hiçbir şey
+  // Spiker: kesinleşen maçların anlatımı ve haberler. Spiker kapalıyken ya da anahtar yokken iş hiçbir şey
   // yapmadan biter (veritabanına iki küçük sorgu).
   const commentatorQueue = new Queue(COMMENTATOR_QUEUE, { connection });
   const commentatorWorker = new Worker(
     COMMENTATOR_QUEUE,
     async () => {
-      const summary = await runMatchCommentaries(db, ai, new Date());
-      if (summary.failed.length) log.error({ summary }, "Spiker bazı anlatımları yazamadı");
-      else if (summary.written.length) log.info({ summary }, "Spiker anlatımları yazıldı");
+      const commentary = await runMatchCommentaries(db, ai, new Date());
+      const news = await runNews(db, ai, new Date());
+      const summary = { commentary, news };
+      if (commentary.failed.length || news.failed.length) {
+        log.error({ summary }, "Spiker bazı metinleri yazamadı");
+      } else if (commentary.written.length || news.written.length) {
+        log.info({ summary }, "Spiker yazdı");
+      }
       return summary;
     },
     { connection, concurrency: 1 },

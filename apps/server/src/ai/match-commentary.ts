@@ -186,30 +186,56 @@ export interface StoryPrompt {
   seqs: number[];
 }
 
-export function commentaryPrompt(
-  persona: { name: string; style: string },
-  match: StoryMatch,
-  maxLines: number,
-): StoryPrompt {
+/**
+ * Seçilen olayların satırları ("seq | dakika | olay | o andaki skor"). Skor bütün goller sayılarak
+ * izlenir; satır yalnızca `include` olay için yazılır.
+ */
+export function eventRows(match: StoryMatch, include: (e: StoryEvent) => boolean): string[] {
   const names = playerNames(match.lineups);
   const home = clean(match.home);
   const away = clean(match.away);
   const team = (side: Side | null) => (side === "home" ? home : side === "away" ? away : "-");
   const name = (id: string | null) => (id ? (names.get(id) ?? "?") : "?");
-  const selected = new Set(selectStoryEvents(match.events, maxLines).map((e) => e.seq));
-
   const rows: string[] = [];
   const score = { home: 0, away: 0 };
   match.events.forEach((e, i) => {
     if (e.type === "goal" && e.side) score[e.side]++;
-    if (!selected.has(e.seq)) return;
+    if (!include(e)) return;
     rows.push(
       `${e.seq} | ${e.minute}' | ${describe(match.events, i, team, name)} | skor ${score.home}-${score.away}`,
     );
   });
+  return rows;
+}
+
+/** Maçın özet bilgisi (sonuç, istatistik, maçın oyuncusu), istemlerin başı. */
+export function matchFacts(match: StoryMatch): string[] {
+  const names = playerNames(match.lineups);
+  const s = match.stats;
+  return [
+    `Maç: ${clean(match.home)} (ev sahibi) – ${clean(match.away)} (deplasman), ${match.round}. hafta. Sonuç: ${match.score.home}-${match.score.away}.`,
+    `İstatistik (ev–deplasman): topla oynama %${Math.round(s.possession.home)}–%${Math.round(s.possession.away)}, şut ${s.shots.home}–${s.shots.away}, isabetli şut ${s.shotsOnTarget.home}–${s.shotsOnTarget.away}, korner ${s.corners.home}–${s.corners.away}, faul ${s.fouls.home}–${s.fouls.away}.`,
+    ...(match.playerOfTheMatchId
+      ? [`Maçın oyuncusu: ${names.get(match.playerOfTheMatchId) ?? "?"}.`]
+      : []),
+  ];
+}
+
+/** Spikerin kimliği (bütün istemlerde aynı). */
+export function personaIntro(persona: { name: string; style: string }): string {
+  return `Sen "${clean(persona.name)}" adlı futbol spikerisin. Karakterin: ${persona.style.trim() || "esprili bir spiker"}`;
+}
+
+export function commentaryPrompt(
+  persona: { name: string; style: string },
+  match: StoryMatch,
+  maxLines: number,
+): StoryPrompt {
+  const selected = new Set(selectStoryEvents(match.events, maxLines).map((e) => e.seq));
+  const rows = eventRows(match, (e) => selected.has(e.seq));
 
   const system = [
-    `Sen "${clean(persona.name)}" adlı futbol spikerisin. Karakterin: ${persona.style.trim() || "esprili bir spiker"}`,
+    personaIntro(persona),
     "Arkadaşlar arasında oynanan bir futbol menajerlik liginin maçlarını Türkçe anlatıyorsun.",
     "",
     "Kurallar:",
@@ -222,11 +248,8 @@ export function commentaryPrompt(
     '- Yanıtın yalnızca şu biçimde tek bir JSON nesnesi olsun, başka hiçbir şey yazma: {"lines":[{"seq":0,"text":"..."}]}',
   ].join("\n");
 
-  const s = match.stats;
   const prompt = [
-    `Maç: ${home} (ev sahibi) – ${away} (deplasman), ${match.round}. hafta. Sonuç: ${match.score.home}-${match.score.away}.`,
-    `İstatistik (ev–deplasman): topla oynama %${Math.round(s.possession.home)}–%${Math.round(s.possession.away)}, şut ${s.shots.home}–${s.shots.away}, isabetli şut ${s.shotsOnTarget.home}–${s.shotsOnTarget.away}, korner ${s.corners.home}–${s.corners.away}, faul ${s.fouls.home}–${s.fouls.away}.`,
-    ...(match.playerOfTheMatchId ? [`Maçın oyuncusu: ${name(match.playerOfTheMatchId)}.`] : []),
+    ...matchFacts(match),
     "",
     "Olaylar (seq | dakika | olay | o andaki skor):",
     ...rows,
