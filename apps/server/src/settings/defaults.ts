@@ -627,6 +627,66 @@ export const SETTINGS = {
     default: 0.5,
     description: "Antrenörü erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
+  // --- Antrenörün etkileri (GAME_DESIGN › Antrenör tablosu) ---
+  "coach.developmentRange": {
+    schema: z.object({ min: z.number().min(0.5).max(1), max: z.number().min(1).max(1.5) }),
+    default: { min: 0.85, max: 1.15 },
+    description:
+      "T çarpanı: antrenörün ilgili antrenman özelliği 1 iken min, 20 iken max (GAME_DESIGN: 0,85–1,15)",
+  },
+  "coach.youthUnderAge": {
+    schema: z.number().int().min(16).max(30),
+    default: 21,
+    description:
+      "Bu yaşın altındaki oyuncunun gelişiminde antrenörün genç geliştirme özelliği de sayılır (ilgili çarpanla ortalaması)",
+  },
+  // Halit kararı (2026-12-01): antrenörsüz kulüpte gelişim nötr.
+  "coach.noCoachMultiplier": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 1,
+    description: "Antrenörsüz kulübün gelişim çarpanı (1 = nötr)",
+  },
+  // TODO(design): kondisyonerin toparlanmaya etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%10).
+  "coach.recoverySpread": {
+    schema: z.number().min(0).max(0.5),
+    default: 0.1,
+    description:
+      "Kondisyonerin maçlar arası toparlanmaya etkisi: özellik 20 iken +oran, 1 iken −oran",
+  },
+  // TODO(design): kondisyonerin sakatlık riskine etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%15).
+  "coach.injurySpread": {
+    schema: z.number().min(0).max(0.9),
+    default: 0.15,
+    description:
+      "Kondisyonerin sakatlık riskine etkisi: özellik 20 iken −oran, 1 iken +oran (motor girdisi)",
+  },
+  // TODO(design): taktik uyumunun sayıları GAME_DESIGN'da yok ("birkaç maç verim kaybeder").
+  // Ölçüm (800 maç): %6 kayıp kazanma olasılığını ~8 puan, %4 ~6 puan, %2 ~2 puan düşürür.
+  "coach.tacticFamiliarity": {
+    schema: z.object({
+      maxLoss: z.number().min(0).max(0.5),
+      window: z.number().int().min(1).max(50),
+      matchesBest: z.number().min(1).max(20),
+      matchesWorst: z.number().min(1).max(20),
+      matchesNoCoach: z.number().min(1).max(20),
+    }),
+    default: { maxLoss: 0.06, window: 10, matchesBest: 1, matchesWorst: 5, matchesNoCoach: 4 },
+    description:
+      "Taktik uyumu: hiç oynanmamış formasyonun ilk maçındaki verim kaybı (maxLoss), bakılan maç sayısı (window) ve alışma süresi (antrenörün taktik bilgisi 20 iken matchesBest, 1 iken matchesWorst, antrenörsüz matchesNoCoach maç)",
+  },
+  // TODO(design): antrenörün gelişimi ve yaşlanması GAME_DESIGN'da yalnızca "biraz artar" diye
+  // geçer; sayılar öneridir.
+  "coach.growth": {
+    schema: z.object({
+      topPositions: z.number().int().min(0).max(20),
+      youthMinutesShare: z.number().min(0).max(1),
+      declineFromAge: z.number().int().min(30).max(100),
+      retireAge: z.number().int().min(30).max(100),
+    }),
+    default: { topPositions: 3, youthMinutesShare: 0.2, declineFromAge: 60, retireAge: 70 },
+    description:
+      "Sezon sonu: ligi ilk topPositions sırada bitiren kulübün antrenörüne taktik bilgisi +1; sezon dakikalarının en az youthMinutesShare'i genç oyunculardaysa genç geliştirme +1; declineFromAge yaşından sonra her sezon rastgele bir özellik −1; retireAge'de emekli",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

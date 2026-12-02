@@ -14,6 +14,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { getSetting } from "../settings/service";
+import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts } from "./coaches";
 import { expireContracts } from "./contracts";
 import { runDueDevelopment } from "./development";
@@ -72,6 +73,8 @@ export interface SeasonEndSummary {
   contractsRenewedByBots: number;
   /** Sözleşmesi bitip serbest kalan antrenörler: "Ad Soyad (Kulüp)". */
   coachContractsExpired: string[];
+  /** Antrenörlerin gelişimi, yaşla gerilemesi ve emekliliği. */
+  coaches: CoachGrowthSummary;
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -109,6 +112,8 @@ export async function seasonEndInTx(
 
   // Sıra önemli: önce son haftaların gelişimi, sonra yaşlanma.
   await runDueDevelopment(tx, now);
+  // Antrenörler: oyuncuların yaşı artmadan (genç payı sezondaki yaşlarla) ve sözleşmeler bitmeden.
+  const coachGrowth = await developCoaches(tx, season);
 
   const rules = await agingRules(tx);
   const clubOf = new Map(
@@ -137,6 +142,7 @@ export async function seasonEndInTx(
     contractsExpired: [],
     contractsRenewedByBots: 0,
     coachContractsExpired: [],
+    coaches: coachGrowth,
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -238,6 +244,9 @@ export async function seasonEndInTx(
       ...(summary.coachContractsExpired.length
         ? { coachContractsExpired: summary.coachContractsExpired }
         : {}),
+      ...(coachGrowth.improved.length ? { coachesImproved: coachGrowth.improved } : {}),
+      ...(coachGrowth.declined.length ? { coachesDeclined: coachGrowth.declined } : {}),
+      ...(coachGrowth.retired.length ? { coachesRetired: coachGrowth.retired } : {}),
     },
   });
   return summary;

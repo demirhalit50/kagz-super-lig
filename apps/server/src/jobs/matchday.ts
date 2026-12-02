@@ -25,6 +25,7 @@ import {
   type ClosedAuction,
   type OpenedAuction,
 } from "../league/auction";
+import { clubRecoveryFactor, teamStaff } from "../league/coach-effects";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
@@ -81,7 +82,7 @@ type FixtureRow = typeof fixtures.$inferSelect;
 async function loadTeam(
   db: Db,
   clubId: string,
-  fixture: Pick<FixtureRow, "seed" | "scheduledAt">,
+  fixture: Pick<FixtureRow, "id" | "seed" | "scheduledAt">,
   recovery: RecoveryRules,
 ): Promise<EngineTeam> {
   const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
@@ -97,6 +98,11 @@ async function loadTeam(
   const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
+  // Kondisyoner: antrenörün toparlanmaya etkisi (antrenörsüz 1).
+  const coachRecovery = await clubRecoveryFactor(db, clubId);
+  const tactic = resolveMatchTactic(saved?.tactic, squad);
+  // Kondisyonerin sakatlık riski ve formasyona alışma kaybı (etkisizse alan yazılmaz).
+  const staff = await teamStaff(db, clubId, fixture, tactic.formation);
   return {
     meta: { id: club.id, name: club.name },
     players: chosen.map((row, i) => ({
@@ -111,9 +117,11 @@ async function loadTeam(
         },
         fixture.scheduledAt,
         recovery,
+        coachRecovery,
       ),
     })),
-    tactic: resolveMatchTactic(saved?.tactic, squad),
+    tactic,
+    ...(staff ? { staff } : {}),
   };
 }
 

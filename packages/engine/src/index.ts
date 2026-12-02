@@ -12,6 +12,7 @@ export {
   startingElevenStrength,
   squadOfStrength,
   generateName,
+  ATTRIBUTE_GROUPS,
   DEFAULT_GENERATOR_CONFIG,
   SQUAD_TEMPLATE,
   type GeneratedPlayer,
@@ -26,6 +27,7 @@ export {
   type EngineConfig,
   type EnginePlayer,
   type EngineTeam,
+  type TeamStaff,
   type MatchResult,
 } from "./types";
 export {

@@ -38,10 +38,15 @@ const MIN_AGE_FACTOR = 0.5;
 
 /**
  * Maça giriş kondisyonu (GAME_DESIGN › Oyuncu durumu): son maçtaki yorgunluk, geçen süreye göre
- * toparlanır. Toparlanma hızı yaşa ve kondisyon özelliğine bağlıdır (antrenörün
- * kondisyoner özelliği Faz 5'te eklenecek). Tam sayı döner (0–100).
+ * toparlanır. Toparlanma hızı yaşa, kondisyon özelliğine ve kulübün antrenörünün kondisyoner
+ * özelliğine (`coachFactor`; antrenörsüz 1) bağlıdır. Tam sayı döner (0–100).
  */
-export function entryCondition(p: ConditionState, at: Date, rules: RecoveryRules): number {
+export function entryCondition(
+  p: ConditionState,
+  at: Date,
+  rules: RecoveryRules,
+  coachFactor = 1,
+): number {
   if (p.conditionAt === null) return 100;
   const days = Math.max(0, (at.getTime() - p.conditionAt.getTime()) / DAY_MS);
   const ageFactor = Math.max(
@@ -49,6 +54,6 @@ export function entryCondition(p: ConditionState, at: Date, rules: RecoveryRules
     1 - rules.agePenalty * Math.max(0, p.age - rules.ageFrom),
   );
   const staminaFactor = 1 + rules.staminaSpread * ((p.stamina - 10.5) / 9.5);
-  const value = p.condition + days * rules.perDay * ageFactor * staminaFactor;
+  const value = p.condition + days * rules.perDay * ageFactor * staminaFactor * coachFactor;
   return Math.round(Math.max(0, Math.min(100, value)));
 }
