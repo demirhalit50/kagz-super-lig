@@ -54,7 +54,7 @@ export const FEATURES = {
   rivalries: { label: "Derbiler", ready: true, endpoints: ["listRivalries"] },
   divisions: {
     label: "Lig yapısı",
-    ready: false,
+    ready: true,
     endpoints: ["getLeagueStructure", "adminGetSeasonPlan"],
   },
   commentary: {
@@ -67,10 +67,10 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getGoalOfWeek", "voteGoalOfWeek"],
   },
-  awards: { label: "Ödül töreni", ready: false, endpoints: ["getSeasonAwards", "voteAward"] },
+  awards: { label: "Ödül töreni", ready: true, endpoints: ["getSeasonAwards", "voteAward"] },
   voice: {
     label: "Sesli odalar",
-    ready: false,
+    ready: true,
     endpoints: ["listVoiceRooms", "joinVoiceRoom", "adminKickVoiceParticipant"],
   },
   museum: { label: "Kulüp müzesi", ready: true, endpoints: ["getClubMuseum"] },

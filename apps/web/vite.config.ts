@@ -60,6 +60,8 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       setupFiles: ["./src/test-setup.ts"],
       css: false,
+      // CI makinesi yavaş (sunucunun veritabanı testleriyle aynı anda koşar); 5 sn sınırı ara sıra yetmiyordu.
+      testTimeout: 15_000,
     },
   };
 });
