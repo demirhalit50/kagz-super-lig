@@ -1,6 +1,7 @@
 import type { Fixture } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,6 +97,21 @@ describe("ana sayfa merkez ekranı", () => {
     const quick = await screen.findByRole("navigation", { name: "Hızlı erişim" });
     expect(within(quick).queryByRole("link", { name: /Antrenman/ })).not.toBeInTheDocument();
     expect(within(quick).getByRole("link", { name: /Haberler/ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Sıradaki maç" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ana sayfa hata durumu", () => {
+  it('fikstür yüklenemezse "maç yok" yerine hata gösterir', async () => {
+    await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+    server.use(
+      http.get("*/api/fixtures", () =>
+        HttpResponse.json({ error: { code: "internal", message: "test" } }, { status: 500 }),
+      ),
+    );
+    renderHome();
+    expect(await screen.findByText(/Veri yüklenemedi/)).toBeInTheDocument();
+    expect(screen.queryByText("Planlanmış maç yok.")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Sıradaki maç" })).not.toBeInTheDocument();
   });
 });

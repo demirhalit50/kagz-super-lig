@@ -167,7 +167,7 @@ export function App() {
           element={
             <>
               <PageTitle>Sayfa bulunamadı</PageTitle>
-              <Link to="/" className="text-home underline">
+              <Link to="/" className="inline-flex min-h-11 items-center text-home underline">
                 Ana sayfaya dön
               </Link>
             </>

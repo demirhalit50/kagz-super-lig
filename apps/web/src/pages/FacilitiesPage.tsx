@@ -60,7 +60,7 @@ export function FacilitiesPage() {
       {!isOwn && clubId && (
         <Link
           to={`/clubs/${clubId}`}
-          className="text-sm text-home underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center self-start text-sm text-home underline-offset-4 hover:underline"
         >
           Kulüp sayfasına dön
         </Link>
