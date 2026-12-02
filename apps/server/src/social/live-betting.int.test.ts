@@ -230,7 +230,10 @@ describe.runIf(HAS_TEST_DB)("canlı iddia (gerçek veritabanı)", () => {
     expect((await settleBetting(db, clock)).liveBets).toBe(0);
 
     const list = LiveBetsSchema.parse((await call("D", "GET", "/betting/live/bets")).json());
-    const byPick = new Map(list.map((b) => [`${b.market}:${b.pick}`, b]));
+    // f2'de de `result:1` var; anahtar çakışmasın diye yalnızca f1.
+    const byPick = new Map(
+      list.filter((b) => b.fixtureId === f1).map((b) => [`${b.market}:${b.pick}`, b]),
+    );
     expect(byPick.get("result:1")).toMatchObject({ status: "won" });
     // 20:50'deki gol fiyattaydı; sıradaki gol B'nin 33'teki golü.
     expect(byPick.get("nextGoal:away")).toMatchObject({ status: "won" });
