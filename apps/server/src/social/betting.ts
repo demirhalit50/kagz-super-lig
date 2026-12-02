@@ -28,6 +28,7 @@ import {
 import { HttpError } from "../http/errors";
 import { usersFavoring } from "../league/favorites";
 import { getSetting } from "../settings/service";
+import { settleLiveBets } from "./live-betting";
 import { priceFixture, type OddsPlayer, type PricedMarkets } from "./odds";
 
 /**
@@ -359,12 +360,13 @@ export async function listCoupons(db: Db, user: User): Promise<Coupon[]> {
 
 /**
  * Biten maçların jeton ödülleri ve kuponların sonuçlanması. Tekrar çalışması zararsızdır: her maç
- * ve kupon bir kez işlenir, her hareketin `dedupeKey`'i tekildir.
+ * ve kupon bir kez işlenir, her hareketin `dedupeKey`'i tekildir. Canlı bahisler de burada sonuçlanır
+ * (`settleLiveBets`).
  */
 export async function settleBetting(
   db: Db,
   now: Date,
-): Promise<{ fixtures: number; coupons: number }> {
+): Promise<{ fixtures: number; coupons: number; liveBets: number }> {
   const rules = await bettingRules(db);
   const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
 
@@ -458,7 +460,7 @@ export async function settleBetting(
     });
     couponCount++;
   }
-  return { fixtures: due.length, coupons: couponCount };
+  return { fixtures: due.length, coupons: couponCount, liveBets: await settleLiveBets(db, now) };
 }
 
 export type { PricedMarkets };
