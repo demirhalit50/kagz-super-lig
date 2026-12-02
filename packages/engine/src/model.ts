@@ -398,6 +398,60 @@ export const MODEL = {
      * rakibin o bölgedeki başarı oranı artar (pay 1 iken ×(1+k)).
      */
     tightGap: 0.6,
+    // --- Top kaybedince (paket 1) ---
+    /** Açık oyunda top kaybından sonra talimatın geçerli olduğu rakip aksiyon sayısı. */
+    lossWindow: 2,
+    /**
+     * Hemen bas: topu kazanan oyuncunun pas, çalım ve top kontrolü tekniğine daha duyarlı olur
+     * (özellik puanı başına): tekniği zayıf oyuncu topu geri verir, iyi olan presten çıkar.
+     */
+    pressSkill: 0.1,
+    /** Baskı savunana avantajdır: rakip ancak dengenin bu kadar üstündeyse kazançlı çıkar. */
+    pressEdge: 3,
+    /** Pres kırıldı: pencere içinde tamamlanan ileri pas ya da çalımdan sonra kontraya dönme olasılığı. */
+    pressBroken: 0.18,
+    /** Hemen basmak yorar: kondisyon kaybı bu oranda artar. */
+    pressDrain: 0.05,
+    /** Yerine dön: rakibin kontraya çıkma oranı ÷(1+k). */
+    regroupCounter: 1.2,
+    /** Yerine dön: yine de çıkılan kontrada rakibin pas ve uzun top başarı oranı ÷(1+k). */
+    regroupCover: 0.5,
+    /** Yerine dön: yerleşmiş savunma; pencere içinde rakibin ileri pası ve çalımı ÷(1+k). */
+    regroupBlock: 0.12,
+    /**
+     * Yerine dön: topa baskı yoktur; pencere içinde rakibin yan / geri pası ve top kontrolü
+     * başarı oranı ×(1+k) (sabırlı rakip rahatça topa sahip olur).
+     */
+    regroupEase: 0.65,
+    // --- Son bölge (paket 1) ---
+    /** Orta aç: son üçte birde orta ağırlığı çarpanı. */
+    crossMore: 1.6,
+    /** Orta aç: hava topuna dayanır; ceza sahasındaki kafa gücü farkı başına (özellik puanı). */
+    crossAerial: 0.2,
+    /** Orta aç: beklenen orta, başarı oranı ÷(1+k). */
+    crossPredictable: 0.04,
+    /** Araya pas: hücum bandından (bant 3) ileri pas payına eklenen miktar. */
+    throughForward: 0.15,
+    /** Araya pas: son banda atılan pasın başarısı; rakip hattı dengeden her puan yüksekse ×(1+k), derinse ÷(1+k). */
+    throughLine: 0.12,
+    /** Araya pas riskli pastır: başarı oranı ÷(1+k). */
+    throughRisk: 0.08,
+    /** Araya pas tutarsa forvetin savunmanın arkasında kalma olasılığı (taban; hatla ölçeklenir). */
+    throughChance: 0.12,
+    /** Yukarıdaki olasılığın rakip hattına duyarlılığı (hat başına oran). */
+    throughChanceLine: 0.4,
+    /** Ceza sahasına gir: ceza sahası dışından şut ve orta ağırlığı çarpanı. */
+    workShot: 0.75,
+    workCross: 0.75,
+    /** Ceza sahasına gir: son banttan ceza sahasına pas olasılığına ve bant 3'te ileri pas payına eklenen miktar. */
+    workBox: 0.08,
+    workForward: 0.03,
+    /** Ceza sahasına pas, rakibin savunma genişliğine daha duyarlı (genişlik başına): dar savunmada tıkanır. */
+    workWidth: 0.15,
+    /** Kalabalık bölgede sabırlı oyun: ceza sahasına pasın başarı oranı ÷(1+k). */
+    workCrowd: 0.25,
+    /** Ceza sahasına pasla giren oyuncunun pozisyon kalitesinin bir artma olasılığı. */
+    workQuality: 0.08,
   },
 
   /**

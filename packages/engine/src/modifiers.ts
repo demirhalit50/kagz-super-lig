@@ -86,6 +86,9 @@ export interface ActionInput {
   counter?: boolean;
   /** Oyun kurulumu talimatının uzun top ağırlığına çarpanı (`options.ts`); verilmezse 1. */
   longBallFactor?: number;
+  /** "Son bölge" talimatının orta ve şut ağırlığına çarpanları (`options.ts`); verilmezse 1. */
+  crossFactor?: number;
+  shotFactor?: number;
 }
 
 /** Topa sahip oyuncunun aksiyon ağırlıkları: bölge profili × özellikler × talimatlar × rol. */
@@ -118,6 +121,7 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
     i.role.shot *
     c.shotQuality[i.quality]!;
   if (!inBox(i.zone)) shot *= scale(-dev(a.mental.decisions), c.longShotDecisions);
+  shot *= i.shotFactor ?? 1;
 
   return {
     pass: base.pass,
@@ -137,7 +141,8 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
       base.cross *
       scale(dev3(i.ins.width), c.crossWidth) *
       scale(dev(a.technical.crossing), c.crossSkill) *
-      i.role.cross,
+      i.role.cross *
+      (i.crossFactor ?? 1),
     shot,
   };
 }
