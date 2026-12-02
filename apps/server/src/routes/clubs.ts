@@ -1,8 +1,8 @@
-import { POSITIONS, contract, type Club } from "@kagz/shared";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { OPPONENT_ANALYSIS_MATCHES, POSITIONS, contract, type Club } from "@kagz/shared";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
-import { clubs, fixtures, matchInputs, players, tactics, users } from "../db/schema";
+import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "../db/schema";
 import { entryCondition, recoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
@@ -291,6 +291,57 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
           };
         }),
       },
+    };
+  });
+
+  /**
+   * Rakip analizi (GAME_DESIGN › Paket 1 ayrıntıları; yalnızca kulübün sahibine): sıradaki rakibin
+   * son oynanmış maçlarındaki formasyonu, skoru ve talimatları. Veri, maçtan sonra doğrulama için
+   * zaten açıklanan dondurulmuş girdiden gelir; yayındaki (`live`) ve henüz oynanmamış maçların
+   * girdisi burada da gizlidir. Sıradaki maç yoksa `null`.
+   */
+  registerRoute(app, contract.getOpponentAnalysis, async ({ params, user }) => {
+    await assertOwner(params.clubId, user?.clubId, "Rakip analizini yalnızca kulübün sahibi görür");
+    const fixture = await nextFixture(params.clubId);
+    if (!fixture) return null;
+    const opponentClubId =
+      fixture.homeClubId === params.clubId ? fixture.awayClubId : fixture.homeClubId;
+    const rows = await db
+      .select({
+        fixture: fixtures,
+        homeScore: matches.homeScore,
+        awayScore: matches.awayScore,
+        input: matchInputs.input,
+      })
+      .from(fixtures)
+      .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+      .innerJoin(matchInputs, eq(matchInputs.fixtureId, fixtures.id))
+      .where(
+        and(
+          eq(fixtures.status, "played"),
+          or(eq(fixtures.homeClubId, opponentClubId), eq(fixtures.awayClubId, opponentClubId)),
+        ),
+      )
+      .orderBy(desc(fixtures.scheduledAt), desc(fixtures.round))
+      .limit(OPPONENT_ANALYSIS_MATCHES);
+    return {
+      opponentClubId,
+      matches: rows.map((r) => {
+        const home = r.fixture.homeClubId === opponentClubId;
+        const { tactic } = home ? r.input.home : r.input.away;
+        return {
+          fixtureId: r.fixture.id,
+          playedAt: r.fixture.scheduledAt.toISOString(),
+          againstClubId: home ? r.fixture.awayClubId : r.fixture.homeClubId,
+          home,
+          score: {
+            for: home ? r.homeScore : r.awayScore,
+            against: home ? r.awayScore : r.homeScore,
+          },
+          formation: tactic.formation,
+          instructions: tactic.instructions,
+        };
+      }),
     };
   });
 }
