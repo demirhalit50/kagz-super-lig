@@ -42,19 +42,15 @@ function renderAt(path: string) {
   );
 }
 
-// Örnek: ödül töreni, trol ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
-describe.runIf(!FEATURES.awards.ready && !FEATURES.trolls.ready && !FEATURES.liveBetting.ready)(
+// Örnek: ödül töreni ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
+describe.runIf(!FEATURES.awards.ready && !FEATURES.liveBetting.ready)(
   "gerçek modda hazır olmayan özellik",
   () => {
-    it("sayfa yerine Yakında kartı; hazır sayfada hazır olmayan bölüm Yakında", async () => {
+    it("sayfa yerine Yakında kartı", async () => {
       await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
       renderAt("/awards");
       expect(await screen.findByRole("heading", { name: "Ödül töreni" })).toBeInTheDocument();
       expect(screen.getByText("Ödül töreni: yakında")).toBeInTheDocument();
-      cleanup();
-      renderAt("/market?tab=troll");
-      expect(await screen.findByRole("heading", { name: "Kara market" })).toBeInTheDocument();
-      expect(await screen.findByText("Trol: yakında")).toBeInTheDocument();
     });
 
     it("menüde hazır özellikte Yakında rozeti yok", async () => {

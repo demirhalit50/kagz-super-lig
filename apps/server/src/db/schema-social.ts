@@ -1,5 +1,13 @@
-import type { Coupon, CouponSelection, GoalCandidate, ManagerLook, WalletTx } from "@kagz/shared";
+import type {
+  Coupon,
+  CouponSelection,
+  GoalCandidate,
+  ManagerLook,
+  TrollKind,
+  WalletTx,
+} from "@kagz/shared";
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -9,7 +17,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { fixtures, users } from "./schema";
+import { clubs, fixtures, news, players, users } from "./schema";
 
 /**
  * Sosyal özelliklerin tabloları (CLAUDE.md › Halit'e atanan sunucu işleri): haftanın golü,
@@ -135,4 +143,48 @@ export const managerLooks = pgTable("manager_looks", {
     .references(() => users.id, { onDelete: "cascade" }),
   look: jsonb("look").$type<ManagerLook>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Kara market trolleri (GAME_DESIGN › Kara market: trol): başka bir kulübe süreli şaka, yalnızca
+ * görünüş. `authorId` trol sürerken hiçbir yanıtta görünmez (bkz. `social/trolls.ts`). Yalan
+ * haberde `newsId` haber akışındaki kayıttır; `endsAt` açıklanma anıdır.
+ */
+export const trolls = pgTable(
+  "trolls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").$type<TrollKind>().notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetClubId: uuid("target_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
+    /** Lakap, stadyum adı ya da haber başlığı. */
+    text: text("text").notNull(),
+    extra: text("extra"),
+    anonymous: boolean("anonymous").notNull(),
+    /** Ayna yüzünden yapana döndü (yazar hemen açıklanır). */
+    reflected: boolean("reflected").notNull().default(false),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    newsId: uuid("news_id").references(() => news.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("trolls_target_idx").on(t.targetClubId, t.endsAt),
+    index("trolls_author_idx").on(t.authorId, t.createdAt),
+    index("trolls_news_idx").on(t.newsId),
+  ],
+);
+
+/** Kulüp savunmaları: kalkan ve aynanın bitiş anı (ayna kullanılınca boşalır). */
+export const clubDefenses = pgTable("club_defenses", {
+  clubId: uuid("club_id")
+    .primaryKey()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  shieldUntil: timestamp("shield_until", { withTimezone: true }),
+  mirrorUntil: timestamp("mirror_until", { withTimezone: true }),
 });

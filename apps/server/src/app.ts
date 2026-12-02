@@ -39,6 +39,7 @@ import { rivalryRoutes } from "./routes/rivalries";
 import { scoutRoutes } from "./routes/scouts";
 import { totpRoutes } from "./routes/totp";
 import { voiceRoutes } from "./routes/voice";
+import { trollsRoutes } from "./routes/trolls";
 import { youthRoutes } from "./routes/youth";
 
 declare module "fastify" {
@@ -129,6 +130,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   museumRoutes(app, deps);
   bettingRoutes(app, deps);
   cosmeticsRoutes(app, deps);
+  trollsRoutes(app, deps);
 
   return app;
 }

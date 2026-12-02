@@ -371,6 +371,82 @@ export const SETTINGS = {
     default: 40,
     description: "Kara market: pankart yazısı en çok kaç karakter",
   },
+  // GAME_DESIGN › Kara market: trol (Halit kararı, 2026-12-01). Fiyatlar 24 saatlik, jeton.
+  "troll.price.managerNickname": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 300,
+    description: "Trol: menajere lakap fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.price.playerNickname": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 300,
+    description: "Trol: oyuncuya lakap fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.price.emblemScribble": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 500,
+    description: "Trol: amblem karalama fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.price.stadiumName": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 500,
+    description: "Trol: stadyum adı fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.price.pinkKit": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 700,
+    description: "Trol: pembe forma fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.price.fakeNews": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 800,
+    description: "Trol: yalan haber fiyatı (24 saat; 48 saat ×1,5, 72 saat ×2)",
+  },
+  "troll.anonMultiplier": {
+    schema: z.number().min(1).max(10),
+    default: 2,
+    description: "Trol: anonim kalmak fiyatı bu kadar katlar",
+  },
+  "troll.shieldPrice": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 800,
+    description: "Trol savunması: kalkan fiyatı",
+  },
+  "troll.shieldHours": {
+    schema: z.number().int().min(1).max(720),
+    default: 48,
+    description: "Trol savunması: kalkan kaç saat sürer",
+  },
+  "troll.mirrorPrice": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 1200,
+    description: "Trol savunması: ayna fiyatı",
+  },
+  "troll.mirrorHours": {
+    schema: z.number().int().min(1).max(720),
+    default: 72,
+    description: "Trol savunması: ayna kaç saat sürer",
+  },
+  "troll.fakeNewsRevealHours": {
+    schema: z.number().int().min(1).max(720),
+    default: 24,
+    description: "Trol: yalan haber kaç saat sonra açıklanır",
+  },
+  "troll.nicknameMaxLength": {
+    schema: z.number().int().min(1).max(40),
+    default: 24,
+    description: "Trol: lakap en çok kaç karakter",
+  },
+  "troll.stadiumNameMaxLength": {
+    schema: z.number().int().min(1).max(60),
+    default: 40,
+    description: "Trol: stadyum adı en çok kaç karakter",
+  },
+  "troll.extraMaxLength": {
+    schema: z.number().int().min(0).max(200),
+    default: 120,
+    description: "Trol: yalan haberin ek cümlesi en çok kaç karakter",
+  },
   // GAME_DESIGN › Haftanın golü (Halit kararı, 2026-12-01).
   "goalOfWeek.candidates": {
     schema: z.number().int().min(1).max(10),

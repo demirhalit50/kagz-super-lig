@@ -4,8 +4,9 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { news } from "../db/schema";
 import { registerRoute } from "../http/route";
+import { withFakeNewsStamps } from "../social/trolls";
 
-export function newsRoutes(app: FastifyInstance, { db }: AppDeps) {
+export function newsRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   /**
    * Lig haber akışı (lig üyelerine açık): en yeniden eskiye, imleçli sayfalama. `cursor` bir önceki
    * sayfanın son haberidir; `clubId` ("Kulübüm") ve `kind` ile süzülür. Sistem haberleri (büyük
@@ -30,18 +31,23 @@ export function newsRoutes(app: FastifyInstance, { db }: AppDeps) {
       .limit(NEWS_PAGE_SIZE + 1);
     const page = rows.slice(0, NEWS_PAGE_SIZE);
     return {
-      items: page.map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        title: r.title,
-        body: r.body,
-        publishedAt: r.createdAt.toISOString(),
-        author: r.author,
-        source: r.source,
-        fixtureId: r.fixtureId,
-        clubIds: r.clubIds,
-        playerIds: r.playerIds,
-      })),
+      // Yalan haber (kara market trolü) açıklanınca damgası eklenir (Halit'in sunucu işi).
+      items: await withFakeNewsStamps(
+        db,
+        page.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          title: r.title,
+          body: r.body,
+          publishedAt: r.createdAt.toISOString(),
+          author: r.author,
+          source: r.source,
+          fixtureId: r.fixtureId,
+          clubIds: r.clubIds,
+          playerIds: r.playerIds,
+        })),
+        now?.() ?? new Date(),
+      ),
       nextCursor: rows.length > NEWS_PAGE_SIZE ? page.at(-1)!.id : null,
     };
   });
