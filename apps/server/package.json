@@ -11,7 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/seed.ts",
-    "totp:reset": "tsx src/totp-reset.ts"
+    "totp:reset": "tsx src/totp-reset.ts",
+    "ai:compare": "tsx src/cli/ai-compare.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.1",

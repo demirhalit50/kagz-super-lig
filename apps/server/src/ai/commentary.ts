@@ -1,0 +1,256 @@
+import type { MatchCommentary, MatchEventType, Side } from "@kagz/shared";
+import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { clubs, fixtures, matchCommentaries, matchEvents, matches } from "../db/schema";
+import { notFound } from "../http/errors";
+import { getSetting } from "../settings/service";
+import { blockedReason, commentatorSettings, generate } from "./commentator";
+import {
+  STORY_EVENT_TYPES,
+  commentaryPrompt,
+  parseCommentary,
+  type StoryMatch,
+  type StoryPrompt,
+} from "./match-commentary";
+import type { AiClients } from "./provider";
+
+/**
+ * Yapay zeka maç anlatımı: kesinleşen maçların anlatımını arka planda yazar ve maç ekranına
+ * sunar (GAME_DESIGN › Yapay zeka spiker; shared `ai-commentary.ts`).
+ *
+ * - Yalnızca `played` maç yazılır: canlı maçın sonucu sızmaz.
+ * - Spiker kapalıyken, sınır dolmuşken ya da `maxAgeHours`'tan eski maçlar sonradan yazılmaz.
+ * - Aynı maç iki işçi tarafından yazılmasın diye satır önce `working` olarak alınır.
+ */
+
+/** Yarıda kalan (işçi çöktü) bir yazımın yeniden alınabileceği süre. */
+const STALE_WORKING_MS = 15 * 60_000;
+/** Satır başına yanıt payı (belirteç); tek isteğin ücretini sınırlar. */
+const TOKENS_PER_LINE = 120;
+const TOKENS_BASE = 200;
+
+/** Anlatım istemi için maçın herkese açık verisi; maç kesinleşmemişse null. */
+export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch | null> {
+  const [row] = await db
+    .select({
+      round: fixtures.round,
+      status: fixtures.status,
+      homeClubId: fixtures.homeClubId,
+      awayClubId: fixtures.awayClubId,
+      homeScore: matches.homeScore,
+      awayScore: matches.awayScore,
+      stats: matches.stats,
+      lineups: matches.lineups,
+      playerOfTheMatchId: matches.playerOfTheMatchId,
+    })
+    .from(fixtures)
+    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(eq(fixtures.id, fixtureId));
+  if (!row || row.status !== "played") return null;
+  const names = new Map(
+    (
+      await db
+        .select({ id: clubs.id, name: clubs.name })
+        .from(clubs)
+        .where(inArray(clubs.id, [row.homeClubId, row.awayClubId]))
+    ).map((c) => [c.id, c.name]),
+  );
+  const events = await db
+    .select({
+      seq: matchEvents.seq,
+      minute: matchEvents.minute,
+      type: matchEvents.type,
+      side: matchEvents.side,
+      playerId: matchEvents.playerId,
+      targetPlayerId: matchEvents.targetPlayerId,
+      xg: matchEvents.xg,
+    })
+    .from(matchEvents)
+    .where(and(eq(matchEvents.fixtureId, fixtureId), inArray(matchEvents.type, STORY_EVENT_TYPES)))
+    .orderBy(asc(matchEvents.seq));
+  return {
+    home: names.get(row.homeClubId) ?? "Ev sahibi",
+    away: names.get(row.awayClubId) ?? "Deplasman",
+    round: row.round,
+    score: { home: row.homeScore, away: row.awayScore },
+    stats: row.stats,
+    lineups: row.lineups,
+    playerOfTheMatchId: row.playerOfTheMatchId,
+    events: events.map((e) => ({
+      ...e,
+      type: e.type as MatchEventType,
+      side: e.side as Side | null,
+    })),
+  };
+}
+
+/** Maçın anlatım istemi (model karşılaştırması da aynısını kullanır). */
+export async function matchCommentaryPrompt(
+  db: Db,
+  fixtureId: string,
+): Promise<(StoryPrompt & { maxOutputTokens: number }) | null> {
+  const match = await storyMatch(db, fixtureId);
+  if (!match) return null;
+  const { persona } = await commentatorSettings(db);
+  const { matchLines } = await getSetting(db, "commentator.generation");
+  return {
+    ...commentaryPrompt(persona, match, matchLines),
+    maxOutputTokens: matchLines * TOKENS_PER_LINE + TOKENS_BASE,
+  };
+}
+
+export interface CommentaryRunSummary {
+  /** Anlatımı yazılan maçlar. */
+  written: string[];
+  /** Bu çalışmada başarısız olanlar (deneme hakkı kaldıysa sonra yeniden denenir). */
+  failed: { fixtureId: string; error: string }[];
+  /** Hiç yazılmadıysa ya da yarıda durduysa nedeni (spiker kapalı, sınır doldu …). */
+  stopped: string | null;
+}
+
+/** Bu maçı yazmak için satırı alır; başka bir işçi yazıyorsa ya da gerek kalmadıysa false. */
+async function claim(db: Db, fixtureId: string, attempts: number, now: Date): Promise<boolean> {
+  const stale = new Date(now.getTime() - STALE_WORKING_MS);
+  const rows = await db.execute<{ fixture_id: string }>(sql`
+    insert into match_commentaries (fixture_id, status, attempts, updated_at)
+    values (${fixtureId}, 'working', 0, ${now.toISOString()}::timestamptz)
+    on conflict (fixture_id) do update set status = 'working', updated_at = excluded.updated_at
+    where (match_commentaries.status = 'failed' and match_commentaries.attempts < ${attempts})
+       or (match_commentaries.status = 'working'
+           and match_commentaries.updated_at < ${stale.toISOString()}::timestamptz)
+    returning fixture_id`);
+  return rows.length > 0;
+}
+
+/**
+ * Anlatımı yazılmamış kesinleşmiş maçları yazar (maç günü işinden bağımsız, arka planda).
+ * Dil modeli isteği uzun sürebilir; bu yüzden maçları kilitleyip oynatan işi bekletmez.
+ */
+export async function runMatchCommentaries(
+  db: Db,
+  clients: AiClients,
+  now: Date,
+): Promise<CommentaryRunSummary> {
+  const summary: CommentaryRunSummary = { written: [], failed: [], stopped: null };
+  const blocked = await blockedReason(db, clients, "matchCommentary", now);
+  if (blocked) return { ...summary, stopped: blocked.message };
+
+  const gen = await getSetting(db, "commentator.generation");
+  const since = new Date(now.getTime() - gen.maxAgeHours * 3_600_000);
+  const stale = new Date(now.getTime() - STALE_WORKING_MS);
+  const candidates = await db
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .leftJoin(matchCommentaries, eq(matchCommentaries.fixtureId, fixtures.id))
+    .where(
+      and(
+        eq(fixtures.status, "played"),
+        gte(matches.playedAt, since),
+        or(
+          isNull(matchCommentaries.fixtureId),
+          and(eq(matchCommentaries.status, "failed"), lt(matchCommentaries.attempts, gen.attempts)),
+          and(eq(matchCommentaries.status, "working"), lt(matchCommentaries.updatedAt, stale)),
+        ),
+      ),
+    )
+    .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id))
+    .limit(gen.perRun);
+
+  for (const { id } of candidates) {
+    if (!(await claim(db, id, gen.attempts, now))) continue;
+    const prompt = await matchCommentaryPrompt(db, id);
+    const settings = await commentatorSettings(db);
+    const out = prompt
+      ? await generate(db, clients, {
+          feature: "matchCommentary",
+          tier: "routine",
+          system: prompt.system,
+          prompt: prompt.prompt,
+          maxOutputTokens: prompt.maxOutputTokens,
+          temperature: 0.9,
+          json: true,
+          subject: id,
+          now,
+        })
+      : ({ ok: false, reason: "provider_error", message: "Maç kaydı bulunamadı" } as const);
+
+    if (out.ok) {
+      const lines = parseCommentary(out.text, prompt!.seqs);
+      if (lines.length > 0) {
+        await db
+          .update(matchCommentaries)
+          .set({
+            status: "ready",
+            author: settings.persona.name,
+            lines,
+            model: out.model,
+            attempts: sql`${matchCommentaries.attempts} + 1`,
+            error: null,
+            updatedAt: now,
+          })
+          .where(eq(matchCommentaries.fixtureId, id));
+        summary.written.push(id);
+        continue;
+      }
+    }
+    if (!out.ok && out.reason !== "provider_error") {
+      // Çalışma sırasında sınır doldu ya da spiker kapatıldı: deneme sayılmaz, sonra (koşullar
+      // uygunsa) yeniden alınır.
+      await db
+        .update(matchCommentaries)
+        .set({ status: "failed", error: out.message, updatedAt: now })
+        .where(eq(matchCommentaries.fixtureId, id));
+      summary.stopped = out.message;
+      break;
+    }
+    const error = out.ok ? "Yanıttan anlatım satırı çıkmadı" : out.message;
+    await db
+      .update(matchCommentaries)
+      .set({
+        status: "failed",
+        error,
+        attempts: sql`${matchCommentaries.attempts} + 1`,
+        updatedAt: now,
+      })
+      .where(eq(matchCommentaries.fixtureId, id));
+    summary.failed.push({ fixtureId: id, error });
+  }
+  return summary;
+}
+
+/**
+ * Maç ekranındaki anlatım (shared `MatchCommentary`). Oynanmamış ya da canlı maçta `pending`;
+ * yazıldıysa `ready`. Yazılmadıysa: yine yazılabilecekse `pending`, yazılamayacaksa (spiker
+ * kapalı, sınır dolu, deneme hakkı bitti, maç eski) `unavailable`. 404 `not_found`.
+ */
+export async function matchCommentary(
+  db: Db,
+  clients: AiClients,
+  fixtureId: string,
+  now: Date,
+): Promise<MatchCommentary> {
+  const [fixture] = await db
+    .select({ status: fixtures.status, playedAt: matches.playedAt })
+    .from(fixtures)
+    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(eq(fixtures.id, fixtureId));
+  if (!fixture) throw notFound("Maç");
+  const empty = { fixtureId, author: null, lines: [] };
+  if (fixture.status !== "played" || !fixture.playedAt) return { ...empty, status: "pending" };
+
+  const [row] = await db
+    .select()
+    .from(matchCommentaries)
+    .where(eq(matchCommentaries.fixtureId, fixtureId));
+  if (row?.status === "ready") {
+    return { fixtureId, status: "ready", author: row.author, lines: row.lines };
+  }
+  const gen = await getSetting(db, "commentator.generation");
+  const tooOld = now.getTime() - fixture.playedAt.getTime() > gen.maxAgeHours * 3_600_000;
+  const exhausted = row?.status === "failed" && row.attempts >= gen.attempts;
+  if (tooOld || exhausted || (await blockedReason(db, clients, "matchCommentary", now))) {
+    return { ...empty, status: "unavailable" };
+  }
+  return { ...empty, status: "pending" };
+}

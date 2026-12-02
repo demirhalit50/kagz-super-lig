@@ -6,6 +6,7 @@ import type {
   AgeOutDecision,
   Auction,
   CoachAttributes,
+  CommentaryLine,
   CrestTemplate,
   FinanceKind,
   InviteRole,
@@ -505,6 +506,29 @@ export interface MatchAftermathData {
   injuries: { playerId: string; matches: number }[];
   finalCondition: { home: Record<string, number>; away: Record<string, number> };
 }
+
+/**
+ * Yapay zeka spikerin maç anlatımı (shared `MatchCommentary`). Maç kesinleşince arka plan işi
+ * yazar; maç yeniden oynatılırsa (maç kaydı silinince) anlatım da silinir.
+ * - `working`: bir işçi şu an yazıyor (`updatedAt`'ten bu yana uzun sürdüyse yeniden alınabilir)
+ * - `ready`: satırlar hazır
+ * - `failed`: son deneme başarısız; deneme hakkı kaldıysa sonraki çalışmada yeniden denenir
+ */
+export const matchCommentaries = pgTable("match_commentaries", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => matches.fixtureId, { onDelete: "cascade" }),
+  status: text("status").$type<"working" | "ready" | "failed">().notNull(),
+  /** Yazıldığı andaki spiker adı. */
+  author: text("author"),
+  lines: jsonb("lines").$type<CommentaryLine[]>().notNull().default([]),
+  model: text("model"),
+  attempts: integer("attempts").notNull().default(0),
+  /** Son hata (kısa, anahtar içermez). */
+  error: text("error"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const matchEvents = pgTable(
   "match_events",

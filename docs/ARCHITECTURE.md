@@ -153,6 +153,8 @@ Yayınsız kip (`runMatchday` varsayılanı; testler, `pnpm seed`): maç oynatı
 - **Tek kapı** (`ai/commentator.ts` › `generate`): spiker ve özellik açık mı, anahtar var mı, aylık sınır doldu mu diye bakar; gönderdiği her isteği (hata dahil) `ai_requests` tablosuna yazar. Aylık harcama bu tablodan toplanır (ay, lig saat dilimine göre). Hata fırlatmaz: üretim yoksa oyun aynen devam eder.
 - **Ayarlar** (model, karakter, aylık sınır, açık özellikler) `settings` tablosunda `commentator` anahtarındadır; denge ayarları listesinde görünmez, `PUT /api/admin/commentator` ile gerekçeli değişir (`commentator.update` işlem kaydı). Varsayılanı `settings/defaults.ts` › `COMMENTATOR_DEFAULTS`.
 - Dil modeline gizli oyuncu değerleri gönderilmez: istemi kuran kod yalnızca herkese açık veriyi kullanır.
+- **Maç anlatımı** (`ai/commentary.ts`, saf kısmı `ai/match-commentary.ts`): BullMQ'da ayrı `commentator` kuyruğu her 2 dakikada kesinleşmiş ve anlatımı olmayan maçları yazar (dil modeli isteği uzun sürebilir; maç günü işini bekletmez). Satır önce `match_commentaries`'e `working` olarak alınır (iki işçi aynı maçı yazmaz; 15 dakikada bitmeyen yeniden alınır), sonra `ready` ya da `failed` (deneme hakkı kaldıysa yeniden denenir). Yanıt doğrulanır: yalnızca istemdeki olaylara, olay başına bir satır; kesilmiş yanıttan tamamlanmış satırlar kurtarılır. Sayılar `commentator.generation` ayarında.
+- **Model karşılaştırması:** `pnpm --filter @kagz/server ai:compare [--models a,b] [--fixture id] [--out dosya.md]` oynanmış bir maçı aynı istemle birkaç modele yazdırır; spikerin ayarına ve anlatımına dokunmaz, harcamaya `comparison` olarak yazılır.
 
 ## Kimlik doğrulama
 
