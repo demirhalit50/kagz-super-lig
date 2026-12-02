@@ -225,6 +225,8 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     expect(pool.length).toBe(42);
     // Yaşlı bir havuz oyuncusu: ligde olsaydı emekliliğini açıklardı.
     await db.update(players).set({ age: 44 }).where(eq(players.id, pool[0]!.id));
+    // Sözleşmeler uzun: sezon sonunda kimse serbest kalmasın (bu test yalnızca havuza bakar).
+    await db.update(players).set({ contractUntilSeason: 99 }).where(isNotNull(players.clubId));
     await db.update(fixtures).set({ status: "played" });
     const summary = await runSeasonEnd(db, 1, new Date());
     expect(summary?.season).toBe(1);

@@ -1,6 +1,6 @@
 import { autoPickTactic } from "@kagz/engine";
 import { PlayerPublicSchema, TacticSchema } from "@kagz/shared";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -39,6 +39,12 @@ const firstTeam = (clubId: string) =>
     .where(and(eq(players.clubId, clubId), eq(players.squad, "first")));
 const finishSeason = (season: number) =>
   db.update(fixtures).set({ status: "played" }).where(eq(fixtures.season, season));
+/**
+ * Bu dosya yaşlanma ve emekliliği sınar: sözleşmeler uzun tutulur ki sezon sonunda sözleşmesi
+ * biten oyuncuların serbest kalması (ayrı testte: contracts.int.test.ts) sayımlara karışmasın.
+ */
+const longContracts = () =>
+  db.update(players).set({ contractUntilSeason: 99 }).where(isNotNull(players.clubId));
 
 /** Test oyuncuları (hepsi A kulübünden, yaşları ve profilleri sabitlenir). */
 let veteran: string; // 35 yaşında: sezon sonunda bırakacağını açıklar
@@ -103,6 +109,7 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
 
   it("sezon başlar; maçlar bitmeden sezon kapanmaz", async () => {
     const started = await startSeason(db, { startsOn: inDays(2), actor: null });
+    await longContracts();
     expect(started).toMatchObject({ season: 1, fixtureCount: 12 });
     expect(started.botsCreated).toHaveLength(1);
     const [botClub] = await db.select().from(clubs).where(eq(clubs.isBot, true));
@@ -275,6 +282,7 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
       .reduce((s, p, _, list) => s + p.currentAbility / list.length, 0);
 
     const started = await startSeason(db, { startsOn: inDays(60), actor: null });
+    await longContracts();
     expect(started.season).toBe(2);
     const now = await firstTeam(B.id);
     expect(now).toHaveLength(18);
@@ -300,6 +308,7 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     await db.update(players).set({ age: 45 }).where(eq(players.id, old));
     await finishSeason(2);
     const started = await startSeason(db, { startsOn: inDays(120), actor: null });
+    await longContracts();
     expect(started.season).toBe(3);
     const [closed] = await db.select().from(seasons).where(eq(seasons.season, 2));
     expect(closed!.endedAt).not.toBeNull();

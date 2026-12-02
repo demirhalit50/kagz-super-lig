@@ -123,3 +123,34 @@ export const BID_ERROR_CODES = [
   "wage_cap_exceeded",
   "auction_closed",
 ] as const;
+
+/**
+ * Oyuncu satma (GAME_DESIGN › Oyuncu satma ve bırakma; Hamıbıra kararı, 2026-12-02). Kulüp kendi A
+ * takım oyuncusunu sıradaki ya da açık transfer dönemine koyar:
+ * - Dönem açılmadan önce ve dönem açıkken, bitişe `auction.listingClosesHoursBefore` (12) saat
+ *   kalana kadar konabilir. Taban fiyat, maaş ve sözleşme aynı formülle belirlenir; satıcı fiyat
+ *   belirlemez.
+ * - Oyuncu satılana kadar kulübünde kalır ve oynar. Satılırsa bedelin %85'i kulübe yatar
+ *   (`transferSale`); teklif almazsa kulübünde kalır.
+ * - Dönem açılana kadar listeden geri alınabilir (`unlistPlayer`); açıldıktan sonra alınamaz.
+ * - A takım, havuza konanlar düşüldükten sonra en az `league.squadMin` (18) kişi kalmalıdır.
+ *
+ * Hatalar (409): `no_auction` (planlanmış ya da açık dönem yok), `listing_closed` (süre geçti),
+ * `already_listed`, `squad_too_small`, `not_listed`, `listing_started` (dönem açıldı, geri alınamaz).
+ * Kulübün sahibi değilse 403, oyuncu o kulübün değilse 404.
+ */
+export const LISTING_ERROR_CODES = [
+  "no_auction",
+  "listing_closed",
+  "already_listed",
+  "squad_too_small",
+  "not_listed",
+  "listing_started",
+] as const;
+
+/**
+ * Havuza konan oyuncunun kaydı. Dönem henüz açılmadıysa `getAuction` yalnızca soran kulübün kendi
+ * koyduğu oyuncuları döner (başkalarınınki dönem açılınca görünür).
+ */
+export const ListPlayerResponseSchema = z.object({ lot: LotSchema }).strict();
+export type ListPlayerResponse = z.infer<typeof ListPlayerResponseSchema>;

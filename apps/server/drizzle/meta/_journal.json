@@ -141,6 +141,13 @@
       "when": 1796201511883,
       "tag": "0019_club_kit_pattern",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796203433963,
+      "tag": "0020_auction_lot_origin",
+      "breakpoints": true
     }
   ]
 }

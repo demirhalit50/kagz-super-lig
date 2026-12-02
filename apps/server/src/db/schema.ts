@@ -432,6 +432,12 @@ export const auctionLots = pgTable(
       .references(() => players.id, { onDelete: "cascade" }),
     /** Oyuncuyu havuza koyan kulüp; lig havuzuysa null. */
     sellerClubId: uuid("seller_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    /**
+     * Oyuncunun havuza nereden geldiği: `league` ligin ürettiği (teklif almazsa silinir), `listed`
+     * kulübünün koyduğu (teklif almazsa kulübünde kalır), `free` serbest kalan (sözleşmesi biten ya
+     * da bırakılan; teklif almazsa ligden ayrılır).
+     */
+    origin: text("origin").$type<"league" | "listed" | "free">().notNull().default("league"),
     basePrice: bigint("base_price", { mode: "number" }).notNull(),
     /** Sezonluk maaş (€) ve sözleşme süresi (sezon); pazarlık yok, sunucu belirler. */
     salary: bigint("salary", { mode: "number" }).notNull(),

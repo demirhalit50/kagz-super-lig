@@ -1,0 +1,255 @@
+import type {
+  PlayerWage,
+  ReleasePlayerResponse,
+  RenewContractResponse,
+  SQUAD_CONTRACT_ERROR_CODES,
+} from "@kagz/shared";
+import { and, eq, max, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { clubs, fixtures, players, seasons } from "../db/schema";
+import {
+  contractSeasons,
+  contractSeasonsLeft,
+  releaseCompensation,
+  seasonSalary,
+  type PricingRules,
+} from "../domain/pricing";
+import { HttpError } from "../http/errors";
+import { getSetting } from "../settings/service";
+import { listedPlayerIds, pricingRules } from "./auction";
+import { addTransaction, blockedOf, leagueWageCap } from "./finance";
+import { dropFromTactic } from "./squad-tactic";
+
+type PlayerRow = typeof players.$inferSelect;
+
+const contractError = (code: (typeof SQUAD_CONTRACT_ERROR_CODES)[number], message: string) =>
+  new HttpError(409, code, message);
+
+/** İçinde bulunulan sezon ve bitip bitmediği (yeni sezon henüz başlatılmadıysa bitmiş sayılır). */
+export async function seasonState(db: Db): Promise<{ season: number; ended: boolean }> {
+  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  if (last?.season == null) return { season: 1, ended: false };
+  const [row] = await db
+    .select({ endedAt: seasons.endedAt })
+    .from(seasons)
+    .where(eq(seasons.season, last.season));
+  return { season: last.season, ended: row?.endedAt != null };
+}
+
+/**
+ * Yenileme teklifi: oyuncu sözleşmesinin son sezonundaysa ve sezon sürüyorsa, güncel MY ve yaşına
+ * göre yeni maaş ve eklenecek sezon sayısı; değilse null.
+ */
+export function renewalOffer(
+  player: Pick<PlayerRow, "currentAbility" | "age" | "contractUntilSeason">,
+  state: { season: number; ended: boolean },
+  rules: PricingRules,
+): { salary: number; seasons: number } | null {
+  if (state.ended || player.contractUntilSeason !== state.season) return null;
+  return {
+    salary: seasonSalary(player.currentAbility, player.age, rules),
+    seasons: contractSeasons(player.age, rules),
+  };
+}
+
+/** Finans ayrıntısındaki maaş satırı: sözleşme, yenileme teklifi, tazminat ve havuz durumu. */
+export function wageRow(
+  player: PlayerRow,
+  ctx: {
+    state: { season: number; ended: boolean };
+    rules: PricingRules;
+    releaseRate: number;
+    listed: ReadonlySet<string>;
+  },
+): PlayerWage {
+  const left = contractSeasonsLeft(player.contractUntilSeason, ctx.state.season, ctx.state.ended);
+  const renewal = renewalOffer(player, ctx.state, ctx.rules);
+  return {
+    playerId: player.id,
+    name: `${player.firstName} ${player.lastName}`,
+    position: player.position,
+    salary: player.salary,
+    contractSeasonsLeft: Math.min(5, left),
+    ...(renewal ? { renewal } : {}),
+    releaseCost: releaseCompensation(player.salary, left, ctx.releaseRate),
+    ...(ctx.listed.has(player.id) ? { listed: true } : {}),
+  };
+}
+
+/** Kulübün herkese açık finans özeti (bütçe, maaş toplamı, tavan). */
+async function summaryOf(tx: Db, clubId: string) {
+  const [club] = await tx.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
+  const [wages] = await tx
+    .select({ total: sql<number>`coalesce(sum(${players.salary}), 0)::float` })
+    .from(players)
+    .where(eq(players.clubId, clubId));
+  return {
+    clubId,
+    budget: Math.max(0, club?.budget ?? 0),
+    wageTotal: wages?.total ?? 0,
+    wageCap: await leagueWageCap(tx),
+  };
+}
+
+async function ownPlayer(tx: Db, clubId: string, playerId: string): Promise<PlayerRow> {
+  // Kulüp satırı kilitlenir: aynı kulübün eşzamanlı işlemleri (teklif, satış, bırakma) sıraya girer.
+  await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
+  const [player] = await tx
+    .select()
+    .from(players)
+    .where(and(eq(players.id, playerId), eq(players.clubId, clubId)));
+  if (!player) throw new HttpError(404, "not_found", "Oyuncu bu kulüpte değil");
+  return player;
+}
+
+/**
+ * Sözleşme yenileme (GAME_DESIGN › Transfer dönemleri ve ekonomi sayıları): sözleşmesinin son
+ * sezonundaki oyuncu, sezonun son maçı bitene kadar yenilenir. Maaş güncel MY ve yaşa göre yeniden
+ * hesaplanır ve hemen geçerli olur; süre yaşa göre 1–3 sezon uzar. Maaş tavanı aşılamaz.
+ */
+export async function renewContract(
+  db: Db,
+  clubId: string,
+  playerId: string,
+): Promise<RenewContractResponse> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    const player = await ownPlayer(tx, clubId, playerId);
+    const state = await seasonState(tx);
+    const rules = await pricingRules(tx);
+    const offer = renewalOffer(player, state, rules);
+    if (!offer) {
+      throw contractError(
+        "not_renewable",
+        "Sözleşme yalnızca son sezonunda, sezon bitmeden yenilenebilir",
+      );
+    }
+    const before = await summaryOf(tx, clubId);
+    if (before.wageTotal - player.salary + offer.salary > before.wageCap) {
+      throw contractError("wage_cap_exceeded", "Maaş tavanı aşılıyor");
+    }
+    const [updated] = await tx
+      .update(players)
+      .set({ salary: offer.salary, contractUntilSeason: state.season + offer.seasons })
+      .where(eq(players.id, player.id))
+      .returning();
+    return {
+      wage: wageRow(updated!, {
+        state,
+        rules,
+        releaseRate: await getSetting(tx, "economy.releaseCompensationRate"),
+        listed: await listedPlayerIds(tx, clubId),
+      }),
+      summary: await summaryOf(tx, clubId),
+    };
+  });
+}
+
+/**
+ * Serbest bırakma (GAME_DESIGN › Oyuncu satma ve bırakma): kalan sözleşmenin yarısı tazminat olarak
+ * ödenir; oyuncu serbest kalır ve sıradaki transfer döneminin havuzuna düşer. Havuza konmuş oyuncu
+ * bırakılamaz; A takım en az `league.squadMin` kişi kalmalıdır.
+ */
+export async function releasePlayer(
+  db: Db,
+  clubId: string,
+  playerId: string,
+  now: Date,
+): Promise<ReleasePlayerResponse> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    const player = await ownPlayer(tx, clubId, playerId);
+    const listed = await listedPlayerIds(tx, clubId);
+    if (listed.has(player.id)) {
+      throw contractError("player_listed", "Havuza konmuş oyuncu serbest bırakılamaz");
+    }
+    if (player.squad === "first") {
+      const squad = await tx
+        .select({ id: players.id })
+        .from(players)
+        .where(and(eq(players.clubId, clubId), eq(players.squad, "first")));
+      // Havuza konanlar satılabilir: onlar da gitmiş sayılır.
+      const staying = squad.filter((p) => p.id !== player.id && !listed.has(p.id)).length;
+      if (staying < (await getSetting(tx, "league.squadMin"))) {
+        throw contractError("squad_too_small", "A takım en az kadro sayısının altına düşer");
+      }
+    }
+    const state = await seasonState(tx);
+    const compensation = releaseCompensation(
+      player.salary,
+      contractSeasonsLeft(player.contractUntilSeason, state.season, state.ended),
+      await getSetting(tx, "economy.releaseCompensationRate"),
+    );
+    const before = await summaryOf(tx, clubId);
+    if (compensation > before.budget - (await blockedOf(tx, clubId))) {
+      throw contractError("insufficient_funds", "Tazminata kullanılabilir bütçe yetmiyor");
+    }
+    if (compensation > 0) {
+      await addTransaction(tx, {
+        clubId,
+        amount: -compensation,
+        kind: "releaseCompensation",
+        description: `Serbest bırakma: ${player.firstName} ${player.lastName}`,
+        season: state.season,
+        reference: player.id,
+        at: now,
+      });
+    }
+    await freePlayer(tx, player, now);
+    return { compensation, summary: await summaryOf(tx, clubId) };
+  });
+}
+
+/** Oyuncuyu kulüpsüz bırakır (serbest oyuncu): sıradaki transfer döneminde havuza girer. */
+export async function freePlayer(tx: Db, player: PlayerRow, now: Date): Promise<void> {
+  await tx
+    .update(players)
+    .set({
+      clubId: null,
+      shirtNumber: null,
+      salary: 0,
+      contractUntilSeason: null,
+      updatedAt: now,
+    })
+    .where(eq(players.id, player.id));
+  if (player.clubId) await dropFromTactic(tx, player.clubId, player.id);
+}
+
+export interface ContractExpiry {
+  /** Sözleşmesi bittiği için serbest kalanlar: "Ad Soyad (Kulüp)". */
+  expired: string[];
+  /** Bot kulüplerin kendiliğinden yenilediği sözleşme sayısı. */
+  renewedByBots: number;
+}
+
+/**
+ * Sezon sonunda sözleşmesi bitenler (Hamıbıra kararı, 2026-12-02): menajerin yenilemediği oyuncu
+ * serbest kalır ve yaz havuzuna düşer (eski kulübü para almaz); bot kulüp kendiliğinden yeniler
+ * (maaş ve süre oyuncunun yeni yaşına ve MY'sine göre). Yaşlanma ve emeklilikten SONRA çağrılır.
+ */
+export async function expireContracts(tx: Db, season: number, now: Date): Promise<ContractExpiry> {
+  const rules = await pricingRules(tx);
+  const rows = await tx
+    .select({ player: players, club: clubs.name, isBot: clubs.isBot })
+    .from(players)
+    .innerJoin(clubs, eq(clubs.id, players.clubId))
+    .where(sql`${players.contractUntilSeason} <= ${season}`)
+    .orderBy(players.id);
+  const out: ContractExpiry = { expired: [], renewedByBots: 0 };
+  for (const { player, club, isBot } of rows) {
+    if (isBot) {
+      await tx
+        .update(players)
+        .set({
+          salary: seasonSalary(player.currentAbility, player.age, rules),
+          contractUntilSeason: season + contractSeasons(player.age, rules),
+        })
+        .where(eq(players.id, player.id));
+      out.renewedByBots++;
+    } else {
+      await freePlayer(tx, player, now);
+      out.expired.push(`${player.firstName} ${player.lastName} (${club})`);
+    }
+  }
+  return out;
+}
