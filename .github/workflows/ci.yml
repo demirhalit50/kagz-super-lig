@@ -2,8 +2,11 @@
 # Yayın (deploy) işi BU REPODA YOKTUR ve eklenmez (bkz. CLAUDE.md, Değişmez kural 7).
 name: CI
 
+# PR'ın her commit'i yalnızca `pull_request` ile bir kez koşar; `push` yalnızca `main` içindir
+# (birleşen değişikliğin doğrulanması). Önceden PR commit'leri iki kez koşuyordu.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

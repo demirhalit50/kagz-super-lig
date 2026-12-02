@@ -326,6 +326,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 
+- (Genel) @F: **CI çalışmıyor (2026-12-02).** GitHub işi hiç başlatmıyor: "recent account payments have failed or your spending limit needs to be increased" (kod hatası değil; repo sahibinin **Billing & plans** sayfasından Actions dakikası / harcama sınırına bakılmalı). Karar (Hamıbıra, 2026-12-02): CI düzelene kadar Hamıbıra'nın PR'ları yerelde `pnpm lint`, `format:check`, `typecheck`, `test` geçince birleştirilir ve PR'da bu açıkça yazılır. Kullanımı azaltmak için `push` tetikleyicisi yalnızca `main`'e indirildi (PR commit'leri artık bir kez koşar; önceden iki kez koşuyordu).
 - (Faz 0) ~~Potansiyel aralığı şimdilik sabit genişlikli bir yer tutucu ile hesaplanıyor.~~ Faz 3'te gerçek hesap geldi (bkz. Faz 3 › Potansiyel aralığı hesabı); hoca kiralama Faz 5'te.
 - (Faz 0) Konum örnekleri `matches.positions` sütununda jsonb olarak tutuluyor. Boyut sorun olursa (Faz 1) sıkıştırma ya da ayrı tablo düşünülecek.
 - (Faz 0) GAME_DESIGN'daki "zincirleme kayıt" (hash zinciri) Faz 6'daki Discord günlük hash'i ile birlikte ele alınacak; henüz bir görevi yok.
