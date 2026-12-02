@@ -176,6 +176,13 @@
       "when": 1796214088659,
       "tag": "0024_youth_league",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796215299337,
+      "tag": "0025_scouts",
+      "breakpoints": true
     }
   ]
 }

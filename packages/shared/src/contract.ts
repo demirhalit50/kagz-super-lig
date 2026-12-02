@@ -28,6 +28,12 @@ import {
   CoachPublicSchema,
   PlaceCoachBidResponseSchema,
 } from "./coach";
+import {
+  ClubScoutSchema,
+  PlaceScoutBidResponseSchema,
+  ScoutAuctionStateSchema,
+  ScoutPublicSchema,
+} from "./scout";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import { ClubFacilitiesSchema, FacilityKindSchema } from "./facility";
 import {
@@ -511,6 +517,47 @@ export const contract = {
     params: z.object({ lotId: IdSchema }).strict(),
     body: PlaceBidBodySchema,
     response: PlaceCoachBidResponseSchema,
+    access: "user",
+  }),
+
+  // --- Genç yetenek avcısı (antrenörle aynı kurallar; bkz. scout.ts) ---
+  /** Tüm kulüplerin avcıları (herkese açık bilgi; maaş ve sözleşme yok). */
+  listScouts: endpoint({
+    method: "GET",
+    path: "/scouts",
+    response: z.array(ScoutPublicSchema),
+    access: "user",
+  }),
+  /** Kulübün avcısı, sözleşmesi ve gelecek gençlerin beklenen kalitesi; yalnızca sahibi, aksi 403. */
+  getClubScout: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/scout",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubScoutSchema,
+    access: "user",
+  }),
+  /** Avcıyı gönder (tazminat: kalan maaşın yarısı). 403 sahibi değil; 409 `FIRE_SCOUT_ERROR_CODES`. */
+  fireScout: endpoint({
+    method: "DELETE",
+    path: "/clubs/:clubId/scout",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubScoutSchema,
+    access: "user",
+  }),
+  /** Avcı havuzu (yaz transfer dönemiyle açılır; antrenör havuzuyla aynı kurallar). */
+  getScoutAuction: endpoint({
+    method: "GET",
+    path: "/auction/scouts",
+    response: ScoutAuctionStateSchema,
+    access: "user",
+  }),
+  /** Avcıya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
+  placeScoutBid: endpoint({
+    method: "POST",
+    path: "/auction/scouts/:lotId/bids",
+    params: z.object({ lotId: IdSchema }).strict(),
+    body: PlaceBidBodySchema,
+    response: PlaceScoutBidResponseSchema,
     access: "user",
   }),
 

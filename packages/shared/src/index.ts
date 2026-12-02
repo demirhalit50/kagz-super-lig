@@ -18,6 +18,7 @@ export * from "./training";
 export * from "./auction";
 export * from "./finance";
 export * from "./coach";
+export * from "./scout";
 export * from "./youth";
 export * from "./condition";
 export * from "./facility";

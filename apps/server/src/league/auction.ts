@@ -25,7 +25,9 @@ import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { closeCoachPool, hasOpenCoachLots, openCoachPool, settleCoachLots } from "./coaches";
 import { addTransaction, auctionFinance } from "./finance";
+import { closeScoutPool, hasOpenScoutLots, openScoutPool, settleScoutLots } from "./scouts";
 import { dropFromTactic } from "./squad-tactic";
+import { youthIntake } from "./youth";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -238,6 +240,7 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
       const listed = lots - pool.length - freeAgents.length;
       // Yaz döneminde antrenör havuzu da açılır (GAME_DESIGN › Antrenör).
       const coachPool = await openCoachPool(tx, auction);
+      const scoutPool = await openScoutPool(tx, auction);
 
       await tx.update(auctions).set({ status: "open" }).where(eq(auctions.id, auction.id));
       await writeAudit(tx, {
@@ -251,6 +254,7 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
           ...(freeAgents.length ? { freeAgents: freeAgents.length } : {}),
           ...(listed > 0 ? { listed } : {}),
           ...(coachPool > 0 ? { coaches: coachPool } : {}),
+          ...(scoutPool > 0 ? { scouts: scoutPool } : {}),
           endsAt: auction.endsAt.toISOString(),
         },
       });
@@ -573,6 +577,7 @@ export async function freeShirtNumber(tx: Db, clubId: string): Promise<number | 
  */
 export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]> {
   await settleCoachLots(db, now);
+  await settleScoutLots(db, now);
   const due = await db
     .select({ id: auctionLots.id })
     .from(auctionLots)
@@ -672,6 +677,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .orderBy(asc(auctionLots.id));
       if (lots.some((l) => l.status === "open")) return null;
       if (await hasOpenCoachLots(tx, auction.id)) return null;
+      if (await hasOpenScoutLots(tx, auction.id)) return null;
       const prices = new Map(
         (
           await tx
@@ -712,6 +718,9 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           .where(and(inArray(players.id, idsOf("league")), isNull(players.clubId)));
       }
       const coachHires = await closeCoachPool(tx, auction.id);
+      const scoutHires = await closeScoutPool(tx, auction.id);
+      // Yaz dönemi kapanınca altyapıdan yeni gençler gelir: bu dönemde tutulan avcı da sayılır.
+      const intake = auction.kind === "summer" ? await youthIntake(tx, auction.season) : null;
       const summary = {
         season: auction.season,
         kind: auction.kind,
@@ -727,6 +736,8 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           total: sales.reduce((s, x) => s + x.amount, 0),
           sales,
           ...(coachHires.length ? { coaches: coachHires } : {}),
+          ...(scoutHires.length ? { scouts: scoutHires } : {}),
+          ...(intake?.players ? { youthIntake: intake } : {}),
         },
       });
       return summary;

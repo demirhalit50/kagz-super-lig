@@ -8,9 +8,9 @@ import {
   type YouthLineup,
   type YouthSquad,
 } from "@kagz/shared";
-import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { clubs, facilities, players } from "../db/schema";
+import { clubs, facilities, players, scouts } from "../db/schema";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import { contractSeasons, seasonSalary } from "../domain/pricing";
@@ -50,37 +50,86 @@ const youthRow = (clubId: string, g: GeneratedPlayer, intakeSeason: number | nul
 });
 
 export interface YouthArrivals {
-  /** Başlangıç PAF kadrosu kurulan kulüp sayısı ve üretilen oyuncu sayısı. */
-  seededClubs: number;
-  seededPlayers: number;
-  /** Altyapıdan yeni genç gelen kulüp sayısı ve gelen genç sayısı. */
-  intakeClubs: number;
-  intakePlayers: number;
+  /** Genç gelen kulüp sayısı ve gelen oyuncu sayısı. */
+  clubs: number;
+  players: number;
+}
+
+/** Kulüplerin PAF'taki mevkileri (yeni gençler eksik mevkilere öncelik verir). */
+async function youthPositions(tx: Db) {
+  const youth = await tx
+    .select({ clubId: players.clubId, position: players.position })
+    .from(players)
+    .where(and(isNotNull(players.clubId), eq(players.squad, "paf")));
+  return (clubId: string) => youth.filter((p) => p.clubId === clubId).map((p) => p.position);
 }
 
 /**
- * Sezon başında PAF kadroları (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararları 2026-12-02):
- * - **Başlangıç kadrosu:** henüz kurulmamış her kulübün PAF'ı `youth.initialSquad` kadar oyuncuya
- *   tamamlanır (16–20 yaş). Bir kez yapılır; o sezon ayrıca yeni genç gelmez.
- * - **Yeni gençler:** sonraki her sezon başında 16–17 yaşında gençler gelir. Sayı altyapı
- *   seviyesine (`youth.intakeCount`), kalite genç yetenek avcısının yeteneğine bağlıdır
- *   (`youth.intakeQuality`; avcısız kulüp en zayıf seviyede). PAF en fazla 15 kişidir: yer yoksa
- *   fazlası gelmez.
- *
- * Gençlerin gizli değerleri rastgele tohumla üretilir ve tohum saklanmaz.
- *
- * @param scoutAbility Kulüp → avcısının yeteneği (1–20); avcısı olmayan kulüp haritada yoktur.
+ * Başlangıç PAF kadrosu (Hamıbıra kararı, 2026-12-02): henüz kurulmamış her kulübün PAF'ı
+ * `youth.initialSquad` kadar oyuncuya tamamlanır (16–20 yaş). Sezon başlatılırken çağrılır; kulüp
+ * başına bir kez yapılır ve o sezon ayrıca yeni genç gelmez.
  */
-export async function ensureYouthSquads(
-  tx: Db,
-  season: number,
-  scoutAbility: ReadonlyMap<string, number> = new Map(),
-): Promise<YouthArrivals> {
+export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArrivals> {
   const initial = await getSetting(tx, "youth.initialSquad");
+  const potentialSd = await getSetting(tx, "youth.potentialSd");
+  const rows = await tx
+    .select({ id: clubs.id })
+    .from(clubs)
+    .where(isNull(clubs.youthSeededSeason))
+    .orderBy(asc(clubs.id));
+  const out: YouthArrivals = { clubs: 0, players: 0 };
+  if (rows.length === 0) return out;
+  const have = await youthPositions(tx);
+  // Gençlerin gizli değerleri rastgele tohumla üretilir ve tohum saklanmaz.
+  const rng = new Rng(randomBytes(16).toString("hex"));
+  for (const club of rows) {
+    const positions = have(club.id);
+    const generated = generateYouthIntake(rng, {
+      count: Math.max(0, Math.min(YOUTH_SQUAD_MAX, initial.size) - positions.length),
+      averagePotential: initial.averagePotential,
+      wonderkidChance: initial.wonderkidChance,
+      ageMin: initial.ageMin,
+      ageMax: initial.ageMax,
+      potentialSd,
+      have: positions,
+    });
+    if (generated.length > 0) {
+      await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, null)));
+    }
+    await tx
+      .update(clubs)
+      .set({ youthSeededSeason: season, youthIntakeSeason: season })
+      .where(eq(clubs.id, club.id));
+    out.clubs++;
+    out.players += generated.length;
+  }
+  return out;
+}
+
+/**
+ * Altyapıdan gelen yeni gençler (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararı, 2026-12-02):
+ * sezonda bir kez, başlangıç kadrosu daha önce kurulmuş her kulübe 16–17 yaşında gençler gelir.
+ * **Sayı** altyapı seviyesine (`youth.intakeCount`), **kalite** kulübün genç yetenek avcısının
+ * yeteneğine bağlıdır (`youth.intakeQuality`; avcısız kulüp en zayıf seviyede). PAF en fazla 15
+ * kişidir: yer yoksa fazlası gelmez.
+ *
+ * Yaz transfer dönemi kapanınca çağrılır (o dönemde tutulan avcı da sayılsın diye); transfer
+ * dönemleri kapalıysa sezon başlatılırken.
+ */
+export async function youthIntake(tx: Db, season: number): Promise<YouthArrivals> {
   const counts = await getSetting(tx, "youth.intakeCount");
   const ages = await getSetting(tx, "youth.intakeAges");
   const quality = await getSetting(tx, "youth.intakeQuality");
   const potentialSd = await getSetting(tx, "youth.potentialSd");
+  const rows = (
+    await tx
+      .select({ id: clubs.id, seeded: clubs.youthSeededSeason, intake: clubs.youthIntakeSeason })
+      .from(clubs)
+      .orderBy(asc(clubs.id))
+  ).filter((c) => c.seeded !== null && (c.intake === null || c.intake < season));
+  const out: YouthArrivals = { clubs: 0, players: 0 };
+  if (rows.length === 0) return out;
+
   const academy = new Map(
     (
       await tx
@@ -89,58 +138,31 @@ export async function ensureYouthSquads(
         .where(eq(facilities.type, "academy"))
     ).map((f) => [f.clubId, f.level]),
   );
-  const rows = await tx
-    .select({
-      id: clubs.id,
-      seeded: clubs.youthSeededSeason,
-      intake: clubs.youthIntakeSeason,
-    })
-    .from(clubs)
-    .orderBy(asc(clubs.id));
-  const youth = await tx
-    .select({ clubId: players.clubId, position: players.position })
-    .from(players)
-    .where(and(isNotNull(players.clubId), eq(players.squad, "paf")));
-  const rng = new Rng(randomBytes(16).toString("hex"));
-  const out: YouthArrivals = { seededClubs: 0, seededPlayers: 0, intakeClubs: 0, intakePlayers: 0 };
-
-  for (const club of rows) {
-    const have = youth.filter((p) => p.clubId === club.id).map((p) => p.position);
-    if (club.seeded === null) {
-      const generated = generateYouthIntake(rng, {
-        count: Math.max(0, Math.min(YOUTH_SQUAD_MAX, initial.size) - have.length),
-        averagePotential: initial.averagePotential,
-        wonderkidChance: initial.wonderkidChance,
-        ageMin: initial.ageMin,
-        ageMax: initial.ageMax,
-        potentialSd,
-        have,
-      });
-      if (generated.length > 0) {
-        await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, null)));
-      }
+  const scoutAbility = new Map(
+    (
       await tx
-        .update(clubs)
-        .set({ youthSeededSeason: season, youthIntakeSeason: season })
-        .where(eq(clubs.id, club.id));
-      out.seededClubs++;
-      out.seededPlayers += generated.length;
-      continue;
-    }
-    if (club.intake !== null && club.intake >= season) continue;
+        .select({ clubId: scouts.clubId, ability: scouts.ability })
+        .from(scouts)
+        .where(isNotNull(scouts.clubId))
+    ).map((sc) => [sc.clubId!, sc.ability]),
+  );
+  const have = await youthPositions(tx);
+  const rng = new Rng(randomBytes(16).toString("hex"));
+  for (const club of rows) {
+    const positions = have(club.id);
     const level = Math.min(counts.length, Math.max(1, academy.get(club.id) ?? 1));
     const generated = generateYouthIntake(rng, {
-      count: Math.max(0, Math.min(counts[level - 1] ?? 0, YOUTH_SQUAD_MAX - have.length)),
+      count: Math.max(0, Math.min(counts[level - 1] ?? 0, YOUTH_SQUAD_MAX - positions.length)),
       ...intakeQuality(scoutAbility.get(club.id) ?? null, quality),
       ageMin: ages.min,
       ageMax: ages.max,
       potentialSd,
-      have,
+      have: positions,
     });
     if (generated.length > 0) {
       await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, season)));
-      out.intakeClubs++;
-      out.intakePlayers += generated.length;
+      out.clubs++;
+      out.players += generated.length;
     }
     await tx.update(clubs).set({ youthIntakeSeason: season }).where(eq(clubs.id, club.id));
   }

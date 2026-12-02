@@ -10,7 +10,15 @@ import {
 } from "@kagz/shared";
 import { asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { budgetTransactions, clubs, coaches, fixtures, matches, players } from "../db/schema";
+import {
+  budgetTransactions,
+  clubs,
+  coaches,
+  fixtures,
+  matches,
+  players,
+  scouts,
+} from "../db/schema";
 import { wageCap } from "../domain/pricing";
 import { formPoints, ticketIncome, type Result } from "../domain/tickets";
 import { getSetting } from "../settings/service";
@@ -104,7 +112,7 @@ export async function payLeagueShare(
  * - **Performans primi:** galibiyet ve beraberlik başına.
  * - **Oyuncu maaşları:** kulübün sezonluk maaş toplamı sezonun hafta sayısına bölünür, her hafta
  *   maçtan sonra ödenir (sezon ortasında alınan oyuncunun maaşı sonraki haftalardan itibaren).
- * - **Antrenör maaşı:** aynı şekilde haftalık ödenir.
+ * - **Antrenör ve genç yetenek avcısı maaşı:** aynı şekilde haftalık ödenir.
  *
  * Maç yeniden oynatılırsa (admin) parası bir kez daha yazılmaz: ilk maçın hareketleri geçerli kalır.
  */
@@ -187,6 +195,14 @@ export async function recordMatchFinance(
         .where(inArray(coaches.clubId, [fixture.homeClubId, fixture.awayClubId]))
     ).map((c) => [c.clubId, c.salary]),
   );
+  const scoutWages = new Map(
+    (
+      await tx
+        .select({ clubId: scouts.clubId, salary: scouts.salary })
+        .from(scouts)
+        .where(inArray(scouts.clubId, [fixture.homeClubId, fixture.awayClubId]))
+    ).map((c) => [c.clubId, c.salary]),
+  );
   const tickets = ticketIncome(
     formPoints((home?.form ?? []) as Result[]),
     opponentRank,
@@ -239,6 +255,17 @@ export async function recordMatchFinance(
         amount: -coachWeekly,
         kind: "coachWages",
         description: `Antrenör maaşı, ${fixture.round}. hafta`,
+      });
+    }
+    // Avcının maaşı da personel gideridir (`coachWages` kalemi).
+    const scoutWeekly = Math.round((scoutWages.get(clubId) ?? 0) / rounds);
+    if (scoutWeekly > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: -scoutWeekly,
+        kind: "coachWages",
+        description: `Yetenek avcısı maaşı, ${fixture.round}. hafta`,
       });
     }
   }
@@ -362,11 +389,21 @@ async function leadingBids(
     ) top on true
     where l.status = 'open' and top.club_id = ${clubId}
   `);
+  const [scoutRow] = await db.execute<{ blocked: number }>(sql`
+    select coalesce(sum(top.amount), 0)::float as blocked
+    from scout_lots l
+    join lateral (
+      select b.club_id, b.amount from scout_bids b
+      where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
+    ) top on true
+    where l.status = 'open' and top.club_id = ${clubId}
+  `);
   return {
     players: players?.blocked ?? 0,
     count: players?.count ?? 0,
     wages: players?.wages ?? 0,
-    coaches: coachRow?.blocked ?? 0,
+    // Personel teklifleri: antrenör ve genç yetenek avcısı.
+    coaches: (coachRow?.blocked ?? 0) + (scoutRow?.blocked ?? 0),
   };
 }
 
