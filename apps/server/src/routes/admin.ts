@@ -4,7 +4,15 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, fixtures, matchEvents, matchInputs, matches, settings } from "../db/schema";
+import {
+  clubs,
+  fixtures,
+  matchEvents,
+  matchInputs,
+  matches,
+  seasons,
+  settings,
+} from "../db/schema";
 import { clubNameTaken } from "../domain/clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { HttpError, badRequest, notFound } from "../http/errors";
@@ -210,7 +218,12 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
       if (fixture.status !== "played") {
         throw new HttpError(409, "fixture_not_played", "Yalnızca oynanmış maç yeniden oynatılır");
       }
-      if (fixture.season !== (await currentSeason(tx))) {
+      const [closed] = await tx
+        .select({ endedAt: seasons.endedAt })
+        .from(seasons)
+        .where(eq(seasons.season, fixture.season));
+      // Sezon kapandıysa (yaşlanma ve emeklilik işlendiyse) maçları yeniden açılmaz.
+      if (fixture.season !== (await currentSeason(tx)) || closed?.endedAt) {
         throw new HttpError(
           409,
           "fixture_not_replayable",

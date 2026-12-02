@@ -231,6 +231,48 @@ export function startingElevenStrength(
   return sum / tactic.lineup.length;
 }
 
+/**
+ * Belirli bir güçte (MY) tek oyuncu: emekli olan bot oyuncusunun yerine gelen oyuncu ve kadrosu
+ * eksik kalan kulübe verilen dolgu oyuncusu için. Potansiyeli MY'nin en çok `growthRoom` üstündedir
+ * (bot kadrosu kendiliğinden güçlenmesin). Aynı RNG her zaman aynı oyuncuyu verir.
+ */
+export function playerOfAbility(
+  rng: Rng,
+  options: { position: Position; age: number; ability: number; growthRoom?: number },
+  config: Partial<GeneratorConfig> = {},
+): GeneratedPlayer {
+  const cfg = { ...DEFAULT_GENERATOR_CONFIG, ...config };
+  const { firstName, lastName } = generateName(rng);
+  const target = clamp(Math.round(options.ability), 15, cfg.potentialMax);
+  const attributes = buildAttributes(rng, options.position, target);
+  const currentAbility = computeCurrentAbility(attributes, options.position);
+  const growthRate =
+    Math.round(clamp(rng.normal(1, cfg.growthRateSd), cfg.growthRateMin, cfg.growthRateMax) * 100) /
+    100;
+  const agingProfile = rng.weighted(["early", "normal", "late"] as const, [
+    cfg.agingWeights.early,
+    cfg.agingWeights.normal,
+    cfg.agingWeights.late,
+  ]);
+  const personalities = Object.keys(cfg.personalityWeights) as Personality[];
+  const personality = rng.weighted(
+    personalities,
+    personalities.map((p) => cfg.personalityWeights[p]),
+  );
+  return {
+    firstName,
+    lastName,
+    age: options.age,
+    position: options.position,
+    attributes,
+    currentAbility,
+    personality,
+    potential: Math.min(cfg.potentialMax, currentAbility + rng.int(0, options.growthRoom ?? 3)),
+    growthRate,
+    agingProfile,
+  };
+}
+
 /** Hedef güce bu kadar yaklaşan kadro yeterlidir; daha uzaktaysa başka bir kadro denenir. */
 const STRENGTH_TOLERANCE = 1;
 const STRENGTH_ATTEMPTS = 5;

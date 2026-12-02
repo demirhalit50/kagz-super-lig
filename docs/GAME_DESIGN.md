@@ -160,6 +160,16 @@ Hiç oynamayan ortalama oyuncu 29 yaşında 70'te kalır.
 - Kaleciler 3 yaş geç yaşlanır.
 - Kondisyon düşüşü maç motorunda iki yerde hissedilir: oyuncu maç içinde daha çabuk yorulur ve iki maç arasında daha geç toparlanır.
 
+**Yaşlanma ve emeklilik ayrıntıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `aging.*`, `retirement.*` ve `squad.*` içindedir.
+
+- **Ne zaman:** Sezonun son maçı bitince sezon kendiliğinden kapanır: emeklilik, yaşlanma ve yaş (herkes bir yaş büyür) bir kez işlenir ve işlem kaydına düşer. Yeni sezonu yine admin başlatır. Kapanan sezonun maçı yeniden oynatılamaz.
+- **Düşüş hızı (sezon başına, özellik başına):** "yavaş düşer" 0,5 puan, "düşer" 0,8 puan, "hızlı düşer" 1,2 puan; 30–32 yaştaki "yavaş artar" 0,3 puan. Özellikler tam sayı kaldığı için değişim, gelişimdeki gizli ilerlemede birikir. Kalecinin kalecilik özellikleri teknik özellikler gibi yaşlanır. Örnek: 30 yaşında MY'si 55 olan bir orta saha 33'e kadar yerinde sayar, 36'da 50'ye, 40'ta 35'e iner.
+- **Emeklilik olasılığı (tablodaki yaşa göre; profil ve kaleci kaydırması uygulanır):** 36 yaşında %25, 37'de %45, 38'de %65, 39'da %85, 40 ve üstünde %95. Hiçbir zaman kesin değildir; yalnızca 45 yaşına gelen oyuncu mutlaka bırakır.
+- **Bir sezon önceden duyuru:** Zar bir sezon önce atılır. Oyuncu son sezonuna girerken "bu sezon sonunda bırakıyorum" diye açıklar; bu herkese açıktır. Menajer yerine adam bulmak için bir sezon kazanır.
+- **Emekli olanın yeri, gerçek kulüp:** Boş kalır; doldurmak menajerin işidir (açık artırma, PAF). Güvenlik ağı: sezon başında A takımı 18 kişinin altındaysa önce PAF'ın en iyileri A takıma alınır, yetmezse eksik kadar zayıf oyuncu üretilir (18–20 yaş; gücü lig A takım ortalamasının 12 MY altı).
+- **Emekli olanın yeri, bot kulüp:** Bot transfer yapmadığı için yerine aynı mevkide, 19–22 yaşında bir oyuncu üretilir. Gücü, emekli olanın kayıtlardaki en iyi dönemindeki MY'sidir ve potansiyeli bunun en çok 3 üstündedir: bot zamanla ne zayıflar ne güçlenir.
+- Emekli olan oyuncunun kaydı silinmez (profil, geçmiş ve ileride müze için durur); hiçbir kulüpte değildir.
+
 **Büyük anlar:** Kritik bir anda belirleyici olan genç bir oyuncunun potansiyeli, belli bir şansla kalıcı olarak artar.
 
 | An                                              | Önem puanı |

@@ -174,6 +174,10 @@ export const players = pgTable(
       .$type<Partial<Record<AttributeKey, number>>>()
       .notNull()
       .default({}),
+    /** Oyuncu bu sezonun sonunda emekli olacağını açıkladı (bir sezon önceden duyurulur). */
+    retiresAfterSeason: integer("retires_after_season"),
+    /** Emekli olduğu sezon; doluysa oyuncu ligde değildir (kulübü yok), kaydı geçmiş için durur. */
+    retiredSeason: integer("retired_season"),
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
     createdAt: createdAt(),
@@ -241,6 +245,8 @@ export const seasons = pgTable("seasons", {
    * (domain/fixture-draw.ts). Kura sırası puan tablosunda son eşitlik ölçütüdür.
    */
   drawSeed: text("draw_seed").notNull(),
+  /** Sezon sonu işinin (yaşlanma, emeklilik) çalıştığı an; null: sezon henüz kapanmadı. */
+  endedAt: timestamp("ended_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 

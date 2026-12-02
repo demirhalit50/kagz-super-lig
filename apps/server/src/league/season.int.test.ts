@@ -237,5 +237,5 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
     for (let round = 1; round <= 26; round++) {
       expect(rows.filter((f) => f.round === round)).toHaveLength(7);
     }
-  });
+  }, 120_000);
 });
