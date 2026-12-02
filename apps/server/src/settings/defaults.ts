@@ -296,6 +296,60 @@ export const SETTINGS = {
     default: 5,
     description: "Kulüp müzesi: en çok maç ve en çok gol listelerinden efsane sayısı",
   },
+  // GAME_DESIGN › İddia ve kara market (Halit kararı, 2026-12-01). Jeton kulüp kasasından ayrıdır.
+  "betting.startBalance": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 1000,
+    description: "İddia: başlangıç jetonu",
+  },
+  "betting.winReward": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 1000,
+    description: "İddia: kulübün (misafirde favorinin) kazandığı maç başına jeton",
+  },
+  "betting.drawReward": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 400,
+    description: "İddia: berabere kalınan maç başına jeton",
+  },
+  "betting.minStake": {
+    schema: z.number().int().min(1).max(1000000),
+    default: 10,
+    description: "İddia: kuponda en az yatırılan jeton",
+  },
+  "betting.maxStake": {
+    schema: z.number().int().min(1).max(1000000),
+    default: 500,
+    description: "İddia: kuponda en çok yatırılan jeton",
+  },
+  "betting.minBankos": {
+    schema: z.number().int().min(1).max(10),
+    default: 1,
+    description: "İddia: kuponda en az banko",
+  },
+  "betting.maxBankos": {
+    schema: z.number().int().min(1).max(10),
+    default: 3,
+    description: "İddia: kuponda en çok banko",
+  },
+  "betting.maxExtras": {
+    schema: z.number().int().min(0).max(20),
+    default: 8,
+    description: "İddia: bankoların yanına en çok ek seçim",
+  },
+  "betting.closeMinutes": {
+    schema: z
+      .number()
+      .min(0)
+      .max(24 * 60),
+    default: 1,
+    description: "İddia: kupon maçtan kaç dakika önce kapanır",
+  },
+  "betting.oddsBoost": {
+    schema: z.number().min(0).max(1),
+    default: 0.1,
+    description: "İddia: oranlar adil orandan bu oranda cömert (0,1 = %10)",
+  },
   // GAME_DESIGN › Haftanın golü (Halit kararı, 2026-12-01).
   "goalOfWeek.candidates": {
     schema: z.number().int().min(1).max(10),

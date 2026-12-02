@@ -42,33 +42,37 @@ function renderAt(path: string) {
   );
 }
 
-describe.runIf(!FEATURES.betting.ready)("gerçek modda hazır olmayan özellik", () => {
-  it("sayfa yerine Yakında kartı, menüde Yakında rozeti", async () => {
-    await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
-    renderAt("/betting");
-    expect(await screen.findByRole("heading", { name: "İddia" })).toBeInTheDocument();
-    expect(screen.getByText("İddia: yakında")).toBeInTheDocument();
-    const menu = screen.getByRole("navigation", { name: "Ana menü" });
-    const link = within(menu).getByRole("link", { name: /İddia/ });
-    expect(link).toHaveTextContent("Yakında");
-  });
+// Örnek: kara market ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
+describe.runIf(!FEATURES.market.ready && !FEATURES.liveBetting.ready)(
+  "gerçek modda hazır olmayan özellik",
+  () => {
+    it("sayfa yerine Yakında kartı, menüde Yakında rozeti", async () => {
+      await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
+      renderAt("/market");
+      expect(await screen.findByRole("heading", { name: "Kara market" })).toBeInTheDocument();
+      expect(screen.getByText("Kara market: yakında")).toBeInTheDocument();
+      const menu = screen.getByRole("navigation", { name: "Ana menü" });
+      const link = within(menu).getByRole("link", { name: /Kara market/ });
+      expect(link).toHaveTextContent("Yakında");
+    });
 
-  it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
-    await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
-    for (const [path, heading] of [
-      ["/fixtures", "Fikstür"],
-      ["/tactic", "Taktik"],
-    ] as const) {
-      renderAt(path);
-      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
-      cleanup();
-    }
-    renderAt("/");
-    expect(await screen.findAllByRole("heading")).not.toHaveLength(0);
-    expect(screen.queryByText(/Veri yüklenemedi/)).not.toBeInTheDocument();
-  });
+    it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
+      await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+      for (const [path, heading] of [
+        ["/fixtures", "Fikstür"],
+        ["/tactic", "Taktik"],
+      ] as const) {
+        renderAt(path);
+        expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+        cleanup();
+      }
+      renderAt("/");
+      expect(await screen.findAllByRole("heading")).not.toHaveLength(0);
+      expect(screen.queryByText(/Veri yüklenemedi/)).not.toBeInTheDocument();
+    });
 
-  it("hazır olmayan uca istek gitmez, Yakında hatası döner", async () => {
-    await expect(api.getWallet()).rejects.toMatchObject({ status: 404, code: "coming_soon" });
-  });
-});
+    it("hazır olmayan uca istek gitmez, Yakında hatası döner", async () => {
+      await expect(api.getLiveBoard()).rejects.toMatchObject({ status: 404, code: "coming_soon" });
+    });
+  },
+);

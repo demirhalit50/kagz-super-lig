@@ -81,16 +81,14 @@ export const FEATURES = {
   },
   betting: {
     label: "İddia",
+    ready: true,
+    endpoints: ["getWallet", "getBettingBoard", "placeCoupon", "listCoupons"],
+  },
+  /** Canlı iddia ayrı: sunucusu maç öncesi iddiadan sonra gelir. */
+  liveBetting: {
+    label: "Canlı iddia",
     ready: false,
-    endpoints: [
-      "getWallet",
-      "getBettingBoard",
-      "placeCoupon",
-      "listCoupons",
-      "getLiveBoard",
-      "listLiveBets",
-      "placeLiveBet",
-    ],
+    endpoints: ["getLiveBoard", "listLiveBets", "placeLiveBet"],
   },
   market: {
     label: "Kara market",
