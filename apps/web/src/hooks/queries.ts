@@ -540,6 +540,62 @@ export function usePlaceCoachBid() {
   });
 }
 
+/** Tüm kulüplerin genç yetenek avcıları (herkese açık bilgi). */
+export const useScouts = () => useQuery({ queryKey: ["scouts"], queryFn: () => api.listScouts() });
+
+/** Kendi kulübünün avcısı, sözleşmesi ve gelecek gençlerin beklenen kalitesi. */
+export const useClubScout = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["scout", clubId],
+    queryFn: () => api.getClubScout({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+const SCOUT_AUCTION_KEY = ["auction", "scouts"];
+
+/** Avcıyı gönder; tazminat bütçeden düşer. */
+export function useFireScout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clubId: string) => api.fireScout({ params: { clubId } }),
+    onSuccess: (club) => qc.setQueryData(["scout", club.clubId], club),
+    onSettled: () => {
+      for (const key of [["scouts"], ["finance"], ["finances"], SCOUT_AUCTION_KEY, AUCTION_KEY]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}
+
+/** Avcı havuzu; dönem açıkken 5 sn'de bir yenilenir. */
+export const useScoutAuction = () =>
+  useQuery({
+    queryKey: SCOUT_AUCTION_KEY,
+    queryFn: () => api.getScoutAuction(),
+    refetchInterval: (q) => (q.state.data?.auction?.status === "open" ? 5_000 : false),
+  });
+
+/** Avcıya teklif; bloke oyuncu ve hoca açık artırmasıyla ortak. */
+export function usePlaceScoutBid() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { lotId: string; amount: number }) =>
+      api.placeScoutBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
+    onSuccess: ({ lot, finance }) => {
+      qc.setQueryData(
+        SCOUT_AUCTION_KEY,
+        (old: Awaited<ReturnType<typeof api.getScoutAuction>> | undefined) =>
+          old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
+      );
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["finance"] });
+      void qc.invalidateQueries({ queryKey: AUCTION_KEY, exact: true });
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: SCOUT_AUCTION_KEY }),
+  });
+}
+
 /** PAF kadrosu (maç kadrosu ve kararlar yalnızca kendi kulübünde dolu gelir). */
 export const useYouthSquad = (clubId: string | undefined) =>
   useQuery({

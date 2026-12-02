@@ -46,10 +46,13 @@ import {
   financeOf,
   placeBid,
   placeCoachBid,
+  placeScoutBid,
   resetAuction,
+  scoutAuctionState,
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { clubScout, fireScout, scoutsPublic } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
 import { listNews } from "./news";
@@ -596,6 +599,12 @@ function handle<E extends Endpoint>(
   return http[method](API + ep.path, handler);
 }
 
+/** Altyapı seviyesine göre sezon başında gelecek genç sayısı (avcı ekranındaki beklenti). */
+function intakeCountOf(clubId: string): number {
+  const academy = clubFacilities(clubId, false).academy;
+  return academy.levels[academy.level - 1]?.youth?.perSeason ?? 0;
+}
+
 export const handlers = [
   handle(contract.health, () => ({
     status: "ok" as const,
@@ -879,6 +888,37 @@ export const handlers = [
     const parsed = contract.placeCoachBid.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
     const r = placeCoachBid(clubId, params.lotId!, parsed.data.amount);
+    if (!r.ok) return error(r.status, r.code, r.message, r.details);
+    return { lot: r.lot, finance: r.finance };
+  }),
+  // Genç yetenek avcısı: hoca gibi; avcılar herkese açık, sözleşme ve gönderme yalnızca sahibine.
+  handle(contract.listScouts, () => scoutsPublic()),
+  handle(contract.getClubScout, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Sözleşmeyi yalnızca kulübün sahibi görür");
+    }
+    return clubScout(params.clubId!, intakeCountOf(params.clubId!));
+  }),
+  handle(contract.fireScout, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi avcını gönderebilirsin");
+    }
+    const r = fireScout(params.clubId!, financeOf(params.clubId!).available);
+    return r.ok
+      ? clubScout(params.clubId!, intakeCountOf(params.clubId!))
+      : error(409, r.code, r.message);
+  }),
+  handle(contract.getScoutAuction, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return scoutAuctionState(user.clubId);
+  }),
+  handle(contract.placeScoutBid, ({ params, body }) => {
+    const clubId = session.user()?.clubId;
+    if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
+    const parsed = contract.placeScoutBid.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
+    const r = placeScoutBid(clubId, params.lotId!, parsed.data.amount);
     if (!r.ok) return error(r.status, r.code, r.message, r.details);
     return { lot: r.lot, finance: r.finance };
   }),

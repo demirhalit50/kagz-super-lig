@@ -22,6 +22,11 @@ export const FEATURES = {
     ready: true,
     endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
   },
+  scout: {
+    label: "Yetenek avcısı",
+    ready: true,
+    endpoints: ["listScouts", "getClubScout", "fireScout", "getScoutAuction", "placeScoutBid"],
+  },
   youth: {
     label: "PAF takım",
     ready: false,

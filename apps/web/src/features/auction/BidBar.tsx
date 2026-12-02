@@ -3,14 +3,14 @@ import { Gavel } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/features/admin/ActionSheet";
-import { usePlaceBid, usePlaceCoachBid } from "@/hooks/queries";
+import { usePlaceBid, usePlaceCoachBid, usePlaceScoutBid } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { bidErrorMessage, parseAmount, quickBids } from "./auction-utils";
 
 const grouped = new Intl.NumberFormat("tr-TR");
 
-/** Teklif verilebilen şey: havuzdaki oyuncu ya da hoca. */
+/** Teklif verilebilen şey: havuzdaki oyuncu, hoca ya da avcı. */
 export type BidTarget = Pick<Lot, "id" | "minNextBid" | "leading" | "status"> & { name: string };
 
 /**
@@ -24,12 +24,13 @@ export function BidBar({
 }: {
   lot: BidTarget | null;
   onBid: (lotId: string) => void;
-  kind?: "player" | "coach";
+  kind?: "player" | "coach" | "scout";
 }) {
   const playerBid = usePlaceBid();
   const coachBid = usePlaceCoachBid();
-  const bid = kind === "coach" ? coachBid : playerBid;
-  const noun = kind === "coach" ? "hoca" : "oyuncu";
+  const scoutBid = usePlaceScoutBid();
+  const bid = kind === "coach" ? coachBid : kind === "scout" ? scoutBid : playerBid;
+  const noun = kind === "coach" ? "hoca" : kind === "scout" ? "avcı" : "oyuncu";
   const [text, setText] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
@@ -140,9 +141,7 @@ export function BidBar({
                   : done && lot.leading
                     ? done
                     : !open
-                      ? kind === "coach"
-                        ? "Bu hocanın süresi doldu."
-                        : "Bu oyuncunun süresi doldu."
+                      ? `Bu ${noun === "hoca" ? "hocanın" : noun === "avcı" ? "avcının" : "oyuncunun"} süresi doldu.`
                       : lot.leading
                         ? "En yüksek teklif senin; geçilirse para hemen bütçene döner."
                         : amount !== null && amount < lot.minNextBid
