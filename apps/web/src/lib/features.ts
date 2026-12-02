@@ -90,7 +90,7 @@ export const FEATURES = {
     ready: false,
     endpoints: ["getLiveBoard", "listLiveBets", "placeLiveBet"],
   },
-  /** Kara market sayfası ve kozmetik. Trol ayrı: sunucusu sonra gelir. */
+  /** Kara market sayfası ve kozmetik; trol ayrı özellik. */
   market: {
     label: "Kara market",
     ready: true,
@@ -98,7 +98,7 @@ export const FEATURES = {
   },
   trolls: {
     label: "Trol",
-    ready: false,
+    ready: true,
     endpoints: [
       "getTrollShop",
       "placeTroll",
