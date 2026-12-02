@@ -3,6 +3,9 @@
  *   pnpm seed               → 12 kulüp × 20 oyuncu, çift devreli fikstür, bir admin
  *   pnpm seed --reset       → önce mevcut oyun verisini siler (audit_log hariç)
  *   pnpm seed --play 2      → ayrıca ilk 2 haftayı hemen oynatır (maç ekranı için)
+ *   pnpm seed --seed abc    → oyuncuları bu tohumla üretir (yalnızca yerelde; üretimde reddedilir)
+ *
+ * Tohum verilmezse rastgeledir ve yazdırılmaz (bkz. `seed-options.ts`).
  */
 import { parseArgs } from "node:util";
 import { Rng, generateBalancedSquads } from "@kagz/engine";
@@ -15,13 +18,14 @@ import { clubs, facilities, players, users } from "./db/schema";
 import { squadRows } from "./domain/players";
 import { runMatchday } from "./jobs/matchday";
 import { startSeason } from "./league/service";
+import { resolveSeed, seedSafetyError } from "./seed-options";
 import { getSetting } from "./settings/service";
 
 const { values } = parseArgs({
   options: {
     reset: { type: "boolean", default: false },
     play: { type: "string" },
-    seed: { type: "string", default: "kagz-seed-v1" },
+    seed: { type: "string" },
   },
 });
 
@@ -44,6 +48,11 @@ const CLUBS = [
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
 const config = loadConfig();
+const unsafe = seedSafetyError(config, values.seed);
+if (unsafe) {
+  console.error(unsafe);
+  process.exit(1);
+}
 const { db, close } = createDb(config.DATABASE_URL);
 
 try {
@@ -91,7 +100,11 @@ try {
       potentialMean: await getSetting(db, "generator.potentialMean"),
       potentialSd: await getSetting(db, "generator.potentialSd"),
     };
-    const squads = generateBalancedSquads(new Rng(values.seed!), clubRows.length, generatorConfig);
+    const squads = generateBalancedSquads(
+      new Rng(resolveSeed(values.seed)),
+      clubRows.length,
+      generatorConfig,
+    );
     await db
       .insert(players)
       .values(squads.flatMap((squad, ci) => squadRows(clubRows[ci]!.id, squad)));

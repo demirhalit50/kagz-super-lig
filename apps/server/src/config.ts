@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
+import { DEV_SEED_ADMIN_PASSWORD } from "./seed-options";
 
 // .env kök dizinde durur; pnpm --filter komutları paket dizininde çalışır.
 for (const candidate of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")]) {
@@ -30,7 +31,7 @@ const EnvSchema = z.object({
   /** Sunucu ters vekil (nginx vb.) arkasındaysa true: istemci IP'si X-Forwarded-For'dan okunur. */
   TRUST_PROXY: bool.default("false"),
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
-  SEED_ADMIN_PASSWORD: z.string().min(8).default("admin12345"),
+  SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;
