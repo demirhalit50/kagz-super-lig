@@ -218,6 +218,13 @@
       "when": 1796223894921,
       "tag": "0030_press_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796224953506,
+      "tag": "0031_goal_of_week",
+      "breakpoints": true
     }
   ]
 }

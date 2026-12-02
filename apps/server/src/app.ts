@@ -20,6 +20,7 @@ import { commentatorRoutes } from "./routes/commentator";
 import { crestRoutes } from "./routes/crest";
 import { facilityRoutes } from "./routes/facilities";
 import { financeRoutes } from "./routes/finance";
+import { goalOfWeekRoutes } from "./routes/goal-of-week";
 import { healthRoutes } from "./routes/health";
 import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
@@ -107,6 +108,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   facilityRoutes(app, deps);
   pressRoutes(app, deps);
   financeRoutes(app, deps);
+  goalOfWeekRoutes(app, deps);
 
   return app;
 }

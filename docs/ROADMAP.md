@@ -292,9 +292,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [F] Derbiler
 - [ ] [B] Lig kupası: kura, takvim, uzatma ve penaltılar (motor), kupa ateşi, ödüller
 - [x] [F] Lig kupası
-- [ ] [F] Haftanın golü oylaması
+- [x] [F] Haftanın golü oylaması
   - [x] [F] Haftanın golü ekranı (adaylar, oy, kapanınca sonuç, sezonun kazananları), ana sayfa daveti, oyuncu profilinde rozet, maç tekrarına `?t=` bağlantısı; sözleşme (`getGoalOfWeek`, `voteGoalOfWeek`) ve mock
-  - [ ] [F] (sunucu) Uçlar, adayların hafta sonunda belirlenmesi, oyların saklanması, kapanışta kazanan ve haber
+  - [x] [F] (sunucu) Uçlar, adayların hafta sonunda belirlenmesi, oyların saklanması, kapanışta kazanan ve haber
 - [ ] [B][F] Sezon sonu ödül töreni
   - [x] [F] Ödül sayfası (dört ödül, oylama, tören), ana sayfa daveti, oyuncu profilinde rozet; sözleşme (`getSeasonAwards`, `voteAward`) ve mock
   - [ ] [B] Sunucu: adayların sezon sonunda belirlenmesi, oylar, kapanışta açıklama, kazanan için gizli PO/GK artışı, spiker haberi
@@ -491,3 +491,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 5) Yetenek avcısı ekranı: `/scout` (`pages/ScoutPage.tsx`: avcın, sözleşme ve gönderme, gelecek sezonun gençleri, avcı havuzu, lig geneli), PAF sayfasında avcı kartı (`features/scout/ScoutOutlook.tsx`), ana sayfa hızlı erişimde "Yetenek avcısı". `features.ts` › `scout.ready: true` (sunucu uçları #114 ile hazır).
 - (Faz 3) Misafir hesabı ana maddesi açık kalıyor: kalan tek alt iş (favori ödülü ve kara markette `club_required`) Faz 8'deki jeton / kara market sunucusuyla birlikte yapılacak.
 - @B: `apps/server/src/routes/youth.int.test.ts` › "21 yaş kararı yalnızca sezon sonunda 21'i geçecek oyuncu için verilir" ara sıra düşüyor (CI, PR #115: `expected 409 to be 404`, satır 275). `saveAgeOutDecision` oyuncuyu `squad = "paf"` ile arıyor; `A.first[5]` daha önceki bir testte PAF'a indirilmişse ve yaşı 21'den küçükse 404 yerine 409 `not_aging_out` dönüyor. Test sırasına ve rastgele yaşa bağlı; `main`'de yeşil geçti.
+- (Faz 7) @B: Haftanın golü sunucusu (Halit'e atanan sunucu işi). Kurallar `apps/server/src/social/goal-of-week.ts`, uçlar `routes/goal-of-week.ts`, tablolar `db/schema-social.ts` (`goal_of_week_votes`, `goal_of_week_results`; migration `0031_goal_of_week`). Ortak dosyalara yalnızca bağlama satırları: `app.ts` (rota), `db/client.ts` ve `drizzle.config.ts` (sosyal şema), `settings/defaults.ts` (`goalOfWeek.candidates`, varsayılan 5), `jobs/matchday.ts` (4b adımı: `closeDueGoalOfWeeks`, kapanan haftayı dondurur ve kazanan için `headline` haberi yazar; özetteki `failed.step` türüne `goalOfWeek` eklendi). Kupa sunucusu gelince adaylara kupa golleri de girmeli: `loadWeeks` şimdilik her maçı `league` sayıyor. Penaltı golü, golden önceki `shot`lardan geriye bakıp `penalty` olayı bulunarak ayrılıyor (motor penaltı golüne de `difficulty` veriyor). Misafir de oy verir (Halit kararı, 2026-12-02).

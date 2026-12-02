@@ -64,7 +64,7 @@ export const FEATURES = {
   },
   goalOfWeek: {
     label: "Haftanın golü",
-    ready: false,
+    ready: true,
     endpoints: ["getGoalOfWeek", "voteGoalOfWeek"],
   },
   awards: { label: "Ödül töreni", ready: false, endpoints: ["getSeasonAwards", "voteAward"] },

@@ -34,6 +34,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
+import { closeDueGoalOfWeeks } from "../social/goal-of-week";
 
 export interface MatchdayOptions {
   /** Bu ana göre kilit ve maç saati gelmiş maçlar işlenir. */
@@ -70,7 +71,15 @@ export interface MatchdaySummary {
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
   failed: {
     fixtureId: string;
-    step: "lock" | "play" | "finish" | "develop" | "seasonEnd" | "auction" | "facilities";
+    step:
+      | "lock"
+      | "play"
+      | "finish"
+      | "develop"
+      | "seasonEnd"
+      | "auction"
+      | "facilities"
+      | "goalOfWeek";
     error: string;
   }[];
 }
@@ -547,6 +556,13 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.developed = await runDueDevelopment(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "develop", error: message(err) });
+  }
+
+  // --- 4b. Haftanın golü: oylaması kapanan hafta dondurulur, kazanan haberi yazılır ---
+  try {
+    await closeDueGoalOfWeeks(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "goalOfWeek", error: message(err) });
   }
 
   // --- 5. Sezon sonu ---
