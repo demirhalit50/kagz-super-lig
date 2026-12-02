@@ -6,11 +6,12 @@ import { clubs, fixtures, matchInputs, players, tactics, users } from "../db/sch
 import { entryCondition, recoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
-import { rowToInternal, toPublicPlayer } from "../domain/players";
+import { rowToInternal, rowToPublic } from "../domain/players";
 import { tacticLock } from "../domain/tactic-lock";
 import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { viewerPotentialView } from "../league/scouting";
 import { joinsSeasonOf } from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
@@ -42,7 +43,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     return rows.map((club) => withJoinsSeason(club, joins(club.id)));
   });
 
-  registerRoute(app, contract.getClub, async ({ params }) => {
+  registerRoute(app, contract.getClub, async ({ params, user }) => {
     const [club] = await db
       .select(clubColumns)
       .from(clubs)
@@ -50,7 +51,8 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(eq(clubs.id, params.clubId));
     if (!club) throw notFound("Kulüp");
     const joins = await joinsSeasonOf(db);
-    const width = await getSetting(db, "potential.placeholderRangeWidth");
+    // Potansiyel aralığı bakanın kendi hocasına göredir (giriş yapmayan en geniş aralığı görür).
+    const view = await viewerPotentialView(db, user?.clubId);
     const rows = await db
       .select()
       .from(players)
@@ -59,7 +61,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     rows.sort((a, b) => order(a) - order(b) || (a.shirtNumber ?? 99) - (b.shirtNumber ?? 99));
     return {
       club: withJoinsSeason(club, joins(club.id)),
-      players: rows.map((r) => toPublicPlayer(rowToInternal(r), width)),
+      players: rows.map((r) => rowToPublic(r, view)),
     };
   });
 

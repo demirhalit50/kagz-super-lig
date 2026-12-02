@@ -182,6 +182,11 @@ export const players = pgTable(
     retiredSeason: integer("retired_season"),
     /** Büyük anlar mekaniğinin kullanım sayısı (kariyerde en fazla 2). Faz 3. */
     bigMomentsUsed: integer("big_moments_used").notNull().default(0),
+    /**
+     * GİZLİ: potansiyel aralığının kaydırmasını belirleyen rastgele tohum (domain/potential.ts).
+     * Asla API'ye çıkmaz: bilen biri aralıktan gerçek potansiyeli geri hesaplayabilir.
+     */
+    rangeSeed: uuid("range_seed").notNull().defaultRandom(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

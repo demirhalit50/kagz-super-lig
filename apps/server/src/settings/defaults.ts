@@ -388,11 +388,19 @@ export const SETTINGS = {
     default: 12.2,
     description: "PO standart sapması (~%2'si 85 üstü)",
   },
-  "potential.placeholderRangeWidth": {
-    schema: z.number().int().min(2).max(40),
-    // TODO(design): Faz 3/5'te hocanın "oyuncu tanıma" özelliğine bağlanacak (±4 … ±12).
-    default: 16,
-    description: "Geçici: potansiyel aralığının genişliği (hoca sistemi gelene kadar)",
+  // GAME_DESIGN › Görünürlük: iyi bir hoca ±4'e, kötü bir hoca ±12'ye kadar açar. Hocasız kulüp
+  // en geniş aralığı görür (Halit kararı, 2026-12-01).
+  "potential.halfWidthBest": {
+    schema: z.number().int().min(1).max(40),
+    default: 4,
+    description:
+      "Potansiyel aralığı: en iyi hocanın (oyuncu tanıma 20) yarı genişliği. Değişirse aralıklar yeniden çekilir",
+  },
+  "potential.halfWidthWorst": {
+    schema: z.number().int().min(1).max(40),
+    default: 12,
+    description:
+      "Potansiyel aralığı: en kötü hocanın (oyuncu tanıma 1) ve hocasız kulübün yarı genişliği",
   },
 } as const satisfies Record<
   string,

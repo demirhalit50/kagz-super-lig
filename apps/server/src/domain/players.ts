@@ -1,7 +1,12 @@
 import type { EnginePlayer, GeneratedPlayer } from "@kagz/engine";
-import { PlayerPublicSchema, type PlayerInternal, type PlayerPublic } from "@kagz/shared";
+import {
+  PlayerPublicSchema,
+  type PlayerInternal,
+  type PlayerPublic,
+  type PotentialRange,
+} from "@kagz/shared";
 import type { players } from "../db/schema";
-import { potentialRange } from "./potential";
+import { potentialRange, type PotentialView } from "./potential";
 
 type PlayerRow = typeof players.$inferSelect;
 
@@ -34,7 +39,7 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
  * burada düşer; PO yalnızca aralık olarak döner. Alanlar tek tek kopyalanır (spread YOK),
  * böylece PlayerInternal'a eklenen yeni bir gizli alan yanlışlıkla sızmaz.
  */
-export function toPublicPlayer(p: PlayerInternal, rangeWidth: number): PlayerPublic {
+export function toPublicPlayer(p: PlayerInternal, range: PotentialRange): PlayerPublic {
   return PlayerPublicSchema.parse({
     id: p.id,
     clubId: p.clubId,
@@ -53,11 +58,27 @@ export function toPublicPlayer(p: PlayerInternal, rangeWidth: number): PlayerPub
     // Emeklilik duyurusu ve emeklilik herkese açıktır.
     ...(p.retiresAfterSeason !== undefined ? { retiresAfterSeason: p.retiresAfterSeason } : {}),
     ...(p.retiredSeason !== undefined ? { retiredSeason: p.retiredSeason } : {}),
-    potentialRange: potentialRange(
-      { playerId: p.id, potential: p.potential, currentAbility: p.currentAbility },
-      rangeWidth,
-    ),
+    potentialRange: range,
   });
+}
+
+/**
+ * Veritabanı satırı → istemciye gidebilecek oyuncu. Potansiyel aralığı bakanın hocasına göre
+ * (`view`) ve oyuncunun gizli tohumuyla hesaplanır (domain/potential.ts).
+ */
+export function rowToPublic(row: PlayerRow, view: PotentialView): PlayerPublic {
+  return toPublicPlayer(
+    rowToInternal(row),
+    potentialRange(
+      {
+        potential: row.potential,
+        currentAbility: row.currentAbility,
+        seed: row.rangeSeed,
+        epoch: row.bigMomentsUsed,
+      },
+      view,
+    ),
+  );
 }
 
 /** Motor girdisi: yalnızca görünen değerler. */

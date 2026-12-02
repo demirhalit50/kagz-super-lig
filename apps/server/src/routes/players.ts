@@ -3,11 +3,11 @@ import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { playerHistory, players } from "../db/schema";
-import { rowToInternal, toPublicPlayer } from "../domain/players";
+import { rowToPublic } from "../domain/players";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { viewerPotentialView } from "../league/scouting";
 import { currentSeason } from "../league/service";
-import { getSetting } from "../settings/service";
 
 /**
  * Sezon sezon MY geçmişi (eskiden yeniye): geçmiş sezonların her biri için o sezonun son haftalık
@@ -37,10 +37,10 @@ export function abilityHistory(
 
 export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
   /** Oyuncu profili: lig üyelerine açık; gizli değerler yanıta girmez (PlayerPublic). */
-  registerRoute(app, contract.getPlayer, async ({ params }) => {
+  registerRoute(app, contract.getPlayer, async ({ params, user }) => {
     const [row] = await db.select().from(players).where(eq(players.id, params.playerId));
     if (!row) throw notFound("Oyuncu");
-    const width = await getSetting(db, "potential.placeholderRangeWidth");
+    const view = await viewerPotentialView(db, user?.clubId);
     const season = await currentSeason(db);
     const history = await db
       .select({
@@ -52,7 +52,7 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(eq(playerHistory.playerId, row.id))
       .orderBy(desc(playerHistory.season), desc(playerHistory.week));
     return {
-      player: toPublicPlayer(rowToInternal(row), width),
+      player: rowToPublic(row, view),
       history: abilityHistory(history, {
         season,
         age: row.age,
