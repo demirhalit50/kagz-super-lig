@@ -40,6 +40,12 @@ export interface EngineTeam {
    * ve maç girdisiyle birlikte dondurur; motor antrenörü tanımaz. Verilmezse etkisizdir.
    */
   staff?: TeamStaff;
+  /**
+   * Basın toplantısından gelen moral (GAME_DESIGN › Basın toplantısı): o maçta bütün oyuncuların
+   * bütün özelliklerine eklenen değer (moral yüksekken +0,25, düşükken −0,25). Sunucu kilit anında
+   * hesaplar ve girdiyle dondurur; yoksa 0. Maç içi moralden (gol sevinci) ayrıdır.
+   */
+  moraleBonus?: number;
 }
 
 export interface TeamStaff {
@@ -99,7 +105,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.11.0";
+export const ENGINE_VERSION = "0.12.0";
 
 export interface MatchResult {
   meta: {

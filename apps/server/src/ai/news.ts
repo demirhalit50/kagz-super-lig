@@ -1,9 +1,10 @@
 import { computeStandings, type NewsKind, type Position } from "@kagz/shared";
-import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   aiNews,
   auctionLots,
+  pressQuestions,
   auctions,
   bids,
   clubs,
@@ -16,8 +17,10 @@ import { seasonClubIds, seasonLotOrder } from "../league/service";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
+import { pressAnswers } from "../league/press";
 import {
   headlinePrompt,
+  interviewPrompt,
   matchReportPrompt,
   parseNews,
   rumorPrompt,
@@ -28,9 +31,9 @@ import {
 import type { AiClients } from "./provider";
 
 /**
- * Spikerin haberleri (GAME_DESIGN › Yapay zeka spiker): maç raporu (her kesinleşen maç), haftanın
- * manşeti (haftanın bütün maçları bitince) ve transfer dedikodusu (hafta bitince açık artırma
- * sürüyorsa). Haberler `news` tablosuna `source: "ai"` olarak düşer; akış (`listNews`) aynıdır.
+ * Spikerin haberleri (GAME_DESIGN › Yapay zeka spiker): basın toplantısı röportajı (kilit geçince),
+ * maç raporu (her kesinleşen maç), haftanın manşeti (haftanın bütün maçları bitince) ve transfer
+ * dedikodusu (hafta bitince açık artırma sürüyorsa). Haberler `news` tablosuna `source: "ai"` olarak düşer; akış (`listNews`) aynıdır.
  *
  * Anlatım gibi arka planda, maç günü işinden bağımsız yazılır; aynı haber iki kez yazılmasın diye
  * `ai_news`'te iş kaydı tutulur. Spiker kapalıyken, sınır doluyken ya da `maxAgeHours`'tan eski
@@ -164,6 +167,41 @@ async function headlineDraft(
   };
 }
 
+async function interviewDraft(
+  db: Db,
+  persona: Persona,
+  fixtureId: string,
+  clubId: string,
+): Promise<Draft | null> {
+  const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
+  const answers = await pressAnswers(db, fixtureId, clubId);
+  if (!fixture || answers.length === 0) return null;
+  const home = fixture.homeClubId === clubId;
+  const opponentId = home ? fixture.awayClubId : fixture.homeClubId;
+  const names = new Map(
+    (
+      await db
+        .select({ id: clubs.id, name: clubs.name })
+        .from(clubs)
+        .where(inArray(clubs.id, [clubId, opponentId]))
+    ).map((c) => [c.id, c.name]),
+  );
+  return {
+    kind: "interview",
+    tier: "routine",
+    prompt: interviewPrompt(persona, {
+      club: names.get(clubId) ?? "?",
+      opponent: names.get(opponentId) ?? "?",
+      round: fixture.round,
+      home,
+      answers,
+    }),
+    fixtureId,
+    clubIds: [clubId, opponentId],
+    playerIds: [],
+  };
+}
+
 /** Açık artırmada en çok teklif alan oyuncular (yalnızca herkese açık bilgi). */
 async function rumorLots(
   db: Db,
@@ -230,11 +268,33 @@ async function claim(db: Db, key: string, attempts: number, now: Date): Promise<
   return rows.length > 0;
 }
 
-/** Yazılması gereken haberler, sırayla: maç raporları, haftanın manşetleri, dedikodular. */
+/**
+ * Yazılması gereken haberler, sırayla: basın toplantısı röportajları (kilit geçince, maçtan önce),
+ * maç raporları, haftanın manşetleri, dedikodular.
+ */
 async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]> {
   const gen = await getSetting(db, "commentator.generation");
   const since = new Date(now.getTime() - gen.maxAgeHours * 3_600_000);
   const tasks: Task[] = [];
+
+  // Cevaplar kilitle kesinleşir: kilitlenmiş (ya da oynanmış) maçların cevaplanmış toplantıları.
+  const conferences = await db
+    .selectDistinct({ fixtureId: pressQuestions.fixtureId, clubId: pressQuestions.clubId })
+    .from(pressQuestions)
+    .innerJoin(fixtures, eq(fixtures.id, pressQuestions.fixtureId))
+    .where(
+      and(
+        isNotNull(pressQuestions.tone),
+        inArray(fixtures.status, ["locked", "live", "played"]),
+        sql`${fixtures.scheduledAt} >= ${since.toISOString()}::timestamptz`,
+      ),
+    );
+  for (const { fixtureId, clubId } of conferences) {
+    tasks.push({
+      key: `interview:${fixtureId}:${clubId}`,
+      draft: () => interviewDraft(db, persona, fixtureId, clubId),
+    });
+  }
 
   const played = await db
     .select({ id: fixtures.id })

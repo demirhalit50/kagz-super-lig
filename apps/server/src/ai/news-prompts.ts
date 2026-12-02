@@ -175,6 +175,40 @@ export function rumorPrompt(
   };
 }
 
+export interface InterviewFacts {
+  club: string;
+  opponent: string;
+  round: number;
+  home: boolean;
+  /** Cevaplanan sorular ve seçilen hazır cevabın metni (puanları değil). */
+  answers: { question: string; answer: string }[];
+}
+
+export function interviewPrompt(
+  persona: { name: string; style: string },
+  facts: InterviewFacts,
+): NewsPrompt {
+  const club = clean(facts.club);
+  return {
+    system: system(
+      persona,
+      `Görev: ${club} menajerinin maç öncesi basın toplantısını haberleştir. Menajerin cevaplarını tırnak içinde, kelimesi kelimesine aktar ve kısaca yorumla.`,
+      [
+        `- Menajerin adını bilmiyorsun; "${club} menajeri" de.`,
+        "- Cevapların takıma etkisi (moral, puan) hakkında hiçbir şey yazma; bunu bilmiyorsun.",
+      ],
+      900,
+    ),
+    prompt: [
+      `${facts.round}. hafta: ${club} ${facts.home ? "evinde" : "deplasmanda"} ${clean(facts.opponent)} ile oynayacak.`,
+      "",
+      "Basın toplantısı:",
+      ...facts.answers.flatMap((a) => [`Soru: ${a.question}`, `Cevap: "${a.answer}"`]),
+    ].join("\n"),
+    maxOutputTokens: 900,
+  };
+}
+
 const DraftSchema = z.object({ title: z.string(), body: z.string() });
 
 /**

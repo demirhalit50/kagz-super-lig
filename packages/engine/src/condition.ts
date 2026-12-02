@@ -54,8 +54,8 @@ export interface LevelShift {
 export const NO_SHIFT: LevelShift = { outfield: 0, keeper: 0 };
 
 /**
- * O anki etkin özellikler: görünen özellikler + günün formu − maç seviyesi kayması, sonra
- * yorgunluk. Fiziksel özellikler yorgunluktan daha çok etkilenir. Kayma yorgunluktan önce
+ * O anki etkin özellikler: görünen özellikler + günün formu + basın toplantısı morali − maç
+ * seviyesi kayması, sonra yorgunluk. Fiziksel özellikler yorgunluktan daha çok etkilenir. Kayma yorgunluktan önce
  * çıkarılır: güçlü bir ligde yorulan oyuncu da ortalama ligdeki kadar etkilenir.
  */
 export function effectiveAttributes(
@@ -63,8 +63,9 @@ export function effectiveAttributes(
   form: number,
   condition: number,
   shift: LevelShift = NO_SHIFT,
+  moraleBonus = 0,
 ): Attributes {
-  const bonus = form * MODEL.form.perLevel;
+  const bonus = form * MODEL.form.perLevel + moraleBonus;
   const tired = tiredness(condition);
   const physical = 1 - MODEL.condition.physicalLoss * tired;
   const other = 1 - MODEL.condition.otherLoss * tired;

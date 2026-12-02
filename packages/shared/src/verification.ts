@@ -55,6 +55,11 @@ export const MatchInputTeamSchema = z
       })
       .strict()
       .optional(),
+    /**
+     * Basın toplantısından gelen moral (GAME_DESIGN › Basın toplantısı): o maçta bütün
+     * özelliklere eklenen değer (ör. ±0,25). Kilit anında hesaplanır; moral normalse alan yoktur.
+     */
+    moraleBonus: z.number().min(-2).max(2).optional(),
   })
   .strict();
 

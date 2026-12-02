@@ -19,6 +19,8 @@ import type {
   MatchStats,
   NewsKind,
   Position,
+  PressOption,
+  PressTone,
   PositionFrame,
   SpeedChange,
   Tactic,
@@ -762,6 +764,36 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Basın toplantısı soruları (GAME_DESIGN › Basın toplantısı): kulübün bir maç öncesi aldığı 3 soru
+ * ve verdiği cevaplar. Sorular ilk açılışta kalıplardan seçilir (`template` = kalıbın sırası).
+ * GİZLİ: `delta` (cevabın puanı) yalnızca kulübün sahibine görünür; moral kilitte maç girdisine
+ * yazılır. Cevap değiştirilemez.
+ */
+export const pressQuestions = pgTable(
+  "press_questions",
+  {
+    id: id(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Toplantıdaki sırası (0–2). */
+    position: integer("position").notNull(),
+    template: integer("template").notNull(),
+    text: text("text").notNull(),
+    /** Sakin, sert, trol sırasıyla hazır cevaplar. */
+    options: jsonb("options").$type<PressOption[]>().notNull(),
+    tone: text("tone").$type<PressTone>(),
+    delta: integer("delta"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("press_questions_slot").on(t.fixtureId, t.clubId, t.position)],
+);
 
 /**
  * Büyük anlar (GAME_DESIGN › Büyük anlar): tutan her an bir satırdır. GİZLİ: artış miktarı ve

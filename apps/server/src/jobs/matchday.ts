@@ -15,6 +15,7 @@ import {
 import { verifySeed } from "../domain/commit-reveal";
 import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
+import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
@@ -107,6 +108,8 @@ async function loadTeam(
   const tactic = resolveMatchTactic(saved?.tactic, squad);
   // Kondisyonerin sakatlık riski ve formasyona alışma kaybı (etkisizse alan yazılmaz).
   const staff = await teamStaff(db, clubId, fixture, tactic.formation);
+  // Basın toplantısı morali (GAME_DESIGN › Basın toplantısı); moral normalse alan yazılmaz.
+  const moraleBonus = await pressMoraleBonus(db, fixture.id, clubId);
   return {
     meta: { id: club.id, name: club.name },
     players: chosen.map((row, i) => ({
@@ -126,6 +129,7 @@ async function loadTeam(
     })),
     tactic,
     ...(staff ? { staff } : {}),
+    ...(moraleBonus !== 0 ? { moraleBonus } : {}),
   };
 }
 
