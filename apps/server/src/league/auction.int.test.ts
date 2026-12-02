@@ -117,9 +117,9 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     );
     expect(s.finance).toEqual({
       clubId: A.id,
-      budget: 0,
+      budget: 14_000_000,
       blocked: 0,
-      available: 0,
+      available: 14_000_000,
       squadCount: 20,
       leadingCount: 0,
       squadMax: 25,
@@ -225,7 +225,10 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri kapalıyken (gerçek veritaban�
     const app = await buildApp({ db, config: testConfig });
     try {
       const [A] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
-      await db.insert(settings).values({ key: "league.teams", value: 2 });
+      await db.insert(settings).values([
+        { key: "league.teams", value: 2 },
+        { key: "auction.enabled", value: false },
+      ]);
       await startSeason(db, { startsOn: inDays(3), actor: null });
       expect(await db.select().from(auctions)).toEqual([]);
       const squad = await db.select().from(players).where(isNotNull(players.clubId));

@@ -371,8 +371,7 @@ export const SETTINGS = {
   // --- Transfer dönemleri ve ekonomi (Hamıbıra kararı, 2026-12-02; GAME_DESIGN › Transfer) ---
   "auction.enabled": {
     schema: z.boolean(),
-    // Teklif verme (Faz 4'ün sonraki görevi) gelene kadar kapalı: dönemler takvime yazılmaz.
-    default: false,
+    default: true,
     description: "Transfer dönemleri sezon başlatılırken takvime yazılsın mı",
   },
   "auction.poolSize": {
@@ -406,6 +405,17 @@ export const SETTINGS = {
     schema: z.number().min(1).max(336),
     default: 48,
     description: "Transfer döneminin süresi (saat); tüm oyuncular aynı anda",
+  },
+  "auction.extensionMinutes": {
+    schema: z.number().min(0).max(120),
+    default: 10,
+    description:
+      "Son dakika koruması: bitişe bu kadar dakikadan az kala gelen teklif süreyi bu kadar uzatır",
+  },
+  "economy.openingBudget": {
+    schema: z.number().int().min(0),
+    default: 14_000_000,
+    description: "Açılış bakiyesi (€): her kulübe lige katıldığı ilk sezonda bir kez",
   },
   "auction.summerOpensDaysBefore": {
     schema: z.number().min(0).max(30),
