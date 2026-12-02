@@ -59,6 +59,11 @@ describe("basın toplantısı morali", () => {
     const up = points(2, n);
     const down = points(-2, n);
     expect(up).toBeGreaterThan(down + 0.3);
+    // Kupa ateşi moralle toplanır: +1 moral + 1 ateş, +2 moralle aynı maçı verir.
+    const [h, a] = pair(3);
+    const sum = simulateMatch({ ...h, moraleBonus: 1, underdogBonus: 1 }, a, "moral:toplam", ON);
+    const two = simulateMatch(withMorale(h, 2), a, "moral:toplam", ON);
+    expect(outcome(sum)).toEqual(outcome(two));
     // Sınırın üstündeki değer sınırda kalır.
     expect(points(9, 40)).toBe(points(2, 40));
   });

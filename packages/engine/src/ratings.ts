@@ -61,10 +61,13 @@ interface Participation {
 /** Kim, hangi mevkide, kaçıncı dakikadan kaçıncı dakikaya oynadı. */
 function participation(events: readonly MatchEvent[], lineups: MatchLineups) {
   const map = new Map<string, Participation>();
+  // Maçın süresi (uzatmalı kupa maçında 120 dakika): maç sonu olayının dakikası.
+  const last = events.at(-1);
+  const length = last?.type === "fullTime" ? last.minute : 90;
   let order = 0;
   for (const side of ["home", "away"] as const) {
     for (const p of lineups[side]) {
-      map.set(p.playerId, { side, position: p.position, start: 0, end: 90, order: order++ });
+      map.set(p.playerId, { side, position: p.position, start: 0, end: length, order: order++ });
     }
   }
   for (const e of events) {
@@ -75,7 +78,7 @@ function participation(events: readonly MatchEvent[], lineups: MatchLineups) {
         side: e.side,
         position: out?.position ?? "CM",
         start: e.minute,
-        end: 90,
+        end: length,
         order: order++,
       });
     }

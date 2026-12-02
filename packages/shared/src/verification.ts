@@ -60,6 +60,8 @@ export const MatchInputTeamSchema = z
      * özelliklere eklenen değer (ör. ±0,25). Kilit anında hesaplanır; moral normalse alan yoktur.
      */
     moraleBonus: z.number().min(-2).max(2).optional(),
+    /** Kupa ateşi (GAME_DESIGN › Lig kupası): ligde çok aşağıdaki takıma o maçta eklenen değer. */
+    underdogBonus: z.number().min(0).max(2).optional(),
   })
   .strict();
 
@@ -75,6 +77,10 @@ export const MatchInputConfigSchema = z
     recordFrames: z.boolean(),
     /** Kart olasılığı çarpanı (derbide `derby.cardMultiplier`); yoksa 1. */
     cardMultiplier: z.number().min(1).max(3),
+    /** Kupa: normal süre berabere biterse uzatma (saniye); yoksa 0. */
+    extraTimeSeconds: z.number().min(0).max(3600),
+    /** Kupa: eşitlik sürerse penaltı atışları. */
+    penaltyShootout: z.boolean(),
   })
   .partial()
   .strict();
