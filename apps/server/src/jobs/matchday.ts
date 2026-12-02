@@ -19,6 +19,7 @@ import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
+import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
@@ -247,18 +248,23 @@ async function recordCondition(
 /**
  * Maçı kesinleştirir: oyunculara etkisi (kadro dışı sayaçları, sakatlık, kart, kondisyon) işlenir
  * ve durum `played` olur. Bundan sonra skor, olaylar, seed ve girdi API'de görünür (reveal).
+ * Sonuç herkese açıldığı için büyük anlar da burada işlenir (haber yayın bitmeden düşmez).
  */
 async function finalizeFixture(
   tx: Db,
   fixture: FixtureRow,
   input: MatchInput,
-  events: readonly { type: string; playerId: string | null }[],
+  match: FinishedMatch,
   aftermath: MatchAftermathData,
   at: Date,
 ): Promise<void> {
-  await recordAvailability(tx, fixture, input, { events, injuries: aftermath.injuries });
+  await recordAvailability(tx, fixture, input, {
+    events: match.events,
+    injuries: aftermath.injuries,
+  });
   await recordCondition(tx, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
+  await recordBigMoments(tx, fixture, input, match, at);
 }
 
 /**
@@ -285,7 +291,13 @@ export async function finishLiveFixture(
       throw new Error(`Canlı maçın kaydı eksik: ${fixtureId}`);
     }
     const events = await tx
-      .select({ t: matchEvents.t, type: matchEvents.type, playerId: matchEvents.playerId })
+      .select({
+        t: matchEvents.t,
+        minute: matchEvents.minute,
+        type: matchEvents.type,
+        side: matchEvents.side,
+        playerId: matchEvents.playerId,
+      })
       .from(matchEvents)
       .where(eq(matchEvents.fixtureId, fixtureId))
       .orderBy(asc(matchEvents.seq));
@@ -296,7 +308,19 @@ export async function finishLiveFixture(
       events.filter((e) => e.type === "goal").map((e) => e.t),
     );
     if (!time.finished) return "not_due";
-    await finalizeFixture(tx, fixture, locked.input, events, match.aftermath, now);
+    await finalizeFixture(
+      tx,
+      fixture,
+      locked.input,
+      {
+        score: { home: match.homeScore, away: match.awayScore },
+        events: events as FinishedMatch["events"],
+        ratings: match.ratings,
+        playerOfTheMatchId: match.playerOfTheMatchId,
+      },
+      match.aftermath,
+      now,
+    );
     return `${match.homeScore}-${match.awayScore}`;
   });
 }
@@ -452,7 +476,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           await tx.update(fixtures).set({ status: "live" }).where(eq(fixtures.id, id));
           return "live" as const;
         }
-        await finalizeFixture(tx, fixture, input, result.events, aftermath, now);
+        await finalizeFixture(tx, fixture, input, result, aftermath, now);
         return `${result.score.home}-${result.score.away}`;
       });
       if (played === "live") summary.started.push(id);
