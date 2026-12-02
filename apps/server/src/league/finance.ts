@@ -91,10 +91,14 @@ export async function payLeagueShare(
   season: number,
   clubIds: readonly string[],
   at: Date,
+  /** Kulübün gelir çarpanı (iki ligde 1. Lig `league.firstDivisionIncomeFactor`); yoksa 1. */
+  factor: (clubId: string) => number = () => 1,
 ): Promise<void> {
-  const amount = await getSetting(tx, "economy.leagueSharePerClub");
-  if (amount <= 0) return;
+  const base = await getSetting(tx, "economy.leagueSharePerClub");
+  if (base <= 0) return;
   for (const clubId of clubIds) {
+    const amount = Math.round(base * factor(clubId));
+    if (amount <= 0) continue;
     await addTransaction(tx, {
       clubId,
       amount,
@@ -145,7 +149,14 @@ export async function recordMatchFinance(
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, fixture.season), leagueOnly()))
+    .where(
+      and(
+        eq(fixtures.season, fixture.season),
+        leagueOnly(),
+        // İki ligde form, sıra ve hafta sayısı maçın ligine göre.
+        fixture.division === null ? undefined : eq(fixtures.division, fixture.division),
+      ),
+    )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round));
   const rounds = rows.reduce((m, r) => Math.max(m, r.round), 1);
   // Bu maçtan önce oynanmış maçlar: form ve sıra bunlardan.
@@ -207,7 +218,10 @@ export async function recordMatchFinance(
     ).map((c) => [c.clubId, c.salary]),
   );
   const facility = await facilityFinance(tx, [fixture.homeClubId, fixture.awayClubId]);
-  const tickets = ticketIncome(
+  // 1. Lig'de maç geliri Süper Lig'in `league.firstDivisionIncomeFactor` oranı.
+  const divisionFactor =
+    fixture.division === "first" ? await getSetting(tx, "league.firstDivisionIncomeFactor") : 1;
+  const fullTickets = ticketIncome(
     formPoints((home?.form ?? []) as Result[]),
     opponentRank,
     clubIds.length,
@@ -217,6 +231,7 @@ export async function recordMatchFinance(
     // Derbide stadyum daha dolu (GAME_DESIGN › Derbiler).
     fixture.derby ? await getSetting(tx, "derby.attendanceBonus") : 0,
   );
+  const tickets = Math.round((fullTickets * divisionFactor) / 1_000) * 1_000;
   const winBonus = await getSetting(tx, "economy.winBonus");
   const drawBonus = await getSetting(tx, "economy.drawBonus");
 

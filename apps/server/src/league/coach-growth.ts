@@ -1,17 +1,12 @@
 import { Rng } from "@kagz/engine";
-import {
-  COACH_ATTRIBUTES,
-  COACH_ATTRIBUTE_LABELS,
-  computeStandings,
-  type CoachAttributes,
-} from "@kagz/shared";
+import { COACH_ATTRIBUTES, COACH_ATTRIBUTE_LABELS, type CoachAttributes } from "@kagz/shared";
 import { and, asc, eq, max } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { clubs, coaches, fixtures, matches, players } from "../db/schema";
+import { clubs, coaches, fixtures, players } from "../db/schema";
 import { getSetting } from "../settings/service";
 import { recentMinutes } from "./development";
-import { seasonClubIds, seasonLotOrder } from "./service";
 import { leagueOnly } from "./competition";
+import { generalPositions } from "./divisions";
 
 export interface CoachGrowthSummary {
   /** Gelişenler: "Ad Soyad (Kulüp): Taktik bilgisi +1". */
@@ -25,33 +20,21 @@ export interface CoachGrowthSummary {
 /** Sezonun son puan tablosunda ilk `count` sıradaki kulüpler. */
 async function topClubs(tx: Db, season: number, count: number): Promise<Set<string>> {
   if (count <= 0) return new Set();
-  const rows = await tx
-    .select({
-      homeClubId: fixtures.homeClubId,
-      awayClubId: fixtures.awayClubId,
-      round: fixtures.round,
-      scheduledAt: fixtures.scheduledAt,
-      homeScore: matches.homeScore,
-      awayScore: matches.awayScore,
-    })
-    .from(fixtures)
-    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), leagueOnly()))
-    .orderBy(asc(fixtures.round), asc(fixtures.scheduledAt));
-  const played = rows.map((r) => ({
-    homeClubId: r.homeClubId,
-    awayClubId: r.awayClubId,
-    round: r.round,
-    scheduledAt: r.scheduledAt.toISOString(),
-    status: "played" as const,
-    score: { home: r.homeScore, away: r.awayScore },
-  }));
-  const order = await seasonLotOrder(tx, season, await seasonClubIds(tx, season));
+  // İki ligde genel sıra: önce Süper Lig (1. Lig'in üst sıraları sayılmaz).
+  const positions = await generalPositions(tx, season);
+  const played = await playedClubs(tx, season);
   return new Set(
-    computeStandings(order, played)
-      .filter((row) => row.played > 0 && row.position <= count)
-      .map((row) => row.clubId),
+    [...positions].filter(([id, p]) => p <= count && played.has(id)).map(([id]) => id),
   );
+}
+
+/** Sezonda en az bir lig maçı oynamış kulüpler. */
+async function playedClubs(tx: Db, season: number): Promise<Set<string>> {
+  const rows = await tx
+    .select({ home: fixtures.homeClubId, away: fixtures.awayClubId })
+    .from(fixtures)
+    .where(and(eq(fixtures.season, season), leagueOnly(), eq(fixtures.status, "played")));
+  return new Set(rows.flatMap((r) => [r.home, r.away]));
 }
 
 /** Kulüplerin sezon dakikalarında `underAge` yaşından küçük oyuncuların payı (0–1). */

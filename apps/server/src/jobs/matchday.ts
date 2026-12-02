@@ -17,6 +17,7 @@ import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/con
 import { dayForm } from "../domain/day-form";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
+import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
 import { isDerby, recordTension } from "../league/derby";
 import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
@@ -64,6 +65,8 @@ export interface MatchdaySummary {
   developed: number[];
   /** Bu çalışmada kapanan sezon (yaşlanma ve emeklilik işlendi); yoksa null. */
   seasonEnded: number | null;
+  /** İki ligde kurulan play-off maçı (bu çalışmada); yoksa null. */
+  playoffScheduled: string | null;
   /** Sezon ödülleri: oylaması açılan ve kazananları açıklanan sezonlar. */
   awards: { opened: number[]; revealed: number[] };
   /** Bu çalışmada açılan transfer dönemleri (havuzu üretildi). */
@@ -83,6 +86,7 @@ export interface MatchdaySummary {
       | "finish"
       | "develop"
       | "awards"
+      | "playoff"
       | "seasonEnd"
       | "auction"
       | "facilities"
@@ -174,6 +178,8 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   const cardMultiplier = derby ? await getSetting(tx, "derby.cardMultiplier") : 1;
   // Kupa (GAME_DESIGN › Lig kupası): uzatma ve penaltı, finalde tarafsız saha, kupa ateşi.
   const cup = fixture.competition === "cup" ? await cupMatchSetup(tx, fixture) : null;
+  // Play-off (iki lig): tarafsız saha, uzatma ve penaltı.
+  const playoff = fixture.competition === "playoff" ? await playoffMatchConfig(tx) : null;
   const underdog = (clubId: string) =>
     cup && cup.underdogClubId === clubId ? { underdogBonus: cup.underdogBonus } : {};
   const input = JSON.parse(
@@ -182,6 +188,7 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
         ...(await engineConfig(tx)),
         ...(cardMultiplier !== 1 ? { cardMultiplier } : {}),
         ...(cup?.config ?? {}),
+        ...(playoff ?? {}),
       },
       home: {
         ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery)),
@@ -428,6 +435,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     developed: [],
     seasonEnded: null,
     awards: { opened: [], revealed: [] },
+    playoffScheduled: null,
     auctionsOpened: [],
     auctionsClosed: [],
     constructionsCompleted: 0,
@@ -607,6 +615,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await settleBetting(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "betting", error: message(err) });
+  }
+
+  // --- Play-off (iki lig): lig maçları bitince Süper Lig – 1. Lig play-off maçı kurulur. Sezon
+  // sonundan önce: sezon, play-off oynanmadan kapanmaz.
+  try {
+    summary.playoffScheduled = await scheduleDuePlayoff(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "playoff", error: message(err) });
   }
 
   // --- Sezon ödülleri: ligin son maçı bitince oylama açılır, süresi dolunca açıklanır. Sezon

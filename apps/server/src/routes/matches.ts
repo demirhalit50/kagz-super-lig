@@ -33,6 +33,7 @@ export function toFixture(
     seedHash: f.seedHash,
     inputHash: f.inputHash,
     competition: f.competition,
+    ...(f.division ? { division: f.division } : {}),
     // Canlı maçın sonucu kayıtlıdır ama yayın bitene (`played`) kadar hiçbir yanıta girmez.
     score: m && f.status === "played" ? { home: m.homeScore, away: m.awayScore } : null,
   };
@@ -64,6 +65,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       leagueOnly(),
     ];
     if (query.round) filters.push(eq(fixtures.round, query.round));
+    if (query.division) filters.push(eq(fixtures.division, query.division));
     if (query.clubId) {
       filters.push(
         or(eq(fixtures.homeClubId, query.clubId), eq(fixtures.awayClubId, query.clubId))!,

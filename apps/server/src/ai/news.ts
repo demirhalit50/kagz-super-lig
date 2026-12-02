@@ -1,11 +1,11 @@
 import {
   AWARD_LABELS,
   TENSION_REASON_LABELS,
-  computeStandings,
+  type Division,
   type NewsKind,
   type Position,
 } from "@kagz/shared";
-import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   aiNews,
@@ -20,12 +20,12 @@ import {
   news,
   players,
 } from "../db/schema";
-import { seasonClubIds, seasonLotOrder } from "../league/service";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
 import { seasonAwards } from "../league/awards";
 import { leagueOnly } from "../league/competition";
+import { divisionMapOf, divisionTable } from "../league/divisions";
 import { pairEntries, tensionOf } from "../league/derby";
 import { pressAnswers } from "../league/press";
 import {
@@ -102,32 +102,14 @@ async function reportDraft(db: Db, persona: Persona, fixtureId: string): Promise
   };
 }
 
-/** Sezonun puan durumu, `maxRound`. haftaya kadar oynanmış maçlarla (shared `computeStandings`). */
-async function seasonTable(db: Db, season: number, maxRound: number) {
-  const rows = await db
-    .select({
-      fixture: fixtures,
-      homeScore: matches.homeScore,
-      awayScore: matches.awayScore,
-    })
-    .from(fixtures)
-    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), leagueOnly(), lte(fixtures.round, maxRound)));
-  const clubIds = await seasonClubIds(db, season);
-  return computeStandings(
-    await seasonLotOrder(db, season, clubIds),
-    rows.map((r) => ({
-      homeClubId: r.fixture.homeClubId,
-      awayClubId: r.fixture.awayClubId,
-      round: r.fixture.round,
-      scheduledAt: r.fixture.scheduledAt.toISOString(),
-      status: r.fixture.status,
-      score:
-        r.homeScore === null || r.awayScore === null
-          ? null
-          : { home: r.homeScore, away: r.awayScore },
-    })),
-  );
+/** Sezonun (iki ligde maçın liginin) puan durumu, `maxRound`. haftaya kadar. */
+async function seasonTable(
+  db: Db,
+  season: number,
+  maxRound: number,
+  division: Division | null = null,
+) {
+  return divisionTable(db, season, division, maxRound);
 }
 
 async function derbyDraft(db: Db, persona: Persona, fixtureId: string): Promise<Draft | null> {
@@ -148,6 +130,7 @@ async function derbyDraft(db: Db, persona: Persona, fixtureId: string): Promise<
     db,
     fixture.season,
     fixture.competition === "league" ? fixture.round - 1 : Number.MAX_SAFE_INTEGER,
+    fixture.division,
   );
   return {
     kind: "headline",
@@ -200,7 +183,13 @@ async function headlineDraft(
   )
     return null;
 
-  const standings = await seasonTable(db, season, round);
+  // İki ligde haftanın manşeti Süper Lig tablosuyla (sonuçlar iki ligden).
+  const standings = await seasonTable(
+    db,
+    season,
+    round,
+    (await divisionMapOf(db, season)) ? "super" : null,
+  );
   const potm = (r: (typeof thisRound)[number]) => {
     if (!r.playerOfTheMatchId || !r.lineups) return null;
     const all = [

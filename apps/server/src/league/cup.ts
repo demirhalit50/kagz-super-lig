@@ -1,6 +1,5 @@
 import {
   CUP_ROUND_LABELS,
-  computeStandings,
   cupBracket,
   cupSchedule,
   type Cup,
@@ -18,7 +17,7 @@ import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { drawOrder } from "../domain/fixture-draw";
 import { notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
-import { leagueOnly } from "./competition";
+import { generalPositions } from "./divisions";
 import { addTransaction } from "./finance";
 
 /**
@@ -72,32 +71,11 @@ export function cupDrawSeed(
 }
 
 /**
- * Ligdeki sıra (1 = lider), o ana kadar oynanmış lig maçlarından; eşitlikte sezonun kura sırası
- * (`service.ts` › `seasonLotOrder` ile aynı hesap; döngüsel bağımlılık olmasın diye burada).
+ * Ligdeki sıra (1 = lider), o ana kadar oynanmış lig maçlarından; eşitlikte sezonun kura sırası.
+ * İki ligde genel sıra: önce Süper Lig, sonra 1. Lig (GAME_DESIGN › Lig yapısı › Ortak olanlar).
  */
 export async function leaguePositions(db: Db, season: number): Promise<Map<string, number>> {
-  const [seasonRow] = await db.select().from(seasons).where(eq(seasons.season, season));
-  const rows = await db
-    .select({ fixture: fixtures, homeScore: matches.homeScore, awayScore: matches.awayScore })
-    .from(fixtures)
-    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), leagueOnly()));
-  const clubIds = [...new Set(rows.flatMap((r) => [r.fixture.homeClubId, r.fixture.awayClubId]))];
-  const table = computeStandings(
-    drawOrder(clubIds, seasonRow?.drawSeed ?? `legacy:${season}`),
-    rows.map((r) => ({
-      homeClubId: r.fixture.homeClubId,
-      awayClubId: r.fixture.awayClubId,
-      round: r.fixture.round,
-      scheduledAt: r.fixture.scheduledAt.toISOString(),
-      status: r.fixture.status,
-      score:
-        r.homeScore === null || r.awayScore === null
-          ? null
-          : { home: r.homeScore, away: r.awayScore },
-    })),
-  );
-  return new Map(table.map((t) => [t.clubId, t.position]));
+  return generalPositions(db, season);
 }
 
 /** `after` anından sonraki ilk kupa maç saati (`cup.matchCron`, lig saat diliminde). */

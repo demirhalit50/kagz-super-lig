@@ -20,6 +20,7 @@ import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { seasonPlan } from "../league/divisions";
 import { currentSeason, insertBotClub, startSeason } from "../league/service";
 import { SETTINGS, isSettingKey } from "../settings/defaults";
 import { getAllSettings, getSetting } from "../settings/service";
@@ -163,12 +164,19 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
    * Yeni sezon: eksikler bot, doğrulanabilir kura, fikstür (league/service.ts › startSeason).
    * İşlem kaydı `season.start` orada, aynı transaction'da yazılır.
    */
+  /** Yeni sezon formunun lig dağılımı önerisi (GAME_DESIGN › Lig yapısı › Öneri). */
+  registerRoute(app, contract.adminGetSeasonPlan, async () => seasonPlan(db));
+
   registerRoute(app, contract.adminStartSeason, async ({ body, user }) => {
     // Geçmiş bir günden başlatılırsa ilk haftalar anında oynanırdı.
     if (body.startsOn < todayIn(await getSetting(db, "league.timezone"))) {
       throw badRequest("Sezon geçmiş bir günden başlatılamaz");
     }
-    const result = await startSeason(db, { startsOn: body.startsOn, actor: user });
+    const result = await startSeason(db, {
+      startsOn: body.startsOn,
+      actor: user,
+      ...(body.divisions ? { divisions: body.divisions } : {}),
+    });
     return { season: result.season, fixtureCount: result.fixtureCount };
   });
 

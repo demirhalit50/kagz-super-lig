@@ -1,10 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { squadOfStrength, startingElevenStrength } from "@kagz/engine";
-import { generateDoubleRoundRobin, type KitPattern, type User } from "@kagz/shared";
+import {
+  divisionMapProblem,
+  generateDoubleRoundRobin,
+  type Division,
+  type DivisionMap,
+  type KitPattern,
+  type User,
+} from "@kagz/shared";
 import { and, eq, gt, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, facilities, fixtures, players, seasons } from "../db/schema";
+import { clubs, facilities, fixtures, players, seasonDivisions, seasons } from "../db/schema";
 import { leagueSize, pickBotIdentities, type BotClubIdentity } from "../domain/bot-clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
@@ -155,7 +162,15 @@ const SEASON_LOCK = 7_210_001;
  */
 export async function startSeason(
   db: Db,
-  opts: { startsOn: string; actor: Pick<User, "id" | "email"> | null },
+  opts: {
+    startsOn: string;
+    actor: Pick<User, "id" | "email"> | null;
+    /**
+     * İki lig (GAME_DESIGN › Lig yapısı): her kulüp bir lige. Verilirse eksik yerler botla
+     * doldurulmaz (dağılımı admin seçer); geçersizse 400 `invalid_divisions`.
+     */
+    divisions?: DivisionMap;
+  },
 ): Promise<StartSeasonResult> {
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
@@ -184,7 +199,16 @@ export async function startSeason(
       .select({ id: clubs.id, name: clubs.name, isBot: clubs.isBot })
       .from(clubs);
     if (existing.length === 0) throw new HttpError(409, "no_clubs", "Lige katılacak kulüp yok");
-    const size = leagueSize(existing.length, await getSetting(tx, "league.teams"));
+    if (opts.divisions) {
+      const problem = divisionMapProblem(
+        opts.divisions,
+        existing.map((c) => c.id),
+      );
+      if (problem) throw new HttpError(400, "invalid_divisions", problem);
+    }
+    const size = opts.divisions
+      ? existing.length
+      : leagueSize(existing.length, await getSetting(tx, "league.teams"));
     const botsCreated: string[] = [];
     if (size > existing.length) {
       const strengths = await clubStrengths(tx);
@@ -231,7 +255,17 @@ export async function startSeason(
             ).map((f) => f.seed),
           );
     const seed = drawSeed(season, clubIds, previousDigest);
-    const pairings = generateDoubleRoundRobin(drawOrder(clubIds, seed));
+    // İki ligde her lig kendi kulüpleriyle çift devreli oynar; haftalar aynı maç günlerine düşer.
+    const divisionOf = (id: string) => opts.divisions?.[id] ?? null;
+    const groups: (Division | null)[] = opts.divisions ? ["super", "first"] : [null];
+    const pairings = groups.flatMap((division) =>
+      generateDoubleRoundRobin(
+        drawOrder(
+          clubIds.filter((id) => divisionOf(id) === division),
+          seed,
+        ),
+      ).map((p) => ({ ...p, division })),
+    );
     const rounds = pairings.reduce((m, p) => Math.max(m, p.round), 0);
     // Devre arası: ikinci yarı, ilk yarının son maçından en az `league.midSeasonBreakDays` gün sonra
     // başlar (kış transfer dönemi bu boşluktadır).
@@ -247,12 +281,18 @@ export async function startSeason(
     await tx.update(players).set({ yellowCards: 0 }).where(gt(players.yellowCards, 0));
 
     await tx.insert(seasons).values({ season, startsOn: opts.startsOn, drawSeed: seed });
+    if (opts.divisions) {
+      await tx
+        .insert(seasonDivisions)
+        .values(clubIds.map((clubId) => ({ season, clubId, division: divisionOf(clubId)! })));
+    }
     await tx.insert(fixtures).values(
       pairings.map((p) => {
         const matchSeed = generateMatchSeed();
         return {
           season,
           round: p.round,
+          division: p.division,
           homeClubId: p.home,
           awayClubId: p.away,
           scheduledAt: dates[p.round - 1]!,
@@ -268,7 +308,11 @@ export async function startSeason(
     // --- Sözleşmeler, açılış bakiyesi ve transfer dönemleri ---
     await ensureContracts(tx, season);
     await ensureOpeningBudgets(tx, season, new Date());
-    await payLeagueShare(tx, season, clubIds, new Date());
+    // 1. Lig'de lig ortak geliri (yayın) Süper Lig'in `league.firstDivisionIncomeFactor` oranı.
+    const firstFactor = await getSetting(tx, "league.firstDivisionIncomeFactor");
+    await payLeagueShare(tx, season, clubIds, new Date(), (id) =>
+      divisionOf(id) === "first" ? firstFactor : 1,
+    );
     const windows = await scheduleAuctions(tx, season, dates, new Date());
     // Yeni gençler yaz dönemi kapanınca gelir (o dönemde tutulan avcı sayılsın diye); transfer
     // dönemleri kapalıysa hemen.
@@ -290,6 +334,7 @@ export async function startSeason(
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
         ...(cup ? { cup } : {}),
+        ...(opts.divisions ? { divisions: opts.divisions } : {}),
         ...(squadFill.length ? { squadFill } : {}),
         ...(youthSeeded.players ? { youthSeeded } : {}),
         ...(youthArrived?.players ? { youthIntake: youthArrived } : {}),

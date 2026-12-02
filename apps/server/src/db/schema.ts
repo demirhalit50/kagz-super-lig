@@ -11,6 +11,7 @@ import type {
   Competition,
   CrestTemplate,
   CupRoundKey,
+  Division,
   FinanceKind,
   InviteRole,
   KitPattern,
@@ -467,6 +468,8 @@ export const fixtures = pgTable(
      * `round`'u kupa turunun sırasıdır (1 = 1. tur).
      */
     competition: text("competition").$type<Competition>().notNull().default("league"),
+    /** İki lig oynanan sezonda lig maçının ligi; tek ligde ve kupa / play-off maçında null. */
+    division: text("division").$type<Division>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -786,6 +789,22 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * İki lig (GAME_DESIGN › Lig yapısı): sezonun lig dağılımı. Tek lig oynanan sezonda satır yoktur.
+ * Admin sezonu başlatırken her kulübü bir lige atar (işlem kaydı `season.start`).
+ */
+export const seasonDivisions = pgTable(
+  "season_divisions",
+  {
+    season: integer("season").notNull(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    division: text("division").$type<Division>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.clubId] })],
+);
 
 /**
  * Ses odasından çıkarılanlar (GAME_DESIGN › Sesli lobiler): `until`'e kadar o odaya token

@@ -1,4 +1,10 @@
-import { OPPONENT_ANALYSIS_MATCHES, POSITIONS, contract, type Club } from "@kagz/shared";
+import {
+  OPPONENT_ANALYSIS_MATCHES,
+  POSITIONS,
+  contract,
+  type Club,
+  type Division,
+} from "@kagz/shared";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
@@ -17,7 +23,8 @@ import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
 import { viewerPotentialView } from "../league/scouting";
-import { clubStrengths, insertBotClub, joinsSeasonOf } from "../league/service";
+import { divisionMapOf } from "../league/divisions";
+import { clubStrengths, currentSeason, insertBotClub, joinsSeasonOf } from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
@@ -45,7 +52,7 @@ type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest"> & {
  * Satır → shared `Club`: forma tipi yoksa (düz), arma yoksa (kısaltmalı rozet) ve katılım sezonu
  * yoksa alan hiç gönderilmez.
  */
-export function toClub(row: ClubRow, joinsSeason?: number): Club {
+export function toClub(row: ClubRow, joinsSeason?: number, division?: Division): Club {
   const { kitPattern, crest: stored, ...club } = row;
   const crest = toCrest(club.id, stored ?? null);
   return {
@@ -53,7 +60,14 @@ export function toClub(row: ClubRow, joinsSeason?: number): Club {
     ...(kitPattern ? { kitPattern } : {}),
     ...(crest ? { crest } : {}),
     ...(joinsSeason === undefined ? {} : { joinsSeason }),
+    // İki lig oynanan sezonda kulübün ligi (tek ligde alan yok).
+    ...(division ? { division } : {}),
   };
+}
+
+/** İçinde bulunulan sezonun lig dağılımı (tek ligde boş). */
+async function currentDivisions(db: Db): Promise<Map<string, Division>> {
+  return (await divisionMapOf(db, await currentSeason(db))) ?? new Map();
 }
 
 export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
@@ -65,7 +79,8 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .orderBy(asc(clubs.name));
     // Sezon ortasında oluşturulan kulüp lige sonraki sezon katılır.
     const joins = await joinsSeasonOf(db);
-    return rows.map((club) => toClub(club, joins(club.id)));
+    const divisions = await currentDivisions(db);
+    return rows.map((club) => toClub(club, joins(club.id), divisions.get(club.id)));
   });
 
   /**
@@ -177,7 +192,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     const order = (p: (typeof rows)[number]) => POSITIONS.indexOf(p.position);
     rows.sort((a, b) => order(a) - order(b) || (a.shirtNumber ?? 99) - (b.shirtNumber ?? 99));
     return {
-      club: toClub(club, joins(club.id)),
+      club: toClub(club, joins(club.id), (await currentDivisions(db)).get(club.id)),
       players: rows.map((r) => rowToPublic(r, view)),
     };
   });
