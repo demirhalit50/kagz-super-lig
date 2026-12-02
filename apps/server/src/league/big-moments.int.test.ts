@@ -29,6 +29,7 @@ import {
   players,
   settings,
 } from "../db/schema";
+import { secretSeed } from "../domain/secret-seed";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -110,7 +111,11 @@ async function recompute(fixtureId: string, before: Map<string, Row>) {
       rules,
     );
     if (chance <= 0) continue;
-    const gain = rollBigMoment(new Rng(`kagz-big-moment:${fixture.seed}:${p.id}`), chance, rules);
+    const gain = rollBigMoment(
+      new Rng(secretSeed(`kagz-big-moment:${fixture.seed}:${p.id}`)),
+      chance,
+      rules,
+    );
     if (gain !== null) out.push({ playerId: p.id, kind: m.kind, gain });
   }
   return out;

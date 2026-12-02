@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "./app";
 import type { AppConfig } from "./config";
 import type { Db } from "./db/client";
+import { DEV_GAME_SEED_SECRET } from "./domain/secret-seed";
 
 const config: AppConfig = {
   NODE_ENV: "test",
@@ -10,6 +11,7 @@ const config: AppConfig = {
   DATABASE_URL: "postgres://x:y@localhost:5432/z",
   REDIS_URL: "redis://localhost:6379",
   SESSION_SECRET: "test-secret-test-secret",
+  GAME_SEED_SECRET: DEV_GAME_SEED_SECRET,
   WEB_ORIGIN: "http://localhost:5173",
   ENABLE_SCHEDULER: false,
   TRUST_PROXY: false,

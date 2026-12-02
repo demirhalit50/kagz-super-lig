@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
+import { DEV_GAME_SEED_SECRET } from "./domain/secret-seed";
 import { DEV_SEED_ADMIN_PASSWORD } from "./seed-options";
 
 // .env kök dizinde durur; pnpm --filter komutları paket dizininde çalışır.
@@ -21,6 +22,8 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().url().default("postgres://kagz:kagz@localhost:5432/kagz"),
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
   SESSION_SECRET: z.string().min(16).default("dev-only-session-secret-change-me"),
+  /** Gizli değer üreten RNG tohumlarının anahtarı (bkz. `domain/secret-seed.ts`). */
+  GAME_SEED_SECRET: z.string().min(16).default(DEV_GAME_SEED_SECRET),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   ENABLE_SCHEDULER: bool.default("true"),
   /**
@@ -44,6 +47,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (parsed.data.NODE_ENV === "production" && parsed.data.SESSION_SECRET.startsWith("dev-only")) {
     console.error("Üretimde SESSION_SECRET ayarlanmalı.");
+    process.exit(1);
+  }
+  if (
+    parsed.data.NODE_ENV === "production" &&
+    parsed.data.GAME_SEED_SECRET === DEV_GAME_SEED_SECRET
+  ) {
+    console.error(
+      "Üretimde GAME_SEED_SECRET ayarlanmalı: oyuncuların gizli değerlerini koruyan anahtar.",
+    );
     process.exit(1);
   }
   if (parsed.data.NODE_ENV === "production" && !parsed.data.ADMIN_TOTP_REQUIRED) {
