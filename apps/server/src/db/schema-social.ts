@@ -2,12 +2,15 @@ import type {
   Coupon,
   CouponSelection,
   GoalCandidate,
+  LiveBet,
+  LiveMarket,
   ManagerLook,
   TrollKind,
   WalletTx,
 } from "@kagz/shared";
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -188,3 +191,37 @@ export const clubDefenses = pgTable("club_defenses", {
   shieldUntil: timestamp("shield_until", { withTimezone: true }),
   mirrorUntil: timestamp("mirror_until", { withTimezone: true }),
 });
+
+/**
+ * Canlı bahisler (GAME_DESIGN › Canlı iddia): tekli, oran bahis anında sabitlenir, jeton hemen
+ * düşer. `afterSeconds` fiyatın dayandığı maç saniyesi (lookahead dahil; "sıradaki gol" bundan
+ * sonraki ilk gole bakar). Maç bitince `settleBetting` sonuçlandırır.
+ */
+export const liveBets = pgTable(
+  "live_bets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    market: text("market").$type<LiveMarket>().notNull(),
+    pick: text("pick").notNull(),
+    odds: doublePrecision("odds").notNull(),
+    stake: integer("stake").notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+    minute: integer("minute").notNull(),
+    scoreHome: integer("score_home").notNull(),
+    scoreAway: integer("score_away").notNull(),
+    afterSeconds: integer("after_seconds").notNull(),
+    status: text("status").$type<LiveBet["status"]>().notNull().default("open"),
+    payout: integer("payout"),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("live_bets_user_idx").on(t.userId, t.placedAt),
+    index("live_bets_open_idx").on(t.status, t.fixtureId),
+  ],
+);

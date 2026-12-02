@@ -74,11 +74,14 @@ function poisson(lambda: number): number[] {
   return out;
 }
 
-const strength = (eleven: OddsPlayer[]) =>
+const strength = (eleven: Pick<OddsPlayer, "currentAbility">[]) =>
   eleven.reduce((a, p) => a + p.currentAbility, 0) / Math.max(1, eleven.length);
 
 /** Maç boyu beklenen gol (ev, deplasman). */
-export function teamLambdas(home: OddsPlayer[], away: OddsPlayer[]) {
+export function teamLambdas(
+  home: Pick<OddsPlayer, "currentAbility">[],
+  away: Pick<OddsPlayer, "currentAbility">[],
+) {
   const diff = (strength(home) - strength(away)) / 15;
   return { lh: 1.45 * Math.exp(diff / 2), la: 1.15 * Math.exp(-diff / 2) };
 }

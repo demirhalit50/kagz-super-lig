@@ -345,6 +345,16 @@ export const SETTINGS = {
     default: 1,
     description: "İddia: kupon maçtan kaç dakika önce kapanır",
   },
+  "betting.liveOddsFactor": {
+    schema: z.number().min(0.1).max(1),
+    default: 0.6,
+    description: "Canlı iddia: oranlar maç öncesi orana göre bu çarpanla düşük (0,6 = %60)",
+  },
+  "betting.liveCloseMinute": {
+    schema: z.number().int().min(1).max(90),
+    default: 80,
+    description: "Canlı iddia: bu dakikadan sonra kapanır",
+  },
   "betting.oddsBoost": {
     schema: z.number().min(0).max(1),
     default: 0.1,

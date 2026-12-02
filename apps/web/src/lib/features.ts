@@ -84,10 +84,10 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getWallet", "getBettingBoard", "placeCoupon", "listCoupons"],
   },
-  /** Canlı iddia ayrı: sunucusu maç öncesi iddiadan sonra gelir. */
+  /** Canlı iddia (maç sırasında tekli bahis). */
   liveBetting: {
     label: "Canlı iddia",
-    ready: false,
+    ready: true,
     endpoints: ["getLiveBoard", "listLiveBets", "placeLiveBet"],
   },
   /** Kara market sayfası ve kozmetik; trol ayrı özellik. */

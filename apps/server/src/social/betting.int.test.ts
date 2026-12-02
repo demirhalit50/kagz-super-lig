@@ -179,8 +179,8 @@ describe.runIf(HAS_TEST_DB)("iddia ve jeton (gerçek veritabanı)", () => {
       ]);
 
     const now = new Date();
-    expect(await settleBetting(db, now)).toEqual({ fixtures: 1, coupons: 3 });
-    expect(await settleBetting(db, now)).toEqual({ fixtures: 0, coupons: 0 });
+    expect(await settleBetting(db, now)).toEqual({ fixtures: 1, coupons: 3, liveBets: 0 });
+    expect(await settleBetting(db, now)).toEqual({ fixtures: 0, coupons: 0, liveBets: 0 });
 
     // A: 1000 ödül + kupon 1 (banko tuttu, ek seçim ertelendi) + kupon 2 (banko ertelendi: 1,00).
     const a = await wallet("A");
