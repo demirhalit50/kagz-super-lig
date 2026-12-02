@@ -57,10 +57,10 @@ export async function bettingRules(db: Db): Promise<BettingRules> {
   };
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Başlangıç jetonu (bir kez). */
-async function ensureStart(db: Db | Tx, userId: string, startBalance: number, at: Date) {
+export async function ensureStart(db: Db | Tx, userId: string, startBalance: number, at: Date) {
   await db
     .insert(walletTransactions)
     .values({
@@ -74,7 +74,7 @@ async function ensureStart(db: Db | Tx, userId: string, startBalance: number, at
     .onConflictDoNothing();
 }
 
-async function balanceOf(db: Db | Tx, userId: string): Promise<number> {
+export async function balanceOf(db: Db | Tx, userId: string): Promise<number> {
   const [row] = await db
     .select({ sum: sql<string | null>`sum(${walletTransactions.amount})` })
     .from(walletTransactions)

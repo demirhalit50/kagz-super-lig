@@ -350,6 +350,27 @@ export const SETTINGS = {
     default: 0.1,
     description: "İddia: oranlar adil orandan bu oranda cömert (0,1 = %10)",
   },
+  // GAME_DESIGN › Kara market: kozmetik (Halit kararı, 2026-12-01). Fiyatlar jeton.
+  "market.priceCommon": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 500,
+    description: "Kara market: sıradan kozmetik fiyatı (jeton)",
+  },
+  "market.priceRare": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 2000,
+    description: "Kara market: nadir kozmetik fiyatı (jeton)",
+  },
+  "market.priceLegendary": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 6000,
+    description: "Kara market: efsane kozmetik fiyatı (jeton)",
+  },
+  "market.bannerMaxLength": {
+    schema: z.number().int().min(1).max(80),
+    default: 40,
+    description: "Kara market: pankart yazısı en çok kaç karakter",
+  },
   // GAME_DESIGN › Haftanın golü (Halit kararı, 2026-12-01).
   "goalOfWeek.candidates": {
     schema: z.number().int().min(1).max(10),

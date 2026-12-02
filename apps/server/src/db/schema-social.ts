@@ -1,4 +1,4 @@
-import type { Coupon, CouponSelection, GoalCandidate, WalletTx } from "@kagz/shared";
+import type { Coupon, CouponSelection, GoalCandidate, ManagerLook, WalletTx } from "@kagz/shared";
 import {
   index,
   integer,
@@ -110,4 +110,29 @@ export const bettingSettledFixtures = pgTable("betting_settled_fixtures", {
     .primaryKey()
     .references(() => fixtures.id, { onDelete: "cascade" }),
   settledAt: timestamp("settled_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Kara market kozmetik sahipliği (GAME_DESIGN › Kara market: kozmetik): bir kez alınır, kalıcıdır.
+ * `itemId` shared `COSMETICS` kataloğundaki id (katalog sunucuda tutulmaz).
+ */
+export const cosmeticOwnership = pgTable(
+  "cosmetic_ownership",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull(),
+    boughtAt: timestamp("bought_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
+/** Menajerin takılı kozmetikleri ve pankart yazısı (satır yoksa boş görünüm). */
+export const managerLooks = pgTable("manager_looks", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  look: jsonb("look").$type<ManagerLook>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

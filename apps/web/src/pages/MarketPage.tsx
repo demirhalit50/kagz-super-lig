@@ -19,8 +19,9 @@ import { Input } from "@/components/ui/input";
 import { formatJeton } from "@/features/betting/BettingUi";
 import { ManagerCard, paint } from "@/features/cosmetics/Look";
 import { useBuyCosmetic, useCosmeticShop, useMe, useSaveLook } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle } from "./common";
+import { ComingSoon, ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
  * Kara market (GAME_DESIGN › İddia ve kara market): iddiadan kazanılan jetonla kozmetik.
@@ -63,8 +64,10 @@ export function MarketPage() {
           <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
             Trol için kulübün olmalı. Misafirler jetonla iddia oynar ve kişisel eşya alır.
           </p>
-        ) : (
+        ) : isFeatureReady("trolls") ? (
           <TrollTab />
+        ) : (
+          <ComingSoon feature="trolls" />
         )
       ) : (
         <CosmeticsTab />

@@ -246,6 +246,13 @@
       "when": 1796229136169,
       "tag": "0034_league_cup",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796231247077,
+      "tag": "0035_cosmetics",
+      "breakpoints": true
     }
   ]
 }
