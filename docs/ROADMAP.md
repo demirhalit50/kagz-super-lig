@@ -238,9 +238,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [F] Derbiler
 - [ ] [B] Lig kupası: kura, takvim, uzatma ve penaltılar (motor), kupa ateşi, ödüller
 - [x] [F] Lig kupası
-- [ ] [B][F] Haftanın golü oylaması
+- [ ] [F] Haftanın golü oylaması
   - [x] [F] Haftanın golü ekranı (adaylar, oy, kapanınca sonuç, sezonun kazananları), ana sayfa daveti, oyuncu profilinde rozet, maç tekrarına `?t=` bağlantısı; sözleşme (`getGoalOfWeek`, `voteGoalOfWeek`) ve mock
-  - [ ] [B] Sunucu uçları, adayların hafta sonunda belirlenmesi, oyların saklanması, kapanışta kazanan ve haber
+  - [ ] [F] (sunucu) Uçlar, adayların hafta sonunda belirlenmesi, oyların saklanması, kapanışta kazanan ve haber
 - [ ] [B][F] Sezon sonu ödül töreni
   - [x] [F] Ödül sayfası (dört ödül, oylama, tören), ana sayfa daveti, oyuncu profilinde rozet; sözleşme (`getSeasonAwards`, `voteAward`) ve mock
   - [ ] [B] Sunucu: adayların sezon sonunda belirlenmesi, oylar, kapanışta açıklama, kazanan için gizli PO/GK artışı, spiker haberi
@@ -255,22 +255,22 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 ## Faz 8 – İleri özellikler
 
 - [x] [F] Puskás adayları için Three.js ile 3D gol tekrarı
-- [ ] [B][F] Kulüp müzesi
+- [ ] [F] Kulüp müzesi
   - [x] [F] Müze sayfası (kupa dolabı, utanç köşesi, efsaneler, rekorlar), kulüp sayfasında kısa yol; sözleşme (`getClubMuseum`) ve mock
-  - [ ] [B] Sunucu: sezonlar boyu birikmiş kupalar, oyuncu istatistikleri (ayrılanlar dahil), rekorlar
-- [ ] [B][F] İddia ve kara market (eski adı "Tahmin ligi"; Halit kararı 2026-12-01: dört parçaya bölündü)
+  - [ ] [F] (sunucu) Sezonlar boyu birikmiş kupalar, oyuncu istatistikleri (ayrılanlar dahil), rekorlar
+- [ ] [F] İddia ve kara market (eski adı "Tahmin ligi"; Halit kararı 2026-12-01: dört parçaya bölündü)
   - Jeton cüzdanı ve maç öncesi iddia (standart ve gelişmiş sekme, banko kupon)
     - [x] [F] İddia sayfası, kupon fişi, mock
-    - [ ] [B] Uçlar, oran hesabı, maç sonrası ödeme ve jeton
+    - [ ] [F] (sunucu) Uçlar, oran hesabı, maç sonrası ödeme ve jeton
   - Kara market: kozmetik (amblem süsü, avatar, çerçeve, profil arka planı, isim rengi, tema, pankart)
     - [x] [F] Kara market sayfası, menajer kartı, amblem süsü, mock
-    - [ ] [B] Uçlar, satın alma, takma, pankart filtresi ve admin silme
+    - [ ] [F] (sunucu) Uçlar, satın alma, takma, pankart filtresi ve admin silme
   - Kara market: trol (lakap, oyuncuya lakap, yalan haber, amblem karalama, stadyum adı, pembe forma; kalkan, ayna)
     - [x] [F] Trol sekmesi, savunma, etkilerin görünmesi (rozet, isim, stadyum, 2D saha, haber), mock
-    - [ ] [B] Uçlar, ayna/kalkan, yalan haber açıklama, admin kaldırma
+    - [ ] [F] (sunucu) Uçlar, ayna/kalkan, yalan haber açıklama, admin kaldırma
   - Canlı iddia (düşük oranlar; 3 pazar, tekli, 80. dakikada kapanır)
     - [x] [F] İddia sayfasında "Canlı" sekmesi, canlı maç ekranında düğme ve pencere, mock
-    - [ ] [B] Uçlar, canlı oran hesabı, bahis sonrası ödeme
+    - [ ] [F] (sunucu) Uçlar, canlı oran hesabı, bahis sonrası ödeme
 - [ ] [B][F] Ek taktik seçenekleri, paket 2 (ilk test sezonundan sonra): korner ve serbest vuruş planları, vurucular ve kaptan, yeni senaryolar, senaryoda formasyon değişikliği, yeni formasyonlar
 - [ ] [B][F] Ek taktik seçenekleri, paket 3: oyuncuya özel talimatlar ve kalan seçenekler (GAME_DESIGN tablosu)
 - [ ] [B][F] İki lig ve düşme-çıkma (isteğe bağlı ikinci lig; Halit kararı 2026-12-01)
@@ -390,3 +390,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 3) Büyük anlar, GAME_DESIGN'da ayrıntısı olmayan seçimler (`settings` › `bigMoments.*`, `TODO(design)`; Hamıbıra'ya soruldu): **kazandıran gol** = kazananın, rakibin toplam golünden bir fazlasına ulaştığı gol (3–1'de ikinci gol; kendi kalesine gol kimseye yazılmaz); **"85. dakikadan sonra"** = 86. dakika ve sonrası; **çok güçlü rakip** = rakibin ilk 11 ortalama MY'si en az 5 yüksek; **zayıf takım bonusu** = fark 10 MY'de tam (+0,5), arası doğrusal; **şampiyonluğu getiren gol** = şampiyonluğun puanca kesinleştiği maçta kazandıran gol (maç berabere bittiyse takımın son golü), **kurtarış** = aynı maçta 75. dakikadan sonra, takım en çok bir farkla öndeyken yapılan ilk kurtarış; **18 yaşından küçükler** 18–21 gibi sayılır; bir oyuncuya maç başına en çok bir an (en önemlisi); yeniden oynatılan maçta önceki an geçerli kalır. Ölçüm (12 eşit takım, 132 maç): sezonda ~5 son dakika golü, ~16 "maçın oyuncusu 9+", ~3 hat-trick adayı; yaş çarpanıyla ligde sezon başına ortalama **0,6** büyük an tetikleniyor.
 - (Faz 3) @F: Potansiyel aralığı artık **bakana göre** (sözleşme değişmedi: `potentialRange { min, max }`). Bakan kulübün hocasının "oyuncu tanıma"sı 20 ise ±4, 1 ise ±12; hocasız kulüp ve giriş yapmamış ziyaretçi ±12 görür. Hoca kiralama (Faz 5) gelene kadar herkes aynı, en geniş aralığı (24 puan; MY'ye ya da 100'e dayanınca daha dar) görür. Aynı oyuncu için aralık kullanıcıdan kullanıcıya değişebileceğinden oyuncu verisi oturum değişince önbellekten silinmeli. Büyük andan sonra aralık yeniden çekilir (yalnızca yukarı kaymaz, yeri de değişir).
 - (Faz 2) @F: Zamanlamaya bağlı test: `apps/web/src/features/match/live-match.test.tsx` › "rakibin isteğini kabul edince 2x olur…" `expiresAt = şimdi + 20 sn` verip metinde tam "(20 sn)" arıyor; makine yüklüyken (bütün paketler birlikte koşarken) geri sayım 19'a düşüyor ve test kırılıyor (tek başına koşunca geçiyor). Sahte saat (`vi.useFakeTimers`) ya da esnek eşleşme ile sabitlenmeli.
+- (Faz 7 / Faz 8) Karar (Hamıbıra, 2026-12-02): backend darboğaz olduğu için sosyal sunucu işleri Halit'e verildi: haftanın golü, kulüp müzesi, iddia (maç öncesi ve canlı) ile jeton, kara market (kozmetik ve trol). ROADMAP'te `[F] (sunucu)` olarak işaretli. Ödül töreni (gizli PO/GK artışı), LiveKit sunucusu ve motora dokunan her şey Hamıbıra'da kalır. Kod yeri ve ortak dosya kuralları CLAUDE.md › Halit'e atanan sunucu işleri. Halit önce Faz 3'teki kendi görevlerini bitirir.
