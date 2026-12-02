@@ -21,6 +21,8 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
     injuredMatches: row.injuredMatches,
     suspendedMatches: row.suspendedMatches,
     yellowCards: row.yellowCards,
+    ...(row.retiresAfterSeason !== null ? { retiresAfterSeason: row.retiresAfterSeason } : {}),
+    ...(row.retiredSeason !== null ? { retiredSeason: row.retiredSeason } : {}),
     potential: row.potential,
     growthRate: row.growthRate,
     agingProfile: row.agingProfile,
@@ -48,6 +50,9 @@ export function toPublicPlayer(p: PlayerInternal, rangeWidth: number): PlayerPub
     ...(p.injuredMatches !== undefined ? { injuredMatches: p.injuredMatches } : {}),
     ...(p.suspendedMatches !== undefined ? { suspendedMatches: p.suspendedMatches } : {}),
     ...(p.yellowCards !== undefined ? { yellowCards: p.yellowCards } : {}),
+    // Emeklilik duyurusu ve emeklilik herkese açıktır.
+    ...(p.retiresAfterSeason !== undefined ? { retiresAfterSeason: p.retiresAfterSeason } : {}),
+    ...(p.retiredSeason !== undefined ? { retiredSeason: p.retiredSeason } : {}),
     potentialRange: potentialRange(
       { playerId: p.id, potential: p.potential, currentAbility: p.currentAbility },
       rangeWidth,

@@ -5,12 +5,12 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, players, tactics, users } from "../db/schema";
+import { clubs, players, users } from "../db/schema";
 import { clubNameTaken } from "../domain/clubs";
 import { rowToInternal, toPublicPlayer } from "../domain/players";
-import { repairTactic } from "../domain/tactics";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { dropFromTactic } from "../league/squad-tactic";
 import { getSetting } from "../settings/service";
 import { clubColumns } from "./clubs";
 
@@ -20,31 +20,6 @@ type Flat = Record<string, unknown>;
 const flatAttributes = (a: Attributes): Flat => Object.assign({}, ...Object.values(a)) as Flat;
 
 const noChanges = () => new HttpError(400, "no_changes", "Hiçbir alan değişmedi");
-
-/**
- * Kulüpten ayrılan oyuncuyu kulübün kayıtlı taktiğinden çıkarır: yuvası en uygun oyuncuyla dolar,
- * gerisi (formasyon, roller, talimatlar) korunur. 11 kişi kalmadıysa kayıt silinir (maçta otomatik
- * dizilim kurulur).
- */
-async function dropFromTactic(tx: Db, clubId: string, playerId: string) {
-  const [row] = await tx.select().from(tactics).where(eq(tactics.clubId, clubId));
-  if (!row) return;
-  const inTactic =
-    row.tactic.lineup.some((s) => s.playerId === playerId) || row.tactic.bench.includes(playerId);
-  if (!inTactic) return;
-  const squad = await tx
-    .select()
-    .from(players)
-    .where(and(eq(players.clubId, clubId), eq(players.squad, "first")));
-  if (squad.length < 11) {
-    await tx.delete(tactics).where(eq(tactics.clubId, clubId));
-    return;
-  }
-  await tx
-    .update(tactics)
-    .set({ tactic: repairTactic(row.tactic, squad.map(rowToInternal)) })
-    .where(eq(tactics.clubId, clubId));
-}
 
 /**
  * Süper admin düzeltme uçları (sözleşme: shared `admin.ts`). Yalnızca AÇIK veriler değişir; her
@@ -60,6 +35,9 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
       await tx.execute(sql`select id from players where id = ${params.playerId} for update`);
       const [row] = await tx.select().from(players).where(eq(players.id, params.playerId));
       if (!row) throw notFound("Oyuncu");
+      if (row.retiredSeason !== null) {
+        throw new HttpError(409, "player_retired", "Emekli olmuş oyuncunun verisi düzeltilemez");
+      }
 
       const clubName = async (id: string | null) => {
         if (id === null) return "Serbest";

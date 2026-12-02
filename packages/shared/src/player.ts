@@ -80,6 +80,14 @@ const playerBaseShape = {
   injuredMatches: z.number().int().min(0).optional(),
   suspendedMatches: z.number().int().min(0).optional(),
   yellowCards: z.number().int().min(0).optional(),
+  /**
+   * Emeklilik (GAME_DESIGN › Yaşlanma ve emeklilik). Herkese açık; sunucu doldurur, isteğe bağlı
+   * (geriye uyumlu). `retiresAfterSeason`: oyuncu bu sezonun sonunda futbolu bırakacağını açıkladı
+   * (bir sezon önceden duyurulur). `retiredSeason`: bu sezonun sonunda emekli oldu; artık hiçbir
+   * kulüpte değildir (`clubId: null`), profili geçmiş için durur.
+   */
+  retiresAfterSeason: z.number().int().min(1).optional(),
+  retiredSeason: z.number().int().min(1).optional(),
 };
 
 /**

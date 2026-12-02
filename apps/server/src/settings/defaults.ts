@@ -111,6 +111,69 @@ export const SETTINGS = {
     default: 0.5,
     description: "Mevkinin ana özellikleri dışındaki özelliklerin gelişim payı",
   },
+  // --- Yaşlanma ve emeklilik (GAME_DESIGN › Yaşlanma ve emeklilik; Hamıbıra kararı, 2026-12-02) ---
+  "aging.slow": {
+    schema: z.number().min(0).max(5),
+    default: 0.5,
+    description: 'Yaşlanma: "yavaş düşer" (sezon başına özellik puanı)',
+  },
+  "aging.medium": {
+    schema: z.number().min(0).max(5),
+    default: 0.8,
+    description: 'Yaşlanma: "düşer" (sezon başına özellik puanı)',
+  },
+  "aging.fast": {
+    schema: z.number().min(0).max(5),
+    default: 1.2,
+    description: 'Yaşlanma: "hızlı düşer" (sezon başına özellik puanı)',
+  },
+  "aging.mentalGain": {
+    schema: z.number().min(0).max(5),
+    default: 0.3,
+    description: "30–32 yaşta zihinsel özelliklerin sezonluk artışı",
+  },
+  "aging.profileShift": {
+    schema: z.number().int().min(0).max(5),
+    default: 2,
+    description: "Erken / geç yaşlanan profilin tabloyu kaydırdığı yıl",
+  },
+  "aging.keeperDelay": {
+    schema: z.number().int().min(0).max(6),
+    default: 3,
+    description: "Kalecilerin geç yaşlandığı yıl",
+  },
+  "retirement.fromAge": {
+    schema: z.number().int().min(25).max(45),
+    default: 36,
+    description: "Emekliliğin başladığı yaş (profil ve kaleci kaydırması uygulanır)",
+  },
+  "retirement.baseChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.25,
+    description: "O yaştaki emeklilik olasılığı",
+  },
+  "retirement.stepChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.2,
+    description: "Her yıl eklenen emeklilik olasılığı",
+  },
+  "retirement.maxChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.95,
+    description: "Emeklilik olasılığının üst sınırı (hiçbir zaman kesin değil)",
+  },
+  // GAME_DESIGN: A takım kadrosu en az 18 oyuncu.
+  "squad.minFirst": {
+    schema: z.number().int().min(11).max(25),
+    default: 18,
+    description: "Sezon başında A takımda olması gereken en az oyuncu (eksik otomatik tamamlanır)",
+  },
+  "squad.fillAbilityOffset": {
+    schema: z.number().min(-40).max(0),
+    default: -12,
+    description:
+      "Kadro eksiği için üretilen oyuncunun gücü: lig A takım ortalaması + bu değer (MY)",
+  },
   // Halit kararı (2026-12-01): seçilen grup ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1.
   "training.focusMultiplier": {
     schema: z.number().min(1).max(2),

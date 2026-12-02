@@ -5,6 +5,7 @@ export { computeCurrentAbility, weightedAttributeAverage, POSITION_WEIGHTS } fro
 export { FORMATION_SLOTS, slotLine, type FormationSlot } from "./formations";
 export {
   generatePlayer,
+  playerOfAbility,
   generateSquad,
   generateBalancedSquads,
   startingElevenStrength,
@@ -38,3 +39,14 @@ export {
   type PlayingTime,
 } from "./development";
 export { minutesPlayed } from "./ratings";
+export {
+  DEFAULT_AGING_RULES,
+  agePlayer,
+  agingAge,
+  agingBand,
+  retirementChance,
+  seasonAging,
+  type AgingPlayer,
+  type AgingResult,
+  type AgingRules,
+} from "./aging";

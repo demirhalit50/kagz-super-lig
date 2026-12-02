@@ -12,6 +12,7 @@ import { matchdayDates } from "../domain/matchdays";
 import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { ensureSquads, seasonEndInTx } from "./season-end";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -156,6 +157,9 @@ export async function startSeason(
       }
     }
     const season = (previous ?? 0) + 1;
+    // Önceki sezon kapanmamışsa (maç günü işi henüz çalışmadıysa) önce o kapanır: emeklilik,
+    // yaşlanma ve yaş yeni sezondan önce işlenmiş olmalı.
+    if (previous !== null) await seasonEndInTx(tx, previous, new Date());
 
     // --- Kulüpler: eksikler bot ---
     const existing = await tx
@@ -189,6 +193,9 @@ export async function startSeason(
         botsCreated.push(identity.name);
       }
     }
+
+    // --- Kadro güvenlik ağı: A takımı eksik kalan kulüp tamamlanır (PAF, sonra üretim) ---
+    const squadFill = await ensureSquads(tx, season);
 
     // --- Kura ve fikstür ---
     const clubIds = (await tx.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
@@ -245,6 +252,7 @@ export async function startSeason(
         firstMatchAt: dates[0]?.toISOString() ?? null,
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
+        ...(squadFill.length ? { squadFill } : {}),
         drawSeed: seed,
         previousSeasonDigest: previousDigest,
       },

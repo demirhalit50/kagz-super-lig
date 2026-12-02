@@ -20,6 +20,7 @@ import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
 import { runDueDevelopment } from "../league/development";
+import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
 
 export interface MatchdayOptions {
@@ -44,10 +45,16 @@ export interface MatchdaySummary {
   played: { fixtureId: string; score: string }[];
   /** Haftalık gelişimi hesaplanan haftalar (bütün maçları biten turlar). */
   developed: number[];
+  /** Bu çalışmada kapanan sezon (yaşlanma ve emeklilik işlendi); yoksa null. */
+  seasonEnded: number | null;
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
-  failed: { fixtureId: string; step: "lock" | "play" | "finish" | "develop"; error: string }[];
+  failed: {
+    fixtureId: string;
+    step: "lock" | "play" | "finish" | "develop" | "seasonEnd";
+    error: string;
+  }[];
 }
 
 const EVENT_BATCH = 500;
@@ -308,6 +315,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  *    yayında `live` olur ve sonuç gizli kalır.
  * 3. **Yayın sonu:** ortak saati maçın sonuna varan canlı maçlar kesinleşir (`played`).
  * 4. **Haftalık gelişim:** bütün maçları biten haftanın oyuncu gelişimi hesaplanır.
+ * 5. **Sezon sonu:** sezonun bütün maçları bitince emeklilik ve yaşlanma işlenir (bir kez).
  *
  * Her maç kendi transaction'ında işlenir; `FOR UPDATE SKIP LOCKED` ile aynı maç iki kez işlenmez.
  * Bir maçtaki hata diğerlerini durdurmaz: maç `failed` listesine girer ve sonraki çalışmada
@@ -320,6 +328,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     started: [],
     played: [],
     developed: [],
+    seasonEnded: null,
     skipped: 0,
     failed: [],
   };
@@ -478,6 +487,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.developed = await runDueDevelopment(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "develop", error: message(err) });
+  }
+
+  // --- 5. Sezon sonu ---
+  // Sezonun son maçı da bittiyse sezon kapanır: emeklilik, yaşlanma, yaş (GAME_DESIGN › Sezon döngüsü).
+  try {
+    summary.seasonEnded = await runDueSeasonEnd(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "seasonEnd", error: message(err) });
   }
 
   return summary;

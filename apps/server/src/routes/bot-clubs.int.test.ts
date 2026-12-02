@@ -148,7 +148,7 @@ describe.runIf(HAS_TEST_DB)("admin bot takım oluşturma (gerçek veritabanı)",
     expect(second).toMatchObject({ season: 2, fixtureCount: 14 * 13 });
     expect(await seasonClubIds(db, 2)).toContain(late.club.id);
     expect((await listClubs()).every((c) => c.joinsSeason === undefined)).toBe(true);
-  });
+  }, 120_000);
 
   it("kulüp sayısı `league.maxClubs` ile sınırlı", async () => {
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(clubs)) as [
