@@ -8,8 +8,8 @@ import { registerRoute } from "../http/route";
 export function newsRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
    * Lig haber akışı (lig üyelerine açık): en yeniden eskiye, imleçli sayfalama. `cursor` bir önceki
-   * sayfanın son haberidir; `clubId` ("Kulübüm") ve `kind` ile süzülür. Şimdilik yalnızca sistem
-   * haberleri vardır (büyük anlar); yapay zeka spikerin yazdıkları Faz 6'da aynı tabloya düşer.
+   * sayfanın son haberidir; `clubId` ("Kulübüm") ve `kind` ile süzülür. Sistem haberleri (büyük
+   * anlar) ve yapay zeka spikerin yazdıkları (`source: "ai"`, bkz. `ai/news.ts`) aynı tablodadır.
    */
   registerRoute(app, contract.listNews, async ({ query }) => {
     const rows = await db

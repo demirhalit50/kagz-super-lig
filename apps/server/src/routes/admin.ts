@@ -1,15 +1,17 @@
 import { contract } from "@kagz/shared";
-import { eq, max, sql } from "drizzle-orm";
+import { and, eq, max, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import {
+  aiNews,
   clubs,
   fixtures,
   matchEvents,
   matchInputs,
   matches,
+  news,
   seasons,
   settings,
 } from "../db/schema";
@@ -235,8 +237,15 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
         .where(eq(matches.fixtureId, fixture.id));
 
       await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixture.id));
-      // Spikerin anlatımı maç kaydıyla birlikte silinir (yabancı anahtar).
+      // Spikerin anlatımı maç kaydıyla birlikte silinir (yabancı anahtar); eski maçın raporu da
+      // (yeni maç oynanınca yeniden yazılır).
       await tx.delete(matches).where(eq(matches.fixtureId, fixture.id));
+      await tx
+        .delete(news)
+        .where(
+          and(eq(news.fixtureId, fixture.id), eq(news.source, "ai"), eq(news.kind, "matchReport")),
+        );
+      await tx.delete(aiNews).where(eq(aiNews.key, `matchReport:${fixture.id}`));
       await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
       const seed = generateMatchSeed();
       const [updated] = await tx

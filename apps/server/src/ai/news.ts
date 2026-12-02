@@ -1,0 +1,386 @@
+import { computeStandings, type NewsKind, type Position } from "@kagz/shared";
+import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import {
+  aiNews,
+  auctionLots,
+  auctions,
+  bids,
+  clubs,
+  fixtures,
+  matches,
+  news,
+  players,
+} from "../db/schema";
+import { seasonClubIds, seasonLotOrder } from "../league/service";
+import { getSetting } from "../settings/service";
+import { storyMatch } from "./commentary";
+import { blockedReason, commentatorSettings, generate } from "./commentator";
+import {
+  headlinePrompt,
+  matchReportPrompt,
+  parseNews,
+  rumorPrompt,
+  type NewsPrompt,
+  type RoundFacts,
+  type RumorLot,
+} from "./news-prompts";
+import type { AiClients } from "./provider";
+
+/**
+ * Spikerin haberleri (GAME_DESIGN › Yapay zeka spiker): maç raporu (her kesinleşen maç), haftanın
+ * manşeti (haftanın bütün maçları bitince) ve transfer dedikodusu (hafta bitince açık artırma
+ * sürüyorsa). Haberler `news` tablosuna `source: "ai"` olarak düşer; akış (`listNews`) aynıdır.
+ *
+ * Anlatım gibi arka planda, maç günü işinden bağımsız yazılır; aynı haber iki kez yazılmasın diye
+ * `ai_news`'te iş kaydı tutulur. Spiker kapalıyken, sınır doluyken ya da `maxAgeHours`'tan eski
+ * maç ve haftalar için sonradan yazılmaz.
+ */
+
+const STALE_WORKING_MS = 15 * 60_000;
+/** Dedikoduda anlatılan en çok oyuncu (en çok teklif alanlar). */
+const RUMOR_LOTS = 5;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface Draft {
+  kind: NewsKind;
+  tier: "routine" | "featured";
+  prompt: NewsPrompt;
+  fixtureId: string | null;
+  clubIds: string[];
+  playerIds: string[];
+}
+
+interface Task {
+  key: string;
+  /** Haberin istemi ve bağlantıları; artık yazılamıyorsa (kayıt silindi) null. */
+  draft: () => Promise<Draft | null>;
+}
+
+export interface NewsRunSummary {
+  /** Yazılan haberlerin iş anahtarları (ör. `matchReport:<maç>`). */
+  written: string[];
+  failed: { key: string; error: string }[];
+  stopped: string | null;
+}
+
+type Persona = { name: string; style: string };
+
+async function reportDraft(db: Db, persona: Persona, fixtureId: string): Promise<Draft | null> {
+  const match = await storyMatch(db, fixtureId);
+  const [fixture] = await db
+    .select({ home: fixtures.homeClubId, away: fixtures.awayClubId })
+    .from(fixtures)
+    .where(eq(fixtures.id, fixtureId));
+  if (!match || !fixture) return null;
+  const scorers = match.events.filter((e) => e.type === "goal").map((e) => e.playerId);
+  const playerIds = [...new Set([...scorers, match.playerOfTheMatchId])].filter(
+    (id): id is string => typeof id === "string" && UUID.test(id),
+  );
+  return {
+    kind: "matchReport",
+    tier: "routine",
+    prompt: matchReportPrompt(persona, match),
+    fixtureId,
+    clubIds: [fixture.home, fixture.away],
+    playerIds,
+  };
+}
+
+async function headlineDraft(
+  db: Db,
+  persona: Persona,
+  season: number,
+  round: number,
+): Promise<Draft | null> {
+  const rows = await db
+    .select({
+      fixture: fixtures,
+      homeScore: matches.homeScore,
+      awayScore: matches.awayScore,
+      lineups: matches.lineups,
+      playerOfTheMatchId: matches.playerOfTheMatchId,
+    })
+    .from(fixtures)
+    .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(and(eq(fixtures.season, season), lte(fixtures.round, round)));
+  const clubIds = await seasonClubIds(db, season);
+  const names = new Map(
+    (await db.select({ id: clubs.id, name: clubs.name }).from(clubs)).map((c) => [c.id, c.name]),
+  );
+  const club = (id: string) => names.get(id) ?? "?";
+  const thisRound = rows.filter((r) => r.fixture.round === round);
+  if (thisRound.some((r) => r.fixture.status !== "played" || r.homeScore === null)) return null;
+
+  const standings = computeStandings(
+    await seasonLotOrder(db, season, clubIds),
+    rows.map((r) => ({
+      homeClubId: r.fixture.homeClubId,
+      awayClubId: r.fixture.awayClubId,
+      round: r.fixture.round,
+      scheduledAt: r.fixture.scheduledAt.toISOString(),
+      status: r.fixture.status,
+      score:
+        r.homeScore === null || r.awayScore === null
+          ? null
+          : { home: r.homeScore, away: r.awayScore },
+    })),
+  );
+  const potm = (r: (typeof thisRound)[number]) => {
+    if (!r.playerOfTheMatchId || !r.lineups) return null;
+    const all = [
+      ...r.lineups.home,
+      ...r.lineups.away,
+      ...(r.lineups.bench?.home ?? []),
+      ...(r.lineups.bench?.away ?? []),
+    ];
+    return all.find((p) => p.playerId === r.playerOfTheMatchId)?.name ?? null;
+  };
+  const facts: RoundFacts = {
+    season,
+    round,
+    results: thisRound
+      .sort((a, b) => a.fixture.scheduledAt.getTime() - b.fixture.scheduledAt.getTime())
+      .map((r) => ({
+        home: club(r.fixture.homeClubId),
+        away: club(r.fixture.awayClubId),
+        score: { home: r.homeScore!, away: r.awayScore! },
+        playerOfTheMatch: potm(r),
+      })),
+    table: standings.map((s) => ({
+      club: club(s.clubId),
+      played: s.played,
+      points: s.points,
+      goalDifference: s.goalDifference,
+    })),
+  };
+  return {
+    kind: "headline",
+    tier: "featured",
+    prompt: headlinePrompt(persona, facts),
+    fixtureId: null,
+    clubIds: [...new Set(thisRound.flatMap((r) => [r.fixture.homeClubId, r.fixture.awayClubId]))],
+    playerIds: [],
+  };
+}
+
+/** Açık artırmada en çok teklif alan oyuncular (yalnızca herkese açık bilgi). */
+async function rumorLots(
+  db: Db,
+  now: Date,
+): Promise<(RumorLot & { playerId: string; sellerId: string | null })[]> {
+  const [auction] = await db
+    .select({ id: auctions.id })
+    .from(auctions)
+    .where(eq(auctions.status, "open"))
+    .orderBy(desc(auctions.startsAt))
+    .limit(1);
+  if (!auction) return [];
+  const bidCount = sql<number>`count(${bids.id})::int`;
+  const highest = sql<number | null>`max(${bids.amount})::float8`;
+  const rows = await db
+    .select({
+      playerId: players.id,
+      firstName: players.firstName,
+      lastName: players.lastName,
+      position: players.position,
+      age: players.age,
+      sellerId: auctionLots.sellerClubId,
+      seller: clubs.name,
+      basePrice: auctionLots.basePrice,
+      bidCount,
+      highestBid: highest,
+    })
+    .from(auctionLots)
+    .innerJoin(players, eq(players.id, auctionLots.playerId))
+    .leftJoin(clubs, eq(clubs.id, auctionLots.sellerClubId))
+    .leftJoin(bids, eq(bids.lotId, auctionLots.id))
+    .where(
+      and(
+        eq(auctionLots.auctionId, auction.id),
+        eq(auctionLots.status, "open"),
+        gt(auctionLots.endsAt, now),
+      ),
+    )
+    .groupBy(auctionLots.id, players.id, clubs.id)
+    .orderBy(desc(bidCount), sql`${highest} desc nulls last`, desc(auctionLots.basePrice))
+    .limit(RUMOR_LOTS);
+  return rows.map((r) => ({
+    playerId: r.playerId,
+    sellerId: r.sellerId,
+    player: `${r.firstName} ${r.lastName}`,
+    position: r.position as Position,
+    age: r.age,
+    seller: r.seller,
+    basePrice: r.basePrice,
+    highestBid: r.highestBid,
+    bidCount: r.bidCount,
+  }));
+}
+
+async function claim(db: Db, key: string, attempts: number, now: Date): Promise<boolean> {
+  const stale = new Date(now.getTime() - STALE_WORKING_MS);
+  const rows = await db.execute<{ key: string }>(sql`
+    insert into ai_news (key, status, attempts, updated_at)
+    values (${key}, 'working', 0, ${now.toISOString()}::timestamptz)
+    on conflict (key) do update set status = 'working', updated_at = excluded.updated_at
+    where (ai_news.status = 'failed' and ai_news.attempts < ${attempts})
+       or (ai_news.status = 'working' and ai_news.updated_at < ${stale.toISOString()}::timestamptz)
+    returning key`);
+  return rows.length > 0;
+}
+
+/** Yazılması gereken haberler, sırayla: maç raporları, haftanın manşetleri, dedikodular. */
+async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]> {
+  const gen = await getSetting(db, "commentator.generation");
+  const since = new Date(now.getTime() - gen.maxAgeHours * 3_600_000);
+  const tasks: Task[] = [];
+
+  const played = await db
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(
+      and(
+        eq(fixtures.status, "played"),
+        sql`${matches.playedAt} >= ${since.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
+  for (const { id } of played) {
+    tasks.push({ key: `matchReport:${id}`, draft: () => reportDraft(db, persona, id) });
+  }
+
+  // Bütün maçları biten ve son maçı yakın zamanda oynanan haftalar.
+  const rounds = await db.execute<{ season: number; round: number }>(sql`
+    select f.season, f.round
+    from fixtures f left join matches m on m.fixture_id = f.id
+    group by f.season, f.round
+    having bool_and(f.status = 'played') and max(m.played_at) >= ${since.toISOString()}::timestamptz
+    order by f.season, f.round`);
+  for (const { season, round } of rounds) {
+    tasks.push({
+      key: `headline:${season}:${round}`,
+      draft: () => headlineDraft(db, persona, season, round),
+    });
+  }
+  if (rounds.length > 0) {
+    const lots = await rumorLots(db, now);
+    if (lots.length > 0) {
+      for (const { season, round } of rounds) {
+        tasks.push({
+          key: `transferRumor:${season}:${round}`,
+          draft: async () => ({
+            kind: "transferRumor",
+            tier: "routine",
+            prompt: rumorPrompt(persona, lots),
+            fixtureId: null,
+            clubIds: [...new Set(lots.flatMap((l) => (l.sellerId ? [l.sellerId] : [])))],
+            playerIds: lots.map((l) => l.playerId),
+          }),
+        });
+      }
+    }
+  }
+
+  // Yazılmış, deneme hakkı bitmiş ya da şu an yazılmakta olanlar çıkarılır.
+  if (tasks.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(aiNews)
+    .where(
+      inArray(
+        aiNews.key,
+        tasks.map((t) => t.key),
+      ),
+    );
+  const stale = now.getTime() - STALE_WORKING_MS;
+  const done = new Set(
+    rows
+      .filter(
+        (r) =>
+          r.status === "ready" ||
+          (r.status === "failed" && r.attempts >= gen.attempts) ||
+          (r.status === "working" && r.updatedAt.getTime() >= stale),
+      )
+      .map((r) => r.key),
+  );
+  return tasks.filter((t) => !done.has(t.key)).slice(0, gen.perRun);
+}
+
+/** Yazılması gereken haberleri yazar (arka plan işi; bkz. `runMatchCommentaries`). */
+export async function runNews(db: Db, clients: AiClients, now: Date): Promise<NewsRunSummary> {
+  const summary: NewsRunSummary = { written: [], failed: [], stopped: null };
+  const blocked = await blockedReason(db, clients, "news", now);
+  if (blocked) return { ...summary, stopped: blocked.message };
+
+  const { attempts } = await getSetting(db, "commentator.generation");
+  const { persona } = await commentatorSettings(db);
+  for (const task of await pendingTasks(db, persona, now)) {
+    if (!(await claim(db, task.key, attempts, now))) continue;
+    const draft = await task.draft();
+    if (!draft) {
+      // Kaynağı kalmadı (maç yeniden oynatılıyor): iş kaydı silinir, gerekirse sonra yazılır.
+      await db.delete(aiNews).where(eq(aiNews.key, task.key));
+      continue;
+    }
+    const out = await generate(db, clients, {
+      feature: "news",
+      tier: draft.tier,
+      system: draft.prompt.system,
+      prompt: draft.prompt.prompt,
+      maxOutputTokens: draft.prompt.maxOutputTokens,
+      temperature: 0.9,
+      json: true,
+      subject: task.key,
+      now,
+    });
+    const parsed = out.ok ? parseNews(out.text) : null;
+    if (parsed) {
+      await db.transaction(async (tx) => {
+        const [item] = await tx
+          .insert(news)
+          .values({
+            kind: draft.kind,
+            title: parsed.title,
+            body: parsed.body,
+            author: persona.name,
+            source: "ai",
+            fixtureId: draft.fixtureId,
+            clubIds: draft.clubIds,
+            playerIds: draft.playerIds,
+            createdAt: now,
+          })
+          .returning({ id: news.id });
+        await tx
+          .update(aiNews)
+          .set({
+            status: "ready",
+            newsId: item!.id,
+            attempts: sql`${aiNews.attempts} + 1`,
+            error: null,
+            updatedAt: now,
+          })
+          .where(eq(aiNews.key, task.key));
+      });
+      summary.written.push(task.key);
+      continue;
+    }
+    if (!out.ok && out.reason !== "provider_error") {
+      // Çalışma sırasında sınır doldu ya da spiker kapatıldı: deneme sayılmaz.
+      await db
+        .update(aiNews)
+        .set({ status: "failed", error: out.message, updatedAt: now })
+        .where(eq(aiNews.key, task.key));
+      summary.stopped = out.message;
+      break;
+    }
+    const error = out.ok ? "Yanıttan haber çıkmadı" : out.message;
+    await db
+      .update(aiNews)
+      .set({ status: "failed", error, attempts: sql`${aiNews.attempts} + 1`, updatedAt: now })
+      .where(eq(aiNews.key, task.key));
+    summary.failed.push({ key: task.key, error });
+  }
+  return summary;
+}

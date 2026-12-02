@@ -749,6 +749,21 @@ export const news = pgTable(
 );
 
 /**
+ * Yapay zeka spikerin yazdığı haberlerin iş kaydı: hangi haberin yazıldığı (aynı haber iki kez
+ * yazılmasın) ve deneme durumu. Anahtar: `matchReport:<maç>`, `headline:<sezon>:<hafta>`,
+ * `transferRumor:<sezon>:<hafta>`. Durumlar `match_commentaries` ile aynı.
+ */
+export const aiNews = pgTable("ai_news", {
+  key: text("key").primaryKey(),
+  status: text("status").$type<"working" | "ready" | "failed">().notNull(),
+  newsId: uuid("news_id").references(() => news.id, { onDelete: "set null" }),
+  attempts: integer("attempts").notNull().default(0),
+  error: text("error"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Büyük anlar (GAME_DESIGN › Büyük anlar): tutan her an bir satırdır. GİZLİ: artış miktarı ve
  * potansiyel yalnızca sunucuda kalır; herkese açık olan haberdir (`news`).
  */
