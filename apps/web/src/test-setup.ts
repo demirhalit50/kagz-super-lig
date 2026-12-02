@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
 import { beforeEach, vi } from "vitest";
 
 /**
@@ -26,3 +27,9 @@ function testStorage(): Storage {
 beforeEach(() => {
   vi.stubGlobal("localStorage", testStorage());
 });
+
+/**
+ * CI'da `pnpm -r test` web testlerini sunucunun veritabanı testleriyle aynı anda koşturuyor ve
+ * makine yavaş: `findBy*` / `waitFor` varsayılan 1 sn beklemesi orada ara sıra yetmiyordu.
+ */
+configure({ asyncUtilTimeout: 5000 });

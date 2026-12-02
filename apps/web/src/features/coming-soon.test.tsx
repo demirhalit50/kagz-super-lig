@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,42 +42,41 @@ function renderAt(path: string) {
   );
 }
 
-// Örnek: ödül töreni ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
-describe.runIf(!FEATURES.awards.ready && !FEATURES.liveBetting.ready)(
-  "gerçek modda hazır olmayan özellik",
-  () => {
-    it("sayfa yerine Yakında kartı", async () => {
-      await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
-      renderAt("/awards");
-      expect(await screen.findByRole("heading", { name: "Ödül töreni" })).toBeInTheDocument();
-      expect(screen.getByText("Ödül töreni: yakında")).toBeInTheDocument();
-    });
+// Örnek: canlı iddia (sunucusu henüz birleşmedi). Hazır olunca başka bir örnek seçilmeli; hazır
+// olmayan özellik kalmazsa bu blok atlanır.
+describe.runIf(!FEATURES.liveBetting.ready)("gerçek modda hazır olmayan özellik", () => {
+  it("hazır sayfada hazır olmayan bölüm Yakında", async () => {
+    await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+    renderAt("/betting");
+    expect(await screen.findByRole("heading", { name: "İddia" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "Canlı" }));
+    expect(await screen.findByText("Yakında")).toBeInTheDocument();
+  });
 
-    it("menüde hazır özellikte Yakında rozeti yok", async () => {
-      await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
-      renderAt("/");
-      const menu = await screen.findByRole("navigation", { name: "Ana menü" });
-      const link = within(menu).getByRole("link", { name: /Kara market/ });
-      expect(link).not.toHaveTextContent("Yakında");
-    });
+  it("menüde hazır özellikte Yakında rozeti yok", async () => {
+    await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
+    renderAt("/");
+    const menu = await screen.findByRole("navigation", { name: "Ana menü" });
+    const link = within(menu).getByRole("link", { name: /Kara market/ });
+    expect(link).not.toHaveTextContent("Yakında");
+  });
 
-    it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
-      await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
-      for (const [path, heading] of [
-        ["/fixtures", "Fikstür"],
-        ["/tactic", "Taktik"],
-      ] as const) {
-        renderAt(path);
-        expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
-        cleanup();
-      }
-      renderAt("/");
-      expect(await screen.findAllByRole("heading")).not.toHaveLength(0);
-      expect(screen.queryByText(/Veri yüklenemedi/)).not.toBeInTheDocument();
-    });
+  it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
+    await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+    for (const [path, heading] of [
+      ["/fixtures", "Fikstür"],
+      ["/tactic", "Taktik"],
+    ] as const) {
+      renderAt(path);
+      expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+      cleanup();
+    }
+    renderAt("/");
+    expect(await screen.findAllByRole("heading")).not.toHaveLength(0);
+    expect(screen.queryByText(/Veri yüklenemedi/)).not.toBeInTheDocument();
+  });
 
-    it("hazır olmayan uca istek gitmez, Yakında hatası döner", async () => {
-      await expect(api.getLiveBoard()).rejects.toMatchObject({ status: 404, code: "coming_soon" });
-    });
-  },
-);
+  it("hazır olmayan uca istek gitmez, Yakında hatası döner", async () => {
+    await expect(api.getLiveBoard()).rejects.toMatchObject({ status: 404, code: "coming_soon" });
+  });
+});
