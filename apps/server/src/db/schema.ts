@@ -4,6 +4,7 @@ import type {
   Attributes,
   Auction,
   CoachAttributes,
+  CrestTemplate,
   FinanceKind,
   InviteRole,
   KitPattern,
@@ -25,6 +26,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -41,6 +43,8 @@ import {
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const id = () => uuid("id").primaryKey().defaultRandom();
+/** Ham bayt sütunu (postgres.js `Buffer` döner). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const userRole = pgEnum("user_role", ["player", "admin", "guest"]);
 export const inviteKind = pgEnum("invite_kind", ["new", "reset"]);
@@ -145,12 +149,36 @@ export const clubs = pgTable("clubs", {
   stadiumName: text("stadium_name").notNull(),
   /** Forma tipi (GAME_DESIGN › Kulüp kurma); null ise düz. */
   kitPattern: text("kit_pattern").$type<KitPattern>(),
+  /**
+   * Kulüp arması (GAME_DESIGN › Kulüp arması): şablon ya da yüklenen görsel (baytları
+   * `club_crest_images`'te; `version` her yüklemede artar ve adresin önbelleğini yeniler). Null ise
+   * kısaltmalı rozet.
+   */
+  crest: jsonb("crest").$type<CrestTemplate | { kind: "image"; version: number }>(),
+  /**
+   * Yüklenen görsellerin sayacı: kulüp başına hiç azalmaz (admin kaldırsa da), böylece yeni
+   * yüklenen görsel, önbelleğe alınmış eski bir görselin adresini asla yeniden kullanmaz.
+   */
+  crestVersion: integer("crest_version").notNull().default(0),
+  /** Sezonluk değiştirme hakkının harcandığı son sezon. */
+  crestChangedSeason: integer("crest_changed_season"),
+  /** Sıradaki seçim hakkı harcamaz: ilk seçim ve admin kaldırdıktan sonraki seçim. */
+  crestFreeNext: boolean("crest_free_next").notNull().default(true),
   /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
   budget: bigint("budget", { mode: "number" }).notNull().default(0),
   /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
   trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
   trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
   createdAt: createdAt(),
+});
+
+/** Yüklenen arma görseli (512×512 PNG, en fazla 300 KB). */
+export const clubCrestImages = pgTable("club_crest_images", {
+  clubId: uuid("club_id")
+    .primaryKey()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  png: bytea("png").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const players = pgTable(

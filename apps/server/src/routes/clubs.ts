@@ -7,6 +7,7 @@ import type { Db } from "../db/client";
 import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "../db/schema";
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { entryCondition, recoveryRules } from "../domain/condition";
+import { toCrest, type StoredCrest } from "../domain/crest";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal, rowToPublic } from "../domain/players";
@@ -30,16 +31,26 @@ export const clubColumns = {
   secondaryColor: clubs.secondaryColor,
   stadiumName: clubs.stadiumName,
   kitPattern: clubs.kitPattern,
+  crest: clubs.crest,
 };
 
-type ClubRow = Omit<Club, "kitPattern" | "joinsSeason"> & { kitPattern: Club["kitPattern"] | null };
+type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest"> & {
+  kitPattern: Club["kitPattern"] | null;
+  /** Saklanan arma; yeni kurulan kulüpte yoktur. */
+  crest?: StoredCrest | null;
+};
 
-/** Satır → shared `Club`: forma tipi yoksa (düz) ve katılım sezonu yoksa alan hiç gönderilmez. */
+/**
+ * Satır → shared `Club`: forma tipi yoksa (düz), arma yoksa (kısaltmalı rozet) ve katılım sezonu
+ * yoksa alan hiç gönderilmez.
+ */
 export function toClub(row: ClubRow, joinsSeason?: number): Club {
-  const { kitPattern, ...club } = row;
+  const { kitPattern, crest: stored, ...club } = row;
+  const crest = toCrest(club.id, stored ?? null);
   return {
     ...club,
     ...(kitPattern ? { kitPattern } : {}),
+    ...(crest ? { crest } : {}),
     ...(joinsSeason === undefined ? {} : { joinsSeason }),
   };
 }

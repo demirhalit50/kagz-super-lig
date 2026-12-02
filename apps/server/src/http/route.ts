@@ -26,6 +26,10 @@ export function registerRoute<E extends Endpoint>(
   app: FastifyInstance,
   endpoint: E,
   handler: (ctx: RouteContext<E>) => Promise<z.input<E["response"]>>,
+  options: {
+    /** Gövde şemaya uymadığında dönecek hata (sözleşme özel bir kod istiyorsa); yoksa 400 `bad_request`. */
+    badBody?: (details: unknown) => HttpError;
+  } = {},
 ) {
   app.route({
     method: endpoint.method,
@@ -54,7 +58,12 @@ export function registerRoute<E extends Endpoint>(
       };
       const params = parse(endpoint.params, req.params, "yol parametresi");
       const query = parse(endpoint.query, req.query, "sorgu");
-      const body = parse(endpoint.body, req.body, "gövde");
+      const parsedBody = endpoint.body.safeParse(req.body ?? {});
+      if (!parsedBody.success) {
+        const details = parsedBody.error.flatten();
+        throw options.badBody?.(details) ?? badRequest("Geçersiz gövde", details);
+      }
+      const body = parsedBody.data as z.output<E["body"]>;
 
       const result = await handler({ params, query, body, user, req, reply });
       const out = endpoint.response.safeParse(result);
