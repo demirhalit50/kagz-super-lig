@@ -5,6 +5,20 @@ export const FORMATIONS = ["4-4-2", "4-3-3", "4-2-3-1", "3-5-2", "5-3-2"] as con
 export const FormationSchema = z.enum(FORMATIONS);
 export type Formation = z.infer<typeof FormationSchema>;
 
+/**
+ * Paket 2'nin yeni formasyonları (GAME_DESIGN › Paket 2 ayrıntıları). Motor desteklemeden
+ * `FORMATIONS`'a girmez (yerleri `UPCOMING_FORMATION_LAYOUTS`); motor hazır olunca taşınır.
+ */
+export const UPCOMING_FORMATIONS = [
+  "4-1-4-1",
+  "4-4-1-1",
+  "3-4-3",
+  "5-4-1",
+  "4-3-1-2",
+  "4-2-2-2",
+] as const;
+export type UpcomingFormation = (typeof UPCOMING_FORMATIONS)[number];
+
 /** Her mevki için 2–3 rol (GAME_DESIGN: Taktik ve maç motoru). */
 export const ROLES = [
   "goalkeeper",
@@ -90,6 +104,36 @@ export const TacticOptionsSchema = z
   .strict();
 export type TacticOptions = z.infer<typeof TacticOptionsSchema>;
 
+/**
+ * Ek taktik seçenekleri, paket 2: duran top talimatları (GAME_DESIGN › Paket 2 ayrıntıları).
+ * `TacticOptions`'tan ayrı tutulur: motor bunları henüz kullanmaz; desteklediğinde
+ * `TacticOptions`'a katılabilir. Varsayılan talimat yok demektir.
+ */
+export const CORNER_ROUTINES = ["mixed", "nearPost", "farPost", "short", "edgeOfBox"] as const;
+export const CORNER_DEFENSES = ["mixed", "zone", "man"] as const;
+export const FREE_KICKS = ["mixed", "shoot", "cross"] as const;
+
+export const SetPieceOptionsSchema = z
+  .object({
+    /** Korner: karışık / yakın direk / uzak direk / kısa / ceza yayı. */
+    corners: z.enum(CORNER_ROUTINES),
+    /** Korner savunması: karışık / alan / adam. */
+    cornerDefense: z.enum(CORNER_DEFENSES),
+    /** Kornerde ileride adam bırak. */
+    leaveForward: z.boolean(),
+    /** Serbest vuruş: karışık / direkt şut / orta. */
+    freeKicks: z.enum(FREE_KICKS),
+  })
+  .strict();
+export type SetPieceOptions = z.infer<typeof SetPieceOptionsSchema>;
+
+export const DEFAULT_SET_PIECE_OPTIONS: SetPieceOptions = {
+  corners: "mixed",
+  cornerDefense: "mixed",
+  leaveForward: false,
+  freeKicks: "mixed",
+};
+
 export const DEFAULT_TACTIC_OPTIONS: TacticOptions = {
   transition: "balanced",
   marking: "zone",
@@ -116,6 +160,7 @@ export const TeamInstructionsSchema = z
     /** Pas stili: 1 kısa – 5 uzun */
     passingStyle: Scale,
     ...TacticOptionsSchema.partial().shape,
+    ...SetPieceOptionsSchema.partial().shape,
   })
   .strict();
 export type TeamInstructions = z.infer<typeof TeamInstructionsSchema>;
@@ -157,6 +202,70 @@ export type SubstitutionPlan = z.infer<typeof SubstitutionPlanSchema>;
 
 const ScenarioSubstitutions = z.array(SubstitutionPlanSchema).max(MAX_SUBSTITUTIONS);
 
+/**
+ * Senaryolar (GAME_DESIGN › Senaryo taktikleri ve Paket 2 ayrıntıları). Aynı anda birden çok
+ * uyarsa öncelik bu listenin tersi: 10 kişi kalınca > son 15 dakika > erken gol > geride / önde.
+ * Paket 2 senaryolarını (`downToTen`, `drawingLate`, `concededEarly`) motor henüz kullanmaz.
+ */
+export const SCENARIOS = [
+  "losing",
+  "winning",
+  "concededEarly",
+  "drawingLate",
+  "downToTen",
+] as const;
+export type Scenario = (typeof SCENARIOS)[number];
+
+/** Senaryo başına bir değer. Tip açıkça yazılır (çıkarım sözleşme tipini çok büyütüyor). */
+export type PerScenario<T> = { [K in Scenario]?: T };
+
+const perScenario = <T extends z.ZodTypeAny>(schema: T) =>
+  z
+    .object({
+      losing: schema.optional(),
+      winning: schema.optional(),
+      concededEarly: schema.optional(),
+      drawingLate: schema.optional(),
+      downToTen: schema.optional(),
+    })
+    .strict() as unknown as z.ZodType<
+    PerScenario<z.output<T>>,
+    z.ZodTypeDef,
+    PerScenario<z.input<T>>
+  >;
+
+/**
+ * Senaryoda formasyon değişikliği (paket 2): yeni formasyon ve aynı 11 oyuncunun yeni yuvaları.
+ * Senaryo değişikliğiyle giren oyuncu çıkanın yuvasına geçer.
+ */
+export const ScenarioShapeSchema = z
+  .object({
+    formation: FormationSchema,
+    lineup: z
+      .array(LineupSlotSchema)
+      .length(11)
+      .refine((l) => new Set(l.map((s) => s.slot)).size === 11, "Her yuva bir kez kullanılmalı")
+      .refine((l) => new Set(l.map((s) => s.playerId)).size === 11, "Bir oyuncu iki yuvada olamaz"),
+  })
+  .strict();
+export type ScenarioShape = z.infer<typeof ScenarioShapeSchema>;
+
+/**
+ * Duran top vurucuları ve kaptan (paket 2), ilk 11'den. Verilmeyen ya da sahada olmayan için
+ * motor seçer. Kaptanın oyuna etkisi yok (yalnızca kol bandı).
+ */
+export const SET_PIECE_TAKERS = ["penalty", "freeKick", "corner", "captain"] as const;
+export type SetPieceTaker = (typeof SET_PIECE_TAKERS)[number];
+export const SetPieceTakersSchema = z
+  .object({
+    penalty: IdSchema.optional(),
+    freeKick: IdSchema.optional(),
+    corner: IdSchema.optional(),
+    captain: IdSchema.optional(),
+  })
+  .strict();
+export type SetPieceTakers = z.infer<typeof SetPieceTakersSchema>;
+
 export const TacticSchema = z
   .object({
     formation: FormationSchema,
@@ -173,24 +282,16 @@ export const TacticSchema = z
      */
     tightMarking: IdSchema.optional(),
     /** Senaryo taktikleri (Faz 1'de motor kullanacak). */
-    scenarios: z
-      .object({
-        losing: TeamInstructionsSchema.partial().optional(),
-        winning: TeamInstructionsSchema.partial().optional(),
-      })
-      .strict()
-      .optional(),
+    scenarios: perScenario(TeamInstructionsSchema.partial()).optional(),
     /**
      * Senaryolara bağlı oyuncu değişiklikleri (GAME_DESIGN › Senaryo taktikleri). Senaryo
      * devredeyken (geride / önde) yapılır; çıkan ilk 11'den, giren yedeklerden olmalı.
      */
-    substitutions: z
-      .object({
-        losing: ScenarioSubstitutions.optional(),
-        winning: ScenarioSubstitutions.optional(),
-      })
-      .strict()
-      .optional(),
+    substitutions: perScenario(ScenarioSubstitutions).optional(),
+    /** Senaryoda formasyon değişikliği (paket 2); yalnızca açık senaryolar için anlamlı. */
+    scenarioShapes: perScenario(ScenarioShapeSchema).optional(),
+    /** Duran top vurucuları ve kaptan (paket 2). */
+    setPieceTakers: SetPieceTakersSchema.optional(),
   })
   .strict()
   .refine((t) => !t.bench.some((id) => t.lineup.some((s) => s.playerId === id)), {
@@ -198,11 +299,26 @@ export const TacticSchema = z
   })
   .refine(
     (t) =>
-      [...(t.substitutions?.losing ?? []), ...(t.substitutions?.winning ?? [])].every(
+      SCENARIOS.flatMap((k) => t.substitutions?.[k] ?? []).every(
         (sub) =>
           t.lineup.some((s) => s.playerId === sub.outPlayerId) && t.bench.includes(sub.inPlayerId),
       ),
     { message: "Senaryo değişikliğinde çıkan ilk 11'den, giren yedeklerden olmalı" },
+  )
+  .refine(
+    (t) => {
+      const ids = new Set(t.lineup.map((s) => s.playerId));
+      return SCENARIOS.every((k) => {
+        const shape = t.scenarioShapes?.[k];
+        return !shape || shape.lineup.every((s) => ids.has(s.playerId));
+      });
+    },
+    { message: "Senaryo formasyonunda ilk 11'deki oyuncular olmalı" },
+  )
+  .refine(
+    (t) =>
+      Object.values(t.setPieceTakers ?? {}).every((id) => t.lineup.some((s) => s.playerId === id)),
+    { message: "Vurucular ve kaptan ilk 11'den seçilmeli" },
   );
 export type Tactic = z.infer<typeof TacticSchema>;
 

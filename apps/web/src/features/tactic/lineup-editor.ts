@@ -1,15 +1,21 @@
 import { isAvailable } from "@/features/squad/Availability";
 import {
   DEFAULT_INSTRUCTIONS,
+  DEFAULT_SET_PIECE_OPTIONS,
   DEFAULT_TACTIC_OPTIONS,
   MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
+  SCENARIOS,
   TacticSchema,
   type Formation,
   type PlayerPublic,
   type Position,
   type Role,
+  type Scenario,
+  type ScenarioShape,
+  type SetPieceOptions,
+  type SetPieceTaker,
   type SubstitutionPlan,
   type Tactic,
   type TacticOptions,
@@ -25,7 +31,15 @@ export interface LineupDraft {
   roles: Role[];
   bench: string[];
   /** Bu ekranda düzenlenmeyen alanlar olduğu gibi korunur. */
-  rest: Pick<Tactic, "instructions" | "scenarios" | "substitutions" | "tightMarking">;
+  rest: Pick<
+    Tactic,
+    | "instructions"
+    | "scenarios"
+    | "substitutions"
+    | "tightMarking"
+    | "scenarioShapes"
+    | "setPieceTakers"
+  >;
 }
 
 /** Bir oyuncunun bulunduğu yer: ilk 11 yuvası, yedek sırası ya da kadro dışı. */
@@ -133,6 +147,8 @@ export function initialDraft(players: PlayerPublic[], saved: Tactic | null | und
             scenarios: saved.scenarios,
             substitutions: saved.substitutions,
             tightMarking: saved.tightMarking,
+            scenarioShapes: saved.scenarioShapes,
+            setPieceTakers: saved.setPieceTakers,
           },
         } satisfies LineupDraft,
         fromSaved: true,
@@ -147,7 +163,7 @@ export function initialDraft(players: PlayerPublic[], saved: Tactic | null | und
 
 /**
  * Formasyonu değiştirir. İlk 11'deki oyuncular korunur: önce doğal mevkii yuvayla aynı olanlar
- * yerleşir, kalan yuvalara kalanlar sırayla girer. Roller yeni formasyonun varsayılanlarına döner.
+ * yerleşir, kalan yuvalara mevkiye en uygun oyuncu girer. Roller yeni formasyonun varsayılanlarına döner.
  */
 export function changeFormation(
   draft: LineupDraft,
@@ -155,17 +171,43 @@ export function changeFormation(
   players: PlayerPublic[],
 ): LineupDraft {
   if (formation === draft.formation) return draft;
+  const slots = place(draft.slots, formation, players);
+  return { ...draft, formation, slots, roles: defaultRoles(formation) };
+}
+
+/** Oyuncuları formasyona yerleştirir: önce doğal mevkiler, kalan yuvalara en uygun oyuncu. */
+function place(
+  ids: (string | null)[],
+  formation: Formation,
+  players: PlayerPublic[],
+): (string | null)[] {
   const byId = new Map(players.map((p) => [p.id, p]));
-  const pool = draft.slots.filter((id): id is string => id !== null);
-  const layout = FORMATION_LAYOUTS[formation];
-  const slots: (string | null)[] = layout.map((slot) => {
+  const pool = ids.filter((id): id is string => id !== null);
+  const slots: (string | null)[] = FORMATION_LAYOUTS[formation].map((slot) => {
     const i = pool.findIndex((id) => byId.get(id)?.position === slot.position);
     return i >= 0 ? pool.splice(i, 1)[0]! : null;
   });
-  for (let i = 0; i < slots.length; i++) {
-    if (slots[i] === null && pool.length) slots[i] = pool.shift()!;
+  // Kalan yuvalar: her adımda en uygun (yuva, oyuncu) eşleşmesi (aynı grup, ör. DM → CM, önce).
+  const layout = FORMATION_LAYOUTS[formation];
+  const cost = (id: string, i: number) => {
+    const p = byId.get(id);
+    return p ? penalty(p.position, layout[i]!.position) : 100;
+  };
+  while (pool.length && slots.includes(null)) {
+    let best: { i: number; id: string; c: number } | null = null;
+    slots.forEach((s, i) => {
+      if (s !== null) return;
+      for (const id of pool) {
+        const c = cost(id, i);
+        if (!best || c < best.c) best = { i, id, c };
+      }
+    });
+    const pick = best as { i: number; id: string; c: number } | null;
+    if (!pick) break;
+    slots[pick.i] = pick.id;
+    pool.splice(pool.indexOf(pick.id), 1);
   }
-  return { ...draft, formation, slots, roles: defaultRoles(formation) };
+  return slots;
 }
 
 /** Oyuncunun şu anki yeri. */
@@ -241,6 +283,8 @@ export function toTactic(draft: LineupDraft): { tactic: Tactic } | { error: stri
     ...(draft.rest.tightMarking ? { tightMarking: draft.rest.tightMarking } : {}),
     ...(draft.rest.scenarios ? { scenarios: draft.rest.scenarios } : {}),
     ...validSubstitutions(draft),
+    ...validShapes(draft),
+    ...validTakers(draft),
   });
   if (!parsed.success) return { error: "Taktik geçersiz. Aynı oyuncu iki yerde olamaz." };
   return { tactic: parsed.data };
@@ -254,9 +298,14 @@ export function sameAsSaved(draft: LineupDraft, saved: Tactic | null | undefined
 }
 
 /** 1–5 ölçekli talimatlar (ayrıntılı talimatlar `OptionKey`). */
-export type InstructionKey = Exclude<keyof TeamInstructions, keyof TacticOptions>;
+export type InstructionKey = Exclude<
+  keyof TeamInstructions,
+  keyof TacticOptions | keyof SetPieceOptions
+>;
 export type OptionKey = keyof TacticOptions;
-export type ScenarioKey = "losing" | "winning";
+/** Paket 2 duran top talimatları. */
+export type SetPieceKey = keyof SetPieceOptions;
+export type ScenarioKey = Scenario;
 
 /** Takım talimatlarından birini değiştirir (1–5). */
 export function setInstruction(
@@ -278,7 +327,7 @@ export function toggleScenario(draft: LineupDraft, which: ScenarioKey, on: boole
   const scenarios = { ...draft.rest.scenarios };
   if (on) scenarios[which] = { ...draft.rest.instructions, ...scenarios[which] };
   else delete scenarios[which];
-  const empty = !scenarios.losing && !scenarios.winning;
+  const empty = SCENARIOS.every((k) => !scenarios[k]);
   return { ...draft, rest: { ...draft.rest, scenarios: empty ? undefined : scenarios } };
 }
 
@@ -364,11 +413,11 @@ export function isValidSub(draft: LineupDraft, sub: SubstitutionPlan): boolean {
  */
 export function validSubstitutions(draft: LineupDraft): Pick<Tactic, "substitutions"> {
   const out: NonNullable<Tactic["substitutions"]> = {};
-  for (const k of ["losing", "winning"] as const) {
+  for (const k of SCENARIOS) {
     const list = (draft.rest.substitutions?.[k] ?? []).filter((x) => isValidSub(draft, x));
     if (list.length) out[k] = list.slice(0, MAX_SUBSTITUTIONS);
   }
-  return out.losing || out.winning ? { substitutions: out } : {};
+  return Object.keys(out).length ? { substitutions: out } : {};
 }
 
 export function setSubstitutions(
@@ -378,7 +427,7 @@ export function setSubstitutions(
 ): LineupDraft {
   const subs = { ...draft.rest.substitutions, [which]: list };
   if (list.length === 0) delete subs[which];
-  const empty = !subs.losing?.length && !subs.winning?.length;
+  const empty = SCENARIOS.every((k) => !subs[k]?.length);
   return { ...draft, rest: { ...draft.rest, substitutions: empty ? undefined : subs } };
 }
 
@@ -402,12 +451,180 @@ export function addSubstitution(draft: LineupDraft, which: ScenarioKey): LineupD
  * markaj ve senaryoda asıl taktikten farklı ayrıntılı talimatlar. Temel görünümde uyarı için.
  */
 export function advancedCount(draft: LineupDraft): number {
-  const keys = Object.keys(DEFAULT_TACTIC_OPTIONS) as OptionKey[];
-  const base = effectiveOptions(draft.rest.instructions);
-  let n = keys.filter((k) => base[k] !== DEFAULT_TACTIC_OPTIONS[k]).length;
+  const defaults: Record<string, unknown> = {
+    ...DEFAULT_TACTIC_OPTIONS,
+    ...DEFAULT_SET_PIECE_OPTIONS,
+  };
+  const keys = Object.keys(defaults) as (OptionKey | SetPieceKey)[];
+  const base: Record<string, unknown> = {
+    ...effectiveOptions(draft.rest.instructions),
+    ...effectiveSetPieces(draft.rest.instructions),
+  };
+  let n = keys.filter((k) => base[k] !== defaults[k]).length;
   if (draft.rest.tightMarking) n++;
-  for (const sc of Object.values(draft.rest.scenarios ?? {})) {
-    n += keys.filter((k) => sc?.[k] !== undefined && sc[k] !== base[k]).length;
+  for (const k of SCENARIOS) {
+    const sc = draft.rest.scenarios?.[k];
+    if (!sc) continue;
+    // Paket 2 senaryoları yalnızca Gelişmiş görünümde: açık olmaları da bir ayar.
+    if (!BASIC_SCENARIOS.includes(k)) n++;
+    n += keys.filter((key) => sc[key] !== undefined && sc[key] !== base[key]).length;
   }
+  n += Object.keys(draft.rest.scenarioShapes ?? {}).length;
+  n += Object.keys(draft.rest.setPieceTakers ?? {}).length;
   return n;
+}
+
+/** Temel görünümdeki senaryolar; diğerleri (paket 2) Gelişmiş'te. */
+export const BASIC_SCENARIOS: readonly Scenario[] = ["losing", "winning"];
+
+/** Geçerli duran top talimatları (yok olan alan varsayılan). */
+export function effectiveSetPieces(
+  ...layers: (Partial<TeamInstructions> | undefined)[]
+): SetPieceOptions {
+  const out = { ...DEFAULT_SET_PIECE_OPTIONS };
+  for (const l of layers) {
+    for (const k of Object.keys(DEFAULT_SET_PIECE_OPTIONS) as SetPieceKey[]) {
+      if (l?.[k] !== undefined) (out as Record<SetPieceKey, unknown>)[k] = l[k];
+    }
+  }
+  return out;
+}
+
+/** Duran top talimatı: asıl taktikte varsayılana dönen alan silinir, senaryoda hep yazılır. */
+export function setSetPiece<K extends SetPieceKey>(
+  draft: LineupDraft,
+  key: K,
+  value: SetPieceOptions[K],
+): LineupDraft {
+  const instructions: TeamInstructions = { ...draft.rest.instructions, [key]: value };
+  if (value === DEFAULT_SET_PIECE_OPTIONS[key]) delete instructions[key];
+  return { ...draft, rest: { ...draft.rest, instructions } };
+}
+
+export function setScenarioSetPiece<K extends SetPieceKey>(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  key: K,
+  value: SetPieceOptions[K],
+): LineupDraft {
+  const current = draft.rest.scenarios?.[which];
+  if (!current) return draft;
+  return {
+    ...draft,
+    rest: {
+      ...draft.rest,
+      scenarios: { ...draft.rest.scenarios, [which]: { ...current, [key]: value } },
+    },
+  };
+}
+
+/**
+ * Senaryo formasyonu (paket 2). Kayıtlı yerleşim artık bu ilk 11'e uymuyorsa (kadro değişti)
+ * aynı formasyonda kendiliğinden yeniden kurulur.
+ */
+export function scenarioShape(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  players: PlayerPublic[],
+): ScenarioShape | undefined {
+  const shape = draft.rest.scenarioShapes?.[which];
+  if (!shape) return undefined;
+  const starters = draft.slots.filter((id): id is string => !!id);
+  const fits =
+    starters.length === 11 &&
+    shape.lineup.length === 11 &&
+    shape.lineup.every((s) => starters.includes(s.playerId));
+  return fits ? shape : buildShape(draft, shape.formation, players);
+}
+
+function buildShape(
+  draft: LineupDraft,
+  formation: Formation,
+  players: PlayerPublic[],
+): ScenarioShape {
+  const roles = defaultRoles(formation);
+  return {
+    formation,
+    lineup: place(draft.slots, formation, players).flatMap((playerId, slot) =>
+      playerId ? [{ slot, playerId, role: roles[slot]! }] : [],
+    ),
+  };
+}
+
+/** Senaryoya formasyon verir (oyuncular mevkiye göre yerleşir) ya da kaldırır (`undefined`). */
+export function setScenarioFormation(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  formation: Formation | undefined,
+  players: PlayerPublic[],
+): LineupDraft {
+  const shapes = { ...draft.rest.scenarioShapes };
+  if (formation && formation !== draft.formation) {
+    shapes[which] = buildShape(draft, formation, players);
+  } else delete shapes[which];
+  const empty = Object.keys(shapes).length === 0;
+  return { ...draft, rest: { ...draft.rest, scenarioShapes: empty ? undefined : shapes } };
+}
+
+/** Senaryo formasyonunda iki yuvanın oyuncularını değiştirir (rol yuvada kalır). */
+export function swapScenarioSlots(
+  draft: LineupDraft,
+  which: ScenarioKey,
+  a: number,
+  b: number,
+  players: PlayerPublic[],
+): LineupDraft {
+  const shape = scenarioShape(draft, which, players);
+  if (!shape || a === b) return draft;
+  const at = (i: number) => shape.lineup.find((s) => s.slot === i)?.playerId;
+  const pa = at(a);
+  const pb = at(b);
+  if (!pa || !pb) return draft;
+  const lineup = shape.lineup.map((s) =>
+    s.slot === a ? { ...s, playerId: pb } : s.slot === b ? { ...s, playerId: pa } : s,
+  );
+  return {
+    ...draft,
+    rest: {
+      ...draft.rest,
+      scenarioShapes: { ...draft.rest.scenarioShapes, [which]: { ...shape, lineup } },
+    },
+  };
+}
+
+/**
+ * Kaydedilecek senaryo formasyonları: yalnızca açık senaryolar; kadro değiştiyse ilk 11'e göre
+ * yeniden kurulur (mevki bilgisi olmadan yuva sırasıyla).
+ */
+function validShapes(draft: LineupDraft): Pick<Tactic, "scenarioShapes"> {
+  if (draft.slots.some((id) => id === null)) return {};
+  const out: NonNullable<Tactic["scenarioShapes"]> = {};
+  for (const k of SCENARIOS) {
+    if (!draft.rest.scenarios?.[k]) continue;
+    const shape = scenarioShape(draft, k, []);
+    if (shape) out[k] = shape;
+  }
+  return Object.keys(out).length ? { scenarioShapes: out } : {};
+}
+
+/** Vurucu ya da kaptan: ilk 11'den bir oyuncu ya da `undefined` (motor seçer). */
+export function setTaker(
+  draft: LineupDraft,
+  role: SetPieceTaker,
+  playerId: string | undefined,
+): LineupDraft {
+  const takers = { ...draft.rest.setPieceTakers, [role]: playerId };
+  if (!playerId) delete takers[role];
+  const empty = Object.keys(takers).length === 0;
+  return { ...draft, rest: { ...draft.rest, setPieceTakers: empty ? undefined : takers } };
+}
+
+/** Kaydedilecek vurucular: artık ilk 11'de olmayanlar atılır. */
+function validTakers(draft: LineupDraft): Pick<Tactic, "setPieceTakers"> {
+  const out = Object.fromEntries(
+    Object.entries(draft.rest.setPieceTakers ?? {}).filter(
+      ([, id]) => !!id && draft.slots.includes(id),
+    ),
+  );
+  return Object.keys(out).length ? { setPieceTakers: out } : {};
 }

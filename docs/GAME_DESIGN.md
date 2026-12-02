@@ -403,6 +403,20 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - Bu iki seçenek de diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
 - **Rakip analizi:** Taktik ekranında sıradaki rakibin **son 3 oynanmış maçı** gösterilir: her maçta rakibin formasyonu, skor ve maçtaki takım talimatları ile ayrıntılı talimatları. Altında kısa bir özet (en sık formasyon, hep aynı kalan talimatlar). Bunlar maçtan sonra doğrulama için zaten açıklanan girdiden gelir; maçtan önceki gizlilik bozulmaz. Yalnızca kulübün sahibi kendi sıradaki rakibinin analizini görür.
 
+**Paket 2 ayrıntıları (Halit kararı, 2026-12-02; paket ilk test sezonundan önceye alındı):**
+
+- **Korner:** **Karışık** (varsayılan) / Yakın direk / Uzak direk / Kısa / Ceza yayı.
+- **Korner savunması:** **Karışık** (varsayılan) / Alan / Adam. Ayrıca **ileride adam bırak:** **Hayır** (varsayılan) / Evet.
+- **Serbest vuruş:** **Karışık** (varsayılan) / Direkt şut / Orta.
+- Bu üç duran top talimatı da diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
+- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçilmezse ya da seçilen oyuncu sahada değilse motor seçer. Kaptanın oyuna etkisi yoktur; yalnızca kol bandı olarak görünür.
+- **Yeni senaryolar:** Her birinin kendi talimatları ve oyuncu değişiklikleri olur. Aynı anda birden çok senaryo uyarsa öncelik: **10 kişi kalınca** > **son 15 dakika** > **erken gol yiyince** > geride kalırsak / öne geçersek.
+  - **10 kişi kalınca:** Kırmızı kartla 10 (ya da daha az) kişi kalınca, maç sonuna kadar.
+  - **Son 15 dakika:** 75. dakikadan sonra, skor berabereyken.
+  - **Erken gol yiyince:** İlk 20 dakikada gol yenip geride kalınca, 45. dakikaya kadar; sonra "geride kalırsak" senaryosu devralır.
+- **Senaryoda formasyon değişikliği:** Her senaryoya isteğe bağlı bir formasyon seçilir. Oyuncular yeni formasyonda mevkiye göre kendiliğinden yerleşir, kullanıcı elle düzeltebilir. Bedeli taktik uyumu kaybıdır (yeni formasyona alışık olmamak).
+- **Yeni formasyonlar:** 4-1-4-1, 4-4-1-1, 3-4-3, 5-4-1, 4-3-1-2, 4-2-2-2.
+
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.

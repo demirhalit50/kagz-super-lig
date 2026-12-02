@@ -1,20 +1,31 @@
 import type { NextOpponent, PlayerPublic, TeamInstructions } from "@kagz/shared";
+import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import {
   advancedCount,
+  BASIC_SCENARIOS,
   effectiveOptions,
+  effectiveSetPieces,
   setInstruction,
   setOption,
   setScenarioInstruction,
   setScenarioOption,
+  setScenarioSetPiece,
+  setSetPiece,
   setTightMarking,
   toggleScenario,
   type InstructionKey,
   type LineupDraft,
   type ScenarioKey,
 } from "./lineup-editor";
+import { ScenarioFormationEditor } from "./ScenarioFormationEditor";
 import { SubstitutionsEditor } from "./SubstitutionsEditor";
-import { TacticOptionsSet, TightMarkingPicker } from "./TacticOptionsEditor";
+import {
+  SetPieceOptionsSet,
+  SetPieceTakersEditor,
+  TacticOptionsSet,
+  TightMarkingPicker,
+} from "./TacticOptionsEditor";
 
 /**
  * Talimat ölçeği 1–5 (3 = dengeli). Uç etiketleri shared'daki tanımdan; ipuçları
@@ -137,9 +148,28 @@ function InstructionSet({
   );
 }
 
+/**
+ * Senaryolar. Paket 2'dekiler (GAME_DESIGN › Paket 2 ayrıntıları) yalnızca Gelişmiş görünümde;
+ * öncelik: 10 kişi > son 15 dakika > erken gol > geride / önde.
+ */
 const SCENARIOS: { key: ScenarioKey; title: string; text: string }[] = [
   { key: "losing", title: "Geride kalırsak", text: "Rakip öndeyken bu talimatlar kullanılır." },
   { key: "winning", title: "Öne geçersek", text: "Biz öndeyken bu talimatlar kullanılır." },
+  {
+    key: "concededEarly",
+    title: "Erken gol yersek",
+    text: 'İlk 20 dakikada gol yiyip geride kalınca 45. dakikaya kadar kullanılır; sonra "geride kalırsak" devralır.',
+  },
+  {
+    key: "drawingLate",
+    title: "Son 15 dakika berabereysek",
+    text: "75. dakikadan sonra skor berabereyken kullanılır.",
+  },
+  {
+    key: "downToTen",
+    title: "10 kişi kalırsak",
+    text: "Kırmızı kart görünce maç sonuna kadar kullanılır; diğer bütün senaryoların önüne geçer.",
+  },
 ];
 
 const MODES = [
@@ -159,7 +189,10 @@ export function InstructionsEditor({
   advanced = true,
   onAdvancedChange,
   onChange,
+  pack2 = isFeatureReady("tacticsPack2"),
 }: {
+  /** Paket 2 seçenekleri gösterilsin mi (motor desteklemeden gerçek modda kapalı). */
+  pack2?: boolean;
   draft: LineupDraft;
   players: PlayerPublic[];
   /** Sıradaki rakip (yakın markaj seçimi için); bilinmiyorsa `undefined`. */
@@ -170,6 +203,8 @@ export function InstructionsEditor({
   onChange: (next: LineupDraft) => void;
 }) {
   const hidden = advanced ? 0 : advancedCount(draft);
+  const extras = pack2 && advanced;
+  const scenarios = SCENARIOS.filter((s) => extras || BASIC_SCENARIOS.includes(s.key));
   return (
     <div className="flex flex-col gap-6">
       {onAdvancedChange && (
@@ -254,7 +289,28 @@ export function InstructionsEditor({
         </section>
       )}
 
-      {SCENARIOS.map((s) => {
+      {extras && (
+        <section
+          aria-labelledby="ins-set-pieces"
+          className="rounded-lg border border-border bg-surface p-4"
+        >
+          <h2 id="ins-set-pieces" className="font-semibold">
+            Duran toplar
+          </h2>
+          <p className="mb-3 text-xs text-muted">
+            Korner ve serbest vuruş planları; ilk seçenek talimat vermemek demektir.
+          </p>
+          <SetPieceOptionsSet
+            prefix="base"
+            values={effectiveSetPieces(draft.rest.instructions)}
+            onChange={(k, v) => onChange(setSetPiece(draft, k, v))}
+          />
+          <h3 className="mb-2 mt-4 text-sm font-semibold">Vurucular ve kaptan</h3>
+          <SetPieceTakersEditor draft={draft} players={players} onChange={onChange} />
+        </section>
+      )}
+
+      {scenarios.map((s) => {
         const values = draft.rest.scenarios?.[s.key];
         const on = !!values;
         return (
@@ -310,8 +366,26 @@ export function InstructionsEditor({
                         values={effectiveOptions(draft.rest.instructions, values)}
                         onChange={(k, v) => onChange(setScenarioOption(draft, s.key, k, v))}
                       />
+                      {extras && (
+                        <div className="mt-3 border-t border-border/50 pt-3">
+                          <SetPieceOptionsSet
+                            prefix={s.key}
+                            values={effectiveSetPieces(draft.rest.instructions, values)}
+                            onChange={(k, v) => onChange(setScenarioSetPiece(draft, s.key, k, v))}
+                          />
+                        </div>
+                      )}
                     </div>
                   </details>
+                )}
+                {extras && (
+                  <ScenarioFormationEditor
+                    draft={draft}
+                    players={players}
+                    which={s.key}
+                    title={s.title}
+                    onChange={onChange}
+                  />
                 )}
               </div>
             )}
