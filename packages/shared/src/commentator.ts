@@ -23,18 +23,14 @@ import { IsoDateTimeSchema } from "./common";
  *   (ör. `anthropic/claude-haiku-5.5`).
  * - **Discord botu yok:** sonuçlar, anlatım ve haberler yalnızca sitededir.
  *
- * KALDIRILACAK (web ekranı ve mock'u `openrouter`'a geçince): `claude` ve `gpt` sağlayıcıları ile
- * `features.discord`. Sunucu bunları desteklemez: bu iki sağlayıcının anahtarı hiç tanımlı
- * görünmez (seçilip açılırsa 409 `provider_key_missing`), `discord` yok sayılır ve yanıtta dönmez.
+ * Eski `claude` / `gpt` sağlayıcıları ve `features.discord` kaldırıldı (2026-12-02).
  */
 
-export const AI_PROVIDERS = ["openrouter", "claude", "gpt"] as const;
+export const AI_PROVIDERS = ["openrouter"] as const;
 export const AiProviderSchema = z.enum(AI_PROVIDERS);
 export type AiProvider = z.infer<typeof AiProviderSchema>;
 export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   openrouter: "OpenRouter",
-  claude: "Claude (Anthropic)",
-  gpt: "GPT (OpenAI)",
 };
 
 export const COMMENTATOR_FEATURES = ["matchCommentary", "news"] as const;
@@ -66,8 +62,6 @@ export const CommentatorSettingsSchema = z
       .object({
         matchCommentary: z.boolean(),
         news: z.boolean(),
-        /** @deprecated Discord botu yok; sunucu yok sayar. Web mock'u güncellenince silinecek. */
-        discord: z.boolean().optional(),
       })
       .strict(),
   })

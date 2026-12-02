@@ -46,13 +46,8 @@ describe("spiker ayarları uçları (mock)", () => {
     expect(entry.after).toMatchObject({ monthlyBudgetUsd: 35, reason: "Bütçe artırıldı" });
   });
 
-  it("anahtarı olmayan sağlayıcıyla açılamaz; değişiklik yoksa 400", async () => {
+  it("değişiklik yoksa 400", async () => {
     const { settings } = await api.adminGetCommentator();
-    await expect(
-      api.adminUpdateCommentator({
-        body: { settings: { ...settings, provider: "gpt" }, reason: "GPT deneyelim" },
-      }),
-    ).rejects.toMatchObject({ code: "provider_key_missing" });
     await expect(
       api.adminUpdateCommentator({ body: { settings, reason: "Hiçbir şey yok" } }),
     ).rejects.toMatchObject({ code: "no_changes" });
