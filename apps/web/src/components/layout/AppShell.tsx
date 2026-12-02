@@ -10,7 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { LogoHorizontal } from "@/components/brand/Logo";
 import { Badge } from "@/components/ui/badge";
 import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
@@ -185,9 +186,9 @@ function LogoutButton() {
 function Brand() {
   return (
     <div className="flex items-center gap-2 px-1">
-      <span className="font-display text-lg font-bold tracking-tight">
-        KAGZ <span className="text-home">Süper Lig</span>
-      </span>
+      <Link to="/" aria-label="KAGZ Süper Lig, ana sayfa" className="flex min-h-11 items-center">
+        <LogoHorizontal />
+      </Link>
       {API_MODE === "mock" && (
         <Badge variant="warning" title="Sahte API (MSW) kullanılıyor">
           mock
