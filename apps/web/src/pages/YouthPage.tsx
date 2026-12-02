@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass } from "@/features/admin/ActionSheet";
 import {
+  useClubScout,
   useClubs,
   useMe,
   useMoveSquadPlayer,
@@ -29,6 +30,7 @@ import {
   useYouthLeague,
   useYouthSquad,
 } from "@/hooks/queries";
+import { ScoutOutlookCard } from "@/features/scout/ScoutOutlook";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
@@ -89,12 +91,19 @@ export function YouthPage() {
             {squad.data.players.length} / {YOUTH_SQUAD_MAX} oyuncu · 21 yaş ve altı
           </p>
           {isOwn && <YouthTrainingLink clubId={clubId} />}
+          {isOwn && <OwnScoutCard clubId={clubId} />}
           {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
         </>
       )}
       <YouthLeagueCard league={useYouthLeague()} ownClubId={clubId} />
     </div>
   );
+}
+
+/** Avcın ve gelecek sezonun gençleri; avcı sayfasına bağlantı. */
+function OwnScoutCard({ clubId }: { clubId: string }) {
+  const scout = useClubScout(clubId);
+  return scout.data ? <ScoutOutlookCard data={scout.data} /> : null;
 }
 
 function PlayerLine({ y }: { y: YouthPlayer }) {

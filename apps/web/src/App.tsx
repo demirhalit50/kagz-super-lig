@@ -18,6 +18,7 @@ import { PlayerPage } from "@/pages/PlayerPage";
 import { TacticPage } from "@/pages/TacticPage";
 import { TrainingPage } from "@/pages/TrainingPage";
 import { CoachPage } from "@/pages/CoachPage";
+import { ScoutPage } from "@/pages/ScoutPage";
 import { YouthPage } from "@/pages/YouthPage";
 import { FacilitiesPage } from "@/pages/FacilitiesPage";
 import { GoalOfWeekPage } from "./pages/GoalOfWeekPage";
@@ -64,6 +65,14 @@ export function App() {
           element={
             <FeatureGate feature="coach">
               <CoachPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="scout"
+          element={
+            <FeatureGate feature="scout">
+              <ScoutPage />
             </FeatureGate>
           }
         />

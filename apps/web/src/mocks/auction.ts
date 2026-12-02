@@ -14,6 +14,8 @@ import {
   type CoachLot,
   type Lot,
   type PlayerPublic,
+  type ScoutAuctionState,
+  type ScoutLot,
 } from "@kagz/shared";
 import {
   checkCoachBid,
@@ -23,6 +25,14 @@ import {
   replaceCost,
   resetCoaches,
 } from "./coach";
+import {
+  checkScoutBid,
+  resetScouts,
+  scoutBlocked,
+  scoutLots,
+  scoutLotsEnd,
+  scoutReplaceCost,
+} from "./scout";
 import { clubs, playersByClub } from "./data";
 import {
   budgetOf,
@@ -105,6 +115,7 @@ export function resetAuction(now = Date.now()) {
   };
   lots = buildPool();
   resetCoaches(Date.parse(auction.endsAt));
+  resetScouts(Date.parse(auction.endsAt));
 }
 resetAuction();
 
@@ -127,7 +138,10 @@ function viewLot(l: LotState, clubId: string | null, now: number): Lot {
 
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
   const mine = lots.filter((l) => l.leaderClubId === clubId && lotStatus(l, now) === "open");
-  const blocked = mine.reduce((s, l) => s + l.highest!, 0) + coachBlocked(clubId, now);
+  const blocked =
+    mine.reduce((s, l) => s + l.highest!, 0) +
+    coachBlocked(clubId, now) +
+    scoutBlocked(clubId, now);
   const wageTotal = squadWages(clubId);
   const budget = budgetOf(clubId);
   return {
@@ -251,6 +265,36 @@ export function placeCoachBid(
 ): CoachBidOutcome {
   const available = financeOf(clubId, now).available - (replaceCost(clubId) ?? 0);
   const r = checkCoachBid(clubId, lotId, amount, available, now);
+  if (!r.ok) return r;
+  const lot = r.apply();
+  return { ok: true, lot, finance: financeOf(clubId, now) };
+}
+
+/** Avcı havuzu: oyuncu açık artırmasıyla aynı dönem; bloke ortak. */
+export function scoutAuctionState(clubId: string | null, now = Date.now()): ScoutAuctionState {
+  const end = Math.max(scoutLotsEnd(), ...lots.map((l) => l.endsAt));
+  return {
+    auction: { ...auction, status: now >= end ? "closed" : auction.status },
+    lots: scoutLots(clubId, now),
+    finance: clubId ? financeOf(clubId, now) : null,
+    replaceCost: clubId ? scoutReplaceCost(clubId) : null,
+    serverTime: new Date(now).toISOString(),
+  };
+}
+
+export type ScoutBidOutcome =
+  | { ok: true; lot: ScoutLot; finance: AuctionFinance }
+  | { ok: false; status: 404 | 409; code: string; message: string; details?: unknown };
+
+/** Avcıya teklif; kazanılırsa eski avcının tazminatı kullanılabilir paradan ayrılmış sayılır. */
+export function placeScoutBid(
+  clubId: string,
+  lotId: string,
+  amount: number,
+  now = Date.now(),
+): ScoutBidOutcome {
+  const available = financeOf(clubId, now).available - (scoutReplaceCost(clubId) ?? 0);
+  const r = checkScoutBid(clubId, lotId, amount, available, now);
   if (!r.ok) return r;
   const lot = r.apply();
   return { ok: true, lot, finance: financeOf(clubId, now) };
