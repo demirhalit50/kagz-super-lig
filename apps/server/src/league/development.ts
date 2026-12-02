@@ -15,6 +15,7 @@ import {
   matches,
   playerHistory,
   players,
+  youthMatches,
 } from "../db/schema";
 import { developmentMultipliers } from "../domain/coach-effects";
 import { getSetting } from "../settings/service";
@@ -79,6 +80,8 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
   }
   const needed = [...new Set([...matchesOf.values()].flat())];
   const minutesIn = new Map<string, Record<string, number>>();
+  /** PAF maçı da oynanmış fikstürler. */
+  const withYouth = new Set<string>();
   if (needed.length > 0) {
     const lineups = await tx
       .select({ fixtureId: matches.fixtureId, lineups: matches.lineups })
@@ -110,6 +113,19 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
         ),
       );
     }
+    // PAF maçlarındaki dakikalar da sayılır (GAME_DESIGN: "A takımda ya da PAF'ta düzenli oynayan").
+    const youth = await tx
+      .select({ fixtureId: youthMatches.fixtureId, minutes: youthMatches.minutes })
+      .from(youthMatches)
+      .where(inArray(youthMatches.fixtureId, needed));
+    for (const m of youth) {
+      withYouth.add(m.fixtureId);
+      const merged = { ...(minutesIn.get(m.fixtureId) ?? {}) };
+      for (const [playerId, played] of Object.entries(m.minutes)) {
+        merged[playerId] = (merged[playerId] ?? 0) + played;
+      }
+      minutesIn.set(m.fixtureId, merged);
+    }
   }
   return {
     /** Oyuncunun, kulübünün son maçlarında oynadığı toplam dakika. */
@@ -120,6 +136,9 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
       ),
     /** Kulübün bakılan maçlarındaki toplam süre (dakika). */
     available: (clubId: string) => (matchesOf.get(clubId)?.length ?? 0) * 90,
+    /** Kulübün bakılan maçlarında PAF maçı oynanmış mı? (Oynanmadıysa PAF süresi ölçülemez.) */
+    hasYouthMatches: (clubId: string) =>
+      (matchesOf.get(clubId) ?? []).some((id) => withYouth.has(id)),
   };
 }
 
@@ -155,10 +174,11 @@ export async function runWeeklyDevelopment(
     const regularShare = await getSetting(tx, "development.minutes.regularShare");
     const recent = await recentMinutes(tx, season, week);
     const focusOf = new Map(
-      (await tx.select({ id: clubs.id, focus: clubs.trainingFocus }).from(clubs)).map((c) => [
-        c.id,
-        c.focus,
-      ]),
+      (
+        await tx
+          .select({ id: clubs.id, focus: clubs.trainingFocus, youth: clubs.youthTrainingFocus })
+          .from(clubs)
+      ).map((c) => [c.id, c]),
     );
     // T: kulübün antrenörünün antrenman özellikleri (antrenörsüz nötr).
     const coachOf = await coachAttributesByClub(tx);
@@ -184,12 +204,13 @@ export async function runWeeklyDevelopment(
           personality: row.personality,
         },
         {
-          // PAF'ın kendi odağı ve maçları Faz 5'te: o zamana kadar dengeli çalışır ve düzenli
-          // oynuyor sayılır (PAF maçı olmadığı için süre ölçülemez).
-          focus: first ? (focusOf.get(clubId) ?? "balanced") : "balanced",
-          playingTime: first
-            ? playingTime(recent.minutes(clubId, row.id), recent.available(clubId), regularShare)
-            : "regular",
+          // PAF'ın kendi antrenman odağı vardır (Halit kararı). Süre: A takım ve PAF maçlarındaki
+          // dakikaların toplamı; PAF maçı henüz oynanmadıysa PAF oyuncusu düzenli oynuyor sayılır.
+          focus: (first ? focusOf.get(clubId)?.focus : focusOf.get(clubId)?.youth) ?? "balanced",
+          playingTime:
+            first || recent.hasYouthMatches(clubId)
+              ? playingTime(recent.minutes(clubId, row.id), recent.available(clubId), regularShare)
+              : "regular",
           coach: developmentMultipliers(coachOf.get(clubId) ?? null, row.age, coachRules),
         },
         rules,

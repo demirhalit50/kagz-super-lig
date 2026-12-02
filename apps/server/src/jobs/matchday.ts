@@ -26,6 +26,7 @@ import {
   type OpenedAuction,
 } from "../league/auction";
 import { clubRecoveryFactor, teamStaff } from "../league/coach-effects";
+import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
@@ -286,6 +287,8 @@ async function finalizeFixture(
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await recordBigMoments(tx, fixture, input, match, at);
   await recordMatchFinance(tx, fixture, match.score, at);
+  // PAF maçı A takım maçıyla aynı gün oynanır (basit hesap; sonucu da birlikte açılır).
+  await playYouthMatch(tx, fixture, input, at);
 }
 
 /**
