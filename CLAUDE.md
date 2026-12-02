@@ -131,6 +131,7 @@ pnpm lint
 pnpm typecheck
 pnpm test                     # tüm paketler (motor denge + adalet testleri dahil)
 pnpm --filter @kagz/engine test
+pnpm --filter @kagz/web e2e       # Playwright duman testleri (yerelde; Postgres + Redis açık, migrate yapılmış; veritabanını sıfırlar)
 pnpm --filter @kagz/engine sim --matches 10000
 pnpm --filter @kagz/server db:generate   # şema değişince yeni migration
 ```

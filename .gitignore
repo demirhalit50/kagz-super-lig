@@ -21,3 +21,7 @@ id_*
 # Yerel Claude araç ayarları
 .claude/*
 !.claude/settings.json
+
+# Playwright çıktıları
+test-results/
+playwright-report/
