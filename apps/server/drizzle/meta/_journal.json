@@ -260,6 +260,13 @@
       "when": 1796240976286,
       "tag": "0036_season_awards",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796241305482,
+      "tag": "0037_voice_rooms",
+      "breakpoints": true
     }
   ]
 }

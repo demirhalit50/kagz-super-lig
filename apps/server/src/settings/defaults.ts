@@ -1119,6 +1119,28 @@ export const SETTINGS = {
     description:
       "Yılın Çöpü: puan = bedel × (referans − ortalama); az oynayanın ortalaması varsayılan",
   },
+  // --- Sesli lobiler (GAME_DESIGN › Sesli lobiler; Halit kararı, 2026-12-01) ---
+  "voice.matchRoomOpenMinutes": {
+    schema: z.number().int().min(0).max(240),
+    default: 15,
+    description: "Maç ses odası maçtan kaç dakika önce açılır",
+  },
+  "voice.matchRoomCloseMinutes": {
+    schema: z.number().int().min(0).max(240),
+    default: 15,
+    description: "Maç ses odası maç bittikten kaç dakika sonra kapanır",
+  },
+  "voice.kickMinutes": {
+    schema: z.number().int().min(1).max(10_080),
+    // TODO(design): GAME_DESIGN'da yok; Halit'in önerisi.
+    default: 60,
+    description: "Admin ses odasından çıkardığı kişi kaç dakika giremez",
+  },
+  "voice.tokenMinutes": {
+    schema: z.number().int().min(5).max(1440),
+    default: 240,
+    description: "Ses odası token'ının geçerlilik süresi (dakika; yalnızca odaya girerken bakılır)",
+  },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.

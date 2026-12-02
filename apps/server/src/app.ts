@@ -2,6 +2,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { AiClients } from "./ai/provider";
+import type { VoiceBackend } from "./voice/livekit";
 import type { LoginLimiter } from "./auth/login-limiter";
 import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
@@ -37,6 +38,7 @@ import { pressRoutes } from "./routes/press";
 import { rivalryRoutes } from "./routes/rivalries";
 import { scoutRoutes } from "./routes/scouts";
 import { totpRoutes } from "./routes/totp";
+import { voiceRoutes } from "./routes/voice";
 import { youthRoutes } from "./routes/youth";
 
 declare module "fastify" {
@@ -61,6 +63,11 @@ export interface AppDeps {
    * kurulur; testler sahte istemci verir.
    */
   ai?: AiClients;
+  /**
+   * Ses sunucusu (LiveKit). Verilmezse ortam değişkenlerinden kurulur; null: ses kapalı. Testler
+   * sahte sunucu verir.
+   */
+  voice?: VoiceBackend | null;
 }
 
 /** Admin iki faktör politikası (oturum kancası ve giriş uçları aynısını kullanır). */
@@ -116,6 +123,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   rivalryRoutes(app, deps);
   cupRoutes(app, deps);
   awardRoutes(app, deps);
+  voiceRoutes(app, deps);
   financeRoutes(app, deps);
   goalOfWeekRoutes(app, deps);
   museumRoutes(app, deps);
