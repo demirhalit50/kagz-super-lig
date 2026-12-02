@@ -1,0 +1,1 @@
+ALTER TABLE "players" ADD COLUMN "range_seed" uuid DEFAULT gen_random_uuid() NOT NULL;

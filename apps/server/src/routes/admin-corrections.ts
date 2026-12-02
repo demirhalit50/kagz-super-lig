@@ -7,11 +7,11 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubs, players, users } from "../db/schema";
 import { clubNameTaken } from "../domain/clubs";
-import { rowToInternal, toPublicPlayer } from "../domain/players";
+import { rowToPublic } from "../domain/players";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { viewerPotentialView } from "../league/scouting";
 import { dropFromTactic } from "../league/squad-tactic";
-import { getSetting } from "../settings/service";
 import { clubColumns } from "./clubs";
 
 type Flat = Record<string, unknown>;
@@ -29,7 +29,7 @@ const noChanges = () => new HttpError(400, "no_changes", "Hiçbir alan değişme
 export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.adminUpdatePlayer, async ({ params, body, user }) => {
     const { changes, reason } = body;
-    const width = await getSetting(db, "potential.placeholderRangeWidth");
+    const view = await viewerPotentialView(db, user?.clubId);
     return db.transaction(async (transaction) => {
       const tx = transaction as unknown as Db;
       await tx.execute(sql`select id from players where id = ${params.playerId} for update`);
@@ -132,7 +132,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         before,
         after: { ...after, player: `${next.firstName} ${next.lastName}`, reason },
       });
-      return toPublicPlayer(rowToInternal(next), width);
+      return rowToPublic(next, view);
     });
   });
 
