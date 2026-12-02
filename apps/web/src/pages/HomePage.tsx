@@ -7,6 +7,14 @@ import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
 import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
+import {
+  ClubHubCard,
+  MiniStandings,
+  NextMatchCard,
+  nextFixtureOf,
+  QuickLinks,
+  useHomeStandings,
+} from "@/features/home/HomeHub";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
@@ -18,6 +26,7 @@ export function HomePage() {
   const me = useMe();
   const clubs = useClubs();
   const fixtures = useFixtures();
+  const standings = useHomeStandings();
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
   const myClub = me.data?.user?.clubId ? byId.get(me.data.user.clubId) : undefined;
   const press = usePressConference(myClub?.id);
@@ -29,6 +38,9 @@ export function HomePage() {
     .reverse();
   const nextRound = all.find((f) => f.status !== "played")?.round;
   const upcoming = all.filter((f) => f.round === nextRound);
+  const rows = standings.data?.rows ?? [];
+  const myRow = myClub ? rows.find((r) => r.clubId === myClub.id) : undefined;
+  const loading = fixtures.isLoading || clubs.isLoading;
 
   return (
     <div className="flex flex-col gap-4">
@@ -54,22 +66,25 @@ export function HomePage() {
       )}
 
       {myClub && (
-        <Link to="/club">
-          <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-surface-2">
-            <ClubBadge club={myClub} size="lg" />
-            <div>
-              <div className="font-display text-lg font-bold">{myClub.name}</div>
-              <div className="text-sm text-muted">{myClub.stadiumName}</div>
-            </div>
-          </Card>
-        </Link>
+        <div className="grid gap-4 md:grid-cols-2">
+          <ClubHubCard club={myClub} row={myRow} />
+          {loading ? (
+            <LoadingList rows={2} />
+          ) : (
+            <NextMatchCard club={myClub} fixture={nextFixtureOf(all, myClub.id)} clubs={byId} />
+          )}
+        </div>
       )}
 
       {myClub && press.data && (
         <PressConferenceCard clubId={myClub.id} pc={press.data} clubs={clubs.data} />
       )}
 
-      {fixtures.isLoading || clubs.isLoading ? (
+      {me.data?.user && <QuickLinks hasClub={!!myClub} />}
+
+      {standings.data && <MiniStandings rows={rows} clubs={byId} ownClubId={myClub?.id ?? null} />}
+
+      {loading ? (
         <LoadingList rows={3} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

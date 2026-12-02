@@ -199,9 +199,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S] Sözleşme: `Club.crest`, `crest.ts` (şablon şekil ve sembolleri, yükleme sınırları, `crestPrompt`), uçlar `getCrestStatus`, `setClubCrest`, `adminRemoveCrest`
   - [x] [F] Arma sayfası (`/club/crest`: şablon seçici, PNG yükleme ve hazır istem), arma her kulüp rozetinde, admin için kulüp sayfasında "Armayı kaldır"
   - [x] [B] Sunucu: PNG doğrulama ve saklama, `crest.png` sunma, sezonda bir kez kuralı, `club.crest` / `club.crest.remove` işlem kaydı
-- [ ] [F] Logo ve ana sayfa
+- [x] [F] Logo ve ana sayfa
   - [x] [F] Logo: amblem, yatay ve dikey logo; favicon, PWA ikonları, başlıktaki marka. Taslak Claude Design'dan ([`DESIGN_PROMPTS.md`](./DESIGN_PROMPTS.md)), son seçim Halit'in
-  - [ ] [F] Ana sayfa merkez ekranı: kulüp kartı (sıra, puan, form, bütçe), geri sayımlı sıradaki maç kartı (taktik durumu, "Taktiği düzenle"), menüde olmayan sayfalara hızlı erişim ızgarası, mini puan tablosu
+  - [x] [F] Ana sayfa merkez ekranı: kulüp kartı (sıra, puan, form, bütçe), geri sayımlı sıradaki maç kartı (taktik durumu, "Taktiği düzenle"), menüde olmayan sayfalara hızlı erişim ızgarası, mini puan tablosu
 - [ ] [F] İlk test sezonu hazırlığı
   - [ ] [F] İlk girişte kısa "Nasıl oynanır" turu, sonradan menüden de açılır; içerik yalnızca GAME_DESIGN'daki kurallardan (taktik kilidi, maç günleri, gelişim, transfer)
   - [ ] [F] 390 px'te bütün ekranların taranması: boş, yükleme ve hata durumları, dokunma alanları

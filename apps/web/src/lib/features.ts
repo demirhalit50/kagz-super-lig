@@ -19,7 +19,7 @@ interface Feature {
 export const FEATURES = {
   coach: {
     label: "Teknik direktör",
-    ready: false,
+    ready: true,
     endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
   },
   youth: {
@@ -71,7 +71,7 @@ export const FEATURES = {
   museum: { label: "Kulüp müzesi", ready: false, endpoints: ["getClubMuseum"] },
   crest: {
     label: "Kulüp arması",
-    ready: false,
+    ready: true,
     endpoints: ["getCrestStatus", "setClubCrest", "adminRemoveCrest"],
   },
   betting: {
