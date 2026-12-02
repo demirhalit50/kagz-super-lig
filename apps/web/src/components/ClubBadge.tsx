@@ -4,12 +4,16 @@ import { useContext } from "react";
 import { EmblemDecor } from "@/features/cosmetics/Look";
 import { Scribble, useClubTroll } from "@/features/trolls/effects";
 import { cn } from "@/lib/utils";
+import { CrestView } from "./Crest";
 
-type BadgeClub = Pick<Club, "shortName" | "primaryColor" | "secondaryColor"> & { id?: string };
+type BadgeClub = Pick<Club, "shortName" | "primaryColor" | "secondaryColor" | "crest"> & {
+  id?: string;
+};
 type Size = "sm" | "md" | "lg";
 
 /**
- * Kulübün kısa adı, forma renkleriyle; menajerin amblem süsü köşede. Etkin trol varsa
+ * Kulübün arması (GAME_DESIGN › Kulüp arması) ya da arma yoksa kısa adı forma renkleriyle;
+ * menajerin amblem süsü köşede. Etkin trol varsa
  * pembe forma ya da karalama görünür.
  */
 export function ClubBadge({ club, size = "md" }: { club: BadgeClub; size?: Size }) {
@@ -31,6 +35,22 @@ function TrolledBadge({ club, clubId, size }: { club: BadgeClub; clubId: string;
 }
 
 function BadgeView({ club, size, scribbled }: { club: BadgeClub; size: Size; scribbled: boolean }) {
+  if (club.crest) {
+    return (
+      <span
+        className={cn(
+          "relative inline-flex shrink-0 items-center justify-center",
+          size === "sm" && "size-7",
+          size === "md" && "size-9",
+          size === "lg" && "size-12",
+        )}
+      >
+        <CrestView crest={club.crest} club={club} className="size-full" title={club.shortName} />
+        {scribbled && <Scribble />}
+        <EmblemDecor clubId={club.id} />
+      </span>
+    );
+  }
   return (
     <span
       className={cn(

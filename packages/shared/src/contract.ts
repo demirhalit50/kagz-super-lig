@@ -4,6 +4,7 @@ import {
   ReplayFixtureBodySchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
+  AdminRemoveCrestBodySchema,
   AdminCreateBotClubBodySchema,
   CreatedBotClubSchema,
   StartSeasonBodySchema,
@@ -16,6 +17,7 @@ import {
   PlaceBidResponseSchema,
 } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
+import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
 import { MatchCommentarySchema } from "./ai-commentary";
 import { ClubDetailSchema, ClubSchema, CreateClubBodySchema, CreatedClubSchema } from "./club";
 import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentator";
@@ -223,6 +225,25 @@ export const contract = {
     path: "/clubs",
     body: CreateClubBodySchema,
     response: CreatedClubSchema,
+    access: "user",
+  }),
+  /** Kendi kulübünün arma durumu (GAME_DESIGN › Kulüp arması). Kulübü yoksa 409 `no_club`. */
+  getCrestStatus: endpoint({
+    method: "GET",
+    path: "/clubs/mine/crest",
+    response: CrestStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Armayı şablondan seç ya da PNG yükle. Kulübü yoksa 409 `no_club`; bu sezon zaten değiştirdiyse
+   * 409 `crest_change_limit`; PNG değil, 512×512 değil ya da 300 KB üstüyse 400 `bad_crest_image`.
+   * İşlem kaydı `club.crest` (`after`: `kind`, şablonda `shape` / `symbol`).
+   */
+  setClubCrest: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/crest",
+    body: SetClubCrestBodySchema,
+    response: CrestStatusSchema,
     access: "user",
   }),
   listClubs: endpoint({
@@ -710,6 +731,18 @@ export const contract = {
     access: "admin",
   }),
   /** Admin: trolü kaldırır (yalan haberse haber de silinir; işlem kaydına düşer). */
+  /**
+   * Admin: yüklenen armayı kaldırır (kulüp kısaltmalı rozete döner, menajer o sezon yeniden seçebilir).
+   * Yüklenmiş arma yoksa 404 `not_found`. İşlem kaydı `club.crest.remove` (`after.reason`).
+   */
+  adminRemoveCrest: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/crest/remove",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRemoveCrestBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
   adminRemoveTroll: endpoint({
     method: "POST",
     path: "/admin/trolls/:trollId/remove",

@@ -39,6 +39,7 @@ import {
 } from "./data";
 import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
+import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import {
   auctionState,
   coachAuctionState,
@@ -534,6 +535,7 @@ export function resetMockSession() {
   resetDivisions();
   resetLiveBetting();
   resetLiveRooms();
+  resetCrests();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -738,6 +740,49 @@ export const handlers = [
       ...(club.joinsSeason ? { joinsSeason: club.joinsSeason } : {}),
     });
     return r.created;
+  }),
+  handle(contract.getCrestStatus, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    return crestStatus(club);
+  }),
+  handle(contract.setClubCrest, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const parsed = contract.setClubCrest.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_crest_image", "Arma bilgisi geçersiz");
+    const r = setCrest(club, parsed.data);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(
+      user,
+      "club.crest",
+      club.id,
+      null,
+      parsed.data.kind === "template"
+        ? { kind: "template", shape: parsed.data.shape, symbol: parsed.data.symbol }
+        : { kind: "image" },
+    );
+    return r.status;
+  }),
+  handle(contract.adminRemoveCrest, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRemoveCrest.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club || !removeCrest(club)) return error(404, "not_found", "Yüklenmiş arma yok");
+    writeAudit(
+      admin,
+      "club.crest.remove",
+      club.id,
+      { kind: "image" },
+      { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
   }),
   handle(contract.listClubs, () => clubs.map(withDivision)),
   handle(contract.getClub, ({ params }) => {
