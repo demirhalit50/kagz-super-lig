@@ -96,6 +96,10 @@ export const AdminClubChangesSchema = ClubSchema.pick({
   .refine((c) => Object.keys(c).length > 0, "En az bir alan değişmeli");
 export type AdminClubChanges = z.infer<typeof AdminClubChangesSchema>;
 
+/** Admin yüklenen bir armayı kaldırır (uygunsuz görsel); menajer o sezon yeniden seçebilir. */
+export const AdminRemoveCrestBodySchema = z.object({ reason: ReasonSchema }).strict();
+export type AdminRemoveCrestBody = z.infer<typeof AdminRemoveCrestBodySchema>;
+
 /**
  * Hiçbir alan değişmiyorsa 400 `no_changes`; ad ya da kısaltma başka kulüpte varsa (büyük/küçük
  * harf duyarsız) 409 `club_name_taken`. İşlem kaydı: `club.update`, hedef kulüp id'si; `before`/

@@ -763,3 +763,30 @@ export function usePlaceLiveBet() {
     },
   });
 }
+
+// --- Kulüp arması (GAME_DESIGN › Kulüp arması) ---
+
+export const useCrestStatus = (enabled: boolean) =>
+  useQuery({ queryKey: ["crest"], queryFn: () => api.getCrestStatus(), enabled });
+
+function invalidateCrest(qc: ReturnType<typeof useQueryClient>) {
+  for (const queryKey of [["crest"], ["clubs"], ["club"]]) void qc.invalidateQueries({ queryKey });
+}
+
+export function useSetCrest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.setClubCrest>[0]["body"]) =>
+      api.setClubCrest({ body }),
+    onSuccess: () => invalidateCrest(qc),
+  });
+}
+
+export function useAdminRemoveCrest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clubId, reason }: { clubId: string; reason: string }) =>
+      api.adminRemoveCrest({ params: { clubId }, body: { reason } }),
+    onSuccess: () => invalidateCrest(qc),
+  });
+}

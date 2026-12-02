@@ -1,21 +1,30 @@
-import { ROLE_LABELS, TRAINING_FOCUS_LABELS, YOUTH_MAX_AGE, type PlayerPublic } from "@kagz/shared";
+import {
+  ADMIN_REASON_MIN,
+  ROLE_LABELS,
+  TRAINING_FOCUS_LABELS,
+  YOUTH_MAX_AGE,
+  type PlayerPublic,
+} from "@kagz/shared";
 import {
   Building2,
   ChevronRight,
   ClipboardList,
   Dumbbell,
   Landmark,
+  Shield,
   Sprout,
   Store,
   Wallet,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Kit } from "@/components/Kit";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { useClubTroll } from "@/features/trolls/effects";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   BENCH_MAX,
   groupSquad,
@@ -28,6 +37,7 @@ import { RivalryCard } from "@/features/derby/Derby";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
+  useAdminRemoveCrest,
   useClub,
   useClubCoach,
   useClubFacilities,
@@ -177,6 +187,7 @@ export function ClubPage() {
               <FinanceLink clubId={clubId} />
               <FacilitiesLink clubId={clubId} own />
               <MuseumLink clubId={clubId} own />
+              <CrestLink />
             </div>
           )}
           {!isOwn && (
@@ -185,6 +196,10 @@ export function ClubPage() {
               <FacilitiesLink clubId={club.data.club.id} />
               <MuseumLink clubId={club.data.club.id} />
             </div>
+          )}
+
+          {me.data?.user?.role === "admin" && club.data.club.crest?.kind === "image" && (
+            <AdminCrestRemove clubId={club.data.club.id} />
           )}
 
           <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
@@ -371,6 +386,57 @@ function CoachLink({ clubId }: { clubId: string }) {
 
 /** Tesislere kısa yol (her kulüpte; seviyeler herkese açık). */
 /** Kulüp müzesine kısa yol (kupa sayısıyla). */
+/** Kendi kulübünde arma sayfasına kısa yol (GAME_DESIGN › Kulüp arması). */
+function CrestLink() {
+  return (
+    <Link
+      to="/club/crest"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <Shield className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">Kulüp arması</span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Admin: yüklenen uygunsuz armayı gerekçeyle kaldırır (işlem kaydına düşer). */
+function AdminCrestRemove({ clubId }: { clubId: string }) {
+  const [reason, setReason] = useState("");
+  const remove = useAdminRemoveCrest();
+  const ok = reason.trim().length >= ADMIN_REASON_MIN;
+  return (
+    <form
+      className="mb-4 flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) remove.mutate({ clubId, reason: reason.trim() });
+      }}
+    >
+      <label htmlFor="crest-remove-reason" className="text-sm font-medium">
+        Yüklenen armayı kaldır (admin)
+      </label>
+      <Input
+        id="crest-remove-reason"
+        placeholder="Gerekçe"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      {remove.error && (
+        <p role="alert" className="text-sm text-danger">
+          Arma kaldırılamadı.
+        </p>
+      )}
+      <Button type="submit" variant="outline" disabled={remove.isPending}>
+        Armayı kaldır
+      </Button>
+      {!ok && reason.length > 0 && (
+        <p className="text-xs text-muted">En az {ADMIN_REASON_MIN} karakter.</p>
+      )}
+    </form>
+  );
+}
+
 function MuseumLink({ clubId, own = false }: { clubId: string; own?: boolean }) {
   const m = useClubMuseum(clubId);
   const titles = m.data?.trophies.filter((t) => t.kind === "league" || t.kind === "cup").length;

@@ -3,6 +3,7 @@ export * from "./common";
 export * from "./invite";
 export * from "./player";
 export * from "./club";
+export * from "./crest";
 export * from "./tactic";
 export * from "./formation";
 export * from "./match";

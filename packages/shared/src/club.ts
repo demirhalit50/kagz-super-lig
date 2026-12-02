@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
+import { CrestSchema } from "./crest";
 import { DivisionSchema } from "./divisions";
 import { PlayerPublicSchema } from "./player";
 
@@ -41,6 +42,8 @@ export const ClubSchema = z
     secondaryColor: HexColorSchema,
     /** Forma tipi; alan yoksa düz (`plain`). */
     kitPattern: KitPatternSchema.optional(),
+    /** Kulüp arması (bkz. crest.ts); alan yoksa kısaltmalı renkli rozet. */
+    crest: CrestSchema.optional(),
     stadiumName: z.string(),
     /**
      * Yalnızca lige henüz katılmamış kulüpte: sezon ortasında oluşturulan bot takım bu sezondan

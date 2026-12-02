@@ -69,6 +69,11 @@ export const FEATURES = {
     endpoints: ["listVoiceRooms", "joinVoiceRoom", "adminKickVoiceParticipant"],
   },
   museum: { label: "Kulüp müzesi", ready: false, endpoints: ["getClubMuseum"] },
+  crest: {
+    label: "Kulüp arması",
+    ready: false,
+    endpoints: ["getCrestStatus", "setClubCrest", "adminRemoveCrest"],
+  },
   betting: {
     label: "İddia",
     ready: false,

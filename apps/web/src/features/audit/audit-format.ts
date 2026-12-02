@@ -23,6 +23,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "club.update": "Kulüp verisi düzeltildi",
   "club.create": "Bot takım oluşturuldu",
   "club.found": "Menajer kulübünü kurdu",
+  "club.crest": "Kulüp armasını değiştirdi",
+  "club.crest.remove": "Admin kulüp armasını kaldırdı",
   "voice.kick": "Ses odasından çıkarıldı",
   "commentator.update": "Spiker ayarları değiştirildi",
 };
