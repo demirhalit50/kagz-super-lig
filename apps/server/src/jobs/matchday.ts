@@ -25,6 +25,7 @@ import {
   type ClosedAuction,
   type OpenedAuction,
 } from "../league/auction";
+import { clubRecoveryFactor } from "../league/coach-effects";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
@@ -97,6 +98,8 @@ async function loadTeam(
   const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
+  // Kondisyoner: antrenörün toparlanmaya etkisi (antrenörsüz 1).
+  const coachRecovery = await clubRecoveryFactor(db, clubId);
   return {
     meta: { id: club.id, name: club.name },
     players: chosen.map((row, i) => ({
@@ -111,6 +114,7 @@ async function loadTeam(
         },
         fixture.scheduledAt,
         recovery,
+        coachRecovery,
       ),
     })),
     tactic: resolveMatchTactic(saved?.tactic, squad),

@@ -15,6 +15,7 @@ import { tacticLock } from "../domain/tactic-lock";
 import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { clubRecoveryFactor } from "../league/coach-effects";
 import { viewerPotentialView } from "../league/scouting";
 import { clubStrengths, insertBotClub, joinsSeasonOf } from "../league/service";
 import { getSetting } from "../settings/service";
@@ -317,6 +318,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     );
     const fixture = await nextFixture(params.clubId);
     const rules = await recoveryRules(db);
+    const coachRecovery = await clubRecoveryFactor(db, params.clubId);
     const rows = await db
       .select()
       .from(players)
@@ -344,6 +346,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
                 },
                 at,
                 rules,
+                coachRecovery,
               ),
           ),
         };

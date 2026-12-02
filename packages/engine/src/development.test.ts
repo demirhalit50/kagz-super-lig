@@ -179,6 +179,30 @@ describe("gelişimin özelliklere dağıtımı", () => {
     }
   });
 
+  it("antrenör çarpanı özellik bazında verilebilir: yalnızca o özellikler hızlanır ya da yavaşlar", () => {
+    const sum = (g: Record<string, number>) => Object.values(g).reduce((s, v) => s + v, 0);
+    const start = youngster("antrenor");
+    const plain = grow(start, 3);
+    // Boş çarpan tablosu antrenörsüzle birebir aynıdır.
+    expect(grow(start, 3, { ...REGULAR, coach: {} })).toEqual(plain);
+    const physical = Object.fromEntries(
+      (["pace", "stamina", "strength", "agility"] as const).map((k) => [k, 1.15]),
+    );
+    const fit = grow(start, 3, { ...REGULAR, coach: physical });
+    expect(sum(fit.player.attributes.physical)).toBeGreaterThan(
+      sum(plain.player.attributes.physical),
+    );
+    const slow = grow(start, 3, {
+      ...REGULAR,
+      coach: Object.fromEntries(Object.keys(physical).map((k) => [k, 0.85])),
+    });
+    expect(sum(slow.player.attributes.physical)).toBeLessThan(
+      sum(plain.player.attributes.physical),
+    );
+    // MY yine potansiyeli geçmez.
+    expect(fit.byAge.every((ca) => ca <= start.potential)).toBe(true);
+  });
+
   it("saha oyuncusu kalecilikte gelişmez; kaleci kalecilikte gelişir", () => {
     const outfield = youngster("kaleci-degil");
     const grown = grow(outfield, 4).player;

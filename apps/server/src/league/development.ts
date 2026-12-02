@@ -16,7 +16,9 @@ import {
   playerHistory,
   players,
 } from "../db/schema";
+import { developmentMultipliers } from "../domain/coach-effects";
 import { getSetting } from "../settings/service";
+import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
 
 /** Süre faktörü (S) kaç maça bakar: GAME_DESIGN "son 4 hafta". */
@@ -59,7 +61,7 @@ export function playingTime(minutes: number, available: number, regularShare: nu
  * Kulüplerin son `MINUTES_WINDOW` maçında (bu sezon, `week`'e kadar) oyuncu başına oynanan dakika
  * ve kulübün oynadığı maç sayısı.
  */
-async function recentMinutes(tx: Db, season: number, week: number) {
+export async function recentMinutes(tx: Db, season: number, week: number, window = MINUTES_WINDOW) {
   const played = await tx
     .select({ id: fixtures.id, home: fixtures.homeClubId, away: fixtures.awayClubId })
     .from(fixtures)
@@ -71,7 +73,7 @@ async function recentMinutes(tx: Db, season: number, week: number) {
   for (const f of played) {
     for (const clubId of [f.home, f.away]) {
       const list = matchesOf.get(clubId) ?? [];
-      if (list.length < MINUTES_WINDOW) list.push(f.id);
+      if (list.length < window) list.push(f.id);
       matchesOf.set(clubId, list);
     }
   }
@@ -158,6 +160,9 @@ export async function runWeeklyDevelopment(
         c.focus,
       ]),
     );
+    // T: kulübün antrenörünün antrenman özellikleri (antrenörsüz nötr).
+    const coachOf = await coachAttributesByClub(tx);
+    const coachRules = await coachDevelopmentRules(tx);
     const rows = await tx
       .select()
       .from(players)
@@ -185,6 +190,7 @@ export async function runWeeklyDevelopment(
           playingTime: first
             ? playingTime(recent.minutes(clubId, row.id), recent.available(clubId), regularShare)
             : "regular",
+          coach: developmentMultipliers(coachOf.get(clubId) ?? null, row.age, coachRules),
         },
         rules,
         new Rng(`kagz-development:${season}:${week}:${row.id}`),

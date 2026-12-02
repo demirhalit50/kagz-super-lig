@@ -63,8 +63,12 @@ export interface DevelopmentContext {
   focus: TrainingFocus;
   /** Son 4 haftadaki oynama durumu (S). */
   playingTime: PlayingTime;
-  /** T: teknik direktör çarpanı (0,85–1,15); hoca sistemi gelene kadar 1. */
-  coach?: number;
+  /**
+   * T: antrenör çarpanı (0,85–1,15). Tek sayı bütün gelişimi çarpar; özellik bazında verilirse
+   * (antrenörün hangi antrenmanda iyi olduğuna göre) her özellik kendi çarpanıyla gelişir,
+   * verilmeyen özellik 1 sayılır. Antrenörsüz kulüpte verilmez (1).
+   */
+  coach?: number | Partial<Record<AttributeKey, number>>;
 }
 
 export interface DevelopmentResult {
@@ -103,7 +107,7 @@ export function weeklyGain(
       player.growthRate *
       rules.personality[player.personality] *
       rules.minutesFactor[ctx.playingTime] *
-      (ctx.coach ?? 1) *
+      (typeof ctx.coach === "number" ? ctx.coach : 1) *
       gap +
     noise * rules.noise;
   return Math.max(0, gain);
@@ -152,6 +156,9 @@ export function developPlayer(
 
   // MY 1–100, özellikler 1–20: 1 MY puanı ağırlıklı ortalamada 19/99 özellik puanıdır.
   const perAttribute = (gain * 19) / 99;
+  // Özellik bazındaki antrenör çarpanı (tek sayı verildiyse `weeklyGain` içinde uygulandı).
+  const byKey = typeof ctx.coach === "object" ? ctx.coach : null;
+  const coachOf = (key: AttributeKey) => (byKey ? (byKey[key] ?? 1) : 1);
   for (const [key, group] of GROUP_OF) {
     const focus =
       ctx.focus === "balanced"
@@ -159,7 +166,7 @@ export function developPlayer(
         : ctx.focus === group
           ? rules.focusMultiplier
           : rules.otherMultiplier;
-    const step = perAttribute * focus * share(player.position, key, rules);
+    const step = perAttribute * focus * share(player.position, key, rules) * coachOf(key);
     if (step <= 0) continue;
     let value = attr(attributes, key);
     let acc = (progress[key] ?? 0) + step;

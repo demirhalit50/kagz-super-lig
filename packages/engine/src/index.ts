@@ -12,6 +12,7 @@ export {
   startingElevenStrength,
   squadOfStrength,
   generateName,
+  ATTRIBUTE_GROUPS,
   DEFAULT_GENERATOR_CONFIG,
   SQUAD_TEMPLATE,
   type GeneratedPlayer,

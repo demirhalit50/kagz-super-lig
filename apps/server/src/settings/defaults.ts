@@ -627,6 +627,45 @@ export const SETTINGS = {
     default: 0.5,
     description: "Antrenörü erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
+  // --- Antrenörün etkileri (GAME_DESIGN › Antrenör tablosu) ---
+  "coach.developmentRange": {
+    schema: z.object({ min: z.number().min(0.5).max(1), max: z.number().min(1).max(1.5) }),
+    default: { min: 0.85, max: 1.15 },
+    description:
+      "T çarpanı: antrenörün ilgili antrenman özelliği 1 iken min, 20 iken max (GAME_DESIGN: 0,85–1,15)",
+  },
+  "coach.youthUnderAge": {
+    schema: z.number().int().min(16).max(30),
+    default: 21,
+    description:
+      "Bu yaşın altındaki oyuncunun gelişiminde antrenörün genç geliştirme özelliği de sayılır (ilgili çarpanla ortalaması)",
+  },
+  // Halit kararı (2026-12-01): antrenörsüz kulüpte gelişim nötr.
+  "coach.noCoachMultiplier": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 1,
+    description: "Antrenörsüz kulübün gelişim çarpanı (1 = nötr)",
+  },
+  // TODO(design): kondisyonerin toparlanmaya etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%10).
+  "coach.recoverySpread": {
+    schema: z.number().min(0).max(0.5),
+    default: 0.1,
+    description:
+      "Kondisyonerin maçlar arası toparlanmaya etkisi: özellik 20 iken +oran, 1 iken −oran",
+  },
+  // TODO(design): antrenörün gelişimi ve yaşlanması GAME_DESIGN'da yalnızca "biraz artar" diye
+  // geçer; sayılar öneridir.
+  "coach.growth": {
+    schema: z.object({
+      topPositions: z.number().int().min(0).max(20),
+      youthMinutesShare: z.number().min(0).max(1),
+      declineFromAge: z.number().int().min(30).max(100),
+      retireAge: z.number().int().min(30).max(100),
+    }),
+    default: { topPositions: 3, youthMinutesShare: 0.2, declineFromAge: 60, retireAge: 70 },
+    description:
+      "Sezon sonu: ligi ilk topPositions sırada bitiren kulübün antrenörüne taktik bilgisi +1; sezon dakikalarının en az youthMinutesShare'i genç oyunculardaysa genç geliştirme +1; declineFromAge yaşından sonra her sezon rastgele bir özellik −1; retireAge'de emekli",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }
