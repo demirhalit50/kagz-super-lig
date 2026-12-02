@@ -38,7 +38,7 @@ const MIN_AGE_FACTOR = 0.5;
 
 /**
  * Maça giriş kondisyonu (GAME_DESIGN › Oyuncu durumu): son maçtaki yorgunluk, geçen süreye göre
- * toparlanır. Toparlanma hızı yaşa ve kondisyon özelliğine bağlıdır (teknik direktörün
+ * toparlanır. Toparlanma hızı yaşa ve kondisyon özelliğine bağlıdır (antrenörün
  * kondisyoner özelliği Faz 5'te eklenecek). Tam sayı döner (0–100).
  */
 export function entryCondition(p: ConditionState, at: Date, rules: RecoveryRules): number {

@@ -19,12 +19,12 @@ import {
   contractSeasons,
   saleProceeds,
   seasonSalary,
-  wageCap,
   type PricingRules,
 } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
-import { addTransaction } from "./finance";
+import { closeCoachPool, hasOpenCoachLots, openCoachPool, settleCoachLots } from "./coaches";
+import { addTransaction, auctionFinance } from "./finance";
 import { dropFromTactic } from "./squad-tactic";
 
 const HOUR_MS = 3_600_000;
@@ -213,6 +213,8 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
         .where(eq(auctionLots.auctionId, auction.id));
       const lots = count?.n ?? 0;
       const listed = lots - pool.length - freeAgents.length;
+      // Yaz döneminde antrenör havuzu da açılır (GAME_DESIGN › Antrenör).
+      const coachPool = await openCoachPool(tx, auction);
 
       await tx.update(auctions).set({ status: "open" }).where(eq(auctions.id, auction.id));
       await writeAudit(tx, {
@@ -225,6 +227,7 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
           lots,
           ...(freeAgents.length ? { freeAgents: freeAgents.length } : {}),
           ...(listed > 0 ? { listed } : {}),
+          ...(coachPool > 0 ? { coaches: coachPool } : {}),
           endsAt: auction.endsAt.toISOString(),
         },
       });
@@ -301,18 +304,9 @@ export async function auctionState(
     counts.set(b.lotId, (counts.get(b.lotId) ?? 0) + 1);
   }
 
-  let blocked = 0;
-  let leadingCount = 0;
-  let leadingWages = 0;
   const lots = lotRows.map(({ lot, player }) => {
     const highest = top.get(lot.id) ?? null;
     const mine = clubId !== null && highest?.clubId === clubId;
-    // Kesinleşmemiş her oyuncuda öndeki teklif blokedir (süresi dolmuş olsa bile).
-    if (lot.status === "open" && mine && highest) {
-      blocked += highest.amount;
-      leadingCount++;
-      leadingWages += lot.salary;
-    }
     const ended = lot.endsAt.getTime() <= now.getTime();
     const status = lot.status === "open" && ended ? (highest ? "sold" : "unsold") : lot.status;
     return {
@@ -332,33 +326,8 @@ export async function auctionState(
     };
   });
 
-  let finance: AuctionFinance | null = null;
-  if (clubId) {
-    const [club] = await db
-      .select({ budget: clubs.budget })
-      .from(clubs)
-      .where(eq(clubs.id, clubId));
-    const squad = await db
-      .select({ squad: players.squad, salary: players.salary })
-      .from(players)
-      .where(eq(players.clubId, clubId));
-    const budget = Math.max(0, club?.budget ?? 0);
-    finance = {
-      clubId,
-      budget,
-      blocked,
-      available: Math.max(0, budget - blocked),
-      squadCount: squad.filter((p) => p.squad === "first").length,
-      leadingCount,
-      squadMax: await getSetting(db, "league.squadMax"),
-      wageTotal: squad.reduce((s, p) => s + p.salary, 0),
-      leadingWages,
-      wageCap: wageCap(
-        await getSetting(db, "economy.leagueSharePerClub"),
-        await getSetting(db, "economy.wageCapMultiple"),
-      ),
-    };
-  }
+  // Kesinleşmemiş her oyuncuda (ve antrenörde) öndeki teklif blokedir, süresi dolmuş olsa bile.
+  const finance = clubId ? await auctionFinance(db, clubId) : null;
 
   return {
     auction: auction
@@ -580,6 +549,7 @@ async function freeShirtNumber(tx: Db, clubId: string): Promise<number | null> {
  *   kulübünde kalır.
  */
 export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]> {
+  await settleCoachLots(db, now);
   const due = await db
     .select({ id: auctionLots.id })
     .from(auctionLots)
@@ -678,6 +648,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .where(eq(auctionLots.auctionId, auction.id))
         .orderBy(asc(auctionLots.id));
       if (lots.some((l) => l.status === "open")) return null;
+      if (await hasOpenCoachLots(tx, auction.id)) return null;
       const prices = new Map(
         (
           await tx
@@ -717,6 +688,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           .delete(players)
           .where(and(inArray(players.id, idsOf("league")), isNull(players.clubId)));
       }
+      const coachHires = await closeCoachPool(tx, auction.id);
       const summary = {
         season: auction.season,
         kind: auction.kind,
@@ -727,7 +699,12 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         actor: null,
         action: "auction.close",
         target: `${auction.season}:${auction.kind}`,
-        after: { ...summary, total: sales.reduce((s, x) => s + x.amount, 0), sales },
+        after: {
+          ...summary,
+          total: sales.reduce((s, x) => s + x.amount, 0),
+          sales,
+          ...(coachHires.length ? { coaches: coachHires } : {}),
+        },
       });
       return summary;
     });

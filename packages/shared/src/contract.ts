@@ -473,7 +473,7 @@ export const contract = {
     access: "user",
   }),
 
-  // --- Teknik direktör ---
+  // --- Antrenör ---
   /** Tüm kulüplerin hocaları (herkese açık bilgi; maaş ve sözleşme yok). */
   listCoaches: endpoint({
     method: "GET",

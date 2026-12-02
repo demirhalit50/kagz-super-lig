@@ -6,9 +6,8 @@ import { getSetting } from "../settings/service";
 
 /**
  * Bakanın potansiyel aralığını nasıl gördüğü (GAME_DESIGN › Görünürlük): kendi kulübünün
- * hocasının "oyuncu tanıma" özelliğine göre ±4 … ±12. Kulübü ya da hocası olmayan (ve giriş
- * yapmamış ziyaretçi) en geniş aralığı görür. Hoca kiralama Faz 5'te gelir; o zamana kadar herkes
- * en geniş aralığı görür.
+ * antrenörünün "oyuncu tanıma" özelliğine göre ±4 … ±12. Kulübü ya da antrenörü olmayan (ve giriş
+ * yapmamış ziyaretçi) en geniş aralığı görür.
  */
 export async function viewerPotentialView(
   db: Db,

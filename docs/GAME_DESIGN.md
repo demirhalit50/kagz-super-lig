@@ -4,7 +4,7 @@ Bu dosya oyunun kuralları ve sayıları için tek kaynaktır. Buradaki tüm say
 
 ## Genel bakış
 
-12 arkadaşla başlayıp 20–25 kişiye kadar büyüyebilecek, herkesin kendi kulübünü yönettiği, tarayıcıdan ve telefondan oynanan, maçları sunucuda belirli saatlerde simüle edilen kapalı bir futbol menajerlik ligi. Her kullanıcı kulübün başkanı ve menajeridir: taktiği kurar, kadroyu yönetir, açık artırmadan oyuncu alır, teknik direktör kiralar, PAF takımında genç yetiştirir, stadyumu büyütür.
+12 arkadaşla başlayıp 20–25 kişiye kadar büyüyebilecek, herkesin kendi kulübünü yönettiği, tarayıcıdan ve telefondan oynanan, maçları sunucuda belirli saatlerde simüle edilen kapalı bir futbol menajerlik ligi. Her kullanıcı kulübün başkanı ve menajeridir: taktiği kurar, kadroyu yönetir, açık artırmadan oyuncu alır, antrenör kiralar, PAF takımında genç yetiştirir, stadyumu büyütür.
 
 Tasarımın dört ilkesi:
 
@@ -52,7 +52,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki m
 
 **Sezon döngüsü:**
 
-1. **Sezon öncesi (1 hafta):** Yaz açık artırması, PAF'a yeni gençler, teknik direktör sözleşmeleri, hazırlık maçları.
+1. **Sezon öncesi (1 hafta):** Yaz açık artırması, PAF'a yeni gençler, antrenör sözleşmeleri, hazırlık maçları.
 2. **İlk yarı (11 hafta):** Maçlar, haftalık gelişim.
 3. **Devre arası (birkaç gün):** Kısa kış açık artırması.
 4. **İkinci yarı (11 hafta):** Maçlar, haftalık gelişim.
@@ -103,7 +103,7 @@ PO ve GK birbirinden bağımsız üretilir.
 
 **Görünürlük:**
 
-- **Potansiyel aralık olarak görünür**, ör. "PO: 70–85". Aralığın genişliği teknik direktörün "oyuncu tanıma" özelliğine bağlıdır: iyi bir hoca ±4'e, kötü bir hoca ±12'ye kadar açar. Aralık gerçek değeri her zaman içerir ama ortalanmaz.
+- **Potansiyel aralık olarak görünür**, ör. "PO: 70–85". Aralığın genişliği antrenörün "oyuncu tanıma" özelliğine bağlıdır: iyi bir hoca ±4'e, kötü bir hoca ±12'ye kadar açar. Aralık gerçek değeri her zaman içerir ama ortalanmaz.
 - **Gelişim katsayısı tamamen gizli kalır.** Yerine oyuncu profilinde sezon sezon MY grafiği gösterilir.
 - **Yaşlanma profili gizli kalır**, ilk düşüşle kendini belli eder.
 
@@ -121,7 +121,7 @@ Gelişim her hafta sunucuda hesaplanır. Oyuncu potansiyeline yaklaştıkça yav
 - GK: oyuncunun gizli gelişim katsayısı.
 - A (antrenman): Haftalık antrenman odak seçimi. Seçilen özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir.
 - S (süre): Son 4 haftada A takımda ya da PAF'ta düzenli oynayan 1,0. Az oynayan 0,8, hiç oynamayan 0,5.
-- T (teknik direktör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası.
+- T (antrenör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası.
 - ε: Haftalık küçük, çok sınırlı rastgele sapma.
 
 Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
@@ -204,7 +204,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, 
 | Kadro sınırı        | Kadro + kazanılan oyuncular 25'i geçemez. Teklif verirken de kontrol edilir             |
 | Maaş                | Oyuncunun maaşı da teklifle birlikte maaş tavanına karşı kontrol edilir                 |
 
-**Teklif ekranında görünenler:** Oyuncunun görünen özellikleri, yaşı, MY'si, kendi teknik direktörünüzün verdiği potansiyel aralığı, en yüksek teklif ve kalan süre. Teklifi kimin verdiği açık artırma bitene kadar gizli kalır.
+**Teklif ekranında görünenler:** Oyuncunun görünen özellikleri, yaşı, MY'si, kendi antrenörünüzün verdiği potansiyel aralığı, en yüksek teklif ve kalan süre. Teklifi kimin verdiği açık artırma bitene kadar gizli kalır.
 
 **Oyuncu satma ve bırakma:**
 
@@ -255,9 +255,11 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 
 **Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
 
-## Teknik direktör
+## Antrenör
 
-Taktik kararı kullanıcıdadır. Teknik direktör kiralanan bir personeldir. Her hocanın 6 özelliği vardır (1–20). Hocalar 2 güçlü ve 1 zayıf yönle üretilir.
+Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocanın 6 özelliği vardır (1–20). Hocalar 2 güçlü ve 1 zayıf yönle üretilir.
+
+**Ad (Hamıbıra kararı, 2026-12-02):** Bu kişiye oyunda **antrenör** denir (günlük dilde "hoca"). Taktiği kullanıcı kurduğu için "teknik direktör" adı kullanılmaz: antrenör antrenmanı, kondisyonu, gençleri ve oyuncu tanımayı yürütür; taktiğe yalnızca takımın yeni düzene alışma süresiyle dokunur.
 
 | Özellik            | Neyi etkiler                                           |
 | ------------------ | ------------------------------------------------------ |
@@ -378,14 +380,14 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
-**Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi teknik direktörün taktik bilgisi belirler.
+**Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
 
 **Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
 
 **Oyuncu durumu:** Oyuncu maça her zaman tam hazır girmez.
 
-- **Maça giriş kondisyonu:** Son maçında yorulan oyuncu bir sonraki maça eksik kondisyonla başlayabilir. Toparlanma yaşa, kondisyon özelliğine ve teknik direktörün kondisyoner özelliğine bağlıdır.
-  - **Toparlanma (Hamıbıra kararı, 2026-12-01):** Maçta oynayan oyuncu maçı bıraktığı andaki kondisyonla kalır ve sonraki maça kadar toparlanır: ortalama oyuncu günde 10 puan. 28 yaşından sonraki her yıl toparlanmayı %4 yavaşlatır (en fazla yarıya iner); kondisyon özelliği hızı ±%20 değiştirir (1 → −%20, 20 → +%20). Oynamayan oyuncu dinlenir. İlk 11 maçı genelde 65–77 kondisyonla bitirdiği için ortalama oyuncu 3 günde yaklaşık 98'e, 2 günde 88'e çıkar; 33 yaşında kondisyonu düşük bir oyuncu 3 günde 86 civarında kalır. Sayılar `settings` › `condition.*` içindedir; teknik direktörün kondisyoner etkisi hoca sistemiyle eklenir.
+- **Maça giriş kondisyonu:** Son maçında yorulan oyuncu bir sonraki maça eksik kondisyonla başlayabilir. Toparlanma yaşa, kondisyon özelliğine ve antrenörün kondisyoner özelliğine bağlıdır.
+  - **Toparlanma (Hamıbıra kararı, 2026-12-01):** Maçta oynayan oyuncu maçı bıraktığı andaki kondisyonla kalır ve sonraki maça kadar toparlanır: ortalama oyuncu günde 10 puan. 28 yaşından sonraki her yıl toparlanmayı %4 yavaşlatır (en fazla yarıya iner); kondisyon özelliği hızı ±%20 değiştirir (1 → −%20, 20 → +%20). Oynamayan oyuncu dinlenir. İlk 11 maçı genelde 65–77 kondisyonla bitirdiği için ortalama oyuncu 3 günde yaklaşık 98'e, 2 günde 88'e çıkar; 33 yaşında kondisyonu düşük bir oyuncu 3 günde 86 civarında kalır. Sayılar `settings` › `condition.*` içindedir; antrenörün kondisyoner etkisi hoca sistemiyle eklenir.
 - **Günün formu:** Her oyuncunun her maç için bir formu vardır. Bir önceki maç günü bitince belirlenir ve o maça kadar değişmez; takım sahibi formu kadro ve taktik ekranında açıkça görür ve dizilimini buna göre kurabilir. Rakip göremez. Form sunucuda doğrulanabilir şekilde üretilir; admin dahil kimse değiştiremez. Etkisi küçüktür:
 
 | Form        | Olasılık | Etki (o maç, tüm özellikler) |
