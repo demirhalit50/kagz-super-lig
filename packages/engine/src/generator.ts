@@ -273,6 +273,70 @@ export function playerOfAbility(
   };
 }
 
+/** PAF'a gelen gençler (GAME_DESIGN › PAF takım ve altyapı). */
+export interface YouthIntakeOptions {
+  count: number;
+  /** Gençlerin ortalama potansiyeli (wonderkid'ler hariç). */
+  averagePotential: number;
+  /** Genç başına wonderkid (PO 85+) ihtimali, 0–1. */
+  wonderkidChance: number;
+  /** Yaş aralığı (dahil). */
+  ageMin: number;
+  ageMax: number;
+  /** Potansiyelin ortalama çevresindeki yayılımı. */
+  potentialSd?: number;
+  /** Kadroda zaten bulunan mevkiler: yeni gençler eksik mevkilere öncelik verir. */
+  have?: readonly Position[];
+}
+
+/** PAF kadrosunun mevki sırası: bir 11 çıkaracak omurga önce, sonra yedekler. */
+export const YOUTH_POSITION_ORDER: Position[] = [
+  "GK",
+  "CB",
+  "CB",
+  "LB",
+  "RB",
+  "DM",
+  "CM",
+  "CM",
+  "LW",
+  "RW",
+  "ST",
+  "ST",
+  "GK",
+  "AM",
+  "CB",
+];
+
+/** Wonderkid'in potansiyel alt sınırı (GAME_DESIGN: PO 85+). */
+export const WONDERKID_POTENTIAL = 85;
+
+/**
+ * PAF'a gelecek gençleri üretir. Mevkiler kadronun omurgasını (bir 11) önce tamamlayacak sırayla
+ * seçilir; potansiyel ortalamanın çevresinde dağılır, `wonderkidChance` ihtimalle 85 ve üstüdür.
+ * Güncel yetenek yaşa göredir (16–17 yaşında potansiyelin yarısından biraz fazlası).
+ */
+export function generateYouthIntake(rng: Rng, options: YouthIntakeOptions): GeneratedPlayer[] {
+  const sd = options.potentialSd ?? 7;
+  // Kadroda olan mevkiler sıradan düşülür; kalan sıra baştan doldurulur.
+  const missing = [...YOUTH_POSITION_ORDER];
+  for (const position of options.have ?? []) {
+    const at = missing.indexOf(position);
+    if (at >= 0) missing.splice(at, 1);
+  }
+  const out: GeneratedPlayer[] = [];
+  for (let i = 0; i < options.count; i++) {
+    const position = missing.shift() ?? rng.pick(YOUTH_POSITION_ORDER);
+    const wonderkid = rng.chance(Math.min(1, Math.max(0, options.wonderkidChance)));
+    const potential = wonderkid
+      ? rng.int(WONDERKID_POTENTIAL, 95)
+      : Math.round(clamp(rng.normal(options.averagePotential, sd), 35, WONDERKID_POTENTIAL - 1));
+    const age = rng.int(Math.min(options.ageMin, options.ageMax), options.ageMax);
+    out.push(generatePlayer(rng, { position, age, potential }));
+  }
+  return out;
+}
+
 /** Transfer havuzunun bileşimi (GAME_DESIGN › Transfer: açık artırma › Havuzun içeriği). */
 export interface AuctionPoolOptions {
   /** Havuzdaki oyuncu sayısı. */

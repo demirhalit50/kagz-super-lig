@@ -687,6 +687,58 @@ export const SETTINGS = {
     description:
       "Sezon sonu: ligi ilk topPositions sırada bitiren kulübün antrenörüne taktik bilgisi +1; sezon dakikalarının en az youthMinutesShare'i genç oyunculardaysa genç geliştirme +1; declineFromAge yaşından sonra her sezon rastgele bir özellik −1; retireAge'de emekli",
   },
+  // --- PAF takım (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararları, 2026-12-02) ---
+  // Başlangıç kadrosunun büyüklüğü ve yaşları karar; kalitesi TODO(design) (ortada bir değer).
+  "youth.initialSquad": {
+    schema: z.object({
+      size: z.number().int().min(0).max(15),
+      ageMin: z.number().int().min(15).max(21),
+      ageMax: z.number().int().min(15).max(21),
+      averagePotential: z.number().min(30).max(90),
+      wonderkidChance: z.number().min(0).max(1),
+    }),
+    default: { size: 12, ageMin: 16, ageMax: 20, averagePotential: 58, wonderkidChance: 0.03 },
+    description:
+      "Başlangıç PAF kadrosu (her kulübe bir kez): oyuncu sayısı, yaş aralığı, ortalama potansiyel ve wonderkid ihtimali",
+  },
+  "youth.intakeCount": {
+    schema: z.array(z.number().int().min(0).max(15)).length(5),
+    default: [3, 4, 4, 5, 6],
+    description: "Her sezon başında gelen genç sayısı, altyapı seviyesine göre (seviye 1–5)",
+  },
+  "youth.intakeAges": {
+    schema: z.object({
+      min: z.number().int().min(15).max(21),
+      max: z.number().int().min(15).max(21),
+    }),
+    default: { min: 16, max: 17 },
+    description: "Altyapıdan gelen gençlerin yaş aralığı",
+  },
+  // Kalite genç yetenek avcısının yeteneğinden (1–20) gelir; avcısız kulüp en zayıf seviyededir.
+  // Uçlar GAME_DESIGN'daki eski altyapı tablosunun uçlarıdır (ortalama 52–65, wonderkid %1–%5).
+  "youth.intakeQuality": {
+    schema: z.object({
+      worst: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+      best: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+    }),
+    default: {
+      worst: { averagePotential: 52, wonderkidChance: 0.01 },
+      best: { averagePotential: 65, wonderkidChance: 0.05 },
+    },
+    description:
+      "Yeni gençlerin kalitesi: genç yetenek avcısının yeteneği 1 iken (ve avcısız kulüpte) worst, 20 iken best; arası doğrusal",
+  },
+  "youth.potentialSd": {
+    schema: z.number().min(0).max(20),
+    default: 7,
+    description: "Yeni gençlerin potansiyelinin ortalama çevresindeki yayılımı (standart sapma)",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

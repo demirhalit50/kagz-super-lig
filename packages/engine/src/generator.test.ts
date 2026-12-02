@@ -4,10 +4,13 @@ import { computeCurrentAbility } from "./ability";
 import {
   POOL_POSITION_ORDER,
   SQUAD_TEMPLATE,
+  WONDERKID_POTENTIAL,
+  YOUTH_POSITION_ORDER,
   generateAuctionPool,
   generateBalancedSquads,
   generatePlayer,
   generateSquad,
+  generateYouthIntake,
   squadOfStrength,
   startingElevenStrength,
 } from "./generator";
@@ -222,5 +225,57 @@ describe("generateAuctionPool", () => {
     expect(pool(30, "ayni")).toEqual(pool(30, "ayni"));
     expect(pool(30, "ayni")).not.toEqual(pool(30, "baska"));
     expect(pool(0)).toEqual([]);
+  });
+});
+
+describe("PAF'a gelen gençler", () => {
+  const base = { averagePotential: 58, wonderkidChance: 0.03, ageMin: 16, ageMax: 17 };
+
+  it("başlangıç kadrosu bir 11 çıkarır: kaleci ve her hat var; yaşlar aralıkta", () => {
+    const squad = generateYouthIntake(new Rng("paf-kadro"), {
+      ...base,
+      count: 12,
+      ageMin: 16,
+      ageMax: 20,
+    });
+    expect(squad).toHaveLength(12);
+    expect(squad.map((p) => p.position)).toEqual(YOUTH_POSITION_ORDER.slice(0, 12));
+    for (const p of squad) {
+      expect(p.age).toBeGreaterThanOrEqual(16);
+      expect(p.age).toBeLessThanOrEqual(20);
+      expect(p.currentAbility).toBeLessThanOrEqual(p.potential);
+    }
+  });
+
+  it("yeni gençler kadroda eksik olan mevkilere öncelik verir", () => {
+    const have = YOUTH_POSITION_ORDER.slice(0, 12).filter((p) => p !== "GK" && p !== "ST");
+    const intake = generateYouthIntake(new Rng("paf-eksik"), { ...base, count: 3, have });
+    expect(intake.map((p) => p.position)).toEqual(["GK", "ST", "ST"]);
+  });
+
+  it("ortalama potansiyel ve wonderkid ihtimali ayarlanır", () => {
+    const stats = (averagePotential: number, wonderkidChance: number) => {
+      const players = generateYouthIntake(new Rng(`paf:${averagePotential}`), {
+        ...base,
+        count: 3000,
+        averagePotential,
+        wonderkidChance,
+      });
+      const regular = players.filter((p) => p.potential < WONDERKID_POTENTIAL);
+      return {
+        wonderkids: (players.length - regular.length) / players.length,
+        average: regular.reduce((s, p) => s + p.potential, 0) / regular.length,
+      };
+    };
+    const weak = stats(52, 0.01);
+    const strong = stats(65, 0.05);
+    expect(weak.average).toBeGreaterThan(50.5);
+    expect(weak.average).toBeLessThan(53.5);
+    expect(strong.average).toBeGreaterThan(63.5);
+    expect(strong.average).toBeLessThan(66.5);
+    expect(weak.wonderkids).toBeGreaterThan(0.004);
+    expect(weak.wonderkids).toBeLessThan(0.02);
+    expect(strong.wonderkids).toBeGreaterThan(0.035);
+    expect(strong.wonderkids).toBeLessThan(0.065);
   });
 });

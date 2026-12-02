@@ -6,6 +6,9 @@ export { FORMATION_SLOTS, slotLine, type FormationSlot } from "./formations";
 export {
   generatePlayer,
   generateAuctionPool,
+  generateYouthIntake,
+  YOUTH_POSITION_ORDER,
+  WONDERKID_POTENTIAL,
   playerOfAbility,
   generateSquad,
   generateBalancedSquads,
@@ -19,6 +22,7 @@ export {
   type GeneratorConfig,
   type GeneratePlayerOptions,
   type AuctionPoolOptions,
+  type YouthIntakeOptions,
 } from "./generator";
 export { autoPickTactic, positionPenalty } from "./lineup";
 export {

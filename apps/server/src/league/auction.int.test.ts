@@ -61,13 +61,18 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
 
   it("sezon başlayınca kadrolara maaş ve sözleşme yazılır (MY ve yaşa göre)", async () => {
     const rules = await pricingRules(db);
-    const squad = await db.select().from(players).where(isNotNull(players.clubId));
-    expect(squad.length).toBeGreaterThan(80);
+    const all = await db.select().from(players).where(isNotNull(players.clubId));
+    const squad = all.filter((p) => p.squad === "first");
+    expect(squad.length).toBeGreaterThanOrEqual(80);
     for (const p of squad) {
       expect(p.salary).toBe(seasonSalary(p.currentAbility, p.age, rules));
       expect(p.salary).toBeGreaterThan(0);
       expect(p.contractUntilSeason).toBe(contractSeasons(p.age, rules));
     }
+    // PAF oyuncusuna maaş ödenmez; A takıma alınınca sözleşmesi yazılır.
+    const youth = all.filter((p) => p.squad === "paf");
+    expect(youth.length).toBeGreaterThan(40);
+    expect(youth.every((p) => p.salary === 0 && p.contractUntilSeason === null)).toBe(true);
   });
 
   it("iki dönem takvime yazılır: yaz ilk maçtan 7 gün önce, kış devre arasında; ikisi de 48 saat", async () => {
@@ -262,7 +267,9 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri kapalıyken (gerçek veritaban�
       ]);
       await startSeason(db, { startsOn: inDays(3), actor: null });
       expect(await db.select().from(auctions)).toEqual([]);
-      const squad = await db.select().from(players).where(isNotNull(players.clubId));
+      const squad = (await db.select().from(players).where(isNotNull(players.clubId))).filter(
+        (p) => p.squad === "first",
+      );
       expect(squad.every((p) => p.salary > 0 && p.contractUntilSeason !== null)).toBe(true);
 
       const res = await app.inject({

@@ -82,8 +82,9 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
       (await Promise.all(humans.map((h) => strengthOf(h.id)))).reduce((s, v) => s + v, 0) / 3;
     for (const bot of bots) {
       const squad = await db.select().from(players).where(eq(players.clubId, bot.id));
-      expect(squad).toHaveLength(20);
-      expect(squad.every((p) => p.squad === "first")).toBe(true);
+      // 20 A takım oyuncusu + sezon başında kurulan 12 kişilik PAF kadrosu.
+      expect(squad.filter((p) => p.squad === "first")).toHaveLength(20);
+      expect(squad.filter((p) => p.squad === "paf")).toHaveLength(12);
       expect(Math.abs((await strengthOf(bot.id)) - (humanMean - 5))).toBeLessThan(1.5);
       const built = await db.select().from(facilities).where(eq(facilities.clubId, bot.id));
       expect(built.map((f) => f.type).sort()).toEqual(["academy", "stadium"]);

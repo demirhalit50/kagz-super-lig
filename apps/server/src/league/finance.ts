@@ -319,7 +319,10 @@ export async function financeDetail(
     available: Math.max(0, budget - blocked),
     income: INCOME_KINDS.map((kind) => ({ kind, amount: Math.max(0, sums.get(kind) ?? 0) })),
     expenses: EXPENSE_KINDS.map((kind) => ({ kind, amount: Math.max(0, -(sums.get(kind) ?? 0)) })),
-    wages: squad.map((p) => wageRow(p, wageContext)),
+    // Maaş listesi: A takım ve sözleşmesi olan PAF oyuncuları (altyapıdan gelen genç maaşsızdır).
+    wages: squad
+      .filter((p) => p.squad === "first" || p.contractUntilSeason !== null)
+      .map((p) => wageRow(p, wageContext)),
     transactions: txs.map((t) => ({
       id: String(t.id),
       at: t.createdAt.toISOString(),

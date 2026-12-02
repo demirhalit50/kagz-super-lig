@@ -17,6 +17,7 @@ import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts } from "./coaches";
 import { expireContracts } from "./contracts";
+import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 
@@ -75,6 +76,8 @@ export interface SeasonEndSummary {
   coachContractsExpired: string[];
   /** Antrenörlerin gelişimi, yaşla gerilemesi ve emekliliği. */
   coaches: CoachGrowthSummary;
+  /** 21 yaş kuralı: A takıma alınan, havuza konan ve serbest kalan PAF oyuncuları. */
+  youthAgedOut: AgeOutSummary;
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -143,6 +146,7 @@ export async function seasonEndInTx(
     contractsRenewedByBots: 0,
     coachContractsExpired: [],
     coaches: coachGrowth,
+    youthAgedOut: { promoted: [], pooled: [], released: [] },
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -223,7 +227,11 @@ export async function seasonEndInTx(
       .where(eq(players.id, p.id));
   }
 
-  // --- 4. Sözleşme bitişleri (yaşlanmadan sonra: yenileme yeni yaş ve MY ile) ---
+  // --- 4. 21 yaş kuralı: yaşı artan PAF oyuncuları (A takım / havuz / serbest) ---
+  const ageOuts = await processAgeOuts(tx, season, now);
+  summary.youthAgedOut = ageOuts;
+
+  // --- 5. Sözleşme bitişleri (yaşlanmadan sonra: yenileme yeni yaş ve MY ile) ---
   const contracts = await expireContracts(tx, season, now);
   summary.contractsExpired = contracts.expired;
   summary.contractsRenewedByBots = contracts.renewedByBots;
@@ -247,6 +255,9 @@ export async function seasonEndInTx(
       ...(coachGrowth.improved.length ? { coachesImproved: coachGrowth.improved } : {}),
       ...(coachGrowth.declined.length ? { coachesDeclined: coachGrowth.declined } : {}),
       ...(coachGrowth.retired.length ? { coachesRetired: coachGrowth.retired } : {}),
+      ...(ageOuts.promoted.length ? { youthPromoted: ageOuts.promoted } : {}),
+      ...(ageOuts.pooled.length ? { youthPooled: ageOuts.pooled } : {}),
+      ...(ageOuts.released.length ? { youthReleased: ageOuts.released } : {}),
     },
   });
   return summary;

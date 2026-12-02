@@ -1,0 +1,80 @@
+import type { AgeOutDecision, YouthLineup } from "@kagz/shared";
+
+/**
+ * PAF takım kuralları (GAME_DESIGN › PAF takım ve altyapı; Halit kararları 2026-12-01, Hamıbıra
+ * kararları 2026-12-02). Saf fonksiyonlar.
+ */
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Lig saat dilimine göre hafta numarası (haftalar pazartesi 00:00'da döner). "Haftada bir taşıma"
+ * kuralı bununla denetlenir: aynı numara aynı haftadır.
+ */
+export function weekIndex(at: Date, timezone: string): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(at);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const days = Date.UTC(part("year"), part("month") - 1, part("day")) / DAY_MS;
+  // 1970-01-05 pazartesiydi (gün 4).
+  return Math.floor((days - 4) / 7);
+}
+
+/**
+ * Oyuncuyu kayıtlı PAF maç kadrosundan çıkarır: ilk 11'deyse yerine ilk yedek geçer; yedek yoksa
+ * kadro otomatiğe döner (null).
+ */
+export function dropFromLineup(lineup: YouthLineup | null, playerId: string): YouthLineup | null {
+  if (!lineup) return null;
+  const bench = lineup.bench.filter((id) => id !== playerId);
+  if (!lineup.starters.includes(playerId)) return { starters: lineup.starters, bench };
+  const [sub, ...rest] = bench;
+  if (!sub) return null;
+  return { starters: lineup.starters.map((id) => (id === playerId ? sub : id)), bench: rest };
+}
+
+/** Kadroda artık olmayan oyuncuları (satılan, bırakılan, taşınan) kayıtlı kadrodan düşer. */
+export function repairLineup(
+  lineup: YouthLineup | null,
+  squad: ReadonlySet<string>,
+): YouthLineup | null {
+  let out = lineup;
+  for (const id of [...(lineup?.starters ?? []), ...(lineup?.bench ?? [])]) {
+    if (!squad.has(id)) out = dropFromLineup(out, id);
+  }
+  return out;
+}
+
+export interface IntakeQuality {
+  averagePotential: number;
+  wonderkidChance: number;
+}
+
+/**
+ * Yeni gençlerin kalitesi: genç yetenek avcısının yeteneği (1–20) en zayıf ile en iyi arasında
+ * doğrusal taşınır. Avcısı olmayan kulüp en zayıf seviyededir.
+ */
+export function intakeQuality(
+  scoutAbility: number | null,
+  rules: { worst: IntakeQuality; best: IntakeQuality },
+): IntakeQuality {
+  const t = scoutAbility === null ? 0 : (Math.min(20, Math.max(1, scoutAbility)) - 1) / 19;
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return {
+    averagePotential: mix(rules.worst.averagePotential, rules.best.averagePotential),
+    wonderkidChance: mix(rules.worst.wonderkidChance, rules.best.wonderkidChance),
+  };
+}
+
+/**
+ * 21 yaş kuralında uygulanacak karar: menajerin seçimi; seçmediyse A takımda yer varsa oraya,
+ * yoksa havuza (Halit kararı). "A takıma al" seçilmiş ama yer yoksa da havuza konur.
+ */
+export function ageOutDecision(chosen: AgeOutDecision | null, hasRoom: boolean): AgeOutDecision {
+  const decision = chosen ?? (hasRoom ? "promote" : "pool");
+  return decision === "promote" && !hasRoom ? "pool" : decision;
+}
