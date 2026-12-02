@@ -58,3 +58,27 @@ export function contractSeasons(age: number, rules: PricingRules): number {
 export function wageCap(leagueShare: number, multiple: number): number {
   return roundTo(leagueShare * multiple, 100_000);
 }
+
+/**
+ * Sözleşmenin kalan sezonu. Sezon sürerken içinde bulunulan sezon da sayılır; sezon bittiyse
+ * (yeni sezon henüz başlamadı) yalnızca sonraki sezonlar kalır.
+ */
+export function contractSeasonsLeft(
+  contractUntilSeason: number | null,
+  season: number,
+  seasonEnded: boolean,
+): number {
+  if (contractUntilSeason === null) return 0;
+  return Math.max(0, contractUntilSeason - season + (seasonEnded ? 0 : 1));
+}
+
+/** Serbest bırakma tazminatı (€): kalan sözleşme bedelinin `rate` kadarı, bin €'ya yuvarlanır. */
+export function releaseCompensation(salary: number, seasonsLeft: number, rate: number): number {
+  const amount = salary * seasonsLeft * rate;
+  return amount <= 0 ? 0 : roundTo(amount, WAGE_STEP);
+}
+
+/** Satıştan kulübe kalan (€): bedelin `levyRate` kadarı lig ortak fonuna gider. */
+export function saleProceeds(amount: number, levyRate: number): number {
+  return Math.round(amount * (1 - levyRate));
+}

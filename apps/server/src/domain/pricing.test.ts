@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   basePrice,
   contractSeasons,
+  contractSeasonsLeft,
   priceAgeFactor,
+  releaseCompensation,
+  saleProceeds,
   seasonSalary,
   wageCap,
   type PricingRules,
@@ -54,5 +57,22 @@ describe("taban fiyat, maaş ve sözleşme", () => {
 
   it("maaş tavanı: ortak gelirin %60'ı (6 M € → 3,6 M €)", () => {
     expect(wageCap(6_000_000, 0.6)).toBe(3_600_000);
+  });
+
+  it("kalan sözleşme: sezon sürerken bu sezon dahil, sezon bitince yalnızca sonrakiler", () => {
+    expect(contractSeasonsLeft(3, 1, false)).toBe(3);
+    expect(contractSeasonsLeft(1, 1, false)).toBe(1);
+    expect(contractSeasonsLeft(1, 1, true)).toBe(0);
+    expect(contractSeasonsLeft(3, 1, true)).toBe(2);
+    expect(contractSeasonsLeft(1, 4, false)).toBe(0);
+    expect(contractSeasonsLeft(null, 1, false)).toBe(0);
+  });
+
+  it("serbest bırakma tazminatı kalan sözleşmenin yarısı; satışta %15 kesinti", () => {
+    expect(releaseCompensation(100_000, 2, 0.5)).toBe(100_000);
+    expect(releaseCompensation(45_000, 1, 0.5)).toBe(23_000);
+    expect(releaseCompensation(45_000, 0, 0.5)).toBe(0);
+    expect(saleProceeds(1_000_000, 0.15)).toBe(850_000);
+    expect(saleProceeds(333_333, 0.15)).toBe(283_333);
   });
 });

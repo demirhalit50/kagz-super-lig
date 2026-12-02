@@ -14,6 +14,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { getSetting } from "../settings/service";
+import { expireContracts } from "./contracts";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 
@@ -64,6 +65,10 @@ export interface SeasonEndSummary {
   announced: string[];
   /** Emekli olan bot oyuncularının yerine üretilen oyuncu sayısı. */
   replaced: number;
+  /** Sözleşmesi bitip yenilenmediği için serbest kalanlar (yaz havuzuna düşer). */
+  contractsExpired: string[];
+  /** Bot kulüplerin kendiliğinden yenilediği sözleşme sayısı. */
+  contractsRenewedByBots: number;
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -121,7 +126,14 @@ export async function seasonEndInTx(
   const all = (
     await tx.select().from(players).where(isNull(players.retiredSeason)).orderBy(asc(players.id))
   ).filter((p) => p.clubId !== null || !inPool.has(p.id));
-  const summary: SeasonEndSummary = { season, retired: [], announced: [], replaced: 0 };
+  const summary: SeasonEndSummary = {
+    season,
+    retired: [],
+    announced: [],
+    replaced: 0,
+    contractsExpired: [],
+    contractsRenewedByBots: 0,
+  };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
 
@@ -201,6 +213,11 @@ export async function seasonEndInTx(
       .where(eq(players.id, p.id));
   }
 
+  // --- 4. Sözleşme bitişleri (yaşlanmadan sonra: yenileme yeni yaş ve MY ile) ---
+  const contracts = await expireContracts(tx, season, now);
+  summary.contractsExpired = contracts.expired;
+  summary.contractsRenewedByBots = contracts.renewedByBots;
+
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {
     actor: null,
@@ -211,6 +228,8 @@ export async function seasonEndInTx(
       retired: summary.retired,
       announced: summary.announced,
       ...(summary.replaced ? { replaced: summary.replaced } : {}),
+      ...(contracts.expired.length ? { contractsExpired: contracts.expired } : {}),
+      ...(contracts.renewedByBots ? { contractsRenewedByBots: contracts.renewedByBots } : {}),
     },
   });
   return summary;

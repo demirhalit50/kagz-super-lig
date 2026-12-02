@@ -1,0 +1,1 @@
+ALTER TABLE "auction_lots" ADD COLUMN "origin" text DEFAULT 'league' NOT NULL;

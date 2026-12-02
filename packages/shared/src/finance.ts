@@ -71,9 +71,57 @@ export const PlayerWageSchema = z
     salary: MoneySchema,
     /** Bu sezon dahil kalan sözleşme sezonu. */
     contractSeasonsLeft: z.number().int().min(0).max(5),
+    /**
+     * Sözleşme yenileme teklifi: yalnızca sözleşmenin son sezonunda (sezonun son maçı bitene
+     * kadar) dolu. `salary` oyuncunun güncel MY ve yaşına göre yeni sezonluk maaşı, `seasons` bu
+     * sezondan sonra eklenecek sezon sayısı. Yenilenemiyorsa null ya da alan yok.
+     */
+    renewal: z
+      .object({ salary: MoneySchema, seasons: z.number().int().min(1).max(3) })
+      .strict()
+      .nullable()
+      .optional(),
+    /** Serbest bırakılırsa ödenecek tazminat (kalan sözleşmenin yarısı). */
+    releaseCost: MoneySchema.optional(),
+    /** Oyuncu transfer havuzuna konmuş (satılırsa gider; `listPlayer`). */
+    listed: z.boolean().optional(),
   })
   .strict();
 export type PlayerWage = z.infer<typeof PlayerWageSchema>;
+
+/**
+ * Sözleşme yenileme (Hamıbıra kararı, 2026-12-02). Menajer, sözleşmesinin son sezonundaki
+ * oyuncuyu sezonun son maçı bitene kadar tek tuşla yeniler: maaş güncel MY ve yaşa göre yeniden
+ * hesaplanır ve hemen geçerli olur; süre yaşa göre 1–3 sezon uzar. Maaş tavanı aşılıyorsa
+ * yenilenemez. Yenilenmeyen oyuncu sezon sonunda serbest kalır ve yaz havuzuna düşer (eski kulübü
+ * para almaz); bot kulüpler kendiliğinden yeniler.
+ *
+ * Serbest bırakma (GAME_DESIGN › Oyuncu satma ve bırakma): kalan sözleşmenin yarısı
+ * (`salary × contractSeasonsLeft × 0,5`) tazminat olarak ödenir (`releaseCompensation`); oyuncu
+ * serbest kalır ve sıradaki transfer döneminin havuzuna düşer. A takım en az `league.squadMin`
+ * kişi kalmalıdır.
+ *
+ * Hatalar (409): `not_renewable` (son sezonunda değil ya da sezon bitti), `wage_cap_exceeded`,
+ * `insufficient_funds` (tazminata bütçe yetmiyor), `squad_too_small`, `player_listed` (havuza
+ * konmuş oyuncu bırakılamaz). Kulübün sahibi değilse 403, oyuncu o kulübün değilse 404.
+ */
+export const SQUAD_CONTRACT_ERROR_CODES = [
+  "not_renewable",
+  "wage_cap_exceeded",
+  "insufficient_funds",
+  "squad_too_small",
+  "player_listed",
+] as const;
+
+export const RenewContractResponseSchema = z
+  .object({ wage: PlayerWageSchema, summary: ClubFinanceSummarySchema })
+  .strict();
+export type RenewContractResponse = z.infer<typeof RenewContractResponseSchema>;
+
+export const ReleasePlayerResponseSchema = z
+  .object({ compensation: MoneySchema, summary: ClubFinanceSummarySchema })
+  .strict();
+export type ReleasePlayerResponse = z.infer<typeof ReleasePlayerResponseSchema>;
 
 /** Yalnızca kulübün sahibine: bu sezonun gelir-gideri, maaşlar ve hareketler. */
 export const ClubFinanceDetailSchema = z

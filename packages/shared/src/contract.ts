@@ -9,7 +9,12 @@ import {
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
 } from "./admin";
-import { AuctionStateSchema, PlaceBidBodySchema, PlaceBidResponseSchema } from "./auction";
+import {
+  AuctionStateSchema,
+  ListPlayerResponseSchema,
+  PlaceBidBodySchema,
+  PlaceBidResponseSchema,
+} from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { MatchCommentarySchema } from "./ai-commentary";
 import { ClubDetailSchema, ClubSchema, CreateClubBodySchema, CreatedClubSchema } from "./club";
@@ -23,7 +28,12 @@ import {
 } from "./coach";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import { ClubFacilitiesSchema, FacilityKindSchema } from "./facility";
-import { ClubFinanceDetailSchema, ClubFinanceSummarySchema } from "./finance";
+import {
+  ClubFinanceDetailSchema,
+  ClubFinanceSummarySchema,
+  ReleasePlayerResponseSchema,
+  RenewContractResponseSchema,
+} from "./finance";
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
@@ -401,6 +411,44 @@ export const contract = {
     params: z.object({ lotId: IdSchema }).strict(),
     body: PlaceBidBodySchema,
     response: PlaceBidResponseSchema,
+    access: "user",
+  }),
+  /**
+   * Kendi oyuncunu sıradaki / açık transfer dönemine koy. Yalnızca kulübün sahibi (403); hatalar
+   * 409 `LISTING_ERROR_CODES` (bkz. auction.ts).
+   */
+  listPlayer: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/players/:playerId/listing",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: ListPlayerResponseSchema,
+    access: "user",
+  }),
+  /** Havuza koyduğun oyuncuyu geri al (yalnızca dönem açılmadan önce; 409 `listing_started`). */
+  unlistPlayer: endpoint({
+    method: "DELETE",
+    path: "/clubs/:clubId/players/:playerId/listing",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: OkSchema,
+    access: "user",
+  }),
+  /**
+   * Sözleşmesinin son sezonundaki oyuncunun sözleşmesini yenile. Yalnızca kulübün sahibi (403);
+   * hatalar 409 `SQUAD_CONTRACT_ERROR_CODES` (bkz. finance.ts).
+   */
+  renewContract: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/players/:playerId/renewal",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: RenewContractResponseSchema,
+    access: "user",
+  }),
+  /** Oyuncuyu serbest bırak (tazminat: kalan sözleşmenin yarısı). Yalnızca kulübün sahibi (403). */
+  releasePlayer: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/players/:playerId/release",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: ReleasePlayerResponseSchema,
     access: "user",
   }),
 

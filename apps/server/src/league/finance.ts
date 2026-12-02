@@ -13,6 +13,8 @@ import { budgetTransactions, clubs, fixtures, matches, players } from "../db/sch
 import { wageCap } from "../domain/pricing";
 import { formPoints, ticketIncome, type Result } from "../domain/tickets";
 import { getSetting } from "../settings/service";
+import { listedPlayerIds, pricingRules } from "./auction";
+import { seasonState, wageRow } from "./contracts";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -279,6 +281,12 @@ export async function financeDetail(
     if (t.season === season) sums.set(t.kind, (sums.get(t.kind) ?? 0) + t.amount);
   }
   const budget = Math.max(0, club.budget);
+  const wageContext = {
+    state: await seasonState(db),
+    rules: await pricingRules(db),
+    releaseRate: await getSetting(db, "economy.releaseCompensationRate"),
+    listed: await listedPlayerIds(db, clubId),
+  };
   return {
     summary: {
       clubId,
@@ -291,16 +299,7 @@ export async function financeDetail(
     available: Math.max(0, budget - blocked),
     income: INCOME_KINDS.map((kind) => ({ kind, amount: Math.max(0, sums.get(kind) ?? 0) })),
     expenses: EXPENSE_KINDS.map((kind) => ({ kind, amount: Math.max(0, -(sums.get(kind) ?? 0)) })),
-    wages: squad.map((p) => ({
-      playerId: p.id,
-      name: `${p.firstName} ${p.lastName}`,
-      position: p.position,
-      salary: p.salary,
-      contractSeasonsLeft: Math.min(
-        5,
-        Math.max(0, (p.contractUntilSeason ?? season - 1) - season + 1),
-      ),
-    })),
+    wages: squad.map((p) => wageRow(p, wageContext)),
     transactions: txs.map((t) => ({
       id: String(t.id),
       at: t.createdAt.toISOString(),

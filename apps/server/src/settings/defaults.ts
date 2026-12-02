@@ -417,6 +417,16 @@ export const SETTINGS = {
     default: 14_000_000,
     description: "Açılış bakiyesi (€): her kulübe lige katıldığı ilk sezonda bir kez",
   },
+  "auction.listingClosesHoursBefore": {
+    schema: z.number().min(0).max(336),
+    default: 12,
+    description: "Kulüp oyuncusunu havuza, dönemin bitişine bu kadar saat kalana kadar koyabilir",
+  },
+  "economy.releaseCompensationRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Serbest bırakma tazminatı: kalan sözleşme bedelinin bu oranı",
+  },
   "auction.summerOpensDaysBefore": {
     schema: z.number().min(0).max(30),
     default: 7,

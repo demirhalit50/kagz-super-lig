@@ -211,7 +211,13 @@ Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, 
 - Kullanıcı kendi oyuncusunu havuza koyabilir. Satış bedelinin %85'i kulübe, %15'i lig ortak fonuna gider.
 - Arkadaşlar arasında doğrudan takas ya da satış yoktur. Her el değiştirme açık artırmadan geçer.
 - İstenmeyen oyuncu serbest bırakılabilir. Kalan sözleşmesinin yarısı tazminat olarak ödenir.
-- Havuzda teklif almayan oyuncular dönem sonunda ligden silinir.
+- Ligin havuza çıkardığı ve teklif almayan oyuncular dönem sonunda ligden silinir.
+
+**Satış, serbest bırakma ve sözleşme ayrıntıları (Hamıbıra kararı, 2026-12-02):**
+
+- **Havuza koyma:** Kulüp oyuncusunu dönem açılmadan önce ve dönem açıkken, bitişe 12 saat kalana kadar havuza koyabilir. Taban fiyat ligin oyuncularıyla aynı formülle belirlenir; satıcı fiyat belirlemez. Oyuncu satılana kadar kulübünde kalır ve oynar. **Teklif almazsa kulübünde kalır** (silinme kuralı yalnızca ligin çıkardığı oyuncular içindir). A takım, havuza konanlar düşüldükten sonra en az 18 kişi kalmalıdır.
+- **Sözleşme yenileme:** Menajer, sözleşmesinin son sezonundaki oyuncuyu o sezonun son maçı bitene kadar tek tuşla yeniler; maaş oyuncunun güncel MY'sine ve yaşına göre yeniden hesaplanır. Bot kulüpler kendiliğinden yeniler. Yenilenmeyen oyuncu sezon sonunda serbest kalır ve yaz havuzuna düşer; eski kulübü para almaz.
+- **Sezon sonu sıralama ödülü:** Şimdilik yok; galibiyet ve beraberlik primleri performans payını (%15) dolduruyor.
 
 **Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir.
 
@@ -276,7 +282,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | ---------------- | --------------- | ----------------------------------------------------------------------- |
 | Lig ortak geliri | %60             | Her kulübe eşit, sezon başında                                          |
 | Bilet geliri     | %25             | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
-| Performans primi | %15             | Galibiyet başına ve sezon sonu sıralamasına göre                        |
+| Performans primi | %15             | Galibiyet ve beraberlik başına (sezon sonu sıralama ödülü şimdilik yok) |
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
 
