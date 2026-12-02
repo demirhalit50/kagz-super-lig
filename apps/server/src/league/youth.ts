@@ -1,0 +1,415 @@
+import { randomBytes } from "node:crypto";
+import { Rng, generateYouthIntake, type GeneratedPlayer } from "@kagz/engine";
+import {
+  YOUTH_MAX_AGE,
+  YOUTH_SQUAD_MAX,
+  type AgeOutDecision,
+  type MOVE_SQUAD_ERROR_CODES,
+  type YouthLineup,
+  type YouthSquad,
+} from "@kagz/shared";
+import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { clubs, facilities, players } from "../db/schema";
+import { rowToPublic } from "../domain/players";
+import type { PotentialView } from "../domain/potential";
+import { contractSeasons, seasonSalary } from "../domain/pricing";
+import {
+  ageOutDecision,
+  dropFromLineup,
+  intakeQuality,
+  repairLineup,
+  weekIndex,
+} from "../domain/youth";
+import { HttpError, notFound } from "../http/errors";
+import { getSetting } from "../settings/service";
+import { freeShirtNumber, pricingRules } from "./auction";
+import { freePlayer, seasonState } from "./contracts";
+import { dropFromTactic } from "./squad-tactic";
+
+type PlayerRow = typeof players.$inferSelect;
+
+const nameOf = (p: Pick<PlayerRow, "firstName" | "lastName">) => `${p.firstName} ${p.lastName}`;
+
+/** Üretilen genç → `players` satırı (PAF kadrosunda; maaşsız ve sözleşmesiz). */
+const youthRow = (clubId: string, g: GeneratedPlayer, intakeSeason: number | null) => ({
+  clubId,
+  squad: "paf" as const,
+  firstName: g.firstName,
+  lastName: g.lastName,
+  age: g.age,
+  position: g.position,
+  shirtNumber: null,
+  attributes: g.attributes,
+  currentAbility: g.currentAbility,
+  personality: g.personality,
+  potential: g.potential,
+  growthRate: g.growthRate,
+  agingProfile: g.agingProfile,
+  youthIntakeSeason: intakeSeason,
+});
+
+export interface YouthArrivals {
+  /** Başlangıç PAF kadrosu kurulan kulüp sayısı ve üretilen oyuncu sayısı. */
+  seededClubs: number;
+  seededPlayers: number;
+  /** Altyapıdan yeni genç gelen kulüp sayısı ve gelen genç sayısı. */
+  intakeClubs: number;
+  intakePlayers: number;
+}
+
+/**
+ * Sezon başında PAF kadroları (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararları 2026-12-02):
+ * - **Başlangıç kadrosu:** henüz kurulmamış her kulübün PAF'ı `youth.initialSquad` kadar oyuncuya
+ *   tamamlanır (16–20 yaş). Bir kez yapılır; o sezon ayrıca yeni genç gelmez.
+ * - **Yeni gençler:** sonraki her sezon başında 16–17 yaşında gençler gelir. Sayı altyapı
+ *   seviyesine (`youth.intakeCount`), kalite genç yetenek avcısının yeteneğine bağlıdır
+ *   (`youth.intakeQuality`; avcısız kulüp en zayıf seviyede). PAF en fazla 15 kişidir: yer yoksa
+ *   fazlası gelmez.
+ *
+ * Gençlerin gizli değerleri rastgele tohumla üretilir ve tohum saklanmaz.
+ *
+ * @param scoutAbility Kulüp → avcısının yeteneği (1–20); avcısı olmayan kulüp haritada yoktur.
+ */
+export async function ensureYouthSquads(
+  tx: Db,
+  season: number,
+  scoutAbility: ReadonlyMap<string, number> = new Map(),
+): Promise<YouthArrivals> {
+  const initial = await getSetting(tx, "youth.initialSquad");
+  const counts = await getSetting(tx, "youth.intakeCount");
+  const ages = await getSetting(tx, "youth.intakeAges");
+  const quality = await getSetting(tx, "youth.intakeQuality");
+  const potentialSd = await getSetting(tx, "youth.potentialSd");
+  const academy = new Map(
+    (
+      await tx
+        .select({ clubId: facilities.clubId, level: facilities.level })
+        .from(facilities)
+        .where(eq(facilities.type, "academy"))
+    ).map((f) => [f.clubId, f.level]),
+  );
+  const rows = await tx
+    .select({
+      id: clubs.id,
+      seeded: clubs.youthSeededSeason,
+      intake: clubs.youthIntakeSeason,
+    })
+    .from(clubs)
+    .orderBy(asc(clubs.id));
+  const youth = await tx
+    .select({ clubId: players.clubId, position: players.position })
+    .from(players)
+    .where(and(isNotNull(players.clubId), eq(players.squad, "paf")));
+  const rng = new Rng(randomBytes(16).toString("hex"));
+  const out: YouthArrivals = { seededClubs: 0, seededPlayers: 0, intakeClubs: 0, intakePlayers: 0 };
+
+  for (const club of rows) {
+    const have = youth.filter((p) => p.clubId === club.id).map((p) => p.position);
+    if (club.seeded === null) {
+      const generated = generateYouthIntake(rng, {
+        count: Math.max(0, Math.min(YOUTH_SQUAD_MAX, initial.size) - have.length),
+        averagePotential: initial.averagePotential,
+        wonderkidChance: initial.wonderkidChance,
+        ageMin: initial.ageMin,
+        ageMax: initial.ageMax,
+        potentialSd,
+        have,
+      });
+      if (generated.length > 0) {
+        await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, null)));
+      }
+      await tx
+        .update(clubs)
+        .set({ youthSeededSeason: season, youthIntakeSeason: season })
+        .where(eq(clubs.id, club.id));
+      out.seededClubs++;
+      out.seededPlayers += generated.length;
+      continue;
+    }
+    if (club.intake !== null && club.intake >= season) continue;
+    const level = Math.min(counts.length, Math.max(1, academy.get(club.id) ?? 1));
+    const generated = generateYouthIntake(rng, {
+      count: Math.max(0, Math.min(counts[level - 1] ?? 0, YOUTH_SQUAD_MAX - have.length)),
+      ...intakeQuality(scoutAbility.get(club.id) ?? null, quality),
+      ageMin: ages.min,
+      ageMax: ages.max,
+      potentialSd,
+      have,
+    });
+    if (generated.length > 0) {
+      await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, season)));
+      out.intakeClubs++;
+      out.intakePlayers += generated.length;
+    }
+    await tx.update(clubs).set({ youthIntakeSeason: season }).where(eq(clubs.id, club.id));
+  }
+  return out;
+}
+
+/** Kulübün PAF oyuncuları: mevki sırasında değil, güçlüden zayıfa (ekran kendisi sıralar). */
+async function youthPlayers(db: Db, clubId: string): Promise<PlayerRow[]> {
+  return db
+    .select()
+    .from(players)
+    .where(and(eq(players.clubId, clubId), eq(players.squad, "paf")))
+    .orderBy(sql`${players.currentAbility} desc`, asc(players.lastName), asc(players.id));
+}
+
+/**
+ * PAF kadrosu (shared `YouthSquad`). Kadro herkese açıktır; maç kadrosu ve 21 yaş kararları
+ * yalnızca kulübün sahibine döner. Kayıtlı maç kadrosunda artık PAF'ta olmayan oyuncu varsa
+ * (satıldı, bırakıldı) kadro onarılmış haliyle gösterilir.
+ */
+export async function youthSquad(
+  db: Db,
+  clubId: string,
+  viewer: { isOwner: boolean; view: PotentialView; now: Date },
+): Promise<YouthSquad> {
+  const [club] = await db
+    .select({ lineup: clubs.youthLineup })
+    .from(clubs)
+    .where(eq(clubs.id, clubId));
+  if (!club) throw notFound("Kulüp");
+  const { season } = await seasonState(db);
+  const timezone = await getSetting(db, "league.timezone");
+  const week = weekIndex(viewer.now, timezone);
+  const rows = await youthPlayers(db, clubId);
+  const ids = new Set(rows.map((p) => p.id));
+  return {
+    clubId,
+    season,
+    players: rows.map((p) => ({
+      player: rowToPublic(p, viewer.view),
+      isNew: p.youthIntakeSeason === season,
+      agesOut: p.age >= YOUTH_MAX_AGE,
+      movedThisWeek: p.squadMovedAt !== null && weekIndex(p.squadMovedAt, timezone) === week,
+    })),
+    lineup: viewer.isOwner ? repairLineup(club.lineup, ids) : null,
+    decisions: viewer.isOwner
+      ? Object.fromEntries(
+          rows.flatMap((p) =>
+            p.ageOutDecision && p.age >= YOUTH_MAX_AGE ? [[p.id, p.ageOutDecision]] : [],
+          ),
+        )
+      : null,
+  };
+}
+
+/** PAF maç kadrosunu kaydeder (null: otomatik seçime dön). Oyuncular PAF kadrosunda olmalıdır. */
+export async function saveYouthLineup(
+  db: Db,
+  clubId: string,
+  lineup: YouthLineup | null,
+): Promise<void> {
+  if (lineup) {
+    const ids = new Set((await youthPlayers(db, clubId)).map((p) => p.id));
+    if (![...lineup.starters, ...lineup.bench].every((id) => ids.has(id))) {
+      throw new HttpError(400, "invalid_lineup", "Seçilen oyuncular PAF kadrosunda değil");
+    }
+  }
+  await db.update(clubs).set({ youthLineup: lineup }).where(eq(clubs.id, clubId));
+}
+
+const moveError = (code: (typeof MOVE_SQUAD_ERROR_CODES)[number], message: string) =>
+  new HttpError(409, code, message);
+
+/**
+ * Oyuncuyu A takıma alır ya da PAF'a gönderir (GAME_DESIGN › Yukarı alma). Kurallar:
+ * - oyuncu başına haftada bir taşıma (hafta pazartesi 00:00'da döner);
+ * - A takım en fazla `league.squadMax`, PAF en fazla 15 kişi; PAF'a yalnızca 21 yaş ve altı;
+ * - A takıma alınan sözleşmesiz genç formülle sözleşme imzalar ve boş bir forma numarası alır;
+ *   PAF'a gönderilen oyuncunun sözleşmesi sürer, forma numarası boşalır, kayıtlı taktikten çıkar.
+ */
+export async function moveSquadPlayer(
+  db: Db,
+  move: { clubId: string; playerId: string; to: "first" | "youth"; now: Date },
+): Promise<void> {
+  const { clubId, playerId, to, now } = move;
+  const timezone = await getSetting(db, "league.timezone");
+  await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
+    const [player] = await tx
+      .select()
+      .from(players)
+      .where(and(eq(players.id, playerId), eq(players.clubId, clubId)));
+    if (!player) throw notFound("Oyuncu");
+    if ((to === "first") === (player.squad === "first")) {
+      throw moveError("already_there", "Oyuncu zaten orada");
+    }
+    if (
+      player.squadMovedAt !== null &&
+      weekIndex(player.squadMovedAt, timezone) === weekIndex(now, timezone)
+    ) {
+      throw moveError("moved_this_week", "Bu oyuncu bu hafta zaten taşındı");
+    }
+    const squad = await tx
+      .select({ squad: players.squad })
+      .from(players)
+      .where(eq(players.clubId, clubId));
+    const count = (kind: "first" | "paf") => squad.filter((p) => p.squad === kind).length;
+
+    if (to === "first") {
+      if (count("first") >= (await getSetting(tx, "league.squadMax"))) {
+        throw moveError("first_squad_full", "A takım dolu");
+      }
+      const state = await seasonState(tx);
+      const rules = await pricingRules(tx);
+      // Sözleşme: sezon bittiyse sıradaki sezondan başlar.
+      const from = state.ended ? state.season + 1 : state.season;
+      await tx
+        .update(players)
+        .set({
+          squad: "first",
+          shirtNumber: await freeShirtNumber(tx, clubId),
+          squadMovedAt: now,
+          ageOutDecision: null,
+          ...(player.contractUntilSeason === null
+            ? {
+                salary: seasonSalary(player.currentAbility, player.age, rules),
+                contractUntilSeason: from + contractSeasons(player.age, rules) - 1,
+              }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(players.id, playerId));
+      const [club] = await tx
+        .select({ lineup: clubs.youthLineup })
+        .from(clubs)
+        .where(eq(clubs.id, clubId));
+      await tx
+        .update(clubs)
+        .set({ youthLineup: dropFromLineup(club?.lineup ?? null, playerId) })
+        .where(eq(clubs.id, clubId));
+      return;
+    }
+
+    if (player.age > YOUTH_MAX_AGE) throw moveError("too_old", "PAF'a yalnızca 21 yaş ve altı");
+    if (count("paf") >= YOUTH_SQUAD_MAX) throw moveError("youth_full", "PAF kadrosu dolu");
+    await tx
+      .update(players)
+      .set({ squad: "paf", shirtNumber: null, squadMovedAt: now, updatedAt: now })
+      .where(eq(players.id, playerId));
+    await dropFromTactic(tx, clubId, playerId);
+  });
+}
+
+/** 21'i geçecek genç için sezon sonu kararını kaydeder (null: kararı geri al). */
+export async function saveAgeOutDecision(
+  db: Db,
+  clubId: string,
+  playerId: string,
+  decision: AgeOutDecision | null,
+): Promise<void> {
+  const [player] = await db
+    .select({ age: players.age })
+    .from(players)
+    .where(and(eq(players.id, playerId), eq(players.clubId, clubId), eq(players.squad, "paf")));
+  if (!player) throw notFound("Oyuncu");
+  if (player.age < YOUTH_MAX_AGE) {
+    throw new HttpError(409, "not_aging_out", "Bu oyuncu sezon sonunda PAF'ta kalabilir");
+  }
+  await db.update(players).set({ ageOutDecision: decision }).where(eq(players.id, playerId));
+}
+
+export interface AgeOutSummary {
+  /** "Ad Soyad (Kulüp)". */
+  promoted: string[];
+  pooled: string[];
+  released: string[];
+}
+
+/**
+ * 21 yaş kuralı (sezon sonunda, yaşlar arttıktan SONRA çağrılır): 21'i geçen PAF oyuncusu
+ * menajerin kararına göre A takıma alınır, havuza konur ya da serbest kalır. Karar verilmediyse A
+ * takımda yer varsa oraya, yoksa havuza (Halit kararı).
+ * - **A takım:** formülle sözleşme imzalar (sıradaki sezondan başlar).
+ * - **Havuz:** oyuncu kulüpten ayrılır ve sıradaki transfer döneminin havuzuna kulübü adına çıkar:
+ *   satılırsa bedeli (kesintiden sonra) kulübe yatar, teklif almazsa ligden ayrılır.
+ * - **Serbest:** kulüpten ayrılır; sıradaki havuza serbest oyuncu olarak girer.
+ * Bot kulüp: A takımda yer varsa ve genç, kadrosunun en zayıfından iyiyse alır; değilse genç
+ * ligden ayrılır (havuzu doldurmasın).
+ */
+export async function processAgeOuts(tx: Db, season: number, now: Date): Promise<AgeOutSummary> {
+  const summary: AgeOutSummary = { promoted: [], pooled: [], released: [] };
+  const rows = await tx
+    .select({ player: players, club: clubs.name, isBot: clubs.isBot })
+    .from(players)
+    .innerJoin(clubs, eq(clubs.id, players.clubId))
+    .where(and(eq(players.squad, "paf"), gt(players.age, YOUTH_MAX_AGE)))
+    .orderBy(asc(players.clubId), sql`${players.currentAbility} desc`, asc(players.id));
+  if (rows.length === 0) return summary;
+
+  const squadMax = await getSetting(tx, "league.squadMax");
+  const rules = await pricingRules(tx);
+  const firstTeams = new Map<string, number[]>();
+  for (const p of await tx
+    .select({ clubId: players.clubId, ability: players.currentAbility })
+    .from(players)
+    .where(and(isNotNull(players.clubId), eq(players.squad, "first")))) {
+    firstTeams.set(p.clubId!, [...(firstTeams.get(p.clubId!) ?? []), p.ability]);
+  }
+  const lineups = new Map(
+    (await tx.select({ id: clubs.id, lineup: clubs.youthLineup }).from(clubs)).map((c) => [
+      c.id,
+      c.lineup,
+    ]),
+  );
+
+  const changed = new Set<string>();
+  for (const { player, club, isBot } of rows) {
+    const clubId = player.clubId!;
+    const first = firstTeams.get(clubId) ?? [];
+    const hasRoom = first.length < squadMax;
+    const label = `${nameOf(player)} (${club})`;
+    const decision = isBot
+      ? hasRoom && (first.length === 0 || player.currentAbility > Math.min(...first))
+        ? "promote"
+        : "leave"
+      : ageOutDecision(player.ageOutDecision, hasRoom);
+
+    lineups.set(clubId, dropFromLineup(lineups.get(clubId) ?? null, player.id));
+    changed.add(clubId);
+    if (decision === "promote") {
+      await tx
+        .update(players)
+        .set({
+          squad: "first",
+          shirtNumber: await freeShirtNumber(tx, clubId),
+          ageOutDecision: null,
+          ...(player.contractUntilSeason === null
+            ? {
+                salary: seasonSalary(player.currentAbility, player.age, rules),
+                contractUntilSeason: season + contractSeasons(player.age, rules),
+              }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(players.id, player.id));
+      first.push(player.currentAbility);
+      firstTeams.set(clubId, first);
+      summary.promoted.push(label);
+      continue;
+    }
+    await freePlayer(tx, player, now);
+    await tx
+      .update(players)
+      .set({
+        squad: "first",
+        ageOutDecision: null,
+        pooledByClubId: decision === "pool" ? clubId : null,
+        // Bot kulübün almadığı genç ligden ayrılır.
+        ...(decision === "leave" ? { retiredSeason: season } : {}),
+      })
+      .where(eq(players.id, player.id));
+    (decision === "pool" ? summary.pooled : summary.released).push(label);
+  }
+  for (const clubId of changed) {
+    await tx
+      .update(clubs)
+      .set({ youthLineup: lineups.get(clubId) ?? null })
+      .where(eq(clubs.id, clubId));
+  }
+  return summary;
+}

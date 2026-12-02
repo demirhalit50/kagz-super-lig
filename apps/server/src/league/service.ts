@@ -15,6 +15,7 @@ import { getSetting } from "../settings/service";
 import { ensureContracts, scheduleAuctions } from "./auction";
 import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
+import { ensureYouthSquads } from "./youth";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -208,6 +209,8 @@ export async function startSeason(
 
     // --- Kadro güvenlik ağı: A takımı eksik kalan kulüp tamamlanır (PAF, sonra üretim) ---
     const squadFill = await ensureSquads(tx, season);
+    // --- PAF: başlangıç kadrosu (bir kez) ve altyapıdan gelen yeni gençler ---
+    const youth = await ensureYouthSquads(tx, season);
 
     // --- Kura ve fikstür ---
     const clubIds = (await tx.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
@@ -274,6 +277,7 @@ export async function startSeason(
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
         ...(squadFill.length ? { squadFill } : {}),
+        ...(youth.seededPlayers || youth.intakePlayers ? { youth } : {}),
         ...(windows.length
           ? {
               transferWindows: windows.map((w) => ({

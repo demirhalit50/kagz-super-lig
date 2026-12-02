@@ -25,6 +25,7 @@ import { matchRoutes } from "./routes/matches";
 import { newsRoutes } from "./routes/news";
 import { playerRoutes } from "./routes/players";
 import { totpRoutes } from "./routes/totp";
+import { youthRoutes } from "./routes/youth";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -90,6 +91,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   auctionRoutes(app, deps);
   coachRoutes(app, deps);
   crestRoutes(app, deps);
+  youthRoutes(app, deps);
   financeRoutes(app, deps);
 
   return app;

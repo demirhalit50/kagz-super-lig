@@ -240,18 +240,29 @@ Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, 
 Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PAF takımı vardır. Amaç gençlere süre vermektir.
 
 - **PAF ligi:** 12 PAF takımı A takım maçlarıyla aynı gün kendi aralarında oynar. Ayrıntılı simülasyon yapılmaz; skor, gol atanlar ve oyuncu dakikaları hesaplanır. PAF taktiğini kullanıcı belirlemez, ilk 11'i ve yedekleri seçmesi yeter.
-- **Yeni gençler:** Her sezon başında PAF'a 16–17 yaşında 3–6 yeni genç gelir. Sayı ve potansiyel dağılımı altyapı tesisi seviyesine bağlıdır.
+- **Başlangıç kadrosu (Hamıbıra kararı, 2026-12-02):** Lig başlarken (ve lige sonradan katılan kulübün ilk sezonunda) her kulübe 16–20 yaşında 12 kişilik bir PAF kadrosu üretilir. Bir kez yapılır.
+- **Yeni gençler:** Sonraki her sezon başında PAF'a 16–17 yaşında 3–6 yeni genç gelir. **Sayı altyapı tesisinin seviyesine, kalite genç yetenek avcısına bağlıdır** (Hamıbıra kararı, 2026-12-02; aşağıdaki tablolar). PAF en fazla 15 kişidir: yer yoksa fazlası gelmez.
 - **Yukarı alma:** Genç istendiği zaman A takıma alınabilir ve geri gönderilebilir (21 yaş sınırı içinde, haftada bir değişiklik).
-- **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır.
+- **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Karar sezon içinde önceden verilebilir; verilmezse A takımda yer varsa oraya, yoksa havuza (Halit kararı, 2026-12-01).
 - **A takım maçlarında yedek:** PAF oyuncusu A takımın maç kadrosuna yazılabilir. O hafta PAF maçında oynayamaz.
 
-| Altyapı seviyesi | Yeni genç / sezon | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
-| ---------------- | ----------------- | ------------------- | ---------------------------------- |
-| 1                | 3                 | 52                  | %1                                 |
-| 2                | 4                 | 56                  | %2                                 |
-| 3                | 4                 | 60                  | %3                                 |
-| 4                | 5                 | 63                  | %4                                 |
-| 5                | 6                 | 65                  | %5                                 |
+| Altyapı seviyesi | Yeni genç / sezon |
+| ---------------- | ----------------- |
+| 1                | 3                 |
+| 2                | 4                 |
+| 3                | 4                 |
+| 4                | 5                 |
+| 5                | 6                 |
+
+**Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi kiralanır: yaz transfer döneminde havuza çıkar, aynı açık artırma kurallarıyla (bloke dahil) tutulur, sözleşmesi 1–3 sezondur. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
+
+| Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
+| ---------------- | ------------------- | ---------------------------------- |
+| Avcı yok ya da 1 | 52                  | %1                                 |
+| 10–11            | 58–59               | %3                                 |
+| 20               | 65                  | %5                                 |
+
+Arası doğrusaldır. Sayılar `settings` › `youth.intakeCount`, `youth.intakeQuality` içindedir.
 
 **Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
 

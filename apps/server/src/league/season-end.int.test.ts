@@ -1,6 +1,6 @@
 import { autoPickTactic } from "@kagz/engine";
 import { PlayerPublicSchema, TacticSchema } from "@kagz/shared";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -95,11 +95,14 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     await set(young, { age: 22 });
     await set(keeper, { age: 34 });
     await set(leaving, { age: 37, retiresAfterSeason: 1 });
-    // Diğer herkes genç: duyuru yalnızca seçtiğimiz oyunculardan gelsin.
+    // Diğer herkes genç: duyuru yalnızca seçtiğimiz oyunculardan gelsin. PAF oyuncularına
+    // dokunulmaz (21'i geçen PAF oyuncusu sezon sonunda A takıma alınır, sayımlara karışır).
     await db
       .update(players)
       .set({ age: 24 })
-      .where(sql`${players.id} not in (${veteran}, ${old}, ${young}, ${keeper}, ${leaving})`);
+      .where(
+        sql`${players.squad} = 'first' and ${players.id} not in (${veteran}, ${old}, ${young}, ${keeper}, ${leaving})`,
+      );
   });
 
   afterAll(async () => {
@@ -116,7 +119,10 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     bot = { id: botClub!.id, name: botClub!.name };
     // Bot kulübün bir oyuncusu bu sezon sonunda bırakıyor; kayıtlardaki en iyi dönemi bugünden iyi.
     const botSquad = await firstTeam(bot.id);
-    await db.update(players).set({ age: 24 }).where(eq(players.clubId, bot.id));
+    await db
+      .update(players)
+      .set({ age: 24 })
+      .where(and(eq(players.clubId, bot.id), eq(players.squad, "first")));
     const target = botSquad.find((p) => p.position !== "GK")!;
     await db
       .update(players)
@@ -271,7 +277,11 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
   });
 
   it("yeni sezon: A takımı 18'in altındaki kulüp önce PAF'tan, sonra üretimle tamamlanır", async () => {
-    // B'nin 5 oyuncusu ayrılır: 15 A takım + 1 PAF. A (19) ve diğerleri dokunulmaz.
+    // B'nin 5 oyuncusu ayrılır: 15 A takım + 1 PAF. A (19) ve diğerleri dokunulmaz. B'nin sezon
+    // başında kurulan PAF kadrosu silinir ki güvenlik ağının iki adımı da (PAF, sonra üretim) görülsün.
+    await db
+      .delete(players)
+      .where(and(eq(players.clubId, B.id), eq(players.squad, "paf"), ne(players.id, B.paf)));
     const squadB = await firstTeam(B.id);
     for (const p of squadB.slice(0, 5)) {
       await db.update(players).set({ clubId: null }).where(eq(players.id, p.id));
@@ -306,6 +316,8 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
   it("açıklayan oyuncu sonraki sezonun sonunda emekli olur; maç günü işi çalışmadıysa yeni sezon kapatır", async () => {
     // 45 yaşına gelen oyuncu duyuru olmasa da bırakır (yaş sınırı).
     await db.update(players).set({ age: 45 }).where(eq(players.id, old));
+    // PAF'ta 21'i geçecek oyuncu kalmasın: A takıma alınıp sayımı değiştirmesin (ayrı testte).
+    await db.update(players).set({ age: 17 }).where(eq(players.squad, "paf"));
     await finishSeason(2);
     const started = await startSeason(db, { startsOn: inDays(120), actor: null });
     await longContracts();

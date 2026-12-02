@@ -2,6 +2,7 @@ import type { BigMomentKind } from "@kagz/engine";
 import type {
   AttributeKey,
   Attributes,
+  AgeOutDecision,
   Auction,
   CoachAttributes,
   CrestTemplate,
@@ -20,6 +21,7 @@ import type {
   SpeedChange,
   Tactic,
   TrainingFocus,
+  YouthLineup,
 } from "@kagz/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -166,6 +168,15 @@ export const clubs = pgTable("clubs", {
   crestFreeNext: boolean("crest_free_next").notNull().default(true),
   /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
   budget: bigint("budget", { mode: "number" }).notNull().default(0),
+  /**
+   * PAF maç kadrosu (GAME_DESIGN › PAF takım): menajerin seçtiği ilk 11 ve yedekler; null ise sunucu
+   * en iyileri seçer.
+   */
+  youthLineup: jsonb("youth_lineup").$type<YouthLineup>(),
+  /** Başlangıç PAF kadrosunun kurulduğu sezon (bir kez kurulur). */
+  youthSeededSeason: integer("youth_seeded_season"),
+  /** Altyapıdan yeni gençlerin geldiği son sezon (sezonda bir kez gelir). */
+  youthIntakeSeason: integer("youth_intake_season"),
   /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
   trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
   trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
@@ -229,6 +240,17 @@ export const players = pgTable(
      * Sezonluk maaş (€) ve sözleşmenin bittiği sezon (o sezonun sonuna kadar geçerli). Maaş yalnızca
      * kulübün sahibine gösterilir (finans ayrıntısı). Kulüpsüz oyuncuda 0 / null.
      */
+    /** Altyapıdan geldiği sezon (PAF ekranındaki "yeni" işareti); altyapıdan gelmediyse null. */
+    youthIntakeSeason: integer("youth_intake_season"),
+    /** A takım ile PAF arasında son taşındığı an (oyuncu başına haftada bir taşıma). */
+    squadMovedAt: timestamp("squad_moved_at", { withTimezone: true }),
+    /** Sezon sonunda 21'i geçecek PAF oyuncusu için menajerin kararı; verilmediyse null. */
+    ageOutDecision: text("age_out_decision").$type<AgeOutDecision>(),
+    /**
+     * 21 yaş kuralıyla havuza konan gencin eski kulübü: oyuncu serbesttir, sıradaki dönemin
+     * havuzuna bu kulüp adına çıkar (satılırsa bedeli kulübe yatar). Havuza çıkınca temizlenir.
+     */
+    pooledByClubId: uuid("pooled_by_club_id").references(() => clubs.id, { onDelete: "set null" }),
     salary: bigint("salary", { mode: "number" }).notNull().default(0),
     contractUntilSeason: integer("contract_until_season"),
     /**
@@ -477,9 +499,13 @@ export const auctionLots = pgTable(
     /**
      * Oyuncunun havuza nereden geldiği: `league` ligin ürettiği (teklif almazsa silinir), `listed`
      * kulübünün koyduğu (teklif almazsa kulübünde kalır), `free` serbest kalan (sözleşmesi biten ya
-     * da bırakılan; teklif almazsa ligden ayrılır).
+     * da bırakılan; teklif almazsa ligden ayrılır), `youth` 21 yaş kuralıyla kulübünün havuza koyduğu
+     * genç (oyuncu serbesttir; satılırsa bedeli `sellerClubId`'ye yatar, teklif almazsa ligden ayrılır).
      */
-    origin: text("origin").$type<"league" | "listed" | "free">().notNull().default("league"),
+    origin: text("origin")
+      .$type<"league" | "listed" | "free" | "youth">()
+      .notNull()
+      .default("league"),
     basePrice: bigint("base_price", { mode: "number" }).notNull(),
     /** Sezonluk maaş (€) ve sözleşme süresi (sezon); pazarlık yok, sunucu belirler. */
     salary: bigint("salary", { mode: "number" }).notNull(),

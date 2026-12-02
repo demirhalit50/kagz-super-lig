@@ -190,8 +190,9 @@ describe.runIf(HAS_TEST_DB)("gelir, gider ve finans uçları (gerçek veritaban�
       detail.expenses.filter((e) => e.kind !== "playerWages").every((e) => e.amount === 0),
     ).toBe(true);
 
-    // Maaşlar: bütün kadro, pahalıdan ucuza; sözleşmenin kalan sezonu (bu sezon dahil).
-    expect(detail.wages).toHaveLength(21);
+    // Maaşlar: A takım, pahalıdan ucuza; sözleşmenin kalan sezonu (bu sezon dahil). PAF
+    // oyuncularına maaş ödenmez, listede yoklar.
+    expect(detail.wages).toHaveLength(20);
     const salaries = detail.wages.map((w) => w.salary);
     expect(salaries).toEqual([...salaries].sort((a, b) => b - a));
     expect(

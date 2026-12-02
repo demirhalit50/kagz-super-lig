@@ -44,16 +44,23 @@ export async function pricingRules(db: Db): Promise<PricingRules> {
 }
 
 /**
- * Kulübü olup sözleşmesi olmayan oyunculara maaş ve sözleşme yazar (MY ve yaşa göre; `season`
+ * A takımda olup sözleşmesi olmayan oyunculara maaş ve sözleşme yazar (MY ve yaşa göre; `season`
  * sözleşmenin ilk sezonudur). Sezon başlatılırken çağrılır: ilk sezonda bütün kadrolar, sonraki
  * sezonlarda yeni katılanlar (bot kadroları, PAF'tan gelenler, üretilen oyuncular) sözleşmelenir.
+ * PAF oyuncusuna maaş ödenmez: A takıma alınınca sözleşmesi yazılır (bkz. `league/youth.ts`).
  */
 export async function ensureContracts(tx: Db, season: number): Promise<number> {
   const rules = await pricingRules(tx);
   const rows = await tx
     .select({ id: players.id, age: players.age, currentAbility: players.currentAbility })
     .from(players)
-    .where(and(isNotNull(players.clubId), isNull(players.contractUntilSeason)));
+    .where(
+      and(
+        isNotNull(players.clubId),
+        isNull(players.contractUntilSeason),
+        eq(players.squad, "first"),
+      ),
+    );
   for (const p of rows) {
     await tx
       .update(players)
@@ -184,7 +191,12 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
       }
       // Serbest oyuncular (sözleşmesi biten, bırakılan) da havuza girer: aynı formülle fiyatlanır.
       const freeAgents = await tx
-        .select({ id: players.id, age: players.age, ability: players.currentAbility })
+        .select({
+          id: players.id,
+          age: players.age,
+          ability: players.currentAbility,
+          pooledBy: players.pooledByClubId,
+        })
         .from(players)
         .where(
           and(
@@ -199,13 +211,24 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
           freeAgents.map((p) => ({
             auctionId: auction.id,
             playerId: p.id,
-            origin: "free" as const,
+            // 21 yaş kuralıyla havuza konan genç eski kulübü adına çıkar (bedeli ona yatar).
+            origin: p.pooledBy ? ("youth" as const) : ("free" as const),
+            sellerClubId: p.pooledBy,
             basePrice: basePrice(p.ability, p.age, rules),
             salary: seasonSalary(p.ability, p.age, rules),
             contractSeasons: contractSeasons(p.age, rules),
             endsAt: auction.endsAt,
           })),
         );
+        await tx
+          .update(players)
+          .set({ pooledByClubId: null })
+          .where(
+            inArray(
+              players.id,
+              freeAgents.map((p) => p.id),
+            ),
+          );
       }
       const [count] = await tx
         .select({ n: sql<number>`count(*)::int` })
@@ -527,7 +550,7 @@ export interface ClosedAuction {
 }
 
 /** Kulüpte kullanılmayan en küçük forma numarası. */
-async function freeShirtNumber(tx: Db, clubId: string): Promise<number | null> {
+export async function freeShirtNumber(tx: Db, clubId: string): Promise<number | null> {
   const rows = await tx
     .select({ n: players.shirtNumber })
     .from(players)
@@ -576,7 +599,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
       const [player] = await tx.select().from(players).where(eq(players.id, lot.playerId));
       if (!auction || !player) throw new Error(`Açık artırma kaydı eksik: ${id}`);
       // Kulübün koyduğu oyuncu bu arada kulüpten ayrıldıysa (emeklilik gibi) satış düşer.
-      if (lot.sellerClubId !== player.clubId) {
+      if (lot.origin === "listed" && lot.sellerClubId !== player.clubId) {
         await tx.update(auctionLots).set({ status: "unsold" }).where(eq(auctionLots.id, id));
         return;
       }
@@ -675,13 +698,13 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .select({ playerId: auctionLots.playerId, origin: auctionLots.origin })
         .from(auctionLots)
         .where(and(eq(auctionLots.auctionId, auction.id), eq(auctionLots.status, "unsold")));
-      const idsOf = (origin: "league" | "free") =>
-        leftovers.filter((l) => l.origin === origin).map((l) => l.playerId);
-      if (idsOf("free").length > 0) {
+      const idsOf = (...origins: ("league" | "free" | "youth")[]) =>
+        leftovers.filter((l) => origins.some((o) => o === l.origin)).map((l) => l.playerId);
+      if (idsOf("free", "youth").length > 0) {
         await tx
           .update(players)
           .set({ retiredSeason: auction.season, updatedAt: now })
-          .where(and(inArray(players.id, idsOf("free")), isNull(players.clubId)));
+          .where(and(inArray(players.id, idsOf("free", "youth")), isNull(players.clubId)));
       }
       if (idsOf("league").length > 0) {
         await tx

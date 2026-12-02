@@ -71,7 +71,8 @@ export async function seedTestLeague(db: Db, count = 2, first = 0): Promise<Test
           squad: n < squad.length ? ("first" as const) : ("paf" as const),
           firstName: p.firstName,
           lastName: n < squad.length ? p.lastName : `${p.lastName} (PAF)`,
-          age: p.age,
+          // PAF oyuncusu genç olmalı (21 yaş kuralı sezon sonunda büyükleri A takıma alır).
+          age: n < squad.length ? p.age : Math.min(p.age, 19),
           position: p.position,
           shirtNumber: n + 1,
           attributes: p.attributes,
