@@ -10,6 +10,7 @@ async function acceptInvite(page: Page, token: string) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Şifre tekrar").fill(PASSWORD);
   await page.getByRole("button", { name: /Şifremi kaydet/ }).click();
+  await expect(page).not.toHaveURL(/\/invite\//);
 }
 
 test("davetle kayıt → kulübüyle giriş → taktik kaydet → maç oynanır → maç raporu", async ({
