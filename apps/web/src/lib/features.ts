@@ -90,21 +90,22 @@ export const FEATURES = {
     ready: false,
     endpoints: ["getLiveBoard", "listLiveBets", "placeLiveBet"],
   },
+  /** Kara market sayfası ve kozmetik. Trol ayrı: sunucusu sonra gelir. */
   market: {
     label: "Kara market",
+    ready: true,
+    endpoints: ["getCosmeticShop", "buyCosmetic", "listClubLooks", "saveLook", "adminClearBanner"],
+  },
+  trolls: {
+    label: "Trol",
     ready: false,
     endpoints: [
-      "getCosmeticShop",
-      "buyCosmetic",
-      "listClubLooks",
-      "saveLook",
       "getTrollShop",
       "placeTroll",
       "buyDefense",
       "listActiveTrolls",
       "adminListTrolls",
       "adminRemoveTroll",
-      "adminClearBanner",
     ],
   },
 } as const satisfies Record<string, Feature>;

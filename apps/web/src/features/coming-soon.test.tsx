@@ -42,18 +42,27 @@ function renderAt(path: string) {
   );
 }
 
-// Örnek: kara market ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
-describe.runIf(!FEATURES.market.ready && !FEATURES.liveBetting.ready)(
+// Örnek: ödül töreni, trol ve canlı iddia (sunucuları henüz yok). Hazır olunca başka bir örnek seçilmeli.
+describe.runIf(!FEATURES.awards.ready && !FEATURES.trolls.ready && !FEATURES.liveBetting.ready)(
   "gerçek modda hazır olmayan özellik",
   () => {
-    it("sayfa yerine Yakında kartı, menüde Yakında rozeti", async () => {
-      await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
-      renderAt("/market");
+    it("sayfa yerine Yakında kartı; hazır sayfada hazır olmayan bölüm Yakında", async () => {
+      await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+      renderAt("/awards");
+      expect(await screen.findByRole("heading", { name: "Ödül töreni" })).toBeInTheDocument();
+      expect(screen.getByText("Ödül töreni: yakında")).toBeInTheDocument();
+      cleanup();
+      renderAt("/market?tab=troll");
       expect(await screen.findByRole("heading", { name: "Kara market" })).toBeInTheDocument();
-      expect(screen.getByText("Kara market: yakında")).toBeInTheDocument();
-      const menu = screen.getByRole("navigation", { name: "Ana menü" });
+      expect(await screen.findByText("Trol: yakında")).toBeInTheDocument();
+    });
+
+    it("menüde hazır özellikte Yakında rozeti yok", async () => {
+      await api.login({ body: { email: mockGuest.email, password: MOCK_PASSWORD } });
+      renderAt("/");
+      const menu = await screen.findByRole("navigation", { name: "Ana menü" });
       const link = within(menu).getByRole("link", { name: /Kara market/ });
-      expect(link).toHaveTextContent("Yakında");
+      expect(link).not.toHaveTextContent("Yakında");
     });
 
     it("ana sayfa, taktik ve fikstür hazır olmayan bölümlerle de açılır", async () => {
