@@ -5,6 +5,7 @@ export { computeCurrentAbility, weightedAttributeAverage, POSITION_WEIGHTS } fro
 export { FORMATION_SLOTS, slotLine, type FormationSlot } from "./formations";
 export {
   generatePlayer,
+  generateAuctionPool,
   playerOfAbility,
   generateSquad,
   generateBalancedSquads,
@@ -16,6 +17,7 @@ export {
   type GeneratedPlayer,
   type GeneratorConfig,
   type GeneratePlayerOptions,
+  type AuctionPoolOptions,
 } from "./generator";
 export { autoPickTactic, positionPenalty } from "./lineup";
 export {

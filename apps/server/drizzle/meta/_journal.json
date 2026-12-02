@@ -113,6 +113,13 @@
       "when": 1796191415436,
       "tag": "0015_player_range_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796197367267,
+      "tag": "0016_auction_windows",
+      "breakpoints": true
     }
   ]
 }

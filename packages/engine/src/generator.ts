@@ -273,6 +273,134 @@ export function playerOfAbility(
   };
 }
 
+/** Transfer havuzunun bileşimi (GAME_DESIGN › Transfer: açık artırma › Havuzun içeriği). */
+export interface AuctionPoolOptions {
+  /** Havuzdaki oyuncu sayısı. */
+  size: number;
+  /** Ligin A takım ortalama MY'si: havuzun gücü buna göredir. */
+  leagueAbility: number;
+  /** Oyuncuların MY'sinin lig ortalaması çevresindeki yayılımı (standart sapma) ve en çok sapma. */
+  abilitySd?: number;
+  abilitySpread?: number;
+  /** Yüksek potansiyelli gençlerin payı (en az bir oyuncu) ve potansiyel aralığı. */
+  starShare?: number;
+  starPotential?: [number, number];
+}
+
+const POOL_DEFAULTS = {
+  abilitySd: 6,
+  abilitySpread: 12,
+  starShare: 0.1,
+  starPotential: [82, 92] as [number, number],
+};
+
+/**
+ * Havuzun mevki sırası: kadro şablonunun, her ön eki dengeli olacak şekilde dizilmiş hâli (ilk 10
+ * oyuncuda bir kaleci ve her hattan oyuncu var). Küçük kış havuzu da dengeli çıkar.
+ */
+export const POOL_POSITION_ORDER: Position[] = [
+  "GK",
+  "CB",
+  "CM",
+  "ST",
+  "LB",
+  "RB",
+  "DM",
+  "AM",
+  "LW",
+  "RW",
+  "CB",
+  "CM",
+  "ST",
+  "LM",
+  "RM",
+  "CB",
+  "GK",
+  "CM",
+  "ST",
+  "CB",
+];
+
+/** Yaş grupları: genç, olgun, tecrübeli (pay, yaş aralığı, MY üstüne en çok potansiyel). */
+const POOL_AGE_GROUPS = [
+  { share: 0.3, age: [17, 21] as const, growthRoom: 14 },
+  { share: 0.45, age: [22, 28] as const, growthRoom: 5 },
+  { share: 0.25, age: [29, 33] as const, growthRoom: 1 },
+];
+
+/**
+ * Transfer havuzu: mevki dağılımı kadro şablonuyla orantılı (her ~10 oyuncuda bir kaleci), yaşlar
+ * genç / olgun / tecrübeli arasında dengeli, gücü lig ortalaması çevresinde. Havuzun bir kısmı
+ * yüksek potansiyelli gençtir: o günkü MY'leri ortalamanın altındadır ama potansiyelleri yüksektir.
+ * Aynı RNG her zaman aynı havuzu verir; sıra karıştırılmıştır (yıldızlar başta durmaz).
+ */
+export function generateAuctionPool(
+  rng: Rng,
+  options: AuctionPoolOptions,
+  config: Partial<GeneratorConfig> = {},
+): GeneratedPlayer[] {
+  const o = { ...POOL_DEFAULTS, ...options };
+  const cfg = { ...DEFAULT_GENERATOR_CONFIG, ...config };
+  const size = Math.max(0, Math.floor(o.size));
+  if (size === 0) return [];
+
+  const positions = Array.from(
+    { length: size },
+    (_, i) => POOL_POSITION_ORDER[i % POOL_POSITION_ORDER.length]!,
+  );
+
+  const stars = Math.min(size, Math.max(1, Math.round(size * o.starShare)));
+  const pool: GeneratedPlayer[] = [];
+  for (let i = 0; i < size; i++) {
+    const position = positions[i]!;
+    if (i < stars) {
+      const player = playerOfAbility(
+        rng,
+        {
+          position,
+          age: rng.int(17, 20),
+          ability: o.leagueAbility - rng.int(4, 10),
+        },
+        config,
+      );
+      const potential = Math.max(
+        player.currentAbility,
+        Math.min(cfg.potentialMax, rng.int(o.starPotential[0], o.starPotential[1])),
+      );
+      pool.push({ ...player, potential });
+      continue;
+    }
+    const group = rng.weighted(
+      POOL_AGE_GROUPS,
+      POOL_AGE_GROUPS.map((g) => g.share),
+    );
+    const offset = clamp(rng.normal(0, o.abilitySd), -o.abilitySpread, o.abilitySpread);
+    pool.push(
+      playerOfAbility(
+        rng,
+        {
+          position,
+          age: rng.int(group.age[0], group.age[1]),
+          ability: o.leagueAbility + offset,
+          growthRoom: group.growthRoom,
+        },
+        config,
+      ),
+    );
+  }
+  return shuffled(rng, pool);
+}
+
+/** Fisher–Yates karıştırma (girdiyi değiştirmez). */
+function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
 /** Hedef güce bu kadar yaklaşan kadro yeterlidir; daha uzaktaysa başka bir kadro denenir. */
 const STRENGTH_TOLERANCE = 1;
 const STRENGTH_ATTEMPTS = 5;

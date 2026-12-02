@@ -10,6 +10,7 @@ import { LiveRooms } from "./live/rooms";
 import type { MatchdayJobs } from "./jobs/queue";
 import { adminRoutes } from "./routes/admin";
 import { adminCorrectionRoutes } from "./routes/admin-corrections";
+import { auctionRoutes } from "./routes/auction";
 import { auditRoutes } from "./routes/audit";
 import { authRoutes } from "./routes/auth";
 import { clubRoutes } from "./routes/clubs";
@@ -83,6 +84,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   adminCorrectionRoutes(app, deps);
   auditRoutes(app, deps);
   newsRoutes(app, deps);
+  auctionRoutes(app, deps);
 
   return app;
 }
