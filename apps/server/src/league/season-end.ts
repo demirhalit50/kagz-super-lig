@@ -18,6 +18,7 @@ import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts } from "./coaches";
 import { expireContracts } from "./contracts";
+import { ageScouts, expireScoutContracts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
@@ -79,6 +80,9 @@ export interface SeasonEndSummary {
   coaches: CoachGrowthSummary;
   /** 21 yaş kuralı: A takıma alınan, havuza konan ve serbest kalan PAF oyuncuları. */
   youthAgedOut: AgeOutSummary;
+  /** Sözleşmesi bitip serbest kalan ve emekli olan genç yetenek avcıları. */
+  scoutContractsExpired: string[];
+  scoutsRetired: string[];
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -118,6 +122,7 @@ export async function seasonEndInTx(
   await runDueDevelopment(tx, now);
   // Antrenörler: oyuncuların yaşı artmadan (genç payı sezondaki yaşlarla) ve sözleşmeler bitmeden.
   const coachGrowth = await developCoaches(tx, season);
+  const scoutsRetired = await ageScouts(tx);
 
   const rules = await agingRules(tx);
   const clubOf = new Map(
@@ -148,6 +153,8 @@ export async function seasonEndInTx(
     coachContractsExpired: [],
     coaches: coachGrowth,
     youthAgedOut: { promoted: [], pooled: [], released: [] },
+    scoutContractsExpired: [],
+    scoutsRetired,
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -237,6 +244,7 @@ export async function seasonEndInTx(
   summary.contractsExpired = contracts.expired;
   summary.contractsRenewedByBots = contracts.renewedByBots;
   summary.coachContractsExpired = await expireCoachContracts(tx, season);
+  summary.scoutContractsExpired = await expireScoutContracts(tx, season);
 
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {
@@ -259,6 +267,10 @@ export async function seasonEndInTx(
       ...(ageOuts.promoted.length ? { youthPromoted: ageOuts.promoted } : {}),
       ...(ageOuts.pooled.length ? { youthPooled: ageOuts.pooled } : {}),
       ...(ageOuts.released.length ? { youthReleased: ageOuts.released } : {}),
+      ...(summary.scoutContractsExpired.length
+        ? { scoutContractsExpired: summary.scoutContractsExpired }
+        : {}),
+      ...(scoutsRetired.length ? { scoutsRetired } : {}),
     },
   });
   return summary;

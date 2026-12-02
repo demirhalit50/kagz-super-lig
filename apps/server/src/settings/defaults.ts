@@ -759,6 +759,51 @@ export const SETTINGS = {
     description:
       "Basit PAF maçı: eşit takımda takım başına beklenen gol, güç farkının etkisi (MY puanı başına), ev sahibi avantajı, eksik oyuncu cezası (MY), oyuncu değişikliği sayısı",
   },
+  // --- Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararı, 2026-12-02) ---
+  "scout.poolExtra": {
+    schema: z.number().int().min(0).max(20),
+    default: 4,
+    description: "Yaz dönemi avcı havuzu: kullanıcısı olan kulüp sayısı + bu kadar avcı",
+  },
+  "scout.generator": {
+    schema: z.object({
+      ageMin: z.number().int().min(25).max(80),
+      ageMax: z.number().int().min(25).max(80),
+    }),
+    default: { ageMin: 30, ageMax: 66 },
+    description: "Üretilen avcının yaş aralığı (yeteneği 1–20, çoğu ortada)",
+  },
+  // TODO(design): avcının maaş ve taban fiyat ölçeği GAME_DESIGN'da yok ("maaşı yeteneğine göre
+  // değişir"). Etkisi antrenörden dar olduğu için daha ucuz: yetenek 10 → 100 bin €, 20 → 310 bin €.
+  "scout.salary": {
+    schema: z.object({
+      base: z.number().min(1),
+      growth: z.number().min(1).max(2),
+      pivot: z.number().min(1).max(20),
+    }),
+    default: { base: 100_000, growth: 1.12, pivot: 10 },
+    description: "Avcının sezonluk maaşı (€): base × growth^(yetenek − pivot)",
+  },
+  "scout.basePriceMultiple": {
+    schema: z.number().min(0).max(20),
+    default: 2.5,
+    description: "Avcının havuzdaki taban fiyatı: sezonluk maaşının bu katı",
+  },
+  "scout.contractSeasons": {
+    schema: z.object({ min: z.number().int().min(1).max(3), max: z.number().int().min(1).max(3) }),
+    default: { min: 1, max: 3 },
+    description: "Avcı sözleşmesi: havuza çıkarken bu aralıkta rastgele sezon sayısı",
+  },
+  "scout.fireCompensationRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Avcıyı erken gönderme tazminatı: kalan sözleşme bedelinin bu oranı",
+  },
+  "scout.retireAge": {
+    schema: z.number().int().min(30).max(100),
+    default: 70,
+    description: "Avcı bu yaşa gelince sezon sonunda emekli olur",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

@@ -24,6 +24,7 @@ import { liveRoutes } from "./routes/live";
 import { matchRoutes } from "./routes/matches";
 import { newsRoutes } from "./routes/news";
 import { playerRoutes } from "./routes/players";
+import { scoutRoutes } from "./routes/scouts";
 import { totpRoutes } from "./routes/totp";
 import { youthRoutes } from "./routes/youth";
 
@@ -92,6 +93,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   coachRoutes(app, deps);
   crestRoutes(app, deps);
   youthRoutes(app, deps);
+  scoutRoutes(app, deps);
   financeRoutes(app, deps);
 
   return app;

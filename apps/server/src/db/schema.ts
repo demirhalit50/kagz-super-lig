@@ -325,6 +325,66 @@ export const coaches = pgTable(
 );
 
 /**
+ * Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı): yeni gençlerin kalitesini belirleyen
+ * personel. `clubId` boşsa serbesttir ve sıradaki yaz döneminin avcı havuzuna çıkar.
+ */
+export const scouts = pgTable(
+  "scouts",
+  {
+    id: id(),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    age: integer("age").notNull(),
+    /** Genç bulma yeteneği (1–20). */
+    ability: integer("ability").notNull(),
+    /** Sezonluk maaş (€) ve sözleşmenin bittiği sezon (dahil); serbest avcıda 0 ve null. */
+    salary: bigint("salary", { mode: "number" }).notNull().default(0),
+    contractUntilSeason: integer("contract_until_season"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("scouts_club").on(t.clubId)],
+);
+
+/** Yaz döneminin avcı havuzundaki bir avcı (teklif kuralları oyuncu havuzuyla aynı). */
+export const scoutLots = pgTable(
+  "scout_lots",
+  {
+    id: id(),
+    auctionId: uuid("auction_id")
+      .notNull()
+      .references(() => auctions.id, { onDelete: "cascade" }),
+    scoutId: uuid("scout_id")
+      .notNull()
+      .references(() => scouts.id, { onDelete: "cascade" }),
+    basePrice: bigint("base_price", { mode: "number" }).notNull(),
+    salary: bigint("salary", { mode: "number" }).notNull(),
+    contractSeasons: integer("contract_seasons").notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<Lot["status"]>().notNull().default("open"),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("scout_lots_auction_scout").on(t.auctionId, t.scoutId)],
+);
+
+export const scoutBids = pgTable(
+  "scout_bids",
+  {
+    id: id(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => scoutLots.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("scout_bids_lot_idx").on(t.lotId, t.amount)],
+);
+
+/**
  * PAF maçı (GAME_DESIGN › PAF ligi): A takım maçıyla aynı eşleşme, aynı gün; basit hesap (skor, gol
  * atanlar, dakikalar). A takım maçı kesinleşince yazılır.
  */

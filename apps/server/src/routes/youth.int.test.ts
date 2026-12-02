@@ -135,11 +135,10 @@ describe.runIf(HAS_TEST_DB)(
       expect(first.players).toHaveLength(20);
 
       const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "season.start"));
-      expect((audit!.after as { youth: unknown }).youth).toMatchObject({
-        seededClubs: 4,
-        // Test kulüplerinin birer PAF oyuncusu vardı: 12'ye tamamlandı; botlara 12'şer.
-        seededPlayers: 11 + 11 + 12 + 12,
-        intakePlayers: 0,
+      // Test kulüplerinin birer PAF oyuncusu vardı: 12'ye tamamlandı; botlara 12'şer.
+      expect((audit!.after as { youthSeeded: unknown }).youthSeeded).toEqual({
+        clubs: 4,
+        players: 11 + 11 + 12 + 12,
       });
     });
 
@@ -381,29 +380,21 @@ describe.runIf(HAS_TEST_DB)(
         });
       });
 
-      it("yeni sezonda altyapıdan 16–17 yaşında gençler gelir (PAF 15'i geçmez)", async () => {
-        const before = new Map<string, number>();
+      /** Yeni sezon başlamadan önceki PAF kadro sayıları. */
+      const before = new Map<string, number>();
+
+      it("yeni sezon başlar; yeni gençler yaz transfer dönemi kapanınca gelecek", async () => {
         for (const clubId of [A.id, B.id, botId]) {
           before.set(clubId, (await squadRows(clubId, "paf")).length);
         }
         await startSeason(db, { startsOn: inDays(100), actor: null });
+        // Henüz gelmediler: avcı havuzu kapanmadan gençlerin kalitesi belli olmaz.
         for (const clubId of [A.id, B.id, botId]) {
-          const youth = await squadRows(clubId, "paf");
-          // Altyapı seviyesi 1: sezonda 3 genç; kadro 15'i geçemez.
-          const arrived = Math.min(3, YOUTH_SQUAD_MAX - before.get(clubId)!);
-          expect(youth).toHaveLength(before.get(clubId)! + arrived);
-          const fresh = youth.filter((p) => p.youthIntakeSeason === 2);
-          expect(fresh).toHaveLength(arrived);
-          expect(fresh.every((p) => p.age >= 16 && p.age <= 17 && p.salary === 0)).toBe(true);
+          expect(await squadRows(clubId, "paf")).toHaveLength(before.get(clubId)!);
         }
-        const own = await squadOf(B.id, cookieB);
-        expect(own.season).toBe(2);
-        expect(own.players.filter((p) => p.isNew)).toHaveLength(
-          Math.min(3, YOUTH_SQUAD_MAX - before.get(B.id)!),
-        );
-        // Sezon içinde ikinci kez gelmez.
         const [club] = await db.select().from(clubs).where(eq(clubs.id, B.id));
-        expect(club).toMatchObject({ youthSeededSeason: 1, youthIntakeSeason: 2 });
+        expect(club).toMatchObject({ youthSeededSeason: 1, youthIntakeSeason: 1 });
+        expect((await squadOf(B.id, cookieB)).season).toBe(2);
       });
 
       it("havuza konan genç kulübü adına satılır: bedeli kesintiden sonra eski kulübüne yatar", async () => {
@@ -452,6 +443,34 @@ describe.runIf(HAS_TEST_DB)(
             .from(players)
             .where(and(isNull(players.clubId), isNull(players.retiredSeason))),
         ).toEqual([]);
+
+        // Dönem kapanınca altyapıdan 16–17 yaşında gençler gelir (seviye 1: 3 genç; PAF 15'i geçmez).
+        let arrivedTotal = 0;
+        for (const clubId of [A.id, B.id, botId]) {
+          const youth = await squadRows(clubId, "paf");
+          const arrived = Math.min(3, YOUTH_SQUAD_MAX - before.get(clubId)!);
+          arrivedTotal += arrived;
+          expect(youth).toHaveLength(before.get(clubId)! + arrived);
+          const fresh = youth.filter((p) => p.youthIntakeSeason === 2);
+          expect(fresh).toHaveLength(arrived);
+          expect(fresh.every((p) => p.age >= 16 && p.age <= 17 && p.salary === 0)).toBe(true);
+        }
+        expect(arrivedTotal).toBeGreaterThan(0);
+        const own = await squadOf(B.id, cookieB);
+        expect(own.players.filter((p) => p.isNew)).toHaveLength(
+          Math.min(3, YOUTH_SQUAD_MAX - before.get(B.id)!),
+        );
+        // Sezonda bir kez gelir.
+        const [club] = await db.select().from(clubs).where(eq(clubs.id, B.id));
+        expect(club).toMatchObject({ youthIntakeSeason: 2 });
+        const [closed] = await db
+          .select()
+          .from(auditLog)
+          .where(eq(auditLog.action, "auction.close"))
+          .orderBy(desc(auditLog.id));
+        expect((closed!.after as { youthIntake: { players: number } }).youthIntake.players).toBe(
+          (await db.select().from(players)).filter((p) => p.youthIntakeSeason === 2).length,
+        );
       });
     });
   },
