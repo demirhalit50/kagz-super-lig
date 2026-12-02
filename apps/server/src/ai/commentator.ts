@@ -190,6 +190,35 @@ export type GenerateOutcome =
       message: string;
     };
 
+type BlockedReason = Exclude<Extract<GenerateOutcome, { ok: false }>["reason"], "provider_error">;
+
+/**
+ * Şu an bu özellik için üretim yapılamıyorsa nedeni (spiker kapalı, özellik kapalı, anahtar yok,
+ * aylık sınır doldu); yapılabiliyorsa null. Model karşılaştırması elle çalıştırılır: spiker
+ * kapalıyken de denenebilir, aylık sınır ona da uygulanır.
+ */
+export async function blockedReason(
+  db: Db,
+  clients: AiClients,
+  feature: AiFeature,
+  now: Date,
+  config?: CommentatorSettings,
+): Promise<{ reason: BlockedReason; message: string } | null> {
+  const s = config ?? (await commentatorSettings(db));
+  if (feature !== "comparison") {
+    if (!s.enabled) return { reason: "disabled", message: "Spiker kapalı" };
+    if (!s.features[feature]) return { reason: "feature_off", message: "Bu özellik kapalı" };
+  }
+  if (!clients[s.provider]) {
+    return { reason: "key_missing", message: "Sağlayıcının anahtarı sunucuda yok" };
+  }
+  const usage = await monthlyUsage(db, now);
+  if (usage.spentUsd >= s.monthlyBudgetUsd) {
+    return { reason: "budget_exhausted", message: "Aylık harcama sınırı doldu" };
+  }
+  return null;
+}
+
 /**
  * Dil modeline tek bir istek gönderir. Göndermeden önce spikerin açık, özelliğin açık, anahtarın
  * tanımlı ve aylık sınırın dolmamış olduğuna bakar; gönderilen her isteği (hata dahil) kaydeder.
@@ -201,26 +230,15 @@ export async function generate(
   input: GenerateInput,
 ): Promise<GenerateOutcome> {
   const config = await commentatorSettings(db);
-  // Model karşılaştırması elle çalıştırılır: spiker kapalıyken de denenebilir, sınır yine geçerlidir.
-  if (input.feature !== "comparison") {
-    if (!config.enabled) return { ok: false, reason: "disabled", message: "Spiker kapalı" };
-    if (!config.features[input.feature]) {
-      return { ok: false, reason: "feature_off", message: "Bu özellik kapalı" };
-    }
-  }
-  const client = clients[config.provider];
-  if (!client) {
-    return { ok: false, reason: "key_missing", message: "Sağlayıcının anahtarı sunucuda yok" };
-  }
-  const usage = await monthlyUsage(db, input.now);
-  if (usage.spentUsd >= config.monthlyBudgetUsd) {
-    return { ok: false, reason: "budget_exhausted", message: "Aylık harcama sınırı doldu" };
-  }
+  const blocked = await blockedReason(db, clients, input.feature, input.now, config);
+  if (blocked) return { ok: false, ...blocked };
+  const client = clients[config.provider]!;
+  const month = usageMonth(input.now, await getSetting(db, "league.timezone"));
 
   const model =
     input.model ?? (input.tier === "featured" ? config.featuredModel : config.routineModel);
   const row = {
-    month: usage.month,
+    month,
     feature: input.feature,
     subject: input.subject ?? null,
     provider: client.provider,

@@ -1,10 +1,19 @@
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
+import { runMatchCommentaries } from "../ai/commentary";
+import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import { runMatchday } from "./matchday";
 
 export const MATCHDAY_QUEUE = "matchday";
 const SCHEDULER_ID = "matchday-cron";
+/**
+ * Yapay zeka spikerin işi ayrı bir kuyruktadır: dil modeli isteği dakikalar sürebilir, maçları
+ * kilitleyip oynatan işi bekletmemeli.
+ */
+export const COMMENTATOR_QUEUE = "commentator";
+const COMMENTATOR_SCHEDULER_ID = "commentator-cron";
+const COMMENTATOR_TICK_MS = 2 * 60_000;
 /**
  * İş her dakika çalışır: kilit anı gelen maçı kilitler, saati gelen maçı simüle edip yayına alır,
  * yayını biten maçı kesinleştirir.
@@ -28,6 +37,7 @@ export async function startMatchdayJobs(
   db: Db,
   redisUrl: string,
   log: { info: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
+  ai: AiClients = {},
 ): Promise<MatchdayJobs> {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
   // Redis yoksa sonsuza dek beklemek yerine hızlıca hata ver; sunucu zamanlayıcısız açılır.
@@ -72,6 +82,28 @@ export async function startMatchdayJobs(
   );
   log.info({ everyMs: TICK_MS }, "Maç günü zamanlayıcısı kuruldu");
 
+  // Spiker: kesinleşen maçların anlatımı. Spiker kapalıyken ya da anahtar yokken iş hiçbir şey
+  // yapmadan biter (veritabanına iki küçük sorgu).
+  const commentatorQueue = new Queue(COMMENTATOR_QUEUE, { connection });
+  const commentatorWorker = new Worker(
+    COMMENTATOR_QUEUE,
+    async () => {
+      const summary = await runMatchCommentaries(db, ai, new Date());
+      if (summary.failed.length) log.error({ summary }, "Spiker bazı anlatımları yazamadı");
+      else if (summary.written.length) log.info({ summary }, "Spiker anlatımları yazıldı");
+      return summary;
+    },
+    { connection, concurrency: 1 },
+  );
+  commentatorWorker.on("failed", (job, err) =>
+    log.error({ jobId: job?.id, err }, "Spiker işi başarısız"),
+  );
+  await commentatorQueue.upsertJobScheduler(
+    COMMENTATOR_SCHEDULER_ID,
+    { every: COMMENTATOR_TICK_MS },
+    { name: "run", opts: { removeOnComplete: 30, removeOnFail: 100 } },
+  );
+
   return {
     queue,
     enqueueNow: async () => {
@@ -79,6 +111,8 @@ export async function startMatchdayJobs(
       return job.id ?? "unknown";
     },
     close: async () => {
+      await commentatorWorker.close();
+      await commentatorQueue.close();
       await worker.close();
       await queue.close();
       connection.disconnect();

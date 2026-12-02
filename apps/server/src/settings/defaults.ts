@@ -861,6 +861,20 @@ export const SETTINGS = {
     description:
       "Sağlayıcı ücreti bildirmezse harcamaya yazılacak tahmini fiyat (ABD doları / 1 milyon belirteç)",
   },
+  "commentator.generation": {
+    schema: z.object({
+      matchLines: z.number().int().min(5).max(80),
+      maxAgeHours: z.number().int().min(1).max(720),
+      attempts: z.number().int().min(1).max(10),
+      perRun: z.number().int().min(1).max(50),
+    }),
+    // TODO(design): Hamıbıra'nın onayı bekleniyor. Bir maçta ~80 önemli olay var (şutların çoğu
+    // dahil); 30 satır goller, kartlar, değişiklikler ve en büyük fırsatlar için yetiyor. Yazılmamış
+    // eski maçlar (spiker kapalıyken ya da sınır dolmuşken oynananlar) sonradan yazılmaz.
+    default: { matchLines: 30, maxAgeHours: 48, attempts: 3, perRun: 6 },
+    description:
+      "Spiker üretimi: maç başına en çok anlatım satırı, en çok kaç saat önce oynanmış maç yazılır, maç başına deneme hakkı, bir çalışmada en çok kaç maç",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

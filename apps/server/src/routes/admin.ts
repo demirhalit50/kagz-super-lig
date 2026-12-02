@@ -235,6 +235,7 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
         .where(eq(matches.fixtureId, fixture.id));
 
       await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixture.id));
+      // Spikerin anlatımı maç kaydıyla birlikte silinir (yabancı anahtar).
       await tx.delete(matches).where(eq(matches.fixtureId, fixture.id));
       await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
       const seed = generateMatchSeed();
