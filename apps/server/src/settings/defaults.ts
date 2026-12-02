@@ -290,6 +290,12 @@ export const SETTINGS = {
     default: "Europe/Istanbul",
     description: "Maç saatleri için saat dilimi",
   },
+  // GAME_DESIGN › Kulüp müzesi. TODO(design): 5 Halit'in Claude'unun varsayılanı (ROADMAP Notlar).
+  "museum.legendCount": {
+    schema: z.number().int().min(1).max(20),
+    default: 5,
+    description: "Kulüp müzesi: en çok maç ve en çok gol listelerinden efsane sayısı",
+  },
   // GAME_DESIGN › Haftanın golü (Halit kararı, 2026-12-01).
   "goalOfWeek.candidates": {
     schema: z.number().int().min(1).max(10),

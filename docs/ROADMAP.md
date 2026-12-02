@@ -310,9 +310,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 ## Faz 8 – İleri özellikler
 
 - [x] [F] Puskás adayları için Three.js ile 3D gol tekrarı
-- [ ] [F] Kulüp müzesi
+- [x] [F] Kulüp müzesi
   - [x] [F] Müze sayfası (kupa dolabı, utanç köşesi, efsaneler, rekorlar), kulüp sayfasında kısa yol; sözleşme (`getClubMuseum`) ve mock
-  - [ ] [F] (sunucu) Sezonlar boyu birikmiş kupalar, oyuncu istatistikleri (ayrılanlar dahil), rekorlar
+  - [x] [F] (sunucu) Sezonlar boyu birikmiş kupalar, oyuncu istatistikleri (ayrılanlar dahil), rekorlar
 - [ ] [F] İddia ve kara market (eski adı "Tahmin ligi"; Halit kararı 2026-12-01: dört parçaya bölündü)
   - Jeton cüzdanı ve maç öncesi iddia (standart ve gelişmiş sekme, banko kupon)
     - [x] [F] İddia sayfası, kupon fişi, mock
@@ -494,3 +494,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 3) Misafir hesabı ana maddesi açık kalıyor: kalan tek alt iş (favori ödülü ve kara markette `club_required`) Faz 8'deki jeton / kara market sunucusuyla birlikte yapılacak.
 - @B: `apps/server/src/routes/youth.int.test.ts` › "21 yaş kararı yalnızca sezon sonunda 21'i geçecek oyuncu için verilir" ara sıra düşüyor (CI, PR #115: `expected 409 to be 404`, satır 275). `saveAgeOutDecision` oyuncuyu `squad = "paf"` ile arıyor; `A.first[5]` daha önceki bir testte PAF'a indirilmişse ve yaşı 21'den küçükse 404 yerine 409 `not_aging_out` dönüyor. Test sırasına ve rastgele yaşa bağlı; `main`'de yeşil geçti.
 - (Faz 7) @B: Haftanın golü sunucusu (Halit'e atanan sunucu işi). Kurallar `apps/server/src/social/goal-of-week.ts`, uçlar `routes/goal-of-week.ts`, tablolar `db/schema-social.ts` (`goal_of_week_votes`, `goal_of_week_results`; migration `0031_goal_of_week`). Ortak dosyalara yalnızca bağlama satırları: `app.ts` (rota), `db/client.ts` ve `drizzle.config.ts` (sosyal şema), `settings/defaults.ts` (`goalOfWeek.candidates`, varsayılan 5), `jobs/matchday.ts` (4b adımı: `closeDueGoalOfWeeks`, kapanan haftayı dondurur ve kazanan için `headline` haberi yazar; özetteki `failed.step` türüne `goalOfWeek` eklendi). Kupa sunucusu gelince adaylara kupa golleri de girmeli: `loadWeeks` şimdilik her maçı `league` sayıyor. Penaltı golü, golden önceki `shot`lardan geriye bakıp `penalty` olayı bulunarak ayrılıyor (motor penaltı golüne de `difficulty` veriyor). Misafir de oy verir (Halit kararı, 2026-12-02).
+- (Faz 8) @B: Kulüp müzesi sunucusu (Halit'e atanan sunucu işi): `apps/server/src/social/museum.ts`, uç `routes/museum.ts`; yeni tablo yok, her şey bütün sezonların kayıtlarından hesaplanıyor. Maç ve gol sayıları `matches.lineups` (ad ve mevki burada saklı) ve `match_events`'ten (`goal`, `ownGoal`, `substitution`); bu yüzden `lineups` ve olayların biçimi değişirse müze de etkilenir. Lig şampiyonluğu `seasons.endedAt` dolu sezonlar için `computeStandings`'ten. En pahalı transfer: `auction_lots` `sold` + kazanan kulübün en yüksek teklifi. Ortak dosyalara bağlama satırları: `app.ts` (rota), `settings/defaults.ts` (`museum.legendCount`, varsayılan 5, TODO(design)). **Eksik, sunucuya gelince eklenmeli:** kupa şampiyonluğu (`kind: "cup"`) ve sezon ödülleri (`kind: "award"`, efsanelerde `awards` ve ödül kazananların efsane sayılması). Şimdilik bunlar boş dönüyor.
