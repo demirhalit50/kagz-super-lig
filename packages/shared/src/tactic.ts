@@ -134,6 +134,58 @@ export const DEFAULT_SET_PIECE_OPTIONS: SetPieceOptions = {
   freeKicks: "mixed",
 };
 
+/**
+ * Ek taktik seçenekleri, paket 3: oyun tarzı talimatları (GAME_DESIGN › Paket 3 ayrıntıları).
+ * Duran toplar gibi `TacticOptions`'tan ayrı: motor henüz kullanmaz. Varsayılan talimat yok demektir.
+ */
+export const SHOOTING = ["balanced", "early", "patient"] as const;
+export const CROSS_TYPES = ["mixed", "early", "byline", "lowCross"] as const;
+export const FULL_BACK_RUNS = ["balanced", "overlap", "underlap", "stay"] as const;
+export const DRIBBLING = ["balanced", "free", "less"] as const;
+export const PRESS_DIRECTIONS = ["balanced", "inside", "outside"] as const;
+export const DEFENSIVE_WIDTHS = ["normal", "narrow", "wide"] as const;
+export const CROSS_DEFENSES = ["normal", "block", "invite"] as const;
+export const KEEPER_DISTRIBUTIONS = ["balanced", "fast", "slow"] as const;
+
+export const PlayStyleOptionsSchema = z
+  .object({
+    /** Şut tercihi: dengeli / gördüğün yerde vur / sabırlı. */
+    shooting: z.enum(SHOOTING),
+    /** Orta tipi: karışık / erken / çizgiye in / yerden kes. */
+    crossType: z.enum(CROSS_TYPES),
+    /** Bek bindirmesi: dengeli / bindir / içe kat et / yerinde kal. */
+    fullBackRuns: z.enum(FULL_BACK_RUNS),
+    /** Hedef forvete oyna (forvet `Tactic.targetForwardId`; yoksa motor seçer). */
+    targetForward: z.boolean(),
+    /** Çalım: dengeli / serbest / az. */
+    dribbling: z.enum(DRIBBLING),
+    /** Pres yönü: dengeli / içe zorla / kanada zorla. */
+    pressDirection: z.enum(PRESS_DIRECTIONS),
+    /** Savunma genişliği: normal / dar / geniş. */
+    defensiveWidth: z.enum(DEFENSIVE_WIDTHS),
+    /** Ortaya karşı: normal / ortayı engelle / içeri davet et. */
+    crossDefense: z.enum(CROSS_DEFENSES),
+    /** Kaleci dağıtımı: dengeli / hızlı çıkar / yavaşlat. */
+    keeperDistribution: z.enum(KEEPER_DISTRIBUTIONS),
+    /** Zaman geçir (yalnızca öndeyken etkili). */
+    timeWasting: z.boolean(),
+  })
+  .strict();
+export type PlayStyleOptions = z.infer<typeof PlayStyleOptionsSchema>;
+
+export const DEFAULT_PLAY_STYLE_OPTIONS: PlayStyleOptions = {
+  shooting: "balanced",
+  crossType: "mixed",
+  fullBackRuns: "balanced",
+  targetForward: false,
+  dribbling: "balanced",
+  pressDirection: "balanced",
+  defensiveWidth: "normal",
+  crossDefense: "normal",
+  keeperDistribution: "balanced",
+  timeWasting: false,
+};
+
 export const DEFAULT_TACTIC_OPTIONS: TacticOptions = {
   transition: "balanced",
   marking: "zone",
@@ -161,6 +213,7 @@ export const TeamInstructionsSchema = z
     passingStyle: Scale,
     ...TacticOptionsSchema.partial().shape,
     ...SetPieceOptionsSchema.partial().shape,
+    ...PlayStyleOptionsSchema.partial().shape,
   })
   .strict();
 export type TeamInstructions = z.infer<typeof TeamInstructionsSchema>;
@@ -266,6 +319,37 @@ export const SetPieceTakersSchema = z
   .strict();
 export type SetPieceTakers = z.infer<typeof SetPieceTakersSchema>;
 
+/**
+ * Kendi oyuncusuna talimat (paket 3): ilk 11'den, kaleci hariç. Yalnızca varsayılandan farklı
+ * alanlar yazılır. Senaryoya göre değişmez; oyuna sonradan giren oyuncu talimatsız oynar.
+ */
+export const PLAYER_POSITIONINGS = ["getForward", "holdPosition"] as const;
+export const PLAYER_FOCUSES = ["shootMore", "passMore"] as const;
+export const PlayerInstructionSchema = z
+  .object({
+    playerId: IdSchema,
+    /** Konum: ileri çık / yerinde kal (yoksa normal). */
+    positioning: z.enum(PLAYER_POSITIONINGS).optional(),
+    /** Oyun tarzı: daha çok şut / daha çok pas (yoksa normal). */
+    focus: z.enum(PLAYER_FOCUSES).optional(),
+    /** Serbest dolaş; takımda en fazla 1 oyuncu. */
+    freeRole: z.literal(true).optional(),
+  })
+  .strict();
+export type PlayerInstruction = z.infer<typeof PlayerInstructionSchema>;
+
+/** Rakip oyuncuya talimat (paket 3): rakibin görünen ilk 11'inden en fazla 2 oyuncu. */
+export const MAX_OPPONENT_INSTRUCTIONS = 2;
+export const OPPONENT_ACTIONS = ["hardTackle", "press"] as const;
+export const OpponentInstructionSchema = z
+  .object({
+    playerId: IdSchema,
+    /** Sert gir / pres yap. */
+    action: z.enum(OPPONENT_ACTIONS),
+  })
+  .strict();
+export type OpponentInstruction = z.infer<typeof OpponentInstructionSchema>;
+
 export const TacticSchema = z
   .object({
     formation: FormationSchema,
@@ -292,6 +376,20 @@ export const TacticSchema = z
     scenarioShapes: perScenario(ScenarioShapeSchema).optional(),
     /** Duran top vurucuları ve kaptan (paket 2). */
     setPieceTakers: SetPieceTakersSchema.optional(),
+    /** Hedef forvet (paket 3), ilk 11'den; `targetForward` açıkken anlamlı, yoksa motor seçer. */
+    targetForwardId: IdSchema.optional(),
+    /**
+     * Çift markaj (paket 3): rakibin görünen ilk 11'inden bir oyuncu, yakın markajdakinden farklı.
+     * Oyuncu maçta oynamıyorsa etkisizdir. Senaryolarda değişmez.
+     */
+    doubleMarking: IdSchema.optional(),
+    /** Kendi oyuncularına talimatlar (paket 3). */
+    playerInstructions: z.array(PlayerInstructionSchema).max(10).optional(),
+    /** Rakip oyunculara talimatlar (paket 3). */
+    opponentInstructions: z
+      .array(OpponentInstructionSchema)
+      .max(MAX_OPPONENT_INSTRUCTIONS)
+      .optional(),
   })
   .strict()
   .refine((t) => !t.bench.some((id) => t.lineup.some((s) => s.playerId === id)), {
@@ -319,6 +417,34 @@ export const TacticSchema = z
     (t) =>
       Object.values(t.setPieceTakers ?? {}).every((id) => t.lineup.some((s) => s.playerId === id)),
     { message: "Vurucular ve kaptan ilk 11'den seçilmeli" },
+  )
+  .refine((t) => !t.targetForwardId || t.lineup.some((s) => s.playerId === t.targetForwardId), {
+    message: "Hedef forvet ilk 11'den seçilmeli",
+  })
+  .refine((t) => !t.doubleMarking || t.doubleMarking !== t.tightMarking, {
+    message: "Çift markaj ve yakın markaj aynı oyuncuya olamaz",
+  })
+  .refine(
+    (t) => {
+      const list = t.playerInstructions ?? [];
+      const outfield = new Set(t.lineup.filter((s) => s.slot !== 0).map((s) => s.playerId));
+      return (
+        list.every((p) => outfield.has(p.playerId)) &&
+        new Set(list.map((p) => p.playerId)).size === list.length &&
+        list.filter((p) => p.freeRole).length <= 1
+      );
+    },
+    {
+      message:
+        "Oyuncu talimatları ilk 11'den (kaleci hariç), oyuncu başına bir kez; serbest dolaş en fazla 1",
+    },
+  )
+  .refine(
+    (t) => {
+      const ids = (t.opponentInstructions ?? []).map((o) => o.playerId);
+      return new Set(ids).size === ids.length;
+    },
+    { message: "Bir rakip oyuncuya tek talimat verilir" },
   );
 export type Tactic = z.infer<typeof TacticSchema>;
 

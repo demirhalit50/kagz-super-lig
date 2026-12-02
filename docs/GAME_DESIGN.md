@@ -417,6 +417,27 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Senaryoda formasyon değişikliği:** Her senaryoya isteğe bağlı bir formasyon seçilir. Oyuncular yeni formasyonda mevkiye göre kendiliğinden yerleşir, kullanıcı elle düzeltebilir. Bedeli taktik uyumu kaybıdır (yeni formasyona alışık olmamak).
 - **Yeni formasyonlar:** 4-1-4-1, 4-4-1-1, 3-4-3, 5-4-1, 4-3-1-2, 4-2-2-2.
 
+**Paket 3 ayrıntıları (Halit kararı, 2026-12-03):**
+
+- **Takım talimatları:** Diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
+  - **Şut tercihi:** **Dengeli** (varsayılan) / Gördüğün yerde vur / Sabırlı.
+  - **Orta tipi:** **Karışık** (varsayılan) / Erken / Çizgiye in / Yerden kes.
+  - **Bek bindirmesi:** **Dengeli** (varsayılan) / Bindir / İçe kat et / Yerinde kal.
+  - **Hedef forvete oyna:** **Hayır** (varsayılan) / Evet. Hedef forvet ilk 11'deki forvetlerden seçilir; seçilmezse motor en iyi kafa vuran forveti alır.
+  - **Çalım:** **Dengeli** (varsayılan) / Serbest / Az.
+  - **Pres yönü:** **Dengeli** (varsayılan) / İçe zorla / Kanada zorla.
+  - **Savunma genişliği:** **Normal** (varsayılan) / Dar / Geniş.
+  - **Ortaya karşı:** **Normal** (varsayılan) / Ortayı engelle / İçeri davet et.
+  - **Kaleci dağıtımı:** **Dengeli** (varsayılan) / Hızlı çıkar / Yavaşlat.
+  - **Zaman geçir:** **Hayır** (varsayılan) / Evet. Yalnızca öndeyken etkilidir.
+  - **Çift markaj:** **Yok** (varsayılan) / rakibin maç öncesi görünen ilk 11'inden 1 oyuncu. Yakın markajla aynı oyuncu seçilemez. Oyuncu maçta oynamıyorsa etkisi olmaz.
+- **Kendi oyuncularına talimat:** İlk 11'deki her oyuncuya (kaleci hariç) ayrı verilir, sayı sınırı yok. Senaryoya göre değişmez; oyuna sonradan giren oyuncu talimatsız oynar.
+  - **Konum:** **Normal** (varsayılan) / İleri çık / Yerinde kal.
+  - **Oyun tarzı:** **Normal** (varsayılan) / Daha çok şut / Daha çok pas.
+  - **Serbest dolaş:** **Hayır** (varsayılan) / Evet. Takımda en fazla 1 oyuncu.
+- **Rakip oyuncuya talimat:** Sert gir / Pres yap. Rakibin maç öncesi görünen ilk 11'inden en fazla 2 oyuncuya verilir; oyuncu maçta oynamıyorsa etkisi olmaz.
+- Bu talimatların hepsi maçtan önce rakipten gizlidir.
+
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
