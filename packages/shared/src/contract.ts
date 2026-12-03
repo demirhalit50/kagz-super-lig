@@ -66,6 +66,7 @@ import {
   SetFavoriteClubBodySchema,
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
+import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
@@ -966,6 +967,30 @@ export const contract = {
     params: z.object({ fixtureId: IdSchema }).strict(),
     body: LiveSpeedBodySchema,
     response: LiveStateSchema,
+    access: "user",
+  }),
+  /**
+   * Canlı taktik durumu (GAME_DESIGN › Canlı taktik değişikliği; bkz. `live-tactic.ts`). Yalnızca
+   * maçın iki menajeri: seyirciye 403 `not_match_manager`; canlı olmayan maçta 409 `match_not_live`.
+   */
+  getLiveTactic: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/live/tactic",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: LiveTacticStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Canlı taktik değişikliği gönderir; yanıt yeni durum. Kapalıysa 409 `live_tactic_closed`
+   * (nedeni durumdaki `closedReason`); sahada olmayan oyuncu, kullanılmış yedek, eksik ya da
+   * bozuk diziliş, hak aşımı 400 `invalid_live_tactic`. Rakibe bildirim gitmez.
+   */
+  liveTactic: endpoint({
+    method: "POST",
+    path: "/matches/:fixtureId/live/tactic",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: LiveTacticChangeSchema,
+    response: LiveTacticStatusSchema,
     access: "user",
   }),
 

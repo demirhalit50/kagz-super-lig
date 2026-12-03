@@ -1,0 +1,176 @@
+import { replayVerification } from "@kagz/engine";
+import {
+  LIVE_LOOKAHEAD_MATCH_SECONDS,
+  LiveTacticStatusSchema,
+  MatchVerificationSchema,
+  type LiveTacticChange,
+  type LiveTacticStatus,
+} from "@kagz/shared";
+import { asc, eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildApp } from "../app";
+import type { Db } from "../db/client";
+import { fixtures, matchEvents, matches } from "../db/schema";
+import { finishLiveFixture, runMatchday } from "../jobs/matchday";
+import { HAS_TEST_DB, createTestDb } from "../test/db";
+import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let A: TestClub;
+let B: TestClub;
+let C: TestClub;
+let cookieA: string;
+let cookieC: string;
+let match: string;
+let kickoff: number;
+let clock = Date.now();
+
+const MINUTE = 60_000;
+const at = (msAfterKickoff: number) => {
+  clock = kickoff + msAfterKickoff;
+  return new Date(clock);
+};
+
+describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)", () => {
+  beforeAll(async () => {
+    ({ db, close } = await createTestDb());
+    [A, B, C] = (await seedTestLeague(db, 3)) as [TestClub, TestClub, TestClub];
+    app = await buildApp({ db, config: testConfig, now: () => new Date(clock), liveTickMs: 0 });
+    cookieA = await login(app, A.email);
+    cookieC = await login(app, C.email);
+    match = await addFixture(db, A.id, B.id, 30);
+    kickoff = (
+      await db.select().from(fixtures).where(eq(fixtures.id, match))
+    )[0]!.scheduledAt.getTime();
+    await runMatchday(db, { now: at(-30 * MINUTE), broadcast: true });
+    const summary = await runMatchday(db, { now: at(-MINUTE), broadcast: true });
+    expect(summary.started).toEqual([match]);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await close?.();
+  });
+
+  const url = () => `/api/matches/${match}/live/tactic`;
+  const get = (cookie?: string) =>
+    app.inject({ method: "GET", url: url(), headers: cookie ? { cookie } : {} });
+  const post = (change: LiveTacticChange | object, cookie?: string) =>
+    app.inject({
+      method: "POST",
+      url: url(),
+      headers: cookie ? { cookie } : {},
+      payload: change,
+    });
+  const events = () =>
+    db
+      .select()
+      .from(matchEvents)
+      .where(eq(matchEvents.fixtureId, match))
+      .orderBy(asc(matchEvents.seq));
+  const matchSeconds = () => {
+    const opened = app.liveRooms.open(match);
+    return opened.then((r) => {
+      if (typeof r === "string") throw new Error(r);
+      return app.liveRooms.clock(r).matchSeconds;
+    });
+  };
+
+  it("yalnızca maçın menajerleri; başlamadan kapalı", async () => {
+    expect((await get()).statusCode).toBe(401);
+    const spectator = await get(cookieC);
+    expect(spectator.statusCode).toBe(403);
+    expect(spectator.json().error.code).toBe("not_match_manager");
+    at(-30_000);
+    const waiting = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    expect(waiting).toMatchObject({ side: "home", open: false, closedReason: "notLive" });
+    expect(waiting.lineup).toHaveLength(11);
+    expect(waiting.bench.length).toBeGreaterThan(0);
+    const rejected = await post({ instructions: waiting.instructions }, cookieA);
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json().error.code).toBe("live_tactic_closed");
+  });
+
+  it("değişiklik bir sonraki dakikalarda devreye girer; yayında gösterilen kısım aynı kalır", async () => {
+    at(2 * MINUTE);
+    const now = await matchSeconds();
+    const before = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    expect(before).toMatchObject({
+      open: true,
+      closedReason: null,
+      windows: { used: 0, total: 3 },
+    });
+    expect(before.nextMinute * 60).toBeGreaterThanOrEqual(now + 60);
+
+    const out = before.lineup.find((s) => s.slot === 9)!.playerId;
+    const incoming = before.bench[0]!;
+    const shown = (await events()).filter((e) => e.t <= now + LIVE_LOOKAHEAD_MATCH_SECONDS);
+
+    // Seyirci değiştiremez; geçersiz değişiklik reddedilir.
+    expect((await post({ instructions: before.instructions }, cookieC)).statusCode).toBe(403);
+    const bad = await post(
+      { substitutions: [{ outPlayerId: incoming, inPlayerId: out }] },
+      cookieA,
+    );
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error.code).toBe("invalid_live_tactic");
+
+    const res = await post(
+      {
+        substitutions: [{ outPlayerId: out, inPlayerId: incoming }],
+        instructions: { ...before.instructions, mentality: 5 },
+      },
+      cookieA,
+    );
+    expect(res.statusCode).toBe(200);
+    const after: LiveTacticStatus = LiveTacticStatusSchema.parse(res.json());
+    expect(after).toMatchObject({ open: false, closedReason: "pending", windows: { used: 1 } });
+    expect(after.pending!.minute).toBe(before.nextMinute);
+
+    // Gösterilen olaylar aynı; değişiklik emrin dakikasından sonra.
+    const stored = await events();
+    const same = stored.filter((e) => e.t <= now + LIVE_LOOKAHEAD_MATCH_SECONDS);
+    expect(same.map(({ snapshot: _s, ...e }) => e)).toEqual(
+      shown.map(({ snapshot: _s, ...e }) => e),
+    );
+    const sub = stored.find((e) => e.type === "substitution" && e.playerId === incoming);
+    expect(sub?.targetPlayerId).toBe(out);
+    expect(sub!.t).toBeGreaterThanOrEqual(before.nextMinute * 60);
+    const [row] = await db.select().from(matches).where(eq(matches.fixtureId, match));
+    expect(row!.liveOrders).toHaveLength(1);
+
+    // Bekleyen değişiklik varken yenisi gönderilemez.
+    const again = await post({ instructions: before.instructions }, cookieA);
+    expect(again.statusCode).toBe(409);
+  });
+
+  it("devreye girince durum yeni kadroyu gösterir; pencere sayılır", async () => {
+    at(5 * MINUTE);
+    const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    expect(s).toMatchObject({ open: true, pending: null, windows: { used: 1, total: 3 } });
+    expect(s.applied).toHaveLength(1);
+    expect(s.instructions.mentality).toBe(5);
+    const incoming = s.applied[0]!.change.substitutions![0]!.inPlayerId;
+    expect(s.lineup.some((p) => p.playerId === incoming)).toBe(true);
+    expect(s.bench).not.toContain(incoming);
+    expect(s.substitutions.used).toBeGreaterThanOrEqual(1);
+  });
+
+  it("maç bitince doğrulama paketi emirleri içerir ve yeniden oynatma tutar", async () => {
+    at(45 * MINUTE);
+    expect(await finishLiveFixture(db, match, new Date(clock))).not.toBe("not_due");
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/matches/${match}/verification`,
+      headers: { cookie: cookieA },
+    });
+    expect(res.statusCode).toBe(200);
+    const v = MatchVerificationSchema.parse(res.json());
+    expect(v.liveOrders).toHaveLength(1);
+    expect(replayVerification(v).ok).toBe(true);
+    expect(replayVerification({ ...v, liveOrders: [] }).ok).toBe(false);
+  });
+});
