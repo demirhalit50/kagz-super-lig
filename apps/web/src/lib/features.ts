@@ -90,6 +90,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getLiveBoard", "listLiveBets", "placeLiveBet"],
   },
+  /** Canlı taktik değişikliği (maç ekranında "Taktik" paneli). */
+  liveTactics: {
+    label: "Canlı taktik",
+    ready: true,
+    endpoints: ["getLiveTactic", "liveTactic"],
+  },
   /** Kara market sayfası ve kozmetik; trol ayrı özellik. */
   market: {
     label: "Kara market",

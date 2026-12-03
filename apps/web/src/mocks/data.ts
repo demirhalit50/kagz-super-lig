@@ -21,6 +21,7 @@ import {
   type AbilityHistoryPoint,
   type ConditionSample,
   type Fixture,
+  type LiveTacticOrder,
   type MatchDetail,
   type MatchReplay,
   type MatchVerification,
@@ -282,10 +283,35 @@ export function matchVerification(f: Fixture): MatchVerification {
     input,
     score: r.score,
     stats: r.stats,
+    ...(liveOrdersOf(f.id).length > 0 ? { liveOrders: liveOrdersOf(f.id) } : {}),
   };
 }
 
 const results = new Map<string, MatchResult>();
+/** Canlı taktik emirleri (mock; gerçeği sunucuda `matches.live_orders`). */
+const liveOrders = new Map<string, LiveTacticOrder[]>();
+
+export const liveOrdersOf = (fixtureId: string): LiveTacticOrder[] =>
+  liveOrders.get(fixtureId) ?? [];
+
+/** Maçın motor girdisindeki taktik (mock'ta otomatik seçilir). */
+export const matchTactic = (clubId: string) => engineTeam(clubId).tactic;
+
+/**
+ * Canlı taktik emri ekler ve maçı emirlerle yeniden simüle eder (sunucudaki gibi; emrin
+ * dakikasından önceki her şey aynı kalır). Yeni sonucu döner.
+ */
+export function addLiveOrder(fixture: Fixture, order: LiveTacticOrder): MatchResult {
+  liveOrders.set(fixture.id, [...liveOrdersOf(fixture.id), order]);
+  results.delete(fixture.id);
+  return getResult(fixture);
+}
+
+/** Testler için: canlı taktik emirlerini siler. */
+export function resetLiveOrders() {
+  for (const id of liveOrders.keys()) results.delete(id);
+  liveOrders.clear();
+}
 /** Yeniden oynatılan maçların sayacı: seed `mock-seed-<id>`, sonra `-r1`, `-r2`… */
 const replays = new Map<string, number>();
 
@@ -358,6 +384,7 @@ export function getResult(fixture: Fixture): MatchResult {
       engineTeam(fixture.awayClubId),
       seedOf(fixture.id),
       MOCK_ENGINE,
+      liveOrdersOf(fixture.id),
     );
     results.set(fixture.id, r);
   }
@@ -368,7 +395,8 @@ const quickResults = new Map<string, MatchResult>();
 /** Konumsuz hızlı simülasyon (olaylar ve skor); önbellekli. */
 export function quickResult(f: Fixture): MatchResult {
   const key = `${f.id}:${seedOf(f.id)}`;
-  let r = results.get(f.id) ?? quickResults.get(key);
+  let r = results.get(f.id) ?? (liveOrdersOf(f.id).length ? undefined : quickResults.get(key));
+  if (!r && liveOrdersOf(f.id).length) r = getResult(f);
   if (!r) {
     r = simulateMatch(engineTeam(f.homeClubId), engineTeam(f.awayClubId), seedOf(f.id), {
       ...MOCK_ENGINE,

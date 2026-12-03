@@ -4,6 +4,7 @@ import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
+import { LiveTacticButton } from "@/features/match/LiveTactic";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
 import { MatchViewer } from "@/features/match/MatchViewer";
@@ -11,8 +12,10 @@ import { KitColorsContext } from "@/features/match/Pitch";
 import { useKitColors } from "@/features/trolls/effects";
 import { MatchVoiceButton, VoiceStageMic } from "@/features/voice/VoiceUi";
 import {
+  useClub,
   useClubs,
   useMatch,
+  useMe,
   useMatchCommentary,
   useMatchReplay,
   useRivalries,
@@ -41,6 +44,13 @@ export function MatchPage() {
   const away = match.data ? byId.get(match.data.fixture.awayClubId) : undefined;
   const rules = useRivalries().data?.rules;
   const kits = useKitColors(match.data?.fixture.homeClubId, match.data?.fixture.awayClubId);
+  // Canlı taktik: yalnızca maçın menajerine (kendi kadrosunun adları için kulübü okunur).
+  const myClubId = useMe().data?.user?.clubId ?? undefined;
+  const manager =
+    !!myClubId &&
+    match.data?.fixture.status === "live" &&
+    (match.data.fixture.homeClubId === myClubId || match.data.fixture.awayClubId === myClubId);
+  const myClub = useClub(manager && isFeatureReady("liveTactics") ? myClubId : undefined);
   const derby = useDerbyLookup()(
     match.data?.fixture.homeClubId ?? "",
     match.data?.fixture.awayClubId ?? "",
@@ -75,6 +85,9 @@ export function MatchPage() {
               </Link>
               <VoiceStageMic fixtureId={match.data.fixture.id} />
               {isFeatureReady("liveBetting") && <LiveBetButton fixtureId={match.data.fixture.id} />}
+              {manager && myClub.data && (
+                <LiveTacticButton fixtureId={match.data.fixture.id} players={myClub.data.players} />
+              )}
             </div>
             <LiveMatchViewer
               fixtureId={match.data.fixture.id}

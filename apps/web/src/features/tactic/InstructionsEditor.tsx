@@ -129,7 +129,7 @@ function Scale({
   );
 }
 
-function InstructionSet({
+export function InstructionSet({
   prefix,
   values,
   onChange,
