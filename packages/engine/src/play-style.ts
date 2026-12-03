@@ -190,8 +190,8 @@ export function shotWeight(
 }
 
 /**
- * Gördüğün yerde vur: ceza sahası dışından şutun xG oran çarpanı. İyi şutçu kazanır, kötüsü
- * kaybeder; kalabalık (defansif) savunmanın önünde boşluk vardır.
+ * Gördüğün yerde vur: ceza sahası dışından şutun xG oran çarpanı. Aceleyle vurulur (taban bedel);
+ * iyi şutçu kazanır, kötüsü kaybeder; kalabalık (defansif) savunmanın önünde boşluk vardır.
  */
 export function earlyShotXg(
   option: PlayStyleOptions["shooting"],
@@ -202,7 +202,9 @@ export function earlyShotXg(
 ): number {
   if (option !== "early" || inBox) return 1;
   return (
-    scale(shooting - pivot, k(P.earlySkill, s)) * scale(3 - defenceMentality, k(P.earlyCrowd, s))
+    scale(-1, k(P.earlyRush, s)) *
+    scale(shooting - pivot, k(P.earlySkill, s)) *
+    scale(3 - defenceMentality, k(P.earlyCrowd, s))
   );
 }
 

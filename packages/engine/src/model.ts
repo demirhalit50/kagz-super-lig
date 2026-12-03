@@ -524,6 +524,8 @@ export const MODEL = {
     earlySkill: 0.12,
     /** Kalabalık savunmaya (defansif rakip) karşı uzaktan şutun xG'si (anlayış puanı başına k). */
     earlyCrowd: 0.1,
+    /** Aceleyle vurulan uzaktan şutun xG'si ÷(1+k) (taban bedel). */
+    earlyRush: 0.1,
     /** Sabırlı: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
     patientLong: 0.45,
     patientBox: 0.7,
@@ -598,10 +600,10 @@ export const MODEL = {
     blockDrain: 0.15,
     /** İçeri davet et: rakip orta ağırlığı ×; orta kafa gücü farkına duyarlı (puan başına k); merkez ÷(1+k). */
     inviteMore: 1.5,
-    inviteAerial: 0.1,
+    inviteAerial: 0.15,
     /** İçeri davet edilen rakip ortayı rahat yapar: orta ×(1+k). */
-    inviteFree: 0.15,
-    inviteCentral: 0.07,
+    inviteFree: 0.3,
+    inviteCentral: 0.05,
     // --- Kaleci dağıtımı ---
     /** Hızlı çıkar: kaleci topu alınca kontra olasılığı (taban) ve öne çıkmış rakibe göre (hat + anlayış puanı başına k). */
     fastCounter: 0.3,
@@ -625,7 +627,7 @@ export const MODEL = {
     // --- Oyuncu talimatları ---
     /** İleri çık: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1−k), arkasındaki boşluk (k). */
     forwardAdvance: 0.07,
-    forwardShot: 1.15,
+    forwardShot: 1.25,
     forwardPush: 0.04,
     forwardVacate: 0.25,
     /** Yerinde kal: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1+k). */
