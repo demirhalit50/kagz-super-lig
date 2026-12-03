@@ -11,10 +11,11 @@ import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
 import { toAbs, type BallPhase, type Keyframe } from "./positions";
+import type { PersonalStyle } from "./play-style";
 import { Rng } from "./rng";
 import type { TeamShape, TeamState } from "./team";
 import type { EngineConfig, EnginePlayer } from "./types";
-import { outputZone, zonePoint, type Zone } from "./zones";
+import { outputZone, zoneKey, zonePoint, type Zone } from "./zones";
 
 /**
  * Çıktıya dönüşmeden önceki olay. Oyuncu kimliği olay anında çözülür: oyuncu değişikliğinden sonra
@@ -89,6 +90,13 @@ export interface MatchContext {
   subs: { t: number; side: Side; slot: number; player: EnginePlayer }[];
   /** Senaryoda formasyon değişiklikleri (paket 2). */
   shapeChanges: { t: number; side: Side; shape: TeamShape }[];
+  /** Canlı taktikte oyuncu talimatı değişiklikleri: yuvaya göre yeni talimatlar (o an sahadakilerin). */
+  personalChanges: { t: number; side: Side; personal: (PersonalStyle | undefined)[] }[];
+  /**
+   * Kornerde yerleşim ağırlıkları (görsel): hücumda hava topu hedefleri, savunmada kendi ceza
+   * sahasının ağırlıkları. Değiştikçe kaydedilir; böylece bir değişiklik öncesindeki konumları etkilemez.
+   */
+  boxWeights: { t: number; side: Side; attack: number[]; defend: number[] }[];
   pending: PendingEvent[];
 }
 
@@ -138,6 +146,8 @@ export function createContext(
     insChanges: [],
     subs: [],
     shapeChanges: [],
+    personalChanges: [],
+    boxWeights: [],
     pending: [],
   };
 }
@@ -292,4 +302,25 @@ export function advance(c: MatchContext, seconds: number): void {
 export function actionDuration(c: MatchContext): number {
   const [lo, hi] = MODEL.duration.action;
   return c.rng.range(lo, hi) * (1.12 - MODEL.duration.tempo * (attacking(c).ins.tempo - 3));
+}
+
+const OWN_BOX = zoneKey({ band: 0, lane: 1 });
+
+/** Kornerde yerleşim ağırlıkları değiştiyse kaydeder (görsel; bkz. `boxWeights`). */
+export function recordBoxWeights(c: MatchContext): void {
+  for (const team of [c.teams.home, c.teams.away]) {
+    const attack = team.aerialTargets;
+    const defend = team.defendWeights[OWN_BOX]!;
+    let last: MatchContext["boxWeights"][number] | undefined;
+    for (let i = c.boxWeights.length - 1; i >= 0; i--) {
+      if (c.boxWeights[i]!.side === team.side) {
+        last = c.boxWeights[i];
+        break;
+      }
+    }
+    const same = (a: readonly number[], b: readonly number[]) =>
+      a.length === b.length && a.every((v, i) => v === b[i]);
+    if (last && same(last.attack, attack) && same(last.defend, defend)) continue;
+    c.boxWeights.push({ t: c.t, side: team.side, attack: [...attack], defend: [...defend] });
+  }
 }

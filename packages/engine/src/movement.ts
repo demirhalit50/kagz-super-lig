@@ -1,7 +1,7 @@
 import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@kagz/shared";
 import { tiredness } from "./condition";
 import type { RoleBias } from "./model";
-import { styledBias } from "./play-style";
+import { styledBias, type PersonalStyle } from "./play-style";
 import { BALL_SPEED, PITCH_L, PITCH_W, type BallPhase, type Keyframe } from "./positions";
 import { hashUnit4 } from "./rng";
 import { attackX, attackY, defendX, defendY } from "./shape";
@@ -72,6 +72,19 @@ export interface MovementInput {
   subs: readonly { t: number; side: Side; slot: number; player: EnginePlayer }[];
   /** Senaryoda formasyon değişiklikleri (paket 2); yoksa asıl diziliş. */
   shapeChanges?: readonly { t: number; side: Side; shape: TeamShape }[];
+  /** Canlı taktikte oyuncu talimatı değişiklikleri (yuvaya göre, o an sahadakilerin). */
+  /** Kornerde yerleşim ağırlıkları zaman çizelgesi (bkz. `MatchContext.boxWeights`). */
+  boxWeights?: readonly {
+    t: number;
+    side: Side;
+    attack: readonly number[];
+    defend: readonly number[];
+  }[];
+  personalChanges?: readonly {
+    t: number;
+    side: Side;
+    personal: readonly (PersonalStyle | undefined)[];
+  }[];
   condition: readonly ConditionSample[];
   seedHash: number;
   end: number;
@@ -155,6 +168,18 @@ export function simulateMovement(
   // Roller oyun tarzı (bek bindirmesi) ve oyuncu talimatlarıyla kayar (motorla aynı: `play-style.ts`);
   // oyuncu talimatı yalnızca o yuvada maça başlayan oyuncu oynarken geçerlidir.
   const subbed = new Uint8Array(22);
+  const personal: Record<Side, readonly (PersonalStyle | undefined)[]> = {
+    home: teams.home.basePersonal,
+    away: teams.away.basePersonal,
+  };
+  const personalChanges = input.personalChanges ?? [];
+  let personalPtr = 0;
+  const boxTimeline = input.boxWeights ?? [];
+  let boxPtr = 0;
+  const box: Record<Side, { attack: readonly number[]; defend: readonly number[] } | null> = {
+    home: null,
+    away: null,
+  };
   const styled: Record<Side, RoleBias[]> = { home: [], away: [] };
   const restyle = (side: Side) => {
     const team = teams[side];
@@ -166,7 +191,7 @@ export function simulateMovement(
             b,
             shape.slots[slot]!,
             ins[side].fullBackRuns ?? "balanced",
-            subbed[sideIndex(side) * 11 + slot] ? undefined : team.personal[slot],
+            subbed[sideIndex(side) * 11 + slot] ? undefined : personal[side][slot],
             team.strength,
           ),
     );
@@ -565,7 +590,14 @@ export function simulateMovement(
         rx += 0.012 * noiseX[idx]!;
         ry += 0.02 * noiseY[idx]!;
         if (ph === "corner") {
-          const weights = inPos ? team.aerialTargets : team.defendWeights[OWN_BOX_KEY]!;
+          const known = box[side];
+          const weights = known
+            ? inPos
+              ? known.attack
+              : known.defend
+            : inPos
+              ? team.aerialTargets
+              : team.defendWeights[OWN_BOX_KEY]!;
           const r = rankIn(weights, slot);
           if ((inPos && weights[slot]! > 0 && r < 5) || (!inPos && r < 6)) {
             rx = inPos ? 0.9 + 0.012 * (r % 2) : 0.025 + 0.02 * (r % 3);
@@ -736,6 +768,17 @@ export function simulateMovement(
       py[idx] = 0.5;
       vx[idx] = 0;
       vy[idx] = 0;
+    }
+    while (boxPtr < boxTimeline.length && boxTimeline[boxPtr]!.t <= now) {
+      const b = boxTimeline[boxPtr++]!;
+      box[b.side] = b;
+    }
+    // Yeni talimatlar o an sahadaki oyunculara aittir (aynı andaki değişikliklerden sonra).
+    while (personalPtr < personalChanges.length && personalChanges[personalPtr]!.t <= now) {
+      const ch = personalChanges[personalPtr++]!;
+      personal[ch.side] = ch.personal;
+      subbed.fill(0, sideIndex(ch.side) * 11, sideIndex(ch.side) * 11 + 11);
+      restyle(ch.side);
     }
   };
 

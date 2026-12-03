@@ -90,6 +90,18 @@ export interface TeamState {
    * maça başlayan oyuncu oynarken geçerlidir (oyuna giren talimatsız oynar).
    */
   personal: (PersonalStyle | undefined)[];
+  /**
+   * Oyuncu talimatının sahibi, yuvaya göre: talimat yalnızca o oyuncu o yuvada oynarken geçerlidir.
+   * Başta ilk 11; canlı taktik değişikliği o an sahadakilere yeni talimat verir.
+   */
+  personalOwners: EnginePlayer[];
+  /** Maç başındaki oyuncu talimatları (görsel hareket zaman çizelgesinin başlangıcı). */
+  basePersonal: (PersonalStyle | undefined)[];
+  /**
+   * Canlı taktik değişikliği devreye girdi mi (GAME_DESIGN › Canlı taktik değişikliği). Girdiyse
+   * senaryolar kapanır; takım menajerin son taktiğiyle oynar.
+   */
+  live: boolean;
   /** Taktikte seçilen hedef forvetin ilk 11'deki yuvası (−1: seçilmedi). */
   targetChoice: number;
   /**
@@ -306,6 +318,9 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     sp: setPiecesOf(ins),
     ps: playStyleOf(ins),
     personal,
+    personalOwners: [...players],
+    basePersonal: personal,
+    live: false,
     targetChoice: players.findIndex((p) => p.id === team.tactic.targetForwardId),
     takers: {
       penalty: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.penalty),
@@ -394,9 +409,9 @@ function slotDrain(state: TeamState, slot: number): number {
   );
 }
 
-/** Yuvada maça başlayan oyuncu hâlâ oynuyorsa oyuncu talimatı (paket 3); yoksa undefined. */
+/** Talimatın sahibi (maça başlayan ya da canlı değişiklikte talimat alan) o yuvada oynuyorsa oyuncu talimatı (paket 3); yoksa undefined. */
 export function personalAt(state: TeamState, slot: number): PersonalStyle | undefined {
-  return state.players[slot] === state.starters[slot] ? state.personal[slot] : undefined;
+  return state.players[slot] === state.personalOwners[slot] ? state.personal[slot] : undefined;
 }
 
 /**
@@ -669,6 +684,70 @@ export function setShape(state: TeamState, key: Scenario | "base"): boolean {
   state.familiarity = shape.familiarity;
   restyle(state);
   return true;
+}
+
+/**
+ * Canlı taktik değişikliğinin dizilişi: formasyon ve sahadaki oyuncuların (kimliğe göre) yuvası ve
+ * rolü. Sahadaki her oyuncu bir kez yazılmalı, kaleci (0. yuva indeksi) kale yuvasında kalmalı;
+ * kırmızı kart görenler boş kalan yuvalara sırayla konur. Geçersizse null (değişiklik yok sayılır).
+ */
+export function liveShape(
+  state: TeamState,
+  formation: Tactic["formation"],
+  lineup: readonly { playerId: string; slot: number; role: Role }[],
+  loss: number | undefined,
+): TeamShape | null {
+  const layout = FORMATION_SLOTS[formation];
+  const n = state.players.length;
+  const at: number[] = new Array(n).fill(-1);
+  const roles: Role[] = new Array(n);
+  const used = new Set<number>();
+  for (const e of lineup) {
+    const i = state.players.findIndex(
+      (p, k) => p.id === e.playerId && state.sentOffAt[k] === Infinity,
+    );
+    if (i < 0 || at[i]! >= 0 || used.has(e.slot) || !layout[e.slot]) return null;
+    at[i] = e.slot;
+    roles[i] = e.role;
+    used.add(e.slot);
+  }
+  for (let i = 0; i < n; i++) {
+    if (at[i]! >= 0) continue;
+    if (state.sentOffAt[i] === Infinity) return null;
+    // Atılan oyuncu: boş kalan ilk yuva (kaleci atıldıysa kale yuvası).
+    let free = 0;
+    while (used.has(free)) free++;
+    at[i] = free;
+    roles[i] = state.roles[i]!;
+    used.add(free);
+  }
+  if (at[0] !== 0) return null;
+  return {
+    formation,
+    slots: at.map((k) => layout[k]!),
+    roles,
+    bias: roles.map((r) => ROLE_BIAS[r]),
+    familiarity: clampLoss(loss),
+  };
+}
+
+/** Dizilişi doğrudan değiştirir (canlı taktik). Ardından `retune` çağrılmalı. */
+export function applyShape(state: TeamState, shape: TeamShape): void {
+  state.slots = shape.slots;
+  state.roles = shape.roles;
+  state.shapeBias = shape.bias;
+  state.familiarity = shape.familiarity;
+}
+
+/**
+ * Canlı taktik değişikliğinden sonra roller, kondisyon kaybı, yerleşim ağırlıkları ve toplamlar
+ * yeniden hesaplanır.
+ */
+export function retune(state: TeamState): void {
+  restyle(state);
+  computeDrain(state);
+  computeWeights(state);
+  recomputeAggregates(state);
 }
 
 /** Diziliş değişince yerleşim ağırlıkları ve toplamlar yeniden hesaplanır. */
