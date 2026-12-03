@@ -15,6 +15,7 @@ import {
   clipMatchTime,
   clipRealDuration,
   goalClip,
+  SET_PIECE_LEAD_SECONDS,
   SLOW_WINDOW_SECONDS,
 } from "./clip";
 
@@ -80,6 +81,24 @@ describe("3D tekrar zamanlaması", () => {
     expect(ballHeight(events, 112.999)).toBeLessThanOrEqual(2.2);
     // Kolay gol alçaktan girer.
     expect(ballHeight(events, 135.999)).toBeLessThan(0.6);
+  });
+
+  it("korner golü: bekleyişte top yerde, tekrar vuruştan 2,5 sn önce başlar", () => {
+    // fx-5'teki gibi: korner 2126,5'te yerine konur, orta ve şut 2148,9'da, gol 2149,9'da.
+    const corner = [
+      ev(2000, "kickoff"),
+      ev(2126.5, "corner"),
+      ev(2148.9, "cross"),
+      ev(2148.9, "shot", { xg: 0.2 }),
+      ev(2149.9, "goal", { difficulty: 50 }),
+    ];
+    expect(ballHeight(corner, 2140)).toBe(0);
+    expect(ballHeight(corner, 2148.9 - 0.75)).toBeCloseTo(5); // uçuşun tepesi
+    const c = goalClip(corner, 2149.9)!;
+    expect(c.start).toBeCloseTo(2148.9 - SET_PIECE_LEAD_SECONDS);
+    expect(c.slowFrom).toBeCloseTo(2149.9 - SLOW_WINDOW_SECONDS);
+    // Pencere dışındaki eski korner tekrarı kısaltmaz.
+    expect(goalClip(events, 113)!.start).toBe(113 - CLIP_BEFORE_SECONDS);
   });
 
   it("deterministik: aynı girdi aynı yükseklik", () => {

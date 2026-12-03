@@ -29,6 +29,9 @@ const PITCH_W = 68;
 const GOAL_W = 7.32;
 const GOAL_H = 2.44;
 const BALL_R = 0.22;
+/** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
+const BEHIND_GOAL_DISTANCE = 22;
+const BEHIND_GOAL_HEIGHT = 9;
 
 /** Çim ve saha çizgileri tek dokuda. */
 function pitchTexture(): THREE.CanvasTexture {
@@ -117,7 +120,8 @@ export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): 
   scene.add(sun);
 
   const pitch = new THREE.Mesh(
-    new THREE.PlaneGeometry(PITCH_L + 8, PITCH_W + 8),
+    // Saha çevresi geniş: kale arkası kamerasının önü boş (karanlık) kalmasın.
+    new THREE.PlaneGeometry(PITCH_L + 2 * BEHIND_GOAL_DISTANCE + 30, PITCH_W + 60),
     new THREE.MeshStandardMaterial({ color: 0x256a2f }),
   );
   pitch.rotation.x = -Math.PI / 2;
@@ -177,8 +181,15 @@ export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): 
   const target = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   function cameraTarget(mode: CameraMode, bx: number, bz: number, sx: number, sz: number) {
     if (mode === "behindGoal") {
-      target.pos.set(goalWorldX + dir * 20, 5, bz * 0.3);
-      target.look.set(bx, 0.5, bz);
+      // Kalenin arkasından, yüksekten: bakış kaleyle top arasında ortalanır, top köşedeyken de
+      // kale kadrajda kalır (iki yöne bakışın ortası; aralarındaki açı görüş açısından küçük).
+      const cx = goalWorldX + dir * BEHIND_GOAL_DISTANCE;
+      const cz = bz * 0.15;
+      target.pos.set(cx, BEHIND_GOAL_HEIGHT, cz);
+      const toGoal = new THREE.Vector2(goalWorldX - cx, -cz).normalize();
+      const toBall = new THREE.Vector2(bx - cx, bz - cz).normalize();
+      const mid = toGoal.add(toBall).normalize();
+      target.look.set(cx + mid.x * 20, 1, cz + mid.y * 20);
     } else if (mode === "shooter") {
       // Golü atanın arkası: oyuncudan kaleye doğru bakan omuz üstü açı.
       const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
