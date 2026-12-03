@@ -89,6 +89,8 @@ export interface ActionInput {
   /** "Son bölge" talimatının orta ve şut ağırlığına çarpanları (`options.ts`); verilmezse 1. */
   crossFactor?: number;
   shotFactor?: number;
+  /** Paket 3 çalım ve orta tipi talimatlarının çalım ağırlığına çarpanı (`play-style.ts`); verilmezse 1. */
+  dribbleFactor?: number;
 }
 
 /** Topa sahip oyuncunun aksiyon ağırlıkları: bölge profili × özellikler × talimatlar × rol. */
@@ -136,7 +138,8 @@ export function actionWeights(i: ActionInput): Record<Action, number> {
       base.dribble *
       scale(dev(a.technical.dribbling), c.dribbleSkill) *
       scale(mentality, c.dribbleMentality) *
-      i.role.dribble,
+      i.role.dribble *
+      (i.dribbleFactor ?? 1),
     cross:
       base.cross *
       scale(dev3(i.ins.width), c.crossWidth) *

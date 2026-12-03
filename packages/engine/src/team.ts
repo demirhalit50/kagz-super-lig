@@ -1,6 +1,7 @@
 import type {
   Attributes,
   PerScenario,
+  PlayStyleOptions,
   Role,
   Scenario,
   SetPieceOptions,
@@ -23,8 +24,17 @@ import {
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
 import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
-import { aerialSkill, crossSkill } from "./modifiers";
+import { aerialSkill, crossSkill, passSkill } from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
+import {
+  coverage,
+  involvement,
+  playStyleOf,
+  styleDrain,
+  styledBias,
+  doubleReceive,
+  type PersonalStyle,
+} from "./play-style";
 import type { Rng } from "./rng";
 import { setPiecesOf } from "./set-pieces";
 import { attackShape, defendShape } from "./shape";
@@ -56,6 +66,8 @@ export interface TeamState {
   /** Maç seviyesi kayması (iki takımda aynı; `setMatchLevel`). */
   shift: LevelShift;
   slots: FormationSlot[];
+  /** Dizilişin rolleri (oyun tarzı ve oyuncu talimatı uygulanmadan; `bias` bunlardan türer). */
+  shapeBias: RoleBias[];
   /** Yuva indeksine göre sahadaki oyuncular (0 = kaleci). Oyuncu değişikliğinde güncellenir. */
   players: EnginePlayer[];
   /** Maça başlayan ilk 11 (çıktıdaki kadro). */
@@ -71,6 +83,15 @@ export interface TeamState {
   opt: TacticOptions;
   /** Duran top talimatları, varsayılanlarla doldurulmuş (`set-pieces.ts`). */
   sp: SetPieceOptions;
+  /** Oyun tarzı talimatları, varsayılanlarla doldurulmuş (`play-style.ts`). */
+  ps: PlayStyleOptions;
+  /**
+   * Oyuncu talimatları ilk 11'deki yuvaya göre (paket 3). Senaryoya göre değişmez; yalnızca o yuvada
+   * maça başlayan oyuncu oynarken geçerlidir (oyuna giren talimatsız oynar).
+   */
+  personal: (PersonalStyle | undefined)[];
+  /** Taktikte seçilen hedef forvetin ilk 11'deki yuvası (−1: seçilmedi). */
+  targetChoice: number;
   /**
    * Taktikte seçilen vurucuların ilk 11'deki yuvası (−1: seçilmedi ya da ilk 11'de değil). Oyuncu
    * oyundan çıkınca (değişiklik, kırmızı kart) motor seçer.
@@ -80,14 +101,30 @@ export interface TeamState {
   strength: number;
   /** Yakın markaj: taktikte seçilen rakip oyuncunun id'si (yoksa undefined). */
   tightTarget: string | undefined;
+  /** Çift markaj (paket 3): rakip oyuncunun id'si (yoksa undefined). */
+  doubleTarget: string | undefined;
+  /** Rakip oyunculara talimatlar (paket 3): id ve eylem. */
+  orders: { id: string; action: "hardTackle" | "press" }[];
   /** Bu takımda rakibin yakın markajındaki yuva (−1: yok) ve rakibi markajlayan yuva (−1: yok). */
   markedSlot: number;
   markerSlot: number;
+  /** Bu takımda rakibin çift markajındaki yuva (−1: yok) ve rakibi çift markajlayan yuvalar. */
+  doubleMarkedSlot: number;
+  doubleMarkers: number[];
+  /** Rakibin sert girdiği ve pres yaptığı yuvalar (bu takımda); rakibe pres yapan yuvalar. */
+  hardOn: boolean[];
+  pressedOn: boolean[];
+  pressers: number[];
   /**
    * Yakın markaj görevindeki oyuncunun bıraktığı boşluk: bölgeye göre (kendi bakışından), o
    * oyuncunun normal savunma ağırlığındaki payı (0–1). Görev yoksa hepsi 0.
    */
   gaps: number[];
+  /**
+   * Oyuncu talimatıyla savunmadan çekilen oyuncuların bıraktığı boşluk: bölgeye göre, payları
+   * çarpı çekilme oranı (0–1). Talimat yoksa hepsi 0.
+   */
+  exposure: number[];
   /** Asıl talimatlar ve senaryolar (GAME_DESIGN › Senaryo taktikleri). */
   baseIns: TeamInstructions;
   scenarios: Tactic["scenarios"];
@@ -145,6 +182,8 @@ export interface TeamState {
   attackPace: number[];
   /** Hücumda, bölgeye göre topu alacak oyuncuların hava gücü. */
   attackAerial: number[];
+  /** Hücumda, bölgeye göre topu alacak oyuncuların pas tekniği (pres yönü). */
+  attackTechnique: number[];
   /** Ceza sahasında hava topu hedefi olma ağırlıkları (orta ve kornerde). */
   aerialTargets: number[];
 }
@@ -244,10 +283,18 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     bias: roles.map((r) => ROLE_BIAS[r]),
     familiarity: clampLoss(team.staff?.unfamiliarity),
   };
+  const personal = players.map((p) => {
+    const found = team.tactic.playerInstructions?.find((x) => x.playerId === p.id);
+    if (!found) return undefined;
+    const { playerId: _id, ...rest } = found;
+    return Object.keys(rest).length > 0 ? rest : undefined;
+  });
+  personal[0] = undefined; // kaleciye oyuncu talimatı yok (şema da reddeder)
   const state: TeamState = {
     side,
     shift: NO_SHIFT,
     slots,
+    shapeBias: baseShape.bias,
     players,
     starters: [...players],
     bench,
@@ -257,6 +304,9 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     ins,
     opt: optionsOf(ins),
     sp: setPiecesOf(ins),
+    ps: playStyleOf(ins),
+    personal,
+    targetChoice: players.findIndex((p) => p.id === team.tactic.targetForwardId),
     takers: {
       penalty: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.penalty),
       freeKick: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.freeKick),
@@ -264,9 +314,20 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     },
     strength,
     tightTarget: team.tactic.tightMarking,
+    doubleTarget: team.tactic.doubleMarking,
+    orders: (team.tactic.opponentInstructions ?? []).map((o) => ({
+      id: o.playerId,
+      action: o.action,
+    })),
     markedSlot: -1,
     markerSlot: -1,
+    doubleMarkedSlot: -1,
+    doubleMarkers: [],
+    hardOn: players.map(() => false),
+    pressedOn: players.map(() => false),
+    pressers: [],
     gaps: [],
+    exposure: [],
     baseIns: ins,
     scenarios: team.tactic.scenarios,
     plans: team.tactic.substitutions,
@@ -300,8 +361,10 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     defPace: [],
     attackPace: [],
     attackAerial: [],
+    attackTechnique: [],
     aerialTargets: [],
   };
+  restyle(state);
   computeDrain(state);
   computeWeights(state);
   if (state.attackWeights.length !== ZONE_COUNT) throw new Error("Bölge tablosu eksik");
@@ -319,56 +382,173 @@ function slotDrain(state: TeamState, slot: number): number {
   return (
     base *
     optionsDrain(state.opt, state.strength) *
-    (slot === state.markerSlot ? tightDrain(state.strength) : 1)
+    (slot === state.markerSlot || state.doubleMarkers.includes(slot)
+      ? tightDrain(state.strength)
+      : 1) *
+    styleDrain(
+      state.ps,
+      state.slots[slot]!,
+      { presser: state.pressers.includes(slot), pressed: state.pressedOn[slot]! },
+      state.strength,
+    )
   );
+}
+
+/** Yuvada maça başlayan oyuncu hâlâ oynuyorsa oyuncu talimatı (paket 3); yoksa undefined. */
+export function personalAt(state: TeamState, slot: number): PersonalStyle | undefined {
+  return state.players[slot] === state.starters[slot] ? state.personal[slot] : undefined;
+}
+
+/**
+ * Rolleri oyun tarzı (bek bindirmesi) ve oyuncu talimatlarıyla yeniden kurar. Yerleşim ağırlıkları
+ * çağıran tarafından yeniden hesaplanmalı.
+ */
+function restyle(state: TeamState): void {
+  state.bias = state.shapeBias.map((b, i) =>
+    i === 0
+      ? b
+      : styledBias(b, state.slots[i]!, state.ps.fullBackRuns, personalAt(state, i), state.strength),
+  );
+}
+
+/**
+ * Hedef forvet (paket 3): taktikte seçilen oyuncu sahadaysa o; değilse sahadaki forvetlerden (ST)
+ * kafa gücü en yüksek olan, forvet yoksa en ilerideki saha oyuncularından.
+ */
+export function targetSlot(state: TeamState): number {
+  const chosen = chosenTaker(state, state.targetChoice);
+  if (chosen >= 0) return chosen;
+  let best = -1;
+  let bestKey = -Infinity;
+  for (let i = 1; i < state.players.length; i++) {
+    if (state.sentOffAt[i] !== Infinity) continue;
+    // Önce forvetler (ST), sonra en ilerideki; eşitlikte kafa gücü, sonra küçük yuva.
+    const key =
+      (state.slots[i]!.position === "ST" ? 1000 : state.slots[i]!.x * 100) +
+      aerialSkill(state.attrs[i]!);
+    if (key > bestKey) {
+      bestKey = key;
+      best = i;
+    }
+  }
+  return best;
 }
 
 function computeDrain(state: TeamState): void {
   state.drain = state.players.map((_, i) => slotDrain(state, i));
 }
 
+/** `marking` takımının `exclude` dışındaki sahadaki saha oyuncularından hedefe en yakın olanı. */
+function nearestTo(
+  marking: TeamState,
+  target: TeamState,
+  slot: number,
+  exclude: readonly number[],
+): number {
+  // Hedefin sahadaki yeri, markaj yapan takımın bakışından (saha aynalanır).
+  const tx = 1 - target.slots[slot]!.x;
+  const ty = 1 - target.slots[slot]!.y;
+  let best = Infinity;
+  let found = -1;
+  for (let i = 1; i < marking.players.length; i++) {
+    if (marking.sentOffAt[i] !== Infinity || exclude.includes(i)) continue;
+    const dx = marking.slots[i]!.x - tx;
+    const dy = marking.slots[i]!.y - ty;
+    const distance = dx * dx + dy * dy;
+    if (distance < best) {
+      best = distance;
+      found = i;
+    }
+  }
+  return found;
+}
+
+const sameList = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+const sameFlags = (a: readonly boolean[], b: readonly boolean[]) => a.every((v, i) => v === b[i]);
+
 /**
- * Yakın markajı çözer (GAME_DESIGN › Ayrıntılı talimatlar): taktikte seçilen rakip oyuncu sahadaysa
- * onu, formasyonda o bölgeye en yakın saha oyuncusu takip eder. Oyuncu sahada değilse talimat
- * etkisizdir. Maç başında, oyuncu değişikliğinde ve kırmızı kartta yeniden çağrılır; hiçbir takım
- * yakın markaj seçmediyse hiçbir şey değişmez.
+ * Markaj ve rakip oyuncu görevlerini çözer (GAME_DESIGN › Ayrıntılı talimatlar, Paket 3):
+ * - yakın markaj: seçilen rakip sahadaysa onu formasyonda o bölgeye en yakın saha oyuncusu takip eder,
+ * - çift markaj: seçilen rakibi en yakın iki saha oyuncusu (yakın markajcı hariç) takip eder,
+ * - rakibe sert gir / pres yap: hedef sahadaysa işaretlenir; presi en yakın saha oyuncusu yapar.
+ * Hedef sahada değilse görev etkisizdir. Maç başında, oyuncu değişikliğinde, kırmızı kartta ve
+ * diziliş değişince yeniden çağrılır; hiçbir görev seçilmediyse hiçbir şey değişmez.
  */
-export function resolveTightMarking(home: TeamState, away: TeamState): void {
+export function resolveMarking(home: TeamState, away: TeamState): void {
   for (const [marking, target] of [
     [home, away],
     [away, home],
   ] as const) {
     const onPitch = (team: TeamState, i: number) => team.sentOffAt[i] === Infinity;
-    const marked =
-      marking.tightTarget === undefined
-        ? -1
-        : target.players.findIndex((p, i) => p.id === marking.tightTarget && onPitch(target, i));
-    let marker = -1;
-    if (marked >= 0) {
-      // Hedefin sahadaki yeri, markaj yapan takımın bakışından (saha aynalanır).
-      const tx = 1 - target.slots[marked]!.x;
-      const ty = 1 - target.slots[marked]!.y;
-      let best = Infinity;
-      for (let i = 1; i < marking.players.length; i++) {
-        if (!onPitch(marking, i)) continue;
-        const dx = marking.slots[i]!.x - tx;
-        const dy = marking.slots[i]!.y - ty;
-        const distance = dx * dx + dy * dy;
-        if (distance < best) {
-          best = distance;
-          marker = i;
-        }
+    const find = (id: string | undefined) =>
+      id === undefined ? -1 : target.players.findIndex((p, i) => p.id === id && onPitch(target, i));
+
+    const marked = find(marking.tightTarget);
+    const marker = marked >= 0 ? nearestTo(marking, target, marked, []) : -1;
+    const effective = marker >= 0 ? marked : -1;
+
+    const doubled = find(marking.doubleTarget);
+    const markers: number[] = [];
+    if (doubled >= 0) {
+      for (let n = 0; n < 2; n++) {
+        const m = nearestTo(marking, target, doubled, [marker, ...markers]);
+        if (m >= 0) markers.push(m);
       }
     }
-    const effective = marker >= 0 ? marked : -1;
+    const doubleEffective = markers.length > 0 ? doubled : -1;
+
+    const hardOn = target.players.map(() => false);
+    const pressedOn = target.players.map(() => false);
+    const pressers: number[] = [];
+    for (const order of marking.orders) {
+      const slot = find(order.id);
+      if (slot < 0) continue;
+      if (order.action === "hardTackle") hardOn[slot] = true;
+      else {
+        pressedOn[slot] = true;
+        const presser = nearestTo(marking, target, slot, []);
+        if (presser >= 0) pressers.push(presser);
+      }
+    }
+
+    let targetWeights = false;
+    let targetDrain = false;
     if (target.markedSlot !== effective) {
       target.markedSlot = effective;
+      targetWeights = true;
+    }
+    if (target.doubleMarkedSlot !== doubleEffective) {
+      target.doubleMarkedSlot = doubleEffective;
+      targetWeights = true;
+    }
+    if (!sameFlags(target.hardOn, hardOn)) target.hardOn = hardOn;
+    if (!sameFlags(target.pressedOn, pressedOn)) {
+      target.pressedOn = pressedOn;
+      targetDrain = true;
+    }
+    if (targetDrain) computeDrain(target);
+    if (targetWeights) {
       computeWeights(target);
       recomputeAggregates(target);
     }
+
+    let markingChanged = false;
+    let markingDrain = false;
     if (marking.markerSlot !== marker) {
       marking.markerSlot = marker;
-      computeDrain(marking);
+      markingChanged = true;
+    }
+    if (!sameList(marking.doubleMarkers, markers)) {
+      marking.doubleMarkers = markers;
+      markingChanged = true;
+    }
+    if (!sameList(marking.pressers, pressers)) {
+      marking.pressers = pressers;
+      markingDrain = true;
+    }
+    if (markingChanged || markingDrain) computeDrain(marking);
+    if (markingChanged) {
       computeWeights(marking);
       recomputeAggregates(marking);
     }
@@ -400,22 +580,44 @@ function computeWeights(state: TeamState): void {
           continue;
         }
         const [ax, ay] = attackPosition(state, i, zone);
+        const personal = personalAt(state, i);
         // Yakın markajdaki oyuncu topla daha az buluşur; markajı yapan kendi bölgesini boşaltır.
         attack.push(
           proximity(ax - zx, ay - zy) *
             (i === state.markedSlot ? tightReceive(state.strength) : 1) *
+            (i === state.doubleMarkedSlot ? doubleReceive(state.strength) : 1) *
             // Markaj görevindeki oyuncu hücuma da daha az katılır.
-            (i === state.markerSlot ? tightVacate(state.strength) : 1),
+            (i === state.markerSlot || state.doubleMarkers.includes(i)
+              ? tightVacate(state.strength)
+              : 1) *
+            // Serbest dolaşan oyuncu hücumda topla daha çok buluşur (oyuncu talimatı).
+            involvement(personal, band, state.strength),
         );
         const [dx, dy] = defendPosition(state, i, zone);
         defend.push(proximity(dx - zx, dy - zy));
       }
-      // Yakın markaj görevindeki oyuncu kendi bölgesini bırakır: ağırlığı düşer, payı boşluk olur.
+      // Oyuncu talimatıyla savunmadan çekilen (ya da yerinde kalan) oyuncular: payları çarpı
+      // çekilme oranı boşluk olur. Talimat yoksa hiçbir şey değişmez.
+      let exposure = 0;
+      let total = -1;
+      for (let i = 1; i < 11; i++) {
+        const cover = coverage(personalAt(state, i), state.strength);
+        if (cover === 1 || defend[i]! <= 0) continue;
+        if (total < 0) total = defend.reduce((sum, w) => sum + w, 0);
+        // Çekilen boşluk bırakır (pozitif), yerinde kalan bölgeyi korur (negatif).
+        exposure += (defend[i]! / total) * (1 - cover);
+        defend[i] = defend[i]! * cover;
+      }
+      state.exposure[zoneKey(zone)] = exposure;
+      // Markaj görevindeki oyuncular (yakın ve çift) kendi bölgesini bırakır: ağırlığı düşer, payı
+      // boşluk olur.
       let gap = 0;
-      const marker = state.markerSlot;
-      if (marker >= 0 && defend[marker]! > 0) {
-        gap = defend[marker]! / defend.reduce((sum, w) => sum + w, 0);
-        defend[marker] = defend[marker]! * tightVacate(state.strength);
+      for (const marker of [state.markerSlot, ...state.doubleMarkers]) {
+        if (marker < 0 || defend[marker]! <= 0) continue;
+        gap += defend[marker]! / defend.reduce((sum, w) => sum + w, 0);
+      }
+      for (const marker of [state.markerSlot, ...state.doubleMarkers]) {
+        if (marker >= 0) defend[marker] = defend[marker]! * tightVacate(state.strength);
       }
       state.gaps[zoneKey(zone)] = gap;
       state.attackWeights[zoneKey(zone)] = attack;
@@ -463,8 +665,9 @@ export function setShape(state: TeamState, key: Scenario | "base"): boolean {
   if (state.slots === shape.slots) return false;
   state.slots = shape.slots;
   state.roles = shape.roles;
-  state.bias = shape.bias;
+  state.shapeBias = shape.bias;
   state.familiarity = shape.familiarity;
+  restyle(state);
   return true;
 }
 
@@ -479,6 +682,8 @@ export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   state.ins = ins;
   state.opt = optionsOf(ins);
   state.sp = setPiecesOf(ins);
+  state.ps = playStyleOf(ins);
+  restyle(state);
   computeDrain(state);
   computeWeights(state);
   recomputeAggregates(state);
@@ -526,6 +731,11 @@ export function substitute(
   state.booked[slot] = false;
   state.injured[slot] = false;
   state.attrs[slot] = undefined as unknown as Attributes; // refreshTeam yeniden hesaplar
+  if (state.personal[slot]) {
+    // Oyuncu talimatı maça başlayan oyuncuya aitti; oyuna giren talimatsız oynar.
+    restyle(state);
+    computeWeights(state);
+  }
   refreshTeam(state);
   return { outId: out.id, inId: incoming.id };
 }
@@ -580,6 +790,7 @@ function recomputeAggregates(state: TeamState): void {
   const positioning = state.attrs.map((a) => a.mental.positioning);
   const aerial = state.attrs.map(aerialSkill);
   const pace = state.attrs.map((a) => a.physical.pace);
+  const technique = state.attrs.map(passSkill);
   for (let k = 0; k < ZONE_COUNT; k++) {
     const attack = state.attackWeights[k]!;
     const defend = state.defendWeights[k]!;
@@ -587,6 +798,7 @@ function recomputeAggregates(state: TeamState): void {
     state.defAerial[k] = weightedAverage(defend, aerial);
     state.defPace[k] = weightedAverage(defend, pace);
     state.attackPace[k] = weightedAverage(attack, pace);
+    state.attackTechnique[k] = weightedAverage(attack, technique);
     state.attackAerial[k] = weightedAverage(
       attack.map((w, i) => w * state.bias[i]!.aerial),
       aerial,

@@ -91,23 +91,66 @@ import {
   leaveCounterChance,
   takerOdds,
 } from "./set-pieces";
+import {
+  bylineDribble,
+  crossDefenseOdds,
+  crossDefenseOpenPlay,
+  crossDefenseWeight,
+  crossTypeOdds,
+  crossWeight,
+  defensiveWidth,
+  doubleSuccess,
+  dribbleLossCounter,
+  dribbleStyleOdds,
+  dribbleWeight,
+  earlyShotXg,
+  exposeOdds,
+  fastKeeperChance,
+  forceLaneWeight,
+  forceOdds,
+  freeRolePassOdds,
+  fullBackCounter,
+  fullBackOdds,
+  hardCard,
+  hardFoul,
+  hardInjury,
+  hardTackleOdds,
+  keeperHold,
+  keeperPassOdds,
+  patientChance,
+  patientOdds,
+  pressOnOdds,
+  shotWeight,
+  targetLongWeight,
+  targetOdds,
+  targetPickWeight,
+  targetShare,
+  wasteCard,
+  wasteForward,
+  wasteSeconds,
+  wasteShot,
+  wasting,
+} from "./play-style";
 import { BALL_SPEED, cornerPoint, PITCH_L, PITCH_W, toAbs, type BallPhase } from "./positions";
 import { chooseAction } from "./selector";
 import {
   activeScenario,
   averageCondition,
   bestBenchFor,
+  personalAt,
   pickAerialTarget,
   pickDefender,
   pickReceiver,
+  pickSlot,
   refreshTeam,
   relayout,
-  resolveTightMarking,
+  resolveMarking,
   sendOff,
   setInstructions,
   setPieceTaker,
   setShape,
   substitute,
+  targetSlot,
   type TeamState,
 } from "./team";
 import {
@@ -139,7 +182,7 @@ function turnover(
   c: MatchContext,
   newHolder: number,
   zone: Zone,
-  view: { phase?: BallPhase; place?: boolean; dead?: boolean } = {},
+  view: { phase?: BallPhase; place?: boolean; dead?: boolean; dribbleLoss?: boolean } = {},
 ): void {
   c.pos = other(c.pos);
   c.holder = newHolder;
@@ -171,6 +214,13 @@ function turnover(
     // Topu kaybeden takım yerine dönüyorsa kontra bulmak zorlaşır.
     const cover = view.dead ? 1 : onLossCounter(D.opt.onLoss, c.cfg.tacticStrength);
     if (cover !== 1) chance = applyOdds(chance, cover);
+    // Açık oyunda: bindiren bekler arkada boşluk bırakır, serbest çalımda kaybedilen top kontraya döner.
+    if (!view.dead) {
+      const exposed =
+        fullBackCounter(D.ps.fullBackRuns, c.cfg.tacticStrength) *
+        (view.dribbleLoss ? dribbleLossCounter(D.ps.dribbling, c.cfg.tacticStrength) : 1);
+      if (exposed !== 1) chance = applyOdds(chance, exposed);
+    }
     if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
   }
   keyframe(c, undefined, view);
@@ -178,6 +228,25 @@ function turnover(
 
 /** Taktik gücü (EngineConfig.tacticStrength). */
 const strength = (c: MatchContext) => c.cfg.tacticStrength;
+
+/** Savunan takımın etkin savunma genişliği (genişlik talimatı ve paket 3 savunma genişliği). */
+const defWidth = (c: MatchContext) => {
+  const D = defending(c);
+  return defensiveWidth(D.ins, D.ps.defensiveWidth, strength(c));
+};
+
+/** Topa sahip takımın gözünden skor farkı. */
+const lead = (c: MatchContext) => c.score[c.pos] - c.score[other(c.pos)];
+
+/** Rakibin topa sahip oyuncuya verdiği görevler (paket 3: sert gir, pres yap); `pass`: pas mı. */
+function orderOdds(c: MatchContext, pass: boolean): number {
+  const A = attacking(c);
+  const a = A.attrs[c.holder]!;
+  return (
+    (!pass && A.hardOn[c.holder] ? hardTackleOdds(a.mental.composure, strength(c)) : 1) *
+    (A.pressedOn[c.holder] ? pressOnOdds(a.physical.stamina, strength(c)) : 1)
+  );
+}
 
 /** Savunan takımın topa sahip oyuncuya uyguladığı etkin pres. */
 function pressingOn(c: MatchContext): number {
@@ -210,7 +279,12 @@ function optionOdds(c: MatchContext, to: Zone): number {
     sideOdds(A.opt.attackSide, to.band, to.lane, D.defPositioning[there]!, strength(c)) *
     (c.holder === A.markedSlot ? tightSuccess(strength(c)) : 1) *
     // Rakibin yakın markaj görevlisinin bıraktığı boşluk.
-    tightGap(D.gaps[there]!, strength(c))
+    tightGap(D.gaps[there]!, strength(c)) *
+    // Paket 3: çift markaj, savunmadan çekilen oyuncunun boşluğu, bek bindirmesi, pres yönü.
+    (c.holder === A.doubleMarkedSlot ? doubleSuccess(strength(c)) : 1) *
+    exposeOdds(D.exposure[there]!, strength(c)) *
+    fullBackOdds(A.ps.fullBackRuns, to.band, to.lane, defWidth(c), strength(c)) *
+    forceOdds(D.ps.pressDirection, to.band, to.lane, A.attackTechnique[zoneKey(to)]!, strength(c))
   );
 }
 
@@ -281,6 +355,7 @@ function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration:
   c.counter = 0;
   emit(c, "freeKick", c.pos, c.holder);
   advance(c, c.rng.range(...MODEL.duration.foul));
+  wasteTime(c);
 }
 
 /** Yüksek hattın arkasına sarkan forvet hız yarışını kazanırsa kaleciyle karşı karşıya kalır. */
@@ -295,14 +370,50 @@ function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQualit
   return c.rng.chance(p) ? 2 : base;
 }
 
-/** Kaleci topu alır (aut, kurtarış): savunan takımın kalecisi, kendi ceza sahasında. */
-const keeperBall = (c: MatchContext, goalKick = false) =>
+/**
+ * Kaleci topu alır (aut, kurtarış): savunan takımın kalecisi, kendi ceza sahasında. Kaleci
+ * dağıtımı (paket 3): hızlı çıkaran takım öne çıkmış rakibe kontra bulur, yavaşlatan topu bekletir.
+ */
+function keeperBall(c: MatchContext, goalKick = false): void {
   turnover(
     c,
     0,
     OWN_BOX,
     goalKick ? { phase: "goalKick", place: true, dead: true } : { dead: true },
   );
+  const A = attacking(c);
+  const D = defending(c);
+  if (!goalKick) {
+    const fast = fastKeeperChance(
+      A.ps.keeperDistribution,
+      D.ins.defensiveLine,
+      D.ins.mentality,
+      strength(c),
+    );
+    if (fast > 0 && c.rng.chance(fast)) {
+      c.counter = Math.max(c.counter, MODEL.counters.counterActions);
+    }
+  }
+  const hold = keeperHold(A.ps.keeperDistribution, strength(c));
+  if (hold > 0) {
+    advance(c, hold);
+    c.counter = 0;
+  }
+  wasteTime(c);
+}
+
+/**
+ * Zaman geçir (paket 3, yalnızca öndeyken): ölü topta süre geçer; topu bekleten oyuncu sarı kart
+ * görebilir (kartı olan oyuncu ikinci kez görmez: dikkatlidir).
+ */
+function wasteTime(c: MatchContext): void {
+  const A = attacking(c);
+  if (!wasting(A.ps, lead(c))) return;
+  const seconds = wasteSeconds(strength(c));
+  if (seconds > 0) advance(c, seconds);
+  const card = wasteCard(strength(c));
+  if (card > 0 && !A.booked[c.holder] && c.rng.chance(card)) caution(c, A, c.holder);
+}
 
 /** Topun kale ağzında yana sapması (şut noktasına göre; görsel). */
 const netOffset = (c: MatchContext) => {
@@ -321,6 +432,12 @@ function pickLane(c: MatchContext, current: Lane): Lane {
     wide * sideWeight(A.opt.attackSide, 2),
   ];
   w[current] = w[current]! * 1.6;
+  // Pres yönü (paket 3): savunan takım rakibi kendi yarısında bir koridora zorlar.
+  const press = defending(c).ps.pressDirection;
+  if (press !== "balanced" && c.zone.band <= 2) {
+    for (const lane of [0, 1, 2] as const)
+      w[lane] = w[lane]! * forceLaneWeight(press, lane, strength(c));
+  }
   return c.rng.weighted([0, 1, 2] as const, w);
 }
 
@@ -347,6 +464,8 @@ export function step(c: MatchContext): void {
   c.afterLoss = c.lossWindow > 0;
   if (c.afterLoss) c.lossWindow--;
   const A = attacking(c);
+  const D = defending(c);
+  const s = strength(c);
   const finalThird = finalThirdWeights(A.opt.finalThird, c.zone.band, inBox(c.zone));
   const action = chooseAction(
     {
@@ -357,9 +476,20 @@ export function step(c: MatchContext): void {
       ins: A.ins,
       isKeeper: c.holder === 0,
       counter: c.onCounter,
-      longBallFactor: buildUpLongBall(A.opt.buildUp, c.zone.band),
-      crossFactor: finalThird.cross,
-      shotFactor: finalThird.shot,
+      longBallFactor:
+        buildUpLongBall(A.opt.buildUp, c.zone.band) *
+        targetLongWeight(A.ps.targetForward, c.zone.band, s),
+      crossFactor:
+        finalThird.cross *
+        crossWeight(A.ps.crossType, c.zone.band, s) *
+        crossDefenseWeight(D.ps.crossDefense, s),
+      shotFactor:
+        finalThird.shot *
+        shotWeight(A.ps.shooting, inBox(c.zone), c.quality, s) *
+        (wasting(A.ps, lead(c)) ? wasteShot(s) : 1),
+      dribbleFactor:
+        dribbleWeight(A.ps.dribbling, s) *
+        bylineDribble(A.ps.crossType, c.zone.band, isWide(c.zone.lane), s),
     },
     c.rng,
   );
@@ -397,7 +527,9 @@ function pass(c: MatchContext): void {
     const push =
       (c.inTransition ? transitionForward(A.opt.transition, strength(c)) : 0) +
       // Son bölge: araya pas ve ceza sahasına gir, hücum bandından dikine oynatır.
-      finalThirdForward(A.opt.finalThird, from.band);
+      finalThirdForward(A.opt.finalThird, from.band) -
+      // Zaman geçiren (önde) takım topu ayağında tutar.
+      (wasting(A.ps, lead(c)) ? wasteForward(strength(c)) : 0);
     if (push !== 0) dir.forward = clamp(dir.forward + push, 0.05, 1 - dir.back - 0.05);
     const r = c.rng.next();
     const band =
@@ -424,12 +556,20 @@ function pass(c: MatchContext): void {
       (from.band === 3 && to.band === 4
         ? throughOdds(A.opt.finalThird, D.ins.defensiveLine, strength(c))
         : 1) *
-      (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, D.ins.width, strength(c)) : 1) *
+      (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, defWidth(c), strength(c)) : 1) *
       compactness(to.band, D.ins.mentality) *
       lineEffect(from.band, to.band, D.ins.defensiveLine, strength(c)) *
       (inBox(to)
-        ? widthEffect("center", D.ins.width, strength(c)) * stretchEffect(A.ins.width, strength(c))
+        ? widthEffect("center", defWidth(c), strength(c)) * stretchEffect(A.ins.width, strength(c))
         : 1) *
+      // Paket 3: kaleci dağıtımı, rakibin presi, serbest dolaşan oyuncu, ortaya karşı, sabırlı oyun.
+      (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
+      orderOdds(c, true) *
+      (personalAt(A, c.holder)?.freeRole
+        ? freeRolePassOdds(A.attrs[c.holder]!.mental.vision, strength(c))
+        : 1) *
+      crossDefenseOpenPlay(D.ps.crossDefense, to.band, to.lane, false, strength(c)) *
+      (inBox(to) && from.band >= 3 ? patientOdds(A.ps.shooting, D.ins.mentality, strength(c)) : 1) *
       (to.band === 4 && from.band < 4
         ? footraceEffect(
             A.attackPace[zoneKey(to)]!,
@@ -466,6 +606,11 @@ function pass(c: MatchContext): void {
       const worked = workChance(A.opt.finalThird, strength(c));
       if (worked > 0 && c.rng.chance(worked)) c.quality = (c.quality + 1) as ChanceQuality;
     }
+    // Sabırlı oyun (paket 3): ceza sahasına pasla giren daha net pozisyon bulur.
+    if (inBox(to) && from.band >= 3 && c.quality < 2) {
+      const patient = patientChance(A.ps.shooting, strength(c));
+      if (patient > 0 && c.rng.chance(patient)) c.quality = (c.quality + 1) as ChanceQuality;
+    }
     if (to.band > from.band) breakPress(c);
     c.zone = to;
     keyframe(c);
@@ -492,6 +637,9 @@ function longBall(c: MatchContext): void {
     band = (band + 1) as Band;
   }
   const to: Zone = { band, lane: pickLane(c, c.zone.lane) };
+  // Hedef forvet (paket 3): uzun top ona atılır; sonucu onun kafa gücü belirler.
+  const target = A.ps.targetForward ? targetSlot(A) : -1;
+  const toTarget = target >= 0 && target !== c.holder;
   const p = longBallSuccess({
     to: band,
     passer: A.attrs[c.holder]!,
@@ -517,6 +665,14 @@ function longBall(c: MatchContext): void {
         strength(c),
       ) *
       longBallLineEffect(D.ins.defensiveLine, style, strength(c)) *
+      (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
+      (toTarget
+        ? targetOdds(
+            true,
+            aerialSkill(A.attrs[target]!) - D.defAerial[zoneKey(mirrorZone(to))]!,
+            strength(c),
+          )
+        : 1) *
       (band === 4
         ? footraceEffect(
             A.attackPace[zoneKey(to)]!,
@@ -533,7 +689,10 @@ function longBall(c: MatchContext): void {
   if (trap === "offside") return offside(c, to, "longBall", duration);
 
   if (c.rng.chance(p)) {
-    const receiver = pickReceiver(A, to, c.rng, c.holder);
+    const receiver =
+      toTarget && targetShare(strength(c)) > 0 && c.rng.chance(targetShare(strength(c)))
+        ? target
+        : pickReceiver(A, to, c.rng, c.holder);
     emit(c, "longBall", c.pos, c.holder, { target: receiver });
     advance(c, duration);
     c.holder = receiver;
@@ -568,7 +727,9 @@ function receiveUnderPressure(c: MatchContext, longBall = false): void {
     (manMarkingOdds(D.opt.marking, receiveSkill(A.attrs[c.holder]!), s) *
       buildUpOdds(A.opt.buildUp, c.zone.band, pressing, s) *
       lossOdds(c, receiveSkill(A.attrs[c.holder]!), false) *
-      (c.holder === A.markedSlot ? tightSuccess(s) : 1));
+      (c.holder === A.markedSlot ? tightSuccess(s) : 1) *
+      (c.holder === A.doubleMarkedSlot ? doubleSuccess(s) : 1) *
+      orderOdds(c, false));
   if (options !== 1) p = applyOdds(p, options);
   if (!c.rng.chance(p)) return;
   loseDuel(c, pickDefender(D, mirrorZone(c.zone), c.rng));
@@ -590,17 +751,27 @@ function dribble(c: MatchContext): void {
       ((successOdds(c) *
         optionOdds(c, c.zone) *
         lossOdds(c, dribbleSkill(A.attrs[c.holder]!), true) *
-        manMarkingOdds(D.opt.marking, dribbleSkill(A.attrs[c.holder]!), strength(c))) /
+        manMarkingOdds(D.opt.marking, dribbleSkill(A.attrs[c.holder]!), strength(c)) *
+        // Paket 3: serbest çalım, rakibin sert girmesi, ortayı engelleyen bekler.
+        dribbleStyleOdds(
+          A.ps.dribbling,
+          dribbleSkill(A.attrs[c.holder]!),
+          A.attrs[c.holder]!.physical.pace - D.attrs[defender]!.physical.pace,
+          isWide(c.zone.lane),
+          strength(c),
+        ) *
+        orderOdds(c, false) *
+        crossDefenseOpenPlay(D.ps.crossDefense, c.zone.band, c.zone.lane, true, strength(c))) /
         aggressionWin(D.opt.aggression, strength(c))) *
       compactness(c.zone.band, D.ins.mentality) *
       (c.zone.band >= 3
         ? isWide(c.zone.lane)
-          ? widthEffect("wing", D.ins.width, strength(c))
-          : widthEffect("center", D.ins.width, strength(c)) *
+          ? widthEffect("wing", defWidth(c), strength(c))
+          : widthEffect("center", defWidth(c), strength(c)) *
             stretchEffect(A.ins.width, strength(c))
         : 1),
   });
-  if (!c.rng.chance(p)) return loseDuel(c, defender);
+  if (!c.rng.chance(p)) return loseDuel(c, defender, true);
 
   emit(c, "dribble", c.pos, c.holder, { target: defender, targetSide: other(c.pos) });
   c.possessionDribbles++;
@@ -633,7 +804,7 @@ function dribble(c: MatchContext): void {
 }
 
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
-function loseDuel(c: MatchContext, defender: number): void {
+function loseDuel(c: MatchContext, defender: number, fromDribble = false): void {
   const D = defending(c);
   let p =
     foulChance({
@@ -645,18 +816,22 @@ function loseDuel(c: MatchContext, defender: number): void {
   // Sert oynayan takım daha çok faul yapar, dikkatli oynayan daha az.
   const hardness = aggressionFoul(D.opt.aggression, strength(c));
   if (hardness !== 1) p = applyOdds(p, hardness);
+  // Rakibe sert gir (paket 3): hedefe daha çok faul yapılır.
+  if (attacking(c).hardOn[c.holder]) p = applyOdds(p, hardFoul(strength(c)));
   if (c.rng.chance(p)) return foul(c, defender);
   emit(c, "tackle", other(c.pos), defender, { target: c.holder, targetSide: c.pos });
   advance(c, actionDuration(c) * 0.5);
-  turnover(c, defender, mirrorZone(c.zone));
+  turnover(c, defender, mirrorZone(c.zone), fromDribble ? { dribbleLoss: true } : {});
 }
 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
   c.stats.fouls[fouler]++;
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
-  book(c, defending(c), defender);
-  injure(c, attacking(c), c.holder, MODEL.injury.perFoul);
+  // Sert girilen oyuncuya (paket 3) yapılan faul daha çok kartla ve sakatlıkla biter.
+  const hard = attacking(c).hardOn[c.holder]!;
+  book(c, defending(c), defender, hard ? hardCard(strength(c)) : 1);
+  injure(c, attacking(c), c.holder, MODEL.injury.perFoul * (hard ? hardInjury(strength(c)) : 1));
   advance(c, c.rng.range(...MODEL.duration.foul));
   c.quality = 0;
   const z = c.zone;
@@ -683,6 +858,7 @@ function foul(c: MatchContext, defender: number): void {
   keyframe(c, undefined, { phase: "freeKick", place: true });
   if (play === "shot") return shoot(c, "freeKick");
   if (play === "cross") return setPieceDelivery(c, false);
+  wasteTime(c);
 }
 
 // --- Orta ve duran toplar ---
@@ -690,6 +866,11 @@ function foul(c: MatchContext, defender: number): void {
 function cross(c: MatchContext): void {
   const A = attacking(c);
   const D = defending(c);
+  const aerialEdge = A.attackAerial[zoneKey(BOX)]! - D.defAerial[zoneKey(OWN_BOX)]!;
+  const low = A.ps.crossType === "lowCross";
+  // Hedef forvet (paket 3): havadan ortada hedef odur.
+  const target = A.ps.targetForward && !low ? targetSlot(A) : -1;
+  const toTarget = target >= 0 && target !== c.holder;
   const p = crossSuccess({
     band: c.zone.band,
     crosser: A.attrs[c.holder]!,
@@ -705,15 +886,49 @@ function cross(c: MatchContext): void {
         strength(c),
       ) *
       compactness(c.zone.band, D.ins.mentality) *
-      widthEffect("cross", D.ins.width, strength(c)) *
-      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
+      widthEffect("cross", defWidth(c), strength(c)) *
+      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)) *
+      // Paket 3: orta tipi, rakibin ortaya karşı talimatı, hedef forvet.
+      crossTypeOdds(
+        A.ps.crossType,
+        c.zone.band,
+        A.attackPace[zoneKey(BOX)]! - D.defPace[zoneKey(OWN_BOX)]!,
+        aerialEdge,
+        strength(c),
+      ) *
+      crossDefenseOdds(D.ps.crossDefense, aerialEdge, strength(c)) *
+      (toTarget
+        ? targetOdds(
+            true,
+            aerialSkill(A.attrs[target]!) - D.defAerial[zoneKey(OWN_BOX)]!,
+            strength(c),
+          )
+        : 1),
   });
   kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
-    const target = pickAerialTarget(A, c.rng, c.holder);
-    emit(c, "cross", c.pos, c.holder, { target });
+    if (low) {
+      // Yerden kesilen orta: ceza sahasındaki arkadaş ilk vuruşla, ayakla vurur (kafa vuruşundan
+      // biraz iyi bir pozisyon; net pozisyon değil).
+      const receiver = pickReceiver(A, BOX, c.rng, c.holder);
+      emit(c, "cross", c.pos, c.holder, { target: receiver });
+      advance(c, 2);
+      c.holder = receiver;
+      c.zone = BOX;
+      c.quality = 0;
+      keyframe(c);
+      return shoot(c, "foot");
+    }
+    const header = toTarget
+      ? pickSlot(
+          A.aerialTargets.map((w, i) => (i === target ? w * targetPickWeight(strength(c)) : w)),
+          c.rng,
+          c.holder,
+        )
+      : pickAerialTarget(A, c.rng, c.holder);
+    emit(c, "cross", c.pos, c.holder, { target: header });
     advance(c, 2);
-    c.holder = target;
+    c.holder = header;
     c.zone = BOX;
     c.quality = 0;
     keyframe(c);
@@ -806,7 +1021,7 @@ export function updateScenarios(c: MatchContext): void {
         side: team.side,
         shape: (scenario === "base" ? undefined : team.shapes[scenario]) ?? team.baseShape,
       });
-      resolveTightMarking(c.teams.home, c.teams.away);
+      resolveMarking(c.teams.home, c.teams.away);
     }
     if (changed || reshaped) emit(c, "tacticChange", team.side, null);
   }
@@ -821,7 +1036,7 @@ function makeSubstitution(
   const { outId, inId } = substitute(team, slot, benchIndex);
   c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
-  resolveTightMarking(c.teams.home, c.teams.away);
+  resolveMarking(c.teams.home, c.teams.away);
 }
 
 /**
@@ -868,12 +1083,17 @@ export function manageSubstitutions(c: MatchContext): void {
 // --- Kart ve sakatlık ---
 
 /** Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. */
-function book(c: MatchContext, team: TeamState, slot: number): void {
+function book(c: MatchContext, team: TeamState, slot: number, extra = 1): void {
   const D = MODEL.discipline;
   // Sert oynayan takımın faulleri daha çok kartla biter; derbide bütün kartlar artar.
-  const card = aggressionCard(team.opt.aggression, strength(c)) * c.cfg.cardMultiplier;
+  const card = aggressionCard(team.opt.aggression, strength(c)) * c.cfg.cardMultiplier * extra;
   if (c.rng.chance(D.straightRed * card)) return sendOffPlayer(c, team, slot);
   if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1) * card)) return;
+  caution(c, team, slot);
+}
+
+/** Sarı kart; ikinci sarıda oyuncu oyundan atılır. */
+function caution(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "yellowCard", team.side, slot);
   if (team.booked[slot]) return sendOffPlayer(c, team, slot);
   team.booked[slot] = true;
@@ -882,7 +1102,7 @@ function book(c: MatchContext, team: TeamState, slot: number): void {
 function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "redCard", team.side, slot);
   sendOff(team, slot, c.t);
-  resolveTightMarking(c.teams.home, c.teams.away);
+  resolveMarking(c.teams.home, c.teams.away);
   // "10 kişi kalınca" senaryosu (paket 2) hemen devreye girer.
   updateScenarios(c);
 }
@@ -1050,6 +1270,16 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     xgMultiplier:
       c.cfg.xgMultiplier *
       xgFactor *
+      // Gördüğün yerde vur (paket 3): uzaktan şut şutçuya ve rakibin kalabalığına duyarlı.
+      (kind === "foot"
+        ? earlyShotXg(
+            A.ps.shooting,
+            inBox(c.zone),
+            attributes.technical.shooting,
+            D.ins.mentality,
+            strength(c),
+          )
+        : 1) *
       (kind === "header" || kind === "cornerHeader"
         ? aerialEffect(aerialSkill(attributes), D.defAerial[zoneKey(OWN_BOX)]!, strength(c))
         : 1),

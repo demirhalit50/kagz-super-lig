@@ -1,5 +1,7 @@
 import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@kagz/shared";
 import { tiredness } from "./condition";
+import type { RoleBias } from "./model";
+import { styledBias } from "./play-style";
 import { BALL_SPEED, PITCH_L, PITCH_W, type BallPhase, type Keyframe } from "./positions";
 import { hashUnit4 } from "./rng";
 import { attackX, attackY, defendX, defendY } from "./shape";
@@ -150,6 +152,27 @@ export function simulateMovement(
   };
   const shapeChanges = input.shapeChanges ?? [];
   let shapePtr = 0;
+  // Roller oyun tarzı (bek bindirmesi) ve oyuncu talimatlarıyla kayar (motorla aynı: `play-style.ts`);
+  // oyuncu talimatı yalnızca o yuvada maça başlayan oyuncu oynarken geçerlidir.
+  const subbed = new Uint8Array(22);
+  const styled: Record<Side, RoleBias[]> = { home: [], away: [] };
+  const restyle = (side: Side) => {
+    const team = teams[side];
+    const shape = shapes[side];
+    styled[side] = shape.bias.map((b, slot) =>
+      slot === 0
+        ? b
+        : styledBias(
+            b,
+            shape.slots[slot]!,
+            ins[side].fullBackRuns ?? "balanced",
+            subbed[sideIndex(side) * 11 + slot] ? undefined : team.personal[slot],
+            team.strength,
+          ),
+    );
+  };
+  restyle("home");
+  restyle("away");
 
   // --- Top ---
   let bx = L / 2;
@@ -385,8 +408,8 @@ export function simulateMovement(
     const shape = shapes[side];
     const s = shape.slots[slot]!;
     const inPos = side === ps;
-    const x = inPos ? attackX(s, shape.bias[slot]!, 0.5) : defendX(s, ins[side], 0.5);
-    const y = inPos ? attackY(s, shape.bias[slot]!, ins[side], 0.5) : defendY(s, 0.5);
+    const x = inPos ? attackX(s, styled[side][slot]!, 0.5) : defendX(s, ins[side], 0.5);
+    const y = inPos ? attackY(s, styled[side][slot]!, ins[side], 0.5) : defendY(s, 0.5);
     return [Math.min(x - 0.08, 0.46), y];
   };
 
@@ -533,8 +556,8 @@ export function simulateMovement(
         let rx: number;
         let ry: number;
         if (inPos) {
-          rx = attackX(s, shape.bias[slot]!, rbx);
-          ry = attackY(s, shape.bias[slot]!, tIns, rbx);
+          rx = attackX(s, styled[side][slot]!, rbx);
+          ry = attackY(s, styled[side][slot]!, tIns, rbx);
         } else {
           rx = defendX(s, tIns, rbx);
           ry = defendY(s, rby);
@@ -693,14 +716,20 @@ export function simulateMovement(
     while (insPtr < input.insChanges.length && input.insChanges[insPtr]!.t <= now) {
       const ch = input.insChanges[insPtr++]!;
       ins[ch.side] = ch.ins;
+      restyle(ch.side);
     }
     while (shapePtr < shapeChanges.length && shapeChanges[shapePtr]!.t <= now) {
       const ch = shapeChanges[shapePtr++]!;
       shapes[ch.side] = ch.shape;
+      restyle(ch.side);
     }
     while (subPtr < input.subs.length && input.subs[subPtr]!.t <= now) {
       const s = input.subs[subPtr++]!;
       const idx = sideIndex(s.side) * 11 + s.slot;
+      if (!subbed[idx]) {
+        subbed[idx] = 1;
+        restyle(s.side);
+      }
       setPlayer(idx, s.player);
       // Yedek kenar çizgisinden (orta çizgi hizası) girer.
       px[idx] = L / 2 + (s.side === "home" ? -3 : 3);
