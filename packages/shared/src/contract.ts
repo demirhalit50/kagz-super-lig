@@ -846,8 +846,8 @@ export const contract = {
     access: "user",
   }),
   /**
-   * Odaya katılmak için kısa ömürlü LiveKit token'ı. Maç odasında menajer değilse dinleyici
-   * (`canSpeak: false`). 409 `room_closed`, 403 `voice_kicked`, 404 `not_found`.
+   * Odaya katılmak için kısa ömürlü LiveKit token'ı. Lig ve maç odasında herkes konuşur
+   * (`canSpeak: true`; Halit kararı 2026-12-03). 409 `room_closed`, 403 `voice_kicked`, 404 `not_found`.
    */
   joinVoiceRoom: endpoint({
     method: "POST",

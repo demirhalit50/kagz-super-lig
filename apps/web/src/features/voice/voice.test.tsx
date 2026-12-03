@@ -49,7 +49,7 @@ describe("sesli odalar (mock)", () => {
     expect(rooms.some((r) => r.fixtureId === played.id)).toBe(false);
   });
 
-  it("başkalarının maç odasında dinleyici olunur", async () => {
+  it("başkalarının maç odasında seyirci de konuşur", async () => {
     const other = fixtures.find(
       (f) =>
         f.status === "scheduled" &&
@@ -62,10 +62,10 @@ describe("sesli odalar (mock)", () => {
       const rooms = await api.listVoiceRooms();
       expect(rooms.find((r) => r.fixtureId === other.id)).toMatchObject({
         open: true,
-        canSpeak: false,
+        canSpeak: true,
       });
       const t = await api.joinVoiceRoom({ params: { roomId: matchVoiceRoomId(other.id) } });
-      expect(t.canSpeak).toBe(false);
+      expect(t.canSpeak).toBe(true);
     } finally {
       other.status = saved.status;
       other.scheduledAt = saved.at;

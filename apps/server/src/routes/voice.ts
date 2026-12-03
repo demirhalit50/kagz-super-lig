@@ -11,9 +11,7 @@ export function voiceRoutes(app: FastifyInstance, deps: AppDeps) {
   const backend = deps.voice !== undefined ? deps.voice : liveKitFromConfig(deps.config);
   const clock = () => deps.now?.() ?? new Date();
 
-  registerRoute(app, contract.listVoiceRooms, async ({ user }) =>
-    listVoiceRooms(db, backend, user!, clock()),
-  );
+  registerRoute(app, contract.listVoiceRooms, async () => listVoiceRooms(db, backend, clock()));
 
   registerRoute(app, contract.joinVoiceRoom, async ({ params, user }) =>
     joinVoiceRoom(db, backend, user!, params.roomId, clock()),

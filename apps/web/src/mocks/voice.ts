@@ -48,7 +48,7 @@ function participantsOf(roomId: string): MockVoiceParticipant[] {
     list =
       roomId === LEAGUE_VOICE_ROOM_ID
         ? FAKE_MEMBERS.map((m) => ({ ...m, canSpeak: true }))
-        : FAKE_MEMBERS.slice(0, 2).map((m) => ({ ...m, canSpeak: false }));
+        : FAKE_MEMBERS.slice(0, 2).map((m) => ({ ...m, canSpeak: true }));
     present.set(roomId, list);
   }
   return list;
@@ -65,7 +65,6 @@ function matchRoom(f: Fixture, user: User, rules: VoiceRules, now: number): Voic
   if (f.status === "scheduled" && now > start + 180 * MIN) return null;
   if (opensAt - now > 24 * 60 * MIN) return null;
   const open = f.status === "live" || f.status === "locked" || now >= opensAt;
-  const manager = user.clubId === f.homeClubId || user.clubId === f.awayClubId;
   const id = matchVoiceRoomId(f.id);
   return {
     id,
@@ -76,7 +75,8 @@ function matchRoom(f: Fixture, user: User, rules: VoiceRules, now: number): Voic
     opensAt: new Date(opensAt).toISOString(),
     closesAt: null,
     open,
-    canSpeak: manager,
+    // Maç odasında herkes konuşur (Halit kararı, 2026-12-03).
+    canSpeak: true,
     participantCount: open ? participantsOf(id).length : 0,
   };
 }
