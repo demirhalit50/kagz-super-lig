@@ -14,6 +14,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { secretSeed } from "../domain/secret-seed";
+import { dropFromLineup } from "../domain/youth";
 import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts } from "./coaches";
@@ -334,7 +335,7 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
 
   const out: SquadFill[] = [];
   const clubRows = await tx
-    .select({ id: clubs.id, name: clubs.name })
+    .select({ id: clubs.id, name: clubs.name, youthLineup: clubs.youthLineup })
     .from(clubs)
     .orderBy(asc(clubs.id));
   for (const club of clubRows) {
@@ -343,22 +344,37 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
     let need = min - first.length;
     if (need <= 0) continue;
     const fill: SquadFill = { club: club.name, promoted: 0, generated: 0 };
+    const usedNumbers = new Set(squad.map((p) => p.shirtNumber));
+    const nextNumber = () => {
+      let n = 1;
+      while (usedNumbers.has(n)) n++;
+      usedNumbers.add(n);
+      return n;
+    };
 
-    // 1. PAF'ın en iyileri.
+    // 1. PAF'ın en iyileri: menajerin A takıma alması gibi forma numarası alır, PAF kadrosundan
+    // düşer (sözleşmeyi sezon başı `ensureContracts` yazar).
     const youth = squad
       .filter((p) => p.squad === "paf")
       .sort((a, b) => b.currentAbility - a.currentAbility || (a.id < b.id ? -1 : 1));
+    let youthLineup = club.youthLineup;
     for (const p of youth.slice(0, need)) {
-      await tx.update(players).set({ squad: "first" }).where(eq(players.id, p.id));
+      await tx
+        .update(players)
+        .set({ squad: "first", shirtNumber: p.shirtNumber ?? nextNumber() })
+        .where(eq(players.id, p.id));
+      youthLineup = dropFromLineup(youthLineup, p.id);
       first.push(p);
       fill.promoted++;
+    }
+    if (fill.promoted > 0 && youthLineup !== club.youthLineup) {
+      await tx.update(clubs).set({ youthLineup }).where(eq(clubs.id, club.id));
     }
     need = min - first.length;
 
     // 2. Üretim: şablona göre en çok eksik olan mevkiden başlanır.
     const have = new Map<Position, number>();
     for (const p of first) have.set(p.position, (have.get(p.position) ?? 0) + 1);
-    const usedNumbers = new Set(squad.map((p) => p.shirtNumber));
     for (let i = 0; i < need; i++) {
       let position: Position = "CM";
       let deficit = -Infinity;
@@ -370,9 +386,7 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
         }
       }
       have.set(position, (have.get(position) ?? 0) + 1);
-      let shirtNumber = 1;
-      while (usedNumbers.has(shirtNumber)) shirtNumber++;
-      usedNumbers.add(shirtNumber);
+      const shirtNumber = nextNumber();
       const rng = new Rng(secretSeed(`kagz-squad-fill:${season}:${club.id}:${i}`));
       const generated = playerOfAbility(rng, {
         position,
