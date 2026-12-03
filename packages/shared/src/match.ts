@@ -157,8 +157,17 @@ export type MatchLineups = z.infer<typeof MatchLineupsSchema>;
  * `live`: maç simüle edildi ve ortak saatle yayında. Bu sırada `getMatch` olay, istatistik, skor
  * ve seed döndürmez; `getMatchReplay` 409 `match_live` verir. Veri yalnızca canlı akıştan gelir.
  * Yayın bitince `played`.
+ * `cancelled`: admin maçı "oynanmamış" sayarak iptal etti (bkz. `CancelFixtureBodySchema`);
+ * kimse puan almaz. Hükmen iptal `played` + `forfeit: true` olur.
  */
-export const FIXTURE_STATUSES = ["scheduled", "locked", "live", "played", "postponed"] as const;
+export const FIXTURE_STATUSES = [
+  "scheduled",
+  "locked",
+  "live",
+  "played",
+  "postponed",
+  "cancelled",
+] as const;
 export const FixtureStatusSchema = z.enum(FIXTURE_STATUSES);
 export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
 
@@ -192,6 +201,11 @@ export const FixtureSchema = z
     competition: CompetitionSchema.optional(),
     /** İki lig oynanan sezonda lig maçının ligi; tek ligde ve kupada alan yok. */
     division: DivisionSchema.optional(),
+    /**
+     * Admin hükmen iptali: maç oynanmadı, skor 3-0 yazıldı (bkz. `CancelFixtureBodySchema`).
+     * Olay, istatistik ve tekrar yok. Yoksa false. İsteğe bağlı (geriye uyumlu).
+     */
+    forfeit: z.boolean().optional(),
   })
   .strict();
 export type Fixture = z.infer<typeof FixtureSchema>;

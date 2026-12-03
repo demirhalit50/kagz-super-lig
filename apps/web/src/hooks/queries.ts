@@ -4,6 +4,8 @@ import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
   AwardKind,
+  CancelFixtureBody,
+  RestartSeasonBody,
   GoalOfWeekOverview,
   AdminPlayerChanges,
   CommentatorSettings,
@@ -276,6 +278,23 @@ export const useReplayFixture = () =>
       }),
     LEAGUE_KEYS,
   );
+
+/** Maç iptali (oynanmamış ya da hükmen). */
+export const useCancelFixture = () =>
+  useAdminMutation(
+    ({ fixtureId, ...body }: { fixtureId: string } & CancelFixtureBody) =>
+      api.adminCancelFixture({ params: { fixtureId }, body }),
+    LEAGUE_KEYS,
+  );
+
+export const useCancelSeason = () =>
+  useAdminMutation(
+    (body: { season: number; reason: string }) => api.adminCancelSeason({ body }),
+    LEAGUE_KEYS,
+  );
+
+export const useRestartSeason = () =>
+  useAdminMutation((body: RestartSeasonBody) => api.adminRestartSeason({ body }), LEAGUE_KEYS);
 
 /** Süper admin: oyuncunun açık verisini düzelt. Kulüp kadroları ve maç verisi yenilenir. */
 export const useUpdatePlayer = () =>

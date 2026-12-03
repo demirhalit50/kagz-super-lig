@@ -37,6 +37,8 @@ import {
   playersByClub,
   replayFixture,
   resetPlayers,
+  cancelFixture,
+  restartSeason,
 } from "./data";
 import {
   findPlayer,
@@ -1518,6 +1520,67 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return f;
+  }),
+  handle(contract.adminCancelFixture, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const f = fixtures.find((x) => x.id === params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    const parsed = contract.adminCancelFixture.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Seçim ya da gerekçe geçersiz");
+    if (f.status !== "scheduled" && f.status !== "locked" && f.status !== "postponed") {
+      return error(409, "fixture_not_cancellable", "Yalnızca oynanmamış maç iptal edilir");
+    }
+    const before = { status: f.status };
+    const { mode, winner, reason } = parsed.data;
+    cancelFixture(f, mode, winner);
+    writeAudit(session.user(), "fixture.cancel", f.id, before, {
+      mode,
+      ...(f.score ? { score: `${f.score.home}–${f.score.away}` } : {}),
+      reason,
+    });
+    return f;
+  }),
+  handle(contract.adminCancelSeason, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCancelSeason.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe geçersiz");
+    const season = fixtures[0]?.season ?? 0;
+    if (parsed.data.season !== season) {
+      return error(409, "season_mismatch", "Sezon değişmiş");
+    }
+    if (fixtures.some((f) => f.status === "live")) {
+      return error(409, "match_live", "Canlı maç bitmeden lig iptal edilemez");
+    }
+    const open = fixtures.filter((f) => f.status !== "played" && f.status !== "cancelled");
+    for (const f of open) cancelFixture(f, "void");
+    writeAudit(session.user(), "season.cancel", String(season), null, {
+      cancelledCount: open.length,
+      reason: parsed.data.reason,
+    });
+    return { season, cancelledCount: open.length };
+  }),
+  handle(contract.adminRestartSeason, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRestartSeason.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Tarih ya da gerekçe geçersiz");
+    const season = fixtures[0]?.season ?? 0;
+    if (parsed.data.season !== season) {
+      return error(409, "season_mismatch", "Sezon değişmiş");
+    }
+    if (fixtures.some((f) => f.status === "live")) {
+      return error(409, "match_live", "Canlı maç bitmeden lig yeniden başlatılamaz");
+    }
+    const divs = parsed.data.divisions;
+    const problem = divs ? divisionMapProblem(divs, nextSeasonClubIds()) : null;
+    if (problem) return error(400, "invalid_divisions", problem);
+    setMockDivisions(divs ?? null);
+    restartSeason(parsed.data.startsOn);
+    writeAudit(session.user(), "season.restart", String(season), null, {
+      startsOn: parsed.data.startsOn,
+      fixtureCount: fixtures.length,
+      reason: parsed.data.reason,
+    });
+    return { season, fixtureCount: fixtures.length };
   }),
   handle(contract.adminUpdatePlayer, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

@@ -61,7 +61,7 @@ function matchRoom(f: Fixture, user: User, rules: VoiceRules, now: number): Voic
   const opensAt = start - rules.openMinutes * MIN;
   // Mock'ta maçın bitiş anı bilinmiyor: canlı maçın odası açık, oynanmışlar kapalı sayılır.
   // Mock fikstürü geçmiş tarihli; başlama saatinden 3 saat geçmiş "scheduled" maç bayat sayılır.
-  if (f.status === "played" || f.status === "postponed") return null;
+  if (f.status === "played" || f.status === "postponed" || f.status === "cancelled") return null;
   if (f.status === "scheduled" && now > start + 180 * MIN) return null;
   if (opensAt - now > 24 * 60 * MIN) return null;
   const open = f.status === "live" || f.status === "locked" || now >= opensAt;

@@ -2,6 +2,10 @@ import { z } from "zod";
 import {
   PostponeFixtureBodySchema,
   ReplayFixtureBodySchema,
+  CancelFixtureBodySchema,
+  CancelSeasonBodySchema,
+  CancelSeasonResponseSchema,
+  RestartSeasonBodySchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
   AdminReleaseClubBodySchema,
@@ -1065,6 +1069,37 @@ export const contract = {
     params: z.object({ fixtureId: IdSchema }).strict(),
     body: ReplayFixtureBodySchema,
     response: FixtureSchema,
+    access: "admin",
+  }),
+  /**
+   * Oynanmamış maçı iptal et: `void` (oynanmamış) ya da `forfeit` (hükmen 3-0). Açık iddialar
+   * iade edilir. 409 `fixture_not_cancellable`.
+   */
+  adminCancelFixture: endpoint({
+    method: "POST",
+    path: "/admin/fixtures/:fixtureId/cancel",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: CancelFixtureBodySchema,
+    response: FixtureSchema,
+    access: "admin",
+  }),
+  /** Ligi iptal et: kalan maçlar iptal, sezon şampiyonsuz kapanır. 409 `season_mismatch`, `match_live`. */
+  adminCancelSeason: endpoint({
+    method: "POST",
+    path: "/admin/seasons/current/cancel",
+    body: CancelSeasonBodySchema,
+    response: CancelSeasonResponseSchema,
+    access: "admin",
+  }),
+  /**
+   * Ligi yeniden başlat: sonuçlar silinir, aynı sezon yeni fikstürle baştan. 409 `season_mismatch`,
+   * `match_live`; 400 `invalid_divisions`.
+   */
+  adminRestartSeason: endpoint({
+    method: "POST",
+    path: "/admin/seasons/current/restart",
+    body: RestartSeasonBodySchema,
+    response: StartSeasonResponseSchema,
     access: "admin",
   }),
   /**

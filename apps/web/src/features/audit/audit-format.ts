@@ -10,8 +10,10 @@ import {
 export const ACTION_LABELS: Record<string, string> = {
   seed: "Başlangıç verisi yüklendi",
   "season.start": "Sezon başlatıldı",
+  "season.restart": "Lig yeniden başlatıldı",
+  "season.cancel": "Lig iptal edildi",
   "fixture.generate": "Fikstür üretildi",
-  "fixture.postpone": "Maç ertelendi",
+  "fixture.postpone": "Maçın saati değişti",
   "fixture.cancel": "Maç iptal edildi",
   "match.replay": "Maç yeniden oynatıldı",
   "matchday.run": "Maç günü çalıştırıldı",
