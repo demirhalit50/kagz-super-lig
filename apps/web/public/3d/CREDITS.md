@@ -1,0 +1,11 @@
+# 3D gol tekrarı dosyaları: kaynaklar ve lisanslar
+
+Hepsi **CC0 1.0** (kamu malı): repoda tutulabilir, isim vermek zorunlu değil; teşekkür için yazıldı.
+
+| Dosya         | Kaynak                                                                                                                                                                                                                                                                                                                              | Lisans |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `player.glb`  | Quaternius: [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (`Superhero_Male_FullBody`, `Hair_Buzzed`, `Hair_SimpleParted`), [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) ve [2](https://quaternius.com/packs/universalanimationlibrary2.html) | CC0    |
+| `stadium.jpg` | Poly Haven: [Stadium 01](https://polyhaven.com/a/stadium_01), Sergej Majboroda (ton eşlenmiş JPG, 4096×2048'e küçültüldü)                                                                                                                                                                                                           | CC0    |
+| `grass.webp`  | ambientCG: [Grass005](https://ambientcg.com/view?id=Grass005) (renk dokusu, 512×512'ye küçültüldü)                                                                                                                                                                                                                                  | CC0    |
+
+`player.glb` `apps/web/scripts/build-3d.mjs` ile üretilir (gövde forma bölgelerine ayrılır, dokular atılır, seçilen animasyonlar taşınır, meshopt ile sıkıştırılır). Kaynak paketler repoda değil; nasıl yeniden üretileceği scriptin başında ve [`docs/3D_ASSETS.md`](../../../../docs/3D_ASSETS.md)'de.
