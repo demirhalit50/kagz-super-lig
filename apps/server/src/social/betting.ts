@@ -387,6 +387,7 @@ export async function settleBetting(
       awayClubId: fixtures.awayClubId,
       homeScore: matches.homeScore,
       awayScore: matches.awayScore,
+      forfeit: fixtures.forfeit,
     })
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
@@ -402,7 +403,8 @@ export async function settleBetting(
       [f.homeClubId, f.homeScore, f.awayScore],
       [f.awayClubId, f.awayScore, f.homeScore],
     ] as const) {
-      if (mine < theirs) continue;
+      // Hükmen maç oynanmadı: kuponları gibi maç ödülü de yok (Halit kararı, 2026-12-04).
+      if (f.forfeit || mine < theirs) continue;
       const kind = mine > theirs ? "matchWin" : "matchDraw";
       const amount = kind === "matchWin" ? rules.winReward : rules.drawReward;
       const owner = owners.find((c) => c.id === clubId)?.owner;

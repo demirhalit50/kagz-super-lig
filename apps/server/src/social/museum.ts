@@ -9,7 +9,7 @@ import {
   type MatchLineups,
   type Trophy,
 } from "@kagz/shared";
-import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   auctionLots,
@@ -229,6 +229,8 @@ async function playedMatches(db: Db, clubId: string): Promise<PlayedMatch[]> {
     .where(
       and(
         eq(fixtures.status, "played"),
+        // Hükmen maç oynanmadı: rekorlara ve oyuncu sayılarına girmez.
+        eq(fixtures.forfeit, false),
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
       ),
     );
@@ -288,7 +290,8 @@ async function championships(db: Db, clubId: string): Promise<Trophy[]> {
   const ended = await db
     .select({ season: seasons.season })
     .from(seasons)
-    .where(isNotNull(seasons.endedAt));
+    // İptal edilen sezonun şampiyonu yoktur.
+    .where(and(isNotNull(seasons.endedAt), isNull(seasons.cancelledAt)));
   const out: Trophy[] = [];
   for (const { season } of ended) {
     const map = await divisionMapOf(db, season);
