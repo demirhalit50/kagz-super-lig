@@ -592,7 +592,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 **3D gol tekrarı (Halit kararı, 2026-12-01):**
 
 - Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır.
-- Tekrar golden 12 saniye önce başlar (önceki başlama vuruşundan geriye gitmez), golden 2 saniye sonra biter. Golden önceki son 3 saniye yarım hızda (ağır çekim) oynar. Durdur, baştan oynat ve yarım hız düğmeleri vardır.
+- Tekrar golden 12 saniye önce başlar (önceki başlama vuruşundan geriye gitmez), golden 2 saniye sonra biter. Bu aralıkta bir korner ya da serbest vuruş bekleyişi varsa tekrar, vuruştan 2,5 saniye önce başlar (Halit kararı, 2026-12-03); bekleyişte top yerde durur. Golden önceki son 3 saniye yarım hızda (ağır çekim) oynar. Durdur, baştan oynat ve yarım hız düğmeleri vardır.
 - Kamera hazır açılardan biridir: yayın (topu izler), kale arkası, şutçunun arkası.
 - Motor topun yüksekliğini kaydetmez; ekran olay türünden tahmin eder: orta, uzun top, korner ve serbest vuruş yay çizer, şut kaleye golün zorluğuna göre yüksekte girer. Motor ileride yükseklik verirse o kullanılır.
 
