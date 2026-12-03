@@ -110,6 +110,13 @@ export const AdminUpdateClubBodySchema = z
   .strict();
 
 /**
+ * Kulübü bota devret (GAME_DESIGN › Ayrılan menajer): menajer kulüpten çıkar, kulüp bot kurallarına
+ * geçer. Kulüp sonra davetle yeni bir menajere verilebilir.
+ */
+export const AdminReleaseClubBodySchema = z.object({ reason: ReasonSchema }).strict();
+export type AdminReleaseClubBody = z.infer<typeof AdminReleaseClubBodySchema>;
+
+/**
  * Bot takım gücü (Halit kararı): 5 seviye. Her seviye ilk 11'in hedef ortalama MY'sidir ve
  * `settings` › `bot.strength.<seviye>` anahtarından okunur (varsayılan 45 / 52 / 58 / 64 / 70).
  */

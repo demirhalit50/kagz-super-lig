@@ -1,11 +1,11 @@
 import { computeCurrentAbility } from "@kagz/engine";
 import { contract, type Attributes } from "@kagz/shared";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, players, users } from "../db/schema";
+import { auctionLots, auctions, clubs, players, tactics, users } from "../db/schema";
 import { clubNameTaken } from "../domain/clubs";
 import { rowToPublic } from "../domain/players";
 import { HttpError, notFound } from "../http/errors";
@@ -177,4 +177,83 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
       return toClub(club!);
     });
   });
+
+  /**
+   * Kulübü bota devret (GAME_DESIGN › Ayrılan menajer). Kadro, bütçe, tesisler, antrenör ve fikstür
+   * olduğu gibi kalır; yalnızca menajerin seçimleri temizlenir. Bot kuralları (`isBot`) bundan sonra
+   * geçerlidir: sözleşmeler kendiliğinden uzar, emeklilerin yerine oyuncu gelir, taktik ve PAF
+   * kadrosunu sunucu seçer.
+   */
+  registerRoute(app, contract.adminReleaseClub, async ({ params, body, user }) =>
+    db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      await tx.execute(sql`select id from clubs where id = ${params.clubId} for update`);
+      const [row] = await tx
+        .select({
+          id: clubs.id,
+          ownerUserId: clubs.ownerUserId,
+          isBot: clubs.isBot,
+          owner: users.displayName,
+        })
+        .from(clubs)
+        .leftJoin(users, eq(users.id, clubs.ownerUserId))
+        .where(eq(clubs.id, params.clubId));
+      if (!row) throw notFound("Kulüp");
+      if (row.ownerUserId === null) {
+        throw new HttpError(409, "club_not_managed", "Kulübün menajeri yok");
+      }
+      // Açık dönemde menajerin verdiği teklifler ve havuzdaki oyuncuları sürüyor: dönem bitince.
+      const [open] = await tx
+        .select({ id: auctions.id })
+        .from(auctions)
+        .where(eq(auctions.status, "open"))
+        .limit(1);
+      if (open) {
+        throw new HttpError(
+          409,
+          "transfer_window_open",
+          "Transfer dönemi açıkken kulüp devredilemez; dönem kapanınca yeniden dene",
+        );
+      }
+
+      // Menajerin sıradaki döneme koyduğu oyuncular geri çekilir (bot oyuncu satmaz).
+      const withdrawn = await tx
+        .delete(auctionLots)
+        .where(
+          and(
+            eq(auctionLots.sellerClubId, row.id),
+            eq(auctionLots.origin, "listed"),
+            eq(auctionLots.status, "open"),
+            inArray(
+              auctionLots.auctionId,
+              tx.select({ id: auctions.id }).from(auctions).where(eq(auctions.status, "scheduled")),
+            ),
+          ),
+        )
+        .returning({ id: auctionLots.id });
+      await tx.delete(tactics).where(eq(tactics.clubId, row.id));
+      await tx
+        .update(clubs)
+        .set({ ownerUserId: null, isBot: true, youthLineup: null })
+        .where(eq(clubs.id, row.id));
+      await writeAudit(tx, {
+        actor: user,
+        action: "club.release",
+        target: row.id,
+        before: { owner: row.owner, isBot: row.isBot },
+        after: {
+          owner: null,
+          isBot: true,
+          withdrawnListings: withdrawn.length,
+          reason: body.reason,
+        },
+      });
+      const [club] = await tx
+        .select(clubColumns)
+        .from(clubs)
+        .leftJoin(users, eq(users.id, clubs.ownerUserId))
+        .where(eq(clubs.id, row.id));
+      return toClub(club!);
+    }),
+  );
 }
