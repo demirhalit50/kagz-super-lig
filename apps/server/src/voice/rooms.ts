@@ -32,6 +32,7 @@ interface MatchRoomRow {
   awayClubId: string;
   scheduledAt: Date;
   status: string;
+  forfeit: boolean;
   finishedAt: Date | null;
 }
 
@@ -52,7 +53,8 @@ function matchRoom(
   now: Date,
   serverReady: boolean,
 ): Omit<VoiceRoom, "participantCount"> | null {
-  if (f.status === "postponed") return null;
+  // Ertelenen, iptal edilen ve hükmen biten (oynanmayan) maçın odası yok.
+  if (f.status === "postponed" || f.status === "cancelled" || f.forfeit) return null;
   const opensAt = new Date(f.scheduledAt.getTime() - rules.openMinutes * MIN);
   const closesAt = f.finishedAt
     ? new Date(f.finishedAt.getTime() + rules.closeMinutes * MIN)
@@ -80,6 +82,7 @@ const matchRows = (db: Db) =>
       awayClubId: fixtures.awayClubId,
       scheduledAt: fixtures.scheduledAt,
       status: fixtures.status,
+      forfeit: fixtures.forfeit,
       finishedAt: matches.finishedAt,
     })
     .from(fixtures)

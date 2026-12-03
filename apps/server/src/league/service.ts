@@ -8,7 +8,7 @@ import {
   type KitPattern,
   type User,
 } from "@kagz/shared";
-import { and, eq, gt, max, ne, sql } from "drizzle-orm";
+import { and, eq, gt, max, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub, inActiveClub } from "../db/active-clubs";
@@ -27,6 +27,7 @@ import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
 import { leagueOnly } from "./competition";
+import { unfinished } from "./fixture-status";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -261,7 +262,7 @@ export async function startSeason(
       const [open] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(fixtures)
-        .where(and(eq(fixtures.season, previous), ne(fixtures.status, "played")));
+        .where(and(eq(fixtures.season, previous), unfinished()));
       if ((open?.n ?? 0) > 0) {
         throw new HttpError(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
       }

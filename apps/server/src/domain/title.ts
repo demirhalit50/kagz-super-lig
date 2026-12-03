@@ -11,7 +11,7 @@ export type TitleFixture = Pick<
  * Kesinlik: lider, kalan bütün maçlarını kazansa bile hiçbir rakibin **puanca** yetişememesi
  * (puan eşitliği ikili maçlara kalacağı için kesin sayılmaz) ya da sezonun bütün maçlarının
  * oynanmış olması (sıralama `computeStandings`'in eşitlik kurallarıyla). Oynanmamış her maç
- * (ertelenen ve yayındaki dahil) "kalan maç"tır. `clubIds` sezonun kura sırasıdır.
+ * (ertelenen ve yayındaki dahil) "kalan maç"tır; admin'in iptal ettiği (`cancelled`) maç değildir. `clubIds` sezonun kura sırasıdır.
  */
 export function clinchedChampion(
   clubIds: readonly string[],
@@ -23,7 +23,7 @@ export function clinchedChampion(
   if (!leader) return null;
   const remaining = new Map<string, number>();
   for (const f of fixtures) {
-    if (f.status === "played" && f.score !== null) continue;
+    if ((f.status === "played" && f.score !== null) || f.status === "cancelled") continue;
     remaining.set(f.homeClubId, (remaining.get(f.homeClubId) ?? 0) + 1);
     remaining.set(f.awayClubId, (remaining.get(f.awayClubId) ?? 0) + 1);
   }

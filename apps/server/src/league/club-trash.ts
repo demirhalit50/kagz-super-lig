@@ -1,29 +1,15 @@
-import type { Division, User } from "@kagz/shared";
+import type { User } from "@kagz/shared";
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import { activeClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
-import {
-  budgetTransactions,
-  clubs,
-  cupRounds,
-  cupTies,
-  fixtures,
-  invites,
-  players,
-  seasonDivisions,
-  seasons,
-} from "../db/schema";
+import { clubs, fixtures, invites, players, seasonDivisions, seasons } from "../db/schema";
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
-import { ensureContracts, rescheduleWinterWindow } from "./auction";
-import { scheduleCup } from "./cup";
 import { divisionMapOf } from "./divisions";
-import { ensureOpeningBudgets, payLeagueShare } from "./finance";
-import { ensureSquads } from "./season-end";
-import { SEASON_LOCK, insertLeagueFixtures, planDraw, seasonClubIds } from "./service";
-import { seedYouthSquads } from "./youth";
+import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
+import { SEASON_LOCK, seasonClubIds } from "./service";
 
 /**
  * Takım silme ve çöp kutusu (GAME_DESIGN › Takım silme ve çöp kutusu; sözleşme shared
@@ -56,69 +42,17 @@ async function openSeason(tx: Db): Promise<number | null> {
   const [begun] = await tx
     .select({ id: fixtures.id })
     .from(fixtures)
-    .where(and(eq(fixtures.season, season), inArray(fixtures.status, ["locked", "live", "played"])))
+    .where(
+      and(
+        eq(fixtures.season, season),
+        inArray(fixtures.status, ["locked", "live", "played", "cancelled"]),
+      ),
+    )
     .limit(1);
   if (begun) {
     throw new HttpError(409, "season_started", "Sezon başladı; takım silinmez ve geri alınmaz");
   }
   return season;
-}
-
-/** Lig saat dilimindeki tarih (YYYY-MM-DD). */
-function dayIn(timezone: string, at: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(at);
-}
-
-/**
- * Başlamamış sezonun fikstürünü verilen kulüplerle yeniden çeker: lig maçları ve kupa silinir,
- * aynı başlangıç gününden doğrulanabilir yeni kura yapılır (tohum kulüp listesinden türer), kupanın
- * takvimi ve ilk turu yeniden kurulur, henüz açılmamış kış transfer dönemi devre arasına kayar.
- * Dönüş: yeni lig maçı sayısı.
- */
-async function redrawSeason(
-  tx: Db,
-  season: number,
-  clubIds: readonly string[],
-  divisions: Map<string, Division> | null,
-  now: Date,
-): Promise<number> {
-  const [row] = await tx
-    .select({ startsOn: seasons.startsOn })
-    .from(seasons)
-    .where(eq(seasons.season, season));
-  const [first] = await tx
-    .select({ at: sql<Date>`min(${fixtures.scheduledAt})` })
-    .from(fixtures)
-    .where(eq(fixtures.season, season));
-  // Kura satırı olmayan eski sezonda başlangıç günü ilk maçın günüdür (aynı maç günlerini verir).
-  const startsOn =
-    row?.startsOn ??
-    dayIn(await getSetting(tx, "league.timezone"), first?.at ? new Date(first.at) : now);
-
-  await tx.delete(cupTies).where(eq(cupTies.season, season));
-  await tx.delete(cupRounds).where(eq(cupRounds.season, season));
-  await tx.delete(fixtures).where(eq(fixtures.season, season));
-
-  const plan = await planDraw(
-    tx,
-    season,
-    clubIds,
-    divisions ? (id) => divisions.get(id) ?? "first" : null,
-    startsOn,
-  );
-  await tx
-    .insert(seasons)
-    .values({ season, startsOn, drawSeed: plan.seed })
-    .onConflictDoUpdate({ target: seasons.season, set: { drawSeed: plan.seed } });
-  await insertLeagueFixtures(tx, season, plan.pairings, plan.dates);
-  await scheduleCup(tx, season, clubIds, plan.dates, now);
-  await rescheduleWinterWindow(tx, season, plan.dates);
-  return plan.pairings.length;
 }
 
 async function lockClubs(tx: Db, clubId: string): Promise<void> {
@@ -272,25 +206,7 @@ export async function restoreClub(
       }
       redrawn = await redrawSeason(tx, season, [...participants, club.id], divisions, now);
       // Sezon başında herkese yapılanlar bu kulübe de yapılır (hepsi yalnızca eksik olanı tamamlar).
-      await ensureSquads(tx, season);
-      await seedYouthSquads(tx, season);
-      await ensureContracts(tx, season);
-      await ensureOpeningBudgets(tx, season, now);
-      const [paid] = await tx
-        .select({ id: budgetTransactions.id })
-        .from(budgetTransactions)
-        .where(
-          and(
-            eq(budgetTransactions.clubId, club.id),
-            eq(budgetTransactions.kind, "leagueShare"),
-            eq(budgetTransactions.reference, `season:${season}`),
-          ),
-        )
-        .limit(1);
-      if (!paid) {
-        const firstFactor = await getSetting(tx, "league.firstDivisionIncomeFactor");
-        await payLeagueShare(tx, season, [club.id], now, () => (divisions ? firstFactor : 1));
-      }
+      await setUpJoiningClubs(tx, season, [club.id], divisions, now);
     }
 
     await writeAudit(tx, {

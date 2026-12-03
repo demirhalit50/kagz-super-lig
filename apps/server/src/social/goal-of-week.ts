@@ -96,10 +96,15 @@ export function groupWeeks(all: WeekFixture[], timeZone: string): Week[] {
   });
 }
 
-/** Haftanın bütün maçları bitti mi (ertelenen maç beklemez; en az bir maç oynanmış olmalı). */
+/**
+ * Haftanın bütün maçları bitti mi (ertelenen ve iptal edilen maç beklemez; en az bir maç oynanmış
+ * olmalı).
+ */
 export const isComplete = (w: Week) =>
   w.fixtures.some((f) => f.status === "played") &&
-  w.fixtures.every((f) => f.status === "played" || f.status === "postponed");
+  w.fixtures.every(
+    (f) => f.status === "played" || f.status === "postponed" || f.status === "cancelled",
+  );
 
 /** Sonraki haftanın ilk maçı başladıysa (kilit, canlı, oynandı) oylama kapanmıştır. */
 export const isClosed = (w: Week) =>

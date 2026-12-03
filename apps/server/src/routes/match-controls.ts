@@ -1,0 +1,46 @@
+import { contract } from "@kagz/shared";
+import type { FastifyInstance } from "fastify";
+import type { AppDeps } from "../app";
+import { badRequest } from "../http/errors";
+import { registerRoute } from "../http/route";
+import { cancelFixture, cancelSeason, restartSeason } from "../league/match-controls";
+import { dayIn } from "../league/season-redraw";
+import { getSetting } from "../settings/service";
+import { toFixture } from "./matches";
+
+/**
+ * Admin maç ve lig kontrolleri: maç iptali (oynanmamış ya da hükmen), ligi iptal et, ligi yeniden
+ * başlat (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi yeniden başlat). Kurallar
+ * `league/match-controls.ts`'te; işlem kaydı orada aynı transaction'da yazılır.
+ */
+export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
+  const clock = () => now?.() ?? new Date();
+
+  registerRoute(app, contract.adminCancelFixture, async ({ params, body, user }) => {
+    const { fixture, score } = await cancelFixture(db, params.fixtureId, body, user, clock());
+    return toFixture(fixture, score);
+  });
+
+  registerRoute(app, contract.adminCancelSeason, async ({ body, user }) =>
+    cancelSeason(db, body.season, body.reason, user, clock()),
+  );
+
+  registerRoute(app, contract.adminRestartSeason, async ({ body, user }) => {
+    const at = clock();
+    // Geçmiş bir günden başlatılırsa ilk haftalar anında oynanırdı.
+    if (body.startsOn < dayIn(await getSetting(db, "league.timezone"), at)) {
+      throw badRequest("Lig geçmiş bir günden başlatılamaz");
+    }
+    return restartSeason(
+      db,
+      {
+        season: body.season,
+        startsOn: body.startsOn,
+        reason: body.reason,
+        ...(body.divisions ? { divisions: body.divisions } : {}),
+      },
+      user,
+      at,
+    );
+  });
+}
