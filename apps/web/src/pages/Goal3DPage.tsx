@@ -1,7 +1,10 @@
+import type { Club } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
+import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { goalClip } from "@/features/goal3d/clip";
 import { Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
+import type { Kit } from "@/features/goal3d/players";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "./common";
 
@@ -20,6 +23,8 @@ export function Goal3DPage() {
   const data = match.data;
   const home = data ? byId.get(data.fixture.homeClubId) : undefined;
   const away = data ? byId.get(data.fixture.awayClubId) : undefined;
+  const homeKit = useMemo(() => kitOf(home, "#3b82f6"), [home]);
+  const awayKit = useMemo(() => kitOf(away, "#f97316"), [away]);
   const clip = data && Number.isFinite(t) ? goalClip(data.events, t) : null;
   const scorer =
     clip &&
@@ -65,8 +70,8 @@ export function Goal3DPage() {
                 frameInterval={replay.data.frameInterval}
                 lineups={data.lineups}
                 goalT={t}
-                homeColor={home?.primaryColor ?? "#3b82f6"}
-                awayColor={away?.primaryColor ?? "#f97316"}
+                home={homeKit}
+                away={awayKit}
               />
             </div>
           </div>
@@ -74,4 +79,11 @@ export function Goal3DPage() {
       )}
     </div>
   );
+}
+
+/** Kulübün forması: ana renk, ikinci renk ve forma tipi (GAME_DESIGN › Kulüp kurma). */
+function kitOf(club: Club | undefined, fallback: string): Kit {
+  return club
+    ? { primary: club.primaryColor, secondary: club.secondaryColor, pattern: club.kitPattern }
+    : { primary: fallback, secondary: "#ffffff" };
 }

@@ -1,25 +1,40 @@
 import type { PositionFrame, Side } from "@kagz/shared";
 import * as THREE from "three";
-import { toWorld } from "./clip";
+import type { GoalAssets } from "./assets";
+import { toWorld, type ClipAction } from "./clip";
+import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 
 /**
- * 3D gol sahnesi (Three.js). Yalnızca 3D tekrar açılınca yüklenir. Oyuncular basit kapsül,
- * golü atan oyuncunun altında sarı halka var. Kamera hazır açılardan biriyle topu izler.
+ * 3D gol sahnesi (Three.js). Yalnızca 3D tekrar açılınca yüklenir. Stadyum panorama (HDRI'nin
+ * ton eşlenmiş hâli), çim dokulu saha, forma renginde iskeletli oyuncular (model yüklenemezse
+ * kapsül); golü atan oyuncunun altında sarı halka. Kamera hazır açılardan biriyle topu izler.
  */
 
 export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter"] as const;
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
-  homeColor: string;
-  awayColor: string;
+  home: Kit;
+  away: Kit;
   /** Hücum edilen kalenin x'i (motor birimi). */
   goalX: number;
   scorer: { side: Side; slot: number } | null;
+  /** Tekrardaki oyuncu hareketleri (vuruş, kafa, uçuş…). */
+  actions: ClipAction[];
+}
+
+export interface RenderState {
+  frame: PositionFrame;
+  /** Maç saati (sn): animasyonlar buna bağlı. */
+  t: number;
+  ballHeight: number;
+  mode: CameraMode;
+  /** Kamera ve oyuncular yumuşatmadan yerine geçer (ilk kare, baştan oynatma). */
+  snap?: boolean;
 }
 
 export interface GoalScene {
-  render(frame: PositionFrame, ballHeight: number, mode: CameraMode, snap?: boolean): void;
+  render(state: RenderState): void;
   resize(width: number, height: number): void;
   dispose(): void;
 }
@@ -32,16 +47,20 @@ const BALL_R = 0.22;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 const BEHIND_GOAL_DISTANCE = 22;
 const BEHIND_GOAL_HEIGHT = 9;
+/** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
+const GROUND = 400;
+/** Çim dokusunun bir karesi kaç metre. */
+const GRASS_TILE = 4;
 
-/** Çim ve saha çizgileri tek dokuda. */
-function pitchTexture(): THREE.CanvasTexture {
+/** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
+function linesTexture(): THREE.CanvasTexture {
   const scale = 10;
   const c = document.createElement("canvas");
   c.width = PITCH_L * scale;
   c.height = PITCH_W * scale;
   const g = c.getContext("2d")!;
   for (let i = 0; i < 14; i++) {
-    g.fillStyle = i % 2 ? "#2f7d3a" : "#2a7034";
+    g.fillStyle = i % 2 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)";
     g.fillRect((i * c.width) / 14, 0, c.width / 14 + 1, c.height);
   }
   g.strokeStyle = "rgba(255,255,255,0.9)";
@@ -103,58 +122,82 @@ function goalMesh(x: number): THREE.Group {
   return group;
 }
 
-export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): GoalScene {
+export function createGoalScene(
+  canvas: HTMLCanvasElement,
+  opts: SceneOptions,
+  assets: GoalAssets = { player: null, stadium: null, grass: null },
+): GoalScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1220);
-  scene.fog = new THREE.Fog(0x0b1220, 90, 180);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, 1.4));
+  let envMap: THREE.Texture | null = null;
+  if (assets.stadium) {
+    // Panorama hem arka plan hem ışık (yansıma) kaynağı.
+    const pano = assets.stadium;
+    pano.mapping = THREE.EquirectangularReflectionMapping;
+    pano.colorSpace = THREE.SRGBColorSpace;
+    scene.background = pano;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envMap = pmrem.fromEquirectangular(pano).texture;
+    pmrem.dispose();
+    scene.environment = envMap;
+    scene.environmentIntensity = 0.6;
+  } else {
+    scene.background = new THREE.Color(0x0b1220);
+    scene.fog = new THREE.Fog(0x0b1220, 90, 180);
+  }
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x335533, assets.stadium ? 0.8 : 1.4));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-30, 60, 25);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 40, bottom: -40 });
   scene.add(sun);
 
-  const pitch = new THREE.Mesh(
-    // Saha çevresi geniş: kale arkası kamerasının önü boş (karanlık) kalmasın.
-    new THREE.PlaneGeometry(PITCH_L + 2 * BEHIND_GOAL_DISTANCE + 30, PITCH_W + 60),
-    new THREE.MeshStandardMaterial({ color: 0x256a2f }),
+  const grass = assets.grass;
+  if (grass) {
+    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
+    grass.repeat.set(GROUND / GRASS_TILE, GROUND / GRASS_TILE);
+    grass.colorSpace = THREE.SRGBColorSpace;
+    grass.anisotropy = 8;
+  }
+  const ground = new THREE.Mesh(
+    // Saha çevresi geniş: kale arkası kamerasının önü boş kalmasın.
+    new THREE.PlaneGeometry(GROUND, GROUND),
+    new THREE.MeshStandardMaterial(
+      grass ? { map: grass, color: 0xb8d0a0, roughness: 0.95 } : { color: 0x256a2f },
+    ),
   );
-  pitch.rotation.x = -Math.PI / 2;
-  pitch.position.y = -0.02;
-  scene.add(pitch);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.02;
+  ground.receiveShadow = true;
+  scene.add(ground);
   const lines = new THREE.Mesh(
     new THREE.PlaneGeometry(PITCH_L, PITCH_W),
-    new THREE.MeshStandardMaterial({ map: pitchTexture() }),
+    new THREE.MeshStandardMaterial({
+      map: linesTexture(),
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.95,
+    }),
   );
   lines.rotation.x = -Math.PI / 2;
   lines.receiveShadow = true;
   scene.add(lines);
   scene.add(goalMesh(-PITCH_L / 2), goalMesh(PITCH_L / 2));
 
-  const body = new THREE.CapsuleGeometry(0.33, 1.1, 4, 10);
-  const head = new THREE.SphereGeometry(0.2, 12, 10);
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe0b48f });
-  const makeTeam = (color: string) => {
-    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color) });
-    return Array.from({ length: 11 }, () => {
-      const g = new THREE.Group();
-      const b = new THREE.Mesh(body, mat);
-      b.position.y = 0.88;
-      b.castShadow = true;
-      const h = new THREE.Mesh(head, skin);
-      h.position.y = 1.83;
-      h.castShadow = true;
-      g.add(b, h);
-      scene.add(g);
-      return g;
+  const keepers = keeperKits(opts.home, opts.away);
+  const makeTeam = (side: Side): PlayerRig[] =>
+    Array.from({ length: 11 }, (_, slot) => {
+      const kit = slot === 0 ? keepers[side] : opts[side];
+      return assets.player
+        ? modelRig(scene, assets.player, { side, slot, kit, actions: opts.actions })
+        : capsuleRig(scene, kit);
     });
-  };
-  const teams = { home: makeTeam(opts.homeColor), away: makeTeam(opts.awayColor) };
+  const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.55, 0.75, 32),
@@ -172,7 +215,7 @@ export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): 
   ball.castShadow = true;
   scene.add(ball);
 
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 1000);
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
   const [goalWorldX] = toWorld(opts.goalX, 0);
@@ -201,28 +244,29 @@ export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): 
     }
   }
 
+  let lastT: number | null = null;
   return {
-    render(frame, height, mode, snap = false) {
+    render({ frame, t, ballHeight, mode, snap = false }) {
+      const dt = lastT === null || snap ? 0 : t - lastT;
+      // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
+      const jump = snap || lastT === null || dt < 0;
+      lastT = t;
+      const [bx, bz] = toWorld(frame.ball[0], frame.ball[1]);
+      ball.position.set(bx, BALL_R + ballHeight, bz);
       for (const side of ["home", "away"] as const) {
         const coords = frame[side];
-        teams[side].forEach((g, i) => {
+        teams[side].forEach((rig, i) => {
           const [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
-          // Oyuncu hareket yönüne döner.
-          const dx = x - g.position.x;
-          const dz = z - g.position.z;
-          if (dx * dx + dz * dz > 1e-4) g.rotation.y = Math.atan2(dx, dz);
-          g.position.set(x, 0, z);
+          rig.update(x, z, t, jump ? 0 : dt, ball.position, jump);
         });
       }
-      const [bx, bz] = toWorld(frame.ball[0], frame.ball[1]);
-      ball.position.set(bx, BALL_R + height, bz);
       let sx = bx;
       let sz = bz;
       if (opts.scorer) {
         const s = teams[opts.scorer.side][opts.scorer.slot];
         if (s) {
-          ring.position.x = sx = s.position.x;
-          ring.position.z = sz = s.position.z;
+          ring.position.x = sx = s.group.position.x;
+          ring.position.z = sz = s.group.position.z;
         }
       }
       cameraTarget(mode, bx, bz, sx, sz);
@@ -249,6 +293,8 @@ export function createGoalScene(canvas: HTMLCanvasElement, opts: SceneOptions): 
           }
         }
       });
+      envMap?.dispose();
+      assets.stadium?.dispose();
       renderer.dispose();
     },
   };

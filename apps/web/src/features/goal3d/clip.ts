@@ -154,3 +154,71 @@ export const toWorld = (x: number, y: number): [number, number] => [
   (x - PITCH_LENGTH / 2) / 10,
   (y - PITCH_WIDTH / 2) / 10,
 ];
+
+/** Oyuncu hareketleri (Halit kararı, 2026-12-03: kafa ve kaleci için şimdilik yedek hareketler). */
+export type ActionKind = "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate";
+export interface ClipAction {
+  /** Hareketin başladığı maç saati (sn). */
+  t: number;
+  side: Side;
+  slot: number;
+  kind: ActionKind;
+}
+
+/** Hareketin vuruş anından ne kadar önce başladığı (sn): vuruş, kafa ve uçuşun tepesi olaya denk gelir. */
+export const ACTION_LEAD: Record<ActionKind, number> = {
+  kick: 0.25,
+  header: 0.45,
+  dive: 0.35,
+  tackle: 0.3,
+  fall: 0,
+  celebrate: -0.5,
+};
+const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
+const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);
+
+/**
+ * Tekrar penceresindeki olaylardan oyuncu hareketleri: pas, orta ve şutta vuruş; havadan gelen
+ * topa şutta kafa; kurtarışta ve golde kalecinin uçuşu; müdahalede kayma, faulde düşme; golü
+ * atanın sevinci. Olaylardan çıkarılır, rastgelelik yoktur.
+ */
+export function clipActions(
+  events: MatchEvent[],
+  lineups: MatchLineups | null,
+  clip: GoalClip,
+): ClipAction[] {
+  const out: ClipAction[] = [];
+  const from = clip.start - 1;
+  for (let k = 0; k < events.length; k++) {
+    const e = events[k]!;
+    if (e.t > clip.end) break;
+    // Duran topun vuruşu sıradaki olayla gelir: olay pencereden önce olsa da vuruş içeride olabilir.
+    const kickAt = SET_PIECES.has(e.type) ? (events[k + 1]?.t ?? e.t) : e.t;
+    if (kickAt < from || !e.side) continue;
+    const now = lineupsAt(lineups, events, k);
+    const slotOf = (id: string | null, side: Side) =>
+      id ? (now?.[side].find((p) => p.playerId === id)?.slot ?? null) : null;
+    const other: Side = e.side === "home" ? "away" : "home";
+    const add = (t: number, side: Side, slot: number | null, kind: ActionKind) => {
+      if (slot !== null) out.push({ t: t - ACTION_LEAD[kind], side, slot, kind });
+    };
+    const me = slotOf(e.playerId, e.side);
+    const prev = events[k - 1];
+    const next = events[k + 1];
+    if (e.type === "shot" && prev && AERIAL.has(prev.type)) add(e.t, e.side, me, "header");
+    else if (KICKS.has(e.type)) add(e.t, e.side, me, "kick");
+    else if (SET_PIECES.has(e.type) && next) {
+      add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kick");
+    } else if (e.type === "save") add(e.t, e.side, me, "dive");
+    else if (e.type === "tackle") add(e.t, e.side, me, "tackle");
+    else if (e.type === "foul") {
+      add(e.t, e.side, me, "tackle");
+      add(e.t, other, slotOf(e.targetPlayerId, other), "fall");
+    } else if (e.type === "goal") {
+      // Kaleci topun ağa girmesinden az önce uçar.
+      add(e.t, other, 0, "dive");
+      if (e.seq === clip.goal.seq) add(e.t, e.side, me, "celebrate");
+    }
+  }
+  return out.sort((a, b) => a.t - b.t);
+}

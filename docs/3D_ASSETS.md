@@ -11,7 +11,19 @@ Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden oku
 3. **Duran toptan gelen gollerde tekrar nereden başlasın?** Şu an GAME_DESIGN kuralı gereği golden 12 sn önce başlıyor. Korner golünde bu sürenin çoğu oyuncuların korneri beklemesiyle geçiyor (aşağıda hata 2). Kural değişecekse GAME_DESIGN güncellenir.
 4. **Stadyum nasıl olsun?** Gerçek stadyum panoraması (en ucuzu), 3D tribün, ya da ikisi birden.
 
-## Şu anki durum
+## Yapılanlar (Halit, 2026-12-03)
+
+Seçenek A (ücretsiz CC0) uygulandı. `apps/web/public/3d/`: `player.glb` (oyuncu modeli + 10 animasyon, ~330 KB), `stadium.jpg` (Stadium 01 panoraması, ~0,9 MB), `grass.webp` (çim, ~70 KB), `CREDITS.md`. Toplam ~1,4 MB.
+
+- **Model:** `Superhero_Male`; gövde bağlanma pozundaki yüksekliğe göre forma, şort, tozluk, krampon ve ten bölgelerine ayrıldı, her bölge ayrı malzeme. Forma deseni (`kitPattern`: düz, çizgili, ikiye bölünmüş, çapraz şerit, göğüs bandı) gölgelendiricide çizilir: ana renk zemin, ikinci renk desen; şort ikinci renk, tozluk ana renk. İki saç modeli ve dört ten rengi oyunculara yuvaya göre (rastgelesiz) dağıtılır.
+- **Kaleci forması:** iki takımın ana renginden en uzak hazır renk; iki kaleci de birbirinden ayrı (`players.ts` › `keeperKits`). GAME_DESIGN'da kural yok, görsel seçim.
+- **Animasyonlar:** duruş, yürüme, koşu, sprint hıza göre karışır; animasyon hızı oyuncunun hızına göre ölçeklenir. Olaylardan (`clip.ts` › `clipActions`): pas / orta / şut / duran top → vuruş (bacak elle döndürülür; ücretsiz sette futbol vuruşu yok), havadan gelen topa şut → kafa (zıplama), kurtarış ve yenilen gol → kaleci uçuşu (yuvarlanma), müdahale ve faul → kayma, faule uğrayan → düşme, golü atan → sevinç. Hepsi maç saatine bağlı: ağır çekimde yavaşlar, durunca durur.
+- **Stadyum:** panorama hem arka plan hem ışık kaynağı; zemin 400 m çim dokusu, üstünde saha çizgileri ve biçim şeritleri.
+- **Yedekler:** model yüklenemezse kapsül, panorama yoksa koyu arka plan, çim yoksa düz yeşil.
+- **Yeniden üretmek:** paketler indirilip bir klasöre açılır, `node apps/web/scripts/build-3d.mjs "<klasör>"`. Panorama ve çim bir kez `sharp` ile küçültüldü (4096×2048 JPG kalite 78, 512×512 WebP kalite 80).
+- **Sonraya kalanlar:** 3D tribün ve seyirci, Mixamo'dan kafa ve kaleci hareketleri (kararlar gereği).
+
+## İlk durum (2026-12-03, değişiklikten önce)
 
 - Kod: `apps/web/src/features/goal3d/` (`scene.ts` sahne ve kameralar, `clip.ts` zamanlama ve top yüksekliği, `Goal3DViewer.tsx`), sayfa `apps/web/src/pages/Goal3DPage.tsx`.
 - Oyuncular kapsül; golü atan sarı halkalı. Ağır çekim, üç kamera, durdur / baştan oynat / yarım hız çalışıyor. Telefonda yatay görünüm düzgün.
@@ -107,16 +119,13 @@ Bilerek listeye alınmayanlar: gerçek futbolcu modelleri (benzerlik hakkı), Ch
 
 ```
 apps/web/public/3d/
-  players/player.glb        ← oyuncu modeli (sıkıştırılmış)
-  anims/football.glb        ← yalnızca kullanılan animasyonlar, tek dosya
-  stadium/stands.glb        ← tribün
-  stadium/crowd.glb         ← seyirci
-  env/stadium_01_1k.hdr     ← ışık
-  env/stadium_01_4k.jpg     ← arka plan
-  textures/grass005.webp    ← çim
-  props/goal.glb, ball.glb
+  player.glb                ← oyuncu modeli + kullanılan animasyonlar (meshopt)
+  stadium.jpg               ← panorama: arka plan ve ışık (HDR gerekmedi)
+  grass.webp                ← çim
   CREDITS.md                ← her dosyanın kaynağı, yapımcısı, lisansı, indirme linki
 ```
+
+İleride tribün ve seyirci eklenirse aynı klasöre (`stands.glb`, `crowd.glb`).
 
 - Vite `public/` içindekini olduğu gibi yayına kopyalar; kod `/3d/...` adresinden, yalnızca 3D sayfası açılınca yükler (Three.js gibi).
 - **Boyut bütçesi:** toplam 10 MB'ın altı. Git LFS kullanılmaz (herkese açık repoda indirme kotası dolar); dosyalar küçük tutulur.

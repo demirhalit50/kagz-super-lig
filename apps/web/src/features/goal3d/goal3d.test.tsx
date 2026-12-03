@@ -1,4 +1,4 @@
-import type { MatchEvent, PositionFrame } from "@kagz/shared";
+import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -9,8 +9,11 @@ import { api } from "@/lib/api";
 import { fixtures, getResult, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { Goal3DPage } from "@/pages/Goal3DPage";
+import { keeperKits } from "./players";
 import {
+  ACTION_LEAD,
   ballHeight,
+  clipActions,
   CLIP_BEFORE_SECONDS,
   clipMatchTime,
   clipRealDuration,
@@ -99,6 +102,55 @@ describe("3D tekrar zamanlaması", () => {
     expect(c.slowFrom).toBeCloseTo(2149.9 - SLOW_WINDOW_SECONDS);
     // Pencere dışındaki eski korner tekrarı kısaltmaz.
     expect(goalClip(events, 113)!.start).toBe(113 - CLIP_BEFORE_SECONDS);
+  });
+
+  it("oyuncu hareketleri: vuruş, kafa, kaleci uçuşu, faul, sevinç", () => {
+    const lineups = {
+      home: [
+        { slot: 0, playerId: "h0" },
+        { slot: 9, playerId: "p9" },
+        { slot: 7, playerId: "h7" },
+      ],
+      away: [
+        { slot: 0, playerId: "a0" },
+        { slot: 4, playerId: "a4" },
+      ],
+    } as unknown as MatchLineups;
+    const list = [
+      ev(2000, "kickoff"),
+      ev(2140, "foul", { side: "away", playerId: "a4", targetPlayerId: "h7" }),
+      ev(2141, "freeKick", { playerId: "h7" }),
+      ev(2148.9, "shot", { xg: 0.2 }),
+      ev(2149.9, "goal", { difficulty: 50 }),
+    ];
+    const c = goalClip(list, 2149.9)!;
+    const acts = clipActions(list, lineups, c);
+    const find = (kind: string) => acts.find((a) => a.kind === kind);
+    // Faul pencere dışında (tekrar serbest vuruştan 2,5 sn önce başlar).
+    expect(find("fall")).toBeUndefined();
+    expect(find("kick")).toMatchObject({ side: "home", slot: 7 });
+    expect(find("kick")!.t).toBeCloseTo(2148.9 - 1.5 - ACTION_LEAD.kick);
+    // Havadan gelen topa şut: kafa.
+    expect(find("header")).toMatchObject({ side: "home", slot: 9 });
+    expect(find("dive")).toMatchObject({ side: "away", slot: 0 });
+    expect(find("celebrate")).toMatchObject({ side: "home", slot: 9 });
+    expect(acts.map((a) => a.t)).toEqual([...acts.map((a) => a.t)].sort((a, b) => a - b));
+
+    const wide = { ...c, start: 2139 };
+    const all = clipActions(list, lineups, wide);
+    expect(all.find((a) => a.kind === "fall")).toMatchObject({ side: "home", slot: 7 });
+    expect(all.find((a) => a.kind === "tackle")).toMatchObject({ side: "away", slot: 4 });
+  });
+
+  it("kaleci forması iki takımdan ve birbirinden ayrı", () => {
+    const k = keeperKits(
+      { primary: "#22c55e", secondary: "#ffffff" },
+      { primary: "#facc15", secondary: "#000000" },
+    );
+    expect(k.home.primary).not.toBe(k.away.primary);
+    for (const c of [k.home.primary, k.away.primary]) {
+      expect(["#22c55e", "#facc15"]).not.toContain(c);
+    }
   });
 
   it("deterministik: aynı girdi aynı yükseklik", () => {

@@ -4,7 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { interpolateFrame } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
-import { ballHeight, clipMatchTime, clipRealDuration, goalClip, scorerSlot } from "./clip";
+import {
+  ballHeight,
+  clipActions,
+  clipMatchTime,
+  clipRealDuration,
+  goalClip,
+  scorerSlot,
+} from "./clip";
+import type { Kit } from "./players";
 import type { CameraMode, GoalScene } from "./scene";
 
 /** Kameranın adları (`scene.ts` yalnızca tekrar açılınca yüklendiği için burada da var). */
@@ -32,8 +40,8 @@ export interface Goal3DViewerProps {
   lineups: MatchLineups | null;
   /** Golün maç saati (sn). */
   goalT: number;
-  homeColor: string;
-  awayColor: string;
+  home: Kit;
+  away: Kit;
 }
 
 /**
@@ -41,12 +49,17 @@ export interface Goal3DViewerProps {
  * Three.js yalnızca bu bileşen açılınca yüklenir.
  */
 export function Goal3DViewer(props: Goal3DViewerProps) {
-  const { events, frames, frameInterval, lineups, goalT, homeColor, awayColor } = props;
+  const { events, frames, frameInterval, lineups, goalT, home, away } = props;
   const clip = useMemo(() => goalClip(events, goalT), [events, goalT]);
   const scorer = useMemo(
     () => (clip ? scorerSlot(lineups, events, clip.goal) : null),
     [clip, lineups, events],
   );
+  const actions = useMemo(
+    () => (clip ? clipActions(events, lineups, clip) : []),
+    [clip, lineups, events],
+  );
+  const [loading, setLoading] = useState(true);
   const [supported] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(true);
@@ -77,7 +90,9 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       const s = sceneRef.current;
       const L = live.current;
       if (L.playing) {
-        real.current = Math.min(total, real.current + ((now - last) / 1000) * L.speed);
+        // Sekme arkadayken kare gelmez; dönünce tekrar sona atlamasın.
+        const step = Math.min(0.5, (now - last) / 1000);
+        real.current = Math.min(total, real.current + step * L.speed);
         if (real.current >= total) setPlaying(false);
       }
       last = now;
@@ -85,7 +100,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       setSlow(t >= clip.slowFrom && t < clip.end);
       const frame = interpolateFrame(frames, t, frameInterval);
       if (s && frame) {
-        s.render(frame, ballHeight(events, t), L.mode, L.snap);
+        s.render({ frame, t, ballHeight: ballHeight(events, t), mode: L.mode, snap: L.snap });
         L.snap = false;
       }
       if (progressRef.current) {
@@ -94,15 +109,16 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       raf = requestAnimationFrame(draw);
     };
 
-    import("./scene")
-      .then(({ createGoalScene }) => {
+    // Sahne kodu ve dosyalar (model, stadyum, çim) yalnızca burada yüklenir.
+    Promise.all([import("./scene"), import("./assets").then((m) => m.loadGoalAssets())])
+      .then(([{ createGoalScene }, assets]) => {
         if (cancelled) return;
-        sceneRef.current = createGoalScene(canvas, {
-          homeColor,
-          awayColor,
-          goalX: clip.goalX,
-          scorer,
-        });
+        setLoading(false);
+        sceneRef.current = createGoalScene(
+          canvas,
+          { home, away, goalX: clip.goalX, scorer, actions },
+          assets,
+        );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
         ro.observe(box);
         raf = requestAnimationFrame(draw);
@@ -116,7 +132,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, [clip, supported, frames, frameInterval, events, homeColor, awayColor, scorer]);
+  }, [clip, supported, frames, frameInterval, events, home, away, scorer, actions]);
 
   if (!clip) return <p className="text-sm text-muted">Bu anda gol bulunamadı.</p>;
   if (!supported || failed) {
@@ -140,6 +156,11 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
         <canvas ref={canvasRef} className="block size-full" aria-label="3D gol tekrarı" />
+        {loading && (
+          <span className="absolute inset-0 grid place-items-center text-sm text-muted">
+            Stadyum hazırlanıyor…
+          </span>
+        )}
         {slow && (
           <span className="absolute top-2 left-2 rounded bg-black/60 px-2 py-1 text-xs font-semibold text-warning">
             Ağır çekim
