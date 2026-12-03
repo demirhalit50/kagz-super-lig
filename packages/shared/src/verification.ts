@@ -36,6 +36,8 @@ export const MatchInputPlayerSchema = z
   })
   .strict();
 
+const Loss = z.number().min(0).max(0.5);
+
 export const MatchInputTeamSchema = z
   .object({
     meta: z
@@ -46,12 +48,24 @@ export const MatchInputTeamSchema = z
     tactic: TacticSchema,
     /**
      * Antrenörün maça etkileri (GAME_DESIGN › Antrenör): kondisyonerin sakatlık riski çarpanı ve
-     * yeni formasyona alışma kaybı. Sunucu kilit anında hesaplar; etkisizse alan hiç yazılmaz.
+     * yeni formasyona (senaryo formasyonları dahil) alışma kaybı. Sunucu kilit anında hesaplar;
+     * etkisizse alan hiç yazılmaz.
      */
     staff: z
       .object({
         injuryRisk: z.number().min(0).max(3).optional(),
         unfamiliarity: z.number().min(0).max(0.5).optional(),
+        /** Senaryo formasyonlarının alışma kaybı (paket 2), senaryoya göre. */
+        scenarioUnfamiliarity: z
+          .object({
+            losing: Loss.optional(),
+            winning: Loss.optional(),
+            concededEarly: Loss.optional(),
+            drawingLate: Loss.optional(),
+            downToTen: Loss.optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),

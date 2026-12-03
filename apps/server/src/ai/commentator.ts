@@ -36,16 +36,29 @@ export function aiClientsFromConfig(config: Pick<AppConfig, "OPENROUTER_API_KEY"
     : {};
 }
 
-/** Kaldırılacak `features.discord` saklanmaz ve yanıtta dönmez (bkz. shared `commentator.ts`). */
-function normalize(value: CommentatorSettings): CommentatorSettings {
-  const { matchCommentary, news } = value.features;
-  return { ...value, features: { matchCommentary, news } };
+/**
+ * 2026-12-02'den önce kaydedilmiş ayar: kaldırılan `features.discord` atılır, eski `claude` / `gpt`
+ * sağlayıcısı OpenRouter olur (bkz. shared `commentator.ts`). Böylece eski kayıt şemadan geçer ve
+ * yöneticinin ayarları (açık/kapalı, bütçe, spiker) varsayılana dönmez.
+ */
+function upgradeStored(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const v = value as Record<string, unknown>;
+  const features =
+    typeof v.features === "object" && v.features !== null
+      ? (({ discord: _discord, ...rest }) => rest)(v.features as Record<string, unknown>)
+      : v.features;
+  return {
+    ...v,
+    ...(v.provider === "claude" || v.provider === "gpt" ? { provider: "openrouter" } : {}),
+    features,
+  };
 }
 
 export async function commentatorSettings(db: Db): Promise<CommentatorSettings> {
   const [row] = await db.select().from(settings).where(eq(settings.key, SETTINGS_KEY));
-  const parsed = row ? CommentatorSettingsSchema.safeParse(row.value) : null;
-  return normalize(parsed?.success ? parsed.data : COMMENTATOR_DEFAULTS);
+  const parsed = row ? CommentatorSettingsSchema.safeParse(upgradeStored(row.value)) : null;
+  return parsed?.success ? parsed.data : COMMENTATOR_DEFAULTS;
 }
 
 /** Harcama ayı: lig saat dilimindeki "YYYY-AA". */
@@ -101,7 +114,7 @@ export async function updateCommentator(
     now: Date;
   },
 ): Promise<CommentatorState> {
-  const next = normalize(input.settings);
+  const next = input.settings;
   await db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     // Eşzamanlı iki güncelleme aynı "önceki" değeri görmesin.

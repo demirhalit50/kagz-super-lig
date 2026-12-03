@@ -1,15 +1,13 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
 
-export const FORMATIONS = ["4-4-2", "4-3-3", "4-2-3-1", "3-5-2", "5-3-2"] as const;
-export const FormationSchema = z.enum(FORMATIONS);
-export type Formation = z.infer<typeof FormationSchema>;
-
-/**
- * Paket 2'nin yeni formasyonları (GAME_DESIGN › Paket 2 ayrıntıları). Motor desteklemeden
- * `FORMATIONS`'a girmez (yerleri `UPCOMING_FORMATION_LAYOUTS`); motor hazır olunca taşınır.
- */
-export const UPCOMING_FORMATIONS = [
+/** Formasyonlar; son altısı paket 2'nin yeni formasyonları (GAME_DESIGN › Paket 2 ayrıntıları). */
+export const FORMATIONS = [
+  "4-4-2",
+  "4-3-3",
+  "4-2-3-1",
+  "3-5-2",
+  "5-3-2",
   "4-1-4-1",
   "4-4-1-1",
   "3-4-3",
@@ -17,7 +15,8 @@ export const UPCOMING_FORMATIONS = [
   "4-3-1-2",
   "4-2-2-2",
 ] as const;
-export type UpcomingFormation = (typeof UPCOMING_FORMATIONS)[number];
+export const FormationSchema = z.enum(FORMATIONS);
+export type Formation = z.infer<typeof FormationSchema>;
 
 /** Her mevki için 2–3 rol (GAME_DESIGN: Taktik ve maç motoru). */
 export const ROLES = [
@@ -106,8 +105,8 @@ export type TacticOptions = z.infer<typeof TacticOptionsSchema>;
 
 /**
  * Ek taktik seçenekleri, paket 2: duran top talimatları (GAME_DESIGN › Paket 2 ayrıntıları).
- * `TacticOptions`'tan ayrı tutulur: motor bunları henüz kullanmaz; desteklediğinde
- * `TacticOptions`'a katılabilir. Varsayılan talimat yok demektir.
+ * `TacticOptions`'tan ayrı tutulur (motor kendi varsayılanlarıyla okur: `set-pieces.ts`).
+ * Varsayılan talimat yok demektir.
  */
 export const CORNER_ROUTINES = ["mixed", "nearPost", "farPost", "short", "edgeOfBox"] as const;
 export const CORNER_DEFENSES = ["mixed", "zone", "man"] as const;
@@ -258,7 +257,7 @@ const ScenarioSubstitutions = z.array(SubstitutionPlanSchema).max(MAX_SUBSTITUTI
 /**
  * Senaryolar (GAME_DESIGN › Senaryo taktikleri ve Paket 2 ayrıntıları). Aynı anda birden çok
  * uyarsa öncelik bu listenin tersi: 10 kişi kalınca > son 15 dakika > erken gol > geride / önde.
- * Paket 2 senaryolarını (`downToTen`, `drawingLate`, `concededEarly`) motor henüz kullanmaz.
+ * Motor yalnızca tanımlı senaryoları (talimatı, değişikliği ya da formasyonu olan) devreye alır.
  */
 export const SCENARIOS = [
   "losing",
@@ -412,6 +411,16 @@ export const TacticSchema = z
       });
     },
     { message: "Senaryo formasyonunda ilk 11'deki oyuncular olmalı" },
+  )
+  .refine(
+    (t) => {
+      const keeper = t.lineup.find((s) => s.slot === 0)?.playerId;
+      return SCENARIOS.every((k) => {
+        const shape = t.scenarioShapes?.[k];
+        return !shape || shape.lineup.find((s) => s.slot === 0)?.playerId === keeper;
+      });
+    },
+    { message: "Senaryo formasyonunda kaleci (0. yuva) değişmez" },
   )
   .refine(
     (t) =>

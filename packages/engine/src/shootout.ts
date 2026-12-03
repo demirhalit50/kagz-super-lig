@@ -1,7 +1,7 @@
 import type { Score, Side } from "@kagz/shared";
 import type { MatchContext } from "./context";
 import { shotOutcome, shotXg } from "./modifiers";
-import type { TeamState } from "./team";
+import { chosenTaker, type TeamState } from "./team";
 import type { Zone } from "./zones";
 
 /**
@@ -21,15 +21,21 @@ const ROUNDS = 5;
 /** Ani ölümün üst sınırı (pratikte hiç ulaşılmaz; sonsuz döngüye karşı). */
 const MAX_KICKS = 60;
 
-/** Atış sırası: sahadaki (atılmamış, sakat olmayan) oyuncular penaltı becerisine göre, kaleci sonda. */
+/**
+ * Atış sırası: sahadaki (atılmamış, sakat olmayan) oyuncular penaltı becerisine göre, kaleci sonda.
+ * Taktikte seçilen penaltıcı sahadaysa ilk o atar (paket 2).
+ */
 function takers(team: TeamState): number[] {
   const skill = (i: number) =>
     3 * team.attrs[i]!.technical.shooting + 2 * team.attrs[i]!.mental.composure;
   const available = team.players.map((_, i) => i).filter((i) => team.sentOffAt[i] === Infinity);
   const fit = available.filter((i) => !team.injured[i]);
   const pool = fit.length > 0 ? fit : available;
+  const chosen = chosenTaker(team, team.takers.penalty);
+  const first = chosen > 0 && pool.includes(chosen) ? [chosen] : [];
   return [
-    ...pool.filter((i) => i !== 0).sort((a, b) => skill(b) - skill(a) || a - b),
+    ...first,
+    ...pool.filter((i) => i !== 0 && i !== chosen).sort((a, b) => skill(b) - skill(a) || a - b),
     ...pool.filter((i) => i === 0),
   ];
 }

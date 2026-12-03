@@ -58,8 +58,10 @@ describe("uzatma ve penaltı atışları", () => {
     const league = simulateMatch(home, away, seed, LEAGUE);
     const cup = simulateMatch(home, away, seed, { ...CUP, recordFrames: true });
     expect(cup.extraTime).toBe(true);
-    // Normal süre birebir aynı oynanır.
-    const regular = cup.events.filter((e) => e.t < 5400 && e.type !== "fullTime");
+    // Normal süre birebir aynı oynanır (son olay tam 5400. saniyede olabilir: uzatmanın başlama
+    // vuruşuna kadar kesilir).
+    const extraKickoff = cup.events.findIndex((e) => e.type === "kickoff" && e.t >= 5400);
+    const regular = cup.events.slice(0, extraKickoff).filter((e) => e.type !== "fullTime");
     expect(regular.map((e) => e.type)).toEqual(
       league.events.filter((e) => e.type !== "fullTime").map((e) => e.type),
     );
@@ -68,8 +70,8 @@ describe("uzatma ve penaltı atışları", () => {
     expect(cup.events.some((e) => e.minute > 90 && e.minute <= 120 && e.type === "pass")).toBe(
       true,
     );
-    // Uzatmanın başlama vuruşu.
-    expect(cup.events.filter((e) => e.type === "kickoff")).toHaveLength(3);
+    // Uzatmanın başlama vuruşu (golden sonraki başlama vuruşları da "kickoff" olduğundan sayılmaz).
+    expect(cup.events[extraKickoff]).toMatchObject({ type: "kickoff", t: 5400 });
     expect(cup.condition.at(-1)!.minute).toBe(120);
     expect(cup.frames.at(-1)!.t).toBeGreaterThan(7190);
     // Uzatmada oyuncular daha çok yorulur.

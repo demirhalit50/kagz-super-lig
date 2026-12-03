@@ -5,6 +5,7 @@ import type {
   MatchLineups,
   MatchRatings,
   MatchStats,
+  PerScenario,
   Position,
   PositionFrame,
   Score,
@@ -62,6 +63,11 @@ export interface TeamStaff {
    * sahipken başarı oranları (1 − değer) ile çarpılır, savunurken rakibinki aynı oranda artar.
    */
   unfamiliarity?: number;
+  /**
+   * Senaryo formasyonlarının alışma kaybı (paket 2: senaryoda formasyon değişikliği), senaryoya
+   * göre, 0–0,5. Senaryo o formasyona geçince `unfamiliarity` yerine geçer; yoksa kayıp yok.
+   */
+  scenarioUnfamiliarity?: PerScenario<number>;
 }
 
 /**
@@ -126,7 +132,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.14.0";
+export const ENGINE_VERSION = "0.15.0";
 
 export interface MatchResult {
   meta: {

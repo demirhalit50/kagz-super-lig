@@ -1,5 +1,5 @@
 import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
-import { kickoff, manageSubstitutions, step } from "./actions";
+import { kickoff, manageSubstitutions, step, updateScenarios } from "./actions";
 import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
 import { penaltyShootout } from "./shootout";
 import { simulateMovement } from "./movement";
@@ -56,7 +56,11 @@ export function simulateMatch(
   const play = () => {
     const before = c.minute;
     tickMinutes(c, refreshTeam);
-    if (cfg.substitutions && c.minute !== before) manageSubstitutions(c);
+    if (c.minute !== before) {
+      // Dakikaya bağlı senaryolar (son 15 dakika, erken golün süresi) ve oyuncu değişikliği.
+      updateScenarios(c);
+      if (cfg.substitutions) manageSubstitutions(c);
+    }
     step(c);
   };
 
@@ -64,6 +68,7 @@ export function simulateMatch(
   kickoff(c, "home");
   while (c.t < half) play();
   tickMinutes(c, refreshTeam);
+  updateScenarios(c);
   emit(c, "halfTime", null, null, { at: half });
   c.limit = c.end;
   kickoff(c, "away");
@@ -95,6 +100,7 @@ export function simulateMatch(
       teams,
       insChanges: c.insChanges,
       subs: c.subs,
+      shapeChanges: c.shapeChanges,
       condition: c.condition,
       seedHash: cyrb128(seed)[0],
       end: c.end,
@@ -131,7 +137,7 @@ export function simulateMatch(
       playerId: p.id,
       shirtNumber: p.shirtNumber,
       name: p.name,
-      position: team.slots[slot]!.position,
+      position: team.baseShape.slots[slot]!.position,
     }));
 
   const bench = (team: TeamState): BenchEntry[] =>

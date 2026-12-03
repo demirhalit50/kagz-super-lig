@@ -1,5 +1,5 @@
 import type { TeamStaff } from "@kagz/engine";
-import type { CoachAttributes } from "@kagz/shared";
+import type { CoachAttributes, PerScenario } from "@kagz/shared";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { coaches, fixtures, matchInputs } from "../db/schema";
@@ -80,6 +80,8 @@ const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 /**
  * Antrenörün bu maça etkileri (motor girdisi `staff`): kondisyonerin sakatlık riski çarpanı ve
  * takımın oynayacağı formasyona alışma kaybı (antrenörün taktik bilgisi alışma süresini belirler).
+ * Senaryo formasyonlarının (paket 2) kaybı aynı kuralla, senaryo başına hesaplanır: senaryo o
+ * formasyona geçince takım ona ne kadar alışıksa o kadar verimli oynar.
  * Etkisiz değerler yazılmaz; hepsi etkisizse undefined döner (girdi antrenörsüz maçla aynı kalır).
  */
 export async function teamStaff(
@@ -87,15 +89,27 @@ export async function teamStaff(
   clubId: string,
   fixture: { id: string; scheduledAt: Date },
   formation: string,
+  scenarioFormations: PerScenario<string> = {},
 ): Promise<TeamStaff | undefined> {
   const coach = await coachAttributesOf(db, clubId);
   const injuryRisk = round4(injuryRiskFactor(coach, await getSetting(db, "coach.injurySpread")));
   const rules = await getSetting(db, "coach.tacticFamiliarity");
   const history = await formationHistory(db, clubId, fixture, rules.window);
-  const loss = round4(unfamiliarity(formation, history, adaptationMatches(coach, rules), rules));
+  const needed = adaptationMatches(coach, rules);
+  const loss = round4(unfamiliarity(formation, history, needed, rules));
+  const scenarioUnfamiliarity: PerScenario<number> = {};
+  for (const [scenario, f] of Object.entries(scenarioFormations) as [
+    keyof PerScenario<string>,
+    string | undefined,
+  ][]) {
+    if (!f || f === formation) continue;
+    const value = round4(unfamiliarity(f, history, needed, rules));
+    if (value > 0) scenarioUnfamiliarity[scenario] = value;
+  }
   const staff: TeamStaff = {
     ...(injuryRisk !== 1 ? { injuryRisk } : {}),
     ...(loss > 0 ? { unfamiliarity: loss } : {}),
+    ...(Object.keys(scenarioUnfamiliarity).length > 0 ? { scenarioUnfamiliarity } : {}),
   };
   return Object.keys(staff).length > 0 ? staff : undefined;
 }

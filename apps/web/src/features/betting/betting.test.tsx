@@ -131,7 +131,7 @@ describe("iddia (mock)", () => {
     expect(coupons.filter((c) => c.status === "won")).toHaveLength(1);
     expect(coupons.filter((c) => c.status === "lost")).toHaveLength(2);
     const won = coupons.find((c) => c.status === "won")!;
-    expect(won.payout).toBeCloseTo(10 * won.selections[0]!.odds, 0);
+    expect(won.payout).toBe(Math.floor(10 * won.selections[0]!.odds));
     const w = await api.getWallet();
     expect(w.transactions.some((t) => t.kind === "payout" && t.refId === won.id)).toBe(true);
   });

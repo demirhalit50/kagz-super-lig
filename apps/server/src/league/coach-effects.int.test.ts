@@ -231,7 +231,11 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
       const formation = (
         await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, fixtureId))
       )[0]!.input.home.tactic.formation;
-      const staffAt = async (attributes: CoachAttributes | null, history: string[]) => {
+      const staffAt = async (
+        attributes: CoachAttributes | null,
+        history: string[],
+        scenarios: Record<string, string> = {},
+      ) => {
         await db.delete(fixtures).where(eq(fixtures.status, "played"));
         for (const [i, used] of history.entries()) {
           const past = await addFixture(db, B.id, A.id, -3000 * (i + 1), "played", 7 + i);
@@ -241,7 +245,7 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
             .values({ fixtureId: past, input: { config: {}, home: team, away: team } as never });
         }
         await setCoach(B.id, attributes);
-        return teamStaff(db, B.id, fixture!, formation);
+        return teamStaff(db, B.id, fixture!, formation, scenarios);
       };
       // Hep bu formasyonla oynamış, antrenörsüz: tamamen etkisiz.
       expect(await staffAt(null, [formation, formation])).toBeUndefined();
@@ -253,6 +257,15 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
       expect(await staffAt(flat(10, { tacticalKnowledge: 20, fitnessCoaching: 1 }), once)).toEqual({
         injuryRisk: 1.15,
       });
+      // Senaryo formasyonları (paket 2) aynı kuralla: bir kez oynanan 3/4, hiç oynanmayan tam
+      // kayıp; asıl formasyonla aynı olan yazılmaz.
+      expect(
+        await staffAt(null, [formation, "5-4-1", formation], {
+          losing: "5-4-1",
+          downToTen: "3-4-3",
+          winning: formation,
+        }),
+      ).toEqual({ scenarioUnfamiliarity: { losing: 0.045, downToTen: 0.06 } });
     });
   });
 

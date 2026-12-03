@@ -1,8 +1,10 @@
 import { FORMATION_SLOTS, autoPickTactic, positionPenalty } from "@kagz/engine";
 import {
+  SCENARIOS,
   TacticSchema,
   type LineupSlot,
   type PlayerInternal,
+  type ScenarioShape,
   type SubstitutionPlan,
   type Tactic,
 } from "@kagz/shared";
@@ -14,8 +16,10 @@ const autoTactic = (squad: PlayerInternal[]): Tactic =>
 
 /**
  * Son kaydedilen taktiği kadroya uydurur: kadrodan çıkan oyuncunun (satış, PAF'a iniş) yuvası en
- * uygun oyuncuyla doldurulur; formasyon, roller, talimatlar ve senaryolar korunur. Yedeklerden ve
- * senaryo değişikliklerinden geçersiz olanlar düşer. Taktik hiç okunamıyorsa (şema) otomatik dizilim.
+ * uygun oyuncuyla doldurulur; formasyon, roller, talimatlar ve senaryolar korunur. Yerine giren
+ * oyuncu senaryo formasyonlarında da onun yerine geçer. Yedeklerden, senaryo değişikliklerinden,
+ * vuruculardan, hedef forvetten ve oyuncu talimatlarından geçersiz olanlar düşer. Taktik hiç
+ * okunamıyorsa (şema) otomatik dizilim.
  */
 export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
   const parsed = TacticSchema.safeParse(saved);
@@ -53,24 +57,51 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
   if (lineup.some((e) => e === null)) return autoTactic(squad);
 
   const starters = lineup as LineupSlot[];
+  const starterIds = new Set(starters.map((s) => s.playerId));
   const bench = tactic.bench.filter((id) => inSquad.has(id) && !used.has(id));
   const keep = (plans: SubstitutionPlan[] | undefined) =>
-    plans?.filter(
-      (p) => starters.some((s) => s.playerId === p.outPlayerId) && bench.includes(p.inPlayerId),
-    );
-  const losing = keep(tactic.substitutions?.losing);
-  const winning = keep(tactic.substitutions?.winning);
+    plans?.filter((p) => starterIds.has(p.outPlayerId) && bench.includes(p.inPlayerId));
+  // Yuvası doldurulan oyuncu: eski oyuncunun id'si → yerine gelenin.
+  const replaced = new Map<string, string>();
+  for (const s of starters) {
+    const old = tactic.lineup.find((e) => e.slot === s.slot)?.playerId;
+    if (old && old !== s.playerId) replaced.set(old, s.playerId);
+  }
+  const reshape = (shape: ScenarioShape): ScenarioShape => ({
+    ...shape,
+    lineup: shape.lineup.map((e) => ({ ...e, playerId: replaced.get(e.playerId) ?? e.playerId })),
+  });
+  const perScenario = <T, U>(value: Partial<Record<string, T>> | undefined, fix: (v: T) => U) =>
+    value
+      ? Object.fromEntries(
+          SCENARIOS.flatMap((k) => {
+            const v = value[k];
+            return v === undefined ? [] : [[k, fix(v)] as const];
+          }),
+        )
+      : undefined;
+  const takers = Object.fromEntries(
+    Object.entries(tactic.setPieceTakers ?? {}).filter(([, id]) => starterIds.has(id)),
+  );
+  const outfield = new Set(starters.filter((s) => s.slot !== 0).map((s) => s.playerId));
+  const {
+    substitutions,
+    scenarioShapes,
+    setPieceTakers,
+    targetForwardId,
+    playerInstructions,
+    ...rest
+  } = tactic;
   const repaired: Tactic = {
-    ...tactic,
+    ...rest,
     lineup: starters,
     bench,
-    ...(tactic.substitutions
-      ? {
-          substitutions: {
-            ...(losing ? { losing } : {}),
-            ...(winning ? { winning } : {}),
-          },
-        }
+    ...(substitutions ? { substitutions: perScenario(substitutions, (p) => keep(p) ?? []) } : {}),
+    ...(scenarioShapes ? { scenarioShapes: perScenario(scenarioShapes, reshape) } : {}),
+    ...(setPieceTakers ? { setPieceTakers: takers } : {}),
+    ...(targetForwardId && starterIds.has(targetForwardId) ? { targetForwardId } : {}),
+    ...(playerInstructions
+      ? { playerInstructions: playerInstructions.filter((p) => outfield.has(p.playerId)) }
       : {}),
   };
   const check = TacticSchema.safeParse(repaired);
