@@ -335,9 +335,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [B][F] Ek taktik seçenekleri, paket 2 (Halit kararı, 2026-12-02: ilk test sezonundan önceye alındı; GAME_DESIGN › Paket 2 ayrıntıları): korner ve serbest vuruş planları, vurucular ve kaptan, yeni senaryolar, senaryoda formasyon değişikliği, yeni formasyonlar
   - [x] [F] Talimatlar sekmesinin Gelişmiş görünümünde duran toplar, vurucular ve kaptan, üç yeni senaryo, senaryoda formasyon (oyuncular mevkiye göre yerleşir, elle değişir); sözleşme (isteğe bağlı alanlar) ve mock. `features.ts` › `tacticsPack2` hazır değil: gerçek modda görünmez
   - [x] [B] Motor: duran top talimatları ve vurucular, yeni senaryolar ve öncelikleri, senaryoda formasyon (taktik uyumu bedeli), yeni formasyonlar; bedel ölçümü
-- [ ] [B][F] Ek taktik seçenekleri, paket 3: oyuncuya özel talimatlar ve kalan seçenekler (Halit kararı, 2026-12-03; GAME_DESIGN › Paket 3 ayrıntıları)
+- [x] [B][F] Ek taktik seçenekleri, paket 3: oyuncuya özel talimatlar ve kalan seçenekler (Halit kararı, 2026-12-03; GAME_DESIGN › Paket 3 ayrıntıları)
   - [x] [F] Talimatlar sekmesinin Gelişmiş görünümünde oyun tarzı (hücum, savunma, geçiş; senaryolarda da), hedef forvet, çift markaj, oyuncu talimatları, rakip oyunculara talimat; sözleşme (isteğe bağlı alanlar) ve mock. `features.ts` › `tacticsPack3` hazır değil: gerçek modda görünmez
-  - [ ] [B] Motor: oyun tarzı talimatları, hedef forvet, çift markaj, oyuncu ve rakip talimatları; bedel ölçümü
+  - [x] [B] Motor: oyun tarzı talimatları, hedef forvet, çift markaj, oyuncu ve rakip talimatları; bedel ölçümü
 - [x] [B][F] İki lig ve düşme-çıkma (isteğe bağlı ikinci lig; Halit kararı 2026-12-01)
   - [x] [F] Fikstür ve puan tablosunda lig sekmeleri (yalnızca iki lig varken), çıkış/play-off/düşme bölgeleri, play-off kartı, kulüp sayfasında lig rozeti, admin yeni sezon formunda lig dağılımı; sözleşme (`divisions.ts`) ve mock
   - [x] [B] Sunucu: lige göre fikstür ve tablo, play-off maçı, sezon planı, dağılım doğrulaması, 1. Lig gelir oranı, kupada genel sıra

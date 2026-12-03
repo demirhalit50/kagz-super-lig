@@ -604,7 +604,8 @@ function computeWeights(state: TeamState): void {
         const cover = coverage(personalAt(state, i), state.strength);
         if (cover === 1 || defend[i]! <= 0) continue;
         if (total < 0) total = defend.reduce((sum, w) => sum + w, 0);
-        if (cover < 1) exposure += (defend[i]! / total) * (1 - cover);
+        // Çekilen boşluk bırakır (pozitif), yerinde kalan bölgeyi korur (negatif).
+        exposure += (defend[i]! / total) * (1 - cover);
         defend[i] = defend[i]! * cover;
       }
       state.exposure[zoneKey(zone)] = exposure;

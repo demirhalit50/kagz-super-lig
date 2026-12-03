@@ -365,6 +365,8 @@ describe("oyun tarzı: kurallar", () => {
     expect(style.involvement({ freeRole: true }, 3, 1)).toBeGreaterThan(1);
     expect(style.involvement({ freeRole: true }, 1, 1)).toBe(1);
     expect(style.exposeOdds(0.5, 1)).toBeGreaterThan(1);
+    // Yerinde kalanın koruması: negatif boşluk rakibin başarısını düşürür.
+    expect(style.exposeOdds(-0.2, 1)).toBeLessThan(1);
   });
 });
 

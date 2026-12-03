@@ -162,9 +162,11 @@ export function coverage(personal: PersonalStyle | undefined, s: number): number
 
 /**
  * Savunmadan çekilen oyuncuların bıraktığı boşluk: `exposure` bölgedeki payların çekilme oranıyla
- * toplamı (0–1). Rakibin o bölgedeki başarı oranının çarpanı; 0 iken tam olarak 1.
+ * toplamı (yerinde kalanlarınki negatif: bölge korunur). Rakibin o bölgedeki başarı oranının
+ * çarpanı; 0 iken tam olarak 1.
  */
-export const exposeOdds = (exposure: number, s: number): number => 1 + exposure * k(P.exposeGap, s);
+export const exposeOdds = (exposure: number, s: number): number =>
+  scale(exposure, k(P.exposeGap, s));
 
 /** Serbest dolaşan oyuncunun pası vizyonuna duyarlı. */
 export const freeRolePassOdds = (vision: number, s: number): number =>
@@ -384,7 +386,9 @@ export function crossDefenseOdds(
   s: number,
 ): number {
   if (option === "block") return scale(-1, k(P.blockCross, s));
-  if (option === "invite") return scale(aerialEdge, k(P.inviteAerial, s));
+  if (option === "invite") {
+    return scale(aerialEdge, k(P.inviteAerial, s)) * scale(1, k(P.inviteFree, s));
+  }
   return 1;
 }
 

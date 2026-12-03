@@ -521,7 +521,7 @@ export const MODEL = {
     earlyLong: 1.6,
     earlyBox: 1.15,
     /** Uzaktan şutun xG'si şutçunun şut becerisine daha duyarlı (puan başına k). */
-    earlySkill: 0.08,
+    earlySkill: 0.12,
     /** Kalabalık savunmaya (defansif rakip) karşı uzaktan şutun xG'si (anlayış puanı başına k). */
     earlyCrowd: 0.1,
     /** Sabırlı: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
@@ -533,11 +533,11 @@ export const MODEL = {
     patientCrowd: 0.25,
     // --- Orta tipi ---
     /** Erken orta: hücum bandında (bant 3) orta ağırlığı ×, son bantta ×. */
-    earlyCross3: 1.6,
+    earlyCross3: 1.35,
     earlyCross4: 0.8,
     /** Erken orta isabetsizdir (k); hızlı forvete göre (ceza sahasında hız farkı puan başına k). */
-    earlyCrossCost: 0.12,
-    earlyCrossPace: 0.15,
+    earlyCrossCost: 0.05,
+    earlyCrossPace: 0.25,
     /** Çizgiye in: hücum bandında orta ağırlığı ×, kanatta çalım ×, son bantta orta ağırlığı ×. */
     bylineCross3: 0.45,
     bylineDribble: 1.35,
@@ -545,7 +545,7 @@ export const MODEL = {
     /** Çizgiden orta (geri çevrim açısı) daha isabetli (k). */
     bylineOdds: 0.2,
     /** Yerden kes: hava gücüne bağlı değil (kafa farkı puan başına k, tersine); kesilmesi kolay (k). */
-    lowAerial: 0.1,
+    lowAerial: 0.15,
     lowCost: 0.2,
     // --- Bek bindirmesi (LB / RB yuvaları) ---
     /** Bindir: bek ileri çıkar (x), orta ağırlığı ×; dar savunan rakibe karşı kanatta (genişlik puanı başına k). */
@@ -599,14 +599,16 @@ export const MODEL = {
     /** İçeri davet et: rakip orta ağırlığı ×; orta kafa gücü farkına duyarlı (puan başına k); merkez ÷(1+k). */
     inviteMore: 1.5,
     inviteAerial: 0.1,
-    inviteCentral: 0.1,
+    /** İçeri davet edilen rakip ortayı rahat yapar: orta ×(1+k). */
+    inviteFree: 0.15,
+    inviteCentral: 0.07,
     // --- Kaleci dağıtımı ---
     /** Hızlı çıkar: kaleci topu alınca kontra olasılığı (taban) ve öne çıkmış rakibe göre (hat + anlayış puanı başına k). */
     fastCounter: 0.3,
-    fastLine: 0.35,
+    fastLine: 0.5,
     /** Hızlı çıkar: kalecinin pası ÷(1+k) (hatalı çıkış); saha oyuncularının kondisyon kaybı ×(1+k). */
     fastError: 0.08,
-    fastDrain: 0.03,
+    fastDrain: 0.02,
     /** Yavaşlat: kaleci topu bekletir (saniye), pası ×(1+k). */
     slowSeconds: 6,
     slowSafe: 0.15,
@@ -629,7 +631,7 @@ export const MODEL = {
     /** Yerinde kal: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1+k). */
     holdAdvance: -0.05,
     holdShot: 0.8,
-    holdPush: -0.03,
+    holdPush: -0.02,
     holdCover: 0.35,
     /** Daha çok şut / pas: şut ağırlığı ×; daha çok pasta ileri pas payı ve çalım ×. */
     shootMore: 1.5,
@@ -643,7 +645,7 @@ export const MODEL = {
     freeRoleVacate: 0.35,
     /** Serbest dolaşan oyuncunun pası vizyonuna duyarlı (puan başına k). */
     freeRoleSkill: 0.1,
-    /** Savunmadan çekilen oyuncunun bıraktığı boşluk: bölgedeki payı × çekilme kadar, rakibin başarısı ×(1+k). */
+    /** Savunmadan çekilen oyuncunun bıraktığı boşluk (yerinde kalanınki koruma): bölgedeki payı × çekilme kadar, rakibin başarısı (puan başına k). */
     exposeGap: 0.6,
     // --- Rakip oyuncuya talimat ---
     /** Sert gir: hedefin top kontrolü ve çalımı ÷(1+k), soğukkanlılığına duyarlı (puan başına k). */
@@ -654,11 +656,11 @@ export const MODEL = {
     hardCard: 0.3,
     hardInjury: 0.5,
     /** Pres yap: hedefin pas ve top kontrolü ÷(1+k), kondisyon özelliğine duyarlı (puan başına k). */
-    pressOn: 0.25,
+    pressOn: 0.18,
     pressStamina: 0.05,
     /** Pres yap: hedefin kondisyon kaybı ×(1+k); presi yapan (en yakın oyuncu) ×(1+k). */
     pressTire: 0.15,
-    pressDrain: 0.25,
+    pressDrain: 0.35,
   },
 
   /**
