@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
 import { ActionSheet, fieldClass } from "./ActionSheet";
 import { EditClubSheet } from "./EditClubSheet";
+import { ReleaseClubSheet } from "./ReleaseClubSheet";
 import { adminErrorMessage } from "./admin-errors";
 
 /**
@@ -38,6 +39,7 @@ export function PlayersAdmin() {
   const club = useClub(selected || undefined);
   const [editing, setEditing] = useState<PlayerPublic | null>(null);
   const [editingClub, setEditingClub] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const selectedClub = clubs.data?.find((c) => c.id === selected);
   const players = [...(club.data?.players ?? [])].sort(
     (a, b) => (a.shirtNumber ?? 100) - (b.shirtNumber ?? 100),
@@ -53,8 +55,8 @@ export function PlayersAdmin() {
           Yalnızca bir hata olduğunda kullan. Değişiklikler önceki ve sonraki değerleriyle tüm lig
           üyelerine görünür.
         </p>
-        <div className="flex items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
             Kulüp
             <select
               className={fieldClass}
@@ -71,6 +73,11 @@ export function PlayersAdmin() {
           <Button variant="outline" disabled={!selectedClub} onClick={() => setEditingClub(true)}>
             Kulübü düzenle
           </Button>
+          {selectedClub && !selectedClub.isBot && selectedClub.ownerName && (
+            <Button variant="outline" onClick={() => setReleasing(true)}>
+              Bota devret
+            </Button>
+          )}
         </div>
         {club.isLoading ? (
           <LoadingList rows={4} />
@@ -108,6 +115,9 @@ export function PlayersAdmin() {
       </CardContent>
       {editingClub && selectedClub && (
         <EditClubSheet club={selectedClub} onClose={() => setEditingClub(false)} />
+      )}
+      {releasing && selectedClub && (
+        <ReleaseClubSheet club={selectedClub} onClose={() => setReleasing(false)} />
       )}
       {editing && (
         <EditPlayerSheet

@@ -346,9 +346,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] Bilinen hatalar: korner ve serbest vuruş beklerken top havada asılı kalıyor (`clip.ts` › `ballHeight`); top köşedeyken kale arkası kamerası kaleyi göstermiyor (`scene.ts`); duran top golünde tekrar vuruştan 2,5 sn önce başlar (GAME_DESIGN güncellendi)
   - [x] [F] Varlık seçimi ve lisans kontrolü; işlenmiş dosyalar `apps/web/public/3d/`, kaynaklar `CREDITS.md`
   - [x] [F] Oyuncu modeli, forma renkleri, harekete ve olaylara bağlı animasyonlar, stadyum (gökyüzü, tribün, çim): tribün panoramadan; 3D tribün ve Mixamo hareketleri sonra (bkz. Notlar)
-- [ ] [B][F] Ayrılan menajer ve sonradan katılanın açılış bütçesi (Hamıbıra kararı, 2026-12-03; 20 sezonluk simülasyon bulgusu; GAME_DESIGN › Ayrılan menajer, Sonradan katılan kulübün açılış bütçesi)
+- [x] [B][F] Ayrılan menajer ve sonradan katılanın açılış bütçesi (Hamıbıra kararı, 2026-12-03; 20 sezonluk simülasyon bulgusu; GAME_DESIGN › Ayrılan menajer, Sonradan katılan kulübün açılış bütçesi)
   - [x] [B] Sunucu: `adminReleaseClub` (`POST /admin/clubs/:clubId/release`, gerekçe zorunlu; sahibi kalkar, bot olur, kayıtlı taktik ve PAF kadrosu silinir, planlanmış döneme konan oyuncular çekilir; 409 `club_not_managed`, 409 `transfer_window_open`; işlem kaydı `club.release`). Sonradan katılanın açılış bakiyesi: menajerli kulüplerin ortalama bütçesi × `economy.lateOpeningBudgetFactor`, en az `economy.openingBudget` (`league/finance.ts` › `ensureOpeningBudgets`)
-  - [ ] [F] Admin panelinde kulüp için "Kulübü bota devret" işlemi (gerekçe ve onay; menajeri olmayan kulüpte görünmez), işlem kaydında `club.release` etiketi; mock
+  - [x] [F] Admin panelinde kulüp için "Kulübü bota devret" işlemi (gerekçe ve onay; menajeri olmayan kulüpte görünmez), işlem kaydında `club.release` etiketi; mock
 
 ---
 

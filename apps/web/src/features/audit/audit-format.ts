@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "secret.view": "Gizli değerler görüntülendi",
   "player.update": "Oyuncu verisi düzeltildi",
   "club.update": "Kulüp verisi düzeltildi",
+  "club.release": "Kulüp bota devredildi",
   "club.create": "Bot takım oluşturuldu",
   "club.found": "Menajer kulübünü kurdu",
   "club.crest": "Kulüp armasını değiştirdi",

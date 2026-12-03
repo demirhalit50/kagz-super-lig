@@ -144,3 +144,40 @@ export function updateClub(id: string, changes: AdminClubChanges): ClubOutcome {
   Object.assign(club, changes);
   return { ok: true, club, before, after };
 }
+
+/** Bota devredilen kulüplerin eski sahibi: mock sıfırlanınca geri verilir. */
+const released = new Map<string, string>();
+
+/**
+ * Kulübü bota devret (GAME_DESIGN › Ayrılan menajer). Mock yalnızca sahipliği değiştirir; kayıtlı
+ * taktik, PAF kadrosu ve planlanmış döneme konan oyuncuların temizliği sunucudadır.
+ */
+export function releaseClub(id: string, windowOpen: boolean): ClubOutcome {
+  const club = clubs.find((c) => c.id === id);
+  if (!club) return { ok: false, status: 404, code: "not_found", message: "Kulüp bulunamadı" };
+  if (club.isBot || !club.ownerName) {
+    return { ok: false, status: 409, code: "club_not_managed", message: "Kulübün menajeri yok" };
+  }
+  if (windowOpen) {
+    return {
+      ok: false,
+      status: 409,
+      code: "transfer_window_open",
+      message: "Transfer dönemi açıkken kulüp devredilmez",
+    };
+  }
+  const owner = club.ownerName;
+  if (!released.has(id)) released.set(id, owner);
+  club.ownerName = null;
+  club.isBot = true;
+  return { ok: true, club, before: { owner }, after: {} };
+}
+
+/** Testler için: devredilen kulüpleri eski sahibine döndürür. */
+export function resetReleasedClubs() {
+  for (const [id, owner] of released) {
+    const club = clubs.find((c) => c.id === id);
+    if (club) Object.assign(club, { ownerName: owner, isBot: false });
+  }
+  released.clear();
+}
