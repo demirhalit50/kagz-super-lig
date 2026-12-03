@@ -26,7 +26,7 @@ const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
 ];
 
 /** Kalecide kalecilik özellikleri başa alınır. */
-function orderedGroups(player: PlayerPublic) {
+export function orderedGroups(player: Pick<PlayerPublic, "position">) {
   if (player.position !== "GK") return GROUPS;
   return [GROUPS[3]!, ...GROUPS.slice(0, 3)];
 }

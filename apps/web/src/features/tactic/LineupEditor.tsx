@@ -7,7 +7,7 @@ import {
   type PlayerCondition,
   type PlayerPublic,
 } from "@kagz/shared";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ConditionMeter, FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
@@ -20,12 +20,15 @@ import {
   type LineupDraft,
   type Spot,
 } from "./lineup-editor";
+import { PlayerComparison, PlayerInfo } from "./PlayerCompare";
 
 const DRAG_TYPE = "application/x-kagz-spot";
 
 /**
- * İlk 11 ve yedek düzenleyici. Telefonda dokun-seç: iki yere sırayla dokununca oyuncular yer
- * değiştirir. Masaüstünde aynı işlem sürükle-bırakla da yapılır.
+ * İlk 11 ve yedek düzenleyici. Oyuncuya dokununca özellikleri görünür; ikinci bir oyuncuya
+ * dokununca ikisi karşılaştırılır ve "Yer değiştir" ile yer değiştirirler (Halit isteği,
+ * 2026-12-03). Boş yere dokununca seçilen oyuncu doğrudan oraya geçer. Masaüstünde sürükle-bırak
+ * doğrudan yer değiştirir.
  */
 export function LineupEditor({
   draft,
@@ -40,17 +43,47 @@ export function LineupEditor({
   onChange: (next: LineupDraft) => void;
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
+  const [compare, setCompare] = useState<Spot | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const byId = new Map(players.map((p) => [p.id, p]));
   const layout = FORMATION_LAYOUTS[draft.formation];
   const inLineup = new Set([...draft.slots, ...draft.bench]);
   const reserves = players.filter((p) => !inLineup.has(p.id));
 
+  const playerAt = (spot: Spot) => {
+    const id =
+      spot.kind === "slot"
+        ? draft.slots[spot.index]
+        : spot.kind === "bench"
+          ? draft.bench[spot.index]
+          : spot.playerId;
+    return id ? byId.get(id) : undefined;
+  };
+  const clear = () => {
+    setSelected(null);
+    setCompare(null);
+  };
+
   const pick = (spot: Spot) => {
     if (!selected) return setSelected(spot);
-    if (sameSpot(selected, spot)) return setSelected(null);
+    if (sameSpot(selected, spot)) return clear();
+    if (compare && sameSpot(compare, spot)) return setCompare(null);
+    // İki oyuncu: önce karşılaştır; boş yer: doğrudan taşı.
+    if (playerAt(selected) && playerAt(spot)) return setCompare(spot);
     onChange(swap(draft, selected, spot));
-    setSelected(null);
+    clear();
   };
+  const swapCompared = () => {
+    if (!selected || !compare) return;
+    onChange(swap(draft, selected, compare));
+    clear();
+  };
+
+  const first = selected ? playerAt(selected) : undefined;
+  const second = compare ? playerAt(compare) : undefined;
+  useEffect(() => {
+    if (compare) panelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [compare]);
 
   const dnd = (spot: Spot) => ({
     draggable: true,
@@ -65,29 +98,22 @@ export function LineupEditor({
       e.preventDefault();
       const from = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Spot;
       onChange(swap(draft, from, spot));
-      setSelected(null);
+      clear();
     },
   });
 
-  const isSel = (spot: Spot) => !!selected && sameSpot(selected, spot);
-  const selectedName = (() => {
-    if (!selected) return null;
-    const id =
-      selected.kind === "slot"
-        ? draft.slots[selected.index]
-        : selected.kind === "bench"
-          ? draft.bench[selected.index]
-          : selected.playerId;
-    const p = id ? byId.get(id) : undefined;
-    return p ? `${p.firstName} ${p.lastName}` : "Boş yer";
-  })();
+  const isSel = (spot: Spot) =>
+    (!!selected && sameSpot(selected, spot)) || (!!compare && sameSpot(compare, spot));
+  const selectedName = first ? `${first.firstName} ${first.lastName}` : "Boş yer";
 
   return (
     <div className="flex flex-col gap-4">
       <p className="min-h-5 text-sm text-muted" aria-live="polite">
-        {selected
-          ? `Seçildi: ${selectedName}. Yer değiştireceği oyuncuya ya da boş yere dokun.`
-          : "Yer değiştirmek için iki oyuncuya sırayla dokun."}
+        {compare
+          ? "Karşılaştırılıyor. Yer değiştirmek için aşağıdaki düğmeye bas."
+          : selected
+            ? `Seçildi: ${selectedName}. Karşılaştırmak için başka bir oyuncuya, taşımak için boş yere dokun.`
+            : "Özelliklerini görmek için oyuncuya dokun; ikinci oyuncuya dokununca karşılaştırılır."}
       </p>
 
       {/* Saha: alt taraf kendi kalemiz, hücum yukarı. */}
@@ -143,6 +169,21 @@ export function LineupEditor({
         })}
       </div>
 
+      <div ref={panelRef} className="scroll-mb-20">
+        {first && second ? (
+          <PlayerComparison
+            a={first}
+            b={second}
+            statusA={status?.[first.id]}
+            statusB={status?.[second.id]}
+            onSwap={swapCompared}
+            onClose={clear}
+          />
+        ) : (
+          first && <PlayerInfo player={first} status={status?.[first.id]} onClose={clear} />
+        )}
+      </div>
+
       <section aria-label="Yedekler">
         <h2 className="mb-2 text-sm font-semibold">
           Yedekler{" "}
@@ -183,12 +224,12 @@ export function LineupEditor({
           <h2 className="text-sm font-semibold">
             Kadro dışı <span className="font-normal text-muted">{reserves.length} oyuncu</span>
           </h2>
-          {selected?.kind === "bench" && (
+          {selected?.kind === "bench" && !compare && (
             <button
               type="button"
               onClick={() => {
                 onChange(removeFromBench(draft, selected.index));
-                setSelected(null);
+                clear();
               }}
               className="min-h-11 rounded-md border border-border px-3 text-sm hover:bg-surface-2"
             >
