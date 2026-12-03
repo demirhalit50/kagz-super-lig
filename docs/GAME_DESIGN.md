@@ -336,7 +336,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 - **Formasyon:** 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2 vb.
 - **Roller:** Her mevki için 2–3 rol, ör. kanatta "klasik kanat" (çizgiye iner, orta yapar) ya da "ters ayaklı kanat" (içe kat eder, şut çeker).
 - **Takım talimatları:** Oyun anlayışı (defansif–hücumcu), pres yoğunluğu, savunma hattı yüksekliği, tempo, oyun genişliği, pas stili (kısa–uzun).
-- **Senaryo taktikleri:** Kullanıcı önceden "geride kalırsak" ve "öne geçersek" senaryoları için yedek taktik ve oyuncu değişiklikleri kaydeder. İlk sürümde canlı müdahale yok.
+- **Senaryo taktikleri:** Kullanıcı önceden "geride kalırsak" ve "öne geçersek" senaryoları için yedek taktik ve oyuncu değişiklikleri kaydeder. Maç sırasında da taktik değiştirilebilir (bkz. Maç ekranı › Canlı taktik değişikliği).
 
 **Taktiklerin birbirini kesmesi:**
 
@@ -509,6 +509,17 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Telefonda yatay:** Maç ekranı telefonda yatay gösterilir. Destekleyen telefonlarda tam ekran ve yatay kilit açılır; desteklemeyenlerde (ör. iPhone) telefon dik tutulsa bile ekran yan çevrilmiş olarak çizilir.
 - **Bot takımlar (Hamıbıra kararı, 2026-12-01):** Rakip bot ise onaylayacak menajer olmadığından 2x isteği hemen kabul edilir (`settings` › `live.botAcceptsSpeed`). İki tarafı da bot olan maç da 1x hızda canlı yayınlanır; sonucu diğer maçlar gibi yayın bitince açıklanır.
 - Maç bittikten sonra tekrar izlemede herkes kendi hızını serbestçe seçer ve "Sonuca atla" kullanılabilir.
+
+**Canlı taktik değişikliği (Halit kararı, 2026-12-03):**
+
+- **Ne değişir:** Maç yayındayken iki menajer maç ekranındaki "Taktik" panelinden oyuncu değişikliği (maç başına 5 hak; sakatlık ve yorgunluk için yapılan otomatik değişiklikler dahil), formasyon, takım talimatları, roller ve oyuncu talimatlarını değiştirebilir. Bir değişiklikte bunların hepsi birlikte gönderilebilir. Seyirci ve bot takım değişiklik yapamaz.
+- **Hak:** Maç başına 3 değişiklik penceresi (`settings` › `live.tacticWindows`). Devre arası pencere saymaz: devreye girme anı devre arasına düşen değişiklik (ilk yarının son yaklaşık 1,5 dakikasında kaydedilen) hak harcamaz. Devre arasında da yalnızca bir değişiklik yapılır.
+- **Ne zaman devreye girer:** Değişiklik kaydedildiği andan yaklaşık 1,5 maç dakikası sonra, bir dakikanın başında devreye girer (1x'te yaklaşık 30 saniye; `settings` › `live.tacticLeadSeconds`, varsayılan 90 maç saniyesi). Ekranda "X. dakikada devreye girer" yazar. Devreye girme anı maç sonunu geçecekse değişiklik yapılamaz. Bekleyen bir değişiklik devreye girmeden yenisi gönderilemez.
+- **Formasyon:** Yeni formasyona alışık olmayan takım, maç öncesinde olduğu gibi taktik uyumu kaybı yaşar (bkz. Taktik uyumu).
+- **Senaryolar kapanır:** Canlı değişiklik devreye girince o takımın senaryo taktikleri o maç için kapanır; takım menajerin son taktiğiyle oynar. Sakatlık ve yorgunluk için otomatik oyuncu değişikliği sürer.
+- **Oyuncu talimatı:** Canlı değişiklikle o an sahadaki her oyuncuya (kaleci hariç) yeni talimat verilebilir; oyuna giren oyuncu da talimat alabilir.
+- **Rakip ne görür:** Bildirim gitmez. Rakip yalnızca sahada görüneni görür: oyuncu değişikliği olayı ve oyuncuların yeni yerleri. Talimatlar ve roller gizli kalır.
+- **Nasıl çalışır (adalet):** Maç önceden simüle edilmiştir. Değişiklik gelince sunucu maçı aynı seed ve o ana kadarki bütün değişikliklerle baştan yeniden oynatır. Değişikliğin devreye girdiği dakikadan önceki her şey birebir aynı kalır (motor deterministik); yayında daha önce gösterilen hiçbir an değişmez. Değişiklikler maçın doğrulama paketine eklenir; maç bitince herkes maçı yeniden oynatıp kontrol edebilir.
 
 **Yapay zeka spiker:** Trol karakterli bir spiker (ör. "Spiker Rıza") maç anlatımı, gazete manşetleri, transfer dedikoduları ve röportajlar üretir. Motorun olay listesi bir dil modeli API'sine gönderilir. Rutin metinler ucuz modelle, öne çıkan içerikler kaliteli modelle yazılır. Sağlayıcı kodda tek bir arayüzün arkasında durur.
 

@@ -1,0 +1,93 @@
+import type { LiveTacticOrder } from "@kagz/shared";
+import { makeSubstitution } from "./actions";
+import { emit, type MatchContext } from "./context";
+import { MODEL } from "./model";
+import type { PersonalStyle } from "./play-style";
+import { applyShape, liveShape, resolveMarking, retune, setInstructions } from "./team";
+
+/**
+ * Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği).
+ *
+ * Emirler dakika sınırında, sırayla uygulanır: maç saati `minute × 60`'a varınca (devre arası
+ * dahil). Emrin uygulanması rastgele sayı çekmez; böylece emrin dakikasından önceki her şey emirsiz
+ * maçla birebir aynıdır. Geçersiz parçalar (sahada olmayan oyuncu, kullanılmış yedek, biten hak,
+ * bozuk diziliş) sessizce yok sayılır: sunucu emri gönderilirken zaten denetler; motor yalnızca
+ * deterministik kalır.
+ */
+export class LiveOrderQueue {
+  private readonly orders: readonly LiveTacticOrder[];
+  private next = 0;
+
+  constructor(orders: readonly LiveTacticOrder[]) {
+    // Dakikaya göre kararlı sıralama: aynı dakikada verilme sırası korunur.
+    this.orders = orders
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => a.o.minute - b.o.minute || a.i - b.i)
+      .map((x) => x.o);
+  }
+
+  /** Dakikası gelmiş (`minute ≤ c.minute`) bütün emirleri uygular. */
+  apply(c: MatchContext): void {
+    while (this.next < this.orders.length && this.orders[this.next]!.minute <= c.minute) {
+      applyOrder(c, this.orders[this.next++]!);
+    }
+  }
+}
+
+function applyOrder(c: MatchContext, order: LiveTacticOrder): void {
+  const team = c.teams[order.side];
+  const { change } = order;
+  // Senaryolar kapanır; o an geçerli olan (senaryonunki dahil) taktik yeni taktiğin temelidir.
+  team.live = true;
+  team.scenario = "base";
+
+  const onPitch = (k: number) => team.sentOffAt[k] === Infinity;
+  for (const sub of change.substitutions ?? []) {
+    if (team.subsUsed >= MODEL.substitutions.max) break;
+    const slot = team.players.findIndex((p, k) => p.id === sub.outPlayerId && onPitch(k));
+    const b = team.bench.findIndex((p, k) => p.id === sub.inPlayerId && !team.benchUsed[k]);
+    if (slot >= 0 && b >= 0) makeSubstitution(c, team, slot, b);
+  }
+
+  let reshaped = false;
+  if (change.shape) {
+    const shape = liveShape(team, change.shape.formation, change.shape.lineup, order.unfamiliarity);
+    if (shape) {
+      applyShape(team, shape);
+      c.shapeChanges.push({ t: c.t, side: team.side, shape });
+      reshaped = true;
+    }
+  }
+
+  if (change.playerInstructions) {
+    let free = false;
+    const personal: (PersonalStyle | undefined)[] = team.players.map((p, k) => {
+      if (k === 0 || !onPitch(k)) return undefined;
+      const found = change.playerInstructions!.find((x) => x.playerId === p.id);
+      if (!found) return undefined;
+      const { playerId: _id, ...rest } = found;
+      // Takımda en fazla bir serbest dolaşan oyuncu: fazlası yok sayılır.
+      if (rest.freeRole) {
+        if (free) delete rest.freeRole;
+        free = true;
+      }
+      return Object.keys(rest).length > 0 ? rest : undefined;
+    });
+    team.personal = personal;
+    team.personalOwners = [...team.players];
+    c.personalChanges.push({ t: c.t, side: team.side, personal });
+  }
+
+  if (change.instructions) {
+    // Talimatlar değişince roller, kondisyon kaybı ve yerleşim de yeniden hesaplanır.
+    setInstructions(team, change.instructions);
+    c.insChanges.push({ t: c.t, side: team.side, ins: change.instructions });
+  } else {
+    retune(team);
+  }
+  if (reshaped) {
+    resolveMarking(c.teams.home, c.teams.away);
+    // Yalnızca sahada görünen değişiklik olay olarak yazılır; talimatlar rakipten gizli kalır.
+    emit(c, "tacticChange", team.side, null);
+  }
+}

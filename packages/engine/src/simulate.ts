@@ -1,6 +1,21 @@
-import type { BenchEntry, LineupEntry, MatchEvent, PositionFrame, Side } from "@kagz/shared";
+import type {
+  BenchEntry,
+  LineupEntry,
+  LiveTacticOrder,
+  MatchEvent,
+  PositionFrame,
+  Side,
+} from "@kagz/shared";
 import { kickoff, manageSubstitutions, step, updateScenarios } from "./actions";
-import { createContext, emit, keyframe, recordCondition, tickMinutes } from "./context";
+import {
+  createContext,
+  emit,
+  keyframe,
+  recordBoxWeights,
+  recordCondition,
+  tickMinutes,
+} from "./context";
+import { LiveOrderQueue } from "./live-orders";
 import { penaltyShootout } from "./shootout";
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
@@ -35,12 +50,16 @@ export { PITCH_L, PITCH_W } from "./positions";
  * - Tüm rastgelelik seed'li `rng` (olaylar) ve `vis` / `seedHash` (görsel) üzerinden gelir.
  * - Oyunculara yuva indeksiyle erişilir; id/isim yalnızca çıktıya yazılır (adalet).
  * - Sonucu etkileyen hesaplarda yalnızca dört işlem kullanılır (platformlar arası birebir aynı).
+ *
+ * `orders`: canlı taktik değişiklikleri (`live-orders.ts`). Emrin dakikasından önceki her şey
+ * emirsiz maçla birebir aynıdır.
  */
 export function simulateMatch(
   homeInput: EngineTeam,
   awayInput: EngineTeam,
   seed: string,
   configOverrides: Partial<EngineConfig> = {},
+  orders: readonly LiveTacticOrder[] = [],
 ): MatchResult {
   const cfg: EngineConfig = { ...DEFAULT_ENGINE_CONFIG, ...configOverrides };
   const teams: Record<Side, TeamState> = {
@@ -52,23 +71,30 @@ export function simulateMatch(
   resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
   const half = c.end / 2;
+  const live = new LiveOrderQueue(orders);
 
   const play = () => {
     const before = c.minute;
     tickMinutes(c, refreshTeam);
     if (c.minute !== before) {
-      // Dakikaya bağlı senaryolar (son 15 dakika, erken golün süresi) ve oyuncu değişikliği.
+      // Canlı taktik emirleri, dakikaya bağlı senaryolar (son 15 dakika, erken golün süresi) ve
+      // oyuncu değişikliği.
+      live.apply(c);
       updateScenarios(c);
       if (cfg.substitutions) manageSubstitutions(c);
     }
     step(c);
+    recordBoxWeights(c);
   };
 
   recordCondition(c);
+  recordBoxWeights(c);
   kickoff(c, "home");
   while (c.t < half) play();
   tickMinutes(c, refreshTeam);
+  live.apply(c);
   updateScenarios(c);
+  recordBoxWeights(c);
   emit(c, "halfTime", null, null, { at: half });
   c.limit = c.end;
   kickoff(c, "away");
@@ -101,6 +127,8 @@ export function simulateMatch(
       insChanges: c.insChanges,
       subs: c.subs,
       shapeChanges: c.shapeChanges,
+      personalChanges: c.personalChanges,
+      boxWeights: c.boxWeights,
       condition: c.condition,
       seedHash: cyrb128(seed)[0],
       end: c.end,

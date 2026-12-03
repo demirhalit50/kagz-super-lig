@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AttributesSchema } from "./attributes";
 import { IdSchema } from "./common";
+import { LiveTacticOrderSchema } from "./live-tactic";
 import { MatchStatsSchema, ScoreSchema } from "./match";
 import { PositionSchema } from "./player";
 import { TacticSchema } from "./tactic";
@@ -123,6 +124,11 @@ export const MatchVerificationSchema = z
     /** Maçın oynandığı motor sürümü: yeniden oynatma aynı sürümle yapılmalı. */
     engineVersion: z.string().nullable(),
     input: MatchInputSchema,
+    /**
+     * Canlı taktik değişiklikleri (GAME_DESIGN › Canlı taktik değişikliği): maç bu emirlerle
+     * oynandı. Girdi özetine girmez (kilitten sonra verildi). Yoksa ya da boşsa emir yok.
+     */
+    liveOrders: z.array(LiveTacticOrderSchema).optional(),
     /** Karşılaştırılacak sonuç. */
     score: ScoreSchema,
     stats: MatchStatsSchema,

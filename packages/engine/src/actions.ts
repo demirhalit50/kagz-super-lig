@@ -1001,6 +1001,8 @@ const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
  */
 export function updateScenarios(c: MatchContext): void {
   for (const team of [c.teams.home, c.teams.away]) {
+    // Canlı taktik değişikliğinden sonra senaryolar kapalı (GAME_DESIGN › Canlı taktik değişikliği).
+    if (team.live) continue;
     const diff = c.score[team.side] - c.score[other(team.side)];
     const scenario = activeScenario(team, diff, c.t);
     if (scenario === team.scenario) continue;
@@ -1027,7 +1029,7 @@ export function updateScenarios(c: MatchContext): void {
   }
 }
 
-function makeSubstitution(
+export function makeSubstitution(
   c: MatchContext,
   team: TeamState,
   slot: number,
@@ -1055,7 +1057,7 @@ export function manageSubstitutions(c: MatchContext): void {
       const b = bestBenchFor(team, slot);
       if (b >= 0) makeSubstitution(c, team, slot, b);
     }
-    if (team.scenario !== "base") {
+    if (team.scenario !== "base" && !team.live) {
       (team.plans?.[team.scenario] ?? []).forEach((plan, i) => {
         const key = `${team.scenario}:${i}`;
         if (team.plansDone.has(key) || c.minute < (plan.minute ?? S.scenarioMinute)) return;

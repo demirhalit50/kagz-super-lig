@@ -33,13 +33,16 @@ function sameJson(a: unknown, b: unknown): boolean {
  * burada yapılmaz: motor Node modülü kullanmaz; bkz. `cli/verify.ts`.
  */
 export function replayVerification(
-  v: Pick<MatchVerification, "seed" | "input" | "score" | "stats" | "engineVersion">,
+  v: Pick<MatchVerification, "seed" | "input" | "score" | "stats" | "engineVersion" | "liveOrders">,
 ): ReplayCheck {
-  // Konum örnekleri sonucu etkilemez; hız için kapalı.
-  const result = simulateMatch(v.input.home, v.input.away, v.seed, {
-    ...v.input.config,
-    recordFrames: false,
-  });
+  // Konum örnekleri sonucu etkilemez; hız için kapalı. Canlı taktik emirleri maçın parçasıdır.
+  const result = simulateMatch(
+    v.input.home,
+    v.input.away,
+    v.seed,
+    { ...v.input.config, recordFrames: false },
+    v.liveOrders ?? [],
+  );
   const differences: string[] = [];
   if (!sameJson(result.score, v.score)) {
     differences.push(
