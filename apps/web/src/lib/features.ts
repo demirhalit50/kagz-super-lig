@@ -137,6 +137,14 @@ export const FEATURES = {
   },
   /** Admin duyuruları. */
   announcements: { label: "Duyurular", ready: false, endpoints: ["adminCreateAnnouncement"] },
+  /** Admin maç iptali: oynanmamış ya da hükmen (Halit kararı, 2026-12-03). */
+  fixtureCancel: { label: "Maç iptali", ready: false, endpoints: ["adminCancelFixture"] },
+  /** Ligi iptal et ve ligi yeniden başlat. */
+  seasonControls: {
+    label: "Lig iptali ve yeniden başlatma",
+    ready: false,
+    endpoints: ["adminCancelSeason", "adminRestartSeason"],
+  },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;

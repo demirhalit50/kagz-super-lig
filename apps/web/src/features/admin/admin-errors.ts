@@ -19,6 +19,9 @@ const MESSAGES: Record<string, string> = {
   club_reserved:
     "Bu kulüp için bekleyen bir davet var. Bağlantı kullanılınca ya da süresi dolunca dene.",
   season_started: "Sezon başladı: takım silme ve geri alma yalnızca sezon başlamadan yapılır.",
+  fixture_not_cancellable: "Yalnızca oynanmamış maç iptal edilir; oynanmış maçı yeniden oynat.",
+  season_mismatch: "Sezon değişmiş. Sayfayı yenileyip tekrar dene.",
+  match_live: "Şu an canlı bir maç var. Maç bitince tekrar dene.",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
   provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };

@@ -184,8 +184,13 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
           <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
             CANLI
           </span>
+        ) : fixture.status === "cancelled" ? (
+          <span className="text-[10px] font-bold text-muted">İPTAL</span>
         ) : fixture.score ? (
-          `${fixture.score.home} – ${fixture.score.away}`
+          <>
+            {`${fixture.score.home} – ${fixture.score.away}`}
+            {fixture.forfeit && <span className="text-[10px] font-bold text-muted">HÜKMEN</span>}
+          </>
         ) : (
           <span className="text-xs font-normal text-muted">
             {formatKickoff(fixture.scheduledAt).split(" ").slice(-1)}

@@ -344,7 +344,7 @@ function selectionStatus(
   fixtures: Fixture[],
 ): CouponSelection["status"] {
   const f = fixtures.find((x) => x.id === s.fixtureId);
-  if (!f || f.status === "postponed") return "void";
+  if (!f || f.status === "postponed" || f.status === "cancelled") return "void";
   if (f.status !== "played") return "pending";
   const r = quickResult(f);
   return selectionWins(s.market, s.pick, matchOutcome(r.events, r.stats, r.playerOfTheMatchId))

@@ -49,6 +49,64 @@ export const ReplayFixtureBodySchema = z
   .strict();
 
 /**
+ * Maç iptali (GAME_DESIGN › Maç iptali, Halit kararı 2026-12-03). Yalnızca oynanmamış maç
+ * (`scheduled` / `locked` / `postponed`); aksi 409 `fixture_not_cancellable`.
+ * - `void`: maç oynanmamış sayılır; fikstür `cancelled` olur, kimse puan almaz.
+ * - `forfeit`: `winner` taraf hükmen 3-0 kazanır; fikstür `played`, skor 3-0, `forfeit: true`.
+ *   Motor çalışmaz; oyuncu istatistiği, gelişim ve maç geliri yazılmaz.
+ * İki durumda da maçın açık iddiaları iade edilir (`void`). Gerekçe zorunlu, işlem kaydına düşer.
+ */
+export const FIXTURE_CANCEL_MODES = ["void", "forfeit"] as const;
+export const FixtureCancelModeSchema = z.enum(FIXTURE_CANCEL_MODES);
+export type FixtureCancelMode = z.infer<typeof FixtureCancelModeSchema>;
+export const FORFEIT_SCORE = 3;
+
+export const CancelFixtureBodySchema = z
+  .object({
+    mode: FixtureCancelModeSchema,
+    /** Yalnızca `forfeit`te ve orada zorunlu. */
+    winner: z.enum(["home", "away"]).optional(),
+    reason: ReasonSchema,
+  })
+  .strict()
+  .refine((b) => (b.mode === "forfeit") === (b.winner !== undefined), {
+    message: "Hükmen iptalde kazanan seçilir; oynanmamış iptalde seçilmez",
+    path: ["winner"],
+  });
+export type CancelFixtureBody = z.infer<typeof CancelFixtureBodySchema>;
+
+/**
+ * Ligi iptal et (GAME_DESIGN › Ligi iptal et): kalan bütün maçlar `cancelled` olur, sezon
+ * şampiyonsuz kapanır (düşme, ödül, sezon sonu ödemesi yok). `season` güncel sezon olmalı (eski
+ * ekrandan yanlışlıkla gönderilmesin); değilse 409 `season_mismatch`. Canlı maç varken 409
+ * `match_live`.
+ */
+export const CancelSeasonBodySchema = z
+  .object({ season: z.number().int().min(1), reason: ReasonSchema })
+  .strict();
+export const CancelSeasonResponseSchema = z
+  .object({ season: z.number().int().min(1), cancelledCount: z.number().int().min(0) })
+  .strict();
+export type CancelSeasonResponse = z.infer<typeof CancelSeasonResponseSchema>;
+
+/**
+ * Ligi yeniden başlat (GAME_DESIGN › Ligi yeniden başlat): bu sezonun bütün sonuçları ve puan
+ * tablosu silinir, aynı sezon numarasıyla `startsOn`dan yeni fikstür çekilir. Kadrolar, bütçeler
+ * ve gelişim olduğu gibi kalır; sırada bekleyen kulüpler yeni fikstüre girer. `divisions` yeni
+ * sezon başlatmadaki gibi. 409 `season_mismatch`, 409 `match_live`, 400 `invalid_divisions`.
+ * Yanıt `StartSeasonResponseSchema`.
+ */
+export const RestartSeasonBodySchema = z
+  .object({
+    season: z.number().int().min(1),
+    startsOn: DateOnlySchema,
+    reason: ReasonSchema,
+    divisions: DivisionMapSchema.optional(),
+  })
+  .strict();
+export type RestartSeasonBody = z.infer<typeof RestartSeasonBodySchema>;
+
+/**
  * Süper admin düzeltmesi (Halit isteği): hata durumunda oyuncunun **açık** verisi düzeltilir.
  * Gizli değerler (PO, GK, yaşlanma profili) bu uçla değişmez: işlem kaydı herkese açıktır ve
  * önceki/sonraki değerler orada görünür. `currentAbility` ve `potentialRange` sunucuda yeniden

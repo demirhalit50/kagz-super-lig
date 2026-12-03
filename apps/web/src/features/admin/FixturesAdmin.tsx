@@ -1,9 +1,23 @@
-import { ADMIN_REASON_MAX, ADMIN_REASON_MIN, type Club, type Fixture } from "@kagz/shared";
+import {
+  ADMIN_REASON_MAX,
+  ADMIN_REASON_MIN,
+  FORFEIT_SCORE,
+  type Club,
+  type Fixture,
+  type FixtureCancelMode,
+} from "@kagz/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useClubs, useFixtures, usePostponeFixture, useReplayFixture } from "@/hooks/queries";
+import {
+  useCancelFixture,
+  useClubs,
+  useFixtures,
+  usePostponeFixture,
+  useReplayFixture,
+} from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ActionSheet, fieldClass } from "./ActionSheet";
@@ -16,11 +30,18 @@ const STATUS_LABEL: Record<Fixture["status"], string> = {
   live: "Canlı",
   played: "Oynandı",
   postponed: "Ertelendi",
+  cancelled: "İptal edildi",
 };
 
-type Action = { kind: "postpone" | "replay"; fixture: Fixture };
+type Action = { kind: "reschedule" | "replay" | "cancel"; fixture: Fixture };
 
-/** Maç yönetimi: haftaya göre fikstür; oynanmamış maçı ertele, oynanmışı yeniden oynat. */
+const notPlayed = (f: Fixture) =>
+  f.status === "scheduled" || f.status === "locked" || f.status === "postponed";
+
+/**
+ * Maç yönetimi: haftaya göre fikstür; oynanmamış maçın saatini değiştir (ertele ya da öne al) ya da
+ * iptal et, oynanmışı yeniden oynat.
+ */
 export function FixturesAdmin() {
   const fixtures = useFixtures();
   const clubs = useClubs();
@@ -31,7 +52,7 @@ export function FixturesAdmin() {
   const [action, setAction] = useState<Action | null>(null);
 
   useEffect(() => {
-    if (round === null && all.length) setRound(all.find((f) => f.status !== "played")?.round ?? 1);
+    if (round === null && all.length) setRound(all.find(notPlayed)?.round ?? 1);
   }, [all, round]);
 
   return (
@@ -62,8 +83,12 @@ export function FixturesAdmin() {
             ))}
         </ul>
       </CardContent>
-      {action && (
-        <FixtureActionSheet action={action} clubs={byId} onClose={() => setAction(null)} />
+      {action?.kind === "cancel" ? (
+        <CancelFixtureSheet fixture={action.fixture} clubs={byId} onClose={() => setAction(null)} />
+      ) : (
+        action && (
+          <FixtureActionSheet action={action} clubs={byId} onClose={() => setAction(null)} />
+        )
       )}
     </Card>
   );
@@ -80,7 +105,7 @@ function FixtureAdminRow({
   clubs: Map<string, Club>;
   onAction: (a: Action) => void;
 }) {
-  const canPostpone = f.status === "scheduled" || f.status === "locked";
+  const open = notPlayed(f);
   return (
     <li className="rounded-lg border border-border p-3 text-sm">
       <div className="flex items-start justify-between gap-2">
@@ -94,22 +119,55 @@ function FixtureAdminRow({
           </span>
         </span>
         <Badge variant="outline" className="shrink-0">
-          {STATUS_LABEL[f.status]}
+          {f.forfeit ? "Hükmen" : STATUS_LABEL[f.status]}
         </Badge>
       </div>
-      <div className="mt-2 flex gap-2">
-        {canPostpone && (
-          <Button variant="outline" onClick={() => onAction({ kind: "postpone", fixture: f })}>
-            Ertele
+      <div className="mt-2 flex flex-wrap gap-2">
+        {open && (
+          <Button variant="outline" onClick={() => onAction({ kind: "reschedule", fixture: f })}>
+            Saati değiştir
           </Button>
         )}
-        {f.status === "played" && (
+        {open && isFeatureReady("fixtureCancel") && (
+          <Button variant="outline" onClick={() => onAction({ kind: "cancel", fixture: f })}>
+            İptal et
+          </Button>
+        )}
+        {f.status === "played" && !f.forfeit && (
           <Button variant="outline" onClick={() => onAction({ kind: "replay", fixture: f })}>
             Yeniden oynat
           </Button>
         )}
       </div>
     </li>
+  );
+}
+
+function ReasonField({
+  value,
+  onChange,
+  required,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  required: boolean;
+  placeholder: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      Gerekçe {required ? "(zorunlu)" : "(isteğe bağlı)"}
+      <textarea
+        className={cn(fieldClass, "min-h-20")}
+        value={value}
+        maxLength={ADMIN_REASON_MAX}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+      />
+      <span className="text-xs text-muted">
+        En az {ADMIN_REASON_MIN} karakter; herkese açık kayda yazılır.
+      </span>
+    </label>
   );
 }
 
@@ -132,6 +190,8 @@ function FixtureActionSheet({
   const scheduledAt = fromLocalInput(when);
   const reasonOk = reason.trim().length >= ADMIN_REASON_MIN;
   const canSubmit = scheduledAt !== null && (reasonOk || (!replay && reason.trim() === ""));
+  const earlier =
+    !replay && scheduledAt !== null && Date.parse(scheduledAt) < Date.parse(f.scheduledAt);
 
   const submit = () => {
     if (!scheduledAt) return;
@@ -146,8 +206,8 @@ function FixtureActionSheet({
 
   return (
     <ActionSheet
-      title={replay ? "Maçı yeniden oynat" : "Maçı ertele"}
-      submitLabel={replay ? "Yeniden oynat" : "Ertele"}
+      title={replay ? "Maçı yeniden oynat" : "Maçın saatini değiştir"}
+      submitLabel={replay ? "Yeniden oynat" : earlier ? "Öne al" : "Kaydet"}
       submitting={mutation.isPending}
       canSubmit={canSubmit}
       error={adminErrorMessage(mutation.error)}
@@ -173,19 +233,144 @@ function FixtureActionSheet({
           onChange={(e) => setWhen(e.target.value)}
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Gerekçe {replay ? "(zorunlu)" : "(isteğe bağlı)"}
-        <textarea
-          className={cn(fieldClass, "min-h-20")}
-          value={reason}
-          maxLength={ADMIN_REASON_MAX}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder={replay ? "Ör. motor hatası nedeniyle" : "Ör. sunucu bakımı"}
-        />
-        <span className="text-xs text-muted">
-          En az {ADMIN_REASON_MIN} karakter; herkese açık kayda yazılır.
-        </span>
-      </label>
+      {!replay && (
+        <p className="text-xs text-muted">
+          Şu an: {formatKickoff(f.scheduledAt)}. Daha geç bir saat ertelemek, daha erken bir saat
+          öne almaktır.
+        </p>
+      )}
+      {earlier && (
+        <p role="note" className="rounded-md bg-warning/10 p-2 text-sm">
+          Maç <strong>öne alınıyor</strong>. Taktik kilidi de öne kayar; menajerler taktiğini daha
+          erken kaydetmeli. Duyurmayı unutma.
+        </p>
+      )}
+      <ReasonField
+        value={reason}
+        onChange={setReason}
+        required={replay}
+        placeholder={replay ? "Ör. motor hatası nedeniyle" : "Ör. sunucu bakımı"}
+      />
     </ActionSheet>
+  );
+}
+
+const MODE_LABEL: Record<FixtureCancelMode, string> = {
+  void: "Oynanmamış say",
+  forfeit: "Hükmen",
+};
+
+function CancelFixtureSheet({
+  fixture: f,
+  clubs,
+  onClose,
+}: {
+  fixture: Fixture;
+  clubs: Map<string, Club>;
+  onClose: () => void;
+}) {
+  const cancel = useCancelFixture();
+  const [mode, setMode] = useState<FixtureCancelMode>("void");
+  const [winner, setWinner] = useState<"home" | "away" | null>(null);
+  const [reason, setReason] = useState("");
+  const home = name(clubs, f.homeClubId);
+  const away = name(clubs, f.awayClubId);
+  const canSubmit =
+    reason.trim().length >= ADMIN_REASON_MIN && (mode === "void" || winner !== null);
+
+  const submit = () =>
+    cancel.mutate(
+      {
+        fixtureId: f.id,
+        mode,
+        reason: reason.trim(),
+        ...(mode === "forfeit" && winner ? { winner } : {}),
+      },
+      { onSuccess: onClose },
+    );
+
+  return (
+    <ActionSheet
+      title="Maçı iptal et"
+      submitLabel="İptal et"
+      submitting={cancel.isPending}
+      canSubmit={canSubmit}
+      error={adminErrorMessage(cancel.error)}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <p className="text-sm font-semibold">
+        {home} – {away}
+      </p>
+      <Choice
+        label="Nasıl iptal edilsin?"
+        options={(["void", "forfeit"] as const).map((m) => ({ value: m, label: MODE_LABEL[m] }))}
+        value={mode}
+        onChange={setMode}
+      />
+      {mode === "void" ? (
+        <p className="text-xs text-muted">
+          Maç hiç oynanmamış sayılır, kimse puan almaz. Fikstürde "İptal" yazar.
+        </p>
+      ) : (
+        <>
+          <Choice
+            label="Hükmen kazanan"
+            options={[
+              { value: "home" as const, label: home },
+              { value: "away" as const, label: away },
+            ]}
+            value={winner}
+            onChange={setWinner}
+          />
+          <p className="text-xs text-muted">
+            Seçilen takım {FORFEIT_SCORE}-0 kazanmış sayılır ve 3 puan alır. Maç oynanmaz; oyuncu
+            istatistiği ve maç geliri yazılmaz.
+          </p>
+        </>
+      )}
+      <p className="text-xs text-muted">Bu maça oynanmış açık iddialar iade edilir.</p>
+      <ReasonField
+        value={reason}
+        onChange={setReason}
+        required
+        placeholder="Ör. takım sahibi ayrıldı"
+      />
+    </ActionSheet>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T | null;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1.5 text-sm">
+      <legend className="mb-1.5 font-medium">{label}</legend>
+      <div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "min-h-11 truncate rounded-md px-2 font-medium",
+              value === o.value ? "bg-background shadow-sm" : "text-muted",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
 }

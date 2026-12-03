@@ -1,33 +1,78 @@
-import type { DivisionMap, Fixture } from "@kagz/shared";
-import { CalendarPlus, Play } from "lucide-react";
-import { useState } from "react";
+import { ADMIN_REASON_MAX, ADMIN_REASON_MIN, type DivisionMap, type Fixture } from "@kagz/shared";
+import { Ban, CalendarPlus, Play, RotateCcw } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useFixtures, useLeagueStructure, useRunMatchday, useStartSeason } from "@/hooks/queries";
+import {
+  useCancelSeason,
+  useFixtures,
+  useLeagueStructure,
+  useRestartSeason,
+  useRunMatchday,
+  useStartSeason,
+} from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { ActionSheet, fieldClass } from "./ActionSheet";
 import { adminErrorMessage } from "./admin-errors";
 import { todayIstanbul } from "./admin-time";
 import { SeasonDivisions, seasonDivisionsReady } from "./SeasonDivisions";
 
-/** Sezon durumu ve lig işleri: maç gününü elle çalıştırma, yeni sezon başlatma. */
+type Sheet = "season" | "matchday" | "restart" | "cancel";
+
+const isOpen = (f: Fixture) => f.status !== "played" && f.status !== "cancelled";
+
+/**
+ * Sezon durumu ve lig işleri: maç gününü elle çalıştırma, yeni sezon başlatma; sezon sürerken ligi
+ * yeniden başlatma ya da iptal etme (GAME_DESIGN › Ligi yeniden başlat, Ligi iptal et).
+ */
 export function LeagueAdmin() {
   const fixtures = useFixtures();
   const all = fixtures.data ?? [];
   const season = all[0]?.season ?? null;
   const played = all.filter((f) => f.status === "played").length;
-  const next = all.find((f: Fixture) => f.status !== "played");
-  const inProgress = all.length > 0 && played < all.length;
+  const cancelled = all.filter((f) => f.status === "cancelled").length;
+  const next = all.find(isOpen);
+  const inProgress = all.some(isOpen);
 
   const runMatchday = useRunMatchday();
   const startSeason = useStartSeason();
-  const [sheet, setSheet] = useState<"season" | "matchday" | null>(null);
+  const restart = useRestartSeason();
+  const cancel = useCancelSeason();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const [startsOn, setStartsOn] = useState(todayIstanbul());
   const structure = useLeagueStructure();
   const [two, setTwo] = useState<boolean | null>(null);
   const [divisions, setDivisions] = useState<DivisionMap | null>(null);
   // Varsayılan: bu sezonun yapısı (iki lig oynanıyorsa iki lig).
   const twoLeagues = two ?? structure.data?.divisions.length === 2;
+  const controls = isFeatureReady("seasonControls") && season !== null && inProgress;
+  const close = () => setSheet(null);
+
+  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(startsOn);
+  const divisionFields = (
+    <>
+      <label className="flex flex-col gap-1 text-sm">
+        İlk maç günü
+        <input
+          type="date"
+          className={fieldClass}
+          value={startsOn}
+          onChange={(e) => setStartsOn(e.target.value)}
+        />
+      </label>
+      <p className="text-xs text-muted">
+        Çift devreli fikstür bu günden itibaren maç günü saatlerine yerleştirilir.
+      </p>
+      <SeasonDivisions
+        two={twoLeagues}
+        onTwoChange={setTwo}
+        value={divisions}
+        onChange={setDivisions}
+      />
+    </>
+  );
 
   return (
     <Card>
@@ -47,6 +92,7 @@ export function LeagueAdmin() {
             </dd>
           </div>
         </dl>
+        {cancelled > 0 && <p className="text-muted">İptal edilen maç: {cancelled}</p>}
         {next && (
           <p className="text-muted">
             Sıradaki: {next.round}. hafta · {formatKickoff(next.scheduledAt)}
@@ -68,6 +114,24 @@ export function LeagueAdmin() {
         {inProgress && (
           <p className="text-xs text-muted">Yeni sezon, bu sezonun bütün maçları bitince açılır.</p>
         )}
+        {controls && (
+          <section
+            aria-labelledby="league-danger"
+            className="flex flex-col gap-2 rounded-lg border border-danger/40 p-3"
+          >
+            <h3 id="league-danger" className="font-semibold text-danger">
+              Tehlikeli işlemler
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setSheet("restart")}>
+                <RotateCcw /> Ligi yeniden başlat
+              </Button>
+              <Button variant="outline" onClick={() => setSheet("cancel")}>
+                <Ban /> Ligi iptal et
+              </Button>
+            </div>
+          </section>
+        )}
       </CardContent>
 
       {sheet === "matchday" && (
@@ -76,8 +140,8 @@ export function LeagueAdmin() {
           submitLabel="Çalıştır"
           submitting={runMatchday.isPending}
           error={adminErrorMessage(runMatchday.error)}
-          onClose={() => setSheet(null)}
-          onSubmit={() => runMatchday.mutate(undefined, { onSuccess: () => setSheet(null) })}
+          onClose={close}
+          onSubmit={() => runMatchday.mutate(undefined, { onSuccess: close })}
         >
           <p className="text-sm">
             Saati gelmiş ve henüz oynanmamış maçlar şimdi simüle edilir. Normalde bu iş zamanlanmış
@@ -90,43 +154,141 @@ export function LeagueAdmin() {
           title="Yeni sezon başlat"
           submitLabel="Başlat"
           submitting={startSeason.isPending}
-          canSubmit={
-            /^\d{4}-\d{2}-\d{2}$/.test(startsOn) && seasonDivisionsReady(twoLeagues, divisions)
-          }
+          canSubmit={dateOk && seasonDivisionsReady(twoLeagues, divisions)}
           error={adminErrorMessage(startSeason.error)}
-          onClose={() => setSheet(null)}
+          onClose={close}
           onSubmit={() =>
             startSeason.mutate(
               { startsOn, ...(twoLeagues && divisions ? { divisions } : {}) },
-              { onSuccess: () => setSheet(null) },
+              { onSuccess: close },
             )
           }
         >
-          <label className="flex flex-col gap-1 text-sm">
-            İlk maç günü
-            <input
-              type="date"
-              className={fieldClass}
-              value={startsOn}
-              onChange={(e) => setStartsOn(e.target.value)}
-            />
-          </label>
-          <p className="text-xs text-muted">
-            Çift devreli fikstür bu günden itibaren maç günü saatlerine yerleştirilir.
-          </p>
-          <SeasonDivisions
-            two={twoLeagues}
-            onTwoChange={setTwo}
-            value={divisions}
-            onChange={setDivisions}
-          />
+          {divisionFields}
         </ActionSheet>
+      )}
+      {sheet === "restart" && season !== null && (
+        <DangerSheet
+          title="Ligi yeniden başlat"
+          submitLabel="Yeniden başlat"
+          season={season}
+          submitting={restart.isPending}
+          extraOk={dateOk && seasonDivisionsReady(twoLeagues, divisions)}
+          error={adminErrorMessage(restart.error)}
+          onClose={close}
+          onSubmit={(reason) =>
+            restart.mutate(
+              {
+                season,
+                startsOn,
+                reason,
+                ...(twoLeagues && divisions ? { divisions } : {}),
+              },
+              { onSuccess: close },
+            )
+          }
+        >
+          <p className="rounded-md bg-danger/10 p-2 text-sm">
+            {season}. sezonun <strong>bütün sonuçları ve puan tablosu silinir</strong>; sezon yeni
+            fikstürle baştan başlar. Kadrolar, bütçeler, transferler ve oyuncu gelişimi olduğu gibi
+            kalır. Sırada bekleyen yeni kulüpler de yeni fikstüre girer.
+          </p>
+          {divisionFields}
+        </DangerSheet>
+      )}
+      {sheet === "cancel" && season !== null && (
+        <DangerSheet
+          title="Ligi iptal et"
+          submitLabel="Ligi iptal et"
+          season={season}
+          submitting={cancel.isPending}
+          error={adminErrorMessage(cancel.error)}
+          onClose={close}
+          onSubmit={(reason) => cancel.mutate({ season, reason }, { onSuccess: close })}
+        >
+          <p className="rounded-md bg-danger/10 p-2 text-sm">
+            Kalan bütün maçlar iptal edilir ve {season}. sezon <strong>şampiyonsuz</strong> kapanır:
+            küme düşme, ödül töreni ve sezon sonu ödemesi olmaz. Oynanmış maçların sonuçları kayıtta
+            kalır. Sırada bekleyen yeni kulüpler sonraki sezona katılır.
+          </p>
+        </DangerSheet>
       )}
       {startSeason.isSuccess && (
         <p role="status" className="px-4 pb-4 text-sm text-success">
           {startSeason.data.season}. sezon başladı: {startSeason.data.fixtureCount} maç.
         </p>
       )}
+      {restart.isSuccess && (
+        <p role="status" className="px-4 pb-4 text-sm text-success">
+          {restart.data.season}. sezon yeniden başladı: {restart.data.fixtureCount} maç.
+        </p>
+      )}
+      {cancel.isSuccess && (
+        <p role="status" className="px-4 pb-4 text-sm text-success">
+          {cancel.data.season}. sezon iptal edildi: {cancel.data.cancelledCount} maç iptal.
+        </p>
+      )}
     </Card>
+  );
+}
+
+/** Geri dönüşü olmayan lig işlemi: gerekçe ve sezon numarasını elle yazma ister. */
+function DangerSheet({
+  title,
+  submitLabel,
+  season,
+  submitting,
+  extraOk = true,
+  error,
+  onSubmit,
+  onClose,
+  children,
+}: {
+  title: string;
+  submitLabel: string;
+  season: number;
+  submitting: boolean;
+  extraOk?: boolean;
+  error: string | null;
+  onSubmit: (reason: string) => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const ok = extraOk && reason.trim().length >= ADMIN_REASON_MIN && typed.trim() === String(season);
+  return (
+    <ActionSheet
+      title={title}
+      submitLabel={submitLabel}
+      submitting={submitting}
+      canSubmit={ok}
+      error={error}
+      onClose={onClose}
+      onSubmit={() => onSubmit(reason.trim())}
+    >
+      {children}
+      <label className="flex flex-col gap-1 text-sm">
+        Gerekçe (zorunlu)
+        <textarea
+          className={cn(fieldClass, "min-h-20")}
+          value={reason}
+          maxLength={ADMIN_REASON_MAX}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <span className="text-xs text-muted">
+          En az {ADMIN_REASON_MIN} karakter; herkese açık kayda yazılır.
+        </span>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Onaylamak için sezon numarasını yaz: {season}
+        <input
+          inputMode="numeric"
+          className={fieldClass}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+      </label>
+    </ActionSheet>
   );
 }

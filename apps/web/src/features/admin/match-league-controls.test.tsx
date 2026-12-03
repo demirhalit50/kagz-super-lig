@@ -1,0 +1,180 @@
+import { computeStandings } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/lib/api";
+import { fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
+import { AdminPage } from "@/pages/AdminPage";
+import { toLocalInput } from "./admin-time";
+
+const realFetch = globalThis.fetch;
+const server = setupServer(...handlers);
+beforeAll(() => {
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    realFetch(typeof input === "string" ? new URL(input, location.origin) : input, init),
+  );
+  server.listen({ onUnhandledRequest: "error" });
+});
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(() => {
+  resetMockSession();
+  server.close();
+  vi.unstubAllGlobals();
+});
+beforeEach(async () => {
+  resetMockSession();
+  await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+  await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
+});
+
+const lastAudit = async () => (await api.getAuditLog({ query: { limit: 1 } })).entries[0]!;
+const reason = "test gerekçesi";
+const open = () => fixtures.filter((f) => f.status === "scheduled");
+/** Mock'ta hep bir canlı maç var; lig işlemleri canlı maç bitince yapılır. */
+const finishLive = () => {
+  for (const f of fixtures) if (f.status === "live") f.status = "played";
+};
+
+function renderAdmin(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <AdminPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("maç iptali (mock)", () => {
+  it("oynanmamış say: maç İptal olur, kimse puan almaz", async () => {
+    const f = open()[0]!;
+    const res = await api.adminCancelFixture({
+      params: { fixtureId: f.id },
+      body: { mode: "void", reason },
+    });
+    expect(res).toMatchObject({ status: "cancelled", score: null });
+    expect(await lastAudit()).toMatchObject({
+      action: "fixture.cancel",
+      target: f.id,
+      after: { mode: "void", reason },
+    });
+  });
+
+  it("hükmen: kazanan 3-0 alır ve puan tablosuna yazılır", async () => {
+    const f = open()[0]!;
+    const res = await api.adminCancelFixture({
+      params: { fixtureId: f.id },
+      body: { mode: "forfeit", winner: "away", reason },
+    });
+    expect(res).toMatchObject({ status: "played", forfeit: true, score: { home: 0, away: 3 } });
+    const row = computeStandings([f.homeClubId, f.awayClubId], [res]).find(
+      (r) => r.clubId === f.awayClubId,
+    );
+    expect(row).toMatchObject({ points: 3, goalsFor: 3 });
+    const detail = await api.getMatch({ params: { fixtureId: f.id } });
+    expect(detail.events).toEqual([]);
+  });
+
+  it("kazanansız hükmen 400; oynanmış maç 409", async () => {
+    const f = open()[0]!;
+    await expect(
+      api.adminCancelFixture({ params: { fixtureId: f.id }, body: { mode: "forfeit", reason } }),
+    ).rejects.toMatchObject({ status: 400 });
+    const played = fixtures.find((x) => x.status === "played" && !x.forfeit)!;
+    await expect(
+      api.adminCancelFixture({
+        params: { fixtureId: played.id },
+        body: { mode: "void", reason },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "fixture_not_cancellable" });
+  });
+
+  it("ekranda saati değiştir: daha erken saat öne alma uyarısı gösterir", async () => {
+    renderAdmin("/admin?tab=matches");
+    const f = open()[0]!;
+    await screen.findByRole("option", { name: `${f.round}. hafta` });
+    fireEvent.change(screen.getByLabelText("Hafta"), { target: { value: String(f.round) } });
+    const [btn] = await screen.findAllByRole("button", { name: "Saati değiştir" });
+    fireEvent.click(btn!);
+    const dialog = await screen.findByRole("dialog", { name: "Maçın saatini değiştir" });
+    const earlier = toLocalInput(new Date(Date.parse(f.scheduledAt) - 3600_000).toISOString());
+    fireEvent.change(within(dialog).getByLabelText(/Yeni saat/), { target: { value: earlier } });
+    expect(within(dialog).getByRole("note")).toHaveTextContent("öne alınıyor");
+    expect(within(dialog).getByRole("button", { name: "Öne al" })).toBeEnabled();
+  });
+
+  it("ekranda hükmen iptal: kazanan ve gerekçe seçilince gönderilir", async () => {
+    renderAdmin("/admin?tab=matches");
+    const f = open()[0]!;
+    await screen.findByRole("option", { name: `${f.round}. hafta` });
+    fireEvent.change(screen.getByLabelText("Hafta"), { target: { value: String(f.round) } });
+    const [btn] = await screen.findAllByRole("button", { name: "İptal et" });
+    fireEvent.click(btn!);
+    const dialog = await screen.findByRole("dialog", { name: "Maçı iptal et" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Hükmen" }));
+    const submit = within(dialog).getByRole("button", { name: "İptal et" });
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    expect(submit).toBeDisabled(); // kazanan seçilmedi
+    const [home] = within(dialog).getAllByRole("radio").slice(2);
+    fireEvent.click(home!);
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await lastAudit()).toMatchObject({
+      action: "fixture.cancel",
+      after: { mode: "forfeit" },
+    });
+  });
+});
+
+describe("ligi yeniden başlat ve iptal et (mock)", () => {
+  it("canlı maç ya da yanlış sezon numarası varken reddedilir", async () => {
+    const season = fixtures[0]!.season;
+    await expect(
+      api.adminRestartSeason({ body: { season, startsOn: "2027-01-05", reason } }),
+    ).rejects.toMatchObject({ status: 409, code: "match_live" });
+    finishLive();
+    await expect(
+      api.adminCancelSeason({ body: { season: season + 1, reason } }),
+    ).rejects.toMatchObject({ status: 409, code: "season_mismatch" });
+  });
+
+  it("yeniden başlatınca bütün sonuçlar silinir, maçlar yeni tarihten planlanır", async () => {
+    finishLive();
+    const season = fixtures[0]!.season;
+    const res = await api.adminRestartSeason({
+      body: { season, startsOn: "2027-01-05", reason },
+    });
+    expect(res).toEqual({ season, fixtureCount: fixtures.length });
+    expect(fixtures.every((f) => f.status === "scheduled" && !f.score && !f.forfeit)).toBe(true);
+    const first = Math.min(...fixtures.map((f) => Date.parse(f.scheduledAt)));
+    expect(new Date(first).toISOString().slice(0, 10)).toBe("2027-01-05");
+    expect(await lastAudit()).toMatchObject({ action: "season.restart", target: String(season) });
+  });
+
+  it("ekranda ligi iptal et: sezon numarası yazılmadan gönderilmez", async () => {
+    finishLive();
+    const season = fixtures[0]!.season;
+    renderAdmin("/admin");
+    fireEvent.click(await screen.findByRole("button", { name: /Ligi iptal et/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Ligi iptal et" });
+    const submit = within(dialog).getByRole("button", { name: "Ligi iptal et" });
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/sezon numarasını yaz/), {
+      target: { value: String(season) },
+    });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByRole("status")).toHaveTextContent(`${season}. sezon iptal edildi`);
+    expect(fixtures.some((f) => f.status === "scheduled" || f.status === "locked")).toBe(false);
+    expect(await lastAudit()).toMatchObject({ action: "season.cancel" });
+  });
+});

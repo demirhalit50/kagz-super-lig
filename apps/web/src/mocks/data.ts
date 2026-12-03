@@ -13,6 +13,7 @@ import {
   type MatchResult,
 } from "@kagz/engine";
 import {
+  FORFEIT_SCORE,
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
   matchInputPreimage,
@@ -306,6 +307,45 @@ export function replayFixture(fixture: Fixture, scheduledAt: string) {
   fixture.seedHash = sha256Hex(seedOf(fixture.id));
 }
 
+/**
+ * Admin maç iptali (mock; gerçek kural sunucuda, shared `CancelFixtureBodySchema`): `void`
+ * oynanmamış sayar, `forfeit` kazanan tarafa 3-0 yazar.
+ */
+export function cancelFixture(
+  fixture: Fixture,
+  mode: "void" | "forfeit",
+  winner?: "home" | "away",
+) {
+  results.delete(fixture.id);
+  if (mode === "void") {
+    fixture.status = "cancelled";
+    fixture.score = null;
+    return;
+  }
+  fixture.status = "played";
+  fixture.forfeit = true;
+  fixture.score =
+    winner === "home" ? { home: FORFEIT_SCORE, away: 0 } : { home: 0, away: FORFEIT_SCORE };
+}
+
+/**
+ * Ligi yeniden başlat (mock): bütün sonuçlar silinir, maçlar `startsOn`dan başlayarak aynı
+ * aralıklarla yeniden planlanır, seed'ler yenilenir. Gerçek fikstür sunucuda yeniden çekilir.
+ */
+export function restartSeason(startsOn: string) {
+  const first = Math.min(...fixtures.map((f) => Date.parse(f.scheduledAt)));
+  const shift = Date.parse(`${startsOn}T18:00:00+03:00`) - first;
+  for (const f of fixtures) {
+    replays.set(f.id, (replays.get(f.id) ?? 0) + 1);
+    results.delete(f.id);
+    f.status = "scheduled";
+    f.score = null;
+    delete f.forfeit;
+    f.scheduledAt = new Date(Date.parse(f.scheduledAt) + shift).toISOString();
+    f.seedHash = sha256Hex(seedOf(f.id));
+  }
+}
+
 /** Mock maçları oyuncu değişikliği açık oynar (sunucu gibi; yedekler ekranda görünür). */
 const MOCK_ENGINE = { substitutions: true } as const;
 
@@ -342,7 +382,7 @@ export function quickResult(f: Fixture): MatchResult {
 /** Skorları hesaplamak için yalnızca konumsuz hızlı simülasyon. */
 export function fixturesWithScores(): Fixture[] {
   return fixtures.map((f) => {
-    if (f.status !== "played") return f;
+    if (f.status !== "played" || f.forfeit) return f;
     return { ...f, score: quickResult(f).score };
   });
 }
@@ -352,7 +392,8 @@ export function matchDetail(fixture: Fixture): MatchDetail {
     // Canlıyken yalnızca kadrolar; olay, istatistik, skor ve seed canlı akıştan/maç sonunda.
     return { fixture, seed: null, stats: null, lineups: getResult(fixture).lineups, events: [] };
   }
-  if (fixture.status !== "played") {
+  if (fixture.status !== "played" || fixture.forfeit) {
+    // Hükmen maç oynanmadı: olay, istatistik ve tekrar yok.
     return { fixture, seed: null, stats: null, lineups: null, events: [] };
   }
   const r = getResult(fixture);

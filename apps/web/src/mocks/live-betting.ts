@@ -160,7 +160,7 @@ export function liveBoard(
 function settle(b: Stored, fixtures: Fixture[], now: number): LiveBet {
   const f = fixtures.find((x) => x.id === b.fixtureId);
   let status: LiveBet["status"] = "open";
-  if (!f || f.status === "postponed") status = "void";
+  if (!f || f.status === "postponed" || f.status === "cancelled") status = "void";
   else {
     const live = liveNow(f.id, now);
     const nowSeconds =
