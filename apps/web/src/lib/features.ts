@@ -118,7 +118,7 @@ export const FEATURES = {
   /** Grup davet bağlantısı (Halit kararı, 2026-12-03). */
   groupInvite: {
     label: "Grup davet bağlantısı",
-    ready: false,
+    ready: true,
     endpoints: [
       "adminCreateGroupInvite",
       "adminListGroupInvites",
@@ -128,15 +128,15 @@ export const FEATURES = {
     ],
   },
   /** Yönetici daveti: mevcut davet ucunda `role: "admin"`; sunucu hazır olana kadar seçenek gizli. */
-  adminInvite: { label: "Yönetici daveti", ready: false, endpoints: [] },
+  adminInvite: { label: "Yönetici daveti", ready: true, endpoints: [] },
   /** Bot takım silme ve çöp kutusu. */
   clubTrash: {
     label: "Takım silme",
-    ready: false,
+    ready: true,
     endpoints: ["adminDeleteClub", "adminListTrashedClubs", "adminRestoreClub"],
   },
   /** Admin duyuruları. */
-  announcements: { label: "Duyurular", ready: false, endpoints: ["adminCreateAnnouncement"] },
+  announcements: { label: "Duyurular", ready: true, endpoints: ["adminCreateAnnouncement"] },
   /** Admin maç iptali: oynanmamış ya da hükmen (Halit kararı, 2026-12-03). */
   fixtureCancel: { label: "Maç iptali", ready: false, endpoints: ["adminCancelFixture"] },
   /** Ligi iptal et ve ligi yeniden başlat. */
