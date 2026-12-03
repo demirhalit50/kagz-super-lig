@@ -342,15 +342,26 @@ export async function voteGoalOfWeek(
   return buildWeek(db, w, user.id);
 }
 
+const weekKey = (w: { season: number; week: number }) => `${w.season}:${w.week}`;
+
 /**
  * Maç günü işi: oylaması kapanan ama sonucu dondurulmamış haftaları kapatır, kazanan için haber
  * yazar. Tekrar çalışması zararsızdır (hafta başına bir satır). Kapatılan haftaları döner.
  */
 export async function closeDueGoalOfWeeks(db: Db, now: Date): Promise<string[]> {
-  const weeks = (await loadWeeks(db)).filter((w) => isComplete(w) && isClosed(w));
+  // Sonucu dondurulmuş haftalar tek sorguyla elenir: hafta başına sorgu sezon sayısıyla büyüyordu.
+  const frozen = new Set(
+    (
+      await db
+        .select({ season: goalOfWeekResults.season, week: goalOfWeekResults.week })
+        .from(goalOfWeekResults)
+    ).map((r) => weekKey(r)),
+  );
+  const weeks = (await loadWeeks(db)).filter(
+    (w) => isComplete(w) && isClosed(w) && !frozen.has(weekKey(w)),
+  );
   const closed: string[] = [];
   for (const w of weeks) {
-    if (await frozenResult(db, w)) continue;
     const candidates = await weekCandidates(db, w);
     const votes = await weekVotes(db, w);
     const result = tally(
@@ -391,7 +402,7 @@ export async function closeDueGoalOfWeeks(db: Db, now: Date): Promise<string[]> 
         createdAt: now,
       });
     });
-    closed.push(`${w.season}:${w.week}`);
+    closed.push(weekKey(w));
   }
   return closed;
 }
