@@ -4,6 +4,7 @@ import {
   ReplayFixtureBodySchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
+  AdminReleaseClubBodySchema,
   AdminRemoveCrestBodySchema,
   AdminCreateBotClubBodySchema,
   CreatedBotClubSchema,
@@ -1053,10 +1054,6 @@ export const contract = {
     access: "admin",
   }),
   /**
-   * Süper admin: kulübün görünen verisini düzelt (gerekçe zorunlu).
-   * 404 `not_found`, 400 `no_changes`, 409 `club_name_taken`.
-   */
-  /**
    * Admin: kişiyi sesli odadan çıkarır (gerekçe zorunlu, işlem kaydına `voice.kick`). Kişi
    * `voice.kickMinutes` dk o odaya giremez. 404 `not_found` (oda ya da kişi odada yok).
    */
@@ -1068,11 +1065,31 @@ export const contract = {
     response: OkSchema,
     access: "admin",
   }),
+  /**
+   * Süper admin: kulübün görünen verisini düzelt (gerekçe zorunlu).
+   * 404 `not_found`, 400 `no_changes`, 409 `club_name_taken`.
+   */
   adminUpdateClub: endpoint({
     method: "PUT",
     path: "/admin/clubs/:clubId",
     params: z.object({ clubId: IdSchema }).strict(),
     body: AdminUpdateClubBodySchema,
+    response: ClubSchema,
+    access: "admin",
+  }),
+  /**
+   * Süper admin: kulübü bota devret (GAME_DESIGN › Ayrılan menajer; gerekçe zorunlu). Menajer kulüpten
+   * çıkar (hesabı kalır), kulüp bot olur: kayıtlı taktik ve PAF kadrosu silinir, sunucu seçer;
+   * planlanmış transfer dönemine koyduğu oyuncular geri çekilir. Kulüp sonra davetle verilebilir.
+   * 404 `not_found`, 409 `club_not_managed` (kulübün menajeri yok), 409 `transfer_window_open`
+   * (açık bir transfer dönemi varsa; dönem kapanınca yapılır). İşlem kaydı `club.release`
+   * (`before.owner`, `after.reason`).
+   */
+  adminReleaseClub: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/release",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminReleaseClubBodySchema,
     response: ClubSchema,
     access: "admin",
   }),

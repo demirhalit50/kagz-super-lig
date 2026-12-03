@@ -591,6 +591,12 @@ export const SETTINGS = {
     default: 14_000_000,
     description: "Açılış bakiyesi (€): her kulübe lige katıldığı ilk sezonda bir kez",
   },
+  "economy.lateOpeningBudgetFactor": {
+    schema: z.number().min(0).max(3),
+    default: 1,
+    description:
+      "Lige sonradan katılan kulübün açılış bakiyesi: menajerli kulüplerin ortalama bütçesinin bu katı (açılış bakiyesinden az değil)",
+  },
   "auction.listingClosesHoursBefore": {
     schema: z.number().min(0).max(336),
     default: 12,

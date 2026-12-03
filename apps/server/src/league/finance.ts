@@ -61,28 +61,47 @@ export async function addTransaction(
 }
 
 /**
- * Açılış bakiyesi (GAME_DESIGN › Ekonomi sayıları: 14 M €): henüz almamış her kulübe bir kez
- * yazılır. Sezon başlatılırken çağrılır; lige sonradan katılan kulüp ilk sezonunda alır.
+ * Açılış bakiyesi (GAME_DESIGN › Ekonomi sayıları): henüz almamış her kulübe bir kez yazılır.
+ * Sezon başlatılırken çağrılır. İlk sezonda herkes `economy.openingBudget` (14 M €) alır. Lige
+ * sonradan katılan kulüp, menajerli kulüplerin (hiç yoksa bütün kulüplerin) o anki ortalama
+ * bütçesinin `economy.lateOpeningBudgetFactor` katını alır; açılış bakiyesinden az değil.
  */
 export async function ensureOpeningBudgets(tx: Db, season: number, at: Date): Promise<number> {
-  const amount = await getSetting(tx, "economy.openingBudget");
-  const rows = await tx
-    .select({ id: clubs.id })
-    .from(clubs)
-    .where(
-      sql`not exists (select 1 from ${budgetTransactions} where ${budgetTransactions.clubId} = ${clubs.id} and ${budgetTransactions.kind} = 'opening')`,
-    );
-  for (const club of rows) {
+  const base = await getSetting(tx, "economy.openingBudget");
+  const all = await tx
+    .select({ id: clubs.id, budget: clubs.budget, isBot: clubs.isBot })
+    .from(clubs);
+  const opened = new Set(
+    (
+      await tx
+        .selectDistinct({ clubId: budgetTransactions.clubId })
+        .from(budgetTransactions)
+        .where(eq(budgetTransactions.kind, "opening"))
+    ).map((t) => t.clubId),
+  );
+  const newcomers = all.filter((c) => !opened.has(c.id));
+  if (newcomers.length === 0) return 0;
+
+  const incumbents = all.filter((c) => opened.has(c.id));
+  const managed = incumbents.filter((c) => !c.isBot);
+  const pool = managed.length > 0 ? managed : incumbents;
+  let amount = base;
+  if (pool.length > 0) {
+    const average = pool.reduce((sum, c) => sum + c.budget, 0) / pool.length;
+    const factor = await getSetting(tx, "economy.lateOpeningBudgetFactor");
+    amount = Math.max(base, Math.round(average * factor));
+  }
+  for (const club of newcomers) {
     await addTransaction(tx, {
       clubId: club.id,
       amount,
       kind: "opening",
-      description: "Açılış bakiyesi",
+      description: amount > base ? "Açılış bakiyesi (lig ortalaması)" : "Açılış bakiyesi",
       season,
       at,
     });
   }
-  return rows.length;
+  return newcomers.length;
 }
 
 /** Lig ortak geliri: sezon başında sezonun her kulübüne eşit (GAME_DESIGN: gelirin %60'ı). */
