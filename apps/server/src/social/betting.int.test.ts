@@ -199,4 +199,23 @@ describe.runIf(HAS_TEST_DB)("iddia ve jeton (gerçek veritabanı)", () => {
     // B kaybetti: ödül yok.
     expect((await wallet("B")).balance).toBe(1000);
   });
+
+  it("hükmen maçta maç ödülü yok", async () => {
+    const f = await addFixture(db, B.id, C.id, -DAY_MIN, "played", 2);
+    await db.update(fixtures).set({ forfeit: true }).where(eq(fixtures.id, f));
+    await db.insert(matches).values({
+      fixtureId: f,
+      homeScore: 3,
+      awayScore: 0,
+      stats: {} as never,
+      lineups: { home: [], away: [] } as never,
+      engineInput: {},
+      positions: [],
+    });
+    const before = (await wallet("B")).balance;
+    expect((await settleBetting(db, new Date())).fixtures).toBe(1);
+    const b = await wallet("B");
+    expect(b.balance).toBe(before);
+    expect(b.transactions.some((t) => t.refId === f)).toBe(false);
+  });
 });

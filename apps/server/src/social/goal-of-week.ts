@@ -106,9 +106,13 @@ export const isComplete = (w: Week) =>
     (f) => f.status === "played" || f.status === "postponed" || f.status === "cancelled",
   );
 
-/** Sonraki haftanın ilk maçı başladıysa (kilit, canlı, oynandı) oylama kapanmıştır. */
+/**
+ * Sonraki haftanın ilk maçı başladıysa (kilit, canlı, oynandı) oylama kapanmıştır. Sonraki haftanın
+ * bütün maçları iptal edildiyse (ör. lig iptali) de kapanır.
+ */
 export const isClosed = (w: Week) =>
-  w.next.some((f) => f.status === "locked" || f.status === "live" || f.status === "played");
+  w.next.some((f) => f.status === "locked" || f.status === "live" || f.status === "played") ||
+  (w.next.length > 0 && w.next.every((f) => f.status === "cancelled"));
 
 export const closesAtOf = (w: Week): string | null =>
   w.next.length

@@ -343,4 +343,20 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
     expect(b.biggestWin).toMatchObject({ goalsFor: 5, goalsAgainst: 0 });
     expect(b.mostExpensiveTransfer).toBeNull();
   });
+
+  it("iptal edilen sezonun şampiyonu yok; hükmen maç rekor sayılmaz", async () => {
+    await db.insert(seasons).values({
+      season: 3,
+      startsOn: "2029-01-01",
+      drawSeed: "test3",
+      endedAt: new Date(),
+      cancelledAt: new Date(),
+    });
+    await playedMatch(D, F, 3, [1, 0], [], { season: 3 });
+    const forfeit = await playedMatch(D, F, 2, [9, 0], [], { season: 3 });
+    await db.update(fixtures).set({ forfeit: true }).where(eq(fixtures.id, forfeit));
+    const d = await museum(D.id);
+    expect(d.trophies).toEqual([]);
+    expect(d.records.biggestWin).toMatchObject({ goalsFor: 1, goalsAgainst: 0 });
+  });
 });

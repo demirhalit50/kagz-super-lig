@@ -65,6 +65,20 @@ describe("haftanın golü: hafta hesabı", () => {
     w!.fixtures.push(fx("x", "2027-01-13T18:00:00Z", "live"));
     expect(isComplete(w!)).toBe(false);
   });
+
+  it("sonraki haftanın bütün maçları iptal edilince (lig iptali) oylama kapanır", () => {
+    const [w] = groupWeeks(
+      [
+        fx("a", "2027-01-12T18:00:00Z"),
+        fx("c", "2027-01-19T18:00:00Z", "cancelled"),
+        fx("d", "2027-01-20T18:00:00Z", "scheduled"),
+      ],
+      TZ,
+    );
+    expect(isClosed(w!)).toBe(false);
+    w!.next[1]!.status = "cancelled";
+    expect(isClosed(w!)).toBe(true);
+  });
 });
 
 const ev = (seq: number, type: string, extra: Partial<GoalEventRow> = {}): GoalEventRow => ({
