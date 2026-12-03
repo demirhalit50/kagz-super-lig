@@ -1,0 +1,158 @@
+# 3D gol tekrarı: görünüm, varlıklar ve plan
+
+Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan modeline, karanlık boşluk stadyuma dönüşecek. İş Halit'in (`apps/web`). Ücretsiz ya da ücretli varlıklar arasındaki seçimi Halit yapar. ROADMAP görevi: Faz 8 › "3D gol tekrarı görünümü".
+
+Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
+
+## Halit'in vereceği kararlar
+
+1. **Ücretsiz set mi, ücretli kısa yol mu?** (aşağıda A ve B seçenekleri)
+2. **Kafa vuruşu ve kaleci hareketleri nereden gelecek?** Ücretsiz Quaternius kütüphanelerinde yoklar. Seçenekler: Mixamo (ücretsiz ama dosyalar repoya konamaz), ücretli paket, ya da şimdilik yedek hareket (zıplama, yana kaçış).
+3. **Duran toptan gelen gollerde tekrar nereden başlasın?** Şu an GAME_DESIGN kuralı gereği golden 12 sn önce başlıyor. Korner golünde bu sürenin çoğu oyuncuların korneri beklemesiyle geçiyor (aşağıda hata 2). Kural değişecekse GAME_DESIGN güncellenir.
+4. **Stadyum nasıl olsun?** Gerçek stadyum panoraması (en ucuzu), 3D tribün, ya da ikisi birden.
+
+## Şu anki durum
+
+- Kod: `apps/web/src/features/goal3d/` (`scene.ts` sahne ve kameralar, `clip.ts` zamanlama ve top yüksekliği, `Goal3DViewer.tsx`), sayfa `apps/web/src/pages/Goal3DPage.tsx`.
+- Oyuncular kapsül; golü atan sarı halkalı. Ağır çekim, üç kamera, durdur / baştan oynat / yarım hız çalışıyor. Telefonda yatay görünüm düzgün.
+- **Motordan gelen veri:** saniyede 2 kare (`FRAME_INTERVAL_SECONDS = 0.5`) top ve 22 oyuncunun sahadaki `x, y` konumu; olaylar (`pass`, `cross`, `shot`, `save`, `tackle`, `foul`, `corner`, `freeKick`, `goal` …; `t`, `side`, `playerId`, `xg`, `difficulty`). **Yok:** topun yüksekliği, şut türü (kafa / vole), oyuncunun baktığı yön. Ekran bunları tahmin eder.
+
+### Bilinen hatalar
+
+Mock'taki örnek: `fx-5` maçı, 36. dakika golü (`/matches/fx-5/3d?t=2149.9`). Olaylar: `corner` 2126,5 sn, `cross` ve `shot` 2148,9 sn, `goal` 2149,9 sn.
+
+1. **Top havada asılı kalıyor.** `clip.ts` › `ballHeight`, `corner` (ve `freeKick`) olayından bir sonraki olaya kadar topa yay çizdiriyor. Motor `corner` olayını top köşeye konunca yayar; orta `cross` olayıyla açılır. Arada 22 sn var, top bu süre boyunca havada süzülüyor. Düzeltme: bekleme sırasında top yerde durmalı; yay yalnızca ortada (`cross`, zaten var) ya da kısa aralıkta çizilmeli.
+2. **Duran top gollerinde tekrarın çoğu boş.** Tekrar golden 12 sn önce başladığı için ilk 11 sn oyuncular kıpırdamadan korneri bekliyor. Öneri: pencerede bir korner ya da serbest vuruş bekleyişi varsa tekrar, vuruştan 2–3 sn önce başlasın. GAME_DESIGN › 3D gol tekrarı kuralını değiştirir (karar 3).
+3. **Kale arkası kamerası, top köşedeyken kaleyi göstermiyor.** `scene.ts` › `cameraTarget` (`behindGoal`): kamera kale çizgisi boyunca yana bakıyor, kale kadraj dışında, ekranın yarısı karanlık boşluk.
+
+## Seçenek A: Ücretsiz set (önerilen başlangıç)
+
+Hepsi **CC0**: repoya konur, isim vermek gerekmez.
+
+| Ne                         | Paket                                                                                                                                                                                          | Not                                                                                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Oyuncu modeli              | [Quaternius – Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) ([indir](https://quaternius.itch.io/universal-base-characters))                            | 6 karakter, insan iskeleti, FBX ve glTF. Karakter başına ortalama 13 bin üçgen (22 oyuncu için telefonda denenmeli). Ücretsiz sürüm 122 MB zip; kaynak dosyalı sürüm ücretli |
+| Temel animasyonlar         | [Quaternius – Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) ([indir](https://quaternius.itch.io/universal-animation-library))                      | 120+ animasyon; ücretsiz sürümde 45 tanesi. FBX ve GLB. Base Characters ile aynı iskelet; Mixamo iskeletiyle uyumlu                                                          |
+| Ek animasyonlar            | [Quaternius – Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) ([indir](https://quaternius.itch.io/universal-animation-library-2))                 | 130+ animasyon; ücretsiz sürümde yaklaşık %70'i                                                                                                                              |
+| Animasyonlara göz atmak    | [Quaternius animasyon önizleyicisi](https://quaternius.com/animviewer.html)                                                                                                                    | İki kütüphanenin bütün hareketleri; indirmeden bakılır                                                                                                                       |
+| Seyirci                    | [Quaternius – Background Posed Humans](https://quaternius.com/packs/backgroundposedhumans.html)                                                                                                | Poz vermiş 20 insan, 8 saç; FBX / OBJ / Blend (GLB'ye çevrilir)                                                                                                              |
+| Stadyum arka planı ve ışık | Poly Haven: [Stadium 01](https://polyhaven.com/a/stadium_01), [Orlando Stadium](https://polyhaven.com/a/orlando_stadium), [Suburban Soccer Park](https://polyhaven.com/a/suburban_soccer_park) | Gerçek stadyum panoraması (HDRI). Işık için 1K HDR, arka plan için JPG yeter                                                                                                 |
+| Çim                        | ambientCG: [Grass005](https://ambientcg.com/view?id=Grass005) (temiz, kısa çim), [Grass004](https://ambientcg.com/view?id=Grass004)                                                            |                                                                                                                                                                              |
+| Top, projektör             | Poly Haven: [Football](https://polyhaven.com/a/football), [Flood Lights](https://polyhaven.com/a/flood_lights)                                                                                 |                                                                                                                                                                              |
+| Kale, yedek kulübesi       | OpenGameArt: [soccerGoal](https://opengameart.org/content/soccergoal) (gerçek ölçülerde), [Bench Soccer](https://opengameart.org/content/bench-soccer)                                         |                                                                                                                                                                              |
+
+Ücretsiz yedek karakterler (daha basit, blok tarzı): [Kenney – Animated Characters Protagonists](https://kenney.nl/assets/animated-characters-protagonists), [Retro](https://kenney.nl/assets/animated-characters-retro), [Survivors](https://kenney.nl/assets/animated-characters-survivors); sevimli kısa boylu: [Kenney – Mini Characters](https://kenney.nl/assets/mini-characters). Daha eski ama hafif: [Quaternius – Ultimate Modular Men](https://quaternius.com/packs/ultimatemodularcharacters.html) (11 karakter, 24 animasyon, glTF).
+
+**Eksik kalanlar:** kafa vuruşu, kaleci uçuşu ve topu tutma. [Mixamo](https://www.mixamo.com) (Adobe hesabıyla ücretsiz; "soccer", "goalkeeper" diye aranır) bunları kapatabilir, ama dosyaları repoya konamaz (bkz. Lisans).
+
+### Oyun olayı → animasyon eşlemesi
+
+Adlar Quaternius önizleyicisinden okundu (UAL1 = ilk kütüphane, UAL2 = ikinci). Hangisinin ücretsiz sürümde olduğu indirince görülür.
+
+| Ekranda                    | Animasyon                                                                         |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| Duruş                      | UAL1 `Idle`, `Idle_Tired`, `Idle_LookAround`                                      |
+| Yürüme / koşu / sprint     | UAL1 `Walk`, `Jog_Fwd` (8 yönde jog var), `Sprint`; UAL2 `Walk_Fwd`               |
+| Pas, şut, orta             | UAL1 `Kick` (dövüş tekmesi olabilir; önizleyicide bakılmalı)                      |
+| Kafa vuruşu                | Yok. Yedek: UAL1 `Jump`; asıl: Mixamo ya da ücretli paket                         |
+| Kaleci uçuşu / kurtarış    | Yok. Yedek: UAL1 `Dodge_Left` / `Dodge_Right`, `Roll`; asıl: Mixamo ya da ücretli |
+| Kalecinin topu elle atması | UAL2 `OverhandThrow`                                                              |
+| Kayarak müdahale           | UAL2 `Slide` (`Slide_Start`, `Slide_Exit`)                                        |
+| Faul, düşme                | UAL2 `Hit_Knockback`, `LiftAir_Fall`; UAL1 `Hit_Chest`                            |
+| Gol sevinci                | UAL1 `Celebration`, `Dance`, `BackFlip`; UAL2 `Yes`                               |
+| Dönüş                      | UAL1 `Turn90_L/R`; UAL2 `Turn180_L/R_RM`                                          |
+
+## Seçenek B: Ücretli kısa yol
+
+itch.io fiyatları. **Lisanslar okunamadı**: satın almadan önce web oyununda kullanıma izin verdiği ve dosyaların paylaşımını yasaklayıp yasaklamadığı kontrol edilmeli. Paylaşımı yasaklıyorsa dosyalar repoya girmez (bkz. Dosyalar nereye › Repoya girmeyen dosyalar).
+
+| Paket                                                                                                               | Fiyat  | İçerik                                                          |
+| ------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------- |
+| [Soccer / Football 3D Starter Kit](https://tuhinansu-gourav.itch.io/soccer-football-3d-starter-kit)                 | 49 $   | Forvet + kaleci (her biri 25 animasyon), kale filesi, top, kupa |
+| [Stylized 3D Soccer Striker "Volt"](https://tuhinansu-gourav.itch.io/stylized-3d-soccer-striker-volt)               | 24 $   | Forvet, 25 animasyon, 11 renk alanı                             |
+| [Stylized 3D Soccer Goalkeeper "Aegis"](https://tuhinansu-gourav.itch.io/stylized-3d-soccer-goalkeeper-aegis)       | 24 $   | Kaleci ve defans, 25 animasyon                                  |
+| [Stylized Football & Characters Asset Pack](https://5-dollar-store.itch.io/stylized-football-characters-asset-pack) | 5 $    | 4 karakter, stadyum, ses efektleri                              |
+| [Soccer Stadium – 8 Grandstand and Pitch Props](https://irchris5.itch.io/soccer-stadium-grandstand-props)           | 4,99 $ | Tribün, saha, kale, projektör parçaları (GLB)                   |
+| [Pro Sports Stadiums](https://josephpodado.itch.io/pro-sports-stadiums)                                             | 9,99 $ | Gerçek boyutta futbol stadyumu, modüler tribün                  |
+| [Stylized Sports Stadium Arena + Crowd](https://tuhinansu-gourav.itch.io/stylized-sports-stadium-arena-3d-pack)     | 29 $   | 360° arena, kale, seyirci                                       |
+| [Football Stadium Pack – Lowpoly Voxel](https://mrmgames.itch.io/football-stadium-pack-lowpoly-voxel)               | 20 $   | Modüler voxel stadyum                                           |
+
+Ücretsiz görünen stadyum: [European Stadium Pack](https://torftorf1.itch.io/european-stadium-pack) (16 low-poly stadyum; lisansı okunmalı).
+
+Daha pahalı genel marketler: [Superhive – Soccer Players Rigged & Animated](https://superhivemarket.com/products/soccer-players-low-poly-rigged-animated) (40 $), [TurboSquid – low poly soccer player](https://www.turbosquid.com/3d-model/low-poly/soccer-player) (15–40 $). Özel model ısmarlamak (Fiverr vb.) 100–400 $ ve 2–3 hafta.
+
+### Sketchfab (ücretsiz, CC-BY: yapımcının adı `CREDITS.md`'ye yazılır)
+
+- [Low poly stadium/sports arena seats](https://sketchfab.com/3d-models/low-poly-stadiumsports-arena-seats-6bbe4c85d2a4489dbe5918831be5d886) (3.880 üçgen)
+- [Low Quality Soccer Stadium](https://sketchfab.com/3d-models/low-quality-soccer-stadium-5155a9a81eca4b95b39cce313350ca2f) (11 bin üçgen)
+- [Low Poly Football Stadium](https://sketchfab.com/3d-models/low-poly-football-stadium-2ef76246010e435eafb316539cd9c260) (22 bin üçgen)
+- [Goalkeeper Stylized – Rig and Animation](https://sketchfab.com/3d-models/goalkeeper-stylized-rig-and-animation-7de86f9c36f84152a777f27a73646ada) (17 bin üçgen, 1 animasyon)
+
+Bakılamayanlar (bot koruması): [Poly Pizza](https://poly.pizza/search/soccer), [Fab](https://www.fab.com).
+
+## Lisans kuralları (repo herkese açık)
+
+| Lisans                   | Ne yapılır                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| CC0                      | Repoya konur. `CREDITS.md`'ye kaynak yazmak iyi olur                          |
+| CC-BY                    | Repoya konur; `CREDITS.md`'ye yapımcı, link ve lisans yazılır                 |
+| CC-BY-SA                 | Kaçınılır (türetilen dosya da aynı lisansla paylaşılmak zorunda)              |
+| Mixamo, ücretli paketler | Repoya konmaz. Oyunda kullanmak serbest, ham dosyaları dağıtmak genelde yasak |
+
+Bilerek listeye alınmayanlar: gerçek futbolcu modelleri (benzerlik hakkı), Character Creator ile yapılmış modeller (Reallusion lisansı), açıklaması lisansıyla çelişen modeller (ör. CC-BY görünüp "internete yüklemek yasak" diyenler).
+
+## Dosyalar nereye
+
+**Ham indirilenler repoya girmez.** Zip, FBX ve `.blend` dosyaları Halit'in bilgisayarında ya da ortak bir klasörde durur; indirme linkleri `CREDITS.md`'de olduğu için yeniden indirilebilir. Repoya yalnızca işlenmiş, küçültülmüş dosyalar girer:
+
+```
+apps/web/public/3d/
+  players/player.glb        ← oyuncu modeli (sıkıştırılmış)
+  anims/football.glb        ← yalnızca kullanılan animasyonlar, tek dosya
+  stadium/stands.glb        ← tribün
+  stadium/crowd.glb         ← seyirci
+  env/stadium_01_1k.hdr     ← ışık
+  env/stadium_01_4k.jpg     ← arka plan
+  textures/grass005.webp    ← çim
+  props/goal.glb, ball.glb
+  CREDITS.md                ← her dosyanın kaynağı, yapımcısı, lisansı, indirme linki
+```
+
+- Vite `public/` içindekini olduğu gibi yayına kopyalar; kod `/3d/...` adresinden, yalnızca 3D sayfası açılınca yükler (Three.js gibi).
+- **Boyut bütçesi:** toplam 10 MB'ın altı. Git LFS kullanılmaz (herkese açık repoda indirme kotası dolar); dosyalar küçük tutulur.
+- **PWA:** `vite.config.ts` › `workbox` şu an yalnızca js / css / html önbelleğe alıyor; GLB ve HDR telefona zorla inmesin diye böyle kalmalı.
+- `.gitattributes`'a `*.glb binary`, `*.hdr binary`, `*.webp binary`, `*.jpg binary` eklenir.
+
+### Repoya girmeyen dosyalar (Mixamo, ücretli paketler)
+
+- `apps/web/public/3d/private/` altına konur; klasör `.gitignore`'a eklenir.
+- Yerelde her geliştirici kendisi koyar; yayında repo dışındaki yayın scripti sunucuya kopyalar.
+- **Dosya yoksa kod ücretsiz animasyona (ya da kapsüle) düşer.** CI, testler ve dosyası olmayan geliştirici etkilenmez.
+
+### Dönüştürme
+
+1. Blender'da FBX → GLB; kullanılacak animasyonlar tek iskelette, tek dosyada birleştirilir.
+2. [glTF Transform](https://gltf-transform.dev) ile sıkıştırma, ör. `gltf-transform optimize in.glb out.glb --compress meshopt --texture-compress webp`. Meshopt kullanılırsa Three.js'te `GLTFLoader` için `MeshoptDecoder` açılır.
+3. Adımlar `apps/web/scripts/` altında bir scriptte toplanırsa güncelleme tek komut olur.
+
+## Halit'in Claude'u için
+
+Bu bölüm Halit'in Claude oturumu içindir. Halit bu işi açtığında:
+
+1. **Önce oku:** bu belge, `apps/web/src/features/goal3d/*` ve testleri, `docs/GAME_DESIGN.md` › 3D gol tekrarı, ROADMAP › Faz 8 › 3D gol tekrarı görünümü.
+2. **Halit'e durumu sade bir dille anlat:** şu an ne var (kapsüller, karanlık boşluk), hedef ne (stilize low-poly insanlar, stadyum; FIFA gerçekçiliği değil), neden asıl işin animasyon olduğu (motor yalnızca konum veriyor). İstersen web'i mock modda açıp `fx-5` golünün 3D tekrarından ekran görüntüsü göster.
+3. **Kararları tek tek sor** (yukarıdaki dört karar). Her birinde seçenekleri, maliyetini ve artısını eksisini kısaca söyle; önerini belirt ama kararı Halit versin. Para harcanacak ya da lisans belirsizse kendin karar verme.
+4. **Satın almadan önce lisansı oku ve özetle:** web oyununda kullanım serbest mi, dosyalar herkese açık repoya konabilir mi, isim vermek gerekiyor mu.
+5. **Sıra:**
+   - İlk PR: bilinen hata 1 ve 3 (`ballHeight` bekleyişte topu yerde tutsun; kale arkası kamerası kaleyi kadrajda tutsun) ve testleri. Hata 2 yalnızca Halit karar verip GAME_DESIGN güncellenince.
+   - İkinci PR: varlıklar ve görünüm. Dosyalar Halit'in bilgisayarında olduğu için dönüştürme orada yapılır; bulut oturumu indirme klasörüne erişemez.
+6. **Uygulama notları:**
+   - 22 oyuncu tek model ve tek iskeleti paylaşır; her oyuncuya bir `AnimationMixer`.
+   - Hız, ardışık iki kareden hesaplanır; duruş / yürüme / koşu / sprint arasında yumuşak geçiş (crossfade). Ayak kaymasın diye animasyon hızı oyuncunun gerçek hızına göre ölçeklenir.
+   - Oyuncu koştuğu yöne, dururken topa doğru yumuşakça döner.
+   - Olaya bağlı tek seferlik hareketler (vuruş, kafa, kurtarış, müdahale, sevinç) temas anı olay saatine (`t`) denk gelecek şekilde başlatılır.
+   - Forma, şort ve tozluk ayrı malzeme; renkler kulübün `primaryColor` / `secondaryColor` ve `kitPattern` alanlarından. Takım başına doku gerekmez.
+   - Model ya da animasyon yüklenemezse ve WebGL yoksa bugünkü davranış (kapsül / "Bu cihaz 3D çizemiyor") korunur. Three.js ve varlıklar yalnızca 3D sayfası açılınca yüklenir.
+   - Telefonda (390 px, yatay) akıcılık denenir; gerekirse daha hafif model ya da uzaktaki oyunculara basit model (LOD).
+7. **Motora ve sunucuya dokunma.** Top yüksekliği ya da şut türü (kafa / vole) gerekirse ROADMAP Notlar'a `@B:` yaz: motor bunları konum karelerine ve olaylara isteğe bağlı alan olarak ekleyebilir (GAME_DESIGN: "Motor ileride yükseklik verirse o kullanılır").
+8. Bitince ROADMAP kutuları işaretlenir, `CREDITS.md` doldurulur.
