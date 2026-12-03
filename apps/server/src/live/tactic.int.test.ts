@@ -133,8 +133,8 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     // Gösterilen olaylar aynı; değişiklik emrin dakikasından sonra.
     const stored = await events();
     const same = stored.filter((e) => e.t <= now + LIVE_LOOKAHEAD_MATCH_SECONDS);
-    expect(same.map(({ snapshot: _s, ...e }) => e)).toEqual(
-      shown.map(({ snapshot: _s, ...e }) => e),
+    expect(same.map(({ snapshot: _s, id: _id, ...e }) => e)).toEqual(
+      shown.map(({ snapshot: _s, id: _id, ...e }) => e),
     );
     const sub = stored.find((e) => e.type === "substitution" && e.playerId === incoming);
     expect(sub?.targetPlayerId).toBe(out);
