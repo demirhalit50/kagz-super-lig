@@ -62,6 +62,22 @@ describe("taktik paket 2 (taslak)", () => {
     expect(saved(toggleScenario(d, "losing", false))).not.toHaveProperty("scenarioShapes");
   });
 
+  it("senaryo formasyonunda kaleci 0. yuvada kalır, yer değiştiremez", () => {
+    // Kaleci yuvasına kaleci olmayan biri konsa bile senaryoda o kalır.
+    let d = swap(base(), { kind: "slot", index: 0 }, { kind: "slot", index: 5 });
+    d = toggleScenario(d, "losing", true);
+    d = setScenarioFormation(d, "losing", "3-4-3", players);
+    const keeper = d.slots[0];
+    expect(scenarioShape(d, "losing", players)!.lineup.find((s) => s.slot === 0)!.playerId).toBe(
+      keeper,
+    );
+    const after = swapScenarioSlots(d, "losing", 0, 4, players);
+    expect(after).toBe(d);
+    expect(saved(d).scenarioShapes?.losing?.lineup.find((s) => s.slot === 0)?.playerId).toBe(
+      keeper,
+    );
+  });
+
   it("ilk 11 değişince senaryo formasyonu yeni 11'le yeniden kurulur", () => {
     let d = toggleScenario(base(), "winning", true);
     d = setScenarioFormation(d, "winning", "5-3-2", players);

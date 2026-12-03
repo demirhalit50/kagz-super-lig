@@ -78,6 +78,7 @@ export function ScenarioFormationEditor({
           : shape
             ? "Senaryo başlayınca takım bu formasyona geçer. Bedeli: yeni formasyona alışık değilse taktik uyumu düşer."
             : "Senaryoda formasyon aynı kalır."}
+        {shape && " Kaleci değişmez."}
       </p>
 
       {shape && (
@@ -97,17 +98,20 @@ export function ScenarioFormationEditor({
                 <select
                   aria-label={`${title}: ${POSITION_LABELS[slot.position]} yuvası`}
                   value={current ?? ""}
+                  disabled={i === 0}
                   onChange={(e) => {
                     const j = shape.lineup.find((s) => s.playerId === e.target.value)?.slot;
                     if (j !== undefined) onChange(swapScenarioSlots(draft, which, i, j, players));
                   }}
                   className={`${selectClass} ${out ? "border-warning" : ""}`}
                 >
-                  {shape.lineup.map((s) => (
-                    <option key={s.playerId} value={s.playerId}>
-                      {name(s.playerId)}
-                    </option>
-                  ))}
+                  {shape.lineup
+                    .filter((s) => (i === 0 ? s.slot === 0 : s.slot !== 0))
+                    .map((s) => (
+                      <option key={s.playerId} value={s.playerId}>
+                        {name(s.playerId)}
+                      </option>
+                    ))}
                 </select>
               </li>
             );
