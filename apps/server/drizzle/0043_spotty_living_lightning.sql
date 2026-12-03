@@ -1,0 +1,1 @@
+ALTER TABLE "matches" ADD COLUMN "live_orders" jsonb DEFAULT '[]'::jsonb NOT NULL;
