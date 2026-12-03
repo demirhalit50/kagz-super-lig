@@ -1,5 +1,7 @@
 import {
-  computeStandings,
+  AWARD_KINDS,
+  BOOSTED_AWARDS,
+  type AwardKind,
   type ClubMuseum,
   type ClubRecords,
   type GoalCandidate,
@@ -12,8 +14,11 @@ import type { Db } from "../db/client";
 import {
   auctionLots,
   auctions,
+  awardCandidates,
   bids,
   clubs,
+  cupRounds,
+  cupTies,
   fixtures,
   matchEvents,
   matches,
@@ -22,7 +27,7 @@ import {
 } from "../db/schema";
 import { goalOfWeekResults } from "../db/schema-social";
 import { notFound } from "../http/errors";
-import { seasonClubIds, seasonLotOrder } from "../league/service";
+import { divisionMapOf, divisionTable } from "../league/divisions";
 import { getSetting } from "../settings/service";
 
 /**
@@ -31,7 +36,9 @@ import { getSetting } from "../settings/service";
  * - Maç ve gol sayıları maç kayıtlarından gelir (kadrolar adı ve mevkii saklar), bu yüzden kulüpten
  *   ayrılan, emekli olan ya da silinen oyuncu da efsane olarak kalır.
  * - Maç: ilk 11 ya da oyuna giren yedek. Gol: kendi kalesine gol sayılmaz.
- * - Kupa ve sezon ödülleri sunucuda henüz yok: gelince kupa dolabına ve efsanelere eklenmeli.
+ * - Lig şampiyonluğu yalnızca lig maçlarından; iki ligde her ligin birincisi (1. Lig şampiyonluğu
+ *   da kupa sayılır, Halit kararı 2026-12-03). Kupa: finalin kazananı. Sezon ödülleri ödül anındaki
+ *   kulübe yazılır; Kürdon'dor, Puskás ve genç oyuncu ödülü kazananlar efsanedir.
  */
 
 export interface PlayedMatch {
@@ -106,30 +113,57 @@ export function tallyPlayers(list: PlayedMatch[]): Map<string, PlayerTally> {
   return out;
 }
 
-/** En çok maç ve en çok gol listelerinin ilk `count`'u (birleşik), maç sayısına göre azalan. */
+/** Kulüpteyken ödül kazanan oyuncu (Yılın Çöpü hariç). */
+export interface AwardedPlayer {
+  playerId: string;
+  playerName: string;
+  /** Kulüpte hiç maç kaydı yoksa kullanılır. */
+  position: string;
+  awards: AwardKind[];
+}
+
+/**
+ * Efsaneler: en çok maç ve en çok gol listelerinin ilk `count`'u ile ödül kazananlar (birleşik),
+ * maç sayısına göre azalan.
+ */
 export function pickLegends(
   tallies: Map<string, PlayerTally>,
   count: number,
   atClub: (playerId: string) => boolean,
+  awarded: AwardedPlayer[] = [],
 ): Legend[] {
   const all = [...tallies.values()];
+  const awards = new Map(awarded.map((a) => [a.playerId, a]));
   const byMatches = [...all].sort((a, b) => b.matches - a.matches || b.goals - a.goals);
   const byGoals = all
     .filter((p) => p.goals > 0)
     .sort((a, b) => b.goals - a.goals || b.matches - a.matches);
   const chosen = new Set([...byMatches.slice(0, count), ...byGoals.slice(0, count)]);
-  return [...chosen]
-    .sort((a, b) => b.matches - a.matches || b.goals - a.goals)
-    .map((p) => ({
-      playerId: p.playerId,
-      playerName: p.playerName,
-      position: p.position,
-      matches: p.matches,
-      goals: p.goals,
-      seasons: p.seasons.size,
-      awards: [],
-      atClub: atClub(p.playerId),
-    }));
+  const legends: Legend[] = [...chosen].map((p) => ({
+    playerId: p.playerId,
+    playerName: p.playerName,
+    position: p.position,
+    matches: p.matches,
+    goals: p.goals,
+    seasons: p.seasons.size,
+    awards: awards.get(p.playerId)?.awards ?? [],
+    atClub: atClub(p.playerId),
+  }));
+  for (const a of awarded) {
+    if (legends.some((l) => l.playerId === a.playerId)) continue;
+    const p = tallies.get(a.playerId);
+    legends.push({
+      playerId: a.playerId,
+      playerName: p?.playerName ?? a.playerName,
+      position: p?.position ?? a.position,
+      matches: p?.matches ?? 0,
+      goals: p?.goals ?? 0,
+      seasons: p?.seasons.size ?? 0,
+      awards: a.awards,
+      atClub: atClub(a.playerId),
+    });
+  }
+  return legends.sort((a, b) => b.matches - a.matches || b.goals - a.goals);
 }
 
 /** En büyük galibiyet (fark; eşitse çok gol, o da eşitse önceki maç). */
@@ -238,7 +272,18 @@ async function playedMatches(db: Db, clubId: string): Promise<PlayedMatch[]> {
   });
 }
 
-/** Biten sezonların lig şampiyonu (puan tablosuyla aynı hesap). */
+const TROPHY_BASE = {
+  award: null,
+  week: null,
+  playerId: null,
+  playerName: null,
+  goal: null,
+} as const;
+
+/**
+ * Biten sezonların lig şampiyonu: yalnızca lig maçlarından (kupa ve play-off sayılmaz; puan
+ * tablosuyla aynı hesap). İki ligde her ligin birincisi, ligi `division`'da.
+ */
 async function championships(db: Db, clubId: string): Promise<Trophy[]> {
   const ended = await db
     .select({ season: seasons.season })
@@ -246,42 +291,82 @@ async function championships(db: Db, clubId: string): Promise<Trophy[]> {
     .where(isNotNull(seasons.endedAt));
   const out: Trophy[] = [];
   for (const { season } of ended) {
-    const clubIds = await seasonClubIds(db, season);
-    if (!clubIds.includes(clubId)) continue;
-    const rows = await db
-      .select({
-        homeClubId: fixtures.homeClubId,
-        awayClubId: fixtures.awayClubId,
-        round: fixtures.round,
-        scheduledAt: fixtures.scheduledAt,
-        status: fixtures.status,
-        homeScore: matches.homeScore,
-        awayScore: matches.awayScore,
-      })
-      .from(fixtures)
-      .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-      .where(and(eq(fixtures.season, season), eq(fixtures.status, "played")));
-    const table = computeStandings(
-      await seasonLotOrder(db, season, clubIds),
-      rows.map((r) => ({
-        ...r,
-        scheduledAt: r.scheduledAt.toISOString(),
-        score: { home: r.homeScore, away: r.awayScore },
-      })),
-    );
-    if (table[0]?.clubId === clubId) {
-      out.push({
-        kind: "league",
-        season,
-        award: null,
-        week: null,
-        playerId: null,
-        playerName: null,
-        goal: null,
-      });
+    const map = await divisionMapOf(db, season);
+    const division = map?.get(clubId) ?? null;
+    if (map && !division) continue;
+    const [first] = await divisionTable(db, season, division);
+    if (first?.clubId === clubId && first.played > 0) {
+      out.push({ kind: "league", season, ...TROPHY_BASE, ...(division ? { division } : {}) });
     }
   }
   return out;
+}
+
+/** Kulübün kazandığı kupa finalleri. */
+async function cupWins(db: Db, clubId: string): Promise<Trophy[]> {
+  const rows = await db
+    .select({ season: cupTies.season })
+    .from(cupTies)
+    .innerJoin(
+      cupRounds,
+      and(eq(cupRounds.season, cupTies.season), eq(cupRounds.position, cupTies.position)),
+    )
+    .where(and(eq(cupRounds.key, "final"), eq(cupTies.winnerClubId, clubId)));
+  return rows.map(({ season }) => ({ kind: "cup", season, ...TROPHY_BASE }));
+}
+
+/** Açıklanmış sezon ödülleri; ödül anında bu kulüpte olan oyuncular (Yılın Çöpü dahil). */
+async function seasonAwards(db: Db, clubId: string) {
+  return db
+    .select({
+      season: awardCandidates.season,
+      kind: awardCandidates.kind,
+      playerId: awardCandidates.playerId,
+      playerName: awardCandidates.playerName,
+      goal: awardCandidates.goal,
+      position: players.position,
+    })
+    .from(awardCandidates)
+    .leftJoin(players, eq(players.id, awardCandidates.playerId))
+    .where(and(eq(awardCandidates.clubId, clubId), eq(awardCandidates.winner, true)));
+}
+type AwardRow = Awaited<ReturnType<typeof seasonAwards>>[number];
+
+/** Ödül kupaları: sezon, sonra ödül sırası (Kürdon'dor, Puskás, genç oyuncu, Yılın Çöpü). */
+function awardTrophies(rows: AwardRow[]): Trophy[] {
+  const order = (r: AwardRow) => AWARD_KINDS.indexOf(r.kind);
+  return [...rows]
+    .sort((a, b) => a.season - b.season || order(a) - order(b))
+    .map((r) => ({
+      kind: "award",
+      season: r.season,
+      award: r.kind,
+      week: null,
+      playerId: r.playerId,
+      playerName: r.playerName,
+      goal: r.goal ? { fixtureId: r.goal.fixtureId, t: r.goal.t } : null,
+    }));
+}
+
+/** Ödül kazanan oyuncular (efsane): Yılın Çöpü sayılmaz. */
+export function awardedPlayers(
+  rows: Pick<AwardRow, "season" | "kind" | "playerId" | "playerName" | "position">[],
+): AwardedPlayer[] {
+  const out = new Map<string, AwardedPlayer>();
+  const order = (k: AwardKind) => AWARD_KINDS.indexOf(k);
+  const sorted = [...rows].sort((a, b) => a.season - b.season || order(a.kind) - order(b.kind));
+  for (const r of sorted) {
+    if (!BOOSTED_AWARDS.includes(r.kind)) continue;
+    const p = out.get(r.playerId) ?? {
+      playerId: r.playerId,
+      playerName: r.playerName,
+      position: r.position ?? "?",
+      awards: [],
+    };
+    p.awards.push(r.kind);
+    out.set(r.playerId, p);
+  }
+  return [...out.values()];
 }
 
 /** Kulüp oyuncularının kazandığı haftanın golleri. */
@@ -343,7 +428,9 @@ export async function clubMuseum(db: Db, clubId: string): Promise<ClubMuseum> {
   const list = await playedMatches(db, clubId);
   const tallies = tallyPlayers(list);
   const legendCount = await getSetting(db, "museum.legendCount");
-  const ids = [...tallies.keys()];
+  const awards = await seasonAwards(db, clubId);
+  const awarded = awardedPlayers(awards);
+  const ids = [...new Set([...tallies.keys(), ...awarded.map((a) => a.playerId)])];
   const current = new Set(
     (ids.length
       ? await db
@@ -358,9 +445,11 @@ export async function clubMuseum(db: Db, clubId: string): Promise<ClubMuseum> {
     clubId,
     trophies: sortTrophies([
       ...(await championships(db, clubId)),
+      ...(await cupWins(db, clubId)),
+      ...awardTrophies(awards),
       ...(await goalsOfWeek(db, clubId)),
     ]),
-    legends: pickLegends(tallies, legendCount, (id) => current.has(id)),
+    legends: pickLegends(tallies, legendCount, (id) => current.has(id), awarded),
     records: {
       biggestWin: biggestWin(list),
       mostGoalsInSeason: mostGoalsInSeason(tallies),

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   biggestWin,
   mostGoalsInSeason,
+  awardedPlayers,
   pickLegends,
   sortTrophies,
   tallyPlayers,
@@ -87,6 +88,26 @@ describe("kulüp müzesi: oyuncu sayımı", () => {
     expect(legends[1]!.atClub).toBe(false);
     expect(pickLegends(tallyPlayers(list), 3, () => true).map((l) => l.playerId)).toContain("hb");
     expect(legends[0]!.awards).toEqual([]);
+  });
+});
+
+describe("kulüp müzesi: ödüllü efsaneler", () => {
+  it("ödül kazananlar efsaneye eklenir; Yılın Çöpü sayılmaz; maçı yoksa da girer", () => {
+    const awarded = awardedPlayers([
+      { season: 2, kind: "puskas", playerId: "h9", playerName: "Golcü", position: "ST" },
+      { season: 1, kind: "kurdondor", playerId: "h9", playerName: "Golcü", position: "ST" },
+      { season: 1, kind: "flop", playerId: "h8", playerName: "Çöp", position: "CM" },
+      { season: 1, kind: "youngPlayer", playerId: "y1", playerName: "Genç", position: null },
+    ]);
+    expect(awarded.map((a) => [a.playerId, a.awards, a.position])).toEqual([
+      ["h9", ["kurdondor", "puskas"], "ST"],
+      ["y1", ["youngPlayer"], "?"],
+    ]);
+    const tallies = tallyPlayers([match({ events: [goal(1, "h9")] })]);
+    const legends = pickLegends(tallies, 1, () => true, awarded);
+    expect(legends.find((l) => l.playerId === "h9")?.awards).toEqual(["kurdondor", "puskas"]);
+    expect(legends.at(-1)).toMatchObject({ playerId: "y1", matches: 0, goals: 0, seasons: 0 });
+    expect(legends.find((l) => l.playerId === "h8")?.awards ?? []).toEqual([]);
   });
 });
 

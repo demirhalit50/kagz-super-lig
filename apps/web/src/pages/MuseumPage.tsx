@@ -1,5 +1,6 @@
 import {
   AWARD_LABELS,
+  DIVISION_LABELS,
   type Club,
   type ClubMuseum,
   type Legend,
@@ -64,6 +65,12 @@ function PlayerName({ id, name }: { id: string | null; name: string | null }) {
   );
 }
 
+/** Şampiyonluğun adı: iki lig oynanan sezonda ligiyle (1. Lig şampiyonluğu da sayılır). */
+export function titleLabel(t: TrophyItem): string {
+  if (t.kind === "cup") return "Kupa şampiyonu";
+  return t.division ? `${DIVISION_LABELS[t.division]} şampiyonu` : "Lig şampiyonu";
+}
+
 function TrophyCabinet({ trophies }: { trophies: TrophyItem[] }) {
   const titles = trophies.filter((t) => t.kind === "league" || t.kind === "cup");
   const awards = trophies.filter((t) => t.kind === "award" && t.award !== "flop");
@@ -79,13 +86,11 @@ function TrophyCabinet({ trophies }: { trophies: TrophyItem[] }) {
         <ul aria-label="Şampiyonluklar" className="grid grid-cols-2 gap-2">
           {titles.map((t) => (
             <li
-              key={`${t.kind}-${t.season}`}
+              key={`${t.kind}-${t.season}-${t.division ?? ""}`}
               className={`${card} flex flex-col items-center gap-1 text-center`}
             >
               <Trophy className="size-8 text-warning" aria-hidden />
-              <span className="text-sm font-semibold">
-                {t.kind === "league" ? "Lig şampiyonu" : "Kupa şampiyonu"}
-              </span>
+              <span className="text-sm font-semibold">{titleLabel(t)}</span>
               <span className="text-xs text-muted">{t.season}. sezon</span>
             </li>
           ))}

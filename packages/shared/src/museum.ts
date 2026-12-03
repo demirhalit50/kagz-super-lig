@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { AwardKindSchema } from "./awards";
 import { IdSchema } from "./common";
+import { DivisionSchema } from "./divisions";
 
 /**
  * Kulüp müzesi (GAME_DESIGN › Kulüp müzesi, Halit kararı 2026-12-01). Bütün lig üyeleri her
  * kulübün müzesine bakabilir. Gizli değer (PO, GK, yaşlanma) yoktur.
- * - **Kupa dolabı:** lig ve kupa şampiyonlukları, kulüp oyuncularının sezon ödülleri (Yılın Çöpü
+ * - **Kupa dolabı:** lig (iki lig oynanan sezonda Süper Lig ya da 1. Lig; Halit kararı
+ *   2026-12-03) ve kupa şampiyonlukları, kulüp oyuncularının sezon ödülleri (Yılın Çöpü
  *   dahil: utanç köşesi) ve haftanın golleri.
  * - **Efsaneler:** istatistikten otomatik: kulüpte en çok maç oynayan ve en çok gol atan
  *   `museum.legendCount` (5) oyuncu ile Kürdon'dor / Puskás / genç oyuncu ödülü kazananlar.
@@ -32,6 +34,11 @@ export const TrophySchema = z
     playerName: z.string().nullable(),
     /** Haftanın golü ve Puskás'ta golün tekrarı. */
     goal: GoalRefSchema.nullable(),
+    /**
+     * Yalnızca iki lig oynanan sezonun lig şampiyonluğunda: hangi lig (1. Lig şampiyonluğu da kupa
+     * sayılır; Halit kararı, 2026-12-03). Tek ligde ve diğer kupalarda alan yok.
+     */
+    division: DivisionSchema.optional(),
   })
   .strict();
 export type Trophy = z.infer<typeof TrophySchema>;
