@@ -185,8 +185,10 @@ describe.runIf(HAS_TEST_DB)("takım silme ve çöp kutusu (gerçek veritabanı)"
     await createBot("Van Gölü", "VAN");
     await createBot("Ordu Fındık", "ORD");
     await createBot("Rize Çay", "RZE");
-    const ids = (await listClubs()).map((c) => c.id).sort();
+    const listed6 = await listClubs();
+    const ids = listed6.map((c) => c.id).sort();
     expect(ids).toHaveLength(6);
+    const bots = new Set(listed6.filter((c) => c.isBot).map((c) => c.id));
     const divisions: DivisionMap = Object.fromEntries(
       ids.map((id, i) => [id, i < 3 ? "super" : "first"]),
     );
@@ -195,7 +197,8 @@ describe.runIf(HAS_TEST_DB)("takım silme ve çöp kutusu (gerçek veritabanı)"
     const winterBefore = (await db.select().from(auctions).where(eq(auctions.kind, "winter")))[0]!;
 
     // 1. Lig'den bir bot silinir: o lig 2 kulüple oynar, sezonun kurası yeniden yapılır.
-    const victim = ids.find((id) => divisions[id] === "first" && id !== A.id)!;
+    // Dağılım UUID sırasına bağlı; 1. Lig'in 3 kulübünden en az biri bottur.
+    const victim = ids.find((id) => divisions[id] === "first" && bots.has(id))!;
     const res = await remove(victim);
     expect(res.statusCode).toBe(200);
     const after = await leagueFixtures(1);
@@ -224,7 +227,7 @@ describe.runIf(HAS_TEST_DB)("takım silme ve çöp kutusu (gerçek veritabanı)"
     expect(cupClubs).not.toContain(victim);
     const winterAfter = (await db.select().from(auctions).where(eq(auctions.kind, "winter")))[0]!;
     expect(winterAfter.id).toBe(winterBefore.id);
-    const [audit] = (await audits("club.delete")).filter((a) => a.target === victim);
+    const audit = (await audits("club.delete")).filter((a) => a.target === victim).at(-1);
     expect(audit!.after).toMatchObject({ season: 1, fixtures: 8 });
 
     // Geri alınan 1. Lig'e girer; fikstür 6 kulüple yeniden çekilir.
@@ -264,7 +267,7 @@ describe.runIf(HAS_TEST_DB)("takım silme ve çöp kutusu (gerçek veritabanı)"
     expect(res.statusCode).toBe(200);
     // Biten sezonun maçları ve tablosu olduğu gibi kalır.
     expect(await seasonClubIds(db, 1)).toContain(victim);
-    const [audit] = (await audits("club.delete")).filter((a) => a.target === victim);
+    const audit = (await audits("club.delete")).filter((a) => a.target === victim).at(-1);
     expect(audit!.after).not.toHaveProperty("fixtures");
 
     const plan = SeasonPlanSchema.parse((await call("GET", "/admin/season-plan")).json());
