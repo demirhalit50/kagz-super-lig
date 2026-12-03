@@ -4,7 +4,8 @@
  *
  *   pnpm --filter @kagz/engine tactics [--matches 2000] [--only sertlik] [--strength 1]
  *
- * `--only` grup ya da durum adının bir parçasıdır (ör. `--only "yerine dön"`).
+ * `--only` grup ya da durum adının bir parçasıdır (ör. `--only "yerine dön"`; birden çoğu `|` ile). `--part 2/4` seçilen
+ * durumların dörtte birini koşturur (ölçümü çekirdeklere bölmek için).
  *
  * Her satır bir durumdur: aynı takımlar ve aynı rakipler, bir kez talimatla bir kez talimatsız
  * oynar. "Δ puan" talimatı seçen takımın maç başına puan farkıdır (ev ve deplasman eşit sayıda);
@@ -16,6 +17,7 @@ import {
   type AttributeKey,
   type Attributes,
   type Formation,
+  type PlayerInstruction,
   type TeamInstructions,
 } from "@kagz/shared";
 import { computeCurrentAbility } from "../ability";
@@ -31,6 +33,7 @@ const { values } = parseArgs({
     only: { type: "string", default: "" },
     strength: { type: "string", default: "1" },
     seed: { type: "string", default: "taktik" },
+    part: { type: "string", default: "1/1" },
   },
 });
 const N = Number(values.matches);
@@ -159,6 +162,67 @@ const worstTaker =
       },
     };
   };
+
+const fullBacks = (s: { position: string }) => s.position === "LB" || s.position === "RB";
+const midfield = (s: { position: string }) => ["DM", "CM", "AM"].includes(s.position);
+const wideMen = (s: { position: string }) => ["LM", "RM", "LW", "RW"].includes(s.position);
+
+/** İlk 11'de seçilen yuvalardaki oyunculara oyuncu talimatı (paket 3). */
+const personal =
+  (
+    pick: (slot: { position: string; x: number; y: number }) => boolean,
+    order: Omit<PlayerInstruction, "playerId">,
+  ): Change =>
+  (t) => {
+    const slots = FORMATION_SLOTS[t.tactic.formation];
+    const ids = t.tactic.lineup
+      .filter((s) => s.slot !== 0 && pick(slots[s.slot]!))
+      .map((s) => s.playerId);
+    return {
+      ...t,
+      tactic: {
+        ...t.tactic,
+        playerInstructions: (order.freeRole ? ids.slice(0, 1) : ids).map((playerId) => ({
+          playerId,
+          ...order,
+        })),
+      },
+    };
+  };
+/** Rakibin yıldızına (en ilerideki oyuncu) serbest dolaş: kendi yıldızımıza. */
+const freeStar: Change = (t) => ({
+  ...t,
+  tactic: { ...t.tactic, playerInstructions: [{ playerId: starSlot(t).playerId, freeRole: true }] },
+});
+const shootingStar: Change = (t) => ({
+  ...t,
+  tactic: {
+    ...t.tactic,
+    playerInstructions: [{ playerId: starSlot(t).playerId, focus: "shootMore" }],
+  },
+});
+/** Yıldızın seçilen özellikleri kayar. */
+const starShift =
+  (keys: readonly AttributeKey[], delta: number): Change =>
+  (t) =>
+    shift((s) => s === FORMATION_SLOTS[t.tactic.formation][starSlot(t).slot], keys, delta)(t, t);
+const doubleStar: Change = (t, o) => ({
+  ...t,
+  tactic: { ...t.tactic, doubleMarking: starSlot(o).playerId },
+});
+const doubleOrdinary: Change = (t, o) => {
+  const slots = FORMATION_SLOTS[o.tactic.formation];
+  const mid = [...o.tactic.lineup].sort(
+    (a, b) => Math.abs(slots[a.slot]!.x - 0.4) - Math.abs(slots[b.slot]!.x - 0.4),
+  )[0]!;
+  return { ...t, tactic: { ...t.tactic, doubleMarking: mid.playerId } };
+};
+const orderStar =
+  (action: "hardTackle" | "press"): Change =>
+  (t, o) => ({
+    ...t,
+    tactic: { ...t.tactic, opponentInstructions: [{ playerId: starSlot(o).playerId, action }] },
+  });
 
 interface Scenario {
   group: string;
@@ -463,6 +527,321 @@ const SCENARIOS: Scenario[] = [
   },
   { group: "vurucular", name: "en kötü ortacı kornerci (−)", option: worstTaker("corner") },
   { group: "vurucular", name: "en kötü şutçu penaltıcı (−)", option: worstTaker("penalty") },
+  // Oyun tarzı (paket 3).
+  {
+    group: "oyun tarzı",
+    name: "gördüğün yerde vur · nötr rakip",
+    option: ins({ shooting: "early" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "gördüğün yerde vur · iyi şutçular (+)",
+    option: ins({ shooting: "early" }),
+    us: shift(outfield, ["shooting", "composure"], 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "gördüğün yerde vur · defansif rakip (+)",
+    option: ins({ shooting: "early" }),
+    them: ins({ mentality: 1 }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "gördüğün yerde vur · zayıf şutçular (−)",
+    option: ins({ shooting: "early" }),
+    us: shift(outfield, ["shooting", "composure"], -4),
+  },
+  { group: "oyun tarzı", name: "sabırlı · nötr rakip", option: ins({ shooting: "patient" }) },
+  {
+    group: "oyun tarzı",
+    name: "sabırlı · hücumcu rakip (+)",
+    option: ins({ shooting: "patient" }),
+    them: ins({ mentality: 5 }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "sabırlı · defansif rakip (−)",
+    option: ins({ shooting: "patient" }),
+    them: ins({ mentality: 1 }),
+  },
+  { group: "oyun tarzı", name: "erken orta · nötr rakip", option: ins({ crossType: "early" }) },
+  {
+    group: "oyun tarzı",
+    name: "erken orta · hızlı forvetler (+)",
+    option: ins({ crossType: "early" }),
+    us: shift(forwards, ["pace"], 5),
+  },
+  { group: "oyun tarzı", name: "çizgiye in · nötr rakip", option: ins({ crossType: "byline" }) },
+  {
+    group: "oyun tarzı",
+    name: "çizgiye in · çalımcı kanatlar (+)",
+    option: ins({ crossType: "byline" }),
+    us: shift(wideMen, ["dribbling", "crossing", "pace"], 4),
+  },
+  { group: "oyun tarzı", name: "yerden kes · nötr rakip", option: ins({ crossType: "lowCross" }) },
+  {
+    group: "oyun tarzı",
+    name: "yerden kes · havada güçlü rakip (+)",
+    option: ins({ crossType: "lowCross" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  { group: "oyun tarzı", name: "bindir · nötr rakip", option: ins({ fullBackRuns: "overlap" }) },
+  {
+    group: "oyun tarzı",
+    name: "bindir · dar savunan rakip (+)",
+    option: ins({ fullBackRuns: "overlap" }),
+    them: ins({ width: 1 }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "bindir · kontracı rakip (−)",
+    option: ins({ fullBackRuns: "overlap" }),
+    them: ins({ transition: "direct" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içe kat et · nötr rakip",
+    option: ins({ fullBackRuns: "underlap" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içe kat et · geniş savunan rakip (+)",
+    option: ins({ fullBackRuns: "underlap" }),
+    them: ins({ width: 5 }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "bekler yerinde · nötr rakip",
+    option: ins({ fullBackRuns: "stay" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "bekler yerinde · kontracı rakip (+)",
+    option: ins({ fullBackRuns: "stay" }),
+    them: ins({ transition: "direct" }),
+  },
+  { group: "oyun tarzı", name: "hedef forvet · nötr rakip", option: ins({ targetForward: true }) },
+  {
+    group: "oyun tarzı",
+    name: "hedef forvet · kafası iyi forvetler (+)",
+    option: ins({ targetForward: true }),
+    us: shift(forwards, AERIAL, 5),
+  },
+  {
+    group: "oyun tarzı",
+    name: "hedef forvet · kafası iyi stoperler (−)",
+    option: ins({ targetForward: true }),
+    them: shift(defenders, AERIAL, 4),
+  },
+  { group: "oyun tarzı", name: "serbest çalım · nötr rakip", option: ins({ dribbling: "free" }) },
+  {
+    group: "oyun tarzı",
+    name: "serbest çalım · çalımcı takım (+)",
+    option: ins({ dribbling: "free" }),
+    us: shift(outfield, ["dribbling", "agility", "pace"], 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "serbest çalım · tekniği zayıf takım (−)",
+    option: ins({ dribbling: "free" }),
+    us: shift(outfield, TECHNIQUE, -4),
+  },
+  { group: "oyun tarzı", name: "az çalım · nötr rakip", option: ins({ dribbling: "less" }) },
+  {
+    group: "oyun tarzı",
+    name: "içe zorla · nötr rakip",
+    option: ins({ pressDirection: "inside" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içe zorla · orta sahası zayıf rakip (+)",
+    option: ins({ pressDirection: "inside" }),
+    them: shift(midfield, TECHNIQUE, -4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içe zorla · orta sahası güçlü rakip (−)",
+    option: ins({ pressDirection: "inside" }),
+    them: shift(midfield, TECHNIQUE, 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "kanada zorla · nötr rakip",
+    option: ins({ pressDirection: "outside" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "kanada zorla · kanatları zayıf rakip (+)",
+    option: ins({ pressDirection: "outside" }),
+    them: shift((s) => fullBacks(s) || wideMen(s), TECHNIQUE, -4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "dar savunma · nötr rakip",
+    option: ins({ defensiveWidth: "narrow" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "dar savunma · merkezden oynayan rakip (+)",
+    option: ins({ defensiveWidth: "narrow" }),
+    them: ins({ attackSide: "center" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "dar savunma · orta yapan rakip (−)",
+    option: ins({ defensiveWidth: "narrow" }),
+    them: ins({ finalThird: "cross" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "geniş savunma · nötr rakip",
+    option: ins({ defensiveWidth: "wide" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "geniş savunma · orta yapan rakip (+)",
+    option: ins({ defensiveWidth: "wide" }),
+    them: ins({ finalThird: "cross" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "ortayı engelle · nötr rakip",
+    option: ins({ crossDefense: "block" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "ortayı engelle · havada güçlü rakip (+)",
+    option: ins({ crossDefense: "block" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "ortayı engelle · çalımcı kanatlar (−)",
+    option: ins({ crossDefense: "block" }),
+    them: shift(wideMen, ["dribbling", "pace"], 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içeri davet et · nötr rakip",
+    option: ins({ crossDefense: "invite" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içeri davet et · havada güçlü savunma (+)",
+    option: ins({ crossDefense: "invite" }),
+    us: shift(defenders, AERIAL, 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "içeri davet et · havada güçlü rakip (−)",
+    option: ins({ crossDefense: "invite" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "kaleci hızlı çıkar · nötr rakip",
+    option: ins({ keeperDistribution: "fast" }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "kaleci hızlı çıkar · öne çıkmış rakip (+)",
+    option: ins({ keeperDistribution: "fast" }),
+    them: ins({ defensiveLine: 5, mentality: 5 }),
+  },
+  {
+    group: "oyun tarzı",
+    name: "kaleci yavaşlatır · nötr rakip",
+    option: ins({ keeperDistribution: "slow" }),
+  },
+  { group: "oyun tarzı", name: "zaman geçir · nötr rakip", option: ins({ timeWasting: true }) },
+  {
+    group: "oyun tarzı",
+    name: "zaman geçir · güçlü takım (+)",
+    option: ins({ timeWasting: true }),
+    us: shift(outfield, "all", 2),
+  },
+  // Oyuncu talimatları (paket 3).
+  {
+    group: "oyuncu talimatı",
+    name: "bekler ileri çık · nötr rakip",
+    option: personal(fullBacks, { positioning: "getForward" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "bekler ileri çık · hücumcu bekler (+)",
+    option: personal(fullBacks, { positioning: "getForward" }),
+    us: shift(fullBacks, ["crossing", "dribbling", "pace"], 5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha ileri çık · golcü orta saha (+)",
+    option: personal(midfield, { positioning: "getForward" }),
+    us: shift(midfield, ["shooting", "composure"], 5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha yerinde kal · nötr rakip",
+    option: personal(midfield, { positioning: "holdPosition" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız daha çok şut · iyi şutçu (+)",
+    option: shootingStar,
+    us: starShift(["shooting", "composure"], 5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız daha çok şut · zayıf şutçu (−)",
+    option: shootingStar,
+    us: starShift(["shooting", "composure"], -5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "forvetler daha çok pas · nötr rakip",
+    option: personal(forwards, { focus: "passMore" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız serbest dolaş · yaratıcı yıldız (+)",
+    option: freeStar,
+    us: starShift(["vision", "passing", "dribbling"], 6),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız serbest dolaş · sıradan oyuncu (−)",
+    option: freeStar,
+  },
+  // Rakip oyunculara görevler (paket 3).
+  {
+    group: "rakip talimatı",
+    name: "çift markaj · rakibin yıldızına (+)",
+    option: doubleStar,
+    them: makeStar,
+  },
+  {
+    group: "rakip talimatı",
+    name: "çift markaj · sıradan oyuncuya (−)",
+    option: doubleOrdinary,
+  },
+  {
+    group: "rakip talimatı",
+    name: "sert gir · soğukkanlılığı zayıf yıldız (+)",
+    option: orderStar("hardTackle"),
+    them: (t) => starShift(["composure"], -6)(makeStar(t, t), t),
+  },
+  {
+    group: "rakip talimatı",
+    name: "sert gir · soğukkanlı yıldız (−)",
+    option: orderStar("hardTackle"),
+    them: (t) => starShift(["composure"], 6)(makeStar(t, t), t),
+  },
+  {
+    group: "rakip talimatı",
+    name: "pres yap · kondisyonu zayıf yıldız (+)",
+    option: orderStar("press"),
+    them: (t) => starShift(["stamina"], -6)(makeStar(t, t), t),
+  },
+  { group: "rakip talimatı", name: "pres yap · nötr rakip", option: orderStar("press") },
   // Formasyonlar: aynı kadro 4-4-2 yerine bu formasyonla (rakip 4-4-2). Hiçbiri belirgin üstün olmamalı.
   ...FORMATIONS.filter((f) => f !== "4-4-2").map((f): Scenario => ({
     group: "formasyon",
@@ -533,9 +912,13 @@ console.log(
   `${"durum".padEnd(58)} ${"Δ puan".padStart(7)} ${"Δ attığı".padStart(9)} ${"Δ yediği".padStart(9)} ${"Δ faul".padStart(7)} ${"Δ sarı".padStart(7)} ${"Δ pen.".padStart(7)}`,
 );
 let group = "";
-for (const scenario of SCENARIOS) {
-  const only = String(values.only);
-  if (only && !scenario.group.includes(only) && !scenario.name.includes(only)) continue;
+const [part, parts] = String(values.part).split("/").map(Number) as [number, number];
+const only = String(values.only).split("|").filter(Boolean);
+const chosen = SCENARIOS.filter(
+  (scenario) =>
+    only.length === 0 || only.some((o) => scenario.group.includes(o) || scenario.name.includes(o)),
+).filter((_, i) => i % parts === part - 1);
+for (const scenario of chosen) {
   if (scenario.group !== group) {
     group = scenario.group;
     console.log(`— ${group}`);

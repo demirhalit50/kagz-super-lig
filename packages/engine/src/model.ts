@@ -510,6 +510,158 @@ export const MODEL = {
   },
 
   /**
+   * Oyun tarzı talimatları ve oyuncu talimatları (GAME_DESIGN › Paket 3 ayrıntıları; `play-style.ts`).
+   * "×" ağırlık ya da oran çarpanı, "k" `scale` katsayısıdır (oran ×(1+k) ya da ÷(1+k), fark başına).
+   * Bütün etkiler `tacticStrength` ile ölçeklenir. TODO(design): sayılar seçildi, bedel ölçümüyle
+   * (`pnpm --filter @kagz/engine tactics --only "oyun tarzı"`) ayarlandı.
+   */
+  playStyle: {
+    // --- Şut tercihi ---
+    /** Gördüğün yerde vur: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
+    earlyLong: 1.6,
+    earlyBox: 1.15,
+    /** Uzaktan şutun xG'si şutçunun şut becerisine daha duyarlı (puan başına k). */
+    earlySkill: 0.08,
+    /** Kalabalık savunmaya (defansif rakip) karşı uzaktan şutun xG'si (anlayış puanı başına k). */
+    earlyCrowd: 0.1,
+    /** Sabırlı: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
+    patientLong: 0.45,
+    patientBox: 0.7,
+    /** Sabırlı: ceza sahasına pasla girince pozisyon kalitesinin artma olasılığı. */
+    patientQuality: 0.15,
+    /** Sabırlı: kalabalık savunmada ceza sahasına pas zorlaşır (rakibin anlayışı puan başına k). */
+    patientCrowd: 0.25,
+    // --- Orta tipi ---
+    /** Erken orta: hücum bandında (bant 3) orta ağırlığı ×, son bantta ×. */
+    earlyCross3: 1.6,
+    earlyCross4: 0.8,
+    /** Erken orta isabetsizdir (k); hızlı forvete göre (ceza sahasında hız farkı puan başına k). */
+    earlyCrossCost: 0.12,
+    earlyCrossPace: 0.15,
+    /** Çizgiye in: hücum bandında orta ağırlığı ×, kanatta çalım ×, son bantta orta ağırlığı ×. */
+    bylineCross3: 0.45,
+    bylineDribble: 1.35,
+    bylineCross4: 1.35,
+    /** Çizgiden orta (geri çevrim açısı) daha isabetli (k). */
+    bylineOdds: 0.2,
+    /** Yerden kes: hava gücüne bağlı değil (kafa farkı puan başına k, tersine); kesilmesi kolay (k). */
+    lowAerial: 0.1,
+    lowCost: 0.2,
+    // --- Bek bindirmesi (LB / RB yuvaları) ---
+    /** Bindir: bek ileri çıkar (x), orta ağırlığı ×; dar savunan rakibe karşı kanatta (genişlik puanı başına k). */
+    overlapAdvance: 0.1,
+    overlapCross: 1.25,
+    overlapWide: 0.08,
+    /** İçe kat et: bek ileri ve içe çıkar; geniş savunan rakibe karşı merkezde (genişlik puanı başına k). */
+    underlapAdvance: 0.06,
+    underlapInside: 0.12,
+    underlapCentral: 0.14,
+    /** Bindiren / içe kat eden takım top kaybedince arkada boşluk: rakibin kontra oranı ×(1+k). */
+    overlapCounter: 0.5,
+    underlapCounter: 0.3,
+    /** Yerinde kal: bek geride kalır (x), orta ağırlığı ×; rakibin kontra oranı ÷(1+k), kanat hücumu ÷(1+k). */
+    stayAdvance: -0.06,
+    stayCross: 0.8,
+    stayCover: 0.45,
+    stayAttack: 0.06,
+    // --- Hedef forvet ---
+    /** Uzun top ağırlığı × (kaleci dahil); uzun topun hedef forvete gitme olasılığı; ortada hedef olma ağırlığı ×(1+k). */
+    targetLong: 1.3,
+    targetShare: 0.6,
+    targetPick: 2,
+    /** Uzun top ve ortada hedef forvetin kafa gücü − savunmanınki (puan başına k); tahmin edilebilirlik (k). */
+    targetAerial: 0.15,
+    targetPredictable: 0.3,
+    // --- Çalım ---
+    /** Serbest / az: çalım ağırlığı ×. */
+    freeDribble: 1.6,
+    lessDribble: 0.5,
+    /** Serbest: çalım başarısı ÷(1+k) taban, tekniğe (puan başına k) ve kanatta hız farkına (puan başına k) duyarlı. */
+    freeCost: 0.06,
+    freeSkill: 0.08,
+    freePace: 0.06,
+    /** Serbest: kaybedilen çalımdan sonra rakibin kontra oranı ×(1+k). */
+    freeCounter: 0.4,
+    // --- Pres yönü ---
+    /** Zorlanan koridorun (içe: merkez, kanada: kanatlar) rakip pas ağırlığı ×. */
+    forceShift: 1.6,
+    /** Zorlanan koridorda (bant 1–3) rakibin pas ve çalımı oradaki tekniğine duyarlı (puan başına k); tuzak (k). */
+    forceSkill: 0.1,
+    forceTrap: 0.1,
+    // --- Savunma genişliği ---
+    /** Dar / geniş: savunmanın genişliği (genişlik talimatı ölçeğinde) bu kadar daralır / açılır. */
+    widthShift: 2,
+    // --- Ortaya karşı ---
+    /** Ortayı engelle: rakip ortası ÷(1+k); kanatta çalım ×(1+k); beklerin kondisyon kaybı ×(1+k). */
+    blockCross: 0.3,
+    blockDribble: 0.15,
+    blockDrain: 0.15,
+    /** İçeri davet et: rakip orta ağırlığı ×; orta kafa gücü farkına duyarlı (puan başına k); merkez ÷(1+k). */
+    inviteMore: 1.5,
+    inviteAerial: 0.1,
+    inviteCentral: 0.1,
+    // --- Kaleci dağıtımı ---
+    /** Hızlı çıkar: kaleci topu alınca kontra olasılığı (taban) ve öne çıkmış rakibe göre (hat + anlayış puanı başına k). */
+    fastCounter: 0.3,
+    fastLine: 0.35,
+    /** Hızlı çıkar: kalecinin pası ÷(1+k) (hatalı çıkış); saha oyuncularının kondisyon kaybı ×(1+k). */
+    fastError: 0.08,
+    fastDrain: 0.03,
+    /** Yavaşlat: kaleci topu bekletir (saniye), pası ×(1+k). */
+    slowSeconds: 6,
+    slowSafe: 0.15,
+    // --- Zaman geçir (yalnızca öndeyken) ---
+    /** Ölü topta geçen ek süre (saniye) ve sarı kart olasılığı; şut ağırlığı ÷(1+k), ileri pas payı −. */
+    wasteSeconds: 12,
+    wasteCard: 0.02,
+    wasteShot: 0.2,
+    wasteForward: 0.04,
+    // --- Çift markaj (iki oyuncu takip eder) ---
+    /** Hedefin topu alma ağırlığı bu oranda azalır; pas, çalım ve top kontrolü ÷(1+k). */
+    doubleReceive: 0.65,
+    doubleSuccess: 0.5,
+    // --- Oyuncu talimatları ---
+    /** İleri çık: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1−k), arkasındaki boşluk (k). */
+    forwardAdvance: 0.07,
+    forwardShot: 1.15,
+    forwardPush: 0.04,
+    forwardVacate: 0.25,
+    /** Yerinde kal: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1+k). */
+    holdAdvance: -0.05,
+    holdShot: 0.8,
+    holdPush: -0.03,
+    holdCover: 0.35,
+    /** Daha çok şut / pas: şut ağırlığı ×; daha çok pasta ileri pas payı ve çalım ×. */
+    shootMore: 1.5,
+    passMoreShot: 0.7,
+    passMorePush: 0.03,
+    passMoreDribble: 0.8,
+    /** Serbest dolaş: hücumda topu alma ağırlığı × (bant 2+), çalım ×, ileri pas payı; savunmada ×(1−k). */
+    freeRoleInvolve: 1.35,
+    freeRoleDribble: 1.15,
+    freeRolePush: 0.04,
+    freeRoleVacate: 0.35,
+    /** Serbest dolaşan oyuncunun pası vizyonuna duyarlı (puan başına k). */
+    freeRoleSkill: 0.1,
+    /** Savunmadan çekilen oyuncunun bıraktığı boşluk: bölgedeki payı × çekilme kadar, rakibin başarısı ×(1+k). */
+    exposeGap: 0.6,
+    // --- Rakip oyuncuya talimat ---
+    /** Sert gir: hedefin top kontrolü ve çalımı ÷(1+k), soğukkanlılığına duyarlı (puan başına k). */
+    hardWin: 0.35,
+    hardComposure: 0.1,
+    /** Sert gir: hedefe faul ×(1+k), kart ×(1+k), sakatlık ×(1+k). */
+    hardFoul: 0.5,
+    hardCard: 0.3,
+    hardInjury: 0.5,
+    /** Pres yap: hedefin pas ve top kontrolü ÷(1+k), kondisyon özelliğine duyarlı (puan başına k). */
+    pressOn: 0.25,
+    pressStamina: 0.05,
+    /** Pres yap: hedefin kondisyon kaybı ×(1+k); presi yapan (en yakın oyuncu) ×(1+k). */
+    pressTire: 0.15,
+    pressDrain: 0.25,
+  },
+
+  /**
    * Oyun anlayışının savunma tarafı: defansif takım geride daha kalabalıktır. Savunan takımın
    * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
    * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.

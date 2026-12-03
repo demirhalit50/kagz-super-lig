@@ -9,7 +9,7 @@ import {
   buildTeam,
   finalCondition,
   refreshTeam,
-  resolveTightMarking,
+  resolveMarking,
   setMatchLevel,
   type TeamState,
 } from "./team";
@@ -49,7 +49,7 @@ export function simulateMatch(
   };
   // Her karşılaştırma rakibe göreli: maçın ortalama seviyesi referansa kaydırılır.
   setMatchLevel(teams.home, teams.away);
-  resolveTightMarking(teams.home, teams.away);
+  resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
   const half = c.end / 2;
 
