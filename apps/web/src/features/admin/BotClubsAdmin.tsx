@@ -4,17 +4,20 @@ import {
   botStrengthSettingKey,
   type AdminCreateBotClubBody,
   type BotStrength,
+  type Club,
   type CreatedBotClub,
 } from "@kagz/shared";
-import { Bot, Plus } from "lucide-react";
+import { Bot, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdminSettings, useClubs, useCreateBotClub } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { ActionSheet, fieldClass } from "./ActionSheet";
 import { adminErrorMessage } from "./admin-errors";
+import { DeleteClubSheet } from "./ClubTrash";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -51,6 +54,7 @@ export function BotClubsAdmin() {
   const bots = (clubs.data ?? []).filter((c) => c.isBot);
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<CreatedBotClub | null>(null);
+  const [deleting, setDeleting] = useState<Club | null>(null);
 
   return (
     <Card>
@@ -60,7 +64,7 @@ export function BotClubsAdmin() {
       <CardContent className="flex flex-col gap-3 text-sm">
         <p className="text-muted">
           Boş yerleri bot takımlar doldurur. Sezon sürerken oluşturulan bot, sonraki sezon lige ve
-          kupaya katılır.
+          kupaya katılır. Sezon başlamadan bot takım silinebilir; silinen takım çöp kutusuna gider.
         </p>
         {created && (
           <p role="status" className="text-success">
@@ -71,10 +75,10 @@ export function BotClubsAdmin() {
         )}
         <ul className="flex flex-col gap-1" aria-label="Bot takımlar">
           {bots.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="flex items-center gap-1">
               <Link
                 to={`/clubs/${c.id}`}
-                className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-surface-2"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 hover:bg-surface-2"
               >
                 <span
                   className="size-3 shrink-0 rounded-full border border-border"
@@ -90,6 +94,17 @@ export function BotClubsAdmin() {
                   <span className="shrink-0 text-xs text-muted">{c.shortName}</span>
                 )}
               </Link>
+              {!c.ownerName && isFeatureReady("clubTrash") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${c.name} takımını sil`}
+                  onClick={() => setDeleting(c)}
+                >
+                  <Trash2 />
+                </Button>
+              )}
             </li>
           ))}
           {clubs.isSuccess && bots.length === 0 && <li className="text-muted">Bot takım yok.</li>}
@@ -98,6 +113,7 @@ export function BotClubsAdmin() {
           <Plus /> Bot takım oluştur
         </Button>
       </CardContent>
+      {deleting && <DeleteClubSheet club={deleting} onClose={() => setDeleting(null)} />}
       {open && (
         <CreateBotSheet
           onClose={() => setOpen(false)}

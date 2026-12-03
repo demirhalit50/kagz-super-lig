@@ -100,7 +100,7 @@ describe("admin davet kartı", () => {
       target: { value: MOCK_TOTP_CODE },
     });
     fireEvent.click(screen.getByRole("button", { name: "Doğrula" }));
-    await screen.findByRole("heading", { name: "Davet bağlantısı" });
+    await screen.findByRole("heading", { name: "Tek kişilik davet" });
   }
 
   it("kayıtsız e-postada ad ister, adla yeni hesap bağlantısı üretir ve bağlantı çalışır", async () => {

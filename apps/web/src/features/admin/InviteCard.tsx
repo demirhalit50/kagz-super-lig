@@ -1,4 +1,4 @@
-import { ApiRequestError, type CreatedInvite } from "@kagz/shared";
+import { ApiRequestError, type CreatedInvite, type InviteRole } from "@kagz/shared";
 import { Check, Copy, Link2, Share2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useClubs, useCreateInvite } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
 
 export function inviteUrl(token: string, origin = window.location.origin): string {
@@ -50,7 +51,9 @@ export function InviteCard() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [clubId, setClubId] = useState("");
-  const [guest, setGuest] = useState(false);
+  const [role, setRole] = useState<InviteRole>("player");
+  const guest = role === "guest";
+  const adminReady = isFeatureReady("adminInvite");
   // Sahipsiz kulüpler (botlar dahil): davetle verilebilir.
   const freeClubs = (clubs.data ?? [])
     .filter((c) => c.ownerName === null)
@@ -67,7 +70,9 @@ export function InviteCard() {
     create.mutate({
       email: email.trim(),
       ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
-      ...(guest ? { role: "guest" as const } : clubId ? { clubId } : {}),
+      ...(guest
+        ? { role }
+        : { ...(role === "admin" ? { role } : {}), ...(clubId ? { clubId } : {}) }),
     });
   };
 
@@ -76,7 +81,7 @@ export function InviteCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Davet bağlantısı</CardTitle>
+        <CardTitle>Tek kişilik davet</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-sm text-muted">
@@ -117,23 +122,27 @@ export function InviteCard() {
             <div
               role="radiogroup"
               aria-labelledby="invite-role"
-              className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1"
+              className={cn(
+                "grid gap-1 rounded-lg bg-surface-2 p-1",
+                adminReady ? "grid-cols-3" : "grid-cols-2",
+              )}
             >
               {(
                 [
-                  [false, "Menajer"],
-                  [true, "Misafir"],
+                  ["player", "Menajer"],
+                  ["guest", "Misafir"],
+                  ...(adminReady ? ([["admin", "Yönetici"]] as const) : []),
                 ] as const
-              ).map(([g, label]) => (
+              ).map(([r, label]) => (
                 <button
                   key={label}
                   type="button"
                   role="radio"
-                  aria-checked={guest === g}
-                  onClick={() => setGuest(g)}
+                  aria-checked={role === r}
+                  onClick={() => setRole(r)}
                   className={cn(
                     "min-h-11 rounded-md text-sm font-medium",
-                    guest === g ? "bg-background shadow-sm" : "text-muted",
+                    role === r ? "bg-background shadow-sm" : "text-muted",
                   )}
                 >
                   {label}
@@ -144,6 +153,13 @@ export function InviteCard() {
               <p className="text-xs text-muted">
                 Misafir siteyi gezer, favori takımını seçip iddia oynar; takım yönetemez. Sonradan
                 kulüplü menajer davetiyle menajer yapılabilir.
+              </p>
+            )}
+            {role === "admin" && (
+              <p className="text-xs text-muted">
+                Yönetici admin paneline girer ve tüm admin işlemlerini yapabilir; paneli ilk açışta
+                iki faktörlü doğrulamayı kurar. Kayıtlı biriyse rolü yöneticiye çıkar. İstersen
+                kulüp de verebilirsin.
               </p>
             )}
           </div>
@@ -220,6 +236,7 @@ function CreatedLink({ invite }: { invite: CreatedInvite }) {
           {invite.kind === "new" ? "Yeni hesap" : "Şifre yenileme"}
         </Badge>
         {invite.role === "guest" && <Badge variant="outline">Misafir</Badge>}
+        {invite.role === "admin" && <Badge variant="outline">Yönetici</Badge>}
         <span className="font-medium">{invite.displayName}</span>
         <span className="break-all text-muted">{invite.email}</span>
       </div>

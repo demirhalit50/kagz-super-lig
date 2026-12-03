@@ -5,6 +5,10 @@ import {
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
   AdminReleaseClubBodySchema,
+  AdminDeleteClubBodySchema,
+  AdminRestoreClubBodySchema,
+  AdminCreateAnnouncementBodySchema,
+  TrashedClubSchema,
   AdminRemoveCrestBodySchema,
   AdminCreateBotClubBodySchema,
   CreatedBotClubSchema,
@@ -46,15 +50,20 @@ import {
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
+  CreatedGroupInviteSchema,
   CreatedInviteSchema,
+  CreateGroupInviteBodySchema,
   CreateInviteBodySchema,
+  GroupInviteInfoSchema,
+  GroupInviteSchema,
   InviteInfoSchema,
   InviteTokenSchema,
+  JoinGroupInviteBodySchema,
   SetFavoriteClubBodySchema,
 } from "./invite";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
-import { NewsPageSchema, NewsQuerySchema } from "./news";
+import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
 import { ClubMuseumSchema } from "./museum";
@@ -213,6 +222,23 @@ export const contract = {
     path: "/auth/invites/:token",
     params: z.object({ token: InviteTokenSchema }).strict(),
     response: InviteInfoSchema,
+    access: "public",
+  }),
+  /** Grup bağlantısı bilgisi. 404 `invite_not_found` (geçersiz/iptal), 410 `invite_expired`. */
+  getGroupInvite: endpoint({
+    method: "GET",
+    path: "/auth/group-invites/:token",
+    params: z.object({ token: InviteTokenSchema }).strict(),
+    response: GroupInviteInfoSchema,
+    access: "public",
+  }),
+  /** Grup bağlantısıyla üye ol ve oturum aç. 409 `email_taken`; diğer hatalar getGroupInvite gibi. */
+  joinGroupInvite: endpoint({
+    method: "POST",
+    path: "/auth/group-invites/:token/join",
+    params: z.object({ token: InviteTokenSchema }).strict(),
+    body: JoinGroupInviteBodySchema,
+    response: AcceptInviteResponseSchema,
     access: "public",
   }),
   /** Şifreyi belirler, bağlantıyı kullanılmış sayar ve oturum açar. Hatalar getInvite ile aynı. */
@@ -1102,6 +1128,62 @@ export const contract = {
     path: "/admin/clubs",
     body: AdminCreateBotClubBodySchema,
     response: CreatedBotClubSchema,
+    access: "admin",
+  }),
+  /** Bot takımı çöp kutusuna taşı (bkz. admin.ts › AdminDeleteClubBodySchema). */
+  adminDeleteClub: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/delete",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminDeleteClubBodySchema,
+    response: TrashedClubSchema,
+    access: "admin",
+  }),
+  /** Çöp kutusundaki takımlar, en yeni silinen önce. */
+  adminListTrashedClubs: endpoint({
+    method: "GET",
+    path: "/admin/clubs/trash",
+    response: z.array(TrashedClubSchema),
+    access: "admin",
+  }),
+  /** Çöp kutusundaki takımı lige geri al. */
+  adminRestoreClub: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/restore",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRestoreClubBodySchema,
+    response: ClubSchema,
+    access: "admin",
+  }),
+  /** Herkese duyuru yaz (haber akışında "Duyuru"). */
+  adminCreateAnnouncement: endpoint({
+    method: "POST",
+    path: "/admin/announcements",
+    body: AdminCreateAnnouncementBodySchema,
+    response: NewsItemSchema,
+    access: "admin",
+  }),
+  /** Grup davet bağlantısı üret (bkz. invite.ts › Grup davet bağlantısı). */
+  adminCreateGroupInvite: endpoint({
+    method: "POST",
+    path: "/admin/group-invites",
+    body: CreateGroupInviteBodySchema,
+    response: CreatedGroupInviteSchema,
+    access: "admin",
+  }),
+  /** Süresi dolmamış ve iptal edilmemiş grup bağlantıları, en yeni önce. */
+  adminListGroupInvites: endpoint({
+    method: "GET",
+    path: "/admin/group-invites",
+    response: z.array(GroupInviteSchema),
+    access: "admin",
+  }),
+  /** Grup bağlantısını iptal et: bundan sonra açan 404 alır. */
+  adminRevokeGroupInvite: endpoint({
+    method: "POST",
+    path: "/admin/group-invites/:inviteId/revoke",
+    params: z.object({ inviteId: IdSchema }).strict(),
+    response: GroupInviteSchema,
     access: "admin",
   }),
 } as const;

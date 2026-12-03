@@ -143,8 +143,32 @@ function build(): NewsItem[] {
       playerIds: [star.id],
     });
   }
-  items.push(...pressNews(), ...fakeNewsItems());
+  items.push(...pressNews(), ...fakeNewsItems(), ...announcements);
   return items.sort((x, y) => y.publishedAt.localeCompare(x.publishedAt) || (x.id < y.id ? 1 : -1));
+}
+
+/** Admin duyuruları (GAME_DESIGN › Duyurular). */
+const announcements: NewsItem[] = [];
+
+export function addAnnouncement(title: string, body: string, at = new Date()): NewsItem {
+  const item: NewsItem = {
+    id: `announcement-${announcements.length + 1}`,
+    kind: "announcement",
+    title,
+    body,
+    publishedAt: at.toISOString(),
+    author: "Lig yönetimi",
+    source: "system",
+    fixtureId: null,
+    clubIds: [],
+    playerIds: [],
+  };
+  announcements.push(item);
+  return item;
+}
+
+export function resetAnnouncements() {
+  announcements.length = 0;
 }
 
 export function listNews(q: NewsQuery): NewsPage {

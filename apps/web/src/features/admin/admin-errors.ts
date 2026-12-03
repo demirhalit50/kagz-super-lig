@@ -15,6 +15,10 @@ const MESSAGES: Record<string, string> = {
   transfer_window_open: "Transfer dönemi açıkken kulüp devredilemez. Dönem kapanınca dene.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   league_full: "Lig dolu: kulüp sınırına ulaşıldı (Ayarlar › league.maxClubs).",
+  club_not_bot: "Yalnızca sahibi olmayan bot takım silinebilir.",
+  club_reserved:
+    "Bu kulüp için bekleyen bir davet var. Bağlantı kullanılınca ya da süresi dolunca dene.",
+  season_started: "Sezon başladı: takım silme ve geri alma yalnızca sezon başlamadan yapılır.",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
   provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };

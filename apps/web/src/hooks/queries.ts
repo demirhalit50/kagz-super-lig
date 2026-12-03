@@ -317,6 +317,76 @@ export const useCreateBotClub = () =>
     [["clubs"], ["club"]],
   );
 
+/** Çöp kutusundaki takımlar (yalnızca admin). */
+export const useTrashedClubs = (enabled = true) =>
+  useQuery({
+    queryKey: ["clubs", "trash"],
+    queryFn: () => api.adminListTrashedClubs(),
+    enabled,
+  });
+
+/** Bot takımı çöp kutusuna taşı; kulüp listesi ve çöp kutusu yenilenir. */
+export const useDeleteClub = () =>
+  useAdminMutation(
+    (v: { clubId: string; reason: string }) =>
+      api.adminDeleteClub({ params: { clubId: v.clubId }, body: { reason: v.reason } }),
+    [["clubs"], ["club"], ["fixtures"]],
+  );
+
+/** Çöp kutusundaki takımı geri al. */
+export const useRestoreClub = () =>
+  useAdminMutation(
+    (v: { clubId: string; reason: string }) =>
+      api.adminRestoreClub({ params: { clubId: v.clubId }, body: { reason: v.reason } }),
+    [["clubs"], ["club"], ["fixtures"]],
+  );
+
+/** Herkese duyuru yaz: haber akışı yenilenir. */
+export const useCreateAnnouncement = () =>
+  useAdminMutation(
+    (body: { title: string; body: string }) => api.adminCreateAnnouncement({ body }),
+    [["news"]],
+  );
+
+/** Süresi dolmamış grup davet bağlantıları. */
+export const useGroupInvites = () =>
+  useQuery({ queryKey: ["group-invites"], queryFn: () => api.adminListGroupInvites() });
+
+export const useCreateGroupInvite = () =>
+  useAdminMutation(
+    (role: "player" | "guest") => api.adminCreateGroupInvite({ body: { role } }),
+    [["group-invites"]],
+  );
+
+export const useRevokeGroupInvite = () =>
+  useAdminMutation(
+    (inviteId: string) => api.adminRevokeGroupInvite({ params: { inviteId } }),
+    [["group-invites"]],
+  );
+
+/** Grup bağlantısı bilgisi. 404/410 sayfada gösterilir, tekrar denenmez. */
+export const useGroupInvite = (token: string | undefined) =>
+  useQuery({
+    queryKey: ["group-invite", token],
+    queryFn: () => api.getGroupInvite({ params: { token: token! } }),
+    enabled: !!token,
+    retry: false,
+    staleTime: Infinity,
+  });
+
+/** Gruba katıl; sunucu oturum açtığı için "me" önbelleği yeni kullanıcıyla dolar. */
+export function useJoinGroupInvite(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; displayName: string; password: string }) =>
+      api.joinGroupInvite({ params: { token }, body }),
+    onSuccess: ({ user }) => {
+      qc.clear();
+      qc.setQueryData(["me"], { user });
+    },
+  });
+}
+
 /** A takım ya da PAF antrenmanı. */
 export type TrainingSquad = "first" | "youth";
 

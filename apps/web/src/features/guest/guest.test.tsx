@@ -156,13 +156,15 @@ describe("misafir ekranları", () => {
     await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
     await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
     renderAt("/admin?tab=invite");
-    await screen.findByRole("heading", { name: "Davet bağlantısı" });
+    await screen.findByRole("heading", { name: "Tek kişilik davet" });
     expect(screen.getByLabelText(/^Kulüp/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Misafir" }));
+    const kind = screen.getByRole("radiogroup", { name: "Hesap türü" });
+    fireEvent.click(within(kind).getByRole("radio", { name: "Misafir" }));
     expect(screen.queryByLabelText(/^Kulüp/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "ece@kagz.local" } });
     fireEvent.change(screen.getByLabelText(/^Ad(\s|$)/), { target: { value: "Ece" } });
     fireEvent.click(screen.getByRole("button", { name: /Davet bağlantısı oluştur/ }));
-    expect(await screen.findByText("Misafir")).toBeInTheDocument();
+    const link = await screen.findByLabelText("Bağlantı");
+    expect(within(link.parentElement!).getByText("Misafir")).toBeInTheDocument();
   });
 });
