@@ -286,6 +286,13 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     for (const p of squadB.slice(0, 5)) {
       await db.update(players).set({ clubId: null }).where(eq(players.id, p.id));
     }
+    // B.paf altyapıdan gelen gençler gibi numarasız ve PAF ilk 11'inde: A takıma alınınca numara
+    // almalı ve PAF kadrosundan düşmeli.
+    await db.update(players).set({ shirtNumber: null }).where(eq(players.id, B.paf));
+    await db
+      .update(clubs)
+      .set({ youthLineup: { starters: [B.paf], bench: [] } })
+      .where(eq(clubs.id, B.id));
     const known = new Set((await db.select({ id: players.id }).from(players)).map((p) => p.id));
     const leagueAverage = (await db.select().from(players).where(eq(players.squad, "first")))
       .filter((p) => p.clubId !== null)
@@ -305,7 +312,11 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
       // Zayıf oyuncu: lig ortalamasının 12 MY altı (üretim ±3 sapar).
       expect(Math.abs(p.currentAbility - (leagueAverage - 12))).toBeLessThanOrEqual(3.5);
     }
+    // PAF'tan alınan da dahil herkesin farklı bir forma numarası var.
+    expect(now.every((p) => p.shirtNumber !== null)).toBe(true);
     expect(new Set(now.map((p) => p.shirtNumber)).size).toBe(18);
+    const [clubB] = await db.select().from(clubs).where(eq(clubs.id, B.id));
+    expect(clubB?.youthLineup).toBeNull();
     expect(await firstTeam(A.id)).toHaveLength(19);
 
     const entries = await db.select().from(auditLog).where(eq(auditLog.action, "season.start"));
