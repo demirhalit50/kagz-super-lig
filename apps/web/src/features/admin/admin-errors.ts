@@ -11,6 +11,8 @@ const MESSAGES: Record<string, string> = {
   totp_setup_required: "Önce Admin sayfasında iki faktörlü doğrulamayı kur.",
   no_changes: "Hiçbir alan değişmedi.",
   invalid_divisions: "Lig dağılımı geçersiz: her kulüp bir ligde, her ligde en az 2 kulüp olmalı.",
+  club_not_managed: "Bu kulübün menajeri yok; zaten bot.",
+  transfer_window_open: "Transfer dönemi açıkken kulüp devredilemez. Dönem kapanınca dene.",
   club_name_taken: "Bu ad ya da kısaltma başka bir kulüpte var.",
   league_full: "Lig dolu: kulüp sınırına ulaşıldı (Ayarlar › league.maxClubs).",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",

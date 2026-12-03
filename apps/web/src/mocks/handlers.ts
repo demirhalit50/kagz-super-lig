@@ -37,7 +37,13 @@ import {
   replayFixture,
   resetPlayers,
 } from "./data";
-import { findPlayer, updateClub, updatePlayer } from "./admin-corrections";
+import {
+  findPlayer,
+  releaseClub,
+  resetReleasedClubs,
+  updateClub,
+  updatePlayer,
+} from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import {
@@ -539,6 +545,7 @@ export function resetMockSession() {
   resetLiveBetting();
   resetLiveRooms();
   resetCrests();
+  resetReleasedClubs();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -1479,6 +1486,22 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.club;
+  }),
+  handle(contract.adminReleaseClub, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminReleaseClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const open = auctionState(null).auction?.status === "open";
+    const r = releaseClub(params.clubId!, open);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    // Menajer kulüpten çıkar, hesabı kalır.
+    for (const [email, a] of accounts) {
+      if (a.user.clubId === r.club.id)
+        accounts.set(email, { ...a, user: { ...a.user, clubId: null } });
+    }
+    writeAudit(admin, "club.release", r.club.id, r.before, { reason: parsed.data.reason });
+    return withDivision(r.club);
   }),
   handle(contract.adminKickVoiceParticipant, ({ params, body }) => {
     const admin = session.user();

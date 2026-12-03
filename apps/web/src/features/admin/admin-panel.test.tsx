@@ -4,6 +4,7 @@ import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
+import { resetAuction } from "@/mocks/auction";
 import { fixtures, MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
 import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
 import { AdminPage } from "@/pages/AdminPage";
@@ -261,5 +262,48 @@ describe("süper admin kulüp düzeltmesi", () => {
       action: "club.update",
       after: { name: "Boğaziçi Martıları SK" },
     });
+  });
+});
+
+describe("kulübü bota devret", () => {
+  /** Mock açık artırmayı geçmişe alır: transfer dönemi kapalı. */
+  const closeWindow = () => resetAuction(Date.now() - 100 * 60 * 60 * 1000);
+
+  it("dönem açıkken 409; kapanınca kulüp bot olur, menajer çıkar, kayda düşer", async () => {
+    const body = { reason: "menajer ligden ayrıldı" };
+    await expect(
+      api.adminReleaseClub({ params: { clubId: "club-1" }, body }),
+    ).rejects.toMatchObject({ status: 409, code: "transfer_window_open" });
+    closeWindow();
+    const club = await api.adminReleaseClub({ params: { clubId: "club-1" }, body });
+    expect(club).toMatchObject({ id: "club-1", isBot: true, ownerName: null });
+    expect((await api.me()).user?.clubId).toBeNull();
+    expect(await lastAudit()).toMatchObject({
+      action: "club.release",
+      target: "club-1",
+      before: { owner: mockUser.displayName },
+      after: { reason: "menajer ligden ayrıldı" },
+    });
+    await expect(
+      api.adminReleaseClub({ params: { clubId: "club-1" }, body }),
+    ).rejects.toMatchObject({ status: 409, code: "club_not_managed" });
+  });
+
+  it("ekranda: gerekçe ve onay olmadan gönderilmez; bot kulüpte düğme yok", async () => {
+    closeWindow();
+    renderAdmin("/admin?tab=players");
+    fireEvent.click(await screen.findByRole("button", { name: "Bota devret" }));
+    const dialog = await screen.findByRole("dialog", { name: "Kulübü bota devret" });
+    const submit = within(dialog).getByRole("button", { name: "Bota devret" });
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), {
+      target: { value: "menajer ayrıldı" },
+    });
+    expect(submit).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await lastAudit()).toMatchObject({ action: "club.release", target: "club-1" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Bota devret" })).toBeNull());
   });
 });

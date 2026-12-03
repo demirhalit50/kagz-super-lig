@@ -299,6 +299,17 @@ export const useUpdateClub = () =>
     [["club"], ["clubs"]],
   );
 
+/**
+ * Süper admin: kulübü bota devret (GAME_DESIGN › Ayrılan menajer). Menajer kulüpten çıkar; kulüp
+ * listesi, kulüp sayfaları ve oturum (kendi kulübünü devreden admin için) yenilenir.
+ */
+export const useReleaseClub = () =>
+  useAdminMutation(
+    (v: { clubId: string; reason: string }) =>
+      api.adminReleaseClub({ params: { clubId: v.clubId }, body: { reason: v.reason } }),
+    [["club"], ["clubs"], ["me"]],
+  );
+
 /** Bot takım oluştur: kulüp listesi (ve kulüp sayfaları) yenilenir. */
 export const useCreateBotClub = () =>
   useAdminMutation(
