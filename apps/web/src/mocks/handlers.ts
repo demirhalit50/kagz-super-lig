@@ -6,6 +6,7 @@ import {
   computeStandings,
   contract,
   type Endpoint,
+  type GroupInvite,
   type InviteClub,
   type InviteInfo,
   type SavedTactic,
@@ -61,7 +62,8 @@ import { clubCoach, coachesPublic, fireCoach } from "./coach";
 import { clubScout, fireScout, scoutsPublic } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
-import { listNews } from "./news";
+import { addAnnouncement, listNews, resetAnnouncements } from "./news";
+import { deleteClub, listTrashedClubs, resetClubTrash, restoreClub } from "./club-trash";
 import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
 import { cup, cupFixtures, resetCup } from "./cup";
@@ -439,6 +441,11 @@ const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 type MockInvite = InviteInfo & { used: boolean };
 const invites = new Map<string, MockInvite>();
 
+/** Mock grup bağlantıları. Süre gerçek sunucuda `auth.groupInviteTtlHours` (varsayılan 12). */
+export const GROUP_INVITE_TTL_MS = 12 * 60 * 60 * 1000;
+const groupInvites = new Map<string, GroupInvite>();
+const activeGroupInvite = (g: GroupInvite) => !g.revoked && Date.parse(g.expiresAt) > Date.now();
+
 /** Mock modda elle denemek için sabit bağlantılar: /invite/<kod> */
 export const DEMO_INVITE_TOKEN = "demo-davet-baglantisi-0001";
 export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
@@ -519,6 +526,9 @@ export function resetMockSession() {
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   accounts.set(mockGuest.email, { user: mockGuest, password: MOCK_PASSWORD });
   invites.clear();
+  groupInvites.clear();
+  resetClubTrash();
+  resetAnnouncements();
   totpStates.clear();
   // Mock admin kurulumu yapmış başlar; panele girerken kod sorulur.
   totpStates.set(mockUser.id, { enabled: true, verified: false, pending: false, fails: 0 });
@@ -568,6 +578,17 @@ export function resetMockSession() {
   const stored = readStored();
   resetMockSession();
   session.set(stored);
+}
+
+/** Geçerli grup bağlantısını döner ya da 404/410 yanıtı. */
+function findGroupInvite(token: string | undefined): GroupInvite | Response {
+  const g = token ? groupInvites.get(token) : undefined;
+  if (!g || g.revoked)
+    return error(404, "invite_not_found", "Bağlantı geçersiz ya da iptal edilmiş");
+  if (Date.parse(g.expiresAt) <= Date.now()) {
+    return error(410, "invite_expired", "Bağlantının süresi dolmuş");
+  }
+  return g;
 }
 
 /** Geçerli daveti döner ya da 404/410 yanıtı. */
@@ -714,6 +735,12 @@ export const handlers = [
       if (user.clubId) return error(409, "user_has_club", "Zaten bir kulübün var");
       if (user.role !== "admin") user = { ...user, role: "guest", favoriteClubId: null };
     }
+    if (inv.role === "admin" && user.role !== "admin") {
+      // Yönetici daveti: rol yöneticiye çıkar (misafirin favorisi silinir).
+      const { favoriteClubId: _fav, ...rest } = user;
+      writeAudit(null, "user.role", user.displayName, { role: user.role }, { role: "admin" });
+      user = { ...rest, role: "admin" };
+    }
     if (inv.club) {
       // Arada durum değiştiyse bağlantı harcanmaz (sunucuyla aynı).
       const club = clubs.find((c) => c.id === inv.club!.id);
@@ -736,6 +763,34 @@ export const handlers = [
     return { user };
   }),
 
+  handle(contract.getGroupInvite, ({ params }) => {
+    const g = findGroupInvite(params.token);
+    if (g instanceof Response) return g;
+    return { role: g.role, expiresAt: g.expiresAt };
+  }),
+  handle(contract.joinGroupInvite, ({ params, body }) => {
+    const g = findGroupInvite(params.token);
+    if (g instanceof Response) return g;
+    const parsed = contract.joinGroupInvite.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "E-posta, ad ya da şifre geçersiz");
+    const { email, displayName, password } = parsed.data;
+    if (accounts.has(email)) return error(409, "email_taken", "Bu e-posta zaten kayıtlı");
+    const user: User = {
+      id: `user-${accounts.size + 1}`,
+      email,
+      displayName,
+      clubId: null,
+      ...(g.role === "guest"
+        ? { role: "guest" as const, favoriteClubId: null }
+        : { role: "player" as const }),
+    };
+    accounts.set(email, { user, password });
+    g.joinedCount += 1;
+    // E-posta kayda yazılmaz.
+    writeAudit(user, "group_invite.join", displayName, null, { role: g.role, inviteId: g.id });
+    session.set(user.id);
+    return { user };
+  }),
   handle(contract.createClub, ({ body }) => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
@@ -1387,9 +1442,11 @@ export const handlers = [
       displayName: existing?.user.displayName ?? displayName!,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
       club,
-      ...(role === "guest" || (!role && !club && existing?.user.role === "guest")
-        ? { role: "guest" as const }
-        : {}),
+      ...(role === "admin"
+        ? { role: "admin" as const }
+        : role === "guest" || (!role && !club && existing?.user.role === "guest")
+          ? { role: "guest" as const }
+          : {}),
       used: false,
     };
     invites.set(token, invite);
@@ -1397,7 +1454,7 @@ export const handlers = [
     writeAudit(session.user(), "invite.create", invite.displayName, null, {
       kind: invite.kind,
       ...(club ? { club: club.name } : {}),
-      ...(invite.role === "guest" ? { role: "guest" } : {}),
+      ...(invite.role === "guest" || invite.role === "admin" ? { role: invite.role } : {}),
     });
     const { used: _used, ...info } = invite;
     return { token, ...info };
@@ -1543,6 +1600,84 @@ export const handlers = [
       joinsSeason,
     });
     return r.created;
+  }),
+  handle(contract.adminDeleteClub, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminDeleteClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const reserved = [...invites.values()].some(
+      (i) => i.club?.id === params.clubId && !i.used && Date.parse(i.expiresAt) > Date.now(),
+    );
+    const r = deleteClub(params.clubId!, parsed.data.reason, reserved);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(admin, "club.delete", r.value.club.id, null, {
+      club: r.value.club.name,
+      reason: parsed.data.reason,
+    });
+    return r.value;
+  }),
+  handle(contract.adminListTrashedClubs, () =>
+    session.user()?.role === "admin" ? listTrashedClubs() : error(403, "forbidden", "Yetkin yok"),
+  ),
+  handle(contract.adminRestoreClub, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRestoreClub.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const r = restoreClub(params.clubId!, numSetting("league.maxClubs"));
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(admin, "club.restore", r.value.id, null, {
+      club: r.value.name,
+      reason: parsed.data.reason,
+    });
+    return withDivision(r.value);
+  }),
+  handle(contract.adminCreateAnnouncement, ({ body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCreateAnnouncement.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Başlık ya da metin geçersiz");
+    const item = addAnnouncement(parsed.data.title, parsed.data.body);
+    writeAudit(admin, "news.announce", item.id, null, { title: item.title });
+    return item;
+  }),
+  handle(contract.adminCreateGroupInvite, ({ body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCreateGroupInvite.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Rol geçersiz");
+    const token = crypto.randomUUID().replaceAll("-", "");
+    const now = Date.now();
+    const g: GroupInvite = {
+      id: `group-${groupInvites.size + 1}`,
+      role: parsed.data.role,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + GROUP_INVITE_TTL_MS).toISOString(),
+      joinedCount: 0,
+      revoked: false,
+    };
+    groupInvites.set(token, g);
+    writeAudit(admin, "group_invite.create", g.id, null, { role: g.role, expiresAt: g.expiresAt });
+    return { ...g, token };
+  }),
+  handle(contract.adminListGroupInvites, () =>
+    session.user()?.role === "admin"
+      ? [...groupInvites.values()]
+          .filter(activeGroupInvite)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      : error(403, "forbidden", "Yetkin yok"),
+  ),
+  handle(contract.adminRevokeGroupInvite, ({ params }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const g = [...groupInvites.values()].find((x) => x.id === params.inviteId);
+    if (!g) return error(404, "not_found", "Bağlantı bulunamadı");
+    if (!g.revoked) {
+      g.revoked = true;
+      writeAudit(admin, "group_invite.revoke", g.id, null, { joinedCount: g.joinedCount });
+    }
+    return g;
   }),
   handle(contract.adminGetCommentator, () =>
     session.user()?.role === "admin" ? commentatorState() : error(403, "forbidden", "Yetkin yok"),

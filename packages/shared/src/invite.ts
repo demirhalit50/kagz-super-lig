@@ -23,7 +23,14 @@ export type InviteKind = z.infer<typeof InviteKindSchema>;
  * verilirse şifresini belirleyince menajer olur (favorisi silinir, jetonu kalır). Rol verilmeyen
  * şifre yenileme daveti rolü değiştirmez.
  */
-export const INVITE_ROLES = ["player", "guest"] as const;
+/**
+ * Yönetici daveti (Halit kararı, 2026-12-03; GAME_DESIGN › Yönetici daveti): `admin` rolüyle
+ * üretilen bağlantıyı kullanan kişi lig yöneticisi olur (kayıtlıysa rolü yöneticiye çıkar). Kulüp
+ * de verilebilir: yönetici aynı zamanda kulüp sahibidir. Admin panelini açarken iki faktörlü
+ * doğrulamayı kurmak zorundadır. İşlem kaydı: `invite.create` (`after.role: "admin"`) ve kabulde
+ * `user.role` (`before.role`, `after.role`).
+ */
+export const INVITE_ROLES = ["player", "guest", "admin"] as const;
 export const InviteRoleSchema = z.enum(INVITE_ROLES);
 export type InviteRole = z.infer<typeof InviteRoleSchema>;
 
@@ -110,3 +117,60 @@ export const AcceptInviteResponseSchema = z.object({ user: UserSchema }).strict(
  */
 export const SetFavoriteClubBodySchema = z.object({ clubId: IdSchema }).strict();
 export type SetFavoriteClubBody = z.infer<typeof SetFavoriteClubBodySchema>;
+
+/**
+ * Grup davet bağlantısı (Halit kararı, 2026-12-03; GAME_DESIGN › Grup davet bağlantısı). Admin tek
+ * bir bağlantı üretir ve grupla paylaşır; süresi dolana kadar (`settings` ›
+ * `auth.groupInviteTtlHours`, varsayılan 12) bağlantıyı açan herkes kendi e-postası, adı ve
+ * şifresiyle üye olur. Kişi sayısı sınırı yoktur; admin bağlantıyı istediği an iptal eder. Rol
+ * bağlantıyı üretirken seçilir: menajer (kulübünü kendisi kurar) ya da misafir. Grup bağlantısıyla
+ * yönetici olunmaz ve kulüp verilmez. Web'deki adres: `/join/:token`.
+ *
+ * İşlem kaydı: `group_invite.create` (`after.role`, `after.expiresAt`), `group_invite.revoke`,
+ * her katılımda `group_invite.join` (hedef: yeni üyenin adı; e-posta yazılmaz).
+ */
+export const GROUP_INVITE_ROLES = ["player", "guest"] as const;
+export const GroupInviteRoleSchema = z.enum(GROUP_INVITE_ROLES);
+export type GroupInviteRole = z.infer<typeof GroupInviteRoleSchema>;
+
+export const CreateGroupInviteBodySchema = z.object({ role: GroupInviteRoleSchema }).strict();
+export type CreateGroupInviteBody = z.infer<typeof CreateGroupInviteBodySchema>;
+
+/** Admin listesinde bir grup bağlantısı (kodun kendisi yalnızca üretimde bir kez döner). */
+export const GroupInviteSchema = z
+  .object({
+    id: IdSchema,
+    role: GroupInviteRoleSchema,
+    createdAt: IsoDateTimeSchema,
+    expiresAt: IsoDateTimeSchema,
+    /** Bu bağlantıyla katılan kişi sayısı. */
+    joinedCount: z.number().int().min(0),
+    revoked: z.boolean(),
+  })
+  .strict();
+export type GroupInvite = z.infer<typeof GroupInviteSchema>;
+
+export const CreatedGroupInviteSchema = GroupInviteSchema.extend({
+  token: InviteTokenSchema,
+}).strict();
+export type CreatedGroupInvite = z.infer<typeof CreatedGroupInviteSchema>;
+
+/** Bağlantı açılınca gösterilen bilgi. Geçersiz ya da iptal edilmiş → 404, süresi dolmuş → 410. */
+export const GroupInviteInfoSchema = z
+  .object({ role: GroupInviteRoleSchema, expiresAt: IsoDateTimeSchema })
+  .strict();
+export type GroupInviteInfo = z.infer<typeof GroupInviteInfoSchema>;
+
+/**
+ * Gruba katılma. Hatalar: 404 `invite_not_found`, 410 `invite_expired`, 409 `email_taken` (e-posta
+ * kayıtlı: şifresini unuttuysa admin tek kişilik bağlantı üretir). Başarıda oturum açılır; menajer
+ * kulübünü kurmaya yönlenir.
+ */
+export const JoinGroupInviteBodySchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email(),
+    displayName: z.string().trim().min(2).max(40),
+    password: NewPasswordSchema,
+  })
+  .strict();
+export type JoinGroupInviteBody = z.infer<typeof JoinGroupInviteBodySchema>;

@@ -117,6 +117,49 @@ export const AdminReleaseClubBodySchema = z.object({ reason: ReasonSchema }).str
 export type AdminReleaseClubBody = z.infer<typeof AdminReleaseClubBodySchema>;
 
 /**
+ * Bot takımı sil ve çöp kutusu (Halit kararı, 2026-12-03; GAME_DESIGN › Takım silme ve çöp
+ * kutusu). Yalnızca sahibi olmayan bot takım, yalnızca sezon başlamadan (bu sezon hiç lig ya da
+ * kupa maçı oynanmamışken) silinir. Silinen takım kadrosu, tesisleri ve bütçesiyle çöp kutusuna
+ * gider; gerekçe yazılarak geri alınabilir (yine yalnızca sezon başlamadan). Silme ve geri alma
+ * sonrasında bu sezonun fikstürü kalan takımlarla yeniden çekilir.
+ *
+ * Hatalar: 404 `not_found`, 409 `club_not_bot` (sahibi var ya da bot değil), 409
+ * `club_reserved` (bekleyen bir davet bu kulüp için), 409 `season_started`; geri almada 409
+ * `club_name_taken` (ad ya da kısaltma artık başka kulüpte), 409 `league_full`. İşlem kaydı:
+ * `club.delete` (`after.reason`), `club.restore` (`after.reason`); hedef kulüp id'si.
+ */
+export const AdminDeleteClubBodySchema = z.object({ reason: ReasonSchema }).strict();
+export type AdminDeleteClubBody = z.infer<typeof AdminDeleteClubBodySchema>;
+export const AdminRestoreClubBodySchema = z.object({ reason: ReasonSchema }).strict();
+export type AdminRestoreClubBody = z.infer<typeof AdminRestoreClubBodySchema>;
+
+/** Çöp kutusundaki takım (en yeni silinen önce). */
+export const TrashedClubSchema = z
+  .object({
+    club: ClubSchema,
+    deletedAt: IsoDateTimeSchema,
+    reason: z.string(),
+    playerCount: z.number().int().min(0),
+  })
+  .strict();
+export type TrashedClub = z.infer<typeof TrashedClubSchema>;
+
+/**
+ * Admin duyurusu (Halit kararı, 2026-12-03; GAME_DESIGN › Duyurular): haber akışında herkese
+ * `announcement` ("Duyuru") türüyle, yazar "Lig yönetimi" olarak görünür. Sunucuya giren her
+ * güncelleme yayından sonra bu yolla ilan edilir. İşlem kaydı: `news.announce` (`after.title`).
+ */
+export const ANNOUNCEMENT_TITLE_MAX = 120;
+export const ANNOUNCEMENT_BODY_MAX = 2000;
+export const AdminCreateAnnouncementBodySchema = z
+  .object({
+    title: z.string().trim().min(3).max(ANNOUNCEMENT_TITLE_MAX),
+    body: z.string().trim().min(1).max(ANNOUNCEMENT_BODY_MAX),
+  })
+  .strict();
+export type AdminCreateAnnouncementBody = z.infer<typeof AdminCreateAnnouncementBodySchema>;
+
+/**
  * Bot takım gücü (Halit kararı): 5 seviye. Her seviye ilk 11'in hedef ortalama MY'sidir ve
  * `settings` › `bot.strength.<seviye>` anahtarından okunur (varsayılan 45 / 52 / 58 / 64 / 70).
  */

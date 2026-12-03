@@ -115,6 +115,28 @@ export const FEATURES = {
   tacticsPack2: { label: "Taktik paket 2", ready: true, endpoints: [] },
   /** Ek taktik seçenekleri, paket 3 (oyun tarzı, oyuncu ve rakip talimatları). Yeni uç yok. */
   tacticsPack3: { label: "Taktik paket 3", ready: true, endpoints: [] },
+  /** Grup davet bağlantısı (Halit kararı, 2026-12-03). */
+  groupInvite: {
+    label: "Grup davet bağlantısı",
+    ready: false,
+    endpoints: [
+      "adminCreateGroupInvite",
+      "adminListGroupInvites",
+      "adminRevokeGroupInvite",
+      "getGroupInvite",
+      "joinGroupInvite",
+    ],
+  },
+  /** Yönetici daveti: mevcut davet ucunda `role: "admin"`; sunucu hazır olana kadar seçenek gizli. */
+  adminInvite: { label: "Yönetici daveti", ready: false, endpoints: [] },
+  /** Bot takım silme ve çöp kutusu. */
+  clubTrash: {
+    label: "Takım silme",
+    ready: false,
+    endpoints: ["adminDeleteClub", "adminListTrashedClubs", "adminRestoreClub"],
+  },
+  /** Admin duyuruları. */
+  announcements: { label: "Duyurular", ready: false, endpoints: ["adminCreateAnnouncement"] },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;

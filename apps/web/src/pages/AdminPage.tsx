@@ -1,15 +1,19 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { AnnouncementCard } from "@/features/admin/AnnouncementCard";
 import { BotClubsAdmin } from "@/features/admin/BotClubsAdmin";
+import { ClubTrashCard } from "@/features/admin/ClubTrash";
 import { CommentatorAdmin } from "@/features/admin/CommentatorAdmin";
 import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
+import { GroupInviteCard } from "@/features/admin/GroupInviteCard";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
 import { PlayersAdmin } from "@/features/admin/PlayersAdmin";
 import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
 import { AdminTotpGate } from "@/features/admin/TotpGate";
 import { useMe } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
-import { PageTitle, Placeholder } from "./common";
+import { ComingSoon, PageTitle, Placeholder } from "./common";
 
 const TABS = [
   { key: "league", label: "Lig" },
@@ -18,6 +22,7 @@ const TABS = [
   { key: "settings", label: "Ayarlar" },
   { key: "commentator", label: "Spiker" },
   { key: "invite", label: "Davet" },
+  { key: "news", label: "Duyuru" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -64,7 +69,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <div
         role="tablist"
         aria-label="Admin"
-        className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-6"
+        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-7"
       >
         {TABS.map((t) => (
           <button
@@ -86,13 +91,29 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         <>
           <LeagueAdmin />
           <BotClubsAdmin />
+          {isFeatureReady("clubTrash") && <ClubTrashCard />}
         </>
       )}
       {tab === "matches" && <FixturesAdmin />}
       {tab === "players" && <PlayersAdmin />}
       {tab === "settings" && <SettingsAdmin />}
       {tab === "commentator" && <CommentatorAdmin />}
-      {tab === "invite" && <InviteCard />}
+      {tab === "invite" && (
+        <>
+          {isFeatureReady("groupInvite") ? (
+            <GroupInviteCard />
+          ) : (
+            <ComingSoon feature="groupInvite" />
+          )}
+          <InviteCard />
+        </>
+      )}
+      {tab === "news" &&
+        (isFeatureReady("announcements") ? (
+          <AnnouncementCard />
+        ) : (
+          <ComingSoon feature="announcements" />
+        ))}
     </div>
   );
 }
