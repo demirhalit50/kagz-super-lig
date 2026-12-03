@@ -24,6 +24,7 @@ import { getSetting } from "../settings/service";
 import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
 import { leagueOnly } from "./competition";
+import { unfinished } from "./fixture-status";
 
 /** Süre faktörü (S) kaç maça bakar: GAME_DESIGN "son 4 hafta". */
 const MINUTES_WINDOW = 4;
@@ -63,7 +64,7 @@ export function playingTime(minutes: number, available: number, regularShare: nu
 
 /**
  * Kulüplerin son `MINUTES_WINDOW` maçında (bu sezon, `week`'e kadar) oyuncu başına oynanan dakika
- * ve kulübün oynadığı maç sayısı.
+ * ve kulübün oynadığı maç sayısı. Hükmen maç sayılmaz: oynanmadı, kimse dakika almadı.
  */
 export async function recentMinutes(tx: Db, season: number, week: number, window = MINUTES_WINDOW) {
   const played = await tx
@@ -74,6 +75,7 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
         eq(fixtures.season, season),
         leagueOnly(),
         eq(fixtures.status, "played"),
+        eq(fixtures.forfeit, false),
         lte(fixtures.round, week),
       ),
     )
@@ -263,7 +265,7 @@ export async function runDueDevelopment(db: Db, now = new Date()): Promise<numbe
   const rounds = await db
     .select({
       round: fixtures.round,
-      open: sql<number>`count(*) filter (where ${fixtures.status} <> 'played')::int`,
+      open: sql<number>`count(*) filter (where ${unfinished()})::int`,
     })
     .from(fixtures)
     .where(and(eq(fixtures.season, season), leagueOnly()))

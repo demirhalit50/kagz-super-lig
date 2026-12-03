@@ -29,12 +29,13 @@ const STALE_WORKING_MS = 15 * 60_000;
 const TOKENS_PER_LINE = 120;
 const TOKENS_BASE = 200;
 
-/** Anlatım istemi için maçın herkese açık verisi; maç kesinleşmemişse null. */
+/** Anlatım istemi için maçın herkese açık verisi; maç kesinleşmemişse ya da hükmense null. */
 export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch | null> {
   const [row] = await db
     .select({
       round: fixtures.round,
       status: fixtures.status,
+      forfeit: fixtures.forfeit,
       derby: fixtures.derby,
       homeClubId: fixtures.homeClubId,
       awayClubId: fixtures.awayClubId,
@@ -47,7 +48,8 @@ export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch 
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
     .where(eq(fixtures.id, fixtureId));
-  if (!row || row.status !== "played") return null;
+  // Hükmen maç oynanmadı: anlatılacak olay yok.
+  if (!row || row.status !== "played" || row.forfeit) return null;
   const names = new Map(
     (
       await db
@@ -152,6 +154,7 @@ export async function runMatchCommentaries(
     .where(
       and(
         eq(fixtures.status, "played"),
+        eq(fixtures.forfeit, false),
         gte(matches.playedAt, since),
         or(
           isNull(matchCommentaries.fixtureId),
@@ -237,12 +240,14 @@ export async function matchCommentary(
   now: Date,
 ): Promise<MatchCommentary> {
   const [fixture] = await db
-    .select({ status: fixtures.status, playedAt: matches.playedAt })
+    .select({ status: fixtures.status, forfeit: fixtures.forfeit, playedAt: matches.playedAt })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id))
     .where(eq(fixtures.id, fixtureId));
   if (!fixture) throw notFound("Maç");
   const empty = { fixtureId, author: null, lines: [] };
+  // İptal edilen ya da hükmen biten maç oynanmadı: anlatım hiç yazılmaz.
+  if (fixture.status === "cancelled" || fixture.forfeit) return { ...empty, status: "unavailable" };
   if (fixture.status !== "played" || !fixture.playedAt) return { ...empty, status: "pending" };
 
   const [row] = await db

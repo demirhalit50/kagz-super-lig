@@ -294,19 +294,26 @@ export async function placeCoupon(
   });
 }
 
-/** Seçimin durumu (maç oynandıysa olaylardan; ertelendiyse void). */
+/**
+ * Seçimin durumu (maç oynandıysa olaylardan). Ertelenen, iptal edilen, hükmen biten ya da ligi
+ * yeniden başlatılınca silinen maçın seçimi void (GAME_DESIGN › Maç iptali, Ligi yeniden başlat).
+ */
 async function selectionStatuses(db: Db, list: StoredSelection[]) {
   const ids = [...new Set(list.map((s) => s.fixtureId))];
   const outcomes = new Map<string, ReturnType<typeof matchOutcome> | "void" | "pending">();
   if (!ids.length) return () => "pending" as const;
   const rows = await db
-    .select({ id: fixtures.id, status: fixtures.status })
+    .select({ id: fixtures.id, status: fixtures.status, forfeit: fixtures.forfeit })
     .from(fixtures)
     .where(inArray(fixtures.id, ids));
-  const played = rows.filter((r) => r.status === "played").map((r) => r.id);
+  const played = rows.filter((r) => r.status === "played" && !r.forfeit).map((r) => r.id);
   for (const r of rows) {
-    if (r.status === "postponed") outcomes.set(r.id, "void");
+    if (r.status === "postponed" || r.status === "cancelled" || r.forfeit) {
+      outcomes.set(r.id, "void");
+    }
   }
+  const found = new Set(rows.map((r) => r.id));
+  for (const id of ids) if (!found.has(id)) outcomes.set(id, "void");
   if (played.length) {
     const results = await db
       .select({

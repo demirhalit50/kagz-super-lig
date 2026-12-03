@@ -143,11 +143,15 @@ export async function payLeagueShare(
  * - **Tesis bakımı:** stadyum ve altyapının sezonluk bakımı da haftalık ödenir.
  *
  * Maç yeniden oynatılırsa (admin) parası bir kez daha yazılmaz: ilk maçın hareketleri geçerli kalır.
+ *
+ * `score` null: admin maçı iptal etti ya da hükmen verdi (GAME_DESIGN › Maç iptali). Maç
+ * oynanmadığı için bilet geliri ve prim yazılmaz; haftalık maaşlar ve tesis bakımı yine ödenir
+ * (Hamıbıra kararı, 2026-12-03).
  */
 export async function recordMatchFinance(
   tx: Db,
   fixture: FixtureRow,
-  score: Score,
+  score: Score | null,
   at: Date,
 ): Promise<void> {
   const [already] = await tx
@@ -252,7 +256,7 @@ export async function recordMatchFinance(
     // Derbide stadyum daha dolu (GAME_DESIGN › Derbiler).
     fixture.derby ? await getSetting(tx, "derby.attendanceBonus") : 0,
   );
-  const tickets = Math.round((fullTickets * divisionFactor) / 1_000) * 1_000;
+  const tickets = score === null ? 0 : Math.round((fullTickets * divisionFactor) / 1_000) * 1_000;
   const winBonus = await getSetting(tx, "economy.winBonus");
   const drawBonus = await getSetting(tx, "economy.drawBonus");
 
@@ -260,8 +264,8 @@ export async function recordMatchFinance(
   for (const side of ["home", "away"] as const) {
     const clubId = side === "home" ? fixture.homeClubId : fixture.awayClubId;
     const rival = names.get(side === "home" ? fixture.awayClubId : fixture.homeClubId) ?? "?";
-    const mine = score[side];
-    const theirs = score[side === "home" ? "away" : "home"];
+    const mine = score?.[side] ?? 0;
+    const theirs = score?.[side === "home" ? "away" : "home"] ?? 0;
     if (side === "home" && tickets > 0) {
       await addTransaction(tx, {
         ...base,
@@ -271,7 +275,7 @@ export async function recordMatchFinance(
         description: `Bilet geliri: ${rival} maçı`,
       });
     }
-    const bonus = mine > theirs ? winBonus : mine === theirs ? drawBonus : 0;
+    const bonus = score === null ? 0 : mine > theirs ? winBonus : mine === theirs ? drawBonus : 0;
     if (bonus > 0) {
       await addTransaction(tx, {
         ...base,

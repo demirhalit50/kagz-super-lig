@@ -76,6 +76,11 @@ export const fixtureStatus = pgEnum("fixture_status", [
   "live",
   "played",
   "postponed",
+  /**
+   * Admin "oynanmamış say" iptali (GAME_DESIGN › Maç iptali): kimse puan almaz. Sezonun bitmesi
+   * için `played` gibi sayılır (`league/fixture-status.ts`). Hükmen iptal `played` + `forfeit`tir.
+   */
+  "cancelled",
 ]);
 export const squadType = pgEnum("squad_type", ["first", "paf"]);
 export const facilityType = pgEnum("facility_type", ["stadium", "academy"]);
@@ -468,6 +473,11 @@ export const seasons = pgTable("seasons", {
   drawSeed: text("draw_seed").notNull(),
   /** Sezon sonu işinin (yaşlanma, emeklilik) çalıştığı an; null: sezon henüz kapanmadı. */
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  /**
+   * Admin ligi iptal ettiyse (GAME_DESIGN › Ligi iptal et): sezon şampiyonsuz kapanır; play-off,
+   * ödül töreni ve küme düşme olmaz, sonraki sezonun lig dağılımı aynen kalır.
+   */
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
@@ -507,6 +517,11 @@ export const fixtures = pgTable(
     competition: text("competition").$type<Competition>().notNull().default("league"),
     /** İki lig oynanan sezonda lig maçının ligi; tek ligde ve kupa / play-off maçında null. */
     division: text("division").$type<Division>(),
+    /**
+     * Admin hükmen iptali (GAME_DESIGN › Maç iptali): motor çalışmadı; `matches` satırında yalnızca
+     * 3-0 skor var (istatistik, kadro, olay, konum yok). Durum `played`.
+     */
+    forfeit: boolean("forfeit").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

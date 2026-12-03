@@ -235,11 +235,12 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
         throw new HttpError(409, "fixture_not_replayable", "Kupa maçı yeniden oynatılamaz");
       }
       const [closed] = await tx
-        .select({ endedAt: seasons.endedAt })
+        .select({ endedAt: seasons.endedAt, cancelledAt: seasons.cancelledAt })
         .from(seasons)
         .where(eq(seasons.season, fixture.season));
-      // Sezon kapandıysa (yaşlanma ve emeklilik işlendiyse) maçları yeniden açılmaz.
-      if (fixture.season !== (await currentSeason(tx)) || closed?.endedAt) {
+      // Sezon kapandıysa (yaşlanma ve emeklilik işlendiyse) ya da lig iptal edildiyse maçları
+      // yeniden açılmaz.
+      if (fixture.season !== (await currentSeason(tx)) || closed?.endedAt || closed?.cancelledAt) {
         throw new HttpError(
           409,
           "fixture_not_replayable",
@@ -274,6 +275,8 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
           status: "scheduled",
           scheduledAt,
           derby: false,
+          // Hükmen verilmiş maç yeniden oynatılınca gerçekten oynanır.
+          forfeit: false,
         })
         .where(eq(fixtures.id, fixture.id))
         .returning();

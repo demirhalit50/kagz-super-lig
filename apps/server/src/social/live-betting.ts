@@ -340,7 +340,8 @@ export async function placeLiveBet(
 }
 
 /**
- * Biten (oynanmış) maçların açık canlı bahisleri sonuçlanır; ertelenen maçınki iade edilir.
+ * Biten (oynanmış) maçların açık canlı bahisleri sonuçlanır; ertelenen ve iptal edilen maçınki
+ * iade edilir.
  * Her bahis bir kez işlenir (`status = open` koşulu ve tekil `dedupeKey`). `settleBetting` çağırır.
  */
 export async function settleLiveBets(db: Db, now: Date): Promise<number> {
@@ -348,7 +349,12 @@ export async function settleLiveBets(db: Db, now: Date): Promise<number> {
     .select({ bet: liveBets, fixtureStatus: fixtures.status })
     .from(liveBets)
     .innerJoin(fixtures, eq(fixtures.id, liveBets.fixtureId))
-    .where(and(eq(liveBets.status, "open"), inArray(fixtures.status, ["played", "postponed"])));
+    .where(
+      and(
+        eq(liveBets.status, "open"),
+        inArray(fixtures.status, ["played", "postponed", "cancelled"]),
+      ),
+    );
   const events = new Map<string, MatchEvent[]>();
   let count = 0;
   for (const { bet, fixtureStatus } of open) {

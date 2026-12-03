@@ -9,7 +9,7 @@ import {
   type GeneratedPlayer,
 } from "@kagz/engine";
 import type { Position } from "@kagz/shared";
-import { and, asc, eq, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub, inActiveClub } from "../db/active-clubs";
@@ -24,6 +24,7 @@ import { ageScouts, expireScoutContracts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
+import { unfinished } from "./fixture-status";
 
 /** Şemadaki en büyük yaş: bu yaşa gelen oyuncu sezon sonunda mutlaka emekli olur. */
 const MAX_AGE = 45;
@@ -117,7 +118,7 @@ export async function seasonEndInTx(
   const [open] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(fixtures)
-    .where(and(eq(fixtures.season, season), ne(fixtures.status, "played")));
+    .where(and(eq(fixtures.season, season), unfinished()));
   if ((open?.n ?? 0) > 0) return null;
 
   // Sıra önemli: önce son haftaların gelişimi, sonra yaşlanma.

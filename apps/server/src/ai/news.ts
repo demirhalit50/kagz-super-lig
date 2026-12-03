@@ -179,7 +179,12 @@ async function headlineDraft(
   const thisRound = rows;
   if (
     thisRound.length === 0 ||
-    thisRound.some((r) => r.fixture.status !== "played" || r.homeScore === null)
+    // İptal edilen maç beklenmez (GAME_DESIGN › Maç iptali).
+    thisRound.some(
+      (r) =>
+        r.fixture.status !== "cancelled" && (r.fixture.status !== "played" || r.homeScore === null),
+    ) ||
+    thisRound.every((r) => r.fixture.status === "cancelled")
   )
     return null;
 
@@ -427,6 +432,8 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
     .where(
       and(
         eq(fixtures.status, "played"),
+        // Hükmen maçın raporu yazılmaz: oynanmadı.
+        eq(fixtures.forfeit, false),
         sql`${matches.playedAt} >= ${since.toISOString()}::timestamptz`,
       ),
     )
@@ -441,7 +448,7 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
     from fixtures f left join matches m on m.fixture_id = f.id
     where f.competition = 'league'
     group by f.season, f.round
-    having bool_and(f.status = 'played') and max(m.played_at) >= ${since.toISOString()}::timestamptz
+    having bool_and(f.status in ('played', 'cancelled')) and max(m.played_at) >= ${since.toISOString()}::timestamptz
     order by f.season, f.round`);
   for (const { season, round } of rounds) {
     tasks.push({

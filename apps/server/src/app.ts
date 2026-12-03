@@ -33,6 +33,7 @@ import { healthRoutes } from "./routes/health";
 import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
 import { liveRoutes } from "./routes/live";
+import { matchControlRoutes } from "./routes/match-controls";
 import { matchRoutes } from "./routes/matches";
 import { museumRoutes } from "./routes/museum";
 import { newsRoutes } from "./routes/news";
@@ -119,6 +120,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   adminCorrectionRoutes(app, deps);
   clubTrashRoutes(app, deps);
   announcementRoutes(app, deps);
+  matchControlRoutes(app, deps);
   commentatorRoutes(app, deps);
   auditRoutes(app, deps);
   newsRoutes(app, deps);

@@ -19,6 +19,7 @@ import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { drawOrder } from "../domain/fixture-draw";
 import { getSetting } from "../settings/service";
 import { leagueOnly } from "./competition";
+import { seasonCancelled, unfinished } from "./fixture-status";
 
 /**
  * İki lig ve düşme-çıkma (GAME_DESIGN › Lig yapısı; shared `divisions.ts`). Varsayılan tek lig:
@@ -140,7 +141,7 @@ function winnerOf(row: NonNullable<Awaited<ReturnType<typeof playoffFixture>>>):
 async function leagueFinished(db: Db, season: number): Promise<boolean> {
   const [row] = await db
     .select({
-      open: sql<number>`count(*) filter (where ${fixtures.status} <> 'played')::int`,
+      open: sql<number>`count(*) filter (where ${unfinished()})::int`,
       n: sql<number>`count(*)::int`,
     })
     .from(fixtures)
@@ -212,6 +213,8 @@ export async function scheduleDuePlayoff(db: Db, now: Date): Promise<string | nu
   const season = last?.season;
   if (season == null || !(await divisionMapOf(db, season))) return null;
   if (!(await leagueFinished(db, season)) || (await playoffFixture(db, season))) return null;
+  // İptal edilen ligde küme düşme ve play-off olmaz.
+  if (await seasonCancelled(db, season)) return null;
   const rules = await divisionRules(db);
   const superOrder = (await divisionTable(db, season, "super")).map((r) => r.clubId);
   const firstOrder = (await divisionTable(db, season, "first")).map((r) => r.clubId);
@@ -261,8 +264,9 @@ export async function playoffMatchConfig(db: Db): Promise<Partial<EngineConfig>>
 }
 
 /**
- * Yeni sezon formunun önerisi: içinde bulunulan sezon iki ligse düşme-çıkma ve play-off sonucu,
- * tek ligse puan tablosunun üst yarısı Süper Lig'e. Lige yeni giren kulüpler 1. Lig'e.
+ * Yeni sezon formunun önerisi: içinde bulunulan sezon iki ligse düşme-çıkma ve play-off sonucu
+ * (lig iptal edildiyse herkes ligini korur), tek ligse puan tablosunun üst yarısı Süper Lig'e. Lige
+ * yeni giren kulüpler 1. Lig'e.
  */
 export async function seasonPlan(db: Db): Promise<SeasonPlan> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
@@ -275,7 +279,10 @@ export async function seasonPlan(db: Db): Promise<SeasonPlan> {
     return { season: 1, suggested, basis: "standings" };
   }
   const map = await divisionMapOf(db, current);
-  if (map) {
+  if (map && (await seasonCancelled(db, current))) {
+    // İptal edilen ligde düşme-çıkma yok: herkes ligini korur (GAME_DESIGN › Ligi iptal et).
+    for (const [id, division] of map) suggested[id] = division;
+  } else if (map) {
     const rules = await divisionRules(db);
     const superOrder = (await divisionTable(db, current, "super")).map((r) => r.clubId);
     const firstOrder = (await divisionTable(db, current, "first")).map((r) => r.clubId);

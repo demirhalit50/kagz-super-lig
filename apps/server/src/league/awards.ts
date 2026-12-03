@@ -32,6 +32,7 @@ import { getSetting } from "../settings/service";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
 import { leagueOnly } from "./competition";
 import { leaguePositions } from "./cup";
+import { seasonCancelled, unfinished } from "./fixture-status";
 
 /**
  * Sezon sonu ödülleri (GAME_DESIGN › Sezon sonu ödülleri): Kürdon'dor, Puskás, yılın genç oyuncusu,
@@ -59,7 +60,10 @@ interface PlayerStats {
   ratingSum: number;
 }
 
-/** Sezonun lig maçlarından oyuncu başına maç ve puan toplamı; kulüp başına oynanan maç. */
+/**
+ * Sezonun lig maçlarından oyuncu başına maç ve puan toplamı; kulüp başına oynanan maç. Hükmen maç
+ * oynanmadığı için sayılmaz.
+ */
 async function seasonStats(db: Db, season: number) {
   const rows = await db
     .select({
@@ -69,7 +73,14 @@ async function seasonStats(db: Db, season: number) {
     })
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.season, season), leagueOnly(), eq(fixtures.status, "played")));
+    .where(
+      and(
+        eq(fixtures.season, season),
+        leagueOnly(),
+        eq(fixtures.status, "played"),
+        eq(fixtures.forfeit, false),
+      ),
+    );
   const byPlayer = new Map<string, PlayerStats>();
   const clubMatches = new Map<string, number>();
   for (const r of rows) {
@@ -199,11 +210,13 @@ async function openAwards(db: Db, season: number, now: Date): Promise<boolean> {
   const [last] = await db
     .select({
       at: max(fixtures.scheduledAt),
-      open: sql<number>`count(*) filter (where ${fixtures.status} <> 'played')::int`,
+      open: sql<number>`count(*) filter (where ${unfinished()})::int`,
     })
     .from(fixtures)
     .where(and(eq(fixtures.season, season), leagueOnly()));
   if (!last?.at || last.open > 0) return false;
+  // İptal edilen ligde ödül töreni olmaz (GAME_DESIGN › Ligi iptal et).
+  if (await seasonCancelled(db, season)) return false;
   const days = await getSetting(db, "awards.votingDays");
   const drafts = await pickCandidates(db, season);
   const { byPlayer } = await seasonStats(db, season);
@@ -418,7 +431,7 @@ export async function seasonAwards(
 
   // Lig şampiyonu (lig bittiyse) ve kupa şampiyonu.
   const [open] = await db
-    .select({ n: sql<number>`count(*) filter (where ${fixtures.status} <> 'played')::int` })
+    .select({ n: sql<number>`count(*) filter (where ${unfinished()})::int` })
     .from(fixtures)
     .where(and(eq(fixtures.season, target), leagueOnly()));
   let championClubId: string | null = null;

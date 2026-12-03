@@ -36,6 +36,7 @@ export function toFixture(
     ...(f.division ? { division: f.division } : {}),
     // Canlı maçın sonucu kayıtlıdır ama yayın bitene (`played`) kadar hiçbir yanıta girmez.
     score: m && f.status === "played" ? { home: m.homeScore, away: m.awayScore } : null,
+    ...(f.forfeit ? { forfeit: true } : {}),
   };
 }
 
@@ -105,7 +106,8 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixture.id));
-    const played = fixture.status === "played" && match;
+    // Hükmen maç oynanmadı: yalnızca skor; olay, istatistik, kadro, puan ve seed yok.
+    const played = fixture.status === "played" && !fixture.forfeit && match;
     const events: MatchEvent[] = played
       ? (
           await db
@@ -116,7 +118,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
         ).map(toMatchEvent)
       : [];
     return {
-      fixture: toFixture(fixture, played ? match : null),
+      fixture: toFixture(fixture, fixture.status === "played" && match ? match : null),
       // Reveal: seed yalnızca maç oynandıktan sonra açıklanır.
       seed: played ? fixture.seed : null,
       stats: played ? match.stats : null,
@@ -150,6 +152,9 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
     if (fixture.status !== "played" || !match) {
       throw new HttpError(409, "match_not_played", "Girdi ve seed maç oynandıktan sonra açıklanır");
     }
+    if (fixture.forfeit) {
+      throw new HttpError(409, "match_not_played", "Hükmen maç oynanmadı; doğrulanacak girdi yok");
+    }
     const [locked] = await db
       .select({ input: matchInputs.input })
       .from(matchInputs)
@@ -172,13 +177,15 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
     const [row] = await db
       .select({
         status: fixtures.status,
+        forfeit: fixtures.forfeit,
         positions: matches.positions,
         condition: matches.condition,
       })
       .from(matches)
       .innerJoin(fixtures, eq(fixtures.id, matches.fixtureId))
       .where(eq(matches.fixtureId, params.fixtureId));
-    if (!row) throw notFound("Maç tekrarı");
+    // Hükmen maç oynanmadı: tekrarı yok.
+    if (!row || row.forfeit) throw notFound("Maç tekrarı");
     if (row.status === "live") {
       throw new HttpError(409, "match_live", "Maç canlı yayında; tekrar yayın bitince açılır");
     }

@@ -295,6 +295,13 @@
       "when": 1796321312715,
       "tag": "0041_group_invites_club_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796324904842,
+      "tag": "0042_fixture_cancel_forfeit",
+      "breakpoints": true
     }
   ]
 }
