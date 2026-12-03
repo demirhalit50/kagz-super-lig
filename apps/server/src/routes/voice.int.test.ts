@@ -154,7 +154,7 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
     });
   });
 
-  it("maç odası: 15 dk önce açılır, iki menajer konuşur, diğerleri dinler; 24 saatten uzaksa listede yok", async () => {
+  it("maç odası: 15 dk önce açılır, herkes konuşur; 24 saatten uzaksa listede yok", async () => {
     const soon = await addFixture(db, A.id, B.id, 10, "scheduled", 1);
     const later = await addFixture(db, B.id, C.id, 60, "scheduled", 2);
     const far = await addFixture(db, C.id, A.id, 3 * 24 * 60, "scheduled", 3);
@@ -165,7 +165,7 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
     expect(ids).toContain(matchVoiceRoomId(later));
     expect(ids).not.toContain(matchVoiceRoomId(far));
     const open = list.find((r) => r.id === matchVoiceRoomId(soon))!;
-    expect(open).toMatchObject({ kind: "match", open: true, canSpeak: false, participantCount: 2 });
+    expect(open).toMatchObject({ kind: "match", open: true, canSpeak: true, participantCount: 2 });
     expect(list.find((r) => r.id === matchVoiceRoomId(later))).toMatchObject({
       open: false,
       participantCount: 0,
@@ -175,9 +175,9 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
 
     const manager = VoiceTokenSchema.parse((await join(matchVoiceRoomId(soon), cookieA)).json());
     expect(manager.canSpeak).toBe(true);
-    const listener = VoiceTokenSchema.parse((await join(matchVoiceRoomId(soon), cookieC)).json());
-    expect(listener.canSpeak).toBe(false);
-    expect(voice.tokens.at(-1)).toMatchObject({ canSpeak: false });
+    const spectator = VoiceTokenSchema.parse((await join(matchVoiceRoomId(soon), cookieC)).json());
+    expect(spectator.canSpeak).toBe(true);
+    expect(voice.tokens.at(-1)).toMatchObject({ canSpeak: true });
 
     const closed = await join(matchVoiceRoomId(later), cookieA);
     expect(closed.statusCode).toBe(409);

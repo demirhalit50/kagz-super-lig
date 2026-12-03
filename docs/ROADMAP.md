@@ -307,7 +307,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] `/voice` sayfası (lig odası, maç odaları), sayfalar arasında açık kalan ses şeridi, mikrofon aç-kapa, kendin için sessize alma, admin çıkarma; maç sayfasında katıl düğmesi; `livekit-client` bağlantısı; sözleşme (`listVoiceRooms`, `joinVoiceRoom`, `adminKickVoiceParticipant`) ve mock
   - [x] [B] Sunucu: LiveKit token üretimi, maç odası açılış/kapanış, admin çıkarma (LiveKit RoomService), işlem kaydı
     - `listVoiceRooms`, `joinVoiceRoom`, `adminKickVoiceParticipant`. `livekit-server-sdk` (token ve RoomService); `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` ortam değişkenleri (tanımlı değilse odalar kapalı görünür, token 409 `room_closed`). Maç odası maçtan 15 dk önce açılır, maç kesinleştikten 15 dk sonra kapanır (`matches.finished_at`); menajerler konuşur, diğerleri dinler (`canPublish: false`). Çıkarılan `voice.kickMinutes` boyunca o odaya giremez (`voice_kicks`), işlem kaydı `voice.kick`
-  - [ ] [F] LiveKit sunucusunun kurulumu (repo dışında; Hamıbıra kararı, 2026-12-03: Halit'e devredildi): sunucuya LiveKit kurulup üç ortam değişkeni tanımlanınca ses açılır
+  - [x] [F] LiveKit sunucusunun kurulumu (repo dışında; Hamıbıra kararı, 2026-12-03: Halit'e devredildi): sunucuya LiveKit kurulup üç ortam değişkeni tanımlanınca ses açılır. Kuruldu (2026-12-03, kendi sunucumuzda). Maç odasında herkes konuşur (Halit kararı, 2026-12-03)
 
 **Bitti sayılır:** Bir sezon kupası ve ödül töreniyle birlikte tamamlanıyor.
 

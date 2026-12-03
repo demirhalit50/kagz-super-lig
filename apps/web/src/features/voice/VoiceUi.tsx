@@ -267,7 +267,7 @@ export function VoiceRoomCard({ room }: { room: VoiceRoom }) {
           {room.kind === "league"
             ? `Her zaman açık · herkes konuşur · ${room.participantCount} kişi`
             : room.open
-              ? `${room.participantCount} kişi · ${room.canSpeak ? "menajer olarak konuşursun" : "menajerler konuşur, sen dinlersin"}`
+              ? `${room.participantCount} kişi · ${room.canSpeak ? "herkes konuşur" : "sen dinleyicisin"}`
               : `${formatKickoff(room.opensAt!)} açılır`}
         </span>
       </div>
@@ -297,8 +297,8 @@ export function MatchVoiceButton({ fixtureId }: { fixtureId: string }) {
         {here
           ? "Maç odasındasın."
           : room.canSpeak
-            ? "Maç odası açık: rakip menajerle konuşabilirsin."
-            : "Maç odası açık: menajerleri dinleyebilirsin."}
+            ? "Maç odası açık: maçı izleyenlerle konuşabilirsin."
+            : "Maç odası açık: konuşmaları dinleyebilirsin."}
       </span>
       {!here && (
         <Button size="sm" disabled={v.status === "connecting"} onClick={() => void v.join(room)}>

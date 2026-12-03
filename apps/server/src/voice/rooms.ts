@@ -48,7 +48,6 @@ type Rules = Awaited<ReturnType<typeof voiceRules>>;
 
 function matchRoom(
   f: MatchRoomRow,
-  user: Pick<User, "clubId">,
   rules: Rules,
   now: Date,
   serverReady: boolean,
@@ -68,7 +67,8 @@ function matchRoom(
     opensAt: opensAt.toISOString(),
     closesAt: closesAt?.toISOString() ?? null,
     open: serverReady && opensAt.getTime() <= now.getTime(),
-    canSpeak: user.clubId === f.homeClubId || user.clubId === f.awayClubId,
+    // Maç odasında herkes konuşur (Halit kararı, 2026-12-03; GAME_DESIGN › Sesli lobiler).
+    canSpeak: true,
   };
 }
 
@@ -100,27 +100,19 @@ function leagueRoom(serverReady: boolean): Omit<VoiceRoom, "participantCount"> {
 }
 
 /** Odayı kimliğinden bulur (lig odası ya da `match-<maç>`); yoksa ya da listelenmiyorsa null. */
-async function findRoom(
-  db: Db,
-  roomId: string,
-  user: Pick<User, "clubId">,
-  rules: Rules,
-  now: Date,
-  serverReady: boolean,
-) {
+async function findRoom(db: Db, roomId: string, rules: Rules, now: Date, serverReady: boolean) {
   if (roomId === LEAGUE_VOICE_ROOM_ID) return leagueRoom(serverReady);
   if (!roomId.startsWith(MATCH_PREFIX)) return null;
   const fixtureId = roomId.slice(MATCH_PREFIX.length);
   if (!/^[0-9a-f-]{36}$/i.test(fixtureId)) return null;
   const [row] = await matchRows(db).where(eq(fixtures.id, fixtureId));
-  return row ? matchRoom(row, user, rules, now, serverReady) : null;
+  return row ? matchRoom(row, rules, now, serverReady) : null;
 }
 
 /** Lig odası, açık maç odaları ve 24 saat içinde açılacaklar. */
 export async function listVoiceRooms(
   db: Db,
   backend: VoiceBackend | null,
-  user: Pick<User, "clubId">,
   now: Date,
 ): Promise<VoiceRoom[]> {
   const rules = await voiceRules(db);
@@ -139,7 +131,7 @@ export async function listVoiceRooms(
   const rooms = [
     leagueRoom(ready),
     ...rows
-      .map((r) => matchRoom(r, user, rules, now, ready))
+      .map((r) => matchRoom(r, rules, now, ready))
       .filter((r): r is NonNullable<typeof r> => r !== null)
       .filter((r) => r.open || Date.parse(r.opensAt!) - now.getTime() <= LISTING_WINDOW_MS)
       .sort((a, b) => Number(b.open) - Number(a.open) || a.opensAt!.localeCompare(b.opensAt!)),
@@ -176,7 +168,7 @@ export async function joinVoiceRoom(
   now: Date,
 ): Promise<VoiceToken> {
   const rules = await voiceRules(db);
-  const room = await findRoom(db, roomId, user, rules, now, backend !== null);
+  const room = await findRoom(db, roomId, rules, now, backend !== null);
   if (!room) throw notFound("Ses odası");
   if (!backend) {
     throw new HttpError(409, "room_closed", "Ses sunucusu henüz kurulmadı");

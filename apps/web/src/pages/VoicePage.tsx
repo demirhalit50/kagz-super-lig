@@ -36,9 +36,7 @@ export function VoicePage() {
           ) : (
             <>
               {!v.canSpeak && (
-                <p className="text-sm text-muted">
-                  Bu maç odasında iki menajer konuşur; sen dinleyicisin.
-                </p>
+                <p className="text-sm text-muted">Bu odada dinleyicisin; mikrofonun kapalı.</p>
               )}
               <ParticipantList isAdmin={isAdmin} />
             </>

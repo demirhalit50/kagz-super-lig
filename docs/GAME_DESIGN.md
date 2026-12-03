@@ -600,7 +600,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 **Ses odaları (Halit kararı, 2026-12-01):**
 
 - **Lig odası:** Her zaman açıktır, bütün lig üyeleri konuşabilir.
-- **Maç odası:** Her maçın kendi odası vardır. Maçtan 15 dakika önce açılır, maç bittikten 15 dakika sonra kapanır (`settings` › `voice.matchRoomOpenMinutes` / `voice.matchRoomCloseMinutes`). İki menajer konuşur, diğer üyeler yalnızca dinler.
+- **Maç odası:** Her maçın kendi odası vardır. Maçtan 15 dakika önce açılır, maç bittikten 15 dakika sonra kapanır (`settings` › `voice.matchRoomOpenMinutes` / `voice.matchRoomCloseMinutes`). Maçı izleyen herkes (menajerler, seyirciler ve misafirler) konuşabilir (Halit kararı, 2026-12-03); admin kural dışı konuşanı odadan çıkarabilir.
 - **Mikrofon:** Odaya mikrofon kapalı girilir; kişi aç-kapa düğmesiyle açar. Sayfalar arasında gezerken oda açık kalır.
 - **Moderasyon:** Herkes bir kişiyi yalnızca kendisi için sessize alabilir (başkaları duymaya devam eder). Admin bir kişiyi gerekçe yazarak odadan çıkarabilir; işlem kaydına düşer ve kişi bir süre o odaya giremez (`voice.kickMinutes`).
 - **Kayıt yok:** Konuşmalar kaydedilmez.
