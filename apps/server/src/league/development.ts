@@ -6,6 +6,7 @@ import {
   type PlayingTime,
 } from "@kagz/engine";
 import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { inActiveClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
 import {
   clubs,
@@ -193,7 +194,8 @@ export async function runWeeklyDevelopment(
     const rows = await tx
       .select()
       .from(players)
-      .where(isNotNull(players.clubId))
+      // Çöp kutusundaki kulübün oyuncuları donar (gelişmez).
+      .where(and(isNotNull(players.clubId), inActiveClub(tx)))
       .orderBy(asc(players.id));
 
     const history: (typeof playerHistory.$inferInsert)[] = [];

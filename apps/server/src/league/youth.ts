@@ -10,6 +10,7 @@ import {
 } from "@kagz/shared";
 import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import { clubs, facilities, players, scouts } from "../db/schema";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
@@ -75,7 +76,7 @@ export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArri
   const rows = await tx
     .select({ id: clubs.id })
     .from(clubs)
-    .where(isNull(clubs.youthSeededSeason))
+    .where(and(isNull(clubs.youthSeededSeason), activeClub()))
     .orderBy(asc(clubs.id));
   const out: YouthArrivals = { clubs: 0, players: 0 };
   if (rows.length === 0) return out;
@@ -125,6 +126,7 @@ export async function youthIntake(tx: Db, season: number): Promise<YouthArrivals
     await tx
       .select({ id: clubs.id, seeded: clubs.youthSeededSeason, intake: clubs.youthIntakeSeason })
       .from(clubs)
+      .where(activeClub())
       .orderBy(asc(clubs.id))
   ).filter((c) => c.seeded !== null && (c.intake === null || c.intake < season));
   const out: YouthArrivals = { clubs: 0, players: 0 };
@@ -359,7 +361,7 @@ export async function processAgeOuts(tx: Db, season: number, now: Date): Promise
     .select({ player: players, club: clubs.name, isBot: clubs.isBot })
     .from(players)
     .innerJoin(clubs, eq(clubs.id, players.clubId))
-    .where(and(eq(players.squad, "paf"), gt(players.age, YOUTH_MAX_AGE)))
+    .where(and(eq(players.squad, "paf"), gt(players.age, YOUTH_MAX_AGE), activeClub()))
     .orderBy(asc(players.clubId), sql`${players.currentAbility} desc`, asc(players.id));
   if (rows.length === 0) return summary;
 

@@ -13,6 +13,7 @@ import type {
   CupRoundKey,
   Division,
   FinanceKind,
+  GroupInviteRole,
   InviteRole,
   KitPattern,
   Lot,
@@ -147,58 +148,94 @@ export const invites = pgTable(
   (t) => [index("invites_email_idx").on(t.email)],
 );
 
-// --- Kulüpler ve oyuncular ---
-
-export const clubs = pgTable("clubs", {
+/**
+ * Grup davet bağlantıları (GAME_DESIGN › Grup davet bağlantısı): süresi dolana ya da iptal edilene
+ * kadar herkes katılabilir. Kodun kendisi saklanmaz, yalnızca özeti durur.
+ */
+export const groupInvites = pgTable("group_invites", {
   id: id(),
-  name: text("name").notNull().unique(),
-  shortName: text("short_name").notNull(),
-  ownerUserId: uuid("owner_user_id")
-    .unique()
-    .references(() => users.id, { onDelete: "set null" }),
-  isBot: boolean("is_bot").notNull().default(true),
-  primaryColor: text("primary_color").notNull(),
-  secondaryColor: text("secondary_color").notNull(),
-  stadiumName: text("stadium_name").notNull(),
-  /** Forma tipi (GAME_DESIGN › Kulüp kurma); null ise düz. */
-  kitPattern: text("kit_pattern").$type<KitPattern>(),
-  /**
-   * Kulüp arması (GAME_DESIGN › Kulüp arması): şablon ya da yüklenen görsel (baytları
-   * `club_crest_images`'te; `version` her yüklemede artar ve adresin önbelleğini yeniler). Null ise
-   * kısaltmalı rozet.
-   */
-  crest: jsonb("crest").$type<CrestTemplate | { kind: "image"; version: number }>(),
-  /**
-   * Yüklenen görsellerin sayacı: kulüp başına hiç azalmaz (admin kaldırsa da), böylece yeni
-   * yüklenen görsel, önbelleğe alınmış eski bir görselin adresini asla yeniden kullanmaz.
-   */
-  crestVersion: integer("crest_version").notNull().default(0),
-  /** Sezonluk değiştirme hakkının harcandığı son sezon. */
-  crestChangedSeason: integer("crest_changed_season"),
-  /** Sıradaki seçim hakkı harcamaz: ilk seçim ve admin kaldırdıktan sonraki seçim. */
-  crestFreeNext: boolean("crest_free_next").notNull().default(true),
-  /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
-  budget: bigint("budget", { mode: "number" }).notNull().default(0),
-  /**
-   * PAF maç kadrosu (GAME_DESIGN › PAF takım): menajerin seçtiği ilk 11 ve yedekler; null ise sunucu
-   * en iyileri seçer.
-   */
-  youthLineup: jsonb("youth_lineup").$type<YouthLineup>(),
-  /** Başlangıç PAF kadrosunun kurulduğu sezon (bir kez kurulur). */
-  youthSeededSeason: integer("youth_seeded_season"),
-  /** Altyapıdan yeni gençlerin geldiği son sezon (sezonda bir kez gelir). */
-  youthIntakeSeason: integer("youth_intake_season"),
-  /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
-  trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
-  trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
-  /** PAF'ın ayrı antrenman odağı (Halit kararı, 2026-12-01); seçenekler A takımla aynı. */
-  youthTrainingFocus: text("youth_training_focus")
-    .$type<TrainingFocus>()
-    .notNull()
-    .default("balanced"),
-  youthTrainingUpdatedAt: timestamp("youth_training_updated_at", { withTimezone: true }),
+  /** Bağlantıdaki kodun sha256 özeti. */
+  tokenHash: text("token_hash").notNull().unique(),
+  /** Katılanın rolü: menajer (kulübünü kurar) ya da misafir. */
+  role: text("role").$type<GroupInviteRole>().notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  /** Bu bağlantıyla açılan hesap sayısı. */
+  joinedCount: integer("joined_count").notNull().default(0),
   createdAt: createdAt(),
 });
+
+// --- Kulüpler ve oyuncular ---
+
+export const clubs = pgTable(
+  "clubs",
+  {
+    id: id(),
+    /** Ligdeki (çöp kutusunda olmayan) kulüpler arasında tekil: bkz. `clubs_name_active`. */
+    name: text("name").notNull(),
+    shortName: text("short_name").notNull(),
+    ownerUserId: uuid("owner_user_id")
+      .unique()
+      .references(() => users.id, { onDelete: "set null" }),
+    isBot: boolean("is_bot").notNull().default(true),
+    primaryColor: text("primary_color").notNull(),
+    secondaryColor: text("secondary_color").notNull(),
+    stadiumName: text("stadium_name").notNull(),
+    /** Forma tipi (GAME_DESIGN › Kulüp kurma); null ise düz. */
+    kitPattern: text("kit_pattern").$type<KitPattern>(),
+    /**
+     * Kulüp arması (GAME_DESIGN › Kulüp arması): şablon ya da yüklenen görsel (baytları
+     * `club_crest_images`'te; `version` her yüklemede artar ve adresin önbelleğini yeniler). Null ise
+     * kısaltmalı rozet.
+     */
+    crest: jsonb("crest").$type<CrestTemplate | { kind: "image"; version: number }>(),
+    /**
+     * Yüklenen görsellerin sayacı: kulüp başına hiç azalmaz (admin kaldırsa da), böylece yeni
+     * yüklenen görsel, önbelleğe alınmış eski bir görselin adresini asla yeniden kullanmaz.
+     */
+    crestVersion: integer("crest_version").notNull().default(0),
+    /** Sezonluk değiştirme hakkının harcandığı son sezon. */
+    crestChangedSeason: integer("crest_changed_season"),
+    /** Sıradaki seçim hakkı harcamaz: ilk seçim ve admin kaldırdıktan sonraki seçim. */
+    crestFreeNext: boolean("crest_free_next").notNull().default(true),
+    /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
+    budget: bigint("budget", { mode: "number" }).notNull().default(0),
+    /**
+     * PAF maç kadrosu (GAME_DESIGN › PAF takım): menajerin seçtiği ilk 11 ve yedekler; null ise sunucu
+     * en iyileri seçer.
+     */
+    youthLineup: jsonb("youth_lineup").$type<YouthLineup>(),
+    /** Başlangıç PAF kadrosunun kurulduğu sezon (bir kez kurulur). */
+    youthSeededSeason: integer("youth_seeded_season"),
+    /** Altyapıdan yeni gençlerin geldiği son sezon (sezonda bir kez gelir). */
+    youthIntakeSeason: integer("youth_intake_season"),
+    /** Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı); hiç seçilmediyse dengeli. */
+    trainingFocus: text("training_focus").$type<TrainingFocus>().notNull().default("balanced"),
+    trainingUpdatedAt: timestamp("training_updated_at", { withTimezone: true }),
+    /** PAF'ın ayrı antrenman odağı (Halit kararı, 2026-12-01); seçenekler A takımla aynı. */
+    youthTrainingFocus: text("youth_training_focus")
+      .$type<TrainingFocus>()
+      .notNull()
+      .default("balanced"),
+    youthTrainingUpdatedAt: timestamp("youth_training_updated_at", { withTimezone: true }),
+    /**
+     * Çöp kutusu (GAME_DESIGN › Takım silme ve çöp kutusu): doluysa kulüp silinmiştir. Satır, kadro,
+     * tesisler ve bütçe korunur; kulüp listelerde, sezonda ve lig işlerinde yer almaz (donar). Geri
+     * alınınca ikisi de boşalır.
+     */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedReason: text("deleted_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("clubs_name_active")
+      .on(t.name)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
 
 /** Yüklenen arma görseli (512×512 PNG, en fazla 300 KB). */
 export const clubCrestImages = pgTable("club_crest_images", {

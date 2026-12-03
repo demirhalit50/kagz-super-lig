@@ -12,6 +12,7 @@ import type { Position } from "@kagz/shared";
 import { and, asc, eq, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
+import { activeClub, inActiveClub } from "../db/active-clubs";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
 import { secretSeed } from "../domain/secret-seed";
 import { dropFromLineup } from "../domain/youth";
@@ -141,9 +142,15 @@ export async function seasonEndInTx(
         .where(eq(auctionLots.status, "open"))
     ).map((l) => l.playerId),
   );
+  // Çöp kutusundaki kulübün oyuncuları donar: yaşlanmaz, emeklilik açıklamaz.
+  const trashed = new Set(
+    (await tx.select({ id: clubs.id }).from(clubs).where(isNotNull(clubs.deletedAt))).map(
+      (c) => c.id,
+    ),
+  );
   const all = (
     await tx.select().from(players).where(isNull(players.retiredSeason)).orderBy(asc(players.id))
-  ).filter((p) => p.clubId !== null || !inPool.has(p.id));
+  ).filter((p) => (p.clubId === null ? !inPool.has(p.id) : !trashed.has(p.clubId)));
   const summary: SeasonEndSummary = {
     season,
     retired: [],
@@ -324,7 +331,7 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
   const rows = await tx
     .select()
     .from(players)
-    .where(isNotNull(players.clubId))
+    .where(and(isNotNull(players.clubId), inActiveClub(tx)))
     .orderBy(asc(players.id));
   const firstTeam = rows.filter((p) => p.squad === "first");
   if (firstTeam.length === 0) return [];
@@ -337,6 +344,7 @@ export async function ensureSquads(tx: Db, season: number): Promise<SquadFill[]>
   const clubRows = await tx
     .select({ id: clubs.id, name: clubs.name, youthLineup: clubs.youthLineup })
     .from(clubs)
+    .where(activeClub())
     .orderBy(asc(clubs.id));
   for (const club of clubRows) {
     const squad = rows.filter((p) => p.clubId === club.id);

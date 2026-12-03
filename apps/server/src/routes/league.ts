@@ -1,6 +1,7 @@
 import { computeStandings, contract } from "@kagz/shared";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
+import { activeClub } from "../db/active-clubs";
 import { clubs } from "../db/schema";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
@@ -22,7 +23,9 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
       if (clubIds.length === 0) {
         if (season !== current) throw notFound("Sezon");
         // Sezon henüz başlamadı: bütün kulüpler sıfır puanla.
-        const all = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+        const all = (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map(
+          (c) => c.id,
+        );
         return { season, rows: computeStandings(await seasonLotOrder(db, season, all), []) };
       }
       return { season, rows: await divisionTable(db, season, null) };

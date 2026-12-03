@@ -9,6 +9,7 @@ import {
 } from "@kagz/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, youthMatches } from "../db/schema";
 import { repairLineup } from "../domain/youth";
 import { getSetting } from "../settings/service";
@@ -119,7 +120,7 @@ export async function youthLeague(db: Db): Promise<YouthLeague> {
   const season = await currentSeason(db);
   let clubIds = await seasonClubIds(db, season);
   if (clubIds.length === 0) {
-    clubIds = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+    clubIds = (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map((c) => c.id);
   }
   const rows = await db
     .select({ fixture: fixtures, match: youthMatches })

@@ -288,6 +288,13 @@
       "when": 1796243851473,
       "tag": "0040_live_bets",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796321312715,
+      "tag": "0041_group_invites_club_trash",
+      "breakpoints": true
     }
   ]
 }
