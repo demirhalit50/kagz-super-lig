@@ -270,6 +270,36 @@ export class LiveRooms {
     return result;
   }
 
+  /** Odanın şu anki ortak saati (maç saniyesi, bitti mi). */
+  clock(room: LiveRoom, now = this.deps.now().getTime()): LiveTime {
+    return this.time(room, now);
+  }
+
+  /** Yayın sürüyor mu (başladı, saat sona varmadı, sonuç kesinleşmedi). */
+  isLive(room: LiveRoom, now = this.deps.now().getTime()): boolean {
+    return !room.finished && now >= room.startedAt && !this.time(room, now).finished;
+  }
+
+  /** İşi odanın sırasında çalıştırır (hız ve taktik işlemleri birbirini beklemez, çakışmaz). */
+  exclusive<T>(room: LiveRoom, run: () => Promise<T>): Promise<T> {
+    const result = room.queue.then(run, run);
+    room.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  /**
+   * Maç yeniden simüle edildi (canlı taktik): odanın olayları ve konumları yenisiyle değişir.
+   * Çağıran, izleyicilere gönderilmiş kısmın aynı kaldığını denetlemiştir; bağlantılar kaldıkları
+   * yerden yeni veriyle devam eder.
+   */
+  replaceMatch(room: LiveRoom, events: MatchEvent[], frames: PositionFrame[]): void {
+    room.events = events;
+    room.frames = frames;
+    room.goals = events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side }));
+    room.endMatchSeconds = events.at(-1)?.t ?? 0;
+    this.tickRoom(room);
+  }
+
   /** Bütün odaları bir adım ilerletir (zamanlayıcı çağırır; testler doğrudan çağırabilir). */
   tick(): void {
     for (const room of this.rooms.values()) this.tickRoom(room);

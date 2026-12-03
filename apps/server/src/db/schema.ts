@@ -28,6 +28,7 @@ import type {
   PressTone,
   PositionFrame,
   SpeedChange,
+  LiveTacticOrder,
   Tactic,
   TensionReason,
   TrainingFocus,
@@ -574,6 +575,11 @@ export const matches = pgTable("matches", {
   liveStartedAt: timestamp("live_started_at", { withTimezone: true }),
   /** Yayındaki hız değişiklikleri; ortak saat bunlardan hesaplanır (shared `liveMatchTime`). */
   liveSpeedChanges: jsonb("live_speed_changes").$type<SpeedChange[]>().notNull().default([]),
+  /**
+   * Canlı taktik emirleri (GAME_DESIGN › Canlı taktik değişikliği): maç bu emirlerle yeniden
+   * simüle edildi. Maç bitince doğrulama paketinde açıklanır.
+   */
+  liveOrders: jsonb("live_orders").$type<LiveTacticOrder[]>().notNull().default([]),
   /**
    * Maçın oyunculara etkisi (sakatlıklar, maç sonu kondisyonu). Yayın bitince işlenir: canlı
    * maçın sonucu oyuncu durumundan sızmasın. Yayınsız oynanan maçta hemen işlenir.

@@ -1,5 +1,9 @@
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
-import type { CommentatorSettings } from "@kagz/shared";
+import {
+  DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
+  DEFAULT_LIVE_TACTIC_WINDOWS,
+  type CommentatorSettings,
+} from "@kagz/shared";
 import { z } from "zod";
 
 /**
@@ -284,6 +288,19 @@ export const SETTINGS = {
     schema: z.boolean(),
     default: true,
     description: "Canlı maçta rakip bot ise 2x isteği kendiliğinden kabul edilir",
+  },
+  // GAME_DESIGN › Canlı taktik değişikliği (Halit kararı, 2026-12-03).
+  "live.tacticWindows": {
+    schema: z.number().int().min(0).max(10),
+    default: DEFAULT_LIVE_TACTIC_WINDOWS,
+    description: "Canlı maçta takım başına taktik değişikliği penceresi (devre arası saymaz)",
+  },
+  "live.tacticLeadSeconds": {
+    // Canlı yayının önden gönderdiği süre (30) + görsel hareketin ileriye bakışı (30) altında
+    // olamaz: yoksa yayında gösterilmiş an değişebilir.
+    schema: z.number().int().min(60).max(600),
+    default: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
+    description: "Canlı taktik değişikliğinin devreye girmesine kadar geçen süre (maç saniyesi)",
   },
   "league.matchdayCron": {
     schema: z.string().min(9),

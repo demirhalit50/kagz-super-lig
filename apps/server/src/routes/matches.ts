@@ -146,6 +146,7 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
         stats: matches.stats,
         engineInput: matches.engineInput,
         engineVersion: matches.engineVersion,
+        liveOrders: matches.liveOrders,
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixture.id));
@@ -170,6 +171,8 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       input: MatchInputSchema.parse(locked?.input ?? legacy),
       score: { home: match.homeScore, away: match.awayScore },
       stats: match.stats,
+      // Canlı taktik emirleri (maç bunlarla oynandı); emirsiz maçta alan yok.
+      ...(match.liveOrders.length > 0 ? { liveOrders: match.liveOrders } : {}),
     };
   });
 

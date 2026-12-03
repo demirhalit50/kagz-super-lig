@@ -359,7 +359,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [B] Sunucu: üç uç, `fixture_status` enum'una `cancelled`, `fixtures.forfeit` (bkz. Notlar)
 - [ ] [F] Canlı taktik değişikliği: maç sırasında oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları (Halit kararı, 2026-12-03: motor ve sunucu dahil tamamı Halit'te; GAME_DESIGN › Canlı taktik değişikliği)
   - [x] [F] Motor: canlı emir listesi girdisi (dakika + değişiklik), senaryoların kapanması, doğrulamada emirler; emirden önceki her şeyin aynı kaldığını gösteren testler
-  - [ ] [F] Sözleşme ve sunucu: canlı taktik ucu (hak, zamanlama, kural kontrolü), maçın yeniden simülasyonu ve canlı odanın güncellenmesi, doğrulama paketinde emirler
+  - [x] [F] Sözleşme ve sunucu: canlı taktik ucu (hak, zamanlama, kural kontrolü), maçın yeniden simülasyonu ve canlı odanın güncellenmesi, doğrulama paketinde emirler
   - [ ] [F] Maç ekranında "Taktik" paneli (oyuncu değişikliği, formasyon, talimatlar, roller, oyuncu talimatları; kalan hak, devreye girme dakikası), mock
 
 ---

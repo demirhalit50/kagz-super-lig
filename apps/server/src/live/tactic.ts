@@ -1,0 +1,224 @@
+import { simulateMatch } from "@kagz/engine";
+import {
+  LIVE_LOOKAHEAD_MATCH_SECONDS,
+  LiveTacticStatusSchema,
+  liveTacticProblem,
+  liveTacticStatus,
+  liveTeamAt,
+  type LiveTacticChange,
+  type LiveTacticOrder,
+  type LiveTacticStatus,
+  type MatchEvent,
+  type MatchInput,
+  type Side,
+  type User,
+} from "@kagz/shared";
+import { eq } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { fixtures, matchEvents, matchInputs, matches } from "../db/schema";
+import { HttpError, notFound } from "../http/errors";
+import { teamStaff } from "../league/coach-effects";
+import { getSetting } from "../settings/service";
+import type { LiveRoom, LiveRooms } from "./rooms";
+
+/**
+ * Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği; sözleşme: shared
+ * `live-tactic.ts`).
+ *
+ * Menajerin değişikliği bir emre çevrilir (devreye gireceği dakika + değişiklik). Maç aynı seed
+ * ve o ana kadarki bütün emirlerle baştan yeniden simüle edilir; motor deterministik olduğu için
+ * emrin dakikasından önceki her şey aynı kalır. Yayında gönderilmiş kısım yine de denetlenir:
+ * farklıysa hiçbir şey kaydedilmez. Sonra maç kaydı, olaylar ve canlı oda yenisiyle değişir.
+ */
+
+const EVENT_BATCH = 500;
+
+interface Loaded {
+  room: LiveRoom;
+  side: Side;
+  seed: string;
+  scheduledAt: Date;
+  clubId: string;
+  input: MatchInput;
+  orders: LiveTacticOrder[];
+}
+
+interface Rules {
+  windows: number;
+  lead: number;
+}
+
+const closed = (reason: string) =>
+  new HttpError(409, "live_tactic_closed", `Şu an taktik değiştirilemez (${reason})`);
+const invalid = (message: string) => new HttpError(400, "invalid_live_tactic", message);
+
+async function load(rooms: LiveRooms, db: Db, fixtureId: string, user: Pick<User, "clubId">) {
+  const room = await rooms.open(fixtureId);
+  if (room === "not_found") throw notFound("Maç");
+  if (room === "not_live") throw new HttpError(409, "match_not_live", "Maç canlı değil");
+  const role = rooms.roleOf(room, user);
+  if (role === "spectator") {
+    throw new HttpError(403, "not_match_manager", "Taktiği yalnızca maçın menajerleri değiştirir");
+  }
+  const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
+  const [locked] = await db
+    .select({ input: matchInputs.input })
+    .from(matchInputs)
+    .where(eq(matchInputs.fixtureId, fixtureId));
+  const [match] = await db
+    .select({ liveOrders: matches.liveOrders })
+    .from(matches)
+    .where(eq(matches.fixtureId, fixtureId));
+  if (!fixture || !locked || !match) throw new Error(`Canlı maçın kaydı eksik: ${fixtureId}`);
+  const loaded: Loaded = {
+    room,
+    side: role,
+    seed: fixture.seed,
+    scheduledAt: fixture.scheduledAt,
+    clubId: role === "home" ? fixture.homeClubId : fixture.awayClubId,
+    input: locked.input,
+    orders: match.liveOrders,
+  };
+  return loaded;
+}
+
+async function rules(db: Db): Promise<Rules> {
+  return {
+    windows: await getSetting(db, "live.tacticWindows"),
+    lead: await getSetting(db, "live.tacticLeadSeconds"),
+  };
+}
+
+function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
+  return LiveTacticStatusSchema.parse(
+    liveTacticStatus({
+      fixtureId: l.room.fixtureId,
+      side: l.side,
+      tactic: l.input[l.side].tactic,
+      orders: l.orders,
+      events: l.room.events,
+      now: rooms.clock(l.room).matchSeconds,
+      live: rooms.isLive(l.room),
+      endMatchSeconds: l.room.endMatchSeconds,
+      windows: r.windows,
+      leadSeconds: r.lead,
+    }),
+  );
+}
+
+/** Olay listelerinin yayında gönderilmiş kısmı aynı mı (konum kaydı hariç). */
+function samePrefix(before: readonly MatchEvent[], after: readonly MatchEvent[], until: number) {
+  const key = (e: MatchEvent) =>
+    JSON.stringify([e.seq, e.t, e.type, e.side, e.playerId, e.targetPlayerId, e.zone, e.xg]);
+  const a = before.filter((e) => e.t <= until);
+  const b = after.filter((e) => e.t <= until);
+  return a.length === b.length && a.every((e, i) => key(e) === key(b[i]!));
+}
+
+export async function getLiveTactic(
+  rooms: LiveRooms,
+  db: Db,
+  fixtureId: string,
+  user: Pick<User, "clubId">,
+): Promise<LiveTacticStatus> {
+  const l = await load(rooms, db, fixtureId, user);
+  return status(rooms, l, await rules(db));
+}
+
+export async function submitLiveTactic(
+  rooms: LiveRooms,
+  db: Db,
+  fixtureId: string,
+  user: Pick<User, "clubId">,
+  change: LiveTacticChange,
+): Promise<LiveTacticStatus> {
+  const first = await load(rooms, db, fixtureId, user);
+  return rooms.exclusive(first.room, async () => {
+    // Sıradayken başka bir değişiklik kaydedilmiş olabilir: güncel hali yeniden okunur.
+    const l = await load(rooms, db, fixtureId, user);
+    const r = await rules(db);
+    const before = status(rooms, l, r);
+    if (!before.open) throw closed(before.closedReason ?? "");
+    const now = rooms.clock(l.room).matchSeconds;
+    const problem = liveTacticProblem(
+      liveTeamAt(l.input[l.side].tactic, l.side, l.orders, l.room.events, now),
+      change,
+    );
+    if (problem) throw invalid(problem);
+
+    const tactic = l.input[l.side].tactic;
+    let unfamiliarity: number | undefined;
+    if (change.shape) {
+      unfamiliarity =
+        change.shape.formation === tactic.formation
+          ? l.input[l.side].staff?.unfamiliarity
+          : (
+              await teamStaff(
+                db,
+                l.clubId,
+                { id: fixtureId, scheduledAt: l.scheduledAt },
+                change.shape.formation,
+              )
+            )?.unfamiliarity;
+    }
+    const order: LiveTacticOrder = {
+      side: l.side,
+      minute: before.nextMinute,
+      change,
+      ...(unfamiliarity ? { unfamiliarity } : {}),
+    };
+    const orders = [...l.orders, order];
+    const result = simulateMatch(l.input.home, l.input.away, l.seed, l.input.config, orders);
+
+    // Yayında gösterilmiş (ve önden gönderilmiş) an değişmemeli.
+    if (!samePrefix(l.room.events, result.events, now + LIVE_LOOKAHEAD_MATCH_SECONDS)) {
+      throw new Error(`Canlı taktik geçmişi değiştirdi: ${fixtureId}`);
+    }
+
+    await db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      await tx
+        .update(matches)
+        .set({
+          homeScore: result.score.home,
+          awayScore: result.score.away,
+          stats: result.stats,
+          lineups: result.lineups,
+          positions: result.frames,
+          condition: result.condition,
+          ratings: result.ratings,
+          playerOfTheMatchId: result.playerOfTheMatchId,
+          extraTime: result.extraTime,
+          penaltiesHome: result.penalties?.home ?? null,
+          penaltiesAway: result.penalties?.away ?? null,
+          aftermath: {
+            injuries: result.injuries.map((i) => ({ playerId: i.playerId, matches: i.matches })),
+            finalCondition: result.finalCondition,
+          },
+          liveOrders: orders,
+        })
+        .where(eq(matches.fixtureId, fixtureId));
+      await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixtureId));
+      for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
+        await tx.insert(matchEvents).values(
+          result.events.slice(i, i + EVENT_BATCH).map((e) => ({
+            fixtureId,
+            seq: e.seq,
+            t: e.t,
+            minute: e.minute,
+            type: e.type,
+            side: e.side,
+            playerId: e.playerId,
+            targetPlayerId: e.targetPlayerId,
+            zone: e.zone,
+            xg: e.xg,
+            difficulty: e.difficulty ?? null,
+            snapshot: e.snapshot,
+          })),
+        );
+      }
+    });
+    rooms.replaceMatch(l.room, result.events, result.frames);
+    return status(rooms, { ...l, orders }, r);
+  });
+}

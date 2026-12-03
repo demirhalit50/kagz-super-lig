@@ -1,12 +1,18 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
-import { SideSchema } from "./match";
+import { FORMATION_LAYOUTS, POSITION_ROLES } from "./formation";
+import { SideSchema, type MatchEvent, type Side } from "./match";
 import {
   FormationSchema,
   LineupSlotSchema,
   MAX_SUBSTITUTIONS,
   PlayerInstructionSchema,
   TeamInstructionsSchema,
+  type Formation,
+  type LineupSlot,
+  type PlayerInstruction,
+  type Tactic,
+  type TeamInstructions,
 } from "./tactic";
 
 /**
@@ -75,7 +81,7 @@ export type LiveShape = z.infer<typeof LiveShapeSchema>;
  * Menajerin gönderdiği değişiklik. En az bir alan dolu olmalı. Verilen alan öncekinin yerine geçer
  * (talimatlar ve oyuncu talimatları bütün olarak); verilmeyen değişmez.
  */
-export const LiveTacticChangeSchema = z
+const LiveTacticChangeBase = z
   .object({
     substitutions: z.array(LiveSubstitutionSchema).min(1).max(MAX_SUBSTITUTIONS).optional(),
     shape: LiveShapeSchema.optional(),
@@ -92,26 +98,37 @@ export const LiveTacticChangeSchema = z
       c.playerInstructions !== undefined,
     "Değişiklik boş",
   );
-export type LiveTacticChange = z.infer<typeof LiveTacticChangeSchema>;
+export type LiveTacticChange = z.infer<typeof LiveTacticChangeBase>;
+/** Tip adıyla dışa açılır: sözleşmenin çıkarılan tipi çok büyümesin. */
+export const LiveTacticChangeSchema = LiveTacticChangeBase as unknown as z.ZodType<
+  LiveTacticChange,
+  z.ZodTypeDef,
+  z.input<typeof LiveTacticChangeBase>
+>;
 
 /** Motora giden emir; maç bitince doğrulama paketinde açıklanır. */
-export const LiveTacticOrderSchema = z
+const LiveTacticOrderBase = z
   .object({
     side: SideSchema,
     /** Devreye girdiği an: maç saati `minute × 60` saniye. 45 = devre arası. */
     minute: z.number().int().min(1).max(130),
-    change: LiveTacticChangeSchema,
+    change: LiveTacticChangeBase,
     /** Yeni formasyonun alışma kaybı (0–0,5; sunucu antrenöre göre hesaplar). Yoksa kayıp yok. */
     unfamiliarity: z.number().min(0).max(0.5).optional(),
   })
   .strict();
-export type LiveTacticOrder = z.infer<typeof LiveTacticOrderSchema>;
+export type LiveTacticOrder = z.infer<typeof LiveTacticOrderBase>;
+export const LiveTacticOrderSchema = LiveTacticOrderBase as unknown as z.ZodType<
+  LiveTacticOrder,
+  z.ZodTypeDef,
+  z.input<typeof LiveTacticOrderBase>
+>;
 
 /**
  * Menajerin canlı taktik durumu (`getLiveTactic`). Sahadaki oyuncular, yedekler ve atılanlar o ana
  * kadar yayında görünen oyuncu değişikliklerinden ve devreye girmiş emirlerden hesaplanır.
  */
-export const LiveTacticStatusSchema = z
+const LiveTacticStatusBase = z
   .object({
     fixtureId: IdSchema,
     side: SideSchema,
@@ -128,9 +145,9 @@ export const LiveTacticStatusSchema = z
       .object({ used: z.number().int().min(0), max: z.number().int().min(0) })
       .strict(),
     /** Gönderilmiş ama henüz devreye girmemiş değişiklik. */
-    pending: LiveTacticOrderSchema.nullable(),
+    pending: LiveTacticOrderBase.nullable(),
     /** Devreye girmiş değişiklikler (sırayla). */
-    applied: z.array(LiveTacticOrderSchema),
+    applied: z.array(LiveTacticOrderBase),
     formation: FormationSchema,
     /** Sahadaki oyuncular (yuva ve rol). */
     lineup: z.array(LineupSlotSchema).max(11),
@@ -142,4 +159,193 @@ export const LiveTacticStatusSchema = z
     playerInstructions: z.array(PlayerInstructionSchema),
   })
   .strict();
-export type LiveTacticStatus = z.infer<typeof LiveTacticStatusSchema>;
+export type LiveTacticStatus = z.infer<typeof LiveTacticStatusBase>;
+export const LiveTacticStatusSchema = LiveTacticStatusBase as unknown as z.ZodType<
+  LiveTacticStatus,
+  z.ZodTypeDef,
+  z.input<typeof LiveTacticStatusBase>
+>;
+
+// --- Ortak hesaplar (sunucu ve web mock'u aynı kuralı kullanır) ---
+
+/** Emrin devreye girdiği an (motor emri bu andan sonraki ilk dakika kontrolünde uygular). */
+export const liveOrderTime = (o: Pick<LiveTacticOrder, "minute">) => o.minute * 60;
+
+/** Takımın bir andaki hali (menajerin gördüğü). */
+export interface LiveTeamNow {
+  formation: Formation;
+  lineup: LineupSlot[];
+  bench: string[];
+  sentOff: string[];
+  subsUsed: number;
+  instructions: TeamInstructions;
+  playerInstructions: PlayerInstruction[];
+}
+
+/**
+ * Takımın `now` (maç saniyesi) anındaki hali: maç öncesi taktik, devreye girmiş emirler (diziliş
+ * ve talimatlar) ve o ana kadarki olaylar (oyuncu değişiklikleri, kırmızı kartlar) zaman sırasıyla.
+ * Senaryoların formasyon ve talimatları burada görünmez (menajerin kendi verdiği taktik esas).
+ */
+export function liveTeamAt(
+  tactic: Tactic,
+  side: Side,
+  orders: readonly LiveTacticOrder[],
+  events: readonly MatchEvent[],
+  now: number,
+): LiveTeamNow {
+  let formation = tactic.formation;
+  let lineup: LineupSlot[] = tactic.lineup.map((s) => ({ ...s }));
+  let instructions = tactic.instructions;
+  let personal = tactic.playerInstructions ?? [];
+  const usedBench = new Set<string>();
+  const sentOff: string[] = [];
+  let subsUsed = 0;
+
+  type Step = { t: number; order?: LiveTacticOrder; event?: MatchEvent };
+  const steps: Step[] = [
+    ...orders
+      .filter((o) => o.side === side && liveOrderTime(o) <= now)
+      .map((order) => ({ t: liveOrderTime(order), order })),
+    ...events
+      .filter((e) => e.side === side && e.t <= now)
+      .filter((e) => e.type === "substitution" || e.type === "redCard")
+      .map((event) => ({ t: event.t, event })),
+  ];
+  // Aynı anda emir önce: emrin dizilişi değişiklikten sonraki kadroyu zaten içerir.
+  steps.sort((a, b) => a.t - b.t || (a.order ? -1 : 0) - (b.order ? -1 : 0));
+  for (const step of steps) {
+    if (step.order) {
+      const { change } = step.order;
+      if (change.shape) {
+        formation = change.shape.formation;
+        lineup = change.shape.lineup.map((s) => ({ ...s }));
+      }
+      if (change.instructions) instructions = change.instructions;
+      if (change.playerInstructions) personal = change.playerInstructions;
+      for (const sub of change.substitutions ?? []) usedBench.add(sub.inPlayerId);
+      continue;
+    }
+    const e = step.event!;
+    if (e.type === "substitution") {
+      subsUsed++;
+      if (e.playerId) usedBench.add(e.playerId);
+      const slot = lineup.find((s) => s.playerId === e.targetPlayerId);
+      if (slot && e.playerId && !lineup.some((s) => s.playerId === e.playerId)) {
+        slot.playerId = e.playerId;
+      }
+    } else if (e.playerId) {
+      sentOff.push(e.playerId);
+      lineup = lineup.filter((s) => s.playerId !== e.playerId);
+    }
+  }
+  const onPitch = new Set(lineup.map((s) => s.playerId));
+  return {
+    formation,
+    lineup: lineup.sort((a, b) => a.slot - b.slot),
+    bench: tactic.bench.filter((id) => !usedBench.has(id)),
+    sentOff,
+    subsUsed,
+    instructions,
+    playerInstructions: personal.filter((p) => onPitch.has(p.playerId)),
+  };
+}
+
+/**
+ * Değişikliği takımın o anki haline göre denetler; sorun yoksa null, varsa Türkçe açıklama.
+ * Motor geçersiz parçaları sessizce yok sayardı; sunucu bunu gönderilirken reddeder.
+ */
+export function liveTacticProblem(team: LiveTeamNow, change: LiveTacticChange): string | null {
+  const onPitch = new Set(team.lineup.map((s) => s.playerId));
+  const subs = change.substitutions ?? [];
+  if (team.subsUsed + subs.length > MAX_SUBSTITUTIONS) {
+    return `Oyuncu değişikliği hakkı yetmiyor (en fazla ${MAX_SUBSTITUTIONS})`;
+  }
+  const keeper = team.lineup.find((s) => s.slot === 0)?.playerId ?? null;
+  let newKeeper = keeper;
+  const bench = new Set(team.bench);
+  for (const sub of subs) {
+    if (!onPitch.has(sub.outPlayerId)) return "Çıkan oyuncu sahada değil";
+    if (!bench.has(sub.inPlayerId)) return "Giren oyuncu yedeklerde değil";
+    onPitch.delete(sub.outPlayerId);
+    bench.delete(sub.inPlayerId);
+    onPitch.add(sub.inPlayerId);
+    if (sub.outPlayerId === keeper) newKeeper = sub.inPlayerId;
+  }
+  if (change.shape) {
+    const layout = FORMATION_LAYOUTS[change.shape.formation];
+    const ids = change.shape.lineup.map((s) => s.playerId);
+    if (ids.length !== onPitch.size || ids.some((id) => !onPitch.has(id))) {
+      return "Dizilişte sahadaki oyuncuların hepsi bir kez yer almalı";
+    }
+    for (const s of change.shape.lineup) {
+      const at = layout[s.slot];
+      if (!at) return "Formasyonda olmayan yuva";
+      if (!POSITION_ROLES[at.position].includes(s.role)) return "Rol bu mevkiye uymuyor";
+    }
+    const goal = change.shape.lineup.find((s) => s.slot === 0)?.playerId ?? null;
+    // Kaleci kalede kalır; kaleci atıldıysa kale yuvası boş kalır (motorla aynı kural).
+    if (goal !== newKeeper) return "Kaleci kale yuvasında kalmalı";
+  }
+  if (change.playerInstructions) {
+    const ids = change.playerInstructions.map((p) => p.playerId);
+    if (new Set(ids).size !== ids.length) return "Bir oyuncuya iki talimat verilemez";
+    if (ids.some((id) => !onPitch.has(id) || id === newKeeper)) {
+      return "Talimat yalnızca sahadaki oyunculara verilir (kaleci hariç)";
+    }
+    if (change.playerInstructions.filter((p) => p.freeRole).length > 1) {
+      return "Serbest dolaşan en fazla 1 oyuncu olabilir";
+    }
+  }
+  return null;
+}
+
+/** Canlı taktik durumunu hesaplar (`getLiveTactic` yanıtı). */
+export function liveTacticStatus(a: {
+  fixtureId: string;
+  side: Side;
+  tactic: Tactic;
+  orders: readonly LiveTacticOrder[];
+  events: readonly MatchEvent[];
+  /** Ortak saatin maç saniyesi. */
+  now: number;
+  /** Yayın sürüyor mu (başladı, bitmedi). */
+  live: boolean;
+  /** Maçın son olayının saati (uzatma dahil maç sonu). */
+  endMatchSeconds: number;
+  windows: number;
+  leadSeconds: number;
+}): LiveTacticStatus {
+  const mine = a.orders.filter((o) => o.side === a.side);
+  const pending = mine.find((o) => liveOrderTime(o) > a.now) ?? null;
+  const applied = mine.filter((o) => liveOrderTime(o) <= a.now);
+  const used = mine.filter((o) => o.minute !== HALF_TIME_MINUTE).length;
+  const halfTimeUsed = mine.some((o) => o.minute === HALF_TIME_MINUTE);
+  const nextMinute = liveOrderMinute(a.now, a.leadSeconds);
+  const team = liveTeamAt(a.tactic, a.side, a.orders, a.events, a.now);
+  let closedReason: LiveTacticStatus["closedReason"] = null;
+  if (!a.live) closedReason = "notLive";
+  else if (pending) closedReason = "pending";
+  else if (nextMinute * 60 >= a.endMatchSeconds) closedReason = "tooLate";
+  else if (nextMinute === HALF_TIME_MINUTE ? halfTimeUsed : used >= a.windows) {
+    closedReason = "noWindows";
+  }
+  return {
+    fixtureId: a.fixtureId,
+    side: a.side,
+    open: closedReason === null,
+    closedReason,
+    nextMinute,
+    windows: { used, total: a.windows },
+    halfTimeUsed,
+    substitutions: { used: team.subsUsed, max: MAX_SUBSTITUTIONS },
+    pending,
+    applied: [...applied],
+    formation: team.formation,
+    lineup: team.lineup,
+    bench: team.bench,
+    sentOff: team.sentOff,
+    instructions: team.instructions,
+    playerInstructions: team.playerInstructions,
+  };
+}
