@@ -1,22 +1,16 @@
 import { simulateMatch } from "@kagz/engine";
 import {
-  FORMATION_LAYOUTS,
-  HALF_TIME_MINUTE,
   LIVE_LOOKAHEAD_MATCH_SECONDS,
   LiveTacticStatusSchema,
-  MAX_SUBSTITUTIONS,
-  POSITION_ROLES,
-  liveOrderMinute,
-  type Formation,
-  type LineupSlot,
+  liveTacticProblem,
+  liveTacticStatus,
+  liveTeamAt,
   type LiveTacticChange,
   type LiveTacticOrder,
   type LiveTacticStatus,
   type MatchEvent,
   type MatchInput,
-  type PlayerInstruction,
   type Side,
-  type TeamInstructions,
   type User,
 } from "@kagz/shared";
 import { eq } from "drizzle-orm";
@@ -52,17 +46,6 @@ interface Loaded {
 interface Rules {
   windows: number;
   lead: number;
-}
-
-/** Menajerin o an bildiği hali: sahadakiler, yedekler, talimatlar. */
-interface TeamNow {
-  formation: Formation;
-  lineup: LineupSlot[];
-  bench: string[];
-  sentOff: string[];
-  subsUsed: number;
-  instructions: TeamInstructions;
-  playerInstructions: PlayerInstruction[];
 }
 
 const closed = (reason: string) =>
@@ -106,162 +89,21 @@ async function rules(db: Db): Promise<Rules> {
   };
 }
 
-/** Emrin devreye girdiği an (motor emri bu andan sonraki ilk dakika kontrolünde uygular). */
-const orderTime = (o: LiveTacticOrder) => o.minute * 60;
-
-/**
- * Takımın `now` anındaki hali: maç öncesi taktik, devreye girmiş emirler (diziliş ve talimatlar)
- * ve yayında görünen olaylar (oyuncu değişiklikleri, kırmızı kartlar) zaman sırasıyla.
- * Senaryoların formasyon ve talimatları burada görünmez (menajerin kendi verdiği taktik esas).
- */
-function teamAt(
-  input: MatchInput,
-  side: Side,
-  orders: readonly LiveTacticOrder[],
-  events: readonly MatchEvent[],
-  now: number,
-): TeamNow {
-  const tactic = input[side].tactic;
-  let formation = tactic.formation;
-  let lineup: LineupSlot[] = tactic.lineup.map((s) => ({ ...s }));
-  let instructions = tactic.instructions;
-  let personal = tactic.playerInstructions ?? [];
-  const usedBench = new Set<string>();
-  const sentOff: string[] = [];
-  let subsUsed = 0;
-
-  type Step = { t: number; order?: LiveTacticOrder; event?: MatchEvent };
-  const steps: Step[] = [
-    ...orders
-      .filter((o) => o.side === side && orderTime(o) <= now)
-      .map((order) => ({
-        t: orderTime(order),
-        order,
-      })),
-    ...events
-      .filter((e) => e.side === side && e.t <= now)
-      .filter((e) => e.type === "substitution" || e.type === "redCard")
-      .map((event) => ({ t: event.t, event })),
-  ];
-  // Aynı anda emir önce: emrin dizilişi değişiklikten sonraki kadroyu zaten içerir.
-  steps.sort((a, b) => a.t - b.t || (a.order ? -1 : 0) - (b.order ? -1 : 0));
-  for (const step of steps) {
-    if (step.order) {
-      const { change } = step.order;
-      if (change.shape) {
-        formation = change.shape.formation;
-        lineup = change.shape.lineup.map((s) => ({ ...s }));
-      }
-      if (change.instructions) instructions = change.instructions;
-      if (change.playerInstructions) personal = change.playerInstructions;
-      for (const sub of change.substitutions ?? []) usedBench.add(sub.inPlayerId);
-      continue;
-    }
-    const e = step.event!;
-    if (e.type === "substitution") {
-      subsUsed++;
-      if (e.playerId) usedBench.add(e.playerId);
-      const slot = lineup.find((s) => s.playerId === e.targetPlayerId);
-      if (slot && e.playerId && !lineup.some((s) => s.playerId === e.playerId)) {
-        slot.playerId = e.playerId;
-      }
-    } else if (e.playerId) {
-      sentOff.push(e.playerId);
-      lineup = lineup.filter((s) => s.playerId !== e.playerId);
-    }
-  }
-  const onPitch = new Set(lineup.map((s) => s.playerId));
-  return {
-    formation,
-    lineup: lineup.sort((a, b) => a.slot - b.slot),
-    bench: tactic.bench.filter((id) => !usedBench.has(id)),
-    sentOff,
-    subsUsed,
-    instructions,
-    playerInstructions: personal.filter((p) => onPitch.has(p.playerId)),
-  };
-}
-
-function status(rooms: LiveRooms, l: Loaded, r: Rules, nowMs?: number): LiveTacticStatus {
-  const time = rooms.clock(l.room, nowMs);
-  const now = time.matchSeconds;
-  const mine = l.orders.filter((o) => o.side === l.side);
-  const pending = mine.find((o) => orderTime(o) > now) ?? null;
-  const applied = mine.filter((o) => orderTime(o) <= now);
-  const used = mine.filter((o) => o.minute !== HALF_TIME_MINUTE).length;
-  const halfTimeUsed = mine.some((o) => o.minute === HALF_TIME_MINUTE);
-  const nextMinute = liveOrderMinute(now, r.lead);
-  const team = teamAt(l.input, l.side, l.orders, l.room.events, now);
-  let closedReason: LiveTacticStatus["closedReason"] = null;
-  if (!rooms.isLive(l.room, nowMs)) closedReason = "notLive";
-  else if (pending) closedReason = "pending";
-  else if (nextMinute * 60 >= l.room.endMatchSeconds) closedReason = "tooLate";
-  else if (nextMinute === HALF_TIME_MINUTE ? halfTimeUsed : used >= r.windows) {
-    closedReason = "noWindows";
-  }
-  return LiveTacticStatusSchema.parse({
-    fixtureId: l.room.fixtureId,
-    side: l.side,
-    open: closedReason === null,
-    closedReason,
-    nextMinute,
-    windows: { used, total: r.windows },
-    halfTimeUsed,
-    substitutions: { used: team.subsUsed, max: MAX_SUBSTITUTIONS },
-    pending,
-    applied,
-    formation: team.formation,
-    lineup: team.lineup,
-    bench: team.bench,
-    sentOff: team.sentOff,
-    instructions: team.instructions,
-    playerInstructions: team.playerInstructions,
-  });
-}
-
-/** Değişikliği takımın o anki haline göre denetler (motor geçersiz parçaları yok sayardı). */
-function validate(team: TeamNow, change: LiveTacticChange): void {
-  const onPitch = new Set(team.lineup.map((s) => s.playerId));
-  const subs = change.substitutions ?? [];
-  if (team.subsUsed + subs.length > MAX_SUBSTITUTIONS) {
-    throw invalid(`Oyuncu değişikliği hakkı yetmiyor (en fazla ${MAX_SUBSTITUTIONS})`);
-  }
-  const keeper = team.lineup.find((s) => s.slot === 0)?.playerId ?? null;
-  let newKeeper = keeper;
-  const bench = new Set(team.bench);
-  for (const sub of subs) {
-    if (!onPitch.has(sub.outPlayerId)) throw invalid("Çıkan oyuncu sahada değil");
-    if (!bench.has(sub.inPlayerId)) throw invalid("Giren oyuncu yedeklerde değil");
-    onPitch.delete(sub.outPlayerId);
-    bench.delete(sub.inPlayerId);
-    onPitch.add(sub.inPlayerId);
-    if (sub.outPlayerId === keeper) newKeeper = sub.inPlayerId;
-  }
-  if (change.shape) {
-    const layout = FORMATION_LAYOUTS[change.shape.formation];
-    const ids = change.shape.lineup.map((s) => s.playerId);
-    if (ids.length !== onPitch.size || ids.some((id) => !onPitch.has(id))) {
-      throw invalid("Dizilişte sahadaki oyuncuların hepsi bir kez yer almalı");
-    }
-    for (const s of change.shape.lineup) {
-      const at = layout[s.slot];
-      if (!at) throw invalid("Formasyonda olmayan yuva");
-      if (!POSITION_ROLES[at.position].includes(s.role)) throw invalid("Rol bu mevkiye uymuyor");
-    }
-    const goal = change.shape.lineup.find((s) => s.slot === 0)?.playerId ?? null;
-    // Kaleci kalede kalır; kaleci atıldıysa kale yuvası boş kalır (motorla aynı kural).
-    if (goal !== newKeeper) throw invalid("Kaleci kale yuvasında kalmalı");
-  }
-  if (change.playerInstructions) {
-    const ids = change.playerInstructions.map((p) => p.playerId);
-    if (new Set(ids).size !== ids.length) throw invalid("Bir oyuncuya iki talimat verilemez");
-    if (ids.some((id) => !onPitch.has(id) || id === newKeeper)) {
-      throw invalid("Talimat yalnızca sahadaki oyunculara verilir (kaleci hariç)");
-    }
-    if (change.playerInstructions.filter((p) => p.freeRole).length > 1) {
-      throw invalid("Serbest dolaşan en fazla 1 oyuncu olabilir");
-    }
-  }
+function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
+  return LiveTacticStatusSchema.parse(
+    liveTacticStatus({
+      fixtureId: l.room.fixtureId,
+      side: l.side,
+      tactic: l.input[l.side].tactic,
+      orders: l.orders,
+      events: l.room.events,
+      now: rooms.clock(l.room).matchSeconds,
+      live: rooms.isLive(l.room),
+      endMatchSeconds: l.room.endMatchSeconds,
+      windows: r.windows,
+      leadSeconds: r.lead,
+    }),
+  );
 }
 
 /** Olay listelerinin yayında gönderilmiş kısmı aynı mı (konum kaydı hariç). */
@@ -298,7 +140,11 @@ export async function submitLiveTactic(
     const before = status(rooms, l, r);
     if (!before.open) throw closed(before.closedReason ?? "");
     const now = rooms.clock(l.room).matchSeconds;
-    validate(teamAt(l.input, l.side, l.orders, l.room.events, now), change);
+    const problem = liveTacticProblem(
+      liveTeamAt(l.input[l.side].tactic, l.side, l.orders, l.room.events, now),
+      change,
+    );
+    if (problem) throw invalid(problem);
 
     const tactic = l.input[l.side].tactic;
     let unfamiliarity: number | undefined;
