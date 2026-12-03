@@ -44,7 +44,7 @@ function renderPage() {
 }
 
 describe("taktik ekranı", () => {
-  it("kayıt yokken öneriyle açılır; dokun-seç ile oyuncu değiştirip kaydeder", async () => {
+  it("kayıt yokken öneriyle açılır; dokununca özellik, ikinci dokunuşta karşılaştırma; yer değiştirip kaydeder", async () => {
     renderPage();
     expect(await screen.findByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled();
@@ -57,7 +57,18 @@ describe("taktik ekranı", () => {
 
     fireEvent.click(slot);
     expect(slot).toHaveAttribute("aria-pressed", "true");
+    // Tek dokunuş: oyuncunun özellikleri görünür.
+    expect(screen.getByRole("region", { name: /özellikleri$/ })).toBeInTheDocument();
+    // İkinci oyuncu: karşılaştırma; yer değiştirme düğmeyle.
     fireEvent.click(reserve);
+    const compare = screen.getByRole("region", { name: "Oyuncu karşılaştırması" });
+    expect(within(compare).getByRole("rowheader", { name: "MY" })).toBeInTheDocument();
+    expect(within(compare).getByRole("rowheader", { name: "Pas" })).toBeInTheDocument();
+    expect(slot).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(compare).getByRole("button", { name: /Yer değiştir/ }));
+    expect(
+      screen.queryByRole("region", { name: "Oyuncu karşılaştırması" }),
+    ).not.toBeInTheDocument();
     const after = screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
     expect(after.getAttribute("aria-label")).not.toBe(before);
     expect(after).toHaveAttribute("aria-pressed", "false");
