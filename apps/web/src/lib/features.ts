@@ -110,11 +110,11 @@ export const FEATURES = {
   },
   /**
    * Ek taktik seçenekleri, paket 2 (duran toplar, vurucular ve kaptan, yeni senaryolar, senaryoda
-   * formasyon). Yeni uç yok: taktik şemasındaki alanları motor kullanmaya başlayınca açılır.
+   * formasyon). Yeni uç yok; motor 0.15.0 (paket 2) ve 0.16.0 (paket 3) ile açıldı.
    */
-  tacticsPack2: { label: "Taktik paket 2", ready: false, endpoints: [] },
+  tacticsPack2: { label: "Taktik paket 2", ready: true, endpoints: [] },
   /** Ek taktik seçenekleri, paket 3 (oyun tarzı, oyuncu ve rakip talimatları). Yeni uç yok. */
-  tacticsPack3: { label: "Taktik paket 3", ready: false, endpoints: [] },
+  tacticsPack3: { label: "Taktik paket 3", ready: true, endpoints: [] },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;

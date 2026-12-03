@@ -187,15 +187,20 @@ export function changeFormation(
   return { ...draft, formation, slots, roles: defaultRoles(formation) };
 }
 
-/** Oyuncuları formasyona yerleştirir: önce doğal mevkiler, kalan yuvalara en uygun oyuncu. */
+/**
+ * Oyuncuları formasyona yerleştirir: önce doğal mevkiler, kalan yuvalara en uygun oyuncu.
+ * `keeper` verilirse 0. yuvada o kalır (senaryo formasyonunda kaleci değişmez).
+ */
 function place(
   ids: (string | null)[],
   formation: Formation,
   players: PlayerPublic[],
+  keeper?: string,
 ): (string | null)[] {
   const byId = new Map(players.map((p) => [p.id, p]));
-  const pool = ids.filter((id): id is string => id !== null);
-  const slots: (string | null)[] = FORMATION_LAYOUTS[formation].map((slot) => {
+  const pool = ids.filter((id): id is string => id !== null && id !== keeper);
+  const slots: (string | null)[] = FORMATION_LAYOUTS[formation].map((slot, i0) => {
+    if (keeper && i0 === 0) return keeper;
     const i = pool.findIndex((id) => byId.get(id)?.position === slot.position);
     return i >= 0 ? pool.splice(i, 1)[0]! : null;
   });
@@ -551,9 +556,11 @@ export function scenarioShape(
   const shape = draft.rest.scenarioShapes?.[which];
   if (!shape) return undefined;
   const starters = draft.slots.filter((id): id is string => !!id);
+  const keeper = shape.lineup.find((s) => s.slot === 0)?.playerId;
   const fits =
     starters.length === 11 &&
     shape.lineup.length === 11 &&
+    keeper === draft.slots[0] &&
     shape.lineup.every((s) => starters.includes(s.playerId));
   return fits ? shape : buildShape(draft, shape.formation, players);
 }
@@ -566,8 +573,8 @@ function buildShape(
   const roles = defaultRoles(formation);
   return {
     formation,
-    lineup: place(draft.slots, formation, players).flatMap((playerId, slot) =>
-      playerId ? [{ slot, playerId, role: roles[slot]! }] : [],
+    lineup: place(draft.slots, formation, players, draft.slots[0] ?? undefined).flatMap(
+      (playerId, slot) => (playerId ? [{ slot, playerId, role: roles[slot]! }] : []),
     ),
   };
 }
@@ -587,7 +594,7 @@ export function setScenarioFormation(
   return { ...draft, rest: { ...draft.rest, scenarioShapes: empty ? undefined : shapes } };
 }
 
-/** Senaryo formasyonunda iki yuvanın oyuncularını değiştirir (rol yuvada kalır). */
+/** Senaryo formasyonunda iki yuvanın oyuncularını değiştirir (rol yuvada kalır; kaleci yuvası sabit). */
 export function swapScenarioSlots(
   draft: LineupDraft,
   which: ScenarioKey,
@@ -596,7 +603,7 @@ export function swapScenarioSlots(
   players: PlayerPublic[],
 ): LineupDraft {
   const shape = scenarioShape(draft, which, players);
-  if (!shape || a === b) return draft;
+  if (!shape || a === b || a === 0 || b === 0) return draft;
   const at = (i: number) => shape.lineup.find((s) => s.slot === i)?.playerId;
   const pa = at(a);
   const pb = at(b);
