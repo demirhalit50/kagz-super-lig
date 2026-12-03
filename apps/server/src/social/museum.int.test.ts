@@ -4,7 +4,20 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auctionLots, auctions, bids, matchEvents, matches, players, seasons } from "../db/schema";
+import {
+  auctionLots,
+  auctions,
+  awardCandidates,
+  bids,
+  cupRounds,
+  cupTies,
+  fixtures,
+  matchEvents,
+  matches,
+  players,
+  seasonDivisions,
+  seasons,
+} from "../db/schema";
 import { goalOfWeekResults } from "../db/schema-social";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -14,6 +27,10 @@ let close: () => Promise<void>;
 let app: FastifyInstance;
 let A: TestClub;
 let B: TestClub;
+let C: TestClub;
+let D: TestClub;
+let E: TestClub;
+let F: TestClub;
 let cookie: string;
 let bigWin: string;
 const DAY_MIN = 24 * 60;
@@ -34,8 +51,12 @@ async function playedMatch(
   daysAgo: number,
   score: [number, number],
   events: [number, string, "home" | "away", string][],
+  /** Kupa maçı, başka sezon ya da iki ligde lig. */
+  opts: { competition?: "cup"; round?: number; season?: number; division?: "super" | "first" } = {},
 ): Promise<string> {
-  const id = await addFixture(db, home.id, away.id, -daysAgo * DAY_MIN, "played");
+  const id = await addFixture(db, home.id, away.id, -daysAgo * DAY_MIN, "played", opts.round ?? 1);
+  const { round: _round, ...set } = opts;
+  if (Object.keys(set).length) await db.update(fixtures).set(set).where(eq(fixtures.id, id));
   const lineups: MatchLineups = {
     home: lineup(home.first),
     away: lineup(away.first),
@@ -70,7 +91,14 @@ async function playedMatch(
 describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
-    [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
+    [A, B, C, D, E, F] = (await seedTestLeague(db, 6)) as [
+      TestClub,
+      TestClub,
+      TestClub,
+      TestClub,
+      TestClub,
+      TestClub,
+    ];
     app = await buildApp({ db, config: testConfig });
     cookie = await login(app, B.email);
 
@@ -102,10 +130,64 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
       ],
     );
 
-    // Biten sezon: A şampiyon. Forvet sonra satılmış (A'da değil).
+    // Kupa maçları: B iki kez 5-0 kazanır. Puan tablosuna sayılsaydı averajla B şampiyon olurdu.
+    await playedMatch(B, A, 12, [5, 0], [], { competition: "cup", round: 1 });
+    const final = await playedMatch(B, A, 11, [5, 0], [], { competition: "cup", round: 2 });
+    await db.insert(cupRounds).values({
+      season: 1,
+      position: 1,
+      key: "final",
+      afterLeagueRound: 1,
+      scheduledAt: new Date(),
+    });
     await db
-      .insert(seasons)
-      .values({ season: 1, startsOn: "2027-01-01", drawSeed: "test", endedAt: new Date() });
+      .insert(cupTies)
+      .values({ season: 1, position: 1, fixtureId: final, neutral: true, winnerClubId: B.id });
+
+    // Biten sezon: A şampiyon. Forvet sonra satılmış (A'da değil).
+    await db.insert(seasons).values([
+      { season: 1, startsOn: "2027-01-01", drawSeed: "test", endedAt: new Date() },
+      { season: 2, startsOn: "2028-01-01", drawSeed: "test2", endedAt: new Date() },
+    ]);
+    // 2. sezon iki lig: Süper Lig'de C, 1. Lig'de E birinci.
+    await db.insert(seasonDivisions).values([
+      { season: 2, clubId: C.id, division: "super" },
+      { season: 2, clubId: D.id, division: "super" },
+      { season: 2, clubId: E.id, division: "first" },
+      { season: 2, clubId: F.id, division: "first" },
+    ]);
+    await playedMatch(C, D, 5, [1, 0], [], { season: 2, division: "super" });
+    await playedMatch(E, F, 5, [3, 0], [], { season: 2, division: "first" });
+
+    // Sezon ödülleri (açıklandı): forvet A'dayken Kürdon'dor ve Puskás, A'nın transferi Yılın
+    // Çöpü; B'nin hiç oynamamış PAF oyuncusu genç oyuncu. Kazanmayan aday sayılmaz.
+    const cand = (
+      kind: "kurdondor" | "puskas" | "youngPlayer" | "flop",
+      playerId: string,
+      clubId: string,
+      winner: boolean,
+      position = 0,
+    ) => ({
+      season: 1,
+      kind,
+      position,
+      playerId,
+      clubId,
+      playerName: winner ? "Ödüllü" : "Aday",
+      age: 22,
+      matches: 2,
+      winner,
+    });
+    await db.insert(awardCandidates).values([
+      cand("kurdondor", striker, A.id, true),
+      cand("kurdondor", B.first[9]!, B.id, false, 1),
+      {
+        ...cand("puskas", striker, A.id, true),
+        goal: { fixtureId: bigWin, week: 2, t: 600, minute: 20, difficulty: 77 },
+      },
+      cand("flop", A.first[5]!, A.id, true),
+      cand("youngPlayer", B.paf, B.id, true),
+    ]);
     await db.update(players).set({ clubId: B.id }).where(eq(players.id, striker));
 
     await db.insert(goalOfWeekResults).values({
@@ -184,29 +266,63 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
     }
   });
 
-  it("kupa dolabı: şampiyonluk ve haftanın golü, yeniden eskiye", async () => {
+  it("kupa dolabı: şampiyonluk (kupa maçı sayılmaz), ödüller ve haftanın golü", async () => {
     const { trophies, rules } = await museum(A.id);
     expect(rules.legendCount).toBe(5);
-    expect(trophies.map((t) => [t.kind, t.season, t.week])).toEqual([
-      ["league", 1, null],
-      ["goalOfWeek", 1, 2],
+    expect(trophies.map((t) => [t.kind, t.season, t.award, t.week])).toEqual([
+      ["league", 1, null, null],
+      ["award", 1, "kurdondor", null],
+      ["award", 1, "puskas", null],
+      ["award", 1, "flop", null],
+      ["goalOfWeek", 1, null, 2],
     ]);
-    expect(trophies[1]).toMatchObject({
+    expect(trophies[0]!.division).toBeUndefined();
+    expect(trophies.find((t) => t.award === "puskas")).toMatchObject({
       playerId: A.first[9],
       goal: { fixtureId: bigWin, t: 600 },
     });
-    expect((await museum(B.id)).trophies).toEqual([]);
+    expect(trophies[4]).toMatchObject({
+      playerId: A.first[9],
+      goal: { fixtureId: bigWin, t: 600 },
+    });
+    // B: kupa finali ve genç oyuncu; kazanmayan Kürdon'dor adayı yok.
+    expect((await museum(B.id)).trophies.map((t) => [t.kind, t.award])).toEqual([
+      ["cup", null],
+      ["award", "youngPlayer"],
+    ]);
+  });
+
+  it("iki lig: her ligin birincisi şampiyon, ligi yazılı", async () => {
+    expect((await museum(C.id)).trophies).toMatchObject([
+      { kind: "league", season: 2, division: "super" },
+    ]);
+    expect((await museum(E.id)).trophies).toMatchObject([
+      { kind: "league", season: 2, division: "first" },
+    ]);
+    expect((await museum(D.id)).trophies).toEqual([]);
+    expect((await museum(F.id)).trophies).toEqual([]);
   });
 
   it("efsaneler: satılan oyuncu kalır; yedek oyuna girince maç sayar; kendi kalesine gol yok", async () => {
     const { legends } = await museum(A.id);
     const striker = legends.find((l) => l.playerId === A.first[9]);
-    expect(striker).toMatchObject({ matches: 2, goals: 3, seasons: 1, atClub: false });
+    // Kupa maçları da sayılır (2 lig + 2 kupa). Ödülleri kartında; Yılın Çöpü sayılmaz.
+    expect(striker).toMatchObject({
+      matches: 4,
+      goals: 3,
+      seasons: 1,
+      atClub: false,
+      awards: ["kurdondor", "puskas"],
+    });
+    expect(legends.find((l) => l.playerId === A.first[5])?.awards ?? []).toEqual([]);
     expect(legends[0]!.goals).toBeGreaterThanOrEqual(legends[1]!.goals);
     const sub = legends.find((l) => l.playerId === A.paf);
     expect(sub).toMatchObject({ matches: 1, goals: 1, atClub: true });
     expect(legends.some((l) => l.playerId === B.first[3])).toBe(false);
     expect(legends.length).toBeGreaterThan(5);
+    // Hiç oynamadan ödül alan da efsane.
+    const young = (await museum(B.id)).legends.find((l) => l.playerId === B.paf);
+    expect(young).toMatchObject({ matches: 0, goals: 0, awards: ["youngPlayer"], atClub: true });
   });
 
   it("rekorlar: en büyük galibiyet, sezonda en çok gol, en pahalı transfer", async () => {
@@ -224,7 +340,7 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
       fee: 2_000_000,
     });
     const b = (await museum(B.id)).records;
-    expect(b.biggestWin).toBeNull();
+    expect(b.biggestWin).toMatchObject({ goalsFor: 5, goalsAgainst: 0 });
     expect(b.mostExpensiveTransfer).toBeNull();
   });
 });

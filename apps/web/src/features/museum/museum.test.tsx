@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { setAwardsRevealed } from "@/mocks/awards";
 import { clubs, fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { MuseumPage } from "@/pages/MuseumPage";
+import { MuseumPage, titleLabel } from "@/pages/MuseumPage";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -104,5 +104,22 @@ describe("Müze ekranı", () => {
     expect(within(legends).getAllByRole("listitem").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Rekorlar" })).toBeInTheDocument();
     expect(screen.getByText("En pahalı transfer")).toBeInTheDocument();
+  });
+});
+
+describe("şampiyonluk adı", () => {
+  it("iki lig oynanan sezonda ligiyle; tek ligde ve kupada eskisi gibi", () => {
+    const base = {
+      season: 2,
+      award: null,
+      week: null,
+      playerId: null,
+      playerName: null,
+      goal: null,
+    };
+    expect(titleLabel({ kind: "league", ...base })).toBe("Lig şampiyonu");
+    expect(titleLabel({ kind: "league", ...base, division: "super" })).toBe("Süper Lig şampiyonu");
+    expect(titleLabel({ kind: "league", ...base, division: "first" })).toBe("1. Lig şampiyonu");
+    expect(titleLabel({ kind: "cup", ...base })).toBe("Kupa şampiyonu");
   });
 });

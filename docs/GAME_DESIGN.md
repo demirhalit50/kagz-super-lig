@@ -585,7 +585,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 
 **Kulüp müzesi (Halit kararı, 2026-12-01):** Bütün lig üyeleri her kulübün müzesine bakabilir.
 
-- **Kupa dolabı:** Lig ve kupa şampiyonlukları, kulüp oyuncularının kazandığı Kürdon'dor, Puskás ve yılın genç oyuncusu ödülleri, haftanın golleri. Yılın Çöpü de "utanç köşesi"nde sergilenir.
+- **Kupa dolabı:** Lig ve kupa şampiyonlukları (iki lig oynanan sezonda 1. Lig şampiyonluğu da ayrı kupa sayılır; Halit kararı, 2026-12-03), kulüp oyuncularının kazandığı Kürdon'dor, Puskás ve yılın genç oyuncusu ödülleri, haftanın golleri. Yılın Çöpü de "utanç köşesi"nde sergilenir.
 - **Efsaneler:** İstatistikten otomatik seçilir: kulüpte en çok maç oynayan ve en çok gol atan oyuncular (her listeden `settings` › `museum.legendCount`, varsayılan 5) ile Kürdon'dor, Puskás ya da genç oyuncu ödülü kazananlar. Satılan ya da emekli olan oyuncu efsane olarak kalır.
 - **Rekorlar:** En büyük galibiyet, bir oyuncunun kulüpte bir sezonda attığı en çok gol, açık artırmada ödenen en yüksek bedel.
 
