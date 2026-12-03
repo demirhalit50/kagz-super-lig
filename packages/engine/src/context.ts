@@ -12,7 +12,7 @@ import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
 import { toAbs, type BallPhase, type Keyframe } from "./positions";
 import { Rng } from "./rng";
-import type { TeamState } from "./team";
+import type { TeamShape, TeamState } from "./team";
 import type { EngineConfig, EnginePlayer } from "./types";
 import { outputZone, zonePoint, type Zone } from "./zones";
 
@@ -87,6 +87,8 @@ export interface MatchContext {
   /** Görsel hareket için zaman çizelgesi: talimat değişiklikleri ve oyuncu değişiklikleri. */
   insChanges: { t: number; side: Side; ins: TeamInstructions }[];
   subs: { t: number; side: Side; slot: number; player: EnginePlayer }[];
+  /** Senaryoda formasyon değişiklikleri (paket 2). */
+  shapeChanges: { t: number; side: Side; shape: TeamShape }[];
   pending: PendingEvent[];
 }
 
@@ -135,6 +137,7 @@ export function createContext(
     shotAt: 0,
     insChanges: [],
     subs: [],
+    shapeChanges: [],
     pending: [],
   };
 }

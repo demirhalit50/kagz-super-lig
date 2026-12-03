@@ -1,5 +1,5 @@
 import type { Position } from "./player";
-import { ROLES, type Formation, type Role, type UpcomingFormation } from "./tactic";
+import { ROLES, type Formation, type Role } from "./tactic";
 
 /**
  * Formasyon yuvaları: mevki, varsayılan rol ve sahadaki yer. Taktik ekranı bunu kullanır.
@@ -83,13 +83,7 @@ export const FORMATION_LAYOUTS: Record<Formation, FormationSlotLayout[]> = {
     { position: "CM", role: "ballWinner", x: 0.36, y: 0.7 },
     ...twoStrikers,
   ],
-};
-
-/**
- * Paket 2'nin yeni formasyonları (GAME_DESIGN › Paket 2 ayrıntıları). Motor `formations.ts`
- * kopyasına eklenince `FORMATIONS`'a taşınır (ROADMAP Notlar, @B); o zamana kadar taktikte seçilemez.
- */
-export const UPCOMING_FORMATION_LAYOUTS: Record<UpcomingFormation, FormationSlotLayout[]> = {
+  // Paket 2'nin yeni formasyonları (GAME_DESIGN › Paket 2 ayrıntıları).
   "4-1-4-1": [
     GK,
     ...back4,

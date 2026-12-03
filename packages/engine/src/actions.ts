@@ -34,6 +34,7 @@ import {
   crossSuccess,
   dribbleSuccess,
   foulChance,
+  keeperClaim,
   keeperErrorChance,
   ownGoalChance,
   longBallBehindChance,
@@ -82,19 +83,30 @@ import {
   workChance,
   workOdds,
 } from "./options";
+import {
+  aerialCornerOdds,
+  cornerHeaderXg,
+  freeKickPlan,
+  groundCornerChance,
+  leaveCounterChance,
+  takerOdds,
+} from "./set-pieces";
 import { BALL_SPEED, cornerPoint, PITCH_L, PITCH_W, toAbs, type BallPhase } from "./positions";
 import { chooseAction } from "./selector";
 import {
+  activeScenario,
   averageCondition,
   bestBenchFor,
-  penaltyTaker,
   pickAerialTarget,
   pickDefender,
   pickReceiver,
   refreshTeam,
+  relayout,
   resolveTightMarking,
   sendOff,
   setInstructions,
+  setPieceTaker,
+  setShape,
   substitute,
   type TeamState,
 } from "./team";
@@ -648,21 +660,29 @@ function foul(c: MatchContext, defender: number): void {
   advance(c, c.rng.range(...MODEL.duration.foul));
   c.quality = 0;
   const z = c.zone;
+  const A = attacking(c);
   if (inBox(z)) {
-    // Ceza sahası içinde faul: penaltıyı takımın sahadaki en iyi şutçusu kullanır.
-    c.holder = penaltyTaker(attacking(c));
+    // Ceza sahası içinde faul: penaltıyı seçilen penaltıcı, yoksa sahadaki en iyi şutçu kullanır.
+    c.holder = setPieceTaker(A, "penalty");
     emit(c, "penalty", c.pos, c.holder);
     keyframe(c, toAbs(c.pos, ...PENALTY_SPOT), { phase: "penalty", place: true });
     return shoot(c, "penalty");
   }
+  // Serbest vuruş talimatı (paket 2): hücum bandının ortasında direkt şut ya da orta, kanatta orta.
+  // Topu vurucu kullanır (seçilen serbest vuruşçu, yoksa motor seçer); kısa oynanırsa faul yapılan.
+  const plan = freeKickPlan(A.sp.freeKicks);
+  let play: "shot" | "cross" | null = null;
+  if (z.band === 3 && z.lane === 1) {
+    if (c.rng.chance(plan.centralShot)) play = "shot";
+    else if (plan.centralCross > 0 && c.rng.chance(plan.centralCross)) play = "cross";
+  } else if (z.band >= 3 && isWide(z.lane) && c.rng.chance(plan.wideCross)) {
+    play = "cross";
+  }
+  if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
   keyframe(c, undefined, { phase: "freeKick", place: true });
-  if (z.band === 3 && z.lane === 1 && c.rng.chance(MODEL.restart.freeKickShot)) {
-    return shoot(c, "freeKick");
-  }
-  if (z.band >= 3 && isWide(z.lane) && c.rng.chance(MODEL.restart.freeKickCross)) {
-    return setPieceDelivery(c);
-  }
+  if (play === "shot") return shoot(c, "freeKick");
+  if (play === "cross") return setPieceDelivery(c, false);
 }
 
 // --- Orta ve duran toplar ---
@@ -706,12 +726,16 @@ function cross(c: MatchContext): void {
 }
 
 /** Savunma topu ceza sahasından uzaklaştırır. */
-function clearance(c: MatchContext): void {
+function clearance(c: MatchContext): boolean {
   const clearer = pickDefender(defending(c), OWN_BOX, c.rng);
   c.zone = BOX;
-  if (c.rng.chance(ownGoalChance(defending(c).attrs[clearer]!))) return ownGoal(c, clearer);
+  if (c.rng.chance(ownGoalChance(defending(c).attrs[clearer]!))) {
+    ownGoal(c, clearer);
+    return false;
+  }
   emit(c, "interception", other(c.pos), clearer);
   turnover(c, clearer, OWN_BOX);
+  return true;
 }
 
 /** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */
@@ -729,6 +753,8 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   const A = attacking(c);
   const D = defending(c);
   c.score[c.pos]++;
+  // "Erken gol yiyince" senaryosu (paket 2): ilk 20 dakikada yenen gol.
+  if (c.t < MODEL.scenarios.earlyGoalBefore * 60) D.concededEarly = true;
   A.morale = moraleAfterGoal(A.morale, true);
   D.morale = moraleAfterGoal(D.morale, false);
   emit(c, "goal", c.pos, scorer, {
@@ -753,23 +779,36 @@ const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
   );
 
 /**
- * Skora göre senaryo: geride `losing`, önde `winning`, eşitlikte asıl talimatlar. Talimatlar
- * gerçekten değişirse `tacticChange` olayı yazılır.
+ * Senaryoyu günceller (`team.ts` › `activeScenario`: skor, dakika ve eksik oyuncuya göre, öncelikle):
+ * senaryonun talimatları asıl talimatların üstüne yazılır, formasyonu varsa diziliş değişir
+ * (taktik uyumu o formasyonunki olur). Gol, kırmızı kart ve her maç dakikasında çağrılır. Talimat
+ * ya da diziliş gerçekten değişirse `tacticChange` olayı yazılır.
  */
-function updateScenarios(c: MatchContext): void {
+export function updateScenarios(c: MatchContext): void {
   for (const team of [c.teams.home, c.teams.away]) {
     const diff = c.score[team.side] - c.score[other(team.side)];
-    const scenario = diff < 0 ? "losing" : diff > 0 ? "winning" : "base";
+    const scenario = activeScenario(team, diff, c.t);
     if (scenario === team.scenario) continue;
     team.scenario = scenario;
     const target =
       scenario === "base"
         ? team.baseIns
         : { ...team.baseIns, ...(team.scenarios?.[scenario] ?? {}) };
-    if (sameInstructions(target, team.ins)) continue;
-    setInstructions(team, target);
-    c.insChanges.push({ t: c.t, side: team.side, ins: target });
-    emit(c, "tacticChange", team.side, null);
+    const reshaped = setShape(team, scenario);
+    const changed = !sameInstructions(target, team.ins);
+    if (changed) {
+      setInstructions(team, target);
+      c.insChanges.push({ t: c.t, side: team.side, ins: target });
+    } else if (reshaped) relayout(team);
+    if (reshaped) {
+      c.shapeChanges.push({
+        t: c.t,
+        side: team.side,
+        shape: (scenario === "base" ? undefined : team.shapes[scenario]) ?? team.baseShape,
+      });
+      resolveTightMarking(c.teams.home, c.teams.away);
+    }
+    if (changed || reshaped) emit(c, "tacticChange", team.side, null);
   }
 }
 
@@ -844,6 +883,8 @@ function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "redCard", team.side, slot);
   sendOff(team, slot, c.t);
   resolveTightMarking(c.teams.home, c.teams.away);
+  // "10 kişi kalınca" senaryosu (paket 2) hemen devreye girer.
+  updateScenarios(c);
 }
 
 /**
@@ -868,28 +909,52 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
 }
 
 function corner(c: MatchContext): void {
+  const A = attacking(c);
   c.stats.corners[c.pos]++;
   const lane = c.rng.chance(0.5) ? 0 : 2;
   c.zone = { band: 4, lane };
   c.quality = 0;
-  c.holder = pickReceiver(attacking(c), c.zone, c.rng);
+  // Korneri seçilen kornerci, yoksa sahadaki en iyi ortacı kullanır (paket 2).
+  c.holder = setPieceTaker(A, "corner");
   keyframe(c, cornerPoint(c.pos, lane), { phase: "corner", place: true });
   emit(c, "corner", c.pos, c.holder);
   advance(c, c.rng.range(...MODEL.duration.corner));
-  setPieceDelivery(c);
+  const routine = A.sp.corners;
+  if (routine === "short" || routine === "edgeOfBox") return groundCorner(c, routine);
+  setPieceDelivery(c, true);
 }
 
-/** Korner ya da kanattan serbest vuruş: top ceza sahasına havadan gönderilir. */
-function setPieceDelivery(c: MatchContext): void {
+/**
+ * Korner ya da kanattan serbest vuruş: top ceza sahasına havadan gönderilir. Kornerde talimatlar
+ * (yakın / uzak direk, rakibin alan / adam savunması, ileride adam) ortayı ve kafa vuruşunu etkiler.
+ */
+function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
   const A = attacking(c);
   const D = defending(c);
+  const attackAerial = A.attackAerial[zoneKey(BOX)]!;
+  const defenceAerial = D.defAerial[zoneKey(OWN_BOX)]!;
+  const routine = isCorner ? A.sp.corners : "mixed";
+  const defense = isCorner ? D.sp.cornerDefense : "mixed";
   const p = cornerSuccess({
-    attackAerial: A.attackAerial[zoneKey(BOX)]!,
-    defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
+    attackAerial,
+    defenceAerial,
     keeper: D.attrs[0]!.goalkeeping,
     homeOdds:
       successOdds(c) *
-      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)),
+      aerialEffect(attackAerial, defenceAerial, strength(c)) *
+      takerOdds(A.attrs[c.holder]!) *
+      (isCorner
+        ? aerialCornerOdds(
+            {
+              routine,
+              defense,
+              leaveForward: D.sp.leaveForward,
+              aerialEdge: attackAerial - defenceAerial,
+              keeperClaim: keeperClaim(D.attrs[0]!.goalkeeping) - MODEL.pivot.keeper,
+            },
+            strength(c),
+          )
+        : 1),
   });
   kickTo(c, BALL_SPEED.cross);
   if (c.rng.chance(p)) {
@@ -899,15 +964,68 @@ function setPieceDelivery(c: MatchContext): void {
     c.zone = BOX;
     c.quality = 0;
     keyframe(c);
-    return shoot(c, "cornerHeader");
+    return shoot(c, "cornerHeader", cornerHeaderXg(routine, defense, strength(c)));
   }
   emit(c, "cross", c.pos, c.holder);
-  clearance(c);
+  if (clearance(c) && isCorner) cornerCounter(c);
+}
+
+/**
+ * Kısa korner (yakındaki arkadaşa pas; oyun son bantta açık oyunla sürer) ya da ceza yayına geri pas
+ * (ilk vuruşla şut). Kesilirse top rakipte.
+ */
+function groundCorner(c: MatchContext, routine: "short" | "edgeOfBox"): void {
+  const A = attacking(c);
+  const D = defending(c);
+  const to: Zone = routine === "short" ? { band: 4, lane: c.zone.lane } : { band: 3, lane: 1 };
+  const p = groundCornerChance(
+    routine,
+    A.attrs[c.holder]!,
+    D.sp.cornerDefense,
+    D.sp.leaveForward,
+    successOdds(c),
+    strength(c),
+  );
+  kickTo(c, BALL_SPEED.pass, c.t);
+  if (c.rng.chance(p)) {
+    const receiver = pickReceiver(A, to, c.rng, c.holder);
+    emit(c, "pass", c.pos, c.holder, { target: receiver });
+    advance(c, 2);
+    c.holder = receiver;
+    c.zone = to;
+    c.quality = 0;
+    keyframe(c);
+    // Ceza yayında boştaki oyuncu ilk vuruşla vurur (iyi pozisyon); kısa kornerde oyun sürer.
+    if (routine === "edgeOfBox") {
+      c.quality = 1;
+      return shoot(c, "foot");
+    }
+    return;
+  }
+  const interceptor = pickDefender(D, mirrorZone(to), c.rng);
+  emit(c, "pass", c.pos, c.holder);
+  advance(c, 1);
+  c.zone = to;
+  emit(c, "interception", other(c.pos), interceptor);
+  turnover(c, interceptor, mirrorZone(to));
+  cornerCounter(c);
+}
+
+/**
+ * Kornerden sonra top savunan takıma geçti (şimdi topa sahip): ileride adam bıraktıysa kontraya
+ * çıkabilir. Yalnızca talimat seçiliyse rastgele sayı tüketir.
+ */
+function cornerCounter(c: MatchContext): void {
+  const chance = leaveCounterChance(attacking(c).sp.leaveForward, strength(c));
+  if (chance > 0 && c.rng.chance(chance)) {
+    c.counter = Math.max(c.counter, MODEL.counters.counterActions);
+  }
 }
 
 // --- Şut ---
 
-function shoot(c: MatchContext, kind: ShotKind): void {
+/** Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). */
+function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
   const A = attacking(c);
   const D = defending(c);
   const shooter = c.holder;
@@ -931,6 +1049,7 @@ function shoot(c: MatchContext, kind: ShotKind): void {
     geometry: kind === "penalty" ? 1 : geometryFactor(c.zone, sx, sy),
     xgMultiplier:
       c.cfg.xgMultiplier *
+      xgFactor *
       (kind === "header" || kind === "cornerHeader"
         ? aerialEffect(aerialSkill(attributes), D.defAerial[zoneKey(OWN_BOX)]!, strength(c))
         : 1),

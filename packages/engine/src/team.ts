@@ -1,4 +1,14 @@
-import type { Attributes, Role, Side, Tactic, TacticOptions, TeamInstructions } from "@kagz/shared";
+import type {
+  Attributes,
+  PerScenario,
+  Role,
+  Scenario,
+  SetPieceOptions,
+  Side,
+  Tactic,
+  TacticOptions,
+  TeamInstructions,
+} from "@kagz/shared";
 import { weightedAttributeAverage } from "./ability";
 import {
   drainPerMinute,
@@ -12,13 +22,28 @@ import {
 } from "./condition";
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
-import { ROLE_BIAS, type RoleBias } from "./model";
-import { aerialSkill } from "./modifiers";
+import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
+import { aerialSkill, crossSkill } from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
 import type { Rng } from "./rng";
+import { setPiecesOf } from "./set-pieces";
 import { attackShape, defendShape } from "./shape";
 import type { EnginePlayer, EngineTeam } from "./types";
 import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneKey, type Zone } from "./zones";
+
+/**
+ * Takımın sahadaki dizilişi: her oyuncunun (yuva indeksine göre) formasyon yeri, rolü ve taktik
+ * uyumu. Asıl diziliş ve senaryo formasyonları (paket 2) maç başında hazırlanır; oyuncunun
+ * indeksi hiç değişmez, senaryoda yalnızca yeri ve rolü değişir (kareler ve olaylar indeksle eşleşir).
+ */
+export interface TeamShape {
+  formation: Tactic["formation"];
+  slots: FormationSlot[];
+  roles: Role[];
+  bias: RoleBias[];
+  /** Başarı oranı çarpanı (1 − alışma kaybı; tam uyumda 1). */
+  familiarity: number;
+}
 
 /**
  * Bir takımın maç içindeki sabit bilgisi ve oyuncu seçimi.
@@ -44,6 +69,13 @@ export interface TeamState {
   ins: TeamInstructions;
   /** Talimatlardaki ayrıntılı seçenekler, varsayılanlarla doldurulmuş (`options.ts`). */
   opt: TacticOptions;
+  /** Duran top talimatları, varsayılanlarla doldurulmuş (`set-pieces.ts`). */
+  sp: SetPieceOptions;
+  /**
+   * Taktikte seçilen vurucuların ilk 11'deki yuvası (−1: seçilmedi ya da ilk 11'de değil). Oyuncu
+   * oyundan çıkınca (değişiklik, kırmızı kart) motor seçer.
+   */
+  takers: { penalty: number; freeKick: number; corner: number };
   /** Taktik gücü (EngineConfig.tacticStrength): seçeneklerin kondisyon ve yerleşim etkileri için. */
   strength: number;
   /** Yakın markaj: taktikte seçilen rakip oyuncunun id'si (yoksa undefined). */
@@ -60,8 +92,13 @@ export interface TeamState {
   baseIns: TeamInstructions;
   scenarios: Tactic["scenarios"];
   plans: Tactic["substitutions"];
-  /** Devredeki senaryo: eşit skorda asıl taktik. */
-  scenario: "base" | "losing" | "winning";
+  /** Asıl diziliş ve senaryo formasyonları (paket 2); geçersiz senaryo formasyonu yok sayılır. */
+  baseShape: TeamShape;
+  shapes: PerScenario<TeamShape>;
+  /** Devredeki senaryo (öncelikle, yalnızca tanımlı olanlardan); hiçbiri uymuyorsa asıl taktik. */
+  scenario: Scenario | "base";
+  /** İlk 20 dakikada gol yedi mi ("erken gol yiyince" senaryosu). */
+  concededEarly: boolean;
   /** Yapılan (ya da artık yapılamayacak) senaryo değişiklikleri: "losing:0" gibi. */
   plansDone: Set<string>;
   /** Kullanılan oyuncu değişikliği hakkı. */
@@ -145,6 +182,39 @@ function weightedAverage(weights: readonly number[], values: readonly number[]):
 /** Moral ve kupa ateşi toplamının sınırı (özellik puanı; girdi bozuksa maçı çarpıtmasın). */
 const MAX_MORALE_BONUS = 2;
 
+const clampLoss = (loss: number | undefined) => 1 - Math.min(0.5, Math.max(0, loss ?? 0));
+
+/**
+ * Senaryo formasyonları: her oyuncu indeksi için yeni yeri ve rolü. Şekil ilk 11'in hepsini
+ * içermiyorsa ya da kaleci (0. yuva) değişiyorsa yok sayılır (shared şeması da reddeder).
+ * Taktik uyumu: sunucunun o senaryo için verdiği alışma kaybı (yoksa kayıp yok).
+ */
+function scenarioShapes(team: EngineTeam, players: EnginePlayer[]): PerScenario<TeamShape> {
+  const out: PerScenario<TeamShape> = {};
+  for (const [key, shape] of Object.entries(team.tactic.scenarioShapes ?? {}) as [
+    Scenario,
+    NonNullable<Tactic["scenarioShapes"]>[Scenario],
+  ][]) {
+    if (!shape) continue;
+    const layout = FORMATION_SLOTS[shape.formation];
+    const entries = players.map((p) => shape.lineup.find((e) => e.playerId === p.id));
+    if (entries.some((e) => !e || !layout[e.slot]) || entries[0]!.slot !== 0) continue;
+    if (new Set(entries.map((e) => e!.slot)).size !== players.length) continue;
+    const roles = entries.map((e) => e!.role);
+    out[key] = {
+      formation: shape.formation,
+      slots: entries.map((e) => layout[e!.slot]!),
+      roles,
+      bias: roles.map((r) => ROLE_BIAS[r]),
+      familiarity:
+        shape.formation === team.tactic.formation
+          ? clampLoss(team.staff?.unfamiliarity)
+          : clampLoss(team.staff?.scenarioUnfamiliarity?.[key]),
+    };
+  }
+  return out;
+}
+
 export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState {
   const slots = FORMATION_SLOTS[team.tactic.formation];
   const byId = new Map(team.players.map((p) => [p.id, p]));
@@ -167,6 +237,13 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
   const ins = team.tactic.instructions;
   const condition = players.map(startingCondition);
   const form = players.map(formLevel);
+  const baseShape: TeamShape = {
+    formation: team.tactic.formation,
+    slots,
+    roles,
+    bias: roles.map((r) => ROLE_BIAS[r]),
+    familiarity: clampLoss(team.staff?.unfamiliarity),
+  };
   const state: TeamState = {
     side,
     shift: NO_SHIFT,
@@ -176,9 +253,15 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     bench,
     benchUsed: bench.map(() => false),
     roles,
-    bias: roles.map((r) => ROLE_BIAS[r]),
+    bias: baseShape.bias,
     ins,
     opt: optionsOf(ins),
+    sp: setPiecesOf(ins),
+    takers: {
+      penalty: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.penalty),
+      freeKick: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.freeKick),
+      corner: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.corner),
+    },
     strength,
     tightTarget: team.tactic.tightMarking,
     markedSlot: -1,
@@ -187,7 +270,10 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     baseIns: ins,
     scenarios: team.tactic.scenarios,
     plans: team.tactic.substitutions,
+    baseShape,
+    shapes: scenarioShapes(team, players),
     scenario: "base",
+    concededEarly: false,
     plansDone: new Set(),
     subsUsed: 0,
     injured: players.map(() => false),
@@ -206,7 +292,7 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     leftCondition: {},
     missing: 0,
     injuryRisk: Math.max(0, team.staff?.injuryRisk ?? 1),
-    familiarity: 1 - Math.min(0.5, Math.max(0, team.staff?.unfamiliarity ?? 0)),
+    familiarity: baseShape.familiarity,
     attackWeights: [],
     defendWeights: [],
     defPositioning: [],
@@ -338,10 +424,61 @@ function computeWeights(state: TeamState): void {
   }
 }
 
+/**
+ * Senaryo tanımlı mı: talimatı, oyuncu değişikliği ya da (geçerli) formasyonu var. Tanımsız senaryo
+ * devreye girmez; öncelikte sıradaki uyan senaryoya geçilir.
+ */
+export function hasScenario(state: TeamState, key: Scenario): boolean {
+  return (
+    Object.keys(state.scenarios?.[key] ?? {}).length > 0 ||
+    (state.plans?.[key]?.length ?? 0) > 0 ||
+    state.shapes[key] !== undefined
+  );
+}
+
+/**
+ * Devredeki senaryo (GAME_DESIGN › Paket 2 ayrıntıları), öncelik sırasıyla: 10 kişi kalınca > son 15
+ * dakika (berabere) > erken gol yiyince (geride, ilk yarı) > geride / önde. Yalnızca tanımlı
+ * senaryolar sayılır; hiçbiri yoksa asıl taktik. `diff` takımın gözünden skor farkı, `t` saniye.
+ */
+export function activeScenario(state: TeamState, diff: number, t: number): Scenario | "base" {
+  const S = MODEL.scenarios;
+  const fits: [Scenario, boolean][] = [
+    ["downToTen", state.missing > 0],
+    ["drawingLate", diff === 0 && t >= S.lateFrom * 60],
+    ["concededEarly", state.concededEarly && diff < 0 && t < S.earlyUntil * 60],
+    ["losing", diff < 0],
+    ["winning", diff > 0],
+  ];
+  for (const [key, fit] of fits) if (fit && hasScenario(state, key)) return key;
+  return "base";
+}
+
+/**
+ * Senaryonun dizilişine geçer (formasyonu yoksa asıl diziliş). Değiştiyse true döner; yerleşim
+ * ağırlıkları çağıran tarafından yeniden hesaplanmalı (`setInstructions` ya da `relayout`).
+ */
+export function setShape(state: TeamState, key: Scenario | "base"): boolean {
+  const shape = (key === "base" ? undefined : state.shapes[key]) ?? state.baseShape;
+  if (state.slots === shape.slots) return false;
+  state.slots = shape.slots;
+  state.roles = shape.roles;
+  state.bias = shape.bias;
+  state.familiarity = shape.familiarity;
+  return true;
+}
+
+/** Diziliş değişince yerleşim ağırlıkları ve toplamlar yeniden hesaplanır. */
+export function relayout(state: TeamState): void {
+  computeWeights(state);
+  recomputeAggregates(state);
+}
+
 /** Takım talimatlarını değiştirir (senaryo taktiği): yerleşim ve kondisyon kaybı yeniden hesaplanır. */
 export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   state.ins = ins;
   state.opt = optionsOf(ins);
+  state.sp = setPiecesOf(ins);
   computeDrain(state);
   computeWeights(state);
   recomputeAggregates(state);
@@ -488,21 +625,58 @@ export function averageCondition(state: TeamState): number {
   return n ? sum / n : 100;
 }
 
-/** Penaltıyı kullanacak oyuncu: sahadaki en iyi şutçu (eşitlikte küçük yuva). */
-export function penaltyTaker(state: TeamState): number {
+/** Sahadaki saha oyuncularından beceri puanı en yüksek olan (eşitlikte küçük yuva). */
+function bestOutfield(state: TeamState, skill: (a: Attributes) => number): number {
   let best = 1;
   let bestSkill = -Infinity;
   for (let i = 1; i < state.players.length; i++) {
     if (state.sentOffAt[i] !== Infinity) continue;
-    const a = state.attrs[i]!;
-    const skill = 3 * a.technical.shooting + 2 * a.mental.composure;
-    if (skill > bestSkill) {
-      bestSkill = skill;
+    const value = skill(state.attrs[i]!);
+    if (value > bestSkill) {
+      bestSkill = value;
       best = i;
     }
   }
   return best;
 }
+
+const shooterSkill = (a: Attributes) => 3 * a.technical.shooting + 2 * a.mental.composure;
+
+/** Taktikte seçilen vurucu hâlâ sahadaysa (oyundan çıkmadı, kırmızı kart görmedi) yuvası; yoksa −1. */
+export function chosenTaker(state: TeamState, slot: number): number {
+  return slot >= 0 &&
+    state.players[slot] === state.starters[slot] &&
+    state.sentOffAt[slot] === Infinity
+    ? slot
+    : -1;
+}
+
+/**
+ * Duran top vurucusu (GAME_DESIGN › Paket 2 ayrıntıları): taktikte seçilen oyuncu sahadaysa o;
+ * değilse motor seçer: penaltıda ve serbest vuruş şutunda en iyi şutçu, korner ve serbest vuruş
+ * ortasında en iyi ortacı.
+ */
+export function setPieceTaker(
+  state: TeamState,
+  kind: "penalty" | "freeKickShot" | "freeKickCross" | "corner",
+): number {
+  const chosen = chosenTaker(
+    state,
+    kind === "penalty"
+      ? state.takers.penalty
+      : kind === "corner"
+        ? state.takers.corner
+        : state.takers.freeKick,
+  );
+  if (chosen >= 0) return chosen;
+  return bestOutfield(
+    state,
+    kind === "penalty" || kind === "freeKickShot" ? shooterSkill : crossSkill,
+  );
+}
+
+/** Penaltıyı kullanacak oyuncu (penaltı atışlarında ilk vurucu sırası için de). */
+export const penaltyTaker = (state: TeamState): number => setPieceTaker(state, "penalty");
 
 /** Ağırlıklı yuva seçimi; `exclude` yuvası seçilmez. Tek bir `rng.next()` tüketir. */
 export function pickSlot(weights: readonly number[], rng: Rng, exclude = -1): number {

@@ -127,6 +127,23 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
     expect((await state(app)).keys).toEqual({ openrouter: true });
   });
 
+  it("eski kayıt (Discord, Claude sağlayıcısı) yöneticinin ayarlarını kaybetmeden okunur", async () => {
+    const old = {
+      ...ON,
+      provider: "claude",
+      monthlyBudgetUsd: 7,
+      features: { matchCommentary: true, news: false, discord: true },
+    };
+    await db.insert(settings).values({ key: "commentator", value: old });
+    const s = await state(app);
+    expect(s.settings).toEqual({
+      ...ON,
+      provider: "openrouter",
+      monthlyBudgetUsd: 7,
+      features: { matchCommentary: true, news: false },
+    });
+  });
+
   it("anahtarın kendisi hiçbir yanıtta yoktur", async () => {
     const keyed = await buildApp({ db, config: { ...testConfig, OPENROUTER_API_KEY: KEY } });
     try {

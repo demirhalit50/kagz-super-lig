@@ -3,7 +3,7 @@ import { tiredness } from "./condition";
 import { BALL_SPEED, PITCH_L, PITCH_W, type BallPhase, type Keyframe } from "./positions";
 import { hashUnit4 } from "./rng";
 import { attackX, attackY, defendX, defendY } from "./shape";
-import type { TeamState } from "./team";
+import type { TeamShape, TeamState } from "./team";
 import type { EnginePlayer } from "./types";
 import { zoneKey } from "./zones";
 
@@ -68,6 +68,8 @@ export interface MovementInput {
   teams: Record<Side, TeamState>;
   insChanges: readonly { t: number; side: Side; ins: TeamInstructions }[];
   subs: readonly { t: number; side: Side; slot: number; player: EnginePlayer }[];
+  /** Senaryoda formasyon değişiklikleri (paket 2); yoksa asıl diziliş. */
+  shapeChanges?: readonly { t: number; side: Side; shape: TeamShape }[];
   condition: readonly ConditionSample[];
   seedHash: number;
   end: number;
@@ -141,6 +143,13 @@ export function simulateMovement(
   };
   let insPtr = 0;
   let subPtr = 0;
+  // Diziliş de zamanla değişir (senaryoda formasyon).
+  const shapes: Record<Side, TeamShape> = {
+    home: teams.home.baseShape,
+    away: teams.away.baseShape,
+  };
+  const shapeChanges = input.shapeChanges ?? [];
+  let shapePtr = 0;
 
   // --- Top ---
   let bx = L / 2;
@@ -373,11 +382,11 @@ export function simulateMovement(
   const kickoffRel = (side: Side, slot: number, taker: boolean, ps: Side): [number, number] => {
     if (taker) return [0.5, 0.5];
     if (slot === 0) return [0.04, 0.5];
-    const team = teams[side];
-    const s = team.slots[slot]!;
+    const shape = shapes[side];
+    const s = shape.slots[slot]!;
     const inPos = side === ps;
-    const x = inPos ? attackX(s, team.bias[slot]!, 0.5) : defendX(s, ins[side], 0.5);
-    const y = inPos ? attackY(s, team.bias[slot]!, ins[side], 0.5) : defendY(s, 0.5);
+    const x = inPos ? attackX(s, shape.bias[slot]!, 0.5) : defendX(s, ins[side], 0.5);
+    const y = inPos ? attackY(s, shape.bias[slot]!, ins[side], 0.5) : defendY(s, 0.5);
     return [Math.min(x - 0.08, 0.46), y];
   };
 
@@ -519,12 +528,13 @@ export function simulateMovement(
           );
           continue;
         }
-        const s = team.slots[slot]!;
+        const shape = shapes[side];
+        const s = shape.slots[slot]!;
         let rx: number;
         let ry: number;
         if (inPos) {
-          rx = attackX(s, team.bias[slot]!, rbx);
-          ry = attackY(s, team.bias[slot]!, tIns, rbx);
+          rx = attackX(s, shape.bias[slot]!, rbx);
+          ry = attackY(s, shape.bias[slot]!, tIns, rbx);
         } else {
           rx = defendX(s, tIns, rbx);
           ry = defendY(s, rby);
@@ -683,6 +693,10 @@ export function simulateMovement(
     while (insPtr < input.insChanges.length && input.insChanges[insPtr]!.t <= now) {
       const ch = input.insChanges[insPtr++]!;
       ins[ch.side] = ch.ins;
+    }
+    while (shapePtr < shapeChanges.length && shapeChanges[shapePtr]!.t <= now) {
+      const ch = shapeChanges[shapePtr++]!;
+      shapes[ch.side] = ch.shape;
     }
     while (subPtr < input.subs.length && input.subs[subPtr]!.t <= now) {
       const s = input.subs[subPtr++]!;

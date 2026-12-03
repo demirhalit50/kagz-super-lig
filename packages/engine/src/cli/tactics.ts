@@ -1,6 +1,6 @@
 /**
- * Ayrıntılı talimatların bedel ölçümü (GAME_DESIGN › Ayrıntılı talimatlar: "her talimatın bir bedeli
- * olmalı, hiçbiri her rakibe karşı üstün olmamalı").
+ * Ayrıntılı talimatların, duran top talimatlarının ve formasyonların bedel ölçümü (GAME_DESIGN ›
+ * Ayrıntılı talimatlar: "her talimatın bir bedeli olmalı, hiçbiri her rakibe karşı üstün olmamalı").
  *
  *   pnpm --filter @kagz/engine tactics [--matches 2000] [--only sertlik] [--strength 1]
  *
@@ -11,8 +11,16 @@
  * 0,10 puan kabaca 3–4 kazanma puanına denk gelir. Ölçüm gürültüsü 2000 maçta yaklaşık ±0,04.
  */
 import { parseArgs } from "node:util";
-import type { AttributeKey, Attributes, TeamInstructions } from "@kagz/shared";
+import {
+  FORMATIONS,
+  type AttributeKey,
+  type Attributes,
+  type Formation,
+  type TeamInstructions,
+} from "@kagz/shared";
+import { computeCurrentAbility } from "../ability";
 import { FORMATION_SLOTS } from "../formations";
+import { autoPickTactic } from "../lineup";
 import { simulateMatch } from "../simulate";
 import { makeBalancedTeams } from "../test-helpers";
 import type { EngineTeam, MatchResult } from "../types";
@@ -34,6 +42,25 @@ const same: Change = (t) => t;
 const ins =
   (patch: Partial<TeamInstructions>): Change =>
   (t) => ({ ...t, tactic: { ...t.tactic, instructions: { ...t.tactic.instructions, ...patch } } });
+
+/** Takım aynı kadroyla başka formasyonda dizilir (her yuvaya en uygun oyuncu). */
+const formation =
+  (f: Formation): Change =>
+  (t) => ({
+    ...t,
+    tactic: {
+      ...t.tactic,
+      ...autoPickTactic(
+        t.players.map((p) => ({
+          id: p.id,
+          position: p.position,
+          currentAbility: computeCurrentAbility(p.attributes, p.position),
+        })),
+        f,
+        t.tactic.instructions,
+      ),
+    },
+  });
 
 const both =
   (...changes: Change[]): Change =>
@@ -68,6 +95,7 @@ function shift(
 }
 
 const outfield = (s: { position: string }) => s.position !== "GK";
+const keeper = (s: { position: string }) => s.position === "GK";
 const defenders = (s: { x: number; position: string }) => s.position !== "GK" && s.x < 0.3;
 /** En ilerideki hat (forvetler ve ileri kanatlar): 4-4-2'de santrforlar x = 0,56'dadır. */
 const forwards = (s: { x: number }) => s.x >= 0.5;
@@ -108,6 +136,29 @@ const markOrdinary: Change = (t, o) => {
   )[0]!;
   return { ...t, tactic: { ...t.tactic, tightMarking: mid.playerId } };
 };
+
+/** Duran top vurucusu olarak ilk 11'in o işte en kötü saha oyuncusu seçilir. */
+const worstTaker =
+  (kind: "corner" | "penalty"): Change =>
+  (t) => {
+    const skill = (a: Attributes) =>
+      kind === "corner"
+        ? 3 * a.technical.crossing + a.technical.passing
+        : 3 * a.technical.shooting + 2 * a.mental.composure;
+    const byId = new Map(t.players.map((p) => [p.id, p]));
+    const worst = t.tactic.lineup
+      .filter((s) => s.slot !== 0)
+      .sort(
+        (a, b) => skill(byId.get(a.playerId)!.attributes) - skill(byId.get(b.playerId)!.attributes),
+      )[0]!;
+    return {
+      ...t,
+      tactic: {
+        ...t.tactic,
+        setPieceTakers: { ...t.tactic.setPieceTakers, [kind]: worst.playerId },
+      },
+    };
+  };
 
 interface Scenario {
   group: string;
@@ -308,6 +359,116 @@ const SCENARIOS: Scenario[] = [
     option: ins({ finalThird: "workIntoBox" }),
     them: ins({ width: 1 }),
   },
+  // Duran toplar (paket 2).
+  { group: "duran top", name: "yakın direk · nötr rakip", option: ins({ corners: "nearPost" }) },
+  {
+    group: "duran top",
+    name: "yakın direk · çıkışı iyi kaleci (+)",
+    option: ins({ corners: "nearPost" }),
+    them: shift(keeper, ["rushingOut", "handling"], 5),
+  },
+  { group: "duran top", name: "uzak direk · nötr rakip", option: ins({ corners: "farPost" }) },
+  {
+    group: "duran top",
+    name: "uzak direk · kafası iyi takım (+)",
+    option: ins({ corners: "farPost" }),
+    us: shift(outfield, AERIAL, 4),
+  },
+  {
+    group: "duran top",
+    name: "uzak direk · kafası zayıf takım (−)",
+    option: ins({ corners: "farPost" }),
+    us: shift(outfield, AERIAL, -4),
+  },
+  { group: "duran top", name: "kısa korner · nötr rakip", option: ins({ corners: "short" }) },
+  {
+    group: "duran top",
+    name: "kısa korner · havada güçlü rakip (+)",
+    option: ins({ corners: "short" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  { group: "duran top", name: "ceza yayı · nötr rakip", option: ins({ corners: "edgeOfBox" }) },
+  {
+    group: "duran top",
+    name: "ceza yayı · iyi şutçular (+)",
+    option: ins({ corners: "edgeOfBox" }),
+    us: shift(outfield, ["shooting", "composure"], 4),
+  },
+  {
+    group: "duran top",
+    name: "alan savunması · nötr rakip",
+    option: ins({ cornerDefense: "zone" }),
+  },
+  {
+    group: "duran top",
+    name: "alan savunması · kafası iyi rakip (+)",
+    option: ins({ cornerDefense: "zone" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  {
+    group: "duran top",
+    name: "alan savunması · kısa korner oynayan rakip (−)",
+    option: ins({ cornerDefense: "zone" }),
+    them: ins({ corners: "short" }),
+  },
+  {
+    group: "duran top",
+    name: "adam savunması · nötr rakip",
+    option: ins({ cornerDefense: "man" }),
+  },
+  {
+    group: "duran top",
+    name: "adam savunması · kafası zayıf rakip (+)",
+    option: ins({ cornerDefense: "man" }),
+    them: shift(outfield, AERIAL, -4),
+  },
+  {
+    group: "duran top",
+    name: "adam savunması · kafası iyi rakip (−)",
+    option: ins({ cornerDefense: "man" }),
+    them: shift(outfield, AERIAL, 4),
+  },
+  {
+    group: "duran top",
+    name: "ileride adam bırak · nötr rakip",
+    option: ins({ leaveForward: true }),
+  },
+  {
+    group: "duran top",
+    name: "serbest vuruş şut · nötr rakip",
+    option: ins({ freeKicks: "shoot" }),
+  },
+  {
+    group: "duran top",
+    name: "serbest vuruş şut · iyi şutçular (+)",
+    option: ins({ freeKicks: "shoot" }),
+    us: shift(outfield, ["shooting", "composure"], 4),
+  },
+  {
+    group: "duran top",
+    name: "serbest vuruş şut · zayıf şutçular (−)",
+    option: ins({ freeKicks: "shoot" }),
+    us: shift(outfield, ["shooting", "composure"], -4),
+  },
+  {
+    group: "duran top",
+    name: "serbest vuruş orta · nötr rakip",
+    option: ins({ freeKicks: "cross" }),
+  },
+  {
+    group: "duran top",
+    name: "serbest vuruş orta · kafası iyi takım (+)",
+    option: ins({ freeKicks: "cross" }),
+    us: shift(outfield, AERIAL, 4),
+  },
+  { group: "vurucular", name: "en kötü ortacı kornerci (−)", option: worstTaker("corner") },
+  { group: "vurucular", name: "en kötü şutçu penaltıcı (−)", option: worstTaker("penalty") },
+  // Formasyonlar: aynı kadro 4-4-2 yerine bu formasyonla (rakip 4-4-2). Hiçbiri belirgin üstün olmamalı.
+  ...FORMATIONS.filter((f) => f !== "4-4-2").map((f): Scenario => ({
+    group: "formasyon",
+    name: `${f} · 4-4-2 rakip`,
+    option: formation(f),
+  })),
 ];
 
 interface Totals {

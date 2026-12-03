@@ -127,8 +127,14 @@ async function loadTeam(
   // Kondisyoner: antrenörün toparlanmaya etkisi (antrenörsüz 1).
   const coachRecovery = await clubRecoveryFactor(db, clubId);
   const tactic = resolveMatchTactic(saved?.tactic, squad);
-  // Kondisyonerin sakatlık riski ve formasyona alışma kaybı (etkisizse alan yazılmaz).
-  const staff = await teamStaff(db, clubId, fixture, tactic.formation);
+  // Kondisyonerin sakatlık riski ve formasyona (senaryo formasyonları dahil) alışma kaybı
+  // (etkisizse alan yazılmaz).
+  const scenarioFormations = Object.fromEntries(
+    Object.entries(tactic.scenarioShapes ?? {}).flatMap(([k, shape]) =>
+      shape ? [[k, shape.formation]] : [],
+    ),
+  );
+  const staff = await teamStaff(db, clubId, fixture, tactic.formation, scenarioFormations);
   // Basın toplantısı morali (GAME_DESIGN › Basın toplantısı); moral normalse alan yazılmaz.
   const moraleBonus = await pressMoraleBonus(db, fixture.id, clubId);
   return {

@@ -57,6 +57,43 @@ describe("son taktiğin korunması (repairTactic)", () => {
     expect(r.lineup).toEqual(t.lineup);
   });
 
+  it("paket 2 ve 3: senaryolar, senaryo formasyonu, vurucular ve oyuncu talimatları korunur", () => {
+    const base = validTactic();
+    const ids = base.lineup.map((s) => s.playerId);
+    // Senaryo formasyonu: aynı 11, kaleci yerinde, diğerleri ters sırada.
+    const shapeLineup = base.lineup.map((s) => ({ ...s, slot: s.slot === 0 ? 0 : 11 - s.slot }));
+    const t: Tactic = {
+      ...base,
+      scenarios: { downToTen: { mentality: 1 }, drawingLate: { corners: "farPost" } },
+      substitutions: {
+        ...base.substitutions,
+        downToTen: [{ outPlayerId: ids[10]!, inPlayerId: base.bench[1]!, minute: 30 }],
+      },
+      scenarioShapes: { losing: { formation: "4-2-3-1", lineup: shapeLineup } },
+      setPieceTakers: { penalty: ids[9]!, corner: ids[4]!, captain: ids[5]! },
+      targetForwardId: ids[9]!,
+      playerInstructions: [{ playerId: ids[4]!, positioning: "getForward" }],
+    };
+    expect(repairTactic(t, squad)).toEqual(t);
+
+    // 4. yuvadaki oyuncu kadrodan çıktı: yerine gelen senaryo formasyonunda da onun yerinde;
+    // onu gösteren kornerci ve oyuncu talimatı düşer, diğerleri kalır.
+    const gone = ids[4]!;
+    const r = repairTactic(
+      t,
+      squad.filter((p) => p.id !== gone),
+    );
+    const filled = r.lineup.find((s) => s.slot === 4)!.playerId;
+    expect(r.substitutions?.downToTen).toEqual(t.substitutions!.downToTen);
+    expect(r.scenarios).toEqual(t.scenarios);
+    const shape = r.scenarioShapes!.losing!;
+    expect(shape.formation).toBe("4-2-3-1");
+    expect(shape.lineup.find((s) => s.slot === 7)!.playerId).toBe(filled);
+    expect(r.setPieceTakers).toEqual({ penalty: ids[9]!, captain: ids[5]! });
+    expect(r.targetForwardId).toBe(ids[9]!);
+    expect(r.playerInstructions).toEqual([]);
+  });
+
   it("okunamayan taktik ya da kayıt yoksa otomatik dizilim", () => {
     const auto = resolveMatchTactic(null, squad);
     expect(repairTactic({ formation: "yok" }, squad)).toEqual(auto);

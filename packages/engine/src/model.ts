@@ -455,11 +455,73 @@ export const MODEL = {
   },
 
   /**
+   * Duran top talimatları ve vurucular (GAME_DESIGN › Paket 2 ayrıntıları; `set-pieces.ts`). Oran
+   * etkileri `tacticStrength` ile ölçeklenir; varsayılan seçeneklerde tam olarak 1.
+   * TODO(design): katsayılar geçici; ölçüm `pnpm --filter @kagz/engine tactics --only "duran top"`.
+   */
+  setPieces: {
+    /**
+     * Korner ve kanattan serbest vuruşta ortacının etkisi: ortanın başarı oranı, vurucunun orta
+     * becerisinin `takerPivot`'tan farkı başına (1 + k). Pivot, motorun seçtiği vurucunun (sahadaki
+     * en iyi ortacı) dengeli kadrolardaki ortalamasıdır: vurucu seçmeyen takım için etki ~1.
+     */
+    takerSkill: 0.04,
+    takerPivot: 14.6,
+    // --- Korner ---
+    /** Yakın direk: top kalecinin önünden geçer (kalecinin çıkışı etkisizleşir), kafa açısı dar. */
+    nearReach: 0.12,
+    nearKeeper: 1,
+    nearXg: 0.25,
+    /** Uzak direk: kafa gücü farkı daha belirleyici (fark başına), top havada uzun kalır (kaleci). */
+    farAerial: 0.08,
+    farKeeper: 0.04,
+    farCost: 0.1,
+    /** Kısa korner: yakındaki arkadaşa pas; taban başarı ve pasörün pas becerisi (fark başına). */
+    shortBase: 0.85,
+    shortSkill: 0.05,
+    /** Ceza yayı: yerden geri pas ve ilk vuruş; taban başarı ve pasörün pas becerisi. */
+    edgeBase: 0.45,
+    edgeSkill: 0.05,
+    // --- Korner savunması ---
+    /** Alan: havadan gelen ortanın başarısı ÷(1+k); ama boştaki koşucu daha iyi vurur (xG ×(1+k)). */
+    zoneAerial: 0.12,
+    zoneFree: 0.15,
+    /** Alan: hücumcuların kafa gücü üstünlüğünün etkisini azaltır (fark başına). */
+    zoneEdge: 0.03,
+    /** Alan: kısa ve ceza yayı kornerlerinde boşluk (başarı oranı ×(1+k)). */
+    zoneGap: 0.15,
+    /** Adam: ikili mücadele; kafa gücü farkı daha belirleyici, kafa xG'si ÷(1+k), perdelemeyle kaçan koşucu. */
+    manEdge: 0.06,
+    manXg: 0.15,
+    manSlip: 0.12,
+    /** Adam: kısa ve ceza yayı kornerlerinde oyuncular takip edilir (başarı oranı ÷(1+k)). */
+    manTrack: 0.12,
+    /** İleride adam bırakan takım kornerde bir eksik savunur (başarı oranı ×(1+k)); kontra olasılığı. */
+    leaveCost: 0.15,
+    leaveCounter: 0.35,
+    // --- Serbest vuruş (seçim olasılıkları) ---
+    /** Direkt şut: hücum bandının ortasında şut olasılığı, kanatta orta olasılığı. */
+    shootShot: 0.8,
+    shootCross: 0.35,
+    /** Orta: hücum bandının ortasında şut ve orta olasılığı, kanatta orta olasılığı. */
+    crossShot: 0.1,
+    crossCentral: 0.6,
+    crossWide: 0.85,
+  },
+
+  /**
    * Oyun anlayışının savunma tarafı: defansif takım geride daha kalabalıktır. Savunan takımın
    * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
    * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.
    */
   defence: { compactness: 0.11 },
+
+  /**
+   * Paket 2 senaryolarının zamanları, dakika (GAME_DESIGN › Paket 2 ayrıntıları): "son 15 dakika"
+   * 75. dakikadan sonra berabereyken; "erken gol yiyince" ilk 20 dakikada yenen golle, 45. dakikaya
+   * kadar.
+   */
+  scenarios: { lateFrom: 75, earlyGoalBefore: 20, earlyUntil: 45 },
 
   /**
    * Oyuncu değişikliği (GAME_DESIGN › Senaryo taktikleri). `max` shared `MAX_SUBSTITUTIONS` ile
