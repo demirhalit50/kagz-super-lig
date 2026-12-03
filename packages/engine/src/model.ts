@@ -518,7 +518,7 @@ export const MODEL = {
   playStyle: {
     // --- Şut tercihi ---
     /** Gördüğün yerde vur: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
-    earlyLong: 1.6,
+    earlyLong: 1.4,
     earlyBox: 1.15,
     /** Uzaktan şutun xG'si şutçunun şut becerisine daha duyarlı (puan başına k). */
     earlySkill: 0.12,
