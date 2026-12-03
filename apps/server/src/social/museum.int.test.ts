@@ -352,8 +352,8 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
       endedAt: new Date(),
       cancelledAt: new Date(),
     });
-    await playedMatch(D, F, 3, [1, 0], [], { season: 3 });
-    const forfeit = await playedMatch(D, F, 2, [9, 0], [], { season: 3 });
+    await playedMatch(D, F, 3, [1, 0], [], { season: 3, round: 7 });
+    const forfeit = await playedMatch(D, F, 2, [9, 0], [], { season: 3, round: 8 });
     await db.update(fixtures).set({ forfeit: true }).where(eq(fixtures.id, forfeit));
     const d = await museum(D.id);
     expect(d.trophies).toEqual([]);
