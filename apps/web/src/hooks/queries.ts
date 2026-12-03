@@ -946,3 +946,23 @@ export function useAdminRemoveCrest() {
     onSuccess: () => invalidateCrest(qc),
   });
 }
+
+// --- Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği) ---
+
+/** Menajerin canlı taktik durumu; devreye girme ve haklar saatle değiştiği için sık yenilenir. */
+export const useLiveTactic = (fixtureId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["live-tactic", fixtureId],
+    queryFn: () => api.getLiveTactic({ params: { fixtureId } }),
+    enabled,
+    refetchInterval: 5_000,
+  });
+
+export function useSendLiveTactic(fixtureId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.liveTactic>[0]["body"]) =>
+      api.liveTactic({ params: { fixtureId }, body }),
+    onSuccess: (status) => qc.setQueryData(["live-tactic", fixtureId], status),
+  });
+}

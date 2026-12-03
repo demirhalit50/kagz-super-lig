@@ -357,10 +357,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S] Sözleşme: `FIXTURE_STATUSES` içinde `cancelled`, `Fixture.forfeit`; `adminCancelFixture` (`CancelFixtureBodySchema`), `adminCancelSeason`, `adminRestartSeason` (`admin.ts`)
   - [x] [F] Admin › Maçlar: "Ertele" yerine "Saati değiştir" (öne alma uyarısı; mevcut erteleme ucuyla hemen çalışır), "İptal et" (oynanmamış / hükmen + kazanan); Admin › Lig: "Ligi yeniden başlat" ve "Ligi iptal et" (gerekçe ve sezon numarası onayı); fikstürde "İPTAL" ve "HÜKMEN"; işlem kaydı etiketleri; mock. Gerçek modda `fixtureCancel` ve `seasonControls` `ready: false`
   - [x] [B] Sunucu: üç uç, `fixture_status` enum'una `cancelled`, `fixtures.forfeit` (bkz. Notlar)
-- [ ] [F] Canlı taktik değişikliği: maç sırasında oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları (Halit kararı, 2026-12-03: motor ve sunucu dahil tamamı Halit'te; GAME_DESIGN › Canlı taktik değişikliği)
+- [x] [F] Canlı taktik değişikliği: maç sırasında oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları (Halit kararı, 2026-12-03: motor ve sunucu dahil tamamı Halit'te; GAME_DESIGN › Canlı taktik değişikliği)
   - [x] [F] Motor: canlı emir listesi girdisi (dakika + değişiklik), senaryoların kapanması, doğrulamada emirler; emirden önceki her şeyin aynı kaldığını gösteren testler
   - [x] [F] Sözleşme ve sunucu: canlı taktik ucu (hak, zamanlama, kural kontrolü), maçın yeniden simülasyonu ve canlı odanın güncellenmesi, doğrulama paketinde emirler
-  - [ ] [F] Maç ekranında "Taktik" paneli (oyuncu değişikliği, formasyon, talimatlar, roller, oyuncu talimatları; kalan hak, devreye girme dakikası), mock
+  - [x] [F] Maç ekranında "Taktik" paneli (oyuncu değişikliği, formasyon, talimatlar, roller, oyuncu talimatları; kalan hak, devreye girme dakikası), mock
 
 ---
 

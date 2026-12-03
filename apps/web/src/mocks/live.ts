@@ -1,6 +1,12 @@
 import {
   contract,
+  DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
+  DEFAULT_LIVE_TACTIC_WINDOWS,
   FRAME_INTERVAL_SECONDS,
+  liveTacticProblem,
+  liveTacticStatus,
+  liveTeamAt,
+  type LiveTacticOrder,
   LIVE_LOOKAHEAD_MATCH_SECONDS,
   liveMatchTime,
   type LiveMessage,
@@ -14,7 +20,7 @@ import {
   type User,
 } from "@kagz/shared";
 import { http, HttpResponse } from "msw";
-import { fixtures, getResult } from "./data";
+import { addLiveOrder, fixtures, getResult, liveOrdersOf, matchTactic } from "./data";
 
 /**
  * Mock canlı oda (gerçekte sunucu, Faz 2 [B] "Canlı maç yayını"). Ortak saat shared'daki
@@ -157,6 +163,37 @@ function applySpeedAction(
   return null;
 }
 
+/** Canlı taktik durumu (kurallar shared `liveTacticStatus`; ayarlar varsayılan). */
+function tacticStatus(fixtureId: string, side: Side) {
+  const f = fixtureOf(fixtureId)!;
+  const { state, time, result } = snapshot(fixtureId, side);
+  return liveTacticStatus({
+    fixtureId,
+    side,
+    tactic: matchTactic(side === "home" ? f.homeClubId : f.awayClubId),
+    orders: liveOrdersOf(fixtureId),
+    events: result.events,
+    now: time.matchSeconds,
+    live: state.phase === "live",
+    endMatchSeconds: result.events.at(-1)?.t ?? 0,
+    windows: DEFAULT_LIVE_TACTIC_WINDOWS,
+    leadSeconds: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
+  });
+}
+
+/** Ortak kontroller: giriş, maç, canlılık ve menajerlik; sorun varsa hata yanıtı. */
+function tacticAccess(user: User | null, fixtureId: string): Response | Side {
+  if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+  const f = fixtureOf(fixtureId);
+  if (!f) return error(404, "not_found", "Maç bulunamadı");
+  if (f.status !== "live") return error(409, "match_not_live", "Maç canlı değil");
+  const role = roleOf(user, fixtureId);
+  if (role === "spectator") {
+    return error(403, "not_match_manager", "Taktiği yalnızca maçın menajerleri değiştirir");
+  }
+  return role;
+}
+
 const sse = (msg: LiveMessage) => `data: ${JSON.stringify(msg)}\n\n`;
 
 /** `getUser`: handlers.ts'teki mock oturumu (döngüsel içe aktarmayı önlemek için dışarıdan). */
@@ -174,6 +211,42 @@ export function liveHandlers(getUser: () => User | null) {
       if (fail) return fail;
       notify(id);
       return HttpResponse.json(contract.liveSpeed.response.parse(snapshot(id, role).state));
+    }),
+
+    http.get(`/api${contract.getLiveTactic.path}`, ({ params }) => {
+      const id = String(params.fixtureId);
+      const side = tacticAccess(getUser(), id);
+      if (side instanceof Response) return side;
+      return HttpResponse.json(contract.getLiveTactic.response.parse(tacticStatus(id, side)));
+    }),
+
+    http.post(`/api${contract.liveTactic.path}`, async ({ params, request }) => {
+      const id = String(params.fixtureId);
+      const side = tacticAccess(getUser(), id);
+      if (side instanceof Response) return side;
+      const body = contract.liveTactic.body.safeParse(await request.json().catch(() => null));
+      if (!body.success) return error(400, "bad_request", "Geçersiz değişiklik");
+      const before = tacticStatus(id, side);
+      if (!before.open) {
+        return error(409, "live_tactic_closed", "Şu an taktik değiştirilemez");
+      }
+      const f = fixtureOf(id)!;
+      const { time, result } = snapshot(id, side);
+      const team = liveTeamAt(
+        matchTactic(side === "home" ? f.homeClubId : f.awayClubId),
+        side,
+        liveOrdersOf(id),
+        result.events,
+        time.matchSeconds,
+      );
+      const problem = liveTacticProblem(team, body.data);
+      if (problem) return error(400, "invalid_live_tactic", problem);
+      // Mock'ta alışma kaybı yok (gerçeği sunucuda antrenöre göre).
+      const order: LiveTacticOrder = { side, minute: before.nextMinute, change: body.data };
+      // Maç emirlerle yeniden simüle edilir; emrin dakikasından önceki her şey aynı kalır.
+      addLiveOrder(f, order);
+      notify(id);
+      return HttpResponse.json(contract.liveTactic.response.parse(tacticStatus(id, side)));
     }),
 
     http.get("/api/matches/:fixtureId/live", ({ params, request }) => {
