@@ -11,6 +11,7 @@ import {
 import { and, eq, gt, max, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
+import { activeClub, inActiveClub } from "../db/active-clubs";
 import { clubs, facilities, fixtures, players, seasonDivisions, seasons } from "../db/schema";
 import { leagueSize, pickBotIdentities, type BotClubIdentity } from "../domain/bot-clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
@@ -81,7 +82,7 @@ export async function clubStrengths(db: Db): Promise<Map<string, number>> {
       currentAbility: players.currentAbility,
     })
     .from(players)
-    .where(eq(players.squad, "first"));
+    .where(and(eq(players.squad, "first"), inActiveClub(db)));
   const squads = new Map<
     string,
     { position: (typeof rows)[number]["position"]; currentAbility: number }[]
@@ -147,7 +148,85 @@ export interface StartSeasonResult {
 }
 
 /** Aynı anda iki sezon başlatılmasın (transaction boyunca tutulan danışma kilidi). */
-const SEASON_LOCK = 7_210_001;
+export const SEASON_LOCK = 7_210_001;
+
+interface DrawPlan {
+  seed: string;
+  previousDigest: string;
+  pairings: { round: number; home: string; away: string; division: Division | null }[];
+  rounds: number;
+  dates: Date[];
+}
+
+/**
+ * Sezonun kurası (yazmadan): doğrulanabilir tohum, çift devreli eşleşmeler (iki ligde her lig kendi
+ * kulüpleriyle; haftalar aynı maç günlerine düşer) ve maç günleri. `divisionOf` yoksa tek lig.
+ */
+export async function planDraw(
+  tx: Db,
+  season: number,
+  clubIds: readonly string[],
+  divisionOf: ((clubId: string) => Division | null) | null,
+  startsOn: string,
+): Promise<DrawPlan> {
+  const previousDigest =
+    season <= 1
+      ? GENESIS_DIGEST
+      : seasonDigest(
+          (
+            await tx
+              .select({ seed: fixtures.seed })
+              .from(fixtures)
+              .where(eq(fixtures.season, season - 1))
+          ).map((f) => f.seed),
+        );
+  const seed = drawSeed(season, clubIds, previousDigest);
+  const groups: (Division | null)[] = divisionOf ? ["super", "first"] : [null];
+  const pairings = groups.flatMap((division) =>
+    generateDoubleRoundRobin(
+      drawOrder(
+        clubIds.filter((id) => (divisionOf ? divisionOf(id) : null) === division),
+        seed,
+      ),
+    ).map((p) => ({ ...p, division })),
+  );
+  const rounds = pairings.reduce((m, p) => Math.max(m, p.round), 0);
+  // Devre arası: ikinci yarı, ilk yarının son maçından en az `league.midSeasonBreakDays` gün sonra
+  // başlar (kış transfer dönemi bu boşluktadır).
+  const dates = matchdayDates(
+    startsOn,
+    await getSetting(tx, "league.matchdayCron"),
+    await getSetting(tx, "league.timezone"),
+    rounds,
+    { afterRound: rounds / 2, days: await getSetting(tx, "league.midSeasonBreakDays") },
+  );
+  return { seed, previousDigest, pairings, rounds, dates };
+}
+
+/** Kuradaki lig maçlarını yazar; her maça commit-reveal tohumu üretilir. */
+export async function insertLeagueFixtures(
+  tx: Db,
+  season: number,
+  pairings: DrawPlan["pairings"],
+  dates: readonly Date[],
+): Promise<void> {
+  if (pairings.length === 0) return;
+  await tx.insert(fixtures).values(
+    pairings.map((p) => {
+      const matchSeed = generateMatchSeed();
+      return {
+        season,
+        round: p.round,
+        division: p.division,
+        homeClubId: p.home,
+        awayClubId: p.away,
+        scheduledAt: dates[p.round - 1]!,
+        seed: matchSeed,
+        seedHash: hashSeed(matchSeed),
+      };
+    }),
+  );
+}
 
 /**
  * Yeni sezonu başlatır (GAME_DESIGN › Lig ve sezon yapısı):
@@ -197,7 +276,8 @@ export async function startSeason(
     // --- Kulüpler: eksikler bot ---
     const existing = await tx
       .select({ id: clubs.id, name: clubs.name, isBot: clubs.isBot })
-      .from(clubs);
+      .from(clubs)
+      .where(activeClub());
     if (existing.length === 0) throw new HttpError(409, "no_clubs", "Lige katılacak kulüp yok");
     if (opts.divisions) {
       const problem = divisionMapProblem(
@@ -242,39 +322,16 @@ export async function startSeason(
     const youthSeeded = await seedYouthSquads(tx, season);
 
     // --- Kura ve fikstür ---
-    const clubIds = (await tx.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
-    const previousDigest =
-      previous === null
-        ? GENESIS_DIGEST
-        : seasonDigest(
-            (
-              await tx
-                .select({ seed: fixtures.seed })
-                .from(fixtures)
-                .where(eq(fixtures.season, previous))
-            ).map((f) => f.seed),
-          );
-    const seed = drawSeed(season, clubIds, previousDigest);
-    // İki ligde her lig kendi kulüpleriyle çift devreli oynar; haftalar aynı maç günlerine düşer.
-    const divisionOf = (id: string) => opts.divisions?.[id] ?? null;
-    const groups: (Division | null)[] = opts.divisions ? ["super", "first"] : [null];
-    const pairings = groups.flatMap((division) =>
-      generateDoubleRoundRobin(
-        drawOrder(
-          clubIds.filter((id) => divisionOf(id) === division),
-          seed,
-        ),
-      ).map((p) => ({ ...p, division })),
+    const clubIds = (await tx.select({ id: clubs.id }).from(clubs).where(activeClub())).map(
+      (c) => c.id,
     );
-    const rounds = pairings.reduce((m, p) => Math.max(m, p.round), 0);
-    // Devre arası: ikinci yarı, ilk yarının son maçından en az `league.midSeasonBreakDays` gün sonra
-    // başlar (kış transfer dönemi bu boşluktadır).
-    const dates = matchdayDates(
+    const divisionOf = (id: string) => opts.divisions?.[id] ?? null;
+    const { seed, previousDigest, pairings, rounds, dates } = await planDraw(
+      tx,
+      season,
+      clubIds,
+      opts.divisions ? divisionOf : null,
       opts.startsOn,
-      await getSetting(tx, "league.matchdayCron"),
-      await getSetting(tx, "league.timezone"),
-      rounds,
-      { afterRound: rounds / 2, days: await getSetting(tx, "league.midSeasonBreakDays") },
     );
 
     // Sarı kart birikimi sezonla birlikte sıfırlanır (sakatlık ve ceza süreleri devreder).
@@ -286,21 +343,7 @@ export async function startSeason(
         .insert(seasonDivisions)
         .values(clubIds.map((clubId) => ({ season, clubId, division: divisionOf(clubId)! })));
     }
-    await tx.insert(fixtures).values(
-      pairings.map((p) => {
-        const matchSeed = generateMatchSeed();
-        return {
-          season,
-          round: p.round,
-          division: p.division,
-          homeClubId: p.home,
-          awayClubId: p.away,
-          scheduledAt: dates[p.round - 1]!,
-          seed: matchSeed,
-          seedHash: hashSeed(matchSeed),
-        };
-      }),
-    );
+    await insertLeagueFixtures(tx, season, pairings, dates);
 
     // --- Lig kupası: turların takvimi ve 1. turun kurası (GAME_DESIGN › Lig kupası) ---
     const cup = await scheduleCup(tx, season, clubIds, dates, new Date());

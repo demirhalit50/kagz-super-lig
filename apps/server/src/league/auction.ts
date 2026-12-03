@@ -11,6 +11,7 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
+import { inActiveClub } from "../db/active-clubs";
 import { auctionLots, auctions, bids, clubs, players } from "../db/schema";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
@@ -61,6 +62,7 @@ export async function ensureContracts(tx: Db, season: number): Promise<number> {
         isNotNull(players.clubId),
         isNull(players.contractUntilSeason),
         eq(players.squad, "first"),
+        inActiveClub(tx),
       ),
     );
   for (const p of rows) {
@@ -107,13 +109,42 @@ export async function scheduleAuctions(
   });
 
   const windows = [window("summer", new Date(Math.max(now.getTime(), first.getTime() - lead)))];
-  const lastOfFirstHalf = dates[Math.floor(dates.length / 2) - 1];
-  if (lastOfFirstHalf && dates.length >= 2) {
-    const after = (await getSetting(tx, "auction.winterOpensAfterHours")) * HOUR_MS;
-    windows.push(window("winter", new Date(lastOfFirstHalf.getTime() + after)));
-  }
+  const winter = await winterStart(tx, dates);
+  if (winter) windows.push(window("winter", winter));
   await tx.insert(auctions).values(windows.map((w) => ({ season, ...w })));
   return windows;
+}
+
+/** Kış döneminin açılışı: ilk yarının son maçından `auction.winterOpensAfterHours` sonra. */
+async function winterStart(tx: Db, dates: readonly Date[]): Promise<Date | null> {
+  const lastOfFirstHalf = dates[Math.floor(dates.length / 2) - 1];
+  if (!lastOfFirstHalf || dates.length < 2) return null;
+  const after = (await getSetting(tx, "auction.winterOpensAfterHours")) * HOUR_MS;
+  return new Date(lastOfFirstHalf.getTime() + after);
+}
+
+/**
+ * Fikstür yeniden çekilince (takım silme / geri alma) hafta sayısı değişmiş olabilir: henüz açılmamış
+ * kış dönemi yeni devre arasına kayar. Yaz dönemi ilk maç gününe bağlıdır, o değişmez.
+ */
+export async function rescheduleWinterWindow(
+  tx: Db,
+  season: number,
+  dates: readonly Date[],
+): Promise<void> {
+  const startsAt = await winterStart(tx, dates);
+  if (!startsAt) return;
+  const duration = (await getSetting(tx, "auction.durationHours")) * HOUR_MS;
+  await tx
+    .update(auctions)
+    .set({ startsAt, endsAt: new Date(startsAt.getTime() + duration) })
+    .where(
+      and(
+        eq(auctions.season, season),
+        eq(auctions.kind, "winter"),
+        eq(auctions.status, "scheduled"),
+      ),
+    );
 }
 
 export interface OpenedAuction {

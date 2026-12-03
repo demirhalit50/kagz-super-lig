@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import {
   aiNews,
   clubs,
@@ -108,7 +109,8 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
       await tx.execute(sql`select pg_advisory_xact_lock(${CLUBS_LOCK})`);
       const existing = await tx
         .select({ id: clubs.id, name: clubs.name, shortName: clubs.shortName })
-        .from(clubs);
+        .from(clubs)
+        .where(activeClub());
       const shortName = body.shortName.toLocaleUpperCase("tr");
       if (clubNameTaken(existing, { name: body.name, shortName })) {
         throw new HttpError(409, "club_name_taken", "Bu ad ya da kısaltma başka bir kulüpte");

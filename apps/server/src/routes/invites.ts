@@ -88,10 +88,14 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
             name: clubs.name,
             shortName: clubs.shortName,
             ownerUserId: clubs.ownerUserId,
+            deletedAt: clubs.deletedAt,
           })
           .from(clubs)
           .where(eq(clubs.id, body.clubId));
         if (!row) throw notFound("Kulüp");
+        if (row.deletedAt) {
+          throw new HttpError(409, "club_not_available", "Bu kulüp çöp kutusunda");
+        }
         if (row.ownerUserId) {
           throw new HttpError(409, "club_not_available", "Bu kulübün zaten bir sahibi var");
         }
@@ -131,7 +135,8 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         role: body.role ?? null,
         expiresAt,
       });
-      // Herkese açık kayıt: kime, hangi tür, (varsa) hangi kulüp ve misafir mi. Kod ve e-posta yazılmaz.
+      // Herkese açık kayıt: kime, hangi tür, (varsa) hangi kulüp ve misafir ya da yönetici mi. Kod
+      // ve e-posta yazılmaz.
       await writeAudit(tx, {
         actor: user,
         action: "invite.create",
@@ -139,7 +144,7 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         after: {
           kind,
           ...(club ? { club: club.name } : {}),
-          ...(body.role === "guest" ? { role: "guest" } : {}),
+          ...(body.role === "guest" || body.role === "admin" ? { role: body.role } : {}),
         },
       });
       return {
@@ -195,10 +200,23 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         await tx.update(users).set({ passwordHash }).where(eq(users.id, id));
         // Şifre değişti: eski oturumların hepsi düşer.
         await tx.delete(sessions).where(eq(sessions.userId, id));
-        // Rol (GAME_DESIGN › Misafir): misafir daveti kulüpsüz menajeri misafir yapar; kulüplü ya da
-        // "menajer" daveti misafiri menajer yapar (favorisi silinir). Rolsüz davet rolü değiştirmez;
-        // yönetici her zaman yönetici kalır.
-        if (invite.role === "guest" && existing.role !== "guest") {
+        // Rol (GAME_DESIGN › Misafir, Yönetici daveti): yönetici daveti kişiyi yönetici yapar
+        // (misafirin favorisi silinir); misafir daveti kulüpsüz menajeri misafir yapar; kulüplü ya
+        // da "menajer" daveti misafiri menajer yapar (favorisi silinir). Rolsüz davet rolü
+        // değiştirmez; yönetici her zaman yönetici kalır.
+        if (invite.role === "admin") {
+          if (existing.role !== "admin") {
+            await tx.update(users).set({ role: "admin" }).where(eq(users.id, id));
+            if (existing.role === "guest") await setFavorite(tx, id, null, now);
+            await writeAudit(tx, {
+              actor: { id },
+              action: "user.role",
+              target: invite.displayName,
+              before: { role: existing.role },
+              after: { role: "admin" },
+            });
+          }
+        } else if (invite.role === "guest" && existing.role !== "guest") {
           await assertCanBeGuest(tx, existing);
           await tx.update(users).set({ role: "guest" }).where(eq(users.id, id));
         } else if (existing.role === "guest" && (invite.clubId || invite.role === "player")) {
@@ -216,16 +234,30 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
           })
           .returning({ id: users.id });
         id = created!.id;
+        if (invite.role === "admin") {
+          await writeAudit(tx, {
+            actor: { id },
+            action: "user.role",
+            target: invite.displayName,
+            before: { role: null },
+            after: { role: "admin" },
+          });
+        }
       }
       if (invite.clubId) {
         // Kulüp bu arada başkasına verilmiş olabilir: o zaman hiçbir şey değişmez (hesap da
         // açılmaz, bağlantı da harcanmaz); admin yeni bir bağlantı üretir.
         await tx.execute(sql`select id from clubs where id = ${invite.clubId} for update`);
         const [club] = await tx
-          .select({ id: clubs.id, name: clubs.name, ownerUserId: clubs.ownerUserId })
+          .select({
+            id: clubs.id,
+            name: clubs.name,
+            ownerUserId: clubs.ownerUserId,
+            deletedAt: clubs.deletedAt,
+          })
           .from(clubs)
           .where(eq(clubs.id, invite.clubId));
-        if (!club || club.ownerUserId) {
+        if (!club || club.ownerUserId || club.deletedAt) {
           throw new HttpError(
             409,
             "club_not_available",

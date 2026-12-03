@@ -156,7 +156,12 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
       }
       if (Object.keys(after).length === 0) throw noChanges();
 
-      const taken = clubNameTaken(all, changes, row.id);
+      // Ad, ligdeki (çöp kutusunda olmayan) kulüpler arasında tekildir.
+      const taken = clubNameTaken(
+        all.filter((c) => c.deletedAt === null),
+        changes,
+        row.id,
+      );
       if (taken) {
         throw new HttpError(409, "club_name_taken", "Bu ad ya da kısaltma başka bir kulüpte");
       }

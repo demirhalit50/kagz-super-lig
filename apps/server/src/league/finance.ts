@@ -9,6 +9,7 @@ import {
   type Score,
 } from "@kagz/shared";
 import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { activeClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
 import {
   budgetTransactions,
@@ -70,7 +71,8 @@ export async function ensureOpeningBudgets(tx: Db, season: number, at: Date): Pr
   const base = await getSetting(tx, "economy.openingBudget");
   const all = await tx
     .select({ id: clubs.id, budget: clubs.budget, isBot: clubs.isBot })
-    .from(clubs);
+    .from(clubs)
+    .where(activeClub());
   const opened = new Set(
     (
       await tx
@@ -343,6 +345,7 @@ export async function financeSummaries(db: Db): Promise<ClubFinanceSummary[]> {
     })
     .from(clubs)
     .leftJoin(players, eq(players.clubId, clubs.id))
+    .where(activeClub())
     .groupBy(clubs.id)
     .orderBy(asc(clubs.name));
   return rows.map((r) => ({

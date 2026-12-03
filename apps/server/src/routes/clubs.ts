@@ -10,6 +10,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "../db/schema";
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { entryCondition, recoveryRules } from "../domain/condition";
@@ -76,6 +77,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .select(clubColumns)
       .from(clubs)
       .leftJoin(users, eq(users.id, clubs.ownerUserId))
+      .where(activeClub())
       .orderBy(asc(clubs.name));
     // Sezon ortasında oluşturulan kulüp lige sonraki sezon katılır.
     const joins = await joinsSeasonOf(db);
@@ -108,7 +110,8 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
           shortName: clubs.shortName,
           ownerUserId: clubs.ownerUserId,
         })
-        .from(clubs);
+        .from(clubs)
+        .where(activeClub());
       if (existing.some((c) => c.ownerUserId === user.id)) {
         throw new HttpError(409, "user_has_club", "Zaten bir kulübün var");
       }

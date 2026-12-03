@@ -9,7 +9,8 @@ import { auditLog } from "../db/schema";
 export async function writeAudit(
   db: Pick<Db, "insert">,
   entry: {
-    actor: Pick<User, "id" | "email"> | null;
+    /** E-postasız (`email` yok) aktör de olur: kayda yalnızca kullanıcı id'si yazılır. */
+    actor: (Pick<User, "id"> & { email?: string | null }) | null;
     action: string;
     target?: string | null;
     before?: unknown;

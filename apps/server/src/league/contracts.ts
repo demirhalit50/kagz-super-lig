@@ -6,6 +6,7 @@ import type {
 } from "@kagz/shared";
 import { and, eq, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, seasons } from "../db/schema";
 import {
   contractSeasons,
@@ -233,7 +234,7 @@ export async function expireContracts(tx: Db, season: number, now: Date): Promis
     .select({ player: players, club: clubs.name, isBot: clubs.isBot })
     .from(players)
     .innerJoin(clubs, eq(clubs.id, players.clubId))
-    .where(sql`${players.contractUntilSeason} <= ${season}`)
+    .where(and(sql`${players.contractUntilSeason} <= ${season}`, activeClub()))
     .orderBy(players.id);
   const out: ContractExpiry = { expired: [], renewedByBots: 0 };
   for (const { player, club, isBot } of rows) {

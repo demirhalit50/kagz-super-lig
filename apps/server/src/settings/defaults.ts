@@ -262,6 +262,12 @@ export const SETTINGS = {
     default: 24,
     description: "Davet / şifre belirleme bağlantısının geçerlilik süresi (saat)",
   },
+  "auth.groupInviteTtlHours": {
+    schema: z.number().min(1).max(720),
+    // Halit kararı (GAME_DESIGN › Grup davet bağlantısı): 12 saat.
+    default: 12,
+    description: "Grup davet bağlantısının geçerlilik süresi (saat)",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,

@@ -12,6 +12,7 @@ import { LiveRooms } from "./live/rooms";
 import type { MatchdayJobs } from "./jobs/queue";
 import { adminRoutes } from "./routes/admin";
 import { adminCorrectionRoutes } from "./routes/admin-corrections";
+import { announcementRoutes } from "./routes/announcements";
 import { auctionRoutes } from "./routes/auction";
 import { auditRoutes } from "./routes/audit";
 import { awardRoutes } from "./routes/awards";
@@ -19,6 +20,7 @@ import { authRoutes } from "./routes/auth";
 import { bettingRoutes } from "./routes/betting";
 import { cosmeticsRoutes } from "./routes/cosmetics";
 import { clubRoutes } from "./routes/clubs";
+import { clubTrashRoutes } from "./routes/club-trash";
 import { coachRoutes } from "./routes/coaches";
 import { commentatorRoutes } from "./routes/commentator";
 import { crestRoutes } from "./routes/crest";
@@ -26,6 +28,7 @@ import { cupRoutes } from "./routes/cup";
 import { facilityRoutes } from "./routes/facilities";
 import { financeRoutes } from "./routes/finance";
 import { goalOfWeekRoutes } from "./routes/goal-of-week";
+import { groupInviteRoutes } from "./routes/group-invites";
 import { healthRoutes } from "./routes/health";
 import { inviteRoutes } from "./routes/invites";
 import { leagueRoutes } from "./routes/league";
@@ -55,6 +58,8 @@ export interface AppDeps {
   jobs?: Pick<MatchdayJobs, "enqueueNow">;
   /** Hatalı giriş sınırı (testlerde saat ve sınırlar verilebilir). Yoksa varsayılan. */
   loginLimiter?: LoginLimiter;
+  /** Grup bağlantısıyla katılma denemelerinin sınırı (testlerde verilebilir). Yoksa varsayılan. */
+  joinLimiter?: LoginLimiter;
   /** Saat (testlerde ilerletilebilir); yoksa sistem saati. TOTP, davet ve canlı yayın kullanır. */
   now?: () => Date;
   /** Canlı oda zamanlayıcısı (ms); 0: zamanlayıcı yok, testler `app.liveRooms.tick()` çağırır. */
@@ -104,6 +109,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   authRoutes(app, deps);
   totpRoutes(app, deps);
   inviteRoutes(app, deps);
+  groupInviteRoutes(app, deps);
   clubRoutes(app, deps);
   playerRoutes(app, deps);
   matchRoutes(app, deps);
@@ -111,6 +117,8 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   leagueRoutes(app, deps);
   adminRoutes(app, deps);
   adminCorrectionRoutes(app, deps);
+  clubTrashRoutes(app, deps);
+  announcementRoutes(app, deps);
   commentatorRoutes(app, deps);
   auditRoutes(app, deps);
   newsRoutes(app, deps);

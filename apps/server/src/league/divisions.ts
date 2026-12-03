@@ -13,6 +13,7 @@ import cronParser from "cron-parser";
 import { and, eq, lte, max, sql } from "drizzle-orm";
 import type { EngineConfig } from "@kagz/engine";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, matches, seasonDivisions, seasons } from "../db/schema";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { drawOrder } from "../domain/fixture-draw";
@@ -165,7 +166,9 @@ export async function leagueStructure(db: Db, season?: number): Promise<LeagueSt
       ),
     ];
     const clubIds =
-      ids.length > 0 ? ids : (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+      ids.length > 0
+        ? ids
+        : (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map((c) => c.id);
     return {
       season: target,
       divisions: [{ division: "super", clubIds }],
@@ -264,7 +267,7 @@ export async function playoffMatchConfig(db: Db): Promise<Partial<EngineConfig>>
 export async function seasonPlan(db: Db): Promise<SeasonPlan> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
   const current = last?.season ?? null;
-  const all = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
+  const all = (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map((c) => c.id);
   const suggested: DivisionMap = {};
   if (current === null) {
     // Hiç sezon yok: kulüp sırası belirsiz; ilk yarı Süper Lig.
