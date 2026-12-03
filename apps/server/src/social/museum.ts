@@ -353,7 +353,9 @@ export function awardedPlayers(
   rows: Pick<AwardRow, "season" | "kind" | "playerId" | "playerName" | "position">[],
 ): AwardedPlayer[] {
   const out = new Map<string, AwardedPlayer>();
-  for (const r of [...rows].sort((a, b) => a.season - b.season)) {
+  const order = (k: AwardKind) => AWARD_KINDS.indexOf(k);
+  const sorted = [...rows].sort((a, b) => a.season - b.season || order(a.kind) - order(b.kind));
+  for (const r of sorted) {
     if (!BOOSTED_AWARDS.includes(r.kind)) continue;
     const p = out.get(r.playerId) ?? {
       playerId: r.playerId,

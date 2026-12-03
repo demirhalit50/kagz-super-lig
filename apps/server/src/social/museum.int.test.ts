@@ -131,8 +131,8 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
     );
 
     // Kupa maçları: B iki kez 5-0 kazanır. Puan tablosuna sayılsaydı averajla B şampiyon olurdu.
-    await playedMatch(B, A, 12, [5, 0], [], { competition: "cup", round: 1 });
-    const final = await playedMatch(B, A, 11, [5, 0], [], { competition: "cup", round: 2 });
+    await playedMatch(B, A, 12, [5, 0], [], { competition: "cup", round: 11 });
+    const final = await playedMatch(B, A, 11, [5, 0], [], { competition: "cup", round: 12 });
     await db.insert(cupRounds).values({
       season: 1,
       position: 1,
