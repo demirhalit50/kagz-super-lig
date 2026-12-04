@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
 import { FORMATION_LAYOUTS, POSITION_ROLES } from "./formation";
+import { LIVE_LOOKAHEAD_MATCH_SECONDS, liveLookaheadSeconds, type LiveSpeed } from "./live";
 import { SideSchema, type MatchEvent, type Side } from "./match";
 import {
   FormationSchema,
@@ -42,6 +43,23 @@ export const HALF_TIME_MINUTE = 45;
  */
 export function liveOrderMinute(matchSeconds: number, leadSeconds: number): number {
   return Math.ceil((matchSeconds + leadSeconds) / 60);
+}
+
+/**
+ * Hızlı yayında devreye girme süresi (Hamıbıra kararı, 2026-12-04). Yayın hızlıyken saatin daha
+ * ilerisi önden gönderilir (`liveLookaheadSeconds`); gönderilmiş an değişmesin diye süre, önden
+ * gönderilen kısmın 30 saniyeyi aştığı kadar, işlem payı olarak da o hızdaki önden gönderme
+ * süresinin 30'u aştığı kadar uzar. 1x–5x'te ayar aynen geçerlidir; varsayılan 90 ile 15x'te 210,
+ * 30x'te 390, 60x'te 750 maç saniyesi (gerçek zamanda yaklaşık 4–5 saniye).
+ * `aheadSeconds`: önden gönderilmiş en ileri an − saat (shared `liveRevealedSeconds`).
+ */
+export function liveTacticLeadSeconds(
+  leadSeconds: number,
+  aheadSeconds: number,
+  speed: LiveSpeed,
+): number {
+  const extra = (s: number) => Math.max(0, s - LIVE_LOOKAHEAD_MATCH_SECONDS);
+  return leadSeconds + extra(aheadSeconds) + extra(liveLookaheadSeconds(speed));
 }
 
 export const LiveSubstitutionSchema = z

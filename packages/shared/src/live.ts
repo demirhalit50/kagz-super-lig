@@ -22,13 +22,45 @@ export const BASE_PLAYBACK_RATE = 90 / MATCH_WATCH_MINUTES;
 /** Her golde oynatmanın duracağı gerçek süre (ms); GAME_DESIGN: "yaklaşık 2 saniye". */
 export const GOAL_PAUSE_MS = 2000;
 /**
- * Sunucunun saatin ne kadar ilerisindeki olayları ve konumları önceden göndereceği (maç saniyesi).
- * Akıcı çizim ve gol duraklamasını önceden bilmek için; sonucu bundan fazla açmaz.
+ * Sunucunun saatin ne kadar ilerisindeki olayları ve konumları önceden göndereceği (maç saniyesi),
+ * en az. Akıcı çizim ve gol duraklamasını önceden bilmek için; sonucu bundan fazla açmaz. Hızlı
+ * yayında süre hıza göre uzar: bkz. `liveLookaheadSeconds`.
  */
 export const LIVE_LOOKAHEAD_MATCH_SECONDS = 30;
+/**
+ * Hızlı yayında önden gönderilen süre, gerçek zamanda en az bu kadar (saniye) olur: sunucu saati
+ * yarım saniyede bir ilerletir; 60x'te yarım saniyede 90 maç saniyesi geçer.
+ */
+export const LIVE_LOOKAHEAD_REAL_SECONDS = 2;
 
-export const LiveSpeedSchema = z.union([z.literal(1), z.literal(2)]);
+/**
+ * Yayın hızları. 1x ve 2x menajerlerin isteğiyle; hepsi adminin maç günü hızıyla seçilebilir
+ * (GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı; seçenekler `settings` ›
+ * `live.adminSpeeds`).
+ */
+export const LIVE_SPEEDS = [1, 2, 3, 5, 15, 30, 60] as const;
+export const LiveSpeedSchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(5),
+  z.literal(15),
+  z.literal(30),
+  z.literal(60),
+]);
 export type LiveSpeed = z.infer<typeof LiveSpeedSchema>;
+
+/**
+ * Bu hızda saatin ne kadar ilerisinin önden gönderileceği (maç saniyesi): en az
+ * `LIVE_LOOKAHEAD_MATCH_SECONDS`, gerçek zamanda en az `LIVE_LOOKAHEAD_REAL_SECONDS`.
+ * 1x–5x: 30, 15x: 90, 30x: 180, 60x: 360.
+ */
+export function liveLookaheadSeconds(speed: LiveSpeed): number {
+  return Math.max(
+    LIVE_LOOKAHEAD_MATCH_SECONDS,
+    BASE_PLAYBACK_RATE * speed * LIVE_LOOKAHEAD_REAL_SECONDS,
+  );
+}
 
 /** Hız değişikliği: başlangıçtan `realMs` sonra hız `speed` oldu. */
 export const SpeedChangeSchema = z
@@ -76,6 +108,12 @@ export const LiveStateSchema = z
     speed: LiveSpeedSchema,
     /** Bekleyen 2x isteği. */
     speedRequest: SpeedRequestSchema.nullable(),
+    /**
+     * Adminin bu maçın günü için seçtiği hız (Hamıbıra kararı, 2026-12-04). 1x dışındaysa günün
+     * bütün maçları bu hızda oynar ve menajer hız işlemleri kapalıdır (409 `speed_locked`); ekranda
+     * "Bugünkü maçlar 5x" gibi gösterilir. Sunucu her zaman gönderir.
+     */
+    adminSpeed: LiveSpeedSchema.optional(),
     /** Menajerler şu an odada mı? */
     connected: z.object({ home: z.boolean(), away: z.boolean() }).strict(),
     /** Bu bağlantının rolü. */
@@ -118,6 +156,7 @@ export type LiveSpeedAction = z.infer<typeof LiveSpeedActionSchema>;
  * - `request`: hız 1 ve bekleyen istek yokken 2x ister.
  * - `accept` / `decline`: yalnızca isteği yapmayan taraf; kabulde hız hemen 2 olur.
  * - `reset`: her iki taraf da her an; hız 1'e döner, bekleyen istek düşer.
+ * Adminin maç günü hızı 1x dışındaysa hiçbiri yapılamaz: 409 `speed_locked`.
  */
 export const LiveSpeedBodySchema = z.object({ action: LiveSpeedActionSchema }).strict();
 
@@ -184,4 +223,41 @@ export function liveMatchTime(
       }
     }
   }
+}
+
+/** Başlangıçtan `realMs` sonraki hız (o ana kadarki son hız değişikliği; yoksa 1). */
+export function liveSpeedAt(changes: readonly SpeedChange[], realMs: number): LiveSpeed {
+  let speed: LiveSpeed = 1;
+  for (const change of changes) {
+    if (change.realMs > realMs) break;
+    speed = change.speed;
+  }
+  return speed;
+}
+
+/**
+ * Başlangıçtan `realMs` sonra yayının o ana kadar önden gönderdiği en ileri an (maç saniyesi;
+ * maç sonunu geçebilir):
+ * her an için saat + o anki hızın önden gönderme süresi (`liveLookaheadSeconds`), bunların en
+ * büyüğü. Hız düşse de daha önce gönderilmiş kısım geri alınmaz. Sunucu akışta bu ana kadar
+ * gönderir; canlı taktik ve canlı iddia da buna göre hesaplanır (gönderilmiş an değişmesin, oran
+ * önden bilinen golü içersin). Başlamadan önce başlangıçtaki hız geçerlidir.
+ */
+export function liveRevealedSeconds(
+  clock: Pick<LiveClock, "speedChanges" | "endMatchSeconds">,
+  realMs: number,
+  goals: readonly number[],
+): number {
+  const target = Math.max(0, realMs);
+  let revealed = 0;
+  let speed: LiveSpeed = 1;
+  for (const change of clock.speedChanges) {
+    if (change.realMs > target) break;
+    // Hız değişmeden hemen önce ulaşılan an (saat süreklidir; değişiklik anında aynıdır).
+    const at = liveMatchTime(clock, change.realMs, goals).matchSeconds;
+    revealed = Math.max(revealed, at + liveLookaheadSeconds(speed));
+    speed = change.speed;
+  }
+  const now = liveMatchTime(clock, target, goals).matchSeconds;
+  return Math.max(revealed, now + liveLookaheadSeconds(speed));
 }

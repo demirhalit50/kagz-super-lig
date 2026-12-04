@@ -36,6 +36,7 @@ import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
+import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
@@ -545,6 +546,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
             ? {
                 // Geç kalan iş (sunucu kapalıydı) maçı şimdi başlatır; kimse ortasından izlemez.
                 liveStartedAt: new Date(Math.max(fixture.scheduledAt.getTime(), now.getTime())),
+                // Adminin maç günü hızı 1x dışındaysa saat baştan o hızla işler.
+                liveSpeedChanges: await initialSpeedChanges(tx, fixture.scheduledAt),
                 aftermath,
               }
             : {}),

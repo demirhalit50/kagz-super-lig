@@ -18,6 +18,10 @@ import {
   CreatedBotClubSchema,
   StartSeasonBodySchema,
   StartSeasonResponseSchema,
+  DateOnlySchema,
+  MatchdaySpeedSchema,
+  MatchdaySpeedsSchema,
+  SetMatchdaySpeedBodySchema,
 } from "./admin";
 import {
   AuctionStateSchema,
@@ -1171,6 +1175,25 @@ export const contract = {
     path: "/admin/seasons",
     body: StartSeasonBodySchema,
     response: StartSeasonResponseSchema,
+    access: "admin",
+  }),
+  /** Bitmemiş maç günleri ve hızları (bkz. `MatchdaySpeedSchema`). */
+  adminGetMatchdaySpeeds: endpoint({
+    method: "GET",
+    path: "/admin/matchday-speeds",
+    response: MatchdaySpeedsSchema,
+    access: "admin",
+  }),
+  /**
+   * Maç gününün hızını seç; yayındaki maçlar hemen geçer. 400 `invalid_speed`, 404 `not_found`,
+   * 409 `matchday_finished` (bkz. `SetMatchdaySpeedBodySchema`).
+   */
+  adminSetMatchdaySpeed: endpoint({
+    method: "PUT",
+    path: "/admin/matchday-speeds/:day",
+    params: z.object({ day: DateOnlySchema }).strict(),
+    body: SetMatchdaySpeedBodySchema,
+    response: MatchdaySpeedSchema,
     access: "admin",
   }),
   /** Maçı ertele. 409 `fixture_not_postponable` (oynanmış/canlı maç). */
