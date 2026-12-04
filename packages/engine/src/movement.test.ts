@@ -231,4 +231,45 @@ describe("maçta gerçekçi hareket", () => {
     }
     expect(goals).toBeGreaterThan(5);
   });
+
+  /** Ardışık iki karede topun yer değiştirmesi (m). */
+  const step = (a: PositionFrame, b: PositionFrame) =>
+    [(b.ball[0] - a.ball[0]) / 10, (b.ball[1] - a.ball[1]) / 10] as const;
+
+  it("top dokunuşsuz geri dönmez (pas alıcıya ulaşamayınca geri yuvarlanmaz)", () => {
+    let reversals = 0;
+    for (const r of matches) {
+      const times = r.events.map((e) => e.t);
+      for (let i = 2; i < r.frames.length; i++) {
+        const [ux, uy] = step(r.frames[i - 2]!, r.frames[i - 1]!);
+        const [vx, vy] = step(r.frames[i - 1]!, r.frames[i]!);
+        const u = Math.hypot(ux, uy);
+        const v = Math.hypot(vx, vy);
+        // İki yarım saniyede de 2,5 m/s'den hızlı ve 120°'den fazla dönen top, yakında olay yokken.
+        if (u < 1.25 || v < 1.25 || (ux * vx + uy * vy) / (u * v) > -0.5) continue;
+        const t = r.frames[i - 1]!.t;
+        if (!times.some((x) => Math.abs(x - t) <= 0.6)) reversals++;
+      }
+    }
+    // Eskiden alıcıya yetişemeyen pas geri yuvarlanıyordu: maç başına ≈ 400.
+    expect(reversals / matches.length).toBeLessThan(80);
+  });
+
+  it("uçan top yavaşlar (sabit hızla gidip birden durmaz)", () => {
+    let slower = 0;
+    let faster = 0;
+    for (const r of matches) {
+      for (let i = 2; i < r.frames.length; i++) {
+        const [ux, uy] = step(r.frames[i - 2]!, r.frames[i - 1]!);
+        const [vx, vy] = step(r.frames[i - 1]!, r.frames[i]!);
+        const u = Math.hypot(ux, uy);
+        const v = Math.hypot(vx, vy);
+        // Aynı uçuş: iki yarım saniyede de hızlı (> 16 m/s) ve aynı yönde.
+        if (u < 8 || v < 8 || (ux * vx + uy * vy) / (u * v) < 0.98) continue;
+        if (v < u - 0.25) slower++;
+        else if (v > u + 0.25) faster++;
+      }
+    }
+    expect(slower).toBeGreaterThan(5 * faster);
+  });
 });
