@@ -134,12 +134,29 @@ export function PlayerSheet({
 }
 
 /** Dört özellik grubu (kalecide kalecilik başta). Oyuncu kartı ve profil sayfası kullanır. */
-export function AttributeGroups({ player }: { player: PlayerPublic }) {
+export function AttributeGroups({
+  player,
+  compact,
+}: {
+  player: PlayerPublic;
+  /** Dar panel (dizilim ekranı): iki sütun, küçük yazı. */
+  compact?: boolean;
+}) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div
+      className={cn(
+        "grid",
+        compact ? "grid-cols-2 gap-x-3 gap-y-2" : "grid-cols-1 gap-4 sm:grid-cols-2",
+      )}
+    >
       {orderedGroups(player).map((g) => (
         <section key={g.title} aria-label={g.title}>
-          <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
+          <h3
+            className={cn(
+              "mb-1 font-semibold tracking-wide text-muted uppercase",
+              compact ? "text-[10px]" : "text-xs",
+            )}
+          >
             {g.title}
           </h3>
           <dl>
@@ -148,9 +165,12 @@ export function AttributeGroups({ player }: { player: PlayerPublic }) {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between border-b border-border/50 py-1.5 text-sm"
+                  className={cn(
+                    "flex items-center justify-between gap-1 border-b border-border/50",
+                    compact ? "py-0.5 text-xs" : "py-1.5 text-sm",
+                  )}
                 >
-                  <dt className="text-muted">{ATTRIBUTE_LABELS[key]}</dt>
+                  <dt className="truncate text-muted">{ATTRIBUTE_LABELS[key]}</dt>
                   <dd className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</dd>
                 </div>
               );
