@@ -13,6 +13,7 @@ import { activeClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
 import {
   aiNews,
+  auctions,
   clubs,
   fixtures,
   matchInputs,
@@ -174,7 +175,11 @@ async function lockRunningSeason(tx: Db, season: number, what: string): Promise<
  * Ligi iptal eder: kalan bütün maçlar (lig, kupa, play-off) `cancelled` olur, sezon şampiyonsuz
  * kapanır (`seasons.cancelled_at`): play-off kurulmaz, ödül töreni açılmaz, sonraki sezonun lig
  * dağılımı aynen kalır. Oynanmış maçlar kayıtta kalır. Sezon sonu işi (yaşlanma, emeklilik,
- * sözleşmeler) sonraki maç günü işinde ya da yeni sezon başlatılırken olağan şekilde çalışır.
+ * sözleşmeler) yeni sezon başlatılırken çalışır.
+ *
+ * Yeni sezon başlatılana kadar ara dönem: açılmamış transfer dönemleri silinir (o dönemlere konan
+ * oyuncular kulübünde kalır; yeni sezon kendi dönemlerini kurar), açık dönem süresini doldurur.
+ * Kulüp kimliği, arma ve maskot ara dönemde sınırsız değişir (`seasonState` › `paused`).
  */
 export async function cancelSeason(
   db: Db,
@@ -199,11 +204,19 @@ export async function cancelSeason(
         .where(inArray(fixtures.id, ids));
     }
     await tx.update(seasons).set({ cancelledAt: now }).where(eq(seasons.season, season));
+    const windows = await tx
+      .delete(auctions)
+      .where(and(eq(auctions.season, season), eq(auctions.status, "scheduled")))
+      .returning({ kind: auctions.kind });
     await writeAudit(tx, {
       actor,
       action: "season.cancel",
       target: String(season),
-      after: { cancelledCount: ids.length, reason },
+      after: {
+        cancelledCount: ids.length,
+        ...(windows.length > 0 ? { windowsCancelled: windows.map((w) => w.kind) } : {}),
+        reason,
+      },
     });
     return { season, cancelledCount: ids.length };
   });

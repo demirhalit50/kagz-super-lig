@@ -26,15 +26,21 @@ type PlayerRow = typeof players.$inferSelect;
 const contractError = (code: (typeof SQUAD_CONTRACT_ERROR_CODES)[number], message: string) =>
   new HttpError(409, code, message);
 
-/** İçinde bulunulan sezon ve bitip bitmediği (yeni sezon henüz başlatılmadıysa bitmiş sayılır). */
-export async function seasonState(db: Db): Promise<{ season: number; ended: boolean }> {
+/**
+ * İçinde bulunulan sezon ve bitip bitmediği (yeni sezon henüz başlatılmadıysa bitmiş sayılır).
+ * `paused`: ara dönem (GAME_DESIGN › Ligi iptal et): admin bu sezonu iptal etti, yeni sezon
+ * başlamadı.
+ */
+export async function seasonState(
+  db: Db,
+): Promise<{ season: number; ended: boolean; paused: boolean }> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
-  if (last?.season == null) return { season: 1, ended: false };
+  if (last?.season == null) return { season: 1, ended: false, paused: false };
   const [row] = await db
-    .select({ endedAt: seasons.endedAt })
+    .select({ endedAt: seasons.endedAt, cancelledAt: seasons.cancelledAt })
     .from(seasons)
     .where(eq(seasons.season, last.season));
-  return { season: last.season, ended: row?.endedAt != null };
+  return { season: last.season, ended: row?.endedAt != null, paused: row?.cancelledAt != null };
 }
 
 /**

@@ -36,8 +36,8 @@ async function statusOf(db: Db, clubId: string): Promise<MascotStatus> {
     .from(clubs)
     .where(eq(clubs.id, clubId));
   if (!club) throw notFound("Kulüp");
-  const { season } = await seasonState(db);
-  return { mascot: toMascot(clubId, club.mascot) ?? null, ...crestChange(club, season) };
+  const { season, paused } = await seasonState(db);
+  return { mascot: toMascot(clubId, club.mascot) ?? null, ...crestChange(club, season, paused) };
 }
 
 /** Menajerin maskot durumu: görünen maskot ve bu sezon değiştirip değiştiremeyeceği. */
@@ -66,9 +66,9 @@ export async function setMascot(
     await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
     const [club] = await tx.select().from(clubs).where(eq(clubs.id, clubId));
     if (!club) throw notFound("Kulüp");
-    const { season } = await seasonState(tx);
+    const { season, paused } = await seasonState(tx);
     const rights = { changedSeason: club.mascotChangedSeason, freeNext: club.mascotFreeNext };
-    if (!crestChange(rights, season).canChange) {
+    if (!crestChange(rights, season, paused).canChange) {
       throw new HttpError(409, "mascot_change_limit", "Maskot sezonda bir kez değişebilir");
     }
 
@@ -88,7 +88,7 @@ export async function setMascot(
       await tx.delete(clubMascotImages).where(eq(clubMascotImages.clubId, clubId));
       mascot = { kind: "template", animal: body.animal, ...name };
     }
-    const next = afterCrestChange(rights, season);
+    const next = afterCrestChange(rights, season, paused);
     await tx
       .update(clubs)
       .set({

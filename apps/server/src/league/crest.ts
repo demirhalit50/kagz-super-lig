@@ -40,8 +40,8 @@ async function statusOf(db: Db, clubId: string): Promise<CrestStatus> {
     .from(clubs)
     .where(eq(clubs.id, clubId));
   if (!club) throw notFound("Kulüp");
-  const { season } = await seasonState(db);
-  return { crest: toCrest(clubId, club.crest) ?? null, ...crestChange(club, season) };
+  const { season, paused } = await seasonState(db);
+  return { crest: toCrest(clubId, club.crest) ?? null, ...crestChange(club, season, paused) };
 }
 
 /** Menajerin arma durumu: görünen arma ve bu sezon değiştirip değiştiremeyeceği. */
@@ -69,9 +69,9 @@ export async function setCrest(
     await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
     const [club] = await tx.select().from(clubs).where(eq(clubs.id, clubId));
     if (!club) throw notFound("Kulüp");
-    const { season } = await seasonState(tx);
+    const { season, paused } = await seasonState(tx);
     const rights = { changedSeason: club.crestChangedSeason, freeNext: club.crestFreeNext };
-    if (!crestChange(rights, season).canChange) {
+    if (!crestChange(rights, season, paused).canChange) {
       throw new HttpError(409, "crest_change_limit", "Arma sezonda bir kez değişebilir");
     }
 
@@ -94,7 +94,7 @@ export async function setCrest(
       await tx.delete(clubCrestImages).where(eq(clubCrestImages.clubId, clubId));
       crest = { kind: "template", shape: body.shape, symbol: body.symbol };
     }
-    const next = afterCrestChange(rights, season);
+    const next = afterCrestChange(rights, season, paused);
     await tx
       .update(clubs)
       .set({
