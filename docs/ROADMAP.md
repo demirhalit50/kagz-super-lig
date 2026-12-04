@@ -316,6 +316,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 ## Faz 8 – İleri özellikler
 
 - [x] [F] Puskás adayları için Three.js ile 3D gol tekrarı
+- [x] [F] Açılış ekranı: site her açıldığında (sekme başına bir kez) ~2 sn "Hemu Bira Presents", dokununca geçilir (Halit isteği, 2026-12-04)
 - [x] [F] Kulüp müzesi
   - [x] [F] Müze sayfası (kupa dolabı, utanç köşesi, efsaneler, rekorlar), kulüp sayfasında kısa yol; sözleşme (`getClubMuseum`) ve mock
   - [x] [F] (sunucu) Sezonlar boyu birikmiş kupalar, oyuncu istatistikleri (ayrılanlar dahil), rekorlar

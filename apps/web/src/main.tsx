@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
+import { IntroSplash } from "./components/brand/IntroSplash";
 import { handleTotpRequired } from "./features/admin/TotpGate";
 import { API_MODE } from "./lib/api";
 import { shouldRetryQuery } from "./lib/query-retry";
@@ -35,6 +36,7 @@ void enableMocking().then(() => {
         <BrowserRouter>
           <App />
         </BrowserRouter>
+        <IntroSplash />
       </QueryClientProvider>
     </StrictMode>,
   );
