@@ -1,4 +1,4 @@
-import { PlayerInternalSchema } from "@kagz/shared";
+import { POSITIONS, PlayerInternalSchema, type Position } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { computeCurrentAbility } from "./ability";
 import {
@@ -185,6 +185,25 @@ describe("generateAuctionPool", () => {
         expect(p.currentAbility).toBe(computeCurrentAbility(p.attributes, p.position));
       }
     }
+  });
+
+  it("mevkiler verilirse her mevkiden tam o kadar oyuncu; yıldızlar tek mevkiye yığılmaz", () => {
+    const positions = POSITIONS.flatMap((p) => Array<Position>(24).fill(p));
+    const players = generateAuctionPool(new Rng("mevki"), {
+      size: 0,
+      leagueAbility: 58,
+      positions,
+    });
+    expect(players).toHaveLength(288);
+    for (const position of POSITIONS) {
+      expect(players.filter((p) => p.position === position)).toHaveLength(24);
+    }
+    // Yıldızlar (yüksek potansiyelli 17–20 yaş gençler) birkaç farklı mevkide.
+    const stars = players.filter((p) => p.age <= 20 && p.potential >= 82);
+    expect(new Set(stars.map((p) => p.position)).size).toBeGreaterThan(3);
+    expect(
+      generateAuctionPool(new Rng("mevki"), { size: 0, leagueAbility: 58, positions }),
+    ).toEqual(players);
   });
 
   it("yaşlar dengeli: genç, olgun ve tecrübeli oyuncular var", () => {

@@ -1,4 +1,4 @@
-import { AuctionStateSchema, LotSchema } from "@kagz/shared";
+import { AuctionStateSchema, LotSchema, POSITIONS } from "@kagz/shared";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -139,13 +139,13 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     });
   });
 
-  it("saati gelince yaz dönemi açılır: 30 oyunculuk havuz 6 dalgaya 5'er; taban fiyat, maaş ve sözleşme", async () => {
+  it("saati gelince yaz dönemi açılır: her dalgada her mevkiden 4 oyuncu (288); taban fiyat, maaş ve sözleşme", async () => {
     const summer = await window("summer");
     const early = await runMatchday(db, { now: new Date(summer.startsAt.getTime() - MINUTE) });
     expect(early.auctionsOpened).toEqual([]);
     const due = await runMatchday(db, { now: summer.startsAt });
     expect(due.failed).toEqual([]);
-    expect(due.auctionsOpened).toEqual([{ season: 1, kind: "summer", lots: 30 }]);
+    expect(due.auctionsOpened).toEqual([{ season: 1, kind: "summer", lots: 288 }]);
     // İkinci çalışmada yeniden açılmaz.
     expect((await runMatchday(db, { now: summer.startsAt })).auctionsOpened).toEqual([]);
 
@@ -155,7 +155,7 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
       .from(auctionLots)
       .innerJoin(players, eq(players.id, auctionLots.playerId))
       .where(eq(auctionLots.auctionId, summer.id));
-    expect(lots).toHaveLength(30);
+    expect(lots).toHaveLength(288);
     for (const { lot, player } of lots) {
       expect(player.clubId).toBeNull();
       expect(lot).toMatchObject({
@@ -173,18 +173,26 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
       expect(offset / (12 * HOUR)).toBeLessThan(6);
       expect(lot.endsAt.getTime()).toBe(lot.opensAt.getTime() + 12 * HOUR);
     }
-    const perWave = new Map<number, number[]>();
+    const perWave = new Map<number, (typeof lots)[number]["player"][]>();
     for (const { lot, player } of lots) {
       const t = lot.opensAt.getTime();
-      perWave.set(t, [...(perWave.get(t) ?? []), player.currentAbility]);
+      perWave.set(t, [...(perWave.get(t) ?? []), player]);
     }
-    expect([...perWave.values()].map((w) => w.length)).toEqual([5, 5, 5, 5, 5, 5]);
-    // Her dalgada en güçlü 6 oyuncudan biri var (dalgalar güçte de dengeli).
-    const top6 = lots
-      .map((l) => l.player.currentAbility)
-      .sort((a, b) => b - a)
-      .at(5)!;
-    for (const w of perWave.values()) expect(Math.max(...w)).toBeGreaterThanOrEqual(top6);
+    expect([...perWave.values()].map((w) => w.length)).toEqual([48, 48, 48, 48, 48, 48]);
+    for (const position of POSITIONS) {
+      // Her dalgada her mevkiden 4 oyuncu, aralarında o mevkinin en güçlü 6'sından biri (dalgalar
+      // güçte de dengeli).
+      const top6 = lots
+        .filter((l) => l.player.position === position)
+        .map((l) => l.player.currentAbility)
+        .sort((a, b) => b - a)
+        .at(5)!;
+      for (const w of perWave.values()) {
+        const here = w.filter((p) => p.position === position);
+        expect(here).toHaveLength(4);
+        expect(Math.max(...here.map((p) => p.currentAbility))).toBeGreaterThanOrEqual(top6);
+      }
+    }
     // Son dalga dönemin bitişinde biter.
     expect(Math.max(...lots.map((l) => l.lot.endsAt.getTime()))).toBe(summer.endsAt.getTime());
     // Havuz dengeli: kaleci var, gençler ve yüksek potansiyelliler var.
@@ -196,13 +204,13 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
       .select()
       .from(players)
       .where(and(isNull(players.clubId), isNull(players.retiredSeason)));
-    expect(free).toHaveLength(30);
+    expect(free).toHaveLength(288);
     expect(free.every((p) => p.salary === 0 && p.contractUntilSeason === null)).toBe(true);
 
     const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "auction.open"));
     expect(audit).toMatchObject({
       target: "1:summer",
-      after: { season: 1, kind: "summer", lots: 30, waves: 6 },
+      after: { season: 1, kind: "summer", lots: 288, waves: 6 },
     });
   });
 
@@ -210,13 +218,27 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     const summer = await window("summer");
     clock = summer.startsAt.getTime() + HOUR;
     const first = await state();
-    expect(first.state.auction).toMatchObject({ kind: "summer", status: "open" });
-    expect(first.state.lots).toHaveLength(5);
-    // Dalga açılır açılmaz görünür: 12. saatte 10, son dalgada 30.
+    expect(first.state.auction).toMatchObject({
+      kind: "summer",
+      status: "open",
+      waves: {
+        total: 6,
+        current: {
+          number: 1,
+          opensAt: summer.startsAt.toISOString(),
+          endsAt: new Date(summer.startsAt.getTime() + 12 * HOUR).toISOString(),
+        },
+        nextOpensAt: new Date(summer.startsAt.getTime() + 12 * HOUR).toISOString(),
+      },
+    });
+    expect(first.state.auction).not.toHaveProperty("closedEarlyAt");
+    expect(first.state.lots).toHaveLength(48);
+    expect(first.state.lots.every((l) => l.wave === 1)).toBe(true);
+    // Dalga açılır açılmaz görünür: 12. saatte 96, son dalgada 288.
     clock = summer.startsAt.getTime() + 12 * HOUR - 1;
-    expect((await state()).state.lots).toHaveLength(5);
+    expect((await state()).state.lots).toHaveLength(48);
     clock = summer.startsAt.getTime() + 12 * HOUR;
-    expect((await state()).state.lots).toHaveLength(10);
+    expect((await state()).state.lots).toHaveLength(96);
     // Gizli dalgadaki oyuncuya teklif verilemez.
     const hidden = (
       await db
@@ -235,7 +257,8 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     expect(bid.json().error.code).toBe("auction_closed");
     clock = summer.startsAt.getTime() + 60 * HOUR;
     const { body, state: s } = await state();
-    expect(s.lots).toHaveLength(30);
+    expect(s.lots).toHaveLength(288);
+    expect(s.auction?.waves).toMatchObject({ current: { number: 6 }, nextOpensAt: null });
     const truth = new Map(
       (await db.select().from(players).where(isNull(players.clubId))).map((p) => [p.id, p]),
     );
@@ -257,14 +280,14 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
       expect(lot.player.potentialRange.max).toBeGreaterThanOrEqual(p.potential);
     }
     // Pahalıdan ucuza sıralı.
-    expect(s.lots.filter((l) => l.status === "open")).toHaveLength(5);
+    expect(s.lots.filter((l) => l.status === "open")).toHaveLength(48);
     const prices = s.lots.map((l) => l.basePrice);
     expect(prices).toEqual([...prices].sort((a, b) => b - a));
     expect(body).not.toMatch(/"potential"|growthRate|agingProfile|rangeSeed|attributeProgress/);
     expect(s.finance).toMatchObject({ blocked: 0, leadingCount: 0, leadingWages: 0 });
   });
 
-  it("kış dönemi devre arasında 12 oyuncuyla açılır; eski süreyle yazılmış dönem 72 saate uzar", async () => {
+  it("kış dönemi devre arasında her dalgada her mevkiden 2 oyuncuyla (144) açılır; eski süreyle yazılmış dönem 72 saate uzar", async () => {
     const scheduled = await window("winter");
     // Dalgalardan önce 48 saatle takvime yazılmış dönem.
     await db
@@ -274,18 +297,18 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     const winter = await window("winter");
     expect(await runDueAuctions(db, new Date(winter.startsAt.getTime() - MINUTE))).toEqual([]);
     expect(await runDueAuctions(db, winter.startsAt)).toEqual([
-      { season: 1, kind: "winter", lots: 12 },
+      { season: 1, kind: "winter", lots: 144 },
     ]);
-    // Kış havuzu 6 dalgaya 2'şer; son dalga açılınca hepsi görünür.
+    // Kış havuzu 6 dalgaya 24'er; son dalga açılınca hepsi görünür.
     const opens = await db
       .select({ at: auctionLots.opensAt })
       .from(auctionLots)
       .where(eq(auctionLots.auctionId, winter.id));
     const counts = new Map<number, number>();
     for (const o of opens) counts.set(o.at.getTime(), (counts.get(o.at.getTime()) ?? 0) + 1);
-    expect([...counts.values()]).toEqual([2, 2, 2, 2, 2, 2]);
+    expect([...counts.values()]).toEqual([24, 24, 24, 24, 24, 24]);
     clock = winter.startsAt.getTime() + HOUR;
-    expect((await state()).state.lots).toHaveLength(2);
+    expect((await state()).state.lots).toHaveLength(24);
     clock = winter.startsAt.getTime() + 60 * HOUR;
     const { state: s } = await state();
     expect(s.auction).toMatchObject({
@@ -294,12 +317,12 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
       status: "open",
       endsAt: new Date(winter.startsAt.getTime() + 72 * HOUR).toISOString(),
     });
-    expect(s.lots).toHaveLength(12);
+    expect(s.lots).toHaveLength(144);
   });
 
   it("sezon sonu işi açık havuzdaki oyunculara dokunmaz (henüz ligde değiller)", async () => {
     const pool = await db.select().from(players).where(isNull(players.clubId));
-    expect(pool.length).toBe(42);
+    expect(pool.length).toBe(432);
     // Yaşlı bir havuz oyuncusu: ligde olsaydı emekliliğini açıklardı.
     await db.update(players).set({ age: 44 }).where(eq(players.id, pool[0]!.id));
     // Sözleşmeler uzun: sezon sonunda kimse serbest kalmasın (bu test yalnızca havuza bakar).
@@ -313,7 +336,7 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     const after = new Map(
       (await db.select().from(players).where(isNull(players.clubId))).map((p) => [p.id, p]),
     );
-    expect(after.size).toBe(42);
+    expect(after.size).toBe(432);
     for (const p of pool) {
       expect(after.get(p.id)).toMatchObject({
         age: p.id === pool[0]!.id ? 44 : p.age,

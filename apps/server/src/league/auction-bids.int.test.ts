@@ -351,10 +351,10 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
     const closed = await settleAuctions(db, new Date(clock));
     const sold = (await db.select().from(auctionLots)).filter((l) => l.status === "sold");
     expect(closed).toEqual([
-      { season: 1, kind: "summer", sold: sold.length, unsold: 30 - sold.length },
+      { season: 1, kind: "summer", sold: sold.length, unsold: 48 - sold.length },
     ]);
     expect(sold.length).toBe(4);
-    // Teklif almayan 26 oyuncu ligden silindi; havuzda yalnızca satılanların kaydı kaldı.
+    // Teklif almayan 44 oyuncu ligden silindi (tek dalga: her mevkiden 4); havuzda yalnızca satılanların kaydı kaldı.
     expect(await db.select().from(auctionLots)).toHaveLength(4);
     expect(await db.select().from(players).where(isNull(players.clubId))).toEqual([]);
     // İkinci çalışma hiçbir şey yapmaz.

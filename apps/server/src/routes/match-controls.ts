@@ -6,14 +6,16 @@ import { registerRoute } from "../http/route";
 import { resetLeague } from "../league/league-reset";
 import { cancelFixture, cancelSeason, restartSeason } from "../league/match-controls";
 import { dayIn } from "../league/season-redraw";
+import { closeTransferWindow, openTransferWindow } from "../league/transfer-window";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
 /**
  * Admin maç ve lig kontrolleri: maç iptali (oynanmamış ya da hükmen), ligi iptal et, ligi yeniden
- * başlat, ligi sıfırla (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi yeniden başlat, Ligi
- * sıfırla). Kurallar `league/match-controls.ts` ve `league/league-reset.ts`'te; işlem kaydı orada
- * aynı transaction'da yazılır.
+ * başlat, ligi sıfırla, transfer dönemini aç / kapat (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi
+ * yeniden başlat, Ligi sıfırla, Transfer › Admin aç/kapat). Kurallar `league/match-controls.ts`,
+ * `league/league-reset.ts` ve `league/transfer-window.ts`'te; işlem kaydı orada aynı
+ * transaction'da yazılır.
  */
 export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   const clock = () => now?.() ?? new Date();
@@ -49,4 +51,12 @@ export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
       at,
     );
   });
+
+  registerRoute(app, contract.adminOpenTransferWindow, async ({ body, user }) =>
+    openTransferWindow(db, { actor: user, reason: body.reason, now: clock() }),
+  );
+
+  registerRoute(app, contract.adminCloseTransferWindow, async ({ body, user }) =>
+    closeTransferWindow(db, { actor: user, reason: body.reason, now: clock() }),
+  );
 }

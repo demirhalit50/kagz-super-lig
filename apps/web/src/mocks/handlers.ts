@@ -2013,6 +2013,7 @@ export const handlers = [
       kind: r.auction.kind,
       season: r.auction.season,
       reason: parsed.data.reason,
+      early: true,
     });
     return r.auction;
   }),
