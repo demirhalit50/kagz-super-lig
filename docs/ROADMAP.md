@@ -377,6 +377,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [ ] [S] Sözleşme: "Şifremi unuttum" ve sıfırlama uçları, davette "e-postayla gönder", kullanıcının e-posta tercihleri
   - [ ] [F] Giriş ekranında "Şifremi unuttum" ve sıfırlama sayfası; davet kartında e-posta seçeneği; profilde e-posta tercihleri; mock
   - [ ] [B] Sunucu: SMTP gönderimi (ortam değişkenleri), şablonlar, birleştirilmiş hatırlatmalar, gönderim sınırı
+- [ ] [S][F][B] Admin'in maç günü hızı: günün tüm maçları için 1x / 2x / 3x / 5x / 15x, ilk maç başlayana kadar; 1x dışında menajer hız isteği o gün kapanır (Halit kararı, 2026-12-04; GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı)
+  - [ ] [S] Sözleşme: maç gününün hızı (oku / admin ayarla), canlı odada hız alanının 3x / 5x / 15x değerleri
+  - [ ] [F] Admin › Maçlar'da maç günü için hız seçici; canlı maç ekranında sabit hız ve "Bugünkü maçlar 5x" bilgisi, hız isteğinin gizlenmesi; mock
+  - [ ] [B] Sunucu: hızın saklanması ve işlem kaydı, canlı yayının bu hızla başlaması, ilk maçtan sonra değişikliğin reddi, `live.adminSpeeds`
 
 ---
 
@@ -387,6 +391,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
+
+- (Faz 8) @B: Admin'in maç günü hızı (Halit kararı, 2026-12-04). Admin bir maç gününün tüm maçları için 1x / 2x / 3x / 5x / 15x seçer (1x = 30 dk, 15x = 2 dk); günün ilk maçı başlayınca değişmez. 1x dışında seçilmişse menajer hız isteği o gün kapanır, bot maçları da bu hızda oynar. Canlı yayın ortak saatinin hıza göre kurulması gerekiyor; `live.tacticLeadSeconds` maç saniyesi olduğu için 15x'te gerçek süre ~3 sn kalıyor. Sıra: önce `[S]` sözleşme + web + mock (Halit), sonra sunucu.
 
 - (Faz 8) @B: Üç yeni görev (Halit kararı, 2026-12-04; ayrıntı GAME_DESIGN'da). (1) **Dalgalı transfer dönemi:** dönem 72 saat, 12 saatte bir dalga (6 dalga), havuz dalgalara eşit bölünür, her dalga 12 saat; kulübün koyduğu oyuncu sıradaki dalgaya girer; admin erken açar / kapatır (kapatınca açık dalgalar süresini doldurur). Mevcut 48 saatlik tek havuz davranışı değişir. (2) **Sponsor:** sezon başında 3 teklif (sabit 1 M €; hedefli 400 bin € + hedefte 1,4 M €; karışık 700 bin € + hedefte 600 bin €), hedef ilk 11 gücü sırasından; tutarlar öneri, `TODO(design)`. (3) **E-posta:** Gmail SMTP, bilgiler yalnızca sunucu ortam değişkenlerinde (`SMTP_*`, `MAIL_FROM`); şifre sıfırlama (var olmayan e-postaya aynı cevap), davet, hatırlatmalar (birleştirilmiş), duyurular; kullanıcı türüne göre kapatabilir. Sıra her biri için: önce `[S]` sözleşme + web + mock (Halit), sonra sunucu.
 
