@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AbilityChart } from "@/features/player/AbilityChart";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
+import { ShareCardButton } from "@/features/player/PlayerShareCard";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
@@ -77,6 +78,7 @@ export function PlayerPage() {
             )}
           </div>
         </div>
+        <ShareCardButton player={player} club={club ?? null} />
       </div>
 
       <PlayerAwards data={seasonAwards.data} playerId={player.id} />
