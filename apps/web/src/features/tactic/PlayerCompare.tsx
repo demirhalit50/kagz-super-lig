@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { AttributeGroups, orderedGroups } from "@/features/squad/PlayerSheet";
 import { attributeTone, fullName, readAttribute } from "@/features/squad/player-utils";
+import { displayAttribute } from "@/lib/attribute-scale";
 import { cn } from "@/lib/utils";
 
 /**
@@ -176,6 +177,7 @@ function CompareRow({
   label: string;
   a: number;
   b: number;
+  /** Özellik satırı: renklendirilir ve 100 üzerinden yazılır. */
   tone?: boolean;
   /** Yüksek olan daha iyi mi (yaşta iyi ya da kötü yok: vurgu yapılmaz). */
   ranked?: boolean;
@@ -190,7 +192,7 @@ function CompareRow({
       )}
     >
       {better === side && <span className="sr-only">daha iyi: </span>}
-      {v}
+      {tone ? displayAttribute(v) : v}
       {better === side && (
         <span aria-hidden className="ml-0.5 text-[10px] text-success">
           ▲

@@ -37,7 +37,7 @@ export const radarAxes = (player: Pick<PlayerPublic, "position">) =>
 export interface RadarPoint {
   key: string;
   label: string;
-  /** Grubun ortalaması (1–20): oyuncuda tam sayıya, takımda bir ondalığa yuvarlanmış. */
+  /** Grubun ortalaması, ham ölçekte (1–20, yuvarlanmamış); ekranda ×5 ve tam sayı. */
   value: number;
 }
 
@@ -48,12 +48,12 @@ export function attributeProfile(
 ): RadarPoint[] {
   return axes.map((axis) => {
     const sum = axis.keys.reduce((s, k) => s + readAttribute(player.attributes, k), 0);
-    return { key: axis.key, label: axis.label, value: Math.round(sum / axis.keys.length) };
+    return { key: axis.key, label: axis.label, value: sum / axis.keys.length };
   });
 }
 
 /**
- * Takım altıgeni: saha oyuncularının eksen değerlerinin ortalaması, bir ondalığa yuvarlanmış.
+ * Takım altıgeni: saha oyuncularının eksen değerlerinin ortalaması (ham ölçekte, yuvarlanmamış).
  * Kaleciler sayılmaz (eksenleri farklı). Saha oyuncusu yoksa null.
  */
 export function teamProfile(
@@ -67,6 +67,6 @@ export function teamProfile(
         s + axis.keys.reduce((t, k) => t + readAttribute(p.attributes, k), 0) / axis.keys.length,
       0,
     );
-    return { key: axis.key, label: axis.label, value: Math.round((sum / field.length) * 10) / 10 };
+    return { key: axis.key, label: axis.label, value: sum / field.length };
   });
 }

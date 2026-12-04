@@ -10,12 +10,12 @@ const squad = playersByClub.get("club-1")!;
 const player = squad.find((p) => p.position !== "GK")!;
 
 describe("gelişim okları", () => {
-  it("artan yeşil yukarı, azalan kırmızı aşağı; değişmeyende ok yok", () => {
+  it("artan yeşil yukarı, azalan kırmızı aşağı; değişmeyende ok yok; 100 üzerinden", () => {
     render(
       <AttributeGroups player={player} changes={{ weeks: 4, changes: { pace: 2, stamina: -1 } }} />,
     );
-    expect(screen.getByLabelText("son 4 haftada +2")).toHaveClass("text-success");
-    expect(screen.getByLabelText("son 4 haftada −1")).toHaveClass("text-danger");
+    expect(screen.getByLabelText("son 4 haftada +10")).toHaveClass("text-success");
+    expect(screen.getByLabelText("son 4 haftada −5")).toHaveClass("text-danger");
     expect(screen.queryAllByLabelText(/son 4 haftada/)).toHaveLength(2);
   });
 

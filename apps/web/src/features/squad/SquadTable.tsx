@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
+import { displayAttribute } from "@/lib/attribute-scale";
 import { ConditionMeter, FormMark, type StatusMap } from "./PlayerStatus";
 
 const COLUMNS = [
@@ -103,7 +104,7 @@ export function SquadTable({
               const v = readAttribute(p.attributes, c.key);
               return (
                 <TableCell key={c.key} className={cn("text-right tabular-nums", attributeTone(v))}>
-                  {v}
+                  {displayAttribute(v)}
                 </TableCell>
               );
             })}

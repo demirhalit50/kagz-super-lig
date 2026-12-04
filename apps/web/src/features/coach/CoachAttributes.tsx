@@ -6,10 +6,11 @@ import {
   type CoachAttributes as Attrs,
 } from "@kagz/shared";
 import { cn } from "@/lib/utils";
+import { ATTRIBUTE_DISPLAY_MAX, displayAttribute } from "@/lib/attribute-scale";
 
-/** Hocanın ortalama puanı (kartlarda büyük sayı). */
+/** Hocanın ortalama puanı, 100 üzerinden (kartlarda büyük sayı). */
 export const coachAverage = (a: Attrs) =>
-  Math.round(COACH_ATTRIBUTES.reduce((s, k) => s + a[k], 0) / COACH_ATTRIBUTES.length);
+  displayAttribute(COACH_ATTRIBUTES.reduce((s, k) => s + a[k], 0) / COACH_ATTRIBUTES.length);
 
 /** "Güçlü: A, B · Zayıf: C" kısa özeti. */
 export function coachSummary(a: Attrs) {
@@ -40,14 +41,14 @@ export function CoachAttributes({ attributes: a }: { attributes: Attrs }) {
                   </span>
                 )}
               </span>
-              <span className="font-semibold tabular-nums">{a[k]}</span>
+              <span className="font-semibold tabular-nums">{displayAttribute(a[k])}</span>
             </span>
             <div
               role="meter"
               aria-label={COACH_ATTRIBUTE_LABELS[k]}
-              aria-valuemin={1}
-              aria-valuemax={20}
-              aria-valuenow={a[k]}
+              aria-valuemin={0}
+              aria-valuemax={ATTRIBUTE_DISPLAY_MAX}
+              aria-valuenow={displayAttribute(a[k])}
               className="h-1.5 overflow-hidden rounded-full bg-surface-2"
             >
               <div

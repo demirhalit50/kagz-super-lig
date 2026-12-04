@@ -9,6 +9,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, keyAttributes } from "./player-utils";
+import { displayAttribute } from "@/lib/attribute-scale";
 import { PlayerStatus } from "./PlayerStatus";
 
 /**
@@ -81,7 +82,7 @@ export function PlayerCard({
             <div key={a.key} className="rounded-md bg-surface-2 px-1.5 py-1 text-center">
               <dt className="truncate text-[10px] text-muted">{a.label}</dt>
               <dd className={cn("text-sm font-semibold tabular-nums", attributeTone(a.value))}>
-                {a.value}
+                {displayAttribute(a.value)}
               </dd>
             </div>
           ))}

@@ -310,7 +310,7 @@ function EditPlayerSheet({
       {GROUPS.map((g) => (
         <fieldset key={g.title} className="flex flex-col gap-1">
           <legend className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-            {g.title} (1–20)
+            {g.title} (gerçek değer 1–20; oyuncular ×5, 100 üzerinden görür)
           </legend>
           <div className="grid grid-cols-2 gap-2">
             {g.keys.map((k) => (
