@@ -142,13 +142,19 @@ export function cheerAmount(t: number, cheerT: number | null): number {
   return Math.min(1, d / 0.3) * (1 - d / 6);
 }
 
-/** Model yoksa seyirci: gövde ve baş (ayaklar y = 0'da, yüz +z'ye). */
-function fallbackPerson(): THREE.BufferGeometry {
+/**
+ * Model yoksa seyirci: gövde ve baş (ayaklar y = 0'da, yüz +z). Köşe rengi modelinkiyle aynı
+ * düzende: rgb taban renk, alfa 1 olan köşe takım rengine boyanır (burada hepsi).
+ */
+export function fallbackPerson(): THREE.BufferGeometry {
   const body = new THREE.CylinderGeometry(0.2, 0.24, 1.1, 6);
   body.translate(0, 0.55, 0);
   const head = new THREE.SphereGeometry(0.15, 6, 5);
   head.translate(0, 1.32, 0);
-  return mergeGeometries([body, head])!;
+  const g = mergeGeometries([body, head])!;
+  const n = g.getAttribute("position").count;
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(n * 4).fill(1), 4));
+  return g;
 }
 
 export interface Stands {
@@ -158,8 +164,9 @@ export interface Stands {
 }
 
 /**
- * Tribünü ve seyirciyi sahneye kurar. `people`: seyirci modelinin pozları (ayaklar y = 0, yüz
- * +z); boşsa yedek figür. Koltuklar pozlara sırayla dağıtılır.
+ * Tribünü ve seyirciyi sahneye kurar. `people`: seyirci modelinin pozları (`crowd.glb`; ayaklar
+ * y = 0, yüz +z, köşe rengi vec4: rgb ten / pantolon / ayakkabı, alfa 1 tişört); boşsa yedek
+ * figür. Koltuklar pozlara sırayla dağıtılır. Tişört taraftarın takım renginde.
  */
 export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[] = []): Stands {
   const group = new THREE.Group();
@@ -190,15 +197,22 @@ export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[]
   const seats = crowdSeats();
   const poses = people.length ? people : [fallbackPerson()];
   const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader =
       "uniform float uCheer;\nuniform float uTime;\nattribute float aPhase;\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\ntransformed.y += uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));",
-      );
+      s.vertexShader
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\ntransformed.y += uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));",
+        )
+        // Tişört (alfa 1) takım renginde, gerisi kendi renginde; alfa saydamlık değil.
+        .replace(
+          "#include <color_vertex>",
+          "#include <color_vertex>\n#if defined( USE_COLOR_ALPHA ) && defined( USE_INSTANCING_COLOR )\n" +
+            "vColor = vec4( mix( color.rgb, instanceColor.rgb, color.a ), 1.0 );\n#endif",
+        );
   };
   material.customProgramCacheKey = () => "crowd";
   const colors = {
