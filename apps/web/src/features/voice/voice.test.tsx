@@ -1,11 +1,12 @@
 import { LEAGUE_VOICE_ROOM_ID, matchVoiceRoomId } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { fixtures, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { clubs, fixtures, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { banFromVoice } from "@/mocks/voice";
 import { VoicePage } from "@/pages/VoicePage";
@@ -123,9 +124,8 @@ describe("sesli odalar (mock)", () => {
   });
 });
 
-const renderVoice = () => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+const renderVoice = (qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
+  render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={["/voice"]}>
         <VoiceProvider>
@@ -137,7 +137,16 @@ const renderVoice = () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-};
+
+const liveFixture = fixtures.find((f) => f.id === LIVE_FIXTURE_ID)!;
+const short = (id: string) => clubs.find((c) => c.id === id)!.shortName;
+const liveCard = async () =>
+  (
+    await screen.findByText(
+      `Maç odası: ${short(liveFixture.homeClubId)} – ${short(liveFixture.awayClubId)}`,
+      { selector: "ul span" },
+    )
+  ).closest("li")!;
 
 const leagueCard = async () =>
   (await screen.findByText("Lig odası", { selector: "ul span" })).closest("li")!;
@@ -217,5 +226,38 @@ describe("Ses ekranı", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Admin seni odadan çıkardı.");
     expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
     spy.mockRestore();
+  });
+
+  it("maç bitip oda listeden düşünce bağlantı kapanır", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderVoice(qc);
+    fireEvent.click(within(await liveCard()).getByRole("button", { name: "Katıl" }));
+    await screen.findByRole("region", { name: "Ses odası" });
+    const saved = liveFixture.status;
+    liveFixture.status = "played";
+    try {
+      await act(() => qc.invalidateQueries({ queryKey: ["voice-rooms"] }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Oda kapandı.");
+      expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
+    } finally {
+      liveFixture.status = saved;
+    }
+  });
+
+  it("maç odasının kapanış anı gelince bağlantı kapanır", async () => {
+    const rooms = await api.listVoiceRooms();
+    const closesAt = new Date(Date.now() + 300).toISOString();
+    server.use(
+      http.get("*/api/voice/rooms", () =>
+        HttpResponse.json(rooms.map((r) => (r.id === liveRoomId ? { ...r, closesAt } : r))),
+      ),
+    );
+    renderVoice();
+    fireEvent.click(within(await liveCard()).getByRole("button", { name: "Katıl" }));
+    await screen.findByRole("region", { name: "Ses odası" });
+    expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent(
+      "Oda kapandı.",
+    );
+    expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
   });
 });

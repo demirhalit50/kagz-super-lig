@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useMe } from "@/hooks/queries";
+import { useMe, useVoiceRooms } from "@/hooks/queries";
 import { api } from "@/lib/api";
 import {
   connectVoice,
@@ -147,6 +147,30 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const dropParticipant = useCallback((identity: string) => {
     session.current?.dropParticipant(identity);
   }, []);
+
+  // Maç odası kapanınca (maç bittikten `voice.matchRoomCloseMinutes` sonra) bağlantı kapanır:
+  // kapanış anı gelince ya da oda listeden düşünce / kapalı görününce. Sunucu odayı LiveKit'te
+  // silmese de içeride kalınmaz (GAME_DESIGN › Ses odaları).
+  const watchMatch = status === "connected" && room?.kind === "match";
+  const rooms = useVoiceRooms(watchMatch);
+  const listed = watchMatch ? rooms.data?.find((r) => r.id === room.id) : undefined;
+  const closesAt = watchMatch ? (listed?.closesAt ?? room.closesAt) : null;
+  const gone = watchMatch && rooms.isSuccess && !listed?.open;
+  const closeRoom = useCallback(() => {
+    if (!session.current) return;
+    session.current.leave();
+    reset();
+    setError(END_MESSAGES.closed);
+    void qc.invalidateQueries({ queryKey: ["voice-rooms"] });
+  }, [qc, reset]);
+  useEffect(() => {
+    if (gone) closeRoom();
+  }, [gone, closeRoom]);
+  useEffect(() => {
+    if (!closesAt) return;
+    const t = setTimeout(closeRoom, Math.max(0, Date.parse(closesAt) - Date.now()));
+    return () => clearTimeout(t);
+  }, [closesAt, closeRoom]);
 
   // Çıkış yapınca ya da iskelet kapanınca bağlantı kapanır.
   useEffect(() => () => session.current?.leave(), []);
