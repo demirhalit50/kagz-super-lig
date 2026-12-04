@@ -101,6 +101,7 @@ import {
   RequestPasswordResetBodySchema,
   ResetPasswordBodySchema,
 } from "./password-reset";
+import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
@@ -319,6 +320,23 @@ export const contractPart1 = {
     body: ResetPasswordBodySchema,
     response: AcceptInviteResponseSchema,
     access: "public",
+  }),
+
+  // --- E-posta tercihleri (bkz. email.ts) ---
+  /** Kişinin e-posta ayarları: sunucuda e-posta açık mı, adresi, türlere göre tercihleri. */
+  getEmailSettings: endpoint({
+    method: "GET",
+    path: "/me/email",
+    response: EmailSettingsSchema,
+    access: "user",
+  }),
+  /** Türlere göre aç / kapat (yalnızca gönderilen türler değişir). */
+  updateEmailPreferences: endpoint({
+    method: "PUT",
+    path: "/me/email",
+    body: UpdateEmailPreferencesBodySchema,
+    response: EmailSettingsSchema,
+    access: "user",
   }),
 
   // --- Kulüpler ---

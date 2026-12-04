@@ -32,7 +32,8 @@ test("davetle kayıt → kulübüyle giriş → taktik kaydet → maç oynanır 
   await acceptInvite(page, token);
   await expect(page).toHaveURL(/\/$/);
 
-  // Çıkış ve yeni şifreyle giriş.
+  // Çıkış (telefonda Hesabım sayfasında) ve yeni şifreyle giriş.
+  await page.getByRole("link", { name: "Hesabım" }).first().click();
   await page.getByRole("button", { name: "Çıkış yap" }).first().click();
   await expect(page).toHaveURL(/\/login/);
   await page.getByLabel("E-posta").fill("can@kagz.local");

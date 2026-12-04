@@ -294,6 +294,20 @@ export const SETTINGS = {
     default: 10,
     description: "Bir IP adresinden bir saatte yapılabilecek şifre sıfırlama isteği",
   },
+  // GAME_DESIGN › Teknik notlar › E-posta: hatırlatmalar.
+  "email.tacticReminderHours": {
+    schema: z.number().min(0.5).max(48),
+    // TODO(design): GAME_DESIGN "taktik kilidinden önce" diyor, ne kadar önce demiyor; öneri.
+    default: 3,
+    description:
+      "Taktik hatırlatması: maçın taktik kilidinden bu kadar saat önce, kulüp o maç için taktik kaydetmediyse",
+  },
+  "email.reminderGapMinutes": {
+    schema: z.number().int().min(1).max(1440),
+    default: 60,
+    description:
+      "Bir kişiye iki hatırlatma e-postası arasında en az bu kadar dakika; arada birikenler tek e-postada gider (GAME_DESIGN: aynı saatte tek e-posta)",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,

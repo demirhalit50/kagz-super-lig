@@ -10,6 +10,7 @@ import type { Db } from "../db/client";
 import { clubs, invites, sessions, users } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { appMailer, escapeHtml, siteOrigin } from "../mail/mailer";
 import { setFavorite } from "../league/favorites";
 import { getSetting } from "../settings/service";
 
@@ -31,6 +32,44 @@ async function assertCanBeGuest(conn: Db, user: { id: string; role: string }): P
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
+const expiryFormat = new Intl.DateTimeFormat("tr-TR", {
+  timeZone: "Europe/Istanbul",
+  day: "numeric",
+  month: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Davet / şifre belirleme e-postası. */
+function inviteMail(
+  invite: { email: string; displayName: string; kind: "new" | "reset"; expiresAt: string },
+  url: string,
+) {
+  const fresh = invite.kind === "new";
+  const subject = fresh
+    ? "KAGZ Süper Lig'e davetlisin"
+    : "KAGZ Süper Lig: şifre belirleme bağlantın";
+  const lead = fresh
+    ? "KAGZ Süper Lig'e davet edildin. Hesabını açmak için bu bağlantıdan şifreni belirle:"
+    : "Şifreni yeniden belirlemek için bu bağlantıyı aç:";
+  const until = expiryFormat.format(new Date(invite.expiresAt));
+  const text = [
+    `Merhaba ${invite.displayName},`,
+    "",
+    lead,
+    url,
+    "",
+    `Bağlantı tek kullanımlık ve ${until}'e kadar geçerli.`,
+  ].join("\n");
+  const html = [
+    `<p>Merhaba ${escapeHtml(invite.displayName)},</p>`,
+    `<p>${escapeHtml(lead)}</p>`,
+    `<p><a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p>`,
+    `<p>Bağlantı tek kullanımlık ve ${escapeHtml(until)}'e kadar geçerli.</p>`,
+  ].join("\n");
+  return { to: invite.email, subject, text, html };
+}
+
 /**
  * Tek kullanımlık davet / şifre belirleme bağlantıları (sözleşme: shared `invite.ts`).
  * Açık kayıt ve e-postayla sıfırlama yok: admin bağlantı üretir, kişiye elden iletir.
@@ -39,6 +78,8 @@ const tokenHash = (token: string) => createHash("sha256").update(token).digest("
 export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db, config } = deps;
   const policy = adminPolicy(deps);
+  // Davet e-postası (GAME_DESIGN › Teknik notlar › E-posta): istenirse; null ise e-posta kapalı.
+  const mailer = appMailer(deps);
 
   /** Geçerli bağlantıyı döner; yoksa ya da kullanılmışsa 404, süresi dolmuşsa 410. */
   const findInvite = async (conn: Db, token: string): Promise<InviteRow> => {
@@ -55,8 +96,8 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
     return row;
   };
 
-  registerRoute(app, contract.adminCreateInvite, async ({ body, user }) =>
-    db.transaction(async (transaction) => {
+  registerRoute(app, contract.adminCreateInvite, async ({ body, user }) => {
+    const created = await db.transaction(async (transaction) => {
       const tx = transaction as unknown as Db;
       // Misafir kulüp alamaz (GAME_DESIGN › Misafir).
       if (body.role === "guest" && body.clubId) {
@@ -156,8 +197,23 @@ export function inviteRoutes(app: FastifyInstance, deps: AppDeps) {
         club,
         ...(body.role ? { role: body.role } : {}),
       };
-    }),
-  );
+    });
+    if (!body.sendEmail) return created;
+    // Gönderim işlem bittikten sonra: bağlantı her durumda yanıtta döner (elle de iletilebilir).
+    // Hata kaydına e-posta ve kod yazılmaz.
+    let emailed = false;
+    if (mailer) {
+      try {
+        await mailer.send(
+          inviteMail(created, `${siteOrigin(config.WEB_ORIGIN)}/invite/${created.token}`),
+        );
+        emailed = true;
+      } catch {
+        emailed = false;
+      }
+    }
+    return { ...created, emailed };
+  });
 
   registerRoute(app, contract.getInvite, async ({ params }) => {
     const invite = await findInvite(db, params.token);

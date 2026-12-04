@@ -1,5 +1,5 @@
 import { ApiRequestError, type CreatedInvite, type InviteRole } from "@kagz/shared";
-import { Check, Copy, Link2, Share2 } from "lucide-react";
+import { Check, Copy, Link2, Mail, Share2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,8 @@ const expiryFormat = new Intl.DateTimeFormat("tr-TR", {
 
 /**
  * Admin: tek kullanımlık davet / şifre yenileme bağlantısı üretir.
- * Kayıtlı e-posta → şifre yenileme, kayıtsız → yeni hesap. Bağlantı WhatsApp/Discord'dan iletilir.
+ * Kayıtlı e-posta → şifre yenileme, kayıtsız → yeni hesap. Bağlantı WhatsApp/Discord'dan iletilir;
+ * istenirse sunucu e-postayla da gönderir (GAME_DESIGN › Teknik notlar › E-posta).
  */
 export function InviteCard() {
   const create = useCreateInvite();
@@ -52,6 +53,7 @@ export function InviteCard() {
   const [displayName, setDisplayName] = useState("");
   const [clubId, setClubId] = useState("");
   const [role, setRole] = useState<InviteRole>("player");
+  const [sendEmail, setSendEmail] = useState(false);
   const guest = role === "guest";
   const adminReady = isFeatureReady("adminInvite");
   // Sahipsiz kulüpler (botlar dahil): davetle verilebilir.
@@ -70,6 +72,7 @@ export function InviteCard() {
     create.mutate({
       email: email.trim(),
       ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+      ...(sendEmail ? { sendEmail: true } : {}),
       ...(guest
         ? { role }
         : { ...(role === "admin" ? { role } : {}), ...(clubId ? { clubId } : {}) }),
@@ -191,6 +194,20 @@ export function InviteCard() {
               </p>
             </div>
           )}
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={sendEmail}
+              onChange={(e) => setSendEmail(e.target.checked)}
+              className="size-5 accent-primary"
+            />
+            <span>
+              E-postayla da gönder
+              <span className="block text-xs text-muted">
+                Bağlantı yine burada görünür; e-posta gitmezse elle iletebilirsin.
+              </span>
+            </span>
+          </label>
           {message && (
             <p
               role="alert"
@@ -240,6 +257,20 @@ function CreatedLink({ invite }: { invite: CreatedInvite }) {
         <span className="font-medium">{invite.displayName}</span>
         <span className="break-all text-muted">{invite.email}</span>
       </div>
+      {invite.emailed !== undefined && (
+        <p
+          role="status"
+          className={cn(
+            "flex items-center gap-2 text-sm",
+            invite.emailed ? "text-success" : "text-warning",
+          )}
+        >
+          <Mail className="size-4 shrink-0" aria-hidden />
+          {invite.emailed
+            ? "Bağlantı e-postayla gönderildi."
+            : "E-posta gönderilemedi (e-posta kapalı ya da hata). Bağlantıyı elle ilet."}
+        </p>
+      )}
       {invite.club && (
         <p className="text-sm">
           Kulüp: <span className="font-semibold">{invite.club.name}</span> ({invite.club.shortName})

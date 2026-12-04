@@ -8,6 +8,7 @@ import {
   Shield,
   ShoppingBag,
   Ticket,
+  UserRound,
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -100,7 +101,13 @@ function Shell() {
           ))}
         </nav>
         <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
-          <span className="truncate">{data?.user?.displayName}</span>
+          <Link
+            to="/profile"
+            title="Hesabım"
+            className="flex min-h-11 min-w-0 items-center truncate rounded-md hover:text-foreground"
+          >
+            <span className="truncate">{data?.user?.displayName}</span>
+          </Link>
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
@@ -118,7 +125,7 @@ function Shell() {
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
             <HelpLink />
-            <LogoutButton />
+            <AccountLink />
           </span>
         </header>
 
@@ -183,6 +190,20 @@ function HelpLink() {
       className="flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground"
     >
       <CircleHelp className="size-5" />
+    </Link>
+  );
+}
+
+/** Mobilde çıkış Hesabım sayfasındadır (başlıkta yer kalsın diye). */
+function AccountLink() {
+  return (
+    <Link
+      to="/profile"
+      aria-label="Hesabım"
+      title="Hesabım"
+      className="flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground"
+    >
+      <UserRound className="size-5" />
     </Link>
   );
 }

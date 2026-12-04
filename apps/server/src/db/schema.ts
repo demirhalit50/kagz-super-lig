@@ -14,6 +14,7 @@ import type {
   CrestTemplate,
   CupRoundKey,
   Division,
+  EmailTopic,
   FinanceKind,
   GroupInviteRole,
   InviteRole,
@@ -180,6 +181,50 @@ export const passwordResets = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+/**
+ * Kişinin e-posta tercihleri (GAME_DESIGN › Teknik notlar › E-posta; shared `email.ts`). Satırı
+ * olmayan kişi için hepsi açık.
+ */
+export const emailPreferences = pgTable("email_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tactic: boolean("tactic").notNull().default(true),
+  outbid: boolean("outbid").notNull().default(true),
+  transferWindow: boolean("transfer_window").notNull().default(true),
+  announcement: boolean("announcement").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Gönderilecek e-posta satırları (hatırlatma ve duyuru). Maç günü işi her dakika gönderir:
+ * hatırlatmalar kişi başına saatte tek e-postada birleşir, duyurular hemen gider. `key` aynı olayın
+ * iki kez yazılmasını önler (ör. `wave:<dönem>:<dalga>`). Gönderilen satır 14 gün sonra silinir.
+ * E-posta adresi burada tutulmaz; gönderirken hesaptan okunur.
+ */
+export const emailOutbox = pgTable(
+  "email_outbox",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topic: text("topic").$type<EmailTopic>().notNull(),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** Sitede ilgili sayfa (ör. `/tactic`); e-postada bağlantı olur. */
+    path: text("path"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("email_outbox_user_key").on(t.userId, t.key),
+    index("email_outbox_pending").on(t.sentAt),
+  ],
 );
 
 /**

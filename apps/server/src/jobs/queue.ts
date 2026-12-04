@@ -4,6 +4,8 @@ import { runMatchCommentaries } from "../ai/commentary";
 import { runNews } from "../ai/news";
 import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
+import type { Mailer } from "../mail/mailer";
+import { runEmailJobs } from "../mail/notifications";
 import { runMatchday } from "./matchday";
 
 export const MATCHDAY_QUEUE = "matchday";
@@ -15,6 +17,10 @@ const SCHEDULER_ID = "matchday-cron";
 export const COMMENTATOR_QUEUE = "commentator";
 const COMMENTATOR_SCHEDULER_ID = "commentator-cron";
 const COMMENTATOR_TICK_MS = 2 * 60_000;
+/** E-posta da ayrı kuyrukta: SMTP yavaşlarsa maç günü işi beklemesin. */
+export const EMAIL_QUEUE = "email";
+const EMAIL_SCHEDULER_ID = "email-cron";
+const EMAIL_TICK_MS = 60_000;
 /**
  * İş her dakika çalışır: kilit anı gelen maçı kilitler, saati gelen maçı simüle edip yayına alır,
  * yayını biten maçı kesinleştirir.
@@ -39,6 +45,7 @@ export async function startMatchdayJobs(
   redisUrl: string,
   log: { info: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
   ai: AiClients = {},
+  email: { mailer: Mailer | null; siteUrl: string } = { mailer: null, siteUrl: "" },
 ): Promise<MatchdayJobs> {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
   // Redis yoksa sonsuza dek beklemek yerine hızlıca hata ver; sunucu zamanlayıcısız açılır.
@@ -112,6 +119,28 @@ export async function startMatchdayJobs(
     { name: "run", opts: { removeOnComplete: 30, removeOnFail: 100 } },
   );
 
+  // E-posta: hatırlatmalar ve bekleyen e-postalar. SMTP ayarlı değilse bekleyenleri silip biter.
+  // Kayda adres yazılmaz, yalnızca sayılar.
+  const emailQueue = new Queue(EMAIL_QUEUE, { connection });
+  const emailWorker = new Worker(
+    EMAIL_QUEUE,
+    async () => {
+      const summary = await runEmailJobs(db, email.mailer, email.siteUrl, new Date());
+      if (summary.failed) log.error({ summary }, "Bazı e-postalar gönderilemedi");
+      else if (summary.sent) log.info({ summary }, "E-postalar gönderildi");
+      return summary;
+    },
+    { connection, concurrency: 1 },
+  );
+  emailWorker.on("failed", (job, err) =>
+    log.error({ jobId: job?.id, err }, "E-posta işi başarısız"),
+  );
+  await emailQueue.upsertJobScheduler(
+    EMAIL_SCHEDULER_ID,
+    { every: EMAIL_TICK_MS },
+    { name: "run", opts: { removeOnComplete: 30, removeOnFail: 100 } },
+  );
+
   return {
     queue,
     enqueueNow: async () => {
@@ -119,6 +148,8 @@ export async function startMatchdayJobs(
       return job.id ?? "unknown";
     },
     close: async () => {
+      await emailWorker.close();
+      await emailQueue.close();
       await commentatorWorker.close();
       await commentatorQueue.close();
       await worker.close();

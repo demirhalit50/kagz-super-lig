@@ -23,6 +23,7 @@ import {
   type PricingRules,
 } from "../domain/pricing";
 import { HttpError } from "../http/errors";
+import { queueOutbid } from "../mail/notifications";
 import { getSetting } from "../settings/service";
 import { insertPoolPlayers, leagueAbility } from "./auction-pool";
 import {
@@ -477,7 +478,26 @@ export async function placeBid(
       throw bidError("wage_cap_exceeded", "Maaş tavanı aşılıyor");
     }
 
-    await tx.insert(bids).values({ lotId, clubId, amount, createdAt: now });
+    // Önde olan başka kulüpse "teklifin geçildi" hatırlatması (GAME_DESIGN › Teknik notlar › E-posta).
+    const [previous] = await tx
+      .select({ clubId: bids.clubId })
+      .from(bids)
+      .where(eq(bids.lotId, lotId))
+      .orderBy(desc(bids.amount), asc(bids.createdAt))
+      .limit(1);
+    const [inserted] = await tx
+      .insert(bids)
+      .values({ lotId, clubId, amount, createdAt: now })
+      .returning({ id: bids.id });
+    if (previous && previous.clubId !== clubId) {
+      await queueOutbid(tx, {
+        lotId,
+        bidId: inserted!.id,
+        clubId: previous.clubId,
+        playerName: `${lot.player.firstName} ${lot.player.lastName}`,
+        amount,
+      });
+    }
     if (row.endsAt.getTime() - now.getTime() < extension) {
       await tx
         .update(auctionLots)

@@ -53,3 +53,12 @@ export const escapeHtml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+
+/** Uygulamanın göndericisi: testlerin verdiği (null: kapalı) ya da ortam değişkenlerinden. */
+export function appMailer(deps: { mailer?: Mailer | null; config: SmtpConfig }): Mailer | null {
+  return deps.mailer !== undefined ? deps.mailer : mailerFromConfig(deps.config);
+}
+
+/** E-postalardaki bağlantıların sitesi: `WEB_ORIGIN`'deki ilk adres (sondaki `/` olmadan). */
+export const siteOrigin = (webOrigin: string) =>
+  webOrigin.split(",")[0]!.trim().replace(/\/+$/, "");
