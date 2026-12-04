@@ -9,8 +9,8 @@ import {
   type PlayerInstruction,
   type PlayerPublic,
 } from "@kagz/shared";
-import { SlidersHorizontal, X } from "lucide-react";
-import { useState } from "react";
+import { SlidersHorizontal, Undo2, X } from "lucide-react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { InstructionSet } from "@/features/tactic/InstructionsEditor";
 import {
@@ -158,6 +158,205 @@ export function LiveTacticButton({
   );
 }
 
+/** Canlı taktik taslağı: sol paneldeki oyuncu değişikliği ve "Taktik" penceresi aynı taslağı paylaşır. */
+export interface LiveTacticDraft {
+  fixtureId: string;
+  players: PlayerPublic[];
+  status: LiveTacticStatus;
+  draft: LineupDraft;
+  setDraft: (d: LineupDraft) => void;
+  /** Sıraya alınmış (henüz gönderilmemiş) oyuncu değişiklikleri. */
+  subs: LiveSubstitution[];
+  /** Kalan oyuncu değişikliği hakkı (sıradakiler düşülmüş). */
+  subsLeft: number;
+  addSub: (outPlayerId: string, inPlayerId: string) => void;
+  removeSub: (inPlayerId: string) => void;
+  change: LiveTacticChange | null;
+  reset: () => void;
+  send: ReturnType<typeof useSendLiveTactic>;
+}
+
+interface LiveTacticCtx {
+  query: ReturnType<typeof useLiveTactic>;
+  form: LiveTacticDraft | null;
+}
+
+const LiveTacticContext = createContext<LiveTacticCtx | null>(null);
+
+/** Sağlayıcının içindeki taslak; sağlayıcı yoksa ya da durum yüklenmediyse null. */
+export function useLiveTacticDraft(): LiveTacticDraft | null {
+  return useContext(LiveTacticContext)?.form ?? null;
+}
+
+// Sunucudaki hal değişince (değişiklik devreye girdi, otomatik değişiklik, kırmızı kart)
+// taslak yeniden kurulur.
+const statusKey = (s: LiveTacticStatus) =>
+  [s.applied.length, s.pending?.minute, s.substitutions.used, s.sentOff.length].join();
+
+interface LocalDraft {
+  key: string;
+  draft: LineupDraft | null;
+  subs: LiveSubstitution[];
+}
+
+function withSub(l: LocalDraft, out: string, incoming: string): LocalDraft {
+  if (!l.draft) return l;
+  return {
+    ...l,
+    subs: [...l.subs, { outPlayerId: out, inPlayerId: incoming }],
+    draft: {
+      ...l.draft,
+      slots: l.draft.slots.map((id) => (id === out ? incoming : id)),
+      bench: l.draft.bench.filter((id) => id !== incoming),
+      rest: {
+        ...l.draft.rest,
+        playerInstructions: (l.draft.rest.playerInstructions ?? []).filter(
+          (p) => p.playerId !== out,
+        ),
+      },
+    },
+  };
+}
+
+function withoutSub(l: LocalDraft, incoming: string, benchOrder: string[]): LocalDraft {
+  const sub = l.subs.find((s) => s.inPlayerId === incoming);
+  if (!sub || !l.draft) return l;
+  const bench = new Set([...l.draft.bench, incoming]);
+  return {
+    ...l,
+    subs: l.subs.filter((s) => s !== sub),
+    draft: {
+      ...l.draft,
+      slots: l.draft.slots.map((id) => (id === incoming ? sub.outPlayerId : id)),
+      bench: benchOrder.filter((id) => bench.has(id)),
+      rest: {
+        ...l.draft.rest,
+        playerInstructions: (l.draft.rest.playerInstructions ?? []).filter(
+          (p) => p.playerId !== incoming,
+        ),
+      },
+    },
+  };
+}
+
+/** Canlı taktik durumunu çeker ve taslağı içindeki bileşenlerle paylaşır. */
+export function LiveTacticProvider({
+  fixtureId,
+  players,
+  children,
+}: {
+  fixtureId: string;
+  players: PlayerPublic[];
+  children: ReactNode;
+}) {
+  const query = useLiveTactic(fixtureId, true);
+  const send = useSendLiveTactic(fixtureId);
+  const status = query.data;
+  const [local, setLocal] = useState<LocalDraft>({ key: "", draft: null, subs: [] });
+  let cur = local;
+  if (status && local.key !== statusKey(status)) {
+    cur = { key: statusKey(status), draft: draftFromStatus(status), subs: [] };
+    setLocal(cur);
+  }
+
+  let form: LiveTacticDraft | null = null;
+  if (status && cur.draft) {
+    const { draft, subs } = cur;
+    form = {
+      fixtureId,
+      players,
+      status,
+      draft,
+      setDraft: (d) => setLocal((l) => ({ ...l, draft: d })),
+      subs,
+      subsLeft: status.substitutions.max - status.substitutions.used - subs.length,
+      addSub: (out, incoming) => setLocal((l) => withSub(l, out, incoming)),
+      removeSub: (incoming) => setLocal((l) => withoutSub(l, incoming, status.bench)),
+      change: buildChange(status, draft, subs),
+      reset: () => {
+        setLocal((l) => ({ ...l, draft: draftFromStatus(status), subs: [] }));
+        send.reset();
+      },
+      send,
+    };
+  }
+
+  return (
+    <LiveTacticContext.Provider value={{ query, form }}>{children}</LiveTacticContext.Provider>
+  );
+}
+
+/** Pencere ve hak durumu, bekleyen değişiklik ya da kapalı olma nedeni. */
+export function LiveTacticStatusLine({
+  status,
+  compact,
+}: {
+  status: LiveTacticStatus;
+  compact?: boolean;
+}) {
+  const windowsLeft = Math.max(0, status.windows.total - status.windows.used);
+  return (
+    <div role="status" className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2 text-sm">
+      {compact ? (
+        <span>
+          Pencere <strong>{windowsLeft}</strong>/{status.windows.total} · Değişiklik{" "}
+          {status.substitutions.used}/{status.substitutions.max}
+        </span>
+      ) : (
+        <>
+          <span>
+            Kalan değişiklik penceresi: <strong>{windowsLeft}</strong> / {status.windows.total}
+            {!status.halfTimeUsed && " (devre arası ayrıca sayılmaz)"}
+          </span>
+          <span>
+            Oyuncu değişikliği: {status.substitutions.used} / {status.substitutions.max}
+          </span>
+        </>
+      )}
+      {status.pending ? (
+        <span className="text-warning">
+          Değişikliğin {effectLabel(status.pending.minute)} devreye girecek.
+        </span>
+      ) : status.open ? (
+        <span className="text-muted">
+          Şimdi gönderirsen {effectLabel(status.nextMinute)} devreye girer.
+          {!compact && " Rakibe bildirim gitmez."}
+        </span>
+      ) : null}
+      {!status.open && status.closedReason && status.closedReason !== "pending" && (
+        <span className="text-warning">{CLOSED_TEXT[status.closedReason]}</span>
+      )}
+    </div>
+  );
+}
+
+/** Gönder / Vazgeç satırı (sol panel ve "Taktik" penceresi ortak). */
+export function LiveTacticSendBar({ form }: { form: LiveTacticDraft }) {
+  const { send, change, status, subs } = form;
+  return (
+    <>
+      {send.error && <ErrorBox error={send.error} />}
+      <div className="sticky bottom-0 flex gap-2 bg-background pt-2">
+        <Button
+          variant="outline"
+          onClick={form.reset}
+          disabled={send.isPending || (!change && !subs.length)}
+        >
+          Vazgeç
+        </Button>
+        <Button
+          className="flex-1"
+          disabled={!status.open || !change || send.isPending}
+          onClick={() => change && send.mutate(change)}
+        >
+          {change ? "Değişikliği gönder" : "Değişiklik yok"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** "Taktik" penceresinin içi. Sağlayıcı içinde değilse kendi sağlayıcısını kurar (ör. testler). */
 export function LiveTacticPanel({
   fixtureId,
   players,
@@ -165,147 +364,38 @@ export function LiveTacticPanel({
   fixtureId: string;
   players: PlayerPublic[];
 }) {
-  const status = useLiveTactic(fixtureId, true);
-  if (status.isLoading) return <LoadingList rows={3} />;
-  if (status.error || !status.data) return <ErrorBox error={status.error} />;
-  const s = status.data;
-  // Sunucudaki hal değişince (değişiklik devreye girdi, otomatik değişiklik, kırmızı kart)
-  // taslak yeniden kurulur.
-  const key = [s.applied.length, s.pending?.minute, s.substitutions.used, s.sentOff.length].join();
-  return <LiveTacticForm key={key} fixtureId={fixtureId} status={s} players={players} />;
+  const ctx = useContext(LiveTacticContext);
+  if (!ctx) {
+    return (
+      <LiveTacticProvider fixtureId={fixtureId} players={players}>
+        <LiveTacticPanel fixtureId={fixtureId} players={players} />
+      </LiveTacticProvider>
+    );
+  }
+  if (ctx.query.isLoading) return <LoadingList rows={3} />;
+  if (ctx.query.error || !ctx.form) return <ErrorBox error={ctx.query.error} />;
+  return <LiveTacticForm form={ctx.form} />;
 }
 
-function LiveTacticForm({
-  fixtureId,
-  status,
-  players,
-}: {
-  fixtureId: string;
-  status: LiveTacticStatus;
-  players: PlayerPublic[];
-}) {
-  const [draft, setDraft] = useState(() => draftFromStatus(status));
-  const [subs, setSubs] = useState<LiveSubstitution[]>([]);
-  const [out, setOut] = useState("");
-  const [incoming, setIncoming] = useState("");
-  const send = useSendLiveTactic(fixtureId);
-  const byId = new Map(players.map((p) => [p.id, p]));
-  const name = (id: string) => {
-    const p = byId.get(id);
-    return p ? `${p.shirtNumber ?? "–"} ${p.firstName} ${p.lastName} (${p.position})` : id;
-  };
-  const subsLeft = status.substitutions.max - status.substitutions.used - subs.length;
-  const change = buildChange(status, draft, subs);
-  const windowsLeft = Math.max(0, status.windows.total - status.windows.used);
-
-  const addSub = () => {
-    if (!out || !incoming) return;
-    setSubs([...subs, { outPlayerId: out, inPlayerId: incoming }]);
-    setDraft({
-      ...draft,
-      slots: draft.slots.map((id) => (id === out ? incoming : id)),
-      bench: draft.bench.filter((id) => id !== incoming),
-      rest: {
-        ...draft.rest,
-        playerInstructions: (draft.rest.playerInstructions ?? []).filter((p) => p.playerId !== out),
-      },
-    });
-    setOut("");
-    setIncoming("");
-  };
-
-  const reset = () => {
-    setDraft(draftFromStatus(status));
-    setSubs([]);
-    send.reset();
-  };
+function LiveTacticForm({ form }: { form: LiveTacticDraft }) {
+  const { status, draft, setDraft, players, subs, send } = form;
+  const name = playerName(players);
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="status" className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2 text-sm">
-        <span>
-          Kalan değişiklik penceresi: <strong>{windowsLeft}</strong> / {status.windows.total}
-          {!status.halfTimeUsed && " (devre arası ayrıca sayılmaz)"}
-        </span>
-        <span>
-          Oyuncu değişikliği: {status.substitutions.used} / {status.substitutions.max}
-        </span>
-        {status.pending ? (
-          <span className="text-warning">
-            Değişikliğin {effectLabel(status.pending.minute)} devreye girecek.
-          </span>
-        ) : status.open ? (
-          <span className="text-muted">
-            Şimdi gönderirsen {effectLabel(status.nextMinute)} devreye girer. Rakibe bildirim
-            gitmez.
-          </span>
-        ) : null}
-        {!status.open && status.closedReason && status.closedReason !== "pending" && (
-          <span className="text-warning">{CLOSED_TEXT[status.closedReason]}</span>
-        )}
-      </div>
+      <LiveTacticStatusLine status={status} />
 
       <fieldset disabled={!status.open || send.isPending} className="flex flex-col gap-4">
         <section aria-labelledby="lt-subs" className="flex flex-col gap-2">
           <h3 id="lt-subs" className="font-semibold">
             Oyuncu değişikliği
           </h3>
-          {subs.length > 0 && (
-            <ul className="flex flex-col gap-1 text-sm">
-              {subs.map((s) => (
-                <li key={s.inPlayerId}>
-                  <span className="text-danger">↓ {name(s.outPlayerId)}</span>{" "}
-                  <span className="text-success">↑ {name(s.inPlayerId)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {subsLeft > 0 && draft.bench.length > 0 ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs text-muted">
-                Çıkan
-                <select
-                  className={selectClass}
-                  value={out}
-                  onChange={(e) => setOut(e.target.value)}
-                >
-                  <option value="">Seç</option>
-                  {draft.slots
-                    .filter((id): id is string => !!id)
-                    .map((id) => (
-                      <option key={id} value={id}>
-                        {name(id)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-muted">
-                Giren
-                <select
-                  className={selectClass}
-                  value={incoming}
-                  onChange={(e) => setIncoming(e.target.value)}
-                >
-                  <option value="">Seç</option>
-                  {draft.bench.map((id) => (
-                    <option key={id} value={id}>
-                      {name(id)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                variant="outline"
-                className="sm:col-span-2"
-                disabled={!out || !incoming}
-                onClick={addSub}
-              >
-                Değişikliği ekle
-              </Button>
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Oyuncu değişikliği hakkı ya da yedek kalmadı.</p>
-          )}
+          {subs.length > 0 && <QueuedSubs form={form} name={name} />}
+          <p className="text-sm text-muted">
+            Değişikliği saha görselinden yap: geniş ekranda sahnenin solunda, telefonda{" "}
+            <strong>Değişiklik</strong> düğmesiyle açılır. Burada yaptığın taktik değişikliğiyle
+            birlikte tek seferde gönderilir.
+          </p>
         </section>
 
         <section aria-labelledby="lt-formation" className="flex flex-col gap-2">
@@ -380,23 +470,47 @@ function LiveTacticForm({
         </details>
       </fieldset>
 
-      {send.error && <ErrorBox error={send.error} />}
-      <div className="sticky bottom-0 flex gap-2 bg-background pt-2">
-        <Button
-          variant="outline"
-          onClick={reset}
-          disabled={send.isPending || (!change && !subs.length)}
-        >
-          Vazgeç
-        </Button>
-        <Button
-          className="flex-1"
-          disabled={!status.open || !change || send.isPending}
-          onClick={() => change && send.mutate(change)}
-        >
-          {change ? "Değişikliği gönder" : "Değişiklik yok"}
-        </Button>
-      </div>
+      <LiveTacticSendBar form={form} />
     </div>
+  );
+}
+
+/** Oyuncunun ekrandaki adı: forma numarası, ad soyad, mevki. */
+export function playerName(players: PlayerPublic[]) {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  return (id: string) => {
+    const p = byId.get(id);
+    return p ? `${p.shirtNumber ?? "–"} ${p.firstName} ${p.lastName} (${p.position})` : id;
+  };
+}
+
+/** Sıraya alınmış oyuncu değişiklikleri; her biri geri alınabilir. */
+export function QueuedSubs({
+  form,
+  name,
+}: {
+  form: LiveTacticDraft;
+  name: (id: string) => string;
+}) {
+  return (
+    <ul aria-label="Sıradaki değişiklikler" className="flex flex-col gap-1 text-sm">
+      {form.subs.map((s) => (
+        <li key={s.inPlayerId} className="flex items-center gap-2">
+          <span className="min-w-0 flex-1">
+            <span className="text-danger">↓ {name(s.outPlayerId)}</span>{" "}
+            <span className="text-success">↑ {name(s.inPlayerId)}</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Geri al: ${name(s.inPlayerId)}`}
+            disabled={form.send.isPending}
+            onClick={() => form.removeSub(s.inPlayerId)}
+          >
+            <Undo2 />
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }

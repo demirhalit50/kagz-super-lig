@@ -13,7 +13,14 @@ import {
   resetLiveOrders,
 } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { buildChange, draftFromStatus, effectLabel, LiveTacticPanel } from "./LiveTactic";
+import { LiveSubBoard } from "./LiveSubBoard";
+import {
+  buildChange,
+  draftFromStatus,
+  effectLabel,
+  LiveTacticPanel,
+  LiveTacticProvider,
+} from "./LiveTactic";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -101,29 +108,56 @@ describe("canlı taktik (mock)", () => {
     expect(effectLabel(12)).toBe("13. dakikada");
   });
 
-  it("panel: oyuncu değişikliği ve talimat seçilip gönderilir", async () => {
+  it("sol pano: sahadaki oyuncu ve yedek seçilip değiştirilir, Taktik penceresi aynı taslağı görür", async () => {
     const s = await status();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <LiveTacticPanel fixtureId={LIVE_FIXTURE_ID} players={players} />
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+          <LiveTacticPanel fixtureId={LIVE_FIXTURE_ID} players={players} />
+        </LiveTacticProvider>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText(/Kalan değişiklik penceresi/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Değişiklik yok" })).toBeDisabled();
+    const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    expect(screen.getAllByRole("button", { name: "Değişiklik yok" })[0]).toBeDisabled();
 
+    const full = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
     const out = s.lineup.find((x) => x.slot === 9)!.playerId;
-    fireEvent.change(screen.getByLabelText("Çıkan"), { target: { value: out } });
-    fireEvent.change(screen.getByLabelText("Giren"), { target: { value: s.bench[0] } });
-    fireEvent.click(screen.getByRole("button", { name: "Değişikliği ekle" }));
-    const subs = screen.getByRole("region", { name: "Oyuncu değişikliği" });
-    expect(within(subs).getByText(/↑/)).toBeInTheDocument();
+    const incoming = s.bench[0]!;
+    expect(within(pitch).getAllByRole("button")).toHaveLength(s.lineup.length);
+    expect(within(bench).getAllByRole("button")).toHaveLength(s.bench.length);
 
-    fireEvent.click(screen.getByRole("button", { name: "Değişikliği gönder" }));
-    expect(await screen.findByText(/devreye girecek/)).toBeInTheDocument();
+    const pick = () => {
+      fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(out)) }));
+      fireEvent.click(within(bench).getByRole("button", { name: new RegExp(full(incoming)) }));
+      fireEvent.click(screen.getByRole("button", { name: "Değiştir" }));
+    };
+    pick();
+    // Giren oyuncu sahada çıkanın yerinde, yedeklerden düştü; sıra iki yerde de görünür.
+    expect(
+      within(pitch).getByRole("button", { name: new RegExp(`${full(incoming)}, oyuna girecek`) }),
+    ).toBeDisabled();
+    expect(within(bench).queryByRole("button", { name: new RegExp(full(incoming)) })).toBeNull();
+    expect(screen.getAllByRole("list", { name: "Sıradaki değişiklikler" })).toHaveLength(2);
+
+    // Geri alınır, yeniden yapılır.
+    fireEvent.click(screen.getAllByRole("button", { name: /^Geri al/ })[0]!);
+    expect(screen.queryByRole("list", { name: "Sıradaki değişiklikler" })).toBeNull();
+    expect(within(bench).getByRole("button", { name: new RegExp(full(incoming)) })).toBeEnabled();
+    pick();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Değişikliği gönder" })[0]!);
+    expect((await screen.findAllByText(/devreye girecek/)).length).toBeGreaterThan(0);
     const after = await status();
     expect(after.pending?.change.substitutions).toEqual([
-      { outPlayerId: out, inPlayerId: s.bench[0] },
+      { outPlayerId: out, inPlayerId: incoming },
     ]);
+    // Bekleyen değişiklik varken seçim kapalı.
+    expect(within(bench).getAllByRole("button")[0]).toBeDisabled();
   });
 });
