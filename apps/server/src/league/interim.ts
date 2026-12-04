@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { auctionLots, auctions, leagueInterim, scoutLots } from "../db/schema";
 import { getSetting } from "../settings/service";
-import { waveRules } from "./auction-waves";
+import { waveRules, wavesView, type WaveRules } from "./auction-waves";
 
 /**
  * Sıfırlamadan sonraki ara dönem (Halit kararı, 2026-12-04; GAME_DESIGN › Ligi sıfırla ›
@@ -57,15 +57,20 @@ export async function beginInterim(tx: Db, now: Date): Promise<boolean> {
 export async function endInterim(tx: Db, now: Date): Promise<boolean> {
   const ended = await tx.delete(leagueInterim).returning({ id: leagueInterim.id });
   if (ended.length === 0) return false;
-  const [window] = await tx
+  // Admin ara dönemde ek dönem açtıysa 1. sezonun birden çok yaz dönemi olabilir.
+  const windows = await tx
     .select()
     .from(auctions)
     .where(and(eq(auctions.season, 1), eq(auctions.kind, "summer")));
-  if (!window || window.status === "closed" || window.status === "cancelled") return !!window;
-  if (window.status === "scheduled") {
-    await tx.delete(auctions).where(eq(auctions.id, window.id));
-    return false;
+  for (const window of windows) {
+    if (window.status === "scheduled") await tx.delete(auctions).where(eq(auctions.id, window.id));
+    if (window.status === "open") await closeNow(tx, window, now);
   }
+  return windows.some((w) => w.status !== "scheduled");
+}
+
+/** Ara dönemin açık dönemini şimdi bitirir: oyuncuların bitişi şimdiye çekilir. */
+async function closeNow(tx: Db, window: AuctionRow, now: Date): Promise<void> {
   const at = now.toISOString();
   await tx
     .update(auctions)
@@ -82,16 +87,19 @@ export async function endInterim(tx: Db, now: Date): Promise<boolean> {
     .update(scoutLots)
     .set({ endsAt: sql`least(${scoutLots.endsAt}, ${at}::timestamptz)` })
     .where(and(eq(scoutLots.auctionId, window.id), eq(scoutLots.status, "open")));
-  return true;
 }
 
 /**
  * Yanıttaki transfer dönemi (shared `AuctionSchema`). Ara dönemin açık dönemi planlanan bitişinde
  * kapanmaz: `untilSeasonStart` ile işaretlenir (arayüz geri sayım yerine "1. sezon başlayınca
- * kapanır" yazar).
+ * kapanır" yazar). Erken kapatılan dönem açık dalgaları bitince kapanır, işaretlenmez.
  */
-export function toAuction(row: AuctionRow, interim: boolean): Auction {
+export function toAuction(
+  row: AuctionRow,
+  ctx: { interim: boolean; rules: WaveRules; now: Date },
+): Auction {
   const status = row.status === "cancelled" ? "closed" : row.status;
+  const untilSeasonStart = ctx.interim && status !== "closed" && !row.closedEarlyAt;
   return {
     id: row.id,
     season: row.season,
@@ -99,6 +107,13 @@ export function toAuction(row: AuctionRow, interim: boolean): Auction {
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
     status,
-    ...(interim && status !== "closed" ? { untilSeasonStart: true as const } : {}),
+    ...(untilSeasonStart ? { untilSeasonStart: true as const } : {}),
+    waves: wavesView(row, ctx.rules, ctx.now),
+    ...(row.closedEarlyAt ? { closedEarlyAt: row.closedEarlyAt.toISOString() } : {}),
   };
+}
+
+/** `toAuction`, ara dönem ve dalga kurallarını kendisi okur. */
+export async function viewAuction(db: Db, row: AuctionRow, now: Date): Promise<Auction> {
+  return toAuction(row, { interim: await inInterim(db), rules: await waveRules(db), now });
 }

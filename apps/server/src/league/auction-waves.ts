@@ -1,4 +1,5 @@
 import type { Rng } from "@kagz/engine";
+import { POSITIONS, type Auction, type AuctionWaves, type Position } from "@kagz/shared";
 import type { Db } from "../db/client";
 import { getSetting } from "../settings/service";
 
@@ -67,4 +68,84 @@ export function assignWaves(abilities: readonly number[], count: number, rng: Rn
     order.slice(start, start + count).forEach((entry, i) => (waves[entry.index] = slots[i]!));
   }
   return waves;
+}
+
+/**
+ * Ligin oyuncularını mevki mevki dalgalara böler (Halit kararı, 2026-12-04: her dalgada her mevkiden
+ * en az `auction.poolPerPosition` oyuncu): her mevkinin oyuncuları kendi içinde `assignWaves` ile
+ * dağıtılır. Mevki başına dalga sayısının katı kadar oyuncu varsa her dalgada her mevkiden aynı
+ * sayıda oyuncu olur; fazlası (serbest oyuncular) dalgalara birer birer eklenir.
+ */
+export function assignWavesByPosition(
+  entries: readonly { ability: number; position: Position }[],
+  count: number,
+  rng: Rng,
+): number[] {
+  const waves = new Array<number>(entries.length).fill(1);
+  for (const position of POSITIONS) {
+    const indexes = entries.flatMap((e, i) => (e.position === position ? [i] : []));
+    if (indexes.length === 0) continue;
+    const assigned = assignWaves(
+      indexes.map((i) => entries[i]!.ability),
+      count,
+      rng,
+    );
+    indexes.forEach((i, k) => (waves[i] = assigned[k]!));
+  }
+  return waves;
+}
+
+/**
+ * Bir dalgada ligin çıkaracağı oyuncuların mevkileri: her mevkiden `perPosition` (GAME_DESIGN ›
+ * Dalgalı havuz). `waves` dalga için hepsi art arda.
+ */
+export function poolPositions(perPosition: number, waves: number): Position[] {
+  return Array.from({ length: waves }, () =>
+    POSITIONS.flatMap((p) => Array<Position>(perPosition).fill(p)),
+  ).flat();
+}
+
+/** Oyuncunun dalgası, açılışından (1'den). */
+export function waveOf(startsAt: Date, opensAt: Date, rules: WaveRules): number {
+  return Math.max(1, Math.round((opensAt.getTime() - startsAt.getTime()) / rules.waveMs) + 1);
+}
+
+/**
+ * En son açılan dalga (dönem açılmadıysa 0). Erken kapatılan dönemde kapanıştan sonra dalga açılmaz.
+ */
+export function openedWaves(
+  window: { status: string; startsAt: Date; closedEarlyAt: Date | null },
+  rules: WaveRules,
+  now: Date,
+): number {
+  if (window.status === "scheduled") return 0;
+  const at = Math.min(now.getTime(), window.closedEarlyAt?.getTime() ?? Infinity);
+  const elapsed = at - window.startsAt.getTime();
+  if (elapsed < 0) return 0;
+  return Math.min(waveCount(rules), Math.floor(elapsed / rules.waveMs) + 1);
+}
+
+/** Yanıttaki dalga durumu (shared `AuctionWavesSchema`). */
+export function wavesView(
+  window: { status: Auction["status"] | "cancelled"; startsAt: Date; closedEarlyAt: Date | null },
+  rules: WaveRules,
+  now: Date,
+): AuctionWaves {
+  const total = waveCount(rules);
+  const current = openedWaves(window, rules, now);
+  const iso = (d: Date) => d.toISOString();
+  let nextOpensAt: string | null = null;
+  if (window.status === "scheduled") nextOpensAt = iso(window.startsAt);
+  else if (window.status === "open" && !window.closedEarlyAt && current < total) {
+    nextOpensAt = iso(waveOpensAt(window.startsAt, current + 1, rules));
+  }
+  const opensAt = waveOpensAt(window.startsAt, current, rules);
+  return {
+    total,
+    current:
+      current === 0
+        ? null
+        : { number: current, opensAt: iso(opensAt), endsAt: iso(waveEndsAt(opensAt, rules)) },
+    nextOpensAt,
+  };
 }

@@ -1,0 +1,70 @@
+import { generateAuctionPool, type Rng } from "@kagz/engine";
+import type { Position } from "@kagz/shared";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { players } from "../db/schema";
+import { getSetting } from "../settings/service";
+
+/** Ligin A takım ortalama MY'si (havuzun gücü buna göre); kulüplerde oyuncu yoksa null. */
+export async function leagueAbility(tx: Db): Promise<number | null> {
+  const [league] = await tx
+    .select({ ability: sql<number | null>`avg(${players.currentAbility})::float` })
+    .from(players)
+    .where(and(isNotNull(players.clubId), eq(players.squad, "first")));
+  return league?.ability ?? null;
+}
+
+export interface PoolPlayer {
+  id: string;
+  age: number;
+  ability: number;
+  position: Position;
+}
+
+/**
+ * Ligin havuza çıkardığı oyuncuları üretip yazar (GAME_DESIGN › Transfer: açık artırma › Havuzun
+ * içeriği): her oyuncu için verilen mevkiden bir tane; gücü lig ortalaması çevresinde, yaşlar dengeli,
+ * birkaç yüksek potansiyelli genç (`auction.pool`). Tohum saklanmaz: gizli değerler yeniden üretilemez.
+ */
+export async function insertPoolPlayers(
+  tx: Db,
+  rng: Rng,
+  positions: readonly Position[],
+  ability: number,
+): Promise<PoolPlayer[]> {
+  if (positions.length === 0) return [];
+  const mix = await getSetting(tx, "auction.pool");
+  const pool = generateAuctionPool(rng, {
+    size: positions.length,
+    positions,
+    leagueAbility: ability,
+    abilitySd: mix.abilitySd,
+    abilitySpread: mix.abilitySpread,
+    starShare: mix.starShare,
+    starPotential: [mix.starPotentialMin, mix.starPotentialMax],
+  });
+  return tx
+    .insert(players)
+    .values(
+      pool.map((p) => ({
+        clubId: null,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        age: p.age,
+        position: p.position,
+        shirtNumber: null,
+        attributes: p.attributes,
+        currentAbility: p.currentAbility,
+        personality: p.personality,
+        potential: p.potential,
+        growthRate: p.growthRate,
+        agingProfile: p.agingProfile,
+      })),
+    )
+    .returning({
+      id: players.id,
+      age: players.age,
+      ability: players.currentAbility,
+      position: players.position,
+    });
+}

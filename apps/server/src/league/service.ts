@@ -8,11 +8,12 @@ import {
   type KitPattern,
   type User,
 } from "@kagz/shared";
-import { and, eq, gt, max, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub, inActiveClub } from "../db/active-clubs";
 import {
+  auctions,
   budgetTransactions,
   clubs,
   facilities,
@@ -432,16 +433,22 @@ export async function startSeason(
     // Ligi sıfırladıktan sonraki ara dönem biter: o dönemin açık yaz dönemi şimdi kapanır ve 1.
     // sezonun yaz dönemi sayılır (yeniden kurulmaz).
     const interimSummer = await endInterim(tx, new Date());
+    // Admin'in takvim dışında açtığı dönem (sezonlar arasında açılan yaz gibi) yeniden kurulmaz.
+    const held = await tx
+      .select({ kind: auctions.kind, status: auctions.status })
+      .from(auctions)
+      .where(and(eq(auctions.season, season), inArray(auctions.status, ["open", "closed"])));
     const windows = await scheduleAuctions(tx, season, dates, new Date(), [
       ...kept.map((w) => w.kind),
       ...(interimSummer ? (["summer"] as const) : []),
+      ...held.map((w) => w.kind),
     ]);
     // Yeni gençler yaz dönemi kapanınca gelir (o dönemde tutulan avcı sayılsın diye); transfer
     // dönemleri kapalıysa hemen.
     const summerPending =
       interimSummer ||
       windows.some((w) => w.kind === "summer") ||
-      kept.some((w) => w.kind === "summer" && w.status === "open");
+      [...kept, ...held].some((w) => w.kind === "summer" && w.status === "open");
     const youthArrived = summerPending ? null : await youthIntake(tx, season);
 
     await writeAudit(tx, {

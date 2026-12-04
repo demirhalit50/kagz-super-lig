@@ -604,13 +604,14 @@ export const SETTINGS = {
     default: true,
     description: "Transfer dönemleri sezon başlatılırken takvime yazılsın mı",
   },
-  "auction.poolSize": {
+  "auction.poolPerPosition": {
     schema: z.object({
-      summer: z.number().int().min(0).max(200),
-      winter: z.number().int().min(0).max(200),
+      summer: z.number().int().min(0).max(10),
+      winter: z.number().int().min(0).max(10),
     }),
-    default: { summer: 30, winter: 12 },
-    description: "Havuz büyüklüğü: yaz ve kış döneminde ligin havuza çıkardığı oyuncu sayısı",
+    default: { summer: 4, winter: 2 },
+    description:
+      "Havuz büyüklüğü: her dalgada her mevkiden ligin çıkardığı oyuncu sayısı, yaz ve kış (12 mevki × 6 dalga: yaz 4 → dönemde 288 oyuncu)",
   },
   "auction.pool": {
     schema: z.object({

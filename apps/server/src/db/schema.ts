@@ -775,9 +775,15 @@ export const auctions = pgTable(
     /** Planlanan bitiş; son dakikada teklif alan oyuncunun kendi bitişi (`auction_lots.ends_at`) uzar. */
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: auctionStatus("status").notNull().default("scheduled"),
+    /**
+     * Admin dönemi erken kapattıysa zamanı (GAME_DESIGN › Transfer › Admin aç/kapat): yeni dalga
+     * açılmaz, açık dalgalar süresini doldurur.
+     */
+    closedEarlyAt: timestamp("closed_early_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("auctions_season_kind").on(t.season, t.kind)],
+  // Sezon + tür tekil değil: admin takvim dışında ek dönem açabilir (aynı sezonda ikinci kış gibi).
+  (t) => [index("auctions_season_kind_idx").on(t.season, t.kind)],
 );
 
 /** Havuzdaki bir oyuncu: taban fiyatı, kazanana yazılacak maaşı ve sözleşme süresi. */

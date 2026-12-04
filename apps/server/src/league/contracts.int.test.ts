@@ -98,6 +98,8 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
     await db.insert(settings).values([
       { key: "league.teams", value: 4 },
       { key: "bigMoments.baseChance", value: 0 },
+      // Havuz küçük: her dalgada her mevkiden 1 (dönemde 72).
+      { key: "auction.poolPerPosition", value: { summer: 1, winter: 1 } },
     ]);
     app = await buildApp({ db, config: testConfig, now: () => new Date(clock) });
     cookieA = await login(app, A.email);
@@ -169,14 +171,14 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
 
   it("dönem açılınca: kulübün koyduğu oyuncu havuzda; artık geri alınamaz, sahibi teklif veremez", async () => {
     const opened = await runDueAuctions(db, summer.startsAt);
-    expect(opened).toEqual([{ season: 1, kind: "summer", lots: 31 }]);
+    expect(opened).toEqual([{ season: 1, kind: "summer", lots: 73 }]);
     const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "auction.open"));
-    expect(audit!.after).toMatchObject({ lots: 31, listed: 1 });
+    expect(audit!.after).toMatchObject({ lots: 73, listed: 1 });
 
     clock = summer.startsAt.getTime() + HOUR;
     const seen = await state(cookieB);
-    // İlk dalga: ligin 5 oyuncusu + dönem açılmadan konan oyuncu.
-    expect(seen.lots).toHaveLength(6);
+    // İlk dalga: ligin 12 oyuncusu (her mevkiden 1) + dönem açılmadan konan oyuncu.
+    expect(seen.lots).toHaveLength(13);
     const lot = seen.lots.find((l) => l.player.id === sold)!;
     expect(lot.endsAt).toBe(new Date(summer.startsAt.getTime() + 12 * HOUR).toISOString());
     expect(lot.sellerClubId).toBe(A.id);
@@ -215,7 +217,7 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
     const before = { a: await budgetOf(A.id), b: await budgetOf(B.id) };
     clock = summer.endsAt.getTime() + MINUTE;
     const closed = await settleAuctions(db, new Date(clock));
-    expect(closed).toEqual([{ season: 1, kind: "summer", sold: 1, unsold: 31 }]);
+    expect(closed).toEqual([{ season: 1, kind: "summer", sold: 1, unsold: 73 }]);
 
     const moved = await row(sold);
     expect(moved).toMatchObject({ clubId: B.id, squad: "first" });
@@ -291,7 +293,7 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
 
   it("serbest oyuncu sıradaki dönemin havuzuna düşer; teklif almazsa ligden ayrılır", async () => {
     expect(await runDueAuctions(db, winter.startsAt)).toEqual([
-      { season: 1, kind: "winter", lots: 13 },
+      { season: 1, kind: "winter", lots: 73 },
     ]);
     const [lot] = await db.select().from(auctionLots).where(eq(auctionLots.playerId, released));
     expect(lot).toMatchObject({ origin: "free", sellerClubId: null, auctionId: winter.id });
@@ -301,7 +303,7 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
       .where(eq(auditLog.action, "auction.open"))
       .orderBy(sql`${auditLog.id} desc`)
       .limit(1);
-    expect(audit!.after).toMatchObject({ lots: 13, freeAgents: 1 });
+    expect(audit!.after).toMatchObject({ lots: 73, freeAgents: 1 });
 
     await settleAuctions(db, new Date(winter.endsAt.getTime() + MINUTE));
     // Kaydı geçmiş için durur; ligden ayrıldığı sezon yazılır.

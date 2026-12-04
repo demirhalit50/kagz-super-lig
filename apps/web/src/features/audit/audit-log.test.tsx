@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { AuditLogPage } from "@/pages/AuditLogPage";
-import { auditChanges } from "./audit-format";
+import { actionLabel, auditChanges } from "./audit-format";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -72,6 +72,15 @@ describe("işlem kaydı", () => {
     expect(top.actor?.displayName).toBe(mockUser.displayName);
     expect(JSON.stringify(top)).not.toContain(invite.token);
     expect(JSON.stringify(top)).not.toContain("biri@kagz.local");
+  });
+
+  it("transfer dönemi: otomatik kapanış ile adminin erken kapatması ayrı adlandırılır", () => {
+    expect(actionLabel("auction.close", { sold: 3 })).toBe("Transfer dönemi kapandı");
+    expect(actionLabel("auction.close", { early: true, reason: "x" })).toBe(
+      "Transfer dönemi erken kapatıldı",
+    );
+    expect(actionLabel("auction.close")).toBe("Transfer dönemi kapandı");
+    expect(actionLabel("bilinmeyen.islem")).toBe("bilinmeyen.islem");
   });
 
   it("değişiklikleri alan alan çıkarır", () => {

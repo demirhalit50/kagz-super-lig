@@ -26,7 +26,7 @@ export const FEATURES = {
   /** Admin transfer dönemini aç / kapat (GAME_DESIGN › Transfer › Admin aç/kapat). */
   transferWindowControls: {
     label: "Transfer dönemini aç / kapat",
-    ready: false,
+    ready: true,
     endpoints: ["adminOpenTransferWindow", "adminCloseTransferWindow"],
   },
   coachShortlist: {

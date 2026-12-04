@@ -33,6 +33,7 @@ import {
 } from "../league/auction";
 import { clubRecoveryFactor, teamStaff } from "../league/coach-effects";
 import { completeConstructions } from "../league/facilities";
+import { topUpOpenPools, type PoolTopUp } from "../league/transfer-window";
 import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
 import { ensureBotCoaches } from "../league/coach-shortlist";
@@ -76,6 +77,8 @@ export interface MatchdaySummary {
   auctionsOpened: OpenedAuction[];
   /** Bu çalışmada kapanan transfer dönemleri (bütün oyuncuları kesinleşti). */
   auctionsClosed: ClosedAuction[];
+  /** Açılmamış dalgaları mevki sayısına tamamlanan açık dönemler. */
+  auctionPoolsToppedUp: PoolTopUp[];
   /** Bu çalışmada biten tesis inşaatı sayısı. */
   constructionsCompleted: number;
   /** Antrenörsüz kaldığı için kendiliğinden antrenör tutan bot kulüp sayısı. */
@@ -456,6 +459,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     playoffScheduled: null,
     auctionsOpened: [],
     auctionsClosed: [],
+    auctionPoolsToppedUp: [],
     constructionsCompleted: 0,
     botCoachesHired: 0,
     skipped: 0,
@@ -679,9 +683,11 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
 
   // --- 7. Transfer dönemleri ---
   // Takvimdeki saati gelen dönem açılır: havuz üretilir; süresi dolan oyuncular kesinleşir ve biten
-  // dönem kapanır (GAME_DESIGN › Transfer: açık artırma).
+  // dönem kapanır (GAME_DESIGN › Transfer: açık artırma). Açık dönemin açılmamış dalgaları mevki
+  // sayısına tamamlanır (GAME_DESIGN › Dalgalı havuz).
   try {
     summary.auctionsOpened = await runDueAuctions(db, now);
+    summary.auctionPoolsToppedUp = await topUpOpenPools(db, now);
     summary.auctionsClosed = await settleAuctions(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "auction", error: message(err) });

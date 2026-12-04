@@ -52,7 +52,7 @@ const HOUR = 3_600_000;
 /** GAME_DESIGN › Dalgalı havuz: dönem 72 saat, 12 saatte bir dalga (6 dalga). */
 const WAVE_HOURS = 12;
 const WAVES = 6;
-/** Mock havuzu: dalga başına 10 oyuncu (gerçekte yaz 30 → 5; sayı yalnızca mock). */
+/** Mock havuzu: dalga başına 10 oyuncu (gerçekte her mevkiden 4: yaz 48; sayı yalnızca mock). */
 const PER_WAVE = 10;
 const EXTENSION_MS = 10 * 60_000;
 const SQUAD_MAX = 25;

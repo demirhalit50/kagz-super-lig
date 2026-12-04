@@ -73,7 +73,7 @@ function AuditItem({ entry }: { entry: AuditEntry }) {
   return (
     <li className="rounded-lg border border-border bg-surface p-3 text-sm">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold">{actionLabel(entry.action)}</span>
+        <span className="font-semibold">{actionLabel(entry.action, entry.after)}</span>
         <time dateTime={entry.createdAt} className="shrink-0 text-xs text-muted tabular-nums">
           {formatAuditTime(entry.createdAt)}
         </time>

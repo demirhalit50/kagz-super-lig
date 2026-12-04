@@ -23,7 +23,7 @@ import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
-import { inInterim, toAuction } from "./interim";
+import { viewAuction } from "./interim";
 
 type ScoutRow = typeof scouts.$inferSelect;
 type AuctionRow = typeof auctions.$inferSelect;
@@ -305,7 +305,7 @@ export async function scoutAuctionState(
   });
 
   return {
-    auction: auction ? toAuction(auction, await inInterim(db)) : null,
+    auction: auction ? await viewAuction(db, auction, now) : null,
     lots,
     finance: clubId ? await auctionFinance(db, clubId) : null,
     replaceCost: clubId ? ((await clubScout(db, clubId)).contract?.fireCost ?? null) : null,

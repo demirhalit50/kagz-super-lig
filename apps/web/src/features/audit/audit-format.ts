@@ -14,7 +14,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "league.reset": "Lig sıfırlandı",
   "season.cancel": "Lig iptal edildi",
   "auction.open": "Transfer dönemi açıldı",
-  "auction.close": "Transfer dönemi erken kapatıldı",
+  "auction.close": "Transfer dönemi kapandı",
+  "auction.topUp": "Transfer havuzu mevki sayısına tamamlandı",
   "fixture.generate": "Fikstür üretildi",
   "fixture.postpone": "Maçın saati değişti",
   "fixture.cancel": "Maç iptal edildi",
@@ -48,7 +49,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "commentator.update": "Spiker ayarları değiştirildi",
 };
 
-export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
+/** İşlemin Türkçe adı; adminin erken kapattığı dönem (`after.early`) ayrıca belirtilir. */
+export const actionLabel = (action: string, after?: unknown) =>
+  action === "auction.close" && (after as { early?: unknown } | null)?.early === true
+    ? "Transfer dönemi erken kapatıldı"
+    : (ACTION_LABELS[action] ?? action);
 
 /** Bilinen alan adlarının Türkçesi; bilinmeyen alan olduğu gibi gösterilir. */
 const FIELD_LABELS: Record<string, string> = {

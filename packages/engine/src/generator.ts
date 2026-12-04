@@ -339,8 +339,13 @@ export function generateYouthIntake(rng: Rng, options: YouthIntakeOptions): Gene
 
 /** Transfer havuzunun bileşimi (GAME_DESIGN › Transfer: açık artırma › Havuzun içeriği). */
 export interface AuctionPoolOptions {
-  /** Havuzdaki oyuncu sayısı. */
+  /** Havuzdaki oyuncu sayısı (`positions` verilirse onun uzunluğu kullanılır). */
   size: number;
+  /**
+   * Oyuncuların mevkileri, her oyuncu için bir tane (sıra önemsiz, karıştırılır). Verilmezse mevkiler
+   * `POOL_POSITION_ORDER`'a göre dağılır.
+   */
+  positions?: readonly Position[];
   /** Ligin A takım ortalama MY'si: havuzun gücü buna göredir. */
   leagueAbility: number;
   /** Oyuncuların MY'sinin lig ortalaması çevresindeki yayılımı (standart sapma) ve en çok sapma. */
@@ -405,13 +410,13 @@ export function generateAuctionPool(
 ): GeneratedPlayer[] {
   const o = { ...POOL_DEFAULTS, ...options };
   const cfg = { ...DEFAULT_GENERATOR_CONFIG, ...config };
-  const size = Math.max(0, Math.floor(o.size));
+  const size = options.positions ? options.positions.length : Math.max(0, Math.floor(o.size));
   if (size === 0) return [];
 
-  const positions = Array.from(
-    { length: size },
-    (_, i) => POOL_POSITION_ORDER[i % POOL_POSITION_ORDER.length]!,
-  );
+  // Verilen mevkiler karıştırılır: yüksek potansiyelli gençler (ilk oyuncular) tek mevkiye yığılmaz.
+  const positions = options.positions
+    ? shuffled(rng, options.positions)
+    : Array.from({ length: size }, (_, i) => POOL_POSITION_ORDER[i % POOL_POSITION_ORDER.length]!);
 
   const stars = Math.min(size, Math.max(1, Math.round(size * o.starShare)));
   const pool: GeneratedPlayer[] = [];

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Rng, generateAuctionPool } from "@kagz/engine";
+import { Rng } from "@kagz/engine";
 import {
   minNextBid,
   type Auction,
@@ -24,16 +24,19 @@ import {
 } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { insertPoolPlayers, leagueAbility } from "./auction-pool";
 import {
-  assignWaves,
+  assignWavesByPosition,
   nextWave,
+  poolPositions,
   waveCount,
   waveEndsAt,
+  waveOf,
   waveOpensAt,
   waveRules,
 } from "./auction-waves";
 import { addTransaction, auctionFinance } from "./finance";
-import { inInterim, toAuction } from "./interim";
+import { inInterim, viewAuction } from "./interim";
 import { closeScoutPool, hasOpenScoutLots, openScoutPool, settleScoutLots } from "./scouts";
 import { dropFromTactic } from "./squad-tactic";
 import { youthIntake } from "./youth";
@@ -165,16 +168,10 @@ export interface OpenedAuction {
   lots: number;
 }
 
+type AuctionRow = typeof auctions.$inferSelect;
+
 /**
- * Saati gelen transfer dönemlerini açar (maç günü işi her dakika çağırır): lig, havuzu üretir
- * (`auction.poolSize`; gücü lig A takım ortalamasına göre, mevki ve yaş dağılımı dengeli, birkaç
- * yüksek potansiyelli genç) ve her oyuncuya taban fiyat, maaş ve sözleşme süresi yazar. Havuzun
- * tohumu rastgeledir ve saklanmaz: oyuncuların gizli değerleri sonradan yeniden üretilemez.
- *
- * **Dalgalar (Halit kararı, 2026-12-04):** dönem `auction.windowHours` sürer; ligin oyuncuları
- * `auction.waveHours`'te bir açılan dalgalara eşit bölünür (`assignWaves`), her oyuncunun açık
- * artırması dalgası açıldıktan `auction.waveHours` sonra biter. Dalgası açılmamış oyuncu yalnızca
- * onu havuza koyan kulübe görünür (`auctionState`); dalgalar ayrıca "açılmaz", saat gelince görünür.
+ * Saati gelen transfer dönemlerini açar (maç günü işi her dakika çağırır, bkz. `openAuction`).
  */
 export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]> {
   const due = await db
@@ -189,152 +186,145 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
       await tx.execute(sql`select pg_advisory_xact_lock(${AUCTION_LOCK})`);
       const [auction] = await tx.select().from(auctions).where(eq(auctions.id, id));
       if (!auction || auction.status !== "scheduled") return null;
-
-      const rules = await waveRules(tx);
-      const waves = waveCount(rules);
-      const startsAt = auction.startsAt;
-      // Takvime eski süreyle yazılmış dönem de açılırken güncel süreye uzar.
-      const endsAt = new Date(startsAt.getTime() + rules.windowMs);
-      const rng = new Rng(randomBytes(16).toString("hex"));
-      const size = (await getSetting(tx, "auction.poolSize"))[auction.kind];
-      const [league] = await tx
-        .select({ ability: sql<number | null>`avg(${players.currentAbility})::float` })
-        .from(players)
-        .where(and(isNotNull(players.clubId), eq(players.squad, "first")));
-      const mix = await getSetting(tx, "auction.pool");
-      const pool =
-        league?.ability == null
-          ? []
-          : generateAuctionPool(rng, {
-              size,
-              leagueAbility: league.ability,
-              abilitySd: mix.abilitySd,
-              abilitySpread: mix.abilitySpread,
-              starShare: mix.starShare,
-              starPotential: [mix.starPotentialMin, mix.starPotentialMax],
-            });
-
-      // Dönem açılmadan konan oyuncular ilk dalgada çıkar.
-      await tx
-        .update(auctionLots)
-        .set({ opensAt: startsAt, endsAt: waveEndsAt(startsAt, rules) })
-        .where(eq(auctionLots.auctionId, auction.id));
-
-      // Serbest oyuncular (sözleşmesi biten, bırakılan) da havuza girer: aynı formülle fiyatlanır.
-      const freeAgents = await tx
-        .select({
-          id: players.id,
-          age: players.age,
-          ability: players.currentAbility,
-          pooledBy: players.pooledByClubId,
-        })
-        .from(players)
-        .where(
-          and(
-            isNull(players.clubId),
-            isNull(players.retiredSeason),
-            sql`not exists (select 1 from ${auctionLots} where ${auctionLots.playerId} = ${players.id} and (${auctionLots.auctionId} = ${auction.id} or ${auctionLots.status} = 'open'))`,
-          ),
-        );
-      const generated = pool.length
-        ? await tx
-            .insert(players)
-            .values(
-              pool.map((p) => ({
-                clubId: null,
-                firstName: p.firstName,
-                lastName: p.lastName,
-                age: p.age,
-                position: p.position,
-                shirtNumber: null,
-                attributes: p.attributes,
-                currentAbility: p.currentAbility,
-                personality: p.personality,
-                potential: p.potential,
-                growthRate: p.growthRate,
-                agingProfile: p.agingProfile,
-              })),
-            )
-            .returning({ id: players.id, age: players.age, ability: players.currentAbility })
-        : [];
-      // Ligin çıkardığı oyuncular (üretilenler ve serbestler) dalgalara eşit bölünür; hangisinin
-      // hangi dalgada çıkacağı dalgası açılana kadar görünmez (GAME_DESIGN › Dalgalı havuz).
-      const entries = [
-        ...generated.map((p) => ({ ...p, origin: "league" as const, sellerClubId: null })),
-        // 21 yaş kuralıyla havuza konan genç eski kulübü adına çıkar (bedeli ona yatar).
-        ...freeAgents.map((p) => ({
-          id: p.id,
-          age: p.age,
-          ability: p.ability,
-          origin: p.pooledBy ? ("youth" as const) : ("free" as const),
-          sellerClubId: p.pooledBy,
-        })),
-      ];
-      if (entries.length > 0) {
-        const pricing = await pricingRules(tx);
-        const assigned = assignWaves(
-          entries.map((e) => e.ability),
-          waves,
-          rng,
-        );
-        await tx.insert(auctionLots).values(
-          entries.map((p, i) => {
-            const opensAt = waveOpensAt(startsAt, assigned[i]!, rules);
-            return {
-              auctionId: auction.id,
-              playerId: p.id,
-              origin: p.origin,
-              sellerClubId: p.sellerClubId,
-              basePrice: basePrice(p.ability, p.age, pricing),
-              salary: seasonSalary(p.ability, p.age, pricing),
-              contractSeasons: contractSeasons(p.age, pricing),
-              opensAt,
-              endsAt: waveEndsAt(opensAt, rules),
-            };
-          }),
-        );
-      }
-      if (freeAgents.length > 0) {
-        await tx
-          .update(players)
-          .set({ pooledByClubId: null })
-          .where(
-            inArray(
-              players.id,
-              freeAgents.map((p) => p.id),
-            ),
-          );
-      }
-      const [count] = await tx
-        .select({ n: sql<number>`count(*)::int` })
-        .from(auctionLots)
-        .where(eq(auctionLots.auctionId, auction.id));
-      const lots = count?.n ?? 0;
-      const listed = lots - pool.length - freeAgents.length;
-      // Genç yetenek avcıları ilk dalgayla çıkar.
-      const scoutPool = await openScoutPool(tx, auction, waveEndsAt(startsAt, rules));
-
-      await tx.update(auctions).set({ status: "open", endsAt }).where(eq(auctions.id, auction.id));
-      await writeAudit(tx, {
-        actor: null,
-        action: "auction.open",
-        target: `${auction.season}:${auction.kind}`,
-        after: {
-          season: auction.season,
-          kind: auction.kind,
-          lots,
-          waves,
-          ...(freeAgents.length ? { freeAgents: freeAgents.length } : {}),
-          ...(listed > 0 ? { listed } : {}),
-          ...(scoutPool > 0 ? { scouts: scoutPool } : {}),
-          endsAt: endsAt.toISOString(),
-        },
-      });
-      return { season: auction.season, kind: auction.kind, lots };
+      return openAuction(tx, auction, null);
     });
     if (result) opened.push(result);
   }
   return opened;
+}
+
+/**
+ * Transfer dönemini açar (`AUCTION_LOCK` tutan transaction'da): lig, havuzu üretir ve her oyuncuya
+ * taban fiyat, maaş ve sözleşme süresi yazar.
+ *
+ * **Dalgalar (Halit kararı, 2026-12-04):** dönem `auction.windowHours` sürer; `auction.waveHours`'te
+ * bir dalga açılır. Ligin oyuncuları her dalgada her mevkiden `auction.poolPerPosition` olacak
+ * şekilde üretilir ve mevki mevki dalgalara bölünür (`assignWavesByPosition`); serbest oyuncular bu
+ * sayının üstüne eklenir. Her oyuncunun açık artırması dalgası açıldıktan `auction.waveHours` sonra
+ * biter. Dalgası açılmamış oyuncu yalnızca onu havuza koyan kulübe görünür (`auctionState`);
+ * dalgalar ayrıca "açılmaz", saat gelince görünür.
+ *
+ * @param admin Admin erken açtıysa (bkz. `openTransferWindow`): işlem kaydına yazılır.
+ */
+export async function openAuction(
+  tx: Db,
+  auction: AuctionRow,
+  admin: { actor: { id: string; email?: string | null } | null; reason: string } | null,
+): Promise<OpenedAuction> {
+  const rules = await waveRules(tx);
+  const waves = waveCount(rules);
+  const startsAt = auction.startsAt;
+  // Takvime eski süreyle yazılmış dönem de açılırken güncel süreye uzar.
+  const endsAt = new Date(startsAt.getTime() + rules.windowMs);
+  const rng = new Rng(randomBytes(16).toString("hex"));
+
+  // Dönem açılmadan konan oyuncular ilk dalgada çıkar.
+  await tx
+    .update(auctionLots)
+    .set({ opensAt: startsAt, endsAt: waveEndsAt(startsAt, rules) })
+    .where(eq(auctionLots.auctionId, auction.id));
+
+  // Serbest oyuncular (sözleşmesi biten, bırakılan) da havuza girer: aynı formülle fiyatlanır.
+  const free = await tx
+    .select({
+      id: players.id,
+      age: players.age,
+      ability: players.currentAbility,
+      position: players.position,
+      pooledBy: players.pooledByClubId,
+    })
+    .from(players)
+    .where(
+      and(
+        isNull(players.clubId),
+        isNull(players.retiredSeason),
+        sql`not exists (select 1 from ${auctionLots} where ${auctionLots.playerId} = ${players.id} and (${auctionLots.auctionId} = ${auction.id} or ${auctionLots.status} = 'open'))`,
+      ),
+    );
+  // Ligin ürettiği oyuncular: her dalgada her mevkiden `auction.poolPerPosition`.
+  const perPosition = (await getSetting(tx, "auction.poolPerPosition"))[auction.kind];
+  const ability = await leagueAbility(tx);
+  const generated =
+    ability === null
+      ? []
+      : await insertPoolPlayers(tx, rng, poolPositions(perPosition, waves), ability);
+  // Ligin çıkardığı oyuncular (üretilenler ve serbestler) dalgalara bölünür; hangisinin hangi
+  // dalgada çıkacağı dalgası açılana kadar görünmez (GAME_DESIGN › Dalgalı havuz).
+  const entries = [
+    ...generated.map((p) => ({ ...p, origin: "league" as const, sellerClubId: null })),
+    // 21 yaş kuralıyla havuza konan genç eski kulübü adına çıkar (bedeli ona yatar).
+    ...free.map((p) => ({
+      id: p.id,
+      age: p.age,
+      ability: p.ability,
+      position: p.position,
+      origin: p.pooledBy ? ("youth" as const) : ("free" as const),
+      sellerClubId: p.pooledBy,
+    })),
+  ];
+  if (entries.length > 0) {
+    const pricing = await pricingRules(tx);
+    // Üretilenler kendi aralarında bölünür (her dalgada her mevkiden tam `poolPerPosition`), serbest
+    // oyuncular ayrıca: sayının üstüne eklenirler.
+    const assigned = [
+      ...assignWavesByPosition(generated, waves, rng),
+      ...assignWavesByPosition(free, waves, rng),
+    ];
+    await tx.insert(auctionLots).values(
+      entries.map((p, i) => {
+        const opensAt = waveOpensAt(startsAt, assigned[i]!, rules);
+        return {
+          auctionId: auction.id,
+          playerId: p.id,
+          origin: p.origin,
+          sellerClubId: p.sellerClubId,
+          basePrice: basePrice(p.ability, p.age, pricing),
+          salary: seasonSalary(p.ability, p.age, pricing),
+          contractSeasons: contractSeasons(p.age, pricing),
+          opensAt,
+          endsAt: waveEndsAt(opensAt, rules),
+        };
+      }),
+    );
+  }
+  if (free.length > 0) {
+    await tx
+      .update(players)
+      .set({ pooledByClubId: null })
+      .where(
+        inArray(
+          players.id,
+          free.map((p) => p.id),
+        ),
+      );
+  }
+  const [count] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(auctionLots)
+    .where(eq(auctionLots.auctionId, auction.id));
+  const lots = count?.n ?? 0;
+  const listed = lots - generated.length - free.length;
+  // Genç yetenek avcıları ilk dalgayla çıkar.
+  const scoutPool = await openScoutPool(tx, auction, waveEndsAt(startsAt, rules));
+
+  await tx.update(auctions).set({ status: "open", endsAt }).where(eq(auctions.id, auction.id));
+  await writeAudit(tx, {
+    actor: admin?.actor ?? null,
+    action: "auction.open",
+    target: `${auction.season}:${auction.kind}`,
+    after: {
+      season: auction.season,
+      kind: auction.kind,
+      ...(admin ? { reason: admin.reason } : {}),
+      lots,
+      waves,
+      ...(free.length ? { freeAgents: free.length } : {}),
+      ...(listed > 0 ? { listed } : {}),
+      ...(scoutPool > 0 ? { scouts: scoutPool } : {}),
+      endsAt: endsAt.toISOString(),
+    },
+  });
+  return { season: auction.season, kind: auction.kind, lots };
 }
 
 /** Gösterilecek dönem: açık olan; yoksa sıradaki planlanmış; o da yoksa en son biten. */
@@ -401,6 +391,7 @@ export async function auctionState(
     counts.set(b.lotId, (counts.get(b.lotId) ?? 0) + 1);
   }
 
+  const rules = await waveRules(db);
   const lots = lotRows.map(({ lot, player }) => {
     const highest = top.get(lot.id) ?? null;
     const mine = clubId !== null && highest?.clubId === clubId;
@@ -420,6 +411,7 @@ export async function auctionState(
       leading: status === "open" && mine,
       winnerClubId: status === "sold" ? (lot.winnerClubId ?? highest?.clubId ?? null) : null,
       sellerClubId: lot.sellerClubId,
+      wave: waveOf(auction!.startsAt, lot.opensAt, rules),
     };
   });
 
@@ -427,7 +419,7 @@ export async function auctionState(
   const finance = clubId ? await auctionFinance(db, clubId) : null;
 
   return {
-    auction: auction ? toAuction(auction, await inInterim(db)) : null,
+    auction: auction ? await viewAuction(db, auction, now) : null,
     lots,
     finance,
     serverTime: now.toISOString(),
@@ -527,6 +519,9 @@ export async function listPlayer(
 
     const auction = await listingAuction(tx);
     if (!auction) throw listingError("no_auction", "Planlanmış ya da açık bir transfer dönemi yok");
+    if (auction.closedEarlyAt) {
+      throw listingError("listing_closed", "Transfer dönemi erken kapatıldı; oyuncu konamaz");
+    }
     // Konduktan sonra açılan ilk dalgaya girer; son dalga açıldıktan sonra oyuncu konmaz.
     const rules = await waveRules(tx);
     const wave = auction.status === "scheduled" ? 1 : nextWave(auction.startsAt, now, rules);
@@ -740,8 +735,9 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .where(eq(auctionLots.auctionId, auction.id))
         .orderBy(asc(auctionLots.id));
       if (lots.some((l) => l.status === "open")) return null;
-      // Ara dönemin dönemi planlanan bitişinde kapanmaz: 1. sezon başlatılınca kapanır.
-      if (await inInterim(tx)) return null;
+      // Ara dönemin dönemi planlanan bitişinde kapanmaz: 1. sezon başlatılınca kapanır. Admin erken
+      // kapattıysa açık dalgaları bitince kapanır.
+      if (!auction.closedEarlyAt && (await inInterim(tx))) return null;
       if (await hasOpenScoutLots(tx, auction.id)) return null;
       const prices = new Map(
         (
