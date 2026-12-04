@@ -117,10 +117,8 @@ describe.runIf(HAS_TEST_DB)("sezon numarası ve bot sayısı (gerçek veritaban�
   });
 
   it("1. ve 2. sezon iptal edilince yeni sezon yeniden 1 olur; son sezon kapanmaz", async () => {
-    expect((await cancel(2)).statusCode).toBe(200);
-    expect(await plan()).toMatchObject({ season: 3, reusableFrom: 1, clubCount: 4 });
-
-    // Son sezonun durumu: transfer dönemleri (yaz açık, eskisi bitmiş), sözleşme, arma işareti.
+    // Son sezonun durumu: transfer dönemleri (iptal anında yaz açık, eskisi bitmiş; açılmamış kış
+    // dönemi iptalde silinir), sözleşme, arma işareti.
     await db
       .update(auctions)
       .set({ status: "closed" })
@@ -130,6 +128,11 @@ describe.runIf(HAS_TEST_DB)("sezon numarası ve bot sayısı (gerçek veritaban�
       .set({ status: "open" })
       .where(and(eq(auctions.season, 2), eq(auctions.kind, "summer")))
       .returning();
+    expect((await cancel(2)).statusCode).toBe(200);
+    expect(await plan()).toMatchObject({ season: 3, reusableFrom: 1, clubCount: 4 });
+    expect(
+      (await db.select().from(auctions).where(eq(auctions.season, 2))).map((w) => w.kind),
+    ).toEqual(["summer"]);
     const club = humans[0]!;
     await db.update(clubs).set({ crestChangedSeason: 2 }).where(eq(clubs.id, club.id));
     const [contracted] = await db
