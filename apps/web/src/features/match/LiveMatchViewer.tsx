@@ -6,7 +6,7 @@ import {
 } from "@kagz/shared";
 import { useMutation } from "@tanstack/react-query";
 import { Maximize } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -20,13 +20,15 @@ interface Props {
   lineups: MatchLineups | null;
   homeName: string;
   awayName: string;
+  /** Geniş ekranda kontrol satırında duran işlem düğmeleri (taktik, iddia, mikrofon). */
+  actions?: ReactNode;
 }
 
 /**
  * Canlı maç: ortak saatle oynar (GAME_DESIGN > Maç izleme kuralları). Duraklatma, geri sarma ve
  * "Sonuca atla" yok; hız iki menajerin onayıyla 2x olur, biri istediği an 1x'e döndürür.
  */
-export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName }: Props) {
+export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName, actions }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { store, reconnecting, applyState } = useLiveMatch(fixtureId);
   const time = useLiveClock(store);
@@ -67,10 +69,14 @@ export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName }: Prop
                 onState={applyState}
               />
             )}
+            {actions && (
+              // Telefonda sahne tam ekranken bu düğmeler sahnenin yanındaki sütunda durur.
+              <div className="landscape-stage-wide ml-auto items-center gap-2">{actions}</div>
+            )}
             <Button
               variant="outline"
               size="icon"
-              className="ml-auto"
+              className={actions ? undefined : "ml-auto"}
               aria-label="Tam ekran"
               onClick={() =>
                 void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null)

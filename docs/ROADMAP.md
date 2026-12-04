@@ -398,7 +398,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [ ] [S] Sözleşme: teklif gönder / geri çek / kabul / ret, kulübün gelen ve giden teklifleri, hata kodları
   - [ ] [F] Takas ekranı (karşı kulübün kadrosundan oyuncu seç, kendi oyuncunu ve parayı ekle, değer çubuğu), gelen teklifler, oyuncu sayfasında "Takas teklif et"; mock
   - [ ] [B] Sunucu: teklif saklama, kurallar (dönem, adalet, kadro, maaş, bütçe), kabulde oyuncu ve para aktarımı, açık tekliflerin düşmesi, haber, `trade.*`
-- [ ] [F] Canlı taktik ve canlı iddia düğmeleri masaüstünde ve tablette görünmüyor (kullanıcı bulgusu, 2026-12-04; bkz. Notlar)
+- [x] [F] Canlı taktik ve canlı iddia düğmeleri masaüstünde ve tablette görünmüyor (kullanıcı bulgusu, 2026-12-04; bkz. Notlar)
 - [x] [F] Oyuncu özellik altıgeni (kullanıcı isteği, 2026-12-04; Hamıbıra kararıyla bu sefer Hamıbıra yazdı, bkz. Notlar): oyuncu profili, oyuncu kartı ve dizilimdeki karşılaştırmada FIFA kartı gibi altı grup
 - [x] [F] Arayüz hareketleri: sayfa geçişi, basma tepkisi, alttan açılan pencereler, skor ve teklif vurgusu, kart bağlantılarında hover (kullanıcı isteği, 2026-12-04; Halit'in limiti dolduğu için Hamıbıra kararıyla Hamıbıra yazdı, bkz. Notlar)
 - [x] [F] Özellikler 100 üzerinden: oyuncu ve hoca özellikleri, avcının yeteneği ekranda ×5 (kullanıcı isteği, 2026-12-04; Hamıbıra kararıyla Hamıbıra yazdı, bkz. GAME_DESIGN › Oyuncu modeli ve Notlar)

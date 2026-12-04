@@ -7,7 +7,7 @@ import {
   type LiveFixtureOdds,
   type LiveMarket,
 } from "@kagz/shared";
-import { Radio, X } from "lucide-react";
+import { Radio, Ticket, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { useClubs, useLiveBets, useLiveBoard, usePlaceLiveBet, useWallet } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
+import { stageButtonClass, type StageButtonLayout } from "@/features/match/stage-button";
 import { formatJeton, formatOdds } from "./BettingUi";
 
 /**
@@ -235,7 +236,13 @@ function LiveBetRow({ bet }: { bet: LiveBet }) {
 }
 
 /** Canlı maç ekranındaki düğme: alttan açılan canlı iddia penceresi. */
-export function LiveBetButton({ fixtureId }: { fixtureId: string }) {
+export function LiveBetButton({
+  fixtureId,
+  layout = "stage",
+}: {
+  fixtureId: string;
+  layout?: StageButtonLayout;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -243,9 +250,10 @@ export function LiveBetButton({ fixtureId }: { fixtureId: string }) {
         type="button"
         aria-label="Canlı iddia"
         onClick={() => setOpen(true)}
-        className="flex size-11 items-center justify-center rounded-md border border-border bg-surface font-display text-xs font-bold"
+        className={stageButtonClass(layout)}
       >
-        İDD
+        <Ticket className="size-4" aria-hidden />
+        İddia
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
