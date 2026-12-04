@@ -51,7 +51,7 @@ import {
 import { createBotClub, createOwnClub } from "./bots";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
-import { chooseSponsor, resetSponsors, sponsorState } from "./sponsor";
+import { chooseSponsor, listSponsors, resetSponsors, sponsorState } from "./sponsor";
 import {
   auctionState,
   coachAuctionState,
@@ -1016,6 +1016,7 @@ export const handlers = [
     }
     return financeDetail(params.clubId!, financeOf(params.clubId!).blocked);
   }),
+  handle(contract.listSponsors, () => listSponsors()),
   handle(contract.getClubSponsor, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Sponsor tekliflerini yalnızca kulübün sahibi görür");

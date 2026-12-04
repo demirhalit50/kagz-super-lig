@@ -1,5 +1,6 @@
 import {
   SPONSOR_BRANDS,
+  type ClubSponsor,
   type ClubSponsorState,
   type SponsorOffer,
   type SponsorOfferKind,
@@ -52,16 +53,12 @@ function offersOf(clubId: string): SponsorOffer[] {
   }));
 }
 
-function syncClub(clubId: string) {
-  const club = clubs.find((c) => c.id === clubId);
-  const choice = choices.get(clubId);
-  if (!club) return;
-  if (!choice) {
-    delete club.sponsor;
-    return;
-  }
-  const offer = offersOf(clubId).find((o) => o.kind === choice.kind)!;
-  club.sponsor = { brand: offer.brand, kind: offer.kind };
+/** Sponsoru olan kulüpler (`listSponsors`). */
+export function listSponsors(): ClubSponsor[] {
+  return [...choices].map(([clubId, choice]) => {
+    const offer = offersOf(clubId).find((o) => o.kind === choice.kind)!;
+    return { clubId, brand: offer.brand, kind: offer.kind };
+  });
 }
 
 export function sponsorState(clubId: string): ClubSponsorState {
@@ -96,7 +93,6 @@ export function chooseSponsor(
     amount: offer.upfront,
     description: `Sponsor: ${offer.brand} (peşin)`,
   });
-  syncClub(clubId);
   return { ok: true, state: sponsorState(clubId) };
 }
 
@@ -112,6 +108,5 @@ export function resetSponsors(now = Date.now()) {
     if (c.id !== mockUser.clubId) {
       choices.set(c.id, { kind: "fixed", chosenAt: new Date(now).toISOString(), auto: true });
     }
-    syncClub(c.id);
   }
 }

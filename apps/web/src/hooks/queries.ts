@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LEAGUE_RESET_CONFIRM } from "@kagz/shared";
 import { api } from "@/lib/api";
+import { isFeatureReady } from "@/lib/features";
 import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
@@ -629,6 +631,17 @@ export const useClubFinance = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
+/** Bu sezonun sponsorları, kulübe göre (herkese açık; sunucu hazır değilse boş). */
+export function useSponsors() {
+  const q = useQuery({
+    queryKey: ["sponsors"],
+    queryFn: () => api.listSponsors(),
+    enabled: isFeatureReady("sponsor"),
+    staleTime: 5 * 60_000,
+  });
+  return useMemo(() => new Map((q.data ?? []).map((s) => [s.clubId, s])), [q.data]);
+}
+
 /** Kulübün bu sezonki sponsor teklifleri ve seçimi (yalnızca sahibi). */
 export const useClubSponsor = (clubId: string | undefined) =>
   useQuery({
@@ -645,7 +658,7 @@ export function useChooseSponsor(clubId: string) {
       api.chooseSponsor({ params: { clubId }, body: { kind } }),
     onSuccess: (state) => {
       qc.setQueryData(["sponsor", clubId], state);
-      for (const queryKey of [["finance"], ["finances"], ["club"], ["clubs"]]) {
+      for (const queryKey of [["finance"], ["finances"], ["sponsors"]]) {
         void qc.invalidateQueries({ queryKey });
       }
     },

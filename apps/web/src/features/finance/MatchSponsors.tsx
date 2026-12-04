@@ -1,17 +1,20 @@
-import type { Club } from "@kagz/shared";
+import type { ClubSponsor } from "@kagz/shared";
 
-type SponsorClub = Pick<Club, "shortName" | "sponsor"> | undefined;
+interface Side {
+  shortName: string;
+  sponsor: Pick<ClubSponsor, "brand"> | undefined;
+}
 
 /** Maç ekranında iki takımın sponsoru (GAME_DESIGN › Sponsor); ikisinde de yoksa hiçbir şey. */
-export function MatchSponsors({ home, away }: { home: SponsorClub; away: SponsorClub }) {
-  if (!home?.sponsor && !away?.sponsor) return null;
-  const side = (c: SponsorClub) =>
-    c?.sponsor ? (
+export function MatchSponsors({ home, away }: { home: Side; away: Side }) {
+  if (!home.sponsor && !away.sponsor) return null;
+  const side = (c: Side) =>
+    c.sponsor ? (
       <span className="min-w-0 truncate">
         <span className="font-semibold">{c.shortName}</span> · {c.sponsor.brand}
       </span>
     ) : (
-      <span className="text-muted">{c?.shortName ?? "?"} · sponsorsuz</span>
+      <span className="text-muted">{c.shortName} · sponsorsuz</span>
     );
   return (
     <p

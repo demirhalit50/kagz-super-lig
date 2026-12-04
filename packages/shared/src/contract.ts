@@ -70,7 +70,7 @@ import {
   ReleasePlayerResponseSchema,
   RenewContractResponseSchema,
 } from "./finance";
-import { ChooseSponsorBodySchema, ClubSponsorStateSchema } from "./sponsor";
+import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
@@ -565,6 +565,13 @@ export const contract = {
   }),
 
   // --- Sponsor ---
+  /** Bu sezon sponsoru olan kulüplerin sponsor adı (herkese açık). */
+  listSponsors: endpoint({
+    method: "GET",
+    path: "/sponsors",
+    response: ClubSponsorsSchema,
+    access: "user",
+  }),
   /** Kulübün bu sezonki sponsor teklifleri ve seçimi; yalnızca kulübün sahibi, aksi 403. */
   getClubSponsor: endpoint({
     method: "GET",

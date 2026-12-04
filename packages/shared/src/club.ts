@@ -4,7 +4,6 @@ import { CrestSchema } from "./crest";
 import { CLUB_SLOGAN_MAX, MascotSchema } from "./mascot";
 import { DivisionSchema } from "./divisions";
 import { PlayerPublicSchema } from "./player";
-import { ClubSponsorSchema } from "./sponsor";
 
 const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
@@ -51,8 +50,6 @@ export const ClubSchema = z
     /** Kulübün sloganı (herkese görünür); alan yoksa slogan yok. */
     slogan: z.string().min(1).max(CLUB_SLOGAN_MAX).optional(),
     stadiumName: z.string(),
-    /** Bu sezonun sponsoru (bkz. sponsor.ts); seçilmediyse ya da sezon yoksa alan yok. */
-    sponsor: ClubSponsorSchema.optional(),
     /**
      * Yalnızca lige henüz katılmamış kulüpte: sezon ortasında oluşturulan bot takım bu sezondan
      * itibaren lige ve kupaya girer. Alan yoksa kulüp ligde oynuyor.

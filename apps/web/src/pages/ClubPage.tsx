@@ -53,6 +53,7 @@ import {
   useTactic,
   useTraining,
   useYouthSquad,
+  useSponsors,
 } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { DivisionBadge } from "@/features/league/Divisions";
@@ -170,11 +171,7 @@ export function ClubPage() {
                 )}
               </p>
               <StadiumName clubId={club.data.club.id} name={club.data.club.stadiumName} />
-              {club.data.club.sponsor && (
-                <p className="truncate text-xs text-muted">
-                  Sponsor: <span className="font-semibold">{club.data.club.sponsor.brand}</span>
-                </p>
-              )}
+              <ClubSponsorLine clubId={club.data.club.id} />
             </div>
             <SquadCount count={club.data.players.length} />
           </div>
@@ -553,5 +550,15 @@ function OwnPlayerFooter({ clubId, player }: { clubId: string; player: PlayerPub
           </>
         ))}
     </div>
+  );
+}
+
+function ClubSponsorLine({ clubId }: { clubId: string }) {
+  const sponsor = useSponsors().get(clubId);
+  if (!sponsor) return null;
+  return (
+    <p className="truncate text-xs text-muted">
+      Sponsor: <span className="font-semibold">{sponsor.brand}</span>
+    </p>
   );
 }

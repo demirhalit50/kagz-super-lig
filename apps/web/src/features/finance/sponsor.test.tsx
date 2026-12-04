@@ -60,7 +60,7 @@ describe("sponsor (mock)", () => {
     const fin = await api.getClubFinance({ params: { clubId } });
     expect(fin.summary.budget).toBe(before + 700_000);
     expect(fin.income.find((i) => i.kind === "sponsor")?.amount).toBe(700_000);
-    expect((await api.getClub({ params: { clubId } })).club.sponsor?.kind).toBe("mixed");
+    expect((await api.listSponsors()).find((x) => x.clubId === clubId)?.kind).toBe("mixed");
 
     await expect(
       api.chooseSponsor({ params: { clubId }, body: { kind: "fixed" } }),
@@ -94,8 +94,8 @@ it("hedef metni ve maç ekranındaki sponsor şeridi", () => {
   expect(targetText({ target: { topN: 8 }, bonus: 1_400_000 })).toMatch(/^Hedef: ligde ilk 8/);
   render(
     <MatchSponsors
-      home={{ shortName: "BOM", sponsor: { brand: "Ağazade Gazoz", kind: "fixed" } }}
-      away={{ shortName: "KUZ" }}
+      home={{ shortName: "BOM", sponsor: { brand: "Ağazade Gazoz" } }}
+      away={{ shortName: "KUZ", sponsor: undefined }}
     />,
   );
   expect(screen.getByLabelText("Sponsorlar")).toHaveTextContent("Ağazade Gazoz");

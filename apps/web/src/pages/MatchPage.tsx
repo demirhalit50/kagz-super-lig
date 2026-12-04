@@ -20,6 +20,7 @@ import {
   useMatchCommentary,
   useMatchReplay,
   useRivalries,
+  useSponsors,
 } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
@@ -44,6 +45,7 @@ export function MatchPage() {
 
   const home = match.data ? byId.get(match.data.fixture.homeClubId) : undefined;
   const away = match.data ? byId.get(match.data.fixture.awayClubId) : undefined;
+  const sponsors = useSponsors();
   const rules = useRivalries().data?.rules;
   const kits = useKitColors(match.data?.fixture.homeClubId, match.data?.fixture.awayClubId);
   // Canlı taktik: yalnızca maçın menajerine (kendi kadrosunun adları için kulübü okunur).
@@ -76,7 +78,10 @@ export function MatchPage() {
             <CupMatchNotice fixtureId={match.data.fixture.id} />
           )}
           {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
-          <MatchSponsors home={home} away={away} />
+          <MatchSponsors
+            home={{ shortName: home?.shortName ?? "?", sponsor: sponsors.get(home?.id ?? "") }}
+            away={{ shortName: away?.shortName ?? "?", sponsor: sponsors.get(away?.id ?? "") }}
+          />
           {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
           {match.isLoading ? (
             <LoadingList rows={3} />

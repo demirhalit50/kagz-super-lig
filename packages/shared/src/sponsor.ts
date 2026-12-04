@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MoneySchema } from "./auction";
-import { IsoDateTimeSchema } from "./common";
+import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
  * Sponsor (Halit kararı, 2026-12-04; GAME_DESIGN › Stadyum ve ekonomi › Sponsor).
@@ -129,8 +129,14 @@ export type ChooseSponsorBody = z.infer<typeof ChooseSponsorBodySchema>;
  */
 export const SPONSOR_ERROR_CODES = ["sponsor_already_chosen", "sponsor_closed"] as const;
 
-/** Kulübün herkese açık sponsoru (`Club.sponsor`): kulüp sayfasında ve maç ekranında görünür. */
+/**
+ * Kulübün herkese açık sponsoru: kulüp sayfasında ve maç ekranında görünür (`listSponsors`).
+ * `Club` şemasına eklenmedi: sözleşme tipi TypeScript'in serileştirme sınırını aşıyordu.
+ */
 export const ClubSponsorSchema = z
-  .object({ brand: SponsorBrandSchema, kind: SponsorOfferKindSchema })
+  .object({ clubId: IdSchema, brand: SponsorBrandSchema, kind: SponsorOfferKindSchema })
   .strict();
 export type ClubSponsor = z.infer<typeof ClubSponsorSchema>;
+
+/** Bu sezon sponsoru olan kulüpler (seçmemiş kulüp listede yok). */
+export const ClubSponsorsSchema = z.array(ClubSponsorSchema);
