@@ -118,6 +118,8 @@ describe.runIf(HAS_TEST_DB)("genç yetenek avcısı (gerçek veritabanı)", () =
         leading: false,
       });
       expect(lot.scout.clubId).toBeNull();
+      // Avcılar ilk dalgayla çıkar: açık artırmaları dalga kadar (12 saat) sürer, dönem 72 saat.
+      expect(lot.endsAt).toBe(new Date(endsAt - 60 * HOUR).toISOString());
       expect(lot.contractSeasons).toBeGreaterThanOrEqual(1);
       expect(lot.contractSeasons).toBeLessThanOrEqual(3);
     }

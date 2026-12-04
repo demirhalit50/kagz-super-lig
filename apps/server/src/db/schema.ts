@@ -724,6 +724,11 @@ export const auctionLots = pgTable(
     /** Sezonluk maaş (€) ve sözleşme süresi (sezon); pazarlık yok, sunucu belirler. */
     salary: bigint("salary", { mode: "number" }).notNull(),
     contractSeasons: integer("contract_seasons").notNull(),
+    /**
+     * Oyuncunun çıktığı dalganın açılışı (GAME_DESIGN › Transfer › Dalgalı havuz). O ana kadar
+     * oyuncu yalnızca onu havuza koyan kulübe görünür; dönem açılırken yeniden hesaplanır.
+     */
+    opensAt: timestamp("opens_at", { withTimezone: true }).notNull().defaultNow(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: text("status").$type<Lot["status"]>().notNull().default("open"),
     winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),

@@ -175,8 +175,10 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
 
     clock = summer.startsAt.getTime() + HOUR;
     const seen = await state(cookieB);
-    expect(seen.lots).toHaveLength(31);
+    // İlk dalga: ligin 5 oyuncusu + dönem açılmadan konan oyuncu.
+    expect(seen.lots).toHaveLength(6);
     const lot = seen.lots.find((l) => l.player.id === sold)!;
+    expect(lot.endsAt).toBe(new Date(summer.startsAt.getTime() + 12 * HOUR).toISOString());
     expect(lot.sellerClubId).toBe(A.id);
     expect(code(await unlist(cookieA, A.id, sold))).toBe("listing_started");
     const own = await call("POST", `/api/auction/lots/${lot.id}/bids`, cookieA, {
@@ -193,10 +195,17 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
     expect(bid.statusCode).toBe(200);
   });
 
-  it("dönem açıkken bitişe 12 saat kalana kadar oyuncu konabilir", async () => {
-    clock = summer.endsAt.getTime() - 13 * HOUR;
-    expect((await list(cookieB, B.id, unwanted)).statusCode).toBe(200);
-    clock = summer.endsAt.getTime() - 11 * HOUR;
+  it("dönem açıkken konan oyuncu sıradaki dalgaya girer; son dalga açılınca oyuncu konamaz", async () => {
+    // 59. saat: son dalga (60. saat) henüz açılmadı.
+    clock = summer.startsAt.getTime() + 59 * HOUR;
+    const listed = await list(cookieB, B.id, unwanted);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().lot.endsAt).toBe(summer.endsAt.toISOString());
+    // Dalgası açılana kadar yalnızca koyan kulüp görür.
+    expect((await state(cookieB)).lots.some((l) => l.player.id === unwanted)).toBe(true);
+    expect((await state(cookieA)).lots.some((l) => l.player.id === unwanted)).toBe(false);
+    clock = summer.startsAt.getTime() + 60 * HOUR;
+    expect((await state(cookieA)).lots.some((l) => l.player.id === unwanted)).toBe(true);
     const late = await list(cookieB, B.id, (await firstTeam(B.id))[6]!.id);
     expect(late.statusCode).toBe(409);
     expect(code(late)).toBe("listing_closed");
@@ -385,7 +394,8 @@ describe.runIf(HAS_TEST_DB)("oyuncu satma, serbest bırakma ve sözleşme (gerç
     expect(opened[0]).toMatchObject({ season: 2, kind: "summer" });
     const [lot] = await db.select().from(auctionLots).where(eq(auctionLots.playerId, expiring.id));
     expect(lot).toMatchObject({ origin: "free", auctionId: next!.id });
-    clock = next!.startsAt.getTime() + HOUR;
+    // Serbest oyuncu da dalgalardan birinde çıkar.
+    clock = lot!.opensAt.getTime() + HOUR;
     const bid = await call("POST", `/api/auction/lots/${lot!.id}/bids`, cookieB, {
       amount: lot!.basePrice,
     });
