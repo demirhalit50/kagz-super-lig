@@ -91,6 +91,11 @@ export const FEATURES = {
       "adminRemoveSlogan",
     ],
   },
+  passwordReset: {
+    label: "Şifremi unuttum",
+    ready: false,
+    endpoints: ["requestPasswordReset", "getPasswordReset", "resetPassword"],
+  },
   betting: {
     label: "İddia",
     ready: true,

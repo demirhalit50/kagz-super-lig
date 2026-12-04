@@ -71,6 +71,12 @@ import {
   JoinGroupInviteBodySchema,
   SetFavoriteClubBodySchema,
 } from "./invite";
+import {
+  PasswordResetInfoSchema,
+  PasswordResetTokenSchema,
+  RequestPasswordResetBodySchema,
+  ResetPasswordBodySchema,
+} from "./password-reset";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
@@ -258,6 +264,35 @@ export const contract = {
     path: "/auth/invites/:token/accept",
     params: z.object({ token: InviteTokenSchema }).strict(),
     body: AcceptInviteBodySchema,
+    response: AcceptInviteResponseSchema,
+    access: "public",
+  }),
+
+  /**
+   * "Şifremi unuttum": kayıtlıysa e-postaya tek kullanımlık bağlantı gider; kayıtsızda da aynı
+   * yanıt. 503 `email_disabled`, 429 `too_many_attempts` (bkz. password-reset.ts).
+   */
+  requestPasswordReset: endpoint({
+    method: "POST",
+    path: "/auth/password-resets",
+    body: RequestPasswordResetBodySchema,
+    response: OkSchema,
+    access: "public",
+  }),
+  /** Sıfırlama bağlantısını açar. 404 `reset_not_found`, 410 `reset_expired`. */
+  getPasswordReset: endpoint({
+    method: "GET",
+    path: "/auth/password-resets/:token",
+    params: z.object({ token: PasswordResetTokenSchema }).strict(),
+    response: PasswordResetInfoSchema,
+    access: "public",
+  }),
+  /** Yeni şifreyi kaydeder, bağlantıyı harcar, diğer oturumları kapatır ve oturum açar. */
+  resetPassword: endpoint({
+    method: "POST",
+    path: "/auth/password-resets/:token",
+    params: z.object({ token: PasswordResetTokenSchema }).strict(),
+    body: ResetPasswordBodySchema,
     response: AcceptInviteResponseSchema,
     access: "public",
   }),

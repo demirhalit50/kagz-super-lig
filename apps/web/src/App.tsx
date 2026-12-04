@@ -3,6 +3,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { InvitePage } from "@/features/auth/InvitePage";
 import { JoinPage } from "@/features/auth/JoinPage";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/features/auth/PasswordResetPages";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
@@ -39,6 +40,8 @@ export function App() {
       <Route path="login" element={<LoginPage />} />
       <Route path="invite/:token" element={<InvitePage />} />
       <Route path="join/:token" element={<JoinPage />} />
+      <Route path="forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="reset-password/:token" element={<ResetPasswordPage />} />
       <Route
         element={
           <RequireAuth>
