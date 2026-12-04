@@ -17,7 +17,7 @@ import { useState, type ChangeEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CrestTemplateView, CrestView } from "@/components/Crest";
 import { Button } from "@/components/ui/button";
-import { useClub, useCrestStatus, useMe, useSetCrest } from "@/hooks/queries";
+import { useClub, useCrestStatus, useInterim, useMe, useSetCrest } from "@/hooks/queries";
 import { bytesToBase64, checkCrestImage, readFileBytes, type CrestImageProblem } from "@/lib/png";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
@@ -103,8 +103,11 @@ export function OptionButton({
 }
 
 function StatusLine({ status }: { status: CrestStatus }) {
+  const interim = useInterim();
   let text: string;
-  if (!status.canChange) {
+  if (interim) {
+    text = "Lig ara dönemde: sınırsız değiştirebilirsin, sezonluk hakkın harcanmaz.";
+  } else if (!status.canChange) {
     text = `Arman bu sezon değişti. ${status.nextChangeSeason}. sezonda yeniden değiştirebilirsin.`;
   } else if (status.crest) {
     text = "Armanı bu sezon bir kez değiştirebilirsin.";

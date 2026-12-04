@@ -1,6 +1,7 @@
 import type { Club, MascotStatus, SetClubMascotBody } from "@kagz/shared";
 import { base64ToBytes, checkCrestImage } from "@/lib/png";
 import { clubs, mockUser } from "./data";
+import { isInterim } from "./divisions";
 import { currentSeason } from "./economy";
 
 /** Kulüp başına maskot hakkı (arma ile aynı kural: sezonda bir kez; ilk seçim ücretsiz). */
@@ -39,7 +40,9 @@ export function resetMascots() {
 export function mascotStatus(club: Club): MascotStatus {
   const st = stateOf(club.id);
   const season = currentSeason();
-  const canChange = st.freeNext || st.changedSeason === null || st.changedSeason < season;
+  // Ara dönemde sınır yok (GAME_DESIGN › Ligi iptal et › Ara dönem).
+  const canChange =
+    isInterim() || st.freeNext || st.changedSeason === null || st.changedSeason < season;
   return {
     mascot: club.mascot ?? null,
     canChange,
@@ -83,7 +86,8 @@ export function setMascot(club: Club, body: SetClubMascotBody): SetMascotResult 
   }
   const st = stateOf(club.id);
   states.set(club.id, {
-    changedSeason: st.freeNext ? st.changedSeason : currentSeason(),
+    // Ücretsiz seçim ve ara dönemdeki seçim hakkı harcamaz.
+    changedSeason: st.freeNext || isInterim() ? st.changedSeason : currentSeason(),
     freeNext: false,
   });
   return { ok: true, status: mascotStatus(club) };

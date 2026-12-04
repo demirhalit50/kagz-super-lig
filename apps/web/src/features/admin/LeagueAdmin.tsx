@@ -270,7 +270,10 @@ export function LeagueAdmin() {
           <p className="rounded-md bg-danger/10 p-2 text-sm">
             Kalan bütün maçlar iptal edilir ve {season}. sezon <strong>şampiyonsuz</strong> kapanır:
             küme düşme, ödül töreni ve sezon sonu ödemesi olmaz. Oynanmış maçların sonuçları kayıtta
-            kalır. Sırada bekleyen yeni kulüpler sonraki sezona katılır.
+            kalır. Sırada bekleyen yeni kulüpler sonraki sezona katılır. Açılmamış transfer
+            dönemleri silinir (o döneme konan oyuncular kulübünde kalır). Yeni sezon başlatılana
+            kadar lig ara dönemde olur: maç yok, kulüpler adını, renklerini, armasını ve maskotunu
+            sınırsız değiştirebilir.
           </p>
         </DangerSheet>
       )}

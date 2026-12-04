@@ -27,9 +27,21 @@ export function setMockDivisions(m: DivisionMap | null) {
 let cancelledSeason: number | null = null;
 export const markSeasonCancelled = (s: number) => (cancelledSeason = s);
 export const reusableSeason = () => (cancelledSeason === season() ? cancelledSeason : null);
+/**
+ * Ara dönem (GAME_DESIGN › Ligi iptal et › Ara dönem; Ligi sıfırla › Sıfırlamadan sonra ara
+ * dönem): sezon iptal edildi ya da lig sıfırlandı, yeni sezon başlamadı.
+ */
+let resetInterim = false;
+export const setMockResetInterim = (on: boolean) => (resetInterim = on);
+export const isInterim = () => resetInterim || reusableSeason() !== null;
+/** Yeni sezon başlayınca ara dönem biter. */
+export const endInterim = () => {
+  resetInterim = false;
+  cancelledSeason = null;
+};
 export const resetDivisions = () => {
   setMockDivisions(null);
-  cancelledSeason = null;
+  endInterim();
 };
 
 const season = () => fixtures[0]?.season ?? 1;
@@ -62,12 +74,14 @@ export function divisionStandings(d?: Division): Standings {
 }
 
 export function leagueStructure(rules: DivisionRules): LeagueStructure {
+  const paused = isInterim() ? { paused: true as const } : {};
   if (!map) {
     return {
       season: season(),
       divisions: [{ division: "super", clubIds: leagueClubIds() }],
       rules,
       playoff: null,
+      ...paused,
     };
   }
   const sup = divisionStandings("super").rows.map((r) => r.clubId);
@@ -82,6 +96,7 @@ export function leagueStructure(rules: DivisionRules): LeagueStructure {
     ],
     rules,
     playoff: done && m.playoff ? { fixtureId: null, ...m.playoff, winnerClubId: null } : null,
+    ...paused,
   };
 }
 

@@ -2,6 +2,8 @@ import {
   AUDIT_PAGE_SIZE,
   botStrengthSettingKey,
   type AuditEntry,
+  type Club,
+  type ClubIdentity,
   type ClubTraining,
   computeStandings,
   contract,
@@ -109,6 +111,9 @@ import {
   nextSeasonClubIds,
   reusableSeason,
   resetDivisions,
+  endInterim,
+  isInterim,
+  setMockResetInterim,
   seasonPlan,
   setMockDivisions,
   tagFixture,
@@ -673,6 +678,16 @@ function intakeCountOf(clubId: string): number {
   return academy.levels[academy.level - 1]?.youth?.perSeason ?? 0;
 }
 
+/** Kulübün kimlik alanları (eski kulüplerde forma tipi yoksa düz). */
+const identityOf = (c: Club): ClubIdentity => ({
+  name: c.name,
+  shortName: c.shortName,
+  stadiumName: c.stadiumName,
+  primaryColor: c.primaryColor,
+  secondaryColor: c.secondaryColor,
+  kitPattern: c.kitPattern ?? "plain",
+});
+
 export const handlers = [
   handle(contract.health, () => ({
     status: "ok" as const,
@@ -955,6 +970,46 @@ export const handlers = [
       };
     writeAudit(user, "club.mascot", club.id, summary(before), summary(club.mascot ?? null));
     return r.status;
+  }),
+  // Ara dönemde kulüp kimliği (GAME_DESIGN › Ligi iptal et › Ara dönem).
+  handle(contract.getClubIdentity, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    return { identity: identityOf(club), canChange: isInterim() };
+  }),
+  handle(contract.updateClubIdentity, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    if (!isInterim()) {
+      return error(409, "identity_locked", "Kulüp kimliği yalnızca ara dönemde değişir");
+    }
+    const parsed = contract.updateClubIdentity.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Bilgileri kontrol et");
+    const before = identityOf(club);
+    const next = { ...before, ...parsed.data };
+    if (next.shortName) next.shortName = next.shortName.toLocaleUpperCase("tr");
+    if (next.primaryColor.toUpperCase() === next.secondaryColor.toUpperCase()) {
+      return error(400, "bad_request", "İki renk farklı olmalı");
+    }
+    const changed = (Object.keys(next) as (keyof typeof next)[]).filter(
+      (k) => next[k] !== before[k],
+    );
+    if (changed.length === 0) return error(400, "no_changes", "Hiçbir alan değişmedi");
+    const taken = clubs.some(
+      (c) =>
+        c.id !== club.id &&
+        (c.name.toLocaleLowerCase("tr") === next.name.toLocaleLowerCase("tr") ||
+          c.shortName === next.shortName),
+    );
+    if (taken) return error(409, "club_name_taken", "Bu ad ya da kısaltma başka kulüpte");
+    Object.assign(club, next);
+    const pick = (o: typeof next) => Object.fromEntries(changed.map((k) => [k, o[k]]));
+    writeAudit(user, "club.identity", club.id, pick(before), pick(next));
+    return { identity: identityOf(club), canChange: true };
   }),
   handle(contract.setClubSlogan, ({ body }) => {
     const user = session.user();
@@ -1736,6 +1791,7 @@ export const handlers = [
       return error(409, "league_full", "Lig dolu");
     }
     setMockDivisions(divs ?? null);
+    endInterim();
     return { season, fixtureCount: fixtures.length };
   }),
   handle(contract.adminGetMatchdaySpeeds, () => {
@@ -1854,7 +1910,8 @@ export const handlers = [
     if (fixtures.some((f) => f.status === "live")) {
       return error(409, "match_live", "Canlı maç bitmeden lig sıfırlanamaz");
     }
-    // Mock veriyi silmez (geliştirme ekranları boş kalmasın); yalnızca sonucu ve kaydı üretir.
+    // Mock veriyi silmez (geliştirme ekranları boş kalmasın); sonucu, kaydı ve ara dönemi üretir.
+    setMockResetInterim(true);
     const deletedBots = clubs.filter((c) => c.isBot).length;
     const result = { clubs: clubs.length - deletedBots, deletedBots };
     writeAudit(session.user(), "league.reset", null, null, {

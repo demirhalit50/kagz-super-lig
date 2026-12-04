@@ -1,6 +1,7 @@
 import type { Club, CrestStatus, SetClubCrestBody } from "@kagz/shared";
 import { base64ToBytes, checkCrestImage } from "@/lib/png";
 import { clubs } from "./data";
+import { isInterim } from "./divisions";
 import { currentSeason } from "./economy";
 
 /** Kulüp başına: son değişikliğin sezonu ve bir sonraki seçimin hakkı harcayıp harcamayacağı. */
@@ -22,7 +23,9 @@ export function resetCrests() {
 export function crestStatus(club: Club): CrestStatus {
   const st = stateOf(club.id);
   const season = currentSeason();
-  const canChange = st.freeNext || st.changedSeason === null || st.changedSeason < season;
+  // Ara dönemde sınır yok (GAME_DESIGN › Ligi iptal et › Ara dönem).
+  const canChange =
+    isInterim() || st.freeNext || st.changedSeason === null || st.changedSeason < season;
   return {
     crest: club.crest ?? null,
     canChange,
@@ -66,7 +69,8 @@ export function setCrest(club: Club, body: SetClubCrestBody): SetCrestResult {
   const st = stateOf(club.id);
   // Ücretsiz seçim (ilk seçim ya da admin kaldırdıktan sonra) sezonluk hakkı harcamaz.
   states.set(club.id, {
-    changedSeason: st.freeNext ? st.changedSeason : currentSeason(),
+    // Ücretsiz seçim ve ara dönemdeki seçim hakkı harcamaz.
+    changedSeason: st.freeNext || isInterim() ? st.changedSeason : currentSeason(),
     freeNext: false,
   });
   return { ok: true, status: crestStatus(club) };
