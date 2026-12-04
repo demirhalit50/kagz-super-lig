@@ -45,28 +45,7 @@ export const Pitch = memo(function Pitch({
       role="img"
       aria-label="Saha"
     >
-      <rect x={-20} y={-20} width={L + 40} height={W + 40} className="fill-pitch-dark" />
-      {Array.from({ length: 10 }, (_, i) => (
-        <rect
-          key={i}
-          x={(i * L) / 10}
-          y={0}
-          width={L / 10}
-          height={W}
-          className={i % 2 ? "fill-pitch" : "fill-pitch-dark"}
-        />
-      ))}
-      <g fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={3}>
-        <rect x={0} y={0} width={L} height={W} />
-        <line x1={L / 2} y1={0} x2={L / 2} y2={W} />
-        <circle cx={L / 2} cy={W / 2} r={91.5} />
-        <rect x={0} y={(W - 403) / 2} width={165} height={403} />
-        <rect x={L - 165} y={(W - 403) / 2} width={165} height={403} />
-        <rect x={0} y={(W - 183) / 2} width={55} height={183} />
-        <rect x={L - 55} y={(W - 183) / 2} width={55} height={183} />
-        <rect x={-12} y={(W - 73) / 2} width={12} height={73} />
-        <rect x={L} y={(W - 73) / 2} width={12} height={73} />
-      </g>
+      <PitchMarkings />
 
       {frame && (
         <>
@@ -95,6 +74,39 @@ export const Pitch = memo(function Pitch({
     </svg>
   );
 });
+
+/**
+ * Sahanın zemini ve çizgileri (desimetre koordinatları, `viewBox` −20…L+20 × −20…W+20). 2D maç
+ * ekranı ve maç raporundaki haritalar (şut haritası, ısı haritası) kullanır.
+ */
+export function PitchMarkings() {
+  return (
+    <>
+      <rect x={-20} y={-20} width={L + 40} height={W + 40} className="fill-pitch-dark" />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect
+          key={i}
+          x={(i * L) / 10}
+          y={0}
+          width={L / 10}
+          height={W}
+          className={i % 2 ? "fill-pitch" : "fill-pitch-dark"}
+        />
+      ))}
+      <g fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={3}>
+        <rect x={0} y={0} width={L} height={W} />
+        <line x1={L / 2} y1={0} x2={L / 2} y2={W} />
+        <circle cx={L / 2} cy={W / 2} r={91.5} />
+        <rect x={0} y={(W - 403) / 2} width={165} height={403} />
+        <rect x={L - 165} y={(W - 403) / 2} width={165} height={403} />
+        <rect x={0} y={(W - 183) / 2} width={55} height={183} />
+        <rect x={L - 55} y={(W - 183) / 2} width={55} height={183} />
+        <rect x={-12} y={(W - 73) / 2} width={12} height={73} />
+        <rect x={L} y={(W - 73) / 2} width={12} height={73} />
+      </g>
+    </>
+  );
+}
 
 function Players({
   coords,
