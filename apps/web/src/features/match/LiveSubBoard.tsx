@@ -1,0 +1,329 @@
+import { FORMATION_LAYOUTS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
+import { ArrowLeftRight, X } from "lucide-react";
+import { useState, type DragEvent } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PitchLines } from "@/features/tactic/LineupEditor";
+import { cn } from "@/lib/utils";
+import { LoadingList } from "@/pages/common";
+import {
+  LiveTacticSendBar,
+  LiveTacticStatusLine,
+  QueuedSubs,
+  useLiveTacticDraft,
+} from "./LiveTactic";
+import { stageButtonClass } from "./stage-button";
+
+const DRAG_TYPE = "application/x-kagz-live-sub";
+type Pick = { kind: "pitch" | "bench"; id: string };
+
+/**
+ * Canlı maçta oyuncu değişikliği (Halit isteği, 2026-12-04): iki ayrı pencere, sahadakiler saha
+ * görselinde dizilişiyle, yedekler liste olarak. Sahadaki bir oyuncuya ve bir yedeğe dokunup
+ * "Değiştir" ile sıraya alınır; masaüstünde biri diğerinin üstüne sürüklenebilir. Sıradakiler
+ * "Taktik" penceresindeki değişikliklerle birlikte tek seferde gönderilir.
+ * `arrangement`: geniş ekranda sahnenin solunda alt alta, telefondaki panelde yan yana.
+ */
+export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" }) {
+  const form = useLiveTacticDraft();
+  const [out, setOut] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<string | null>(null);
+  if (!form) return <LoadingList rows={3} />;
+
+  const { status, draft, players, subs, subsLeft, send } = form;
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const name = shortName(players);
+  const layout = FORMATION_LAYOUTS[draft.formation];
+  const queuedIn = new Set(subs.map((s) => s.inPlayerId));
+  const canSub = status.open && subsLeft > 0 && !send.isPending;
+  // Seçim, taslak değişince (ör. "Taktik" penceresinden) geçersiz kalabilir.
+  const outId = out && draft.slots.includes(out) ? out : null;
+  const inId = incoming && draft.bench.includes(incoming) ? incoming : null;
+
+  const clear = () => {
+    setOut(null);
+    setIncoming(null);
+  };
+  const confirm = (o: string, i: string) => {
+    form.addSub(o, i);
+    clear();
+  };
+  const pick = (p: Pick) => {
+    if (p.kind === "pitch") setOut(outId === p.id ? null : p.id);
+    else setIncoming(inId === p.id ? null : p.id);
+  };
+  const dnd = (p: Pick) =>
+    canSub
+      ? {
+          draggable: true,
+          onDragStart: (e: DragEvent) => {
+            e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(p));
+            e.dataTransfer.effectAllowed = "move";
+          },
+          onDragOver: (e: DragEvent) => {
+            if (e.dataTransfer.types.includes(DRAG_TYPE)) e.preventDefault();
+          },
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            const from = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Pick;
+            if (from.kind === p.kind) return;
+            if (from.kind === "pitch") confirm(from.id, p.id);
+            else confirm(p.id, from.id);
+          },
+        }
+      : {};
+
+  const hint = !status.open
+    ? null
+    : subsLeft <= 0
+      ? "Oyuncu değişikliği hakkın kalmadı."
+      : draft.bench.length === 0
+        ? "Oyuna girebilecek yedek kalmadı."
+        : outId && inId
+          ? null
+          : outId
+            ? "Şimdi girecek yedeğe dokun."
+            : inId
+              ? "Şimdi çıkacak oyuncuya dokun."
+              : "Sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun.";
+
+  const row = arrangement === "row";
+  const pitchWindow = (
+    <section
+      aria-label="Sahadakiler"
+      className={cn(
+        "flex flex-col gap-2 rounded-lg border border-border bg-surface p-2",
+        // Telefonda (yatay) pencere yüksekliğe sığar, genişliği orandan gelir.
+        row && "aspect-[68/82] h-full shrink-0",
+      )}
+    >
+      <h3 className="text-sm font-semibold">
+        Sahadakiler <span className="font-normal text-muted">{draft.formation}</span>
+      </h3>
+      {/* Saha: alt taraf kendi kalemiz, hücum yukarı (taktik ekranıyla aynı). */}
+      <div className="relative aspect-[68/70] w-full overflow-hidden rounded-md bg-[#14301f]">
+        <PitchLines />
+        {layout.map((slot, i) => {
+          const id = draft.slots[i];
+          const p = id ? byId.get(id) : undefined;
+          const style = {
+            left: `${Math.min(90, Math.max(10, slot.y * 100))}%`,
+            top: `${Math.min(92, Math.max(8, 100 - (slot.x / 0.66) * 100))}%`,
+          };
+          if (!id || !p) {
+            return (
+              <span
+                key={i}
+                aria-label={`${POSITION_LABELS[slot.position]} yuvası: boş`}
+                className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white/50 text-[10px] text-white/60"
+                style={style}
+              >
+                –
+              </span>
+            );
+          }
+          const sel = outId === id;
+          const fresh = queuedIn.has(id);
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={!canSub || fresh}
+              onClick={() => pick({ kind: "pitch", id })}
+              aria-pressed={sel}
+              aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}`}
+              {...dnd({ kind: "pitch", id })}
+              className="absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none disabled:cursor-default"
+              style={style}
+            >
+              <span
+                className={cn(
+                  "flex size-11 items-center justify-center rounded-full border-2 border-white/80 bg-home font-display text-sm font-bold text-white tabular-nums shadow",
+                  fresh && "border-success ring-2 ring-success",
+                  sel && "ring-4 ring-warning",
+                )}
+              >
+                {fresh ? "↑" : (p.shirtNumber ?? "–")}
+              </span>
+              <span className="max-w-full truncate rounded bg-black/50 px-1 text-[10px] leading-4 text-white">
+                {p.lastName}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+  const benchWindow = (
+    <section
+      aria-label="Yedekler"
+      className={cn(
+        "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-2",
+        row && "min-h-0 flex-1 overflow-y-auto",
+      )}
+    >
+      <h3 className="text-sm font-semibold">
+        Yedekler <span className="font-normal text-muted">{Math.max(0, subsLeft)} hak kaldı</span>
+      </h3>
+      {draft.bench.length === 0 ? (
+        <p className="text-xs text-muted">Yedek kalmadı.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {draft.bench.map((id) => {
+            const p = byId.get(id);
+            if (!p) return null;
+            return (
+              <li key={id}>
+                <BenchRow
+                  player={p}
+                  selected={inId === id}
+                  disabled={!canSub}
+                  onClick={() => pick({ kind: "bench", id })}
+                  dnd={dnd({ kind: "bench", id })}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+  const actions = (
+    <>
+      {hint && (
+        <p className="text-xs text-muted" aria-live="polite">
+          {hint}
+        </p>
+      )}
+      {canSub && outId && inId && (
+        <div className="flex items-center gap-2 rounded-md border border-warning p-2 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="text-danger">↓ {name(outId)}</span>{" "}
+            <span className="text-success">↑ {name(inId)}</span>
+          </span>
+          <Button variant="ghost" size="icon" aria-label="Seçimi bırak" onClick={clear}>
+            <X />
+          </Button>
+          <Button onClick={() => confirm(outId, inId)}>Değiştir</Button>
+        </div>
+      )}
+      {subs.length > 0 && <QueuedSubs form={form} name={name} />}
+      <LiveTacticSendBar form={form} />
+    </>
+  );
+
+  // Geniş ekranda alt alta; telefonda saha solda tam yükseklikte, gerisi sağ sütunda.
+  if (row) {
+    return (
+      <div className="flex min-h-0 flex-1 gap-3">
+        {pitchWindow}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+          <LiveTacticStatusLine status={status} compact />
+          {benchWindow}
+          {actions}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <LiveTacticStatusLine status={status} compact />
+      {pitchWindow}
+      {benchWindow}
+      {actions}
+    </div>
+  );
+}
+
+/** Dar alanda kısa ad: forma numarası ve soyadı. */
+function shortName(players: PlayerPublic[]) {
+  return (id: string) => {
+    const p = players.find((x) => x.id === id);
+    return p ? `${p.shirtNumber ?? "–"} ${p.lastName}` : id;
+  };
+}
+
+function BenchRow({
+  player,
+  selected,
+  disabled,
+  onClick,
+  dnd,
+}: {
+  player: PlayerPublic;
+  selected: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  dnd: object;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-pressed={selected}
+      {...dnd}
+      className={cn(
+        "flex min-h-11 w-full items-center gap-2 rounded-md border bg-background px-2 text-left text-sm disabled:opacity-60",
+        selected ? "border-warning ring-2 ring-warning" : "border-border hover:bg-surface-2",
+      )}
+    >
+      <span className="w-5 text-center font-display font-bold text-muted tabular-nums">
+        {player.shirtNumber ?? "–"}
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        {player.firstName} {player.lastName}
+      </span>
+      <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+      <span className="w-6 text-right font-display font-bold tabular-nums">
+        {player.currentAbility}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Telefonda (sahne tam ekranken) yan sütundaki "Değişiklik" düğmesi: iki pencere soldan açılan
+ * panelde yan yana görünür.
+ */
+export function LiveSubButton() {
+  const form = useLiveTacticDraft();
+  const [open, setOpen] = useState(false);
+  if (!form) return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Oyuncu değişikliği"
+        onClick={() => setOpen(true)}
+        className={stageButtonClass("stage")}
+      >
+        <ArrowLeftRight className="size-4" aria-hidden />
+        Değişiklik
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            className="sheet-backdrop absolute inset-0 bg-black/60"
+            aria-hidden
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Oyuncu değişikliği"
+            className="drawer-left relative flex h-full w-full max-w-3xl flex-col gap-2 overflow-hidden border-r border-border bg-background p-3"
+          >
+            <div className="flex shrink-0 items-center justify-between">
+              <h2 className="font-display text-lg font-bold">Oyuncu değişikliği</h2>
+              <Button variant="ghost" size="icon" aria-label="Kapat" onClick={() => setOpen(false)}>
+                <X />
+              </Button>
+            </div>
+            <LiveSubBoard arrangement="row" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

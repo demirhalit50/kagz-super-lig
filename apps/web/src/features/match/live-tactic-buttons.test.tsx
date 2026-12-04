@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +65,17 @@ describe("maç ekranında canlı taktik ve iddia düğmeleri (mock)", () => {
     expect(bet).toHaveLength(2);
     for (const b of bet) expect(b).toHaveTextContent("İddia");
     expect(container.querySelector(".landscape-stage-wide")).not.toBeNull();
+
+    // Oyuncu değişikliği: geniş ekranda sahnenin solunda saha ve yedekler, telefonda sütunda düğme.
+    const side = await screen.findByRole("complementary", { name: "Oyuncu değişikliği" });
+    expect(side).toHaveClass("landscape-stage-wide");
+    expect(await within(side).findByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();
+    expect(within(side).getByRole("region", { name: "Yedekler" })).toBeInTheDocument();
+    const subButton = await screen.findByRole("button", { name: "Oyuncu değişikliği" });
+    expect(subButton.closest(".landscape-stage-back")).not.toBeNull();
+    fireEvent.click(subButton);
+    const drawer = screen.getByRole("dialog", { name: "Oyuncu değişikliği" });
+    expect(within(drawer).getByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();
   });
 
   it("maç öncesinde menajere taktiği nereden değiştireceği söylenir", async () => {

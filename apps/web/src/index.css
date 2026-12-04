@@ -99,6 +99,7 @@
  *
  * - `.sheet-backdrop` / `.sheet-panel`: alttan açılan pencereler (telefonda alttan kayar,
  *   geniş ekranda ortada belirir).
+ * - `.drawer-left`: soldan açılan panel (maç ekranında oyuncu değişikliği).
  * - `.value-pop`: değişen sayı (skor) kısa bir an büyür.
  * - `.value-flash`: değişen değerin (teklif) arkası kısa bir an parlar.
  * Sayfa geçişi `components/layout/PageTransition.tsx`'te.
@@ -112,6 +113,12 @@
   from {
     opacity: 0;
     translate: 0 24px;
+  }
+}
+@keyframes drawer-left {
+  from {
+    opacity: 0;
+    translate: -24px 0;
   }
 }
 @keyframes dialog-in {
@@ -139,6 +146,9 @@
   }
   .sheet-panel {
     animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .drawer-left {
+    animation: drawer-left 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .value-pop {
     animation: value-pop 450ms ease-out;

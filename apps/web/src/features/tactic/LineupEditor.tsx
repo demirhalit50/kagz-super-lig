@@ -350,7 +350,7 @@ function EmptyRow({
   );
 }
 
-function PitchLines() {
+export function PitchLines() {
   return (
     <svg
       viewBox="0 0 68 70"

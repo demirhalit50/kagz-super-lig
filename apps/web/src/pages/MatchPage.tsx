@@ -1,11 +1,13 @@
+import type { PlayerPublic } from "@kagz/shared";
 import { ArrowLeft, ClipboardList, SlidersHorizontal } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
-import { LiveTacticButton } from "@/features/match/LiveTactic";
+import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
+import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
 import { MatchReport } from "@/features/match/MatchReport";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
 import { MatchViewer } from "@/features/match/MatchViewer";
@@ -94,49 +96,68 @@ export function MatchPage() {
               <ErrorBox error={match.error} />
             ) : match.data?.fixture.status === "live" ? (
               // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
-              <div className="landscape-stage">
-                {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
-                <div className="landscape-stage-back flex-col items-center gap-2">
-                  <Link
-                    to="/fixtures"
-                    aria-label="Fikstüre dön"
-                    className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
-                  >
-                    <ArrowLeft className="size-5" />
-                  </Link>
-                  <VoiceStageMic fixtureId={match.data.fixture.id} />
-                  {isFeatureReady("liveBetting") && (
-                    <LiveBetButton fixtureId={match.data.fixture.id} />
-                  )}
+              <LiveTacticScope
+                fixtureId={match.data.fixture.id}
+                players={manager ? myClub.data?.players : undefined}
+              >
+                <div className="flex items-start gap-3">
+                  {/* Geniş ekranda sahnenin solunda: sahadakiler ve yedekler (oyuncu değişikliği). */}
                   {manager && myClub.data && (
-                    <LiveTacticButton
-                      fixtureId={match.data.fixture.id}
-                      players={myClub.data.players}
-                    />
+                    <aside
+                      aria-label="Oyuncu değişikliği"
+                      className="landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
+                    >
+                      <LiveSubBoard arrangement="column" />
+                    </aside>
                   )}
-                </div>
-                <LiveMatchViewer
-                  fixtureId={match.data.fixture.id}
-                  lineups={match.data.lineups}
-                  homeName={home?.name ?? "Ev sahibi"}
-                  awayName={away?.name ?? "Deplasman"}
-                  actions={
-                    <>
+                  <div className="landscape-stage min-w-0 flex-1">
+                    {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
+                    <div className="landscape-stage-back flex-col items-center gap-2">
+                      <Link
+                        to="/fixtures"
+                        aria-label="Fikstüre dön"
+                        className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
+                      >
+                        <ArrowLeft className="size-5" />
+                      </Link>
                       <VoiceStageMic fixtureId={match.data.fixture.id} />
                       {isFeatureReady("liveBetting") && (
-                        <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
+                        <LiveBetButton fixtureId={match.data.fixture.id} />
                       )}
                       {manager && myClub.data && (
-                        <LiveTacticButton
-                          fixtureId={match.data.fixture.id}
-                          players={myClub.data.players}
-                          layout="bar"
-                        />
+                        <>
+                          <LiveSubButton />
+                          <LiveTacticButton
+                            fixtureId={match.data.fixture.id}
+                            players={myClub.data.players}
+                          />
+                        </>
                       )}
-                    </>
-                  }
-                />
-              </div>
+                    </div>
+                    <LiveMatchViewer
+                      fixtureId={match.data.fixture.id}
+                      lineups={match.data.lineups}
+                      homeName={home?.name ?? "Ev sahibi"}
+                      awayName={away?.name ?? "Deplasman"}
+                      actions={
+                        <>
+                          <VoiceStageMic fixtureId={match.data.fixture.id} />
+                          {isFeatureReady("liveBetting") && (
+                            <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
+                          )}
+                          {manager && myClub.data && (
+                            <LiveTacticButton
+                              fixtureId={match.data.fixture.id}
+                              players={myClub.data.players}
+                              layout="bar"
+                            />
+                          )}
+                        </>
+                      }
+                    />
+                  </div>
+                </div>
+              </LiveTacticScope>
             ) : match.data && !played ? (
               <>
                 <MascotFaceOff home={home} away={away} />
@@ -230,5 +251,23 @@ export function MatchPage() {
         </StandMascotContext.Provider>
       </WornKitsContext.Provider>
     </KitColorsContext.Provider>
+  );
+}
+
+/** Maçın menajeriyse canlı taktik taslağını sol panel ve "Taktik" penceresi için paylaştırır. */
+function LiveTacticScope({
+  fixtureId,
+  players,
+  children,
+}: {
+  fixtureId: string;
+  players: PlayerPublic[] | undefined;
+  children: ReactNode;
+}) {
+  if (!players) return <>{children}</>;
+  return (
+    <LiveTacticProvider fixtureId={fixtureId} players={players}>
+      {children}
+    </LiveTacticProvider>
   );
 }
