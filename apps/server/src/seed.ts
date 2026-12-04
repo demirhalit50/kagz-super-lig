@@ -8,7 +8,7 @@
  * Tohum verilmezse rastgeledir ve yazdırılmaz (bkz. `seed-options.ts`).
  */
 import { parseArgs } from "node:util";
-import { Rng, generateBalancedSquads } from "@kagz/engine";
+import { balancedSquadsOfAverage } from "@kagz/engine";
 import { sql } from "drizzle-orm";
 import { writeAudit } from "./audit/audit";
 import { hashPassword } from "./auth/password";
@@ -17,9 +17,8 @@ import { createDb } from "./db/client";
 import { clubs, facilities, players, users } from "./db/schema";
 import { squadRows } from "./domain/players";
 import { runMatchday } from "./jobs/matchday";
-import { startSeason } from "./league/service";
+import { squadRules, startSeason } from "./league/service";
 import { resolveSeed, seedSafetyError } from "./seed-options";
-import { getSetting } from "./settings/service";
 
 const { values } = parseArgs({
   options: {
@@ -96,14 +95,15 @@ try {
       )
       .returning({ id: clubs.id });
 
-    const generatorConfig = {
-      potentialMean: await getSetting(db, "generator.potentialMean"),
-      potentialSd: await getSetting(db, "generator.potentialSd"),
-    };
-    const squads = generateBalancedSquads(
-      new Rng(resolveSeed(values.seed)),
+    // Başlangıç A takımları (GAME_DESIGN › Başlangıç A takımı): ilk 11 güçleri eşit, kadro MY
+    // ortalaması ve tabanı ayardan.
+    const rules = await squadRules(db);
+    const squads = balancedSquadsOfAverage(
+      resolveSeed(values.seed),
       clubRows.length,
-      generatorConfig,
+      rules.average,
+      rules.generator,
+      { minAbility: rules.minAbility },
     );
     await db
       .insert(players)

@@ -75,8 +75,14 @@ describe.runIf(HAS_TEST_DB)("admin bot takım oluşturma (gerçek veritabanı)",
     });
     // Henüz hiç sezon yok: herkesle birlikte ilk sezona girer, "sonradan katılacak" değildir.
     expect(created.club.joinsSeason).toBeUndefined();
-    // Zayıf = 52 MY (`bot.strength.weak`); üretici hedefe en çok 1 MY uzak kalır.
-    expect(Math.abs(created.startingElevenAbility - 52)).toBeLessThanOrEqual(1.05);
+    // Zayıf = 62 MY (`bot.strength.weak`); üretici hedefe en çok 1 MY uzak kalır.
+    expect(Math.abs(created.startingElevenAbility - 62)).toBeLessThanOrEqual(1.05);
+    // MY tabanı (`generator.squadMinAbility`, 60): kimse altında değil.
+    const abilities = await db
+      .select({ currentAbility: players.currentAbility })
+      .from(players)
+      .where(eq(players.clubId, created.club.id));
+    expect(Math.min(...abilities.map((p) => p.currentAbility))).toBeGreaterThanOrEqual(60);
     // Gizli değerler yanıtta yok.
     for (const secret of ["potential", "growthRate", "agingProfile"]) {
       expect(res.body).not.toContain(secret);
@@ -127,7 +133,7 @@ describe.runIf(HAS_TEST_DB)("admin bot takım oluşturma (gerçek veritabanı)",
     const late = CreatedBotClubSchema.parse(res.json());
     expect(late.joinsSeason).toBe(2);
     expect(late.club.joinsSeason).toBe(2);
-    expect(Math.abs(late.startingElevenAbility - 64)).toBeLessThanOrEqual(1.05);
+    expect(Math.abs(late.startingElevenAbility - 74)).toBeLessThanOrEqual(1.05);
 
     // Bu sezonun fikstüründe ve puan tablosunda yok; kulüp listesinde katılacağı sezonla görünür.
     expect(await seasonClubIds(db, 1)).not.toContain(late.club.id);

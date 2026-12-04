@@ -85,11 +85,11 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
     expect(own.academy.levels.map((l) => [l.upgradeCost, l.upkeepPerSeason])).toEqual(
       ACADEMY.map((l) => [l.upgradeCost, l.upkeepPerSeason]),
     );
-    // Genç sayısı seviyeden; kalite avcıdan (avcısız kulüp en zayıf seviyede: 52, %1).
+    // Genç sayısı seviyeden; kalite avcıdan (avcısız kulüp en zayıf seviyede: 62, %1).
     expect(own.academy.levels.map((l) => l.youth)).toEqual(
       [3, 4, 4, 5, 6].map((perSeason) => ({
         perSeason,
-        averagePotential: 52,
+        averagePotential: 62,
         wonderkidPercent: 1,
       })),
     );
@@ -261,16 +261,16 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
     });
     const own = await facilitiesOf(A.id, cookieA);
     expect(own.academy.level).toBe(3);
-    // En iyi avcı: her seviyede aynı kalite (65, %5); sayı seviyeye göre.
+    // En iyi avcı: her seviyede aynı kalite (75, %5); sayı seviyeye göre.
     expect(own.academy.levels.map((l) => l.youth)).toEqual(
       [3, 4, 4, 5, 6].map((perSeason) => ({
         perSeason,
-        averagePotential: 65,
+        averagePotential: 75,
         wonderkidPercent: 5,
       })),
     );
     const scout = ClubScoutSchema.parse((await get(`/api/clubs/${A.id}/scout`, cookieA)).json());
-    expect(scout.outlook).toMatchObject({ intakeCount: 4, averagePotential: 65 });
+    expect(scout.outlook).toMatchObject({ intakeCount: 4, averagePotential: 75 });
   });
 
   it("scout ağı: kendi ucundan, stadyumla aynı kurallarla yükselir", async () => {

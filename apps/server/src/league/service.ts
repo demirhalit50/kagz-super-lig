@@ -1,5 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { squadOfStrength, startingElevenStrength } from "@kagz/engine";
+import {
+  squadOfStrength,
+  startingElevenStrength,
+  type GeneratedPlayer,
+  type GeneratorConfig,
+} from "@kagz/engine";
 import {
   divisionMapProblem,
   generateDoubleRoundRobin,
@@ -116,8 +121,61 @@ export async function clubStrengths(db: Db): Promise<Map<string, number>> {
 const mean = (values: readonly number[]) => values.reduce((s, v) => s + v, 0) / values.length;
 
 /**
- * Bot kulüp: kulüp satırı, hedef güce göre üretilmiş kadro (normal üretici; gizli değerleriyle) ve
- * başlangıç tesisleri. Sezon başındaki dolgu botları ve adminin oluşturduğu botlar aynı yolu izler.
+ * A takım üretim kuralları (GAME_DESIGN › Başlangıç A takımı, Bot takımlar; `settings` ›
+ * `generator.*`).
+ */
+export interface SquadRules {
+  generator: Pick<GeneratorConfig, "potentialMean" | "potentialSd">;
+  /** Başlangıç A takımında 20 oyuncunun MY ortalaması. */
+  average: number;
+  /** MY tabanı. */
+  minAbility: number;
+  /** İlk 11 hedefi tabana bundan yakın olan (zayıf) botta taban `hedef − floorGap`'e kayar. */
+  floorGap: number;
+}
+
+export async function squadRules(db: Db): Promise<SquadRules> {
+  return {
+    generator: {
+      potentialMean: await getSetting(db, "generator.potentialMean"),
+      potentialSd: await getSetting(db, "generator.potentialSd"),
+    },
+    average: await getSetting(db, "generator.squadAverage"),
+    minAbility: await getSetting(db, "generator.squadMinAbility"),
+    floorGap: await getSetting(db, "generator.squadFloorGap"),
+  };
+}
+
+/**
+ * İlk 11 gücü `target` olan A takım. Bot takımda (`"potential"`) PO ortalaması aranır; sonradan
+ * kurulan kulüpte (`"maturity"`) PO ortalaması ayardaki değerde kalır, başlangıç A takımı gibi
+ * oyuncular potansiyellerine yaklaştırılır. MY tabanı uygulanır; "çok zayıf" botta taban güce göre
+ * aşağı kayar.
+ */
+export function squadForStrength(
+  target: number,
+  rules: SquadRules,
+  tune: "potential" | "maturity" = "potential",
+): GeneratedPlayer[] {
+  return squadOfStrength(randomBytes(16).toString("hex"), target, rules.generator, {
+    tune,
+    minAbility: Math.min(rules.minAbility, target - rules.floorGap),
+  });
+}
+
+/** Başlangıç A takımı (lig yokken kurulan kulüp): kadro MY ortalaması ve tabanı ayardan. */
+export function startingSquad(rules: SquadRules): GeneratedPlayer[] {
+  return squadOfStrength(randomBytes(16).toString("hex"), rules.average, rules.generator, {
+    measure: "squad",
+    tune: "maturity",
+    minAbility: rules.minAbility,
+  });
+}
+
+/**
+ * Bot kulüp: kulüp satırı, verilen kadro (gizli değerleriyle; bkz. `squadForStrength`,
+ * `startingSquad`) ve başlangıç tesisleri. Sezon başındaki dolgu botları, adminin oluşturduğu botlar
+ * ve menajerin kurduğu kulüp aynı yolu izler.
  */
 export async function insertBotClub(
   tx: Db,
@@ -127,8 +185,7 @@ export async function insertBotClub(
     ownerUserId?: string;
     kitPattern?: KitPattern;
   },
-  target: number,
-  generator: { potentialSd: number },
+  squad: readonly GeneratedPlayer[],
 ): Promise<{ id: string; startingElevenAbility: number; playerCount: number }> {
   const [club] = await tx
     .insert(clubs)
@@ -139,8 +196,7 @@ export async function insertBotClub(
       kitPattern: identity.kitPattern ?? null,
     })
     .returning({ id: clubs.id });
-  const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
-  await tx.insert(players).values(squadRows(club!.id, squad));
+  await tx.insert(players).values(squadRows(club!.id, [...squad]));
   await tx.insert(facilities).values([
     { clubId: club!.id, type: "stadium" as const, level: 1 },
     { clubId: club!.id, type: "academy" as const, level: 1 },
@@ -371,7 +427,7 @@ export async function startSeason(
         throw new HttpError(409, "no_squads", "Kulüplerin kadrosu yok; bot gücü belirlenemiyor");
       }
       const target = mean(reference) + (await getSetting(tx, "league.fillBotOffset"));
-      const generator = { potentialSd: await getSetting(tx, "generator.potentialSd") };
+      const rules = await squadRules(tx);
       const identities = pickBotIdentities(
         existing.map((c) => c.name),
         size - existing.length,
@@ -380,8 +436,7 @@ export async function startSeason(
         await insertBotClub(
           tx,
           { ...identity, stadiumName: `${identity.name.split(" ")[0]} Arena` },
-          target,
-          generator,
+          squadForStrength(target, rules),
         );
         botsCreated.push(identity.name);
       }
