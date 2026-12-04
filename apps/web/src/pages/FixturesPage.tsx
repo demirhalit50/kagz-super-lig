@@ -1,3 +1,4 @@
+import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
@@ -25,6 +26,7 @@ export function FixturesPage() {
 
   return (
     <div>
+      <p className="text-xs font-semibold tracking-wide text-muted uppercase">{KAGZ_FULL_NAME}</p>
       <PageTitle>{VIEWS.find((v) => v.key === view)!.label}</PageTitle>
       <div
         role="tablist"
