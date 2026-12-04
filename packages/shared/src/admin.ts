@@ -275,7 +275,7 @@ export type AdminCreateAnnouncementBody = z.infer<typeof AdminCreateAnnouncement
 
 /**
  * Bot takım gücü (Halit kararı): 5 seviye. Her seviye ilk 11'in hedef ortalama MY'sidir ve
- * `settings` › `bot.strength.<seviye>` anahtarından okunur (varsayılan 45 / 52 / 58 / 64 / 70).
+ * `settings` › `bot.strength.<seviye>` anahtarından okunur (varsayılan 55 / 62 / 68 / 74 / 80; Halit kararı, 2026-12-05).
  */
 export const BOT_STRENGTHS = ["veryWeak", "weak", "average", "strong", "veryStrong"] as const;
 export const BotStrengthSchema = z.enum(BOT_STRENGTHS);

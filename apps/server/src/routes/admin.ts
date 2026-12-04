@@ -23,7 +23,13 @@ import { toClubKits } from "../domain/kits";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { seasonPlan } from "../league/divisions";
-import { currentSeason, insertBotClub, startSeason } from "../league/service";
+import {
+  currentSeason,
+  insertBotClub,
+  squadForStrength,
+  squadRules,
+  startSeason,
+} from "../league/service";
 import { SETTINGS, isSettingKey } from "../settings/defaults";
 import { getAllSettings, getSetting } from "../settings/service";
 import { toFixture } from "./matches";
@@ -125,8 +131,7 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
       const created = await insertBotClub(
         tx,
         { ...identity, shortName },
-        await getSetting(tx, `bot.strength.${strength}`),
-        { potentialSd: await getSetting(tx, "generator.potentialSd") },
+        squadForStrength(await getSetting(tx, `bot.strength.${strength}`), await squadRules(tx)),
       );
       const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
       const joinsSeason = (last?.season ?? 0) + 1;

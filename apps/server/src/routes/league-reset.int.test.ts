@@ -233,13 +233,26 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
       expect(f).toMatchObject({ level: 1, upgradeStartedAt: null, upgradeCompletesAt: null });
     }
 
-    // Eski oyuncuların hiçbiri kalmaz; yeni A takım herkes için aynı hedef güçte, PAF yok.
+    // Eski oyuncuların hiçbiri kalmaz; yeni A takım herkes için aynı güçte (başlangıç A takımı:
+    // kadro MY ortalaması 68, kimse 60'ın altında değil), PAF yok.
     const squads = await db.select().from(players);
     expect(squads.some((p) => oldPlayers.some((o) => o.id === p.id))).toBe(false);
     expect(squads.every((p) => p.squad === "first" && keptIds.includes(p.clubId!))).toBe(true);
     const strengths = await clubStrengths(db);
     expect([...strengths.keys()].sort()).toEqual([...keptIds].sort());
-    for (const s of strengths.values()) expect(Math.abs(s - 58)).toBeLessThanOrEqual(1.5);
+    const eleven = [...strengths.values()];
+    expect(Math.max(...eleven) - Math.min(...eleven)).toBeLessThanOrEqual(1.5);
+    for (const clubId of keptIds) {
+      const squad = squads.filter((p) => p.clubId === clubId);
+      expect(squad).toHaveLength(20);
+      const average = squad.reduce((s, p) => s + p.currentAbility, 0) / squad.length;
+      expect(average).toBeGreaterThanOrEqual(65);
+      expect(average).toBeLessThanOrEqual(72);
+      for (const p of squad) {
+        expect(p.currentAbility).toBeGreaterThanOrEqual(60);
+        expect(p.potential).toBeGreaterThan(p.currentAbility);
+      }
+    }
 
     // Jeton başlangıca döner, kara market sahipliği kalır.
     const wallet = await db

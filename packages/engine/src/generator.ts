@@ -53,6 +53,16 @@ export interface GeneratePlayerOptions {
   /** Verilirse PO çan eğrisinden çekilmez. */
   potential?: number;
   config?: Partial<GeneratorConfig>;
+  /**
+   * MY tabanı (GAME_DESIGN › Başlangıç A takımı): MY bunun altına inmez, potansiyel MY'nin en az 1
+   * üstündedir. Verilmezse taban yok (yaşa göre MY).
+   */
+  minAbility?: number;
+  /**
+   * Olgunluk, 0–1: oyuncu yaş eğrisinin ötesinde potansiyeline ne kadar yaklaşır (0 yaş eğrisi,
+   * 1 MY ≈ PO). Başlangıç kadrosunda PO ortalaması değişmeden kadro güçlensin diye.
+   */
+  maturity?: number;
 }
 
 export const ATTRIBUTE_GROUPS = {
@@ -142,15 +152,30 @@ export function generatePlayer(rng: Rng, options: GeneratePlayerOptions): Genera
     personalities.map((p) => cfg.personalityWeights[p]),
   );
 
+  const progress = ageProgress(age);
+  const reach = progress + (1 - progress) * clamp(options.maturity ?? 0, 0, 1);
+  const floor =
+    options.minAbility === undefined
+      ? undefined
+      : clamp(Math.round(options.minAbility), 15, cfg.potentialMax);
+  const lowest = floor ?? 15;
   const targetCa = clamp(
-    Math.round(potential * ageProgress(age) + rng.normal(0, 3)),
-    15,
-    potential,
+    Math.round(potential * reach + rng.normal(0, 3)),
+    lowest,
+    Math.max(potential, lowest),
   );
-  const attributes = buildAttributes(rng, options.position, targetCa);
-  const currentAbility = computeCurrentAbility(attributes, options.position);
-  // Değişmez: MY hiçbir zaman PO'yu geçemez.
+  let attributes = buildAttributes(rng, options.position, targetCa);
+  let currentAbility = computeCurrentAbility(attributes, options.position);
+  // Üretim kesikli: MY hedefin biraz altında kalabilir; taban varsa hedef artırılarak yeniden kurulur.
+  for (let bump = 1; floor !== undefined && currentAbility < floor && bump <= 4; bump++) {
+    attributes = buildAttributes(rng, options.position, targetCa + bump);
+    currentAbility = computeCurrentAbility(attributes, options.position);
+  }
+  // Değişmez: MY hiçbir zaman PO'yu geçemez. Tabanlı (başlangıç) kadroda PO MY'nin üstündedir.
   potential = Math.max(potential, currentAbility);
+  if (floor !== undefined) {
+    potential = Math.max(potential, Math.min(cfg.potentialMax, currentAbility + 1));
+  }
 
   return {
     firstName,
@@ -198,9 +223,19 @@ function squadAge(rng: Rng): number {
   );
 }
 
-export function generateSquad(rng: Rng, config?: Partial<GeneratorConfig>): GeneratedPlayer[] {
+/** Kadro üretiminin başlangıç kadrosu kuralları (bkz. `GeneratePlayerOptions`). */
+export interface SquadOptions {
+  minAbility?: number;
+  maturity?: number;
+}
+
+export function generateSquad(
+  rng: Rng,
+  config?: Partial<GeneratorConfig>,
+  options: SquadOptions = {},
+): GeneratedPlayer[] {
   return SQUAD_TEMPLATE.map((position) =>
-    generatePlayer(rng, { position, age: squadAge(rng), config }),
+    generatePlayer(rng, { position, age: squadAge(rng), config, ...options }),
   );
 }
 
@@ -473,40 +508,141 @@ function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
 /** Hedef güce bu kadar yaklaşan kadro yeterlidir; daha uzaktaysa başka bir kadro denenir. */
 const STRENGTH_TOLERANCE = 1;
 const STRENGTH_ATTEMPTS = 5;
+const SEARCH_STEPS = 14;
+
+/** Üreticinin aramayla ayarlanan iki düğmesi. */
+interface Tuning {
+  potentialMean: number;
+  maturity: number;
+}
 
 /**
- * İlk 11 ortalaması hedef güce (MY) en yakın kadro: üreticinin potansiyel ortalaması ikili aramayla
- * ayarlanır (bot takımlar; GAME_DESIGN › Bot takımlar). Aynı seed her zaman aynı kadroyu verir.
+ * Üreticiyi `evaluate`in sonucu hedefe yaklaşacak şekilde ayarlar (ikili arama; sonuç iki düğmeyle de
+ * artar). `evaluate` her denemeyi görür, en yakını kendisi saklar.
+ * - "potential": PO ortalaması aranır, olgunluk 0 (bot takımlar; eski yol).
+ * - "maturity": PO ortalaması ayardaki değerde kalır, olgunluk aranır (başlangıç A takımı). Hedefe
+ *   olgunlukla ulaşılamıyorsa (lig çok güçlendiyse ya da hedef çok düşükse) PO ortalaması kayar.
+ */
+function searchTuning(
+  evaluate: (t: Tuning) => number,
+  target: number,
+  mode: "potential" | "maturity",
+  baseMean: number,
+): void {
+  const bisect = (lo: number, hi: number, at: (x: number) => Tuning) => {
+    for (let i = 0; i < SEARCH_STEPS; i++) {
+      const x = (lo + hi) / 2;
+      if (evaluate(at(x)) < target) lo = x;
+      else hi = x;
+    }
+  };
+  if (mode === "potential") {
+    bisect(15, 110, (potentialMean) => ({ potentialMean, maturity: 0 }));
+  } else if (evaluate({ potentialMean: baseMean, maturity: 1 }) < target) {
+    bisect(baseMean, 110, (potentialMean) => ({ potentialMean, maturity: 1 }));
+  } else if (evaluate({ potentialMean: baseMean, maturity: 0 }) > target) {
+    bisect(15, baseMean, (potentialMean) => ({ potentialMean, maturity: 0 }));
+  } else {
+    bisect(0, 1, (maturity) => ({ potentialMean: baseMean, maturity }));
+  }
+}
+
+export interface SquadStrengthOptions {
+  /**
+   * Neyin hedefe yaklaşacağı: "eleven" otomatik ilk 11'in gücü (bot takımlar, sonradan kurulan
+   * kulüp), "squad" 20 kişilik kadronun MY ortalaması (başlangıç A takımı).
+   */
+  measure?: "eleven" | "squad";
+  /** Aramanın neyi ayarladığı (bkz. `searchTuning`); varsayılan "potential". */
+  tune?: "potential" | "maturity";
+  /** MY tabanı (bkz. `GeneratePlayerOptions.minAbility`). */
+  minAbility?: number;
+}
+
+/**
+ * Gücü (varsayılan: ilk 11 ortalaması) hedefe (MY) en yakın kadro; üretici ikili aramayla ayarlanır
+ * (GAME_DESIGN › Bot takımlar, Başlangıç A takımı). Aynı seed her zaman aynı kadroyu verir.
  * Üretim kesikli olduğu için arama nadiren hedefi ıskalar (~%1 kadro 1 MY'den uzak kalır); o
- * zaman seed'den türetilen yeni kadrolar denenir ve en yakını seçilir.
+ * zaman seed'den türetilen yeni kadrolar denenir ve en yakını seçilir. Seçenek verilmezse eski
+ * sürümle aynı kadroyu verir.
  */
 export function squadOfStrength(
   seed: string,
   target: number,
   config: Partial<GeneratorConfig> = {},
+  options: SquadStrengthOptions = {},
 ): GeneratedPlayer[] {
+  const baseMean = config.potentialMean ?? DEFAULT_GENERATOR_CONFIG.potentialMean;
+  const strengthOf = options.measure === "squad" ? averageAbility : startingElevenStrength;
   let best: { squad: GeneratedPlayer[]; gap: number } | null = null;
   for (let attempt = 0; attempt < STRENGTH_ATTEMPTS; attempt++) {
     // İlk deneme seed'in kendisi: toleransın içindeki kadrolar eskisiyle aynı çıkar.
     const attemptSeed = attempt === 0 ? seed : `${seed}:${attempt}`;
-    let lo = 15;
-    let hi = 110;
-    for (let i = 0; i < 14; i++) {
-      const mean = (lo + hi) / 2;
-      const squad = generateSquad(new Rng(attemptSeed), { ...config, potentialMean: mean });
-      const strength = startingElevenStrength(squad);
-      const gap = Math.abs(strength - target);
-      if (!best || gap < best.gap) best = { squad, gap };
-      if (strength < target) lo = mean;
-      else hi = mean;
-    }
+    searchTuning(
+      ({ potentialMean, maturity }) => {
+        const squad = generateSquad(
+          new Rng(attemptSeed),
+          { ...config, potentialMean },
+          { minAbility: options.minAbility, maturity },
+        );
+        const strength = strengthOf(squad);
+        const gap = Math.abs(strength - target);
+        if (!best || gap < best.gap) best = { squad, gap };
+        return strength;
+      },
+      target,
+      options.tune ?? "potential",
+      baseMean,
+    );
     if (best!.gap <= STRENGTH_TOLERANCE) break;
   }
   return best!.squad;
 }
 
-const averageAbility = (squad: readonly GeneratedPlayer[]) =>
-  squad.reduce((s, p) => s + p.currentAbility, 0) / squad.length;
+/**
+ * Başlangıç A takımları (GAME_DESIGN › Başlangıç A takımı): `generateBalancedSquads` gibi ilk 11 ve
+ * kadro güçleri eşit kadrolar, ama bütün oyuncuların MY ortalaması `average`a yakın ve kimse
+ * `minAbility`nin altında değil. PO ortalaması ayardaki değerde kalır, oyuncuların olgunluğu aranır.
+ * Aynı seed her zaman aynı kadroları verir.
+ */
+export function balancedSquadsOfAverage(
+  seed: string,
+  clubCount: number,
+  average: number,
+  config: Partial<GeneratorConfig> = {},
+  options: Pick<SquadOptions, "minAbility"> = {},
+): GeneratedPlayer[][] {
+  if (clubCount < 1) return [];
+  let best: { tuning: Tuning; gap: number } | null = null;
+  searchTuning(
+    (tuning) => {
+      const pools = playerPools(
+        new Rng(seed),
+        clubCount,
+        { ...config, potentialMean: tuning.potentialMean },
+        { minAbility: options.minAbility, maturity: tuning.maturity },
+      );
+      const value = averageAbility([...pools.values()].flat());
+      const gap = Math.abs(value - average);
+      if (!best || gap < best.gap) best = { tuning, gap };
+      return value;
+    },
+    average,
+    "maturity",
+    config.potentialMean ?? DEFAULT_GENERATOR_CONFIG.potentialMean,
+  );
+  const { tuning } = best!;
+  return generateBalancedSquads(
+    new Rng(seed),
+    clubCount,
+    { ...config, potentialMean: tuning.potentialMean },
+    { minAbility: options.minAbility, maturity: tuning.maturity },
+  );
+}
+
+function averageAbility(squad: readonly GeneratedPlayer[]): number {
+  return squad.reduce((s, p) => s + p.currentAbility, 0) / squad.length;
+}
 
 const spread = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
 
@@ -515,6 +651,32 @@ const deviation = (values: readonly number[]) => {
   const mean = values.reduce((s, v) => s + v, 0) / values.length;
   return values.reduce((s, v) => s + (v - mean) * (v - mean), 0);
 };
+
+/** Kadro şablonunda her mevkinin yerleri. */
+function squadSlotsByPosition(): Map<Position, number[]> {
+  const positions = [...new Set(SQUAD_TEMPLATE)];
+  return new Map(
+    positions.map((pos) => [pos, SQUAD_TEMPLATE.flatMap((p, i) => (p === pos ? [i] : []))]),
+  );
+}
+
+/** Dengeli kadroların oyuncu havuzları: her mevki için kulüp sayısı kadar oyuncu, MY'ye göre sıralı. */
+function playerPools(
+  rng: Rng,
+  clubCount: number,
+  config: Partial<GeneratorConfig> | undefined,
+  options: SquadOptions,
+): Map<Position, GeneratedPlayer[]> {
+  const slotsOf = squadSlotsByPosition();
+  return new Map(
+    [...slotsOf].map(([position, slots]) => [
+      position,
+      Array.from({ length: slots.length * clubCount }, () =>
+        generatePlayer(rng, { position, age: squadAge(rng), config, ...options }),
+      ).sort((a, b) => b.currentAbility - a.currentAbility),
+    ]),
+  );
+}
 
 /** Kadro ortalamasının dengedeki ağırlığı (ilk 11 farkına göre). */
 const SQUAD_SPREAD_WEIGHT = 0.25;
@@ -539,21 +701,13 @@ export function generateBalancedSquads(
   rng: Rng,
   clubCount: number,
   config?: Partial<GeneratorConfig>,
+  options: SquadOptions = {},
 ): GeneratedPlayer[][] {
   const positions = [...new Set(SQUAD_TEMPLATE)];
-  const slotsOf = new Map(
-    positions.map((pos) => [pos, SQUAD_TEMPLATE.flatMap((p, i) => (p === pos ? [i] : []))]),
-  );
+  const slotsOf = squadSlotsByPosition();
 
   // 1. Oyuncu havuzları (mevki sırasıyla; RNG tüketimi eski sürümle aynı).
-  const pools = new Map(
-    positions.map((position) => [
-      position,
-      Array.from({ length: slotsOf.get(position)!.length * clubCount }, () =>
-        generatePlayer(rng, { position, age: squadAge(rng), config }),
-      ).sort((a, b) => b.currentAbility - a.currentAbility),
-    ]),
-  );
+  const pools = playerPools(rng, clubCount, config, options);
 
   // 2. Açgözlü dağıtım: en iyi oyuncu en zayıf kulübe.
   const squads: GeneratedPlayer[][] = Array.from(

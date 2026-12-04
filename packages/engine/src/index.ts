@@ -14,6 +14,7 @@ export {
   generateBalancedSquads,
   startingElevenStrength,
   squadOfStrength,
+  balancedSquadsOfAverage,
   generateName,
   ATTRIBUTE_GROUPS,
   DEFAULT_GENERATOR_CONFIG,
@@ -21,6 +22,8 @@ export {
   type GeneratedPlayer,
   type GeneratorConfig,
   type GeneratePlayerOptions,
+  type SquadOptions,
+  type SquadStrengthOptions,
   type AuctionPoolOptions,
   type YouthIntakeOptions,
 } from "./generator";

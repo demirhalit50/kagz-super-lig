@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { squadOfStrength } from "@kagz/engine";
+import { balancedSquadsOfAverage } from "@kagz/engine";
 import type { ResetLeagueResponse, User } from "@kagz/shared";
 import { eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
@@ -53,7 +53,7 @@ import { setFavorite } from "./favorites";
 import { ensureOpeningBudgets } from "./finance";
 import { beginInterim } from "./interim";
 import { SEASON_END_LOCK } from "./season-end";
-import { SEASON_LOCK } from "./service";
+import { SEASON_LOCK, squadRules } from "./service";
 
 type Actor = Pick<User, "id" | "email"> | null;
 
@@ -74,8 +74,9 @@ type Actor = Pick<User, "id" | "email"> | null;
  *   sıfırlama anında bütçe hareketi olarak yatar; 1. sezon başlarken ikinci kez yatmaz); arma ve
  *   maskot hakkı açılır, PAF kurulumu ve antrenman odakları sıfırlanır; jeton cüzdanları
  *   `betting.startBalance`'a döner.
- * - **Yeni kadro:** her menajerin kulübüne kulüp kurmadaki üreticiyle yeni A takım; hepsi ligin ilk
- *   varsayılan gücünde (`bot.strength.average`). PAF kadrosu ilk sezon başlarken kurulur.
+ * - **Yeni kadro:** her menajerin kulübüne yeni A takım (GAME_DESIGN › Başlangıç A takımı: kadro MY
+ *   ortalaması `generator.squadAverage`, kimse `generator.squadMinAbility` altında değil; ilk 11
+ *   güçleri eşit). PAF kadrosu ilk sezon başlarken kurulur.
  *
  * - **Ara dönem:** 1. sezon başlatılana kadar kimlik serbest, 1. sezonun yaz transfer dönemi açık
  *   (`league/interim.ts`).
@@ -197,12 +198,17 @@ export async function resetLeague(
         ]),
       );
 
-      // Herkese aynı güçte yeni A takım (kulüp kurmadaki üretici; gizli değerleriyle).
-      const target = await getSetting(tx, "bot.strength.average");
-      const generator = { potentialSd: await getSetting(tx, "generator.potentialSd") };
-      for (const clubId of keptIds) {
-        const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
-        await tx.insert(players).values(squadRows(clubId, squad));
+      // Herkese aynı güçte yeni A takım (başlangıç A takımı kuralı; gizli değerleriyle).
+      const rules = await squadRules(tx);
+      const squads = balancedSquadsOfAverage(
+        randomBytes(16).toString("hex"),
+        keptIds.length,
+        rules.average,
+        rules.generator,
+        { minAbility: rules.minAbility },
+      );
+      for (const [i, clubId] of keptIds.entries()) {
+        await tx.insert(players).values(squadRows(clubId, squads[i]!));
       }
       // Açılış bütçesi şimdi yatar; sezon başlatılırken almış kulübe yeniden yazılmaz.
       await ensureOpeningBudgets(tx, 1, now);

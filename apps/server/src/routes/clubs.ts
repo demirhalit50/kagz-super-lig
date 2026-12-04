@@ -27,7 +27,15 @@ import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
 import { viewerPotentialView } from "../league/scouting";
 import { divisionMapOf } from "../league/divisions";
-import { clubStrengths, currentSeason, insertBotClub, joinsSeasonOf } from "../league/service";
+import {
+  clubStrengths,
+  currentSeason,
+  insertBotClub,
+  joinsSeasonOf,
+  squadForStrength,
+  squadRules,
+  startingSquad,
+} from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
 
@@ -160,11 +168,17 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
         throw new HttpError(409, "league_full", `Ligde en fazla ${maxClubs} kulüp olabilir`);
       }
 
-      // Hedef güç: ligdeki kulüplerin ilk 11 ortalaması; henüz kulüp yoksa "orta" bot gücü.
+      // Kadro: ligdeki kulüplerin ilk 11 ortalamasında; henüz kulüp yoksa başlangıç A takımı kuralı
+      // (GAME_DESIGN › Kulüp kurma, Başlangıç A takımı).
       const strengths = [...(await clubStrengths(tx)).values()];
-      const target = strengths.length
-        ? strengths.reduce((s, v) => s + v, 0) / strengths.length
-        : await getSetting(tx, "bot.strength.average");
+      const rules = await squadRules(tx);
+      const squad = strengths.length
+        ? squadForStrength(
+            strengths.reduce((s, v) => s + v, 0) / strengths.length,
+            rules,
+            "maturity",
+          )
+        : startingSquad(rules);
       const created = await insertBotClub(
         tx,
         {
@@ -176,8 +190,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
           kitPattern: body.kitPattern,
           ownerUserId: user.id,
         },
-        target,
-        { potentialSd: await getSetting(tx, "generator.potentialSd") },
+        squad,
       );
       const joinsSeason = (await joinsSeasonOf(tx))(created.id);
       const startingElevenAbility = Math.round(created.startingElevenAbility * 10) / 10;

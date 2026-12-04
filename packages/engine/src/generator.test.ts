@@ -6,6 +6,7 @@ import {
   SQUAD_TEMPLATE,
   WONDERKID_POTENTIAL,
   YOUTH_POSITION_ORDER,
+  balancedSquadsOfAverage,
   generateAuctionPool,
   generateBalancedSquads,
   generatePlayer,
@@ -154,6 +155,98 @@ describe("squadOfStrength", () => {
     expect(squadOfStrength("strength:same", 58)).toEqual(squadOfStrength("strength:same", 58));
   });
 });
+
+describe("başlangıç A takımı (GAME_DESIGN › Başlangıç A takımı)", () => {
+  const CONFIG = { potentialMean: 70, potentialSd: 7 };
+  const avg = (squad: readonly { currentAbility: number }[]) =>
+    squad.reduce((s, p) => s + p.currentAbility, 0) / squad.length;
+  const leagues = Array.from({ length: 6 }, (_, k) =>
+    balancedSquadsOfAverage(`start:${k}`, 12, 68, CONFIG, { minAbility: 60 }),
+  );
+  const all = leagues.flat(2);
+
+  it("kadro MY ortalaması 65–72 (hedef 68), kimse 60'ın altında değil, PO hep MY'nin üstünde", () => {
+    expect(avg(all)).toBeCloseTo(68, 0);
+    for (const squads of leagues) {
+      expect(squads).toHaveLength(12);
+      for (const squad of squads) {
+        expect(squad).toHaveLength(20);
+        expect(squad.map((p) => p.position)).toEqual(SQUAD_TEMPLATE);
+        expect(avg(squad)).toBeGreaterThanOrEqual(65);
+        expect(avg(squad)).toBeLessThanOrEqual(72);
+      }
+    }
+    for (const p of all) {
+      expect(p.currentAbility).toBeGreaterThanOrEqual(60);
+      expect(p.potential).toBeGreaterThan(p.currentAbility);
+      PlayerInternalSchema.parse({ ...p, id: "x", clubId: null, shirtNumber: null });
+    }
+    // Gençler de tabana uyar.
+    expect(all.filter((p) => p.age <= 20).length).toBeGreaterThan(50);
+  });
+
+  it("ilk 11 güçleri eşit; PO ortalaması ayardaki değerde, wonderkid (85+) payı ~%2", () => {
+    for (const squads of leagues) {
+      expect(spreadOf(squads.map(startingElevenStrength))).toBeLessThanOrEqual(1.5);
+    }
+    const potential = all.reduce((s, p) => s + p.potential, 0) / all.length;
+    expect(potential).toBeGreaterThan(69);
+    expect(potential).toBeLessThan(72.5);
+    const wonderkids = all.filter((p) => p.potential >= WONDERKID_POTENTIAL).length / all.length;
+    expect(wonderkids).toBeGreaterThan(0.01);
+    expect(wonderkids).toBeLessThan(0.04);
+  });
+
+  it("aynı seed aynı kadroları verir; kulüp yoksa boş", () => {
+    expect(balancedSquadsOfAverage("start:same", 3, 68, CONFIG, { minAbility: 60 })).toEqual(
+      balancedSquadsOfAverage("start:same", 3, 68, CONFIG, { minAbility: 60 }),
+    );
+    expect(balancedSquadsOfAverage("start:none", 0, 68, CONFIG)).toEqual([]);
+  });
+
+  it("tek kadro (lig yokken kurulan kulüp): kadro ortalaması hedefte, taban korunur", () => {
+    for (let i = 0; i < 40; i++) {
+      const squad = squadOfStrength(`single:${i}`, 68, CONFIG, {
+        measure: "squad",
+        tune: "maturity",
+        minAbility: 60,
+      });
+      expect(Math.abs(avg(squad) - 68)).toBeLessThanOrEqual(1);
+      expect(Math.min(...squad.map((p) => p.currentAbility))).toBeGreaterThanOrEqual(60);
+    }
+  });
+
+  it("bot: ilk 11 hedefte, taban uygulanır (çok zayıf botta güce göre aşağıda)", () => {
+    for (const [target, floor] of [
+      [55, 53],
+      [68, 60],
+      [80, 60],
+    ] as const) {
+      for (let i = 0; i < 20; i++) {
+        const squad = squadOfStrength(`bot:${target}:${i}`, target, CONFIG, { minAbility: floor });
+        expect(Math.abs(startingElevenStrength(squad) - target)).toBeLessThanOrEqual(1);
+        expect(Math.min(...squad.map((p) => p.currentAbility))).toBeGreaterThanOrEqual(floor);
+      }
+    }
+  });
+
+  it("olgunluk ile hedefe ulaşılamazsa PO ortalaması kayar (lig çok güçlendiyse)", () => {
+    const squad = squadOfStrength("strong-league", 84, CONFIG, {
+      tune: "maturity",
+      minAbility: 60,
+    });
+    expect(Math.abs(startingElevenStrength(squad) - 84)).toBeLessThanOrEqual(1);
+  });
+
+  it("seçenek verilmezse eski üretim: taban ve olgunluk yokken oyuncular aynı", () => {
+    const old = generateSquad(new Rng("compat"));
+    expect(generateSquad(new Rng("compat"), undefined, {})).toEqual(old);
+    expect(generateSquad(new Rng("compat"), undefined, { maturity: 0 })).toEqual(old);
+    expect(Math.min(...old.map((p) => p.currentAbility))).toBeLessThan(45);
+  });
+});
+
+const spreadOf = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
 
 describe("generateAuctionPool", () => {
   const pool = (size: number, seed = "havuz") =>

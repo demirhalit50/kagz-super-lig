@@ -542,30 +542,31 @@ export const SETTINGS = {
     default: 5,
     description: "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)",
   },
-  // GAME_DESIGN › Bot takımlar (Halit kararı): 5 güç seviyesi = ilk 11 ortalama MY.
+  // GAME_DESIGN › Bot takımlar (Halit kararı): 5 güç seviyesi = ilk 11 ortalama MY. 2026-12-05'te
+  // 10 MY yükseldi (önce 45 / 52 / 58 / 64 / 70).
   "bot.strength.veryWeak": {
     schema: z.number().min(1).max(100),
-    default: 45,
+    default: 55,
     description: "Bot takım gücü, çok zayıf (ilk 11 ortalama MY)",
   },
   "bot.strength.weak": {
     schema: z.number().min(1).max(100),
-    default: 52,
+    default: 62,
     description: "Bot takım gücü, zayıf (ilk 11 ortalama MY)",
   },
   "bot.strength.average": {
     schema: z.number().min(1).max(100),
-    default: 58,
+    default: 68,
     description: "Bot takım gücü, orta (ilk 11 ortalama MY)",
   },
   "bot.strength.strong": {
     schema: z.number().min(1).max(100),
-    default: 64,
+    default: 74,
     description: "Bot takım gücü, güçlü (ilk 11 ortalama MY)",
   },
   "bot.strength.veryStrong": {
     schema: z.number().min(1).max(100),
-    default: 70,
+    default: 80,
     description: "Bot takım gücü, çok güçlü (ilk 11 ortalama MY)",
   },
   "league.maxClubs": {
@@ -712,7 +713,8 @@ export const SETTINGS = {
       growth: z.number().min(1).max(2),
       pivot: z.number().min(1).max(100),
     }),
-    default: { base: 250_000, growth: 1.06, pivot: 50 },
+    // Pivot 2026-12-05'te 50'den 64'e (Halit kararı): oyuncular ~14 MY güçlendi, fiyatlar aynı kalsın.
+    default: { base: 250_000, growth: 1.06, pivot: 64 },
     description: "Taban fiyat (€): base × growth^(MY − pivot) × yaş çarpanı",
   },
   "auction.ageFactors": {
@@ -822,15 +824,37 @@ export const SETTINGS = {
     description:
       "Sponsor teklifleri (€): sabit, hedefli, karışık; peşin tutar seçilince, prim sezon sonunda hedef tutarsa. Hedef: kendi liginde ilk (sezon başı ilk 11 gücü sırası − targetMargin), en az ilk 1",
   },
+  // GAME_DESIGN › Oyuncu modeli (Halit kararı, 2026-12-05): PO ortalaması 70, wonderkid (85+) payı
+  // ~%2 kalsın diye sapma daraldı (Hamıbıra ölçümü: başlangıç kadrolarında 85+ ~%2).
   "generator.potentialMean": {
     schema: z.number().min(30).max(90),
-    default: 60,
+    default: 70,
     description: "Üretilen oyuncuların PO ortalaması",
   },
   "generator.potentialSd": {
     schema: z.number().min(1).max(30),
-    default: 12.2,
+    default: 7,
     description: "PO standart sapması (~%2'si 85 üstü)",
+  },
+  // GAME_DESIGN › Başlangıç A takımı (Halit kararı, 2026-12-05).
+  "generator.squadAverage": {
+    schema: z.number().min(30).max(90),
+    default: 68,
+    description:
+      "Başlangıç A takımı (seed, lig sıfırlama, lig yokken kurulan kulüp): 20 oyuncunun MY ortalaması",
+  },
+  "generator.squadMinAbility": {
+    schema: z.number().min(15).max(90),
+    default: 60,
+    description: "Üretilen A takımlarda MY tabanı: hiçbir oyuncu bunun altında değil",
+  },
+  // TODO(design): GAME_DESIGN "çok zayıf botta taban güce göre aşağı kayar" diyor, ne kadar kaydığı
+  // yok. 2 → çok zayıf bot (ilk 11 55) tabanı 53; zayıf (62) ve üstü 60'ta kalır.
+  "generator.squadFloorGap": {
+    schema: z.number().min(0).max(30),
+    default: 2,
+    description:
+      "İlk 11 hedefi tabana yakın botta taban: en çok (ilk 11 hedefi − bu sayı); çok zayıf bot için",
   },
   // GAME_DESIGN › Görünürlük: iyi bir hoca ±4'e, kötü bir hoca ±12'ye kadar açar. Hocasız kulüp
   // en geniş aralığı görür (Halit kararı, 2026-12-01).
@@ -985,7 +1009,8 @@ export const SETTINGS = {
       averagePotential: z.number().min(30).max(90),
       wonderkidChance: z.number().min(0).max(1),
     }),
-    default: { size: 12, ageMin: 16, ageMax: 20, averagePotential: 58, wonderkidChance: 0.03 },
+    // Ortalama potansiyel 2026-12-05'te 58'den 68'e (Halit kararı).
+    default: { size: 12, ageMin: 16, ageMax: 20, averagePotential: 68, wonderkidChance: 0.03 },
     description:
       "Başlangıç PAF kadrosu (her kulübe bir kez): oyuncu sayısı, yaş aralığı, ortalama potansiyel ve wonderkid ihtimali",
   },
@@ -1003,7 +1028,8 @@ export const SETTINGS = {
     description: "Altyapıdan gelen gençlerin yaş aralığı",
   },
   // Kalite genç yetenek avcısının yeteneğinden (1–20) gelir; avcısız kulüp en zayıf seviyededir.
-  // Uçlar GAME_DESIGN'daki eski altyapı tablosunun uçlarıdır (ortalama 52–65, wonderkid %1–%5).
+  // Uçlar GAME_DESIGN'daki eski altyapı tablosunun uçlarıdır (wonderkid %1–%5); ortalamalar
+  // 2026-12-05'te 10 yükseldi (önce 52–65; Halit kararı).
   "youth.intakeQuality": {
     schema: z.object({
       worst: z.object({
@@ -1016,8 +1042,8 @@ export const SETTINGS = {
       }),
     }),
     default: {
-      worst: { averagePotential: 52, wonderkidChance: 0.01 },
-      best: { averagePotential: 65, wonderkidChance: 0.05 },
+      worst: { averagePotential: 62, wonderkidChance: 0.01 },
+      best: { averagePotential: 75, wonderkidChance: 0.05 },
     },
     description:
       "Yeni gençlerin kalitesi: genç yetenek avcısının yeteneği 1 iken (ve avcısız kulüpte) worst, 20 iken best; arası doğrusal",

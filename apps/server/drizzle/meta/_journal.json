@@ -400,6 +400,13 @@
       "when": 1796423575165,
       "tag": "0056_shot_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796425345942,
+      "tag": "0057_strong_squads_settings",
+      "breakpoints": true
     }
   ]
 }
