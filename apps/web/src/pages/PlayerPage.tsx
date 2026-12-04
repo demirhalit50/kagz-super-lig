@@ -6,6 +6,7 @@ import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AbilityChart } from "@/features/player/AbilityChart";
+import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
@@ -116,7 +117,8 @@ export function PlayerPage() {
         <CardHeader>
           <CardTitle>Özellikler</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
+          <AttributeRadar player={player} />
           <AttributeGroups player={player} />
         </CardContent>
       </Card>

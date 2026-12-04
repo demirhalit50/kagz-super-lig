@@ -14,6 +14,7 @@ import { ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
+import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
 import { PlayerStatusDetail } from "./PlayerStatus";
@@ -114,6 +115,7 @@ export function PlayerSheet({
 
           {status && <PlayerStatusDetail status={status} />}
 
+          <AttributeRadar player={player} />
           <AttributeGroups player={player} />
 
           <p className="text-xs text-muted">
