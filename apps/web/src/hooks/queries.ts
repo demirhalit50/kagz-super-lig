@@ -7,6 +7,7 @@ import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
   AwardKind,
+  KitKind,
   CancelFixtureBody,
   RestartSeasonBody,
   StartSeasonBody,
@@ -1122,6 +1123,49 @@ export function useAdminRemoveCrest() {
     mutationFn: ({ clubId, reason }: { clubId: string; reason: string }) =>
       api.adminRemoveCrest({ params: { clubId }, body: { reason } }),
     onSuccess: () => invalidateCrest(qc),
+  });
+}
+
+// --- Kulüp formaları (GAME_DESIGN › Forma tasarımı) ---
+
+export const useKitStatus = (enabled: boolean) =>
+  useQuery({ queryKey: ["kits"], queryFn: () => api.getKitStatus(), enabled });
+
+function invalidateKits(qc: ReturnType<typeof useQueryClient>) {
+  for (const queryKey of [["kits"], ["clubs"], ["club"]]) void qc.invalidateQueries({ queryKey });
+}
+
+export function useSetKits() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.setClubKits>[0]["body"]) => api.setClubKits({ body }),
+    onSuccess: () => invalidateKits(qc),
+  });
+}
+
+export function useSetKitImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, pngBase64 }: { kind: KitKind; pngBase64: string }) =>
+      api.setKitImage({ params: { kind }, body: { pngBase64 } }),
+    onSuccess: () => invalidateKits(qc),
+  });
+}
+
+export function useRemoveKitImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: KitKind) => api.removeKitImage({ params: { kind } }),
+    onSuccess: () => invalidateKits(qc),
+  });
+}
+
+export function useAdminRemoveKitImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clubId, kind, reason }: { clubId: string; kind: KitKind; reason: string }) =>
+      api.adminRemoveKitImage({ params: { clubId, kind }, body: { reason } }),
+    onSuccess: () => invalidateKits(qc),
   });
 }
 

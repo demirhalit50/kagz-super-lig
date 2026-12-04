@@ -52,6 +52,15 @@ import {
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
+import {
+  asKitKind,
+  kitStatus,
+  removeKitImage,
+  resetKits,
+  setKitImage,
+  setKits,
+  wornKits,
+} from "./kits";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
 import { chooseSponsor, listSponsors, resetSponsors, sponsorState } from "./sponsor";
 import {
@@ -608,6 +617,7 @@ export function resetMockSession() {
   resetLiveBetting();
   resetLiveRooms();
   resetCrests();
+  resetKits();
   resetMascots();
   resetSponsors();
   resetReleasedClubs();
@@ -952,6 +962,71 @@ export const handlers = [
       club.id,
       { kind: "image" },
       { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.getKitStatus, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    return kitStatus(club);
+  }),
+  handle(contract.setClubKits, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const parsed = contract.setClubKits.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Forma bilgisi geçersiz");
+    const before = club.kits ?? null;
+    const r = setKits(club, parsed.data);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(user, "club.kits", club.id, before, parsed.data);
+    return r.status;
+  }),
+  handle(contract.setKitImage, ({ params, body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const parsed = contract.setKitImage.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_kit_image", "Forma görseli geçersiz");
+    const kind = asKitKind(params.kind);
+    if (!kind) return error(404, "not_found", "Forma bulunamadı");
+    const r = setKitImage(club, kind, parsed.data.pngBase64);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(user, "club.kit.image", club.id, null, { kind });
+    return r.status;
+  }),
+  handle(contract.removeKitImage, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const kind = asKitKind(params.kind);
+    if (!kind) return error(404, "not_found", "Forma bulunamadı");
+    const r = removeKitImage(club, kind, false);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(user, "club.kit.image.remove", club.id, null, { kind });
+    return r.status;
+  }),
+  handle(contract.adminRemoveKitImage, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRemoveKitImage.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const club = clubs.find((c) => c.id === params.clubId);
+    const kind = asKitKind(params.kind);
+    if (!club || !kind) return error(404, "not_found", "Kulüp bulunamadı");
+    const r = removeKitImage(club, kind, true);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(
+      admin,
+      "club.kit.image.remove",
+      club.id,
+      { kind },
+      { kind, reason: parsed.data.reason },
     );
     return { ok: true as const };
   }),
@@ -1652,7 +1727,9 @@ export const handlers = [
   }),
   handle(contract.getMatch, ({ params }) => {
     const f = anyFixture(params.fixtureId);
-    return f ? matchDetail(f) : error(404, "not_found", "Maç bulunamadı");
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    const kits = wornKits(f);
+    return { ...matchDetail(f), ...(kits ? { kits } : {}) };
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));

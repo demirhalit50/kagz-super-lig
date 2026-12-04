@@ -18,6 +18,7 @@ import {
   UserRound,
   Video,
   Wallet,
+  Shirt,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -257,6 +258,7 @@ const QUICK_LINKS: QuickLink[] = [
   },
   { to: "/finance", label: "Finans", icon: <Wallet /> },
   { to: "/club/crest", label: "Arma", icon: <Shield />, clubOnly: true, feature: "crest" },
+  { to: "/club/kits", label: "Forma", icon: <Shirt />, clubOnly: true, feature: "kits" },
   { to: "/club/mascot", label: "Maskot", icon: <PawPrint />, clubOnly: true, feature: "mascot" },
   { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
   { to: "/market", label: "Kara market", icon: <ShoppingBag />, clubOnly: true, feature: "market" },

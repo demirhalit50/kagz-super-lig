@@ -3,6 +3,7 @@ import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
   type Club,
+  type KitDesign,
   type Mascot,
   type MatchLineups,
   type PositionFrame,
@@ -17,6 +18,12 @@ import { cn } from "@/lib/utils";
  */
 /** Takımların forma rengini değiştirir (ör. pembe forma trolü). Varsayılan: tema renkleri. */
 export const KitColorsContext = createContext<Partial<Record<Side, string>>>({});
+
+/**
+ * Maçta giyilen formalar (GAME_DESIGN › Forma tasarımı): oyuncular formanın zemin renginde,
+ * numaralar numara renginde çizilir. Trol rengi (`KitColorsContext`) bunu ezer. Yoksa tema renkleri.
+ */
+export const WornKitsContext = createContext<Record<Side, KitDesign> | null>(null);
 
 /**
  * Ev sahibinin maskotu (GAME_DESIGN › Kulüp maskotu ve sloganı): 2D sahada ev sahibi tribünü
@@ -146,7 +153,11 @@ function Players({
   carrierSlot: number | null;
 }) {
   const kits = useContext(KitColorsContext);
-  const fill = kits[side] ?? (side === "home" ? "var(--color-home)" : "var(--color-away)");
+  const worn = useContext(WornKitsContext);
+  const troll = kits[side];
+  const fill =
+    troll ?? worn?.[side].base ?? (side === "home" ? "var(--color-home)" : "var(--color-away)");
+  const numberFill = !troll && worn ? worn[side].numberColor : "#0E141B";
   const dots = [];
   for (let i = 0; i < coords.length; i += 2) {
     const slot = i / 2;
@@ -168,7 +179,7 @@ function Players({
           dominantBaseline="central"
           fontSize={17}
           fontWeight={700}
-          fill="#0E141B"
+          fill={numberFill}
           style={{ fontFamily: "var(--font-display)" }}
         >
           {number}

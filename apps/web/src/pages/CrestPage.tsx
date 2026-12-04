@@ -49,7 +49,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   );
 }
 
-function OptionGroup({
+export function OptionGroup({
   label,
   wide = false,
   children,

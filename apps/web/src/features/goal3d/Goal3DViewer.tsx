@@ -3,7 +3,7 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { lineupNames } from "@/features/match/report";
-import { interpolateFrame } from "@/features/match/replay";
+import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
@@ -151,7 +151,15 @@ interface Replay3DViewerProps extends ReplayData {
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
-  const { cameras, captions = [], label, fallback } = props;
+  const { cameras, captions = [], label, fallback, lineups } = props;
+  // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
+  const numbers = useMemo(() => {
+    const count = events.findIndex((e) => e.t > clip.start);
+    const now = lineupsAt(lineups, events, count < 0 ? events.length : count);
+    if (!now) return undefined;
+    const of = (side: Side) => now[side].map((p) => p.shirtNumber ?? undefined);
+    return { home: of("home"), away: of("away") };
+  }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
   const [supported] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
@@ -211,7 +219,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions },
+          { home, away, goalX, scorer: highlight, actions, numbers },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -238,6 +246,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     goalX,
     highlight,
     actions,
+    numbers,
     captions,
   ]);
 
