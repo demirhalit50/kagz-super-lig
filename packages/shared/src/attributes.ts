@@ -38,6 +38,7 @@ export const ALL_ATTRIBUTES = [
 ] as const;
 
 export type AttributeKey = (typeof ALL_ATTRIBUTES)[number];
+export const AttributeKeySchema = z.enum(ALL_ATTRIBUTES);
 
 const group = <K extends readonly string[]>(keys: K) =>
   z
@@ -68,6 +69,28 @@ export type MentalAttributes = z.infer<typeof MentalAttributesSchema>;
 export type PhysicalAttributes = z.infer<typeof PhysicalAttributesSchema>;
 export type GoalkeepingAttributes = z.infer<typeof GoalkeepingAttributesSchema>;
 export type Attributes = z.infer<typeof AttributesSchema>;
+
+/** Özelliğin değeri, hangi grupta olduğuna bakmadan. */
+export function attributeValue(a: Attributes, key: AttributeKey): number {
+  for (const g of [a.technical, a.mental, a.physical, a.goalkeeping]) {
+    const v = (g as Partial<Record<AttributeKey, number>>)[key];
+    if (v !== undefined) return v;
+  }
+  return 0;
+}
+
+/** İki özellik setinin farkı (`after − before`); yalnızca değişen özellikler. */
+export function attributeDiff(
+  after: Attributes,
+  before: Attributes,
+): Partial<Record<AttributeKey, number>> {
+  const out: Partial<Record<AttributeKey, number>> = {};
+  for (const key of ALL_ATTRIBUTES) {
+    const d = attributeValue(after, key) - attributeValue(before, key);
+    if (d !== 0) out[key] = d;
+  }
+  return out;
+}
 
 /** Arayüz etiketleri (Türkçe). */
 export const ATTRIBUTE_LABELS: Record<AttributeKey, string> = {

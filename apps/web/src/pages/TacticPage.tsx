@@ -1,7 +1,7 @@
 import { isAvailable, unavailableText } from "@/features/squad/Availability";
 import { ApiRequestError, FORMATIONS, type PlayerPublic, type Tactic } from "@kagz/shared";
 import { Save, Wand2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   advancedCount,
@@ -17,7 +17,7 @@ import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { PressSummary } from "@/features/press/PressConferenceCard";
 import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
-import { OpponentAnalysisCard } from "@/features/tactic/OpponentAnalysisCard";
+import { OpponentAnalysisCard, teamComparison } from "@/features/tactic/OpponentAnalysisCard";
 import { toStatusMap } from "@/features/squad/PlayerStatus";
 import {
   useClub,
@@ -111,6 +111,13 @@ function TacticEditor({
   const status = toStatusMap(useSquadCondition(clubId).data?.players);
   const next = useNextOpponent(clubId);
   const analysis = useOpponentAnalysis(clubId);
+  const opponent = useClub(analysis.data?.opponentClubId);
+  const teams = useMemo(() => {
+    if (!opponent.data) return null;
+    const byId = new Map(players.map((p) => [p.id, p]));
+    const xi = draft.slots.flatMap((id) => (id && byId.get(id) ? [byId.get(id)!] : []));
+    return teamComparison(xi, opponent.data.players);
+  }, [opponent.data, players, draft.slots]);
   const press = usePressConference(clubId);
   const clubs = useClubs();
   const current = save.data?.tactic ?? saved;
@@ -137,7 +144,9 @@ function TacticEditor({
       )}
 
       {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
-      {analysis.isSuccess && <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} />}
+      {analysis.isSuccess && (
+        <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} teams={teams} />
+      )}
       {press.data && <PressSummary pc={press.data} />}
 
       <div

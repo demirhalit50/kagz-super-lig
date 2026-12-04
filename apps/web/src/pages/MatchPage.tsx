@@ -180,6 +180,8 @@ export function MatchPage() {
                   match={match.data}
                   homeName={home?.name ?? "Ev sahibi"}
                   awayName={away?.name ?? "Deplasman"}
+                  replay={replay.data}
+                  replayLoading={replay.isLoading}
                 />
               )}
               {played && <MatchVerificationPanel fixture={match.data.fixture} />}

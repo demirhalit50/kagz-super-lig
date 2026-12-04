@@ -4,10 +4,12 @@ import {
   type ClubFinanceDetail,
   type FinanceKind,
 } from "@kagz/shared";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BudgetChart } from "@/features/finance/BudgetChart";
+import { budgetSeries } from "@/features/finance/budget-series";
 import { WageMeter } from "@/features/finance/WageMeter";
 import { Fact } from "@/features/squad/PlayerSheet";
 import { useClubFinance, useClubs, useFinances, useMe } from "@/hooks/queries";
@@ -53,6 +55,10 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
   const incomeTotal = d.income.reduce((s, i) => s + i.amount, 0);
   const expenseTotal = d.expenses.reduce((s, e) => s + e.amount, 0);
   const [txShown, setTxShown] = useState(TX_PAGE);
+  const budgetPoints = useMemo(
+    () => budgetSeries(d.summary.budget, d.transactions),
+    [d.summary.budget, d.transactions],
+  );
 
   return (
     <>
@@ -71,6 +77,17 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
         </p>
       )}
       <WageMeter total={d.summary.wageTotal} cap={d.summary.wageCap} />
+
+      {budgetPoints.length > 1 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Bütçe seyri</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BudgetChart points={budgetPoints} />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

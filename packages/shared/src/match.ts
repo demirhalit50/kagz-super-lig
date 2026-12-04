@@ -24,6 +24,12 @@ export const PositionFrameSchema = z
     /** Maç saati (saniye). */
     t: z.number().min(0),
     ball: PointSchema,
+    /**
+     * Topun yerden yüksekliği (desimetre): yalnızca havadan giden topta (uzun top, orta); yerdeyse
+     * alan yok. Yalnızca görsel (2D'de top büyür, gölgesi yerde kalır). İsteğe bağlı: eski maçların
+     * kayıtlarında yoktur.
+     */
+    ballHeight: z.number().int().min(0).optional(),
     home: TeamCoordsSchema,
     away: TeamCoordsSchema,
   })

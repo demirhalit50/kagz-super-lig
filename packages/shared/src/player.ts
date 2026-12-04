@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AttributesSchema } from "./attributes";
+import { AttributeKeySchema, AttributesSchema } from "./attributes";
 import { IdSchema } from "./common";
 
 export const POSITIONS = [
@@ -135,6 +135,24 @@ export const AbilityHistoryPointSchema = z
   .strict();
 export type AbilityHistoryPoint = z.infer<typeof AbilityHistoryPointSchema>;
 
+/** Gelişim oklarının baktığı süre: son kaç haftalık gelişim (görünüm seçimi, oyun kuralı değil). */
+export const ATTRIBUTE_CHANGE_WEEKS = 4;
+
+/**
+ * Gelişim okları (kullanıcı isteği, 2026-12-04): özelliklerin son haftalardaki değişimi. Açık
+ * değerlerin farkıdır (güncel özellik eksi `weeks` hafta önceki haftalık gelişim kaydı); gizli
+ * değer içermez.
+ */
+export const AttributeChangesSchema = z
+  .object({
+    /** Karşılaştırılan hafta sayısı; kayıt azsa `ATTRIBUTE_CHANGE_WEEKS`'ten az. */
+    weeks: z.number().int().min(1),
+    /** Yalnızca değişen özellikler: artı gelişme, eksi düşüş. */
+    changes: z.record(AttributeKeySchema, z.number().int()),
+  })
+  .strict();
+export type AttributeChanges = z.infer<typeof AttributeChangesSchema>;
+
 /**
  * Oyuncu profili: açık oyuncu verisi + sezon sezon MY geçmişi (eskiden yeniye, sezon başına
  * bir nokta). Gizli değerler yoktur (`PlayerPublicSchema` strict).
@@ -143,6 +161,11 @@ export const PlayerProfileSchema = z
   .object({
     player: PlayerPublicSchema,
     history: z.array(AbilityHistoryPointSchema),
+    /**
+     * Gelişim okları. İsteğe bağlı (geriye uyumlu): oyuncunun en az iki haftalık gelişim kaydı
+     * yoksa gelmez.
+     */
+    attributeChanges: AttributeChangesSchema.optional(),
   })
   .strict();
 export type PlayerProfile = z.infer<typeof PlayerProfileSchema>;

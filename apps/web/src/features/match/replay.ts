@@ -47,12 +47,15 @@ export function interpolateFrame(
   const d = frames[Math.min(maxIndex, i + 2)]!;
   const mix = (as: number[], bs: number[], cs: number[], ds: number[]) =>
     bs.map((bv, k) => catmullRom(as[k]!, bv, cs[k]!, ds[k]!, f));
+  // Top yüksekliği doğrusal (eğri yerin altına taşmasın); yerdeyse alan yok.
+  const height = (b.ballHeight ?? 0) + ((c.ballHeight ?? 0) - (b.ballHeight ?? 0)) * f;
   return {
     t,
     ball: [
       catmullRom(a.ball[0], b.ball[0], c.ball[0], d.ball[0], f),
       catmullRom(a.ball[1], b.ball[1], c.ball[1], d.ball[1], f),
     ],
+    ...(height > 0 ? { ballHeight: height } : {}),
     home: mix(a.home, b.home, c.home, d.home),
     away: mix(a.away, b.away, c.away, d.away),
   };

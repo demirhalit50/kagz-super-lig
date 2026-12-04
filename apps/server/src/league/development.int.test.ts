@@ -5,7 +5,13 @@ import {
   minutesPlayed,
   type DevelopmentContext,
 } from "@kagz/engine";
-import { ClubTrainingSchema, type Attributes } from "@kagz/shared";
+import {
+  ATTRIBUTE_CHANGE_WEEKS,
+  ClubTrainingSchema,
+  PlayerProfileSchema,
+  attributeDiff,
+  type Attributes,
+} from "@kagz/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -239,6 +245,25 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
       .from(playerHistory)
       .where(and(eq(playerHistory.playerId, one.id), eq(playerHistory.week, 12)));
     expect(last).toMatchObject({ currentAbility: one.currentAbility, attributes: one.attributes });
+
+    // Gelişim okları: güncel özellik eksi 4 hafta önceki kayıt; yalnızca değişenler.
+    const [eight] = await db
+      .select()
+      .from(playerHistory)
+      .where(and(eq(playerHistory.playerId, one.id), eq(playerHistory.week, 8)));
+    const res = await call("GET", `/api/players/${one.id}`, cookieA);
+    const body = PlayerProfileSchema.parse(res.json());
+    expect(body.attributeChanges).toEqual({
+      weeks: ATTRIBUTE_CHANGE_WEEKS,
+      changes: attributeDiff(one.attributes, eight!.attributes),
+    });
+    const grownYoung = young.find((p) => total(p.attributes) > total(start.get(p.id)!.attributes));
+    if (grownYoung) {
+      const r = PlayerProfileSchema.parse(
+        (await call("GET", `/api/players/${grownYoung.id}`, cookieA)).json(),
+      );
+      expect(Object.values(r.attributeChanges!.changes).every((d) => d > 0)).toBe(true);
+    }
   }, 120_000);
 
   it("ertelenen maçı olan hafta bekler; gizli ilerleme hiçbir yanıtta yok", async () => {

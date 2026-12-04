@@ -1,8 +1,8 @@
 import type { CrestShape, CrestSymbol, Crest as CrestValue } from "@kagz/shared";
 import { cn } from "@/lib/utils";
 
-/** Şablon şekilleri (64×64 görünüm alanı). */
-const SHAPES: Record<CrestShape, string> = {
+/** Şablon şekilleri (64×64 görünüm alanı). Oyuncu kartı da kullanır. */
+export const CREST_SHAPES: Record<CrestShape, string> = {
   shield: "M32 4 L56 12 V30 C56 45 46 54 32 60 C18 54 8 45 8 30 V12 Z",
   round: "M32 4 A28 28 0 1 1 31.99 4 Z",
   hexagon: "M32 4 L56 18 V46 L32 60 L8 46 V18 Z",
@@ -10,7 +10,7 @@ const SHAPES: Record<CrestShape, string> = {
   pennant: "M8 6 H56 V40 L32 60 L8 40 Z",
 };
 
-function SymbolMark({
+export function SymbolMark({
   symbol,
   color,
   shortName,
@@ -98,7 +98,7 @@ export function CrestTemplateView({
       aria-hidden={title ? undefined : true}
     >
       <path
-        d={SHAPES[shape]}
+        d={CREST_SHAPES[shape]}
         fill={primary}
         stroke={secondary}
         strokeWidth="3"

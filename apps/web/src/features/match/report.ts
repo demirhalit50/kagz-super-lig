@@ -87,3 +87,52 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 export function ratingTone(rating: number): "good" | "ok" | "poor" {
   return rating >= 7 ? "good" : rating >= 6 ? "ok" : "poor";
 }
+
+export type ShotOutcome = "goal" | "save" | "block" | "miss";
+const SHOT_OUTCOMES = new Set<string>(["goal", "save", "block", "miss"]);
+
+export const SHOT_OUTCOME_LABELS: Record<ShotOutcome, string> = {
+  goal: "Gol",
+  save: "Kurtarış",
+  block: "Engellendi",
+  miss: "Auta",
+};
+
+export interface ReportShot {
+  minute: number;
+  side: Side;
+  playerId: string | null;
+  name: string;
+  /** Şutun çekildiği yer (desimetre, saha koordinatı; ev sahibi sağa hücum eder). */
+  x: number;
+  y: number;
+  xg: number;
+  outcome: ShotOutcome;
+}
+
+/**
+ * Şut haritası verisi: her `shot` olayı, çekildiği yer (olay anındaki top) ve sonucu (ardından
+ * gelen gol / kurtarış / engelleme / auta). Sonuç olayı bulunamazsa auta sayılır.
+ */
+export function reportShots(match: MatchDetail): ReportShot[] {
+  const names = lineupNames(match.lineups);
+  const out: ReportShot[] = [];
+  match.events.forEach((e, i) => {
+    if (e.type !== "shot" || e.side === null || e.xg === null) return;
+    const next = match.events
+      .slice(i + 1, i + 4)
+      .find((n) => SHOT_OUTCOMES.has(n.type) || n.type === "shot");
+    const outcome = next && next.type !== "shot" ? (next.type as ShotOutcome) : "miss";
+    out.push({
+      minute: e.minute,
+      side: e.side,
+      playerId: e.playerId,
+      name: (e.playerId && names.get(e.playerId)) || "?",
+      x: e.snapshot.ball[0],
+      y: e.snapshot.ball[1],
+      xg: e.xg,
+      outcome,
+    });
+  });
+  return out;
+}

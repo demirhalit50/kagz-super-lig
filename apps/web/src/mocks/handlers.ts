@@ -34,6 +34,7 @@ import {
   mockGuest,
   mockUser,
   playerHistory,
+  mockAttributeChanges,
   playersByClub,
   replayFixture,
   resetPlayers,
@@ -1000,7 +1001,11 @@ export const handlers = [
   handle(contract.getPlayer, ({ params }) => {
     const player = findPlayer(params.playerId!);
     if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
-    return { player, history: playerHistory(player) };
+    return {
+      player,
+      history: playerHistory(player),
+      attributeChanges: mockAttributeChanges(player),
+    };
   }),
   handle(contract.listFinances, () => leagueClubIds().map((id) => financeSummary(id))),
   handle(contract.getClubFinance, ({ params }) => {

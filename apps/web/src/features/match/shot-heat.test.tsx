@@ -1,0 +1,130 @@
+import { PITCH_LENGTH, type MatchEvent, type PositionFrame } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it } from "vitest";
+import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
+import { MatchReport } from "./MatchReport";
+import { HEAT_COLS, HEAT_ROWS, heatGrid, pitchSpells } from "./heatmap";
+import { reportShots } from "./report";
+
+afterEach(cleanup);
+
+const played = fixtures.find((f) => f.status === "played")!;
+const match = matchDetail(played);
+const replay = matchReplay(played);
+
+function renderReport(props: Partial<Parameters<typeof MatchReport>[0]> = {}) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <MatchReport match={match} homeName="Ev" awayName="Dep" replay={replay} {...props} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("şut haritası", () => {
+  it("her şut bir kez, sonuçları gollerle ve istatistikle tutarlı", () => {
+    const shots = reportShots(match);
+    expect(shots.filter((s) => s.side === "home")).toHaveLength(match.stats!.shots.home);
+    expect(shots.filter((s) => s.side === "away")).toHaveLength(match.stats!.shots.away);
+    const goals = match.events.filter(
+      (e, i) => e.type === "goal" && match.events[i - 1]?.type === "shot",
+    ).length;
+    expect(shots.filter((s) => s.outcome === "goal")).toHaveLength(goals);
+    expect(shots.every((s) => s.name !== "?" && s.xg > 0)).toBe(true);
+  });
+
+  it("şutun yeri olay anındaki top; ev sahibi sağdaki kaleye çoğunlukla rakip yarıdan", () => {
+    const shots = reportShots(match);
+    const first = match.events.find((e) => e.type === "shot")!;
+    expect([shots[0]!.x, shots[0]!.y]).toEqual(first.snapshot.ball);
+    const home = shots.filter((s) => s.side === "home");
+    if (home.length > 0) {
+      const inAttackingHalf = home.filter((s) => s.x > PITCH_LENGTH / 2).length;
+      expect(inAttackingHalf / home.length).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("sonuç olayı yoksa auta sayılır", () => {
+    const shot = match.events.find((e) => e.type === "shot")!;
+    const events: MatchEvent[] = [shot, { ...shot, seq: shot.seq + 1, type: "corner", xg: null }];
+    expect(reportShots({ ...match, events })[0]!.outcome).toBe("miss");
+  });
+
+  it("dokununca ayrıntı yazar, tekrar dokununca kapanır", () => {
+    renderReport();
+    const buttons = screen.getAllByRole("button", { name: /xG \d\.\d\d/ });
+    expect(buttons).toHaveLength(reportShots(match).length);
+    expect(screen.getByText("Ayrıntı için bir şuta dokun.")).toBeInTheDocument();
+    fireEvent.click(buttons[0]!);
+    expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Ayrıntı için bir şuta dokun.")).toBeNull();
+    fireEvent.click(buttons[0]!);
+    expect(screen.getByText("Ayrıntı için bir şuta dokun.")).toBeInTheDocument();
+  });
+});
+
+describe("ısı haritası", () => {
+  const lineups = match.lineups!;
+
+  it("ilk on bir baştan sahada; oyuna giren çıkanın yuvasını alır", () => {
+    const spells = pitchSpells(lineups, match.events);
+    for (const p of lineups.home) {
+      expect(spells.get(p.playerId)?.spells[0]).toMatchObject({ slot: p.slot, from: 0 });
+    }
+    const out = lineups.home[5]!;
+    const sub = lineups.bench!.home[0]!;
+    const e: MatchEvent = {
+      ...match.events[0]!,
+      t: 3000,
+      minute: 50,
+      type: "substitution",
+      side: "home",
+      playerId: sub.playerId,
+      targetPlayerId: out.playerId,
+    };
+    const withSub = pitchSpells(lineups, [e]);
+    expect(withSub.get(out.playerId)!.spells).toEqual([{ slot: out.slot, from: 0, to: 3000 }]);
+    expect(withSub.get(sub.playerId)!.spells).toEqual([
+      { slot: out.slot, from: 3000, to: Infinity },
+    ]);
+    const red = { ...e, type: "redCard" as const, playerId: sub.playerId, t: 4000 };
+    expect(pitchSpells(lineups, [e, red]).get(sub.playerId)!.spells[0]!.to).toBe(4000);
+  });
+
+  it("yalnızca sahada kalınan örnekler sayılır; en yoğun hücre 1", () => {
+    const frame = (t: number, x: number): PositionFrame => ({
+      t,
+      ball: [525, 340],
+      home: Array.from({ length: 22 }, (_, i) => (i % 2 ? 340 : x)),
+      away: Array.from({ length: 22 }, () => 100),
+    });
+    const frames = [frame(0, 100), frame(1, 100), frame(2, 900), frame(3, 900), frame(4, 900)];
+    const grid = heatGrid(frames, "home", [{ slot: 3, from: 0, to: 3 }]);
+    expect(grid.samples).toBe(3);
+    expect(grid.cells).toHaveLength(HEAT_COLS * HEAT_ROWS);
+    expect(Math.max(...grid.cells)).toBe(1);
+    const row = Math.floor((340 / 680) * HEAT_ROWS);
+    const at = (x: number) => grid.cells[row * HEAT_COLS + Math.floor((x / 1050) * HEAT_COLS)]!;
+    expect(at(100)).toBe(1);
+    expect(at(900)).toBeLessThan(1);
+    expect(at(900)).toBeGreaterThan(0);
+  });
+
+  it("oyuncu seçilir; konum verisi yokken bilgi notu", () => {
+    renderReport();
+    const select = screen.getByRole("combobox", { name: "Oyuncu" }) as HTMLSelectElement;
+    expect(select.value).toBe(match.playerOfTheMatchId);
+    const target = lineups.away[9]!;
+    fireEvent.change(select, { target: { value: target.playerId } });
+    expect(
+      screen.getByRole("img", { name: new RegExp(`${target.name} ısı haritası`) }),
+    ).toBeTruthy();
+    cleanup();
+
+    renderReport({ replay: undefined, replayLoading: true });
+    expect(screen.getByText("Konum verisi yükleniyor…")).toBeInTheDocument();
+  });
+});

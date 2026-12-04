@@ -1,12 +1,15 @@
-import type { MatchDetail, Side } from "@kagz/shared";
+import type { MatchDetail, MatchReplay, Side } from "@kagz/shared";
 import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
+import { PlayerHeatmap } from "./PlayerHeatmap";
+import { ShotMap } from "./ShotMap";
 import { StatBar } from "./StatBar";
 import {
   lineupNames,
   ratingTone,
   reportGoals,
+  reportShots,
   reportSubstitutions,
   xgSeries,
   type ReportSubstitution,
@@ -17,14 +20,19 @@ interface Props {
   match: MatchDetail;
   homeName: string;
   awayName: string;
+  /** Konum verisi (ısı haritası için); yoksa ısı haritası yerine bilgi yazar. */
+  replay?: MatchReplay;
+  replayLoading?: boolean;
 }
 
 /**
  * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve goller, istatistikler, xG zaman
- * çizelgesi, oyuncu puanları ve maçın oyuncusu. Maçın hikâyesi metni Faz 6'da (yapay zekâ).
+ * çizelgesi, şut haritası, oyuncu ısı haritası, oyuncu puanları ve maçın oyuncusu. Maçın hikâyesi
+ * metni Faz 6'da (yapay zekâ).
  */
-export function MatchReport({ match, homeName, awayName }: Props) {
+export function MatchReport({ match, homeName, awayName, replay, replayLoading }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
+  const shots = useMemo(() => reportShots(match), [match]);
   const subs = useMemo(() => reportSubstitutions(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
   const score = match.fixture.score;
@@ -94,6 +102,24 @@ export function MatchReport({ match, homeName, awayName }: Props) {
       <div className="rounded-lg border border-border bg-surface p-3">
         <XgChart points={xg} goals={goals} />
       </div>
+
+      {shots.length > 0 && (
+        <div className="rounded-lg border border-border bg-surface p-3">
+          <ShotMap shots={shots} homeName={homeName} awayName={awayName} />
+        </div>
+      )}
+
+      {match.lineups && (
+        <div className="rounded-lg border border-border bg-surface p-3">
+          <PlayerHeatmap
+            match={match}
+            replay={replay}
+            replayLoading={replayLoading}
+            homeName={homeName}
+            awayName={awayName}
+          />
+        </div>
+      )}
 
       <Ratings match={match} homeName={homeName} awayName={awayName} />
     </section>

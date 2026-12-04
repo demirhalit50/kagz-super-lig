@@ -90,6 +90,16 @@ const MAX_STRETCH = 1.5;
 const SET_LOOKAHEAD = 30;
 /** Duran topta top yerine bu hızla taşınır (m/s). */
 const FETCH_SPEED = 8;
+/**
+ * Havadan giden topun tepe yüksekliği (m; yalnızca görsel): mesafe × oran, alt ve üst sınırla.
+ * Uzun top 2,5–9 m, orta (korner dahil) 1,5–4 m; pas ve şut yerden gider.
+ */
+const LOFT = { longBall: { per: 0.16, min: 2.5, max: 9 }, cross: { per: 0.1, min: 1.5, max: 4 } };
+const loftApex = (speed: number, d: number) => {
+  const l =
+    speed === BALL_SPEED.longBall ? LOFT.longBall : speed === BALL_SPEED.cross ? LOFT.cross : null;
+  return l ? clamp(d * l.per, l.min, l.max) : 0;
+};
 /** Duran toplarda yürüme / hafif koşu çarpanı. */
 const WALK = 0.45;
 const JOG = 0.75;
@@ -140,6 +150,8 @@ interface Flight {
   fetch?: boolean;
   /** Uçuşta yavaşlama (bkz. `EASE_PASS`); 0 ise sabit hız. */
   ease: number;
+  /** Havadan giden topun tepe yüksekliği (m); yoksa top yerden gider. Yükseklik parabol çizer. */
+  apex?: number;
 }
 
 /** Vuruş hızına göre uçuşta yavaşlama (`BALL_SPEED`: pas < orta, uzun top < şut). */
@@ -246,6 +258,8 @@ export function simulateMovement(
   let controlledBy = -1;
   let possSide: Side = "home";
   let flight: Flight | null = null;
+  /** Topun yerden yüksekliği (m; yalnızca uçuşta, `Flight.apex`). */
+  let bz = 0;
   /** Uçuştan sonra kimsenin ayağına gelmeyen topun yuvarlanma hızı (m/s). */
   let rvx = 0;
   let rvy = 0;
@@ -281,6 +295,7 @@ export function simulateMovement(
   const land = (fl: Flight) => {
     bx = fl.ex;
     by = fl.ey;
+    bz = 0;
     rvx = 0;
     rvy = 0;
     const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
@@ -415,6 +430,7 @@ export function simulateMovement(
           receiver: target,
           receiverSide: k.side,
           ease,
+          ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
         };
         holder = -1;
         controlledBy = -1;
@@ -812,8 +828,10 @@ export function simulateMovement(
       const s = f + flight.ease * f * (1 - f);
       bx = flight.sx + (flight.ex - flight.sx) * s;
       by = flight.sy + (flight.ey - flight.sy) * s;
+      bz = flight.apex ? 4 * flight.apex * f * (1 - f) : 0;
       return;
     }
+    bz = 0;
     if (fetching && roll > 0) {
       // Ölü top duran topun yerine taşınır.
       const d = len(fetchX - bx, fetchY - by);
@@ -924,12 +942,17 @@ export function simulateMovement(
     fy: Float64Array,
     ballX: number,
     ballY: number,
-  ): PositionFrame => ({
-    t: Math.round(t * 10) / 10,
-    ball: [Math.round(clamp(ballX, 0, L) * 10), Math.round(clamp(ballY, 0, W) * 10)],
-    home: coords(fx, fy, 0),
-    away: coords(fx, fy, 11),
-  });
+    ballZ: number,
+  ): PositionFrame => {
+    const height = Math.round(ballZ * 10);
+    return {
+      t: Math.round(t * 10) / 10,
+      ball: [Math.round(clamp(ballX, 0, L) * 10), Math.round(clamp(ballY, 0, W) * 10)],
+      ...(height > 0 ? { ballHeight: height } : {}),
+      home: coords(fx, fy, 0),
+      away: coords(fx, fy, 11),
+    };
+  };
 
   // --- Adım adım ---
   const frames: PositionFrame[] = [];
@@ -939,6 +962,7 @@ export function simulateMovement(
   const iy = new Float64Array(N);
   let prevBX = bx;
   let prevBY = by;
+  let prevBZ = bz;
   let prevT = 0;
 
   processKeyframes(0);
@@ -964,7 +988,7 @@ export function simulateMovement(
       px.set(tx);
       py.set(ty);
       moveBall(now, 0);
-      snapshots.push(snapshot(te, px, py, bx, by));
+      snapshots.push(snapshot(te, px, py, bx, by, bz));
     }
     return { frames, snapshots };
   }
@@ -978,6 +1002,7 @@ export function simulateMovement(
       prevY.set(py);
       prevBX = bx;
       prevBY = by;
+      prevBZ = bz;
       applyTimeline(now);
       processKeyframes(now);
       if (!halfDone && now >= half) {
@@ -992,6 +1017,7 @@ export function simulateMovement(
       prevY.set(py);
       prevBX = bx;
       prevBY = by;
+      prevBZ = bz;
     }
     // Olay anlık görüntüleri: önceki adım ile bu adım arasında ara değer.
     while (eIdx < eventTimes.length && eventTimes[eIdx]! <= now + 1e-9) {
@@ -1001,15 +1027,24 @@ export function simulateMovement(
         ix[k] = prevX[k]! + (px[k]! - prevX[k]!) * f;
         iy[k] = prevY[k]! + (py[k]! - prevY[k]!) * f;
       }
-      snapshots.push(snapshot(te, ix, iy, prevBX + (bx - prevBX) * f, prevBY + (by - prevBY) * f));
+      snapshots.push(
+        snapshot(
+          te,
+          ix,
+          iy,
+          prevBX + (bx - prevBX) * f,
+          prevBY + (by - prevBY) * f,
+          prevBZ + (bz - prevBZ) * f,
+        ),
+      );
       eIdx++;
     }
-    if (recordFrames) frames.push(snapshot(now, px, py, bx, by));
+    if (recordFrames) frames.push(snapshot(now, px, py, bx, by, bz));
     prevT = now;
   }
   // Maç sonundan sonraki olaylar (yuvarlama) son konumu alır.
   while (eIdx < eventTimes.length) {
-    snapshots.push(snapshot(eventTimes[eIdx]!, px, py, bx, by));
+    snapshots.push(snapshot(eventTimes[eIdx]!, px, py, bx, by, bz));
     eIdx++;
   }
   return { frames, snapshots };

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AbilityChart } from "@/features/player/AbilityChart";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
+import { ShareCardButton } from "@/features/player/PlayerShareCard";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
@@ -45,7 +46,7 @@ export function PlayerPage() {
     );
   }
 
-  const { player, history } = profile.data;
+  const { player, history, attributeChanges: changes } = profile.data;
   const club = clubs.data?.find((c) => c.id === player.clubId);
   const first = history[0];
   const change = first && history.length > 1 ? player.currentAbility - first.currentAbility : null;
@@ -77,6 +78,7 @@ export function PlayerPage() {
             )}
           </div>
         </div>
+        <ShareCardButton player={player} club={club ?? null} />
       </div>
 
       <PlayerAwards data={seasonAwards.data} playerId={player.id} />
@@ -119,7 +121,14 @@ export function PlayerPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <AttributeRadar player={player} />
-          <AttributeGroups player={player} />
+          {changes && (
+            <p className="-mb-2 text-xs text-muted">
+              {Object.keys(changes.changes).length > 0
+                ? `Oklar: son ${changes.weeks} haftadaki değişim.`
+                : `Son ${changes.weeks} haftada özellikleri değişmedi.`}
+            </p>
+          )}
+          <AttributeGroups player={player} changes={changes} />
         </CardContent>
       </Card>
     </div>
