@@ -1,35 +1,10 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
 import { CrestSchema } from "./crest";
+import { ClubKitsSchema, HexColorSchema, KitPatternSchema } from "./kit";
 import { CLUB_SLOGAN_MAX, MascotSchema } from "./mascot";
 import { DivisionSchema } from "./divisions";
 import { PlayerPublicSchema } from "./player";
-
-const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-
-/**
- * Forma tipi (Halit kararı, 2026-12-02; GAME_DESIGN › Kulüp kurma). İki renkle çizilir: ana renk
- * zemin, ikinci renk desen. Alanı olmayan kulüp düz formalıdır. 2D maç ekranında oyuncular ana
- * renkte kalır.
- */
-export const KIT_PATTERNS = [
-  "plain",
-  "verticalStripes",
-  "horizontalStripes",
-  "halves",
-  "sash",
-  "chestBand",
-] as const;
-export const KitPatternSchema = z.enum(KIT_PATTERNS);
-export type KitPattern = z.infer<typeof KitPatternSchema>;
-export const KIT_PATTERN_LABELS: Record<KitPattern, string> = {
-  plain: "Düz",
-  verticalStripes: "Dikey çizgili",
-  horizontalStripes: "Yatay çizgili",
-  halves: "İkiye bölünmüş",
-  sash: "Çapraz şerit",
-  chestBand: "Göğüs bandı",
-};
 
 export const ClubSchema = z
   .object({
@@ -41,8 +16,13 @@ export const ClubSchema = z
     isBot: z.boolean(),
     primaryColor: HexColorSchema,
     secondaryColor: HexColorSchema,
-    /** Forma tipi; alan yoksa düz (`plain`). */
+    /** Forma tipi (kurulurken seçilen desen); alan yoksa düz (`plain`). */
     kitPattern: KitPatternSchema.optional(),
+    /**
+     * Kulübün iç saha ve deplasman forması (bkz. kit.ts). Alan yoksa `defaultClubKits` (iç saha
+     * kulüp renkleri ve `kitPattern`). İsteğe bağlı (geriye uyumlu).
+     */
+    kits: ClubKitsSchema.optional(),
     /** Kulüp arması (bkz. crest.ts); alan yoksa kısaltmalı renkli rozet. */
     crest: CrestSchema.optional(),
     /** Kulüp maskotu (bkz. mascot.ts); alan yoksa maskot yok. */

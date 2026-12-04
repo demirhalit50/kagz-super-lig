@@ -36,6 +36,12 @@ import {
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
 import {
+  KitKindSchema,
+  KitStatusSchema,
+  SetClubKitsBodySchema,
+  SetKitImageBodySchema,
+} from "./kit";
+import {
   ClubSloganSchema,
   MascotStatusSchema,
   SetClubMascotBodySchema,
@@ -341,6 +347,51 @@ export const contractPart1 = {
     path: "/clubs/mine/crest",
     body: SetClubCrestBodySchema,
     response: CrestStatusSchema,
+    access: "user",
+  }),
+  /** Kendi kulübünün forma durumu (GAME_DESIGN › Forma tasarımı). Kulübü yoksa 409 `no_club`. */
+  getKitStatus: endpoint({
+    method: "GET",
+    path: "/clubs/mine/kits",
+    response: KitStatusSchema,
+    access: "user",
+  }),
+  /**
+   * İki formanın şablonunu birlikte kaydeder (görseller korunur). Kulübü yoksa 409 `no_club`; bu
+   * sezon zaten değiştirdiyse 409 `kit_change_limit` (ilk tasarım, admin görseli kaldırdıktan
+   * sonraki değişiklik ve ara dönem hak harcamaz); deplasman zemini iç saha zeminine çok yakınsa
+   * (`kit.clashThreshold`) 400 `kit_too_close`. İşlem kaydı `club.kits` (`before` / `after`:
+   * iki şablon).
+   */
+  setClubKits: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/kits",
+    body: SetClubKitsBodySchema,
+    response: KitStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Formanın görselini yükler ya da değiştirir (hak harcamaz). Kulübü yoksa 409 `no_club`; PNG
+   * değil, 512×512 değil ya da 300 KB üstüyse 400 `bad_kit_image`. İşlem kaydı `club.kit.image`
+   * (`after.kind`).
+   */
+  setKitImage: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/kits/:kind/image",
+    params: z.object({ kind: KitKindSchema }).strict(),
+    body: SetKitImageBodySchema,
+    response: KitStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Menajer kendi forma görselini kaldırır (hak harcamaz; vitrinde şablon görünür). Görsel yoksa
+   * 404 `not_found`. İşlem kaydı `club.kit.image.remove` (`after.kind`).
+   */
+  removeKitImage: endpoint({
+    method: "DELETE",
+    path: "/clubs/mine/kits/:kind/image",
+    params: z.object({ kind: KitKindSchema }).strict(),
+    response: KitStatusSchema,
     access: "user",
   }),
   /** Kendi kulübünün maskot durumu (GAME_DESIGN › Kulüp maskotu ve sloganı). Kulübü yoksa 409 `no_club`. */
@@ -994,6 +1045,19 @@ export const contractPart2 = {
     method: "POST",
     path: "/admin/clubs/:clubId/crest/remove",
     params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRemoveCrestBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: formanın yüklenen görselini kaldırır (vitrinde şablon görünür; menajerin bir sonraki
+   * şablon değişikliği hak harcamaz). Görsel yoksa 404 `not_found`. İşlem kaydı
+   * `club.kit.image.remove` (`after`: `kind`, `reason`).
+   */
+  adminRemoveKitImage: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/kits/:kind/image/remove",
+    params: z.object({ clubId: IdSchema, kind: KitKindSchema }).strict(),
     body: AdminRemoveCrestBodySchema,
     response: OkSchema,
     access: "admin",

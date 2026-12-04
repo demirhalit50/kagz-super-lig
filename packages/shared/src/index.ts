@@ -5,6 +5,7 @@ export * from "./password-reset";
 export * from "./player";
 export * from "./club";
 export * from "./crest";
+export * from "./kit";
 export * from "./mascot";
 export * from "./tactic";
 export * from "./formation";

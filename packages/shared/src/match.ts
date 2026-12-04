@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema } from "./common";
 import { DivisionSchema } from "./divisions";
+import { KitDesignSchema } from "./kit";
 
 /** Saha ölçüleri desimetre cinsinden (105 m × 68 m). Ev sahibi x = PITCH_LENGTH yönüne hücum eder. */
 export const PITCH_LENGTH = 1050;
@@ -246,6 +247,13 @@ export const MatchDetailSchema = z
      */
     ratings: MatchRatingsSchema.nullable().optional(),
     playerOfTheMatchId: IdSchema.nullable().optional(),
+    /**
+     * Maçta giyilen formalar (GAME_DESIGN › Forma tasarımı › Maçta hangi forma). Taktik kilidinde
+     * maç girdisine dondurulur (`matchKits`); sonradan forma değişse de maç aynı formayla görünür.
+     * Görsel adresi (`imageUrl`) gönderilmez. İsteğe bağlı: yoksa web kulüplerin formasından
+     * `matchKits` ile hesaplar.
+     */
+    kits: SidePair(KitDesignSchema).optional(),
   })
   .strict();
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;
