@@ -190,13 +190,13 @@ ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
 
 ## Transfer: açık artırma
 
-Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
+Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antrenör adayı bulur). Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
 
 | Kural               | Başlangıç değeri                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------- |
 | Havuz büyüklüğü     | Yaz 30 oyuncu, kış 12 oyuncu (lig yöneticisi belirler)                                  |
 | Havuzun içeriği     | Lig üretir. Mevki ve yaş dağılımı dengeli, birkaç yüksek potansiyelli genç dahil        |
-| Açık artırma süresi | 48 saat, tüm oyuncular aynı anda                                                        |
+| Açık artırma süresi | Dönem 3 gün; oyuncular 12 saatte bir dalgalar halinde çıkar, her dalga 12 saat sürer    |
 | Taban fiyat         | MY ve yaşa göre otomatik                                                                |
 | Minimum artış       | Mevcut teklifin %5'i                                                                    |
 | Son dakika koruması | Son 10 dakikada teklif gelirse süre 10 dakika uzar                                      |
@@ -221,7 +221,9 @@ Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, 
 
 **Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir.
 
-- **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (21:00 maçında ertesi gün 12:00). İkisi de 48 saat sürer; saati gelince lig havuzu kendiliğinden çıkarır.
+- **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (21:00 maçında ertesi gün 12:00). İkisi de 3 gün sürer; saati gelince lig havuzu dalgalar halinde kendiliğinden çıkar (aşağıda).
+- **Dalgalı havuz (Halit kararı, 2026-12-04):** Dönem 72 saat sürer ve 12 saatte bir yeni bir **dalga** açılır (toplam 6 dalga). Ligin havuza çıkaracağı oyuncular dalgalara eşit bölünür (yaz 30 → dalga başına 5, kış 12 → dalga başına 2); her dalganın açık artırması 12 saat sürer, son dakika koruması aynıdır. Kulübün havuza koyduğu oyuncu, konduktan sonra açılan ilk dalgaya girer; son dalga açıldıktan sonra havuza oyuncu konmaz. Genç yetenek avcıları ilk dalgayla çıkar. Hangi oyuncunun hangi dalgada çıkacağı önceden görünmez. Sayılar `settings` › `auction.windowHours` (72), `auction.waveHours` (12) içindedir.
+- **Admin aç/kapat (Halit kararı, 2026-12-04):** Dönemler takvime göre kendiliğinden açılır; admin ayrıca bir dönemi **erken açabilir** (dalgalar o andan başlar, takvimdeki dönem bunun yerine geçer) ya da **erken kapatabilir** (yeni dalga açılmaz; açık dalgaların açık artırmaları süresini doldurur, çıkmamış oyuncular çıkmaz). Takvimde dönem yokken de admin bir dönem açabilir. Her açma ve kapatma gerekçeyle işlem kaydına düşer.
 - **Devre arası:** İkinci yarının ilk maçı, ilk yarının son maçından en az 4 gün sonradır (gerekirse bir maç günü atlanır); kış dönemi bu boşlukta biter.
 - **Sözleşmesi biten oyuncu:** Kulüp, oyuncunun güncel maaşıyla sözleşmeyi yenileyebilir (maaş tavanı izin veriyorsa). Yenilemezse oyuncu yaz havuzuna düşer.
 - **Sonradan katılan kulübün açılış bütçesi (Hamıbıra kararı, 2026-12-03):** İlk sezonda her kulüp 14 M € alır. Lige sonradan katılan kulüp (yeni kurulan ya da admin'in eklediği bot), katıldığı sezon başında menajerli kulüplerin o anki ortalama bütçesini alır (en az 14 M €). Böylece birkaç sezon sonra gelen biri, yıllardır biriken bütçelerin karşısında elinde 14 M € ile kalmaz. Ortalamanın katı `settings` › `economy.lateOpeningBudgetFactor` (başlangıçta 1).
@@ -286,7 +288,20 @@ Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocan
 
 **Genel seviye ve maaş (Hamıbıra kararı, 2026-12-02):** Antrenörlerin yalnızca güçlü ve zayıf yönleri değil, genel yetenekleri de birbirinden farklıdır: çoğu orta seviyededir, birkaçı çok iyi, birkaçı zayıftır. İyi bir antrenörün zayıf yönü bile vasat bir antrenörün ortalamasına yakındır. Maaş ve havuzdaki taban fiyat altı özelliğin ortalamasına göre belirlenir: yetenekli antrenör pahalıdır. Sayılar `settings` › `coach.generator`, `coach.salary`, `coach.basePriceMultiple` içindedir.
 
-**Kiralama:** Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur. Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
+**Kiralama:** ~~Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur.~~ Antrenör açık artırması kaldırıldı (aşağıda). Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
+
+**Doğrudan anlaşma ve antrenör scout'u (Halit kararı, 2026-12-04):** Antrenör için açık artırma yoktur. Her kulübün scout'u her hafta o kulübe özel bir **aday listesi** getirir; menajer listeden beğendiğiyle doğrudan anlaşır.
+
+- **Benzer güç:** Adayların genel seviyesi kulübün **ilk 11 ortalama MY**'sine göre belirlenir: güçlü takıma iyi, zayıf takıma vasat adaylar gelir. Her aday yine 2 güçlü ve 1 zayıf yönle üretilir; aynı güçteki iki kulübün listesi farklıdır (şans).
+- **Haftalık yenileme:** Liste haftada bir, haftanın son maç günü işinden sonra yenilenir. İmzalanmayan adaylar listeyle birlikte gider. Liste kulübe özeldir: başka kulüp bu adayları görmez ve kapamaz.
+- **Anlaşma:** Her adayın sabit bir **maaşı** ve tek seferlik bir **imza ücreti** vardır. Maaş mevcut formülle (`coach.salary`) hesaplanır; imza ücreti, açık artırmadaki taban fiyatın yerini alır (`coach.basePriceMultiple`). Menajer sözleşme süresini (1–3 sezon) seçer ve tek tuşla imzalar; imza ücreti bütçeden hemen düşer, maaş maaş tavanına karşı kontrol edilir.
+- **Antrenör değiştirme:** Antrenörü olan kulüp de listeden imzalayabilir. Yeni antrenör imzalanınca eski antrenör mevcut kovma kuralıyla (kalan maaşın yarısı) gönderilir. Haftada en fazla bir antrenör imzalanır.
+- **Scout ağı:** Listenin uzunluğunu ve kalitesini kulübün **scout ağı** tesisi belirler (bkz. Stadyum ve ekonomi). Seviye yükseldikçe daha çok aday gelir ve adayların seviyesi ilk 11 gücünün biraz üstüne kayar.
+- **Herkese açık bilgiler değişmez:** Bir kulübün antrenörünün adı, yaşı ve özellikleri herkese açık; maaş, imza ücreti ve aday listesi yalnızca sahibine görünür.
+- **Bot kulüpler** antrenörünü kendiliğinden tutar; ayrıntısı sunucuda belirlenir.
+- Genç yetenek avcısı bu karardan etkilenmez; o yaz havuzundan açık artırmayla tutulmaya devam eder.
+
+Sayılar `settings` › `coach.shortlist` içindedir. TODO(design): ilk 11 MY'den aday genel seviyesine geçiş ve seviyelerin etkisi öneridir; dengesini Hamıbıra simülasyonla ayarlar.
 
 **Hoca gelişimi:** Hocalar da yaşlanır ve gelişir. Başarılı bir sezon taktik bilgisini, çok genç oynatmak genç geliştirmeyi biraz artırır.
 
@@ -299,6 +314,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | Lig ortak geliri | %60             | Her kulübe eşit, sezon başında                                          |
 | Bilet geliri     | %25             | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
 | Performans primi | %15             | Galibiyet ve beraberlik başına (sezon sonu sıralama ödülü şimdilik yok) |
+| Sponsor          | Ek gelir        | Sezonluk sponsor anlaşması (aşağıda); paylara dahil değil               |
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
 
@@ -317,6 +333,28 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | 5      | 40.000             | 9 M €             | 1,1 M €                | 6 M €             | 850 bin €              |
 
 Sayılar `settings` › `facility.constructionDays`, `facility.stadium`, `facility.academy` içindedir.
+
+**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, 14 günlük inşaat, peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör aday listesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
+
+| Seviye | Aday sayısı / hafta | Aday seviyesi kayması | Yükseltme | Bakım / sezon |
+| ------ | ------------------- | --------------------- | --------- | ------------- |
+| 1      | 3                   | 0                     | –         | 100 bin €     |
+| 2      | 3                   | +0,5                  | 1 M €     | 175 bin €     |
+| 3      | 4                   | +1                    | 1,75 M €  | 275 bin €     |
+| 4      | 4                   | +1,5                  | 2,75 M €  | 400 bin €     |
+| 5      | 5                   | +2                    | 4 M €     | 575 bin €     |
+
+Kayma, adayların altı özellik ortalamasına (1–20) eklenir. Sayılar `settings` › `facility.scoutNetwork` içindedir. TODO(design): tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi); Hamıbıra simülasyonla doğrular.
+
+**Sponsor (Halit kararı, 2026-12-04):** Her sezon başında (kulüp lige ilk katıldığında da) kulübe 3 sponsor teklifi gelir; menajer birini seçer, seçim sezon boyunca değişmez. Seçmeyen kulübe ve bot kulüplere sabit teklif kendiliğinden verilir. Sponsorlar oyun içi uydurma markalardır; seçilen sponsorun adı kulüp sayfasında ve maç ekranında görünür.
+
+| Teklif  | Ödeme                                                           |
+| ------- | --------------------------------------------------------------- |
+| Sabit   | Sezon başında 1 M €                                             |
+| Hedefli | Sezon başında 400 bin €; sezon sonunda hedef tutarsa +1,4 M €   |
+| Karışık | Sezon başında 700 bin €; sezon sonunda hedef tutarsa +600 bin € |
+
+**Hedef**, kulübün sezon başındaki ilk 11 gücü sırasına göre belirlenir (ör. gücü ligde 9. olan kulübe "ilk 8"); güçlü kulübün hedefi yüksek, zayıfınki düşük olduğu için sponsor kartopu yaratmaz. Sayılar `settings` › `economy.sponsor` içindedir. TODO(design): tutarlar ve hedef kuralı öneridir; Hamıbıra 20 sezonluk simülasyonla gelir farkı sınırına (1,5 kat) karşı doğrular.
 
 **Kartopu önlemleri:**
 
@@ -659,6 +697,12 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
 - Mobil öncelikli tek web uygulaması (PWA). Butonlar en az 44 px; taktik ekranında telefonda dokun-seç, masaüstünde sürükle-bırak; geniş tablolar telefonda karta dönüşür.
 - Gizli değerler (PO, GK, yaşlanma profili) asla arayüze gönderilmez. API sadece hesaplanmış aralığı döner.
 - Yayın (deploy) repo dışında, admin tarafından yapılır. Repoda yayınla ilgili hiçbir şey yoktur.
+- **E-posta (Halit kararı, 2026-12-04):** Sunucu ligin kendi Gmail hesabından SMTP ile e-posta gönderir. Hesap bilgileri ve uygulama şifresi yalnızca sunucunun ortam değişkenlerinde durur (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`); repoda ve veritabanında olmaz. Tanımlı değilse e-posta kapalıdır, oyun etkilenmez. Gönderilenler:
+  - **Şifre sıfırlama:** Giriş ekranında "Şifremi unuttum"; e-postaya tek kullanımlık, süreli bir bağlantı gider. Kayıtlı olmayan e-posta için de aynı cevap verilir (kimin üye olduğu anlaşılmasın).
+  - **Davetler:** Tek kişilik davet bağlantısı istenirse e-postayla da gönderilir.
+  - **Hatırlatmalar:** Taktik kilidinden önce kaydedilmiş taktik yoksa, teklifin geçildiğinde, transfer dönemi ya da yeni dalga açıldığında.
+  - **Duyurular:** Admin duyurusu e-postayla da gider.
+  - Şifre sıfırlama ve davet dışındaki e-postaları her kullanıcı profilinden türüne göre kapatabilir. Gmail'in günlük gönderim sınırına takılmamak için hatırlatmalar birleştirilir (aynı saatte tek e-posta).
 
 ## Açık sorular
 
