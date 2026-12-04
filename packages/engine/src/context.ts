@@ -3,6 +3,7 @@ import type {
   MatchEventType,
   MatchStats,
   Score,
+  ShotKind as PublicShotKind,
   Side,
   TeamInstructions,
 } from "@kagz/shared";
@@ -31,6 +32,8 @@ export interface PendingEvent {
   xg: number | null;
   /** Gol zorluk puanı (yalnızca gol olaylarında, kendi kalesine gol hariç). */
   difficulty?: number;
+  /** Vuruş tipi (yalnızca şut olaylarında; GAME_DESIGN › Vuruş tipi). */
+  shotKind?: PublicShotKind;
 }
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
@@ -254,6 +257,7 @@ export function emit(
     at?: number;
     playerSide?: Side;
     difficulty?: number;
+    shotKind?: PublicShotKind;
   } = {},
 ): void {
   const playerSide = extra.playerSide ?? side;
@@ -268,6 +272,7 @@ export function emit(
       ...(extra.xg !== undefined ? { xg: extra.xg } : {}),
       ...(extra.at !== undefined ? { at: extra.at } : {}),
       ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
+      ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
     },
   );
 }
@@ -279,10 +284,11 @@ export function emitIds(
   side: Side | null,
   playerId: string | null,
   targetPlayerId: string | null,
-  extra: { xg?: number; at?: number; difficulty?: number } = {},
+  extra: { xg?: number; at?: number; difficulty?: number; shotKind?: PublicShotKind } = {},
 ): void {
   c.pending.push({
     ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
+    ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
     t: extra.at ?? c.t,
     type,
     side,

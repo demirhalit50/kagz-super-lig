@@ -1,4 +1,5 @@
 import type {
+  AerialShotRates,
   Attributes,
   BrawlConfig,
   ConditionSample,
@@ -119,6 +120,11 @@ export interface EngineConfig {
    * kavga yok; maç bu ayar hiç yokmuş gibi oynanır (rastgele sayı tüketilmez).
    */
   brawl: BrawlConfig | null;
+  /**
+   * Havadan gelen topa (orta, korner) vole ve rövaşata oranları (GAME_DESIGN › Vuruş tipi):
+   * ortalama oyuncu için; tekniği ve çevikliği yüksek oyuncu daha sık dener. Gerisi kafa.
+   */
+  aerialShots: AerialShotRates;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -133,13 +139,14 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   extraTimeSeconds: 0,
   penaltyShootout: false,
   brawl: null,
+  aerialShots: { volley: 0.15, bicycle: 0.01 },
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.17.0";
+export const ENGINE_VERSION = "0.18.0";
 
 export interface MatchResult {
   meta: {

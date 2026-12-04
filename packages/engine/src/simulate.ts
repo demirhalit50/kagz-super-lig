@@ -152,6 +152,7 @@ export function simulateMatch(
     zone: e.zone,
     xg: e.xg,
     ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
+    ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
     snapshot: movement.snapshots[seq]!,
   }));
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).

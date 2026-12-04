@@ -99,6 +99,19 @@ export const BrawlConfigSchema = z
   .refine((b) => b.minCards <= b.maxCards, { message: "minCards > maxCards" });
 export type BrawlConfig = z.infer<typeof BrawlConfigSchema>;
 
+/**
+ * Havadan gelen topa (orta, korner) vuruş oranları (GAME_DESIGN › Vuruş tipi; `settings` ›
+ * `engine.aerialShots`): ortalama oyuncunun vole ve rövaşata deneme olasılığı, gerisi kafa.
+ */
+export const AerialShotRatesSchema = z
+  .object({
+    volley: z.number().min(0).max(1),
+    bicycle: z.number().min(0).max(1),
+  })
+  .strict()
+  .refine((r) => r.volley + r.bicycle <= 1, { message: "volley + bicycle > 1" });
+export type AerialShotRates = z.infer<typeof AerialShotRatesSchema>;
+
 /** Motor ayarları (`settings` › `engine.*`); verilmeyenler motorun varsayılanıdır. */
 export const MatchInputConfigSchema = z
   .object({
@@ -120,6 +133,8 @@ export const MatchInputConfigSchema = z
      * altındaysa yoktur; motor kavga çıkarmaz ve maç bu alan hiç yokmuş gibi oynanır.
      */
     brawl: BrawlConfigSchema,
+    /** Vole ve rövaşata oranları; bu özellikten önce kilitlenen maçta yok (motor varsayılanı). */
+    aerialShots: AerialShotRatesSchema,
   })
   .partial()
   .strict();

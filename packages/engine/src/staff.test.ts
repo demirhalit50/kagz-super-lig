@@ -33,10 +33,19 @@ describe("antrenör etkileri: nötr girdiler", () => {
 });
 
 describe("taktik uyumu", () => {
-  /** Alışmamış takımın maç başına puanı ve kazanma oranı (ev sahibi / deplasman dönüşümlü). */
+  /** Bir tarafın şutlarının xG toplamı. */
+  const xgOf = (r: MatchResult, side: "home" | "away") =>
+    r.events
+      .filter((e) => e.type === "shot" && e.side === side)
+      .reduce((s, e) => s + (e.xg ?? 0), 0);
+  /**
+   * Alışmamış takımın maç başına puanı, kazanma oranı ve xG farkı (ev sahibi / deplasman
+   * dönüşümlü).
+   */
   const measure = (loss: number, n: number) => {
     let points = 0;
     let wins = 0;
+    let xgDiff = 0;
     for (let i = 0; i < n; i++) {
       const [home, away] = pair(i);
       const handicappedHome = i % 2 === 0;
@@ -51,8 +60,12 @@ describe("taktik uyumu", () => {
       const theirs = handicappedHome ? r.score.away : r.score.home;
       if (mine > theirs) wins++;
       points += mine > theirs ? 3 : mine === theirs ? 1 : 0;
+      const [me, them] = handicappedHome
+        ? (["home", "away"] as const)
+        : (["away", "home"] as const);
+      xgDiff += xgOf(r, me) - xgOf(r, them);
     }
-    return { points: points / n, wins: (100 * wins) / n };
+    return { points: points / n, wins: (100 * wins) / n, xgDiff: xgDiff / n };
   };
 
   it("alışma kaybı arttıkça takım daha az kazanır (ölçüm)", () => {
@@ -72,10 +85,13 @@ describe("taktik uyumu", () => {
           .join("; "),
     );
     const worst = rows[2]!;
-    // %6 kayıp hissedilir ama maçı belirlemez.
-    expect(worst.points).toBeLessThan(base.points - 0.05);
+    // %6 kayıp hissedilir ama maçı belirlemez. Puan bu maç sayısında çok gürültülü (beş seed'de
+    // −0,02 ile −0,25), etki xG farkıyla ölçülür: %6 → −0,17 ile −0,26; %2 → −0,07 ile −0,09.
+    expect(worst.xgDiff).toBeLessThan(base.xgDiff - 0.1);
+    expect(rows[0]!.xgDiff).toBeGreaterThan(worst.xgDiff);
+    expect(rows[0]!.xgDiff).toBeLessThan(base.xgDiff);
+    expect(worst.points).toBeLessThan(base.points);
     expect(worst.points).toBeGreaterThan(base.points - 0.5);
-    expect(rows[0]!.points).toBeGreaterThan(worst.points);
   });
 
   it("sınır: kayıp en fazla 0,5 sayılır, eksi değer yok sayılır", () => {

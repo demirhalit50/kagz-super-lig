@@ -136,18 +136,28 @@ describe("senaryo taktikleri", () => {
   });
 
   it("geride kalınca hücuma geçen takım (senaryo) o sırada daha çok şut çeker", () => {
-    /** Ev sahibi gerideyken çektiği şut sayısı. */
-    const shotsWhileBehind = (rs: MatchResult[]) =>
-      rs.reduce((n, r) => {
+    /**
+     * Ev sahibinin gerideyken dakika başına şutu. Toplam şut sayısı geride geçen süreye bağlı
+     * olduğundan gürültülüdür; oran senaryonun etkisini ölçer (dört seed'de +%12 ile +%29).
+     */
+    const shotRateWhileBehind = (rs: MatchResult[]) => {
+      let shots = 0;
+      let seconds = 0;
+      for (const r of rs) {
         const s = { home: 0, away: 0 };
+        let last = 0;
         for (const e of r.events) {
+          const t = e.t;
+          if (s.home < s.away) seconds += t - last;
+          last = t;
           if (e.type === "goal" && e.side) s[e.side]++;
-          if (e.type === "shot" && e.side === "home" && s.home < s.away) n++;
+          if (e.type === "shot" && e.side === "home" && s.home < s.away) shots++;
         }
-        return n;
-      }, 0);
-    const withPlan = shotsWhileBehind(play(withScenario, B, "pressure", 200));
-    const without = shotsWhileBehind(play(A, B, "pressure", 200));
+      }
+      return shots / seconds;
+    };
+    const withPlan = shotRateWhileBehind(play(withScenario, B, "pressure", 200));
+    const without = shotRateWhileBehind(play(A, B, "pressure", 200));
     expect(withPlan).toBeGreaterThan(without * 1.1);
   });
 

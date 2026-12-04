@@ -1,4 +1,10 @@
-import type { Attributes, GoalkeepingAttributes, TeamInstructions } from "@kagz/shared";
+import type {
+  AerialShotRates,
+  Attributes,
+  GoalkeepingAttributes,
+  ShotKind as PublicShotKind,
+  TeamInstructions,
+} from "@kagz/shared";
 import { MODEL, type Action, type RoleBias } from "./model";
 import { inBox, isWide, type Band, type Zone } from "./zones";
 
@@ -12,7 +18,12 @@ import { inBox, isWide, type Band, type Zone } from "./zones";
  */
 
 export type ChanceQuality = 0 | 1 | 2;
-export type ShotKind = "foot" | "header" | "volley" | "freeKick" | "cornerHeader" | "penalty";
+export type ShotKind =
+  "foot" | "header" | "volley" | "bicycle" | "freeKick" | "cornerHeader" | "penalty";
+
+/** Olaya yazılan vuruş tipi (shared `ShotKind`): korner kafası da "kafa"dır. */
+export const publicShotKind = (kind: ShotKind): PublicShotKind =>
+  kind === "cornerHeader" ? "header" : kind;
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
@@ -57,6 +68,10 @@ export const tackleSkill = (a: Attributes): number =>
 
 export const aerialSkill = (a: Attributes): number =>
   (3 * a.technical.heading + a.physical.strength + a.mental.positioning) / 5;
+
+/** Vole ve rövaşata denemesi için teknik ve çeviklik (GAME_DESIGN › Vuruş tipi). */
+export const acrobaticSkill = (a: Attributes): number =>
+  (a.technical.firstTouch + a.technical.dribbling + 2 * a.physical.agility) / 4;
 
 export const crossSkill = (a: Attributes): number =>
   (3 * a.technical.crossing + a.technical.passing) / 4;
@@ -356,6 +371,8 @@ export function baseXg(kind: ShotKind, zone: Zone, quality: ChanceQuality): numb
       return S.headerXg;
     case "volley":
       return S.volleyXg;
+    case "bicycle":
+      return S.bicycleXg;
     case "cornerHeader":
       return S.cornerHeaderXg;
     case "freeKick":
@@ -366,6 +383,24 @@ export function baseXg(kind: ShotKind, zone: Zone, quality: ChanceQuality): numb
       if (zone.band === 4) return S.boxXg[quality]! * (inBox(zone) ? 1 : S.wideBoxFactor);
       return S.outsideXg[zone.band]![isWide(zone.lane) ? 1 : 0] * (1 + S.outsideQuality * quality);
   }
+}
+
+/**
+ * Havadan gelen topa (orta, korner) vuruşun tipi (GAME_DESIGN › Vuruş tipi): oranlar ortalama
+ * oyuncu içindir; tekniği ve çevikliği yüksek oyuncu vole ve rövaşatayı daha sık dener. `u`
+ * [0, 1) aralığında tek bir rastgele sayıdır; gerisi kafa (`header`).
+ */
+export function aerialShotKind(
+  u: number,
+  shooter: Attributes,
+  rates: AerialShotRates,
+  header: "header" | "cornerHeader",
+): ShotKind {
+  const m = scale(dev(acrobaticSkill(shooter)), MODEL.aerialShot.skill);
+  const bicycle = applyOdds(rates.bicycle, m);
+  if (u < bicycle) return "bicycle";
+  if (u < bicycle + applyOdds(rates.volley, m)) return "volley";
+  return header;
 }
 
 export interface ShotInput {
@@ -419,7 +454,8 @@ export interface ShotOutcome {
  */
 export function shotOutcome(i: ShotOutcomeInput): ShotOutcome {
   const S = MODEL.shot;
-  const aerial = i.kind === "header" || i.kind === "cornerHeader" || i.kind === "volley";
+  const aerial =
+    i.kind === "header" || i.kind === "cornerHeader" || i.kind === "volley" || i.kind === "bicycle";
   const blockBase = aerial ? 0.05 : inBox(i.zone) ? S.block.box : S.block.outside;
   const block =
     i.kind === "penalty"

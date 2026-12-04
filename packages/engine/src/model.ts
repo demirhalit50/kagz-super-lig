@@ -135,9 +135,14 @@ export const MODEL = {
     skill: 0.08,
     aerial: 0.06,
     keeperClaim: 0.03,
-    /** Başarılı ortanın kafa yerine ayakla vurulma olasılığı. */
-    volley: 0.25,
   },
+
+  /**
+   * Havadan gelen topa vole ve rövaşata (GAME_DESIGN › Vuruş tipi). Oranlar `EngineConfig.aerialShots`
+   * (`settings` › `engine.aerialShots`); burada yalnızca teknik + çevikliğin etkisi: ortalamadan
+   * her puan farkı oranı bu kadar (oran olarak) değiştirir. TODO(design): öneri.
+   */
+  aerialShot: { skill: 0.1 },
 
   corner: {
     base: 0.28,
@@ -165,7 +170,9 @@ export const MODEL = {
     /** Ceza sahası dışında pozisyon kalitesinin xG'ye etkisi (kalite başına). */
     outsideQuality: 0.5,
     headerXg: 0.07,
-    volleyXg: 0.087,
+    /** Vole kafadan biraz, rövaşata çok daha düşük gol olasılığıyla vurulur (GAME_DESIGN › Vuruş tipi). */
+    volleyXg: 0.06,
+    bicycleXg: 0.025,
     cornerHeaderXg: 0.065,
     freeKickXg: 0.052,
     skill: 0.07,
@@ -736,8 +743,12 @@ export const MODEL = {
     perDribble: 5,
     maxDribbles: 3,
     penalty: 5,
-    kind: { volley: 10, header: 5, cornerHeader: 5, freeKick: 20 } as Partial<
-      Record<"foot" | "header" | "volley" | "freeKick" | "cornerHeader" | "penalty", number>
+    /** Vuruş tipi: rövaşata en zoru (GAME_DESIGN › Vuruş tipi). */
+    kind: { volley: 15, bicycle: 35, header: 5, cornerHeader: 5, freeKick: 20 } as Partial<
+      Record<
+        "foot" | "header" | "volley" | "bicycle" | "freeKick" | "cornerHeader" | "penalty",
+        number
+      >
     >,
   },
 

@@ -49,6 +49,8 @@ import {
   touchLoss,
   type ChanceQuality,
   type ShotKind,
+  aerialShotKind,
+  publicShotKind,
 } from "./modifiers";
 import {
   aggressionCard,
@@ -934,7 +936,7 @@ function cross(c: MatchContext): void {
     c.zone = BOX;
     c.quality = 0;
     keyframe(c);
-    return shoot(c, c.rng.chance(MODEL.cross.volley) ? "volley" : "header");
+    return shoot(c, aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"));
   }
   emit(c, "cross", c.pos, c.holder);
   advance(c, 2);
@@ -1252,7 +1254,13 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
     c.zone = BOX;
     c.quality = 0;
     keyframe(c);
-    return shoot(c, "cornerHeader", cornerHeaderXg(routine, defense, strength(c)));
+    const kind = aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader");
+    // Korner talimatlarının xG çarpanı yalnızca kafaya: vole ve rövaşata tekniğe bağlı.
+    return shoot(
+      c,
+      kind,
+      kind === "cornerHeader" ? cornerHeaderXg(routine, defense, strength(c)) : 1,
+    );
   }
   emit(c, "cross", c.pos, c.holder);
   if (clearance(c) && isCorner) cornerCounter(c);
@@ -1356,7 +1364,7 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
   c.lastShot = { kind, x: sx, y: sy, xg, dribbles: c.possessionDribbles };
   c.stats.shots[c.pos]++;
   c.stats.xg[c.pos] = Math.round((c.stats.xg[c.pos] + xg) * 1000) / 1000;
-  emit(c, "shot", c.pos, shooter, { xg });
+  emit(c, "shot", c.pos, shooter, { xg, shotKind: publicShotKind(kind) });
   advance(c, 1);
 
   const o = shotOutcome({

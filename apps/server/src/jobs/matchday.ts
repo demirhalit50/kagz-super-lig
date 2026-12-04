@@ -179,6 +179,7 @@ async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
     homeAdvantage: await getSetting(db, "engine.homeAdvantage"),
     xgMultiplier: await getSetting(db, "engine.xgMultiplier"),
     tacticStrength: await getSetting(db, "engine.tacticStrength"),
+    aerialShots: await getSetting(db, "engine.aerialShots"),
     // Oyuncu değişikliği gerçek maçlarda açık.
     substitutions: true,
   };
@@ -587,6 +588,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
               zone: e.zone,
               xg: e.xg,
               difficulty: e.difficulty ?? null,
+              shotKind: e.shotKind ?? null,
               snapshot: e.snapshot,
             })),
           );

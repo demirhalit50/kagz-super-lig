@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { ENGINE_VERSION, autoPickTactic, replayVerification } from "@kagz/engine";
+import {
+  DEFAULT_ENGINE_CONFIG,
+  ENGINE_VERSION,
+  autoPickTactic,
+  replayVerification,
+} from "@kagz/engine";
 import {
   MatchVerificationSchema,
   SECRET_PLAYER_FIELDS,
@@ -176,6 +181,13 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     expect(packet.score).toEqual(detail.fixture.score);
     expect(replayVerification(packet)).toMatchObject({ ok: true, sameEngineVersion: true });
     expect(replayVerification({ ...packet, seed: `${packet.seed}x` }).ok).toBe(false);
+
+    // Vuruş tipi (GAME_DESIGN › Vuruş tipi): oranlar girdiyle dondurulur, her şut olayında tip var.
+    expect(packet.input.config.aerialShots).toEqual(DEFAULT_ENGINE_CONFIG.aerialShots);
+    const shots = detail.events.filter((e) => e.type === "shot");
+    expect(shots.length).toBeGreaterThan(0);
+    for (const e of shots) expect(e.shotKind).toBeDefined();
+    expect(detail.events.some((e) => e.type !== "shot" && e.shotKind !== undefined)).toBe(false);
 
     for (const secret of SECRET_PLAYER_FIELDS) expect(res.body).not.toContain(`"${secret}"`);
     expect(

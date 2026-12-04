@@ -393,6 +393,13 @@
       "when": 1796422209366,
       "tag": "0055_scout_shortlist",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796423575165,
+      "tag": "0056_shot_kind",
+      "breakpoints": true
     }
   ]
 }
