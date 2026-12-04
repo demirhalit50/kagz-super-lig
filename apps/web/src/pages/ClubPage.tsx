@@ -36,6 +36,7 @@ import {
   type SquadGroups,
 } from "@/features/squad/squad-groups";
 import { RivalryCard } from "@/features/derby/Derby";
+import { SeasonPositionCard } from "@/features/league/SeasonPositionChart";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
@@ -204,6 +205,7 @@ export function ClubPage() {
           )}
 
           <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
+          <SeasonPositionCard club={club.data.club} />
 
           {grouped ? (
             <GroupedSquad

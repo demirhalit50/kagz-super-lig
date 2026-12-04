@@ -3,9 +3,12 @@ import {
   type Club,
   type OpponentAnalysis,
   type OpponentAnalysisMatch,
+  type PlayerPublic,
   type TacticOptions,
 } from "@kagz/shared";
 import { ChevronDown } from "lucide-react";
+import { RadarChart } from "@/features/player/AttributeRadar";
+import { teamProfile, type RadarPoint } from "@/features/player/attribute-profile";
 import { formatKickoff } from "@/lib/format";
 import { INSTRUCTIONS } from "./InstructionsEditor";
 import { TACTIC_OPTIONS } from "./TacticOptionsEditor";
@@ -64,6 +67,54 @@ export function analysisSummary(a: OpponentAnalysis): {
   return { formation, formationCount, constant };
 }
 
+/** Rakip için sayılan saha oyuncusu: dizilimi bilinmediğinden en yüksek MY'li 10 kişi. */
+export const OPPONENT_FIELD_PLAYERS = 10;
+
+export interface TeamComparison {
+  mine: RadarPoint[];
+  theirs: RadarPoint[];
+}
+
+/**
+ * Takım altıgeni karşılaştırması: senin dizilimindeki saha oyuncuları ile rakibin en güçlü
+ * (MY'ye göre) 10 saha oyuncusu. Rakibin dizilimi maçtan önce gizli olduğundan tahmindir.
+ */
+export function teamComparison(
+  myLineup: readonly Pick<PlayerPublic, "position" | "attributes">[],
+  opponentSquad: readonly Pick<PlayerPublic, "position" | "attributes" | "currentAbility">[],
+): TeamComparison | null {
+  const strongest = opponentSquad
+    .filter((p) => p.position !== "GK")
+    .sort((a, b) => b.currentAbility - a.currentAbility)
+    .slice(0, OPPONENT_FIELD_PLAYERS);
+  const mine = teamProfile(myLineup);
+  const theirs = teamProfile(strongest);
+  return mine && theirs ? { mine, theirs } : null;
+}
+
+function TeamRadar({ teams, opponent }: { teams: TeamComparison; opponent: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-semibold">Takım altıgeni</p>
+      <RadarChart a={teams.mine} b={teams.theirs} label="Takım altıgeni" />
+      <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted">
+        <li className="flex items-center gap-1.5">
+          <span className="size-2 shrink-0 rounded-full bg-home" aria-hidden />
+          Senin dizilimin
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-2 shrink-0 rounded-full bg-away" aria-hidden />
+          {opponent} (en güçlü {OPPONENT_FIELD_PLAYERS})
+        </li>
+      </ul>
+      <p className="text-xs text-muted">
+        Saha oyuncularının ortalaması, kaleciler hariç. Rakibin dizilimi maçtan önce gizli olduğu
+        için MY'si en yüksek {OPPONENT_FIELD_PLAYERS} saha oyuncusu sayılır.
+      </p>
+    </div>
+  );
+}
+
 function resultLetter(m: OpponentAnalysisMatch) {
   if (m.score.for > m.score.against)
     return { text: "G", label: "galibiyet", cls: "bg-success/20 text-success" };
@@ -75,9 +126,12 @@ function resultLetter(m: OpponentAnalysisMatch) {
 export function OpponentAnalysisCard({
   analysis,
   clubs,
+  teams,
 }: {
   analysis: OpponentAnalysis | null;
   clubs: Club[] | undefined;
+  /** Takım altıgeni (rakip kadrosu yüklenince). */
+  teams?: TeamComparison | null;
 }) {
   if (!analysis) return null;
   const name = (id: string) => clubs?.find((c) => c.id === id)?.name ?? "?";
@@ -102,46 +156,51 @@ export function OpponentAnalysisCard({
             aria-hidden
           />
         </summary>
-        {n > 0 && (
+        {(n > 0 || teams) && (
           <div className="flex flex-col gap-3 border-t border-border p-3 text-sm">
+            {teams && <TeamRadar teams={teams} opponent={opponent} />}
             {summary && (
               <p className="rounded-md bg-surface-2 px-3 py-2">
                 Son {n} maçta {summary.formationCount} kez <b>{summary.formation}</b> oynadı.
                 {summary.constant.length > 0 && <> Her maçta: {summary.constant.join(", ")}.</>}
               </p>
             )}
-            <ul className="flex flex-col gap-3">
-              {analysis.matches.map((m) => {
-                const r = resultLetter(m);
-                const notes = matchNotes(m);
-                return (
-                  <li key={m.fixtureId} className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`grid size-6 shrink-0 place-items-center rounded text-xs font-bold ${r.cls}`}
-                        aria-label={r.label}
-                      >
-                        {r.text}
-                      </span>
-                      <span className="font-display font-bold tabular-nums">
-                        {m.score.for}–{m.score.against}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {m.home ? "İç sahada" : "Deplasmanda"} {name(m.againstClubId)} ile
-                      </span>
-                      <span className="shrink-0 font-semibold">{m.formation}</span>
-                    </div>
-                    <p className="text-xs text-muted">
-                      {formatKickoff(m.playedAt)} ·{" "}
-                      {notes.length ? notes.join(" · ") : "Bütün talimatlar dengeli."}
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-xs text-muted">
-              Bu bilgiler maçlardan sonra doğrulama için herkese açılan girdilerden gelir.
-            </p>
+            {n > 0 && (
+              <ul className="flex flex-col gap-3">
+                {analysis.matches.map((m) => {
+                  const r = resultLetter(m);
+                  const notes = matchNotes(m);
+                  return (
+                    <li key={m.fixtureId} className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`grid size-6 shrink-0 place-items-center rounded text-xs font-bold ${r.cls}`}
+                          aria-label={r.label}
+                        >
+                          {r.text}
+                        </span>
+                        <span className="font-display font-bold tabular-nums">
+                          {m.score.for}–{m.score.against}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {m.home ? "İç sahada" : "Deplasmanda"} {name(m.againstClubId)} ile
+                        </span>
+                        <span className="shrink-0 font-semibold">{m.formation}</span>
+                      </div>
+                      <p className="text-xs text-muted">
+                        {formatKickoff(m.playedAt)} ·{" "}
+                        {notes.length ? notes.join(" · ") : "Bütün talimatlar dengeli."}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {n > 0 && (
+              <p className="text-xs text-muted">
+                Bu bilgiler maçlardan sonra doğrulama için herkese açılan girdilerden gelir.
+              </p>
+            )}
           </div>
         )}
       </details>

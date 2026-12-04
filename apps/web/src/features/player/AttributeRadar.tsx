@@ -23,7 +23,10 @@ const polygon = (values: readonly number[]) =>
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(" ");
 
-const describe = (points: RadarPoint[]) => points.map((p) => `${p.label} ${p.value}`).join(", ");
+/** Oyuncu değeri tam sayı; takım ortalaması bir ondalıklı (virgülle). */
+const fmt = (v: number) => v.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+const describe = (points: RadarPoint[]) =>
+  points.map((p) => `${p.label} ${fmt(p.value)}`).join(", ");
 
 /**
  * Özellik altıgeni (oyunlardaki oyuncu kartı gibi): altı grubun 1–20 ortalaması. Saha oyuncusunda
@@ -41,16 +44,45 @@ export function AttributeRadar({
   className?: string;
 }) {
   const axes = radarAxes(player);
-  const a = attributeProfile(player, axes);
-  const b = compare ? attributeProfile(compare, axes) : null;
+  return (
+    <RadarChart
+      a={attributeProfile(player, axes)}
+      b={compare ? attributeProfile(compare, axes) : undefined}
+      className={className}
+    />
+  );
+}
+
+/**
+ * Altıgen çizimi: `a` mavi, `b` (varsa) turuncu kesikli. Takım altıgeni gibi oyuncu dışı
+ * profiller de bunu kullanır (`teamProfile`).
+ */
+export function RadarChart({
+  a,
+  b,
+  label: title = "Özellik altıgeni",
+  className,
+}: {
+  a: RadarPoint[];
+  b?: RadarPoint[];
+  label?: string;
+  className?: string;
+}) {
   const n = a.length;
   const label = b
-    ? `Özellik altıgeni: ${describe(a)}. Karşılaştırılan: ${describe(b)}`
-    : `Özellik altıgeni: ${describe(a)}`;
+    ? `${title}: ${describe(a)}. Karşılaştırılan: ${describe(b)}`
+    : `${title}: ${describe(a)}`;
+  // İki ondalıklı değer yan yana sığsın diye yanlarda boşluk ("12,4 · 11,8").
+  const pad = b && [...a, ...b].some((p) => !Number.isInteger(p.value)) ? 30 : 0;
 
   return (
     <figure className={cn("m-0 mx-auto w-full max-w-xs", className)}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label}>
+      <svg
+        viewBox={`${-pad} 0 ${W + 2 * pad} ${H}`}
+        className="block h-auto w-full"
+        role="img"
+        aria-label={label}
+      >
         {RINGS.map((v) => (
           <polygon
             key={v}
@@ -118,12 +150,12 @@ export function AttributeRadar({
               >
                 {other ? (
                   <>
-                    <tspan fill="var(--color-home)">{p.value}</tspan>
+                    <tspan fill="var(--color-home)">{fmt(p.value)}</tspan>
                     <tspan className="fill-muted text-[11px] font-normal"> · </tspan>
-                    <tspan fill="var(--color-away)">{other.value}</tspan>
+                    <tspan fill="var(--color-away)">{fmt(other.value)}</tspan>
                   </>
                 ) : (
-                  <tspan className={toneFill(p.value)}>{p.value}</tspan>
+                  <tspan className={toneFill(p.value)}>{fmt(p.value)}</tspan>
                 )}
               </text>
             </g>
