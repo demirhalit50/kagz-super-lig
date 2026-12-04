@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Dizilimde seçilen oyuncunun bilgisi (tek dokunuş). İkinci bir oyuncuya dokununca
- * `PlayerComparison` açılır.
+ * `PlayerComparison` açılır. İkisi de dar ve sıkı: masaüstünde sahanın yanında durur.
  */
 export function PlayerInfo({
   player,
@@ -27,24 +27,24 @@ export function PlayerInfo({
   return (
     <section
       aria-label={`${fullName(player)} özellikleri`}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="truncate font-semibold">{fullName(player)}</h3>
+          <h3 className="truncate text-sm font-semibold">{fullName(player)}</h3>
           <p className="text-xs text-muted">
             {POSITION_LABELS[player.position]} · {player.age} yaş · MY{" "}
             <span className="font-semibold text-foreground tabular-nums">
               {player.currentAbility}
             </span>
-            {status && ` · Form ${formLabel(status.form)} · Kondisyon %${status.condition}`}
+            {status && ` · Form ${formLabel(status.form)} · %${status.condition}`}
           </p>
         </div>
         <Button variant="ghost" size="icon" aria-label="Kapat" onClick={onClose}>
           <X />
         </Button>
       </div>
-      <AttributeGroups player={player} />
+      <AttributeGroups player={player} compact />
     </section>
   );
 }
@@ -75,18 +75,22 @@ export function PlayerComparison({
   return (
     <section
       aria-label="Oyuncu karşılaştırması"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
     >
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold">Karşılaştırma</h3>
-        <Button variant="ghost" size="icon" aria-label="Kapat" onClick={onClose}>
-          <X />
-        </Button>
-      </div>
-      <table className="w-full text-sm">
+      <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-border">
-            <th className="w-[40%] py-1.5 text-left font-normal text-muted">Özellik</th>
+            <th className="py-1 text-left align-top font-normal">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Kapat"
+                onClick={onClose}
+                className="-mt-2 -ml-2"
+              >
+                <X />
+              </Button>
+            </th>
             <PlayerHead player={a} />
             <PlayerHead player={b} />
           </tr>
@@ -100,25 +104,18 @@ export function PlayerComparison({
           ))}
         </tbody>
       </table>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={onSwap}>
-          <ArrowLeftRight /> Yer değiştir
-        </Button>
-        <Button variant="outline" onClick={onClose}>
-          Vazgeç
-        </Button>
-      </div>
+      <Button onClick={onSwap} className="w-full">
+        <ArrowLeftRight /> Yer değiştir
+      </Button>
     </section>
   );
 }
 
 function PlayerHead({ player }: { player: PlayerPublic }) {
   return (
-    <th className="py-1.5 text-right font-semibold">
-      <span className="block truncate">{player.lastName}</span>
-      <span className="block text-xs font-normal text-muted">
-        {POSITION_LABELS[player.position]}
-      </span>
+    <th className="max-w-20 py-1 pl-2 text-right font-semibold">
+      <span className="block truncate text-sm">{player.lastName}</span>
+      <span className="block font-normal text-muted">{POSITION_LABELS[player.position]}</span>
     </th>
   );
 }
@@ -139,7 +136,7 @@ function GroupRows({
       <tr>
         <th
           colSpan={3}
-          className="pt-3 pb-1 text-left text-xs font-semibold tracking-wide text-muted uppercase"
+          className="pt-2 pb-0.5 text-left text-[10px] font-semibold tracking-wide text-muted uppercase"
         >
           {title}
         </th>
@@ -175,7 +172,7 @@ function CompareRow({
   const cell = (v: number, side: "a" | "b") => (
     <td
       className={cn(
-        "py-1 text-right tabular-nums",
+        "py-0.5 text-right tabular-nums",
         tone && attributeTone(v),
         better === side ? "font-bold" : "font-normal",
       )}
@@ -183,7 +180,7 @@ function CompareRow({
       {better === side && <span className="sr-only">daha iyi: </span>}
       {v}
       {better === side && (
-        <span aria-hidden className="ml-1 text-success">
+        <span aria-hidden className="ml-0.5 text-[10px] text-success">
           ▲
         </span>
       )}
@@ -191,7 +188,7 @@ function CompareRow({
   );
   return (
     <tr className="border-b border-border/50">
-      <th scope="row" className="py-1 text-left font-normal text-muted">
+      <th scope="row" className="py-0.5 text-left font-normal text-muted">
         {label}
       </th>
       {cell(a, "a")}
