@@ -170,6 +170,11 @@ export function ClubPage() {
                 )}
               </p>
               <StadiumName clubId={club.data.club.id} name={club.data.club.stadiumName} />
+              {club.data.club.sponsor && (
+                <p className="truncate text-xs text-muted">
+                  Sponsor: <span className="font-semibold">{club.data.club.sponsor.brand}</span>
+                </p>
+              )}
             </div>
             <SquadCount count={club.data.players.length} />
           </div>

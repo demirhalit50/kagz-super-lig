@@ -51,6 +51,7 @@ import {
 import { createBotClub, createOwnClub } from "./bots";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
+import { chooseSponsor, resetSponsors, sponsorState } from "./sponsor";
 import {
   auctionState,
   coachAuctionState,
@@ -582,6 +583,7 @@ export function resetMockSession() {
   resetLiveRooms();
   resetCrests();
   resetMascots();
+  resetSponsors();
   resetReleasedClubs();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -1013,6 +1015,22 @@ export const handlers = [
       return error(403, "forbidden", "Finans ayrıntısını yalnızca kulübün sahibi görür");
     }
     return financeDetail(params.clubId!, financeOf(params.clubId!).blocked);
+  }),
+  handle(contract.getClubSponsor, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Sponsor tekliflerini yalnızca kulübün sahibi görür");
+    }
+    return sponsorState(params.clubId!);
+  }),
+  handle(contract.chooseSponsor, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Sponsoru yalnızca kulübün sahibi seçer");
+    }
+    const parsed = contract.chooseSponsor.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz teklif");
+    const r = chooseSponsor(params.clubId!, parsed.data.kind);
+    if (!r.ok) return error(409, r.code, r.message);
+    return r.state;
   }),
   handle(contract.getAuction, () => {
     const user = session.user();

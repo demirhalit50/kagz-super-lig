@@ -19,6 +19,7 @@ export * from "./admin";
 export * from "./training";
 export * from "./auction";
 export * from "./finance";
+export * from "./sponsor";
 export * from "./coach";
 export * from "./scout";
 export * from "./youth";

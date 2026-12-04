@@ -12,7 +12,14 @@ import { PositionSchema } from "./player";
  * kimin ne kadarla önde olduğunu ele verirdi.
  */
 
-export const INCOME_KINDS = ["leagueShare", "tickets", "performance", "transferSale"] as const;
+/** `sponsor`: sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). */
+export const INCOME_KINDS = [
+  "leagueShare",
+  "tickets",
+  "performance",
+  "sponsor",
+  "transferSale",
+] as const;
 export const EXPENSE_KINDS = [
   "playerWages",
   "coachWages",
@@ -29,6 +36,7 @@ export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
   leagueShare: "Lig ortak geliri",
   tickets: "Bilet geliri",
   performance: "Performans primi",
+  sponsor: "Sponsor geliri",
   transferSale: "Oyuncu satışı",
   playerWages: "Oyuncu maaşları",
   coachWages: "Hoca maaşları",

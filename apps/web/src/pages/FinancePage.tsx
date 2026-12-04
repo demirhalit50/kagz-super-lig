@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BudgetChart } from "@/features/finance/BudgetChart";
 import { budgetSeries } from "@/features/finance/budget-series";
+import { SponsorCard } from "@/features/finance/SponsorCard";
 import { WageMeter } from "@/features/finance/WageMeter";
 import { Fact } from "@/features/squad/PlayerSheet";
 import { useClubFinance, useClubs, useFinances, useMe } from "@/hooks/queries";
@@ -77,6 +78,7 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
         </p>
       )}
       <WageMeter total={d.summary.wageTotal} cap={d.summary.wageCap} />
+      <SponsorCard clubId={d.summary.clubId} />
 
       {budgetPoints.length > 1 && (
         <Card>

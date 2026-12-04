@@ -25,6 +25,7 @@ import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, Placeholder } from "./common";
+import { MatchSponsors } from "@/features/finance/MatchSponsors";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
@@ -75,6 +76,7 @@ export function MatchPage() {
             <CupMatchNotice fixtureId={match.data.fixture.id} />
           )}
           {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
+          <MatchSponsors home={home} away={away} />
           {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
           {match.isLoading ? (
             <LoadingList rows={3} />

@@ -17,6 +17,7 @@ import type {
   TrainingFocus,
   Division,
   LiveSpeed,
+  SponsorOfferKind,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -627,6 +628,29 @@ export const useClubFinance = (clubId: string | undefined) =>
     queryFn: () => api.getClubFinance({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Kulübün bu sezonki sponsor teklifleri ve seçimi (yalnızca sahibi). */
+export const useClubSponsor = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["sponsor", clubId],
+    queryFn: () => api.getClubSponsor({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Sponsor seç: peşin tutar bütçeye girer; finans, kulüp ve kulüp listesi yenilenir. */
+export function useChooseSponsor(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: SponsorOfferKind) =>
+      api.chooseSponsor({ params: { clubId }, body: { kind } }),
+    onSuccess: (state) => {
+      qc.setQueryData(["sponsor", clubId], state);
+      for (const queryKey of [["finance"], ["finances"], ["club"], ["clubs"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
 
 /** Tüm kulüplerin hocaları (herkese açık bilgi). */
 export const useCoaches = () =>
