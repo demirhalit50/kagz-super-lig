@@ -25,3 +25,6 @@ id_*
 # Playwright çıktıları
 test-results/
 playwright-report/
+
+# Mixamo hareketleri: ücretsiz ama ham hâlleri dağıtılamaz (docs/3D_ASSETS.md)
+apps/web/public/3d/private/

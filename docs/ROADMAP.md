@@ -420,12 +420,12 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S][B][F] Gelişim okları: özelliklerin son değişimi oyuncu sayfasında yeşil / kırmızı ok
   - [x] [S][B][F] 2D maçta top yüksekliği: havadaki top büyür, gölgesi yerde kalır
 - [x] [S][B][F] Kavga (kullanıcı isteği, 2026-12-04; GAME_DESIGN › Derbiler › Kavga): gergin eşleşmede kartla biten faulden sonra kavga (olasılık gerginlikle, en çok %15), 2–4 kart, gerginliğe +5; maç raporunda kavga kartı ve 3D itiş kakış tekrarı (web dahil Hamıbıra yazdı, bkz. Notlar)
-- [ ] [F] 3D kavga, kafa vuruşu, kaleci ve tribün (Halit kararı, 2026-12-04; seçenekler ve kararlar [`docs/3D_ASSETS.md`](3D_ASSETS.md) › Kavga, kafa vuruşu, kaleci ve tribün)
+- [x] [F] 3D kavga, kafa vuruşu, kaleci ve tribün (Halit kararı, 2026-12-04; seçenekler ve kararlar [`docs/3D_ASSETS.md`](3D_ASSETS.md) › Kavga, kafa vuruşu, kaleci ve tribün)
   - [x] [F] Kavga: Quaternius ücretsiz hareketleri (UAL2 `Melee_Hook`, UAL1 `Death01` yere yığılma, UAL2 `LayToIdle` kalkma); doğrudan kırmızı gören başlatan tek yumruk atar, yiyen yere yığılıp kalkar, ötekiler iter
-  - [ ] [F] Kafa vuruşu ve kaleci (uçuş, topu tutma): Mixamo, dosyalar `apps/web/public/3d/private/` (repoya girmez); dosya yoksa bugünkü yedek hareket
-  - [ ] [F] Tribün kodla (takım renkli basamaklar) + Quaternius Background Posed Humans seyirci (CC0, `InstancedMesh`, rastgelesiz renk), golde seyirciye küçük zıplama
+  - [x] [F] Kafa vuruşu ve kaleci (uçuş, topu tutma): Mixamo, dosyalar `apps/web/public/3d/private/` (repoya girmez); dosya yoksa bugünkü yedek hareket
+  - [x] [F] Tribün kodla (takım renkli basamaklar) + Quaternius Background Posed Humans seyirci (CC0, `InstancedMesh`, rastgelesiz renk), golde seyirciye küçük zıplama
     - [x] [F] Kodla tribün, rastgelesiz seyirci yerleşimi ve renkleri, golde zıplama; seyirci şimdilik basit figür (`goal3d/stands.ts`)
-    - [ ] [F] Seyirci modeli: Background Posed Humans pozları (paket indirilince; `GoalAssets.crowd`)
+    - [x] [F] Seyirci modeli: Background Posed Humans pozları (`crowd.glb`, 8 poz, tişört takım renginde)
 
 ---
 

@@ -158,9 +158,21 @@ export const toWorld = (x: number, y: number): [number, number] => [
   (y - PITCH_WIDTH / 2) / 10,
 ];
 
-/** Oyuncu hareketleri (Halit kararı, 2026-12-03: kafa ve kaleci için şimdilik yedek hareketler). */
+/**
+ * Oyuncu hareketleri. Kafa vuruşu ile kalecinin uçuşu ve tutuşu Mixamo'dan (dosya yoksa yedek
+ * hareketler; Halit kararı, 2026-12-04).
+ */
 export type ActionKind =
-  "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate" | "shove" | "punch" | "knockdown";
+  | "kick"
+  | "header"
+  | "dive"
+  | "tackle"
+  | "fall"
+  | "celebrate"
+  | "shove"
+  | "punch"
+  | "knockdown"
+  | "catch";
 
 /**
  * Kavgada yumruk yiyenin yere yığılması (sn): yığılma (`Death01`), yerde yatma, kalkma
@@ -189,13 +201,16 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   shove: 0,
   punch: 0,
   knockdown: 0,
+  catch: 0.35,
 };
+/** Bu xG'nin altındaki şutu kaleci uçmadan tutar (görsel seçim; GAME_DESIGN'da yok). */
+export const CATCH_MAX_XG = 0.1;
 const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
 const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);
 
 /**
  * Tekrar penceresindeki olaylardan oyuncu hareketleri: pas, orta ve şutta vuruş; havadan gelen
- * topa şutta kafa; kurtarışta ve golde kalecinin uçuşu; müdahalede kayma, faulde düşme; golü
+ * topa şutta kafa; kurtarışta kalecinin uçuşu (kolay şutta tutuşu), golde uçuşu; müdahalede kayma, faulde düşme; golü
  * atanın sevinci. Olaylardan çıkarılır, rastgelelik yoktur.
  */
 export function clipActions(
@@ -225,8 +240,11 @@ export function clipActions(
     else if (KICKS.has(e.type)) add(e.t, e.side, me, "kick");
     else if (SET_PIECES.has(e.type) && next) {
       add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kick");
-    } else if (e.type === "save") add(e.t, e.side, me, "dive");
-    else if (e.type === "tackle") add(e.t, e.side, me, "tackle");
+    } else if (e.type === "save") {
+      // Kolay şutu kaleci tutar, zoru uçarak çıkarır (önceki şutun xG'sine göre).
+      const easy = prev?.type === "shot" && prev.xg !== null && prev.xg < CATCH_MAX_XG;
+      add(e.t, e.side, me, easy ? "catch" : "dive");
+    } else if (e.type === "tackle") add(e.t, e.side, me, "tackle");
     else if (e.type === "foul") {
       add(e.t, e.side, me, "tackle");
       add(e.t, other, slotOf(e.targetPlayerId, other), "fall");

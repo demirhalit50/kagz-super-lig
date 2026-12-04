@@ -27,12 +27,32 @@ export async function loadGoalAssets(): Promise<GoalAssets> {
     gltf.loadAsync(`${BASE}crowd.glb`),
   ]);
   const ok = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
+  const model = ok(player);
+  if (model) model.animations.push(...(await loadPrivateClips()));
   return {
-    player: ok(player),
+    player: model,
     stadium: ok(stadium),
     grass: ok(grass),
     crowd: crowdPoses(ok(crowd)),
   };
+}
+
+/**
+ * Mixamo hareketleri (kafa vuruşu, kalecinin uçuşu ve tutuşu): `public/3d/private/mixamo.json`.
+ * Repoda değil (Mixamo dosyaları dağıtılamaz): `scripts/build-3d-mixamo.mjs` üretir, sunucuya elle
+ * konur. Yoksa boş: oyuncular yedek hareketleri oynar.
+ */
+async function loadPrivateClips(): Promise<THREE.AnimationClip[]> {
+  try {
+    const res = await fetch(`${BASE}private/mixamo.json`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { clips?: unknown[] };
+    return (data.clips ?? []).map((c) =>
+      THREE.AnimationClip.parse(c as Parameters<typeof THREE.AnimationClip.parse>[0]),
+    );
+  } catch {
+    return [];
+  }
 }
 
 /**
