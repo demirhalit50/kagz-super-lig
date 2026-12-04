@@ -17,9 +17,10 @@ import {
   brawlActions,
   brawlCaptions,
   brawlClip,
+  starterSentOffDirectly,
 } from "./brawl";
-import { clipMatchTime, clipRealDuration } from "./clip";
-import { shovePose } from "./players";
+import { clipMatchTime, clipRealDuration, KNOCKDOWN, KNOCKDOWN_SECONDS } from "./clip";
+import { shovePose, shotWeights } from "./players";
 
 const frame: PositionFrame = {
   t: 0,
@@ -119,6 +120,74 @@ describe("3D kavga tekrarı", () => {
     ).toBe(false);
     // Sıralı.
     expect(acts.map((a) => a.t)).toEqual([...acts.map((a) => a.t)].sort((x, y) => x - y));
+  });
+
+  it("başlatan sarı ya da ikinci sarı gördüyse yumruk yok", () => {
+    const c = brawlClip(events, 100)!;
+    expect(starterSentOffDirectly(c)).toBe(false);
+    const acts = brawlActions(events, lineups, c);
+    expect(acts.some((a) => a.kind === "punch" || a.kind === "knockdown")).toBe(false);
+    // İkinci sarı: motor önce sarıyı, sonra kırmızıyı yazar.
+    const second = [...events];
+    second.splice(6, 0, ev(125, "redCard", { side: "away", playerId: "a7" }));
+    expect(starterSentOffDirectly(brawlClip(second, 100)!)).toBe(false);
+  });
+
+  it("başlatan doğrudan kırmızı gördüyse ortada tek yumruk; yiyen yere yığılır, yatıp kalkar", () => {
+    const direct = events.map((e) =>
+      e.t === 125 && e.type === "yellowCard" && e.playerId === "a7"
+        ? { ...e, type: "redCard" as const }
+        : e,
+    );
+    const c = brawlClip(direct, 100)!;
+    expect(starterSentOffDirectly(c)).toBe(true);
+    const acts = brawlActions(direct, lineups, c);
+    expect(acts).toEqual(brawlActions(direct, lineups, c));
+    const hit = 100 + 25 * 0.45;
+    const punches = acts.filter((a) => a.kind === "punch");
+    expect(punches).toHaveLength(1);
+    expect(punches[0]!.side).toBe("away");
+    expect(punches[0]!.slot).toBe(7);
+    expect(punches[0]!.t).toBeCloseTo(hit - 0.3);
+    // Yumruğu yiyen (h5) düşmek yerine yere yığılır; o arada itmez.
+    expect(acts).toContainEqual({ t: hit, side: "home", slot: 5, kind: "knockdown" });
+    expect(acts).not.toContainEqual(
+      expect.objectContaining({ side: "home", slot: 5, kind: "fall", t: hit }),
+    );
+    expect(
+      acts.some(
+        (a) =>
+          a.kind === "shove" &&
+          a.side === "home" &&
+          a.slot === 5 &&
+          a.t > hit - 0.8 &&
+          a.t < hit + KNOCKDOWN_SECONDS,
+      ),
+    ).toBe(false);
+    // Başlatan yumruk anında itmez; üçüncü kişi yine sonlara doğru düşer.
+    expect(
+      acts.some(
+        (a) => a.kind === "shove" && a.side === "away" && a.slot === 7 && Math.abs(a.t - hit) < 0.8,
+      ),
+    ).toBe(false);
+    expect(acts).toContainEqual({ t: 100 + 25 * 0.7, side: "away", slot: 3, kind: "fall" });
+  });
+
+  it("yere yığılma: önce yığılma, yerde yatış, sonra kalkışa geçiş; başta ve sonda koşuya karışır", () => {
+    expect(shotWeights("knockdown", 0)).toEqual([]);
+    expect(shotWeights("knockdown", 1)).toEqual([{ clip: "knockdown", weight: 1, time: 1 }]);
+    // Yerde yatarken yığılma animasyonu son karesinde kalır.
+    expect(shotWeights("knockdown", KNOCKDOWN.fall + 0.5)).toEqual([
+      { clip: "knockdown", weight: 1, time: KNOCKDOWN.fall + 0.5 },
+    ]);
+    const getUp = KNOCKDOWN.fall + KNOCKDOWN.lie;
+    const mid = shotWeights("knockdown", getUp + 0.125);
+    expect(mid.map((w) => w.clip)).toEqual(["knockdown", "getup"]);
+    expect(mid[1]!.time).toBeCloseTo(0.125);
+    expect(mid[0]!.weight + mid[1]!.weight).toBeCloseTo(1);
+    expect(shotWeights("knockdown", getUp + 1)).toEqual([{ clip: "getup", weight: 1, time: 1 }]);
+    expect(shotWeights("punch", 0.3)).toEqual([{ clip: "punch", weight: 1, time: 0.3 }]);
+    expect(shotWeights("shove", 0.3)).toEqual([]);
   });
 
   it("ekranda kavganın tarafları ve kartlar yazar", () => {

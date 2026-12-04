@@ -3,11 +3,13 @@ import * as THREE from "three";
 import type { GoalAssets } from "./assets";
 import { toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
+import { buildStands, cheerAmount } from "./stands";
 
 /**
  * 3D gol sahnesi (Three.js). Yalnızca 3D tekrar açılınca yüklenir. Stadyum panorama (HDRI'nin
  * ton eşlenmiş hâli), çim dokulu saha, forma renginde iskeletli oyuncular (model yüklenemezse
- * kapsül); golü atan oyuncunun altında sarı halka. Kamera hazır açılardan biriyle topu izler.
+ * kapsül); golü atan oyuncunun altında sarı halka. Kodla çizilen tribün ve seyirci (`stands.ts`),
+ * golde seyirci zıplar. Kamera hazır açılardan biriyle topu izler.
  */
 
 export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "close"] as const;
@@ -23,6 +25,8 @@ export interface SceneOptions {
   actions: ClipAction[];
   /** Yuva sırasında sırt numaraları (tekrarın başındaki kadro); yoksa numara çizilmez. */
   numbers?: Record<Side, (number | undefined)[]>;
+  /** Seyircinin zıpladığı an (golün maç saati); kavga tekrarında yok. */
+  cheerT?: number | null;
 }
 
 export interface RenderState {
@@ -190,6 +194,8 @@ export function createGoalScene(
   lines.receiveShadow = true;
   scene.add(lines);
   scene.add(goalMesh(-PITCH_L / 2), goalMesh(PITCH_L / 2));
+  const stands = buildStands(opts.home, opts.away, assets.crowd ?? []);
+  scene.add(stands.group);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -263,6 +269,7 @@ export function createGoalScene(
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
       const jump = snap || lastT === null || dt < 0;
       lastT = t;
+      stands.update(t, cheerAmount(t, opts.cheerT ?? null));
       const [bx, bz] = toWorld(frame.ball[0], frame.ball[1]);
       ball.position.set(bx, BALL_R + ballHeight, bz);
       for (const side of ["home", "away"] as const) {

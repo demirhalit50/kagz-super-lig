@@ -1,0 +1,257 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Kit } from "./players";
+
+/**
+ * 3D tekrarın tribünü ve seyircisi (Halit kararı, 2026-12-04; docs/3D_ASSETS.md › Tribün ve
+ * seyirci). Tribün kodla çizilir (basamaklar, koltuklar takım renginde; dosya yok). Seyirci tek
+ * ya da birkaç modelin çok kopyası (`InstancedMesh`); model yoksa basit bir figür. Renkler ve
+ * doluluk yerden türetilir (rastgelesiz): aynı maç hep aynı görünür. Golde seyirci zıplar.
+ *
+ * Eksenler sahneyle aynı (metre, saha ortası sıfır): x uzunluk, z en, y yukarı. Ev sahibi -x
+ * kalesini korur: ev sahibi taraftarı -x kale arkasında, deplasmanınki +x kale arkasında.
+ */
+
+const PITCH_L = 105;
+const PITCH_W = 68;
+/** Yan tribünün taç çizgisine, kale arkası tribününün kale çizgisine uzaklığı (m). */
+export const SIDE_GAP = 10;
+/** Kale arkası kamerası kale çizgisinin 22 m gerisinde: tribün ondan da geride başlar. */
+export const END_GAP = 26;
+export const STAND_ROWS = 10;
+const ROW_DEPTH = 0.85;
+const ROW_RISE = 0.45;
+/** Koltuk aralığı (m) ve dolu koltuk oranı (telefonda da akıcı kalsın diye seyrek). */
+const SEAT_SPACING = 0.8;
+const OCCUPANCY = 0.6;
+
+export type StandSide = "north" | "south" | "west" | "east";
+
+export interface StandRow {
+  side: StandSide;
+  row: number;
+  /** Basamağın ortası ve boyu (m). */
+  center: [number, number, number];
+  size: [number, number, number];
+}
+
+export interface Seat {
+  x: number;
+  y: number;
+  z: number;
+  /** Sahaya bakış (radyan, y ekseni çevresinde). */
+  yaw: number;
+  /** Kimin taraftarı (forma rengi buradan). */
+  fan: "home" | "away";
+  /** Zıplama evresi (0–2π). */
+  phase: number;
+}
+
+/** Yerden türetilen 0–1 arası sayı (rastgelesiz; aynı yer hep aynı sonucu verir). */
+function hash(a: number, b: number, c: number): number {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+const SIDES: StandSide[] = ["north", "south", "west", "east"];
+
+/** Tribünün bir kenarı: başlangıç uzaklığı, uzunluk, dışarı yönü ve sahaya bakış. */
+function sideFrame(side: StandSide) {
+  const halfL = PITCH_L / 2;
+  const halfW = PITCH_W / 2;
+  if (side === "north" || side === "south") {
+    const s = side === "north" ? -1 : 1;
+    return {
+      length: PITCH_L + 2 * SIDE_GAP,
+      inner: halfW + SIDE_GAP,
+      at: (along: number, out: number) => [along, s * out] as const,
+      yaw: s > 0 ? Math.PI : 0,
+      horizontal: true,
+    };
+  }
+  const s = side === "west" ? -1 : 1;
+  return {
+    length: PITCH_W + 2 * SIDE_GAP,
+    inner: halfL + END_GAP,
+    at: (along: number, out: number) => [s * out, along] as const,
+    yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2,
+    horizontal: false,
+  };
+}
+
+/** Basamaklar: her kenarda `STAND_ROWS` sıra, dışa doğru yükselir. */
+export function standRows(): StandRow[] {
+  const rows: StandRow[] = [];
+  for (const side of SIDES) {
+    const f = sideFrame(side);
+    for (let r = 0; r < STAND_ROWS; r++) {
+      const out = f.inner + (r + 0.5) * ROW_DEPTH;
+      const h = (r + 1) * ROW_RISE;
+      const [x, z] = f.at(0, out);
+      rows.push({
+        side,
+        row: r,
+        center: [x, h / 2, z],
+        size: f.horizontal ? [f.length, h, ROW_DEPTH] : [ROW_DEPTH, h, f.length],
+      });
+    }
+  }
+  return rows;
+}
+
+/** Kimin taraftarı: kale arkaları kendi takımının, yanlar çoğunlukla ev sahibinin. */
+function fanOf(side: StandSide, along: number, row: number): "home" | "away" {
+  if (side === "west") return "home";
+  if (side === "east") return "away";
+  return hash(Math.round(along * 10), row, side === "north" ? 1 : 2) < 0.7 ? "home" : "away";
+}
+
+/** Dolu koltuklar (rastgelesiz). */
+export function crowdSeats(): Seat[] {
+  const seats: Seat[] = [];
+  SIDES.forEach((side, si) => {
+    const f = sideFrame(side);
+    const n = Math.floor(f.length / SEAT_SPACING);
+    for (let r = 0; r < STAND_ROWS; r++) {
+      const out = f.inner + (r + 0.5) * ROW_DEPTH;
+      for (let i = 0; i < n; i++) {
+        if (hash(i, r, si + 7) >= OCCUPANCY) continue;
+        const along = -f.length / 2 + (i + 0.5) * SEAT_SPACING;
+        const [x, z] = f.at(along, out);
+        seats.push({
+          x,
+          y: (r + 1) * ROW_RISE,
+          z,
+          yaw: f.yaw + (hash(i, r, si + 31) - 0.5) * 0.6,
+          fan: fanOf(side, along, r),
+          phase: hash(i, r, si + 53) * Math.PI * 2,
+        });
+      }
+    }
+  });
+  return seats;
+}
+
+/** Golden sonra seyircinin zıplama gücü (0–1): hemen başlar, 6 sn'de söner. */
+export function cheerAmount(t: number, cheerT: number | null): number {
+  if (cheerT === null) return 0;
+  const d = t - cheerT;
+  if (d < 0 || d > 6) return 0;
+  return Math.min(1, d / 0.3) * (1 - d / 6);
+}
+
+/**
+ * Model yoksa seyirci: gövde ve baş (ayaklar y = 0'da, yüz +z). Köşe rengi modelinkiyle aynı
+ * düzende: rgb taban renk, alfa 1 olan köşe takım rengine boyanır (burada hepsi).
+ */
+export function fallbackPerson(): THREE.BufferGeometry {
+  const body = new THREE.CylinderGeometry(0.2, 0.24, 1.1, 6);
+  body.translate(0, 0.55, 0);
+  const head = new THREE.SphereGeometry(0.15, 6, 5);
+  head.translate(0, 1.32, 0);
+  const g = mergeGeometries([body, head])!;
+  const n = g.getAttribute("position").count;
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(n * 4).fill(1), 4));
+  return g;
+}
+
+export interface Stands {
+  group: THREE.Group;
+  /** Maç saati ile seyirci zıplaması. */
+  update(t: number, cheer: number): void;
+}
+
+/**
+ * Tribünü ve seyirciyi sahneye kurar. `people`: seyirci modelinin pozları (`crowd.glb`; ayaklar
+ * y = 0, yüz +z, köşe rengi vec4: rgb ten / pantolon / ayakkabı, alfa 1 tişört); boşsa yedek
+ * figür. Koltuklar pozlara sırayla dağıtılır. Tişört taraftarın takım renginde.
+ */
+export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[] = []): Stands {
+  const group = new THREE.Group();
+  group.name = "stands";
+
+  // Basamaklar: beton, her sıranın önünde takım renginde koltuk şeridi.
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.95 });
+  const seatMat = {
+    home: new THREE.MeshStandardMaterial({ color: new THREE.Color(home.primary), roughness: 0.8 }),
+    away: new THREE.MeshStandardMaterial({ color: new THREE.Color(away.primary), roughness: 0.8 }),
+  };
+  for (const r of standRows()) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(...r.size), concrete);
+    step.position.set(...r.center);
+    step.receiveShadow = true;
+    group.add(step);
+    const side = r.side === "east" ? "away" : "home";
+    const horizontal = r.side === "north" || r.side === "south";
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(horizontal ? r.size[0] : 0.35, 0.12, horizontal ? 0.35 : r.size[2]),
+      seatMat[side],
+    );
+    strip.position.set(r.center[0], r.size[1] + 0.06, r.center[2]);
+    group.add(strip);
+  }
+
+  // Seyirci: pozlara göre birkaç InstancedMesh; renk forma renginden, zıplama gölgelendiricide.
+  const seats = crowdSeats();
+  const poses = people.length ? people : [fallbackPerson()];
+  const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader =
+      "uniform float uCheer;\nuniform float uTime;\nattribute float aPhase;\n" +
+      s.vertexShader
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\ntransformed.y += uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));",
+        )
+        // Tişört (alfa 1) takım renginde, gerisi kendi renginde; alfa saydamlık değil.
+        .replace(
+          "#include <color_vertex>",
+          "#include <color_vertex>\n#if defined( USE_COLOR_ALPHA ) && defined( USE_INSTANCING_COLOR )\n" +
+            "vColor = vec4( mix( color.rgb, instanceColor.rgb, color.a ), 1.0 );\n#endif",
+        );
+  };
+  material.customProgramCacheKey = () => "crowd";
+  const colors = {
+    home: [new THREE.Color(home.primary), new THREE.Color(home.secondary)],
+    away: [new THREE.Color(away.primary), new THREE.Color(away.secondary)],
+  };
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  poses.forEach((geometry, p) => {
+    const mine = seats.filter((_, i) => i % poses.length === p);
+    if (!mine.length) return;
+    const g = geometry.clone();
+    g.setAttribute(
+      "aPhase",
+      new THREE.InstancedBufferAttribute(new Float32Array(mine.map((s) => s.phase)), 1),
+    );
+    const mesh = new THREE.InstancedMesh(g, material, mine.length);
+    mine.forEach((s, i) => {
+      q.setFromAxisAngle(up, s.yaw);
+      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, one);
+      mesh.setMatrixAt(i, m);
+      // Taraftarların çoğu ana renkte, bir kısmı ikinci renkte.
+      const pair = colors[s.fan];
+      mesh.setColorAt(i, s.phase < Math.PI * 1.4 ? pair[0]! : pair[1]!);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    // Örnekler geniş alana yayılır: tek kutuyla kırpılmasın.
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  });
+
+  return {
+    group,
+    update(t, cheer) {
+      uniforms.uTime.value = t;
+      uniforms.uCheer.value = cheer;
+    },
+  };
+}

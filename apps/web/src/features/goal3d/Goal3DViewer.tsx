@@ -77,6 +77,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       clip={clip}
       goalX={clip.goalX}
       highlight={scorer}
+      cheerT={clip.goal.t}
       actions={actions}
       cameras={GOAL_CAMERAS}
       label="3D gol tekrarı"
@@ -139,6 +140,8 @@ interface Replay3DViewerProps extends ReplayData {
   /** Altında sarı halka olan oyuncu (golü atan, kavgayı başlatan). */
   highlight: { side: Side; slot: number } | null;
   actions: ClipAction[];
+  /** Seyircinin zıpladığı an (gol); kavgada yok. */
+  cheerT?: number | null;
   cameras: { mode: CameraMode; label: string }[];
   /** Maç saati gelince beliren yazılar (kavgada kartlar). */
   captions?: ReplayCaption[];
@@ -151,7 +154,7 @@ interface Replay3DViewerProps extends ReplayData {
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
-  const { cameras, captions = [], label, fallback, lineups } = props;
+  const { cameras, captions = [], label, fallback, lineups, cheerT = null } = props;
   // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
   const numbers = useMemo(() => {
     const count = events.findIndex((e) => e.t > clip.start);
@@ -219,7 +222,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions, numbers },
+          { home, away, goalX, scorer: highlight, actions, numbers, cheerT },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -248,6 +251,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     actions,
     numbers,
     captions,
+    cheerT,
   ]);
 
   if (!supported || failed) {
