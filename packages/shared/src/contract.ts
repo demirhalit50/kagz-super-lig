@@ -6,6 +6,8 @@ import {
   CancelSeasonBodySchema,
   CancelSeasonResponseSchema,
   RestartSeasonBodySchema,
+  ResetLeagueBodySchema,
+  ResetLeagueResponseSchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
   AdminReleaseClubBodySchema,
@@ -1277,6 +1279,14 @@ export const contract = {
     path: "/admin/seasons/current/restart",
     body: RestartSeasonBodySchema,
     response: StartSeasonResponseSchema,
+    access: "admin",
+  }),
+  /** Ligi sıfırla (bkz. `ResetLeagueBodySchema`). 409 `match_live`. */
+  adminResetLeague: endpoint({
+    method: "POST",
+    path: "/admin/league/reset",
+    body: ResetLeagueBodySchema,
+    response: ResetLeagueResponseSchema,
     access: "admin",
   }),
   /**

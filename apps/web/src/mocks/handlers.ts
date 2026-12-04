@@ -1741,6 +1741,22 @@ export const handlers = [
     });
     return { season, cancelledCount: open.length };
   }),
+  handle(contract.adminResetLeague, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminResetLeague.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe ya da onay geçersiz");
+    if (fixtures.some((f) => f.status === "live")) {
+      return error(409, "match_live", "Canlı maç bitmeden lig sıfırlanamaz");
+    }
+    // Mock veriyi silmez (geliştirme ekranları boş kalmasın); yalnızca sonucu ve kaydı üretir.
+    const deletedBots = clubs.filter((c) => c.isBot).length;
+    const result = { clubs: clubs.length - deletedBots, deletedBots };
+    writeAudit(session.user(), "league.reset", null, null, {
+      ...result,
+      reason: parsed.data.reason,
+    });
+    return result;
+  }),
   handle(contract.adminRestartSeason, ({ body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const parsed = contract.adminRestartSeason.body.safeParse(body);
