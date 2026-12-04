@@ -2,7 +2,16 @@ import { Rng } from "@kagz/engine";
 import { COACH_ATTRIBUTES, CoachAttributesSchema, coachProfile } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { SETTINGS } from "../settings/defaults";
-import { coachAverage, coachBasePrice, coachLevel, coachSalary, generateCoach } from "./coaches";
+import {
+  coachAverage,
+  coachBaseAverage,
+  coachBasePrice,
+  coachLevel,
+  coachSalary,
+  generateCoach,
+  generateCoachAtLevel,
+  shortlistLevel,
+} from "./coaches";
 
 const RULES = SETTINGS["coach.generator"].default;
 const SALARY = SETTINGS["coach.salary"].default;
@@ -73,6 +82,44 @@ describe("antrenör üretimi", () => {
 
   it("aynı tohum aynı antrenörü üretir", () => {
     expect(generateCoach(new Rng("t"), RULES)).toEqual(generateCoach(new Rng("t"), RULES));
+  });
+});
+
+describe("aday listesi seviyesi (doğrudan anlaşma)", () => {
+  const SHORTLIST = SETTINGS["coach.shortlist"].default;
+
+  it("ilk 11 gücü lig ortalamasından her 3 MY farkta bir seviye; en fazla ±3, kayma üstüne", () => {
+    expect(shortlistLevel(60, 60, SHORTLIST, 0)).toBe(0);
+    expect(shortlistLevel(66, 60, SHORTLIST, 0)).toBe(2);
+    expect(shortlistLevel(55.5, 60, SHORTLIST, 0)).toBe(-1.5);
+    expect(shortlistLevel(90, 60, SHORTLIST, 0)).toBe(3);
+    expect(shortlistLevel(30, 60, SHORTLIST, 0)).toBe(-3);
+    expect(shortlistLevel(90, 60, SHORTLIST, 2)).toBe(5);
+    // Gücü ölçülemeyen kulüp (11'den az oyuncu) ortadadır.
+    expect(shortlistLevel(null, 60, SHORTLIST, 0.5)).toBe(0.5);
+  });
+
+  it("seviyedeki antrenörün ortalaması seviye kadar kayar; kesirli seviye olasılıkla yuvarlanır", () => {
+    const base = coachBaseAverage(RULES);
+    expect(base).toBeCloseTo((2 * 16.5 + 3 * 10.5 + 4) / 6, 5);
+    const mean = (level: number) => {
+      const rng = new Rng(`seviye-${level}`);
+      const values = Array.from({ length: 600 }, () =>
+        coachAverage(generateCoachAtLevel(rng, RULES, level).attributes),
+      );
+      return values.reduce((a, b) => a + b, 0) / values.length;
+    };
+    expect(mean(0)).toBeCloseTo(base, 0);
+    expect(mean(2) - mean(0)).toBeGreaterThan(1.7);
+    expect(mean(2) - mean(0)).toBeLessThan(2.3);
+    const half = mean(0.5) - mean(0);
+    expect(half).toBeGreaterThan(0.3);
+    expect(half).toBeLessThan(0.7);
+    // Seviye ne olursa olsun 2 güçlü, 1 zayıf yön korunur.
+    const coach = generateCoachAtLevel(new Rng("yon"), RULES, -3);
+    const values = COACH_ATTRIBUTES.map((k) => coach.attributes[k]).sort((a, b) => b - a);
+    expect(values[1]).toBeGreaterThan(values[2]!);
+    expect(values[4]).toBeGreaterThan(values[5]!);
   });
 });
 

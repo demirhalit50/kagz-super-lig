@@ -49,11 +49,30 @@ export function coachLevel(rng: Rng, spread: number): number {
  *   kalır). İyi antrenörün zayıf yönü bile vasat antrenörün ortasına yakındır.
  */
 export function generateCoach(rng: Rng, rules: CoachGeneratorRules): GeneratedCoach {
+  return build(rng, rules, () => coachLevel(rng, rules.levelSpread));
+}
+
+/**
+ * Belirli bir genel seviyede antrenör (haftalık aday listesi): seviye `generateCoach`'taki rastgele
+ * seviyenin yerine geçer. Kesirli seviye olasılıkla yuvarlanır (2,5 → yarı yarıya 2 ya da 3).
+ */
+export function generateCoachAtLevel(
+  rng: Rng,
+  rules: CoachGeneratorRules,
+  level: number,
+): GeneratedCoach {
+  return build(rng, rules, () => {
+    const whole = Math.floor(level);
+    return whole + (rng.next() < level - whole ? 1 : 0);
+  });
+}
+
+function build(rng: Rng, rules: CoachGeneratorRules, levelOf: () => number): GeneratedCoach {
   const keys: CoachAttributeKey[] = [...COACH_ATTRIBUTES];
   const take = () => keys.splice(rng.int(0, keys.length - 1), 1)[0]!;
   const strong = [take(), take()];
   const weak = take();
-  const level = coachLevel(rng, rules.levelSpread);
+  const level = levelOf();
   const draw = (min: number, max: number) => between(rng, clamp(min + level), clamp(max + level));
   const attributes = Object.fromEntries(
     COACH_ATTRIBUTES.map((key) => [
@@ -66,6 +85,39 @@ export function generateCoach(rng: Rng, rules: CoachGeneratorRules): GeneratedCo
     ]),
   ) as CoachAttributes;
   return { ...generateName(rng), age: between(rng, rules.ageMin, rules.ageMax), attributes };
+}
+
+/** Seviyesi 0 olan antrenörün beklenen özellik ortalaması (aralıkların ortası). */
+export function coachBaseAverage(rules: CoachGeneratorRules): number {
+  const mid = (a: number, b: number) => (a + b) / 2;
+  const total =
+    2 * mid(rules.strongMin, rules.strongMax) +
+    3 * mid(rules.otherMin, rules.otherMax) +
+    mid(rules.weakMin, rules.weakMax);
+  return total / COACH_ATTRIBUTES.length;
+}
+
+export interface ShortlistRules {
+  strengthPerLevel: number;
+  maxLevel: number;
+  jitter: number;
+  freeAgentTolerance: number;
+}
+
+/**
+ * Aday listesinin genel seviyesi (GAME_DESIGN › Antrenör › Doğrudan anlaşma): kulübün ilk 11
+ * gücünün lig ortalamasından farkı `strengthPerLevel` MY'de bir seviye (en fazla ±`maxLevel`),
+ * üstüne scout ağı kayması. Gücü ölçülemeyen kulüp (11'den az oyuncu) ortadadır.
+ */
+export function shortlistLevel(
+  strength: number | null,
+  average: number | null,
+  rules: Pick<ShortlistRules, "strengthPerLevel" | "maxLevel">,
+  shift: number,
+): number {
+  const relative =
+    strength === null || average === null ? 0 : (strength - average) / rules.strengthPerLevel;
+  return Math.min(rules.maxLevel, Math.max(-rules.maxLevel, relative)) + shift;
 }
 
 /** Altı özelliğin ortalaması. */
@@ -84,7 +136,7 @@ export function coachSalary(
   return roundTo(rule.base * rule.growth ** (coachAverage(attributes) - rule.pivot));
 }
 
-/** Havuzdaki taban fiyat (€): maaşın bir katı; 10 bin €'ya yuvarlanır. */
+/** İmza ücreti (€; eski havuz taban fiyatı): maaşın bir katı; 10 bin €'ya yuvarlanır. */
 export function coachBasePrice(salary: number, multiple: number): number {
   return roundTo(salary * multiple);
 }

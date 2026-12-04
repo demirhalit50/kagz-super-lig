@@ -1,6 +1,6 @@
 import { Rng } from "@kagz/engine";
 import { COACH_ATTRIBUTES, COACH_ATTRIBUTE_LABELS, type CoachAttributes } from "@kagz/shared";
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, isNotNull, max, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { clubs, coaches, fixtures, players } from "../db/schema";
 import { getSetting } from "../settings/service";
@@ -81,6 +81,8 @@ export async function developCoaches(tx: Db, season: number): Promise<CoachGrowt
     .select({ coach: coaches, club: clubs.name })
     .from(coaches)
     .leftJoin(clubs, eq(clubs.id, coaches.clubId))
+    // Kulübü olanlar ve serbest antrenörler; listede bekleyen, hiç imzalanmamış adaylar değil.
+    .where(or(isNotNull(coaches.clubId), isNotNull(coaches.freeSinceSeason)))
     .orderBy(asc(coaches.id));
   const summary: CoachGrowthSummary = { improved: [], declined: [], retired: [] };
   if (rows.length === 0) return summary;

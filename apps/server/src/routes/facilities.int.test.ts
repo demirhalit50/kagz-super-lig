@@ -19,8 +19,9 @@ const OPENING = 20_000_000;
 const inDays = (d: number) => new Date(Date.now() + d * DAY).toISOString().slice(0, 10);
 const STADIUM = SETTINGS["facility.stadium"].default;
 const ACADEMY = SETTINGS["facility.academy"].default;
+const NETWORK = SETTINGS["facility.scoutNetwork"].default;
 
-describe.runIf(HAS_TEST_DB)("tesisler: stadyum ve altyapı (gerçek veritabanı)", () => {
+describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek veritabanı)", () => {
   let db: Db;
   let close: () => Promise<void>;
   let app: FastifyInstance;
@@ -92,6 +93,21 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum ve altyapı (gerçek veritabanı)
         wonderkidPercent: 1,
       })),
     );
+    // Scout ağı (Halit kararı, 2026-12-04): seviye 1'le başlar; aday sayısı ve kayma ayarlardan.
+    expect(own.scoutNetwork).toMatchObject({ kind: "scoutNetwork", level: 1, construction: null });
+    expect(
+      own.scoutNetwork!.levels.map((l) => [l.upgradeCost, l.upkeepPerSeason, l.shortlist]),
+    ).toEqual(
+      NETWORK.map((l) => [
+        l.upgradeCost,
+        l.upkeepPerSeason,
+        { candidates: l.candidates, levelShift: l.levelShift },
+      ]),
+    );
+    expect(own.scoutNetwork!.levels.every((l) => l.capacity === null && l.youth === null)).toBe(
+      true,
+    );
+    expect(own.academy.levels.every((l) => l.shortlist === null)).toBe(true);
     // Seviyeler herkese açık; kullanılabilir bütçe yalnızca sahibine.
     const seen = await facilitiesOf(A.id, cookieB);
     expect(seen.available).toBeNull();
@@ -219,9 +235,12 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum ve altyapı (gerçek veritabanı)
     expect(ticketsA!.amount).toBe(ticketIncome(0, null, 2, rules, 18_000 / 12_000));
     expect(ticketsA!.amount).toBeGreaterThan(ticketsB!.amount);
 
-    // Bakım: A stadyum 2 + altyapı 3; B iki tesis de 1. seviye. Süren inşaat bakımı artırmaz.
-    const upkeepA = STADIUM[1]!.upkeepPerSeason + ACADEMY[2]!.upkeepPerSeason;
-    const upkeepB = STADIUM[0]!.upkeepPerSeason + ACADEMY[0]!.upkeepPerSeason;
+    // Bakım: A stadyum 2 + altyapı 3; B iki tesis de 1. seviye; ikisinin de scout ağı 1. seviye.
+    // Süren inşaat bakımı artırmaz.
+    const upkeepA =
+      STADIUM[1]!.upkeepPerSeason + ACADEMY[2]!.upkeepPerSeason + NETWORK[0]!.upkeepPerSeason;
+    const upkeepB =
+      STADIUM[0]!.upkeepPerSeason + ACADEMY[0]!.upkeepPerSeason + NETWORK[0]!.upkeepPerSeason;
     const paidA = await transactions(A.id, "facilityUpkeep");
     const paidB = await transactions(B.id, "facilityUpkeep");
     expect(paidA).toHaveLength(2);
@@ -252,5 +271,47 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum ve altyapı (gerçek veritabanı)
     );
     const scout = ClubScoutSchema.parse((await get(`/api/clubs/${A.id}/scout`, cookieA)).json());
     expect(scout.outlook).toMatchObject({ intakeCount: 4, averagePotential: 65 });
+  });
+
+  it("scout ağı: kendi ucundan, stadyumla aynı kurallarla yükselir", async () => {
+    const network = (cookie: string, clubId: string) =>
+      app.inject({
+        method: "POST",
+        url: `/api/clubs/${clubId}/facilities/scout-network/upgrade`,
+        headers: { cookie },
+      });
+    expect((await network(cookieA, B.id)).statusCode).toBe(403);
+    await db
+      .update(clubs)
+      .set({ budget: NETWORK[1]!.upgradeCost - 1 })
+      .where(eq(clubs.id, B.id));
+    const poor = await network(cookieB, B.id);
+    expect(poor.statusCode).toBe(409);
+    expect(errorCode(poor)).toBe("insufficient_funds");
+
+    await db.update(clubs).set({ budget: 5_000_000 }).where(eq(clubs.id, B.id));
+    const res = await network(cookieB, B.id);
+    expect(res.statusCode).toBe(200);
+    const after = ClubFacilitiesSchema.parse(res.json());
+    expect(after.scoutNetwork).toMatchObject({ level: 1, construction: { toLevel: 2 } });
+    expect(await budgetOf(B.id)).toBe(5_000_000 - NETWORK[1]!.upgradeCost);
+    const [paid] = (await transactions(B.id, "investment")).filter((t) =>
+      t.description.startsWith("Scout ağı"),
+    );
+    expect(paid).toMatchObject({
+      amount: -NETWORK[1]!.upgradeCost,
+      description: "Scout ağı 2. seviye inşaatı",
+    });
+    const busy = await network(cookieB, B.id);
+    expect(errorCode(busy)).toBe("under_construction");
+    // Stadyum inşaatı ayrı: scout ağı sürerken stadyum da yükseltilebilir.
+    expect((await upgrade(cookieB, B.id, "stadium")).statusCode).toBe(200);
+
+    clock += 15 * DAY;
+    await completeConstructions(db, new Date(clock));
+    expect((await facilitiesOf(B.id, cookieB)).scoutNetwork).toMatchObject({
+      level: 2,
+      construction: null,
+    });
   });
 });

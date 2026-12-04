@@ -26,6 +26,8 @@ import {
   scouts,
   seasonDivisions,
   seasons,
+  staffCandidates,
+  staffShortlists,
   tactics,
   users,
 } from "../db/schema";
@@ -63,7 +65,8 @@ type Actor = Pick<User, "id" | "email"> | null;
  *   eşyalar; ayarlar; bekleyen davetler; işlem kaydı (`audit_log` asla silinmez). Admin'in maç günü
  *   hızları, ses odası çıkarmaları ve spiker harcama kaydı da kalır (oyun verisi değil).
  * - **Silinir:** sezonlar, maçlar, tablolar, kupa, play-off, ödüller, derbi gerginliği, haftanın golü,
- *   haberler; bütün oyuncular (A ve PAF), antrenörler, gençlik avcıları; taktikler; transfer
+ *   haberler; bütün oyuncular (A ve PAF), antrenörler (serbestler ve aday listeleri dahil),
+ *   gençlik avcıları; taktikler; transfer
  *   dönemleri; bütçe hareketleri; kuponlar, canlı bahisler, troller ve savunmalar; bot kulüpler
  *   (çöp kutusundakiler dahil).
  * - **Başa döner:** tesisler başlangıç seviyesine; bütçe açılış bütçesine (`economy.openingBudget`,
@@ -145,7 +148,9 @@ export async function resetLeague(
     await tx.delete(news);
     await tx.delete(developmentRuns);
 
-    // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider).
+    // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider); aday listeleri de.
+    await tx.delete(staffCandidates);
+    await tx.delete(staffShortlists);
     await tx.delete(players);
     await tx.delete(coaches);
     await tx.delete(scouts);

@@ -331,7 +331,13 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
       coachC = (await setCoach(C.id, flat(10), { age: 69 }))!.id;
       const [row] = await db
         .insert(coaches)
-        .values({ firstName: "Serbest", lastName: "Antrenör", age: 50, attributes: flat(8) })
+        .values({
+          firstName: "Serbest",
+          lastName: "Antrenör",
+          age: 50,
+          attributes: flat(8),
+          freeSinceSeason: 1,
+        })
         .returning();
       free = row!.id;
     });
