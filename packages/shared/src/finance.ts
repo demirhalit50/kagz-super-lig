@@ -21,7 +21,11 @@ export const EXPENSE_KINDS = [
   "transferPurchase",
   "releaseCompensation",
 ] as const;
-export const FinanceKindSchema = z.enum([...INCOME_KINDS, ...EXPENSE_KINDS, "opening"]);
+/**
+ * `sponsor`: sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). Şimdilik yalnızca bütçe
+ * hareketi türü; sunucu sponsoru yazınca `INCOME_KINDS`'a taşınır (gelir dökümünde görünür).
+ */
+export const FinanceKindSchema = z.enum([...INCOME_KINDS, ...EXPENSE_KINDS, "opening", "sponsor"]);
 export type FinanceKind = z.infer<typeof FinanceKindSchema>;
 
 export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
@@ -29,6 +33,7 @@ export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
   leagueShare: "Lig ortak geliri",
   tickets: "Bilet geliri",
   performance: "Performans primi",
+  sponsor: "Sponsor geliri",
   transferSale: "Oyuncu satışı",
   playerWages: "Oyuncu maaşları",
   coachWages: "Hoca maaşları",

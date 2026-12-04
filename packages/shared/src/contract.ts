@@ -70,6 +70,7 @@ import {
   ReleasePlayerResponseSchema,
   RenewContractResponseSchema,
 } from "./finance";
+import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
@@ -560,6 +561,35 @@ export const contract = {
     path: "/clubs/:clubId/finance",
     params: z.object({ clubId: IdSchema }).strict(),
     response: ClubFinanceDetailSchema,
+    access: "user",
+  }),
+
+  // --- Sponsor ---
+  /** Bu sezon sponsoru olan kulüplerin sponsor adı (herkese açık). */
+  listSponsors: endpoint({
+    method: "GET",
+    path: "/sponsors",
+    response: ClubSponsorsSchema,
+    access: "user",
+  }),
+  /** Kulübün bu sezonki sponsor teklifleri ve seçimi; yalnızca kulübün sahibi, aksi 403. */
+  getClubSponsor: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/sponsor",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubSponsorStateSchema,
+    access: "user",
+  }),
+  /**
+   * Teklif seç (yalnızca kulübün sahibi, 403). Peşin tutar hemen bütçeye girer. 409
+   * `SPONSOR_ERROR_CODES` (bkz. sponsor.ts).
+   */
+  chooseSponsor: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/sponsor",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: ChooseSponsorBodySchema,
+    response: ClubSponsorStateSchema,
     access: "user",
   }),
 

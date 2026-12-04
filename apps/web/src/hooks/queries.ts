@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LEAGUE_RESET_CONFIRM } from "@kagz/shared";
 import { api } from "@/lib/api";
+import { isFeatureReady } from "@/lib/features";
 import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
@@ -17,6 +19,7 @@ import type {
   TrainingFocus,
   Division,
   LiveSpeed,
+  SponsorOfferKind,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -627,6 +630,40 @@ export const useClubFinance = (clubId: string | undefined) =>
     queryFn: () => api.getClubFinance({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Bu sezonun sponsorları, kulübe göre (herkese açık; sunucu hazır değilse boş). */
+export function useSponsors() {
+  const q = useQuery({
+    queryKey: ["sponsors"],
+    queryFn: () => api.listSponsors(),
+    enabled: isFeatureReady("sponsor"),
+    staleTime: 5 * 60_000,
+  });
+  return useMemo(() => new Map((q.data ?? []).map((s) => [s.clubId, s])), [q.data]);
+}
+
+/** Kulübün bu sezonki sponsor teklifleri ve seçimi (yalnızca sahibi). */
+export const useClubSponsor = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["sponsor", clubId],
+    queryFn: () => api.getClubSponsor({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Sponsor seç: peşin tutar bütçeye girer; finans, kulüp ve kulüp listesi yenilenir. */
+export function useChooseSponsor(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: SponsorOfferKind) =>
+      api.chooseSponsor({ params: { clubId }, body: { kind } }),
+    onSuccess: (state) => {
+      qc.setQueryData(["sponsor", clubId], state);
+      for (const queryKey of [["finance"], ["finances"], ["sponsors"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
 
 /** Tüm kulüplerin hocaları (herkese açık bilgi). */
 export const useCoaches = () =>

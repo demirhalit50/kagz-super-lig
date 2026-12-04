@@ -179,6 +179,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["adminGetMatchdaySpeeds", "adminSetMatchdaySpeed"],
   },
+  /** Sponsor teklifleri ve seçimi (Halit kararı, 2026-12-04); sunucu Hamıbıra'da. */
+  sponsor: {
+    label: "Sponsor",
+    ready: false,
+    endpoints: ["getClubSponsor", "chooseSponsor"],
+  },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;

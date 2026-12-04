@@ -3,11 +3,12 @@
  * mock'u aynı sayıları buradan okur. Sayılar yalnızca mock içindir; gerçek değerler sunucudaki
  * `settings`'ten gelir (GAME_DESIGN > Ekonomi: ortak gelir %60, bilet %25, performans %15).
  */
-import type {
-  ClubFinanceDetail,
-  ClubFinanceSummary,
-  FinanceTransaction,
-  PlayerWage,
+import {
+  INCOME_KINDS,
+  type ClubFinanceDetail,
+  type ClubFinanceSummary,
+  type FinanceTransaction,
+  type PlayerWage,
 } from "@kagz/shared";
 import { clubs, fixtures, fixturesWithScores, playersByClub } from "./data";
 
@@ -148,7 +149,7 @@ export function financeDetail(clubId: string, blocked: number): ClubFinanceDetai
     season: currentSeason(),
     blocked,
     available: Math.max(0, summary.budget - blocked),
-    income: (["leagueShare", "tickets", "performance", "transferSale"] as const).map((kind) => ({
+    income: INCOME_KINDS.map((kind) => ({
       kind,
       amount: sum(kind),
     })),
