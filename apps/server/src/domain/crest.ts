@@ -83,18 +83,21 @@ export interface CrestRights {
 
 /**
  * Arma sezonda bir kez değişir; ilk seçim ve admin kaldırdıktan sonraki seçim bu hakkı harcamaz.
- * Değiştirilemiyorsa `nextChangeSeason` hangi sezon değişebileceğini söyler.
+ * Ara dönemde (`paused`: lig iptal edildi, yeni sezon başlamadı) sınır yoktur. Değiştirilemiyorsa
+ * `nextChangeSeason` hangi sezon değişebileceğini söyler.
  */
 export function crestChange(
   rights: CrestRights,
   season: number,
+  paused = false,
 ): { canChange: boolean; nextChangeSeason: number | null } {
   const canChange =
-    rights.freeNext || rights.changedSeason === null || rights.changedSeason < season;
+    paused || rights.freeNext || rights.changedSeason === null || rights.changedSeason < season;
   return { canChange, nextChangeSeason: canChange ? null : season + 1 };
 }
 
-/** Bir seçimden sonraki hak durumu. */
-export function afterCrestChange(rights: CrestRights, season: number): CrestRights {
+/** Bir seçimden sonraki hak durumu. Ara dönemdeki seçim hakkı harcamaz (durum aynen kalır). */
+export function afterCrestChange(rights: CrestRights, season: number, paused = false): CrestRights {
+  if (paused) return { ...rights };
   return { changedSeason: rights.freeNext ? rights.changedSeason : season, freeNext: false };
 }

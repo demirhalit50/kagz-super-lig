@@ -71,6 +71,13 @@ describe("arma değiştirme hakkı (sezonda bir kez)", () => {
     expect(again).toEqual({ changedSeason: 1, freeNext: false });
     expect(crestChange(again, 1).canChange).toBe(false);
   });
+
+  it("ara dönemde (lig iptal edildi) sınır yok ve seçim hakkı harcamaz", () => {
+    const spent: CrestRights = { changedSeason: 1, freeNext: false };
+    expect(crestChange(spent, 1, true)).toEqual({ canChange: true, nextChangeSeason: null });
+    expect(afterCrestChange(spent, 1, true)).toEqual(spent);
+    expect(afterCrestChange(fresh, 1, true)).toEqual(fresh);
+  });
 });
 
 describe("saklanan arma → yanıt", () => {

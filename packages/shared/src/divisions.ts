@@ -52,6 +52,12 @@ export const LeagueStructureSchema = z
     rules: DivisionRulesSchema,
     /** Yalnızca iki lig varken ve lig maçları bitince. */
     playoff: LeaguePlayoffSchema.nullable(),
+    /**
+     * Ara dönem (GAME_DESIGN › Ligi iptal et): admin bu sezonu iptal etti, yeni sezon başlamadı.
+     * Maç ve transfer dönemi yok; kulüp kimliği, arma ve maskot sınırsız değişir. Yalnızca güncel
+     * sezonda ve ara dönemde `true`; alan yoksa lig olağan.
+     */
+    paused: z.literal(true).optional(),
   })
   .strict();
 export type LeagueStructure = z.infer<typeof LeagueStructureSchema>;

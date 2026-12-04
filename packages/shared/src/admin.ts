@@ -95,9 +95,11 @@ export type CancelFixtureBody = z.infer<typeof CancelFixtureBodySchema>;
 
 /**
  * Ligi iptal et (GAME_DESIGN › Ligi iptal et): kalan bütün maçlar `cancelled` olur, sezon
- * şampiyonsuz kapanır (düşme, ödül, sezon sonu ödemesi yok). `season` güncel sezon olmalı (eski
- * ekrandan yanlışlıkla gönderilmesin); değilse 409 `season_mismatch`. Canlı maç varken 409
- * `match_live`.
+ * şampiyonsuz kapanır (düşme, ödül, sezon sonu ödemesi yok). Açılmamış transfer dönemleri silinir
+ * (o döneme konan oyuncular kulübünde kalır). Yeni sezon başlatılana kadar ara dönem: maç ve
+ * transfer dönemi yok; kulüp kimliği, arma ve maskot sınırsız değişir (`LeagueStructure.paused`).
+ * `season` güncel sezon olmalı (eski ekrandan yanlışlıkla gönderilmesin); değilse 409
+ * `season_mismatch`. Canlı maç varken 409 `match_live`.
  */
 export const CancelSeasonBodySchema = z
   .object({ season: z.number().int().min(1), reason: ReasonSchema })

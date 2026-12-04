@@ -5,6 +5,7 @@ import { activeClub } from "../db/active-clubs";
 import { clubs } from "../db/schema";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { seasonState } from "../league/contracts";
 import { divisionMapOf, divisionTable, leagueStructure } from "../league/divisions";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
 
@@ -35,8 +36,15 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
     return { season, division, rows: await divisionTable(db, season, division) };
   });
 
-  /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */
-  registerRoute(app, contract.getLeagueStructure, async ({ query }) =>
-    leagueStructure(db, query.season),
-  );
+  /**
+   * Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. Güncel sezon iptal
+   * edildiyse ve yeni sezon başlamadıysa `paused` (ara dönem; GAME_DESIGN › Ligi iptal et).
+   */
+  registerRoute(app, contract.getLeagueStructure, async ({ query }) => {
+    const structure = await leagueStructure(db, query.season);
+    const state = await seasonState(db);
+    return state.paused && structure.season === state.season
+      ? { ...structure, paused: true as const }
+      : structure;
+  });
 }

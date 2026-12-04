@@ -38,7 +38,14 @@ import {
   SetClubSloganBodySchema,
 } from "./mascot";
 import { MatchCommentarySchema } from "./ai-commentary";
-import { ClubDetailSchema, ClubSchema, CreateClubBodySchema, CreatedClubSchema } from "./club";
+import {
+  ClubDetailSchema,
+  ClubIdentityStatusSchema,
+  ClubSchema,
+  CreateClubBodySchema,
+  CreatedClubSchema,
+  UpdateClubIdentityBodySchema,
+} from "./club";
 import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentator";
 import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
@@ -319,8 +326,8 @@ export const contract = {
   }),
   /**
    * Armayı şablondan seç ya da PNG yükle. Kulübü yoksa 409 `no_club`; bu sezon zaten değiştirdiyse
-   * 409 `crest_change_limit`; PNG değil, 512×512 değil ya da 300 KB üstüyse 400 `bad_crest_image`.
-   * İşlem kaydı `club.crest` (`after`: `kind`, şablonda `shape` / `symbol`).
+   * 409 `crest_change_limit` (ara dönemde sınır yok ve değişiklik hakkı harcamaz); PNG değil,
+   * 512×512 değil ya da 300 KB üstüyse 400 `bad_crest_image`. İşlem kaydı `club.crest` (`after`: `kind`, şablonda `shape` / `symbol`).
    */
   setClubCrest: endpoint({
     method: "PUT",
@@ -338,14 +345,38 @@ export const contract = {
   }),
   /**
    * Maskotu şablondan seç ya da PNG yükle (adıyla). Kulübü yoksa 409 `no_club`; bu sezon zaten
-   * değiştirdiyse 409 `mascot_change_limit`; PNG değil, 512×512 değil ya da 300 KB üstüyse 400
-   * `bad_mascot_image`. İşlem kaydı `club.mascot` (`after`: `kind`, şablonda `animal`, `name`).
+   * değiştirdiyse 409 `mascot_change_limit` (ara dönemde sınır yok ve hak harcamaz); PNG değil,
+   * 512×512 değil ya da 300 KB üstüyse 400 `bad_mascot_image`. İşlem kaydı `club.mascot` (`after`: `kind`, şablonda `animal`, `name`).
    */
   setClubMascot: endpoint({
     method: "PUT",
     path: "/clubs/mine/mascot",
     body: SetClubMascotBodySchema,
     response: MascotStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Kendi kulübünün kimliği (ad, kısaltma, stadyum, renkler, forma) ve değiştirilebilir mi:
+   * yalnızca ara dönemde (GAME_DESIGN › Ligi iptal et). Kulübü yoksa 409 `no_club`.
+   */
+  getClubIdentity: endpoint({
+    method: "GET",
+    path: "/clubs/mine/identity",
+    response: ClubIdentityStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Kulüp kimliğini değiştirir; yalnızca ara dönemde, sınırsız. Kulübü yoksa 409 `no_club`; ara
+   * dönem değilse 409 `identity_locked`; hiçbir alan değişmiyorsa 400 `no_changes`; iki renk
+   * aynıysa 400 `bad_request`; ad ya da kısaltma başka kulüpte (büyük/küçük harf duyarsız) 409
+   * `club_name_taken`. Kısaltma büyük harfe çevrilir. İşlem kaydı `club.identity`
+   * (`before` / `after`: yalnızca değişen alanlar).
+   */
+  updateClubIdentity: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/identity",
+    body: UpdateClubIdentityBodySchema,
+    response: ClubIdentityStatusSchema,
     access: "user",
   }),
   /**
@@ -1226,7 +1257,10 @@ export const contract = {
     response: FixtureSchema,
     access: "admin",
   }),
-  /** Ligi iptal et: kalan maçlar iptal, sezon şampiyonsuz kapanır. 409 `season_mismatch`, `match_live`. */
+  /**
+   * Ligi iptal et: kalan maçlar iptal, sezon şampiyonsuz kapanır, açılmamış transfer dönemleri
+   * silinir; yeni sezon başlayana kadar ara dönem. 409 `season_mismatch`, `match_live`.
+   */
   adminCancelSeason: endpoint({
     method: "POST",
     path: "/admin/seasons/current/cancel",

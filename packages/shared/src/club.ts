@@ -98,6 +98,35 @@ export const CreateClubBodySchema = z
   .strict();
 export type CreateClubBody = z.infer<typeof CreateClubBodySchema>;
 
+/**
+ * Kulüp kimliği: ad, kısaltma, stadyum adı, iki renk ve forma tipi. Kuruluştan sonra değişmez;
+ * yalnızca ara dönemde (admin ligi iptal etti, yeni sezon başlamadı; GAME_DESIGN › Ligi iptal et)
+ * menajer istediği kadar değiştirir. Değişiklikte kurallar kuruluştakiyle aynı
+ * (`UpdateClubIdentityBodySchema`); yanıt, eski kulüplerin verisi de geçsin diye `ClubSchema`dan.
+ */
+export const ClubIdentitySchema = ClubSchema.pick({
+  name: true,
+  shortName: true,
+  stadiumName: true,
+  primaryColor: true,
+  secondaryColor: true,
+})
+  .extend({ kitPattern: KitPatternSchema })
+  .strict();
+export type ClubIdentity = z.infer<typeof ClubIdentitySchema>;
+
+/** Kendi kulübünün kimliği ve şu an değiştirilip değiştirilemeyeceği (yalnızca ara dönemde). */
+export const ClubIdentityStatusSchema = z
+  .object({ identity: ClubIdentitySchema, canChange: z.boolean() })
+  .strict();
+export type ClubIdentityStatus = z.infer<typeof ClubIdentityStatusSchema>;
+
+/** Değişecek alanlar (en az biri). */
+export const UpdateClubIdentityBodySchema = CreateClubBodySchema.partial()
+  .strict()
+  .refine((c) => Object.keys(c).length > 0, "En az bir alan değişmeli");
+export type UpdateClubIdentityBody = z.infer<typeof UpdateClubIdentityBodySchema>;
+
 export const CreatedClubSchema = z
   .object({
     club: ClubSchema,
