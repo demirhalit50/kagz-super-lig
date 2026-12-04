@@ -1144,6 +1144,11 @@ export const SETTINGS = {
     default: 1,
     description: "Gerginlik: o maçın basın toplantısındaki her sert ya da trol cevap",
   },
+  "derby.points.brawl": {
+    schema: z.number().int().min(0).max(20),
+    default: 5,
+    description: "Gerginlik: maçta çıkan kavga (kartları ayrıca sayılır)",
+  },
   "derby.lateGoalMinute": {
     schema: z.number().int().min(1).max(90),
     default: 80,
@@ -1169,6 +1174,37 @@ export const SETTINGS = {
     // TODO(design): "spiker derbiyi daha çok anlatır" için seçtiğim değer (Hamıbıra'ya soruldu).
     default: 1.5,
     description: "Derbide spikerin anlatım satırı sınırının çarpanı",
+  },
+  // --- Kavga (GAME_DESIGN › Derbiler › Kavga; kullanıcı isteği, 2026-12-04) ---
+  "brawl.minTension": {
+    schema: z.number().int().min(0).max(100),
+    default: 5,
+    description: "Kavga: iki kulübün gerginliği bunun altındaysa maçta kavga çıkmaz",
+  },
+  "brawl.chancePerTension": {
+    schema: z.number().min(0).max(0.1),
+    default: 0.005,
+    description: "Kavga: gerginlik puanı başına maç başına kavga olasılığı (10 → %5)",
+  },
+  "brawl.maxChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.15,
+    description: "Kavga: maç başına en yüksek kavga olasılığı",
+  },
+  "brawl.redChance": {
+    schema: z.number().min(0).max(1),
+    default: 0.4,
+    description: "Kavga: başlatanın doğrudan kırmızı görme olasılığı (yoksa sarı)",
+  },
+  "brawl.minCards": {
+    schema: z.number().int().min(1).max(8),
+    default: 2,
+    description: "Kavga: kart gören en az oyuncu (başlatan dahil)",
+  },
+  "brawl.maxCards": {
+    schema: z.number().int().min(1).max(8),
+    default: 4,
+    description: "Kavga: kart gören en çok oyuncu (başlatan dahil)",
   },
   // --- İki lig ve düşme-çıkma (GAME_DESIGN › Lig yapısı; Halit kararı, 2026-12-01) ---
   "league.relegationSpots": {

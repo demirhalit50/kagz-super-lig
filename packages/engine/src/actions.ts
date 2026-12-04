@@ -830,8 +830,10 @@ function foul(c: MatchContext, defender: number): void {
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
   // Sert girilen oyuncuya (paket 3) yapılan faul daha çok kartla ve sakatlıkla biter.
   const hard = attacking(c).hardOn[c.holder]!;
-  book(c, defending(c), defender, hard ? hardCard(strength(c)) : 1);
+  const carded = book(c, defending(c), defender, hard ? hardCard(strength(c)) : 1);
   injure(c, attacking(c), c.holder, MODEL.injury.perFoul * (hard ? hardInjury(strength(c)) : 1));
+  // Kartla biten faul kavganın kıvılcımı olabilir (yalnızca girdide kavga ayarı varsa).
+  if (carded) brawl(c, defender);
   advance(c, c.rng.range(...MODEL.duration.foul));
   c.quality = 0;
   const z = c.zone;
@@ -1084,14 +1086,78 @@ export function manageSubstitutions(c: MatchContext): void {
 
 // --- Kart ve sakatlık ---
 
-/** Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. */
-function book(c: MatchContext, team: TeamState, slot: number, extra = 1): void {
+/**
+ * Faul yapan oyuncuya kart: ikinci sarı ya da doğrudan kırmızı oyundan atılır. Dönüş: kart çıktı mı
+ * (kavganın kıvılcımı).
+ */
+function book(c: MatchContext, team: TeamState, slot: number, extra = 1): boolean {
   const D = MODEL.discipline;
   // Sert oynayan takımın faulleri daha çok kartla biter; derbide bütün kartlar artar.
   const card = aggressionCard(team.opt.aggression, strength(c)) * c.cfg.cardMultiplier * extra;
-  if (c.rng.chance(D.straightRed * card)) return sendOffPlayer(c, team, slot);
-  if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1) * card)) return;
+  if (c.rng.chance(D.straightRed * card)) {
+    sendOffPlayer(c, team, slot);
+    return true;
+  }
+  if (!c.rng.chance(D.yellow * (team.booked[slot] ? D.bookedCaution : 1) * card)) return false;
   caution(c, team, slot);
+  return true;
+}
+
+/**
+ * Kavga (GAME_DESIGN › Derbiler › Kavga): kartla biten faul kıvılcımdır. Maç başına olasılık
+ * girdiden (`cfg.brawl.chance`, sunucu gerginlikten hesaplar) ortalama kıvılcım sayısına bölünür;
+ * maçta en çok bir kavga. Başlatan, faulü yapanla faule uğrayan arasından soğukkanlılığı düşük
+ * olan (ağırlıklı seçim); oyundan atılmış olan başlatamaz. Kavga sürer (oyuncular itişir), sonra
+ * kartlar: başlatana `redChance` ile doğrudan kırmızı, yoksa sarı; karşısındakine sarı; toplam
+ * `minCards`–`maxCards` olana dek sahadaki başka saha oyuncularına sarı (ikinci sarı kırmızıdır).
+ * Girdide kavga ayarı yoksa rastgele sayı tüketmez: maç birebir aynı kalır.
+ */
+function brawl(c: MatchContext, fouler: number): void {
+  const B = c.cfg.brawl;
+  if (!B || B.chance <= 0 || c.brawls.length > 0) return;
+  if (!c.rng.chance(B.chance / MODEL.brawl.sparksPerMatch)) return;
+  const F = defending(c);
+  const V = attacking(c);
+  const victim = c.holder;
+  const on = (team: TeamState, slot: number) => team.sentOffAt[slot] === Infinity;
+  // Soğukkanlılığı düşük olan daha çok başlatır (1–20 ölçeği: ağırlık 21 − soğukkanlılık).
+  const temper = (team: TeamState, slot: number) =>
+    on(team, slot) ? 21 - team.attrs[slot]!.mental.composure : 0;
+  const wF = temper(F, fouler);
+  const wV = temper(V, victim);
+  if (wF + wV <= 0) return;
+  const fromFouler = c.rng.chance(wF / (wF + wV));
+  const [inst, instSlot, opp, oppSlot] = fromFouler
+    ? [F, fouler, V, victim]
+    : [V, victim, F, fouler];
+  const t0 = c.t;
+  emit(c, "brawl", inst.side, instSlot, { target: oppSlot, targetSide: opp.side });
+  advance(c, c.rng.range(...MODEL.brawl.duration));
+
+  const total = c.rng.int(B.minCards, B.maxCards);
+  const idx = (team: TeamState, slot: number) => (team.side === "home" ? 0 : 11) + slot;
+  const booked = [idx(inst, instSlot)];
+  if (c.rng.chance(B.redChance)) sendOffPlayer(c, inst, instSlot);
+  else caution(c, inst, instSlot);
+  if (booked.length < total && on(opp, oppSlot)) {
+    booked.push(idx(opp, oppSlot));
+    caution(c, opp, oppSlot);
+  }
+  while (booked.length < total) {
+    // Sahadaki öteki saha oyuncularından (kaleci karışmaz), iki takımdan.
+    const pool: [TeamState, number][] = [];
+    for (const team of [c.teams.home, c.teams.away]) {
+      for (let slot = 1; slot < team.players.length; slot++) {
+        if (on(team, slot) && !booked.includes(idx(team, slot))) pool.push([team, slot]);
+      }
+    }
+    if (pool.length === 0) break;
+    const [team, slot] = c.rng.pick(pool);
+    booked.push(idx(team, slot));
+    caution(c, team, slot);
+  }
+  const parties = [idx(inst, instSlot), idx(opp, oppSlot)];
+  c.brawls.push({ t0, t1: c.t, players: [...new Set([...parties, ...booked])] });
 }
 
 /** Sarı kart; ikinci sarıda oyuncu oyundan atılır. */

@@ -78,6 +78,13 @@ export const MATCH_EVENT_TYPES = [
    * taktiği değişen takım. Hangi senaryo olduğu o anki skordan anlaşılır (geride / önde / eşit).
    */
   "tacticChange",
+  /**
+   * Kavga (GAME_DESIGN › Derbiler › Kavga): kartla biten bir faulün ardından iki takımın oyuncuları
+   * birbirine girer. `side`/`playerId` kavgayı başlatan, `targetPlayerId` karşısındaki (faulü yapan
+   * ya da faule uğrayan; diğer takımdan). Oyuncular 20–30 sn olay yerinde itişir; ardından gelen
+   * `yellowCard` / `redCard` olayları kavganın kartlarıdır. Maçta en çok bir kez. Yalnızca eklendi.
+   */
+  "brawl",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;

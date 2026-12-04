@@ -2,7 +2,14 @@ import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@ka
 import { tiredness } from "./condition";
 import type { RoleBias } from "./model";
 import { styledBias, type PersonalStyle } from "./play-style";
-import { BALL_SPEED, PITCH_L, PITCH_W, type BallPhase, type Keyframe } from "./positions";
+import {
+  BALL_SPEED,
+  PITCH_L,
+  PITCH_W,
+  type BallPhase,
+  type BrawlSpot,
+  type Keyframe,
+} from "./positions";
 import { hashUnit4 } from "./rng";
 import { attackX, attackY, defendX, defendY } from "./shape";
 import type { TeamShape, TeamState } from "./team";
@@ -104,6 +111,39 @@ const loftApex = (speed: number, d: number) => {
 const WALK = 0.45;
 const JOG = 0.75;
 
+// --- Kavga (görsel; GAME_DESIGN › Derbiler › Kavga) ---
+/** Birim çemberde 12 yön (sabit sayılar: `sin`/`cos` platformlar arası birebir aynı değil). */
+const DIRS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0.866, 0.5],
+  [0.5, 0.866],
+  [0, 1],
+  [-0.5, 0.866],
+  [-0.866, 0.5],
+  [-1, 0],
+  [-0.866, -0.5],
+  [-0.5, -0.866],
+  [0, -1],
+  [0.5, -0.866],
+  [0.866, -0.5],
+];
+/** −1…1 üçgen dalga (dört işlem ve `floor`). */
+const tri = (x: number) => {
+  const f = x - Math.floor(x);
+  return f < 0.5 ? 4 * f - 1 : 3 - 4 * f;
+};
+/** Kavgaya karışanların halkası (m): yüz yüze itişirler. */
+const BRAWL_INNER = 1.1;
+/** Toplananların halkası (m). */
+const BRAWL_OUTER = 2.7;
+/** Her takımdan kavganın yanına koşan (karışmayan) en yakın saha oyuncusu sayısı. */
+const BRAWL_CROWD = 3;
+/** İtişmenin genliği (m) ve sıklığı (Hz): ileri geri ve yana. */
+const SHOVE_AMP = 0.25;
+const SHOVE_HZ = 0.4;
+const SWAY_AMP = 0.45;
+const SWAY_HZ = 0.17;
+
 export interface MovementInput {
   keyframes: readonly Keyframe[];
   teams: Record<Side, TeamState>;
@@ -125,6 +165,8 @@ export interface MovementInput {
     personal: readonly (PersonalStyle | undefined)[];
   }[];
   condition: readonly ConditionSample[];
+  /** Kavgalar (görsel; bkz. `BrawlSpot`). Yoksa ya da boşsa kavga yok. */
+  brawls?: readonly BrawlSpot[];
   seedHash: number;
   end: number;
   half: number;
@@ -557,6 +599,77 @@ export function simulateMovement(
 
   const OWN_BOX_KEY = zoneKey({ band: 0, lane: 1 });
 
+  // Kavga: karışanlar iç halkada itişir, iki takımdan en yakın birkaç oyuncu dış halkaya koşar,
+  // ötekiler yerinde bekler; top yerinde kalır. Halka kavga başlarken bir kez kurulur.
+  const brawls = input.brawls ?? [];
+  let brawlPtr = 0;
+  let ringFor = -1;
+  /** Kavganın yeri (m): kavga başlarken topun durduğu yer. */
+  let ringX = 0;
+  let ringY = 0;
+  const ringPos = new Map<number, { dir: readonly [number, number]; inner: boolean }>();
+  let inBrawl = false;
+  const activeBrawl = (now: number): BrawlSpot | null => {
+    while (brawlPtr < brawls.length && now >= brawls[brawlPtr]!.t1) brawlPtr++;
+    const b = brawls[brawlPtr];
+    return b && now >= b.t0 ? b : null;
+  };
+  const buildRing = (b: BrawlSpot, now: number) => {
+    ringPos.clear();
+    const sx = (ringX = bx);
+    const sy = (ringY = by);
+    const on = (idx: number) => now < offAt[idx]!;
+    // İki takım sırayla dizilir: komşular rakip olsun (yüz yüze).
+    const interleave = (list: number[]) => {
+      const h = list.filter((i) => i < 11);
+      const a = list.filter((i) => i >= 11);
+      const out: number[] = [];
+      for (let k = 0; k < Math.max(h.length, a.length); k++) {
+        if (k < h.length) out.push(h[k]!);
+        if (k < a.length) out.push(a[k]!);
+      }
+      return out;
+    };
+    const inner = interleave(b.players.filter(on));
+    const crowd: number[] = [];
+    for (const base of [0, 11]) {
+      const near: [number, number][] = [];
+      for (let slot = 1; slot < 11; slot++) {
+        const idx = base + slot;
+        if (!on(idx) || inner.includes(idx)) continue;
+        const dx = px[idx]! - sx;
+        const dy = py[idx]! - sy;
+        near.push([dx * dx + dy * dy, idx]);
+      }
+      near.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      crowd.push(...near.slice(0, BRAWL_CROWD).map((n) => n[1]));
+    }
+    const place = (list: number[], innerRing: boolean) =>
+      list.forEach((idx, k) => {
+        const at = (Math.round((k * 12) / list.length) + (innerRing ? 0 : 1)) % 12;
+        ringPos.set(idx, { dir: DIRS[at]!, inner: innerRing });
+      });
+    place(inner, true);
+    place(interleave(crowd), false);
+  };
+  /** Kavgada oyuncunun hedefi: halkadaki yeri, itişme ve sallanmayla; halkada değilse yerinde. */
+  const brawlTarget = (idx: number, now: number) => {
+    const spot = ringPos.get(idx);
+    if (!spot) {
+      tx[idx] = px[idx]!;
+      ty[idx] = py[idx]!;
+      return;
+    }
+    const [dx, dy] = spot.dir;
+    const phase = idx * 0.37;
+    const r = spot.inner
+      ? BRAWL_INNER + SHOVE_AMP * tri(now * SHOVE_HZ + phase)
+      : BRAWL_OUTER + 0.4 * tri(now * SWAY_HZ * 2 + phase);
+    const side = (spot.inner ? SWAY_AMP : 0.25) * tri(now * SWAY_HZ + phase * 1.7);
+    tx[idx] = clamp(ringX + dx * r - dy * side, 0.5, L - 0.5);
+    ty[idx] = clamp(ringY + dy * r + dx * side, 0.3, W - 0.3);
+  };
+
   /** Hedeflerin kullandığı oyun durumu (ölü topta sıradaki duran topun durumu). */
   let tPhase: BallPhase = "kickoff";
   /** Ölü topta top, sıradaki duran topun yerine taşınıyor mu. */
@@ -566,6 +679,12 @@ export function simulateMovement(
 
   const computeTargets = (now: number) => {
     updateNoise(now);
+    const brawl = activeBrawl(now);
+    inBrawl = brawl !== null;
+    if (brawl && ringFor !== brawlPtr) {
+      ringFor = brawlPtr;
+      buildRing(brawl, now);
+    }
     // Ölü top: sıradaki kayıt duran top (korner, serbest vuruş, penaltı, kale vuruşu) ise
     // oyuncular bekleme süresinde şimdiden ona göre dizilir; top yeri ve vuracak oyuncu onun.
     let ph = now < holdUntil ? holdPhase : phase;
@@ -577,6 +696,7 @@ export function simulateMovement(
     const next = keyframes[kIdx];
     if (
       stepping &&
+      !brawl &&
       !flight &&
       next?.place &&
       now >= prevKeyT - 1e-9 &&
@@ -596,8 +716,9 @@ export function simulateMovement(
       fetchX = sbx;
       fetchY = sby;
     }
-    tPhase = ph;
-    const receiverNext = ph === "open" ? nextReceiver() : -1;
+    // Kavgaya koşarak gidilir.
+    tPhase = brawl ? "open" : ph;
+    const receiverNext = ph === "open" && !brawl ? nextReceiver() : -1;
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
     let lineAway = 0;
@@ -647,6 +768,10 @@ export function simulateMovement(
           // Kırmızı kart: orta çizgi hizasında kenara yürür.
           tx[idx] = L / 2 + (home ? -4 : 4) + slot * 0.3;
           ty[idx] = 0.3;
+          continue;
+        }
+        if (brawl) {
+          brawlTarget(idx, now);
           continue;
         }
         if (idx === taker) {
@@ -832,6 +957,8 @@ export function simulateMovement(
       return;
     }
     bz = 0;
+    // Kavgada top faulün yerinde bekler.
+    if (inBrawl) return;
     if (fetching && roll > 0) {
       // Ölü top duran topun yerine taşınır.
       const d = len(fetchX - bx, fetchY - by);

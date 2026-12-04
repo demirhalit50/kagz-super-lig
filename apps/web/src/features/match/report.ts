@@ -39,6 +39,43 @@ export function reportSubstitutions(match: MatchDetail): ReportSubstitution[] {
     }));
 }
 
+export interface ReportBrawl {
+  /** Kavganın maç saati (sn) ve dakikası. */
+  t: number;
+  minute: number;
+  /** Başlatan ve karşısındaki. */
+  side: Side;
+  name: string;
+  targetName: string;
+  /** Kavganın kartları (aynı oyuncuya ikinci sarı ise sarı ve kırmızı ayrı). */
+  cards: { side: Side; name: string; red: boolean }[];
+}
+
+/** Maçtaki kavga (GAME_DESIGN › Derbiler › Kavga; en çok bir); yoksa null. */
+export function reportBrawl(match: MatchDetail): ReportBrawl | null {
+  const names = lineupNames(match.lineups);
+  const name = (id: string | null) => (id && names.get(id)) || "?";
+  const i = match.events.findIndex((e) => e.type === "brawl" && e.side !== null);
+  const b = match.events[i];
+  if (!b?.side) return null;
+  const isCard = (type: string) => type === "yellowCard" || type === "redCard";
+  const rest = match.events.slice(i + 1);
+  const first = rest.find((e) => isCard(e.type));
+  const cards = first
+    ? rest
+        .filter((e) => isCard(e.type) && e.t === first.t && e.side !== null)
+        .map((e) => ({ side: e.side!, name: name(e.playerId), red: e.type === "redCard" }))
+    : [];
+  return {
+    t: b.t,
+    minute: b.minute,
+    side: b.side,
+    name: name(b.playerId),
+    targetName: name(b.targetPlayerId),
+    cards,
+  };
+}
+
 /** Gol listesi, dakika sırasıyla. */
 export function reportGoals(match: MatchDetail): ReportGoal[] {
   const names = lineupNames(match.lineups);

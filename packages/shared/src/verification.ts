@@ -80,6 +80,24 @@ export const MatchInputTeamSchema = z
   })
   .strict();
 
+/**
+ * Kavga ayarları (kilitte, iki kulübün gerginliğinden; sayılar `settings` › `brawl.*`). `chance`
+ * maç başına olasılıktır; motor bunu kartla biten faullere (kıvılcım) böler.
+ */
+export const BrawlConfigSchema = z
+  .object({
+    /** Maçta kavga çıkma olasılığı (0–1): gerginlik × `brawl.chancePerTension`, en çok `brawl.maxChance`. */
+    chance: z.number().min(0).max(1),
+    /** Kavgayı başlatanın doğrudan kırmızı görme olasılığı (yoksa sarı). */
+    redChance: z.number().min(0).max(1),
+    /** Kavgada kart gören oyuncu sayısı aralığı (başlatan dahil). */
+    minCards: z.number().int().min(1).max(8),
+    maxCards: z.number().int().min(1).max(8),
+  })
+  .strict()
+  .refine((b) => b.minCards <= b.maxCards, { message: "minCards > maxCards" });
+export type BrawlConfig = z.infer<typeof BrawlConfigSchema>;
+
 /** Motor ayarları (`settings` › `engine.*`); verilmeyenler motorun varsayılanıdır. */
 export const MatchInputConfigSchema = z
   .object({
@@ -96,6 +114,11 @@ export const MatchInputConfigSchema = z
     extraTimeSeconds: z.number().min(0).max(3600),
     /** Kupa: eşitlik sürerse penaltı atışları. */
     penaltyShootout: z.boolean(),
+    /**
+     * Kavga (GAME_DESIGN › Derbiler › Kavga): iki kulübün gerginliği eşiğin (`brawl.minTension`)
+     * altındaysa yoktur; motor kavga çıkarmaz ve maç bu alan hiç yokmuş gibi oynanır.
+     */
+    brawl: BrawlConfigSchema,
   })
   .partial()
   .strict();

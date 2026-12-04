@@ -18,7 +18,7 @@ import { dayForm } from "../domain/day-form";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
 import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
-import { isDerby, recordTension } from "../league/derby";
+import { brawlConfig, recordTension, tensionOf } from "../league/derby";
 import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
@@ -181,8 +181,11 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // jsonb'ye yazılıp okunacak: özet de aynı (JSON'dan geçmiş) değer üzerinden hesaplanır.
   const recovery = await recoveryRules(tx);
   // Derbi (GAME_DESIGN › Derbiler): gerginlik kilit anında eşiğe ulaştıysa kart olasılığı artar.
-  const derby = await isDerby(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
+  const tension = await tensionOf(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
+  const derby = tension >= (await getSetting(tx, "derby.threshold"));
   const cardMultiplier = derby ? await getSetting(tx, "derby.cardMultiplier") : 1;
+  // Kavga (GAME_DESIGN › Derbiler › Kavga): gerginliğe bağlı olasılık; düşükse ayar yazılmaz.
+  const brawl = await brawlConfig(tx, tension);
   // Kupa (GAME_DESIGN › Lig kupası): uzatma ve penaltı, finalde tarafsız saha, kupa ateşi.
   const cup = fixture.competition === "cup" ? await cupMatchSetup(tx, fixture) : null;
   // Play-off (iki lig): tarafsız saha, uzatma ve penaltı.
@@ -194,6 +197,7 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
       config: {
         ...(await engineConfig(tx)),
         ...(cardMultiplier !== 1 ? { cardMultiplier } : {}),
+        ...(brawl ? { brawl } : {}),
         ...(cup?.config ?? {}),
         ...(playoff ?? {}),
       },

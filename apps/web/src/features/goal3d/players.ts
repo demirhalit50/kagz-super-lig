@@ -115,6 +115,8 @@ const ONE_SHOT: Record<ActionKind, { clip: string | null; duration: number }> = 
   tackle: { clip: "tackle", duration: 0.83 },
   fall: { clip: "fall", duration: 0.83 },
   celebrate: { clip: "celebrate", duration: 2.5 },
+  // Kavgada itme: animasyonsuz, kollar ve gövde elle (`shovePose`).
+  shove: { clip: null, duration: 0.7 },
 };
 const FADE = 0.15;
 
@@ -132,6 +134,18 @@ function kickPose(p: number): { thigh: number; calf: number } {
   const k = smooth(0.6, 1, p);
   return { thigh: 0.9 * (1 - k), calf: 0.1 * (1 - k) };
 }
+
+/**
+ * İtme: kollar hızla öne uzanır, gövde öne eğilir, sonra toparlanır. Radyan; `p` 0–1 ilerleme.
+ * Kemik eksenleri modelinkidir (bacakta olduğu gibi X ekseninde eksi öne).
+ */
+export function shovePose(p: number): { arm: number; elbow: number; lean: number } {
+  const k = p < 0.3 ? smooth(0, 0.3, p) : 1 - smooth(0.45, 1, p);
+  return { arm: SHOVE_ARM * k, elbow: SHOVE_ELBOW * k, lean: SHOVE_LEAN * k };
+}
+const SHOVE_ARM = 1.25;
+const SHOVE_ELBOW = 0.5;
+const SHOVE_LEAN = 0.22;
 
 /** Açıyı (radyan) hedefe doğru kısa yoldan yaklaştırır. */
 function turn(from: number, to: number, k: number): number {
@@ -190,9 +204,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const hairStyle = variant % 3; // 0 kazınmış, 1 kısa, 2 saçsız
   let thigh: THREE.Object3D | null = null;
   let calf: THREE.Object3D | null = null;
+  // İtme (kavga) için kollar ve gövde.
+  const arms: THREE.Object3D[] = [];
+  const elbows: THREE.Object3D[] = [];
+  let spine: THREE.Object3D | null = null;
   root.traverse((n) => {
     if (n.name === "thigh_r") thigh = n;
     if (n.name === "calf_r") calf = n;
+    if (n.name === "upperarm_l" || n.name === "upperarm_r") arms.push(n);
+    if (n.name === "lowerarm_l" || n.name === "lowerarm_r") elbows.push(n);
+    if (n.name === "spine_02") spine = n;
     if (n.name === "hair_0") n.visible = hairStyle === 0;
     if (n.name === "hair_1") n.visible = hairStyle === 1;
     if (!(n instanceof THREE.Mesh)) return;
@@ -216,6 +237,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     n.material = mat;
   });
 
+  /** Bu karede elle eklenen açılar (bir sonraki karede geri alınır). */
+  const posed: { bone: THREE.Object3D; angle: number }[] = [];
   const mixer = new THREE.AnimationMixer(root);
   const action = (name: string) => {
     const clip = gltf.animations.find((a) => a.name === name);
@@ -288,12 +311,26 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         l.action?.setEffectiveWeight(w * (1 - shotW));
         if (l.action && l.speed > 0) l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
       }
+      // Elle verilen açılar (vuruş, itme) önceki karede eklendiyse geri alınır: karışım kemiği
+      // yalnızca değeri değişince yeniden yazar (durunca yazmaz), yoksa açı kare kare birikir.
+      for (const o of posed) o.bone.rotateX(-o.angle);
+      posed.length = 0;
+      const pose = (bone: THREE.Object3D, angle: number) => {
+        bone.rotateX(angle);
+        posed.push({ bone, angle });
+      };
       mixer.update(snap ? 0 : Math.max(0, dt));
 
       if (act?.kind === "kick" && thigh && calf) {
         const p = kickPose(el / dur);
-        (thigh as THREE.Object3D).rotateX(-p.thigh);
-        (calf as THREE.Object3D).rotateX(p.calf);
+        pose(thigh, -p.thigh);
+        pose(calf, p.calf);
+      }
+      if (act?.kind === "shove") {
+        const p = shovePose(el / dur);
+        for (const a of arms) pose(a, -p.arm);
+        for (const e of elbows) pose(e, p.elbow);
+        if (spine) pose(spine, p.lean);
       }
     },
   };

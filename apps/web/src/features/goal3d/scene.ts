@@ -10,7 +10,7 @@ import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./pl
  * kapsül); golü atan oyuncunun altında sarı halka. Kamera hazır açılardan biriyle topu izler.
  */
 
-export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter"] as const;
+export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "close"] as const;
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
@@ -238,6 +238,10 @@ export function createGoalScene(
       const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
       target.pos.set(sx - to.x * 9, 4, sz - to.z * 9);
       target.look.set(goalWorldX, 1.2, 0);
+    } else if (mode === "close") {
+      // Yakın (kavga): topun olduğu yere yandan, göz hizasının biraz üstünden.
+      target.pos.set(bx + 4, 3.2, bz + 8.5);
+      target.look.set(bx, 1, bz);
     } else {
       target.pos.set(bx * 0.95, 12, bz * 0.4 + 28);
       target.look.set(bx, 0.5, bz);
