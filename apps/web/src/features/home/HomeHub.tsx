@@ -274,7 +274,7 @@ export function QuickLinks({ hasClub }: { hasClub: boolean }) {
             <li key={l.to}>
               <Link
                 to={l.to}
-                className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface p-2 text-center text-xs font-medium transition-colors hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
+                className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface p-2 text-center text-xs font-medium hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
               >
                 {l.icon}
                 <span className="leading-tight">{l.label}</span>

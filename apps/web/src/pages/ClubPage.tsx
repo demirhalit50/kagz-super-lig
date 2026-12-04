@@ -332,7 +332,7 @@ function TrainingLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to="/training"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Dumbbell className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">
@@ -350,7 +350,7 @@ function FinanceLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to="/finance"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Wallet className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">
@@ -373,7 +373,7 @@ function CoachLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to="/coach"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <ClipboardList className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">
@@ -392,7 +392,7 @@ function CrestLink() {
   return (
     <Link
       to="/club/crest"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Shield className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">Kulüp arması</span>
@@ -406,7 +406,7 @@ function MascotLink() {
   return (
     <Link
       to="/club/mascot"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <PawPrint className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">Kulüp maskotu</span>
@@ -458,7 +458,7 @@ function MuseumLink({ clubId, own = false }: { clubId: string; own?: boolean }) 
   return (
     <Link
       to={own ? "/museum" : `/clubs/${clubId}/museum`}
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Landmark className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">
@@ -478,7 +478,7 @@ function FacilitiesLink({ clubId, own = false }: { clubId: string; own?: boolean
   return (
     <Link
       to={own ? "/facilities" : `/clubs/${clubId}/facilities`}
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Building2 className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">
@@ -501,7 +501,7 @@ function YouthLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to={`/clubs/${clubId}/youth`}
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Sprout className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">

@@ -130,7 +130,7 @@ export function LiveTacticButton({
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
           <div
-            className="absolute inset-0 bg-black/60"
+            className="sheet-backdrop absolute inset-0 bg-black/60"
             aria-hidden
             onClick={() => setOpen(false)}
           />
@@ -138,7 +138,7 @@ export function LiveTacticButton({
             role="dialog"
             aria-modal="true"
             aria-label="Canlı taktik"
-            className="relative flex max-h-[90%] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-xl border border-border bg-background p-4 md:rounded-xl"
+            className="sheet-panel relative flex max-h-[90%] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-xl border border-border bg-background p-4 md:rounded-xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Taktik değiştir</h2>

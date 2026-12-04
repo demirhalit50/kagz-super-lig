@@ -28,6 +28,9 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", testStorage());
 });
 
+/** jsdom kaydırmayı desteklemiyor (sayfa geçişi yeni sayfada başa kaydırır); sessizce geçilir. */
+window.scrollTo = () => {};
+
 /**
  * CI'da `pnpm -r test` web testlerini sunucunun veritabanı testleriyle aynı anda koşturuyor ve
  * makine yavaş: `findBy*` / `waitFor` varsayılan 1 sn beklemesi orada ara sıra yetmiyordu.

@@ -163,12 +163,16 @@ export function HowToPlayDialog({ isGuest, onClose }: { isGuest: boolean; onClos
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
-      <div className="absolute inset-0 bg-black/60" aria-hidden="true" onClick={onClose} />
+      <div
+        className="sheet-backdrop absolute inset-0 bg-black/60"
+        aria-hidden="true"
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="pb-safe relative flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-md md:rounded-xl"
+        className="sheet-panel pb-safe relative flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-md md:rounded-xl"
       >
         <div className="flex items-start gap-3 border-b border-border p-4">
           <div className="min-w-0 flex-1">

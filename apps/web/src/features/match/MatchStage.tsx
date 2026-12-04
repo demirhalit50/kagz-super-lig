@@ -2,6 +2,7 @@ import type { ConditionSample, MatchEvent, MatchLineups, PositionFrame } from "@
 import { Sparkles } from "lucide-react";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { MascotView } from "@/components/Mascot";
+import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
@@ -132,7 +133,8 @@ export function MatchStage({
                 className="font-display text-2xl font-bold tabular-nums @2xl:text-xl"
                 aria-live="polite"
               >
-                {live.score.home} – {live.score.away}
+                <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight> –{" "}
+                <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
               </div>
               <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
                 {badge}
