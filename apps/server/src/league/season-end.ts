@@ -25,6 +25,7 @@ import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
+import { settleSponsors } from "./sponsor";
 
 /** Şemadaki en büyük yaş: bu yaşa gelen oyuncu sezon sonunda mutlaka emekli olur. */
 const MAX_AGE = 45;
@@ -259,6 +260,9 @@ export async function seasonEndInTx(
   summary.freeCoachesLeft = await retireFreeCoaches(tx, season);
   summary.scoutContractsExpired = await expireScoutContracts(tx, season);
 
+  // --- 6. Sponsor primleri: hedef tuttuysa (iptal edilen sezonda yok) ---
+  const sponsorBonuses = await settleSponsors(tx, season, now);
+
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {
     actor: null,
@@ -285,6 +289,7 @@ export async function seasonEndInTx(
         ? { scoutContractsExpired: summary.scoutContractsExpired }
         : {}),
       ...(scoutsRetired.length ? { scoutsRetired } : {}),
+      ...(sponsorBonuses ? { sponsorBonuses } : {}),
     },
   });
   return summary;

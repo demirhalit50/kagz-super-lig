@@ -184,6 +184,7 @@ describe.runIf(HAS_TEST_DB)("gelir, gider ve finans uçları (gerçek veritaban�
       { kind: "leagueShare", amount: 6_000_000 },
       { kind: "tickets", amount: sum("tickets") },
       { kind: "performance", amount: sum("performance") },
+      { kind: "sponsor", amount: sum("sponsor") },
       { kind: "transferSale", amount: 0 },
     ]);
     expect(detail.expenses.find((e) => e.kind === "playerWages")!.amount).toBe(sum("playerWages"));

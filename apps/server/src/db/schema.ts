@@ -31,6 +31,8 @@ import type {
   PressTone,
   PositionFrame,
   SpeedChange,
+  SponsorOffer,
+  SponsorOfferKind,
   LiveTacticOrder,
   LiveSpeed,
   Tactic,
@@ -904,6 +906,33 @@ export const budgetTransactions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("budget_tx_club_idx").on(t.clubId, t.createdAt)],
+);
+
+/**
+ * Kulübün sezonluk sponsor teklifleri ve seçimi (GAME_DESIGN › Stadyum ve ekonomi › Sponsor).
+ * Teklifler sezon başlatılırken üretilir; tutarlar o anki ayardan teklife yazılır (sonradan ayar
+ * değişse de anlaşma değişmez). `result*` yalnızca hedefli ve karışık teklifte sezon sonunda dolar.
+ */
+export const clubSponsors = pgTable(
+  "club_sponsors",
+  {
+    season: integer("season").notNull(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Hedefin hesaplandığı sezon başı ilk 11 gücü sırası (kulübün kendi liginde). */
+    strengthRank: integer("strength_rank").notNull(),
+    offers: jsonb("offers").$type<SponsorOffer[]>().notNull(),
+    chosenKind: text("chosen_kind").$type<SponsorOfferKind>(),
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
+    /** Süre bitince kendiliğinden verilen sabit teklif. */
+    auto: boolean("auto").notNull().default(false),
+    resultPosition: integer("result_position"),
+    resultMet: boolean("result_met"),
+    resultPaid: bigint("result_paid", { mode: "number" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.clubId] })],
 );
 
 export const facilities = pgTable(

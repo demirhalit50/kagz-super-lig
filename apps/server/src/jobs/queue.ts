@@ -67,6 +67,7 @@ export async function startMatchdayJobs(
         summary.auctionsOpened.length ||
         summary.auctionsClosed.length ||
         summary.auctionPoolsToppedUp.length ||
+        summary.sponsorsAssigned ||
         summary.seasonEnded !== null
       ) {
         log.info({ summary }, "Maç günü işi tamamlandı");

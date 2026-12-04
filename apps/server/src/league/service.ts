@@ -39,6 +39,7 @@ import { leagueOnly } from "./competition";
 import { unfinished } from "./fixture-status";
 import { reusableFrom, reuseSeasonNumber } from "./season-reuse";
 import { endInterim } from "./interim";
+import { createSponsorOffers } from "./sponsor";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -429,6 +430,8 @@ export async function startSeason(
     await payLeagueShare(tx, season, unpaid, new Date(), (id) =>
       divisionOf(id) === "first" ? firstFactor : 1,
     );
+    // Sponsor teklifleri (GAME_DESIGN › Sponsor): hedef, sezon başı ilk 11 gücü sırasından.
+    await createSponsorOffers(tx, season, clubIds, divisionOf, await clubStrengths(tx));
     const kept = reused?.keptWindows ?? [];
     // Ligi sıfırladıktan sonraki ara dönem biter: o dönemin açık yaz dönemi şimdi kapanır ve 1.
     // sezonun yaz dönemi sayılır (yeniden kurulmaz).

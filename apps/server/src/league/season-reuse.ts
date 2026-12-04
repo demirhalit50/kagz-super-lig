@@ -11,6 +11,7 @@ import {
   bigMoments,
   budgetTransactions,
   clubs,
+  clubSponsors,
   coaches,
   cupRounds,
   cupTies,
@@ -35,7 +36,7 @@ import { unfinished } from "./fixture-status";
  *
  * - geri dönülen sezonların maçları (lig, kupa, play-off; maça bağlı kayıtlar yabancı anahtarla),
  *   kupa turları, lig dağılımı, derbi gerginliği, ödül ve haftanın golü kayıtları silinir;
- * - son sezonun gelişim, oyuncu geçmişi, büyük an ve bütçe kayıtları yeni numaraya taşınır, aradaki
+ * - son sezonun gelişim, oyuncu geçmişi, büyük an, sponsor ve bütçe kayıtları yeni numaraya taşınır, aradaki
  *   sezonlarınki silinir (bütçe kayıtları ve para kalır);
  * - sözleşme bitişleri, emeklilik duyuruları ve "bu sezon yapıldı" işaretleri aradaki fark kadar
  *   geri kaydırılır;
@@ -139,6 +140,9 @@ export async function reuseSeasonNumber(
     await tx.update(playerHistory).set({ season: target }).where(eq(playerHistory.season, latest));
     await tx.delete(bigMoments).where(between(bigMoments.season));
     await tx.update(bigMoments).set({ season: target }).where(eq(bigMoments.season, latest));
+    // Sponsor: son sezonun teklifleri ve seçimi yeni numaraya geçer (peşin yeniden ödenmez).
+    await tx.delete(clubSponsors).where(between(clubSponsors.season));
+    await tx.update(clubSponsors).set({ season: target }).where(eq(clubSponsors.season, latest));
     // Para hareketleri silinmez; son sezonunkiler yeni numaraya geçer (lig ortak geliri yeniden
     // ödenmesin diye referansıyla).
     await tx
