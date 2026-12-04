@@ -11,6 +11,8 @@ export interface GoalAssets {
   player: GLTF | null;
   stadium: THREE.Texture | null;
   grass: THREE.Texture | null;
+  /** Seyirci modelinin pozları (ayaklar y = 0, yüz +z); yoksa tribünde yedek figür. */
+  crowd?: THREE.BufferGeometry[];
 }
 
 const BASE = `${import.meta.env.BASE_URL}3d/`;
