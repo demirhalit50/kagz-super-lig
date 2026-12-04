@@ -1,4 +1,5 @@
 import type { BigMomentKind } from "@kagz/engine";
+import type { StoredKits } from "../domain/kits";
 import type { StoredMascot } from "../domain/mascot";
 import type {
   AiProvider,
@@ -16,6 +17,7 @@ import type {
   FinanceKind,
   GroupInviteRole,
   InviteRole,
+  KitKind,
   KitPattern,
   Lot,
   ConditionSample,
@@ -241,6 +243,22 @@ export const clubs = pgTable(
     mascotVersion: integer("mascot_version").notNull().default(0),
     mascotChangedSeason: integer("mascot_changed_season"),
     mascotFreeNext: boolean("mascot_free_next").notNull().default(true),
+    /**
+     * Formalar (GAME_DESIGN › Forma tasarımı): iç saha ve deplasman şablonu. İç saha deseni
+     * `kitPattern`, zemini ve desen rengi kulübün renkleridir (burada yalnızca kol, yaka, numara).
+     * Null ise tasarlanmamış: `defaultClubKits`.
+     */
+    kits: jsonb("kits").$type<StoredKits>(),
+    /** Şablonların sezonluk değiştirme hakkı (armadaki alanlarla aynı iş). */
+    kitsChangedSeason: integer("kits_changed_season"),
+    kitsFreeNext: boolean("kits_free_next").notNull().default(true),
+    /**
+     * Yüklenen forma görsellerinin güncel sürümü (baytları `club_kit_images`'te); null ise görsel
+     * yok. Sayaç kulüp başına hiç azalmaz (bkz. `crestVersion`).
+     */
+    kitHomeImage: integer("kit_home_image"),
+    kitAwayImage: integer("kit_away_image"),
+    kitImageVersion: integer("kit_image_version").notNull().default(0),
     /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
     budget: bigint("budget", { mode: "number" }).notNull().default(0),
     /**
@@ -294,6 +312,20 @@ export const clubMascotImages = pgTable("club_mascot_images", {
   png: bytea("png").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Yüklenen forma görseli (formaya göre; 512×512 PNG, en fazla 300 KB). */
+export const clubKitImages = pgTable(
+  "club_kit_images",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<KitKind>().notNull(),
+    png: bytea("png").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clubId, t.kind] })],
+);
 
 export const players = pgTable(
   "players",

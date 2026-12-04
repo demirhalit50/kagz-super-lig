@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AttributesSchema } from "./attributes";
 import { IdSchema } from "./common";
+import { KitDesignSchema } from "./kit";
 import { LiveTacticOrderSchema } from "./live-tactic";
 import { MatchStatsSchema, ScoreSchema } from "./match";
 import { PositionSchema } from "./player";
@@ -129,6 +130,14 @@ export const MatchInputSchema = z
     config: MatchInputConfigSchema,
     home: MatchInputTeamSchema,
     away: MatchInputTeamSchema,
+    /**
+     * Maçta giyilen formalar (GAME_DESIGN › Forma tasarımı › Maçta hangi forma): kilitte
+     * `matchKits` ile seçilir (`kit.clashThreshold`), görsel adresi olmadan. Motor kullanmaz;
+     * girdiyle birlikte dondurulur ve özete girer, böylece maç ekranı ve 3D tekrar sonradan forma
+     * değişse de aynı formayı gösterir (`MatchDetail.kits`). Bu özellikten önce kilitlenen maçta
+     * yok. İsteğe bağlı (geriye uyumlu).
+     */
+    kits: z.object({ home: KitDesignSchema, away: KitDesignSchema }).strict().optional(),
   })
   .strict();
 export type MatchInput = z.infer<typeof MatchInputSchema>;

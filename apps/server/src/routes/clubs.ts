@@ -15,6 +15,7 @@ import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { entryCondition, recoveryRules } from "../domain/condition";
 import { toCrest, type StoredCrest } from "../domain/crest";
+import { toClubKits, type StoredKits } from "../domain/kits";
 import { toMascot, type StoredMascot } from "../domain/mascot";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
@@ -41,13 +42,20 @@ export const clubColumns = {
   secondaryColor: clubs.secondaryColor,
   stadiumName: clubs.stadiumName,
   kitPattern: clubs.kitPattern,
+  kits: clubs.kits,
+  kitHomeImage: clubs.kitHomeImage,
+  kitAwayImage: clubs.kitAwayImage,
   crest: clubs.crest,
   mascot: clubs.mascot,
   slogan: clubs.slogan,
 };
 
-type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest" | "mascot" | "slogan"> & {
+type ClubRow = Omit<Club, "kitPattern" | "kits" | "joinsSeason" | "crest" | "mascot" | "slogan"> & {
   kitPattern: Club["kitPattern"] | null;
+  /** Saklanan forma şablonları ve görsel sürümleri; yeni kurulan kulüpte yoktur (varsayılanlar). */
+  kits?: StoredKits | null;
+  kitHomeImage?: number | null;
+  kitAwayImage?: number | null;
   /** Saklanan arma; yeni kurulan kulüpte yoktur. */
   crest?: StoredCrest | null;
   /** Saklanan maskot ve slogan; yeni kurulan kulüpte yoktur. */
@@ -57,15 +65,34 @@ type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest" | "mascot" | "s
 
 /**
  * Satır → shared `Club`: forma tipi yoksa (düz), arma yoksa (kısaltmalı rozet) ve katılım sezonu
- * yoksa alan hiç gönderilmez.
+ * yoksa alan hiç gönderilmez. Formalar her zaman dolu: tasarlanmamış kulüpte varsayılanlar.
  */
 export function toClub(row: ClubRow, joinsSeason?: number, division?: Division): Club {
-  const { kitPattern, crest: stored, mascot: storedMascot, slogan, ...club } = row;
+  const {
+    kitPattern,
+    kits: storedKits,
+    kitHomeImage,
+    kitAwayImage,
+    crest: stored,
+    mascot: storedMascot,
+    slogan,
+    ...club
+  } = row;
   const crest = toCrest(club.id, stored ?? null);
   const mascot = toMascot(club.id, storedMascot ?? null);
+  const kits = toClubKits({
+    id: club.id,
+    primaryColor: club.primaryColor,
+    secondaryColor: club.secondaryColor,
+    kitPattern: kitPattern ?? null,
+    kits: storedKits ?? null,
+    kitHomeImage: kitHomeImage ?? null,
+    kitAwayImage: kitAwayImage ?? null,
+  });
   return {
     ...club,
     ...(kitPattern ? { kitPattern } : {}),
+    kits,
     ...(crest ? { crest } : {}),
     ...(mascot ? { mascot } : {}),
     ...(slogan ? { slogan } : {}),

@@ -19,6 +19,7 @@ import {
 } from "../db/schema";
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
+import { toClubKits } from "../domain/kits";
 import { HttpError, badRequest, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { seasonPlan } from "../league/divisions";
@@ -143,6 +144,7 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
           shortName,
           ownerName: null,
           isBot: true,
+          kits: toClubKits({ id: created.id, ...identity, kitPattern: null }),
           // Hiç sezon yokken oluşturulan kulüp herkesle birlikte ilk sezona girer.
           ...(last?.season == null ? {} : { joinsSeason }),
         },
