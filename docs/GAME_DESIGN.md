@@ -211,9 +211,19 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 **Oyuncu satma ve bırakma:**
 
 - Kullanıcı kendi oyuncusunu havuza koyabilir. Satış bedelinin %85'i kulübe, %15'i lig ortak fonuna gider.
-- Arkadaşlar arasında doğrudan takas ya da satış yoktur. Her el değiştirme açık artırmadan geçer.
+- Kulüpler arasında takas ve doğrudan satış da vardır (aşağıda); bunun dışında her el değiştirme açık artırmadan geçer.
 - İstenmeyen oyuncu serbest bırakılabilir. Kalan sözleşmesinin yarısı tazminat olarak ödenir.
 - Ligin havuza çıkardığı ve teklif almayan oyuncular dönem sonunda ligden silinir.
+
+**Takas ve doğrudan satış (Halit kararı, 2026-12-04):** Menajer başka bir menajerin kulübüne teklif gönderir. Teklifte verilecek oyuncular, istenen oyuncular ve isteğe bağlı para (iki yönden birinde) bulunur; en az bir oyuncu el değiştirmelidir. Böylece doğrudan satış ("oyuncunu şu paraya al") ve paralı takas ("benim iki oyuncum + 2 M € senin yıldızına") aynı tekliftir.
+
+- **Ne zaman:** Yalnızca transfer dönemi açıkken gönderilir ve kabul edilir. Dönem kapanınca açık teklifler düşer.
+- **Onay:** Yalnızca karşı taraf; kabul edince takas hemen gerçekleşir. Karşı taraf reddedebilir; gönderen, kabul edilene kadar geri çekebilir. Bot kulüplerle takas yoktur.
+- **Adalet sınırı:** Her tarafın değeri, verdiği oyuncuların taban fiyatı toplamı ile verdiği paradır. Küçük değer büyüğün en az %70'i olmalıdır (fark en çok %30); değilse teklif gönderilemez.
+- **Para:** Kesinti yoktur, tutar olduğu gibi karşı tarafa geçer. Gönderenin kullanılabilir bütçesi kabul anında yetmelidir.
+- **Kadro ve maaş:** Takastan sonra iki kulübün A takımı da 18–25 kişi arasında kalmalı, maaş toplamı tavanı geçmemelidir. Oyuncu sözleşmesiyle (maaşı ve kalan süresiyle) geçer. Havuza konmuş oyuncu takasa konamaz. Bir oyuncu birden çok açık teklifte olabilir; biri kabul edilince oyuncunun diğer teklifleri düşer.
+- **Görünürlük:** Teklifi yalnızca iki kulübün menajeri görür. Gerçekleşen takas haber akışına düşer.
+- TODO(design): teklifin geçerlilik süresi (öneri 24 saat) ve bir kulübün aynı anda açık tutabileceği teklif sayısı (öneri 5) önerilerdir; sayılar `settings` › `trade.*` içindedir (`trade.maxValueGap` = 0,3).
 
 **Satış, serbest bırakma ve sözleşme ayrıntıları (Hamıbıra kararı, 2026-12-02):**
 
