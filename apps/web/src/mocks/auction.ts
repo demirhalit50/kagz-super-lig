@@ -37,9 +37,13 @@ import { clubs, playersByClub } from "./data";
 import {
   budgetOf,
   contractOf,
+  listedPlayers,
   mockBasePrice,
   round,
   salaryOf,
+  salaryOfPlayer,
+  seasonsLeftOf,
+  SQUAD_MIN,
   squadWages,
   wageCap,
 } from "./economy";
@@ -229,6 +233,65 @@ export function scheduleRival(lotId: string) {
     rivalBid(lotId);
   }, 15_000);
   pendingRivals.add(t);
+}
+
+export type ListingOutcome =
+  { ok: true; lot: Lot } | { ok: false; status: 404 | 409; code: string; message: string };
+
+const listingFail = (code: string, message: string): ListingOutcome => ({
+  ok: false,
+  status: 409,
+  code,
+  message,
+});
+
+const auctionOpen = (now: number) =>
+  now >= Date.parse(auction.startsAt) && now < Math.max(...lots.map((l) => l.endsAt));
+
+/**
+ * Kendi oyuncunu havuza koy (mock). Dönem açıksa oyuncu hemen havuzda görünür ve dönem bitişine
+ * kadar satışta kalır; satılmazsa kulübünde kalır.
+ */
+export function listPlayer(clubId: string, playerId: string, now = Date.now()): ListingOutcome {
+  const squad = playersByClub.get(clubId) ?? [];
+  const p = squad.find((x) => x.id === playerId);
+  if (!p) return { ok: false, status: 404, code: "not_found", message: "Oyuncu kulübünde değil" };
+  if (now >= Math.max(...lots.map((l) => l.endsAt))) {
+    return listingFail("listing_closed", "Transfer dönemi kapandı");
+  }
+  if (listedPlayers.has(p.id)) return listingFail("already_listed", "Oyuncu zaten havuzda");
+  const listedHere = squad.filter((x) => listedPlayers.has(x.id)).length;
+  if (squad.length - listedHere - 1 < SQUAD_MIN) {
+    return listingFail("squad_too_small", `A takımda en az ${SQUAD_MIN} oyuncu kalmalı`);
+  }
+  listedPlayers.add(p.id);
+  const state: LotState = {
+    base: {
+      id: `lot-listed-${p.id}`,
+      player: p,
+      salary: salaryOfPlayer(p),
+      contractSeasons: Math.min(3, Math.max(1, seasonsLeftOf(p))),
+      basePrice: mockBasePrice(p.currentAbility, p.age),
+      sellerClubId: clubId,
+    },
+    highest: null,
+    leaderClubId: null,
+    bidCount: 0,
+    endsAt: Date.parse(auction.endsAt),
+  };
+  lots.push(state);
+  return { ok: true, lot: viewLot(state, clubId, now) };
+}
+
+/** Havuzdan geri al: yalnızca dönem açılmadan önce. */
+export function unlistPlayer(clubId: string, playerId: string, now = Date.now()): ListingOutcome {
+  const i = lots.findIndex((l) => l.base.sellerClubId === clubId && l.base.player.id === playerId);
+  if (i < 0 || !listedPlayers.has(playerId))
+    return listingFail("not_listed", "Oyuncu havuzda değil");
+  if (auctionOpen(now)) return listingFail("listing_started", "Dönem açıldı, geri alınamaz");
+  const [removed] = lots.splice(i, 1);
+  listedPlayers.delete(playerId);
+  return { ok: true, lot: viewLot(removed!, clubId, now) };
 }
 
 /** Testler için: bir oyuncunun bitişini ayarla (uzatmayı denemek için). */

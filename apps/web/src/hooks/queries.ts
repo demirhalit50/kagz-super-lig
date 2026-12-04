@@ -665,6 +665,23 @@ export function useChooseSponsor(clubId: string) {
   });
 }
 
+/** Oyuncu sözleşme işlemleri: yenile, havuza koy / geri al, serbest bırak (yalnızca sahibi). */
+export function usePlayerContract(clubId: string, playerId: string) {
+  const qc = useQueryClient();
+  const params = { clubId, playerId };
+  const refresh = () => {
+    for (const queryKey of [["finance"], ["finances"], AUCTION_KEY, ["club", clubId], ["player"]]) {
+      void qc.invalidateQueries({ queryKey });
+    }
+  };
+  return {
+    renew: useMutation({ mutationFn: () => api.renewContract({ params }), onSuccess: refresh }),
+    list: useMutation({ mutationFn: () => api.listPlayer({ params }), onSuccess: refresh }),
+    unlist: useMutation({ mutationFn: () => api.unlistPlayer({ params }), onSuccess: refresh }),
+    release: useMutation({ mutationFn: () => api.releasePlayer({ params }), onSuccess: refresh }),
+  };
+}
+
 /** Tüm kulüplerin hocaları (herkese açık bilgi). */
 export const useCoaches = () =>
   useQuery({ queryKey: ["coaches"], queryFn: () => api.listCoaches() });

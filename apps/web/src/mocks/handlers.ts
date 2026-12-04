@@ -56,7 +56,9 @@ import {
   auctionState,
   coachAuctionState,
   financeOf,
+  listPlayer,
   placeBid,
+  unlistPlayer,
   placeCoachBid,
   placeScoutBid,
   resetAuction,
@@ -118,7 +120,15 @@ import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
-import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
+import {
+  financeDetail,
+  financeSummary,
+  releasePlayer,
+  renewPlayer,
+  resetContracts,
+  resetExtraTransactions,
+  wageOf,
+} from "./economy";
 import { listMatchdaySpeeds, liveHandlers, resetLiveRooms, setMatchdaySpeed } from "./live";
 
 /**
@@ -566,6 +576,7 @@ export function resetMockSession() {
   seedAudit();
   resetPlayers();
   resetExtraTransactions();
+  resetContracts();
   resetYouth();
   resetAuction();
   resetFacilities();
@@ -1047,6 +1058,51 @@ export const handlers = [
     if (!r.ok) return error(r.status, r.code, r.message, r.details);
     scheduleRival(r.lot.id);
     return { lot: r.lot, finance: r.finance };
+  }),
+  // Oyuncu satma, sözleşme yenileme ve serbest bırakma: yalnızca kulübün sahibi.
+  handle(contract.listPlayer, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunu havuza koyabilirsin");
+    }
+    const r = listPlayer(params.clubId!, params.playerId!);
+    return r.ok ? { lot: r.lot } : error(r.status, r.code, r.message);
+  }),
+  handle(contract.unlistPlayer, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunu geri alabilirsin");
+    }
+    const r = unlistPlayer(params.clubId!, params.playerId!);
+    return r.ok ? { ok: true as const } : error(r.status, r.code, r.message);
+  }),
+  handle(contract.renewContract, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunun sözleşmesini yenileyebilirsin");
+    }
+    const p = playersByClub.get(params.clubId!)?.find((x) => x.id === params.playerId);
+    if (!p) return error(404, "not_found", "Oyuncu kulübünde değil");
+    const code = renewPlayer(params.clubId!, p);
+    if (code === "not_renewable") {
+      return error(409, code, "Yalnızca sözleşmesinin son sezonundaki oyuncu yenilenir");
+    }
+    if (code) return error(409, code, "Maaş tavanı aşılıyor");
+    return { wage: wageOf(p), summary: financeSummary(params.clubId!) };
+  }),
+  handle(contract.releasePlayer, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunu serbest bırakabilirsin");
+    }
+    const p = playersByClub.get(params.clubId!)?.find((x) => x.id === params.playerId);
+    if (!p) return error(404, "not_found", "Oyuncu kulübünde değil");
+    const r = releasePlayer(params.clubId!, p, financeOf(params.clubId!).available);
+    if (r.error) {
+      const message = {
+        player_listed: "Havuza konmuş oyuncu bırakılamaz",
+        squad_too_small: "A takımda en az 18 oyuncu kalmalı",
+        insufficient_funds: "Tazminata bütçe yetmiyor",
+      }[r.error];
+      return error(409, r.error, message);
+    }
+    return { compensation: r.cost!, summary: financeSummary(params.clubId!) };
   }),
   // PAF: kadro ve lig herkese açık; maç kadrosu, taşıma ve kararlar yalnızca sahibine.
   handle(contract.getYouthSquad, ({ params }) => {

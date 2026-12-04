@@ -13,6 +13,7 @@ const badgeVariants = cva(
         away: "bg-away/15 text-away",
         success: "bg-success/15 text-success",
         warning: "bg-warning/15 text-warning",
+        danger: "bg-danger/15 text-danger",
       },
     },
     defaultVariants: { variant: "default" },

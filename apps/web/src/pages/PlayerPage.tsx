@@ -12,7 +12,8 @@ import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
 import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
-import { useClubs, useGoalOfWeek, usePlayer, useSeasonAwards } from "@/hooks/queries";
+import { ContractPanel } from "@/features/finance/ContractPanel";
+import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -28,6 +29,7 @@ export function PlayerPage() {
   );
 
   const seasonAwards = useSeasonAwards();
+  const myClubId = useMe().data?.user?.clubId ?? null;
 
   if (profile.isLoading) {
     return (
@@ -80,6 +82,10 @@ export function PlayerPage() {
         </div>
         <ShareCardButton player={player} club={club ?? null} />
       </div>
+
+      {myClubId && player.clubId === myClubId && (
+        <ContractPanel clubId={myClubId} playerId={player.id} />
+      )}
 
       <PlayerAwards data={seasonAwards.data} playerId={player.id} />
       <PlayerGoalOfWeekAwards winners={awards} />

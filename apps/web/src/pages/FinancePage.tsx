@@ -1,3 +1,5 @@
+import { isExpiring } from "@/features/finance/ContractPanel";
+import { Badge } from "@/components/ui/badge";
 import {
   FINANCE_KIND_LABELS,
   POSITION_LABELS,
@@ -162,6 +164,12 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
                   <span className="text-xs text-muted">
                     {POSITION_LABELS[w.position]} · {w.contractSeasonsLeft} sezon sözleşme
                   </span>
+                  {(isExpiring(w) || w.listed) && (
+                    <span className="flex gap-1 pt-0.5">
+                      {isExpiring(w) && <Badge variant="danger">Sözleşme bitiyor</Badge>}
+                      {w.listed && <Badge variant="outline">Havuzda</Badge>}
+                    </span>
+                  )}
                 </Link>
                 <span className="shrink-0 tabular-nums">{formatMoney(w.salary)}/sezon</span>
               </li>

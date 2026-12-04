@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDivisionChoice } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
+import { expiringWages } from "@/features/finance/ContractPanel";
 import { useClubFinance, useStandings, useTactic } from "@/hooks/queries";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
@@ -59,6 +60,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | undefined }) {
   const finance = useClubFinance(club.id);
   const budget = finance.data?.summary.budget;
+  const expiring = expiringWages(finance.data?.wages ?? []).length;
   return (
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
       <Card className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2">
@@ -97,6 +99,11 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
             </dd>
           </div>
         </dl>
+        {expiring > 0 && (
+          <p className="text-sm font-semibold text-danger">
+            {expiring} oyuncunun sözleşmesi bitiyor
+          </p>
+        )}
       </Card>
     </Link>
   );

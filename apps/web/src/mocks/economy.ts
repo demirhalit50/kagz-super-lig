@@ -8,6 +8,7 @@ import {
   type ClubFinanceDetail,
   type ClubFinanceSummary,
   type FinanceTransaction,
+  type PlayerPublic,
   type PlayerWage,
 } from "@kagz/shared";
 import { clubs, fixtures, fixturesWithScores, playersByClub } from "./data";
@@ -30,11 +31,89 @@ const WIN_BONUS = 150_000;
 const DRAW_BONUS = 50_000;
 const SEASON_ROUNDS = (clubs.length - 1) * 2;
 const DAY = 86_400_000;
+/** A takımın en az oyuncu sayısı (`league.squadMin`). */
+export const SQUAD_MIN = 18;
 
 export const wageCap = () => round(LEAGUE_SHARE * WAGE_CAP_MULTIPLE, 100_000);
 
+/**
+ * Sözleşme durumu (mock; GAME_DESIGN › Satış, serbest bırakma ve sözleşme ayrıntıları). Yenilenen
+ * oyuncunun maaşı ve kalan sezonu burada; havuza konan oyuncular `listedPlayers` içinde.
+ */
+const renewed = new Map<string, { salary: number; seasonsLeft: number }>();
+export const listedPlayers = new Set<string>();
+/** Oynanmış maçların maaşı, kadro ilk değiştiği andaki toplamdan (geçmiş yeniden yazılmasın). */
+const pastWages = new Map<string, number>();
+const freezePastWages = (clubId: string) => {
+  if (!pastWages.has(clubId)) pastWages.set(clubId, squadWages(clubId));
+};
+export function resetContracts() {
+  renewed.clear();
+  listedPlayers.clear();
+  pastWages.clear();
+}
+
+type WagePlayer = Pick<PlayerPublic, "id" | "currentAbility" | "age">;
+export const salaryOfPlayer = (p: WagePlayer) =>
+  renewed.get(p.id)?.salary ?? salaryOf(p.currentAbility, p.age);
+export const seasonsLeftOf = (p: WagePlayer) => renewed.get(p.id)?.seasonsLeft ?? contractOf(p.age);
+/** Serbest bırakma tazminatı: kalan sözleşmenin yarısı. */
+export const releaseCostOf = (p: WagePlayer) =>
+  round(salaryOfPlayer(p) * seasonsLeftOf(p) * 0.5, 1_000);
+
+/** Finans sayfasındaki maaş satırı (yenileme teklifi, tazminat, havuz durumu dahil). */
+export function wageOf(
+  p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position">,
+): PlayerWage {
+  const left = seasonsLeftOf(p);
+  return {
+    playerId: p.id,
+    name: `${p.firstName} ${p.lastName}`,
+    position: p.position,
+    salary: salaryOfPlayer(p),
+    contractSeasonsLeft: left,
+    renewal:
+      left === 1 ? { salary: salaryOf(p.currentAbility, p.age), seasons: contractOf(p.age) } : null,
+    releaseCost: releaseCostOf(p),
+    listed: listedPlayers.has(p.id),
+  };
+}
+
 export const squadWages = (clubId: string) =>
-  (playersByClub.get(clubId) ?? []).reduce((s, p) => s + salaryOf(p.currentAbility, p.age), 0);
+  (playersByClub.get(clubId) ?? []).reduce((s, p) => s + salaryOfPlayer(p), 0);
+
+/** Sözleşmeyi yenile: yalnızca son sezonunda; maaş güncel MY ve yaşa göre, süre yaşa göre. */
+export function renewPlayer(clubId: string, p: WagePlayer): string | null {
+  if (seasonsLeftOf(p) !== 1) return "not_renewable";
+  const salary = salaryOf(p.currentAbility, p.age);
+  if (squadWages(clubId) - salaryOfPlayer(p) + salary > wageCap()) return "wage_cap_exceeded";
+  freezePastWages(clubId);
+  renewed.set(p.id, { salary, seasonsLeft: 1 + contractOf(p.age) });
+  return null;
+}
+
+/** Serbest bırak: tazminat bütçeden düşer, oyuncu kadrodan çıkar. */
+export function releasePlayer(clubId: string, p: WagePlayer, available: number, now = Date.now()) {
+  const squad = playersByClub.get(clubId) ?? [];
+  const cost = releaseCostOf(p);
+  if (listedPlayers.has(p.id)) return { error: "player_listed" } as const;
+  if (squad.length - 1 < SQUAD_MIN) return { error: "squad_too_small" } as const;
+  if (cost > available) return { error: "insufficient_funds" } as const;
+  freezePastWages(clubId);
+  addTransaction(clubId, {
+    id: `${clubId}-release-${p.id}`,
+    at: new Date(now).toISOString(),
+    kind: "releaseCompensation",
+    amount: -cost,
+    description: "Serbest bırakma tazminatı",
+  });
+  playersByClub.set(
+    clubId,
+    squad.filter((x) => x.id !== p.id),
+  );
+  renewed.delete(p.id);
+  return { cost } as const;
+}
 
 /** Oynanmış maçlar (skor için motor çalışır; oynanmış maç listesi değişmedikçe önbellekte). */
 let scoresKey = "";
@@ -82,7 +161,7 @@ function clubTransactions(clubId: string): FinanceTransaction[] {
     },
   ];
   const ci = clubs.findIndex((c) => c.id === clubId);
-  const weekly = Math.round(squadWages(clubId) / SEASON_ROUNDS);
+  const weekly = Math.round((pastWages.get(clubId) ?? squadWages(clubId)) / SEASON_ROUNDS);
   for (const f of playedMatches()) {
     const home = f.homeClubId === clubId;
     if (!home && f.awayClubId !== clubId) continue;
@@ -136,13 +215,7 @@ export function financeDetail(clubId: string, blocked: number): ClubFinanceDetai
     Math.abs(transactions.filter((t) => t.kind === kind).reduce((s, t) => s + t.amount, 0));
   const summary = financeSummary(clubId);
   const wages: PlayerWage[] = (playersByClub.get(clubId) ?? [])
-    .map((p) => ({
-      playerId: p.id,
-      name: `${p.firstName} ${p.lastName}`,
-      position: p.position,
-      salary: salaryOf(p.currentAbility, p.age),
-      contractSeasonsLeft: contractOf(p.age),
-    }))
+    .map(wageOf)
     .sort((a, b) => b.salary - a.salary);
   return {
     summary,
