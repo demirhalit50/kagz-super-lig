@@ -190,7 +190,7 @@ ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
 
 ## Transfer: açık artırma
 
-Scout ya da başka liglerden oyuncu alımı yoktur. Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
+Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antrenör adayı bulur). Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
 
 | Kural               | Başlangıç değeri                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------- |
@@ -286,7 +286,20 @@ Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocan
 
 **Genel seviye ve maaş (Hamıbıra kararı, 2026-12-02):** Antrenörlerin yalnızca güçlü ve zayıf yönleri değil, genel yetenekleri de birbirinden farklıdır: çoğu orta seviyededir, birkaçı çok iyi, birkaçı zayıftır. İyi bir antrenörün zayıf yönü bile vasat bir antrenörün ortalamasına yakındır. Maaş ve havuzdaki taban fiyat altı özelliğin ortalamasına göre belirlenir: yetenekli antrenör pahalıdır. Sayılar `settings` › `coach.generator`, `coach.salary`, `coach.basePriceMultiple` içindedir.
 
-**Kiralama:** Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur. Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
+**Kiralama:** ~~Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur.~~ Antrenör açık artırması kaldırıldı (aşağıda). Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
+
+**Doğrudan anlaşma ve antrenör scout'u (Halit kararı, 2026-12-04):** Antrenör için açık artırma yoktur. Her kulübün scout'u her hafta o kulübe özel bir **aday listesi** getirir; menajer listeden beğendiğiyle doğrudan anlaşır.
+
+- **Benzer güç:** Adayların genel seviyesi kulübün **ilk 11 ortalama MY**'sine göre belirlenir: güçlü takıma iyi, zayıf takıma vasat adaylar gelir. Her aday yine 2 güçlü ve 1 zayıf yönle üretilir; aynı güçteki iki kulübün listesi farklıdır (şans).
+- **Haftalık yenileme:** Liste haftada bir, haftanın son maç günü işinden sonra yenilenir. İmzalanmayan adaylar listeyle birlikte gider. Liste kulübe özeldir: başka kulüp bu adayları görmez ve kapamaz.
+- **Anlaşma:** Her adayın sabit bir **maaşı** ve tek seferlik bir **imza ücreti** vardır. Maaş mevcut formülle (`coach.salary`) hesaplanır; imza ücreti, açık artırmadaki taban fiyatın yerini alır (`coach.basePriceMultiple`). Menajer sözleşme süresini (1–3 sezon) seçer ve tek tuşla imzalar; imza ücreti bütçeden hemen düşer, maaş maaş tavanına karşı kontrol edilir.
+- **Antrenör değiştirme:** Antrenörü olan kulüp de listeden imzalayabilir. Yeni antrenör imzalanınca eski antrenör mevcut kovma kuralıyla (kalan maaşın yarısı) gönderilir. Haftada en fazla bir antrenör imzalanır.
+- **Scout ağı:** Listenin uzunluğunu ve kalitesini kulübün **scout ağı** tesisi belirler (bkz. Stadyum ve ekonomi). Seviye yükseldikçe daha çok aday gelir ve adayların seviyesi ilk 11 gücünün biraz üstüne kayar.
+- **Herkese açık bilgiler değişmez:** Bir kulübün antrenörünün adı, yaşı ve özellikleri herkese açık; maaş, imza ücreti ve aday listesi yalnızca sahibine görünür.
+- **Bot kulüpler** antrenörünü kendiliğinden tutar; ayrıntısı sunucuda belirlenir.
+- Genç yetenek avcısı bu karardan etkilenmez; o yaz havuzundan açık artırmayla tutulmaya devam eder.
+
+Sayılar `settings` › `coach.shortlist` içindedir. TODO(design): ilk 11 MY'den aday genel seviyesine geçiş ve seviyelerin etkisi öneridir; dengesini Hamıbıra simülasyonla ayarlar.
 
 **Hoca gelişimi:** Hocalar da yaşlanır ve gelişir. Başarılı bir sezon taktik bilgisini, çok genç oynatmak genç geliştirmeyi biraz artırır.
 
@@ -317,6 +330,18 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | 5      | 40.000             | 9 M €             | 1,1 M €                | 6 M €             | 850 bin €              |
 
 Sayılar `settings` › `facility.constructionDays`, `facility.stadium`, `facility.academy` içindedir.
+
+**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, 14 günlük inşaat, peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör aday listesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
+
+| Seviye | Aday sayısı / hafta | Aday seviyesi kayması | Yükseltme | Bakım / sezon |
+| ------ | ------------------- | --------------------- | --------- | ------------- |
+| 1      | 3                   | 0                     | –         | 100 bin €     |
+| 2      | 3                   | +0,5                  | 1 M €     | 175 bin €     |
+| 3      | 4                   | +1                    | 1,75 M €  | 275 bin €     |
+| 4      | 4                   | +1,5                  | 2,75 M €  | 400 bin €     |
+| 5      | 5                   | +2                    | 4 M €     | 575 bin €     |
+
+Kayma, adayların altı özellik ortalamasına (1–20) eklenir. Sayılar `settings` › `facility.scoutNetwork` içindedir. TODO(design): tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi); Hamıbıra simülasyonla doğrular.
 
 **Kartopu önlemleri:**
 
