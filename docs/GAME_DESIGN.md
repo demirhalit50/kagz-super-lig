@@ -15,7 +15,7 @@ Tasarımın dört ilkesi:
 
 ## Lig ve sezon yapısı
 
-Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada iki maç günüyle (ör. Salı ve Cuma 21:00) bir sezon gerçek zamanda yaklaşık 3 ay sürer. Kullanıcı sayısı 12'nin altında kalırsa boş yerleri bot takımlar doldurur.
+Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir maç günüyle (**Cuma 22:00**, Halit kararı, 2026-12-04; `league.matchdayCron` = `0 22 * * 5`) bir sezon gerçek zamanda yaklaşık 5 ay sürer. Kullanıcı sayısı 12'nin altında kalırsa boş yerleri bot takımlar doldurur.
 
 **Bot takımlar (Halit kararı, 2026-12-01):** Admin, panelden bot takım oluşturabilir. Her botun bir gücü vardır; kadro normal oyuncu üreticisiyle kurulur ve ilk 11'in ortalama MY'si seçilen güce yakın olur. Sezon sürerken oluşturulan bot fikstürü bozmamak için **sonraki sezon** lige ve kupaya katılır. Toplam kulüp sayısı `settings` › `league.maxClubs` (varsayılan 25) ile sınırlıdır.
 
@@ -221,7 +221,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 
 **Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir.
 
-- **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (21:00 maçında ertesi gün 12:00). İkisi de 3 gün sürer; saati gelince lig havuzu dalgalar halinde kendiliğinden çıkar (aşağıda).
+- **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (22:00 maçında ertesi gün 13:00). İkisi de 3 gün sürer; saati gelince lig havuzu dalgalar halinde kendiliğinden çıkar (aşağıda).
 - **Dalgalı havuz (Halit kararı, 2026-12-04):** Dönem 72 saat sürer ve 12 saatte bir yeni bir **dalga** açılır (toplam 6 dalga). Ligin havuza çıkaracağı oyuncular dalgalara eşit bölünür (yaz 30 → dalga başına 5, kış 12 → dalga başına 2); her dalganın açık artırması 12 saat sürer, son dakika koruması aynıdır. Kulübün havuza koyduğu oyuncu, konduktan sonra açılan ilk dalgaya girer; son dalga açıldıktan sonra havuza oyuncu konmaz. Genç yetenek avcıları ilk dalgayla çıkar. Hangi oyuncunun hangi dalgada çıkacağı önceden görünmez. Sayılar `settings` › `auction.windowHours` (72), `auction.waveHours` (12) içindedir.
 - **Admin aç/kapat (Halit kararı, 2026-12-04):** Dönemler takvime göre kendiliğinden açılır; admin ayrıca bir dönemi **erken açabilir** (dalgalar o andan başlar, takvimdeki dönem bunun yerine geçer) ya da **erken kapatabilir** (yeni dalga açılmaz; açık dalgaların açık artırmaları süresini doldurur, çıkmamış oyuncular çıkmaz). Takvimde dönem yokken de admin bir dönem açabilir. Her açma ve kapatma gerekçeyle işlem kaydına düşer.
 - **Devre arası:** İkinci yarının ilk maçı, ilk yarının son maçından en az 4 gün sonradır (gerekirse bir maç günü atlanır); kış dönemi bu boşlukta biter.
@@ -734,7 +734,7 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
 
 ## Açık sorular
 
-- [ ] Maç günleri ve saatleri: haftada 2 mi, 3 mü?
+- [x] Maç günleri ve saatleri: haftada bir, Cuma 22:00 (Halit kararı, 2026-12-04).
 - [ ] Potansiyel aralığı önerisi (hocanın özelliğine göre daralan aralık) uygun mu?
 - [ ] Açık artırmada en yüksek teklifi kimin verdiği gizli mi kalsın, açık mı?
 - [ ] Son 3 takıma erken teklif hakkı verilsin mi?
