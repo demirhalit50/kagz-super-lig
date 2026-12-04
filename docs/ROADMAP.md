@@ -363,9 +363,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] Maç ekranında "Taktik" paneli (oyuncu değişikliği, formasyon, talimatlar, roller, oyuncu talimatları; kalan hak, devreye girme dakikası), mock
 
 ---
-- [ ] [F] Kulüp maskotu ve sloganı (Halit kararı, 2026-12-04; GAME_DESIGN › Kulüp maskotu ve sloganı): slogan (istendiği an değişir), maskot (şablon hayvan ya da yüklenen PNG, adıyla; sezonda bir kez), admin kaldırma; kulüp sayfası, maç öncesi, 2D tribün ve müzede görünür
-  - [ ] [F] Sözleşme (`mascot.ts`, `Club.mascot` / `Club.slogan` isteğe bağlı), web ve mock
-  - [ ] [F] (sunucu) Uçlar, görsel saklama, admin kaldırma, işlem kaydı
+
+- [x] [F] Kulüp maskotu ve sloganı (Halit kararı, 2026-12-04; GAME_DESIGN › Kulüp maskotu ve sloganı): slogan (istendiği an değişir), maskot (şablon hayvan ya da yüklenen PNG, adıyla; sezonda bir kez), admin kaldırma; kulüp sayfası, maç öncesi, 2D tribün ve müzede görünür
+  - [x] [F] Sözleşme (`mascot.ts`, `Club.mascot` / `Club.slogan` isteğe bağlı), web ve mock
+  - [x] [F] (sunucu) Uçlar, görsel saklama, admin kaldırma, işlem kaydı
 
 ## Notlar
 

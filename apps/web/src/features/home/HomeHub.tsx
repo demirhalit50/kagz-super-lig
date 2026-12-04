@@ -1,13 +1,14 @@
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
   Building2,
-  CircleHelp,
   ChevronRight,
+  CircleHelp,
   Dumbbell,
   Landmark,
   Lock,
   Mic,
   Newspaper,
+  PawPrint,
   ScrollText,
   Shield,
   ShoppingBag,
@@ -15,8 +16,8 @@ import {
   Telescope,
   Trophy,
   UserRound,
-  Wallet,
   Video,
+  Wallet,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -248,6 +249,7 @@ const QUICK_LINKS: QuickLink[] = [
   },
   { to: "/finance", label: "Finans", icon: <Wallet /> },
   { to: "/club/crest", label: "Arma", icon: <Shield />, clubOnly: true, feature: "crest" },
+  { to: "/club/mascot", label: "Maskot", icon: <PawPrint />, clubOnly: true, feature: "mascot" },
   { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
   { to: "/market", label: "Kara market", icon: <ShoppingBag />, clubOnly: true, feature: "market" },
   { to: "/news", label: "Haberler", icon: <Newspaper /> },

@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Dumbbell,
   Landmark,
+  PawPrint,
   Shield,
   Sprout,
   Store,
@@ -19,6 +20,8 @@ import {
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
+import { ClubIdentity } from "@/features/club/ClubIdentity";
+import { isFeatureReady } from "@/lib/features";
 import { Kit } from "@/components/Kit";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { useClubTroll } from "@/features/trolls/effects";
@@ -178,6 +181,11 @@ export function ClubPage() {
             <SquadCount count={club.data.players.length} />
           </div>
 
+          <ClubIdentity
+            club={club.data.club}
+            isOwn={isOwn}
+            isAdmin={me.data?.user?.role === "admin"}
+          />
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
           {isOwn && (
             <div className="mb-4 grid gap-2 sm:grid-cols-2">
@@ -188,6 +196,7 @@ export function ClubPage() {
               <FacilitiesLink clubId={clubId} own />
               <MuseumLink clubId={clubId} own />
               <CrestLink />
+              <MascotLink />
             </div>
           )}
           {!isOwn && (
@@ -395,6 +404,20 @@ function CrestLink() {
     >
       <Shield className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">Kulüp arması</span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+function MascotLink() {
+  if (!isFeatureReady("mascot")) return null;
+  return (
+    <Link
+      to="/club/mascot"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+    >
+      <PawPrint className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">Kulüp maskotu</span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>
   );

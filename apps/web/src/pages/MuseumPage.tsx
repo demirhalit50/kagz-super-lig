@@ -9,6 +9,7 @@ import {
 import { Award, Medal, ThumbsDown, Trophy } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
+import { MuseumIdentity } from "@/features/club/ClubIdentity";
 import { Badge } from "@/components/ui/badge";
 import { GoalWatchLinks } from "@/features/goal-of-week/GoalOfWeek";
 import { useClubMuseum, useClubs, useMe } from "@/hooks/queries";
@@ -41,6 +42,7 @@ export function MuseumPage() {
         <ErrorBox error={museum.error} />
       ) : (
         <>
+          {club && <MuseumIdentity club={club} />}
           <TrophyCabinet trophies={museum.data.trophies} />
           <Legends museum={museum.data} />
           <Records museum={museum.data} clubs={byId} />

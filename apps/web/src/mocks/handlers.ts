@@ -49,6 +49,7 @@ import {
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
+import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
 import {
   auctionState,
   coachAuctionState,
@@ -557,6 +558,7 @@ export function resetMockSession() {
   resetLiveBetting();
   resetLiveRooms();
   resetCrests();
+  resetMascots();
   resetReleasedClubs();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -853,6 +855,80 @@ export const handlers = [
       "club.crest.remove",
       club.id,
       { kind: "image" },
+      { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.getMascotStatus, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    return mascotStatus(club);
+  }),
+  handle(contract.setClubMascot, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const parsed = contract.setClubMascot.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_mascot_image", "Maskot bilgisi geçersiz");
+    const before = club.mascot ?? null;
+    const r = setMascot(club, parsed.data);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    const summary = (m: typeof before) =>
+      m && {
+        kind: m.kind,
+        ...(m.kind === "template" ? { animal: m.animal } : {}),
+        name: m.name ?? null,
+      };
+    writeAudit(user, "club.mascot", club.id, summary(before), summary(club.mascot ?? null));
+    return r.status;
+  }),
+  handle(contract.setClubSlogan, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const parsed = contract.setClubSlogan.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Slogan en fazla 60 karakter olabilir");
+    const before = club.slogan ?? null;
+    const slogan = parsed.data.slogan || null;
+    if (slogan) club.slogan = slogan;
+    else delete club.slogan;
+    if (before !== slogan) writeAudit(user, "club.slogan", club.id, { slogan: before }, { slogan });
+    return { slogan };
+  }),
+  handle(contract.adminRemoveMascot, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRemoveMascot.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club || !removeMascot(club)) return error(404, "not_found", "Yüklenmiş maskot yok");
+    writeAudit(
+      admin,
+      "club.mascot.remove",
+      club.id,
+      { kind: "image" },
+      { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.adminRemoveSlogan, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminRemoveSlogan.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club?.slogan) return error(404, "not_found", "Slogan yok");
+    const before = club.slogan;
+    delete club.slogan;
+    writeAudit(
+      admin,
+      "club.slogan.remove",
+      club.id,
+      { slogan: before },
       { removed: true, reason: parsed.data.reason },
     );
     return { ok: true as const };

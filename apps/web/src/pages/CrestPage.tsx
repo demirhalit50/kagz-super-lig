@@ -41,7 +41,7 @@ export function crestErrorMessage(err: unknown): string {
   return "Arma kaydedilemedi. Biraz sonra tekrar dene.";
 }
 
-function ErrorNote({ children }: { children: ReactNode }) {
+export function ErrorNote({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
       {children}
@@ -73,7 +73,7 @@ function OptionGroup({
   );
 }
 
-function OptionButton({
+export function OptionButton({
   checked,
   label,
   onClick,

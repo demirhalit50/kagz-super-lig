@@ -1,11 +1,12 @@
 import type { ConditionSample, MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { Sparkles } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import { MascotView } from "@/components/Mascot";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { ConditionPanel } from "./ConditionPanel";
-import { Pitch } from "./Pitch";
+import { Pitch, StandMascotContext } from "./Pitch";
 import { PressureChart } from "./PressureChart";
 import { StatBar } from "./StatBar";
 import {
@@ -151,6 +152,7 @@ export function MatchStage({
               carrier={carrier}
               className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
             />
+            <StandMascot />
             {overlay && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
                 {overlay}
@@ -298,6 +300,17 @@ export function MatchStage({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Ev sahibinin maskotu, sahanın sol alt köşesinde (ev sahibi tribünü tarafı). */
+function StandMascot() {
+  const stand = useContext(StandMascotContext);
+  if (!stand) return null;
+  return (
+    <div className="pointer-events-none absolute bottom-1 left-1 size-9 opacity-90 drop-shadow @2xl:size-12">
+      <MascotView mascot={stand.mascot} club={stand.club} className="size-full" />
     </div>
   );
 }
