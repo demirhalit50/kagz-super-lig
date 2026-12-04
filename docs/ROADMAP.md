@@ -375,9 +375,14 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [ ] [F] Sponsor seçim ekranı (finans sayfasında), kulüp sayfası ve maç ekranında sponsor adı; mock
   - [ ] [B] Sunucu: teklif üretimi, seçim, seçmeyen ve bot kulübe sabit teklif, sezon başı ve sezon sonu ödemeleri, `economy.sponsor`
 - [ ] [S][F][B] E-posta: şifre sıfırlama, davet e-postası, hatırlatmalar, duyurular; ligin Gmail hesabından SMTP (Halit kararı, 2026-12-04; GAME_DESIGN › Teknik notlar › E-posta)
-  - [ ] [S] Sözleşme: "Şifremi unuttum" ve sıfırlama uçları, davette "e-postayla gönder", kullanıcının e-posta tercihleri
-  - [ ] [F] Giriş ekranında "Şifremi unuttum" ve sıfırlama sayfası; davet kartında e-posta seçeneği; profilde e-posta tercihleri; mock
-  - [ ] [B] Sunucu: SMTP gönderimi (ortam değişkenleri), şablonlar, birleştirilmiş hatırlatmalar, gönderim sınırı
+  - Şifre sıfırlama (önce bu; Halit kararı, 2026-12-04: sözleşme ve web Halit'te, sunucu Hamıbıra'da)
+    - [x] [S] Sözleşme: `requestPasswordReset`, `getPasswordReset`, `resetPassword` (`password-reset.ts`)
+    - [x] [F] Giriş ekranında "Şifremi unuttum", e-posta formu, `/reset-password/:token` sayfası, mock (bayrak `passwordReset`, sunucu hazır olunca `ready: true`)
+    - [ ] [B] Sunucu: SMTP gönderimi (ortam değişkenleri), sıfırlama bağlantısı, gönderim sınırı (bkz. Notlar)
+  - Davet e-postası, hatırlatmalar, duyurular
+    - [ ] [S] Sözleşme: davette "e-postayla gönder", kullanıcının e-posta tercihleri
+    - [ ] [F] Davet kartında e-posta seçeneği; profilde e-posta tercihleri; mock
+    - [ ] [B] Sunucu: şablonlar, birleştirilmiş hatırlatmalar
 - [ ] [S][F][B] Admin'in maç günü hızı: günün tüm maçları için 1x / 2x / 3x / 5x / 15x, ilk maç başlayana kadar; 1x dışında menajer hız isteği o gün kapanır (Halit kararı, 2026-12-04; GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı)
   - [ ] [S] Sözleşme: maç gününün hızı (oku / admin ayarla), canlı odada hız alanının 3x / 5x / 15x değerleri
   - [ ] [F] Admin › Maçlar'da maç günü için hız seçici; canlı maç ekranında sabit hız ve "Bugünkü maçlar 5x" bilgisi, hız isteğinin gizlenmesi; mock
@@ -394,6 +399,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 
+- (Faz 8) @B: Şifre sıfırlama sunucusu (Halit kararı, 2026-12-04; GAME_DESIGN › Teknik notlar › E-posta; sözleşme `packages/shared/src/password-reset.ts`, web ve mock hazır: `apps/web/src/mocks/handlers.ts` › `requestPasswordReset` / `getPasswordReset` / `resetPassword`). (1) `POST /auth/password-resets` `{email}`: her zaman 200 `{ok:true}` (kayıtsız e-postada da); SMTP ortam değişkenleri (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) tanımlı değilse 503 `email_disabled`; çok sık istekte 429 `too_many_attempts` (e-posta ve IP başına). Kayıtlıysa tek kullanımlık kod üretilir (veritabanında yalnızca özeti, davetteki gibi), aynı kişinin eski açık bağlantısı geçersiz olur, e-postaya `<site>/reset-password/<kod>` gider. Gönderim isteği bekletmesin (yanıt süresinden üyelik anlaşılmasın). (2) `GET /auth/password-resets/:token` → `{email, expiresAt}`; 404 `reset_not_found`, 410 `reset_expired`. (3) `POST /auth/password-resets/:token` `{password}`: şifre değişir, bağlantı harcanır, kişinin bütün oturumları kapanır, bu cihazda oturum açılır (yanıt `{user}`); admin iki faktör kurulumu kalır. GAME_DESIGN'da sayısı olmayan değerler `settings`'e varsayılanla, `TODO(design)` ile: bağlantı süresi (öneri `auth.passwordResetTtlMinutes` = 60) ve gönderim sınırı. Mail kütüphanesi (ör. nodemailer) sunucuya eklenecek. Sunucudaki `.env`'e SMTP değerleri Halit tarafından eklendi. Hazır olunca @F: `lib/features.ts` › `passwordReset` `ready: true`.
 - (Faz 8) @B: Admin'in maç günü hızı (Halit kararı, 2026-12-04). Admin bir maç gününün tüm maçları için 1x / 2x / 3x / 5x / 15x seçer (1x = 30 dk, 15x = 2 dk); günün ilk maçı başlayınca değişmez. 1x dışında seçilmişse menajer hız isteği o gün kapanır, bot maçları da bu hızda oynar. Canlı yayın ortak saatinin hıza göre kurulması gerekiyor; `live.tacticLeadSeconds` maç saniyesi olduğu için 15x'te gerçek süre ~3 sn kalıyor. Sıra: önce `[S]` sözleşme + web + mock (Halit), sonra sunucu.
 
 - (Faz 8) @B: Sezon numarası ve bot sayısı (Halit kararı, 2026-12-04; GAME_DESIGN › Yeni sezonun numarası). Hamıbıra'nın (d) kararı yeni sezon formu için değişti: iptal edilen son sezonların numarası yeniden kullanılabilir (`league/season-reuse.ts`, `startSeason` › `season`). İptal edilen sezonun sezon sonu artık maç günü işiyle değil, yeni sezon sıradaki numarayla başlatılınca çalışır (`runDueSeasonEnd` iptal edilen sezonu atlar). `startSeason` › `bots` verilirse eksikler otomatik doldurulmaz; tohum (seed) ve testler eski davranışı (`bots` yok) kullanır. `scheduleAuctions`a isteğe bağlı `skip` eklendi. `SeasonPlan`'a `reusableFrom`, `clubCount`, `maxClubs` eklendi.

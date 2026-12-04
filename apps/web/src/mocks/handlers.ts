@@ -451,6 +451,24 @@ export const GROUP_INVITE_TTL_MS = 12 * 60 * 60 * 1000;
 const groupInvites = new Map<string, GroupInvite>();
 const activeGroupInvite = (g: GroupInvite) => !g.revoked && Date.parse(g.expiresAt) > Date.now();
 
+/**
+ * Mock "şifremi unuttum" bağlantıları (gerçekte e-postayla gider). Mock'ta e-posta yok: üretilen
+ * bağlantı konsola yazılır, testler `lastMockPasswordResetToken` ile alır. Süre 1 saat.
+ */
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+const passwordResets = new Map<string, { email: string; expiresAt: string; used: boolean }>();
+let lastPasswordResetToken: string | null = null;
+export const lastMockPasswordResetToken = () => lastPasswordResetToken;
+
+function findPasswordReset(token: string | undefined) {
+  const r = token ? passwordResets.get(token) : undefined;
+  if (!r || r.used) return error(404, "reset_not_found", "Bağlantı geçersiz ya da kullanılmış");
+  if (Date.parse(r.expiresAt) <= Date.now()) {
+    return error(410, "reset_expired", "Bağlantının süresi dolmuş");
+  }
+  return r;
+}
+
 /** Mock modda elle denemek için sabit bağlantılar: /invite/<kod> */
 export const DEMO_INVITE_TOKEN = "demo-davet-baglantisi-0001";
 export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
@@ -531,6 +549,8 @@ export function resetMockSession() {
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   accounts.set(mockGuest.email, { user: mockGuest, password: MOCK_PASSWORD });
   invites.clear();
+  passwordResets.clear();
+  lastPasswordResetToken = null;
   groupInvites.clear();
   resetClubTrash();
   resetAnnouncements();
@@ -767,6 +787,41 @@ export const handlers = [
     inv.used = true;
     session.set(user.id);
     return { user };
+  }),
+
+  handle(contract.requestPasswordReset, ({ body }) => {
+    const parsed = contract.requestPasswordReset.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçerli bir e-posta yaz");
+    // Kayıtlı olmayan e-postada da aynı yanıt (kimin üye olduğu anlaşılmasın).
+    if (accounts.has(parsed.data.email)) {
+      const token = crypto.randomUUID().replaceAll("-", "");
+      passwordResets.set(token, {
+        email: parsed.data.email,
+        expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString(),
+        used: false,
+      });
+      lastPasswordResetToken = token;
+      console.info(`[mock e-posta] Şifre yenileme bağlantısı: /reset-password/${token}`);
+    }
+    return { ok: true as const };
+  }),
+  handle(contract.getPasswordReset, ({ params }) => {
+    const r = findPasswordReset(params.token);
+    if (r instanceof Response) return r;
+    return { email: r.email, expiresAt: r.expiresAt };
+  }),
+  handle(contract.resetPassword, ({ params, body }) => {
+    const r = findPasswordReset(params.token);
+    if (r instanceof Response) return r;
+    const parsed = contract.resetPassword.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Şifre en az 8 karakter olmalı");
+    const account = accounts.get(r.email);
+    if (!account) return error(404, "reset_not_found", "Bağlantı geçersiz ya da kullanılmış");
+    account.password = parsed.data.password;
+    r.used = true;
+    session.set(account.user.id);
+    if (account.user.role === "admin") totpOf(account.user).verified = false;
+    return { user: withTotp(account.user)! };
   }),
 
   handle(contract.getGroupInvite, ({ params }) => {

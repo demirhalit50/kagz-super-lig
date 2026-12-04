@@ -162,6 +162,31 @@ export function useAcceptInvite(token: string) {
   });
 }
 
+/** "Şifremi unuttum": e-postaya bağlantı istenir (kayıtsız e-postada da aynı yanıt). */
+export const useRequestPasswordReset = () =>
+  useMutation({ mutationFn: (email: string) => api.requestPasswordReset({ body: { email } }) });
+
+export const usePasswordReset = (token: string | undefined) =>
+  useQuery({
+    queryKey: ["password-reset", token],
+    queryFn: () => api.getPasswordReset({ params: { token: token! } }),
+    enabled: !!token,
+    retry: false,
+    staleTime: Infinity,
+  });
+
+/** Yeni şifreyi kaydeder; sunucu oturum açtığı için "me" önbelleği yeni kullanıcıyla dolar. */
+export function useResetPassword(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => api.resetPassword({ params: { token }, body: { password } }),
+    onSuccess: ({ user }) => {
+      qc.clear();
+      qc.setQueryData(["me"], { user });
+    },
+  });
+}
+
 type CreateInviteBody = Parameters<typeof api.adminCreateInvite>[0]["body"];
 
 export function useCreateInvite() {

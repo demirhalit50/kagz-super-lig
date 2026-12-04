@@ -1,11 +1,12 @@
 import { ApiRequestError } from "@kagz/shared";
 import { LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLogin, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
+import { isFeatureReady } from "@/lib/features";
 import { AuthLayout, authCardClass, FormError } from "./AuthLayout";
 import { PasswordInput } from "./PasswordInput";
 import { safeNext } from "./RequireAuth";
@@ -56,9 +57,23 @@ export function LoginPage() {
       subtitle="Kulübünü yönetmek için giriş yap."
       footer={
         <>
-          <p className="mt-4 text-center text-sm text-muted">
-            Hesabın yok mu ya da şifreni mi unuttun? Lig yöneticisinden davet bağlantısı iste.
-          </p>
+          {isFeatureReady("passwordReset") ? (
+            <>
+              <Link
+                to="/forgot-password"
+                className="mt-4 flex min-h-11 items-center justify-center text-sm text-home underline"
+              >
+                Şifremi unuttum
+              </Link>
+              <p className="text-center text-sm text-muted">
+                Hesabın yok mu? Lig yöneticisinden davet bağlantısı iste.
+              </p>
+            </>
+          ) : (
+            <p className="mt-4 text-center text-sm text-muted">
+              Hesabın yok mu ya da şifreni mi unuttun? Lig yöneticisinden davet bağlantısı iste.
+            </p>
+          )}
           {API_MODE === "mock" && (
             <p className="mt-2 text-center text-xs text-muted">
               Mock mod: test hesabı <code>.env.example</code> içindeki SEED_ADMIN bilgileri.
