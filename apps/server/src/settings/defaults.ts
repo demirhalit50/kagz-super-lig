@@ -274,6 +274,25 @@ export const SETTINGS = {
     default: 12,
     description: "Grup davet bağlantısının geçerlilik süresi (saat)",
   },
+  // GAME_DESIGN › Teknik notlar › E-posta (Halit kararı, 2026-12-04) süre ve sınır vermiyor.
+  "auth.passwordResetTtlMinutes": {
+    schema: z.number().int().min(10).max(1440),
+    // TODO(design): ROADMAP Notlar'daki öneri 60 dakika.
+    default: 60,
+    description: "Şifre sıfırlama bağlantısının geçerlilik süresi (dakika)",
+  },
+  "auth.passwordResetPerEmailPerHour": {
+    schema: z.number().int().min(1).max(20),
+    // TODO(design): Gmail'in günlük sınırı ve kötüye kullanım için öneri.
+    default: 3,
+    description: "Bir e-posta için bir saatte istenebilecek şifre sıfırlama bağlantısı",
+  },
+  "auth.passwordResetPerIpPerHour": {
+    schema: z.number().int().min(1).max(200),
+    // TODO(design): aynı yerden (ör. ev ağı) birkaç kişi için yeterli öneri.
+    default: 10,
+    description: "Bir IP adresinden bir saatte yapılabilecek şifre sıfırlama isteği",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,

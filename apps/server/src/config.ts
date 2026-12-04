@@ -54,6 +54,20 @@ const EnvSchema = z.object({
   LIVEKIT_URL: optionalText,
   LIVEKIT_API_KEY: optionalText,
   LIVEKIT_API_SECRET: optionalText,
+  /**
+   * E-posta (GAME_DESIGN › Teknik notlar › E-posta): ligin Gmail hesabından SMTP. Hesap ve uygulama
+   * şifresi yalnızca burada (ortam değişkeni) durur: veritabanına, yanıta, kayıtlara yazılmaz.
+   * Sunucu, kullanıcı ve şifreden biri ya da gönderen adresi eksikse e-posta kapalıdır.
+   */
+  SMTP_HOST: optionalText,
+  SMTP_PORT: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.coerce.number().int().min(1).max(65535).default(465),
+  ),
+  SMTP_USER: optionalText,
+  SMTP_PASS: optionalText,
+  /** Gönderen, ör. `KAGZ Süper Lig <lig@gmail.com>`. */
+  MAIL_FROM: optionalText,
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });

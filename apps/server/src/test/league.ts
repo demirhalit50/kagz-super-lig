@@ -23,6 +23,7 @@ export const testConfig: AppConfig = {
   ENABLE_SCHEDULER: false,
   TRUST_PROXY: false,
   ADMIN_TOTP_REQUIRED: false,
+  SMTP_PORT: 465,
   SEED_ADMIN_EMAIL: "admin@kagz.local",
   SEED_ADMIN_PASSWORD: "admin12345",
 };

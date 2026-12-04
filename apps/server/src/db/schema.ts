@@ -157,6 +157,26 @@ export const invites = pgTable(
 );
 
 /**
+ * "Şifremi unuttum" bağlantıları (GAME_DESIGN › Teknik notlar › E-posta; sözleşme shared
+ * `password-reset.ts`). Kişinin tek açık bağlantısı olur; yenisi istenince eskisi silinir.
+ */
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    /** Bağlantıdaki kodun sha256 özeti. Kodun kendisi saklanmaz. */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Doluysa bağlantı kullanılmıştır (bir daha geçmez). */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+/**
  * Grup davet bağlantıları (GAME_DESIGN › Grup davet bağlantısı): süresi dolana ya da iptal edilene
  * kadar herkes katılabilir. Kodun kendisi saklanmaz, yalnızca özeti durur.
  */
