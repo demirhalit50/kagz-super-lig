@@ -1,3 +1,4 @@
+import { ExpiringContractsWarning } from "@/features/finance/ContractPanel";
 import {
   ADMIN_REASON_MIN,
   ROLE_LABELS,
@@ -182,6 +183,7 @@ export function ClubPage() {
             isAdmin={me.data?.user?.role === "admin"}
           />
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
+          {isOwn && <ExpiringContractsWarning clubId={clubId} />}
           {isOwn && (
             <div className="mb-4 grid gap-2 sm:grid-cols-2">
               <TrainingLink clubId={clubId} />

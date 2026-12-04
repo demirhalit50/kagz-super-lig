@@ -393,7 +393,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S] Sözleşme: `getClubIdentity` / `updateClubIdentity` (`club.ts`), `LeagueStructure.paused`
   - [x] [B] Sunucu: açılmamış transfer dönemleri silinir; ara dönemde arma ve maskot sınırı yok (hak harcanmaz); kimlik ucu ve işlem kaydı `club.identity` (bkz. Notlar)
   - [ ] [F] Kulüp ayarlarında kimlik formu (yalnızca ara dönemde), "Lig ara dönemde" bandı, arma ve maskot ekranında sınır metni, işlem kaydı etiketi, mock
-- [ ] [F] Oyuncu satma, serbest bırakma ve sözleşme yenileme ekranı (kullanıcı bulgusu, 2026-12-04): sunucu Faz 4'ten beri hazır, web'de hiçbir yerde yok (bkz. Notlar)
+- [x] [F] Oyuncu satma, serbest bırakma ve sözleşme yenileme ekranı (kullanıcı bulgusu, 2026-12-04): sunucu Faz 4'ten beri hazır, web'de hiçbir yerde yok (bkz. Notlar)
 - [ ] [S][F][B] Takas ve doğrudan satış: menajerler arası teklif (oyuncular + isteğe bağlı para), yalnızca transfer döneminde, karşı taraf kabul edince gerçekleşir, değer farkı en çok %30, kesinti yok (Halit kararı, 2026-12-04; GAME_DESIGN › Takas ve doğrudan satış)
   - [ ] [S] Sözleşme: teklif gönder / geri çek / kabul / ret, kulübün gelen ve giden teklifleri, hata kodları
   - [ ] [F] Takas ekranı (karşı kulübün kadrosundan oyuncu seç, kendi oyuncunu ve parayı ekle, değer çubuğu), gelen teklifler, oyuncu sayfasında "Takas teklif et"; mock

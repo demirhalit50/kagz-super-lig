@@ -185,6 +185,12 @@ export const FEATURES = {
     ready: false,
     endpoints: ["getClubSponsor", "chooseSponsor"],
   },
+  /** Oyuncu satma, sözleşme yenileme ve serbest bırakma (sunucu Faz 4'ten beri hazır). */
+  contracts: {
+    label: "Sözleşme ve satış",
+    ready: true,
+    endpoints: ["listPlayer", "unlistPlayer", "renewContract", "releasePlayer"],
+  },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;
