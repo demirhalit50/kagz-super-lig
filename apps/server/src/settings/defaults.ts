@@ -336,8 +336,8 @@ export const SETTINGS = {
   },
   "league.matchdayCron": {
     schema: z.string().min(9),
-    // GAME_DESIGN örneği: Salı ve Cuma 21:00. Açık soru: haftada 2 mi 3 mü?
-    default: "0 21 * * 2,5",
+    // GAME_DESIGN › Lig ve sezon yapısı: haftada bir, Cuma 22:00 (Halit kararı, 2026-12-04).
+    default: "0 22 * * 5",
     description: "Maç günü zamanlaması (cron)",
   },
   "league.timezone": {

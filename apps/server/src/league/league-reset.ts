@@ -1,0 +1,205 @@
+import { randomBytes } from "node:crypto";
+import { squadOfStrength } from "@kagz/engine";
+import type { ResetLeagueResponse, User } from "@kagz/shared";
+import { eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { writeAudit } from "../audit/audit";
+import type { Db } from "../db/client";
+import {
+  aiNews,
+  auctions,
+  awardCandidates,
+  awardSeasons,
+  awardVotes,
+  bigMoments,
+  budgetTransactions,
+  clubs,
+  coaches,
+  cupRounds,
+  cupTies,
+  developmentRuns,
+  facilities,
+  fixtures,
+  news,
+  players,
+  pressQuestions,
+  rivalryEntries,
+  scouts,
+  seasonDivisions,
+  seasons,
+  tactics,
+  users,
+} from "../db/schema";
+import {
+  bettingSettledFixtures,
+  clubDefenses,
+  coupons,
+  goalOfWeekResults,
+  goalOfWeekVotes,
+  liveBets,
+  trolls,
+  walletTransactions,
+} from "../db/schema-social";
+import { CLUBS_LOCK } from "../domain/clubs";
+import { squadRows } from "../domain/players";
+import { HttpError } from "../http/errors";
+import { getSetting } from "../settings/service";
+import { ensureStart } from "../social/betting";
+import { AUCTION_LOCK } from "./auction";
+import { DEVELOPMENT_LOCK } from "./development";
+import { setFavorite } from "./favorites";
+import { SEASON_END_LOCK } from "./season-end";
+import { SEASON_LOCK } from "./service";
+
+type Actor = Pick<User, "id" | "email"> | null;
+
+/**
+ * Ligi sıfırla (GAME_DESIGN › Ligi sıfırla; sözleşme shared `admin.ts` › `ResetLeagueBodySchema`).
+ * Tek transaction: ya hepsi olur ya hiçbiri.
+ *
+ * - **Kalır:** hesaplar, şifreler, roller, 2FA, oturumlar; menajerin kulübü ve kimliği (ad,
+ *   kısaltma, renkler, forma, stadyum adı, arma, maskot, slogan); kara market sahiplikleri ve takılı
+ *   eşyalar; ayarlar; bekleyen davetler; işlem kaydı (`audit_log` asla silinmez). Admin'in maç günü
+ *   hızları, ses odası çıkarmaları ve spiker harcama kaydı da kalır (oyun verisi değil).
+ * - **Silinir:** sezonlar, maçlar, tablolar, kupa, play-off, ödüller, derbi gerginliği, haftanın golü,
+ *   haberler; bütün oyuncular (A ve PAF), antrenörler, gençlik avcıları; taktikler; transfer
+ *   dönemleri; bütçe hareketleri; kuponlar, canlı bahisler, troller ve savunmalar; bot kulüpler
+ *   (çöp kutusundakiler dahil).
+ * - **Başa döner:** tesisler başlangıç seviyesine, bütçe 0 (açılış bütçesi ilk sezon başlarken
+ *   yeniden yatar), arma ve maskot hakkı açılır, PAF kurulumu ve antrenman odakları sıfırlanır; jeton
+ *   cüzdanları `betting.startBalance`'a döner.
+ * - **Yeni kadro:** her menajerin kulübüne kulüp kurmadaki üreticiyle yeni A takım; hepsi ligin ilk
+ *   varsayılan gücünde (`bot.strength.average`). PAF kadrosu ilk sezon başlarken kurulur.
+ *
+ * Sonra admin 1. sezonu `startSeason` ile başlatır (fikstür boş, sezon numarası 1'den başlar).
+ * Canlı maç varsa 409 `match_live`. İşlem kaydı `league.reset`.
+ */
+export async function resetLeague(
+  db: Db,
+  reason: string,
+  actor: Actor,
+  now: Date,
+): Promise<ResetLeagueResponse> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    // Sezon başlatma ve kontrolleri, kulüp kurma ve çöp kutusu, transfer dönemi açma/kapama,
+    // haftalık gelişim ve sezon sonu işleri araya giremez (hepsi aynı sırayla kilitlenir).
+    for (const lock of [SEASON_LOCK, CLUBS_LOCK, AUCTION_LOCK, DEVELOPMENT_LOCK, SEASON_END_LOCK]) {
+      await tx.execute(sql`select pg_advisory_xact_lock(${lock})`);
+    }
+    // Maç günü işi kilitlediği maçı canlıya alamasın: bütün maçlar işlem boyunca kilitli.
+    await tx.execute(sql`select id from fixtures for update`);
+    const [live] = await tx
+      .select({ id: fixtures.id })
+      .from(fixtures)
+      .where(eq(fixtures.status, "live"))
+      .limit(1);
+    if (live) throw new HttpError(409, "match_live", "Canlı maç bitmeden lig sıfırlanamaz");
+
+    const kept = await tx
+      .select({ id: clubs.id })
+      .from(clubs)
+      .where(isNotNull(clubs.ownerUserId))
+      .for("update");
+    const keptIds = kept.map((c) => c.id);
+    const bots = await tx
+      .select({ id: clubs.id })
+      .from(clubs)
+      .where(isNull(clubs.ownerUserId))
+      .for("update");
+    const botIds = bots.map((c) => c.id);
+
+    // Jeton: cüzdanı olan herkes başlangıç bakiyesine döner (sahiplikler kalır).
+    const walletOwners = await tx
+      .selectDistinct({ userId: walletTransactions.userId })
+      .from(walletTransactions);
+    await tx.delete(liveBets);
+    await tx.delete(coupons);
+    await tx.delete(bettingSettledFixtures);
+    await tx.delete(walletTransactions);
+    await tx.delete(goalOfWeekVotes);
+    await tx.delete(goalOfWeekResults);
+    await tx.delete(trolls);
+    await tx.delete(clubDefenses);
+
+    // Transfer dönemleri (oyuncu, antrenör ve avcı lotları ile teklifleri birlikte gider).
+    await tx.delete(auctions);
+    // Maçlar (maç kaydı, girdi, olaylar, PAF maçları, anlatım ve maça bağlı satırlar birlikte).
+    await tx.delete(fixtures);
+    await tx.delete(cupTies);
+    await tx.delete(cupRounds);
+    await tx.delete(seasonDivisions);
+    await tx.delete(seasons);
+    await tx.delete(awardVotes);
+    await tx.delete(awardCandidates);
+    await tx.delete(awardSeasons);
+    await tx.delete(rivalryEntries);
+    await tx.delete(pressQuestions);
+    await tx.delete(bigMoments);
+    await tx.delete(aiNews);
+    await tx.delete(news);
+    await tx.delete(developmentRuns);
+
+    // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider).
+    await tx.delete(players);
+    await tx.delete(coaches);
+    await tx.delete(scouts);
+    await tx.delete(tactics);
+    await tx.delete(budgetTransactions);
+
+    if (botIds.length > 0) {
+      // Favorisi silinecek bot kulüp olan misafirin favorisi boşalır (geçmişe de yazılır).
+      const fans = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(inArray(users.favoriteClubId, botIds));
+      for (const fan of fans) await setFavorite(tx, fan.id, null, now);
+      await tx.delete(clubs).where(inArray(clubs.id, botIds));
+    }
+
+    if (keptIds.length > 0) {
+      await tx
+        .update(clubs)
+        .set({
+          budget: 0,
+          crestChangedSeason: null,
+          crestFreeNext: true,
+          mascotChangedSeason: null,
+          mascotFreeNext: true,
+          youthLineup: null,
+          youthSeededSeason: null,
+          youthIntakeSeason: null,
+          trainingFocus: "balanced",
+          trainingUpdatedAt: null,
+          youthTrainingFocus: "balanced",
+          youthTrainingUpdatedAt: null,
+        })
+        .where(inArray(clubs.id, keptIds));
+      await tx.delete(facilities).where(inArray(facilities.clubId, keptIds));
+      await tx.insert(facilities).values(
+        keptIds.flatMap((clubId) => [
+          { clubId, type: "stadium" as const, level: 1, updatedAt: now },
+          { clubId, type: "academy" as const, level: 1, updatedAt: now },
+        ]),
+      );
+
+      // Herkese aynı güçte yeni A takım (kulüp kurmadaki üretici; gizli değerleriyle).
+      const target = await getSetting(tx, "bot.strength.average");
+      const generator = { potentialSd: await getSetting(tx, "generator.potentialSd") };
+      for (const clubId of keptIds) {
+        const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
+        await tx.insert(players).values(squadRows(clubId, squad));
+      }
+    }
+
+    const startBalance = await getSetting(tx, "betting.startBalance");
+    for (const { userId } of walletOwners) await ensureStart(tx, userId, startBalance, now);
+
+    const result = { clubs: keptIds.length, deletedBots: botIds.length };
+    await writeAudit(tx, {
+      actor,
+      action: "league.reset",
+      after: { ...result, reason },
+    });
+    return result;
+  });
+}

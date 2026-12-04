@@ -153,7 +153,7 @@ export async function recentMinutes(tx: Db, season: number, week: number, window
 }
 
 /** Aynı anda iki işçi aynı haftayı işlemesin (transaction boyunca tutulan danışma kilidi). */
-const DEVELOPMENT_LOCK = 7_210_003;
+export const DEVELOPMENT_LOCK = 7_210_003;
 
 /**
  * Bir haftanın gelişimini uygular (GAME_DESIGN › Gelişim; formül motorda, `developPlayer`).
