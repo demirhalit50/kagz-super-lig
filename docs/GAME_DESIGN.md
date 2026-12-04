@@ -550,6 +550,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Her olayda ve saniyede 2 kez oyuncu pozisyonları kaydedilir:** 2D maç ekranı ve ileride 3D gol tekrarı bu kayıttan çalışır.
 - **Ayrı paket:** `packages/engine` sunucuya bağımlı değildir. Denge hedefi: maç başına yaklaşık 2,5–2,8 gol, %25 civarı beraberlik.
 - Her golün bir zorluk puanı hesaplanır (düşük xG, mesafe, açı, öncesindeki çalımlar, vuruş tipi). Bu puan haftanın golü adaylarını belirler.
+- **Vuruş tipi** (Halit kararı, 2026-12-04): her şutun tipi olaya yazılır: ayak, kafa, vole, rövaşata, serbest vuruş, penaltı. Havadan gelen topa (orta, korner, uzun top) vurulan şutların yaklaşık %15'i vole, %1'i rövaşata olur; gerisi kafa. Vole ve rövaşatayı tekniği ve çevikliği yüksek oyuncu daha sık dener. Vole biraz, rövaşata çok daha düşük gol olasılığıyla vurulur; atılırsa zorluk puanı yüksek olur (rövaşata en yükseği), haftanın golüne aday olur. Oranlar `settings`'ten okunur. 2D ve 3D tekrar vuruşu bu tipe göre gösterir.
 
 ## Maç ekranı, spiker ve sosyal özellikler
 

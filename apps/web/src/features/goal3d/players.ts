@@ -201,6 +201,9 @@ const ONE_SHOT: Record<
 > = {
   kick: { clip: null, duration: 0.5 },
   header: { clip: "header", alt: "jump", duration: 1.1 },
+  // Vole Mixamo'suz elle vuruş olur (aşağıda); rövaşata Mixamo'suz zıplama.
+  volley: { clip: "volley", duration: 0.58 },
+  bicycle: { clip: "bicycle", alt: "jump", duration: 1.8 },
   dive: { clip: "keeperDive", sided: true, alt: "dive", duration: 1.4 },
   catch: { clip: "keeperCatch", alt: "dive", duration: 1.2 },
   tackle: { clip: "tackle", duration: 0.83 },
@@ -481,7 +484,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       };
       mixer.update(snap ? 0 : Math.max(0, dt));
 
-      if (act?.kind === "kick" && thigh && calf) {
+      const manualKick = act?.kind === "kick" || (act?.kind === "volley" && !shots.has("volley"));
+      if (manualKick && thigh && calf) {
         const p = kickPose(el / dur);
         pose(thigh, -p.thigh);
         pose(calf, p.calf);

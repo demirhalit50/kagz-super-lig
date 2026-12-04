@@ -90,6 +90,14 @@ export const MATCH_EVENT_TYPES = [
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;
 
+/**
+ * Şutun vuruş tipi (GAME_DESIGN › Vuruş tipi): ayak, kafa, vole (havadaki topa ayakla), rövaşata,
+ * serbest vuruş, penaltı. 2D / 3D tekrar ve maç anlatımı kullanır.
+ */
+export const SHOT_KINDS = ["foot", "header", "volley", "bicycle", "freeKick", "penalty"] as const;
+export const ShotKindSchema = z.enum(SHOT_KINDS);
+export type ShotKind = z.infer<typeof ShotKindSchema>;
+
 export const MatchEventSchema = z
   .object({
     /** Olay sırası (0'dan başlar). */
@@ -115,6 +123,8 @@ export const MatchEventSchema = z
      * adaylarını belirler (GAME_DESIGN). İsteğe bağlı: eski maçlarda yok.
      */
     difficulty: z.number().int().min(0).max(100).optional(),
+    /** Şutun vuruş tipi (yalnızca şut olaylarında). İsteğe bağlı: eski maçlarda yok. */
+    shotKind: ShotKindSchema.optional(),
     /** Olay anındaki top ve 22 oyuncunun konumu. */
     snapshot: PositionFrameSchema,
   })
