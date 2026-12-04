@@ -23,6 +23,12 @@ export const FEATURES = {
     endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
   },
   /** Antrenörle doğrudan anlaşma (açık artırmanın yerine); hazır olunca `coach`'tan açık artırma uçları çıkar. */
+  /** Admin transfer dönemini aç / kapat (GAME_DESIGN › Transfer › Admin aç/kapat). */
+  transferWindowControls: {
+    label: "Transfer dönemini aç / kapat",
+    ready: false,
+    endpoints: ["adminOpenTransferWindow", "adminCloseTransferWindow"],
+  },
   coachShortlist: {
     label: "Antrenör adayları",
     ready: false,
@@ -176,7 +182,7 @@ export const FEATURES = {
   /** Ligi iptal et ve ligi yeniden başlat. */
   leagueReset: {
     label: "Ligi sıfırla",
-    ready: false,
+    ready: true,
     endpoints: ["adminResetLeague"],
   },
   seasonControls: {

@@ -49,6 +49,11 @@ import {
 } from "./economy";
 
 const HOUR = 3_600_000;
+/** GAME_DESIGN › Dalgalı havuz: dönem 72 saat, 12 saatte bir dalga (6 dalga). */
+const WAVE_HOURS = 12;
+const WAVES = 6;
+/** Mock havuzu: dalga başına 10 oyuncu (gerçekte yaz 30 → 5; sayı yalnızca mock). */
+const PER_WAVE = 10;
 const EXTENSION_MS = 10 * 60_000;
 const SQUAD_MAX = 25;
 
@@ -61,15 +66,34 @@ interface LotState {
   leaderClubId: string | null;
   bidCount: number;
   endsAt: number;
+  wave: number;
 }
 
 let auction: Auction;
+/** Admin dönemi erken kapattıysa zamanı. */
+let closedEarlyAt: number | null = null;
+const windowStart = () => Date.parse(auction.startsAt);
+const waveOpensAt = (k: number) => windowStart() + (k - 1) * WAVE_HOURS * HOUR;
+const waveEndsAt = (k: number) => waveOpensAt(k) + WAVE_HOURS * HOUR;
+/** Dalga çıkacak mı (erken kapanışta açılmamış dalgalar hiç çıkmaz). */
+const waveReleased = (k: number) => closedEarlyAt === null || waveOpensAt(k) <= closedEarlyAt;
+/** En son açılan dalga (0: dönem açılmadı). */
+function currentWave(now: number): number {
+  let k = 0;
+  for (let i = 1; i <= WAVES; i++) if (waveOpensAt(i) <= now && waveReleased(i)) k = i;
+  return k;
+}
+/** Bir kulübün o an gördüğü oyuncular: açılmış dalgalar + kendi koyduğu oyuncular. */
+const visibleTo = (l: LotState, clubId: string | null, now: number) =>
+  (l.base.sellerClubId !== null && l.base.sellerClubId === clubId) ||
+  (waveReleased(l.wave) && waveOpensAt(l.wave) <= now);
 let lots: LotState[] = [];
 const pendingRivals = new Set<ReturnType<typeof setTimeout>>();
 
 function buildPool(): LotState[] {
   const rng = new Rng("kagz-mock-auction-1");
-  return Array.from({ length: 30 }, (_, i) => {
+  return Array.from({ length: WAVES * PER_WAVE }, (_, i) => {
+    const wave = Math.floor(i / PER_WAVE) + 1;
     const g = generatePlayer(rng, { position: POSITIONS[i % POSITIONS.length]! });
     const below = 3 + ((i * 5) % 10);
     const min = Math.max(g.currentAbility, g.potential - below);
@@ -101,7 +125,8 @@ function buildPool(): LotState[] {
       highest: rival ? round(basePrice * 1.2, 10_000) : null,
       leaderClubId: rival ? `club-${2 + (i % 5)}` : null,
       bidCount: rival ? 2 : 0,
-      endsAt: Date.parse(auction.endsAt),
+      endsAt: waveEndsAt(wave),
+      wave,
     };
   });
 }
@@ -109,18 +134,25 @@ function buildPool(): LotState[] {
 export function resetAuction(now = Date.now()) {
   for (const t of pendingRivals) clearTimeout(t);
   pendingRivals.clear();
+  openWindow(now - 6 * HOUR);
+  resetCoaches(Date.parse(auction.endsAt));
+  resetScouts(Date.parse(auction.endsAt));
+}
+
+/** Dönemi `start`'ta açar (1. dalga o an); havuz yeniden kurulur. */
+function openWindow(start: number) {
+  closedEarlyAt = null;
   auction = {
     id: "auc-1",
     season: 1,
     kind: "summer",
-    startsAt: new Date(now - 6 * HOUR).toISOString(),
-    endsAt: new Date(now + 42 * HOUR).toISOString(),
+    startsAt: new Date(start).toISOString(),
+    endsAt: new Date(start + WAVES * WAVE_HOURS * HOUR).toISOString(),
     status: "open",
   };
   lots = buildPool();
-  resetCoaches(Date.parse(auction.endsAt));
-  resetScouts(Date.parse(auction.endsAt));
 }
+
 resetAuction();
 
 const lotStatus = (l: LotState, now: number): Lot["status"] =>
@@ -137,7 +169,55 @@ function viewLot(l: LotState, clubId: string | null, now: number): Lot {
     status,
     leading: !!clubId && l.leaderClubId === clubId,
     winnerClubId: status === "sold" ? l.leaderClubId : null,
+    wave: l.wave,
   };
+}
+
+/** Dönemin son oyuncusunun bitişi (çıkacak dalgalar ve uzatmalar dahil). */
+const windowEnd = () =>
+  Math.max(windowStart(), ...lots.filter((l) => waveReleased(l.wave)).map((l) => l.endsAt));
+
+function auctionView(now: number): Auction {
+  const status = now < windowStart() ? "scheduled" : now >= windowEnd() ? "closed" : auction.status;
+  const k = currentWave(now);
+  const next = k < WAVES && closedEarlyAt === null ? waveOpensAt(k + 1) : null;
+  return {
+    ...auction,
+    status,
+    waves: {
+      total: WAVES,
+      current: k
+        ? {
+            number: k,
+            opensAt: new Date(waveOpensAt(k)).toISOString(),
+            endsAt: new Date(waveEndsAt(k)).toISOString(),
+          }
+        : null,
+      nextOpensAt: next === null ? null : new Date(next).toISOString(),
+    },
+    ...(closedEarlyAt === null ? {} : { closedEarlyAt: new Date(closedEarlyAt).toISOString() }),
+  };
+}
+
+export type WindowOutcome =
+  { ok: true; auction: Auction } | { ok: false; code: string; message: string };
+
+/** Admin: dönemi hemen aç (dalgalar şimdi başlar). */
+export function adminOpenWindow(now = Date.now()): WindowOutcome {
+  if (auctionView(now).status === "open") {
+    return { ok: false, code: "auction_open", message: "Açık bir transfer dönemi var" };
+  }
+  openWindow(now);
+  return { ok: true, auction: auctionView(now) };
+}
+
+/** Admin: açık dönemi erken kapat (yeni dalga açılmaz, açık oyuncular süresini doldurur). */
+export function adminCloseWindow(now = Date.now()): WindowOutcome {
+  if (auctionView(now).status !== "open" || closedEarlyAt !== null) {
+    return { ok: false, code: "no_open_auction", message: "Açık transfer dönemi yok" };
+  }
+  closedEarlyAt = now;
+  return { ok: true, auction: auctionView(now) };
 }
 
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
@@ -163,10 +243,9 @@ export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
 }
 
 export function auctionState(clubId: string | null, now = Date.now()): AuctionState {
-  const status = now >= Math.max(...lots.map((l) => l.endsAt)) ? "closed" : auction.status;
   return {
-    auction: { ...auction, status },
-    lots: lots.map((l) => viewLot(l, clubId, now)),
+    auction: auctionView(now),
+    lots: lots.filter((l) => visibleTo(l, clubId, now)).map((l) => viewLot(l, clubId, now)),
     finance: clubId ? financeOf(clubId, now) : null,
     serverTime: new Date(now).toISOString(),
   };
@@ -192,6 +271,9 @@ export function placeBid(
 ): BidOutcome {
   const l = lots.find((x) => x.base.id === lotId);
   if (!l) return { ok: false, status: 404, code: "not_found", message: "Oyuncu havuzda yok" };
+  if (!visibleTo(l, clubId, now) || now < waveOpensAt(l.wave)) {
+    return fail("auction_closed", "Bu oyuncunun dalgası açılmadı");
+  }
   if (lotStatus(l, now) !== "open") return fail("auction_closed", "Bu oyuncunun süresi doldu");
   if (l.base.sellerClubId === clubId) return fail("own_player", "Kendi oyuncuna teklif veremezsin");
   if (l.leaderClubId === clubId) return fail("already_leading", "En yüksek teklif zaten senin");
@@ -245,8 +327,7 @@ const listingFail = (code: string, message: string): ListingOutcome => ({
   message,
 });
 
-const auctionOpen = (now: number) =>
-  now >= Date.parse(auction.startsAt) && now < Math.max(...lots.map((l) => l.endsAt));
+const auctionOpen = (now: number) => auctionView(now).status === "open";
 
 /**
  * Kendi oyuncunu havuza koy (mock). Dönem açıksa oyuncu hemen havuzda görünür ve dönem bitişine
@@ -256,8 +337,13 @@ export function listPlayer(clubId: string, playerId: string, now = Date.now()): 
   const squad = playersByClub.get(clubId) ?? [];
   const p = squad.find((x) => x.id === playerId);
   if (!p) return { ok: false, status: 404, code: "not_found", message: "Oyuncu kulübünde değil" };
-  if (now >= Math.max(...lots.map((l) => l.endsAt))) {
-    return listingFail("listing_closed", "Transfer dönemi kapandı");
+  // Konduktan sonra açılan ilk dalgaya girer; son dalga açıldıysa (ya da dönem erken
+  // kapandıysa) konamaz.
+  const view = auctionView(now);
+  if (view.status === "closed") return listingFail("listing_closed", "Transfer dönemi kapandı");
+  const wave = view.status === "scheduled" ? 1 : currentWave(now) + 1;
+  if (wave > WAVES || closedEarlyAt !== null) {
+    return listingFail("listing_closed", "Son dalga açıldı; bu dönem için oyuncu konamaz");
   }
   if (listedPlayers.has(p.id)) return listingFail("already_listed", "Oyuncu zaten havuzda");
   const listedHere = squad.filter((x) => listedPlayers.has(x.id)).length;
@@ -277,7 +363,8 @@ export function listPlayer(clubId: string, playerId: string, now = Date.now()): 
     highest: null,
     leaderClubId: null,
     bidCount: 0,
-    endsAt: Date.parse(auction.endsAt),
+    endsAt: waveEndsAt(wave),
+    wave,
   };
   lots.push(state);
   return { ok: true, lot: viewLot(state, clubId, now) };

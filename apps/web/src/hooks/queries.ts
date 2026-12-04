@@ -341,6 +341,18 @@ export function useResetLeague() {
   });
 }
 
+/** Admin: transfer dönemini hemen aç / erken kapat (gerekçeyle; işlem kaydına düşer). */
+export const useOpenTransferWindow = () =>
+  useAdminMutation(
+    (reason: string) => api.adminOpenTransferWindow({ body: { reason } }),
+    [["auction"]],
+  );
+export const useCloseTransferWindow = () =>
+  useAdminMutation(
+    (reason: string) => api.adminCloseTransferWindow({ body: { reason } }),
+    [["auction"]],
+  );
+
 export const useRestartSeason = () =>
   useAdminMutation((body: RestartSeasonBody) => api.adminRestartSeason({ body }), LEAGUE_KEYS);
 

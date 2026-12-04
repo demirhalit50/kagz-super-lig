@@ -33,6 +33,35 @@ export const AUCTION_KIND_LABELS: Record<z.infer<typeof AuctionKindSchema>, stri
   winter: "Kış",
 };
 
+/**
+ * Dalgalı havuz (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Dalgalı havuz). Dönem
+ * `auction.windowHours` (72) saat sürer, `auction.waveHours` (12) saatte bir yeni dalga açılır
+ * (toplam 6). Ligin çıkardığı oyuncular dalgalara eşit bölünür; her dalganın açık artırması 12
+ * saat sürer. Kulübün koyduğu oyuncu konduktan sonra açılan ilk dalgaya girer; son dalga
+ * açıldıktan sonra oyuncu konmaz. Dalgası açılmamış oyuncu (koyan kulüp dışında) görünmez.
+ */
+export const AuctionWaveSchema = z
+  .object({
+    /** 1'den başlar. */
+    number: z.number().int().min(1),
+    opensAt: IsoDateTimeSchema,
+    /** Dalganın planlanan bitişi (oyuncuların son dakika uzatmaları dahil değil). */
+    endsAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AuctionWave = z.infer<typeof AuctionWaveSchema>;
+
+export const AuctionWavesSchema = z
+  .object({
+    total: z.number().int().min(1),
+    /** En son açılan dalga; dönem açılmadıysa null. */
+    current: AuctionWaveSchema.nullable(),
+    /** Sıradaki dalganın açılışı; son dalga açıldıysa ya da dönem erken kapatıldıysa null. */
+    nextOpensAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type AuctionWaves = z.infer<typeof AuctionWavesSchema>;
+
 export const AuctionSchema = z
   .object({
     id: IdSchema,
@@ -48,6 +77,13 @@ export const AuctionSchema = z
      * Dalgalar ve oyuncuların bitişleri olağandır. Diğer dönemlerde yok.
      */
     untilSeasonStart: z.literal(true).optional(),
+    /** Dalga durumu (sunucu göndermeye başlayana kadar gelmeyebilir). */
+    waves: AuctionWavesSchema.optional(),
+    /**
+     * Admin dönemi erken kapattıysa zamanı: yeni dalga açılmaz, açık dalgaların oyuncuları
+     * süresini doldurur, çıkmamış oyuncular çıkmaz. Yoksa alan gelmez.
+     */
+    closedEarlyAt: IsoDateTimeSchema.optional(),
   })
   .strict();
 export type Auction = z.infer<typeof AuctionSchema>;
@@ -74,6 +110,8 @@ export const LotSchema = z
     winnerClubId: IdSchema.nullable(),
     /** Oyuncuyu havuza koyan kulüp (lig havuzuysa null). Kendi oyuncuna teklif verilemez. */
     sellerClubId: IdSchema.nullable(),
+    /** Oyuncunun çıktığı (koyan kulüp için: çıkacağı) dalga. */
+    wave: z.number().int().min(1).optional(),
   })
   .strict();
 export type Lot = z.infer<typeof LotSchema>;
@@ -133,8 +171,8 @@ export const BID_ERROR_CODES = [
 /**
  * Oyuncu satma (GAME_DESIGN › Oyuncu satma ve bırakma; Hamıbıra kararı, 2026-12-02). Kulüp kendi A
  * takım oyuncusunu sıradaki ya da açık transfer dönemine koyar:
- * - Dönem açılmadan önce ve dönem açıkken, bitişe `auction.listingClosesHoursBefore` (12) saat
- *   kalana kadar konabilir. Taban fiyat, maaş ve sözleşme aynı formülle belirlenir; satıcı fiyat
+ * - Dönem açılmadan önce ve dönem açıkken, son dalga açılana kadar konabilir (konduktan sonra
+ *   açılan ilk dalgaya girer). Taban fiyat, maaş ve sözleşme aynı formülle belirlenir; satıcı fiyat
  *   belirlemez.
  * - Oyuncu satılana kadar kulübünde kalır ve oynar. Satılırsa bedelin %85'i kulübe yatar
  *   (`transferSale`); teklif almazsa kulübünde kalır.

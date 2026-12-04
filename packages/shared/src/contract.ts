@@ -7,6 +7,7 @@ import {
   CancelSeasonResponseSchema,
   RestartSeasonBodySchema,
   ResetLeagueBodySchema,
+  TransferWindowBodySchema,
   ResetLeagueResponseSchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
@@ -26,6 +27,7 @@ import {
   SetMatchdaySpeedBodySchema,
 } from "./admin";
 import {
+  AuctionSchema,
   AuctionStateSchema,
   ListPlayerResponseSchema,
   PlaceBidBodySchema,
@@ -1345,6 +1347,22 @@ export const contractPart2 = {
     path: "/admin/seasons/current/restart",
     body: RestartSeasonBodySchema,
     response: StartSeasonResponseSchema,
+    access: "admin",
+  }),
+  /** Transfer dönemini hemen aç (bkz. `TransferWindowBodySchema`). 409 `auction_open`. */
+  adminOpenTransferWindow: endpoint({
+    method: "POST",
+    path: "/admin/auction/open",
+    body: TransferWindowBodySchema,
+    response: AuctionSchema,
+    access: "admin",
+  }),
+  /** Açık transfer dönemini erken kapat. 409 `no_open_auction`. */
+  adminCloseTransferWindow: endpoint({
+    method: "POST",
+    path: "/admin/auction/close",
+    body: TransferWindowBodySchema,
+    response: AuctionSchema,
     access: "admin",
   }),
   /** Ligi sıfırla (bkz. `ResetLeagueBodySchema`). 409 `match_live`. */

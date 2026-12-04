@@ -126,6 +126,18 @@ export const RestartSeasonBodySchema = z
   .strict();
 export type RestartSeasonBody = z.infer<typeof RestartSeasonBodySchema>;
 
+/**
+ * Transfer dönemini aç / kapat (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Admin aç/kapat).
+ * - **Aç:** Sıradaki planlanmış dönem hemen açılır ve dalgalar o andan başlar (takvimdeki dönemin
+ *   yerine geçer). Takvimde dönem yoksa sunucu sezonun durumuna göre yeni bir dönem açar. 409
+ *   `auction_open` (zaten açık bir dönem var).
+ * - **Kapat:** Açık dönem erken kapanır: yeni dalga açılmaz, açık dalgaların oyuncuları süresini
+ *   doldurur, çıkmamış oyuncular çıkmaz. 409 `no_open_auction`.
+ * Yanıt güncel dönem. İşlem kaydı `auction.open` / `auction.close` (gerekçe, dönem).
+ */
+export const TransferWindowBodySchema = z.object({ reason: ReasonSchema }).strict();
+export type TransferWindowBody = z.infer<typeof TransferWindowBodySchema>;
+
 /** "Ligi sıfırla" onayında elle yazılan kelime. */
 export const LEAGUE_RESET_CONFIRM = "SIFIRLA";
 

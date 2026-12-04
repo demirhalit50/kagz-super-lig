@@ -8,6 +8,7 @@ import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { GroupInviteCard } from "@/features/admin/GroupInviteCard";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
+import { TransferWindowAdmin } from "@/features/admin/TransferWindowAdmin";
 import { PlayersAdmin } from "@/features/admin/PlayersAdmin";
 import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
 import { AdminTotpGate } from "@/features/admin/TotpGate";
@@ -91,6 +92,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       {tab === "league" && (
         <>
           <LeagueAdmin />
+          <TransferWindowAdmin />
           <BotClubsAdmin />
           {isFeatureReady("clubTrash") && <ClubTrashCard />}
         </>
