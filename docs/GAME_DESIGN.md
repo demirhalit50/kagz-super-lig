@@ -21,11 +21,13 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 
 | Güç       | İlk 11 ortalama MY (`settings` › `bot.strength.*`) |
 | --------- | -------------------------------------------------- |
-| Çok zayıf | 45                                                 |
-| Zayıf     | 52                                                 |
-| Orta      | 58                                                 |
-| Güçlü     | 64                                                 |
-| Çok güçlü | 70                                                 |
+| Çok zayıf | 55                                                 |
+| Zayıf     | 62                                                 |
+| Orta      | 68                                                 |
+| Güçlü     | 74                                                 |
+| Çok güçlü | 80                                                 |
+
+**Değişti (Halit kararı, 2026-12-05):** Takımlar çok zayıf geliyordu (kadro ortalaması ~54, en zayıf oyuncu ~31). Bot güçleri 10 MY yükseldi (önce 45 / 52 / 58 / 64 / 70); başlangıç A takımı kuralı için bkz. Oyuncu modeli › Başlangıç A takımı.
 
 | Kural            | Başlangıç değeri                                                           |
 | ---------------- | -------------------------------------------------------------------------- |
@@ -95,11 +97,13 @@ Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen ü�
 
 | Gizli değer            | Ne belirler                      | Dağılım                                                                 |
 | ---------------------- | -------------------------------- | ----------------------------------------------------------------------- |
-| Potansiyel (PO)        | Oyuncunun çıkabileceği MY tavanı | Çan eğrisi. Ortalama 60, oyuncuların yaklaşık %2'si 85 üstü (wonderkid) |
+| Potansiyel (PO)        | Oyuncunun çıkabileceği MY tavanı | Çan eğrisi. Ortalama 70, oyuncuların yaklaşık %2'si 85 üstü (wonderkid) |
 | Gelişim katsayısı (GK) | Tavana ne kadar hızlı çıktığı    | 0,6 ile 1,4 arası, ortalama 1,0                                         |
 | Yaşlanma profili       | Düşüşün kaç yaşında başladığı    | Erken (−2 yaş) %20, normal %60, geç (+2 yaş) %20                        |
 
-PO ve GK birbirinden bağımsız üretilir.
+PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-05):** PO ortalaması 60'tan 70'e çıktı; wonderkid payı (85 üstü, ~%2) aynı kalır, bunun için sapma daralır (`generator.potentialSd`; Hamıbıra simülasyonla ayarlar).
+
+**Başlangıç A takımı (Halit kararı, 2026-12-05):** Lig kurulurken (seed), yeni kulüp kurulurken ve lig sıfırlanınca üretilen 20 kişilik A takımında oyuncuların MY ortalaması 65–72 arasıdır (hedef 68; ilk 11 bu durumda ~72 olur) ve hiçbir oyuncunun MY'si 60'ın altında değildir: en zayıflar 59–62 civarındadır. Gençler (18–20 yaş) de bu tabana uyar; yaşa göre düşük MY kuralı başlangıç kadrosunda tabanın altına inemez. Potansiyel her oyuncuda MY'nin üstündedir (gelişebilmesi için). Sayılar `settings` › `generator.squadAverage` (68) ve `generator.squadMinAbility` (60). Bot takımlar kendi güç tablosuna göre üretilir; taban onlara da uygulanır, ancak "çok zayıf" botta (ilk 11 55) taban güce göre aşağı kayar. Sonradan katılan kulübün kadrosu yine ligde oynayan kulüplerin ilk 11 ortalamasına yakındır (bkz. Kulüp kurma).
 
 **Kişilik:** Hırslı, tembel, profesyonel, medya düşkünü gibi. Kişilik gelişim hızını biraz etkiler (tembel oyuncu antrenmanda daha yavaş gelişir) ve yapay zeka spikerin haberlerine malzeme olur.
 
@@ -231,7 +235,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 - **Sözleşme yenileme:** Menajer, sözleşmesinin son sezonundaki oyuncuyu o sezonun son maçı bitene kadar tek tuşla yeniler; maaş oyuncunun güncel MY'sine ve yaşına göre yeniden hesaplanır. Bot kulüpler kendiliğinden yeniler. Yenilenmeyen oyuncu sezon sonunda serbest kalır ve yaz havuzuna düşer; eski kulübü para almaz.
 - **Sezon sonu sıralama ödülü:** Şimdilik yok; galibiyet ve beraberlik primleri performans payını (%15) dolduruyor.
 
-**Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir.
+**Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir. **Değişti (Halit kararı, 2026-12-05):** Taban fiyatın MY tabanı 50'den 64'e çıktı: oyuncular ~14 MY güçlendiği için fiyat ve maaşlar bugünkü seviyede kalır, bütçeler değişmez.
 
 - **Dönemler belirli ve takvime bağlıdır;** admin ayrıca başlatmaz. Sezon başlatılırken iki dönem takvime yazılır: **yaz dönemi** ilk maçtan 7 gün önce açılır (sezon daha geç başlatıldıysa hemen), **kış dönemi** ilk yarının son maçından 15 saat sonra (22:00 maçında ertesi gün 13:00). İkisi de 3 gün sürer; saati gelince lig havuzu dalgalar halinde kendiliğinden çıkar (aşağıda).
 - **Dalgalı havuz (Halit kararı, 2026-12-04):** Dönem 72 saat sürer ve 12 saatte bir yeni bir **dalga** açılır (toplam 6 dalga). Ligin havuza çıkaracağı oyuncular dalgalara bölünür. **Her dalgada her mevkiden en az 4 oyuncu** (kışta en az 2) bulunur (Halit kararı, 2026-12-04): 12 mevkiyle yazın dalga başına en az 48, dönem boyunca 288; kışın dalga başına en az 24, dönem boyunca 144 oyuncu. Kulübün havuza koyduğu oyuncular bu sayıya eklenir, ligin oyuncularının yerini tutmaz; her dalganın açık artırması 12 saat sürer, son dakika koruması aynıdır. Kulübün havuza koyduğu oyuncu, konduktan sonra açılan ilk dalgaya girer; son dalga açıldıktan sonra havuza oyuncu konmaz. Genç yetenek avcıları ilk dalgayla çıkar. Hangi oyuncunun hangi dalgada çıkacağı önceden görünmez. Sayılar `settings` › `auction.windowHours` (72), `auction.waveHours` (12) ve mevki başına en az oyuncu sayısı (yaz 4, kış 2) içindedir.
@@ -246,7 +250,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 | Lig ortak geliri | Kulüp başına sezonda 6 M €                                                                               |
 | Maaş tavanı      | Ortak gelirin %60'ı (3,6 M €), herkes için aynı                                                          |
 | Performans primi | Galibiyet 150 bin €, beraberlik 50 bin €                                                                 |
-| Taban fiyat      | 250 bin € × 1,06^(MY − 50) × yaş çarpanı (21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5) |
+| Taban fiyat      | 250 bin € × 1,06^(MY − 64) × yaş çarpanı (21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5) |
 | Sezonluk maaş    | Taban fiyatın %18'i                                                                                      |
 | Sözleşme süresi  | 23 yaşa kadar 3 sezon, 29'a kadar 2, sonrası 1 (mevcut oyunculara da aynı formül)                        |
 
@@ -255,7 +259,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PAF takımı vardır. Amaç gençlere süre vermektir.
 
 - **PAF ligi:** 12 PAF takımı A takım maçlarıyla aynı gün kendi aralarında oynar. Ayrıntılı simülasyon yapılmaz; skor, gol atanlar ve oyuncu dakikaları hesaplanır. PAF taktiğini kullanıcı belirlemez, ilk 11'i ve yedekleri seçmesi yeter.
-- **Başlangıç kadrosu (Hamıbıra kararı, 2026-12-02):** Lig başlarken (ve lige sonradan katılan kulübün ilk sezonunda) her kulübe 16–20 yaşında 12 kişilik bir PAF kadrosu üretilir. Bir kez yapılır.
+- **Başlangıç kadrosu (Hamıbıra kararı, 2026-12-02):** Lig başlarken (ve lige sonradan katılan kulübün ilk sezonunda) her kulübe 16–20 yaşında 12 kişilik bir PAF kadrosu üretilir. Bir kez yapılır. Ortalama potansiyel 68'dir (Halit kararı, 2026-12-05; önce 58), wonderkid ihtimali %3.
 - **Yeni gençler:** Sonraki her sezon başında PAF'a 16–17 yaşında 3–6 yeni genç gelir. **Sayı altyapı tesisinin seviyesine, kalite genç yetenek avcısına bağlıdır** (Hamıbıra kararı, 2026-12-02; aşağıdaki tablolar). PAF en fazla 15 kişidir: yer yoksa fazlası gelmez.
 - **Yukarı alma:** Genç istendiği zaman A takıma alınabilir ve geri gönderilebilir (21 yaş sınırı içinde, haftada bir değişiklik).
 - **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Karar sezon içinde önceden verilebilir; verilmezse A takımda yer varsa oraya, yoksa havuza (Halit kararı, 2026-12-01).
@@ -273,11 +277,11 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 
 | Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
 | ---------------- | ------------------- | ---------------------------------- |
-| Avcı yok ya da 1 | 52                  | %1                                 |
-| 10–11            | 58–59               | %3                                 |
-| 20               | 65                  | %5                                 |
+| Avcı yok ya da 1 | 62                  | %1                                 |
+| 10–11            | 68–69               | %3                                 |
+| 20               | 75                  | %5                                 |
 
-Arası doğrusaldır. Sayılar `settings` › `youth.intakeCount`, `youth.intakeQuality` içindedir.
+Arası doğrusaldır. **Değişti (Halit kararı, 2026-12-05):** Ortalama potansiyeller 10 yükseldi (önce 52 / 58–59 / 65); wonderkid ihtimalleri aynı. Sayılar `settings` › `youth.intakeCount`, `youth.intakeQuality` içindedir.
 
 **Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
 
@@ -730,7 +734,7 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
   - **Kalanlar:** Hesaplar, şifreler, roller ve iki faktörlü doğrulama; menajerler kendi kulübünde kalır. Menajerli kulüplerin kimliği kalır: adı, kısaltması, renkleri, forma tipi, stadyum adı, arması, maskotu ve sloganı. Kara marketten alınan kozmetikler (takılı olanlar dahil), ayarlar (`settings`), bekleyen davetler ve işlem kaydı (işlem kaydı hiç silinmez; sıfırlama da yazılır).
   - **Silinenler:** Bütün sezonlar, maçlar, puan tabloları, kupa, play-off, ödüller, derbi gerginliği, haftanın golü, müze geçmişi ve haberler; bütün oyuncular (A takım ve PAF), antrenörler ve genç yetenek avcıları; taktikler ve antrenman ayarları; transfer dönemleri; bütçe hareketleri; iddialar, canlı bahisler ve troller (kalkan ve ayna dahil). Bot kulüpler (çöp kutusundakiler dahil) silinir.
   - **Başa dönenler:** Tesisler ve stadyum başlangıç seviyesine, bütçe açılış bütçesine (ilk sezondaki gibi 14 M €; sıfırlama anında yatar, 1. sezon başlarken ikinci kez yatmaz), arma ve maskot değiştirme hakkı yeniden açılır, her menajerin jetonu başlangıç miktarına (`betting.startBalance`) döner.
-  - **Yeni kadro:** Her menajerli kulübe yeni kulüp kurulurken olduğu gibi yeni bir A takım üretilir; ilk 11 gücü herkes için aynıdır (ligin ilk kurulumundaki varsayılan güç). PAF kadrosu ilk sezon başlarken kurulur.
+  - **Yeni kadro:** Her menajerli kulübe yeni kulüp kurulurken olduğu gibi yeni bir A takım üretilir; ilk 11 gücü herkes için aynıdır (Oyuncu modeli › Başlangıç A takımı kuralıyla; Halit kararı, 2026-12-05). PAF kadrosu ilk sezon başlarken kurulur.
   - **Sıfırlamadan sonra ara dönem (Halit kararı, 2026-12-04):** Admin 1. sezonu başlatana kadar lig kapalıdır (maç yok) ve ligi iptal etmedeki ara dönem kuralları geçerlidir: menajerler kulüp adı, kısaltma, stadyum adı, renkler, forma, arma ve maskotu sınırsız değiştirir, arma ve maskot hakkı harcanmaz. Ayrıca sıfırlama anında bir **transfer dönemi açılır**: olağan açık artırma kurallarıyla, lig havuzu dalgalar halinde çıkar. Dönem 1. sezon başlatılana kadar açık kalır (sabit 3 gün değil); admin sezonu başlatınca kapanır ve süren açık artırmalar o an sonuçlanır. Bu dönem 1. sezonun yaz dönemi sayılır; sezon başlatılırken ayrıca yaz dönemi kurulmaz (kış dönemi olağan takvimdedir).
   - Ardından admin yeni sezonu **1. sezon** olarak başlatır ve kaç bot ekleneceğini formdan seçer. İşlem kaydı `league.reset` (gerekçe, kalan kulüp sayısı, silinen bot sayısı).
 - **Misafir (Halit kararı, 2026-12-02):** Admin davet bağlantısını "misafir" olarak da üretebilir. Misafir siteyi gezer (fikstür, puan tablosu, maçlar, canlı izleme, haberler) ama kulübü olmaz ve takım yönetemez; misafir davetinde kulüp seçilemez.
