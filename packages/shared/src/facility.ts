@@ -25,15 +25,29 @@ export const FACILITY_KINDS = ["stadium", "academy"] as const;
 export const FacilityKindSchema = z.enum(FACILITY_KINDS);
 export type FacilityKind = z.infer<typeof FacilityKindSchema>;
 
-export const FACILITY_LABELS: Record<FacilityKind, string> = {
+/**
+ * Scout ağı (Halit kararı, 2026-12-04; GAME_DESIGN › Stadyum ve ekonomi › Scout ağı): üçüncü
+ * tesis, aynı kurallar (5 seviye, inşaat, peşin bedel, bakım). Antrenör (ve genç yetenek avcısı)
+ * aday listesinin uzunluğunu ve kalitesini belirler. Sunucu tesis türlerine ekleyene kadar
+ * `FacilityKindSchema`'da değil; yükseltmesi ayrı uçtan (`upgradeScoutNetwork`).
+ */
+export const SCOUT_NETWORK = "scoutNetwork";
+export const FacilityAnyKindSchema = z.enum([...FACILITY_KINDS, SCOUT_NETWORK]);
+export type FacilityAnyKind = z.infer<typeof FacilityAnyKindSchema>;
+
+export const FACILITY_LABELS: Record<FacilityAnyKind, string> = {
   stadium: "Stadyum",
   academy: "Altyapı tesisi",
+  scoutNetwork: "Scout ağı",
 };
 
 export const FACILITY_MAX_LEVEL = 5;
 const LevelSchema = z.number().int().min(1).max(FACILITY_MAX_LEVEL);
 
-/** Bir seviyenin özellikleri. Stadyumda `capacity`, altyapıda `youth` dolu; diğeri null. */
+/**
+ * Bir seviyenin özellikleri. Stadyumda `capacity`, altyapıda `youth`, scout ağında `shortlist`
+ * dolu; diğerleri null (`shortlist` scout ağı dışında gönderilmeyebilir).
+ */
 export const FacilityLevelSchema = z
   .object({
     level: LevelSchema,
@@ -52,13 +66,23 @@ export const FacilityLevelSchema = z
       })
       .strict()
       .nullable(),
+    shortlist: z
+      .object({
+        /** Haftalık aday sayısı. */
+        candidates: z.number().int().min(0),
+        /** Aday seviyesi kayması (antrenörde altı özellik ortalamasına, avcıda yeteneğe eklenir). */
+        levelShift: z.number().min(0),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 export type FacilityLevel = z.infer<typeof FacilityLevelSchema>;
 
 export const FacilitySchema = z
   .object({
-    kind: FacilityKindSchema,
+    kind: FacilityAnyKindSchema,
     level: LevelSchema,
     /** Süren inşaat; yoksa null. */
     construction: z
@@ -80,6 +104,8 @@ export const ClubFacilitiesSchema = z
     clubId: IdSchema,
     stadium: FacilitySchema,
     academy: FacilitySchema,
+    /** Scout ağı; sunucu eklenene kadar gelmeyebilir (web kartı o zaman göstermez). */
+    scoutNetwork: FacilitySchema.optional(),
     /** Kullanılabilir bütçe (bütçe − açık artırma blokesi). Yalnızca sahibine; başkasına null. */
     available: MoneySchema.nullable(),
     /** Bir seviye inşaatının süresi (gün). */

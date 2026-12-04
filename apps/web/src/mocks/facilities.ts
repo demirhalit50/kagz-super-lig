@@ -6,7 +6,7 @@ import {
   FACILITY_MAX_LEVEL,
   type ClubFacilities,
   type Facility,
-  type FacilityKind,
+  type FacilityAnyKind,
   type FacilityLevel,
 } from "@kagz/shared";
 import { financeOf } from "./auction";
@@ -30,13 +30,28 @@ const ACADEMY_YOUTH = [
   { perSeason: 6, averagePotential: 65, wonderkidPercent: 5 },
 ];
 
-const levels = (kind: FacilityKind): FacilityLevel[] =>
+/** GAME_DESIGN › Scout ağı tablosu (öneri, TODO(design)). */
+const SCOUT_COST = [0, 1_000_000, 1_750_000, 2_750_000, 4_000_000];
+const SCOUT_UPKEEP = [100_000, 175_000, 275_000, 400_000, 575_000];
+const SCOUT_SHORTLIST = [
+  { candidates: 3, levelShift: 0 },
+  { candidates: 3, levelShift: 0.5 },
+  { candidates: 4, levelShift: 1 },
+  { candidates: 4, levelShift: 1.5 },
+  { candidates: 5, levelShift: 2 },
+];
+const COST = { stadium: STADIUM_COST, academy: ACADEMY_COST, scoutNetwork: SCOUT_COST };
+const UPKEEP = { stadium: STADIUM_UPKEEP, academy: ACADEMY_UPKEEP, scoutNetwork: SCOUT_UPKEEP };
+const NAMES = { stadium: "Stadyum", academy: "Altyapı tesisi", scoutNetwork: "Scout ağı" };
+
+const levels = (kind: FacilityAnyKind): FacilityLevel[] =>
   Array.from({ length: FACILITY_MAX_LEVEL }, (_, i) => ({
     level: i + 1,
-    upgradeCost: (kind === "stadium" ? STADIUM_COST : ACADEMY_COST)[i]!,
-    upkeepPerSeason: (kind === "stadium" ? STADIUM_UPKEEP : ACADEMY_UPKEEP)[i]!,
+    upgradeCost: COST[kind][i]!,
+    upkeepPerSeason: UPKEEP[kind][i]!,
     capacity: kind === "stadium" ? STADIUM_CAPACITY[i]! : null,
     youth: kind === "academy" ? ACADEMY_YOUTH[i]! : null,
+    shortlist: kind === "scoutNetwork" ? SCOUT_SHORTLIST[i]! : null,
   }));
 
 interface State {
@@ -44,18 +59,19 @@ interface State {
   construction: { toLevel: number; startedAt: number; completesAt: number } | null;
 }
 const state = new Map<string, State>();
-const key = (clubId: string, kind: FacilityKind) => `${clubId}:${kind}`;
+const key = (clubId: string, kind: FacilityAnyKind) => `${clubId}:${kind}`;
 
 export function resetFacilities() {
   state.clear();
   clubs.forEach((c, ci) => {
     state.set(key(c.id, "stadium"), { level: 1 + (ci % 3), construction: null });
     state.set(key(c.id, "academy"), { level: 1 + ((ci + 1) % 2), construction: null });
+    state.set(key(c.id, "scoutNetwork"), { level: 1, construction: null });
   });
 }
 resetFacilities();
 
-function current(clubId: string, kind: FacilityKind, now: number): State {
+function current(clubId: string, kind: FacilityAnyKind, now: number): State {
   const s = state.get(key(clubId, kind)) ?? { level: 1, construction: null };
   if (s.construction && s.construction.completesAt <= now) {
     s.level = s.construction.toLevel;
@@ -65,7 +81,7 @@ function current(clubId: string, kind: FacilityKind, now: number): State {
   return s;
 }
 
-function facility(clubId: string, kind: FacilityKind, now: number): Facility {
+function facility(clubId: string, kind: FacilityAnyKind, now: number): Facility {
   const s = current(clubId, kind, now);
   return {
     kind,
@@ -84,6 +100,7 @@ export function clubFacilities(clubId: string, isOwner: boolean, now = Date.now(
     clubId,
     stadium: facility(clubId, "stadium", now),
     academy: facility(clubId, "academy", now),
+    scoutNetwork: facility(clubId, "scoutNetwork", now),
     available: isOwner ? financeOf(clubId, now).available : null,
     constructionDays: CONSTRUCTION_DAYS,
   };
@@ -94,7 +111,7 @@ export type UpgradeOutcome =
 
 export function upgradeFacility(
   clubId: string,
-  kind: FacilityKind,
+  kind: FacilityAnyKind,
   now = Date.now(),
 ): UpgradeOutcome {
   const s = current(clubId, kind, now);
@@ -114,8 +131,14 @@ export function upgradeFacility(
     at: new Date(now).toISOString(),
     kind: "investment",
     amount: -cost,
-    description: `${kind === "stadium" ? "Stadyum" : "Altyapı tesisi"} ${to}. seviye inşaatı`,
+    description: `${NAMES[kind]} ${to}. seviye inşaatı`,
   });
   s.construction = { toLevel: to, startedAt: now, completesAt: now + CONSTRUCTION_DAYS * DAY };
   return { ok: true, facilities: clubFacilities(clubId, true, now) };
+}
+
+/** Kulübün scout ağı seviyesi ve o seviyenin aday sayısı / kayması (antrenör aday listesi için). */
+export function scoutNetworkOf(clubId: string, now = Date.now()) {
+  const level = current(clubId, "scoutNetwork", now).level;
+  return { level, ...SCOUT_SHORTLIST[level - 1]! };
 }

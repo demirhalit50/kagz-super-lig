@@ -65,7 +65,7 @@ import {
   scoutAuctionState,
   scheduleRival,
 } from "./auction";
-import { clubCoach, coachesPublic, fireCoach } from "./coach";
+import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
 import { clubScout, fireScout, scoutsPublic } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
@@ -118,7 +118,7 @@ import { listLiveBets, liveBoard, placeLiveBet, resetLiveBetting } from "./live-
 import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
-import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
+import { clubFacilities, resetFacilities, scoutNetworkOf, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import {
   financeDetail,
@@ -1154,6 +1154,29 @@ export const handlers = [
     const r = fireCoach(params.clubId!, financeOf(params.clubId!).available);
     return r.ok ? r.club : error(409, r.code, r.message);
   }),
+  handle(contract.getCoachShortlist, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Aday listesini yalnızca kulübün sahibi görür");
+    }
+    const clubId = params.clubId!;
+    return coachShortlist(clubId, financeOf(clubId).available, scoutNetworkOf(clubId));
+  }),
+  handle(contract.signCoach, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübün için imza atabilirsin");
+    }
+    const parsed = contract.signCoach.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Sözleşme süresi 1–3 sezon olmalı");
+    const clubId = params.clubId!;
+    const r = signCoach(
+      clubId,
+      params.candidateId!,
+      parsed.data.contractSeasons,
+      financeOf(clubId).available,
+      scoutNetworkOf(clubId),
+    );
+    return r.ok ? r.club : error(r.status, r.code, r.message);
+  }),
   handle(contract.getCoachAuction, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
@@ -1280,6 +1303,14 @@ export const handlers = [
       return error(404, "not_found", "Kulüp bulunamadı");
     }
     return clubFacilities(params.clubId!, session.user()?.clubId === params.clubId);
+  }),
+  // Sabit yol, `:kind`'lı yoldan önce eşleşsin.
+  handle(contract.upgradeScoutNetwork, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi tesislerini büyütebilirsin");
+    }
+    const r = upgradeFacility(params.clubId!, "scoutNetwork");
+    return r.ok ? r.facilities : error(409, r.code, r.message);
   }),
   handle(contract.upgradeFacility, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {

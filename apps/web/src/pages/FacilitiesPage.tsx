@@ -6,7 +6,7 @@ import {
   type Facility,
   type FacilityLevel,
 } from "@kagz/shared";
-import { Building2, ChevronDown, Sprout } from "lucide-react";
+import { Binoculars, Building2, ChevronDown, Sprout } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,7 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
       )}
       <FacilityCard facility={data.stadium} data={data} isOwn={isOwn} />
       <FacilityCard facility={data.academy} data={data} isOwn={isOwn} />
+      {data.scoutNetwork && <FacilityCard facility={data.scoutNetwork} data={data} isOwn={isOwn} />}
       <p className="text-xs text-muted">
         Seviye arttıkça getiri azalır, bakım maliyeti artar. Ev sahibi avantajı stadyumdan
         bağımsızdır.
@@ -95,6 +96,15 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
         </Link>{" "}
         bağlı.
       </p>
+      {data.scoutNetwork && (
+        <p className="text-xs text-muted">
+          Scout ağı her hafta gelen{" "}
+          <Link to="/coach" className="text-foreground underline">
+            antrenör adaylarının
+          </Link>{" "}
+          sayısını ve seviyesini belirler.
+        </p>
+      )}
     </>
   );
 }
@@ -116,7 +126,8 @@ function Pips({ level, building }: { level: number; building: number | null }) {
 }
 
 /**
- * Seviyenin ana etkisi: stadyumda kapasite, altyapıda sezonluk genç sayısı. Gençlerin kalitesi
+ * Seviyenin ana etkisi: stadyumda kapasite, altyapıda sezonluk genç sayısı, scout ağında haftalık
+ * aday sayısı ve seviye kayması. Gençlerin kalitesi
  * (potansiyel, harika çocuk şansı) seviyeye değil yetenek avcısına bağlı (sunucu öyle hesaplar).
  */
 function Effect({ l }: { l: FacilityLevel }) {
@@ -124,8 +135,19 @@ function Effect({ l }: { l: FacilityLevel }) {
   if (l.youth) {
     return <>{l.youth.perSeason} genç/sezon</>;
   }
+  if (l.shortlist) {
+    const { candidates, levelShift } = l.shortlist;
+    return (
+      <>
+        {candidates} aday/hafta
+        {levelShift > 0 && <> · seviye +{levelShift.toLocaleString("tr-TR")}</>}
+      </>
+    );
+  }
   return null;
 }
+
+const ICONS = { stadium: Building2, academy: Sprout, scoutNetwork: Binoculars } as const;
 
 function FacilityCard({
   facility,
@@ -142,7 +164,7 @@ function FacilityCard({
   const cur = facility.levels[facility.level - 1]!;
   const next = facility.levels[facility.level];
   const c = facility.construction;
-  const Icon = facility.kind === "stadium" ? Building2 : Sprout;
+  const Icon = ICONS[facility.kind];
   const canAfford = next && data.available !== null && data.available >= next.upgradeCost;
 
   return (
@@ -279,7 +301,11 @@ function Construction({
 }
 
 function LevelTable({ facility }: { facility: Facility }) {
-  const stadium = facility.kind === "stadium";
+  const effectLabel = {
+    stadium: "Kapasite",
+    academy: "Genç / sezon",
+    scoutNetwork: "Aday / hafta",
+  }[facility.kind];
   return (
     <details className="group">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm text-muted [&::-webkit-details-marker]:hidden">
@@ -293,7 +319,7 @@ function LevelTable({ facility }: { facility: Facility }) {
         <thead className="text-muted">
           <tr>
             <th className="py-1 text-left font-normal">Sv.</th>
-            <th className="py-1 text-right font-normal">{stadium ? "Kapasite" : "Genç / sezon"}</th>
+            <th className="py-1 text-right font-normal">{effectLabel}</th>
             <th className="py-1 text-right font-normal">Bedel</th>
             <th className="py-1 text-right font-normal">Bakım</th>
           </tr>
@@ -306,7 +332,11 @@ function LevelTable({ facility }: { facility: Facility }) {
             >
               <td className="py-1.5">{l.level}</td>
               <td className="py-1.5 text-right">
-                {l.capacity !== null ? number(l.capacity) : l.youth ? l.youth.perSeason : "–"}
+                {l.capacity !== null
+                  ? number(l.capacity)
+                  : l.youth
+                    ? l.youth.perSeason
+                    : (l.shortlist?.candidates ?? "–")}
               </td>
               <td className="py-1.5 text-right">
                 {l.upgradeCost ? formatMoney(l.upgradeCost) : "–"}

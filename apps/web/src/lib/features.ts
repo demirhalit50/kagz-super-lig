@@ -22,6 +22,17 @@ export const FEATURES = {
     ready: true,
     endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
   },
+  /** Antrenörle doğrudan anlaşma (açık artırmanın yerine); hazır olunca `coach`'tan açık artırma uçları çıkar. */
+  coachShortlist: {
+    label: "Antrenör adayları",
+    ready: false,
+    endpoints: ["getCoachShortlist", "signCoach"],
+  },
+  scoutNetwork: {
+    label: "Scout ağı",
+    ready: false,
+    endpoints: ["upgradeScoutNetwork"],
+  },
   scout: {
     label: "Yetenek avcısı",
     ready: true,

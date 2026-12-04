@@ -53,6 +53,8 @@ import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
   ClubCoachSchema,
   CoachAuctionStateSchema,
+  CoachShortlistSchema,
+  SignCoachBodySchema,
   CoachPublicSchema,
   PlaceCoachBidResponseSchema,
 } from "./coach";
@@ -221,7 +223,7 @@ export const SettingSchema = z
   .strict();
 export type Setting = z.infer<typeof SettingSchema>;
 
-export const contract = {
+export const contractPart1 = {
   health: endpoint({ method: "GET", path: "/health", response: HealthSchema, access: "public" }),
 
   // --- Kimlik doğrulama ---
@@ -546,6 +548,14 @@ export const contract = {
     response: ClubFacilitiesSchema,
     access: "user",
   }),
+  /** Scout ağını bir seviye yükselt (stadyum ve altyapıyla aynı kurallar ve hatalar). */
+  upgradeScoutNetwork: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/facilities/scout-network/upgrade",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubFacilitiesSchema,
+    access: "user",
+  }),
 
   // --- Finans ---
   /** Tüm kulüplerin herkese açık finans özeti (bütçe, maaş / tavan). */
@@ -673,14 +683,37 @@ export const contract = {
     response: ClubCoachSchema,
     access: "user",
   }),
-  /** Hoca havuzu (oyuncu açık artırmasıyla aynı dönem ve kurallar). */
+  /**
+   * Kulübün haftalık antrenör aday listesi (doğrudan anlaşma; coach.ts › `CoachShortlistSchema`).
+   * Yalnızca sahibine; 403 başkası.
+   */
+  getCoachShortlist: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/coach/shortlist",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: CoachShortlistSchema,
+    access: "user",
+  }),
+  /**
+   * Listeden bir adayla anlaş. 403 sahibi değil; 404 `candidate_not_found`; 409
+   * `SIGN_COACH_ERROR_CODES`. Yanıt kulübün yeni antrenörü.
+   */
+  signCoach: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/coach/shortlist/:candidateId",
+    params: z.object({ clubId: IdSchema, candidateId: IdSchema }).strict(),
+    body: SignCoachBodySchema,
+    response: ClubCoachSchema,
+    access: "user",
+  }),
+  /** Hoca havuzu. @deprecated Antrenör açık artırması kalkıyor; yerine `getCoachShortlist`. */
   getCoachAuction: endpoint({
     method: "GET",
     path: "/auction/coaches",
     response: CoachAuctionStateSchema,
     access: "user",
   }),
-  /** Hocaya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
+  /** @deprecated Antrenör açık artırması kalkıyor. Hocaya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
   placeCoachBid: endpoint({
     method: "POST",
     path: "/auction/coaches/:lotId/bids",
@@ -790,7 +823,10 @@ export const contract = {
     response: YouthLeagueSchema,
     access: "user",
   }),
+} as const;
 
+/** Sözleşmenin ikinci yarısı (bkz. `contract`). */
+export const contractPart2 = {
   // --- Fikstür ve maçlar ---
   listFixtures: endpoint({
     method: "GET",
@@ -1440,5 +1476,13 @@ export const contract = {
   }),
 } as const;
 
+/**
+ * Bütün uçlar. İki parça halinde tanımlanır: tek nesnenin çıkarılan tipi derleyicinin yazabileceği
+ * sınırı aşıyor (TS7056). Yeni uç uygun bölümüne eklenir; parça yine sınıra yaklaşırsa üçe bölünür.
+ */
+export const contract: typeof contractPart1 & typeof contractPart2 = {
+  ...contractPart1,
+  ...contractPart2,
+};
 export type Contract = typeof contract;
 export type EndpointName = keyof Contract;

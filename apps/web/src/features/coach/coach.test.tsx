@@ -119,17 +119,79 @@ function renderPage() {
   );
 }
 
+describe("doğrudan anlaşma (mock)", () => {
+  it("aday listesi yalnızca sahibine; scout ağı 1. seviyede 3 aday, hepsi boşta", async () => {
+    const other = (await api.listCoaches()).find((c) => c.clubId !== ownId)!.clubId!;
+    await expect(api.getCoachShortlist({ params: { clubId: other } })).rejects.toMatchObject({
+      status: 403,
+    });
+    const list = await api.getCoachShortlist({ params: { clubId: ownId } });
+    const facilities = await api.getClubFacilities({ params: { clubId: ownId } });
+    const level = facilities.scoutNetwork!.level;
+    expect(list.candidates).toHaveLength(
+      facilities.scoutNetwork!.levels[level - 1]!.shortlist!.candidates,
+    );
+    expect(list.signedThisWeek).toBe(false);
+    for (const c of list.candidates) {
+      expect(c.coach.clubId).toBeNull();
+      expect(c.signingFee).toBeGreaterThan(0);
+    }
+    expect(list.replaceCost).toBe(
+      (await api.getClubCoach({ params: { clubId: ownId } })).contract!.fireCost,
+    );
+  });
+
+  it("imza: ücret ve eski hocanın tazminatı düşer; haftada bir; olmayan aday 404", async () => {
+    const before = await api.getClubFinance({ params: { clubId: ownId } });
+    const list = await api.getCoachShortlist({ params: { clubId: ownId } });
+    const [first, second] = list.candidates;
+    const signed = await api.signCoach({
+      params: { clubId: ownId, candidateId: first!.id },
+      body: { contractSeasons: 2 },
+    });
+    expect(signed.coach).toMatchObject({ id: first!.coach.id, clubId: ownId });
+    expect(signed.contract).toMatchObject({ salary: first!.salary, seasonsLeft: 2 });
+    const fin = await api.getClubFinance({ params: { clubId: ownId } });
+    expect(fin.summary.budget).toBe(before.summary.budget - first!.signingFee - list.replaceCost!);
+
+    const after = await api.getCoachShortlist({ params: { clubId: ownId } });
+    expect(after.signedThisWeek).toBe(true);
+    expect(after.candidates.map((c) => c.id)).not.toContain(first!.id);
+    await expect(
+      api.signCoach({
+        params: { clubId: ownId, candidateId: second!.id },
+        body: { contractSeasons: 1 },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "already_signed_this_week" });
+    await expect(
+      api.signCoach({
+        params: { clubId: ownId, candidateId: "yok-boyle-aday" },
+        body: { contractSeasons: 1 },
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "candidate_not_found" });
+  });
+
+  it("scout ağı tesislerde üçüncü tesis; yükseltme inşaat başlatır", async () => {
+    const res = await api.upgradeScoutNetwork({ params: { clubId: ownId } });
+    expect(res.scoutNetwork).toMatchObject({ kind: "scoutNetwork", construction: { toLevel: 2 } });
+    await expect(api.upgradeScoutNetwork({ params: { clubId: ownId } })).rejects.toMatchObject({
+      status: 409,
+      code: "under_construction",
+    });
+  });
+});
+
 describe("antrenör ekranı", () => {
-  it("hoca, havuz ve lig geneli görünür; kovma onay ister", async () => {
+  it("hoca, adaylar ve lig geneli görünür; kovma onay ister", async () => {
     const own = await api.getClubCoach({ params: { clubId: ownId } });
     const coach = own.coach!;
     renderPage();
 
     expect(await screen.findByText(`${coach.firstName} ${coach.lastName}`)).toBeTruthy();
     expect(screen.getAllByRole("meter", { name: "Taktik bilgisi" }).length).toBeGreaterThan(0);
-    const pool = await screen.findByRole("list", { name: "Hoca havuzu" });
-    expect(within(pool).getAllByRole("listitem")).toHaveLength(
-      (await api.getCoachAuction()).lots.length,
+    const list = await screen.findByRole("list", { name: "Antrenör adayları" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(
+      (await api.getCoachShortlist({ params: { clubId: ownId } })).candidates.length,
     );
     const league = await screen.findByRole("list", { name: "Kulüplerin hocaları" });
     expect(within(league).getAllByRole("listitem").length).toBe((await api.listCoaches()).length);
@@ -141,14 +203,23 @@ describe("antrenör ekranı", () => {
     expect(await screen.findByText("Hocan yok")).toBeTruthy();
   });
 
-  it("havuzdan hoca seçilip teklif verilir", async () => {
-    const lot = await freeLot();
+  it("adayla anlaşma: süre seçilir, toplam gösterilir, imzalanınca hoca değişir", async () => {
+    const list = await api.getCoachShortlist({ params: { clubId: ownId } });
+    const cand = list.candidates[0]!;
+    const name = `${cand.coach.firstName} ${cand.coach.lastName}`;
     renderPage();
-    const name = `${lot.coach.firstName} ${lot.coach.lastName}`;
-    fireEvent.click(await screen.findByRole("button", { name }));
-    const form = screen.getByRole("form", { name: "Teklif" });
-    fireEvent.click(within(form).getByRole("button", { name: /Teklif ver/ }));
-    expect(await screen.findByText(/şu an öndesin/)).toBeTruthy();
-    expect((await api.getCoachAuction()).lots.find((l) => l.id === lot.id)!.leading).toBe(true);
+    const card = (await screen.findByText(name)).closest("li")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Anlaş" }));
+    const dialog = within(card).getByRole("alertdialog", { name: `${name} ile anlaşma` });
+    expect(within(dialog).getByText(formatMoney(cand.signingFee + list.replaceCost!))).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "3 sezon" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "İmzala" }));
+    expect(await screen.findByText(/Bu hafta antrenör imzaladın/)).toBeTruthy();
+    const own = await api.getClubCoach({ params: { clubId: ownId } });
+    expect(own.coach!.id).toBe(cand.coach.id);
+    expect(own.contract!.seasonsLeft).toBe(3);
+    for (const btn of screen.getAllByRole("button", { name: "Anlaş" })) {
+      expect(btn).toBeDisabled();
+    }
   });
 });

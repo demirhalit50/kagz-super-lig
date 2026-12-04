@@ -87,7 +87,7 @@ describe("tesis ekranı", () => {
 
   it("başka kulüpte yükseltme düğmesi yok", async () => {
     renderPage("/clubs/club-2/facilities");
-    expect(await screen.findAllByText(/^Seviye \d \/ 5$/)).toHaveLength(2);
+    expect(await screen.findAllByText(/^Seviye \d \/ 5$/)).toHaveLength(3);
     expect(screen.queryByRole("button", { name: /yükselt/ })).toBeNull();
   });
 });
