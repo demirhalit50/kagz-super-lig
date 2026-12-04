@@ -24,6 +24,7 @@ import { cosmeticsRoutes } from "./routes/cosmetics";
 import { clubRoutes } from "./routes/clubs";
 import { clubTrashRoutes } from "./routes/club-trash";
 import { coachRoutes } from "./routes/coaches";
+import { sponsorRoutes } from "./routes/sponsor";
 import { commentatorRoutes } from "./routes/commentator";
 import { clubIdentityRoutes } from "./routes/club-identity";
 import { crestRoutes } from "./routes/crest";
@@ -157,6 +158,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   youthRoutes(app, deps);
   scoutRoutes(app, deps);
   facilityRoutes(app, deps);
+  sponsorRoutes(app, deps);
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);
   cupRoutes(app, deps);

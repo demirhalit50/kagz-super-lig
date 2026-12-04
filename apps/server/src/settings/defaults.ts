@@ -781,6 +781,24 @@ export const SETTINGS = {
     default: 0.15,
     description: "Oyuncu satışında lig ortak fonuna giden kesinti",
   },
+  // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. TODO(design): tutarlar ve hedef kuralı öneridir
+  // (Halit kararı, 2026-12-04); gelir farkı sınırına karşı `league/sponsor-balance.test.ts` ölçer.
+  "economy.sponsor": {
+    schema: z.object({
+      fixed: z.object({ upfront: z.number().int().min(0), bonus: z.number().int().min(0) }),
+      target: z.object({ upfront: z.number().int().min(0), bonus: z.number().int().min(0) }),
+      mixed: z.object({ upfront: z.number().int().min(0), bonus: z.number().int().min(0) }),
+      targetMargin: z.number().int().min(0).max(10),
+    }),
+    default: {
+      fixed: { upfront: 1_000_000, bonus: 0 },
+      target: { upfront: 400_000, bonus: 1_400_000 },
+      mixed: { upfront: 700_000, bonus: 600_000 },
+      targetMargin: 1,
+    },
+    description:
+      "Sponsor teklifleri (€): sabit, hedefli, karışık; peşin tutar seçilince, prim sezon sonunda hedef tutarsa. Hedef: kendi liginde ilk (sezon başı ilk 11 gücü sırası − targetMargin), en az ilk 1",
+  },
   "generator.potentialMean": {
     schema: z.number().min(30).max(90),
     default: 60,

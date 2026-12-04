@@ -13,6 +13,7 @@ import {
   bigMoments,
   budgetTransactions,
   clubs,
+  clubSponsors,
   coaches,
   cupRounds,
   cupTies,
@@ -67,7 +68,7 @@ type Actor = Pick<User, "id" | "email"> | null;
  * - **Silinir:** sezonlar, maçlar, tablolar, kupa, play-off, ödüller, derbi gerginliği, haftanın golü,
  *   haberler; bütün oyuncular (A ve PAF), antrenörler (serbestler ve aday listeleri dahil),
  *   gençlik avcıları; taktikler; transfer
- *   dönemleri; bütçe hareketleri; kuponlar, canlı bahisler, troller ve savunmalar; bot kulüpler
+ *   dönemleri; bütçe hareketleri; sponsor anlaşmaları; kuponlar, canlı bahisler, troller ve savunmalar; bot kulüpler
  *   (çöp kutusundakiler dahil).
  * - **Başa döner:** tesisler başlangıç seviyesine; bütçe açılış bütçesine (`economy.openingBudget`,
  *   sıfırlama anında bütçe hareketi olarak yatar; 1. sezon başlarken ikinci kez yatmaz); arma ve
@@ -147,6 +148,7 @@ export async function resetLeague(
     await tx.delete(aiNews);
     await tx.delete(news);
     await tx.delete(developmentRuns);
+    await tx.delete(clubSponsors);
 
     // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider); aday listeleri de.
     await tx.delete(staffCandidates);

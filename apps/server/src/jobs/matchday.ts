@@ -41,6 +41,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
+import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
@@ -83,6 +84,8 @@ export interface MatchdaySummary {
   constructionsCompleted: number;
   /** Antrenörsüz kaldığı için kendiliğinden antrenör tutan bot kulüp sayısı. */
   botCoachesHired: number;
+  /** Seçim süresi dolduğu için kendiliğinden sabit sponsor teklifi verilen kulüp sayısı. */
+  sponsorsAssigned: number;
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
@@ -100,7 +103,8 @@ export interface MatchdaySummary {
       | "facilities"
       | "botCoaches"
       | "goalOfWeek"
-      | "betting";
+      | "betting"
+      | "sponsor";
     error: string;
   }[];
 }
@@ -462,6 +466,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     auctionPoolsToppedUp: [],
     constructionsCompleted: 0,
     botCoachesHired: 0,
+    sponsorsAssigned: 0,
     skipped: 0,
     failed: [],
   };
@@ -640,6 +645,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await settleBetting(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "betting", error: message(err) });
+  }
+
+  // --- 4d. Sponsor: sezonun ilk lig maçı başlayınca seçmeyen kulübe ve botlara sabit teklif ---
+  // (GAME_DESIGN › Stadyum ve ekonomi › Sponsor). Sezon sonundan önce: primler seçime bakar.
+  try {
+    summary.sponsorsAssigned = await assignDueSponsors(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "sponsor", error: message(err) });
   }
 
   // --- Play-off (iki lig): lig maçları bitince Süper Lig – 1. Lig play-off maçı kurulur. Sezon
