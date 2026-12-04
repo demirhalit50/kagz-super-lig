@@ -19,10 +19,9 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ClubBadge } from "@/components/ClubBadge";
+import { ClubEmblems } from "@/components/ClubEmblems";
 import { ClubIdentity } from "@/features/club/ClubIdentity";
 import { isFeatureReady } from "@/lib/features";
-import { Kit } from "@/components/Kit";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { useClubTroll } from "@/features/trolls/effects";
 import { Badge } from "@/components/ui/badge";
@@ -156,14 +155,7 @@ export function ClubPage() {
             isAdmin={me.data?.user?.role === "admin"}
           />
           <div className="mb-4 flex items-center gap-3">
-            <ClubBadge club={club.data.club} size="lg" />
-            <Kit
-              primary={club.data.club.primaryColor}
-              secondary={club.data.club.secondaryColor}
-              pattern={club.data.club.kitPattern}
-              className="size-10 shrink-0 text-foreground"
-              title="Forma"
-            />
+            <ClubEmblems club={club.data.club} />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>

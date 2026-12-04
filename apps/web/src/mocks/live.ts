@@ -7,7 +7,12 @@ import {
   liveTacticStatus,
   liveTeamAt,
   type LiveTacticOrder,
-  LIVE_LOOKAHEAD_MATCH_SECONDS,
+  LIVE_SPEEDS,
+  liveLookaheadSeconds,
+  liveRevealedSeconds,
+  MATCHDAY_SPEED_DAYS,
+  type MatchdaySpeed,
+  type MatchdaySpeeds,
   liveMatchTime,
   type LiveMessage,
   type LiveRole,
@@ -50,8 +55,87 @@ function room(fixtureId: string): Room {
   return r;
 }
 
+/**
+ * Adminin maç günü hızları (gerçekte sunucu, `live/matchday-speed.ts`). Anahtar maçın İstanbul
+ * takvim günü; seçilmeyen gün 1x. Hız maç sırasında da değişir: yayındaki maçlar hemen geçer.
+ */
+const matchdaySpeeds = new Map<string, LiveSpeed>();
+
+const istanbulDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Istanbul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+/** ISO zaman → İstanbul günü ("2026-12-05"). */
+export const istanbulDate = (iso: string | number) => istanbulDay.format(new Date(iso));
+
+const daySpeed = (day: string) => matchdaySpeeds.get(day) ?? 1;
+
+/** Günün maçları (ertelenen ve iptal edilenler hariç). */
+const dayFixtures = (day: string) =>
+  fixtures.filter(
+    (f) =>
+      f.status !== "cancelled" && f.status !== "postponed" && istanbulDate(f.scheduledAt) === day,
+  );
+
+function dayView(day: string): MatchdaySpeed {
+  const list = dayFixtures(day);
+  return {
+    day,
+    speed: daySpeed(day),
+    firstKickoff: list.map((f) => f.scheduledAt).sort()[0]!,
+    fixtures: list.length,
+    live: list.filter((f) => f.status === "live").length,
+    played: list.filter((f) => f.status === "played").length,
+  };
+}
+
+/** Bitmemiş maçı olan günler, tarihe göre. */
+export function listMatchdaySpeeds(): MatchdaySpeeds {
+  const days = new Set(
+    fixtures
+      .filter((f) => f.status === "scheduled" || f.status === "locked" || f.status === "live")
+      .map((f) => istanbulDate(f.scheduledAt)),
+  );
+  return {
+    speeds: [...LIVE_SPEEDS],
+    days: [...days].sort().slice(0, MATCHDAY_SPEED_DAYS).map(dayView),
+  };
+}
+
+/**
+ * Admin bir günün hızını seçer. Yayındaki maçlar hemen yeni hıza geçer (bekleyen 2x isteği düşer),
+ * başlamamış olanlar bu hızla başlar.
+ */
+export function setMatchdaySpeed(
+  day: string,
+  speed: LiveSpeed,
+):
+  | { error: "not_found" | "matchday_finished" }
+  | { before: LiveSpeed; day: MatchdaySpeed; live: number } {
+  const list = dayFixtures(day);
+  if (!list.length) return { error: "not_found" };
+  if (list.every((f) => f.status === "played")) return { error: "matchday_finished" };
+  const before = daySpeed(day);
+  if (speed === 1) matchdaySpeeds.delete(day);
+  else matchdaySpeeds.set(day, speed);
+  let live = 0;
+  for (const f of list) {
+    if (f.status === "live") {
+      setSpeed(f.id, speed);
+      notify(f.id);
+      live++;
+    } else if (f.status !== "played") {
+      room(f.id).speedChanges = speed === 1 ? [] : [{ realMs: 0, speed }];
+    }
+  }
+  return { before, day: dayView(day), live };
+}
+
 /** Testler için: odaları başa döndürür. */
 export function resetLiveRooms() {
+  matchdaySpeeds.clear();
   for (const stop of [...openStreams]) stop();
   for (const r of rooms.values()) if (r.botTimer) clearTimeout(r.botTimer);
   rooms.clear();
@@ -73,7 +157,9 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
   const goals = result.events.filter((e) => e.type === "goal");
   const startedMs = Date.parse(f.scheduledAt);
   const endMatchSeconds = result.events.at(-1)?.t ?? 0;
-  const clock = { startedAt: f.scheduledAt, speedChanges: r.speedChanges, endMatchSeconds };
+  const adminSpeed = daySpeed(istanbulDate(f.scheduledAt));
+  const speedChanges = r.speedChanges;
+  const clock = { startedAt: f.scheduledAt, speedChanges, endMatchSeconds };
   const time = liveMatchTime(
     clock,
     now - startedMs,
@@ -90,8 +176,9 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
     phase,
     serverNow: new Date(now).toISOString(),
     clock,
-    speed: r.speedChanges.at(-1)?.speed ?? 1,
+    speed: speedChanges.at(-1)?.speed ?? 1,
     speedRequest: r.speedRequest,
+    adminSpeed,
     // Bot her zaman odada; kullanıcı yalnızca kendi tarafındaysa sayılır.
     connected: {
       home: opponent === "home" || role === "home",
@@ -109,7 +196,11 @@ function snapshot(fixtureId: string, role: LiveRole, now = Date.now()) {
 /** Canlı iddia için: maçın evresi ve şu anki maç saniyesi (ortak saatle). */
 export function liveNow(fixtureId: string, now = Date.now()) {
   const { state, time } = snapshot(fixtureId, "spectator", now);
-  return { phase: state.phase, matchSeconds: time.matchSeconds };
+  return {
+    phase: state.phase,
+    matchSeconds: time.matchSeconds,
+    lookahead: liveLookaheadSeconds(state.speed),
+  };
 }
 
 function notify(fixtureId: string) {
@@ -138,6 +229,8 @@ function applySpeedAction(
   if (role === "spectator") return error(403, "forbidden", "Yalnızca maçın menajerleri hız seçer");
   const r = room(fixtureId);
   const { state } = snapshot(fixtureId, role);
+  if (state.adminSpeed !== undefined && state.adminSpeed !== 1)
+    return error(409, "speed_locked", "Bugünkü maçların hızını admin belirledi");
   if (state.phase !== "live") return error(409, "match_not_live", "Maç canlı değil");
   const conflict = (m: string) => error(409, "speed_conflict", m);
 
@@ -265,14 +358,19 @@ export function liveHandlers(getUser: () => User | null) {
         start(ctrl) {
           const send = (m: LiveMessage) => ctrl.enqueue(enc.encode(sse(m)));
           const tick = () => {
-            const { state, time, result } = snapshot(id, role);
+            const { state, result, startedMs } = snapshot(id, role);
             // Durum değiştiyse (saat dışında) gönder.
             const key = JSON.stringify({ ...state, serverNow: 0 });
             if (key !== lastState) {
               lastState = key;
               send({ type: "state", state });
             }
-            const horizon = time.matchSeconds + LIVE_LOOKAHEAD_MATCH_SECONDS;
+            // Hızlı yayında saatin daha ilerisi gönderilir (shared `liveRevealedSeconds`).
+            const horizon = liveRevealedSeconds(
+              state.clock,
+              Date.now() - startedMs,
+              result.events.filter((e) => e.type === "goal").map((e) => e.t),
+            );
             const events = result.events.slice(sentEvents).filter((e) => e.t <= horizon);
             if (events.length) {
               sentEvents += events.length;

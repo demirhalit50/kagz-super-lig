@@ -1,5 +1,4 @@
 import {
-  LIVE_LOOKAHEAD_MATCH_SECONDS,
   LIVE_MARKETS,
   LIVE_PICKS,
   liveBetWins,
@@ -21,7 +20,7 @@ import type { BettingRules } from "@kagz/shared";
 
 /**
  * Mock canlı iddia (gerçekte sunucu, Faz 8 [B]). Oran, ekrandaki andan
- * `LIVE_LOOKAHEAD_MATCH_SECONDS` sonraki skora ve kalan süreye göre (Poisson) hesaplanır;
+ * önden gönderilen süre (`liveLookaheadSeconds`, hıza göre) sonraki skora ve kalan süreye göre (Poisson) hesaplanır;
  * istemcinin önden aldığı olaylar fiyata zaten girmiştir. Oran dakika içinde sabit kalır.
  */
 
@@ -62,10 +61,10 @@ const sideOf = (user: User, f: Fixture) =>
 
 /** Şu anki fiyatlama: dakika, oranın skoru ve seçeneklerin olasılığı. */
 function pricing(f: Fixture, now: number) {
-  const { phase, matchSeconds } = liveNow(f.id, now);
+  const { phase, matchSeconds, lookahead } = liveNow(f.id, now);
   const minute = Math.floor(matchSeconds / 60);
   // Dakika başına sabit oran: fiyat anı = dakikanın başı + lookahead.
-  const at = Math.min(FULL, minute * 60 + 60 + LIVE_LOOKAHEAD_MATCH_SECONDS);
+  const at = Math.min(FULL, minute * 60 + 60 + lookahead);
   const events = getResult(f).events;
   const end = events.findIndex((e) => e.type === "fullTime");
   const allGoals = (end < 0 ? events : events.slice(0, end)).filter((e) => e.type === "goal");

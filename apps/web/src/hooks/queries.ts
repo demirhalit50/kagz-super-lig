@@ -15,6 +15,7 @@ import type {
   PressTone,
   TrainingFocus,
   Division,
+  LiveSpeed,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -307,6 +308,17 @@ export const useCancelFixture = () =>
     ({ fixtureId, ...body }: { fixtureId: string } & CancelFixtureBody) =>
       api.adminCancelFixture({ params: { fixtureId }, body }),
     LEAGUE_KEYS,
+  );
+
+/** Adminin maç günü hızları (bitmemiş maçı olan günler) ve seçilebilecek hızlar. */
+export const useMatchdaySpeeds = () =>
+  useQuery({ queryKey: ["matchday-speeds"], queryFn: () => api.adminGetMatchdaySpeeds() });
+
+export const useSetMatchdaySpeed = () =>
+  useAdminMutation(
+    (v: { day: string; speed: LiveSpeed }) =>
+      api.adminSetMatchdaySpeed({ params: { day: v.day }, body: { speed: v.speed } }),
+    [["matchday-speeds"], ["live"]],
   );
 
 export const useCancelSeason = () =>

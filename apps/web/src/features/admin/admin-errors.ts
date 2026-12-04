@@ -26,6 +26,8 @@ const MESSAGES: Record<string, string> = {
   season_mismatch: "Sezon değişmiş. Sayfayı yenileyip tekrar dene.",
   match_live: "Şu an canlı bir maç var. Maç bitince tekrar dene.",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
+  matchday_finished: "Bu günün bütün maçları bitti; hız değiştirilemez.",
+  invalid_speed: "Bu hız seçilemez (Ayarlar › live.adminSpeeds).",
   provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };
 

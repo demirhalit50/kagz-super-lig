@@ -82,6 +82,12 @@ describe("canlı depo", () => {
     expect(speedControlView(state({ speedRequest: req(side) })).kind).toBe("waiting");
     expect(speedControlView(state({ speedRequest: req(other) })).kind).toBe("answer");
     expect(speedControlView(state({ speed: 2 })).kind).toBe("fast");
+    expect(speedControlView(state({ speed: 5, adminSpeed: 5 }))).toEqual({
+      kind: "locked",
+      speed: 5,
+    });
+    expect(speedControlView(state({ role: "spectator", adminSpeed: 60 })).kind).toBe("locked");
+    expect(speedControlView(state({ adminSpeed: 1 })).kind).toBe("ask");
     const s = applyLiveMessage(
       emptyLiveStore,
       { type: "state", state: state({ speedRequest: req(other) }) },

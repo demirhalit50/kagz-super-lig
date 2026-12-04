@@ -385,9 +385,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
     - [ ] [S] Sözleşme: davette "e-postayla gönder", kullanıcının e-posta tercihleri
     - [ ] [F] Davet kartında e-posta seçeneği; profilde e-posta tercihleri; mock
     - [ ] [B] Sunucu: şablonlar, birleştirilmiş hatırlatmalar
-- [ ] [S][F][B] Admin'in maç günü hızı: günün tüm maçları için 1x / 2x / 3x / 5x / 15x / 30x / 60x, maç sırasında da değişir; 1x dışında menajer hız isteği o gün kapanır (Halit kararı, 2026-12-04; 30x, 60x ve maç sırasında değiştirme Hamıbıra kararı, 2026-12-04; GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı)
+- [x] [S][F][B] Admin'in maç günü hızı: günün tüm maçları için 1x / 2x / 3x / 5x / 15x / 30x / 60x, maç sırasında da değişir; 1x dışında menajer hız isteği o gün kapanır (Halit kararı, 2026-12-04; 30x, 60x ve maç sırasında değiştirme Hamıbıra kararı, 2026-12-04; GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı)
   - [x] [S] Sözleşme: maç gününün hızı (oku / admin ayarla), canlı odada hız alanının yeni değerleri ve `adminSpeed` (Hamıbıra kararıyla sözleşme sunucu tarafında yazıldı)
-  - [ ] [F] Admin › Maçlar'da maç günü için hız seçici; canlı maç ekranında sabit hız ve "Bugünkü maçlar 5x" bilgisi, hız isteğinin gizlenmesi; mock (bkz. Notlar)
+  - [x] [F] Admin › Maçlar'da maç günü için hız seçici; canlı maç ekranında sabit hız ve "Bugünkü maçlar 5x" bilgisi, hız isteğinin gizlenmesi; mock (bkz. Notlar)
   - [x] [B] Sunucu: hızın saklanması ve işlem kaydı, canlı yayının bu hızla başlaması, maç sırasında değişiklik, hıza göre önden gönderme, `live.adminSpeeds`
 - [ ] [S][B][F] Ara dönem: lig iptal edilince yeni sezon başlayana kadar lig kapalı; kulüp adı, kısaltma, stadyum, renkler, forma, arma ve maskot sınırsız değişir (Hamıbıra kararı, 2026-12-04; GAME_DESIGN › Ligi iptal et › Ara dönem)
   - [x] [S] Sözleşme: `getClubIdentity` / `updateClubIdentity` (`club.ts`), `LeagueStructure.paused`

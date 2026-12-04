@@ -93,6 +93,7 @@ export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName }: Prop
 function speedErrorMessage(err: unknown): string {
   if (err instanceof ApiRequestError) {
     if (err.status === 403) return "Hızı yalnızca maçın menajerleri seçer.";
+    if (err.code === "speed_locked") return "Bugünkü maçların hızını admin belirledi.";
     if (err.status === 409) return "Hız bu arada değişti; ekran güncellendi.";
   }
   return "İstek gönderilemedi. Tekrar dene.";
@@ -126,13 +127,18 @@ function LiveSpeedControl({
       <span
         className={cn(
           "flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2 text-sm font-bold tabular-nums",
-          state.speed === 2 ? "border-home bg-home/15 text-home" : "border-border",
+          state.speed > 1 ? "border-home bg-home/15 text-home" : "border-border",
         )}
         aria-label={`Hız ${state.speed}x`}
       >
         {state.speed}x
       </span>
 
+      {view.kind === "locked" && (
+        <span className="text-xs text-muted">
+          Bugünkü maçlar {view.speed}x · hızı admin belirledi.
+        </span>
+      )}
       {view.kind === "spectator" && (
         <span className="text-xs text-muted">Seyircisin; hızı menajerler seçer.</span>
       )}
