@@ -97,6 +97,8 @@ export async function scheduleAuctions(
   season: number,
   dates: readonly Date[],
   now: Date,
+  /** Bu sezona zaten ait olan dönem türleri (sezon numarası yeniden kullanılırken): kurulmaz. */
+  skip: readonly Auction["kind"][] = [],
 ): Promise<TransferWindow[]> {
   const first = dates[0];
   if (!first || !(await getSetting(tx, "auction.enabled"))) return [];
@@ -111,8 +113,9 @@ export async function scheduleAuctions(
   const windows = [window("summer", new Date(Math.max(now.getTime(), first.getTime() - lead)))];
   const winter = await winterStart(tx, dates);
   if (winter) windows.push(window("winter", winter));
-  await tx.insert(auctions).values(windows.map((w) => ({ season, ...w })));
-  return windows;
+  const planned = windows.filter((w) => !skip.includes(w.kind));
+  if (planned.length > 0) await tx.insert(auctions).values(planned.map((w) => ({ season, ...w })));
+  return planned;
 }
 
 /** Kış döneminin açılışı: ilk yarının son maçından `auction.winterOpensAfterHours` sonra. */

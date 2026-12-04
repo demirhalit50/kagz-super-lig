@@ -12,6 +12,9 @@ import { PlayerPublicSchema } from "./player";
 /** "YYYY-MM-DD" (İstanbul takvim günü). */
 export const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD olmalı");
 
+/** Yeni sezon formunda bir kerede eklenebilecek en fazla bot (asıl sınır `league.maxClubs`). */
+export const SEASON_BOTS_MAX = 24;
+
 /**
  * Yeni sezon: çift devreli fikstür `startsOn` gününden itibaren `league.matchdayCron` saatlerine
  * yerleştirilir. Devam eden (oynanmamış maçı olan) sezon varken 409 `season_in_progress`.
@@ -24,8 +27,22 @@ export const StartSeasonBodySchema = z
      * lig. Geçersizse 400 `invalid_divisions`.
      */
     divisions: DivisionMapSchema.optional(),
+    /**
+     * İsteğe bağlı sezon numarası (GAME_DESIGN › Yeni sezonun numarası). Varsayılan bir sonraki
+     * numara. Daha küçük bir numara yalnızca o numaradan sonuncuya kadar bütün sezonlar iptal
+     * edildiyse seçilebilir (`SeasonPlan.reusableFrom`); aksi 409 `season_not_reusable`. Bir
+     * sonrakinden büyükse 400.
+     */
+    season: z.number().int().min(1).optional(),
+    /**
+     * Eklenecek bot sayısı (GAME_DESIGN › Eksikleri dolduran botlar). Verilirse tam bu kadar bot
+     * kurulur; toplam `league.maxClubs`ı aşarsa 400 `too_many_clubs`; `divisions` ile birlikte
+     * 0 olmalı (400 `invalid_divisions`). Verilmezse eski davranış: eksikler `league.teams`e kadar.
+     */
+    bots: z.number().int().min(0).max(SEASON_BOTS_MAX).optional(),
   })
   .strict();
+export type StartSeasonBody = z.infer<typeof StartSeasonBodySchema>;
 export const StartSeasonResponseSchema = z
   .object({ season: z.number().int().min(1), fixtureCount: z.number().int().min(0) })
   .strict();

@@ -9,6 +9,7 @@ import {
   useLeagueStructure,
   useRestartSeason,
   useRunMatchday,
+  useSeasonPlan,
   useStartSeason,
 } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
@@ -18,6 +19,7 @@ import { ActionSheet, fieldClass } from "./ActionSheet";
 import { adminErrorMessage } from "./admin-errors";
 import { todayIstanbul } from "./admin-time";
 import { SeasonDivisions, seasonDivisionsReady } from "./SeasonDivisions";
+import { botsValid, SeasonStartFields } from "./SeasonStartFields";
 
 type Sheet = "season" | "matchday" | "restart" | "cancel";
 
@@ -49,6 +51,16 @@ export function LeagueAdmin() {
   const twoLeagues = two ?? structure.data?.divisions.length === 2;
   const controls = isFeatureReady("seasonControls") && season !== null && inProgress;
   const close = () => setSheet(null);
+  // Yeni sezon: numara (varsayılan sıradaki) ve bot sayısı (varsayılan 0).
+  const plan = useSeasonPlan(sheet === "season");
+  const [seasonChoice, setSeasonChoice] = useState<number | null>(null);
+  const [bots, setBots] = useState("0");
+  const startNumber = seasonChoice ?? plan.data?.season ?? null;
+  const openSeasonSheet = () => {
+    setSeasonChoice(null);
+    setBots("0");
+    setSheet("season");
+  };
 
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(startsOn);
   const divisionFields = (
@@ -107,7 +119,7 @@ export function LeagueAdmin() {
           <Button onClick={() => setSheet("matchday")}>
             <Play /> Maç gününü çalıştır
           </Button>
-          <Button variant="outline" onClick={() => setSheet("season")} disabled={inProgress}>
+          <Button variant="outline" onClick={openSeasonSheet} disabled={inProgress}>
             <CalendarPlus /> Yeni sezon başlat
           </Button>
         </div>
@@ -154,16 +166,40 @@ export function LeagueAdmin() {
           title="Yeni sezon başlat"
           submitLabel="Başlat"
           submitting={startSeason.isPending}
-          canSubmit={dateOk && seasonDivisionsReady(twoLeagues, divisions)}
-          error={adminErrorMessage(startSeason.error)}
+          canSubmit={
+            dateOk &&
+            seasonDivisionsReady(twoLeagues, divisions) &&
+            !!plan.data &&
+            startNumber !== null &&
+            (twoLeagues || botsValid(plan.data, bots))
+          }
+          error={adminErrorMessage(startSeason.error ?? plan.error)}
           onClose={close}
           onSubmit={() =>
+            startNumber !== null &&
             startSeason.mutate(
-              { startsOn, ...(twoLeagues && divisions ? { divisions } : {}) },
+              {
+                startsOn,
+                season: startNumber,
+                bots: twoLeagues ? 0 : Number(bots),
+                ...(twoLeagues && divisions ? { divisions } : {}),
+              },
               { onSuccess: close },
             )
           }
         >
+          {plan.data && startNumber !== null ? (
+            <SeasonStartFields
+              plan={plan.data}
+              season={startNumber}
+              onSeasonChange={setSeasonChoice}
+              bots={bots}
+              onBotsChange={setBots}
+              twoLeagues={twoLeagues}
+            />
+          ) : (
+            <p className="text-sm text-muted">Sezon bilgisi yükleniyor…</p>
+          )}
           {divisionFields}
         </ActionSheet>
       )}

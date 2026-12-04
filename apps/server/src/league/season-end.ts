@@ -299,7 +299,7 @@ export async function runSeasonEnd(
 
 /**
  * İçinde bulunulan sezonun bütün maçları bittiyse sezonu kapatır (maç günü işi her çalışmada
- * çağırır). Kapanan sezonun numarasını döner; yapılacak iş yoksa null.
+ * çağırır). İptal edilen sezonu kapatmaz (onu `startSeason` kapatır). Kapanan sezonun numarasını döner; yapılacak iş yoksa null.
  */
 export async function runDueSeasonEnd(db: Db, now = new Date()): Promise<number | null> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
@@ -308,7 +308,11 @@ export async function runDueSeasonEnd(db: Db, now = new Date()): Promise<number 
   const [pending] = await db
     .select({ season: seasons.season })
     .from(seasons)
-    .where(and(eq(seasons.season, last.season), isNull(seasons.endedAt)));
+    // İptal edilen sezon burada kapanmaz: yeni sezon başlatılınca kapanır, numarası yeniden
+    // kullanılırsa hiç kapanmaz (GAME_DESIGN › Yeni sezonun numarası).
+    .where(
+      and(eq(seasons.season, last.season), isNull(seasons.endedAt), isNull(seasons.cancelledAt)),
+    );
   if (!pending) return null;
   return (await runSeasonEnd(db, last.season, now)) ? last.season : null;
 }

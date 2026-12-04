@@ -177,4 +177,46 @@ describe("ligi yeniden başlat ve iptal et (mock)", () => {
     expect(fixtures.some((f) => f.status === "scheduled" || f.status === "locked")).toBe(false);
     expect(await lastAudit()).toMatchObject({ action: "season.cancel" });
   });
+
+  it("iptalden sonra yeni sezon: numara seçilir (iptal edilen yeniden), bot varsayılanı 0", async () => {
+    finishLive();
+    const season = fixtures[0]!.season;
+    await api.adminCancelSeason({ body: { season, reason } });
+    renderAdmin("/admin");
+    fireEvent.click(await screen.findByRole("button", { name: /Yeni sezon başlat/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Yeni sezon başlat" });
+    const number = await within(dialog).findByLabelText("Sezon numarası");
+    expect(number).toHaveValue(String(season + 1));
+    const bots = within(dialog).getByLabelText("Kaç bot eklensin?");
+    expect(bots).toHaveValue(0);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+
+    fireEvent.change(number, { target: { value: String(season) } });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/silinir/);
+    const submit = within(dialog).getByRole("button", { name: "Başlat" });
+    fireEvent.change(bots, { target: { value: "999" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(bots, { target: { value: "1" } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByRole("status")).toHaveTextContent(`${season}. sezon başladı`);
+  });
+
+  it("iptal edilmemiş sezonun numarası ve sınırı aşan bot sayısı reddedilir", async () => {
+    finishLive();
+    for (const f of fixtures) if (f.status !== "played") f.status = "cancelled";
+    const season = fixtures[0]!.season;
+    const startsOn = "2027-01-05";
+    await expect(api.adminStartSeason({ body: { startsOn, season } })).rejects.toMatchObject({
+      status: 409,
+      code: "season_not_reusable",
+    });
+    await expect(api.adminStartSeason({ body: { startsOn, bots: 24 } })).rejects.toMatchObject({
+      status: 409,
+      code: "league_full",
+    });
+    expect(await api.adminStartSeason({ body: { startsOn, bots: 0 } })).toMatchObject({
+      season: season + 1,
+    });
+  });
 });

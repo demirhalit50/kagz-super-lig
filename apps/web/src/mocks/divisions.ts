@@ -23,7 +23,14 @@ let map: DivisionMap | null = null;
 export function setMockDivisions(m: DivisionMap | null) {
   map = m;
 }
-export const resetDivisions = () => setMockDivisions(null);
+/** İptal edilen sezon (GAME_DESIGN › Yeni sezonun numarası): numarası yeniden kullanılabilir. */
+let cancelledSeason: number | null = null;
+export const markSeasonCancelled = (s: number) => (cancelledSeason = s);
+export const reusableSeason = () => (cancelledSeason === season() ? cancelledSeason : null);
+export const resetDivisions = () => {
+  setMockDivisions(null);
+  cancelledSeason = null;
+};
 
 const season = () => fixtures[0]?.season ?? 1;
 
@@ -82,7 +89,7 @@ export function leagueStructure(rules: DivisionRules): LeagueStructure {
 export const nextSeasonClubIds = () =>
   clubs.filter((c) => !c.joinsSeason || c.joinsSeason <= season() + 1).map((c) => c.id);
 
-export function seasonPlan(rules: DivisionRules): SeasonPlan {
+export function seasonPlan(rules: DivisionRules, maxClubs: number): SeasonPlan {
   const ids = nextSeasonClubIds();
   const suggested: DivisionMap = {};
   let basis: SeasonPlan["basis"];
@@ -98,5 +105,12 @@ export function seasonPlan(rules: DivisionRules): SeasonPlan {
     basis = "standings";
   }
   for (const id of ids) suggested[id] ??= "first"; // lige yeni girenler 1. Lig'e
-  return { season: season() + 1, suggested, basis };
+  return {
+    season: season() + 1,
+    suggested,
+    basis,
+    reusableFrom: reusableSeason(),
+    clubCount: ids.length,
+    maxClubs,
+  };
 }

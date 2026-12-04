@@ -101,7 +101,9 @@ import {
 import {
   divisionStandings,
   leagueStructure,
+  markSeasonCancelled,
   nextSeasonClubIds,
+  reusableSeason,
   resetDivisions,
   seasonPlan,
   setMockDivisions,
@@ -1410,7 +1412,7 @@ export const handlers = [
   handle(contract.getLeagueStructure, () => leagueStructure(divisionRules())),
   handle(contract.adminGetSeasonPlan, () =>
     session.user()?.role === "admin"
-      ? seasonPlan(divisionRules())
+      ? seasonPlan(divisionRules(), numSetting("league.maxClubs"))
       : error(403, "forbidden", "Yetkin yok"),
   ),
   handle(contract.getCup, () => {
@@ -1551,12 +1553,24 @@ export const handlers = [
     const divs = parsed.data.divisions;
     const problem = divs ? divisionMapProblem(divs, nextSeasonClubIds()) : null;
     if (problem) return error(400, "invalid_divisions", problem);
-    // Mock'ta sezon hep sürüyor; yeni sezon yalnızca tüm maçlar oynanınca açılır.
-    if (fixtures.some((f) => f.status !== "played")) {
+    // Mock'ta sezon hep sürüyor; yeni sezon yalnızca tüm maçlar bitince (oynanınca ya da iptal
+    // edilince) açılır.
+    if (fixtures.some((f) => f.status !== "played" && f.status !== "cancelled")) {
       return error(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
     }
+    const next = (fixtures[0]?.season ?? 0) + 1;
+    const season = parsed.data.season ?? next;
+    if (season > next) return error(400, "invalid_season", `En fazla ${next}. sezon`);
+    const from = reusableSeason();
+    if (season < next && (from === null || season < from)) {
+      return error(409, "season_not_reusable", "Bu sezon numarası kullanılamaz");
+    }
+    const bots = parsed.data.bots ?? 0;
+    if (nextSeasonClubIds().length + bots > numSetting("league.maxClubs")) {
+      return error(409, "league_full", "Lig dolu");
+    }
     setMockDivisions(divs ?? null);
-    return { season: (fixtures[0]?.season ?? 0) + 1, fixtureCount: fixtures.length };
+    return { season, fixtureCount: fixtures.length };
   }),
   handle(contract.adminPostponeFixture, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
@@ -1629,6 +1643,7 @@ export const handlers = [
     }
     const open = fixtures.filter((f) => f.status !== "played" && f.status !== "cancelled");
     for (const f of open) cancelFixture(f, "void");
+    markSeasonCancelled(season);
     writeAudit(session.user(), "season.cancel", String(season), null, {
       cancelledCount: open.length,
       reason: parsed.data.reason,

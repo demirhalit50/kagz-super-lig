@@ -2,6 +2,9 @@ import { ApiRequestError } from "@kagz/shared";
 
 const MESSAGES: Record<string, string> = {
   season_in_progress: "Sezon bitmeden yeni sezon başlatılamaz.",
+  season_not_reusable:
+    "Bu sezon numarası seçilemez: yalnızca iptal edilen son sezonların numarası yeniden kullanılır.",
+  invalid_season: "Bu sezon numarası seçilemez. Sayfayı yenileyip tekrar dene.",
   fixture_not_postponable: "Oynanmış ya da canlı maç ertelenemez.",
   fixture_not_played: "Yalnızca oynanmış maç yeniden oynatılır.",
   fixture_not_replayable: "Biten sezonun maçı yeniden oynatılamaz.",
