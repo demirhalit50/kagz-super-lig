@@ -31,12 +31,12 @@ export const FEATURES = {
   },
   coachShortlist: {
     label: "Antrenör adayları",
-    ready: false,
+    ready: true,
     endpoints: ["getCoachShortlist", "signCoach"],
   },
   scoutNetwork: {
     label: "Scout ağı",
-    ready: false,
+    ready: true,
     endpoints: ["upgradeScoutNetwork"],
   },
   scout: {
