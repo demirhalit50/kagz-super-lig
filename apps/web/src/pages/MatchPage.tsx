@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardList } from "lucide-react";
+import { ArrowLeft, ClipboardList, SlidersHorizontal } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
@@ -50,10 +50,10 @@ export function MatchPage() {
   const kits = useKitColors(match.data?.fixture.homeClubId, match.data?.fixture.awayClubId);
   // Canlı taktik: yalnızca maçın menajerine (kendi kadrosunun adları için kulübü okunur).
   const myClubId = useMe().data?.user?.clubId ?? undefined;
-  const manager =
+  const myFixture =
     !!myClubId &&
-    match.data?.fixture.status === "live" &&
-    (match.data.fixture.homeClubId === myClubId || match.data.fixture.awayClubId === myClubId);
+    (match.data?.fixture.homeClubId === myClubId || match.data?.fixture.awayClubId === myClubId);
+  const manager = myFixture && match.data?.fixture.status === "live";
   const myClub = useClub(manager && isFeatureReady("liveTactics") ? myClubId : undefined);
   const derby = useDerbyLookup()(
     match.data?.fixture.homeClubId ?? "",
@@ -90,8 +90,8 @@ export function MatchPage() {
           ) : match.data?.fixture.status === "live" ? (
             // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
             <div className="landscape-stage">
-              {/* Telefonda sahne tam ekran: ses şeridi görünmez, mikrofon düğmesi burada durur. */}
-              <div className="landscape-stage-back flex-col gap-2">
+              {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
+              <div className="landscape-stage-back flex-col items-center gap-2">
                 <Link
                   to="/fixtures"
                   aria-label="Fikstüre dön"
@@ -115,11 +115,38 @@ export function MatchPage() {
                 lineups={match.data.lineups}
                 homeName={home?.name ?? "Ev sahibi"}
                 awayName={away?.name ?? "Deplasman"}
+                actions={
+                  <>
+                    <VoiceStageMic fixtureId={match.data.fixture.id} />
+                    {isFeatureReady("liveBetting") && (
+                      <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
+                    )}
+                    {manager && myClub.data && (
+                      <LiveTacticButton
+                        fixtureId={match.data.fixture.id}
+                        players={myClub.data.players}
+                        layout="bar"
+                      />
+                    )}
+                  </>
+                }
               />
             </div>
           ) : match.data && !played ? (
             <>
               <MascotFaceOff home={home} away={away} />
+              {myFixture && isFeatureReady("liveTactics") && (
+                <p
+                  role="note"
+                  className="flex items-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
+                >
+                  <SlidersHorizontal className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+                  <span>
+                    Maç başlayınca buradan taktik değiştirebilirsin: <strong>Taktik</strong> düğmesi
+                    telefonda sahnenin yanında, geniş ekranda sahnenin altında çıkar.
+                  </span>
+                </p>
+              )}
               <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
                 <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
                 <p className="mt-2 break-all text-xs">

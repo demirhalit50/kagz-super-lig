@@ -9,7 +9,7 @@ import {
   type PlayerInstruction,
   type PlayerPublic,
 } from "@kagz/shared";
-import { X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InstructionSet } from "@/features/tactic/InstructionsEditor";
@@ -29,6 +29,7 @@ import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { SetPieceOptionsSet, TacticOptionsSet } from "@/features/tactic/TacticOptionsEditor";
 import { useLiveTactic, useSendLiveTactic } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "@/pages/common";
+import { stageButtonClass, type StageButtonLayout } from "./stage-button";
 
 const selectClass =
   "min-h-11 w-full min-w-0 rounded-md border border-border bg-surface-2 px-2 text-sm";
@@ -112,9 +113,11 @@ export function buildChange(
 export function LiveTacticButton({
   fixtureId,
   players,
+  layout = "stage",
 }: {
   fixtureId: string;
   players: PlayerPublic[];
+  layout?: StageButtonLayout;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -123,9 +126,10 @@ export function LiveTacticButton({
         type="button"
         aria-label="Canlı taktik"
         onClick={() => setOpen(true)}
-        className="flex size-11 items-center justify-center rounded-md border border-border bg-surface font-display text-xs font-bold"
+        className={stageButtonClass(layout)}
       >
-        TAK
+        <SlidersHorizontal className="size-4" aria-hidden />
+        Taktik
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">

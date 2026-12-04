@@ -165,6 +165,10 @@
 .landscape-stage-back {
   display: none;
 }
+/* Yalnızca geniş ekranda (sahne normal akışta) görünen kontroller; telefonda yan sütun var. */
+.landscape-stage-wide {
+  display: flex;
+}
 @media (max-width: 767px), (max-height: 500px) {
   .landscape-stage {
     position: fixed;
@@ -185,6 +189,9 @@
   .landscape-stage-back {
     display: flex;
     flex-shrink: 0;
+  }
+  .landscape-stage-wide {
+    display: none;
   }
 }
 @media (max-width: 767px) and (orientation: portrait) {
