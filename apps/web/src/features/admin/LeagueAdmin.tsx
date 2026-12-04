@@ -296,22 +296,26 @@ export function LeagueAdmin() {
                 bot kulüpler.
               </li>
               <li>
-                Başa döner: tesisler ve stadyum, jetonlar (başlangıç miktarı); her kulübe eşit güçte
-                yeni bir kadro gelir.
+                Başa döner: tesisler ve stadyum, bütçe (açılış bütçesi), jetonlar (başlangıç
+                miktarı); her kulübe eşit güçte yeni bir kadro gelir.
               </li>
               <li>
                 Kalır: hesaplar ve menajerlerin kulüpleri; kulüp adı, kısaltma, renkler, forma,
                 stadyum adı, arma, maskot, slogan; kara marketten alınanlar; ayarlar ve işlem kaydı.
               </li>
             </ul>
-            <p>Sonra yeni sezonu 1. sezon olarak başlatır, bot sayısını seçersin.</p>
+            <p>
+              Sezonu başlatana kadar ara dönem: transfer dönemi hemen açılır ve sen 1. sezonu
+              başlatana kadar açık kalır; menajerler kulüp adını, renkleri, formayı, armayı ve
+              maskotu sınırsız değiştirir.
+            </p>
           </div>
         </DangerSheet>
       )}
       {reset.isSuccess && (
         <p role="status" className="px-4 pb-4 text-sm text-success">
           Lig sıfırlandı: {reset.data.clubs} kulüp kaldı, {reset.data.deletedBots} bot silindi.
-          Şimdi 1. sezonu başlatabilirsin.
+          Transfer dönemi açıldı; hazır olunca 1. sezonu başlat.
         </p>
       )}
       {startSeason.isSuccess && (
