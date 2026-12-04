@@ -89,7 +89,7 @@ export interface SeasonEndSummary {
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
-const SEASON_END_LOCK = 7_210_004;
+export const SEASON_END_LOCK = 7_210_004;
 
 /**
  * Sezon sonu işi (GAME_DESIGN › Sezon döngüsü, Yaşlanma ve emeklilik). Sezonun bütün maçları

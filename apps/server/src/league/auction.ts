@@ -42,7 +42,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 /** Aynı dönem iki kez açılmasın (transaction boyunca tutulan danışma kilidi). */
-const AUCTION_LOCK = 7_210_005;
+export const AUCTION_LOCK = 7_210_005;
 
 /** Taban fiyat, maaş ve sözleşme sayıları (`settings`). */
 export async function pricingRules(db: Db): Promise<PricingRules> {

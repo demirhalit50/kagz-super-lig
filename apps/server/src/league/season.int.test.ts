@@ -33,8 +33,12 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     humans = await seedTestLeague(db, 3);
-    // Bu dosya ligin fikstürünü sınar; kupa ayrı testte (cup.int.test.ts).
-    await db.insert(settings).values({ key: "cup.enabled", value: false });
+    // Bu dosya ligin fikstürünü sınar; kupa ayrı testte (cup.int.test.ts). Maç günleri haftada iki
+    // (varsayılan haftada bir, Cuma 22:00): devre arasının bir maç gününü atlaması da sınanır.
+    await db.insert(settings).values([
+      { key: "cup.enabled", value: false },
+      { key: "league.matchdayCron", value: "0 21 * * 2,5" },
+    ]);
     app = await buildApp({ db, config: testConfig });
   });
 

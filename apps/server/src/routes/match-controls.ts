@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { badRequest } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { resetLeague } from "../league/league-reset";
 import { cancelFixture, cancelSeason, restartSeason } from "../league/match-controls";
 import { dayIn } from "../league/season-redraw";
 import { getSetting } from "../settings/service";
@@ -10,8 +11,9 @@ import { toFixture } from "./matches";
 
 /**
  * Admin maç ve lig kontrolleri: maç iptali (oynanmamış ya da hükmen), ligi iptal et, ligi yeniden
- * başlat (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi yeniden başlat). Kurallar
- * `league/match-controls.ts`'te; işlem kaydı orada aynı transaction'da yazılır.
+ * başlat, ligi sıfırla (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi yeniden başlat, Ligi
+ * sıfırla). Kurallar `league/match-controls.ts` ve `league/league-reset.ts`'te; işlem kaydı orada
+ * aynı transaction'da yazılır.
  */
 export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   const clock = () => now?.() ?? new Date();
@@ -23,6 +25,10 @@ export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
 
   registerRoute(app, contract.adminCancelSeason, async ({ body, user }) =>
     cancelSeason(db, body.season, body.reason, user, clock()),
+  );
+
+  registerRoute(app, contract.adminResetLeague, async ({ body, user }) =>
+    resetLeague(db, body.reason, user, clock()),
   );
 
   registerRoute(app, contract.adminRestartSeason, async ({ body, user }) => {
