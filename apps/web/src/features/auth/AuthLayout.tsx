@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LogoStacked } from "@/components/brand/Logo";
+import { KAGZ_FULL_NAME, LogoStacked } from "@/components/brand/Logo";
 
 /** Giriş ve şifre belirleme ekranlarının ortak, ortalanmış iskeleti. */
 export function AuthLayout({
@@ -17,6 +17,7 @@ export function AuthLayout({
         <h1 className="mb-1 flex justify-center" aria-label="KAGZ Süper Lig">
           <LogoStacked />
         </h1>
+        <p className="text-center text-xs tracking-wide text-muted">{KAGZ_FULL_NAME}</p>
         <p className="mb-6 text-center text-sm text-muted">{subtitle}</p>
         {children}
         {footer}

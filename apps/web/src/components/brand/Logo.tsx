@@ -37,6 +37,9 @@ function Wordmark({ className }: { className?: string }) {
   );
 }
 
+/** KAGZ'nin açılımı (Halit, 2026-12-04). */
+export const KAGZ_FULL_NAME = "Küçük Ağazade Süper Lig";
+
 /** Yatay logo: amblem + "KAGZ SÜPER LİG". Ekran okuyucu "KAGZ Süper Lig" okur. */
 export function LogoHorizontal({ className }: { className?: string }) {
   return (
