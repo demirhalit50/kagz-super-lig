@@ -71,12 +71,16 @@ export function PlayerSheet({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
-      <div className="absolute inset-0 bg-black/60" aria-hidden="true" onClick={onClose} />
+      <div
+        className="sheet-backdrop absolute inset-0 bg-black/60"
+        aria-hidden="true"
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="pb-safe relative max-h-[88dvh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-lg md:rounded-xl"
+        className="sheet-panel pb-safe relative max-h-[88dvh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-lg md:rounded-xl"
       >
         <div className="sticky top-0 flex items-start gap-3 border-b border-border bg-surface p-4">
           <span className="font-display text-2xl font-bold text-muted tabular-nums">

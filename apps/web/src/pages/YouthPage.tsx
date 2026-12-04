@@ -450,7 +450,7 @@ function YouthTrainingLink({ clubId }: { clubId: string }) {
   return (
     <Link
       to="/training?squad=youth"
-      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
     >
       <Dumbbell className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">

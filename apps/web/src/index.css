@@ -53,6 +53,27 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+
+  /*
+   * Basma tepkisi: düğme ve bağlantılar basılınca hafifçe küçülür (telefonda hover yok, tepki bu).
+   * Renk geçişleri de yumuşar. Bileşenin kendi `transition-*` / `scale-*` sınıfı bunu ezer.
+   * Satır içi metin bağlantıları küçülmez (dönüşüm satır içi kutuya uygulanmaz).
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a[href], [role="button"], summary) {
+      transition-property: color, background-color, border-color, opacity, box-shadow, scale;
+      transition-duration: 150ms;
+      transition-timing-function: ease-out;
+    }
+    :where(
+      button:not(:disabled),
+      a[href],
+      [role="button"]:not([aria-disabled="true"]),
+      summary
+    ):active {
+      scale: 0.98;
+    }
+  }
 }
 
 /* Alt sekme çubuğu için iPhone çentik payı */
@@ -69,6 +90,66 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/*
+ * Hareket (Hamıbıra kararı, 2026-12-04; ROADMAP › Arayüz hareketleri). Kısa (en çok 250 ms ya da
+ * tek seferlik vurgu), yalnızca saydamlık, kayma ve ölçek. "Hareketi azalt" açıksa hiçbiri oynamaz.
+ *
+ * - `.sheet-backdrop` / `.sheet-panel`: alttan açılan pencereler (telefonda alttan kayar,
+ *   geniş ekranda ortada belirir).
+ * - `.value-pop`: değişen sayı (skor) kısa bir an büyür.
+ * - `.value-flash`: değişen değerin (teklif) arkası kısa bir an parlar.
+ * Sayfa geçişi `components/layout/PageTransition.tsx`'te.
+ */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes value-pop {
+  40% {
+    scale: 1.3;
+  }
+}
+@keyframes value-flash {
+  from {
+    background-color: color-mix(in oklab, var(--color-warning) 30%, transparent);
+  }
+}
+.value-pop {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-backdrop {
+    animation: fade-in 200ms ease-out;
+  }
+  .sheet-panel {
+    animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .value-pop {
+    animation: value-pop 450ms ease-out;
+  }
+  .value-flash {
+    animation: value-flash 1200ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
+  .sheet-panel {
+    animation-name: dialog-in;
   }
 }
 

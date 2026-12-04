@@ -13,6 +13,7 @@ import {
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { LogoHorizontal } from "@/components/brand/Logo";
+import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge } from "@/components/ui/badge";
 import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
@@ -87,7 +88,7 @@ function Shell() {
               end={item.to === "/"}
               className={({ isActive }) =>
                 cn(
-                  "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-muted transition-colors [&_svg]:size-5",
+                  "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-muted [&_svg]:size-5",
                   isActive ? "bg-surface-2 text-foreground" : "hover:bg-surface-2/60",
                 )
               }
@@ -127,7 +128,9 @@ function Shell() {
             voice.status === "idle" ? "pb-24 md:pb-8" : "pb-44 md:pb-28",
           )}
         >
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
         <VoiceBar />
         <HowToPlayAutoOpen />

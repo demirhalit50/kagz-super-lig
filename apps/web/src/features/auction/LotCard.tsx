@@ -2,6 +2,7 @@ import type { Club, Lot } from "@kagz/shared";
 import { CircleAlert, CircleCheck, Clock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -91,7 +92,9 @@ export function LotCard({
               ) : (
                 <>
                   <span className="text-muted">En yüksek </span>
-                  <span className="font-semibold">{formatMoney(lot.highestBid)}</span>
+                  <ChangeHighlight value={lot.highestBid} effect="flash" className="font-semibold">
+                    {formatMoney(lot.highestBid)}
+                  </ChangeHighlight>
                   <span className="text-muted"> · {lot.bidCount} teklif</span>
                 </>
               )
