@@ -22,24 +22,31 @@ export class LoginLimiter {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Giriş denenebilir mi? Değilse en erken ne zaman (ms). */
-  check(email: string, ip: string): { allowed: true } | { allowed: false; retryAfterMs: number } {
+  /**
+   * Giriş denenebilir mi? Değilse en erken ne zaman (ms). `limits` verilirse (ör. `settings`'ten
+   * okunan sınırlar) kurucudakinin yerine o kullanılır.
+   */
+  check(
+    email: string,
+    ip: string,
+    limits: LoginLimits = this.limits,
+  ): { allowed: true } | { allowed: false; retryAfterMs: number } {
     const t = this.now();
     let wait = 0;
-    for (const [key, limit] of this.keys(email, ip)) {
-      const recent = this.recent(key, t);
+    for (const [key, limit] of this.keys(email, ip, limits)) {
+      const recent = this.recent(key, t, limits.windowMs);
       if (recent.length >= limit) {
-        wait = Math.max(wait, recent[recent.length - limit]! + this.limits.windowMs - t);
+        wait = Math.max(wait, recent[recent.length - limit]! + limits.windowMs - t);
       }
     }
     return wait > 0 ? { allowed: false, retryAfterMs: wait } : { allowed: true };
   }
 
   /** Hatalı denemeyi kaydeder. */
-  fail(email: string, ip: string): void {
+  fail(email: string, ip: string, limits: LoginLimits = this.limits): void {
     const t = this.now();
-    for (const [key] of this.keys(email, ip)) {
-      const list = this.recent(key, t);
+    for (const [key] of this.keys(email, ip, limits)) {
+      const list = this.recent(key, t, limits.windowMs);
       list.push(t);
       this.failures.delete(key);
       this.failures.set(key, list);
@@ -56,15 +63,15 @@ export class LoginLimiter {
     this.failures.delete(`e:${email}`);
   }
 
-  private keys(email: string, ip: string): [string, number][] {
+  private keys(email: string, ip: string, limits: LoginLimits): [string, number][] {
     return [
-      [`e:${email}`, this.limits.perEmail],
-      [`i:${ip}`, this.limits.perIp],
+      [`e:${email}`, limits.perEmail],
+      [`i:${ip}`, limits.perIp],
     ];
   }
 
-  private recent(key: string, t: number): number[] {
-    const list = (this.failures.get(key) ?? []).filter((at) => at > t - this.limits.windowMs);
+  private recent(key: string, t: number, windowMs: number): number[] {
+    const list = (this.failures.get(key) ?? []).filter((at) => at > t - windowMs);
     if (list.length) this.failures.set(key, list);
     else this.failures.delete(key);
     return list;

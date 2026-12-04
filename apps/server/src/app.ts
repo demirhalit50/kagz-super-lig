@@ -3,10 +3,12 @@ import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { AiClients } from "./ai/provider";
 import type { VoiceBackend } from "./voice/livekit";
+import type { Mailer } from "./mail/mailer";
 import type { LoginLimiter } from "./auth/login-limiter";
 import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
 import type { Db } from "./db/client";
+import { requestLogSerializer } from "./http/log-redact";
 import { registerErrorHandler } from "./http/errors";
 import { LiveRooms } from "./live/rooms";
 import type { MatchdayJobs } from "./jobs/queue";
@@ -37,6 +39,7 @@ import { leagueRoutes } from "./routes/league";
 import { liveRoutes } from "./routes/live";
 import { matchControlRoutes } from "./routes/match-controls";
 import { matchdaySpeedRoutes } from "./routes/matchday-speed";
+import { passwordResetRoutes } from "./routes/password-reset";
 import { matchRoutes } from "./routes/matches";
 import { museumRoutes } from "./routes/museum";
 import { newsRoutes } from "./routes/news";
@@ -78,6 +81,13 @@ export interface AppDeps {
    * sahte sunucu verir.
    */
   voice?: VoiceBackend | null;
+  /**
+   * E-posta göndericisi (SMTP). Verilmezse ortam değişkenlerinden kurulur; null: e-posta kapalı.
+   * Testler sahte gönderici verir.
+   */
+  mailer?: Mailer | null;
+  /** "Şifremi unuttum" istek sınırı (testlerde saat verilebilir). Yoksa varsayılan. */
+  resetLimiter?: LoginLimiter;
 }
 
 /** Admin iki faktör politikası (oturum kancası ve giriş uçları aynısını kullanır). */
@@ -88,7 +98,15 @@ export const adminPolicy = (deps: Pick<AppDeps, "config" | "now">): AdminPolicy 
 
 export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   const app = Fastify({
-    logger: deps.config.NODE_ENV === "test" ? false : { level: "info", transport: undefined },
+    logger:
+      deps.config.NODE_ENV === "test"
+        ? false
+        : {
+            level: "info",
+            transport: undefined,
+            // Davet ve şifre sıfırlama kodları istek kaydına düşmesin.
+            serializers: { req: requestLogSerializer },
+          },
     // Ters vekil (proxy) arkasında gerçek istemci IP'si (giriş sınırı IP'ye göre de sayar).
     trustProxy: deps.config.TRUST_PROXY,
     ...options,
@@ -113,6 +131,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   authRoutes(app, deps);
   totpRoutes(app, deps);
   inviteRoutes(app, deps);
+  passwordResetRoutes(app, deps);
   groupInviteRoutes(app, deps);
   clubRoutes(app, deps);
   playerRoutes(app, deps);
