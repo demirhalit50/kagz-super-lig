@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ClubSchema } from "./club";
 import { IsoDateTimeSchema } from "./common";
 import { DivisionMapSchema } from "./divisions";
+import { LiveSpeedSchema } from "./live";
 import { PlayerPublicSchema } from "./player";
 
 /**
@@ -288,3 +289,50 @@ export const CreatedBotClubSchema = z
   })
   .strict();
 export type CreatedBotClub = z.infer<typeof CreatedBotClubSchema>;
+
+/**
+ * Adminin maç günü hızı (GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı; Halit
+ * kararı, 2026-12-04; 30x / 60x ve maç sırasında değiştirme: Hamıbıra kararı, 2026-12-04).
+ *
+ * Maç günü, lig saat dilimindeki (`league.timezone`) takvim günüdür; o gün başlayan bütün maçlar
+ * (lig ve kupa) aynı hızda oynar. Varsayılan 1x'tir: menajerler 2x isteyebilir. 1x dışındaki hızda
+ * menajer hız işlemleri kapanır. Hız günün maçları sürerken de değişebilir: yayındaki maçlar hemen
+ * yeni hıza geçer, başlamamış olanlar bu hızla başlar.
+ */
+export const MatchdaySpeedSchema = z
+  .object({
+    day: DateOnlySchema,
+    speed: LiveSpeedSchema,
+    /** Günün ilk maçının saati. */
+    firstKickoff: IsoDateTimeSchema,
+    /** Günün maç sayısı (ertelenen ve iptal edilenler hariç). */
+    fixtures: z.number().int().min(1),
+    /** Şu an yayında olan maç sayısı. */
+    live: z.number().int().min(0),
+    /** Biten maç sayısı. */
+    played: z.number().int().min(0),
+  })
+  .strict();
+export type MatchdaySpeed = z.infer<typeof MatchdaySpeedSchema>;
+
+export const MatchdaySpeedsSchema = z
+  .object({
+    /** Seçilebilecek hızlar, artan (`settings` › `live.adminSpeeds`; her zaman 1x dahil). */
+    speeds: z.array(LiveSpeedSchema),
+    /** Bitmemiş maçı olan günler, tarihe göre; en çok `MATCHDAY_SPEED_DAYS`. */
+    days: z.array(MatchdaySpeedSchema),
+  })
+  .strict();
+export type MatchdaySpeeds = z.infer<typeof MatchdaySpeedsSchema>;
+
+/** Hız listesinde gösterilen en fazla maç günü. */
+export const MATCHDAY_SPEED_DAYS = 60;
+
+/**
+ * Hatalar: 400 `invalid_speed` (`live.adminSpeeds` içinde değil), 404 `not_found` (o gün maç
+ * yok), 409 `matchday_finished` (günün bütün maçları bitti). İşlem kaydı: `matchday.speed`, hedef
+ * gün; `before` / `after`: `speed`, `after.liveFixtures`: hemen yeni hıza geçen maç sayısı. Hız
+ * değişmezse kayıt yazılmaz.
+ */
+export const SetMatchdaySpeedBodySchema = z.object({ speed: LiveSpeedSchema }).strict();
+export type SetMatchdaySpeedBody = z.infer<typeof SetMatchdaySpeedBodySchema>;

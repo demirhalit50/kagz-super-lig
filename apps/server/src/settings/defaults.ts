@@ -2,6 +2,8 @@ import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import {
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  LIVE_SPEEDS,
+  LiveSpeedSchema,
   type CommentatorSettings,
 } from "@kagz/shared";
 import { z } from "zod";
@@ -288,6 +290,17 @@ export const SETTINGS = {
     schema: z.boolean(),
     default: true,
     description: "Canlı maçta rakip bot ise 2x isteği kendiliğinden kabul edilir",
+  },
+  // GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı (Halit kararı, 2026-12-04; 30x ve
+  // 60x: Hamıbıra kararı, 2026-12-04). 1x her zaman listededir (menajerlerin seçtiği hız).
+  "live.adminSpeeds": {
+    schema: z
+      .array(LiveSpeedSchema)
+      .min(1)
+      .refine((list) => list.includes(1), "1x listede olmalı")
+      .refine((list) => new Set(list).size === list.length, "Aynı hız iki kez yazılamaz"),
+    default: [...LIVE_SPEEDS],
+    description: "Adminin bir maç gününün tüm maçları için seçebileceği yayın hızları",
   },
   // GAME_DESIGN › Canlı taktik değişikliği (Halit kararı, 2026-12-03).
   "live.tacticWindows": {

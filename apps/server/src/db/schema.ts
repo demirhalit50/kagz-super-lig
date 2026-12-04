@@ -30,6 +30,7 @@ import type {
   PositionFrame,
   SpeedChange,
   LiveTacticOrder,
+  LiveSpeed,
   Tactic,
   TensionReason,
   TrainingFocus,
@@ -611,6 +612,18 @@ export interface MatchAftermathData {
   injuries: { playerId: string; matches: number }[];
   finalCondition: { home: Record<string, number>; away: Record<string, number> };
 }
+
+/**
+ * Adminin maç günü hızı (GAME_DESIGN › Maç izleme kuralları › Admin'in maç günü hızı). Gün, lig
+ * saat dilimindeki takvim günüdür; satır yoksa 1x. Yayına giren maç bu hızla başlar; hız
+ * değişince yayındaki maçların `live_speed_changes`'ine eklenir (`live/matchday-speed.ts`).
+ */
+export const matchdaySpeeds = pgTable("matchday_speeds", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  speed: integer("speed").$type<LiveSpeed>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
 
 /**
  * Yapay zeka spikerin maç anlatımı (shared `MatchCommentary`). Maç kesinleşince arka plan işi

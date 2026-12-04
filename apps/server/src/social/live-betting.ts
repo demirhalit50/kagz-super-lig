@@ -1,5 +1,7 @@
 import {
-  LIVE_LOOKAHEAD_MATCH_SECONDS,
+  liveLookaheadSeconds,
+  liveRevealedSeconds,
+  liveSpeedAt,
   LIVE_MARKETS,
   LIVE_PICKS,
   liveBetWins,
@@ -27,10 +29,11 @@ import { teamLambdas } from "./odds";
 /**
  * Canlı iddia (GAME_DESIGN › İddia ve kara market › Canlı iddia; sözleşme shared
  * `live-betting.ts`). Maç önceden simüle edilmiştir; saat canlı yayınla aynı fonksiyondan
- * (`liveMatchTime`) hesaplanır. Oran, ekrandaki dakikanın sonundan `LIVE_LOOKAHEAD_MATCH_SECONDS`
- * sonraki skora ve kalan süreye göre (Poisson) verilir: istemcinin önden aldığı olaylar fiyata
- * zaten girmiştir. Oran dakika içinde sabittir. Bahisler maç bitince `settleLiveBets` ile
- * sonuçlanır (o zamana kadar "açık"; sonuç erken açılmaz).
+ * (`liveMatchTime`) hesaplanır. Oran, ekrandaki dakikanın sonundan önden gönderme süresi
+ * (`liveLookaheadSeconds`; 1x–5x'te 30 maç saniyesi) sonraki skora ve kalan süreye göre (Poisson)
+ * verilir: istemcinin önden aldığı olaylar fiyata zaten girmiştir. Hız düştüyse daha önce önden
+ * gönderilmiş an (`liveRevealedSeconds`) esas alınır. Oran dakika içinde sabittir. Bahisler maç
+ * bitince `settleLiveBets` ile sonuçlanır (o zamana kadar "açık"; sonuç erken açılmaz).
  */
 
 const FULL = 90 * 60;
@@ -172,14 +175,20 @@ interface Pricing {
 async function pricing(db: Db, f: LiveFixture, rules: LiveBetRules, now: Date): Promise<Pricing> {
   const events = await eventsOf(db, f.id);
   const goals = normalGoals(events);
-  const time = liveMatchTime(
-    { speedChanges: f.speedChanges, endMatchSeconds: events.at(-1)?.t ?? 0 },
-    now.getTime() - f.startedAt.getTime(),
-    events.filter((e) => e.type === "goal").map((e) => e.t),
-  );
+  const clock = { speedChanges: f.speedChanges, endMatchSeconds: events.at(-1)?.t ?? 0 };
+  const realMs = now.getTime() - f.startedAt.getTime();
+  const goalTimes = events.filter((e) => e.type === "goal").map((e) => e.t);
+  const time = liveMatchTime(clock, realMs, goalTimes);
   const minute = Math.floor(time.matchSeconds / 60);
-  // Dakika boyunca sabit oran: fiyat anı = dakikanın sonu + lookahead.
-  const at = Math.min(FULL, minute * 60 + 60 + LIVE_LOOKAHEAD_MATCH_SECONDS);
+  // Dakika boyunca sabit oran: fiyat anı = dakikanın sonu + lookahead (hızlı yayında daha uzun).
+  const at = Math.min(
+    FULL,
+    Math.max(
+      minute * 60 + 60 + liveLookaheadSeconds(liveSpeedAt(f.speedChanges, realMs)),
+      // Hız düştüyse daha önce önden gönderilmiş an (tam saniyeye yukarı yuvarlanır).
+      Math.ceil(liveRevealedSeconds(clock, realMs, goalTimes)),
+    ),
+  );
   const started = now >= f.startedAt;
   return {
     open: started && !time.finished && minute < rules.closeMinute,

@@ -1,7 +1,7 @@
 import { simulateMatch } from "@kagz/engine";
 import {
-  LIVE_LOOKAHEAD_MATCH_SECONDS,
   LiveTacticStatusSchema,
+  liveTacticLeadSeconds,
   liveTacticProblem,
   liveTacticStatus,
   liveTeamAt,
@@ -90,6 +90,7 @@ async function rules(db: Db): Promise<Rules> {
 }
 
 function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
+  const now = rooms.clock(l.room).matchSeconds;
   return LiveTacticStatusSchema.parse(
     liveTacticStatus({
       fixtureId: l.room.fixtureId,
@@ -97,11 +98,17 @@ function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
       tactic: l.input[l.side].tactic,
       orders: l.orders,
       events: l.room.events,
-      now: rooms.clock(l.room).matchSeconds,
+      now,
       live: rooms.isLive(l.room),
       endMatchSeconds: l.room.endMatchSeconds,
       windows: r.windows,
-      leadSeconds: r.lead,
+      // Hızlı yayında önden gönderilen kısım uzar; değişiklik ondan sonra devreye girer
+      // (Hamıbıra kararı, 2026-12-04).
+      leadSeconds: liveTacticLeadSeconds(
+        r.lead,
+        rooms.revealed(l.room) - now,
+        rooms.speedOf(l.room),
+      ),
     }),
   );
 }
@@ -171,7 +178,7 @@ export async function submitLiveTactic(
     const result = simulateMatch(l.input.home, l.input.away, l.seed, l.input.config, orders);
 
     // Yayında gösterilmiş (ve önden gönderilmiş) an değişmemeli.
-    if (!samePrefix(l.room.events, result.events, now + LIVE_LOOKAHEAD_MATCH_SECONDS)) {
+    if (!samePrefix(l.room.events, result.events, rooms.revealed(l.room))) {
       throw new Error(`Canlı taktik geçmişi değiştirdi: ${fixtureId}`);
     }
 

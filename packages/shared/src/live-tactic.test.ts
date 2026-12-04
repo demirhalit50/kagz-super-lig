@@ -3,6 +3,7 @@ import { FORMATION_LAYOUTS } from "./formation";
 import {
   LiveTacticChangeSchema,
   liveOrderMinute,
+  liveTacticLeadSeconds,
   liveTacticProblem,
   liveTacticStatus,
   liveTeamAt,
@@ -147,5 +148,20 @@ describe("canlı taktik", () => {
     expect(
       liveTacticStatus({ ...base, live: false, orders: [], events: [], now: 0 }).closedReason,
     ).toBe("notLive");
+  });
+});
+
+describe("hızlı yayında devreye girme süresi", () => {
+  it("1x–5x'te ayar aynen; hızlandıkça önden gönderilen kısım + işlem payı kadar uzar", () => {
+    for (const speed of [1, 2, 3, 5] as const)
+      expect(liveTacticLeadSeconds(90, 30, speed)).toBe(90);
+    expect(liveTacticLeadSeconds(60, 30, 1)).toBe(60);
+    expect(liveTacticLeadSeconds(90, 90, 15)).toBe(210);
+    expect(liveTacticLeadSeconds(90, 180, 30)).toBe(390);
+    expect(liveTacticLeadSeconds(90, 360, 60)).toBe(750);
+    // 60x'ten 1x'e dönüldü: önceden gönderilen 300 saniyelik kısım bitene kadar süre uzun kalır.
+    expect(liveTacticLeadSeconds(90, 300, 1)).toBe(360);
+    // Maç sonuna yakın önden gönderilecek kısım kısalır; süre ayarın altına düşmez.
+    expect(liveTacticLeadSeconds(90, 10, 1)).toBe(90);
   });
 });

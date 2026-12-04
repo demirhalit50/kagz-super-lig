@@ -1,10 +1,11 @@
 import {
   FRAME_INTERVAL_SECONDS,
-  LIVE_LOOKAHEAD_MATCH_SECONDS,
   LiveMessageSchema,
   liveMatchTime,
+  liveRevealedSeconds,
   type LiveMessage,
   type LiveRole,
+  type LiveSpeed,
   type LiveSpeedAction,
   type LiveState,
   type LiveTime,
@@ -22,6 +23,7 @@ import { HttpError, notFound } from "../http/errors";
 import { finishLiveFixture } from "../jobs/matchday";
 import { toMatchEvent } from "../routes/matches";
 import { getSetting } from "../settings/service";
+import { matchdaySpeedAt, withSpeed } from "./matchday-speed";
 import { activeRequest, applySpeedAction, currentSpeed } from "./speed";
 
 /** Odaların durumu bu sıklıkla (gerçek ms) yeniden hesaplanıp izleyenlere gönderilir. */
@@ -55,6 +57,8 @@ export interface LiveRoom {
   startedAt: number;
   speedChanges: SpeedChange[];
   speedRequest: SpeedRequest | null;
+  /** Adminin maç günü hızı; 1x dışındaysa menajer hız işlemleri kapalıdır. */
+  adminSpeed: LiveSpeed;
   events: MatchEvent[];
   frames: PositionFrame[];
   goals: { t: number; side: Side | null }[];
@@ -82,8 +86,9 @@ const sse = (message: LiveMessage) => `data: ${JSON.stringify(message)}\n\n`;
  *
  * Maç önceden simüle edilmiştir; oda sonucu yalnızca **ortak saatle** açar. Saat sunucuda ve
  * istemcide aynı fonksiyonla (`liveMatchTime`) hesaplanır: başlangıç + hız değişiklikleri; gol
- * duraklamaları formülün içindedir. Her izleyiciye saatin en çok `LIVE_LOOKAHEAD_MATCH_SECONDS`
- * ilerisindeki olaylar ve konumlar gider; bundan fazlası (sonuç) hiçbir zaman gönderilmez.
+ * duraklamaları formülün içindedir. Her izleyiciye saatin en çok önden gönderme süresi kadar
+ * ilerisindeki olaylar ve konumlar gider (shared `liveRevealedSeconds`; 1x–5x'te 30 maç saniyesi,
+ * hızlı yayında gerçek zamanda 2 saniye); bundan fazlası (sonuç) hiçbir zaman gönderilmez.
  *
  * Hız değişiklikleri veritabanındadır (`matches.live_speed_changes`): sunucu yeniden başlasa da
  * saat kaymaz. Bekleyen 2x isteği ve bağlantılar bellektedir (tek sunucu kopyası varsayılır).
@@ -143,6 +148,7 @@ export class LiveRooms {
       startedAt: (match.liveStartedAt ?? fixture.scheduledAt).getTime(),
       speedChanges: match.liveSpeedChanges,
       speedRequest: null,
+      adminSpeed: await matchdaySpeedAt(db, fixture.scheduledAt),
       events,
       frames: match.positions,
       goals: events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side })),
@@ -171,6 +177,20 @@ export class LiveRooms {
     );
   }
 
+  /** İzleyicilere o ana kadar önden gönderilmiş en ileri an (maç saniyesi). */
+  revealed(room: LiveRoom, now = this.deps.now().getTime()): number {
+    return liveRevealedSeconds(
+      { speedChanges: room.speedChanges, endMatchSeconds: room.endMatchSeconds },
+      now - room.startedAt,
+      room.goals.map((g) => g.t),
+    );
+  }
+
+  /** Odanın şu anki hızı. */
+  speedOf(room: LiveRoom): LiveSpeed {
+    return currentSpeed(room.speedChanges);
+  }
+
   /** Odanın bu role görünen durumu. Skor yalnızca saatin vardığı gollerden hesaplanır. */
   state(room: LiveRoom, role: LiveRole, now = this.deps.now().getTime()): LiveState {
     const time = this.time(room, now);
@@ -190,6 +210,7 @@ export class LiveRooms {
       },
       speed: currentSpeed(room.speedChanges),
       speedRequest: room.speedRequest,
+      adminSpeed: room.adminSpeed,
       connected: { home: connected("home"), away: connected("away") },
       role,
       score: {
@@ -239,6 +260,13 @@ export class LiveRooms {
       if (role !== "spectator" && !live) {
         throw new HttpError(409, "match_not_live", "Maç canlı değil");
       }
+      if (role !== "spectator" && room.adminSpeed !== 1) {
+        throw new HttpError(
+          409,
+          "speed_locked",
+          `Bugünkü maçların hızını admin seçti (${room.adminSpeed}x)`,
+        );
+      }
       const opponent: Side = role === "away" ? "home" : "away";
       const outcome = applySpeedAction(
         { speedChanges: room.speedChanges, speedRequest: room.speedRequest },
@@ -268,6 +296,33 @@ export class LiveRooms {
     const result = room.queue.then(run, run);
     room.queue = result.catch(() => undefined);
     return result;
+  }
+
+  /**
+   * Adminin maç günü hızı değişti (`live/matchday-speed.ts`): maç sürüyorsa hemen yeni hıza geçer,
+   * bekleyen 2x isteği düşer. Hız önce veritabanına yazılır, sonra odadaki herkese bildirilir.
+   */
+  async applyAdminSpeed(fixtureId: string, speed: LiveSpeed): Promise<void> {
+    const room = await this.open(fixtureId);
+    if (typeof room === "string") return;
+    await this.exclusive(room, async () => {
+      const now = this.deps.now().getTime();
+      room.adminSpeed = speed;
+      room.speedRequest = null;
+      if (!room.finished && !this.time(room, now).finished) {
+        const realMs = Math.max(0, Math.round(now - room.startedAt));
+        const changes = withSpeed(room.speedChanges, realMs, speed);
+        if (changes !== room.speedChanges) {
+          await this.deps.db
+            .update(matches)
+            .set({ liveSpeedChanges: [...changes] })
+            .where(eq(matches.fixtureId, fixtureId));
+          room.speedChanges = [...changes];
+        }
+      }
+      this.tickRoom(room);
+      if (room.connections.size === 0) this.rooms.delete(fixtureId);
+    });
   }
 
   /** Odanın şu anki ortak saati (maç saniyesi, bitti mi). */
@@ -319,7 +374,7 @@ export class LiveRooms {
         room.finishing = null;
       });
     }
-    for (const connection of room.connections) this.push(room, connection, now, time);
+    for (const connection of room.connections) this.push(room, connection, now);
     if (room.finished) {
       for (const connection of room.connections) connection.sink.close();
       room.connections.clear();
@@ -347,7 +402,7 @@ export class LiveRooms {
     }
   }
 
-  private push(room: LiveRoom, c: Connection, now: number, time: LiveTime): void {
+  private push(room: LiveRoom, c: Connection, now: number): void {
     const write = (chunk: string) => {
       c.sink.send(chunk);
       c.lastWrite = now;
@@ -360,7 +415,8 @@ export class LiveRooms {
       // Yanıtlar gibi akış mesajı da şemadan geçer (şemada olmayan alan gidemez).
       write(sse(LiveMessageSchema.parse({ type: "state", state })));
     }
-    const horizon = time.matchSeconds + LIVE_LOOKAHEAD_MATCH_SECONDS;
+    // Hızlı yayında daha ileri gönderilir; hız düşse de gönderilmiş an geri alınmaz.
+    const horizon = this.revealed(room, now);
     let eventEnd = c.sentEvents;
     while (eventEnd < room.events.length && room.events[eventEnd]!.t <= horizon) eventEnd++;
     if (eventEnd > c.sentEvents) {

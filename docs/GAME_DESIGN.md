@@ -543,7 +543,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 - **Süre:** 1x hızda maç 30 dakika sürer (bir yarı 15 dakika). 2x'te 15 dakika.
 - **Hız iki tarafın onayıyla değişir:** Maçın iki takımını da gerçek insanlar yönettiği için maç iki menajere aynı anda, ortak bir saatle canlı oynatılır. Varsayılan 1x'tir. Bir taraf 2x isterse diğer tarafa istek gider; yalnızca o da onaylarsa maç 2x'e geçer. Herhangi bir taraf istediği an 1x'e geri döndürebilir.
-- **Admin'in maç günü hızı (Halit kararı, 2026-12-04):** Admin, admin panelinde bir maç gününün **tüm maçları** için yayın hızını seçer: 1x (varsayılan), 2x, 3x, 5x ya da 15x. Admin 1x dışında bir hız seçtiyse o günün maçları bu hızda oynar ve yukarıdaki menajer hız isteği o gün kapanır; herkes aynı anda bitirir. Hız, o günün ilk maçı başlayana kadar değiştirilebilir; maç başladıktan sonra değişmez. Seçim işlem kaydına düşer ve maç sayfalarında "Bugünkü maçlar 5x" gibi görünür.
+- **Admin'in maç günü hızı (Halit kararı, 2026-12-04; 30x, 60x ve maç sırasında değiştirme: Hamıbıra kararı, 2026-12-04):** Admin, admin panelinde bir maç gününün **tüm maçları** için yayın hızını seçer: 1x (varsayılan), 2x, 3x, 5x, 15x, 30x ya da 60x. Maç günü, lig saat dilimindeki takvim günüdür (o gün başlayan lig ve kupa maçları). Admin 1x dışında bir hız seçtiyse o günün maçları bu hızda oynar ve yukarıdaki menajer hız isteği o gün kapanır; herkes aynı anda bitirir. Hız maçlar sürerken de değiştirilebilir: yayındaki bütün maçlar hemen yeni hıza geçer, henüz başlamamış olanlar bu hızla başlar. 1x'e dönülürse menajer hız isteği yeniden açılır. Günün bütün maçları bitince hız değiştirilemez. Seçim işlem kaydına düşer ve maç sayfalarında "Bugünkü maçlar 5x" gibi görünür.
 
   | Hız | Maç süresi (gerçek) | Bir yarı |
   | --- | ------------------- | -------- |
@@ -552,8 +552,10 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
   | 3x  | 10 dk               | 5 dk     |
   | 5x  | 6 dk                | 3 dk     |
   | 15x | 2 dk                | 1 dk     |
+  | 30x | 1 dk                | 30 sn    |
+  | 60x | 30 sn               | 15 sn    |
 
-  Canlı taktik değişikliği her hızda yapılabilir; devreye girme süresi maç saniyesiyle ölçüldüğü için hızlı yayında gerçek süre kısalır (15x'te yaklaşık 3 saniye). Gol duraklaması hızdan bağımsız yaklaşık 2 saniyedir. Ses odalarının açılış ve kapanış süreleri değişmez. Seçenekler `settings` › `live.adminSpeeds` içindedir.
+  Hızlı yayında sunucu maçın daha ilerisini önden gönderir: gerçek zamanda en az yaklaşık 2 saniye (1x–5x'te 30, 15x'te 90, 30x'te 180, 60x'te 360 maç saniyesi). Hız düşse de önden gönderilmiş kısım geri alınmaz. Bu yüzden canlı taktik değişikliği her hızda yapılabilir, ama devreye girme süresi önden gönderilen kısmı aşacak kadar uzar: varsayılan 90 maç saniyesi 15x'te 210, 30x'te 390, 60x'te 750 maç saniyesi olur (gerçek zamanda yaklaşık 4–5 saniye). Canlı iddia oranı da önden gönderilen kısmın sonundaki skora göre verilir. Gol duraklaması hızdan bağımsız yaklaşık 2 saniyedir. Ses odalarının açılış ve kapanış süreleri değişmez. Seçenekler `settings` › `live.adminSpeeds` içindedir.
 
 - **Gol duraklaması:** Her golde oynatma kısa bir süre (yaklaşık 2 saniye) "GOL!" yazısıyla durur, sonra kaldığı yerden devam eder.
 - **Telefonda yatay:** Maç ekranı telefonda yatay gösterilir. Destekleyen telefonlarda tam ekran ve yatay kilit açılır; desteklemeyenlerde (ör. iPhone) telefon dik tutulsa bile ekran yan çevrilmiş olarak çizilir.
