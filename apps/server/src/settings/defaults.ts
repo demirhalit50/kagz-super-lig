@@ -2,6 +2,7 @@ import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import {
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  KIT_CLASH_THRESHOLD_DEFAULT,
   LIVE_SPEEDS,
   LiveSpeedSchema,
   type CommentatorSettings,
@@ -1372,6 +1373,13 @@ export const SETTINGS = {
     schema: z.number().int().min(5).max(1440),
     default: 240,
     description: "Ses odası token'ının geçerlilik süresi (dakika; yalnızca odaya girerken bakılır)",
+  },
+  // --- Formalar (GAME_DESIGN › Forma tasarımı; Halit kararı, 2026-12-04) ---
+  "kit.clashThreshold": {
+    schema: z.number().min(1).max(100),
+    default: KIT_CLASH_THRESHOLD_DEFAULT,
+    description:
+      "İki forma zemini bu göz farkının (Lab ΔE) altındaysa çok yakın: deplasman takımı deplasman formasını giyer, deplasman zemini iç sahaya bu kadar yakın kaydedilemez",
   },
   // --- Yapay zeka spiker (GAME_DESIGN › Yapay zeka spiker; Hamıbıra kararı, 2026-12-02) ---
   // Spikerin panelden yönetilen ayarları (model, karakter, aylık sınır) burada değil, aşağıdaki

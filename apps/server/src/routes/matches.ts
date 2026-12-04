@@ -117,8 +117,19 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
             .orderBy(asc(matchEvents.seq))
         ).map(toMatchEvent)
       : [];
+    // Maçta giyilen formalar (GAME_DESIGN › Forma tasarımı): kilitte girdiye dondurulur. Formalar
+    // gizli değil; girdinin geri kalanı (rakibin taktiği) maç oynanana kadar açıklanmaz.
+    const [locked] =
+      fixture.status === "scheduled"
+        ? []
+        : await db
+            .select({ input: matchInputs.input })
+            .from(matchInputs)
+            .where(eq(matchInputs.fixtureId, fixture.id));
+    const kits = locked?.input.kits;
     return {
       fixture: toFixture(fixture, fixture.status === "played" && match ? match : null),
+      ...(kits ? { kits } : {}),
       // Reveal: seed yalnızca maç oynandıktan sonra açıklanır.
       seed: played ? fixture.seed : null,
       stats: played ? match.stats : null,

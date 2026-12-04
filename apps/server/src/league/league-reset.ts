@@ -176,6 +176,8 @@ export async function resetLeague(
           crestFreeNext: true,
           mascotChangedSeason: null,
           mascotFreeNext: true,
+          kitsChangedSeason: null,
+          kitsFreeNext: true,
           youthLineup: null,
           youthSeededSeason: null,
           youthIntakeSeason: null,

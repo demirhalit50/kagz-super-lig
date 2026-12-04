@@ -19,6 +19,7 @@ import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
 import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
 import { brawlConfig, recordTension, tensionOf } from "../league/derby";
+import { wornKits } from "../league/kits";
 import { pressMoraleBonus } from "../league/press";
 import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
@@ -213,6 +214,8 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
         ...(await loadTeam(tx, fixture.awayClubId, fixture, recovery)),
         ...underdog(fixture.awayClubId),
       },
+      // Formalar (GAME_DESIGN › Forma tasarımı): motor kullanmaz; maç ekranı ve 3D tekrar için.
+      kits: await wornKits(tx, fixture.homeClubId, fixture.awayClubId),
     }),
   ) as MatchInput;
   await tx.insert(matchInputs).values({ fixtureId: fixture.id, input });

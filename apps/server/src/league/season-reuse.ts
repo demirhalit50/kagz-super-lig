@@ -173,7 +173,7 @@ export async function reuseSeasonNumber(
       .update(players)
       .set({ youthIntakeSeason: back(players.youthIntakeSeason) })
       .where(gte(players.youthIntakeSeason, target));
-    for (const col of ["crestChangedSeason", "mascotChangedSeason"] as const) {
+    for (const col of ["crestChangedSeason", "mascotChangedSeason", "kitsChangedSeason"] as const) {
       await tx
         .update(clubs)
         .set({ [col]: back(clubs[col]) })
