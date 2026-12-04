@@ -1,5 +1,6 @@
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import {
+  AerialShotRatesSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
   KIT_CLASH_THRESHOLD_DEFAULT,
@@ -32,6 +33,14 @@ export const SETTINGS = {
     default: DEFAULT_ENGINE_CONFIG.tacticStrength,
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
+  },
+  // GAME_DESIGN › Vuruş tipi (Halit kararı, 2026-12-04). TODO(design): GAME_DESIGN "yaklaşık"
+  // diyor; ölçüm (6000 maç): havadan gelen topa vuruşların %14,7'si vole, %1,1'i rövaşata.
+  "engine.aerialShots": {
+    schema: AerialShotRatesSchema,
+    default: DEFAULT_ENGINE_CONFIG.aerialShots,
+    description:
+      "Havadan gelen topa (orta, korner) vuruşta ortalama oyuncunun vole ve rövaşata olasılığı; gerisi kafa. Tekniği ve çevikliği yüksek oyuncu daha sık dener",
   },
   // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
   // ~65–77 kondisyonla bitirir; ortalama oyuncu 3 günde tama yakın toparlanır, yaşlı ve kondisyonu

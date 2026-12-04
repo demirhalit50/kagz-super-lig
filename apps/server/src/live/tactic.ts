@@ -220,6 +220,7 @@ export async function submitLiveTactic(
             zone: e.zone,
             xg: e.xg,
             difficulty: e.difficulty ?? null,
+            shotKind: e.shotKind ?? null,
             snapshot: e.snapshot,
           })),
         );

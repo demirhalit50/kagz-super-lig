@@ -31,6 +31,7 @@ import type {
   PressOption,
   PressTone,
   PositionFrame,
+  ShotKind,
   SpeedChange,
   SponsorOffer,
   SponsorOfferKind,
@@ -749,6 +750,8 @@ export const matchEvents = pgTable(
     xg: real("xg"),
     /** Gol zorluk puanı (0–100; yalnızca gol olaylarında). */
     difficulty: integer("difficulty"),
+    /** Vuruş tipi (yalnızca şut olaylarında; GAME_DESIGN › Vuruş tipi). Eski maçlarda yok. */
+    shotKind: text("shot_kind").$type<ShotKind>(),
     snapshot: jsonb("snapshot").$type<PositionFrame>().notNull(),
   },
   (t) => [uniqueIndex("match_events_fixture_seq").on(t.fixtureId, t.seq)],

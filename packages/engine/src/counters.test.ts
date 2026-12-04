@@ -141,8 +141,17 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
       const [f, g] = i % 2 === 0 ? [r.score.home, r.score.away] : [r.score.away, r.score.home];
       return sum + (f > g ? 3 : f === g ? 1 : 0);
     }, 0) / rs.length;
-  const concededBy = (rs: MatchResult[]) =>
-    rs.reduce((sum, r, i) => sum + (i % 2 === 0 ? r.score.away : r.score.home), 0) / rs.length;
+  /** `a`nın maç başına yediği xG (rakibin şutlarının toplamı). */
+  const xgConcededBy = (rs: MatchResult[]) =>
+    rs.reduce((sum, r, i) => {
+      const opponent = i % 2 === 0 ? "away" : "home";
+      return (
+        sum +
+        r.events
+          .filter((e) => e.type === "shot" && e.side === opponent)
+          .reduce((s, e) => s + (e.xg ?? 0), 0)
+      );
+    }, 0) / rs.length;
 
   it("derin blok + kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili (güç 1 > güç 0)", () => {
     const deep = team("deep", { mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 });
@@ -154,13 +163,15 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
   });
 
   it("yüksek hat hızlı forvete karşı derin hattan daha çok gol yer", () => {
+    // Gol yerine yenen xG: gol sayısı bu maç sayısında çok gürültülü (altı seed'de fark 0,08 ile
+    // 0,54 arası), xG aynı etkiyi kararlı ölçer (0,28 ile 0,46 arası, ortalama 0,37).
     const fast = withPace(team("fast", {}), 18);
     const slow = withPace(team("slow", {}), 6);
     const gap = (line: number) => {
       const t = team(`line${line}`, { defensiveLine: line });
       return (
-        concededBy(play(t, fast, `pace-${line}`, 200)) -
-        concededBy(play(t, slow, `pace-${line}`, 200))
+        xgConcededBy(play(t, fast, `pace-${line}`, 200)) -
+        xgConcededBy(play(t, slow, `pace-${line}`, 200))
       );
     };
     expect(gap(5)).toBeGreaterThan(gap(1) + 0.1);

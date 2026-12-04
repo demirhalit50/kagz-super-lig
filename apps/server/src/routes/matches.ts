@@ -53,6 +53,7 @@ export function toMatchEvent(e: typeof matchEvents.$inferSelect): MatchEvent {
     zone: e.zone,
     xg: e.xg,
     ...(e.difficulty !== null ? { difficulty: e.difficulty } : {}),
+    ...(e.shotKind !== null ? { shotKind: e.shotKind } : {}),
     snapshot: e.snapshot,
   };
 }
