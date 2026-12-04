@@ -64,6 +64,8 @@ import {
   placeCoachBid,
   placeScoutBid,
   resetAuction,
+  adminCloseWindow,
+  adminOpenWindow,
   scoutAuctionState,
   scheduleRival,
 } from "./auction";
@@ -1902,6 +1904,32 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return { season, cancelledCount: open.length };
+  }),
+  handle(contract.adminOpenTransferWindow, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminOpenTransferWindow.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe geçersiz");
+    const r = adminOpenWindow();
+    if (!r.ok) return error(409, r.code, r.message);
+    writeAudit(session.user(), "auction.open", r.auction.id, null, {
+      kind: r.auction.kind,
+      season: r.auction.season,
+      reason: parsed.data.reason,
+    });
+    return r.auction;
+  }),
+  handle(contract.adminCloseTransferWindow, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminCloseTransferWindow.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe geçersiz");
+    const r = adminCloseWindow();
+    if (!r.ok) return error(409, r.code, r.message);
+    writeAudit(session.user(), "auction.close", r.auction.id, null, {
+      kind: r.auction.kind,
+      season: r.auction.season,
+      reason: parsed.data.reason,
+    });
+    return r.auction;
   }),
   handle(contract.adminResetLeague, ({ body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

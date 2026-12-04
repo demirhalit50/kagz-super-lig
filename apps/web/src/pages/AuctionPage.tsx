@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BidBar } from "@/features/auction/BidBar";
 import { LotCard } from "@/features/auction/LotCard";
+import { WaveStrip } from "@/features/auction/WaveStrip";
 import { useServerNow } from "@/features/auction/auction-utils";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { positionGroup } from "@/features/squad/player-utils";
@@ -80,6 +81,8 @@ export function AuctionPage() {
         {AUCTION_KIND_LABELS[auction.kind]} dönemi · {auction.season}. sezon ·{" "}
         {auction.status === "scheduled" ? (
           <>{formatKickoff(auction.startsAt)}'te başlar</>
+        ) : open && auction.untilSeasonStart ? (
+          <span className="font-semibold text-foreground">1. sezon başlayınca kapanır</span>
         ) : open ? (
           <span className="font-semibold text-foreground tabular-nums">
             {formatRemaining(endsAt - now)} kaldı
@@ -88,6 +91,7 @@ export function AuctionPage() {
           "Bitti"
         )}
       </p>
+      <WaveStrip auction={auction} now={now} />
 
       {finance && (
         <div className="flex flex-col gap-1">
@@ -134,7 +138,7 @@ export function AuctionPage() {
               key={lot.id}
               lot={lot}
               name={`${lot.player.firstName} ${lot.player.lastName}`}
-              subtitle={`${POSITION_LABELS[lot.player.position]} · ${lot.player.age} yaş · PO ${lot.player.potentialRange.min}–${lot.player.potentialRange.max}`}
+              subtitle={`${POSITION_LABELS[lot.player.position]} · ${lot.player.age} yaş · PO ${lot.player.potentialRange.min}–${lot.player.potentialRange.max}${lot.wave ? ` · Dalga ${lot.wave}` : ""}`}
               rating={{ value: lot.player.currentAbility, label: "MY" }}
               now={now}
               auctionEndsAt={endsAt}

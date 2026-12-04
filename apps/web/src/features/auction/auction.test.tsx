@@ -151,3 +151,31 @@ describe("açık artırma ekranı", () => {
     expect(items).toHaveLength(1);
   });
 });
+
+describe("dalgalı havuz (mock)", () => {
+  it("yalnızca açılmış dalganın oyuncuları görünür; sıradaki dalga saati gelir", async () => {
+    const s = await state();
+    const waves = s.auction!.waves!;
+    expect(waves).toMatchObject({ total: 6, current: { number: 1 } });
+    expect(Date.parse(waves.nextOpensAt!)).toBeGreaterThan(Date.now());
+    expect(s.lots.length).toBeGreaterThan(0);
+    expect(s.lots.every((l) => l.wave === 1)).toBe(true);
+  });
+
+  it("dönem açıkken konan oyuncu sıradaki dalgaya girer, diğer kulüplere henüz görünmez", async () => {
+    const clubId = mockUser.clubId!;
+    const club = await api.getClub({ params: { clubId } });
+    const { lot } = await api.listPlayer({ params: { clubId, playerId: club.players[0]!.id } });
+    expect(lot.wave).toBe(2);
+    expect((await state()).lots.some((l) => l.id === lot.id)).toBe(true);
+  });
+
+  it("ekranda dalga şeridi ve oyuncu kartında dalga numarası", async () => {
+    renderPage();
+    const strip = await screen.findByRole("region", { name: "Dalgalar" });
+    expect(within(strip).getByText("Dalga 1 / 6")).toBeInTheDocument();
+    expect(within(strip).getByText(/Sıradaki dalga/)).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Havuz" });
+    expect(within(list).getAllByText(/Dalga 1/).length).toBeGreaterThan(0);
+  });
+});

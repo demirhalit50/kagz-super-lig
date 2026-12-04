@@ -25,6 +25,8 @@ const MESSAGES: Record<string, string> = {
   fixture_not_cancellable: "Yalnızca oynanmamış maç iptal edilir; oynanmış maçı yeniden oynat.",
   season_mismatch: "Sezon değişmiş. Sayfayı yenileyip tekrar dene.",
   match_live: "Şu an canlı bir maç var. Maç bitince tekrar dene.",
+  auction_open: "Zaten açık bir transfer dönemi var.",
+  no_open_auction: "Açık bir transfer dönemi yok (ya da zaten erken kapatıldı).",
   shirt_number_taken: "Bu forma numarası o kulüpte başka bir oyuncuda.",
   matchday_finished: "Bu günün bütün maçları bitti; hız değiştirilemez.",
   invalid_speed: "Bu hız seçilemez (Ayarlar › live.adminSpeeds).",
