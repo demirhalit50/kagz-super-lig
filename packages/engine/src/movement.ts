@@ -23,7 +23,10 @@ import { zoneKey } from "./zones";
  * - ölü topta oyuncular sıradaki duran topa dizilir (santra, korner, penaltı, serbest vuruşta
  *   9,15 m, kale vuruşu) ve top yerine taşınır; kornerden orta havadayken diziliş korunur;
  * - oyuna giren yedek kenar çizgisinden koşarak girer, kırmızı kart gören kenara yürür.
- * Top vuruşlarda belirtilen hızla uçar (geç kalırsa en fazla 1,5 katı), ayaktayken onunla gider.
+ * Top vuruşlarda belirtilen ortalama hızla uçar (geç kalırsa en fazla 1,5 katı) ve uçarken yavaşlar
+ * (yerden pas en çok, şut en az); ayaktayken onunla gider. Alıcıya yetişemediği yere inmez: inişte
+ * alıcının hızlanarak koşabileceği yol hesaba katılır. Alıcı yine de geç kalırsa top aynı yönde
+ * yuvarlanmaya devam eder ve sürtünmeyle durur (geri dönmez); alıcı topa koşar.
  *
  * Koordinatlar içeride metre (x 0–105, y 0–68), çıktıda desimetre tamsayı.
  */
@@ -49,12 +52,38 @@ const INV_ARRIVE = 1 / ARRIVE;
 const CONTROL = 1.5;
 /** Başıboş top (sahibi değişen, vuruşsuz) hızı (m/s). */
 const LOOSE_SPEED = 12;
-/** Yere inen top yeni sahibine bu hızla yuvarlanır (m/s). */
-const ROLL_SPEED = 5;
-/** Ayağa pasta top en fazla bu kadar kayar (m). */
-const RECEIVE_SHIFT = 25;
+/**
+ * Uçuştan sonra kimsenin ayağına gelmeyen topun yavaşlaması (m/s²): alıcının karşıladığı bölgede
+ * çabuk durur (yerden pas ≈ 8 m/s varır, ≈ 3 m sonra durur).
+ */
+const FRICTION = 10;
+/**
+ * Yuvarlanan topu karşılama: topun önündeki (top ona doğru gelen) oyuncu topa CONTROL +
+ * CATCH_PER_SPEED × topun hızı (m) kadar yaklaşınca alır, hızlı gelen topa bir adım çıkar. Topun
+ * arkasında kalan oyuncu ona CONTROL kadar yetişmelidir (top geri sekmesin).
+ */
+const CATCH_PER_SPEED = 0.25;
+/** Topun sahibi yuvarlanan topun önüne koşar: topa varış süresinin bu katı kadar ilerisine. */
+const LEAD = 0.6;
+/** Topu alan oyuncunun ilk dokunuşu: top geldiği yönde bu kadar öne alınır (m). */
+const FIRST_TOUCH = 1.5;
+/**
+ * Uçuşta yavaşlama: yol `f + EASE·f·(1 − f)` ile ilerler; top ortalama hızın (1 + EASE) katıyla
+ * çıkar, (1 − EASE) katıyla varır. Yerden pas en çok, havadan top ve orta daha az, şut en az.
+ */
+const EASE_PASS = 0.5;
+const EASE_AIR = 0.25;
+const EASE_SHOT = 0.15;
+const EASE_LOOSE = 0.3;
+/** Çıkış hızı sınırı (m/s): geç kalan pas hızlanırken bile bundan hızlı çıkmaz (şutta daha yüksek). */
+const MAX_LAUNCH = 32;
+const MAX_LAUNCH_SHOT = 45;
+/** Alıcının yetişme tahmini payı: koşabileceği yolun bu oranı + kontrol mesafesi. */
+const REACH_MARGIN = 0.9;
+/** Ayağa pasta top, alıcının yetişebileceği yere en fazla bu kadar kayar (m). */
+const RECEIVE_SHIFT = 60;
 /** Vuran oyuncu topa yetişene kadar vuruş en fazla bu kadar bekler (s). */
-const KICK_WAIT = 1.5;
+const KICK_WAIT = 2.5;
 /** Top vuruş hızının en fazla bu katıyla uçar (varışa yetişmek için hızlanırken). */
 const MAX_STRETCH = 1.5;
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
@@ -109,7 +138,17 @@ interface Flight {
   receiverSide: Side;
   /** Duran top için yerine taşınan top: sıradaki kayıt başlarsa hemen yerine konur. */
   fetch?: boolean;
+  /** Uçuşta yavaşlama (bkz. `EASE_PASS`); 0 ise sabit hız. */
+  ease: number;
 }
+
+/** Vuruş hızına göre uçuşta yavaşlama (`BALL_SPEED`: pas < orta, uzun top < şut). */
+const easeFor = (speed: number) =>
+  speed >= BALL_SPEED.shot ? EASE_SHOT : speed > BALL_SPEED.pass ? EASE_AIR : EASE_PASS;
+
+/** Çıkış hızı sınırını aşmayacak yavaşlama: ortalama hız `avg` ile (1 + ease)·avg ≤ sınır. */
+const cappedEase = (ease: number, avg: number, limit: number) =>
+  avg > 0 ? clamp(limit / avg - 1, 0, ease) : ease;
 
 export interface MovementResult {
   frames: PositionFrame[];
@@ -207,6 +246,16 @@ export function simulateMovement(
   let controlledBy = -1;
   let possSide: Side = "home";
   let flight: Flight | null = null;
+  /** Uçuştan sonra kimsenin ayağına gelmeyen topun yuvarlanma hızı (m/s). */
+  let rvx = 0;
+  let rvy = 0;
+  /**
+   * Topu ayağında tutan (taşımayan) oyuncunun durduğu yer: ilk dokunuştan sonra pası orada bekler
+   * (topu önündeki noktaya kovalayıp sürünmesin). `holdFor` hangi oyuncu için geçerli olduğu.
+   */
+  let holdX = 0;
+  let holdY = 0;
+  let holdFor = -1;
   let phase: BallPhase = "kickoff";
   let kIdx = 0;
   /** Topun beklenen konumu (sonraki vuruşun çıkış noktası tahmini için). */
@@ -214,6 +263,39 @@ export function simulateMovement(
   let lastPointY = by;
 
   const holderIdx = (side: Side, slot: number) => (slot < 0 ? -1 : sideIndex(side) * 11 + slot);
+
+  /**
+   * Oyuncunun `T` saniyede (dx, dy) birim yönünde koşabileceği yol (m): o yöndeki şimdiki hızından
+   * çevikliğiyle hızlanır, azami hızı yorgunlukla düşer.
+   */
+  const reachIn = (idx: number, T: number, dx: number, dy: number) => {
+    if (T <= 0) return 0;
+    const vmax = speed[idx]! * fatigue[idx]!;
+    const a = accel[idx]!;
+    const v0 = clamp(vx[idx]! * dx + vy[idx]! * dy, 0, vmax);
+    const ta = (vmax - v0) / a;
+    return T <= ta ? v0 * T + 0.5 * a * T * T : v0 * ta + 0.5 * a * ta * ta + vmax * (T - ta);
+  };
+
+  /** Uçuş biter: top varış noktasında; alıcı yoksa ya da uzaktaysa aynı yönde yuvarlanır. */
+  const land = (fl: Flight) => {
+    bx = fl.ex;
+    by = fl.ey;
+    rvx = 0;
+    rvy = 0;
+    const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
+    if (!fl.fetch && d > 0.01 && fl.t1 > fl.t0) {
+      const arrive = (d / (fl.t1 - fl.t0)) * (1 - fl.ease);
+      rvx = ((fl.ex - fl.sx) / d) * arrive;
+      rvy = ((fl.ey - fl.sy) / d) * arrive;
+    }
+    if (fl.receiver >= 0) {
+      holder = fl.receiver;
+      controlledBy = -1;
+      possSide = fl.receiverSide;
+    }
+    flight = null;
+  };
 
   /** Vuruşun başlangıç anı: verilmişse o, yoksa varıştan uçuş süresi kadar geriye. */
   const kickStart = (k: Keyframe, prevT: number) => {
@@ -241,17 +323,10 @@ export function simulateMovement(
       let ky = k.y / 10;
       const target = holderIdx(k.side, k.holder);
       // Önceki uçuş bu kayıttan önce bitmişse önce onu tamamla (top varış noktasında, alıcıda).
-      if (flight && (flight.fetch || flight.t1 <= start + 1e-9)) {
-        bx = flight.ex;
-        by = flight.ey;
-        if (flight.receiver >= 0) {
-          holder = flight.receiver;
-          controlledBy = -1;
-          possSide = flight.receiverSide;
-        }
-        flight = null;
-      }
+      if (flight && (flight.fetch || flight.t1 <= start + 1e-9)) land(flight);
       if (k.place) {
+        rvx = 0;
+        rvy = 0;
         const d = len(kx - bx, ky - by);
         if (stepping && d > 1) {
           // Duran top: top yerine taşınır (ışınlanmaz); vuracak oyuncu da oraya gider.
@@ -265,6 +340,7 @@ export function simulateMovement(
             receiver: target,
             receiverSide: k.side,
             fetch: true,
+            ease: 0,
           };
           holder = -1;
           controlledBy = -1;
@@ -289,26 +365,41 @@ export function simulateMovement(
             break;
           }
         }
+        // Vuruş: top yuvarlanıyorsa (vuran beklerken de yuvarlanmıştı) olduğu yerden yeniden çıkar.
+        rvx = 0;
+        rvy = 0;
         const t0 = stepping && now - start >= dt ? now : start;
+        const kspeed = k.speed;
+        // Top varış anına yetişir; ama normal hızın MAX_STRETCH katını geçmez (gerekirse geç varır).
+        const arrival = (d: number) =>
+          Math.max(
+            t0 + d / (MAX_STRETCH * kspeed),
+            Math.min(Math.max(t0 + d / kspeed, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
+          );
         if (k.phase === "open" && target >= 0 && target !== holder) {
-          // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının varış süresinde
-          // koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar kayar; yalnızca görsel).
-          const reach = speed[target]! * fatigue[target]! * 0.85 * Math.max(0, k.t - t0);
-          const gx = kx - px[target]!;
-          const gy = ky - py[target]!;
+          // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının topun gerçek uçuş
+          // süresinde (hızlanarak) koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar
+          // kayar; yalnızca görsel). İniş noktası uçuş süresini değiştirdiği için birkaç kez.
+          const ox = kx;
+          const oy = ky;
+          const gx = ox - px[target]!;
+          const gy = oy - py[target]!;
           const gap = len(gx, gy);
-          if (gap > reach) {
-            const shift = Math.min(gap - reach, RECEIVE_SHIFT);
-            kx -= (gx / gap) * shift;
-            ky -= (gy / gap) * shift;
+          if (gap > CONTROL) {
+            for (let it = 0; it < 3; it++) {
+              const T = arrival(len(kx - bx, ky - by)) - t0;
+              const reach = REACH_MARGIN * reachIn(target, T, gx / gap, gy / gap) + CONTROL;
+              const shift = gap > reach ? Math.min(gap - reach, RECEIVE_SHIFT) : 0;
+              kx = ox - (gx / gap) * shift;
+              ky = oy - (gy / gap) * shift;
+            }
           }
         }
         const d = len(kx - bx, ky - by);
-        // Top varış anına yetişir; ama normal hızın MAX_STRETCH katını geçmez (gerekirse geç varır).
-        const t1 = Math.max(
-          t0 + d / (MAX_STRETCH * k.speed),
-          Math.min(Math.max(t0 + d / k.speed, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
-        );
+        const t1 = arrival(d);
+        const avg = t1 > t0 ? d / (t1 - t0) : 0;
+        const shot = kspeed >= BALL_SPEED.shot;
+        const ease = cappedEase(easeFor(kspeed), avg, shot ? MAX_LAUNCH_SHOT : MAX_LAUNCH);
         // Duran toptan yapılan ortada top havadayken diziliş korunur (ceza sahası dolu kalır).
         if (phase === "corner" || phase === "freeKick") {
           holdPhase = phase;
@@ -323,6 +414,7 @@ export function simulateMovement(
           t1,
           receiver: target,
           receiverSide: k.side,
+          ease,
         };
         holder = -1;
         controlledBy = -1;
@@ -331,6 +423,8 @@ export function simulateMovement(
         controlledBy = -1;
       } else if (target !== holder) {
         // Vuruşsuz el değiştirme (top kapma): top yeni sahibine başıboş gider.
+        rvx = 0;
+        rvy = 0;
         const d = len(px[target]! - bx, py[target]! - by);
         flight = {
           sx: bx,
@@ -341,6 +435,7 @@ export function simulateMovement(
           t1: now + Math.max(0.3, d / LOOSE_SPEED),
           receiver: target,
           receiverSide: k.side,
+          ease: EASE_LOOSE,
         };
         holder = -1;
         controlledBy = -1;
@@ -547,8 +642,28 @@ export function simulateMovement(
         if (!fetching && (idx === holder || (holder < 0 && flight && idx === flight.receiver))) {
           // Topu taşıyan sıradaki noktaya, pası alacak oyuncu topun gideceği yere.
           // Top henüz ayağında değilse önce topa gider.
-          const ct = idx === holder && controlledBy === holder ? carryTarget() : null;
-          const [ax, ay] = ct ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
+          const controls = idx === holder && controlledBy === holder;
+          const ct = controls ? carryTarget() : null;
+          let stay: [number, number] | null = null;
+          if (controls && !ct) {
+            // Topu taşımıyor: ilk dokunuşun yerinde pası bekler.
+            if (holdFor !== idx) {
+              holdFor = idx;
+              holdX = px[idx]!;
+              holdY = py[idx]!;
+            }
+            stay = [holdX, holdY];
+          } else if (ct) {
+            holdFor = -1;
+          }
+          let lead: [number, number] | null = null;
+          if (!controls && idx === holder && (rvx !== 0 || rvy !== 0)) {
+            // Yuvarlanan topun önüne koşar (top yavaşladığı için varış süresinin bir kısmı kadar).
+            const tau = clamp(len(px[idx]! - bx, py[idx]! - by) / speed[idx]!, 0, 1.5) * LEAD;
+            lead = [bx + rvx * tau, by + rvy * tau];
+          }
+          const [ax, ay] =
+            ct ?? stay ?? lead ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
           tx[idx] = clamp(ax, 0.5, L - 0.5);
           ty[idx] = clamp(ay, 0.3, W - 0.3);
           continue;
@@ -690,16 +805,13 @@ export function simulateMovement(
     if (flight) {
       const f =
         flight.t1 > flight.t0 ? clamp((now - flight.t0) / (flight.t1 - flight.t0), 0, 1) : 1;
-      bx = flight.sx + (flight.ex - flight.sx) * f;
-      by = flight.sy + (flight.ey - flight.sy) * f;
       if (f >= 1) {
-        if (flight.receiver >= 0) {
-          holder = flight.receiver;
-          controlledBy = -1;
-          possSide = flight.receiverSide;
-        }
-        flight = null;
+        land(flight);
+        return;
       }
+      const s = f + flight.ease * f * (1 - f);
+      bx = flight.sx + (flight.ex - flight.sx) * s;
+      by = flight.sy + (flight.ey - flight.sy) * s;
       return;
     }
     if (fetching && roll > 0) {
@@ -711,19 +823,32 @@ export function simulateMovement(
       return;
     }
     if (holder < 0) return;
-    // Top ayakta: oyuncu topa ulaşınca top ayağındadır ve onunla, hücum yönünde biraz önde gider;
-    // ulaşana dek top yeni sahibine doğru yuvarlanır (oyuncu da topa koşar).
+    // Top ayakta: oyuncu topa ulaşınca top ayağındadır ve onunla, hücum yönünde biraz önde gider.
+    // Ulaşana dek top uçuştaki yönünde yuvarlanıp yavaşlar (geri dönmez); oyuncu topa koşar.
     if (controlledBy !== holder) {
       const d = len(px[holder]! - bx, py[holder]! - by);
-      if (d > CONTROL) {
-        if (roll > 0 && phase === "open") {
-          const k = Math.min(1, (ROLL_SPEED * roll) / d);
-          bx += (px[holder]! - bx) * k;
-          by += (py[holder]! - by) * k;
+      const v = len(rvx, rvy);
+      // Topun önündeki oyuncu hızlı gelen topa bir adım çıkar; arkasında kalan topa yetişmeli.
+      const ahead = (px[holder]! - bx) * rvx + (py[holder]! - by) * rvy > 0;
+      if (d > CONTROL + (ahead ? CATCH_PER_SPEED * v : 0)) {
+        if (roll > 0 && phase === "open" && v > 0) {
+          const nv = Math.max(0, v - FRICTION * roll);
+          // Bu adımda alınan yol: ortalama hız × süre (durursa yalnızca durana kadar).
+          const run = nv > 0 ? ((v + nv) / 2) * roll : (v * v) / (2 * FRICTION);
+          bx = clamp(bx + (rvx / v) * run, 0, L);
+          by = clamp(by + (rvy / v) * run, 0, W);
+          rvx = (rvx / v) * nv;
+          rvy = (rvy / v) * nv;
         }
         return;
       }
       controlledBy = holder;
+      // İlk dokunuş: top geldiği yönde biraz öne alınır, oyuncu orada durur.
+      holdFor = holder;
+      holdX = clamp(px[holder]! + (v > 0 ? (rvx / v) * FIRST_TOUCH : 0), 0.5, L - 0.5);
+      holdY = clamp(py[holder]! + (v > 0 ? (rvy / v) * FIRST_TOUCH : 0), 0.3, W - 0.3);
+      rvx = 0;
+      rvy = 0;
     }
     const dir = holder < 11 ? 1 : -1;
     bx = clamp(px[holder]! + 0.6 * dir, 0, L);
