@@ -21,6 +21,7 @@ import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
+import { inInterim, toAuction } from "./interim";
 
 type CoachRow = typeof coaches.$inferSelect;
 type AuctionRow = typeof auctions.$inferSelect;
@@ -282,16 +283,7 @@ export async function coachAuctionState(
   });
 
   return {
-    auction: auction
-      ? {
-          id: auction.id,
-          season: auction.season,
-          kind: auction.kind,
-          startsAt: auction.startsAt.toISOString(),
-          endsAt: auction.endsAt.toISOString(),
-          status: auction.status === "cancelled" ? "closed" : auction.status,
-        }
-      : null,
+    auction: auction ? toAuction(auction, await inInterim(db)) : null,
     lots,
     finance: clubId ? await auctionFinance(db, clubId) : null,
     replaceCost: clubId ? ((await clubCoach(db, clubId)).contract?.fireCost ?? null) : null,

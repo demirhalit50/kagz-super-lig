@@ -34,6 +34,7 @@ import {
 } from "./auction-waves";
 import { closeCoachPool, hasOpenCoachLots, openCoachPool, settleCoachLots } from "./coaches";
 import { addTransaction, auctionFinance } from "./finance";
+import { inInterim, toAuction } from "./interim";
 import { closeScoutPool, hasOpenScoutLots, openScoutPool, settleScoutLots } from "./scouts";
 import { dropFromTactic } from "./squad-tactic";
 import { youthIntake } from "./youth";
@@ -430,16 +431,7 @@ export async function auctionState(
   const finance = clubId ? await auctionFinance(db, clubId) : null;
 
   return {
-    auction: auction
-      ? {
-          id: auction.id,
-          season: auction.season,
-          kind: auction.kind,
-          startsAt: auction.startsAt.toISOString(),
-          endsAt: auction.endsAt.toISOString(),
-          status: auction.status === "cancelled" ? "closed" : auction.status,
-        }
-      : null,
+    auction: auction ? toAuction(auction, await inInterim(db)) : null,
     lots,
     finance,
     serverTime: now.toISOString(),
@@ -753,6 +745,8 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .where(eq(auctionLots.auctionId, auction.id))
         .orderBy(asc(auctionLots.id));
       if (lots.some((l) => l.status === "open")) return null;
+      // Ara dönemin dönemi planlanan bitişinde kapanmaz: 1. sezon başlatılınca kapanır.
+      if (await inInterim(tx)) return null;
       if (await hasOpenCoachLots(tx, auction.id)) return null;
       if (await hasOpenScoutLots(tx, auction.id)) return null;
       const prices = new Map(

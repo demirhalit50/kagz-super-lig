@@ -48,6 +48,7 @@ import { AUCTION_LOCK } from "./auction";
 import { DEVELOPMENT_LOCK } from "./development";
 import { setFavorite } from "./favorites";
 import { ensureOpeningBudgets } from "./finance";
+import { beginInterim } from "./interim";
 import { SEASON_END_LOCK } from "./season-end";
 import { SEASON_LOCK } from "./service";
 
@@ -71,6 +72,9 @@ type Actor = Pick<User, "id" | "email"> | null;
  *   `betting.startBalance`'a döner.
  * - **Yeni kadro:** her menajerin kulübüne kulüp kurmadaki üreticiyle yeni A takım; hepsi ligin ilk
  *   varsayılan gücünde (`bot.strength.average`). PAF kadrosu ilk sezon başlarken kurulur.
+ *
+ * - **Ara dönem:** 1. sezon başlatılana kadar kimlik serbest, 1. sezonun yaz transfer dönemi açık
+ *   (`league/interim.ts`).
  *
  * Sonra admin 1. sezonu `startSeason` ile başlatır (fikstür boş, sezon numarası 1'den başlar).
  * Canlı maç varsa 409 `match_live`. İşlem kaydı `league.reset`.
@@ -197,6 +201,9 @@ export async function resetLeague(
 
     const startBalance = await getSetting(tx, "betting.startBalance");
     for (const { userId } of walletOwners) await ensureStart(tx, userId, startBalance, now);
+
+    // Ara dönem: kimlik serbest, 1. sezonun yaz transfer dönemi şimdi açılır (`league/interim.ts`).
+    await beginInterim(tx, now);
 
     const result = { clubs: keptIds.length, deletedBots: botIds.length };
     await writeAudit(tx, {
