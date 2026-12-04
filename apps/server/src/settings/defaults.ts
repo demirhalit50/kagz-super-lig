@@ -1039,10 +1039,25 @@ export const SETTINGS = {
       "Basit PAF maçı: eşit takımda takım başına beklenen gol, güç farkının etkisi (MY puanı başına), ev sahibi avantajı, eksik oyuncu cezası (MY), oyuncu değişikliği sayısı",
   },
   // --- Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararı, 2026-12-02) ---
-  "scout.poolExtra": {
-    schema: z.number().int().min(0).max(20),
-    default: 4,
-    description: "Yaz dönemi avcı havuzu: kullanıcısı olan kulüp sayısı + bu kadar avcı",
+  // TODO(design): ilk 11 gücünden aday yeteneğine geçiş GAME_DESIGN'da yok (antrenörle aynı yol;
+  // "kayma yeteneğe eklenir"); öneri, simülasyonla ayarlanır.
+  "scout.shortlist": {
+    schema: z.object({
+      baseAbility: z.number().min(1).max(20),
+      strengthPerLevel: z.number().min(0.5).max(20),
+      maxLevel: z.number().min(0).max(10),
+      jitter: z.number().int().min(0).max(6),
+      freeAgentTolerance: z.number().min(0).max(20),
+    }),
+    default: {
+      baseAbility: 10,
+      strengthPerLevel: 3,
+      maxLevel: 3,
+      jitter: 3,
+      freeAgentTolerance: 1,
+    },
+    description:
+      "Haftalık avcı aday listesi: aday yeteneği baseAbility + kulübün ilk 11 gücü lig ortalamasından her strengthPerLevel MY farkta 1 (en fazla ±maxLevel) + scout ağı kayması + ±jitter şans payı. Serbest avcı, yeteneği hedefe freeAgentTolerance kadar yakınsa yeni aday yerine listeye çıkar",
   },
   "scout.generator": {
     schema: z.object({
@@ -1050,7 +1065,7 @@ export const SETTINGS = {
       ageMax: z.number().int().min(25).max(80),
     }),
     default: { ageMin: 30, ageMax: 66 },
-    description: "Üretilen avcının yaş aralığı (yeteneği 1–20, çoğu ortada)",
+    description: "Üretilen avcının yaş aralığı (yeteneği aday listesinde kulübe göre belirlenir)",
   },
   // TODO(design): avcının maaş ve taban fiyat ölçeği GAME_DESIGN'da yok ("maaşı yeteneğine göre
   // değişir"). Etkisi antrenörden dar olduğu için daha ucuz: yetenek 10 → 100 bin €, 20 → 310 bin €.
@@ -1066,12 +1081,7 @@ export const SETTINGS = {
   "scout.basePriceMultiple": {
     schema: z.number().min(0).max(20),
     default: 2.5,
-    description: "Avcının havuzdaki taban fiyatı: sezonluk maaşının bu katı",
-  },
-  "scout.contractSeasons": {
-    schema: z.object({ min: z.number().int().min(1).max(3), max: z.number().int().min(1).max(3) }),
-    default: { min: 1, max: 3 },
-    description: "Avcı sözleşmesi: havuza çıkarken bu aralıkta rastgele sezon sayısı",
+    description: "Avcının imza ücreti (doğrudan anlaşma): sezonluk maaşının bu katı",
   },
   "scout.fireCompensationRate": {
     schema: z.number().min(0).max(1),

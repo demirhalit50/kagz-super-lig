@@ -38,7 +38,6 @@ import {
 } from "./auction-waves";
 import { addTransaction, auctionFinance } from "./finance";
 import { inInterim, viewAuction } from "./interim";
-import { closeScoutPool, hasOpenScoutLots, openScoutPool, settleScoutLots } from "./scouts";
 import { dropFromTactic } from "./squad-tactic";
 import { youthIntake } from "./youth";
 
@@ -305,8 +304,6 @@ export async function openAuction(
     .where(eq(auctionLots.auctionId, auction.id));
   const lots = count?.n ?? 0;
   const listed = lots - generated.length - free.length;
-  // Genç yetenek avcıları ilk dalgayla çıkar.
-  const scoutPool = await openScoutPool(tx, auction, waveEndsAt(startsAt, rules));
 
   await tx.update(auctions).set({ status: "open", endsAt }).where(eq(auctions.id, auction.id));
   await writeAudit(tx, {
@@ -321,7 +318,6 @@ export async function openAuction(
       waves,
       ...(free.length ? { freeAgents: free.length } : {}),
       ...(listed > 0 ? { listed } : {}),
-      ...(scoutPool > 0 ? { scouts: scoutPool } : {}),
       endsAt: endsAt.toISOString(),
     },
   });
@@ -656,7 +652,6 @@ export async function freeShirtNumber(tx: Db, clubId: string): Promise<number | 
  *   kulübünde kalır.
  */
 export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]> {
-  await settleScoutLots(db, now);
   const due = await db
     .select({ id: auctionLots.id })
     .from(auctionLots)
@@ -758,7 +753,6 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
       // Ara dönemin dönemi planlanan bitişinde kapanmaz: 1. sezon başlatılınca kapanır. Admin erken
       // kapattıysa açık dalgaları bitince kapanır.
       if (!auction.closedEarlyAt && (await inInterim(tx))) return null;
-      if (await hasOpenScoutLots(tx, auction.id)) return null;
       const prices = new Map(
         (
           await tx
@@ -798,8 +792,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           .delete(players)
           .where(and(inArray(players.id, idsOf("league")), isNull(players.clubId)));
       }
-      const scoutHires = await closeScoutPool(tx, auction.id);
-      // Yaz dönemi kapanınca altyapıdan yeni gençler gelir: bu dönemde tutulan avcı da sayılır.
+      // Yaz dönemi kapanınca altyapıdan yeni gençler gelir: kulübün o anki avcısı sayılır.
       const intake = auction.kind === "summer" ? await youthIntake(tx, auction.season) : null;
       const summary = {
         season: auction.season,
@@ -815,7 +808,6 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           ...summary,
           total: sales.reduce((s, x) => s + x.amount, 0),
           sales,
-          ...(scoutHires.length ? { scouts: scoutHires } : {}),
           ...(intake?.players ? { youthIntake: intake } : {}),
         },
       });

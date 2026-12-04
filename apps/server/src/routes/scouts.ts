@@ -3,13 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { forbidden } from "../http/errors";
 import { registerRoute } from "../http/route";
-import {
-  clubScout,
-  scoutAuctionState,
-  fireScout,
-  listScouts,
-  placeScoutBid,
-} from "../league/scouts";
+import { scoutShortlist, signScout } from "../league/scout-shortlist";
+import { clubScout, fireScout, listScouts } from "../league/scouts";
 
 /** Genç yetenek avcısı uçları (GAME_DESIGN › PAF takım ve altyapı). */
 export function scoutRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -35,15 +30,20 @@ export function scoutRoutes(app: FastifyInstance, deps: AppDeps) {
     return fireScout(db, { clubId: params.clubId, actor: user!, now: clock() });
   });
 
-  /** Avcı havuzu: yaz dönemiyle açılır; para durumu oyuncu açık artırmasıyla ortaktır. */
-  registerRoute(app, contract.getScoutAuction, async ({ user }) =>
-    scoutAuctionState(db, user?.clubId ?? null, clock()),
-  );
+  /** Kulübün haftalık avcı aday listesi (doğrudan anlaşma; yalnızca sahibine). */
+  registerRoute(app, contract.getScoutShortlist, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return scoutShortlist(db, params.clubId, clock());
+  });
 
-  /** Avcıya teklif (yalnızca kulübü olan kullanıcı). Hatalar 409 `BID_ERROR_CODES`. */
-  registerRoute(app, contract.placeScoutBid, async ({ params, body, user }) => {
-    const clubId = user?.clubId;
-    if (!clubId) throw forbidden("Teklif vermek için bir kulübün olmalı");
-    return placeScoutBid(db, { clubId, lotId: params.lotId, amount: body.amount, now: clock() });
+  /** Listeden bir avcıyla anlaş. Hatalar 404 `candidate_not_found`, 409 `SIGN_SCOUT_ERROR_CODES`. */
+  registerRoute(app, contract.signScout, async ({ params, body, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return signScout(db, {
+      clubId: params.clubId,
+      candidateId: params.candidateId,
+      contractSeasons: body.contractSeasons,
+      now: clock(),
+    });
   });
 }

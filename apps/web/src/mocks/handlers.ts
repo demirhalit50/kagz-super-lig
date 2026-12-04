@@ -72,15 +72,13 @@ import {
   placeBid,
   unlistPlayer,
   placeCoachBid,
-  placeScoutBid,
   resetAuction,
   adminCloseWindow,
   adminOpenWindow,
-  scoutAuctionState,
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
-import { clubScout, fireScout, scoutsPublic } from "./scout";
+import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
@@ -1366,19 +1364,34 @@ export const handlers = [
       ? clubScout(params.clubId!, intakeCountOf(params.clubId!))
       : error(409, r.code, r.message);
   }),
-  handle(contract.getScoutAuction, () => {
-    const user = session.user();
-    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
-    return scoutAuctionState(user.clubId);
+  handle(contract.getScoutShortlist, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Aday listesini yalnızca kulübün sahibi görür");
+    }
+    const clubId = params.clubId!;
+    return scoutShortlist(
+      clubId,
+      financeOf(clubId).available,
+      intakeCountOf(clubId),
+      scoutNetworkOf(clubId),
+    );
   }),
-  handle(contract.placeScoutBid, ({ params, body }) => {
-    const clubId = session.user()?.clubId;
-    if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
-    const parsed = contract.placeScoutBid.body.safeParse(body);
-    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
-    const r = placeScoutBid(clubId, params.lotId!, parsed.data.amount);
-    if (!r.ok) return error(r.status, r.code, r.message, r.details);
-    return { lot: r.lot, finance: r.finance };
+  handle(contract.signScout, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübün için imza atabilirsin");
+    }
+    const parsed = contract.signScout.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Sözleşme süresi 1–3 sezon olmalı");
+    const clubId = params.clubId!;
+    const r = signScout(
+      clubId,
+      params.candidateId!,
+      parsed.data.contractSeasons,
+      financeOf(clubId).available,
+      intakeCountOf(clubId),
+      scoutNetworkOf(clubId),
+    );
+    return r.ok ? r.club : error(r.status, r.code, r.message);
   }),
   // Antrenman odağı: taktik gibi yalnızca kulübün sahibine açık.
   handle(contract.getTraining, ({ params }) => {

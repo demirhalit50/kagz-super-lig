@@ -218,7 +218,11 @@ interface ShortlistState {
   signed: boolean;
 }
 const shortlists = new Map<string, ShortlistState>();
-const weekOf = (now: number) => Math.floor((now - WEEK_OFFSET) / WEEK);
+/** Aday listesi haftası (antrenör ve avcı listeleri aynı takvimle yenilenir). */
+export const weekOf = (now: number) => Math.floor((now - WEEK_OFFSET) / WEEK);
+/** Bu haftanın listesinin yenileneceği an. */
+export const shortlistRefreshesAt = (now: number) =>
+  new Date(WEEK_OFFSET + (weekOf(now) + 1) * WEEK).toISOString();
 /** Scout ağının o seviyedeki etkisi (facilities.ts › `scoutNetworkOf`; döngüsel içe aktarma olmasın diye çağıran verir). */
 export interface ScoutNetworkEffect {
   candidates: number;
@@ -279,7 +283,7 @@ export function coachShortlist(
   return {
     clubId,
     candidates: s.candidates,
-    refreshesAt: new Date(WEEK_OFFSET + (weekOf(now) + 1) * WEEK).toISOString(),
+    refreshesAt: shortlistRefreshesAt(now),
     signedThisWeek: s.signed,
     replaceCost: replaceCost(clubId),
     available,

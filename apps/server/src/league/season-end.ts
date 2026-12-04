@@ -20,7 +20,7 @@ import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts, retireFreeCoaches } from "./coaches";
 import { expireContracts } from "./contracts";
-import { ageScouts, expireScoutContracts } from "./scouts";
+import { ageScouts, expireScoutContracts, retireFreeScouts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runDueDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
@@ -88,6 +88,8 @@ export interface SeasonEndSummary {
   youthAgedOut: AgeOutSummary;
   /** Sözleşmesi bitip serbest kalan ve emekli olan genç yetenek avcıları. */
   scoutContractsExpired: string[];
+  /** Bütün bir sezon kimsenin imzalamadığı için ligden ayrılan serbest avcılar. */
+  freeScoutsLeft: string[];
   scoutsRetired: string[];
 }
 
@@ -167,6 +169,7 @@ export async function seasonEndInTx(
     coaches: coachGrowth,
     youthAgedOut: { promoted: [], pooled: [], released: [] },
     scoutContractsExpired: [],
+    freeScoutsLeft: [],
     scoutsRetired,
   };
   const label = (p: (typeof all)[number]) =>
@@ -259,6 +262,7 @@ export async function seasonEndInTx(
   summary.coachContractsExpired = await expireCoachContracts(tx, season);
   summary.freeCoachesLeft = await retireFreeCoaches(tx, season);
   summary.scoutContractsExpired = await expireScoutContracts(tx, season);
+  summary.freeScoutsLeft = await retireFreeScouts(tx, season);
 
   // --- 6. Sponsor primleri: hedef tuttuysa (iptal edilen sezonda yok) ---
   const sponsorBonuses = await settleSponsors(tx, season, now);
@@ -288,6 +292,7 @@ export async function seasonEndInTx(
       ...(summary.scoutContractsExpired.length
         ? { scoutContractsExpired: summary.scoutContractsExpired }
         : {}),
+      ...(summary.freeScoutsLeft.length ? { freeScoutsLeft: summary.freeScoutsLeft } : {}),
       ...(scoutsRetired.length ? { scoutsRetired } : {}),
       ...(sponsorBonuses ? { sponsorBonuses } : {}),
     },

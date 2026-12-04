@@ -386,6 +386,13 @@
       "when": 1796420610679,
       "tag": "0054_email",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796422209366,
+      "tag": "0055_scout_shortlist",
+      "breakpoints": true
     }
   ]
 }
