@@ -364,6 +364,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 
 ---
 
+- [x] [F] Kulüp maskotu ve sloganı (Halit kararı, 2026-12-04; GAME_DESIGN › Kulüp maskotu ve sloganı): slogan (istendiği an değişir), maskot (şablon hayvan ya da yüklenen PNG, adıyla; sezonda bir kez), admin kaldırma; kulüp sayfası, maç öncesi, 2D tribün ve müzede görünür
+  - [x] [F] Sözleşme (`mascot.ts`, `Club.mascot` / `Club.slogan` isteğe bağlı), web ve mock
+  - [x] [F] (sunucu) Uçlar, görsel saklama, admin kaldırma, işlem kaydı
+
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.

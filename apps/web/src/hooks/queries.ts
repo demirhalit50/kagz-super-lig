@@ -947,6 +947,50 @@ export function useAdminRemoveCrest() {
   });
 }
 
+// --- Kulüp maskotu ve sloganı (GAME_DESIGN › Kulüp maskotu ve sloganı) ---
+
+export const useMascotStatus = (enabled: boolean) =>
+  useQuery({ queryKey: ["mascot"], queryFn: () => api.getMascotStatus(), enabled });
+
+function invalidateIdentity(qc: ReturnType<typeof useQueryClient>) {
+  for (const queryKey of [["mascot"], ["clubs"], ["club"]]) void qc.invalidateQueries({ queryKey });
+}
+
+export function useSetMascot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.setClubMascot>[0]["body"]) =>
+      api.setClubMascot({ body }),
+    onSuccess: () => invalidateIdentity(qc),
+  });
+}
+
+export function useSetSlogan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slogan: string) => api.setClubSlogan({ body: { slogan } }),
+    onSuccess: () => invalidateIdentity(qc),
+  });
+}
+
+export function useAdminRemoveMascot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clubId, reason }: { clubId: string; reason: string }) =>
+      api.adminRemoveMascot({ params: { clubId }, body: { reason } }),
+    onSuccess: () => invalidateIdentity(qc),
+  });
+}
+
+export function useAdminRemoveSlogan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clubId, reason }: { clubId: string; reason: string }) =>
+      api.adminRemoveSlogan({ params: { clubId }, body: { reason } }),
+    onSuccess: () => invalidateIdentity(qc),
+  });
+}
+
 // --- Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği) ---
 
 /** Menajerin canlı taktik durumu; devreye girme ve haklar saatle değiştiği için sık yenilenir. */

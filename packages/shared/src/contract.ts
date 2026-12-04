@@ -27,6 +27,12 @@ import {
 } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
+import {
+  ClubSloganSchema,
+  MascotStatusSchema,
+  SetClubMascotBodySchema,
+  SetClubSloganBodySchema,
+} from "./mascot";
 import { MatchCommentarySchema } from "./ai-commentary";
 import { ClubDetailSchema, ClubSchema, CreateClubBodySchema, CreatedClubSchema } from "./club";
 import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentator";
@@ -282,6 +288,36 @@ export const contract = {
     path: "/clubs/mine/crest",
     body: SetClubCrestBodySchema,
     response: CrestStatusSchema,
+    access: "user",
+  }),
+  /** Kendi kulübünün maskot durumu (GAME_DESIGN › Kulüp maskotu ve sloganı). Kulübü yoksa 409 `no_club`. */
+  getMascotStatus: endpoint({
+    method: "GET",
+    path: "/clubs/mine/mascot",
+    response: MascotStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Maskotu şablondan seç ya da PNG yükle (adıyla). Kulübü yoksa 409 `no_club`; bu sezon zaten
+   * değiştirdiyse 409 `mascot_change_limit`; PNG değil, 512×512 değil ya da 300 KB üstüyse 400
+   * `bad_mascot_image`. İşlem kaydı `club.mascot` (`after`: `kind`, şablonda `animal`, `name`).
+   */
+  setClubMascot: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/mascot",
+    body: SetClubMascotBodySchema,
+    response: MascotStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Kulübün sloganını yazar; boş metin sloganı kaldırır. Sınır yok, istendiği an değişir. Kulübü
+   * yoksa 409 `no_club`. İşlem kaydı `club.slogan` (`before` / `after`: slogan).
+   */
+  setClubSlogan: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/slogan",
+    body: SetClubSloganBodySchema,
+    response: ClubSloganSchema,
     access: "user",
   }),
   listClubs: endpoint({
@@ -817,6 +853,30 @@ export const contract = {
   adminRemoveCrest: endpoint({
     method: "POST",
     path: "/admin/clubs/:clubId/crest/remove",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRemoveCrestBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: yüklenen maskot görselini kaldırır (kulübün maskotu kalmaz, menajer o sezon yeniden
+   * seçebilir). Yüklenmiş görsel yoksa 404 `not_found`. İşlem kaydı `club.mascot.remove`.
+   */
+  adminRemoveMascot: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/mascot/remove",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRemoveCrestBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: kulübün sloganını kaldırır. Slogan yoksa 404 `not_found`. İşlem kaydı
+   * `club.slogan.remove` (`before.slogan`, `after.reason`).
+   */
+  adminRemoveSlogan: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/slogan/remove",
     params: z.object({ clubId: IdSchema }).strict(),
     body: AdminRemoveCrestBodySchema,
     response: OkSchema,

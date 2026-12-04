@@ -9,6 +9,7 @@ import { AuditLogPage } from "@/pages/AuditLogPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
 import { CrestPage } from "./pages/CrestPage";
+import { MascotPage } from "./pages/MascotPage";
 import { FeatureGate, PageTitle } from "@/pages/common";
 import { FixturesPage } from "@/pages/FixturesPage";
 import { HomePage } from "@/pages/HomePage";
@@ -53,6 +54,14 @@ export function App() {
           element={
             <FeatureGate feature="crest">
               <CrestPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="club/mascot"
+          element={
+            <FeatureGate feature="mascot">
+              <MascotPage />
             </FeatureGate>
           }
         />

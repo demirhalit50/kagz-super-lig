@@ -309,6 +309,13 @@
       "when": 1796326863587,
       "tag": "0043_spotty_living_lightning",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796375406617,
+      "tag": "0044_normal_naoko",
+      "breakpoints": true
     }
   ]
 }

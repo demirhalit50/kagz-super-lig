@@ -79,6 +79,18 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCrestStatus", "setClubCrest", "adminRemoveCrest"],
   },
+  /** Kulüp maskotu ve sloganı (Halit kararı, 2026-12-04). */
+  mascot: {
+    label: "Kulüp maskotu ve sloganı",
+    ready: true,
+    endpoints: [
+      "getMascotStatus",
+      "setClubMascot",
+      "setClubSlogan",
+      "adminRemoveMascot",
+      "adminRemoveSlogan",
+    ],
+  },
   betting: {
     label: "İddia",
     ready: true,

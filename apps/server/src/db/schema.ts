@@ -1,4 +1,5 @@
 import type { BigMomentKind } from "@kagz/engine";
+import type { StoredMascot } from "../domain/mascot";
 import type {
   AiProvider,
   AttributeKey,
@@ -207,6 +208,16 @@ export const clubs = pgTable(
     crestChangedSeason: integer("crest_changed_season"),
     /** Sıradaki seçim hakkı harcamaz: ilk seçim ve admin kaldırdıktan sonraki seçim. */
     crestFreeNext: boolean("crest_free_next").notNull().default(true),
+    /** Kulüp sloganı (GAME_DESIGN › Kulüp maskotu ve sloganı); null ise yok. */
+    slogan: text("slogan"),
+    /**
+     * Kulüp maskotu: şablon ya da yüklenen görsel (baytları `club_mascot_images`'te). Sürüm, sayaç ve
+     * hak alanları armadakilerle aynı işi görür.
+     */
+    mascot: jsonb("mascot").$type<StoredMascot>(),
+    mascotVersion: integer("mascot_version").notNull().default(0),
+    mascotChangedSeason: integer("mascot_changed_season"),
+    mascotFreeNext: boolean("mascot_free_next").notNull().default(true),
     /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
     budget: bigint("budget", { mode: "number" }).notNull().default(0),
     /**
@@ -245,6 +256,15 @@ export const clubs = pgTable(
 
 /** Yüklenen arma görseli (512×512 PNG, en fazla 300 KB). */
 export const clubCrestImages = pgTable("club_crest_images", {
+  clubId: uuid("club_id")
+    .primaryKey()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  png: bytea("png").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Yüklenen maskot görseli (512×512 PNG, en fazla 300 KB). */
+export const clubMascotImages = pgTable("club_mascot_images", {
   clubId: uuid("club_id")
     .primaryKey()
     .references(() => clubs.id, { onDelete: "cascade" }),

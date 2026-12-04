@@ -2,6 +2,8 @@ import { memo, createContext, useContext } from "react";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
+  type Club,
+  type Mascot,
   type MatchLineups,
   type PositionFrame,
   type Side,
@@ -15,6 +17,15 @@ import { cn } from "@/lib/utils";
  */
 /** Takımların forma rengini değiştirir (ör. pembe forma trolü). Varsayılan: tema renkleri. */
 export const KitColorsContext = createContext<Partial<Record<Side, string>>>({});
+
+/**
+ * Ev sahibinin maskotu (GAME_DESIGN › Kulüp maskotu ve sloganı): 2D sahada ev sahibi tribünü
+ * tarafında (sol alt köşe) küçük durur. Maskotu yoksa null.
+ */
+export const StandMascotContext = createContext<{
+  mascot: Mascot;
+  club: Pick<Club, "primaryColor" | "secondaryColor">;
+} | null>(null);
 
 export const Pitch = memo(function Pitch({
   frame,

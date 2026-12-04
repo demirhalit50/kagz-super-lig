@@ -15,6 +15,7 @@ import { clubs, fixtures, matchInputs, matches, players, tactics, users } from "
 import { CLUBS_LOCK, clubNameTaken } from "../domain/clubs";
 import { entryCondition, recoveryRules } from "../domain/condition";
 import { toCrest, type StoredCrest } from "../domain/crest";
+import { toMascot, type StoredMascot } from "../domain/mascot";
 import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal, rowToPublic } from "../domain/players";
@@ -41,12 +42,17 @@ export const clubColumns = {
   stadiumName: clubs.stadiumName,
   kitPattern: clubs.kitPattern,
   crest: clubs.crest,
+  mascot: clubs.mascot,
+  slogan: clubs.slogan,
 };
 
-type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest"> & {
+type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest" | "mascot" | "slogan"> & {
   kitPattern: Club["kitPattern"] | null;
   /** Saklanan arma; yeni kurulan kulüpte yoktur. */
   crest?: StoredCrest | null;
+  /** Saklanan maskot ve slogan; yeni kurulan kulüpte yoktur. */
+  mascot?: StoredMascot | null;
+  slogan?: string | null;
 };
 
 /**
@@ -54,12 +60,15 @@ type ClubRow = Omit<Club, "kitPattern" | "joinsSeason" | "crest"> & {
  * yoksa alan hiç gönderilmez.
  */
 export function toClub(row: ClubRow, joinsSeason?: number, division?: Division): Club {
-  const { kitPattern, crest: stored, ...club } = row;
+  const { kitPattern, crest: stored, mascot: storedMascot, slogan, ...club } = row;
   const crest = toCrest(club.id, stored ?? null);
+  const mascot = toMascot(club.id, storedMascot ?? null);
   return {
     ...club,
     ...(kitPattern ? { kitPattern } : {}),
     ...(crest ? { crest } : {}),
+    ...(mascot ? { mascot } : {}),
+    ...(slogan ? { slogan } : {}),
     ...(joinsSeason === undefined ? {} : { joinsSeason }),
     // İki lig oynanan sezonda kulübün ligi (tek ligde alan yok).
     ...(division ? { division } : {}),
