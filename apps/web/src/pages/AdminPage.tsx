@@ -3,6 +3,7 @@ import { AnnouncementCard } from "@/features/admin/AnnouncementCard";
 import { BotClubsAdmin } from "@/features/admin/BotClubsAdmin";
 import { ClubTrashCard } from "@/features/admin/ClubTrash";
 import { CommentatorAdmin } from "@/features/admin/CommentatorAdmin";
+import { MatchdaySpeedAdmin } from "@/features/admin/MatchdaySpeedAdmin";
 import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { GroupInviteCard } from "@/features/admin/GroupInviteCard";
 import { InviteCard } from "@/features/admin/InviteCard";
@@ -94,7 +95,12 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           {isFeatureReady("clubTrash") && <ClubTrashCard />}
         </>
       )}
-      {tab === "matches" && <FixturesAdmin />}
+      {tab === "matches" && (
+        <>
+          <MatchdaySpeedAdmin />
+          <FixturesAdmin />
+        </>
+      )}
       {tab === "players" && <PlayersAdmin />}
       {tab === "settings" && <SettingsAdmin />}
       {tab === "commentator" && <CommentatorAdmin />}

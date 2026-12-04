@@ -68,12 +68,17 @@ export type SpeedControlView =
   | { kind: "ask" }
   | { kind: "waiting" }
   | { kind: "answer" }
-  | { kind: "fast" };
+  | { kind: "fast" }
+  | { kind: "locked"; speed: LiveState["speed"] };
 
 /** Hız kontrolünde ne gösterileceği (GAME_DESIGN > Maç izleme kuralları). */
 export function speedControlView(state: LiveState): SpeedControlView {
+  // Admin o günün hızını 1x dışında seçtiyse herkes aynı şeyi görür; istek düğmeleri yok.
+  if (state.adminSpeed !== undefined && state.adminSpeed !== 1) {
+    return { kind: "locked", speed: state.adminSpeed };
+  }
   if (state.role === "spectator") return { kind: "spectator" };
-  if (state.speed === 2) return { kind: "fast" };
+  if (state.speed > 1) return { kind: "fast" };
   if (!state.speedRequest) return { kind: "ask" };
   return state.speedRequest.by === state.role ? { kind: "waiting" } : { kind: "answer" };
 }

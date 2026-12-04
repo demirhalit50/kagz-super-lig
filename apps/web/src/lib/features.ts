@@ -168,6 +168,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["adminCancelSeason", "adminRestartSeason"],
   },
+  /** Adminin maç günü hızı: 1x–60x, maç sırasında da değişir (sunucu #177). */
+  matchdaySpeed: {
+    label: "Maç günü hızı",
+    ready: true,
+    endpoints: ["adminGetMatchdaySpeeds", "adminSetMatchdaySpeed"],
+  },
 } as const satisfies Record<string, Feature>;
 
 export type FeatureKey = keyof typeof FEATURES;

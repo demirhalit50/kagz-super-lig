@@ -117,7 +117,7 @@ import { commentatorState, resetCommentator, updateCommentator } from "./comment
 import { clubFacilities, resetFacilities, upgradeFacility } from "./facilities";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import { financeDetail, financeSummary, resetExtraTransactions } from "./economy";
-import { liveHandlers, resetLiveRooms } from "./live";
+import { listMatchdaySpeeds, liveHandlers, resetLiveRooms, setMatchdaySpeed } from "./live";
 
 /**
  * MSW mock API. Yollar ve şemalar @kagz/shared sözleşmesinden gelir.
@@ -1626,6 +1626,37 @@ export const handlers = [
     }
     setMockDivisions(divs ?? null);
     return { season, fixtureCount: fixtures.length };
+  }),
+  handle(contract.adminGetMatchdaySpeeds, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return listMatchdaySpeeds();
+  }),
+  handle(contract.adminSetMatchdaySpeed, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const day = contract.adminSetMatchdaySpeed.params.shape.day.safeParse(params.day);
+    const parsed = contract.adminSetMatchdaySpeed.body.safeParse(body);
+    if (!day.success || !parsed.success)
+      return error(400, "invalid_speed", "Gün ya da hız geçersiz");
+    const res = setMatchdaySpeed(day.data, parsed.data.speed);
+    if ("error" in res) {
+      return res.error === "not_found"
+        ? error(404, "not_found", "Bu günde maç yok")
+        : error(409, "matchday_finished", "Günün bütün maçları bitti");
+    }
+    // Hız değişmezse kayıt yazılmaz (sunucuyla aynı).
+    if (res.before !== res.day.speed) {
+      writeAudit(
+        session.user(),
+        "matchday.speed",
+        day.data,
+        { speed: res.before },
+        {
+          speed: res.day.speed,
+          liveFixtures: res.live,
+        },
+      );
+    }
+    return res.day;
   }),
   handle(contract.adminPostponeFixture, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

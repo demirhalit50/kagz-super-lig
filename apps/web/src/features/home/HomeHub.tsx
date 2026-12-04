@@ -22,6 +22,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
+import { ClubEmblems } from "@/components/ClubEmblems";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDivisionChoice } from "@/features/league/Divisions";
@@ -62,7 +63,7 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
       <Card className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2">
         <div className="flex items-center gap-3">
-          <ClubBadge club={club} size="lg" />
+          <ClubEmblems club={club} />
           <div className="min-w-0 flex-1">
             <div className="truncate font-display text-lg font-bold">{club.name}</div>
             <div className="truncate text-sm text-muted">{club.stadiumName}</div>

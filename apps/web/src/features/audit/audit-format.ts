@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "fixture.cancel": "Maç iptal edildi",
   "match.replay": "Maç yeniden oynatıldı",
   "matchday.run": "Maç günü çalıştırıldı",
+  "matchday.speed": "Maç günü hızı değişti",
   "settings.update": "Ayar değiştirildi",
   "invite.create": "Davet bağlantısı üretildi",
   "club.assign": "Kulüp sahibine verildi",
