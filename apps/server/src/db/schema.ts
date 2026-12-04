@@ -86,7 +86,9 @@ export const fixtureStatus = pgEnum("fixture_status", [
   "cancelled",
 ]);
 export const squadType = pgEnum("squad_type", ["first", "paf"]);
-export const facilityType = pgEnum("facility_type", ["stadium", "academy"]);
+export const facilityType = pgEnum("facility_type", ["stadium", "academy", "scoutNetwork"]);
+/** Aday listesinin türü: antrenör ya da genç yetenek avcısı (avcısı sonraki iş). */
+export const staffKind = pgEnum("staff_kind", ["coach", "scout"]);
 export const auctionStatus = pgEnum("auction_status", ["scheduled", "open", "closed", "cancelled"]);
 
 // --- Kullanıcılar ve oturumlar ---
@@ -394,8 +396,9 @@ export const developmentRuns = pgTable(
 );
 
 /**
- * Antrenör (GAME_DESIGN › Antrenör): kulübün kiraladığı personel. `clubId` boşsa serbesttir ve
- * sıradaki yaz döneminin antrenör havuzuna çıkar.
+ * Antrenör (GAME_DESIGN › Antrenör): kulübün kiraladığı personel. `clubId` boşsa ya serbesttir
+ * (`freeSinceSeason` dolu: kovulan, yerine yenisi gelen, sözleşmesi biten; başka kulüplerin aday
+ * listesine çıkabilir) ya da henüz kimsenin imzalamadığı bir aday (`staff_candidates`).
  */
 export const coaches = pgTable(
   "coaches",
@@ -410,6 +413,10 @@ export const coaches = pgTable(
     /** Sezonluk maaş (€) ve sözleşmenin bittiği sezon (dahil); serbest antrenörde 0 ve null. */
     salary: bigint("salary", { mode: "number" }).notNull().default(0),
     contractUntilSeason: integer("contract_until_season"),
+    /** Serbest kaldığı sezon; kulübü varken ve hiç imzalanmamış adayda null. */
+    freeSinceSeason: integer("free_since_season"),
+    /** Serbest antrenörün ayrıldığı kulüp (o kulübün aday listesine çıkmaz). */
+    lastClubId: uuid("last_club_id").references(() => clubs.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -800,42 +807,46 @@ export const bids = pgTable(
   (t) => [index("bids_lot_idx").on(t.lotId, t.amount)],
 );
 
-/** Yaz döneminin antrenör havuzundaki bir antrenör (teklif kuralları oyuncu havuzuyla aynı). */
-export const coachLots = pgTable(
-  "coach_lots",
+/**
+ * Kulübe özel haftalık aday listesi (GAME_DESIGN › Antrenör › Doğrudan anlaşma ve antrenör scout'u).
+ * `generation` listenin üretildiği haftadır (`league/shortlist.ts`); hafta değişince liste yeniden
+ * üretilir. `signedAt` bu listeden imza atıldıysa dolu (haftada en fazla bir imza).
+ */
+export const staffShortlists = pgTable(
+  "staff_shortlists",
   {
-    id: id(),
-    auctionId: uuid("auction_id")
-      .notNull()
-      .references(() => auctions.id, { onDelete: "cascade" }),
-    coachId: uuid("coach_id")
-      .notNull()
-      .references(() => coaches.id, { onDelete: "cascade" }),
-    basePrice: bigint("base_price", { mode: "number" }).notNull(),
-    salary: bigint("salary", { mode: "number" }).notNull(),
-    contractSeasons: integer("contract_seasons").notNull(),
-    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
-    status: text("status").$type<Lot["status"]>().notNull().default("open"),
-    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
-    createdAt: createdAt(),
-  },
-  (t) => [uniqueIndex("coach_lots_auction_coach").on(t.auctionId, t.coachId)],
-);
-
-export const coachBids = pgTable(
-  "coach_bids",
-  {
-    id: id(),
-    lotId: uuid("lot_id")
-      .notNull()
-      .references(() => coachLots.id, { onDelete: "cascade" }),
     clubId: uuid("club_id")
       .notNull()
-      .references(() => clubs.id),
-    amount: bigint("amount", { mode: "number" }).notNull(),
-    createdAt: createdAt(),
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    kind: staffKind("kind").notNull(),
+    generation: text("generation").notNull(),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull(),
+    signedAt: timestamp("signed_at", { withTimezone: true }),
   },
-  (t) => [index("coach_bids_lot_idx").on(t.lotId, t.amount)],
+  (t) => [primaryKey({ columns: [t.clubId, t.kind] })],
+);
+
+/**
+ * Listedeki bir aday: sabit maaş ve imza ücreti. Antrenör adayı `coaches` tablosundadır (kulübü
+ * yok); bir antrenör aynı anda yalnızca bir listede olur.
+ */
+export const staffCandidates = pgTable(
+  "staff_candidates",
+  {
+    id: id(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    kind: staffKind("kind").notNull(),
+    slot: integer("slot").notNull(),
+    coachId: uuid("coach_id").references(() => coaches.id, { onDelete: "cascade" }),
+    salary: bigint("salary", { mode: "number" }).notNull(),
+    signingFee: bigint("signing_fee", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("staff_candidates_coach").on(t.coachId),
+    index("staff_candidates_club").on(t.clubId, t.kind),
+  ],
 );
 
 export const budgetTransactions = pgTable(

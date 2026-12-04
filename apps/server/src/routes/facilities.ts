@@ -5,7 +5,7 @@ import { forbidden } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubFacilities, upgradeFacility } from "../league/facilities";
 
-/** Tesis uçları (GAME_DESIGN › Stadyum ve ekonomi). */
+/** Tesis uçları (GAME_DESIGN › Stadyum ve ekonomi): stadyum, altyapı ve scout ağı. */
 export function facilityRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db } = deps;
   const clock = () => deps.now?.() ?? new Date();
@@ -25,6 +25,16 @@ export function facilityRoutes(app: FastifyInstance, deps: AppDeps) {
     }
     const now = clock();
     await upgradeFacility(db, { clubId: params.clubId, kind: params.kind, now });
+    return clubFacilities(db, params.clubId, { isOwner: true, now });
+  });
+
+  /** Scout ağını bir seviye yükselt (stadyum ve altyapıyla aynı kurallar ve hatalar). */
+  registerRoute(app, contract.upgradeScoutNetwork, async ({ params, user }) => {
+    if (user?.clubId !== params.clubId) {
+      throw forbidden("Bu işlemi yalnızca kulübün sahibi yapabilir");
+    }
+    const now = clock();
+    await upgradeFacility(db, { clubId: params.clubId, kind: "scoutNetwork", now });
     return clubFacilities(db, params.clubId, { isOwner: true, now });
   });
 }

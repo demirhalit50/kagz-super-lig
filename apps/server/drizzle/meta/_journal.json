@@ -344,6 +344,20 @@
       "when": 1796400125843,
       "tag": "0048_league_interim",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796407993956,
+      "tag": "0049_staff_shortlists",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796408006195,
+      "tag": "0050_drop_coach_auction",
+      "breakpoints": true
     }
   ]
 }

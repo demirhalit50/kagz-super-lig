@@ -1,7 +1,6 @@
 import {
   AuctionStateSchema,
   ClubScoutSchema,
-  CoachAuctionStateSchema,
   PlaceScoutBidResponseSchema,
   ScoutAuctionStateSchema,
   ScoutPublicSchema,
@@ -127,7 +126,9 @@ describe.runIf(HAS_TEST_DB)("genç yetenek avcısı (gerçek veritabanı)", () =
     const byAbility = [...lots].sort((x, y) => y.scout.ability - x.scout.ability);
     expect(byAbility[0]!.salary).toBeGreaterThanOrEqual(byAbility.at(-1)!.salary);
     const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "auction.open"));
-    expect(audit!.after).toMatchObject({ scouts: 6, coaches: 6 });
+    expect(audit!.after).toMatchObject({ scouts: 6 });
+    // Antrenör açık artırması yok (doğrudan anlaşma): dönem antrenör havuzu açmaz.
+    expect(audit!.after).not.toHaveProperty("coaches");
 
     // Avcısı olmayan kulüp: gençler en zayıf seviyede gelir (altyapı seviyesi 1: 3 genç).
     expect(await clubScout(A.id, cookieA)).toEqual({
@@ -141,7 +142,7 @@ describe.runIf(HAS_TEST_DB)("genç yetenek avcısı (gerçek veritabanı)", () =
     expect((await get("/api/auction/scouts")).statusCode).toBe(401);
   });
 
-  it("teklif: bloke oyuncu ve antrenör havuzuyla ortak; aynı anda tek avcıda önde olunur", async () => {
+  it("teklif: bloke oyuncu havuzuyla ortak; aynı anda tek avcıda önde olunur", async () => {
     const [best, other] = [...lots].sort((x, y) => y.scout.ability - x.scout.ability) as [
       ScoutLot,
       ScoutLot,
@@ -159,19 +160,8 @@ describe.runIf(HAS_TEST_DB)("genç yetenek avcısı (gerçek veritabanı)", () =
     expect(errorCode(low)).toBe("bid_too_low");
     expect((await bid(cookieB, "00000000-0000-4000-8000-000000000000", 1)).statusCode).toBe(404);
 
-    // Avcıda öndeyken antrenöre de teklif verilebilir; bloke üç havuzda ortaktır.
-    const coachLots = CoachAuctionStateSchema.parse(
-      (await get("/api/auction/coaches", cookieA)).json(),
-    ).lots;
-    const coach = coachLots.at(-1)!;
-    const coachBid = await app.inject({
-      method: "POST",
-      url: `/api/auction/coaches/${coach.id}/bids`,
-      headers: { cookie: cookieA },
-      payload: { amount: coach.basePrice },
-    });
-    expect(coachBid.statusCode).toBe(200);
-    const blocked = best.basePrice + coach.basePrice;
+    // Bloke oyuncu açık artırmasıyla ortaktır.
+    const blocked = best.basePrice;
     expect((await state(cookieA)).finance).toMatchObject({ blocked });
     const playersState = AuctionStateSchema.parse((await get("/api/auction", cookieA)).json());
     expect(playersState.finance).toMatchObject({ blocked, available: OPENING - blocked });

@@ -803,12 +803,20 @@ export const SETTINGS = {
     description:
       "Potansiyel aralığı: en kötü hocanın (oyuncu tanıma 1) ve hocasız kulübün yarı genişliği",
   },
-  // --- Antrenör (GAME_DESIGN › Antrenör). Havuz büyüklüğü, sözleşme süresi ve kovma tazminatı
-  // GAME_DESIGN'dan; üretim aralıkları, maaş ve taban fiyat web mock'unun ölçeği.
-  "coach.poolExtra": {
-    schema: z.number().int().min(0).max(20),
-    default: 4,
-    description: "Yaz dönemi antrenör havuzu: kullanıcısı olan kulüp sayısı + bu kadar antrenör",
+  // --- Antrenör (GAME_DESIGN › Antrenör). Sözleşme süresi ve kovma tazminatı GAME_DESIGN'dan;
+  // üretim aralıkları, maaş ve imza ücreti web mock'unun ölçeği.
+  // TODO(design): GAME_DESIGN › Doğrudan anlaşma: "ilk 11 MY'den aday genel seviyesine geçiş
+  // öneridir; dengesini Hamıbıra simülasyonla ayarlar". Web mock'unun ölçeği (3 MY = 1 seviye).
+  "coach.shortlist": {
+    schema: z.object({
+      strengthPerLevel: z.number().min(0.5).max(20),
+      maxLevel: z.number().min(0).max(6),
+      jitter: z.number().int().min(0).max(3),
+      freeAgentTolerance: z.number().min(0).max(20),
+    }),
+    default: { strengthPerLevel: 3, maxLevel: 3, jitter: 1, freeAgentTolerance: 1 },
+    description:
+      "Haftalık antrenör aday listesi: kulübün ilk 11 gücü lig ortalamasından her strengthPerLevel MY farkta adayların genel seviyesi 1 kayar (en fazla ±maxLevel; scout ağı kayması üstüne eklenir), her aday ayrıca ±jitter şans payı alır. Serbest antrenör, özellik ortalaması hedefe freeAgentTolerance kadar yakınsa yeni aday yerine listeye çıkar",
   },
   // TODO(design): üretim aralıkları GAME_DESIGN'da yok ("2 güçlü, 1 zayıf yön"); mock'taki değerler.
   "coach.generator": {
@@ -852,12 +860,12 @@ export const SETTINGS = {
   "coach.basePriceMultiple": {
     schema: z.number().min(0).max(20),
     default: 2.5,
-    description: "Antrenörün havuzdaki taban fiyatı: sezonluk maaşının bu katı",
+    description: "Antrenörün imza ücreti (doğrudan anlaşma): sezonluk maaşının bu katı",
   },
   "coach.contractSeasons": {
     schema: z.object({ min: z.number().int().min(1).max(3), max: z.number().int().min(1).max(3) }),
     default: { min: 1, max: 3 },
-    description: "Antrenör sözleşmesi: havuza çıkarken bu aralıkta rastgele sezon sayısı",
+    description: "Bot kulübün tuttuğu antrenörün sözleşmesi: bu aralıkta rastgele sezon sayısı",
   },
   "coach.fireCompensationRate": {
     schema: z.number().min(0).max(1),
@@ -1085,6 +1093,28 @@ export const SETTINGS = {
     ],
     description:
       "Altyapı tesisi seviyeleri (1–5): o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Gelen genç sayısı youth.intakeCount'tan",
+  },
+  // TODO(design): GAME_DESIGN › Scout ağı: tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi).
+  "facility.scoutNetwork": {
+    schema: z
+      .array(
+        z.object({
+          candidates: z.number().int().min(0).max(20),
+          levelShift: z.number().min(0).max(6),
+          upgradeCost: z.number().int().min(0),
+          upkeepPerSeason: z.number().int().min(0),
+        }),
+      )
+      .length(5),
+    default: [
+      { candidates: 3, levelShift: 0, upgradeCost: 0, upkeepPerSeason: 100_000 },
+      { candidates: 3, levelShift: 0.5, upgradeCost: 1_000_000, upkeepPerSeason: 175_000 },
+      { candidates: 4, levelShift: 1, upgradeCost: 1_750_000, upkeepPerSeason: 275_000 },
+      { candidates: 4, levelShift: 1.5, upgradeCost: 2_750_000, upkeepPerSeason: 400_000 },
+      { candidates: 5, levelShift: 2, upgradeCost: 4_000_000, upkeepPerSeason: 575_000 },
+    ],
+    description:
+      "Scout ağı seviyeleri (1–5): haftalık aday sayısı, aday seviyesi kayması (antrenörde altı özellik ortalamasına eklenir), o seviyeye yükseltme bedeli (€), sezonluk bakım (€)",
   },
   // --- Basın toplantısı (GAME_DESIGN › Basın toplantısı; Halit kararı, 2026-12-01) ---
   "press.harshSuccessChance": {

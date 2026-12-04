@@ -3,13 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { forbidden } from "../http/errors";
 import { registerRoute } from "../http/route";
-import {
-  clubCoach,
-  coachAuctionState,
-  fireCoach,
-  listCoaches,
-  placeCoachBid,
-} from "../league/coaches";
+import { coachShortlist, signCoach } from "../league/coach-shortlist";
+import { clubCoach, fireCoach, listCoaches } from "../league/coaches";
 
 /** Antrenör uçları (GAME_DESIGN › Antrenör). */
 export function coachRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -35,15 +30,20 @@ export function coachRoutes(app: FastifyInstance, deps: AppDeps) {
     return fireCoach(db, { clubId: params.clubId, actor: user!, now: clock() });
   });
 
-  /** Antrenör havuzu: yaz dönemiyle açılır; para durumu oyuncu açık artırmasıyla ortaktır. */
-  registerRoute(app, contract.getCoachAuction, async ({ user }) =>
-    coachAuctionState(db, user?.clubId ?? null, clock()),
-  );
+  /** Kulübün haftalık antrenör aday listesi (doğrudan anlaşma; yalnızca sahibine). */
+  registerRoute(app, contract.getCoachShortlist, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return coachShortlist(db, params.clubId, clock());
+  });
 
-  /** Antrenöre teklif (yalnızca kulübü olan kullanıcı). Hatalar 409 `BID_ERROR_CODES`. */
-  registerRoute(app, contract.placeCoachBid, async ({ params, body, user }) => {
-    const clubId = user?.clubId;
-    if (!clubId) throw forbidden("Teklif vermek için bir kulübün olmalı");
-    return placeCoachBid(db, { clubId, lotId: params.lotId, amount: body.amount, now: clock() });
+  /** Listeden bir adayla anlaş. Hatalar 404 `candidate_not_found`, 409 `SIGN_COACH_ERROR_CODES`. */
+  registerRoute(app, contract.signCoach, async ({ params, body, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return signCoach(db, {
+      clubId: params.clubId,
+      candidateId: params.candidateId,
+      contractSeasons: body.contractSeasons,
+      now: clock(),
+    });
   });
 }

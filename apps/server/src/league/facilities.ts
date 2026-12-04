@@ -1,8 +1,9 @@
 import {
+  FACILITY_LABELS,
   FACILITY_MAX_LEVEL,
   type ClubFacilities,
   type Facility,
-  type FacilityKind,
+  type FacilityAnyKind,
   type FacilityLevel,
   type UPGRADE_FACILITY_ERROR_CODES,
 } from "@kagz/shared";
@@ -16,20 +17,18 @@ import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
 
 const DAY_MS = 86_400_000;
-const NAMES: Record<FacilityKind, string> = { stadium: "Stadyum", academy: "Altyapı tesisi" };
 const clampLevel = (level: number) => Math.min(FACILITY_MAX_LEVEL, Math.max(1, level));
 
-export interface ClubLevels {
-  stadium: number;
-  academy: number;
-}
+/** Kulübün tesis seviyeleri: stadyum, altyapı ve scout ağı (Halit kararı, 2026-12-04). */
+export type ClubLevels = Record<FacilityAnyKind, number>;
+const START: ClubLevels = { stadium: 1, academy: 1, scoutNetwork: 1 };
 
 /** Kulüplerin tesis seviyeleri; kaydı olmayan tesis 1. seviyededir. */
 export async function facilityLevels(
   db: Db,
   clubIds: readonly string[],
 ): Promise<Map<string, ClubLevels>> {
-  const out = new Map<string, ClubLevels>(clubIds.map((id) => [id, { stadium: 1, academy: 1 }]));
+  const out = new Map<string, ClubLevels>(clubIds.map((id) => [id, { ...START }]));
   if (clubIds.length === 0) return out;
   const rows = await db
     .select({ clubId: facilities.clubId, type: facilities.type, level: facilities.level })
@@ -37,6 +36,29 @@ export async function facilityLevels(
     .where(inArray(facilities.clubId, [...clubIds]));
   for (const row of rows) out.get(row.clubId)![row.type] = clampLevel(row.level);
   return out;
+}
+
+/**
+ * Scout ağının kulübe etkisi (GAME_DESIGN › Stadyum ve ekonomi › Scout ağı): haftalık aday sayısı
+ * ve aday seviyesi kayması (`facility.scoutNetwork`).
+ */
+export async function scoutNetworkEffect(
+  db: Db,
+  clubId: string,
+): Promise<{ level: number; candidates: number; levelShift: number }> {
+  const level = (await facilityLevels(db, [clubId])).get(clubId)!.scoutNetwork;
+  const row = (await getSetting(db, "facility.scoutNetwork"))[level - 1]!;
+  return { level, candidates: row.candidates, levelShift: row.levelShift };
+}
+
+/** Bir tesisin seviye tablosundaki bedel ve bakım (`settings` › `facility.*`). */
+async function costTable(
+  db: Db,
+  kind: FacilityAnyKind,
+): Promise<{ upgradeCost: number; upkeepPerSeason: number }[]> {
+  if (kind === "stadium") return getSetting(db, "facility.stadium");
+  if (kind === "academy") return getSetting(db, "facility.academy");
+  return getSetting(db, "facility.scoutNetwork");
 }
 
 /**
@@ -58,9 +80,9 @@ export async function completeConstructions(db: Db, now: Date): Promise<number> 
 }
 
 /**
- * Kulübün tesisleri (shared `ClubFacilities`): seviyeler, süren inşaatlar ve 1–5 seviye tablosu
- * (`settings` › `facility.*`). Seviyeler ve inşaatlar herkese açıktır; kullanılabilir bütçe
- * yalnızca sahibine döner.
+ * Kulübün tesisleri (shared `ClubFacilities`): stadyum, altyapı ve scout ağı; seviyeler, süren
+ * inşaatlar ve 1–5 seviye tablosu (`settings` › `facility.*`). Seviyeler ve inşaatlar herkese
+ * açıktır; kullanılabilir bütçe yalnızca sahibine döner.
  *
  * Altyapı satırlarındaki genç sayısı seviyeye göredir; ortalama potansiyel ve wonderkid ihtimali
  * seviyeye değil kulübün genç yetenek avcısına bağlıdır (Hamıbıra kararı, 2026-12-02), bu yüzden
@@ -77,6 +99,7 @@ export async function clubFacilities(
   const rows = await db.select().from(facilities).where(eq(facilities.clubId, clubId));
   const stadium = await getSetting(db, "facility.stadium");
   const academy = await getSetting(db, "facility.academy");
+  const network = await getSetting(db, "facility.scoutNetwork");
   const counts = await getSetting(db, "youth.intakeCount");
   const [scout] = await db
     .select({ ability: scouts.ability })
@@ -87,9 +110,9 @@ export async function clubFacilities(
     await getSetting(db, "youth.intakeQuality"),
   );
 
-  const levelsOf = (kind: FacilityKind): FacilityLevel[] =>
+  const levelsOf = (kind: FacilityAnyKind): FacilityLevel[] =>
     Array.from({ length: FACILITY_MAX_LEVEL }, (_, i) => {
-      const row = (kind === "stadium" ? stadium : academy)[i]!;
+      const row = { stadium, academy, scoutNetwork: network }[kind][i]!;
       return {
         level: i + 1,
         upgradeCost: row.upgradeCost,
@@ -103,9 +126,13 @@ export async function clubFacilities(
                 wonderkidPercent: Math.round(quality.wonderkidChance * 1000) / 10,
               }
             : null,
+        shortlist:
+          kind === "scoutNetwork"
+            ? { candidates: network[i]!.candidates, levelShift: network[i]!.levelShift }
+            : null,
       };
     });
-  const facility = (kind: FacilityKind): Facility => {
+  const facility = (kind: FacilityAnyKind): Facility => {
     const row = rows.find((r) => r.type === kind);
     const level = clampLevel(row?.level ?? 1);
     return {
@@ -126,6 +153,7 @@ export async function clubFacilities(
     clubId,
     stadium: facility("stadium"),
     academy: facility("academy"),
+    scoutNetwork: facility("scoutNetwork"),
     available: viewer.isOwner ? (await auctionFinance(db, clubId)).available : null,
     constructionDays: await getSetting(db, "facility.constructionDays"),
   };
@@ -138,12 +166,12 @@ const upgradeError = (code: (typeof UPGRADE_FACILITY_ERROR_CODES)[number], messa
  * Tesisi bir üst seviyeye yükseltmeye başlar (GAME_DESIGN › Stadyum ve ekonomi): bedel peşin
  * ödenir (`investment` hareketi; kullanılabilir bütçeden, yani bütçe − açık artırma blokesi),
  * inşaat `facility.constructionDays` gün sürer ve iptal edilemez. İnşaat bitene kadar eski seviye
- * ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir; bir tesiste aynı anda
- * tek seviye.
+ * ve eski bakım geçerlidir. Stadyum, altyapı ve scout ağı ayrı ayrı inşa edilebilir; bir tesiste
+ * aynı anda tek seviye.
  */
 export async function upgradeFacility(
   db: Db,
-  upgrade: { clubId: string; kind: FacilityKind; now: Date },
+  upgrade: { clubId: string; kind: FacilityAnyKind; now: Date },
 ): Promise<void> {
   const { clubId, kind, now } = upgrade;
   await db.transaction(async (transaction) => {
@@ -159,11 +187,7 @@ export async function upgradeFacility(
     }
     const level = clampLevel(row?.level ?? 1);
     if (level >= FACILITY_MAX_LEVEL) throw upgradeError("max_level", "Tesis en üst seviyede");
-    const table = await getSetting(
-      tx,
-      kind === "stadium" ? "facility.stadium" : "facility.academy",
-    );
-    const cost = table[level]!.upgradeCost;
+    const cost = (await costTable(tx, kind))[level]!.upgradeCost;
     if (cost > (await auctionFinance(tx, clubId)).available) {
       throw upgradeError("insufficient_funds", "Kullanılabilir bütçe inşaata yetmiyor");
     }
@@ -172,7 +196,7 @@ export async function upgradeFacility(
       clubId,
       amount: -cost,
       kind: "investment",
-      description: `${NAMES[kind]} ${level + 1}. seviye inşaatı`,
+      description: `${FACILITY_LABELS[kind]} ${level + 1}. seviye inşaatı`,
       season,
       at: now,
     });
@@ -191,7 +215,7 @@ export async function upgradeFacility(
 
 /**
  * Maç gününün tesis sayıları: ev sahibinin stadyum kapasitesinin 1. seviyeye oranı (bilet geliri)
- * ve kulüplerin sezonluk bakım maliyeti (stadyum + altyapı).
+ * ve kulüplerin sezonluk bakım maliyeti (stadyum + altyapı + scout ağı).
  */
 export async function facilityFinance(
   db: Db,
@@ -200,12 +224,14 @@ export async function facilityFinance(
   const levels = await facilityLevels(db, clubIds);
   const stadium = await getSetting(db, "facility.stadium");
   const academy = await getSetting(db, "facility.academy");
+  const network = await getSetting(db, "facility.scoutNetwork");
   const base = stadium[0]!.capacity;
-  const of = (clubId: string) => levels.get(clubId) ?? { stadium: 1, academy: 1 };
+  const of = (clubId: string) => levels.get(clubId) ?? START;
   return {
     capacityFactor: (clubId) => (base > 0 ? stadium[of(clubId).stadium - 1]!.capacity / base : 1),
     upkeep: (clubId) =>
       stadium[of(clubId).stadium - 1]!.upkeepPerSeason +
-      academy[of(clubId).academy - 1]!.upkeepPerSeason,
+      academy[of(clubId).academy - 1]!.upkeepPerSeason +
+      network[of(clubId).scoutNetwork - 1]!.upkeepPerSeason,
   };
 }

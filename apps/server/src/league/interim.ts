@@ -1,7 +1,7 @@
 import type { Auction } from "@kagz/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { auctionLots, auctions, coachLots, leagueInterim, scoutLots } from "../db/schema";
+import { auctionLots, auctions, leagueInterim, scoutLots } from "../db/schema";
 import { getSetting } from "../settings/service";
 import { waveRules } from "./auction-waves";
 
@@ -10,8 +10,8 @@ import { waveRules } from "./auction-waves";
  * Sıfırlamadan sonra ara dönem). Admin 1. sezonu başlatana kadar:
  *
  * - kimlik, arma ve maskot sınırsız değişir (`seasonState` › `paused`, ligi iptal etmedeki gibi);
- * - 1. sezonun yaz transfer dönemi açıktır: olağan kurallarla (havuz, dalgalar, antrenör ve avcı
- *   havuzu) açılır ama planlanan bitişinde kapanmaz, sezon başlatılınca kapanır.
+ * - 1. sezonun yaz transfer dönemi açıktır: olağan kurallarla (havuz, dalgalar, avcı havuzu)
+ *   açılır ama planlanan bitişinde kapanmaz, sezon başlatılınca kapanır.
  */
 
 type AuctionRow = typeof auctions.$inferSelect;
@@ -46,7 +46,7 @@ export async function beginInterim(tx: Db, now: Date): Promise<boolean> {
 
 /**
  * 1. sezon başlatılırken ara dönemi bitirir (`startSeason`'ın transaction'ında). Ara dönemin açık
- * transfer dönemi şimdi kapanır: sürmekte olan oyuncu, antrenör ve avcı açık artırmalarının bitişi
+ * transfer dönemi şimdi kapanır: sürmekte olan oyuncu ve avcı açık artırmalarının bitişi
  * şimdiye çekilir (maç günü işi en geç bir dakika içinde sonuçlandırır, en yüksek teklif kazanır);
  * dalgası henüz açılmamış oyuncular teklif almadan biter (ligin ürettiği oyuncu silinir, kulübün
  * koyduğu oyuncu kulübünde kalır; dönem kapanırken olağan kural). Dönem henüz açılmadıysa
@@ -78,10 +78,6 @@ export async function endInterim(tx: Db, now: Date): Promise<boolean> {
       endsAt: sql`least(${auctionLots.endsAt}, ${at}::timestamptz)`,
     })
     .where(and(eq(auctionLots.auctionId, window.id), eq(auctionLots.status, "open")));
-  await tx
-    .update(coachLots)
-    .set({ endsAt: sql`least(${coachLots.endsAt}, ${at}::timestamptz)` })
-    .where(and(eq(coachLots.auctionId, window.id), eq(coachLots.status, "open")));
   await tx
     .update(scoutLots)
     .set({ endsAt: sql`least(${scoutLots.endsAt}, ${at}::timestamptz)` })

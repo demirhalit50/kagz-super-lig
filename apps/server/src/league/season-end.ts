@@ -18,7 +18,7 @@ import { secretSeed } from "../domain/secret-seed";
 import { dropFromLineup } from "../domain/youth";
 import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
-import { expireCoachContracts } from "./coaches";
+import { expireCoachContracts, retireFreeCoaches } from "./coaches";
 import { expireContracts } from "./contracts";
 import { ageScouts, expireScoutContracts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
@@ -79,6 +79,8 @@ export interface SeasonEndSummary {
   contractsRenewedByBots: number;
   /** Sözleşmesi bitip serbest kalan antrenörler: "Ad Soyad (Kulüp)". */
   coachContractsExpired: string[];
+  /** Bütün bir sezon kimsenin imzalamadığı için ligden ayrılan serbest antrenörler. */
+  freeCoachesLeft: string[];
   /** Antrenörlerin gelişimi, yaşla gerilemesi ve emekliliği. */
   coaches: CoachGrowthSummary;
   /** 21 yaş kuralı: A takıma alınan, havuza konan ve serbest kalan PAF oyuncuları. */
@@ -160,6 +162,7 @@ export async function seasonEndInTx(
     contractsExpired: [],
     contractsRenewedByBots: 0,
     coachContractsExpired: [],
+    freeCoachesLeft: [],
     coaches: coachGrowth,
     youthAgedOut: { promoted: [], pooled: [], released: [] },
     scoutContractsExpired: [],
@@ -253,6 +256,7 @@ export async function seasonEndInTx(
   summary.contractsExpired = contracts.expired;
   summary.contractsRenewedByBots = contracts.renewedByBots;
   summary.coachContractsExpired = await expireCoachContracts(tx, season);
+  summary.freeCoachesLeft = await retireFreeCoaches(tx, season);
   summary.scoutContractsExpired = await expireScoutContracts(tx, season);
 
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
@@ -270,6 +274,7 @@ export async function seasonEndInTx(
       ...(summary.coachContractsExpired.length
         ? { coachContractsExpired: summary.coachContractsExpired }
         : {}),
+      ...(summary.freeCoachesLeft.length ? { freeCoachesLeft: summary.freeCoachesLeft } : {}),
       ...(coachGrowth.improved.length ? { coachesImproved: coachGrowth.improved } : {}),
       ...(coachGrowth.declined.length ? { coachesDeclined: coachGrowth.declined } : {}),
       ...(coachGrowth.retired.length ? { coachesRetired: coachGrowth.retired } : {}),

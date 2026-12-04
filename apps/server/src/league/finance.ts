@@ -422,13 +422,13 @@ export async function financeDetail(
 
 /**
  * Kulübün açık artırmada önde olduğu, henüz kesinleşmemiş teklifler: oyuncu tekliflerinin toplamı,
- * sayısı ve maaşları ile antrenör tekliflerinin toplamı. Bloke ayrı yazılmaz, her zaman öndeki
+ * sayısı ve maaşları ile avcı tekliflerinin toplamı. Bloke ayrı yazılmaz, her zaman öndeki
  * tekliflerden hesaplanır.
  */
 async function leadingBids(
   db: Db,
   clubId: string,
-): Promise<{ players: number; count: number; wages: number; coaches: number }> {
+): Promise<{ players: number; count: number; wages: number; staff: number }> {
   const [players] = await db.execute<{ blocked: number; count: number; wages: number }>(sql`
     select coalesce(sum(top.amount), 0)::float as blocked,
            count(*)::int as count,
@@ -436,15 +436,6 @@ async function leadingBids(
     from auction_lots l
     join lateral (
       select b.club_id, b.amount from bids b
-      where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
-    ) top on true
-    where l.status = 'open' and top.club_id = ${clubId}
-  `);
-  const [coachRow] = await db.execute<{ blocked: number }>(sql`
-    select coalesce(sum(top.amount), 0)::float as blocked
-    from coach_lots l
-    join lateral (
-      select b.club_id, b.amount from coach_bids b
       where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
     ) top on true
     where l.status = 'open' and top.club_id = ${clubId}
@@ -462,20 +453,21 @@ async function leadingBids(
     players: players?.blocked ?? 0,
     count: players?.count ?? 0,
     wages: players?.wages ?? 0,
-    // Personel teklifleri: antrenör ve genç yetenek avcısı.
-    coaches: (coachRow?.blocked ?? 0) + (scoutRow?.blocked ?? 0),
+    // Personel teklifleri: genç yetenek avcısı (antrenör doğrudan anlaşmayla tutulur).
+    staff: scoutRow?.blocked ?? 0,
   };
 }
 
-/** Bloke (€): önde olunan oyuncu ve antrenör tekliflerinin toplamı. */
+/** Bloke (€): önde olunan oyuncu ve avcı tekliflerinin toplamı. */
 export async function blockedOf(db: Db, clubId: string): Promise<number> {
   const leading = await leadingBids(db, clubId);
-  return leading.players + leading.coaches;
+  return leading.players + leading.staff;
 }
 
 /**
- * Kulübün açık artırmadaki para ve kadro durumu (shared `AuctionFinance`); oyuncu ve antrenör
- * havuzunda ortaktır. Maaş tavanı ve kadro sayısı yalnızca oyuncuları sayar.
+ * Kulübün açık artırmadaki para ve kadro durumu (shared `AuctionFinance`); oyuncu ve avcı
+ * havuzunda ortaktır. Maaş tavanı ve kadro sayısı yalnızca oyuncuları sayar (antrenör imzası
+ * kendi maaşını da ekleyerek denetler).
  */
 export async function auctionFinance(db: Db, clubId: string): Promise<AuctionFinance> {
   const [club] = await db.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
@@ -485,7 +477,7 @@ export async function auctionFinance(db: Db, clubId: string): Promise<AuctionFin
     .where(eq(players.clubId, clubId));
   const leading = await leadingBids(db, clubId);
   const budget = Math.max(0, club?.budget ?? 0);
-  const blocked = leading.players + leading.coaches;
+  const blocked = leading.players + leading.staff;
   return {
     clubId,
     budget,
