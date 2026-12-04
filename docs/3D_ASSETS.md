@@ -33,6 +33,8 @@ Bulut oturumundan Quaternius dışındaki itch.io sayfaları, CGTrader, 80.lv ve
 
 ### Halit'in vereceği kararlar
 
+**Verilen kararlar (Halit, 2026-12-04):** (1) kavga hareketleri yalnızca Quaternius UAL2 ücretsiz sürümünden (a); (2) tek yumruk: yalnızca doğrudan kırmızı gören başlatan, ötekiler iter; (3) kafa vuruşu ve kaleci Mixamo'dan (b), dosyalar `apps/web/public/3d/private/`; (4) tribün kodla + Quaternius Background Posed Humans seyirci (a), golde küçük zıplama; (5) Halit kendi bilgisayarında yapar. Görev: ROADMAP Faz 8 › 3D kavga, kafa vuruşu, kaleci ve tribün.
+
 1. **Kavga hareketleri nereden?** (a) yalnızca Quaternius UAL2 ücretsiz sürümü (yere düşüp sırt üstü yatma, yumruk), (b) + Mixamo (itme, itilme tepkisi, tartışma; `private/`), (c) + oudarya Human Basics (2,5 $, CC0). **Öneri:** önce (a), yetmezse (b).
 2. **Kavgada yumruk olsun mu?** Ücretsiz sette `MELEE_HOOK` (kroşe) var. **Öneri:** yalnızca doğrudan kırmızı gören başlatan, tek yumruk; ötekiler iter. Hayır denirse yalnızca itme ve düşme kalır.
 3. **Kafa vuruşu ve kaleci nereden?** (a) Anderson Rohr'un ücretsiz futbol paketi (iskelet uyarlaması gerekir), (b) Mixamo (`private/`), (c) ücretli kaleci paketi (73 $). **Öneri:** (b) ya da (a); para en son.
