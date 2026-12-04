@@ -20,7 +20,7 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
 
-ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunucu)` Halit'e atanmış bir sunucu işidir (bkz. **Klasör sahipliği › Halit'e atanan sunucu işleri**).
+ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunucu)` Halit'e atanmış bir sunucu işidir (bkz. **Klasör sahipliği › Halit'e atanan sunucu işleri**); `[B] (web)` ve `[B] (sözleşme)` Hamıbıra'ya atanmış web ve `packages/shared` işleridir (bkz. **Klasör sahipliği › Hamıbıra'ya atanan web işleri**).
 
 ## Senkronizasyon (KATI KURAL — her iki taraf için otomatik)
 
@@ -90,13 +90,20 @@ ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunu
 
 | Klasör            | Sahibi             | Not                                                                                                                                          |
 | ----------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | Halit (frontend)   |                                                                                                                                              |
+| `apps/web`        | Halit (frontend)   | İstisna: Hamıbıra'ya atanan web işleri (aşağıda)                                                                                             |
 | `apps/server`     | Hamıbıra (backend) | İstisna: Halit'e atanan sunucu işleri (aşağıda)                                                                                              |
 | `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                                           |
 | `packages/shared` | Ortak              | Onay beklenmez: PR başlığında `[shared]`, diğer taraf etiketlenir ve reviewer eklenir. Geriye uyumsuz değişiklik ROADMAP Notlar'a da yazılır |
 | `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                                          |
 
 Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (iki Claude aynı dosyaları değiştirip çakışmasın diye; tek istisna aşağıda); ROADMAP Notlar'a `@B:` / `@F:` ile yazılır ve kullanıcıya söylenir.
+
+### Hamıbıra'ya atanan web işleri (Halit kararı, 2026-12-04)
+
+ROADMAP'te `[B] (web)` ve `[B] (sözleşme)` ile işaretli işler Hamıbıra'nındır: dalgalı transfer dönemi, e-posta (davet, hatırlatma, duyuru, tercihler) ve avcıyla doğrudan anlaşma. Sözleşme, sunucu, ekran ve mock'u tek elden yapar.
+
+- Hamıbıra bu işler için `apps/web`'de **serbestçe** çalışır (ortak dosyalar dahil: menü, `hooks/queries.ts`, `mocks/handlers.ts`, `lib/features.ts`). Çakışmalar PR'da çözülür; `apps/web`'e dokunan PR'da Halit etiketlenir.
+- Web kuralları aynen geçerlidir: mobil öncelik (390 px, 44×44 dokunma), Türkçe arayüz, TanStack Query + `@kagz/shared` istemcisi, MSW mock'u, mevcut desenler (ör. avcı ekranı için `features/coach`).
 
 ### Halit'e atanan sunucu işleri (Hamıbıra kararı, 2026-12-02)
 
