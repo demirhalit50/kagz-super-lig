@@ -1,6 +1,12 @@
 import { PITCH_LENGTH, type MatchEvent, type MatchLineups, type Side } from "@kagz/shared";
 import { lineupsAt } from "@/features/match/replay";
-import { clipActions, type ClipAction, type GoalClip } from "./clip";
+import {
+  clipActions,
+  KNOCKDOWN_SECONDS,
+  PUNCH_HIT_SECONDS,
+  type ClipAction,
+  type GoalClip,
+} from "./clip";
 
 /**
  * 3D kavga tekrarı (GAME_DESIGN › Derbiler › Kavga): faulden 3 sn önce başlar, kartlardan 2 sn sonra
@@ -71,8 +77,21 @@ export function brawlClip(events: MatchEvent[], t: number): BrawlClip | null {
 }
 
 /**
+ * Başlatan doğrudan kırmızı mı gördü (ikinci sarı değil): kavganın kartlarında kırmızısı var,
+ * sarısı yok (motor ikinci sarıda önce sarıyı, sonra kırmızıyı yazar).
+ */
+export function starterSentOffDirectly(clip: BrawlClip): boolean {
+  const id = clip.brawl.playerId;
+  if (!id) return false;
+  const mine = clip.cards.filter((c) => c.playerId === id);
+  return mine.some((c) => c.type === "redCard") && !mine.some((c) => c.type === "yellowCard");
+}
+
+/**
  * Tekrardaki hareketler: faulde kayma ve düşme (gol tekrarıyla aynı), sonra kavgaya karışanlar
  * aralıklarla iter; karşısındaki kavganın ortasında, kalabalıksa bir kişi daha sonra yere düşer.
+ * Başlatan doğrudan kırmızı gördüyse (Halit kararı, 2026-12-04) kavganın ortasında karşısındakine
+ * tek yumruk atar; yumruğu yiyen savrulup yere yığılır, bir süre yatar ve kalkar.
  */
 export function brawlActions(
   events: MatchEvent[],
@@ -105,14 +124,31 @@ export function brawlActions(
   if (people[1]) falls.set(1, clip.brawl.t + span * 0.45);
   if (people[2]) falls.set(2, clip.brawl.t + span * 0.7);
 
+  // Yumruk: başlatan (0) karşısındakine (1); yumruğu yiyen düşmek yerine yere yığılır.
+  const punch =
+    people[1] && starterSentOffDirectly(clip) ? falls.get(1)! - PUNCH_HIT_SECONDS : null;
+  /** Kişinin itmediği aralık (düşme, yumruk, yerde yatma). */
+  const busy = new Map<number, [number, number]>();
+  for (const [i, t] of falls) busy.set(i, [t - 0.8, t + 1.5]);
+  if (punch !== null) {
+    busy.set(0, [punch - 0.8, punch + 1.2]);
+    const hit = punch + PUNCH_HIT_SECONDS;
+    busy.set(1, [hit - 0.8, hit + KNOCKDOWN_SECONDS + 0.3]);
+  }
+
   const out: ClipAction[] = [...base];
   people.forEach((p, i) => {
     const fall = falls.get(i);
-    if (fall !== undefined) out.push({ t: fall, side: p.side, slot: p.slot, kind: "fall" });
+    if (punch !== null && i === 0)
+      out.push({ t: punch, side: p.side, slot: p.slot, kind: "punch" });
+    else if (punch !== null && i === 1 && fall !== undefined)
+      out.push({ t: fall, side: p.side, slot: p.slot, kind: "knockdown" });
+    else if (fall !== undefined) out.push({ t: fall, side: p.side, slot: p.slot, kind: "fall" });
+    const quiet = busy.get(i);
     const every = SHOVE_EVERY + (i % 3) * 0.35;
     for (let t = from + i * 0.45; t < until; t += every) {
-      // Düşerken ve hemen sonrasında itmez.
-      if (fall !== undefined && t > fall - 0.8 && t < fall + 1.5) continue;
+      // Düşerken, yumruk atarken ve yerde yatarken itmez.
+      if (quiet && t > quiet[0] && t < quiet[1]) continue;
       out.push({ t, side: p.side, slot: p.slot, kind: "shove" });
     }
   });

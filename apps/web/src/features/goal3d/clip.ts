@@ -159,7 +159,17 @@ export const toWorld = (x: number, y: number): [number, number] => [
 ];
 
 /** Oyuncu hareketleri (Halit kararı, 2026-12-03: kafa ve kaleci için şimdilik yedek hareketler). */
-export type ActionKind = "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate" | "shove";
+export type ActionKind =
+  "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate" | "shove" | "punch" | "knockdown";
+
+/**
+ * Kavgada yumruk yiyenin yere yığılması (sn): yığılma (`Death01`), yerde yatma, kalkma
+ * (`LayToIdle`). Toplamı `knockdown` hareketinin süresidir.
+ */
+export const KNOCKDOWN = { fall: 2.4, lie: 1.2, getUp: 1.53 } as const;
+export const KNOCKDOWN_SECONDS = KNOCKDOWN.fall + KNOCKDOWN.lie + KNOCKDOWN.getUp;
+/** Yumruğun hareketin başından kaç sn sonra yüze değdiği (`Melee_Hook`). */
+export const PUNCH_HIT_SECONDS = 0.3;
 export interface ClipAction {
   /** Hareketin başladığı maç saati (sn). */
   t: number;
@@ -177,6 +187,8 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   fall: 0,
   celebrate: -0.5,
   shove: 0,
+  punch: 0,
+  knockdown: 0,
 };
 const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
 const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);

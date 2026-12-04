@@ -2,7 +2,7 @@ import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { ActionKind, ClipAction } from "./clip";
+import { KNOCKDOWN, KNOCKDOWN_SECONDS, type ActionKind, type ClipAction } from "./clip";
 
 /**
  * 3D tekrarın oyuncuları. Model varsa forma renginde iskeletli oyuncu ve animasyonlar; yoksa
@@ -182,8 +182,14 @@ const LOCO = [
   { clip: "jog", speed: 3.6 },
   { clip: "sprint", speed: 6.5 },
 ] as const;
-/** Harekete karşılık gelen animasyon ve süresi (sn). Vuruş animasyonsuz: bacak elle döner. */
-const ONE_SHOT: Record<ActionKind, { clip: string | null; duration: number }> = {
+/**
+ * Harekete karşılık gelen animasyon ve süresi (sn). Vuruş animasyonsuz: bacak elle döner.
+ * `then`: hareketin `at` saniyesinde ikinci animasyona geçilir (yere yığılan, yatıp kalkar).
+ */
+const ONE_SHOT: Record<
+  ActionKind,
+  { clip: string | null; duration: number; then?: { clip: string; at: number } }
+> = {
   kick: { clip: null, duration: 0.5 },
   header: { clip: "jump", duration: 1.1 },
   dive: { clip: "dive", duration: 1.4 },
@@ -192,7 +198,35 @@ const ONE_SHOT: Record<ActionKind, { clip: string | null; duration: number }> = 
   celebrate: { clip: "celebrate", duration: 2.5 },
   // Kavgada itme: animasyonsuz, kollar ve gövde elle (`shovePose`).
   shove: { clip: null, duration: 0.7 },
+  // Kavgada yumruk (yalnızca doğrudan kırmızı gören başlatan) ve yumruğu yiyenin yere yığılması.
+  punch: { clip: "punch", duration: 0.62 },
+  knockdown: {
+    clip: "knockdown",
+    duration: KNOCKDOWN_SECONDS,
+    then: { clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie },
+  },
 };
+/** İki animasyon arasındaki geçiş (sn): yatıştan kalkışa. */
+const SEGMENT_FADE = 0.25;
+
+/**
+ * Hareketin `el` saniyesinde hangi animasyon hangi ağırlık ve zamanda oynar. Başta ve sonda
+ * `FADE` ile koşuya karışır; `then` varsa iki animasyon arasında `SEGMENT_FADE` ile geçilir.
+ */
+export function shotWeights(
+  kind: ActionKind,
+  el: number,
+): { clip: string; weight: number; time: number }[] {
+  const s = ONE_SHOT[kind];
+  if (!s.clip) return [];
+  const edge = Math.max(0, Math.min(1, el / FADE, (s.duration - el) / FADE));
+  if (!s.then || el < s.then.at) return edge > 0 ? [{ clip: s.clip, weight: edge, time: el }] : [];
+  const k = Math.min(1, (el - s.then.at) / SEGMENT_FADE);
+  return [
+    { clip: s.clip, weight: edge * (1 - k), time: el },
+    { clip: s.then.clip, weight: edge * k, time: el - s.then.at },
+  ].filter((w) => w.weight > 0);
+}
 const FADE = 0.15;
 
 const smooth = (a: number, b: number, x: number) => {
@@ -328,12 +362,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const loco = LOCO.map((l) => ({ ...l, action: action(l.clip) }));
   const shots = new Map<string, THREE.AnimationAction>();
   for (const s of Object.values(ONE_SHOT)) {
-    const a = s.clip ? action(s.clip) : null;
-    if (a && s.clip) {
-      a.setLoop(THREE.LoopOnce, 1);
-      a.clampWhenFinished = true;
-      a.timeScale = 0; // zaman elle verilir (maç saatinden)
-      shots.set(s.clip, a);
+    for (const name of [s.clip, s.then?.clip]) {
+      const a = name ? action(name) : null;
+      if (a && name) {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+        a.timeScale = 0; // zaman elle verilir (maç saatinden)
+        shots.set(name, a);
+      }
     }
   }
   const mine = o.actions.filter((a) => a.side === o.side && a.slot === o.slot);
@@ -361,18 +397,20 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const act = mine.find((a) => t >= a.t && t < a.t + ONE_SHOT[a.kind].duration);
       const el = act ? t - act.t : 0;
       const dur = act ? ONE_SHOT[act.kind].duration : 1;
-      const clip = act ? ONE_SHOT[act.kind].clip : null;
-      // Uçuş ve kaymada topa döner; sevinçte yön sabit.
-      if (act && act.kind !== "celebrate") want = Math.atan2(ball.x - x, ball.z - z);
+      // Uçuş ve kaymada topa döner; sevinçte ve yerde yatarken yön sabit.
+      if (act && act.kind !== "celebrate" && act.kind !== "knockdown")
+        want = Math.atan2(ball.x - x, ball.z - z);
+      if (act?.kind === "knockdown") want = yaw;
       yaw = snap ? want : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 8));
       g.rotation.y = yaw;
       g.position.set(x, 0, z);
 
-      const shotW = clip ? Math.min(1, el / FADE, (dur - el) / FADE) : 0;
+      const playing = act ? shotWeights(act.kind, el) : [];
+      const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
       for (const [name, a] of shots) {
-        const on = name === clip;
-        a.setEffectiveWeight(on ? shotW : 0);
-        if (on) a.time = el;
+        const on = playing.find((w) => w.clip === name);
+        a.setEffectiveWeight(on ? on.weight : 0);
+        if (on) a.time = on.time;
       }
       // Hız eşiklerine göre iki komşu koşu animasyonu karışır.
       const s = Math.min(speed, LOCO[LOCO.length - 1]!.speed);

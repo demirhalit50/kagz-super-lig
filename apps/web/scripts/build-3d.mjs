@@ -68,6 +68,10 @@ const ANIMATIONS = {
   Roll: "dive",
   Slide_Start: "tackle",
   Hit_Knockback: "fall",
+  // Kavga (Halit kararı, 2026-12-04): yumruk, yere yığılma, yerden kalkma.
+  Melee_Hook: "punch",
+  Death01: "knockdown",
+  LayToIdle: "getup",
   Yes: "celebrate",
   Dance_Loop: "dance",
 };
