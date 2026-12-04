@@ -42,6 +42,12 @@ export const AuctionSchema = z
     /** Planlanan bitiş; uzayan oyuncuların kendi `endsAt`'i daha geç olabilir. */
     endsAt: IsoDateTimeSchema,
     status: z.enum(["scheduled", "open", "closed"]),
+    /**
+     * Ligi sıfırladıktan sonraki ara dönemin transfer dönemi (GAME_DESIGN › Ligi sıfırla ›
+     * Sıfırlamadan sonra ara dönem): `endsAt`'te kapanmaz, admin 1. sezonu başlatınca kapanır.
+     * Dalgalar ve oyuncuların bitişleri olağandır. Diğer dönemlerde yok.
+     */
+    untilSeasonStart: z.literal(true).optional(),
   })
   .strict();
 export type Auction = z.infer<typeof AuctionSchema>;

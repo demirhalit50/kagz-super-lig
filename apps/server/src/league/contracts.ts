@@ -20,6 +20,7 @@ import { getSetting } from "../settings/service";
 import { listedPlayerIds, pricingRules } from "./auction";
 import { addTransaction, blockedOf, leagueWageCap } from "./finance";
 import { dropFromTactic } from "./squad-tactic";
+import { inInterim } from "./interim";
 
 type PlayerRow = typeof players.$inferSelect;
 
@@ -28,14 +29,15 @@ const contractError = (code: (typeof SQUAD_CONTRACT_ERROR_CODES)[number], messag
 
 /**
  * İçinde bulunulan sezon ve bitip bitmediği (yeni sezon henüz başlatılmadıysa bitmiş sayılır).
- * `paused`: ara dönem (GAME_DESIGN › Ligi iptal et): admin bu sezonu iptal etti, yeni sezon
- * başlamadı.
+ * `paused`: ara dönem: admin bu sezonu iptal etti, yeni sezon başlamadı (GAME_DESIGN › Ligi iptal
+ * et) ya da lig sıfırlandı, 1. sezon başlamadı (GAME_DESIGN › Ligi sıfırla › Sıfırlamadan sonra ara
+ * dönem; `league/interim.ts`).
  */
 export async function seasonState(
   db: Db,
 ): Promise<{ season: number; ended: boolean; paused: boolean }> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
-  if (last?.season == null) return { season: 1, ended: false, paused: false };
+  if (last?.season == null) return { season: 1, ended: false, paused: await inInterim(db) };
   const [row] = await db
     .select({ endedAt: seasons.endedAt, cancelledAt: seasons.cancelledAt })
     .from(seasons)

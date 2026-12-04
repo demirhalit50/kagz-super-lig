@@ -37,6 +37,7 @@ import { seedYouthSquads, youthIntake } from "./youth";
 import { leagueOnly } from "./competition";
 import { unfinished } from "./fixture-status";
 import { reusableFrom, reuseSeasonNumber } from "./season-reuse";
+import { endInterim } from "./interim";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -428,16 +429,17 @@ export async function startSeason(
       divisionOf(id) === "first" ? firstFactor : 1,
     );
     const kept = reused?.keptWindows ?? [];
-    const windows = await scheduleAuctions(
-      tx,
-      season,
-      dates,
-      new Date(),
-      kept.map((w) => w.kind),
-    );
+    // Ligi sıfırladıktan sonraki ara dönem biter: o dönemin açık yaz dönemi şimdi kapanır ve 1.
+    // sezonun yaz dönemi sayılır (yeniden kurulmaz).
+    const interimSummer = await endInterim(tx, new Date());
+    const windows = await scheduleAuctions(tx, season, dates, new Date(), [
+      ...kept.map((w) => w.kind),
+      ...(interimSummer ? (["summer"] as const) : []),
+    ]);
     // Yeni gençler yaz dönemi kapanınca gelir (o dönemde tutulan avcı sayılsın diye); transfer
     // dönemleri kapalıysa hemen.
     const summerPending =
+      interimSummer ||
       windows.some((w) => w.kind === "summer") ||
       kept.some((w) => w.kind === "summer" && w.status === "open");
     const youthArrived = summerPending ? null : await youthIntake(tx, season);

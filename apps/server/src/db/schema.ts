@@ -523,6 +523,17 @@ export const seasons = pgTable("seasons", {
   createdAt: createdAt(),
 });
 
+/**
+ * Sıfırlamadan sonraki ara dönem (GAME_DESIGN › Ligi sıfırla › Sıfırlamadan sonra ara dönem): satır
+ * varsa lig sıfırlandı ve 1. sezon henüz başlatılmadı. Tek satırdır (`id` hep 1); sıfırlama yazar,
+ * `startSeason` siler. Bu sürede kimlik serbesttir ve 1. sezonun yaz dönemi planlanan bitişinde
+ * kapanmaz (`league/interim.ts`).
+ */
+export const leagueInterim = pgTable("league_interim", {
+  id: integer("id").primaryKey().default(1),
+  since: timestamp("since", { withTimezone: true }).notNull(),
+});
+
 export const fixtures = pgTable(
   "fixtures",
   {

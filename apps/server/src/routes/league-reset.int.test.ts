@@ -1,18 +1,21 @@
 import { ResetLeagueResponseSchema } from "@kagz/shared";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import {
+  auctionLots,
   auctions,
   auditLog,
+  bids,
   budgetTransactions,
   clubs,
   facilities,
   favoriteHistory,
   fixtures,
   invites,
+  leagueInterim,
   news,
   players,
   seasons,
@@ -21,6 +24,8 @@ import {
   users,
 } from "../db/schema";
 import { cosmeticOwnership, walletTransactions } from "../db/schema-social";
+import { runDueAuctions, settleAuctions } from "../league/auction";
+import { seasonState } from "../league/contracts";
 import { setFavorite } from "../league/favorites";
 import { clubStrengths, startSeason } from "../league/service";
 import { ensureStart } from "../social/betting";
@@ -133,6 +138,23 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
       payload: body,
     });
   const errorCode = (res: Awaited<ReturnType<typeof reset>>) => res.json().error.code as string;
+  const get = (url: string) =>
+    app.inject({ method: "GET", url: `/api${url}`, headers: { cookie: ownerCookie } });
+  /** Dalgası açılmış, teklif almamış bir lig oyuncusu. */
+  const openLeagueLot = async () => {
+    const [lot] = await db
+      .select()
+      .from(auctionLots)
+      .where(
+        and(
+          eq(auctionLots.origin, "league"),
+          eq(auctionLots.status, "open"),
+          lte(auctionLots.opensAt, new Date()),
+        ),
+      )
+      .limit(1);
+    return lot!;
+  };
 
   it("yalnızca admin; onay yazısı ve gerekçe şart", async () => {
     expect((await reset(BODY, "")).statusCode).toBe(401);
@@ -170,11 +192,14 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(res.statusCode).toBe(200);
     expect(ResetLeagueResponseSchema.parse(res.json())).toEqual({ clubs: 3, deletedBots: 2 });
 
-    // Sezon, maç, transfer dönemi, haber ve taktik kalmaz; eski bütçe hareketlerinin yerinde
-    // yalnızca yeni açılış bakiyesi durur.
+    // Sezon, maç, haber ve taktik kalmaz; eski bütçe hareketlerinin yerinde yalnızca yeni açılış
+    // bakiyesi, eski transfer dönemlerinin yerinde ara dönemin yaz dönemi durur.
     expect(await db.select().from(fixtures)).toEqual([]);
     expect(await db.select().from(seasons)).toEqual([]);
-    expect(await db.select().from(auctions)).toEqual([]);
+    const windows = await db.select().from(auctions);
+    expect(windows).toHaveLength(1);
+    expect(windows[0]).toMatchObject({ season: 1, kind: "summer", status: "scheduled" });
+    expect(windows[0]!.startsAt.getTime()).toBeLessThanOrEqual(Date.now());
     expect(await db.select().from(news)).toEqual([]);
     expect(await db.select().from(tactics)).toEqual([]);
     const money = await db.select().from(budgetTransactions);
@@ -252,10 +277,35 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     });
   });
 
-  it("sonra 1. sezon başlatılır: botlar ve PAF kurulur, açılış bakiyesi ikinci kez yatmaz", async () => {
+  it("ara dönem: kimlik serbest, yaz dönemi olağan açılır ve planlanan bitişinde kapanmaz", async () => {
+    expect(await seasonState(db)).toEqual({ season: 1, ended: false, paused: true });
+    const structure = await get("/league/structure");
+    expect(structure.json().paused).toBe(true);
+    expect((await get("/clubs/mine/identity")).json().canChange).toBe(true);
+
+    expect(await runDueAuctions(db, new Date())).toEqual([
+      expect.objectContaining({ season: 1, kind: "summer" }),
+    ]);
+    const state = (await get("/auction")).json();
+    expect(state.auction).toMatchObject({ status: "open", untilSeasonStart: true });
+    const lot = await openLeagueLot();
+    await db.insert(bids).values({ lotId: lot.id, clubId: clubsOf[0]!.id, amount: lot.basePrice });
+
+    // Dönemin bütün oyuncuları ve antrenörleri biter; dönem yine açık kalır.
+    await settleAuctions(db, new Date(Date.now() + 200 * 3_600_000));
+    const [window] = await db.select().from(auctions);
+    expect(window!.status).toBe("open");
+    const [sold] = await db.select().from(auctionLots).where(eq(auctionLots.id, lot.id));
+    expect(sold).toMatchObject({ status: "sold", winnerClubId: clubsOf[0]!.id });
+  });
+
+  it("1. sezon başlatılınca ara dönem biter: dönem kapanır, yaz dönemi yeniden kurulmaz", async () => {
     const started = await startSeason(db, { startsOn: inDays(7), actor: null });
     expect(started.season).toBe(1);
     expect(started.botsCreated).toHaveLength(1);
+    expect(await db.select().from(leagueInterim)).toEqual([]);
+    expect((await seasonState(db)).paused).toBe(false);
+    expect((await get("/clubs/mine/identity")).json().canChange).toBe(false);
     // Açılış bakiyesi sıfırlamada yattı: ikinci kez yatmaz (ortak gelir yine yatar).
     const openings = await db
       .select()
@@ -264,12 +314,55 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
         and(eq(budgetTransactions.clubId, clubsOf[0]!.id), eq(budgetTransactions.kind, "opening")),
       );
     expect(openings).toHaveLength(1);
+
+    const windows = await db.select().from(auctions).orderBy(asc(auctions.startsAt));
+    expect(windows.map((w) => [w.kind, w.status])).toEqual([
+      ["summer", "open"],
+      ["winter", "scheduled"],
+    ]);
+    expect(windows[0]!.endsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect((await get("/auction")).json().auction.untilSeasonStart).toBeUndefined();
+    await settleAuctions(db, new Date());
+    const [summer] = await db.select().from(auctions).where(eq(auctions.kind, "summer"));
+    expect(summer!.status).toBe("closed");
+
+    // PAF sezon başında kurulur, altyapıdan gençler yaz dönemi kapanınca gelir.
     const [club] = await db.select().from(clubs).where(eq(clubs.id, clubsOf[0]!.id));
-    expect(club!.youthSeededSeason).toBe(1);
+    expect(club).toMatchObject({ youthSeededSeason: 1, youthIntakeSeason: 1 });
     const paf = await db
       .select({ id: players.id })
       .from(players)
       .where(and(eq(players.clubId, clubsOf[0]!.id), eq(players.squad, "paf")));
     expect(paf.length).toBeGreaterThan(0);
+  });
+
+  it("erken başlatma: süren açık artırma o an sonuçlanır, dalgası açılmamış oyuncu satılmaz", async () => {
+    const res = await reset(BODY);
+    expect(ResetLeagueResponseSchema.parse(res.json())).toEqual({ clubs: 3, deletedBots: 1 });
+    await runDueAuctions(db, new Date());
+    const lot = await openLeagueLot();
+    await db.insert(bids).values({ lotId: lot.id, clubId: clubsOf[1]!.id, amount: lot.basePrice });
+    const hidden = await db
+      .select({ playerId: auctionLots.playerId })
+      .from(auctionLots)
+      .where(and(gt(auctionLots.opensAt, new Date()), eq(auctionLots.origin, "league")));
+    expect(hidden.length).toBeGreaterThan(0);
+
+    await startSeason(db, { startsOn: inDays(7), actor: null });
+    await settleAuctions(db, new Date());
+    const [player] = await db.select().from(players).where(eq(players.id, lot.playerId));
+    expect(player!.clubId).toBe(clubsOf[1]!.id);
+    const left = await db
+      .select({ id: players.id })
+      .from(players)
+      .where(
+        inArray(
+          players.id,
+          hidden.map((h) => h.playerId),
+        ),
+      );
+    expect(left).toEqual([]);
+    const [summer] = await db.select().from(auctions).where(eq(auctions.kind, "summer"));
+    expect(summer!.status).toBe("closed");
   });
 });
