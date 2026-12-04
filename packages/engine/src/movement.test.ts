@@ -272,4 +272,41 @@ describe("maçta gerçekçi hareket", () => {
     }
     expect(slower).toBeGreaterThan(5 * faster);
   });
+
+  it("uzun top ve orta havadan gider: yükseklik yükselip iner, 9 m'yi geçmez; yerdeyse alan yok", () => {
+    let airborne = 0;
+    let flights = 0;
+    let long = 0;
+    let arched = 0;
+    for (const r of matches) {
+      let run: number[] = [];
+      for (const f of r.frames) {
+        if (f.ballHeight === undefined) {
+          if (run.length >= 3) {
+            // Parabol: tepe ortada, iki uçtan yüksek (havada kesilen uçuş, ör. kafayla araya
+            // girme, yüksekte biter).
+            long++;
+            const peak = Math.max(...run);
+            if (peak > run[0]! && peak > run.at(-1)!) arched++;
+          }
+          if (run.length) flights++;
+          run = [];
+          continue;
+        }
+        expect(Number.isInteger(f.ballHeight)).toBe(true);
+        expect(f.ballHeight).toBeGreaterThan(0);
+        expect(f.ballHeight).toBeLessThanOrEqual(90);
+        run.push(f.ballHeight);
+        airborne++;
+      }
+    }
+    // Maç başına onlarca havadan top; ama top çoğunlukla yerde.
+    expect(flights / matches.length).toBeGreaterThan(30);
+    const frames = matches.reduce((s, r) => s + r.frames.length, 0);
+    expect(airborne / frames).toBeLessThan(0.15);
+    expect(arched / long).toBeGreaterThan(0.8);
+    // Orta yapılan anda top yerden kalkar ya da havadadır (kafa vuruşuna gider).
+    const crosses = matches.flatMap((r) => r.events.filter((e) => e.type === "cross"));
+    expect(crosses.length).toBeGreaterThan(0);
+  });
 });

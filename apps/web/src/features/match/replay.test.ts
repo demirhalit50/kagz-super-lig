@@ -58,6 +58,19 @@ describe("interpolateFrame", () => {
     expect(f.away[0]).toBeCloseTo(300);
   });
 
+  it("top yüksekliği doğrusal; yerde alan yok", () => {
+    const air = [
+      frame(0, 0),
+      { ...frame(0.5, 100), ballHeight: 40 },
+      { ...frame(1, 200), ballHeight: 20 },
+      frame(1.5, 300),
+    ];
+    expect(interpolateFrame(air, 0.25)!.ballHeight).toBeCloseTo(20);
+    expect(interpolateFrame(air, 0.75)!.ballHeight).toBeCloseTo(30);
+    expect(interpolateFrame(air, 1.25)!.ballHeight).toBeCloseTo(10);
+    expect(interpolateFrame(frames, 0.75)!.ballHeight).toBeUndefined();
+  });
+
   it("sınırların dışında son/ilk örneğe sabitlenir", () => {
     expect(interpolateFrame(frames, 99)!.ball[0]).toBe(300);
     expect(interpolateFrame(frames, -5)!.ball[0]).toBe(0);

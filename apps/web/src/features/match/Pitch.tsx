@@ -61,19 +61,45 @@ export const Pitch = memo(function Pitch({
             lineup={lineups?.away}
             carrierSlot={carrier?.side === "away" ? carrier.slot : null}
           />
-          <circle
-            cx={frame.ball[0]}
-            cy={frame.ball[1]}
-            r={8}
-            fill="#fff"
-            stroke="#0E141B"
-            strokeWidth={2}
-          />
+          <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} />
         </>
       )}
     </svg>
   );
 });
+
+/** Havadaki top: yükseldikçe büyür ve biraz yukarı kalkar, gölgesi yerdeki noktada kalır. */
+const BALL_R = 8;
+/** Yükseklik (dm) başına büyüme: 9 m'de top yaklaşık iki katı. */
+const BALL_GROW = 1 / 90;
+/** Yükseklik (dm) başına yukarı kayma (sahada derinlik hissi). */
+const BALL_LIFT = 0.35;
+
+export function Ball({ x, y, height }: { x: number; y: number; height: number }) {
+  const h = Math.max(0, height);
+  return (
+    <>
+      {h > 0 && (
+        <ellipse
+          cx={x}
+          cy={y}
+          rx={BALL_R + 2}
+          ry={BALL_R * 0.7}
+          fill="#000"
+          fillOpacity={Math.max(0.15, 0.4 - h / 300)}
+        />
+      )}
+      <circle
+        cx={x}
+        cy={y - h * BALL_LIFT}
+        r={BALL_R * (1 + h * BALL_GROW)}
+        fill="#fff"
+        stroke="#0E141B"
+        strokeWidth={2}
+      />
+    </>
+  );
+}
 
 /**
  * Sahanın zemini ve çizgileri (desimetre koordinatları, `viewBox` −20…L+20 × −20…W+20). 2D maç
