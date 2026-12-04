@@ -7,6 +7,7 @@ import {
 } from "@kagz/shared";
 import { ArrowLeftRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { AttributeGroups, orderedGroups } from "@/features/squad/PlayerSheet";
 import { attributeTone, fullName, readAttribute } from "@/features/squad/player-utils";
 import { cn } from "@/lib/utils";
@@ -104,6 +105,17 @@ export function PlayerComparison({
           ))}
         </tbody>
       </table>
+      <AttributeRadar player={a} compare={b} />
+      <p className="flex justify-center gap-4 text-xs text-muted">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-home" aria-hidden />
+          {a.lastName}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-away" aria-hidden />
+          {b.lastName}
+        </span>
+      </p>
       <Button onClick={onSwap} className="w-full">
         <ArrowLeftRight /> Yer değiştir
       </Button>
