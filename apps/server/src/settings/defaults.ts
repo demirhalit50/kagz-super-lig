@@ -598,10 +598,17 @@ export const SETTINGS = {
     description:
       "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
   },
-  "auction.durationHours": {
+  // Dalgalı havuz (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Dalgalı havuz).
+  "auction.windowHours": {
     schema: z.number().min(1).max(336),
-    default: 48,
-    description: "Transfer döneminin süresi (saat); tüm oyuncular aynı anda",
+    default: 72,
+    description: "Transfer döneminin süresi (saat); oyuncular bu sürede dalgalar halinde çıkar",
+  },
+  "auction.waveHours": {
+    schema: z.number().min(1).max(336),
+    default: 12,
+    description:
+      "Dalga aralığı ve süresi (saat): bu kadar saatte bir yeni dalga açılır, her dalganın açık artırması bu kadar sürer",
   },
   "auction.extensionMinutes": {
     schema: z.number().min(0).max(120),
@@ -619,11 +626,6 @@ export const SETTINGS = {
     default: 1,
     description:
       "Lige sonradan katılan kulübün açılış bakiyesi: menajerli kulüplerin ortalama bütçesinin bu katı (açılış bakiyesinden az değil)",
-  },
-  "auction.listingClosesHoursBefore": {
-    schema: z.number().min(0).max(336),
-    default: 12,
-    description: "Kulüp oyuncusunu havuza, dönemin bitişine bu kadar saat kalana kadar koyabilir",
   },
   "economy.releaseCompensationRate": {
     schema: z.number().min(0).max(1),

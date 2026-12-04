@@ -8,7 +8,7 @@ import {
   type BID_ERROR_CODES,
   type LISTING_ERROR_CODES,
 } from "@kagz/shared";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { inActiveClub } from "../db/active-clubs";
@@ -24,6 +24,14 @@ import {
 } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
+import {
+  assignWaves,
+  nextWave,
+  waveCount,
+  waveEndsAt,
+  waveOpensAt,
+  waveRules,
+} from "./auction-waves";
 import { closeCoachPool, hasOpenCoachLots, openCoachPool, settleCoachLots } from "./coaches";
 import { addTransaction, auctionFinance } from "./finance";
 import { closeScoutPool, hasOpenScoutLots, openScoutPool, settleScoutLots } from "./scouts";
@@ -88,7 +96,8 @@ export interface TransferWindow {
  * belirli ve takvime bağlıdır, ayrıca başlatılmaz):
  * - **Yaz:** ilk maçtan `auction.summerOpensDaysBefore` gün önce (sezon daha geç başlatıldıysa hemen).
  * - **Kış:** ilk yarının son maçından `auction.winterOpensAfterHours` saat sonra, devre arasında.
- * İkisi de `auction.durationHours` sürer. `auction.enabled` kapalıysa hiçbir şey yazılmaz.
+ * İkisi de `auction.windowHours` sürer; oyuncular bu sürede dalgalar halinde çıkar (bkz.
+ * `runDueAuctions`). `auction.enabled` kapalıysa hiçbir şey yazılmaz.
  *
  * @param dates Sezonun maç günleri, hafta sırasıyla.
  */
@@ -102,7 +111,7 @@ export async function scheduleAuctions(
 ): Promise<TransferWindow[]> {
   const first = dates[0];
   if (!first || !(await getSetting(tx, "auction.enabled"))) return [];
-  const duration = (await getSetting(tx, "auction.durationHours")) * HOUR_MS;
+  const duration = (await waveRules(tx)).windowMs;
   const lead = (await getSetting(tx, "auction.summerOpensDaysBefore")) * DAY_MS;
   const window = (kind: Auction["kind"], startsAt: Date): TransferWindow => ({
     kind,
@@ -137,7 +146,7 @@ export async function rescheduleWinterWindow(
 ): Promise<void> {
   const startsAt = await winterStart(tx, dates);
   if (!startsAt) return;
-  const duration = (await getSetting(tx, "auction.durationHours")) * HOUR_MS;
+  const duration = (await waveRules(tx)).windowMs;
   await tx
     .update(auctions)
     .set({ startsAt, endsAt: new Date(startsAt.getTime() + duration) })
@@ -161,6 +170,11 @@ export interface OpenedAuction {
  * (`auction.poolSize`; gücü lig A takım ortalamasına göre, mevki ve yaş dağılımı dengeli, birkaç
  * yüksek potansiyelli genç) ve her oyuncuya taban fiyat, maaş ve sözleşme süresi yazar. Havuzun
  * tohumu rastgeledir ve saklanmaz: oyuncuların gizli değerleri sonradan yeniden üretilemez.
+ *
+ * **Dalgalar (Halit kararı, 2026-12-04):** dönem `auction.windowHours` sürer; ligin oyuncuları
+ * `auction.waveHours`'te bir açılan dalgalara eşit bölünür (`assignWaves`), her oyuncunun açık
+ * artırması dalgası açıldıktan `auction.waveHours` sonra biter. Dalgası açılmamış oyuncu yalnızca
+ * onu havuza koyan kulübe görünür (`auctionState`); dalgalar ayrıca "açılmaz", saat gelince görünür.
  */
 export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]> {
   const due = await db
@@ -176,6 +190,12 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
       const [auction] = await tx.select().from(auctions).where(eq(auctions.id, id));
       if (!auction || auction.status !== "scheduled") return null;
 
+      const rules = await waveRules(tx);
+      const waves = waveCount(rules);
+      const startsAt = auction.startsAt;
+      // Takvime eski süreyle yazılmış dönem de açılırken güncel süreye uzar.
+      const endsAt = new Date(startsAt.getTime() + rules.windowMs);
+      const rng = new Rng(randomBytes(16).toString("hex"));
       const size = (await getSetting(tx, "auction.poolSize"))[auction.kind];
       const [league] = await tx
         .select({ ability: sql<number | null>`avg(${players.currentAbility})::float` })
@@ -185,7 +205,7 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
       const pool =
         league?.ability == null
           ? []
-          : generateAuctionPool(new Rng(randomBytes(16).toString("hex")), {
+          : generateAuctionPool(rng, {
               size,
               leagueAbility: league.ability,
               abilitySd: mix.abilitySd,
@@ -193,38 +213,13 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
               starShare: mix.starShare,
               starPotential: [mix.starPotentialMin, mix.starPotentialMax],
             });
-      if (pool.length > 0) {
-        const rules = await pricingRules(tx);
-        const rows = await tx
-          .insert(players)
-          .values(
-            pool.map((p) => ({
-              clubId: null,
-              firstName: p.firstName,
-              lastName: p.lastName,
-              age: p.age,
-              position: p.position,
-              shirtNumber: null,
-              attributes: p.attributes,
-              currentAbility: p.currentAbility,
-              personality: p.personality,
-              potential: p.potential,
-              growthRate: p.growthRate,
-              agingProfile: p.agingProfile,
-            })),
-          )
-          .returning({ id: players.id, age: players.age, ability: players.currentAbility });
-        await tx.insert(auctionLots).values(
-          rows.map((p) => ({
-            auctionId: auction.id,
-            playerId: p.id,
-            basePrice: basePrice(p.ability, p.age, rules),
-            salary: seasonSalary(p.ability, p.age, rules),
-            contractSeasons: contractSeasons(p.age, rules),
-            endsAt: auction.endsAt,
-          })),
-        );
-      }
+
+      // Dönem açılmadan konan oyuncular ilk dalgada çıkar.
+      await tx
+        .update(auctionLots)
+        .set({ opensAt: startsAt, endsAt: waveEndsAt(startsAt, rules) })
+        .where(eq(auctionLots.auctionId, auction.id));
+
       // Serbest oyuncular (sözleşmesi biten, bırakılan) da havuza girer: aynı formülle fiyatlanır.
       const freeAgents = await tx
         .select({
@@ -241,21 +236,65 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
             sql`not exists (select 1 from ${auctionLots} where ${auctionLots.playerId} = ${players.id} and (${auctionLots.auctionId} = ${auction.id} or ${auctionLots.status} = 'open'))`,
           ),
         );
-      if (freeAgents.length > 0) {
-        const rules = await pricingRules(tx);
-        await tx.insert(auctionLots).values(
-          freeAgents.map((p) => ({
-            auctionId: auction.id,
-            playerId: p.id,
-            // 21 yaş kuralıyla havuza konan genç eski kulübü adına çıkar (bedeli ona yatar).
-            origin: p.pooledBy ? ("youth" as const) : ("free" as const),
-            sellerClubId: p.pooledBy,
-            basePrice: basePrice(p.ability, p.age, rules),
-            salary: seasonSalary(p.ability, p.age, rules),
-            contractSeasons: contractSeasons(p.age, rules),
-            endsAt: auction.endsAt,
-          })),
+      const generated = pool.length
+        ? await tx
+            .insert(players)
+            .values(
+              pool.map((p) => ({
+                clubId: null,
+                firstName: p.firstName,
+                lastName: p.lastName,
+                age: p.age,
+                position: p.position,
+                shirtNumber: null,
+                attributes: p.attributes,
+                currentAbility: p.currentAbility,
+                personality: p.personality,
+                potential: p.potential,
+                growthRate: p.growthRate,
+                agingProfile: p.agingProfile,
+              })),
+            )
+            .returning({ id: players.id, age: players.age, ability: players.currentAbility })
+        : [];
+      // Ligin çıkardığı oyuncular (üretilenler ve serbestler) dalgalara eşit bölünür; hangisinin
+      // hangi dalgada çıkacağı dalgası açılana kadar görünmez (GAME_DESIGN › Dalgalı havuz).
+      const entries = [
+        ...generated.map((p) => ({ ...p, origin: "league" as const, sellerClubId: null })),
+        // 21 yaş kuralıyla havuza konan genç eski kulübü adına çıkar (bedeli ona yatar).
+        ...freeAgents.map((p) => ({
+          id: p.id,
+          age: p.age,
+          ability: p.ability,
+          origin: p.pooledBy ? ("youth" as const) : ("free" as const),
+          sellerClubId: p.pooledBy,
+        })),
+      ];
+      if (entries.length > 0) {
+        const pricing = await pricingRules(tx);
+        const assigned = assignWaves(
+          entries.map((e) => e.ability),
+          waves,
+          rng,
         );
+        await tx.insert(auctionLots).values(
+          entries.map((p, i) => {
+            const opensAt = waveOpensAt(startsAt, assigned[i]!, rules);
+            return {
+              auctionId: auction.id,
+              playerId: p.id,
+              origin: p.origin,
+              sellerClubId: p.sellerClubId,
+              basePrice: basePrice(p.ability, p.age, pricing),
+              salary: seasonSalary(p.ability, p.age, pricing),
+              contractSeasons: contractSeasons(p.age, pricing),
+              opensAt,
+              endsAt: waveEndsAt(opensAt, rules),
+            };
+          }),
+        );
+      }
+      if (freeAgents.length > 0) {
         await tx
           .update(players)
           .set({ pooledByClubId: null })
@@ -272,11 +311,12 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
         .where(eq(auctionLots.auctionId, auction.id));
       const lots = count?.n ?? 0;
       const listed = lots - pool.length - freeAgents.length;
-      // Yaz döneminde antrenör havuzu da açılır (GAME_DESIGN › Antrenör).
-      const coachPool = await openCoachPool(tx, auction);
-      const scoutPool = await openScoutPool(tx, auction);
+      // Yaz döneminde antrenör havuzu da açılır (GAME_DESIGN › Antrenör); dönem boyunca sürer.
+      const coachPool = await openCoachPool(tx, { ...auction, endsAt });
+      // Genç yetenek avcıları ilk dalgayla çıkar.
+      const scoutPool = await openScoutPool(tx, auction, waveEndsAt(startsAt, rules));
 
-      await tx.update(auctions).set({ status: "open" }).where(eq(auctions.id, auction.id));
+      await tx.update(auctions).set({ status: "open", endsAt }).where(eq(auctions.id, auction.id));
       await writeAudit(tx, {
         actor: null,
         action: "auction.open",
@@ -285,11 +325,12 @@ export async function runDueAuctions(db: Db, now: Date): Promise<OpenedAuction[]
           season: auction.season,
           kind: auction.kind,
           lots,
+          waves,
           ...(freeAgents.length ? { freeAgents: freeAgents.length } : {}),
           ...(listed > 0 ? { listed } : {}),
           ...(coachPool > 0 ? { coaches: coachPool } : {}),
           ...(scoutPool > 0 ? { scouts: scoutPool } : {}),
-          endsAt: auction.endsAt.toISOString(),
+          endsAt: endsAt.toISOString(),
         },
       });
       return { season: auction.season, kind: auction.kind, lots };
@@ -329,14 +370,12 @@ export async function auctionState(
   now: Date,
 ): Promise<AuctionState> {
   const auction = await currentAuction(db);
-  // Dönem açılmadan önce yalnızca soran kulübün kendi havuza koyduğu oyuncular görünür.
-  const visible = !auction
-    ? null
-    : auction.status !== "scheduled"
-      ? eq(auctionLots.auctionId, auction.id)
-      : clubId
-        ? and(eq(auctionLots.auctionId, auction.id), eq(auctionLots.sellerClubId, clubId))
-        : null;
+  // Dalgası açılmamış oyuncu (dönem açılmadan önce hepsi) yalnızca onu havuza koyan kulübe görünür:
+  // hangi oyuncunun hangi dalgada çıkacağı önceden bilinmez (GAME_DESIGN › Dalgalı havuz).
+  const own = clubId ? eq(auctionLots.sellerClubId, clubId) : null;
+  const opened = auction?.status === "scheduled" ? null : lte(auctionLots.opensAt, now);
+  const shown = opened && own ? or(opened, own) : (opened ?? own);
+  const visible = auction && shown ? and(eq(auctionLots.auctionId, auction.id), shown) : null;
   const lotRows = visible
     ? await db
         .select({ lot: auctionLots, player: players })
@@ -500,10 +539,13 @@ export async function listPlayer(
 
     const auction = await listingAuction(tx);
     if (!auction) throw listingError("no_auction", "Planlanmış ya da açık bir transfer dönemi yok");
-    const closesBefore = (await getSetting(tx, "auction.listingClosesHoursBefore")) * HOUR_MS;
-    if (now.getTime() >= auction.endsAt.getTime() - closesBefore) {
-      throw listingError("listing_closed", "Bu dönem için oyuncu koyma süresi doldu");
+    // Konduktan sonra açılan ilk dalgaya girer; son dalga açıldıktan sonra oyuncu konmaz.
+    const rules = await waveRules(tx);
+    const wave = auction.status === "scheduled" ? 1 : nextWave(auction.startsAt, now, rules);
+    if (wave === null) {
+      throw listingError("listing_closed", "Son dalga açıldı; bu dönem için oyuncu konamaz");
     }
+    const opensAt = waveOpensAt(auction.startsAt, wave, rules);
     const mine = await tx
       .select({ playerId: auctionLots.playerId, squad: players.squad })
       .from(auctionLots)
@@ -528,7 +570,7 @@ export async function listPlayer(
         throw listingError("squad_too_small", "A takım en az kadro sayısının altına düşer");
       }
     }
-    const rules = await pricingRules(tx);
+    const pricing = await pricingRules(tx);
     const [lot] = await tx
       .insert(auctionLots)
       .values({
@@ -536,10 +578,11 @@ export async function listPlayer(
         playerId,
         sellerClubId: clubId,
         origin: "listed",
-        basePrice: basePrice(player.currentAbility, player.age, rules),
-        salary: seasonSalary(player.currentAbility, player.age, rules),
-        contractSeasons: contractSeasons(player.age, rules),
-        endsAt: auction.endsAt,
+        basePrice: basePrice(player.currentAbility, player.age, pricing),
+        salary: seasonSalary(player.currentAbility, player.age, pricing),
+        contractSeasons: contractSeasons(player.age, pricing),
+        opensAt,
+        endsAt: waveEndsAt(opensAt, rules),
       })
       .returning({ id: auctionLots.id });
     const state = await auctionState(tx, clubId, view, now);

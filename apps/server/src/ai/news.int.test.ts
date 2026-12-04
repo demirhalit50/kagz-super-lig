@@ -213,11 +213,11 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
         status: "open",
       })
       .returning();
-    const [listed, pooled] = await db
+    const [listed, pooled, hidden] = await db
       .select()
       .from(players)
       .where(eq(players.clubId, D.id))
-      .limit(2);
+      .limit(3);
     const lots = await db
       .insert(auctionLots)
       .values([
@@ -238,6 +238,17 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
           basePrice: 500_000,
           salary: 100_000,
           contractSeasons: 1,
+          endsAt: new Date(Date.now() + 86_400_000),
+        },
+        {
+          // Dalgası henüz açılmadı: kimseye görünmez, dedikoduya da girmez.
+          auctionId: auction!.id,
+          playerId: hidden!.id,
+          origin: "league",
+          basePrice: 9_000_000,
+          salary: 100_000,
+          contractSeasons: 1,
+          opensAt: new Date(Date.now() + 43_200_000),
           endsAt: new Date(Date.now() + 86_400_000),
         },
       ])
@@ -272,6 +283,7 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     expect(lines[2]).toContain(`${pooled!.firstName} ${pooled!.lastName}`);
     expect(lines[2]).toContain("lig havuzundan; taban fiyat 500 bin €, 0 teklif");
     expect(rumor.prompt).not.toContain(cName!);
+    expect(rumor.prompt).not.toContain(`${hidden!.firstName} ${hidden!.lastName}`);
 
     const [item] = await db.select().from(news).where(eq(news.kind, "transferRumor"));
     expect(item).toMatchObject({ source: "ai", clubIds: [D.id] });

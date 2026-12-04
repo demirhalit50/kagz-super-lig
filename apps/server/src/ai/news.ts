@@ -5,7 +5,7 @@ import {
   type NewsKind,
   type Position,
 } from "@kagz/shared";
-import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   aiNews,
@@ -351,6 +351,8 @@ async function rumorLots(
       and(
         eq(auctionLots.auctionId, auction.id),
         eq(auctionLots.status, "open"),
+        // Dalgası açılmamış oyuncu henüz kimseye görünmez (GAME_DESIGN › Dalgalı havuz).
+        lte(auctionLots.opensAt, now),
         gt(auctionLots.endsAt, now),
       ),
     )

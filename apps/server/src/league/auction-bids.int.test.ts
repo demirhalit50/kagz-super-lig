@@ -75,7 +75,12 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B, C] = (await seedTestLeague(db, 3)) as [TestClub, TestClub, TestClub];
-    await db.insert(settings).values({ key: "league.teams", value: 4 });
+    await db.insert(settings).values([
+      { key: "league.teams", value: 4 },
+      // Teklif kuralları tek dalgayla sınanır (dalgalar auction.int.test.ts'te).
+      { key: "auction.windowHours", value: 48 },
+      { key: "auction.waveHours", value: 48 },
+    ]);
     app = await buildApp({ db, config: testConfig, now: () => new Date(clock) });
     cookieA = await login(app, A.email);
     cookieB = await login(app, B.email);

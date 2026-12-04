@@ -405,9 +405,10 @@ describe.runIf(HAS_TEST_DB)(
           .from(auctions)
           .where(and(eq(auctions.season, 2), eq(auctions.kind, "summer")));
         await runDueAuctions(db, summer!.startsAt);
-        clock = summer!.startsAt.getTime() + 3_600_000;
         const [lot] = await db.select().from(auctionLots).where(eq(auctionLots.playerId, pool.id));
         expect(lot).toMatchObject({ origin: "youth", sellerClubId: A.id, status: "open" });
+        // Genç de ligin havuzuyla birlikte dalgalardan birinde çıkar.
+        clock = lot!.opensAt.getTime() + 3_600_000;
         expect((await row(pool.id)).pooledByClubId).toBeNull();
         const [freeLot] = await db
           .select()

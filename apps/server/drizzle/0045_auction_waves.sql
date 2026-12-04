@@ -1,0 +1,1 @@
+ALTER TABLE "auction_lots" ADD COLUMN "opens_at" timestamp with time zone DEFAULT now() NOT NULL;

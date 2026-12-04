@@ -170,9 +170,10 @@ export async function fireScout(
  * Yaz dönemi açılırken avcı havuzunu kurar (GAME_DESIGN: havuzda kullanıcı sayısından 4 fazla
  * avcı): önce serbest avcılar (sözleşmesi biten, kovulan), eksik kalan yeni üretilir.
  * Maaş özellik ortalamasına göre, taban fiyat maaşın katı, sözleşme 1–3 sezon (rastgele).
- * Kullanıcısı olan kulüp yoksa havuz kurulmaz. Çağıran, dönemi açan transaction'dır.
+ * Kullanıcısı olan kulüp yoksa havuz kurulmaz. Çağıran, dönemi açan transaction'dır. Avcılar
+ * dönemin ilk dalgasıyla çıkar: açık artırmaları `endsAt`'te (ilk dalganın bitişi) biter.
  */
-export async function openScoutPool(tx: Db, auction: AuctionRow): Promise<number> {
+export async function openScoutPool(tx: Db, auction: AuctionRow, endsAt: Date): Promise<number> {
   if (auction.kind !== "summer") return 0;
   const [humans] = await tx
     .select({ n: sql<number>`count(*)::int` })
@@ -203,7 +204,7 @@ export async function openScoutPool(tx: Db, auction: AuctionRow): Promise<number
         basePrice: scoutBasePrice(salary, multiple),
         salary,
         contractSeasons: rng.int(Math.min(seasons.min, seasons.max), seasons.max),
-        endsAt: auction.endsAt,
+        endsAt,
       };
     }),
   );
