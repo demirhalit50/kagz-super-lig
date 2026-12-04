@@ -844,7 +844,7 @@ export const useClubScout = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
-const SCOUT_AUCTION_KEY = ["auction", "scouts"];
+const SCOUT_SHORTLIST_KEY = ["scout-shortlist"] as const;
 
 /** Avcıyı gönder; tazminat bütçeden düşer. */
 export function useFireScout() {
@@ -853,39 +853,38 @@ export function useFireScout() {
     mutationFn: (clubId: string) => api.fireScout({ params: { clubId } }),
     onSuccess: (club) => qc.setQueryData(["scout", club.clubId], club),
     onSettled: () => {
-      for (const key of [["scouts"], ["finance"], ["finances"], SCOUT_AUCTION_KEY, AUCTION_KEY]) {
+      for (const key of [["scouts"], ["finance"], ["finances"], SCOUT_SHORTLIST_KEY, AUCTION_KEY]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
   });
 }
 
-/** Avcı havuzu; dönem açıkken 5 sn'de bir yenilenir. */
-export const useScoutAuction = () =>
+/** Kulübün haftalık avcı aday listesi (yalnızca sahibine). */
+export const useScoutShortlist = (clubId: string | undefined) =>
   useQuery({
-    queryKey: SCOUT_AUCTION_KEY,
-    queryFn: () => api.getScoutAuction(),
-    refetchInterval: (q) => (q.state.data?.auction?.status === "open" ? 5_000 : false),
+    queryKey: [...SCOUT_SHORTLIST_KEY, clubId],
+    queryFn: () => api.getScoutShortlist({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
   });
 
-/** Avcıya teklif; bloke oyuncu ve hoca açık artırmasıyla ortak. */
-export function usePlaceScoutBid() {
+/** Listeden bir avcıyla anlaş: imza ücreti ve eski avcının tazminatı bütçeden düşer. */
+export function useSignScout(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { lotId: string; amount: number }) =>
-      api.placeScoutBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
-    onSuccess: ({ lot, finance }) => {
-      qc.setQueryData(
-        SCOUT_AUCTION_KEY,
-        (old: Awaited<ReturnType<typeof api.getScoutAuction>> | undefined) =>
-          old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
-      );
-    },
+    mutationFn: ({
+      candidateId,
+      contractSeasons,
+    }: {
+      candidateId: string;
+      contractSeasons: number;
+    }) => api.signScout({ params: { clubId: clubId!, candidateId }, body: { contractSeasons } }),
+    onSuccess: (club) => qc.setQueryData(["scout", club.clubId], club),
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["finance"] });
-      void qc.invalidateQueries({ queryKey: AUCTION_KEY, exact: true });
+      for (const key of [SCOUT_SHORTLIST_KEY, ["scouts"], ["finance"], ["finances"], AUCTION_KEY]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
     },
-    onError: () => void qc.invalidateQueries({ queryKey: SCOUT_AUCTION_KEY }),
   });
 }
 

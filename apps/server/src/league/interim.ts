@@ -1,7 +1,7 @@
 import type { Auction } from "@kagz/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { auctionLots, auctions, leagueInterim, scoutLots } from "../db/schema";
+import { auctionLots, auctions, leagueInterim } from "../db/schema";
 import { getSetting } from "../settings/service";
 import { waveRules, wavesView, type WaveRules } from "./auction-waves";
 
@@ -83,10 +83,6 @@ async function closeNow(tx: Db, window: AuctionRow, now: Date): Promise<void> {
       endsAt: sql`least(${auctionLots.endsAt}, ${at}::timestamptz)`,
     })
     .where(and(eq(auctionLots.auctionId, window.id), eq(auctionLots.status, "open")));
-  await tx
-    .update(scoutLots)
-    .set({ endsAt: sql`least(${scoutLots.endsAt}, ${at}::timestamptz)` })
-    .where(and(eq(scoutLots.auctionId, window.id), eq(scoutLots.status, "open")));
 }
 
 /**

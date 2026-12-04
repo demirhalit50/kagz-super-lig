@@ -68,9 +68,9 @@ import {
 } from "./coach";
 import {
   ClubScoutSchema,
-  PlaceScoutBidResponseSchema,
-  ScoutAuctionStateSchema,
   ScoutPublicSchema,
+  ScoutShortlistSchema,
+  SignScoutBodySchema,
 } from "./scout";
 import { IdSchema, OkSchema, UserSchema } from "./common";
 import { ClubFacilitiesSchema, FacilityKindSchema } from "./facility";
@@ -818,20 +818,24 @@ export const contractPart1 = {
     response: ClubScoutSchema,
     access: "user",
   }),
-  /** Avcı havuzu (yaz transfer dönemiyle açılır; antrenör havuzuyla aynı kurallar). */
-  getScoutAuction: endpoint({
+  /**
+   * Kulübün haftalık avcı aday listesi (doğrudan anlaşma; scout.ts › `ScoutShortlistSchema`).
+   * Yalnızca sahibi (403).
+   */
+  getScoutShortlist: endpoint({
     method: "GET",
-    path: "/auction/scouts",
-    response: ScoutAuctionStateSchema,
+    path: "/clubs/:clubId/scout/shortlist",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ScoutShortlistSchema,
     access: "user",
   }),
-  /** Avcıya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
-  placeScoutBid: endpoint({
+  /** Listeden bir avcıyla anlaş. 403; 404 `candidate_not_found`; 409 `SIGN_SCOUT_ERROR_CODES`. */
+  signScout: endpoint({
     method: "POST",
-    path: "/auction/scouts/:lotId/bids",
-    params: z.object({ lotId: IdSchema }).strict(),
-    body: PlaceBidBodySchema,
-    response: PlaceScoutBidResponseSchema,
+    path: "/clubs/:clubId/scout/shortlist/:candidateId",
+    params: z.object({ clubId: IdSchema, candidateId: IdSchema }).strict(),
+    body: SignScoutBodySchema,
+    response: ClubScoutSchema,
     access: "user",
   }),
 

@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { AuctionFinanceSchema, AuctionSchema, MoneySchema } from "./auction";
+import { MoneySchema } from "./auction";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
  * Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararı, 2026-12-02). Kulüp,
- * altyapısına genç bulan bir avcı tutar. Avcı antrenör gibi kiralanır: yaz transfer döneminde
- * havuza çıkar, aynı açık artırma kurallarıyla (bloke, %5 artış, son dakika uzatması) tutulur,
- * sözleşmesi 1–3 sezondur, erken göndermek kalan maaşın yarısına mal olur.
+ * altyapısına genç bulan bir avcı tutar. Avcı antrenör gibi **doğrudan anlaşmayla** tutulur (Halit
+ * kararı, 2026-12-04; açık artırma kalktı): kulübe her hafta kendine özel bir aday listesi gelir,
+ * menajer beğendiğini sabit maaş ve imza ücretiyle imzalar (`ScoutShortlistSchema`). Sözleşmesi 1–3
+ * sezondur, erken göndermek kalan maaşın yarısına mal olur.
  *
  * Tek bir yeteneği vardır (1–20). Her sezon başında PAF'a gelen gençlerin **ortalama potansiyelini
  * ve wonderkid ihtimalini** avcının yeteneği belirler (genç **sayısını** altyapı tesisi belirler).
@@ -70,41 +71,64 @@ export const ClubScoutSchema = z
   .strict();
 export type ClubScout = z.infer<typeof ClubScoutSchema>;
 
-/** Avcı havuzundaki bir avcı; teklif alanları oyuncu `Lot`'uyla aynı anlamdadır. */
-export const ScoutLotSchema = z
+/** Avcı sözleşmesi en fazla bu kadar sezon (antrenörle aynı). */
+export const SCOUT_CONTRACT_SEASONS_MAX = 3;
+
+/**
+ * Doğrudan anlaşma (GAME_DESIGN › Genç yetenek avcısı; kurallar antrenörünkiyle aynı, bkz. coach.ts ›
+ * `CoachShortlistSchema`). Adayların yeteneği kulübün ilk 11 gücüne, sayısı ve kayması kulübün scout
+ * ağı tesisine göre belirlenir; liste haftada bir, haftanın son maç günü işinden sonra yenilenir,
+ * imzalanmayan adaylar listeyle gider. Antrenör ve avcı listeleri ayrıdır. Liste yalnızca kulübün
+ * sahibine görünür (403).
+ */
+export const ScoutCandidateSchema = z
   .object({
     id: IdSchema,
+    /** Aday henüz kimsenin değil: `clubId` null. */
     scout: ScoutPublicSchema,
+    /** Sezonluk maaş (€, `scout.salary`). */
     salary: MoneySchema,
-    contractSeasons: z.number().int().min(1).max(3),
-    basePrice: MoneySchema,
-    highestBid: MoneySchema.nullable(),
-    bidCount: z.number().int().min(0),
-    minNextBid: MoneySchema,
-    endsAt: IsoDateTimeSchema,
-    status: z.enum(["open", "sold", "unsold"]),
-    leading: z.boolean(),
-    winnerClubId: IdSchema.nullable(),
+    /** Tek seferlik imza ücreti (€, `scout.basePriceMultiple`). */
+    signingFee: MoneySchema,
+    /** Bu avcıyla sıradaki sezon başında gelecek gençlerin beklenen kalitesi. */
+    outlook: ScoutOutlookSchema,
   })
   .strict();
-export type ScoutLot = z.infer<typeof ScoutLotSchema>;
+export type ScoutCandidate = z.infer<typeof ScoutCandidateSchema>;
 
-export const ScoutAuctionStateSchema = z
+export const ScoutShortlistSchema = z
   .object({
-    auction: AuctionSchema.nullable(),
-    lots: z.array(ScoutLotSchema),
-    /** Bloke; oyuncu, antrenör ve avcı tekliflerinin toplamıdır. Kulübü olmayan kullanıcıda null. */
-    finance: AuctionFinanceSchema.nullable(),
-    /** Bir avcı kazanılırsa mevcut avcının tazminatı; avcı yoksa null. */
+    clubId: IdSchema,
+    candidates: z.array(ScoutCandidateSchema),
+    /** Listenin bir sonraki yenilenme zamanı (haftanın son maç günü işinden sonra). */
+    refreshesAt: IsoDateTimeSchema,
+    /** Bu hafta avcı imzalandı mı (haftada en fazla bir). */
+    signedThisWeek: z.boolean(),
+    /** İmzalanırsa mevcut avcının tazminatı (gönderme kuralı); avcı yoksa null. */
     replaceCost: MoneySchema.nullable(),
+    /** Kullanılabilir bütçe (bütçe − açık artırma blokesi). */
+    available: MoneySchema,
     serverTime: IsoDateTimeSchema,
   })
   .strict();
-export type ScoutAuctionState = z.infer<typeof ScoutAuctionStateSchema>;
+export type ScoutShortlist = z.infer<typeof ScoutShortlistSchema>;
 
-export const PlaceScoutBidResponseSchema = z
-  .object({ lot: ScoutLotSchema, finance: AuctionFinanceSchema })
+/**
+ * İmza: sözleşme süresi (1–3 sezon) seçilir. İmza ücreti ve (varsa) eski avcının tazminatı bütçeden
+ * hemen düşer; maaş maaş tavanına karşı denetlenir. Yanıt kulübün yeni avcısıdır. Hatalar: 403 sahibi
+ * değil; 404 `candidate_not_found` (aday listede yok ya da liste yenilendi); 409
+ * `SIGN_SCOUT_ERROR_CODES`. İşlem kaydı yok (oyun işlemi).
+ */
+export const SignScoutBodySchema = z
+  .object({ contractSeasons: z.number().int().min(1).max(SCOUT_CONTRACT_SEASONS_MAX) })
   .strict();
+export type SignScoutBody = z.infer<typeof SignScoutBodySchema>;
+
+export const SIGN_SCOUT_ERROR_CODES = [
+  "already_signed_this_week",
+  "insufficient_funds",
+  "wage_cap_exceeded",
+] as const;
 
 /** Gönderme hataları (409): avcı yok, bütçe tazminata yetmiyor. */
 export const FIRE_SCOUT_ERROR_CODES = ["no_scout", "insufficient_funds"] as const;

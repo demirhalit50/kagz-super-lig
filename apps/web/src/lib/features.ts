@@ -42,7 +42,7 @@ export const FEATURES = {
   scout: {
     label: "Yetenek avcısı",
     ready: true,
-    endpoints: ["listScouts", "getClubScout", "fireScout", "getScoutAuction", "placeScoutBid"],
+    endpoints: ["listScouts", "getClubScout", "fireScout", "getScoutShortlist", "signScout"],
   },
   youth: {
     label: "PAF takım",

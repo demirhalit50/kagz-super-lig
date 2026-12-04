@@ -521,47 +521,13 @@ export const scouts = pgTable(
     /** Sezonluk maaş (€) ve sözleşmenin bittiği sezon (dahil); serbest avcıda 0 ve null. */
     salary: bigint("salary", { mode: "number" }).notNull().default(0),
     contractUntilSeason: integer("contract_until_season"),
+    /** Serbest kaldığı sezon; kulübü varken ve hiç imzalanmamış adayda null (antrenörle aynı). */
+    freeSinceSeason: integer("free_since_season"),
+    /** Serbest avcının ayrıldığı kulüp (o kulübün aday listesine çıkmaz). */
+    lastClubId: uuid("last_club_id").references(() => clubs.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("scouts_club").on(t.clubId)],
-);
-
-/** Yaz döneminin avcı havuzundaki bir avcı (teklif kuralları oyuncu havuzuyla aynı). */
-export const scoutLots = pgTable(
-  "scout_lots",
-  {
-    id: id(),
-    auctionId: uuid("auction_id")
-      .notNull()
-      .references(() => auctions.id, { onDelete: "cascade" }),
-    scoutId: uuid("scout_id")
-      .notNull()
-      .references(() => scouts.id, { onDelete: "cascade" }),
-    basePrice: bigint("base_price", { mode: "number" }).notNull(),
-    salary: bigint("salary", { mode: "number" }).notNull(),
-    contractSeasons: integer("contract_seasons").notNull(),
-    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
-    status: text("status").$type<Lot["status"]>().notNull().default("open"),
-    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
-    createdAt: createdAt(),
-  },
-  (t) => [uniqueIndex("scout_lots_auction_scout").on(t.auctionId, t.scoutId)],
-);
-
-export const scoutBids = pgTable(
-  "scout_bids",
-  {
-    id: id(),
-    lotId: uuid("lot_id")
-      .notNull()
-      .references(() => scoutLots.id, { onDelete: "cascade" }),
-    clubId: uuid("club_id")
-      .notNull()
-      .references(() => clubs.id),
-    amount: bigint("amount", { mode: "number" }).notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [index("scout_bids_lot_idx").on(t.lotId, t.amount)],
 );
 
 /**
@@ -912,8 +878,8 @@ export const staffShortlists = pgTable(
 );
 
 /**
- * Listedeki bir aday: sabit maaş ve imza ücreti. Antrenör adayı `coaches` tablosundadır (kulübü
- * yok); bir antrenör aynı anda yalnızca bir listede olur.
+ * Listedeki bir aday: sabit maaş ve imza ücreti. Antrenör adayı `coaches`, avcı adayı `scouts`
+ * tablosundadır (kulübü yok); bir antrenör ya da avcı aynı anda yalnızca bir listede olur.
  */
 export const staffCandidates = pgTable(
   "staff_candidates",
@@ -925,11 +891,13 @@ export const staffCandidates = pgTable(
     kind: staffKind("kind").notNull(),
     slot: integer("slot").notNull(),
     coachId: uuid("coach_id").references(() => coaches.id, { onDelete: "cascade" }),
+    scoutId: uuid("scout_id").references(() => scouts.id, { onDelete: "cascade" }),
     salary: bigint("salary", { mode: "number" }).notNull(),
     signingFee: bigint("signing_fee", { mode: "number" }).notNull(),
   },
   (t) => [
     uniqueIndex("staff_candidates_coach").on(t.coachId),
+    uniqueIndex("staff_candidates_scout").on(t.scoutId),
     index("staff_candidates_club").on(t.clubId, t.kind),
   ],
 );

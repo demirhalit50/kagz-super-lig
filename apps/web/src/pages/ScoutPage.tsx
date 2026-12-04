@@ -1,29 +1,20 @@
 import type { ClubScout } from "@kagz/shared";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BidBar } from "@/features/auction/BidBar";
-import { LotCard } from "@/features/auction/LotCard";
-import { useServerNow } from "@/features/auction/auction-utils";
 import { ScoutOutlookFacts } from "@/features/scout/ScoutOutlook";
+import { ScoutShortlist } from "@/features/scout/ScoutShortlist";
 import { Fact } from "@/features/squad/PlayerSheet";
-import {
-  useClubs,
-  useClubScout,
-  useFireScout,
-  useMe,
-  useScoutAuction,
-  useScouts,
-} from "@/hooks/queries";
-import { formatMoney, formatRemaining } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle, Placeholder } from "./common";
+import { useClubs, useClubScout, useFireScout, useMe, useScouts } from "@/hooks/queries";
 import { displayAttribute } from "@/lib/attribute-scale";
+import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
 
 /**
  * Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı). Kendi avcın ve sözleşmen, gelecek
- * gençlerin beklenen kalitesi, gönderme, avcı havuzu (hoca havuzuyla aynı kurallar) ve lig geneli.
+ * gençlerin beklenen kalitesi, gönderme, haftalık avcı adayları (doğrudan anlaşma, antrenörle aynı
+ * kurallar) ve lig geneli.
  */
 export function ScoutPage() {
   const me = useMe();
@@ -46,7 +37,7 @@ export function ScoutPage() {
       ) : (
         <OwnScout club={own.data} />
       )}
-      {clubId && <ScoutPool />}
+      {clubId && <ScoutShortlist clubId={clubId} />}
       <LeagueScouts ownClubId={clubId} />
     </div>
   );
@@ -66,7 +57,7 @@ function OwnScout({ club }: { club: ClubScout }) {
         <CardContent className="flex flex-col gap-3 text-sm text-muted">
           <p>Avcısı olmayan kulübe gençler yine gelir ama en zayıf seviyede.</p>
           <ScoutOutlookFacts outlook={outlook} />
-          <p>Aşağıdaki avcı havuzundan teklif vererek bir avcı tutabilirsin.</p>
+          <p>Aşağıdaki bu haftanın adaylarından biriyle anlaşarak avcı tutabilirsin.</p>
         </CardContent>
       </Card>
     );
@@ -137,90 +128,6 @@ function OwnScout({ club }: { club: ClubScout }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/** Avcı havuzu: oyuncu açık artırmasıyla aynı dönem, bloke ve teklif kuralları. */
-function ScoutPool() {
-  const state = useScoutAuction();
-  const clubs = useClubs();
-  const now = useServerNow(state.data?.serverTime, state.dataUpdatedAt);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
-  const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
-
-  if (state.isLoading) return <LoadingList rows={3} />;
-  if (state.error || !state.data) return <ErrorBox error={state.error} />;
-  const { auction, lots, finance, replaceCost } = state.data;
-  if (!auction) {
-    return (
-      <Placeholder phase="Avcı havuzu kapalı">
-        Avcılar yaz transfer döneminde havuza çıkar.
-      </Placeholder>
-    );
-  }
-  const open = auction.status === "open";
-  const endsAt = Date.parse(auction.endsAt);
-  const selected = lots.find((l) => l.id === selectedId) ?? null;
-  const name = (l: (typeof lots)[number]) => `${l.scout.firstName} ${l.scout.lastName}`;
-
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="scout-pool-title">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="scout-pool-title" className="font-display text-lg font-semibold">
-          Avcı havuzu
-        </h2>
-        <span className="text-sm text-muted tabular-nums">
-          {open ? `${formatRemaining(endsAt - now)} kaldı` : "Bitti"}
-        </span>
-      </div>
-      {finance && (
-        <p className="-mt-2 text-sm text-muted">
-          Kullanılabilir{" "}
-          <span className="font-semibold text-foreground tabular-nums">
-            {formatMoney(finance.available)}
-          </span>{" "}
-          · Bloke {formatMoney(finance.blocked)} ·{" "}
-          <Link to="/finance" className="text-home underline">
-            Finans
-          </Link>
-        </p>
-      )}
-      {replaceCost !== null && open && (
-        <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
-          Bir avcı kazanırsan şimdiki avcın otomatik gönderilir ve{" "}
-          <strong className="tabular-nums">{formatMoney(replaceCost)}</strong> tazminat ödenir. Bu
-          tutar teklif verirken kullanılabilir paradan ayrılmış sayılır.
-        </p>
-      )}
-      <ul className="flex flex-col gap-2" aria-label="Avcı havuzu">
-        {lots.map((lot) => (
-          <LotCard
-            key={lot.id}
-            lot={lot}
-            name={name(lot)}
-            subtitle={`${lot.scout.age} yaş · ${formatMoney(lot.salary)}/sezon · ${lot.contractSeasons} sezon`}
-            rating={{ value: displayAttribute(lot.scout.ability), label: "Yetenek" }}
-            now={now}
-            auctionEndsAt={endsAt}
-            outbid={myBids.has(lot.id)}
-            selected={lot.id === selectedId}
-            winner={lot.winnerClubId ? clubById.get(lot.winnerClubId) : undefined}
-            onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
-          />
-        ))}
-      </ul>
-      {open && finance && (
-        <>
-          <div aria-hidden className="h-44" />
-          <BidBar
-            kind="scout"
-            lot={selected && { ...selected, name: name(selected) }}
-            onBid={(id) => setMyBids((s) => new Set(s).add(id))}
-          />
-        </>
-      )}
-    </section>
   );
 }
 

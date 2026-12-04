@@ -1,34 +1,26 @@
-import { randomBytes } from "node:crypto";
-import { Rng } from "@kagz/engine";
-import {
-  minNextBid,
-  type AuctionFinance,
-  type BID_ERROR_CODES,
-  type ClubScout,
-  type ScoutAuctionState,
-  type ScoutLot,
-  type ScoutOutlook,
-  type ScoutPublic,
-  type FIRE_SCOUT_ERROR_CODES,
-  type User,
+import type {
+  ClubScout,
+  ScoutOutlook,
+  ScoutPublic,
+  FIRE_SCOUT_ERROR_CODES,
+  User,
 } from "@kagz/shared";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { auctions, clubs, facilities, scoutBids, scoutLots, scouts } from "../db/schema";
-import { generateScout, scoutBasePrice, scoutSalary } from "../domain/scouts";
+import { clubs, facilities, scouts } from "../db/schema";
 import { intakeQuality } from "../domain/youth";
 import { contractSeasonsLeft, releaseCompensation } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
-import { viewAuction } from "./interim";
 
-type ScoutRow = typeof scouts.$inferSelect;
-type AuctionRow = typeof auctions.$inferSelect;
+export type ScoutRow = typeof scouts.$inferSelect;
 
-const nameOf = (c: Pick<ScoutRow, "firstName" | "lastName">) => `${c.firstName} ${c.lastName}`;
+export const scoutName = (c: Pick<ScoutRow, "firstName" | "lastName">) =>
+  `${c.firstName} ${c.lastName}`;
+const nameOf = scoutName;
 
 /** Herkese açık avcı bilgisi: ad, yaş, yetenek (maaş ve sözleşme yok). */
 export const toScoutPublic = (c: ScoutRow): ScoutPublic => ({
@@ -62,7 +54,11 @@ async function fireCostOf(db: Db, scout: ScoutRow): Promise<{ left: number; cost
 }
 
 /** Kulübe sıradaki sezon başında gelecek gençlerin beklenen kalitesi ve sayısı. */
-async function outlookOf(db: Db, clubId: string, ability: number | null): Promise<ScoutOutlook> {
+export async function outlookOf(
+  db: Db,
+  clubId: string,
+  ability: number | null,
+): Promise<ScoutOutlook> {
   const [academy] = await db
     .select({ level: facilities.level })
     .from(facilities)
@@ -100,11 +96,20 @@ export async function clubScout(db: Db, clubId: string): Promise<ClubScout> {
   };
 }
 
+/** Serbest avcı alanları: kulüpsüz, maaşsız, sözleşmesiz; ne zaman ve nereden ayrıldığı. */
+const freeAgent = (scout: ScoutRow, season: number) => ({
+  clubId: null,
+  salary: 0,
+  contractUntilSeason: null,
+  freeSinceSeason: season,
+  lastClubId: scout.clubId,
+});
+
 /**
- * Avcıyı kulüpten ayırır: tazminat `releaseCompensation` hareketi olarak yazılır, avcı
- * serbest kalır (sıradaki yaz döneminin havuzuna çıkar). Çağıran transaction içinde olmalıdır.
+ * Avcıyı kulüpten ayırır: tazminat `releaseCompensation` hareketi olarak yazılır, avcı serbest
+ * kalır (başka kulüplerin aday listesine çıkabilir). Çağıran transaction içinde olmalıdır.
  */
-async function dismiss(
+export async function dismissScout(
   tx: Db,
   scout: ScoutRow,
   detail: { cost: number; season: number; now: Date },
@@ -120,10 +125,7 @@ async function dismiss(
       at: detail.now,
     });
   }
-  await tx
-    .update(scouts)
-    .set({ clubId: null, salary: 0, contractUntilSeason: null })
-    .where(eq(scouts.id, scout.id));
+  await tx.update(scouts).set(freeAgent(scout, detail.season)).where(eq(scouts.id, scout.id));
 }
 
 const fireError = (code: (typeof FIRE_SCOUT_ERROR_CODES)[number], message: string) =>
@@ -149,7 +151,7 @@ export async function fireScout(
       throw fireError("insufficient_funds", "Kullanılabilir bütçe tazminata yetmiyor");
     }
     const { season } = await seasonState(tx);
-    await dismiss(tx, scout, { cost, season, now });
+    await dismissScout(tx, scout, { cost, season, now });
     await writeAudit(tx, {
       actor,
       action: "scout.fire",
@@ -168,336 +170,8 @@ export async function fireScout(
 }
 
 /**
- * Yaz dönemi açılırken avcı havuzunu kurar (GAME_DESIGN: havuzda kullanıcı sayısından 4 fazla
- * avcı): önce serbest avcılar (sözleşmesi biten, kovulan), eksik kalan yeni üretilir.
- * Maaş özellik ortalamasına göre, taban fiyat maaşın katı, sözleşme 1–3 sezon (rastgele).
- * Kullanıcısı olan kulüp yoksa havuz kurulmaz. Çağıran, dönemi açan transaction'dır. Avcılar
- * dönemin ilk dalgasıyla çıkar: açık artırmaları `endsAt`'te (ilk dalganın bitişi) biter.
- */
-export async function openScoutPool(tx: Db, auction: AuctionRow, endsAt: Date): Promise<number> {
-  if (auction.kind !== "summer") return 0;
-  const [humans] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(clubs)
-    .where(eq(clubs.isBot, false));
-  if (!humans?.n) return 0;
-  const target = humans.n + (await getSetting(tx, "scout.poolExtra"));
-
-  const free = await tx.select().from(scouts).where(isNull(scouts.clubId));
-  const rng = new Rng(randomBytes(16).toString("hex"));
-  const generator = await getSetting(tx, "scout.generator");
-  const fresh = Array.from({ length: Math.max(0, target - free.length) }, () =>
-    generateScout(rng, generator),
-  );
-  const created = fresh.length ? await tx.insert(scouts).values(fresh).returning() : [];
-  const pool = [...free, ...created];
-  if (pool.length === 0) return 0;
-
-  const salaryRule = await getSetting(tx, "scout.salary");
-  const multiple = await getSetting(tx, "scout.basePriceMultiple");
-  const seasons = await getSetting(tx, "scout.contractSeasons");
-  await tx.insert(scoutLots).values(
-    pool.map((scout) => {
-      const salary = scoutSalary(scout.ability, salaryRule);
-      return {
-        auctionId: auction.id,
-        scoutId: scout.id,
-        basePrice: scoutBasePrice(salary, multiple),
-        salary,
-        contractSeasons: rng.int(Math.min(seasons.min, seasons.max), seasons.max),
-        endsAt,
-      };
-    }),
-  );
-  return pool.length;
-}
-
-/** Gösterilecek yaz dönemi: açık olan; yoksa sıradaki planlanmış; o da yoksa en son biten. */
-async function scoutAuction(db: Db): Promise<AuctionRow | null> {
-  const rows = await db
-    .select()
-    .from(auctions)
-    .where(
-      and(eq(auctions.kind, "summer"), inArray(auctions.status, ["scheduled", "open", "closed"])),
-    )
-    .orderBy(desc(auctions.startsAt));
-  return (
-    rows.find((a) => a.status === "open") ??
-    [...rows].reverse().find((a) => a.status === "scheduled") ??
-    rows.find((a) => a.status === "closed") ??
-    null
-  );
-}
-
-/** Kulübün önde olduğu, henüz kesinleşmemiş avcı teklifleri. */
-async function leadingScoutLots(db: Db, clubId: string): Promise<string[]> {
-  const rows = await db.execute<{ id: string }>(sql`
-    select l.id
-    from scout_lots l
-    join lateral (
-      select b.club_id from scout_bids b
-      where b.lot_id = l.id order by b.amount desc, b.created_at asc limit 1
-    ) top on true
-    where l.status = 'open' and top.club_id = ${clubId}
-  `);
-  return rows.map((r) => r.id);
-}
-
-/**
- * Avcı havuzunun durumu (shared `ScoutAuctionState`). Kurallar oyuncu havuzuyla aynıdır: en
- * yüksek teklifin tutarı herkese görünür, kimin verdiği gizlidir; süresi dolan ama kesinleşmemiş
- * avcı sonucuyla gösterilir. `finance` oyuncu açık artırmasıyla ortaktır (bloke, oyuncu ve
- * avcı tekliflerinin toplamı); `replaceCost` kulübün mevcut avcısının tazminatıdır.
- */
-export async function scoutAuctionState(
-  db: Db,
-  clubId: string | null,
-  now: Date,
-): Promise<ScoutAuctionState> {
-  const auction = await scoutAuction(db);
-  const rows =
-    auction && auction.status !== "scheduled"
-      ? await db
-          .select({ lot: scoutLots, scout: scouts })
-          .from(scoutLots)
-          .innerJoin(scouts, eq(scouts.id, scoutLots.scoutId))
-          .where(eq(scoutLots.auctionId, auction.id))
-          .orderBy(desc(scoutLots.basePrice), asc(scoutLots.id))
-      : [];
-  const bidRows = rows.length
-    ? await db
-        .select({ lotId: scoutBids.lotId, clubId: scoutBids.clubId, amount: scoutBids.amount })
-        .from(scoutBids)
-        .where(
-          inArray(
-            scoutBids.lotId,
-            rows.map((r) => r.lot.id),
-          ),
-        )
-        .orderBy(desc(scoutBids.amount), asc(scoutBids.createdAt))
-    : [];
-  const top = new Map<string, { clubId: string; amount: number }>();
-  const counts = new Map<string, number>();
-  for (const b of bidRows) {
-    if (!top.has(b.lotId)) top.set(b.lotId, b);
-    counts.set(b.lotId, (counts.get(b.lotId) ?? 0) + 1);
-  }
-
-  const lots: ScoutLot[] = rows.map(({ lot, scout }) => {
-    const highest = top.get(lot.id) ?? null;
-    const mine = clubId !== null && highest?.clubId === clubId;
-    const ended = lot.endsAt.getTime() <= now.getTime();
-    const status = lot.status === "open" && ended ? (highest ? "sold" : "unsold") : lot.status;
-    return {
-      id: lot.id,
-      scout: toScoutPublic(scout),
-      salary: lot.salary,
-      contractSeasons: lot.contractSeasons,
-      basePrice: lot.basePrice,
-      highestBid: highest?.amount ?? null,
-      bidCount: counts.get(lot.id) ?? 0,
-      minNextBid: minNextBid(lot.basePrice, highest?.amount ?? null),
-      endsAt: lot.endsAt.toISOString(),
-      status,
-      leading: status === "open" && mine,
-      winnerClubId: status === "sold" ? (lot.winnerClubId ?? highest?.clubId ?? null) : null,
-    };
-  });
-
-  return {
-    auction: auction ? await viewAuction(db, auction, now) : null,
-    lots,
-    finance: clubId ? await auctionFinance(db, clubId) : null,
-    replaceCost: clubId ? ((await clubScout(db, clubId)).contract?.fireCost ?? null) : null,
-    serverTime: now.toISOString(),
-  };
-}
-
-const bidError = (code: (typeof BID_ERROR_CODES)[number], message: string, details?: unknown) =>
-  new HttpError(409, code, message, details);
-
-/**
- * Avcıya teklif. Oyuncu teklifinden farkları:
- * - kadro ve oyuncu maaş tavanı kontrolü yoktur;
- * - kulüp aynı anda **tek** avcıda önde olabilir (iki avcı kazanıp birini tazminatla
- *   göndermek zorunda kalmasın);
- * - kulübün avcısı varsa, kazanınca kovulacağı için tazminatı kullanılabilir paradan ayrılmış
- *   sayılır (Halit kararı, 2026-12-01).
- */
-export async function placeScoutBid(
-  db: Db,
-  bid: { clubId: string; lotId: string; amount: number; now: Date },
-): Promise<{ lot: ScoutLot; finance: AuctionFinance }> {
-  const { clubId, lotId, amount, now } = bid;
-  const extension = (await getSetting(db, "auction.extensionMinutes")) * 60_000;
-  return db.transaction(async (transaction) => {
-    const tx = transaction as unknown as Db;
-    await tx.execute(sql`select id from clubs where id = ${clubId} for update`);
-    await tx.execute(sql`select id from scout_lots where id = ${lotId} for update`);
-    const [row] = await tx.select().from(scoutLots).where(eq(scoutLots.id, lotId));
-    if (!row) throw new HttpError(404, "not_found", "Yetenek avcısı havuzda yok");
-
-    const before = await scoutAuctionState(tx, clubId, now);
-    const lot = before.lots.find((l) => l.id === lotId);
-    const finance = before.finance!;
-    if (!lot || before.auction?.status !== "open" || lot.status !== "open") {
-      throw bidError("auction_closed", "Bu avcının süresi doldu");
-    }
-    if (lot.leading) throw bidError("already_leading", "En yüksek teklif zaten senin");
-    if ((await leadingScoutLots(tx, clubId)).some((id) => id !== lotId)) {
-      throw bidError(
-        "already_leading",
-        "Başka bir avcıda öndesin; aynı anda yalnızca bir avcıya teklif verebilirsin",
-      );
-    }
-    if (amount < lot.minNextBid) {
-      throw bidError("bid_too_low", "Teklif çok düşük", { minNextBid: lot.minNextBid });
-    }
-    if (amount > finance.available - (before.replaceCost ?? 0)) {
-      throw bidError(
-        "insufficient_funds",
-        before.replaceCost
-          ? "Kullanılabilir bütçe yetmiyor (mevcut avcının tazminatı ayrılır)"
-          : "Kullanılabilir bütçe yetmiyor",
-      );
-    }
-
-    await tx.insert(scoutBids).values({ lotId, clubId, amount, createdAt: now });
-    if (row.endsAt.getTime() - now.getTime() < extension) {
-      await tx
-        .update(scoutLots)
-        .set({ endsAt: new Date(now.getTime() + extension) })
-        .where(eq(scoutLots.id, lotId));
-    }
-    const after = await scoutAuctionState(tx, clubId, now);
-    return { lot: after.lots.find((l) => l.id === lotId)!, finance: after.finance! };
-  });
-}
-
-/**
- * Süresi dolan avcı tekliflerini kesinleştirir (maç günü işi her dakika çağırır): teklif alan
- * avcı en yüksek teklifi verenle sözleşme imzalar (sözleşme dönemin sezonundan başlar), bedeli
- * `transferPurchase` olarak düşer. Kulübün avcısı varsa önce o gönderilir ve tazminatı ödenir.
- */
-export async function settleScoutLots(db: Db, now: Date): Promise<number> {
-  const due = await db
-    .select({ id: scoutLots.id })
-    .from(scoutLots)
-    .where(and(eq(scoutLots.status, "open"), lte(scoutLots.endsAt, now)))
-    .orderBy(asc(scoutLots.endsAt), asc(scoutLots.id));
-  let hired = 0;
-  for (const { id } of due) {
-    await db.transaction(async (transaction) => {
-      const tx = transaction as unknown as Db;
-      await tx.execute(sql`select id from scout_lots where id = ${id} for update`);
-      const [lot] = await tx.select().from(scoutLots).where(eq(scoutLots.id, id));
-      // Bu arada gelen bir teklif süreyi uzatmış olabilir.
-      if (!lot || lot.status !== "open" || lot.endsAt.getTime() > now.getTime()) return;
-      const [winner] = await tx
-        .select({ clubId: scoutBids.clubId, amount: scoutBids.amount })
-        .from(scoutBids)
-        .where(eq(scoutBids.lotId, id))
-        .orderBy(desc(scoutBids.amount), asc(scoutBids.createdAt))
-        .limit(1);
-      if (!winner) {
-        await tx.update(scoutLots).set({ status: "unsold" }).where(eq(scoutLots.id, id));
-        return;
-      }
-      const [auction] = await tx.select().from(auctions).where(eq(auctions.id, lot.auctionId));
-      const [scout] = await tx.select().from(scouts).where(eq(scouts.id, lot.scoutId));
-      if (!auction || !scout) throw new Error(`Avcı havuzu kaydı eksik: ${id}`);
-
-      const [current] = await tx.select().from(scouts).where(eq(scouts.clubId, winner.clubId));
-      if (current) {
-        const { cost } = await fireCostOf(tx, current);
-        await dismiss(tx, current, { cost, season: auction.season, now });
-      }
-      await tx
-        .update(scouts)
-        .set({
-          clubId: winner.clubId,
-          salary: lot.salary,
-          contractUntilSeason: auction.season + lot.contractSeasons - 1,
-        })
-        .where(eq(scouts.id, scout.id));
-      await addTransaction(tx, {
-        clubId: winner.clubId,
-        amount: -winner.amount,
-        kind: "transferPurchase",
-        description: `Yetenek avcısı: ${nameOf(scout)}`,
-        season: auction.season,
-        reference: lot.id,
-        at: now,
-      });
-      await tx
-        .update(scoutLots)
-        .set({ status: "sold", winnerClubId: winner.clubId })
-        .where(eq(scoutLots.id, id));
-      hired++;
-    });
-  }
-  return hired;
-}
-
-/** Dönemin kesinleşmemiş avcı teklifi var mı? (Varsa dönem kapanmaz.) */
-export async function hasOpenScoutLots(tx: Db, auctionId: string): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: scoutLots.id })
-    .from(scoutLots)
-    .where(and(eq(scoutLots.auctionId, auctionId), eq(scoutLots.status, "open")))
-    .limit(1);
-  return row !== undefined;
-}
-
-export interface ScoutHire {
-  scout: string;
-  club: string | null;
-  amount: number;
-}
-
-/**
- * Dönem kapanırken avcı havuzunu kapatır: kiralananları (işlem kaydı için) döner, teklif
- * almayan avcıları siler (ligden ayrılırlar; sıradaki yaz havuzu yeniden üretilir).
- */
-export async function closeScoutPool(tx: Db, auctionId: string): Promise<ScoutHire[]> {
-  const rows = await tx
-    .select({
-      lotId: scoutLots.id,
-      status: scoutLots.status,
-      scoutId: scoutLots.scoutId,
-      firstName: scouts.firstName,
-      lastName: scouts.lastName,
-      club: clubs.name,
-    })
-    .from(scoutLots)
-    .innerJoin(scouts, eq(scouts.id, scoutLots.scoutId))
-    .leftJoin(clubs, eq(clubs.id, scoutLots.winnerClubId))
-    .where(eq(scoutLots.auctionId, auctionId))
-    .orderBy(asc(scoutLots.id));
-  if (rows.length === 0) return [];
-  const prices = new Map(
-    (
-      await tx
-        .select({ lotId: scoutBids.lotId, amount: sql<number>`max(${scoutBids.amount})::float` })
-        .from(scoutBids)
-        .innerJoin(scoutLots, eq(scoutLots.id, scoutBids.lotId))
-        .where(eq(scoutLots.auctionId, auctionId))
-        .groupBy(scoutBids.lotId)
-    ).map((b) => [b.lotId, b.amount]),
-  );
-  const unsold = rows.filter((r) => r.status === "unsold").map((r) => r.scoutId);
-  if (unsold.length > 0) {
-    await tx.delete(scouts).where(and(inArray(scouts.id, unsold), isNull(scouts.clubId)));
-  }
-  return rows
-    .filter((r) => r.status === "sold")
-    .map((r) => ({ scout: nameOf(r), club: r.club, amount: prices.get(r.lotId) ?? 0 }))
-    .sort((a, b) => b.amount - a.amount);
-}
-
-/**
- * Sezon sonu: sözleşmesi biten avcı kulübünden ayrılır ve serbest kalır (sıradaki yaz
- * döneminin havuzuna çıkar; eski kulübü yeniden teklif verebilir). Tazminat ödenmez.
+ * Sezon sonu: sözleşmesi biten avcı kulübünden ayrılır ve serbest kalır (başka kulüplerin aday
+ * listesine çıkabilir, eski kulübününkine değil). Tazminat ödenmez.
  */
 export async function expireScoutContracts(tx: Db, season: number): Promise<string[]> {
   const rows = await tx
@@ -507,12 +181,27 @@ export async function expireScoutContracts(tx: Db, season: number): Promise<stri
     .where(lte(scouts.contractUntilSeason, season))
     .orderBy(asc(scouts.id));
   for (const { scout } of rows) {
-    await tx
-      .update(scouts)
-      .set({ clubId: null, salary: 0, contractUntilSeason: null })
-      .where(eq(scouts.id, scout.id));
+    await tx.update(scouts).set(freeAgent(scout, season)).where(eq(scouts.id, scout.id));
   }
   return rows.map(({ scout, club }) => `${nameOf(scout)} (${club})`);
+}
+
+/**
+ * Sezon sonu: bütün bir sezon boyunca kimsenin imzalamadığı serbest avcı ligden ayrılır (kaydı
+ * silinir; listede bekliyorsa listeden de çıkar). Bu sezon serbest kalan bir sezon daha bekler.
+ */
+export async function retireFreeScouts(tx: Db, season: number): Promise<string[]> {
+  const gone = await tx
+    .delete(scouts)
+    .where(
+      and(
+        isNull(scouts.clubId),
+        isNotNull(scouts.freeSinceSeason),
+        lt(scouts.freeSinceSeason, season),
+      ),
+    )
+    .returning({ firstName: scouts.firstName, lastName: scouts.lastName });
+  return gone.map(nameOf).sort((a, b) => a.localeCompare(b, "tr"));
 }
 
 /**
