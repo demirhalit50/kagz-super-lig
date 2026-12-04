@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LEAGUE_RESET_CONFIRM } from "@kagz/shared";
+import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
 import type {
@@ -13,7 +13,7 @@ import type {
   GoalOfWeekOverview,
   AdminPlayerChanges,
   CommentatorSettings,
-  FacilityKind,
+  FacilityAnyKind,
   NewsKind,
   PressTone,
   TrainingFocus,
@@ -490,7 +490,10 @@ export const useClubFacilities = (clubId: string | undefined) =>
 export function useUpgradeFacility(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (kind: FacilityKind) => api.upgradeFacility({ params: { clubId: clubId!, kind } }),
+    mutationFn: (kind: FacilityAnyKind) =>
+      kind === SCOUT_NETWORK
+        ? api.upgradeScoutNetwork({ params: { clubId: clubId! } })
+        : api.upgradeFacility({ params: { clubId: clubId!, kind } }),
     onSuccess: (data) => {
       qc.setQueryData(["facilities", clubId], data);
       void qc.invalidateQueries({ queryKey: ["finance"] });
@@ -677,6 +680,42 @@ export const useClubCoach = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
+const COACH_SHORTLIST_KEY = ["coach-shortlist"] as const;
+
+/** Kulübün haftalık antrenör aday listesi (yalnızca sahibine). */
+export const useCoachShortlist = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: [...COACH_SHORTLIST_KEY, clubId],
+    queryFn: () => api.getCoachShortlist({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Listeden bir adayla anlaş: imza ücreti ve eski antrenörün tazminatı bütçeden düşer. */
+export function useSignCoach(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      candidateId,
+      contractSeasons,
+    }: {
+      candidateId: string;
+      contractSeasons: number;
+    }) => api.signCoach({ params: { clubId: clubId!, candidateId }, body: { contractSeasons } }),
+    onSuccess: (club) => qc.setQueryData(["coach", club.clubId], club),
+    onSettled: () => {
+      for (const key of [
+        COACH_SHORTLIST_KEY,
+        ["coaches"],
+        ["finance"],
+        ["finances"],
+        AUCTION_KEY,
+      ]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}
+
 /** Hocayı kov; tazminat bütçeden düşer. */
 export function useFireCoach() {
   const qc = useQueryClient();
@@ -684,7 +723,14 @@ export function useFireCoach() {
     mutationFn: (clubId: string) => api.fireCoach({ params: { clubId } }),
     onSuccess: (club) => qc.setQueryData(["coach", club.clubId], club),
     onSettled: () => {
-      for (const key of [["coaches"], ["finance"], ["finances"], COACH_AUCTION_KEY, AUCTION_KEY]) {
+      for (const key of [
+        ["coaches"],
+        ["finance"],
+        ["finances"],
+        COACH_AUCTION_KEY,
+        COACH_SHORTLIST_KEY,
+        AUCTION_KEY,
+      ]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },

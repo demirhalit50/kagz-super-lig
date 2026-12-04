@@ -7,6 +7,7 @@ import { BidBar } from "@/features/auction/BidBar";
 import { LotCard } from "@/features/auction/LotCard";
 import { useServerNow } from "@/features/auction/auction-utils";
 import { CoachAttributes, coachAverage, coachSummary } from "@/features/coach/CoachAttributes";
+import { CoachShortlist } from "@/features/coach/CoachShortlist";
 import { Fact } from "@/features/squad/PlayerSheet";
 import {
   useClubCoach,
@@ -16,13 +17,15 @@ import {
   useFireCoach,
   useMe,
 } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder, NoClubPlaceholder } from "./common";
 
 /**
- * Antrenör (GAME_DESIGN > Antrenör). Kendi hocan ve sözleşmen, kovma, hoca havuzu
- * (oyuncu açık artırmasıyla aynı kurallar) ve lig genelinde kimin hangi hocayla çalıştığı.
+ * Antrenör (GAME_DESIGN > Antrenör). Kendi hocan ve sözleşmen, kovma, haftalık aday listesi
+ * (doğrudan anlaşma; sunucu hazır olana kadar gerçek modda eski hoca havuzu) ve lig genelinde
+ * kimin hangi hocayla çalıştığı.
  */
 export function CoachPage() {
   const me = useMe();
@@ -41,7 +44,8 @@ export function CoachPage() {
       ) : (
         <OwnCoach club={own.data} />
       )}
-      {clubId && <CoachPool />}
+      {clubId &&
+        (isFeatureReady("coachShortlist") ? <CoachShortlist clubId={clubId} /> : <CoachPool />)}
       <LeagueCoaches ownClubId={clubId} />
     </div>
   );
@@ -63,7 +67,11 @@ function OwnCoach({ club }: { club: ClubCoach }) {
             Hocasız kulüpte oyuncuların gelişimi hocadan ne olumlu ne olumsuz etkilenir; potansiyel
             aralıkları en geniş haliyle görünür.
           </p>
-          <p>Aşağıdaki hoca havuzundan teklif vererek yeni bir hoca kiralayabilirsin.</p>
+          <p>
+            {isFeatureReady("coachShortlist")
+              ? "Aşağıdaki bu haftanın adaylarından biriyle anlaşabilirsin."
+              : "Aşağıdaki hoca havuzundan teklif vererek yeni bir hoca kiralayabilirsin."}
+          </p>
         </CardContent>
       </Card>
     );
