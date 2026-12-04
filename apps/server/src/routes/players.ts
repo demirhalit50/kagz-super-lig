@@ -1,4 +1,11 @@
-import { contract, type AbilityHistoryPoint } from "@kagz/shared";
+import {
+  ATTRIBUTE_CHANGE_WEEKS,
+  attributeDiff,
+  contract,
+  type AbilityHistoryPoint,
+  type AttributeChanges,
+  type Attributes,
+} from "@kagz/shared";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
@@ -35,6 +42,21 @@ export function abilityHistory(
   return [...past, current];
 }
 
+/**
+ * Gelişim okları: güncel özellikler ile `weeks` hafta önceki haftalık gelişim kaydının farkı.
+ * `recent` yeniden eskiye (kayıt sırasıyla); ilk kayıt son işlenen haftanın sonucudur. İki kayıttan azsa karşılaştırılacak
+ * bir önceki hafta yoktur (null).
+ */
+export function attributeChanges(
+  current: Attributes,
+  recent: readonly { attributes: Attributes }[],
+  weeks = ATTRIBUTE_CHANGE_WEEKS,
+): AttributeChanges | null {
+  if (recent.length < 2) return null;
+  const span = Math.min(weeks, recent.length - 1);
+  return { weeks: span, changes: attributeDiff(current, recent[span]!.attributes) };
+}
+
 export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
   /** Oyuncu profili: lig üyelerine açık; gizli değerler yanıta girmez (PlayerPublic). */
   registerRoute(app, contract.getPlayer, async ({ params, user }) => {
@@ -51,6 +73,14 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       .from(playerHistory)
       .where(eq(playerHistory.playerId, row.id))
       .orderBy(desc(playerHistory.season), desc(playerHistory.week));
+    const recent = await db
+      .select({ attributes: playerHistory.attributes })
+      .from(playerHistory)
+      .where(eq(playerHistory.playerId, row.id))
+      // Kayıt sırası: ertelenen hafta sonradan işlenince de gerçek sıra korunur.
+      .orderBy(desc(playerHistory.id))
+      .limit(ATTRIBUTE_CHANGE_WEEKS + 1);
+    const changes = attributeChanges(row.attributes, recent);
     return {
       player: rowToPublic(row, view),
       history: abilityHistory(history, {
@@ -58,6 +88,7 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
         age: row.age,
         currentAbility: row.currentAbility,
       }),
+      ...(changes ? { attributeChanges: changes } : {}),
     };
   });
 }

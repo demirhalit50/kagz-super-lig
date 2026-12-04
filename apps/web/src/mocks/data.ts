@@ -17,8 +17,12 @@ import {
   FRAME_INTERVAL_SECONDS,
   generateDoubleRoundRobin,
   matchInputPreimage,
+  ALL_ATTRIBUTES,
+  ATTRIBUTE_CHANGE_WEEKS,
+  GOALKEEPING_ATTRIBUTES,
   type Club,
   type AbilityHistoryPoint,
+  type AttributeChanges,
   type ConditionSample,
   type Fixture,
   type LiveTacticOrder,
@@ -510,6 +514,27 @@ export function matchReplay(fixture: Fixture): MatchReplay {
     frames: r.frames,
     condition: mockCondition(fixture, r),
   };
+}
+
+/**
+ * SAHTE gelişim okları: son 4 haftada değişen birkaç özellik (genç oyuncu artmış, 30+ oyuncu biraz
+ * düşmüş, arada değişmemiş). Ekranı geliştirmek için deterministik; sunucu gerçek haftalık kayıttan
+ * hesaplar (`attributeChanges`), buradaki sayılar oyun kuralı değildir.
+ */
+export function mockAttributeChanges(p: PlayerPublic): AttributeChanges {
+  const hash = [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 11);
+  const sign = p.age <= 24 ? 1 : p.age >= 30 ? -1 : 0;
+  const keys = ALL_ATTRIBUTES.filter((k) =>
+    p.position === "GK" ? true : !(GOALKEEPING_ATTRIBUTES as readonly string[]).includes(k),
+  );
+  const changes: AttributeChanges["changes"] = {};
+  if (sign !== 0) {
+    for (let n = 0; n < 1 + (hash % 3); n++) {
+      const key = keys[(hash * (n + 3)) % keys.length]!;
+      changes[key] = sign * (n === 0 && sign > 0 && hash % 2 ? 2 : 1);
+    }
+  }
+  return { weeks: ATTRIBUTE_CHANGE_WEEKS, changes };
 }
 
 /**

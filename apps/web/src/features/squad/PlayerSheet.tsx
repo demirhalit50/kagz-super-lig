@@ -6,11 +6,12 @@ import {
   PHYSICAL_ATTRIBUTES,
   POSITION_LABELS,
   TECHNICAL_ATTRIBUTES,
+  type AttributeChanges,
   type AttributeKey,
   type PlayerCondition,
   type PlayerPublic,
 } from "@kagz/shared";
-import { ChevronRight, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -143,10 +144,13 @@ export function PlayerSheet({
 export function AttributeGroups({
   player,
   compact,
+  changes,
 }: {
   player: PlayerPublic;
   /** Dar panel (dizilim ekranı): iki sütun, küçük yazı. */
   compact?: boolean;
+  /** Gelişim okları: son haftalarda değişen özellikler (oyuncu profili). */
+  changes?: AttributeChanges;
 }) {
   return (
     <div
@@ -177,7 +181,10 @@ export function AttributeGroups({
                   )}
                 >
                   <dt className="truncate text-muted">{ATTRIBUTE_LABELS[key]}</dt>
-                  <dd className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</dd>
+                  <dd className="flex items-center gap-1.5">
+                    {changes && <ChangeArrow delta={changes.changes[key]} weeks={changes.weeks} />}
+                    <span className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</span>
+                  </dd>
                 </div>
               );
             })}
@@ -185,6 +192,25 @@ export function AttributeGroups({
         </section>
       ))}
     </div>
+  );
+}
+
+/** Özelliğin son haftalardaki değişimi: yeşil yukarı ya da kırmızı aşağı ok ve miktar. */
+function ChangeArrow({ delta, weeks }: { delta: number | undefined; weeks: number }) {
+  if (!delta) return null;
+  const up = delta > 0;
+  const Icon = up ? ArrowUp : ArrowDown;
+  return (
+    <span
+      className={cn(
+        "flex items-center text-[11px] font-semibold tabular-nums",
+        up ? "text-success" : "text-danger",
+      )}
+      aria-label={`son ${weeks} haftada ${up ? "+" : "−"}${Math.abs(delta)}`}
+    >
+      <Icon className="size-3" aria-hidden />
+      {Math.abs(delta)}
+    </span>
   );
 }
 

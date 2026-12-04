@@ -403,7 +403,7 @@ export const contract = {
     response: ClubDetailSchema,
     access: "public",
   }),
-  /** Oyuncu profili (lig üyelerine açık). 404 `not_found`. */
+  /** Oyuncu profili (lig üyelerine açık), son haftaların özellik değişimiyle. 404 `not_found`. */
   getPlayer: endpoint({
     method: "GET",
     path: "/players/:playerId",
