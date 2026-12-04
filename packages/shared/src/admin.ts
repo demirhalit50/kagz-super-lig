@@ -126,6 +126,28 @@ export const RestartSeasonBodySchema = z
   .strict();
 export type RestartSeasonBody = z.infer<typeof RestartSeasonBodySchema>;
 
+/** "Ligi sıfırla" onayında elle yazılan kelime. */
+export const LEAGUE_RESET_CONFIRM = "SIFIRLA";
+
+/**
+ * Ligi sıfırla (Halit kararı, 2026-12-04; GAME_DESIGN › Ligi sıfırla). Bütün oyun verisi silinir;
+ * hesaplar, menajerli kulüplerin kimliği (ad, renk, forma, stadyum adı, arma, maskot, slogan) ve
+ * kara market kozmetikleri kalır; bot kulüpler silinir. Canlı maç varken 409 `match_live`.
+ * Ardından 1. sezon başlatılır. İşlem kaydı `league.reset`.
+ */
+export const ResetLeagueBodySchema = z
+  .object({ confirm: z.literal(LEAGUE_RESET_CONFIRM), reason: ReasonSchema })
+  .strict();
+export type ResetLeagueBody = z.infer<typeof ResetLeagueBodySchema>;
+export const ResetLeagueResponseSchema = z
+  .object({
+    /** Kalan (menajerli) kulüp sayısı. */
+    clubs: z.number().int().min(0),
+    deletedBots: z.number().int().min(0),
+  })
+  .strict();
+export type ResetLeagueResponse = z.infer<typeof ResetLeagueResponseSchema>;
+
 /**
  * Süper admin düzeltmesi (Halit isteği): hata durumunda oyuncunun **açık** verisi düzeltilir.
  * Gizli değerler (PO, GK, yaşlanma profili) bu uçla değişmez: işlem kaydı herkese açıktır ve

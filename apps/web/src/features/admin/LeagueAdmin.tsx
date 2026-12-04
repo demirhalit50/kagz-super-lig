@@ -1,5 +1,11 @@
-import { ADMIN_REASON_MAX, ADMIN_REASON_MIN, type DivisionMap, type Fixture } from "@kagz/shared";
-import { Ban, CalendarPlus, Play, RotateCcw } from "lucide-react";
+import {
+  ADMIN_REASON_MAX,
+  ADMIN_REASON_MIN,
+  LEAGUE_RESET_CONFIRM,
+  type DivisionMap,
+  type Fixture,
+} from "@kagz/shared";
+import { Ban, CalendarPlus, Eraser, Play, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +13,7 @@ import {
   useCancelSeason,
   useFixtures,
   useLeagueStructure,
+  useResetLeague,
   useRestartSeason,
   useRunMatchday,
   useSeasonPlan,
@@ -21,7 +28,7 @@ import { todayIstanbul } from "./admin-time";
 import { SeasonDivisions, seasonDivisionsReady } from "./SeasonDivisions";
 import { botsValid, SeasonStartFields } from "./SeasonStartFields";
 
-type Sheet = "season" | "matchday" | "restart" | "cancel";
+type Sheet = "season" | "matchday" | "restart" | "cancel" | "reset";
 
 const isOpen = (f: Fixture) => f.status !== "played" && f.status !== "cancelled";
 
@@ -42,6 +49,7 @@ export function LeagueAdmin() {
   const startSeason = useStartSeason();
   const restart = useRestartSeason();
   const cancel = useCancelSeason();
+  const reset = useResetLeague();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [startsOn, setStartsOn] = useState(todayIstanbul());
   const structure = useLeagueStructure();
@@ -144,6 +152,23 @@ export function LeagueAdmin() {
             </div>
           </section>
         )}
+        {isFeatureReady("leagueReset") && (
+          <section
+            aria-labelledby="league-reset"
+            className="flex flex-col gap-2 rounded-lg border border-danger/40 p-3"
+          >
+            <h3 id="league-reset" className="font-semibold text-danger">
+              Ligi baştan kur
+            </h3>
+            <p className="text-xs text-muted">
+              Bütün sezonlar, oyuncular ve para silinir; kulüplerin adı, renkleri, arması ve maskotu
+              kalır.
+            </p>
+            <Button variant="outline" onClick={() => setSheet("reset")} className="self-start">
+              <Eraser /> Ligi sıfırla
+            </Button>
+          </section>
+        )}
       </CardContent>
 
       {sheet === "matchday" && (
@@ -207,7 +232,7 @@ export function LeagueAdmin() {
         <DangerSheet
           title="Ligi yeniden başlat"
           submitLabel="Yeniden başlat"
-          season={season}
+          confirmText={String(season)}
           submitting={restart.isPending}
           extraOk={dateOk && seasonDivisionsReady(twoLeagues, divisions)}
           error={adminErrorMessage(restart.error)}
@@ -236,7 +261,7 @@ export function LeagueAdmin() {
         <DangerSheet
           title="Ligi iptal et"
           submitLabel="Ligi iptal et"
-          season={season}
+          confirmText={String(season)}
           submitting={cancel.isPending}
           error={adminErrorMessage(cancel.error)}
           onClose={close}
@@ -248,6 +273,46 @@ export function LeagueAdmin() {
             kalır. Sırada bekleyen yeni kulüpler sonraki sezona katılır.
           </p>
         </DangerSheet>
+      )}
+      {sheet === "reset" && (
+        <DangerSheet
+          title="Ligi sıfırla"
+          submitLabel="Ligi sıfırla"
+          confirmText={LEAGUE_RESET_CONFIRM}
+          confirmLabel={`Onaylamak için ${LEAGUE_RESET_CONFIRM} yaz`}
+          submitting={reset.isPending}
+          error={adminErrorMessage(reset.error)}
+          onClose={close}
+          onSubmit={(reason) => reset.mutate(reason, { onSuccess: close })}
+        >
+          <div className="flex flex-col gap-2 rounded-md bg-danger/10 p-2 text-sm">
+            <p>
+              <strong>Geri alınamaz.</strong> Lig ilk günkü gibi baştan kurulur:
+            </p>
+            <ul className="list-disc pl-5">
+              <li>
+                Silinir: bütün sezonlar, maçlar, kupa, ödüller, müze, haberler; bütün oyuncular,
+                antrenörler ve yetenek avcıları; taktikler, transferler, bütçe; iddialar ve troller;
+                bot kulüpler.
+              </li>
+              <li>
+                Başa döner: tesisler ve stadyum, jetonlar (başlangıç miktarı); her kulübe eşit güçte
+                yeni bir kadro gelir.
+              </li>
+              <li>
+                Kalır: hesaplar ve menajerlerin kulüpleri; kulüp adı, kısaltma, renkler, forma,
+                stadyum adı, arma, maskot, slogan; kara marketten alınanlar; ayarlar ve işlem kaydı.
+              </li>
+            </ul>
+            <p>Sonra yeni sezonu 1. sezon olarak başlatır, bot sayısını seçersin.</p>
+          </div>
+        </DangerSheet>
+      )}
+      {reset.isSuccess && (
+        <p role="status" className="px-4 pb-4 text-sm text-success">
+          Lig sıfırlandı: {reset.data.clubs} kulüp kaldı, {reset.data.deletedBots} bot silindi.
+          Şimdi 1. sezonu başlatabilirsin.
+        </p>
       )}
       {startSeason.isSuccess && (
         <p role="status" className="px-4 pb-4 text-sm text-success">
@@ -268,11 +333,12 @@ export function LeagueAdmin() {
   );
 }
 
-/** Geri dönüşü olmayan lig işlemi: gerekçe ve sezon numarasını elle yazma ister. */
+/** Geri dönüşü olmayan lig işlemi: gerekçe ve onay metnini (sezon numarası ya da kelime) ister. */
 function DangerSheet({
   title,
   submitLabel,
-  season,
+  confirmText,
+  confirmLabel = `Onaylamak için sezon numarasını yaz: ${confirmText}`,
   submitting,
   extraOk = true,
   error,
@@ -282,7 +348,8 @@ function DangerSheet({
 }: {
   title: string;
   submitLabel: string;
-  season: number;
+  confirmText: string;
+  confirmLabel?: string;
   submitting: boolean;
   extraOk?: boolean;
   error: string | null;
@@ -292,7 +359,7 @@ function DangerSheet({
 }) {
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
-  const ok = extraOk && reason.trim().length >= ADMIN_REASON_MIN && typed.trim() === String(season);
+  const ok = extraOk && reason.trim().length >= ADMIN_REASON_MIN && typed.trim() === confirmText;
   return (
     <ActionSheet
       title={title}
@@ -317,9 +384,10 @@ function DangerSheet({
         </span>
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Onaylamak için sezon numarasını yaz: {season}
+        {confirmLabel}
         <input
-          inputMode="numeric"
+          inputMode={/^d+$/.test(confirmText) ? "numeric" : "text"}
+          autoCapitalize="characters"
           className={fieldClass}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}

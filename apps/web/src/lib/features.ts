@@ -163,6 +163,11 @@ export const FEATURES = {
   /** Admin maç iptali: oynanmamış ya da hükmen (Halit kararı, 2026-12-03). */
   fixtureCancel: { label: "Maç iptali", ready: true, endpoints: ["adminCancelFixture"] },
   /** Ligi iptal et ve ligi yeniden başlat. */
+  leagueReset: {
+    label: "Ligi sıfırla",
+    ready: false,
+    endpoints: ["adminResetLeague"],
+  },
   seasonControls: {
     label: "Lig iptali ve yeniden başlatma",
     ready: true,

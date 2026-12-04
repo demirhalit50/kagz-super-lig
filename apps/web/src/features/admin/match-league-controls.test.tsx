@@ -202,6 +202,32 @@ describe("ligi yeniden başlat ve iptal et (mock)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(`${season}. sezon başladı`);
   });
 
+  it("ligi sıfırla: canlı maçta 409; ekranda gerekçe ve SIFIRLA yazılmadan gönderilmez", async () => {
+    const before = fixtures[0]!.status;
+    fixtures[0]!.status = "live";
+    await expect(
+      api.adminResetLeague({ body: { confirm: "SIFIRLA", reason } }),
+    ).rejects.toMatchObject({ status: 409, code: "match_live" });
+    fixtures[0]!.status = before;
+    renderAdmin("/admin");
+    fireEvent.click(await screen.findByRole("button", { name: /Ligi sıfırla/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Ligi sıfırla" });
+    expect(dialog).toHaveTextContent(/Geri alınamaz/);
+    const submit = within(dialog).getByRole("button", { name: "Ligi sıfırla" });
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    fireEvent.change(within(dialog).getByLabelText(/SIFIRLA yaz/), {
+      target: { value: "sıfırla" },
+    });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/SIFIRLA yaz/), {
+      target: { value: "SIFIRLA" },
+    });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Lig sıfırlandı/);
+    expect(await lastAudit()).toMatchObject({ action: "league.reset" });
+  });
+
   it("iptal edilmemiş sezonun numarası ve sınırı aşan bot sayısı reddedilir", async () => {
     finishLive();
     for (const f of fixtures) if (f.status !== "played") f.status = "cancelled";

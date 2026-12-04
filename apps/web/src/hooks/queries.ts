@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LEAGUE_RESET_CONFIRM } from "@kagz/shared";
 import { api } from "@/lib/api";
 import type {
   AdminClubChanges,
@@ -326,6 +327,16 @@ export const useCancelSeason = () =>
     (body: { season: number; reason: string }) => api.adminCancelSeason({ body }),
     LEAGUE_KEYS,
   );
+
+/** Ligi sıfırla: hemen her veri değişir, bütün önbellek yenilenir. */
+export function useResetLeague() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) =>
+      api.adminResetLeague({ body: { confirm: LEAGUE_RESET_CONFIRM, reason } }),
+    onSuccess: () => void qc.invalidateQueries(),
+  });
+}
 
 export const useRestartSeason = () =>
   useAdminMutation((body: RestartSeasonBody) => api.adminRestartSeason({ body }), LEAGUE_KEYS);
