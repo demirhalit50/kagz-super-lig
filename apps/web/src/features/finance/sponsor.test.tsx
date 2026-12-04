@@ -59,7 +59,7 @@ describe("sponsor (mock)", () => {
     expect(chosen.chosen).toMatchObject({ kind: "mixed", upfront: 700_000, auto: false });
     const fin = await api.getClubFinance({ params: { clubId } });
     expect(fin.summary.budget).toBe(before + 700_000);
-    expect(fin.income.find((i) => i.kind === "sponsor")?.amount).toBe(700_000);
+    expect(fin.transactions.find((t) => t.kind === "sponsor")?.amount).toBe(700_000);
     expect((await api.listSponsors()).find((x) => x.clubId === clubId)?.kind).toBe("mixed");
 
     await expect(

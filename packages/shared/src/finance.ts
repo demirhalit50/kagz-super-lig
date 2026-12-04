@@ -12,14 +12,7 @@ import { PositionSchema } from "./player";
  * kimin ne kadarla önde olduğunu ele verirdi.
  */
 
-/** `sponsor`: sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). */
-export const INCOME_KINDS = [
-  "leagueShare",
-  "tickets",
-  "performance",
-  "sponsor",
-  "transferSale",
-] as const;
+export const INCOME_KINDS = ["leagueShare", "tickets", "performance", "transferSale"] as const;
 export const EXPENSE_KINDS = [
   "playerWages",
   "coachWages",
@@ -28,7 +21,11 @@ export const EXPENSE_KINDS = [
   "transferPurchase",
   "releaseCompensation",
 ] as const;
-export const FinanceKindSchema = z.enum([...INCOME_KINDS, ...EXPENSE_KINDS, "opening"]);
+/**
+ * `sponsor`: sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). Şimdilik yalnızca bütçe
+ * hareketi türü; sunucu sponsoru yazınca `INCOME_KINDS`'a taşınır (gelir dökümünde görünür).
+ */
+export const FinanceKindSchema = z.enum([...INCOME_KINDS, ...EXPENSE_KINDS, "opening", "sponsor"]);
 export type FinanceKind = z.infer<typeof FinanceKindSchema>;
 
 export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
