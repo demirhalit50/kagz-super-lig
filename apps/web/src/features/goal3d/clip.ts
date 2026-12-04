@@ -3,6 +3,7 @@ import {
   PITCH_WIDTH,
   type MatchEvent,
   type MatchLineups,
+  type ShotKind,
   type Side,
 } from "@kagz/shared";
 import { lineupsAt } from "@/features/match/replay";
@@ -159,12 +160,14 @@ export const toWorld = (x: number, y: number): [number, number] => [
 ];
 
 /**
- * Oyuncu hareketleri. Kafa vuruşu ile kalecinin uçuşu ve tutuşu Mixamo'dan (dosya yoksa yedek
- * hareketler; Halit kararı, 2026-12-04).
+ * Oyuncu hareketleri. Kafa vuruşu, vole, rövaşata, kalecinin uçuşu ve tutuşu Mixamo'dan (dosya
+ * yoksa yedek hareketler; Halit kararı, 2026-12-04).
  */
 export type ActionKind =
   | "kick"
   | "header"
+  | "volley"
+  | "bicycle"
   | "dive"
   | "tackle"
   | "fall"
@@ -194,6 +197,8 @@ export interface ClipAction {
 export const ACTION_LEAD: Record<ActionKind, number> = {
   kick: 0.25,
   header: 0.45,
+  volley: 0.33,
+  bicycle: 0.6,
   dive: 0.35,
   tackle: 0.3,
   fall: 0,
@@ -206,6 +211,12 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
 /** Bu xG'nin altındaki şutu kaleci uçmadan tutar (görsel seçim; GAME_DESIGN'da yok). */
 export const CATCH_MAX_XG = 0.1;
 const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
+/** Motorun yazdığı vuruş tipi → hareket (ayak, serbest vuruş, penaltı: vuruş). */
+const SHOT_ACTION: Partial<Record<ShotKind, ActionKind>> = {
+  header: "header",
+  volley: "volley",
+  bicycle: "bicycle",
+};
 const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);
 
 /**
@@ -236,7 +247,9 @@ export function clipActions(
     const me = slotOf(e.playerId, e.side);
     const prev = events[k - 1];
     const next = events[k + 1];
-    if (e.type === "shot" && prev && AERIAL.has(prev.type)) add(e.t, e.side, me, "header");
+    if (e.type === "shot" && e.shotKind) add(e.t, e.side, me, SHOT_ACTION[e.shotKind] ?? "kick");
+    // Eski maçlar (vuruş tipi yok): havadan gelen topa şut kafa sayılır.
+    else if (e.type === "shot" && prev && AERIAL.has(prev.type)) add(e.t, e.side, me, "header");
     else if (KICKS.has(e.type)) add(e.t, e.side, me, "kick");
     else if (SET_PIECES.has(e.type) && next) {
       add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kick");

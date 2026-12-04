@@ -9,7 +9,8 @@
  *   node apps/web/scripts/build-3d-mixamo.mjs "<Mixamo FBX klasörü>"
  *
  * Klasörde beklenenler (Mixamo › Soccer Game Pack ya da tek tek; FBX Binary, Without Skin, 30 fps):
- *   header soccerball.fbx, goalkeeper diving save.fbx, goalkeeper catch.fbx
+ *   header soccerball.fbx, goalkeeper diving save.fbx, goalkeeper catch.fbx,
+ *   kick soccerball.fbx (vole), scissor kick.fbx (rövaşata)
  *
  * Ne yapar: her karede Mixamo iskeletinin kemiklerinin dünya dönüşünü, bağlanma pozuna göre
  * farkı alarak modelin kemiklerine taşır (iki iskelet de T pozunda bağlı). Kalçanın yatay kayması
@@ -77,6 +78,9 @@ const CLIPS = [
     mirror: true,
   },
   { file: "goalkeeper catch.fbx", name: "keeperCatch", peak: "highest", before: 0.35, after: 0.85 },
+  // Vole ve rövaşata: olay anı ayağın en yükseğe çıktığı kare (topa değdiği an).
+  { file: "kick soccerball.fbx", name: "volley", peak: "foot", before: 0.33, after: 0.25 },
+  { file: "scissor kick.fbx", name: "bicycle", peak: "foot", before: 0.6, after: 1.2 },
 ];
 /** Sol ve sağ kemiklerin karşılığı (ayna kopyası için). */
 const swapSide = (name) =>
@@ -172,15 +176,25 @@ for (const spec of CLIPS) {
     src.updateMatrixWorld(true);
   };
 
-  // Olay anı: kalçanın en yüksek ya da yana en hızlı gittiği kare.
+  // Olay anı: kalçanın en yüksek ya da yana en hızlı gittiği, ya da ayağın en yükseğe çıktığı
+  // kare. Son kare sayılmaz (bazı kliplerde başa dönüş sıçraması var).
   const hips = sBones.get("Hips");
+  const feet = [sBones.get("LeftFoot"), sBones.get("RightFoot")];
   const hipsAt = [];
+  const feetAt = [];
   for (let f = 0; f < frames; f++) {
     sample(f);
     hipsAt.push(hips.getWorldPosition(new THREE.Vector3()));
+    feetAt.push(feet.map((b) => b.getWorldPosition(new THREE.Vector3())));
   }
   let peak = 0;
-  if (spec.peak === "highest") {
+  if (spec.peak === "foot") {
+    let best = -Infinity;
+    for (let f = 0; f < frames - 1; f++) {
+      const y = Math.max(feetAt[f][0].y, feetAt[f][1].y);
+      if (y > best) [best, peak] = [y, f];
+    }
+  } else if (spec.peak === "highest") {
     for (let f = 1; f < frames; f++) if (hipsAt[f].y > hipsAt[peak].y) peak = f;
   } else {
     let best = -1;

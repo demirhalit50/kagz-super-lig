@@ -72,6 +72,29 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     expect(shotWeights("header", 0.5)[0]!.clip).toBe("header");
   });
 
+  it("vuruş tipi varsa ona göre: vole, rövaşata, kafa; yoksa olay sırasından tahmin", () => {
+    const shotAt = (shotKind?: MatchEvent["shotKind"]) => {
+      const list = [
+        ev(100, "cross", { playerId: "p9" }),
+        ev(101, "shot", shotKind ? { xg: 0.05, shotKind } : { xg: 0.05 }),
+        ev(102, "goal"),
+      ];
+      const acts = clipActions(list, lineups, goalClip(list, 102)!);
+      return acts.find((a) => a.side === "home" && a.t > 100 && a.kind !== "celebrate");
+    };
+    expect(shotAt("bicycle")).toMatchObject({ kind: "bicycle", slot: 9 });
+    expect(shotAt("bicycle")!.t).toBeCloseTo(101 - ACTION_LEAD.bicycle);
+    expect(shotAt("volley")).toMatchObject({ kind: "volley" });
+    expect(shotAt("foot")).toMatchObject({ kind: "kick" });
+    expect(shotAt()).toMatchObject({ kind: "header" });
+  });
+
+  it("vole ve rövaşata Mixamo yoksa yedeğe düşer", () => {
+    const none = (c: string) => (c === "bicycle" ? "jump" : c);
+    expect(shotWeights("bicycle", 0.6, none)[0]!.clip).toBe("jump");
+    expect(shotWeights("volley", 0.3)[0]!.clip).toBe("volley");
+  });
+
   it("mixamo.json (yalnızca yerelde varsa) kemik adlarıyla okunur", () => {
     const path = resolve(__dirname, "../../../public/3d/private/mixamo.json");
     if (!existsSync(path)) return;
@@ -80,10 +103,10 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
       THREE.AnimationClip.parse(c as Parameters<typeof THREE.AnimationClip.parse>[0]),
     );
     expect(clips.map((c) => c.name).sort()).toEqual(
-      ["header", "keeperCatch", "keeperDiveLeft", "keeperDiveRight"].sort(),
+      ["bicycle", "header", "keeperCatch", "keeperDiveLeft", "keeperDiveRight", "volley"].sort(),
     );
     for (const c of clips) {
-      expect(c.duration).toBeGreaterThan(0.8);
+      expect(c.duration).toBeGreaterThan(0.5);
       expect(c.tracks.some((t) => t.name === "pelvis.quaternion")).toBe(true);
     }
   });
