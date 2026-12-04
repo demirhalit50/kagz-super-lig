@@ -35,6 +35,7 @@ import { BettingPage } from "./pages/BettingPage";
 import { MarketPage } from "./pages/MarketPage";
 import { NewsPage } from "@/pages/NewsPage";
 import { HowToPlayPage } from "@/pages/HowToPlayPage";
+import { ProfilePage } from "@/pages/ProfilePage";
 
 export function App() {
   return (
@@ -196,6 +197,7 @@ export function App() {
         <Route path="admin" element={<AdminPage />} />
         <Route path="log" element={<AuditLogPage />} />
         <Route path="how-to-play" element={<HowToPlayPage />} />
+        <Route path="profile" element={<ProfilePage />} />
         <Route
           path="*"
           element={

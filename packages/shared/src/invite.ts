@@ -63,7 +63,9 @@ export type InviteClub = z.infer<typeof InviteClubSchema>;
 
 /**
  * Admin: bağlantı oluşturma isteği. `displayName` yalnızca yeni hesapta kullanılır. `clubId`
- * isteğe bağlıdır; verilmezse hesap kulüpsüz açılır (ya da kulübü değişmez).
+ * isteğe bağlıdır; verilmezse hesap kulüpsüz açılır (ya da kulübü değişmez). `sendEmail: true`
+ * ise bağlantı kişinin e-postasına da gönderilir (GAME_DESIGN › Teknik notlar › E-posta; Halit
+ * kararı, 2026-12-04); bağlantı yine yanıtta döner, elle de iletilebilir.
  */
 export const CreateInviteBodySchema = z
   .object({
@@ -71,6 +73,7 @@ export const CreateInviteBodySchema = z
     displayName: z.string().trim().min(2).max(40).optional(),
     clubId: IdSchema.optional(),
     role: InviteRoleSchema.optional(),
+    sendEmail: z.boolean().optional(),
   })
   .strict();
 export type CreateInviteBody = z.infer<typeof CreateInviteBodySchema>;
@@ -86,6 +89,11 @@ export const CreatedInviteSchema = z
     club: InviteClubSchema.nullable().optional(),
     /** Şifre belirlenince hesabın rolü (alan yoksa `player`). */
     role: InviteRoleSchema.optional(),
+    /**
+     * `sendEmail` istendiyse: true gönderildi; false gönderilemedi (e-posta sunucuda kapalı ya da
+     * gönderim hatası; bağlantıyı elle ilet). İstenmediyse alan yok.
+     */
+    emailed: z.boolean().optional(),
   })
   .strict();
 export type CreatedInvite = z.infer<typeof CreatedInviteSchema>;

@@ -21,6 +21,7 @@ import type {
   Division,
   LiveSpeed,
   SponsorOfferKind,
+  UpdateEmailPreferencesBody,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -221,6 +222,19 @@ export function useCreateInvite() {
   return useMutation({
     mutationFn: (body: CreateInviteBody) => api.adminCreateInvite({ body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: AUDIT_LOG_KEY }),
+  });
+}
+
+/** Kullanıcının e-posta ayarları ve tercihleri (Hesabım). */
+export const useEmailSettings = () =>
+  useQuery({ queryKey: ["email-settings"], queryFn: () => api.getEmailSettings() });
+
+/** E-posta tercihini değiştirir; yanıt önbelleğe yazılır. */
+export function useUpdateEmailPreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateEmailPreferencesBody) => api.updateEmailPreferences({ body }),
+    onSuccess: (settings) => qc.setQueryData(["email-settings"], settings),
   });
 }
 

@@ -63,6 +63,7 @@ import {
 } from "./kits";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
 import { chooseSponsor, listSponsors, resetSponsors, sponsorState } from "./sponsor";
+import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
 import {
   auctionState,
   coachAuctionState,
@@ -620,6 +621,7 @@ export function resetMockSession() {
   resetKits();
   resetMascots();
   resetSponsors();
+  resetEmailPreferences();
   resetReleasedClubs();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
@@ -1166,6 +1168,22 @@ export const handlers = [
       return error(403, "forbidden", "Finans ayrıntısını yalnızca kulübün sahibi görür");
     }
     return financeDetail(params.clubId!, financeOf(params.clubId!).blocked);
+  }),
+  handle(contract.getEmailSettings, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return { enabled: true, email: user.email, preferences: emailPreferencesOf(user.id) };
+  }),
+  handle(contract.updateEmailPreferences, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.updateEmailPreferences.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tercih");
+    return {
+      enabled: true,
+      email: user.email,
+      preferences: setEmailPreferences(user.id, parsed.data),
+    };
   }),
   handle(contract.listSponsors, () => listSponsors()),
   handle(contract.getClubSponsor, ({ params }) => {
@@ -1791,7 +1809,7 @@ export const handlers = [
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     const parsed = contract.adminCreateInvite.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçerli bir e-posta gir");
-    const { email, displayName, clubId, role } = parsed.data;
+    const { email, displayName, clubId, role, sendEmail } = parsed.data;
     const existing = accounts.get(email);
     if (!existing && !displayName) {
       return error(400, "display_name_required", "Yeni hesap için ad gerekli");
@@ -1845,7 +1863,8 @@ export const handlers = [
       ...(invite.role === "guest" || invite.role === "admin" ? { role: invite.role } : {}),
     });
     const { used: _used, ...info } = invite;
-    return { token, ...info };
+    // Mock'ta e-posta gönderilmez; istenince "gönderildi" sayılır.
+    return { token, ...info, ...(sendEmail ? { emailed: true } : {}) };
   }),
   handle(contract.adminRunMatchday, () => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
