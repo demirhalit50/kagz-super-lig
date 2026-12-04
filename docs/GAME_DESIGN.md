@@ -190,7 +190,7 @@ ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
 
 ## Transfer: açık artırma
 
-Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antrenör adayı bulur). Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
+Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antrenör ve yetenek avcısı adayı bulur). Transfer dönemlerinde lig, sayısı önceden belirlenen oyuncuyu havuza çıkarır ve herkes aynı havuzdan, aynı kurallarla teklif verir. Temel kural: verilen teklif kadar para bütçeden bloke edilir. Geçilen teklifin parası anında serbest kalır.
 
 | Kural               | Başlangıç değeri                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------- |
@@ -257,7 +257,7 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 | 4                | 5                 |
 | 5                | 6                 |
 
-**Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi kiralanır: yaz transfer döneminde havuza çıkar, aynı açık artırma kurallarıyla (bloke dahil) tutulur, sözleşmesi 1–3 sezondur. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
+**Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi **doğrudan anlaşmayla** tutulur (Halit kararı, 2026-12-04; açık artırma kalktı): kulübe her hafta kendine özel bir avcı aday listesi gelir, menajer beğendiğini sabit maaş ve imza ücretiyle tek tuşla imzalar, sözleşmesi 1–3 sezondur. Kurallar antrenörünkiyle aynıdır (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u): adayların yeteneği kulübün ilk 11 gücüne göre belirlenir, scout ağı tesisinin seviyesi aday sayısını ve kalitesini artırır, haftada en fazla bir avcı imzalanır, yenisi gelince eskisi kovma kuralıyla gider. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
 
 | Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
 | ---------------- | ------------------- | ---------------------------------- |
@@ -299,7 +299,7 @@ Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocan
 - **Scout ağı:** Listenin uzunluğunu ve kalitesini kulübün **scout ağı** tesisi belirler (bkz. Stadyum ve ekonomi). Seviye yükseldikçe daha çok aday gelir ve adayların seviyesi ilk 11 gücünün biraz üstüne kayar.
 - **Herkese açık bilgiler değişmez:** Bir kulübün antrenörünün adı, yaşı ve özellikleri herkese açık; maaş, imza ücreti ve aday listesi yalnızca sahibine görünür.
 - **Bot kulüpler** antrenörünü kendiliğinden tutar; ayrıntısı sunucuda belirlenir.
-- Genç yetenek avcısı bu karardan etkilenmez; o yaz havuzundan açık artırmayla tutulmaya devam eder.
+- Genç yetenek avcısı da aynı yolla tutulur (bkz. PAF takım ve altyapı › Genç yetenek avcısı); antrenör ve avcı listeleri ayrıdır.
 
 Sayılar `settings` › `coach.shortlist` içindedir. TODO(design): ilk 11 MY'den aday genel seviyesine geçiş ve seviyelerin etkisi öneridir; dengesini Hamıbıra simülasyonla ayarlar.
 
@@ -344,7 +344,7 @@ Sayılar `settings` › `facility.constructionDays`, `facility.stadium`, `facili
 | 4      | 4                   | +1,5                  | 2,75 M €  | 400 bin €     |
 | 5      | 5                   | +2                    | 4 M €     | 575 bin €     |
 
-Kayma, adayların altı özellik ortalamasına (1–20) eklenir. Sayılar `settings` › `facility.scoutNetwork` içindedir. TODO(design): tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi); Hamıbıra simülasyonla doğrular.
+Aynı tablo genç yetenek avcısı adaylarına da uygulanır (avcı listesi antrenörünkinden ayrıdır). Kayma, antrenör adaylarında altı özellik ortalamasına, avcı adaylarında yeteneğe (1–20) eklenir. Sayılar `settings` › `facility.scoutNetwork` içindedir. TODO(design): tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi); Hamıbıra simülasyonla doğrular.
 
 **Sponsor (Halit kararı, 2026-12-04):** Her sezon başında (kulüp lige ilk katıldığında da) kulübe 3 sponsor teklifi gelir; menajer birini seçer, seçim sezon boyunca değişmez. Seçmeyen kulübe ve bot kulüplere sabit teklif kendiliğinden verilir. Sponsorlar oyun içi uydurma markalardır; seçilen sponsorun adı kulüp sayfasında ve maç ekranında görünür.
 
