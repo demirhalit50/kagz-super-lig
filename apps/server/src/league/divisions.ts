@@ -20,6 +20,7 @@ import { drawOrder } from "../domain/fixture-draw";
 import { getSetting } from "../settings/service";
 import { leagueOnly } from "./competition";
 import { seasonCancelled, unfinished } from "./fixture-status";
+import { reusableFrom } from "./season-reuse";
 
 /**
  * İki lig ve düşme-çıkma (GAME_DESIGN › Lig yapısı; shared `divisions.ts`). Varsayılan tek lig:
@@ -272,11 +273,17 @@ export async function seasonPlan(db: Db): Promise<SeasonPlan> {
   const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
   const current = last?.season ?? null;
   const all = (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map((c) => c.id);
+  // Sezon numarası ve bot sayısı seçimi (GAME_DESIGN › Yeni sezonun numarası).
+  const choices = {
+    reusableFrom: await reusableFrom(db),
+    clubCount: all.length,
+    maxClubs: await getSetting(db, "league.maxClubs"),
+  };
   const suggested: DivisionMap = {};
   if (current === null) {
     // Hiç sezon yok: kulüp sırası belirsiz; ilk yarı Süper Lig.
     all.forEach((id, i) => (suggested[id] = i < Math.ceil(all.length / 2) ? "super" : "first"));
-    return { season: 1, suggested, basis: "standings" };
+    return { season: 1, suggested, basis: "standings", ...choices };
   }
   const map = await divisionMapOf(db, current);
   if (map && (await seasonCancelled(db, current))) {
@@ -298,5 +305,5 @@ export async function seasonPlan(db: Db): Promise<SeasonPlan> {
   }
   for (const id of all) if (!(id in suggested)) suggested[id] = "first";
   for (const id of Object.keys(suggested)) if (!all.includes(id)) delete suggested[id];
-  return { season: current + 1, suggested, basis: map ? "moves" : "standings" };
+  return { season: current + 1, suggested, basis: map ? "moves" : "standings", ...choices };
 }

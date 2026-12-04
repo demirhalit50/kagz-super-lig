@@ -374,12 +374,15 @@ describe.runIf(HAS_TEST_DB)("admin maç ve lig kontrolleri (gerçek veritabanı)
     });
     expect(errorCode(restart)).toBe("season_mismatch");
 
-    // Maç günü işi sezonu kapatır; ödül töreni açılmaz.
+    // Ödül töreni açılmaz. İptal edilen sezonu maç günü işi kapatmaz (numarası yeniden
+    // kullanılabilsin diye); yeni sezon başlarken kapanır (GAME_DESIGN › Yeni sezonun numarası).
     const summary = await runMatchday(db, { now: new Date() });
-    expect(summary.seasonEnded).toBe(1);
+    expect(summary.seasonEnded).toBeNull();
     expect(summary.awards.opened).toEqual([]);
     const next = await startSeason(db, { startsOn: inDays(21), actor: null });
     expect(next.season).toBe(2);
+    const [closed] = await db.select().from(seasons).where(eq(seasons.season, 1));
+    expect(closed?.endedAt).not.toBeNull();
   }, 60_000);
 });
 
@@ -450,7 +453,7 @@ describe.runIf(HAS_TEST_DB)("iki ligde ligi iptal et (gerçek veritabanı)", () 
     expect(res.statusCode).toBe(200);
     const summary = await runMatchday(db2, { now: new Date() });
     expect(summary.playoffScheduled).toBeNull();
-    expect(summary.seasonEnded).toBe(1);
+    expect(summary.seasonEnded).toBeNull();
     const plan = SeasonPlanSchema.parse(
       (
         await app2.inject({

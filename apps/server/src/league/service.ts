@@ -12,7 +12,15 @@ import { and, eq, gt, max, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub, inActiveClub } from "../db/active-clubs";
-import { clubs, facilities, fixtures, players, seasonDivisions, seasons } from "../db/schema";
+import {
+  budgetTransactions,
+  clubs,
+  facilities,
+  fixtures,
+  players,
+  seasonDivisions,
+  seasons,
+} from "../db/schema";
 import { leagueSize, pickBotIdentities, type BotClubIdentity } from "../domain/bot-clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
@@ -28,6 +36,7 @@ import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
 import { leagueOnly } from "./competition";
 import { unfinished } from "./fixture-status";
+import { reusableFrom, reuseSeasonNumber } from "./season-reuse";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
@@ -229,10 +238,25 @@ export async function insertLeagueFixtures(
   );
 }
 
+/** Bu sezonun lig ortak gelirini almış kulüpler. */
+async function leagueSharePaid(tx: Db, season: number): Promise<Set<string>> {
+  const rows = await tx
+    .select({ clubId: budgetTransactions.clubId })
+    .from(budgetTransactions)
+    .where(
+      and(
+        eq(budgetTransactions.kind, "leagueShare"),
+        eq(budgetTransactions.reference, `season:${season}`),
+      ),
+    );
+  return new Set(rows.map((r) => r.clubId));
+}
+
 /**
  * Yeni sezonu başlatır (GAME_DESIGN › Lig ve sezon yapısı):
  * 1. Önceki sezon bitmiş olmalı (bütün maçlar oynanmış); değilse 409 `season_in_progress`.
- * 2. Kulüp sayısı `league.teams`'in altındaysa ya da tekse eksikler bot takımla tamamlanır; botların
+ * 2. `bots` verilirse tam o kadar bot eklenir. Verilmezse kulüp sayısı `league.teams`'in
+ *    altındaysa ya da tekse eksikler bot takımla tamamlanır; botların
  *    ilk 11 gücü kullanıcı takımlarının ortalaması + `league.fillBotOffset` (varsayılan −5 MY).
  * 3. Doğrulanabilir kura (domain/fixture-draw.ts) ile çift devreli fikstür kurulur; her hafta
  *    `league.matchdayCron`'un bir sonraki maç gününe düşer; her maça commit-reveal seed'i üretilir.
@@ -250,6 +274,18 @@ export async function startSeason(
      * doldurulmaz (dağılımı admin seçer); geçersizse 400 `invalid_divisions`.
      */
     divisions?: DivisionMap;
+    /**
+     * Sezon numarası (GAME_DESIGN › Yeni sezonun numarası). Verilmezse bir sonraki. Daha küçükse
+     * iptal edilen son sezonların numarası yeniden kullanılır (`league/season-reuse.ts`); o
+     * numaradan sonuncuya kadar her sezon iptal edilmiş olmalı, aksi 409 `season_not_reusable`.
+     */
+    season?: number;
+    /**
+     * Eklenecek bot sayısı (GAME_DESIGN › Eksikleri dolduran botlar). Verilirse tam bu kadar bot
+     * kurulur (toplam `league.maxClubs`ı aşarsa 409 `league_full`); verilmezse eksikler
+     * `league.teams`e kadar botla dolar.
+     */
+    bots?: number;
   },
 ): Promise<StartSeasonResult> {
   return db.transaction(async (transaction) => {
@@ -258,7 +294,24 @@ export async function startSeason(
 
     const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
     const previous = last?.season ?? null;
-    if (previous !== null) {
+    const next = (previous ?? 0) + 1;
+    const season = opts.season ?? next;
+    if (season > next) {
+      throw new HttpError(400, "invalid_season", `Yeni sezon en fazla ${next}. sezon olabilir`);
+    }
+    const reuse = season < next;
+    if (reuse) {
+      const from = await reusableFrom(tx);
+      if (from === null || season < from) {
+        throw new HttpError(
+          409,
+          "season_not_reusable",
+          from === null
+            ? "Son sezon iptal edilmedi; numarası yeniden kullanılamaz"
+            : `En küçük ${from}. sezon seçilebilir`,
+        );
+      }
+    } else if (previous !== null) {
       const [open] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(fixtures)
@@ -267,12 +320,14 @@ export async function startSeason(
         throw new HttpError(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
       }
     }
-    const season = (previous ?? 0) + 1;
-    // Önceki sezon kapanmamışsa (maç günü işi henüz çalışmadıysa) önce o kapanır: emeklilik,
-    // yaşlanma ve yaş yeni sezondan önce işlenmiş olmalı.
-    if (previous !== null) await seasonEndInTx(tx, previous, new Date());
+    // Numara yeniden kullanılıyorsa geri dönülen sezonlar silinir ve son sezon kapanmaz (yaşlanma,
+    // emeklilik, sözleşme bitişi çalışmaz). Yoksa önceki sezon kapanmamışsa (maç günü işi henüz
+    // çalışmadıysa ya da sezon iptal edildiyse) önce o kapanır: emeklilik, yaşlanma ve yaş yeni
+    // sezondan önce işlenmiş olmalı.
+    const reused = reuse ? await reuseSeasonNumber(tx, season, previous!, new Date()) : null;
+    if (!reuse && previous !== null) await seasonEndInTx(tx, previous, new Date());
     // Derbi gerginliğinin yarısı yeni sezona devreder (GAME_DESIGN › Derbiler).
-    if (previous !== null) await carryOverTension(tx, season, new Date());
+    if (season > 1) await carryOverTension(tx, season, new Date());
 
     // --- Kulüpler: eksikler bot ---
     const existing = await tx
@@ -287,9 +342,21 @@ export async function startSeason(
       );
       if (problem) throw new HttpError(400, "invalid_divisions", problem);
     }
-    const size = opts.divisions
-      ? existing.length
-      : leagueSize(existing.length, await getSetting(tx, "league.teams"));
+    if (opts.bots !== undefined) {
+      if (opts.divisions && opts.bots > 0) {
+        throw new HttpError(400, "invalid_divisions", "İki ligle başlarken bot eklenmez");
+      }
+      const maxClubs = await getSetting(tx, "league.maxClubs");
+      if (existing.length + opts.bots > maxClubs) {
+        throw new HttpError(409, "league_full", `Ligde en fazla ${maxClubs} kulüp olabilir`);
+      }
+    }
+    const size =
+      opts.bots !== undefined
+        ? existing.length + opts.bots
+        : opts.divisions
+          ? existing.length
+          : leagueSize(existing.length, await getSetting(tx, "league.teams"));
     const botsCreated: string[] = [];
     if (size > existing.length) {
       const strengths = await clubStrengths(tx);
@@ -354,15 +421,26 @@ export async function startSeason(
     await ensureOpeningBudgets(tx, season, new Date());
     // 1. Lig'de lig ortak geliri (yayın) Süper Lig'in `league.firstDivisionIncomeFactor` oranı.
     const firstFactor = await getSetting(tx, "league.firstDivisionIncomeFactor");
-    await payLeagueShare(tx, season, clubIds, new Date(), (id) =>
+    // Numara yeniden kullanılıyorsa son sezonun ortak geliri bu sezona sayılır (yeniden ödenmez).
+    const paid = reused ? await leagueSharePaid(tx, season) : new Set<string>();
+    const unpaid = clubIds.filter((id) => !paid.has(id));
+    await payLeagueShare(tx, season, unpaid, new Date(), (id) =>
       divisionOf(id) === "first" ? firstFactor : 1,
     );
-    const windows = await scheduleAuctions(tx, season, dates, new Date());
+    const kept = reused?.keptWindows ?? [];
+    const windows = await scheduleAuctions(
+      tx,
+      season,
+      dates,
+      new Date(),
+      kept.map((w) => w.kind),
+    );
     // Yeni gençler yaz dönemi kapanınca gelir (o dönemde tutulan avcı sayılsın diye); transfer
     // dönemleri kapalıysa hemen.
-    const youthArrived = windows.some((w) => w.kind === "summer")
-      ? null
-      : await youthIntake(tx, season);
+    const summerPending =
+      windows.some((w) => w.kind === "summer") ||
+      kept.some((w) => w.kind === "summer" && w.status === "open");
+    const youthArrived = summerPending ? null : await youthIntake(tx, season);
 
     await writeAudit(tx, {
       actor: opts.actor,
@@ -377,6 +455,7 @@ export async function startSeason(
         firstMatchAt: dates[0]?.toISOString() ?? null,
         lastMatchAt: dates[rounds - 1]?.toISOString() ?? null,
         ...(botsCreated.length ? { botsCreated } : {}),
+        ...(reused ? { reusedSeasons: reused.reusedSeasons } : {}),
         ...(cup ? { cup } : {}),
         ...(opts.divisions ? { divisions: opts.divisions } : {}),
         ...(squadFill.length ? { squadFill } : {}),

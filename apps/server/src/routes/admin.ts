@@ -178,6 +178,8 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
       startsOn: body.startsOn,
       actor: user,
       ...(body.divisions ? { divisions: body.divisions } : {}),
+      ...(body.season !== undefined ? { season: body.season } : {}),
+      ...(body.bots !== undefined ? { bots: body.bots } : {}),
     });
     return { season: result.season, fixtureCount: result.fixtureCount };
   });

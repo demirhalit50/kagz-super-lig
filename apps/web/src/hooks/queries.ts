@@ -6,6 +6,7 @@ import type {
   AwardKind,
   CancelFixtureBody,
   RestartSeasonBody,
+  StartSeasonBody,
   GoalOfWeekOverview,
   AdminPlayerChanges,
   CommentatorSettings,
@@ -14,7 +15,6 @@ import type {
   PressTone,
   TrainingFocus,
   Division,
-  DivisionMap,
 } from "@kagz/shared";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
@@ -254,10 +254,7 @@ const LEAGUE_KEYS = [
 export const useRunMatchday = () => useAdminMutation(() => api.adminRunMatchday(), LEAGUE_KEYS);
 
 export const useStartSeason = () =>
-  useAdminMutation(
-    (body: { startsOn: string; divisions?: DivisionMap }) => api.adminStartSeason({ body }),
-    LEAGUE_KEYS,
-  );
+  useAdminMutation((body: StartSeasonBody) => api.adminStartSeason({ body }), LEAGUE_KEYS);
 
 export const usePostponeFixture = () =>
   useAdminMutation(

@@ -69,6 +69,15 @@ export const SeasonPlanSchema = z
     season: z.number().int().min(1),
     suggested: DivisionMapSchema,
     basis: z.enum(["moves", "standings"]),
+    /**
+     * Yeniden kullanılabilecek en küçük sezon numarası (GAME_DESIGN › Yeni sezonun numarası): son
+     * sezonlar iptal edildiyse iptal zincirinin başı; yoksa null. Form `reusableFrom`..`season`
+     * arasını sunar.
+     */
+    reusableFrom: z.number().int().min(1).nullable(),
+    /** Ligdeki (aktif) kulüp sayısı ve toplam sınır (`league.maxClubs`): bot sayısının üst sınırı. */
+    clubCount: z.number().int().min(0),
+    maxClubs: z.number().int().min(1),
   })
   .strict();
 export type SeasonPlan = z.infer<typeof SeasonPlanSchema>;
