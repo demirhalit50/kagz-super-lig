@@ -35,6 +35,17 @@ export interface Keyframe {
   phase: BallPhase;
 }
 
+/**
+ * Kavganın süresi ve karışanlar (yalnızca görsel; GAME_DESIGN › Derbiler › Kavga). `players`
+ * 0–10 ev sahibi, 11–21 deplasman yuvası: başlatan, karşısındaki ve kart görenler. Oyuncular
+ * `t0`–`t1` arasında topun o anki yerine (faulün yeri) koşup itişir.
+ */
+export interface BrawlSpot {
+  t0: number;
+  t1: number;
+  players: readonly number[];
+}
+
 /** Takıma göreli (0–1) koordinatı mutlak desimetreye çevirir. */
 export function toAbs(side: Side, fx: number, fy: number): [number, number] {
   return side === "home"

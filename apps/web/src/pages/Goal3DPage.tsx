@@ -2,17 +2,22 @@ import type { Club } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { brawlClip } from "@/features/goal3d/brawl";
 import { goalClip } from "@/features/goal3d/clip";
-import { Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
+import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
 import type { Kit } from "@/features/goal3d/players";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "./common";
 
-/** 3D gol tekrarı sayfası: `/matches/:fixtureId/3d?t=<golün maç saati>`. */
+/**
+ * 3D tekrar sayfası: `/matches/:fixtureId/3d?t=<golün maç saati>`; `&kind=brawl` ile o andaki
+ * kavga (GAME_DESIGN › Derbiler › Kavga).
+ */
 export function Goal3DPage() {
   const { fixtureId } = useParams();
   const [params] = useSearchParams();
   const t = Number(params.get("t"));
+  const brawl = params.get("kind") === "brawl";
   const match = useMatch(fixtureId);
   const played = match.data?.fixture.status === "played";
   const replay = useMatchReplay(fixtureId, played);
@@ -25,7 +30,8 @@ export function Goal3DPage() {
   const away = data ? byId.get(data.fixture.awayClubId) : undefined;
   const homeKit = useMemo(() => kitOf(home, "#3b82f6"), [home]);
   const awayKit = useMemo(() => kitOf(away, "#f97316"), [away]);
-  const clip = data && Number.isFinite(t) ? goalClip(data.events, t) : null;
+  const clip = data && Number.isFinite(t) && !brawl ? goalClip(data.events, t) : null;
+  const fight = data && Number.isFinite(t) && brawl ? brawlClip(data.events, t) : null;
   const scorer =
     clip &&
     [
@@ -57,22 +63,38 @@ export function Goal3DPage() {
           </Link>
           <div className="flex min-h-0 flex-col gap-2">
             <h1 className="truncate font-display text-base font-bold md:text-lg">
-              {scorer ? `${scorer.name}, ${clip!.goal.minute}'` : "Gol"}
+              {brawl
+                ? `Kavga${fight ? `, ${fight.brawl.minute}'` : ""}`
+                : scorer
+                  ? `${scorer.name}, ${clip!.goal.minute}'`
+                  : "Gol"}
               <span className="font-normal text-muted">
                 {" "}
                 · {home?.shortName ?? "?"} – {away?.shortName ?? "?"}
               </span>
             </h1>
             <div className="min-h-0 flex-1">
-              <Goal3DViewer
-                events={data.events}
-                frames={replay.data.frames}
-                frameInterval={replay.data.frameInterval}
-                lineups={data.lineups}
-                goalT={t}
-                home={homeKit}
-                away={awayKit}
-              />
+              {brawl ? (
+                <Brawl3DViewer
+                  events={data.events}
+                  frames={replay.data.frames}
+                  frameInterval={replay.data.frameInterval}
+                  lineups={data.lineups}
+                  brawlT={t}
+                  home={homeKit}
+                  away={awayKit}
+                />
+              ) : (
+                <Goal3DViewer
+                  events={data.events}
+                  frames={replay.data.frames}
+                  frameInterval={replay.data.frameInterval}
+                  lineups={data.lineups}
+                  goalT={t}
+                  home={homeKit}
+                  away={awayKit}
+                />
+              )}
             </div>
           </div>
         </div>

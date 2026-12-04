@@ -68,13 +68,16 @@ export function goalClip(events: MatchEvent[], t: number): GoalClip | null {
   };
 }
 
+/** Tekrarın zaman aralığı (gol ya da kavga). */
+export type ClipWindow = Pick<GoalClip, "start" | "end" | "slowFrom">;
+
 /** Tekrarın gerçek süresi (sn, 1x hızda). */
-export function clipRealDuration(c: GoalClip): number {
+export function clipRealDuration(c: ClipWindow): number {
   return c.slowFrom - c.start + (c.end - c.slowFrom) / SLOW_RATE;
 }
 
 /** Gerçek süre (sn) → maç saati. Ağır çekim bölümünde saat yarım hızda ilerler. */
-export function clipMatchTime(c: GoalClip, real: number): number {
+export function clipMatchTime(c: ClipWindow, real: number): number {
   const normal = c.slowFrom - c.start;
   if (real <= normal) return c.start + Math.max(0, real);
   return Math.min(c.end, c.slowFrom + (real - normal) * SLOW_RATE);
@@ -156,7 +159,7 @@ export const toWorld = (x: number, y: number): [number, number] => [
 ];
 
 /** Oyuncu hareketleri (Halit kararı, 2026-12-03: kafa ve kaleci için şimdilik yedek hareketler). */
-export type ActionKind = "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate";
+export type ActionKind = "kick" | "header" | "dive" | "tackle" | "fall" | "celebrate" | "shove";
 export interface ClipAction {
   /** Hareketin başladığı maç saati (sn). */
   t: number;
@@ -173,6 +176,7 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   tackle: 0.3,
   fall: 0,
   celebrate: -0.5,
+  shove: 0,
 };
 const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
 const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);

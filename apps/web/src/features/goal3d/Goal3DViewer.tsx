@@ -1,9 +1,11 @@
-import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { lineupNames } from "@/features/match/report";
 import { interpolateFrame } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
+import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
   ballHeight,
   clipActions,
@@ -11,15 +13,21 @@ import {
   clipRealDuration,
   goalClip,
   scorerSlot,
+  type ClipAction,
+  type ClipWindow,
 } from "./clip";
 import type { Kit } from "./players";
 import type { CameraMode, GoalScene } from "./scene";
 
 /** Kameranın adları (`scene.ts` yalnızca tekrar açılınca yüklendiği için burada da var). */
-const CAMERAS: { mode: CameraMode; label: string }[] = [
+const GOAL_CAMERAS: { mode: CameraMode; label: string }[] = [
   { mode: "broadcast", label: "Yayın" },
   { mode: "behindGoal", label: "Kale arkası" },
   { mode: "shooter", label: "Şutçu" },
+];
+const BRAWL_CAMERAS: { mode: CameraMode; label: string }[] = [
+  { mode: "close", label: "Yakın" },
+  { mode: "broadcast", label: "Yayın" },
 ];
 type Speed = 1 | 0.5;
 
@@ -33,15 +41,18 @@ export function hasWebGL(): boolean {
   }
 }
 
-export interface Goal3DViewerProps {
+interface ReplayData {
   events: MatchEvent[];
   frames: PositionFrame[];
   frameInterval: number;
   lineups: MatchLineups | null;
-  /** Golün maç saati (sn). */
-  goalT: number;
   home: Kit;
   away: Kit;
+}
+
+export interface Goal3DViewerProps extends ReplayData {
+  /** Golün maç saati (sn). */
+  goalT: number;
 }
 
 /**
@@ -49,7 +60,7 @@ export interface Goal3DViewerProps {
  * Three.js yalnızca bu bileşen açılınca yüklenir.
  */
 export function Goal3DViewer(props: Goal3DViewerProps) {
-  const { events, frames, frameInterval, lineups, goalT, home, away } = props;
+  const { events, lineups, goalT } = props;
   const clip = useMemo(() => goalClip(events, goalT), [events, goalT]);
   const scorer = useMemo(
     () => (clip ? scorerSlot(lineups, events, clip.goal) : null),
@@ -59,13 +70,96 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
     () => (clip ? clipActions(events, lineups, clip) : []),
     [clip, lineups, events],
   );
+  if (!clip) return <p className="text-sm text-muted">Bu anda gol bulunamadı.</p>;
+  return (
+    <Replay3DViewer
+      {...props}
+      clip={clip}
+      goalX={clip.goalX}
+      highlight={scorer}
+      actions={actions}
+      cameras={GOAL_CAMERAS}
+      label="3D gol tekrarı"
+      fallback="Golü 2D tekrardan izleyebilirsin."
+    />
+  );
+}
+
+export interface Brawl3DViewerProps extends ReplayData {
+  /** Kavganın maç saati (sn). */
+  brawlT: number;
+}
+
+/**
+ * 3D kavga tekrarı (GAME_DESIGN › Derbiler › Kavga): faulden 3 sn önce başlar, kartlardan 2 sn
+ * sonra biter. Kavgayı başlatanın altında sarı halka; kartlar ekranda yazar.
+ */
+export function Brawl3DViewer(props: Brawl3DViewerProps) {
+  const { events, lineups, brawlT } = props;
+  const clip = useMemo(() => brawlClip(events, brawlT), [events, brawlT]);
+  const instigator = useMemo(
+    () => (clip ? scorerSlot(lineups, events, clip.brawl) : null),
+    [clip, lineups, events],
+  );
+  const actions = useMemo(
+    () => (clip ? brawlActions(events, lineups, clip) : []),
+    [clip, lineups, events],
+  );
+  const captions = useMemo(() => {
+    if (!clip) return [];
+    const names = lineupNames(lineups);
+    return brawlCaptions(clip, (id) => (id ? (names.get(id) ?? "?") : "?"));
+  }, [clip, lineups]);
+  if (!clip) return <p className="text-sm text-muted">Bu anda kavga bulunamadı.</p>;
+  return (
+    <Replay3DViewer
+      {...props}
+      clip={clip}
+      goalX={clip.goalX}
+      highlight={instigator}
+      actions={actions}
+      captions={captions}
+      cameras={BRAWL_CAMERAS}
+      label="3D kavga tekrarı"
+      fallback="Kavgayı 2D tekrardan izleyebilirsin."
+    />
+  );
+}
+
+const CAPTION_CLASS: Record<ReplayCaption["tone"], string> = {
+  brawl: "bg-black/70 text-foreground",
+  yellow: "bg-black/70 text-foreground before:bg-warning",
+  red: "bg-black/70 text-foreground before:bg-danger",
+};
+
+interface Replay3DViewerProps extends ReplayData {
+  clip: ClipWindow;
+  /** Hücum edilen kalenin x'i (motor birimi). */
+  goalX: number;
+  /** Altında sarı halka olan oyuncu (golü atan, kavgayı başlatan). */
+  highlight: { side: Side; slot: number } | null;
+  actions: ClipAction[];
+  cameras: { mode: CameraMode; label: string }[];
+  /** Maç saati gelince beliren yazılar (kavgada kartlar). */
+  captions?: ReplayCaption[];
+  /** Tuvalin erişilebilir adı. */
+  label: string;
+  /** 3D çizilemezse gösterilen öneri. */
+  fallback: string;
+}
+
+/** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
+function Replay3DViewer(props: Replay3DViewerProps) {
+  const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
+  const { cameras, captions = [], label, fallback } = props;
   const [loading, setLoading] = useState(true);
   const [supported] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<Speed>(1);
-  const [mode, setMode] = useState<CameraMode>("broadcast");
+  const [mode, setMode] = useState<CameraMode>(cameras[0]!.mode);
   const [slow, setSlow] = useState(false);
+  const [shown, setShown] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -75,7 +169,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
   live.current = { ...live.current, playing, speed, mode };
 
   useEffect(() => {
-    if (!clip || !supported || !canvasRef.current || !boxRef.current) return;
+    if (!supported || !canvasRef.current || !boxRef.current) return;
     let raf = 0;
     let cancelled = false;
     let last = performance.now();
@@ -98,6 +192,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       last = now;
       const t = clipMatchTime(clip, real.current);
       setSlow(t >= clip.slowFrom && t < clip.end);
+      setShown(captions.filter((c) => c.t <= t).length);
       const frame = interpolateFrame(frames, t, frameInterval);
       if (s && frame) {
         s.render({ frame, t, ballHeight: ballHeight(events, t), mode: L.mode, snap: L.snap });
@@ -116,7 +211,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX: clip.goalX, scorer, actions },
+          { home, away, goalX, scorer: highlight, actions },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -132,13 +227,24 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, [clip, supported, frames, frameInterval, events, home, away, scorer, actions]);
+  }, [
+    clip,
+    supported,
+    frames,
+    frameInterval,
+    events,
+    home,
+    away,
+    goalX,
+    highlight,
+    actions,
+    captions,
+  ]);
 
-  if (!clip) return <p className="text-sm text-muted">Bu anda gol bulunamadı.</p>;
   if (!supported || failed) {
     return (
       <p role="alert" className="rounded-lg border border-border p-3 text-sm text-muted">
-        Bu cihaz ya da tarayıcı 3D çizemiyor. Golü 2D tekrardan izleyebilirsin.
+        Bu cihaz ya da tarayıcı 3D çizemiyor. {fallback}
       </p>
     );
   }
@@ -148,6 +254,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
     live.current.snap = true;
     setPlaying(true);
   };
+  const visible = captions.slice(0, shown);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -155,7 +262,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
         ref={boxRef}
         className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-[#0b1220]"
       >
-        <canvas ref={canvasRef} className="block size-full" aria-label="3D gol tekrarı" />
+        <canvas ref={canvasRef} className="block size-full" aria-label={label} />
         {loading && (
           <span className="absolute inset-0 grid place-items-center text-sm text-muted">
             Stadyum hazırlanıyor…
@@ -165,6 +272,32 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
           <span className="absolute top-2 left-2 rounded bg-black/60 px-2 py-1 text-xs font-semibold text-warning">
             Ağır çekim
           </span>
+        )}
+        {visible.length > 0 && (
+          <ul
+            aria-live="polite"
+            aria-label="Tekrardaki olaylar"
+            className="absolute top-2 left-2 flex max-w-[70%] flex-col items-start gap-1"
+          >
+            {visible.map((c, i) => (
+              <li
+                key={i}
+                className={cn(
+                  "truncate rounded px-2 py-1 text-xs font-semibold",
+                  c.tone !== "brawl" &&
+                    "flex items-center gap-1.5 before:block before:h-3.5 before:w-2.5 before:shrink-0 before:rounded-[2px] before:content-['']",
+                  CAPTION_CLASS[c.tone],
+                )}
+              >
+                {c.tone !== "brawl" && (
+                  <span className="sr-only">
+                    {c.tone === "red" ? "Kırmızı kart:" : "Sarı kart:"}
+                  </span>
+                )}
+                {c.text}
+              </li>
+            ))}
+          </ul>
         )}
         <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
           <div ref={progressRef} className="h-full w-0 bg-home" />
@@ -195,7 +328,7 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
         </Button>
         <span className="flex-1" />
         <div role="group" aria-label="Kamera" className="flex gap-1">
-          {CAMERAS.map((c) => (
+          {cameras.map((c) => (
             <Button
               key={c.mode}
               size="sm"

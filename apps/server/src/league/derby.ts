@@ -1,5 +1,6 @@
 import {
   rivalryKey,
+  type BrawlConfig,
   type DerbyRules,
   type Rivalries,
   type Score,
@@ -36,6 +37,7 @@ async function tensionPoints(db: Db): Promise<Record<Reason, number>> {
     lateGoal: await getSetting(db, "derby.points.lateGoal"),
     thrashing: await getSetting(db, "derby.points.thrashing"),
     pressRemark: await getSetting(db, "derby.points.pressRemark"),
+    brawl: await getSetting(db, "derby.points.brawl"),
   };
 }
 
@@ -74,9 +76,24 @@ export async function pairEntries(db: Db, a: string, b: string, season: number, 
     .limit(limit);
 }
 
-/** Kilitte: eşleşme şu an derbi mi. */
-export async function isDerby(db: Db, a: string, b: string, season: number): Promise<boolean> {
-  return (await tensionOf(db, a, b, season)) >= (await getSetting(db, "derby.threshold"));
+/**
+ * Kavga (GAME_DESIGN › Derbiler › Kavga): kilit anındaki gerginlikten maçın kavga ayarı. Gerginlik
+ * `brawl.minTension`'ın altındaysa (ya da olasılık 0'sa) null: girdiye yazılmaz, maç kavgasız oynanır.
+ */
+export async function brawlConfig(tx: Db, tension: number): Promise<BrawlConfig | null> {
+  if (tension < (await getSetting(tx, "brawl.minTension"))) return null;
+  const chance = Math.min(
+    await getSetting(tx, "brawl.maxChance"),
+    tension * (await getSetting(tx, "brawl.chancePerTension")),
+  );
+  if (chance <= 0) return null;
+  const minCards = await getSetting(tx, "brawl.minCards");
+  return {
+    chance,
+    redChance: await getSetting(tx, "brawl.redChance"),
+    minCards,
+    maxCards: Math.max(minCards, await getSetting(tx, "brawl.maxCards")),
+  };
 }
 
 /**
@@ -110,6 +127,7 @@ export async function recordTension(
     ["lateGoal", count((e) => e.type === "goal" && e.minute >= lateFrom)],
     ["thrashing", diff >= 4 ? 1 : 0],
     ["pressRemark", remarks?.n ?? 0],
+    ["brawl", count((e) => e.type === "brawl")],
   ];
   const { low, high } = pair(fixture.homeClubId, fixture.awayClubId);
   await tx.delete(rivalryEntries).where(eq(rivalryEntries.fixtureId, fixture.id));

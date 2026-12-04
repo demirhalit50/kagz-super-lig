@@ -1,5 +1,6 @@
 import type {
   Attributes,
+  BrawlConfig,
   ConditionSample,
   MatchEvent,
   MatchLineups,
@@ -113,6 +114,11 @@ export interface EngineConfig {
   extraTimeSeconds: number;
   /** Uzatmadan (ya da uzatma yoksa normal süreden) sonra eşitlik sürerse penaltı atışları. */
   penaltyShootout: boolean;
+  /**
+   * Kavga (GAME_DESIGN › Derbiler › Kavga): sunucu iki kulübün gerginliğinden hesaplar. null =
+   * kavga yok; maç bu ayar hiç yokmuş gibi oynanır (rastgele sayı tüketilmez).
+   */
+  brawl: BrawlConfig | null;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -126,13 +132,14 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   cardMultiplier: 1,
   extraTimeSeconds: 0,
   penaltyShootout: false,
+  brawl: null,
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.16.0";
+export const ENGINE_VERSION = "0.17.0";
 
 export interface MatchResult {
   meta: {

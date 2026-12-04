@@ -38,6 +38,7 @@ const KEY_EVENTS: MatchEventType[] = [
   "ownGoal",
   "penalty",
   "redCard",
+  "brawl",
   "keeperError",
   "fullTime",
   "halfTime",
@@ -156,6 +157,8 @@ function describe(
       return `sarı kart | ${team(e.side)}: ${who}`;
     case "redCard":
       return `kırmızı kart | ${team(e.side)}: ${who} oyundan atıldı`;
+    case "brawl":
+      return `KAVGA ÇIKTI | ${team(e.side)} oyuncusu ${who} ile ${rival(e.side)} oyuncusu ${other} birbirine girdi, iki takımın oyuncuları itişiyor (ardından kartlar)`;
     case "injury":
       return `sakatlık | ${team(e.side)}: ${who}`;
     case "substitution":

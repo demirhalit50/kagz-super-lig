@@ -376,8 +376,15 @@ export function restartSeason(startsOn: string) {
   }
 }
 
-/** Mock maçları oyuncu değişikliği açık oynar (sunucu gibi; yedekler ekranda görünür). */
-const MOCK_ENGINE = { substitutions: true } as const;
+/**
+ * Mock maçları oyuncu değişikliği açık oynar (sunucu gibi; yedekler ekranda görünür). Kavga
+ * (GAME_DESIGN › Derbiler › Kavga): sunucu olasılığı iki kulübün gerginliğinden hesaplar; mock'ta
+ * bütün eşleşmeler gergin sayılır (gerginlik 30 → %15) ki kavgalı maçlar ekranda görülebilsin.
+ */
+const MOCK_ENGINE = {
+  substitutions: true,
+  brawl: { chance: 0.15, redChance: 0.4, minCards: 2, maxCards: 4 },
+} as const;
 
 /** Maçı ilk istendiğinde gerçek motorla simüle eder ve önbelleğe alır. */
 export function getResult(fixture: Fixture): MatchResult {

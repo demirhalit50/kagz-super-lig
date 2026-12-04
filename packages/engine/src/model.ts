@@ -759,6 +759,16 @@ export const MODEL = {
   },
 
   /** Aksiyon süreleri (saniye). */
+  /**
+   * Kavga (GAME_DESIGN › Derbiler › Kavga). Kıvılcım kartla biten fauldür; maç başına olasılık
+   * (`cfg.brawl.chance`) ortalama kıvılcım sayısına bölünür. Ölçüm (0.17.0, 600 maç): kartla
+   * biten faul maç başına ~3,5 (derbide kart ×1,25 ile ~4,4: derbide kavga biraz daha sık).
+   */
+  brawl: {
+    sparksPerMatch: 3.5,
+    /** Kavganın süresi (sn): oyuncular olay yerine koşar, itişir, hakem ayırır. */
+    duration: [20, 30] as readonly [number, number],
+  },
   duration: {
     action: [2.5, 5] as readonly [number, number],
     tempo: 0.06,

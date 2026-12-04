@@ -1,6 +1,8 @@
 import type { MatchDetail, MatchReplay, Side } from "@kagz/shared";
-import { ArrowDown, ArrowUp, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, PlayCircle, Star, Swords } from "lucide-react";
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { brawl3dLink } from "@/features/goal3d/brawl";
 import { cn } from "@/lib/utils";
 import { PlayerHeatmap } from "./PlayerHeatmap";
 import { ShotMap } from "./ShotMap";
@@ -8,10 +10,12 @@ import { StatBar } from "./StatBar";
 import {
   lineupNames,
   ratingTone,
+  reportBrawl,
   reportGoals,
   reportShots,
   reportSubstitutions,
   xgSeries,
+  type ReportBrawl,
   type ReportSubstitution,
   type XgPoint,
 } from "./report";
@@ -34,6 +38,7 @@ export function MatchReport({ match, homeName, awayName, replay, replayLoading }
   const goals = useMemo(() => reportGoals(match), [match]);
   const shots = useMemo(() => reportShots(match), [match]);
   const subs = useMemo(() => reportSubstitutions(match), [match]);
+  const brawl = useMemo(() => reportBrawl(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
   const score = match.fixture.score;
   const stats = match.stats;
@@ -76,6 +81,15 @@ export function MatchReport({ match, homeName, awayName, replay, replayLoading }
           </ul>
         )}
       </div>
+
+      {brawl && (
+        <BrawlCard
+          brawl={brawl}
+          fixtureId={match.fixture.id}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
 
       {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
 
@@ -194,6 +208,66 @@ function XgChart({
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Maçta kavga çıktıysa (GAME_DESIGN › Derbiler › Kavga): kim kiminle, kartlar, 2D ve 3D izle. */
+function BrawlCard({
+  brawl,
+  fixtureId,
+  homeName,
+  awayName,
+}: {
+  brawl: ReportBrawl;
+  fixtureId: string;
+  homeName: string;
+  awayName: string;
+}) {
+  const team = (side: Side) => (side === "home" ? homeName : awayName);
+  const rival = brawl.side === "home" ? "away" : "home";
+  const link =
+    "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-home hover:bg-surface-2";
+  return (
+    <div className="rounded-lg border border-danger/40 bg-surface p-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Swords className="size-4 text-danger" aria-hidden />
+        Kavga <span className="font-normal tabular-nums text-muted">{brawl.minute}'</span>
+      </h3>
+      <p className="mt-1 text-xs text-muted">
+        <span className={brawl.side === "home" ? "text-home" : "text-away"}>{brawl.name}</span> (
+        {team(brawl.side)}) ile{" "}
+        <span className={rival === "home" ? "text-home" : "text-away"}>{brawl.targetName}</span> (
+        {team(rival)}) birbirine girdi; iki takımın oyuncuları itişti.
+      </p>
+      {brawl.cards.length > 0 && (
+        <ul aria-label="Kavganın kartları" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {brawl.cards.map((c, i) => (
+            <li key={i} className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "h-3.5 w-2.5 shrink-0 rounded-[2px]",
+                  c.red ? "bg-danger" : "bg-warning",
+                )}
+                aria-label={c.red ? "Kırmızı kart" : "Sarı kart"}
+                role="img"
+              />
+              <span className={c.side === "home" ? "text-home" : "text-away"}>{c.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-1 flex flex-wrap gap-1">
+        <Link
+          to={`/matches/${fixtureId}?t=${Math.max(0, Math.floor(brawl.t) - 5)}`}
+          className={link}
+        >
+          <PlayCircle className="size-4" aria-hidden /> Kavgayı izle
+        </Link>
+        <Link to={brawl3dLink(fixtureId, brawl.t)} className={link}>
+          <Box className="size-4" aria-hidden /> Kavgayı 3D izle
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 function Substitutions({
   subs,

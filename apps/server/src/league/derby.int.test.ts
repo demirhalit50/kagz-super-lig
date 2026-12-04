@@ -21,7 +21,7 @@ import { COMMENTATOR_DEFAULTS, SETTINGS } from "../settings/defaults";
 import { fakeAiClient } from "../test/ai";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
-import { carryOverTension, recordTension, tensionOf } from "./derby";
+import { brawlConfig, carryOverTension, recordTension, tensionOf } from "./derby";
 import { recordMatchFinance } from "./finance";
 
 describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
@@ -143,8 +143,16 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
       (await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id)))[0]!.input;
     expect((await fixtureRow(derby)).derby).toBe(true);
     expect((await inputOf(derby)).config.cardMultiplier).toBe(1.25);
+    // Kavga: gerginlik 10 → maç başına %5 (GAME_DESIGN › Derbiler › Kavga).
+    expect((await inputOf(derby)).config.brawl).toEqual({
+      chance: 0.05,
+      redChance: 0.4,
+      minCards: 2,
+      maxCards: 4,
+    });
     expect((await fixtureRow(normal)).derby).toBe(false);
     expect((await inputOf(normal)).config.cardMultiplier).toBeUndefined();
+    expect((await inputOf(normal)).config.brawl).toBeUndefined();
     const listedDerby = (await listed()).rivalries.find(
       (x) => x.clubIds.join("|") === rivalryKey(C.id, D.id),
     )!;
@@ -191,6 +199,38 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
     expect(await carryOverTension(db, 8, new Date())).toBe(1);
     expect(await tensionOf(db, A.id, C.id, 8)).toBe(5);
     expect(await tensionOf(db, B.id, D.id, 8)).toBe(0);
+  });
+
+  it("kavga: gerginlikle artan olasılık, eşiğin altında yok, tavanı var", async () => {
+    const chance = async (tension: number) => (await brawlConfig(db, tension))?.chance ?? null;
+    expect(await chance(0)).toBeNull();
+    expect(await chance(4)).toBeNull();
+    expect(await chance(5)).toBeCloseTo(0.025);
+    expect(await chance(20)).toBeCloseTo(0.1);
+    expect(await chance(80)).toBe(0.15);
+  });
+
+  it("kavga gerginliğe +5 yazar (kartları ayrıca sayılır)", async () => {
+    const id = await addFixture(db, B.id, C.id, 100_000, "scheduled", 99);
+    const f = await fixtureRow(id);
+    const events = [
+      { type: "brawl", minute: 61 },
+      { type: "yellowCard", minute: 62 },
+      { type: "redCard", minute: 62 },
+    ];
+    await recordTension(db, f, { score: { home: 3, away: 0 }, events }, new Date());
+    const entries = await db.select().from(rivalryEntries).where(eq(rivalryEntries.fixtureId, id));
+    expect(new Map(entries.map((e) => [e.reason, e.points]))).toEqual(
+      new Map([
+        ["brawl", 5],
+        ["yellowCard", 1],
+        ["redCard", 3],
+      ]),
+    );
+    const listedPair = (await listed()).rivalries.find(
+      (x) => x.clubIds.join("|") === rivalryKey(B.id, C.id),
+    )!;
+    expect(listedPair.recent.find((e) => e.reason === "brawl")).toMatchObject({ count: 1 });
   });
 
   it("aynı maç yeniden işlenirse kalemleri iki kez yazılmaz", async () => {

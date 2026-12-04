@@ -50,6 +50,7 @@ export function rivalries(rules: DerbyRules, points: TensionPoints): Rivalries {
       ["redCard", count((t) => t === "redCard")],
       ["yellowCard", count((t) => t === "yellowCard")],
       ["lateGoal", count((t, at) => t === "goal" && at >= LATE_GOAL_FROM_SECONDS)],
+      ["brawl", count((t) => t === "brawl")],
     ];
     const diff = Math.abs(r.score.home - r.score.away);
     if (diff <= 1) items.push(["closeResult", 1]);

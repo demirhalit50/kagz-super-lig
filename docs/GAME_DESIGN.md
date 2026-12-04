@@ -628,8 +628,18 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | Son 10 dakikada gol (her biri)                     | +2        |
 | 4 ve üstü farklı maç                               | +3        |
 | Basın toplantısında o rakibe sert ya da trol cevap | +1        |
+| Maçta kavga                                        | +5        |
 
 Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker maçı daha çok anlatır ve öncesinde derbi haberi yazar. Sayılar `settings`'tedir.
+
+**Kavga (kullanıcı isteği, 2026-12-04):** Gergin eşleşmelerde maçta kavga çıkabilir.
+
+- **Olasılık:** İki kulübün maç kilitlendiği andaki gerginliği 5'in altındaysa kavga çıkmaz. Üstündeyse maç başına olasılık gerginlik puanı başına %0,5'tir (gerginlik 10'da %5, 20'de %10), en çok %15. Maçta en çok bir kavga olur.
+- **Kıvılcım:** Kavga kartla biten bir faulün ardından çıkar; bu yüzden sert oynayan takımların maçlarında ve derbilerde (kart ×1,25) biraz daha sık görülür. Kavgayı faulü yapanla faule uğrayan arasından soğukkanlılığı düşük olanın başlatması daha olasıdır.
+- **Kavga:** İki takımın oyuncuları olay yerine koşar ve 20–30 saniye itişir. Ardından 2–4 oyuncu kart görür: başlatan %40 ihtimalle doğrudan kırmızı, yoksa sarı; karşısındaki ve karışan diğerleri sarı (ikinci sarı kırmızıdır, cezalar normal kurallarla). Para cezası yoktur.
+- **Gerginlik:** Kavga iki kulübün gerginliğine +5 ekler; kartları da ayrıca sayılır.
+- **İzleme:** Kavga 2D maç ekranında görünür; spiker anlatır; maç raporunda "Kavgayı 3D izle" ile 3D'de izlenir (oyuncular itişir, birkaçı yere düşer; kartlar ekranda yazar).
+- Sayılar `settings` › `brawl.*` ve `derby.points.brawl`.
 
 **Sesli lobiler:** İlk test sezonuna kadar Discord sunucusu kullanılır. Ardından oyunun içine kendi sunucumuzda çalışan LiveKit ile ses lobileri eklenir. Görüntülü görüşme Discord'da kalır.
 
@@ -667,7 +677,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 
 **3D gol tekrarı (Halit kararı, 2026-12-01):**
 
-- Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır.
+- Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır. Maçta kavga çıktıysa maç raporunda "Kavgayı 3D izle" vardır (bkz. Derbiler › Kavga): tekrar faulden 3 saniye önce başlar, kartlardan 2 saniye sonra biter; ağır çekim yoktur, kamera yayın ya da yakın açıdır.
 - Tekrar golden 12 saniye önce başlar (önceki başlama vuruşundan geriye gitmez), golden 2 saniye sonra biter. Bu aralıkta bir korner ya da serbest vuruş bekleyişi varsa tekrar, vuruştan 2,5 saniye önce başlar (Halit kararı, 2026-12-03); bekleyişte top yerde durur. Golden önceki son 3 saniye yarım hızda (ağır çekim) oynar. Durdur, baştan oynat ve yarım hız düğmeleri vardır.
 - Kamera hazır açılardan biridir: yayın (topu izler), kale arkası, şutçunun arkası.
 - Motor topun yüksekliğini kaydetmez; ekran olay türünden tahmin eder: orta, uzun top, korner ve serbest vuruş yay çizer, şut kaleye golün zorluğuna göre yüksekte girer. Motor ileride yükseklik verirse o kullanılır.

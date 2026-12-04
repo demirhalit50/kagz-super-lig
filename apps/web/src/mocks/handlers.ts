@@ -189,6 +189,13 @@ function defaultSettings(): Setting[] {
     d("derby.seasonCarryOver", 0.5, "Yeni sezona devreden gerginlik payı"),
     d("derby.attendanceBonus", 0.15, "Derbide stadyum doluluğuna eklenen pay"),
     d("derby.cardMultiplier", 1.25, "Derbide kart olasılığı çarpanı"),
+    d("derby.points.brawl", 5, "Gerginlik: maçta çıkan kavga (kartları ayrıca sayılır)"),
+    d("brawl.minTension", 5, "Kavga: gerginlik bunun altındaysa maçta kavga çıkmaz"),
+    d("brawl.chancePerTension", 0.005, "Kavga: gerginlik puanı başına maç başına olasılık"),
+    d("brawl.maxChance", 0.15, "Kavga: maç başına en yüksek olasılık"),
+    d("brawl.redChance", 0.4, "Kavga: başlatanın doğrudan kırmızı görme olasılığı"),
+    d("brawl.minCards", 2, "Kavga: kart gören en az oyuncu (başlatan dahil)"),
+    d("brawl.maxCards", 4, "Kavga: kart gören en çok oyuncu (başlatan dahil)"),
     d("cup.underdogGap", 4, "Kupa ateşi: ligde en az kaç sıra aşağıdaki takım"),
     d("cup.underdogBonus", 0.5, "Kupa ateşi: o maçta tüm özelliklere eklenen değer"),
     d("cup.extraTimeMinutes", 30, "Beraberlikte uzatma süresi (dakika)"),
@@ -377,6 +384,7 @@ const tensionPoints = () => ({
   lateGoal: numSetting("derby.points.lateGoal"),
   thrashing: numSetting("derby.points.thrashing"),
   pressRemark: numSetting("derby.points.pressRemark"),
+  brawl: numSetting("derby.points.brawl"),
 });
 const pressRules = () => ({
   harshSuccessChance: numSetting("press.harshSuccessChance"),

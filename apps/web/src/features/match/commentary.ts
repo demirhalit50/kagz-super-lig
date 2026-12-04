@@ -32,6 +32,8 @@ export function describeEvent(
       return `${p} sarı kart gördü.`;
     case "redCard":
       return `KIRMIZI KART! ${p} oyundan atıldı, ${team(e.side)} eksik kaldı.`;
+    case "brawl":
+      return `KAVGA! ${p} ile ${target} birbirine girdi, iki takımın oyuncuları olay yerinde itişiyor!`;
     case "injury":
       return `${p} sakatlandı, yerde tedavi görüyor.`;
     case "penalty":

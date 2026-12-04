@@ -10,6 +10,7 @@ import { IdSchema } from "./common";
  *   4+ farklı maç +3, basın toplantısında o rakibe sert ya da trol cevap +1 (her biri).
  * - Puan 10'a ulaşınca derbi. Her yeni sezonda puanlar yarıya iner.
  * - Derbide stadyum doluluğu +%15, kart olasılığı ×1,25; spiker daha çok anlatır.
+ * - Kavga (kullanıcı isteği, 2026-12-04): maçta çıkan kavga +5 (kartları ayrıca sayılır).
  */
 
 export const TENSION_REASONS = [
@@ -20,6 +21,8 @@ export const TENSION_REASONS = [
   "thrashing",
   "pressRemark",
   "carryOver",
+  /** Maçta kavga çıktı (kullanıcı isteği, 2026-12-04). Yalnızca eklendi. */
+  "brawl",
 ] as const;
 export const TensionReasonSchema = z.enum(TENSION_REASONS);
 export type TensionReason = z.infer<typeof TensionReasonSchema>;
@@ -31,6 +34,7 @@ export const TENSION_REASON_LABELS: Record<TensionReason, string> = {
   thrashing: "Farklı skor",
   pressRemark: "Basında laf atma",
   carryOver: "Geçen sezondan (yarısı)",
+  brawl: "Kavga",
 };
 
 export const TensionEntrySchema = z
