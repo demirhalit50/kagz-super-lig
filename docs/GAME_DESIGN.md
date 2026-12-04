@@ -680,7 +680,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 - Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır. Maçta kavga çıktıysa maç raporunda "Kavgayı 3D izle" vardır (bkz. Derbiler › Kavga): tekrar faulden 3 saniye önce başlar, kartlardan 2 saniye sonra biter; ağır çekim yoktur, kamera yayın ya da yakın açıdır.
 - Tekrar golden 12 saniye önce başlar (önceki başlama vuruşundan geriye gitmez), golden 2 saniye sonra biter. Bu aralıkta bir korner ya da serbest vuruş bekleyişi varsa tekrar, vuruştan 2,5 saniye önce başlar (Halit kararı, 2026-12-03); bekleyişte top yerde durur. Golden önceki son 3 saniye yarım hızda (ağır çekim) oynar. Durdur, baştan oynat ve yarım hız düğmeleri vardır.
 - Kamera hazır açılardan biridir: yayın (topu izler), kale arkası, şutçunun arkası.
-- Motor topun yüksekliğini kaydetmez; ekran olay türünden tahmin eder: orta, uzun top, korner ve serbest vuruş yay çizer, şut kaleye golün zorluğuna göre yüksekte girer. Motor ileride yükseklik verirse o kullanılır.
+- Motor uzun toplarda ve ortalarda topun yüksekliğini konum örneklerine yazar (uzun top en çok 9 m, orta 4 m); 2D maç ekranı bunu kullanır. Şutun yüksekliğini motor kaydetmez. 3D tekrar yüksekliği şimdilik olay türünden tahmin eder: orta, uzun top, korner ve serbest vuruş yay çizer, şut kaleye golün zorluğuna göre yüksekte girer. 3D tekrar ileride motorun yüksekliğine geçebilir.
 
 **Ses odaları (Halit kararı, 2026-12-01):**
 
