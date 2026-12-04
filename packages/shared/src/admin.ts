@@ -133,6 +133,8 @@ export const LEAGUE_RESET_CONFIRM = "SIFIRLA";
  * Ligi sıfırla (Halit kararı, 2026-12-04; GAME_DESIGN › Ligi sıfırla). Bütün oyun verisi silinir;
  * hesaplar, menajerli kulüplerin kimliği (ad, renk, forma, stadyum adı, arma, maskot, slogan) ve
  * kara market kozmetikleri kalır; bot kulüpler silinir. Canlı maç varken 409 `match_live`.
+ * Bütçe açılış bütçesine döner ve ara dönem başlar (`LeagueStructure.paused`): kimlik sınırsız
+ * değişir, hemen bir transfer dönemi açılır ve 1. sezon başlatılana kadar açık kalır.
  * Ardından 1. sezon başlatılır. İşlem kaydı `league.reset`.
  */
 export const ResetLeagueBodySchema = z
