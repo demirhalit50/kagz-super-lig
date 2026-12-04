@@ -16,6 +16,7 @@ import {
   useHomeStandings,
 } from "@/features/home/HomeHub";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
+import { InterimBanner } from "@/features/league/InterimBanner";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
@@ -48,6 +49,8 @@ export function HomePage() {
       <PageTitle>
         {me.data?.user ? `Hoş geldin, ${me.data.user.displayName}` : "KAGZ Süper Lig"}
       </PageTitle>
+
+      <InterimBanner />
 
       <FavoriteClubCard />
 

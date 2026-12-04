@@ -117,6 +117,27 @@ export const useLeagueStructure = () =>
     queryFn: () => api.getLeagueStructure({ query: {} }),
   });
 
+/** Lig ara dönemde mi (ligi iptal ya da sıfırladıktan sonra, yeni sezona kadar). */
+export const useInterim = () => useLeagueStructure().data?.paused === true;
+
+/** Kendi kulübünün kimliği ve şu an değiştirilip değiştirilemeyeceği. */
+export const useClubIdentity = (enabled: boolean) =>
+  useQuery({ queryKey: ["club-identity"], queryFn: () => api.getClubIdentity(), enabled });
+
+/** Ara dönemde kulüp adı, kısaltma, stadyum, renkler ve forma tipini değiştirir. */
+export function useUpdateClubIdentity() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.updateClubIdentity>[0]["body"]) =>
+      api.updateClubIdentity({ body }),
+    onSuccess: () => {
+      for (const queryKey of [["club-identity"], ["clubs"], ["club"], ["me"], ["crest"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
 /** Admin yeni sezon formu: lig dağılımı önerisi. */
 export const useSeasonPlan = (enabled: boolean) =>
   useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });

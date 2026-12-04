@@ -16,7 +16,7 @@ import { Link } from "react-router-dom";
 import { MascotTemplateView, MascotView } from "@/components/Mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useClub, useMascotStatus, useMe, useSetMascot } from "@/hooks/queries";
+import { useClub, useInterim, useMascotStatus, useMe, useSetMascot } from "@/hooks/queries";
 import { bytesToBase64, checkCrestImage, readFileBytes, type CrestImageProblem } from "@/lib/png";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
@@ -42,11 +42,14 @@ function mascotErrorMessage(err: unknown): string {
 }
 
 function StatusLine({ status }: { status: MascotStatus }) {
-  const text = !status.canChange
-    ? `Maskotun bu sezon değişti. ${status.nextChangeSeason}. sezonda yeniden değiştirebilirsin.`
-    : status.mascot
-      ? "Maskotunu bu sezon bir kez değiştirebilirsin."
-      : "Henüz maskotun yok. İlk seçim değişiklik hakkını harcamaz.";
+  const interim = useInterim();
+  const text = interim
+    ? "Lig ara dönemde: sınırsız değiştirebilirsin, sezonluk hakkın harcanmaz."
+    : !status.canChange
+      ? `Maskotun bu sezon değişti. ${status.nextChangeSeason}. sezonda yeniden değiştirebilirsin.`
+      : status.mascot
+        ? "Maskotunu bu sezon bir kez değiştirebilirsin."
+        : "Henüz maskotun yok. İlk seçim değişiklik hakkını harcamaz.";
   return (
     <p role="status" className="text-sm text-muted">
       {text}

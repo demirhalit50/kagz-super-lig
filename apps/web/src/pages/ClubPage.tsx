@@ -14,6 +14,7 @@ import {
   Landmark,
   PawPrint,
   Shield,
+  Shirt,
   Sprout,
   Store,
   Wallet,
@@ -55,7 +56,9 @@ import {
   useTraining,
   useYouthSquad,
   useSponsors,
+  useInterim,
 } from "@/hooks/queries";
+import { InterimBanner } from "@/features/league/InterimBanner";
 import { formatMoney } from "@/lib/format";
 import { DivisionBadge } from "@/features/league/Divisions";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
@@ -182,6 +185,11 @@ export function ClubPage() {
             isOwn={isOwn}
             isAdmin={me.data?.user?.role === "admin"}
           />
+          {isOwn && (
+            <div className="mb-4">
+              <InterimBanner />
+            </div>
+          )}
           {isOwn && <SquadSizeWarning count={club.data.players.length} />}
           {isOwn && <ExpiringContractsWarning clubId={clubId} />}
           {isOwn && (
@@ -192,6 +200,7 @@ export function ClubPage() {
               <FinanceLink clubId={clubId} />
               <FacilitiesLink clubId={clubId} own />
               <MuseumLink clubId={clubId} own />
+              <IdentityLink />
               <CrestLink />
               <MascotLink />
             </div>
@@ -393,6 +402,21 @@ function CoachLink({ clubId }: { clubId: string }) {
 
 /** Tesislere kısa yol (her kulüpte; seviyeler herkese açık). */
 /** Kulüp müzesine kısa yol (kupa sayısıyla). */
+/** Kendi kulübünde kimlik sayfasına kısa yol; yalnızca lig ara dönemdeyken görünür. */
+function IdentityLink() {
+  if (!useInterim()) return null;
+  return (
+    <Link
+      to="/club/identity"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
+    >
+      <Shirt className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">Kulüp kimliği (ad, renk, forma)</span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
 /** Kendi kulübünde arma sayfasına kısa yol (GAME_DESIGN › Kulüp arması). */
 function CrestLink() {
   return (

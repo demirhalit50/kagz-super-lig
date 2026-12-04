@@ -389,10 +389,10 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S] Sözleşme: maç gününün hızı (oku / admin ayarla), canlı odada hız alanının yeni değerleri ve `adminSpeed` (Hamıbıra kararıyla sözleşme sunucu tarafında yazıldı)
   - [x] [F] Admin › Maçlar'da maç günü için hız seçici; canlı maç ekranında sabit hız ve "Bugünkü maçlar 5x" bilgisi, hız isteğinin gizlenmesi; mock (bkz. Notlar)
   - [x] [B] Sunucu: hızın saklanması ve işlem kaydı, canlı yayının bu hızla başlaması, maç sırasında değişiklik, hıza göre önden gönderme, `live.adminSpeeds`
-- [ ] [S][B][F] Ara dönem: lig iptal edilince yeni sezon başlayana kadar lig kapalı; kulüp adı, kısaltma, stadyum, renkler, forma, arma ve maskot sınırsız değişir (Hamıbıra kararı, 2026-12-04; GAME_DESIGN › Ligi iptal et › Ara dönem)
+- [x] [S][B][F] Ara dönem: lig iptal edilince yeni sezon başlayana kadar lig kapalı; kulüp adı, kısaltma, stadyum, renkler, forma, arma ve maskot sınırsız değişir (Hamıbıra kararı, 2026-12-04; GAME_DESIGN › Ligi iptal et › Ara dönem)
   - [x] [S] Sözleşme: `getClubIdentity` / `updateClubIdentity` (`club.ts`), `LeagueStructure.paused`
   - [x] [B] Sunucu: açılmamış transfer dönemleri silinir; ara dönemde arma ve maskot sınırı yok (hak harcanmaz); kimlik ucu ve işlem kaydı `club.identity` (bkz. Notlar)
-  - [ ] [F] Kulüp ayarlarında kimlik formu (yalnızca ara dönemde), "Lig ara dönemde" bandı, arma ve maskot ekranında sınır metni, işlem kaydı etiketi, mock
+  - [x] [F] Kulüp ayarlarında kimlik formu (yalnızca ara dönemde), "Lig ara dönemde" bandı, arma ve maskot ekranında sınır metni, işlem kaydı etiketi, mock
 - [x] [F] Oyuncu satma, serbest bırakma ve sözleşme yenileme ekranı (kullanıcı bulgusu, 2026-12-04): sunucu Faz 4'ten beri hazır, web'de hiçbir yerde yok (bkz. Notlar)
 - [ ] [S][F][B] Takas ve doğrudan satış: menajerler arası teklif (oyuncular + isteğe bağlı para), yalnızca transfer döneminde, karşı taraf kabul edince gerçekleşir, değer farkı en çok %30, kesinti yok (Halit kararı, 2026-12-04; GAME_DESIGN › Takas ve doğrudan satış)
   - [ ] [S] Sözleşme: teklif gönder / geri çek / kabul / ret, kulübün gelen ve giden teklifleri, hata kodları

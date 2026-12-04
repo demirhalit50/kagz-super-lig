@@ -8,6 +8,7 @@ import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
 import { ClubPage } from "@/pages/ClubPage";
+import { ClubIdentityPage } from "./pages/ClubIdentityPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
 import { CrestPage } from "./pages/CrestPage";
 import { MascotPage } from "./pages/MascotPage";
@@ -52,6 +53,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="club" element={<ClubPage />} />
         <Route path="create-club" element={<CreateClubPage />} />
+        <Route path="club/identity" element={<ClubIdentityPage />} />
         <Route
           path="club/crest"
           element={

@@ -39,6 +39,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "club.crest.remove": "Admin kulüp armasını kaldırdı",
   "club.mascot": "Kulüp maskotunu değiştirdi",
   "club.mascot.remove": "Admin kulüp maskotunu kaldırdı",
+  "club.identity": "Kulüp kimliği değişti",
   "club.slogan": "Kulüp sloganını değiştirdi",
   "club.slogan.remove": "Admin kulüp sloganını kaldırdı",
   "voice.kick": "Ses odasından çıkarıldı",
