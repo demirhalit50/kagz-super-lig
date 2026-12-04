@@ -60,6 +60,18 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* Açılış ekranı (IntroSplash): amblem ve yazı aşağıdan yukarı kayarak belirir. */
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /*
  * Maç ekranı sahnesi. Masaüstünde normal akışta, sabit yükseklikte durur.
  * Telefonda (dar ya da alçak ekran) tüm ekranı kaplar; telefon dik tutuluyorsa içerik 90° döner
