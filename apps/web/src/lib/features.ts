@@ -96,6 +96,18 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCrestStatus", "setClubCrest", "adminRemoveCrest"],
   },
+  /** Kulüp formaları (Halit kararı, 2026-12-04; GAME_DESIGN › Forma tasarımı). */
+  kits: {
+    label: "Forma",
+    ready: false,
+    endpoints: [
+      "getKitStatus",
+      "setClubKits",
+      "setKitImage",
+      "removeKitImage",
+      "adminRemoveKitImage",
+    ],
+  },
   /** Kulüp maskotu ve sloganı (Halit kararı, 2026-12-04). */
   mascot: {
     label: "Kulüp maskotu ve sloganı",

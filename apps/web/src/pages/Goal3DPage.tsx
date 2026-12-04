@@ -1,4 +1,4 @@
-import type { Club } from "@kagz/shared";
+import type { Club, KitDesign } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -6,6 +6,8 @@ import { brawlClip } from "@/features/goal3d/brawl";
 import { goalClip } from "@/features/goal3d/clip";
 import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
 import type { Kit } from "@/features/goal3d/players";
+import { wornKits } from "@/features/match/worn-kits";
+import { collarColorOf } from "@/components/Kit";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "./common";
 
@@ -28,8 +30,17 @@ export function Goal3DPage() {
   const data = match.data;
   const home = data ? byId.get(data.fixture.homeClubId) : undefined;
   const away = data ? byId.get(data.fixture.awayClubId) : undefined;
-  const homeKit = useMemo(() => kitOf(home, "#3b82f6"), [home]);
-  const awayKit = useMemo(() => kitOf(away, "#f97316"), [away]);
+  const worn = useMemo(() => wornKits(data, home, away), [data, home, away]);
+  const wornHome = worn?.home;
+  const wornAway = worn?.away;
+  const homeKit = useMemo(
+    () => (wornHome ? fromDesign(wornHome) : kitOf(home, "#3b82f6")),
+    [wornHome, home],
+  );
+  const awayKit = useMemo(
+    () => (wornAway ? fromDesign(wornAway) : kitOf(away, "#f97316")),
+    [wornAway, away],
+  );
   const clip = data && Number.isFinite(t) && !brawl ? goalClip(data.events, t) : null;
   const fight = data && Number.isFinite(t) && brawl ? brawlClip(data.events, t) : null;
   const scorer =
@@ -108,4 +119,17 @@ function kitOf(club: Club | undefined, fallback: string): Kit {
   return club
     ? { primary: club.primaryColor, secondary: club.secondaryColor, pattern: club.kitPattern }
     : { primary: fallback, secondary: "#ffffff" };
+}
+
+/** Giyilen forma (GAME_DESIGN › Forma tasarımı): desen, kol, yaka ve sırt numarası da görünür. */
+function fromDesign(k: KitDesign): Kit {
+  return {
+    primary: k.base,
+    secondary: k.patternColor,
+    pattern: k.pattern,
+    sleeve: k.sleeveColor,
+    collar: k.collar,
+    collarColor: collarColorOf(k),
+    numberColor: k.numberColor,
+  };
 }

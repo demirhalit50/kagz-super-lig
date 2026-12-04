@@ -1,4 +1,4 @@
-import type { KitPattern } from "@kagz/shared";
+import type { KitCollar, KitDesign, KitPattern } from "@kagz/shared";
 import { useId } from "react";
 import { cn } from "@/lib/utils";
 
@@ -75,6 +75,101 @@ export function Kit({
         stroke={secondary}
         strokeWidth={1.2}
       />
+      <path d={SHIRT} fill="none" stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.6} />
+    </svg>
+  );
+}
+
+/** Yaka rengi: desen rengi; desen zeminle aynıysa (düz forma) numara rengi. */
+export function collarColorOf(kit: Pick<KitDesign, "base" | "patternColor" | "numberColor">) {
+  return kit.patternColor === kit.base ? kit.numberColor : kit.patternColor;
+}
+
+/** Kollar (gövdenin üstüne, kol rengiyle). */
+const SLEEVES =
+  "M8 2.5 L4 4.5 L1.5 9 L5 10.8 L6.4 8.6 L7 4.2 Z M16 2.5 L20 4.5 L22.5 9 L19 10.8 L17.6 8.6 L17 4.2 Z";
+
+function Collar({ collar, color }: { collar: KitCollar; color: string }) {
+  if (collar === "v") {
+    return (
+      <path
+        d="M8 2.5 L12 7.2 L16 2.5"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+    );
+  }
+  if (collar === "polo") {
+    return (
+      <g fill={color} stroke={color}>
+        <polygon points="8,2.5 12,5 10.2,6.6" strokeWidth={0.4} strokeLinejoin="round" />
+        <polygon points="16,2.5 12,5 13.8,6.6" strokeWidth={0.4} strokeLinejoin="round" />
+        <line x1={12} y1={5} x2={12} y2={8.5} strokeWidth={0.7} />
+      </g>
+    );
+  }
+  return (
+    <path
+      d="M8 2.5 C9 4.2 10.4 5 12 5 C13.6 5 15 4.2 16 2.5"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.2}
+    />
+  );
+}
+
+/**
+ * Tasarlanmış forma (GAME_DESIGN › Forma tasarımı): zemin, desen, kol rengi, yaka ve isteğe bağlı
+ * göğüs numarası. Yüklenen görsel burada çizilmez (vitrin onu ayrıca gösterir).
+ */
+export function KitView({
+  kit,
+  number,
+  className,
+  title,
+}: {
+  kit: KitDesign;
+  /** Önizlemede göğüste gösterilecek numara. */
+  number?: number;
+  className?: string;
+  title?: string;
+}) {
+  const clip = useId();
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={cn("size-12", className)}
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+    >
+      <defs>
+        <clipPath id={clip}>
+          <path d={SHIRT} />
+        </clipPath>
+      </defs>
+      <path d={SHIRT} fill={kit.base} />
+      <g clipPath={`url(#${clip})`}>
+        <PatternShapes pattern={kit.pattern} color={kit.patternColor} />
+        <path d={SLEEVES} fill={kit.sleeveColor} />
+      </g>
+      <Collar collar={kit.collar} color={collarColorOf(kit)} />
+      {number !== undefined && (
+        <text
+          x={12}
+          y={15.2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={6}
+          fontWeight={700}
+          fill={kit.numberColor}
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {number}
+        </text>
+      )}
       <path d={SHIRT} fill="none" stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.6} />
     </svg>
   );

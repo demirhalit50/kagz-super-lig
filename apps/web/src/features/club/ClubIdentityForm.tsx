@@ -28,7 +28,7 @@ const SWATCHES = [
   "#FFFFFF",
 ];
 
-function ColorField({
+export function ColorField({
   id,
   label,
   value,

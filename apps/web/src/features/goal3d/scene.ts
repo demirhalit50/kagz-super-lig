@@ -21,6 +21,8 @@ export interface SceneOptions {
   scorer: { side: Side; slot: number } | null;
   /** Tekrardaki oyuncu hareketleri (vuruş, kafa, uçuş…). */
   actions: ClipAction[];
+  /** Yuva sırasında sırt numaraları (tekrarın başındaki kadro); yoksa numara çizilmez. */
+  numbers?: Record<Side, (number | undefined)[]>;
 }
 
 export interface RenderState {
@@ -194,7 +196,13 @@ export function createGoalScene(
     Array.from({ length: 11 }, (_, slot) => {
       const kit = slot === 0 ? keepers[side] : opts[side];
       return assets.player
-        ? modelRig(scene, assets.player, { side, slot, kit, actions: opts.actions })
+        ? modelRig(scene, assets.player, {
+            side,
+            slot,
+            kit,
+            actions: opts.actions,
+            shirtNumber: opts.numbers?.[side][slot],
+          })
         : capsuleRig(scene, kit);
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };

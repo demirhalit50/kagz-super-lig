@@ -1,13 +1,20 @@
-import type { Club } from "@kagz/shared";
+import { clubKits, type Club } from "@kagz/shared";
 import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { ClubBadge } from "./ClubBadge";
-import { Kit } from "./Kit";
+import { KitView } from "./Kit";
 import { MascotView } from "./Mascot";
 
 type EmblemClub = Pick<
   Club,
-  "id" | "shortName" | "primaryColor" | "secondaryColor" | "crest" | "kitPattern" | "mascot"
+  | "id"
+  | "shortName"
+  | "primaryColor"
+  | "secondaryColor"
+  | "crest"
+  | "kitPattern"
+  | "kits"
+  | "mascot"
 >;
 
 /**
@@ -18,10 +25,8 @@ export function ClubEmblems({ club, className }: { club: EmblemClub; className?:
   return (
     <span className={cn("flex shrink-0 items-center gap-1.5", className)}>
       <ClubBadge club={club} size="lg" />
-      <Kit
-        primary={club.primaryColor}
-        secondary={club.secondaryColor}
-        pattern={club.kitPattern}
+      <KitView
+        kit={clubKits(club).home}
         className="size-10 shrink-0 text-foreground"
         title="Forma"
       />

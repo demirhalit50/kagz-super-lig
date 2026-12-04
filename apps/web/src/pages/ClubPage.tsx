@@ -1,9 +1,14 @@
 import { ExpiringContractsWarning } from "@/features/finance/ContractPanel";
 import {
   ADMIN_REASON_MIN,
+  clubKits,
+  KIT_KIND_LABELS,
+  KIT_KINDS,
   ROLE_LABELS,
   TRAINING_FOCUS_LABELS,
   YOUTH_MAX_AGE,
+  type Club,
+  type KitKind,
   type PlayerPublic,
 } from "@kagz/shared";
 import {
@@ -22,6 +27,7 @@ import {
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubEmblems } from "@/components/ClubEmblems";
+import { KitShowcase } from "./KitPage";
 import { ClubIdentity } from "@/features/club/ClubIdentity";
 import { isFeatureReady } from "@/lib/features";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
@@ -43,6 +49,7 @@ import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
   useAdminRemoveCrest,
+  useAdminRemoveKitImage,
   useClub,
   useClubCoach,
   useClubFacilities,
@@ -202,6 +209,7 @@ export function ClubPage() {
               <MuseumLink clubId={clubId} own />
               <IdentityLink />
               <CrestLink />
+              <KitsLink />
               <MascotLink />
             </div>
           )}
@@ -216,6 +224,8 @@ export function ClubPage() {
           {me.data?.user?.role === "admin" && club.data.club.crest?.kind === "image" && (
             <AdminCrestRemove clubId={club.data.club.id} />
           )}
+
+          <KitsShowcaseCard club={club.data.club} isAdmin={me.data?.user?.role === "admin"} />
 
           <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
           <SeasonPositionCard club={club.data.club} />
@@ -428,6 +438,89 @@ function CrestLink() {
       <span className="flex-1">Kulüp arması</span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>
+  );
+}
+
+/** Kendi kulübünde forma sayfasına kısa yol (GAME_DESIGN › Forma tasarımı). */
+function KitsLink() {
+  if (!isFeatureReady("kits")) return null;
+  return (
+    <Link
+      to="/club/kits"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
+    >
+      <Shirt className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">Formalar</span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Kulübün iki forması vitrinde (yüklenen görsel varsa o). Admin yüklenen görseli kaldırabilir. */
+function KitsShowcaseCard({ club, isAdmin }: { club: Club; isAdmin: boolean }) {
+  if (!isFeatureReady("kits")) return null;
+  const kits = clubKits(club);
+  return (
+    <section
+      aria-label="Formalar"
+      className="mb-4 flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
+    >
+      <h3 className="text-sm font-semibold">Formalar</h3>
+      <div className="grid grid-cols-2 gap-3">
+        {KIT_KINDS.map((kind) => (
+          <figure key={kind} className="flex flex-col items-center gap-1">
+            <KitShowcase
+              kit={kits[kind]}
+              label={`${KIT_KIND_LABELS[kind]} forması`}
+              className="size-24"
+            />
+            <figcaption className="text-xs text-muted">{KIT_KIND_LABELS[kind]}</figcaption>
+          </figure>
+        ))}
+      </div>
+      {isAdmin &&
+        KIT_KINDS.filter((kind) => kits[kind].imageUrl).map((kind) => (
+          <AdminKitImageRemove key={kind} clubId={club.id} kind={kind} />
+        ))}
+    </section>
+  );
+}
+
+/** Admin: yüklenen uygunsuz forma görselini gerekçeyle kaldırır (işlem kaydına düşer). */
+function AdminKitImageRemove({ clubId, kind }: { clubId: string; kind: KitKind }) {
+  const [reason, setReason] = useState("");
+  const remove = useAdminRemoveKitImage();
+  const ok = reason.trim().length >= ADMIN_REASON_MIN;
+  const id = `kit-remove-reason-${kind}`;
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) remove.mutate({ clubId, kind, reason: reason.trim() });
+      }}
+    >
+      <label htmlFor={id} className="text-sm font-medium">
+        {KIT_KIND_LABELS[kind]} forması görselini kaldır (admin)
+      </label>
+      <Input
+        id={id}
+        placeholder="Gerekçe"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      {remove.error && (
+        <p role="alert" className="text-sm text-danger">
+          Görsel kaldırılamadı.
+        </p>
+      )}
+      <Button type="submit" variant="outline" disabled={remove.isPending}>
+        Görseli kaldır
+      </Button>
+      {!ok && reason.length > 0 && (
+        <p className="text-xs text-muted">En az {ADMIN_REASON_MIN} karakter.</p>
+      )}
+    </form>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { KitPattern, Side } from "@kagz/shared";
+import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -14,6 +14,13 @@ export interface Kit {
   primary: string;
   secondary: string;
   pattern?: KitPattern;
+  /** Kol rengi; yoksa zemin (GAME_DESIGN › Forma tasarımı). */
+  sleeve?: string;
+  collar?: KitCollar;
+  /** Yaka rengi; yoksa desen rengi. */
+  collarColor?: string;
+  /** Sırt numarasının rengi; yoksa numara çizilmez. */
+  numberColor?: string;
 }
 
 export interface PlayerRig {
@@ -52,30 +59,98 @@ const PATTERN_ID: Record<KitPattern, number> = {
   chestBand: 5,
 };
 
-/** Forma deseni gölgelendiricide: bağlanma pozundaki (metre) yere göre ana ya da ikinci renk. */
+const COLLAR_ID: Record<KitCollar, number> = { round: 0, v: 1, polo: 2 };
+
+/**
+ * Forma gölgelendiricide: bağlanma pozundaki (metre; y yukarı, +z göğüs) yere göre zemin, desen,
+ * kol, yaka ve sırt numarası. Gövde yarı genişliği ~0.18 m, kollar |x| > 0.2, yaka y > 1.47.
+ */
 const KIT_GLSL = /* glsl */ `
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
+uniform vec3 uSleeve;
+uniform vec3 uCollarColor;
+uniform vec3 uNumberColor;
 uniform int uPattern;
+uniform int uCollar;
+uniform int uNumber;
 varying vec3 vKitPos;
+const int SEGMENTS[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
+float digitMask(vec2 q, int d) {
+  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0;
+  int m = SEGMENTS[d];
+  float t = 0.2;
+  float hit = 0.0;
+  if ((m & 1) != 0 && q.y > 1.0 - t) hit = 1.0;
+  if ((m & 2) != 0 && q.x > 1.0 - t && q.y > 0.5) hit = 1.0;
+  if ((m & 4) != 0 && q.x > 1.0 - t && q.y < 0.5) hit = 1.0;
+  if ((m & 8) != 0 && q.y < t) hit = 1.0;
+  if ((m & 16) != 0 && q.x < t && q.y < 0.5) hit = 1.0;
+  if ((m & 32) != 0 && q.x < t && q.y > 0.5) hit = 1.0;
+  if ((m & 64) != 0 && abs(q.y - 0.5) < t * 0.5) hit = 1.0;
+  return hit;
+}
+float numberMask(vec3 p) {
+  if (uNumber < 0 || p.z > -0.05 || abs(p.x) > 0.17) return 0.0;
+  // Arkadan bakan için sağ, -x yönüdür.
+  float u = -p.x;
+  float v = (p.y - 1.1) / 0.17;
+  float w = 0.075;
+  float gap = 0.02;
+  if (uNumber < 10) return digitMask(vec2((u + w * 0.5) / w, v), uNumber);
+  float left = -(w + gap * 0.5);
+  return max(
+    digitMask(vec2((u - left) / w, v), uNumber / 10),
+    digitMask(vec2((u - gap * 0.5) / w, v), uNumber - (uNumber / 10) * 10)
+  );
+}
+float collarMask(vec3 p) {
+  if (abs(p.x) > 0.15) return 0.0;
+  if (uCollar == 1 && p.z > 0.0) {
+    return step(abs(p.y - (1.38 + abs(p.x) * 1.2)), 0.02) * step(abs(p.x), 0.12);
+  }
+  if (uCollar == 2) {
+    float placket = step(abs(p.x), 0.012) * step(1.34, p.y) * step(0.0, p.z);
+    return max(step(1.44, p.y), placket);
+  }
+  return step(1.47, p.y);
+}
 vec3 kitColor(vec3 p) {
+  if (abs(p.x) > 0.2) return uSleeve;
   float s = 0.0;
   if (uPattern == 1) s = step(0.5, fract(p.x / 0.14 + 0.25));
   else if (uPattern == 2) s = step(0.5, fract(p.y / 0.14));
   else if (uPattern == 3) s = step(0.0, p.x);
   else if (uPattern == 4) s = step(abs(p.x + (p.y - 1.24) * 0.9), 0.06);
   else if (uPattern == 5) s = step(abs(p.y - 1.3), 0.055);
-  return mix(uPrimary, uSecondary, s);
+  vec3 c = mix(uPrimary, uSecondary, s);
+  c = mix(c, uCollarColor, collarMask(p));
+  return mix(c, uNumberColor, numberMask(p));
 }
 `;
 
-function shirtMaterial(base: THREE.MeshStandardMaterial, kit: Kit, bind: THREE.Matrix4) {
+function shirtMaterial(
+  base: THREE.MeshStandardMaterial,
+  kit: Kit,
+  bind: THREE.Matrix4,
+  shirtNumber: number | undefined,
+) {
   const m = base.clone();
   m.color.set(0xffffff);
+  const showNumber =
+    kit.numberColor !== undefined &&
+    shirtNumber !== undefined &&
+    shirtNumber >= 0 &&
+    shirtNumber < 100;
   const uniforms = {
     uPrimary: { value: new THREE.Color(kit.primary) },
     uSecondary: { value: new THREE.Color(kit.secondary) },
+    uSleeve: { value: new THREE.Color(kit.sleeve ?? kit.primary) },
+    uCollarColor: { value: new THREE.Color(kit.collarColor ?? kit.secondary) },
+    uNumberColor: { value: new THREE.Color(kit.numberColor ?? kit.secondary) },
     uPattern: { value: PATTERN_ID[kit.pattern ?? "plain"] },
+    uCollar: { value: COLLAR_ID[kit.collar ?? "round"] },
+    uNumber: { value: showNumber ? Math.round(shirtNumber) : -1 },
     uKit: { value: bind },
   };
   m.onBeforeCompile = (s) => {
@@ -159,6 +234,8 @@ interface RigOptions {
   side: Side;
   slot: number;
   kit: Kit;
+  /** Sırt numarası; yoksa çizilmez. */
+  shirtNumber?: number;
   actions: ClipAction[];
 }
 
@@ -226,7 +303,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       // Konumlar sıkıştırılmış olabilir: bağlanma pozuna (metre) dönüş matrisi.
       const bone = n.skeleton.bones[0]!;
       const bind = bone.matrixWorld.clone().multiply(n.skeleton.boneInverses[0]!);
-      mat = shirtMaterial(base, o.kit, bind);
+      mat = shirtMaterial(base, o.kit, bind, o.shirtNumber);
     } else {
       mat = base.clone();
       if (base.name === "shorts") mat.color.set(o.kit.secondary);
