@@ -365,6 +365,18 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [ ] [S] Sözleşme: kulübün aday listesi ve imza ucu, tesislerde `scoutNetwork`; antrenör açık artırması uçlarının kaldırılması (geriye uyumsuz, bkz. Notlar)
   - [ ] [F] Antrenör ekranında açık artırma yerine aday listesi ve imza; tesis ekranında scout ağı; mock
   - [ ] [B] Sunucu: haftalık liste üretimi, imza ve eski antrenörün gönderilmesi, scout ağı tesisi ve bakımı, bot kulüplerin antrenörü, açık artırma kodunun kaldırılması
+- [ ] [S][F][B] Dalgalı transfer dönemi ve admin aç/kapat: dönem 3 gün, 12 saatte bir yeni dalga, her dalga 12 saat; admin erken açar / erken kapatır (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Dalgalı havuz, Admin aç/kapat)
+  - [ ] [S] Sözleşme: açık artırmada dalga bilgisi (dalga no, açılış, bitiş, sıradaki dalga saati); admin dönem aç/kapat uçları
+  - [ ] [F] Açık artırma ekranında dalgalar ve geri sayım; Admin › Lig'de "Transfer dönemini aç / kapat" (gerekçe); mock
+  - [ ] [B] Sunucu: dalga zamanlaması, havuzun dalgalara bölünmesi, kulübün koyduğu oyuncunun sıradaki dalgaya girmesi, aç/kapat ve işlem kaydı, `auction.windowHours` / `auction.waveHours`
+- [ ] [S][F][B] Sponsor: sezon başında 3 teklif (sabit, hedefli, karışık), hedef ilk 11 gücü sırasına göre (Halit kararı, 2026-12-04; GAME_DESIGN › Stadyum ve ekonomi › Sponsor)
+  - [ ] [S] Sözleşme: kulübün sponsor teklifleri, seçim ucu, seçilen sponsorun herkese açık adı
+  - [ ] [F] Sponsor seçim ekranı (finans sayfasında), kulüp sayfası ve maç ekranında sponsor adı; mock
+  - [ ] [B] Sunucu: teklif üretimi, seçim, seçmeyen ve bot kulübe sabit teklif, sezon başı ve sezon sonu ödemeleri, `economy.sponsor`
+- [ ] [S][F][B] E-posta: şifre sıfırlama, davet e-postası, hatırlatmalar, duyurular; ligin Gmail hesabından SMTP (Halit kararı, 2026-12-04; GAME_DESIGN › Teknik notlar › E-posta)
+  - [ ] [S] Sözleşme: "Şifremi unuttum" ve sıfırlama uçları, davette "e-postayla gönder", kullanıcının e-posta tercihleri
+  - [ ] [F] Giriş ekranında "Şifremi unuttum" ve sıfırlama sayfası; davet kartında e-posta seçeneği; profilde e-posta tercihleri; mock
+  - [ ] [B] Sunucu: SMTP gönderimi (ortam değişkenleri), şablonlar, birleştirilmiş hatırlatmalar, gönderim sınırı
 
 ---
 
@@ -375,6 +387,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
+
+- (Faz 8) @B: Üç yeni görev (Halit kararı, 2026-12-04; ayrıntı GAME_DESIGN'da). (1) **Dalgalı transfer dönemi:** dönem 72 saat, 12 saatte bir dalga (6 dalga), havuz dalgalara eşit bölünür, her dalga 12 saat; kulübün koyduğu oyuncu sıradaki dalgaya girer; admin erken açar / kapatır (kapatınca açık dalgalar süresini doldurur). Mevcut 48 saatlik tek havuz davranışı değişir. (2) **Sponsor:** sezon başında 3 teklif (sabit 1 M €; hedefli 400 bin € + hedefte 1,4 M €; karışık 700 bin € + hedefte 600 bin €), hedef ilk 11 gücü sırasından; tutarlar öneri, `TODO(design)`. (3) **E-posta:** Gmail SMTP, bilgiler yalnızca sunucu ortam değişkenlerinde (`SMTP_*`, `MAIL_FROM`); şifre sıfırlama (var olmayan e-postaya aynı cevap), davet, hatırlatmalar (birleştirilmiş), duyurular; kullanıcı türüne göre kapatabilir. Sıra her biri için: önce `[S]` sözleşme + web + mock (Halit), sonra sunucu.
 
 - (Faz 8) @B: Antrenör açık artırması kalkıyor (Halit kararı, 2026-12-04; GAME_DESIGN › Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulübe haftada bir, ilk 11 ortalama MY'sine göre üretilmiş özel aday listesi; aday sabit maaş (`coach.salary`) + imza ücreti (eski taban fiyat, `coach.basePriceMultiple`) ile tek tuşla imzalanır, eski antrenör kovma kuralıyla gider, haftada en fazla bir imza. Yeni tesis **scout ağı** (5 seviye, aday sayısı 3–5, seviye kayması 0…+2, yükseltme 1–4 M €; tablo öneri, `TODO(design)`). Sözleşme değişikliği geriye uyumsuz olacak: antrenör açık artırması uçları (`getCoachAuction`, `placeCoachBid`) kaldırılır, yerine aday listesi ve imza ucu gelir. Genç yetenek avcısının açık artırması değişmez. Sıra: önce `[S]` sözleşme + web + mock (Halit), sonra sunucu.
 
