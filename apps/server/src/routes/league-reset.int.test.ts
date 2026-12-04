@@ -170,13 +170,17 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(res.statusCode).toBe(200);
     expect(ResetLeagueResponseSchema.parse(res.json())).toEqual({ clubs: 3, deletedBots: 2 });
 
-    // Sezon, maç, transfer dönemi, haber, bütçe hareketi ve taktik kalmaz.
+    // Sezon, maç, transfer dönemi, haber ve taktik kalmaz; eski bütçe hareketlerinin yerinde
+    // yalnızca yeni açılış bakiyesi durur.
     expect(await db.select().from(fixtures)).toEqual([]);
     expect(await db.select().from(seasons)).toEqual([]);
     expect(await db.select().from(auctions)).toEqual([]);
     expect(await db.select().from(news)).toEqual([]);
-    expect(await db.select().from(budgetTransactions)).toEqual([]);
     expect(await db.select().from(tactics)).toEqual([]);
+    const money = await db.select().from(budgetTransactions);
+    expect(money.map((t) => [t.clubId, t.kind, t.amount]).sort()).toEqual(
+      keptIds.map((id) => [id, "opening", 14_000_000]).sort(),
+    );
 
     // Yalnızca menajer kulüpleri kalır; kimlik aynı, haklar ve sayaçlar başa döner.
     const rest = await db.select().from(clubs).orderBy(asc(clubs.name));
@@ -185,7 +189,7 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(first).toMatchObject({
       name: "Test Kulübü 1",
       slogan: "Hep birlikte",
-      budget: 0,
+      budget: 14_000_000,
       crestChangedSeason: null,
       crestFreeNext: true,
       mascotChangedSeason: null,
@@ -248,12 +252,19 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     });
   });
 
-  it("sonra 1. sezon yeniden başlatılır: botlar, açılış bütçesi ve PAF kurulur", async () => {
+  it("sonra 1. sezon başlatılır: botlar ve PAF kurulur, açılış bakiyesi ikinci kez yatmaz", async () => {
     const started = await startSeason(db, { startsOn: inDays(7), actor: null });
     expect(started.season).toBe(1);
     expect(started.botsCreated).toHaveLength(1);
+    // Açılış bakiyesi sıfırlamada yattı: ikinci kez yatmaz (ortak gelir yine yatar).
+    const openings = await db
+      .select()
+      .from(budgetTransactions)
+      .where(
+        and(eq(budgetTransactions.clubId, clubsOf[0]!.id), eq(budgetTransactions.kind, "opening")),
+      );
+    expect(openings).toHaveLength(1);
     const [club] = await db.select().from(clubs).where(eq(clubs.id, clubsOf[0]!.id));
-    expect(club!.budget).toBeGreaterThan(0);
     expect(club!.youthSeededSeason).toBe(1);
     const paf = await db
       .select({ id: players.id })

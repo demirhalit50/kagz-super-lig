@@ -47,6 +47,7 @@ import { ensureStart } from "../social/betting";
 import { AUCTION_LOCK } from "./auction";
 import { DEVELOPMENT_LOCK } from "./development";
 import { setFavorite } from "./favorites";
+import { ensureOpeningBudgets } from "./finance";
 import { SEASON_END_LOCK } from "./season-end";
 import { SEASON_LOCK } from "./service";
 
@@ -64,9 +65,10 @@ type Actor = Pick<User, "id" | "email"> | null;
  *   haberler; bütün oyuncular (A ve PAF), antrenörler, gençlik avcıları; taktikler; transfer
  *   dönemleri; bütçe hareketleri; kuponlar, canlı bahisler, troller ve savunmalar; bot kulüpler
  *   (çöp kutusundakiler dahil).
- * - **Başa döner:** tesisler başlangıç seviyesine, bütçe 0 (açılış bütçesi ilk sezon başlarken
- *   yeniden yatar), arma ve maskot hakkı açılır, PAF kurulumu ve antrenman odakları sıfırlanır; jeton
- *   cüzdanları `betting.startBalance`'a döner.
+ * - **Başa döner:** tesisler başlangıç seviyesine; bütçe açılış bütçesine (`economy.openingBudget`,
+ *   sıfırlama anında bütçe hareketi olarak yatar; 1. sezon başlarken ikinci kez yatmaz); arma ve
+ *   maskot hakkı açılır, PAF kurulumu ve antrenman odakları sıfırlanır; jeton cüzdanları
+ *   `betting.startBalance`'a döner.
  * - **Yeni kadro:** her menajerin kulübüne kulüp kurmadaki üreticiyle yeni A takım; hepsi ligin ilk
  *   varsayılan gücünde (`bot.strength.average`). PAF kadrosu ilk sezon başlarken kurulur.
  *
@@ -189,6 +191,8 @@ export async function resetLeague(
         const squad = squadOfStrength(randomBytes(16).toString("hex"), target, generator);
         await tx.insert(players).values(squadRows(clubId, squad));
       }
+      // Açılış bütçesi şimdi yatar; sezon başlatılırken almış kulübe yeniden yazılmaz.
+      await ensureOpeningBudgets(tx, 1, now);
     }
 
     const startBalance = await getSetting(tx, "betting.startBalance");
