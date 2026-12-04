@@ -19,6 +19,7 @@ import {
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle, Placeholder } from "./common";
+import { displayAttribute } from "@/lib/attribute-scale";
 
 /**
  * Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı). Kendi avcın ve sözleşmen, gelecek
@@ -33,8 +34,8 @@ export function ScoutPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>Yetenek avcısı</PageTitle>
       <p className="-mt-2 text-sm text-muted">
-        Avcının yeteneği (1–20), her sezon başında PAF'a gelen gençlerin ortalama potansiyelini ve
-        wonderkid ihtimalini belirler. Genç sayısını altyapı tesisi belirler.
+        Avcının yeteneği (100 üzerinden), her sezon başında PAF'a gelen gençlerin ortalama
+        potansiyelini ve wonderkid ihtimalini belirler. Genç sayısını altyapı tesisi belirler.
       </p>
       {!clubId ? (
         <NoClubPlaceholder />
@@ -78,7 +79,7 @@ function OwnScout({ club }: { club: ClubScout }) {
           {scout.firstName} {scout.lastName}
         </CardTitle>
         <p className="text-sm text-muted">
-          {scout.age} yaş · yetenek {scout.ability}/20
+          {scout.age} yaş · yetenek {displayAttribute(scout.ability)}/100
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -199,7 +200,7 @@ function ScoutPool() {
             lot={lot}
             name={name(lot)}
             subtitle={`${lot.scout.age} yaş · ${formatMoney(lot.salary)}/sezon · ${lot.contractSeasons} sezon`}
-            rating={{ value: lot.scout.ability, label: "Yetenek" }}
+            rating={{ value: displayAttribute(lot.scout.ability), label: "Yetenek" }}
             now={now}
             auctionEndsAt={endsAt}
             outbid={myBids.has(lot.id)}
@@ -259,7 +260,9 @@ function LeagueScouts({ ownClubId }: { ownClubId: string | undefined }) {
                   </span>
                   {s && (
                     <span className="shrink-0 text-right">
-                      <span className="block font-semibold tabular-nums">{s.ability}</span>
+                      <span className="block font-semibold tabular-nums">
+                        {displayAttribute(s.ability)}
+                      </span>
                       <span className="text-[11px] text-muted">Yetenek</span>
                     </span>
                   )}

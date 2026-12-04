@@ -3,6 +3,7 @@ import { ChevronRight, Telescope } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Fact } from "@/features/squad/PlayerSheet";
+import { displayAttribute } from "@/lib/attribute-scale";
 
 const percent = (p: number) =>
   `%${new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(p * 100)}`;
@@ -30,7 +31,7 @@ export function ScoutOutlookCard({ data }: { data: ClubScout }) {
             <p className="font-semibold">Gelecek sezonun gençleri</p>
             <p className="truncate text-sm text-muted">
               {scout
-                ? `Avcın ${scout.firstName} ${scout.lastName}, yetenek ${scout.ability}`
+                ? `Avcın ${scout.firstName} ${scout.lastName}, yetenek ${displayAttribute(scout.ability)}`
                 : "Avcın yok: gençler en zayıf seviyede gelir"}
             </p>
           </div>

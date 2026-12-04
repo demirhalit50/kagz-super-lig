@@ -89,6 +89,8 @@ Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen ü�
 - **Fiziksel:** Hız, kondisyon, güç, çeviklik.
 - **Kaleci:** Refleks, pozisyon, top tutma, çıkışlar (yalnızca kalecilerde).
 
+**Arayüzde 100 üzerinden (Hamıbıra kararı, 2026-12-04):** Görünen özellikler oyunda (motor, sunucu, gelişim) 1–20 kalır; ekranda ×5 ile 100 üzerinden gösterilir (14 → 70, 20 → 100). Aynısı hoca özelliklerine ve yetenek avcısının yeteneğine de uygulanır. Gelişimin kesirli kısmı gizli olduğundan tek bir özellik 5'in katı görünür; ortalamalar (özellik altıgeni, hoca ortalaması) ara değer alabilir. Admin düzeltme formu gerçek değeri (1–20) kullanır.
+
 **Mevcut yetenek (MY):** Özelliklerin mevkiye göre ağırlıklı ortalaması, 1–100 arasında gösterilir.
 
 | Gizli değer            | Ne belirler                      | Dağılım                                                                 |

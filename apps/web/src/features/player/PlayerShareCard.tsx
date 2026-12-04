@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { fullName } from "@/features/squad/player-utils";
 import { downloadBlob, imageAsDataUrl, svgToPngBlob } from "@/lib/svg-image";
 import { attributeProfile } from "./attribute-profile";
+import { displayAttribute } from "@/lib/attribute-scale";
 
 type CardClub = Pick<Club, "name" | "shortName" | "primaryColor" | "secondaryColor" | "crest">;
 
@@ -203,7 +204,7 @@ export const PlayerCardSvg = forwardRef<
               {p.label}
             </text>
             <text x={x} y={top + 18} textAnchor={anchor} fontSize="18" fontWeight="800" fill={INK}>
-              {p.value}
+              {displayAttribute(p.value)}
             </text>
           </g>
         );

@@ -1,6 +1,7 @@
 import type { PlayerPublic } from "@kagz/shared";
 import { cn } from "@/lib/utils";
 import { attributeTone } from "@/features/squad/player-utils";
+import { displayAttribute } from "@/lib/attribute-scale";
 import { attributeProfile, radarAxes, type RadarPoint } from "./attribute-profile";
 
 const W = 300;
@@ -8,7 +9,7 @@ const H = 250;
 const CX = W / 2;
 const CY = H / 2;
 const R = 78;
-/** Özellikler 1–20: halkalar 5, 10, 15, 20'de. */
+/** Ham ölçek 1–20 (ekranda ×5): halkalar 25, 50, 75, 100'de. */
 const MAX = 20;
 const RINGS = [5, 10, 15, 20];
 
@@ -23,13 +24,13 @@ const polygon = (values: readonly number[]) =>
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(" ");
 
-/** Oyuncu değeri tam sayı; takım ortalaması bir ondalıklı (virgülle). */
-const fmt = (v: number) => v.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+/** Köşelerdeki sayı 100 üzerinden (ham değer 1–20; `lib/attribute-scale.ts`). */
+const fmt = (v: number) => String(displayAttribute(v));
 const describe = (points: RadarPoint[]) =>
   points.map((p) => `${p.label} ${fmt(p.value)}`).join(", ");
 
 /**
- * Özellik altıgeni (oyunlardaki oyuncu kartı gibi): altı grubun 1–20 ortalaması. Saha oyuncusunda
+ * Özellik altıgeni (oyunlardaki oyuncu kartı gibi): altı grubun ortalaması, 100 üzerinden yazılır. Saha oyuncusunda
  * Hız, Şut, Pas, Dribling, Savunma, Fizik; kalecide kalecilik özellikleri (`attribute-profile.ts`).
  * Değerler köşelerde yazılıdır (dokunma ya da üzerine gelme gerekmez). `compare` verilirse ikinci
  * oyuncu turuncu çizilir (dizilimde karşılaştırma); eksenler ilk oyuncunun mevkisine göre.
@@ -72,17 +73,10 @@ export function RadarChart({
   const label = b
     ? `${title}: ${describe(a)}. Karşılaştırılan: ${describe(b)}`
     : `${title}: ${describe(a)}`;
-  // İki ondalıklı değer yan yana sığsın diye yanlarda boşluk ("12,4 · 11,8").
-  const pad = b && [...a, ...b].some((p) => !Number.isInteger(p.value)) ? 30 : 0;
 
   return (
     <figure className={cn("m-0 mx-auto w-full max-w-xs", className)}>
-      <svg
-        viewBox={`${-pad} 0 ${W + 2 * pad} ${H}`}
-        className="block h-auto w-full"
-        role="img"
-        aria-label={label}
-      >
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label}>
         {RINGS.map((v) => (
           <polygon
             key={v}

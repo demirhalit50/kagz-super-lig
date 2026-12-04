@@ -153,7 +153,8 @@ describe("yetenek avcısı ekranı", () => {
     renderWithQuery(<ScoutOutlookCard data={own} />);
     const link = screen.getByRole("link", { name: "Yetenek avcısı ve gelecek gençler" });
     expect(link.getAttribute("href")).toBe("/scout");
-    expect(within(link).getByText(new RegExp(`yetenek ${own.scout!.ability}`))).toBeTruthy();
+    // Yetenek 100 üzerinden (×5).
+    expect(within(link).getByText(new RegExp(`yetenek ${own.scout!.ability * 5}`))).toBeTruthy();
     expect(within(link).getByText(String(own.outlook.intakeCount))).toBeTruthy();
   });
 });

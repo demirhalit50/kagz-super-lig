@@ -16,13 +16,16 @@ describe("takım altıgeni", () => {
   const squad = playersByClub.get("club-1")!;
   const other = playersByClub.get("club-2")!;
 
-  it("saha oyuncularının ortalaması, bir ondalık; kaleci sayılmaz", () => {
+  it("saha oyuncularının ortalaması (ham ölçek); kaleci sayılmaz", () => {
     const field = squad.filter((p) => p.position !== "GK").slice(0, 3);
     const keeper = squad.find((p) => p.position === "GK")!;
     const withKeeper = teamProfile([...field, keeper])!;
     expect(withKeeper).toEqual(teamProfile(field));
     expect(withKeeper).toHaveLength(6);
-    for (const p of withKeeper) expect(Math.round(p.value * 10)).toBeCloseTo(p.value * 10, 6);
+    for (const p of withKeeper) {
+      expect(p.value).toBeGreaterThanOrEqual(1);
+      expect(p.value).toBeLessThanOrEqual(20);
+    }
     expect(teamProfile([keeper])).toBeNull();
   });
 
@@ -36,12 +39,12 @@ describe("takım altıgeni", () => {
     expect(t.mine).toEqual(teamProfile(squad.slice(0, 11)));
   });
 
-  it("ondalıklı değerler virgülle yazılır", () => {
+  it("değerler 100 üzerinden tam sayı yazılır", () => {
     const a = [{ key: "pace", label: "Hız", value: 12.4 }];
     const b = [{ key: "pace", label: "Hız", value: 11 }];
     render(<RadarChart a={a} b={b} label="Takım altıgeni" />);
     expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
-      "Takım altıgeni: Hız 12,4. Karşılaştırılan: Hız 11",
+      "Takım altıgeni: Hız 62. Karşılaştırılan: Hız 55",
     );
   });
 });

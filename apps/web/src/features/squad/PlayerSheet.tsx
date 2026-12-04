@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
+import { displayAttribute } from "@/lib/attribute-scale";
 import { PlayerStatusDetail } from "./PlayerStatus";
 
 const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
@@ -183,7 +184,9 @@ export function AttributeGroups({
                   <dt className="truncate text-muted">{ATTRIBUTE_LABELS[key]}</dt>
                   <dd className="flex items-center gap-1.5">
                     {changes && <ChangeArrow delta={changes.changes[key]} weeks={changes.weeks} />}
-                    <span className={cn("font-semibold tabular-nums", attributeTone(v))}>{v}</span>
+                    <span className={cn("font-semibold tabular-nums", attributeTone(v))}>
+                      {displayAttribute(v)}
+                    </span>
                   </dd>
                 </div>
               );
@@ -206,10 +209,10 @@ function ChangeArrow({ delta, weeks }: { delta: number | undefined; weeks: numbe
         "flex items-center text-[11px] font-semibold tabular-nums",
         up ? "text-success" : "text-danger",
       )}
-      aria-label={`son ${weeks} haftada ${up ? "+" : "−"}${Math.abs(delta)}`}
+      aria-label={`son ${weeks} haftada ${up ? "+" : "−"}${displayAttribute(Math.abs(delta))}`}
     >
       <Icon className="size-3" aria-hidden />
-      {Math.abs(delta)}
+      {displayAttribute(Math.abs(delta))}
     </span>
   );
 }
