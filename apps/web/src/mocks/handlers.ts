@@ -208,7 +208,7 @@ function defaultSettings(): Setting[] {
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
     ),
     d("league.matchdayCron", "0 22 * * 5", "Maç günü zamanlaması (cron)"),
-    d("league.tacticLockMinutes", 60, "Taktik maçtan kaç dakika önce kilitlenir"),
+    d("league.tacticLockMinutes", 0, "Taktik maçtan kaç dakika önce kilitlenir"),
     d("press.harshSuccessChance", 0.7, "Basın toplantısında sert cevabın +1 getirme olasılığı"),
     d("press.trollSuccessChance", 0.5, "Basın toplantısında trol cevabın +1 getirme olasılığı"),
     d("press.moraleThreshold", 2, "Moralin değişmesi için gereken toplam puan (±)"),

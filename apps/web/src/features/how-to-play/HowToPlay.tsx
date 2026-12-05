@@ -62,10 +62,10 @@ const MATCHDAYS: TourStep = {
 
 const TACTIC_LOCK: TourStep = {
   key: "tactic",
-  title: "Taktik kilidi",
+  title: "Taktik",
   icon: <Lock />,
   points: [
-    "Taktik maçtan 1 saat önce kilitlenir; sonra değiştirilemez.",
+    "Taktiği maç başlayana kadar değiştirebilirsin.",
     "Taktik kaydetmeyen, son kaydettiği taktikle oynar.",
     "Sıradaki maçın ve taktiğinin durumu ana sayfada görünür.",
   ],

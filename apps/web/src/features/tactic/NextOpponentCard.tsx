@@ -72,7 +72,7 @@ export function NextOpponentCard({
                 ))}
               </ul>
               <p className="mt-2 text-xs text-muted">
-                Rakibin şu an kayıtlı dizilimi; maçtan 1 saat önce kesinleşir. Roller ve takım
+                Rakibin şu an kayıtlı dizilimi; maç başlayınca kesinleşir. Roller ve takım
                 talimatları gizli.
               </p>
             </>
