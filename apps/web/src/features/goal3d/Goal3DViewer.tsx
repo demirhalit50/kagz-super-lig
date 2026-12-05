@@ -11,6 +11,7 @@ import {
   clipActions,
   clipMatchTime,
   clipRealDuration,
+  chanceClip,
   goalClip,
   scorerSlot,
   type ClipAction,
@@ -48,6 +49,8 @@ interface ReplayData {
   lineups: MatchLineups | null;
   home: Kit;
   away: Kit;
+  /** Tekrar sonuna gelince bir kez çağrılır (3D maç özeti sıradakine geçer). */
+  onEnd?: () => void;
 }
 
 export interface Goal3DViewerProps extends ReplayData {
@@ -82,6 +85,41 @@ export function Goal3DViewer(props: Goal3DViewerProps) {
       cameras={GOAL_CAMERAS}
       label="3D gol tekrarı"
       fallback="Golü 2D tekrardan izleyebilirsin."
+    />
+  );
+}
+
+export interface Chance3DViewerProps extends ReplayData {
+  /** Şutun maç saati (sn). */
+  shotT: number;
+}
+
+/**
+ * 3D büyük fırsat tekrarı (3D maç özeti): golle aynı zamanlama; an, şutun sonucudur. Şutu çekenin
+ * altında sarı halka; kurtarışta kaleci uçar ya da tutar, sevinç yoktur.
+ */
+export function Chance3DViewer(props: Chance3DViewerProps) {
+  const { events, lineups, shotT } = props;
+  const clip = useMemo(() => chanceClip(events, shotT), [events, shotT]);
+  const shooter = useMemo(
+    () => (clip ? scorerSlot(lineups, events, clip.goal) : null),
+    [clip, lineups, events],
+  );
+  const actions = useMemo(
+    () => (clip ? clipActions(events, lineups, clip) : []),
+    [clip, lineups, events],
+  );
+  if (!clip) return <p className="text-sm text-muted">Bu anda şut bulunamadı.</p>;
+  return (
+    <Replay3DViewer
+      {...props}
+      clip={clip}
+      goalX={clip.goalX}
+      highlight={shooter}
+      actions={actions}
+      cameras={GOAL_CAMERAS}
+      label="3D fırsat tekrarı"
+      fallback="Fırsatı 2D tekrardan izleyebilirsin."
     />
   );
 }
@@ -154,7 +192,10 @@ interface Replay3DViewerProps extends ReplayData {
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
-  const { cameras, captions = [], label, fallback, lineups, cheerT = null } = props;
+  const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
+  const onEndRef = useRef(onEnd);
+  onEndRef.current = onEnd;
+  const ended = useRef(false);
   // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
   const numbers = useMemo(() => {
     const count = events.findIndex((e) => e.t > clip.start);
@@ -198,7 +239,13 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         // Sekme arkadayken kare gelmez; dönünce tekrar sona atlamasın.
         const step = Math.min(0.5, (now - last) / 1000);
         real.current = Math.min(total, real.current + step * L.speed);
-        if (real.current >= total) setPlaying(false);
+        if (real.current >= total) {
+          setPlaying(false);
+          if (!ended.current) {
+            ended.current = true;
+            onEndRef.current?.();
+          }
+        }
       }
       last = now;
       const t = clipMatchTime(clip, real.current);
@@ -264,6 +311,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
 
   const restart = () => {
     real.current = 0;
+    ended.current = false;
     live.current.snap = true;
     setPlaying(true);
   };
