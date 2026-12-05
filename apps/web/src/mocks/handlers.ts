@@ -86,6 +86,15 @@ import {
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
+import {
+  analystMatchReport,
+  analystOpponentReport,
+  analystShortlist,
+  analystsPublic,
+  clubAnalyst,
+  fireAnalyst,
+  signAnalyst,
+} from "./analyst";
 import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
@@ -1416,6 +1425,60 @@ export const handlers = [
       scoutNetworkOf(clubId),
     );
     return r.ok ? r.club : error(r.status, r.code, r.message);
+  }),
+  // Analist: herkese açık liste; sözleşme, aday listesi ve raporlar yalnızca sahibine.
+  handle(contract.listAnalysts, () => analystsPublic()),
+  handle(contract.getClubAnalyst, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Sözleşmeyi yalnızca kulübün sahibi görür");
+    }
+    return clubAnalyst(params.clubId!);
+  }),
+  handle(contract.fireAnalyst, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi analistini kovabilirsin");
+    }
+    const r = fireAnalyst(params.clubId!, financeOf(params.clubId!).available);
+    return r.ok ? r.club : error(409, r.code, r.message);
+  }),
+  handle(contract.getAnalystShortlist, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Aday listesini yalnızca kulübün sahibi görür");
+    }
+    const clubId = params.clubId!;
+    return analystShortlist(clubId, financeOf(clubId).available, scoutNetworkOf(clubId));
+  }),
+  handle(contract.signAnalyst, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübün için imza atabilirsin");
+    }
+    const parsed = contract.signAnalyst.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Sözleşme süresi 1–3 sezon olmalı");
+    const clubId = params.clubId!;
+    const r = signAnalyst(
+      clubId,
+      params.candidateId!,
+      parsed.data.contractSeasons,
+      financeOf(clubId).available,
+      scoutNetworkOf(clubId),
+    );
+    return r.ok ? r.club : error(r.status, r.code, r.message);
+  }),
+  handle(contract.getAnalystMatchReport, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
+    }
+    const f = fixturesWithScores().find((x) => x.id === params.fixtureId);
+    if (!f || (f.homeClubId !== params.clubId && f.awayClubId !== params.clubId)) {
+      return error(404, "not_found", "Maç bulunamadı");
+    }
+    return analystMatchReport(params.clubId!, f);
+  }),
+  handle(contract.getAnalystOpponentReport, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
+    }
+    return analystOpponentReport(params.clubId!, (id) => tactics.get(id));
   }),
   handle(contract.getCoachAuction, () => {
     const user = session.user();

@@ -10,6 +10,7 @@ import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
 import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
 import { MatchReport } from "@/features/match/MatchReport";
+import { AnalystMatchReportSection } from "@/features/analyst/AnalystReports";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
 import { MatchViewer } from "@/features/match/MatchViewer";
 import { MascotFaceOff } from "@/features/club/ClubIdentity";
@@ -265,6 +266,15 @@ export function MatchPage() {
                     ratingsFirst={fullTime}
                   />
                 )}
+                {played &&
+                  myClubId &&
+                  (match.data.fixture.homeClubId === myClubId ||
+                    match.data.fixture.awayClubId === myClubId) && (
+                    <AnalystMatchReportSection
+                      clubId={myClubId}
+                      fixtureId={match.data.fixture.id}
+                    />
+                  )}
                 {played && <MatchVerificationPanel fixture={match.data.fixture} />}
               </>
             ) : null}

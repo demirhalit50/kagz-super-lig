@@ -25,6 +25,7 @@ export * from "./finance";
 export * from "./sponsor";
 export * from "./trade";
 export * from "./coach";
+export * from "./analyst";
 export * from "./scout";
 export * from "./youth";
 export * from "./condition";

@@ -19,6 +19,7 @@ import {
   Video,
   Wallet,
   Shirt,
+  ChartColumn,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -247,6 +248,7 @@ interface QuickLink {
 const QUICK_LINKS: QuickLink[] = [
   { to: "/training", label: "Antrenman", icon: <Dumbbell />, clubOnly: true },
   { to: "/coach", label: "Antrenör", icon: <UserRound />, clubOnly: true, feature: "coach" },
+  { to: "/analyst", label: "Analist", icon: <ChartColumn />, clubOnly: true, feature: "analyst" },
   { to: "/youth", label: "PAF takım", icon: <Sprout />, clubOnly: true, feature: "youth" },
   { to: "/scout", label: "Yetenek avcısı", icon: <Telescope />, clubOnly: true, feature: "scout" },
   {

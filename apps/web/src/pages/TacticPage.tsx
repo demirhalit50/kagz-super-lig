@@ -17,6 +17,7 @@ import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { PressSummary } from "@/features/press/PressConferenceCard";
 import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
+import { AnalystOpponentSection } from "@/features/analyst/AnalystReports";
 import { OpponentAnalysisCard, teamComparison } from "@/features/tactic/OpponentAnalysisCard";
 import { toStatusMap } from "@/features/squad/PlayerStatus";
 import {
@@ -146,6 +147,18 @@ function TacticEditor({
       {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
       {analysis.isSuccess && (
         <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} teams={teams} />
+      )}
+      {next.data && (
+        <AnalystOpponentSection
+          clubId={clubId}
+          opponentName={
+            clubs.data?.find((c) => c.id === next.data!.opponentClubId)?.name ?? "Rakip"
+          }
+          playerName={(id) => {
+            const p = opponent.data?.players.find((x) => x.id === id);
+            return p ? `${p.firstName} ${p.lastName}` : "Oyuncu";
+          }}
+        />
       )}
       {press.data && <PressSummary pc={press.data} />}
 
