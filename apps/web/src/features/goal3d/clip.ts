@@ -84,7 +84,7 @@ function momentClip(events: MatchEvent[], focus: MatchEvent, at: number, side: S
     if (e.t >= at) break;
     const kick = events[k + 1];
     // Bekleyiş pencereye taşıyorsa (vuruş pencerenin içinde).
-    if (!SET_PIECES.has(e.type) || !kick || kick.t <= start) continue;
+    if (!WAITS.has(e.type) || !kick || kick.t <= start) continue;
     start = Math.max(start, Math.min(at, kick.t) - SET_PIECE_LEAD_SECONDS);
   }
   return {
@@ -154,6 +154,15 @@ export function ballHeight(events: MatchEvent[], t: number): number {
   if (!e || !next || next.t <= e.t) return 0;
   const s = Math.min(1, Math.max(0, (t - e.t) / (next.t - e.t)));
   const arc = (peak: number) => peak * 4 * s * (1 - s);
+  // Taç: top atanın elinde göğüs hizasında, atıştan önce başının üstüne kalkar; atış oradan
+  // alçalarak yay çizer.
+  if (e.type === "throwIn") {
+    const raise = Math.min(1, Math.max(0, (t - (next.t - THROW_IN_RAISE_SECONDS)) / 0.4));
+    return 1.1 + (THROW_IN_HEIGHT - 1.1) * raise;
+  }
+  if (e.type === "pass" && events[i - 1]?.type === "throwIn") {
+    return THROW_IN_HEIGHT * (1 - s) + arc(1.2);
+  }
   if (e.type === "shot") {
     // Şutun kaleye vardığı yükseklik: golde zorluk yüksekse köşeye; kaçanda olay sırasından.
     const end =
@@ -178,6 +187,12 @@ export function ballHeight(events: MatchEvent[], t: number): number {
 
 /** Top yerine konup beklenen olaylar (vuruş sıradaki olayla gelir). */
 const SET_PIECES = new Set<MatchEvent["type"]>(["corner", "freeKick"]);
+/** Tekrarı kısaltan bekleyişler: duran toplar, taç ve aut. */
+const WAITS = new Set<MatchEvent["type"]>([...SET_PIECES, "throwIn", "goalKick"]);
+/** Taçta topun atan oyuncunun başının üstündeki yüksekliği (m). */
+const THROW_IN_HEIGHT = 2.2;
+/** Taçta atandan önce topun başın üstüne kalktığı süre (sn). */
+const THROW_IN_RAISE_SECONDS = 1;
 /** Duran topta topun havada kaldığı süre (sn). */
 const SET_PIECE_FLIGHT_SECONDS = 1.5;
 
@@ -216,6 +231,8 @@ export type ActionKind =
   | "keeperPass"
   /** Aut sonrası kalecinin topu yere koyması. */
   | "keeperPlace"
+  /** Taç atışı. */
+  | "throwIn"
   /** Rakibin duran topunda kalecinin savunmaya talimat vermesi. */
   | "keeperDirect"
   | "tackle"
@@ -266,6 +283,7 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   keeperThrow: 0.8,
   keeperPass: 0.6,
   keeperPlace: 0,
+  throwIn: 0.9,
   keeperDirect: 0,
   tackle: 0.3,
   trip: 0.3,
@@ -312,7 +330,7 @@ export function clipActions(
     const e = events[k]!;
     if (e.t > clip.end) break;
     // Duran topun vuruşu sıradaki olayla gelir: olay pencereden önce olsa da vuruş içeride olabilir.
-    const kickAt = SET_PIECES.has(e.type) ? (events[k + 1]?.t ?? e.t) : e.t;
+    const kickAt = WAITS.has(e.type) ? (events[k + 1]?.t ?? e.t) : e.t;
     if (kickAt < from || !e.side) continue;
     const now = lineupsAt(lineups, events, k);
     const slotOf = (id: string | null, side: Side) =>
@@ -332,9 +350,16 @@ export function clipActions(
           ? "header"
           : "strike";
       add(e.t, e.side, me, kind);
+    } else if (e.type === "throwIn" && next?.type === "pass" && next.playerId === e.playerId) {
+      // Taç: atış sıradaki pas olayıyla gelir; hareket atış anına göre.
+      add(next.t, e.side, me, "throwIn");
     } else if (PASSES.has(e.type)) {
+      // Taçtaki atış taç hareketiyle oynar.
+      if (prev?.type === "throwIn" && prev.playerId === e.playerId) continue;
       const keeperHands = me === 0 && prev?.type === "save" && prev.side === e.side;
-      if (me === 0 && prev?.type === "miss" && prev.side !== e.side && e.t - prev.t > 1) {
+      // Aut: motor `goalKick` yazıyorsa ondan, eski maçlarda rakibin auta giden şutundan.
+      const goalKick = prev?.type === "goalKick" || (prev?.type === "miss" && prev.side !== e.side);
+      if (me === 0 && prev && goalKick && e.t - prev.t > 1) {
         // Aut atışı: kaleci önce topu yere koyar (zaman yetiyorsa).
         const place = e.t - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS - 0.3;
         if (place >= prev.t) out.push({ t: place, side: e.side, slot: 0, kind: "keeperPlace" });

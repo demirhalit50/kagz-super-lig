@@ -10,7 +10,7 @@
  *
  * Klasörde beklenenler: Mixamo › Soccer Game Pack (FBX Binary, Without Skin, 30 fps); dosya adları
  * aşağıdaki CLIPS listesinde. Pakette olup kullanılmayanlar: `goalkeeper drop kick` (FBX okunamıyor),
- * `throw in` (motorda taç olayı yok), top sektirme hareketleri (`kick up`, `stall`, `kneeing`; maçta
+ * top sektirme hareketleri (`kick up`, `stall`, `kneeing`; maçta
  * karşılığı yok), `transition`, `goalkeeper placing ball (2)`, `goalkeeper idle (2)` ve `X Bot`
  * (karakter; bizim modelimiz kullanılır).
  *
@@ -194,6 +194,8 @@ const CLIPS = [
   { file: "strike foward jog.fbx", name: "strike", peak: "kick", before: 0.35, after: 0.4 },
   { file: "kick soccerball (2).fbx", name: "kickLong", peak: "kick", before: 0.3, after: 0.3 },
   { file: "soccer penalty kick.fbx", name: "penaltyKick", peak: "kick", before: 0.6, after: 0.4 },
+  // Taç: olay anı elin en hızlı anı (top elden çıkar).
+  { file: "throw in.fbx", name: "throwIn", peak: "hand", before: 0.9, after: 0.5 },
   {
     file: "receive soccerball.fbx",
     name: "receive",

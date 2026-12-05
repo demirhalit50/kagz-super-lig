@@ -86,6 +86,18 @@ export const MATCH_EVENT_TYPES = [
    * `yellowCard` / `redCard` olayları kavganın kartlarıdır. Maçta en çok bir kez. Yalnızca eklendi.
    */
   "brawl",
+  // 3D tekrar için duran toplar (Halit isteği, 2026-12-05). Yalnızca eklendi: eski maçlarda yok.
+  /**
+   * Taç atışı: top yan çizgiden çıktı. `side`/`playerId` atan oyuncu (topu çıkaranın rakibi);
+   * ardından atışın kendisi `pass` olarak gelir (aynı oyuncu). 3D'de atan oyuncu taç hareketini yapar.
+   */
+  "throwIn",
+  /**
+   * Aut atışı: top kale çizgisinden atak yapan takımla çıktı (`miss` ya da savunmanın sektirmediği
+   * top). `side`/`playerId` kaleci; ardından atış `pass` ya da `longBall` olarak gelir (aynı kaleci).
+   * 3D'de kaleci topu yere koyar, sonra vurur.
+   */
+  "goalKick",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;

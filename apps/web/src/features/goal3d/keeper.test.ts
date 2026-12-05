@@ -8,6 +8,7 @@ import {
   ACTION_LEAD,
   BLOCK_MIN_XG,
   CATCH_MAX_XG,
+  ballHeight,
   clipActions,
   goalClip,
   KEEPER_PLACE_SECONDS,
@@ -255,5 +256,35 @@ describe("kalecinin hazır duruşu", () => {
     expect(ready("foot_r").x).toBeLessThan(-0.1);
     expect(ready("hand_l").x).toBeGreaterThan(0.15);
     expect(ready("hand_r").x).toBeLessThan(-0.15);
+  });
+
+  it("taç: atan oyuncu taç hareketini yapar, atış ayrıca vuruş olmaz; top başın üstünden çıkar", () => {
+    const list = [
+      ev(100, "throwIn", { playerId: "p9" }),
+      ev(104, "pass", { playerId: "p9" }),
+      ev(106, "shot", { xg: 0.3, shotKind: "foot" }),
+      ev(107, "goal"),
+    ];
+    const acts = clipActions(list, lineups, { ...goalClip(list, 107)!, start: 99 });
+    expect(acts.filter((a) => a.kind === "throwIn")).toEqual([
+      expect.objectContaining({ side: "home", slot: 9, t: 104 - ACTION_LEAD.throwIn }),
+    ]);
+    expect(acts.some((a) => a.kind === "kick")).toBe(false);
+    expect(ballHeight(list, 101)).toBeCloseTo(1.1);
+    expect(ballHeight(list, 103.9)).toBeCloseTo(2.2);
+    expect(ballHeight(list, 104)).toBeCloseTo(2.2);
+    expect(ballHeight(list, 105.9)).toBeLessThan(0.5);
+  });
+
+  it("aut: motorun goalKick olayında kaleci topu koyar, sonra vurur", () => {
+    const list = [
+      ev(100, "goalKick", { side: "away", playerId: "a0" }),
+      ev(108, "longBall", { side: "away", playerId: "a0" }),
+      ev(112, "shot", { xg: 0.3, shotKind: "foot" }),
+      ev(113, "goal"),
+    ];
+    const acts = clipActions(list, lineups, { ...goalClip(list, 113)!, start: 99 });
+    expect(acts.find((a) => a.kind === "keeperPlace")).toMatchObject({ side: "away", slot: 0 });
+    expect(acts.find((a) => a.kind === "kickLong")).toMatchObject({ side: "away", slot: 0 });
   });
 });
