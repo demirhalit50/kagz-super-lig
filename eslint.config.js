@@ -95,7 +95,8 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-restricted-imports": "off" },
   },
   {
-    // Web, motoru yalnızca mock veri üretmek için kullanabilir.
+    // Web, motoru yalnızca mock veri üretmek için kullanabilir. Tek istisna `@kagz/engine/ratings`:
+    // canlı puan, açılmış (herkese açık) maç olaylarından maç sonu formülüyle hesaplanır.
     files: ["apps/web/src/**/*.{ts,tsx}"],
     ignores: ["apps/web/src/mocks/**"],
     rules: {
@@ -105,6 +106,13 @@ export default tseslint.config(
           paths: [
             {
               name: "@kagz/engine",
+              message: "Web motoru yalnızca src/mocks içinde kullanır; veriyi API'den al.",
+              allowTypeImports: true,
+            },
+          ],
+          patterns: [
+            {
+              group: ["@kagz/engine/*", "!@kagz/engine/ratings"],
               message: "Web motoru yalnızca src/mocks içinde kullanır; veriyi API'den al.",
               allowTypeImports: true,
             },

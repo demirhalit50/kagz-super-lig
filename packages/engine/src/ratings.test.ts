@@ -2,6 +2,7 @@ import { MatchDetailSchema, MatchEventSchema } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { goalDifficulty } from "./difficulty";
 import { MODEL } from "./model";
+import { liveRatings } from "./ratings";
 import { simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
 import type { MatchResult } from "./types";
@@ -186,5 +187,47 @@ describe("asist ve gol zorluk puanı", () => {
     expect(goalDifficulty({ ...base, kind: "penalty" })).toBe(MODEL.difficulty.penalty);
     const hardest = goalDifficulty({ kind: "freeKick", x: 0.6, y: 0.1, xg: 0.01, dribbles: 5 });
     expect(hardest).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("canlı puan", () => {
+  it("bütün olaylarla maç sonu puanlarıyla aynı", () => {
+    for (const r of results) expect(liveRatings(r.events, r.lineups)).toEqual(r.ratings);
+  });
+
+  it("yalnızca o ana kadarki olaylardan; ilk 10 dakikada puan yok; o anki skora göre", () => {
+    const r = results.find((x) => x.score.home + x.score.away > 0)!;
+    const first = r.events.findIndex((e) => e.type === "goal");
+    const goal = r.events[first]!;
+    // Golden önceki ilk 10 dakika: kimse puan almaz.
+    const early = r.events.filter((e) => e.minute < MODEL.ratings.minMinutes);
+    const none = liveRatings(early, r.lineups);
+    expect([...none.home, ...none.away]).toEqual([]);
+    // Gol olayından hemen önce ve hemen sonra: golü atanın puanı artar, yiyen kalecininki düşer.
+    const before = liveRatings(r.events.slice(0, first), r.lineups);
+    const after = liveRatings(r.events.slice(0, first + 1), r.lineups);
+    const rating = (m: typeof before, id: string) =>
+      [...m.home, ...m.away].find((x) => x.playerId === id)?.rating;
+    if (goal.minute >= MODEL.ratings.minMinutes && goal.playerId && goal.side) {
+      const own = r.events[first - 1]?.type === "ownGoal";
+      if (!own)
+        expect(rating(after, goal.playerId)!).toBeGreaterThan(rating(before, goal.playerId)!);
+      const conceding = goal.side === "home" ? "away" : "home";
+      const keeper = r.lineups[conceding].find((p) => p.position === "GK")!.playerId;
+      if (rating(before, keeper) !== undefined) {
+        expect(rating(after, keeper)!).toBeLessThan(rating(before, keeper)!);
+      }
+    }
+    // Sıra: ilk 11 kadro sırasıyla, sonra oyuna girenler.
+    const half = liveRatings(
+      r.events.filter((e) => e.minute <= 45),
+      r.lineups,
+    );
+    const starters = r.lineups.home.map((p) => p.playerId);
+    const ids = half.home.map((x) => x.playerId);
+    const rest = ids.findIndex((id) => !starters.includes(id));
+    const head = rest < 0 ? ids : ids.slice(0, rest);
+    expect(head).toEqual(starters.filter((id) => head.includes(id)));
+    expect(ids.slice(head.length).every((id) => !starters.includes(id))).toBe(true);
   });
 });

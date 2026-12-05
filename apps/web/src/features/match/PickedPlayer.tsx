@@ -1,7 +1,7 @@
 import { POSITION_LABELS, type LineupEntry, type Side } from "@kagz/shared";
 import { ChevronRight, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { SeasonRatingBadge } from "@/features/match/RatingBadge";
+import { RatingBadge, SeasonRatingBadge } from "@/features/match/RatingBadge";
 import { attributeTone, keyAttributes } from "@/features/squad/player-utils";
 import { usePlayer } from "@/hooks/queries";
 import { displayAttribute } from "@/lib/attribute-scale";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Sahada dokunulan oyuncunun kısa kartı (canlı maç ve tekrar): forma numarası, adı, mevkisi, MY,
- * kondisyonu, sezon puanı ve mevkisinin anahtar özellikleri. Sahanın içinde, oyuncunun olmadığı
+ * kondisyonu, o ana kadarki maç puanı, sezon puanı ve mevkisinin anahtar özellikleri. Sahanın içinde, oyuncunun olmadığı
  * yarıda (`placement`) ince bir şerit olarak durur; telefonda sahne döndürüldüğünde onunla döner.
  * Özellikler oyuncu profilinden (herkese açık) okunur.
  */
@@ -18,6 +18,7 @@ export function PickedPlayer({
   side,
   condition,
   placement,
+  matchRating,
   onClose,
 }: {
   entry: LineupEntry;
@@ -26,6 +27,8 @@ export function PickedPlayer({
   condition?: number;
   /** Kartın sahadaki yeri: oyuncu alt yarıdaysa üstte açılır. */
   placement: "top" | "bottom";
+  /** O ana kadarki maç puanı; null: henüz yok (10 dakikadan az oynadı); undefined: gösterilmez. */
+  matchRating?: number | null;
   onClose: () => void;
 }) {
   const profile = usePlayer(entry.playerId);
@@ -65,7 +68,28 @@ export function PickedPlayer({
                 </span>
               </span>
             )}
-            {player?.seasonRating && <SeasonRatingBadge rating={player.seasonRating} />}
+            {matchRating !== undefined && (
+              <span className="flex items-center gap-1">
+                Maç
+                {matchRating === null ? (
+                  <span className="text-muted" aria-label="Maç puanı henüz yok">
+                    –
+                  </span>
+                ) : (
+                  <RatingBadge
+                    rating={matchRating}
+                    label={`Maç puanı ${matchRating.toFixed(1)}`}
+                    className="w-8"
+                  />
+                )}
+              </span>
+            )}
+            {player?.seasonRating && (
+              <span className="flex items-center gap-1">
+                Sezon
+                <SeasonRatingBadge rating={player.seasonRating} />
+              </span>
+            )}
           </p>
         </div>
         <Link

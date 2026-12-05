@@ -1,3 +1,4 @@
+import { liveRatings } from "@kagz/engine/ratings";
 import {
   PITCH_WIDTH,
   type ConditionSample,
@@ -14,6 +15,7 @@ import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { ConditionPanel } from "./ConditionPanel";
+import { LiveRatingsPanel } from "./LiveRatingsPanel";
 import { PickedPlayer } from "./PickedPlayer";
 import { Pitch, StandMascotContext, type PitchSlot } from "./Pitch";
 import { PressureChart } from "./PressureChart";
@@ -33,6 +35,7 @@ const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
   { id: "stats", label: "İstatistik" },
   { id: "condition", label: "Kondisyon" },
+  { id: "ratings", label: "Puanlar" },
 ] as const;
 type PanelId = (typeof PANEL_TABS)[number]["id"];
 
@@ -126,6 +129,18 @@ export function MatchStage({
     return slot >= 0 ? { side: picked.side, slot } : null;
   }, [picked, onPitch]);
   const pickedEntry = pickedSlot ? onPitch?.[pickedSlot.side][pickedSlot.slot] : undefined;
+
+  // Canlı puan: yalnızca açılmış olaylardan; panel ya da oyuncu kartı açıkken hesaplanır.
+  const revealed = useMemo(() => events.slice(0, count), [events, count]);
+  const showRatings = panel === "ratings" || pickedSlot !== null;
+  const ratings = useMemo(
+    () => (showRatings && lineups ? liveRatings(revealed, lineups) : null),
+    [showRatings, lineups, revealed],
+  );
+  const pickedRating =
+    ratings && pickedSlot && pickedEntry
+      ? (ratings[pickedSlot.side].find((r) => r.playerId === pickedEntry.playerId)?.rating ?? null)
+      : undefined;
   const onPick = useCallback(
     ({ side, slot }: PitchSlot) => {
       const id = onPitch?.[side][slot]?.playerId;
@@ -195,6 +210,7 @@ export function MatchStage({
                 side={pickedSlot.side}
                 placement={picked!.placement}
                 condition={condition?.[pickedSlot.side][pickedSlot.slot]}
+                matchRating={pickedRating}
                 onClose={() => setPicked(null)}
               />
             )}
@@ -228,7 +244,12 @@ export function MatchStage({
 
         <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
           {/* Panel sekmeleri */}
-          <div role="tablist" aria-label="Maç panelleri" className="flex border-b border-border">
+          {/* Dar yan panelde (telefon yatay) yazı küçülür; yine sığmazsa sekmeler kayar. */}
+          <div
+            role="tablist"
+            aria-label="Maç panelleri"
+            className="flex overflow-x-auto border-b border-border"
+          >
             {PANEL_TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -239,7 +260,7 @@ export function MatchStage({
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => setPanel(tab.id)}
                 className={cn(
-                  "min-h-11 flex-1 border-b-2 px-2 text-sm font-semibold",
+                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap @2xl:px-1 @2xl:text-xs",
                   panel === tab.id
                     ? "border-home text-foreground"
                     : "border-transparent text-muted",
@@ -338,6 +359,16 @@ export function MatchStage({
               <ConditionPanel
                 sample={condition}
                 lineups={onPitch}
+                homeName={homeName}
+                awayName={awayName}
+              />
+            )}
+
+            {panel === "ratings" && (
+              <LiveRatingsPanel
+                ratings={ratings}
+                events={revealed}
+                lineups={lineups}
                 homeName={homeName}
                 awayName={awayName}
               />

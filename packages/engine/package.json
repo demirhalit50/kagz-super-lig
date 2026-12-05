@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Deterministik, olay tabanlı maç motoru. Çalışma zamanı bağımlılığı yok.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ratings": "./src/ratings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",

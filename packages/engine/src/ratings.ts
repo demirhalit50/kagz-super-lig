@@ -58,12 +58,14 @@ interface Participation {
   order: number;
 }
 
-/** Kim, hangi mevkide, kaçıncı dakikadan kaçıncı dakikaya oynadı. */
-function participation(events: readonly MatchEvent[], lineups: MatchLineups) {
+/**
+ * Kim, hangi mevkide, kaçıncı dakikadan kaçıncı dakikaya oynadı. `length` verilmezse maçın süresi
+ * (uzatmalı kupa maçında 120 dakika) maç sonu olayının dakikasıdır.
+ */
+function participation(events: readonly MatchEvent[], lineups: MatchLineups, length?: number) {
   const map = new Map<string, Participation>();
-  // Maçın süresi (uzatmalı kupa maçında 120 dakika): maç sonu olayının dakikası.
   const last = events.at(-1);
-  const length = last?.type === "fullTime" ? last.minute : 90;
+  length ??= last?.type === "fullTime" ? last.minute : 90;
   let order = 0;
   for (const side of ["home", "away"] as const) {
     for (const p of lineups[side]) {
@@ -110,14 +112,16 @@ export interface MatchAwards {
   playerOfTheMatchId: string | null;
 }
 
-/** Oyuncu puanları (1–10, bir ondalık) ve maçın oyuncusu. */
-export function computeRatings(
+/**
+ * Olaylardan oyuncu başına puan (tabana eklenecek) ve gol sayısı. Skor kazanma / kaybetme ve gol
+ * yememe payı içindir; süreler `played`den gelir.
+ */
+function ratingPoints(
   events: readonly MatchEvent[],
-  lineups: MatchLineups,
+  played: Map<string, Participation>,
   score: Score,
-): MatchAwards {
+) {
   const R = MODEL.ratings;
-  const played = participation(events, lineups);
   const points = new Map<string, number>();
   const goals = new Map<string, number>();
   const add = (id: string | null | undefined, v: number) => {
@@ -208,12 +212,29 @@ export function computeRatings(
     }
   }
 
+  return { points, goals };
+}
+
+/** Taban + olay puanı, 1–10 arası, bir ondalık. */
+function ratingOf(points: number): number {
+  const value = Math.min(10, Math.max(1, MODEL.ratings.base + points));
+  return Math.round(value * 10) / 10;
+}
+
+/** Oyuncu puanları (1–10, bir ondalık) ve maçın oyuncusu. */
+export function computeRatings(
+  events: readonly MatchEvent[],
+  lineups: MatchLineups,
+  score: Score,
+): MatchAwards {
+  const played = participation(events, lineups);
+  const { points, goals } = ratingPoints(events, played, score);
+
   const ratings: MatchRatings = { home: [], away: [] };
   const rated: { id: string; side: Side; rating: number; order: number }[] = [];
   for (const [id, p] of [...played.entries()].sort((a, b) => a[1].order - b[1].order)) {
-    if (p.end - p.start < R.minMinutes) continue;
-    const value = Math.min(10, Math.max(1, R.base + (points.get(id) ?? 0)));
-    const rating = Math.round(value * 10) / 10;
+    if (p.end - p.start < MODEL.ratings.minMinutes) continue;
+    const rating = ratingOf(points.get(id) ?? 0);
     ratings[p.side].push({ playerId: id, rating });
     rated.push({ id, side: p.side, rating, order: p.order });
   }
@@ -228,4 +249,23 @@ export function computeRatings(
       a.order - b.order,
   );
   return { ratings, playerOfTheMatchId: rated[0]?.id ?? null };
+}
+
+/**
+ * Canlı puan (GAME_DESIGN › Maç izleme kuralları): maçın o ana kadarki olaylarından (`events` o
+ * ana kadar açılmış olaylar), maç o an bitseymiş gibi hesaplanır: skor, kazanma / kaybetme ve gol
+ * yememe süresi o anki dakikaya göredir. Maç sonundaki gibi en az 10 dakika oynayan puan alır.
+ * Bütün olaylarla maç sonu puanlarıyla aynıdır.
+ */
+export function liveRatings(events: readonly MatchEvent[], lineups: MatchLineups): MatchRatings {
+  const played = participation(events, lineups, events.at(-1)?.minute ?? 0);
+  const score: Score = { home: 0, away: 0 };
+  for (const e of events) if (e.type === "goal" && e.side) score[e.side]++;
+  const { points } = ratingPoints(events, played, score);
+  const ratings: MatchRatings = { home: [], away: [] };
+  for (const [id, p] of [...played.entries()].sort((a, b) => a[1].order - b[1].order)) {
+    if (p.end - p.start < MODEL.ratings.minMinutes) continue;
+    ratings[p.side].push({ playerId: id, rating: ratingOf(points.get(id) ?? 0) });
+  }
+  return ratings;
 }
