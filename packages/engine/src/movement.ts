@@ -204,6 +204,47 @@ const easeFor = (speed: number) =>
 const cappedEase = (ease: number, avg: number, limit: number) =>
   avg > 0 ? clamp(limit / avg - 1, 0, ease) : ease;
 
+/** Kale ağzının yarı genişliği (m; 7,32 m'lik kale). */
+const POST_HALF = 3.66;
+/** Kaleci gövdesinin ortası kale ortasından yana en çok bu kadar kayar (direğin biraz içi; m). */
+const KEEPER_LATERAL = 3.2;
+/** Kalecinin çizgiden en az ve en çok uzaklığı (m). */
+const KEEPER_MIN_DEPTH = 0.6;
+const KEEPER_MAX_DEPTH = 10;
+/** Açıortay noktasından öne çıkış: `1 m + KEEPER_DEPTH_PER_M × topa uzaklık` (m). */
+const KEEPER_DEPTH_PER_M = 0.085;
+
+/**
+ * Kalecinin yeri, kendi kalesine göre metre (x kale çizgisinden, y kenar çizgisinden; kale ortası
+ * y = W/2). Gerçek kaleci gibi: topun iki direkle yaptığı açının açıortayında durur; açıortayın
+ * kale çizgisini kestiği noktadan topa doğru, top uzaklaştıkça daha öne çıkar (top rakip
+ * kalesindeyken ≈ 9,5 m), yaklaştıkça çizgisine döner. Dar açıda (top kenardan kale çizgisine
+ * yakın) yakın direğe yapışır; yana direk hizasının dışına çıkmaz. Kornerde kale ortasında, uzak
+ * direğe bir adım yakın; penaltıda çizginin ortasında.
+ */
+export function keeperSpot(
+  bx: number,
+  by: number,
+  phase: BallPhase,
+  defending: boolean,
+): [number, number] {
+  const mid = W / 2;
+  if (defending && phase === "penalty") return [0, mid];
+  if (defending && phase === "corner") return [1, mid + (by < mid ? 1 : -1)];
+  const x = Math.max(0, bx);
+  // Açıortay teoremi: açıortay kale çizgisini, direklere uzaklıkların oranında böler.
+  const d1 = len(x, by - (mid - POST_HALF));
+  const d2 = len(x, by - (mid + POST_HALF));
+  const qy = mid - POST_HALF + (2 * POST_HALF * d1) / Math.max(1e-6, d1 + d2);
+  const dq = len(x, by - qy);
+  const r = clamp(1 + KEEPER_DEPTH_PER_M * dq, KEEPER_MIN_DEPTH, KEEPER_MAX_DEPTH);
+  const k = dq > 1e-6 ? r / dq : 0;
+  return [
+    clamp(x * k, KEEPER_MIN_DEPTH, KEEPER_MAX_DEPTH),
+    clamp(qy + (by - qy) * k, mid - KEEPER_LATERAL, mid + KEEPER_LATERAL),
+  ];
+}
+
 export interface MovementResult {
   frames: PositionFrame[];
   /** `eventTimes` ile aynı sırada, o andaki konumlar. */
@@ -822,14 +863,9 @@ export function simulateMovement(
           continue;
         }
         if (slot === 0) {
-          // Kaleci: topa göre çizgisinde kayar; penaltıda çizgide.
-          const onLine = ph === "penalty" && !inPos;
-          setTarget(
-            idx,
-            home,
-            onLine ? 0.004 : clamp(0.02 + 0.07 * rbx, 0.01, 0.15),
-            onLine ? 0.5 : clamp(0.5 + (rby - 0.5) * 0.35, 0.32, 0.68),
-          );
+          // Kaleci: topla direkler arasındaki açının ortasında (`keeperSpot`).
+          const [kx, ky] = keeperSpot(rbx * L, rby * W, ph, !inPos);
+          setTarget(idx, home, kx / L, ky / W);
           continue;
         }
         const shape = shapes[side];
