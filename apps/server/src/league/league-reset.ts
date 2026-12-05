@@ -135,7 +135,8 @@ export async function resetLeague(
     await tx.delete(trolls);
     await tx.delete(clubDefenses);
 
-    // Transfer dönemleri (oyuncu, antrenör ve avcı lotları ile teklifleri birlikte gider).
+    // Transfer dönemleri (oyuncu, antrenör ve avcı lotları, teklifleri ve takas teklifleri birlikte
+    // gider).
     await tx.delete(auctions);
     // Maçlar (maç kaydı, girdi, olaylar, PAF maçları, anlatım ve maça bağlı satırlar birlikte).
     await tx.delete(fixtures);

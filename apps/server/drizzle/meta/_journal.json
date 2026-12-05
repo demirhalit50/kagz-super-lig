@@ -435,6 +435,13 @@
       "when": 1796464978620,
       "tag": "0061_attribute_training",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796467457923,
+      "tag": "0062_trades",
+      "breakpoints": true
     }
   ]
 }

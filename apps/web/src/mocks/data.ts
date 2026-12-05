@@ -146,11 +146,18 @@ export const mockGuest: User = {
   favoriteClubId: "club-3",
 };
 
+/**
+ * Mock'ta menajerli ikinci kulüp (takas ekranı için): son kulübü uydurma bir menajer yönetir.
+ * Bu menajerle giriş yapılamaz; gelen takas teklifi mock'ta tohumlanır.
+ */
+export const MOCK_TRADE_PARTNER_ID = `club-${CLUBS.length}`;
+const MOCK_PARTNER_MANAGER = "Selin Aksoy";
+
 export const clubs: Club[] = CLUBS.map((c, i) => ({
   ...c,
   id: `club-${i + 1}`,
-  ownerName: i === 0 ? mockUser.displayName : null,
-  isBot: i !== 0,
+  ownerName: i === 0 ? mockUser.displayName : i === CLUBS.length - 1 ? MOCK_PARTNER_MANAGER : null,
+  isBot: i !== 0 && i !== CLUBS.length - 1,
 }));
 
 const squads = generateBalancedSquads(new Rng("kagz-mock-v1"), clubs.length);

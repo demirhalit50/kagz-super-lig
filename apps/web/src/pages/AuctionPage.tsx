@@ -9,6 +9,7 @@ import { useServerNow } from "@/features/auction/auction-utils";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { positionGroup } from "@/features/squad/player-utils";
 import { useAuction, useClubs } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
@@ -96,13 +97,18 @@ export function AuctionPage() {
       {finance && (
         <div className="flex flex-col gap-1">
           <FinanceStrip finance={finance} />
-          <Link
-            to="/finance"
-            className="flex min-h-11 items-center justify-end gap-1 text-sm text-home"
-          >
-            Finans ayrıntısı
-            <ChevronRight className="size-4" aria-hidden />
-          </Link>
+          <div className="flex flex-wrap justify-end gap-x-4">
+            {isFeatureReady("trades") && (
+              <Link to="/trades" className="flex min-h-11 items-center gap-1 text-sm text-home">
+                Takas ve doğrudan satış
+                <ChevronRight className="size-4" aria-hidden />
+              </Link>
+            )}
+            <Link to="/finance" className="flex min-h-11 items-center gap-1 text-sm text-home">
+              Finans ayrıntısı
+              <ChevronRight className="size-4" aria-hidden />
+            </Link>
+          </div>
         </div>
       )}
 

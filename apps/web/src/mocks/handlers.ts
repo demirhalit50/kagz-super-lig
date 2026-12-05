@@ -63,6 +63,14 @@ import {
 } from "./kits";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
 import { chooseSponsor, listSponsors, resetSponsors, sponsorState } from "./sponsor";
+import {
+  acceptTrade,
+  closeTrade,
+  clubTrades,
+  proposeTrade,
+  resetTrades,
+  tradeBoard,
+} from "./trades";
 import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
 import {
   auctionState,
@@ -625,6 +633,7 @@ export function resetMockSession() {
   resetSponsors();
   resetEmailPreferences();
   resetReleasedClubs();
+  resetTrades();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -1204,6 +1213,44 @@ export const handlers = [
     if (!r.ok) return error(409, r.code, r.message);
     return r.state;
   }),
+  handle(contract.listClubTrades, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Takas tekliflerini yalnızca kulübün sahibi görür");
+    }
+    return clubTrades(params.clubId!);
+  }),
+  handle(contract.getTradeBoard, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Takas tahtasını yalnızca kulübün sahibi görür");
+    }
+    const r = tradeBoard(params.clubId!, params.partnerClubId!);
+    return r.ok ? r.board : error(409, r.code, r.message);
+  }),
+  handle(contract.proposeTrade, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Teklifi yalnızca kulübün sahibi gönderir");
+    }
+    const parsed = contract.proposeTrade.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz teklif");
+    const r = proposeTrade(params.clubId!, parsed.data);
+    return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
+  }),
+  handle(contract.acceptTrade, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Teklifi yalnızca kulübün sahibi kabul eder");
+    }
+    const r = acceptTrade(params.clubId!, params.tradeId!);
+    return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
+  }),
+  ...(["reject", "withdraw"] as const).map((action) =>
+    handle(action === "reject" ? contract.rejectTrade : contract.withdrawTrade, ({ params }) => {
+      if (session.user()?.clubId !== params.clubId) {
+        return error(403, "forbidden", "Bu işlemi yalnızca kulübün sahibi yapar");
+      }
+      const r = closeTrade(params.clubId!, params.tradeId!, action);
+      return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
+    }),
+  ),
   handle(contract.getAuction, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");

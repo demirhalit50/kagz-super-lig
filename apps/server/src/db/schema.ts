@@ -39,6 +39,8 @@ import type {
   LiveSpeed,
   Tactic,
   TensionReason,
+  TradeSide,
+  TradeStatus,
   TrainingFocus,
   YouthLineup,
   YouthResult,
@@ -929,6 +931,62 @@ export const bids = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("bids_lot_idx").on(t.lotId, t.amount)],
+);
+
+/**
+ * Takas ve doğrudan satış teklifi (GAME_DESIGN › Takas ve doğrudan satış; shared `trade.ts`).
+ * Teklif gönderildiği transfer dönemine bağlıdır (`auctionId`); dönem kapanınca ya da süresi
+ * (`expiresAt`) dolunca bekleyen teklif okunurken `expired` sayılır (satır `pending` kalır).
+ * Değerler teklif anındaki taban fiyatlardan yazılır.
+ */
+export const trades = pgTable(
+  "trades",
+  {
+    id: id(),
+    auctionId: uuid("auction_id")
+      .notNull()
+      .references(() => auctions.id, { onDelete: "cascade" }),
+    proposerClubId: uuid("proposer_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    receiverClubId: uuid("receiver_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Para (0 ise yok) ve ödeyen taraf. */
+    money: bigint("money", { mode: "number" }).notNull().default(0),
+    moneyPayer: text("money_payer").$type<TradeSide>(),
+    proposerValue: bigint("proposer_value", { mode: "number" }).notNull(),
+    receiverValue: bigint("receiver_value", { mode: "number" }).notNull(),
+    status: text("status").$type<TradeStatus>().notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("trades_proposer_idx").on(t.proposerClubId, t.status),
+    index("trades_receiver_idx").on(t.receiverClubId, t.status),
+  ],
+);
+
+/** Tekliftaki oyuncu: verecek kulüp ve teklif anındaki taban fiyatı. */
+export const tradePlayers = pgTable(
+  "trade_players",
+  {
+    tradeId: uuid("trade_id")
+      .notNull()
+      .references(() => trades.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    fromClubId: uuid("from_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    basePrice: bigint("base_price", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tradeId, t.playerId] }),
+    index("trade_players_player_idx").on(t.playerId),
+  ],
 );
 
 /**

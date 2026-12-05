@@ -17,6 +17,19 @@ interface Feature {
  * "Yakında" görünür, uçlarına istek gitmez. Burada olmayan her uç hazır sayılır.
  */
 export const FEATURES = {
+  /** Takas ve doğrudan satış (GAME_DESIGN › Takas ve doğrudan satış). */
+  trades: {
+    label: "Takas",
+    ready: true,
+    endpoints: [
+      "listClubTrades",
+      "getTradeBoard",
+      "proposeTrade",
+      "acceptTrade",
+      "rejectTrade",
+      "withdrawTrade",
+    ],
+  },
   coach: {
     label: "Antrenör",
     ready: true,

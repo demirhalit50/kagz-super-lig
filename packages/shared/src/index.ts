@@ -23,6 +23,7 @@ export * from "./attribute-training";
 export * from "./auction";
 export * from "./finance";
 export * from "./sponsor";
+export * from "./trade";
 export * from "./coach";
 export * from "./scout";
 export * from "./youth";
