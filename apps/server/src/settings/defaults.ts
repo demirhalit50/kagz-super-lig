@@ -1037,7 +1037,22 @@ export const SETTINGS = {
     },
     description:
       "Yeni gençlerin kalitesi: genç yetenek avcısının yeteneği 1 iken (ve avcısız kulüpte) worst, 20 iken best; arası doğrusal",
+  }, // Hamıbıra kararı (kullanıcı isteği, 2026-12-05): GAME_DESIGN › PAF takım ve altyapı › Hazır genç.
+  "youth.readyChance": {
+    schema: z.object({ worst: z.number().min(0).max(1), best: z.number().min(0).max(1) }),
+    default: { worst: 0.1, best: 0.25 },
+    description:
+      "Yeni gencin 'hazır genç' (MY'si potansiyeline yakın) gelme ihtimali: avcının yeteneği 1 iken (ve avcısız kulüpte, başlangıç PAF kadrosunda) worst, 20 iken best; arası doğrusal",
   },
+  "youth.readyMaturity": {
+    schema: z
+      .object({ min: z.number().min(0).max(1), max: z.number().min(0).max(1) })
+      .refine((v) => v.min <= v.max, "min en çok max olabilir"),
+    default: { min: 0.4, max: 0.7 },
+    description:
+      "Hazır gencin olgunluğu: yaşına göre MY'si ile potansiyeli arasındaki yolun ne kadarını yürümüş (0: yaşıtları gibi, 1: potansiyelinde). 0,4–0,7: 16 yaşında potansiyelin ~%73–86'sı",
+  },
+
   "youth.potentialSd": {
     schema: z.number().min(0).max(20),
     default: 7,

@@ -390,4 +390,24 @@ describe("PAF'a gelen gençler", () => {
     expect(strong.wonderkids).toBeGreaterThan(0.035);
     expect(strong.wonderkids).toBeLessThan(0.065);
   });
+
+  it("hazır genç: ihtimal kadar genç potansiyeline daha yakın MY ile gelir; MY PO'yu geçmez", () => {
+    const opts = { ...base, averagePotential: 70, count: 2000 };
+    const ratio = (players: { currentAbility: number; potential: number }[]) =>
+      players.reduce((s, p) => s + p.currentAbility / p.potential, 0) / players.length;
+    const plain = generateYouthIntake(new Rng("hazir"), opts);
+    const all = generateYouthIntake(new Rng("hazir"), { ...opts, readyChance: 1 });
+    const some = generateYouthIntake(new Rng("hazir"), { ...opts, readyChance: 0.2 });
+    // 16–17 yaşta MY ≈ PO × 0,57; hazır genç ≈ PO × 0,80.
+    expect(ratio(plain)).toBeGreaterThan(0.52);
+    expect(ratio(plain)).toBeLessThan(0.62);
+    expect(ratio(all)).toBeGreaterThan(0.74);
+    expect(ratio(all)).toBeLessThan(0.86);
+    const ready = some.filter((p) => p.currentAbility / p.potential > 0.7).length / some.length;
+    expect(ready).toBeGreaterThan(0.15);
+    expect(ready).toBeLessThan(0.26);
+    for (const p of [...all, ...some]) expect(p.currentAbility).toBeLessThanOrEqual(p.potential);
+    // İhtimal verilmezse zar atılmaz: eski üretimle aynı.
+    expect(generateYouthIntake(new Rng("hazir"), { ...opts, readyChance: 0 })).toEqual(plain);
+  });
 });

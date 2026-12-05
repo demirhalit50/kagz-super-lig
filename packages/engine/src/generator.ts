@@ -322,6 +322,17 @@ export interface YouthIntakeOptions {
   potentialSd?: number;
   /** Kadroda zaten bulunan mevkiler: yeni gençler eksik mevkilere öncelik verir. */
   have?: readonly Position[];
+  /**
+   * "Hazır genç" ihtimali (0–1; GAME_DESIGN › PAF takım ve altyapı › Hazır genç): yaşıtlarından
+   * erken gelişmiş genç. MY'si potansiyele daha yakın üretilir (`readyMaturity`). Verilmezse ya da
+   * 0'sa zar atılmaz (eski üretimle aynı sıra).
+   */
+  readyChance?: number;
+  /**
+   * Hazır gencin olgunluğu: yaş ilerlemesi ile potansiyelin kendisi arasındaki yolun ne kadarının
+   * yürünmüş olduğu, [en az, en çok]. Varsayılan [0,4, 0,7]: 16 yaşında potansiyelin ~%73–86'sı.
+   */
+  readyMaturity?: readonly [number, number];
 }
 
 /** PAF kadrosunun mevki sırası: bir 11 çıkaracak omurga önce, sonra yedekler. */
@@ -349,7 +360,8 @@ export const WONDERKID_POTENTIAL = 85;
 /**
  * PAF'a gelecek gençleri üretir. Mevkiler kadronun omurgasını (bir 11) önce tamamlayacak sırayla
  * seçilir; potansiyel ortalamanın çevresinde dağılır, `wonderkidChance` ihtimalle 85 ve üstüdür.
- * Güncel yetenek yaşa göredir (16–17 yaşında potansiyelin yarısından biraz fazlası).
+ * Güncel yetenek yaşa göredir (16–17 yaşında potansiyelin yarısından biraz fazlası); "hazır genç"
+ * (`readyChance`) potansiyeline daha yakın gelir.
  */
 export function generateYouthIntake(rng: Rng, options: YouthIntakeOptions): GeneratedPlayer[] {
   const sd = options.potentialSd ?? 7;
@@ -367,7 +379,10 @@ export function generateYouthIntake(rng: Rng, options: YouthIntakeOptions): Gene
       ? rng.int(WONDERKID_POTENTIAL, 95)
       : Math.round(clamp(rng.normal(options.averagePotential, sd), 35, WONDERKID_POTENTIAL - 1));
     const age = rng.int(Math.min(options.ageMin, options.ageMax), options.ageMax);
-    out.push(generatePlayer(rng, { position, age, potential }));
+    const readyChance = Math.min(1, Math.max(0, options.readyChance ?? 0));
+    const [low, high] = options.readyMaturity ?? [0.4, 0.7];
+    const maturity = readyChance > 0 && rng.chance(readyChance) ? rng.range(low, high) : undefined;
+    out.push(generatePlayer(rng, { position, age, potential, maturity }));
   }
   return out;
 }
