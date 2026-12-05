@@ -28,7 +28,7 @@ describe("puan tablosu", () => {
     expect(StandingsSchema.safeParse({ season: 1, rows }).success).toBe(true);
   });
 
-  it("puan eşitliğinde averaj, sonra atılan gol", () => {
+  it("aralarında maç yoksa genel averaj, sonra genel atılan gol", () => {
     const rows = computeStandings(
       ["a", "b", "c", "d"],
       [game(1, "a", "d", 3, 0), game(1, "b", "c", 4, 1), game(2, "c", "d", 1, 0)],
@@ -37,52 +37,83 @@ describe("puan tablosu", () => {
     expect(rows.slice(0, 2).map((r) => r.clubId)).toEqual(["b", "a"]);
   });
 
-  it("üçlü puan eşitliğinde averaj önce gelir", () => {
+  it("iki maç da oynandıysa ikili averaj genel averajdan önce gelir", () => {
     const rows = computeStandings(
       ["a", "b", "c"],
-      [game(1, "a", "b", 0, 1), game(2, "a", "c", 2, 0), game(3, "b", "c", 0, 1)],
-    );
-    // Üçü de 3 puan; a +1, b 0, c -1 averajda.
-    const a = rows.find((r) => r.clubId === "a")!;
-    expect(a.goalDifference).toBe(1);
-    expect(rows[0]!.clubId).toBe("a");
-  });
-
-  it("tam eşitlikte ikili maçı kazanan öne geçer", () => {
-    // a ve b aynı puan/averaj/gol; aralarındaki maçı b kazandı.
-    const rows = computeStandings(
-      ["a", "b", "c", "d"],
       [
-        game(1, "a", "b", 0, 1),
-        game(2, "a", "c", 1, 0),
-        game(3, "b", "d", 0, 1),
-        game(4, "c", "d", 0, 0),
+        game(1, "a", "b", 2, 0),
+        game(2, "b", "a", 1, 0),
+        game(3, "b", "c", 5, 0),
+        game(4, "a", "c", 1, 0),
       ],
     );
-    const ab = rows.filter((r) => r.clubId === "a" || r.clubId === "b");
-    expect(ab[0]!.points).toBe(ab[1]!.points);
-    expect(ab[0]!.goalDifference).toBe(ab[1]!.goalDifference);
-    expect(ab[0]!.goalsFor).toBe(ab[1]!.goalsFor);
-    expect(ab[0]!.clubId).toBe("b");
+    const [first, second] = rows;
+    // İkisi de 6 puan; b'nin genel averajı daha iyi (+4'e +2) ama aralarında a +1.
+    expect(first!.points).toBe(second!.points);
+    expect(second!.goalDifference).toBeGreaterThan(first!.goalDifference);
+    expect(rows.map((r) => r.clubId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("rövanş oynanmadan (sezon ortası) genel averaja bakılır", () => {
+    const fixtures = [
+      game(1, "a", "b", 1, 0),
+      game(2, "b", "c", 4, 0),
+      game(3, "c", "a", 0, 0),
+      game(4, "b", "c", 0, 0),
+      { ...game(5, "b", "a", 0, 0), status: "scheduled" as const, score: null },
+    ];
+    // a: 4 puan +1, b: 4 puan +3. İlk maçı a kazandı ama rövanş oynanmadı.
+    expect(computeStandings(["a", "b", "c"], fixtures).map((r) => r.clubId)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+    // Rövanş berabere biterse eşleşme tamamlanır: ikili averajda a önde.
+    const played = fixtures.map((f) =>
+      f.round === 5 ? { ...f, status: "played" as const, score: { home: 0, away: 0 } } : f,
+    );
+    expect(computeStandings(["a", "b", "c"], played).map((r) => r.clubId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("iptal edilen maç beklenmez: oynanan tek maç ikili averajı belirler", () => {
+    const rows = computeStandings(
+      ["a", "b", "c"],
+      [
+        game(1, "a", "b", 1, 0),
+        { ...game(2, "b", "a", 0, 0), status: "cancelled" as const, score: null },
+        game(3, "b", "c", 3, 0),
+        game(4, "c", "b", 0, 1),
+        game(5, "a", "c", 0, 1),
+        game(6, "c", "a", 0, 1),
+      ],
+    );
+    // a ve b 6 puan; b'nin genel averajı daha iyi ama a aralarındaki tek maçı kazandı.
+    expect(rows.slice(0, 2).map((r) => r.clubId)).toEqual(["a", "b"]);
   });
 
   it("üçlü eşitlikte biri ayrışınca kalan ikisine kendi maçlarıyla yeniden bakılır", () => {
-    // a, b, c: puan, averaj ve atılan golde eşit. Üçlü mini tabloda a öne geçer (daha çok gol),
-    // b ile c mini tabloda da eşit kalır; aralarındaki maçı c kazandığı için c ikinci olur.
+    // a, b, c aralarında çift devre oynadı ve puanları eşit. Üçlü mini tabloda puan ve averaj
+    // eşit; a daha az gol attığı için ayrışır (3.). b ile c üçlü tabloda da eşit kalır;
+    // aralarındaki iki maçta c 4, b 1 puan aldığı için c birinci olur. Genel atılan golde a önde
+    // olsa da (eski kural) ikili averaj önce gelir.
     const rows = computeStandings(
       ["a", "b", "c", "d"],
       [
-        game(1, "a", "c", 2, 1),
-        game(2, "c", "b", 1, 0),
-        game(3, "b", "a", 2, 1),
-        game(4, "a", "d", 0, 0),
-        game(5, "b", "d", 1, 1),
-        game(6, "c", "d", 1, 1),
+        game(1, "a", "b", 0, 0),
+        game(2, "b", "a", 1, 0),
+        game(3, "a", "c", 1, 0),
+        game(4, "c", "a", 0, 0),
+        game(5, "b", "c", 1, 1),
+        game(6, "c", "b", 1, 0),
+        game(7, "a", "d", 3, 3),
+        game(8, "b", "d", 0, 0),
+        game(9, "c", "d", 0, 0),
       ],
     );
     const top = rows.slice(0, 3);
-    expect(new Set(top.map((r) => `${r.points}/${r.goalDifference}/${r.goalsFor}`)).size).toBe(1);
-    expect(rows.map((r) => r.clubId)).toEqual(["a", "c", "b", "d"]);
+    expect(new Set(top.map((r) => `${r.points}/${r.goalDifference}`)).size).toBe(1);
+    expect(rows.find((r) => r.clubId === "a")!.goalsFor).toBe(4);
+    expect(rows.map((r) => r.clubId)).toEqual(["c", "b", "a", "d"]);
   });
 
   it("ikili maçlar da eşitse verilen kulüp sırası (kura sırası) belirler", () => {

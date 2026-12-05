@@ -12,7 +12,8 @@ import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service"
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
    * Puan tablosu (herkese açık). Hesap shared'daki `computeStandings` ile yapılır (web mock'uyla
-   * aynı sonuç): puan, averaj, atılan gol, ikili maçlar; hâlâ eşitse sezonun kura sırası.
+   * aynı sonuç): puan; eşitlikte ikili averaj (aralarındaki maçlar bittiyse), genel averaj,
+   * atılan gol; hâlâ eşitse sezonun kura sırası.
    * Sezon henüz başlamadıysa (fikstür yok) bütün kulüpler sıfır puanla listelenir.
    */
   registerRoute(app, contract.getStandings, async ({ query }) => {

@@ -149,7 +149,8 @@ export function StandingsTable({
         </ul>
       )}
       <p className="border-t border-border px-3 py-2 text-xs text-muted">
-        O: oynanan · AV: averaj · P: puan. Eşitlikte averaj, atılan gol, ikili maçlar.
+        O: oynanan · AV: averaj · P: puan. Eşitlikte ikili averaj (aralarındaki maçlar bitince),
+        sonra genel averaj ve atılan gol.
       </p>
     </div>
   );

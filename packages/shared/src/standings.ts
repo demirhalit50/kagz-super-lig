@@ -5,8 +5,9 @@ import type { Fixture } from "./match";
 
 /**
  * Puan tablosu. Kurallar (GAME_DESIGN > Lig yapısı): galibiyet 3, beraberlik 1 puan.
- * Puan eşitliğinde sırasıyla averaj, atılan gol, ikili maçlar, sezonun kura sırası.
- * Hesap burada tek yerde durur; sunucu ve web mock'u aynı fonksiyonu kullanır.
+ * Puan eşitliğinde ikili averaj (kullanıcı kararı, 2026-12-05): aralarındaki maçlar bittiyse
+ * aralarındaki puan, averaj ve atılan gol; sonra genel averaj, genel atılan gol, sezonun kura
+ * sırası. Hesap burada tek yerde durur; sunucu ve web mock'u aynı fonksiyonu kullanır.
  */
 
 export const POINTS_WIN = 3;
@@ -103,73 +104,100 @@ function tally(clubIds: readonly string[], games: readonly Played[]): Map<string
   return t;
 }
 
-const primary = (a: Tally, b: Tally) =>
-  b.points - a.points ||
-  b.goalsFor - b.goalsAgainst - (a.goalsFor - a.goalsAgainst) ||
-  b.goalsFor - a.goalsFor;
+const goalDiff = (t: Tally) => t.goalsFor - t.goalsAgainst;
+/** Mini tablo (kendi aralarındaki maçlar): puan, averaj, atılan gol. */
+const miniOrder = (a: Tally, b: Tally) =>
+  b.points - a.points || goalDiff(b) - goalDiff(a) || b.goalsFor - a.goalsFor;
+/** Genel averaj, sonra genel atılan gol. */
+const overallOrder = (a: Tally, b: Tally) => goalDiff(b) - goalDiff(a) || b.goalsFor - a.goalsFor;
 
-/**
- * Puan, averaj ve atılan golde eşit kalan takımları ikili maçlarla ayırır: aralarındaki maçlardan
- * bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo yalnızca bir kısmını ayırırsa,
- * hâlâ eşit kalanlara yalnızca kendi aralarındaki maçlarla yeniden bakılır. Hiç ayrışmayan grup
- * `rank` sırasıyla (sezonun kura sırası) dizilir.
- */
-function breakTie(
-  group: readonly Tally[],
-  games: readonly Played[],
-  rank: ReadonlyMap<string, number>,
-): Tally[] {
-  if (group.length < 2) return [...group];
-  const ids = new Set(group.map((g) => g.clubId));
-  const h2h = tally(
-    [...ids],
-    games.filter((g) => ids.has(g.homeClubId) && ids.has(g.awayClubId)),
-  );
-  const mini = (t: Tally) => h2h.get(t.clubId)!;
-  const sorted = [...group].sort((a, b) => primary(mini(a), mini(b)));
-  const out: Tally[] = [];
-  for (let i = 0; i < sorted.length;) {
-    let j = i + 1;
-    while (j < sorted.length && primary(mini(sorted[i]!), mini(sorted[j]!)) === 0) j++;
-    const still = sorted.slice(i, j);
-    if (still.length === group.length) {
-      // İkili maçlar hiçbirini ayırmadı: kura sırası.
-      out.push(...still.sort((a, b) => rank.get(a.clubId)! - rank.get(b.clubId)!));
-    } else {
-      out.push(...breakTie(still, games, rank));
-    }
-    i = j;
+/** Sıralı listeyi `same` ile eşit sayılan ardışık gruplara böler. */
+function runs<T>(sorted: readonly T[], same: (a: T, b: T) => boolean): T[][] {
+  const out: T[][] = [];
+  for (const item of sorted) {
+    const last = out.at(-1);
+    if (last && same(last[0]!, item)) last.push(item);
+    else out.push([item]);
   }
   return out;
 }
 
+type StandingsFixture = Pick<
+  Fixture,
+  "homeClubId" | "awayClubId" | "round" | "scheduledAt" | "status" | "score"
+>;
+
 /**
- * Oynanmış maçlardan puan tablosu. Sıra: puan, averaj, atılan gol; hâlâ eşit kalanlar ikili
- * maçlarla ayrılır (`breakTie`). İkili maçlar da eşitse `clubIds` sırası belirler: sunucu burada
- * sezonun kura sırasını verir (GAME_DESIGN › Lig ve sezon yapısı), böylece son ölçüt kimsenin
- * değiştiremeyeceği, herkesin doğrulayabileceği bir sıradır.
+ * Eşit takımların aralarındaki maçlar bitti mi: her takım diğerleriyle hem içeride hem dışarıda
+ * oynamış olmalı (çift devreli lig). Admin'in iptal ettiği (`cancelled`) eşleşme beklenmez.
+ */
+function headToHeadComplete(
+  ids: ReadonlySet<string>,
+  games: readonly Played[],
+  fixtures: readonly StandingsFixture[],
+): boolean {
+  const done = new Set(
+    [...games, ...fixtures.filter((f) => f.status === "cancelled")].map(
+      (g) => `${g.homeClubId}>${g.awayClubId}`,
+    ),
+  );
+  for (const home of ids) {
+    for (const away of ids) {
+      if (home !== away && !done.has(`${home}>${away}`)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Puanı eşit takımları sıralar (ikili averaj; GAME_DESIGN › Puan eşitliği). Aralarındaki bütün
+ * maçlar bittiyse o maçlardan bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo
+ * yalnızca bir kısmını ayırırsa, hâlâ eşit kalanlara yalnızca kendi aralarındaki maçlarla yeniden
+ * bakılır. Maçlar bitmediyse ya da mini tablo hiçbirini ayırmadıysa genel averaj, genel atılan gol
+ * ve son olarak `rank` (sezonun kura sırası).
+ */
+function breakTie(
+  group: readonly Tally[],
+  games: readonly Played[],
+  fixtures: readonly StandingsFixture[],
+  rank: ReadonlyMap<string, number>,
+): Tally[] {
+  if (group.length < 2) return [...group];
+  const ids = new Set(group.map((g) => g.clubId));
+  if (headToHeadComplete(ids, games, fixtures)) {
+    const h2h = tally(
+      [...ids],
+      games.filter((g) => ids.has(g.homeClubId) && ids.has(g.awayClubId)),
+    );
+    const mini = (t: Tally) => h2h.get(t.clubId)!;
+    const sorted = [...group].sort((a, b) => miniOrder(mini(a), mini(b)));
+    const parts = runs(sorted, (a, b) => miniOrder(mini(a), mini(b)) === 0);
+    if (parts.length > 1) return parts.flatMap((part) => breakTie(part, games, fixtures, rank));
+  }
+  return [...group].sort((a, b) => overallOrder(a, b) || rank.get(a.clubId)! - rank.get(b.clubId)!);
+}
+
+/**
+ * Oynanmış maçlardan puan tablosu. Sıra puana göre; puanı eşit takımlar ikili averajla ayrılır
+ * (`breakTie`). Son ölçüt `clubIds` sırasıdır: sunucu burada sezonun kura sırasını verir
+ * (GAME_DESIGN › Lig ve sezon yapısı), böylece son ölçüt kimsenin değiştiremeyeceği, herkesin
+ * doğrulayabileceği bir sıradır. İkili averajın uygulanıp uygulanmayacağı oynanmış maçlardan
+ * anlaşılır (eşleşmenin iki maçı da oynandı mı); iptal edilen maçlar için `fixtures` içinde
+ * `cancelled` durumundaki maç da verilmelidir.
  */
 export function computeStandings(
   clubIds: readonly string[],
-  fixtures: readonly Pick<
-    Fixture,
-    "homeClubId" | "awayClubId" | "round" | "scheduledAt" | "status" | "score"
-  >[],
+  fixtures: readonly StandingsFixture[],
 ): StandingRow[] {
   const games = fixtures.filter(
     (f): f is typeof f & Played => f.status === "played" && f.score !== null,
   );
   const all = tally(clubIds, games);
   const rank = new Map(clubIds.map((id, i) => [id, i]));
-  const sorted = [...all.values()].sort((a, b) => primary(a, b));
-
-  const out: Tally[] = [];
-  for (let i = 0; i < sorted.length;) {
-    let j = i + 1;
-    while (j < sorted.length && primary(sorted[i]!, sorted[j]!) === 0) j++;
-    out.push(...breakTie(sorted.slice(i, j), games, rank));
-    i = j;
-  }
+  const sorted = [...all.values()].sort((a, b) => b.points - a.points);
+  const out = runs(sorted, (a, b) => a.points === b.points).flatMap((group) =>
+    breakTie(group, games, fixtures, rank),
+  );
 
   return out.map((r, i) => ({
     position: i + 1,
