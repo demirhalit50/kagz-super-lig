@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { autoFill } from "@/features/tactic/lineup-editor";
 import { mockUser, playersByClub } from "@/mocks/data";
-import { AvailabilityTags, isAvailable, unavailableText } from "./Availability";
+import { AvailabilityTags, injuryLeft, isAvailable, unavailableText } from "./Availability";
 
 const squad = () => playersByClub.get(mockUser.clubId!)!;
 
@@ -42,5 +42,16 @@ describe("sakatlık ve ceza", () => {
       .slice(0, 11)
       .map((p, i) => (i === 0 ? { ...p, injuredMatches: 1 } : p));
     expect(autoFill(few, "4-4-2").slots.filter(Boolean)).toHaveLength(11);
+  });
+});
+
+describe("zamanla sakatlık", () => {
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  it("kalan süre gün ya da saat; geçmişse sakat değil", () => {
+    expect(injuryLeft({ injuredUntil: "2026-12-09T10:00:00Z" }, now)).toBe("3 gün");
+    expect(injuryLeft({ injuredUntil: "2026-12-06T16:30:00Z" }, now)).toBe("5 saat");
+    expect(injuryLeft({ injuredUntil: "2026-12-06T11:00:00Z" }, now)).toBeNull();
+    expect(injuryLeft({ injuredUntil: "2026-12-06T11:00:00Z", injuredMatches: 2 }, now)).toBeNull();
+    expect(injuryLeft({ injuredMatches: 2 }, now)).toBe("2 maç");
   });
 });

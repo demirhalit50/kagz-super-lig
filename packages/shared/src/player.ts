@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AttributeKeySchema, AttributesSchema } from "./attributes";
-import { IdSchema } from "./common";
+import { IdSchema, IsoDateTimeSchema } from "./common";
 
 export const POSITIONS = [
   "GK",
@@ -90,6 +90,12 @@ const playerBaseShape = {
    * doğru biriken sarı kart.
    */
   injuredMatches: z.number().int().min(0).optional(),
+  /**
+   * Zamanla sakatlık (Halit kararı, 2026-12-06; GAME_DESIGN › Sakatlık ve kart cezaları): oyuncu bu
+   * ana kadar sakat; bu andan sonra başlayan maçlarda oynayabilir. Sunucu yazınca `injuredMatches`
+   * yerine bu kullanılır (ikisi de varsa bu esas). İsteğe bağlı (geriye uyumlu).
+   */
+  injuredUntil: IsoDateTimeSchema.nullable().optional(),
   suspendedMatches: z.number().int().min(0).optional(),
   yellowCards: z.number().int().min(0).optional(),
   /**
