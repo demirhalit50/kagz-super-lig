@@ -276,6 +276,7 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
   keeperThrow: { clip: "keeperThrow", duration: 1.3, fallback: NOTHING },
   keeperPass: { clip: "keeperPass", duration: 1.1, fallback: MANUAL_KICK },
   keeperPlace: { clip: "keeperPlace", duration: 3.4, fallback: NOTHING },
+  throwIn: { clip: "throwIn", duration: 1.4, fallback: NOTHING },
   keeperDirect: {
     clip: "keeperDirect",
     variants: ["keeperDirect", "keeperDirect2"],
