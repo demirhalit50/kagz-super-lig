@@ -74,6 +74,25 @@ export function touchlinePoint(side: Side, fx: number, lane: 0 | 2, out = false)
   return toAbs(side, fx, lane === 0 ? fy : 1 - fy);
 }
 
+/** Auta giden şutta topun kale çizgisini geçtiği mesafe (desimetre; yalnızca görsel). */
+export const MISS_PAST_LINE = 12;
+
+/**
+ * Auta giden şutun durduğu yer: `side` şutu çeken takım; top kale çizgisinin 1,2 m dışında, kalenin
+ * `fy` (takıma göreli) hizasında.
+ */
+export function missOutPoint(side: Side, fy: number): [number, number] {
+  return toAbs(side, 1 + MISS_PAST_LINE / PITCH_L, fy);
+}
+
+/**
+ * Aut atışında topun konduğu yer: `side` autu kullanan takım (kalecinin takımı); kale alanının
+ * içinde (çizgiden 4,2 m; kaleci topu alırken bir adım önüne çeker), topun çıktığı yanda. `outFy` topun çıktığı yer, şutu çekenin bakışıyla.
+ */
+export function goalKickSpot(side: Side, outFy: number): [number, number] {
+  return toAbs(side, 0.04, 1 - outFy);
+}
+
 /** Korner noktası: takımın hücum ettiği kalenin sol (koridor 0) ya da sağ köşesi. */
 export function cornerPoint(side: Side, lane: 0 | 2): [number, number] {
   return toAbs(side, 0.995, lane === 0 ? 0.01 : 0.99);

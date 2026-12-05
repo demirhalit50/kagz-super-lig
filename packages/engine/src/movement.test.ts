@@ -241,7 +241,12 @@ describe("maçta gerçekçi hareket", () => {
     let out = 0;
     const offLine: number[] = [];
     for (const r of matches) {
+      // Autta kaleci topu kale alanının köşesine koyar: auta giden şuttan vuruşa kadar sayılmaz.
+      const goalKicks = r.events.flatMap((e, i) =>
+        e.type === "goalKick" ? [[r.events[i - 1]!.t, r.events[i + 1]?.t ?? e.t + 5] as const] : [],
+      );
       for (const f of r.frames) {
+        if (goalKicks.some(([a, b]) => f.t >= a && f.t <= b + 1)) continue;
         for (const side of ["home", "away"] as const) {
           const [x, y] = players(f, side)[0]!;
           frames++;
@@ -269,6 +274,46 @@ describe("maçta gerçekçi hareket", () => {
     expect(offLine.length).toBeGreaterThan(100);
     expect(offLine[Math.floor(offLine.length / 2)]).toBeLessThan(0.6);
     expect(offLine[Math.floor(offLine.length * 0.9)]).toBeLessThan(1.5);
+  });
+
+  it("aut: auta giden şuttan sonra top çizgiden çıkar, kaleci kale alanına koyar, birkaç sn sonra vurur", () => {
+    let kicks = 0;
+    for (const r of matches) {
+      const misses = r.events.filter((e) => e.type === "miss");
+      const goalKicks = r.events.filter((e) => e.type === "goalKick");
+      // Devre ya da maç sonuna denk gelen auta giden şutta aut kullanılmaz.
+      expect(goalKicks.length).toBeGreaterThanOrEqual(misses.length - 4);
+      expect(goalKicks.length).toBeLessThanOrEqual(misses.length);
+      r.events.forEach((e, i) => {
+        if (e.type !== "goalKick") return;
+        kicks++;
+        const miss = r.events[i - 1]!;
+        // Aut bekleyişinde oyuncu değişikliği, taktik değişikliği ya da zaman geçirme kartı olabilir.
+        const kick = r.events
+          .slice(i + 1)
+          .find((x) => !["substitution", "tacticChange", "yellowCard"].includes(x.type))!;
+        // Olay sırası: rakibin auta giden şutu → aut (kaleci) → aynı kalecinin pası.
+        expect(miss).toMatchObject({ type: "miss", side: other(e.side!) });
+        expect(["pass", "longBall"]).toContain(kick.type);
+        expect(kick).toMatchObject({ side: e.side, playerId: e.playerId });
+        const keeper = r.lineups[e.side!].find((l) => l.slot === 0)!.playerId;
+        const subbedIn = r.events.some((x) => x.type === "substitution" && x.t < e.t);
+        if (!subbedIn) expect(e.playerId).toBe(keeper);
+        expect(e.t).toBeGreaterThan(miss.t);
+        expect(kick.t - e.t).toBeGreaterThan(1.5);
+        // Top çizgiden çıkar (kalenin arkasında).
+        const right = e.side === "away";
+        const between = r.frames.filter((f) => f.t > miss.t && f.t < e.t);
+        expect(between.some((f) => (right ? f.ball[0] > L : f.ball[0] < 0))).toBe(true);
+        // Vuruştan hemen önce top kale alanında (5,5 m × 18,32 m; kaleci topu alırken bir adım
+        // önüne çektiği için çizgisini en çok 1 m geçebilir).
+        const before = frameBefore(r.frames, kick.t - 0.5);
+        const [bx, by] = before.ball;
+        expect(right ? L - bx : bx).toBeLessThanOrEqual(65);
+        expect(Math.abs(by - W / 2)).toBeLessThanOrEqual(92);
+      });
+    }
+    expect(kicks / matches.length).toBeGreaterThan(5);
   });
 
   it("serbest vuruşta rakip 9,15 m uzakta", () => {

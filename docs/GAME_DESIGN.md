@@ -591,7 +591,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Uzun taç:** Rakip yarı sahanın hücum bölgesinde kazanılan taçta takımın en iyi uzun taç atanı topu ceza sahasına fırlatabilir; top korner ortası gibi kafa düellosuna gider. Uzun taç gücü kuvvet ağırlıklıdır: (3 × kuvvet + orta) / 4. Gücü yüksek oyuncu daha sık dener ve topu daha isabetli gönderir; takımda iyi uzun taç atan yoksa taç kısa kullanılır. Çizgiye ne kadar yakınsa o kadar sık denenir. Atan oyuncuyu motor seçer; taktik ekranında seçim yoktur.
 - Atan oyuncu topu alır, kısa bir bekleyişten sonra atar (3D tekrarda taç hareketi; Halit kararı, 2026-12-05). Taçtan doğrudan gelen golde asist tacı atanındır; taç atışı oyuncu puanına pas olarak yazılmaz, uzun taçla kafaya ulaşan top orta gibi sayılır (Hamıbıra seçimi).
 - 2D maç ekranında top çizgiye konur ve atan oyuncu çizgiye gelir; uzun taçta ceza sahası korner gibi dolar.
-- **Aut:** Top atak yapan takımla kale çizgisinden çıkınca (auta giden şut) kaleci topu koyar ve oyunu pas ya da uzun topla başlatır (bugünkü kural; motor artık aut olayını da yazar, 3D'de kaleci topu yere koyar).
+- **Aut (kullanıcı isteği, 2026-12-05):** Top atak yapan takımla kale çizgisinden çıkınca (auta giden şut) top çizgiyi geçip kalenin arkasında durur; motor aut olayını yazar. Kaleci topu kale alanına, topun çıktığı yana koyar; top birkaç saniye yerinde bekler, sonra kaleci oyunu pas ya da uzun topla başlatır (2D ekran ve 3D tekrar). Aut, auttan sonraki ölü top süresinin içindedir: maç saati, top sahipliği, skor ve istatistikler aut eklenmeden önceki hâliyle aynıdır. Devre ya da maç bitişine denk gelen auta giden şutta aut kullanılmaz.
 
 **Uygulama kuralları:**
 

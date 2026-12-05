@@ -58,11 +58,13 @@ describe("simulateMatch", () => {
     for (const e of result.events) {
       expect(e.snapshot.home).toHaveLength(22);
       expect(e.snapshot.away).toHaveLength(22);
-      const xs = [e.snapshot.ball[0], ...e.snapshot.home.filter((_, i) => i % 2 === 0)];
-      for (const x of xs) {
+      for (const x of e.snapshot.home.filter((_, i) => i % 2 === 0)) {
         expect(x).toBeGreaterThanOrEqual(0);
         expect(x).toBeLessThanOrEqual(PITCH_L);
       }
+      // Top çizgiden çıkabilir (auta giden şut kalenin arkasında durur), en çok 2 m.
+      expect(e.snapshot.ball[0]).toBeGreaterThanOrEqual(-20);
+      expect(e.snapshot.ball[0]).toBeLessThanOrEqual(PITCH_L + 20);
     }
   });
 
