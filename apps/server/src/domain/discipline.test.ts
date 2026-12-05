@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addYellow, matchAftermath, matchSquad, type SquadCandidate } from "./discipline";
+import {
+  addYellow,
+  applyAftermath,
+  matchAftermath,
+  matchSquad,
+  type SquadCandidate,
+} from "./discipline";
 
 const rules = { directRedBan: 2, secondYellowBan: 1, yellowLimit: 4, yellowBan: 1 };
 const yellow = (playerId: string) => ({ type: "yellowCard" as const, playerId });
@@ -96,5 +102,37 @@ describe("maç kadrosu", () => {
     const ids = matchSquad(squad).map((p) => p.id);
     expect(ids).toHaveLength(11);
     expect(ids.slice(8)).toEqual(["g1", "sakat-kisa", "sakat-uzun"]);
+  });
+});
+
+describe("maç sonucunun oyunculara etkisi (saf)", () => {
+  const row = (id: string, injuredMatches = 0, suspendedMatches = 0, yellowCards = 0) => ({
+    id,
+    injuredMatches,
+    suspendedMatches,
+    yellowCards,
+  });
+
+  it("kadro dışı kalan sakat ve cezalı bir maçını tamamlar; oynayan tamamlamaz", () => {
+    const out = applyAftermath(
+      [row("out", 2, 1), row("lastResort", 2)],
+      new Set(["lastResort"]),
+      matchAftermath([], [], rules),
+      rules,
+    );
+    expect(out.map((r) => [r.injuredMatches, r.suspendedMatches])).toEqual([
+      [1, 0],
+      [2, 0],
+    ]);
+  });
+
+  it("maçtaki sakatlık, kırmızı ve sarı birikimi eklenir", () => {
+    const out = applyAftermath(
+      [row("inj"), row("red"), row("y", 0, 0, 3)],
+      new Set(["inj", "red", "y"]),
+      matchAftermath([red("red"), yellow("y")], [{ playerId: "inj", matches: 2 }], rules),
+      rules,
+    );
+    expect(out).toEqual([row("inj", 2), row("red", 0, 2), row("y", 0, 1, 0)]);
   });
 });

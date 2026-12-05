@@ -113,3 +113,43 @@ export function matchSquad<T extends SquadCandidate>(players: readonly T[]): T[]
   }
   return pool;
 }
+
+export interface AvailabilityState {
+  id: string;
+  injuredMatches: number;
+  suspendedMatches: number;
+  yellowCards: number;
+}
+
+/**
+ * Bir maçın oyunculara etkisi, `jobs/matchday.ts` › `recordAvailability` ile aynı sırada (saf):
+ * 1. Maçta kadro dışı kalan (girdide olmayan) sakat ve cezalılar bir maçını tamamlar.
+ * 2. Maçtaki sakatlıklar, kırmızı kart cezaları ve sarı kart birikimi eklenir.
+ *
+ * Yayındaki (henüz kesinleşmemiş) maçın sonucu, aynı kulübün sonraki maçının kadrosu kurulurken
+ * bununla hesaba katılır: yayın sürerken sakatlanan ya da kart gören oyuncu sonraki maçta oynamaz.
+ */
+export function applyAftermath<T extends AvailabilityState>(
+  rows: readonly T[],
+  played: ReadonlySet<string>,
+  aftermath: MatchAftermath,
+  rules: Pick<DisciplineRules, "yellowLimit" | "yellowBan">,
+): T[] {
+  const yellows = new Set(aftermath.countedYellows);
+  return rows.map((row) => {
+    let { injuredMatches, suspendedMatches, yellowCards } = row;
+    if (!played.has(row.id)) {
+      injuredMatches = Math.max(injuredMatches - 1, 0);
+      suspendedMatches = Math.max(suspendedMatches - 1, 0);
+    }
+    const injury = aftermath.injuries.get(row.id);
+    if (injury !== undefined) injuredMatches = Math.max(injuredMatches, injury);
+    suspendedMatches += aftermath.bans.get(row.id) ?? 0;
+    if (yellows.has(row.id)) {
+      const next = addYellow(yellowCards, rules);
+      yellowCards = next.yellowCards;
+      suspendedMatches += next.ban;
+    }
+    return { ...row, injuredMatches, suspendedMatches, yellowCards };
+  });
+}

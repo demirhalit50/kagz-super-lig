@@ -10,7 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { fixtures, matchInputs, players, seasons } from "../db/schema";
+import { fixtures, matchInputs, matches, players, seasons } from "../db/schema";
 import { addYellow, matchAftermath } from "../domain/discipline";
 import { startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -125,6 +125,56 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     // Oynamayanlar bir maç eksiltir.
     const rested = A.first.slice(9).find((p) => !ids.includes(p))!;
     expect((await state(rested)).injuredMatches).toBe(2);
+  });
+
+  it("canlı yayın sürerken sakatlanan oyuncu sonraki maçta oynamaz; yorgunluğu taşınır", async () => {
+    const MINUTE = 60_000;
+    const first = await addFixture(db, A.id, B.id, 30, "scheduled", 1);
+    const second = await addFixture(db, B.id, A.id, 35, "scheduled", 2);
+    const kickoff = (
+      await db.select().from(fixtures).where(eq(fixtures.id, first))
+    )[0]!.scheduledAt.getTime();
+
+    // İlk maç yayına girer; ikinci maçın girdisi ilk maç oynatılmadan dondurulmaz.
+    const start = await runMatchday(db, { now: new Date(kickoff - MINUTE), broadcast: true });
+    expect(start.started).toEqual([first]);
+    expect(start.locked).not.toContain(second);
+
+    // Yayındaki maçın (henüz kesinleşmemiş) sonucu: bir sakatlık ve yorgun bir oyuncu.
+    const lineup = (await lockedInput(first)).home.tactic.lineup.map((s) => s.playerId);
+    const [injured, tired] = [lineup[3]!, lineup[5]!];
+    const [stored] = await db.select().from(matches).where(eq(matches.fixtureId, first));
+    const aftermath = stored!.aftermath!;
+    await db
+      .update(matches)
+      .set({
+        aftermath: {
+          injuries: [{ playerId: injured, matches: 2 }],
+          finalCondition: { ...aftermath.finalCondition, home: { [tired]: 30 } },
+        },
+      })
+      .where(eq(matches.fixtureId, first));
+    // Kart sonucu olmasın (sayaçlar yalnızca bu testin sakatlığına baksın).
+    await db.execute(
+      sql`delete from match_events where fixture_id = ${first} and type in ('yellowCard', 'redCard')`,
+    );
+
+    const next = await runMatchday(db, { now: new Date(kickoff + 4 * MINUTE), broadcast: true });
+    expect(next.started).toEqual([second]);
+    const input = await lockedInput(second);
+    const awayIds = input.away.players.map((p) => p.id);
+    expect(awayIds).not.toContain(injured);
+    const tiredIn = input.away.players.find((p) => p.id === tired);
+    if (tiredIn) expect(tiredIn.condition).toBeLessThan(50);
+
+    // İki maç sırayla kesinleşir: sakatlık yazılır, oynamadığı ikinci maç bir eksiltir.
+    await runMatchday(db, { now: new Date(kickoff + 600 * MINUTE), broadcast: true });
+    const statuses = await db
+      .select({ status: fixtures.status })
+      .from(fixtures)
+      .where(inArray(fixtures.id, [first, second]));
+    expect(statuses.map((s) => s.status)).toEqual(["played", "played"]);
+    expect((await state(injured)).injuredMatches).toBe(1);
   });
 
   it("maçtaki kartlar ve sakatlıklar oyunculara yazılır (yeniden oynatmayla karşılaştırma)", async () => {

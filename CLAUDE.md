@@ -115,6 +115,10 @@ ROADMAP'te `[F] (sunucu)` ile işaretli işler `apps/server`'da olsa da Halit'in
 - **Migration'lar sıralı numaralıdır:** birleştirmeden önce rebase edilir; bu arada `origin/main`'e yeni migration girdiyse kendi migration'ı silinip `pnpm --filter @kagz/server db:generate` ile yeniden üretilir.
 - Sunucu kuralları aynen geçerlidir: gövde Zod ile doğrulanır, yanıt shared şemasıyla `parse` edilir, gizli değerler sızmaz, admin işlemleri `audit_log`'a yazılır, denge sayıları `settings`'ten okunur.
 
+### Hamıbıra'nın bekleyen işlerini Halit'in yapması (Halit kararı, 2026-12-06)
+
+ROADMAP Notlar'da `@B:` ile bekleyen ve Halit'in istediği sunucu ve motor işlerini (sakat oyuncu, otomatik oyuncu değişikliği, canlı kondisyon, gol krallığı ucu, kura tuzu, sakatlık zamanla, analist sunucusu) Halit'in Claude'u yapar. Sunucu ve motor kuralları aynen geçerlidir; her PR'da Hamıbıra etiketlenir ve reviewer eklenir. Motor değişikliğinde denge ve adalet testleri koşar, gerekiyorsa motor sürümü artırılır.
+
 ## Kod stili
 
 - TypeScript strict (`noUncheckedIndexedAccess` dahil). `any` yerine `unknown` + Zod.
