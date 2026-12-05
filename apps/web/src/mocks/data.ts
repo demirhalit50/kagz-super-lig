@@ -461,48 +461,10 @@ export function matchDetail(fixture: Fixture): MatchDetail {
     stats: r.stats,
     lineups: r.lineups,
     events: r.events,
-    ...mockRatings(fixture, r),
+    // Oyuncu puanları ve maçın oyuncusu motordan (canlı puan da aynı formülle hesaplanır).
+    ratings: r.ratings,
+    playerOfTheMatchId: r.playerOfTheMatchId,
   };
-}
-
-/**
- * SAHTE oyuncu puanları: motor bunu henüz üretmiyor (Faz 2 [B]). Ekranı geliştirmek için
- * olaylardan türeyen deterministik değerler (gol, isabetli şut, top kapma, kurtarış, sonuç).
- * Gerçek formül motorda olacak; buradaki sayılar oyun kuralı değildir.
- */
-function mockRatings(
-  fixture: Fixture,
-  r: MatchResult,
-): Pick<MatchDetail, "ratings" | "playerOfTheMatchId"> {
-  const rng = new Rng(`mock-ratings-${fixture.id}`);
-  const bonus = new Map<string, number>();
-  const add = (id: string | null, v: number) => id && bonus.set(id, (bonus.get(id) ?? 0) + v);
-  const keeper = (side: "home" | "away") => r.lineups[side][0]?.playerId ?? null;
-  for (const e of r.events) {
-    if (e.type === "goal") {
-      add(e.playerId, 1);
-      if (e.side) add(keeper(e.side === "home" ? "away" : "home"), -0.3);
-    } else if (e.type === "save" || e.type === "tackle" || e.type === "interception") {
-      add(e.playerId, e.type === "save" ? 0.2 : 0.03);
-    } else if (e.type === "shot") add(e.playerId, 0.1);
-  }
-  const diff = r.score.home - r.score.away;
-  const side = (s: "home" | "away") => {
-    const result = Math.sign(s === "home" ? diff : -diff) * 0.3;
-    return r.lineups[s].map((p) => ({
-      playerId: p.playerId,
-      rating:
-        Math.round(
-          Math.min(
-            10,
-            Math.max(3, 6.2 + result + (bonus.get(p.playerId) ?? 0) + rng.range(-0.5, 0.5)),
-          ) * 10,
-        ) / 10,
-    }));
-  };
-  const ratings = { home: side("home"), away: side("away") };
-  const best = [...ratings.home, ...ratings.away].reduce((a, b) => (b.rating > a.rating ? b : a));
-  return { ratings, playerOfTheMatchId: best.playerId };
 }
 
 /**

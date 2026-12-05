@@ -50,7 +50,7 @@ export {
   type DevelopmentRules,
   type PlayingTime,
 } from "./development";
-export { minutesPlayed } from "./ratings";
+export { liveRatings, minutesPlayed } from "./ratings";
 export {
   DEFAULT_AGING_RULES,
   agePlayer,

@@ -56,7 +56,8 @@ describe("maç raporu yardımcıları", () => {
 
   it("mock maç detayı puanlarla birlikte şemadan geçer", () => {
     expect(MatchDetailSchema.safeParse(match).success).toBe(true);
-    expect(match.ratings?.home).toHaveLength(11);
+    // Motorun puanları: ilk 11 ve en az 10 dakika oynayan yedekler.
+    expect(match.ratings!.home.length).toBeGreaterThanOrEqual(11);
     expect(match.playerOfTheMatchId).toBeTruthy();
   });
 });
