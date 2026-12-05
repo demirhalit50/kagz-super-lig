@@ -536,7 +536,7 @@ describe("oyun tarzı: maçta", () => {
   });
 
   it("gördüğün yerde vur daha çok ama daha düşük xG'li şut; sabırlı daha az ama daha net", () => {
-    const n = 40;
+    const n = 60;
     const shots = (rs: MatchResult[]) =>
       rs.flatMap((r) => r.events.filter((e) => e.type === "shot" && e.side === "home"));
     const base = shots(play(A, B, "sut", n));
@@ -621,8 +621,12 @@ describe("oyun tarzı: maçta", () => {
         x.events.slice(0, lead + 1).map((e) => [e.type, e.t, e.side, e.playerId]);
       expect(prefix(r)).toEqual(prefix(base));
       if (lead < base.events.length) {
-        led++;
-        if (JSON.stringify(outcome(r)) !== JSON.stringify(outcome(base))) changed++;
+        // Maçın sonunda öne geçen takımın ölü topu olmayabilir (ör. 90. dakika golü): etkisi
+        // yalnızca 80. dakikadan önce öne geçilen maçlarda beklenir.
+        if (base.events[lead]!.minute < 80) {
+          led++;
+          if (JSON.stringify(outcome(r)) !== JSON.stringify(outcome(base))) changed++;
+        }
       } else {
         expect(outcome(r)).toEqual(outcome(base));
       }

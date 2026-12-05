@@ -276,6 +276,25 @@ describe("kalecinin hazır duruşu", () => {
     expect(ballHeight(list, 105.9)).toBeLessThan(0.5);
   });
 
+  it("uzun taç: atan taç hareketini yapar, top ceza sahasına yüksek yay çizer, şut kafa", () => {
+    const list = [
+      ev(100, "throwIn", { playerId: "p9" }),
+      ev(101.5, "longThrow", { playerId: "p9", targetPlayerId: "p5" }),
+      ev(103, "shot", { playerId: "p5", xg: 0.2 }),
+      ev(104, "goal", { playerId: "p5" }),
+    ];
+    const withP5 = {
+      ...lineups,
+      home: [...lineups.home, { slot: 5, playerId: "p5" }],
+    } as unknown as MatchLineups;
+    const acts = clipActions(list, withP5, { ...goalClip(list, 104)!, start: 99 });
+    expect(acts.filter((a) => a.kind === "throwIn")).toEqual([
+      expect.objectContaining({ side: "home", slot: 9, t: 101.5 - ACTION_LEAD.throwIn }),
+    ]);
+    expect(acts.find((a) => a.slot === 5)?.kind).toBe("header");
+    expect(ballHeight(list, 102.25)).toBeGreaterThan(4);
+  });
+
   it("aut: motorun goalKick olayında kaleci topu koyar, sonra vurur", () => {
     const list = [
       ev(100, "goalKick", { side: "away", playerId: "a0" }),

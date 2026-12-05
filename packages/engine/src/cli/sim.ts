@@ -178,6 +178,8 @@ let homePossession = 0;
 let onTarget = 0;
 let fouls = 0;
 let corners = 0;
+/** Uzun taçtan gelen goller (uzun taç → şut → gol). */
+let longThrowGoals = 0;
 /** Olay türüne göre toplam ve başarılı (hedefi olan) sayılar. */
 const eventCounts = new Map<string, { all: number; success: number }>();
 const scorelines = new Map<string, number>();
@@ -222,6 +224,9 @@ for (let i = 0; i < matchCount; i++) {
   onTarget += r.stats.shotsOnTarget.home + r.stats.shotsOnTarget.away;
   fouls += r.stats.fouls.home + r.stats.fouls.away;
   corners += r.stats.corners.home + r.stats.corners.away;
+  r.events.forEach((e, k) => {
+    if (e.type === "goal" && r.events[k - 2]?.type === "longThrow") longThrowGoals++;
+  });
   for (const e of r.events) {
     const c = eventCounts.get(e.type) ?? { all: 0, success: 0 };
     c.all++;
@@ -262,6 +267,11 @@ const report = {
     interceptions: perMatch(count("interception").all),
     fouls: perMatch(fouls),
     corners: perMatch(corners),
+    throwIns: perMatch(count("throwIn").all),
+    goalKicks: perMatch(count("goalKick").all),
+    longThrows: perMatch(count("longThrow").all),
+    longThrowAccuracy: rate(count("longThrow")),
+    longThrowGoals: perMatch(longThrowGoals),
     yellowCards: perMatch(count("yellowCard").all),
     redCards: perMatch(count("redCard").all),
     penalties: perMatch(count("penalty").all),
@@ -318,6 +328,9 @@ if (values.json) {
   console.log(`  Orta             : ${f(ev.crosses, 1)}  (isabet %${f(ev.crossAccuracy, 1)})`);
   console.log(`  Top kapma        : ${f(ev.tackles, 1)}   Araya girme: ${f(ev.interceptions, 1)}`);
   console.log(`  Faul             : ${f(ev.fouls, 1)}   Korner: ${f(ev.corners, 1)}`);
+  console.log(
+    `  Taç              : ${f(ev.throwIns, 1)}   Uzun taç: ${f(ev.longThrows, 2)} (kafaya %${f(ev.longThrowAccuracy, 1)}, gol ${f(ev.longThrowGoals, 3)})   Aut: ${f(ev.goalKicks, 1)}`,
+  );
   console.log(`  Sarı / kırmızı   : ${f(ev.yellowCards, 2)} / ${f(ev.redCards, 3)}`);
   console.log(
     `  Penaltı          : ${f(ev.penalties, 3)}   Kendi kalesine: ${f(ev.ownGoals, 3)}   Kaleci hatası: ${f(ev.keeperErrors, 3)}`,

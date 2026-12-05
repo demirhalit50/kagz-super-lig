@@ -309,6 +309,9 @@ describe("maçta gerçekçi hareket", () => {
     let goals = 0;
     for (const r of matches) {
       for (const e of r.events.filter((x) => x.type === "goal")) {
+        // Devrenin son anında atılan gol: süre dolduğu için ardından kare yok.
+        if (e.t >= HALF - 0.5 && e.t <= HALF) continue;
+        if (e.t >= 2 * HALF - 0.5) continue;
         const i = Math.ceil(e.t / 0.5);
         const inNet = r.frames.slice(i, i + 3).some((f) => f.ball[0] < 15 || f.ball[0] > L - 15);
         expect(inNet).toBe(true);

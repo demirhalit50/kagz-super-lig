@@ -583,6 +583,16 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç sonu puanları (kullanıcı isteği, 2026-12-05):** Canlı izlenen maç bitince ekran rapora geçer; oyuncu puanları ve maçın oyuncusu skorun hemen altında durur. Oyuncunun **sezon puan ortalaması** (bu sezon oynanmış lig, kupa ve play-off maçlarındaki puanlarının ortalaması, bir ondalık; puan aldığı maç sayısıyla) herkese açıktır ve kadroda, oyuncu kartında ve profilde görünür. Yayındaki maçın puanı sonuç açıklanmadan ortalamaya girmez. Puanın gelişime etkisi: bkz. Gelişim › **Günlük gelişim**.
 
+**Taç (kullanıcı isteği, 2026-12-05):**
+
+- Top yan çizgiden çıkınca taç olur; tacı topa son dokunan takımın rakibi atar. Sayı gerçek maçlardaki gibidir: maç başına iki takım toplam yaklaşık 40 taç.
+- Top şöyle çıkar: kaçan pas ve uzun top (taç rakibin olur, top kaybı gibi), top kapmada top dışarı sekerse ve savunma ortayı ya da duran topu taca uzaklaştırırsa (taç topa sahip takımda kalır).
+- Tacı o kanattaki oyunculardan biri atar (çoğunlukla bek ya da kanat). **Kısa taç** oyunu sürdürür; rakip ara sıra araya girer. Taç ölü toptur: taçtan kontra çıkmaz.
+- **Uzun taç:** Rakip yarı sahanın hücum bölgesinde kazanılan taçta takımın en iyi uzun taç atanı topu ceza sahasına fırlatabilir; top korner ortası gibi kafa düellosuna gider. Uzun taç gücü kuvvet ağırlıklıdır: (3 × kuvvet + orta) / 4. Gücü yüksek oyuncu daha sık dener ve topu daha isabetli gönderir; takımda iyi uzun taç atan yoksa taç kısa kullanılır. Çizgiye ne kadar yakınsa o kadar sık denenir. Atan oyuncuyu motor seçer; taktik ekranında seçim yoktur.
+- Atan oyuncu topu alır, kısa bir bekleyişten sonra atar (3D tekrarda taç hareketi; Halit kararı, 2026-12-05). Taçtan doğrudan gelen golde asist tacı atanındır; taç atışı oyuncu puanına pas olarak yazılmaz, uzun taçla kafaya ulaşan top orta gibi sayılır (Hamıbıra seçimi).
+- 2D maç ekranında top çizgiye konur ve atan oyuncu çizgiye gelir; uzun taçta ceza sahası korner gibi dolar.
+- **Aut:** Top atak yapan takımla kale çizgisinden çıkınca (auta giden şut) kaleci topu koyar ve oyunu pas ya da uzun topla başlatır (bugünkü kural; motor artık aut olayını da yazar, 3D'de kaleci topu yere koyar).
+
 **Uygulama kuralları:**
 
 - **Motoru kendimiz yazıyoruz.** Hazır motorlar (footballsim, Open Football, Openfoot Manager) sadece fikir kaynağı.

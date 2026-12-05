@@ -180,9 +180,11 @@ export const MODEL = {
      * Penaltı dışındaki şutların xG'sine oran çarpanı. Güçlü başlangıç kadroları (MY tabanı 60,
      * potansiyeline yaklaşmış oyuncular) maç seviyesi kaydırmasından sonra da daha çok ve daha iyi
      * pozisyon üretiyor: 10 başlangıç ligi setinde çarpansız 2,82 gol, %24 beraberlik. 0,92 ile
-     * 2,6–2,7 gol, ~%25 beraberlik (Denge hedefleri). Penaltı ve seri penaltı etkilenmez.
+     * 2,6–2,7 gol, ~%25 beraberlik (Denge hedefleri). Taçla (0.20.0) ölü top süresi arttı, maçta
+     * daha az aksiyon var: 0,92 → 0,94 (10 000 maçta 2,64 gol, %25,7 beraberlik). Penaltı ve seri
+     * penaltı etkilenmez.
      */
-    openPlayOdds: 0.92,
+    openPlayOdds: 0.94,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -190,6 +192,39 @@ export const MODEL = {
     onTarget: 0.38,
     onTargetSkill: 0.05,
     keeper: 0.07,
+  },
+
+  /**
+   * Taç (GAME_DESIGN › Taç; sayılar kullanıcı kararıyla "gerçekçi": maç başına iki takım toplam
+   * ~40 taç, sim ile ayarlandı). Top yan çizgiden şu oranlarla çıkar ([kanat, orta] koridor):
+   * kaçan pas ve uzun top (taç rakibin), top kapmada seken top ve ceza sahasından uzaklaştırma
+   * (taç topa sahip takımda).
+   */
+  throwIn: {
+    passOut: [0.18, 0.045] as readonly [number, number],
+    longBallOut: [0.27, 0.11] as readonly [number, number],
+    tackleOut: [0.11, 0.027] as readonly [number, number],
+    clearOut: 0.14,
+    /** Kısa taçta topun arkadaşa ulaşma oranı (ev sahibi avantajıyla). */
+    success: 0.88,
+    /**
+     * Uzun taç denemesi: takımın en iyi uzun taç atanının gücü (3 × kuvvet + orta) / 4,
+     * `longPivot`'u geçen her puan için `longPerPoint` (en çok `longMax`). Son bantta (çizgiye
+     * yakın) tam, hücum bandında `longFarFactor` katı.
+     */
+    longPivot: 11,
+    longPerPoint: 0.2,
+    longMax: 0.9,
+    longFarFactor: 0.6,
+    /**
+     * Uzun taçla gelen topun kafaya ulaşma oranı: korner ortası oranının `longOdds` katı; atanın
+     * gücü `longSkillPivot`'un üstünde fark başına (1 + `longSkill`). Hücum bandından atılan top
+     * daha uzun yol alır (×`longFarOdds`).
+     */
+    longOdds: 0.85,
+    longSkill: 0.05,
+    longSkillPivot: 14,
+    longFarOdds: 0.8,
   },
 
   restart: {
@@ -796,6 +831,13 @@ export const MODEL = {
     goal: [30, 50] as readonly [number, number],
     miss: [6, 12] as readonly [number, number],
     corner: [15, 25] as readonly [number, number],
+    /**
+     * Taç: top çıktıktan sonra atılana kadar geçen ölü süre; bunun sonundaki `throwHold` saniye
+     * top atanın elinde (`throwIn` olayından atışa; 3D'de taç hareketi). Topun havada kaldığı süre.
+     */
+    throwIn: [4, 8] as readonly [number, number],
+    throwHold: 1.5,
+    throwFlight: 1.5,
   },
 } as const;
 
