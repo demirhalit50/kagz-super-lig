@@ -1,6 +1,7 @@
 import {
   LiveMessageSchema,
   liveMatchTime,
+  type ConditionSample,
   type LiveState,
   type LiveTime,
   type MatchEvent,
@@ -12,11 +13,19 @@ export interface LiveStore {
   state: LiveState | null;
   events: MatchEvent[];
   frames: PositionFrame[];
+  /** Açılmış dakikaların kondisyon örnekleri (sunucu gönderiyorsa). */
+  condition: ConditionSample[];
   /** Sunucu saati − cihaz saati (ms). Ortak saati sunucuya göre hesaplamak için. */
   offsetMs: number;
 }
 
-export const emptyLiveStore: LiveStore = { state: null, events: [], frames: [], offsetMs: 0 };
+export const emptyLiveStore: LiveStore = {
+  state: null,
+  events: [],
+  frames: [],
+  condition: [],
+  offsetMs: 0,
+};
 
 /**
  * SSE mesajını depoya işler (saf). Geçersiz mesaj yok sayılır. Olaylar `seq`e göre tekilleşir;
@@ -42,6 +51,11 @@ export function applyLiveMessage(store: LiveStore, raw: unknown, deviceNow: numb
       if (msg.from > store.frames.length) return store; // boşluk: sonraki tam gönderimi bekle
       const frames = store.frames.slice(0, msg.from).concat(msg.frames);
       return frames.length > store.frames.length ? { ...store, frames } : store;
+    }
+    case "condition": {
+      const last = store.condition.at(-1)?.minute ?? -1;
+      const fresh = msg.samples.filter((c) => c.minute > last);
+      return fresh.length ? { ...store, condition: [...store.condition, ...fresh] } : store;
     }
   }
 }

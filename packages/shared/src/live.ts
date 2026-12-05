@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { IdSchema, IsoDateTimeSchema } from "./common";
-import { MatchEventSchema, PositionFrameSchema, ScoreSchema, SideSchema } from "./match";
+import {
+  MatchEventSchema,
+  PositionFrameSchema,
+  ScoreSchema,
+  SideSchema,
+  ConditionSampleSchema,
+} from "./match";
 
 /**
  * Ortak canlı izleme (GAME_DESIGN > Maç izleme kuralları).
@@ -129,6 +135,8 @@ export type LiveState = z.infer<typeof LiveStateSchema>;
  * - `state`: bağlanınca ilk mesaj; sonra her değişiklikte (hız, istek, bağlantı, faz).
  * - `events`: yeni açılan olaylar (seq sırasıyla, öncekilerin devamı).
  * - `frames`: yeni açılan konum örnekleri; `from` dizideki ilk örneğin sırası.
+ * - `condition`: yeni açılan dakikaların kondisyon örnekleri (dakika sırasıyla, öncekilerin devamı;
+ *   Halit, 2026-12-06). İsteğe bağlı: sunucu göndermezse canlıda kondisyon görünmez.
  * Maç bitince (`phase: "finished"`) tam rapor ve tekrar normal uçlardan alınır.
  */
 export const LiveMessageSchema = z.discriminatedUnion("type", [
@@ -141,6 +149,7 @@ export const LiveMessageSchema = z.discriminatedUnion("type", [
       frames: z.array(PositionFrameSchema),
     })
     .strict(),
+  z.object({ type: z.literal("condition"), samples: z.array(ConditionSampleSchema) }).strict(),
 ]);
 export type LiveMessage = z.infer<typeof LiveMessageSchema>;
 

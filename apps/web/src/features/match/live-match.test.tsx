@@ -201,3 +201,20 @@ describe("canlı maç ekranı", () => {
     expect(screen.queryByRole("button", { name: "2x iste" })).toBeNull();
   });
 });
+
+describe("canlı kondisyon", () => {
+  it("örnekler dakika sırasıyla birikir, tekrarlar atılır", () => {
+    const sample = (minute: number) => ({
+      minute,
+      home: Array(11).fill(90),
+      away: Array(11).fill(80),
+    });
+    let s = applyLiveMessage(
+      emptyLiveStore,
+      { type: "condition", samples: [sample(0), sample(1)] },
+      0,
+    );
+    s = applyLiveMessage(s, { type: "condition", samples: [sample(1), sample(2)] }, 0);
+    expect(s.condition.map((c) => c.minute)).toEqual([0, 1, 2]);
+  });
+});

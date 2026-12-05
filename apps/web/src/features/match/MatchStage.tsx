@@ -34,7 +34,7 @@ import { lineupNames } from "./report";
 const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
   { id: "stats", label: "İstatistik" },
-  { id: "condition", label: "Kondisyon" },
+  { id: "condition", label: "Kadrolar" },
   { id: "ratings", label: "Puanlar" },
 ] as const;
 type PanelId = (typeof PANEL_TABS)[number]["id"];
@@ -62,6 +62,8 @@ export interface MatchStageProps {
   badge?: ReactNode;
   /** Yapay zeka spiker anlatımı (olay seq → metin). Yoksa yalnızca kısa anlatım. */
   aiCommentary?: AiCommentary | null;
+  /** Oyuncuların gücü (MY; oyuncu id → değer). Kadrolar panelinde adın yanında gösterilir. */
+  abilities?: ReadonlyMap<string, number>;
 }
 
 export interface AiCommentary {
@@ -88,6 +90,7 @@ export function MatchStage({
   controls,
   badge,
   aiCommentary,
+  abilities,
 }: MatchStageProps) {
   const [useAi, setUseAi] = useState(true);
   const ai = useAi ? aiCommentary : null;
@@ -359,6 +362,7 @@ export function MatchStage({
               <ConditionPanel
                 sample={condition}
                 lineups={onPitch}
+                abilities={abilities}
                 homeName={homeName}
                 awayName={awayName}
               />

@@ -6,8 +6,9 @@ import {
 } from "@kagz/shared";
 import { useMutation } from "@tanstack/react-query";
 import { Maximize } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useClub } from "@/hooks/queries";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { enterLandscape } from "./landscape";
@@ -21,6 +22,9 @@ interface Props {
   lineups: MatchLineups | null;
   homeName: string;
   awayName: string;
+  /** Kadrolar panelinde oyuncu gücü için iki kulüp (verilmezse güç görünmez). */
+  homeClubId?: string;
+  awayClubId?: string;
   /** Geniş ekranda kontrol satırında duran işlem düğmeleri (taktik, iddia, mikrofon). */
   actions?: ReactNode;
 }
@@ -29,11 +33,32 @@ interface Props {
  * Canlı maç: ortak saatle oynar (GAME_DESIGN > Maç izleme kuralları). Duraklatma, geri sarma ve
  * "Sonuca atla" yok; hız iki menajerin onayıyla 2x olur, biri istediği an 1x'e döndürür.
  */
-export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName, actions }: Props) {
+export function LiveMatchViewer({
+  fixtureId,
+  lineups,
+  homeName,
+  awayName,
+  homeClubId,
+  awayClubId,
+  actions,
+}: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { store, reconnecting, applyState } = useLiveMatch(fixtureId);
   const time = useLiveClock(store);
   const state = store.state;
+  // Kadrolar panelinde güç: iki kulübün herkese açık kadrosundan.
+  const home = useClub(homeClubId);
+  const away = useClub(awayClubId);
+  const abilities = useMemo(
+    () =>
+      new Map(
+        [...(home.data?.players ?? []), ...(away.data?.players ?? [])].map((p) => [
+          p.id,
+          p.currentAbility,
+        ]),
+      ),
+    [home.data, away.data],
+  );
 
   const overlay = !state
     ? "Canlı yayına bağlanılıyor…"
@@ -49,6 +74,8 @@ export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName, action
         events={store.events}
         lineups={lineups}
         frames={store.frames}
+        condition={store.condition}
+        abilities={abilities}
         interval={0.5}
         t={time?.matchSeconds ?? 0}
         goalHold={time?.goalPause ?? false}
