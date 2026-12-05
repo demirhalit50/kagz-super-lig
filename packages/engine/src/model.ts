@@ -30,9 +30,10 @@ export const MODEL = {
    * Maç seviyesi: etkin özellikler maçtaki iki ilk 11'in ortalama seviyesine göre kaydırılır
    * (`team.ts` › `setMatchLevel`). Böylece her karşılaştırma rakibe görelidir: herkesin güçlendiği
    * bir lig, ortalama bir ligle aynı gol ve beraberlik oranını verir (Denge hedefleri); güçlü takım
-   * zayıfa karşı yine güçlüdür. Referanslar dengeli başlangıç kadrolarının ilk 11 ortalaması
+   * zayıfa karşı yine güçlüdür. Referanslar eski üreticinin dengeli kadrolarının ilk 11 ortalaması
    * (30 takım seti): saha oyuncularının teknik/zihinsel/fiziksel özellikleri ve kalecilerin
-   * kalecilik özellikleri.
+   * kalecilik özellikleri. Kayma göreli olduğu için güçlü başlangıç kadroları da bu seviyeye
+   * taşınır; kadro biçiminin farkı `shot.openPlayOdds` ile dengelenir.
    */
   level: { outfield: 10.5, keeper: 12.9 },
 
@@ -175,6 +176,13 @@ export const MODEL = {
     bicycleXg: 0.025,
     cornerHeaderXg: 0.065,
     freeKickXg: 0.052,
+    /**
+     * Penaltı dışındaki şutların xG'sine oran çarpanı. Güçlü başlangıç kadroları (MY tabanı 60,
+     * potansiyeline yaklaşmış oyuncular) maç seviyesi kaydırmasından sonra da daha çok ve daha iyi
+     * pozisyon üretiyor: 10 başlangıç ligi setinde çarpansız 2,82 gol, %24 beraberlik. 0,92 ile
+     * 2,6–2,7 gol, ~%25 beraberlik (Denge hedefleri). Penaltı ve seri penaltı etkilenmez.
+     */
+    openPlayOdds: 0.92,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },

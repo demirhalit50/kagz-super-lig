@@ -6,14 +6,22 @@
  *   pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]   taktik tipleri tablosu
  *   --no-subs: oyuncu değişikliği kapalı (varsayılan açık; sunucu gerçek maçlarda açar)
  *
- * Dengeli lig (`--league balanced`, varsayılan): maçlar `--sets` kadar farklı dengeli takım setine
- * bölünür; tek bir setin kadro şansı (ör. kalecilerin ortalaması) sonucu belirlemesin.
+ * Dengeli lig (`--league balanced`, varsayılan): maçlar `--sets` kadar farklı başlangıç ligine
+ * (gerçek ligin başlangıç kadroları) bölünür; tek bir setin kadro şansı (ör. kalecilerin ortalaması)
+ * sonucu belirlemesin.
  */
 import { parseArgs } from "node:util";
 import type { TeamInstructions } from "@kagz/shared";
 import { startingElevenStrength } from "../generator";
 import { simulateMatch } from "../simulate";
-import { makeBalancedTeams, relabel, squadOfStrength, toEngineTeam } from "../test-helpers";
+import {
+  makeBalancedTeams,
+  makeStartingTeams,
+  relabel,
+  squadOfStrength,
+  STARTING_SQUAD,
+  toEngineTeam,
+} from "../test-helpers";
 import type { EngineTeam } from "../types";
 
 const { values } = parseArgs({
@@ -46,7 +54,7 @@ if (values.league !== "balanced" && values.league !== "mixed") {
 }
 
 /** Örnek karışık lig: bot güç seviyeleri (GAME_DESIGN › Bot takımlar, ilk 11 ortalama MY). */
-const MIXED_LEAGUE = [45, 52, 52, 58, 58, 58, 58, 58, 64, 64, 70, 70];
+const MIXED_LEAGUE = [55, 62, 62, 68, 68, 68, 68, 68, 74, 74, 80, 80];
 
 /**
  * Taktik tipleri tablosu (`--archetypes`): aynı kadro, yalnızca talimatlar farklı. Her tip diğer
@@ -143,7 +151,10 @@ const leagues: { teams: EngineTeam[]; strengths: number[] }[] =
     ? [
         (() => {
           const squads = MIXED_LEAGUE.map((target, i) =>
-            squadOfStrength(`${values.seed}:mixed:${i}`, target),
+            // MY tabanı sunucudaki botlar gibi: min(60, güç − 2).
+            squadOfStrength(`${values.seed}:mixed:${i}`, target, STARTING_SQUAD.config, {
+              minAbility: Math.min(STARTING_SQUAD.minAbility, target - 2),
+            }),
           );
           return {
             teams: squads.map((squad, i) => toEngineTeam(squad, `m${i + 1}`)),
@@ -152,7 +163,7 @@ const leagues: { teams: EngineTeam[]; strengths: number[] }[] =
         })(),
       ]
     : Array.from({ length: setCount }, (_, k) => ({
-        teams: makeBalancedTeams(setCount === 1 ? values.seed! : `${values.seed}:${k}`, teamCount),
+        teams: makeStartingTeams(setCount === 1 ? values.seed! : `${values.seed}:${k}`, teamCount),
         strengths: new Array<number>(teamCount).fill(0),
       }));
 const started = process.hrtime.bigint();
@@ -286,7 +297,7 @@ if (values.json) {
   const league =
     values.league === "mixed"
       ? `karışık lig: ${MIXED_LEAGUE.join(", ")} MY`
-      : `${leagues.length} dengeli takım seti × ${teamCount} takım`;
+      : `${leagues.length} başlangıç ligi × ${teamCount} takım`;
   const subs = values.subs ? "oyuncu değişikliği açık" : "oyuncu değişikliği kapalı";
   console.log(`\n${matchCount} maç simüle edildi (${league}, ${subs}, seed "${values.seed}")\n`);
   console.log(`Ortalama gol       : ${f(report.avgGoals)}   (hedef 2,5–2,8)`);

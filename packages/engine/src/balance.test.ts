@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { simulateMatch } from "./simulate";
-import { makeBalancedTeams, squadOfStrength, toEngineTeam } from "./test-helpers";
+import {
+  makeBalancedTeams,
+  makeStartingTeams,
+  STARTING_SQUAD,
+  squadOfStrength,
+  toEngineTeam,
+} from "./test-helpers";
 import type { EngineTeam, MatchResult } from "./types";
 
 /**
@@ -12,9 +18,10 @@ import type { EngineTeam, MatchResult } from "./types";
 const ON = { recordFrames: false, substitutions: true } as const;
 
 describe("denge", () => {
-  it("dengeli liglerde maç başına 2,45–2,85 gol ve %21–29 beraberlik", () => {
-    // İki farklı dengeli takım seti: tek setin kadro şansı (ör. kaleciler) sonucu belirlemesin.
-    const sets = [makeBalancedTeams("balance", 12), makeBalancedTeams("balance-2", 12)];
+  it("başlangıç liglerinde maç başına 2,45–2,85 gol ve %21–29 beraberlik", () => {
+    // Gerçek ligin başlangıç kadroları (Başlangıç A takımı). İki farklı set: tek setin kadro şansı
+    // (ör. kaleciler) sonucu belirlemesin.
+    const sets = [makeStartingTeams("balance", 12), makeStartingTeams("balance-2", 12)];
     const n = 1600;
     let goals = 0;
     let draws = 0;
@@ -110,9 +117,15 @@ describe("lig seviyesi", () => {
 });
 
 describe("farklı güçte lig", () => {
-  // Bot güç seviyeleri gibi (GAME_DESIGN › Bot takımlar): ilk 11 ortalama MY.
-  const strengths = [48, 54, 58, 62, 66, 70];
-  const teams = strengths.map((s, i) => toEngineTeam(squadOfStrength(`mixed:${i}`, s), `k${i}`));
+  // Bot güç seviyeleri gibi (GAME_DESIGN › Bot takımlar): ilk 11 ortalama MY; MY tabanı sunucudaki
+  // gibi `min(60, güç − 2)`, PO ortalaması ve sapması sunucu varsayılanı.
+  const strengths = [56, 62, 66, 70, 74, 80];
+  const teams = strengths.map((s, i) =>
+    toEngineTeam(
+      squadOfStrength(`mixed:${i}`, s, STARTING_SQUAD.config, { minAbility: Math.min(60, s - 2) }),
+      `k${i}`,
+    ),
+  );
 
   it("güçlü takım çok kazanır ama büyük farkta da kaybedebilir; gol hedefe yakın", () => {
     const points = strengths.map(() => 0);
