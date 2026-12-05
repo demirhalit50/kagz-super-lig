@@ -640,6 +640,13 @@ export const seasons = pgTable("seasons", {
    * (domain/fixture-draw.ts). Kura sırası puan tablosunda son eşitlik ölçütüdür.
    */
   drawSeed: text("draw_seed").notNull(),
+  /**
+   * 1. sezonun kura tuzu (Halit kararı, 2026-12-06): her **Ligi sıfırla** sonrası kura farklı çıksın
+   * diye 1. sezonda önceki sezon özeti yerine `genesis:<tuz>` kullanılır. Sezon başlarken rastgele
+   * üretilir, işlem kaydında yayımlanır; fikstür yeniden çekilirse (yeniden başlatma) aynı tuz
+   * kullanılır. Sonraki sezonlarda ve eski 1. sezonlarda null (`genesis`).
+   */
+  drawSalt: text("draw_salt"),
   /** Sezon sonu işinin (yaşlanma, emeklilik) çalıştığı an; null: sezon henüz kapanmadı. */
   endedAt: timestamp("ended_at", { withTimezone: true }),
   /**

@@ -43,7 +43,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 
 **Fikstür kurası (Hamıbıra kararı, 2026-12-01):** Çift devrede herkes herkesle bir evinde bir deplasmanda oynar; kura yalnızca sırayı belirler. Kura doğrulanabilir ve yeniden çekilemez: tohumu yalnızca herkesin bildiği verilerden türetilir.
 
-- Kura tohumu = sha256(`kagz-fixture-draw:v1|<sezon>|<kulüp id'leri, sıralı>|<önceki sezon özeti>`). Önceki sezon özeti, o sezonun bütün maç tohumlarının (sıralı) sha256'sıdır; maç tohumları maçlar oynandıkça açıklandığı için yeni sezonun kurası son maç oynanmadan bilinemez. İlk sezonda özet yerine `genesis` yazılır.
+- Kura tohumu = sha256(`kagz-fixture-draw:v1|<sezon>|<kulüp id'leri, sıralı>|<önceki sezon özeti>`). Önceki sezon özeti, o sezonun bütün maç tohumlarının (sıralı) sha256'sıdır; maç tohumları maçlar oynandıkça açıklandığı için yeni sezonun kurası son maç oynanmadan bilinemez. İlk sezonda özet yerine `genesis:<tuz>` yazılır (Halit kararı, 2026-12-06): tuz 1. sezon başlarken rastgele üretilir ve işlem kaydında yayımlanır; böylece her **Ligi sıfırla** sonrası eşleşmeler farklı çıkar, kura yine doğrulanabilir. Sezonun fikstürü yeniden çekilirse (takım silme, yeniden başlatma) aynı tuz kullanılır.
 - Başlangıç tarihi tohuma girmez (tarihi admin seçer; tarih deneyerek kura seçilemesin).
 - Kura sırası: kulüpler sha256(`<tohum>:<kulüp id>`) değerine göre dizilir; fikstür bu sırayla kurulur. Tohum işlem kaydında yayımlanır, isteyen aynı fikstürü yeniden hesaplar.
 - Haftalar sırayla maç günlerine düşer (`league.matchdayCron`, `league.timezone`).

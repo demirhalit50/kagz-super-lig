@@ -29,7 +29,7 @@ export async function redrawSeason(
   startsOn?: string,
 ): Promise<number> {
   const [row] = await tx
-    .select({ startsOn: seasons.startsOn })
+    .select({ startsOn: seasons.startsOn, drawSalt: seasons.drawSalt })
     .from(seasons)
     .where(eq(seasons.season, season));
   const [first] = await tx
@@ -52,6 +52,8 @@ export async function redrawSeason(
     clubIds,
     divisions ? (id) => divisions.get(id) ?? "first" : null,
     day,
+    // 1. sezonun tuzu korunur: aynı kulüplerle aynı eşleşme sırası.
+    row?.drawSalt ?? null,
   );
   await tx
     .insert(seasons)

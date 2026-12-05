@@ -29,7 +29,7 @@ import {
 } from "../db/schema";
 import { leagueSize, pickBotIdentities, type BotClubIdentity } from "../domain/bot-clubs";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
-import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
+import { drawOrder, drawSeed, genesisDigest, seasonDigest } from "../domain/fixture-draw";
 import { matchdayDates } from "../domain/matchdays";
 import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
@@ -237,10 +237,12 @@ export async function planDraw(
   clubIds: readonly string[],
   divisionOf: ((clubId: string) => Division | null) | null,
   startsOn: string,
+  /** 1. sezonun kura tuzu (`seasons.drawSalt`); sonraki sezonlarda kullanılmaz. */
+  salt: string | null = null,
 ): Promise<DrawPlan> {
   const previousDigest =
     season <= 1
-      ? GENESIS_DIGEST
+      ? genesisDigest(salt)
       : seasonDigest(
           (
             await tx
@@ -452,18 +454,21 @@ export async function startSeason(
       (c) => c.id,
     );
     const divisionOf = (id: string) => opts.divisions?.[id] ?? null;
+    // 1. sezonda rastgele kura tuzu: sıfırlamadan sonra aynı kulüplerle de kura farklı çıkar.
+    const drawSalt = season <= 1 ? randomBytes(16).toString("hex") : null;
     const { seed, previousDigest, pairings, rounds, dates } = await planDraw(
       tx,
       season,
       clubIds,
       opts.divisions ? divisionOf : null,
       opts.startsOn,
+      drawSalt,
     );
 
     // Sarı kart birikimi sezonla birlikte sıfırlanır (sakatlık ve ceza süreleri devreder).
     await tx.update(players).set({ yellowCards: 0 }).where(gt(players.yellowCards, 0));
 
-    await tx.insert(seasons).values({ season, startsOn: opts.startsOn, drawSeed: seed });
+    await tx.insert(seasons).values({ season, startsOn: opts.startsOn, drawSeed: seed, drawSalt });
     if (opts.divisions) {
       await tx
         .insert(seasonDivisions)

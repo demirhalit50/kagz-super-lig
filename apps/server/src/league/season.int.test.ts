@@ -13,7 +13,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import { auditLog, clubs, facilities, fixtures, players, seasons, settings } from "../db/schema";
-import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "../domain/fixture-draw";
+import {
+  GENESIS_DIGEST,
+  drawOrder,
+  drawSeed,
+  genesisDigest,
+  seasonDigest,
+} from "../domain/fixture-draw";
 import { matchdayDates } from "../domain/matchdays";
 import { HttpError } from "../http/errors";
 import { runMatchday } from "../jobs/matchday";
@@ -132,8 +138,11 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
   it("kura herkesçe yeniden hesaplanabilir; maç tohumları gizli, hash'leri kayıtlı", async () => {
     const rows = await seasonFixtures(1);
     const clubIds = (await db.select({ id: clubs.id }).from(clubs)).map((c) => c.id);
-    const seed = drawSeed(1, clubIds, GENESIS_DIGEST);
     const [season] = await db.select().from(seasons).where(eq(seasons.season, 1));
+    // 1. sezonun kura tuzu rastgele (her sıfırlamada farklı kura) ve işlem kaydında yayımlanır.
+    expect(season!.drawSalt).toMatch(/^[0-9a-f]{32}$/);
+    const previous = genesisDigest(season!.drawSalt);
+    const seed = drawSeed(1, clubIds, previous);
     expect(season).toMatchObject({ season: 1, startsOn: STARTS_ON, drawSeed: seed });
 
     const expected = generateDoubleRoundRobin(drawOrder(clubIds, seed));
@@ -156,7 +165,7 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
       startsOn: STARTS_ON,
       firstMatchAt: "2026-12-08T18:00:00.000Z",
       drawSeed: seed,
-      previousSeasonDigest: GENESIS_DIGEST,
+      previousSeasonDigest: `${GENESIS_DIGEST}:${season!.drawSalt}`,
     });
     // Maç tohumları işlem kaydına ve fikstür listesine sızmaz.
     const publicText = JSON.stringify(entry) + (await get("/api/fixtures")).body;

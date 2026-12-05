@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { GENESIS_DIGEST, drawOrder, drawSeed, seasonDigest } from "./fixture-draw";
+import { GENESIS_DIGEST, drawOrder, drawSeed, genesisDigest, seasonDigest } from "./fixture-draw";
 
 const clubs = ["c3", "c1", "c4", "c2", "c6", "c5"];
 
@@ -46,5 +46,19 @@ describe("doğrulanabilir fikstür kurası", () => {
       Array.from({ length: 20 }, (_, i) => drawOrder(clubs, drawSeed(i + 1, clubs, "x")).join(",")),
     );
     expect(orders.size).toBeGreaterThan(10);
+  });
+});
+
+describe("1. sezonun kura tuzu", () => {
+  it("tuz varsa genesis:<tuz>; farklı tuz farklı kura sırası verir", () => {
+    const clubs = ["c1", "c2", "c3", "c4", "c5", "c6"];
+    expect(genesisDigest(null)).toBe(GENESIS_DIGEST);
+    expect(genesisDigest("ab12")).toBe(`${GENESIS_DIGEST}:ab12`);
+    const orders = new Set(
+      Array.from({ length: 10 }, (_, i) =>
+        drawOrder(clubs, drawSeed(1, clubs, genesisDigest(`tuz${i}`))).join(","),
+      ),
+    );
+    expect(orders.size).toBeGreaterThan(1);
   });
 });
