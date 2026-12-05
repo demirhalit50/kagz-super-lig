@@ -12,7 +12,8 @@ import { fixtures, matchEvents, matches, players } from "../db/schema";
 /**
  * Gol ve asist krallığı (GAME_DESIGN › Gol ve asist krallığı): sezonun oynanmış, hükmen olmayan lig
  * maçları (iki ligde istenen ligin maçları). Sayım shared `countGoalsAndAssists` ile (kendi kalesine
- * gol kimsenin golü değil); oynanan maç = oyuncunun puan aldığı maç (`matches.ratings`). Oyuncunun
+ * gol kimsenin golü değil); oynanan maç = puan aldığı (`matches.ratings`) ya da gol / asist yaptığı
+ * maç. Oyuncunun
  * kulübü şu anki kulübüdür.
  */
 export async function seasonLeaders(
@@ -36,12 +37,14 @@ export async function seasonLeaders(
   const empty = { season, division, scorers: [], assists: [] };
   if (played.length === 0) return empty;
 
-  const appearances = new Map<string, number>();
-  for (const f of played) {
-    for (const r of [...(f.ratings?.home ?? []), ...(f.ratings?.away ?? [])]) {
-      appearances.set(r.playerId, (appearances.get(r.playerId) ?? 0) + 1);
-    }
-  }
+  // Oynadığı maçlar: puan aldığı ya da gol / asist yaptığı maçlar (sonradan giren yedek puan
+  // listesinde olmayabilir).
+  const appeared = new Map<string, Set<string>>(
+    played.map((f) => [
+      f.id,
+      new Set([...(f.ratings?.home ?? []), ...(f.ratings?.away ?? [])].map((r) => r.playerId)),
+    ]),
+  );
 
   const events = await db
     .select({
@@ -72,10 +75,16 @@ export async function seasonLeaders(
   const add = (into: Map<string, number>, from: Map<string, number>) => {
     for (const [id, n] of from) into.set(id, (into.get(id) ?? 0) + n);
   };
-  for (const list of byFixture.values()) {
+  for (const [fixtureId, list] of byFixture) {
     const counted = countGoalsAndAssists(list);
     add(goals, counted.goals);
     add(assists, counted.assists);
+    const seen = appeared.get(fixtureId);
+    for (const id of [...counted.goals.keys(), ...counted.assists.keys()]) seen?.add(id);
+  }
+  const appearances = new Map<string, number>();
+  for (const seen of appeared.values()) {
+    for (const id of seen) appearances.set(id, (appearances.get(id) ?? 0) + 1);
   }
 
   const ids = [...new Set([...goals.keys(), ...assists.keys()])];
