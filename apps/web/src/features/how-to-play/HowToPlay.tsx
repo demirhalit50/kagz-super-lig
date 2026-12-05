@@ -78,6 +78,7 @@ const DEVELOPMENT: TourStep = {
   points: [
     "Oyuncular her sabah antrenman yapıp biraz gelişir; gençler daha hızlı gelişir. Antrenman raporu antrenman sayfasında.",
     "Düzenli oynayan ve iyi maç puanı alan oyuncu daha hızlı gelişir; antrenman odağı ve antrenör de etkiler.",
+    "Özellik antrenmanı: 6 antrenman puanını en çok 3 oyuncuya dağıt; seçtiğin özellik puana göre birkaç haftada artar.",
     "Oyuncu potansiyelini hiçbir zaman geçemez. Potansiyel sana bir aralık olarak görünür.",
   ],
 };

@@ -30,6 +30,7 @@ import { developmentMultipliers } from "../domain/coach-effects";
 import { daysBetween, localDay, localHour } from "../domain/local-time";
 import { secretSeed } from "../domain/secret-seed";
 import { getSetting } from "../settings/service";
+import { runAttributeTraining } from "./attribute-training";
 import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
 import { leagueOnly } from "./competition";
@@ -404,6 +405,8 @@ export async function runDailyDevelopment(
     if (remaining <= EPSILON) return null;
     const daysLeft = Math.max(1, daysBetween(day, progress.lastDay) + 1);
     const scale = remaining / daysLeft;
+    // Özellik antrenmanı önce: biten antrenmanın artışı günün kaydına (ve rapora) girsin.
+    await runAttributeTraining(tx, day, now);
     const count = await developStep(
       tx,
       {

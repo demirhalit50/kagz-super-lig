@@ -487,6 +487,49 @@ export const developmentDays = pgTable(
 );
 
 /**
+ * Sürmekte olan özellik antrenmanları (GAME_DESIGN › Özellik antrenmanı): oyuncu başına en çok bir.
+ * `progress` (0–1) her antrenman gününde puanla orantılı artar; 1'e varınca özellik 1 artar ve satır
+ * silinir (puanlar geri gelir). Oyuncu kulüpten ayrılınca satır anlamını yitirir, ilk fırsatta silinir.
+ */
+export const attributeTraining = pgTable(
+  "attribute_training",
+  {
+    playerId: uuid("player_id")
+      .primaryKey()
+      .references(() => players.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    attribute: text("attribute").$type<AttributeKey>().notNull(),
+    points: integer("points").notNull(),
+    progress: doublePrecision("progress").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("attribute_training_club_idx").on(t.clubId)],
+);
+
+/** Biten özellik antrenmanları: özellik arttı (`improved`) ya da sınıra dayandı (`capped`). */
+export const attributeTrainingResults = pgTable(
+  "attribute_training_results",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    attribute: text("attribute").$type<AttributeKey>().notNull(),
+    outcome: text("outcome").$type<"improved" | "capped">().notNull(),
+    /** Bittiği antrenman günü (lig saat diliminde). */
+    day: date("day", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("attribute_training_results_club_idx").on(t.clubId, t.id)],
+);
+
+/**
  * Haftalık gelişimin hangi hafta için çalıştığı (aynı hafta iki kez işlenmesin). Günlük gelişime
  * geçmeden önceki sezonlarda ve geçiş sezonunun ilk haftalarında yazıldı; her satır bir haftalık
  * gelişim sayılır.

@@ -135,6 +135,23 @@ export const SETTINGS = {
     default: 6,
     description: "Günlük gelişimin (antrenman) işlendiği saat, lig saat diliminde",
   },
+  // --- Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı; kullanıcı isteği 2026-12-05). ---
+  "attributeTraining.points": {
+    schema: z.number().int().min(1).max(30),
+    default: 6,
+    description: "Kulübün özellik antrenmanı puanı (oyunculara dağıtılır)",
+  },
+  "attributeTraining.maxPlayers": {
+    schema: z.number().int().min(1).max(10),
+    default: 3,
+    description: "Aynı anda özellik antrenmanı yapabilen en çok oyuncu",
+  },
+  "attributeTraining.daysAtFullPoints": {
+    schema: z.number().int().min(1).max(365),
+    default: 28,
+    description:
+      "Bütün puanlar tek oyuncudayken özelliğin 1 artması için gereken antrenman günü (puan yarıya inerse süre iki katı)",
+  },
   "development.ratingEffect": {
     schema: z
       .object({

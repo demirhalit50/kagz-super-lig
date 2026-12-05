@@ -1,0 +1,84 @@
+import { z } from "zod";
+import { AttributeKeySchema } from "./attributes";
+import { IdSchema, IsoDateTimeSchema } from "./common";
+import { PositionSchema } from "./player";
+
+/**
+ * Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): kulübün antrenman puanları (varsayılan 6)
+ * en çok 3 oyuncuya dağıtılır; her oyuncu tek bir özellik çalışır. Bütün puanlarla özellik 28
+ * antrenman gününde 1 artar (ekranda +5); süre puanla ters orantılıdır. Biten antrenmanın puanları
+ * geri gelir. İlerleme ve süre gizli değildir: oyuncunun gelişim katsayısına bağlı değildir.
+ */
+export const AttributeTrainingProgramSchema = z
+  .object({
+    playerId: IdSchema,
+    firstName: z.string().min(1),
+    lastName: z.string().min(1),
+    position: PositionSchema,
+    /** A takım ya da PAF. */
+    squad: z.enum(["first", "paf"]),
+    attribute: AttributeKeySchema,
+    /** Özelliğin şu anki değeri (1–20). */
+    value: z.number().int().min(1).max(20),
+    points: z.number().int().min(1),
+    /** Artışa ne kadar yaklaşıldı (0–1). */
+    progress: z.number().min(0).max(1),
+    /** Bu puanla artışa kalan antrenman günü. */
+    daysLeft: z.number().int().min(0),
+    startedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AttributeTrainingProgram = z.infer<typeof AttributeTrainingProgramSchema>;
+
+/** Biten antrenman: özellik arttı ya da oyuncu potansiyel sınırına (ya da 20'ye) dayandı. */
+export const AttributeTrainingResultSchema = z
+  .object({
+    playerId: IdSchema,
+    firstName: z.string().min(1),
+    lastName: z.string().min(1),
+    attribute: AttributeKeySchema,
+    outcome: z.enum(["improved", "capped"]),
+    /** Bittiği antrenman günü (lig saat diliminde, YYYY-MM-DD). */
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type AttributeTrainingResult = z.infer<typeof AttributeTrainingResultSchema>;
+
+/** Kulübün özellik antrenmanı (yalnızca sahibine). */
+export const AttributeTrainingSchema = z
+  .object({
+    clubId: IdSchema,
+    /** Kulübün toplam antrenman puanı. */
+    points: z.number().int().min(1),
+    /** Aynı anda en çok kaç oyuncu. */
+    maxPlayers: z.number().int().min(1),
+    /** Bütün puanlarla bir artış kaç antrenman günü sürer. */
+    daysAtFullPoints: z.number().int().min(1),
+    programs: z.array(AttributeTrainingProgramSchema),
+    /** Son biten antrenmanlar (en yeni önce, en çok 10). */
+    recent: z.array(AttributeTrainingResultSchema),
+  })
+  .strict();
+export type AttributeTraining = z.infer<typeof AttributeTrainingSchema>;
+
+/** Bir oyuncunun antrenmanını başlat ya da değiştir. Aynı özellikte puan değişirse ilerleme korunur. */
+export const SaveAttributeTrainingBodySchema = z
+  .object({
+    attribute: AttributeKeySchema,
+    points: z.number().int().min(1).max(100),
+  })
+  .strict();
+export type SaveAttributeTrainingBody = z.infer<typeof SaveAttributeTrainingBodySchema>;
+
+/** 409 kodları: puan yetmiyor, oyuncu sınırı dolu, özellik 20'de, saha oyuncusu kalecilik çalışamaz. */
+export const ATTRIBUTE_TRAINING_ERROR_CODES = [
+  "not_enough_points",
+  "too_many_players",
+  "attribute_maxed",
+  "goalkeeping_attribute",
+] as const;
+export type AttributeTrainingErrorCode = (typeof ATTRIBUTE_TRAINING_ERROR_CODES)[number];
+
+/** Bu puanla bir artışın kaç antrenman günü sürdüğü (ör. 6 puandan 3'ü: 56 gün). */
+export const attributeTrainingDays = (points: number, totalPoints: number, daysAtFull: number) =>
+  Math.ceil((daysAtFull * totalPoints) / Math.max(1, points));

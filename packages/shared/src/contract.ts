@@ -151,6 +151,7 @@ import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
 import { OpponentAnalysisSchema, SavedTacticSchema, TacticSchema } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema, TrainingReportSchema } from "./training";
+import { AttributeTrainingSchema, SaveAttributeTrainingBodySchema } from "./attribute-training";
 import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
 import { MatchVerificationSchema } from "./verification";
 import {
@@ -524,6 +525,37 @@ export const contractPart1 = {
     path: "/clubs/:clubId/training/report",
     params: z.object({ clubId: IdSchema }).strict(),
     response: TrainingReportSchema,
+    access: "user",
+  }),
+  /**
+   * Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): kulübün puanları, sürmekte olan
+   * antrenmanlar ve son bitenler. Yalnızca kulübün sahibi; aksi 403.
+   */
+  getAttributeTraining: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/attribute-training",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: AttributeTrainingSchema,
+    access: "user",
+  }),
+  /**
+   * Oyuncunun özellik antrenmanını başlat ya da değiştir (aynı özellikte puan değişirse ilerleme
+   * korunur). 403 sahibi değil; 404 oyuncu kulüpte değil; 409 `ATTRIBUTE_TRAINING_ERROR_CODES`.
+   */
+  saveAttributeTraining: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/attribute-training/:playerId",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    body: SaveAttributeTrainingBodySchema,
+    response: AttributeTrainingSchema,
+    access: "user",
+  }),
+  /** Özellik antrenmanını bitir: puanlar geri gelir, ilerleme silinir. 403; yoksa 404. */
+  cancelAttributeTraining: endpoint({
+    method: "DELETE",
+    path: "/clubs/:clubId/attribute-training/:playerId",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: AttributeTrainingSchema,
     access: "user",
   }),
   /** Günün formu ve maça giriş kondisyonu (A takım). Yalnızca kulübün sahibi; aksi 403. */

@@ -4,6 +4,7 @@ import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
 import type {
+  AttributeKey,
   AdminClubChanges,
   AdminCreateBotClubBody,
   AwardKind,
@@ -523,6 +524,37 @@ export const useTrainingReport = (clubId: string | undefined) =>
     enabled: !!clubId,
     staleTime: 5 * 60_000,
   });
+
+/** Özellik antrenmanı (yalnızca kulübün sahibine). */
+export const useAttributeTraining = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["attribute-training", clubId],
+    queryFn: () => api.getAttributeTraining({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Özellik antrenmanını başlatır ya da puanını / özelliğini değiştirir. */
+export function useSaveAttributeTraining(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { playerId: string; attribute: AttributeKey; points: number }) =>
+      api.saveAttributeTraining({
+        params: { clubId: clubId!, playerId: v.playerId },
+        body: { attribute: v.attribute, points: v.points },
+      }),
+    onSuccess: (state) => qc.setQueryData(["attribute-training", clubId], state),
+  });
+}
+
+/** Özellik antrenmanını bitirir (puanlar geri gelir). */
+export function useCancelAttributeTraining(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (playerId: string) =>
+      api.cancelAttributeTraining({ params: { clubId: clubId!, playerId } }),
+    onSuccess: (state) => qc.setQueryData(["attribute-training", clubId], state),
+  });
+}
 
 /** Antrenman odağını kaydeder ve önbelleği hemen günceller. */
 export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad = "first") {
