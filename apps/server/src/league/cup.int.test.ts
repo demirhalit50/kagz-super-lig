@@ -141,9 +141,51 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
     expect((match.json() as { fixture: { competition: string } }).fixture.competition).toBe("cup");
   });
 
+  it("admin kupa maçlarını listeler ve saatini öne alır (maç günü işi oynatır)", async () => {
+    const list = await app.inject({
+      method: "GET",
+      url: "/api/fixtures?competition=cup",
+      headers: { cookie: adminCookie },
+    });
+    const cupFixtures = FixtureSchema.array().parse(list.json());
+    const ties = (await cup()).rounds[0]!.ties;
+    expect(cupFixtures.map((f) => f.id).sort()).toEqual(ties.map((t) => t.fixtureId).sort());
+    expect(cupFixtures.every((f) => f.competition === "cup" && f.round === 1)).toBe(true);
+    const playoffs = await app.inject({
+      method: "GET",
+      url: "/api/fixtures?competition=playoff",
+      headers: { cookie: adminCookie },
+    });
+    expect(playoffs.json()).toEqual([]);
+
+    const tie = ties[0]!;
+    const soon = new Date(Date.now() + 60_000);
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/admin/fixtures/${tie.fixtureId}/postpone`,
+      headers: { cookie: adminCookie },
+      payload: { scheduledAt: soon.toISOString(), reason: "Kupa maçını öne alıyoruz" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(FixtureSchema.parse(res.json())).toMatchObject({
+      competition: "cup",
+      scheduledAt: soon.toISOString(),
+      status: "scheduled",
+    });
+    // Saati gelince maç günü işi kupa maçını (uzatma ve penaltıyla) oynatır; turun öbür maçları
+    // kendi saatinde kalır.
+    const summary = await runMatchday(db, { now: new Date(soon.getTime() + 1_000) });
+    expect(summary.played.map((p) => p.fixtureId)).toEqual([tie.fixtureId]);
+    const after = (await cup()).rounds[0]!.ties;
+    expect(after.find((t) => t.fixtureId === tie.fixtureId)).toMatchObject({ status: "played" });
+    expect(after.find((t) => t.fixtureId === tie.fixtureId)!.winnerClubId).not.toBeNull();
+    expect(after.filter((t) => t.status === "played")).toHaveLength(1);
+  });
+
   it("1. tur oynanır: uzatma / penaltı, ödül, şanslı kaybeden, yarı final kurası", async () => {
     const summary = await playCupRound(1);
-    expect(summary.played).toHaveLength(3);
+    // Biri admin öne aldığı için önceki testte oynandı.
+    expect(summary.played).toHaveLength(2);
     expect(summary.developed).toEqual([]);
 
     const c = await cup();

@@ -9,6 +9,7 @@ import { sha256Hex } from "./sha256";
 import { Rng } from "@kagz/engine";
 import {
   CUP_ROUNDS,
+  FORFEIT_SCORE,
   cupBracket,
   cupSchedule,
   computeStandings,
@@ -29,6 +30,17 @@ export const setCupProgress = (n: number) => {
 };
 export const resetCup = () => {
   progress = 1;
+  overrides.clear();
+};
+
+/**
+ * Adminin kupa maçlarında yaptığı değişiklikler (saat, hükmen iptal). Kupa her istekte yeniden
+ * kurulduğu için maç kimliğiyle saklanır.
+ */
+type CupOverride = { scheduledAt?: string; forfeitWinner?: "home" | "away" };
+const overrides = new Map<string, CupOverride>();
+export const overrideCupFixture = (fixtureId: string, change: CupOverride) => {
+  overrides.set(fixtureId, { ...overrides.get(fixtureId), ...change });
 };
 
 /** Ligin o haftasından sonraki Perşembe 21:00 (İstanbul, UTC 18:00). */
@@ -46,6 +58,16 @@ function leaguePositions(): Map<string, number> {
 }
 
 type Played = Pick<CupTie, "score" | "decidedBy" | "penalties" | "winnerClubId">;
+
+/** Hükmen: seçilen takım 3-0 kazanmış sayılır, maç oynanmaz. */
+function forfeited(f: Fixture, winner: "home" | "away"): Played {
+  return {
+    score: winner === "home" ? { home: FORFEIT_SCORE, away: 0 } : { home: 0, away: FORFEIT_SCORE },
+    decidedBy: "regular",
+    penalties: null,
+    winnerClubId: winner === "home" ? f.homeClubId : f.awayClubId,
+  };
+}
 
 /** 90 dakika motorla; berabereyse SAHTE uzatma ve penaltılar. */
 function play(f: Fixture): Played {
@@ -147,23 +169,29 @@ function build(
         const [home, away] = neutral || (pos.get(a) ?? 0) >= (pos.get(b) ?? 0) ? [a, b] : [b, a];
         const gap = Math.abs((pos.get(home) ?? 0) - (pos.get(away) ?? 0));
         const lower = (pos.get(home) ?? 0) > (pos.get(away) ?? 0) ? home : away;
+        const id = `cup-${ri + 1}-${i / 2 + 1}`;
+        const override = overrides.get(id);
+        const forfeit = ri >= progress ? override?.forfeitWinner : undefined;
         const fixture: Fixture = {
-          id: `cup-${ri + 1}-${i / 2 + 1}`,
+          id,
           season: 1,
           round: ri + 1,
           homeClubId: home,
           awayClubId: away,
-          scheduledAt,
-          status: ri < progress ? "played" : "scheduled",
+          scheduledAt: override?.scheduledAt ?? scheduledAt,
+          status: ri < progress || forfeit ? "played" : "scheduled",
           seedHash: sha256Hex(`mock-seed-cup-${ri + 1}-${i / 2 + 1}`),
           score: null,
           competition: "cup",
+          ...(forfeit ? { forfeit: true } : {}),
         };
         allFixtures.push(fixture);
         const result: Played =
           ri < progress
             ? play(fixture)
-            : { score: null, decidedBy: null, penalties: null, winnerClubId: null };
+            : forfeit
+              ? forfeited(fixture, forfeit)
+              : { score: null, decidedBy: null, penalties: null, winnerClubId: null };
         ties.push({
           id: fixture.id,
           round,
@@ -171,7 +199,7 @@ function build(
           homeClubId: home,
           awayClubId: away,
           neutral,
-          scheduledAt,
+          scheduledAt: fixture.scheduledAt,
           status: fixture.status,
           ...result,
           underdogClubId: gap >= rules.underdogGap ? lower : null,
@@ -200,6 +228,13 @@ function build(
 /** Kupa maçlarının fikstür kayıtları (maç ekranı için). */
 export function cupFixtures(rules: CupRules): Fixture[] {
   return build(rules).fixtures;
+}
+
+/** Admin maç listesi için (`listFixtures?competition=cup`): skoru eşleşmeden. */
+export function cupFixtureList(rules: CupRules): Fixture[] {
+  const { cup: c, fixtures: list } = build(rules);
+  const ties = new Map(c.rounds.flatMap((r) => r.ties).map((t) => [t.fixtureId, t]));
+  return list.map((f) => ({ ...f, score: ties.get(f.id)?.score ?? null }));
 }
 
 /** `clubIds` testlerde farklı takım sayılarını denemek için (oynanan tur yoksa motor gerekmez). */

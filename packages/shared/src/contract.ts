@@ -106,7 +106,7 @@ import {
 import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
-import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
+import { CompetitionSchema, FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
 import {
   AdminRemoveFeedBodySchema,
@@ -1031,6 +1031,11 @@ export const contractPart2 = {
         clubId: IdSchema.optional(),
         /** İki lig varken yalnızca o ligin maçları. */
         division: DivisionSchema.optional(),
+        /**
+         * Hangi yarışmanın maçları; verilmezse yalnızca lig. Kupada `round` kupa turunun sırasıdır
+         * (admin maç yönetimi kupa ve play-off maçlarını bununla listeler).
+         */
+        competition: CompetitionSchema.optional(),
       })
       .strict(),
     response: z.array(FixtureSchema),
@@ -1042,7 +1047,8 @@ export const contractPart2 = {
    */
   /**
    * Lig kupası: turlar, eşleşmeler, sonuçlar ve kural sayıları. `season` verilmezse güncel sezon.
-   * Kupa maçları `listFixtures` yanıtında yoktur; maç ekranı `getMatch` ile açılır.
+   * Kupa maçları `listFixtures` yanıtında varsayılan olarak yoktur (`competition: "cup"` ile gelir);
+   * maç ekranı `getMatch` ile açılır.
    */
   getCup: endpoint({
     method: "GET",

@@ -134,6 +134,104 @@ describe("maç iptali (mock)", () => {
   });
 });
 
+describe("kupa maçları (mock)", () => {
+  const cupList = () => api.listFixtures({ query: { competition: "cup" } });
+  const tieOf = async (fixtureId: string) =>
+    (await api.getCup({ query: {} })).rounds
+      .flatMap((r) => r.ties)
+      .find((t) => t.fixtureId === fixtureId)!;
+
+  it("ayrı listelenir; saati öne alınır, yalnızca hükmen iptal edilir, yeniden oynatılmaz", async () => {
+    const league = await api.listFixtures({ query: {} });
+    expect(league.every((f) => (f.competition ?? "league") === "league")).toBe(true);
+    const list = await cupList();
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((f) => f.competition === "cup")).toBe(true);
+    const played = list.find((f) => f.status === "played")!;
+    expect(played.score).not.toBeNull();
+    const [next, other] = list.filter((f) => f.status === "scheduled");
+
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    const moved = await api.adminPostponeFixture({
+      params: { fixtureId: next!.id },
+      body: { scheduledAt: soon, reason },
+    });
+    expect(moved).toMatchObject({ id: next!.id, scheduledAt: soon, competition: "cup" });
+    expect((await tieOf(next!.id)).scheduledAt).toBe(soon);
+    expect(await lastAudit()).toMatchObject({ action: "fixture.postpone", target: next!.id });
+
+    await expect(
+      api.adminCancelFixture({ params: { fixtureId: other!.id }, body: { mode: "void", reason } }),
+    ).rejects.toMatchObject({ status: 409, code: "fixture_not_cancellable" });
+    const cancelled = await api.adminCancelFixture({
+      params: { fixtureId: other!.id },
+      body: { mode: "forfeit", winner: "away", reason },
+    });
+    expect(cancelled).toMatchObject({
+      status: "played",
+      forfeit: true,
+      score: { home: 0, away: 3 },
+    });
+    expect((await tieOf(other!.id)).winnerClubId).toBe(other!.awayClubId);
+
+    await expect(
+      api.adminReplayFixture({
+        params: { fixtureId: played.id },
+        body: { scheduledAt: soon, reason },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "fixture_not_replayable" });
+  });
+
+  it("ekranda Kupa seçilir: tur adıyla listelenir, saat öne alınır; oynanmışta yeniden oynat yok", async () => {
+    renderAdmin("/admin?tab=matches");
+    await screen.findByRole("option", { name: "1. hafta" });
+    fireEvent.click(screen.getByRole("radio", { name: "Kupa" }));
+    // İlk oynanmamış tur seçilir.
+    const list = await cupList();
+    const next = list.find((f) => f.status === "scheduled")!;
+    const select = await screen.findByLabelText("Tur");
+    await screen.findByRole("option", { name: "1. tur" });
+    await waitFor(() => expect(select).toHaveValue(String(next.round)));
+
+    const [btn] = await screen.findAllByRole("button", { name: "Saati değiştir" });
+    fireEvent.click(btn!);
+    const dialog = await screen.findByRole("dialog", { name: "Maçın saatini değiştir" });
+    const earlier = toLocalInput(new Date(Date.parse(next.scheduledAt) - 3600_000).toISOString());
+    fireEvent.change(within(dialog).getByLabelText(/Yeni saat/), { target: { value: earlier } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Öne al" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await lastAudit()).toMatchObject({ action: "fixture.postpone" });
+    expect(list.map((f) => f.id)).toContain((await lastAudit()).target);
+
+    // 1. tur oynandı: yeniden oynatma ve iptal yok.
+    fireEvent.change(select, { target: { value: "1" } });
+    await waitFor(() =>
+      expect(screen.queryAllByRole("button", { name: "Saati değiştir" })).toEqual([]),
+    );
+    expect(screen.queryByRole("button", { name: "Yeniden oynat" })).not.toBeInTheDocument();
+  });
+
+  it("ekranda kupa maçı iptali: yalnızca hükmen, kazanan turu geçer", async () => {
+    renderAdmin("/admin?tab=matches");
+    await screen.findByRole("option", { name: "1. hafta" });
+    fireEvent.click(screen.getByRole("radio", { name: "Kupa" }));
+    const [btn] = await screen.findAllByRole("button", { name: "İptal et" });
+    fireEvent.click(btn!);
+    const dialog = await screen.findByRole("dialog", { name: "Maçı iptal et" });
+    expect(within(dialog).queryByRole("radio", { name: "Oynanmamış say" })).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent("turu geçer");
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    const [home] = within(dialog).getAllByRole("radio");
+    fireEvent.click(home!);
+    fireEvent.click(within(dialog).getByRole("button", { name: "İptal et" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await lastAudit()).toMatchObject({
+      action: "fixture.cancel",
+      after: { mode: "forfeit", score: "3–0" },
+    });
+  });
+});
+
 describe("ligi yeniden başlat ve iptal et (mock)", () => {
   it("canlı maç ya da yanlış sezon numarası varken reddedilir", async () => {
     const season = fixtures[0]!.season;
