@@ -135,7 +135,7 @@ export const FEATURES = {
   },
   passwordReset: {
     label: "Şifremi unuttum",
-    ready: false,
+    ready: true,
     endpoints: ["requestPasswordReset", "getPasswordReset", "resetPassword"],
   },
   betting: {
