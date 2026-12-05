@@ -7,6 +7,7 @@ import {
   type PlayerPublic,
 } from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
+import { SeasonRatingBadge } from "@/features/match/RatingBadge";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, keyAttributes } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
@@ -76,6 +77,11 @@ export function PlayerCard({
               {player.potentialRange.min}–{player.potentialRange.max}
             </span>
           </span>
+          {player.seasonRating && (
+            <span className="flex items-center gap-1">
+              Puan <SeasonRatingBadge rating={player.seasonRating} />
+            </span>
+          )}
         </div>
         <dl className="mt-2 grid grid-cols-4 gap-1">
           {keyAttributes(player).map((a) => (

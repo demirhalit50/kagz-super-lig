@@ -199,6 +199,18 @@ for (const [ci, club] of clubs.entries()) {
   if (d && ci % 2 === 1) d.yellowCards = 1;
 }
 
+/**
+ * Mock sezon puan ortalaması (gerçeğinde sunucu oynanmış maçların puanlarından hesaplar): ilk 16
+ * oyuncuda 5,6–8,0 arası; yedeklerin daha az maçı var, kalanların puanı yok.
+ */
+for (const [ci, club] of clubs.entries()) {
+  for (const [i, p] of (playersByClub.get(club.id) ?? []).entries()) {
+    if (i >= 16) continue;
+    const average = Math.round(56 + ((i * 13 + ci * 7) % 25)) / 10;
+    p.seasonRating = { average, matches: i < 11 ? 6 : 1 + ((i + ci) % 4) };
+  }
+}
+
 /** Bu sezon ligde (ve kupada) oynayan kulüpler: sonraki sezon katılacak botlar hariç. */
 export const leagueClubIds = () => clubs.filter((c) => !c.joinsSeason).map((c) => c.id);
 

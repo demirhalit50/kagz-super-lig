@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
+import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
@@ -118,6 +119,7 @@ export function PlayerSheet({
             <Fact label="Yaş" value={player.age} />
             <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
           </dl>
+          <SeasonRatingLine rating={player.seasonRating} />
 
           {status && <PlayerStatusDetail status={status} />}
 

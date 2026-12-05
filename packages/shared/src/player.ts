@@ -59,6 +59,18 @@ export const PotentialRangeSchema = z
   .refine((r) => r.min <= r.max, "min, max'tan büyük olamaz");
 export type PotentialRange = z.infer<typeof PotentialRangeSchema>;
 
+/**
+ * Sezon puan ortalaması: oyuncunun bu sezon oynanmış maçlardaki puanlarının ortalaması (bir
+ * ondalık) ve puan aldığı maç sayısı. Sürmekte olan (canlı) maç sayılmaz.
+ */
+export const SeasonRatingSchema = z
+  .object({
+    average: z.number().min(1).max(10),
+    matches: z.number().int().min(1),
+  })
+  .strict();
+export type SeasonRating = z.infer<typeof SeasonRatingSchema>;
+
 const playerBaseShape = {
   id: IdSchema,
   clubId: IdSchema.nullable(),
@@ -98,6 +110,11 @@ export const PlayerPublicSchema = z
   .object({
     ...playerBaseShape,
     potentialRange: PotentialRangeSchema,
+    /**
+     * Bu sezonki maç puanı ortalaması (GAME_DESIGN › Maç sonu raporu). Herkese açık; yalnızca
+     * kadro ve oyuncu profili doldurur, puanlı maçı olmayan oyuncuda yoktur (geriye uyumlu).
+     */
+    seasonRating: SeasonRatingSchema.optional(),
   })
   .strict();
 export type PlayerPublic = z.infer<typeof PlayerPublicSchema>;

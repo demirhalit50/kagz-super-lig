@@ -25,6 +25,7 @@ import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
+import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { viewerPotentialView } from "../league/scouting";
 import { divisionMapOf } from "../league/divisions";
 import {
@@ -243,9 +244,14 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(and(eq(players.clubId, club.id), eq(players.squad, "first")));
     const order = (p: (typeof rows)[number]) => POSITIONS.indexOf(p.position);
     rows.sort((a, b) => order(a) - order(b) || (a.shirtNumber ?? 99) - (b.shirtNumber ?? 99));
+    const ratings = await seasonRatings(
+      db,
+      await currentSeason(db),
+      rows.map((r) => r.id),
+    );
     return {
       club: toClub(club, joins(club.id), (await currentDivisions(db)).get(club.id)),
-      players: rows.map((r) => rowToPublic(r, view)),
+      players: rows.map((r) => withSeasonRating(rowToPublic(r, view), ratings)),
     };
   });
 

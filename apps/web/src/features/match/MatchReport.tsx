@@ -5,11 +5,11 @@ import { Link } from "react-router-dom";
 import { brawl3dLink } from "@/features/goal3d/brawl";
 import { cn } from "@/lib/utils";
 import { PlayerHeatmap } from "./PlayerHeatmap";
+import { RatingBadge } from "./RatingBadge";
 import { ShotMap } from "./ShotMap";
 import { StatBar } from "./StatBar";
 import {
   lineupNames,
-  ratingTone,
   reportBrawl,
   reportGoals,
   reportShots,
@@ -27,6 +27,11 @@ interface Props {
   /** Konum verisi (ısı haritası için); yoksa ısı haritası yerine bilgi yazar. */
   replay?: MatchReplay;
   replayLoading?: boolean;
+  /**
+   * Canlı maç az önce bittiyse puanlar ve maçın oyuncusu skorun hemen altında gösterilir
+   * (GAME_DESIGN › Maç sonu raporu).
+   */
+  ratingsFirst?: boolean;
 }
 
 /**
@@ -34,7 +39,14 @@ interface Props {
  * çizelgesi, şut haritası, oyuncu ısı haritası, oyuncu puanları ve maçın oyuncusu. Maçın hikâyesi
  * metni Faz 6'da (yapay zekâ).
  */
-export function MatchReport({ match, homeName, awayName, replay, replayLoading }: Props) {
+export function MatchReport({
+  match,
+  homeName,
+  awayName,
+  replay,
+  replayLoading,
+  ratingsFirst = false,
+}: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
   const shots = useMemo(() => reportShots(match), [match]);
   const subs = useMemo(() => reportSubstitutions(match), [match]);
@@ -81,6 +93,8 @@ export function MatchReport({ match, homeName, awayName, replay, replayLoading }
           </ul>
         )}
       </div>
+
+      {ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
 
       {brawl && (
         <BrawlCard
@@ -135,7 +149,7 @@ export function MatchReport({ match, homeName, awayName, replay, replayLoading }
         </div>
       )}
 
-      <Ratings match={match} homeName={homeName} awayName={awayName} />
+      {!ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
     </section>
   );
 }
@@ -318,12 +332,6 @@ function Substitutions({
   );
 }
 
-const TONE_CLASS = {
-  good: "bg-success/20 text-success",
-  ok: "bg-surface-2 text-foreground",
-  poor: "bg-danger/20 text-danger",
-} as const;
-
 function Ratings({ match, homeName, awayName }: Props) {
   const ratings = match.ratings;
   const names = useMemo(() => lineupNames(match.lineups), [match.lineups]);
@@ -401,16 +409,7 @@ function Ratings({ match, homeName, awayName }: Props) {
                           />
                         )}
                       </span>
-                      {rating !== undefined && (
-                        <span
-                          className={cn(
-                            "w-10 rounded py-0.5 text-center text-xs font-bold tabular-nums",
-                            TONE_CLASS[ratingTone(rating)],
-                          )}
-                        >
-                          {rating.toFixed(1)}
-                        </span>
-                      )}
+                      {rating !== undefined && <RatingBadge rating={rating} />}
                     </li>
                   );
                 })}

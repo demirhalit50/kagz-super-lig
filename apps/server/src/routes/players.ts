@@ -13,6 +13,7 @@ import { playerHistory, players } from "../db/schema";
 import { rowToPublic } from "../domain/players";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { viewerPotentialView } from "../league/scouting";
 import { currentSeason } from "../league/service";
 
@@ -81,8 +82,9 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       .orderBy(desc(playerHistory.id))
       .limit(ATTRIBUTE_CHANGE_WEEKS + 1);
     const changes = attributeChanges(row.attributes, recent);
+    const ratings = await seasonRatings(db, season, [row.id]);
     return {
-      player: rowToPublic(row, view),
+      player: withSeasonRating(rowToPublic(row, view), ratings),
       history: abilityHistory(history, {
         season,
         age: row.age,

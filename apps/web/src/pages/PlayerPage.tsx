@@ -13,6 +13,7 @@ import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
 import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
 import { ContractPanel } from "@/features/finance/ContractPanel";
+import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -102,6 +103,7 @@ export function PlayerPage() {
       <p className="-mt-2 text-xs text-muted">
         Potansiyel kesin değil, tahmini bir aralık. Antrenörün oyuncu tanıması arttıkça daralır.
       </p>
+      <SeasonRatingLine rating={player.seasonRating} />
 
       <Card>
         <CardHeader>
