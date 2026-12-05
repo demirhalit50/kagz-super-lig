@@ -138,23 +138,30 @@ export function LineupEditor({
                 {...dnd(spot)}
                 onClick={() => pick(spot)}
                 aria-pressed={isSel(spot)}
-                aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
+                aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
                 className="absolute flex w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
                 style={{
                   left: `${Math.min(92, Math.max(8, slot.y * 100))}%`,
                   top: `${Math.min(94, Math.max(6, 100 - (slot.x / 0.66) * 100))}%`,
                 }}
               >
-                {st && (
-                  <span
-                    className={cn(
-                      "rounded px-1 text-[10px] leading-4 font-semibold tabular-nums",
-                      st.condition < CONDITION_WARNING_BELOW
-                        ? "bg-warning text-black"
-                        : "bg-black/50 text-white",
+                {p && (
+                  <span className="flex gap-0.5 text-[10px] leading-4 font-semibold tabular-nums">
+                    <span className="rounded bg-black/60 px-1 text-white" title="Güç (MY)">
+                      {p.currentAbility}
+                    </span>
+                    {st && (
+                      <span
+                        className={cn(
+                          "rounded px-1",
+                          st.condition < CONDITION_WARNING_BELOW
+                            ? "bg-warning text-black"
+                            : "bg-black/50 text-white",
+                        )}
+                      >
+                        %{st.condition}
+                      </span>
                     )}
-                  >
-                    %{st.condition}
                   </span>
                 )}
                 <span

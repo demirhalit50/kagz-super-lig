@@ -594,7 +594,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Sakatlık ve kart cezaları (Hamıbıra kararı, 2026-12-01):**
 
-- **Sakatlık:** Sakatlanan oyuncu, motorun belirlediği süre boyunca (1–6 maç) kulübünün maçlarında oynayamaz.
+- **Sakatlık (zamanla; Halit kararı, 2026-12-06):** Sakatlık maç sayısıyla değil zamanla geçer. Motor süreyi yine 1–6 "maç" olarak belirler; sunucu bunu güne çevirir (maç başına `injury.daysPerMatch` gün, varsayılan 3; yani 3–18 gün) ve oyuncu bu ana kadar (`injuredUntil`) başlayan hiçbir maçta oynayamaz. Maçlar sık ya da seyrek oynansa da süre aynıdır; ekranda kalan gün (bir günden azsa saat) görünür. TODO(design): 3 gün öneridir.
 - **Kırmızı kart:** Direkt kırmızı 2 maç, ikinci sarıdan kırmızı 1 maç cezadır. İkinci sarıdan atılan oyuncunun o maçtaki sarıları birikime sayılmaz.
 - **Sarı kart birikimi:** Sarı kartlar sezon boyunca birikir; 4. sarı kartta 1 maç ceza gelir ve sayaç sıfırlanır. Birikim yeni sezonda sıfırlanır; sakatlık ve ceza süreleri devreder.
 - **Maç kadrosu:** Kadro dışı oyuncu taktik kilidinde dizilimden çıkarılır, yeri en uygun oyuncuyla doldurulur. 11 kişi çıkaramayan takım eksiğini PAF'tan tamamlar; o da yetmezse sakat oyuncu oynatılır (süresi azalmaz).
