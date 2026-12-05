@@ -7,6 +7,7 @@ import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { seasonState } from "../league/contracts";
 import { divisionMapOf, divisionTable, leagueStructure } from "../league/divisions";
+import { seasonLeaders } from "../league/leaders";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
 
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
@@ -35,6 +36,20 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
     // İki lig: istenen lig (verilmezse Süper Lig).
     const division = query.division ?? "super";
     return { season, division, rows: await divisionTable(db, season, division) };
+  });
+
+  /**
+   * Gol ve asist krallığı (herkese açık): sezonun lig maçları; iki ligde istenen lig (verilmezse
+   * Süper Lig). Sezon yoksa 404.
+   */
+  registerRoute(app, contract.getSeasonLeaders, async ({ query }) => {
+    const current = await currentSeason(db);
+    const season = query.season ?? current;
+    const map = await divisionMapOf(db, season);
+    if (!map && season !== current && (await seasonClubIds(db, season)).length === 0) {
+      throw notFound("Sezon");
+    }
+    return seasonLeaders(db, season, map ? (query.division ?? "super") : null);
   });
 
   /**
