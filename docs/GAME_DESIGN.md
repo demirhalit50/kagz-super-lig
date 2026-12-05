@@ -740,6 +740,16 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 - **Moderasyon:** Herkes bir kişiyi yalnızca kendisi için sessize alabilir (başkaları duymaya devam eder). Admin bir kişiyi gerekçe yazarak odadan çıkarabilir; işlem kaydına düşer ve kişi bir süre o odaya giremez (`voice.kickMinutes`).
 - **Kayıt yok:** Konuşmalar kaydedilmez.
 
+**Sosyal akış (kullanıcı isteği, 2026-12-05):** Haberler sayfasının "Sosyal" sekmesinde X benzeri bir akış. Kurgusal futbol hesapları maçlar ve lig üzerine kısa paylaşımlar yazar, lig üyeleri beğenir ve yorum yazar.
+
+- **Hesaplar:** Yapay zeka (spikerle aynı altyapı) kurgusal hesaplar adına yazar: tribün abisi, "yönetim istifa"cı, VAR komplocusu, 🚨 transfer muhbiri, istatistikçi, eski topçu, caps hesabı ve her kulübün taraftar hesabı. Paylaşımı bir hesap yazar; altına başka hesaplar ilk yorumları yazar (en çok 3, `settings` › `feed.generation`). Gerçek kişi, kulüp ya da hesap taklidi yoktur.
+- **Ne zaman:** Maç sonucu kesinleşince (kavga çıktıysa kavga paylaşımı), derbi öncesi (maç kilitlenince), takas gerçekleşince, gün bitince günün en pahalı açık artırma satışları (en çok 3 oyuncu), basın toplantısı cevapları (kilit geçince) ve hafta bitince puan tablosu üzerine kulüplere lakap takan mizah paylaşımı.
+- **Ton:** Türk futbol Twitter'ının ağzı: kısa, abartılı, büyük harf ve argo; "lan", "oha", "yuh" serbest, ara sıra hafif küfür (bir paylaşımda en çok bir). Ağır küfür, aile ve ana-bacı esprisi, ayrımcılık ve menajerlere kişisel hakaret yoktur; laf takıma ve oyuna sokulur. Metinler yalnızca sitede görünen bilgiden yazılır (sonuç, olaylar, tablo, takas, satış bedeli, basın cevapları); gizli oyuncu değerleri dil modeline gitmez, gerçek kulüp ve oyuncu adı geçmez.
+- **Lig üyeleri:** Menajerler, admin ve misafirler paylaşımı beğenir ve en çok 280 karakterlik yorum yazar. Art arda iki yorum arasında en az 10 saniye olur (`feed.commentCooldownSeconds`). Herkes kendi yorumunu silebilir. Hesaplar şimdilik üyelerin yorumlarına cevap yazmaz.
+- **Süzgeç:** Tür (maç, derbi, kavga, transfer, basın, puan tablosu) ve "Yalnızca kulübümle ilgili".
+- **Moderasyon:** Admin her yorumu ve paylaşımı gerekçe yazarak kaldırır; işlem kaydına düşer. Kaldırılan paylaşım yeniden yazılmaz.
+- **Sınır:** Harcama spikerin aylık sınırından düşer. Spiker ya da admin panelindeki "Sosyal akış" özelliği kapalıyken, sınır dolunca ve `commentator.generation` › `maxAgeHours`'tan eski olaylar için yeni paylaşım yazılmaz; var olan paylaşımlar, beğeniler ve yorumlar sürer.
+
 ## Admin paneli ve güven
 
 Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun kendisi de doğrulanabilir olmalı.

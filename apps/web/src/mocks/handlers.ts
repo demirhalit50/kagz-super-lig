@@ -90,6 +90,16 @@ import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from ".
 import { opponentAnalysis } from "./opponent-analysis";
 import { nextOpponent, squadCondition } from "./condition";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
+import {
+  addFeedComment,
+  deleteFeedComment,
+  deleteFeedPost,
+  feedPost,
+  findFeedComment,
+  listFeed,
+  resetFeed,
+  setFeedLike,
+} from "./feed";
 import { deleteClub, listTrashedClubs, resetClubTrash, restoreClub } from "./club-trash";
 import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
@@ -237,6 +247,11 @@ function defaultSettings(): Setting[] {
       "1. Lig'de maç, yayın ve sıralama gelirinin Süper Lig'e oranı",
     ),
     d("goalOfWeek.candidates", 5, "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)"),
+    d(
+      "feed.commentCooldownSeconds",
+      10,
+      "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+    ),
     d("awards.votingDays", 3, "Sezon sonu ödül oylaması kaç gün açık (son lig maçından sonra)"),
     d("awards.candidates", 5, "Sezon sonu ödüllerinde aday sayısı (Puskás hariç)"),
     d(
@@ -601,6 +616,7 @@ export function resetMockSession() {
   groupInvites.clear();
   resetClubTrash();
   resetAnnouncements();
+  resetFeed();
   totpStates.clear();
   // Mock admin kurulumu yapmış başlar; panele girerken kod sorulur.
   totpStates.set(mockUser.id, { enabled: true, verified: false, pending: false, fails: 0 });
@@ -1895,6 +1911,89 @@ export const handlers = [
     const q = contract.listNews.query.safeParse(Object.fromEntries(url.searchParams));
     if (!q.success) return error(400, "bad_request", "Geçersiz süzgeç");
     return listNews(q.data);
+  }),
+  handle(contract.listFeed, ({ url }) => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    const q = contract.listFeed.query.safeParse(Object.fromEntries(url.searchParams));
+    if (!q.success) return error(400, "bad_request", "Geçersiz süzgeç");
+    return listFeed(q.data, me);
+  }),
+  handle(contract.getFeedPost, ({ params }) => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    return feedPost(params.postId ?? "", me) ?? error(404, "not_found", "Paylaşım bulunamadı");
+  }),
+  handle(contract.createFeedComment, ({ params, body }) => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.createFeedComment.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Yorum 1–280 karakter olmalı");
+    const out = addFeedComment(params.postId ?? "", me, parsed.data.text);
+    if (out === "not_found") return error(404, "not_found", "Paylaşım bulunamadı");
+    if (out === "too_fast") {
+      return error(
+        429,
+        "comment_too_fast",
+        "Biraz yavaş kanka: art arda yorum için birkaç saniye bekle",
+      );
+    }
+    return out;
+  }),
+  handle(contract.deleteFeedComment, ({ params }) => {
+    const me = session.user();
+    if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+    const c = findFeedComment(params.commentId ?? "");
+    if (!c) return error(404, "not_found", "Yorum bulunamadı");
+    if (c.userId !== me.id) return error(403, "forbidden", "Yalnızca kendi yorumunu silebilirsin");
+    deleteFeedComment(c.id);
+    return { ok: true as const };
+  }),
+  ...([true, false] as const).map((like) =>
+    handle(like ? contract.likeFeedPost : contract.unlikeFeedPost, ({ params }) => {
+      const me = session.user();
+      if (!me) return error(401, "unauthorized", "Giriş yapmalısın");
+      return (
+        setFeedLike(params.postId ?? "", me, like) ?? error(404, "not_found", "Paylaşım bulunamadı")
+      );
+    }),
+  ),
+  handle(contract.removeFeedComment, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.removeFeedComment.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const c = findFeedComment(params.commentId ?? "");
+    if (!c) return error(404, "not_found", "Yorum bulunamadı");
+    deleteFeedComment(c.id);
+    writeAudit(
+      admin,
+      "feed.comment.remove",
+      c.id,
+      {
+        postId: c.postId,
+        author: c.userId ?? (c.author.type === "account" ? c.author.key : null),
+        text: c.text,
+      },
+      { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.removeFeedPost, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.removeFeedPost.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const p = deleteFeedPost(params.postId ?? "");
+    if (!p) return error(404, "not_found", "Paylaşım bulunamadı");
+    writeAudit(
+      admin,
+      "feed.post.remove",
+      p.id,
+      { kind: p.kind, author: p.author.key, text: p.text },
+      { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
   }),
   handle(contract.getAuditLog, ({ url }) => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");

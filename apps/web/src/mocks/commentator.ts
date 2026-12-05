@@ -15,7 +15,7 @@ const DEFAULTS: CommentatorSettings = {
       "Trol, esprili ama kırıcı olmayan bir futbol spikeri. Kısa cümleler, abartılı benzetmeler.",
   },
   monthlyBudgetUsd: 20,
-  features: { matchCommentary: true, news: true },
+  features: { matchCommentary: true, news: true, social: true },
 };
 
 let settings: CommentatorSettings = structuredClone(DEFAULTS);

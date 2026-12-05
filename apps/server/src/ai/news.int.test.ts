@@ -128,7 +128,7 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     await runMatchday(db);
     await save(COMMENTATOR_DEFAULTS);
     expect(await run()).toEqual({ written: [], failed: [], stopped: "Spiker kapalı" });
-    await save({ ...ON, features: { matchCommentary: true, news: false } });
+    await save({ ...ON, features: { matchCommentary: true, news: false, social: true } });
     expect((await run()).stopped).toBe("Bu özellik kapalı");
     expect(ai.requests).toHaveLength(0);
     expect(await aiNewsOf(first)).toEqual([]);

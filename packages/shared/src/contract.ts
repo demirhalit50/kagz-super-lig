@@ -108,6 +108,15 @@ import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
+import {
+  AdminRemoveFeedBodySchema,
+  CreateFeedCommentBodySchema,
+  FeedCommentSchema,
+  FeedLikeSchema,
+  FeedPageSchema,
+  FeedPostSchema,
+  FeedQuerySchema,
+} from "./feed";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
 import { ClubMuseumSchema } from "./museum";
@@ -1284,6 +1293,76 @@ export const contractPart2 = {
     query: NewsQuerySchema,
     response: NewsPageSchema,
     access: "user",
+  }),
+  /** Sosyal akış (Haberler › Sosyal; feed.ts): en yeniden eskiye, imleçli. */
+  listFeed: endpoint({
+    method: "GET",
+    path: "/feed",
+    query: FeedQuerySchema,
+    response: FeedPageSchema,
+    access: "user",
+  }),
+  /** Tek paylaşım ve bütün yorumları (en çok `FEED_COMMENTS_MAX`). Yoksa 404. */
+  getFeedPost: endpoint({
+    method: "GET",
+    path: "/feed/:postId",
+    params: z.object({ postId: IdSchema }).strict(),
+    response: FeedPostSchema,
+    access: "user",
+  }),
+  /** Paylaşıma yorum yaz. 404 paylaşım yok; 429 `comment_too_fast`. */
+  createFeedComment: endpoint({
+    method: "POST",
+    path: "/feed/:postId/comments",
+    params: z.object({ postId: IdSchema }).strict(),
+    body: CreateFeedCommentBodySchema,
+    response: FeedCommentSchema,
+    access: "user",
+  }),
+  /** Kendi yorumunu sil. 403 başkasının yorumu (admin `removeFeedComment` kullanır); yoksa 404. */
+  deleteFeedComment: endpoint({
+    method: "DELETE",
+    path: "/feed/comments/:commentId",
+    params: z.object({ commentId: IdSchema }).strict(),
+    response: OkSchema,
+    access: "user",
+  }),
+  /** Paylaşımı beğen (zaten beğendiysen değişmez). Yoksa 404. */
+  likeFeedPost: endpoint({
+    method: "PUT",
+    path: "/feed/:postId/like",
+    params: z.object({ postId: IdSchema }).strict(),
+    response: FeedLikeSchema,
+    access: "user",
+  }),
+  /** Beğeniyi geri al. Yoksa 404. */
+  unlikeFeedPost: endpoint({
+    method: "DELETE",
+    path: "/feed/:postId/like",
+    params: z.object({ postId: IdSchema }).strict(),
+    response: FeedLikeSchema,
+    access: "user",
+  }),
+  /** Admin: bir yorumu gerekçeyle kaldır (işlem kaydı `feed.comment.remove`). Yoksa 404. */
+  removeFeedComment: endpoint({
+    method: "POST",
+    path: "/admin/feed/comments/:commentId/remove",
+    params: z.object({ commentId: IdSchema }).strict(),
+    body: AdminRemoveFeedBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: bir paylaşımı yorumlarıyla birlikte gerekçeyle kaldır (işlem kaydı `feed.post.remove`);
+   * yeniden yazılmaz. Yoksa 404.
+   */
+  removeFeedPost: endpoint({
+    method: "POST",
+    path: "/admin/feed/posts/:postId/remove",
+    params: z.object({ postId: IdSchema }).strict(),
+    body: AdminRemoveFeedBodySchema,
+    response: OkSchema,
+    access: "admin",
   }),
   getAuditLog: endpoint({
     method: "GET",

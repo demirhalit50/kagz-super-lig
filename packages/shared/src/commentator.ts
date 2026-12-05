@@ -33,11 +33,12 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   openrouter: "OpenRouter",
 };
 
-export const COMMENTATOR_FEATURES = ["matchCommentary", "news"] as const;
+export const COMMENTATOR_FEATURES = ["matchCommentary", "news", "social"] as const;
 export type CommentatorFeature = (typeof COMMENTATOR_FEATURES)[number];
 export const COMMENTATOR_FEATURE_LABELS: Record<CommentatorFeature, string> = {
   matchCommentary: "Maç anlatımı",
   news: "Haberler ve dedikodular",
+  social: "Sosyal akış",
 };
 
 const ModelSchema = z.string().trim().min(1).max(100);
@@ -62,6 +63,8 @@ export const CommentatorSettingsSchema = z
       .object({
         matchCommentary: z.boolean(),
         news: z.boolean(),
+        /** Sosyal akış (feed.ts); sonradan eklendi, kayıtlı eski ayarlarda yoksa açık. */
+        social: z.boolean().default(true),
       })
       .strict(),
   })

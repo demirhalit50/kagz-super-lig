@@ -1,5 +1,12 @@
 import { useMemo } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
@@ -16,6 +23,9 @@ import type {
   AdminPlayerChanges,
   CommentatorSettings,
   FacilityAnyKind,
+  FeedPage,
+  FeedPost,
+  FeedPostKind,
   NewsKind,
   PressTone,
   TrainingFocus,
@@ -268,6 +278,90 @@ export const useNews = (filter: { clubId?: string; kind?: NewsKind } = {}) =>
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
+
+// --- Sosyal akış (Haberler › Sosyal; GAME_DESIGN › Sosyal akış) ---
+
+const FEED_KEY = ["feed"] as const;
+
+export const useFeed = (filter: { clubId?: string; kind?: FeedPostKind } = {}) =>
+  useInfiniteQuery({
+    queryKey: [...FEED_KEY, "list", filter.clubId ?? null, filter.kind ?? null],
+    queryFn: ({ pageParam }) =>
+      api.listFeed({
+        query: {
+          ...(filter.clubId ? { clubId: filter.clubId } : {}),
+          ...(filter.kind ? { kind: filter.kind } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+/** Paylaşım ve bütün yorumları (yorumlar açılınca). */
+export const useFeedPost = (postId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...FEED_KEY, "post", postId],
+    queryFn: () => api.getFeedPost({ params: { postId } }),
+    enabled,
+  });
+
+/** Akıştaki ve ayrıntıdaki paylaşımı yerinde günceller (beğeni). */
+function patchFeedPost(qc: QueryClient, postId: string, patch: Partial<FeedPost>) {
+  qc.setQueriesData<InfiniteData<FeedPage>>({ queryKey: [...FEED_KEY, "list"] }, (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((p) => (p.id === postId ? { ...p, ...patch } : p)),
+          })),
+        }
+      : data,
+  );
+  qc.setQueryData<FeedPost>([...FEED_KEY, "post", postId], (p) => (p ? { ...p, ...patch } : p));
+}
+
+export function useFeedLike() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ postId, like }: { postId: string; like: boolean }) =>
+      like ? api.likeFeedPost({ params: { postId } }) : api.unlikeFeedPost({ params: { postId } }),
+    onSuccess: (state, { postId }) => patchFeedPost(qc, postId, state),
+  });
+}
+
+/** Yorum yazma, kendi yorumunu silme, admin kaldırması: akış yeniden okunur. */
+export function useFeedComment() {
+  const qc = useQueryClient();
+  const refresh = () => void qc.invalidateQueries({ queryKey: FEED_KEY });
+  return {
+    create: useMutation({
+      mutationFn: ({ postId, text }: { postId: string; text: string }) =>
+        api.createFeedComment({ params: { postId }, body: { text } }),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (commentId: string) => api.deleteFeedComment({ params: { commentId } }),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+export function useFeedModeration() {
+  return {
+    comment: useAdminMutation(
+      ({ commentId, reason }: { commentId: string; reason: string }) =>
+        api.removeFeedComment({ params: { commentId }, body: { reason } }),
+      [FEED_KEY],
+    ),
+    post: useAdminMutation(
+      ({ postId, reason }: { postId: string; reason: string }) =>
+        api.removeFeedPost({ params: { postId }, body: { reason } }),
+      [FEED_KEY],
+    ),
+  };
+}
 
 export const useAdminSettings = (enabled: boolean) =>
   useQuery({ queryKey: ["admin", "settings"], queryFn: () => api.adminListSettings(), enabled });

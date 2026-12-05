@@ -47,6 +47,7 @@ import { passwordResetRoutes } from "./routes/password-reset";
 import { matchRoutes } from "./routes/matches";
 import { museumRoutes } from "./routes/museum";
 import { newsRoutes } from "./routes/news";
+import { feedRoutes } from "./routes/feed";
 import { playerRoutes } from "./routes/players";
 import { pressRoutes } from "./routes/press";
 import { rivalryRoutes } from "./routes/rivalries";
@@ -151,6 +152,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   commentatorRoutes(app, deps);
   auditRoutes(app, deps);
   newsRoutes(app, deps);
+  feedRoutes(app, deps);
   auctionRoutes(app, deps);
   coachRoutes(app, deps);
   crestRoutes(app, deps);

@@ -15,6 +15,7 @@ import type {
   CupRoundKey,
   Division,
   EmailTopic,
+  FeedPostKind,
   FinanceKind,
   GroupInviteRole,
   InviteRole,
@@ -50,6 +51,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  check,
   customType,
   date,
   doublePrecision,
@@ -1138,6 +1140,62 @@ export const aiNews = pgTable("ai_news", {
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Sosyal akış (GAME_DESIGN › Sosyal akış; shared `feed.ts`): kurgusal hesapların paylaşımları.
+ * `accountKey` hesabın sabit anahtarıdır (`ai/feed-accounts.ts`). Hangi olay için yazıldığı
+ * `ai_news`'teki iş kaydında tutulur (`feed:` önekli anahtar); kaldırılan paylaşım yeniden yazılmaz.
+ */
+export const feedPosts = pgTable(
+  "feed_posts",
+  {
+    id: id(),
+    kind: text("kind").$type<FeedPostKind>().notNull(),
+    accountKey: text("account_key").notNull(),
+    text: text("text").notNull(),
+    fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+    clubIds: uuid("club_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feed_posts_created_idx").on(t.createdAt)],
+);
+
+/** Paylaşımın yorumları: ya kurgusal bir hesabın (`accountKey`) ya da bir lig üyesinin (`userId`). */
+export const feedComments = pgTable(
+  "feed_comments",
+  {
+    id: id(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => feedPosts.id, { onDelete: "cascade" }),
+    accountKey: text("account_key"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("feed_comments_post_idx").on(t.postId, t.createdAt),
+    index("feed_comments_user_idx").on(t.userId, t.createdAt),
+    check("feed_comments_author", sql`(${t.accountKey} is null) <> (${t.userId} is null)`),
+  ],
+);
+
+export const feedLikes = pgTable(
+  "feed_likes",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => feedPosts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
 
 /**
  * İki lig (GAME_DESIGN › Lig yapısı): sezonun lig dağılımı. Tek lig oynanan sezonda satır yoktur.

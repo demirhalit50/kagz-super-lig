@@ -2,6 +2,7 @@ import { NEWS_KIND_LABELS, NEWS_KINDS, type NewsKind } from "@kagz/shared";
 import { Link, useSearchParams } from "react-router-dom";
 import { Goal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FeedTab } from "@/features/feed/FeedTab";
 import { NewsCard } from "@/features/news/NewsCard";
 import { useMe, useNews } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
@@ -10,11 +11,69 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
 const isKind = (v: string | null): v is NewsKind =>
   !!v && (NEWS_KINDS as readonly string[]).includes(v);
 
+type Tab = "news" | "social";
+
+/**
+ * Haberler sayfası iki sekme: "Haberler" ve "Sosyal" (GAME_DESIGN › Sosyal akış). Sekme adreste
+ * tutulur (`?sekme=sosyal`); sekme değişince tür süzgeci sıfırlanır.
+ */
+export function NewsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("sekme") === "sosyal" ? "social" : "news";
+  const select = (next: Tab) => {
+    const p = new URLSearchParams(params);
+    p.delete("tur");
+    if (next === "social") p.set("sekme", "sosyal");
+    else p.delete("sekme");
+    setParams(p, { replace: true });
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle
+        action={
+          <Link
+            to="/goal-of-week"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-surface-2"
+          >
+            <Goal className="size-4" aria-hidden /> Haftanın golü
+          </Link>
+        }
+      >
+        Haberler
+      </PageTitle>
+      <div role="tablist" aria-label="Haberler" className="flex gap-1 rounded-lg bg-surface-2 p-1">
+        {(
+          [
+            ["news", "Haberler"],
+            ["social", "Sosyal"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => select(k)}
+            className={cn(
+              "min-h-11 flex-1 rounded-md px-3 text-sm font-medium",
+              tab === k ? "bg-background shadow-sm" : "text-muted",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "social" ? <FeedTab /> : <NewsTab />}
+    </div>
+  );
+}
+
 /**
  * Lig haber akışı: spikerin maç raporları, manşetler, dedikodular, röportajlar ve sistem
  * haberleri. Tür ve "Kulübüm" süzgeci adreste tutulur (`?tur=…&kulubum=1`).
  */
-export function NewsPage() {
+function NewsTab() {
   const [params, setParams] = useSearchParams();
   const me = useMe();
   const ownClubId = me.data?.user?.clubId ?? undefined;
@@ -33,19 +92,6 @@ export function NewsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle
-        action={
-          <Link
-            to="/goal-of-week"
-            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-border px-3 text-sm hover:bg-surface-2"
-          >
-            <Goal className="size-4" aria-hidden /> Haftanın golü
-          </Link>
-        }
-      >
-        Haberler
-      </PageTitle>
-
       <div className="flex flex-col gap-2">
         <div
           role="radiogroup"

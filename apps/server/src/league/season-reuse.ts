@@ -28,6 +28,7 @@ import {
 } from "../db/schema";
 import { goalOfWeekResults, goalOfWeekVotes } from "../db/schema-social";
 import { settleBetting } from "../social/betting";
+import { discardMatchFeed } from "../ai/feed";
 import { unfinished } from "./fixture-status";
 
 /**
@@ -114,6 +115,7 @@ export async function reuseSeasonNumber(
         oldIds.map((id) => `matchReport:${id}`),
       ),
     );
+    await discardMatchFeed(tx, oldIds);
   }
 
   // --- Maçlar ve sezona bağlı kayıtlar ---
