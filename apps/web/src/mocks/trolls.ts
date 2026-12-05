@@ -41,7 +41,7 @@ interface Stored {
 }
 
 const trolls: Stored[] = [];
-const defenses = new Map<string, { shield: number; mirror: number }>();
+const defenses = new Map<string, { mirror: number }>();
 let seq = 0;
 
 export function resetTrolls() {
@@ -52,7 +52,7 @@ export function resetTrolls() {
 
 /** Testler için: bir kulübe savunma ver. */
 export function setDefense(clubId: string, kind: DefenseKind, until: number) {
-  const d = defenses.get(clubId) ?? { shield: 0, mirror: 0 };
+  const d = defenses.get(clubId) ?? { mirror: 0 };
   defenses.set(clubId, { ...d, [kind]: until });
 }
 
@@ -102,7 +102,7 @@ export function trollShop(
   return {
     rules,
     balance: wallet(fixtures, user, betting).balance,
-    defenses: { shieldUntil: until(d?.shield ?? 0, now), mirrorUntil: until(d?.mirror ?? 0, now) },
+    defenses: { mirrorUntil: until(d?.mirror ?? 0, now) },
     sent: newest
       .filter((t) => t.authorId === user.id)
       .slice(0, 50)
@@ -155,7 +155,6 @@ export function placeTroll(
     return fail(400, "invalid_troll", "Oyuncu bu kulüpte değil");
   }
   const def = defenses.get(body.targetClubId);
-  if ((def?.shield ?? 0) > now) return fail(409, "shielded", "Bu kulübün kalkanı var");
   const active = (clubId: string) =>
     trolls.find(
       (t) => t.kind === body.kind && t.targetClubId === clubId && status(t, now) === "active",
@@ -231,14 +230,14 @@ export function buyDefense(
   now = Date.now(),
 ): { ok: true; shop: TrollShop } | Fail {
   if (!user.clubId) return fail(409, "no_manager", "Kulübün yok");
-  const d = defenses.get(user.clubId) ?? { shield: 0, mirror: 0 };
+  const d = defenses.get(user.clubId) ?? { mirror: 0 };
   if (d[kind] > now) return fail(409, "defense_active", "Bu savunma zaten açık");
-  const price = kind === "shield" ? rules.shieldPrice : rules.mirrorPrice;
+  const price = rules.mirrorPrice;
   if (wallet(fixtures, user, betting).balance < price) {
     return fail(409, "insufficient_balance", "Jetonun yetmiyor");
   }
   recordPurchase(user.id, `defense-${kind}`, price, now);
-  const hours = kind === "shield" ? rules.shieldHours : rules.mirrorHours;
+  const hours = rules.mirrorHours;
   defenses.set(user.clubId, { ...d, [kind]: now + hours * HOUR });
   return { ok: true, shop: trollShop(fixtures, user, rules, betting, now) };
 }

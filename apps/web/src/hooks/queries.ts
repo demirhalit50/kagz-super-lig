@@ -1056,7 +1056,7 @@ function useTrollMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    // Hata da olsa yenile: kalkan, ayna ya da bakiye başka yerde değişmiş olabilir.
+    // Hata da olsa yenile: ayna ya da bakiye başka yerde değişmiş olabilir.
     onSettled: () => {
       for (const queryKey of [["troll-shop"], ["trolls-active"], ["wallet"], ["news"]]) {
         void qc.invalidateQueries({ queryKey });
@@ -1071,9 +1071,9 @@ export const usePlaceTroll = () =>
     api.placeTroll({ body }),
   );
 
-/** Kalkan ya da ayna al. */
+/** Ayna al. */
 export const useBuyDefense = () =>
-  useTrollMutation((kind: "shield" | "mirror") => api.buyDefense({ params: { kind } }));
+  useTrollMutation((kind: "mirror") => api.buyDefense({ params: { kind } }));
 
 /** Admin: etkin troller, yazarıyla. */
 export const useAdminTrolls = () =>

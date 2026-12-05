@@ -27,7 +27,7 @@ import {
 let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
-/** A trol yapar; B kalkan alır; C ayna alır; D menajersiz (bot) kulüp. */
+/** A trol yapar; B trol yer; C ayna alır; D menajersiz (bot) kulüp. */
 let A: TestClub;
 let B: TestClub;
 let C: TestClub;
@@ -94,7 +94,7 @@ describe.runIf(HAS_TEST_DB)("kara market: trol (gerçek veritabanı)", () => {
   it("misafir trol ve savunma yapamaz; hatalı istekler", async () => {
     let res = await troll("guest", { kind: "pinkKit", targetClubId: B.id });
     expect([res.statusCode, codeOf(res)]).toEqual([403, "club_required"]);
-    res = await call("guest", "POST", "/market/defenses/shield");
+    res = await call("guest", "POST", "/market/defenses/mirror");
     expect([res.statusCode, codeOf(res)]).toEqual([403, "club_required"]);
 
     res = await troll("A", { kind: "pinkKit", targetClubId: A.id });
@@ -150,20 +150,18 @@ describe.runIf(HAS_TEST_DB)("kara market: trol (gerçek veritabanı)", () => {
     expect([again.statusCode, codeOf(again)]).toEqual([409, "troll_active"]);
   });
 
-  it("kalkan trolü engeller; açıkken ikinci kez alınmaz", async () => {
-    let res = await call("B", "POST", "/market/defenses/shield");
-    expect(res.statusCode).toBe(200);
-    expect(TrollShopSchema.parse(res.json()).defenses.shieldUntil).toBe(
-      new Date(clock.getTime() + 48 * HOUR).toISOString(),
-    );
-    res = await call("B", "POST", "/market/defenses/shield");
-    expect([res.statusCode, codeOf(res)]).toEqual([409, "defense_active"]);
-    res = await troll("A", { kind: "pinkKit", targetClubId: B.id });
-    expect([res.statusCode, codeOf(res)]).toEqual([409, "shielded"]);
+  it("kalkan yok (kaldırıldı): satılmaz, mağazada görünmez", async () => {
+    const res = await call("B", "POST", "/market/defenses/shield");
+    expect(res.statusCode).toBe(400);
+    const b = await shop("B");
+    expect(b.defenses).toEqual({ mirrorUntil: null });
+    expect(b.rules).not.toHaveProperty("shieldPrice");
   });
 
   it("ayna: trol yapana döner, en iyi oyuncusuna gider, yazar açıklanır, ayna tükenir", async () => {
     expect((await call("C", "POST", "/market/defenses/mirror")).statusCode).toBe(200);
+    const twice = await call("C", "POST", "/market/defenses/mirror");
+    expect([twice.statusCode, codeOf(twice)]).toEqual([409, "defense_active"]);
     const res = await troll("A", {
       kind: "playerNickname",
       targetClubId: C.id,

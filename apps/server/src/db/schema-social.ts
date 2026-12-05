@@ -183,12 +183,11 @@ export const trolls = pgTable(
   ],
 );
 
-/** Kulüp savunmaları: kalkan ve aynanın bitiş anı (ayna kullanılınca boşalır). */
+/** Kulüp savunması: aynanın bitiş anı (ayna kullanılınca boşalır). Kalkan kaldırıldı (2026-12-05). */
 export const clubDefenses = pgTable("club_defenses", {
   clubId: uuid("club_id")
     .primaryKey()
     .references(() => clubs.id, { onDelete: "cascade" }),
-  shieldUntil: timestamp("shield_until", { withTimezone: true }),
   mirrorUntil: timestamp("mirror_until", { withTimezone: true }),
 });
 

@@ -52,8 +52,6 @@ export async function trollRules(db: Db): Promise<TrollRules> {
   return {
     prices,
     anonMultiplier: await getSetting(db, "troll.anonMultiplier"),
-    shieldPrice: await getSetting(db, "troll.shieldPrice"),
-    shieldHours: await getSetting(db, "troll.shieldHours"),
     mirrorPrice: await getSetting(db, "troll.mirrorPrice"),
     mirrorHours: await getSetting(db, "troll.mirrorHours"),
     fakeNewsRevealHours: await getSetting(db, "troll.fakeNewsRevealHours"),
@@ -128,7 +126,7 @@ export async function trollShop(db: Db, user: User, now: Date): Promise<TrollSho
   return {
     rules: await trollRules(db),
     balance: Math.max(0, await balanceOf(db, user.id)),
-    defenses: { shieldUntil: iso(def?.shieldUntil, now), mirrorUntil: iso(def?.mirrorUntil, now) },
+    defenses: { mirrorUntil: iso(def?.mirrorUntil, now) },
     sent: await views(db, sent, user.id, now),
     received: await views(db, received, user.id, now),
   };
@@ -218,9 +216,6 @@ export async function placeTroll(
       throw new HttpError(400, "invalid_troll", "Oyuncu bu kulüpte değil");
     }
     const [def] = await tx.select().from(clubDefenses).where(eq(clubDefenses.clubId, target.id));
-    if (def?.shieldUntil && def.shieldUntil > now) {
-      throw new HttpError(409, "shielded", "Bu kulübün kalkanı var");
-    }
     if (await activeOfKind(tx, target.id, body.kind, now)) {
       throw new HttpError(409, "troll_active", "Bu kulüpte aynı türden bir trol zaten sürüyor");
     }
@@ -311,21 +306,21 @@ export async function buyDefense(
   if (!user.clubId) throw clubRequired("Savunma");
   const clubId = user.clubId;
   const rules = await trollRules(db);
-  const price = kind === "shield" ? rules.shieldPrice : rules.mirrorPrice;
-  const hours = kind === "shield" ? rules.shieldHours : rules.mirrorHours;
+  const price = rules.mirrorPrice;
+  const hours = rules.mirrorHours;
   const startBalance = await getSetting(db, "betting.startBalance");
   await db.transaction(async (tx) => {
     await lockUser(tx, user.id);
     await lockClubs(tx, [clubId]);
     const [def] = await tx.select().from(clubDefenses).where(eq(clubDefenses.clubId, clubId));
-    const until = kind === "shield" ? def?.shieldUntil : def?.mirrorUntil;
+    const until = def?.mirrorUntil;
     if (until && until > now) throw new HttpError(409, "defense_active", "Bu savunma zaten açık");
     await ensureStart(tx, user.id, startBalance, now);
     if ((await balanceOf(tx, user.id)) < price) {
       throw new HttpError(409, "insufficient_balance", "Jetonun yetmiyor");
     }
     const end = new Date(now.getTime() + hours * HOUR);
-    const set = kind === "shield" ? { shieldUntil: end } : { mirrorUntil: end };
+    const set = { mirrorUntil: end };
     await tx
       .insert(clubDefenses)
       .values({ clubId, ...set })

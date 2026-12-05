@@ -12,7 +12,7 @@ import {
   type TrollKind,
   type TrollShop,
 } from "@kagz/shared";
-import { Shield, Sparkles, Trash2 } from "lucide-react";
+import { Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,12 +70,6 @@ function Defenses({ shop }: { shop: TrollShop }) {
   const buy = useBuyDefense();
   const rows: { kind: DefenseKind; price: number; until: string | null; text: string }[] = [
     {
-      kind: "shield",
-      price: shop.rules.shieldPrice,
-      until: shop.defenses.shieldUntil,
-      text: `${shop.rules.shieldHours} saat sana hiç trol yapılamaz.`,
-    },
-    {
       kind: "mirror",
       price: shop.rules.mirrorPrice,
       until: shop.defenses.mirrorUntil,
@@ -93,11 +87,7 @@ function Defenses({ shop }: { shop: TrollShop }) {
             key={r.kind}
             className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3"
           >
-            {r.kind === "shield" ? (
-              <Shield className="size-6 shrink-0 text-primary" aria-hidden />
-            ) : (
-              <Sparkles className="size-6 shrink-0 text-primary" aria-hidden />
-            )}
+            <Sparkles className="size-6 shrink-0 text-primary" aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="font-medium">{DEFENSE_LABELS[r.kind]}</p>
               <p className="text-xs text-muted">

@@ -31,10 +31,14 @@ export const TROLL_LABELS: Record<TrollKind, string> = {
 export const TROLL_HOURS = [24, 48, 72] as const;
 export type TrollHours = (typeof TROLL_HOURS)[number];
 
-export const DEFENSE_KINDS = ["shield", "mirror"] as const;
+/**
+ * Trol savunması: yalnızca ayna. Kalkan (bir süre hiç trol yapılamaz) kaldırıldı (kullanıcı isteği,
+ * 2026-12-05; trolün tadını kaçırıyordu).
+ */
+export const DEFENSE_KINDS = ["mirror"] as const;
 export const DefenseKindSchema = z.enum(DEFENSE_KINDS);
 export type DefenseKind = z.infer<typeof DefenseKindSchema>;
-export const DEFENSE_LABELS: Record<DefenseKind, string> = { shield: "Kalkan", mirror: "Ayna" };
+export const DEFENSE_LABELS: Record<DefenseKind, string> = { mirror: "Ayna" };
 
 /** Pembe forma rengi (rozet ve 2D saha). */
 export const PINK_KIT = { primary: "#ff69b4", secondary: "#ffffff" } as const;
@@ -78,8 +82,6 @@ export const TrollRulesSchema = z
       >,
     ),
     anonMultiplier: z.number().min(1),
-    shieldPrice: z.number().int().min(0),
-    shieldHours: z.number().int().min(1),
     mirrorPrice: z.number().int().min(0),
     mirrorHours: z.number().int().min(1),
     /** Yalan haber kaç saat sonra "YALAN HABER" damgası yer. */
@@ -199,7 +201,6 @@ export const TrollShopSchema = z
     balance: z.number().int().min(0),
     defenses: z
       .object({
-        shieldUntil: IsoDateTimeSchema.nullable(),
         mirrorUntil: IsoDateTimeSchema.nullable(),
       })
       .strict(),
@@ -224,8 +225,8 @@ export const AdminRemoveTrollBodySchema = z
   .strict();
 
 /**
- * Trol: 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `shielded`,
- * `troll_active`, `insufficient_balance`; 403 `club_required` (misafir trol yapamaz). Savunma: 409
+ * Trol: 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `troll_active`,
+ * `insufficient_balance`; 403 `club_required` (misafir trol yapamaz). Savunma: 409
  * `defense_active`, `insufficient_balance`, 403 `club_required`.
  */
 export const TROLL_ERROR_CODES = [
@@ -233,7 +234,6 @@ export const TROLL_ERROR_CODES = [
   "own_club",
   "not_found",
   "no_manager",
-  "shielded",
   "troll_active",
   "insufficient_balance",
   "defense_active",

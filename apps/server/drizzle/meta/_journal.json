@@ -407,6 +407,13 @@
       "when": 1796425345942,
       "tag": "0057_strong_squads_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796460294122,
+      "tag": "0058_remove_shield",
+      "breakpoints": true
     }
   ]
 }
