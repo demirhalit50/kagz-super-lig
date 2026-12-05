@@ -97,6 +97,29 @@ describe("oyuncu değişikliği", () => {
     expect(replaced / injuries).toBeGreaterThan(0.8);
   });
 
+  it("kaleci yalnızca sakatlıkta değişir; kaleci yuvasına kaleci, saha yuvasına saha oyuncusu girer", () => {
+    for (const r of results) {
+      for (const side of ["home", "away"] as const) {
+        const slotOf = new Map(r.lineups[side].map((p) => [p.playerId, p.slot]));
+        const benchGk = r.lineups.bench![side].some((p) => p.position === "GK");
+        const position = new Map(r.lineups.bench![side].map((p) => [p.playerId, p.position]));
+        for (const s of r.events.filter((e) => e.type === "substitution" && e.side === side)) {
+          const slot = slotOf.get(s.targetPlayerId!)!;
+          slotOf.set(s.playerId!, slot);
+          if (slot === 0) {
+            const injured = r.events.some(
+              (e) => e.type === "injury" && e.playerId === s.targetPlayerId && e.seq < s.seq,
+            );
+            expect(injured).toBe(true);
+            if (benchGk) expect(position.get(s.playerId!)).toBe("GK");
+          } else {
+            expect(position.get(s.playerId!)).not.toBe("GK");
+          }
+        }
+      }
+    }
+  });
+
   it("deterministiktir", () => {
     expect(simulateMatch(A, B, "subs-det", ON)).toEqual(simulateMatch(A, B, "subs-det", ON));
   });
@@ -138,7 +161,8 @@ describe("senaryo taktikleri", () => {
   it("geride kalınca hücuma geçen takım (senaryo) o sırada daha çok şut çeker", () => {
     /**
      * Ev sahibinin gerideyken dakika başına şutu. Toplam şut sayısı geride geçen süreye bağlı
-     * olduğundan gürültülüdür; oran senaryonun etkisini ölçer (dört seed'de +%12 ile +%29).
+     * olduğundan gürültülüdür; oran senaryonun etkisini ölçer (dört seed'de +%12 ile +%29; motor
+     * 0.21.0'da yorgunluk değişikliği seçici olunca üç seed'de 400 maçla +%10 ile +%25).
      */
     const shotRateWhileBehind = (rs: MatchResult[]) => {
       let shots = 0;
@@ -156,9 +180,9 @@ describe("senaryo taktikleri", () => {
       }
       return shots / seconds;
     };
-    const withPlan = shotRateWhileBehind(play(withScenario, B, "pressure", 200));
-    const without = shotRateWhileBehind(play(A, B, "pressure", 200));
-    expect(withPlan).toBeGreaterThan(without * 1.1);
+    const withPlan = shotRateWhileBehind(play(withScenario, B, "pressure", 400));
+    const without = shotRateWhileBehind(play(A, B, "pressure", 400));
+    expect(withPlan).toBeGreaterThan(without * 1.05);
   });
 
   it("senaryosu olmayan takım taktik değiştirmez", () => {

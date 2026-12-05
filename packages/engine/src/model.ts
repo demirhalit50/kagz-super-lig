@@ -742,6 +742,13 @@ export const MODEL = {
     fatigueBelow: 65,
     /** Yorgunluk değişikliklerinde sakatlık için yedekte tutulan hak. */
     reserveForInjury: 1,
+    /** Yorgunluk değişikliğinde yedeğin mevki cezası en çok bu kadar olur (aynı ya da yakın mevki). */
+    fatigueMaxPenalty: 12,
+    /**
+     * Yorgunluk değişikliğinde yedek, çıkanın yorgunlukla düşmüş gücünden (1–100) en çok bu kadar
+     * zayıf olabilir. TODO(design): öneri.
+     */
+    fatigueMaxDrop: 12,
   },
 
   /**

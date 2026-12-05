@@ -152,6 +152,7 @@ import {
   activeScenario,
   averageCondition,
   bestBenchFor,
+  fatigueBenchFor,
   longThrower,
   personalAt,
   pickAerialTarget,
@@ -1253,14 +1254,16 @@ export function manageSubstitutions(c: MatchContext): void {
       });
     }
     if (c.minute >= S.fatigueMinute && team.subsUsed < S.max - S.reserveForInjury) {
-      let slot = -1;
-      for (let k = 0; k < team.players.length; k++) {
-        if (!onPitch(k) || team.condition[k]! >= S.fatigueBelow) continue;
-        if (slot < 0 || team.condition[k]! < team.condition[slot]!) slot = k;
-      }
-      if (slot >= 0) {
-        const b = bestBenchFor(team, slot);
-        if (b >= 0) makeSubstitution(c, team, slot, b);
+      // En yorgun oyuncudan başlanır; mantıklı yedeği olmayan (kaleci, uygun mevkide ya da daha
+      // iyi yedek yok) atlanır.
+      const tired = [...team.players.keys()]
+        .filter((k) => onPitch(k) && team.condition[k]! < S.fatigueBelow)
+        .sort((a, b) => team.condition[a]! - team.condition[b]! || a - b);
+      for (const slot of tired) {
+        const b = fatigueBenchFor(team, slot);
+        if (b < 0) continue;
+        makeSubstitution(c, team, slot, b);
+        break;
       }
     }
   }

@@ -768,25 +768,64 @@ export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   recomputeAggregates(state);
 }
 
+/** Oyuncunun bir yuvadaki gücü (1–100): o mevkideki yetenek eksi mevki cezası. */
+function slotScore(
+  attributes: Attributes,
+  player: FormationSlot["position"],
+  slot: FormationSlot["position"],
+): number {
+  return (
+    ((weightedAttributeAverage(attributes, slot) - 1) / 19) * 99 + 1 - positionPenalty(player, slot)
+  );
+}
+
 /**
  * Yuvaya en uygun kullanılmamış yedek: o mevkideki mevcut yetenek eksi mevki uygunluk cezası;
  * eşitlikte taktikteki sıra (kimlik değil). Uygun yedek yoksa −1. Yetenek yuvarlanmadan
  * karşılaştırılır: bütün oyuncular aynı miktarda güçlense de seçim değişmez (lig seviyesi).
+ * `maxPenalty` verilirse mevki cezası bundan büyük yedek seçilmez (kaleci yuvasına saha oyuncusu,
+ * saha yuvasına kaleci girmez).
  */
-export function bestBenchFor(state: TeamState, slot: number): number {
+export function bestBenchFor(state: TeamState, slot: number, maxPenalty = Infinity): number {
   const position = state.slots[slot]!.position;
   let best = -1;
   let bestScore = -Infinity;
   state.bench.forEach((p, i) => {
     if (state.benchUsed[i]) return;
-    const ability = ((weightedAttributeAverage(p.attributes, position) - 1) / 19) * 99 + 1;
-    const score = ability - positionPenalty(p.position, position);
+    if (positionPenalty(p.position, position) > maxPenalty) return;
+    const score = slotScore(p.attributes, p.position, position);
     if (score > bestScore) {
       bestScore = score;
       best = i;
     }
   });
   return best;
+}
+
+/**
+ * Yorgunluk değişikliği için yedek (Halit isteği, 2026-12-06): kaleci yorgunluktan değişmez;
+ * yalnızca aynı ya da yakın mevkiden (`MODEL.substitutions.fatigueMaxPenalty`) bir yedek girer ve
+ * yedeğin yuvadaki gücü, çıkanın yorgunlukla düşmüş gücünden `fatigueMaxDrop` puandan fazla
+ * düşükse değişiklik yapılmaz. Yoksa −1.
+ */
+export function fatigueBenchFor(state: TeamState, slot: number): number {
+  const position = state.slots[slot]!.position;
+  if (position === "GK") return -1;
+  const b = bestBenchFor(state, slot, MODEL.substitutions.fatigueMaxPenalty);
+  if (b < 0) return -1;
+  const out = state.players[slot]!;
+  const incoming = state.bench[b]!;
+  // Maç seviyesi kayması ikisinden de çıkarılır: iki takım birlikte güçlense de karar değişmez.
+  const tiredNow = effectiveAttributes(out.attributes, 0, state.condition[slot]!, state.shift);
+  const fresh = effectiveAttributes(
+    incoming.attributes,
+    0,
+    startingCondition(incoming),
+    state.shift,
+  );
+  const drop =
+    slotScore(tiredNow, out.position, position) - slotScore(fresh, incoming.position, position);
+  return drop <= MODEL.substitutions.fatigueMaxDrop ? b : -1;
 }
 
 /**
