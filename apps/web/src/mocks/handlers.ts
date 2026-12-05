@@ -134,6 +134,12 @@ import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } fro
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, scoutNetworkOf, upgradeFacility } from "./facilities";
+import {
+  cancelMockAttributeTraining,
+  mockAttributeTraining,
+  resetAttributeTraining,
+  saveMockAttributeTraining,
+} from "./attribute-training";
 import { mockTrainingReport } from "./training-report";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import {
@@ -592,6 +598,7 @@ export function resetMockSession() {
   tactics.clear();
   trainings.clear();
   youthTrainings.clear();
+  resetAttributeTraining();
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
@@ -1416,6 +1423,37 @@ export const handlers = [
     };
     trainings.set(saved.clubId, saved);
     return saved;
+  }),
+  // Özellik antrenmanı: yalnızca kulübün sahibine.
+  handle(contract.getAttributeTraining, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün özellik antrenmanını görebilirsin");
+    }
+    return mockAttributeTraining(params.clubId!);
+  }),
+  handle(contract.saveAttributeTraining, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(
+        403,
+        "forbidden",
+        "Yalnızca kendi kulübünün özellik antrenmanını değiştirebilirsin",
+      );
+    }
+    const parsed = contract.saveAttributeTraining.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz özellik antrenmanı");
+    const r = saveMockAttributeTraining(params.clubId!, params.playerId!, parsed.data);
+    return r.ok ? r.state : error(r.status, r.code, r.message);
+  }),
+  handle(contract.cancelAttributeTraining, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(
+        403,
+        "forbidden",
+        "Yalnızca kendi kulübünün özellik antrenmanını değiştirebilirsin",
+      );
+    }
+    const r = cancelMockAttributeTraining(params.clubId!, params.playerId!);
+    return r.ok ? r.state : error(r.status, r.code, r.message);
   }),
   // Günlük antrenman raporu: yalnızca kulübün sahibine.
   handle(contract.getTrainingReport, ({ params }) => {

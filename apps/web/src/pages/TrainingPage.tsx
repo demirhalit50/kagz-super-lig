@@ -9,6 +9,7 @@ import { Check, Save } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { AttributeTrainingSection } from "@/features/training/AttributeTraining";
 import { TrainingReportSection } from "@/features/training/TrainingReport";
 import { useMe, useSaveTraining, useTraining, type TrainingSquad } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
@@ -156,6 +157,8 @@ export function TrainingPage() {
           </div>
         </>
       )}
+
+      <AttributeTrainingSection clubId={clubId} />
 
       <TrainingReportSection clubId={clubId} squad={squad} />
     </div>

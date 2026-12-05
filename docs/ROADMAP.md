@@ -450,7 +450,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] Maç puanı: canlı ekranda maç bitince puanlar ve maçın oyuncusu, kadro, oyuncu kartı ve profilde sezon ortalaması (GAME_DESIGN › Maç sonu puanları)
   - [x] Canlı maçta oyuncuya dokununca özellikleri (canlı ve tekrar; GAME_DESIGN › Maç izleme kuralları)
   - [x] Günlük gelişim ve menajere günlük antrenman raporu; maç puanı gelişimi etkiler (7+ hızlı, zayıf yavaş) (GAME_DESIGN › Günlük gelişim)
-  - [ ] Özellik antrenmanı: kulübün 6 antrenman puanı, en çok 3 oyuncu
+  - [x] Özellik antrenmanı: kulübün 6 antrenman puanı, en çok 3 oyuncu (GAME_DESIGN › Özellik antrenmanı)
 
 ## Notlar
 

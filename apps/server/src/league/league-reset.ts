@@ -6,6 +6,8 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import {
   aiNews,
+  attributeTraining,
+  attributeTrainingResults,
   auctions,
   awardCandidates,
   awardSeasons,
@@ -151,6 +153,8 @@ export async function resetLeague(
     await tx.delete(news);
     await tx.delete(developmentRuns);
     await tx.delete(developmentDays);
+    await tx.delete(attributeTraining);
+    await tx.delete(attributeTrainingResults);
     await tx.delete(clubSponsors);
 
     // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider); aday listeleri de.

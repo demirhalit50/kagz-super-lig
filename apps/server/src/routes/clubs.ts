@@ -25,6 +25,11 @@ import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
+import {
+  attributeTrainingOf,
+  cancelAttributeTraining,
+  saveAttributeTraining,
+} from "../league/attribute-training";
 import { trainingReport } from "../league/development";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { viewerPotentialView } from "../league/scouting";
@@ -350,6 +355,33 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       "Yalnızca kendi kulübünün antrenman raporunu görebilirsin",
     );
     return trainingReport(db, params.clubId);
+  });
+  // Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): yalnızca kulübün sahibi.
+  registerRoute(app, contract.getAttributeTraining, async ({ params, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün özellik antrenmanını görebilirsin",
+    );
+    return attributeTrainingOf(db, params.clubId);
+  });
+  registerRoute(app, contract.saveAttributeTraining, async ({ params, body, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün özellik antrenmanını değiştirebilirsin",
+    );
+    await saveAttributeTraining(db, params.clubId, params.playerId, body, new Date());
+    return attributeTrainingOf(db, params.clubId);
+  });
+  registerRoute(app, contract.cancelAttributeTraining, async ({ params, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün özellik antrenmanını değiştirebilirsin",
+    );
+    await cancelAttributeTraining(db, params.clubId, params.playerId);
+    return attributeTrainingOf(db, params.clubId);
   });
   registerRoute(app, contract.saveTraining, async ({ params, body, user }) => {
     await assertOwner(
