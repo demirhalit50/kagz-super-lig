@@ -105,6 +105,8 @@ Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak:
 - **Ödül:** Tur geçen kulübe 0,5 mn, finalde kaybedene 1 mn, şampiyona 2 mn.
 - Kupa maçları lig puan tablosunu etkilemez. Sayılar `settings`'tedir.
 
+**Gol ve asist krallığı (Halit kararı, 2026-12-06):** Puan tablosunun altında sezonun gol krallığı ve asist krallığı listelenir (ilk 10). Yalnızca lig maçları sayılır; kupa, play-off ve penaltı atışları sayılmaz, kendi kalesine gol kimsenin golü değildir. Asist golün asistidir (maç olayındaki pası veren). Eşitlikte daha az maç oynayan önde. İki lig varken her ligin listesi ayrıdır. Herkese açıktır.
+
 ## Oyuncu modeli
 
 Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen üç gizli değeri vardır. Şansın büyük kısmı bu üç değerde devreye girer, sonrası kullanıcının kararlarına bağlıdır.

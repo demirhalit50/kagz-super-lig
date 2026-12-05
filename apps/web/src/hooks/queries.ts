@@ -129,6 +129,14 @@ export const useStandings = (division?: Division) =>
     queryFn: () => api.getStandings({ query: division ? { division } : {} }),
   });
 
+/** Gol ve asist krallığı (güncel sezon; iki lig varken seçili lig). */
+export const useSeasonLeaders = (division?: Division) =>
+  useQuery({
+    queryKey: ["leaders", division ?? null],
+    queryFn: () => api.getSeasonLeaders({ query: division ? { division } : {} }),
+    enabled: isFeatureReady("leaders"),
+  });
+
 /** Sezonun lig yapısı (tek lig / iki lig). */
 export const useLeagueStructure = () =>
   useQuery({

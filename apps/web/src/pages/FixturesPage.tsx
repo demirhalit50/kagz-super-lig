@@ -9,6 +9,7 @@ import { useClubs, useFixtures, useMe, useStandings } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
+import { LeadersCard } from "@/features/league/LeadersCard";
 import { FixtureRow } from "./HomePage";
 
 const VIEWS = [
@@ -75,6 +76,11 @@ function StandingsView() {
         clubs={byId}
         ownClubId={me.data?.user?.clubId ?? null}
         zoneOf={zoneFor(structure, division)}
+      />
+      <LeadersCard
+        division={two ? (division ?? undefined) : undefined}
+        clubs={byId}
+        ownClubId={me.data?.user?.clubId ?? null}
       />
     </>
   );

@@ -74,6 +74,7 @@ import {
   ClubAnalystSchema,
   SignAnalystBodySchema,
 } from "./analyst";
+import { SeasonLeadersSchema } from "./leaders";
 import {
   ClubScoutSchema,
   ScoutPublicSchema,
@@ -1458,6 +1459,22 @@ export const contractPart2 = {
       })
       .strict(),
     response: StandingsSchema,
+    access: "public",
+  }),
+  /**
+   * Gol ve asist krallığı (leaders.ts): yalnızca lig maçları, en fazla `LEADERS_LIMIT`. `season`
+   * verilmezse güncel sezon; iki lig varken `division` (verilmezse Süper Lig).
+   */
+  getSeasonLeaders: endpoint({
+    method: "GET",
+    path: "/leaders",
+    query: z
+      .object({
+        season: z.coerce.number().int().min(1).optional(),
+        division: DivisionSchema.optional(),
+      })
+      .strict(),
+    response: SeasonLeadersSchema,
     access: "public",
   }),
   /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */
