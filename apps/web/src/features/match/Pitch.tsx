@@ -1,4 +1,4 @@
-import { memo, createContext, useContext } from "react";
+import { memo, createContext, useContext, type KeyboardEvent, type MouseEvent } from "react";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
@@ -34,23 +34,56 @@ export const StandMascotContext = createContext<{
   club: Pick<Club, "primaryColor" | "secondaryColor">;
 } | null>(null);
 
+/** Sahada seçilen oyuncu (takım ve yuva). */
+export interface PitchSlot {
+  side: Side;
+  slot: number;
+}
+
 export const Pitch = memo(function Pitch({
   frame,
   lineups,
   carrier,
+  picked,
+  onPick,
   className,
 }: {
   frame: PositionFrame | null;
   lineups: MatchLineups | null;
-  carrier?: { side: Side; slot: number } | null;
+  carrier?: PitchSlot | null;
+  /** Dokunularak seçilen oyuncu: etrafında sarı halka. */
+  picked?: PitchSlot | null;
+  /** Verilirse oyuncular dokunulabilir olur (özellik kartı). */
+  onPick?: (slot: PitchSlot) => void;
   className?: string;
 }) {
+  // Dokunuş en yakın oyuncuya gider (küçük sahnede parmakla seçilebilsin diye geniş alan).
+  const pick =
+    onPick && frame
+      ? (e: MouseEvent<SVGSVGElement>) => {
+          const dot = (e.target as Element).closest?.("[data-slot]");
+          if (dot) {
+            onPick({
+              side: dot.getAttribute("data-side") as Side,
+              slot: Number(dot.getAttribute("data-slot")),
+            });
+            return;
+          }
+          const ctm = e.currentTarget.getScreenCTM?.();
+          if (!ctm) return;
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+          const hit = nearestPlayer(frame, p.x, p.y);
+          if (hit) onPick(hit);
+        }
+      : undefined;
+
   return (
     <svg
       viewBox={`-20 -20 ${L + 40} ${W + 40}`}
       className={cn("block h-auto w-full rounded-lg", className)}
-      role="img"
-      aria-label="Saha"
+      role={onPick ? "group" : "img"}
+      aria-label={onPick ? "Saha: oyuncuya dokun, özellikleri açılır" : "Saha"}
+      onClick={pick}
     >
       <PitchMarkings />
 
@@ -61,12 +94,16 @@ export const Pitch = memo(function Pitch({
             side="home"
             lineup={lineups?.home}
             carrierSlot={carrier?.side === "home" ? carrier.slot : null}
+            pickedSlot={picked?.side === "home" ? picked.slot : null}
+            onPick={onPick}
           />
           <Players
             coords={frame.away}
             side="away"
             lineup={lineups?.away}
             carrierSlot={carrier?.side === "away" ? carrier.slot : null}
+            pickedSlot={picked?.side === "away" ? picked.slot : null}
+            onPick={onPick}
           />
           <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} />
         </>
@@ -141,16 +178,48 @@ export function PitchMarkings() {
   );
 }
 
+/**
+ * Dokunuşun bir oyuncuya sayılacağı en büyük uzaklık (dm, 8 m). Telefonda yatay sahnede bu
+ * yaklaşık 44 px çapında bir alan eder; alanlar çakışırsa en yakın oyuncu seçilir.
+ */
+export const PICK_RADIUS = 80;
+
+/** Bir noktaya en yakın oyuncu (`PICK_RADIUS` içinde); yoksa null. */
+export function nearestPlayer(
+  frame: PositionFrame,
+  x: number,
+  y: number,
+  radius = PICK_RADIUS,
+): PitchSlot | null {
+  let best: PitchSlot | null = null;
+  let bestD = radius * radius;
+  for (const side of ["home", "away"] as const) {
+    const c = frame[side];
+    for (let i = 0; i + 1 < c.length; i += 2) {
+      const d = (c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2;
+      if (d <= bestD) {
+        bestD = d;
+        best = { side, slot: i / 2 };
+      }
+    }
+  }
+  return best;
+}
+
 function Players({
   coords,
   side,
   lineup,
   carrierSlot,
+  pickedSlot,
+  onPick,
 }: {
   coords: number[];
   side: Side;
   lineup?: MatchLineups["home"];
   carrierSlot: number | null;
+  pickedSlot: number | null;
+  onPick?: (slot: PitchSlot) => void;
 }) {
   const kits = useContext(KitColorsContext);
   const worn = useContext(WornKitsContext);
@@ -162,8 +231,29 @@ function Players({
   for (let i = 0; i < coords.length; i += 2) {
     const slot = i / 2;
     const number = lineup?.[slot]?.shirtNumber ?? slot + 1;
+    const pick = onPick ? () => onPick({ side, slot }) : undefined;
     dots.push(
-      <g key={slot} transform={`translate(${coords[i]} ${coords[i + 1]})`}>
+      <g
+        key={slot}
+        transform={`translate(${coords[i]} ${coords[i + 1]})`}
+        {...(pick && {
+          role: "button",
+          tabIndex: 0,
+          "aria-label": `${number} ${lineup?.[slot]?.name ?? ""}`.trim(),
+          "aria-pressed": slot === pickedSlot,
+          "data-side": side,
+          "data-slot": slot,
+          className: "cursor-pointer outline-none",
+          // Fare ve dokunuş sahanın kendisinde (en yakın oyuncu); burada yalnızca klavye.
+          onKeyDown: (e: KeyboardEvent<SVGGElement>) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              pick();
+            }
+          },
+        })}
+      >
+        {slot === pickedSlot && <circle r={28} fill="none" stroke="#FACC15" strokeWidth={5} />}
         {slot === carrierSlot && (
           <circle r={25} fill="none" stroke="#fff" strokeWidth={3} opacity={0.9} />
         )}
