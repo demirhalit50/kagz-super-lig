@@ -139,6 +139,8 @@ import {
 import {
   BALL_SPEED,
   cornerPoint,
+  goalKickSpot,
+  missOutPoint,
   PITCH_L,
   PITCH_W,
   toAbs,
@@ -207,6 +209,8 @@ function turnover(
     restart?: boolean;
     /** Topun konacağı nokta (verilmezse bölgede görsel bir nokta). */
     point?: [number, number];
+    /** Geçmişe tarihli kayıt anı (yalnızca görsel; aut). */
+    at?: number;
   } = {},
 ): void {
   c.pos = other(c.pos);
@@ -395,19 +399,46 @@ function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQualit
   return c.rng.chance(p) ? 2 : base;
 }
 
+/** Autta kaleci topu vuruştan en çok bu kadar önce yerine koyar (sn; yalnızca görsel). */
+const GOAL_KICK_WAIT = 3;
+
+/**
+ * Aut atışı: top kalecinin kale alanına konduğu an (auttan sonraki ölü top süresinin içinde,
+ * vuruştan en çok `GOAL_KICK_WAIT` sn önce) ve topun yeri. `outAt`: topun çizgiden çıktığı an.
+ */
+interface GoalKick {
+  outAt: number;
+  /** Topun çıktığı yer, şutu çekenin bakışıyla (takıma göreli y). */
+  outFy: number;
+}
+
 /**
  * Kaleci topu alır (aut, kurtarış): savunan takımın kalecisi, kendi ceza sahasında. Kaleci
  * dağıtımı (paket 3): hızlı çıkaran takım öne çıkmış rakibe kontra bulur, yavaşlatan topu bekletir.
+ *
+ * Autta kaleci topu kale alanına koyar ve `goalKick` olayı yazılır; top vuruştan birkaç saniye
+ * önce yerinde bekler. Bekleyiş zaten geçen ölü top süresinin içindedir: maç saati, top sahipliği
+ * ve rastgele sayılar autsuz hâliyle aynıdır (sonuç ve istatistikler değişmez).
  */
-function keeperBall(c: MatchContext, goalKick = false): void {
+function keeperBall(c: MatchContext, goalKick: GoalKick | null = null): void {
+  const placeAt = goalKick ? c.t - Math.min(GOAL_KICK_WAIT, (c.t - goalKick.outAt) / 2) : c.t;
   turnover(
     c,
     0,
     OWN_BOX,
-    goalKick ? { phase: "goalKick", place: true, dead: true } : { dead: true },
+    goalKick
+      ? {
+          phase: "goalKick",
+          place: true,
+          dead: true,
+          point: goalKickSpot(other(c.pos), goalKick.outFy),
+          at: placeAt,
+        }
+      : { dead: true },
   );
-  // Aut (sözleşme › `goalKick`): ardından kalecinin `pass` / `longBall` olayı gelir.
-  if (goalKick) emit(c, "goalKick", c.pos, 0);
+  // Aut (sözleşme › `goalKick`): ardından kalecinin `pass` / `longBall` olayı gelir. Devre ya da
+  // maç bittiyse aut kullanılmaz.
+  if (goalKick && c.t < c.limit) emit(c, "goalKick", c.pos, 0, { at: placeAt });
   const A = attacking(c);
   const D = defending(c);
   if (!goalKick) {
@@ -1554,10 +1585,10 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
   }
   emit(c, "miss", c.pos, shooter);
   kickTo(c, BALL_SPEED.shot, c.shotAt);
-  keyframe(c, toAbs(c.pos, 0.999, (c.lastShot?.y ?? 0.5) >= 0.5 ? 0.6 : 0.4), {
-    phase: "out",
-    holder: -1,
-  });
+  // Top kale çizgisinin dışına çıkar; ardından aut.
+  const outFy = (c.lastShot?.y ?? 0.5) >= 0.5 ? 0.6 : 0.4;
+  keyframe(c, missOutPoint(c.pos, outFy), { phase: "out", holder: -1 });
+  const outAt = c.t;
   advance(c, c.rng.range(...MODEL.duration.miss));
-  keeperBall(c, true);
+  keeperBall(c, { outAt, outFy });
 }

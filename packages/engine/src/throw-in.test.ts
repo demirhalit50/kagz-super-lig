@@ -40,9 +40,14 @@ describe("taç", () => {
       r.events.forEach((e, k) => {
         const next = r.events[k + 1];
         if (e.type === "goalKick") {
-          expect(["pass", "longBall", "halfTime", "fullTime"]).toContain(next?.type);
-          if (next?.type === "pass" || next?.type === "longBall") {
-            expect(next.playerId).toBe(e.playerId);
+          // Aut ölü top süresinin içine yazılır: araya oyuncu değişikliği, taktik ya da (zaman
+          // geçirmede) sarı kart girebilir.
+          const kick = r.events
+            .slice(k + 1)
+            .find((x) => !["substitution", "tacticChange", "yellowCard"].includes(x.type));
+          expect(["pass", "longBall", "halfTime", "fullTime"]).toContain(kick?.type);
+          if (kick?.type === "pass" || kick?.type === "longBall") {
+            expect(kick.playerId).toBe(e.playerId);
           }
           return;
         }

@@ -94,6 +94,10 @@ const RECEIVE_SHIFT = 60;
 const KICK_WAIT = 2.5;
 /** Top vuruş hızının en fazla bu katıyla uçar (varışa yetişmek için hızlanırken). */
 const MAX_STRETCH = 1.5;
+/** Top çizgiyi en fazla bu kadar geçebilir (m): auta giden şut kalenin arkasında durur. */
+const BALL_MARGIN = 2;
+/** Çizgiden çıkan top yerine taşınmadan önce dışarıda bu kadar kalır (s). */
+const OUT_REST = 2;
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
 const SET_LOOKAHEAD = 30;
 /**
@@ -1004,7 +1008,9 @@ export function simulateMovement(
     bz = 0;
     // Kavgada top faulün yerinde bekler.
     if (inBrawl) return;
-    if (fetching && roll > 0) {
+    // Çizgiden çıkan top (aut, taç) önce bir süre dışarıda kalır, sonra yerine taşınır.
+    const resting = phase === "out" && now < prevKeyT + OUT_REST;
+    if (fetching && roll > 0 && !resting) {
       // Ölü top duran topun yerine taşınır.
       const d = len(fetchX - bx, fetchY - by);
       const k = d > 0 ? Math.min(1, (FETCH_SPEED * roll) / d) : 1;
@@ -1119,7 +1125,10 @@ export function simulateMovement(
     const height = Math.round(ballZ * 10);
     return {
       t: Math.round(t * 10) / 10,
-      ball: [Math.round(clamp(ballX, 0, L) * 10), Math.round(clamp(ballY, 0, W) * 10)],
+      ball: [
+        Math.round(clamp(ballX, -BALL_MARGIN, L + BALL_MARGIN) * 10),
+        Math.round(clamp(ballY, -BALL_MARGIN, W + BALL_MARGIN) * 10),
+      ],
       ...(height > 0 ? { ballHeight: height } : {}),
       home: coords(fx, fy, 0),
       away: coords(fx, fy, 11),

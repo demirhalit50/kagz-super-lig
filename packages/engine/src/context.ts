@@ -223,7 +223,7 @@ export function kickTo(c: MatchContext, speed: number, at?: number): void {
 export function keyframe(
   c: MatchContext,
   point?: [number, number],
-  opts: { phase?: BallPhase; place?: boolean; holder?: number; side?: Side } = {},
+  opts: { phase?: BallPhase; place?: boolean; holder?: number; side?: Side; at?: number } = {},
 ): void {
   let xy = point;
   if (!xy) {
@@ -234,7 +234,8 @@ export function keyframe(
   const kick = !opts.place ? c.pendingKick : null;
   c.pendingKick = null;
   c.keyframes.push({
-    t: c.t,
+    // `at`: geçmişe tarihli kayıt (ör. autta top, vuruştan birkaç saniye önce yerine konur).
+    t: opts.at ?? c.t,
     x: xy[0],
     y: xy[1],
     side: opts.side ?? c.pos,
