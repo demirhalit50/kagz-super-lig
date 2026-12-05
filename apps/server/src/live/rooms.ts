@@ -3,6 +3,7 @@ import {
   LiveMessageSchema,
   liveMatchTime,
   liveRevealedSeconds,
+  type ConditionSample,
   type LiveMessage,
   type LiveRole,
   type LiveSpeed,
@@ -44,6 +45,7 @@ interface Connection {
   sink: LiveSink;
   sentEvents: number;
   sentFrames: number;
+  sentCondition: number;
   lastState: string;
   lastWrite: number;
 }
@@ -61,6 +63,8 @@ export interface LiveRoom {
   adminSpeed: LiveSpeed;
   events: MatchEvent[];
   frames: PositionFrame[];
+  /** Dakika başına iki ilk 11'in kondisyonu (`matches.condition`). */
+  condition: ConditionSample[];
   goals: { t: number; side: Side | null }[];
   endMatchSeconds: number;
   connections: Set<Connection>;
@@ -122,6 +126,7 @@ export class LiveRooms {
         liveStartedAt: matches.liveStartedAt,
         liveSpeedChanges: matches.liveSpeedChanges,
         positions: matches.positions,
+        condition: matches.condition,
       })
       .from(matches)
       .where(eq(matches.fixtureId, fixtureId));
@@ -151,6 +156,7 @@ export class LiveRooms {
       adminSpeed: await matchdaySpeedAt(db, fixture.scheduledAt),
       events,
       frames: match.positions,
+      condition: match.condition ?? [],
       goals: events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side })),
       endMatchSeconds: events.at(-1)?.t ?? 0,
       connections: new Set(),
@@ -227,6 +233,7 @@ export class LiveRooms {
       sink,
       sentEvents: 0,
       sentFrames: 0,
+      sentCondition: 0,
       lastState: "",
       lastWrite: 0,
     };
@@ -347,9 +354,15 @@ export class LiveRooms {
    * Çağıran, izleyicilere gönderilmiş kısmın aynı kaldığını denetlemiştir; bağlantılar kaldıkları
    * yerden yeni veriyle devam eder.
    */
-  replaceMatch(room: LiveRoom, events: MatchEvent[], frames: PositionFrame[]): void {
+  replaceMatch(
+    room: LiveRoom,
+    events: MatchEvent[],
+    frames: PositionFrame[],
+    condition: ConditionSample[],
+  ): void {
     room.events = events;
     room.frames = frames;
+    room.condition = condition;
     room.goals = events.filter((e) => e.type === "goal").map((e) => ({ t: e.t, side: e.side }));
     room.endMatchSeconds = events.at(-1)?.t ?? 0;
     this.tickRoom(room);
@@ -438,6 +451,25 @@ export class LiveRooms {
         sse({ type: "frames", from: c.sentFrames, frames: room.frames.slice(c.sentFrames, to) }),
       );
       c.sentFrames = to;
+    }
+    // Kondisyon: açılmış dakikaların örnekleri (Kadrolar paneli), öncekilerin devamı.
+    let conditionEnd = c.sentCondition;
+    while (
+      conditionEnd < room.condition.length &&
+      room.condition[conditionEnd]!.minute * 60 <= horizon
+    ) {
+      conditionEnd++;
+    }
+    if (conditionEnd > c.sentCondition) {
+      write(
+        sse(
+          LiveMessageSchema.parse({
+            type: "condition",
+            samples: room.condition.slice(c.sentCondition, conditionEnd),
+          }),
+        ),
+      );
+      c.sentCondition = conditionEnd;
     }
     if (now - c.lastWrite >= HEARTBEAT_MS) write(": ping\n\n");
   }

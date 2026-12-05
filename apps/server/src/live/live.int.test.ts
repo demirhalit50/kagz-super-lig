@@ -63,7 +63,8 @@ function collector() {
     messages.flatMap((m) => (m.type === "state" ? [m.state] : [])) as LiveState[];
   const events = () => messages.flatMap((m) => (m.type === "events" ? m.events : []));
   const frames = () => messages.flatMap((m) => (m.type === "frames" ? m.frames : []));
-  return { sink, messages, states, events, frames, isClosed: () => closed };
+  const condition = () => messages.flatMap((m) => (m.type === "condition" ? m.samples : []));
+  return { sink, messages, states, events, frames, condition, isClosed: () => closed };
 }
 
 describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => {
@@ -231,6 +232,11 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
       expect(sent.every((e) => e.t <= horizon)).toBe(true);
       expect(seen.frames().every((f) => f.t <= horizon + 0.5)).toBe(true);
       expect(seen.frames().length).toBeGreaterThan(1500);
+      // Kondisyon: açılmış dakikalar, sırayla ve tekrarsız (Kadrolar paneli).
+      const minutes = seen.condition().map((c) => c.minute);
+      expect(minutes.length).toBeGreaterThan(10);
+      expect(minutes.every((m) => m * 60 <= horizon)).toBe(true);
+      expect(minutes).toEqual([...new Set(minutes)].sort((a, b) => a - b));
     }
     // Skor yalnızca saatin vardığı gollerden.
     const shown = all.filter((e) => e.type === "goal" && e.t <= time.matchSeconds);
