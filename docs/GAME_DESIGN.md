@@ -545,6 +545,8 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç sonu raporu:** Skor, gol dakikaları, topa sahip olma, şutlar, xG zaman çizelgesi, oyuncu puanları, maçın oyuncusu ve maçın hikâyesini anlatan kısa bir metin.
 
+**Maç sonu puanları (kullanıcı isteği, 2026-12-05):** Canlı izlenen maç bitince ekran rapora geçer; oyuncu puanları ve maçın oyuncusu skorun hemen altında durur. Oyuncunun **sezon puan ortalaması** (bu sezon oynanmış lig, kupa ve play-off maçlarındaki puanlarının ortalaması, bir ondalık; puan aldığı maç sayısıyla) herkese açıktır ve kadroda, oyuncu kartında ve profilde görünür. Yayındaki maçın puanı sonuç açıklanmadan ortalamaya girmez. Puanın gelişime etkisi **Günlük gelişim** işiyle gelir.
+
 **Uygulama kuralları:**
 
 - **Motoru kendimiz yazıyoruz.** Hazır motorlar (footballsim, Open Football, Openfoot Manager) sadece fikir kaynağı.

@@ -1,10 +1,11 @@
 import type { PlayerPublic } from "@kagz/shared";
-import { ArrowLeft, ClipboardList, SlidersHorizontal } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { ArrowLeft, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";
+import { useFullTime } from "@/features/match/full-time";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
 import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
@@ -42,6 +43,14 @@ export function MatchPage() {
   const startAtParam = Number(params.get("t"));
   const startAt = Number.isFinite(startAtParam) && startAtParam > 0 ? startAtParam : 0;
   const played = match.data?.fixture.status === "played";
+  // Canlı izlenen maç bitince rapor açılır, puanlar ve maçın oyuncusu en üstte durur (bir kez).
+  const fullTime = useFullTime(fixtureId, match.data?.fixture.status);
+  const shownFullTime = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fullTime || !fixtureId || shownFullTime.current === fixtureId) return;
+    shownFullTime.current = fixtureId;
+    setParams({ view: "report" }, { replace: true });
+  }, [fullTime, fixtureId, setParams]);
   const replay = useMatchReplay(fixtureId, played);
   const commentary = useMatchCommentary(fixtureId, played);
   const clubs = useClubs();
@@ -182,6 +191,17 @@ export function MatchPage() {
               </>
             ) : match.data ? (
               <>
+                {fullTime && (
+                  <p
+                    role="status"
+                    className="flex items-center gap-2 rounded-lg border border-home/40 bg-home/10 p-3 text-sm"
+                  >
+                    <Flag className="size-4 shrink-0 text-home" aria-hidden />
+                    <span>
+                      <strong>Maç bitti.</strong> Oyuncu puanları ve maçın oyuncusu raporun başında.
+                    </span>
+                  </p>
+                )}
                 <div
                   role="tablist"
                   aria-label="Maç"
@@ -242,6 +262,7 @@ export function MatchPage() {
                     awayName={away?.name ?? "Deplasman"}
                     replay={replay.data}
                     replayLoading={replay.isLoading}
+                    ratingsFirst={fullTime}
                   />
                 )}
                 {played && <MatchVerificationPanel fixture={match.data.fixture} />}

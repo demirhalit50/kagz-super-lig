@@ -447,9 +447,9 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] Derbiler daha seyrek: kulüp başına ortalama ~1 derbi; sarı kart 0, kıl payı sonuç ve son dakika golü +1, canlı ligin gerginliği yeniden hesaplandı (GAME_DESIGN › Derbiler)
   - [x] Kalkan kaldırıldı: trol savunması yalnızca ayna; kaldırıldığı anda açık olan kalkanın jetonu iade (GAME_DESIGN › İddia ve kara market)
   - [x] PAF'a yüksek MY'li genç gelme ihtimali: hazır genç (avcıya göre %10–25, MY potansiyelin ~%73–86'sı; GAME_DESIGN › Hazır genç)
-  - [ ] Maç puanı: canlı ekranda maç bitince puanlar, puan haftalık gelişimi etkiler, kadro ve oyuncu profilinde sezon ortalaması
+  - [x] Maç puanı: canlı ekranda maç bitince puanlar ve maçın oyuncusu, kadro, oyuncu kartı ve profilde sezon ortalaması (GAME_DESIGN › Maç sonu puanları)
   - [ ] Canlı maçta oyuncuya dokununca özellikleri
-  - [ ] Günlük gelişim ve menajere günlük antrenman raporu
+  - [ ] Günlük gelişim ve menajere günlük antrenman raporu; maç puanı gelişimi etkiler (7+ hızlı, zayıf yavaş)
   - [ ] Özellik antrenmanı: kulübün 6 antrenman puanı, en çok 3 oyuncu
 
 ## Notlar
