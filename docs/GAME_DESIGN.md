@@ -29,15 +29,15 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 
 **Değişti (Halit kararı, 2026-12-05):** Takımlar çok zayıf geliyordu (kadro ortalaması ~54, en zayıf oyuncu ~31). Bot güçleri 10 MY yükseldi (önce 45 / 52 / 58 / 64 / 70); başlangıç A takımı kuralı için bkz. Oyuncu modeli › Başlangıç A takımı.
 
-| Kural            | Başlangıç değeri                                                           |
-| ---------------- | -------------------------------------------------------------------------- |
-| Takım sayısı     | 12 (eksikler bot)                                                          |
-| Maç günleri      | Haftada 2, sabit saat                                                      |
-| Taktik teslimi   | Maçtan 1 saat önce kilitlenir. Teslim etmeyen son kaydettiği taktiği oynar |
-| A takım kadrosu  | En az 18, en fazla 25 oyuncu                                               |
-| PAF kadrosu      | En fazla 15 oyuncu, 21 yaş ve altı                                         |
-| Puan             | Galibiyet 3, beraberlik 1                                                  |
-| Puan eşitliğinde | İkili averaj, genel averaj, atılan gol, kura sırası                        |
+| Kural            | Başlangıç değeri                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Takım sayısı     | 12 (eksikler bot)                                                                                                              |
+| Maç günleri      | Haftada 2, sabit saat                                                                                                          |
+| Taktik teslimi   | Kilit yok (Halit kararı, 2026-12-05): taktik maç başlayana kadar değiştirilebilir. Teslim etmeyen son kaydettiği taktiği oynar |
+| A takım kadrosu  | En az 18, en fazla 25 oyuncu                                                                                                   |
+| PAF kadrosu      | En fazla 15 oyuncu, 21 yaş ve altı                                                                                             |
+| Puan             | Galibiyet 3, beraberlik 1                                                                                                      |
+| Puan eşitliğinde | İkili averaj, genel averaj, atılan gol, kura sırası                                                                            |
 
 **Eksikleri dolduran botlar (Hamıbıra kararı, 2026-12-01):** Sezon başlarken kulüp sayısı 12'nin (`settings` › `league.teams`) altındaysa eksikler otomatik bot takımla tamamlanır. Kulüp sayısı tekse bir bot daha eklenir: bay haftası olmaz, herkes her hafta oynar. Bu botların ilk 11 gücü, kullanıcı takımlarının ortalamasının 5 MY altındadır (`league.fillBotOffset`): bot dolgu takımıdır, şampiyonluğu belirlememelidir. Herkes botlarla ikişer kez oynadığı için kullanıcılar arasında adildir. **Değişti (Halit kararı, 2026-12-04):** Admin yeni sezon formunda kaç bot ekleneceğini kendisi yazar (varsayılan 0); otomatik doldurma yalnızca bu sayı verilmezse (ör. ilk kurulumda) çalışır. Kulüp sayısı tek kalabilir: her hafta bir takım bay geçer. Toplam yine `league.maxClubs`ı aşamaz; iki lig seçilirse bot eklenmez.
 
@@ -811,7 +811,7 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
   - **Kara market:** Yalnızca kişisel kozmetik alır (avatar, çerçeve, profil arka planı, isim rengi). Kulüp eşyası (amblem süsü, kulüp teması, pankart) alamaz, trol ve savunma (ayna) yapamaz.
   - **Menajer olmak:** Admin misafire kulüplü bir davet üretirse kişi şifresini belirlediğinde o kulübün menajeri olur; jetonu kalır, favorisi silinir. Yönetici ya da kulübü olan biri misafir yapılamaz.
 - **Doğrulanabilir maçlar (commit-reveal):** Maçtan önce seed'in hash'i yayımlanır, maçtan sonra seed açıklanır. İsteyen herkes maçı yeniden oynatıp aynı sonucu alır.
-  - **Girdi taahhüdü (Hamıbıra kararı, 2026-12-01):** Maça 1 saat kala, taktik kilidiyle birlikte maçın girdisi dondurulur: iki takımın kadrosu (yalnızca görünen özellikler), taktiği ve motor ayarları. Girdinin özeti (seed ile tuzlanmış sha256) hemen yayımlanır; maç tam bu girdiyle oynanır, kilitten sonraki hiçbir değişiklik maçı etkilemez. Maçtan sonra seed ve girdi birlikte açıklanır; isteyen iki özeti yeniden hesaplar ve maçı aynı motor sürümüyle yeniden oynatır.
+  - **Girdi taahhüdü (Hamıbıra kararı, 2026-12-01):** Maç oynatılırken (yayında başlamadan az önce) maçın girdisi dondurulur (taktik kilidi yok, Halit kararı 2026-12-05; `league.tacticLockMinutes` 0): iki takımın kadrosu (yalnızca görünen özellikler), taktiği ve motor ayarları. Girdinin özeti (seed ile tuzlanmış sha256) hemen yayımlanır; maç tam bu girdiyle oynanır, kilitten sonraki hiçbir değişiklik maçı etkilemez. Maçtan sonra seed ve girdi birlikte açıklanır; isteyen iki özeti yeniden hesaplar ve maçı aynı motor sürümüyle yeniden oynatır.
 - **Zincirleme kayıt:** Maç sonucu, transfer ve bütçe değişiklikleri bir öncekinin hash'ini içeren bir kayıtta tutulur. Günün son hash'i her gece Discord grubuna gönderilir.
 - **Adalet testi:** Takım kimlikleri değiştirilerek oynatılan binlerce maçta sonuç dağılımı değişmemelidir.
 

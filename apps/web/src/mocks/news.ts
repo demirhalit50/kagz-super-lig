@@ -45,7 +45,7 @@ function build(): NewsItem[] {
       id: "news-announcement-1",
       kind: "announcement",
       title: "Yeni sezon başladı",
-      body: "Fikstür yayımlandı. Maç günleri salı ve cuma 21:00. Taktiklerinizi maçtan 1 saat önceye kadar kaydedin.",
+      body: "Fikstür yayımlandı. Maç günleri salı ve cuma 21:00. Taktiklerinizi maç başlayana kadar kaydedin.",
       publishedAt: new Date(Date.parse(first.scheduledAt) - 3 * 24 * HOUR).toISOString(),
       author: "Lig yönetimi",
       source: "system",

@@ -72,7 +72,7 @@ describe("nasıl oynanır turu", () => {
     ]);
     expect(guest.map((s) => s.key)).not.toContain("tactic");
     const text = [...manager, ...guest].flatMap((s) => s.points).join(" ");
-    expect(text).toContain("1 saat önce kilitlenir");
+    expect(text).toContain("maç başlayana kadar değiştirebilirsin");
     expect(text).not.toMatch(/\b(12|22) (takım|hafta)/);
   });
 
@@ -82,7 +82,7 @@ describe("nasıl oynanır turu", () => {
     const dialog = await screen.findByRole("dialog", { name: "Kulübünü sen yönetirsin" });
     expect(within(dialog).getByText("Nasıl oynanır · 1/5")).toBeInTheDocument();
 
-    for (const title of ["Maç günleri", "Taktik kilidi", "Gelişim", "Transfer: açık artırma"]) {
+    for (const title of ["Maç günleri", "Taktik", "Gelişim", "Transfer: açık artırma"]) {
       fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /İleri/ }));
       expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
     }
@@ -106,7 +106,7 @@ describe("nasıl oynanır turu", () => {
     cleanup();
     renderAt("/how-to-play");
     expect(await screen.findByRole("heading", { name: "Nasıl oynanır" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "3. Taktik kilidi" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3. Taktik" })).toBeInTheDocument();
   });
 
   it("misafire farklı ilk adım, taktik adımı yok", async () => {
