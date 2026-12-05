@@ -134,6 +134,7 @@ import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } fro
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, scoutNetworkOf, upgradeFacility } from "./facilities";
+import { mockTrainingReport } from "./training-report";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import {
   financeDetail,
@@ -1415,6 +1416,13 @@ export const handlers = [
     };
     trainings.set(saved.clubId, saved);
     return saved;
+  }),
+  // Günlük antrenman raporu: yalnızca kulübün sahibine.
+  handle(contract.getTrainingReport, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi kulübünün antrenman raporunu görebilirsin");
+    }
+    return mockTrainingReport(params.clubId!);
   }),
   // PAF antrenmanı: A takımınkiyle aynı kurallar, ayrı odak.
   handle(contract.getYouthTraining, ({ params }) => {

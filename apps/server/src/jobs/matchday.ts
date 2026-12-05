@@ -66,8 +66,8 @@ export interface MatchdaySummary {
   started: string[];
   /** Sonucu kesinleşen maçlar (`played`). */
   played: { fixtureId: string; score: string }[];
-  /** Haftalık gelişimi hesaplanan haftalar (bütün maçları biten turlar). */
-  developed: number[];
+  /** Günlük gelişimi işlenen gün (YYYY-MM-DD; günde bir kez). */
+  developed: string[];
   /** Bu çalışmada kapanan sezon (yaşlanma ve emeklilik işlendi); yoksa null. */
   seasonEnded: number | null;
   /** İki ligde kurulan play-off maçı (bu çalışmada); yoksa null. */
@@ -443,7 +443,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
  *    kaydedilir. Yayınsız kipte durum hemen `played` olur (seed ve girdi artık açıklanabilir);
  *    yayında `live` olur ve sonuç gizli kalır.
  * 3. **Yayın sonu:** ortak saati maçın sonuna varan canlı maçlar kesinleşir (`played`).
- * 4. **Haftalık gelişim:** bütün maçları biten haftanın oyuncu gelişimi hesaplanır.
+ * 4. **Günlük gelişim:** saati geldiyse bugünün antrenmanı (oyuncu gelişimi) işlenir (günde bir kez).
  * 5. **Sezon sonu:** sezonun bütün maçları bitince emeklilik ve yaşlanma işlenir (bir kez).
  * 6. **Transfer dönemleri:** takvimdeki saati gelen dönem açılır, havuzu üretilir; süresi dolan
  *    oyuncular kesinleşir (kazanan oyuncuyu alır ve öder), biten dönem kapanır.
@@ -627,8 +627,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
       }
     }
   }
-  // --- 4. Haftalık gelişim ---
-  // Bütün maçları biten haftanın gelişimi bir kez hesaplanır (GAME_DESIGN › Gelişim).
+  // --- 4. Günlük gelişim ---
+  // Saati gelince günün gelişimi bir kez hesaplanır (GAME_DESIGN › Günlük gelişim).
   try {
     summary.developed = await runDueDevelopment(db, now);
   } catch (err) {

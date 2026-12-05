@@ -3,6 +3,7 @@ import {
   ClubDetailSchema,
   PlayerProfileSchema,
   SECRET_PLAYER_FIELDS,
+  type Attributes,
   type ClubDetail,
   type Tactic,
 } from "@kagz/shared";
@@ -278,9 +279,13 @@ describe.runIf(HAS_TEST_DB)("API (gerçek veritabanı)", () => {
     await db.delete(fixtures);
     await addFixture(db, A.id, B.id, 600);
     await db.execute(sql`update fixtures set season = 2`);
+    const [{ attributes }] = (await db
+      .select({ attributes: players.attributes })
+      .from(players)
+      .where(eq(players.id, playerId))) as [{ attributes: Attributes }];
     await db.insert(playerHistory).values([
-      { playerId, season: 1, week: 10, currentAbility: 40, attributes: {} as never },
-      { playerId, season: 1, week: 34, currentAbility: 44, attributes: {} as never },
+      { playerId, season: 1, week: 10, currentAbility: 40, attributes },
+      { playerId, season: 1, week: 34, currentAbility: 44, attributes },
     ]);
 
     const res = await get(`/api/players/${playerId}`, cookie);

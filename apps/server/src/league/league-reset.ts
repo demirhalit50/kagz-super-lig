@@ -17,6 +17,7 @@ import {
   coaches,
   cupRounds,
   cupTies,
+  developmentDays,
   developmentRuns,
   facilities,
   fixtures,
@@ -93,7 +94,7 @@ export async function resetLeague(
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     // Sezon başlatma ve kontrolleri, kulüp kurma ve çöp kutusu, transfer dönemi açma/kapama,
-    // haftalık gelişim ve sezon sonu işleri araya giremez (hepsi aynı sırayla kilitlenir).
+    // günlük gelişim ve sezon sonu işleri araya giremez (hepsi aynı sırayla kilitlenir).
     for (const lock of [SEASON_LOCK, CLUBS_LOCK, AUCTION_LOCK, DEVELOPMENT_LOCK, SEASON_END_LOCK]) {
       await tx.execute(sql`select pg_advisory_xact_lock(${lock})`);
     }
@@ -149,6 +150,7 @@ export async function resetLeague(
     await tx.delete(aiNews);
     await tx.delete(news);
     await tx.delete(developmentRuns);
+    await tx.delete(developmentDays);
     await tx.delete(clubSponsors);
 
     // Kadro ve personel (oyuncu geçmişi oyuncuyla birlikte gider); aday listeleri de.

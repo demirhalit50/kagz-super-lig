@@ -69,6 +69,17 @@ export interface DevelopmentContext {
    * verilmeyen özellik 1 sayılır. Antrenörsüz kulüpte verilmez (1).
    */
   coach?: number | Partial<Record<AttributeKey, number>>;
+  /**
+   * Maç puanı çarpanı (GAME_DESIGN › Günlük gelişim): son maçlarında iyi puan alan daha hızlı,
+   * kötü puan alan daha yavaş gelişir. Sunucu hesaplar (`settings` › `development.ratingEffect`);
+   * verilmezse 1.
+   */
+  form?: number;
+  /**
+   * Bu adımın bir haftalık gelişimin ne kadarı olduğu (günlük gelişimde haftanın bir günü,
+   * ör. 0,35). Kazanım ve sapma bununla çarpılır; verilmezse 1 (tam hafta).
+   */
+  scale?: number;
 }
 
 export interface DevelopmentResult {
@@ -88,19 +99,21 @@ export function ageBase(age: number, rules: DevelopmentRules): number {
 }
 
 /**
- * Bu haftanın ΔMY değeri. `noise`: −1…+1 arası rastgele sayı (ε = noise × rules.noise).
- * Gelişim eksiye düşmez (gerileme yaşlanmanın işidir); yaş tabanı sıfırsa sapma da uygulanmaz.
+ * Bu adımın ΔMY değeri. `noise`: −1…+1 arası rastgele sayı (ε = noise × rules.noise). Günlük
+ * gelişimde (`ctx.scale`) hem kazanım hem sapma haftanın o payıyla çarpılır. Gelişim eksiye düşmez
+ * (gerileme yaşlanmanın işidir); yaş tabanı sıfırsa sapma da uygulanmaz.
  */
 export function weeklyGain(
   player: Pick<DevelopmentPlayer, "age" | "potential" | "growthRate" | "personality"> & {
     currentAbility: number;
   },
-  ctx: Pick<DevelopmentContext, "playingTime" | "coach">,
+  ctx: Pick<DevelopmentContext, "playingTime" | "coach" | "form" | "scale">,
   rules: DevelopmentRules,
   noise = 0,
 ): number {
   const base = ageBase(player.age, rules);
-  if (base === 0 || player.potential <= 0) return 0;
+  const scale = Math.max(0, ctx.scale ?? 1);
+  if (base === 0 || player.potential <= 0 || scale === 0) return 0;
   const gap = Math.max(0, player.potential - player.currentAbility) / player.potential;
   const gain =
     base *
@@ -108,9 +121,10 @@ export function weeklyGain(
       rules.personality[player.personality] *
       rules.minutesFactor[ctx.playingTime] *
       (typeof ctx.coach === "number" ? ctx.coach : 1) *
+      (ctx.form ?? 1) *
       gap +
     noise * rules.noise;
-  return Math.max(0, gain);
+  return Math.max(0, gain * scale);
 }
 
 const GROUP_OF = new Map<AttributeKey, keyof Attributes>(

@@ -65,7 +65,7 @@ export const SETTINGS = {
     default: 0.2,
     description: "Kondisyon özelliğinin toparlanmaya etkisi (1 → −oran, 20 → +oran)",
   },
-  // --- Haftalık gelişim (GAME_DESIGN › Gelişim): ΔMY = B × GK × A × S × T × (PO − MY) / PO + ε ---
+  // --- Gelişim (GAME_DESIGN › Gelişim): ΔMY = B × GK × A × S × T × M × (PO − MY) / PO + ε ---
   // Sayılar GAME_DESIGN › Gelişim sayıları tablosunda (Hamıbıra kararı, 2026-12-01).
   "development.ageBase.young": {
     schema: z.number().min(0).max(5),
@@ -127,6 +127,26 @@ export const SETTINGS = {
     schema: z.number().min(0).max(1),
     default: 0.5,
     description: "Mevkinin ana özellikleri dışındaki özelliklerin gelişim payı",
+  },
+  // --- Günlük gelişim (GAME_DESIGN › Günlük gelişim; kullanıcı isteği 2026-12-05, sayılar Hamıbıra
+  // kararı). Sezonun haftalık gelişimi sezon günlerine bölünür; toplam aynı kalır.
+  "development.dailyHour": {
+    schema: z.number().int().min(0).max(23),
+    default: 6,
+    description: "Günlük gelişimin (antrenman) işlendiği saat, lig saat diliminde",
+  },
+  "development.ratingEffect": {
+    schema: z
+      .object({
+        neutral: z.number().min(1).max(10),
+        perPoint: z.number().min(0).max(1),
+        min: z.number().min(0.5).max(1),
+        max: z.number().min(1).max(1.5),
+      })
+      .strict(),
+    default: { neutral: 6.5, perPoint: 0.1, min: 0.85, max: 1.15 },
+    description:
+      "Maç puanının gelişime etkisi: kulübün son 4 lig maçında aldığı puanların ortalaması neutral'dan 1 puan yukarıda perPoint kadar hızlı, aşağıda o kadar yavaş (min–max arası); puanı olmayan 1",
   },
   // --- Yaşlanma ve emeklilik (GAME_DESIGN › Yaşlanma ve emeklilik; Hamıbıra kararı, 2026-12-02) ---
   "aging.slow": {

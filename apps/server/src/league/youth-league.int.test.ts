@@ -19,7 +19,7 @@ import { runMatchday } from "../jobs/matchday";
 import { SETTINGS } from "../settings/defaults";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { login, seedTestLeague, testConfig, type TestClub } from "../test/league";
-import { recentMinutes } from "./development";
+import { recentMinutes, runWeeklyDevelopment } from "./development";
 import { startSeason } from "./service";
 import { youthMatchTeam } from "./youth-league";
 
@@ -192,10 +192,12 @@ describe.runIf(HAS_TEST_DB)("PAF ligi ve PAF antrenman odağı (gerçek veritaba
     for (const p of squad) {
       expect(minutes.minutes(A.id, p.id)).toBe(row!.minutes[p.id] ?? 0);
     }
-    // Hafta bittiği için gelişim de hesaplandı (PAF oyuncuları dahil).
+    // Gelişim PAF oyuncularını da kapsar.
+    expect(await runWeeklyDevelopment(db, 1, 1)).toBe(
+      (await db.select().from(players)).filter((p) => p.clubId).length,
+    );
     const [run] = await db.select().from(developmentRuns);
     expect(run).toMatchObject({ season: 1, week: 1 });
-    expect(run!.players).toBe((await db.select().from(players)).filter((p) => p.clubId).length);
   });
 
   it("A takımın maç kadrosuna yazılan PAF oyuncusu o hafta PAF maçında oynamaz", async () => {

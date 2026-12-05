@@ -50,14 +50,24 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 
 **Puan eşitliği (Hamıbıra kararı, 2026-12-01):** Sıra puan, averaj, atılan gole göre belirlenir. Hâlâ eşit kalan takımlar ikili maçlarla ayrılır: kendi aralarındaki maçlardan bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo yalnızca bir kısmını ayırırsa, eşit kalanlara yalnızca kendi maçlarıyla yeniden bakılır. İkili maçlar da eşitse sezonun **kura sırası** belirler: kimse değiştiremez, herkes doğrulayabilir (kulüp adı ya da sırası kullanılmaz). Aynı sıra sezon içinde de geçerlidir (kupa kurası gibi kurallar lig sırasını kullanır).
 
+**Günlük gelişim (kullanıcı isteği, 2026-12-05; sayılar Hamıbıra kararı):**
+
+- Oyuncular her gün antrenman yapar: gelişim, sezonun ilk maç gününden sonraki her gün lig saatiyle 06:00'da (`development.dailyHour`) bir kez işlenir. Formül yukarıdakidir; her gün bir haftalık gelişimin bir payı uygulanır (sapma da o payla küçülür).
+- **Pay:** sezonun henüz işlenmemiş haftalık gelişimi, bugünden son lig maç gününe kadar kalan günlere eşit bölünür. Böylece sezonun toplamı değişmez (22 hafta); takvim değişse ya da sunucu bir gün çalışmasa kalan günlerin payı biraz büyür. Sezon kapanırken artan pay tek adımda işlenir.
+- S (süre) ve M (maç puanı) kulübün oynanmış son 4 lig maçına bakar.
+- **Maç puanı M:** son 4 lig maçındaki puan ortalaması 6,5'ten her 1 puan yukarıda %10 hızlı, aşağıda %10 yavaş gelişim; ×0,85 ile ×1,15 arası (`development.ratingEffect`). Ör. 7,5 ortalama ×1,10; 5,5 ortalama ×0,90. Puanı olmayan (oynamayan, PAF oyuncusu) ×1.
+- Antrenman odağı değişikliği ertesi sabahki antrenmanda geçerli olur.
+- **Günlük antrenman raporu:** menajer her sabah antrenman sayfasında o günün antrenmanında özelliği ya da MY'si artan oyuncularını görür (A takım ve PAF ayrı sekmede; ana sayfada kısa kart). Rapor yalnızca kulübün sahibine açıktır ve gizli değer (PO, GK, kesirli ilerleme) göstermez.
+- Gelişim okları (oyuncu sayfası) günlük kayıtlarda da her lig haftasının son kaydıyla karşılaştırır: "son 4 haftanın" değişimi.
+
 **Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
 
 **Sezon döngüsü:**
 
 1. **Sezon öncesi (1 hafta):** Yaz açık artırması, PAF'a yeni gençler, antrenör sözleşmeleri, hazırlık maçları.
-2. **İlk yarı (11 hafta):** Maçlar, haftalık gelişim.
+2. **İlk yarı (11 hafta):** Maçlar, günlük gelişim (antrenman).
 3. **Devre arası (birkaç gün):** Kısa kış açık artırması.
-4. **İkinci yarı (11 hafta):** Maçlar, haftalık gelişim.
+4. **İkinci yarı (11 hafta):** Maçlar, günlük gelişim (antrenman).
 5. **Sezon sonu:** Ödüller, yaşlanma ve emeklilik, sözleşme bitişleri, tesis yatırımlarının tamamlanması.
 
 **İki lig ve düşme-çıkma (Halit kararı, 2026-12-01):** Varsayılan tek lig. İkinci lig isteğe bağlıdır: admin yeni sezonu başlatırken "İki lig" seçer ve her kulübü Süper Lig ya da 1. Lig'e atar (her işlem işlem kaydına düşer). Lig büyüklüğü sabit değildir; her lig kendisine atanan kulüplerle çift devreli oynar, her ligde en az 2 kulüp olur.
@@ -115,19 +125,20 @@ PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-
 
 ## Gelişim, yaşlanma ve büyük anlar
 
-Gelişim her hafta sunucuda hesaplanır. Oyuncu potansiyeline yaklaştıkça yavaşlar, potansiyelini hiçbir zaman geçemez.
+Gelişim her gün sunucuda hesaplanır (bkz. **Günlük gelişim**). Oyuncu potansiyeline yaklaştıkça yavaşlar, potansiyelini hiçbir zaman geçemez.
 
-**Haftalık gelişim:**
+**Gelişim formülü (bir haftalık gelişim):**
 
 ```
-ΔMY = B_yaş × GK × A × S × T × (PO − MY) / PO + ε
+ΔMY = B_yaş × GK × A × S × T × M × (PO − MY) / PO + ε
 ```
 
 - B (yaş tabanı): 16–20 yaş yüksek, 21–24 orta, 25–28 düşük, 29 ve üstü sıfır.
 - GK: oyuncunun gizli gelişim katsayısı.
-- A (antrenman): Haftalık antrenman odak seçimi. Seçilen özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir.
+- A (antrenman): Antrenman odak seçimi. Seçilen özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir.
 - S (süre): Son 4 haftada A takımda ya da PAF'ta düzenli oynayan 1,0. Az oynayan 0,8, hiç oynamayan 0,5.
 - T (antrenör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası.
+- M (maç puanı): Son 4 lig maçındaki puan ortalamasına göre 0,85 ile 1,15 arası (bkz. **Günlük gelişim**).
 - ε: Haftalık küçük, çok sınırlı rastgele sapma.
 
 Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
@@ -143,7 +154,7 @@ Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 | Sapma ε                  | Haftada en çok ±0,03 MY; gelişimi eksiye düşürmez                                                           |
 | Özelliklere dağıtım      | Mevkinin ana özellikleri tam pay, yan özellikler yarım pay; saha oyuncusu kalecilikte gelişmez              |
 
-Sezonda 22 gelişim haftası vardır; bir haftanın gelişimi o haftanın bütün maçları bitince hesaplanır. Özellikler tam sayı kalır: haftalık küçük kazanımlar gizli bir ilerlemede birikir. Bu sayılarla 17 yaşında MY'si 50, potansiyeli 85 olan ve düzenli oynayan bir oyuncu ortalama olarak şöyle gelişir:
+Sezonun toplam gelişimi lig haftası sayısı kadar haftalık gelişimdir (22 hafta); günlere bölünerek işlenir. Özellikler tam sayı kalır: küçük kazanımlar gizli bir ilerlemede birikir. Bu sayılarla 17 yaşında MY'si 50, potansiyeli 85 olan ve düzenli oynayan bir oyuncu ortalama olarak şöyle gelişir:
 
 | Gelişim katsayısı | 21 yaş | 25 yaş | 29 yaş |
 | ----------------- | ------ | ------ | ------ |
@@ -545,7 +556,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç sonu raporu:** Skor, gol dakikaları, topa sahip olma, şutlar, xG zaman çizelgesi, oyuncu puanları, maçın oyuncusu ve maçın hikâyesini anlatan kısa bir metin.
 
-**Maç sonu puanları (kullanıcı isteği, 2026-12-05):** Canlı izlenen maç bitince ekran rapora geçer; oyuncu puanları ve maçın oyuncusu skorun hemen altında durur. Oyuncunun **sezon puan ortalaması** (bu sezon oynanmış lig, kupa ve play-off maçlarındaki puanlarının ortalaması, bir ondalık; puan aldığı maç sayısıyla) herkese açıktır ve kadroda, oyuncu kartında ve profilde görünür. Yayındaki maçın puanı sonuç açıklanmadan ortalamaya girmez. Puanın gelişime etkisi **Günlük gelişim** işiyle gelir.
+**Maç sonu puanları (kullanıcı isteği, 2026-12-05):** Canlı izlenen maç bitince ekran rapora geçer; oyuncu puanları ve maçın oyuncusu skorun hemen altında durur. Oyuncunun **sezon puan ortalaması** (bu sezon oynanmış lig, kupa ve play-off maçlarındaki puanlarının ortalaması, bir ondalık; puan aldığı maç sayısıyla) herkese açıktır ve kadroda, oyuncu kartında ve profilde görünür. Yayındaki maçın puanı sonuç açıklanmadan ortalamaya girmez. Puanın gelişime etkisi: bkz. Gelişim › **Günlük gelişim**.
 
 **Uygulama kuralları:**
 

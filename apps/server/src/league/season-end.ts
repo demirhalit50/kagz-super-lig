@@ -22,7 +22,7 @@ import { expireCoachContracts, retireFreeCoaches } from "./coaches";
 import { expireContracts } from "./contracts";
 import { ageScouts, expireScoutContracts, retireFreeScouts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
-import { runDueDevelopment } from "./development";
+import { runRemainingDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
 import { settleSponsors } from "./sponsor";
@@ -126,8 +126,8 @@ export async function seasonEndInTx(
     .where(and(eq(fixtures.season, season), unfinished()));
   if ((open?.n ?? 0) > 0) return null;
 
-  // Sıra önemli: önce son haftaların gelişimi, sonra yaşlanma.
-  await runDueDevelopment(tx, now);
+  // Sıra önemli: önce kalan gelişim (son gün işlenmediyse), sonra yaşlanma.
+  await runRemainingDevelopment(tx, season, now);
   // Antrenörler: oyuncuların yaşı artmadan (genç payı sezondaki yaşlarla) ve sözleşmeler bitmeden.
   const coachGrowth = await developCoaches(tx, season);
   const scoutsRetired = await ageScouts(tx);

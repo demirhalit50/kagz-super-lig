@@ -515,6 +515,15 @@ export const useTraining = (clubId: string | undefined, squad: TrainingSquad = "
     enabled: !!clubId,
   });
 
+/** Günlük antrenman raporu (yalnızca kulübün sahibine; her sabah değişir). */
+export const useTrainingReport = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["training-report", clubId],
+    queryFn: () => api.getTrainingReport({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+    staleTime: 5 * 60_000,
+  });
+
 /** Antrenman odağını kaydeder ve önbelleği hemen günceller. */
 export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad = "first") {
   const qc = useQueryClient();
