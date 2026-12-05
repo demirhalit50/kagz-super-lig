@@ -1220,17 +1220,17 @@ export const SETTINGS = {
   },
   "derby.points.yellowCard": {
     schema: z.number().int().min(0).max(20),
-    default: 1,
+    default: 0,
     description: "Gerginlik: maçtaki her sarı kart",
   },
   "derby.points.closeResult": {
     schema: z.number().int().min(0).max(20),
-    default: 2,
+    default: 1,
     description: "Gerginlik: bir farklı ya da berabere biten maç",
   },
   "derby.points.lateGoal": {
     schema: z.number().int().min(0).max(20),
-    default: 2,
+    default: 1,
     description: "Gerginlik: son dakikalarda atılan her gol (bkz. derby.lateGoalMinute)",
   },
   "derby.points.thrashing": {

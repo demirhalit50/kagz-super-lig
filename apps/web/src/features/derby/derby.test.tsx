@@ -48,8 +48,10 @@ describe("derbi uçları (mock)", () => {
         expect(x.tension).toBe(x.recent.reduce((s, e) => s + e.points, 0));
       }
       for (const e of x.recent) {
-        const per = { redCard: 3, yellowCard: 1, closeResult: 2, lateGoal: 2, thrashing: 3 };
+        const per = { redCard: 3, closeResult: 1, lateGoal: 1, thrashing: 3 };
         if (e.reason in per) expect(e.points).toBe(e.count * per[e.reason as keyof typeof per]);
+        // Sarı kart 0 puan: kalem yazılmaz.
+        expect(e.reason).not.toBe("yellowCard");
       }
     }
     const mine = r.rivalries.find((x) => rivalryKey(...x.clubIds) === nextKey)!;

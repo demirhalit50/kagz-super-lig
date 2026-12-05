@@ -628,14 +628,16 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | Olay                                               | Gerginlik |
 | -------------------------------------------------- | --------- |
 | Kırmızı kart (her biri)                            | +3        |
-| Sarı kart (her biri)                               | +1        |
-| Bir farklı ya da berabere maç                      | +2        |
-| Son 10 dakikada gol (her biri)                     | +2        |
+| Sarı kart (her biri)                               | 0         |
+| Bir farklı ya da berabere maç                      | +1        |
+| Son 10 dakikada gol (her biri)                     | +1        |
 | 4 ve üstü farklı maç                               | +3        |
 | Basın toplantısında o rakibe sert ya da trol cevap | +1        |
 | Maçta kavga                                        | +5        |
 
 Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker maçı daha çok anlatır ve öncesinde derbi haberi yazar. Sayılar `settings`'tedir.
+
+**Daha seyrek derbi (kullanıcı isteği, 2026-12-05):** Eski puanlarla (sarı kart +1, kıl payı sonuç +2, son dakika golü +2) maç başına ~6 gerginlik birikiyordu; 12 kulüplü ligde sezon sonunda 66 eşleşmenin hepsi derbi oluyor, maçların ~%8'inde kavga çıkıyordu. Hedef kulüp başına ortalama ~1 derbi: sarı kart artık gerginlik yazmaz, kıl payı sonuç ve son dakika golü +1'dir, eşik 10 kalır. Simülasyonda (12 kulüp, 8 sezon, basın toplantısı ve kupa hariç) sezon sonunda ~4–5 derbi eşleşmesi (kulüp başına ~0,7) kalır, kavga maç başına ~%0,6'ya iner; basın toplantısı ve kupa maçlarıyla kulüp başına ~1 olur. Değişiklikte canlı ligin bu sezonki gerginliği yeni puanlarla yeniden hesaplandı.
 
 **Kavga (kullanıcı isteği, 2026-12-04):** Gergin eşleşmelerde maçta kavga çıkabilir.
 

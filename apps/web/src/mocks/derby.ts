@@ -56,7 +56,8 @@ export function rivalries(rules: DerbyRules, points: TensionPoints): Rivalries {
     if (diff <= 1) items.push(["closeResult", 1]);
     if (diff >= 4) items.push(["thrashing", 1]);
     for (const [reason, n] of items) {
-      if (n > 0) {
+      // Sunucu gibi: puanı 0 olan kalem (ör. sarı kart) yazılmaz.
+      if (n > 0 && points[reason] > 0) {
         add(
           f.homeClubId,
           f.awayClubId,
