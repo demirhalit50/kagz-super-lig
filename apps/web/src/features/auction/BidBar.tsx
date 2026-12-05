@@ -14,7 +14,7 @@ const grouped = new Intl.NumberFormat("tr-TR");
 export type BidTarget = Pick<Lot, "id" | "minNextBid" | "leading" | "status"> & { name: string };
 
 /**
- * Ekranın altında sabit teklif çubuğu (telefonda alt menünün hemen üstünde). Seçili oyuncu ya da
+ * Ekranın altında sabit teklif çubuğu (telefonda alt menünün, ses odasındaysan ses şeridinin üstünde). Seçili oyuncu ya da
  * hoca için tutar girilir veya hızlı düğmelerle seçilir.
  */
 export function BidBar({
@@ -68,7 +68,7 @@ export function BidBar({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-0 md:left-[220px]">
+    <div className="fixed inset-x-0 bottom-[calc(3.5rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-[var(--voice-bar-md,0px)] md:left-[220px]">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
         {!lot ? (
           <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir {noun} seç.</p>

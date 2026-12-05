@@ -148,7 +148,7 @@ export function BettingPage() {
               {picks.length > 0 && (
                 <a
                   href="#coupon-slip"
-                  className="sticky bottom-24 z-10 flex min-h-11 items-center justify-center gap-2 self-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg md:bottom-6"
+                  className="sticky bottom-[calc(6rem+var(--voice-bar,0px))] z-10 flex min-h-11 items-center justify-center gap-2 self-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg md:bottom-[calc(1.5rem+var(--voice-bar-md,0px))]"
                 >
                   <Ticket className="size-4" /> Kupona git ({picks.length})
                 </a>

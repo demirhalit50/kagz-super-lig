@@ -248,7 +248,7 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
             })}
           </ul>
 
-          <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -mx-4 flex flex-col gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-0">
+          <div className="sticky bottom-[calc(3.5rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] -mx-4 flex flex-col gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-[var(--voice-bar-md,0px)]">
             <p
               className={cn("text-sm tabular-nums", valid ? "text-muted" : "text-danger")}
               aria-live="polite"

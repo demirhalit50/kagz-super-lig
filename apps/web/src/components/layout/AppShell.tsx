@@ -11,7 +11,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { LogoHorizontal } from "@/components/brand/Logo";
 import { PageTransition } from "@/components/layout/PageTransition";
@@ -77,7 +77,15 @@ function Shell() {
   );
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[220px_1fr]">
+    <div
+      className="min-h-dvh md:grid md:grid-cols-[220px_1fr]"
+      // Ses şeridi açıkken alttaki sabit çubuklar (teklif çubuğu) onun üstüne çıksın diye yüksekliği.
+      style={
+        voice.status !== "idle" && voice.room
+          ? ({ "--voice-bar": "3.75rem", "--voice-bar-md": "4.75rem" } as CSSProperties)
+          : undefined
+      }
+    >
       {/* Masaüstü yan menü */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-border bg-surface p-3 md:flex">
         <Brand />
