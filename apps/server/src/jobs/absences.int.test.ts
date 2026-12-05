@@ -40,9 +40,13 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
   beforeEach(async () => {
     await db.delete(fixtures);
     await db.delete(seasons);
-    await db
-      .update(players)
-      .set({ injuredMatches: 0, suspendedMatches: 0, yellowCards: 0, squad: "first" });
+    await db.update(players).set({
+      injuredMatches: 0,
+      injuredUntil: null,
+      suspendedMatches: 0,
+      yellowCards: 0,
+      squad: "first",
+    });
     await db
       .update(players)
       .set({ squad: "paf" })
@@ -167,21 +171,25 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     const tiredIn = input.away.players.find((p) => p.id === tired);
     if (tiredIn) expect(tiredIn.condition).toBeLessThan(50);
 
-    // İki maç sırayla kesinleşir: sakatlık yazılır, oynamadığı ikinci maç bir eksiltir.
+    // İki maç sırayla kesinleşir: sakatlık zamanla yazılır (ilk maçın saati + 2 × 3 gün).
     await runMatchday(db, { now: new Date(kickoff + 600 * MINUTE), broadcast: true });
     const statuses = await db
       .select({ status: fixtures.status })
       .from(fixtures)
       .where(inArray(fixtures.id, [first, second]));
     expect(statuses.map((s) => s.status)).toEqual(["played", "played"]);
-    expect((await state(injured)).injuredMatches).toBe(1);
+    const [row] = await db.select().from(players).where(eq(players.id, injured));
+    expect(row!.injuredMatches).toBe(0);
+    expect(row!.injuredUntil?.getTime()).toBe(kickoff + 6 * 86_400_000);
   });
 
   it("maçtaki kartlar ve sakatlıklar oyunculara yazılır (yeniden oynatmayla karşılaştırma)", async () => {
     let cards = 0;
     // Birkaç maç: her birinde veritabanı, maçın yeniden oynatılmasından hesaplanan sonuçla aynı olmalı.
     for (let round = 1; round <= 4; round++) {
-      await db.update(players).set({ injuredMatches: 0, suspendedMatches: 0, yellowCards: 0 });
+      await db
+        .update(players)
+        .set({ injuredMatches: 0, injuredUntil: null, suspendedMatches: 0, yellowCards: 0 });
       const id = await addFixture(
         db,
         round % 2 ? A.id : B.id,
@@ -202,16 +210,23 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
       const expected = matchAftermath(replay.events, replay.injuries, RULES);
       cards += expected.countedYellows.length + expected.bans.size;
 
+      const kickoff = (await db.select().from(fixtures).where(eq(fixtures.id, id)))[0]!.scheduledAt;
       const rows = await db
         .select({
           id: players.id,
           injuredMatches: players.injuredMatches,
+          injuredUntil: players.injuredUntil,
           suspendedMatches: players.suspendedMatches,
           yellowCards: players.yellowCards,
         })
         .from(players);
       for (const p of rows) {
-        expect(p.injuredMatches).toBe(expected.injuries.get(p.id) ?? 0);
+        // Sakatlık zamanla: maç saati + süre × 3 gün (`injury.daysPerMatch`).
+        const injured = expected.injuries.get(p.id);
+        expect(p.injuredMatches).toBe(0);
+        expect(p.injuredUntil?.getTime() ?? null).toBe(
+          injured === undefined ? null : kickoff.getTime() + injured * 3 * 86_400_000,
+        );
         expect(p.suspendedMatches).toBe(expected.bans.get(p.id) ?? 0);
         expect(p.yellowCards).toBe(expected.countedYellows.includes(p.id) ? 1 : 0);
       }
@@ -262,12 +277,18 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     const p = A.first[0]!;
     await db
       .update(players)
-      .set({ injuredMatches: 2, suspendedMatches: 1, yellowCards: 3 })
+      .set({
+        injuredMatches: 2,
+        injuredUntil: new Date("2030-01-01T00:00:00Z"),
+        suspendedMatches: 1,
+        yellowCards: 3,
+      })
       .where(and(eq(players.id, p), sql`true`));
     const res = await app.inject({ method: "GET", url: `/api/clubs/${A.id}` });
     const detail = ClubDetailSchema.parse(res.json());
     expect(detail.players.find((x) => x.id === p)).toMatchObject({
       injuredMatches: 2,
+      injuredUntil: "2030-01-01T00:00:00.000Z",
       suspendedMatches: 1,
       yellowCards: 3,
     });

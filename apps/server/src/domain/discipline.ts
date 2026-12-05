@@ -81,16 +81,26 @@ export interface SquadCandidate {
   currentAbility: number;
   injuredMatches: number;
   suspendedMatches: number;
+  /** Sakatlık bitişi (zamanla); null ya da maç saatinden önceyse sakat değil. */
+  injuredUntil?: Date | null;
 }
 
-const available = (p: SquadCandidate) => p.injuredMatches === 0 && p.suspendedMatches === 0;
+/** Maç saatinde sakat mı: bitiş maçın başlama anından sonraysa ya da eski sayaç sürüyorsa. */
+export const injuredAt = (p: Pick<SquadCandidate, "injuredMatches" | "injuredUntil">, at: Date) =>
+  p.injuredMatches > 0 || (p.injuredUntil != null && p.injuredUntil.getTime() > at.getTime());
 
 /**
  * Maç kadrosu: A takımın sakat ve cezalı olmayan oyuncuları. 11 kişi çıkmıyorsa eksik sayıda PAF
  * oyuncusu eklenir (en yüksek MY); o da yetmezse son çare olarak kadro dışı A takım oyuncuları
- * (önce sakatlar, sonra cezalılar). Dönen sıra girişteki sırayı korur (A takım, sonra eklenenler).
+ * (önce sakatlar, en erken iyileşecek olan önde; sonra cezalılar). Dönen sıra girişteki sırayı
+ * korur (A takım, sonra eklenenler). Sakatlık maçın başlama anına (`kickoff`) göre.
  */
-export function matchSquad<T extends SquadCandidate>(players: readonly T[]): T[] {
+export function matchSquad<T extends SquadCandidate>(
+  players: readonly T[],
+  kickoff: Date = new Date(0),
+): T[] {
+  const available = (p: T) => !injuredAt(p, kickoff) && p.suspendedMatches === 0;
+  const healsAt = (p: T) => p.injuredUntil?.getTime() ?? 0;
   const first = players.filter((p) => p.squad === "first");
   const pool = first.filter(available);
   const need = () => Math.max(0, 11 - pool.length);
@@ -107,6 +117,7 @@ export function matchSquad<T extends SquadCandidate>(players: readonly T[]): T[]
         (a, b) =>
           Number(a.suspendedMatches > 0) - Number(b.suspendedMatches > 0) ||
           a.injuredMatches - b.injuredMatches ||
+          healsAt(a) - healsAt(b) ||
           byAbility(a, b),
       );
     pool.push(...out.slice(0, need()));
@@ -119,12 +130,25 @@ export interface AvailabilityState {
   injuredMatches: number;
   suspendedMatches: number;
   yellowCards: number;
+  injuredUntil: Date | null;
+}
+
+/** Sakatlık bitişi: maç saati + süre (maç) × gün; daha uzun bir sakatlık varsa o kalır. */
+export function injuryUntil(
+  current: Date | null,
+  matchAt: Date,
+  matches: number,
+  daysPerMatch: number,
+): Date {
+  const until = new Date(matchAt.getTime() + matches * daysPerMatch * 86_400_000);
+  return current && current.getTime() > until.getTime() ? current : until;
 }
 
 /**
  * Bir maçın oyunculara etkisi, `jobs/matchday.ts` › `recordAvailability` ile aynı sırada (saf):
  * 1. Maçta kadro dışı kalan (girdide olmayan) sakat ve cezalılar bir maçını tamamlar.
- * 2. Maçtaki sakatlıklar, kırmızı kart cezaları ve sarı kart birikimi eklenir.
+ * 2. Maçtaki sakatlıklar (bitiş zamanı, `injuryUntil`), kırmızı kart cezaları ve sarı kart birikimi
+ *    eklenir.
  *
  * Yayındaki (henüz kesinleşmemiş) maçın sonucu, aynı kulübün sonraki maçının kadrosu kurulurken
  * bununla hesaba katılır: yayın sürerken sakatlanan ya da kart gören oyuncu sonraki maçta oynamaz.
@@ -134,22 +158,25 @@ export function applyAftermath<T extends AvailabilityState>(
   played: ReadonlySet<string>,
   aftermath: MatchAftermath,
   rules: Pick<DisciplineRules, "yellowLimit" | "yellowBan">,
+  injury: { matchAt: Date; daysPerMatch: number },
 ): T[] {
   const yellows = new Set(aftermath.countedYellows);
   return rows.map((row) => {
-    let { injuredMatches, suspendedMatches, yellowCards } = row;
+    let { injuredMatches, suspendedMatches, yellowCards, injuredUntil } = row;
     if (!played.has(row.id)) {
       injuredMatches = Math.max(injuredMatches - 1, 0);
       suspendedMatches = Math.max(suspendedMatches - 1, 0);
     }
-    const injury = aftermath.injuries.get(row.id);
-    if (injury !== undefined) injuredMatches = Math.max(injuredMatches, injury);
+    const matches = aftermath.injuries.get(row.id);
+    if (matches !== undefined) {
+      injuredUntil = injuryUntil(injuredUntil, injury.matchAt, matches, injury.daysPerMatch);
+    }
     suspendedMatches += aftermath.bans.get(row.id) ?? 0;
     if (yellows.has(row.id)) {
       const next = addYellow(yellowCards, rules);
       yellowCards = next.yellowCards;
       suspendedMatches += next.ban;
     }
-    return { ...row, injuredMatches, suspendedMatches, yellowCards };
+    return { ...row, injuredMatches, suspendedMatches, yellowCards, injuredUntil };
   });
 }

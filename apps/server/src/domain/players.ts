@@ -24,6 +24,7 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
     currentAbility: row.currentAbility,
     personality: row.personality,
     injuredMatches: row.injuredMatches,
+    injuredUntil: row.injuredUntil?.toISOString() ?? null,
     suspendedMatches: row.suspendedMatches,
     yellowCards: row.yellowCards,
     ...(row.retiresAfterSeason !== null ? { retiresAfterSeason: row.retiresAfterSeason } : {}),
@@ -53,6 +54,7 @@ export function toPublicPlayer(p: PlayerInternal, range: PotentialRange): Player
     personality: p.personality,
     // Sakatlık ve ceza herkese açıktır (GAME_DESIGN › Sakatlık ve kart cezaları).
     ...(p.injuredMatches !== undefined ? { injuredMatches: p.injuredMatches } : {}),
+    ...(p.injuredUntil !== undefined ? { injuredUntil: p.injuredUntil } : {}),
     ...(p.suspendedMatches !== undefined ? { suspendedMatches: p.suspendedMatches } : {}),
     ...(p.yellowCards !== undefined ? { yellowCards: p.yellowCards } : {}),
     // Emeklilik duyurusu ve emeklilik herkese açıktır.

@@ -642,6 +642,12 @@ export const SETTINGS = {
     default: 1,
     description: "Sarı kart sınırına ulaşmanın cezası (maç)",
   },
+  // TODO(design): 3 gün öneridir (GAME_DESIGN › Sakatlık ve kart cezaları).
+  "injury.daysPerMatch": {
+    schema: z.number().min(0).max(30),
+    default: 3,
+    description: "Sakatlık: motorun verdiği her maçlık süre kaç gün sürer",
+  },
   "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
   "league.squadMax": {
     schema: z.number().int(),

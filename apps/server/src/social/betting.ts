@@ -25,6 +25,7 @@ import {
   walletTransactions,
   type StoredSelection,
 } from "../db/schema-social";
+import { injuredAt } from "../domain/discipline";
 import { HttpError } from "../http/errors";
 import { usersFavoring } from "../league/favorites";
 import { getSetting } from "../settings/service";
@@ -150,15 +151,17 @@ async function elevens(db: Db, clubIds: string[]): Promise<Map<string, OddsPlaye
       currentAbility: players.currentAbility,
       attributes: players.attributes,
       injuredMatches: players.injuredMatches,
+      injuredUntil: players.injuredUntil,
       suspendedMatches: players.suspendedMatches,
     })
     .from(players)
     .where(and(inArray(players.clubId, clubIds), eq(players.squad, "first")))
     .orderBy(asc(players.shirtNumber), asc(players.id));
   const out = new Map<string, OddsPlayer[]>();
+  const now = new Date();
   for (const clubId of clubIds) {
     const squad = rows.filter(
-      (p) => p.clubId === clubId && p.injuredMatches === 0 && p.suspendedMatches === 0,
+      (p) => p.clubId === clubId && !injuredAt(p, now) && p.suspendedMatches === 0,
     );
     const byId = new Map(squad.map((p) => [p.id, p]));
     const eleven = autoPickTactic(squad)

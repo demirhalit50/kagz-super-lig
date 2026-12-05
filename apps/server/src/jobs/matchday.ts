@@ -24,6 +24,7 @@ import { pressMoraleBonus } from "../league/press";
 import {
   addYellow,
   applyAftermath,
+  injuryUntil,
   matchAftermath,
   matchSquad,
   type DisciplineRules,
@@ -139,7 +140,10 @@ async function loadTeam(
     .from(players)
     .where(eq(players.clubId, clubId))
     .orderBy(asc(players.shirtNumber), asc(players.id));
-  const chosen = matchSquad(await withPendingAftermath(db, clubId, fixture, rows));
+  const chosen = matchSquad(
+    await withPendingAftermath(db, clubId, fixture, rows),
+    fixture.scheduledAt,
+  );
   const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
@@ -231,6 +235,7 @@ async function withPendingAftermath(
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
   if (pending.length === 0) return rows;
   const rules = await disciplineRules(db);
+  const daysPerMatch = await getSetting(db, "injury.daysPerMatch");
   let out = rows;
   for (const p of pending) {
     if (!p.aftermath) continue;
@@ -247,6 +252,7 @@ async function withPendingAftermath(
       played,
       matchAftermath(cards as Parameters<typeof matchAftermath>[0], p.aftermath.injuries, rules),
       rules,
+      { matchAt: p.scheduledAt, daysPerMatch },
     );
     const final =
       p.homeClubId === clubId ? p.aftermath.finalCondition.home : p.aftermath.finalCondition.away;
@@ -396,10 +402,19 @@ async function recordAvailability(
     result.injuries,
     rules,
   );
+  // Sakatlık zamanla: maç saati + süre × gün (daha uzun bir sakatlık varsa o kalır).
+  const daysPerMatch = await getSetting(tx, "injury.daysPerMatch");
   for (const [playerId, matchCount] of aftermath.injuries) {
+    const [row] = await tx
+      .select({ injuredUntil: players.injuredUntil })
+      .from(players)
+      .where(eq(players.id, playerId));
+    if (!row) continue;
     await tx
       .update(players)
-      .set({ injuredMatches: sql`greatest(${players.injuredMatches}, ${matchCount})` })
+      .set({
+        injuredUntil: injuryUntil(row.injuredUntil, fixture.scheduledAt, matchCount, daysPerMatch),
+      })
       .where(eq(players.id, playerId));
   }
   for (const [playerId, ban] of aftermath.bans) {
