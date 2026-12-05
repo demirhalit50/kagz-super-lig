@@ -47,6 +47,20 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCoachShortlist", "signCoach"],
   },
+  /** Analist (GAME_DESIGN › Analist): sunucu yazılınca açılır. */
+  analyst: {
+    label: "Analist",
+    ready: false,
+    endpoints: [
+      "listAnalysts",
+      "getClubAnalyst",
+      "fireAnalyst",
+      "getAnalystShortlist",
+      "signAnalyst",
+      "getAnalystMatchReport",
+      "getAnalystOpponentReport",
+    ],
+  },
   scoutNetwork: {
     label: "Scout ağı",
     ready: true,

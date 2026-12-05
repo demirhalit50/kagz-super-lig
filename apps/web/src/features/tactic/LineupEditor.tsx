@@ -145,6 +145,18 @@ export function LineupEditor({
                   top: `${Math.min(94, Math.max(6, 100 - (slot.x / 0.66) * 100))}%`,
                 }}
               >
+                {st && (
+                  <span
+                    className={cn(
+                      "rounded px-1 text-[10px] leading-4 font-semibold tabular-nums",
+                      st.condition < CONDITION_WARNING_BELOW
+                        ? "bg-warning text-black"
+                        : "bg-black/50 text-white",
+                    )}
+                  >
+                    %{st.condition}
+                  </span>
+                )}
                 <span
                   className={cn(
                     "flex size-11 items-center justify-center rounded-full border-2 font-display text-sm font-bold tabular-nums shadow",
@@ -163,11 +175,6 @@ export function LineupEditor({
                   )}
                   {p ? p.lastName : POSITION_LABELS[slot.position]}
                 </span>
-                {st && st.condition < CONDITION_WARNING_BELOW && (
-                  <span className="rounded bg-warning px-1 text-[10px] leading-4 font-semibold text-black tabular-nums">
-                    %{st.condition}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -311,9 +318,7 @@ function PlayerRow({
       </span>
       <AvailabilityTags player={player} compact />
       {status && <FormMark form={status.form} />}
-      {status && (
-        <ConditionMeter value={status.condition} className="hidden min-[400px]:inline-flex" />
-      )}
+      {status && <ConditionMeter value={status.condition} />}
       <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
       <span className="w-7 text-right font-display font-bold tabular-nums">
         {player.currentAbility}

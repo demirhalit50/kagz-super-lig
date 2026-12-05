@@ -937,6 +937,89 @@ export function useTradeAction(clubId: string) {
   });
 }
 
+// --- Analist (GAME_DESIGN › Analist) ---
+
+/** Tüm kulüplerin analistleri (herkese açık bilgi). */
+export const useAnalysts = () =>
+  useQuery({
+    queryKey: ["analysts"],
+    queryFn: () => api.listAnalysts(),
+    enabled: isFeatureReady("analyst"),
+  });
+
+/** Kendi kulübünün analisti ve sözleşmesi. */
+export const useClubAnalyst = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst", clubId],
+    queryFn: () => api.getClubAnalyst({ params: { clubId: clubId! } }),
+    enabled: !!clubId && isFeatureReady("analyst"),
+  });
+
+const ANALYST_SHORTLIST_KEY = ["analyst-shortlist"] as const;
+
+/** Kulübün haftalık analist aday listesi (yalnızca sahibine). */
+export const useAnalystShortlist = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: [...ANALYST_SHORTLIST_KEY, clubId],
+    queryFn: () => api.getAnalystShortlist({ params: { clubId: clubId! } }),
+    enabled: !!clubId && isFeatureReady("analyst"),
+  });
+
+const invalidateAnalyst = (qc: ReturnType<typeof useQueryClient>) => {
+  for (const key of [
+    ANALYST_SHORTLIST_KEY,
+    ["analysts"],
+    ["finance"],
+    ["finances"],
+    ["analyst-report"],
+  ]) {
+    void qc.invalidateQueries({ queryKey: key });
+  }
+};
+
+/** Listeden bir analistle anlaş: imza ücreti ve eski analistin tazminatı bütçeden düşer. */
+export function useSignAnalyst(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      candidateId,
+      contractSeasons,
+    }: {
+      candidateId: string;
+      contractSeasons: number;
+    }) => api.signAnalyst({ params: { clubId: clubId!, candidateId }, body: { contractSeasons } }),
+    onSuccess: (club) => qc.setQueryData(["analyst", club.clubId], club),
+    onSettled: () => invalidateAnalyst(qc),
+  });
+}
+
+/** Analisti kov; tazminat bütçeden düşer. */
+export function useFireAnalyst() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clubId: string) => api.fireAnalyst({ params: { clubId } }),
+    onSuccess: (club) => qc.setQueryData(["analyst", club.clubId], club),
+    onSettled: () => invalidateAnalyst(qc),
+  });
+}
+
+/** Maç sonu analist raporu (yalnızca kendi kulübünün maçı). */
+export const useAnalystMatchReport = (clubId: string | undefined, fixtureId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst-report", "match", clubId, fixtureId],
+    queryFn: () =>
+      api.getAnalystMatchReport({ params: { clubId: clubId!, fixtureId: fixtureId! } }),
+    enabled: !!clubId && !!fixtureId && isFeatureReady("analyst"),
+  });
+
+/** Sıradaki rakip için analist raporu. */
+export const useAnalystOpponentReport = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["analyst-report", "opponent", clubId],
+    queryFn: () => api.getAnalystOpponentReport({ params: { clubId: clubId! } }),
+    enabled: !!clubId && isFeatureReady("analyst"),
+  });
+
 /** Tüm kulüplerin hocaları (herkese açık bilgi). */
 export const useCoaches = () =>
   useQuery({ queryKey: ["coaches"], queryFn: () => api.listCoaches() });

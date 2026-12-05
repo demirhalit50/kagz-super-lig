@@ -67,6 +67,14 @@ import {
   PlaceCoachBidResponseSchema,
 } from "./coach";
 import {
+  AnalystMatchReportSchema,
+  AnalystOpponentReportSchema,
+  AnalystPublicSchema,
+  AnalystShortlistSchema,
+  ClubAnalystSchema,
+  SignAnalystBodySchema,
+} from "./analyst";
+import {
   ClubScoutSchema,
   ScoutPublicSchema,
   ScoutShortlistSchema,
@@ -844,6 +852,67 @@ export const contractPart1 = {
     path: "/clubs/:clubId/trades/:tradeId/withdraw",
     params: z.object({ clubId: IdSchema, tradeId: IdSchema }).strict(),
     response: TradeSchema,
+    access: "user",
+  }),
+
+  // --- Analist (GAME_DESIGN › Analist; analyst.ts) ---
+  /** Tüm kulüplerin analistleri (herkese açık bilgi). */
+  listAnalysts: endpoint({
+    method: "GET",
+    path: "/analysts",
+    response: z.array(AnalystPublicSchema),
+    access: "user",
+  }),
+  /** Kulübün analisti ve sözleşmesi; yalnızca sahibi, aksi 403. */
+  getClubAnalyst: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/analyst",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubAnalystSchema,
+    access: "user",
+  }),
+  /** Analisti kov (kalan maaşın yarısı). 403 sahibi değil; 409 `FIRE_ANALYST_ERROR_CODES`. */
+  fireAnalyst: endpoint({
+    method: "DELETE",
+    path: "/clubs/:clubId/analyst",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubAnalystSchema,
+    access: "user",
+  }),
+  /** Haftalık analist aday listesi; yalnızca sahibi, aksi 403. */
+  getAnalystShortlist: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/analyst/shortlist",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: AnalystShortlistSchema,
+    access: "user",
+  }),
+  /** Listeden analistle anlaş. 403; 404 `candidate_not_found`; 409 `SIGN_ANALYST_ERROR_CODES`. */
+  signAnalyst: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/analyst/shortlist/:candidateId",
+    params: z.object({ clubId: IdSchema, candidateId: IdSchema }).strict(),
+    body: SignAnalystBodySchema,
+    response: ClubAnalystSchema,
+    access: "user",
+  }),
+  /**
+   * Bir maçın analist raporu (kulübün oynadığı, kesinleşmiş maç). Yalnızca sahibi, aksi 403;
+   * maç bulunamaz ya da kulübün değilse 404. Maç sırasında analist yoksa ya da maç bitmediyse null.
+   */
+  getAnalystMatchReport: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/analyst/reports/:fixtureId",
+    params: z.object({ clubId: IdSchema, fixtureId: IdSchema }).strict(),
+    response: AnalystMatchReportSchema.nullable(),
+    access: "user",
+  }),
+  /** Sıradaki rakip için analist raporu; yalnızca sahibi. Analist ya da sıradaki maç yoksa null. */
+  getAnalystOpponentReport: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/analyst/opponent",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: AnalystOpponentReportSchema.nullable(),
     access: "user",
   }),
 

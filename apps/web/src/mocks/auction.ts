@@ -24,6 +24,7 @@ import {
   resetCoaches,
 } from "./coach";
 import { resetScouts } from "./scout";
+import { resetAnalysts } from "./analyst";
 import { clubs, playersByClub } from "./data";
 import {
   budgetOf,
@@ -128,6 +129,7 @@ export function resetAuction(now = Date.now()) {
   openWindow(now - 6 * HOUR);
   resetCoaches(Date.parse(auction.endsAt));
   resetScouts();
+  resetAnalysts();
 }
 
 /** Dönemi `start`'ta açar (1. dalga o an); havuz yeniden kurulur. */
