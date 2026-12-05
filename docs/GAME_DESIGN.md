@@ -241,6 +241,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 **Oyuncu satma ve bırakma:**
 
 - Kullanıcı kendi oyuncusunu havuza koyabilir. Satış bedelinin %85'i kulübe, %15'i lig ortak fonuna gider.
+- Oyuncu lige de direkt satılabilir: taban fiyatın %75'i hemen bütçeye girer (aşağıda, Lige direkt satış).
 - Kulüpler arasında takas ve doğrudan satış da vardır (aşağıda); bunun dışında her el değiştirme açık artırmadan geçer.
 - İstenmeyen oyuncu serbest bırakılabilir. Kalan sözleşmesinin yarısı tazminat olarak ödenir.
 - Ligin havuza çıkardığı ve teklif almayan oyuncular dönem sonunda ligden silinir.
@@ -266,6 +267,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 **Satış, serbest bırakma ve sözleşme ayrıntıları (Hamıbıra kararı, 2026-12-02):**
 
 - **Havuza koyma:** Kulüp oyuncusunu dönem açılmadan önce ve dönem açıkken, bitişe 12 saat kalana kadar havuza koyabilir. Taban fiyat ligin oyuncularıyla aynı formülle belirlenir; satıcı fiyat belirlemez. Oyuncu satılana kadar kulübünde kalır ve oynar. **Teklif almazsa kulübünde kalır** (silinme kuralı yalnızca ligin çıkardığı oyuncular içindir). A takım, havuza konanlar düşüldükten sonra en az 18 kişi kalmalıdır.
+- **Lige direkt satış (Hamıbıra kararı, 2026-12-05; kullanıcı isteği):** Menajer A takım oyuncusunu transfer dönemini beklemeden, istediği an lige satar. Fiyat oyuncunun güncel taban fiyatının %75'idir; kesinti yoktur, para hemen bütçeye girer (finansta oyuncu satışı). Açık artırmada teklifsiz kalıp taban fiyata satılmak bile %85 getirdiği için havuza koymak yine daha kârlıdır; direkt satış acil para ya da istenmeyen oyuncu içindir. Oyuncu serbest kalır ve sıradaki transfer döneminde havuza çıkar; başka kulüp alırsa eski kulübü bir şey almaz. Havuza konmuş oyuncu satılamaz; A takım satıştan sonra en az 18 kişi kalmalıdır (havuzdakiler gitmiş sayılır). Oyuncunun açık takas teklifleri düşer. Yalnızca A takım oyuncusu satılır: PAF oyuncusu önce A takıma alınır (Hamıbıra seçimi; altyapıdan bedava gelen gençlerin hemen paraya çevrilmesin diye). Oran `settings` › `economy.quickSaleRate` (0,75).
 - **Sözleşme yenileme:** Menajer, sözleşmesinin son sezonundaki oyuncuyu o sezonun son maçı bitene kadar tek tuşla yeniler; maaş oyuncunun güncel MY'sine ve yaşına göre yeniden hesaplanır. Bot kulüpler kendiliğinden yeniler. Yenilenmeyen oyuncu sezon sonunda serbest kalır ve yaz havuzuna düşer; eski kulübü para almaz.
 - **Sezon sonu sıralama ödülü:** Şimdilik yok; galibiyet ve beraberlik primleri performans payını (%15) dolduruyor.
 

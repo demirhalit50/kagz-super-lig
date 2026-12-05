@@ -2,6 +2,7 @@ import type {
   PlayerWage,
   ReleasePlayerResponse,
   RenewContractResponse,
+  SellPlayerResponse,
   SQUAD_CONTRACT_ERROR_CODES,
 } from "@kagz/shared";
 import { and, eq, max, sql } from "drizzle-orm";
@@ -11,6 +12,7 @@ import { clubs, fixtures, players, seasons } from "../db/schema";
 import {
   contractSeasons,
   contractSeasonsLeft,
+  quickSalePrice,
   releaseCompensation,
   seasonSalary,
   type PricingRules,
@@ -68,11 +70,13 @@ export function wageRow(
     state: { season: number; ended: boolean };
     rules: PricingRules;
     releaseRate: number;
+    quickSaleRate: number;
     listed: ReadonlySet<string>;
   },
 ): PlayerWage {
   const left = contractSeasonsLeft(player.contractUntilSeason, ctx.state.season, ctx.state.ended);
   const renewal = renewalOffer(player, ctx.state, ctx.rules);
+  const listed = ctx.listed.has(player.id);
   return {
     playerId: player.id,
     name: `${player.firstName} ${player.lastName}`,
@@ -81,7 +85,10 @@ export function wageRow(
     contractSeasonsLeft: Math.min(5, left),
     ...(renewal ? { renewal } : {}),
     releaseCost: releaseCompensation(player.salary, left, ctx.releaseRate),
-    ...(ctx.listed.has(player.id) ? { listed: true } : {}),
+    ...(listed ? { listed: true } : {}),
+    ...(player.squad === "first" && !listed
+      ? { quickSalePrice: quickSalePrice(player, ctx.rules, ctx.quickSaleRate) }
+      : {}),
   };
 }
 
@@ -147,6 +154,7 @@ export async function renewContract(
         state,
         rules,
         releaseRate: await getSetting(tx, "economy.releaseCompensationRate"),
+        quickSaleRate: await getSetting(tx, "economy.quickSaleRate"),
         listed: await listedPlayerIds(tx, clubId),
       }),
       summary: await summaryOf(tx, clubId),
@@ -172,17 +180,7 @@ export async function releasePlayer(
     if (listed.has(player.id)) {
       throw contractError("player_listed", "Havuza konmuş oyuncu serbest bırakılamaz");
     }
-    if (player.squad === "first") {
-      const squad = await tx
-        .select({ id: players.id })
-        .from(players)
-        .where(and(eq(players.clubId, clubId), eq(players.squad, "first")));
-      // Havuza konanlar satılabilir: onlar da gitmiş sayılır.
-      const staying = squad.filter((p) => p.id !== player.id && !listed.has(p.id)).length;
-      if (staying < (await getSetting(tx, "league.squadMin"))) {
-        throw contractError("squad_too_small", "A takım en az kadro sayısının altına düşer");
-      }
-    }
+    if (player.squad === "first") await assertSquadAfterLeaving(tx, clubId, player.id, listed);
     const state = await seasonState(tx);
     const compensation = releaseCompensation(
       player.salary,
@@ -206,6 +204,73 @@ export async function releasePlayer(
     }
     await freePlayer(tx, player, now);
     return { compensation, summary: await summaryOf(tx, clubId) };
+  });
+}
+
+/**
+ * A takımdan bir oyuncu ayrılınca en az `league.squadMin` kişi kalmalı. Havuza konanlar da satılıp
+ * gidecek sayılır.
+ */
+async function assertSquadAfterLeaving(
+  tx: Db,
+  clubId: string,
+  playerId: string,
+  listed: ReadonlySet<string>,
+): Promise<void> {
+  const squad = await tx
+    .select({ id: players.id })
+    .from(players)
+    .where(and(eq(players.clubId, clubId), eq(players.squad, "first")));
+  const staying = squad.filter((p) => p.id !== playerId && !listed.has(p.id)).length;
+  if (staying < (await getSetting(tx, "league.squadMin"))) {
+    throw contractError("squad_too_small", "A takım en az kadro sayısının altına düşer");
+  }
+}
+
+/**
+ * Lige direkt satış (Hamıbıra kararı, 2026-12-05; GAME_DESIGN › Oyuncu satma ve bırakma): A takım
+ * oyuncusu her an, transfer dönemi beklenmeden taban fiyatın `economy.quickSaleRate`'ine (%75)
+ * satılır. Para kesintisiz hemen bütçeye girer (`transferSale`); oyuncu serbest kalır ve sıradaki
+ * transfer döneminin havuzuna düşer (eski kulübü o satıştan bir şey almaz). Havuza konmuş oyuncu
+ * satılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Oyuncunun açık takas teklifleri,
+ * oyuncu kulüpten ayrıldığı için kendiliğinden düşer (`trades.ts` › `effectiveStatus`).
+ */
+export async function sellPlayer(
+  db: Db,
+  clubId: string,
+  playerId: string,
+  now: Date,
+): Promise<SellPlayerResponse> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    const player = await ownPlayer(tx, clubId, playerId);
+    if (player.squad !== "first") {
+      throw contractError("not_first_team", "Yalnızca A takım oyuncusu lige satılır");
+    }
+    const listed = await listedPlayerIds(tx, clubId);
+    if (listed.has(player.id)) {
+      throw contractError("player_listed", "Havuza konmuş oyuncu lige satılamaz");
+    }
+    await assertSquadAfterLeaving(tx, clubId, player.id, listed);
+    const price = quickSalePrice(
+      player,
+      await pricingRules(tx),
+      await getSetting(tx, "economy.quickSaleRate"),
+    );
+    const state = await seasonState(tx);
+    if (price > 0) {
+      await addTransaction(tx, {
+        clubId,
+        amount: price,
+        kind: "transferSale",
+        description: `Lige satış: ${player.firstName} ${player.lastName}`,
+        season: state.season,
+        reference: player.id,
+        at: now,
+      });
+    }
+    await freePlayer(tx, player, now);
+    return { price, summary: await summaryOf(tx, clubId) };
   });
 }
 

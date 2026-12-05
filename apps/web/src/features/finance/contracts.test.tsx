@@ -127,6 +127,40 @@ describe("sözleşme ve satış (mock)", () => {
     expect(screen.queryByRole("button", { name: "Havuzdan geri al" })).toBeNull();
   });
 
+  it("lige direkt satış: fiyat bütçeye girer, oyuncu kadrodan çıkar; havuzdaki satılamaz", async () => {
+    const before = await api.getClubFinance({ params: { clubId } });
+    const [w, listed] = before.wages as [(typeof before.wages)[0], (typeof before.wages)[0]];
+    expect(w.quickSalePrice).toBeGreaterThan(0);
+    const r = await api.sellPlayer({ params: { clubId, playerId: w.playerId } });
+    expect(r.price).toBe(w.quickSalePrice);
+    expect(r.summary.budget).toBe(before.summary.budget + w.quickSalePrice!);
+    expect((await wages()).some((x) => x.playerId === w.playerId)).toBe(false);
+    const tx = (await api.getClubFinance({ params: { clubId } })).transactions[0]!;
+    expect(tx).toMatchObject({ kind: "transferSale", amount: w.quickSalePrice });
+
+    await api.listPlayer({ params: { clubId, playerId: listed.playerId } });
+    expect((await wages()).find((x) => x.playerId === listed.playerId)?.quickSalePrice).toBe(
+      undefined,
+    );
+    await expect(
+      api.sellPlayer({ params: { clubId, playerId: listed.playerId } }),
+    ).rejects.toMatchObject({ code: "player_listed" });
+    const theirs = playersByClub.get(other.id)![0]!;
+    await expect(
+      api.sellPlayer({ params: { clubId: other.id, playerId: theirs.id } }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("panel: lige sat seçilince fiyat yazılır, onaylayınca satış sonucu kalır", async () => {
+    const w = (await wages())[3]!;
+    renderWith(<ContractPanelInner clubId={clubId} playerId={w.playerId} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lige sat" }));
+    expect(screen.getByText(/Oyuncu hemen lige satılır/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Onayla" }));
+    expect(await screen.findByText(/Oyuncu lige satıldı; bütçene/)).toBeTruthy();
+    expect((await wages()).some((x) => x.playerId === w.playerId)).toBe(false);
+  });
+
   it("kulüp uyarısı sözleşmesi biten oyuncuları listeler", async () => {
     const expiring = (await wages()).filter((x) => x.contractSeasonsLeft === 1);
     renderWith(<ExpiringContractsWarning clubId={clubId} />);

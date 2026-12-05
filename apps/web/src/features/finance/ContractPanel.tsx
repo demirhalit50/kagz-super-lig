@@ -9,7 +9,7 @@ import { isFeatureReady } from "@/lib/features";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Action = "renew" | "list" | "unlist" | "release";
+type Action = "renew" | "list" | "unlist" | "sell" | "release";
 
 const ERRORS: Record<string, string> = {
   not_renewable: "Yalnızca sözleşmesinin son sezonundaki oyuncu yenilenir.",
@@ -22,6 +22,7 @@ const ERRORS: Record<string, string> = {
   already_listed: "Oyuncu zaten havuzda.",
   not_listed: "Oyuncu havuzda değil.",
   listing_started: "Dönem açıldı; havuzdan geri alınamaz.",
+  not_first_team: "Yalnızca A takım oyuncusu lige satılır.",
 };
 
 function errorText(err: unknown): string {
@@ -35,8 +36,8 @@ export const isExpiring = (w: Pick<PlayerWage, "contractSeasonsLeft">) =>
 
 /**
  * Kendi oyuncunun sözleşmesi ve satışı (GAME_DESIGN › Oyuncu satma ve bırakma, sözleşme
- * yenileme): yenile, transfer havuzuna koy / geri al, serbest bırak. Her işlem iki adımlı: önce
- * seç, ne olacağını oku, sonra onayla.
+ * yenileme): yenile, transfer havuzuna koy / geri al, lige direkt sat, serbest bırak. Her işlem iki
+ * adımlı: önce seç, ne olacağını oku, sonra onayla.
  */
 export function ContractPanel(props: { clubId: string; playerId: string }) {
   if (!isFeatureReady("contracts")) return null;
@@ -51,7 +52,27 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
   const [picked, setPicked] = useState<Action | null>(null);
 
   const wage = finance.data?.wages.find((w) => w.playerId === playerId);
-  if (!wage) return null;
+  if (!wage) {
+    // Satılan ya da bırakılan oyuncu kulüpten çıktı: sonucu yine göster.
+    const gone = ops.sell.data
+      ? `Oyuncu lige satıldı; bütçene ${formatMoney(ops.sell.data.price)} girdi.`
+      : ops.release.data
+        ? "Oyuncu serbest bırakıldı."
+        : null;
+    if (!gone) return null;
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Sözleşme ve satış</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p role="status" className="text-sm text-success">
+            {gone}
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const status = auction.data?.auction?.status ?? null;
   const windowOpen = status === "open";
@@ -59,6 +80,7 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
   const actions: { key: Action; label: string; show: boolean; danger?: boolean }[] = [
     { key: "renew", label: "Sözleşmeyi yenile", show: !!wage.renewal },
     { key: "list", label: "Transfer havuzuna koy", show: !wage.listed && canList },
+    { key: "sell", label: "Lige sat", show: wage.quickSalePrice !== undefined },
     { key: "unlist", label: "Havuzdan geri al", show: !!wage.listed && !windowOpen },
     {
       key: "release",
@@ -97,6 +119,16 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
           <p className="text-muted">
             Transfer döneminde açık artırmada. Satılırsa parası bütçene girer; satılmazsa kulübünde
             kalır.
+          </p>
+        )}
+        {wage.quickSalePrice !== undefined && (
+          <p className="text-muted">
+            Lige hemen satarsan{" "}
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatMoney(wage.quickSalePrice)}
+            </span>{" "}
+            alırsın
+            {!canList && "; havuza koymak için transfer dönemi takvimde olmalı"}.
           </p>
         )}
 
@@ -158,6 +190,7 @@ const DONE: Record<Action, string> = {
   renew: "Sözleşme yenilendi.",
   list: "Oyuncu transfer havuzunda.",
   unlist: "Oyuncu havuzdan geri alındı.",
+  sell: "Oyuncu lige satıldı.",
   release: "Oyuncu serbest bırakıldı.",
 };
 
@@ -171,6 +204,8 @@ function explain(action: Action, w: PlayerWage): string {
       return "Oyuncu açık artırmaya çıkar; en yüksek teklifi veren alır, parası bütçene girer. Dönem açıldıktan sonra geri alamazsın.";
     case "unlist":
       return "Oyuncu havuzdan çıkar ve kulübünde kalır.";
+    case "sell":
+      return `Oyuncu hemen lige satılır, ${formatMoney(w.quickSalePrice ?? 0)} bütçene girer. Oyuncu sıradaki transfer döneminde havuza çıkar; açık takas teklifleri düşer. Geri alınamaz.`;
     case "release":
       return `Tazminat ${formatMoney(w.releaseCost ?? 0)} (kalan sözleşmenin yarısı) bütçenden düşer, oyuncu kulüpten ayrılır. Geri alınamaz.`;
   }

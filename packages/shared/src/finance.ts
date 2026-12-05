@@ -93,6 +93,11 @@ export const PlayerWageSchema = z
     releaseCost: MoneySchema.optional(),
     /** Oyuncu transfer havuzuna konmuş (satılırsa gider; `listPlayer`). */
     listed: z.boolean().optional(),
+    /**
+     * Lige direkt satış fiyatı (`sellPlayer`): taban fiyatın `economy.quickSaleRate`'i (%75).
+     * Yalnızca A takım oyuncusunda ve havuza konmamışsa dolu.
+     */
+    quickSalePrice: MoneySchema.optional(),
   })
   .strict();
 export type PlayerWage = z.infer<typeof PlayerWageSchema>;
@@ -109,9 +114,16 @@ export type PlayerWage = z.infer<typeof PlayerWageSchema>;
  * serbest kalır ve sıradaki transfer döneminin havuzuna düşer. A takım en az `league.squadMin`
  * kişi kalmalıdır.
  *
+ * Lige direkt satış (Hamıbıra kararı, 2026-12-05; GAME_DESIGN › Oyuncu satma ve bırakma): A takım
+ * oyuncusu her an taban fiyatın %75'ine (`economy.quickSaleRate`) lige satılır; para hemen bütçeye
+ * girer (kesinti yok), oyuncu serbest kalır ve sıradaki transfer döneminin havuzuna düşer. Havuza
+ * konmuş oyuncu satılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Oyuncunun açık takas
+ * teklifleri düşer.
+ *
  * Hatalar (409): `not_renewable` (son sezonunda değil ya da sezon bitti), `wage_cap_exceeded`,
  * `insufficient_funds` (tazminata bütçe yetmiyor), `squad_too_small`, `player_listed` (havuza
- * konmuş oyuncu bırakılamaz). Kulübün sahibi değilse 403, oyuncu o kulübün değilse 404.
+ * konmuş oyuncu bırakılamaz ya da satılamaz), `not_first_team` (PAF oyuncusu lige satılmaz).
+ * Kulübün sahibi değilse 403, oyuncu o kulübün değilse 404.
  */
 export const SQUAD_CONTRACT_ERROR_CODES = [
   "not_renewable",
@@ -119,6 +131,7 @@ export const SQUAD_CONTRACT_ERROR_CODES = [
   "insufficient_funds",
   "squad_too_small",
   "player_listed",
+  "not_first_team",
 ] as const;
 
 export const RenewContractResponseSchema = z
@@ -130,6 +143,12 @@ export const ReleasePlayerResponseSchema = z
   .object({ compensation: MoneySchema, summary: ClubFinanceSummarySchema })
   .strict();
 export type ReleasePlayerResponse = z.infer<typeof ReleasePlayerResponseSchema>;
+
+/** Lige direkt satış: kulübe giren para ve yeni finans özeti. */
+export const SellPlayerResponseSchema = z
+  .object({ price: MoneySchema, summary: ClubFinanceSummarySchema })
+  .strict();
+export type SellPlayerResponse = z.infer<typeof SellPlayerResponseSchema>;
 
 /** Yalnızca kulübün sahibine: bu sezonun gelir-gideri, maaşlar ve hareketler. */
 export const ClubFinanceDetailSchema = z

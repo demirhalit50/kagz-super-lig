@@ -227,11 +227,11 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getClubSponsor", "chooseSponsor"],
   },
-  /** Oyuncu satma, sözleşme yenileme ve serbest bırakma (sunucu Faz 4'ten beri hazır). */
+  /** Oyuncu satma (havuz ve lige direkt satış), sözleşme yenileme ve serbest bırakma. */
   contracts: {
     label: "Sözleşme ve satış",
     ready: true,
-    endpoints: ["listPlayer", "unlistPlayer", "renewContract", "releasePlayer"],
+    endpoints: ["listPlayer", "unlistPlayer", "renewContract", "releasePlayer", "sellPlayer"],
   },
 } as const satisfies Record<string, Feature>;
 

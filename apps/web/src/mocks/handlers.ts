@@ -154,6 +154,7 @@ import {
   financeDetail,
   financeSummary,
   releasePlayer,
+  sellPlayer,
   renewPlayer,
   resetContracts,
   resetExtraTransactions,
@@ -1310,6 +1311,22 @@ export const handlers = [
       return error(409, r.error, message);
     }
     return { compensation: r.cost!, summary: financeSummary(params.clubId!) };
+  }),
+  handle(contract.sellPlayer, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kendi oyuncunu satabilirsin");
+    }
+    const p = playersByClub.get(params.clubId!)?.find((x) => x.id === params.playerId);
+    if (!p) return error(404, "not_found", "Oyuncu kulübünde değil");
+    const r = sellPlayer(params.clubId!, p);
+    if (r.error) {
+      const message = {
+        player_listed: "Havuza konmuş oyuncu satılamaz",
+        squad_too_small: "A takımda en az 18 oyuncu kalmalı",
+      }[r.error];
+      return error(409, r.error, message);
+    }
+    return { price: r.price!, summary: financeSummary(params.clubId!) };
   }),
   // PAF: kadro ve lig herkese açık; maç kadrosu, taşıma ve kararlar yalnızca sahibine.
   handle(contract.getYouthSquad, ({ params }) => {
