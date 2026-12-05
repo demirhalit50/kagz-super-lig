@@ -104,7 +104,7 @@ describe("3D tekrar zamanlaması", () => {
     expect(goalClip(events, 113)!.start).toBe(113 - CLIP_BEFORE_SECONDS);
   });
 
-  it("oyuncu hareketleri: vuruş, kafa, kaleci uçuşu, faul, sevinç", () => {
+  it("oyuncu hareketleri: vuruş, kafa, kaleci, faul, sevinç", () => {
     const lineups = {
       home: [
         { slot: 0, playerId: "h0" },
@@ -127,18 +127,20 @@ describe("3D tekrar zamanlaması", () => {
     const acts = clipActions(list, lineups, c);
     const find = (kind: string) => acts.find((a) => a.kind === kind);
     // Faul pencere dışında (tekrar serbest vuruştan 2,5 sn önce başlar).
-    expect(find("fall")).toBeUndefined();
-    expect(find("kick")).toMatchObject({ side: "home", slot: 7 });
-    expect(find("kick")!.t).toBeCloseTo(2148.9 - 1.5 - ACTION_LEAD.kick);
-    // Havadan gelen topa şut: kafa.
+    expect(find("trip")).toBeUndefined();
+    // Serbest vuruş: tam vuruş; bekleyişte savunan kaleci talimat verir.
+    expect(find("kickLong")).toMatchObject({ side: "home", slot: 7 });
+    expect(find("kickLong")!.t).toBeCloseTo(2148.9 - 1.5 - ACTION_LEAD.kickLong);
+    expect(find("keeperDirect")).toMatchObject({ side: "away", slot: 0, t: 2141 });
+    // Havadan gelen topa şut: kafa. Golde kaleci uçup kaçırır.
     expect(find("header")).toMatchObject({ side: "home", slot: 9 });
-    expect(find("dive")).toMatchObject({ side: "away", slot: 0 });
+    expect(find("concede")).toMatchObject({ side: "away", slot: 0 });
     expect(find("celebrate")).toMatchObject({ side: "home", slot: 9 });
     expect(acts.map((a) => a.t)).toEqual([...acts.map((a) => a.t)].sort((a, b) => a - b));
 
     const wide = { ...c, start: 2139 };
     const all = clipActions(list, lineups, wide);
-    expect(all.find((a) => a.kind === "fall")).toMatchObject({ side: "home", slot: 7 });
+    expect(all.find((a) => a.kind === "trip")).toMatchObject({ side: "home", slot: 7 });
     expect(all.find((a) => a.kind === "tackle")).toMatchObject({ side: "away", slot: 4 });
   });
 

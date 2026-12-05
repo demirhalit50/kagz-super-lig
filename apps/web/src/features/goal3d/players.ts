@@ -183,30 +183,121 @@ const LOCO = [
   { clip: "sprint", speed: 6.5 },
 ] as const;
 /**
- * Harekete karşılık gelen animasyon ve süresi (sn). Vuruş animasyonsuz: bacak elle döner.
- * `then`: hareketin `at` saniyesinde ikinci animasyona geçilir (yere yığılan, yatıp kalkar).
- * `alt`: `clip` yoksa oynayan yedek. Mixamo hareketleri (`public/3d/private/mixamo.json`, repoda
- * değil) yalnızca dosya varsa yüklenir; yoksa yedekler (zıplama, yuvarlanma) oynar.
- * `sided`: iki yönlü hareket; `clip` + `Left` / `Right` (kalecinin uçtuğu yan).
+ * Sekiz yönlü koşu (Mixamo; oyuncu topa bakarken). Açı oyuncunun önüne göre, sola artı (radyan).
+ * Kalecide yana koşu yerine yana adım. Dosya yoksa oyuncular hep koştukları yöne bakar.
  */
-const ONE_SHOT: Record<
-  ActionKind,
-  {
-    clip: string | null;
-    duration: number;
-    alt?: string;
-    sided?: boolean;
-    then?: { clip: string; at: number };
-  }
-> = {
-  kick: { clip: null, duration: 0.5 },
-  header: { clip: "header", alt: "jump", duration: 1.1 },
+const DIRS = [
+  { clip: "jogF", angle: 0 },
+  { clip: "jogFL", angle: Math.PI / 4 },
+  { clip: "jogL", angle: Math.PI / 2, keeper: "keeperStepL" },
+  { clip: "jogBL", angle: (3 * Math.PI) / 4 },
+  { clip: "jogB", angle: Math.PI },
+  { clip: "jogBR", angle: (-3 * Math.PI) / 4 },
+  { clip: "jogR", angle: -Math.PI / 2, keeper: "keeperStepR" },
+  { clip: "jogFR", angle: -Math.PI / 4 },
+] as const;
+/** Mixamo koşularının doğal hızı (m/sn; kaynaktaki adım uzunluğundan, ~2,2–2,9). */
+const DIR_SPEED = 2.6;
+/** Bu hızın altında oyuncu topa bakarak koşar (geri geri, yana); üstünde koştuğu yöne bakar. */
+export const FACE_BALL_MAX_SPEED = 4.5;
+
+/**
+ * Sekiz yönün ağırlıkları: hareket yönü oyuncunun önüne göre `angle` (radyan, sola artı); iki
+ * komşu yön açıya göre karışır, toplamı 1.
+ */
+export function dirWeights(angle: number): number[] {
+  const step = Math.PI / 4;
+  let a = angle % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  const i = Math.floor(a / step) % 8;
+  const k = a / step - Math.floor(a / step);
+  const w = new Array<number>(8).fill(0);
+  w[i] = 1 - k;
+  w[(i + 1) % 8] = k;
+  // DIRS sırası: 0, +45, +90, +135, 180, -135, -90, -45 → açı artınca indeks artar.
+  return w;
+}
+/** Bir hareketin animasyonu ve süresi (sn). */
+export interface ShotDef {
+  /** Animasyon; `null`: animasyonsuz (elle vuruş ya da hiçbir şey). */
+  clip: string | null;
+  duration: number;
+  /** `clip` yoksa oynayan yedek. */
+  alt?: string;
+  /** İki yönlü hareket; `clip` + `Left` / `Right` (kalecinin uçtuğu yan). */
+  sided?: boolean;
+  /** Aynı türün öteki hareketleri; hangisi `ClipAction.variant`'tan (olay sırası) seçilir. */
+  variants?: readonly string[];
+  /** Hareketin `at` saniyesinde sıradaki animasyona geçilir (yere düşen yatar, sonra kalkar). */
+  then?: readonly { clip: string; at: number }[];
+  /** Animasyonsuz vuruş: bacak elle döner (`kickPose`). */
+  manual?: boolean;
+}
+const MANUAL_KICK: ShotDef = { clip: null, duration: 0.5, manual: true };
+/** Mixamo dosyası yoksa hareket hiç oynamaz. */
+const NOTHING: ShotDef = { clip: null, duration: 0 };
+const DIVE: ShotDef = {
+  clip: "keeperDive",
+  variants: ["keeperDive", "keeperDive2"],
+  sided: true,
+  alt: "dive",
+  duration: 1.4,
+};
+
+/**
+ * Harekete karşılık gelen animasyon ve süresi (sn); süre `build-3d-mixamo.mjs`'teki kırpmayla
+ * (`before` + `after`) aynı. Mixamo hareketleri (`public/3d/private/mixamo.json`, repoda değil)
+ * yalnızca dosya varsa yüklenir; yoksa `fallback` (eski hareket) ya da `alt` (yedek animasyon) oynar.
+ */
+export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
+  kick: MANUAL_KICK,
+  strike: { clip: "strike", duration: 0.75, fallback: MANUAL_KICK },
+  kickLong: { clip: "kickLong", duration: 0.6, fallback: MANUAL_KICK },
+  penaltyKick: { clip: "penaltyKick", duration: 1, fallback: MANUAL_KICK },
+  receive: { clip: "receive", duration: 0.9, fallback: NOTHING },
+  header: { clip: "header", variants: ["header", "header2"], alt: "jump", duration: 1.1 },
   // Vole Mixamo'suz elle vuruş olur (aşağıda); rövaşata Mixamo'suz zıplama.
   volley: { clip: "volley", duration: 0.58 },
   bicycle: { clip: "bicycle", alt: "jump", duration: 1.8 },
-  dive: { clip: "keeperDive", sided: true, alt: "dive", duration: 1.4 },
-  catch: { clip: "keeperCatch", alt: "dive", duration: 1.2 },
-  tackle: { clip: "tackle", duration: 0.83 },
+  dive: DIVE,
+  concede: { clip: "keeperMiss", sided: true, duration: 1.4, fallback: DIVE },
+  catch: {
+    clip: "keeperCatch",
+    variants: ["keeperCatch", "keeperCatch2", "keeperCatch3", "keeperCatch4", "keeperScoop"],
+    alt: "dive",
+    duration: 1.2,
+  },
+  keeperBlock: {
+    clip: "keeperBlock",
+    variants: ["keeperBlock", "keeperBlock2", "keeperBlock3"],
+    duration: 1.4,
+    fallback: DIVE,
+  },
+  keeperThrow: { clip: "keeperThrow", duration: 1.3, fallback: NOTHING },
+  keeperPass: { clip: "keeperPass", duration: 1.1, fallback: MANUAL_KICK },
+  keeperPlace: { clip: "keeperPlace", duration: 3.4, fallback: NOTHING },
+  keeperDirect: {
+    clip: "keeperDirect",
+    variants: ["keeperDirect", "keeperDirect2"],
+    duration: 3,
+    fallback: NOTHING,
+  },
+  tackle: {
+    clip: "slide",
+    variants: ["slide", "slide2", "slide3"],
+    duration: 1.2,
+    fallback: { clip: "tackle", duration: 0.83 },
+  },
+  // Çelme: düşüş, yerde yatma, kalkma.
+  trip: {
+    clip: "trip",
+    duration: 3.9,
+    then: [
+      { clip: "lying", at: 1.3 },
+      { clip: "standUp", at: 2.3 },
+    ],
+    fallback: { clip: "fall", duration: 0.83 },
+  },
   fall: { clip: "fall", duration: 0.83 },
   celebrate: { clip: "celebrate", duration: 2.5 },
   // Kavgada itme: animasyonsuz, kollar ve gövde elle (`shovePose`).
@@ -216,30 +307,44 @@ const ONE_SHOT: Record<
   knockdown: {
     clip: "knockdown",
     duration: KNOCKDOWN_SECONDS,
-    then: { clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie },
+    then: [{ clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie }],
   },
 };
+
+/** Hareketin bu oyuncuda oynayan tanımı: Mixamo animasyonu yüklüyse kendisi, yoksa yedeği. */
+export function shotDef(kind: ActionKind, has: (clip: string) => boolean): ShotDef {
+  const d = ONE_SHOT[kind];
+  if (!d.fallback || !d.clip) return d;
+  return has(d.sided ? `${d.clip}Left` : d.clip) ? d : d.fallback;
+}
+
 /** İki animasyon arasındaki geçiş (sn): yatıştan kalkışa. */
 const SEGMENT_FADE = 0.25;
 
 /**
  * Hareketin `el` saniyesinde hangi animasyon hangi ağırlık ve zamanda oynar. Başta ve sonda
- * `FADE` ile koşuya karışır; `then` varsa iki animasyon arasında `SEGMENT_FADE` ile geçilir.
+ * `FADE` ile koşuya karışır; `then` varsa animasyonlar arasında `SEGMENT_FADE` ile geçilir.
  */
 export function shotWeights(
   kind: ActionKind,
   el: number,
   pick: (clip: string) => string = (c) => c,
+  def: ShotDef = ONE_SHOT[kind],
 ): { clip: string; weight: number; time: number }[] {
-  const s = ONE_SHOT[kind];
+  const s = def;
   if (!s.clip) return [];
-  const clip = pick(s.clip);
   const edge = Math.max(0, Math.min(1, el / FADE, (s.duration - el) / FADE));
-  if (!s.then || el < s.then.at) return edge > 0 ? [{ clip, weight: edge, time: el }] : [];
-  const k = Math.min(1, (el - s.then.at) / SEGMENT_FADE);
+  if (edge <= 0) return [];
+  const segs = [{ clip: pick(s.clip), at: 0 }, ...(s.then ?? [])];
+  let i = 0;
+  while (i + 1 < segs.length && el >= segs[i + 1]!.at) i++;
+  const cur = segs[i]!;
+  if (i === 0) return [{ clip: cur.clip, weight: edge, time: el }];
+  const before = segs[i - 1]!;
+  const k = Math.min(1, (el - cur.at) / SEGMENT_FADE);
   return [
-    { clip, weight: edge * (1 - k), time: el },
-    { clip: s.then.clip, weight: edge * k, time: el - s.then.at },
+    { clip: before.clip, weight: edge * (1 - k), time: el - before.at },
+    { clip: cur.clip, weight: edge * k, time: el - cur.at },
   ].filter((w) => w.weight > 0);
 }
 const FADE = 0.15;
@@ -270,6 +375,20 @@ export function shovePose(p: number): { arm: number; elbow: number; lean: number
 const SHOVE_ARM = 1.25;
 const SHOVE_ELBOW = 0.5;
 const SHOVE_LEAN = 0.22;
+
+/** Hareket boyunca yönü sabit kalanlar (sevinç, yere düşüp kalkma). */
+const FIXED_YAW = new Set<ActionKind>(["celebrate", "knockdown", "trip"]);
+/** Kalecinin sahaya dönük yaptığı hareketler. */
+const KEEPER_FACES_FIELD = new Set<ActionKind>([
+  "dive",
+  "concede",
+  "catch",
+  "keeperBlock",
+  "keeperThrow",
+  "keeperPass",
+  "keeperPlace",
+  "keeperDirect",
+]);
 
 /** Kalecinin sahaya bakışı: -x kalesindeyse +x'e, +x kalesindeyse -x'e (model +z'ye bakar). */
 export function keeperYaw(x: number): number {
@@ -507,19 +626,40 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     a.setEffectiveWeight(0);
     return a;
   };
-  const loco = LOCO.map((l) => ({ ...l, action: action(l.clip) }));
-  // Kaleci: top yakınken hazır duruş (dizler kırık, eller önde).
+  const has = (name: string) => gltf.animations.some((a) => a.name === name);
   const keeper = o.slot === 0;
-  const readyClip = keeper ? keeperReadyClip(gltf) : null;
+  // Bekleyiş Mixamo'da hazır duruş; orta hızda koşu Mixamo'nun koşusu. Kalecinin rahat beklemesi
+  // eskisi gibi, top yakınken hazır duruşu aşağıda.
+  const loco = LOCO.map((l) =>
+    l.clip === "idle" && !keeper && has("readyIdle")
+      ? { clip: "readyIdle", speed: 0, action: action("readyIdle") }
+      : l.clip === "jog" && has("jogF")
+        ? { clip: "jogF", speed: DIR_SPEED, action: action("jogF") }
+        : { ...l, action: action(l.clip) },
+  );
+  // Kaleci: top yakınken hazır duruş. Mixamo'nun kaleci duruşu varsa o (nefes alır, ağırlık
+  // aktarır), yoksa modelin T-pozundan elle kurulan duruş (dizler kırık, eller önde).
+  const readyClip = keeper
+    ? (gltf.animations.find((a) => a.name === "keeperIdle") ?? keeperReadyClip(gltf))
+    : null;
   const readyAction = readyClip ? mixer.clipAction(readyClip) : null;
   readyAction?.play().setEffectiveWeight(0);
   let ready = 0;
+  const dirs = DIRS.map((d) => {
+    const name = keeper && "keeper" in d && has(d.keeper) ? d.keeper : d.clip;
+    return { ...d, action: d.angle === 0 ? null : action(name) };
+  });
+  const directional = DIRS.every((d) => has(d.clip));
   const shots = new Map<string, THREE.AnimationAction>();
-  for (const s of Object.values(ONE_SHOT)) {
-    const sided = s.sided && s.clip ? [`${s.clip}Left`, `${s.clip}Right`] : [];
-    for (const name of [s.clip, s.alt, s.then?.clip, ...sided]) {
-      const a = name ? action(name) : null;
-      if (a && name) {
+  for (const top of Object.values(ONE_SHOT)) {
+    for (const s of [top, top.fallback]) {
+      if (!s) continue;
+      const bases = [s.clip, ...(s.variants ?? [])].filter((c): c is string => !!c);
+      const sided = s.sided ? bases.flatMap((c) => [`${c}Left`, `${c}Right`]) : [];
+      for (const name of [...bases, s.alt, ...(s.then ?? []).map((x) => x.clip), ...sided]) {
+        if (!name || shots.has(name)) continue;
+        const a = action(name);
+        if (!a) continue;
         a.setLoop(THREE.LoopOnce, 1);
         a.clampWhenFinished = true;
         a.timeScale = 0; // zaman elle verilir (maç saatinden)
@@ -527,16 +667,23 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
     }
   }
+  const defs = Object.fromEntries(
+    (Object.keys(ONE_SHOT) as ActionKind[]).map((k) => [k, shotDef(k, (c) => shots.has(c))]),
+  ) as Record<ActionKind, ShotDef>;
   const mine = o.actions.filter((a) => a.side === o.side && a.slot === o.slot);
   /** Uçuşun yanı, hareket başlarken bir kez seçilir (hareketin başlangıç anına göre). */
   const diveSide = new Map<number, "Left" | "Right">();
-  /** Animasyon adı: varsa Mixamo hareketi (iki yönlüyse uçulan yan), yoksa yedeği. */
-  const pick = (kind: ActionKind, at: number) => (clip: string) => {
-    const s = ONE_SHOT[kind];
-    if (s.sided) {
-      const sidedName = `${clip}${diveSide.get(at) ?? "Left"}`;
-      if (shots.has(sidedName)) return sidedName;
-    } else if (shots.has(clip)) return clip;
+  /**
+   * Animasyon adı: hareketin çeşidi (olay sırasından) ya da kendisi, iki yönlüyse uçulan yan;
+   * Mixamo'da yoksa yedeği.
+   */
+  const pick = (act: ClipAction) => (clip: string) => {
+    const s = defs[act.kind];
+    const variant = s.variants?.[(act.variant ?? 0) % s.variants.length];
+    for (const base of variant ? [variant, clip] : [clip]) {
+      const name = s.sided ? `${base}${diveSide.get(act.t) ?? "Left"}` : base;
+      if (shots.has(name)) return name;
+    }
     return s.alt ?? clip;
   };
   // Oyuncular aynı adımda yürümesin.
@@ -545,6 +692,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let speed = 0;
   let yaw = 0;
   const last = new THREE.Vector2(NaN, NaN);
+  /** Hareket yönü (yumuşatılmış birim vektör; x, z). */
+  const heading = new THREE.Vector2(0, 1);
 
   return {
     group: g,
@@ -554,32 +703,43 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const k = 1 - Math.exp(-dt * 4);
         speed += (moved / dt - speed) * k;
       } else if (snap) speed = 0;
-      // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar: yana
-      // ve geri adım alır, sırtını dönmez.
+      if (moved > 1e-4 && !snap) {
+        const k = Math.min(1, moved / 0.5);
+        heading.lerp(new THREE.Vector2((x - last.x) / moved, (z - last.y) / moved), k).normalize();
+      }
+      const ballDist = Math.hypot(ball.x - x, ball.z - z);
+      // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
+      // ve geri adım alır, sırtını dönmez); sekiz yönlü koşu varsa oyuncular da orta hıza kadar
+      // topa bakarak koşar (geri geri, yana).
       let want = yaw;
-      const runSpeed = keeper ? KEEPER_FACE_BALL_SPEED : 0.8;
-      if (speed > runSpeed && moved > 1e-4) want = Math.atan2(x - last.x, z - last.y);
-      else if (Math.hypot(ball.x - x, ball.z - z) > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
+      const faceBall = keeper
+        ? speed <= KEEPER_FACE_BALL_SPEED
+        : directional
+          ? speed <= FACE_BALL_MAX_SPEED
+          : speed <= 0.8;
+      if (!faceBall && moved > 1e-4) want = Math.atan2(heading.x, heading.y);
+      else if (ballDist > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
       last.set(x, z);
 
-      const act = mine.find((a) => t >= a.t && t < a.t + ONE_SHOT[a.kind].duration);
+      const act = mine.find((a) => t >= a.t && t < a.t + defs[a.kind].duration);
       const el = act ? t - act.t : 0;
-      const dur = act ? ONE_SHOT[act.kind].duration : 1;
-      // Uçuş ve kaymada topa döner; sevinçte ve yerde yatarken yön sabit.
-      if (act && act.kind !== "celebrate" && act.kind !== "knockdown")
+      const def = act ? defs[act.kind] : null;
+      const dur = def ? def.duration : 1;
+      // Hareketlerde topa döner; sevinçte, yere düşüp kalkarken yön sabit.
+      if (act && !FIXED_YAW.has(act.kind) && ballDist > 0.5)
         want = Math.atan2(ball.x - x, ball.z - z);
-      if (act?.kind === "knockdown") want = yaw;
-      // Kaleci (uçuş, tutma) sahaya döner; topun hangi yanında olduğu uçuşun yönünü seçer.
-      if (act && (act.kind === "dive" || act.kind === "catch")) {
+      if (act && FIXED_YAW.has(act.kind) && act.kind !== "celebrate") want = yaw;
+      // Kaleci hareketleri sahaya döner; topun hangi yanında olduğu uçuşun yönünü seçer.
+      if (act && KEEPER_FACES_FIELD.has(act.kind)) {
         want = keeperYaw(x);
-        if (act.kind === "dive" && !diveSide.has(act.t))
+        if (defs[act.kind].sided && !diveSide.has(act.t))
           diveSide.set(act.t, diveSideOf(x, z, ball));
       }
       yaw = snap ? want : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 8));
       g.rotation.y = yaw;
       g.position.set(x, 0, z);
 
-      const playing = act ? shotWeights(act.kind, el, pick(act.kind, act.t)) : [];
+      const playing = act && def ? shotWeights(act.kind, el, pick(act), def) : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
       if (readyAction) {
         const target = keeperReadyWeight(speed, Math.hypot(ball.x - x, ball.z - z));
@@ -593,16 +753,35 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       // Hız eşiklerine göre iki komşu koşu animasyonu karışır.
       const s = Math.min(speed, LOCO[LOCO.length - 1]!.speed);
-      for (let i = 0; i < loco.length; i++) {
-        const l = loco[i]!;
+      const locoW = loco.map((l, i) => {
         const prev = loco[i - 1];
         const next = loco[i + 1];
-        let w = 0;
-        if (prev && s >= prev.speed && s <= l.speed) w = (s - prev.speed) / (l.speed - prev.speed);
-        else if (next && s >= l.speed && s < next.speed)
-          w = 1 - (s - l.speed) / (next.speed - l.speed);
-        else if (!next && s >= l.speed) w = 1;
-        l.action?.setEffectiveWeight(w * (1 - shotW) * (1 - ready));
+        if (prev && s >= prev.speed && s <= l.speed)
+          return (s - prev.speed) / (l.speed - prev.speed);
+        if (next && s >= l.speed && s < next.speed)
+          return 1 - (s - l.speed) / (next.speed - l.speed);
+        return !next && s >= l.speed ? 1 : 0;
+      });
+      // Sekiz yönlü koşu: hareketin (koşan kısmı) ileri payı koşu animasyonlarında, kalanı yana
+      // ve geriye koşularda. Kalecinin hazır duruşu ikisinden de pay alır.
+      const rest = (1 - shotW) * (1 - ready);
+      let fwd = 1;
+      if (directional) {
+        const f = heading.x * Math.sin(yaw) + heading.y * Math.cos(yaw);
+        const l = heading.x * Math.cos(yaw) - heading.y * Math.sin(yaw);
+        const dw = dirWeights(Math.atan2(l, f));
+        fwd = dw[0]!;
+        const movingW = 1 - locoW[0]!;
+        for (let i = 1; i < dirs.length; i++) {
+          const a = dirs[i]!.action;
+          if (!a) continue;
+          a.setEffectiveWeight(movingW * dw[i]! * rest);
+          a.timeScale = Math.min(1.5, Math.max(0.6, s / DIR_SPEED));
+        }
+      }
+      for (let i = 0; i < loco.length; i++) {
+        const l = loco[i]!;
+        l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 : fwd) * rest);
         if (l.action && l.speed > 0) l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
       }
       // Elle verilen açılar (vuruş, itme) önceki karede eklendiyse geri alınır: karışım kemiği
@@ -615,7 +794,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       };
       mixer.update(snap ? 0 : Math.max(0, dt));
 
-      const manualKick = act?.kind === "kick" || (act?.kind === "volley" && !shots.has("volley"));
+      const manualKick = def?.manual || (act?.kind === "volley" && !shots.has("volley"));
       if (manualKick && thigh && calf) {
         const p = kickPose(el / dur);
         pose(thigh, -p.thigh);

@@ -4,8 +4,16 @@ import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { describe, expect, it } from "vitest";
-import { ACTION_LEAD, CATCH_MAX_XG, clipActions, goalClip } from "./clip";
 import {
+  ACTION_LEAD,
+  BLOCK_MIN_XG,
+  CATCH_MAX_XG,
+  clipActions,
+  goalClip,
+  KEEPER_PLACE_SECONDS,
+} from "./clip";
+import {
+  dirWeights,
   diveSideOf,
   KEEPER_READY_BALL,
   KEEPER_READY_CLIP,
@@ -13,6 +21,8 @@ import {
   keeperReadyClip,
   keeperReadyWeight,
   keeperYaw,
+  ONE_SHOT,
+  shotDef,
   shotWeights,
 } from "./players";
 
@@ -56,10 +66,11 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     return acts.find((a) => a.side === "away" && a.t < 102);
   };
 
-  it("kolay şutu kaleci tutar, zoru uçarak çıkarır", () => {
+  it("kolay şutu kaleci tutar, yakından şutu vücuduyla keser, ötekini uçarak çıkarır", () => {
     expect(keeperAction(CATCH_MAX_XG / 2)).toMatchObject({ kind: "catch", slot: 0 });
     expect(keeperAction(CATCH_MAX_XG / 2)!.t).toBeCloseTo(100.5 - ACTION_LEAD.catch);
-    expect(keeperAction(0.4)).toMatchObject({ kind: "dive", slot: 0 });
+    expect(keeperAction(0.2)).toMatchObject({ kind: "dive", slot: 0 });
+    expect(keeperAction(BLOCK_MIN_XG)).toMatchObject({ kind: "keeperBlock", slot: 0 });
     expect(keeperAction(null)).toMatchObject({ kind: "dive" });
   });
 
@@ -95,7 +106,9 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     expect(shotAt("bicycle")).toMatchObject({ kind: "bicycle", slot: 9 });
     expect(shotAt("bicycle")!.t).toBeCloseTo(101 - ACTION_LEAD.bicycle);
     expect(shotAt("volley")).toMatchObject({ kind: "volley" });
-    expect(shotAt("foot")).toMatchObject({ kind: "kick" });
+    expect(shotAt("foot")).toMatchObject({ kind: "strike" });
+    expect(shotAt("penalty")).toMatchObject({ kind: "penaltyKick" });
+    expect(shotAt("freeKick")).toMatchObject({ kind: "kickLong" });
     expect(shotAt()).toMatchObject({ kind: "header" });
   });
 
@@ -112,13 +125,78 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     const clips = data.clips.map((c) =>
       THREE.AnimationClip.parse(c as Parameters<typeof THREE.AnimationClip.parse>[0]),
     );
-    expect(clips.map((c) => c.name).sort()).toEqual(
-      ["bicycle", "header", "keeperCatch", "keeperDiveLeft", "keeperDiveRight", "volley"].sort(),
-    );
+    const names = new Set(clips.map((c) => c.name));
+    // Her hareketin animasyonu (çeşitleri, iki yönlüsü ve devamı dahil) dosyada.
+    for (const s of Object.values(ONE_SHOT)) {
+      if (!s.clip || s.alt === "jump" || !s.fallback) continue;
+      for (const c of [s.clip, ...(s.variants ?? [])]) {
+        if (s.sided) expect([...names]).toEqual(expect.arrayContaining([`${c}Left`, `${c}Right`]));
+        else expect(names).toContain(c);
+      }
+      for (const n of s.then ?? []) expect(names).toContain(n.clip);
+    }
+    for (const c of ["jogF", "jogFL", "jogL", "jogBL", "jogB", "jogBR", "jogR", "jogFR"])
+      expect(names).toContain(c);
     for (const c of clips) {
-      expect(c.duration).toBeGreaterThan(0.5);
+      expect(c.duration).toBeGreaterThan(0.3);
       expect(c.tracks.some((t) => t.name === "pelvis.quaternion")).toBe(true);
     }
+  });
+
+  it("Soccer Game Pack: pası karşılama, kalecinin atışı, pası, topu koyması; çeşit olaydan", () => {
+    const list = [
+      ev(100, "shot", { xg: 0.05 }),
+      ev(100.5, "save", { side: "away", playerId: "a0" }),
+      ev(103, "pass", { side: "away", playerId: "a0" }),
+      ev(110, "shot", { xg: 0.05 }),
+      ev(110.5, "miss"),
+      ev(118, "longBall", { side: "away", playerId: "a0" }),
+      ev(121, "pass", { side: "home", playerId: "h0" }),
+      ev(123, "dribble", { playerId: "p9" }),
+      ev(124, "shot", { xg: 0.3, shotKind: "foot" }),
+      ev(125, "goal"),
+    ];
+    const acts = clipActions(list, lineups, { ...goalClip(list, 125)!, start: 99 });
+    const of = (kind: string) => acts.filter((a) => a.kind === kind);
+    expect(of("keeperThrow")).toEqual([expect.objectContaining({ side: "away", slot: 0 })]);
+    expect(of("keeperThrow")[0]!.t).toBeCloseTo(103 - ACTION_LEAD.keeperThrow);
+    expect(of("kickLong")).toEqual([expect.objectContaining({ side: "away", slot: 0 })]);
+    expect(of("keeperPlace")[0]!.t).toBeCloseTo(
+      118 - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS - 0.3,
+    );
+    expect(of("keeperPass")).toEqual([expect.objectContaining({ side: "home", slot: 0 })]);
+    expect(of("receive")).toEqual([expect.objectContaining({ side: "home", slot: 9 })]);
+    // Çeşit, olayın sırası: aynı maç hep aynı hareketi gösterir.
+    expect(of("strike").at(-1)).toMatchObject({ slot: 9, variant: list[8]!.seq });
+  });
+
+  it("Mixamo yoksa yeni hareketler eskisine düşer", () => {
+    const none = () => false;
+    expect(shotDef("strike", none).manual).toBe(true);
+    expect(shotDef("tackle", none).clip).toBe("tackle");
+    expect(shotDef("trip", none).clip).toBe("fall");
+    expect(shotDef("concede", none).clip).toBe("keeperDive");
+    expect(shotDef("receive", none).duration).toBe(0);
+    const all = () => true;
+    expect(shotDef("trip", all).clip).toBe("trip");
+    expect(shotDef("concede", all).clip).toBe("keeperMiss");
+  });
+
+  it("çelme: düşüş, yerde yatma, kalkma sırayla", () => {
+    expect(shotWeights("trip", 0.5)).toEqual([{ clip: "trip", weight: 1, time: 0.5 }]);
+    expect(shotWeights("trip", 1.8)).toEqual([{ clip: "lying", weight: 1, time: 0.5 }]);
+    expect(shotWeights("trip", 3)).toEqual([{ clip: "standUp", weight: 1, time: 3 - 2.3 }]);
+  });
+
+  it("sekiz yönlü koşu: komşu iki yön karışır", () => {
+    expect(dirWeights(0)[0]).toBe(1);
+    expect(dirWeights(Math.PI)[4]).toBeCloseTo(1);
+    const half = dirWeights(Math.PI / 8);
+    expect(half[0]).toBeCloseTo(0.5);
+    expect(half[1]).toBeCloseTo(0.5);
+    expect(dirWeights(-Math.PI / 2)[6]).toBeCloseTo(1);
+    expect(dirWeights(-Math.PI / 8)[7]).toBeCloseTo(0.5);
+    expect(dirWeights(-Math.PI / 8)[0]).toBeCloseTo(0.5);
   });
 });
 

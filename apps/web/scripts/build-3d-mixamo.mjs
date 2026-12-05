@@ -1,5 +1,5 @@
 /**
- * Mixamo'dan kafa vuruşu ve kaleci hareketlerini 3D tekrarın oyuncu modeline uyarlar:
+ * Mixamo'dan (Soccer Game Pack) futbol hareketlerini 3D tekrarın oyuncu modeline uyarlar:
  * apps/web/public/3d/private/mixamo.json (Halit kararı, 2026-12-04; docs/3D_ASSETS.md).
  *
  * Mixamo dosyaları ücretsizdir ama ham hâlleri dağıtılamaz: çıktı `public/3d/private/` altında
@@ -8,9 +8,11 @@
  *
  *   node apps/web/scripts/build-3d-mixamo.mjs "<Mixamo FBX klasörü>"
  *
- * Klasörde beklenenler (Mixamo › Soccer Game Pack ya da tek tek; FBX Binary, Without Skin, 30 fps):
- *   header soccerball.fbx, goalkeeper diving save.fbx, goalkeeper catch.fbx,
- *   kick soccerball.fbx (vole), scissor kick.fbx (rövaşata)
+ * Klasörde beklenenler: Mixamo › Soccer Game Pack (FBX Binary, Without Skin, 30 fps); dosya adları
+ * aşağıdaki CLIPS listesinde. Pakette olup kullanılmayanlar: `goalkeeper drop kick` (FBX okunamıyor),
+ * `throw in` (motorda taç olayı yok), top sektirme hareketleri (`kick up`, `stall`, `kneeing`; maçta
+ * karşılığı yok), `transition`, `goalkeeper placing ball (2)`, `goalkeeper idle (2)` ve `X Bot`
+ * (karakter; bizim modelimiz kullanılır).
  *
  * Ne yapar: her karede Mixamo iskeletinin kemiklerinin dünya dönüşünü, bağlanma pozuna göre
  * farkı alarak modelin kemiklerine taşır (iki iskelet de T pozunda bağlı). Kalçanın yatay kayması
@@ -62,12 +64,24 @@ const BONES = {
 };
 
 /**
- * Üretilecek hareketler. `name` oyundaki adı (`players.ts` › ONE_SHOT); `before` / `after` olay
- * anının (`peak`) öncesi ve sonrası (sn) — `clip.ts` › ACTION_LEAD ve ONE_SHOT süreleriyle aynı.
- * `peak`: kafa ve tutmada kalçanın en yüksek anı, uçuşta yana en hızlı gittiği an.
+ * Üretilecek hareketler. `name` oyundaki adı (`players.ts` › ONE_SHOT, LOCO ve DIRS); `before` /
+ * `after` olay anının (`peak`) öncesi ve sonrası (sn) — `clip.ts` › ACTION_LEAD ve ONE_SHOT
+ * süreleriyle aynı. `peak`: kafa ve tutmada kalçanın en yüksek anı (`highest`), uçuşta yana en hızlı
+ * gittiği an (`fastest`), vole ve rövaşatada ayağın en yükseği (`foot`), vuruşta ayağın en hızlı
+ * anı (`kick`), atışta elin en hızlı anı (`hand`), engellemede kalçanın en alçağı (`lowest`),
+ * düşmede kalçanın ilk kez çöktüğü an (`fall`), baştan oynayanlarda ilk kare (`start`), elle
+ * seçilen an (`at`, sn; profili ölçülerek: karşılamada en çömelik, kayışta topa değiş).
+ * `loop`: koşu ve bekleme döngüleri; bütün klip alınır. `fps`: kare sıklığı (yoksa 30).
  */
 const CLIPS = [
   { file: "header soccerball.fbx", name: "header", peak: "highest", before: 0.45, after: 0.65 },
+  {
+    file: "header soccerball (2).fbx",
+    name: "header2",
+    peak: "highest",
+    before: 0.45,
+    after: 0.65,
+  },
   // Uçuş iki yöne: kaynağın gittiği yan ve aynadaki kopyası (`keeperDiveLeft` / `keeperDiveRight`).
   {
     file: "goalkeeper diving save.fbx",
@@ -77,10 +91,151 @@ const CLIPS = [
     after: 1.05,
     mirror: true,
   },
+  {
+    file: "goalkeeper diving save (2).fbx",
+    name: "keeperDive2",
+    peak: "fastest",
+    before: 0.35,
+    after: 1.05,
+    mirror: true,
+  },
+  // Gol yerken kalecinin uçup kaçırması.
+  {
+    file: "goalkeeper miss.fbx",
+    name: "keeperMiss",
+    peak: "fastest",
+    before: 0.35,
+    after: 1.05,
+    mirror: true,
+  },
+  // Kolay şutu tutma: dört tutuş ve yerden kucaklama (sırası olaydan seçilir).
   { file: "goalkeeper catch.fbx", name: "keeperCatch", peak: "highest", before: 0.35, after: 0.85 },
+  {
+    file: "goalkeeper catch (2).fbx",
+    name: "keeperCatch2",
+    peak: "at",
+    at: 0.6,
+    before: 0.35,
+    after: 0.85,
+  },
+  {
+    file: "goalkeeper catch (3).fbx",
+    name: "keeperCatch3",
+    peak: "highest",
+    before: 0.35,
+    after: 0.85,
+  },
+  {
+    file: "goalkeeper catch (4).fbx",
+    name: "keeperCatch4",
+    peak: "highest",
+    before: 0.35,
+    after: 0.85,
+  },
+  { file: "goalkeeper scoop.fbx", name: "keeperScoop", peak: "lowest", before: 0.35, after: 0.85 },
+  // Yakından şutu vücutla engelleme.
+  {
+    file: "goalkeeper body block.fbx",
+    name: "keeperBlock",
+    peak: "lowest",
+    before: 0.35,
+    after: 1.05,
+  },
+  {
+    file: "goalkeeper body block (2).fbx",
+    name: "keeperBlock2",
+    peak: "lowest",
+    before: 0.35,
+    after: 1.05,
+  },
+  {
+    file: "goalkeeper body block (3).fbx",
+    name: "keeperBlock3",
+    peak: "lowest",
+    before: 0.35,
+    after: 1.05,
+  },
+  // Kalecinin oyunu başlatması: elle atış, ayakla pas, aut sonrası topu yere koyma, talimat.
+  {
+    file: "goalkeeper overhand throw.fbx",
+    name: "keeperThrow",
+    peak: "hand",
+    before: 0.8,
+    after: 0.5,
+  },
+  { file: "goalkeeper pass.fbx", name: "keeperPass", peak: "kick", before: 0.6, after: 0.5 },
+  {
+    file: "goalkeeper placing ball.fbx",
+    name: "keeperPlace",
+    peak: "start",
+    before: 0,
+    after: 3.4,
+  },
+  {
+    file: "goalkeeper directing.fbx",
+    name: "keeperDirect",
+    peak: "start",
+    before: 0,
+    after: 3,
+    fps: 20,
+  },
+  {
+    file: "goalkeeper directing (2).fbx",
+    name: "keeperDirect2",
+    peak: "start",
+    before: 0,
+    after: 3,
+    fps: 20,
+  },
   // Vole ve rövaşata: olay anı ayağın en yükseğe çıktığı kare (topa değdiği an).
   { file: "kick soccerball.fbx", name: "volley", peak: "foot", before: 0.33, after: 0.25 },
   { file: "scissor kick.fbx", name: "bicycle", peak: "foot", before: 0.6, after: 1.2 },
+  // Vuruşlar: koşarak şut, uzun top / orta / duran top, penaltı; pası karşılama.
+  { file: "strike foward jog.fbx", name: "strike", peak: "kick", before: 0.35, after: 0.4 },
+  { file: "kick soccerball (2).fbx", name: "kickLong", peak: "kick", before: 0.3, after: 0.3 },
+  { file: "soccer penalty kick.fbx", name: "penaltyKick", peak: "kick", before: 0.6, after: 0.4 },
+  {
+    file: "receive soccerball.fbx",
+    name: "receive",
+    peak: "at",
+    at: 0.8,
+    before: 0.4,
+    after: 0.5,
+  },
+  // Müdahale (üç kayış) ve faule uğrayanın çelme yiyip düşmesi, yerde yatması, kalkması.
+  { file: "soccer tackle.fbx", name: "slide", peak: "fastest", before: 0.3, after: 0.9 },
+  {
+    file: "soccer tackle (2).fbx",
+    name: "slide2",
+    peak: "at",
+    at: 0.35,
+    before: 0.3,
+    after: 0.9,
+  },
+  { file: "soccer tackle (3).fbx", name: "slide3", peak: "lowest", before: 0.3, after: 0.9 },
+  { file: "soccer trip.fbx", name: "trip", peak: "fall", before: 0.3, after: 1.0 },
+  { file: "fallen idle.fbx", name: "lying", loop: true, fromRest: true },
+  {
+    file: "standing up.fbx",
+    name: "standUp",
+    peak: "start",
+    before: 0,
+    after: 1.6,
+    fromRest: true,
+  },
+  // Koşu döngüleri: sekiz yön (oyuncu topa bakarken), bekleme duruşları, kalecinin yana adımı.
+  { file: "jog forward.fbx", name: "jogF", loop: true },
+  { file: "jog forward diagonal (2).fbx", name: "jogFL", loop: true },
+  { file: "jog strafe left.fbx", name: "jogL", loop: true },
+  { file: "jog backward diagonal (2).fbx", name: "jogBL", loop: true },
+  { file: "jog backward.fbx", name: "jogB", loop: true },
+  { file: "jog backward diagonal.fbx", name: "jogBR", loop: true },
+  { file: "jog strafe right.fbx", name: "jogR", loop: true },
+  { file: "jog forward diagonal.fbx", name: "jogFR", loop: true },
+  { file: "offensive idle.fbx", name: "readyIdle", loop: true, fps: 15 },
+  { file: "goalkeeper idle.fbx", name: "keeperIdle", loop: true, fps: 15 },
+  { file: "goalkeeper sidestep.fbx", name: "keeperStepL", loop: true },
+  { file: "goalkeeper sidestep (2).fbx", name: "keeperStepR", loop: true },
 ];
 /** Sol ve sağ kemiklerin karşılığı (ayna kopyası için). */
 const swapSide = (name) =>
@@ -176,44 +331,54 @@ for (const spec of CLIPS) {
     src.updateMatrixWorld(true);
   };
 
-  // Olay anı: kalçanın en yüksek ya da yana en hızlı gittiği, ya da ayağın en yükseğe çıktığı
-  // kare. Son kare sayılmaz (bazı kliplerde başa dönüş sıçraması var).
+  // Olay anı (bkz. CLIPS › peak). Son kare sayılmaz (bazı kliplerde başa dönüş sıçraması var).
   const hips = sBones.get("Hips");
   const feet = [sBones.get("LeftFoot"), sBones.get("RightFoot")];
+  const hands = [sBones.get("LeftHand"), sBones.get("RightHand")];
   const hipsAt = [];
   const feetAt = [];
+  const handsAt = [];
   for (let f = 0; f < frames; f++) {
     sample(f);
     hipsAt.push(hips.getWorldPosition(new THREE.Vector3()));
     feetAt.push(feet.map((b) => b.getWorldPosition(new THREE.Vector3())));
+    handsAt.push(hands.map((b) => b.getWorldPosition(new THREE.Vector3())));
   }
+  /** Bir uzvun karedeki en hızlı hareketi (iki yandan büyüğü). */
+  const limbSpeed = (at, f) => Math.max(...[0, 1].map((i) => at[f][i].distanceTo(at[f - 1][i])));
   let peak = 0;
-  if (spec.peak === "foot") {
+  const argBest = (score, from = 0) => {
     let best = -Infinity;
-    for (let f = 0; f < frames - 1; f++) {
-      const y = Math.max(feetAt[f][0].y, feetAt[f][1].y);
-      if (y > best) [best, peak] = [y, f];
-    }
-  } else if (spec.peak === "highest") {
-    for (let f = 1; f < frames; f++) if (hipsAt[f].y > hipsAt[peak].y) peak = f;
-  } else {
-    let best = -1;
-    for (let f = 1; f < frames; f++) {
-      const v = Math.hypot(hipsAt[f].x - hipsAt[f - 1].x, hipsAt[f].z - hipsAt[f - 1].z);
+    for (let f = from; f < frames - 1; f++) {
+      const v = score(f);
       if (v > best) [best, peak] = [v, f];
     }
-  }
-  const first = Math.max(0, peak - Math.round(spec.before * FPS));
-  const last = Math.min(frames - 1, peak + Math.round(spec.after * FPS));
+  };
+  if (spec.loop || spec.peak === "start") peak = 0;
+  else if (spec.peak === "at") peak = Math.round(spec.at * FPS);
+  else if (spec.peak === "foot") argBest((f) => Math.max(feetAt[f][0].y, feetAt[f][1].y));
+  else if (spec.peak === "kick") argBest((f) => limbSpeed(feetAt, f), 1);
+  else if (spec.peak === "hand") argBest((f) => limbSpeed(handsAt, f), 1);
+  else if (spec.peak === "highest") argBest((f) => hipsAt[f].y, 1);
+  else if (spec.peak === "lowest") argBest((f) => -hipsAt[f].y, 1);
+  else if (spec.peak === "fall") {
+    peak = hipsAt.findIndex((p) => p.y < hipsAt[0].y * 0.75);
+    if (peak < 0) peak = 0;
+  } else
+    argBest((f) => Math.hypot(hipsAt[f].x - hipsAt[f - 1].x, hipsAt[f].z - hipsAt[f - 1].z), 1);
+  const first = spec.loop ? 0 : Math.max(0, peak - Math.round(spec.before * FPS));
+  const last = spec.loop ? frames - 1 : Math.min(frames - 1, peak + Math.round(spec.after * FPS));
+  const step = Math.max(1, Math.round(FPS / (spec.fps ?? FPS)));
 
   const order = skinned.skeleton.bones.map((b) => b.name).filter((n) => n in TARGET_TO_SOURCE);
-  const restY = hipsAt[first].y;
+  // Dikey hareket ilk kareye göre; yerde başlayanlarda (`fromRest`) ayaktaki bağlanma pozuna göre.
+  const restY = spec.fromRest ? sRestPos.get("Hips").y : hipsAt[first].y;
   /** Kırpılan karelerden hedef iskeletin hareketi; `mirror`: sol ve sağ yer değiştirir. */
   const build = (name, mirror) => {
     const times = [];
     const quats = new Map(order.map((n) => [n, []]));
     const pelvisPos = [];
-    for (let f = first; f <= last; f++) {
+    for (let f = first; f <= last; f += step) {
       sample(f);
       times.push((f - first) / FPS);
       const world = new Map();
@@ -243,7 +408,7 @@ for (const spec of CLIPS) {
       const local = worldPos.applyMatrix4(parentBind("pelvis").clone().invert());
       pelvisPos.push(local.x, local.y, local.z);
     }
-    const round = (a) => a.map((v) => Math.round(v * 1e4) / 1e4);
+    const round = (a) => a.map((v) => Math.round(v * 1e3) / 1e3);
     const tracks = [
       new THREE.VectorKeyframeTrack("pelvis.position", times, round(pelvisPos)),
       ...[...quats].map(
