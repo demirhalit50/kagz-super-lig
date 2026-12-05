@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Sahada dokunulan oyuncunun kısa kartı (canlı maç ve tekrar): forma numarası, adı, mevkisi, MY,
- * kondisyonu, o ana kadarki maç puanı, sezon puanı ve mevkisinin anahtar özellikleri. Sahanın içinde, oyuncunun olmadığı
- * yarıda (`placement`) ince bir şerit olarak durur; telefonda sahne döndürüldüğünde onunla döner.
- * Özellikler oyuncu profilinden (herkese açık) okunur.
+ * kondisyonu, o ana kadarki maç puanı, sezon puanı ve mevkisinin anahtar özellikleri. Sahanın
+ * içinde, oyuncunun olmadığı yarıda (`placement`) ince bir şerit olarak durur; telefonda sahne
+ * döndürüldüğünde onunla döner. Özellikler oyuncu profilinden (herkese açık) okunur.
  */
 export function PickedPlayer({
   entry,
