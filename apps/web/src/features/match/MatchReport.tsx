@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Box, PlayCircle, Star, Swords } from "lucide-react"
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { brawl3dLink } from "@/features/goal3d/brawl";
+import { highlightMoments, highlights3dLink } from "@/features/goal3d/highlights";
 import { cn } from "@/lib/utils";
 import { PlayerHeatmap } from "./PlayerHeatmap";
 import { RatingBadge } from "./RatingBadge";
@@ -52,6 +53,7 @@ export function MatchReport({
   const subs = useMemo(() => reportSubstitutions(match), [match]);
   const brawl = useMemo(() => reportBrawl(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
+  const moments = useMemo(() => highlightMoments(match.events).length, [match.events]);
   const score = match.fixture.score;
   const stats = match.stats;
 
@@ -91,6 +93,15 @@ export function MatchReport({
               </li>
             ))}
           </ul>
+        )}
+        {moments > 0 && (
+          <Link
+            to={highlights3dLink(match.fixture.id)}
+            className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm font-semibold text-home hover:bg-surface-2"
+          >
+            <Box className="size-4" aria-hidden /> Özeti 3D izle
+            <span className="font-normal text-muted">({moments} an)</span>
+          </Link>
         )}
       </div>
 

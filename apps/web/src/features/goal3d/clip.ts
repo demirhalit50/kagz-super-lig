@@ -21,7 +21,7 @@ export const SLOW_RATE = 0.5;
 export const SET_PIECE_LEAD_SECONDS = 2.5;
 
 export interface GoalClip {
-  /** Gol olayı. */
+  /** Tekrarın odağı: gol olayı (fırsatta şut, kavgada kavga olayı). */
   goal: MatchEvent;
   /** Tekrarın başı ve sonu (maç saati, sn). */
   start: number;
@@ -42,30 +42,58 @@ export function goalClip(events: MatchEvent[], t: number): GoalClip | null {
     if (!goal || Math.abs(e.t - t) < Math.abs(goal.t - t)) goal = e;
   }
   if (!goal?.side) return null;
-  // Tekrar, golden önceki son başlama vuruşundan (devre başı ya da önceki gol) önceye gitmez.
+  return momentClip(events, goal, goal.t, goal.side);
+}
+
+/**
+ * Büyük fırsat tekrarı (3D maç özeti; Hamıbıra kararı, 2026-12-05): `t` anındaki (ya da ona en
+ * yakın) şut, golle aynı zamanlamayla oynar; an, şutun sonucudur (kurtarış, engelleme ya da auta).
+ * `goal` alanı şut olayıdır: altında sarı halka şutu çekende olur, sevinç yoktur.
+ */
+export function chanceClip(events: MatchEvent[], t: number): GoalClip | null {
+  let index = -1;
+  events.forEach((e, k) => {
+    if (e.type !== "shot" || !e.side) return;
+    if (index < 0 || Math.abs(e.t - t) < Math.abs(events[index]!.t - t)) index = k;
+  });
+  const shot = events[index];
+  if (!shot?.side) return null;
+  const outcome = events.slice(index + 1, index + 4).find((e) => SHOT_OUTCOMES.has(e.type));
+  return momentClip(events, shot, Math.max(shot.t, outcome?.t ?? shot.t), shot.side);
+}
+
+/** Şutun sonucu olan olaylar. */
+const SHOT_OUTCOMES = new Set<MatchEvent["type"]>(["goal", "save", "block", "miss"]);
+
+/**
+ * Tekrar aralığı: an (`at`) öncesi 12 sn, sonrası 2 sn, son 3 sn ağır çekim. Önceki başlama
+ * vuruşundan önceye gitmez; pencerede duran top bekleyişi varsa vuruştan biraz önce başlar.
+ */
+function momentClip(events: MatchEvent[], focus: MatchEvent, at: number, side: Side): GoalClip {
+  // Tekrar, andan önceki son başlama vuruşundan (devre başı ya da önceki gol) önceye gitmez.
   let floor = 0;
   for (const e of events) {
-    if (e.t >= goal.t) break;
+    if (e.t >= at) break;
     if (e.type === "kickoff") floor = e.t;
   }
-  let start = Math.max(floor, goal.t - CLIP_BEFORE_SECONDS);
+  let start = Math.max(floor, at - CLIP_BEFORE_SECONDS);
   // Pencerede korner ya da serbest vuruş bekleyişi varsa tekrar vuruştan biraz önce başlar
   // (Halit kararı, 2026-12-03): yoksa tekrarın çoğu oyuncuların beklemesiyle geçer.
   for (let k = 0; k < events.length; k++) {
     const e = events[k]!;
-    if (e.t >= goal.t) break;
+    if (e.t >= at) break;
     const kick = events[k + 1];
     // Bekleyiş pencereye taşıyorsa (vuruş pencerenin içinde).
     if (!SET_PIECES.has(e.type) || !kick || kick.t <= start) continue;
-    start = Math.max(start, Math.min(goal.t, kick.t) - SET_PIECE_LEAD_SECONDS);
+    start = Math.max(start, Math.min(at, kick.t) - SET_PIECE_LEAD_SECONDS);
   }
   return {
-    goal,
+    goal: focus,
     start,
-    end: goal.t + CLIP_AFTER_SECONDS,
-    slowFrom: Math.max(start, goal.t - SLOW_WINDOW_SECONDS),
-    side: goal.side,
-    goalX: goal.side === "home" ? PITCH_LENGTH : 0,
+    end: at + CLIP_AFTER_SECONDS,
+    slowFrom: Math.max(start, at - SLOW_WINDOW_SECONDS),
+    side,
+    goalX: side === "home" ? PITCH_LENGTH : 0,
   };
 }
 

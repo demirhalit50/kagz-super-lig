@@ -1,0 +1,97 @@
+import type { MatchEvent, Side } from "@kagz/shared";
+
+/**
+ * 3D maç özeti (kullanıcı isteği, 2026-12-05; GAME_DESIGN › 3D gol tekrarı › 3D maç özeti): maçın
+ * golleri, kavgası ve büyük fırsatları sırayla 3D'de oynar.
+ */
+export const highlights3dLink = (fixtureId: string) => `/matches/${fixtureId}/3d?kind=highlights`;
+
+/**
+ * Büyük fırsat: gole dönmeyen, xG'si en az bu kadar olan şut (Hamıbıra seçimi, 2026-12-05;
+ * GAME_DESIGN'da yok). Ölçüm: maç başına ortalama ~1,1 (0,25'te ~0,4).
+ */
+export const BIG_CHANCE_MIN_XG = 0.2;
+/** Özete giren en çok büyük fırsat (xG'si en yüksekler; sırası maç saatine göre). */
+export const BIG_CHANCE_MAX = 3;
+
+export type HighlightKind = "goal" | "chance" | "brawl";
+
+export interface HighlightMoment {
+  kind: HighlightKind;
+  /** Olayın maç saati (sn): golde gol olayı, fırsatta şut, kavgada kavga olayı. */
+  t: number;
+  minute: number;
+  /** Golü atan (yararlanan) takım, şutu çeken takım ya da kavgayı başlatanın takımı. */
+  side: Side;
+  /** Golü atan, şutu çeken ya da kavgayı başlatan. */
+  playerId: string | null;
+  /** Golden sonraki skor (yalnızca golde). */
+  score?: { home: number; away: number };
+  /** Kendi kalesine gol mü (yalnızca golde). */
+  ownGoal?: boolean;
+  /** Şutun xG'si ve sonucu (yalnızca fırsatta). */
+  xg?: number;
+  outcome?: "save" | "block" | "miss";
+}
+
+const OUTCOMES = new Set<MatchEvent["type"]>(["goal", "save", "block", "miss"]);
+
+/** Maçın özet anları, maç saatine göre sıralı. Olaylardan çıkarılır, rastgelelik yoktur. */
+export function highlightMoments(events: MatchEvent[]): HighlightMoment[] {
+  const out: HighlightMoment[] = [];
+  const chances: HighlightMoment[] = [];
+  const score = { home: 0, away: 0 };
+  events.forEach((e, k) => {
+    if (!e.side) return;
+    if (e.type === "goal") {
+      score[e.side]++;
+      out.push({
+        kind: "goal",
+        t: e.t,
+        minute: e.minute,
+        side: e.side,
+        playerId: e.playerId,
+        score: { ...score },
+        ...(events[k - 1]?.type === "ownGoal" ? { ownGoal: true } : {}),
+      });
+    } else if (e.type === "brawl") {
+      out.push({ kind: "brawl", t: e.t, minute: e.minute, side: e.side, playerId: e.playerId });
+    } else if (e.type === "shot" && e.xg !== null && e.xg >= BIG_CHANCE_MIN_XG) {
+      const next = events
+        .slice(k + 1, k + 4)
+        .find((n) => OUTCOMES.has(n.type) || n.type === "shot");
+      if (next?.type === "goal") return;
+      const outcome = next?.type === "save" || next?.type === "block" ? next.type : "miss";
+      chances.push({
+        kind: "chance",
+        t: e.t,
+        minute: e.minute,
+        side: e.side,
+        playerId: e.playerId,
+        xg: e.xg,
+        outcome,
+      });
+    }
+  });
+  const best = [...chances].sort((a, b) => b.xg! - a.xg! || a.t - b.t).slice(0, BIG_CHANCE_MAX);
+  return [...out, ...best].sort((a, b) => a.t - b.t);
+}
+
+const OUTCOME_LABELS: Record<NonNullable<HighlightMoment["outcome"]>, string> = {
+  save: "kaleci çıkardı",
+  block: "savunma engelledi",
+  miss: "auta gitti",
+};
+
+/** Anın kısa yazısı: "23' Gol: Ali Yılmaz (1-0)", "41' Büyük fırsat: … (xG 0,45), kaleci çıkardı". */
+export function momentLabel(m: HighlightMoment, nameOf: (id: string | null) => string): string {
+  const who = nameOf(m.playerId);
+  switch (m.kind) {
+    case "goal":
+      return `${m.minute}' Gol: ${who}${m.ownGoal ? " (k.k.)" : ""} (${m.score!.home}-${m.score!.away})`;
+    case "chance":
+      return `${m.minute}' Büyük fırsat: ${who} (xG ${m.xg!.toFixed(2).replace(".", ",")}), ${OUTCOME_LABELS[m.outcome!]}`;
+    case "brawl":
+      return `${m.minute}' Kavga: ${who} başlattı`;
+  }
+}
