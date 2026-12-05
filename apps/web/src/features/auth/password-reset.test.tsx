@@ -49,8 +49,8 @@ function renderAt(path: string) {
 const NEW_PASSWORD = "yeni-test-sifresi";
 
 describe("şifremi unuttum (mock)", () => {
-  it("gerçek sunucuda hazır olana kadar giriş ekranında bağlantı görünmez", () => {
-    expect(isFeatureReady("passwordReset", "real")).toBe(false);
+  it("sunucu hazır: gerçek sunucuda da giriş ekranında bağlantı görünür", () => {
+    expect(isFeatureReady("passwordReset", "real")).toBe(true);
     expect(isFeatureReady("passwordReset", "mock")).toBe(true);
   });
 
