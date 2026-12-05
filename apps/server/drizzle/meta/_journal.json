@@ -449,6 +449,13 @@
       "when": 1796490080657,
       "tag": "0063_social_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796511784346,
+      "tag": "0064_season_draw_salt",
+      "breakpoints": true
     }
   ]
 }

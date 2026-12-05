@@ -1,0 +1,1 @@
+ALTER TABLE "seasons" ADD COLUMN "draw_salt" text;

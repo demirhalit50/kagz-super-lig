@@ -10,7 +10,9 @@ import { createHash } from "node:crypto";
  *   önceki sezon özeti = sha256(önceki sezonun bütün maç tohumları, sıralı, satır satır)
  *
  * Önceki sezonun maç tohumları maçlar oynandıkça açıklanır (commit-reveal); son maç oynanmadan
- * yeni sezonun kurası bilinemez. İlk sezonda özet yerine "genesis" yazılır.
+ * yeni sezonun kurası bilinemez. İlk sezonda özet yerine "genesis:<tuz>" yazılır: tuz sezon
+ * başlarken rastgele üretilir ve işlem kaydında yayımlanır, böylece her **Ligi sıfırla** sonrası kura
+ * farklı çıkar (Halit kararı, 2026-12-06). Tuzsuz eski 1. sezonlarda yalnızca "genesis".
  * Başlangıç tarihi bilerek tohumda YOKTUR: tarihi admin seçer, tarih deneyerek kura seçilemesin.
  *
  * Kura sırası: kulüpler sha256("<tohum>:<kulüp id>") değerine göre küçükten büyüğe dizilir.
@@ -20,6 +22,10 @@ import { createHash } from "node:crypto";
 export const DRAW_VERSION = "kagz-fixture-draw:v1";
 /** İlk sezonda önceki sezon özeti yerine. */
 export const GENESIS_DIGEST = "genesis";
+
+/** 1. sezonun "önceki sezon özeti": tuz varsa `genesis:<tuz>`. */
+export const genesisDigest = (salt: string | null) =>
+  salt ? `${GENESIS_DIGEST}:${salt}` : GENESIS_DIGEST;
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 

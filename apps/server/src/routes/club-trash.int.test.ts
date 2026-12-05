@@ -24,7 +24,7 @@ import {
   seasons,
   settings,
 } from "../db/schema";
-import { GENESIS_DIGEST, drawSeed } from "../domain/fixture-draw";
+import { drawSeed, genesisDigest } from "../domain/fixture-draw";
 import { seasonClubIds, startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -208,7 +208,9 @@ describe.runIf(HAS_TEST_DB)("takım silme ve çöp kutusu (gerçek veritabanı)"
     expect(await seasonClubIds(db, 1)).not.toContain(victim);
     const rest = ids.filter((id) => id !== victim);
     const [season] = await db.select().from(seasons).where(eq(seasons.season, 1));
-    expect(season!.drawSeed).toBe(drawSeed(1, rest, GENESIS_DIGEST));
+    // Yeniden çekilen kura 1. sezonun tuzunu korur.
+    expect(season!.drawSalt).toMatch(/^[0-9a-f]{32}$/);
+    expect(season!.drawSeed).toBe(drawSeed(1, rest, genesisDigest(season!.drawSalt)));
     const division = await db
       .select()
       .from(seasonDivisions)
