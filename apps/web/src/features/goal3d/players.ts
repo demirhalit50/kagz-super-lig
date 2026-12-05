@@ -722,9 +722,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       else if (ballDist > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
       last.set(x, z);
 
-      const act = mine.find((a) => t >= a.t && t < a.t + defs[a.kind].duration);
-      const el = act ? t - act.t : 0;
+      const lasts = (a: ClipAction) => a.duration ?? defs[a.kind].duration;
+      const act = mine.find((a) => t >= a.t && t < a.t + lasts(a));
       const def = act ? defs[act.kind] : null;
+      // Kısaltılmış harekette (ör. aut öncesi topu koyma) animasyon hızlanır.
+      const el = act && def ? (t - act.t) * (def.duration / lasts(act)) : 0;
       const dur = def ? def.duration : 1;
       // Hareketlerde topa döner; sevinçte, yere düşüp kalkarken yön sabit.
       if (act && !FIXED_YAW.has(act.kind) && ballDist > 0.5)
