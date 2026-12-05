@@ -1,5 +1,10 @@
 import type { Formation, TeamInstructions } from "@kagz/shared";
-import { generateBalancedSquads, squadOfStrength, type GeneratedPlayer } from "./generator";
+import {
+  balancedSquadsOfAverage,
+  generateBalancedSquads,
+  squadOfStrength,
+  type GeneratedPlayer,
+} from "./generator";
 
 export { squadOfStrength };
 import { autoPickTactic } from "./lineup";
@@ -39,6 +44,28 @@ export function toEngineTeam(
 /** Testler ve CLI için güçleri dengelenmiş takımlar. */
 export function makeBalancedTeams(seed: string, count: number): EngineTeam[] {
   const squads = generateBalancedSquads(new Rng(seed), count);
+  return squads.map((s, i) => toEngineTeam(s, `club${i + 1}`));
+}
+
+/**
+ * Gerçek ligin başlangıç kadroları (GAME_DESIGN › Başlangıç A takımı; sunucunun `generator.*`
+ * varsayılanları: kadro MY ortalaması 68, taban 60, PO ortalaması 70, sapma 7). Denge ve adalet
+ * ölçümleri bununla yapılır; motorun mekanik testleri `makeBalancedTeams` ile.
+ */
+export const STARTING_SQUAD = {
+  average: 68,
+  minAbility: 60,
+  config: { potentialMean: 70, potentialSd: 7 },
+} as const;
+
+export function makeStartingTeams(seed: string, count: number): EngineTeam[] {
+  const squads = balancedSquadsOfAverage(
+    seed,
+    count,
+    STARTING_SQUAD.average,
+    STARTING_SQUAD.config,
+    { minAbility: STARTING_SQUAD.minAbility },
+  );
   return squads.map((s, i) => toEngineTeam(s, `club${i + 1}`));
 }
 

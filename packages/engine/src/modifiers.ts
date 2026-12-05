@@ -423,6 +423,7 @@ export function shotXg(i: ShotInput): number {
       ? scale(dev(shotSkill(i.shooter, i.kind)), MODEL.penalty.skill) * i.xgMultiplier
       : scale(dev(shotSkill(i.shooter, i.kind)), S.skill) *
         scale(-dev(i.defPositioning), S.pressure) *
+        S.openPlayOdds *
         i.xgMultiplier;
   return round3(
     clamp(applyOdds(baseXg(i.kind, i.zone, i.quality), m * (i.geometry ?? 1)), 0.01, 0.95),
