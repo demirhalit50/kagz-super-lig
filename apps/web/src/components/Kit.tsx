@@ -174,3 +174,28 @@ export function KitView({
     </svg>
   );
 }
+
+/** Formanın vitrini: yüklenen görsel varsa o, yoksa şablon. */
+export function KitShowcase({
+  kit,
+  label,
+  className,
+  withNumber = true,
+}: {
+  kit: KitDesign;
+  label: string;
+  className?: string;
+  /** Şablonda göğüste 10 numara (küçük boyutlarda kapatılır). */
+  withNumber?: boolean;
+}) {
+  return kit.imageUrl ? (
+    <img src={kit.imageUrl} alt={label} className={cn("object-contain", className)} />
+  ) : (
+    <KitView
+      kit={kit}
+      number={withNumber ? 10 : undefined}
+      className={cn("text-foreground", className)}
+      title={label}
+    />
+  );
+}

@@ -78,23 +78,6 @@ function StatusLine({ status }: { status: KitStatus }) {
   );
 }
 
-/** Formanın vitrini: yüklenen görsel varsa o, yoksa şablon. */
-export function KitShowcase({
-  kit,
-  label,
-  className,
-}: {
-  kit: KitDesign;
-  label: string;
-  className?: string;
-}) {
-  return kit.imageUrl ? (
-    <img src={kit.imageUrl} alt={label} className={cn("object-contain", className)} />
-  ) : (
-    <KitView kit={kit} number={10} className={cn("text-foreground", className)} title={label} />
-  );
-}
-
 function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: KitDesign }) {
   const [picked, setPicked] = useState<{ base64: string; preview: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
