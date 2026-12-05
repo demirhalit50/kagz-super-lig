@@ -834,8 +834,8 @@ export const SETTINGS = {
     default: 0.15,
     description: "Oyuncu satışında lig ortak fonuna giden kesinti",
   },
-  // GAME_DESIGN › Takas ve doğrudan satış (Halit kararı, 2026-12-04). TODO(design): geçerlilik
-  // süresi ve açık teklif sınırı öneridir.
+  // GAME_DESIGN › Takas ve doğrudan satış (Halit kararı, 2026-12-04; süre ve açık teklif sınırı
+  // Hamıbıra kararı, 2026-12-05).
   "trade.maxValueGap": {
     schema: z.number().min(0).max(1),
     default: TRADE_MAX_VALUE_GAP,
