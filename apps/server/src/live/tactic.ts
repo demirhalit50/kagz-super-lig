@@ -226,7 +226,7 @@ export async function submitLiveTactic(
         );
       }
     });
-    rooms.replaceMatch(l.room, result.events, result.frames);
+    rooms.replaceMatch(l.room, result.events, result.frames, result.condition);
     return status(rooms, { ...l, orders }, r);
   });
 }
