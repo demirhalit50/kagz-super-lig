@@ -222,7 +222,7 @@ function TacticEditor({
       </div>
 
       {/* Kaydet çubuğu: telefonda alt menünün hemen üstünde sabit. */}
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex items-center gap-3 rounded-lg border border-border bg-surface/95 p-3 backdrop-blur md:bottom-4">
+      <div className="sticky bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 flex items-center gap-3 rounded-lg border border-border bg-surface/95 p-3 backdrop-blur md:bottom-[calc(1rem+var(--voice-bar-md,0px))]">
         <p
           className={cn("min-w-0 flex-1 text-sm", message ? "text-danger" : "text-muted")}
           role={message ? "alert" : "status"}
