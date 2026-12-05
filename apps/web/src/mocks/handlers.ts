@@ -86,6 +86,7 @@ import {
   scheduleRival,
 } from "./auction";
 import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
+import { seasonLeaders } from "./leaders";
 import {
   analystMatchReport,
   analystOpponentReport,
@@ -1933,6 +1934,10 @@ export const handlers = [
   handle(contract.getStandings, ({ url }) => {
     const d = url.searchParams.get("division");
     return divisionStandings(d === "super" || d === "first" ? d : undefined);
+  }),
+  handle(contract.getSeasonLeaders, ({ url }) => {
+    const d = url.searchParams.get("division");
+    return seasonLeaders(d === "super" || d === "first" ? d : undefined);
   }),
   handle(contract.getLeagueStructure, () => leagueStructure(divisionRules())),
   handle(contract.adminGetSeasonPlan, () =>

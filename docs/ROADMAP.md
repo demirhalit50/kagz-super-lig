@@ -469,6 +469,11 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] Canlı öneri: öne geçince ya da geriye düşünce antrenör / analist önerisi ve "Uygula" (canlı taktik değişikliği; yalnızca web, GAME_DESIGN › Analist › Canlı öneri)
   - [ ] [B] Motor: karşı taktik etkisine analist çarpanı (girdide), denge testi
 
+- [ ] [S][B][F] Gol ve asist krallığı (Halit kararı, 2026-12-06; GAME_DESIGN › Lig ve sezon yapısı › Gol ve asist krallığı)
+  - [x] [S] Sözleşme: `getSeasonLeaders` (`leaders.ts`, sayım ve sıralama fonksiyonları ortak)
+  - [x] [F] Puan tablosunun altında Krallık kartı (gol / asist sekmesi), mock
+  - [ ] [B] Sunucu: `/leaders` ucu
+
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
@@ -718,3 +723,4 @@ Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
 - (Faz 8) @B: **Fikstür her sıfırlamada aynı çıkıyor** (Halit bildirdi, 2026-12-06; Halit isteği: eşleşmeler rastgele olsun). `planDraw` → `drawSeed(season, clubIds, previousDigest)`: 1. sezonda `previousDigest` = `GENESIS_DIGEST` ve kulüp kimlikleri aynı olduğundan **Ligi sıfırla** her seferinde aynı tohumu, aynı kura sırasını (`drawOrder`) ve aynı fikstürü üretiyor. Öneri: tohuma sıfırlamaya özel rastgele bir tuz (ör. sıfırlama anında `crypto.randomBytes` ile üretilip saklanan, kura yayımlanınca açıklanan değer) eklemek; doğrulanabilirlik tuz açıklanınca korunur. Daire yönteminin yapısı aynı kalır ama kimin kiminle hangi hafta oynadığı değişir.
 - (Faz 8) @B: **Sakatlık zamanla** (Halit kararı, 2026-12-06; GAME_DESIGN › Sakatlık ve kart cezaları). Sözleşme eklendi: `PlayerPublic.injuredUntil` (ISO tarih, nullable, isteğe bağlı); web bunu `injuredMatches`'in önüne koyar (kalan gün / saat, kadro dışı). Sunucuda yapılacak: `players.injured_until` sütunu; `recordAvailability` sakatlıkta `injuredUntil = max(mevcut, maç saati + maç × injury.daysPerMatch gün)` (varsayılan 3, `TODO(design)`), maçla eksiltme sakatlıktan kalkar (ceza maçla kalır); `matchSquad` / `available` maçın başlama anına göre `injuredUntil <= kickoff`; canlı ligde mevcut `injuredMatches` bir kerelik güne çevrilir. Oyuncu yanıtlarında alan doldurulur.
 - (Faz 8) Taktik sayfasında sahadaki her oyuncunun üstünde gücü (MY) de yazar (Halit isteği, 2026-12-06).
+- (Faz 8) @B: **Gol ve asist krallığı ucu** (`getSeasonLeaders`, `GET /leaders?season&division`, herkese açık). Sayım için shared `countGoalsAndAssists(events)` (kendi kalesine gol hariç) ve `rankLeaders` hazır; yalnızca `competition = league`, `played`, hükmen olmayan maçlar; `matches` = oyuncunun puan aldığı lig maçı sayısı (`matches.ratings`). `clubId` oyuncunun şu anki kulübü. Web `FEATURES.leaders` `ready: false`; uç gelince `true`.

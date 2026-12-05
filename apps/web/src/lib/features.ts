@@ -47,6 +47,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCoachShortlist", "signCoach"],
   },
+  /** Gol ve asist krallığı (GAME_DESIGN › Gol ve asist krallığı): sunucu yazılınca açılır. */
+  leaders: {
+    label: "Gol ve asist krallığı",
+    ready: false,
+    endpoints: ["getSeasonLeaders"],
+  },
   /** Analist (GAME_DESIGN › Analist): sunucu yazılınca açılır. */
   analyst: {
     label: "Analist",
