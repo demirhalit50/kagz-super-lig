@@ -99,7 +99,7 @@ export const FEATURES = {
   /** Kulüp formaları (Halit kararı, 2026-12-04; GAME_DESIGN › Forma tasarımı). */
   kits: {
     label: "Forma",
-    ready: false,
+    ready: true,
     endpoints: [
       "getKitStatus",
       "setClubKits",
@@ -208,10 +208,10 @@ export const FEATURES = {
     ready: true,
     endpoints: ["adminGetMatchdaySpeeds", "adminSetMatchdaySpeed"],
   },
-  /** Sponsor teklifleri ve seçimi (Halit kararı, 2026-12-04); sunucu Hamıbıra'da. */
+  /** Sponsor teklifleri ve seçimi (Halit kararı, 2026-12-04); sunucu hazır. */
   sponsor: {
     label: "Sponsor",
-    ready: false,
+    ready: true,
     endpoints: ["getClubSponsor", "chooseSponsor"],
   },
   /** Oyuncu satma, sözleşme yenileme ve serbest bırakma (sunucu Faz 4'ten beri hazır). */
