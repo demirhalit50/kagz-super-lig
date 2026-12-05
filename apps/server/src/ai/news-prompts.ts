@@ -21,7 +21,7 @@ export interface NewsPrompt {
 }
 
 /** Mevki adları (ekrandaki kısaltmalar dil modeline anlamsız gelir). */
-const POSITION_WORDS: Record<Position, string> = {
+export const POSITION_WORDS: Record<Position, string> = {
   GK: "kaleci",
   CB: "stoper",
   LB: "sol bek",

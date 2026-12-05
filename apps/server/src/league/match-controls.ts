@@ -24,6 +24,7 @@ import {
 } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { settleBetting } from "../social/betting";
+import { discardMatchFeed } from "../ai/feed";
 import { recordCupResult } from "./cup";
 import { divisionMapOf } from "./divisions";
 import { recordMatchFinance } from "./finance";
@@ -281,6 +282,7 @@ export async function restartSeason(
           oldIds.map((id) => `matchReport:${id}`),
         ),
       );
+      await discardMatchFeed(tx, oldIds);
     }
 
     let divisions: Map<string, Division> | null;

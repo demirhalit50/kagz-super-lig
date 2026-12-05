@@ -30,6 +30,7 @@ export * from "./youth";
 export * from "./condition";
 export * from "./facility";
 export * from "./news";
+export * from "./feed";
 export * from "./ai-commentary";
 export * from "./commentator";
 export * from "./press";

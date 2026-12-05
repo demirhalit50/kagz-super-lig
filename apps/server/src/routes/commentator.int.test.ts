@@ -140,7 +140,8 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
       ...ON,
       provider: "openrouter",
       monthlyBudgetUsd: 7,
-      features: { matchCommentary: true, news: false },
+      // Sosyal akış sonradan eklendi: eski kayıtta yoksa açık.
+      features: { matchCommentary: true, news: false, social: true },
     });
   });
 
@@ -228,7 +229,7 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
   it("üretim: spiker kapalıyken, özellik kapalıyken ve anahtar yokken istek gitmez", async () => {
     expect(await ask()).toMatchObject({ ok: false, reason: "disabled" });
 
-    await save({ ...ON, features: { matchCommentary: false, news: true } });
+    await save({ ...ON, features: { matchCommentary: false, news: true, social: true } });
     expect(await ask()).toMatchObject({ ok: false, reason: "feature_off" });
     expect(await ask({ feature: "news" })).toMatchObject({ ok: true });
 

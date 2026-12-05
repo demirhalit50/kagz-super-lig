@@ -2,6 +2,7 @@ import { contract } from "@kagz/shared";
 import { and, eq, max, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
+import { discardMatchFeed } from "../ai/feed";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
@@ -271,6 +272,7 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
           and(eq(news.fixtureId, fixture.id), eq(news.source, "ai"), eq(news.kind, "matchReport")),
         );
       await tx.delete(aiNews).where(eq(aiNews.key, `matchReport:${fixture.id}`));
+      await discardMatchFeed(tx, [fixture.id]);
       // Maçın derbi gerginliği kalemleri yeni maçla yeniden yazılır; derbi kararı yeni kilitte.
       await tx.delete(rivalryEntries).where(eq(rivalryEntries.fixtureId, fixture.id));
       await tx.delete(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));

@@ -124,7 +124,7 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
     expect(await run()).toEqual({ written: [], failed: [], stopped: "Spiker kapalı" });
     expect(ai.requests).toHaveLength(0);
 
-    await save({ ...ON, features: { matchCommentary: false, news: true } });
+    await save({ ...ON, features: { matchCommentary: false, news: true, social: true } });
     expect((await commentary(id)).status).toBe("unavailable");
     expect((await run()).stopped).toBe("Bu özellik kapalı");
   });

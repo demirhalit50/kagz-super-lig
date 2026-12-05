@@ -1550,6 +1550,23 @@ export const SETTINGS = {
     description:
       "Spiker üretimi: maç başına en çok anlatım satırı, en çok kaç saat önce oynanmış maç yazılır, maç başına deneme hakkı, bir çalışmada en çok kaç maç",
   },
+  // Sosyal akış (GAME_DESIGN › Sosyal akış; kullanıcı isteği, 2026-12-05). Eskime ve deneme hakkı
+  // spikerinkiyle aynıdır (`commentator.generation`).
+  "feed.generation": {
+    schema: z.object({
+      perRun: z.number().int().min(1).max(50),
+      replies: z.number().int().min(0).max(6),
+      salesPerDay: z.number().int().min(1).max(10),
+    }),
+    default: { perRun: 6, replies: 3, salesPerDay: 3 },
+    description:
+      "Sosyal akış: bir çalışmada en çok kaç paylaşım, paylaşım başına en çok kaç hesap yorumu, günün satışları paylaşımında en çok kaç oyuncu",
+  },
+  "feed.commentCooldownSeconds": {
+    schema: z.number().int().min(0).max(3600),
+    default: 10,
+    description: "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }
@@ -1576,7 +1593,7 @@ export const COMMENTATOR_DEFAULTS: CommentatorSettings = {
       "Trol, esprili ama kırıcı olmayan bir futbol spikeri. Kısa cümleler, abartılı benzetmeler.",
   },
   monthlyBudgetUsd: 2,
-  features: { matchCommentary: true, news: true },
+  features: { matchCommentary: true, news: true, social: true },
 };
 
 export type SettingKey = keyof typeof SETTINGS;

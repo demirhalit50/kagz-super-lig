@@ -442,6 +442,13 @@
       "when": 1796467457923,
       "tag": "0062_trades",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796490080657,
+      "tag": "0063_social_feed",
+      "breakpoints": true
     }
   ]
 }

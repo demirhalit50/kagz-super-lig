@@ -6,6 +6,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import {
   aiNews,
+  feedPosts,
   attributeTraining,
   attributeTrainingResults,
   auctions,
@@ -152,6 +153,7 @@ export async function resetLeague(
     await tx.delete(bigMoments);
     await tx.delete(aiNews);
     await tx.delete(news);
+    await tx.delete(feedPosts);
     await tx.delete(developmentRuns);
     await tx.delete(developmentDays);
     await tx.delete(attributeTraining);
