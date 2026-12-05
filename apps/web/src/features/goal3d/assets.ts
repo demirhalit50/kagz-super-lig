@@ -38,7 +38,8 @@ export async function loadGoalAssets(): Promise<GoalAssets> {
 }
 
 /**
- * Mixamo hareketleri (kafa vuruşu, kalecinin uçuşu ve tutuşu): `public/3d/private/mixamo.json`.
+ * Mixamo hareketleri (Soccer Game Pack: vuruşlar, kayış, çelme, kaleci, sekiz yönlü koşu):
+ * `public/3d/private/mixamo.json`.
  * Repoda değil (Mixamo dosyaları dağıtılamaz): `scripts/build-3d-mixamo.mjs` üretir, sunucuya elle
  * konur. Yoksa boş: oyuncular yedek hareketleri oynar.
  */

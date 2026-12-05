@@ -188,22 +188,45 @@ export const toWorld = (x: number, y: number): [number, number] => [
 ];
 
 /**
- * Oyuncu hareketleri. Kafa vuruşu, vole, rövaşata, kalecinin uçuşu ve tutuşu Mixamo'dan (dosya
- * yoksa yedek hareketler; Halit kararı, 2026-12-04).
+ * Oyuncu hareketleri. Futbol hareketleri Mixamo'nun Soccer Game Pack'inden (Halit kararı,
+ * 2026-12-04 ve 2026-12-05; dosya yoksa yedek hareketler, `players.ts` › ONE_SHOT).
  */
 export type ActionKind =
+  /** Kısa pas: elle bacak salınımı. */
   | "kick"
+  /** Ayakla şut: koşarak vuruş. */
+  | "strike"
+  /** Uzun top, orta, korner ve serbest vuruş. */
+  | "kickLong"
+  | "penaltyKick"
+  /** Pası karşılama (top ayağa gelince sürüş başlar). */
+  | "receive"
   | "header"
   | "volley"
   | "bicycle"
   | "dive"
+  /** Gol yerken kalecinin uçup kaçırması. */
+  | "concede"
+  | "catch"
+  /** Yakından şutu kalecinin vücutla engellemesi. */
+  | "keeperBlock"
+  /** Kalecinin topu elle atması (tuttuktan sonra). */
+  | "keeperThrow"
+  /** Kalecinin ayakla pası. */
+  | "keeperPass"
+  /** Aut sonrası kalecinin topu yere koyması. */
+  | "keeperPlace"
+  /** Rakibin duran topunda kalecinin savunmaya talimat vermesi. */
+  | "keeperDirect"
   | "tackle"
+  /** Faule uğrayanın çelme yiyip düşmesi, yatması ve kalkması. */
+  | "trip"
+  /** Kavgada itilenin düşmesi. */
   | "fall"
   | "celebrate"
   | "shove"
   | "punch"
-  | "knockdown"
-  | "catch";
+  | "knockdown";
 
 /**
  * Kavgada yumruk yiyenin yere yığılması (sn): yığılma (`Death01`), yerde yatma, kalkma
@@ -219,38 +242,64 @@ export interface ClipAction {
   side: Side;
   slot: number;
   kind: ActionKind;
+  /**
+   * Birden çok hareketi olan türde (ör. üç kayış, beş tutuş) hangisi: olayın sırasından (`seq`),
+   * rastgele değil. Yoksa ilki.
+   */
+  variant?: number;
 }
 
 /** Hareketin vuruş anından ne kadar önce başladığı (sn): vuruş, kafa ve uçuşun tepesi olaya denk gelir. */
 export const ACTION_LEAD: Record<ActionKind, number> = {
   kick: 0.25,
+  strike: 0.35,
+  kickLong: 0.3,
+  penaltyKick: 0.6,
+  receive: 0.4,
   header: 0.45,
   volley: 0.33,
   bicycle: 0.6,
   dive: 0.35,
+  concede: 0.35,
+  catch: 0.35,
+  keeperBlock: 0.35,
+  keeperThrow: 0.8,
+  keeperPass: 0.6,
+  keeperPlace: 0,
+  keeperDirect: 0,
   tackle: 0.3,
+  trip: 0.3,
   fall: 0,
   celebrate: -0.5,
   shove: 0,
   punch: 0,
   knockdown: 0,
-  catch: 0.35,
 };
 /** Bu xG'nin altındaki şutu kaleci uçmadan tutar (görsel seçim; GAME_DESIGN'da yok). */
 export const CATCH_MAX_XG = 0.1;
-const KICKS = new Set<MatchEvent["type"]>(["pass", "longBall", "cross", "shot"]);
-/** Motorun yazdığı vuruş tipi → hareket (ayak, serbest vuruş, penaltı: vuruş). */
-const SHOT_ACTION: Partial<Record<ShotKind, ActionKind>> = {
+/** Bu xG'den yüksek (yakından) şutu kaleci vücuduyla engeller (görsel seçim; GAME_DESIGN'da yok). */
+export const BLOCK_MIN_XG = 0.35;
+/** Kalecinin aut sonrası topu yere koyması (sn; `players.ts` › ONE_SHOT ile aynı). */
+export const KEEPER_PLACE_SECONDS = 3.4;
+/** Motorun yazdığı vuruş tipi → hareket. */
+const SHOT_ACTION: Record<ShotKind, ActionKind> = {
+  foot: "strike",
   header: "header",
   volley: "volley",
   bicycle: "bicycle",
+  freeKick: "kickLong",
+  penalty: "penaltyKick",
 };
+const PASSES = new Set<MatchEvent["type"]>(["pass", "longBall", "cross"]);
 const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);
 
 /**
- * Tekrar penceresindeki olaylardan oyuncu hareketleri: pas, orta ve şutta vuruş; havadan gelen
- * topa şutta kafa; kurtarışta kalecinin uçuşu (kolay şutta tutuşu), golde uçuşu; müdahalede kayma, faulde düşme; golü
- * atanın sevinci. Olaylardan çıkarılır, rastgelelik yoktur.
+ * Tekrar penceresindeki olaylardan oyuncu hareketleri: pasta vuruş (kısa pas elle, uzun top ve
+ * orta tam vuruş), şutta vuruş tipine göre hareket (eski maçta havadan gelen topa kafa), pası
+ * karşılayıp sürme; kurtarışta kalecinin tutuşu (kolay şut), uçuşu ya da vücutla engellemesi
+ * (yakından şut), golde kaçırması, tuttuktan sonra elle atışı, aut sonrası topu koyması, rakibin
+ * duran topunda talimatı; müdahalede kayma, faulde çelme yiyip düşme; golü atanın sevinci. Olaylardan
+ * çıkarılır, rastgelelik yoktur (birden çok hareketi olan türde hangisi olay sırasından).
  */
 export function clipActions(
   events: MatchEvent[],
@@ -270,28 +319,64 @@ export function clipActions(
       id ? (now?.[side].find((p) => p.playerId === id)?.slot ?? null) : null;
     const other: Side = e.side === "home" ? "away" : "home";
     const add = (t: number, side: Side, slot: number | null, kind: ActionKind) => {
-      if (slot !== null) out.push({ t: t - ACTION_LEAD[kind], side, slot, kind });
+      if (slot !== null) out.push({ t: t - ACTION_LEAD[kind], side, slot, kind, variant: e.seq });
     };
     const me = slotOf(e.playerId, e.side);
     const prev = events[k - 1];
     const next = events[k + 1];
-    if (e.type === "shot" && e.shotKind) add(e.t, e.side, me, SHOT_ACTION[e.shotKind] ?? "kick");
-    // Eski maçlar (vuruş tipi yok): havadan gelen topa şut kafa sayılır.
-    else if (e.type === "shot" && prev && AERIAL.has(prev.type)) add(e.t, e.side, me, "header");
-    else if (KICKS.has(e.type)) add(e.t, e.side, me, "kick");
-    else if (SET_PIECES.has(e.type) && next) {
-      add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kick");
+    if (e.type === "shot") {
+      // Eski maçlar (vuruş tipi yok): havadan gelen topa şut kafa sayılır.
+      const kind = e.shotKind
+        ? SHOT_ACTION[e.shotKind]
+        : prev && AERIAL.has(prev.type)
+          ? "header"
+          : "strike";
+      add(e.t, e.side, me, kind);
+    } else if (PASSES.has(e.type)) {
+      const keeperHands = me === 0 && prev?.type === "save" && prev.side === e.side;
+      if (me === 0 && prev?.type === "miss" && prev.side !== e.side && e.t - prev.t > 1) {
+        // Aut atışı: kaleci önce topu yere koyar (zaman yetiyorsa).
+        const place = e.t - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS - 0.3;
+        if (place >= prev.t) out.push({ t: place, side: e.side, slot: 0, kind: "keeperPlace" });
+      }
+      add(
+        e.t,
+        e.side,
+        me,
+        e.type !== "pass"
+          ? "kickLong"
+          : keeperHands
+            ? "keeperThrow"
+            : me === 0
+              ? "keeperPass"
+              : "kick",
+      );
+    } else if (SET_PIECES.has(e.type) && next) {
+      add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kickLong");
+      // Bekleyişte savunan kaleci talimat verir.
+      if (next.t - e.t >= 2) add(e.t, other, 0, "keeperDirect");
+    } else if (e.type === "dribble" && prev && PASSES.has(prev.type) && prev.side === e.side) {
+      add(e.t, e.side, me, "receive");
     } else if (e.type === "save") {
-      // Kolay şutu kaleci tutar, zoru uçarak çıkarır (önceki şutun xG'sine göre).
-      const easy = prev?.type === "shot" && prev.xg !== null && prev.xg < CATCH_MAX_XG;
-      add(e.t, e.side, me, easy ? "catch" : "dive");
+      // Kolay şutu kaleci tutar, yakından şutu vücuduyla keser, ötekini uçarak çıkarır.
+      const xg = prev?.type === "shot" ? prev.xg : null;
+      add(
+        e.t,
+        e.side,
+        me,
+        xg !== null && xg < CATCH_MAX_XG
+          ? "catch"
+          : xg !== null && xg >= BLOCK_MIN_XG
+            ? "keeperBlock"
+            : "dive",
+      );
     } else if (e.type === "tackle") add(e.t, e.side, me, "tackle");
     else if (e.type === "foul") {
       add(e.t, e.side, me, "tackle");
-      add(e.t, other, slotOf(e.targetPlayerId, other), "fall");
+      add(e.t, other, slotOf(e.targetPlayerId, other), "trip");
     } else if (e.type === "goal") {
-      // Kaleci topun ağa girmesinden az önce uçar.
-      add(e.t, other, 0, "dive");
+      // Kaleci topun ağa girmesinden az önce uçar ve kaçırır.
+      add(e.t, other, 0, "concede");
       if (e.seq === clip.goal.seq) add(e.t, e.side, me, "celebrate");
     }
   }

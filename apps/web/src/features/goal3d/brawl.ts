@@ -1,6 +1,7 @@
 import { PITCH_LENGTH, type MatchEvent, type MatchLineups, type Side } from "@kagz/shared";
 import { lineupsAt } from "@/features/match/replay";
 import {
+  ACTION_LEAD,
   clipActions,
   KNOCKDOWN_SECONDS,
   PUNCH_HIT_SECONDS,
@@ -98,7 +99,14 @@ export function brawlActions(
   lineups: MatchLineups | null,
   clip: BrawlClip,
 ): ClipAction[] {
-  const base = clipActions(events, lineups, clip).filter((a) => a.kind !== "celebrate");
+  // Kavgayı başlatan faulde düşen yatıp kalkmaz (hemen kavgaya girer): çelme yerine kısa düşme.
+  const base = clipActions(events, lineups, clip)
+    .filter((a) => a.kind !== "celebrate")
+    .map((a): ClipAction =>
+      a.kind === "trip"
+        ? { t: a.t + ACTION_LEAD.trip - ACTION_LEAD.fall, side: a.side, slot: a.slot, kind: "fall" }
+        : a,
+    );
   const index = events.findIndex((e) => e.seq === clip.brawl.seq);
   const now = lineupsAt(lineups, events, index < 0 ? events.length : index);
   const slotOf = (id: string | null): { side: Side; slot: number } | null => {
