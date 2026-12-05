@@ -1,6 +1,6 @@
 import type { ConditionSample, MatchEvent, PositionFrame, Side } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { simulateMovement } from "./movement";
+import { keeperSpot, simulateMovement } from "./movement";
 import type { Keyframe } from "./positions";
 import { simulateMatch } from "./simulate";
 import { buildTeam } from "./team";
@@ -99,6 +99,56 @@ describe("oyuncu hareketi özelliklere bağlı", () => {
   });
 });
 
+// --- Kalecinin yeri ---
+
+describe("kalecinin yeri (açıortayda)", () => {
+  const mid = 34;
+  it("top tam karşıdayken kale ortasında; uzaklaştıkça öne çıkar, en çok 10 m", () => {
+    const [x11, y11] = keeperSpot(11, mid, "open", true);
+    expect(y11).toBeCloseTo(mid);
+    expect(x11).toBeGreaterThan(1.5);
+    expect(x11).toBeLessThan(2.5);
+    const [x30] = keeperSpot(30, mid, "open", true);
+    const [x95] = keeperSpot(95, mid, "open", false);
+    expect(x30).toBeGreaterThan(x11);
+    expect(x95).toBeGreaterThan(x30);
+    expect(x95).toBeLessThanOrEqual(10);
+  });
+
+  it("top yandayken o yana kayar ama direk hizasını geçmez; dar açıda yakın direkte, çizgide", () => {
+    const [x, y] = keeperSpot(16.5, 13.84, "open", true);
+    expect(y).toBeLessThan(mid - 1.5);
+    expect(y).toBeGreaterThanOrEqual(mid - 3.2);
+    expect(x).toBeGreaterThan(1.2);
+    // Kenardan kale çizgisine yakın top: yakın direğin hemen içinde, çizgide.
+    const [nx, ny] = keeperSpot(1, 60, "open", true);
+    expect(ny).toBeCloseTo(mid + 3.2);
+    expect(nx).toBeLessThan(1);
+    // Simetrik.
+    const [sx, sy] = keeperSpot(16.5, 68 - 13.84, "open", true);
+    expect(sx).toBeCloseTo(x);
+    expect(sy).toBeCloseTo(68 - y);
+  });
+
+  it("açıortayda durur: topa göre iki direğin açısı eşit bölünür", () => {
+    const ball = [12, 20] as const;
+    const [x, y] = keeperSpot(ball[0], ball[1], "open", true);
+    const angle = (px: number, py: number) => Math.atan2(py - ball[1], px - ball[0]);
+    const toKeeper = angle(x, y);
+    const near = angle(0, mid - 3.66);
+    const far = angle(0, mid + 3.66);
+    expect(Math.abs(toKeeper - near)).toBeCloseTo(Math.abs(far - toKeeper), 5);
+  });
+
+  it("penaltıda çizginin ortasında; kornerde ortada, uzak direğe bir adım yakın", () => {
+    expect(keeperSpot(11, mid, "penalty", true)).toEqual([0, mid]);
+    expect(keeperSpot(0, 0, "corner", true)).toEqual([1, mid + 1]);
+    expect(keeperSpot(0, 68, "corner", true)).toEqual([1, mid - 1]);
+    // Rakip kalesindeki kornerde kendi takımı hücumda: normal yerinde (öne çıkmış).
+    expect(keeperSpot(105, 0, "corner", false)[0]).toBeGreaterThan(8);
+  });
+});
+
 // --- Gerçek maçlar ---
 
 const L = 1050;
@@ -183,6 +233,42 @@ describe("maçta gerçekçi hareket", () => {
       });
     }
     expect(penalties).toBeGreaterThan(0);
+  });
+
+  it("kaleci kalesinin önünde: yana direk hizasından çıkmaz, şutta top ile kale arasında", () => {
+    let frames = 0;
+    let wide = 0;
+    let out = 0;
+    const offLine: number[] = [];
+    for (const r of matches) {
+      for (const f of r.frames) {
+        for (const side of ["home", "away"] as const) {
+          const [x, y] = players(f, side)[0]!;
+          frames++;
+          // Ev sahibi x = 0'daki kaleyi korur.
+          if (Math.abs(y - W / 2) > 50) wide++;
+          if (!inBox(x, y, side === "away")) out++;
+        }
+      }
+      for (const e of r.events) {
+        if (e.type !== "shot" || !e.side) continue;
+        // Şut anında kaleci, topla kale ortasını birleştiren doğruya yakın (m).
+        const f = frameBefore(r.frames, e.t);
+        const [gx, gy] = players(f, other(e.side))[0]!;
+        const goalX = e.side === "home" ? L : 0;
+        const [bx, by] = f.ball;
+        const dx = bx - goalX;
+        const dy = by - W / 2;
+        offLine.push(Math.abs((gx - goalX) * dy - (gy - W / 2) * dx) / Math.hypot(dx, dy) / 10);
+      }
+    }
+    // Topu toplayan ya da pası alan kaleci kısa bir an dışarı çıkabilir.
+    expect(wide / frames).toBeLessThan(0.005);
+    expect(out / frames).toBeLessThan(0.001);
+    offLine.sort((a, b) => a - b);
+    expect(offLine.length).toBeGreaterThan(100);
+    expect(offLine[Math.floor(offLine.length / 2)]).toBeLessThan(0.6);
+    expect(offLine[Math.floor(offLine.length * 0.9)]).toBeLessThan(1.5);
   });
 
   it("serbest vuruşta rakip 9,15 m uzakta", () => {

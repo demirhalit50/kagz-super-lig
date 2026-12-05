@@ -286,6 +286,124 @@ export function diveSideOf(x: number, z: number, ball: { x: number; z: number })
   return dot >= 0 ? "Left" : "Right";
 }
 
+/**
+ * Kalecinin hazır duruşu (radyan, T-pozuna göre): dizler kırık, ayaklar omuz genişliğinde, gövde
+ * öne eğik, eller önde ve aşağıda. Yere oturan ayaklar için kalça `drop` metre iner.
+ */
+export const KEEPER_READY = {
+  hip: 0.45,
+  knee: 0.9,
+  spread: 0.1,
+  lean: 0.42,
+  look: 0.36,
+  armDown: 0.95,
+  armForward: 0.55,
+  elbow: 0.75,
+} as const;
+export const KEEPER_READY_CLIP = "keeperReady";
+
+const readyClips = new WeakMap<GLTF, THREE.AnimationClip | null>();
+
+/**
+ * Kalecinin hazır duruş animasyonu (tek kare): modelin T-pozundan, `KEEPER_READY` açılarıyla elle
+ * kurulur (pakette kaleci duruşu yok). Diğer kemikler bekleme (`idle`) animasyonunun ilk karesinden
+ * gelir; karışımda T-pozuna kayan kemik kalmasın diye bekleme animasyonunun bütün kanalları vardır.
+ * Model ya da bekleme animasyonu yoksa `null`.
+ */
+export function keeperReadyClip(gltf: GLTF): THREE.AnimationClip | null {
+  if (readyClips.has(gltf)) return readyClips.get(gltf)!;
+  const idle = gltf.animations.find((a) => a.name === "idle");
+  let clip: THREE.AnimationClip | null = null;
+  if (idle) {
+    const rest = cloneSkinned(gltf.scene);
+    rest.updateMatrixWorld(true);
+    const bones = new Map<string, THREE.Object3D>();
+    rest.traverse((n) => bones.set(n.name, n));
+    const R = KEEPER_READY;
+    const X = new THREE.Vector3(1, 0, 0);
+    const Z = new THREE.Vector3(0, 0, 1);
+    /** Kemiğin T-pozdaki yerel dönüşü, sırayla yerel eksenler etrafında döndürülmüş. */
+    const turned = (name: string, ...steps: [THREE.Vector3, number][]) => {
+      const bone = bones.get(name);
+      if (!bone) return null;
+      const q = bone.quaternion.clone();
+      for (const [axis, angle] of steps)
+        q.multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+      return q;
+    };
+    // T-pozda bacakların yerel X'i yanal eksen (eksi: öne), Z'si geriye; kolların Z'si öne bakar.
+    const pose = new Map<string, THREE.Quaternion | null>([
+      ["pelvis", turned("pelvis")],
+      ["thigh_l", turned("thigh_l", [Z, -R.spread], [X, -R.hip])],
+      ["thigh_r", turned("thigh_r", [Z, R.spread], [X, -R.hip])],
+      ["calf_l", turned("calf_l", [X, R.knee])],
+      ["calf_r", turned("calf_r", [X, R.knee])],
+      ["foot_l", turned("foot_l", [X, R.hip - R.knee])],
+      ["foot_r", turned("foot_r", [X, R.hip - R.knee])],
+      ["spine_01", turned("spine_01", [X, R.lean])],
+      ["spine_02", turned("spine_02")],
+      ["spine_03", turned("spine_03")],
+      ["clavicle_l", turned("clavicle_l")],
+      ["clavicle_r", turned("clavicle_r")],
+      ["neck_01", turned("neck_01", [X, -R.look])],
+      ["upperarm_l", turned("upperarm_l", [Z, -R.armDown], [X, R.armForward])],
+      ["upperarm_r", turned("upperarm_r", [Z, R.armDown], [X, R.armForward])],
+      ["lowerarm_l", turned("lowerarm_l", [X, R.elbow])],
+      ["lowerarm_r", turned("lowerarm_r", [X, R.elbow])],
+    ]);
+    // Kalça: dizler kırılınca bacak kısalır; ayaklar yerde kalsın diye iner.
+    const thigh = bones.get("thigh_l");
+    const calf = bones.get("calf_l");
+    const foot = bones.get("foot_l");
+    const pelvis = bones.get("pelvis");
+    let pelvisPos: THREE.Vector3 | null = null;
+    if (thigh && calf && foot && pelvis?.parent) {
+      const w = (n: THREE.Object3D) => n.getWorldPosition(new THREE.Vector3());
+      const upper = w(thigh).distanceTo(w(calf));
+      const lower = w(calf).distanceTo(w(foot));
+      const height = upper * Math.cos(R.hip) + lower * Math.cos(R.hip - R.knee);
+      const drop = upper + lower - height * Math.cos(R.spread);
+      const target = w(pelvis).add(new THREE.Vector3(0, -drop, 0));
+      pelvisPos = pelvis.parent.worldToLocal(target);
+    }
+    const tracks = idle.tracks.map((track) => {
+      const [name, prop] = [
+        track.name.slice(0, track.name.lastIndexOf(".")),
+        track.name.slice(track.name.lastIndexOf(".") + 1),
+      ];
+      const q = prop === "quaternion" ? pose.get(name) : undefined;
+      if (q) return new THREE.QuaternionKeyframeTrack(track.name, [0], q.toArray());
+      if (prop === "position" && name === "pelvis" && pelvisPos) {
+        return new THREE.VectorKeyframeTrack(track.name, [0], pelvisPos.toArray());
+      }
+      const size = track.getValueSize();
+      const Track = track.constructor as new (
+        n: string,
+        t: number[],
+        v: number[],
+      ) => THREE.KeyframeTrack;
+      return new Track(track.name, [0], Array.from(track.values.slice(0, size)));
+    });
+    clip = new THREE.AnimationClip(KEEPER_READY_CLIP, 1, tracks);
+  }
+  readyClips.set(gltf, clip);
+  return clip;
+}
+
+/** Kaleci top bu kadar yakınken (m) hazır duruşa geçer; uzaktaysa rahat bekler. */
+export const KEEPER_READY_BALL = 35;
+/** Kaleci bu hızdan (m/s) yavaşken hazır duruşta, yana adım alır; hızlanınca koşar. */
+export const KEEPER_READY_SPEED = { full: 1.6, none: 3.6 } as const;
+/** Kaleci bu hızın (m/s) altında koşarken bile topa bakar (yana ve geri adım). */
+export const KEEPER_FACE_BALL_SPEED = 4.5;
+
+/** Kalecinin hazır duruş ağırlığı (0–1): top yakın ve kaleci yavaşken tam. */
+export function keeperReadyWeight(speed: number, ballDistance: number): number {
+  if (ballDistance > KEEPER_READY_BALL) return 0;
+  const { full, none } = KEEPER_READY_SPEED;
+  return Math.max(0, Math.min(1, (none - speed) / (none - full)));
+}
+
 /** Açıyı (radyan) hedefe doğru kısa yoldan yaklaştırır. */
 function turn(from: number, to: number, k: number): number {
   let d = to - from;
@@ -390,6 +508,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     return a;
   };
   const loco = LOCO.map((l) => ({ ...l, action: action(l.clip) }));
+  // Kaleci: top yakınken hazır duruş (dizler kırık, eller önde).
+  const keeper = o.slot === 0;
+  const readyClip = keeper ? keeperReadyClip(gltf) : null;
+  const readyAction = readyClip ? mixer.clipAction(readyClip) : null;
+  readyAction?.play().setEffectiveWeight(0);
+  let ready = 0;
   const shots = new Map<string, THREE.AnimationAction>();
   for (const s of Object.values(ONE_SHOT)) {
     const sided = s.sided && s.clip ? [`${s.clip}Left`, `${s.clip}Right`] : [];
@@ -430,9 +554,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const k = 1 - Math.exp(-dt * 4);
         speed += (moved / dt - speed) * k;
       } else if (snap) speed = 0;
-      // Koşarken koştuğu yöne, dururken topa bakar.
+      // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar: yana
+      // ve geri adım alır, sırtını dönmez.
       let want = yaw;
-      if (speed > 0.8 && moved > 1e-4) want = Math.atan2(x - last.x, z - last.y);
+      const runSpeed = keeper ? KEEPER_FACE_BALL_SPEED : 0.8;
+      if (speed > runSpeed && moved > 1e-4) want = Math.atan2(x - last.x, z - last.y);
       else if (Math.hypot(ball.x - x, ball.z - z) > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
       last.set(x, z);
 
@@ -455,6 +581,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
       const playing = act ? shotWeights(act.kind, el, pick(act.kind, act.t)) : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
+      if (readyAction) {
+        const target = keeperReadyWeight(speed, Math.hypot(ball.x - x, ball.z - z));
+        ready = snap ? target : ready + (target - ready) * (1 - Math.exp(-Math.max(0, dt) * 5));
+        readyAction.setEffectiveWeight(ready * (1 - shotW));
+      }
       for (const [name, a] of shots) {
         const on = playing.find((w) => w.clip === name);
         a.setEffectiveWeight(on ? on.weight : 0);
@@ -471,7 +602,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         else if (next && s >= l.speed && s < next.speed)
           w = 1 - (s - l.speed) / (next.speed - l.speed);
         else if (!next && s >= l.speed) w = 1;
-        l.action?.setEffectiveWeight(w * (1 - shotW));
+        l.action?.setEffectiveWeight(w * (1 - shotW) * (1 - ready));
         if (l.action && l.speed > 0) l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
       }
       // Elle verilen açılar (vuruş, itme) önceki karede eklendiyse geri alınır: karışım kemiği

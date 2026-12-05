@@ -2,9 +2,19 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { describe, expect, it } from "vitest";
 import { ACTION_LEAD, CATCH_MAX_XG, clipActions, goalClip } from "./clip";
-import { diveSideOf, keeperYaw, shotWeights } from "./players";
+import {
+  diveSideOf,
+  KEEPER_READY_BALL,
+  KEEPER_READY_CLIP,
+  KEEPER_READY_SPEED,
+  keeperReadyClip,
+  keeperReadyWeight,
+  keeperYaw,
+  shotWeights,
+} from "./players";
 
 const frame: PositionFrame = {
   t: 0,
@@ -109,5 +119,63 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
       expect(c.duration).toBeGreaterThan(0.5);
       expect(c.tracks.some((t) => t.name === "pelvis.quaternion")).toBe(true);
     }
+  });
+});
+
+describe("kalecinin hazır duruşu", () => {
+  it("top yakın ve kaleci yavaşken hazır duruşta; koşarken ya da top uzaktayken değil", () => {
+    expect(keeperReadyWeight(0, 10)).toBe(1);
+    expect(keeperReadyWeight(KEEPER_READY_SPEED.full, 10)).toBe(1);
+    const mid = keeperReadyWeight((KEEPER_READY_SPEED.full + KEEPER_READY_SPEED.none) / 2, 10);
+    expect(mid).toBeCloseTo(0.5);
+    expect(keeperReadyWeight(KEEPER_READY_SPEED.none, 10)).toBe(0);
+    expect(keeperReadyWeight(6, 10)).toBe(0);
+    expect(keeperReadyWeight(0, KEEPER_READY_BALL + 1)).toBe(0);
+  });
+
+  it("modelde: kalça iner, ayaklar yerde ve kalçanın altında, dizler önde, eller önde ve aşağıda", async () => {
+    const buf = readFileSync(resolve(__dirname, "../../../public/3d/player.glb"));
+    const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    const { MeshoptDecoder } = await import("three/examples/jsm/libs/meshopt_decoder.module.js");
+    await MeshoptDecoder.ready;
+    // jsdom'da `instanceof ArrayBuffer` Node'un tamponunu tanımaz: bu ortamın tamponuna kopyalanır.
+    const ab = new ArrayBuffer(buf.byteLength);
+    new Uint8Array(ab).set(buf);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(ab, "");
+    const clip = keeperReadyClip(gltf)!;
+    expect(clip.name).toBe(KEEPER_READY_CLIP);
+    expect(keeperReadyClip(gltf)).toBe(clip);
+
+    const at = (name: string) => {
+      const root = cloneSkinned(gltf.scene);
+      const mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(gltf.animations.find((a) => a.name === name) ?? clip).play();
+      mixer.update(0);
+      root.updateMatrixWorld(true);
+      const bones = new Map<string, THREE.Object3D>();
+      root.traverse((n) => bones.set(n.name, n));
+      return (bone: string) => bones.get(bone)!.getWorldPosition(new THREE.Vector3());
+    };
+    const idle = at("idle");
+    const ready = at(KEEPER_READY_CLIP);
+    // Model +z'ye bakar, sol yanı +x.
+    expect(ready("pelvis").y).toBeLessThan(idle("pelvis").y - 0.03);
+    for (const s of ["l", "r"]) {
+      const foot = ready(`foot_${s}`);
+      const knee = ready(`calf_${s}`);
+      expect(foot.y).toBeGreaterThan(0.03);
+      expect(foot.y).toBeLessThan(0.15);
+      expect(Math.abs(foot.z - ready("pelvis").z)).toBeLessThan(0.15);
+      expect(knee.z).toBeGreaterThan(foot.z + 0.15);
+      const hand = ready(`hand_${s}`);
+      expect(hand.z).toBeGreaterThan(ready("spine_03").z + 0.2);
+      expect(hand.y).toBeLessThan(ready("upperarm_l").y - 0.2);
+      expect(hand.y).toBeGreaterThan(ready("pelvis").y - 0.1);
+    }
+    // Ayaklar ve eller iki yanda (sol +x).
+    expect(ready("foot_l").x).toBeGreaterThan(0.1);
+    expect(ready("foot_r").x).toBeLessThan(-0.1);
+    expect(ready("hand_l").x).toBeGreaterThan(0.15);
+    expect(ready("hand_r").x).toBeLessThan(-0.15);
   });
 });
