@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { enterLandscape } from "./landscape";
 import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-store";
 import { MatchStage } from "./MatchStage";
+import { LiveAdvice } from "./LiveAdvice";
 import { useLiveClock, useLiveMatch } from "./useLiveMatch";
 
 interface Props {
@@ -84,6 +85,14 @@ export function LiveMatchViewer({ fixtureId, lineups, homeName, awayName, action
             >
               <Maximize />
             </Button>
+            {state && state.role !== "spectator" && state.phase === "live" && time && (
+              <LiveAdvice
+                fixtureId={fixtureId}
+                side={state.role}
+                events={store.events}
+                matchSeconds={time.matchSeconds}
+              />
+            )}
             {reconnecting && (
               <p role="status" className="w-full text-xs text-warning">
                 Bağlantı koptu, yeniden bağlanılıyor…
