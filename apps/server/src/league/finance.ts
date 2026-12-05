@@ -392,6 +392,7 @@ export async function financeDetail(
     state: await seasonState(db),
     rules: await pricingRules(db),
     releaseRate: await getSetting(db, "economy.releaseCompensationRate"),
+    quickSaleRate: await getSetting(db, "economy.quickSaleRate"),
     listed: await listedPlayerIds(db, clubId),
   };
   return {

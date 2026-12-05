@@ -78,6 +78,7 @@ import {
   ClubFinanceDetailSchema,
   ClubFinanceSummarySchema,
   ReleasePlayerResponseSchema,
+  SellPlayerResponseSchema,
   RenewContractResponseSchema,
 } from "./finance";
 import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
@@ -768,6 +769,18 @@ export const contractPart1 = {
     path: "/clubs/:clubId/players/:playerId/release",
     params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
     response: ReleasePlayerResponseSchema,
+    access: "user",
+  }),
+  /**
+   * Oyuncuyu lige direkt sat: taban fiyatın %75'i hemen bütçeye girer, oyuncu sıradaki transfer
+   * döneminin havuzuna düşer. Yalnızca kulübün sahibi (403); hatalar 409
+   * `SQUAD_CONTRACT_ERROR_CODES` (bkz. finance.ts).
+   */
+  sellPlayer: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/players/:playerId/sale",
+    params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
+    response: SellPlayerResponseSchema,
     access: "user",
   }),
 

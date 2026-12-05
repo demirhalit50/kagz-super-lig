@@ -42,6 +42,18 @@ export function basePrice(currentAbility: number, age: number, rules: PricingRul
   );
 }
 
+/**
+ * Lige direkt satış fiyatı (€): güncel taban fiyatın `rate`'i (Hamıbıra kararı, 2026-12-05;
+ * `economy.quickSaleRate`, %75), taban fiyatın adımına yuvarlanır.
+ */
+export function quickSalePrice(
+  player: { currentAbility: number; age: number },
+  rules: PricingRules,
+  rate: number,
+): number {
+  return roundTo(basePrice(player.currentAbility, player.age, rules) * rate, PRICE_STEP);
+}
+
 /** Sezonluk maaş (€). */
 export function seasonSalary(currentAbility: number, age: number, rules: PricingRules): number {
   return roundTo(basePrice(currentAbility, age, rules) * rules.wageShare, WAGE_STEP);

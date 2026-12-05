@@ -718,6 +718,12 @@ export const SETTINGS = {
     default: 0.5,
     description: "Serbest bırakma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
+  "economy.quickSaleRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.75,
+    description:
+      "Lige direkt satış: oyuncunun taban fiyatının bu oranı hemen kulübe girer (Hamıbıra kararı, 2026-12-05)",
+  },
   "auction.summerOpensDaysBefore": {
     schema: z.number().min(0).max(30),
     default: 7,

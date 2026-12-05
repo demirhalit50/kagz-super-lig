@@ -61,6 +61,12 @@ export const seasonsLeftOf = (p: WagePlayer) => renewed.get(p.id)?.seasonsLeft ?
 export const releaseCostOf = (p: WagePlayer) =>
   round(salaryOfPlayer(p) * seasonsLeftOf(p) * 0.5, 1_000);
 
+/** Lige direkt satış oranı (`economy.quickSaleRate`; Hamıbıra kararı, 2026-12-05). */
+const QUICK_SALE_RATE = 0.75;
+/** Lige direkt satış fiyatı: taban fiyatın %75'i. */
+export const quickSalePriceOf = (p: WagePlayer) =>
+  round(mockBasePrice(p.currentAbility, p.age) * QUICK_SALE_RATE, 10_000);
+
 /** Finans sayfasındaki maaş satırı (yenileme teklifi, tazminat, havuz durumu dahil). */
 export function wageOf(
   p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position">,
@@ -76,6 +82,7 @@ export function wageOf(
       left === 1 ? { salary: salaryOf(p.currentAbility, p.age), seasons: contractOf(p.age) } : null,
     releaseCost: releaseCostOf(p),
     listed: listedPlayers.has(p.id),
+    ...(listedPlayers.has(p.id) ? {} : { quickSalePrice: quickSalePriceOf(p) }),
   };
 }
 
@@ -113,6 +120,31 @@ export function releasePlayer(clubId: string, p: WagePlayer, available: number, 
   );
   renewed.delete(p.id);
   return { cost } as const;
+}
+
+/**
+ * Lige direkt sat: taban fiyatın %75'i bütçeye girer, oyuncu kadrodan çıkar (sunucuda serbest kalıp
+ * sıradaki dönemin havuzuna düşer). Havuzdaki oyuncu satılamaz; A takım en az 18 kalır.
+ */
+export function sellPlayer(clubId: string, p: WagePlayer, now = Date.now()) {
+  const squad = playersByClub.get(clubId) ?? [];
+  if (listedPlayers.has(p.id)) return { error: "player_listed" } as const;
+  if (squad.length - 1 < SQUAD_MIN) return { error: "squad_too_small" } as const;
+  const price = quickSalePriceOf(p);
+  freezePastWages(clubId);
+  addTransaction(clubId, {
+    id: `${clubId}-sale-${p.id}`,
+    at: new Date(now).toISOString(),
+    kind: "transferSale",
+    amount: price,
+    description: "Lige satış",
+  });
+  playersByClub.set(
+    clubId,
+    squad.filter((x) => x.id !== p.id),
+  );
+  renewed.delete(p.id);
+  return { price } as const;
 }
 
 /** Oynanmış maçlar (skor için motor çalışır; oynanmış maç listesi değişmedikçe önbellekte). */

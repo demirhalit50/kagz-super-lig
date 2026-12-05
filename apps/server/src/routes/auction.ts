@@ -4,7 +4,7 @@ import type { AppDeps } from "../app";
 import { forbidden } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { auctionState, listPlayer, placeBid, unlistPlayer } from "../league/auction";
-import { releasePlayer, renewContract } from "../league/contracts";
+import { releasePlayer, renewContract, sellPlayer } from "../league/contracts";
 import { viewerPotentialView } from "../league/scouting";
 
 export function auctionRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -54,6 +54,12 @@ export function auctionRoutes(app: FastifyInstance, deps: AppDeps) {
   registerRoute(app, contract.releasePlayer, async ({ params, user }) => {
     assertOwner(user?.clubId, params.clubId);
     return releasePlayer(db, params.clubId, params.playerId, clock());
+  });
+
+  /** Oyuncuyu lige direkt sat (taban fiyatın %75'i). Hatalar 409 `SQUAD_CONTRACT_ERROR_CODES`. */
+  registerRoute(app, contract.sellPlayer, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return sellPlayer(db, params.clubId, params.playerId, clock());
   });
 
   /** Teklif ver (yalnızca kulübü olan kullanıcı). Hatalar 409 `BID_ERROR_CODES`. */
