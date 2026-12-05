@@ -261,8 +261,6 @@ function defaultSettings(): Setting[] {
     d("troll.price.pinkKit", 700, "Trol: pembe forma, 24 saatlik fiyat"),
     d("troll.price.fakeNews", 800, "Trol: yalan haber fiyatı (hep 24 saat)"),
     d("troll.anonMultiplier", 2, "Trol: anonim kalmanın fiyat çarpanı"),
-    d("troll.shieldPrice", 800, "Trol: kalkan fiyatı"),
-    d("troll.shieldHours", 48, "Trol: kalkan süresi (saat)"),
     d("troll.mirrorPrice", 1200, "Trol: ayna fiyatı"),
     d("troll.mirrorHours", 72, "Trol: ayna süresi (saat; ilk trolde tükenir)"),
     d("troll.fakeNewsRevealHours", 24, "Trol: yalan haber kaç saat sonra açıklanır"),
@@ -323,8 +321,6 @@ const trollRules = (): TrollRules => ({
     fakeNews: numSetting("troll.price.fakeNews"),
   },
   anonMultiplier: numSetting("troll.anonMultiplier"),
-  shieldPrice: numSetting("troll.shieldPrice"),
-  shieldHours: numSetting("troll.shieldHours"),
   mirrorPrice: numSetting("troll.mirrorPrice"),
   mirrorHours: numSetting("troll.mirrorHours"),
   fakeNewsRevealHours: numSetting("troll.fakeNewsRevealHours"),
@@ -1614,8 +1610,8 @@ export const handlers = [
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
     if (!user.clubId) return error(403, "club_required", "Savunma için kulübün olmalı");
-    const kind = params.kind === "mirror" ? "mirror" : "shield";
-    const r = buyDefense(seasonFixtures(), user, kind, trollRules(), bettingRules());
+    if (params.kind !== "mirror") return error(400, "bad_request", "Geçersiz savunma");
+    const r = buyDefense(seasonFixtures(), user, params.kind, trollRules(), bettingRules());
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.shop;
   }),

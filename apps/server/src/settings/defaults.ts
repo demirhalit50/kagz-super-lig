@@ -496,16 +496,6 @@ export const SETTINGS = {
     default: 2,
     description: "Trol: anonim kalmak fiyatı bu kadar katlar",
   },
-  "troll.shieldPrice": {
-    schema: z.number().int().min(0).max(1000000),
-    default: 800,
-    description: "Trol savunması: kalkan fiyatı",
-  },
-  "troll.shieldHours": {
-    schema: z.number().int().min(1).max(720),
-    default: 48,
-    description: "Trol savunması: kalkan kaç saat sürer",
-  },
   "troll.mirrorPrice": {
     schema: z.number().int().min(0).max(1000000),
     default: 1200,

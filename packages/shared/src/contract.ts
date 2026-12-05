@@ -1026,8 +1026,8 @@ export const contractPart2 = {
   }),
   /**
    * Trol yap: jeton düşer. Hedefin aynası varsa trol sana döner (`reflected`), adın açıklanır.
-   * 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `shielded`,
-   * `troll_active`, `insufficient_balance`.
+   * 400 `invalid_troll`, `own_club`; 404 `not_found`; 409 `no_manager`, `troll_active`,
+   * `insufficient_balance`.
    */
   placeTroll: endpoint({
     method: "POST",
@@ -1036,7 +1036,7 @@ export const contractPart2 = {
     response: PlaceTrollResultSchema,
     access: "user",
   }),
-  /** Kalkan ya da ayna al. 409 `defense_active`, `insufficient_balance`. */
+  /** Ayna al. 409 `defense_active`, `insufficient_balance`. */
   buyDefense: endpoint({
     method: "POST",
     path: "/market/defenses/:kind",

@@ -58,10 +58,6 @@ describe("kara market: trol (mock)", () => {
     await expect(troll({ kind: "managerNickname", text: "Tahta" })).rejects.toMatchObject({
       code: "no_manager",
     });
-    setDefense(third, "shield", FAR);
-    await expect(troll({ kind: "pinkKit", targetClubId: third })).rejects.toMatchObject({
-      code: "shielded",
-    });
     await expect(troll({ kind: "stadiumName", text: "amk arena" })).rejects.toMatchObject({
       code: "invalid_troll",
     });
@@ -79,10 +75,10 @@ describe("kara market: trol (mock)", () => {
     expect((await troll({ kind: "pinkKit" })).reflected).toBe(false);
   });
 
-  it("savunma satın alma", async () => {
-    const shop = await api.buyDefense({ params: { kind: "shield" } });
-    expect(shop.defenses.shieldUntil).not.toBeNull();
-    await expect(api.buyDefense({ params: { kind: "shield" } })).rejects.toMatchObject({
+  it("savunma satın alma (yalnızca ayna; kalkan kaldırıldı)", async () => {
+    const shop = await api.buyDefense({ params: { kind: "mirror" } });
+    expect(shop.defenses).toEqual({ mirrorUntil: expect.any(String) });
+    await expect(api.buyDefense({ params: { kind: "mirror" } })).rejects.toMatchObject({
       code: "defense_active",
     });
   });

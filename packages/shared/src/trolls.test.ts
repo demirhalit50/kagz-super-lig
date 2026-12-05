@@ -11,8 +11,6 @@ const rules: TrollRules = {
     fakeNews: 800,
   },
   anonMultiplier: 2,
-  shieldPrice: 800,
-  shieldHours: 48,
   mirrorPrice: 1200,
   mirrorHours: 72,
   fakeNewsRevealHours: 24,
