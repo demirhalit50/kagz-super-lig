@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { defaultClubKits } from "@kagz/shared";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ClubEmblems } from "./ClubEmblems";
 
@@ -29,5 +30,21 @@ describe("kulüp kimliği", () => {
     unmount();
     render(<ClubEmblems club={club} />);
     expect(screen.queryByRole("img", { name: /Maskot/ })).not.toBeInTheDocument();
+  });
+
+  it("forma iç saha formasıdır: yüklenen görseli varsa o görünür", () => {
+    const kits = defaultClubKits(club);
+    const { container } = render(
+      <ClubEmblems
+        club={{
+          ...club,
+          kits: { ...kits, home: { ...kits.home, imageUrl: "/api/k/home.png?v=2" } },
+        }}
+      />,
+    );
+    expect(within(container).getByRole("img", { name: "Forma" })).toHaveAttribute(
+      "src",
+      "/api/k/home.png?v=2",
+    );
   });
 });

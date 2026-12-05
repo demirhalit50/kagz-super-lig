@@ -27,7 +27,7 @@ import {
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubEmblems } from "@/components/ClubEmblems";
-import { KitShowcase } from "./KitPage";
+import { KitShowcase } from "@/components/Kit";
 import { ClubIdentity } from "@/features/club/ClubIdentity";
 import { isFeatureReady } from "@/lib/features";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
