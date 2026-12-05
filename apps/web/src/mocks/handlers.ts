@@ -103,7 +103,7 @@ import {
 import { deleteClub, listTrashedClubs, resetClubTrash, restoreClub } from "./club-trash";
 import { answerPress, pressConference, resetPress } from "./press";
 import { rivalries } from "./derby";
-import { cup, cupFixtures, resetCup } from "./cup";
+import { cup, cupFixtureList, cupFixtures, overrideCupFixture, resetCup } from "./cup";
 import { goalOfWeek, resetGoalOfWeek, voteGoalOfWeek } from "./goal-of-week";
 import { mockPurchases, resetAwards, seasonAwards, voteAward, type AwardsInput } from "./awards";
 import { clubMuseum } from "./museum";
@@ -405,8 +405,8 @@ const cupRules = () => ({
   },
 });
 /** Lig ve kupa maçları arasında id ile arar (maç ekranı). */
-const anyFixture = (id: string | undefined) =>
-  fixtures.find((x) => x.id === id) ?? cupFixtures(cupRules()).find((x) => x.id === id);
+const cupFixture = (id: string | undefined) => cupFixtures(cupRules()).find((x) => x.id === id);
+const anyFixture = (id: string | undefined) => fixtures.find((x) => x.id === id) ?? cupFixture(id);
 const derbyRules = () => ({
   threshold: numSetting("derby.threshold"),
   attendanceBonus: numSetting("derby.attendanceBonus"),
@@ -1855,14 +1855,17 @@ export const handlers = [
     const round = url.searchParams.get("round");
     const clubId = url.searchParams.get("clubId");
     const division = url.searchParams.get("division");
-    return fixturesWithScores()
-      .map(tagFixture)
-      .filter(
-        (f) =>
-          (!division || f.division === division) &&
-          (!round || f.round === Number(round)) &&
-          (!clubId || f.homeClubId === clubId || f.awayClubId === clubId),
-      );
+    const competition = url.searchParams.get("competition");
+    // Kupa ve play-off yalnızca istenince (admin maç yönetimi); mock'ta play-off maçı yok.
+    if (competition === "playoff") return [];
+    const list =
+      competition === "cup" ? cupFixtureList(cupRules()) : fixturesWithScores().map(tagFixture);
+    return list.filter(
+      (f) =>
+        (!division || f.division === division) &&
+        (!round || f.round === Number(round)) &&
+        (!clubId || f.homeClubId === clubId || f.awayClubId === clubId),
+    );
   }),
   handle(contract.getStandings, ({ url }) => {
     const d = url.searchParams.get("division");
@@ -2151,7 +2154,8 @@ export const handlers = [
   }),
   handle(contract.adminPostponeFixture, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
-    const f = fixtures.find((x) => x.id === params.fixtureId);
+    const cupMatch = cupFixture(params.fixtureId);
+    const f = fixtures.find((x) => x.id === params.fixtureId) ?? cupMatch;
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     const parsed = contract.adminPostponeFixture.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Tarih ya da gerekçe geçersiz");
@@ -2159,15 +2163,19 @@ export const handlers = [
       return error(409, "fixture_not_postponable", "Oynanmış ya da canlı maç ertelenemez");
     }
     const before = { scheduledAt: f.scheduledAt };
-    f.scheduledAt = parsed.data.scheduledAt;
+    if (cupMatch) overrideCupFixture(f.id, { scheduledAt: parsed.data.scheduledAt });
+    else f.scheduledAt = parsed.data.scheduledAt;
     writeAudit(session.user(), "fixture.postpone", f.id, before, {
-      scheduledAt: f.scheduledAt,
+      scheduledAt: parsed.data.scheduledAt,
       ...(parsed.data.reason ? { reason: parsed.data.reason } : {}),
     });
-    return f;
+    return cupMatch ? cupFixture(f.id)! : f;
   }),
   handle(contract.adminReplayFixture, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    if (cupFixture(params.fixtureId)) {
+      return error(409, "fixture_not_replayable", "Kupa maçı yeniden oynatılamaz");
+    }
     const f = fixtures.find((x) => x.id === params.fixtureId);
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     const parsed = contract.adminReplayFixture.body.safeParse(body);
@@ -2190,7 +2198,8 @@ export const handlers = [
   }),
   handle(contract.adminCancelFixture, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
-    const f = fixtures.find((x) => x.id === params.fixtureId);
+    const cupMatch = cupFixture(params.fixtureId);
+    const f = fixtures.find((x) => x.id === params.fixtureId) ?? cupMatch;
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     const parsed = contract.adminCancelFixture.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Seçim ya da gerekçe geçersiz");
@@ -2199,6 +2208,23 @@ export const handlers = [
     }
     const before = { status: f.status };
     const { mode, winner, reason } = parsed.data;
+    if (cupMatch) {
+      if (mode === "void" || !winner) {
+        return error(
+          409,
+          "fixture_not_cancellable",
+          "Kupa ve play-off maçı yalnızca hükmen iptal edilir",
+        );
+      }
+      overrideCupFixture(f.id, { forfeitWinner: winner });
+      const done = cupFixtureList(cupRules()).find((x) => x.id === f.id)!;
+      writeAudit(session.user(), "fixture.cancel", f.id, before, {
+        mode,
+        ...(done.score ? { score: `${done.score.home}–${done.score.away}` } : {}),
+        reason,
+      });
+      return done;
+    }
     cancelFixture(f, mode, winner);
     writeAudit(session.user(), "fixture.cancel", f.id, before, {
       mode,

@@ -17,6 +17,7 @@ import type {
   AwardKind,
   KitKind,
   CancelFixtureBody,
+  Competition,
   RestartSeasonBody,
   StartSeasonBody,
   GoalOfWeekOverview,
@@ -117,7 +118,9 @@ export function useSaveTactic(clubId: string | undefined) {
   });
 }
 
-export const useFixtures = (filter: { round?: number; clubId?: string } = {}) =>
+export const useFixtures = (
+  filter: { round?: number; clubId?: string; competition?: Competition } = {},
+) =>
   useQuery({ queryKey: ["fixtures", filter], queryFn: () => api.listFixtures({ query: filter }) });
 
 export const useStandings = (division?: Division) =>
@@ -689,8 +692,8 @@ export function useUpgradeFacility(clubId: string | undefined) {
 }
 
 /** Lig kupası (turlar, eşleşmeler, kural sayıları). */
-export const useCup = () =>
-  useQuery({ queryKey: ["cup"], queryFn: () => api.getCup({ query: {} }) });
+export const useCup = (enabled = true) =>
+  useQuery({ queryKey: ["cup"], queryFn: () => api.getCup({ query: {} }), enabled });
 
 /** Kulüpler arası gerginlik ve derbiler (lig geneli). */
 export const useRivalries = () =>

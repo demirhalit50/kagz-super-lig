@@ -1,8 +1,10 @@
 import {
   ADMIN_REASON_MAX,
   ADMIN_REASON_MIN,
+  CUP_ROUND_LABELS,
   FORFEIT_SCORE,
   type Club,
+  type Competition,
   type Fixture,
   type FixtureCancelMode,
 } from "@kagz/shared";
@@ -13,7 +15,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   useCancelFixture,
   useClubs,
+  useCup,
   useFixtures,
+  useLeagueStructure,
   usePostponeFixture,
   useReplayFixture,
 } from "@/hooks/queries";
@@ -38,12 +42,32 @@ type Action = { kind: "reschedule" | "replay" | "cancel"; fixture: Fixture };
 const notPlayed = (f: Fixture) =>
   f.status === "scheduled" || f.status === "locked" || f.status === "postponed";
 
+const competitionOf = (f: Fixture): Competition => f.competition ?? "league";
+
+const COMPETITION_LABEL: Record<Competition, string> = {
+  league: "Lig",
+  cup: "Kupa",
+  playoff: "Play-off",
+};
+
+const EMPTY_TEXT: Record<Competition, string> = {
+  league: "Bu sezon lig maçı yok.",
+  cup: "Bu sezon kupa maçı yok.",
+  playoff: "Play-off maçı lig maçları bitince kurulur.",
+};
+
 /**
- * Maç yönetimi: haftaya göre fikstür; oynanmamış maçın saatini değiştir (ertele ya da öne al) ya da
- * iptal et, oynanmışı yeniden oynat.
+ * Maç yönetimi: yarışmaya (lig, kupa, play-off) ve haftaya / tura göre fikstür; oynanmamış maçın
+ * saatini değiştir (ertele ya da öne al) ya da iptal et, oynanmış lig maçını yeniden oynat.
  */
 export function FixturesAdmin() {
-  const fixtures = useFixtures();
+  const structure = useLeagueStructure();
+  const competitions: Competition[] =
+    structure.data?.divisions.length === 2 ? ["league", "cup", "playoff"] : ["league", "cup"];
+  const [competition, setCompetition] = useState<Competition>("league");
+  // Lig: kullanıcı ekranlarıyla aynı sorgu (önbellek ortak).
+  const fixtures = useFixtures(competition === "league" ? {} : { competition });
+  const cup = useCup(competition === "cup");
   const clubs = useClubs();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
   const all = useMemo(() => fixtures.data ?? [], [fixtures.data]);
@@ -52,8 +76,19 @@ export function FixturesAdmin() {
   const [action, setAction] = useState<Action | null>(null);
 
   useEffect(() => {
-    if (round === null && all.length) setRound(all.find(notPlayed)?.round ?? 1);
+    if (round === null && all.length) setRound(all.find(notPlayed)?.round ?? all[0]!.round);
   }, [all, round]);
+
+  const roundLabel = (r: number) => {
+    if (competition === "league") return `${r}. hafta`;
+    if (competition === "playoff") return "Play-off";
+    const key = cup.data?.rounds[r - 1]?.round;
+    return key ? CUP_ROUND_LABELS[key] : `${r}. tur`;
+  };
+  const pickCompetition = (c: Competition) => {
+    setCompetition(c);
+    setRound(null);
+  };
 
   return (
     <Card>
@@ -61,20 +96,34 @@ export function FixturesAdmin() {
         <CardTitle>Maçlar</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          Hafta
-          <select
-            className={cn(fieldClass, "w-auto")}
-            value={round ?? ""}
-            onChange={(e) => setRound(Number(e.target.value))}
-          >
-            {rounds.map((r) => (
-              <option key={r} value={r}>
-                {r}. hafta
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label="Yarışma"
+          options={competitions.map((c) => ({ value: c, label: COMPETITION_LABEL[c] }))}
+          value={competition}
+          onChange={pickCompetition}
+        />
+        {(competition === "league" || rounds.length > 1) && (
+          <label className="flex items-center gap-2 text-sm">
+            {competition === "league" ? "Hafta" : "Tur"}
+            <select
+              className={cn(fieldClass, "w-auto")}
+              value={round ?? ""}
+              onChange={(e) => setRound(Number(e.target.value))}
+            >
+              {rounds.map((r) => (
+                <option key={r} value={r}>
+                  {roundLabel(r)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {competition !== "league" && rounds.length === 1 && round !== null && (
+          <p className="text-sm font-medium">{roundLabel(round)}</p>
+        )}
+        {fixtures.isSuccess && all.length === 0 && (
+          <p className="text-sm text-muted">{EMPTY_TEXT[competition]}</p>
+        )}
         <ul className="flex flex-col gap-2">
           {all
             .filter((f) => f.round === round)
@@ -82,6 +131,12 @@ export function FixturesAdmin() {
               <FixtureAdminRow key={f.id} fixture={f} clubs={byId} onAction={setAction} />
             ))}
         </ul>
+        <p className="text-xs text-muted">
+          Maçı hemen oynatmak için saatini birkaç dakika sonraya al: saati gelince maç kendiliğinden
+          oynanır (ya da Lig kartındaki "Maç gününü çalıştır" ile).
+          {competition !== "league" &&
+            " Kupa ve play-off maçı yeniden oynatılamaz; oynanmamışsa yalnızca hükmen iptal edilir."}
+        </p>
       </CardContent>
       {action?.kind === "cancel" ? (
         <CancelFixtureSheet fixture={action.fixture} clubs={byId} onClose={() => setAction(null)} />
@@ -133,7 +188,7 @@ function FixtureAdminRow({
             İptal et
           </Button>
         )}
-        {f.status === "played" && !f.forfeit && (
+        {f.status === "played" && !f.forfeit && competitionOf(f) === "league" && (
           <Button variant="outline" onClick={() => onAction({ kind: "replay", fixture: f })}>
             Yeniden oynat
           </Button>
@@ -270,7 +325,10 @@ function CancelFixtureSheet({
   onClose: () => void;
 }) {
   const cancel = useCancelFixture();
-  const [mode, setMode] = useState<FixtureCancelMode>("void");
+  // Kupa ve play-off maçı oynanmamış sayılamaz (turu biri geçmeli): yalnızca hükmen.
+  const competition = competitionOf(f);
+  const knockout = competition !== "league";
+  const [mode, setMode] = useState<FixtureCancelMode>(knockout ? "forfeit" : "void");
   const [winner, setWinner] = useState<"home" | "away" | null>(null);
   const [reason, setReason] = useState("");
   const home = name(clubs, f.homeClubId);
@@ -302,12 +360,18 @@ function CancelFixtureSheet({
       <p className="text-sm font-semibold">
         {home} – {away}
       </p>
-      <Choice
-        label="Nasıl iptal edilsin?"
-        options={(["void", "forfeit"] as const).map((m) => ({ value: m, label: MODE_LABEL[m] }))}
-        value={mode}
-        onChange={setMode}
-      />
+      {knockout ? (
+        <p className="text-xs text-muted">
+          {COMPETITION_LABEL[competition]} maçı yalnızca hükmen iptal edilir.
+        </p>
+      ) : (
+        <Choice
+          label="Nasıl iptal edilsin?"
+          options={(["void", "forfeit"] as const).map((m) => ({ value: m, label: MODE_LABEL[m] }))}
+          value={mode}
+          onChange={setMode}
+        />
+      )}
       {mode === "void" ? (
         <p className="text-xs text-muted">
           Maç hiç oynanmamış sayılır, kimse puan almaz. Fikstürde "İptal" yazar.
@@ -324,8 +388,13 @@ function CancelFixtureSheet({
             onChange={setWinner}
           />
           <p className="text-xs text-muted">
-            Seçilen takım {FORFEIT_SCORE}-0 kazanmış sayılır ve 3 puan alır. Maç oynanmaz; oyuncu
-            istatistiği ve maç geliri yazılmaz.
+            Seçilen takım {FORFEIT_SCORE}-0 kazanmış sayılır ve{" "}
+            {competition === "league"
+              ? "3 puan alır"
+              : competition === "cup"
+                ? "turu geçer"
+                : "play-off'u kazanır"}
+            . Maç oynanmaz; oyuncu istatistiği ve maç geliri yazılmaz.
           </p>
         </>
       )}
@@ -354,7 +423,14 @@ function Choice<T extends string>({
   return (
     <fieldset className="flex flex-col gap-1.5 text-sm">
       <legend className="mb-1.5 font-medium">{label}</legend>
-      <div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={cn(
+          "grid gap-1 rounded-lg bg-surface-2 p-1",
+          options.length === 3 ? "grid-cols-3" : "grid-cols-2",
+        )}
+      >
         {options.map((o) => (
           <button
             key={o.value}

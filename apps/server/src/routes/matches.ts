@@ -60,11 +60,11 @@ export function toMatchEvent(e: typeof matchEvents.$inferSelect): MatchEvent {
 
 export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.listFixtures, async ({ query }) => {
-    // Varsayılan: içinde bulunulan sezon (eski sezonların maçları karışmasın). Yalnızca lig
-    // maçları: kupa maçları kupa ucundadır (`getCup`).
+    // Varsayılan: içinde bulunulan sezon (eski sezonların maçları karışmasın) ve yalnızca lig
+    // maçları: kupa maçları kupa ucundadır (`getCup`); admin maç yönetimi `competition` ile ister.
     const filters: SQL[] = [
       eq(fixtures.season, query.season ?? (await currentSeason(db))),
-      leagueOnly(),
+      query.competition ? eq(fixtures.competition, query.competition) : leagueOnly(),
     ];
     if (query.round) filters.push(eq(fixtures.round, query.round));
     if (query.division) filters.push(eq(fixtures.division, query.division));
