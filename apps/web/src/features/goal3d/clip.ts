@@ -268,6 +268,8 @@ export interface ClipAction {
    * rastgele değil. Yoksa ilki.
    */
   variant?: number;
+  /** Hareketin bu sefer sürdüğü süre (sn); yoksa kendi süresi. Kısaysa animasyon hızlanır. */
+  duration?: number;
 }
 
 /** Hareketin vuruş anından ne kadar önce başladığı (sn): vuruş, kafa ve uçuşun tepesi olaya denk gelir. */
@@ -303,6 +305,19 @@ export const CATCH_MAX_XG = 0.1;
 export const BLOCK_MIN_XG = 0.35;
 /** Kalecinin aut sonrası topu yere koyması (sn; `players.ts` › ONE_SHOT ile aynı). */
 export const KEEPER_PLACE_SECONDS = 3.4;
+/**
+ * Topu koymaya en az bu kadar süre kalmalı (sn); motor auttan en çok 3 sn sonra vurur, hareket
+ * o süreye sığacak kadar hızlanır (en çok 2 kat).
+ */
+export const KEEPER_PLACE_MIN_SECONDS = 1.7;
+/** Aut ile kalecinin vuruşu arasında olabilen, autu bozmayan olaylar. */
+const BETWEEN_GOAL_KICK = new Set<MatchEvent["type"]>([
+  "substitution",
+  "tacticChange",
+  "yellowCard",
+  "redCard",
+  "injury",
+]);
 /** Motorun yazdığı vuruş tipi → hareket. */
 const SHOT_ACTION: Record<ShotKind, ActionKind> = {
   foot: "strike",
@@ -371,25 +386,36 @@ export function clipActions(
       // Taçtaki atış taç hareketiyle oynar.
       if (prev?.type === "throwIn" && prev.playerId === e.playerId) continue;
       const keeperHands = me === 0 && prev?.type === "save" && prev.side === e.side;
-      // Aut: motor `goalKick` yazıyorsa ondan, eski maçlarda rakibin auta giden şutundan.
-      const goalKick = prev?.type === "goalKick" || (prev?.type === "miss" && prev.side !== e.side);
-      if (me === 0 && prev && goalKick && e.t - prev.t > 1) {
-        // Aut atışı: kaleci önce topu yere koyar (zaman yetiyorsa).
-        const place = e.t - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS - 0.3;
-        if (place >= prev.t) out.push({ t: place, side: e.side, slot: 0, kind: "keeperPlace" });
-      }
-      add(
-        e.t,
-        e.side,
-        me,
+      const kind: ActionKind =
         e.type !== "pass"
           ? "kickLong"
           : keeperHands
             ? "keeperThrow"
             : me === 0
               ? "keeperPass"
-              : "kick",
-      );
+              : "kick";
+      // Aut: motor `goalKick` yazıyorsa ondan, eski maçlarda rakibin auta giden şutundan. Arada
+      // oyuncu değişikliği, taktik ya da kart olabilir (zaman geçirme): onlar atlanır.
+      let j = k - 1;
+      while (j >= 0 && BETWEEN_GOAL_KICK.has(events[j]!.type)) j--;
+      const out0 = events[j];
+      const goalKick = out0?.type === "goalKick" || (out0?.type === "miss" && out0.side !== e.side);
+      if (me === 0 && out0 && goalKick) {
+        // Kaleci önce topu yere koyar: auttan vuruşa kadar; süre kısaysa hareket hızlanır.
+        const kickStart = e.t - ACTION_LEAD[kind];
+        const place = Math.max(out0.t, kickStart - KEEPER_PLACE_SECONDS);
+        const duration = kickStart - place;
+        if (duration >= KEEPER_PLACE_MIN_SECONDS) {
+          out.push({
+            t: place,
+            side: e.side,
+            slot: 0,
+            kind: "keeperPlace",
+            ...(duration < KEEPER_PLACE_SECONDS ? { duration } : {}),
+          });
+        }
+      }
+      add(e.t, e.side, me, kind);
     } else if (SET_PIECES.has(e.type) && next) {
       add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kickLong");
       // Bekleyişte savunan kaleci talimat verir.

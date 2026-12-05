@@ -11,6 +11,7 @@ import {
   ballHeight,
   clipActions,
   goalClip,
+  KEEPER_PLACE_MIN_SECONDS,
   KEEPER_PLACE_SECONDS,
 } from "./clip";
 import {
@@ -162,9 +163,8 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     expect(of("keeperThrow")).toEqual([expect.objectContaining({ side: "away", slot: 0 })]);
     expect(of("keeperThrow")[0]!.t).toBeCloseTo(103 - ACTION_LEAD.keeperThrow);
     expect(of("kickLong")).toEqual([expect.objectContaining({ side: "away", slot: 0 })]);
-    expect(of("keeperPlace")[0]!.t).toBeCloseTo(
-      118 - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS - 0.3,
-    );
+    expect(of("keeperPlace")[0]!.t).toBeCloseTo(118 - ACTION_LEAD.kickLong - KEEPER_PLACE_SECONDS);
+    expect(of("keeperPlace")[0]!.duration).toBeUndefined();
     expect(of("keeperPass")).toEqual([expect.objectContaining({ side: "home", slot: 0 })]);
     expect(of("receive")).toEqual([expect.objectContaining({ side: "home", slot: 9 })]);
     // Çeşit, olayın sırası: aynı maç hep aynı hareketi gösterir.
@@ -305,5 +305,29 @@ describe("kalecinin hazır duruşu", () => {
     const acts = clipActions(list, lineups, { ...goalClip(list, 113)!, start: 99 });
     expect(acts.find((a) => a.kind === "keeperPlace")).toMatchObject({ side: "away", slot: 0 });
     expect(acts.find((a) => a.kind === "kickLong")).toMatchObject({ side: "away", slot: 0 });
+  });
+
+  it("aut: motor kısa bekler (≤3 sn), araya değişiklik girse de kaleci topu hızlıca koyar", () => {
+    const list = [
+      ev(100, "goalKick", { side: "away", playerId: "a0" }),
+      ev(101, "substitution", { side: "away", playerId: "a9", targetPlayerId: "a8" }),
+      ev(102.8, "pass", { side: "away", playerId: "a0" }),
+      ev(110, "shot", { xg: 0.3, shotKind: "foot" }),
+      ev(111, "goal"),
+    ];
+    const acts = clipActions(list, lineups, { ...goalClip(list, 111)!, start: 99 });
+    const place = acts.find((a) => a.kind === "keeperPlace");
+    expect(place).toMatchObject({ side: "away", slot: 0, t: 100 });
+    expect(place!.duration).toBeCloseTo(102.8 - ACTION_LEAD.keeperPass - 100);
+    // Bekleyiş çok kısaysa koyma hareketi atlanır.
+    const quick = [
+      ev(200, "goalKick", { side: "away", playerId: "a0" }),
+      ev(201.5, "pass", { side: "away", playerId: "a0" }),
+      ev(205, "shot", { xg: 0.3, shotKind: "foot" }),
+      ev(206, "goal"),
+    ];
+    const none = clipActions(quick, lineups, { ...goalClip(quick, 206)!, start: 199 });
+    expect(none.some((a) => a.kind === "keeperPlace")).toBe(false);
+    expect(KEEPER_PLACE_MIN_SECONDS).toBeGreaterThan(201.5 - ACTION_LEAD.keeperPass - 200);
   });
 });
