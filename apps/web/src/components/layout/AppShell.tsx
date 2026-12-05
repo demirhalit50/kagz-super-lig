@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
+import { useIosViewportPin } from "@/lib/ios-viewport";
 import { cn } from "@/lib/utils";
 import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
 import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
@@ -70,6 +71,7 @@ export function AppShell() {
 function Shell() {
   const { data } = useMe();
   const voice = useVoice();
+  useIosViewportPin();
   const isAdmin = data?.user?.role === "admin";
   const isGuest = data?.user?.role === "guest";
   const items = NAV.filter(
@@ -152,7 +154,7 @@ function Shell() {
 
         {/* Mobil alt sekme çubuğu */}
         <nav
-          className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface md:hidden"
+          className="pb-safe vv-pin fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface md:hidden"
           aria-label="Alt menü"
         >
           <ul className="flex">
