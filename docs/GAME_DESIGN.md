@@ -359,6 +359,26 @@ Sayılar `settings` › `coach.shortlist` içindedir. TODO(design): ilk 11 MY'de
 
 **Hoca gelişimi:** Hocalar da yaşlanır ve gelişir. Başarılı bir sezon taktik bilgisini, çok genç oynatmak genç geliştirmeyi biraz artırır.
 
+## Analist
+
+**Analist (Halit kararı, 2026-12-06):** Antrenör gibi kiralanan ikinci personeldir; maçları analiz eder. Analisti olmayan kulüp maç sonu ve rakip raporu almaz, rakibin gizli bilgilerini görmez, karşı taktik etkisi artmaz.
+
+| Özellik       | Neyi etkiler                                                              |
+| ------------- | ------------------------------------------------------------------------- |
+| Maç okuma     | Maç sonu raporunun derinliği                                              |
+| Rakip analizi | Rakip raporunun derinliği ve karşı taktiğin maça etkisi                   |
+| Gözlem        | Rakibin gizli rollerinden ve takım talimatlarından ne kadarının göründüğü |
+
+Özellikler 1–20'dir (ekranda ×5); her analist 1 güçlü ve 1 zayıf yönle üretilir, genel seviyesi antrenördeki gibi dağılır (çoğu orta, birkaçı çok iyi, birkaçı zayıf).
+
+- **Kiralama:** Antrenörle aynı kurallar (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u): scout her hafta kulübe özel ayrı bir **analist aday listesi** getirir, sabit maaş + tek seferlik imza ücreti, 1–3 sezon sözleşme, erken kovmak kalan maaşın yarısı, haftada en fazla bir analist imzalanır. Adayların seviyesi ilk 11 ortalama MY'sine göre; listenin uzunluğunu scout ağı belirler. Bot kulüpler analistini kendiliğinden tutar. Analistin adı, yaşı ve özellikleri herkese açık; maaşı, imza ücreti ve aday listesi yalnızca sahibine görünür.
+- **Maç sonu raporu:** Her maç kesinleşince yalnızca kulübün menajerine. Maç okuma arttıkça rapor derinleşir: (1) sonuç özeti, en iyi ve en kötü oyuncu; (2) gol yenen ve atılan bölgeler, kondisyonu çok düşenler, sakatlık ve kartlar; (3) neyin işe yarayıp neyin yaramadığı (Taktik ve maç motoru'ndaki karşı taktik tablosuna göre) ve sıradaki maç için bir öneri.
+- **Rakip raporu:** Sıradaki maçın rakibinin son 3 maçından: kullandığı dizilim, en tehlikeli oyuncusu, gol yediği bölge ve karşı taktik önerisi. Rakip analizi arttıkça rapor derinleşir (düşük seviyede yalnızca dizilim ve tehlikeli oyuncu).
+- **Rakibin gizlilerini görme:** Rakip kartında (taktik sayfası) bugün gizli olan roller ve takım talimatları, Gözlem eşiklerine göre kısmen görünür (eşik başına bir bilgi). Görünen bilgi, rakibin o an kayıtlı taktiğidir; maç başlayana kadar değişebilir.
+- **Maça küçük etki:** Kaydedilen taktik rakibe karşı tabloya göre doğru bir karşı taktikse, karşı taktiğin etkisi analistin Rakip analizi ile en çok `analyst.counterBonusMax` kadar artar. Motor kimliğe bağlı değildir: etki maç girdisine bir çarpan olarak yazılır.
+
+Sayılar `settings` › `analyst.*` içindedir (maaş ve imza ücreti antrenör formülüyle). TODO(design): rapor seviyelerinin eşikleri, Gözlem eşikleri ve `analyst.counterBonusMax` öneridir; dengesini Hamıbıra simülasyonla ayarlar.
+
 ## Stadyum ve ekonomi
 
 Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstüne eklenir. Lider ile sonuncu arasındaki yıllık gelir farkı yaklaşık 1,5 katı geçmez.
