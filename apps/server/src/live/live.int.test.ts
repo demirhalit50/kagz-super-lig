@@ -142,7 +142,9 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
     expect(table.rows.every((r) => r.played === 0)).toBe(true);
     // Oyunculara etkisi (kondisyon, kart, sakatlık) da yayın bitince işlenir.
     const squad = await db.select().from(players).where(eq(players.clubId, A.id));
-    expect(squad.every((p) => p.conditionAt === null && p.injuredMatches === 0)).toBe(true);
+    expect(
+      squad.every((p) => p.conditionAt === null && p.injuredMatches === 0 && !p.injuredUntil),
+    ).toBe(true);
     // Canlı maç da taktiği kilitler.
     const save = await app.inject({
       method: "PUT",

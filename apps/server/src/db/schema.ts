@@ -397,8 +397,16 @@ export const players = pgTable(
     potential: integer("potential").notNull(),
     growthRate: real("growth_rate").notNull(),
     agingProfile: agingProfile("aging_profile").notNull(),
-    /** Sakatlık: kulübün kaç maçında daha oynayamaz (maç günü işi yazar ve azaltır). */
+    /**
+     * Eski sakatlık sayacı (maç). Sakatlık artık zamanla (`injuredUntil`); maç günü işi yeni
+     * sakatlığı buraya yazmaz, yalnızca elle konmuş sayacı oynamadığı maçlarda azaltır.
+     */
     injuredMatches: integer("injured_matches").notNull().default(0),
+    /**
+     * Sakatlık bitişi (Halit kararı, 2026-12-06; GAME_DESIGN › Sakatlık ve kart cezaları): bu ana
+     * kadar başlayan maçlarda oynayamaz. Maç günü işi yazar: maç saati + süre × `injury.daysPerMatch`.
+     */
+    injuredUntil: timestamp("injured_until", { withTimezone: true }),
     /** Kart cezası: kaç maç daha cezalı. */
     suspendedMatches: integer("suspended_matches").notNull().default(0),
     /** Bu sezon ceza sınırına doğru biriken sarı kart (sezon başında sıfırlanır). */

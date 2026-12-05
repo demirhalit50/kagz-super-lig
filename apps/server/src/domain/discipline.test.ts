@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   addYellow,
   applyAftermath,
+  injuredAt,
+  injuryUntil,
   matchAftermath,
   matchSquad,
   type SquadCandidate,
@@ -106,19 +108,24 @@ describe("maç kadrosu", () => {
 });
 
 describe("maç sonucunun oyunculara etkisi (saf)", () => {
-  const row = (id: string, injuredMatches = 0, suspendedMatches = 0, yellowCards = 0) => ({
-    id,
-    injuredMatches,
-    suspendedMatches,
-    yellowCards,
-  });
+  const DAY = 86_400_000;
+  const at = new Date("2027-01-10T18:00:00Z");
+  const injury = { matchAt: at, daysPerMatch: 3 };
+  const row = (
+    id: string,
+    injuredMatches = 0,
+    suspendedMatches = 0,
+    yellowCards = 0,
+    injuredUntil: Date | null = null,
+  ) => ({ id, injuredMatches, suspendedMatches, yellowCards, injuredUntil });
 
-  it("kadro dışı kalan sakat ve cezalı bir maçını tamamlar; oynayan tamamlamaz", () => {
+  it("kadro dışı kalan cezalı (ve eski sayaçlı sakat) bir maçını tamamlar; oynayan tamamlamaz", () => {
     const out = applyAftermath(
       [row("out", 2, 1), row("lastResort", 2)],
       new Set(["lastResort"]),
       matchAftermath([], [], rules),
       rules,
+      injury,
     );
     expect(out.map((r) => [r.injuredMatches, r.suspendedMatches])).toEqual([
       [1, 0],
@@ -126,13 +133,49 @@ describe("maç sonucunun oyunculara etkisi (saf)", () => {
     ]);
   });
 
-  it("maçtaki sakatlık, kırmızı ve sarı birikimi eklenir", () => {
+  it("maçtaki sakatlık zamanla yazılır (maç × gün); kırmızı ve sarı birikimi eklenir", () => {
     const out = applyAftermath(
       [row("inj"), row("red"), row("y", 0, 0, 3)],
       new Set(["inj", "red", "y"]),
       matchAftermath([red("red"), yellow("y")], [{ playerId: "inj", matches: 2 }], rules),
       rules,
+      injury,
     );
-    expect(out).toEqual([row("inj", 2), row("red", 0, 2), row("y", 0, 1, 0)]);
+    expect(out).toEqual([
+      row("inj", 0, 0, 0, new Date(at.getTime() + 6 * DAY)),
+      row("red", 0, 2),
+      row("y", 0, 1, 0),
+    ]);
+  });
+
+  it("daha uzun süren sakatlık kısalmaz", () => {
+    const later = new Date(at.getTime() + 20 * DAY);
+    expect(injuryUntil(later, at, 1, 3)).toBe(later);
+    expect(injuryUntil(null, at, 1, 3).getTime()).toBe(at.getTime() + 3 * DAY);
+  });
+});
+
+describe("sakatlık maç saatine göre", () => {
+  const kickoff = new Date("2027-01-10T18:00:00Z");
+  const p = (id: string, injuredUntil: Date | null): SquadCandidate => ({
+    id,
+    squad: "first",
+    currentAbility: 60,
+    injuredMatches: 0,
+    suspendedMatches: 0,
+    injuredUntil,
+  });
+
+  it("bitişi maçtan sonra olan oynamaz; maçtan önce bitmişse oynar", () => {
+    const squad = [
+      p("healed", new Date(kickoff.getTime() - 1)),
+      p("injured", new Date(kickoff.getTime() + 1)),
+      ...Array.from({ length: 11 }, (_, i) => p(`f${i}`, null)),
+    ];
+    const ids = matchSquad(squad, kickoff).map((x) => x.id);
+    expect(ids).toContain("healed");
+    expect(ids).not.toContain("injured");
+    expect(injuredAt(squad[1]!, kickoff)).toBe(true);
+    expect(injuredAt(squad[0]!, kickoff)).toBe(false);
   });
 });
