@@ -76,8 +76,8 @@ export function isOutOfPosition(player: Position, slot: Position): boolean {
   return GROUP[player] !== GROUP[slot];
 }
 
-/** Otomatik doldurma için uygunluk cezası (motorun kullandığıyla aynı ölçek). */
-function penalty(player: Position, slot: Position): number {
+/** Otomatik doldurma için uygunluk cezası (motorun kullandığıyla aynı ölçek; 0 = kendi mevkisi). */
+export function positionPenalty(player: Position, slot: Position): number {
   if (player === slot) return 0;
   if (player === "GK" || slot === "GK") return 1000;
   const a = GROUP[player];
@@ -108,7 +108,7 @@ export function autoFill(
     let bestScore = -Infinity;
     for (const p of candidates) {
       if (used.has(p.id)) continue;
-      const score = p.currentAbility - penalty(p.position, slot.position);
+      const score = p.currentAbility - positionPenalty(p.position, slot.position);
       if (score > bestScore) {
         best = p;
         bestScore = score;
@@ -208,7 +208,7 @@ function place(
   const layout = FORMATION_LAYOUTS[formation];
   const cost = (id: string, i: number) => {
     const p = byId.get(id);
-    return p ? penalty(p.position, layout[i]!.position) : 100;
+    return p ? positionPenalty(p.position, layout[i]!.position) : 100;
   };
   while (pool.length && slots.includes(null)) {
     let best: { i: number; id: string; c: number } | null = null;

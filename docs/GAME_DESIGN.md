@@ -632,6 +632,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç izleme kuralları:**
 
+- **Kadrolar paneli (Halit isteği, 2026-12-06):** Canlı maçta ve tekrarda "Kadrolar" sekmesi iki takımın o an sahadaki oyuncularını mevki, güç (MY) ve kondisyonla (%60 altı sarı) listeler; rakibin dizilimi de buradan görülür.
 - **Oyuncuya dokununca özellikleri (kullanıcı isteği, 2026-12-05):** Canlı maçta ve tekrarda 2D sahada bir oyuncuya dokununca sahanın altında kısa bir kart açılır: forma numarası, adı, mevkisi, MY, mevkisinin dört anahtar özelliği, o dakikadaki kondisyonu ve sezon puan ortalaması; karttan profile gidilir. Özellikler herkese açık profilden gelir, gizli değer yoktur. Oyuncu oyundan çıkınca kart kapanır.
 - **Canlı puan (kullanıcı isteği, 2026-12-05):** Canlı maçta ve tekrarda "Puanlar" panelinde iki takımın ilk 11'i ve oyuna giren yedekleri o ana kadarki maç puanıyla listelenir; dokunulan oyuncunun kartında da maç puanı görünür. Puan maç sonu formülüyle, yalnızca o ana kadar gösterilmiş olaylardan ve maç o an bitseymiş gibi hesaplanır (skor, galibiyet / mağlubiyet payı ve gol yememe süresi o ana göre). Maç sonundaki gibi 10 dakikadan az oynayanın puanı yoktur ("–"). Maç bitince puanlar rapordakiyle aynıdır. Yayındaki maçın puanı sezon ortalamasına yine sonuç açıklanınca girer.
 - **Süre:** 1x hızda maç 30 dakika sürer (bir yarı 15 dakika). 2x'te 15 dakika.

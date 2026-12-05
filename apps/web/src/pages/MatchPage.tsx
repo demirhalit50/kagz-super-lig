@@ -149,6 +149,8 @@ export function MatchPage() {
                       lineups={match.data.lineups}
                       homeName={home?.name ?? "Ev sahibi"}
                       awayName={away?.name ?? "Deplasman"}
+                      homeClubId={match.data.fixture.homeClubId}
+                      awayClubId={match.data.fixture.awayClubId}
                       actions={
                         <>
                           <VoiceStageMic fixtureId={match.data.fixture.id} />

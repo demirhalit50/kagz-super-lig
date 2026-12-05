@@ -6,6 +6,7 @@ import {
   POSITION_LABELS,
   type PlayerCondition,
   type PlayerPublic,
+  type Position,
 } from "@kagz/shared";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import {
   BENCH_SIZE,
   isOutOfPosition,
+  positionPenalty,
   removeFromBench,
   sameSpot,
   swap,
@@ -182,6 +184,7 @@ export function LineupEditor({
                   )}
                   {p ? p.lastName : POSITION_LABELS[slot.position]}
                 </span>
+                {p && <SlotPosition player={p.position} slot={slot.position} />}
               </button>
             );
           })}
@@ -379,5 +382,29 @@ export function PitchLines() {
         <rect x="24.84" y="64.5" width="18.32" height="5.5" />
       </g>
     </svg>
+  );
+}
+
+/**
+ * Yuvanın altında: oyuncunun konduğu mevki; kendi mevkisi değilse otomatik dizilimin kullandığı
+ * ceza (aynı grup −6, kanat↔forvet ya da orta↔kanat −12, uzak mevki −25; kaleci yuvası ×).
+ */
+function SlotPosition({ player, slot }: { player: Position; slot: Position }) {
+  const pen = positionPenalty(player, slot);
+  return (
+    <span
+      className={cn(
+        "rounded px-1 text-[10px] leading-4 font-semibold tabular-nums",
+        pen === 0 ? "bg-black/40 text-white/90" : "bg-warning text-black",
+      )}
+      aria-label={
+        pen === 0
+          ? `Mevki ${POSITION_LABELS[slot]}`
+          : `Mevki ${POSITION_LABELS[slot]}, kendi mevkisi ${POSITION_LABELS[player]}, ceza ${pen >= 1000 ? "kaleci değil" : pen}`
+      }
+    >
+      {POSITION_LABELS[slot]}
+      {pen > 0 && (pen >= 1000 ? " ×" : ` −${pen}`)}
+    </span>
   );
 }

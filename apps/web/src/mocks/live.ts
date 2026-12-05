@@ -351,6 +351,7 @@ export function liveHandlers(getUser: () => User | null) {
       const enc = new TextEncoder();
       let sentEvents = 0;
       let sentFrames = 0;
+      let sentConditionMinute = -1;
       let lastState = "";
       let stop = () => {};
 
@@ -387,6 +388,13 @@ export function liveHandlers(getUser: () => User | null) {
                 frames: result.frames.slice(sentFrames, frameEnd),
               });
               sentFrames = frameEnd;
+            }
+            const samples = (result.condition ?? []).filter(
+              (c) => c.minute > sentConditionMinute && c.minute * 60 <= horizon,
+            );
+            if (samples.length) {
+              sentConditionMinute = samples.at(-1)!.minute;
+              send({ type: "condition", samples });
             }
             if (state.phase === "finished") stop();
           };
