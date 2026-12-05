@@ -11,7 +11,16 @@ export const PITCH_W = 680;
 
 /** Oyunun durumu: duran toplarda oyuncular özel dizilişe geçer (`movement.ts`). */
 export type BallPhase =
-  "open" | "kickoff" | "goal" | "corner" | "penalty" | "freeKick" | "goalKick" | "out";
+  | "open"
+  | "kickoff"
+  | "goal"
+  | "corner"
+  | "penalty"
+  | "freeKick"
+  | "goalKick"
+  | "out"
+  | "throwIn"
+  | "longThrow";
 
 /**
  * Topun izi: top `t` anında bu noktada, `side` takımının `holder` yuvasında (−1: kimsede değil,
@@ -30,7 +39,7 @@ export interface Keyframe {
    */
   speed?: number;
   kickAt?: number;
-  /** Duran top: top bu noktaya konur (santra, korner, penaltı, serbest vuruş, kale vuruşu). */
+  /** Duran top: top bu noktaya konur (santra, korner, penaltı, serbest vuruş, kale vuruşu, taç). */
   place?: boolean;
   phase: BallPhase;
 }
@@ -54,7 +63,16 @@ export function toAbs(side: Side, fx: number, fy: number): [number, number] {
 }
 
 /** Topun vuruş hızları (m/s; yalnızca görsel). */
-export const BALL_SPEED = { pass: 16, longBall: 22, cross: 20, shot: 28 } as const;
+export const BALL_SPEED = { pass: 16, longBall: 22, cross: 20, shot: 28, throwIn: 12 } as const;
+
+/**
+ * Taç noktası: takıma göreli boy `fx` (0–1), sol (koridor 0) ya da sağ (koridor 2) yan çizgide.
+ * `out` ise top çizginin üstünde (çıktığı an), değilse atan oyuncunun ayağının dibinde.
+ */
+export function touchlinePoint(side: Side, fx: number, lane: 0 | 2, out = false): [number, number] {
+  const fy = out ? 0 : 0.004;
+  return toAbs(side, fx, lane === 0 ? fy : 1 - fy);
+}
 
 /** Korner noktası: takımın hücum ettiği kalenin sol (koridor 0) ya da sağ köşesi. */
 export function cornerPoint(side: Side, lane: 0 | 2): [number, number] {

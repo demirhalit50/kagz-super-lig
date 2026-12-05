@@ -90,6 +90,9 @@ const POSSESSION_EVENTS = new Set([
   "freeKick",
   "interception",
   "tackle",
+  "throwIn",
+  "longThrow",
+  "goalKick",
 ]);
 /**
  * İlk `count` olaydaki oyuncu değişikliklerine göre sahadaki dizilim. Motor değişiklikte giren
@@ -115,7 +118,7 @@ export function lineupsAt(
 }
 
 /** Topu bir arkadaşına gönderen olaylar: top alıcıya gider. */
-const DELIVERY_EVENTS = new Set(["pass", "longBall", "cross"]);
+const DELIVERY_EVENTS = new Set(["pass", "longBall", "cross", "longThrow"]);
 
 /** İlk `count` olaya göre topun kimde olduğu (yan ve dizilim yuvası). Bilinmiyorsa null. */
 export function ballCarrier(
@@ -191,6 +194,7 @@ const PRESSURE_WEIGHTS: Partial<Record<MatchEvent["type"], number>> = {
   cross: 1,
   corner: 1,
   freeKick: 1,
+  longThrow: 1,
 };
 
 export interface PressureSlice {

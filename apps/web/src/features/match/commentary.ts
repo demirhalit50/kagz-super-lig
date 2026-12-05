@@ -58,6 +58,10 @@ export function describeEvent(
       return `${team(e.side)} serbest vuruş kullanacak.`;
     case "cross":
       return e.targetPlayerId ? `${p} ortaladı, ${target} topa yükseliyor!` : null;
+    case "longThrow":
+      return e.targetPlayerId
+        ? `Uzun taç! ${p} topu ceza sahasına fırlattı, ${target} yükseliyor!`
+        : `Uzun taç! ${p} topu ceza sahasına fırlattı, savunma uzaklaştırıyor.`;
     default:
       return null;
   }

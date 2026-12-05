@@ -8,7 +8,8 @@ import { MODEL } from "./model";
  */
 
 const DEFENDERS = new Set(["CB", "LB", "RB"]);
-const DELIVERIES = new Set(["pass", "longBall", "cross"]);
+/** Topu arkadaşına gönderen olaylar (taçtaki atış `pass` ya da `longThrow` olarak gelir). */
+const DELIVERIES = new Set(["pass", "longBall", "cross", "longThrow"]);
 /** Atak sırasında yazılan ama topa sahipliği değiştirmeyen olaylar. */
 const NEUTRAL = new Set(["substitution", "tacticChange", "injury", "yellowCard", "redCard"]);
 /** Atağı kesen olaylar: santra, devre arası, faul (duran top, penaltı). */
@@ -136,10 +137,15 @@ function ratingPoints(
   events.forEach((e, k) => {
     switch (e.type) {
       case "pass":
-      case "longBall":
+      case "longBall": {
+        // Taçtaki kısa atış puana yazılmaz (asist ve kilit pas yine sayılır).
+        const prev = events[k - 1];
+        if (prev?.type === "throwIn" && prev.playerId === e.playerId) break;
         add(e.playerId, e.targetPlayerId ? R.passCompleted : R.passFailed);
         break;
+      }
       case "cross":
+      case "longThrow":
         if (e.targetPlayerId) add(e.playerId, R.cross);
         break;
       case "dribble":

@@ -88,8 +88,10 @@ export const MATCH_EVENT_TYPES = [
   "brawl",
   // 3D tekrar için duran toplar (Halit isteği, 2026-12-05). Yalnızca eklendi: eski maçlarda yok.
   /**
-   * Taç atışı: top yan çizgiden çıktı. `side`/`playerId` atan oyuncu (topu çıkaranın rakibi);
-   * ardından atışın kendisi `pass` olarak gelir (aynı oyuncu). 3D'de atan oyuncu taç hareketini yapar.
+   * Taç atışı: top yan çizgiden çıktı (GAME_DESIGN › Taç). `side`/`playerId` atan oyuncu; olayın
+   * `t`'si top atanın eline geçtiği an. Ardından atışın kendisi aynı oyuncunun `pass` olayı olarak
+   * gelir (`t` topun elden çıktığı an; araya girilirse hedefsiz `pass` ve rakibin `interception`ı),
+   * uzun taçta `longThrow` olarak. 3D'de atan oyuncu taç hareketini yapar.
    */
   "throwIn",
   /**
@@ -98,6 +100,12 @@ export const MATCH_EVENT_TYPES = [
    * 3D'de kaleci topu yere koyar, sonra vurur.
    */
   "goalKick",
+  /**
+   * Uzun taç (GAME_DESIGN › Taç): `throwIn`'in ardından, `pass` yerine gelen atış; top ceza
+   * sahasına fırlatılır. `side`/`playerId` atan (`throwIn`'deki oyuncu), `targetPlayerId` topa
+   * yükselen arkadaş (ardından onun şutu gelir); savunma uzaklaştırırsa null. Yalnızca eklendi.
+   */
+  "longThrow",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;

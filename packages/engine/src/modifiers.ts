@@ -76,6 +76,10 @@ export const acrobaticSkill = (a: Attributes): number =>
 export const crossSkill = (a: Attributes): number =>
   (3 * a.technical.crossing + a.technical.passing) / 4;
 
+/** Uzun taç gücü (GAME_DESIGN › Taç): kuvvet ağırlıklı, biraz da orta. */
+export const longThrowSkill = (a: Attributes): number =>
+  (3 * a.physical.strength + a.technical.crossing) / 4;
+
 export const shotSkill = (a: Attributes, kind: ShotKind): number =>
   kind === "header" || kind === "cornerHeader"
     ? aerialSkill(a)

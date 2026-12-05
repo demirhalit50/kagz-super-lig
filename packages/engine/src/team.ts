@@ -24,7 +24,7 @@ import {
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
 import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
-import { aerialSkill, crossSkill, passSkill } from "./modifiers";
+import { aerialSkill, crossSkill, longThrowSkill, passSkill } from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
 import {
   coverage,
@@ -965,6 +965,9 @@ export function setPieceTaker(
     kind === "penalty" || kind === "freeKickShot" ? shooterSkill : crossSkill,
   );
 }
+
+/** Sahadaki en iyi uzun taç atan (GAME_DESIGN › Taç; motor seçer). */
+export const longThrower = (state: TeamState): number => bestOutfield(state, longThrowSkill);
 
 /** Penaltıyı kullanacak oyuncu (penaltı atışlarında ilk vurucu sırası için de). */
 export const penaltyTaker = (state: TeamState): number => setPieceTaker(state, "penalty");

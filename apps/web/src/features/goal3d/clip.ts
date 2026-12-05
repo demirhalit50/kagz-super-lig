@@ -163,6 +163,8 @@ export function ballHeight(events: MatchEvent[], t: number): number {
   if (e.type === "pass" && events[i - 1]?.type === "throwIn") {
     return THROW_IN_HEIGHT * (1 - s) + arc(1.2);
   }
+  // Uzun taç: top ceza sahasına orta gibi yüksek yay çizer.
+  if (e.type === "longThrow") return THROW_IN_HEIGHT * (1 - s) + arc(LONG_THROW_PEAK);
   if (e.type === "shot") {
     // Şutun kaleye vardığı yükseklik: golde zorluk yüksekse köşeye; kaçanda olay sırasından.
     const end =
@@ -191,6 +193,8 @@ const SET_PIECES = new Set<MatchEvent["type"]>(["corner", "freeKick"]);
 const WAITS = new Set<MatchEvent["type"]>([...SET_PIECES, "throwIn", "goalKick"]);
 /** Taçta topun atan oyuncunun başının üstündeki yüksekliği (m). */
 const THROW_IN_HEIGHT = 2.2;
+/** Uzun taçta yayın tepesi (m). */
+const LONG_THROW_PEAK = 4;
 /** Taçta atandan önce topun başın üstüne kalktığı süre (sn). */
 const THROW_IN_RAISE_SECONDS = 1;
 /** Duran topta topun havada kaldığı süre (sn). */
@@ -309,7 +313,13 @@ const SHOT_ACTION: Record<ShotKind, ActionKind> = {
   penalty: "penaltyKick",
 };
 const PASSES = new Set<MatchEvent["type"]>(["pass", "longBall", "cross"]);
-const AERIAL = new Set<MatchEvent["type"]>(["cross", "corner", "freeKick", "longBall"]);
+const AERIAL = new Set<MatchEvent["type"]>([
+  "cross",
+  "corner",
+  "freeKick",
+  "longBall",
+  "longThrow",
+]);
 
 /**
  * Tekrar penceresindeki olaylardan oyuncu hareketleri: pasta vuruş (kısa pas elle, uzun top ve
@@ -350,8 +360,12 @@ export function clipActions(
           ? "header"
           : "strike";
       add(e.t, e.side, me, kind);
-    } else if (e.type === "throwIn" && next?.type === "pass" && next.playerId === e.playerId) {
-      // Taç: atış sıradaki pas olayıyla gelir; hareket atış anına göre.
+    } else if (
+      e.type === "throwIn" &&
+      (next?.type === "pass" || next?.type === "longThrow") &&
+      next.playerId === e.playerId
+    ) {
+      // Taç: atış sıradaki pas (uzun taçta `longThrow`) olayıyla gelir; hareket atış anına göre.
       add(next.t, e.side, me, "throwIn");
     } else if (PASSES.has(e.type)) {
       // Taçtaki atış taç hareketiyle oynar.

@@ -36,6 +36,7 @@ import {
   foulChance,
   keeperClaim,
   keeperErrorChance,
+  longThrowSkill,
   ownGoalChance,
   longBallBehindChance,
   longBallSuccess,
@@ -91,6 +92,8 @@ import {
   freeKickPlan,
   groundCornerChance,
   leaveCounterChance,
+  longThrowChance,
+  longThrowOdds,
   takerOdds,
 } from "./set-pieces";
 import {
@@ -133,12 +136,21 @@ import {
   wasteShot,
   wasting,
 } from "./play-style";
-import { BALL_SPEED, cornerPoint, PITCH_L, PITCH_W, toAbs, type BallPhase } from "./positions";
+import {
+  BALL_SPEED,
+  cornerPoint,
+  PITCH_L,
+  PITCH_W,
+  toAbs,
+  touchlinePoint,
+  type BallPhase,
+} from "./positions";
 import { chooseAction } from "./selector";
 import {
   activeScenario,
   averageCondition,
   bestBenchFor,
+  longThrower,
   personalAt,
   pickAerialTarget,
   pickDefender,
@@ -173,7 +185,9 @@ import {
  *
  * Top el değiştirmesi ("kayıp") üç yoldan olur: pas/uzun top/ortanın araya girilmesi
  * (`interception`), çalımın kesilmesi ve pası alan oyuncunun baskı altında topu kaybetmesi
- * (`tackle`). Kaybedilen ikili mücadele faulle de bitebilir (ceza sahası içinde hariç).
+ * (`tackle`). Kaybedilen ikili mücadele faulle de bitebilir (ceza sahası içinde hariç). Kaçan pas
+ * ve uzun top yan çizgiden de çıkabilir (taç rakibin); top kapmada seken ya da savunmanın taca
+ * uzaklaştırdığı topta taç topa sahip takımda kalır (GAME_DESIGN › Taç).
  */
 
 const BOX: Zone = { band: 4, lane: 1 };
@@ -184,7 +198,16 @@ function turnover(
   c: MatchContext,
   newHolder: number,
   zone: Zone,
-  view: { phase?: BallPhase; place?: boolean; dead?: boolean; dribbleLoss?: boolean } = {},
+  view: {
+    phase?: BallPhase;
+    place?: boolean;
+    dead?: boolean;
+    dribbleLoss?: boolean;
+    /** Taç: oyun durdu, kontra ve "top kazanınca" talimatı yok. */
+    restart?: boolean;
+    /** Topun konacağı nokta (verilmezse bölgede görsel bir nokta). */
+    point?: [number, number];
+  } = {},
 ): void {
   c.pos = other(c.pos);
   c.holder = newHolder;
@@ -194,11 +217,11 @@ function turnover(
   c.counter = 0;
   c.possessionDribbles = 0;
   // "Top kazanınca" talimatı sonraki birkaç aksiyonda geçerlidir.
-  c.regainWindow = MODEL.options.transitionWindow;
+  c.regainWindow = view.restart ? 0 : MODEL.options.transitionWindow;
   // "Top kaybedince" talimatı yalnızca açık oyunda (duran top ve kaleci topu hariç) geçerlidir.
   c.lossWindow = view.dead ? 0 : MODEL.options.lossWindow;
   // Kendi yarısında top kazanan takım kontraya çıkabilir (taktiklerin birbirini kesmesi).
-  if (zone.band <= 2) {
+  if (zone.band <= 2 && !view.restart) {
     const A = attacking(c);
     const D = defending(c);
     let chance = counterChance(
@@ -225,7 +248,7 @@ function turnover(
     }
     if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
   }
-  keyframe(c, undefined, view);
+  keyframe(c, view.point, view);
 }
 
 /** Taktik gücü (EngineConfig.tacticStrength). */
@@ -383,6 +406,8 @@ function keeperBall(c: MatchContext, goalKick = false): void {
     OWN_BOX,
     goalKick ? { phase: "goalKick", place: true, dead: true } : { dead: true },
   );
+  // Aut (sözleşme › `goalKick`): ardından kalecinin `pass` / `longBall` olayı gelir.
+  if (goalKick) emit(c, "goalKick", c.pos, 0);
   const A = attacking(c);
   const D = defending(c);
   if (!goalKick) {
@@ -619,8 +644,12 @@ function pass(c: MatchContext): void {
     receiveUnderPressure(c);
     return;
   }
-  const interceptor = pickDefender(D, mirrorZone(to), c.rng);
   emit(c, "pass", c.pos, c.holder);
+  if (c.rng.chance(outChance(MODEL.throwIn.passOut, to))) {
+    advance(c, duration * 0.6);
+    return throwIn(c, mirrorZone(to), false);
+  }
+  const interceptor = pickDefender(D, mirrorZone(to), c.rng);
   advance(c, duration * 0.6);
   c.zone = to;
   emit(c, "interception", other(c.pos), interceptor);
@@ -706,8 +735,12 @@ function longBall(c: MatchContext): void {
     receiveUnderPressure(c, true);
     return;
   }
-  const winner = pickDefender(D, mirrorZone(to), c.rng);
   emit(c, "longBall", c.pos, c.holder);
+  if (c.rng.chance(outChance(MODEL.throwIn.longBallOut, to))) {
+    advance(c, duration);
+    return throwIn(c, mirrorZone(to), false);
+  }
+  const winner = pickDefender(D, mirrorZone(to), c.rng);
   advance(c, duration);
   c.zone = to;
   emit(c, "interception", other(c.pos), winner);
@@ -823,6 +856,8 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
   if (c.rng.chance(p)) return foul(c, defender);
   emit(c, "tackle", other(c.pos), defender, { target: c.holder, targetSide: c.pos });
   advance(c, actionDuration(c) * 0.5);
+  // Top kapmada top yan çizgiden dışarı seker: taç topu kaybeden takımın.
+  if (c.rng.chance(outChance(MODEL.throwIn.tackleOut, c.zone))) return throwIn(c, c.zone, true);
   turnover(c, defender, mirrorZone(c.zone), fromDribble ? { dribbleLoss: true } : {});
 }
 
@@ -953,8 +988,122 @@ function clearance(c: MatchContext): boolean {
     return false;
   }
   emit(c, "interception", other(c.pos), clearer);
+  // Savunma topu taca uzaklaştırır: taç hücum eden takımın, ceza sahasının çevresinde.
+  if (c.rng.chance(MODEL.throwIn.clearOut)) {
+    throwIn(c, { band: c.rng.chance(0.5) ? 4 : 3, lane: c.rng.chance(0.5) ? 0 : 2 }, true);
+    return false;
+  }
   turnover(c, clearer, OWN_BOX);
   return true;
+}
+
+// --- Taç ---
+
+/** Kaçan topun yan çizgiden çıkma olasılığı (kanat ya da orta koridor). */
+const outChance = (odds: readonly [number, number], to: Zone) => odds[isWide(to.lane) ? 0 : 1];
+
+/**
+ * Taç (GAME_DESIGN › Taç): top yan çizgiden çıktı. `keep`: tacı topa sahip takım atar (top kapmada
+ * seken top, savunmanın uzaklaştırması); değilse top rakibe geçer (kaçan pas, uzun top). `zone`
+ * tacı atacak takımın bakışından; orta koridordaysa top bir kenardan çıkar. Hücum bölgesinde
+ * takımın iyi bir uzun taç atanı varsa top ceza sahasına fırlatılabilir.
+ *
+ * Olaylar (sözleşme › `throwIn`): top atanın eline geçince `throwIn`, kısa bir bekleyişten sonra
+ * atışın kendisi aynı oyuncunun `pass` olayı (araya girilirse hedefsiz `pass` ve `interception`),
+ * uzun taçta `longThrow`.
+ */
+function throwIn(c: MatchContext, zone: Zone, keep: boolean): void {
+  const lane: 0 | 2 = zone.lane === 1 ? (c.rng.chance(0.5) ? 0 : 2) : zone.lane;
+  const at: Zone = { band: zone.band, lane };
+  const side = keep ? c.pos : other(c.pos);
+  const team = keep ? attacking(c) : defending(c);
+  // Top çizgiden çıkar (görsel; seken top da yuvarlanarak gider), atılana kadar oyun durur.
+  const fx = zonePoint(at, c.vis.next(), 0.5)[0];
+  if (!c.pendingKick) kickTo(c, BALL_SPEED.pass);
+  keyframe(c, touchlinePoint(side, fx, lane, true), { phase: "out", holder: -1 });
+  const hold = MODEL.duration.throwHold;
+  advance(c, c.rng.range(...MODEL.duration.throwIn) - hold);
+  const best = at.band >= 3 ? longThrower(team) : -1;
+  const longOdds = best >= 0 ? longThrowChance(longThrowSkill(team.attrs[best]!), at.band) : 0;
+  const long = longOdds > 0 && c.rng.chance(longOdds);
+  const thrower = long ? best : pickReceiver(team, at, c.rng);
+  const view = {
+    phase: long ? ("longThrow" as const) : ("throwIn" as const),
+    place: true,
+    dead: true,
+    restart: true,
+    point: touchlinePoint(side, fx, lane),
+  };
+  if (keep) {
+    c.holder = thrower;
+    c.zone = at;
+    c.quality = 0;
+    c.onCounter = false;
+    c.counter = 0;
+    c.regainWindow = 0;
+    c.lossWindow = 0;
+    c.possessionDribbles = 0;
+    keyframe(c, view.point, view);
+  } else {
+    turnover(c, thrower, at, view);
+  }
+  // Zaman geçirme (ve kartı) taçtan önce: `throwIn` ile atışı ardışık kalır (3D tekrar eşler).
+  wasteTime(c);
+  emit(c, "throwIn", c.pos, c.holder);
+  advance(c, hold);
+  if (long) return longThrow(c);
+  const A = attacking(c);
+  const receiver = pickReceiver(A, at, c.rng, c.holder);
+  kickTo(c, BALL_SPEED.throwIn, c.t);
+  if (c.rng.chance(applyOdds(MODEL.throwIn.success, successOdds(c)))) {
+    emit(c, "pass", c.pos, c.holder, { target: receiver });
+    advance(c, MODEL.duration.throwFlight);
+    c.holder = receiver;
+    keyframe(c);
+    return;
+  }
+  const interceptor = pickDefender(defending(c), mirrorZone(at), c.rng);
+  emit(c, "pass", c.pos, c.holder);
+  advance(c, MODEL.duration.throwFlight);
+  emit(c, "interception", other(c.pos), interceptor);
+  turnover(c, interceptor, mirrorZone(at));
+}
+
+/**
+ * Uzun taç: top ceza sahasına korner ortası gibi gider; kafaya ulaşma oranı atanın gücüne ve
+ * çizgiye uzaklığa bağlı. Ulaşırsa kafa (ya da vole) şutu, ulaşmazsa savunma uzaklaştırır.
+ */
+function longThrow(c: MatchContext): void {
+  const A = attacking(c);
+  const D = defending(c);
+  const attackAerial = A.attackAerial[zoneKey(BOX)]!;
+  const defenceAerial = D.defAerial[zoneKey(OWN_BOX)]!;
+  const p = cornerSuccess({
+    attackAerial,
+    defenceAerial,
+    keeper: D.attrs[0]!.goalkeeping,
+    homeOdds:
+      successOdds(c) *
+      aerialEffect(attackAerial, defenceAerial, strength(c)) *
+      longThrowOdds(longThrowSkill(A.attrs[c.holder]!), c.zone.band),
+  });
+  kickTo(c, BALL_SPEED.cross, c.t);
+  if (c.rng.chance(p)) {
+    const header = pickAerialTarget(A, c.rng, c.holder);
+    emit(c, "longThrow", c.pos, c.holder, { target: header });
+    advance(c, MODEL.duration.throwFlight);
+    c.holder = header;
+    c.zone = BOX;
+    c.quality = 0;
+    keyframe(c);
+    return shoot(
+      c,
+      aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader"),
+    );
+  }
+  emit(c, "longThrow", c.pos, c.holder);
+  advance(c, MODEL.duration.throwFlight);
+  clearance(c);
 }
 
 /** Savunmacı topu kendi kalesine sokar; gol hücum eden takıma yazılır. */

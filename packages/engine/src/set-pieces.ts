@@ -49,6 +49,23 @@ export function setPiecesOf(ins: Partial<TeamInstructions>): SetPieceOptions {
 export const takerOdds = (taker: Attributes): number =>
   scale(crossSkill(taker) - P.takerPivot, P.takerSkill);
 
+// --- Uzun taç (GAME_DESIGN › Taç) ---
+
+const T = MODEL.throwIn;
+
+/**
+ * Hücum bölgesinde kazanılan taçta uzun taç denenme olasılığı: takımın en iyi uzun taç atanının
+ * gücüne (`longThrowSkill`) ve çizgiye yakınlığa göre (son bant tam, hücum bandı daha az).
+ */
+export function longThrowChance(skill: number, band: number): number {
+  const base = Math.min(T.longMax, Math.max(0, (skill - T.longPivot) * T.longPerPoint));
+  return band >= 4 ? base : band === 3 ? base * T.longFarFactor : 0;
+}
+
+/** Uzun taçla gelen topun kafaya ulaşma oranı çarpanı (korner ortasının oranına göre). */
+export const longThrowOdds = (skill: number, band: number): number =>
+  T.longOdds * scale(skill - T.longSkillPivot, T.longSkill) * (band >= 4 ? 1 : T.longFarOdds);
+
 // --- Korner: havadan (karışık, yakın direk, uzak direk) ---
 
 export interface AerialCornerInput {

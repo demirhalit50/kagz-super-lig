@@ -28,7 +28,8 @@ import { zoneKey } from "./zones";
  * - topa en yakın savunmacı (yoğun preste iki kişi) baskıya çıkar, diğerleri takım şeklinde durur
  *   (`shape.ts`, motorun kullandığı formülün aynısı); hücumcular son savunmacının gerisinde kalır;
  * - ölü topta oyuncular sıradaki duran topa dizilir (santra, korner, penaltı, serbest vuruşta
- *   9,15 m, kale vuruşu) ve top yerine taşınır; kornerden orta havadayken diziliş korunur;
+ *   9,15 m, kale vuruşu, taç; uzun taçta ceza sahası korner gibi dolar) ve top yerine taşınır;
+ *   kornerden ve uzun taçtan top havadayken diziliş korunur;
  * - oyuna giren yedek kenar çizgisinden koşarak girer, kırmızı kart gören kenara yürür.
  * Top vuruşlarda belirtilen ortalama hızla uçar (geç kalırsa en fazla 1,5 katı) ve uçarken yavaşlar
  * (yerden pas en çok, şut en az); ayaktayken onunla gider. Alıcıya yetişemediği yere inmez: inişte
@@ -95,6 +96,11 @@ const KICK_WAIT = 2.5;
 const MAX_STRETCH = 1.5;
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
 const SET_LOOKAHEAD = 30;
+/**
+ * Golden sonra santraya dizilme daha geç başlar: gol sevinci 30–50 sn sürer, top en az ~10 sn
+ * ağlarda kalır (santra kaydı 30 sn sonraysa top hemen ağlardan çıkmasın).
+ */
+const KICKOFF_LOOKAHEAD = 20;
 /** Duran topta top yerine bu hızla taşınır (m/s). */
 const FETCH_SPEED = 8;
 /**
@@ -230,7 +236,9 @@ export function keeperSpot(
 ): [number, number] {
   const mid = W / 2;
   if (defending && phase === "penalty") return [0, mid];
-  if (defending && phase === "corner") return [1, mid + (by < mid ? 1 : -1)];
+  if (defending && (phase === "corner" || phase === "longThrow")) {
+    return [1, mid + (by < mid ? 1 : -1)];
+  }
   const x = Math.max(0, bx);
   // Açıortay teoremi: açıortay kale çizgisini, direklere uzaklıkların oranında böler.
   const d1 = len(x, by - (mid - POST_HALF));
@@ -498,8 +506,9 @@ export function simulateMovement(
         const avg = t1 > t0 ? d / (t1 - t0) : 0;
         const shot = kspeed >= BALL_SPEED.shot;
         const ease = cappedEase(easeFor(kspeed), avg, shot ? MAX_LAUNCH_SHOT : MAX_LAUNCH);
-        // Duran toptan yapılan ortada top havadayken diziliş korunur (ceza sahası dolu kalır).
-        if (phase === "corner" || phase === "freeKick") {
+        // Duran toptan yapılan ortada (uzun taç dahil) top havadayken diziliş korunur (ceza sahası
+        // dolu kalır).
+        if (phase === "corner" || phase === "freeKick" || phase === "longThrow") {
           holdPhase = phase;
           holdUntil = t1;
         }
@@ -741,7 +750,7 @@ export function simulateMovement(
       !flight &&
       next?.place &&
       now >= prevKeyT - 1e-9 &&
-      next.t - now <= SET_LOOKAHEAD &&
+      next.t - now <= (next.phase === "kickoff" ? KICKOFF_LOOKAHEAD : SET_LOOKAHEAD) &&
       (next.phase === "kickoff") === (phase === "goal")
     ) {
       // Aynı anda art arda konan toplarda (serbest vuruştan şut) asıl yer sonuncusu.
@@ -881,7 +890,7 @@ export function simulateMovement(
         }
         rx += 0.012 * noiseX[idx]!;
         ry += 0.02 * noiseY[idx]!;
-        if (ph === "corner") {
+        if (ph === "corner" || ph === "longThrow") {
           const known = box[side];
           const weights = known
             ? inPos
