@@ -31,8 +31,8 @@ import { PlayerPublicSchema } from "./player";
  * - **Görünürlük:** Teklifi yalnızca iki kulübün menajeri görür. Teklifteki oyuncuların maaşı ve
  *   kalan sözleşmesi iki tarafa da görünür (oyuncu sözleşmesiyle geçer); takas tahtasında karşı
  *   kulübün maaşları görünmez (`salary: null`).
- * - TODO(design): geçerlilik süresi (`trade.ttlHours`, 24 saat) ve açık giden teklif sınırı
- *   (`trade.maxOpen`, 5) öneridir.
+ * - **Süre ve sınır (Hamıbıra kararı, 2026-12-05):** teklif 24 saat geçerli (`trade.ttlHours`),
+ *   en çok 5 açık giden teklif (`trade.maxOpen`), taraf başına en çok 7 oyuncu.
  */
 
 /** Taraf başına en çok oyuncu: girdi sınırı (kadro 25 − 18 = 7 kişiden fazlası zaten geçemez). */

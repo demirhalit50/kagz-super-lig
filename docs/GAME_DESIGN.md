@@ -247,7 +247,15 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 - **Para:** Kesinti yoktur, tutar olduğu gibi karşı tarafa geçer. Gönderenin kullanılabilir bütçesi kabul anında yetmelidir.
 - **Kadro ve maaş:** Takastan sonra iki kulübün A takımı da 18–25 kişi arasında kalmalı, maaş toplamı tavanı geçmemelidir. Oyuncu sözleşmesiyle (maaşı ve kalan süresiyle) geçer. Havuza konmuş oyuncu takasa konamaz. Bir oyuncu birden çok açık teklifte olabilir; biri kabul edilince oyuncunun diğer teklifleri düşer.
 - **Görünürlük:** Teklifi yalnızca iki kulübün menajeri görür. Gerçekleşen takas haber akışına düşer.
-- TODO(design): teklifin geçerlilik süresi (öneri 24 saat) ve bir kulübün aynı anda açık tutabileceği teklif sayısı (öneri 5) önerilerdir; sayılar `settings` › `trade.*` içindedir (`trade.maxValueGap` = 0,3).
+- **Süre ve sınırlar (Hamıbıra kararı, 2026-12-05):** Teklif 24 saat geçerlidir (dönem daha önce kapanırsa o an düşer). Bir kulüp aynı anda en çok 5 açık giden teklif tutabilir. Bir tarafta en çok 7 oyuncu olabilir. Sayılar `settings` › `trade.*` içindedir (`trade.ttlHours` = 24, `trade.maxOpen` = 5, `trade.maxValueGap` = 0,3).
+- **Ayrıntılar (Hamıbıra kararı, 2026-12-05):**
+  - Yalnızca A takım oyuncuları takasa konur ve karşı kulübün A takımına geçer; PAF oyuncusu takasa konmaz.
+  - Gönderen, kendi tarafı için kadro, maaş tavanı ve bütçe denetiminden teklifi gönderirken de geçer; karşı taraf kabul anında denetlenir.
+  - Kadro sayılırken havuza konmuş oyuncular gitmiş, açık artırmada önde olunan oyuncular gelmiş sayılır; maaş toplamına önde olunan tekliflerin maaşları da eklenir. Zaten sınırın dışındaki kulüp durumunu kötüleştirmeyen takası yapabilir.
+  - Teklifteki oyuncuların maaşı ve kalan sözleşmesi iki tarafa da görünür. Teklif hazırlarken karşı kulübün oyuncularının maaşları görünmez.
+  - Para finansta transfer alımı / satışı olarak yazılır.
+  - Gerçekleşen takas haber akışına manşet olarak düşer (kulüpler, oyuncular ve para).
+  - Oyuncularından biri başka yolla kulübünden ayrılan teklif düşer. Admin transfer dönemini erken kapatırsa dönem kapanmış sayılır ve açık teklifler düşer.
 
 **Satış, serbest bırakma ve sözleşme ayrıntıları (Hamıbıra kararı, 2026-12-02):**
 
