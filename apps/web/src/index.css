@@ -81,6 +81,15 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/*
+ * iOS 26 Safari'de alt çubukların ortada takılması (lib/ios-viewport.ts): kayma sürerken
+ * `--vv-shift` kadar aşağı itilir. Değişken yokken (iOS dışı, kayma yok) `translate` geçersiz
+ * sayılıp `none` olur; bu yüzden yedek değer verilmez.
+ */
+.vv-pin {
+  translate: 0 var(--vv-shift);
+}
+
 /* Açılış ekranı (IntroSplash): amblem ve yazı aşağıdan yukarı kayarak belirir. */
 @keyframes intro-rise {
   from {

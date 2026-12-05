@@ -68,7 +68,7 @@ export function BidBar({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(3.5rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-[var(--voice-bar-md,0px)] md:left-[220px]">
+    <div className="vv-pin fixed inset-x-0 bottom-[calc(3.5rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-[var(--voice-bar-md,0px)] md:left-[220px]">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
         {!lot ? (
           <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir {noun} seç.</p>

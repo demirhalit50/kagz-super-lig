@@ -40,7 +40,7 @@ export function VoiceBar() {
     <div
       role="region"
       aria-label="Ses odası"
-      className="fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-1 rounded-xl border border-border bg-surface p-1 pl-3 shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:w-96"
+      className="vv-pin fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-1 rounded-xl border border-border bg-surface p-1 pl-3 shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:w-96"
     >
       <Link to="/voice" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
         <span className="truncate text-sm font-semibold">{voiceRoomTitle(v.room, clubs)}</span>
