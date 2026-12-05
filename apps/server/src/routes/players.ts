@@ -58,6 +58,26 @@ export function attributeChanges(
   return { weeks: span, changes: attributeDiff(current, recent[span]!.attributes) };
 }
 
+/** Gelişim okları için okunan son kayıt sayısı (günlük gelişimde haftada 2–3 kayıt). */
+const RECENT_HISTORY_ROWS = 60;
+
+/**
+ * Yeniden eskiye sıralı kayıtlardan her lig haftasının son kaydı (en çok `ATTRIBUTE_CHANGE_WEEKS`
+ * + 1): günlük gelişimde de oklar "son 4 haftanın" değişimini gösterir.
+ */
+export function lastPerWeek<T extends { season: number; week: number }>(rows: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const key = `${r.season}:${r.week}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+    if (out.length > ATTRIBUTE_CHANGE_WEEKS) break;
+  }
+  return out;
+}
+
 export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
   /** Oyuncu profili: lig üyelerine açık; gizli değerler yanıta girmez (PlayerPublic). */
   registerRoute(app, contract.getPlayer, async ({ params, user }) => {
@@ -73,15 +93,20 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       })
       .from(playerHistory)
       .where(eq(playerHistory.playerId, row.id))
-      .orderBy(desc(playerHistory.season), desc(playerHistory.week));
-    const recent = await db
-      .select({ attributes: playerHistory.attributes })
+      // Günlük gelişimde bir haftada birden çok kayıt var: haftanın son kaydı (en büyük id) önde.
+      .orderBy(desc(playerHistory.season), desc(playerHistory.week), desc(playerHistory.id));
+    const recentRows = await db
+      .select({
+        season: playerHistory.season,
+        week: playerHistory.week,
+        attributes: playerHistory.attributes,
+      })
       .from(playerHistory)
       .where(eq(playerHistory.playerId, row.id))
       // Kayıt sırası: ertelenen hafta sonradan işlenince de gerçek sıra korunur.
       .orderBy(desc(playerHistory.id))
-      .limit(ATTRIBUTE_CHANGE_WEEKS + 1);
-    const changes = attributeChanges(row.attributes, recent);
+      .limit(RECENT_HISTORY_ROWS);
+    const changes = attributeChanges(row.attributes, lastPerWeek(recentRows));
     const ratings = await seasonRatings(db, season, [row.id]);
     return {
       player: withSeasonRating(rowToPublic(row, view), ratings),

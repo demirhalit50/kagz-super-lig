@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ATTRIBUTE_LABELS, type AttributeKey } from "@kagz/shared";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
+import { mockTrainingReport } from "@/mocks/training-report";
 import { focusDescription, TrainingPage } from "@/pages/TrainingPage";
+import { formatReportDay, TrainingReportCard } from "./TrainingReport";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -29,13 +32,11 @@ beforeEach(async () => {
   await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
 });
 
-function renderPage() {
+function renderPage(ui = <TrainingPage />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <TrainingPage />
-      </MemoryRouter>
+      <MemoryRouter>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -74,5 +75,53 @@ describe("antrenman odağı", () => {
     await expect(
       api.saveTraining({ params: { clubId: "club-2" }, body: { focus: "mental" } }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("günlük antrenman raporu", () => {
+  const clubId = mockUser.clubId!;
+
+  it("gün adıyla yazılır", () => {
+    expect(formatReportDay("2026-12-05")).toBe("5 Aralık Cumartesi");
+  });
+
+  it("A takım sekmesinde A takımda, PAF sekmesinde PAF'ta gelişenler listelenir", async () => {
+    const report = mockTrainingReport(clubId);
+    const first = report.players.filter((p) => p.squad === "first");
+    const paf = report.players.filter((p) => p.squad === "paf");
+    expect(first.length).toBeGreaterThan(0);
+    renderPage();
+    const section = (await screen.findByRole("heading", { name: "Günlük antrenman raporu" }))
+      .parentElement!;
+    await within(section).findByText(new RegExp(`${report.trained} oyuncu çalıştı`));
+    const links = within(section).getAllByRole("link");
+    expect(links).toHaveLength(first.length);
+    const top = first[0]!;
+    expect(links[0]).toHaveAttribute("href", `/players/${top.playerId}`);
+    expect(links[0]).toHaveTextContent(`${top.firstName} ${top.lastName}`);
+    const [key, delta] = Object.entries(top.changes)[0]!;
+    // Özellik değişimi 100 üzerinden (×5).
+    expect(links[0]).toHaveTextContent(`+${delta * 5} ${ATTRIBUTE_LABELS[key as AttributeKey]}`);
+
+    fireEvent.click(screen.getByRole("button", { name: "PAF" }));
+    if (paf.length > 0) {
+      await waitFor(() => expect(within(section).getAllByRole("link")).toHaveLength(paf.length));
+    } else {
+      await within(section).findByText(/PAF'ta bugün görünen bir değişim yok/);
+    }
+  });
+
+  it("ana sayfa kartı gelişen sayısını gösterir ve antrenmana götürür", async () => {
+    const report = mockTrainingReport(clubId);
+    renderPage(<TrainingReportCard clubId={clubId} />);
+    const card = await screen.findByRole("link", { name: "Günlük antrenman raporu" });
+    expect(card).toHaveAttribute("href", "/training");
+    expect(card).toHaveTextContent(`Bugünkü antrenman: ${report.players.length} oyuncu gelişti`);
+  });
+
+  it("başka kulübün raporu görülemez", async () => {
+    await expect(api.getTrainingReport({ params: { clubId: "club-2" } })).rejects.toMatchObject({
+      status: 403,
+    });
   });
 });

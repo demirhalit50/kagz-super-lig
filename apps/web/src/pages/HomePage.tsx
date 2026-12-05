@@ -19,6 +19,7 @@ import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
 import { NewsCard } from "@/features/news/NewsCard";
 import { PressConferenceCard } from "@/features/press/PressConferenceCard";
+import { TrainingReportCard } from "@/features/training/TrainingReport";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
@@ -83,6 +84,8 @@ export function HomePage() {
       {myClub && press.data && (
         <PressConferenceCard clubId={myClub.id} pc={press.data} clubs={clubs.data} />
       )}
+
+      {myClub && <TrainingReportCard clubId={myClub.id} />}
 
       {me.data?.user && <QuickLinks hasClub={!!myClub} />}
 

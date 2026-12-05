@@ -9,6 +9,7 @@ import { Check, Save } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { TrainingReportSection } from "@/features/training/TrainingReport";
 import { useMe, useSaveTraining, useTraining, type TrainingSquad } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,9 +28,9 @@ const SQUADS: { key: TrainingSquad; label: string }[] = [
 ];
 
 /**
- * Antrenman odağı (GAME_DESIGN > Gelişim, "A"): kulüp A takım için haftalık tek odak seçer; PAF'ın
- * ayrı bir odağı vardır (Halit kararı, `?squad=youth`). Seçilen grup daha hızlı, diğerleri biraz
- * daha yavaş gelişir.
+ * Antrenman odağı (GAME_DESIGN > Gelişim, "A"): kulüp A takım için tek odak seçer; PAF'ın ayrı bir
+ * odağı vardır (Halit kararı, `?squad=youth`). Seçilen grup daha hızlı, diğerleri biraz daha yavaş
+ * gelişir. Altında günlük antrenman raporu (GAME_DESIGN › Günlük gelişim).
  */
 export function TrainingPage() {
   const me = useMe();
@@ -81,10 +82,10 @@ export function TrainingPage() {
       </div>
       <p className="text-sm text-muted">
         {squad === "youth"
-          ? "PAF oyuncuları için haftalık odağı seç (A takımdan ayrı)."
-          : "A takım için haftalık odağı seç."}{" "}
-        Seçtiğin özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir. Değişiklik bir
-        sonraki haftalık gelişimde geçerli olur.
+          ? "PAF oyuncuları için antrenman odağını seç (A takımdan ayrı)."
+          : "A takım için antrenman odağını seç."}{" "}
+        Oyuncular her sabah antrenman yapıp biraz gelişir: seçtiğin özellik grubu daha hızlı,
+        diğerleri biraz daha yavaş. Değişiklik ertesi sabahki antrenmanda geçerli olur.
       </p>
 
       {training.isLoading ? (
@@ -155,6 +156,8 @@ export function TrainingPage() {
           </div>
         </>
       )}
+
+      <TrainingReportSection clubId={clubId} squad={squad} />
     </div>
   );
 }

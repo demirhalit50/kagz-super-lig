@@ -226,7 +226,7 @@ export async function cancelSeason(
  * Ligi aynı sezon numarasıyla baştan başlatır: sezonun bütün maçları (lig, kupa, play-off) ve
  * sonuçları silinir, sırada bekleyenler dahil bütün kulüplerle `startsOn`dan doğrulanabilir yeni
  * kura çekilir (yeni maç tohumları, özetleri hemen yayımlanır). Kadro, bütçe, transfer ve gelişim
- * olduğu gibi kalır: yapılmış haftalık gelişim yeni maçlarla tekrarlanmaz, kesilen maaşlar ve
+ * olduğu gibi kalır: yapılmış gelişim yeni maçlarla tekrarlanmaz (kalan günlere bölünmeye devam eder), kesilen maaşlar ve
  * kazanılan gelir geri alınmaz. Sonuçlanmış iddialar kalır, açık iddialar iade edilir.
  *
  * Lig dağılımı: `divisions` verilirse o; verilmezse sezonun dağılımı korunur ve sırada bekleyen

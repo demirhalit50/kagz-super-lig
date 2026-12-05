@@ -8,6 +8,7 @@ import type { Db } from "../db/client";
 import {
   auditLog,
   clubs,
+  developmentDays,
   fixtures,
   playerHistory,
   players,
@@ -146,8 +147,13 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     await finishSeason(1);
     const summary = await runMatchday(db);
     expect(summary.failed).toEqual([]);
-    expect(summary.developed).toEqual([1, 2, 3, 4, 5, 6]);
     expect(summary.seasonEnded).toBe(1);
+    // Günlük gelişimin kalanı sezon kapanırken işlenir: sezonun toplamı 6 haftalık gelişim.
+    const [credit] = await db
+      .select({ sum: sql<number>`coalesce(sum(${developmentDays.scale}), 0)::float8` })
+      .from(developmentDays)
+      .where(eq(developmentDays.season, 1));
+    expect(credit!.sum).toBeCloseTo(6, 6);
     const [season] = await db.select().from(seasons).where(eq(seasons.season, 1));
     expect(season!.endedAt).not.toBeNull();
 

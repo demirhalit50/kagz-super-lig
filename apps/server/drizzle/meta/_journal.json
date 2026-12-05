@@ -421,6 +421,13 @@
       "when": 1796460943517,
       "tag": "0059_derby_rarer",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796463188455,
+      "tag": "0060_daily_development",
+      "breakpoints": true
     }
   ]
 }

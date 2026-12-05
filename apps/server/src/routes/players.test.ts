@@ -1,6 +1,6 @@
 import type { Attributes } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { attributeChanges } from "./players";
+import { attributeChanges, lastPerWeek } from "./players";
 
 const attrs = (over: Partial<Record<string, number>> = {}): Attributes => {
   const g = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, over[k] ?? 10]));
@@ -43,5 +43,19 @@ describe("gelişim okları", () => {
     });
     expect(attributeChanges(now, [{ attributes: now }])).toBeNull();
     expect(attributeChanges(now, [])).toBeNull();
+  });
+
+  it("günlük kayıtlarda her haftanın son kaydı alınır (en çok 5)", () => {
+    const rows = [
+      { season: 2, week: 3, id: 9 },
+      { season: 2, week: 3, id: 8 },
+      { season: 2, week: 2, id: 7 },
+      { season: 2, week: 1, id: 6 },
+      { season: 2, week: 1, id: 5 },
+      { season: 2, week: 0, id: 4 },
+      { season: 1, week: 22, id: 3 },
+      { season: 1, week: 21, id: 2 },
+    ];
+    expect(lastPerWeek(rows).map((r) => r.id)).toEqual([9, 7, 6, 4, 3]);
   });
 });

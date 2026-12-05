@@ -85,6 +85,43 @@ describe("haftalık gelişim formülü", () => {
     expect(gain({ age: 29 }, {}, 1)).toBe(0);
   });
 
+  it("maç puanı çarpanı ve günlük pay: kazanım ve sapma birlikte ölçeklenir", () => {
+    const gain = (ctx: object = {}, noise = 0) =>
+      weeklyGain(
+        { age: 18, potential: 80, currentAbility: 60, growthRate: 1, personality: "professional" },
+        { playingTime: "regular", ...ctx },
+        { ...RULES, personality: { ...RULES.personality, professional: 1 } },
+        noise,
+      );
+    expect(gain({ form: 1.15 })).toBeCloseTo(0.85 * 1.15 * 0.25, 10);
+    expect(gain({ form: 0.85 })).toBeCloseTo(0.85 * 0.85 * 0.25, 10);
+    // Günlük: haftanın 0,35'i; sapma da aynı payla.
+    expect(gain({ scale: 0.35 }, 1)).toBeCloseTo((0.85 * 0.25 + RULES.noise) * 0.35, 10);
+    expect(gain({ scale: 0 }, 1)).toBe(0);
+    expect(gain({ scale: -1 })).toBe(0);
+  });
+
+  it("günlük adımlarla toplam gelişim haftalıkla aynı yerde biter", () => {
+    const p = youngster("daily", { potential: 85 });
+    const weekly = grow(p, 2, REGULAR, "daily").player;
+    // Bir sezonda 22 hafta yerine ~62 gün: her gün haftanın 22/62'si.
+    let daily = p;
+    for (let season = 0; season < 2; season++) {
+      for (let d = 0; d < 62; d++) {
+        const r = developPlayer(
+          daily,
+          { ...REGULAR, scale: 22 / 62 },
+          RULES,
+          new Rng(`daily:${season}:${d}`),
+        );
+        daily = { ...daily, attributes: r.attributes, progress: r.progress };
+      }
+      daily = { ...daily, age: daily.age + 1 };
+    }
+    const my = (x: typeof p) => computeCurrentAbility(x.attributes, x.position);
+    expect(Math.abs(my(daily) - my(weekly))).toBeLessThanOrEqual(1);
+  });
+
   it("kişilik hızı biraz etkiler: hırslı > profesyonel > medya düşkünü > tembel", () => {
     const of = (personality: DevelopmentPlayer["personality"]) =>
       weeklyGain(

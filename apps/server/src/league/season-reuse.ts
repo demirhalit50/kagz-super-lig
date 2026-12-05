@@ -15,6 +15,7 @@ import {
   coaches,
   cupRounds,
   cupTies,
+  developmentDays,
   developmentRuns,
   fixtures,
   news,
@@ -136,6 +137,11 @@ export async function reuseSeasonNumber(
       .update(developmentRuns)
       .set({ season: target })
       .where(eq(developmentRuns.season, latest));
+    await tx.delete(developmentDays).where(between(developmentDays.season));
+    await tx
+      .update(developmentDays)
+      .set({ season: target })
+      .where(eq(developmentDays.season, latest));
     await tx.delete(playerHistory).where(between(playerHistory.season));
     await tx.update(playerHistory).set({ season: target }).where(eq(playerHistory.season, latest));
     await tx.delete(bigMoments).where(between(bigMoments.season));

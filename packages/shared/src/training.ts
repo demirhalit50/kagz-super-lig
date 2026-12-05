@@ -6,7 +6,9 @@ import {
   TECHNICAL_ATTRIBUTES,
   type AttributeKey,
 } from "./attributes";
+import { AttributeKeySchema } from "./attributes";
 import { IdSchema, IsoDateTimeSchema } from "./common";
+import { PositionSchema } from "./player";
 
 /**
  * Haftalık antrenman odağı (GAME_DESIGN > Gelişim, "A" çarpanı). Halit kararı: kulüp tüm kadro
@@ -55,3 +57,43 @@ export const ClubTrainingSchema = z
 export type ClubTraining = z.infer<typeof ClubTrainingSchema>;
 
 export const SaveTrainingBodySchema = z.object({ focus: TrainingFocusSchema }).strict();
+
+/**
+ * Günlük antrenman raporunda bir oyuncu (GAME_DESIGN › Günlük gelişim): o günün gelişiminde
+ * görünen değişim. `changes` yalnızca değişen özellikler (artı gelişme). Gizli değer (PO, GK,
+ * kesirli ilerleme) yoktur.
+ */
+export const TrainingReportEntrySchema = z
+  .object({
+    playerId: IdSchema,
+    firstName: z.string().min(1),
+    lastName: z.string().min(1),
+    position: PositionSchema,
+    /** A takım ya da PAF. */
+    squad: z.enum(["first", "paf"]),
+    currentAbility: z.number().int().min(1).max(100),
+    /** O günkü MY değişimi. */
+    abilityChange: z.number().int(),
+    changes: z.record(AttributeKeySchema, z.number().int()),
+  })
+  .strict();
+export type TrainingReportEntry = z.infer<typeof TrainingReportEntrySchema>;
+
+/**
+ * Günlük antrenman raporu: kulübün son günlük gelişimi (her gün lig saatiyle sabah). Yalnızca
+ * kulübün sahibine. `day`: raporun günü (lig saat diliminde, YYYY-MM-DD); henüz günlük gelişim
+ * yoksa null ve liste boş. `players` yalnızca özelliği ya da MY'si değişen oyunculardır, MY artışı
+ * çok olandan aza. `trained`: o gün antrenman yapan (gelişimi hesaplanan) oyuncu sayısı.
+ */
+export const TrainingReportSchema = z
+  .object({
+    clubId: IdSchema,
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    trained: z.number().int().min(0),
+    players: z.array(TrainingReportEntrySchema),
+  })
+  .strict();
+export type TrainingReport = z.infer<typeof TrainingReportSchema>;

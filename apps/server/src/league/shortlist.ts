@@ -24,7 +24,7 @@ export const SHORTLIST_LOCK = 7_210_007;
 const OFF_SEASON_MS = 7 * 86_400_000;
 
 export interface ShortlistWeek {
-  /** Listenin ait olduğu hafta: sezon ve gelişimi hesaplanan son lig haftası. */
+  /** Listenin ait olduğu hafta: sezon ve bütün maçları biten (gelişimi hesaplanan) son lig haftası. */
   generation: string;
   /** Sıradaki lig haftasının son maçının başlama saati; sezon dışında null. */
   weekEndsAt: Date | null;
@@ -37,6 +37,16 @@ export async function shortlistWeek(db: Db): Promise<ShortlistWeek> {
     .select({ week: max(developmentRuns.week) })
     .from(developmentRuns)
     .where(eq(developmentRuns.season, season));
+  // Günlük gelişimde hafta, bütün maçları biten son lig haftasıdır (haftalık gelişimde ikisi aynı).
+  const rounds = await db
+    .select({
+      round: fixtures.round,
+      open: sql<number>`count(*) filter (where ${unfinished()})::int`,
+    })
+    .from(fixtures)
+    .where(and(eq(fixtures.season, season), leagueOnly()))
+    .groupBy(fixtures.round);
+  const complete = rounds.filter((r) => r.open === 0).reduce((m, r) => Math.max(m, r.round), 0);
   const [next] = await db
     .select({ round: fixtures.round })
     .from(fixtures)
@@ -51,7 +61,7 @@ export async function shortlistWeek(db: Db): Promise<ShortlistWeek> {
       .where(and(eq(fixtures.season, season), leagueOnly(), eq(fixtures.round, next.round)));
     weekEndsAt = last?.at ? new Date(last.at) : null;
   }
-  return { generation: `${season}:${ran?.week ?? 0}`, weekEndsAt };
+  return { generation: `${season}:${Math.max(ran?.week ?? 0, complete)}`, weekEndsAt };
 }
 
 type ShortlistRow = typeof staffShortlists.$inferSelect;

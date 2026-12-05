@@ -25,6 +25,7 @@ import { repairTactic } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
+import { trainingReport } from "../league/development";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { viewerPotentialView } from "../league/scouting";
 import { divisionMapOf } from "../league/divisions";
@@ -323,9 +324,9 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
   });
 
   /**
-   * Haftalık antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı): kulüp bütün A takım için tek odak
-   * seçer. Taktik gibi yalnızca sahibine açıktır; kilit yoktur, bir sonraki haftalık gelişim
-   * hesabında geçerli olur.
+   * Antrenman odağı (GAME_DESIGN › Gelişim, A çarpanı): kulüp bütün A takım için tek odak seçer.
+   * Taktik gibi yalnızca sahibine açıktır; kilit yoktur, ertesi sabahki günlük gelişimde geçerli
+   * olur.
    */
   const training = async (clubId: string) => {
     const [row] = await db
@@ -341,6 +342,14 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       "Yalnızca kendi kulübünün antrenmanını görebilirsin",
     );
     return training(params.clubId);
+  });
+  registerRoute(app, contract.getTrainingReport, async ({ params, user }) => {
+    await assertOwner(
+      params.clubId,
+      user?.clubId,
+      "Yalnızca kendi kulübünün antrenman raporunu görebilirsin",
+    );
+    return trainingReport(db, params.clubId);
   });
   registerRoute(app, contract.saveTraining, async ({ params, body, user }) => {
     await assertOwner(

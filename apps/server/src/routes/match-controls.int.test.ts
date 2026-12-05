@@ -29,6 +29,7 @@ import {
 } from "../db/schema";
 import { coupons } from "../db/schema-social";
 import { runMatchday } from "../jobs/matchday";
+import { isFinished } from "../league/fixture-status";
 import { seasonClubIds, startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -186,11 +187,12 @@ describe.runIf(HAS_TEST_DB)("admin maç ve lig kontrolleri (gerçek veritabanı)
     });
   });
 
-  it("haftanın bütün maçları iptal ya da hükmense hafta biter (gelişim çalışır)", async () => {
+  it("haftanın bütün maçları iptal ya da hükmense hafta biter (oynanacak maç kalmaz)", async () => {
     const week1 = (await seasonFixtures("league")).filter((f) => f.round === 1);
     expect(week1).toHaveLength(2);
+    expect(week1.every((f) => isFinished(f.status))).toBe(true);
     const summary = await runMatchday(db, { now: new Date() });
-    expect(summary.developed).toContain(1);
+    expect(summary.failed).toEqual([]);
     expect(summary.played).toEqual([]);
   });
 

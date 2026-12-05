@@ -76,8 +76,8 @@ const DEVELOPMENT: TourStep = {
   title: "Gelişim",
   icon: <Sprout />,
   points: [
-    "Oyuncular her hafta gelişir; gençler daha hızlı gelişir.",
-    "Düzenli oynayan oyuncu daha hızlı gelişir; antrenman odağı ve antrenör de etkiler.",
+    "Oyuncular her sabah antrenman yapıp biraz gelişir; gençler daha hızlı gelişir. Antrenman raporu antrenman sayfasında.",
+    "Düzenli oynayan ve iyi maç puanı alan oyuncu daha hızlı gelişir; antrenman odağı ve antrenör de etkiler.",
     "Oyuncu potansiyelini hiçbir zaman geçemez. Potansiyel sana bir aralık olarak görünür.",
   ],
 };

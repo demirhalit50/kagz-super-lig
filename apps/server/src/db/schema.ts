@@ -455,7 +455,13 @@ export const playerHistory = pgTable(
       .notNull()
       .references(() => players.id, { onDelete: "cascade" }),
     season: integer("season").notNull(),
+    /**
+     * Haftalık gelişimde işlenen lig haftası. Günlük gelişimde o gün tamamlanmış son lig haftası
+     * (`day` doludur); aynı haftada birden çok kayıt olabilir, sıra `id`'dedir.
+     */
     week: integer("week").notNull(),
+    /** Günlük gelişimin günü (lig saat diliminde); haftalık kayıtta null. */
+    day: date("day", { mode: "string" }),
     currentAbility: integer("current_ability").notNull(),
     attributes: jsonb("attributes").$type<Attributes>().notNull(),
     createdAt: createdAt(),
@@ -463,7 +469,28 @@ export const playerHistory = pgTable(
   (t) => [index("player_history_player_idx").on(t.playerId, t.season, t.week)],
 );
 
-/** Haftalık gelişimin hangi hafta için çalıştığı (aynı hafta iki kez işlenmesin). */
+/**
+ * Günlük gelişimin hangi gün çalıştığı (GAME_DESIGN › Günlük gelişim; aynı gün iki kez
+ * işlenmesin). `scale`: o günün kaç haftalık gelişim olarak sayıldığı; sezonun kalan haftaları
+ * kalan günlere bölünür.
+ */
+export const developmentDays = pgTable(
+  "development_days",
+  {
+    season: integer("season").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    scale: doublePrecision("scale").notNull(),
+    players: integer("players").notNull(),
+    ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.season, t.day] })],
+);
+
+/**
+ * Haftalık gelişimin hangi hafta için çalıştığı (aynı hafta iki kez işlenmesin). Günlük gelişime
+ * geçmeden önceki sezonlarda ve geçiş sezonunun ilk haftalarında yazıldı; her satır bir haftalık
+ * gelişim sayılır.
+ */
 export const developmentRuns = pgTable(
   "development_runs",
   {

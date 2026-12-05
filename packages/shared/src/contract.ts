@@ -150,7 +150,7 @@ import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
 import { OpponentAnalysisSchema, SavedTacticSchema, TacticSchema } from "./tactic";
-import { ClubTrainingSchema, SaveTrainingBodySchema } from "./training";
+import { ClubTrainingSchema, SaveTrainingBodySchema, TrainingReportSchema } from "./training";
 import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
 import { MatchVerificationSchema } from "./verification";
 import {
@@ -516,6 +516,14 @@ export const contractPart1 = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: SaveTrainingBodySchema,
     response: ClubTrainingSchema,
+    access: "user",
+  }),
+  /** Günlük antrenman raporu (son günlük gelişim). Yalnızca kulübün sahibi; aksi 403. */
+  getTrainingReport: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/training/report",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: TrainingReportSchema,
     access: "user",
   }),
   /** Günün formu ve maça giriş kondisyonu (A takım). Yalnızca kulübün sahibi; aksi 403. */
