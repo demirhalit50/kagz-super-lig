@@ -9,7 +9,7 @@ export type TitleFixture = Pick<
  * Şampiyonluğu kesinleşen kulüp; henüz kesin değilse null.
  *
  * Kesinlik: lider, kalan bütün maçlarını kazansa bile hiçbir rakibin **puanca** yetişememesi
- * (puan eşitliği ikili maçlara kalacağı için kesin sayılmaz) ya da sezonun bütün maçlarının
+ * (puan eşitliği averaj ölçütlerine kalacağı için kesin sayılmaz) ya da sezonun bütün maçlarının
  * oynanmış olması (sıralama `computeStandings`'in eşitlik kurallarıyla). Oynanmamış her maç
  * (ertelenen ve yayındaki dahil) "kalan maç"tır; admin'in iptal ettiği (`cancelled`) maç değildir. `clubIds` sezonun kura sırasıdır.
  */

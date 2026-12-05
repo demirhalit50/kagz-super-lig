@@ -37,7 +37,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 | A takım kadrosu  | En az 18, en fazla 25 oyuncu                                               |
 | PAF kadrosu      | En fazla 15 oyuncu, 21 yaş ve altı                                         |
 | Puan             | Galibiyet 3, beraberlik 1                                                  |
-| Puan eşitliğinde | Averaj, atılan gol, ikili maçlar, kura sırası                              |
+| Puan eşitliğinde | İkili averaj, genel averaj, atılan gol, kura sırası                        |
 
 **Eksikleri dolduran botlar (Hamıbıra kararı, 2026-12-01):** Sezon başlarken kulüp sayısı 12'nin (`settings` › `league.teams`) altındaysa eksikler otomatik bot takımla tamamlanır. Kulüp sayısı tekse bir bot daha eklenir: bay haftası olmaz, herkes her hafta oynar. Bu botların ilk 11 gücü, kullanıcı takımlarının ortalamasının 5 MY altındadır (`league.fillBotOffset`): bot dolgu takımıdır, şampiyonluğu belirlememelidir. Herkes botlarla ikişer kez oynadığı için kullanıcılar arasında adildir. **Değişti (Halit kararı, 2026-12-04):** Admin yeni sezon formunda kaç bot ekleneceğini kendisi yazar (varsayılan 0); otomatik doldurma yalnızca bu sayı verilmezse (ör. ilk kurulumda) çalışır. Kulüp sayısı tek kalabilir: her hafta bir takım bay geçer. Toplam yine `league.maxClubs`ı aşamaz; iki lig seçilirse bot eklenmez.
 
@@ -48,7 +48,13 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 - Kura sırası: kulüpler sha256(`<tohum>:<kulüp id>`) değerine göre dizilir; fikstür bu sırayla kurulur. Tohum işlem kaydında yayımlanır, isteyen aynı fikstürü yeniden hesaplar.
 - Haftalar sırayla maç günlerine düşer (`league.matchdayCron`, `league.timezone`).
 
-**Puan eşitliği (Hamıbıra kararı, 2026-12-01):** Sıra puan, averaj, atılan gole göre belirlenir. Hâlâ eşit kalan takımlar ikili maçlarla ayrılır: kendi aralarındaki maçlardan bir mini tablo kurulur (puan, averaj, atılan gol). Mini tablo yalnızca bir kısmını ayırırsa, eşit kalanlara yalnızca kendi maçlarıyla yeniden bakılır. İkili maçlar da eşitse sezonun **kura sırası** belirler: kimse değiştiremez, herkes doğrulayabilir (kulüp adı ya da sırası kullanılmaz). Aynı sıra sezon içinde de geçerlidir (kupa kurası gibi kurallar lig sırasını kullanır).
+**Puan eşitliği: ikili averaj (Hamıbıra kararı, 2026-12-05; 2026-12-01 kuralının yerine, Süper Lig usulü):** Puanı eşit takımlar şu sırayla ayrılır:
+
+1. **Kendi aralarındaki maçlar** (ikili averaj): bu maçlardan bir mini tablo kurulur; önce aralarındaki puan, sonra aralarındaki averaj, sonra aralarında atılan gol. Üç ya da daha çok takım eşitse mini tablo hepsinin birbirleriyle oynadığı maçlardan kurulur. Mini tablo yalnızca bir kısmını ayırırsa, eşit kalanlara yalnızca kendi maçlarıyla yeniden bakılır.
+2. **Genel averaj**, sonra **genel atılan gol.**
+3. **Kura sırası:** kimse değiştiremez, herkes doğrulayabilir (kulüp adı ya da sırası kullanılmaz).
+
+İkili averaj yalnızca eşit takımların aralarındaki **bütün maçlar oynandıysa** uygulanır (her takım diğerleriyle hem içeride hem dışarıda oynamış olmalı). Sezon ortasında rövanş henüz oynanmadıysa o an genel averaja bakılır; tek maçla erken karar verilmez. Admin'in iptal ettiği maç beklenmez. Aynı sıra sezon içinde de geçerlidir (kupa kurası, play-off ve sezon sonu gibi kurallar lig sırasını kullanır); PAF ligi tablosu da aynı kurallarla sıralanır.
 
 **Günlük gelişim (kullanıcı isteği, 2026-12-05; sayılar Hamıbıra kararı):**
 
