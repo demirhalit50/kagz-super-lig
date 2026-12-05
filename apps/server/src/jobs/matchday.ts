@@ -1,6 +1,6 @@
 import { simulateMatch, type EngineConfig, type EngineTeam } from "@kagz/engine";
 import { liveMatchTime, type MatchInput } from "@kagz/shared";
-import { and, asc, eq, gt, inArray, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   clubs,
@@ -179,6 +179,13 @@ async function loadTeam(
   };
 }
 
+/**
+ * Bir dakikadan yakın başlayan maçlar aynı anda sayılır (aynı haftanın maçları); bir kulübün
+ * "önceki" maçı en az bu kadar önce başlamış olandır.
+ */
+const SAME_TIME_MS = 60_000;
+const sameTimeBefore = (at: Date) => new Date(at.getTime() - SAME_TIME_MS);
+
 async function disciplineRules(db: Db): Promise<DisciplineRules> {
   return {
     directRedBan: await getSetting(db, "discipline.directRedBan"),
@@ -218,8 +225,7 @@ async function withPendingAftermath(
       and(
         eq(fixtures.status, "live"),
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
-        lte(fixtures.scheduledAt, fixture.scheduledAt),
-        ne(fixtures.id, fixture.id),
+        lt(fixtures.scheduledAt, sameTimeBefore(fixture.scheduledAt)),
       ),
     )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
@@ -328,7 +334,7 @@ async function hasEarlierFixture(
       and(
         inArray(fixtures.status, statuses),
         or(inArray(fixtures.homeClubId, clubIds), inArray(fixtures.awayClubId, clubIds)),
-        lt(fixtures.scheduledAt, fixture.scheduledAt),
+        lt(fixtures.scheduledAt, sameTimeBefore(fixture.scheduledAt)),
       ),
     )
     .limit(1);
