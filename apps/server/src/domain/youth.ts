@@ -71,6 +71,18 @@ export function intakeQuality(
 }
 
 /**
+ * "Hazır genç" ihtimali (GAME_DESIGN › PAF takım ve altyapı › Hazır genç): avcının yeteneğine göre
+ * en zayıf ile en iyi arasında doğrusal; avcısı olmayan kulüp en zayıf seviyededir.
+ */
+export function readyChance(
+  scoutAbility: number | null,
+  rules: { worst: number; best: number },
+): number {
+  const t = scoutAbility === null ? 0 : (Math.min(20, Math.max(1, scoutAbility)) - 1) / 19;
+  return rules.worst + (rules.best - rules.worst) * t;
+}
+
+/**
  * 21 yaş kuralında uygulanacak karar: menajerin seçimi; seçmediyse A takımda yer varsa oraya,
  * yoksa havuza (Halit kararı). "A takıma al" seçilmiş ama yer yoksa da havuza konur.
  */

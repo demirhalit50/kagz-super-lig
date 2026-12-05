@@ -19,6 +19,7 @@ import {
   ageOutDecision,
   dropFromLineup,
   intakeQuality,
+  readyChance,
   repairLineup,
   weekIndex,
 } from "../domain/youth";
@@ -73,6 +74,8 @@ async function youthPositions(tx: Db) {
 export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArrivals> {
   const initial = await getSetting(tx, "youth.initialSquad");
   const potentialSd = await getSetting(tx, "youth.potentialSd");
+  const ready = await getSetting(tx, "youth.readyChance");
+  const maturity = await getSetting(tx, "youth.readyMaturity");
   const rows = await tx
     .select({ id: clubs.id })
     .from(clubs)
@@ -93,6 +96,9 @@ export async function seedYouthSquads(tx: Db, season: number): Promise<YouthArri
       ageMax: initial.ageMax,
       potentialSd,
       have: positions,
+      // Başlangıç kadrosunda avcı yok: en zayıf seviyedeki hazır genç ihtimali.
+      readyChance: readyChance(null, ready),
+      readyMaturity: [maturity.min, maturity.max],
     });
     if (generated.length > 0) {
       await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, null)));
@@ -122,6 +128,8 @@ export async function youthIntake(tx: Db, season: number): Promise<YouthArrivals
   const ages = await getSetting(tx, "youth.intakeAges");
   const quality = await getSetting(tx, "youth.intakeQuality");
   const potentialSd = await getSetting(tx, "youth.potentialSd");
+  const ready = await getSetting(tx, "youth.readyChance");
+  const maturity = await getSetting(tx, "youth.readyMaturity");
   const rows = (
     await tx
       .select({ id: clubs.id, seeded: clubs.youthSeededSeason, intake: clubs.youthIntakeSeason })
@@ -160,6 +168,8 @@ export async function youthIntake(tx: Db, season: number): Promise<YouthArrivals
       ageMax: ages.max,
       potentialSd,
       have: positions,
+      readyChance: readyChance(scoutAbility.get(club.id) ?? null, ready),
+      readyMaturity: [maturity.min, maturity.max],
     });
     if (generated.length > 0) {
       await tx.insert(players).values(generated.map((g) => youthRow(club.id, g, season)));

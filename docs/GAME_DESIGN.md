@@ -275,13 +275,15 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 
 **Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi **doğrudan anlaşmayla** tutulur (Halit kararı, 2026-12-04; açık artırma kalktı): kulübe her hafta kendine özel bir avcı aday listesi gelir, menajer beğendiğini sabit maaş ve imza ücretiyle tek tuşla imzalar, sözleşmesi 1–3 sezondur. Kurallar antrenörünkiyle aynıdır (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u): adayların yeteneği kulübün ilk 11 gücüne göre belirlenir, scout ağı tesisinin seviyesi aday sayısını ve kalitesini artırır, haftada en fazla bir avcı imzalanır, yenisi gelince eskisi kovma kuralıyla gider. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
 
-| Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç |
-| ---------------- | ------------------- | ---------------------------------- |
-| Avcı yok ya da 1 | 62                  | %1                                 |
-| 10–11            | 68–69               | %3                                 |
-| 20               | 75                  | %5                                 |
+| Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç | Hazır genç ihtimali / genç |
+| ---------------- | ------------------- | ---------------------------------- | -------------------------- |
+| Avcı yok ya da 1 | 62                  | %1                                 | %10                        |
+| 10–11            | 68–69               | %3                                 | %17–18                     |
+| 20               | 75                  | %5                                 | %25                        |
 
 Arası doğrusaldır. **Değişti (Halit kararı, 2026-12-05):** Ortalama potansiyeller 10 yükseldi (önce 52 / 58–59 / 65); wonderkid ihtimalleri aynı. Sayılar `settings` › `youth.intakeCount`, `youth.intakeQuality` içindedir.
+
+**Hazır genç (kullanıcı isteği, 2026-12-05; sayılar Hamıbıra kararı):** Gençlerin çoğu yaşına göre ham gelir (16–17 yaşında MY potansiyelin ~%55–60'ı). Her yeni genç bir ihtimalle **hazır genç** gelir: yaşıtlarından erken gelişmiştir, MY'si potansiyelinin ~%73–86'sıdır (potansiyeli 70 olan 16 yaşındaki genç ~40 yerine ~51–60 MY ile gelir). Potansiyeli değişmez; yani hazır genç hemen işe yarar ama gelişecek yeri daha azdır. İhtimal avcının yeteneğine bağlıdır (tablodaki son sütun; avcısı olmayan kulüpte ve başlangıç PAF kadrosunda %10). Kimin hazır genç olduğu ayrıca yazılmaz; MY'sinden anlaşılır. Sayılar `settings` › `youth.readyChance`, `youth.readyMaturity`.
 
 **Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
 

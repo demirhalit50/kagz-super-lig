@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ageOutDecision, dropFromLineup, intakeQuality, repairLineup, weekIndex } from "./youth";
+import {
+  ageOutDecision,
+  dropFromLineup,
+  intakeQuality,
+  readyChance,
+  repairLineup,
+  weekIndex,
+} from "./youth";
 
 const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
 
@@ -61,6 +68,15 @@ describe("yeni gençlerin kalitesi (genç yetenek avcısı)", () => {
     const mid = intakeQuality(10.5, rules);
     expect(mid.averagePotential).toBeCloseTo(58.5, 10);
     expect(mid.wonderkidChance).toBeCloseTo(0.03, 10);
+  });
+
+  it("hazır genç ihtimali avcının yeteneğiyle doğrusal artar; avcısız kulüp en zayıfta", () => {
+    const ready = { worst: 0.1, best: 0.25 };
+    expect(readyChance(null, ready)).toBe(0.1);
+    expect(readyChance(1, ready)).toBe(0.1);
+    expect(readyChance(20, ready)).toBe(0.25);
+    expect(readyChance(10.5, ready)).toBeCloseTo(0.175, 10);
+    expect(readyChance(30, ready)).toBe(0.25);
   });
 });
 

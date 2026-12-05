@@ -446,7 +446,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [ ] [S][B][F] Oyun istekleri paketi (kullanıcı isteği, 2026-12-05; Hamıbıra kararıyla web ve kara market dahil Hamıbıra yazıyor, Halit etiketlenir). Oyuncu ortalamalarının yükselmesi (#219) ve maçta kulüp renkleri (#220, `kits.ready`) zaten yapıldı
   - [x] Derbiler daha seyrek: kulüp başına ortalama ~1 derbi; sarı kart 0, kıl payı sonuç ve son dakika golü +1, canlı ligin gerginliği yeniden hesaplandı (GAME_DESIGN › Derbiler)
   - [x] Kalkan kaldırıldı: trol savunması yalnızca ayna; kaldırıldığı anda açık olan kalkanın jetonu iade (GAME_DESIGN › İddia ve kara market)
-  - [ ] PAF'a yüksek MY'li genç gelme ihtimali
+  - [x] PAF'a yüksek MY'li genç gelme ihtimali: hazır genç (avcıya göre %10–25, MY potansiyelin ~%73–86'sı; GAME_DESIGN › Hazır genç)
   - [ ] Maç puanı: canlı ekranda maç bitince puanlar, puan haftalık gelişimi etkiler, kadro ve oyuncu profilinde sezon ortalaması
   - [ ] Canlı maçta oyuncuya dokununca özellikleri
   - [ ] Günlük gelişim ve menajere günlük antrenman raporu
