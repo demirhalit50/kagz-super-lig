@@ -1,13 +1,21 @@
-import type { ConditionSample, MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import {
+  PITCH_WIDTH,
+  type ConditionSample,
+  type MatchEvent,
+  type MatchLineups,
+  type PositionFrame,
+  type Side,
+} from "@kagz/shared";
 import { Sparkles } from "lucide-react";
-import { useContext, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { MascotView } from "@/components/Mascot";
 import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { ConditionPanel } from "./ConditionPanel";
-import { Pitch, StandMascotContext } from "./Pitch";
+import { PickedPlayer } from "./PickedPlayer";
+import { Pitch, StandMascotContext, type PitchSlot } from "./Pitch";
 import { PressureChart } from "./PressureChart";
 import { StatBar } from "./StatBar";
 import {
@@ -105,6 +113,30 @@ export function MatchStage({
 
   const names = useMemo(() => lineupNames(lineups), [lineups]);
 
+  // Sahada dokunulan oyuncu: oyuncuya bağlı tutulur, oyundan çıkınca kart kapanır.
+  const [picked, setPicked] = useState<{
+    side: Side;
+    playerId: string;
+    /** Kart, dokunulduğu an oyuncunun olmadığı yarıda açılır (sonra yer değiştirmez). */
+    placement: "top" | "bottom";
+  } | null>(null);
+  const pickedSlot = useMemo((): PitchSlot | null => {
+    if (!picked || !onPitch) return null;
+    const slot = onPitch[picked.side].findIndex((p) => p.playerId === picked.playerId);
+    return slot >= 0 ? { side: picked.side, slot } : null;
+  }, [picked, onPitch]);
+  const pickedEntry = pickedSlot ? onPitch?.[pickedSlot.side][pickedSlot.slot] : undefined;
+  const onPick = useCallback(
+    ({ side, slot }: PitchSlot) => {
+      const id = onPitch?.[side][slot]?.playerId;
+      if (!id) return;
+      const y = frame?.[side][slot * 2 + 1] ?? 0;
+      const placement = y > PITCH_WIDTH / 2 ? "top" : "bottom";
+      setPicked((cur) => (cur?.playerId === id ? null : { side, playerId: id, placement }));
+    },
+    [onPitch, frame],
+  );
+
   const feed = useMemo(() => {
     const name = (id: string | null) => (id ? (names.get(id) ?? "?") : "");
     const team = (s: MatchEvent["side"]) =>
@@ -152,9 +184,20 @@ export function MatchStage({
               frame={frame}
               lineups={onPitch}
               carrier={carrier}
+              picked={pickedSlot}
+              onPick={lineups ? onPick : undefined}
               className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
             />
             <StandMascot />
+            {pickedSlot && pickedEntry && (
+              <PickedPlayer
+                entry={pickedEntry}
+                side={pickedSlot.side}
+                placement={picked!.placement}
+                condition={condition?.[pickedSlot.side][pickedSlot.slot]}
+                onClose={() => setPicked(null)}
+              />
+            )}
             {overlay && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
                 {overlay}
