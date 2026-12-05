@@ -377,6 +377,8 @@ Sayılar `settings` › `coach.shortlist` içindedir. TODO(design): ilk 11 MY'de
 - **Rakibin gizlilerini görme:** Rakip kartında (taktik sayfası) bugün gizli olan roller ve takım talimatları, Gözlem eşiklerine göre kısmen görünür (eşik başına bir bilgi). Görünen bilgi, rakibin o an kayıtlı taktiğidir; maç başlayana kadar değişebilir.
 - **Maça küçük etki:** Kaydedilen taktik rakibe karşı tabloya göre doğru bir karşı taktikse, karşı taktiğin etkisi analistin Rakip analizi ile en çok `analyst.counterBonusMax` kadar artar. Motor kimliğe bağlı değildir: etki maç girdisine bir çarpan olarak yazılır.
 
+- **Canlı öneri (Halit kararı, 2026-12-06):** Canlı maçta menajerin takımı öne geçince ya da geriye düşünce antrenör ve analistten iyi olanı (antrenörde Taktik bilgisi, analistte Maç okuma) bir öneri yapar; ikisi de yoksa öneri gelmez. Öneri yalnızca menajere görünür ve kendiliğinden uygulanmaz: "Uygula" normal bir canlı taktik değişikliği gönderir (hak ve devreye girme kuralları aynı). Öne geçince temkin (tempo düşer; 70'ten sonra anlayış, hat ve tempo bir kademe geri), geriye düşünce hücum (anlayış artar; 60'tan sonra anlayış, pres ve tempo bir kademe ileri). Danışmanın özelliği 8'in altındaysa yalnızca genel bir söz, 8 ve üstü somut talimat, 15 ve üstü 75'ten sonra geride uzun top da önerir. TODO(design): eşikler öneridir.
+
 Sayılar `settings` › `analyst.*` içindedir (maaş ve imza ücreti antrenör formülüyle). TODO(design): rapor seviyelerinin eşikleri, Gözlem eşikleri ve `analyst.counterBonusMax` öneridir; dengesini Hamıbıra simülasyonla ayarlar.
 
 ## Stadyum ve ekonomi
