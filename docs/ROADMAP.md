@@ -444,7 +444,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [F] (sunucu) Uçlar, görsel saklama, admin kaldırma, işlem kaydı
 - [x] [B] Güçlü başlangıç kadroları (Halit kararı, 2026-12-05; GAME_DESIGN › Başlangıç A takımı, Bot takımlar, Genç yetenek avcısı, Ekonomi): kadro MY ortalaması 68, en düşük 60; bot güçleri, PO ve genç potansiyelleri +10; taban fiyat tabanı 64 (bkz. Notlar)
 - [ ] [S][B][F] Oyun istekleri paketi (kullanıcı isteği, 2026-12-05; Hamıbıra kararıyla web ve kara market dahil Hamıbıra yazıyor, Halit etiketlenir). Oyuncu ortalamalarının yükselmesi (#219) ve maçta kulüp renkleri (#220, `kits.ready`) zaten yapıldı
-  - [ ] Derbiler daha seyrek: kulüp başına ortalama ~1 derbi (simülasyonla gerginlik puanları)
+  - [x] Derbiler daha seyrek: kulüp başına ortalama ~1 derbi; sarı kart 0, kıl payı sonuç ve son dakika golü +1, canlı ligin gerginliği yeniden hesaplandı (GAME_DESIGN › Derbiler)
   - [x] Kalkan kaldırıldı: trol savunması yalnızca ayna; kaldırıldığı anda açık olan kalkanın jetonu iade (GAME_DESIGN › İddia ve kara market)
   - [ ] PAF'a yüksek MY'li genç gelme ihtimali
   - [ ] Maç puanı: canlı ekranda maç bitince puanlar, puan haftalık gelişimi etkiler, kadro ve oyuncu profilinde sezon ortalaması

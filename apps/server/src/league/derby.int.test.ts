@@ -109,9 +109,10 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
     const expected = (
       [
         ["redCard", n((e) => e.type === "redCard") * 3],
-        ["yellowCard", n((e) => e.type === "yellowCard") * 1],
-        ["closeResult", diff <= 1 ? 2 : 0],
-        ["lateGoal", n((e) => e.type === "goal" && e.minute >= 80) * 2],
+        // Sarı kart gerginlik yazmaz (kullanıcı isteği, 2026-12-05: derbiler daha seyrek).
+        ["yellowCard", 0],
+        ["closeResult", diff <= 1 ? 1 : 0],
+        ["lateGoal", n((e) => e.type === "goal" && e.minute >= 80) * 1],
         ["thrashing", diff >= 4 ? 3 : 0],
         ["pressRemark", 2],
       ] as [string, number][]
@@ -223,7 +224,6 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
     expect(new Map(entries.map((e) => [e.reason, e.points]))).toEqual(
       new Map([
         ["brawl", 5],
-        ["yellowCard", 1],
         ["redCard", 3],
       ]),
     );
@@ -239,7 +239,7 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
     const before = await tensionOf(db, A.id, D.id, 1);
     const f = await fixtureRow(id);
     await recordTension(db, f, { score: { home: 1, away: 1 }, events: [] }, new Date());
-    expect(await tensionOf(db, A.id, D.id, 1)).toBe(2);
+    expect(await tensionOf(db, A.id, D.id, 1)).toBe(1);
     expect(before).toBeGreaterThanOrEqual(0);
   });
 
