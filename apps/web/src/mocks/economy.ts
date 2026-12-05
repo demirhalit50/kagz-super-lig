@@ -44,7 +44,7 @@ const renewed = new Map<string, { salary: number; seasonsLeft: number }>();
 export const listedPlayers = new Set<string>();
 /** Oynanmış maçların maaşı, kadro ilk değiştiği andaki toplamdan (geçmiş yeniden yazılmasın). */
 const pastWages = new Map<string, number>();
-const freezePastWages = (clubId: string) => {
+export const freezePastWages = (clubId: string) => {
   if (!pastWages.has(clubId)) pastWages.set(clubId, squadWages(clubId));
 };
 export function resetContracts() {

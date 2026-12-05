@@ -1,6 +1,7 @@
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
+import { ArrowLeftRight } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ import { PlayerAwards } from "@/features/awards/Awards";
 import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
 import { ContractPanel } from "@/features/finance/ContractPanel";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
+import { isFeatureReady } from "@/lib/features";
 import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -87,6 +89,20 @@ export function PlayerPage() {
       {myClubId && player.clubId === myClubId && (
         <ContractPanel clubId={myClubId} playerId={player.id} />
       )}
+      {myClubId &&
+        club &&
+        club.id !== myClubId &&
+        !club.isBot &&
+        club.ownerName &&
+        isFeatureReady("trades") && (
+          <Link
+            to={`/trades?club=${club.id}&player=${player.id}`}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-surface-2"
+          >
+            <ArrowLeftRight className="size-4" aria-hidden />
+            Takas teklif et
+          </Link>
+        )}
 
       <PlayerAwards data={seasonAwards.data} playerId={player.id} />
       <PlayerGoalOfWeekAwards winners={awards} />

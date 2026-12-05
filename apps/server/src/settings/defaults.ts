@@ -6,6 +6,7 @@ import {
   KIT_CLASH_THRESHOLD_DEFAULT,
   LIVE_SPEEDS,
   LiveSpeedSchema,
+  TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
 } from "@kagz/shared";
 import { z } from "zod";
@@ -832,6 +833,23 @@ export const SETTINGS = {
     schema: z.number().min(0).max(1),
     default: 0.15,
     description: "Oyuncu satışında lig ortak fonuna giden kesinti",
+  },
+  // GAME_DESIGN › Takas ve doğrudan satış (Halit kararı, 2026-12-04). TODO(design): geçerlilik
+  // süresi ve açık teklif sınırı öneridir.
+  "trade.maxValueGap": {
+    schema: z.number().min(0).max(1),
+    default: TRADE_MAX_VALUE_GAP,
+    description: "Takas adalet sınırı: küçük değer büyüğün en az (1 − bu oran) katı olmalı",
+  },
+  "trade.ttlHours": {
+    schema: z.number().min(1).max(168),
+    default: 24,
+    description: "Takas teklifinin geçerlilik süresi (saat)",
+  },
+  "trade.maxOpen": {
+    schema: z.number().int().min(1).max(50),
+    default: 5,
+    description: "Bir kulübün aynı anda açık tutabileceği giden takas teklifi sayısı",
   },
   // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. TODO(design): tutarlar ve hedef kuralı öneridir
   // (Halit kararı, 2026-12-04); gelir farkı sınırına karşı `league/sponsor-balance.test.ts` ölçer.

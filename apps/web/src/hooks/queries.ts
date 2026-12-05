@@ -23,7 +23,10 @@ import type {
   LiveSpeed,
   SponsorOfferKind,
   UpdateEmailPreferencesBody,
+  ProposeTradeBody,
 } from "@kagz/shared";
+
+export type TradeAction = "accept" | "reject" | "withdraw";
 
 /** Tüm sunucu verisi bu kancalardan gelir (TanStack Query + @kagz/shared istemcisi). */
 
@@ -772,6 +775,60 @@ export function usePlayerContract(clubId: string, playerId: string) {
     unlist: useMutation({ mutationFn: () => api.unlistPlayer({ params }), onSuccess: refresh }),
     release: useMutation({ mutationFn: () => api.releasePlayer({ params }), onSuccess: refresh }),
   };
+}
+
+const TRADES_KEY = ["trades"] as const;
+const TRADE_BOARD_KEY = ["trade-board"] as const;
+
+/** Kulübün takas teklifleri (gelen ve giden), pencere ve kural sayıları (yalnızca sahibi). */
+export const useClubTrades = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: [...TRADES_KEY, clubId],
+    queryFn: () => api.listClubTrades({ params: { clubId: clubId! } }),
+    enabled: !!clubId && isFeatureReady("trades"),
+  });
+
+/** Teklif hazırlama: iki A takımı, taban fiyatlar, kendi bütçe / kadro / maaş durumun. */
+export const useTradeBoard = (clubId: string | undefined, partnerClubId: string | undefined) =>
+  useQuery({
+    queryKey: [...TRADE_BOARD_KEY, clubId, partnerClubId],
+    queryFn: () =>
+      api.getTradeBoard({ params: { clubId: clubId!, partnerClubId: partnerClubId! } }),
+    enabled: !!clubId && !!partnerClubId && isFeatureReady("trades"),
+  });
+
+/** Teklif gönder; teklif listesi ve tahta (açık teklif sayısı) yenilenir. */
+export function useProposeTrade(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProposeTradeBody) => api.proposeTrade({ params: { clubId }, body }),
+    onSuccess: () => {
+      for (const queryKey of [TRADES_KEY, TRADE_BOARD_KEY]) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+/**
+ * Teklife cevap: kabul et, reddet ya da geri çek. Kabulde oyuncular ve para el değiştirir; kadro,
+ * finans, açık artırma (kadro sayısı), oyuncu ve haber önbellekleri de yenilenir.
+ */
+export function useTradeAction(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tradeId, action }: { tradeId: string; action: TradeAction }) => {
+      const args = { params: { clubId, tradeId } };
+      if (action === "accept") return api.acceptTrade(args);
+      if (action === "reject") return api.rejectTrade(args);
+      return api.withdrawTrade(args);
+    },
+    onSettled: (_trade, _err, { action }) => {
+      const keys: (readonly unknown[])[] = [TRADES_KEY, TRADE_BOARD_KEY];
+      if (action === "accept") {
+        keys.push(["finance"], ["finances"], AUCTION_KEY, ["club"], ["player"], ["news"]);
+      }
+      for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+    },
+  });
 }
 
 /** Tüm kulüplerin hocaları (herkese açık bilgi). */

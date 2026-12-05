@@ -167,6 +167,24 @@ export function addAnnouncement(title: string, body: string, at = new Date()): N
   return item;
 }
 
+/** Sistem manşeti (ör. gerçekleşen takas); duyurularla aynı listede tutulur. */
+export function addHeadline(
+  item: Pick<NewsItem, "title" | "body" | "clubIds" | "playerIds">,
+  at = new Date(),
+): NewsItem {
+  const news: NewsItem = {
+    id: `headline-${announcements.length + 1}`,
+    kind: "headline",
+    publishedAt: at.toISOString(),
+    author: "Lig yönetimi",
+    source: "system",
+    fixtureId: null,
+    ...item,
+  };
+  announcements.push(news);
+  return news;
+}
+
 export function resetAnnouncements() {
   announcements.length = 0;
 }

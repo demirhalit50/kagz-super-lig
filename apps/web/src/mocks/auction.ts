@@ -211,6 +211,19 @@ export function adminCloseWindow(now = Date.now()): WindowOutcome {
   return { ok: true, auction: auctionView(now) };
 }
 
+/**
+ * Takas penceresi (mock; shared `TradeWindow`): dönem açıkken ve admin erken kapatmadıysa açık.
+ * `id` dönem değişince eski tekliflerin düşmesi içindir.
+ */
+export function transferWindow(now = Date.now()): {
+  id: string;
+  open: boolean;
+  endsAt: string | null;
+} {
+  const open = auctionView(now).status === "open" && closedEarlyAt === null;
+  return { id: auction.startsAt, open, endsAt: open ? new Date(windowEnd()).toISOString() : null };
+}
+
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
   const mine = lots.filter((l) => l.leaderClubId === clubId && lotStatus(l, now) === "open");
   const blocked = mine.reduce((s, l) => s + l.highest!, 0) + coachBlocked(clubId, now);

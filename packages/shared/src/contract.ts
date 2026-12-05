@@ -81,6 +81,7 @@ import {
   RenewContractResponseSchema,
 } from "./finance";
 import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
+import { ClubTradesSchema, ProposeTradeBodySchema, TradeBoardSchema, TradeSchema } from "./trade";
 import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
@@ -767,6 +768,60 @@ export const contractPart1 = {
     path: "/clubs/:clubId/players/:playerId/release",
     params: z.object({ clubId: IdSchema, playerId: IdSchema }).strict(),
     response: ReleasePlayerResponseSchema,
+    access: "user",
+  }),
+
+  // --- Takas ve doğrudan satış (bkz. trade.ts) ---
+  /** Kulübün gelen ve giden teklifleri (yeniden eskiye). Yalnızca kulübün sahibi (403). */
+  listClubTrades: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/trades",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubTradesSchema,
+    access: "user",
+  }),
+  /**
+   * Teklif hazırlama: iki kulübün A takımları, taban fiyatlar, kural sayıları. Yalnızca kulübün
+   * sahibi (403); karşı kulüp bot ya da menajersizse 409 `invalid_partner`.
+   */
+  getTradeBoard: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/trades/board/:partnerClubId",
+    params: z.object({ clubId: IdSchema, partnerClubId: IdSchema }).strict(),
+    response: TradeBoardSchema,
+    access: "user",
+  }),
+  /** Teklif gönder. Yalnızca kulübün sahibi (403); hatalar 409 `TRADE_ERROR_CODES`. */
+  proposeTrade: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/trades",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: ProposeTradeBodySchema,
+    response: TradeSchema,
+    access: "user",
+  }),
+  /** Gelen teklifi kabul et: takas hemen gerçekleşir. Yalnızca karşı taraf; 409 `TRADE_ERROR_CODES`. */
+  acceptTrade: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/trades/:tradeId/accept",
+    params: z.object({ clubId: IdSchema, tradeId: IdSchema }).strict(),
+    response: TradeSchema,
+    access: "user",
+  }),
+  /** Gelen teklifi reddet. Yalnızca karşı taraf; 409 `not_pending`. */
+  rejectTrade: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/trades/:tradeId/reject",
+    params: z.object({ clubId: IdSchema, tradeId: IdSchema }).strict(),
+    response: TradeSchema,
+    access: "user",
+  }),
+  /** Gönderdiğin teklifi geri çek (kabul edilene kadar). Yalnızca gönderen; 409 `not_pending`. */
+  withdrawTrade: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/trades/:tradeId/withdraw",
+    params: z.object({ clubId: IdSchema, tradeId: IdSchema }).strict(),
+    response: TradeSchema,
     access: "user",
   }),
 

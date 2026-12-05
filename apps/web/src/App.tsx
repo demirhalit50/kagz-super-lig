@@ -20,6 +20,7 @@ import { MatchPage } from "@/pages/MatchPage";
 import { AuctionPage } from "@/pages/AuctionPage";
 import { FinancePage } from "@/pages/FinancePage";
 import { PlayerPage } from "@/pages/PlayerPage";
+import { TradePage } from "@/pages/TradePage";
 import { TacticPage } from "@/pages/TacticPage";
 import { TrainingPage } from "@/pages/TrainingPage";
 import { CoachPage } from "@/pages/CoachPage";
@@ -82,6 +83,14 @@ export function App() {
         />
         <Route path="clubs/:clubId" element={<ClubPage />} />
         <Route path="auction" element={<AuctionPage />} />
+        <Route
+          path="trades"
+          element={
+            <FeatureGate feature="trades">
+              <TradePage />
+            </FeatureGate>
+          }
+        />
         <Route path="finance" element={<FinancePage />} />
         <Route path="players/:playerId" element={<PlayerPage />} />
         <Route path="tactic" element={<TacticPage />} />
