@@ -1,6 +1,6 @@
 import { simulateMatch, type EngineConfig, type EngineTeam } from "@kagz/engine";
 import { liveMatchTime, type MatchInput } from "@kagz/shared";
-import { and, asc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   clubs,
@@ -21,7 +21,13 @@ import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
 import { brawlConfig, recordTension, tensionOf } from "../league/derby";
 import { wornKits } from "../league/kits";
 import { pressMoraleBonus } from "../league/press";
-import { addYellow, matchAftermath, matchSquad, type DisciplineRules } from "../domain/discipline";
+import {
+  addYellow,
+  applyAftermath,
+  matchAftermath,
+  matchSquad,
+  type DisciplineRules,
+} from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
@@ -133,7 +139,7 @@ async function loadTeam(
     .from(players)
     .where(eq(players.clubId, clubId))
     .orderBy(asc(players.shirtNumber), asc(players.id));
-  const chosen = matchSquad(rows);
+  const chosen = matchSquad(await withPendingAftermath(db, clubId, fixture, rows));
   const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
@@ -171,6 +177,80 @@ async function loadTeam(
     ...(staff ? { staff } : {}),
     ...(moraleBonus !== 0 ? { moraleBonus } : {}),
   };
+}
+
+async function disciplineRules(db: Db): Promise<DisciplineRules> {
+  return {
+    directRedBan: await getSetting(db, "discipline.directRedBan"),
+    secondYellowBan: await getSetting(db, "discipline.secondYellowBan"),
+    yellowLimit: await getSetting(db, "discipline.yellowLimit"),
+    yellowBan: await getSetting(db, "discipline.yellowBan"),
+  };
+}
+
+type PlayerRow = typeof players.$inferSelect;
+
+/**
+ * Kulübün yayını sürdüğü için henüz kesinleşmemiş (`live`) önceki maçlarının sonucu, oyuncu
+ * satırlarına bellekte uygulanır: sakatlık, kart cezası, sarı kart birikimi ve maçı bıraktığı
+ * kondisyon. Yayın sürerken sakatlanan ya da kırmızı gören oyuncu sonraki maçın kadrosuna girmez,
+ * yorulan oyuncu yorgun başlar. Veritabanına yine maç kesinleşince `finalizeFixture` yazar (aynı
+ * hesap; kesinleşme sırası `finishLiveFixture`'da korunur).
+ */
+async function withPendingAftermath(
+  db: Db,
+  clubId: string,
+  fixture: Pick<FixtureRow, "id" | "scheduledAt">,
+  rows: PlayerRow[],
+): Promise<PlayerRow[]> {
+  const pending = await db
+    .select({
+      id: fixtures.id,
+      homeClubId: fixtures.homeClubId,
+      scheduledAt: fixtures.scheduledAt,
+      aftermath: matches.aftermath,
+      input: matchInputs.input,
+    })
+    .from(fixtures)
+    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .innerJoin(matchInputs, eq(matchInputs.fixtureId, fixtures.id))
+    .where(
+      and(
+        eq(fixtures.status, "live"),
+        or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
+        lte(fixtures.scheduledAt, fixture.scheduledAt),
+        ne(fixtures.id, fixture.id),
+      ),
+    )
+    .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
+  if (pending.length === 0) return rows;
+  const rules = await disciplineRules(db);
+  let out = rows;
+  for (const p of pending) {
+    if (!p.aftermath) continue;
+    const cards = await db
+      .select({ type: matchEvents.type, playerId: matchEvents.playerId })
+      .from(matchEvents)
+      .where(
+        and(eq(matchEvents.fixtureId, p.id), inArray(matchEvents.type, ["yellowCard", "redCard"])),
+      )
+      .orderBy(asc(matchEvents.seq));
+    const played = new Set([...p.input.home.players, ...p.input.away.players].map((x) => x.id));
+    out = applyAftermath(
+      out,
+      played,
+      matchAftermath(cards as Parameters<typeof matchAftermath>[0], p.aftermath.injuries, rules),
+      rules,
+    );
+    const final =
+      p.homeClubId === clubId ? p.aftermath.finalCondition.home : p.aftermath.finalCondition.away;
+    out = out.map((row) =>
+      final[row.id] !== undefined
+        ? { ...row, condition: final[row.id]!, conditionAt: p.scheduledAt }
+        : row,
+    );
+  }
+  return out;
 }
 
 /** Motor ayarları (`settings` › `engine.*`): kilit anındaki değerler girdiyle birlikte dondurulur. */
@@ -234,6 +314,27 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   return input;
 }
 
+/** İki kulüpten birinin bu maçtan önce başlayan, verilen durumdaki bir maçı var mı. */
+async function hasEarlierFixture(
+  tx: Db,
+  fixture: FixtureRow,
+  statuses: ("scheduled" | "locked" | "live")[],
+): Promise<boolean> {
+  const clubIds = [fixture.homeClubId, fixture.awayClubId];
+  const [row] = await tx
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .where(
+      and(
+        inArray(fixtures.status, statuses),
+        or(inArray(fixtures.homeClubId, clubIds), inArray(fixtures.awayClubId, clubIds)),
+        lt(fixtures.scheduledAt, fixture.scheduledAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /** Satırı bu transaction için kilitler; başka işçi tutuyorsa ya da durum değiştiyse null. */
 async function claim(
   tx: Db,
@@ -265,12 +366,7 @@ async function recordAvailability(
     injuries: readonly { playerId: string; matches: number }[];
   },
 ): Promise<void> {
-  const rules: DisciplineRules = {
-    directRedBan: await getSetting(tx, "discipline.directRedBan"),
-    secondYellowBan: await getSetting(tx, "discipline.secondYellowBan"),
-    yellowLimit: await getSetting(tx, "discipline.yellowLimit"),
-    yellowBan: await getSetting(tx, "discipline.yellowBan"),
-  };
+  const rules = await disciplineRules(tx);
 
   // 1. Kadro dışı kalanlar bir maç eksiltir (son çare olarak oynatılan oyuncu eksiltmez).
   const played = [...input.home.players, ...input.away.players].map((p) => p.id);
@@ -387,6 +483,9 @@ export async function finishLiveFixture(
     const tx = transaction as unknown as Db;
     const fixture = await claim(tx, fixtureId, ["live"]);
     if (!fixture) return null;
+    // Aynı kulübün daha önce başlayan canlı maçı önce kesinleşir: oyunculara etkiler maç sırasıyla
+    // işlenir (`withPendingAftermath` ile aynı sıra).
+    if (await hasEarlierFixture(tx, fixture, ["live"])) return "not_due";
     const [match] = await tx.select().from(matches).where(eq(matches.fixtureId, fixtureId));
     const [locked] = await tx
       .select()
@@ -492,11 +591,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
         const tx = transaction as unknown as Db;
         const fixture = await claim(tx, id, ["scheduled"]);
         if (!fixture) return false;
+        // Kulübün önceki maçı henüz oynatılmadıysa girdi dondurulmaz: o maçtaki sakatlık, kart ve
+        // yorgunluk bilinmeden kadro kurulmaz. Maç sırası gelince (en geç oynatma adımında) kilitlenir.
+        if (await hasEarlierFixture(tx, fixture, ["scheduled", "locked"])) return "deferred";
         await lockFixture(tx, fixture);
         return true;
       });
-      if (locked) summary.locked.push(id);
-      else summary.skipped++;
+      if (locked === true) summary.locked.push(id);
+      else if (!locked) summary.skipped++;
     } catch (err) {
       summary.failed.push({ fixtureId: id, step: "lock", error: message(err) });
     }
