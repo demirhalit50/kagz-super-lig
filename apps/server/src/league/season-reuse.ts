@@ -23,6 +23,7 @@ import {
   players,
   rivalryEntries,
   scouts,
+  analysts,
   seasonDivisions,
   seasons,
 } from "../db/schema";
@@ -168,7 +169,7 @@ export async function reuseSeasonNumber(
   if (delta > 0) {
     const shift = (col: AnyPgColumn) => sql`${col} - ${delta}`;
     // Sürmekte olan sözleşmeler ve emeklilik duyuruları: kalan süre aynı kalır.
-    for (const table of [players, coaches, scouts] as const) {
+    for (const table of [players, coaches, scouts, analysts] as const) {
       await tx
         .update(table)
         .set({ contractUntilSeason: shift(table.contractUntilSeason) })

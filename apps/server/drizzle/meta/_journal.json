@@ -463,6 +463,13 @@
       "when": 1796512813030,
       "tag": "0065_injured_until",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796574995440,
+      "tag": "0066_analysts",
+      "breakpoints": true
     }
   ]
 }

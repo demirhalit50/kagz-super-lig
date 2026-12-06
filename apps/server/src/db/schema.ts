@@ -8,6 +8,7 @@ import type {
   AwardKind,
   AgeOutDecision,
   Auction,
+  AnalystAttributes,
   CoachAttributes,
   CommentaryLine,
   Competition,
@@ -98,7 +99,7 @@ export const fixtureStatus = pgEnum("fixture_status", [
 export const squadType = pgEnum("squad_type", ["first", "paf"]);
 export const facilityType = pgEnum("facility_type", ["stadium", "academy", "scoutNetwork"]);
 /** Aday listesinin türü: antrenör ya da genç yetenek avcısı (avcısı sonraki iş). */
-export const staffKind = pgEnum("staff_kind", ["coach", "scout"]);
+export const staffKind = pgEnum("staff_kind", ["coach", "scout", "analyst"]);
 export const auctionStatus = pgEnum("auction_status", ["scheduled", "open", "closed", "cancelled"]);
 
 // --- Kullanıcılar ve oturumlar ---
@@ -614,6 +615,31 @@ export const scouts = pgTable(
 );
 
 /**
+ * Analist (Halit kararı, 2026-12-06; GAME_DESIGN › Analist): maçları analiz eden ikinci personel.
+ * Antrenör ve avcıyla aynı yaşam döngüsü: `clubId` boşsa serbesttir (`freeSinceSeason` dolu) ya da
+ * henüz imzalanmamış bir adaydır (`staff_candidates`).
+ */
+export const analysts = pgTable(
+  "analysts",
+  {
+    id: id(),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    age: integer("age").notNull(),
+    /** Maç okuma, rakip analizi, gözlem (1–20). */
+    attributes: jsonb("attributes").$type<AnalystAttributes>().notNull(),
+    /** Sezonluk maaş (€) ve sözleşmenin bittiği sezon (dahil); serbest analistte 0 ve null. */
+    salary: bigint("salary", { mode: "number" }).notNull().default(0),
+    contractUntilSeason: integer("contract_until_season"),
+    freeSinceSeason: integer("free_since_season"),
+    lastClubId: uuid("last_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("analysts_club").on(t.clubId)],
+);
+
+/**
  * PAF maçı (GAME_DESIGN › PAF ligi): A takım maçıyla aynı eşleşme, aynı gün; basit hesap (skor, gol
  * atanlar, dakikalar). A takım maçı kesinleşince yazılır.
  */
@@ -1040,12 +1066,14 @@ export const staffCandidates = pgTable(
     slot: integer("slot").notNull(),
     coachId: uuid("coach_id").references(() => coaches.id, { onDelete: "cascade" }),
     scoutId: uuid("scout_id").references(() => scouts.id, { onDelete: "cascade" }),
+    analystId: uuid("analyst_id").references(() => analysts.id, { onDelete: "cascade" }),
     salary: bigint("salary", { mode: "number" }).notNull(),
     signingFee: bigint("signing_fee", { mode: "number" }).notNull(),
   },
   (t) => [
     uniqueIndex("staff_candidates_coach").on(t.coachId),
     uniqueIndex("staff_candidates_scout").on(t.scoutId),
+    uniqueIndex("staff_candidates_analyst").on(t.analystId),
     index("staff_candidates_club").on(t.clubId, t.kind),
   ],
 );

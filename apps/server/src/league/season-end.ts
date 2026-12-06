@@ -20,6 +20,7 @@ import { getSetting } from "../settings/service";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts, retireFreeCoaches } from "./coaches";
 import { expireContracts } from "./contracts";
+import { ageAnalysts, expireAnalystContracts, retireFreeAnalysts } from "./analysts";
 import { ageScouts, expireScoutContracts, retireFreeScouts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runRemainingDevelopment } from "./development";
@@ -91,6 +92,9 @@ export interface SeasonEndSummary {
   /** Bütün bir sezon kimsenin imzalamadığı için ligden ayrılan serbest avcılar. */
   freeScoutsLeft: string[];
   scoutsRetired: string[];
+  analystContractsExpired: string[];
+  freeAnalystsLeft: string[];
+  analystsRetired: string[];
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -131,6 +135,7 @@ export async function seasonEndInTx(
   // Antrenörler: oyuncuların yaşı artmadan (genç payı sezondaki yaşlarla) ve sözleşmeler bitmeden.
   const coachGrowth = await developCoaches(tx, season);
   const scoutsRetired = await ageScouts(tx);
+  const analystsRetired = await ageAnalysts(tx);
 
   const rules = await agingRules(tx);
   const clubOf = new Map(
@@ -171,6 +176,9 @@ export async function seasonEndInTx(
     scoutContractsExpired: [],
     freeScoutsLeft: [],
     scoutsRetired,
+    analystContractsExpired: [],
+    freeAnalystsLeft: [],
+    analystsRetired,
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -263,6 +271,8 @@ export async function seasonEndInTx(
   summary.freeCoachesLeft = await retireFreeCoaches(tx, season);
   summary.scoutContractsExpired = await expireScoutContracts(tx, season);
   summary.freeScoutsLeft = await retireFreeScouts(tx, season);
+  summary.analystContractsExpired = await expireAnalystContracts(tx, season);
+  summary.freeAnalystsLeft = await retireFreeAnalysts(tx, season);
 
   // --- 6. Sponsor primleri: hedef tuttuysa (iptal edilen sezonda yok) ---
   const sponsorBonuses = await settleSponsors(tx, season, now);
@@ -294,6 +304,11 @@ export async function seasonEndInTx(
         : {}),
       ...(summary.freeScoutsLeft.length ? { freeScoutsLeft: summary.freeScoutsLeft } : {}),
       ...(scoutsRetired.length ? { scoutsRetired } : {}),
+      ...(summary.analystContractsExpired.length
+        ? { analystContractsExpired: summary.analystContractsExpired }
+        : {}),
+      ...(summary.freeAnalystsLeft.length ? { freeAnalystsLeft: summary.freeAnalystsLeft } : {}),
+      ...(analystsRetired.length ? { analystsRetired } : {}),
       ...(sponsorBonuses ? { sponsorBonuses } : {}),
     },
   });
