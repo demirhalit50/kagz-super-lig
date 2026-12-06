@@ -739,7 +739,7 @@ export const MODEL = {
     scenarioMinute: 60,
     /** Otomatik yorgunluk değişikliği: bu dakikadan sonra, kondisyon bu değerin altındaysa. */
     fatigueMinute: 60,
-    fatigueBelow: 65,
+    fatigueBelow: 72,
     /** Yorgunluk değişikliklerinde sakatlık için yedekte tutulan hak. */
     reserveForInjury: 1,
     /** Yorgunluk değişikliğinde yedeğin mevki cezası en çok bu kadar olur (aynı ya da yakın mevki). */
