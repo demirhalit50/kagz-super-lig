@@ -151,6 +151,11 @@ describe("kavga", () => {
     for (const id of [b.playerId, b.targetPlayerId]) {
       const s = slotOf(id);
       if (!s) continue; // oyuna sonradan girmiş olabilir
+      // Kavgayı başlatan faul ikinci sarıysa oyuncu kavga kartlarından önce atılmıştır.
+      const sentOff = r.events.some(
+        (e) => e.type === "redCard" && e.playerId === id && e.t < cardT,
+      );
+      if (sentOff) continue;
       const x = at[s.side][s.k * 2]!;
       const y = at[s.side][s.k * 2 + 1]!;
       expect(Math.hypot(x - spot[0], y - spot[1])).toBeLessThan(30);

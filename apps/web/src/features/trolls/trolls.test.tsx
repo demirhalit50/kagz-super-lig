@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ClubBadge } from "@/components/ClubBadge";
 import { api } from "@/lib/api";
 import { clubs, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { recordPurchase } from "@/mocks/betting";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { ageTrolls, setDefense } from "@/mocks/trolls";
 import { MarketPage } from "@/pages/MarketPage";
@@ -84,6 +85,9 @@ describe("kara market: trol (mock)", () => {
   });
 
   it("yalan haber: önce gerçek gibi, 24 saat sonra damga; anonimse ad yok", async () => {
+    // İki yalan haber pahalı; mock bakiye motorun maç sonuçlarına bağlı olduğu için jeton eklenir
+    // (eksi tutarlı "satın alma" = bakiyeye ekleme).
+    recordPurchase(mockUser.id, "test-jeton", -5000, Date.now());
     await troll({ kind: "fakeNews", templateId: "crisis" });
     await troll({ kind: "fakeNews", templateId: "diet", targetClubId: third, anonymous: true });
     const fakes = async () =>

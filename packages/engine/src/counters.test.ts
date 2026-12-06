@@ -156,8 +156,8 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
   it("derin blok + kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili (güç 1 > güç 0)", () => {
     const deep = team("deep", { mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 });
     const high = team("high", { pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 });
-    const on = pointsOf(play(deep, high, "deep-high", 300, 1));
-    const off = pointsOf(play(deep, high, "deep-high", 300, 0));
+    const on = pointsOf(play(deep, high, "deep-high", 600, 1));
+    const off = pointsOf(play(deep, high, "deep-high", 600, 0));
     expect(on).toBeGreaterThan(off + 0.08);
     // Mevki cezası kademelendirildi (0.24.0): taban seviye biraz düştü, fark (on − off) aynı.
     expect(on).toBeGreaterThan(1.33);

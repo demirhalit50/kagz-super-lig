@@ -7,6 +7,7 @@ import {
   MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
+  assignSlots,
   positionPenalty,
   SCENARIOS,
   TacticSchema,
@@ -95,19 +96,15 @@ export function autoFill(
   // Sakat ve cezalı oyuncular yalnızca 11 kişi çıkmıyorsa ilk 11'e konur.
   const fit = players.filter(isAvailable);
   const candidates = fit.length >= FORMATION_LAYOUTS[formation].length ? fit : players;
-  const slots = FORMATION_LAYOUTS[formation].map((slot) => {
-    let best: PlayerPublic | null = null;
-    let bestScore = -Infinity;
-    for (const p of candidates) {
-      if (used.has(p.id)) continue;
-      const score = p.currentAbility - positionPenalty(p.position, slot.position);
-      if (score > bestScore) {
-        best = p;
-        bestScore = score;
-      }
-    }
-    if (best) used.add(best.id);
-    return best?.id ?? null;
+  // En güçlü (yuva, oyuncu) eşleşmesinden başlanır; güç o mevkinin ağırlıklarıyla (maçtaki gibi).
+  const picked = assignSlots(
+    candidates,
+    FORMATION_LAYOUTS[formation].map((slot) => slot.position),
+  );
+  const slots = picked.map((i) => {
+    const p = i >= 0 ? candidates[i] : undefined;
+    if (p) used.add(p.id);
+    return p?.id ?? null;
   });
 
   const left = players.filter((p) => !used.has(p.id));

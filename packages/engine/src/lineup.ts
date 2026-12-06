@@ -1,4 +1,5 @@
-import type { Formation, Position, Tactic, TeamInstructions } from "@kagz/shared";
+import type { Attributes, Formation, Position, Tactic, TeamInstructions } from "@kagz/shared";
+import { computeCurrentAbility } from "./ability";
 import { FORMATION_SLOTS } from "./formations";
 import { positionPenalty } from "./position-penalty";
 
@@ -17,6 +18,46 @@ interface PickablePlayer {
   id: string;
   position: Position;
   currentAbility: number;
+  /** Varsa yuvadaki güç o mevkinin özellik ağırlıklarıyla hesaplanır (maçtaki gibi). */
+  attributes?: Attributes;
+}
+
+/**
+ * Otomatik dizilim için oyuncunun bir yuvadaki gücü (1–100): kendi mevkisinde MY, başka mevkide o
+ * mevkinin ağırlıklarıyla MY eksi mevki cezası (maçta `team.ts` › `slotScore` gibi). Web için
+ * aynısı `@kagz/shared` › `slot-ability.ts`'de (test ikisinin aynı olduğunu denetler).
+ */
+export function slotAbility(
+  p: { position: Position; currentAbility: number; attributes?: Attributes },
+  slot: Position,
+): number {
+  if (p.position === slot) return p.currentAbility;
+  const base = p.attributes ? computeCurrentAbility(p.attributes, slot) : p.currentAbility;
+  return base - positionPenalty(p.position, slot);
+}
+
+/**
+ * Yuvalara oyuncu yerleştirir: bütün (yuva, oyuncu) çiftlerinden en güçlüsünden başlayarak, yuva ya
+ * da oyuncu boşsa atar (eşitlikte yuva, sonra oyuncu sırası; kimlikten bağımsız). Oyuncu önce en iyi
+ * olduğu yuvaya gider. Dönen dizi yuva sırasıyla oyuncu indeksi (yoksa −1).
+ */
+export function assignSlots(
+  players: readonly { position: Position; currentAbility: number; attributes?: Attributes }[],
+  slots: readonly Position[],
+): number[] {
+  const pairs: { s: number; p: number; v: number }[] = [];
+  slots.forEach((slot, s) =>
+    players.forEach((pl, p) => pairs.push({ s, p, v: slotAbility(pl, slot) })),
+  );
+  pairs.sort((a, b) => b.v - a.v || a.s - b.s || a.p - b.p);
+  const result = slots.map(() => -1);
+  const used = new Set<number>();
+  for (const { s, p } of pairs) {
+    if (result[s] !== -1 || used.has(p)) continue;
+    result[s] = p;
+    used.add(p);
+  }
+  return result;
 }
 
 /**
@@ -30,23 +71,18 @@ export function autoPickTactic(
   instructions: TeamInstructions = DEFAULT_INSTRUCTIONS,
 ): Tactic {
   const slots = FORMATION_SLOTS[formation];
-  const used = new Set<number>();
-  // Önce kaleci, sonra diğer yuvalar sırayla.
-  const lineup = slots.map((slot, slotIndex) => {
-    let best = -1;
-    let bestScore = -Infinity;
-    players.forEach((p, i) => {
-      if (used.has(i)) return;
-      const score = p.currentAbility - positionPenalty(p.position, slot.position);
-      if (score > bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    });
-    if (best < 0) throw new Error("Dizilim için yeterli oyuncu yok (en az 11 gerekli)");
-    used.add(best);
-    return { slot: slotIndex, playerId: players[best]!.id, role: slot.role };
-  });
+  const picked = assignSlots(
+    players,
+    slots.map((s) => s.position),
+  );
+  if (picked.some((i) => i < 0))
+    throw new Error("Dizilim için yeterli oyuncu yok (en az 11 gerekli)");
+  const used = new Set(picked);
+  const lineup = slots.map((slot, slotIndex) => ({
+    slot: slotIndex,
+    playerId: players[picked[slotIndex]!]!.id,
+    role: slot.role,
+  }));
   const bench = players
     .map((p, i) => ({ p, i }))
     .filter(({ i }) => !used.has(i))
