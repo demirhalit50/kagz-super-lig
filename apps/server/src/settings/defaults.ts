@@ -1264,6 +1264,34 @@ export const SETTINGS = {
     default: 0.5,
     description: "Analisti erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
+  // TODO(design): rapor seviyesi ve Gözlem eşikleri öneridir (GAME_DESIGN › Analist).
+  "analyst.reportLevels": {
+    schema: z.tuple([
+      z.number().int().min(1).max(20),
+      z.number().int().min(1).max(20),
+      z.number().int().min(1).max(20),
+    ]),
+    default: [1, 8, 15],
+    description:
+      "Rapor derinliği: özellik (maç sonu raporunda Maç okuma, rakip raporunda Rakip analizi) bu eşiklere varınca seviye 1, 2, 3",
+  },
+  "analyst.observation": {
+    schema: z.object({
+      perInstruction: z.number().int().min(1).max(20),
+      roles: z.array(
+        z.object({ from: z.number().int().min(1).max(20), count: z.number().int().min(0).max(10) }),
+      ),
+    }),
+    default: {
+      perInstruction: 4,
+      roles: [
+        { from: 12, count: 3 },
+        { from: 17, count: 6 },
+      ],
+    },
+    description:
+      "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
+  },
   "analyst.retireAge": {
     schema: z.number().int().min(30).max(100),
     default: 70,

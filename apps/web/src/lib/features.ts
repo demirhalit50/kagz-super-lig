@@ -53,10 +53,10 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getSeasonLeaders"],
   },
-  /** Analist (GAME_DESIGN › Analist): sunucu yazılınca açılır. */
+  /** Analist (GAME_DESIGN › Analist). Karşı taktik etkisi (motor) ayrı iş. */
   analyst: {
     label: "Analist",
-    ready: false,
+    ready: true,
     endpoints: [
       "listAnalysts",
       "getClubAnalyst",
