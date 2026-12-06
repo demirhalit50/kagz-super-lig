@@ -2,6 +2,7 @@ import type { Tactic } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import {
   counterSuggestion,
+  isCounterTactic,
   flankOf,
   mostCommonFlank,
   reportLevel,
@@ -77,5 +78,16 @@ describe("analist raporu hesapları", () => {
     expect(r12.roles.map((x) => x.playerId)).toEqual(["p1", "p2", "p3"]);
     expect(revealTactic(tactic, 20, rules).hiddenLeft).toBe(16 - 5 - 6);
     expect(revealTactic(null, 20, rules)).toEqual({ instructions: {}, roles: [], hiddenLeft: 0 });
+  });
+
+  it("doğru karşı taktik: uzun top yüksek hatta, derin blok hücumcuya, geniş oyun dar savunana", () => {
+    expect(isCounterTactic({ ...mid, passingStyle: 5 }, { ...mid, defensiveLine: 5 })).toBe(true);
+    expect(isCounterTactic({ ...mid, passingStyle: 5 }, { ...mid, pressing: 4 })).toBe(true);
+    expect(
+      isCounterTactic({ ...mid, defensiveLine: 1, mentality: 2 }, { ...mid, mentality: 5 }),
+    ).toBe(true);
+    expect(isCounterTactic({ ...mid, width: 5 }, { ...mid, width: 1 })).toBe(true);
+    expect(isCounterTactic(mid, mid)).toBe(false);
+    expect(isCounterTactic({ ...mid, width: 5 }, mid)).toBe(false);
   });
 });

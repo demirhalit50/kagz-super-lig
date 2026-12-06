@@ -68,6 +68,8 @@ export const MatchInputTeamSchema = z
           })
           .strict()
           .optional(),
+        /** Analistin karşı taktik etkisi (GAME_DESIGN › Analist › Maça küçük etki), 0–1. */
+        counterBonus: z.number().min(0).max(1).optional(),
       })
       .strict()
       .optional(),

@@ -70,6 +70,12 @@ export interface TeamStaff {
    * göre, 0–0,5. Senaryo o formasyona geçince `unfamiliarity` yerine geçer; yoksa kayıp yok.
    */
   scenarioUnfamiliarity?: PerScenario<number>;
+  /**
+   * Analistin karşı taktik etkisi (GAME_DESIGN › Analist › Maça küçük etki): kayıtlı taktik rakibe
+   * karşı doğru bir karşı taktikse sunucu analistin Rakip analizine göre yazar (0–1; yoksa 0).
+   * Takım topa sahipken taktik etkileri (`tacticStrength`) bu oranda güçlenir.
+   */
+  counterBonus?: number;
 }
 
 /**
@@ -146,7 +152,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.22.0";
+export const ENGINE_VERSION = "0.23.0";
 
 export interface MatchResult {
   meta: {
