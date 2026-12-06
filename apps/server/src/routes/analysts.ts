@@ -3,13 +3,11 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { forbidden } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { analystMatchReport, analystOpponentReport } from "../league/analyst-reports";
 import { analystShortlist, signAnalyst } from "../league/analyst-shortlist";
 import { clubAnalyst, fireAnalyst, listAnalysts } from "../league/analysts";
 
-/**
- * Analist uçları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). Raporlar
- * (`getAnalystMatchReport`, `getAnalystOpponentReport`) sonraki adımda eklenir.
- */
+/** Analist uçları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). */
 export function analystRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db } = deps;
   const clock = () => deps.now?.() ?? new Date();
@@ -48,5 +46,17 @@ export function analystRoutes(app: FastifyInstance, deps: AppDeps) {
       contractSeasons: body.contractSeasons,
       now: clock(),
     });
+  });
+
+  /** Maç sonu raporu (yalnızca sahibine; analist yoksa ya da maç bitmediyse null). */
+  registerRoute(app, contract.getAnalystMatchReport, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return analystMatchReport(db, params.clubId, params.fixtureId);
+  });
+
+  /** Sıradaki rakibin raporu (yalnızca sahibine; analist ya da sıradaki maç yoksa null). */
+  registerRoute(app, contract.getAnalystOpponentReport, async ({ params, user }) => {
+    assertOwner(user?.clubId, params.clubId);
+    return analystOpponentReport(db, params.clubId);
   });
 }
