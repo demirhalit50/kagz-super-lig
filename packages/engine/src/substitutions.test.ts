@@ -212,6 +212,11 @@ describe("senaryo taktikleri", () => {
           e.minute < MODEL.substitutions.fatigueMinute,
       );
       if (!sub) continue;
+      // Çıkan oyuncu sakatlanmışsa aynı değişiklik sakatlık için erken de yapılabilir.
+      const injured = r.events.some(
+        (e) => e.type === "injury" && e.playerId === out && e.seq < sub.seq,
+      );
+      if (injured) continue;
       executed++;
       expect(sub.minute).toBeGreaterThanOrEqual(30);
       const s = scoreAt(r, sub.seq);

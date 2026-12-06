@@ -34,6 +34,9 @@ afterAll(() => {
 beforeEach(async () => {
   resetMockSession();
   await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
+  // Mock bakiye motorun maç sonuçlarına bağlı; troller pahalı olduğu için jeton eklenir (eksi tutarlı
+  // "satın alma" = bakiyeye ekleme).
+  recordPurchase(mockUser.id, "test-jeton", -5000, Date.now());
 });
 
 const other = clubs[1]!.id;
@@ -85,9 +88,6 @@ describe("kara market: trol (mock)", () => {
   });
 
   it("yalan haber: önce gerçek gibi, 24 saat sonra damga; anonimse ad yok", async () => {
-    // İki yalan haber pahalı; mock bakiye motorun maç sonuçlarına bağlı olduğu için jeton eklenir
-    // (eksi tutarlı "satın alma" = bakiyeye ekleme).
-    recordPurchase(mockUser.id, "test-jeton", -5000, Date.now());
     await troll({ kind: "fakeNews", templateId: "crisis" });
     await troll({ kind: "fakeNews", templateId: "diet", targetClubId: third, anonymous: true });
     const fakes = async () =>
