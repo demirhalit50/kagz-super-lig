@@ -466,6 +466,8 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] [S] Sözleşme: analist (3 özellik, herkese açık), aday listesi ve imza, maç sonu raporu, rakip raporu, rakip kartında görünen gizli bilgiler
   - [x] [F] Ekran ve mock: analist sayfası (antrenör ekranı deseni), maç raporunda analist bölümü, taktik sayfasında rakip raporu ve rakip kartında açılan bilgiler
   - [ ] [B] Sunucu: aday listesi, imza / kovma, bot analistleri, rapor üretimi, gizli bilgilerin Gözlem eşiğine göre açılması
+    - [x] Aday listesi, imza / kovma, bot analistleri, maaş, sezon sonu (Halit, 2026-12-06)
+    - [ ] Rapor üretimi, gizli bilgilerin Gözlem eşiğine göre açılması
   - [x] [F] Canlı öneri: öne geçince ya da geriye düşünce antrenör / analist önerisi ve "Uygula" (canlı taktik değişikliği; yalnızca web, GAME_DESIGN › Analist › Canlı öneri)
   - [ ] [B] Motor: karşı taktik etkisine analist çarpanı (girdide), denge testi
 

@@ -52,6 +52,7 @@ import { playerRoutes } from "./routes/players";
 import { pressRoutes } from "./routes/press";
 import { rivalryRoutes } from "./routes/rivalries";
 import { scoutRoutes } from "./routes/scouts";
+import { analystRoutes } from "./routes/analysts";
 import { totpRoutes } from "./routes/totp";
 import { voiceRoutes } from "./routes/voice";
 import { trollsRoutes } from "./routes/trolls";
@@ -164,6 +165,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   mascotRoutes(app, deps);
   youthRoutes(app, deps);
   scoutRoutes(app, deps);
+  analystRoutes(app, deps);
   facilityRoutes(app, deps);
   sponsorRoutes(app, deps);
   tradeRoutes(app, deps);

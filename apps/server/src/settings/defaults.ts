@@ -1200,6 +1200,75 @@ export const SETTINGS = {
     default: 70,
     description: "Avcı bu yaşa gelince sezon sonunda emekli olur",
   },
+  // --- Analist (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). Kiralama antrenörle aynı kurallar;
+  // maaş ve imza ücreti antrenör formülüyle (ölçek web mock'undan).
+  // TODO(design): üretim aralıkları ve ölçek öneridir; simülasyonla ayarlanır.
+  "analyst.shortlist": {
+    schema: z.object({
+      strengthPerLevel: z.number().min(0.5).max(20),
+      maxLevel: z.number().min(0).max(6),
+      jitter: z.number().int().min(0).max(3),
+      freeAgentTolerance: z.number().min(0).max(20),
+    }),
+    default: { strengthPerLevel: 3, maxLevel: 3, jitter: 1, freeAgentTolerance: 1 },
+    description:
+      "Haftalık analist aday listesi: antrenör listesiyle aynı kural (ilk 11 gücü lig ortalamasından her strengthPerLevel MY farkta genel seviye 1 kayar, en fazla ±maxLevel; scout ağı kayması; ±jitter şans payı; serbest analist özellik ortalaması hedefe freeAgentTolerance kadar yakınsa listeye çıkar)",
+  },
+  "analyst.generator": {
+    schema: z.object({
+      strongMin: z.number().int().min(1).max(20),
+      strongMax: z.number().int().min(1).max(20),
+      otherMin: z.number().int().min(1).max(20),
+      otherMax: z.number().int().min(1).max(20),
+      weakMin: z.number().int().min(1).max(20),
+      weakMax: z.number().int().min(1).max(20),
+      ageMin: z.number().int().min(25).max(80),
+      ageMax: z.number().int().min(25).max(80),
+      levelSpread: z.number().int().min(0).max(6),
+    }),
+    default: {
+      strongMin: 14,
+      strongMax: 19,
+      otherMin: 8,
+      otherMax: 13,
+      weakMin: 2,
+      weakMax: 6,
+      ageMin: 28,
+      ageMax: 62,
+      levelSpread: 3,
+    },
+    description:
+      "Üretilen analist: 1 güçlü yön, 1 zayıf yön ve diğer özelliğin aralıkları (1–20); yaş aralığı; genel seviye farkı (bütün aralıklar ±levelSpread kayar, çoğu analist ortada)",
+  },
+  "analyst.salary": {
+    schema: z.object({
+      base: z.number().min(1),
+      growth: z.number().min(1).max(2),
+      pivot: z.number().min(1).max(20),
+    }),
+    default: { base: 120_000, growth: 1.12, pivot: 10 },
+    description: "Analistin sezonluk maaşı (€): base × growth^(özellik ortalaması − pivot)",
+  },
+  "analyst.basePriceMultiple": {
+    schema: z.number().min(0).max(20),
+    default: 2.5,
+    description: "Analistin imza ücreti (doğrudan anlaşma): sezonluk maaşının bu katı",
+  },
+  "analyst.contractSeasons": {
+    schema: z.object({ min: z.number().int().min(1).max(3), max: z.number().int().min(1).max(3) }),
+    default: { min: 1, max: 3 },
+    description: "Bot kulübün tuttuğu analistin sözleşmesi: bu aralıkta rastgele sezon sayısı",
+  },
+  "analyst.fireCompensationRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description: "Analisti erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
+  },
+  "analyst.retireAge": {
+    schema: z.number().int().min(30).max(100),
+    default: 70,
+    description: "Analist bu yaşa gelince sezon sonunda emekli olur",
+  },
   // --- Tesisler (GAME_DESIGN › Stadyum ve ekonomi; Hamıbıra kararı, 2026-12-02) ---
   "facility.constructionDays": {
     schema: z.number().int().min(1).max(120),

@@ -19,6 +19,7 @@ import {
   matches,
   players,
   scouts,
+  analysts,
 } from "../db/schema";
 import { wageCap } from "../domain/pricing";
 import { formPoints, ticketIncome, type Result } from "../domain/tickets";
@@ -242,6 +243,14 @@ export async function recordMatchFinance(
         .where(inArray(scouts.clubId, [fixture.homeClubId, fixture.awayClubId]))
     ).map((c) => [c.clubId, c.salary]),
   );
+  const analystWages = new Map(
+    (
+      await tx
+        .select({ clubId: analysts.clubId, salary: analysts.salary })
+        .from(analysts)
+        .where(inArray(analysts.clubId, [fixture.homeClubId, fixture.awayClubId]))
+    ).map((c) => [c.clubId, c.salary]),
+  );
   const facility = await facilityFinance(tx, [fixture.homeClubId, fixture.awayClubId]);
   // 1. Lig'de maç geliri Süper Lig'in `league.firstDivisionIncomeFactor` oranı.
   const divisionFactor =
@@ -325,6 +334,17 @@ export async function recordMatchFinance(
         amount: -scoutWeekly,
         kind: "coachWages",
         description: `Yetenek avcısı maaşı, ${fixture.round}. hafta`,
+      });
+    }
+    // Analistin maaşı da personel gideridir (`coachWages` kalemi).
+    const analystWeekly = Math.round((analystWages.get(clubId) ?? 0) / rounds);
+    if (analystWeekly > 0) {
+      await addTransaction(tx, {
+        ...base,
+        clubId,
+        amount: -analystWeekly,
+        kind: "coachWages",
+        description: `Analist maaşı, ${fixture.round}. hafta`,
       });
     }
   }

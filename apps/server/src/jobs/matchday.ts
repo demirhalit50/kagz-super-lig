@@ -43,6 +43,7 @@ import { completeConstructions } from "../league/facilities";
 import { topUpOpenPools, type PoolTopUp } from "../league/transfer-window";
 import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
+import { ensureBotAnalysts } from "../league/analyst-shortlist";
 import { ensureBotCoaches } from "../league/coach-shortlist";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
@@ -91,6 +92,8 @@ export interface MatchdaySummary {
   constructionsCompleted: number;
   /** Antrenörsüz kaldığı için kendiliğinden antrenör tutan bot kulüp sayısı. */
   botCoachesHired: number;
+  /** Analistsiz kaldığı için kendiliğinden analist tutan bot kulüp sayısı. */
+  botAnalystsHired: number;
   /** Seçim süresi dolduğu için kendiliğinden sabit sponsor teklifi verilen kulüp sayısı. */
   sponsorsAssigned: number;
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
@@ -109,6 +112,7 @@ export interface MatchdaySummary {
       | "auction"
       | "facilities"
       | "botCoaches"
+      | "botAnalysts"
       | "goalOfWeek"
       | "betting"
       | "sponsor";
@@ -587,6 +591,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     auctionPoolsToppedUp: [],
     constructionsCompleted: 0,
     botCoachesHired: 0,
+    botAnalystsHired: 0,
     sponsorsAssigned: 0,
     skipped: 0,
     failed: [],
@@ -817,6 +822,12 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.botCoachesHired = await ensureBotCoaches(db);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "botCoaches", error: message(err) });
+  }
+  // Bot kulüplerin analisti (GAME_DESIGN › Analist › Kiralama: "Bot kulüpler analistini kendiliğinden tutar").
+  try {
+    summary.botAnalystsHired = await ensureBotAnalysts(db);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "botAnalysts", error: message(err) });
   }
 
   // --- 7. Transfer dönemleri ---

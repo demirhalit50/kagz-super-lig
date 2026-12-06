@@ -29,6 +29,7 @@ import {
   pressQuestions,
   rivalryEntries,
   scouts,
+  analysts,
   seasonDivisions,
   seasons,
   staffCandidates,
@@ -166,6 +167,7 @@ export async function resetLeague(
     await tx.delete(players);
     await tx.delete(coaches);
     await tx.delete(scouts);
+    await tx.delete(analysts);
     await tx.delete(tactics);
     await tx.delete(budgetTransactions);
 
