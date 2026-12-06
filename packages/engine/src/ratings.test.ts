@@ -67,12 +67,13 @@ describe("oyuncu puanları ve maçın oyuncusu", () => {
         expect(x.rating).toBeLessThanOrEqual(10);
         expect(Math.round(x.rating * 10)).toBeCloseTo(x.rating * 10, 6);
       }
-      // İlk 11'in hepsi (10 dakikadan önce çıkan nadir durum hariç) puan alır.
+      // İlk 11'in hepsi (10 dakikadan önce oyundan çıkan ya da kırmızı gören nadir durum hariç)
+      // puan alır.
       const rated = new Set(allRatings(r).map((x) => x.playerId));
       const early = new Set(
         r.events
-          .filter((e) => e.type === "substitution" && e.minute < 10)
-          .map((e) => e.targetPlayerId),
+          .filter((e) => (e.type === "substitution" || e.type === "redCard") && e.minute < 10)
+          .map((e) => (e.type === "redCard" ? e.playerId : e.targetPlayerId)),
       );
       for (const p of [...r.lineups.home, ...r.lineups.away]) {
         if (!early.has(p.playerId)) expect(rated.has(p.playerId)).toBe(true);

@@ -355,7 +355,12 @@ describe("yeni senaryolar ve öncelik", () => {
       if (changes.length === 0) continue;
       triggered++;
       const first = changes[0]!;
-      expect(first.t).toBeLessThan(20 * 60 + 60);
+      // İlk 20 dakikada gol yenmiş olmalı; senaryo geride olunan ilk anda (45'e kadar) açılır.
+      const earlyConceded = r.events.some(
+        (e) => e.type === "goal" && e.side === "away" && e.t < 20 * 60 + 60 && e.seq < first.seq,
+      );
+      expect(earlyConceded).toBe(true);
+      expect(first.t).toBeLessThanOrEqual(45 * 60);
       const s = scoreAt(r, first.seq);
       expect(s.home).toBeLessThan(s.away);
       // Sonra asıl taktiğe dönülür: eşitlenince ya da en geç devre arasında.

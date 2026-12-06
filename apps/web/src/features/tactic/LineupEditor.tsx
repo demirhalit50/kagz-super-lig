@@ -396,7 +396,7 @@ export function PitchLines() {
 
 /**
  * Dairenin sağ alt köşesinde, oyuncu kendi mevkisinde değilse otomatik dizilimin kullandığı ceza
- * (aynı grup −6, kanat↔forvet ya da orta↔kanat −12, uzak mevki −25; kaleci yuvası ×).
+ * (mesafeye göre −3 / −6 / −12 / −18 / −25, GAME_DESIGN › Mevki dışı oynama; kaleci yuvası ×).
  */
 function SlotPenalty({ player, slot }: { player: Position; slot: Position }) {
   const pen = positionPenalty(player, slot);

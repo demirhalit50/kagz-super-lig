@@ -7,6 +7,7 @@ import {
   MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
+  positionPenalty,
   SCENARIOS,
   TacticSchema,
   type Formation,
@@ -76,17 +77,8 @@ export function isOutOfPosition(player: Position, slot: Position): boolean {
   return GROUP[player] !== GROUP[slot];
 }
 
-/** Otomatik doldurma için uygunluk cezası (motorun kullandığıyla aynı ölçek; 0 = kendi mevkisi). */
-export function positionPenalty(player: Position, slot: Position): number {
-  if (player === slot) return 0;
-  if (player === "GK" || slot === "GK") return 1000;
-  const a = GROUP[player];
-  const b = GROUP[slot];
-  if (a === b) return 6;
-  if ((a === "WIDE" && b === "FWD") || (a === "FWD" && b === "WIDE")) return 12;
-  if ((a === "MID" && b === "WIDE") || (a === "WIDE" && b === "MID")) return 12;
-  return 25;
-}
+/** Otomatik doldurma için uygunluk cezası (motorla aynı tablo, shared kopyası). */
+export { positionPenalty };
 
 const defaultRoles = (f: Formation): Role[] => FORMATION_LAYOUTS[f].map((s) => s.role);
 
