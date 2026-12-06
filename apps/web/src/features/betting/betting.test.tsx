@@ -53,9 +53,10 @@ describe("iddia (mock)", () => {
     }
   });
 
-  it("bülten: iki hafta, cömert oranlar, kendi maçında aleyhine seçim kapalı", async () => {
+  it("bülten: yalnızca sıradaki hafta, cömert oranlar, kendi maçında aleyhine seçim kapalı", async () => {
     const b = await api.getBettingBoard();
     expect(b.fixtures.length).toBeGreaterThan(0);
+    expect(new Set(b.fixtures.map((f) => f.scheduledAt)).size).toBe(1);
     for (const f of b.fixtures) {
       const result = f.markets.find((m) => m.market === "result")!;
       // %10 cömert: olasılıkların toplamı ~1/1,1.

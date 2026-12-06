@@ -42,7 +42,8 @@ import { priceFixture, type OddsPlayer, type PricedMarkets } from "./odds";
  * - Kupon oynanınca jeton düşer ve oran sabitlenir; kazanç maç işlenince yatar.
  */
 
-const WINDOW_ROUNDS = 2;
+/** Bültende yalnızca sıradaki hafta (Halit kararı, 2026-12-06; önce iki haftaydı). */
+const WINDOW_ROUNDS = 1;
 
 export async function bettingRules(db: Db): Promise<BettingRules> {
   return {
@@ -113,7 +114,7 @@ interface OpenFixture {
   closesAt: Date;
 }
 
-/** Kuponu henüz kapanmamış maçlar: oynanmamış ilk iki haftanın maçları. */
+/** Kuponu henüz kapanmamış maçlar: oynanmamış ilk haftanın maçları. */
 async function openFixtures(db: Db, rules: BettingRules, now: Date): Promise<OpenFixture[]> {
   const closeMs = rules.closeMinutes * 60_000;
   const rows = await db
