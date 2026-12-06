@@ -20,6 +20,7 @@ import {
 import { openedWaves, waveCount, waveOpensAt, waveRules } from "../league/auction-waves";
 import { getSetting } from "../settings/service";
 import { escapeHtml, type Mailer, type MailMessage } from "./mailer";
+import { official } from "../league/competition";
 
 /**
  * Hatırlatma ve duyuru e-postaları (GAME_DESIGN › Teknik notlar › E-posta; shared `email.ts`).
@@ -144,6 +145,7 @@ export async function queueTacticReminders(db: Db, now: Date): Promise<number> {
         eq(fixtures.status, "scheduled"),
         gt(fixtures.scheduledAt, new Date(now.getTime() + lockMs)),
         lte(fixtures.scheduledAt, new Date(now.getTime() + lockMs + leadMs)),
+        official(),
       ),
     );
   if (due.length === 0) return 0;
@@ -180,6 +182,7 @@ export async function queueTacticReminders(db: Db, now: Date): Promise<number> {
             or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
             lt(fixtures.scheduledAt, fixture.scheduledAt),
             inArray(fixtures.status, ["locked", "live", "played"]),
+            official(),
           ),
         );
       const since = previous?.at ?? null;

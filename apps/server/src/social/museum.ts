@@ -29,6 +29,7 @@ import { goalOfWeekResults } from "../db/schema-social";
 import { notFound } from "../http/errors";
 import { divisionMapOf, divisionTable } from "../league/divisions";
 import { getSetting } from "../settings/service";
+import { official } from "../league/competition";
 
 /**
  * Kulüp müzesi (GAME_DESIGN › Kulüp müzesi; sözleşme shared `museum.ts`). Tablo yok: her şey
@@ -231,6 +232,7 @@ async function playedMatches(db: Db, clubId: string): Promise<PlayedMatch[]> {
         eq(fixtures.status, "played"),
         // Hükmen maç oynanmadı: rekorlara ve oyuncu sayılarına girmez.
         eq(fixtures.forfeit, false),
+        official(),
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
       ),
     );

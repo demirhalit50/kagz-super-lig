@@ -11,6 +11,7 @@ import {
   type CoachDevelopmentRules,
 } from "../domain/coach-effects";
 import { getSetting } from "../settings/service";
+import { official } from "./competition";
 
 /** Kulübün antrenörünün özellikleri; antrenörü yoksa null. */
 export async function coachAttributesOf(db: Db, clubId: string): Promise<CoachAttributes | null> {
@@ -68,6 +69,7 @@ async function formationHistory(
         inArray(fixtures.status, ["played", "live"]),
         lt(fixtures.scheduledAt, fixture.scheduledAt),
         ne(fixtures.id, fixture.id),
+        official(),
       ),
     )
     .orderBy(desc(fixtures.scheduledAt))

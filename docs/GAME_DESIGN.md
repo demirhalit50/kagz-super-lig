@@ -107,6 +107,14 @@ Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak:
 
 **Gol ve asist krallığı (Halit kararı, 2026-12-06):** Puan tablosunun altında sezonun gol krallığı ve asist krallığı listelenir (ilk 10). Yalnızca lig maçları sayılır; kupa, play-off ve penaltı atışları sayılmaz, kendi kalesine gol kimsenin golü değildir. Asist golün asistidir (maç olayındaki pası veren). Eşitlikte daha az maç oynayan önde. İki lig varken her ligin listesi ayrıdır. Herkese açıktır.
 
+**Dostluk maçı (Halit kararı, 2026-12-06):**
+
+- **Teklif:** Menajer, menajeri olan başka bir kulübe maç teklif eder ve başlama saatini seçer. Karşı taraf kabul eder ya da reddeder; gönderen kabul edilene kadar geri çeker. Bot kulüple dostluk maçı yok. Teklif 24 saat geçerli; bir kulübün en çok 3 açık giden teklifi olur.
+- **Ne zaman:** Her zaman (sezon içinde ve dışında). Başlama saati en erken 10 dakika, en geç 7 gün sonra; iki kulübün başka bir maçına (resmi ya da dostluk) 2 saatten yakın olamaz.
+- **Maç:** Kabul edilince maç takvime girer; teklif eden ev sahibidir. Kayıtlı taktiklerle oynanır, canlı yayını herkes izler, canlı taktik değişikliği yapılır. Sakatlık, derbi ve kavga yok.
+- **Etkisi yok, ödülü yok:** Kondisyon düşmez, kart cezası ve sarı kart birikmez, sakat ve cezalı sayaçları ilerlemez; gelir, maaş, gelişim, istatistik, puan tablosu, krallık, iddia, müze, haftanın golü, ödüller, derbi gerginliği, alışma, analist ve haber akışı etkilenmez.
+- Sayılar `settings` › `friendly.*` içindedir.
+
 ## Oyuncu modeli
 
 Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen üç gizli değeri vardır. Şansın büyük kısmı bu üç değerde devreye girer, sonrası kullanıcının kararlarına bağlıdır.

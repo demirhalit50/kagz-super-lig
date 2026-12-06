@@ -31,6 +31,7 @@ import { goalOfWeekResults, goalOfWeekVotes } from "../db/schema-social";
 import { settleBetting } from "../social/betting";
 import { discardMatchFeed } from "../ai/feed";
 import { unfinished } from "./fixture-status";
+import { official } from "./competition";
 
 /**
  * İptal edilen sezon numarasının yeniden kullanılması (GAME_DESIGN › Yeni sezonun numarası; Halit
@@ -62,9 +63,12 @@ export async function reusableFrom(db: Db): Promise<number | null> {
   const latest = last?.season ?? null;
   if (latest === null) return null;
   const open = new Set(
-    (await db.selectDistinct({ season: fixtures.season }).from(fixtures).where(unfinished())).map(
-      (r) => r.season,
-    ),
+    (
+      await db
+        .selectDistinct({ season: fixtures.season })
+        .from(fixtures)
+        .where(and(unfinished(), official()))
+    ).map((r) => r.season),
   );
   const cancelled = new Set(rows.filter((r) => r.cancelledAt !== null).map((r) => r.season));
   let from: number | null = null;

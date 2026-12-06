@@ -10,6 +10,7 @@ import { getSetting } from "../settings/service";
 import { divisionMapOf } from "./divisions";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, seasonClubIds } from "./service";
+import { official } from "./competition";
 
 /**
  * Takım silme ve çöp kutusu (GAME_DESIGN › Takım silme ve çöp kutusu; sözleşme shared
@@ -46,6 +47,7 @@ async function openSeason(tx: Db): Promise<number | null> {
       and(
         eq(fixtures.season, season),
         inArray(fixtures.status, ["locked", "live", "played", "cancelled"]),
+        official(),
       ),
     )
     .limit(1);

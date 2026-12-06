@@ -48,12 +48,14 @@ const COMPETITION_LABEL: Record<Competition, string> = {
   league: "Lig",
   cup: "Kupa",
   playoff: "Play-off",
+  friendly: "Dostluk",
 };
 
 const EMPTY_TEXT: Record<Competition, string> = {
   league: "Bu sezon lig maçı yok.",
   cup: "Bu sezon kupa maçı yok.",
   playoff: "Play-off maçı lig maçları bitince kurulur.",
+  friendly: "Dostluk maçı yok.",
 };
 
 /**

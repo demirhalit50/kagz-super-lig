@@ -28,6 +28,7 @@ import {
   tacticReview,
 } from "../domain/analyst-report";
 import { getSetting } from "../settings/service";
+import { official } from "./competition";
 
 /**
  * Analist raporları (Halit kararı, 2026-12-06; GAME_DESIGN › Analist; sözleşme shared
@@ -186,6 +187,7 @@ export async function analystOpponentReport(
       and(
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
         inArray(fixtures.status, ["scheduled", "locked"]),
+        official(),
       ),
     )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round))
@@ -201,6 +203,7 @@ export async function analystOpponentReport(
       and(
         eq(fixtures.status, "played"),
         eq(fixtures.forfeit, false),
+        official(),
         or(eq(fixtures.homeClubId, opponentClubId), eq(fixtures.awayClubId, opponentClubId)),
       ),
     )

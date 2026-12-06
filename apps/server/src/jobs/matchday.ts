@@ -17,6 +17,7 @@ import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/con
 import { dayForm } from "../domain/day-form";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
+import { official } from "../league/competition";
 import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
 import { brawlConfig, recordTension, tensionOf } from "../league/derby";
 import { wornKits } from "../league/kits";
@@ -135,6 +136,7 @@ async function loadTeam(
   clubId: string,
   fixture: Pick<FixtureRow, "id" | "seed" | "scheduledAt" | "homeClubId" | "awayClubId">,
   recovery: RecoveryRules,
+  friendly = false,
 ): Promise<EngineTeam> {
   const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
   if (!club) throw new Error(`Kulüp yok: ${clubId}`);
@@ -171,7 +173,9 @@ async function loadTeam(
     tactic.instructions,
     fixture.scheduledAt,
   );
-  const staff = counterBonus > 0 ? { ...coachStaff, counterBonus } : coachStaff;
+  const withCounter = counterBonus > 0 ? { ...coachStaff, counterBonus } : coachStaff;
+  // Dostluk maçında sakatlık olmaz (GAME_DESIGN › Dostluk maçı).
+  const staff = friendly ? { ...withCounter, injuryRisk: 0 } : withCounter;
   // Basın toplantısı morali (GAME_DESIGN › Basın toplantısı); moral normalse alan yazılmaz.
   const moraleBonus = await pressMoraleBonus(db, fixture.id, clubId);
   return {
@@ -244,6 +248,8 @@ async function withPendingAftermath(
         eq(fixtures.status, "live"),
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
         lt(fixtures.scheduledAt, sameTimeBefore(fixture.scheduledAt)),
+        // Dostluk maçı oyunculara iz bırakmaz.
+        official(),
       ),
     )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
@@ -299,12 +305,16 @@ async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
 async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // jsonb'ye yazılıp okunacak: özet de aynı (JSON'dan geçmiş) değer üzerinden hesaplanır.
   const recovery = await recoveryRules(tx);
+  // Dostluk maçı (GAME_DESIGN › Dostluk maçı): derbi, kavga ve sakatlık yok.
+  const friendly = fixture.competition === "friendly";
   // Derbi (GAME_DESIGN › Derbiler): gerginlik kilit anında eşiğe ulaştıysa kart olasılığı artar.
-  const tension = await tensionOf(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
-  const derby = tension >= (await getSetting(tx, "derby.threshold"));
+  const tension = friendly
+    ? 0
+    : await tensionOf(tx, fixture.homeClubId, fixture.awayClubId, fixture.season);
+  const derby = !friendly && tension >= (await getSetting(tx, "derby.threshold"));
   const cardMultiplier = derby ? await getSetting(tx, "derby.cardMultiplier") : 1;
   // Kavga (GAME_DESIGN › Derbiler › Kavga): gerginliğe bağlı olasılık; düşükse ayar yazılmaz.
-  const brawl = await brawlConfig(tx, tension);
+  const brawl = friendly ? null : await brawlConfig(tx, tension);
   // Kupa (GAME_DESIGN › Lig kupası): uzatma ve penaltı, finalde tarafsız saha, kupa ateşi.
   const cup = fixture.competition === "cup" ? await cupMatchSetup(tx, fixture) : null;
   // Play-off (iki lig): tarafsız saha, uzatma ve penaltı.
@@ -321,11 +331,11 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
         ...(playoff ?? {}),
       },
       home: {
-        ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery)),
+        ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery, friendly)),
         ...underdog(fixture.homeClubId),
       },
       away: {
-        ...(await loadTeam(tx, fixture.awayClubId, fixture, recovery)),
+        ...(await loadTeam(tx, fixture.awayClubId, fixture, recovery, friendly)),
         ...underdog(fixture.awayClubId),
       },
       // Formalar (GAME_DESIGN › Forma tasarımı): motor kullanmaz; maç ekranı ve 3D tekrar için.
@@ -340,12 +350,16 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   return input;
 }
 
-/** İki kulüpten birinin bu maçtan önce başlayan, verilen durumdaki bir maçı var mı. */
+/**
+ * İki kulüpten birinin bu maçtan önce başlayan, verilen durumdaki bir maçı var mı. Dostluk maçı
+ * oyunculara iz bırakmadığı için sıra beklemez ve resmi maçlara da sıra bekletmez.
+ */
 async function hasEarlierFixture(
   tx: Db,
   fixture: FixtureRow,
   statuses: ("scheduled" | "locked" | "live")[],
 ): Promise<boolean> {
+  if (fixture.competition === "friendly") return false;
   const clubIds = [fixture.homeClubId, fixture.awayClubId];
   const [row] = await tx
     .select({ id: fixtures.id })
@@ -355,6 +369,7 @@ async function hasEarlierFixture(
         inArray(fixtures.status, statuses),
         or(inArray(fixtures.homeClubId, clubIds), inArray(fixtures.awayClubId, clubIds)),
         lt(fixtures.scheduledAt, sameTimeBefore(fixture.scheduledAt)),
+        official(),
       ),
     )
     .limit(1);
@@ -484,6 +499,12 @@ async function finalizeFixture(
   aftermath: MatchAftermathData,
   at: Date,
 ): Promise<void> {
+  if (fixture.competition === "friendly") {
+    // Dostluk maçı (GAME_DESIGN › Dostluk maçı): sonuç açılır, başka hiçbir şey işlenmez.
+    await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
+    await tx.update(matches).set({ finishedAt: at }).where(eq(matches.fixtureId, fixture.id));
+    return;
+  }
   await recordAvailability(tx, fixture, input, {
     events: match.events,
     injuries: aftermath.injuries,
@@ -610,7 +631,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
   const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
   const due = (cutoff: Date) =>
     options.upToRound !== undefined
-      ? lte(fixtures.round, options.upToRound)
+      ? and(lte(fixtures.round, options.upToRound), official())
       : lte(fixtures.scheduledAt, cutoff);
 
   // --- 1. Kilit ---

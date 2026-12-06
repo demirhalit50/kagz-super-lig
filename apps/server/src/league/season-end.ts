@@ -27,6 +27,7 @@ import { runRemainingDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
 import { settleSponsors } from "./sponsor";
+import { official } from "./competition";
 
 /** Şemadaki en büyük yaş: bu yaşa gelen oyuncu sezon sonunda mutlaka emekli olur. */
 const MAX_AGE = 45;
@@ -127,7 +128,7 @@ export async function seasonEndInTx(
   const [open] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(fixtures)
-    .where(and(eq(fixtures.season, season), unfinished()));
+    .where(and(eq(fixtures.season, season), unfinished(), official()));
   if ((open?.n ?? 0) > 0) return null;
 
   // Sıra önemli: önce kalan gelişim (son gün işlenmediyse), sonra yaşlanma.

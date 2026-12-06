@@ -93,6 +93,12 @@ import {
 import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
 import { ClubTradesSchema, ProposeTradeBodySchema, TradeBoardSchema, TradeSchema } from "./trade";
 import {
+  ClubFriendliesSchema,
+  FriendlySchema,
+  ProposeFriendlyBodySchema,
+  PublicFriendliesSchema,
+} from "./friendly";
+import {
   AcceptInviteBodySchema,
   AcceptInviteResponseSchema,
   CreatedGroupInviteSchema,
@@ -853,6 +859,56 @@ export const contractPart1 = {
     path: "/clubs/:clubId/trades/:tradeId/withdraw",
     params: z.object({ clubId: IdSchema, tradeId: IdSchema }).strict(),
     response: TradeSchema,
+    access: "user",
+  }),
+
+  // --- Dostluk maçı (bkz. friendly.ts) ---
+  /** Herkese açık: kabul edilmiş yaklaşan, canlı ve son 7 günde oynanan dostluk maçları. */
+  listFriendlies: endpoint({
+    method: "GET",
+    path: "/friendlies",
+    response: PublicFriendliesSchema,
+    access: "user",
+  }),
+  /** Kulübün gelen ve giden teklifleri ile maçları ve kurallar. Yalnızca kulübün sahibi (403). */
+  listClubFriendlies: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/friendlies",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubFriendliesSchema,
+    access: "user",
+  }),
+  /** Dostluk maçı teklif et. Yalnızca kulübün sahibi (403); hatalar 409 `FRIENDLY_ERROR_CODES`. */
+  proposeFriendly: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/friendlies",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: ProposeFriendlyBodySchema,
+    response: FriendlySchema,
+    access: "user",
+  }),
+  /** Gelen teklifi kabul et: maç takvime girer. Yalnızca karşı taraf; 409 `FRIENDLY_ERROR_CODES`. */
+  acceptFriendly: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/friendlies/:friendlyId/accept",
+    params: z.object({ clubId: IdSchema, friendlyId: IdSchema }).strict(),
+    response: FriendlySchema,
+    access: "user",
+  }),
+  /** Gelen teklifi reddet. Yalnızca karşı taraf; 409 `not_pending`. */
+  rejectFriendly: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/friendlies/:friendlyId/reject",
+    params: z.object({ clubId: IdSchema, friendlyId: IdSchema }).strict(),
+    response: FriendlySchema,
+    access: "user",
+  }),
+  /** Gönderdiğin teklifi geri çek (kabul edilene kadar). Yalnızca gönderen; 409 `not_pending`. */
+  withdrawFriendly: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/friendlies/:friendlyId/withdraw",
+    params: z.object({ clubId: IdSchema, friendlyId: IdSchema }).strict(),
+    response: FriendlySchema,
     access: "user",
   }),
 

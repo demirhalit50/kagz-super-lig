@@ -24,7 +24,7 @@ import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, commentatorSettings, generate } from "./commentator";
 import { seasonAwards } from "../league/awards";
-import { leagueOnly } from "../league/competition";
+import { leagueOnly, official } from "../league/competition";
 import { divisionMapOf, divisionTable } from "../league/divisions";
 import { pairEntries, tensionOf } from "../league/derby";
 import { pressAnswers } from "../league/press";
@@ -436,6 +436,7 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
         eq(fixtures.status, "played"),
         // Hükmen maçın raporu yazılmaz: oynanmadı.
         eq(fixtures.forfeit, false),
+        official(),
         sql`${matches.playedAt} >= ${since.toISOString()}::timestamptz`,
       ),
     )
