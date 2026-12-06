@@ -37,19 +37,22 @@ export function slotAbility(
 }
 
 /**
- * Yuvalara oyuncu yerleştirir: bütün (yuva, oyuncu) çiftlerinden en güçlüsünden başlayarak, yuva ya
- * da oyuncu boşsa atar (eşitlikte yuva, sonra oyuncu sırası; kimlikten bağımsız). Oyuncu önce en iyi
- * olduğu yuvaya gider. Dönen dizi yuva sırasıyla oyuncu indeksi (yoksa −1).
+ * Yuvalara oyuncu yerleştirir (Halit kararı, 2026-12-06): önce herkes kendi mevkisinin yuvasına
+ * (aynı mevkiden çok oyuncu varsa güçlüsü), kalan yuvalar sonra; her aşamada bütün (yuva, oyuncu)
+ * çiftlerinin en güçlüsünden başlanır (yuvadaki güç); yuva ya da oyuncu doluysa geçilir (eşitlikte
+ * yuva, sonra oyuncu sırası; kimlikten bağımsız). Dönen dizi yuva sırasıyla oyuncu indeksi (yoksa −1).
  */
 export function assignSlots(
   players: readonly { position: Position; currentAbility: number; attributes?: Attributes }[],
   slots: readonly Position[],
 ): number[] {
-  const pairs: { s: number; p: number; v: number }[] = [];
+  const pairs: { s: number; p: number; own: number; v: number }[] = [];
   slots.forEach((slot, s) =>
-    players.forEach((pl, p) => pairs.push({ s, p, v: slotAbility(pl, slot) })),
+    players.forEach((pl, p) =>
+      pairs.push({ s, p, own: pl.position === slot ? 1 : 0, v: slotAbility(pl, slot) }),
+    ),
   );
-  pairs.sort((a, b) => b.v - a.v || a.s - b.s || a.p - b.p);
+  pairs.sort((a, b) => b.own - a.own || b.v - a.v || a.s - b.s || a.p - b.p);
   const result = slots.map(() => -1);
   const used = new Set<number>();
   for (const { s, p } of pairs) {

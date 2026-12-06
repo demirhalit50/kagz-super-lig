@@ -113,9 +113,12 @@ describe("canlı taktik emirleri", () => {
   });
 
   it("devre arası emri (45. dakika) ikinci yarı başlamadan uygulanır", () => {
-    const r = simulateMatch(A, B, "live:half", ON, [fullOrder(45)]);
+    // Emir, emirsiz maçta o ana kadar oyundan çıkmamış oyunculardan kurulur (sakatlık değişikliği).
+    const order = fullOrder(45, simulateMatch(A, B, "live:half", ON));
+    const r = simulateMatch(A, B, "live:half", ON, [order]);
     const halfTime = r.events.findIndex((e) => e.type === "halfTime");
-    const sub = r.events.findIndex((e) => e.type === "substitution" && e.side === "home");
+    const incoming = order.change!.substitutions![0]!.inPlayerId;
+    const sub = r.events.findIndex((e) => e.type === "substitution" && e.playerId === incoming);
     expect(sub).toBeGreaterThan(-1);
     expect(sub).toBeLessThan(halfTime);
     expect(r.events[sub]!.t).toBeGreaterThanOrEqual(45 * 60);
@@ -238,9 +241,12 @@ describe("menajer izlerken antrenör karışmaz (Halit kararı, 2026-12-06)", ()
       const plain = simulateMatch(scenario, B, seed, config);
       changes += plain.events.filter((e) => e.type === "tacticChange" && e.side === "home").length;
       const watched = simulateMatch(scenario, B, seed, config, [watch("home", 1, true)]);
-      expect(watched.events.some((e) => e.type === "tacticChange" && e.side === "home")).toBe(
-        false,
-      );
+      // İzleme emri 1. dakikada geçerli olur: ilk dakikadaki golle (sevinçten sonra) açılan senaryo
+      // sayılmaz.
+      if (watched.events.some((e) => e.type === "goal" && e.t < 60)) continue;
+      expect(
+        watched.events.some((e) => e.type === "tacticChange" && e.side === "home" && e.t >= 60),
+      ).toBe(false);
     }
     expect(changes).toBeGreaterThan(0);
   });

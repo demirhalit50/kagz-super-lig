@@ -181,10 +181,11 @@ export const MODEL = {
      * potansiyeline yaklaşmış oyuncular) maç seviyesi kaydırmasından sonra da daha çok ve daha iyi
      * pozisyon üretiyor: 10 başlangıç ligi setinde çarpansız 2,82 gol, %24 beraberlik. 0,92 ile
      * 2,6–2,7 gol, ~%25 beraberlik (Denge hedefleri). Taçla (0.20.0) ölü top süresi arttı, maçta
-     * daha az aksiyon var: 0,92 → 0,94 (10 000 maçta 2,64 gol, %25,7 beraberlik). Penaltı ve seri
-     * penaltı etkilenmez.
+     * daha az aksiyon var: 0,92 → 0,94 (10 000 maçta 2,64 gol, %25,7 beraberlik). Otomatik dizilim
+     * oyuncuları kendi mevkisine koyunca (0.26.0) takımlar güçlendi, 2,87 gol: 0,94 → 0,89 (1000
+     * maçta 2,76 gol, %25,0 beraberlik). Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.94,
+    openPlayOdds: 0.89,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },

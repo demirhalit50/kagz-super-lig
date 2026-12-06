@@ -48,7 +48,8 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
     let bestScore = -Infinity;
     for (const p of squad) {
       if (used.has(p.id)) continue;
-      const score = slotAbility(p, position);
+      // Önce kendi mevkisinden oyuncu; yoksa yuvada en güçlüsü (Halit kararı, 2026-12-06).
+      const score = slotAbility(p, position) + (p.position === position ? 1000 : 0);
       if (score > bestScore) {
         bestScore = score;
         best = p;

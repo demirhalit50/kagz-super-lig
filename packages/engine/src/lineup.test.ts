@@ -26,20 +26,47 @@ describe("otomatik dizilim", () => {
     }
   });
 
-  it("kendi mevkisinde oyuncusu olan yuvaya çoğunlukla o mevkiden oyuncu konur", () => {
-    let natural = 0;
-    let total = 0;
+  it("önce herkes kendi mevkisinde: o mevkiden oyuncu varsa yuvaya o konur", () => {
     for (const squad of squads) {
-      const t = autoPickTactic(squad, "4-4-2");
-      for (const e of t.lineup) {
-        const slot = FORMATION_SLOTS["4-4-2"][e.slot]!.position;
-        if (!squad.some((p) => p.position === slot)) continue;
-        total++;
-        if (squad.find((p) => p.id === e.playerId)!.position === slot) natural++;
+      for (const f of ["4-4-2", "4-2-3-1", "3-5-2"] as const) {
+        const t = autoPickTactic(squad, f);
+        const slots = FORMATION_SLOTS[f].map((s) => s.position);
+        for (const pos of new Set(slots)) {
+          const placed = t.lineup.filter(
+            (e) =>
+              slots[e.slot] === pos && squad.find((p) => p.id === e.playerId)!.position === pos,
+          ).length;
+          const wanted = slots.filter((s) => s === pos).length;
+          const have = squad.filter((p) => p.position === pos).length;
+          expect(placed).toBe(Math.min(wanted, have));
+        }
       }
     }
-    // Eski seçim (MY − ceza, yuva sırasıyla) bu kadrolarda ~%45 veriyordu.
-    expect(natural / total).toBeGreaterThan(0.8);
+  });
+
+  it("aynı mevkiden çok oyuncu varsa güçlüsü oynar", () => {
+    for (const squad of squads) {
+      const t = autoPickTactic(squad, "4-4-2");
+      const keeper = squad.find((p) => p.id === t.lineup[0]!.playerId)!;
+      const best = Math.max(
+        ...squad.filter((p) => p.position === "GK").map((p) => p.currentAbility),
+      );
+      expect(keeper.currentAbility).toBe(best);
+    }
+  });
+
+  it("kendi mevkisinden oyuncu kalmayan yuva, yuvada en güçlü kalan oyuncuyla dolar", () => {
+    for (const full of squads) {
+      const squad = full.filter((p) => p.position !== "LB");
+      const t = autoPickTactic(squad, "4-4-2");
+      const slot = FORMATION_SLOTS["4-4-2"].findIndex((s) => s.position === "LB");
+      const chosen = squad.find((p) => p.id === t.lineup[slot]!.playerId)!;
+      const others = new Set(t.lineup.filter((e) => e.slot !== slot).map((e) => e.playerId));
+      const best = Math.max(
+        ...squad.filter((p) => !others.has(p.id)).map((p) => slotAbility(p, "LB")),
+      );
+      expect(slotAbility(chosen, "LB")).toBe(best);
+    }
   });
 
   it("yuvadaki güç: kendi mevkisinde MY, başka mevkide o mevkinin ağırlıkları eksi ceza", () => {
