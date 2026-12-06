@@ -26,6 +26,7 @@ import { toMatchEvent } from "../routes/matches";
 import { getSetting } from "../settings/service";
 import { matchdaySpeedAt, withSpeed } from "./matchday-speed";
 import { activeRequest, applySpeedAction, currentSpeed } from "./speed";
+import { setManagerWatching } from "./tactic";
 
 /** Odaların durumu bu sıklıkla (gerçek ms) yeniden hesaplanıp izleyenlere gönderilir. */
 const TICK_MS = 500;
@@ -33,6 +34,25 @@ const TICK_MS = 500;
 const HEARTBEAT_MS = 15_000;
 /** Bir mesajdaki en fazla konum örneği: geç bağlananın birikmiş örnekleri parça parça gider. */
 const FRAME_CHUNK = 1200;
+/**
+ * Menajerin bağlantısı koptuktan sonra bu kadar (gerçek ms) yeniden bağlanmazsa izlemiyor sayılır
+ * ve antrenör devralır (telefon ekranı kapanınca ya da ağ gidip gelince hemen devretmesin).
+ */
+const WATCH_GRACE_MS = 60_000;
+
+/** Bir maçta bir menajerin izleme durumu (oda kapansa da tutulur: ayrılış süre dolunca yazılır). */
+interface Presence {
+  fixtureId: string;
+  side: Side;
+  /** Bağlı bağlantı sayısı. */
+  connections: number;
+  /** Son bağlantının koptuğu an (ms). */
+  leftAt: number;
+  /** Motora en son yazılan / yazılmakta olan durum (bilinmiyorsa undefined). */
+  synced: boolean | undefined;
+  /** Süren yazma işi. */
+  busy: Promise<void> | null;
+}
 
 /** Bir izleyicinin bağlantısı (SSE). `send` ham SSE metni yazar. */
 export interface LiveSink {
@@ -81,6 +101,8 @@ export interface LiveRoomsDeps {
   log?: { error: (o: unknown, m?: string) => void };
   /** Zamanlayıcı aralığı; 0 ise zamanlayıcı kurulmaz (testler `tick()` çağırır). */
   tickMs?: number;
+  /** Menajerin izleme durumu motora yazılsın mı (varsayılan evet). */
+  watchPresence?: boolean;
 }
 
 const sse = (message: LiveMessage) => `data: ${JSON.stringify(message)}\n\n`;
@@ -101,6 +123,7 @@ export class LiveRooms {
   private readonly rooms = new Map<string, LiveRoom>();
   private readonly loading = new Map<string, Promise<LiveRoom | "not_found" | "not_live">>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly presence = new Map<string, Presence>();
 
   constructor(private readonly deps: LiveRoomsDeps) {}
 
@@ -239,10 +262,22 @@ export class LiveRooms {
     };
     room.connections.add(connection);
     this.startTimer();
+    const presence =
+      role === "spectator" || room.bot[role] || this.deps.watchPresence === false
+        ? null
+        : this.presenceOf(room, role);
+    if (presence) {
+      presence.connections++;
+      this.syncPresence(presence);
+    }
     // Menajer bağlandı: diğerleri de görsün.
     this.tickRoom(room);
     return () => {
       if (!room.connections.delete(connection)) return;
+      if (presence) {
+        presence.connections--;
+        if (presence.connections === 0) presence.leftAt = this.deps.now().getTime();
+      }
       if (room.connections.size === 0) this.rooms.delete(room.fixtureId);
       else this.tickRoom(room);
     };
@@ -371,12 +406,63 @@ export class LiveRooms {
   /** Bütün odaları bir adım ilerletir (zamanlayıcı çağırır; testler doğrudan çağırabilir). */
   tick(): void {
     for (const room of this.rooms.values()) this.tickRoom(room);
-    if (this.rooms.size === 0) this.stopTimer();
+    for (const presence of this.presence.values()) this.syncPresence(presence);
+    if (this.rooms.size === 0 && this.presence.size === 0) this.stopTimer();
   }
 
   /** Bekleyen kesinleştirmeler bitene kadar bekler (testler için). */
   async settled(): Promise<void> {
+    await Promise.all([...this.presence.values()].map((p) => p.busy));
     await Promise.all([...this.rooms.values()].map((r) => r.finishing ?? r.queue));
+  }
+
+  private presenceOf(room: LiveRoom, side: Side): Presence {
+    const key = `${room.fixtureId}:${side}`;
+    let p = this.presence.get(key);
+    if (!p) {
+      p = {
+        fixtureId: room.fixtureId,
+        side,
+        connections: 0,
+        leftAt: 0,
+        synced: undefined,
+        busy: null,
+      };
+      this.presence.set(key, p);
+    }
+    return p;
+  }
+
+  /**
+   * Menajer izliyor mu (bağlı ya da kopalı `WATCH_GRACE_MS` olmadı); motordaki durumdan farklıysa
+   * yazılır (`setManagerWatching`; aynıysa o da bir şey yapmaz). İzlemiyor yazılınca kayıt silinir.
+   */
+  private syncPresence(p: Presence): void {
+    if (p.busy) return;
+    const now = this.deps.now().getTime();
+    const watching = p.connections > 0 || now - p.leftAt < WATCH_GRACE_MS;
+    if (watching === p.synced) return;
+    const key = `${p.fixtureId}:${p.side}`;
+    p.busy = setManagerWatching(this, this.deps.db, p.fixtureId, p.side, watching)
+      .then(
+        (outcome) => {
+          // Yayın başlamadıysa sonraki adımda yeniden denenir.
+          if (outcome === "early") return;
+          p.synced = watching;
+          // Yayın bitti ya da menajer ayrıldı: kayıt gerekmez (antrenör olduğu gibi kalır).
+          if (outcome === "closed" || (!watching && p.connections === 0)) {
+            this.presence.delete(key);
+          }
+        },
+        (err: unknown) => {
+          // Yazılamadı (geçmiş değişirdi…): kayıt bırakılır, motordaki durum olduğu gibi kalır.
+          this.deps.log?.error({ err, fixtureId: p.fixtureId }, "İzleme durumu yazılamadı");
+          this.presence.delete(key);
+        },
+      )
+      .finally(() => {
+        p.busy = null;
+      });
   }
 
   private tickRoom(room: LiveRoom): void {

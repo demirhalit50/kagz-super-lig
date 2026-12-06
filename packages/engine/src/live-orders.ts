@@ -36,7 +36,9 @@ export class LiveOrderQueue {
 
 function applyOrder(c: MatchContext, order: LiveTacticOrder): void {
   const team = c.teams[order.side];
+  if (order.managerWatching !== undefined) team.watched = order.managerWatching;
   const { change } = order;
+  if (!change) return;
   // Senaryolar kapanır; o an geçerli olan (senaryonunki dahil) taktik yeni taktiğin temelidir.
   team.live = true;
   team.scenario = "base";

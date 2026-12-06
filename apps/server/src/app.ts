@@ -76,6 +76,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Canlı oda zamanlayıcısı (ms); 0: zamanlayıcı yok, testler `app.liveRooms.tick()` çağırır. */
   liveTickMs?: number;
+  /** Menajerin izleme durumu motora yazılsın mı (varsayılan evet; yalnızca bazı testler kapatır). */
+  liveWatchPresence?: boolean;
   /**
    * Dil modeli istemcileri (yapay zeka spiker). Yoksa ortam değişkenlerindeki anahtarlardan
    * kurulur; testler sahte istemci verir.
@@ -128,6 +130,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
     now: deps.now ?? (() => new Date()),
     log: app.log,
     ...(deps.liveTickMs !== undefined ? { tickMs: deps.liveTickMs } : {}),
+    ...(deps.liveWatchPresence !== undefined ? { watchPresence: deps.liveWatchPresence } : {}),
   });
   app.decorate("liveRooms", liveRooms);
   app.addHook("onClose", async () => liveRooms.close());

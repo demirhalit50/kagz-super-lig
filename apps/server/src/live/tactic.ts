@@ -1,6 +1,7 @@
 import { simulateMatch } from "@kagz/engine";
 import {
   LiveTacticStatusSchema,
+  liveOrderMinute,
   liveTacticLeadSeconds,
   liveTacticProblem,
   liveTacticStatus,
@@ -60,6 +61,11 @@ async function load(rooms: LiveRooms, db: Db, fixtureId: string, user: Pick<User
   if (role === "spectator") {
     throw new HttpError(403, "not_match_manager", "Taktiği yalnızca maçın menajerleri değiştirir");
   }
+  return loadSide(db, room, role);
+}
+
+async function loadSide(db: Db, room: LiveRoom, role: Side): Promise<Loaded> {
+  const { fixtureId } = room;
   const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
   const [locked] = await db
     .select({ input: matchInputs.input })
@@ -80,6 +86,63 @@ async function load(rooms: LiveRooms, db: Db, fixtureId: string, user: Pick<User
     orders: match.liveOrders,
   };
   return loaded;
+}
+
+/** Bütün emirlerle maçı yeniden simüle eder, gönderilmiş kısmı denetler, kaydeder ve odayı yeniler. */
+async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacticOrder[]) {
+  const fixtureId = l.room.fixtureId;
+  const result = simulateMatch(l.input.home, l.input.away, l.seed, l.input.config, orders);
+
+  // Yayında gösterilmiş (ve önden gönderilmiş) an değişmemeli.
+  if (!samePrefix(l.room.events, result.events, rooms.revealed(l.room))) {
+    throw new Error(`Canlı taktik geçmişi değiştirdi: ${fixtureId}`);
+  }
+
+  await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx
+      .update(matches)
+      .set({
+        homeScore: result.score.home,
+        awayScore: result.score.away,
+        stats: result.stats,
+        lineups: result.lineups,
+        positions: result.frames,
+        condition: result.condition,
+        ratings: result.ratings,
+        playerOfTheMatchId: result.playerOfTheMatchId,
+        extraTime: result.extraTime,
+        penaltiesHome: result.penalties?.home ?? null,
+        penaltiesAway: result.penalties?.away ?? null,
+        aftermath: {
+          injuries: result.injuries.map((i) => ({ playerId: i.playerId, matches: i.matches })),
+          finalCondition: result.finalCondition,
+        },
+        liveOrders: orders,
+      })
+      .where(eq(matches.fixtureId, fixtureId));
+    await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixtureId));
+    for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
+      await tx.insert(matchEvents).values(
+        result.events.slice(i, i + EVENT_BATCH).map((e) => ({
+          fixtureId,
+          seq: e.seq,
+          t: e.t,
+          minute: e.minute,
+          type: e.type,
+          side: e.side,
+          playerId: e.playerId,
+          targetPlayerId: e.targetPlayerId,
+          zone: e.zone,
+          xg: e.xg,
+          difficulty: e.difficulty ?? null,
+          shotKind: e.shotKind ?? null,
+          snapshot: e.snapshot,
+        })),
+      );
+    }
+  });
+  rooms.replaceMatch(l.room, result.events, result.frames, result.condition);
 }
 
 async function rules(db: Db): Promise<Rules> {
@@ -175,58 +238,47 @@ export async function submitLiveTactic(
       ...(unfamiliarity ? { unfamiliarity } : {}),
     };
     const orders = [...l.orders, order];
-    const result = simulateMatch(l.input.home, l.input.away, l.seed, l.input.config, orders);
-
-    // Yayında gösterilmiş (ve önden gönderilmiş) an değişmemeli.
-    if (!samePrefix(l.room.events, result.events, rooms.revealed(l.room))) {
-      throw new Error(`Canlı taktik geçmişi değiştirdi: ${fixtureId}`);
-    }
-
-    await db.transaction(async (transaction) => {
-      const tx = transaction as unknown as Db;
-      await tx
-        .update(matches)
-        .set({
-          homeScore: result.score.home,
-          awayScore: result.score.away,
-          stats: result.stats,
-          lineups: result.lineups,
-          positions: result.frames,
-          condition: result.condition,
-          ratings: result.ratings,
-          playerOfTheMatchId: result.playerOfTheMatchId,
-          extraTime: result.extraTime,
-          penaltiesHome: result.penalties?.home ?? null,
-          penaltiesAway: result.penalties?.away ?? null,
-          aftermath: {
-            injuries: result.injuries.map((i) => ({ playerId: i.playerId, matches: i.matches })),
-            finalCondition: result.finalCondition,
-          },
-          liveOrders: orders,
-        })
-        .where(eq(matches.fixtureId, fixtureId));
-      await tx.delete(matchEvents).where(eq(matchEvents.fixtureId, fixtureId));
-      for (let i = 0; i < result.events.length; i += EVENT_BATCH) {
-        await tx.insert(matchEvents).values(
-          result.events.slice(i, i + EVENT_BATCH).map((e) => ({
-            fixtureId,
-            seq: e.seq,
-            t: e.t,
-            minute: e.minute,
-            type: e.type,
-            side: e.side,
-            playerId: e.playerId,
-            targetPlayerId: e.targetPlayerId,
-            zone: e.zone,
-            xg: e.xg,
-            difficulty: e.difficulty ?? null,
-            shotKind: e.shotKind ?? null,
-            snapshot: e.snapshot,
-          })),
-        );
-      }
-    });
-    rooms.replaceMatch(l.room, result.events, result.frames, result.condition);
+    await resimulate(rooms, db, l, orders);
     return status(rooms, { ...l, orders }, r);
+  });
+}
+
+/** Bir maçta bir taraf için yazılabilecek en çok izleme emri (bağlantı gidip gelirse sınır). */
+const MAX_PRESENCE_ORDERS = 20;
+
+/**
+ * Menajerin canlı izleme durumunu motora yazar (Halit kararı, 2026-12-06): menajer izlerken antrenör
+ * otomatik oyuncu değişikliği ve senaryo geçişi yapmaz; izlemiyorsa yapar. Durum değiştiyse
+ * değişiklikle aynı kurala göre (sıradaki dakika) bir izleme emri eklenir ve maç yeniden simüle
+ * edilir. Dönüş: `done` (yazıldı ya da durum zaten aynı), `early` (yayın henüz başlamadı; sonra
+ * yeniden denenir), `closed` (yayın bitti, çok geç ya da sınır doldu: antrenör olduğu gibi kalır).
+ */
+export async function setManagerWatching(
+  rooms: LiveRooms,
+  db: Db,
+  fixtureId: string,
+  side: Side,
+  watching: boolean,
+): Promise<"done" | "early" | "closed"> {
+  const room = await rooms.open(fixtureId);
+  if (room === "not_found" || room === "not_live" || room.bot[side]) return "closed";
+  return rooms.exclusive(room, async () => {
+    if (rooms.clock(room).matchSeconds <= 0 && !rooms.isLive(room)) return "early";
+    if (!rooms.isLive(room)) return "closed";
+    const l = await loadSide(db, room, side);
+    const mine = l.orders.filter((o) => o.side === side && o.managerWatching !== undefined);
+    const current = [...mine].sort((a, b) => a.minute - b.minute).at(-1)?.managerWatching ?? false;
+    if (current === watching) return "done";
+    if (mine.length >= MAX_PRESENCE_ORDERS) return "closed";
+    const r = await rules(db);
+    const now = rooms.clock(room).matchSeconds;
+    const minute = liveOrderMinute(
+      now,
+      liveTacticLeadSeconds(r.lead, rooms.revealed(room) - now, rooms.speedOf(room)),
+    );
+    if (minute * 60 >= room.endMatchSeconds || minute > 130) return "closed";
+    const order: LiveTacticOrder = { side, minute, managerWatching: watching };
+    await resimulate(rooms, db, l, [...l.orders, order]);
+    return "done";
   });
 }

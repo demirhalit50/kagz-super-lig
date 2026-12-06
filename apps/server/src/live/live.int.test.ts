@@ -72,7 +72,14 @@ describe.runIf(HAS_TEST_DB)("canlı maç yayını (gerçek veritabanı)", () => 
     ({ db, close } = await createTestDb());
     [A, B, C, D] = (await seedTestLeague(db, 4)) as [TestClub, TestClub, TestClub, TestClub];
     await db.update(clubs).set({ isBot: true, ownerUserId: null }).where(eq(clubs.id, D.id));
-    app = await buildApp({ db, config: testConfig, now: () => new Date(clock), liveTickMs: 0 });
+    app = await buildApp({
+      db,
+      config: testConfig,
+      now: () => new Date(clock),
+      liveTickMs: 0,
+      // Bu testler izleme durumunu denemez (`tactic.int.test.ts` dener): maç yeniden simüle edilmesin.
+      liveWatchPresence: false,
+    });
     cookieA = await login(app, A.email);
     cookieB = await login(app, B.email);
     cookieC = await login(app, C.email);

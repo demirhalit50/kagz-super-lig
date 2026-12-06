@@ -153,10 +153,48 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     expect(s).toMatchObject({ open: true, pending: null, windows: { used: 1, total: 3 } });
     expect(s.applied).toHaveLength(1);
     expect(s.instructions.mentality).toBe(5);
-    const incoming = s.applied[0]!.change.substitutions![0]!.inPlayerId;
+    const incoming = s.applied[0]!.change!.substitutions![0]!.inPlayerId;
     expect(s.lineup.some((p) => p.playerId === incoming)).toBe(true);
     expect(s.bench).not.toContain(incoming);
     expect(s.substitutions.used).toBeGreaterThanOrEqual(1);
+  });
+
+  it("menajer izlerken antrenör karışmaz; ayrılınca 1 dakika sonra devralır", async () => {
+    const orders = async () =>
+      (await db.select().from(matches).where(eq(matches.fixtureId, match)))[0]!.liveOrders;
+    const watching = async () =>
+      (await orders()).filter((o) => o.side === "home" && o.managerWatching !== undefined);
+    at(6 * MINUTE);
+    const r = await app.liveRooms.open(match);
+    if (typeof r === "string") throw new Error(r);
+    const leave = app.liveRooms.subscribe(r, "home", { send: () => {}, close: () => {} });
+    await app.liveRooms.settled();
+    const now = await matchSeconds();
+    const on = await watching();
+    expect(on).toHaveLength(1);
+    expect(on[0]).toMatchObject({ managerWatching: true });
+    expect(on[0]!.minute * 60).toBeGreaterThan(now);
+    // İzleme emri değişiklik hakkı saymaz.
+    const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    expect(s).toMatchObject({ open: true, windows: { used: 1 } });
+    expect(s.applied).toHaveLength(1);
+    // Motor: izleme emrinden sonra ev sahibinin otomatik değişikliği yok.
+    const autoSubs = (await events()).filter(
+      (e) => e.type === "substitution" && e.side === "home" && e.t >= on[0]!.minute * 60,
+    );
+    expect(autoSubs).toHaveLength(0);
+
+    leave();
+    at(6 * MINUTE + 30_000);
+    app.liveRooms.tick();
+    await app.liveRooms.settled();
+    expect(await watching()).toHaveLength(1);
+    at(6 * MINUTE + 61_000);
+    app.liveRooms.tick();
+    await app.liveRooms.settled();
+    const off = await watching();
+    expect(off).toHaveLength(2);
+    expect(off[1]).toMatchObject({ managerWatching: false });
   });
 
   it("maç bitince doğrulama paketi emirleri içerir ve yeniden oynatma tutar", async () => {
@@ -169,7 +207,7 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     });
     expect(res.statusCode).toBe(200);
     const v = MatchVerificationSchema.parse(res.json());
-    expect(v.liveOrders).toHaveLength(1);
+    expect(v.liveOrders).toHaveLength(3);
     expect(replayVerification(v).ok).toBe(true);
     expect(replayVerification({ ...v, liveOrders: [] }).ok).toBe(false);
   });

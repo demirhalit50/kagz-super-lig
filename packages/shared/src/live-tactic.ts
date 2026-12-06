@@ -124,17 +124,28 @@ export const LiveTacticChangeSchema = LiveTacticChangeBase as unknown as z.ZodTy
   z.input<typeof LiveTacticChangeBase>
 >;
 
-/** Motora giden emir; maç bitince doğrulama paketinde açıklanır. */
+/**
+ * Motora giden emir; maç bitince doğrulama paketinde açıklanır. İki tür: menajerin değişikliği
+ * (`change`) ya da sunucunun yazdığı izleme durumu (`managerWatching`, Halit kararı 2026-12-06:
+ * menajer canlı yayını izlerken antrenör otomatik değişiklik ve senaryo geçişi yapmaz). İzleme
+ * emri değişiklik hakkı (pencere) saymaz.
+ */
 const LiveTacticOrderBase = z
   .object({
     side: SideSchema,
     /** Devreye girdiği an: maç saati `minute × 60` saniye. 45 = devre arası. */
     minute: z.number().int().min(1).max(130),
-    change: LiveTacticChangeBase,
+    change: LiveTacticChangeBase.optional(),
     /** Yeni formasyonun alışma kaybı (0–0,5; sunucu antrenöre göre hesaplar). Yoksa kayıp yok. */
     unfamiliarity: z.number().min(0).max(0.5).optional(),
+    /** Bu dakikadan sonra menajer izliyor mu. */
+    managerWatching: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (o) => (o.change === undefined) !== (o.managerWatching === undefined),
+    "Emir ya değişiklik ya izleme durumu olmalı",
+  );
 export type LiveTacticOrder = z.infer<typeof LiveTacticOrderBase>;
 export const LiveTacticOrderSchema = LiveTacticOrderBase as unknown as z.ZodType<
   LiveTacticOrder,
@@ -223,7 +234,7 @@ export function liveTeamAt(
   type Step = { t: number; order?: LiveTacticOrder; event?: MatchEvent };
   const steps: Step[] = [
     ...orders
-      .filter((o) => o.side === side && liveOrderTime(o) <= now)
+      .filter((o) => o.side === side && o.change && liveOrderTime(o) <= now)
       .map((order) => ({ t: liveOrderTime(order), order })),
     ...events
       .filter((e) => e.side === side && e.t <= now)
@@ -234,7 +245,7 @@ export function liveTeamAt(
   steps.sort((a, b) => a.t - b.t || (a.order ? -1 : 0) - (b.order ? -1 : 0));
   for (const step of steps) {
     if (step.order) {
-      const { change } = step.order;
+      const change = step.order.change!;
       if (change.shape) {
         formation = change.shape.formation;
         lineup = change.shape.lineup.map((s) => ({ ...s }));
@@ -334,7 +345,8 @@ export function liveTacticStatus(a: {
   windows: number;
   leadSeconds: number;
 }): LiveTacticStatus {
-  const mine = a.orders.filter((o) => o.side === a.side);
+  // İzleme emirleri (sunucunun yazdığı) değişiklik sayılmaz.
+  const mine = a.orders.filter((o) => o.side === a.side && o.change);
   const pending = mine.find((o) => liveOrderTime(o) > a.now) ?? null;
   const applied = mine.filter((o) => liveOrderTime(o) <= a.now);
   const used = mine.filter((o) => o.minute !== HALF_TIME_MINUTE).length;

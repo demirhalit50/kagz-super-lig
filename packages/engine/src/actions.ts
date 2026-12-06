@@ -1187,7 +1187,7 @@ const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
 export function updateScenarios(c: MatchContext): void {
   for (const team of [c.teams.home, c.teams.away]) {
     // Canlı taktik değişikliğinden sonra senaryolar kapalı (GAME_DESIGN › Canlı taktik değişikliği).
-    if (team.live) continue;
+    if (team.live || team.watched) continue;
     const diff = c.score[team.side] - c.score[other(team.side)];
     const scenario = activeScenario(team, diff, c.t);
     if (scenario === team.scenario) continue;
@@ -1236,6 +1236,8 @@ export function makeSubstitution(
 export function manageSubstitutions(c: MatchContext): void {
   const S = MODEL.substitutions;
   for (const team of [c.teams.home, c.teams.away]) {
+    // Menajer canlı izliyorsa değişiklikleri kendisi yapar (sakat oyuncu dahil).
+    if (team.watched) continue;
     const onPitch = (slot: number) => team.sentOffAt[slot] === Infinity;
     for (let slot = 0; slot < team.players.length; slot++) {
       if (!team.injured[slot] || !onPitch(slot) || team.subsUsed >= S.max) continue;

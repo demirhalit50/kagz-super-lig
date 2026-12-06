@@ -97,13 +97,13 @@ describe("canlı taktik emirleri", () => {
 
       const sub = live.events.find(
         (e) =>
-          e.type === "substitution" && e.playerId === order.change.substitutions![0]!.inPlayerId,
+          e.type === "substitution" && e.playerId === order.change!.substitutions![0]!.inPlayerId,
       );
       expect(sub).toBeDefined();
       // Emir dakika sınırından sonraki ilk dakika kontrolünde uygulanır (aksiyon bitince).
       expect(sub!.t).toBeGreaterThanOrEqual(at);
       expect(sub!.t).toBeLessThan(at + 60);
-      expect(sub!.targetPlayerId).toBe(order.change.substitutions![0]!.outPlayerId);
+      expect(sub!.targetPlayerId).toBe(order.change!.substitutions![0]!.outPlayerId);
       expect(
         live.events.some((e) => e.type === "tacticChange" && e.side === "home" && e.t === sub!.t),
       ).toBe(true);
@@ -190,5 +190,75 @@ describe("canlı taktik emirleri", () => {
     };
     expect(replayVerification(v).ok).toBe(true);
     expect(replayVerification({ ...v, liveOrders: [] }).ok).toBe(false);
+  });
+});
+
+describe("menajer izlerken antrenör karışmaz (Halit kararı, 2026-12-06)", () => {
+  const watch = (side: "home" | "away", minute: number, on: boolean): LiveTacticOrder => ({
+    side,
+    minute,
+    managerWatching: on,
+  });
+  const config = { ...ON, recordFrames: false };
+  const autoSubs = (r: MatchResult, side: "home" | "away", from = 0, to = Infinity) =>
+    r.events.filter((e) => e.type === "substitution" && e.side === side && e.t >= from && e.t < to)
+      .length;
+
+  it("izlerken otomatik değişiklik yok; rakibinki sürer; ayrılınca antrenör devralır", () => {
+    let base = 0;
+    let away = 0;
+    let after = 0;
+    for (let i = 0; i < 20; i++) {
+      const seed = `live:watch:${i}`;
+      const plain = simulateMatch(A, B, seed, config);
+      base += autoSubs(plain, "home");
+      const watched = simulateMatch(A, B, seed, config, [watch("home", 1, true)]);
+      expect(autoSubs(watched, "home")).toBe(0);
+      away += autoSubs(watched, "away");
+      const left = simulateMatch(A, B, seed, config, [
+        watch("home", 1, true),
+        watch("home", 75, false),
+      ]);
+      expect(autoSubs(left, "home", 0, 75 * 60)).toBe(0);
+      after += autoSubs(left, "home", 75 * 60);
+    }
+    expect(base).toBeGreaterThan(0);
+    expect(away).toBeGreaterThan(0);
+    expect(after).toBeGreaterThan(0);
+  });
+
+  it("izlerken senaryo geçişi yok", () => {
+    const scenario: EngineTeam = {
+      ...A,
+      tactic: { ...A.tactic, scenarios: { losing: { mentality: 5 }, winning: { mentality: 1 } } },
+    };
+    let changes = 0;
+    for (let i = 0; i < 20; i++) {
+      const seed = `live:watch-scenario:${i}`;
+      const plain = simulateMatch(scenario, B, seed, config);
+      changes += plain.events.filter((e) => e.type === "tacticChange" && e.side === "home").length;
+      const watched = simulateMatch(scenario, B, seed, config, [watch("home", 1, true)]);
+      expect(watched.events.some((e) => e.type === "tacticChange" && e.side === "home")).toBe(
+        false,
+      );
+    }
+    expect(changes).toBeGreaterThan(0);
+  });
+
+  it("izleme emri değişiklik saymaz ve doğrulamada yeniden oynatılır", () => {
+    const orders = [watch("home", 10, true)];
+    const r = simulateMatch(A, B, "live:watch-verify", config, orders);
+    const v: Pick<
+      MatchVerification,
+      "seed" | "input" | "score" | "stats" | "engineVersion" | "liveOrders"
+    > = {
+      seed: "live:watch-verify",
+      input: { config, home: A, away: B },
+      score: r.score,
+      stats: r.stats,
+      engineVersion: r.meta.engineVersion,
+      liveOrders: orders,
+    };
+    expect(replayVerification(v).ok).toBe(true);
   });
 });
