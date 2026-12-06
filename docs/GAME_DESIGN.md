@@ -454,6 +454,19 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 - **Takım talimatları:** Oyun anlayışı (defansif–hücumcu), pres yoğunluğu, savunma hattı yüksekliği, tempo, oyun genişliği, pas stili (kısa–uzun).
 - **Senaryo taktikleri:** Kullanıcı önceden "geride kalırsak" ve "öne geçersek" senaryoları için yedek taktik ve oyuncu değişiklikleri kaydeder. Maç sırasında da taktik değiştirilebilir (bkz. Maç ekranı › Canlı taktik değişikliği).
 
+**Mevki dışı oynama (Halit kararı, 2026-12-06):** Oyuncu konduğu yuvada o mevkinin özellik ağırlıklarıyla oynar; kendi mevkisi değilse gücünden (1–100) mesafeye göre ceza düşülür. Aynı ceza otomatik dizilimde ve yedek seçiminde de kullanılır, taktik sahasında oyuncunun dairesinin köşesinde görünür.
+
+| Mesafe                 | Örnek                                                                                          | Ceza    |
+| ---------------------- | ---------------------------------------------------------------------------------------------- | ------- |
+| Yan yana, aynı hat     | STP↔SLB↔SĞB, DOS↔MO↔OOS, SLO↔SĞO, SLK↔SĞK, SLO↔SLK                                             | −3      |
+| Yakın komşu            | STP↔DOS, bek↔aynı kanadın orta sahası, MO↔kanat orta saha, OOS↔kanat, OOS↔forvet, kanat↔forvet | −6      |
+| İki adım öte           | DOS↔OOS, STP↔MO, bek↔aynı kanadın kanadı, bek↔DOS, MO↔forvet                                   | −12     |
+| Farklı bölge           | STP↔OOS, STP↔kanat orta saha, bek↔MO, DOS↔forvet                                               | −18     |
+| Uç uca                 | savunma↔forvet ya da kanat forvet                                                              | −25     |
+| Kaleci ↔ saha oyuncusu |                                                                                                | oynamaz |
+
+Tablonun tamamı `packages/engine` › `position-penalty.ts` içindedir (web için aynısı `packages/shared`'da).
+
 **Taktiklerin birbirini kesmesi:**
 
 | Taktik               | Güçlü olduğu durum                                 | Zayıf kaldığı durum                                  |

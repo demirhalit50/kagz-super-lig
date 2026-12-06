@@ -159,7 +159,8 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
     const on = pointsOf(play(deep, high, "deep-high", 300, 1));
     const off = pointsOf(play(deep, high, "deep-high", 300, 0));
     expect(on).toBeGreaterThan(off + 0.08);
-    expect(on).toBeGreaterThan(1.38);
+    // Mevki cezası kademelendirildi (0.24.0): taban seviye biraz düştü, fark (on − off) aynı.
+    expect(on).toBeGreaterThan(1.33);
   });
 
   it("yüksek hat hızlı forvete karşı derin hattan daha çok gol yer", () => {

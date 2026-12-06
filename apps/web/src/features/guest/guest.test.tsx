@@ -49,9 +49,9 @@ describe("misafir (mock API)", () => {
     );
     expect(rewards.length).toBeGreaterThan(0);
     const fixtures = await api.listFixtures({ query: {} });
-    // Lig maçları (kupa maçları fikstür listesinde yok) favori takımın maçlarıdır.
+    // Lig maçları (kupa maçları fikstür listesinde yok) favori takımın maçlarıdır. Mock sonuçları
+    // motordan gelir; ödüllerin hepsi kupadan olabilir, bu yüzden lig ödülü sayısı aranmaz.
     const league = rewards.map((t) => fixtures.find((x) => x.id === t.refId)).filter((f) => !!f);
-    expect(league.length).toBeGreaterThan(0);
     for (const f of league) expect([f.homeClubId, f.awayClubId]).toContain("club-3");
 
     // Yeni favori yalnızca bundan sonraki maçlarda sayılır: oynanmış maçların ödülü değişmez.

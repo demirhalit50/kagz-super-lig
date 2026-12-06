@@ -1,5 +1,8 @@
 import type { Formation, Position, Tactic, TeamInstructions } from "@kagz/shared";
 import { FORMATION_SLOTS } from "./formations";
+import { positionPenalty } from "./position-penalty";
+
+export { positionPenalty };
 
 const DEFAULT_INSTRUCTIONS: TeamInstructions = {
   mentality: 3,
@@ -9,33 +12,6 @@ const DEFAULT_INSTRUCTIONS: TeamInstructions = {
   width: 3,
   passingStyle: 3,
 };
-
-const GROUP: Record<Position, "GK" | "DEF" | "MID" | "WIDE" | "FWD"> = {
-  GK: "GK",
-  CB: "DEF",
-  LB: "DEF",
-  RB: "DEF",
-  DM: "MID",
-  CM: "MID",
-  AM: "MID",
-  LM: "WIDE",
-  RM: "WIDE",
-  LW: "WIDE",
-  RW: "WIDE",
-  ST: "FWD",
-};
-
-/** Bir oyuncunun bir yuvaya uygunluk cezası (0 = tam uygun). */
-export function positionPenalty(player: Position, slot: Position): number {
-  if (player === slot) return 0;
-  if (player === "GK" || slot === "GK") return 1000;
-  const a = GROUP[player];
-  const b = GROUP[slot];
-  if (a === b) return 6;
-  if ((a === "WIDE" && b === "FWD") || (a === "FWD" && b === "WIDE")) return 12;
-  if ((a === "MID" && b === "WIDE") || (a === "WIDE" && b === "MID")) return 12;
-  return 25;
-}
 
 interface PickablePlayer {
   id: string;
