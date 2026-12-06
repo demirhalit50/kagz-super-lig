@@ -66,6 +66,19 @@ export function contractSeasons(age: number, rules: PricingRules): number {
   return age <= c.primeTo ? c.prime : c.old;
 }
 
+/**
+ * Başlangıç sözleşmesi (sezon; ilk kadrolar ve sezon başında sözleşmesi olmayanlar): yaş formülü
+ * (`contractSeasons`) bir sezon kısa, aynı ya da bir sezon uzun, 1–3 arası; böylece bütün kadronun
+ * sözleşmesi aynı sezon bitmez (Halit kararı, 2026-12-06). Hangisi olacağı oyuncu kimliğinden
+ * (deterministik) gelir.
+ */
+export function initialContractSeasons(age: number, rules: PricingRules, key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  const offset = ((h >>> 0) % 3) - 1;
+  return Math.min(3, Math.max(1, contractSeasons(age, rules) + offset));
+}
+
 /** Maaş tavanı (€): lig ortak gelirinin bir katı, 100 bin €'ya yuvarlanır. */
 export function wageCap(leagueShare: number, multiple: number): number {
   return roundTo(leagueShare * multiple, 100_000);

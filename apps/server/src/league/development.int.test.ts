@@ -30,6 +30,7 @@ import {
   players,
   settings,
 } from "../db/schema";
+import { isInjured } from "../domain/discipline";
 import { secretSeed } from "../domain/secret-seed";
 import { runMatchday } from "../jobs/matchday";
 import { getSetting } from "../settings/service";
@@ -422,8 +423,24 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const summary = await runMatchday(db, { now: at(d2, "18:01") });
     expect(summary.played).toHaveLength(1);
     expect(summary.developed).toEqual([d2]);
+    // Sakat oyuncu antrenman yapmaz: o günün gelişimi işlenmez, kaydı yazılmaz.
+    const injuredId = A.first[3]!;
+    await db
+      .update(players)
+      .set({ injuredUntil: at(d5, "12:00") })
+      .where(eq(players.id, injuredId));
+    const [injuredBefore] = await db.select().from(players).where(eq(players.id, injuredId));
     // 4 Mart'ta sunucu çalışmadı; 5 Mart son gün: kalan 1,5 hafta bugüne.
-    expect(await runDailyDevelopment(db, 1, at(d4, "07:00"))).not.toBeNull();
+    const fit = (await allPlayers(db)).filter((p) => !isInjured(p.injuredUntil, at(d4, "07:00")));
+    expect(await runDailyDevelopment(db, 1, at(d4, "07:00"))).toBe(fit.length);
+    const [injuredAfter] = await db.select().from(players).where(eq(players.id, injuredId));
+    expect(injuredAfter!.attributes).toEqual(injuredBefore!.attributes);
+    expect(injuredAfter!.currentAbility).toBe(injuredBefore!.currentAbility);
+    const injuredHistory = await db
+      .select()
+      .from(playerHistory)
+      .where(and(eq(playerHistory.playerId, injuredId), eq(playerHistory.day, d4)));
+    expect(injuredHistory).toHaveLength(0);
     expect((await days()).map((d) => [d.day, Number(d.scale.toFixed(9))])).toEqual([
       [d1, 0.75],
       [d2, 0.75],
@@ -442,7 +459,9 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const count = await db.transaction((tx) =>
       runRemainingDevelopment(tx as unknown as Db, 1, at(d4, "20:00")),
     );
-    expect(count).toBe((await allPlayers(db)).length);
+    expect(count).toBe(
+      (await allPlayers(db)).filter((p) => !isInjured(p.injuredUntil, at(d4, "20:00"))).length,
+    );
     const rows = await days();
     expect(rows.find((d) => d.day === d4)!.scale).toBeCloseTo(2.5, 9);
     expect(rows.reduce((s, d) => s + d.scale, 0)).toBeCloseTo(4, 9);

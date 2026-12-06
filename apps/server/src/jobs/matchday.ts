@@ -255,7 +255,7 @@ async function withPendingAftermath(
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
   if (pending.length === 0) return rows;
   const rules = await disciplineRules(db);
-  const daysPerMatch = await getSetting(db, "injury.daysPerMatch");
+  const injuryDays = await getSetting(db, "injury.days");
   let out = rows;
   for (const p of pending) {
     if (!p.aftermath) continue;
@@ -272,7 +272,7 @@ async function withPendingAftermath(
       played,
       matchAftermath(cards as Parameters<typeof matchAftermath>[0], p.aftermath.injuries, rules),
       rules,
-      { matchAt: p.scheduledAt, daysPerMatch },
+      { matchAt: p.scheduledAt, days: injuryDays },
     );
     const final =
       p.homeClubId === clubId ? p.aftermath.finalCondition.home : p.aftermath.finalCondition.away;
@@ -432,7 +432,7 @@ async function recordAvailability(
     rules,
   );
   // Sakatlık zamanla: maç saati + süre × gün (daha uzun bir sakatlık varsa o kalır).
-  const daysPerMatch = await getSetting(tx, "injury.daysPerMatch");
+  const injuryDays = await getSetting(tx, "injury.days");
   for (const [playerId, matchCount] of aftermath.injuries) {
     const [row] = await tx
       .select({ injuredUntil: players.injuredUntil })
@@ -442,7 +442,7 @@ async function recordAvailability(
     await tx
       .update(players)
       .set({
-        injuredUntil: injuryUntil(row.injuredUntil, fixture.scheduledAt, matchCount, daysPerMatch),
+        injuredUntil: injuryUntil(row.injuredUntil, fixture.scheduledAt, matchCount, injuryDays),
       })
       .where(eq(players.id, playerId));
   }

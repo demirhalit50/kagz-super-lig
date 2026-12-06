@@ -11,11 +11,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import { fixtures, matchInputs, matches, players, seasons } from "../db/schema";
-import { addYellow, matchAftermath } from "../domain/discipline";
+import { addYellow, injuryDays, matchAftermath } from "../domain/discipline";
 import { startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, seedTestLeague, testConfig, type TestClub } from "../test/league";
 import { runMatchday } from "./matchday";
+import { SETTINGS } from "../settings/defaults";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -221,11 +222,13 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
         })
         .from(players);
       for (const p of rows) {
-        // Sakatlık zamanla: maç saati + süre × 3 gün (`injury.daysPerMatch`).
+        // Sakatlık zamanla: maç saati + `injury.days` tablosundaki gün.
         const injured = expected.injuries.get(p.id);
         expect(p.injuredMatches).toBe(0);
         expect(p.injuredUntil?.getTime() ?? null).toBe(
-          injured === undefined ? null : kickoff.getTime() + injured * 3 * 86_400_000,
+          injured === undefined
+            ? null
+            : kickoff.getTime() + injuryDays(injured, SETTINGS["injury.days"].default) * 86_400_000,
         );
         expect(p.suspendedMatches).toBe(expected.bans.get(p.id) ?? 0);
         expect(p.yellowCards).toBe(expected.countedYellows.includes(p.id) ? 1 : 0);

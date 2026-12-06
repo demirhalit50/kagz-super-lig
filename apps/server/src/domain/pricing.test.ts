@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   basePrice,
   contractSeasons,
+  initialContractSeasons,
   contractSeasonsLeft,
   priceAgeFactor,
   releaseCompensation,
@@ -53,6 +54,18 @@ describe("taban fiyat, maaş ve sözleşme", () => {
     expect([17, 23, 24, 29, 30, 36].map((age) => contractSeasons(age, RULES))).toEqual([
       3, 3, 2, 2, 1, 1,
     ]);
+  });
+
+  it("başlangıç sözleşmesi: yaş formülünün bir eksiği, kendisi ya da bir fazlası (1–3), karışık", () => {
+    const ids = Array.from({ length: 300 }, (_, i) => `oyuncu-${i}`);
+    for (const age of [19, 26, 33]) {
+      const base = contractSeasons(age, RULES);
+      const got = ids.map((id) => initialContractSeasons(age, RULES, id));
+      expect(got.every((n) => n >= 1 && n <= 3 && Math.abs(n - base) <= 1)).toBe(true);
+      expect(new Set(got).size).toBeGreaterThan(1);
+      // Aynı oyuncuya hep aynı süre.
+      expect(initialContractSeasons(age, RULES, "x")).toBe(initialContractSeasons(age, RULES, "x"));
+    }
   });
 
   it("maaş tavanı: ortak gelirin %60'ı (6 M € → 3,6 M €)", () => {

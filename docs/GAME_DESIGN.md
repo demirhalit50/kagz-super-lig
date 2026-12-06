@@ -290,15 +290,15 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 - **Sözleşmesi biten oyuncu:** Kulüp, oyuncunun güncel maaşıyla sözleşmeyi yenileyebilir (maaş tavanı izin veriyorsa). Yenilemezse oyuncu yaz havuzuna düşer.
 - **Sonradan katılan kulübün açılış bütçesi (Hamıbıra kararı, 2026-12-03):** İlk sezonda her kulüp 14 M € alır. Lige sonradan katılan kulüp (yeni kurulan ya da admin'in eklediği bot), katıldığı sezon başında menajerli kulüplerin o anki ortalama bütçesini alır (en az 14 M €). Böylece birkaç sezon sonra gelen biri, yıllardır biriken bütçelerin karşısında elinde 14 M € ile kalmaz. Ortalamanın katı `settings` › `economy.lateOpeningBudgetFactor` (başlangıçta 1).
 
-| Sayı             | Başlangıç değeri                                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| Açılış bütçesi   | 14 M €                                                                                                   |
-| Lig ortak geliri | Kulüp başına sezonda 6 M €                                                                               |
-| Maaş tavanı      | Ortak gelirin %60'ı (3,6 M €), herkes için aynı                                                          |
-| Performans primi | Galibiyet 150 bin €, beraberlik 50 bin €                                                                 |
-| Taban fiyat      | 250 bin € × 1,06^(MY − 64) × yaş çarpanı (21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5) |
-| Sezonluk maaş    | Taban fiyatın %18'i                                                                                      |
-| Sözleşme süresi  | 23 yaşa kadar 3 sezon, 29'a kadar 2, sonrası 1 (mevcut oyunculara da aynı formül)                        |
+| Sayı             | Başlangıç değeri                                                                                                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Açılış bütçesi   | 14 M €                                                                                                                                                                                                                                                             |
+| Lig ortak geliri | Kulüp başına sezonda 6 M €                                                                                                                                                                                                                                         |
+| Maaş tavanı      | Ortak gelirin %60'ı (3,6 M €), herkes için aynı                                                                                                                                                                                                                    |
+| Performans primi | Galibiyet 150 bin €, beraberlik 50 bin €                                                                                                                                                                                                                           |
+| Taban fiyat      | 250 bin € × 1,06^(MY − 64) × yaş çarpanı (21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5)                                                                                                                                                           |
+| Sezonluk maaş    | Taban fiyatın %18'i                                                                                                                                                                                                                                                |
+| Sözleşme süresi  | 23 yaşa kadar 3 sezon, 29'a kadar 2, sonrası 1. Başlangıç kadrolarında (ilk sezon, lig sıfırlanınca) bu sürenin bir eksiği, kendisi ya da bir fazlası (1–3), oyuncuya göre karışık; böylece bütün kadronun sözleşmesi aynı sezon bitmez (Halit kararı, 2026-12-06) |
 
 ## PAF takım ve altyapı
 
@@ -617,7 +617,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Sakatlık ve kart cezaları (Hamıbıra kararı, 2026-12-01):**
 
-- **Sakatlık (zamanla; Halit kararı, 2026-12-06):** Sakatlık maç sayısıyla değil zamanla geçer. Motor süreyi yine 1–6 "maç" olarak belirler; sunucu bunu güne çevirir (maç başına `injury.daysPerMatch` gün, varsayılan 3; yani 3–18 gün) ve oyuncu bu ana kadar (`injuredUntil`) başlayan hiçbir maçta oynayamaz. Maçlar sık ya da seyrek oynansa da süre aynıdır; ekranda kalan gün (bir günden azsa saat) görünür. TODO(design): 3 gün öneridir.
+- **Sakatlık (zamanla; Halit kararı, 2026-12-06):** Sakatlık maç sayısıyla değil zamanla geçer. Motor sakatlığın ağırlığını yine 1–6 olarak belirler; sunucu bunu güne çevirir (`injury.days`, Halit kararı 2026-12-06): en çok 20 gün, uzun sakatlık nadir — %45 2 gün, %25 5 gün, %15 9 gün, %10 14 gün, %5 20 gün. Oyuncu bu ana kadar (`injuredUntil`) başlayan hiçbir maçta oynayamaz. Maçlar sık ya da seyrek oynansa da süre aynıdır; ekranda kalan gün (bir günden azsa saat) görünür. **Sakat oyuncu antrenman yapmaz:** sakat olduğu günlerin günlük gelişimi işlenmez ve özellik antrenmanı sakatlık bitene kadar bekler.
 - **Kırmızı kart:** Direkt kırmızı 2 maç, ikinci sarıdan kırmızı 1 maç cezadır. İkinci sarıdan atılan oyuncunun o maçtaki sarıları birikime sayılmaz.
 - **Sarı kart birikimi:** Sarı kartlar sezon boyunca birikir; 4. sarı kartta 1 maç ceza gelir ve sayaç sıfırlanır. Birikim yeni sezonda sıfırlanır; sakatlık ve ceza süreleri devreder.
 - **Maç kadrosu:** Kadro dışı oyuncu taktik kilidinde dizilimden çıkarılır, yeri en uygun oyuncuyla doldurulur. 11 kişi çıkaramayan takım eksiğini PAF'tan tamamlar; o da yetmezse sakat oyuncu oynatılır (süresi azalmaz).

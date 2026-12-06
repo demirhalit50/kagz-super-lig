@@ -35,6 +35,7 @@ import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
 import { leagueOnly } from "./competition";
 import { unfinished } from "./fixture-status";
+import { isInjured } from "../domain/discipline";
 
 /** Süre faktörü (S) kaç maça bakar: GAME_DESIGN "son 4 hafta". */
 const MINUTES_WINDOW = 4;
@@ -251,7 +252,11 @@ async function developStep(tx: Db, step: DevelopmentStep, now: Date): Promise<nu
     .orderBy(asc(players.id));
 
   const history: (typeof playerHistory.$inferInsert)[] = [];
+  let developed = 0;
   for (const row of rows) {
+    // Sakat oyuncu antrenman yapmaz: o günün gelişimi işlenmez (Halit kararı, 2026-12-06).
+    if (isInjured(row.injuredUntil, now)) continue;
+    developed++;
     const clubId = row.clubId!;
     const first = row.squad === "first";
     const result = developPlayer(
@@ -302,7 +307,7 @@ async function developStep(tx: Db, step: DevelopmentStep, now: Date): Promise<nu
   for (let i = 0; i < history.length; i += HISTORY_BATCH) {
     await tx.insert(playerHistory).values(history.slice(i, i + HISTORY_BATCH));
   }
-  return rows.length;
+  return developed;
 }
 
 /**

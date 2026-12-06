@@ -3,7 +3,9 @@ import {
   addYellow,
   applyAftermath,
   injuredAt,
+  injuryDays,
   injuryUntil,
+  isInjured,
   matchAftermath,
   matchSquad,
   type SquadCandidate,
@@ -110,7 +112,8 @@ describe("maç kadrosu", () => {
 describe("maç sonucunun oyunculara etkisi (saf)", () => {
   const DAY = 86_400_000;
   const at = new Date("2027-01-10T18:00:00Z");
-  const injury = { matchAt: at, daysPerMatch: 3 };
+  const DAYS = [2, 5, 9, 14, 17, 20];
+  const injury = { matchAt: at, days: DAYS };
   const row = (
     id: string,
     injuredMatches = 0,
@@ -142,16 +145,29 @@ describe("maç sonucunun oyunculara etkisi (saf)", () => {
       injury,
     );
     expect(out).toEqual([
-      row("inj", 0, 0, 0, new Date(at.getTime() + 6 * DAY)),
+      row("inj", 0, 0, 0, new Date(at.getTime() + 5 * DAY)),
       row("red", 0, 2),
       row("y", 0, 1, 0),
     ]);
   });
 
   it("daha uzun süren sakatlık kısalmaz", () => {
-    const later = new Date(at.getTime() + 20 * DAY);
-    expect(injuryUntil(later, at, 1, 3)).toBe(later);
-    expect(injuryUntil(null, at, 1, 3).getTime()).toBe(at.getTime() + 3 * DAY);
+    const later = new Date(at.getTime() + 25 * DAY);
+    expect(injuryUntil(later, at, 6, DAYS)).toBe(later);
+    expect(injuryUntil(null, at, 1, DAYS).getTime()).toBe(at.getTime() + 2 * DAY);
+  });
+
+  it("gün tablosu: ağırlık 1–6, en çok 20 gün; tablo kısaysa son değer", () => {
+    expect([1, 2, 3, 4, 6].map((m) => injuryDays(m, DAYS))).toEqual([2, 5, 9, 14, 20]);
+    expect(injuryDays(9, DAYS)).toBe(20);
+    expect(injuryDays(0, DAYS)).toBe(2);
+    expect(injuryDays(4, [3, 7])).toBe(7);
+  });
+
+  it("sakat mı: bitiş henüz gelmediyse", () => {
+    expect(isInjured(null, at)).toBe(false);
+    expect(isInjured(new Date(at.getTime() + 1), at)).toBe(true);
+    expect(isInjured(at, at)).toBe(false);
   });
 });
 

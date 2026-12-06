@@ -5,7 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import { auctionLots, auctions, auditLog, fixtures, players, settings } from "../db/schema";
-import { basePrice, contractSeasons, seasonSalary } from "../domain/pricing";
+import {
+  basePrice,
+  contractSeasons,
+  initialContractSeasons,
+  seasonSalary,
+} from "../domain/pricing";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -70,7 +75,7 @@ describe.runIf(HAS_TEST_DB)("transfer dönemleri ve havuz (gerçek veritabanı)"
     for (const p of squad) {
       expect(p.salary).toBe(seasonSalary(p.currentAbility, p.age, rules));
       expect(p.salary).toBeGreaterThan(0);
-      expect(p.contractUntilSeason).toBe(contractSeasons(p.age, rules));
+      expect(p.contractUntilSeason).toBe(initialContractSeasons(p.age, rules, p.id));
     }
     // PAF oyuncusuna maaş ödenmez; A takıma alınınca sözleşmesi yazılır.
     const youth = all.filter((p) => p.squad === "paf");

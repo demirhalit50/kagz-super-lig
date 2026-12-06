@@ -52,7 +52,7 @@ import { squadRows } from "../domain/players";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { ensureStart } from "../social/betting";
-import { AUCTION_LOCK } from "./auction";
+import { AUCTION_LOCK, ensureContracts } from "./auction";
 import { DEVELOPMENT_LOCK } from "./development";
 import { setFavorite } from "./favorites";
 import { ensureOpeningBudgets } from "./finance";
@@ -221,6 +221,9 @@ export async function resetLeague(
       for (const [i, clubId] of keptIds.entries()) {
         await tx.insert(players).values(squadRows(clubId, squads[i]!));
       }
+      // Sözleşmeler hemen yazılır: ara dönemde de herkesin sözleşmesi görünür (yoksa hepsi
+      // "bitiyor" görünürdü). Sezon başlatılınca `ensureContracts` yalnızca eksikleri yazar.
+      await ensureContracts(tx, 1);
       // Açılış bütçesi şimdi yatar; sezon başlatılırken almış kulübe yeniden yazılmaz.
       await ensureOpeningBudgets(tx, 1, now);
     }
