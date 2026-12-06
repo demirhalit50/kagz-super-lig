@@ -4,6 +4,7 @@ import type { Db } from "../db/client";
 import { analysts, fixtures, matchInputs } from "../db/schema";
 import { averageInstructions, isCounterTactic } from "../domain/analyst-report";
 import { getSetting } from "../settings/service";
+import { official } from "./competition";
 
 const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
@@ -42,6 +43,7 @@ export async function analystCounterBonus(
         eq(fixtures.status, "played"),
         eq(fixtures.forfeit, false),
         lt(fixtures.scheduledAt, before),
+        official(),
         or(eq(fixtures.homeClubId, opponentClubId), eq(fixtures.awayClubId, opponentClubId)),
       ),
     )

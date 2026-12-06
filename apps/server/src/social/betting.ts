@@ -31,6 +31,7 @@ import { usersFavoring } from "../league/favorites";
 import { getSetting } from "../settings/service";
 import { settleLiveBets } from "./live-betting";
 import { priceFixture, type OddsPlayer, type PricedMarkets } from "./odds";
+import { official } from "../league/competition";
 
 /**
  * Jeton cüzdanı ve maç öncesi iddia (GAME_DESIGN › İddia ve kara market; sözleşme shared
@@ -130,6 +131,7 @@ async function openFixtures(db: Db, rules: BettingRules, now: Date): Promise<Ope
       and(
         eq(fixtures.status, "scheduled"),
         gt(fixtures.scheduledAt, new Date(now.getTime() + closeMs)),
+        official(),
       ),
     )
     .orderBy(asc(fixtures.scheduledAt));
@@ -395,7 +397,7 @@ export async function settleBetting(
     })
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.status, "played"), notInArray(fixtures.id, settled)));
+    .where(and(eq(fixtures.status, "played"), official(), notInArray(fixtures.id, settled)));
   for (const f of due) {
     const lockAt = new Date(f.scheduledAt.getTime() - lockMinutes * 60_000);
     const owners = await db

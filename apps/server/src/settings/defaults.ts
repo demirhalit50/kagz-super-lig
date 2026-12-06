@@ -863,6 +863,33 @@ export const SETTINGS = {
     default: 5,
     description: "Bir kulübün aynı anda açık tutabileceği giden takas teklifi sayısı",
   },
+  // GAME_DESIGN › Dostluk maçı (Halit kararı, 2026-12-06: teklif, her zaman, etkisiz, herkes izler).
+  // Saat ve sınır sayıları önerilip onaylandı (Halit, 2026-12-06).
+  "friendly.minLeadMinutes": {
+    schema: z.number().int().min(0).max(1440),
+    default: 10,
+    description: "Dostluk maçı en erken kaç dakika sonraya konur (izleyiciler gelebilsin)",
+  },
+  "friendly.maxLeadDays": {
+    schema: z.number().int().min(1).max(60),
+    default: 7,
+    description: "Dostluk maçı en geç kaç gün sonraya konur",
+  },
+  "friendly.clashHours": {
+    schema: z.number().min(0).max(48),
+    default: 2,
+    description: "Dostluk maçı iki kulübün başka bir maçına kaç saatten yakın olamaz",
+  },
+  "friendly.ttlHours": {
+    schema: z.number().int().min(1).max(168),
+    default: 24,
+    description: "Dostluk maçı teklifinin geçerlilik süresi (saat)",
+  },
+  "friendly.maxOpen": {
+    schema: z.number().int().min(1).max(20),
+    default: 3,
+    description: "Bir kulübün aynı anda açık tutabileceği giden dostluk maçı teklifi sayısı",
+  },
   // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. TODO(design): tutarlar ve hedef kuralı öneridir
   // (Halit kararı, 2026-12-04); gelir farkı sınırına karşı `league/sponsor-balance.test.ts` ölçer.
   "economy.sponsor": {

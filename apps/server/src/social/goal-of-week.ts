@@ -14,6 +14,7 @@ import { goalOfWeekResults, goalOfWeekVotes } from "../db/schema-social";
 import { HttpError } from "../http/errors";
 import { SYSTEM_NEWS_AUTHOR } from "../league/big-moments";
 import { getSetting } from "../settings/service";
+import { official } from "../league/competition";
 
 /**
  * Haftanın golü (GAME_DESIGN › Haftanın golü, Halit kararı 2026-12-01; sözleşme shared
@@ -180,6 +181,7 @@ async function loadWeeks(db: Db): Promise<Week[]> {
       competition: fixtures.competition,
     })
     .from(fixtures)
+    .where(official())
     .orderBy(asc(fixtures.scheduledAt));
   const timeZone = await getSetting(db, "league.timezone");
   // Lig ve kupa maçları aynı haftada sayılır; aday kartında kupa golü "Kupa" etiketiyle görünür.

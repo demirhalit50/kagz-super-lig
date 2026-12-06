@@ -45,6 +45,7 @@ import {
 } from "../league/service";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
+import { official } from "../league/competition";
 
 /** `Club` yanıtının sütunları (sahip adı `users` ile birleştirilerek gelir). */
 export const clubColumns = {
@@ -405,6 +406,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
         and(
           or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
           inArray(fixtures.status, ["scheduled", "locked"]),
+          official(),
         ),
       )
       .orderBy(asc(fixtures.scheduledAt), asc(fixtures.round))
@@ -552,6 +554,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .where(
         and(
           eq(fixtures.status, "played"),
+          official(),
           or(eq(fixtures.homeClubId, opponentClubId), eq(fixtures.awayClubId, opponentClubId)),
         ),
       )

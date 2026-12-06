@@ -15,7 +15,7 @@ import {
   tradePlayers,
   trades,
 } from "../db/schema";
-import { leagueOnly } from "../league/competition";
+import { leagueOnly, official } from "../league/competition";
 import { pairEntries, tensionOf } from "../league/derby";
 import { divisionMapOf, divisionTable } from "../league/divisions";
 import { pressAnswers } from "../league/press";
@@ -460,6 +460,7 @@ async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
         eq(fixtures.status, "played"),
         // Hükmen maç oynanmadı: paylaşılacak bir şey yok.
         eq(fixtures.forfeit, false),
+        official(),
         sql`${matches.playedAt} >= ${sinceIso}::timestamptz`,
       ),
     )

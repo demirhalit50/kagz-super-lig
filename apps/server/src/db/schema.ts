@@ -41,6 +41,7 @@ import type {
   LiveSpeed,
   Tactic,
   TensionReason,
+  FriendlyStatus,
   TradeSide,
   TradeStatus,
   TrainingFocus,
@@ -1029,6 +1030,33 @@ export const tradePlayers = pgTable(
   (t) => [
     primaryKey({ columns: [t.tradeId, t.playerId] }),
     index("trade_players_player_idx").on(t.playerId),
+  ],
+);
+
+/**
+ * Dostluk maçı teklifi (Halit kararı, 2026-12-06; GAME_DESIGN › Dostluk maçı; shared `friendly.ts`).
+ * Kabul edilince maç fikstüre (`competition = 'friendly'`) yazılır ve `fixture_id` dolar.
+ */
+export const friendlies = pgTable(
+  "friendlies",
+  {
+    id: id(),
+    proposerClubId: uuid("proposer_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    receiverClubId: uuid("receiver_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<FriendlyStatus>().notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("friendlies_proposer_idx").on(t.proposerClubId, t.status),
+    index("friendlies_receiver_idx").on(t.receiverClubId, t.status),
   ],
 );
 

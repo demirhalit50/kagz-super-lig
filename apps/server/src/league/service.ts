@@ -40,7 +40,7 @@ import { carryOverTension } from "./derby";
 import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
-import { leagueOnly } from "./competition";
+import { leagueOnly, official } from "./competition";
 import { unfinished } from "./fixture-status";
 import { reusableFrom, reuseSeasonNumber } from "./season-reuse";
 import { endInterim } from "./interim";
@@ -248,7 +248,7 @@ export async function planDraw(
             await tx
               .select({ seed: fixtures.seed })
               .from(fixtures)
-              .where(eq(fixtures.season, season - 1))
+              .where(and(eq(fixtures.season, season - 1), official()))
           ).map((f) => f.seed),
         );
   const seed = drawSeed(season, clubIds, previousDigest);
@@ -376,7 +376,7 @@ export async function startSeason(
       const [open] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(fixtures)
-        .where(and(eq(fixtures.season, previous), unfinished()));
+        .where(and(eq(fixtures.season, previous), unfinished(), official()));
       if ((open?.n ?? 0) > 0) {
         throw new HttpError(409, "season_in_progress", "Sezon bitmeden yeni sezon başlatılamaz");
       }

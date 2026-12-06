@@ -9,6 +9,7 @@ import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads } from "./season-end";
 import { insertLeagueFixtures, planDraw } from "./service";
 import { seedYouthSquads } from "./youth";
+import { official } from "./competition";
 
 /**
  * Kurulmuş bir sezonun fikstürünü baştan çeker (takım silme ve geri alma, ligi yeniden başlat).
@@ -35,7 +36,7 @@ export async function redrawSeason(
   const [first] = await tx
     .select({ at: sql<Date>`min(${fixtures.scheduledAt})` })
     .from(fixtures)
-    .where(eq(fixtures.season, season));
+    .where(and(eq(fixtures.season, season), official()));
   // Kura satırı olmayan eski sezonda başlangıç günü ilk maçın günüdür (aynı maç günlerini verir).
   const day =
     startsOn ??

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { fixtures } from "../db/schema";
 
 /**
@@ -8,3 +8,9 @@ import { fixtures } from "../db/schema";
  * anlatımı) yarışmadan bağımsızdır.
  */
 export const leagueOnly = () => eq(fixtures.competition, "league");
+
+/**
+ * Resmi maçlar (dostluk maçı hariç; GAME_DESIGN › Dostluk maçı). Dostluk maçı hiçbir hesaba girmez:
+ * iddia, müze, haftanın golü, haber akışı, analist, alışma, sıradaki maç, sezon sonu denetimleri.
+ */
+export const official = () => ne(fixtures.competition, "friendly");

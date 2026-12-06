@@ -25,6 +25,7 @@ import { toMatchEvent } from "../routes/matches";
 import { getSetting } from "../settings/service";
 import { balanceOf, ensureStart } from "./betting";
 import { teamLambdas } from "./odds";
+import { official } from "../league/competition";
 
 /**
  * Canlı iddia (GAME_DESIGN › İddia ve kara market › Canlı iddia; sözleşme shared
@@ -132,7 +133,13 @@ async function liveFixtures(db: Db, fixtureId?: string): Promise<LiveFixture[]> 
     })
     .from(fixtures)
     .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
-    .where(and(eq(fixtures.status, "live"), fixtureId ? eq(fixtures.id, fixtureId) : undefined))
+    .where(
+      and(
+        eq(fixtures.status, "live"),
+        official(),
+        fixtureId ? eq(fixtures.id, fixtureId) : undefined,
+      ),
+    )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id))
     .limit(20);
   return rows.map((r) => ({ ...r, startedAt: r.liveStartedAt ?? r.scheduledAt }));
