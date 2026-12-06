@@ -27,7 +27,7 @@ import { playersByClub, quickResult } from "./data";
 /**
  * Mock iddia (gerçekte sunucu, Faz 8 [B]). Oranlar basit bir Poisson modelinden: takım gücü
  * ilk 11'in ortalama mevcut yeteneği. Mock fikstürü geçmiş tarihli olduğu için bültendeki maç
- * saatleri SAHTE: sıradaki iki haftanın maçları "2 saat sonra" ve "2 gün sonra" sayılır.
+ * saatleri SAHTE: sıradaki haftanın maçları "2 saat sonra" sayılır.
  */
 
 const HOUR = 3_600_000;
@@ -267,7 +267,7 @@ export function recordPurchase(userId: string, itemId: string, amount: number, n
 
 const START_AT = Date.UTC(2026, 0, 1);
 
-/** Bültendeki maçlar: oynanmamış ilk iki hafta (SAHTE saatlerle). */
+/** Bültendeki maçlar: oynanmamış ilk hafta (SAHTE saatlerle; Halit kararı, 2026-12-06). */
 function openFixtures(fixtures: Fixture[], rules: BettingRules, now: number) {
   const rounds = [
     ...new Set(
@@ -276,8 +276,16 @@ function openFixtures(fixtures: Fixture[], rules: BettingRules, now: number) {
         .map((f) => f.round),
     ),
   ]
+    // Gerçekte bir haftanın maçları birlikte başlar; mock'ta yalnızca kendi maçımız canlı
+    // olabildiği için içinde başlamış maç olan hafta bültene girmez.
+    .filter((r) =>
+      fixtures.every(
+        (f) =>
+          f.round !== r || (f.competition ?? "league") !== "league" || f.status === "scheduled",
+      ),
+    )
     .sort((a, b) => a - b)
-    .slice(0, 2);
+    .slice(0, 1);
   return fixtures
     .filter(
       (f) =>
@@ -286,7 +294,7 @@ function openFixtures(fixtures: Fixture[], rules: BettingRules, now: number) {
         (f.competition ?? "league") === "league",
     )
     .map((f) => {
-      const at = now + (f.round === rounds[0] ? 2 * HOUR : 48 * HOUR);
+      const at = now + 2 * HOUR;
       return { f, scheduledAt: at, closesAt: at - rules.closeMinutes * 60_000 };
     });
 }
