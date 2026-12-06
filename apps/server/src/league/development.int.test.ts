@@ -30,6 +30,7 @@ import {
   players,
   settings,
 } from "../db/schema";
+import { isInjured } from "../domain/discipline";
 import { secretSeed } from "../domain/secret-seed";
 import { runMatchday } from "../jobs/matchday";
 import { getSetting } from "../settings/service";
@@ -422,8 +423,26 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const summary = await runMatchday(db, { now: at(d2, "18:01") });
     expect(summary.played).toHaveLength(1);
     expect(summary.developed).toEqual([d2]);
+    // Sakat oyuncu antrenman yapmaz: o günün gelişimi işlenmez, kaydı yazılmaz. Maçtaki rastgele
+    // sakatlıklar silinir; rapor testi A'ya baktığı için sakat oyuncu B'den.
+    await db.update(players).set({ injuredUntil: null });
+    const injuredId = B.first[3]!;
+    await db
+      .update(players)
+      .set({ injuredUntil: at(d5, "12:00") })
+      .where(eq(players.id, injuredId));
+    const [injuredBefore] = await db.select().from(players).where(eq(players.id, injuredId));
     // 4 Mart'ta sunucu çalışmadı; 5 Mart son gün: kalan 1,5 hafta bugüne.
-    expect(await runDailyDevelopment(db, 1, at(d4, "07:00"))).not.toBeNull();
+    const fit = (await allPlayers(db)).filter((p) => !isInjured(p.injuredUntil, at(d4, "07:00")));
+    expect(await runDailyDevelopment(db, 1, at(d4, "07:00"))).toBe(fit.length);
+    const [injuredAfter] = await db.select().from(players).where(eq(players.id, injuredId));
+    expect(injuredAfter!.attributes).toEqual(injuredBefore!.attributes);
+    expect(injuredAfter!.currentAbility).toBe(injuredBefore!.currentAbility);
+    const injuredHistory = await db
+      .select()
+      .from(playerHistory)
+      .where(and(eq(playerHistory.playerId, injuredId), eq(playerHistory.day, d4)));
+    expect(injuredHistory).toHaveLength(0);
     expect((await days()).map((d) => [d.day, Number(d.scale.toFixed(9))])).toEqual([
       [d1, 0.75],
       [d2, 0.75],
@@ -442,6 +461,7 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const count = await db.transaction((tx) =>
       runRemainingDevelopment(tx as unknown as Db, 1, at(d4, "20:00")),
     );
+    // Sezon sonu kalanı tam adım: sakat oyuncu da işlenir (yalnızca günlük antrenman atlanır).
     expect(count).toBe((await allPlayers(db)).length);
     const rows = await days();
     expect(rows.find((d) => d.day === d4)!.scale).toBeCloseTo(2.5, 9);
@@ -468,7 +488,8 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
       const today = rows.filter((r) => r.day === d4);
       expect(today).toHaveLength(2);
       const prev = rows.filter((r) => r.id < today[0]!.id).at(-1)!;
-      expect(prev.day).toBe(d2);
+      // 3 Mart maçında sakatlanan oyuncu o günün antrenmanını kaçırır: önceki kaydı 2 Mart'tır.
+      expect([d1, d2]).toContain(prev.day);
       const last = today.at(-1)!;
       const changes = attributeDiff(last.attributes, prev.attributes);
       const abilityChange = last.currentAbility - prev.currentAbility;

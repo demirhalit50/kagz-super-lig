@@ -133,14 +133,27 @@ export interface AvailabilityState {
   injuredUntil: Date | null;
 }
 
-/** Sakatlık bitişi: maç saati + süre (maç) × gün; daha uzun bir sakatlık varsa o kalır. */
+/** Oyuncu şu an sakat mı (sakatlık bitişi henüz gelmedi). */
+export const isInjured = (injuredUntil: Date | null, now: Date) =>
+  injuredUntil !== null && injuredUntil.getTime() > now.getTime();
+
+/**
+ * Motorun verdiği sakatlık ağırlığının (1–6 "maç") gün karşılığı: `injury.days` tablosunda
+ * `matches − 1` sırasındaki değer (tablo kısaysa son değer).
+ */
+export function injuryDays(matches: number, days: readonly number[]): number {
+  const i = Math.min(Math.max(matches, 1), days.length) - 1;
+  return days[i] ?? 0;
+}
+
+/** Sakatlık bitişi: maç saati + süre (gün, `injuryDays`); daha uzun bir sakatlık varsa o kalır. */
 export function injuryUntil(
   current: Date | null,
   matchAt: Date,
   matches: number,
-  daysPerMatch: number,
+  days: readonly number[],
 ): Date {
-  const until = new Date(matchAt.getTime() + matches * daysPerMatch * 86_400_000);
+  const until = new Date(matchAt.getTime() + injuryDays(matches, days) * 86_400_000);
   return current && current.getTime() > until.getTime() ? current : until;
 }
 
@@ -158,7 +171,7 @@ export function applyAftermath<T extends AvailabilityState>(
   played: ReadonlySet<string>,
   aftermath: MatchAftermath,
   rules: Pick<DisciplineRules, "yellowLimit" | "yellowBan">,
-  injury: { matchAt: Date; daysPerMatch: number },
+  injury: { matchAt: Date; days: readonly number[] },
 ): T[] {
   const yellows = new Set(aftermath.countedYellows);
   return rows.map((row) => {
@@ -169,7 +182,7 @@ export function applyAftermath<T extends AvailabilityState>(
     }
     const matches = aftermath.injuries.get(row.id);
     if (matches !== undefined) {
-      injuredUntil = injuryUntil(injuredUntil, injury.matchAt, matches, injury.daysPerMatch);
+      injuredUntil = injuryUntil(injuredUntil, injury.matchAt, matches, injury.days);
     }
     suspendedMatches += aftermath.bans.get(row.id) ?? 0;
     if (yellows.has(row.id)) {

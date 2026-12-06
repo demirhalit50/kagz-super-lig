@@ -11,11 +11,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import { fixtures, matchInputs, matches, players, seasons } from "../db/schema";
-import { addYellow, matchAftermath } from "../domain/discipline";
+import { addYellow, injuryDays, matchAftermath } from "../domain/discipline";
 import { startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, seedTestLeague, testConfig, type TestClub } from "../test/league";
 import { runMatchday } from "./matchday";
+import { SETTINGS } from "../settings/defaults";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -171,7 +172,7 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     const tiredIn = input.away.players.find((p) => p.id === tired);
     if (tiredIn) expect(tiredIn.condition).toBeLessThan(50);
 
-    // İki maç sırayla kesinleşir: sakatlık zamanla yazılır (ilk maçın saati + 2 × 3 gün).
+    // İki maç sırayla kesinleşir: sakatlık zamanla yazılır (ilk maçın saati + 2. ağırlığın günü).
     await runMatchday(db, { now: new Date(kickoff + 600 * MINUTE), broadcast: true });
     const statuses = await db
       .select({ status: fixtures.status })
@@ -180,7 +181,9 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     expect(statuses.map((s) => s.status)).toEqual(["played", "played"]);
     const [row] = await db.select().from(players).where(eq(players.id, injured));
     expect(row!.injuredMatches).toBe(0);
-    expect(row!.injuredUntil?.getTime()).toBe(kickoff + 6 * 86_400_000);
+    expect(row!.injuredUntil?.getTime()).toBe(
+      kickoff + injuryDays(2, SETTINGS["injury.days"].default) * 86_400_000,
+    );
   });
 
   it("maçtaki kartlar ve sakatlıklar oyunculara yazılır (yeniden oynatmayla karşılaştırma)", async () => {
@@ -221,11 +224,13 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
         })
         .from(players);
       for (const p of rows) {
-        // Sakatlık zamanla: maç saati + süre × 3 gün (`injury.daysPerMatch`).
+        // Sakatlık zamanla: maç saati + `injury.days` tablosundaki gün.
         const injured = expected.injuries.get(p.id);
         expect(p.injuredMatches).toBe(0);
         expect(p.injuredUntil?.getTime() ?? null).toBe(
-          injured === undefined ? null : kickoff.getTime() + injured * 3 * 86_400_000,
+          injured === undefined
+            ? null
+            : kickoff.getTime() + injuryDays(injured, SETTINGS["injury.days"].default) * 86_400_000,
         );
         expect(p.suspendedMatches).toBe(expected.bans.get(p.id) ?? 0);
         expect(p.yellowCards).toBe(expected.countedYellows.includes(p.id) ? 1 : 0);

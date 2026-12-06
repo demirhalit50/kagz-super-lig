@@ -642,11 +642,12 @@ export const SETTINGS = {
     default: 1,
     description: "Sarı kart sınırına ulaşmanın cezası (maç)",
   },
-  // TODO(design): 3 gün öneridir (GAME_DESIGN › Sakatlık ve kart cezaları).
-  "injury.daysPerMatch": {
-    schema: z.number().min(0).max(30),
-    default: 3,
-    description: "Sakatlık: motorun verdiği her maçlık süre kaç gün sürer",
+  // Halit kararı (2026-12-06): en çok 20 gün, uzun sakatlık nadir (GAME_DESIGN › Sakatlık).
+  "injury.days": {
+    schema: z.array(z.number().min(0).max(60)).min(1).max(10),
+    default: [2, 5, 9, 14, 17, 20],
+    description:
+      "Sakatlık süresi (gün): motorun verdiği ağırlık 1, 2, 3, 4, 5, 6 için sırayla (olasılık %45, %25, %15, %10, –, %5)",
   },
   "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
   "league.squadMax": {

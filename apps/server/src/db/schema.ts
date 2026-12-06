@@ -406,7 +406,7 @@ export const players = pgTable(
     injuredMatches: integer("injured_matches").notNull().default(0),
     /**
      * Sakatlık bitişi (Halit kararı, 2026-12-06; GAME_DESIGN › Sakatlık ve kart cezaları): bu ana
-     * kadar başlayan maçlarda oynayamaz. Maç günü işi yazar: maç saati + süre × `injury.daysPerMatch`.
+     * kadar başlayan maçlarda oynayamaz. Maç günü işi yazar: maç saati + `injury.days` tablosundaki gün.
      */
     injuredUntil: timestamp("injured_until", { withTimezone: true }),
     /** Kart cezası: kaç maç daha cezalı. */

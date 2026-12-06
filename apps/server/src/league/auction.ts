@@ -18,6 +18,7 @@ import type { PotentialView } from "../domain/potential";
 import {
   basePrice,
   contractSeasons,
+  initialContractSeasons,
   saleProceeds,
   seasonSalary,
   type PricingRules,
@@ -81,7 +82,7 @@ export async function ensureContracts(tx: Db, season: number): Promise<number> {
       .update(players)
       .set({
         salary: seasonSalary(p.currentAbility, p.age, rules),
-        contractUntilSeason: season + contractSeasons(p.age, rules) - 1,
+        contractUntilSeason: season + initialContractSeasons(p.age, rules, p.id) - 1,
       })
       .where(eq(players.id, p.id));
   }

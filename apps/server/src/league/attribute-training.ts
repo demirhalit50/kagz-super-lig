@@ -14,6 +14,7 @@ import type { Db } from "../db/client";
 import { attributeTraining, attributeTrainingResults, clubs, players } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { isInjured } from "../domain/discipline";
 
 /** Son biten antrenmanlardan kaçı gösterilir. */
 const RECENT_RESULTS = 10;
@@ -247,6 +248,8 @@ export async function runAttributeTraining(tx: Db, day: string, now: Date): Prom
       continue;
     }
     if (!active.has(p.id)) continue;
+    // Sakat oyuncu antrenman yapmaz: çalışması sakatlık bitene kadar bekler (Halit kararı, 2026-12-06).
+    if (isInjured(p.injuredUntil, now)) continue;
     const progress = t.progress + dailyAttributeProgress(t.points, rules);
     if (progress < 1 - EPSILON) {
       await tx

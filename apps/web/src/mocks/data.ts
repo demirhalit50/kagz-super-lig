@@ -200,7 +200,7 @@ for (const [ci, club] of clubs.entries()) {
     .filter((p) => p.position !== "GK")
     .sort((a, b) => b.currentAbility - a.currentAbility);
   const [a, b, c, d] = outfield;
-  // Zamanla sakatlık: 3 gün × (1–3) sonra biter (`injury.daysPerMatch` varsayılanı 3).
+  // Zamanla sakatlık: 3 gün × (1–3) sonra biter (mock sadeleştirmesi; sunucuda `injury.days` tablosu).
   if (a && ci % 2 === 0) {
     a.injuredUntil = new Date(Date.now() + (1 + (ci % 3)) * 3 * 86_400_000).toISOString();
   }
