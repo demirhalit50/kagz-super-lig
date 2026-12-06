@@ -1,11 +1,13 @@
 import { AnalystMatchReportSchema, AnalystOpponentReportSchema } from "@kagz/shared";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { analysts, tactics } from "../db/schema";
+import { analysts, matchInputs, tactics } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
+import { SETTINGS } from "../settings/defaults";
+import { analystCounterBonus } from "./analyst-effects";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
 
@@ -118,5 +120,35 @@ describe.runIf(HAS_TEST_DB)("analist raporları (gerçek veritabanı)", () => {
     } else {
       expect(high.revealed).toEqual({ instructions: {}, roles: [], hiddenLeft: 0 });
     }
+  });
+
+  it("karşı taktik çarpanı: yalnızca analist varken ve doğru karşı taktikte; Rakip analiziyle orantılı", async () => {
+    // B son maçlarda yüksek hat oynadı (B deplasmandaydı).
+    await db
+      .update(matchInputs)
+      .set({
+        input: sql`jsonb_set(${matchInputs.input}, '{away,tactic,instructions,defensiveLine}', '5')`,
+      })
+      .where(inArray(matchInputs.fixtureId, played));
+    const mid = {
+      mentality: 3,
+      pressing: 3,
+      defensiveLine: 3,
+      tempo: 3,
+      width: 3,
+      passingStyle: 3,
+    };
+    const later = new Date(Date.now() + 365 * 24 * 3_600_000);
+    await setAnalyst(5, 20, 5);
+    expect(await analystCounterBonus(db, A.id, B.id, { ...mid, passingStyle: 5 }, later)).toBe(
+      SETTINGS["analyst.counterBonusMax"].default,
+    );
+    expect(await analystCounterBonus(db, A.id, B.id, mid, later)).toBe(0);
+    await setAnalyst(5, 10, 5);
+    expect(await analystCounterBonus(db, A.id, B.id, { ...mid, passingStyle: 5 }, later)).toBe(
+      SETTINGS["analyst.counterBonusMax"].default / 2,
+    );
+    // Analisti olmayan B için hep 0.
+    expect(await analystCounterBonus(db, B.id, A.id, { ...mid, width: 5 }, later)).toBe(0);
   });
 });

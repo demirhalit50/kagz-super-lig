@@ -462,14 +462,14 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
   - [x] Admin maç yönetiminde kupa ve play-off maçları: Maçlar kartında Lig / Kupa / Play-off seçimi; kupa maçının saati öne alınır ya da ertelenir (saati gelince maç günü işi oynatır), yalnızca hükmen iptal edilir, yeniden oynatılmaz
   - [x] Taç ve uzun taç: maç başına ~40 taç (kaçan pas ve uzun top, seken top, savunmanın uzaklaştırması), kısa taç oyunu sürdürür; hücum bölgesinde en iyi uzun taç atanı topu ceza sahasına fırlatır (kafa düellosu); motor aut olayını da yazar, 3D'de taç hareketi (GAME_DESIGN › Taç)
 
-- [ ] [S][B][F] Analist (Halit kararı, 2026-12-06; GAME_DESIGN › Analist): antrenör gibi kiralanan, maçları analiz eden personel
+- [x] [S][B][F] Analist (Halit kararı, 2026-12-06; GAME_DESIGN › Analist): antrenör gibi kiralanan, maçları analiz eden personel
   - [x] [S] Sözleşme: analist (3 özellik, herkese açık), aday listesi ve imza, maç sonu raporu, rakip raporu, rakip kartında görünen gizli bilgiler
   - [x] [F] Ekran ve mock: analist sayfası (antrenör ekranı deseni), maç raporunda analist bölümü, taktik sayfasında rakip raporu ve rakip kartında açılan bilgiler
   - [x] [B] Sunucu: aday listesi, imza / kovma, bot analistleri, rapor üretimi, gizli bilgilerin Gözlem eşiğine göre açılması
     - [x] Aday listesi, imza / kovma, bot analistleri, maaş, sezon sonu (Halit, 2026-12-06)
     - [x] Rapor üretimi, gizli bilgilerin Gözlem eşiğine göre açılması (Halit, 2026-12-06; `FEATURES.analyst` açık)
   - [x] [F] Canlı öneri: öne geçince ya da geriye düşünce antrenör / analist önerisi ve "Uygula" (canlı taktik değişikliği; yalnızca web, GAME_DESIGN › Analist › Canlı öneri)
-  - [ ] [B] Motor: karşı taktik etkisine analist çarpanı (girdide), denge testi
+  - [x] [B] Motor: karşı taktik etkisine analist çarpanı (girdide), denge testi (motor 0.23.0, Halit, 2026-12-06: `staff.counterBonus`, topa sahipken `tacticStrength` × (1 + değer); sunucu kilitte rakibin son 3 maçının talimat ortalamasına karşı doğru karşı taktikte `analyst.counterBonusMax` (0,5, `TODO(design)`) × Rakip analizi / 20 yazar. Ölçüm: en büyük bonusta maç başı puan ≈ +0,07)
 
 - [x] [S][B][F] Gol ve asist krallığı (Halit kararı, 2026-12-06; GAME_DESIGN › Lig ve sezon yapısı › Gol ve asist krallığı)
   - [x] [S] Sözleşme: `getSeasonLeaders` (`leaders.ts`, sayım ve sıralama fonksiyonları ortak)

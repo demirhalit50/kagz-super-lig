@@ -43,6 +43,7 @@ import { completeConstructions } from "../league/facilities";
 import { topUpOpenPools, type PoolTopUp } from "../league/transfer-window";
 import { playYouthMatch } from "../league/youth-league";
 import { recordBigMoments, type FinishedMatch } from "../league/big-moments";
+import { analystCounterBonus } from "../league/analyst-effects";
 import { ensureBotAnalysts } from "../league/analyst-shortlist";
 import { ensureBotCoaches } from "../league/coach-shortlist";
 import { runDueDevelopment } from "../league/development";
@@ -132,7 +133,7 @@ type FixtureRow = typeof fixtures.$inferSelect;
 async function loadTeam(
   db: Db,
   clubId: string,
-  fixture: Pick<FixtureRow, "id" | "seed" | "scheduledAt">,
+  fixture: Pick<FixtureRow, "id" | "seed" | "scheduledAt" | "homeClubId" | "awayClubId">,
   recovery: RecoveryRules,
 ): Promise<EngineTeam> {
   const [club] = await db.select().from(clubs).where(eq(clubs.id, clubId));
@@ -161,7 +162,16 @@ async function loadTeam(
       shape ? [[k, shape.formation]] : [],
     ),
   );
-  const staff = await teamStaff(db, clubId, fixture, tactic.formation, scenarioFormations);
+  const coachStaff = await teamStaff(db, clubId, fixture, tactic.formation, scenarioFormations);
+  // Analistin karşı taktik etkisi (GAME_DESIGN › Analist › Maça küçük etki; yoksa alan yazılmaz).
+  const counterBonus = await analystCounterBonus(
+    db,
+    clubId,
+    fixture.homeClubId === clubId ? fixture.awayClubId : fixture.homeClubId,
+    tactic.instructions,
+    fixture.scheduledAt,
+  );
+  const staff = counterBonus > 0 ? { ...coachStaff, counterBonus } : coachStaff;
   // Basın toplantısı morali (GAME_DESIGN › Basın toplantısı); moral normalse alan yazılmaz.
   const moraleBonus = await pressMoraleBonus(db, fixture.id, clubId);
   return {

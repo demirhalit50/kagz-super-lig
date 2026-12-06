@@ -256,8 +256,11 @@ function turnover(
   keyframe(c, view.point, view);
 }
 
-/** Taktik gücü (EngineConfig.tacticStrength). */
-const strength = (c: MatchContext) => c.cfg.tacticStrength;
+/**
+ * Taktik gücü (EngineConfig.tacticStrength); topa sahip takımın analist karşı taktik etkisiyle
+ * (`counterBoost`, yoksa 1) çarpılır.
+ */
+const strength = (c: MatchContext) => c.cfg.tacticStrength * attacking(c).counterBoost;
 
 /** Savunan takımın etkin savunma genişliği (genişlik talimatı ve paket 3 savunma genişliği). */
 const defWidth = (c: MatchContext) => {

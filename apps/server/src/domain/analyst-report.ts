@@ -176,3 +176,16 @@ export function revealTactic(
   const total = TEAM_INSTRUCTION_REVEAL_ORDER.length + 10;
   return { instructions, roles, hiddenLeft: Math.max(0, total - instructionCount - roles.length) };
 }
+
+/**
+ * Kayıtlı taktik rakibin stiline (son maçlarındaki talimatlar) karşı taktik tablosuna göre doğru
+ * bir karşı taktik mi (GAME_DESIGN › Analist › Maça küçük etki; öneri `counterSuggestion` ile aynı
+ * kurallar): yüksek hatta ya da yoğun prese uzun top, hücumcu rakibe derin blok, dar savunana
+ * geniş oyun.
+ */
+export function isCounterTactic(own: Core, opponent: Core): boolean {
+  if ((opponent.defensiveLine >= 4 || opponent.pressing >= 4) && own.passingStyle >= 4) return true;
+  if (opponent.mentality >= 4 && own.defensiveLine <= 2 && own.mentality <= 2) return true;
+  if (opponent.width <= 2 && own.width >= 4) return true;
+  return false;
+}

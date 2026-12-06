@@ -1292,6 +1292,13 @@ export const SETTINGS = {
     description:
       "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
   },
+  // TODO(design): GAME_DESIGN › Analist › Maça küçük etki: "analyst.counterBonusMax öneridir".
+  "analyst.counterBonusMax": {
+    schema: z.number().min(0).max(1),
+    default: 0.5,
+    description:
+      "Kayıtlı taktik rakibe karşı doğru bir karşı taktikse topa sahipken taktik etkisi en çok bu oranda artar (Rakip analizi 20'de tamamı, oranla azalır; 0 kapatır)",
+  },
   "analyst.retireAge": {
     schema: z.number().int().min(30).max(100),
     default: 70,

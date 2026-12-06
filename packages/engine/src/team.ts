@@ -183,6 +183,8 @@ export interface TeamState {
   missing: number;
   /** Sakatlık riski çarpanı (kondisyoner; nötr 1). */
   injuryRisk: number;
+  /** Analistin karşı taktik etkisi: topa sahipken taktik gücünün çarpanı (1 + değer; yoksa 1). */
+  counterBoost: number;
   /** Taktik uyumu: başarı oranı çarpanı (1 − alışma kaybı; tam uyumda 1). */
   familiarity: number;
   /** Hücumda, top bu bölgedeyken (iç bölge indeksi) her yuvanın topu alma ağırlığı. */
@@ -374,6 +376,7 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     leftCondition: {},
     missing: 0,
     injuryRisk: Math.max(0, team.staff?.injuryRisk ?? 1),
+    counterBoost: 1 + Math.min(1, Math.max(0, team.staff?.counterBonus ?? 0)),
     familiarity: baseShape.familiarity,
     attackWeights: [],
     defendWeights: [],
