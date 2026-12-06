@@ -71,6 +71,14 @@ import {
   resetTrades,
   tradeBoard,
 } from "./trades";
+import {
+  acceptFriendly,
+  closeFriendly,
+  clubFriendlies,
+  proposeFriendly,
+  publicFriendlies,
+  resetFriendlies,
+} from "./friendlies";
 import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
 import {
   auctionState,
@@ -661,6 +669,7 @@ export function resetMockSession() {
   resetEmailPreferences();
   resetReleasedClubs();
   resetTrades();
+  resetFriendlies();
   const future = new Date(Date.now() + INVITE_TTL_MS).toISOString();
   invites.set(DEMO_INVITE_TOKEN, {
     kind: "new",
@@ -1277,6 +1286,46 @@ export const handlers = [
       const r = closeTrade(params.clubId!, params.tradeId!, action);
       return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
     }),
+  ),
+  // --- Dostluk maçı (shared `friendly.ts`) ---
+  handle(contract.listFriendlies, () => publicFriendlies()),
+  handle(contract.listClubFriendlies, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Dostluk maçı tekliflerini yalnızca kulübün sahibi yönetir");
+    }
+    return clubFriendlies(params.clubId!);
+  }),
+  handle(contract.proposeFriendly, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Dostluk maçı tekliflerini yalnızca kulübün sahibi yönetir");
+    }
+    const parsed = contract.proposeFriendly.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz teklif");
+    const r = proposeFriendly(params.clubId!, parsed.data);
+    return r.ok ? r.friendly : error(r.status, r.code, r.message);
+  }),
+  handle(contract.acceptFriendly, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Dostluk maçı tekliflerini yalnızca kulübün sahibi yönetir");
+    }
+    const r = acceptFriendly(params.clubId!, params.friendlyId!);
+    return r.ok ? r.friendly : error(r.status, r.code, r.message);
+  }),
+  ...(["reject", "withdraw"] as const).map((action) =>
+    handle(
+      action === "reject" ? contract.rejectFriendly : contract.withdrawFriendly,
+      ({ params }) => {
+        if (session.user()?.clubId !== params.clubId) {
+          return error(
+            403,
+            "forbidden",
+            "Dostluk maçı tekliflerini yalnızca kulübün sahibi yönetir",
+          );
+        }
+        const r = closeFriendly(params.clubId!, params.friendlyId!, action);
+        return r.ok ? r.friendly : error(r.status, r.code, r.message);
+      },
+    ),
   ),
   handle(contract.getAuction, () => {
     const user = session.user();

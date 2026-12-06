@@ -34,6 +34,7 @@ import type {
   LiveSpeed,
   SponsorOfferKind,
   UpdateEmailPreferencesBody,
+  ProposeFriendlyBody,
   ProposeTradeBody,
 } from "@kagz/shared";
 
@@ -941,6 +942,55 @@ export function useTradeAction(clubId: string) {
         keys.push(["finance"], ["finances"], AUCTION_KEY, ["club"], ["player"], ["news"]);
       }
       for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+// --- Dostluk maçı (GAME_DESIGN › Lig ve sezon yapısı › Dostluk maçı) ---
+
+const FRIENDLIES_KEY = ["friendlies"] as const;
+export type FriendlyAction = "accept" | "reject" | "withdraw";
+
+/** Herkese açık: yaklaşan, canlı ve son oynanan dostluk maçları. */
+export const useFriendlies = () =>
+  useQuery({
+    queryKey: [...FRIENDLIES_KEY, "public"],
+    queryFn: () => api.listFriendlies(),
+    enabled: isFeatureReady("friendlies"),
+    refetchInterval: 60_000,
+  });
+
+/** Kulübün gelen ve giden teklifleri ile maçları (yalnızca sahibi). */
+export const useClubFriendlies = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: [...FRIENDLIES_KEY, "club", clubId],
+    queryFn: () => api.listClubFriendlies({ params: { clubId: clubId! } }),
+    enabled: !!clubId && isFeatureReady("friendlies"),
+  });
+
+/** Teklif gönder. */
+export function useProposeFriendly(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProposeFriendlyBody) => api.proposeFriendly({ params: { clubId }, body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: FRIENDLIES_KEY }),
+  });
+}
+
+/** Teklife cevap: kabul (maç takvime girer), ret ya da geri çekme. */
+export function useFriendlyAction(clubId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ friendlyId, action }: { friendlyId: string; action: FriendlyAction }) => {
+      const args = { params: { clubId, friendlyId } };
+      if (action === "accept") return api.acceptFriendly(args);
+      if (action === "reject") return api.rejectFriendly(args);
+      return api.withdrawFriendly(args);
+    },
+    onSettled: () => {
+      for (const queryKey of [FRIENDLIES_KEY, ["fixtures"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
     },
   });
 }

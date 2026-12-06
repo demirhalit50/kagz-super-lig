@@ -1,6 +1,7 @@
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { CupView } from "@/features/cup/CupView";
 import { DivisionTabs, PlayoffCard, useDivisionChoice, zoneFor } from "@/features/league/Divisions";
@@ -53,6 +54,13 @@ export function FixturesPage() {
         ))}
       </div>
       {view === "table" ? <StandingsView /> : view === "cup" ? <CupView /> : <FixturesView />}
+      <Link
+        to="/friendlies"
+        className="mt-4 flex min-h-11 items-center justify-end gap-1 text-sm text-home"
+      >
+        Dostluk maçları
+        <ChevronRight className="size-4" aria-hidden />
+      </Link>
     </div>
   );
 }

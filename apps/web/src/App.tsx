@@ -21,6 +21,7 @@ import { AuctionPage } from "@/pages/AuctionPage";
 import { FinancePage } from "@/pages/FinancePage";
 import { PlayerPage } from "@/pages/PlayerPage";
 import { TradePage } from "@/pages/TradePage";
+import { FriendliesPage } from "@/pages/FriendliesPage";
 import { TacticPage } from "@/pages/TacticPage";
 import { TrainingPage } from "@/pages/TrainingPage";
 import { CoachPage } from "@/pages/CoachPage";
@@ -89,6 +90,14 @@ export function App() {
           element={
             <FeatureGate feature="trades">
               <TradePage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="friendlies"
+          element={
+            <FeatureGate feature="friendlies">
+              <FriendliesPage />
             </FeatureGate>
           }
         />
