@@ -102,6 +102,11 @@ export interface TeamState {
    * senaryolar kapanır; takım menajerin son taktiğiyle oynar.
    */
   live: boolean;
+  /**
+   * Menajer canlı yayını izliyor mu (Halit kararı, 2026-12-06). İzlerken antrenör karışmaz:
+   * otomatik oyuncu değişikliği (sakatlık, yorgunluk, senaryo listesi) ve senaryo geçişi olmaz.
+   */
+  watched: boolean;
   /** Taktikte seçilen hedef forvetin ilk 11'deki yuvası (−1: seçilmedi). */
   targetChoice: number;
   /**
@@ -321,6 +326,7 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     personalOwners: [...players],
     basePersonal: personal,
     live: false,
+    watched: false,
     targetChoice: players.findIndex((p) => p.id === team.tactic.targetForwardId),
     takers: {
       penalty: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.penalty),

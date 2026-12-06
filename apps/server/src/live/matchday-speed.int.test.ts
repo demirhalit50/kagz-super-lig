@@ -96,7 +96,14 @@ describe.runIf(HAS_TEST_DB)("adminin maç günü hızı (gerçek veritabanı)", 
     const all = await seedTestLeague(db, 6);
     [A, B, C, D] = all as [TestClub, TestClub, TestClub, TestClub];
     await db.update(clubs).set({ isBot: true, ownerUserId: null }).where(eq(clubs.id, D.id));
-    app = await buildApp({ db, config: testConfig, now: () => new Date(clock), liveTickMs: 0 });
+    app = await buildApp({
+      db,
+      config: testConfig,
+      now: () => new Date(clock),
+      liveTickMs: 0,
+      // Bu testler izleme durumunu denemez (`tactic.int.test.ts` dener): maç yeniden simüle edilmesin.
+      liveWatchPresence: false,
+    });
     adminCookie = await login(app, await addAdmin(db));
     cookieA = await login(app, A.email);
     cookieC = await login(app, C.email);

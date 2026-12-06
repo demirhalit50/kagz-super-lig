@@ -15,6 +15,7 @@ import { enterLandscape } from "./landscape";
 import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-store";
 import { MatchStage } from "./MatchStage";
 import { LiveAdvice } from "./LiveAdvice";
+import { LiveInjuryAlert } from "./LiveInjuryAlert";
 import { useLiveClock, useLiveMatch } from "./useLiveMatch";
 
 interface Props {
@@ -112,6 +113,14 @@ export function LiveMatchViewer({
             >
               <Maximize />
             </Button>
+            {state && state.role !== "spectator" && state.phase === "live" && time && (
+              <LiveInjuryAlert
+                side={state.role}
+                events={store.events}
+                lineups={lineups}
+                matchSeconds={time.matchSeconds}
+              />
+            )}
             {state && state.role !== "spectator" && state.phase === "live" && time && (
               <LiveAdvice
                 fixtureId={fixtureId}

@@ -154,7 +154,7 @@ describe("canlı taktik (mock)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Değişikliği gönder" })[0]!);
     expect((await screen.findAllByText(/devreye girecek/)).length).toBeGreaterThan(0);
     const after = await status();
-    expect(after.pending?.change.substitutions).toEqual([
+    expect(after.pending?.change?.substitutions).toEqual([
       { outPlayerId: out, inPlayerId: incoming },
     ]);
     // Bekleyen değişiklik varken seçim kapalı.
