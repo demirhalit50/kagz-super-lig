@@ -203,8 +203,13 @@ describe("senaryo taktikleri", () => {
     };
     let executed = 0;
     for (const r of play(planned, B, "planned", 120)) {
+      // 60. dakikadan sonra aynı değişiklik yorgunluk için de yapılabilir: yalnızca öncesi sayılır.
       const sub = r.events.find(
-        (e) => e.type === "substitution" && e.playerId === incoming && e.targetPlayerId === out,
+        (e) =>
+          e.type === "substitution" &&
+          e.playerId === incoming &&
+          e.targetPlayerId === out &&
+          e.minute < MODEL.substitutions.fatigueMinute,
       );
       if (!sub) continue;
       executed++;

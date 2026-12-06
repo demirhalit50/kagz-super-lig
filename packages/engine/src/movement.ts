@@ -60,6 +60,10 @@ const INV_ARRIVE = 1 / ARRIVE;
 const CONTROL = 1.5;
 /** Başıboş top (sahibi değişen, vuruşsuz) hızı (m/s). */
 const LOOSE_SPEED = 12;
+/** Top kapmada top yeni sahibine doğru en az bu kadar seker (m). */
+const LOOSE_ROLL = 3;
+/** Top kapmada yeni sahibin topa yetişmesi için sıradaki aksiyondan sonra tanınan pay (s). */
+const LOOSE_WAIT = 1;
 /**
  * Uçuştan sonra kimsenin ayağına gelmeyen topun yavaşlaması (m/s²): alıcının karşıladığı bölgede
  * çabuk durur (yerden pas ≈ 8 m/s varır, ≈ 3 m sonra durur).
@@ -534,17 +538,28 @@ export function simulateMovement(
         holder = -1;
         controlledBy = -1;
       } else if (target !== holder) {
-        // Vuruşsuz el değiştirme (top kapma): top yeni sahibine başıboş gider.
+        // Vuruşsuz el değiştirme (top kapma): top yeni sahibine doğru kısa bir süre seker, sonra
+        // durur; yeni sahibi topa koşar. Top yalnızca oyuncunun sıradaki aksiyona kadar
+        // yetişemeyeceği kadarını kendisi gider (top oyuncuya mıknatısla çekilmez).
         rvx = 0;
         rvy = 0;
-        const d = len(px[target]! - bx, py[target]! - by);
+        const gx = px[target]! - bx;
+        const gy = py[target]! - by;
+        const gap = len(gx, gy);
+        const next = keyframes[kIdx + 1];
+        const T = (next ? Math.max(0, startOf(next, k.t) - now) : 1) + LOOSE_WAIT;
+        const reach = gap > 0 ? REACH_MARGIN * reachIn(target, T, -gx / gap, -gy / gap) : 0;
+        const travel = Math.max(0, gap - CONTROL);
+        const roll = Math.min(travel, Math.max(LOOSE_ROLL, travel - reach));
+        const ex = gap > 0 ? bx + (gx / gap) * roll : bx;
+        const ey = gap > 0 ? by + (gy / gap) * roll : by;
         flight = {
           sx: bx,
           sy: by,
-          ex: px[target]!,
-          ey: py[target]!,
+          ex,
+          ey,
           t0: now,
-          t1: now + Math.max(0.3, d / LOOSE_SPEED),
+          t1: now + Math.max(0.3, roll / LOOSE_SPEED),
           receiver: target,
           receiverSide: k.side,
           ease: EASE_LOOSE,
