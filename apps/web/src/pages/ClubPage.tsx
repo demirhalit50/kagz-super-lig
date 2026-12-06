@@ -16,6 +16,7 @@ import {
   ChevronRight,
   ClipboardList,
   Dumbbell,
+  Handshake,
   Landmark,
   PawPrint,
   Shield,
@@ -187,6 +188,15 @@ export function ClubPage() {
             <SquadCount count={club.data.players.length} />
           </div>
 
+          {!isOwn && ownClubId && !club.data.club.isBot && club.data.club.ownerName && (
+            <Link
+              to={`/friendlies?club=${club.data.club.id}`}
+              className="mb-4 flex min-h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-surface-2"
+            >
+              <Handshake className="size-4" aria-hidden />
+              Dostluk maçı teklif et
+            </Link>
+          )}
           <ClubIdentity
             club={club.data.club}
             isOwn={isOwn}

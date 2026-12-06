@@ -30,6 +30,19 @@ export const FEATURES = {
       "withdrawTrade",
     ],
   },
+  /** Dostluk maçı (GAME_DESIGN › Lig ve sezon yapısı › Dostluk maçı). */
+  friendlies: {
+    label: "Dostluk maçı",
+    ready: true,
+    endpoints: [
+      "listFriendlies",
+      "listClubFriendlies",
+      "proposeFriendly",
+      "acceptFriendly",
+      "rejectFriendly",
+      "withdrawFriendly",
+    ],
+  },
   coach: {
     label: "Antrenör",
     ready: true,
