@@ -172,7 +172,7 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     const tiredIn = input.away.players.find((p) => p.id === tired);
     if (tiredIn) expect(tiredIn.condition).toBeLessThan(50);
 
-    // İki maç sırayla kesinleşir: sakatlık zamanla yazılır (ilk maçın saati + 2 × 3 gün).
+    // İki maç sırayla kesinleşir: sakatlık zamanla yazılır (ilk maçın saati + 2. ağırlığın günü).
     await runMatchday(db, { now: new Date(kickoff + 600 * MINUTE), broadcast: true });
     const statuses = await db
       .select({ status: fixtures.status })
@@ -181,7 +181,9 @@ describe.runIf(HAS_TEST_DB)("sakatlık ve kart cezaları (gerçek veritabanı)",
     expect(statuses.map((s) => s.status)).toEqual(["played", "played"]);
     const [row] = await db.select().from(players).where(eq(players.id, injured));
     expect(row!.injuredMatches).toBe(0);
-    expect(row!.injuredUntil?.getTime()).toBe(kickoff + 6 * 86_400_000);
+    expect(row!.injuredUntil?.getTime()).toBe(
+      kickoff + injuryDays(2, SETTINGS["injury.days"].default) * 86_400_000,
+    );
   });
 
   it("maçtaki kartlar ve sakatlıklar oyunculara yazılır (yeniden oynatmayla karşılaştırma)", async () => {

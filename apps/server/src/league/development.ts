@@ -219,6 +219,8 @@ interface DevelopmentStep {
   seed: string;
   /** Son maçlar bu haftaya kadar sayılır; null: bütün oynanmış maçlar (günlük gelişim). */
   upToWeek: number | null;
+  /** Günlük antrenman: sakat oyuncu atlanır (haftalık ve sezon sonu kalanında herkes işlenir). */
+  skipInjured?: boolean;
 }
 
 /**
@@ -255,7 +257,7 @@ async function developStep(tx: Db, step: DevelopmentStep, now: Date): Promise<nu
   let developed = 0;
   for (const row of rows) {
     // Sakat oyuncu antrenman yapmaz: o günün gelişimi işlenmez (Halit kararı, 2026-12-06).
-    if (isInjured(row.injuredUntil, now)) continue;
+    if (step.skipInjured && isInjured(row.injuredUntil, now)) continue;
     developed++;
     const clubId = row.clubId!;
     const first = row.squad === "first";
@@ -421,6 +423,7 @@ export async function runDailyDevelopment(
         scale,
         seed: `${season}:${day}`,
         upToWeek: null,
+        skipInjured: true,
       },
       now,
     );
