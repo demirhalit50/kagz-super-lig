@@ -449,17 +449,19 @@ export function couponPayout(
   selections: Pick<CouponSelection, "banko" | "odds" | "status">[],
 ): { guaranteed: number; max: number; payout: number | null; status: Coupon["status"] } {
   const prod = (xs: number[]) => xs.reduce((a, b) => a * b, 1);
+  // Kayan nokta: 100 × 2,51 = 250,99999… çıkar; aşağı yuvarlamadan önce küçük pay eklenir.
+  const floor = (x: number) => Math.floor(x + 1e-6);
   const bankos = selections.filter((s) => s.banko);
   const extras = selections.filter((s) => !s.banko);
-  const guaranteed = Math.floor(stake * prod(bankos.map((s) => s.odds)));
-  const max = Math.floor(stake * prod(selections.map((s) => s.odds)));
+  const guaranteed = floor(stake * prod(bankos.map((s) => s.odds)));
+  const max = floor(stake * prod(selections.map((s) => s.odds)));
   if (bankos.some((s) => s.status === "lost"))
     return { guaranteed, max, payout: 0, status: "lost" };
   if (selections.some((s) => s.status === "pending")) {
     return { guaranteed, max, payout: null, status: "open" };
   }
   const odds = (s: (typeof selections)[number]) => (s.status === "won" ? s.odds : 1);
-  const payout = Math.floor(stake * prod(bankos.map(odds)) * prod(extras.map(odds)));
+  const payout = floor(stake * prod(bankos.map(odds)) * prod(extras.map(odds)));
   return { guaranteed, max, payout, status: "won" };
 }
 

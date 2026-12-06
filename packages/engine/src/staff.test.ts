@@ -71,7 +71,8 @@ describe("taktik uyumu", () => {
   it("alışma kaybı arttıkça takım daha az kazanır (ölçüm)", () => {
     // Geniş ölçüm (800 maç): %2 kayıp → kazanma −2,0 puan; %4 → −6,3; %6 → −8,1 puan
     // (maç başına −0,07 / −0,19 / −0,22 puan). Burada süre için daha az maç oynanır.
-    const n = 320;
+    // 1600 maçta (0.25.0): %2 → −0,06, %4 → −0,12, %6 → −0,22 xG farkı.
+    const n = 640;
     const base = measure(0, n);
     const rows = [0.02, 0.04, 0.06].map((loss) => ({ loss, ...measure(loss, n) }));
     console.info(

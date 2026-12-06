@@ -1,4 +1,4 @@
-import { FORMATION_SLOTS, autoPickTactic, positionPenalty } from "@kagz/engine";
+import { FORMATION_SLOTS, autoPickTactic, slotAbility } from "@kagz/engine";
 import {
   SCENARIOS,
   TacticSchema,
@@ -11,7 +11,12 @@ import {
 
 const autoTactic = (squad: PlayerInternal[]): Tactic =>
   autoPickTactic(
-    squad.map((p) => ({ id: p.id, position: p.position, currentAbility: p.currentAbility })),
+    squad.map((p) => ({
+      id: p.id,
+      position: p.position,
+      currentAbility: p.currentAbility,
+      attributes: p.attributes,
+    })),
   );
 
 /**
@@ -43,7 +48,7 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
     let bestScore = -Infinity;
     for (const p of squad) {
       if (used.has(p.id)) continue;
-      const score = p.currentAbility - positionPenalty(p.position, position);
+      const score = slotAbility(p, position);
       if (score > bestScore) {
         bestScore = score;
         best = p;

@@ -24,7 +24,8 @@ describe("analist karşı taktik çarpanı", () => {
   });
 
   it("doğru karşı taktikte (uzun top ↔ yüksek hat) bonus averajı artırır, ama küçük kalır", () => {
-    const N = 400;
+    // Etki küçük: 2000 maçta averaj +0,05 (0.25.0); daha az maçta işaret gürültüye takılır.
+    const N = 1000;
     const run = (bonus: number) => {
       let gd = 0;
       let pts = 0;

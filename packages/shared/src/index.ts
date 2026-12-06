@@ -51,3 +51,4 @@ export * from "./live-betting";
 export * from "./divisions";
 export * from "./live-tactic";
 export * from "./position-penalty";
+export * from "./slot-ability";

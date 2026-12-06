@@ -141,6 +141,12 @@ describe("banko kupon", () => {
     const r = couponPayout(100, [s(true, 2, "won"), s(false, 3, "won"), s(false, 5, "lost")]);
     expect(r).toMatchObject({ guaranteed: 200, max: 3000, payout: 600, status: "won" });
   });
+  it("kayan nokta yüzünden jeton eksilmez (100 × 2,51 = 251)", () => {
+    expect(couponPayout(100, [s(true, 2.51, "won")])).toMatchObject({
+      guaranteed: 251,
+      payout: 251,
+    });
+  });
   it("banko yatarsa kupon yanar (diğerleri beklese de)", () => {
     expect(couponPayout(100, [s(true, 2, "lost"), s(false, 3, "pending")])).toMatchObject({
       payout: 0,

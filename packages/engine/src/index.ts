@@ -27,7 +27,7 @@ export {
   type AuctionPoolOptions,
   type YouthIntakeOptions,
 } from "./generator";
-export { autoPickTactic, positionPenalty } from "./lineup";
+export { assignSlots, autoPickTactic, positionPenalty, slotAbility } from "./lineup";
 export {
   DEFAULT_ENGINE_CONFIG,
   ENGINE_VERSION,
