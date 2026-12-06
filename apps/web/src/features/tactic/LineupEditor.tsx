@@ -119,75 +119,79 @@ export function LineupEditor({
       </p>
 
       {/* Masaüstünde saha solda, oyuncu bilgisi ve karşılaştırma sağda; telefonda alt alta. */}
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,26rem)_19rem] md:items-start md:justify-center">
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,32rem)_19rem] md:items-start md:justify-center">
         {/* Saha: alt taraf kendi kalemiz, hücum yukarı. */}
         <div
-          className="relative mx-auto aspect-[68/70] w-full max-w-md overflow-hidden rounded-lg border border-border bg-[#14301f]"
+          className="relative mx-auto aspect-[68/84] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f]"
           role="group"
           aria-label={`İlk 11, ${draft.formation}`}
         >
           <PitchLines />
-          {layout.map((slot, i) => {
-            const id = draft.slots[i];
-            const p = id ? byId.get(id) : undefined;
-            const spot: Spot = { kind: "slot", index: i };
-            const off = p && isOutOfPosition(p.position, slot.position);
-            const st = p ? status?.[p.id] : undefined;
-            return (
-              <button
-                key={i}
-                type="button"
-                {...dnd(spot)}
-                onClick={() => pick(spot)}
-                aria-pressed={isSel(spot)}
-                aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
-                className="absolute flex w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
-                style={{
-                  left: `${Math.min(92, Math.max(8, slot.y * 100))}%`,
-                  top: `${Math.min(94, Math.max(6, 100 - (slot.x / 0.66) * 100))}%`,
-                }}
-              >
-                {p && (
-                  <span className="flex gap-0.5 text-[10px] leading-4 font-semibold tabular-nums">
-                    <span className="rounded bg-black/60 px-1 text-white" title="Güç (MY)">
-                      {p.currentAbility}
-                    </span>
-                    {st && (
-                      <span
-                        className={cn(
-                          "rounded px-1",
-                          st.condition < CONDITION_WARNING_BELOW
-                            ? "bg-warning text-black"
-                            : "bg-black/50 text-white",
-                        )}
-                      >
-                        %{st.condition}
-                      </span>
-                    )}
-                  </span>
-                )}
-                <span
-                  className={cn(
-                    "flex size-11 items-center justify-center rounded-full border-2 font-display text-sm font-bold tabular-nums shadow",
-                    p
-                      ? "border-white/80 bg-home text-white"
-                      : "border-dashed border-white/60 text-white/70",
-                    off && "border-warning",
-                    isSel(spot) && "ring-4 ring-warning",
-                  )}
+          {/* Oyuncular içteki alana yerleşir: üstteki güç ve alttaki isim / mevki etiketleri
+              sahanın kenarından taşmasın (4-2-3-1'de forvet ve kaleci kesiliyordu). */}
+          <div className="absolute inset-x-8 top-12 bottom-12">
+            {layout.map((slot, i) => {
+              const id = draft.slots[i];
+              const p = id ? byId.get(id) : undefined;
+              const spot: Spot = { kind: "slot", index: i };
+              const off = p && isOutOfPosition(p.position, slot.position);
+              const st = p ? status?.[p.id] : undefined;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  {...dnd(spot)}
+                  onClick={() => pick(spot)}
+                  aria-pressed={isSel(spot)}
+                  aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
+                  className="absolute flex w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
+                  style={{
+                    left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
+                    top: `${Math.min(100, Math.max(0, 100 - (slot.x / 0.66) * 100))}%`,
+                  }}
                 >
-                  {p ? (p.shirtNumber ?? "–") : POSITION_LABELS[slot.position]}
-                </span>
-                <span className="max-w-full truncate rounded bg-black/50 px-1 text-[11px] leading-4 text-white">
-                  {st && st.form !== 0 && (
-                    <FormMark form={st.form} className="mr-0.5 text-[10px]" />
+                  {p && (
+                    <span className="flex gap-0.5 text-[10px] leading-4 font-semibold tabular-nums">
+                      <span className="rounded bg-black/60 px-1 text-white" title="Güç (MY)">
+                        {p.currentAbility}
+                      </span>
+                      {st && (
+                        <span
+                          className={cn(
+                            "rounded px-1",
+                            st.condition < CONDITION_WARNING_BELOW
+                              ? "bg-warning text-black"
+                              : "bg-black/50 text-white",
+                          )}
+                        >
+                          %{st.condition}
+                        </span>
+                      )}
+                    </span>
                   )}
-                  {p ? p.lastName : POSITION_LABELS[slot.position]}
-                </span>
-                {p && <SlotPosition player={p.position} slot={slot.position} />}
-              </button>
-            );
-          })}
+                  <span
+                    className={cn(
+                      "flex size-11 items-center justify-center rounded-full border-2 font-display text-sm font-bold tabular-nums shadow",
+                      p
+                        ? "border-white/80 bg-home text-white"
+                        : "border-dashed border-white/60 text-white/70",
+                      off && "border-warning",
+                      isSel(spot) && "ring-4 ring-warning",
+                    )}
+                  >
+                    {p ? (p.shirtNumber ?? "–") : POSITION_LABELS[slot.position]}
+                  </span>
+                  <span className="max-w-full truncate rounded bg-black/50 px-1 text-[11px] leading-4 text-white">
+                    {st && st.form !== 0 && (
+                      <FormMark form={st.form} className="mr-0.5 text-[10px]" />
+                    )}
+                    {p ? p.lastName : POSITION_LABELS[slot.position]}
+                  </span>
+                  {p && <SlotPosition player={p.position} slot={slot.position} />}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div ref={panelRef} className="scroll-mb-20 md:sticky md:top-4">
