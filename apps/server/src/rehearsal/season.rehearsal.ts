@@ -62,8 +62,8 @@ interface Sweep {
   phase: string;
   requests: number;
   ok: number;
-  /** 4xx: yetki, bulunamadı, uygun değil (hata sayılmaz). */
-  refused: number;
+  /** 4xx: yetki, bulunamadı, uygun değil (hata sayılmaz); `yol → durum`. */
+  refused: string[];
   skipped: string[];
 }
 
@@ -182,7 +182,8 @@ async function tick(): Promise<MatchdaySummary> {
     failures.push({ ...f, at: iso(), ...(row ? { seed: row.seed } : {}) });
   }
   if (summary.auctionsOpened.length) bidsThisWindow.clear();
-  if (summary.auctionsClosed.length) await expectSettledAuctions();
+  for (const closed of summary.auctionsClosed)
+    await expectSettledAuction(closed.season, closed.kind);
   if (summary.started.length && !sweptLive) {
     sweptLive = true;
     await sweep("canlı maç", summary.started[0]);
@@ -229,29 +230,32 @@ async function bid() {
   }
 }
 
-/** Kapanan dönemde açık oyuncu kalmaz; satılan oyuncu kazananın kadrosundadır. */
-async function expectSettledAuctions() {
+/**
+ * Az önce kapanan dönemde açık oyuncu kalmaz; satılan oyuncu kazananın kadrosundadır. Yalnızca o
+ * dönem denetlenir: eski dönemde alınan oyuncu sonradan satılmış, sözleşmesi bitmiş ya da emekli
+ * olmuş olabilir.
+ */
+async function expectSettledAuction(season: number, kind: "summer" | "winter") {
   const lots = await db
     .select({
       id: auctionLots.id,
       status: auctionLots.status,
       winnerClubId: auctionLots.winnerClubId,
       playerClubId: players.clubId,
-      auctionStatus: auctions.status,
     })
     .from(auctionLots)
     .innerJoin(auctions, eq(auctions.id, auctionLots.auctionId))
     .innerJoin(players, eq(players.id, auctionLots.playerId))
-    .where(eq(auctions.status, "closed"));
+    .where(and(eq(auctions.season, season), eq(auctions.kind, kind)));
+  const label = `${season}. sezon ${kind}`;
   expect(
     lots.filter((l) => l.status === "open"),
-    "kapanan dönemde açık oyuncu kaldı",
+    `kapanan dönemde açık oyuncu kaldı (${label})`,
   ).toEqual([]);
-  // Satılan oyuncu o an kazananındır (sonradan satılabilir; bu denetim kapanışın hemen ardındandır).
   const misplaced = lots.filter(
     (l) => l.status === "sold" && l.winnerClubId && l.playerClubId !== l.winnerClubId,
   );
-  expect(misplaced.length, `satılan oyuncu kazananda değil: ${JSON.stringify(misplaced)}`).toBe(0);
+  expect(misplaced, `satılan oyuncu kazananda değil (${label})`).toEqual([]);
   await expectBooks();
 }
 
@@ -345,7 +349,7 @@ async function sweep(phase: string, liveFixtureId?: string) {
     fixtureId: liveFixtureId ?? lastPlayed?.id ?? anyFixture?.id,
   };
 
-  const result: Sweep = { phase, requests: 0, ok: 0, refused: 0, skipped: [] };
+  const result: Sweep = { phase, requests: 0, ok: 0, refused: [], skipped: [] };
   const statusOf = new Map<string, number>();
   for (const endpoint of Object.values(contract) as Endpoint[]) {
     if (endpoint.method !== "GET") continue;
@@ -363,7 +367,7 @@ async function sweep(phase: string, liveFixtureId?: string) {
     const res = await call("GET", `/api${path}`, admin ? cookies.admin : cookies.owner);
     result.requests++;
     if (res.statusCode === 200) result.ok++;
-    else result.refused++;
+    else result.refused.push(`${endpoint.path} → ${res.statusCode}`);
     statusOf.set(endpoint.path, res.statusCode);
     // Değişmez kural 1: gizli oyuncu değerleri menajere hiçbir uçtan gitmez.
     if (!admin) {
@@ -598,7 +602,7 @@ describe.runIf(HAS_TEST_DB)("tam sezon provası (gerçek veritabanı, sahte saat
         istek: s.requests,
         tamam: s.ok,
         reddedilen: s.refused,
-        atlanan: s.skipped.length,
+        atlanan: s.skipped,
       })),
     };
     console.info(`\nTam sezon provası özeti\n${JSON.stringify(report, null, 2)}\n`);
