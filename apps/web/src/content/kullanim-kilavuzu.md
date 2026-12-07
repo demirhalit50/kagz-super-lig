@@ -375,6 +375,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - Bir dönemde 6 dalga olur.
   - Yazın her dalgada her mevkiden en az 4, kışın en az 2 oyuncu bulunur.
   - Hangi oyuncunun hangi dalgada çıkacağı önceden görünmez.
+  - Süresi biten oyuncular (satılan da satılmayan da) listeden kalkar; ekranda yalnızca hâlâ teklif verilebilen oyuncular görünür.
 - **Havuzun içeriği:**
   - Yaşlar karışıktır. Gençler yaşa göre lig ortalamasından zayıftır ama potansiyelleri yüksektir; yatırım olarak alınırlar.
   - Birkaç "yüksek potansiyelli genç" de çıkar.

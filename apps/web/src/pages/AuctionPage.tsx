@@ -72,8 +72,11 @@ export function AuctionPage() {
 
   const endsAt = Date.parse(auction.endsAt);
   const open = auction.status === "open";
-  const visible = lots.filter((l) => matches(l, filter));
-  const selected = lots.find((l) => l.id === selectedId) ?? null;
+  // Bitmiş dalgaların oyuncuları (satılan ya da satılmayan) listede kalmaz: yalnızca teklif
+  // verilebilen oyuncular (ve kulübün sıradaki dalgaya koyduğu oyuncular) görünür.
+  const live = lots.filter((l) => l.status === "open" && Date.parse(l.endsAt) > now);
+  const visible = live.filter((l) => matches(l, filter));
+  const selected = live.find((l) => l.id === selectedId) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -136,7 +139,9 @@ export function AuctionPage() {
       </div>
 
       {visible.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">Bu süzgeçte oyuncu yok.</p>
+        <p className="py-6 text-center text-sm text-muted">
+          {live.length === 0 ? "Şu an açık artırmada oyuncu yok." : "Bu süzgeçte oyuncu yok."}
+        </p>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Havuz">
           {visible.map((lot) => (
