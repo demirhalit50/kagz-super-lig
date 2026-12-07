@@ -15,7 +15,7 @@ import { clubs, clubSponsors, fixtures, seasons } from "../db/schema";
 import { HttpError } from "../http/errors";
 import type { SettingValue } from "../settings/defaults";
 import { getSetting } from "../settings/service";
-import { leagueOnly } from "./competition";
+import { leagueOnly, realSeason } from "./competition";
 import { divisionMapOf, divisionTable } from "./divisions";
 import { addTransaction } from "./finance";
 
@@ -128,7 +128,10 @@ export async function createSponsorOffers(
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 async function latestSeason(db: Db): Promise<number> {
-  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [row] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   return row?.season ?? 1;
 }
 

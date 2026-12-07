@@ -10,7 +10,7 @@ import { getSetting } from "../settings/service";
 import { divisionMapOf } from "./divisions";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, seasonClubIds } from "./service";
-import { official } from "./competition";
+import { official, realSeason } from "./competition";
 
 /**
  * Takım silme ve çöp kutusu (GAME_DESIGN › Takım silme ve çöp kutusu; sözleşme shared
@@ -31,7 +31,10 @@ type Actor = Pick<User, "id" | "email"> | null;
  * çekilecek) ya da null. Sezonun maçları işlem boyunca kilitlenir: maç günü işi araya giremez.
  */
 async function openSeason(tx: Db): Promise<number | null> {
-  const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await tx
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   const season = last?.season ?? null;
   if (season === null) return null;
   const [row] = await tx

@@ -27,7 +27,7 @@ import { runRemainingDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
 import { settleSponsors } from "./sponsor";
-import { official } from "./competition";
+import { official, realSeason } from "./competition";
 
 /** Şemadaki en büyük yaş: bu yaşa gelen oyuncu sezon sonunda mutlaka emekli olur. */
 const MAX_AGE = 45;
@@ -333,7 +333,10 @@ export async function runSeasonEnd(
  * çağırır). İptal edilen sezonu kapatmaz (onu `startSeason` kapatır). Kapanan sezonun numarasını döner; yapılacak iş yoksa null.
  */
 export async function runDueSeasonEnd(db: Db, now = new Date()): Promise<number | null> {
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   if (last?.season == null) return null;
   // Ucuz ön denetim: kapanmamış sezon kaydı yoksa transaction açılmaz.
   const [pending] = await db

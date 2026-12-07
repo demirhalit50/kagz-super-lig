@@ -34,6 +34,7 @@ import {
 import { SETTINGS, isSettingKey } from "../settings/defaults";
 import { getAllSettings, getSetting } from "../settings/service";
 import { toFixture } from "./matches";
+import { realSeason } from "../league/competition";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -134,7 +135,10 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
         { ...identity, shortName },
         squadForStrength(await getSetting(tx, `bot.strength.${strength}`), await squadRules(tx)),
       );
-      const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
+      const [last] = await tx
+        .select({ season: max(fixtures.season) })
+        .from(fixtures)
+        .where(realSeason());
       const joinsSeason = (last?.season ?? 0) + 1;
       const startingElevenAbility = Math.round(created.startingElevenAbility * 10) / 10;
       await writeAudit(tx, {

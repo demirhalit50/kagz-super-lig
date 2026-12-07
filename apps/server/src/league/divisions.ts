@@ -18,7 +18,7 @@ import { clubs, fixtures, matches, seasonDivisions, seasons } from "../db/schema
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { drawOrder } from "../domain/fixture-draw";
 import { getSetting } from "../settings/service";
-import { leagueOnly } from "./competition";
+import { leagueOnly, realSeason } from "./competition";
 import { seasonCancelled, unfinished } from "./fixture-status";
 import { reusableFrom } from "./season-reuse";
 
@@ -153,7 +153,14 @@ async function leagueFinished(db: Db, season: number): Promise<boolean> {
 /** Sezonun lig yapısı (shared `LeagueStructure`). */
 export async function leagueStructure(db: Db, season?: number): Promise<LeagueStructure> {
   const target =
-    season ?? (await db.select({ season: max(fixtures.season) }).from(fixtures))[0]?.season ?? 1;
+    season ??
+    (
+      await db
+        .select({ season: max(fixtures.season) })
+        .from(fixtures)
+        .where(realSeason())
+    )[0]?.season ??
+    1;
   const rules = await divisionRules(db);
   const map = await divisionMapOf(db, target);
   if (!map) {
@@ -210,7 +217,10 @@ export async function leagueStructure(db: Db, season?: number): Promise<LeagueSt
  * süresi tanınarak sonraki lig maç gününe konur. Kurulan maçın kimliğini döner.
  */
 export async function scheduleDuePlayoff(db: Db, now: Date): Promise<string | null> {
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   const season = last?.season;
   if (season == null || !(await divisionMapOf(db, season))) return null;
   if (!(await leagueFinished(db, season)) || (await playoffFixture(db, season))) return null;
@@ -270,7 +280,10 @@ export async function playoffMatchConfig(db: Db): Promise<Partial<EngineConfig>>
  * yeni giren kulüpler 1. Lig'e.
  */
 export async function seasonPlan(db: Db): Promise<SeasonPlan> {
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   const current = last?.season ?? null;
   const all = (await db.select({ id: clubs.id }).from(clubs).where(activeClub())).map((c) => c.id);
   // Sezon numarası ve bot sayısı seçimi (GAME_DESIGN › Yeni sezonun numarası).

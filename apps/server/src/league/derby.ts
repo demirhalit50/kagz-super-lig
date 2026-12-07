@@ -10,6 +10,7 @@ import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { fixtures, pressQuestions, rivalryEntries } from "../db/schema";
 import { getSetting } from "../settings/service";
+import { realSeason } from "./competition";
 
 /**
  * Derbiler (GAME_DESIGN › Derbiler). İki kulüp karşılaştıkça gerginlik puanı birikir: kartlar,
@@ -179,7 +180,10 @@ export async function carryOverTension(tx: Db, season: number, at: Date): Promis
 export async function rivalries(db: Db): Promise<Rivalries> {
   const rules = await derbyRules(db);
   // İçinde bulunulan sezon (fikstürdeki en büyük sezon); `service.ts`'e bağımlı olmasın diye burada.
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   const season = last?.season ?? 1;
   const rows = await db
     .select()

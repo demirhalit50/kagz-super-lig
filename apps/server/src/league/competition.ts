@@ -1,4 +1,4 @@
-import { eq, ne } from "drizzle-orm";
+import { eq, gt, ne } from "drizzle-orm";
 import { fixtures } from "../db/schema";
 
 /**
@@ -14,3 +14,15 @@ export const leagueOnly = () => eq(fixtures.competition, "league");
  * iddia, müze, haftanın golü, haber akışı, analist, alışma, sıradaki maç, sezon sonu denetimleri.
  */
 export const official = () => ne(fixtures.competition, "friendly");
+
+/**
+ * Sezon öncesi (henüz hiç sezon başlamamışken, ör. lig sıfırlandıktan sonra) kabul edilen dostluk
+ * maçlarının sezon numarası. GAME_DESIGN › Dostluk maçı: "her zaman (sezon içinde ve dışında)".
+ */
+export const PRE_SEASON = 0;
+
+/**
+ * Gerçek sezonların maçları (sezon öncesi dostluklar hariç). "Son sezon" okuyan her sorgu
+ * (`max(fixtures.season)`) buna bakar; yoksa 0. sezon başlamış gibi görünür.
+ */
+export const realSeason = () => gt(fixtures.season, PRE_SEASON);
