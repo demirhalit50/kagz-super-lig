@@ -24,7 +24,7 @@ import {
   type PricingRules,
 } from "../domain/pricing";
 import { HttpError } from "../http/errors";
-import { queueOutbid } from "../mail/notifications";
+import { money, queueClubEmails, queueOutbid } from "../mail/notifications";
 import { getSetting } from "../settings/service";
 import { insertPoolPlayers, leagueAbility } from "./auction-pool";
 import {
@@ -673,6 +673,22 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .limit(1);
       if (!winner) {
         await tx.update(auctionLots).set({ status: "unsold" }).where(eq(auctionLots.id, id));
+        if (lot.sellerClubId) {
+          const [p] = await tx
+            .select({ firstName: players.firstName, lastName: players.lastName })
+            .from(players)
+            .where(eq(players.id, lot.playerId));
+          await queueClubEmails(tx, [
+            {
+              clubId: lot.sellerClubId,
+              topic: "squad",
+              key: `lot:${lot.id}:unsold`,
+              title: "Oyuncun satılmadı",
+              body: `${p ? `${p.firstName} ${p.lastName}` : "Oyuncun"} için teklif gelmedi; kadronda kalıyor.`,
+              path: "/club",
+            },
+          ]);
+        }
         return;
       }
       const [auction] = await tx.select().from(auctions).where(eq(auctions.id, lot.auctionId));
@@ -722,6 +738,29 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
         .update(auctionLots)
         .set({ status: "sold", winnerClubId: winner.clubId })
         .where(eq(auctionLots.id, id));
+      // Mesaj kutusu ve e-posta: kazanan kulübe gelen, satan kulübe giden oyuncu.
+      await queueClubEmails(tx, [
+        {
+          clubId: winner.clubId,
+          topic: "squad",
+          key: `lot:${lot.id}:won`,
+          title: `${name} takımına katıldı`,
+          body: `Açık artırmayı ${money(winner.amount)} teklifle kazandın. Sezonluk maaşı ${money(lot.salary)}, sözleşmesi ${lot.contractSeasons} sezon.`,
+          path: `/players/${player.id}`,
+        },
+        ...(lot.sellerClubId
+          ? [
+              {
+                clubId: lot.sellerClubId,
+                topic: "squad" as const,
+                key: `lot:${lot.id}:sold`,
+                title: `${name} satıldı`,
+                body: `Açık artırmada ${money(winner.amount)} bedelle satıldı; kesintiden sonra kalan kasana yattı.`,
+                path: "/finance",
+              },
+            ]
+          : []),
+      ]);
     });
   }
 

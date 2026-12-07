@@ -121,6 +121,7 @@ import {
   ResetPasswordBodySchema,
 } from "./password-reset";
 import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
+import { InboxSchema, InboxUnreadSchema, MarkInboxReadBodySchema } from "./inbox";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { CompetitionSchema, FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
@@ -365,6 +366,25 @@ export const contractPart1 = {
     path: "/me/email",
     body: UpdateEmailPreferencesBodySchema,
     response: EmailSettingsSchema,
+    access: "user",
+  }),
+
+  // --- Mesaj kutusu (bkz. inbox.ts) ---
+  /** Kişinin son mesajları (yeniden eskiye) ve okunmamış sayısı. */
+  getInbox: endpoint({ method: "GET", path: "/me/inbox", response: InboxSchema, access: "user" }),
+  /** Yalnızca okunmamış sayısı (üst menüdeki zarf). */
+  getInboxUnread: endpoint({
+    method: "GET",
+    path: "/me/inbox/unread",
+    response: InboxUnreadSchema,
+    access: "user",
+  }),
+  /** Okundu işaretle (`ids` yoksa hepsi); güncel kutuyu döner. */
+  markInboxRead: endpoint({
+    method: "POST",
+    path: "/me/inbox/read",
+    body: MarkInboxReadBodySchema,
+    response: InboxSchema,
     access: "user",
   }),
 

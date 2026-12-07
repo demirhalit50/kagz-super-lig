@@ -7,6 +7,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from "@/features/auth/PasswordR
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
+import { InboxPage } from "@/pages/InboxPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { ClubIdentityPage } from "./pages/ClubIdentityPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
@@ -225,6 +226,7 @@ export function App() {
         <Route path="log" element={<AuditLogPage />} />
         <Route path="how-to-play" element={<HowToPlayPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="inbox" element={<InboxPage />} />
         <Route
           path="*"
           element={

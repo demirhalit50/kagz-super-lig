@@ -1,3 +1,4 @@
+import { DEFAULT_EMAIL_PREFERENCES, EMAIL_TOPICS } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -46,7 +47,7 @@ describe("e-posta (mock)", () => {
     expect(await screen.findByRole("heading", { name: "Hesabım" })).toBeTruthy();
     const announcement = await screen.findByRole("switch", { name: "Duyurular" });
     expect(announcement.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getAllByRole("switch")).toHaveLength(4);
+    expect(screen.getAllByRole("switch")).toHaveLength(EMAIL_TOPICS.length);
     expect(screen.getAllByText(mockUser.email, { exact: false }).length).toBeGreaterThan(0);
 
     fireEvent.click(announcement);
@@ -56,12 +57,7 @@ describe("e-posta (mock)", () => {
       ),
     );
     const saved = await api.getEmailSettings();
-    expect(saved.preferences).toEqual({
-      tactic: true,
-      outbid: true,
-      transferWindow: true,
-      announcement: false,
-    });
+    expect(saved.preferences).toEqual({ ...DEFAULT_EMAIL_PREFERENCES, announcement: false });
     expect(screen.getByRole("button", { name: "Çıkış yap" })).toBeTruthy();
   });
 

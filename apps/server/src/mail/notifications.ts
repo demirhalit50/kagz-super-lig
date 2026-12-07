@@ -14,6 +14,7 @@ import {
   emailOutbox,
   emailPreferences,
   fixtures,
+  inboxMessages,
   tactics,
   users,
 } from "../db/schema";
@@ -32,6 +33,10 @@ import { official } from "../league/competition";
  * - kişinin kapattığı türler gönderilmez; e-posta sunucuda kapalıysa bekleyenler silinir.
  *
  * E-posta adresi yalnızca gönderirken hesaptan okunur; kuyruğa, kayıtlara ve işlem kaydına yazılmaz.
+ *
+ * Mesaj kutusu (GAME_DESIGN › Teknik notlar › Mesaj kutusu): kuyruğa yazılan her şey kişinin mesaj
+ * kutusuna da yazılır (`inbox_messages`). E-posta kapalı ya da türü kapatılmış olsa bile mesaj
+ * kutusu dolar; bu yüzden hatırlatmalar e-posta kapalıyken de üretilir.
  */
 
 const DAY_MS = 86_400_000;
@@ -51,9 +56,25 @@ export interface OutboxEntry {
   path?: string | null;
 }
 
-/** Kuyruğa yazar; aynı kişi + anahtar zaten varsa atlanır. Yazılan satır sayısını döner. */
+/**
+ * Mesaj kutusuna ve e-posta kuyruğuna yazar; aynı kişi + anahtar zaten varsa atlanır. Kuyruğa
+ * yazılan satır sayısını döner.
+ */
 export async function queueEmails(tx: Db, entries: readonly OutboxEntry[]): Promise<number> {
   if (entries.length === 0) return 0;
+  await tx
+    .insert(inboxMessages)
+    .values(
+      entries.map((e) => ({
+        userId: e.userId,
+        topic: e.topic,
+        key: e.key,
+        title: e.title,
+        body: e.body,
+        path: e.path ?? null,
+      })),
+    )
+    .onConflictDoNothing({ target: [inboxMessages.userId, inboxMessages.key] });
   const rows = await tx
     .insert(emailOutbox)
     .values(entries.map((e) => ({ ...e, path: e.path ?? null })))
@@ -62,7 +83,34 @@ export async function queueEmails(tx: Db, entries: readonly OutboxEntry[]): Prom
   return rows.length;
 }
 
-const money = (amount: number) =>
+/** Kulübe giden bildirim: menajerine (bot ya da menajersiz kulübe gitmez). */
+export type ClubEntry = Omit<OutboxEntry, "userId"> & { clubId: string };
+
+/** Kulüplerin menajerlerine yazar (bkz. `queueEmails`). */
+export async function queueClubEmails(tx: Db, entries: readonly ClubEntry[]): Promise<number> {
+  if (entries.length === 0) return 0;
+  const owners = await tx
+    .select({ id: clubs.id, userId: clubs.ownerUserId })
+    .from(clubs)
+    .where(
+      and(
+        inArray(clubs.id, [...new Set(entries.map((e) => e.clubId))]),
+        eq(clubs.isBot, false),
+        isNotNull(clubs.ownerUserId),
+      ),
+    );
+  const ownerOf = new Map(owners.map((o) => [o.id, o.userId!]));
+  return queueEmails(
+    tx,
+    entries.flatMap(({ clubId, ...e }) => {
+      const userId = ownerOf.get(clubId);
+      return userId ? [{ ...e, userId }] : [];
+    }),
+  );
+}
+
+/** Para biçimi (e-posta ve mesaj metinleri). */
+export const money = (amount: number) =>
   `${new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(amount)} €`;
 
 /**
@@ -86,6 +134,16 @@ export async function queueOutbid(
         eq(emailOutbox.userId, userId),
         like(emailOutbox.key, `outbid:${opts.lotId}:%`),
         isNull(emailOutbox.sentAt),
+      ),
+    );
+  // Mesaj kutusunda da aynı oyuncu için okunmamış eski uyarı kalmaz.
+  await tx
+    .delete(inboxMessages)
+    .where(
+      and(
+        eq(inboxMessages.userId, userId),
+        like(inboxMessages.key, `outbid:${opts.lotId}:%`),
+        isNull(inboxMessages.readAt),
       ),
     );
   await queueEmails(tx, [
@@ -329,6 +387,11 @@ export async function preferencesOf(
       outbid: r.outbid,
       transferWindow: r.transferWindow,
       announcement: r.announcement,
+      squad: r.squad,
+      training: r.training,
+      trade: r.trade,
+      friendly: r.friendly,
+      report: r.report,
     });
   }
   return out;
@@ -455,9 +518,11 @@ export async function runEmailJobs(
   siteUrl: string,
   now: Date,
 ): Promise<EmailJobSummary> {
-  // E-posta kapalıyken hatırlatma üretmeye gerek yok (duyuru gibi olay anında yazılanlar silinir).
-  const queued = mailer
-    ? (await queueTacticReminders(db, now)) + (await queueTransferWaves(db, now))
-    : 0;
+  // Hatırlatmalar e-posta kapalıyken de üretilir: mesaj kutusuna düşerler (kuyruktakiler silinir).
+  const queued = (await queueTacticReminders(db, now)) + (await queueTransferWaves(db, now));
+  const keepDays = await getSetting(db, "inbox.keepDays");
+  await db
+    .delete(inboxMessages)
+    .where(lt(inboxMessages.createdAt, new Date(now.getTime() - keepDays * DAY_MS)));
   return { queued, ...(await deliverEmails(db, mailer, siteUrl, now)) };
 }

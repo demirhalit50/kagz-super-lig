@@ -28,6 +28,7 @@ import { sponsorRoutes } from "./routes/sponsor";
 import { tradeRoutes } from "./routes/trades";
 import { friendlyRoutes } from "./routes/friendlies";
 import { emailRoutes } from "./routes/email";
+import { inboxRoutes } from "./routes/inbox";
 import { commentatorRoutes } from "./routes/commentator";
 import { clubIdentityRoutes } from "./routes/club-identity";
 import { crestRoutes } from "./routes/crest";
@@ -172,6 +173,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   tradeRoutes(app, deps);
   friendlyRoutes(app, deps);
   emailRoutes(app, deps);
+  inboxRoutes(app, deps);
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);
   cupRoutes(app, deps);

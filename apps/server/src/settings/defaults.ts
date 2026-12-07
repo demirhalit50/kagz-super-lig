@@ -355,6 +355,12 @@ export const SETTINGS = {
     description:
       "Bir kişiye iki hatırlatma e-postası arasında en az bu kadar dakika; arada birikenler tek e-postada gider (GAME_DESIGN: aynı saatte tek e-posta)",
   },
+  "inbox.keepDays": {
+    schema: z.number().int().min(7).max(365),
+    // TODO(design): mesajların ne kadar saklanacağı GAME_DESIGN'da yok; öneri.
+    default: 60,
+    description: "Mesaj kutusundaki mesajlar bu kadar gün sonra silinir",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,

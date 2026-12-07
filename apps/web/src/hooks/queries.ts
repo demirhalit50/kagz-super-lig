@@ -265,6 +265,32 @@ export function useUpdateEmailPreferences() {
   });
 }
 
+/** Mesaj kutusu (shared `inbox.ts`). */
+export const INBOX_KEY = ["inbox"] as const;
+export const INBOX_UNREAD_KEY = ["inbox", "unread"] as const;
+export const useInbox = (enabled = true) =>
+  useQuery({ queryKey: INBOX_KEY, queryFn: () => api.getInbox(), enabled });
+/** Üst menüdeki zarf: okunmamış sayısı dakikada bir yenilenir. */
+export const useInboxUnread = (enabled = true) =>
+  useQuery({
+    queryKey: INBOX_UNREAD_KEY,
+    queryFn: () => api.getInboxUnread(),
+    enabled,
+    refetchInterval: 60_000,
+  });
+
+/** Okundu işaretle (`ids` yoksa hepsi); kutu ve sayaç güncellenir. */
+export function useMarkInboxRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids?: string[]) => api.markInboxRead({ body: ids ? { ids } : {} }),
+    onSuccess: (inbox) => {
+      qc.setQueryData(INBOX_KEY, inbox);
+      qc.setQueryData(INBOX_UNREAD_KEY, { unread: inbox.unread });
+    },
+  });
+}
+
 /** Herkese açık işlem kaydı, sayfa sayfa (en yeniden eskiye). */
 export const AUDIT_LOG_KEY = ["audit-log"] as const;
 export const useAuditLog = () =>

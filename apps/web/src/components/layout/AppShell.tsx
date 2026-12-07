@@ -25,6 +25,7 @@ import { useVoice, VoiceProvider } from "@/features/voice/VoiceProvider";
 import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 import { BettingHeaderLink } from "@/features/betting/BettingUi";
+import { InboxHeaderLink } from "@/features/inbox/InboxUi";
 
 interface NavItem {
   to: string;
@@ -121,6 +122,7 @@ function Shell() {
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
+            {data?.user && <InboxHeaderLink />}
             <HelpLink />
             <LogoutButton />
           </span>
@@ -129,11 +131,12 @@ function Shell() {
 
       <div className="flex min-h-dvh flex-col">
         {/* Mobil üst başlık */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-border bg-background/90 pr-1 pl-3 backdrop-blur md:hidden">
           <Brand />
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
+            {data?.user && <InboxHeaderLink />}
             <HelpLink />
             <AccountLink />
           </span>
