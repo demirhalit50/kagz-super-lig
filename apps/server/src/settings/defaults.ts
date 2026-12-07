@@ -687,15 +687,16 @@ export const SETTINGS = {
       starPotentialMax: z.number().int().min(1).max(100),
     }),
     // TODO(design): GAME_DESIGN "dengeli, birkaç yüksek potansiyelli genç" diyor; sayılar seçildi.
+    // Halit kararı (2026-12-07): olgunlar lig ortalamasından en çok 5 uzak; sapma 2,5.
     default: {
-      abilitySd: 6,
-      abilitySpread: 12,
+      abilitySd: 2.5,
+      abilitySpread: 5,
       starShare: 0.1,
       starPotentialMin: 82,
       starPotentialMax: 92,
     },
     description:
-      "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
+      "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark; olgunlarda kesin sınır, gençlerde yarısı), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
   },
   // GAME_DESIGN › Transfer › Havuzun içeriği (Halit kararı, 2026-12-07): gençler yaşa göre zayıf.
   "auction.poolYoungGap": {

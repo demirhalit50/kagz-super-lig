@@ -310,15 +310,36 @@ describe("generateAuctionPool", () => {
     expect(share(29, 33)).toBeGreaterThan(0.15);
   });
 
-  it("olgunların gücü lig ortalaması çevresinde; tecrübelilerin gelişme payı yok denecek kadar az", () => {
-    const players = Array.from({ length: 20 }, (_, i) => pool(30, `guc-${i}`)).flat();
+  it("olgunların gücü lig ortalaması çevresinde, en çok 5 uzak; tecrübelilerin payı yok denecek kadar az", () => {
+    const players = Array.from({ length: 100 }, (_, i) => pool(30, `guc-${i}`)).flat();
     const grown = players.filter((p) => p.age >= 22);
+    const center = 58;
     const mean = grown.reduce((s, p) => s + p.currentAbility, 0) / grown.length;
-    expect(Math.abs(mean - 58)).toBeLessThan(3);
+    expect(Math.abs(mean - center)).toBeLessThan(0.5);
     for (const p of grown) {
-      expect(Math.abs(p.currentAbility - 58)).toBeLessThanOrEqual(16);
+      expect(Math.abs(p.currentAbility - center)).toBeLessThanOrEqual(5);
       if (p.age >= 29) expect(p.potential - p.currentAbility).toBeLessThanOrEqual(1);
     }
+    // Dar dağılım: ortalamadan sapma küçük.
+    const sd = Math.sqrt(
+      grown.reduce((s, p) => s + (p.currentAbility - mean) ** 2, 0) / grown.length,
+    );
+    expect(sd).toBeLessThan(3.5);
+  });
+
+  it("abilitySpread ayarlanabilir; kesirli lig ortalamasında da sınır korunur", () => {
+    const players = Array.from({ length: 40 }, (_, i) =>
+      generateAuctionPool(new Rng(`ayar-${i}`), {
+        size: 30,
+        leagueAbility: 68.6,
+        abilitySd: 2,
+        abilitySpread: 3,
+      }),
+    ).flat();
+    const grown = players.filter((p) => p.age >= 22);
+    const mean = grown.reduce((s, p) => s + p.currentAbility, 0) / grown.length;
+    expect(Math.abs(mean - 68.6)).toBeLessThan(0.6);
+    for (const p of grown) expect(Math.abs(p.currentAbility - 68.6)).toBeLessThanOrEqual(3);
   });
 
   it("gençler yaşa göre zayıf: 17 yaşında ortalamanın ~12, 21'de ~4 altında; potansiyel payı açık", () => {
@@ -368,6 +389,8 @@ describe("generateAuctionPool", () => {
       for (const p of stars) {
         expect(p.age).toBeLessThanOrEqual(19);
         expect(p.potential).toBeGreaterThanOrEqual(88);
+        // Lig ortalamasının 2–6 üstü (özellik → MY dönüşümü için birkaç puan payla).
+        expect(p.currentAbility).toBeLessThanOrEqual(68 + 6 + 3);
       }
       counts.add(stars.length);
     }
