@@ -188,6 +188,12 @@ describe("describeEvent", () => {
     expect(miss("post")).toBe("DİREK! Ali Kaya vurdu, top direkten dönüp auta çıktı.");
     expect(miss("bar")).toBe("ÜST DİREK! Ali Kaya vurdu, top üst direkten dönüp auta çıktı.");
   });
+
+  it("ofsaytı ofsayta düşen oyuncuyla anlatır", () => {
+    expect(describeEvent(ev({ type: "offside", playerId: "p9", side: "home" }), name, team)).toBe(
+      "Ofsayt! Bayrak kalktı, Ali Kaya ofsaytta yakalandı.",
+    );
+  });
 });
 
 describe("computePressure", () => {

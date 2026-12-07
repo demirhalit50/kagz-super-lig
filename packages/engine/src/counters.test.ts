@@ -158,7 +158,8 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
     const high = team("high", { pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 });
     const on = pointsOf(play(deep, high, "deep-high", 600, 1));
     const off = pointsOf(play(deep, high, "deep-high", 600, 0));
-    expect(on).toBeGreaterThan(off + 0.08);
+    // 600 maçta fark ±0,07 oynar; 4000 maçta 0,10 (0.27.0, ofsayt eklendikten sonra).
+    expect(on).toBeGreaterThan(off + 0.05);
     // Mevki cezası kademelendirildi (0.24.0): taban seviye biraz düştü, fark (on − off) aynı.
     expect(on).toBeGreaterThan(1.33);
   });

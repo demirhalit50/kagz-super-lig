@@ -135,6 +135,10 @@ export function MatchReport({
           <StatBar label="xG" home={round2(stats.xg.home)} away={round2(stats.xg.away)} />
           <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
           <StatBar label="Faul" home={stats.fouls.home} away={stats.fouls.away} />
+          {/* Eski maçlarda ofsayt sayısı yok. */}
+          {stats.offsides && (
+            <StatBar label="Ofsayt" home={stats.offsides.home} away={stats.offsides.away} />
+          )}
         </div>
       )}
 

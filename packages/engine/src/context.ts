@@ -84,7 +84,7 @@ export interface MatchContext {
   /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
   afterLoss: boolean;
   score: Score;
-  stats: MatchStats;
+  stats: Required<MatchStats>;
   possessionTime: Record<Side, number>;
   keyframes: Keyframe[];
   /** Bir sonraki top kaydına vuruşla gidilecek (görsel): vuruş anı (yoksa varıştan geriye) ve hız. */
@@ -146,6 +146,7 @@ export function createContext(
       xg: { home: 0, away: 0 },
       fouls: { home: 0, away: 0 },
       corners: { home: 0, away: 0 },
+      offsides: { home: 0, away: 0 },
     },
     possessionTime: { home: 0, away: 0 },
     keyframes: [],

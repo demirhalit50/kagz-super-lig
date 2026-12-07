@@ -230,7 +230,7 @@ export function matchFacts(match: StoryMatch): string[] {
   const s = match.stats;
   return [
     `Maç: ${clean(match.home)} (ev sahibi) – ${clean(match.away)} (deplasman), ${match.round}. hafta. Sonuç: ${match.score.home}-${match.score.away}.`,
-    `İstatistik (ev–deplasman): topla oynama %${Math.round(s.possession.home)}–%${Math.round(s.possession.away)}, şut ${s.shots.home}–${s.shots.away}, isabetli şut ${s.shotsOnTarget.home}–${s.shotsOnTarget.away}, korner ${s.corners.home}–${s.corners.away}, faul ${s.fouls.home}–${s.fouls.away}.`,
+    `İstatistik (ev–deplasman): topla oynama %${Math.round(s.possession.home)}–%${Math.round(s.possession.away)}, şut ${s.shots.home}–${s.shots.away}, isabetli şut ${s.shotsOnTarget.home}–${s.shotsOnTarget.away}, korner ${s.corners.home}–${s.corners.away}, faul ${s.fouls.home}–${s.fouls.away}${s.offsides ? `, ofsayt ${s.offsides.home}–${s.offsides.away}` : ""}.`,
     ...(match.playerOfTheMatchId
       ? [`Maçın oyuncusu: ${names.get(match.playerOfTheMatchId) ?? "?"}.`]
       : []),

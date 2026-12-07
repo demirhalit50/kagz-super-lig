@@ -269,6 +269,7 @@ const report = {
     corners: perMatch(corners),
     throwIns: perMatch(count("throwIn").all),
     goalKicks: perMatch(count("goalKick").all),
+    offsides: perMatch(count("offside").all),
     longThrows: perMatch(count("longThrow").all),
     longThrowAccuracy: rate(count("longThrow")),
     longThrowGoals: perMatch(longThrowGoals),
@@ -327,7 +328,9 @@ if (values.json) {
   console.log(`  Başarılı çalım   : ${f(ev.dribbles, 1)}`);
   console.log(`  Orta             : ${f(ev.crosses, 1)}  (isabet %${f(ev.crossAccuracy, 1)})`);
   console.log(`  Top kapma        : ${f(ev.tackles, 1)}   Araya girme: ${f(ev.interceptions, 1)}`);
-  console.log(`  Faul             : ${f(ev.fouls, 1)}   Korner: ${f(ev.corners, 1)}`);
+  console.log(
+    `  Faul             : ${f(ev.fouls, 1)}   Korner: ${f(ev.corners, 1)}   Ofsayt: ${f(ev.offsides, 2)}`,
+  );
   console.log(
     `  Taç              : ${f(ev.throwIns, 1)}   Uzun taç: ${f(ev.longThrows, 2)} (kafaya %${f(ev.longThrowAccuracy, 1)}, gol ${f(ev.longThrowGoals, 3)})   Aut: ${f(ev.goalKicks, 1)}`,
   );

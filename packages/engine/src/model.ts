@@ -234,6 +234,14 @@ export const MODEL = {
    * değiştirmez. Maç başına ~12 kaçan şut → ~0,7 direk (gerçek maç ortalaması).
    */
   woodwork: { chance: 0.055, barShare: 0.4 },
+
+  /**
+   * Ofsayt (GAME_DESIGN › Ofsayt): tutmayan arkaya pasın (`pass`) ve hattın arkasına atılıp tutmayan
+   * uzun topun (`longBall`) ofsayt olma olasılığı. Savunma hattının her kademesi (3'e göre) oranı
+   * `line` kadar artırır ya da azaltır. Varsayılan taktiklerle maç başına ≈ 3,5 ofsayt (gerçek maç
+   * ortalaması). Ofsayt tuzağı ayrıdır (`options.trapCatch`): tutan pasları da keser.
+   */
+  offside: { pass: 0.095, longBall: 0.035, line: 0.2 },
   restart: {
     blockCorner: 0.3,
     saveCorner: 0.25,

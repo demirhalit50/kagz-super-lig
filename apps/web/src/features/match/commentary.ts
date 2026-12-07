@@ -57,6 +57,8 @@ export function describeEvent(
       return `${team(e.side)} korner kazandı.`;
     case "foul":
       return `${p}, ${target} oyuncusuna faul yaptı.`;
+    case "offside":
+      return `Ofsayt! Bayrak kalktı, ${p} ofsaytta yakalandı.`;
     case "freeKick":
       return `${team(e.side)} serbest vuruş kullanacak.`;
     case "cross":
