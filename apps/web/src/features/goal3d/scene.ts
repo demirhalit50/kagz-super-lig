@@ -49,7 +49,8 @@ const PITCH_L = 105;
 const PITCH_W = 68;
 const GOAL_W = 7.32;
 const GOAL_H = 2.44;
-const BALL_R = 0.22;
+/** Top yarıçapı (m): gerçek top ~0,11; uzak kamerada da seçilsin diye biraz büyük. */
+const BALL_R = 0.12;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 const BEHIND_GOAL_DISTANCE = 22;
 const BEHIND_GOAL_HEIGHT = 9;
