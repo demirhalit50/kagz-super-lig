@@ -215,7 +215,7 @@ describe("forma sayfası", () => {
     expect(within(section).getByLabelText<HTMLTextAreaElement>(/hazır istem/).value).toContain(
       "forma arkadan",
     );
-    const file = new File([fakePng(512, 512)], "arka.png", { type: "image/png" });
+    const file = new File([new Uint8Array(fakePng(512, 512))], "arka.png", { type: "image/png" });
     fireEvent.change(within(section).getByLabelText(/Arka yüz için PNG dosyası seç/), {
       target: { files: [file] },
     });
