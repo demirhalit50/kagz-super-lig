@@ -118,6 +118,13 @@ export const SHOT_KINDS = ["foot", "header", "volley", "bicycle", "freeKick", "p
 export const ShotKindSchema = z.enum(SHOT_KINDS);
 export type ShotKind = z.infer<typeof ShotKindSchema>;
 
+/**
+ * Direğe çarpan şut (GAME_DESIGN › Direk): yan direk ya da üst direk. Top direkten auta gider.
+ */
+export const WOODWORK_KINDS = ["post", "bar"] as const;
+export const WoodworkSchema = z.enum(WOODWORK_KINDS);
+export type Woodwork = z.infer<typeof WoodworkSchema>;
+
 export const MatchEventSchema = z
   .object({
     /** Olay sırası (0'dan başlar). */
@@ -145,6 +152,11 @@ export const MatchEventSchema = z
     difficulty: z.number().int().min(0).max(100).optional(),
     /** Şutun vuruş tipi (yalnızca şut olaylarında). İsteğe bağlı: eski maçlarda yok. */
     shotKind: ShotKindSchema.optional(),
+    /**
+     * Şut direğe çarptı (yalnızca `miss` olaylarında, direkten dönen şutta). İsteğe bağlı: eski
+     * maçlarda ve direğe çarpmayan şutlarda yok.
+     */
+    woodwork: WoodworkSchema.optional(),
     /** Olay anındaki top ve 22 oyuncunun konumu. */
     snapshot: PositionFrameSchema,
   })

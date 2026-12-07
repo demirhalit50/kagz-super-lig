@@ -6,6 +6,7 @@ import type {
   ShotKind as PublicShotKind,
   Side,
   TeamInstructions,
+  Woodwork,
 } from "@kagz/shared";
 import { moraleDecay } from "./condition";
 import type { ShotRecord } from "./difficulty";
@@ -34,6 +35,8 @@ export interface PendingEvent {
   difficulty?: number;
   /** Vuruş tipi (yalnızca şut olaylarında; GAME_DESIGN › Vuruş tipi). */
   shotKind?: PublicShotKind;
+  /** Direğe çarpan şut (yalnızca `miss` olaylarında; GAME_DESIGN › Direk). */
+  woodwork?: Woodwork;
 }
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
@@ -223,7 +226,15 @@ export function kickTo(c: MatchContext, speed: number, at?: number): void {
 export function keyframe(
   c: MatchContext,
   point?: [number, number],
-  opts: { phase?: BallPhase; place?: boolean; holder?: number; side?: Side; at?: number } = {},
+  opts: {
+    phase?: BallPhase;
+    place?: boolean;
+    holder?: number;
+    side?: Side;
+    at?: number;
+    /** Top buraya bir yere (direk) çarpıp gelir: `[x, y]` desimetre, `z` metre. */
+    via?: Keyframe["via"];
+  } = {},
 ): void {
   let xy = point;
   if (!xy) {
@@ -242,6 +253,7 @@ export function keyframe(
     holder: opts.holder ?? c.holder,
     ...(kick ? { speed: kick.speed, ...(kick.at !== undefined ? { kickAt: kick.at } : {}) } : {}),
     ...(opts.place ? { place: true } : {}),
+    ...(kick && opts.via ? { via: opts.via } : {}),
     phase: opts.phase ?? "open",
   });
 }
@@ -259,6 +271,7 @@ export function emit(
     playerSide?: Side;
     difficulty?: number;
     shotKind?: PublicShotKind;
+    woodwork?: Woodwork;
   } = {},
 ): void {
   const playerSide = extra.playerSide ?? side;
@@ -274,6 +287,7 @@ export function emit(
       ...(extra.at !== undefined ? { at: extra.at } : {}),
       ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
       ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
+      ...(extra.woodwork !== undefined ? { woodwork: extra.woodwork } : {}),
     },
   );
 }
@@ -285,11 +299,18 @@ export function emitIds(
   side: Side | null,
   playerId: string | null,
   targetPlayerId: string | null,
-  extra: { xg?: number; at?: number; difficulty?: number; shotKind?: PublicShotKind } = {},
+  extra: {
+    xg?: number;
+    at?: number;
+    difficulty?: number;
+    shotKind?: PublicShotKind;
+    woodwork?: Woodwork;
+  } = {},
 ): void {
   c.pending.push({
     ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
     ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
+    ...(extra.woodwork !== undefined ? { woodwork: extra.woodwork } : {}),
     t: extra.at ?? c.t,
     type,
     side,

@@ -316,6 +316,94 @@ describe("maçta gerçekçi hareket", () => {
     expect(kicks / matches.length).toBeGreaterThan(5);
   });
 
+  it("direk: direğe çarpan şut yalnızca kaçan şuttur, ardından aut gelir; top çizgiden çıkar", () => {
+    let hits = 0;
+    for (const r of matches) {
+      r.events.forEach((e, i) => {
+        if (e.woodwork === undefined) return;
+        hits++;
+        expect(e.type).toBe("miss");
+        expect(["post", "bar"]).toContain(e.woodwork);
+        const shot = r.events[i - 1]!;
+        expect(shot).toMatchObject({ type: "shot", side: e.side, playerId: e.playerId });
+        // Devre ya da maç sonuna denk gelmediyse aut kullanılır.
+        const next = r.events[i + 1]!;
+        if (next.type !== "halfTime" && next.type !== "fullTime") {
+          expect(next).toMatchObject({ type: "goalKick", side: other(e.side!) });
+        }
+        const right = e.side === "home";
+        const out = r.frames.filter((f) => f.t > e.t && f.t < e.t + 3);
+        expect(out.some((f) => (right ? f.ball[0] > L : f.ball[0] < 0))).toBe(true);
+        // Çarpma anına en yakın konum örneğinde top direktedir: yan direkte direğin dibinde (kale
+        // ortasından 3,66 m), üst direkte kale ağzında ve 2,4 m yüksekte.
+        const hit = r.frames
+          .filter((f) => f.t >= shot.t - 0.5 && f.t <= shot.t + 3)
+          .filter((f) => f.ball[0] === (right ? L : 0));
+        expect(hit.length).toBeGreaterThan(0);
+        const off = Math.abs(hit[0]!.ball[1] - W / 2);
+        if (e.woodwork === "post") {
+          expect(Math.abs(off - 36.6)).toBeLessThan(1);
+          expect(hit[0]!.ballHeight ?? 0).toBeLessThanOrEqual(20);
+        } else {
+          expect(off).toBeLessThan(33);
+          expect(hit[0]!.ballHeight).toBe(24);
+        }
+      });
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+
+  it("direk: top direğe çarptığı yükseklikte varır, oradan yere inip auta seker", () => {
+    // Üst direk (2,44 m) ve yan direk (kale ortasından 3,66 m): şut 14 m'den, 28 m/s → 0,5 sn.
+    const hit = (via: NonNullable<Keyframe["via"]>, from: [number, number]) => {
+      const keyframes: Keyframe[] = [
+        { t: 0, x: from[0], y: from[1], side: "home", holder: -1, place: true, phase: "open" },
+        {
+          t: 11,
+          x: 1062,
+          y: 408,
+          side: "home",
+          holder: -1,
+          speed: 28,
+          kickAt: 10,
+          via,
+          phase: "out",
+        },
+      ];
+      const full = Array.from({ length: 11 }, () => 100);
+      return simulateMovement(
+        {
+          keyframes,
+          teams: { home: buildTeam(A, "home"), away: buildTeam(B, "away") },
+          insChanges: [],
+          subs: [],
+          condition: [{ minute: 0, home: full, away: full }],
+          seedHash: 1,
+          end: 20,
+          half: 1e9,
+          dt: 0.5,
+        },
+        [],
+        true,
+      ).frames;
+    };
+    const at = (frames: PositionFrame[], t: number) => frames[Math.round(t / 0.5)]!;
+
+    const bar = hit({ x: 1050, y: 360, z: 2.44 }, [910, 360]);
+    expect(at(bar, 10).ball).toEqual([910, 360]);
+    expect(at(bar, 10.5).ball).toEqual([1050, 360]);
+    expect(at(bar, 10.5).ballHeight).toBe(24);
+    // Sekme: top auta giderken alçalır, sonunda çizginin dışında yerde durur.
+    expect(at(bar, 11).ballHeight ?? 0).toBeLessThan(24);
+    expect(at(bar, 12).ball).toEqual([1062, 408]);
+    expect(at(bar, 12).ballHeight).toBeUndefined();
+
+    const post = hit({ x: 1050, y: 377, z: 0.8 }, [914, 344]);
+    expect(Math.hypot(at(post, 10.5).ball[0] - 1050, at(post, 10.5).ball[1] - 377)).toBeLessThan(8);
+    expect(at(post, 10.5).ballHeight).toBeGreaterThanOrEqual(6);
+    expect(at(post, 12).ball).toEqual([1062, 408]);
+  });
+
   it("serbest vuruşta rakip 9,15 m uzakta", () => {
     const gaps: number[] = [];
     for (const r of matches) {

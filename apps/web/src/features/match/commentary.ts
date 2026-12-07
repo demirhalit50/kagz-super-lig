@@ -47,6 +47,9 @@ export function describeEvent(
     case "save":
       return `Kaleci ${p} gole izin vermiyor, güzel kurtarış.`;
     case "miss":
+      // Direkten dönen şut (GAME_DESIGN › Direk).
+      if (e.woodwork === "bar") return `ÜST DİREK! ${p} vurdu, top üst direkten dönüp auta çıktı.`;
+      if (e.woodwork === "post") return `DİREK! ${p} vurdu, top direkten dönüp auta çıktı.`;
       return `${p} hedefi bulamadı, top auta gitti.`;
     case "block":
       return `${p} şutu bloke etti.`;

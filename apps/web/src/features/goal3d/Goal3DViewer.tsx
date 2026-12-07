@@ -253,7 +253,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       setShown(captions.filter((c) => c.t <= t).length);
       const frame = interpolateFrame(frames, t, frameInterval);
       if (s && frame) {
-        s.render({ frame, t, ballHeight: ballHeight(events, t), mode: L.mode, snap: L.snap });
+        const height = ballHeight(events, t, (frame.ballHeight ?? 0) / 10);
+        s.render({ frame, t, ballHeight: height, mode: L.mode, snap: L.snap });
         L.snap = false;
       }
       if (progressRef.current) {

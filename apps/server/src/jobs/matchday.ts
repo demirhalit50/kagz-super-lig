@@ -748,6 +748,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
               xg: e.xg,
               difficulty: e.difficulty ?? null,
               shotKind: e.shotKind ?? null,
+              woodwork: e.woodwork ?? null,
               snapshot: e.snapshot,
             })),
           );

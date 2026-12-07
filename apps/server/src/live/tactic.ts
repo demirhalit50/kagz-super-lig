@@ -137,6 +137,7 @@ async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacti
           xg: e.xg,
           difficulty: e.difficulty ?? null,
           shotKind: e.shotKind ?? null,
+          woodwork: e.woodwork ?? null,
           snapshot: e.snapshot,
         })),
       );

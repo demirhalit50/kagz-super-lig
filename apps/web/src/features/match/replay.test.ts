@@ -176,6 +176,18 @@ describe("describeEvent", () => {
     expect(own).toContain("Kendi kalesine gol");
     expect(own).not.toContain("Ali Kaya");
   });
+
+  it("direkten dönen şutu ayrı anlatır (yan direk / üst direk)", () => {
+    const miss = (woodwork?: MatchEvent["woodwork"]) =>
+      describeEvent(
+        ev({ type: "miss", playerId: "p9", ...(woodwork ? { woodwork } : {}) }),
+        name,
+        team,
+      );
+    expect(miss()).toBe("Ali Kaya hedefi bulamadı, top auta gitti.");
+    expect(miss("post")).toBe("DİREK! Ali Kaya vurdu, top direkten dönüp auta çıktı.");
+    expect(miss("bar")).toBe("ÜST DİREK! Ali Kaya vurdu, top üst direkten dönüp auta çıktı.");
+  });
 });
 
 describe("computePressure", () => {

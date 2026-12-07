@@ -5,6 +5,7 @@ import type {
   MatchStats,
   Score,
   Side,
+  Woodwork,
 } from "@kagz/shared";
 import { z } from "zod";
 
@@ -23,6 +24,8 @@ export interface StoryEvent {
   playerId: string | null;
   targetPlayerId: string | null;
   xg: number | null;
+  /** Direğe çarpan şut (yalnızca `miss`; GAME_DESIGN › Direk). */
+  woodwork?: Woodwork | null;
 }
 
 /** Olay başına satır metninin sınırı (shared `CommentaryLineSchema`). */
@@ -78,7 +81,10 @@ export function selectStoryEvents(events: StoryEvent[], maxLines: number): Story
   const chances = events
     .map((e, i) => ({ e, xg: chanceXg(events, i) }))
     .filter((c) => CHANCE_EVENTS.has(c.e.type))
-    .sort((a, b) => b.xg - a.xg || a.e.seq - b.e.seq);
+    // Direkten dönen şut, fırsatın büyüklüğünden bağımsız olarak önce anlatılır.
+    .sort(
+      (a, b) => Number(!!b.e.woodwork) - Number(!!a.e.woodwork) || b.xg - a.xg || a.e.seq - b.e.seq,
+    );
   for (const c of chances) {
     if (picked.size >= maxLines) break;
     picked.set(c.e.seq, c.e);
@@ -173,7 +179,12 @@ function describe(
     case "miss": {
       const shot = events[index - 1];
       const shooter = shot?.type === "shot" ? name(shot.playerId) : who;
-      return `kaçan şut | ${team(e.side)}: ${shooter} (${chanceLabel(chanceXg(events, index))})`;
+      const label = chanceLabel(chanceXg(events, index));
+      if (e.woodwork) {
+        const where = e.woodwork === "bar" ? "üst direkten" : "direkten";
+        return `DİREK | ${team(e.side)}: ${shooter} vurdu, top ${where} dönüp auta çıktı (${label})`;
+      }
+      return `kaçan şut | ${team(e.side)}: ${shooter} (${label})`;
     }
     case "halfTime":
       return "ilk yarı bitti";

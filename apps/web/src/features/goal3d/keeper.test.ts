@@ -276,6 +276,20 @@ describe("kalecinin hazır duruşu", () => {
     expect(ballHeight(list, 105.9)).toBeLessThan(0.5);
   });
 
+  it("direğe çarpan şutta topun yüksekliği motorun kaydından gelir (çarpmadan sekmeye)", () => {
+    const list = [
+      ev(100, "shot", { xg: 0.1, shotKind: "foot" }),
+      ev(101, "miss", { woodwork: "bar" }),
+      ev(105, "goalKick", { side: "away", playerId: "gk" }),
+    ];
+    expect(ballHeight(list, 100.6, 2.44)).toBe(2.44);
+    expect(ballHeight(list, 101.2, 1.1)).toBe(1.1);
+    expect(ballHeight(list, 103, 0)).toBe(0);
+    // Direğe çarpmayan şutta kayıt kullanılmaz (yükseklik olaydan tahmin edilir).
+    const plain = [ev(100, "shot", { xg: 0.1, shotKind: "foot" }), ev(101, "miss")];
+    expect(ballHeight(plain, 100.5, 2.44)).not.toBe(2.44);
+  });
+
   it("uzun taç: atan taç hareketini yapar, top ceza sahasına yüksek yay çizer, şut kafa", () => {
     const list = [
       ev(100, "throwIn", { playerId: "p9" }),

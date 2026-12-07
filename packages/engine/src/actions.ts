@@ -1,4 +1,4 @@
-import type { Side } from "@kagz/shared";
+import type { Side, Woodwork } from "@kagz/shared";
 import {
   actionDuration,
   advance,
@@ -141,6 +141,7 @@ import {
   cornerPoint,
   goalKickSpot,
   missOutPoint,
+  woodworkPoint,
   PITCH_L,
   PITCH_W,
   toAbs,
@@ -1591,11 +1592,24 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c);
     return keeperBall(c);
   }
-  emit(c, "miss", c.pos, shooter);
+  // Direk (GAME_DESIGN › Direk): kaçan şutların bir kısmı yan direğe ya da üst direğe çarpar.
+  // Görsel rastgelelikten seçilir: sonuç, istatistik ve sıradaki olaylar değişmez.
+  const hit = c.vis.next();
+  const woodwork: Woodwork | null =
+    hit >= MODEL.woodwork.chance
+      ? null
+      : hit < MODEL.woodwork.chance * MODEL.woodwork.barShare
+        ? "bar"
+        : "post";
+  emit(c, "miss", c.pos, shooter, woodwork ? { woodwork } : {});
   kickTo(c, BALL_SPEED.shot, c.shotAt);
-  // Top kale çizgisinin dışına çıkar; ardından aut.
+  // Top kale çizgisinin dışına çıkar (direğe çarptıysa oradan sekerek); ardından aut.
   const outFy = (c.lastShot?.y ?? 0.5) >= 0.5 ? 0.6 : 0.4;
-  keyframe(c, missOutPoint(c.pos, outFy), { phase: "out", holder: -1 });
+  keyframe(c, missOutPoint(c.pos, outFy), {
+    phase: "out",
+    holder: -1,
+    ...(woodwork ? { via: woodworkPoint(c.pos, woodwork, outFy, c.vis.next()) } : {}),
+  });
   const outAt = c.t;
   advance(c, c.rng.range(...MODEL.duration.miss));
   keeperBall(c, { outAt, outFy });
