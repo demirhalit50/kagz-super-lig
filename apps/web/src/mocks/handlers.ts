@@ -84,12 +84,10 @@ import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "
 import { markMockInboxRead, mockInbox, replyMockInbox, resetInbox } from "./inbox";
 import {
   auctionState,
-  coachAuctionState,
   financeOf,
   listPlayer,
   placeBid,
   unlistPlayer,
-  placeCoachBid,
   resetAuction,
   adminCloseWindow,
   adminOpenWindow,
@@ -1604,20 +1602,6 @@ export const handlers = [
       return error(403, "forbidden", "Raporu yalnızca kulübün sahibi görür");
     }
     return analystOpponentReport(params.clubId!, (id) => tactics.get(id));
-  }),
-  handle(contract.getCoachAuction, () => {
-    const user = session.user();
-    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
-    return coachAuctionState(user.clubId);
-  }),
-  handle(contract.placeCoachBid, ({ params, body }) => {
-    const clubId = session.user()?.clubId;
-    if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
-    const parsed = contract.placeCoachBid.body.safeParse(body);
-    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
-    const r = placeCoachBid(clubId, params.lotId!, parsed.data.amount);
-    if (!r.ok) return error(r.status, r.code, r.message, r.details);
-    return { lot: r.lot, finance: r.finance };
   }),
   // Genç yetenek avcısı: hoca gibi; avcılar herkese açık, sözleşme ve gönderme yalnızca sahibine.
   handle(contract.listScouts, () => scoutsPublic()),

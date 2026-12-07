@@ -1,18 +1,18 @@
 import { z } from "zod";
-import { AuctionFinanceSchema, AuctionSchema, MoneySchema } from "./auction";
+import { MoneySchema } from "./auction";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
  * Antrenör (GAME_DESIGN > Antrenör). Her hocanın 6 özelliği vardır (1–20); hocalar
- * 2 güçlü ve 1 zayıf yönle üretilir. Hocalar sezon öncesinde oyuncularla aynı açık artırma
- * kurallarıyla (bloke, %5 artış, son dakika uzatması) kiralanır; sözleşme 1–3 sezon, erken kovmak
- * kalan maaşın yarısına mal olur.
+ * 2 güçlü ve 1 zayıf yönle üretilir. Hoca haftalık aday listesinden doğrudan anlaşmayla tutulur
+ * (aşağıda `CoachShortlistSchema`; eski antrenör açık artırması 2026-12-04'te kalktı); sözleşme
+ * 1–3 sezon, erken kovmak kalan maaşın yarısına mal olur.
  *
  * Halit kararları (2026-12-01):
  * - Her kulübün hocasının adı, yaşı ve özellikleri **herkese açık**; maaş ve sözleşme yalnızca
  *   kulübün sahibine (`ClubCoach`).
- * - Hocası olan kulüp de havuzdaki bir hocaya teklif verebilir; kazanırsa eski hoca otomatik
- *   kovulur ve tazminatı ödenir (`CoachAuctionState.replaceCost`).
+ * - Hocası olan kulüp de yeni bir hocayla anlaşabilir; eski hoca otomatik kovulur ve tazminatı
+ *   ödenir (`CoachShortlist.replaceCost`).
  * - Hocasız kulüpte gelişim çarpanı nötrdür (T = 1,00) ve potansiyel aralığı en geniş görünür.
  *   Sayılar sunucuda `settings`'tedir.
  */
@@ -159,46 +159,6 @@ export const SIGN_COACH_ERROR_CODES = [
   "insufficient_funds",
   "wage_cap_exceeded",
 ] as const;
-
-/**
- * Hoca havuzundaki bir hoca; teklif alanları oyuncu `Lot`'uyla aynı anlamdadır.
- * @deprecated Antrenör açık artırması kalkıyor (doğrudan anlaşma); sunucu kaldırınca silinir.
- */
-export const CoachLotSchema = z
-  .object({
-    id: IdSchema,
-    coach: CoachPublicSchema,
-    salary: MoneySchema,
-    contractSeasons: z.number().int().min(1).max(3),
-    basePrice: MoneySchema,
-    highestBid: MoneySchema.nullable(),
-    bidCount: z.number().int().min(0),
-    minNextBid: MoneySchema,
-    endsAt: IsoDateTimeSchema,
-    status: z.enum(["open", "sold", "unsold"]),
-    leading: z.boolean(),
-    winnerClubId: IdSchema.nullable(),
-  })
-  .strict();
-export type CoachLot = z.infer<typeof CoachLotSchema>;
-
-/** @deprecated Antrenör açık artırması kalkıyor; yerine `CoachShortlistSchema`. */
-export const CoachAuctionStateSchema = z
-  .object({
-    auction: AuctionSchema.nullable(),
-    lots: z.array(CoachLotSchema),
-    /** Bloke, oyuncu ve hoca tekliflerinin toplamıdır. Kulübü olmayan kullanıcıda null. */
-    finance: AuctionFinanceSchema.nullable(),
-    /** Bir hoca kazanılırsa mevcut hocanın tazminatı; hoca yoksa null. */
-    replaceCost: MoneySchema.nullable(),
-    serverTime: IsoDateTimeSchema,
-  })
-  .strict();
-export type CoachAuctionState = z.infer<typeof CoachAuctionStateSchema>;
-
-export const PlaceCoachBidResponseSchema = z
-  .object({ lot: CoachLotSchema, finance: AuctionFinanceSchema })
-  .strict();
 
 /** Kovma hataları (409): hoca yok, bütçe tazminata yetmiyor. */
 export const FIRE_COACH_ERROR_CODES = ["no_coach", "insufficient_funds"] as const;

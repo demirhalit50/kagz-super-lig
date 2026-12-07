@@ -46,9 +46,8 @@ export const FEATURES = {
   coach: {
     label: "Antrenör",
     ready: true,
-    endpoints: ["listCoaches", "getClubCoach", "getCoachAuction", "placeCoachBid", "fireCoach"],
+    endpoints: ["listCoaches", "getClubCoach", "fireCoach"],
   },
-  /** Antrenörle doğrudan anlaşma (açık artırmanın yerine); hazır olunca `coach`'tan açık artırma uçları çıkar. */
   /** Admin transfer dönemini aç / kapat (GAME_DESIGN › Transfer › Admin aç/kapat). */
   transferWindowControls: {
     label: "Transfer dönemini aç / kapat",

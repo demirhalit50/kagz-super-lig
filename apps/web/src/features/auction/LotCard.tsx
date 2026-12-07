@@ -6,7 +6,7 @@ import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Kartın ihtiyaç duyduğu teklif alanları (oyuncu ve hoca havuzunda aynı). */
+/** Kartın ihtiyaç duyduğu teklif alanları. */
 export type LotLike = Pick<
   Lot,
   | "id"
@@ -21,7 +21,7 @@ export type LotLike = Pick<
 >;
 
 /**
- * Havuzdaki bir oyuncu ya da hoca. En yüksek teklifin tutarı görünür, kimin verdiği görünmez; yalnızca
+ * Havuzdaki bir oyuncu. En yüksek teklifin tutarı görünür, kimin verdiği görünmez; yalnızca
  * önde olup olmadığın ("Öndesin") ya da teklifinin geçildiği yazılır.
  */
 export function LotCard({

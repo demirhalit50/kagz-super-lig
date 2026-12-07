@@ -1,31 +1,18 @@
 import type { ClubCoach } from "@kagz/shared";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BidBar } from "@/features/auction/BidBar";
-import { LotCard } from "@/features/auction/LotCard";
-import { useServerNow } from "@/features/auction/auction-utils";
 import { CoachAttributes, coachAverage, coachSummary } from "@/features/coach/CoachAttributes";
 import { CoachShortlist } from "@/features/coach/CoachShortlist";
 import { Fact } from "@/features/squad/PlayerSheet";
-import {
-  useClubCoach,
-  useClubs,
-  useCoachAuction,
-  useCoaches,
-  useFireCoach,
-  useMe,
-} from "@/hooks/queries";
-import { isFeatureReady } from "@/lib/features";
-import { formatMoney, formatRemaining } from "@/lib/format";
+import { useClubCoach, useClubs, useCoaches, useFireCoach, useMe } from "@/hooks/queries";
+import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, PageTitle, Placeholder, NoClubPlaceholder } from "./common";
+import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
 /**
  * Antrenör (GAME_DESIGN > Antrenör). Kendi hocan ve sözleşmen, kovma, haftalık aday listesi
- * (doğrudan anlaşma; sunucu hazır olana kadar gerçek modda eski hoca havuzu) ve lig genelinde
- * kimin hangi hocayla çalıştığı.
+ * (doğrudan anlaşma) ve lig genelinde kimin hangi hocayla çalıştığı.
  */
 export function CoachPage() {
   const me = useMe();
@@ -44,8 +31,7 @@ export function CoachPage() {
       ) : (
         <OwnCoach club={own.data} />
       )}
-      {clubId &&
-        (isFeatureReady("coachShortlist") ? <CoachShortlist clubId={clubId} /> : <CoachPool />)}
+      {clubId && <CoachShortlist clubId={clubId} />}
       <LeagueCoaches ownClubId={clubId} />
     </div>
   );
@@ -67,11 +53,7 @@ function OwnCoach({ club }: { club: ClubCoach }) {
             Hocasız kulüpte oyuncuların gelişimi hocadan ne olumlu ne olumsuz etkilenir; potansiyel
             aralıkları en geniş haliyle görünür.
           </p>
-          <p>
-            {isFeatureReady("coachShortlist")
-              ? "Aşağıdaki bu haftanın adaylarından biriyle anlaşabilirsin."
-              : "Aşağıdaki hoca havuzundan teklif vererek yeni bir hoca kiralayabilirsin."}
-          </p>
+          <p>Aşağıdaki bu haftanın adaylarından biriyle anlaşabilirsin.</p>
         </CardContent>
       </Card>
     );
@@ -139,97 +121,6 @@ function OwnCoach({ club }: { club: ClubCoach }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/** Hoca havuzu: oyuncu açık artırmasıyla aynı dönem, bloke ve teklif kuralları. */
-function CoachPool() {
-  const state = useCoachAuction();
-  const clubs = useClubs();
-  const now = useServerNow(state.data?.serverTime, state.dataUpdatedAt);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
-  const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
-
-  if (state.isLoading) return <LoadingList rows={3} />;
-  if (state.error || !state.data) return <ErrorBox error={state.error} />;
-  const { auction, lots, finance, replaceCost } = state.data;
-  if (!auction) {
-    return (
-      <Placeholder phase="Hoca havuzu kapalı">
-        Hocalar sezon öncesindeki açık artırmada havuza çıkar.
-      </Placeholder>
-    );
-  }
-  const open = auction.status === "open";
-  const endsAt = Date.parse(auction.endsAt);
-  const selected = lots.find((l) => l.id === selectedId) ?? null;
-
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="coach-pool-title">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="coach-pool-title" className="font-display text-lg font-semibold">
-          Hoca havuzu
-        </h2>
-        <span className="text-sm text-muted tabular-nums">
-          {open ? `${formatRemaining(endsAt - now)} kaldı` : "Bitti"}
-        </span>
-      </div>
-      {finance && (
-        <p className="-mt-2 text-sm text-muted">
-          Kullanılabilir{" "}
-          <span className="font-semibold text-foreground tabular-nums">
-            {formatMoney(finance.available)}
-          </span>{" "}
-          · Bloke {formatMoney(finance.blocked)} ·{" "}
-          <Link to="/finance" className="text-home underline">
-            Finans
-          </Link>
-        </p>
-      )}
-      {replaceCost !== null && open && (
-        <p className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
-          Bir hoca kazanırsan şimdiki hocan otomatik kovulur ve{" "}
-          <strong className="tabular-nums">{formatMoney(replaceCost)}</strong> tazminat ödenir. Bu
-          tutar teklif verirken kullanılabilir paradan ayrılmış sayılır.
-        </p>
-      )}
-      <ul className="flex flex-col gap-2" aria-label="Hoca havuzu">
-        {lots.map((lot) => (
-          <LotCard
-            key={lot.id}
-            lot={lot}
-            name={`${lot.coach.firstName} ${lot.coach.lastName}`}
-            subtitle={`${lot.coach.age} yaş · ${coachSummary(lot.coach.attributes)}`}
-            rating={{ value: coachAverage(lot.coach.attributes), label: "Ort." }}
-            now={now}
-            auctionEndsAt={endsAt}
-            outbid={myBids.has(lot.id)}
-            selected={lot.id === selectedId}
-            winner={lot.winnerClubId ? clubById.get(lot.winnerClubId) : undefined}
-            details={
-              lot.id === selectedId ? <CoachAttributes attributes={lot.coach.attributes} /> : null
-            }
-            onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
-          />
-        ))}
-      </ul>
-      {open && finance && (
-        <>
-          <div aria-hidden className="h-44" />
-          <BidBar
-            kind="coach"
-            lot={
-              selected && {
-                ...selected,
-                name: `${selected.coach.firstName} ${selected.coach.lastName}`,
-              }
-            }
-            onBid={(id) => setMyBids((s) => new Set(s).add(id))}
-          />
-        </>
-      )}
-    </section>
   );
 }
 

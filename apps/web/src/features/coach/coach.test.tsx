@@ -6,7 +6,6 @@ import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import { rivalCoachBid } from "@/mocks/coach";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { CoachPage } from "@/pages/CoachPage";
@@ -33,7 +32,6 @@ beforeEach(async () => {
 });
 
 const ownId = mockUser.clubId!;
-const freeLot = async () => (await api.getCoachAuction()).lots.find((l) => l.highestBid === null)!;
 
 describe("antrenör uçları (mock)", () => {
   it("hocalar herkese açık; 2 güçlü 1 zayıf yön; maaş ve sözleşme yok", async () => {
@@ -74,37 +72,6 @@ describe("antrenör uçları (mock)", () => {
       status: 409,
       code: "no_coach",
     });
-  });
-
-  it("hoca teklifi oyuncu teklifleriyle aynı bloke kuralını izler", async () => {
-    const lot = await freeLot();
-    await expect(
-      api.placeCoachBid({ params: { lotId: lot.id }, body: { amount: lot.basePrice - 1 } }),
-    ).rejects.toMatchObject({ code: "bid_too_low", details: { minNextBid: lot.basePrice } });
-
-    const res = await api.placeCoachBid({
-      params: { lotId: lot.id },
-      body: { amount: lot.basePrice },
-    });
-    expect(res.lot).toMatchObject({ leading: true, highestBid: lot.basePrice });
-    expect(res.finance.blocked).toBe(lot.basePrice);
-    // Bloke ortak: oyuncu açık artırması ve finans aynı tutarı görür.
-    expect((await api.getAuction()).finance!.blocked).toBe(lot.basePrice);
-    expect((await api.getClubFinance({ params: { clubId: ownId } })).blocked).toBe(lot.basePrice);
-
-    rivalCoachBid(lot.id);
-    expect((await api.getCoachAuction()).finance!.blocked).toBe(0);
-  });
-
-  it("kazanınca eski hoca kovulacağı için tazminatı kullanılabilir paradan ayrılır", async () => {
-    const state = await api.getCoachAuction();
-    const cost = state.replaceCost!;
-    expect(cost).toBe((await api.getClubCoach({ params: { clubId: ownId } })).contract!.fireCost);
-    const lot = state.lots.find((l) => l.highestBid === null)!;
-    const tooMuch = state.finance!.available - cost + 1;
-    await expect(
-      api.placeCoachBid({ params: { lotId: lot.id }, body: { amount: tooMuch } }),
-    ).rejects.toMatchObject({ code: "insufficient_funds" });
   });
 });
 

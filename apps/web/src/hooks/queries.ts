@@ -1207,44 +1207,12 @@ export function useFireCoach() {
         ["coaches"],
         ["finance"],
         ["finances"],
-        COACH_AUCTION_KEY,
         COACH_SHORTLIST_KEY,
         AUCTION_KEY,
       ]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
-  });
-}
-
-const COACH_AUCTION_KEY = ["auction", "coaches"];
-
-/** Hoca havuzu; dönem açıkken 5 sn'de bir yenilenir. */
-export const useCoachAuction = () =>
-  useQuery({
-    queryKey: COACH_AUCTION_KEY,
-    queryFn: () => api.getCoachAuction(),
-    refetchInterval: (q) => (q.state.data?.auction?.status === "open" ? 5_000 : false),
-  });
-
-/** Hocaya teklif; bloke oyuncu açık artırmasıyla ortak olduğundan o da yenilenir. */
-export function usePlaceCoachBid() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: { lotId: string; amount: number }) =>
-      api.placeCoachBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
-    onSuccess: ({ lot, finance }) => {
-      qc.setQueryData(
-        COACH_AUCTION_KEY,
-        (old: Awaited<ReturnType<typeof api.getCoachAuction>> | undefined) =>
-          old ? { ...old, finance, lots: old.lots.map((l) => (l.id === lot.id ? lot : l)) } : old,
-      );
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["finance"] });
-      void qc.invalidateQueries({ queryKey: AUCTION_KEY, exact: true });
-    },
-    onError: () => void qc.invalidateQueries({ queryKey: COACH_AUCTION_KEY }),
   });
 }
 
