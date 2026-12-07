@@ -23,8 +23,9 @@ export interface PoolPlayer {
 
 /**
  * Ligin havuza çıkardığı oyuncuları üretip yazar (GAME_DESIGN › Transfer: açık artırma › Havuzun
- * içeriği): her oyuncu için verilen mevkiden bir tane; gücü lig ortalaması çevresinde (gençler yaşa göre
- * altında, `auction.poolYoungGap`), yaşlar dengeli, birkaç yüksek potansiyelli genç (`auction.pool`) ve
+ * içeriği): her oyuncu için verilen mevkiden bir tane; olgunların gücü lig ortalamasının biraz altında
+ * ve dar (`auction.pool` › `abilityOffset`, `abilitySpread`), gençler yaşa göre altında
+ * (`auction.poolYoungGap`), yaşlar dengeli, birkaç yüksek potansiyelli genç (`auction.pool`) ve
  * dönem başına 1–2 istisna yıldız (`auction.poolWonderkids`). Dönem başına bir kez çağrılır. Tohum
  * saklanmaz: gizli değerler yeniden üretilemez.
  */
@@ -42,6 +43,7 @@ export async function insertPoolPlayers(
     size: positions.length,
     positions,
     leagueAbility: ability,
+    abilityOffset: mix.abilityOffset,
     abilitySd: mix.abilitySd,
     abilitySpread: mix.abilitySpread,
     starShare: mix.starShare,

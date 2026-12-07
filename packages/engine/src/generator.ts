@@ -398,7 +398,12 @@ export interface AuctionPoolOptions {
   positions?: readonly Position[];
   /** Ligin A takım ortalama MY'si: havuzun gücü buna göredir. */
   leagueAbility: number;
-  /** Oyuncuların MY'sinin lig ortalaması çevresindeki yayılımı (standart sapma) ve en çok sapma. */
+  /**
+   * Olgun ve tecrübeli oyuncuların (22+) MY merkezi: lig ortalamasına eklenir (ör. −3 → ortalamanın 3
+   * altı). Gençler, yüksek potansiyelli gençler ve istisna yıldızlar lig ortalamasına göre kalır.
+   */
+  abilityOffset?: number;
+  /** Oyuncuların MY'sinin merkez çevresindeki yayılımı (standart sapma) ve merkezden en çok uzaklık. */
   abilitySd?: number;
   abilitySpread?: number;
   /** Yüksek potansiyelli gençlerin payı (en az bir oyuncu) ve potansiyel aralığı. */
@@ -424,8 +429,9 @@ export interface AuctionPoolOptions {
 }
 
 const POOL_DEFAULTS = {
-  abilitySd: 6,
-  abilitySpread: 12,
+  abilityOffset: -3,
+  abilitySd: 2.5,
+  abilitySpread: 5,
   starShare: 0.1,
   starPotential: [82, 92] as [number, number],
   young: [-12, -4] as [number, number],
@@ -458,6 +464,9 @@ export const POOL_POSITION_ORDER: Position[] = [
   "CB",
 ];
 
+/** Olgunun MY'si bandın dışına çıkarsa en çok bu kadar yeniden üretilir. */
+const POOL_BAND_ATTEMPTS = 6;
+
 /** Yaş grupları: genç, olgun, tecrübeli (pay, yaş aralığı, MY üstüne en çok potansiyel). */
 const POOL_AGE_GROUPS = [
   { share: 0.3, age: [17, 21] as const, growthRoom: 14 },
@@ -467,7 +476,8 @@ const POOL_AGE_GROUPS = [
 
 /**
  * Transfer havuzu: mevki dağılımı kadro şablonuyla orantılı (her ~10 oyuncuda bir kaleci), yaşlar
- * genç / olgun / tecrübeli arasında dengeli. Olgun ve tecrübelilerin gücü lig ortalaması çevresinde,
+ * genç / olgun / tecrübeli arasında dengeli. Olgun ve tecrübelilerin gücü lig ortalaması + `abilityOffset`
+ * çevresinde (en çok `abilitySpread` uzak),
  * gençlerinki yaşa göre altında (`young`). Havuzun bir kısmı yüksek potansiyelli gençtir: o günkü
  * MY'leri ortalamanın altındadır ama potansiyelleri yüksektir. İstenirse 1–2 istisna yıldız
  * (`wonderkids`) hem güçlü hem yüksek potansiyelli gelir.
@@ -540,19 +550,32 @@ export function generateAuctionPool(
     const ageGap = young ? o.young[0] + ((o.young[1] - o.young[0]) * (age - 17)) / 4 : 0;
     const spread = young ? o.abilitySpread / 2 : o.abilitySpread;
     const offset = clamp(rng.normal(0, young ? o.abilitySd / 2 : o.abilitySd), -spread, spread);
-    pool.push(
+    const make = (off: number) =>
       playerOfAbility(
         rng,
         {
           position,
           age,
           // Genç hiçbir zaman ortalamanın 2 altını geçmez: üstündeki gençler yalnızca istisna yıldızlar.
-          ability: o.leagueAbility + (young ? Math.min(ageGap + offset, -2) : offset),
+          ability: o.leagueAbility + (young ? Math.min(ageGap + off, -2) : o.abilityOffset + off),
           growthRoom: group.growthRoom + Math.round(Math.max(0, -ageGap)),
         },
         config,
-      ),
-    );
+      );
+    let player = make(offset);
+    if (!young) {
+      // Özelliklerden hesaplanan MY hedeften birkaç puan sapabilir: olgun merkezden `abilitySpread`ten
+      // uzak çıkarsa hedefi merkeze yaklaştırılarak yeniden üretilir.
+      const center = o.leagueAbility + o.abilityOffset;
+      for (
+        let k = 1;
+        k <= POOL_BAND_ATTEMPTS && Math.abs(player.currentAbility - center) > o.abilitySpread;
+        k++
+      ) {
+        player = make(offset / 2 ** k);
+      }
+    }
+    pool.push(player);
   }
   return shuffled(rng, pool);
 }
