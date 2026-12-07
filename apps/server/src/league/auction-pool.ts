@@ -23,8 +23,10 @@ export interface PoolPlayer {
 
 /**
  * Ligin havuza çıkardığı oyuncuları üretip yazar (GAME_DESIGN › Transfer: açık artırma › Havuzun
- * içeriği): her oyuncu için verilen mevkiden bir tane; gücü lig ortalaması çevresinde, yaşlar dengeli,
- * birkaç yüksek potansiyelli genç (`auction.pool`). Tohum saklanmaz: gizli değerler yeniden üretilemez.
+ * içeriği): her oyuncu için verilen mevkiden bir tane; gücü lig ortalaması çevresinde (gençler yaşa göre
+ * altında, `auction.poolYoungGap`), yaşlar dengeli, birkaç yüksek potansiyelli genç (`auction.pool`) ve
+ * dönem başına 1–2 istisna yıldız (`auction.poolWonderkids`). Dönem başına bir kez çağrılır. Tohum
+ * saklanmaz: gizli değerler yeniden üretilemez.
  */
 export async function insertPoolPlayers(
   tx: Db,
@@ -34,6 +36,8 @@ export async function insertPoolPlayers(
 ): Promise<PoolPlayer[]> {
   if (positions.length === 0) return [];
   const mix = await getSetting(tx, "auction.pool");
+  const young = await getSetting(tx, "auction.poolYoungGap");
+  const wk = await getSetting(tx, "auction.poolWonderkids");
   const pool = generateAuctionPool(rng, {
     size: positions.length,
     positions,
@@ -42,6 +46,13 @@ export async function insertPoolPlayers(
     abilitySpread: mix.abilitySpread,
     starShare: mix.starShare,
     starPotential: [mix.starPotentialMin, mix.starPotentialMax],
+    young: [young.at17, young.at21],
+    wonderkids: {
+      count: [wk.countMin, wk.countMax],
+      age: [wk.ageMin, wk.ageMax],
+      abilityAbove: [wk.abilityAboveMin, wk.abilityAboveMax],
+      potential: [wk.potentialMin, wk.potentialMax],
+    },
   });
   return tx
     .insert(players)

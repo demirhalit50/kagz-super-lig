@@ -691,6 +691,42 @@ export const SETTINGS = {
     description:
       "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
   },
+  // GAME_DESIGN › Transfer › Havuzun içeriği (Halit kararı, 2026-12-07): gençler yaşa göre zayıf.
+  "auction.poolYoungGap": {
+    schema: z
+      .object({ at17: z.number().min(-40).max(10), at21: z.number().min(-40).max(10) })
+      .strict(),
+    default: { at17: -12, at21: -4 },
+    description:
+      "Havuzdaki 17–21 yaş gençlerin MY'si: lig ortalamasına göre 17 yaşında at17, 21 yaşında at21 (arası doğrusal); fark potansiyel payına eklenir",
+  },
+  // Halit kararı (2026-12-07): her transfer döneminde 1–2 istisna yıldız. Yaş, MY ve PO seçildi.
+  "auction.poolWonderkids": {
+    schema: z
+      .object({
+        countMin: z.number().int().min(0).max(10),
+        countMax: z.number().int().min(0).max(10),
+        ageMin: z.number().int().min(16).max(25),
+        ageMax: z.number().int().min(16).max(25),
+        abilityAboveMin: z.number().int().min(-20).max(30),
+        abilityAboveMax: z.number().int().min(-20).max(30),
+        potentialMin: z.number().int().min(1).max(100),
+        potentialMax: z.number().int().min(1).max(100),
+      })
+      .strict(),
+    default: {
+      countMin: 1,
+      countMax: 2,
+      ageMin: 17,
+      ageMax: 19,
+      abilityAboveMin: 2,
+      abilityAboveMax: 6,
+      potentialMin: 88,
+      potentialMax: 95,
+    },
+    description:
+      "İstisna yıldızlar: her transfer döneminde countMin–countMax genç (ageMin–ageMax yaş); MY lig ortalamasının abilityAboveMin–Max üstü, PO potentialMin–Max. Havuzun sayısını değiştirmez",
+  },
   // Dalgalı havuz (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Dalgalı havuz).
   "auction.windowHours": {
     schema: z.number().min(1).max(336),

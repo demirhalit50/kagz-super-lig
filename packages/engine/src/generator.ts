@@ -404,6 +404,23 @@ export interface AuctionPoolOptions {
   /** Yüksek potansiyelli gençlerin payı (en az bir oyuncu) ve potansiyel aralığı. */
   starShare?: number;
   starPotential?: [number, number];
+  /**
+   * Gençlerin (17–21) MY'si lig ortalamasının ne kadar altında: 17 yaşında `young[0]`, 21 yaşında
+   * `young[1]`, arası doğrusal. Sapmaları olgunlarınkinin yarısıdır ve ortalamanın 2 altını geçmezler;
+   * potansiyel payı açık kalır.
+   */
+  young?: [number, number];
+  /**
+   * İstisna yıldızlar: dönem başına `wonderkids.count[0]`–`[1]` genç; hem MY'si hem potansiyeli
+   * yüksek. Havuzun sayısını değiştirmez, birkaç oyuncunun yerine geçer (mevkileri aynı kalır).
+   */
+  wonderkids?: {
+    count: [number, number];
+    age: [number, number];
+    /** MY: lig ortalamasının bu kadar üstü. */
+    abilityAbove: [number, number];
+    potential: [number, number];
+  };
 }
 
 const POOL_DEFAULTS = {
@@ -411,6 +428,7 @@ const POOL_DEFAULTS = {
   abilitySpread: 12,
   starShare: 0.1,
   starPotential: [82, 92] as [number, number],
+  young: [-12, -4] as [number, number],
 };
 
 /**
@@ -449,8 +467,10 @@ const POOL_AGE_GROUPS = [
 
 /**
  * Transfer havuzu: mevki dağılımı kadro şablonuyla orantılı (her ~10 oyuncuda bir kaleci), yaşlar
- * genç / olgun / tecrübeli arasında dengeli, gücü lig ortalaması çevresinde. Havuzun bir kısmı
- * yüksek potansiyelli gençtir: o günkü MY'leri ortalamanın altındadır ama potansiyelleri yüksektir.
+ * genç / olgun / tecrübeli arasında dengeli. Olgun ve tecrübelilerin gücü lig ortalaması çevresinde,
+ * gençlerinki yaşa göre altında (`young`). Havuzun bir kısmı yüksek potansiyelli gençtir: o günkü
+ * MY'leri ortalamanın altındadır ama potansiyelleri yüksektir. İstenirse 1–2 istisna yıldız
+ * (`wonderkids`) hem güçlü hem yüksek potansiyelli gelir.
  * Aynı RNG her zaman aynı havuzu verir; sıra karıştırılmıştır (yıldızlar başta durmaz).
  */
 export function generateAuctionPool(
@@ -469,9 +489,30 @@ export function generateAuctionPool(
     : Array.from({ length: size }, (_, i) => POOL_POSITION_ORDER[i % POOL_POSITION_ORDER.length]!);
 
   const stars = Math.min(size, Math.max(1, Math.round(size * o.starShare)));
+  const wk = options.wonderkids;
+  /** Aralık [a, b]; ters yazılmışsa düzeltilir. */
+  const between = ([a, b]: readonly [number, number]) => rng.int(Math.min(a, b), Math.max(a, b));
+  const wonderkids = wk ? clamp(between(wk.count), 0, size - stars) : 0;
   const pool: GeneratedPlayer[] = [];
   for (let i = 0; i < size; i++) {
     const position = positions[i]!;
+    if (wk && i >= stars && i < stars + wonderkids) {
+      const player = playerOfAbility(
+        rng,
+        {
+          position,
+          age: between(wk.age),
+          ability: o.leagueAbility + between(wk.abilityAbove),
+        },
+        config,
+      );
+      const potential = Math.max(
+        player.currentAbility + 1,
+        Math.min(cfg.potentialMax, between(wk.potential)),
+      );
+      pool.push({ ...player, potential: Math.min(cfg.potentialMax, potential) });
+      continue;
+    }
     if (i < stars) {
       const player = playerOfAbility(
         rng,
@@ -493,15 +534,21 @@ export function generateAuctionPool(
       POOL_AGE_GROUPS,
       POOL_AGE_GROUPS.map((g) => g.share),
     );
-    const offset = clamp(rng.normal(0, o.abilitySd), -o.abilitySpread, o.abilitySpread);
+    const age = rng.int(group.age[0], group.age[1]);
+    const young = group === POOL_AGE_GROUPS[0];
+    // Genç: MY yaşa göre ortalamanın altında, sapması yarım; aradaki fark potansiyel payına eklenir.
+    const ageGap = young ? o.young[0] + ((o.young[1] - o.young[0]) * (age - 17)) / 4 : 0;
+    const spread = young ? o.abilitySpread / 2 : o.abilitySpread;
+    const offset = clamp(rng.normal(0, young ? o.abilitySd / 2 : o.abilitySd), -spread, spread);
     pool.push(
       playerOfAbility(
         rng,
         {
           position,
-          age: rng.int(group.age[0], group.age[1]),
-          ability: o.leagueAbility + offset,
-          growthRoom: group.growthRoom,
+          age,
+          // Genç hiçbir zaman ortalamanın 2 altını geçmez: üstündeki gençler yalnızca istisna yıldızlar.
+          ability: o.leagueAbility + (young ? Math.min(ageGap + offset, -2) : offset),
+          growthRoom: group.growthRoom + Math.round(Math.max(0, -ageGap)),
         },
         config,
       ),

@@ -389,6 +389,8 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const summary = await runMatchday(db, { now: at(d0, "18:01") });
     expect(summary.played).toHaveLength(1);
     expect(summary.developed).toEqual([]);
+    // Maçtaki rastgele sakatlıklar silinir: sakat oyuncu ertesi günün antrenmanını kaçırırdı.
+    await db.update(players).set({ injuredUntil: null });
     expect(await runDailyDevelopment(db, 1, at(d0, "23:00"))).toBeNull();
     expect(await historyCount(db)).toBe(0);
   });
