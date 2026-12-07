@@ -36,6 +36,8 @@ describe.runIf(HAS_TEST_DB)("sezon sonu ödülleri (gerçek veritabanı)", () =>
   let B: TestClub;
   let C: TestClub;
   let cookieA: string;
+  /** Oyu veren menajer (aşağıda seçilir): adaylar arasında en az oyuncusu olan kulüp. */
+  let voterCookie: string;
   let flopPlayer: string;
   let puskasPlayer: string;
 
@@ -194,32 +196,37 @@ describe.runIf(HAS_TEST_DB)("sezon sonu ödülleri (gerçek veritabanı)", () =>
   });
 
   it("oy: kendi oyuncuna verilemez, değiştirilebilir, yanlış ödülde aday yok", async () => {
-    const a = await awards();
-    const kurdondor = a.awards[0]!.candidates;
-    const own = kurdondor.find((c) => c.clubId === A.id);
+    const kurdondor = (await awards()).awards[0]!.candidates;
+    // Adaylar maç sonuçlarına bağlıdır; hepsi tek kulüpten de çıkabilir. Oyu, adaylar arasında en az
+    // oyuncusu olan menajer verir: başkasının oyuncusu her zaman vardır.
+    const ownCount = (club: TestClub) => kurdondor.filter((c) => c.clubId === club.id).length;
+    const voter = [A, B, C].sort((x, y) => ownCount(x) - ownCount(y))[0]!;
+    voterCookie = await login(app, voter.email);
+    const own = kurdondor.find((c) => c.clubId === voter.id);
     if (own) {
-      const res = await vote("kurdondor", own.id);
+      const res = await vote("kurdondor", own.id, voterCookie);
       expect(res.statusCode).toBe(409);
       expect(errorCode(res)).toBe("own_club_player");
     }
-    const others = kurdondor.filter((c) => c.clubId !== A.id);
-    let res = await vote("kurdondor", others[0]!.id);
+    const others = kurdondor.filter((c) => c.clubId !== voter.id);
+    expect(others.length).toBeGreaterThan(0);
+    let res = await vote("kurdondor", others[0]!.id, voterCookie);
     expect(res.statusCode).toBe(200);
     expect(SeasonAwardsSchema.parse(res.json()).awards[0]!.myVoteId).toBe(others[0]!.id);
-    res = await vote("kurdondor", others.at(-1)!.id);
+    res = await vote("kurdondor", others.at(-1)!.id, voterCookie);
     expect(SeasonAwardsSchema.parse(res.json()).awards[0]!.myVoteId).toBe(others.at(-1)!.id);
     // Oylar açıklanana kadar gizli.
     expect(SeasonAwardsSchema.parse(res.json()).awards[0]!.candidates[0]!.votes).toBeNull();
-    const wrong = await vote("puskas", others[0]!.id);
+    const wrong = await vote("puskas", others[0]!.id, voterCookie);
     expect(wrong.statusCode).toBe(404);
-    // C de oy verir: A'nın seçtiği aday kazanır (iki oy).
-    const cookieC = await login(app, C.email);
-    const forC = others.at(-1)!.clubId === C.id ? null : others.at(-1)!;
-    if (forC) expect((await vote("kurdondor", forC.id, cookieC)).statusCode).toBe(200);
+    // Bir menajer daha aynı adaya oy verir (kendi oyuncusu değilse): o aday iki oyla kazanır.
+    const second = [A, B, C].find((c) => c.id !== voter.id && c.id !== others.at(-1)!.clubId)!;
+    const secondCookie = await login(app, second.email);
+    expect((await vote("kurdondor", others.at(-1)!.id, secondCookie)).statusCode).toBe(200);
   });
 
   it("süre dolunca açıklanır: oylar, kazananlar, gizli artış, haber", async () => {
-    const before = await awards();
+    const before = await awards(voterCookie);
     const voted = before.awards[0]!.myVoteId!;
     const [row] = await db.select().from(awardSeasons).where(eq(awardSeasons.season, 1));
     const boosted = await db.select().from(players);
@@ -287,7 +294,7 @@ describe.runIf(HAS_TEST_DB)("sezon sonu ödülleri (gerçek veritabanı)", () =>
     expect(item!.body).toContain("Kürdon'dor:");
     expect(item!.body).toContain("Yılın Çöpü:");
 
-    const late = await vote("kurdondor", voted);
+    const late = await vote("kurdondor", voted, voterCookie);
     expect(late.statusCode).toBe(409);
     expect(errorCode(late)).toBe("voting_closed");
   });

@@ -12,9 +12,12 @@ on:
 permissions:
   contents: read
 
+# PR'da yeni commit eskisinin koşusunu iptal eder. `main`de her birleşen değişiklik kendi grubunda
+# sonuna kadar koşar: arka arkaya birleşen iki PR'da ilkinin koşusu iptal olunca kırığın hangi
+# değişiklikten geldiği görülemiyordu.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # PR'da yalnızca belge (`docs/` ya da `.md`) değiştiyse ağır testler atlanır, yalnızca biçim
