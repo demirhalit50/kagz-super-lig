@@ -1,3 +1,5 @@
+import { formatMatchMinute, matchClock, type MatchPeriods } from "@kagz/shared";
+
 const dateFormatter = new Intl.DateTimeFormat("tr-TR", {
   weekday: "short",
   day: "numeric",
@@ -11,9 +13,13 @@ export function formatKickoff(iso: string): string {
   return dateFormatter.format(new Date(iso));
 }
 
-/** Maç saati (saniye) → "37'" */
-export function formatMinute(seconds: number): string {
-  return `${Math.min(90, Math.floor(seconds / 60) + 1)}'`;
+/**
+ * Maç saati (geçen süre, saniye) → "37'"; eklenen sürede "45+2'" (GAME_DESIGN › Uzatma dakikaları).
+ * `periods`: devre sınırları (shared `matchPeriods(events)`); verilmezse eklenen süre yok sayılır.
+ */
+export function formatMinute(seconds: number, periods?: MatchPeriods): string {
+  if (!periods) return `${Math.min(90, Math.floor(seconds / 60) + 1)}'`;
+  return formatMatchMinute(matchClock(seconds, periods));
 }
 
 export function formatClock(seconds: number): string {

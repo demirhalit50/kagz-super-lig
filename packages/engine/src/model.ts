@@ -242,6 +242,27 @@ export const MODEL = {
    * ortalaması). Ofsayt tuzağı ayrıdır (`options.trapCatch`): tutan pasları da keser.
    */
   offside: { pass: 0.095, longBall: 0.035, line: 0.2 },
+
+  /**
+   * Uzatma dakikaları (GAME_DESIGN › Uzatma dakikaları). Duraklamalar (`pause`, sn) bir sonraki ölü
+   * topta saatten düşer: o sürede oyun durur, kondisyon düşmez. Devrenin normal süresi dolunca o
+   * devrede işlenen duraklamalar dakikaya yuvarlanır ve devrenin sonuna eklenir (en az `min`, en
+   * çok `max` dakika: ilk yarı / ikinci yarı). Böylece oynanan süre duraklamalardan etkilenmez;
+   * ortalama ilk yarı +2, ikinci yarı +5 (gerçek maç ortalaması).
+   */
+  stoppage: {
+    pause: {
+      goal: 45,
+      substitution: 25,
+      yellowCard: 30,
+      redCard: 60,
+      injury: 75,
+      penalty: 40,
+      brawl: 60,
+    },
+    min: 1,
+    max: [5, 10] as readonly [number, number],
+  },
   restart: {
     blockCorner: 0.3,
     saveCorner: 0.25,

@@ -36,7 +36,15 @@ describe("uzatma ve penaltı atışları", () => {
     expect(r.extraTime).toBe(false);
     expect(r.penalties).toBeNull();
     expect(r.shootout).toEqual([]);
-    expect(r.events.at(-1)).toMatchObject({ type: "fullTime", minute: 90, t: 5400 });
+    // Maç 90 dakika + iki devrenin eklenen süresi kadar sürer (GAME_DESIGN › Uzatma dakikaları).
+    const added = r.events.filter((e) => e.type === "addedTime").map((e) => e.added!);
+    expect(added).toHaveLength(2);
+    expect(r.events.at(-1)).toMatchObject({
+      type: "fullTime",
+      minute: 90,
+      added: added[1],
+      t: 5400 + (added[0]! + added[1]!) * 60,
+    });
   });
 
   it("normal süre kazananı belli maç kupada da aynı biter (uzatma oynanmaz)", () => {
@@ -58,22 +66,26 @@ describe("uzatma ve penaltı atışları", () => {
     const league = simulateMatch(home, away, seed, LEAGUE);
     const cup = simulateMatch(home, away, seed, { ...CUP, recordFrames: true });
     expect(cup.extraTime).toBe(true);
-    // Normal süre birebir aynı oynanır (son olay tam 5400. saniyede olabilir: uzatmanın başlama
-    // vuruşuna kadar kesilir).
-    const extraKickoff = cup.events.findIndex((e) => e.type === "kickoff" && e.t >= 5400);
+    // Normal süre (eklenen süreyle) birebir aynı oynanır; son olay tam bitiş anında olabilir:
+    // uzatmanın başlama vuruşuna kadar kesilir.
+    const regulationEnd = league.events.at(-1)!.t;
+    const extraKickoff = cup.events.findIndex((e) => e.type === "kickoff" && e.t >= regulationEnd);
     const regular = cup.events.slice(0, extraKickoff).filter((e) => e.type !== "fullTime");
     expect(regular.map((e) => e.type)).toEqual(
       league.events.filter((e) => e.type !== "fullTime").map((e) => e.type),
     );
     const last = cup.events.at(-1)!;
-    expect(last).toMatchObject({ type: "fullTime", minute: 120, t: 7200 });
+    // Uzatmanın eklenen süresi yoktur: 30 dakika sonra biter, saat 120'yi gösterir.
+    expect(last).toMatchObject({ type: "fullTime", minute: 120, t: regulationEnd + 1800 });
+    expect(last.added).toBeUndefined();
     expect(cup.events.some((e) => e.minute > 90 && e.minute <= 120 && e.type === "pass")).toBe(
       true,
     );
     // Uzatmanın başlama vuruşu (golden sonraki başlama vuruşları da "kickoff" olduğundan sayılmaz).
-    expect(cup.events[extraKickoff]).toMatchObject({ type: "kickoff", t: 5400 });
-    expect(cup.condition.at(-1)!.minute).toBe(120);
-    expect(cup.frames.at(-1)!.t).toBeGreaterThan(7190);
+    expect(cup.events[extraKickoff]).toMatchObject({ type: "kickoff", t: regulationEnd, minute: 91 });
+    // Kondisyon örnekleri geçen dakikayladır (eklenen süre dahil).
+    expect(cup.condition.at(-1)!.minute).toBe((regulationEnd + 1800) / 60);
+    expect(cup.frames.at(-1)!.t).toBeGreaterThan(regulationEnd + 1790);
     // Uzatmada oyuncular daha çok yorulur.
     const tiredLeague = Object.values(league.finalCondition.home);
     const tiredCup = Object.values(cup.finalCondition.home);

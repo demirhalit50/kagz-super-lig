@@ -106,6 +106,10 @@ describe("canlı taktik (mock)", () => {
     expect(buildChange(s, ins, [])).toEqual({ instructions: ins.rest.instructions });
     expect(effectLabel(45)).toBe("devre arasında");
     expect(effectLabel(12)).toBe("13. dakikada");
+    // İkinci yarının eklenen süresi: emir dakikası 90'dan sonra da sayar.
+    expect(effectLabel(89)).toBe("90. dakikada");
+    expect(effectLabel(90)).toBe("90+1. dakikada");
+    expect(effectLabel(93)).toBe("90+4. dakikada");
   });
 
   it("sol pano: sahadaki oyuncu ve yedek seçilip değiştirilir, Taktik penceresi aynı taslağı görür", async () => {

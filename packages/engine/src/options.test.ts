@@ -367,10 +367,19 @@ describe("ayrıntılı talimatlar: maçta", () => {
   });
 
   it("adam adama yorar, topu tutmak dinlendirir (maç sonu kondisyonu)", () => {
+    // Saha oyuncularının ortancası, 6 maçın ortalaması: sakatlanan oyuncunun kondisyonu ayrıca
+    // düşer, maçın süresi de eklenen süreyle 1–2 dakika oynar.
     const end = (team: EngineTeam) => {
-      const r = simulateMatch(team, B, "opt:kondisyon", OFF);
-      const starters = r.lineups.home.slice(1).map((p) => p.playerId);
-      return starters.reduce((s, id) => s + r.finalCondition.home[id]!, 0) / starters.length;
+      let sum = 0;
+      for (let i = 0; i < 6; i++) {
+        const r = simulateMatch(team, B, `opt:kondisyon:${i}`, OFF);
+        const values = r.lineups.home
+          .slice(1)
+          .map((p) => r.finalCondition.home[p.playerId]!)
+          .sort((a, b) => a - b);
+        sum += (values[4]! + values[5]!) / 2;
+      }
+      return sum / 6;
     };
     const base = end(A);
     expect(end(withIns(A, { marking: "man" }))).toBeLessThan(base);

@@ -11,6 +11,7 @@ export * from "./mascot";
 export * from "./tactic";
 export * from "./formation";
 export * from "./match";
+export * from "./match-clock";
 export * from "./contract";
 export * from "./client";
 export * from "./round-robin";

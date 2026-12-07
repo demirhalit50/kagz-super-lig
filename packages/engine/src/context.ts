@@ -37,6 +37,22 @@ export interface PendingEvent {
   shotKind?: PublicShotKind;
   /** Direğe çarpan şut (yalnızca `miss` olaylarında; GAME_DESIGN › Direk). */
   woodwork?: Woodwork;
+  /** Olayın yazıldığı devre (maç saatine çevrilirken kullanılır). */
+  period: number;
+  /** Eklenen süre duyurusu (yalnızca `addedTime` olayında): dakika. */
+  announced?: number;
+}
+
+/**
+ * Bir devrenin saat bilgisi (sn): başladığı an (`start`, geçen süre), o andaki maç saati (`clock`),
+ * normal sürenin bittiği maç saati (`regulationEnd`) ve devrenin bittiği an (`end`, geçen süre;
+ * eklenen süre duyurulana kadar bilinmez: `Infinity`).
+ */
+export interface PeriodClock {
+  start: number;
+  clock: number;
+  regulationEnd: number;
+  end: number;
 }
 
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
@@ -51,8 +67,21 @@ export interface MatchContext {
   /** Saatin geçemeyeceği sınır: ilk yarıda devre arası, sonra maç sonu. */
   limit: number;
   t: number;
-  /** Oyuncu durumunun en son güncellendiği maç dakikası. */
+  /** Oyuncu durumunun en son güncellendiği maç dakikası (geçen süre; uzatma dakikaları dahil). */
   minute: number;
+  /**
+   * Devreler (GAME_DESIGN › Uzatma dakikaları): 0 ilk yarı, 1 ikinci yarı, 2 kupa uzatması. `t`
+   * geçen süredir; maç saati devrenin başındaki saatten sayılır (`clockSeconds`).
+   */
+  periods: PeriodClock[];
+  /** İlk yarının sonuna eklenen süre (dakika); ikinci yarıda emir dakikası bundan hesaplanır. */
+  firstHalfAdded: number;
+  /** Biriken, henüz işlenmemiş duraklama (sn): bir sonraki ölü topta saatten düşer (`settle`). */
+  owed: number;
+  /** Bu devrede işlenen duraklama (sn): devre sonunda eklenen süreyi belirler. */
+  paused: number;
+  /** Son dakika güncellemesinden beri işlenen duraklama (sn): duraklamada kondisyon düşmez. */
+  pausedSinceTick: number;
   /** Dakika başına 11+11 oyuncunun kondisyonu (maç ekranının kondisyon çubukları). */
   condition: ConditionSample[];
   /** Maçta sakatlanan oyuncular (sunucu sonraki maçlarda kadro dışı bırakır). */
@@ -124,6 +153,11 @@ export function createContext(
     limit: cfg.matchLengthSeconds / 2,
     t: 0,
     minute: 0,
+    periods: [{ start: 0, clock: 0, regulationEnd: cfg.matchLengthSeconds / 2, end: Infinity }],
+    firstHalfAdded: 0,
+    owed: 0,
+    paused: 0,
+    pausedSinceTick: 0,
     condition: [],
     injuries: [],
     pos: "home",
@@ -204,9 +238,16 @@ export function tickMinutes(c: MatchContext, refresh: (team: TeamState) => void)
   const now = Math.floor(c.t / 60);
   while (c.minute < now) {
     c.minute++;
+    // Duraklamada (gol sevinci, oyuncu değişikliği, kart…) oyun durur: o süre kadar kondisyon düşmez.
+    const rest = Math.min(60, c.pausedSinceTick);
+    c.pausedSinceTick -= rest;
+    const active = (60 - rest) / 60;
     for (const team of [c.teams.home, c.teams.away]) {
       for (let i = 0; i < team.condition.length; i++) {
-        team.condition[i] = Math.max(MODEL.condition.floor, team.condition[i]! - team.drain[i]!);
+        team.condition[i] = Math.max(
+          MODEL.condition.floor,
+          team.condition[i]! - team.drain[i]! * active,
+        );
       }
       team.morale = moraleDecay(team.morale);
       refresh(team);
@@ -273,6 +314,7 @@ export function emit(
     difficulty?: number;
     shotKind?: PublicShotKind;
     woodwork?: Woodwork;
+    announced?: number;
   } = {},
 ): void {
   const playerSide = extra.playerSide ?? side;
@@ -289,6 +331,7 @@ export function emit(
       ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
       ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
       ...(extra.woodwork !== undefined ? { woodwork: extra.woodwork } : {}),
+      ...(extra.announced !== undefined ? { announced: extra.announced } : {}),
     },
   );
 }
@@ -306,12 +349,15 @@ export function emitIds(
     difficulty?: number;
     shotKind?: PublicShotKind;
     woodwork?: Woodwork;
+    announced?: number;
   } = {},
 ): void {
   c.pending.push({
     ...(extra.difficulty !== undefined ? { difficulty: extra.difficulty } : {}),
     ...(extra.shotKind !== undefined ? { shotKind: extra.shotKind } : {}),
     ...(extra.woodwork !== undefined ? { woodwork: extra.woodwork } : {}),
+    ...(extra.announced !== undefined ? { announced: extra.announced } : {}),
+    period: c.periods.length - 1,
     t: extra.at ?? c.t,
     type,
     side,
@@ -321,6 +367,72 @@ export function emitIds(
     zone: side ? outputZone(c.pos, c.zone) : null,
     xg: extra.xg ?? null,
   });
+}
+
+/**
+ * Olayın maç dakikası; eklenen sürede dakika devrenin son dakikasında kalır ve `added` eklenen
+ * sürenin kaçıncı dakikası olduğunu söyler ("45+2" → 45 ve 2). Devrenin bittiği andaki olaylarda
+ * (devre düdüğü, süre dolarken kullanılan duran top) dakika dolmuştur: `added` eklenen toplam süre.
+ */
+export function eventMinute(p: PeriodClock, t: number): { minute: number; added?: number } {
+  const clock = p.clock + (t - p.start);
+  const last = p.regulationEnd / 60;
+  const over = clock - p.regulationEnd;
+  const atEnd = t >= p.end;
+  if (over > 0) {
+    const whole = Math.floor(over / 60);
+    return { minute: last, added: atEnd && whole * 60 === over ? whole : whole + 1 };
+  }
+  return { minute: Math.min(last, Math.floor(clock / 60) + (atEnd ? 0 : 1)) };
+}
+
+/** Maç saati (sn): devrenin başındaki saat + devrede geçen süre; eklenen sürede 45:00 / 90:00'ı geçer. */
+export function clockSeconds(c: MatchContext): number {
+  const p = c.periods[c.periods.length - 1]!;
+  return p.clock + (c.t - p.start);
+}
+
+/**
+ * Senaryoların ve planlı oyuncu değişikliklerinin saati: ilk yarının eklenen süresi 45. dakikadan
+ * sayılmaz (saat 44:59'da bekler, devre düdüğüyle 45:00 olur). Böylece "45. dakikaya kadar" süren
+ * senaryo devre arasına kadar sürer, 46. dakikanın değişikliği ikinci yarıda yapılır.
+ */
+export function scenarioSeconds(c: MatchContext): number {
+  const clock = clockSeconds(c);
+  const p = c.periods[c.periods.length - 1]!;
+  if (c.periods.length > 1 || clock < p.regulationEnd) return clock;
+  return c.t >= p.end ? p.regulationEnd : p.regulationEnd - 1;
+}
+
+/** Devre arasında uygulanan emirlerin dakikası (shared `HALF_TIME_MINUTE` ile aynı; test eder). */
+export const HALF_TIME_ORDER_MINUTE = 45;
+
+/**
+ * Canlı emirlerin dakikası (shared `liveOrderTime`): maç saatinin geçen tam dakikası. İlk yarının
+ * eklenen süresinde 44'te kalır (45 = devre arası); sonrasında ilk yarının eklenen süresi düşülür.
+ */
+export function orderMinute(c: MatchContext): number {
+  return c.periods.length === 1
+    ? Math.min(c.minute, HALF_TIME_ORDER_MINUTE - 1)
+    : c.minute - c.firstHalfAdded;
+}
+
+/** Duraklama borcu (sn; `MODEL.stoppage.pause`): bir sonraki ölü topta saatten düşer. */
+export function owe(c: MatchContext, seconds: number): void {
+  c.owed += seconds;
+}
+
+/**
+ * Ölü top: biriken duraklama saatten düşer. Top oyunda değildir (topa sahip olma süresine yazılmaz,
+ * kondisyon düşmez); devrenin sonunda aynı süre eklenir (GAME_DESIGN › Uzatma dakikaları).
+ */
+export function settle(c: MatchContext): void {
+  if (c.owed <= 0) return;
+  const until = Math.min(c.t + c.owed, c.limit);
+  c.paused += until - c.t;
+  c.pausedSinceTick += until - c.t;
+  c.t = until;
+  c.owed = 0;
 }
 
 /** Saati ilerletir ve topa sahip olma süresini yazar. Saat `limit`i geçmez. */

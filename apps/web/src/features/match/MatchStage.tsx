@@ -1,6 +1,8 @@
 import { liveRatings } from "@kagz/engine/ratings";
 import {
   PITCH_WIDTH,
+  formatMatchMinute,
+  matchPeriods,
   type ConditionSample,
   type MatchEvent,
   type MatchLineups,
@@ -98,6 +100,8 @@ export function MatchStage({
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
   const count = eventCountAt(events, t);
+  // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir.
+  const periods = useMemo(() => matchPeriods(events), [events]);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
@@ -188,7 +192,7 @@ export function MatchStage({
               </div>
               <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
                 {badge}
-                {formatMinute(t)}
+                {formatMinute(t, periods)}
               </div>
             </div>
             <span className="w-1/3 truncate text-right text-sm font-semibold text-away">
@@ -322,8 +326,8 @@ export function MatchStage({
                       e.type === "goal" && "bg-success/10 font-semibold",
                     )}
                   >
-                    <span className="w-8 shrink-0 text-right text-muted tabular-nums">
-                      {e.minute}'
+                    <span className="w-10 shrink-0 text-right text-muted tabular-nums">
+                      {formatMatchMinute(e)}
                     </span>
                     <span
                       className={cn(

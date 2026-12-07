@@ -1,6 +1,6 @@
 import type { LiveTacticOrder } from "@kagz/shared";
 import { makeSubstitution } from "./actions";
-import { emit, type MatchContext } from "./context";
+import { emit, orderMinute, type MatchContext } from "./context";
 import { MODEL } from "./model";
 import type { PersonalStyle } from "./play-style";
 import { applyShape, liveShape, resolveMarking, retune, setInstructions } from "./team";
@@ -8,8 +8,9 @@ import { applyShape, liveShape, resolveMarking, retune, setInstructions } from "
 /**
  * Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği).
  *
- * Emirler dakika sınırında, sırayla uygulanır: maç saati `minute × 60`'a varınca (devre arası
- * dahil). Emrin uygulanması rastgele sayı çekmez; böylece emrin dakikasından önceki her şey emirsiz
+ * Emirler dakika sınırında, sırayla uygulanır: maç saati `minute × 60`'a varınca. 45. dakikanın
+ * emirleri devre arasında uygulanır (ilk yarının eklenen süresinde beklerler; `orderMinute`).
+ * Emrin uygulanması rastgele sayı çekmez; böylece emrin dakikasından önceki her şey emirsiz
  * maçla birebir aynıdır. Geçersiz parçalar (sahada olmayan oyuncu, kullanılmış yedek, biten hak,
  * bozuk diziliş) sessizce yok sayılır: sunucu emri gönderilirken zaten denetler; motor yalnızca
  * deterministik kalır.
@@ -26,9 +27,9 @@ export class LiveOrderQueue {
       .map((x) => x.o);
   }
 
-  /** Dakikası gelmiş (`minute ≤ c.minute`) bütün emirleri uygular. */
-  apply(c: MatchContext): void {
-    while (this.next < this.orders.length && this.orders[this.next]!.minute <= c.minute) {
+  /** Dakikası gelmiş bütün emirleri uygular; devre arasında `minute` 45 verilir. */
+  apply(c: MatchContext, minute = orderMinute(c)): void {
+    while (this.next < this.orders.length && this.orders[this.next]!.minute <= minute) {
       applyOrder(c, this.orders[this.next++]!);
     }
   }

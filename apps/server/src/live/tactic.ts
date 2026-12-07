@@ -1,7 +1,9 @@
 import { simulateMatch } from "@kagz/engine";
 import {
   LiveTacticStatusSchema,
+  liveFirstHalfEnd,
   liveOrderMinute,
+  liveOrderTime,
   liveTacticLeadSeconds,
   liveTacticProblem,
   liveTacticStatus,
@@ -129,6 +131,7 @@ async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacti
           seq: e.seq,
           t: e.t,
           minute: e.minute,
+          added: e.added ?? null,
           type: e.type,
           side: e.side,
           playerId: e.playerId,
@@ -273,11 +276,16 @@ export async function setManagerWatching(
     if (mine.length >= MAX_PRESENCE_ORDERS) return "closed";
     const r = await rules(db);
     const now = rooms.clock(room).matchSeconds;
+    // Emrin dakikası oyun saatidir: ilk yarının eklenen süresi devre arasına denk gelir.
+    const firstHalfEnd = liveFirstHalfEnd(room.events);
     const minute = liveOrderMinute(
       now,
       liveTacticLeadSeconds(r.lead, rooms.revealed(room) - now, rooms.speedOf(room)),
+      firstHalfEnd,
     );
-    if (minute * 60 >= room.endMatchSeconds || minute > 130) return "closed";
+    if (liveOrderTime({ minute }, firstHalfEnd) >= room.endMatchSeconds || minute > 130) {
+      return "closed";
+    }
     const order: LiveTacticOrder = { side, minute, managerWatching: watching };
     await resimulate(rooms, db, l, [...l.orders, order]);
     return "done";

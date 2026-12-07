@@ -740,6 +740,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
               seq: e.seq,
               t: e.t,
               minute: e.minute,
+              added: e.added ?? null,
               type: e.type,
               side: e.side,
               playerId: e.playerId,

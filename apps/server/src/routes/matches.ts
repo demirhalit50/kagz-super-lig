@@ -46,6 +46,7 @@ export function toMatchEvent(e: typeof matchEvents.$inferSelect): MatchEvent {
     seq: e.seq,
     t: e.t,
     minute: e.minute,
+    ...(e.added !== null ? { added: e.added } : {}),
     type: e.type as MatchEvent["type"],
     side: e.side as MatchEvent["side"],
     playerId: e.playerId,

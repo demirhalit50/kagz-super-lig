@@ -16,6 +16,11 @@ export function describeEvent(
   switch (e.type) {
     case "kickoff":
       return e.t < 1 ? `Maç başladı! ${team(e.side)} santrayı yaptı.` : null;
+    case "addedTime":
+      // Eklenen süre duyurusu (GAME_DESIGN › Uzatma dakikaları).
+      return e.added
+        ? `${e.minute <= 45 ? "İlk yarının" : "Maçın"} sonuna ${e.added} dakika eklendi.`
+        : null;
     case "halfTime":
       return "İlk yarı sona erdi.";
     case "fullTime":

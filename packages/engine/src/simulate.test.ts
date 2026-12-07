@@ -43,8 +43,10 @@ describe("simulateMatch", () => {
   });
 
   it("saniyede 2 konum örneği üretir", () => {
-    const expected = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / FRAME_INTERVAL_SECONDS + 1;
-    expect(result.frames).toHaveLength(expected);
+    // Maç, eklenen süreyle birlikte son olayın (maç sonu) anına kadar sürer.
+    const end = result.events.at(-1)!.t;
+    expect(end).toBeGreaterThan(DEFAULT_ENGINE_CONFIG.matchLengthSeconds);
+    expect(result.frames).toHaveLength(end / FRAME_INTERVAL_SECONDS + 1);
     expect(result.frames[1]!.t - result.frames[0]!.t).toBe(0.5);
   });
 
@@ -82,17 +84,19 @@ describe("simulateMatch", () => {
     expect(result.events.at(-1)!.type).toBe("fullTime");
   });
 
-  it("devre arası tam 45. dakikada; saat hiçbir maçta geri gitmez", () => {
-    const half = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / 2;
+  it("devre arası 45 dakika + eklenen sürenin sonunda; saat hiçbir maçta geri gitmez", () => {
+    const regulation = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / 2;
     for (let i = 0; i < 40; i++) {
       const r = simulateMatch(home, away, `order:${i}`, { recordFrames: false });
       for (let k = 1; k < r.events.length; k++) {
         expect(r.events[k]!.t).toBeGreaterThanOrEqual(r.events[k - 1]!.t);
       }
       const ht = r.events.findIndex((e) => e.type === "halfTime");
-      expect(r.events[ht]!.t).toBe(half);
+      const added = r.events.find((e) => e.type === "addedTime")!.added!;
+      const half = regulation + added * 60;
+      expect(r.events[ht]).toMatchObject({ t: half, minute: 45, added });
       expect(r.events.slice(0, ht).every((e) => e.t <= half)).toBe(true);
-      expect(r.events[ht + 1]!.type).toBe("kickoff");
+      expect(r.events[ht + 1]).toMatchObject({ type: "kickoff", t: half, minute: 46 });
     }
   });
 

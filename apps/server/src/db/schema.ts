@@ -859,6 +859,11 @@ export const matchEvents = pgTable(
     seq: integer("seq").notNull(),
     t: real("t").notNull(),
     minute: integer("minute").notNull(),
+    /**
+     * Eklenen sürenin kaçıncı dakikası ("45+2" → 2; GAME_DESIGN › Uzatma dakikaları). Normal sürede
+     * ve eski maçlarda yok.
+     */
+    added: integer("added"),
     type: text("type").notNull(),
     side: text("side"),
     playerId: text("player_id"),

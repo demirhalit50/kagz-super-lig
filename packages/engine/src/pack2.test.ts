@@ -360,12 +360,14 @@ describe("yeni senaryolar ve öncelik", () => {
         (e) => e.type === "goal" && e.side === "away" && e.t < 20 * 60 + 60 && e.seq < first.seq,
       );
       expect(earlyConceded).toBe(true);
-      expect(first.t).toBeLessThanOrEqual(45 * 60);
+      // İlk yarının eklenen süresi de 45. dakikadan sayılmaz: senaryo devre düdüğüne kadar sürer.
+      const half = r.events.find((e) => e.type === "halfTime")!.t;
+      expect(first.t).toBeLessThanOrEqual(half);
       const s = scoreAt(r, first.seq);
       expect(s.home).toBeLessThan(s.away);
       // Sonra asıl taktiğe dönülür: eşitlenince ya da en geç devre arasında.
       expect(changes[1]).toBeDefined();
-      expect(changes[1]!.t).toBeLessThanOrEqual(45 * 60);
+      expect(changes[1]!.t).toBeLessThanOrEqual(half);
     }
     expect(triggered).toBeGreaterThan(3);
   });

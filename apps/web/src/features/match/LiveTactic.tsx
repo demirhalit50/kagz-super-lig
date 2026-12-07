@@ -34,9 +34,13 @@ import { stageButtonClass, type StageButtonLayout } from "./stage-button";
 const selectClass =
   "min-h-11 w-full min-w-0 rounded-md border border-border bg-surface-2 px-2 text-sm";
 
-/** Emrin devreye girdiği an ekranda: motor dakikası m, saat m+1. dakikayı gösterir. */
+/**
+ * Emrin devreye girdiği an ekranda: motor dakikası m, saat m+1. dakikayı gösterir. 90'dan sonrası
+ * ikinci yarının eklenen süresidir ("90+2. dakikada"; GAME_DESIGN › Uzatma dakikaları).
+ */
 export function effectLabel(minute: number): string {
-  return minute === HALF_TIME_MINUTE ? "devre arasında" : `${minute + 1}. dakikada`;
+  if (minute === HALF_TIME_MINUTE) return "devre arasında";
+  return minute >= 90 ? `90+${minute - 89}. dakikada` : `${minute + 1}. dakikada`;
 }
 
 const CLOSED_TEXT: Record<NonNullable<LiveTacticStatus["closedReason"]>, string> = {

@@ -3,11 +3,16 @@ import {
   actionDuration,
   advance,
   attacking,
+  clockSeconds,
   defending,
   emit,
   emitIds,
+  eventMinute,
   kickTo,
   keyframe,
+  owe,
+  scenarioSeconds,
+  settle,
   successOdds,
   other,
   type MatchContext,
@@ -402,8 +407,10 @@ function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration:
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.
   c.counter = 0;
-  emit(c, "freeKick", c.pos, c.holder);
+  // Faulde olduğu gibi `freeKick` olayı vuruş anındadır: oyuncular bu sürede yerini alır.
   advance(c, c.rng.range(...MODEL.duration.foul));
+  settle(c);
+  emit(c, "freeKick", c.pos, c.holder);
   wasteTime(c);
 }
 
@@ -928,6 +935,9 @@ function foul(c: MatchContext, defender: number): void {
   // Kartla biten faul kavganın kıvılcımı olabilir (yalnızca girdide kavga ayarı varsa).
   if (carded) brawl(c, defender);
   advance(c, c.rng.range(...MODEL.duration.foul));
+  // Duraklamalar (kart, sakatlık, kavga, penaltı hazırlığı, bekleyen oyuncu değişikliği) burada geçer.
+  if (inBox(c.zone)) owe(c, MODEL.stoppage.pause.penalty);
+  settle(c);
   c.quality = 0;
   const z = c.zone;
   const A = attacking(c);
@@ -1079,6 +1089,7 @@ function throwIn(c: MatchContext, zone: Zone, keep: boolean): void {
   keyframe(c, touchlinePoint(side, fx, lane, true), { phase: "out", holder: -1 });
   const hold = MODEL.duration.throwHold;
   advance(c, c.rng.range(...MODEL.duration.throwIn) - hold);
+  settle(c);
   const best = at.band >= 3 ? longThrower(team) : -1;
   const longOdds = best >= 0 ? longThrowChance(longThrowSkill(team.attrs[best]!), at.band) : 0;
   const long = longOdds > 0 && c.rng.chance(longOdds);
@@ -1178,7 +1189,7 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   const D = defending(c);
   c.score[c.pos]++;
   // "Erken gol yiyince" senaryosu (paket 2): ilk 20 dakikada yenen gol.
-  if (c.t < MODEL.scenarios.earlyGoalBefore * 60) D.concededEarly = true;
+  if (clockSeconds(c) < MODEL.scenarios.earlyGoalBefore * 60) D.concededEarly = true;
   A.morale = moraleAfterGoal(A.morale, true);
   D.morale = moraleAfterGoal(D.morale, false);
   emit(c, "goal", c.pos, scorer, {
@@ -1190,6 +1201,8 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   kickTo(c, BALL_SPEED.shot, scorerSide || !c.lastShot ? c.t : c.shotAt);
   keyframe(c, toAbs(c.pos, 0.995, 0.5 + netOffset(c)), { phase: "goal", holder: -1 });
   advance(c, c.rng.range(...MODEL.duration.goal));
+  owe(c, MODEL.stoppage.pause.goal);
+  settle(c);
   updateScenarios(c);
   // Devrenin son saniyesinde atılan golden sonra santra yok: devre arası / maç sonu gelir.
   if (c.t < c.limit) kickoff(c, other(c.pos));
@@ -1213,7 +1226,7 @@ export function updateScenarios(c: MatchContext): void {
     // Canlı taktik değişikliğinden sonra senaryolar kapalı (GAME_DESIGN › Canlı taktik değişikliği).
     if (team.live || team.watched) continue;
     const diff = c.score[team.side] - c.score[other(team.side)];
-    const scenario = activeScenario(team, diff, c.t);
+    const scenario = activeScenario(team, diff, scenarioSeconds(c));
     if (scenario === team.scenario) continue;
     team.scenario = scenario;
     const target =
@@ -1248,6 +1261,7 @@ export function makeSubstitution(
   c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
   resolveMarking(c.teams.home, c.teams.away);
+  owe(c, MODEL.stoppage.pause.substitution);
 }
 
 /**
@@ -1259,6 +1273,9 @@ export function makeSubstitution(
  */
 export function manageSubstitutions(c: MatchContext): void {
   const S = MODEL.substitutions;
+  // Dakikalar maç saatine göredir (eklenen süre geçen süreyi kaydırır; ilk yarının eklenen süresi
+  // 45. dakikadan sayılmaz).
+  const clockMinute = Math.floor(scenarioSeconds(c) / 60);
   for (const team of [c.teams.home, c.teams.away]) {
     // Menajer canlı izliyorsa değişiklikleri kendisi yapar (sakat oyuncu dahil).
     if (team.watched) continue;
@@ -1271,7 +1288,7 @@ export function manageSubstitutions(c: MatchContext): void {
     if (team.scenario !== "base" && !team.live) {
       (team.plans?.[team.scenario] ?? []).forEach((plan, i) => {
         const key = `${team.scenario}:${i}`;
-        if (team.plansDone.has(key) || c.minute < (plan.minute ?? S.scenarioMinute)) return;
+        if (team.plansDone.has(key) || clockMinute < (plan.minute ?? S.scenarioMinute)) return;
         if (team.subsUsed >= S.max) return;
         team.plansDone.add(key);
         const slot = team.players.findIndex((p, k) => p.id === plan.outPlayerId && onPitch(k));
@@ -1279,7 +1296,7 @@ export function manageSubstitutions(c: MatchContext): void {
         if (slot >= 0 && b >= 0) makeSubstitution(c, team, slot, b);
       });
     }
-    if (c.minute >= S.fatigueMinute && team.subsUsed < S.max - S.reserveForInjury) {
+    if (clockMinute >= S.fatigueMinute && team.subsUsed < S.max - S.reserveForInjury) {
       // En yorgun oyuncudan başlanır; mantıklı yedeği olmayan (kaleci, uygun mevkide ya da daha
       // iyi yedek yok) atlanır.
       const tired = [...team.players.keys()]
@@ -1344,6 +1361,7 @@ function brawl(c: MatchContext, fouler: number): void {
   const t0 = c.t;
   emit(c, "brawl", inst.side, instSlot, { target: oppSlot, targetSide: opp.side });
   advance(c, c.rng.range(...MODEL.brawl.duration));
+  owe(c, MODEL.stoppage.pause.brawl);
 
   const total = c.rng.int(B.minCards, B.maxCards);
   const idx = (team: TeamState, slot: number) => (team.side === "home" ? 0 : 11) + slot;
@@ -1374,12 +1392,14 @@ function brawl(c: MatchContext, fouler: number): void {
 /** Sarı kart; ikinci sarıda oyuncu oyundan atılır. */
 function caution(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "yellowCard", team.side, slot);
+  owe(c, MODEL.stoppage.pause.yellowCard);
   if (team.booked[slot]) return sendOffPlayer(c, team, slot);
   team.booked[slot] = true;
 }
 
 function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "redCard", team.side, slot);
+  owe(c, MODEL.stoppage.pause.redCard);
   sendOff(team, slot, c.t);
   resolveMarking(c.teams.home, c.teams.away);
   // "10 kişi kalınca" senaryosu (paket 2) hemen devreye girer.
@@ -1396,13 +1416,14 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
   if (!c.rng.chance(p)) return;
   const I = MODEL.injury;
   emit(c, "injury", team.side, slot);
+  owe(c, MODEL.stoppage.pause.injury);
   team.condition[slot] = Math.min(team.condition[slot]!, I.conditionAfter);
   refreshTeam(team);
   team.injured[slot] = true;
   c.injuries.push({
     side: team.side,
     playerId: team.players[slot]!.id,
-    minute: Math.min(c.end / 60, Math.floor(c.t / 60) + 1),
+    minute: eventMinute(c.periods[c.periods.length - 1]!, c.t).minute,
     matches: c.rng.weighted(I.matches, I.weights),
   });
 }
@@ -1418,6 +1439,7 @@ function corner(c: MatchContext): void {
   keyframe(c, cornerPoint(c.pos, lane), { phase: "corner", place: true });
   emit(c, "corner", c.pos, c.holder);
   advance(c, c.rng.range(...MODEL.duration.corner));
+  settle(c);
   const routine = A.sp.corners;
   if (routine === "short" || routine === "edgeOfBox") return groundCorner(c, routine);
   setPieceDelivery(c, true);
@@ -1632,5 +1654,6 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
   });
   const outAt = c.t;
   advance(c, c.rng.range(...MODEL.duration.miss));
+  settle(c);
   keeperBall(c, { outAt, outFy });
 }

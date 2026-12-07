@@ -2,6 +2,8 @@ import type { MatchDetail, MatchEvent, Side } from "@kagz/shared";
 
 export interface ReportGoal {
   minute: number;
+  /** Eklenen sürenin dakikası ("45+2" → 2). */
+  added?: number;
   side: Side;
   playerId: string | null;
   name: string;
@@ -84,6 +86,7 @@ export function reportGoals(match: MatchDetail): ReportGoal[] {
     if (e.type !== "goal" || e.side === null) return;
     out.push({
       minute: e.minute,
+      ...(e.added !== undefined ? { added: e.added } : {}),
       side: e.side,
       playerId: e.playerId,
       name: (e.playerId && names.get(e.playerId)) || "?",
