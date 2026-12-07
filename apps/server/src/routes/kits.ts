@@ -1,6 +1,7 @@
-import { contract, KitKindSchema } from "@kagz/shared";
+import { contract } from "@kagz/shared";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
+import { parseKitImageFile } from "../domain/kits";
 import { HttpError, notFound } from "../http/errors";
 import { API_PREFIX, registerRoute } from "../http/route";
 import { kitImage, kitStatus, removeKitImage, setKitImage, setKits } from "../league/kits";
@@ -32,13 +33,19 @@ export function kitRoutes(app: FastifyInstance, { db }: AppDeps) {
         clubId: ownClub(user?.clubId),
         actor: user!,
         kind: params.kind,
+        side: body.side,
         pngBase64: body.pngBase64,
       }),
     { badBody: () => new HttpError(400, "bad_kit_image", "Forma görseli geçersiz") },
   );
 
-  registerRoute(app, contract.removeKitImage, async ({ params, user }) =>
-    removeKitImage(db, { clubId: ownClub(user?.clubId), actor: user!, kind: params.kind }),
+  registerRoute(app, contract.removeKitImage, async ({ params, query, user }) =>
+    removeKitImage(db, {
+      clubId: ownClub(user?.clubId),
+      actor: user!,
+      kind: params.kind,
+      side: query.side,
+    }),
   );
 
   registerRoute(app, contract.adminRemoveKitImage, async ({ params, body, user }) => {
@@ -46,23 +53,23 @@ export function kitRoutes(app: FastifyInstance, { db }: AppDeps) {
       clubId: params.clubId,
       actor: user!,
       kind: params.kind,
+      side: body.side,
       reason: body.reason,
     });
     return { ok: true as const };
   });
 
   /**
-   * Yüklenen forma görseli (sözleşme dışı; `KitDesign.imageUrl` buraya işaret eder). Herkese
-   * açıktır. Adres sürümlüdür (`?v=`): güncel sürüm uzun süre önbelleğe alınır, eski ya da sürümsüz
-   * istek her seferinde sorar. Tarayıcı içeriği yalnızca görsel olarak yorumlar (`nosniff`).
+   * Yüklenen forma görseli (sözleşme dışı; `KitDesign.imageUrl` ve `backImageUrl` buraya işaret
+   * eder: `home.png`, `home-back.png`…). Herkese açıktır. Adres sürümlüdür (`?v=`): güncel sürüm
+   * uzun süre önbelleğe alınır, eski ya da sürümsüz istek her seferinde sorar. Tarayıcı içeriği
+   * yalnızca görsel olarak yorumlar (`nosniff`).
    */
   app.get(API_PREFIX + "/clubs/:clubId/kits/:file", async (req, reply) => {
     const { clubId, file } = req.params as { clubId: string; file: string };
-    const kind = KitKindSchema.safeParse(file.replace(/\.png$/, ""));
-    if (!UUID.test(clubId) || !file.endsWith(".png") || !kind.success) {
-      throw notFound("Forma görseli");
-    }
-    const image = await kitImage(db, clubId, kind.data);
+    const which = parseKitImageFile(file);
+    if (!UUID.test(clubId) || !which) throw notFound("Forma görseli");
+    const image = await kitImage(db, clubId, which.kind, which.side);
     if (!image) throw notFound("Forma görseli");
     const current = (req.query as { v?: string }).v === String(image.version);
     return reply

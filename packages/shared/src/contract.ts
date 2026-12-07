@@ -17,6 +17,7 @@ import {
   AdminCreateAnnouncementBodySchema,
   TrashedClubSchema,
   AdminRemoveCrestBodySchema,
+  AdminRemoveKitImageBodySchema,
   AdminCreateBotClubBodySchema,
   CreatedBotClubSchema,
   StartSeasonBodySchema,
@@ -38,6 +39,7 @@ import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
 import {
   KitKindSchema,
   KitStatusSchema,
+  RemoveKitImageQuerySchema,
   SetClubKitsBodySchema,
   SetKitImageBodySchema,
 } from "./kit";
@@ -416,9 +418,9 @@ export const contractPart1 = {
     access: "user",
   }),
   /**
-   * Formanın görselini yükler ya da değiştirir (hak harcamaz). Kulübü yoksa 409 `no_club`; PNG
-   * değil, 512×512 değil ya da 300 KB üstüyse 400 `bad_kit_image`. İşlem kaydı `club.kit.image`
-   * (`after.kind`).
+   * Formanın görselini yükler ya da değiştirir (hak harcamaz). Ön yüz ve arka yüz ayrı yüklenir
+   * (`body.side`; verilmezse ön yüz). Kulübü yoksa 409 `no_club`; PNG değil, 512×512 değil ya da
+   * 300 KB üstüyse 400 `bad_kit_image`. İşlem kaydı `club.kit.image` (`after`: `kind`, `side`).
    */
   setKitImage: endpoint({
     method: "PUT",
@@ -429,13 +431,15 @@ export const contractPart1 = {
     access: "user",
   }),
   /**
-   * Menajer kendi forma görselini kaldırır (hak harcamaz; vitrinde şablon görünür). Görsel yoksa
-   * 404 `not_found`. İşlem kaydı `club.kit.image.remove` (`after.kind`).
+   * Menajer kendi forma görselini kaldırır (hak harcamaz; vitrinde şablon görünür). Hangi yüz
+   * `?side=` ile seçilir (verilmezse ön yüz). Görsel yoksa 404 `not_found`. İşlem kaydı
+   * `club.kit.image.remove` (`after`: `kind`, `side`).
    */
   removeKitImage: endpoint({
     method: "DELETE",
     path: "/clubs/mine/kits/:kind/image",
     params: z.object({ kind: KitKindSchema }).strict(),
+    query: RemoveKitImageQuerySchema,
     response: KitStatusSchema,
     access: "user",
   }),
@@ -1322,14 +1326,15 @@ export const contractPart2 = {
   }),
   /**
    * Admin: formanın yüklenen görselini kaldırır (vitrinde şablon görünür; menajerin bir sonraki
-   * şablon değişikliği hak harcamaz). Görsel yoksa 404 `not_found`. İşlem kaydı
-   * `club.kit.image.remove` (`after`: `kind`, `reason`).
+   * şablon değişikliği hak harcamaz). Hangi yüz `body.side` ile seçilir (verilmezse ön yüz).
+   * Görsel yoksa 404 `not_found`. İşlem kaydı `club.kit.image.remove` (`after`: `kind`, `side`,
+   * `reason`).
    */
   adminRemoveKitImage: endpoint({
     method: "POST",
     path: "/admin/clubs/:clubId/kits/:kind/image/remove",
     params: z.object({ clubId: IdSchema, kind: KitKindSchema }).strict(),
-    body: AdminRemoveCrestBodySchema,
+    body: AdminRemoveKitImageBodySchema,
     response: OkSchema,
     access: "admin",
   }),

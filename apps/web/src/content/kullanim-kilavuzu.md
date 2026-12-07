@@ -658,6 +658,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
   - İç saha ve deplasman forması tasarlanır: desen, kol rengi, yaka ve numara rengi.
   - Deplasman formasının zemini iç sahanınkine çok yakın olamaz.
   - Maçta renkler çakışırsa deplasman takımı deplasman formasını giyer.
+  - **Görsel yükleme:** Her formanın **ön yüzü** ve **arka yüzü** için ayrı görsel yükleyebilirsin (armayla aynı biçim: 512×512 piksel PNG, en çok 300 KB). Sayfada her yüz için hazır bir istem metni vardır. Görseller kulüp sayfasındaki vitrinde görünür; maçta şablon kullanılır. Görsel yüklemek ya da kaldırmak hakkı harcamaz.
   - **Değiştirme:** Sezonda bir kez.
 - **Maskot ve slogan:**
   - **Maskot:** Hazır hayvanlardan seçilir ya da görsel yüklenir, isteğe bağlı bir adı olur. Sezonda bir kez değişir.

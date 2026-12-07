@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AdminRemoveKitImageBodySchema } from "./admin";
 import { ClubSchema } from "./club";
 import {
   AWAY_KIT_NAVY,
@@ -7,8 +8,10 @@ import {
   colorsClash,
   defaultClubKits,
   KIT_IMAGE_MAX_BYTES,
+  kitImageField,
   kitPrompt,
   matchKits,
+  RemoveKitImageQuerySchema,
   SetClubKitsBodySchema,
   SetKitImageBodySchema,
 } from "./kit";
@@ -30,6 +33,7 @@ describe("forma", () => {
     expect(ClubSchema.safeParse(club).success).toBe(true);
     const kits = defaultClubKits(club);
     kits.home.imageUrl = "/api/clubs/x/kits/home.png?v=1";
+    kits.home.backImageUrl = "/api/clubs/x/kits/home-back.png?v=2";
     expect(ClubSchema.safeParse({ ...club, kits }).success).toBe(true);
     expect(
       ClubSchema.safeParse({ ...club, kits: { ...kits, home: { ...kits.home, collar: "x" } } })
@@ -108,11 +112,39 @@ describe("forma", () => {
     expect(SetKitImageBodySchema.safeParse({ pngBase64: "iVBORw0K" }).success).toBe(true);
   });
 
+  it("görselin yüzü: ön ya da arka; verilmezse ön yüz sayılır", () => {
+    const body = { pngBase64: "iVBORw0K" };
+    expect(SetKitImageBodySchema.safeParse({ ...body, side: "back" }).success).toBe(true);
+    expect(SetKitImageBodySchema.safeParse({ ...body, side: "front" }).success).toBe(true);
+    expect(SetKitImageBodySchema.safeParse({ ...body, side: "left" }).success).toBe(false);
+    expect(RemoveKitImageQuerySchema.safeParse({}).success).toBe(true);
+    expect(RemoveKitImageQuerySchema.safeParse({ side: "back" }).success).toBe(true);
+    expect(RemoveKitImageQuerySchema.safeParse({ side: "back", x: 1 }).success).toBe(false);
+    expect(AdminRemoveKitImageBodySchema.safeParse({ reason: "Uygunsuz görsel" }).success).toBe(
+      true,
+    );
+    expect(
+      AdminRemoveKitImageBodySchema.safeParse({ reason: "Uygunsuz görsel", side: "back" }).success,
+    ).toBe(true);
+    expect(kitImageField("front")).toBe("imageUrl");
+    expect(kitImageField("back")).toBe("backImageUrl");
+  });
+
   it("istem kulüp adını, renkleri ve PNG biçimini içerir", () => {
     const p = kitPrompt(club, "away", defaultClubKits(club).away);
     expect(p).toContain("Anadolu Aslanları");
     expect(p).toContain("deplasman");
     expect(p).toContain("#FFFFFF");
+    expect(p).toContain("512×512");
+    expect(p).toContain("forma önden");
+    expect(p).not.toContain("arkadan");
+  });
+
+  it("arka yüz istemi formayı arkadan çizdirir", () => {
+    const p = kitPrompt(club, "home", defaultClubKits(club).home, "back");
+    expect(p).toContain("iç saha formasının arka yüzünü tasarla");
+    expect(p).toContain("forma arkadan (sırt tarafı)");
+    expect(p).toContain("oyuncu adı yazma");
     expect(p).toContain("512×512");
   });
 });

@@ -1043,21 +1043,25 @@ export const handlers = [
     if (!parsed.success) return error(400, "bad_kit_image", "Forma görseli geçersiz");
     const kind = asKitKind(params.kind);
     if (!kind) return error(404, "not_found", "Forma bulunamadı");
-    const r = setKitImage(club, kind, parsed.data.pngBase64);
+    const side = parsed.data.side ?? "front";
+    const r = setKitImage(club, kind, parsed.data.pngBase64, side);
     if (!r.ok) return error(r.status, r.code, r.message);
-    writeAudit(user, "club.kit.image", club.id, null, { kind });
+    writeAudit(user, "club.kit.image", club.id, null, { kind, side });
     return r.status;
   }),
-  handle(contract.removeKitImage, ({ params }) => {
+  handle(contract.removeKitImage, ({ params, url }) => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
     const club = clubs.find((c) => c.id === user.clubId);
     if (!club) return error(409, "no_club", "Kulübün yok");
     const kind = asKitKind(params.kind);
     if (!kind) return error(404, "not_found", "Forma bulunamadı");
-    const r = removeKitImage(club, kind, false);
+    const q = contract.removeKitImage.query.safeParse(Object.fromEntries(url.searchParams));
+    if (!q.success) return error(400, "bad_request", "Geçersiz forma yüzü");
+    const side = q.data.side ?? "front";
+    const r = removeKitImage(club, kind, false, side);
     if (!r.ok) return error(r.status, r.code, r.message);
-    writeAudit(user, "club.kit.image.remove", club.id, null, { kind });
+    writeAudit(user, "club.kit.image.remove", club.id, null, { kind, side });
     return r.status;
   }),
   handle(contract.adminRemoveKitImage, ({ params, body }) => {
@@ -1068,14 +1072,15 @@ export const handlers = [
     const club = clubs.find((c) => c.id === params.clubId);
     const kind = asKitKind(params.kind);
     if (!club || !kind) return error(404, "not_found", "Kulüp bulunamadı");
-    const r = removeKitImage(club, kind, true);
+    const side = parsed.data.side ?? "front";
+    const r = removeKitImage(club, kind, true, side);
     if (!r.ok) return error(r.status, r.code, r.message);
     writeAudit(
       admin,
       "club.kit.image.remove",
       club.id,
-      { kind },
-      { kind, reason: parsed.data.reason },
+      { kind, side },
+      { kind, side, reason: parsed.data.reason },
     );
     return { ok: true as const };
   }),

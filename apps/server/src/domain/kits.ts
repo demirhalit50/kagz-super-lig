@@ -1,9 +1,11 @@
 import {
   defaultClubKits,
+  kitImageField,
   type AwayKitTemplate,
   type ClubKits,
   type KitCollar,
   type KitDesign,
+  type KitImageSide,
   type KitKind,
   type KitPattern,
   type SetClubKitsBody,
@@ -33,12 +35,36 @@ export interface KitColumns {
   kits?: StoredKits | null;
   kitHomeImage?: number | null;
   kitAwayImage?: number | null;
+  kitHomeBackImage?: number | null;
+  kitAwayBackImage?: number | null;
+}
+
+/** Görsel sürümünün kulüp satırındaki alanı: formaya ve yüzüne (ön / arka) göre. */
+export const KIT_IMAGE_COLUMN = {
+  home: { front: "kitHomeImage", back: "kitHomeBackImage" },
+  away: { front: "kitAwayImage", back: "kitAwayBackImage" },
+} as const satisfies Record<KitKind, Record<KitImageSide, keyof KitColumns>>;
+
+/** Görsel dosyasının adı: ön yüz `home.png`, arka yüz `home-back.png`. */
+export const kitImageFile = (kind: KitKind, side: KitImageSide = "front") =>
+  side === "back" ? `${kind}-back.png` : `${kind}.png`;
+
+/** Dosya adı → forma ve yüz; tanınmayan ad null. */
+export function parseKitImageFile(file: string): { kind: KitKind; side: KitImageSide } | null {
+  const m = /^(home|away)(-back)?\.png$/.exec(file);
+  if (!m) return null;
+  return { kind: m[1] as KitKind, side: m[2] ? "back" : "front" };
 }
 
 /** Yüklenen forma görselinin adresi; sürüm tarayıcı önbelleğini yeniler. */
-export const kitImagePath = (clubId: string, kind: KitKind) => `/clubs/${clubId}/kits/${kind}.png`;
-export const kitImageUrl = (clubId: string, kind: KitKind, version: number) =>
-  `/api${kitImagePath(clubId, kind)}?v=${version}`;
+export const kitImagePath = (clubId: string, kind: KitKind, side: KitImageSide = "front") =>
+  `/clubs/${clubId}/kits/${kitImageFile(kind, side)}`;
+export const kitImageUrl = (
+  clubId: string,
+  kind: KitKind,
+  version: number,
+  side: KitImageSide = "front",
+) => `/api${kitImagePath(clubId, kind, side)}?v=${version}`;
 
 /** Kaydetme gövdesi → saklanan şablon (iç saha deseni ayrıca `kitPattern`'e yazılır). */
 export function storedKits(body: SetClubKitsBody): StoredKits {
@@ -54,7 +80,7 @@ export function kitTemplates(club: KitColumns): SetClubKitsBody | null {
 
 /**
  * Kulübün görünen formaları: tasarlanmamışsa varsayılanlar (`defaultClubKits`); görsel varsa
- * sürümlü adresi.
+ * (ön ve arka yüz ayrı) sürümlü adresi.
  */
 export function toClubKits(club: KitColumns): ClubKits {
   const defaults = defaultClubKits({
@@ -72,15 +98,23 @@ export function toClubKits(club: KitColumns): ClubKits {
       }
     : defaults.home;
   const away: KitDesign = stored ? { ...stored.away } : defaults.away;
-  const image = (kind: KitKind, version: number | null | undefined) =>
-    version == null ? {} : { imageUrl: kitImageUrl(club.id, kind, version) };
+  const image = (kind: KitKind, side: KitImageSide) => {
+    const version = club[KIT_IMAGE_COLUMN[kind][side]];
+    return version == null
+      ? {}
+      : { [kitImageField(side)]: kitImageUrl(club.id, kind, version, side) };
+  };
   return {
-    home: { ...home, ...image("home", club.kitHomeImage) },
-    away: { ...away, ...image("away", club.kitAwayImage) },
+    home: { ...home, ...image("home", "front"), ...image("home", "back") },
+    away: { ...away, ...image("away", "front"), ...image("away", "back") },
   };
 }
 
-/** Maç girdisine yazılan forma: görsel adresi olmadan (yalnızca vitrinde kullanılır). */
-export function withoutImage({ imageUrl: _image, ...kit }: KitDesign): KitDesign {
+/** Maç girdisine yazılan forma: görsel adresleri olmadan (yalnızca vitrinde kullanılır). */
+export function withoutImage({
+  imageUrl: _image,
+  backImageUrl: _back,
+  ...kit
+}: KitDesign): KitDesign {
   return kit;
 }

@@ -20,6 +20,7 @@ import type {
   FinanceKind,
   GroupInviteRole,
   InviteRole,
+  KitImageSide,
   KitKind,
   KitPattern,
   Lot,
@@ -309,10 +310,12 @@ export const clubs = pgTable(
     kitsFreeNext: boolean("kits_free_next").notNull().default(true),
     /**
      * Yüklenen forma görsellerinin güncel sürümü (baytları `club_kit_images`'te); null ise görsel
-     * yok. Sayaç kulüp başına hiç azalmaz (bkz. `crestVersion`).
+     * yok. Ön yüz ve arka yüz ayrı tutulur. Sayaç kulüp başına hiç azalmaz (bkz. `crestVersion`).
      */
     kitHomeImage: integer("kit_home_image"),
     kitAwayImage: integer("kit_away_image"),
+    kitHomeBackImage: integer("kit_home_back_image"),
+    kitAwayBackImage: integer("kit_away_back_image"),
     kitImageVersion: integer("kit_image_version").notNull().default(0),
     /** Kullanılabilir bütçe (kuruş değil, oyun birimi). Faz 4. */
     budget: bigint("budget", { mode: "number" }).notNull().default(0),
@@ -368,7 +371,7 @@ export const clubMascotImages = pgTable("club_mascot_images", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Yüklenen forma görseli (formaya göre; 512×512 PNG, en fazla 300 KB). */
+/** Yüklenen forma görseli (formaya ve yüzüne göre: ön / arka; 512×512 PNG, en fazla 300 KB). */
 export const clubKitImages = pgTable(
   "club_kit_images",
   {
@@ -376,10 +379,11 @@ export const clubKitImages = pgTable(
       .notNull()
       .references(() => clubs.id, { onDelete: "cascade" }),
     kind: text("kind").$type<KitKind>().notNull(),
+    side: text("side").$type<KitImageSide>().notNull().default("front"),
     png: bytea("png").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.clubId, t.kind] })],
+  (t) => [primaryKey({ columns: [t.clubId, t.kind, t.side] })],
 );
 
 export const players = pgTable(

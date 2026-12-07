@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ClubSchema } from "./club";
 import { IsoDateTimeSchema } from "./common";
 import { DivisionMapSchema } from "./divisions";
+import { KitImageSideSchema } from "./kit";
 import { LiveSpeedSchema } from "./live";
 import { PlayerPublicSchema } from "./player";
 
@@ -213,6 +214,12 @@ export type AdminClubChanges = z.infer<typeof AdminClubChangesSchema>;
 /** Admin yüklenen bir armayı kaldırır (uygunsuz görsel); menajer o sezon yeniden seçebilir. */
 export const AdminRemoveCrestBodySchema = z.object({ reason: ReasonSchema }).strict();
 export type AdminRemoveCrestBody = z.infer<typeof AdminRemoveCrestBodySchema>;
+
+/** Admin yüklenen bir forma görselini kaldırır: gerekçe ve formanın yüzü (verilmezse ön yüz). */
+export const AdminRemoveKitImageBodySchema = z
+  .object({ reason: ReasonSchema, side: KitImageSideSchema.optional() })
+  .strict();
+export type AdminRemoveKitImageBody = z.infer<typeof AdminRemoveKitImageBodySchema>;
 
 /**
  * Hiçbir alan değişmiyorsa 400 `no_changes`; ad ya da kısaltma başka kulüpte varsa (büyük/küçük

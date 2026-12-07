@@ -40,6 +40,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "club.found": "Menajer kulübünü kurdu",
   "club.crest": "Kulüp armasını değiştirdi",
   "club.crest.remove": "Admin kulüp armasını kaldırdı",
+  "club.kits": "Kulüp formalarını değiştirdi",
+  "club.kit.image": "Forma görseli yükledi",
+  "club.kit.image.remove": "Forma görseli kaldırıldı",
   "club.mascot": "Kulüp maskotunu değiştirdi",
   "club.mascot.remove": "Admin kulüp maskotunu kaldırdı",
   "club.identity": "Kulüp kimliği değişti",
@@ -63,6 +66,7 @@ const FIELD_LABELS: Record<string, string> = {
   clubs: "Kulüp",
   players: "Oyuncu",
   kind: "Tür",
+  side: "Yüz",
   scheduledAt: "Saat",
   reason: "Gerekçe",
   score: "Skor",
@@ -90,7 +94,13 @@ const FIELD_LABELS: Record<string, string> = {
   ...ATTRIBUTE_LABELS,
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
-  kind: { new: "yeni hesap", reset: "şifre yenileme" },
+  kind: {
+    new: "yeni hesap",
+    reset: "şifre yenileme",
+    home: "iç saha forması",
+    away: "deplasman forması",
+  },
+  side: { front: "ön yüz", back: "arka yüz" },
   role: { guest: "misafir", player: "menajer" },
   position: POSITION_LABELS,
   personality: PERSONALITY_LABELS,

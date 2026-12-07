@@ -2,12 +2,15 @@ import { ExpiringContractsWarning } from "@/features/finance/ContractPanel";
 import {
   ADMIN_REASON_MIN,
   clubKits,
+  KIT_IMAGE_SIDES,
   KIT_KIND_LABELS,
   KIT_KINDS,
+  kitImageField,
   ROLE_LABELS,
   TRAINING_FOCUS_LABELS,
   YOUTH_MAX_AGE,
   type Club,
+  type KitImageSide,
   type KitKind,
   type PlayerPublic,
 } from "@kagz/shared";
@@ -68,6 +71,7 @@ import {
 } from "@/hooks/queries";
 import { InterimBanner } from "@/features/league/InterimBanner";
 import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { DivisionBadge } from "@/features/league/Divisions";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
@@ -466,7 +470,10 @@ function KitsLink() {
   );
 }
 
-/** Kulübün iki forması vitrinde (yüklenen görsel varsa o). Admin yüklenen görseli kaldırabilir. */
+/**
+ * Kulübün iki forması vitrinde (yüklenen görsel varsa o; arka yüz görseli yüklendiyse ön yüzün
+ * yanında). Admin yüklenen görselleri kaldırabilir.
+ */
 function KitsShowcaseCard({ club, isAdmin }: { club: Club; isAdmin: boolean }) {
   if (!isFeatureReady("kits")) return null;
   const kits = clubKits(club);
@@ -477,41 +484,67 @@ function KitsShowcaseCard({ club, isAdmin }: { club: Club; isAdmin: boolean }) {
     >
       <h3 className="text-sm font-semibold">Formalar</h3>
       <div className="grid grid-cols-2 gap-3">
-        {KIT_KINDS.map((kind) => (
-          <figure key={kind} className="flex flex-col items-center gap-1">
-            <KitShowcase
-              kit={kits[kind]}
-              label={`${KIT_KIND_LABELS[kind]} forması`}
-              className="size-24"
-            />
-            <figcaption className="text-xs text-muted">{KIT_KIND_LABELS[kind]}</figcaption>
-          </figure>
-        ))}
+        {KIT_KINDS.map((kind) => {
+          const back = kits[kind].backImageUrl;
+          const size = back ? "size-[4.5rem]" : "size-24";
+          return (
+            <figure key={kind} className="flex flex-col items-center gap-1">
+              <div className="flex items-center justify-center gap-1">
+                <KitShowcase
+                  kit={kits[kind]}
+                  label={`${KIT_KIND_LABELS[kind]} forması`}
+                  className={size}
+                />
+                {back && (
+                  <img
+                    src={back}
+                    alt={`${KIT_KIND_LABELS[kind]} forması (arka)`}
+                    className={cn("object-contain", size)}
+                  />
+                )}
+              </div>
+              <figcaption className="text-xs text-muted">
+                {KIT_KIND_LABELS[kind]}
+                {back && " (ön ve arka)"}
+              </figcaption>
+            </figure>
+          );
+        })}
       </div>
       {isAdmin &&
-        KIT_KINDS.filter((kind) => kits[kind].imageUrl).map((kind) => (
-          <AdminKitImageRemove key={kind} clubId={club.id} kind={kind} />
-        ))}
+        KIT_KINDS.flatMap((kind) =>
+          KIT_IMAGE_SIDES.filter((side) => kits[kind][kitImageField(side)]).map((side) => (
+            <AdminKitImageRemove key={`${kind}-${side}`} clubId={club.id} kind={kind} side={side} />
+          )),
+        )}
     </section>
   );
 }
 
-/** Admin: yüklenen uygunsuz forma görselini gerekçeyle kaldırır (işlem kaydına düşer). */
-function AdminKitImageRemove({ clubId, kind }: { clubId: string; kind: KitKind }) {
+/** Admin: yüklenen uygunsuz forma görselini (ön ya da arka yüz) gerekçeyle kaldırır (işlem kaydına düşer). */
+function AdminKitImageRemove({
+  clubId,
+  kind,
+  side,
+}: {
+  clubId: string;
+  kind: KitKind;
+  side: KitImageSide;
+}) {
   const [reason, setReason] = useState("");
   const remove = useAdminRemoveKitImage();
   const ok = reason.trim().length >= ADMIN_REASON_MIN;
-  const id = `kit-remove-reason-${kind}`;
+  const id = `kit-remove-reason-${kind}-${side}`;
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ok) remove.mutate({ clubId, kind, reason: reason.trim() });
+        if (ok) remove.mutate({ clubId, kind, side, reason: reason.trim() });
       }}
     >
       <label htmlFor={id} className="text-sm font-medium">
-        {KIT_KIND_LABELS[kind]} forması görselini kaldır (admin)
+        {KIT_KIND_LABELS[kind]} forması {side === "back" ? "arka yüz " : ""}görselini kaldır (admin)
       </label>
       <Input
         id={id}
