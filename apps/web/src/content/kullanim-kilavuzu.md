@@ -514,6 +514,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - **Lig ortak geliri:** Kulüp başına sezonda 6 M €, herkese eşit. Gelirin yaklaşık %60'ı budur.
   - **Bilet geliri:** Stadyum kapasitesi × doluluk. Doluluk form, rakip ve derbiye bağlıdır.
   - **Performans primi:** Galibiyet 150 bin €, beraberlik 50 bin €.
+  - **Sıralama ödülü:** Ligi ilk 3'te bitirene sezon sonunda 1. 5 M €, 2. 3 M €, 3. 1 M € (1. Lig'de %60'ı).
   - **Sponsor:** Her sezon başında 3 sponsor teklifi gelir, birini seçersin. Seçim sezon boyunca değişmez; seçmezsen sabit teklif verilir.
 
 | Teklif  | Ödeme                                                           |
@@ -741,7 +742,7 @@ Oyuncu sayfasında ve kadroda kalan gün yazar. En çok 20 gün sürer.
 Maçtan önce yalnızca formasyonu ve ilk 11'i görürsün. Rakip analizi son 3 maçını gösterir. Analistin gözlemi yüksekse gizli bilgilerinin bir kısmını da görürsün.
 
 **Para nasıl kazanırım?**
-Galibiyet ve beraberlik primi, bilet geliri (stadyum), sponsor, kupa ödülleri ve oyuncu satışı.
+Galibiyet ve beraberlik primi, sezon sonu sıralama ödülü (ilk 3), bilet geliri (stadyum), sponsor, kupa ödülleri ve oyuncu satışı.
 
 **Maç ekranı telefonda dik açılıyor, ne yapmalıyım?**
 Telefonu yan çevir. iPhone'da ekran zaten yan çizilir.

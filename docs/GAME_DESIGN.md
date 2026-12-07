@@ -281,7 +281,7 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 - **Havuza koyma:** Kulüp oyuncusunu dönem açılmadan önce ve dönem açıkken, bitişe 12 saat kalana kadar havuza koyabilir. Taban fiyat ligin oyuncularıyla aynı formülle belirlenir; satıcı fiyat belirlemez. Oyuncu satılana kadar kulübünde kalır ve oynar. **Teklif almazsa kulübünde kalır** (silinme kuralı yalnızca ligin çıkardığı oyuncular içindir). A takım, havuza konanlar düşüldükten sonra en az 18 kişi kalmalıdır.
 - **Lige direkt satış (Hamıbıra kararı, 2026-12-05; kullanıcı isteği):** Menajer A takım oyuncusunu transfer dönemini beklemeden, istediği an lige satar. Fiyat oyuncunun güncel taban fiyatının %75'idir; kesinti yoktur, para hemen bütçeye girer (finansta oyuncu satışı). Açık artırmada teklifsiz kalıp taban fiyata satılmak bile %85 getirdiği için havuza koymak yine daha kârlıdır; direkt satış acil para ya da istenmeyen oyuncu içindir. Oyuncu serbest kalır ve sıradaki transfer döneminde havuza çıkar; başka kulüp alırsa eski kulübü bir şey almaz. Havuza konmuş oyuncu satılamaz; A takım satıştan sonra en az 18 kişi kalmalıdır (havuzdakiler gitmiş sayılır). Oyuncunun açık takas teklifleri düşer. Yalnızca A takım oyuncusu satılır: PAF oyuncusu önce A takıma alınır (Hamıbıra seçimi; altyapıdan bedava gelen gençlerin hemen paraya çevrilmesin diye). Oran `settings` › `economy.quickSaleRate` (0,75).
 - **Sözleşme yenileme:** Menajer, sözleşmesinin son sezonundaki oyuncuyu o sezonun son maçı bitene kadar tek tuşla yeniler; maaş oyuncunun güncel MY'sine ve yaşına göre yeniden hesaplanır. Bot kulüpler kendiliğinden yeniler. Yenilenmeyen oyuncu sezon sonunda serbest kalır ve yaz havuzuna düşer; eski kulübü para almaz.
-- **Sezon sonu sıralama ödülü:** Şimdilik yok; galibiyet ve beraberlik primleri performans payını (%15) dolduruyor.
+- **Sezon sonu sıralama ödülü (Halit kararı, 2026-12-07):** Ligi ilk 3'te bitiren kulüpler sezon kapanırken ödül alır: **1. 5 M €, 2. 3 M €, 3. 1 M €.** İki lig varsa her ligin ilk 3'ü alır; 1. Lig'de ödül Süper Lig'in %60'ıdır (3 M / 1,8 M / 600 bin €). Sıra play-off'tan önceki lig tablosudur. Ödül bir kez yatar, finansta performans geliri olarak görünür; iptal edilen sezonda ödül yoktur. Tutarlar `settings` › `economy.leaguePrize`.
 
 **Transfer dönemleri ve ekonomi sayıları (Hamıbıra kararı, 2026-12-02):** Sayılar `settings` › `auction.*`, `economy.*` ve `contract.*` içindedir. **Değişti (Halit kararı, 2026-12-05):** Taban fiyatın MY tabanı 50'den 64'e çıktı: oyuncular ~14 MY güçlendiği için fiyat ve maaşlar bugünkü seviyede kalır, bütçeler değişmez.
 
@@ -401,7 +401,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | ---------------- | --------------- | ----------------------------------------------------------------------- |
 | Lig ortak geliri | %60             | Her kulübe eşit, sezon başında                                          |
 | Bilet geliri     | %25             | Kapasite × doluluk. Doluluk; form, rakibin gücü ve derbi etkisine bağlı |
-| Performans primi | %15             | Galibiyet ve beraberlik başına (sezon sonu sıralama ödülü şimdilik yok) |
+| Performans primi | %15             | Galibiyet ve beraberlik başına; sezon sonunda ilk 3'e sıralama ödülü    |
 | Sponsor          | Ek gelir        | Sezonluk sponsor anlaşması (aşağıda); paylara dahil değil               |
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.

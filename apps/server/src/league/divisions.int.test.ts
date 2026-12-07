@@ -7,7 +7,7 @@ import {
   nextSeasonDivisions,
   type DivisionMap,
 } from "@kagz/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -197,6 +197,25 @@ describe.runIf(HAS_TEST_DB)("iki lig ve düşme-çıkma (gerçek veritabanı)", 
     const summary = await runMatchday(db);
     expect(summary.played.map((p) => p.fixtureId)).toContain(id);
     expect(summary.seasonEnded).toBe(1);
+
+    // Sıralama ödülü: her ligin ilk 3'üne; 1. Lig'de Süper Lig'in %60'ı.
+    const prizes = await db
+      .select()
+      .from(budgetTransactions)
+      .where(
+        and(
+          eq(budgetTransactions.season, 1),
+          sql`${budgetTransactions.description} like '%sıralama ödülü%'`,
+        ),
+      );
+    const prizeOf = new Map(prizes.map((t) => [t.clubId, t.amount]));
+    expect(prizes).toHaveLength(6);
+    const superTop = (await divisionTable(db, 1, "super")).slice(0, 3).map((r) => r.clubId);
+    const firstTop = (await divisionTable(db, 1, "first")).slice(0, 3).map((r) => r.clubId);
+    expect(superTop.map((id) => prizeOf.get(id))).toEqual([5_000_000, 3_000_000, 1_000_000]);
+    expect(firstTop.map((id) => prizeOf.get(id))).toEqual([3_000_000, 1_800_000, 600_000]);
+    expect(prizes.every((t) => t.kind === "performance")).toBe(true);
+
     const [input] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id));
     expect(input!.input.config).toMatchObject({
       homeAdvantage: 0,

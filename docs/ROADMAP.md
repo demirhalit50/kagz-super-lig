@@ -231,7 +231,7 @@ Kural ve sayıların tek kaynağı [`GAME_DESIGN.md`](./GAME_DESIGN.md) dosyası
 - [x] [B] Gelir (ortak gelir, bilet, performans primi) ve giderler, maaş tavanı, bütçe hareketleri
   - [x] [B] Ortak gelir (sezon başında, kulüp başına 6 M €), bilet geliri (ev sahibine; doluluk form ve rakibin sırasına göre, `domain/tickets.ts`), performans primi (galibiyet 150 bin €, beraberlik 50 bin €), haftalık oyuncu maaşı (sezonluk toplam ÷ hafta sayısı). Hepsi maç kesinleşince (`league/finance.ts` › `recordMatchFinance`), `budget_transactions.season` ile sezona yazılır; bütçe = hareketlerin toplamı. Maaş tavanı teklifte denetlenir
   - [x] [B] Finans uçları: `listFinances` (herkese açık özet), `getClubFinance` (yalnızca sahibine: sezonun gelir-gideri, maaşlar, hareketler, bloke)
-  - Sezon sonu sıralama ödülü: şimdilik yok (Hamıbıra kararı, 2026-12-02; galibiyet ve beraberlik primleri performans payını dolduruyor)
+  - [x] Sezon sonu sıralama ödülü (Halit kararı, 2026-12-07): sezon kapanırken her ligin ilk 3'üne 5 M / 3 M / 1 M € (1. Lig'de %60'ı), `economy.leaguePrize`, `league/sponsor.ts` › `payLeaguePrizes`
   - Hoca maaşı, tesis bakımı ve yatırım giderleri Faz 5'te; oyuncu satışı ve tazminat hareketleri Faz 4'ün satış / serbest bırakma görevinde
 - [x] [F] Açık artırma ekranı (canlı güncellenen en yüksek teklif ve kalan süre, ekranın altında sabit teklif butonu)
 - [x] [F] Bütçe ve finans ekranı
