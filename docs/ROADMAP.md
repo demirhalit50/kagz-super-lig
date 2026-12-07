@@ -43,6 +43,21 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [S][B][F] Açık artırmada "Öndeyim" süzgeci "Teklif verdiklerim" oldu: teklifi geçilen oyuncular da listede kalır, üstte ve "Teklifin geçildi" işaretli, süzgeçte geçilenlerin sayısı (kullanıcı isteği, 2026-12-07)
 - [x] [S][B] Kişilik: "Standart" kişilik eklendi (gelişim ×1,00), oyuncuların çoğu standart (%60; profesyonel %15, hırslı %10, medya düşkünü %8, tembel %7); mevcut oyuncular da bu orana göre yeniden dağıtıldı (kullanıcı isteği, 2026-12-07; GAME_DESIGN › Kişilik)
 
+Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; sayıların hepsi öneri (`TODO(design)`). Etiketler mevcut iş bölümüne göre önerildi, iki taraf değiştirebilir. Sıra önceliktir: önce motoru etkilemeyen küçük işler, motor işleri en sonda.
+
+- [ ] [S][B][F] Telefon bildirimi (Web Push): cihaz kaydı ve tercihleri, gönderim kuyruğu, saatlik sınır ve gece sessizliği, Hesabım'da aç / kapa (GAME_DESIGN › Teknik notlar › Telefon bildirimi)
+- [ ] [S][F] Bahisli dostluk maçı: teklife jeton tutarı, bloke ve ödeme, haftalık sınır (sunucu `social/`; GAME_DESIGN › Bahisli dostluk maçı)
+- [ ] [S][F] Haftanın 11'i ve ayın menajeri: hafta bitince seçim, haber, profil ve müze sayaçları (sunucu `social/`; GAME_DESIGN › Haftanın 11'i ve ayın menajeri)
+- [ ] [S][B][F] Menajer sayfası ve ikili geçmiş: menajer istatistikleri, iki menajer arası kayıt, sıradaki maç kartında gösterim (GAME_DESIGN › Menajer sayfası ve ikili geçmiş)
+- [ ] [S][B][F] Sezon hedefi: seçim, ilerleme, sezon sonu değerlendirme, jeton ve rozet (GAME_DESIGN › Sezon hedefi)
+- [ ] [S][F] Lig rekorları: rekor sayfası, rekor kırılınca haber ve sosyal akış (sunucu `social/`; GAME_DESIGN › Lig rekorları)
+- [ ] [S][F] Sezon özeti kartı: tören sonrası paylaşılabilir görsel, menajer sayfasında arşiv (GAME_DESIGN › Sezon özeti kartı; menajer sayfasından sonra)
+- [ ] [S][B][F] Süre isteyen oyuncu: etiket, kadro ve takas ekranında gösterim, mesaj kutusu, sosyal akış ve troll bot malzemesi (GAME_DESIGN › Süre isteyen oyuncu)
+- [ ] [S][B][F] Salı Turnuvası: kayıt, doğrulanabilir kura, 15x yayın, penaltılar, jeton ödülü, müze sayacı (GAME_DESIGN › Salı Turnuvası)
+- [ ] [S][B][F] Kiralık oyuncu: takas ekranından kiralama, maaş ve kadro sayımı, kendi kulübüne karşı oynamama, sezon sonu dönüş (GAME_DESIGN › Kiralık oyuncu)
+- [ ] [B] Kaptan etkisi (motor): gol yiyince moral düşüşünü azaltma; denge ve adalet testleri, motor sürümü (GAME_DESIGN › Vurucular ve kaptan)
+- [ ] [S][B] Kişilik maçta (motor): hırslı, profesyonel, medya düşkünü ve tembel etkileri; denge ve adalet testleri, motor sürümü; kılavuz ve oyuncu profilinde açıklama (GAME_DESIGN › Kişilik maçta)
+
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.

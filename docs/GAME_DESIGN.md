@@ -115,6 +115,22 @@ Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak:
 - **Etkisi yok, ödülü yok:** Kondisyon düşmez, kart cezası ve sarı kart birikmez, sakat ve cezalı sayaçları ilerlemez; gelir, maaş, gelişim, istatistik, puan tablosu, krallık, iddia, müze, haftanın golü, ödüller, derbi gerginliği, alışma, analist ve haber akışı etkilenmez.
 - Sayılar `settings` › `friendly.*` içindedir.
 
+**Bahisli dostluk maçı (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Dostluk maçının kendisi etkisiz kalır; isteyen iki menajer ortaya kişisel jeton koyar.
+
+- **Teklif:** Dostluk maçı teklifine isteğe bağlı bir jeton tutarı eklenir: en az 100, en çok 2000 (`friendly.wagerMin` / `friendly.wagerMax`). Tutar teklif gönderilirken gönderenin, kabul edilirken karşı tarafın jetonundan bloke edilir; jetonu yetmeyen teklif gönderemez ya da kabul edemez. Teklif reddedilir, geri çekilir ya da süresi dolarsa bloke çözülür.
+- **Sonuç:** Kazanan iki tarafın jetonunu alır. Berabere biten, iptal edilen ya da oynanamayan maçta herkes kendi jetonunu geri alır. Uzatma ve penaltı yoktur.
+- **Sınır:** Bir menajer lig haftasında en çok 2 bahisli dostluk maçı oynar (`friendly.wagersPerWeek`); aynı iki menajer aynı hafta yalnızca bir kez bahisli oynar. Amaç bilerek yenilip jeton aktarmayı sınırlamaktır.
+- **Etkisi:** Jeton kulüp kasasından ayrıdır; maçın kulübe, kadroya ve lige etkisi yine yoktur. Bahisli maç haber akışına ve sosyal akışa düşer (tutarıyla). Bu maça iddia oynanmaz.
+
+**Salı Turnuvası (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Hafta ortasında, isteyenlerin katıldığı hızlı bir eleme turnuvası. Lig ve kupadan bağımsızdır.
+
+- **Ne zaman:** Sezon içinde her Salı 21:00 (`tournament.cron`, lig saat dilimi). O gün kupa ya da lig maçı varsa oynanmaz.
+- **Katılım:** Menajer Salı 20:00'ye kadar "Katıl" der. 8 ya da daha çok kulüp katılırsa 8, 4–7 kulüp katılırsa 4 kulüple oynanır; 4'ün altında turnuva yapılmaz. Yerden çok istekli varsa en uzun süredir turnuva oynamamış olanlar girer, eşitlikte doğrulanabilir kura (fikstür kurasındaki gibi). Bot kulüp katılmaz.
+- **Maçlar:** Tek maçlık eleme, kura doğrulanabilir tohumla çekilir, tarafsız saha. Maçlar 15x hızda yayınlanır (bir maç 2 dakika); turlar arasında 3 dakika ara verilir, turnuva yaklaşık 15 dakikada biter. Berabere biten maç doğrudan penaltılara gider. Kayıtlı taktikle oynanır, canlı taktik değişikliği yapılır.
+- **Etkisi yok:** Dostluk maçındaki gibi kondisyon, sakatlık, kart, gelir, gelişim, istatistik, krallık ve derbi gerginliği etkilenmez; iddia oynanmaz.
+- **Ödül:** Yalnızca jeton: şampiyona 1500, finalde kaybedene 500 (`tournament.prizeWinner` / `tournament.prizeFinalist`). Şampiyonluk kulüp müzesinde "Salı Turnuvası" sayacı olarak görünür ve haber akışına düşer.
+- Sayılar `settings` › `tournament.*` içindedir.
+
 ## Oyuncu modeli
 
 Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen üç gizli değeri vardır. Şansın büyük kısmı bu üç değerde devreye girer, sonrası kullanıcının kararlarına bağlıdır.
@@ -141,6 +157,22 @@ PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-
 **Başlangıç A takımı (Halit kararı, 2026-12-05):** Lig kurulurken (seed), yeni kulüp kurulurken ve lig sıfırlanınca üretilen 20 kişilik A takımında oyuncuların MY ortalaması 65–72 arasıdır (hedef 68; ilk 11 bu durumda ~72 olur) ve hiçbir oyuncunun MY'si 60'ın altında değildir: en zayıflar 59–62 civarındadır. Gençler (18–20 yaş) de bu tabana uyar; yaşa göre düşük MY kuralı başlangıç kadrosunda tabanın altına inemez. Potansiyel her oyuncuda MY'nin üstündedir (gelişebilmesi için). Sayılar `settings` › `generator.squadAverage` (68) ve `generator.squadMinAbility` (60). Bot takımlar kendi güç tablosuna göre üretilir; taban onlara da uygulanır, ancak "çok zayıf" botta (ilk 11 55) taban güce göre aşağı kayar. Sonradan katılan kulübün kadrosu yine ligde oynayan kulüplerin ilk 11 ortalamasına yakındır (bkz. Kulüp kurma).
 
 **Kişilik:** Standart, hırslı, profesyonel, medya düşkünü ve tembel. Kişilik gelişim hızını biraz etkiler (tembel oyuncu antrenmanda daha yavaş gelişir, standart oyuncu etkilenmez) ve yapay zeka spikerin haberlerine malzeme olur. Oyuncuların çoğu standarttır (kullanıcı isteği, 2026-12-07): yeni üretilen oyuncularda standart %60, profesyonel %15, hırslı %10, medya düşkünü %8, tembel %7. Lig o gün oynanırken mevcut oyuncular da bu orana göre, oyuncuya bağlı sabit bir kurayla yeniden dağıtıldı.
+
+**Kişilik maçta (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Kişilik maça da küçük ve yalnızca o maç için geçerli etkilerle yansır. Kişilik oyuncu profilinde herkese açık olduğu için etkiler de açıktır.
+
+- **Hırslı:** Derbide, kupa finalinde ve play-off maçında tüm özelliklerde +0,25 (`engine.personality.ambitiousBigMatch`).
+- **Profesyonel:** Günün formu "çok kötü" çıkmaz; çıkarsa "kötü" sayılır.
+- **Medya düşkünü:** Basın toplantısının moral etkisi bu oyuncuda iki katıdır (±0,5).
+- **Tembel:** 75. dakikadan sonra kondisyonu %15 daha hızlı düşer (`engine.personality.lazyLateDrain`).
+- **Standart:** Etkilenmez.
+- Etkiler kimliğe değil yalnızca kişiliğe bağlıdır (motor adalet testi geçmelidir). Motor değişince denge testleri yeniden koşar; gol ortalaması ve beraberlik oranı hedef aralıkta kalmalıdır.
+
+**Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Az oynayan iyi oyuncu sesini çıkarır. Oyuna (güç, gelişim, moral) hiçbir ek etkisi yoktur; yalnızca görünür ve konuşulur.
+
+- **Kim:** A takımda, MY'si kulübün ilk 11 ortalamasının üstünde olan, sakat ya da cezalı olmayan ve kulübün son 4 lig maçında toplam 45 dakikadan az oynayan oyuncu (`playingTime.matches` / `playingTime.minMinutes`). Medya düşkünü oyuncuda 3 maç yeter.
+- **Ne olur:** Oyuncu "süre istiyor" etiketi alır. Etiket oyuncu profilinde ve kadro ekranında herkese açıktır, takas ekranında öne çıkar. Sosyal akış ve troll bot bunu malzeme yapabilir; menajere mesaj kutusundan haber gider.
+- **Ne zaman kalkar:** Oyuncu bir lig maçında en az 45 dakika oynayınca, sakatlanınca ya da kulüpten ayrılınca.
+- Az oynamanın gelişime etkisi zaten S (süre) çarpanındadır; bu kural ona bir şey eklemez.
 
 **Görünürlük:**
 
@@ -335,7 +367,15 @@ Arası doğrusaldır. **Değişti (Halit kararı, 2026-12-05):** Ortalama potans
 
 **Hazır genç (kullanıcı isteği, 2026-12-05; sayılar Hamıbıra kararı):** Gençlerin çoğu yaşına göre ham gelir (16–17 yaşında MY potansiyelin ~%55–60'ı). Her yeni genç bir ihtimalle **hazır genç** gelir: yaşıtlarından erken gelişmiştir, MY'si potansiyelinin ~%73–86'sıdır (potansiyeli 70 olan 16 yaşındaki genç ~40 yerine ~51–60 MY ile gelir). Potansiyeli değişmez; yani hazır genç hemen işe yarar ama gelişecek yeri daha azdır. İhtimal avcının yeteneğine bağlıdır (tablodaki son sütun; avcısı olmayan kulüpte ve başlangıç PAF kadrosunda %10). Kimin hazır genç olduğu ayrıca yazılmaz; MY'sinden anlaşılır. Sayılar `settings` › `youth.readyChance`, `youth.readyMaturity`.
 
-**Sonraki sürüm:** Kiralık sistemi. Kiralama da açık artırmadan geçer.
+**Kiralık oyuncu (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Süre bulamayan genç bir sezonluğuna başka bir kulübe kiralanır. **Değişti:** Önceki plan kiralamanın açık artırmadan geçmesiydi; takas ve doğrudan satış geldiği için kiralama da iki menajerin doğrudan anlaşmasıyla yapılır.
+
+- **Kim:** 23 yaş ve altı (`loanPlayer.maxAge`) A takım ya da PAF oyuncusu. Kiralanan oyuncu karşı kulübün A takımına gider.
+- **Teklif:** Takas ekranından "Kiralık" olarak gönderilir; isteğe bağlı kiralama bedeli eklenir (kesinti yok). Yalnızca transfer dönemi açıkken; takastaki onay, süre ve açık teklif sınırları geçerlidir. Bot kulüple kiralama yoktur.
+- **Süre:** Sezon sonuna kadar. Oyuncu sezon sonunda (yaşlanma ve sözleşme işlemlerinden önce) kendi kulübüne döner; erken geri çağırma yoktur. Sözleşmesi o sezon bitiyorsa kiralanamaz.
+- **Maaş ve kadro:** Maaşı kiralayan kulüp öder; oyuncu kiralayanın kadro sınırına (25) ve maaş tavanına sayılır, sahibininkine sayılmaz. Bir kulüp aynı anda en çok 2 oyuncu kiralar ve en çok 2 oyuncu kiraya verir (`loanPlayer.maxIn` / `loanPlayer.maxOut`).
+- **Kısıtlar:** Kiralık oyuncu kendi kulübüne karşı (lig ve kupa) oynayamaz; satılamaz, takasa ve havuza konamaz, serbest bırakılamaz.
+- **Gelişim:** Kiralayan kulübün antrenörü, antrenman odağı ve oynadığı süreyle gelişir. İstatistikleri ve ödülleri oyuncunundur; müzede oynadığı kulübün hanesine yazılır.
+- Kredi (bkz. Stadyum ve ekonomi › Kredi) ayrı bir şeydir; kodda karışmaması için ayar öneki `loanPlayer.*`.
 
 ## Antrenör
 
@@ -565,7 +605,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Korner savunması:** **Karışık** (varsayılan) / Alan / Adam. Ayrıca **ileride adam bırak:** **Hayır** (varsayılan) / Evet.
 - **Serbest vuruş:** **Karışık** (varsayılan) / Direkt şut / Orta.
 - Bu üç duran top talimatı da diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
-- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçilmezse ya da seçilen oyuncu sahada değilse motor seçer. Kaptanın oyuna etkisi yoktur; yalnızca kol bandı olarak görünür.
+- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçilmezse ya da seçilen oyuncu sahada değilse motor seçer. **Kaptan (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Kaptan sahadayken takımı gol yediğinde moral düşüşü azalır. Azalma kaptanın soğukkanlılık ve karar verme ortalamasına bağlıdır: 10 ve altında %0, 20'de %40, arası doğrusal (`engine.captain.maxRelief`). Kaptan oyundan çıkarsa (değişiklik, kırmızı kart, sakatlık) etki biter; yeni kaptan atanmaz. Başka etkisi yoktur.
 - **Yeni senaryolar:** Her birinin kendi talimatları ve oyuncu değişiklikleri olur. Aynı anda birden çok senaryo uyarsa öncelik: **10 kişi kalınca** > **son 15 dakika** > **erken gol yiyince** > geride kalırsak / öne geçersek.
   - **10 kişi kalınca:** Kırmızı kartla 10 (ya da daha az) kişi kalınca, maç sonuna kadar.
   - **Son 15 dakika:** 75. dakikadan sonra, skor berabereyken.
@@ -813,6 +853,37 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 - **Efsaneler:** İstatistikten otomatik seçilir: kulüpte en çok maç oynayan ve en çok gol atan oyuncular (her listeden `settings` › `museum.legendCount`, varsayılan 5) ile Kürdon'dor, Puskás ya da genç oyuncu ödülü kazananlar. Satılan ya da emekli olan oyuncu efsane olarak kalır.
 - **Rekorlar:** En büyük galibiyet, bir oyuncunun kulüpte bir sezonda attığı en çok gol, açık artırmada ödenen en yüksek bedel.
 
+**Sezon hedefi (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Her menajer sezon başında kendine bir hedef seçer; sıralaması ne olursa olsun oynayacak bir şeyi olur.
+
+- **Seçim:** Sezonun ilk lig maçı başlayana kadar üç hedeften biri seçilir, sonra değiştirilemez. Seçmeyenin hedefi olmaz. Bot kulübün hedefi yoktur.
+- **Hedefler:** (1) **Üst sıra:** ligi kulüp sayısının ilk üçte birinde bitir (12 kulüpte ilk 4). (2) **Kupa:** lig kupasında yarı finale çık. (3) **Gençlik:** 21 yaş ve altı oyuncuların lig maçlarında toplam 1500 dakika oynasın (`seasonGoal.youthMinutes`).
+- **Ödül:** Tutturana 3000 jeton (`seasonGoal.reward`) ve menajer sayfasında kalıcı bir rozet. Kulüp kasasına para girmez (kartopu olmasın).
+- **Görünürlük:** Hedefler ve ilerleme herkese açıktır. Sezon sonunda tutan ve tutmayan hedefler haber akışına düşer; sosyal akış tutmayanla dalga geçebilir.
+
+**Menajer sayfası ve ikili geçmiş (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Müze kulübü anlatır; menajer sayfası kişiyi. Kulüp el değiştirse de kayıt menajerle kalır.
+
+- **Menajer sayfası (herkese açık):** Yönettiği sezon sayısı, resmi maçlarda galibiyet / beraberlik / mağlubiyet ve galibiyet yüzdesi, lig ve kupa şampiyonlukları, en iyi lig sırası, oyuncularının kazandığı ödüller, tutan sezon hedefleri, ayın menajeri ödülleri, Salı Turnuvası şampiyonlukları ve iddiadaki net jeton kazancı.
+- **İkili geçmiş:** İki menajer arasındaki bütün resmi maçlar (lig, kupa, play-off): galibiyet / beraberlik / mağlubiyet, atılan ve yenen gol, en farklı maç, son 5 maç. Sıradaki maç kartında, maç ekranında ve menajer sayfasında görünür. Dostluk maçları ve Salı Turnuvası ayrı bir satırda sayılır.
+- Bot kulüple oynanan maçlar genel istatistiğe girer; botla ikili geçmiş tutulmaz.
+
+**Haftanın 11'i ve ayın menajeri (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):**
+
+- **Haftanın 11'i:** Lig haftasının bütün maçları bitince, o hafta en az 60 dakika oynamış oyunculardan maç puanı en yüksek 1 kaleci, 4 savunma, 4 orta saha ve 2 forvet seçilir (4-4-2; mevki, oyuncunun maçta oynadığı yere göre). Eşitlikte gol ve asisti çok olan, sonra genç olan. İki lig varken her ligin 11'i ayrıdır. Haber akışına düşer; oyuncu profilinde ve kulüp müzesinde kaç kez seçildiği yazar. Ödülü yoktur.
+- **Ayın menajeri:** Her 4 lig haftasında bir, o haftalarda en çok puan toplayan menajer (eşitlikte averaj, sonra atılan gol). Ödül 500 jeton (`awards.managerOfMonthReward`) ve menajer sayfasında sayaç. Bot kulüp seçilmez.
+
+**Lig rekorları (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Müzedeki kulüp rekorlarının lig geneli. Herkese açık tek sayfa; yalnızca resmi maçlar sayılır.
+
+- **Maç:** En farklı galibiyet, en gollü maç, bir oyuncunun bir maçta attığı en çok gol, en yüksek maç puanı.
+- **Seri:** En uzun galibiyet serisi, en uzun yenilmezlik serisi, en uzun galibiyetsizlik serisi (kulüp ve menajerle).
+- **Sezon ve kariyer:** Bir sezonda en çok gol ve asist, kariyerde en çok gol ve maç, en genç ve en yaşlı golcü.
+- **Transfer:** Açık artırmada ödenen en yüksek bedel.
+- Rekor kırılınca haber akışına "Rekor" haberi düşer ve sosyal akış paylaşım yazar. Lig sıfırlanınca rekorlar da sıfırlanır.
+
+**Sezon özeti kartı (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Ödül töreni açıklanınca her menajere sezonunu anlatan, paylaşılabilir tek bir görsel hazırlanır (oyuncu paylaşım kartıyla aynı yolla).
+
+- **İçerik:** Lig sırası ve galibiyet / beraberlik / mağlubiyet, en golcü oyuncu, maç puanı en yüksek oyuncu, en iyi ve en kötü açık artırma alımı (ödenen paraya göre maç puanı), en çok puan kaybettiği rakip menajer, en farklı galibiyet, sezon hedefinin sonucu ve iddiadaki net jeton.
+- Yalnızca herkese açık bilgiler kullanılır; gizli değer (PO, GK, yaşlanma profili) yoktur. Kart menajer sayfasında sezon sezon saklanır.
+
 **3D gol tekrarı (Halit kararı, 2026-12-01):**
 
 - Haftanın golü adaylarında ve Puskás adaylarında "3D izle" düğmesi vardır. Maçta kavga çıktıysa maç raporunda "Kavgayı 3D izle" vardır (bkz. Derbiler › Kavga): tekrar faulden 3 saniye önce başlar, kartlardan 2 saniye sonra biter; ağır çekim yoktur, kamera yayın ya da yakın açıdır.
@@ -906,6 +977,11 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
   - **Duyurular:** Admin duyurusu e-postayla da gider.
   - Şifre sıfırlama ve davet dışındaki e-postaları her kullanıcı profilinden türüne göre kapatabilir. Gmail'in günlük gönderim sınırına takılmamak için hatırlatmalar birleştirilir (aynı saatte tek e-posta).
   - **Bildirimler (kullanıcı isteği, 2026-12-07):** takıma gelen ve giden oyuncu (açık artırmada kazanılan, satılan ya da satılmayan, takasla gelen ve giden), günlük antrenman raporu (gelişen oyuncular), takas ve dostluk maçı teklifleri (gelen, kabul, ret, geri çekme), analistin maç sonu raporu. Hatırlatmalar gibi birleşir.
+- **Telefon bildirimi (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Uygulama (PWA) tarayıcının bildirim sistemiyle (Web Push) telefona ve masaüstüne bildirim gönderir. Anahtarlar yalnızca sunucunun ortam değişkenlerindedir (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`); tanımlı değilse bildirim kapalıdır, oyun etkilenmez.
+  - **İzin:** Kullanıcı Hesabım sayfasından cihaz başına açar ve kapatır; izin sorusu yalnızca kullanıcı düğmeye basınca çıkar. iPhone'da uygulamanın ana ekrana eklenmiş olması gerekir; sayfa bunu söyler.
+  - **Ne gider:** Maçına 15 dakika kala (`push.matchLeadMinutes`), teklifin geçildiğinde, takas, kiralama ve dostluk maçı teklifi geldiğinde ya da cevaplandığında, kulübüne trol yapıldığında, Salı Turnuvası kaydı kapanmadan 1 saat önce ve admin duyurusunda. Türler e-posta tercihleriyle aynı anahtarlardan ayrı ayrı kapatılır.
+  - **Sınır:** Kişi başına saatte en çok 4 bildirim (`push.maxPerHour`); fazlası mesaj kutusunda kalır. Gece 00:00–08:00 arasında (lig saati) yalnızca maç bildirimi gider. Bildirim metninde gizli değer ve başkasına ait özel bilgi olmaz; dokununca ilgili sayfa açılır.
+  - Geçersiz olan cihaz kaydı (uygulama silinmiş, izin geri alınmış) ilk hatada silinir.
 - **Mesaj kutusu (kullanıcı isteği, 2026-12-07):** Her kullanıcının sitede bir mesaj kutusu vardır (üst menüde zarf, okunmamış sayısıyla). E-postayla giden her şey (şifre sıfırlama ve davet hariç) buraya da düşer; e-posta kapalı ya da türü kapatılmış olsa bile kutu dolar. Mesaja dokununca okundu olur ve ilgili sayfa açılır; hepsi tek seferde okundu yapılabilir. Mesajlar `settings` › `inbox.keepDays` (60) gün sonra silinir. TODO(design): saklama süresi öneridir.
 
 ## Açık sorular
