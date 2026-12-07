@@ -6,9 +6,12 @@ import {
   LiveTacticStatusSchema,
   MatchdaySpeedSchema,
   MatchdaySpeedsSchema,
+  liveFirstHalfEnd,
+  liveOrderMinute,
   liveRevealedSeconds,
   type LiveMessage,
   type LiveState,
+  type MatchEvent,
   type SpeedChange,
 } from "@kagz/shared";
 import { and, asc, eq } from "drizzle-orm";
@@ -305,7 +308,13 @@ describe.runIf(HAS_TEST_DB)("adminin maç günü hızı (gerçek veritabanı)", 
       (await call("GET", `/matches/${match}/live/tactic`, undefined, cookieA)).json(),
     );
     expect(tactic.nextMinute * 60).toBeGreaterThanOrEqual(horizon + 30);
-    expect(tactic.nextMinute).toBe(Math.ceil((now + 90 + 330 + 330) / 60));
+    // İlk yarıya eklenen süre (uzatma dakikaları) seed'e göre değişir; dakika oyun saatine göre.
+    const firstHalfEnd = liveFirstHalfEnd(
+      [...all]
+        .sort((x, y) => x.seq - y.seq)
+        .map((e) => ({ type: e.type as MatchEvent["type"], t: e.t, added: e.added ?? undefined })),
+    );
+    expect(tactic.nextMinute).toBe(liveOrderMinute(now, 90 + 330 + 330, firstHalfEnd));
 
     // Canlı iddia: oran, dakikanın sonundan 360 maç saniyesi sonraki ana göre (önden bilinen gol
     // fiyattadır).
