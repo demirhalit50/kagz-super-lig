@@ -246,6 +246,8 @@ Scout ya da başka liglerden oyuncu alımı yoktur (scout ağı yalnızca antren
 | Kadro sınırı        | Kadro + kazanılan oyuncular 25'i geçemez. Teklif verirken de kontrol edilir             |
 | Maaş                | Oyuncunun maaşı da teklifle birlikte maaş tavanına karşı kontrol edilir                 |
 
+**Havuzdaki gençler ve istisna yıldızlar (Halit kararı, 2026-12-07):** Havuzdaki 17–21 yaş gençlerin gücü (MY) yaşa göre lig ortalamasının altındadır: 17 yaşında yaklaşık 12, 21 yaşında yaklaşık 4 puan altında (arası kademeli); hiçbiri ortalamanın 2 altını geçmez. Aradaki fark potansiyel payına eklenir, yani gençler yatırım olarak alınır. İstisna olarak her transfer döneminde (yaz ve kış; dönem başına, dalga başına değil) **1–2 yıldız genç** çıkar: 17–19 yaşında, gücü lig ortalamasının 2–6 üstünde, potansiyeli 88–95. Havuzun oyuncu sayısı değişmez; yıldızlar birkaç oyuncunun yerine geçer. Sayılar `settings` › `auction.poolYoungGap` ve `auction.poolWonderkids` içindedir.
+
 **Teklif ekranında görünenler:** Oyuncunun görünen özellikleri, yaşı, MY'si, kendi antrenörünüzün verdiği potansiyel aralığı, en yüksek teklif ve kalan süre. Teklifi kimin verdiği açık artırma bitene kadar gizli kalır.
 
 **Oyuncu satma ve bırakma:**

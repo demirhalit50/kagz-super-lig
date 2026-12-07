@@ -310,14 +310,68 @@ describe("generateAuctionPool", () => {
     expect(share(29, 33)).toBeGreaterThan(0.15);
   });
 
-  it("güç lig ortalaması çevresinde; tecrübelilerin gelişme payı yok denecek kadar az", () => {
+  it("olgunların gücü lig ortalaması çevresinde; tecrübelilerin gelişme payı yok denecek kadar az", () => {
     const players = Array.from({ length: 20 }, (_, i) => pool(30, `guc-${i}`)).flat();
-    const mean = players.reduce((s, p) => s + p.currentAbility, 0) / players.length;
+    const grown = players.filter((p) => p.age >= 22);
+    const mean = grown.reduce((s, p) => s + p.currentAbility, 0) / grown.length;
     expect(Math.abs(mean - 58)).toBeLessThan(3);
-    for (const p of players) {
+    for (const p of grown) {
       expect(Math.abs(p.currentAbility - 58)).toBeLessThanOrEqual(16);
       if (p.age >= 29) expect(p.potential - p.currentAbility).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("gençler yaşa göre zayıf: 17 yaşında ortalamanın ~12, 21'de ~4 altında; potansiyel payı açık", () => {
+    const players = Array.from({ length: 60 }, (_, i) =>
+      generateAuctionPool(new Rng(`genc-${i}`), { size: 30, leagueAbility: 68 }),
+    ).flat();
+    const meanAt = (age: number) => {
+      const group = players.filter((p) => p.age === age && p.potential < 82);
+      return group.reduce((s, p) => s + p.currentAbility, 0) / group.length;
+    };
+    expect(meanAt(17)).toBeGreaterThan(68 - 15);
+    expect(meanAt(17)).toBeLessThan(68 - 9);
+    expect(meanAt(21)).toBeGreaterThan(68 - 7);
+    expect(meanAt(21)).toBeLessThan(68 - 1);
+    // İstisnasız havuzda hiçbir genç (17–21) lig ortalamasını belirgin geçmez.
+    for (const p of players.filter((x) => x.age <= 21)) {
+      expect(p.currentAbility).toBeLessThanOrEqual(68);
+    }
+    const young = players.filter((p) => p.age <= 18 && p.potential < 82);
+    const room = young.reduce((s, p) => s + p.potential - p.currentAbility, 0) / young.length;
+    expect(room).toBeGreaterThan(8);
+  });
+
+  it("istisna yıldızlar: dönem başına 1–2 genç, MY ortalamanın üstünde, PO 88+; sayı değişmez", () => {
+    const wonderkids = {
+      count: [1, 2] as [number, number],
+      age: [17, 19] as [number, number],
+      abilityAbove: [2, 6] as [number, number],
+      potential: [88, 95] as [number, number],
+    };
+    const positions = POSITIONS.flatMap((p) => Array<Position>(24).fill(p));
+    const counts = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      const players = generateAuctionPool(new Rng(`istisna-${i}`), {
+        size: 0,
+        leagueAbility: 68,
+        positions,
+        wonderkids,
+      });
+      expect(players).toHaveLength(288);
+      for (const position of POSITIONS) {
+        expect(players.filter((p) => p.position === position)).toHaveLength(24);
+      }
+      const stars = players.filter((p) => p.age <= 21 && p.currentAbility >= 68 + 1);
+      expect(stars.length).toBeGreaterThanOrEqual(1);
+      expect(stars.length).toBeLessThanOrEqual(2);
+      for (const p of stars) {
+        expect(p.age).toBeLessThanOrEqual(19);
+        expect(p.potential).toBeGreaterThanOrEqual(88);
+      }
+      counts.add(stars.length);
+    }
+    expect([...counts].sort()).toEqual([1, 2]);
   });
 
   it("birkaç yüksek potansiyelli genç içerir (havuzun onda biri kadar, en az bir)", () => {
