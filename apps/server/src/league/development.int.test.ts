@@ -351,6 +351,13 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
+    // Rapor testi A'da görünen değişim bekler. Gelişim tohumu rastgele oyuncu id'sine bağlı olduğu
+    // için potansiyeline yakın ya da 29 yaş üstü kadroda nadiren kimse değişmezdi. A'nın oyuncuları
+    // genç ve potansiyeline uzak olsun: her koşuda kadronun çoğu değişir.
+    await db
+      .update(players)
+      .set({ age: 19, potential: sql`least(99, ${players.currentAbility} + 30)` })
+      .where(eq(players.clubId, A.id));
     await db.insert(settings).values({ key: "bigMoments.baseChance", value: 0 });
     await db.update(clubs).set({ trainingFocus: "physical" }).where(eq(clubs.id, A.id));
     await fixtureOn(A.id, B.id, d0, 1);
