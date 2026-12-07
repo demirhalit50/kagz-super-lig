@@ -1,0 +1,53 @@
+# Tam sezon provası: bir sezonu baştan sona oynatan uzun test (apps/server/src/rehearsal).
+# Her PR'da koşmaz (dakikalar sürer): her gece ve elle (Actions › Sezon provası › Run workflow).
+# Yayın (deploy) işi BU REPODA YOKTUR ve eklenmez (bkz. CLAUDE.md, Değişmez kural 7).
+name: Sezon provası
+
+on:
+  schedule:
+    # Her gece 03:17 (UTC): CI'ın yoğun olmadığı saat.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal
+  cancel-in-progress: true
+
+jobs:
+  season:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kagz
+          POSTGRES_PASSWORD: kagz
+          POSTGRES_DB: kagz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kagz"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Tam sezon provası
+        run: pnpm --filter @kagz/server rehearsal
+        env:
+          TEST_DATABASE_URL: postgres://kagz:kagz@localhost:5432/kagz
