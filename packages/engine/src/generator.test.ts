@@ -49,6 +49,17 @@ describe("generatePlayer", () => {
     expect(share("late")).toBeCloseTo(0.2, 1);
   });
 
+  it("kişilik: çoğunluk standart (~%60), tembel az (~%7)", () => {
+    const share = (k: string) => players.filter((p) => p.personality === k).length / players.length;
+    expect(share("standard")).toBeGreaterThan(0.57);
+    expect(share("standard")).toBeLessThan(0.63);
+    expect(share("professional")).toBeCloseTo(0.15, 1);
+    expect(share("ambitious")).toBeCloseTo(0.1, 1);
+    expect(share("mediaDarling")).toBeCloseTo(0.08, 1);
+    expect(share("lazy")).toBeGreaterThan(0.05);
+    expect(share("lazy")).toBeLessThan(0.09);
+  });
+
   it("MY hiçbir zaman PO'yu geçmez ve özelliklerle tutarlı", () => {
     for (const p of players.slice(0, 2000)) {
       expect(p.currentAbility).toBeLessThanOrEqual(p.potential);

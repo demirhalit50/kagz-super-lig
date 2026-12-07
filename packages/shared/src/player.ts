@@ -34,11 +34,22 @@ export const POSITION_LABELS: Record<Position, string> = {
   ST: "SF",
 };
 
-export const PERSONALITIES = ["ambitious", "lazy", "professional", "mediaDarling"] as const;
+/**
+ * Kişilik (GAME_DESIGN › Kişilik). Çoğunluk standarttır (kullanıcı isteği, 2026-12-07); diğerleri
+ * gelişim hızını biraz değiştirir ve spikerin haberlerine malzeme olur.
+ */
+export const PERSONALITIES = [
+  "standard",
+  "ambitious",
+  "lazy",
+  "professional",
+  "mediaDarling",
+] as const;
 export const PersonalitySchema = z.enum(PERSONALITIES);
 export type Personality = z.infer<typeof PersonalitySchema>;
 
 export const PERSONALITY_LABELS: Record<Personality, string> = {
+  standard: "Standart",
   ambitious: "Hırslı",
   lazy: "Tembel",
   professional: "Profesyonel",

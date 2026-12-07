@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "./common";
-import { EmailTopicSchema } from "./email";
+import { EMAIL_TOPICS } from "./email";
 
 /**
  * Mesaj kutusu (kullanıcı isteği, 2026-12-07; GAME_DESIGN › Teknik notlar › Mesaj kutusu).
@@ -10,18 +10,31 @@ import { EmailTopicSchema } from "./email";
  * duyurular buraya düşer. Aynı mesaj e-postayla da gider; e-postayı türüne göre profilden kapatmak
  * mesaj kutusunu etkilemez. Mesajlar `settings` › `inbox.keepDays` gün sonra silinir.
  *
- * Türler e-postanınkilerle aynıdır (`EMAIL_TOPICS`).
+ * Türler e-postanınkilerle aynıdır (`EMAIL_TOPICS`); yalnızca `troll` e-postayla gitmez.
+ *
+ * Troll bot (GAME_DESIGN › Yapay zeka spiker › Troll bot; Halit kararı, 2026-12-07): ligin troll
+ * botu menajere kişiye özel dalga geçen mesajlar yazar (`topic: "troll"`). Menajer her birine bir
+ * kez cevap yazabilir (`replyable`); cevap bir olasılıkla haber akışında "Troll köşesi" haberinde
+ * alıntılanır.
  */
+export const INBOX_TOPICS = [...EMAIL_TOPICS, "troll"] as const;
+export const InboxTopicSchema = z.enum(INBOX_TOPICS);
+export type InboxTopic = z.infer<typeof InboxTopicSchema>;
+
 export const InboxMessageSchema = z
   .object({
     id: z.string().regex(/^\d+$/),
-    topic: EmailTopicSchema,
+    topic: InboxTopicSchema,
     title: z.string(),
     body: z.string(),
     /** Sitede ilgili sayfa (ör. `/training`); yoksa null. */
     path: z.string().nullable(),
     createdAt: IsoDateTimeSchema,
     read: z.boolean(),
+    /** Troll botun mesajı: cevap yazılabilir mi (henüz cevaplanmadı ve süresi geçmedi). */
+    replyable: z.boolean().optional(),
+    /** Menajerin bu mesaja yazdığı cevap; yoksa yok ya da null. */
+    reply: z.string().nullable().optional(),
   })
   .strict();
 export type InboxMessage = z.infer<typeof InboxMessageSchema>;
@@ -47,8 +60,19 @@ export const MarkInboxReadBodySchema = z
   .strict();
 export type MarkInboxReadBody = z.infer<typeof MarkInboxReadBodySchema>;
 
+/** Troll bota yazılan cevabın en uzun hali (karakter). */
+export const TROLL_REPLY_MAX = 500;
+
+/** Troll botun mesajına cevap (`POST /me/inbox/:id/reply`). */
+export const InboxReplyBodySchema = z
+  .object({ text: z.string().trim().min(1).max(TROLL_REPLY_MAX) })
+  .strict();
+export type InboxReplyBody = z.infer<typeof InboxReplyBodySchema>;
+
+export const InboxMessageParamsSchema = z.object({ id: z.string().regex(/^\d+$/) }).strict();
+
 /** Mesaj kutusundaki tür etiketleri (kısa). */
-export const INBOX_TOPIC_LABELS: Record<z.infer<typeof EmailTopicSchema>, string> = {
+export const INBOX_TOPIC_LABELS: Record<InboxTopic, string> = {
   tactic: "Taktik",
   outbid: "Transfer",
   transferWindow: "Transfer",
@@ -58,4 +82,5 @@ export const INBOX_TOPIC_LABELS: Record<z.infer<typeof EmailTopicSchema>, string
   trade: "Takas",
   friendly: "Dostluk",
   report: "Rapor",
+  troll: "Troll",
 };

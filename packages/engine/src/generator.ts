@@ -29,7 +29,7 @@ export interface GeneratorConfig {
   growthRateSd: number;
   /** Yaşlanma profili olasılıkları. */
   agingWeights: Record<AgingProfile, number>;
-  /** Kişilik olasılıkları. TODO(design): GAME_DESIGN oranları vermiyor; şimdilik eşit. */
+  /** Kişilik olasılıkları (GAME_DESIGN › Kişilik; kullanıcı isteği, 2026-12-07). */
   personalityWeights: Record<Personality, number>;
 }
 
@@ -42,7 +42,13 @@ export const DEFAULT_GENERATOR_CONFIG: GeneratorConfig = {
   growthRateMax: 1.4,
   growthRateSd: 0.15,
   agingWeights: { early: 0.2, normal: 0.6, late: 0.2 },
-  personalityWeights: { ambitious: 1, lazy: 1, professional: 1, mediaDarling: 1 },
+  personalityWeights: {
+    standard: 0.6,
+    professional: 0.15,
+    ambitious: 0.1,
+    mediaDarling: 0.08,
+    lazy: 0.07,
+  },
 };
 
 export type GeneratedPlayer = Omit<PlayerInternal, "id" | "clubId" | "shirtNumber">;

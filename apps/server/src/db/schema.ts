@@ -16,6 +16,7 @@ import type {
   CupRoundKey,
   Division,
   EmailTopic,
+  InboxTopic,
   FeedPostKind,
   FinanceKind,
   LoanPlan,
@@ -82,6 +83,7 @@ export const userRole = pgEnum("user_role", ["player", "admin", "guest"]);
 export const inviteKind = pgEnum("invite_kind", ["new", "reset"]);
 export const agingProfile = pgEnum("aging_profile", ["early", "normal", "late"]);
 export const personality = pgEnum("personality", [
+  "standard",
   "ambitious",
   "lazy",
   "professional",
@@ -254,7 +256,7 @@ export const inboxMessages = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    topic: text("topic").$type<EmailTopic>().notNull(),
+    topic: text("topic").$type<InboxTopic>().notNull(),
     key: text("key").notNull(),
     title: text("title").notNull(),
     body: text("body").notNull(),
