@@ -2,7 +2,7 @@ import { INBOX_LIMIT, type Inbox, type InboxMessage } from "@kagz/shared";
 
 /**
  * Mock mesaj kutusu (gerçekte sunucu; GAME_DESIGN › Teknik notlar › Mesaj kutusu). Kulübü olan
- * kullanıcıya birkaç örnek mesaj konur.
+ * kullanıcıya birkaç örnek mesaj konur; biri troll botun cevap yazılabilen mesajıdır.
  */
 const boxes = new Map<string, InboxMessage[]>();
 let nextId = 1;
@@ -12,6 +12,16 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 function seed(): InboxMessage[] {
   const make = (m: Omit<InboxMessage, "id">): InboxMessage => ({ ...m, id: String(nextId++) });
   return [
+    make({
+      topic: "troll",
+      title: "Yine mi yenildin be koçum?",
+      body: "Üç maçtır gol atamıyorsun, forvetin sahada mı tribünde mi belli değil. Taktiği kim kurdu, kahveci mi?",
+      path: null,
+      createdAt: ago(10),
+      read: false,
+      replyable: true,
+      reply: null,
+    }),
     make({
       topic: "training",
       title: "Antrenman raporu: 3 oyuncu gelişti",
@@ -58,6 +68,21 @@ export function mockInbox(userId: string): Inbox {
 
 export function markMockInboxRead(userId: string, ids?: readonly string[]): Inbox {
   for (const m of boxOf(userId)) if (!ids || ids.includes(m.id)) m.read = true;
+  return mockInbox(userId);
+}
+
+/** Troll mesajına bir kez cevap; mesaj yoksa ya da cevaplanamıyorsa hata türü. */
+export function replyMockInbox(
+  userId: string,
+  id: string,
+  text: string,
+): Inbox | "not_found" | "closed" {
+  const message = boxOf(userId).find((m) => m.id === id && m.topic === "troll");
+  if (!message) return "not_found";
+  if (!message.replyable) return "closed";
+  message.reply = text;
+  message.replyable = false;
+  message.read = true;
   return mockInbox(userId);
 }
 

@@ -122,7 +122,13 @@ import {
   ResetPasswordBodySchema,
 } from "./password-reset";
 import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
-import { InboxSchema, InboxUnreadSchema, MarkInboxReadBodySchema } from "./inbox";
+import {
+  InboxMessageParamsSchema,
+  InboxReplyBodySchema,
+  InboxSchema,
+  InboxUnreadSchema,
+  MarkInboxReadBodySchema,
+} from "./inbox";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { CompetitionSchema, FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
@@ -385,6 +391,15 @@ export const contractPart1 = {
     method: "POST",
     path: "/me/inbox/read",
     body: MarkInboxReadBodySchema,
+    response: InboxSchema,
+    access: "user",
+  }),
+  /** Troll botun mesajına bir kez cevap yazar (bkz. inbox.ts › InboxReplyBody); güncel kutuyu döner. */
+  replyInbox: endpoint({
+    method: "POST",
+    path: "/me/inbox/:id/reply",
+    params: InboxMessageParamsSchema,
+    body: InboxReplyBodySchema,
     response: InboxSchema,
     access: "user",
   }),

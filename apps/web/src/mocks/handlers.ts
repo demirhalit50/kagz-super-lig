@@ -81,7 +81,7 @@ import {
   resetFriendlies,
 } from "./friendlies";
 import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
-import { markMockInboxRead, mockInbox, resetInbox } from "./inbox";
+import { markMockInboxRead, mockInbox, replyMockInbox, resetInbox } from "./inbox";
 import {
   auctionState,
   coachAuctionState,
@@ -1281,6 +1281,16 @@ export const handlers = [
     const parsed = contract.markInboxRead.body.safeParse(body ?? {});
     if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
     return markMockInboxRead(user.id, parsed.data.ids);
+  }),
+  handle(contract.replyInbox, ({ params, body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.replyInbox.body.safeParse(body ?? {});
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const result = replyMockInbox(user.id, params.id ?? "", parsed.data.text);
+    if (result === "not_found") return error(404, "not_found", "Mesaj bulunamadı");
+    if (result === "closed") return error(400, "bad_request", "Bu mesaja zaten cevap yazdın");
+    return result;
   }),
   handle(contract.listSponsors, () => listSponsors()),
   handle(contract.getClubSponsor, ({ params }) => {

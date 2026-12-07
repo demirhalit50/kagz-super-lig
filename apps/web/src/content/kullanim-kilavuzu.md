@@ -32,9 +32,10 @@
   - günlük antrenman raporu (gelişen oyuncular),
   - takas ve dostluk maçı teklifleri (gelen, kabul edilen, reddedilen),
   - transferde teklifinin geçilmesi, transfer dönemi ya da yeni dalga, taktik hatırlatması,
-  - analistinin maç sonu raporu, lig duyuruları.
+  - analistinin maç sonu raporu, lig duyuruları,
+  - ligin troll botu **Ahmet Çakamaz**'ın sana özel lafları (maçtan ve transferden sonra). Her birine bir kez **Cevap yaz**; cevabın bazen haberlerde "Troll köşesi"nde alıntılanıp trollenir. Bunlar e-postayla gelmez.
     Mesaja dokununca okundu olur ve ilgili sayfa açılır. Mesajlar 60 gün saklanır.
-- **E-posta:** Mesaj kutusuna düşen her şey e-postayla da gelir. **Profil** sayfasından hangi türleri e-postayla almak istediğini seçersin; kapattığın tür yine mesaj kutusuna düşer. Gmail sınırı yüzünden duyuru dışındaki e-postalar birleşir: saatte en çok bir e-posta gelir.
+- **E-posta:** Mesaj kutusuna düşen her şey (troll botunkiler hariç) e-postayla da gelir. **Profil** sayfasından hangi türleri e-postayla almak istediğini seçersin; kapattığın tür yine mesaj kutusuna düşer. Gmail sınırı yüzünden duyuru dışındaki e-postalar birleşir: saatte en çok bir e-posta gelir.
 
 ### Menajer mi, misafir mi?
 

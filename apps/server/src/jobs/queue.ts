@@ -3,6 +3,7 @@ import { Redis } from "ioredis";
 import { runMatchCommentaries } from "../ai/commentary";
 import { runFeed } from "../ai/feed";
 import { runNews } from "../ai/news";
+import { runTrollBot } from "../ai/troll-bot";
 import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import type { Mailer } from "../mail/mailer";
@@ -102,10 +103,21 @@ export async function startMatchdayJobs(
       const commentary = await runMatchCommentaries(db, ai, new Date());
       const news = await runNews(db, ai, new Date());
       const feed = await runFeed(db, ai, new Date());
-      const summary = { commentary, news, feed };
-      if (commentary.failed.length || news.failed.length || feed.failed.length) {
+      const troll = await runTrollBot(db, ai, new Date());
+      const summary = { commentary, news, feed, troll };
+      if (
+        commentary.failed.length ||
+        news.failed.length ||
+        feed.failed.length ||
+        troll.failed.length
+      ) {
         log.error({ summary }, "Spiker bazı metinleri yazamadı");
-      } else if (commentary.written.length || news.written.length || feed.written.length) {
+      } else if (
+        commentary.written.length ||
+        news.written.length ||
+        feed.written.length ||
+        troll.written.length
+      ) {
         log.info({ summary }, "Spiker yazdı");
       }
       return summary;

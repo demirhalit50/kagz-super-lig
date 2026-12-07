@@ -9,6 +9,7 @@ import type {
   WalletTx,
 } from "@kagz/shared";
 import {
+  bigint,
   boolean,
   doublePrecision,
   index,
@@ -20,7 +21,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { clubs, fixtures, news, players, users } from "./schema";
+import { clubs, fixtures, inboxMessages, news, players, users } from "./schema";
 
 /**
  * Sosyal özelliklerin tabloları (CLAUDE.md › Halit'e atanan sunucu işleri): haftanın golü,
@@ -224,3 +225,22 @@ export const liveBets = pgTable(
     index("live_bets_open_idx").on(t.status, t.fixtureId),
   ],
 );
+
+/**
+ * Troll bota yazılan cevaplar (GAME_DESIGN › Yapay zeka spiker › Troll bot; shared `inbox.ts`).
+ * Her troll mesajına bir cevap. `publish`: cevap yazılırken `trollBot.replyPublishChance`
+ * olasılığıyla belirlenir; true ise bot cevabı alıntılayan bir "Troll köşesi" haberi yazar (iş
+ * kaydı `ai_news`'te `trollReply:<mesaj>` anahtarıyla). Mesaj silinince cevap da silinir.
+ */
+export const trollReplies = pgTable("troll_replies", {
+  inboxMessageId: bigint("inbox_message_id", { mode: "number" })
+    .primaryKey()
+    .references(() => inboxMessages.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "set null" }),
+  text: text("text").notNull(),
+  publish: boolean("publish").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

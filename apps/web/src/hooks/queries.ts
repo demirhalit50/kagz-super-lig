@@ -292,6 +292,19 @@ export function useMarkInboxRead() {
   });
 }
 
+/** Troll botun mesajına bir kez cevap (shared `inbox.ts` › InboxReplyBody). */
+export function useReplyInbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) =>
+      api.replyInbox({ params: { id }, body: { text } }),
+    onSuccess: (inbox) => {
+      qc.setQueryData(INBOX_KEY, inbox);
+      qc.setQueryData(INBOX_UNREAD_KEY, { unread: inbox.unread });
+    },
+  });
+}
+
 /** Herkese açık işlem kaydı, sayfa sayfa (en yeniden eskiye). */
 export const AUDIT_LOG_KEY = ["audit-log"] as const;
 export const useAuditLog = () =>
