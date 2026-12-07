@@ -385,8 +385,11 @@ export async function auctionState(
   // Sıra tutara göre azalan: her oyuncunun ilk satırı en yüksek tekliftir.
   const top = new Map<string, { clubId: string; amount: number }>();
   const counts = new Map<string, number>();
+  /** Soran kulübün her oyuncudaki en yüksek teklifi (geçilmiş olsa da). */
+  const myBest = new Map<string, number>();
   for (const b of bidRows) {
     if (!top.has(b.lotId)) top.set(b.lotId, b);
+    if (b.clubId === clubId && !myBest.has(b.lotId)) myBest.set(b.lotId, b.amount);
     counts.set(b.lotId, (counts.get(b.lotId) ?? 0) + 1);
   }
 
@@ -408,6 +411,7 @@ export async function auctionState(
       endsAt: lot.endsAt.toISOString(),
       status,
       leading: status === "open" && mine,
+      myBid: myBest.get(lot.id) ?? null,
       winnerClubId: status === "sold" ? (lot.winnerClubId ?? highest?.clubId ?? null) : null,
       sellerClubId: lot.sellerClubId,
       wave: waveOf(auction!.startsAt, lot.opensAt, rules),

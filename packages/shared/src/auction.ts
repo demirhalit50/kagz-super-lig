@@ -106,6 +106,12 @@ export const LotSchema = z
     status: z.enum(["open", "sold", "unsold"]),
     /** İsteyen kulüp şu an en yüksek teklifi verdiyse true. */
     leading: z.boolean(),
+    /**
+     * İsteyen kulübün bu oyuncuya verdiği en yüksek teklif; teklif vermediyse (ya da kulübü yoksa)
+     * null. Geçilse de kalır: "Teklif verdiklerim" listesi ve "Teklifin geçildi" bundan çıkar.
+     * Yalnızca soranın kendi teklifidir, başkasınınki görünmez.
+     */
+    myBid: MoneySchema.nullable().optional(),
     /** Satıldıysa kazanan kulüp; açıkken her zaman null. */
     winnerClubId: IdSchema.nullable(),
     /** Oyuncuyu havuza koyan kulüp (lig havuzuysa null). Kendi oyuncuna teklif verilemez. */

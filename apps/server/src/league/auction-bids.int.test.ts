@@ -126,6 +126,7 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
       highestBid: lot.basePrice,
       bidCount: 1,
       leading: true,
+      myBid: lot.basePrice,
       minNextBid: minNextBid(lot.basePrice, lot.basePrice),
       status: "open",
       winnerClubId: null,
@@ -168,6 +169,8 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
       highestBid: lot.basePrice,
       bidCount: 1,
       leading: false,
+      // Rakip yalnızca kendi teklifini görür.
+      myBid: null,
       winnerClubId: null,
     });
     expect(seen.finance).toMatchObject({ clubId: B.id, blocked: 0 });
@@ -199,7 +202,7 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
     expect(await db.select().from(bids)).toHaveLength(1);
   });
 
-  it("teklif geçilince para anında serbest kalır", async () => {
+  it("teklif geçilince para anında serbest kalır; kendi teklifi görünmeye devam eder", async () => {
     const lot = lots[0]!;
     const min = minNextBid(lot.basePrice, lot.basePrice);
     expect(min).toBe(Math.ceil(lot.basePrice * 1.05));
@@ -212,10 +215,12 @@ describe.runIf(HAS_TEST_DB)("açık artırma: teklif, bloke ve kapanış (gerçe
     });
     const mine = await state(cookieA);
     expect(mine.finance).toMatchObject({ blocked: 0, available: OPENING, leadingCount: 0 });
+    // Geçilen teklif "Teklif verdiklerim"de kalır (kulübün kendi en yüksek teklifi).
     expect(mine.lots.find((l) => l.id === lot.id)).toMatchObject({
       highestBid: min,
       bidCount: 2,
       leading: false,
+      myBid: lot.basePrice,
     });
   });
 

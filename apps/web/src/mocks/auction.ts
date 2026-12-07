@@ -52,7 +52,14 @@ const SQUAD_MAX = 25;
 interface LotState {
   base: Omit<
     Lot,
-    "highestBid" | "bidCount" | "minNextBid" | "endsAt" | "status" | "leading" | "winnerClubId"
+    | "highestBid"
+    | "bidCount"
+    | "minNextBid"
+    | "endsAt"
+    | "status"
+    | "leading"
+    | "myBid"
+    | "winnerClubId"
   >;
   highest: number | null;
   leaderClubId: string | null;
@@ -62,6 +69,8 @@ interface LotState {
 }
 
 let auction: Auction;
+/** Kulüplerin her oyuncudaki en yüksek teklifi (`${lotId}:${clubId}` → tutar; geçilse de kalır). */
+const ownBids = new Map<string, number>();
 /** Admin dönemi erken kapattıysa zamanı. */
 let closedEarlyAt: number | null = null;
 const windowStart = () => Date.parse(auction.startsAt);
@@ -144,6 +153,7 @@ function openWindow(start: number) {
     status: "open",
   };
   lots = buildPool();
+  ownBids.clear();
 }
 
 resetAuction();
@@ -161,6 +171,7 @@ function viewLot(l: LotState, clubId: string | null, now: number): Lot {
     endsAt: new Date(l.endsAt).toISOString(),
     status,
     leading: !!clubId && l.leaderClubId === clubId,
+    myBid: clubId ? (ownBids.get(`${l.base.id}:${clubId}`) ?? null) : null,
     winnerClubId: status === "sold" ? l.leaderClubId : null,
     wave: l.wave,
   };
@@ -291,6 +302,7 @@ export function placeBid(
   l.highest = amount;
   l.leaderClubId = clubId;
   l.bidCount += 1;
+  ownBids.set(`${l.base.id}:${clubId}`, amount);
   if (l.endsAt - now < EXTENSION_MS) l.endsAt = now + EXTENSION_MS;
   return { ok: true, lot: viewLot(l, clubId, now), finance: financeOf(clubId, now) };
 }
