@@ -82,6 +82,7 @@ export const userRole = pgEnum("user_role", ["player", "admin", "guest"]);
 export const inviteKind = pgEnum("invite_kind", ["new", "reset"]);
 export const agingProfile = pgEnum("aging_profile", ["early", "normal", "late"]);
 export const personality = pgEnum("personality", [
+  "standard",
   "ambitious",
   "lazy",
   "professional",

@@ -100,6 +100,11 @@ export const SETTINGS = {
     default: 0.5,
     description: "Düzenli oynayan sayılmak için son 4 maçtaki dakikaların en az bu oranı",
   },
+  "development.personality.standard": {
+    schema: z.number().min(0.5).max(1.5),
+    default: 1,
+    description: "Kişilik çarpanı: standart (oyuncuların çoğu)",
+  },
   "development.personality.ambitious": {
     schema: z.number().min(0.5).max(1.5),
     default: 1.08,

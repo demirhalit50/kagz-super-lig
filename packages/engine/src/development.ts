@@ -38,7 +38,7 @@ export const DEFAULT_DEVELOPMENT_RULES: DevelopmentRules = {
   focusMultiplier: 1.2,
   otherMultiplier: 0.93,
   minutesFactor: { regular: 1, partial: 0.8, none: 0.5 },
-  personality: { ambitious: 1.08, professional: 1.04, mediaDarling: 0.97, lazy: 0.9 },
+  personality: { standard: 1, ambitious: 1.08, professional: 1.04, mediaDarling: 0.97, lazy: 0.9 },
   noise: 0.03,
   secondaryShare: 0.5,
 };

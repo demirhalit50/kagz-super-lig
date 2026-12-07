@@ -57,6 +57,7 @@ export async function developmentRules(db: Db): Promise<DevelopmentRules> {
       none: await getSetting(db, "development.minutes.noneFactor"),
     },
     personality: {
+      standard: await getSetting(db, "development.personality.standard"),
       ambitious: await getSetting(db, "development.personality.ambitious"),
       professional: await getSetting(db, "development.personality.professional"),
       mediaDarling: await getSetting(db, "development.personality.mediaDarling"),
