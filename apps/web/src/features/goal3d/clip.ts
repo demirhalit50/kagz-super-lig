@@ -143,7 +143,7 @@ const MAX_GOAL_HEIGHT = 2.2;
  * edilir (Halit kararı, 2026-12-01): orta, uzun top, korner ve serbest vuruş yay çizer; şut
  * kaleye zorluğuna göre yüksekte girer (zor gol köşeye). Ötekiler yerde. Rastgelelik yoktur.
  */
-export function ballHeight(events: MatchEvent[], t: number): number {
+export function ballHeight(events: MatchEvent[], t: number, recorded = 0): number {
   let i = -1;
   for (let k = 0; k < events.length; k++) {
     if (events[k]!.t > t) break;
@@ -152,6 +152,9 @@ export function ballHeight(events: MatchEvent[], t: number): number {
   const e = events[i];
   const next = events[i + 1];
   if (!e || !next || next.t <= e.t) return 0;
+  // Direğe çarpan şut: yüksekliği motor kaydeder (top direğe çarptığı yükseklikte varır, sonra
+  // yere iner); `recorded` o andaki karenin yüksekliği.
+  if ((e.type === "shot" && next.woodwork) || e.woodwork) return recorded;
   const s = Math.min(1, Math.max(0, (t - e.t) / (next.t - e.t)));
   const arc = (peak: number) => peak * 4 * s * (1 - s);
   // Taç: top atanın elinde göğüs hizasında, atıştan önce başının üstüne kalkar; atış oradan

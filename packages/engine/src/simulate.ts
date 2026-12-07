@@ -153,6 +153,7 @@ export function simulateMatch(
     xg: e.xg,
     ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
     ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
+    ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
     snapshot: movement.snapshots[seq]!,
   }));
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).

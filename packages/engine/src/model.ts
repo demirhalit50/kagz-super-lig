@@ -228,6 +228,12 @@ export const MODEL = {
     longFarOdds: 0.8,
   },
 
+  /**
+   * Direk (GAME_DESIGN › Direk): kaçan şutun direğe çarpma olasılığı ve bunların üst direk payı.
+   * Yalnızca görsel ve anlatım (görsel rastgelelikten seçilir): sonucu ve sıradaki olayları
+   * değiştirmez. Maç başına ~12 kaçan şut → ~0,7 direk (gerçek maç ortalaması).
+   */
+  woodwork: { chance: 0.055, barShare: 0.4 },
   restart: {
     blockCorner: 0.3,
     saveCorner: 0.25,

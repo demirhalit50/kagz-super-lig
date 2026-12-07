@@ -1,4 +1,4 @@
-import type { Side } from "@kagz/shared";
+import type { Side, Woodwork } from "@kagz/shared";
 
 /**
  * Topun izi ve saha koordinatları (yalnızca görsel; skoru ve olayları ETKİLEMEZ). Oyuncu ve top
@@ -41,6 +41,11 @@ export interface Keyframe {
   kickAt?: number;
   /** Duran top: top bu noktaya konur (santra, korner, penaltı, serbest vuruş, kale vuruşu, taç). */
   place?: boolean;
+  /**
+   * Vuruşla gelen top önce bu noktaya (direk; `x`, `y` desimetre, `z` metre yükseklik) çarpar,
+   * oradan yavaşlayıp `x`, `y`'ye gider (yalnızca görsel).
+   */
+  via?: { x: number; y: number; z: number };
   phase: BallPhase;
 }
 
@@ -83,6 +88,27 @@ export const MISS_PAST_LINE = 12;
  */
 export function missOutPoint(side: Side, fy: number): [number, number] {
   return toAbs(side, 1 + MISS_PAST_LINE / PITCH_L, fy);
+}
+
+/** Kale (metre): direkler kale ortasından 3,66 m yanda, üst direk 2,44 m yüksekte. */
+export const GOAL_POST_HALF = 3.66;
+export const GOAL_BAR_HEIGHT = 2.44;
+
+/**
+ * Direğe çarpan şutta topun çarptığı yer (GAME_DESIGN › Direk): `side` şutu çeken takım, `outFy`
+ * topun auta çıkacağı yan (bkz. `missOutPoint`). Yan direkte top o yandaki direğe 0,2–2 m
+ * yükseklikte, üst direkte kalenin o yarısında bir noktaya çarpar. `u` 0–1 (görsel rastgelelik).
+ */
+export function woodworkPoint(
+  side: Side,
+  kind: Woodwork,
+  outFy: number,
+  u: number,
+): { x: number; y: number; z: number } {
+  const sign = outFy >= 0.5 ? 1 : -1;
+  const off = kind === "post" ? GOAL_POST_HALF : 0.4 + u * (GOAL_POST_HALF - 0.9);
+  const [x, y] = toAbs(side, 1, 0.5 + (sign * off * 10) / PITCH_W);
+  return { x, y, z: kind === "post" ? 0.2 + u * 1.8 : GOAL_BAR_HEIGHT };
 }
 
 /**

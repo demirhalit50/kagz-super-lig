@@ -128,10 +128,31 @@ describe("anlatılacak olaylar", () => {
 
     const few = selectStoryEvents(m.events, 4).map((e) => e.type);
     expect(few).toEqual(["goal", "goal", "goal", "goal"]);
+
+    // Direkten dönen şut küçük fırsat olsa da büyük fırsattan önce girer.
+    const woodwork = m.events.map((e) =>
+      e.type === "miss" ? { ...e, woodwork: "bar" as const } : e,
+    );
+    const hit = selectStoryEvents(woodwork, 13).map((e) => e.type);
+    expect(hit).toContain("miss");
+    expect(hit).not.toContain("save");
   });
 });
 
 describe("anlatım istemi", () => {
+  it("direkten dönen şut ayrı satırla yazılır (yan direk / üst direk)", () => {
+    const rows = (woodwork: "post" | "bar") => {
+      const m = match();
+      const events = m.events.map((e) => (e.type === "miss" ? { ...e, woodwork } : e));
+      return commentaryPrompt({ name: "Spiker Rıza", style: "Trol." }, { ...m, events }, 50).prompt;
+    };
+    expect(rows("post")).toContain(
+      "DİREK | Kartal Spor: Ev Oyuncu 9 vurdu, top direkten dönüp auta çıktı (zor şut)",
+    );
+    expect(rows("bar")).toContain("top üst direkten dönüp auta çıktı");
+    expect(rows("bar")).not.toContain("kaçan şut | Kartal Spor");
+  });
+
   it("olayları skor ve ayrıntılarla yazar; adlar temizlenir; yalnızca seçilen olaylar", () => {
     const m = match();
     const p = commentaryPrompt({ name: "Spiker Rıza", style: "Trol." }, m, 50);

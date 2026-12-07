@@ -34,6 +34,7 @@ import type {
   PressTone,
   PositionFrame,
   ShotKind,
+  Woodwork,
   SpeedChange,
   SponsorOffer,
   SponsorOfferKind,
@@ -868,6 +869,8 @@ export const matchEvents = pgTable(
     difficulty: integer("difficulty"),
     /** Vuruş tipi (yalnızca şut olaylarında; GAME_DESIGN › Vuruş tipi). Eski maçlarda yok. */
     shotKind: text("shot_kind").$type<ShotKind>(),
+    /** Direğe çarpan şut (yalnızca `miss` olaylarında; GAME_DESIGN › Direk). Eski maçlarda yok. */
+    woodwork: text("woodwork").$type<Woodwork>(),
     snapshot: jsonb("snapshot").$type<PositionFrame>().notNull(),
   },
   (t) => [uniqueIndex("match_events_fixture_seq").on(t.fixtureId, t.seq)],

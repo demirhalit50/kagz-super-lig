@@ -67,6 +67,7 @@ export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch 
       playerId: matchEvents.playerId,
       targetPlayerId: matchEvents.targetPlayerId,
       xg: matchEvents.xg,
+      woodwork: matchEvents.woodwork,
     })
     .from(matchEvents)
     .where(and(eq(matchEvents.fixtureId, fixtureId), inArray(matchEvents.type, STORY_EVENT_TYPES)))

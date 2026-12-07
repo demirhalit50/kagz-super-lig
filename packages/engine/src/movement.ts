@@ -4,6 +4,7 @@ import type { RoleBias } from "./model";
 import { styledBias, type PersonalStyle } from "./play-style";
 import {
   BALL_SPEED,
+  GOAL_POST_HALF,
   PITCH_L,
   PITCH_W,
   type BallPhase,
@@ -111,6 +112,8 @@ const SET_LOOKAHEAD = 30;
 const KICKOFF_LOOKAHEAD = 20;
 /** Duran topta top yerine bu hızla taşınır (m/s). */
 const FETCH_SPEED = 8;
+/** Direğe çarpan top bu ortalama hızla seker (m/s; yavaşlayarak). */
+const BOUNCE_SPEED = 9;
 /**
  * Havadan giden topun tepe yüksekliği (m; yalnızca görsel): mesafe × oran, alt ve üst sınırla.
  * Uzun top 2,5–9 m, orta (korner dahil) 1,5–4 m; pas ve şut yerden gider.
@@ -208,6 +211,13 @@ interface Flight {
   ease: number;
   /** Havadan giden topun tepe yüksekliği (m); yoksa top yerden gider. Yükseklik parabol çizer. */
   apex?: number;
+  /** Uçuşun başındaki ve sonundaki yükseklik (m; direğe çarpan şut). Yoksa 0. */
+  z0?: number;
+  z1?: number;
+  /** Top varış noktasına (direk) çarpınca yön değiştirip buraya seker. */
+  bounce?: { x: number; y: number };
+  /** Top çarpmadan hemen önceki örnekte direkte kaydedildi (bkz. `moveBall`). */
+  snapped?: boolean;
 }
 
 /** Vuruş hızına göre uçuşta yavaşlama (`BALL_SPEED`: pas < orta, uzun top < şut). */
@@ -219,7 +229,7 @@ const cappedEase = (ease: number, avg: number, limit: number) =>
   avg > 0 ? clamp(limit / avg - 1, 0, ease) : ease;
 
 /** Kale ağzının yarı genişliği (m; 7,32 m'lik kale). */
-const POST_HALF = 3.66;
+const POST_HALF = GOAL_POST_HALF;
 /** Kaleci gövdesinin ortası kale ortasından yana en çok bu kadar kayar (direğin biraz içi; m). */
 const KEEPER_LATERAL = 3.2;
 /** Kalecinin çizgiden en az ve en çok uzaklığı (m). */
@@ -390,13 +400,35 @@ export function simulateMovement(
     return T <= ta ? v0 * T + 0.5 * a * T * T : v0 * ta + 0.5 * a * ta * ta + vmax * (T - ta);
   };
 
-  /** Uçuş biter: top varış noktasında; alıcı yoksa ya da uzaktaysa aynı yönde yuvarlanır. */
-  const land = (fl: Flight) => {
+  /**
+   * Uçuş biter: top varış noktasında; alıcı yoksa ya da uzaktaysa aynı yönde yuvarlanır. Direğe
+   * çarpan top oradan seker; `hold` verilirse sekme o anda başlar (top o örnekte direkte görünür).
+   */
+  const land = (fl: Flight, hold?: number) => {
     bx = fl.ex;
     by = fl.ey;
-    bz = 0;
     rvx = 0;
     rvy = 0;
+    if (fl.bounce) {
+      // Direğe çarpan top yön değiştirir: çarptığı yükseklikten yavaşlayarak yere iner.
+      bz = fl.z1 ?? 0;
+      const d = len(fl.bounce.x - bx, fl.bounce.y - by);
+      const t0 = hold !== undefined && !fl.snapped ? Math.max(fl.t1, hold) : fl.t1;
+      flight = {
+        sx: bx,
+        sy: by,
+        ex: fl.bounce.x,
+        ey: fl.bounce.y,
+        t0,
+        t1: t0 + d / BOUNCE_SPEED,
+        receiver: -1,
+        receiverSide: fl.receiverSide,
+        ease: EASE_PASS,
+        z0: bz,
+      };
+      return;
+    }
+    bz = 0;
     const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
     if (!fl.fetch && d > 0.01 && fl.t1 > fl.t0) {
       const arrive = (d / (fl.t1 - fl.t0)) * (1 - fl.ease);
@@ -509,6 +541,12 @@ export function simulateMovement(
             }
           }
         }
+        // Direğe çarpan şut: top önce direğe gider, oradan asıl yerine seker (`land`).
+        const via = k.via;
+        if (via) {
+          kx = via.x / 10;
+          ky = via.y / 10;
+        }
         const d = len(kx - bx, ky - by);
         const t1 = arrival(d);
         const avg = t1 > t0 ? d / (t1 - t0) : 0;
@@ -531,7 +569,12 @@ export function simulateMovement(
           receiverSide: k.side,
           ease,
           ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
+          ...(via ? { z1: via.z, bounce: { x: k.x / 10, y: k.y / 10 } } : {}),
         };
+        if (via) {
+          kx = k.x / 10;
+          ky = k.y / 10;
+        }
         holder = -1;
         controlledBy = -1;
       } else if (target < 0) {
@@ -1007,17 +1050,33 @@ export function simulateMovement(
 
   /** `roll`: son çağrıdan beri geçen süre (s); 0 ise top kendiliğinden yuvarlanmaz. */
   const moveBall = (now: number, roll: number) => {
+    // Direğe çarpan şut: konum saniyede 2 kez örneklendiği için çarpma anına en yakın örnekte top
+    // direkte kaydedilir (ya çarpmadan hemen önceki ya da hemen sonraki örnek; sekme ona göre
+    // başlar). Yoksa top direğe değmeden yön değiştirmiş görünür.
+    if (stepping && flight?.bounce && !flight.snapped && now < flight.t1) {
+      if (flight.t1 - now <= dt / 2) {
+        bx = flight.ex;
+        by = flight.ey;
+        bz = flight.z1 ?? 0;
+        flight.snapped = true;
+        return;
+      }
+    }
     if (flight) {
       const f =
         flight.t1 > flight.t0 ? clamp((now - flight.t0) / (flight.t1 - flight.t0), 0, 1) : 1;
       if (f >= 1) {
-        land(flight);
+        const bounced = flight.bounce !== undefined;
+        land(flight, stepping ? now : undefined);
+        // Sekme bu adımda başladı: topun sekme üzerindeki yeri hemen hesaplanır.
+        if (bounced) moveBall(now, 0);
         return;
       }
       const s = f + flight.ease * f * (1 - f);
       bx = flight.sx + (flight.ex - flight.sx) * s;
       by = flight.sy + (flight.ey - flight.sy) * s;
-      bz = flight.apex ? 4 * flight.apex * f * (1 - f) : 0;
+      const z0 = flight.z0 ?? 0;
+      bz = z0 + ((flight.z1 ?? 0) - z0) * s + (flight.apex ? 4 * flight.apex * f * (1 - f) : 0);
       return;
     }
     bz = 0;

@@ -83,6 +83,22 @@ describe("3D maç özeti anları", () => {
     expect(m.map((x) => x.xg)).toEqual([0.6, 0.5, 0.4]);
   });
 
+  it("direkten dönen şut xG'si küçük olsa da fırsattır ve öne alınır; yazısı direği söyler", () => {
+    const many = [0.6, 0.5, 0.4, 0.05].flatMap((xg, i) => [
+      ev(100 + i * 100, "shot", { xg }),
+      ev(101 + i * 100, "miss", xg === 0.05 ? { woodwork: "bar" } : {}),
+    ]);
+    const m = highlightMoments(many);
+    expect(m.map((x) => x.xg)).toEqual([0.6, 0.5, 0.05]);
+    expect(m[2]).toMatchObject({ outcome: "miss", woodwork: "bar" });
+    expect(momentLabel(m[2]!, () => "Ali Yılmaz")).toBe(
+      "6' Büyük fırsat: Ali Yılmaz (xG 0,05), üst direkten döndü",
+    );
+    expect(momentLabel({ ...m[2]!, woodwork: "post" }, () => "Ali Yılmaz")).toContain(
+      "direkten döndü",
+    );
+  });
+
   it("yazılar: gol skorla, fırsat xG ve sonuçla, kavga başlatanla", () => {
     const names = new Map([
       ["p9", "Ali Yılmaz"],
