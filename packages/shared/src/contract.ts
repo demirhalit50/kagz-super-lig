@@ -62,11 +62,9 @@ import { CommentatorStateSchema, UpdateCommentatorBodySchema } from "./commentat
 import { NextOpponentSchema, SquadConditionSchema } from "./condition";
 import {
   ClubCoachSchema,
-  CoachAuctionStateSchema,
   CoachShortlistSchema,
   SignCoachBodySchema,
   CoachPublicSchema,
-  PlaceCoachBidResponseSchema,
 } from "./coach";
 import {
   AnalystMatchReportSchema,
@@ -1090,22 +1088,6 @@ export const contractPart1 = {
     params: z.object({ clubId: IdSchema, candidateId: IdSchema }).strict(),
     body: SignCoachBodySchema,
     response: ClubCoachSchema,
-    access: "user",
-  }),
-  /** Hoca havuzu. @deprecated Antrenör açık artırması kalkıyor; yerine `getCoachShortlist`. */
-  getCoachAuction: endpoint({
-    method: "GET",
-    path: "/auction/coaches",
-    response: CoachAuctionStateSchema,
-    access: "user",
-  }),
-  /** @deprecated Antrenör açık artırması kalkıyor. Hocaya teklif. 409: `BID_ERROR_CODES` (kadro ve maaş tavanı hariç); 404 `not_found`. */
-  placeCoachBid: endpoint({
-    method: "POST",
-    path: "/auction/coaches/:lotId/bids",
-    params: z.object({ lotId: IdSchema }).strict(),
-    body: PlaceBidBodySchema,
-    response: PlaceCoachBidResponseSchema,
     access: "user",
   }),
 

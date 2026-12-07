@@ -10,19 +10,10 @@ import {
   type Auction,
   type AuctionFinance,
   type AuctionState,
-  type CoachAuctionState,
-  type CoachLot,
   type Lot,
   type PlayerPublic,
 } from "@kagz/shared";
-import {
-  checkCoachBid,
-  coachBlocked,
-  coachLots,
-  coachLotsEnd,
-  replaceCost,
-  resetCoaches,
-} from "./coach";
+import { resetCoaches } from "./coach";
 import { resetScouts } from "./scout";
 import { resetAnalysts } from "./analyst";
 import { clubs, playersByClub } from "./data";
@@ -136,7 +127,7 @@ export function resetAuction(now = Date.now()) {
   for (const t of pendingRivals) clearTimeout(t);
   pendingRivals.clear();
   openWindow(now - 6 * HOUR);
-  resetCoaches(Date.parse(auction.endsAt));
+  resetCoaches();
   resetScouts();
   resetAnalysts();
 }
@@ -239,7 +230,7 @@ export function transferWindow(now = Date.now()): {
 
 export function financeOf(clubId: string, now = Date.now()): AuctionFinance {
   const mine = lots.filter((l) => l.leaderClubId === clubId && lotStatus(l, now) === "open");
-  const blocked = mine.reduce((s, l) => s + l.highest!, 0) + coachBlocked(clubId, now);
+  const blocked = mine.reduce((s, l) => s + l.highest!, 0);
   const wageTotal = squadWages(clubId);
   const budget = budgetOf(clubId);
   return {
@@ -400,37 +391,4 @@ export function unlistPlayer(clubId: string, playerId: string, now = Date.now())
 export function setLotEndsAt(lotId: string, at: number) {
   const l = lots.find((x) => x.base.id === lotId);
   if (l) l.endsAt = at;
-}
-
-/** Hoca havuzu: oyuncu açık artırmasıyla aynı dönem; bloke ortak. */
-export function coachAuctionState(clubId: string | null, now = Date.now()): CoachAuctionState {
-  const end = Math.max(coachLotsEnd(), ...lots.map((l) => l.endsAt));
-  return {
-    auction: { ...auction, status: now >= end ? "closed" : auction.status },
-    lots: coachLots(clubId, now),
-    finance: clubId ? financeOf(clubId, now) : null,
-    replaceCost: clubId ? replaceCost(clubId) : null,
-    serverTime: new Date(now).toISOString(),
-  };
-}
-
-export type CoachBidOutcome =
-  | { ok: true; lot: CoachLot; finance: AuctionFinance }
-  | { ok: false; status: 404 | 409; code: string; message: string; details?: unknown };
-
-/**
- * Hocaya teklif. Kazanılırsa eski hoca kovulacağı için tazminatı da kullanılabilir paradan
- * ayrılmış sayılır. Kadro ve oyuncu maaş tavanı kontrolü yoktur (TODO(design)).
- */
-export function placeCoachBid(
-  clubId: string,
-  lotId: string,
-  amount: number,
-  now = Date.now(),
-): CoachBidOutcome {
-  const available = financeOf(clubId, now).available - (replaceCost(clubId) ?? 0);
-  const r = checkCoachBid(clubId, lotId, amount, available, now);
-  if (!r.ok) return r;
-  const lot = r.apply();
-  return { ok: true, lot, finance: financeOf(clubId, now) };
 }

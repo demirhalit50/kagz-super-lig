@@ -3,33 +3,22 @@ import { Gavel } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/features/admin/ActionSheet";
-import { usePlaceBid, usePlaceCoachBid } from "@/hooks/queries";
+import { usePlaceBid } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { bidErrorMessage, parseAmount, quickBids } from "./auction-utils";
 
 const grouped = new Intl.NumberFormat("tr-TR");
 
-/** Teklif verilebilen şey: havuzdaki oyuncu ya da hoca. */
+/** Teklif verilebilen şey: havuzdaki oyuncu. */
 export type BidTarget = Pick<Lot, "id" | "minNextBid" | "leading" | "status"> & { name: string };
 
 /**
- * Ekranın altında sabit teklif çubuğu (telefonda alt menünün, ses odasındaysan ses şeridinin üstünde). Seçili oyuncu ya da
- * hoca için tutar girilir veya hızlı düğmelerle seçilir.
+ * Ekranın altında sabit teklif çubuğu (telefonda alt menünün, ses odasındaysan ses şeridinin üstünde). Seçili oyuncu
+ * için tutar girilir veya hızlı düğmelerle seçilir.
  */
-export function BidBar({
-  lot,
-  onBid,
-  kind = "player",
-}: {
-  lot: BidTarget | null;
-  onBid: (lotId: string) => void;
-  kind?: "player" | "coach";
-}) {
-  const playerBid = usePlaceBid();
-  const coachBid = usePlaceCoachBid();
-  const bid = kind === "coach" ? coachBid : playerBid;
-  const noun = kind === "coach" ? "hoca" : "oyuncu";
+export function BidBar({ lot, onBid }: { lot: BidTarget | null; onBid: (lotId: string) => void }) {
+  const bid = usePlaceBid();
   const [text, setText] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
@@ -71,7 +60,7 @@ export function BidBar({
     <div className="vv-pin fixed inset-x-0 bottom-[calc(3.5rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:bottom-[var(--voice-bar-md,0px)] md:left-[220px]">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
         {!lot ? (
-          <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir {noun} seç.</p>
+          <p className="py-2 text-center text-sm text-muted">Teklif vermek için bir oyuncu seç.</p>
         ) : (
           <form
             className="flex flex-col gap-2"
@@ -140,7 +129,7 @@ export function BidBar({
                   : done && lot.leading
                     ? done
                     : !open
-                      ? `Bu ${noun === "hoca" ? "hocanın" : "oyuncunun"} süresi doldu.`
+                      ? "Bu oyuncunun süresi doldu."
                       : lot.leading
                         ? "En yüksek teklif senin; geçilirse para hemen bütçene döner."
                         : amount !== null && amount < lot.minNextBid
