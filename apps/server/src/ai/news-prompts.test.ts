@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatEuro, headlinePrompt, parseNews, rumorPrompt } from "./news-prompts";
+import {
+  awardsPrompt,
+  derbyPreviewPrompt,
+  formatEuro,
+  headlinePrompt,
+  interviewPrompt,
+  parseNews,
+  rumorPrompt,
+} from "./news-prompts";
 
 const persona = { name: "Spiker Rıza", style: "Trol." };
 
@@ -61,6 +69,69 @@ describe("haber istemleri", () => {
       "- Can Er (kaleci, 31 yaş), lig havuzundan; taban fiyat 400 bin €, 0 teklif",
     );
     expect(p.system).toContain("Teklif verenlerin kim olduğu GİZLİDİR");
+  });
+
+  it("trol üslubu: dedikodu, derbi ve ödül sert; ciddi haberler uslu (Halit kararı, 2026-12-07)", () => {
+    const lot = {
+      player: "Can Er",
+      position: "GK" as const,
+      age: 31,
+      seller: null,
+      basePrice: 400_000,
+      highestBid: null,
+      bidCount: 0,
+    };
+    const derby = {
+      home: "Kartal",
+      away: "Martı",
+      round: 5,
+      tension: 12,
+      reasons: ["Kırmızı kart: 3 puan"],
+      standings: [],
+    };
+    const awards = { season: 1, winners: [], champion: null, cupWinner: null };
+    const savage = [
+      rumorPrompt(persona, [lot]),
+      derbyPreviewPrompt(persona, derby),
+      awardsPrompt(persona, awards),
+    ];
+    for (const p of savage) {
+      expect(p.system).toContain("AĞIR dalga geç");
+      expect(p.system).toContain("amk");
+      // Kırmızı çizgiler sert tonda da durur.
+      expect(p.system).toContain("cinsel yönelim, engellilik");
+      expect(p.system).toContain("ana-bacı");
+      expect(p.system).toContain("Tehdit ve şiddet çağrısı YOK");
+      expect(p.system).toContain("oyundaki futbol ve menajerlik");
+      expect(p.system).not.toContain("Küfür, hakaret");
+    }
+    expect(awardsPrompt(persona, awards).system).toContain("acımadan rezil et");
+
+    const soft = [
+      rumorPrompt(persona, [lot], "soft"),
+      derbyPreviewPrompt(persona, derby, "soft"),
+      awardsPrompt(persona, awards, "soft"),
+    ];
+    for (const p of soft) {
+      expect(p.system).toContain("Küfür yok.");
+      expect(p.system).not.toContain("amk");
+      expect(p.system).toContain("cinsel yönelim, engellilik");
+    }
+
+    const serious = [
+      headlinePrompt(persona, { season: 1, round: 1, results: [], table: [] }),
+      interviewPrompt(persona, {
+        club: "Kartal",
+        opponent: "Martı",
+        round: 1,
+        home: true,
+        answers: [],
+      }),
+    ];
+    for (const p of serious) {
+      expect(p.system).toContain("Küfür, hakaret, ayrımcılık ve gerçek kişilere sataşma yok.");
+      expect(p.system).not.toContain("amk");
+    }
   });
 
   it("para biçimi", () => {
