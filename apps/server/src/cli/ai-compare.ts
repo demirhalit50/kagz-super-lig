@@ -107,6 +107,7 @@ try {
         `${out.inputTokens} + ${out.outputTokens} belirteç`,
         `${(out.durationMs / 1000).toFixed(1)} sn`,
         `${lines.length}/${prompt.seqs.length} satır`,
+        ...(out.truncated ? ["yanıt belirteç sınırında kesildi"] : []),
       ].join(" · "),
     });
   }

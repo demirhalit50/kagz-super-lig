@@ -143,6 +143,38 @@ describe("OpenRouter istemcisi", () => {
     await expect(client(choice.fn).complete(REQUEST)).rejects.toThrow("Cut off");
   });
 
+  it("belirteç sınırında kesilen yanıt hata değildir: `truncated` olarak bildirilir", async () => {
+    const cut = fakeFetch(
+      json(200, {
+        ...OK,
+        choices: [
+          { message: { content: '{"lines":[{"seq":1,"text":"Yarım' }, finish_reason: "length" },
+        ],
+      }),
+    );
+    expect(await client(cut.fn).complete(REQUEST)).toMatchObject({
+      text: '{"lines":[{"seq":1,"text":"Yarım',
+      truncated: true,
+      outputTokens: 30,
+      costUsd: 0.000027,
+    });
+
+    // Akıl yürüten modelde sınırın tamamı düşünmeye gidebilir: metin boş, ücret yine bildirilir.
+    const thought = fakeFetch(
+      json(200, { ...OK, choices: [{ message: { content: null }, finish_reason: "length" }] }),
+    );
+    expect(await client(thought.fn).complete(REQUEST)).toMatchObject({
+      text: "",
+      truncated: true,
+      costUsd: 0.000027,
+    });
+
+    const done = fakeFetch(
+      json(200, { ...OK, choices: [{ message: { content: "Gol!" }, finish_reason: "stop" }] }),
+    );
+    expect((await client(done.fn).complete(REQUEST)).truncated).toBeUndefined();
+  });
+
   it("boş ya da bozuk yanıt hatadır", async () => {
     const empty = fakeFetch(json(200, { choices: [{ message: { content: "" } }] }));
     await expect(client(empty.fn).complete(REQUEST)).rejects.toThrow("boş yanıt");

@@ -7,6 +7,7 @@ import {
   type StoryEvent,
   type StoryMatch,
 } from "./match-commentary";
+import { clipText } from "./text";
 
 /**
  * Spikerin haberleri: istemler ve yanıtın doğrulanması (saf). Dil modeline yalnızca sitede zaten
@@ -296,13 +297,16 @@ export function parseNews(text: string): { title: string; body: string } | null 
   }
   const draft = DraftSchema.safeParse(parsed);
   if (!draft.success) return null;
-  const title = draft.data.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
-  const body = draft.data.body
-    .replace(/\r/g, "")
-    .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n\n")
-    .slice(0, BODY_MAX);
+  // Model sınırı aşarsa metin cümlenin ortasında kesilmez (`clipText`).
+  const title = clipText(draft.data.title.replace(/\s+/g, " ").trim(), TITLE_MAX);
+  const body = clipText(
+    draft.data.body
+      .replace(/\r/g, "")
+      .split(/\n\s*\n/)
+      .map((p) => p.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n\n"),
+    BODY_MAX,
+  );
   return title && body ? { title, body } : null;
 }

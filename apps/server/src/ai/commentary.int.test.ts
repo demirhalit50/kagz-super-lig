@@ -18,7 +18,7 @@ import { COMMENTATOR_DEFAULTS } from "../settings/defaults";
 import { fakeAiClient } from "../test/ai";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, seedTestLeague, testConfig, type TestClub } from "../test/league";
-import { runMatchCommentaries } from "./commentary";
+import { TOKENS_BASE, TOKENS_PER_LINE, runMatchCommentaries } from "./commentary";
 import { AiProviderError, type AiRequest } from "./provider";
 
 const ON: CommentatorSettings = {
@@ -139,7 +139,7 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
     const request = ai.requests.find((r) => r.prompt.includes("Olaylar"))!;
     expect(request).toMatchObject({
       model: ON.routineModel,
-      maxOutputTokens: 30 * 120 + 200,
+      maxOutputTokens: 30 * TOKENS_PER_LINE + TOKENS_BASE,
       json: true,
     });
     expect(request.system).toContain('"Spiker Cevdet"');
@@ -254,9 +254,68 @@ describe.runIf(HAS_TEST_DB)("yapay zeka maç anlatımı (gerçek veritabanı)", 
     await setGeneration({ matchLines: 8, maxAgeHours: 48, attempts: 3, perRun: 2 });
     expect((await run()).written).toHaveLength(2);
     expect(ai.requests.every((r) => promptSeqs(r).length <= 8)).toBe(true);
-    expect(ai.requests[0]!.maxOutputTokens).toBe(8 * 120 + 200);
+    expect(ai.requests[0]!.maxOutputTokens).toBe(8 * TOKENS_PER_LINE + TOKENS_BASE);
     expect((await run()).written).toHaveLength(1);
     for (const id of ids) expect((await commentary(id)).status).toBe("ready");
+  });
+
+  /** Belirteç sınırında kesilmiş yanıt: maçın yalnızca ilk iki olayı tam, üçüncüsü yarım. */
+  const cutOff = (r: AiRequest) => {
+    const [x, y, z] = promptSeqs(r);
+    return {
+      text: `{"lines":[{"seq":${x},"text":"Olay ${x}!"},{"seq":${y},"text":"Olay ${y}!"},{"seq":${z},"text":"Yarım kal`,
+      truncated: true,
+    };
+  };
+
+  it("belirteç sınırında kesilen yanıt iki kat sınırla yeniden istenir; anlatım tam yazılır", async () => {
+    const id = await playMatch();
+    ai.reply = (r) => (ai.requests.length === 1 ? cutOff(r) : writeAll(r));
+    expect((await run()).written).toEqual([id]);
+
+    expect(ai.requests).toHaveLength(2);
+    expect(ai.requests[1]!.maxOutputTokens).toBe(ai.requests[0]!.maxOutputTokens * 2);
+    const out = await commentary(id);
+    expect(out.status).toBe("ready");
+    expect(out.lines.map((l) => l.seq)).toEqual(promptSeqs(ai.requests[0]!));
+    // İki istek de kayıtta: kesilenin ücreti de harcamaya yazılır.
+    const log = await db.select().from(aiRequests).orderBy(aiRequests.id);
+    expect(log.map((l) => l.error)).toEqual([
+      "Yanıt belirteç sınırında kesildi; daha geniş sınırla yeniden istendi",
+      null,
+    ]);
+    expect(log.every((l) => l.costUsd > 0)).toBe(true);
+  });
+
+  it("yeniden istenince de kesilen yanıt yarım yazılmaz; yalnızca son denemede eldeki satırlar yazılır", async () => {
+    await setGeneration({ matchLines: 30, maxAgeHours: 48, attempts: 2, perRun: 6 });
+    const id = await playMatch();
+    ai.reply = cutOff;
+
+    const first = await run();
+    expect(first.written).toEqual([]);
+    expect(first.failed).toEqual([
+      { fixtureId: id, error: "Yanıt belirteç sınırında kesildi (anlatım yarım kaldı)" },
+    ]);
+    expect((await rowOf(id))!).toMatchObject({ status: "failed", attempts: 1, lines: [] });
+    expect((await commentary(id)).status).toBe("pending");
+
+    // Son deneme: hiç anlatım olmamasındansa tamamlanmış satırlar yazılır.
+    expect((await run()).written).toEqual([id]);
+    const out = await commentary(id);
+    expect(out.status).toBe("ready");
+    expect(out.lines).toHaveLength(2);
+    expect(out.lines.every((l) => /^Olay \d+!$/.test(l.text))).toBe(true);
+    expect(ai.requests).toHaveLength(4);
+  });
+
+  it("sınırın tamamı düşünmeye giderse (boş yanıt) hata sayılır", async () => {
+    const id = await playMatch();
+    ai.reply = () => ({ text: "", truncated: true });
+    const out = await run();
+    expect(out.failed).toEqual([{ fixtureId: id, error: "Yanıt belirteç sınırında kesildi" }]);
+    expect(ai.requests).toHaveLength(2);
+    expect((await rowOf(id))!).toMatchObject({ status: "failed", attempts: 1 });
   });
 
   it("aynı anda iki işçi aynı maçı iki kez yazmaz", async () => {

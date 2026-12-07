@@ -25,9 +25,13 @@ import type { AiClients } from "./provider";
 
 /** Yarıda kalan (işçi çöktü) bir yazımın yeniden alınabileceği süre. */
 const STALE_WORKING_MS = 15 * 60_000;
-/** Satır başına yanıt payı (belirteç); tek isteğin ücretini sınırlar. */
-const TOKENS_PER_LINE = 120;
-const TOKENS_BASE = 200;
+/**
+ * Satır başına yanıt payı (belirteç); tek isteğin ücretini sınırlar. 200 karakterlik Türkçe bir
+ * satır JSON'uyla ~100 belirteç tutar; model satırları uzatırsa yanıt yarıda kesilmesin diye pay
+ * geniştir (ücret yazılan kadar ödenir, sınır kadar değil).
+ */
+export const TOKENS_PER_LINE = 160;
+export const TOKENS_BASE = 400;
 
 /** Anlatım istemi için maçın herkese açık verisi; maç kesinleşmemişse ya da hükmense null. */
 export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch | null> {
@@ -118,18 +122,26 @@ export interface CommentaryRunSummary {
   stopped: string | null;
 }
 
-/** Bu maçı yazmak için satırı alır; başka bir işçi yazıyorsa ya da gerek kalmadıysa false. */
-async function claim(db: Db, fixtureId: string, attempts: number, now: Date): Promise<boolean> {
+/**
+ * Bu maçı yazmak için satırı alır ve o ana kadarki deneme sayısını döner; başka bir işçi yazıyorsa
+ * ya da gerek kalmadıysa null.
+ */
+async function claim(
+  db: Db,
+  fixtureId: string,
+  attempts: number,
+  now: Date,
+): Promise<number | null> {
   const stale = new Date(now.getTime() - STALE_WORKING_MS);
-  const rows = await db.execute<{ fixture_id: string }>(sql`
+  const rows = await db.execute<{ attempts: number }>(sql`
     insert into match_commentaries (fixture_id, status, attempts, updated_at)
     values (${fixtureId}, 'working', 0, ${now.toISOString()}::timestamptz)
     on conflict (fixture_id) do update set status = 'working', updated_at = excluded.updated_at
     where (match_commentaries.status = 'failed' and match_commentaries.attempts < ${attempts})
        or (match_commentaries.status = 'working'
            and match_commentaries.updated_at < ${stale.toISOString()}::timestamptz)
-    returning fixture_id`);
-  return rows.length > 0;
+    returning attempts`);
+  return rows[0] ? Number(rows[0].attempts) : null;
 }
 
 /**
@@ -169,7 +181,8 @@ export async function runMatchCommentaries(
     .limit(gen.perRun);
 
   for (const { id } of candidates) {
-    if (!(await claim(db, id, gen.attempts, now))) continue;
+    const tried = await claim(db, id, gen.attempts, now);
+    if (tried === null) continue;
     const prompt = await matchCommentaryPrompt(db, id);
     const settings = await commentatorSettings(db);
     const out = prompt
@@ -186,7 +199,11 @@ export async function runMatchCommentaries(
         })
       : ({ ok: false, reason: "provider_error", message: "Maç kaydı bulunamadı" } as const);
 
-    if (out.ok) {
+    // Yanıt belirteç sınırında kesildiyse kurtarılan satırlar maçın yalnızca başını anlatır. Deneme
+    // hakkı varken yarım anlatım yazılmaz, sonraki çalışmada yeniden denenir; son denemede eldeki
+    // satırlar yazılır (hiç anlatım olmamasından iyidir).
+    const partial = out.ok && out.truncated && tried + 1 < gen.attempts;
+    if (out.ok && !partial) {
       const lines = parseCommentary(out.text, prompt!.seqs);
       if (lines.length > 0) {
         await db
@@ -215,7 +232,11 @@ export async function runMatchCommentaries(
       summary.stopped = out.message;
       break;
     }
-    const error = out.ok ? "Yanıttan anlatım satırı çıkmadı" : out.message;
+    const error = !out.ok
+      ? out.message
+      : partial
+        ? "Yanıt belirteç sınırında kesildi (anlatım yarım kaldı)"
+        : "Yanıttan anlatım satırı çıkmadı";
     await db
       .update(matchCommentaries)
       .set({
