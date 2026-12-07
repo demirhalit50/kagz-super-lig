@@ -55,3 +55,4 @@ export * from "./live-tactic";
 export * from "./position-penalty";
 export * from "./slot-ability";
 export * from "./friendly";
+export * from "./loan";

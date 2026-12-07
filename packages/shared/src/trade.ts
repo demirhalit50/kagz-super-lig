@@ -240,6 +240,8 @@ export const TRADE_ERROR_CODES = [
   "squad_size",
   "wage_cap_exceeded",
   "insufficient_funds",
+  /** Kredi borcu yüzünden transfer yasağı (bkz. loan.ts). */
+  "transfer_ban",
 ] as const;
 export type TradeErrorCode = (typeof TRADE_ERROR_CODES)[number];
 
@@ -254,6 +256,7 @@ export const TRADE_ERROR_MESSAGES: Record<TradeErrorCode, string> = {
   squad_size: "Takastan sonra kadro sınırların dışına çıkıyor.",
   wage_cap_exceeded: "Takastan sonra maaş tavanı aşılıyor.",
   insufficient_funds: "Parayı ödeyecek kulübün bütçesi yetmiyor.",
+  transfer_ban: "Kulüplerden biri kredi borcu yüzünden transfer yasaklı.",
 };
 
 /** Bir tarafın değeri: verdiği oyuncuların taban fiyatı toplamı + verdiği para. */

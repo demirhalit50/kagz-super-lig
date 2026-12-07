@@ -21,6 +21,7 @@ import {
   news,
   seasonDivisions,
   seasons,
+  pointDeductions,
 } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { settleBetting } from "../social/betting";
@@ -28,6 +29,7 @@ import { discardMatchFeed } from "../ai/feed";
 import { recordCupResult } from "./cup";
 import { divisionMapOf } from "./divisions";
 import { recordMatchFinance } from "./finance";
+import { settleLoansAfterFixture } from "./loans";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, currentSeason, seasonClubIds } from "./service";
 
@@ -130,6 +132,8 @@ export async function cancelFixture(
     } else if (fixture.competition === "cup") {
       await recordCupResult(tx, updated!, now);
     }
+    // Hükmen ya da iptal edilen resmî maç da kredi vadesinden sayılır (GAME_DESIGN › Kredi).
+    await settleLoansAfterFixture(tx, updated!, now);
 
     await writeAudit(tx, {
       actor,
@@ -285,6 +289,8 @@ export async function restartSeason(
       );
       await discardMatchFeed(tx, oldIds);
     }
+    // Sezonun puan cezaları gider; kredi ve kesilen taksitler kalır (GAME_DESIGN › Kredi).
+    await tx.delete(pointDeductions).where(eq(pointDeductions.season, season));
 
     let divisions: Map<string, Division> | null;
     if (opts.divisions) {

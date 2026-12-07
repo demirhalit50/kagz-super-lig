@@ -21,6 +21,7 @@ import { getSetting } from "../settings/service";
 import { leagueOnly, realSeason } from "./competition";
 import { seasonCancelled, unfinished } from "./fixture-status";
 import { reusableFrom } from "./season-reuse";
+import { seasonDeductions } from "./point-deductions";
 
 /**
  * İki lig ve düşme-çıkma (GAME_DESIGN › Lig yapısı; shared `divisions.ts`). Varsayılan tek lig:
@@ -95,6 +96,8 @@ export async function divisionTable(
           ? null
           : { home: r.homeScore, away: r.awayScore },
     })),
+    // Kredi borcu puan cezaları (GAME_DESIGN › Kredi).
+    await seasonDeductions(db, season, maxRound),
   );
 }
 

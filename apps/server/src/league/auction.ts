@@ -39,6 +39,7 @@ import {
 } from "./auction-waves";
 import { addTransaction, auctionFinance } from "./finance";
 import { inInterim, viewAuction } from "./interim";
+import { transferBanned } from "./loans";
 import { dropFromTactic } from "./squad-tactic";
 import { youthIntake } from "./youth";
 
@@ -457,6 +458,9 @@ export async function placeBid(
     const finance = before.finance!;
     if (!lot || before.auction?.status !== "open" || lot.status !== "open") {
       throw bidError("auction_closed", "Bu oyuncunun süresi doldu");
+    }
+    if (await transferBanned(tx, clubId)) {
+      throw bidError("transfer_ban", "Kredi borcu yüzünden transfer yasağı var");
     }
     if (lot.sellerClubId === clubId) {
       throw bidError("own_player", "Kendi oyuncuna teklif veremezsin");

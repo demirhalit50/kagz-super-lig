@@ -14,6 +14,7 @@ import type { Db } from "../db/client";
 import { bigMoments, clubs, fixtures, matches, news, players } from "../db/schema";
 import { secretSeed } from "../domain/secret-seed";
 import { clinchedChampion, type TitleFixture } from "../domain/title";
+import { seasonDeductions } from "./point-deductions";
 import { getSetting } from "../settings/service";
 import { seasonLotOrder } from "./service";
 import { leagueOnly } from "./competition";
@@ -107,9 +108,18 @@ export async function titleSide(tx: Db, fixture: FixtureRow, score: Score): Prom
   const clubIds = await seasonLotOrder(tx, fixture.season, [
     ...new Set(rows.flatMap((r) => [r.homeClubId, r.awayClubId])),
   ]);
-  const before = clinchedChampion(clubIds, [...others, { ...self, status: "locked", score: null }]);
+  const deductions = await seasonDeductions(tx, fixture.season);
+  const before = clinchedChampion(
+    clubIds,
+    [...others, { ...self, status: "locked", score: null }],
+    deductions,
+  );
   if (before !== null) return null;
-  const champion = clinchedChampion(clubIds, [...others, { ...self, status: "played", score }]);
+  const champion = clinchedChampion(
+    clubIds,
+    [...others, { ...self, status: "played", score }],
+    deductions,
+  );
   if (champion === fixture.homeClubId) return "home";
   return champion === fixture.awayClubId ? "away" : null;
 }

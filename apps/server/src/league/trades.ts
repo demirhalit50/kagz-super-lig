@@ -27,6 +27,7 @@ import { freeShirtNumber, listedPlayerIds, pricingRules } from "./auction";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
+import { transferBanned } from "./loans";
 import { dropFromTactic } from "./squad-tactic";
 
 /**
@@ -286,6 +287,10 @@ async function assertSide(
   },
 ) {
   const { clubId, leaving, arriving, pays, rules } = side;
+  // Kredi borcu transfer yasağı (GAME_DESIGN › Kredi): iki taraftan biri yasaklıysa takas olmaz.
+  if (await transferBanned(tx, clubId)) {
+    throw tradeError("transfer_ban", "Kulüp kredi borcu yüzünden transfer yasaklı", { clubId });
+  }
   const finance = await auctionFinance(tx, clubId);
   const listed = await listedPlayerIds(tx, clubId);
   const listedFirst = (await firstSquad(tx, clubId)).filter((p) => listed.has(p.id)).length;
@@ -342,6 +347,15 @@ export async function proposeTrade(
     const proposer = await tradingClub(tx, clubId);
     const receiver = receiverId === clubId ? null : await tradingClub(tx, receiverId);
     if (!proposer || !receiver) throw tradeError("invalid_partner", "Bu kulüple takas yapılamaz");
+    // Kredi borcu transfer yasağı (GAME_DESIGN › Kredi): yasaklı kulüp teklif gönderemez, ona da
+    // teklif gönderilmez (kabulde `assertSide` yeniden denetler).
+    for (const id of [clubId, receiverId]) {
+      if (await transferBanned(tx, id)) {
+        throw tradeError("transfer_ban", "Kulüp kredi borcu yüzünden transfer yasaklı", {
+          clubId: id,
+        });
+      }
+    }
     const rules = await tradeRules(tx);
     if ((await openCount(tx, clubId, window, now)) >= rules.maxOpen) {
       throw tradeError("too_many_open", "Açık teklif sınırına ulaştın");

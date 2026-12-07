@@ -16,9 +16,11 @@ export type TitleFixture = Pick<
 export function clinchedChampion(
   clubIds: readonly string[],
   fixtures: readonly TitleFixture[],
+  /** Puan cezaları (kulüp → silinen puan; GAME_DESIGN › Kredi). */
+  deductions?: ReadonlyMap<string, number>,
 ): string | null {
   if (fixtures.length === 0) return null;
-  const table = computeStandings(clubIds, fixtures);
+  const table = computeStandings(clubIds, fixtures, deductions);
   const leader = table[0];
   if (!leader) return null;
   const remaining = new Map<string, number>();

@@ -18,6 +18,7 @@ import type {
   EmailTopic,
   FeedPostKind,
   FinanceKind,
+  LoanPlan,
   GroupInviteRole,
   InviteRole,
   KitImageSide,
@@ -1166,6 +1167,85 @@ export const budgetTransactions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("budget_tx_club_idx").on(t.clubId, t.createdAt)],
+);
+
+/**
+ * Kredi (GAME_DESIGN › Stadyum ve ekonomi › Kredi). Kulüp başına aynı anda tek süren kredi
+ * (`loans_one_active`). Koşullar (vade, ek süre, ceza puanı) çekerken krediye yazılır: sonradan ayar
+ * değişse de anlaşma değişmez. Tutarlar tam euro.
+ */
+export const loans = pgTable(
+  "loans",
+  {
+    id: id(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Çekildiği sezon. */
+    season: integer("season").notNull(),
+    plan: text("plan").$type<LoanPlan>().notNull(),
+    principal: bigint("principal", { mode: "number" }).notNull(),
+    totalDue: bigint("total_due", { mode: "number" }).notNull(),
+    remaining: bigint("remaining", { mode: "number" }).notNull(),
+    /** Taksitli planda ödenememiş taksitler. */
+    overdue: bigint("overdue", { mode: "number" }).notNull().default(0),
+    /** Taksitli planda maç başına taksit; vade sonunda planında 0. */
+    installment: bigint("installment", { mode: "number" }).notNull().default(0),
+    /** Asıl vade (maç); taksitler bu kadar maç kesilir. */
+    termMatches: integer("term_matches").notNull(),
+    /** Borcun tamamının ödenmesi gereken maç; her ceza `graceMatches` ekler. */
+    dueAfterMatches: integer("due_after_matches").notNull(),
+    graceMatches: integer("grace_matches").notNull(),
+    penaltyPoints: integer("penalty_points").notNull(),
+    matchesPlayed: integer("matches_played").notNull().default(0),
+    /** Verilen puan cezası sayısı. */
+    penalties: integer("penalties").notNull().default(0),
+    status: text("status").$type<"active" | "repaid">().notNull().default("active"),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
+    repaidAt: timestamp("repaid_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("loans_one_active")
+      .on(t.clubId)
+      .where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/**
+ * Krediye sayılan maçlar: her maç bir krediye bir kez sayılır (maç yeniden işlense de). Maç
+ * silinse de sayım kalır (yabancı anahtar yok; kesilen taksit geri alınmaz).
+ */
+export const loanMatches = pgTable(
+  "loan_matches",
+  {
+    loanId: uuid("loan_id")
+      .notNull()
+      .references(() => loans.id, { onDelete: "cascade" }),
+    fixtureId: uuid("fixture_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.loanId, t.fixtureId] })],
+);
+
+/**
+ * Lig puanı cezası (kredi borcu; GAME_DESIGN › Kredi). Sezonun puan tablosunda toplam puandan
+ * düşülür. `round`: cezanın düştüğü andaki son oynanmış lig haftası (geçmiş tablolar için).
+ */
+export const pointDeductions = pgTable(
+  "point_deductions",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    points: integer("points").notNull(),
+    round: integer("round").notNull(),
+    reason: text("reason").notNull(),
+    loanId: uuid("loan_id").references(() => loans.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("point_deductions_season_idx").on(t.season, t.clubId)],
 );
 
 /**

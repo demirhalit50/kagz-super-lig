@@ -12,6 +12,7 @@ import {
   type Standings,
 } from "@kagz/shared";
 import { clubs, fixtures, fixturesWithScores, leagueClubIds } from "./data";
+import { mockDeductions } from "./loans";
 
 /**
  * Mock iki lig (gerçeği sunucuda, Faz 8 [B]). Varsayılan tek lig: `map` null. İki lig açıkken
@@ -61,7 +62,11 @@ const divisionClubs = (d: Division) => leagueClubIds().filter((id) => map?.[id] 
 
 export function divisionStandings(d?: Division): Standings {
   const all = fixturesWithScores().map(tagFixture);
-  if (!map) return { season: season(), rows: computeStandings(leagueClubIds(), all) };
+  // Kredi borcu puan cezaları (GAME_DESIGN › Kredi).
+  const deductions = mockDeductions();
+  if (!map) {
+    return { season: season(), rows: computeStandings(leagueClubIds(), all, deductions) };
+  }
   const division = d ?? "super";
   return {
     season: season(),
@@ -69,6 +74,7 @@ export function divisionStandings(d?: Division): Standings {
     rows: computeStandings(
       divisionClubs(division),
       all.filter((f) => f.division === division),
+      deductions,
     ),
   };
 }

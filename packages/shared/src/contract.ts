@@ -92,6 +92,7 @@ import {
   SellPlayerResponseSchema,
   RenewContractResponseSchema,
 } from "./finance";
+import { LoanStateSchema, RepayLoanBodySchema, TakeLoanBodySchema } from "./loan";
 import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
 import { ClubTradesSchema, ProposeTradeBodySchema, TradeBoardSchema, TradeSchema } from "./trade";
 import {
@@ -732,6 +733,37 @@ export const contractPart1 = {
     path: "/clubs/:clubId/finance",
     params: z.object({ clubId: IdSchema }).strict(),
     response: ClubFinanceDetailSchema,
+    access: "user",
+  }),
+
+  // --- Kredi (bkz. loan.ts) ---
+  /** Kulübün kredisi ve kredi koşulları. Yalnızca kulübün sahibi (403). */
+  getClubLoan: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/loan",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: LoanStateSchema,
+    access: "user",
+  }),
+  /** Kredi çek: para hemen bütçeye girer. Yalnızca kulübün sahibi (403); 409 `LOAN_ERROR_CODES`. */
+  takeLoan: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/loan",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: TakeLoanBodySchema,
+    response: LoanStateSchema,
+    access: "user",
+  }),
+  /**
+   * Erken ödeme (bir kısmı ya da tamamı; taksitli planda önce gecikmiş taksit). Yalnızca kulübün
+   * sahibi (403); 409 `LOAN_ERROR_CODES`.
+   */
+  repayLoan: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/loan/repayment",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: RepayLoanBodySchema,
+    response: LoanStateSchema,
     access: "user",
   }),
 

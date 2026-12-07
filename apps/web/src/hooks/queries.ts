@@ -34,6 +34,7 @@ import type {
   Division,
   LiveSpeed,
   SponsorOfferKind,
+  TakeLoanBody,
   UpdateEmailPreferencesBody,
   ProposeFriendlyBody,
   ProposeTradeBody,
@@ -858,6 +859,35 @@ export const useClubFinance = (clubId: string | undefined) =>
     queryFn: () => api.getClubFinance({ params: { clubId: clubId! } }),
     enabled: !!clubId,
   });
+
+/** Kulübün kredisi ve koşulları (yalnızca sahibi; GAME_DESIGN › Kredi). */
+export const useClubLoan = (clubId: string | undefined) =>
+  useQuery({
+    queryKey: ["loan", clubId],
+    queryFn: () => api.getClubLoan({ params: { clubId: clubId! } }),
+    enabled: !!clubId,
+  });
+
+/** Kredi çek ve erken öde: bütçe değiştiği için finans, açık artırma ve kulüp yenilenir. */
+export function useLoanActions(clubId: string) {
+  const qc = useQueryClient();
+  const onSuccess = (state: Awaited<ReturnType<typeof api.getClubLoan>>) => {
+    qc.setQueryData(["loan", clubId], state);
+    for (const queryKey of [["finance"], ["finances"], AUCTION_KEY, ["club", clubId]]) {
+      void qc.invalidateQueries({ queryKey });
+    }
+  };
+  return {
+    take: useMutation({
+      mutationFn: (body: TakeLoanBody) => api.takeLoan({ params: { clubId }, body }),
+      onSuccess,
+    }),
+    repay: useMutation({
+      mutationFn: (amount: number) => api.repayLoan({ params: { clubId }, body: { amount } }),
+      onSuccess,
+    }),
+  };
+}
 
 /** Bu sezonun sponsorları, kulübe göre (herkese açık; sunucu hazır değilse boş). */
 export function useSponsors() {

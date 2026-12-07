@@ -769,6 +769,37 @@ export const SETTINGS = {
     default: 0.5,
     description: "Serbest bırakma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
+  "loan.maxAmount": {
+    schema: z.number().int().min(0),
+    default: 5_000_000,
+    description:
+      "Kredi: bir kulübün çekebileceği en yüksek tutar (€; kullanıcı isteği, 2026-12-07)",
+  },
+  "loan.step": {
+    schema: z.number().int().positive(),
+    default: 500_000,
+    description: "Kredi: tutar adımı ve en düşük tutar (€)",
+  },
+  "loan.interestRate": {
+    schema: z.number().min(0).max(1),
+    default: 0.1,
+    description: "Kredi faizi: geri ödenecek tutar çekilenin (1 + oran) katı (çekerken sabitlenir)",
+  },
+  "loan.termMatches": {
+    schema: z.number().int().min(1).max(60),
+    default: 10,
+    description: "Kredi vadesi (resmî maç; dostluk sayılmaz). Taksitli planda taksit sayısı",
+  },
+  "loan.graceMatches": {
+    schema: z.number().int().min(1).max(60),
+    default: 5,
+    description: "Kredi: vadesinde ödenmeyen borca verilen ek süre (maç); her cezada yeniden",
+  },
+  "loan.penaltyPoints": {
+    schema: z.number().int().min(1).max(30),
+    default: 3,
+    description: "Kredi: vadesinde (ya da ek sürede) ödenmeyen borç için silinen lig puanı",
+  },
   "economy.quickSaleRate": {
     schema: z.number().min(0).max(1),
     default: 0.75,
