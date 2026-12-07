@@ -1,7 +1,9 @@
-import { INBOX_TOPIC_LABELS, type InboxMessage } from "@kagz/shared";
-import { ChevronRight, Mail } from "lucide-react";
+import { INBOX_TOPIC_LABELS, TROLL_REPLY_MAX, type InboxMessage } from "@kagz/shared";
+import { ChevronRight, Mail, Reply } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useInboxUnread, useMarkInboxRead } from "@/hooks/queries";
+import { Button } from "@/components/ui/button";
+import { useInboxUnread, useMarkInboxRead, useReplyInbox } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +70,70 @@ export function InboxItem({ message }: { message: InboxMessage }) {
           {content}
         </button>
       )}
+      {message.topic === "troll" && <TrollReply message={message} />}
     </li>
+  );
+}
+
+/**
+ * Troll botun mesajına cevap (GAME_DESIGN › Yapay zeka spiker › Troll bot): bir kez yazılır; bot
+ * cevabı bazen haber akışında "Troll köşesi"nde alıntılar.
+ */
+function TrollReply({ message }: { message: InboxMessage }) {
+  const reply = useReplyInbox();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  if (message.reply) {
+    return (
+      <p className="mt-1 ml-4 rounded-lg border-l-2 border-home bg-surface-2 p-2 text-sm">
+        <span className="text-xs text-muted">Cevabın: </span>
+        {message.reply}
+      </p>
+    );
+  }
+  if (!message.replyable) return null;
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" className="mt-1 ml-4" onClick={() => setOpen(true)}>
+        <Reply /> Cevap yaz
+      </Button>
+    );
+  }
+  const trimmed = text.trim();
+  return (
+    <form
+      className="mt-1 ml-4 flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (trimmed) reply.mutate({ id: message.id, text: trimmed });
+      }}
+    >
+      <label className="flex flex-col gap-1 text-sm">
+        Cevabın
+        <textarea
+          className="flex min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-base text-foreground"
+          value={text}
+          maxLength={TROLL_REPLY_MAX}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Ağzının payını ver…"
+        />
+      </label>
+      <p className="text-xs text-muted">
+        Bir kez cevap yazabilirsin. Cevabın haber akışında alıntılanıp trollenebilir.
+      </p>
+      {reply.error && (
+        <p role="alert" className="text-sm text-danger">
+          {reply.error.message}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!trimmed || reply.isPending}>
+          {reply.isPending ? "Gönderiliyor…" : "Gönder"}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+          Vazgeç
+        </Button>
+      </div>
+    </form>
   );
 }

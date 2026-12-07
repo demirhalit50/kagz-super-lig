@@ -16,6 +16,7 @@ import type {
   CupRoundKey,
   Division,
   EmailTopic,
+  InboxTopic,
   FeedPostKind,
   FinanceKind,
   LoanPlan,
@@ -255,7 +256,7 @@ export const inboxMessages = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    topic: text("topic").$type<EmailTopic>().notNull(),
+    topic: text("topic").$type<InboxTopic>().notNull(),
     key: text("key").notNull(),
     title: text("title").notNull(),
     body: text("body").notNull(),

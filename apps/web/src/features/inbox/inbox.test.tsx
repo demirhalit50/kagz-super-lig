@@ -42,21 +42,38 @@ function renderWith(ui: React.ReactNode) {
 describe("mesaj kutusu", () => {
   it("zarf okunmamış sayısını gösterir", async () => {
     renderWith(<InboxHeaderLink />);
-    expect(await screen.findByRole("link", { name: "Mesajlar (2 okunmamış)" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Mesajlar (3 okunmamış)" })).toBeInTheDocument();
   });
 
   it("mesajlar listelenir; dokununca okundu olur; hepsi okundu yapılır", async () => {
     renderWith(<InboxPage />);
     const list = await screen.findByRole("list", { name: "Mesajlar" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(2);
-    expect(screen.getByText(/2 okunmamış mesaj/)).toBeInTheDocument();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(3);
+    expect(screen.getByText(/3 okunmamış mesaj/)).toBeInTheDocument();
 
     fireEvent.click(within(list).getByRole("link", { name: /Antrenman raporu/ }));
-    await waitFor(() => expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(1));
+    await waitFor(() => expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Hepsini okundu yap" }));
     await waitFor(() => expect(within(list).queryAllByLabelText("Okunmadı")).toHaveLength(0));
     expect((await api.getInboxUnread()).unread).toBe(0);
+  });
+
+  it("troll botun mesajına bir kez cevap yazılır", async () => {
+    renderWith(<InboxPage />);
+    const list = await screen.findByRole("list", { name: "Mesajlar" });
+    expect(within(list).getByText("Troll")).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: /Cevap yaz/ }));
+    fireEvent.change(within(list).getByLabelText("Cevabın"), {
+      target: { value: "Sen önce kendi takımına bak" },
+    });
+    fireEvent.click(within(list).getByRole("button", { name: "Gönder" }));
+    expect(await within(list).findByText("Sen önce kendi takımına bak")).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: /Cevap yaz/ })).not.toBeInTheDocument();
+    const again = await api
+      .replyInbox({ params: { id: "1" }, body: { text: "tekrar" } })
+      .catch((e: Error) => e);
+    expect(again).toBeInstanceOf(Error);
   });
 });

@@ -1783,6 +1783,39 @@ export const SETTINGS = {
     description:
       "Trol üslubu (sosyal akış, transfer dedikodusu, derbi öncesi, ödül töreni): savage = ağır dalga ve yer yer küfür, soft = uslu (küfür en çok bir kez)",
   },
+  // Troll bot (GAME_DESIGN › Yapay zeka spiker › Troll bot; Halit kararı, 2026-12-07). Menajere
+  // kişiye özel dalga geçen mesaj (yalnızca mesaj kutusu, e-posta yok); cevap yarı yarıya haber olur.
+  // Eskime ve deneme hakkı spikerinkiyle aynıdır (`commentator.generation`); "Sosyal akış" özelliği
+  // kapalıyken yazmaz.
+  "trollBot.rules": {
+    schema: z.object({
+      enabled: z.boolean(),
+      name: z.string().trim().min(1).max(40),
+      chance: z.object({
+        loss: z.number().min(0).max(1),
+        draw: z.number().min(0).max(1),
+        win: z.number().min(0).max(1),
+        purchase: z.number().min(0).max(1),
+      }),
+      maxPerUserPerDay: z.number().int().min(0).max(20),
+      replyPublishChance: z.number().min(0).max(1),
+      replyDays: z.number().int().min(1).max(30),
+      perRun: z.number().int().min(1).max(50),
+    }),
+    // TODO(design): olasılıklar ve günlük sınır GAME_DESIGN'da yok; öneri. Cevabın yayımlanma şansı
+    // (%50) ve botun adı Halit kararı.
+    default: {
+      enabled: true,
+      name: "Ahmet Çakamaz",
+      chance: { loss: 0.8, draw: 0.5, win: 0.25, purchase: 0.4 },
+      maxPerUserPerDay: 2,
+      replyPublishChance: 0.5,
+      replyDays: 3,
+      perRun: 6,
+    },
+    description:
+      "Troll bot: açık mı, adı, olaya göre mesaj atma olasılığı (yenilgi, beraberlik, galibiyet, transferde alım), kişi başı günde en çok mesaj, cevabın haber olma olasılığı, cevap süresi (gün), bir çalışmada en çok kaç metin",
+  },
   // Sosyal akış (GAME_DESIGN › Sosyal akış; kullanıcı isteği, 2026-12-05). Eskime ve deneme hakkı
   // spikerinkiyle aynıdır (`commentator.generation`).
   "feed.generation": {

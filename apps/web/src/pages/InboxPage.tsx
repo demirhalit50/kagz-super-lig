@@ -34,7 +34,7 @@ export function InboxPage() {
       </PageTitle>
       <p className="-mt-2 text-sm text-muted">
         {unread > 0 ? `${unread} okunmamış mesaj. ` : ""}
-        Mesajlar e-postayla da gelir;{" "}
+        Mesajlar (troll botunkiler hariç) e-postayla da gelir;{" "}
         <Link to="/profile" className="text-home underline-offset-2 hover:underline">
           Hesabım
         </Link>{" "}
