@@ -191,6 +191,11 @@ export type GenerateOutcome =
       inputTokens: number;
       outputTokens: number;
       durationMs: number;
+      /**
+       * Yanıt, daha geniş sınırla yeniden istendiği halde belirteç sınırında kesildi: metin
+       * eksiktir (çağıran yarım metni tam diye kaydetmemeli).
+       */
+      truncated: boolean;
     }
   | {
       ok: false;
@@ -232,10 +237,16 @@ export async function blockedReason(
   return null;
 }
 
+/** Belirteç sınırında kesilen yanıt bir kez, sınırın bu katıyla yeniden istenir. */
+export const TRUNCATED_RETRY_FACTOR = 2;
+const TRUNCATED = "Yanıt belirteç sınırında kesildi";
+
 /**
- * Dil modeline tek bir istek gönderir. Göndermeden önce spikerin açık, özelliğin açık, anahtarın
+ * Dil modelinden bir metin ister. Göndermeden önce spikerin açık, özelliğin açık, anahtarın
  * tanımlı ve aylık sınırın dolmamış olduğuna bakar; gönderilen her isteği (hata dahil) kaydeder.
- * Hata fırlatmaz: çağıran, üretim olmadığında oyunun kalanını etkilemeden devam eder.
+ * Yanıt belirteç sınırında kesildiyse (uzun yazan ya da akıl yürüten model) bir kez daha, iki kat
+ * sınırla ister; kesilen isteğin ücreti de kayda ve toplam ücrete yazılır. Hata fırlatmaz: çağıran,
+ * üretim olmadığında oyunun kalanını etkilemeden devam eder.
  */
 export async function generate(
   db: Db,
@@ -258,49 +269,74 @@ export async function generate(
     model,
     createdAt: input.now,
   };
-  const started = Date.now();
-  try {
-    const completion = await client.complete({
-      model,
-      system: input.system,
-      prompt: input.prompt,
-      maxOutputTokens: input.maxOutputTokens,
-      ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
-      ...(input.json === undefined ? {} : { json: input.json }),
-    });
-    const durationMs = Date.now() - started;
-    let costUsd = completion.costUsd;
-    if (costUsd === null) {
-      const price = await getSetting(db, "commentator.fallbackPrice");
-      costUsd =
-        (completion.inputTokens * price.inputPerMTok +
-          completion.outputTokens * price.outputPerMTok) /
-        1_000_000;
+
+  /** Tek istek: kaydeder; sağlayıcı hatasında `provider_error` sonucunu döner. */
+  const attempt = async (maxOutputTokens: number, retried: boolean) => {
+    const started = Date.now();
+    try {
+      const completion = await client.complete({
+        model,
+        system: input.system,
+        prompt: input.prompt,
+        maxOutputTokens,
+        ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
+        ...(input.json === undefined ? {} : { json: input.json }),
+      });
+      const durationMs = Date.now() - started;
+      let costUsd = completion.costUsd;
+      if (costUsd === null) {
+        const price = await getSetting(db, "commentator.fallbackPrice");
+        costUsd =
+          (completion.inputTokens * price.inputPerMTok +
+            completion.outputTokens * price.outputPerMTok) /
+          1_000_000;
+      }
+      const truncated = completion.truncated === true;
+      await db.insert(aiRequests).values({
+        ...row,
+        inputTokens: completion.inputTokens,
+        outputTokens: completion.outputTokens,
+        costUsd,
+        durationMs,
+        ...(truncated
+          ? { error: retried ? TRUNCATED : `${TRUNCATED}; daha geniş sınırla yeniden istendi` }
+          : {}),
+      });
+      return { ok: true as const, completion, costUsd, durationMs, truncated };
+    } catch (err) {
+      // Sağlayıcının iletisi istemcide temizlenir; beklenmeyen hatanın ayrıntısı kayda yazılmaz.
+      const message = (
+        err instanceof AiProviderError ? err.message : "Beklenmeyen hata (üretim yapılamadı)"
+      ).slice(0, ERROR_MAX);
+      await db
+        .insert(aiRequests)
+        .values({ ...row, durationMs: Date.now() - started, error: message });
+      return { ok: false as const, reason: "provider_error" as const, message };
     }
-    await db.insert(aiRequests).values({
-      ...row,
-      inputTokens: completion.inputTokens,
-      outputTokens: completion.outputTokens,
-      costUsd,
-      durationMs,
-    });
-    return {
-      ok: true,
-      text: completion.text,
-      model: completion.model,
-      costUsd,
-      inputTokens: completion.inputTokens,
-      outputTokens: completion.outputTokens,
-      durationMs,
-    };
-  } catch (err) {
-    // Sağlayıcının iletisi istemcide temizlenir; beklenmeyen hatanın ayrıntısı kayda yazılmaz.
-    const message = (
-      err instanceof AiProviderError ? err.message : "Beklenmeyen hata (üretim yapılamadı)"
-    ).slice(0, ERROR_MAX);
-    await db
-      .insert(aiRequests)
-      .values({ ...row, durationMs: Date.now() - started, error: message });
-    return { ok: false, reason: "provider_error", message };
+  };
+
+  const first = await attempt(input.maxOutputTokens, false);
+  if (!first.ok) return first;
+  const spent = [first];
+  let last = first;
+  if (first.truncated) {
+    const second = await attempt(input.maxOutputTokens * TRUNCATED_RETRY_FACTOR, true);
+    if (!second.ok) return second;
+    spent.push(second);
+    last = second;
   }
+  // Sınırın tamamı düşünmeye gitti: yazılmış metin yok.
+  if (!last.completion.text) return { ok: false, reason: "provider_error", message: TRUNCATED };
+  const sum = (pick: (a: (typeof spent)[number]) => number) =>
+    spent.reduce((total, a) => total + pick(a), 0);
+  return {
+    ok: true,
+    text: last.completion.text,
+    model: last.completion.model,
+    costUsd: sum((a) => a.costUsd),
+    inputTokens: sum((a) => a.completion.inputTokens),
+    outputTokens: sum((a) => a.completion.outputTokens),
+    durationMs: sum((a) => a.durationMs),
+    truncated: last.truncated,
+  };
 }

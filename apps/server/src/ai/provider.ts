@@ -27,6 +27,11 @@ export interface AiCompletion {
   outputTokens: number;
   /** Sağlayıcının bildirdiği ücret (ABD doları); bildirmediyse null. */
   costUsd: number | null;
+  /**
+   * Yanıt belirteç sınırına (`maxOutputTokens`) takılıp yarıda kesildiyse true. Akıl yürüten
+   * modellerde sınırın tamamı düşünmeye gidebilir: o zaman `text` boştur (ücreti yine yazılır).
+   */
+  truncated?: boolean;
 }
 
 /** Sağlayıcı hatası. `message` kısa ve gösterilebilir olmalıdır; anahtar içermez. */

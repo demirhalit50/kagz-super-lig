@@ -9,6 +9,9 @@ import { AiProviderError, type AiClient, type AiCompletion, type AiRequest } fro
  * - Hata gövdesi `{ error: { code, message } }` biçimindedir; üretim sırasındaki hata 200
  *   yanıtının içinde de gelebilir (üst düzeyde ya da `choices[0].error`).
  * - Anahtar yalnızca `Authorization` başlığında gider; hata iletilerinden ayıklanır.
+ * - Belirteç sınırına takılan yanıt `finish_reason: "length"` ile gelir (metin yarıda kesilmiştir;
+ *   akıl yürüten modelde sınır düşünmeye gittiyse metin boştur). Hata değildir: `truncated` olarak
+ *   bildirilir, çağıran daha geniş sınırla yeniden dener.
  */
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 /** Tek isteğin en uzun süresi. Toplu üretim bir maçı beklemeden diğerine geçebilsin. */
@@ -27,6 +30,7 @@ const ResponseSchema = z.object({
     .array(
       z.object({
         message: z.object({ content: z.string().nullable().optional() }).optional(),
+        finish_reason: z.string().nullable().optional(),
         error: ErrorSchema.optional(),
       }),
     )
@@ -110,14 +114,17 @@ export function openRouterClient(apiKey: string, options: OpenRouterOptions = {}
       throw new AiProviderError(message, res.status);
     }
 
-    const text = body.choices?.[0]?.message?.content;
-    if (!text) throw new AiProviderError("OpenRouter boş yanıt döndü", res.status);
+    const choice = body.choices?.[0];
+    const text = choice?.message?.content ?? "";
+    const truncated = choice?.finish_reason === "length";
+    if (!text && !truncated) throw new AiProviderError("OpenRouter boş yanıt döndü", res.status);
     return {
       text,
       model: body.model ?? request.model,
       inputTokens: Math.max(0, Math.round(body.usage?.prompt_tokens ?? 0)),
       outputTokens: Math.max(0, Math.round(body.usage?.completion_tokens ?? 0)),
       costUsd: typeof body.usage?.cost === "number" ? Math.max(0, body.usage.cost) : null,
+      ...(truncated ? { truncated: true } : {}),
     };
   }
 

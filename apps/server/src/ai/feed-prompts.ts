@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FeedPersona } from "./feed-accounts";
 import { eventRows, matchFacts, type StoryEvent, type StoryMatch } from "./match-commentary";
 import { POSITION_WORDS, formatEuro } from "./news-prompts";
+import { clipText } from "./text";
 
 /**
  * Sosyal akışın istemleri ve yanıtın doğrulanması (saf; GAME_DESIGN › Sosyal akış). Dil modeline
@@ -332,14 +333,17 @@ const DraftSchema = z.object({
   replies: z.array(z.unknown()).optional(),
 });
 
-/** Metni tek satırlık boşluklara indirir; sınırı aşarsa üç noktayla keser. */
+/**
+ * Metni tek satırlık boşluklara indirir; sınırı aşarsa son tam cümlede (yoksa sözcük sınırında,
+ * üç noktayla) bitirir.
+ */
 function tidy(text: string): string {
   const t = text
     .replace(/\r/g, "")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return t.length > FEED_TEXT_MAX ? `${t.slice(0, FEED_TEXT_MAX - 1).trimEnd()}…` : t;
+  return clipText(t, FEED_TEXT_MAX);
 }
 
 /**

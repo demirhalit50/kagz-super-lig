@@ -9,6 +9,7 @@ import {
   type Woodwork,
 } from "@kagz/shared";
 import { z } from "zod";
+import { clipText } from "./text";
 
 /**
  * Maç anlatımının saf kısmı: hangi olayların anlatılacağı, dil modeline giden istem ve yanıtın
@@ -315,7 +316,7 @@ export function parseCommentary(text: string, seqs: number[]): CommentaryLine[] 
   const allowed = new Set(seqs);
   const lines = new Map<number, string>();
   for (const line of raw) {
-    const body = line.text.replace(/\s+/g, " ").trim().slice(0, LINE_MAX);
+    const body = clipText(line.text.replace(/\s+/g, " ").trim(), LINE_MAX);
     if (!body || !allowed.has(line.seq) || lines.has(line.seq)) continue;
     lines.set(line.seq, body);
   }
