@@ -27,7 +27,14 @@
   - **Tek kişilik davet:** Bazen bir kulüple birlikte gelir. Şifreni belirlediğin an o kulübün menajeri olursun.
   - **Grup bağlantısı:** WhatsApp grubuna atılan tek bir bağlantıdır. Açan herkes kendi e-postası, adı ve şifresiyle üye olur. Bağlantının süresi vardır (varsayılan 12 saat).
 - **Şifremi unuttum:** Giriş ekranındaki bağlantıya tıkla. E-postana tek kullanımlık, süreli bir sıfırlama bağlantısı gelir.
-- **Profil** sayfasından hangi e-postaları almak istediğini seçersin. Gelebilecek e-postalar: taktik hatırlatması, açık artırmada teklifin geçildi, transfer dönemi ya da yeni dalga açıldı, duyurular.
+- **Mesaj kutusu:** Üst menüdeki **zarf** simgesi **Mesajlar** sayfasını açar; üstündeki sayı okunmamış mesajlarındır. Şunlar buraya düşer:
+  - takımına gelen ve takımından giden oyuncular (açık artırma, takas),
+  - günlük antrenman raporu (gelişen oyuncular),
+  - takas ve dostluk maçı teklifleri (gelen, kabul edilen, reddedilen),
+  - transferde teklifinin geçilmesi, transfer dönemi ya da yeni dalga, taktik hatırlatması,
+  - analistinin maç sonu raporu, lig duyuruları.
+    Mesaja dokununca okundu olur ve ilgili sayfa açılır. Mesajlar 60 gün saklanır.
+- **E-posta:** Mesaj kutusuna düşen her şey e-postayla da gelir. **Profil** sayfasından hangi türleri e-postayla almak istediğini seçersin; kapattığın tür yine mesaj kutusuna düşer. Gmail sınırı yüzünden duyuru dışındaki e-postalar birleşir: saatte en çok bir e-posta gelir.
 
 ### Menajer mi, misafir mi?
 

@@ -21,6 +21,7 @@ import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import { basePrice, contractSeasonsLeft } from "../domain/pricing";
 import { forbidden, HttpError, notFound } from "../http/errors";
+import { queueClubEmails } from "../mail/notifications";
 import { getSetting } from "../settings/service";
 import { freeShirtNumber, listedPlayerIds, pricingRules } from "./auction";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
@@ -399,6 +400,26 @@ export async function proposeTrade(
         basePrice: priceOf(player),
       })),
     );
+    const names = (list: PlayerRow[]) =>
+      list.length ? list.map(fullName).join(", ") : "oyuncu yok";
+    await queueClubEmails(tx, [
+      {
+        clubId: receiverId,
+        topic: "trade",
+        key: `trade:${row!.id}:proposed`,
+        title: `${proposer.name} takas teklif etti`,
+        body: [
+          `Verdiği: ${names(offered)}.`,
+          `İstediği: ${names(requested)}.`,
+          money
+            ? `Para: ${euros(money.amount)} (${money.payer === "proposer" ? `${proposer.name} öder` : "sen ödersin"}).`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+        path: "/trades",
+      },
+    ]);
     return tradeView(tx, row!, view, now);
   });
 }
@@ -562,6 +583,41 @@ export async function acceptTrade(
     ]
       .filter((l): l is string => l !== null)
       .join("\n");
+    // Mesaj kutusu ve e-posta: gönderene kabul, iki kulübe kadro hareketi.
+    const moveLine = (arriving: PlayerRow[], leaving: PlayerRow[]) =>
+      [
+        arriving.length ? `Gelen: ${arriving.map(fullName).join(", ")}.` : null,
+        leaving.length ? `Giden: ${leaving.map(fullName).join(", ")}.` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    await queueClubEmails(tx, [
+      {
+        clubId: proposer.id,
+        topic: "trade",
+        key: `trade:${row.id}:accepted`,
+        title: `${receiver.name} takas teklifini kabul etti`,
+        body: moveLine(fromReceiver, fromProposer),
+        path: "/trades",
+      },
+      {
+        clubId: proposer.id,
+        topic: "squad",
+        key: `trade:${row.id}:squad`,
+        title: `Takas tamam: ${receiver.name}`,
+        body: moveLine(fromReceiver, fromProposer),
+        path: "/club",
+      },
+      {
+        clubId: receiver.id,
+        topic: "squad",
+        key: `trade:${row.id}:squad`,
+        title: `Takas tamam: ${proposer.name}`,
+        body: moveLine(fromProposer, fromReceiver),
+        path: "/club",
+      },
+    ]);
+
     await tx.insert(news).values({
       kind: "headline",
       title: `Takas: ${proposer.name} – ${receiver.name}`,
@@ -606,6 +662,26 @@ export async function closeTrade(
       .set({ status: action === "reject" ? "rejected" : "withdrawn", respondedAt: now })
       .where(eq(trades.id, row.id))
       .returning();
+    const [actor] = await tx.select({ name: clubs.name }).from(clubs).where(eq(clubs.id, clubId));
+    await queueClubEmails(tx, [
+      action === "reject"
+        ? {
+            clubId: row.proposerClubId,
+            topic: "trade",
+            key: `trade:${row.id}:rejected`,
+            title: `${actor?.name ?? "Karşı taraf"} takas teklifini reddetti`,
+            body: "Teklifin reddedildi; oyuncular yerinde kaldı.",
+            path: "/trades",
+          }
+        : {
+            clubId: row.receiverClubId,
+            topic: "trade",
+            key: `trade:${row.id}:withdrawn`,
+            title: `${actor?.name ?? "Gönderen"} takas teklifini geri çekti`,
+            body: "Sana gelen takas teklifi artık geçerli değil.",
+            path: "/trades",
+          },
+    ]);
     return tradeView(tx, updated!, view, now);
   });
 }

@@ -12,6 +12,7 @@ import type { Db } from "../db/client";
 import { clubs, fixtures, friendlies, matches } from "../db/schema";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { forbidden, HttpError, notFound } from "../http/errors";
+import { queueClubEmails } from "../mail/notifications";
 import { getSetting } from "../settings/service";
 import { PRE_SEASON, realSeason } from "./competition";
 
@@ -39,6 +40,22 @@ export async function friendlyRules(db: Db): Promise<FriendlyRules> {
     ttlHours: await getSetting(db, "friendly.ttlHours"),
     maxOpen: await getSetting(db, "friendly.maxOpen"),
   };
+}
+
+const clubName = async (db: Db, clubId: string) =>
+  (await db.select({ name: clubs.name }).from(clubs).where(eq(clubs.id, clubId)))[0]?.name ??
+  "Bir kulüp";
+
+/** Maç saati, ligin saat diliminde (mesaj metni için). */
+async function kickoffText(db: Db, at: Date): Promise<string> {
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: await getSetting(db, "league.timezone"),
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
 }
 
 /** Dostluk maçı oynayabilen kulüp: ligde (çöpte değil), menajerli, bot değil. */
@@ -223,6 +240,16 @@ export async function proposeFriendly(
       .insert(friendlies)
       .values({ proposerClubId: clubId, receiverClubId: opponentId, scheduledAt: at, expiresAt })
       .returning();
+    await queueClubEmails(tx, [
+      {
+        clubId: opponentId,
+        topic: "friendly",
+        key: `friendly:${row!.id}:proposed`,
+        title: `${await clubName(tx, clubId)} dostluk maçı teklif etti`,
+        body: `Maç saati: ${await kickoffText(tx, at)}. Teklif ${await kickoffText(tx, expiresAt)}'e kadar geçerli.`,
+        path: "/friendlies",
+      },
+    ]);
     return toFriendly(row!, null, now);
   });
 }
@@ -294,6 +321,16 @@ export async function acceptFriendly(
       .set({ status: "accepted", respondedAt: now, fixtureId: fixture!.id })
       .where(eq(friendlies.id, row.id))
       .returning();
+    await queueClubEmails(tx, [
+      {
+        clubId: row.proposerClubId,
+        topic: "friendly",
+        key: `friendly:${row.id}:accepted`,
+        title: `${await clubName(tx, row.receiverClubId)} dostluk maçını kabul etti`,
+        body: `Maç saati: ${await kickoffText(tx, row.scheduledAt)}. Taktiğini maçtan önce kaydetmeyi unutma.`,
+        path: `/matches/${fixture!.id}`,
+      },
+    ]);
     return toFriendly(
       updated!,
       { id: fixture!.id, status: fixture!.status, homeScore: null, awayScore: null },
@@ -325,6 +362,26 @@ export async function closeFriendly(
       .set({ status: action === "reject" ? "rejected" : "withdrawn", respondedAt: now })
       .where(eq(friendlies.id, row.id))
       .returning();
+    const actor = await clubName(tx, clubId);
+    await queueClubEmails(tx, [
+      action === "reject"
+        ? {
+            clubId: row.proposerClubId,
+            topic: "friendly",
+            key: `friendly:${row.id}:rejected`,
+            title: `${actor} dostluk maçını reddetti`,
+            body: "Teklifin reddedildi.",
+            path: "/friendlies",
+          }
+        : {
+            clubId: row.receiverClubId,
+            topic: "friendly",
+            key: `friendly:${row.id}:withdrawn`,
+            title: `${actor} dostluk maçı teklifini geri çekti`,
+            body: "Sana gelen dostluk maçı teklifi artık geçerli değil.",
+            path: "/friendlies",
+          },
+    ]);
     return toFriendly(updated!, null, now);
   });
 }

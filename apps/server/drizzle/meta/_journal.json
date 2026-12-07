@@ -498,6 +498,13 @@
       "when": 1796640290553,
       "tag": "0070_kit_back_image",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796645982750,
+      "tag": "0071_loving_calypso",
+      "breakpoints": true
     }
   ]
 }

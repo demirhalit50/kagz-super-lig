@@ -80,6 +80,7 @@ import {
   resetFriendlies,
 } from "./friendlies";
 import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
+import { markMockInboxRead, mockInbox, resetInbox } from "./inbox";
 import {
   auctionState,
   coachAuctionState,
@@ -667,6 +668,7 @@ export function resetMockSession() {
   resetMascots();
   resetSponsors();
   resetEmailPreferences();
+  resetInbox();
   resetReleasedClubs();
   resetTrades();
   resetFriendlies();
@@ -1236,6 +1238,23 @@ export const handlers = [
       email: user.email,
       preferences: setEmailPreferences(user.id, parsed.data),
     };
+  }),
+  handle(contract.getInbox, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return mockInbox(user.id);
+  }),
+  handle(contract.getInboxUnread, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return { unread: mockInbox(user.id).unread };
+  }),
+  handle(contract.markInboxRead, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.markInboxRead.body.safeParse(body ?? {});
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    return markMockInboxRead(user.id, parsed.data.ids);
   }),
   handle(contract.listSponsors, () => listSponsors()),
   handle(contract.getClubSponsor, ({ params }) => {

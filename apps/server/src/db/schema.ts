@@ -204,6 +204,11 @@ export const emailPreferences = pgTable("email_preferences", {
   outbid: boolean("outbid").notNull().default(true),
   transferWindow: boolean("transfer_window").notNull().default(true),
   announcement: boolean("announcement").notNull().default(true),
+  squad: boolean("squad").notNull().default(true),
+  training: boolean("training").notNull().default(true),
+  trade: boolean("trade").notNull().default(true),
+  friendly: boolean("friendly").notNull().default(true),
+  report: boolean("report").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -233,6 +238,32 @@ export const emailOutbox = pgTable(
   (t) => [
     uniqueIndex("email_outbox_user_key").on(t.userId, t.key),
     index("email_outbox_pending").on(t.sentAt),
+  ],
+);
+
+/**
+ * Mesaj kutusu (GAME_DESIGN › Teknik notlar › Mesaj kutusu; shared `inbox.ts`). E-postayla aynı
+ * olaylar buraya da yazılır (`inbox/notify.ts`); `key` aynı olayın iki kez yazılmasını önler.
+ * `inbox.keepDays` günden eski satırlar silinir.
+ */
+export const inboxMessages = pgTable(
+  "inbox_messages",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topic: text("topic").$type<EmailTopic>().notNull(),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    path: text("path"),
+    createdAt: createdAt(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("inbox_messages_user_key").on(t.userId, t.key),
+    index("inbox_messages_user_created").on(t.userId, t.createdAt),
   ],
 );
 

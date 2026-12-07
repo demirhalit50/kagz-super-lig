@@ -7,9 +7,10 @@ import { z } from "zod";
  * ve duyurular. Şifre sıfırlama ve davet dışındakileri her kullanıcı profilinden türüne göre
  * kapatabilir (`EMAIL_TOPICS`). Varsayılan: hepsi açık.
  *
- * Hatırlatmalar (`tactic`, `outbid`, `transferWindow`) birleştirilir: bir kişiye saatte en çok bir
- * hatırlatma e-postası gider, o saatte biriken hatırlatmalar aynı e-postada toplanır (Gmail'in günlük
- * gönderim sınırı). Duyurular ayrı e-postayla, hemen gider.
+ * Duyuru dışındaki türler (hatırlatmalar ve bildirimler) birleştirilir: bir kişiye saatte en çok bir
+ * e-posta gider, o saatte biriken her şey aynı e-postada toplanır (Gmail'in günlük gönderim sınırı).
+ * Duyurular ayrı e-postayla, hemen gider. Her e-posta menajerin mesaj kutusuna da düşer (bkz.
+ * `inbox.ts`); tercih yalnızca e-postayı kapatır, mesaj kutusu her zaman dolar.
  *
  * - `tactic`: maçın taktik kilidinden önce kulüp o maç için taktik kaydetmediyse (son maçından beri
  *   kaydetmediyse; son kaydedilen taktik oynar). Kaç saat önce: `settings` › `email.tacticReminderHours`.
@@ -17,10 +18,25 @@ import { z } from "zod";
  *   son teklif tutarıyla).
  * - `transferWindow`: transfer dönemi açılınca ve her yeni dalgada (yalnızca kulübü olanlara).
  * - `announcement`: admin duyurusu (herkese).
+ * - `squad`: takıma gelen ya da giden oyuncu (açık artırma, takas, lige satış, serbest bırakma).
+ * - `training`: günlük antrenman raporu (gelişen oyuncular).
+ * - `trade`: takas teklifi geldi, kabul ya da reddedildi.
+ * - `friendly`: dostluk maçı teklifi geldi, kabul ya da reddedildi.
+ * - `report`: analistin maç sonu raporu hazır.
  *
  * E-posta sunucuda kapalıysa (SMTP ayarlı değil) hiçbir e-posta gitmez; tercihler yine kaydedilir.
  */
-export const EMAIL_TOPICS = ["tactic", "outbid", "transferWindow", "announcement"] as const;
+export const EMAIL_TOPICS = [
+  "tactic",
+  "outbid",
+  "transferWindow",
+  "announcement",
+  "squad",
+  "training",
+  "trade",
+  "friendly",
+  "report",
+] as const;
 export const EmailTopicSchema = z.enum(EMAIL_TOPICS);
 export type EmailTopic = z.infer<typeof EmailTopicSchema>;
 
@@ -39,13 +55,35 @@ export const EMAIL_TOPIC_LABELS: Record<EmailTopic, { title: string; description
     description: "Transfer dönemi ya da yeni dalga açılınca",
   },
   announcement: { title: "Duyurular", description: "Lig yönetiminin duyuruları" },
+  squad: {
+    title: "Kadro hareketleri",
+    description: "Takımına oyuncu gelince ya da takımından oyuncu gidince",
+  },
+  training: {
+    title: "Antrenman raporu",
+    description: "Her sabah, antrenmanda gelişen oyuncuların",
+  },
+  trade: {
+    title: "Takas teklifleri",
+    description: "Takas teklifi gelince, kabul ya da reddedilince",
+  },
+  friendly: {
+    title: "Dostluk maçı teklifleri",
+    description: "Dostluk maçı teklifi gelince, kabul ya da reddedilince",
+  },
+  report: { title: "Maç raporları", description: "Analistin maç sonu raporu hazır olunca" },
 };
 
-/** Hatırlatma türleri: saatte tek e-postada birleşir. */
+/** Birleşen türler (duyuru dışındaki her şey): saatte tek e-postada toplanır. */
 export const EMAIL_REMINDER_TOPICS = [
   "tactic",
   "outbid",
   "transferWindow",
+  "squad",
+  "training",
+  "trade",
+  "friendly",
+  "report",
 ] as const satisfies readonly EmailTopic[];
 
 export const EmailPreferencesSchema = z
@@ -54,6 +92,11 @@ export const EmailPreferencesSchema = z
     outbid: z.boolean(),
     transferWindow: z.boolean(),
     announcement: z.boolean(),
+    squad: z.boolean(),
+    training: z.boolean(),
+    trade: z.boolean(),
+    friendly: z.boolean(),
+    report: z.boolean(),
   })
   .strict();
 export type EmailPreferences = z.infer<typeof EmailPreferencesSchema>;
@@ -63,6 +106,11 @@ export const DEFAULT_EMAIL_PREFERENCES: EmailPreferences = {
   outbid: true,
   transferWindow: true,
   announcement: true,
+  squad: true,
+  training: true,
+  trade: true,
+  friendly: true,
+  report: true,
 };
 
 /** Kullanıcının e-posta ayarları (`getEmailSettings`). */

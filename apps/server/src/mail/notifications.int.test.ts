@@ -1,4 +1,4 @@
-import { CreatedInviteSchema, EmailSettingsSchema } from "@kagz/shared";
+import { CreatedInviteSchema, DEFAULT_EMAIL_PREFERENCES, EmailSettingsSchema } from "@kagz/shared";
 import { and, asc, eq, isNull, like } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -98,15 +98,13 @@ describe.runIf(HAS_TEST_DB)("e-posta bildirimleri (gerçek veritabanı)", () => 
     expect(EmailSettingsSchema.parse(res.json())).toEqual({
       enabled: true,
       email: A.email,
-      preferences: { tactic: true, outbid: true, transferWindow: true, announcement: true },
+      preferences: DEFAULT_EMAIL_PREFERENCES,
     });
 
     const put = await call("PUT", "/me/email", cookieB, { announcement: false });
     expect(put.statusCode).toBe(200);
     expect(EmailSettingsSchema.parse(put.json()).preferences).toEqual({
-      tactic: true,
-      outbid: true,
-      transferWindow: true,
+      ...DEFAULT_EMAIL_PREFERENCES,
       announcement: false,
     });
     expect((await call("PUT", "/me/email", cookieB, { unknown: true })).statusCode).toBe(400);
@@ -310,7 +308,8 @@ describe.runIf(HAS_TEST_DB)("e-posta bildirimleri (gerçek veritabanı)", () => 
     });
     expect(await pendingOf(A.email)).toHaveLength(1);
     const summary = await runEmailJobs(db, null, SITE, new Date(clock));
-    expect(summary).toMatchObject({ queued: 0, sent: 0 });
+    // E-posta kapalıyken de hatırlatmalar mesaj kutusu için üretilir; hiçbiri gönderilmez.
+    expect(summary).toMatchObject({ sent: 0 });
     expect(summary.dropped).toBeGreaterThan(0);
     expect(await pendingOf(A.email)).toHaveLength(0);
   });

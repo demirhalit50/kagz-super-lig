@@ -51,6 +51,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
+import { queueMatchReports, queueTrainingReports } from "../mail/reports";
 import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
@@ -512,6 +513,7 @@ async function finalizeFixture(
   await recordCondition(tx, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await tx.update(matches).set({ finishedAt: at }).where(eq(matches.fixtureId, fixture.id));
+  await queueMatchReports(tx, fixture);
   await recordBigMoments(tx, fixture, input, match, at);
   await recordTension(tx, fixture, match, at);
   if (fixture.competition === "league") {
@@ -792,6 +794,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
   // Saati gelince günün gelişimi bir kez hesaplanır (GAME_DESIGN › Günlük gelişim).
   try {
     summary.developed = await runDueDevelopment(db, now);
+    for (const day of summary.developed) await queueTrainingReports(db, day);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "develop", error: message(err) });
   }

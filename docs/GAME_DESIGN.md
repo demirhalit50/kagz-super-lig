@@ -887,6 +887,8 @@ Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun ken
   - **Hatırlatmalar:** Taktik kilidinden önce kaydedilmiş taktik yoksa, teklifin geçildiğinde, transfer dönemi ya da yeni dalga açıldığında.
   - **Duyurular:** Admin duyurusu e-postayla da gider.
   - Şifre sıfırlama ve davet dışındaki e-postaları her kullanıcı profilinden türüne göre kapatabilir. Gmail'in günlük gönderim sınırına takılmamak için hatırlatmalar birleştirilir (aynı saatte tek e-posta).
+  - **Bildirimler (kullanıcı isteği, 2026-12-07):** takıma gelen ve giden oyuncu (açık artırmada kazanılan, satılan ya da satılmayan, takasla gelen ve giden), günlük antrenman raporu (gelişen oyuncular), takas ve dostluk maçı teklifleri (gelen, kabul, ret, geri çekme), analistin maç sonu raporu. Hatırlatmalar gibi birleşir.
+- **Mesaj kutusu (kullanıcı isteği, 2026-12-07):** Her kullanıcının sitede bir mesaj kutusu vardır (üst menüde zarf, okunmamış sayısıyla). E-postayla giden her şey (şifre sıfırlama ve davet hariç) buraya da düşer; e-posta kapalı ya da türü kapatılmış olsa bile kutu dolar. Mesaja dokununca okundu olur ve ilgili sayfa açılır; hepsi tek seferde okundu yapılabilir. Mesajlar `settings` › `inbox.keepDays` (60) gün sonra silinir. TODO(design): saklama süresi öneridir.
 
 ## Açık sorular
 
