@@ -852,6 +852,13 @@ export const SETTINGS = {
     default: 50_000,
     description: "Performans primi: beraberlik başına (€)",
   },
+  // GAME_DESIGN › Sezon sonu sıralama ödülü (Halit kararı, 2026-12-07).
+  "economy.leaguePrize": {
+    schema: z.array(z.number().int().min(0)).max(20),
+    default: [5_000_000, 3_000_000, 1_000_000],
+    description:
+      "Sezon sonu sıralama ödülü (€): sırayla 1., 2., 3. … bitirene; 1. Lig'de gelir çarpanıyla",
+  },
   "economy.tickets": {
     schema: z.object({
       fullHouse: z.number().int().min(0),

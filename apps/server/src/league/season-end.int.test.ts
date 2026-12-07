@@ -7,6 +7,7 @@ import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import {
   auditLog,
+  budgetTransactions,
   clubs,
   developmentDays,
   fixtures,
@@ -19,6 +20,7 @@ import {
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
+import { divisionTable } from "./divisions";
 import { runSeasonEnd } from "./season-end";
 import { startSeason } from "./service";
 
@@ -156,6 +158,29 @@ describe.runIf(HAS_TEST_DB)("sezon sonu: yaşlanma ve emeklilik (gerçek veritab
     expect(credit!.sum).toBeCloseTo(6, 6);
     const [season] = await db.select().from(seasons).where(eq(seasons.season, 1));
     expect(season!.endedAt).not.toBeNull();
+
+    // Sıralama ödülü: ilk 3'e 5 M / 3 M / 1 M €, bir kez (sezon yeniden kapanmaz).
+    const prizes = () =>
+      db
+        .select()
+        .from(budgetTransactions)
+        .where(
+          and(
+            eq(budgetTransactions.season, 1),
+            sql`${budgetTransactions.description} like '%sıralama ödülü%'`,
+          ),
+        );
+    const top = (await divisionTable(db, 1, null)).slice(0, 3).map((r) => r.clubId);
+    const paid = await prizes();
+    expect(paid).toHaveLength(3);
+    const prizeOf = new Map(paid.map((t) => [t.clubId, t]));
+    expect(top.map((id) => prizeOf.get(id)?.amount)).toEqual([5_000_000, 3_000_000, 1_000_000]);
+    expect(prizeOf.get(top[0]!)).toMatchObject({
+      kind: "performance",
+      description: "Lig sıralama ödülü (1. bitirdi)",
+    });
+    expect(await runSeasonEnd(db, 1)).toBeNull();
+    expect(await prizes()).toHaveLength(3);
 
     const after = await db.select().from(players).where(isNull(players.retiredSeason));
     for (const p of after) {

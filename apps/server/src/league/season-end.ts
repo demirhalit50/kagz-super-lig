@@ -26,7 +26,7 @@ import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runRemainingDevelopment } from "./development";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
-import { settleSponsors } from "./sponsor";
+import { payLeaguePrizes, settleSponsors } from "./sponsor";
 import { official, realSeason } from "./competition";
 
 /** Şemadaki en büyük yaş: bu yaşa gelen oyuncu sezon sonunda mutlaka emekli olur. */
@@ -277,6 +277,8 @@ export async function seasonEndInTx(
 
   // --- 6. Sponsor primleri: hedef tuttuysa (iptal edilen sezonda yok) ---
   const sponsorBonuses = await settleSponsors(tx, season, now);
+  // --- 7. Sıralama ödülü: her ligin ilk sıraları (iptal edilen sezonda yok) ---
+  const leaguePrizes = await payLeaguePrizes(tx, season, now);
 
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {
@@ -311,6 +313,7 @@ export async function seasonEndInTx(
       ...(summary.freeAnalystsLeft.length ? { freeAnalystsLeft: summary.freeAnalystsLeft } : {}),
       ...(analystsRetired.length ? { analystsRetired } : {}),
       ...(sponsorBonuses ? { sponsorBonuses } : {}),
+      ...(leaguePrizes.length ? { leaguePrizes } : {}),
     },
   });
   return summary;

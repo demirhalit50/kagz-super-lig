@@ -332,3 +332,40 @@ export async function settleSponsors(tx: Db, season: number, now: Date): Promise
   }
   return paid;
 }
+
+/**
+ * Sezon sonu sıralama ödülü (GAME_DESIGN › Sezon sonu sıralama ödülü; sezon kapanırken,
+ * `seasonEndInTx`): her ligin ilk sıralarına `economy.leaguePrize` kadar ödül. 1. Lig'de tutar
+ * `league.firstDivisionIncomeFactor` ile çarpılır. İptal edilen sezonda ödül yok. Sezon bir kez
+ * kapandığı için ödül de bir kez yatar. Ödenen tutarları "Kulüp: tutar" olarak döner.
+ */
+export async function payLeaguePrizes(tx: Db, season: number, now: Date): Promise<string[]> {
+  const [seasonRow] = await tx
+    .select({ cancelledAt: seasons.cancelledAt })
+    .from(seasons)
+    .where(eq(seasons.season, season));
+  if (!seasonRow || seasonRow.cancelledAt) return [];
+  const prizes = await getSetting(tx, "economy.leaguePrize");
+  if (prizes.every((p) => p <= 0)) return [];
+  const map = await divisionMapOf(tx, season);
+  const firstFactor = await getSetting(tx, "league.firstDivisionIncomeFactor");
+  const paid: string[] = [];
+  for (const division of map ? (["super", "first"] as const) : [null]) {
+    const factor = division === "first" ? firstFactor : 1;
+    const label = division === "first" ? "1. Lig" : division === "super" ? "Süper Lig" : "Lig";
+    for (const row of await divisionTable(tx, season, division)) {
+      const amount = Math.round((prizes[row.position - 1] ?? 0) * factor);
+      if (amount <= 0) continue;
+      await addTransaction(tx, {
+        clubId: row.clubId,
+        amount,
+        kind: "performance",
+        description: `${label} sıralama ödülü (${row.position}. bitirdi)`,
+        season,
+        at: now,
+      });
+      paid.push(`${row.clubId}: ${amount}`);
+    }
+  }
+  return paid;
+}
