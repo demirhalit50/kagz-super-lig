@@ -5,7 +5,7 @@ import type { Keyframe } from "./positions";
 import { simulateMatch } from "./simulate";
 import { buildTeam } from "./team";
 import { makeBalancedTeams } from "./test-helpers";
-import { DEFAULT_ENGINE_CONFIG, type EnginePlayer, type EngineTeam } from "./types";
+import type { EnginePlayer, EngineTeam } from "./types";
 
 const [A, B] = makeBalancedTeams("movement-test", 2) as [EngineTeam, EngineTeam];
 
