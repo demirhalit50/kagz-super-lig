@@ -8,7 +8,7 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 - **Arayüz dili Türkçe**, kod (değişken, fonksiyon, dosya adları) **İngilizce**. Kod yorumları ve belgeler Türkçe olabilir.
 - Oyun kuralları ve sayıları için **tek kaynak** [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md).
-- Yapılacak işler ve sırası: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- Yapılacak işler ve sırası: [`docs/ROADMAP.md`](docs/ROADMAP.md). Biten görevler ve kapanan notlar [`docs/ROADMAP_ARCHIVE.md`](docs/ROADMAP_ARCHIVE.md)'dedir: her oturumda okunmaz, bir konunun geçmişi gerektiğinde aranır.
 - Mimari ve veri akışı: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Kimlik → alan eşlemesi
@@ -55,6 +55,7 @@ ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunu
 - Bir görev beklenenden büyükse alt maddelere bölünebilir; bağımlılık ya da sıra sorunu fark edilirse **Notlar**'a yazılır.
 - Diğer tarafın işine bağımlı bir şey çıkarsa Notlar'a `@B:` / `@F:` önekiyle yazılır.
 - Faz kapsamı, görev eklenip çıkarılması ya da "Bitti sayılır" ölçütleri **kullanıcıya sorulmadan değiştirilmez**.
+- Yeni not `ROADMAP.md` › Notlar › **Son notlar**'ın sonuna yazılır. Kapanan not (iş yapıldı, karar verildi) ve işaretli görev, metni değiştirilmeden `docs/ROADMAP_ARCHIVE.md`'ye taşınabilir; ayrı PR gerekmez.
 
 **E. Verimlilik (token ve zaman; her iki taraf için):**
 
