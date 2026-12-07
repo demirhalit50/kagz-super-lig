@@ -82,6 +82,16 @@ describe("maç raporu ekranı", () => {
     expect(screen.getByText("Maçın oyuncusu")).toBeInTheDocument();
   });
 
+  it("ofsayt satırı sayı varsa görünür; eski maçlarda (alan yok) gizlenir", () => {
+    const stats = { ...match.stats!, offsides: { home: 3, away: 1 } };
+    const { unmount } = renderReport({ ...match, stats });
+    expect(screen.getByText("Ofsayt")).toBeInTheDocument();
+    unmount();
+    const { offsides: _, ...old } = stats;
+    renderReport({ ...match, stats: old });
+    expect(screen.queryByText("Ofsayt")).not.toBeInTheDocument();
+  });
+
   it("puanlar yoksa (sunucu henüz göndermiyor) bilgi notu gösterir", () => {
     renderReport({ ...match, ratings: undefined, playerOfTheMatchId: undefined });
     expect(screen.getByText(/puanları bu maç için henüz yok/)).toBeInTheDocument();

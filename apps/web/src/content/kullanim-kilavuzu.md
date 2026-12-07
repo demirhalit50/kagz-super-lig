@@ -317,6 +317,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - Bir oyuncuya dokununca kısa bir kart açılır: özellikler, o anki kondisyon, puan.
 - **Telefonda maç ekranı yatay gösterilir.** iPhone'da dik tutsan da ekran yan çevrilmiş çizilir.
 - **Gol:** Her golde yayın 2 saniye "GOL!" yazısıyla durur.
+- **Ofsayt:** Maçta ofsayt vardır (maç başına iki takım toplam 3–4). Arkaya atılan topta koşan oyuncun ofsayta düşerse rakip serbest vuruş kullanır. Rakibin savunma hattı ne kadar yüksekse o kadar sık ofsayta düşersin; rakibin **Ofsayt tuzağı** talimatı bunu ayrıca artırır. Sayısı maç raporunda görünür.
 
 ### Canlı taktik değişikliği
 

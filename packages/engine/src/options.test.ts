@@ -351,31 +351,19 @@ describe("ayrıntılı talimatlar: maçta", () => {
     expect(short).toBeLessThan(mixed * 0.7);
   });
 
-  it("ofsayt tuzağı: tuzak kuran takım faul olmadan serbest vuruş kazanır (ofsayt)", () => {
+  it("ofsayt tuzağı: tuzak kuran takım rakibi normalden çok daha sık ofsayta düşürür", () => {
     const n = 25;
-    /** Önünde faul olmayan, deplasman takımının kullandığı serbest vuruşlar. */
+    /** Ev sahibinin ofsayta düşme sayısı (tuzağı deplasman kurar). */
     const offsides = (rs: MatchResult[]) =>
-      rs.reduce((sum, r) => {
-        let found = 0;
-        r.events.forEach((e, i) => {
-          if (e.type !== "freeKick" || e.side !== "away") return;
-          const before = r.events[i - 1];
-          if (
-            before &&
-            before.type !== "foul" &&
-            before.type !== "yellowCard" &&
-            before.type !== "redCard" &&
-            before.type !== "injury"
-          )
-            found++;
-        });
-        return sum + found;
-      }, 0);
-    expect(offsides(play(A, B, "tuzak", n))).toBe(0);
+      count(rs, (e) => e.type === "offside" && e.side === "home");
+    // Tuzak yokken de ofsayt olur (GAME_DESIGN › Ofsayt), ama seyrek.
+    const plain = offsides(play(A, B, "tuzak", n));
+    expect(plain).toBeLessThan(n * 4);
     const trapped = offsides(
       play(A, withIns(B, { offsideTrap: true, defensiveLine: 5 }), "tuzak", n),
     );
-    expect(trapped).toBeGreaterThan(n * 0.5);
+    expect(trapped).toBeGreaterThan(plain * 2);
+    expect(trapped).toBeGreaterThan(n * 3);
   });
 
   it("adam adama yorar, topu tutmak dinlendirir (maç sonu kondisyonu)", () => {
@@ -391,7 +379,8 @@ describe("ayrıntılı talimatlar: maçta", () => {
   });
 
   it("son bölge: orta açan takım daha çok, ceza sahasına giren daha az orta yapar ve uzaktan şut çeker", () => {
-    const n = 40;
+    // 40 maçta oranlar ±0,06 oynar (800 maçta: orta ×1,24 / ×0,86, uzaktan şut ×0,83).
+    const n = 160;
     const crosses = (rs: MatchResult[]) =>
       count(rs, (e) => e.side === "home" && e.type === "cross") / n;
     // Ev sahibinin kanat bölgelerinden (ceza sahası dışı) şutları; çıktı bölgesi 5 merkezdir.

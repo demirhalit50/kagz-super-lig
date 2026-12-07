@@ -377,12 +377,27 @@ function offsideTrap(c: MatchContext): "offside" | "through" | null {
   return c.rng.chance(trapBeatenChance(quality)) ? "through" : null;
 }
 
-/** Ofsayt: atak biter, savunan takım topu serbest vuruşla kullanır. */
+/**
+ * Tutmayan arkaya top ofsayt mı (GAME_DESIGN › Ofsayt): savunma hattı yükseldikçe artar. Tuzaktan
+ * bağımsızdır; hücumun gol şansını değiştirmez (zaten kaybedilen toplardan seçilir).
+ */
+function caughtOffside(c: MatchContext, type: "pass" | "longBall"): boolean {
+  const line = defending(c).ins.defensiveLine - 3;
+  return c.rng.chance(MODEL.offside[type] * (1 + MODEL.offside.line * line * strength(c)));
+}
+
+/**
+ * Ofsayt: atak biter, savunan takım topu serbest vuruşla kullanır. `offside` olayı topa koşan
+ * (ofsayta düşen) oyuncuyu taşır.
+ */
 function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration: number): void {
+  const A = attacking(c);
   const D = defending(c);
   emit(c, type, c.pos, c.holder);
   advance(c, duration);
   c.zone = to;
+  c.stats.offsides[c.pos]++;
+  emit(c, "offside", c.pos, pickReceiver(A, to, c.rng, c.holder));
   const taker = pickDefender(D, mirrorZone(to), c.rng);
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.
@@ -680,6 +695,10 @@ function pass(c: MatchContext): void {
     receiveUnderPressure(c);
     return;
   }
+  // Tutmayan arkaya pas: koşan oyuncu ofsayta düşmüş olabilir.
+  if (to.band === 4 && from.band < 4 && caughtOffside(c, "pass")) {
+    return offside(c, to, "pass", duration * 0.6);
+  }
   emit(c, "pass", c.pos, c.holder);
   if (c.rng.chance(outChance(MODEL.throwIn.passOut, to))) {
     advance(c, duration * 0.6);
@@ -771,6 +790,7 @@ function longBall(c: MatchContext): void {
     receiveUnderPressure(c, true);
     return;
   }
+  if (band === 4 && caughtOffside(c, "longBall")) return offside(c, to, "longBall", duration);
   emit(c, "longBall", c.pos, c.holder);
   if (c.rng.chance(outChance(MODEL.throwIn.longBallOut, to))) {
     advance(c, duration);

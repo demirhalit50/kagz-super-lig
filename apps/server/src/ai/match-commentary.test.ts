@@ -163,6 +163,12 @@ describe("anlatım istemi", () => {
       "Maç: Kartal Spor (ev sahibi) – Martı FK (deplasman), 3. hafta. Sonuç: 2-2.",
     );
     expect(p.prompt).toContain("topla oynama %55–%45, şut 12–8");
+    // Ofsayt sayısı yalnızca maçta varsa yazılır (eski maçlarda alan yok).
+    expect(p.prompt).toContain("faul 10–12.");
+    const withOffsides = { ...m, stats: { ...m.stats, offsides: { home: 3, away: 1 } } };
+    expect(
+      commentaryPrompt({ name: "Spiker Rıza", style: "Trol." }, withOffsides, 50).prompt,
+    ).toContain("faul 10–12, ofsayt 3–1.");
     expect(p.prompt).toContain("Maçın oyuncusu: Dep Oyuncu 9.");
     const rows = p.prompt.split("\n").filter((l) => /^\d+ \|/.test(l));
     expect(rows.map((r) => Number(r.split(" | ")[0]))).toEqual(p.seqs);

@@ -53,6 +53,7 @@ const ZERO_STATS: MatchStats = {
   xg: { home: 0, away: 0 },
   fouls: { home: 0, away: 0 },
   corners: { home: 0, away: 0 },
+  offsides: { home: 0, away: 0 },
 };
 
 async function lockFixture(tx: Db, id: string): Promise<FixtureRow> {

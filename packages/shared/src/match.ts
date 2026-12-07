@@ -106,6 +106,12 @@ export const MATCH_EVENT_TYPES = [
    * yükselen arkadaş (ardından onun şutu gelir); savunma uzaklaştırırsa null. Yalnızca eklendi.
    */
   "longThrow",
+  /**
+   * Ofsayt (GAME_DESIGN › Ofsayt): arkaya atılan topta (hedefsiz `pass` ya da `longBall`) koşan
+   * oyuncu ofsaytta yakalandı. `side`/`playerId` ofsayta düşen oyuncu; ardından rakibin `freeKick`
+   * olayı gelir. Yalnızca eklendi: eski maçlarda yok.
+   */
+  "offside",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;
@@ -173,6 +179,8 @@ export const MatchStatsSchema = z
     xg: SidePair(z.number().min(0)),
     fouls: SidePair(z.number().int().min(0)),
     corners: SidePair(z.number().int().min(0)),
+    /** Ofsayta düşme sayısı (GAME_DESIGN › Ofsayt). İsteğe bağlı: eski maçlarda yok. */
+    offsides: SidePair(z.number().int().min(0)).optional(),
   })
   .strict();
 export type MatchStats = z.infer<typeof MatchStatsSchema>;
