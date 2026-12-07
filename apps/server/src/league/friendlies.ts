@@ -13,6 +13,7 @@ import { clubs, fixtures, friendlies, matches } from "../db/schema";
 import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { forbidden, HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
+import { PRE_SEASON, realSeason } from "./competition";
 
 /**
  * Dostluk maçı (Halit kararı, 2026-12-06; GAME_DESIGN › Dostluk maçı; shared `friendly.ts`).
@@ -200,8 +201,6 @@ export async function proposeFriendly(
     const tx = transaction as unknown as Db;
     const opponentId = body.opponentClubId;
     await lockClubs(tx, [clubId, opponentId]);
-    const [season] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
-    if (season?.season == null) throw friendlyError("no_season", "Lig henüz başlamadı");
     const proposer = await friendlyClub(tx, clubId);
     const receiver = opponentId === clubId ? null : await friendlyClub(tx, opponentId);
     if (!proposer || !receiver) {
@@ -265,18 +264,22 @@ export async function acceptFriendly(
       await busyTimes(tx, [row.proposerClubId, row.receiverClubId]),
       rules,
     );
-    const [season] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
-    if (season?.season == null) throw friendlyError("no_season", "Lig henüz başlamadı");
+    // Sezon başlamadıysa (ör. lig sıfırlandıktan sonra) maç sezon öncesine (`PRE_SEASON`) yazılır.
+    const [current] = await tx
+      .select({ season: max(fixtures.season) })
+      .from(fixtures)
+      .where(realSeason());
+    const season = current?.season ?? PRE_SEASON;
     // Dostluk maçlarının `round`'u sezondaki sıra numarasıdır (fikstürün tekillik kuralı için).
     const [last] = await tx
       .select({ round: max(fixtures.round) })
       .from(fixtures)
-      .where(and(eq(fixtures.season, season.season), eq(fixtures.competition, "friendly")));
+      .where(and(eq(fixtures.season, season), eq(fixtures.competition, "friendly")));
     const seed = generateMatchSeed();
     const [fixture] = await tx
       .insert(fixtures)
       .values({
-        season: season.season,
+        season,
         round: (last?.round ?? 0) + 1,
         competition: "friendly",
         homeClubId: row.proposerClubId,

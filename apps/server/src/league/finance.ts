@@ -27,7 +27,7 @@ import { getSetting } from "../settings/service";
 import { listedPlayerIds, pricingRules } from "./auction";
 import { seasonState, wageRow } from "./contracts";
 import { facilityFinance } from "./facilities";
-import { leagueOnly } from "./competition";
+import { leagueOnly, realSeason } from "./competition";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 
@@ -391,7 +391,10 @@ export async function financeDetail(
 ): Promise<ClubFinanceDetail | null> {
   const [club] = await db.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
   if (!club) return null;
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   const season = last?.season ?? 1;
   const squad = await db
     .select()

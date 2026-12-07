@@ -40,7 +40,7 @@ import { carryOverTension } from "./derby";
 import { ensureOpeningBudgets, payLeagueShare } from "./finance";
 import { ensureSquads, seasonEndInTx } from "./season-end";
 import { seedYouthSquads, youthIntake } from "./youth";
-import { leagueOnly, official } from "./competition";
+import { leagueOnly, official, realSeason } from "./competition";
 import { unfinished } from "./fixture-status";
 import { reusableFrom, reuseSeasonNumber } from "./season-reuse";
 import { endInterim } from "./interim";
@@ -48,7 +48,10 @@ import { createSponsorOffers } from "./sponsor";
 
 /** İçinde bulunulan sezon: fikstürdeki en büyük sezon (fikstür yoksa 1). */
 export async function currentSeason(db: Db): Promise<number> {
-  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [row] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   return row?.season ?? 1;
 }
 
@@ -58,7 +61,10 @@ export async function currentSeason(db: Db): Promise<number> {
  * `startSeason` o an var olan bütün kulüpleri alır.
  */
 export async function joinsSeasonOf(db: Db): Promise<(clubId: string) => number | undefined> {
-  const [row] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [row] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   if (row?.season == null) return () => undefined;
   const playing = new Set(await seasonClubIds(db, row.season));
   const next = row.season + 1;
@@ -353,7 +359,10 @@ export async function startSeason(
     const tx = transaction as unknown as Db;
     await tx.execute(sql`select pg_advisory_xact_lock(${SEASON_LOCK})`);
 
-    const [last] = await tx.select({ season: max(fixtures.season) }).from(fixtures);
+    const [last] = await tx
+      .select({ season: max(fixtures.season) })
+      .from(fixtures)
+      .where(realSeason());
     const previous = last?.season ?? null;
     const next = (previous ?? 0) + 1;
     const season = opts.season ?? next;

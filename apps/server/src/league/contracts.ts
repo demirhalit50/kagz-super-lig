@@ -23,6 +23,7 @@ import { listedPlayerIds, pricingRules } from "./auction";
 import { addTransaction, blockedOf, leagueWageCap } from "./finance";
 import { dropFromTactic } from "./squad-tactic";
 import { inInterim } from "./interim";
+import { realSeason } from "./competition";
 
 type PlayerRow = typeof players.$inferSelect;
 
@@ -38,7 +39,10 @@ const contractError = (code: (typeof SQUAD_CONTRACT_ERROR_CODES)[number], messag
 export async function seasonState(
   db: Db,
 ): Promise<{ season: number; ended: boolean; paused: boolean }> {
-  const [last] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [last] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   if (last?.season == null) return { season: 1, ended: false, paused: await inInterim(db) };
   const [row] = await db
     .select({ endedAt: seasons.endedAt, cancelledAt: seasons.cancelledAt })

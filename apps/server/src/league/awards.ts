@@ -30,7 +30,7 @@ import { secretSeed } from "../domain/secret-seed";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
-import { leagueOnly } from "./competition";
+import { leagueOnly, realSeason } from "./competition";
 import { leaguePositions } from "./cup";
 import { seasonCancelled, unfinished } from "./fixture-status";
 
@@ -367,7 +367,10 @@ export async function runDueAwards(
   now: Date,
 ): Promise<{ opened: number[]; revealed: number[] }> {
   const out = { opened: [] as number[], revealed: [] as number[] };
-  const [current] = await db.select({ season: max(fixtures.season) }).from(fixtures);
+  const [current] = await db
+    .select({ season: max(fixtures.season) })
+    .from(fixtures)
+    .where(realSeason());
   if (current?.season != null) {
     const [existing] = await db
       .select()
@@ -394,7 +397,14 @@ export async function seasonAwards(
   season?: number,
 ): Promise<SeasonAwards> {
   const target =
-    season ?? (await db.select({ season: max(fixtures.season) }).from(fixtures))[0]?.season ?? 1;
+    season ??
+    (
+      await db
+        .select({ season: max(fixtures.season) })
+        .from(fixtures)
+        .where(realSeason())
+    )[0]?.season ??
+    1;
   const rules = await awardRules(db);
   const [row] = await db.select().from(awardSeasons).where(eq(awardSeasons.season, target));
   const status = !row ? "notStarted" : row.revealedAt ? "revealed" : "voting";
