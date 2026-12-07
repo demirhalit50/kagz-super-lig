@@ -21,6 +21,7 @@ import {
   news,
   playerHistory,
   players,
+  pointDeductions,
   rivalryEntries,
   scouts,
   analysts,
@@ -134,6 +135,7 @@ export async function reuseSeasonNumber(
   await tx.delete(awardSeasons).where(gte(awardSeasons.season, target));
   await tx.delete(goalOfWeekVotes).where(gte(goalOfWeekVotes.season, target));
   await tx.delete(goalOfWeekResults).where(gte(goalOfWeekResults.season, target));
+  await tx.delete(pointDeductions).where(gte(pointDeductions.season, target));
   await tx.delete(seasons).where(gte(seasons.season, target));
 
   // --- Geçmiş: son sezonunki yeni numaraya taşınır, aradakiler silinir ---

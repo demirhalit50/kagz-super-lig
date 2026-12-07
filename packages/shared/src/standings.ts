@@ -27,7 +27,13 @@ export const StandingRowSchema = z
     goalsFor: z.number().int().min(0),
     goalsAgainst: z.number().int().min(0),
     goalDifference: z.number().int(),
-    points: z.number().int().min(0),
+    /** Puan; kredi cezası düşüldükten sonra (eksi olabilir). */
+    points: z.number().int(),
+    /**
+     * Kredi borcu yüzünden silinen puan (pozitif; GAME_DESIGN › Kredi). Ceza yoksa alan yok.
+     * `points` bu düşülmüş hâlidir.
+     */
+    deduction: z.number().int().min(1).optional(),
     /** Son 5 maç, en eskiden en yeniye. */
     form: z.array(FormResultSchema).max(5),
   })
@@ -184,15 +190,20 @@ function breakTie(
  * doğrulayabileceği bir sıradır. İkili averajın uygulanıp uygulanmayacağı oynanmış maçlardan
  * anlaşılır (eşleşmenin iki maçı da oynandı mı); iptal edilen maçlar için `fixtures` içinde
  * `cancelled` durumundaki maç da verilmelidir.
+ *
+ * `deductions`: kulüp → silinen puan (kredi cezası; GAME_DESIGN › Kredi). Toplam puandan düşülür;
+ * ikili averajın mini tablosu yalnızca maçlardan hesaplanır.
  */
 export function computeStandings(
   clubIds: readonly string[],
   fixtures: readonly StandingsFixture[],
+  deductions?: ReadonlyMap<string, number>,
 ): StandingRow[] {
   const games = fixtures.filter(
     (f): f is typeof f & Played => f.status === "played" && f.score !== null,
   );
   const all = tally(clubIds, games);
+  for (const t of all.values()) t.points -= deductions?.get(t.clubId) ?? 0;
   const rank = new Map(clubIds.map((id, i) => [id, i]));
   const sorted = [...all.values()].sort((a, b) => b.points - a.points);
   const out = runs(sorted, (a, b) => a.points === b.points).flatMap((group) =>
@@ -210,6 +221,7 @@ export function computeStandings(
     goalsAgainst: r.goalsAgainst,
     goalDifference: r.goalsFor - r.goalsAgainst,
     points: r.points,
+    ...((deductions?.get(r.clubId) ?? 0) > 0 ? { deduction: deductions!.get(r.clubId)! } : {}),
     form: [...r.results]
       .sort((a, b) => a.round - b.round || (a.at < b.at ? -1 : 1))
       .slice(-5)

@@ -63,6 +63,7 @@ import {
 } from "./kits";
 import { mascotStatus, removeMascot, resetMascots, setMascot } from "./mascot";
 import { chooseSponsor, listSponsors, resetSponsors, sponsorState } from "./sponsor";
+import { loanState, mockTransferBanned, repayLoan, resetLoans, takeLoan } from "./loans";
 import {
   acceptTrade,
   closeTrade,
@@ -667,6 +668,7 @@ export function resetMockSession() {
   resetKits();
   resetMascots();
   resetSponsors();
+  resetLoans();
   resetEmailPreferences();
   resetInbox();
   resetReleasedClubs();
@@ -1223,6 +1225,30 @@ export const handlers = [
     }
     return financeDetail(params.clubId!, financeOf(params.clubId!).blocked);
   }),
+  handle(contract.getClubLoan, ({ params }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Krediyi yalnızca kulübün sahibi görür ve yönetir");
+    }
+    return loanState(params.clubId!);
+  }),
+  handle(contract.takeLoan, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Krediyi yalnızca kulübün sahibi görür ve yönetir");
+    }
+    const parsed = contract.takeLoan.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz kredi");
+    const r = takeLoan(params.clubId!, parsed.data);
+    return r.ok ? r.state : error(409, r.code, r.message);
+  }),
+  handle(contract.repayLoan, ({ params, body }) => {
+    if (session.user()?.clubId !== params.clubId) {
+      return error(403, "forbidden", "Krediyi yalnızca kulübün sahibi görür ve yönetir");
+    }
+    const parsed = contract.repayLoan.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
+    const r = repayLoan(params.clubId!, parsed.data);
+    return r.ok ? r.state : error(409, r.code, r.message);
+  }),
   handle(contract.getEmailSettings, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
@@ -1292,12 +1318,24 @@ export const handlers = [
     }
     const parsed = contract.proposeTrade.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz teklif");
+    for (const id of [params.clubId!, parsed.data.receiverClubId]) {
+      if (mockTransferBanned(id)) {
+        return error(409, "transfer_ban", "Kulüp kredi borcu yüzünden transfer yasaklı", {
+          clubId: id,
+        });
+      }
+    }
     const r = proposeTrade(params.clubId!, parsed.data);
     return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
   }),
   handle(contract.acceptTrade, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Teklifi yalnızca kulübün sahibi kabul eder");
+    }
+    if (mockTransferBanned(params.clubId!)) {
+      return error(409, "transfer_ban", "Kulüp kredi borcu yüzünden transfer yasaklı", {
+        clubId: params.clubId,
+      });
     }
     const r = acceptTrade(params.clubId!, params.tradeId!);
     return r.ok ? r.trade : error(r.status, r.code, r.message, r.details);
@@ -1361,6 +1399,9 @@ export const handlers = [
     if (!clubId) return error(403, "forbidden", "Teklif vermek için kulübün olmalı");
     const parsed = contract.placeBid.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz tutar");
+    if (mockTransferBanned(clubId)) {
+      return error(409, "transfer_ban", "Kredi borcu yüzünden transfer yasağı var");
+    }
     const r = placeBid(clubId, params.lotId!, parsed.data.amount);
     if (!r.ok) return error(r.status, r.code, r.message, r.details);
     scheduleRival(r.lot.id);

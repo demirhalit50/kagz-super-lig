@@ -49,6 +49,7 @@ import { ensureBotAnalysts } from "../league/analyst-shortlist";
 import { ensureBotCoaches } from "../league/coach-shortlist";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
+import { settleLoansAfterFixture } from "../league/loans";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
 import { queueMatchReports, queueTrainingReports } from "../mail/reports";
@@ -524,6 +525,8 @@ async function finalizeFixture(
     // Kupa: kazanan, ödül; tur bittiyse sonraki turun kurası (GAME_DESIGN › Lig kupası).
     await recordCupResult(tx, fixture, at);
   }
+  // Kredi taksiti, vade ve puan cezası (GAME_DESIGN › Kredi; resmî maçlar sayılır).
+  await settleLoansAfterFixture(tx, fixture, at);
 }
 
 /**

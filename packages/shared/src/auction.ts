@@ -166,6 +166,8 @@ export const BID_ERROR_CODES = [
   "squad_full",
   "wage_cap_exceeded",
   "auction_closed",
+  /** Kredi borcu yüzünden transfer yasağı (bkz. loan.ts). */
+  "transfer_ban",
 ] as const;
 
 /**

@@ -27,8 +27,18 @@ export const EXPENSE_KINDS = [
   "transferPurchase",
   "releaseCompensation",
 ] as const;
-/** `sponsor` (gelir): sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). */
-export const FinanceKindSchema = z.enum([...INCOME_KINDS, ...EXPENSE_KINDS, "opening"]);
+/**
+ * `sponsor` (gelir): sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). `loan` çekilen
+ * kredi, `loanRepayment` kredi ödemesi (bkz. loan.ts); ikisi gelir-gider dökümüne girmez, yalnızca
+ * hareketlerde görünür (açılış bakiyesi gibi).
+ */
+export const FinanceKindSchema = z.enum([
+  ...INCOME_KINDS,
+  ...EXPENSE_KINDS,
+  "opening",
+  "loan",
+  "loanRepayment",
+]);
 export type FinanceKind = z.infer<typeof FinanceKindSchema>;
 
 export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
@@ -44,6 +54,8 @@ export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
   investment: "Yatırımlar",
   transferPurchase: "Transfer",
   releaseCompensation: "Serbest bırakma tazminatı",
+  loan: "Kredi",
+  loanRepayment: "Kredi ödemesi",
 };
 
 /** Herkese açık özet. */

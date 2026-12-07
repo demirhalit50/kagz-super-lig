@@ -505,6 +505,13 @@
       "when": 1796645982750,
       "tag": "0071_loving_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796648258166,
+      "tag": "0072_loans",
+      "breakpoints": true
     }
   ]
 }

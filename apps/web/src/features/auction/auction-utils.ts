@@ -43,6 +43,8 @@ export function bidErrorMessage(err: unknown): string | null {
         return "Bu oyuncunun maaşıyla maaş tavanını aşıyorsun.";
       case "auction_closed":
         return "Bu oyuncunun süresi doldu.";
+      case "transfer_ban":
+        return "Kredi borcun yüzünden transfer yasağın var: önce borcunu öde.";
       case "forbidden":
         return "Teklif vermek için bir kulübün olmalı.";
     }

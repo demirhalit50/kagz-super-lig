@@ -104,6 +104,12 @@ export function StandingsTable({
                     <span className={cn("truncate", own && "font-semibold")}>
                       {club?.name ?? r.clubId}
                     </span>
+                    {r.deduction !== undefined && (
+                      <span className="shrink-0 text-xs font-semibold text-danger">
+                        −{r.deduction}
+                        <span className="sr-only"> puan cezası</span>
+                      </span>
+                    )}
                   </Link>
                 </td>
                 <Td>{r.played}</Td>
@@ -151,6 +157,13 @@ export function StandingsTable({
       <p className="border-t border-border px-3 py-2 text-xs text-muted">
         O: oynanan · AV: averaj · P: puan. Eşitlikte ikili averaj (aralarındaki maçlar bitince),
         sonra genel averaj ve atılan gol.
+        {rows.some((r) => r.deduction !== undefined) && (
+          <>
+            {" "}
+            <span className="font-semibold text-danger">−3</span> gibi kırmızı sayı: kredi borcunu
+            vadesinde ödemeyen kulübün silinen puanı (P'den düşüldü).
+          </>
+        )}
       </p>
     </div>
   );

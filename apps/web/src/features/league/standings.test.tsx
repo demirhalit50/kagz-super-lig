@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { api } from "@/lib/api";
 import { clubs, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
+import { mockDeductions } from "@/mocks/loans";
 import { FixturesPage } from "@/pages/FixturesPage";
 
 const realFetch = globalThis.fetch;
@@ -59,5 +60,19 @@ describe("puan tablosu sekmesi", () => {
     const own = table.querySelector('tr[aria-current="true"]');
     const ownClub = clubs.find((c) => c.id === mockUser.clubId)!;
     expect(own).toHaveTextContent(ownClub.name);
+  });
+
+  it("kredi borcu yüzünden puanı silinen kulübün yanında ceza görünür", async () => {
+    const [[penalized, points]] = [...mockDeductions()] as [[string, number]];
+    renderAt("/fixtures?view=table");
+    const table = await screen.findByRole("table", { name: "Puan tablosu" });
+    const name = clubs.find((c) => c.id === penalized)!.name;
+    const row = within(table)
+      .getAllByRole("row")
+      .find((r) => r.textContent?.includes(name))!;
+    expect(row).toHaveTextContent(`−${points} puan cezası`);
+    expect(
+      screen.getByText(/kredi borcunu vadesinde ödemeyen kulübün silinen puanı/),
+    ).toBeInTheDocument();
   });
 });

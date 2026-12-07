@@ -11,6 +11,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BudgetChart } from "@/features/finance/BudgetChart";
+import { LoanCard } from "@/features/finance/LoanCard";
 import { budgetSeries } from "@/features/finance/budget-series";
 import { SponsorCard } from "@/features/finance/SponsorCard";
 import { WageMeter } from "@/features/finance/WageMeter";
@@ -81,6 +82,7 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
       )}
       <WageMeter total={d.summary.wageTotal} cap={d.summary.wageCap} />
       <SponsorCard clubId={d.summary.clubId} />
+      <LoanCard clubId={d.summary.clubId} />
 
       {budgetPoints.length > 1 && (
         <Card>

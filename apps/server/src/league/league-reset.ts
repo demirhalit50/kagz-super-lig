@@ -24,8 +24,11 @@ import {
   developmentRuns,
   facilities,
   fixtures,
+  loanMatches,
+  loans,
   news,
   players,
+  pointDeductions,
   pressQuestions,
   rivalryEntries,
   scouts,
@@ -169,6 +172,10 @@ export async function resetLeague(
     await tx.delete(scouts);
     await tx.delete(analysts);
     await tx.delete(tactics);
+    // Krediler ve puan cezaları (GAME_DESIGN › Kredi).
+    await tx.delete(pointDeductions);
+    await tx.delete(loanMatches);
+    await tx.delete(loans);
     await tx.delete(budgetTransactions);
 
     if (botIds.length > 0) {

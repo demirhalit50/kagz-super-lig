@@ -446,6 +446,20 @@ Aynı tablo genç yetenek avcısı ve analist adaylarına da uygulanır (üç li
 
 **Hedef**, kulübün sezon başındaki ilk 11 gücü sırasına göre belirlenir (ör. gücü ligde 9. olan kulübe "ilk 8"); güçlü kulübün hedefi yüksek, zayıfınki düşük olduğu için sponsor kartopu yaratmaz. Sayılar `settings` › `economy.sponsor` içindedir. TODO(design): tutarlar ve hedef kuralı öneridir; Hamıbıra 20 sezonluk simülasyonla gelir farkı sınırına (1,5 kat) karşı doğrular.
 
+**Kredi (kullanıcı isteği, 2026-12-07):** Menajer kulübü için ligden kredi çekebilir; vadesinde ödenmeyen borç puan cezası ve transfer yasağı getirir.
+
+- **Kim, ne kadar:** Yalnızca menajerli kulüpler (bot kulüp çekmez). Aynı anda tek kredi; borç bitince yenisi çekilebilir. Tutar 0,5 M € adımlarla 0,5–5 M €; para hemen bütçeye girer.
+- **Faiz:** %10, çekerken sabitlenir: geri ödenecek tutar çekilenin 1,1 katıdır (5 M € çeken 5,5 M € öder). Erken ödemede faiz indirimi yoktur.
+- **Vade ve plan:** Vade 10 maçtır; kulübün resmî maçları (lig, kupa, play-off) sayılır (dostluk maçı sayılmaz; admin'in hükmen verdiği ya da iptal ettiği maç da sayılır). Menajer krediyi çekerken planı seçer, sonradan değiştiremez:
+  - **Taksitli:** Her maçtan sonra borcun onda biri kullanılabilir bütçeden kendiliğinden kesilir. Bütçe yetmezse ne varsa alınır, kalanı gecikmiş taksit olur ve sonraki maçlarda önce o tahsil edilir. Gecikmiş taksiti olan kulübe gecikme ödenene kadar transfer yasağı uygulanır.
+  - **Vade sonunda:** Ara taksit yoktur; 10. maçtan sonra borcun tamamı kullanılabilir bütçeden kendiliğinden çekilir.
+- **Erken ödeme:** Menajer istediği an borcun bir kısmını ya da tamamını kullanılabilir bütçesinden öder. Taksitli planda ödeme önce gecikmiş taksiti kapatır.
+- **Ödenmezse:** Vade dolduğu maçtan sonra borç kalırsa (bütçede ne varsa alınır) kulübün **3 lig puanı silinir**, borç bitene kadar **transfer yasağı** başlar ve kalan borca **5 maç ek süre** verilir. Ek süre sonunda yine borç kalırsa yeniden 3 puan silinir ve 5 maç daha verilir; borç bitene kadar böyle sürer. Puan cezası o maçın sezonunun lig tablosundan düşer (puan eksiye inebilir) ve tabloda işaretlenir; ceza haber olarak duyurulur.
+- **Transfer yasağı:** Açık artırmada teklif veremez, takas teklifi gönderemez ve kabul edemez (başka kulüp de ona takas teklif edemez). Oyuncu satmak (havuza koymak, lige direkt satış) serbesttir: borcu ödemenin yoludur.
+- **Görünürlük:** Kredinin ayrıntısı yalnızca kulübün sahibine açıktır; puan cezası herkesin gördüğü tablodadır.
+- **Sıfırlamalar:** Ligi sıfırlayınca krediler ve puan cezaları silinir. Ligi yeniden başlatınca ve sezon numarası geri alınınca o sezonların puan cezaları silinir; kredi ve ödenmiş taksitler olduğu gibi kalır (kesilen maaşlar gibi).
+- Sayılar `settings` › `loan.*` içindedir. Taksitli planda gecikmenin puan değil yalnızca transfer yasağı getirmesi Hamıbıra seçimidir (puan cezası iki planda da vade sonunda).
+
 **Kartopu önlemleri:**
 
 - Gelirin %60'ı eşit dağılır.
