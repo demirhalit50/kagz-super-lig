@@ -5,5 +5,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "drizzle.config.ts", "vitest.config.ts"]
+  "include": ["src", "drizzle.config.ts", "vitest.config.ts", "vitest.rehearsal.config.ts"]
 }
