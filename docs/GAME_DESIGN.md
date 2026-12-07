@@ -140,7 +140,7 @@ PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-
 
 **Başlangıç A takımı (Halit kararı, 2026-12-05):** Lig kurulurken (seed), yeni kulüp kurulurken ve lig sıfırlanınca üretilen 20 kişilik A takımında oyuncuların MY ortalaması 65–72 arasıdır (hedef 68; ilk 11 bu durumda ~72 olur) ve hiçbir oyuncunun MY'si 60'ın altında değildir: en zayıflar 59–62 civarındadır. Gençler (18–20 yaş) de bu tabana uyar; yaşa göre düşük MY kuralı başlangıç kadrosunda tabanın altına inemez. Potansiyel her oyuncuda MY'nin üstündedir (gelişebilmesi için). Sayılar `settings` › `generator.squadAverage` (68) ve `generator.squadMinAbility` (60). Bot takımlar kendi güç tablosuna göre üretilir; taban onlara da uygulanır, ancak "çok zayıf" botta (ilk 11 55) taban güce göre aşağı kayar. Sonradan katılan kulübün kadrosu yine ligde oynayan kulüplerin ilk 11 ortalamasına yakındır (bkz. Kulüp kurma).
 
-**Kişilik:** Hırslı, tembel, profesyonel, medya düşkünü gibi. Kişilik gelişim hızını biraz etkiler (tembel oyuncu antrenmanda daha yavaş gelişir) ve yapay zeka spikerin haberlerine malzeme olur.
+**Kişilik:** Standart, hırslı, profesyonel, medya düşkünü ve tembel. Kişilik gelişim hızını biraz etkiler (tembel oyuncu antrenmanda daha yavaş gelişir, standart oyuncu etkilenmez) ve yapay zeka spikerin haberlerine malzeme olur. Oyuncuların çoğu standarttır (kullanıcı isteği, 2026-12-07): yeni üretilen oyuncularda standart %60, profesyonel %15, hırslı %10, medya düşkünü %8, tembel %7. Lig o gün oynanırken mevcut oyuncular da bu orana göre, oyuncuya bağlı sabit bir kurayla yeniden dağıtıldı.
 
 **Görünürlük:**
 
@@ -174,7 +174,7 @@ Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | Yaş tabanı B             | 16–20 yaş 0,85; 21–24 yaş 0,5; 25–28 yaş 0,25; 29 ve üstü 0 (haftalık MY, potansiyele uzaklık oranı 1 iken) |
 | Düzenli oynama (S = 1,0) | Kulübün son 4 maçındaki dakikaların en az yarısı; daha azı "az oynayan", hiç dakika yoksa "hiç oynamayan"   |
-| Kişilik                  | Hırslı ×1,08; profesyonel ×1,04; medya düşkünü ×0,97; tembel ×0,90                                          |
+| Kişilik                  | Standart ×1,00; hırslı ×1,08; profesyonel ×1,04; medya düşkünü ×0,97; tembel ×0,90                          |
 | Antrenman odağı A        | Seçilen özellik grubu ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1 (Halit kararı)                           |
 | Sapma ε                  | Haftada en çok ±0,03 MY; gelişimi eksiye düşürmez                                                           |
 | Özelliklere dağıtım      | Mevkinin ana özellikleri tam pay, yan özellikler yarım pay; saha oyuncusu kalecilikte gelişmez              |
