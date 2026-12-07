@@ -17,7 +17,10 @@ import type { VoiceBackend } from "./livekit";
  * Oyun içi ses odaları (GAME_DESIGN › Sesli lobiler; shared `voice.ts`):
  * - Lig odası her zaman açık, herkes konuşur.
  * - Maç odası maçtan `voice.matchRoomOpenMinutes` önce açılır, maç kesinleştikten
- *   `voice.matchRoomCloseMinutes` sonra kapanır; iki menajer konuşur, diğerleri dinler.
+ *   `voice.matchRoomCloseMinutes` sonra kapanır. Kesinleşmeyen (takılıp kalan) maçın odası
+ *   başlama saatinden `voice.matchRoomMaxMinutes` sonra kapanır.
+ * - Kapanan maç odası ses sunucusunda da silinir (`closeEndedMatchRooms`, dakikalık iş): içeride
+ *   kalanların bağlantısı kesilir.
  * - Admin birini odadan çıkarabilir: `voice.kickMinutes` boyunca o odaya giremez.
  * Ses sunucusu (LiveKit) tanımlı değilse bütün odalar kapalı görünür.
  */
@@ -25,6 +28,8 @@ import type { VoiceBackend } from "./livekit";
 const MIN = 60_000;
 const LISTING_WINDOW_MS = 24 * 60 * MIN;
 const MATCH_PREFIX = "match-";
+/** Kimlik sorguya girmeden önce biçimi doğrulanır: uuid olmayan değer veritabanında hata verir. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface MatchRoomRow {
   id: string;
@@ -34,12 +39,14 @@ interface MatchRoomRow {
   status: string;
   forfeit: boolean;
   finishedAt: Date | null;
+  liveStartedAt: Date | null;
 }
 
 async function voiceRules(db: Db) {
   return {
     openMinutes: await getSetting(db, "voice.matchRoomOpenMinutes"),
     closeMinutes: await getSetting(db, "voice.matchRoomCloseMinutes"),
+    maxMinutes: await getSetting(db, "voice.matchRoomMaxMinutes"),
     kickMinutes: await getSetting(db, "voice.kickMinutes"),
     tokenMinutes: await getSetting(db, "voice.tokenMinutes"),
   };
@@ -60,6 +67,10 @@ function matchRoom(
     ? new Date(f.finishedAt.getTime() + rules.closeMinutes * MIN)
     : null;
   if (closesAt && closesAt.getTime() <= now.getTime()) return null;
+  // Kesinleşmeyen maçın odası süresiz açık kalmaz. Geç başlayan maçta (sunucu kapalı kaldıysa)
+  // süre yayının başladığı andan sayılır.
+  const startedAt = f.liveStartedAt ?? f.scheduledAt;
+  if (!closesAt && startedAt.getTime() + rules.maxMinutes * MIN <= now.getTime()) return null;
   return {
     id: matchVoiceRoomId(f.id),
     kind: "match",
@@ -84,6 +95,7 @@ const matchRows = (db: Db) =>
       status: fixtures.status,
       forfeit: fixtures.forfeit,
       finishedAt: matches.finishedAt,
+      liveStartedAt: matches.liveStartedAt,
     })
     .from(fixtures)
     .leftJoin(matches, eq(matches.fixtureId, fixtures.id));
@@ -107,7 +119,7 @@ async function findRoom(db: Db, roomId: string, rules: Rules, now: Date, serverR
   if (roomId === LEAGUE_VOICE_ROOM_ID) return leagueRoom(serverReady);
   if (!roomId.startsWith(MATCH_PREFIX)) return null;
   const fixtureId = roomId.slice(MATCH_PREFIX.length);
-  if (!/^[0-9a-f-]{36}$/i.test(fixtureId)) return null;
+  if (!UUID.test(fixtureId)) return null;
   const [row] = await matchRows(db).where(eq(fixtures.id, fixtureId));
   return row ? matchRoom(row, rules, now, serverReady) : null;
 }
@@ -125,10 +137,15 @@ export async function listVoiceRooms(
     and(
       inArray(fixtures.status, ["scheduled", "locked", "live", "played"]),
       sql`${fixtures.scheduledAt} <= ${horizon.toISOString()}::timestamptz`,
-      // Oynanmış maçların yalnızca yeni bitenleri (oda kapanmamış olabilir).
-      sql`(${matches.finishedAt} is null or ${matches.finishedAt} > ${new Date(
-        now.getTime() - rules.closeMinutes * MIN,
-      ).toISOString()}::timestamptz)`,
+      // Yalnızca odası kapanmamış olabilecekler: yeni bitenler ve kesinleşmemiş olup başlama
+      // saatinden beri `voice.matchRoomMaxMinutes` geçmemiş olanlar.
+      sql`case when ${matches.finishedAt} is not null
+        then ${matches.finishedAt} > ${new Date(
+          now.getTime() - rules.closeMinutes * MIN,
+        ).toISOString()}::timestamptz
+        else coalesce(${matches.liveStartedAt}, ${fixtures.scheduledAt}) > ${new Date(
+          now.getTime() - rules.maxMinutes * MIN,
+        ).toISOString()}::timestamptz end`,
     ),
   );
   const rooms = [
@@ -145,6 +162,34 @@ export async function listVoiceRooms(
       participantCount: r.open && backend ? await backend.participantCount(r.id) : 0,
     })),
   );
+}
+
+/**
+ * Kapanmış maç odalarını ses sunucusunda siler: içeride kalanların bağlantısı kesilir (istemci
+ * "Oda kapandı." gösterir). Dakikalık iş çağırır. Ses sunucusunda açık duran maç odalarına bakılır;
+ * odası artık açık olmayan (maç bitip süresi dolmuş, takılıp kalmış, ertelenmiş, iptal edilmiş ya
+ * da hükmen bitmiş) maçın odası silinir. Oda yeniden açılırsa (eski token'la dönen biri) sonraki
+ * çalışmada yine silinir. Bu veritabanında olmayan maçın odasına dokunulmaz: aynı ses sunucusunu
+ * başka bir kurulum da kullanıyor olabilir. Silinmesi istenen odaların kimliklerini döner.
+ */
+export async function closeEndedMatchRooms(
+  db: Db,
+  backend: VoiceBackend | null,
+  now: Date,
+): Promise<string[]> {
+  if (!backend) return [];
+  const fixtureIds = (await backend.activeRooms())
+    .filter((id) => id.startsWith(MATCH_PREFIX))
+    .map((id) => id.slice(MATCH_PREFIX.length))
+    .filter((id) => UUID.test(id));
+  if (fixtureIds.length === 0) return [];
+  const rules = await voiceRules(db);
+  const rows = await matchRows(db).where(inArray(fixtures.id, fixtureIds));
+  const ended = rows
+    .filter((row) => !matchRoom(row, rules, now, true)?.open)
+    .map((row) => matchVoiceRoomId(row.id));
+  await Promise.all(ended.map((roomId) => backend.close(roomId)));
+  return ended;
 }
 
 async function kickedUntil(db: Db, roomId: string, userId: string, now: Date) {
@@ -213,7 +258,7 @@ export async function kickVoiceParticipant(
   const valid =
     roomId === LEAGUE_VOICE_ROOM_ID ||
     (roomId.startsWith(MATCH_PREFIX) &&
-      /^[0-9a-f-]{36}$/i.test(roomId.slice(MATCH_PREFIX.length)) &&
+      UUID.test(roomId.slice(MATCH_PREFIX.length)) &&
       (
         await db
           .select({ id: fixtures.id })
@@ -221,7 +266,7 @@ export async function kickVoiceParticipant(
           .where(eq(fixtures.id, roomId.slice(MATCH_PREFIX.length)))
       ).length > 0);
   if (!valid) throw notFound("Ses odası");
-  const [target] = /^[0-9a-f-]{36}$/i.test(body.userId)
+  const [target] = UUID.test(body.userId)
     ? await db
         .select({ id: users.id, displayName: users.displayName })
         .from(users)

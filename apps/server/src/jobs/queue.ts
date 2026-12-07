@@ -9,6 +9,7 @@ import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import type { Mailer } from "../mail/mailer";
 import { runEmailJobs } from "../mail/notifications";
+import type { VoiceBackend } from "../voice/livekit";
 import { runMatchday } from "./matchday";
 
 export const MATCHDAY_QUEUE = "matchday";
@@ -41,7 +42,7 @@ export interface MatchdayJobs {
  * fikstür saatlerinden okunur (ertelenen maç hangi saate alınırsa alınsın oynanır, sunucu kapalı
  * kaldıysa gecikenler ilk çalışmada telafi edilir). Maç günleri (`league.matchdayCron`) yalnızca
  * fikstür üretilirken kullanılır. Sunucu birden fazla kopya çalışsa bile BullMQ zamanlayıcıyı tek
- * kez tetikler.
+ * kez tetikler. `voice` verilirse aynı iş kapanmış maç ses odalarını ses sunucusunda siler.
  */
 export async function startMatchdayJobs(
   db: Db,
@@ -49,6 +50,7 @@ export async function startMatchdayJobs(
   log: { info: (o: unknown, m?: string) => void; error: (o: unknown, m?: string) => void },
   ai: AiClients = {},
   email: { mailer: Mailer | null; siteUrl: string } = { mailer: null, siteUrl: "" },
+  voice: VoiceBackend | null = null,
 ): Promise<MatchdayJobs> {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
   // Redis yoksa sonsuza dek beklemek yerine hızlıca hata ver; sunucu zamanlayıcısız açılır.
@@ -66,7 +68,7 @@ export async function startMatchdayJobs(
   const worker = new Worker(
     MATCHDAY_QUEUE,
     async () => {
-      const summary = await runMatchday(db, { broadcast: true });
+      const summary = await runMatchday(db, { broadcast: true, voice });
       // Zincirleme kayıt: geçmiş günlerin mührü (gece, `seal.rules.hour`'dan sonra bir kez).
       try {
         const sealed = await sealDueDays(db, new Date());
@@ -85,6 +87,7 @@ export async function startMatchdayJobs(
         summary.auctionsClosed.length ||
         summary.auctionPoolsToppedUp.length ||
         summary.sponsorsAssigned ||
+        summary.voiceRoomsClosed.length ||
         summary.seasonEnded !== null
       ) {
         log.info({ summary }, "Maç günü işi tamamlandı");

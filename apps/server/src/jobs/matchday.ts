@@ -57,6 +57,8 @@ import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
+import type { VoiceBackend } from "../voice/livekit";
+import { closeEndedMatchRooms } from "../voice/rooms";
 
 export interface MatchdayOptions {
   /** Bu ana göre kilit ve maç saati gelmiş maçlar işlenir. */
@@ -69,6 +71,11 @@ export interface MatchdayOptions {
    * `upToRound`) maç hemen `played` olur.
    */
   broadcast?: boolean;
+  /**
+   * Ses sunucusu: verilirse kapanmış maç odaları orada da silinir (`voice/rooms.ts` ›
+   * `closeEndedMatchRooms`). Yalnızca dakikalık iş verir; testlerde ve `seed`'de yoktur.
+   */
+  voice?: VoiceBackend | null;
 }
 
 export interface MatchdaySummary {
@@ -100,6 +107,8 @@ export interface MatchdaySummary {
   botAnalystsHired: number;
   /** Seçim süresi dolduğu için kendiliğinden sabit sponsor teklifi verilen kulüp sayısı. */
   sponsorsAssigned: number;
+  /** Kapandığı için ses sunucusunda silinen maç odaları. */
+  voiceRoomsClosed: string[];
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
   skipped: number;
   /** Hata veren maçlar: diğer maçları durdurmaz, sonraki çalışmada yeniden denenir. */
@@ -119,7 +128,8 @@ export interface MatchdaySummary {
       | "botAnalysts"
       | "goalOfWeek"
       | "betting"
-      | "sponsor";
+      | "sponsor"
+      | "voice";
     error: string;
   }[];
 }
@@ -629,6 +639,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     botCoachesHired: 0,
     botAnalystsHired: 0,
     sponsorsAssigned: 0,
+    voiceRoomsClosed: [],
     skipped: 0,
     failed: [],
   };
@@ -879,6 +890,17 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.auctionsClosed = await settleAuctions(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "auction", error: message(err) });
+  }
+
+  // --- 8. Ses odaları ---
+  // Kapanmış maç odası ses sunucusunda da silinir: içeride kalanların bağlantısı kesilir. En sonda:
+  // ses sunucusu yavaşlarsa maçları bekletmesin.
+  if (options.voice) {
+    try {
+      summary.voiceRoomsClosed = await closeEndedMatchRooms(db, options.voice, now);
+    } catch (err) {
+      summary.failed.push({ fixtureId: "", step: "voice", error: message(err) });
+    }
   }
 
   return summary;
