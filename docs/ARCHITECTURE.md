@@ -160,8 +160,8 @@ Yayınsız kip (`runMatchday` varsayılanı; testler, `pnpm seed`): maç oynatı
 
 ## Sesli lobiler
 
-- `apps/server/src/voice/livekit.ts`: LiveKit (`livekit-server-sdk`) bağdaştırıcısı: oda token'ı (JWT; `canPublish` yalnızca konuşabilene), odadaki kişi sayısı, çıkarma. `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` yalnızca sunucuda; istemci yalnızca adresi ve kısa ömürlü token'ı alır. Testler sahte sunucu verir (`AppDeps.voice`).
-- `voice/rooms.ts`: lig odası her zaman açık; maç odası `voice.matchRoomOpenMinutes` önce açılır, maç kesinleştikten (`matches.finished_at`) `voice.matchRoomCloseMinutes` sonra kapanır. Çıkarılanlar `voice_kicks`'te, işlem kaydında `voice.kick`. LiveKit sunucusu repo dışında kurulur.
+- `apps/server/src/voice/livekit.ts`: LiveKit (`livekit-server-sdk`) bağdaştırıcısı: oda token'ı (JWT; `canPublish` yalnızca konuşabilene), odadaki kişi sayısı, çıkarma, açık odaların listesi ve oda silme. `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` yalnızca sunucuda; istemci yalnızca adresi ve kısa ömürlü token'ı alır. Testler sahte sunucu verir (`AppDeps.voice`).
+- `voice/rooms.ts`: lig odası her zaman açık; maç odası `voice.matchRoomOpenMinutes` önce açılır, maç kesinleştikten (`matches.finished_at`) `voice.matchRoomCloseMinutes` sonra kapanır; kesinleşmeyen (takılan) maçın odası başlama anından `voice.matchRoomMaxMinutes` sonra kapanır. Kapanan maç odası LiveKit'te de silinir: dakikalık maç günü işi (`jobs/matchday.ts`, son adım) `closeEndedMatchRooms`'u çağırır; LiveKit'te açık duran maç odalarından odası artık açık olmayanlar silinir, içeridekilerin bağlantısı kesilir (bu veritabanında olmayan maçın odasına dokunulmaz). Çıkarılanlar `voice_kicks`'te, işlem kaydında `voice.kick`. LiveKit sunucusu repo dışında kurulur.
 
 ## Kimlik doğrulama
 

@@ -4,6 +4,7 @@ import { loadConfig } from "./config";
 import { createDb } from "./db/client";
 import { startMatchdayJobs, type MatchdayJobs } from "./jobs/queue";
 import { mailerFromConfig, siteOrigin } from "./mail/mailer";
+import { liveKitFromConfig } from "./voice/livekit";
 
 const config = loadConfig();
 const { db, close: closeDb } = createDb(config.DATABASE_URL);
@@ -11,6 +12,9 @@ const { db, close: closeDb } = createDb(config.DATABASE_URL);
 const ai = aiClientsFromConfig(config);
 // E-posta göndericisi (SMTP ortam değişkenlerinden; eksikse null: e-posta kapalı).
 const mailer = mailerFromConfig(config);
+// Ses sunucusu (LiveKit ortam değişkenlerinden; eksikse null: ses odaları kapalı). Uçlar ve
+// kapanan maç odalarını silen dakikalık iş aynısını kullanır.
+const voice = liveKitFromConfig(config);
 
 let jobs: MatchdayJobs | undefined;
 const app = await buildApp({
@@ -18,15 +22,20 @@ const app = await buildApp({
   config,
   ai,
   mailer,
+  voice,
   jobs: { enqueueNow: () => (jobs ? jobs.enqueueNow() : Promise.reject(new Error("no jobs"))) },
 });
 
 if (config.ENABLE_SCHEDULER) {
   try {
-    jobs = await startMatchdayJobs(db, config.REDIS_URL, app.log, ai, {
-      mailer,
-      siteUrl: siteOrigin(config.WEB_ORIGIN),
-    });
+    jobs = await startMatchdayJobs(
+      db,
+      config.REDIS_URL,
+      app.log,
+      ai,
+      { mailer, siteUrl: siteOrigin(config.WEB_ORIGIN) },
+      voice,
+    );
   } catch (err) {
     app.log.error({ err }, "Zamanlayıcı başlatılamadı (Redis çalışıyor mu?)");
   }

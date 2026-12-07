@@ -1741,6 +1741,13 @@ export const SETTINGS = {
     default: 15,
     description: "Maç ses odası maç bittikten kaç dakika sonra kapanır",
   },
+  "voice.matchRoomMaxMinutes": {
+    schema: z.number().int().min(30).max(1440),
+    // TODO(design): GAME_DESIGN'da yok; web mock'undaki değer (Halit). 1x'te maç 30 dk sürer.
+    default: 180,
+    description:
+      "Kesinleşmeyen (takılıp kalan) maçın ses odası başlama saatinden kaç dakika sonra kapanır",
+  },
   "voice.kickMinutes": {
     schema: z.number().int().min(1).max(10_080),
     // TODO(design): GAME_DESIGN'da yok; Halit'in önerisi.

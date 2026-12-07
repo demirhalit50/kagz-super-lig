@@ -20,6 +20,10 @@ export interface VoiceBackend {
   participantCount(roomId: string): Promise<number>;
   /** Kişiyi odadan çıkarır (odada değilse bir şey yapmaz). */
   remove(roomId: string, identity: string): Promise<void>;
+  /** Ses sunucusunda şu an açık olan odaların kimlikleri (sunucuya ulaşılamazsa boş liste). */
+  activeRooms(): Promise<string[]>;
+  /** Odayı siler: içerideki herkesin bağlantısı kesilir (oda yoksa bir şey yapmaz). */
+  close(roomId: string): Promise<void>;
 }
 
 /** LiveKit'in yönetim API'si http(s) ister; istemci adresi ws(s) olabilir. */
@@ -61,6 +65,21 @@ export function liveKitFromConfig(
         await rooms.removeParticipant(roomId, identity);
       } catch {
         // Odada değilse ya da oda yoksa LiveKit hata döner: çıkarılacak kimse yok.
+      }
+    },
+    async activeRooms() {
+      try {
+        return (await rooms.listRooms()).map((r) => r.name);
+      } catch {
+        return [];
+      }
+    },
+    async close(roomId) {
+      try {
+        await rooms.deleteRoom(roomId);
+      } catch {
+        // Oda yoksa LiveKit hata döner: silinecek bir şey yok. Ulaşılamadıysa oda `activeRooms`'ta
+        // görünmeye devam eder, sonraki denemede silinir.
       }
     },
   };
