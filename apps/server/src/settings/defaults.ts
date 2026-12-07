@@ -674,8 +674,6 @@ export const SETTINGS = {
   },
   "auction.pool": {
     schema: z.object({
-      // Sonradan eklendi (Halit kararı, 2026-12-07): kayıtlı eski satırlar alansız da geçerli kalır.
-      abilityOffset: z.number().min(-20).max(20).default(-3),
       abilitySd: z.number().min(0).max(30),
       abilitySpread: z.number().min(0).max(40),
       starShare: z.number().min(0).max(1),
@@ -683,9 +681,8 @@ export const SETTINGS = {
       starPotentialMax: z.number().int().min(1).max(100),
     }),
     // TODO(design): GAME_DESIGN "dengeli, birkaç yüksek potansiyelli genç" diyor; sayılar seçildi.
-    // Halit kararı (2026-12-07): olgunların merkezi lig ortalamasının 3 altı, en çok 5 uzak; sapma 2,5.
+    // Halit kararı (2026-12-07): olgunlar lig ortalamasından en çok 5 uzak; sapma 2,5.
     default: {
-      abilityOffset: -3,
       abilitySd: 2.5,
       abilitySpread: 5,
       starShare: 0.1,
@@ -693,7 +690,7 @@ export const SETTINGS = {
       starPotentialMax: 92,
     },
     description:
-      "Havuzun bileşimi: olgun ve tecrübelilerin MY merkezi (lig ortalaması + abilityOffset), merkez çevresindeki yayılım (sapma, en çok fark; gençlerde yarısı), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
+      "Havuzun bileşimi: MY'nin lig ortalaması çevresindeki yayılımı (sapma, en çok fark; olgunlarda kesin sınır, gençlerde yarısı), yüksek potansiyelli gençlerin payı ve potansiyel aralığı",
   },
   // GAME_DESIGN › Transfer › Havuzun içeriği (Halit kararı, 2026-12-07): gençler yaşa göre zayıf.
   "auction.poolYoungGap": {

@@ -377,7 +377,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - Hangi oyuncunun hangi dalgada çıkacağı önceden görünmez.
   - Süresi biten oyuncular (satılan da satılmayan da) listeden kalkar; ekranda yalnızca hâlâ teklif verilebilen oyuncular görünür.
 - **Havuzun içeriği:**
-  - 22 yaş ve üstü oyuncular lig ortalamasının biraz altındadır (yaklaşık 3 puan) ve birbirine yakın güçtedir: hiçbiri bu merkezden 5 puandan fazla uzak değildir.
+  - 22 yaş ve üstü oyuncular lig ortalamasına yakın güçtedir: hiçbiri ortalamadan 5 puandan fazla uzak değildir.
   - Yaşlar karışıktır. Gençler yaşa göre lig ortalamasından zayıftır ama potansiyelleri yüksektir; yatırım olarak alınırlar.
   - Birkaç "yüksek potansiyelli genç" de çıkar.
   - **Her transfer döneminde 1–2 istisna yıldız genç** çıkar: 17–19 yaşında, hem güçlü hem potansiyeli çok yüksek.

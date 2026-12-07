@@ -310,10 +310,10 @@ describe("generateAuctionPool", () => {
     expect(share(29, 33)).toBeGreaterThan(0.15);
   });
 
-  it("olgunların gücü lig ortalamasının 3 altında, merkezden en çok 5 uzak; tecrübelilerin payı yok denecek kadar az", () => {
+  it("olgunların gücü lig ortalaması çevresinde, en çok 5 uzak; tecrübelilerin payı yok denecek kadar az", () => {
     const players = Array.from({ length: 100 }, (_, i) => pool(30, `guc-${i}`)).flat();
     const grown = players.filter((p) => p.age >= 22);
-    const center = 58 - 3;
+    const center = 58;
     const mean = grown.reduce((s, p) => s + p.currentAbility, 0) / grown.length;
     expect(Math.abs(mean - center)).toBeLessThan(0.5);
     for (const p of grown) {
@@ -327,20 +327,19 @@ describe("generateAuctionPool", () => {
     expect(sd).toBeLessThan(3.5);
   });
 
-  it("abilityOffset ve abilitySpread ayarlanabilir; kesir merkezde de sınır korunur", () => {
+  it("abilitySpread ayarlanabilir; kesirli lig ortalamasında da sınır korunur", () => {
     const players = Array.from({ length: 40 }, (_, i) =>
       generateAuctionPool(new Rng(`ayar-${i}`), {
         size: 30,
         leagueAbility: 68.6,
-        abilityOffset: 2,
         abilitySd: 2,
         abilitySpread: 3,
       }),
     ).flat();
     const grown = players.filter((p) => p.age >= 22);
     const mean = grown.reduce((s, p) => s + p.currentAbility, 0) / grown.length;
-    expect(Math.abs(mean - 70.6)).toBeLessThan(0.6);
-    for (const p of grown) expect(Math.abs(p.currentAbility - 70.6)).toBeLessThanOrEqual(3);
+    expect(Math.abs(mean - 68.6)).toBeLessThan(0.6);
+    for (const p of grown) expect(Math.abs(p.currentAbility - 68.6)).toBeLessThanOrEqual(3);
   });
 
   it("gençler yaşa göre zayıf: 17 yaşında ortalamanın ~12, 21'de ~4 altında; potansiyel payı açık", () => {
@@ -390,7 +389,7 @@ describe("generateAuctionPool", () => {
       for (const p of stars) {
         expect(p.age).toBeLessThanOrEqual(19);
         expect(p.potential).toBeGreaterThanOrEqual(88);
-        // Lig ortalamasına göre (−3 kaymasından etkilenmez): ortalamanın 2–6 üstü, birkaç puan payla.
+        // Lig ortalamasının 2–6 üstü (özellik → MY dönüşümü için birkaç puan payla).
         expect(p.currentAbility).toBeLessThanOrEqual(68 + 6 + 3);
       }
       counts.add(stars.length);

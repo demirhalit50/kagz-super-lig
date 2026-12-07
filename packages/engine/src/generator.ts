@@ -399,11 +399,9 @@ export interface AuctionPoolOptions {
   /** Ligin A takım ortalama MY'si: havuzun gücü buna göredir. */
   leagueAbility: number;
   /**
-   * Olgun ve tecrübeli oyuncuların (22+) MY merkezi: lig ortalamasına eklenir (ör. −3 → ortalamanın 3
-   * altı). Gençler, yüksek potansiyelli gençler ve istisna yıldızlar lig ortalamasına göre kalır.
+   * Oyuncuların MY'sinin lig ortalaması çevresindeki yayılımı (standart sapma) ve en çok uzaklık
+   * (olgunlarda kesin sınır; gençlerde yarısı).
    */
-  abilityOffset?: number;
-  /** Oyuncuların MY'sinin merkez çevresindeki yayılımı (standart sapma) ve merkezden en çok uzaklık. */
   abilitySd?: number;
   abilitySpread?: number;
   /** Yüksek potansiyelli gençlerin payı (en az bir oyuncu) ve potansiyel aralığı. */
@@ -429,7 +427,6 @@ export interface AuctionPoolOptions {
 }
 
 const POOL_DEFAULTS = {
-  abilityOffset: -3,
   abilitySd: 2.5,
   abilitySpread: 5,
   starShare: 0.1,
@@ -476,8 +473,8 @@ const POOL_AGE_GROUPS = [
 
 /**
  * Transfer havuzu: mevki dağılımı kadro şablonuyla orantılı (her ~10 oyuncuda bir kaleci), yaşlar
- * genç / olgun / tecrübeli arasında dengeli. Olgun ve tecrübelilerin gücü lig ortalaması + `abilityOffset`
- * çevresinde (en çok `abilitySpread` uzak),
+ * genç / olgun / tecrübeli arasında dengeli. Olgun ve tecrübelilerin gücü lig ortalaması çevresinde (en çok
+ * `abilitySpread` uzak),
  * gençlerinki yaşa göre altında (`young`). Havuzun bir kısmı yüksek potansiyelli gençtir: o günkü
  * MY'leri ortalamanın altındadır ama potansiyelleri yüksektir. İstenirse 1–2 istisna yıldız
  * (`wonderkids`) hem güçlü hem yüksek potansiyelli gelir.
@@ -557,19 +554,19 @@ export function generateAuctionPool(
           position,
           age,
           // Genç hiçbir zaman ortalamanın 2 altını geçmez: üstündeki gençler yalnızca istisna yıldızlar.
-          ability: o.leagueAbility + (young ? Math.min(ageGap + off, -2) : o.abilityOffset + off),
+          ability: o.leagueAbility + (young ? Math.min(ageGap + off, -2) : off),
           growthRoom: group.growthRoom + Math.round(Math.max(0, -ageGap)),
         },
         config,
       );
     let player = make(offset);
     if (!young) {
-      // Özelliklerden hesaplanan MY hedeften birkaç puan sapabilir: olgun merkezden `abilitySpread`ten
-      // uzak çıkarsa hedefi merkeze yaklaştırılarak yeniden üretilir.
-      const center = o.leagueAbility + o.abilityOffset;
+      // Özelliklerden hesaplanan MY hedeften birkaç puan sapabilir: olgun lig ortalamasından
+      // `abilitySpread`ten uzak çıkarsa hedefi ortalamaya yaklaştırılarak yeniden üretilir.
       for (
         let k = 1;
-        k <= POOL_BAND_ATTEMPTS && Math.abs(player.currentAbility - center) > o.abilitySpread;
+        k <= POOL_BAND_ATTEMPTS &&
+        Math.abs(player.currentAbility - o.leagueAbility) > o.abilitySpread;
         k++
       ) {
         player = make(offset / 2 ** k);
