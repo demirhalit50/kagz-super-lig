@@ -511,9 +511,11 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 | 4      | 32.000             | 6 M €             | 4 M €             | 2,75 M €            |
 | 5      | 40.000             | 9 M €             | 6 M €             | 4 M €               |
 
-- **Stadyum:** Bilet gelirini artırır. Ev sahibi avantajı stadyumdan bağımsızdır.
-- **Altyapı:** Her sezon gelen genç sayısını artırır.
-- **Scout ağı:** Antrenör, analist ve avcı adaylarının sayısını ve kalitesini artırır.
+Her tesisin kartında, bir üst seviyenin ne kazandırdığı **Geliştirince ne kazanırsın** başlığıyla yazar; görseli de seviyeyle büyür.
+
+- **Stadyum:** Kapasiteyi artırır. Bilet geliri kapasiteyle orantılıdır: aynı dolulukta 2. seviye 1. seviyenin 1,5 katı, 5. seviye 3,3 katı bilet satar. Doluluk form, rakip ve derbiye bağlıdır. Ev sahibi avantajı stadyumdan bağımsızdır.
+- **Altyapı:** Her sezon gelen genç sayısını artırır (tablo PAF bölümünde; 2. ve 3. seviye aynı: 4 genç). Gençlerin kalitesi tesise değil **genç yetenek avcısına** bağlıdır.
+- **Scout ağı:** Antrenör, avcı ve analist listelerine haftada gelen aday sayısını (3 → 5) ve adayların seviyesini artırır: adaylar ilk 11 gücünün 0'dan +2'ye kadar üstüne kayar.
 
 ## 13. Para ve finans (**Finans** sayfası)
 

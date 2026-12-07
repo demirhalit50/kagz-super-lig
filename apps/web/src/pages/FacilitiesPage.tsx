@@ -7,8 +7,9 @@ import {
   type FacilityLevel,
 } from "@kagz/shared";
 import { Binoculars, Building2, ChevronDown, Sprout } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { FacilityArt } from "@/features/facilities/FacilityArt";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubFacilities, useClubs, useMe, useUpgradeFacility } from "@/hooks/queries";
@@ -85,26 +86,7 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
       <FacilityCard facility={data.stadium} data={data} isOwn={isOwn} />
       <FacilityCard facility={data.academy} data={data} isOwn={isOwn} />
       {data.scoutNetwork && <FacilityCard facility={data.scoutNetwork} data={data} isOwn={isOwn} />}
-      <p className="text-xs text-muted">
-        Seviye arttıkça getiri azalır, bakım maliyeti artar. Ev sahibi avantajı stadyumdan
-        bağımsızdır.
-      </p>
-      <p className="text-xs text-muted">
-        Altyapı seviyesi sezonda kaç genç geleceğini belirler; gençlerin kalitesi{" "}
-        <Link to="/scout" className="text-foreground underline">
-          yetenek avcına
-        </Link>{" "}
-        bağlı.
-      </p>
-      {data.scoutNetwork && (
-        <p className="text-xs text-muted">
-          Scout ağı her hafta gelen{" "}
-          <Link to="/coach" className="text-foreground underline">
-            antrenör adaylarının
-          </Link>{" "}
-          sayısını ve seviyesini belirler.
-        </p>
-      )}
+      <p className="text-xs text-muted">Seviye arttıkça getiri azalır, bakım maliyeti artar.</p>
     </>
   );
 }
@@ -178,6 +160,7 @@ function FacilityCard({
           </span>
         </CardTitle>
         <Pips level={facility.level} building={c?.toLevel ?? null} />
+        <FacilityArt kind={facility.kind} level={facility.level} building={!!c} className="mt-2" />
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         <dl className="grid grid-cols-1 gap-1">
@@ -196,19 +179,28 @@ function FacilityCard({
         {c ? (
           <Construction toLevel={c.toLevel} startedAt={c.startedAt} completesAt={c.completesAt} />
         ) : next ? (
-          <div className="rounded-md bg-surface-2 p-3">
-            <p className="font-medium">{next.level}. seviye</p>
-            <p className="text-muted">
-              <Effect l={next} />
-            </p>
-            <p className="mt-1 text-xs text-muted tabular-nums">
-              Bedel {formatMoney(next.upgradeCost)} · bakım {formatMoney(next.upkeepPerSeason)} /
-              sezon
-            </p>
+          <div className="flex items-center gap-3 rounded-md bg-surface-2 p-3">
+            <FacilityArt
+              kind={facility.kind}
+              level={next.level}
+              className="w-24 shrink-0 bg-background"
+            />
+            <div className="min-w-0">
+              <p className="font-medium">{next.level}. seviye</p>
+              <p className="text-muted">
+                <Effect l={next} />
+              </p>
+              <p className="mt-1 text-xs text-muted tabular-nums">
+                Bedel {formatMoney(next.upgradeCost)} · bakım {formatMoney(next.upkeepPerSeason)} /
+                sezon
+              </p>
+            </div>
           </div>
         ) : (
           <p className="text-muted">En üst seviyede.</p>
         )}
+
+        <Gains facility={facility} building={!!c} />
 
         {isOwn && next && !c && !confirming && (
           <>
@@ -263,6 +255,142 @@ function FacilityCard({
         <LevelTable facility={facility} />
       </CardContent>
     </Card>
+  );
+}
+
+const fmtNum = (n: number, digits = 1) =>
+  n.toLocaleString("tr-TR", { maximumFractionDigits: digits });
+
+/**
+ * "Geliştirince ne kazanırsın": bir sonraki seviyenin getirisi, sunucunun gönderdiği seviye
+ * tablosundan hesaplanır (web sayı tutmaz). Kaynak: GAME_DESIGN › Stadyum ve ekonomi, PAF takım ve
+ * altyapı, Scout ağı; sunucuda bilet geliri = 1. seviye dolu stadyum geliri × (kapasite / 1. seviye
+ * kapasitesi) × doluluk, gelen genç `youth.intakeCount`, aday listeleri `facility.scoutNetwork`.
+ */
+function Gains({ facility, building }: { facility: Facility; building: boolean }) {
+  const cur = facility.levels[facility.level - 1]!;
+  const next = facility.levels[facility.level];
+  const items: ReactNode[] = [];
+  const target = next ?? cur;
+
+  if (facility.kind === "stadium" && cur.capacity !== null && target.capacity !== null) {
+    const base = facility.levels[0]!.capacity ?? cur.capacity;
+    if (next && next.capacity !== null) {
+      items.push(
+        <>
+          Kapasite {number(cur.capacity)} → <strong>{number(next.capacity)}</strong> koltuk.
+        </>,
+        <>
+          Bilet geliri kapasiteyle orantılı: aynı dolulukta her iç saha maçında{" "}
+          <strong>%{fmtNum((next.capacity / cur.capacity - 1) * 100, 0)}</strong> daha fazla (1.
+          seviyenin ×{fmtNum(next.capacity / base)} katı).
+        </>,
+      );
+    } else {
+      items.push(
+        <>
+          {number(cur.capacity)} koltuk: bilet geliri 1. seviyenin ×{fmtNum(cur.capacity / base)}{" "}
+          katı.
+        </>,
+      );
+    }
+    items.push(<>Doluluk form, rakibin gücü ve derbiye bağlı. Ev sahibi avantajı değişmez.</>);
+  } else if (facility.kind === "academy" && cur.youth && target.youth) {
+    if (next?.youth) {
+      const gain = next.youth.perSeason - cur.youth.perSeason;
+      const later = facility.levels.find(
+        (l) => l.level > next.level && (l.youth?.perSeason ?? 0) > cur.youth!.perSeason,
+      );
+      items.push(
+        gain > 0 ? (
+          <>
+            Her sezon başında PAF'a gelen genç {cur.youth.perSeason} →{" "}
+            <strong>{next.youth.perSeason}</strong>.
+          </>
+        ) : (
+          <>
+            Gelen genç sayısı bu seviyede değişmez ({cur.youth.perSeason}/sezon)
+            {later ? `; ${later.level}. seviyede ${later.youth!.perSeason} olur` : ""}.
+          </>
+        ),
+      );
+    } else {
+      items.push(<>Her sezon başında PAF'a {cur.youth.perSeason} genç gelir (en yüksek sayı).</>);
+    }
+    items.push(
+      <>
+        Gençlerin kalitesi (potansiyel, wonderkid ihtimali) tesise değil{" "}
+        <Link to="/scout" className="text-foreground underline">
+          yetenek avcına
+        </Link>{" "}
+        bağlı. PAF en çok 15 kişi; yer yoksa fazlası gelmez.
+      </>,
+    );
+  } else if (facility.kind === "scoutNetwork" && cur.shortlist && target.shortlist) {
+    if (next?.shortlist) {
+      const more = next.shortlist.candidates > cur.shortlist.candidates;
+      items.push(
+        more ? (
+          <>
+            Haftalık aday {cur.shortlist.candidates} → <strong>{next.shortlist.candidates}</strong>{" "}
+            (antrenör, genç yetenek avcısı ve analist listelerinin her birinde).
+          </>
+        ) : (
+          <>Haftalık aday sayısı değişmez ({cur.shortlist.candidates}).</>
+        ),
+        <>
+          Adaylar daha iyi: seviyeleri ilk 11 gücünün +{fmtNum(cur.shortlist.levelShift)} yerine{" "}
+          <strong>+{fmtNum(next.shortlist.levelShift)}</strong> üstüne kayar.
+        </>,
+      );
+    } else {
+      items.push(
+        <>
+          Her hafta {cur.shortlist.candidates} aday; seviyeleri ilk 11 gücünün +
+          {fmtNum(cur.shortlist.levelShift)} üstünde.
+        </>,
+      );
+    }
+    items.push(
+      <>
+        Kayma antrenör ve analistte özellik ortalamasına, avcıda yeteneğe eklenir. Listeler{" "}
+        <Link to="/coach" className="text-foreground underline">
+          antrenör
+        </Link>
+        ,{" "}
+        <Link to="/scout" className="text-foreground underline">
+          avcı
+        </Link>{" "}
+        ve{" "}
+        <Link to="/analyst" className="text-foreground underline">
+          analist
+        </Link>{" "}
+        ekranlarında.
+      </>,
+    );
+  }
+  if (next) {
+    items.push(
+      <>
+        Bakım {formatMoney(cur.upkeepPerSeason)} → {formatMoney(next.upkeepPerSeason)} / sezon.
+      </>,
+    );
+  }
+  if (items.length === 0) return null;
+  const title = !next
+    ? "Bu tesis ne kazandırıyor"
+    : building
+      ? "İnşaat bitince ne kazanırsın"
+      : "Geliştirince ne kazanırsın";
+  return (
+    <section aria-label={title} className="rounded-md border border-border p-3">
+      <h3 className="mb-1 text-sm font-medium">{title}</h3>
+      <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted">
+        {items.map((it, i) => (
+          <li key={i}>{it}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

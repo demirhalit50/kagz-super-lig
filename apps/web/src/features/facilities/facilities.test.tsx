@@ -85,6 +85,19 @@ describe("tesis ekranı", () => {
     expect(screen.getByRole("progressbar", { name: "İnşaat ilerlemesi" })).toBeTruthy();
   });
 
+  it("her tesisin seviyeye göre görseli ve kazanç açıklaması var", async () => {
+    renderPage();
+    const [stadium] = await screen.findAllByRole("img", { name: /^Stadyum, \d\. seviye$/ });
+    const level = Number(stadium!.getAttribute("data-level"));
+    // Sonraki seviyenin küçük görseli de çizilir.
+    expect(screen.getByRole("img", { name: `Stadyum, ${level + 1}. seviye` })).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: /^Altyapı tesisi, \d\. seviye$/ })).toHaveLength(2);
+    expect(screen.getByRole("img", { name: "Scout ağı, 1. seviye" })).toBeTruthy();
+    expect(screen.getAllByRole("region", { name: "Geliştirince ne kazanırsın" })).toHaveLength(3);
+    expect(screen.getByText(/Bilet geliri kapasiteyle orantılı/)).toBeTruthy();
+    expect(screen.getByText(/Haftalık aday sayısı değişmez/)).toBeTruthy();
+  });
+
   it("başka kulüpte yükseltme düğmesi yok", async () => {
     renderPage("/clubs/club-2/facilities");
     expect(await screen.findAllByText(/^Seviye \d \/ 5$/)).toHaveLength(3);
