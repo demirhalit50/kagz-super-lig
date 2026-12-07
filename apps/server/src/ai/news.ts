@@ -135,20 +135,24 @@ async function derbyDraft(db: Db, persona: Persona, fixtureId: string): Promise<
   return {
     kind: "headline",
     tier: "featured",
-    prompt: derbyPreviewPrompt(persona, {
-      cup: fixture.competition === "cup",
-      home: club(fixture.homeClubId),
-      away: club(fixture.awayClubId),
-      round: fixture.round,
-      tension: await tensionOf(db, fixture.homeClubId, fixture.awayClubId, fixture.season),
-      reasons: entries.map(
-        (e) =>
-          `${TENSION_REASON_LABELS[e.reason]}${e.count > 1 ? ` ×${e.count}` : ""}: ${e.points} puan`,
-      ),
-      standings: table
-        .filter((t) => t.clubId === fixture.homeClubId || t.clubId === fixture.awayClubId)
-        .map((t) => ({ club: club(t.clubId), position: t.position, points: t.points })),
-    }),
+    prompt: derbyPreviewPrompt(
+      persona,
+      {
+        cup: fixture.competition === "cup",
+        home: club(fixture.homeClubId),
+        away: club(fixture.awayClubId),
+        round: fixture.round,
+        tension: await tensionOf(db, fixture.homeClubId, fixture.awayClubId, fixture.season),
+        reasons: entries.map(
+          (e) =>
+            `${TENSION_REASON_LABELS[e.reason]}${e.count > 1 ? ` ×${e.count}` : ""}: ${e.points} puan`,
+        ),
+        standings: table
+          .filter((t) => t.clubId === fixture.homeClubId || t.clubId === fixture.awayClubId)
+          .map((t) => ({ club: club(t.clubId), position: t.position, points: t.points })),
+      },
+      await getSetting(db, "commentator.trollTone"),
+    ),
     fixtureId,
     clubIds: [fixture.homeClubId, fixture.awayClubId],
     playerIds: [],
@@ -304,12 +308,16 @@ async function awardsDraft(db: Db, persona: Persona, season: number): Promise<Dr
   return {
     kind: "headline",
     tier: "featured",
-    prompt: awardsPrompt(persona, {
-      season,
-      winners,
-      champion: state.championClubId ? (names.get(state.championClubId) ?? null) : null,
-      cupWinner: state.cupWinnerClubId ? (names.get(state.cupWinnerClubId) ?? null) : null,
-    }),
+    prompt: awardsPrompt(
+      persona,
+      {
+        season,
+        winners,
+        champion: state.championClubId ? (names.get(state.championClubId) ?? null) : null,
+        cupWinner: state.cupWinnerClubId ? (names.get(state.cupWinnerClubId) ?? null) : null,
+      },
+      await getSetting(db, "commentator.trollTone"),
+    ),
     fixtureId: null,
     clubIds: [...new Set(winners.map((w) => w.clubId))],
     playerIds: winners.map((w) => w.playerId),
@@ -468,7 +476,7 @@ async function pendingTasks(db: Db, persona: Persona, now: Date): Promise<Task[]
           draft: async () => ({
             kind: "transferRumor",
             tier: "routine",
-            prompt: rumorPrompt(persona, lots),
+            prompt: rumorPrompt(persona, lots, await getSetting(db, "commentator.trollTone")),
             fixtureId: null,
             clubIds: [...new Set(lots.flatMap((l) => (l.sellerId ? [l.sellerId] : [])))],
             playerIds: lots.map((l) => l.playerId),

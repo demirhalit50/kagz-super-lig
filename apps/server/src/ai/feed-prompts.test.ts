@@ -134,6 +134,24 @@ describe("sosyal akış istemi", () => {
     expect(p.prompt).toContain("Kuzey Spor: 1. sıra, 9 puan (3 maç)");
   });
 
+  it("trol üslubu: varsayılan sert, ayarla uslu; kırmızı çizgiler ikisinde de", () => {
+    const match = story([goal(20, "home")]);
+    const extra = { brawl: false, cup: false, standings: [] };
+    const savage = matchPostPrompt(match, extra, PERSONAS, 2).system;
+    expect(savage).toContain("AĞIR dalga geç");
+    expect(savage).toContain('"siktir"');
+    expect(savage).toContain("bir metinde en fazla iki kez");
+    expect(savage).not.toContain("Menajerlere kişisel hakaret yok");
+    const soft = matchPostPrompt(match, extra, PERSONAS, 2, "soft").system;
+    expect(soft).toContain("bir metinde en fazla bir kez");
+    expect(soft).not.toContain('"siktir"');
+    for (const s of [savage, soft]) {
+      expect(s).toContain("cinsel yönelim, engellilik");
+      expect(s).toContain("ana-bacı");
+      expect(s).toContain("Tehdit ve şiddet çağrısı YOK");
+    }
+  });
+
   it("takas ve puan tablosu yalnızca verilen bilgiyle", () => {
     const trade = tradePostPrompt(
       {

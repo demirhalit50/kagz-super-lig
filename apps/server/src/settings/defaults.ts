@@ -10,6 +10,7 @@ import {
   type CommentatorSettings,
 } from "@kagz/shared";
 import { z } from "zod";
+import { TROLL_TONES, type TrollTone } from "../ai/troll-tone";
 
 /**
  * Denge ve kural değerlerinin VARSAYILANLARI. Canlıda değerler `settings` tablosundan okunur
@@ -1737,6 +1738,14 @@ export const SETTINGS = {
     default: { matchLines: 30, maxAgeHours: 48, attempts: 3, perRun: 6 },
     description:
       "Spiker üretimi: maç başına en çok anlatım satırı, en çok kaç saat önce oynanmış maç yazılır, maç başına deneme hakkı, bir çalışmada en çok kaç maç",
+  },
+  // Trol üslubu (GAME_DESIGN › Yapay zeka spiker › Trol üslubu; Halit kararı, 2026-12-07). Yalnızca
+  // sosyal akış, dedikodu, derbi öncesi ve ödül töreni; ciddi haberler değişmez.
+  "commentator.trollTone": {
+    schema: z.enum(TROLL_TONES),
+    default: "savage" as TrollTone,
+    description:
+      "Trol üslubu (sosyal akış, transfer dedikodusu, derbi öncesi, ödül töreni): savage = ağır dalga ve yer yer küfür, soft = uslu (küfür en çok bir kez)",
   },
   // Sosyal akış (GAME_DESIGN › Sosyal akış; kullanıcı isteği, 2026-12-05). Eskime ve deneme hakkı
   // spikerinkiyle aynıdır (`commentator.generation`).
