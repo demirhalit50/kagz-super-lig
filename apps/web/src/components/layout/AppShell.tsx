@@ -111,21 +111,24 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto flex items-center justify-between gap-2 px-2 text-xs text-muted">
-          <Link
-            to="/profile"
-            title="Hesabım"
-            className="flex min-h-11 min-w-0 items-center truncate rounded-md hover:text-foreground"
-          >
-            <span className="truncate">{data?.user?.displayName}</span>
-          </Link>
-          <span className="flex">
+        {/* Kısayollar ayrı satırda ve sarılır: sayısı artınca çıkış düğmesi menünün dışına taşmaz. */}
+        <div className="mt-auto flex flex-col gap-1 px-2 text-xs text-muted">
+          <span className="flex flex-wrap">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
             {data?.user && <InboxHeaderLink />}
             <HelpLink />
-            <LogoutButton />
           </span>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-1">
+            <Link
+              to="/profile"
+              title="Hesabım"
+              className="flex min-h-11 min-w-0 items-center truncate rounded-md hover:text-foreground"
+            >
+              <span className="truncate">{data?.user?.displayName}</span>
+            </Link>
+            <LogoutButton />
+          </div>
         </div>
       </aside>
 
