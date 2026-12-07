@@ -88,7 +88,7 @@ const TRANSFER: TourStep = {
   title: "Transfer: açık artırma",
   icon: <Gavel />,
   points: [
-    "Oyuncu yalnızca açık artırmadan alınır; takas ya da doğrudan satış yoktur.",
+    "Oyuncu açık artırmadan alınır; transfer dönemi açıkken menajerler arasında takas da yapılır.",
     "Teklif verdiğin para bütçenden bloke edilir; teklifin geçilirse hemen geri gelir.",
     "Son 10 dakikada teklif gelirse süre 10 dakika uzar.",
   ],
