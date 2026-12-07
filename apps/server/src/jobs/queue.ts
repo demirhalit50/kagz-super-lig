@@ -4,6 +4,7 @@ import { runMatchCommentaries } from "../ai/commentary";
 import { runFeed } from "../ai/feed";
 import { runNews } from "../ai/news";
 import { runTrollBot } from "../ai/troll-bot";
+import { sealDueDays } from "../league/seal";
 import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import type { Mailer } from "../mail/mailer";
@@ -66,6 +67,13 @@ export async function startMatchdayJobs(
     MATCHDAY_QUEUE,
     async () => {
       const summary = await runMatchday(db, { broadcast: true });
+      // Zincirleme kayıt: geçmiş günlerin mührü (gece, `seal.rules.hour`'dan sonra bir kez).
+      try {
+        const sealed = await sealDueDays(db, new Date());
+        if (sealed.length) log.info({ sealed }, "Günün mührü yazıldı");
+      } catch (err) {
+        log.error({ err }, "Günün mührü yazılamadı");
+      }
       // Her dakika çalıştığı için yalnızca bir şey olduğunda yazılır.
       if (summary.failed.length) log.error({ summary }, "Maç günü işinde hata veren maç var");
       else if (
