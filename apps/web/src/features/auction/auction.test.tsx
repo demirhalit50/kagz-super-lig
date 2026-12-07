@@ -170,6 +170,16 @@ describe("dalgalı havuz (mock)", () => {
     expect((await state()).lots.some((l) => l.id === lot.id)).toBe(true);
   });
 
+  it("bitmiş oyuncular (eski dalga) listede görünmez", async () => {
+    const [ended, open] = (await state()).lots;
+    setLotEndsAt(ended!.id, Date.now() - 1000);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Havuz" });
+    const name = (l: typeof ended) => `${l!.player.firstName} ${l!.player.lastName}`;
+    expect(within(list).getByRole("button", { name: name(open) })).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: name(ended) })).toBeNull();
+  });
+
   it("ekranda dalga şeridi ve oyuncu kartında dalga numarası", async () => {
     renderPage();
     const strip = await screen.findByRole("region", { name: "Dalgalar" });
