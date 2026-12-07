@@ -79,7 +79,8 @@ describe("teklif kuralları (mock)", () => {
 
     rivalBid(lot.id);
     const after = (await state()).lots.find((l) => l.id === lot.id)!;
-    expect(after).toMatchObject({ leading: false, bidCount: 2 });
+    // Geçilen teklif kulübün kendi teklifi olarak kalır.
+    expect(after).toMatchObject({ leading: false, bidCount: 2, myBid: lot.basePrice });
     expect(after.highestBid).toBe(Math.ceil(lot.basePrice * 1.05));
     expect(after).not.toHaveProperty("leaderClubId");
     expect((await state()).finance).toMatchObject({ blocked: 0, leadingCount: 0 });
@@ -141,14 +142,22 @@ describe("açık artırma ekranı", () => {
     expect(screen.getByText(formatMoney(lot.basePrice), { selector: "dd" })).toBeInTheDocument();
   });
 
-  it("Öndeyim süzgeci yalnızca önde olunan oyuncuları gösterir", async () => {
-    const lot = await freeLot();
-    await bid(lot.id, lot.basePrice);
+  it("Teklif verdiklerim: önde olunanlar ve geçilenler; geçilenler üstte ve sayılı", async () => {
+    const ahead = await freeLot();
+    const passed = await freeLot(1);
+    await bid(ahead.id, ahead.basePrice);
+    await bid(passed.id, passed.basePrice);
+    rivalBid(passed.id);
     renderPage();
     await screen.findByRole("list", { name: "Havuz" });
-    fireEvent.click(screen.getByRole("button", { name: "Öndeyim" }));
+    const filter = screen.getByRole("button", { name: /^Teklif verdiklerim/ });
+    expect(filter).toHaveTextContent("1 oyuncuda teklifin geçildi");
+    fireEvent.click(filter);
     const items = within(screen.getByRole("list", { name: "Havuz" })).getAllByRole("listitem");
-    expect(items).toHaveLength(1);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Teklifin geçildi");
+    expect(items[0]).toHaveTextContent(passed.player.lastName);
+    expect(items[1]).toHaveTextContent("Öndesin");
   });
 });
 

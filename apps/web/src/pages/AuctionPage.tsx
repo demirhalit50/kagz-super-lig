@@ -20,12 +20,26 @@ const FILTERS = [
   { key: "DEF", label: "Defans" },
   { key: "MID", label: "Orta saha" },
   { key: "ATT", label: "Forvet" },
-  { key: "leading", label: "Öndeyim" },
+  { key: "mine", label: "Teklif verdiklerim" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["key"];
 
-const matches = (lot: Lot, f: Filter) =>
-  f === "all" ? true : f === "leading" ? lot.leading : positionGroup(lot.player.position) === f;
+/**
+ * Kulübün teklif verdiği oyuncu: önde olduğu ya da teklifi geçildiği (sunucunun `myBid`'i; eski
+ * sunucuda yalnızca bu oturumda verilen teklifler).
+ */
+export const hasBid = (lot: Lot, sessionBids: ReadonlySet<string>) =>
+  lot.leading || (lot.myBid ?? null) !== null || sessionBids.has(lot.id);
+/** Teklifi verilmiş ama geçilmiş oyuncu (yeniden teklif verilebilir). */
+export const isOutbid = (lot: Lot, sessionBids: ReadonlySet<string>) =>
+  !lot.leading && lot.status === "open" && hasBid(lot, sessionBids);
+
+const matches = (lot: Lot, f: Filter, sessionBids: ReadonlySet<string>) =>
+  f === "all"
+    ? true
+    : f === "mine"
+      ? hasBid(lot, sessionBids)
+      : positionGroup(lot.player.position) === f;
 
 /**
  * Transfer açık artırması (GAME_DESIGN > Transfer). Havuz, en yüksek teklifler (kimin verdiği
@@ -75,7 +89,12 @@ export function AuctionPage() {
   // Bitmiş dalgaların oyuncuları (satılan ya da satılmayan) listede kalmaz: yalnızca teklif
   // verilebilen oyuncular (ve kulübün sıradaki dalgaya koyduğu oyuncular) görünür.
   const live = lots.filter((l) => l.status === "open" && Date.parse(l.endsAt) > now);
-  const visible = live.filter((l) => matches(l, filter));
+  const visible = live.filter((l) => matches(l, filter, myBids));
+  // Teklif verdiklerimde geçilenler üstte: gözden kaçmasın, hemen yeniden teklif verilsin.
+  if (filter === "mine") {
+    visible.sort((a, b) => Number(isOutbid(b, myBids)) - Number(isOutbid(a, myBids)));
+  }
+  const outbidCount = live.filter((l) => isOutbid(l, myBids)).length;
   const selected = live.find((l) => l.id === selectedId) ?? null;
 
   return (
@@ -134,6 +153,12 @@ export function AuctionPage() {
             )}
           >
             {f.label}
+            {f.key === "mine" && outbidCount > 0 && (
+              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-semibold text-white tabular-nums">
+                {outbidCount}
+                <span className="sr-only"> oyuncuda teklifin geçildi</span>
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -153,7 +178,7 @@ export function AuctionPage() {
               rating={{ value: lot.player.currentAbility, label: "MY" }}
               now={now}
               auctionEndsAt={endsAt}
-              outbid={myBids.has(lot.id)}
+              outbid={isOutbid(lot, myBids)}
               selected={lot.id === selectedId}
               winner={lot.winnerClubId ? clubById.get(lot.winnerClubId) : undefined}
               details={lot.id === selectedId ? <AttributeGroups player={lot.player} /> : null}
