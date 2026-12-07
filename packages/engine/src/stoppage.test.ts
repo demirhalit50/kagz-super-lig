@@ -101,7 +101,9 @@ describe("uzatma dakikaları", () => {
   it("ortalama ilk yarı +2, ikinci yarı +5 dakika; duraklaması çok olan devre daha çok uzar", () => {
     const first = mean(matches.map((r) => announced(r)[0]));
     const second = mean(matches.map((r) => announced(r)[1]));
-    console.info(`Eklenen süre (150 maç): ilk yarı +${first.toFixed(2)}, ikinci yarı +${second.toFixed(2)}`);
+    console.info(
+      `Eklenen süre (150 maç): ilk yarı +${first.toFixed(2)}, ikinci yarı +${second.toFixed(2)}`,
+    );
     expect(first).toBeGreaterThan(1.6);
     expect(first).toBeLessThan(2.8);
     expect(second).toBeGreaterThan(4);
@@ -112,11 +114,7 @@ describe("uzatma dakikaları", () => {
     // Gollü devre gölsüz devreden uzun sürer (gol başına 45 sn).
     const byGoals = (wanted: (goals: number) => boolean) =>
       matches
-        .filter((r) =>
-          wanted(
-            r.events.filter((e) => e.type === "goal" && e.minute <= 45).length,
-          ),
-        )
+        .filter((r) => wanted(r.events.filter((e) => e.type === "goal" && e.minute <= 45).length))
         .map((r) => announced(r)[0]);
     expect(mean(byGoals((g) => g >= 2))).toBeGreaterThan(mean(byGoals((g) => g === 0)) + 0.5);
   });

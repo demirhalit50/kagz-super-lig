@@ -82,7 +82,11 @@ describe("uzatma ve penaltı atışları", () => {
       true,
     );
     // Uzatmanın başlama vuruşu (golden sonraki başlama vuruşları da "kickoff" olduğundan sayılmaz).
-    expect(cup.events[extraKickoff]).toMatchObject({ type: "kickoff", t: regulationEnd, minute: 91 });
+    expect(cup.events[extraKickoff]).toMatchObject({
+      type: "kickoff",
+      t: regulationEnd,
+      minute: 91,
+    });
     // Kondisyon örnekleri geçen dakikayladır (eklenen süre dahil).
     expect(cup.condition.at(-1)!.minute).toBe((regulationEnd + 1800) / 60);
     expect(cup.frames.at(-1)!.t).toBeGreaterThan(regulationEnd + 1790);

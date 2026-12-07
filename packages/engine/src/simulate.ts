@@ -190,20 +190,20 @@ export function simulateMatch(
     const clock = eventMinute(c.periods[e.period]!, e.t);
     const added = e.announced ?? clock.added;
     return {
-    seq,
-    t: Math.round(e.t * 10) / 10,
-    minute: clock.minute,
-    ...(added !== undefined ? { added } : {}),
-    type: e.type,
-    side: e.side,
-    playerId: e.playerId,
-    targetPlayerId: e.targetPlayerId,
-    zone: e.zone,
-    xg: e.xg,
-    ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
-    ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
-    ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
-    snapshot: movement.snapshots[seq]!,
+      seq,
+      t: Math.round(e.t * 10) / 10,
+      minute: clock.minute,
+      ...(added !== undefined ? { added } : {}),
+      type: e.type,
+      side: e.side,
+      playerId: e.playerId,
+      targetPlayerId: e.targetPlayerId,
+      zone: e.zone,
+      xg: e.xg,
+      ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
+      ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
+      ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
+      snapshot: movement.snapshots[seq]!,
     };
   });
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).
