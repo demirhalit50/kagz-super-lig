@@ -2,7 +2,7 @@ import { PRESS_TONES, RivalriesSchema, rivalryKey, type CommentatorSettings } fr
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { matchCommentaryPrompt } from "../ai/commentary";
+import { TOKENS_BASE, TOKENS_PER_LINE, matchCommentaryPrompt } from "../ai/commentary";
 import { runNews } from "../ai/news";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
@@ -269,6 +269,6 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
     await runMatchday(db);
     const prompt = (await matchCommentaryPrompt(db, id))!;
     expect(prompt.prompt).toContain("Bu maç bir DERBİ");
-    expect(prompt.maxOutputTokens).toBe(45 * 120 + 200);
+    expect(prompt.maxOutputTokens).toBe(45 * TOKENS_PER_LINE + TOKENS_BASE);
   });
 });
