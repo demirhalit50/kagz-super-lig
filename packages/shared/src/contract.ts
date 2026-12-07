@@ -122,6 +122,7 @@ import {
   ResetPasswordBodySchema,
 } from "./password-reset";
 import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
+import { DailySealDetailSchema, DailySealSchema, SealDaySchema } from "./seal";
 import {
   InboxMessageParamsSchema,
   InboxReplyBodySchema,
@@ -1496,6 +1497,23 @@ export const contractPart2 = {
     path: "/news",
     query: NewsQuerySchema,
     response: NewsPageSchema,
+    access: "user",
+  }),
+
+  // --- Zincirleme kayıt (bkz. seal.ts) ---
+  /** Son günlerin mühürleri (yeniden eskiye, en çok `SEAL_LIST_LIMIT`). */
+  listSeals: endpoint({
+    method: "GET",
+    path: "/seals",
+    response: z.array(DailySealSchema),
+    access: "user",
+  }),
+  /** Bir günün mührü ve kayıt özetleri (yeniden hesaplamak için); yoksa 404. */
+  getSeal: endpoint({
+    method: "GET",
+    path: "/seals/:day",
+    params: z.object({ day: SealDaySchema }).strict(),
+    response: DailySealDetailSchema,
     access: "user",
   }),
   /** Sosyal akış (Haberler › Sosyal; feed.ts): en yeniden eskiye, imleçli. */

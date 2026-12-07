@@ -361,6 +361,15 @@ export const SETTINGS = {
     description:
       "Bir kişiye iki hatırlatma e-postası arasında en az bu kadar dakika; arada birikenler tek e-postada gider (GAME_DESIGN: aynı saatte tek e-posta)",
   },
+  // Zincirleme kayıt (GAME_DESIGN › Admin paneli ve güven › Zincirleme kayıt; Halit kararı,
+  // 2026-12-07): bir önceki gün, lig saatiyle bu saatten sonra mühürlenir (gece biten canlı
+  // maçların kaydı da girsin diye gece yarısından biraz sonra).
+  "seal.rules": {
+    schema: z.object({ hour: z.number().int().min(0).max(23) }),
+    // TODO(design): saat GAME_DESIGN'da yok ("her gece"); öneri.
+    default: { hour: 4 },
+    description: "Günün mührü: bir önceki gün, lig saatiyle bu saatten sonra mühürlenir",
+  },
   "inbox.keepDays": {
     schema: z.number().int().min(7).max(365),
     // TODO(design): mesajların ne kadar saklanacağı GAME_DESIGN'da yok; öneri.

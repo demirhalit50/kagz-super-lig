@@ -17,6 +17,7 @@ import type {
   Division,
   EmailTopic,
   InboxTopic,
+  SealLeaf,
   FeedPostKind,
   FinanceKind,
   LoanPlan,
@@ -1292,6 +1293,20 @@ export const facilities = pgTable(
   },
   (t) => [primaryKey({ columns: [t.clubId, t.type] })],
 );
+
+/**
+ * Zincirleme kayıt: günün mührü (GAME_DESIGN › Admin paneli ve güven › Zincirleme kayıt; shared
+ * `seal.ts`). Gün başına bir satır; `leaves` o günün kayıt özetleridir (`{ kind, ref, hash }`).
+ * Yalnızca eklenir: veritabanı tetikleyicisi UPDATE, DELETE ve TRUNCATE'i reddeder; ligi
+ * sıfırlamak da silmez.
+ */
+export const dailySeals = pgTable("daily_seals", {
+  day: text("day").primaryKey(),
+  prevHash: text("prev_hash"),
+  hash: text("hash").notNull(),
+  leaves: jsonb("leaves").$type<SealLeaf[]>().notNull(),
+  sealedAt: timestamp("sealed_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /**
  * Lig haber akışı (shared `NewsItem`). Sistem haberleri (büyük anlar, duyurular) ve ileride yapay

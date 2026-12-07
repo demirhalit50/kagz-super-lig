@@ -13,6 +13,7 @@ const KIND_TONE: Record<NewsKind, string> = {
   milestone: "border-success/50 text-success",
   announcement: "border-border text-muted",
   trollReply: "border-danger/50 text-danger",
+  seal: "border-border text-muted",
 };
 
 /** "3 sa önce", "dün", yoksa tarih. */
