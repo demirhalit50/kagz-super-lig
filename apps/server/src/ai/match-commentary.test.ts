@@ -153,6 +153,24 @@ describe("anlatım istemi", () => {
     expect(rows("bar")).not.toContain("kaçan şut | Kartal Spor");
   });
 
+  it("eklenen sürede dakika 45+2' diye yazar; eski maçta (eklenen süre yok) düz dakika", () => {
+    const m = match();
+    const events = m.events.map((e) =>
+      e.type === "yellowCard"
+        ? { ...e, minute: 45, added: 2 }
+        : e.type === "goal"
+          ? { ...e, added: null }
+          : e,
+    );
+    const { prompt } = commentaryPrompt(
+      { name: "Spiker Rıza", style: "Trol." },
+      { ...m, events },
+      50,
+    );
+    expect(prompt).toMatch(/\d+ \| 45\+2' \| sarı kart/);
+    expect(prompt).toMatch(/\d+ \| 31' \| GOL/);
+  });
+
   it("olayları skor ve ayrıntılarla yazar; adlar temizlenir; yalnızca seçilen olaylar", () => {
     const m = match();
     const p = commentaryPrompt({ name: "Spiker Rıza", style: "Trol." }, m, 50);

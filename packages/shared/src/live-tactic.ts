@@ -3,6 +3,7 @@ import { IdSchema } from "./common";
 import { FORMATION_LAYOUTS, POSITION_ROLES } from "./formation";
 import { LIVE_LOOKAHEAD_MATCH_SECONDS, liveLookaheadSeconds, type LiveSpeed } from "./live";
 import { SideSchema, type MatchEvent, type Side } from "./match";
+import { HALF_SECONDS, matchPeriods } from "./match-clock";
 import {
   FormationSchema,
   LineupSlotSchema,
@@ -38,11 +39,24 @@ export const DEFAULT_LIVE_TACTIC_LEAD_SECONDS = 90;
 export const HALF_TIME_MINUTE = 45;
 
 /**
- * Devreye girme dakikası: `matchSeconds + lead` sonrasındaki ilk dakika başı. Motor emri maç saati
- * `minute × 60` olduğunda uygular (geçen tam dakika; ekranda bir sonraki dakika görünür).
+ * Devreye girme dakikası: `matchSeconds + lead` sonrasındaki ilk dakika başı (`matchSeconds` geçen
+ * süre). Emrin dakikası **oyun saatidir** (GAME_DESIGN › Uzatma dakikaları): ilk yarıda 1–44; ilk
+ * yarının sonuna (eklenen süre dahil, `firstHalfEnd`) denk gelen emir 45'tir ve devre arasında
+ * uygulanır; ikinci yarıda ekrandaki saatin dakikasıdır (46 = 46:00) ve 90'dan sonra durmadan sayar
+ * (ikinci yarının eklenen süresi, kupada ardından uzatma). Motor emri oyun saati `minute × 60`
+ * olduğunda uygular (geçen tam dakika; ekranda bir sonraki dakika görünür).
+ * `firstHalfEnd`: ilk yarının bittiği an (shared `matchPeriods`); verilmezse eklenen süre yok.
  */
-export function liveOrderMinute(matchSeconds: number, leadSeconds: number): number {
-  return Math.ceil((matchSeconds + leadSeconds) / 60);
+export function liveOrderMinute(
+  matchSeconds: number,
+  leadSeconds: number,
+  firstHalfEnd: number = HALF_SECONDS,
+): number {
+  const at = matchSeconds + leadSeconds;
+  const minute = Math.ceil(at / 60);
+  if (minute < HALF_TIME_MINUTE) return minute;
+  if (at <= firstHalfEnd) return HALF_TIME_MINUTE;
+  return Math.ceil((at - (firstHalfEnd - HALF_SECONDS)) / 60);
 }
 
 /**
@@ -133,7 +147,10 @@ export const LiveTacticChangeSchema = LiveTacticChangeBase as unknown as z.ZodTy
 const LiveTacticOrderBase = z
   .object({
     side: SideSchema,
-    /** Devreye girdiği an: maç saati `minute × 60` saniye. 45 = devre arası. */
+    /**
+     * Devreye girdiği an: oyun saati `minute × 60` saniye (bkz. `liveOrderMinute`,
+     * `liveOrderTime`). 45 = devre arası.
+     */
     minute: z.number().int().min(1).max(130),
     change: LiveTacticChangeBase.optional(),
     /** Yeni formasyonun alışma kaybı (0–0,5; sunucu antrenöre göre hesaplar). Yoksa kayıp yok. */
@@ -197,8 +214,28 @@ export const LiveTacticStatusSchema = LiveTacticStatusBase as unknown as z.ZodTy
 
 // --- Ortak hesaplar (sunucu ve web mock'u aynı kuralı kullanır) ---
 
-/** Emrin devreye girdiği an (motor emri bu andan sonraki ilk dakika kontrolünde uygular). */
-export const liveOrderTime = (o: Pick<LiveTacticOrder, "minute">) => o.minute * 60;
+/**
+ * Emrin devreye girdiği an (geçen süre, saniye; motor emri bu andan sonraki ilk dakika kontrolünde
+ * uygular). İlk yarıda `minute × 60`; devre arası emri (45) ilk yarının bittiği anda; ikinci
+ * yarıda ilk yarının eklenen süresi kadar ileride.
+ */
+export function liveOrderTime(
+  o: Pick<LiveTacticOrder, "minute">,
+  firstHalfEnd: number = HALF_SECONDS,
+): number {
+  if (o.minute < HALF_TIME_MINUTE) return o.minute * 60;
+  return o.minute * 60 + (firstHalfEnd - HALF_SECONDS);
+}
+
+/**
+ * İlk yarının bittiği an, maçın olaylarından (`liveOrderMinute` ve `liveOrderTime` için). Henüz
+ * belli değilse (olaylarda yok) eklenen süre yok sayılır.
+ */
+export function liveFirstHalfEnd(
+  events: readonly Pick<MatchEvent, "type" | "t" | "added">[],
+): number {
+  return matchPeriods(events).firstHalfEnd ?? HALF_SECONDS;
+}
 
 /** Takımın bir andaki hali (menajerin gördüğü). */
 export interface LiveTeamNow {
@@ -231,11 +268,12 @@ export function liveTeamAt(
   const sentOff: string[] = [];
   let subsUsed = 0;
 
+  const firstHalfEnd = liveFirstHalfEnd(events);
   type Step = { t: number; order?: LiveTacticOrder; event?: MatchEvent };
   const steps: Step[] = [
     ...orders
-      .filter((o) => o.side === side && o.change && liveOrderTime(o) <= now)
-      .map((order) => ({ t: liveOrderTime(order), order })),
+      .filter((o) => o.side === side && o.change && liveOrderTime(o, firstHalfEnd) <= now)
+      .map((order) => ({ t: liveOrderTime(order, firstHalfEnd), order })),
     ...events
       .filter((e) => e.side === side && e.t <= now)
       .filter((e) => e.type === "substitution" || e.type === "redCard")
@@ -335,28 +373,31 @@ export function liveTacticStatus(a: {
   side: Side;
   tactic: Tactic;
   orders: readonly LiveTacticOrder[];
+  /** Maçın olayları (devre sınırları `matchPeriods` ile buradan bulunur). */
   events: readonly MatchEvent[];
-  /** Ortak saatin maç saniyesi. */
+  /** Ortak saatin maç saniyesi (geçen süre). */
   now: number;
   /** Yayın sürüyor mu (başladı, bitmedi). */
   live: boolean;
-  /** Maçın son olayının saati (uzatma dahil maç sonu). */
+  /** Maçın son olayının saati (geçen süre; eklenen süre ve uzatma dahil maç sonu). */
   endMatchSeconds: number;
   windows: number;
   leadSeconds: number;
 }): LiveTacticStatus {
   // İzleme emirleri (sunucunun yazdığı) değişiklik sayılmaz.
   const mine = a.orders.filter((o) => o.side === a.side && o.change);
-  const pending = mine.find((o) => liveOrderTime(o) > a.now) ?? null;
-  const applied = mine.filter((o) => liveOrderTime(o) <= a.now);
+  const firstHalfEnd = liveFirstHalfEnd(a.events);
+  const time = (o: Pick<LiveTacticOrder, "minute">) => liveOrderTime(o, firstHalfEnd);
+  const pending = mine.find((o) => time(o) > a.now) ?? null;
+  const applied = mine.filter((o) => time(o) <= a.now);
   const used = mine.filter((o) => o.minute !== HALF_TIME_MINUTE).length;
   const halfTimeUsed = mine.some((o) => o.minute === HALF_TIME_MINUTE);
-  const nextMinute = liveOrderMinute(a.now, a.leadSeconds);
+  const nextMinute = liveOrderMinute(a.now, a.leadSeconds, firstHalfEnd);
   const team = liveTeamAt(a.tactic, a.side, a.orders, a.events, a.now);
   let closedReason: LiveTacticStatus["closedReason"] = null;
   if (!a.live) closedReason = "notLive";
   else if (pending) closedReason = "pending";
-  else if (nextMinute * 60 >= a.endMatchSeconds) closedReason = "tooLate";
+  else if (time({ minute: nextMinute }) >= a.endMatchSeconds) closedReason = "tooLate";
   else if (nextMinute === HALF_TIME_MINUTE ? halfTimeUsed : used >= a.windows) {
     closedReason = "noWindows";
   }

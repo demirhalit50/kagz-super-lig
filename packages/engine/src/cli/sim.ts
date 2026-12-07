@@ -180,6 +180,9 @@ let fouls = 0;
 let corners = 0;
 /** Uzun taçtan gelen goller (uzun taç → şut → gol). */
 let longThrowGoals = 0;
+/** Eklenen süre (dakika): ilk yarı ve ikinci yarı toplamları, dağılımı. */
+const addedMinutes = [0, 0];
+const addedSpread = [new Map<number, number>(), new Map<number, number>()];
 /** Olay türüne göre toplam ve başarılı (hedefi olan) sayılar. */
 const eventCounts = new Map<string, { all: number; success: number }>();
 const scorelines = new Map<string, number>();
@@ -227,6 +230,13 @@ for (let i = 0; i < matchCount; i++) {
   r.events.forEach((e, k) => {
     if (e.type === "goal" && r.events[k - 2]?.type === "longThrow") longThrowGoals++;
   });
+  r.events
+    .filter((e) => e.type === "addedTime")
+    .forEach((e, half) => {
+      if (half > 1) return;
+      addedMinutes[half]! += e.added ?? 0;
+      addedSpread[half]!.set(e.added ?? 0, (addedSpread[half]!.get(e.added ?? 0) ?? 0) + 1);
+    });
   for (const e of r.events) {
     const c = eventCounts.get(e.type) ?? { all: 0, success: 0 };
     c.all++;
@@ -270,6 +280,8 @@ const report = {
     throwIns: perMatch(count("throwIn").all),
     goalKicks: perMatch(count("goalKick").all),
     offsides: perMatch(count("offside").all),
+    addedFirstHalf: perMatch(addedMinutes[0]!),
+    addedSecondHalf: perMatch(addedMinutes[1]!),
     longThrows: perMatch(count("longThrow").all),
     longThrowAccuracy: rate(count("longThrow")),
     longThrowGoals: perMatch(longThrowGoals),
@@ -335,6 +347,14 @@ if (values.json) {
     `  Taç              : ${f(ev.throwIns, 1)}   Uzun taç: ${f(ev.longThrows, 2)} (kafaya %${f(ev.longThrowAccuracy, 1)}, gol ${f(ev.longThrowGoals, 3)})   Aut: ${f(ev.goalKicks, 1)}`,
   );
   console.log(`  Sarı / kırmızı   : ${f(ev.yellowCards, 2)} / ${f(ev.redCards, 3)}`);
+  const spread = (half: number) =>
+    [...addedSpread[half]!.entries()]
+      .sort((x, y) => x[0] - y[0])
+      .map(([m, n]) => `+${m} %${f(pct(n), 0)}`)
+      .join(", ");
+  console.log(
+    `  Eklenen süre     : ilk yarı +${f(ev.addedFirstHalf, 2)} (${spread(0)})   ikinci yarı +${f(ev.addedSecondHalf, 2)} (${spread(1)})`,
+  );
   console.log(
     `  Penaltı          : ${f(ev.penalties, 3)}   Kendi kalesine: ${f(ev.ownGoals, 3)}   Kaleci hatası: ${f(ev.keeperErrors, 3)}`,
   );

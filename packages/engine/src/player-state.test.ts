@@ -38,8 +38,11 @@ const finalAverage = (r: MatchResult, side: "home" | "away") => {
 describe("oyuncu durumu", () => {
   const result = simulateMatch(A, B, "state-shape", { recordFrames: false });
 
-  it("dakika başına (0–90) 11+11 kondisyon üretir; shared şemasına ve MatchReplay'e uyar", () => {
-    expect(result.condition).toHaveLength(91);
+  it("geçen dakika başına (eklenen süre dahil) 11+11 kondisyon üretir; shared şemasına ve MatchReplay'e uyar", () => {
+    // Örnekler geçen dakikayladır: 0'dan maç sonuna (90 + iki devrenin eklenen süresi).
+    const end = result.events.at(-1)!.t;
+    expect(end).toBeGreaterThan(90 * 60);
+    expect(result.condition).toHaveLength(end / 60 + 1);
     result.condition.forEach((s, minute) => {
       expect(s.minute).toBe(minute);
       ConditionSampleSchema.parse(s);

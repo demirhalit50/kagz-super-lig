@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FORMATION_LAYOUTS } from "./formation";
 import {
+  HALF_TIME_MINUTE,
   LiveTacticChangeSchema,
+  liveFirstHalfEnd,
   liveOrderMinute,
+  liveOrderTime,
   liveTacticLeadSeconds,
   liveTacticProblem,
   liveTacticStatus,
@@ -57,6 +60,32 @@ describe("canlı taktik", () => {
     expect(liveOrderMinute(600, 90)).toBe(12);
     expect(liveOrderMinute(630, 90)).toBe(12);
     expect(liveOrderMinute(631, 90)).toBe(13);
+  });
+
+  it("uzatma dakikaları: ilk yarının eklenen süresine düşen emir devre arasındadır; ikinci yarıda dakika ekrandaki saattir", () => {
+    // İlk yarıya 3 dakika eklendi: ilk yarı 48:00'de (2880 sn) biter.
+    const half = 2700 + 3 * 60;
+    expect(liveOrderMinute(2500, 90, half)).toBe(44);
+    // 44:01–45:00 ve eklenen sürenin tamamı: devre arası.
+    expect(liveOrderMinute(2551, 90, half)).toBe(HALF_TIME_MINUTE);
+    expect(liveOrderMinute(2700, 90, half)).toBe(HALF_TIME_MINUTE);
+    expect(liveOrderMinute(half - 90, 90, half)).toBe(HALF_TIME_MINUTE);
+    // İkinci yarı: geçen süreden ilk yarının eklenen süresi düşülür (46 = 46:00).
+    expect(liveOrderMinute(half - 89, 90, half)).toBe(46);
+    expect(liveOrderMinute(half + 600, 90, half)).toBe(57);
+    // Devreye girdiği an (geçen süre): ilk yarıda dakika × 60, devre arası emri ilk yarı bitince,
+    // ikinci yarıda eklenen süre kadar ileride; her zaman en az `lead` sonra.
+    expect(liveOrderTime({ minute: 44 }, half)).toBe(2640);
+    expect(liveOrderTime({ minute: 45 }, half)).toBe(half);
+    expect(liveOrderTime({ minute: 46 }, half)).toBe(half + 60);
+    expect(liveOrderTime({ minute: 91 }, half)).toBe(half + 2700 + 60);
+    for (const now of [100, 2500, 2600, 2750, 2800, 2880, 3000, 5000]) {
+      const minute = liveOrderMinute(now, 90, half);
+      expect(liveOrderTime({ minute }, half)).toBeGreaterThanOrEqual(now + 90);
+    }
+    // Eklenen süre yoksa (eski maç) eskisiyle aynı.
+    expect(liveOrderMinute(2700, 90)).toBe(47);
+    expect(liveOrderTime({ minute: 47 })).toBe(47 * 60);
   });
 
   it("boş değişiklik geçersiz", () => {
@@ -148,6 +177,36 @@ describe("canlı taktik", () => {
     expect(
       liveTacticStatus({ ...base, live: false, orders: [], events: [], now: 0 }).closedReason,
     ).toBe("notLive");
+  });
+
+  it("durum, ilk yarının bittiği anı olaylardan bulur (uzatma dakikaları)", () => {
+    const order = (minute: number): LiveTacticOrder => ({
+      side: "home",
+      minute,
+      change: { instructions: { ...DEFAULT_INSTRUCTIONS, mentality: 5 } },
+    });
+    // İlk yarıya 2 dakika eklendi; maç 90+4'te (5760. saniye) bitiyor.
+    const events = [
+      { ...event(2701, "addedTime", "p1"), side: null, playerId: null, added: 2 },
+      { ...event(2820, "halfTime", "p1"), side: null, playerId: null, added: 2 },
+    ] as MatchEvent[];
+    expect(liveFirstHalfEnd(events)).toBe(2820);
+    const at = (now: number, orders: LiveTacticOrder[] = []) =>
+      liveTacticStatus({ ...base, endMatchSeconds: 5760, orders, events, now });
+    // Eklenen sürede gönderilen değişiklik devre arasına kalır ve o ana kadar bekler.
+    expect(at(2720)).toMatchObject({ open: true, nextMinute: 45 });
+    expect(at(2800, [order(45)])).toMatchObject({ closedReason: "pending", halfTimeUsed: true });
+    expect(at(2800, [order(45)]).instructions.mentality).toBe(3);
+    expect(at(2820, [order(45)])).toMatchObject({ pending: null });
+    expect(at(2820, [order(45)]).instructions.mentality).toBe(5);
+    // İkinci yarının başı (geçen süre 2820) saatte 45:00'tir: 90 sn sonrası 47. dakika.
+    expect(at(2820).nextMinute).toBe(47);
+    // 60. dakikanın emri geçen sürede 62:00'de devreye girer.
+    expect(at(3719, [order(60)]).pending).not.toBeNull();
+    expect(at(3720, [order(60)]).pending).toBeNull();
+    // İkinci yarının eklenen süresinde de değişiklik yapılabilir; maç bitimine yetişmeyen kapanır.
+    expect(at(5500)).toMatchObject({ open: true, nextMinute: 92 });
+    expect(at(5620).closedReason).toBe("tooLate");
   });
 });
 

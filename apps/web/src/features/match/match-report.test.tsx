@@ -43,6 +43,15 @@ describe("maç raporu yardımcıları", () => {
     expect(screen.getByRole("list", { name: "Goller" })).toHaveTextContent("(k.k.)");
   });
 
+  it("eklenen sürede atılan gol 45+2' diye yazar", () => {
+    const i = match.events.findIndex((e) => e.type === "goal");
+    const events = match.events.map((e, k) => (k === i ? { ...e, minute: 45, added: 2 } : e));
+    const m = { ...match, events };
+    expect(reportGoals(m)[0]).toMatchObject({ minute: 45, added: 2 });
+    renderReport(m);
+    expect(screen.getByRole("list", { name: "Goller" })).toHaveTextContent("45+2'");
+  });
+
   it("birikimli xG 0'dan başlar, azalmaz ve istatistikle aynı yerde biter", () => {
     const s = xgSeries(match.events);
     expect(s[0]).toEqual({ minute: 0, home: 0, away: 0 });

@@ -62,6 +62,7 @@ export async function storyMatch(db: Db, fixtureId: string): Promise<StoryMatch 
     .select({
       seq: matchEvents.seq,
       minute: matchEvents.minute,
+      added: matchEvents.added,
       type: matchEvents.type,
       side: matchEvents.side,
       playerId: matchEvents.playerId,

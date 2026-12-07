@@ -84,7 +84,11 @@ describe("oyuncu değişikliği", () => {
         );
         if (sub) {
           replaced++;
-          expect(sub.minute - inj.minute).toBeLessThanOrEqual(2);
+          // Değişiklik sakatlığın duraklaması bitince, ilk dakika kontrolünde yapılır. Saat o arada
+          // duraklamalar kadar ilerler (sakatlık 75 sn; penaltı, gol ya da kart eklenirse birkaç
+          // dakika); arada oynanan oyun ise en çok bir duran top ve devamıdır.
+          const between = r.events.filter((e) => e.seq > inj.seq && e.seq < sub.seq);
+          expect(between.length).toBeLessThanOrEqual(12);
         }
       }
       for (const red of r.events.filter((e) => e.type === "redCard")) {

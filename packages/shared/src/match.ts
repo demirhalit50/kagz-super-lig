@@ -112,6 +112,11 @@ export const MATCH_EVENT_TYPES = [
    * olayı gelir. Yalnızca eklendi: eski maçlarda yok.
    */
   "offside",
+  /**
+   * Eklenen süre duyurusu (GAME_DESIGN › Uzatma dakikaları): devrenin normal süresi doldu (45:00 /
+   * 90:00), hakem `added` dakika ekledi. `side`/`playerId` null. Yalnızca eklendi: eski maçlarda yok.
+   */
+  "addedTime",
 ] as const;
 export const MatchEventTypeSchema = z.enum(MATCH_EVENT_TYPES);
 export type MatchEventType = z.infer<typeof MatchEventTypeSchema>;
@@ -137,7 +142,17 @@ export const MatchEventSchema = z
     seq: z.number().int().min(0),
     /** Maç saati (saniye). */
     t: z.number().min(0),
+    /**
+     * Maç dakikası. Eklenen sürede devrenin son dakikasında kalır (45 / 90) ve `added` doludur.
+     * `t` geçen süredir (eklenen süre dahil); ikinci yarı `halfTime` olayının `t`'sinde başlar.
+     */
     minute: z.number().int().min(0),
+    /**
+     * Eklenen sürenin kaçıncı dakikası (GAME_DESIGN › Uzatma dakikaları): "45+2" → `minute` 45,
+     * `added` 2. `addedTime`, `halfTime` ve `fullTime` olaylarında eklenen toplam dakika. Normal
+     * sürede ve eski maçlarda yok.
+     */
+    added: z.number().int().min(1).max(30).optional(),
     type: MatchEventTypeSchema,
     /** Olayı yapan takım (devre arası gibi olaylarda null). */
     side: SideSchema.nullable(),
@@ -312,10 +327,14 @@ export type MatchDetail = z.infer<typeof MatchDetailSchema>;
 /** Kondisyon yüzdesi (0–100). Maç ekranında %60 altı sarı gösterilir. */
 const ConditionValue = z.number().min(0).max(100);
 
-/** Bir maç dakikasındaki 11+11 oyuncunun kondisyonu, dizilim yuvası sırasında. */
+/**
+ * Bir maç dakikasındaki 11+11 oyuncunun kondisyonu, dizilim yuvası sırasında. `minute` geçen
+ * dakikadır (olayların `t / 60`'ı; eklenen süre dahil): 90 dakikalık maçta 0'dan 90 + eklenen
+ * sürelere kadar (GAME_DESIGN › Uzatma dakikaları).
+ */
 export const ConditionSampleSchema = z
   .object({
-    minute: z.number().int().min(0).max(130),
+    minute: z.number().int().min(0).max(140),
     home: z.array(ConditionValue).length(11),
     away: z.array(ConditionValue).length(11),
   })

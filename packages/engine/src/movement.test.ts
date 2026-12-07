@@ -5,7 +5,7 @@ import type { Keyframe } from "./positions";
 import { simulateMatch } from "./simulate";
 import { buildTeam } from "./team";
 import { makeBalancedTeams } from "./test-helpers";
-import { DEFAULT_ENGINE_CONFIG, type EnginePlayer, type EngineTeam } from "./types";
+import type { EnginePlayer, EngineTeam } from "./types";
 
 const [A, B] = makeBalancedTeams("movement-test", 2) as [EngineTeam, EngineTeam];
 
@@ -153,7 +153,9 @@ describe("kalecinin yeri (açıortayda)", () => {
 
 const L = 1050;
 const W = 680;
-const HALF = DEFAULT_ENGINE_CONFIG.matchLengthSeconds / 2;
+/** Devrenin ve maçın bittiği an (eklenen süre dahil; GAME_DESIGN › Uzatma dakikaları). */
+const halfOf = (r: { events: MatchEvent[] }) => r.events.find((e) => e.type === "halfTime")!.t;
+const endOf = (r: { events: MatchEvent[] }) => r.events.at(-1)!.t;
 const other = (s: Side): Side => (s === "home" ? "away" : "home");
 const players = (f: PositionFrame, side: Side) =>
   Array.from({ length: 11 }, (_, j) => [f[side][2 * j]!, f[side][2 * j + 1]!] as const);
@@ -175,7 +177,7 @@ describe("maçta gerçekçi hareket", () => {
       for (let i = 1; i < r.frames.length; i++) {
         const a = r.frames[i - 1]!;
         const b = r.frames[i]!;
-        if (b.t === HALF) continue; // devre arasında santra dizilişi
+        if (b.t === halfOf(r)) continue; // devre arasında santra dizilişi
         for (const side of ["home", "away"] as const) {
           // Oyuna giren yedek kenar çizgisinde belirir.
           if (subs.some((e) => e.side === side && e.t > a.t - 0.5 && e.t <= b.t)) continue;
@@ -288,10 +290,13 @@ describe("maçta gerçekçi hareket", () => {
         if (e.type !== "goalKick") return;
         kicks++;
         const miss = r.events[i - 1]!;
-        // Aut bekleyişinde oyuncu değişikliği, taktik değişikliği ya da zaman geçirme kartı olabilir.
+        // Aut bekleyişinde oyuncu değişikliği, taktik değişikliği, zaman geçirme kartı ya da eklenen
+        // süre duyurusu olabilir.
         const kick = r.events
           .slice(i + 1)
-          .find((x) => !["substitution", "tacticChange", "yellowCard"].includes(x.type))!;
+          .find(
+            (x) => !["substitution", "tacticChange", "yellowCard", "addedTime"].includes(x.type),
+          )!;
         // Olay sırası: rakibin auta giden şutu → aut (kaleci) → aynı kalecinin pası.
         expect(miss).toMatchObject({ type: "miss", side: other(e.side!) });
         expect(["pass", "longBall"]).toContain(kick.type);
@@ -409,7 +414,7 @@ describe("maçta gerçekçi hareket", () => {
     for (const r of matches) {
       for (const e of r.events) {
         // Devre ya da maç sonuna denk gelen fauller beklemesiz kullanılır.
-        if (e.type !== "freeKick" || e.t === HALF) continue;
+        if (e.type !== "freeKick" || e.t === halfOf(r) || e.t === endOf(r)) continue;
         const f = frameBefore(r.frames, e.t);
         const [bx, by] = f.ball;
         const opp = players(f, other(e.side!)).filter((_, j) => j !== 0);
@@ -443,8 +448,8 @@ describe("maçta gerçekçi hareket", () => {
     for (const r of matches) {
       for (const e of r.events.filter((x) => x.type === "goal")) {
         // Devrenin son anında atılan gol: süre dolduğu için ardından kare yok.
-        if (e.t >= HALF - 0.5 && e.t <= HALF) continue;
-        if (e.t >= 2 * HALF - 0.5) continue;
+        if (e.t >= halfOf(r) - 0.5 && e.t <= halfOf(r)) continue;
+        if (e.t >= endOf(r) - 0.5) continue;
         const i = Math.ceil(e.t / 0.5);
         const inNet = r.frames.slice(i, i + 3).some((f) => f.ball[0] < 15 || f.ball[0] > L - 15);
         expect(inNet).toBe(true);

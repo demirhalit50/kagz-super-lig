@@ -1,5 +1,6 @@
-import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import { matchPeriods, type MatchEvent, type MatchLineups, type PositionFrame } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { formatMinute } from "@/lib/format";
 import { describeEvent } from "./commentary";
 import {
   BASE_PLAYBACK_RATE,
@@ -193,6 +194,36 @@ describe("describeEvent", () => {
     expect(describeEvent(ev({ type: "offside", playerId: "p9", side: "home" }), name, team)).toBe(
       "Ofsayt! Bayrak kalktı, Ali Kaya ofsaytta yakalandı.",
     );
+  });
+
+  it("eklenen süreyi duyurur", () => {
+    const notice = (minute: number, added: number) =>
+      describeEvent(ev({ type: "addedTime", side: null, minute, added }), name, team);
+    expect(notice(45, 2)).toBe("İlk yarının sonuna 2 dakika eklendi.");
+    expect(notice(90, 5)).toBe("Maçın sonuna 5 dakika eklendi.");
+  });
+});
+
+describe("maç saati (eklenen süre)", () => {
+  // İlk yarıya 2, ikinci yarıya 4 dakika eklenmiş maç: olayların `t`'si geçen süredir.
+  const periods = matchPeriods([
+    { type: "addedTime", t: 2702, added: 2 },
+    { type: "halfTime", t: 2820, added: 2 },
+    { type: "addedTime", t: 5525, added: 4 },
+  ]);
+
+  it("normal sürede dakika, eklenen sürede 45+x / 90+x; ikinci yarı 46'dan başlar", () => {
+    expect(formatMinute(0, periods)).toBe("1'");
+    expect(formatMinute(36 * 60 + 5, periods)).toBe("37'");
+    expect(formatMinute(2700 + 30, periods)).toBe("45+1'");
+    expect(formatMinute(2820, periods)).toBe("45+2'");
+    expect(formatMinute(2820 + 10, periods)).toBe("46'");
+    expect(formatMinute(2820 + 2700 + 150, periods)).toBe("90+3'");
+  });
+
+  it("devre sınırı bilinmiyorsa (olay yok) düz dakika yazar", () => {
+    expect(formatMinute(36 * 60 + 5)).toBe("37'");
+    expect(formatMinute(2700 + 30, matchPeriods([]))).toBe("45+1'");
   });
 });
 

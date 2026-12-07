@@ -1,5 +1,13 @@
-import type { LiveTacticOrder, MatchVerification } from "@kagz/shared";
+import {
+  HALF_TIME_MINUTE,
+  liveFirstHalfEnd,
+  liveOrderTime,
+  matchPeriods,
+  type LiveTacticOrder,
+  type MatchVerification,
+} from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { HALF_TIME_ORDER_MINUTE } from "./context";
 import { simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
 import type { EngineTeam, MatchResult } from "./types";
@@ -16,6 +24,13 @@ const ON = { substitutions: true } as const;
 /** Görsel hareketin ileriye baktığı süre (maç saniyesi): emirden bu kadar önceki konumlar aynı. */
 const MOVEMENT_LOOKAHEAD = 30;
 
+/**
+ * Emrin devreye girdiği an (geçen süre): ikinci yarıda ilk yarının eklenen süresi kadar ileride
+ * (shared `liveOrderTime`; GAME_DESIGN › Uzatma dakikaları).
+ */
+const orderTime = (minute: number, base?: MatchResult) =>
+  liveOrderTime({ minute }, base ? liveFirstHalfEnd(base.events) : undefined);
+
 const starter = (team: EngineTeam, slot: number) =>
   team.tactic.lineup.find((s) => s.slot === slot)!.playerId;
 
@@ -23,7 +38,7 @@ const starter = (team: EngineTeam, slot: number) =>
 const onPitch = (minute: number, base?: MatchResult) => {
   const lineup = A.tactic.lineup.map((s) => ({ ...s, playerId: s.playerId as string | null }));
   for (const e of base?.events ?? []) {
-    if (e.side !== "home" || e.t >= minute * 60) continue;
+    if (e.side !== "home" || e.t >= orderTime(minute, base)) continue;
     const at = lineup.find(
       (s) => s.playerId === (e.type === "substitution" ? e.targetPlayerId : e.playerId),
     );
@@ -41,7 +56,7 @@ const onPitch = (minute: number, base?: MatchResult) => {
 const fullOrder = (minute: number, base?: MatchResult): LiveTacticOrder => {
   const gone = new Set(
     (base?.events ?? [])
-      .filter((e) => e.side === "home" && e.t < minute * 60 + 60)
+      .filter((e) => e.side === "home" && e.t < orderTime(minute, base) + 60)
       .filter((e) => ["substitution", "redCard", "injury"].includes(e.type))
       .flatMap((e) => [e.playerId, e.targetPlayerId]),
   );
@@ -82,7 +97,7 @@ describe("canlı taktik emirleri", () => {
       const base = simulateMatch(A, B, seed, ON);
       const order = fullOrder(minute, base);
       const live = simulateMatch(A, B, seed, ON, [order]);
-      const at = minute * 60;
+      const at = orderTime(minute, base);
       // Olaylar (konum kaydı hariç) emrin anına kadar, konumlar ileriye bakış süresi öncesine kadar aynı.
       const cut = at - MOVEMENT_LOOKAHEAD;
       const before = (r: typeof base) =>
@@ -91,8 +106,9 @@ describe("canlı taktik emirleri", () => {
           .map(({ snapshot, ...e }) => ({ ...e, snapshot: e.t < cut ? snapshot : null }));
       expect(before(live)).toEqual(before(base));
       expect(live.frames.filter((f) => f.t < cut)).toEqual(base.frames.filter((f) => f.t < cut));
-      expect(live.condition.filter((s) => s.minute < minute)).toEqual(
-        base.condition.filter((s) => s.minute < minute),
+      // Kondisyon örnekleri geçen dakikayladır.
+      expect(live.condition.filter((s) => s.minute * 60 < at)).toEqual(
+        base.condition.filter((s) => s.minute * 60 < at),
       );
 
       const sub = live.events.find(
@@ -121,7 +137,25 @@ describe("canlı taktik emirleri", () => {
     const sub = r.events.findIndex((e) => e.type === "substitution" && e.playerId === incoming);
     expect(sub).toBeGreaterThan(-1);
     expect(sub).toBeLessThan(halfTime);
-    expect(r.events[sub]!.t).toBeGreaterThanOrEqual(45 * 60);
+    // İlk yarının eklenen süresi bitince (devre düdüğüyle aynı anda).
+    expect(r.events[sub]!.t).toBe(r.events[halfTime]!.t);
+    expect(r.events[sub]!.t).toBeGreaterThan(45 * 60);
+  });
+
+  it("devre arası dakikası shared ile aynı; ilk yarının eklenen süresinde 44. dakikanın emri uygulanır", () => {
+    expect(HALF_TIME_ORDER_MINUTE).toBe(HALF_TIME_MINUTE);
+    // 46. dakikanın emri ikinci yarının ilk dakikası dolunca (46:00), ilk yarının eklenen süresi
+    // kadar ileride devreye girer.
+    const base = simulateMatch(A, B, "live:second", ON);
+    const half = matchPeriods(base.events).firstHalfEnd!;
+    expect(half).toBeGreaterThan(45 * 60);
+    const order = fullOrder(46, base);
+    const r = simulateMatch(A, B, "live:second", ON, [order]);
+    const incoming = order.change!.substitutions![0]!.inPlayerId;
+    const sub = r.events.find((e) => e.type === "substitution" && e.playerId === incoming)!;
+    expect(sub.t).toBeGreaterThanOrEqual(half + 60);
+    expect(sub.t).toBeLessThan(half + 120);
+    expect(sub.minute).toBe(47);
   });
 
   it("canlı değişiklikten sonra o takımın senaryoları kapanır", () => {

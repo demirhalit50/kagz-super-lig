@@ -1,11 +1,12 @@
-import type {
-  CommentaryLine,
-  MatchEventType,
-  MatchLineups,
-  MatchStats,
-  Score,
-  Side,
-  Woodwork,
+import {
+  formatMatchMinute,
+  type CommentaryLine,
+  type MatchEventType,
+  type MatchLineups,
+  type MatchStats,
+  type Score,
+  type Side,
+  type Woodwork,
 } from "@kagz/shared";
 import { z } from "zod";
 
@@ -19,6 +20,8 @@ import { z } from "zod";
 export interface StoryEvent {
   seq: number;
   minute: number;
+  /** Eklenen sürenin dakikası ("45+2" → 2; GAME_DESIGN › Uzatma dakikaları). */
+  added?: number | null;
   type: MatchEventType;
   side: Side | null;
   playerId: string | null;
@@ -218,7 +221,7 @@ export function eventRows(match: StoryMatch, include: (e: StoryEvent) => boolean
     if (e.type === "goal" && e.side) score[e.side]++;
     if (!include(e)) return;
     rows.push(
-      `${e.seq} | ${e.minute}' | ${describe(match.events, i, team, name)} | skor ${score.home}-${score.away}`,
+      `${e.seq} | ${formatMatchMinute({ minute: e.minute, added: e.added ?? undefined })} | ${describe(match.events, i, team, name)} | skor ${score.home}-${score.away}`,
     );
   });
   return rows;

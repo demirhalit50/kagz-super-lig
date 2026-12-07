@@ -1,4 +1,4 @@
-import type { MatchDetail, MatchReplay, Side } from "@kagz/shared";
+import { formatMatchMinute, type MatchDetail, type MatchReplay, type Side } from "@kagz/shared";
 import { ArrowDown, ArrowUp, Box, PlayCircle, Star, Swords } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -86,7 +86,8 @@ export function MatchReport({
                   .filter((g) => g.side === side)
                   .map((g, i) => (
                     <span key={i} className="truncate">
-                      <span className="tabular-nums text-muted">{g.minute}'</span> {g.name}
+                      <span className="tabular-nums text-muted">{formatMatchMinute(g)}</span>{" "}
+                      {g.name}
                       {g.ownGoal && <span className="text-muted"> (k.k.)</span>}
                     </span>
                   ))}

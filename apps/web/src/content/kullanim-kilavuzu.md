@@ -306,7 +306,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 ## 7. Maç günü ve canlı izleme
 
 - Maç saati gelince maç **canlı yayınlanır.** **Fikstür**'den ya da ana sayfadan maça girersin.
-- **Süre:** 1x hızda maç 30 dakika sürer (her yarı 15 dakika). 2x'te 15 dakika.
+- **Süre:** 1x hızda maç 30 dakika sürer (her yarı 15 dakika). 2x'te 15 dakika. Uzatma dakikaları buna eklenir: 1x'te eklenen her dakika 20 saniyedir, maç ortalama 32 dakika sürer.
 - **Hız:** Varsayılan 1x. Bir menajer 2x isterse diğer menajerin onayı gerekir; rakip botsa hemen kabul edilir. Herhangi bir taraf 1x'e geri döndürebilir. Yönetici bir maç gününün bütün maçlarını daha hızlı (3x–60x) yayınlayabilir; o gün hız isteği kapanır.
 - **Ekranda olanlar:**
   - 2D saha.
@@ -318,12 +318,13 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Telefonda maç ekranı yatay gösterilir.** iPhone'da dik tutsan da ekran yan çevrilmiş çizilir.
 - **Gol:** Her golde yayın 2 saniye "GOL!" yazısıyla durur.
 - **Ofsayt:** Maçta ofsayt vardır (maç başına iki takım toplam 3–4). Arkaya atılan topta koşan oyuncun ofsayta düşerse rakip serbest vuruş kullanır. Rakibin savunma hattı ne kadar yüksekse o kadar sık ofsayta düşersin; rakibin **Ofsayt tuzağı** talimatı bunu ayrıca artırır. Sayısı maç raporunda görünür.
+- **Uzatma dakikaları:** Devreler tam 45. ve 90. dakikada bitmez. Hakem gol, oyuncu değişikliği, kart, sakatlık ve penaltıda kaybedilen süreyi devrenin sonuna ekler: ilk yarıda ortalama 2, ikinci yarıda ortalama 5 dakika (en az 1; en çok 5 ve 10). Süre 45. ve 90. dakikada duyurulur; saat "45+2", "90+4" diye sayar ve bu sürede atılan gol de öyle yazılır. Duraklamada oyun durduğu için oyuncular fazladan yorulmaz. Kupadaki 2×15 dakikalık uzatmanın eklenen süresi yoktur.
 
 ### Canlı taktik değişikliği
 
 - Maç sırasında **Taktik** panelinden oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları değiştirilir.
 - **Oyuncu değişikliği:** Maç başına 5 hak. Otomatik değişiklikler de buna dahildir.
-- **Değişiklik penceresi:** Maç başına 3. Devre arasına denk gelen değişiklik pencere harcamaz.
+- **Değişiklik penceresi:** Maç başına 3. Devre arasına denk gelen değişiklik (ilk yarının son 1,5 dakikasında ve uzatma dakikalarında gönderilen) pencere harcamaz.
 - **Ne zaman devreye girer:** Kaydettikten yaklaşık 1,5 maç dakikası sonra (1x'te yaklaşık 30 saniye). Ekranda "X. dakikada devreye girer" yazar. Bekleyen değişiklik devreye girmeden yenisi gönderilemez.
 - Canlı değişiklik devreye girince o maç için senaryoların kapanır.
 - **Sen izlerken antrenör karışmaz:** Otomatik oyuncu değişikliği ve senaryo uygulanmaz. Sakatlanan oyuncu sen çıkarana kadar sahada kalır. İzlemiyorsan antrenör sakatlık ve yorgunluk değişikliklerini kendisi yapar. Ekrandan ayrılıp 1 dakika içinde dönersen ayrılmış sayılmazsın.
@@ -615,7 +616,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
   - Pazarlar: maç sonucu, sıradaki gol, 2,5 alt/üst.
   - Tekli bahistir. Oran o anki skora göre dakikada bir değişir.
   - 80. dakikadan sonra kapanır.
-- **Değerlendirme:** Normal süreye göredir (kupada uzatma ve penaltı sayılmaz). İptal ya da ertelenen maçın seçimi iade edilir ya da 1,00 sayılır.
+- **Değerlendirme:** Normal süreye göredir; uzatma dakikaları (45+x, 90+x) normal süreden sayılır (kupada 2×15 dakikalık uzatma ve penaltı sayılmaz). İptal ya da ertelenen maçın seçimi iade edilir ya da 1,00 sayılır.
 
 ## 18. Kara market (**Kara market**)
 

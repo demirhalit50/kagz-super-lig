@@ -10,12 +10,15 @@ import { kickoff, manageSubstitutions, step, updateScenarios } from "./actions";
 import {
   createContext,
   emit,
+  eventMinute,
+  HALF_TIME_ORDER_MINUTE,
   keyframe,
   recordBoxWeights,
   recordCondition,
   tickMinutes,
 } from "./context";
 import { LiveOrderQueue } from "./live-orders";
+import { MODEL } from "./model";
 import { penaltyShootout } from "./shootout";
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
@@ -70,7 +73,7 @@ export function simulateMatch(
   setMatchLevel(teams.home, teams.away);
   resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
-  const half = c.end / 2;
+  const halfLength = cfg.matchLengthSeconds / 2;
   const live = new LiveOrderQueue(orders);
 
   const play = () => {
@@ -87,24 +90,66 @@ export function simulateMatch(
     recordBoxWeights(c);
   };
 
+  /**
+   * Bir devreyi oynatır (GAME_DESIGN › Uzatma dakikaları): normal süre dolunca eklenen süre
+   * duyurulur (`addedTime`) ve devre o kadar uzar. Eklenen süre, devrede işlenen duraklamaların
+   * dakikaya yuvarlanmasıdır. Dönüş: eklenen dakika.
+   */
+  const playHalf = (index: 0 | 1): number => {
+    const S = MODEL.stoppage;
+    const period = c.periods[index]!;
+    const regulation = period.start + halfLength;
+    // Normal sürede saat en çok eklenebilecek süreye kadar akabilir: son aksiyon yarıda kesilmez.
+    c.limit = regulation + S.max[index] * 60;
+    c.owed = 0;
+    c.paused = 0;
+    while (c.t < regulation) play();
+    // Son aksiyon normal süreyi aştıysa eklenen süre en az o kadardır.
+    const overrun = Math.ceil((c.t - regulation) / 60);
+    const added = Math.min(S.max[index], Math.max(S.min, Math.round(c.paused / 60), overrun));
+    c.limit = regulation + added * 60;
+    period.end = c.limit;
+    emit(c, "addedTime", null, null, { announced: added });
+    while (c.t < c.limit) play();
+    return added;
+  };
+
   recordCondition(c);
   recordBoxWeights(c);
   kickoff(c, "home");
-  while (c.t < half) play();
+  c.firstHalfAdded = playHalf(0);
   tickMinutes(c, refreshTeam);
-  live.apply(c);
+  // Devre arası: 45. dakikanın emirleri.
+  live.apply(c, HALF_TIME_ORDER_MINUTE);
   updateScenarios(c);
   recordBoxWeights(c);
+  const half = c.limit;
   emit(c, "halfTime", null, null, { at: half });
-  c.limit = c.end;
+  c.periods.push({
+    start: half,
+    clock: halfLength,
+    regulationEnd: cfg.matchLengthSeconds,
+    end: Infinity,
+  });
   kickoff(c, "away");
-  while (c.t < c.end) play();
-  // Uzatma (kupa): normal süre berabere bittiyse maç aynı akışla sürer; ev sahibi başlar.
+  playHalf(1);
+  c.end = c.limit;
+  // Uzatma (kupa): normal süre berabere bittiyse maç aynı akışla sürer; ev sahibi başlar. Eklenen
+  // süresi yoktur.
   const extraTime = cfg.extraTimeSeconds > 0 && c.score.home === c.score.away;
   if (extraTime) {
     tickMinutes(c, refreshTeam);
     c.end += cfg.extraTimeSeconds;
+    c.periods.push({
+      start: c.limit,
+      clock: cfg.matchLengthSeconds,
+      regulationEnd: cfg.matchLengthSeconds + cfg.extraTimeSeconds,
+      end: c.end,
+    });
     c.limit = c.end;
+    c.owed = 0;
+    // Uzatmanın başına denk gelen canlı emirler.
+    live.apply(c);
     kickoff(c, "home");
     while (c.t < c.end) play();
   }
@@ -141,21 +186,26 @@ export function simulateMatch(
   );
   const frames: PositionFrame[] = movement.frames;
 
-  const raw: MatchEvent[] = c.pending.map((e, seq) => ({
-    seq,
-    t: Math.round(e.t * 10) / 10,
-    minute: Math.min(c.end / 60, Math.floor(e.t / 60) + (e.type === "fullTime" ? 0 : 1)),
-    type: e.type,
-    side: e.side,
-    playerId: e.playerId,
-    targetPlayerId: e.targetPlayerId,
-    zone: e.zone,
-    xg: e.xg,
-    ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
-    ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
-    ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
-    snapshot: movement.snapshots[seq]!,
-  }));
+  const raw: MatchEvent[] = c.pending.map((e, seq) => {
+    const clock = eventMinute(c.periods[e.period]!, e.t);
+    const added = e.announced ?? clock.added;
+    return {
+      seq,
+      t: Math.round(e.t * 10) / 10,
+      minute: clock.minute,
+      ...(added !== undefined ? { added } : {}),
+      type: e.type,
+      side: e.side,
+      playerId: e.playerId,
+      targetPlayerId: e.targetPlayerId,
+      zone: e.zone,
+      xg: e.xg,
+      ...(e.difficulty !== undefined ? { difficulty: e.difficulty } : {}),
+      ...(e.shotKind !== undefined ? { shotKind: e.shotKind } : {}),
+      ...(e.woodwork !== undefined ? { woodwork: e.woodwork } : {}),
+      snapshot: movement.snapshots[seq]!,
+    };
+  });
   // Asist: gol olayının ikinci oyuncusu (maç sonu, olaylardan).
   const assists = findAssists(raw);
   const events = raw.map((e) =>
