@@ -1,6 +1,6 @@
 import { Rng, generatePlayer } from "@kagz/engine";
 import { SECRET_PLAYER_FIELDS, type PlayerInternal } from "@kagz/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateMatchSeed, hashSeed, verifySeed } from "./commit-reveal";
 import { toEnginePlayer, toPublicPlayer } from "./players";
 import {
@@ -10,6 +10,9 @@ import {
   type RangeInput,
   type RangeRules,
 } from "./potential";
+
+// Bu dosya tohum üretiminin gerçeğini sınar (testlerde sabit tohum: src/test/setup.ts).
+vi.unmock("./commit-reveal");
 
 const makePlayer = (i: number): PlayerInternal => ({
   ...generatePlayer(new Rng(`p${i}`), { position: "CM" }),
