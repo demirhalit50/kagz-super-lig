@@ -61,6 +61,8 @@ export const clubColumns = {
   kits: clubs.kits,
   kitHomeImage: clubs.kitHomeImage,
   kitAwayImage: clubs.kitAwayImage,
+  kitHomeBackImage: clubs.kitHomeBackImage,
+  kitAwayBackImage: clubs.kitAwayBackImage,
   crest: clubs.crest,
   mascot: clubs.mascot,
   slogan: clubs.slogan,
@@ -72,6 +74,8 @@ type ClubRow = Omit<Club, "kitPattern" | "kits" | "joinsSeason" | "crest" | "mas
   kits?: StoredKits | null;
   kitHomeImage?: number | null;
   kitAwayImage?: number | null;
+  kitHomeBackImage?: number | null;
+  kitAwayBackImage?: number | null;
   /** Saklanan arma; yeni kurulan kulüpte yoktur. */
   crest?: StoredCrest | null;
   /** Saklanan maskot ve slogan; yeni kurulan kulüpte yoktur. */
@@ -89,6 +93,8 @@ export function toClub(row: ClubRow, joinsSeason?: number, division?: Division):
     kits: storedKits,
     kitHomeImage,
     kitAwayImage,
+    kitHomeBackImage,
+    kitAwayBackImage,
     crest: stored,
     mascot: storedMascot,
     slogan,
@@ -104,6 +110,8 @@ export function toClub(row: ClubRow, joinsSeason?: number, division?: Division):
     kits: storedKits ?? null,
     kitHomeImage: kitHomeImage ?? null,
     kitAwayImage: kitAwayImage ?? null,
+    kitHomeBackImage: kitHomeBackImage ?? null,
+    kitAwayBackImage: kitAwayBackImage ?? null,
   });
   return {
     ...club,

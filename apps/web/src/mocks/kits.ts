@@ -2,10 +2,12 @@ import {
   clubKits,
   KitKindSchema,
   colorsClash,
+  kitImageField,
   matchKits,
   type Club,
   type Fixture,
   type KitDesign,
+  type KitImageSide,
   type KitKind,
   type KitStatus,
   type SetClubKitsBody,
@@ -74,12 +76,9 @@ export function setKits(club: Club, body: SetClubKitsBody): Result {
     ...body.home,
     base: club.primaryColor,
     patternColor: club.secondaryColor,
-    ...(now.home.imageUrl ? { imageUrl: now.home.imageUrl } : {}),
+    ...images(now.home),
   };
-  const away: KitDesign = {
-    ...body.away,
-    ...(now.away.imageUrl ? { imageUrl: now.away.imageUrl } : {}),
-  };
+  const away: KitDesign = { ...body.away, ...images(now.away) };
   club.kits = { home, away };
   const st = stateOf(club.id);
   states.set(club.id, {
@@ -90,7 +89,19 @@ export function setKits(club: Club, body: SetClubKitsBody): Result {
   return { ok: true, status: kitStatus(club) };
 }
 
-export function setKitImage(club: Club, kind: KitKind, pngBase64: string): Result {
+/** Şablon kaydında korunan görseller (ön ve arka yüz). */
+const images = (k: KitDesign): Pick<KitDesign, "imageUrl" | "backImageUrl"> => ({
+  ...(k.imageUrl ? { imageUrl: k.imageUrl } : {}),
+  ...(k.backImageUrl ? { backImageUrl: k.backImageUrl } : {}),
+});
+
+/** Formanın bir yüzünün (ön / arka) görselini yükler. */
+export function setKitImage(
+  club: Club,
+  kind: KitKind,
+  pngBase64: string,
+  side: KitImageSide = "front",
+): Result {
   let bytes: Uint8Array;
   try {
     bytes = base64ToBytes(pngBase64);
@@ -109,18 +120,28 @@ export function setKitImage(club: Club, kind: KitKind, pngBase64: string): Resul
   // Mock'ta dosya saklanmaz; görsel veri adresi olarak döner.
   club.kits = {
     ...kits,
-    [kind]: { ...kits[kind], imageUrl: `data:image/png;base64,${pngBase64}` },
+    [kind]: { ...kits[kind], [kitImageField(side)]: `data:image/png;base64,${pngBase64}` },
   };
   return { ok: true, status: kitStatus(club) };
 }
 
-/** Görseli kaldırır; `byAdmin` ise menajerin bir sonraki şablon değişikliği hak harcamaz. */
-export function removeKitImage(club: Club, kind: KitKind, byAdmin: boolean): Result {
+/**
+ * Formanın bir yüzünün (ön / arka) görselini kaldırır; `byAdmin` ise menajerin bir sonraki şablon
+ * değişikliği hak harcamaz.
+ */
+export function removeKitImage(
+  club: Club,
+  kind: KitKind,
+  byAdmin: boolean,
+  side: KitImageSide = "front",
+): Result {
   const kits = clubKits(club);
-  if (!kits[kind].imageUrl) {
+  const field = kitImageField(side);
+  if (!kits[kind][field]) {
     return { ok: false, status: 404, code: "not_found", message: "Yüklenmiş forma görseli yok" };
   }
-  const { imageUrl: _drop, ...rest } = kits[kind];
+  const rest = { ...kits[kind] };
+  delete rest[field];
   club.kits = { ...kits, [kind]: rest };
   if (byAdmin) states.set(club.id, { ...stateOf(club.id), freeNext: true });
   return { ok: true, status: kitStatus(club) };
@@ -132,6 +153,6 @@ export function wornKits(f: Pick<Fixture, "homeClubId" | "awayClubId">) {
   const away = clubs.find((c) => c.id === f.awayClubId);
   if (!home || !away) return undefined;
   const worn = matchKits(clubKits(home), clubKits(away));
-  const strip = ({ imageUrl: _i, ...k }: KitDesign): KitDesign => k;
+  const strip = ({ imageUrl: _i, backImageUrl: _b, ...k }: KitDesign): KitDesign => k;
   return { home: strip(worn.home), away: strip(worn.away) };
 }

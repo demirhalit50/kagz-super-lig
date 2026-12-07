@@ -4,20 +4,24 @@ import {
   KIT_COLLAR_LABELS,
   KIT_COLLARS,
   KIT_IMAGE_MAX_BYTES,
+  KIT_IMAGE_SIDE_LABELS,
+  KIT_IMAGE_SIDES,
   KIT_IMAGE_SIZE,
   KIT_KIND_LABELS,
   KIT_KINDS,
   KIT_PATTERN_LABELS,
   KIT_PATTERNS,
+  kitImageField,
   kitPrompt,
   type AwayKitTemplate,
   type Club,
   type HomeKitTemplate,
   type KitDesign,
+  type KitImageSide,
   type KitKind,
   type KitStatus,
 } from "@kagz/shared";
-import { ChevronLeft, Copy, ImageUp, Save, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Copy, ImageUp, Save, Trash2 } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import { KitView } from "@/components/Kit";
@@ -63,6 +67,14 @@ const awayTemplate = (k: KitDesign): AwayKitTemplate => ({
   base: k.base,
   patternColor: k.patternColor,
 });
+/** Yüklenen görseller (ön ve arka yüz): taslak şablonun yanında olduğu gibi kalır. */
+const uploadedImages = (k: KitDesign): Pick<KitDesign, "imageUrl" | "backImageUrl"> => ({
+  ...(k.imageUrl ? { imageUrl: k.imageUrl } : {}),
+  ...(k.backImageUrl ? { backImageUrl: k.backImageUrl } : {}),
+});
+/** Yüklenen görselin adı: "İç saha forması görseli", "İç saha forması arka yüz görseli". */
+const imageLabel = (kind: KitKind, side: KitImageSide) =>
+  `${KIT_KIND_LABELS[kind]} forması ${side === "back" ? "arka yüz " : ""}görseli`;
 
 function StatusLine({ status }: { status: KitStatus }) {
   const interim = useInterim();
@@ -78,14 +90,68 @@ function StatusLine({ status }: { status: KitStatus }) {
   );
 }
 
+/** Formanın görselleri: ön ve arka yüz ayrı yüklenir (yalnızca vitrin). */
 function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: KitDesign }) {
+  const [side, setSide] = useState<KitImageSide>("front");
+  return (
+    <section
+      aria-label={`${KIT_KIND_LABELS[kind]} forması görseli`}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+    >
+      <h2 className="font-semibold">Kendi tasarımın (isteğe bağlı)</h2>
+      <p className="text-sm text-muted">
+        Yüklenen görsel kulüp sayfasında vitrin olarak görünür; maçta yukarıdaki şablon giyilir.
+        Formanın ön ve arka yüzü için ayrı görsel yükleyebilirsin: kare, şeffaf arka planlı{" "}
+        {IMAGE_RULE}. Uygunsuz görseli admin kaldırabilir.
+      </p>
+      <div role="radiogroup" aria-label="Formanın yüzü" className="grid grid-cols-2 gap-2">
+        {KIT_IMAGE_SIDES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            role="radio"
+            aria-checked={side === s}
+            onClick={() => setSide(s)}
+            className={cn(
+              "flex min-h-11 items-center justify-center gap-2 rounded-md border p-2 text-sm font-medium",
+              side === s ? "border-home bg-home/15 text-home" : "border-border",
+            )}
+          >
+            {KIT_IMAGE_SIDE_LABELS[s]}
+            {kit[kitImageField(s)] && (
+              <>
+                <Check className="size-4" aria-hidden />
+                <span className="sr-only">(yüklü)</span>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+      <ImageUpload key={side} club={club} kind={kind} side={side} kit={kit} />
+    </section>
+  );
+}
+
+/** Formanın bir yüzü için hazır istem, dosya seçimi, yükleme ve kaldırma. */
+function ImageUpload({
+  club,
+  kind,
+  side,
+  kit,
+}: {
+  club: Club;
+  kind: KitKind;
+  side: KitImageSide;
+  kit: KitDesign;
+}) {
   const [picked, setPicked] = useState<{ base64: string; preview: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const upload = useSetKitImage();
   const remove = useRemoveKitImage();
-  const prompt = kitPrompt(club, kind, kit);
-  const inputId = `kit-file-${kind}`;
+  const prompt = kitPrompt(club, kind, kit, side);
+  const inputId = `kit-file-${kind}-${side}`;
+  const sideLabel = KIT_IMAGE_SIDE_LABELS[side];
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,24 +179,16 @@ function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: Kit
   const err = upload.error ?? remove.error;
   const message = problem ?? (err ? kitErrorMessage(err) : null);
   return (
-    <section
-      aria-label={`${KIT_KIND_LABELS[kind]} forması görseli`}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-    >
-      <h2 className="font-semibold">Kendi tasarımın (isteğe bağlı)</h2>
-      <p className="text-sm text-muted">
-        Yüklenen görsel kulüp sayfasında vitrin olarak görünür; maçta yukarıdaki şablon giyilir.
-        Kare, şeffaf arka planlı {IMAGE_RULE}. Uygunsuz görseli admin kaldırabilir.
-      </p>
+    <>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`kit-prompt-${kind}`} className="text-sm font-medium">
-          Claude ya da ChatGPT için hazır istem
+        <label htmlFor={`kit-prompt-${kind}-${side}`} className="text-sm font-medium">
+          Claude ya da ChatGPT için hazır istem ({sideLabel.toLocaleLowerCase("tr")})
         </label>
         <textarea
-          id={`kit-prompt-${kind}`}
+          id={`kit-prompt-${kind}-${side}`}
           readOnly
           value={prompt}
-          rows={6}
+          rows={side === "back" ? 7 : 6}
           className="rounded-md border border-border bg-background p-2 text-sm"
         />
         <Button type="button" variant="outline" onClick={() => void copy()}>
@@ -141,7 +199,7 @@ function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: Kit
         htmlFor={inputId}
         className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border p-3 text-sm"
       >
-        <ImageUp className="size-5" aria-hidden /> PNG dosyası seç
+        <ImageUp className="size-5" aria-hidden /> {sideLabel} için PNG dosyası seç
       </label>
       <input
         id={inputId}
@@ -152,7 +210,11 @@ function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: Kit
       />
       {picked && (
         <div className="flex justify-center">
-          <img src={picked.preview} alt="Yüklenecek forma" className="size-28 object-contain" />
+          <img
+            src={picked.preview}
+            alt={`Yüklenecek forma (${sideLabel.toLocaleLowerCase("tr")})`}
+            className="size-28 object-contain"
+          />
         </div>
       )}
       {message && <ErrorNote>{message}</ErrorNote>}
@@ -161,23 +223,26 @@ function ImageSection({ club, kind, kit }: { club: Club; kind: KitKind; kit: Kit
           type="button"
           disabled={upload.isPending}
           onClick={() =>
-            upload.mutate({ kind, pngBase64: picked.base64 }, { onSuccess: () => setPicked(null) })
+            upload.mutate(
+              { kind, side, pngBase64: picked.base64 },
+              { onSuccess: () => setPicked(null) },
+            )
           }
         >
-          <ImageUp /> {upload.isPending ? "Yükleniyor…" : "Görseli yükle"}
+          <ImageUp /> {upload.isPending ? "Yükleniyor…" : `${sideLabel} görselini yükle`}
         </Button>
       )}
-      {kit.imageUrl && !picked && (
+      {kit[kitImageField(side)] && !picked && (
         <Button
           type="button"
           variant="outline"
           disabled={remove.isPending}
-          onClick={() => remove.mutate(kind)}
+          onClick={() => remove.mutate({ kind, side })}
         >
-          <Trash2 /> Görseli kaldır
+          <Trash2 /> {sideLabel} görselini kaldır
         </Button>
       )}
-    </section>
+    </>
   );
 }
 
@@ -193,12 +258,9 @@ function KitEditor({ club, status }: { club: Club; status: KitStatus }) {
       ...home,
       base: club.primaryColor,
       patternColor: club.secondaryColor,
-      ...(status.kits.home.imageUrl ? { imageUrl: status.kits.home.imageUrl } : {}),
+      ...uploadedImages(status.kits.home),
     },
-    away: {
-      ...away,
-      ...(status.kits.away.imageUrl ? { imageUrl: status.kits.away.imageUrl } : {}),
-    },
+    away: { ...away, ...uploadedImages(status.kits.away) },
   };
   const kit = designs[kind];
   const tooClose = colorsClash(away.base, club.primaryColor);
@@ -229,20 +291,24 @@ function KitEditor({ club, status }: { club: Club; status: KitStatus }) {
         ))}
       </div>
 
-      <div className="flex items-center justify-center gap-4 rounded-lg border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-border bg-surface p-4">
         <KitView
           kit={kit}
           number={10}
           className="size-32 text-foreground"
           title={`${KIT_KIND_LABELS[kind]} forması önizlemesi`}
         />
-        {kit.imageUrl && (
-          <img
-            src={kit.imageUrl}
-            alt={`${KIT_KIND_LABELS[kind]} forması görseli`}
-            className="size-24 object-contain"
-          />
-        )}
+        {KIT_IMAGE_SIDES.map((s) => {
+          const url = kit[kitImageField(s)];
+          return (
+            url && (
+              <figure key={s} className="flex flex-col items-center gap-1">
+                <img src={url} alt={imageLabel(kind, s)} className="size-20 object-contain" />
+                <figcaption className="text-xs text-muted">{KIT_IMAGE_SIDE_LABELS[s]}</figcaption>
+              </figure>
+            )
+          );
+        })}
       </div>
       <StatusLine status={status} />
 
@@ -340,7 +406,7 @@ function KitEditor({ club, status }: { club: Club; status: KitStatus }) {
   );
 }
 
-/** Kulüp formaları (GAME_DESIGN › Forma tasarımı): iç saha ve deplasman, şablon + görsel. */
+/** Kulüp formaları (GAME_DESIGN › Forma tasarımı): iç saha ve deplasman, şablon + ön / arka görsel. */
 export function KitPage() {
   const me = useMe();
   const clubId = me.data?.user?.clubId ?? undefined;

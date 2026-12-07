@@ -3,7 +3,8 @@ import { z } from "zod";
 /**
  * Kulüp formaları (Halit kararı, 2026-12-04; GAME_DESIGN › Admin paneli ve güven › Forma
  * tasarımı). Her kulübün bir iç saha ve bir deplasman forması vardır: şablon (desen, kol rengi,
- * yaka, numara rengi) + isteğe bağlı görsel (yalnızca vitrin; maçta şablon çizilir).
+ * yaka, numara rengi) + isteğe bağlı görseller (ön ve arka yüz; yalnızca vitrin, maçta şablon
+ * çizilir).
  */
 
 export const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -48,6 +49,18 @@ export const KIT_KIND_LABELS: Record<KitKind, string> = {
   away: "Deplasman",
 };
 
+/**
+ * Yüklenen görselin formanın hangi yüzü olduğu (Hamıbıra, kullanıcı isteği 2026-12-07): ön yüz ve
+ * arka yüz ayrı yüklenir ve ayrı kaldırılır. İsteklerde verilmezse ön yüz.
+ */
+export const KIT_IMAGE_SIDES = ["front", "back"] as const;
+export const KitImageSideSchema = z.enum(KIT_IMAGE_SIDES);
+export type KitImageSide = z.infer<typeof KitImageSideSchema>;
+export const KIT_IMAGE_SIDE_LABELS: Record<KitImageSide, string> = {
+  front: "Ön yüz",
+  back: "Arka yüz",
+};
+
 /** Yüklenen forma görseli: armayla aynı biçim (kare, şeffaf arka planlı PNG). */
 export const KIT_IMAGE_SIZE = 512;
 export const KIT_IMAGE_MAX_BYTES = 300 * 1024;
@@ -73,6 +86,8 @@ export const KitDesignSchema = z
      * (ör. `/api/clubs/<id>/kits/home.png?v=3`). Alan yoksa görsel yok.
      */
     imageUrl: z.string().min(1).optional(),
+    /** Yüklenen arka yüz görseli (yalnızca vitrin; ör. `/api/clubs/<id>/kits/home-back.png?v=4`). */
+    backImageUrl: z.string().min(1).optional(),
   })
   .strict();
 export type KitDesign = z.infer<typeof KitDesignSchema>;
@@ -108,8 +123,9 @@ export const SetClubKitsBodySchema = z
 export type SetClubKitsBody = z.infer<typeof SetClubKitsBodySchema>;
 
 /**
- * Forma görseli yükleme gövdesi: PNG dosyasının base64 hali (önek yok). Sunucu PNG imzasını,
- * 512×512 ölçüyü ve 300 KB sınırını doğrular; aksi 400 `bad_kit_image`.
+ * Forma görseli yükleme gövdesi: PNG dosyasının base64 hali (önek yok) ve formanın yüzü (`side`;
+ * verilmezse ön yüz). Sunucu PNG imzasını, 512×512 ölçüyü ve 300 KB sınırını doğrular; aksi 400
+ * `bad_kit_image`.
  */
 export const SetKitImageBodySchema = z
   .object({
@@ -117,9 +133,18 @@ export const SetKitImageBodySchema = z
       .string()
       .min(1)
       .max(Math.ceil((KIT_IMAGE_MAX_BYTES * 4) / 3) + 4),
+    side: KitImageSideSchema.optional(),
   })
   .strict();
 export type SetKitImageBody = z.infer<typeof SetKitImageBodySchema>;
+
+/** Forma görselini kaldırma sorgusu: hangi yüz (`?side=back`; verilmezse ön yüz). */
+export const RemoveKitImageQuerySchema = z.object({ side: KitImageSideSchema.optional() }).strict();
+export type RemoveKitImageQuery = z.infer<typeof RemoveKitImageQuerySchema>;
+
+/** Kaydın görsel alanı: ön yüz `imageUrl`, arka yüz `backImageUrl`. */
+export const kitImageField = (side: KitImageSide) =>
+  side === "back" ? ("backImageUrl" as const) : ("imageUrl" as const);
 
 /**
  * Menajerin forma durumu. Şablonlar (iki forma birlikte) sezonda bir kez değişir; ilk tasarım ve
@@ -243,12 +268,24 @@ export function matchKits(
   return { home: home.home, away: clash ? away.away : away.home };
 }
 
-/** Claude / ChatGPT gibi bir araca verilecek hazır istem (kulüp adı ve formanın renkleri eklenir). */
-export function kitPrompt(club: { name: string }, kind: KitKind, kit: KitDesign): string {
+/**
+ * Claude / ChatGPT gibi bir araca verilecek hazır istem (kulüp adı ve formanın renkleri eklenir).
+ * Arka yüz isteminde forma arkadan çizdirilir (sırtta numara olabilir, oyuncu adı yazılmaz).
+ */
+export function kitPrompt(
+  club: { name: string },
+  kind: KitKind,
+  kit: KitDesign,
+  side: KitImageSide = "front",
+): string {
+  const back = side === "back";
   return [
-    `"${club.name}" adlı uydurma bir futbol kulübü için ${kind === "home" ? "iç saha" : "deplasman"} forması tasarla.`,
+    `"${club.name}" adlı uydurma bir futbol kulübü için ${kind === "home" ? "iç saha" : "deplasman"} forması${back ? "nın arka yüzünü" : ""} tasarla.`,
     `Zemin rengi ${kit.base}, desen rengi ${kit.patternColor}, kollar ${kit.sleeveColor}, numara ${kit.numberColor}; en fazla 3–4 renk.`,
-    `Çıktı: ${KIT_IMAGE_SIZE}×${KIT_IMAGE_SIZE} piksel, kare, şeffaf arka planlı PNG; forma önden, kareyi ortalı doldursun.`,
+    `Çıktı: ${KIT_IMAGE_SIZE}×${KIT_IMAGE_SIZE} piksel, kare, şeffaf arka planlı PNG; forma ${back ? "arkadan (sırt tarafı)" : "önden"}, kareyi ortalı doldursun.`,
+    ...(back
+      ? ["Ön yüzle aynı formanın arkası olsun; sırtta numara olabilir, oyuncu adı yazma."]
+      : []),
     "Sade, düz renkli (gradient yok), mankensiz ve oyuncusuz yalnızca forma olsun.",
     "Gerçek bir kulübün ya da markanın formasına benzemesin; logo ve sponsor yazısı kullanma.",
   ].join("\n");

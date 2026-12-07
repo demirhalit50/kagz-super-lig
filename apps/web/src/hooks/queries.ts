@@ -15,6 +15,7 @@ import type {
   AdminClubChanges,
   AdminCreateBotClubBody,
   AwardKind,
+  KitImageSide,
   KitKind,
   CancelFixtureBody,
   Competition,
@@ -1505,8 +1506,16 @@ export function useSetKits() {
 export function useSetKitImage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ kind, pngBase64 }: { kind: KitKind; pngBase64: string }) =>
-      api.setKitImage({ params: { kind }, body: { pngBase64 } }),
+    mutationFn: ({
+      kind,
+      side,
+      pngBase64,
+    }: {
+      kind: KitKind;
+      /** Formanın yüzü; verilmezse ön yüz. */
+      side?: KitImageSide;
+      pngBase64: string;
+    }) => api.setKitImage({ params: { kind }, body: { pngBase64, ...(side ? { side } : {}) } }),
     onSuccess: () => invalidateKits(qc),
   });
 }
@@ -1514,7 +1523,8 @@ export function useSetKitImage() {
 export function useRemoveKitImage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (kind: KitKind) => api.removeKitImage({ params: { kind } }),
+    mutationFn: ({ kind, side }: { kind: KitKind; side?: KitImageSide }) =>
+      api.removeKitImage({ params: { kind }, query: side ? { side } : {} }),
     onSuccess: () => invalidateKits(qc),
   });
 }
@@ -1522,8 +1532,21 @@ export function useRemoveKitImage() {
 export function useAdminRemoveKitImage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ clubId, kind, reason }: { clubId: string; kind: KitKind; reason: string }) =>
-      api.adminRemoveKitImage({ params: { clubId, kind }, body: { reason } }),
+    mutationFn: ({
+      clubId,
+      kind,
+      side,
+      reason,
+    }: {
+      clubId: string;
+      kind: KitKind;
+      side?: KitImageSide;
+      reason: string;
+    }) =>
+      api.adminRemoveKitImage({
+        params: { clubId, kind },
+        body: { reason, ...(side ? { side } : {}) },
+      }),
     onSuccess: () => invalidateKits(qc),
   });
 }

@@ -91,14 +91,24 @@ describe.runIf(HAS_TEST_DB)("kulüp formaları (gerçek veritabanı)", () => {
   };
   const save = (cookie: string | undefined, body: unknown) =>
     call("PUT", "/api/clubs/mine/kits", cookie, body);
-  const upload = (cookie: string, kind: string, bytes: Buffer) =>
+  const upload = (cookie: string, kind: string, bytes: Buffer, side?: string) =>
     call("PUT", `/api/clubs/mine/kits/${kind}/image`, cookie, {
       pngBase64: bytes.toString("base64"),
+      ...(side ? { side } : {}),
     });
-  const removeOwn = (cookie: string, kind: string) =>
-    call("DELETE", `/api/clubs/mine/kits/${kind}/image`, cookie);
-  const adminRemove = (cookie: string, clubId: string, kind: string, reason = "Uygunsuz görsel") =>
-    call("POST", `/api/admin/clubs/${clubId}/kits/${kind}/image/remove`, cookie, { reason });
+  const removeOwn = (cookie: string, kind: string, side?: string) =>
+    call("DELETE", `/api/clubs/mine/kits/${kind}/image${side ? `?side=${side}` : ""}`, cookie);
+  const adminRemove = (
+    cookie: string,
+    clubId: string,
+    kind: string,
+    reason = "Uygunsuz görsel",
+    side?: string,
+  ) =>
+    call("POST", `/api/admin/clubs/${clubId}/kits/${kind}/image/remove`, cookie, {
+      reason,
+      ...(side ? { side } : {}),
+    });
   const errorCode = (res: { json: () => unknown }) =>
     (res.json() as { error: { code: string } }).error.code;
   const clubOf = async (clubId: string) => {
@@ -119,7 +129,9 @@ describe.runIf(HAS_TEST_DB)("kulüp formaları (gerçek veritabanı)", () => {
     )[0]!;
   const imageUrl = (clubId: string, kind: string, v: number) =>
     `/api/clubs/${clubId}/kits/${kind}.png?v=${v}`;
-  const strip = ({ imageUrl: _i, ...k }: KitDesign) => k;
+  const backUrl = (clubId: string, kind: string, v: number) =>
+    `/api/clubs/${clubId}/kits/${kind}-back.png?v=${v}`;
+  const strip = ({ imageUrl: _i, backImageUrl: _b, ...k }: KitDesign) => k;
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
@@ -347,6 +359,95 @@ describe.runIf(HAS_TEST_DB)("kulüp formaları (gerçek veritabanı)", () => {
     ).toEqual([C.id]);
   });
 
+  it("arka yüz: ön yüzden ayrı yüklenir, sunulur ve kaldırılır; admin de kaldırır", async () => {
+    const res = await upload(cookieB, "home", png, "back");
+    expect(res.statusCode).toBe(200);
+    const first = KitStatusSchema.parse(res.json());
+    expect(first.kits.home.backImageUrl).toBe(backUrl(B.id, "home", 1));
+    expect(first.kits.home.imageUrl).toBeUndefined();
+    expect((await clubOf(B.id)).kits?.home.backImageUrl).toBe(backUrl(B.id, "home", 1));
+    expect(await lastAudit("club.kit.image")).toMatchObject({
+      actorEmail: B.email,
+      target: B.id,
+      before: null,
+      after: { kind: "home", side: "back" },
+    });
+    const served = await call("GET", backUrl(B.id, "home", 1));
+    expect(served.statusCode).toBe(200);
+    expect(served.headers["content-type"]).toBe("image/png");
+    expect(served.headers["x-content-type-options"]).toBe("nosniff");
+    expect(served.headers["cache-control"]).toContain("immutable");
+    expect(served.rawPayload.equals(png)).toBe(true);
+    // Arka yüz ön yüzün adresinden sunulmaz; tanınmayan dosya adı 404.
+    for (const file of ["home.png", "away-back.png", "home-back-back.png", "home-back"]) {
+      expect((await call("GET", `/api/clubs/${B.id}/kits/${file}`)).statusCode).toBe(404);
+    }
+
+    // Ön yüz ayrı görsel ve ayrı sürümdür; `side` verilmezse ön yüz.
+    const both = KitStatusSchema.parse((await upload(cookieB, "home", other)).json());
+    expect(both.kits.home).toMatchObject({
+      imageUrl: imageUrl(B.id, "home", 2),
+      backImageUrl: backUrl(B.id, "home", 1),
+    });
+    expect((await call("GET", imageUrl(B.id, "home", 2))).rawPayload.equals(other)).toBe(true);
+    expect((await call("GET", backUrl(B.id, "home", 1))).rawPayload.equals(png)).toBe(true);
+    expect(await lastAudit("club.kit.image")).toMatchObject({
+      before: null,
+      after: { kind: "home", side: "front" },
+    });
+    const explicit = KitStatusSchema.parse((await upload(cookieB, "home", png, "front")).json());
+    expect(explicit.kits.home.imageUrl).toBe(imageUrl(B.id, "home", 3));
+    expect(errorCode(await upload(cookieB, "home", png, "left"))).toBe("bad_kit_image");
+    expect((await removeOwn(cookieB, "home", "left")).statusCode).toBe(400);
+
+    // Menajer arka yüzü kaldırır: ön yüz yerinde kalır.
+    const removed = await removeOwn(cookieB, "home", "back");
+    expect(removed.statusCode).toBe(200);
+    const afterRemove = KitStatusSchema.parse(removed.json());
+    expect(afterRemove.kits.home.backImageUrl).toBeUndefined();
+    expect(afterRemove.kits.home.imageUrl).toBe(imageUrl(B.id, "home", 3));
+    expect(errorCode(await removeOwn(cookieB, "home", "back"))).toBe("not_found");
+    expect((await call("GET", backUrl(B.id, "home", 1))).statusCode).toBe(404);
+    expect(await lastAudit("club.kit.image.remove")).toMatchObject({
+      actorEmail: B.email,
+      before: { kind: "home", side: "back" },
+      after: { kind: "home", side: "back" },
+    });
+
+    // Admin arka yüzü gerekçeyle kaldırır (ön yüz kalır); olmayan yüz 404.
+    expect((await upload(cookieB, "home", other, "back")).statusCode).toBe(200);
+    expect(
+      (await adminRemove(adminCookie, B.id, "away", "Uygunsuz görsel", "back")).statusCode,
+    ).toBe(404);
+    const byAdmin = await adminRemove(adminCookie, B.id, "home", "Arka yüz uygunsuz", "back");
+    expect(byAdmin.statusCode).toBe(200);
+    expect(await lastAudit("club.kit.image.remove")).toMatchObject({
+      actorEmail: adminEmail,
+      target: B.id,
+      before: { kind: "home", side: "back" },
+      after: { kind: "home", side: "back", reason: "Arka yüz uygunsuz" },
+    });
+    const kitsB = (await clubOf(B.id)).kits!;
+    expect(kitsB.home.backImageUrl).toBeUndefined();
+    expect(kitsB.home.imageUrl).toBe(imageUrl(B.id, "home", 3));
+    expect((await adminRemove(adminCookie, B.id, "home")).statusCode).toBe(200);
+
+    // B'nin deplasman formasında yalnızca arka yüz kalır (sonraki maç testinde giyilen forma).
+    const away = KitStatusSchema.parse((await upload(cookieB, "away", png, "back")).json());
+    expect(away.kits.away.backImageUrl).toBe(backUrl(B.id, "away", 5));
+    expect(away.kits.away.imageUrl).toBeUndefined();
+    const rows = await db
+      .select({ clubId: clubKitImages.clubId, kind: clubKitImages.kind, side: clubKitImages.side })
+      .from(clubKitImages);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { clubId: C.id, kind: "away", side: "front" },
+        { clubId: B.id, kind: "away", side: "back" },
+      ]),
+    );
+  });
+
   it("maç: kilitte giyilen formalar girdiye dondurulur; getMatch ve doğrulama aynı formayı döner", async () => {
     // Henüz kilitlenmemiş maçta formalar yok (web kulüplerden hesaplar).
     const later = await addFixture(db, B.id, A.id, 60 * 24, "scheduled", 1);
@@ -360,6 +461,8 @@ describe.runIf(HAS_TEST_DB)("kulüp formaları (gerçek veritabanı)", () => {
     const [locked] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id));
     const kitsA = (await status(cookieA)).kits;
     const kitsB = (await status(cookieB)).kits;
+    // Görsel adresleri (B'nin deplasman formasının arka yüzü yüklü) girdiye yazılmaz.
+    expect(kitsB.away.backImageUrl).toBeDefined();
     const worn = { home: strip(kitsA.home), away: strip(kitsB.away) };
     expect(locked!.input.kits).toEqual(worn);
     const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, id));

@@ -94,5 +94,11 @@ describe("işlem kaydı", () => {
     expect(auditChanges({ before: null, after: { kind: "reset" } })[0]?.after).toBe(
       "şifre yenileme",
     );
+    // Forma görseli: hangi forma, hangi yüz.
+    expect(actionLabel("club.kit.image")).toBe("Forma görseli yükledi");
+    expect(auditChanges({ before: null, after: { kind: "away", side: "back" } })).toEqual([
+      { field: "Tür", before: null, after: "deplasman forması" },
+      { field: "Yüz", before: null, after: "arka yüz" },
+    ]);
   });
 });

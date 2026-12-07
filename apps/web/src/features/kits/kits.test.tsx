@@ -108,6 +108,46 @@ describe("kulüp formaları (mock API)", () => {
     );
   });
 
+  it("arka yüz ön yüzden ayrı yüklenir ve kaldırılır; şablon kaydı ikisini de korur", async () => {
+    await login();
+    const club = await myClub();
+    const png = bytesToBase64(fakePng(512, 512));
+    const back = await api.setKitImage({
+      params: { kind: "home" },
+      body: { pngBase64: png, side: "back" },
+    });
+    expect(back.kits.home.backImageUrl).toContain("data:image/png");
+    expect(back.kits.home.imageUrl).toBeUndefined();
+    // `side` verilmezse ön yüz.
+    const both = await api.setKitImage({ params: { kind: "home" }, body: { pngBase64: png } });
+    expect(both.kits.home.imageUrl).toContain("data:image/png");
+    expect(both.kits.home.backImageUrl).toContain("data:image/png");
+    const away = { ...template, base: "#FFFFFF", patternColor: "#000000" };
+    const saved = await api.setClubKits({ body: { home: template, away } });
+    expect(saved.kits.home).toMatchObject({
+      imageUrl: both.kits.home.imageUrl,
+      backImageUrl: both.kits.home.backImageUrl,
+    });
+
+    const removed = await api.removeKitImage({ params: { kind: "home" }, query: { side: "back" } });
+    expect(removed.kits.home.backImageUrl).toBeUndefined();
+    expect(removed.kits.home.imageUrl).toBeDefined();
+    await expect(
+      api.removeKitImage({ params: { kind: "home" }, query: { side: "back" } }),
+    ).rejects.toMatchObject({ status: 404, code: "not_found" });
+
+    // Admin yalnızca arka yüzü kaldırır; ön yüz kalır.
+    await api.setKitImage({ params: { kind: "home" }, body: { pngBase64: png, side: "back" } });
+    await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
+    await api.adminRemoveKitImage({
+      params: { clubId: club.id, kind: "home" },
+      body: { reason: "Uygunsuz görsel", side: "back" },
+    });
+    const after = await api.getKitStatus();
+    expect(after.kits.home.backImageUrl).toBeUndefined();
+    expect(after.kits.home.imageUrl).toBeDefined();
+  });
+
   it("deplasman zemini iç sahaya çok yakınsa reddedilir", async () => {
     await login();
     const club = await myClub();
@@ -159,6 +199,75 @@ describe("forma sayfası", () => {
     const prompt = screen.getByLabelText<HTMLTextAreaElement>(/hazır istem/);
     expect(prompt.value).toContain("deplasman");
     expect(prompt.value).toContain("512×512");
+  });
+
+  it("forma sayfasında arka yüz seçilir: istem arkadan çizdirir, görsel yüklenir ve kaldırılır", async () => {
+    await login();
+    renderAt("/club/kits");
+    const section = await screen.findByRole("region", { name: "İç saha forması görseli" });
+    const sides = within(section).getByRole("radiogroup", { name: "Formanın yüzü" });
+    expect(within(sides).getByRole("radio", { name: "Ön yüz" })).toBeChecked();
+    expect(within(section).getByLabelText<HTMLTextAreaElement>(/hazır istem/).value).toContain(
+      "forma önden",
+    );
+
+    fireEvent.click(within(sides).getByRole("radio", { name: "Arka yüz" }));
+    expect(within(section).getByLabelText<HTMLTextAreaElement>(/hazır istem/).value).toContain(
+      "forma arkadan",
+    );
+    const file = new File([fakePng(512, 512)], "arka.png", { type: "image/png" });
+    fireEvent.change(within(section).getByLabelText(/Arka yüz için PNG dosyası seç/), {
+      target: { files: [file] },
+    });
+    fireEvent.click(
+      await within(section).findByRole("button", { name: "Arka yüz görselini yükle" }),
+    );
+    expect(
+      await screen.findByRole("img", { name: "İç saha forması arka yüz görseli" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "İç saha forması görseli" })).not.toBeInTheDocument();
+    expect(within(sides).getByRole("radio", { name: /Arka yüz.*yüklü/ })).toBeChecked();
+    expect((await api.getKitStatus()).kits.home.backImageUrl).toContain("data:image/png");
+
+    // Ön yüzde kaldırma düğmesi yok (ön yüz görseli yüklenmedi); arka yüzde var.
+    fireEvent.click(within(sides).getByRole("radio", { name: "Ön yüz" }));
+    expect(within(section).queryByRole("button", { name: /görselini kaldır/ })).toBeNull();
+    fireEvent.click(within(sides).getByRole("radio", { name: /Arka yüz/ }));
+    fireEvent.click(within(section).getByRole("button", { name: "Arka yüz görselini kaldır" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("img", { name: "İç saha forması arka yüz görseli" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect((await api.getKitStatus()).kits.home.backImageUrl).toBeUndefined();
+  });
+
+  it("kulüp sayfasında arka yüz görseli ön yüzün yanında; admin yalnızca arka yüzü kaldırabilir", async () => {
+    await login();
+    const png = bytesToBase64(fakePng(512, 512));
+    await api.setKitImage({ params: { kind: "away" }, body: { pngBase64: png, side: "back" } });
+    await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
+    renderAt("/club");
+    const showcase = await screen.findByRole("region", { name: "Formalar" });
+    expect(
+      await within(showcase).findByRole("img", { name: "Deplasman forması (arka)" }),
+    ).toBeInTheDocument();
+    expect(within(showcase).getByRole("img", { name: "Deplasman forması" })).toBeInTheDocument();
+    expect(within(showcase).queryByRole("img", { name: "İç saha forması (arka)" })).toBeNull();
+    expect(within(showcase).getByText("Deplasman (ön ve arka)")).toBeInTheDocument();
+
+    const reason = within(showcase).getByLabelText(
+      "Deplasman forması arka yüz görselini kaldır (admin)",
+    );
+    expect(
+      within(showcase).queryByLabelText("Deplasman forması görselini kaldır (admin)"),
+    ).toBeNull();
+    fireEvent.change(reason, { target: { value: "Uygunsuz görsel" } });
+    fireEvent.click(within(showcase).getByRole("button", { name: "Görseli kaldır" }));
+    await waitFor(() =>
+      expect(within(showcase).queryByRole("img", { name: "Deplasman forması (arka)" })).toBeNull(),
+    );
+    expect((await api.getKitStatus()).kits.away.backImageUrl).toBeUndefined();
   });
 
   it("kulüp sayfasında iki formanın vitrini ve forma bağlantısı", async () => {
