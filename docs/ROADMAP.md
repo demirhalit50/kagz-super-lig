@@ -58,7 +58,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [S][B][F] Sezon hedefi: seçim, ilerleme, sezon sonu değerlendirme, jeton ve rozet (GAME_DESIGN › Sezon hedefi)
   - [x] [S] Sözleşme: `getSeasonGoals`, `setSeasonGoal`, menajer sayfasında `seasonGoals` rozeti (`packages/shared/src/season-goal.ts`)
   - [x] [B] Sunucu: seçim ve kilit, ilerleme (lig sırası, kupa turu, genç oyuncu dakikaları), sezon sonu değerlendirme, jeton ve haber (`league/season-goals.ts`)
-  - [ ] [F] Hedef seçme ve ilerleme ekranı, menajer sayfasında rozet, mock, kılavuz
+  - [x] [F] Hedef seçme ve ilerleme ekranı, menajer sayfasında rozet, mock, kılavuz
 - [ ] [S][F] Lig rekorları: rekor sayfası, rekor kırılınca haber ve sosyal akış (sunucu `social/`; GAME_DESIGN › Lig rekorları)
 - [ ] [S][F] Sezon özeti kartı: tören sonrası paylaşılabilir görsel, menajer sayfasında arşiv (GAME_DESIGN › Sezon özeti kartı; menajer sayfasından sonra)
 - [ ] [S][B][F] Süre isteyen oyuncu: etiket, kadro ve takas ekranında gösterim, mesaj kutusu, sosyal akış ve troll bot malzemesi (GAME_DESIGN › Süre isteyen oyuncu)

@@ -5,6 +5,7 @@ import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
+import { SeasonGoalPrompt } from "@/features/season-goal/SeasonGoal";
 import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
 import {
@@ -126,6 +127,7 @@ export function HomePage() {
 
       <AwardsPrompt />
       <GoalOfWeekPrompt />
+      <SeasonGoalPrompt />
 
       <LatestNews />
 

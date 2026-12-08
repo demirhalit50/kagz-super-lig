@@ -1,5 +1,6 @@
 import {
   AUDIT_PAGE_SIZE,
+  SEASON_GOAL_ERROR_MESSAGES,
   botStrengthSettingKey,
   type AuditEntry,
   type Club,
@@ -117,6 +118,7 @@ import { opponentAnalysis } from "./opponent-analysis";
 import { matchTactic, nextOpponent, squadCondition } from "./condition";
 import { matchPreview } from "./match-preview";
 import { headToHead, listManagers, managerProfile, matchHeadToHead } from "./managers";
+import { resetSeasonGoals, seasonGoals, setSeasonGoal } from "./season-goals";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -635,6 +637,7 @@ function seedAudit() {
 
 /** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
 export function resetMockSession() {
+  resetSeasonGoals();
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
   accounts.set(mockGuest.email, { user: mockGuest, password: MOCK_PASSWORD });
@@ -2128,6 +2131,25 @@ export const handlers = [
     if (h2h === "not_found") return error(404, "not_found", "Menajer bulunamadı");
     if (h2h === "bad_request") return error(400, "bad_request", "İki menajer aynı kişi");
     return h2h;
+  }),
+  handle(contract.getSeasonGoals, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return seasonGoals(user);
+  }),
+  handle(contract.setSeasonGoal, ({ params, body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!params.clubId || user.clubId !== params.clubId) {
+      return error(403, "forbidden", "Yalnızca kulübün sahibi seçer");
+    }
+    const parsed = contract.setSeasonGoal.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Hedef geçersiz");
+    const r = setSeasonGoal(params.clubId, parsed.data.kind);
+    if (r === "selection_closed") {
+      return error(409, r, SEASON_GOAL_ERROR_MESSAGES.selection_closed);
+    }
+    return r;
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));

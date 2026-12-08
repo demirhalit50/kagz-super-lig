@@ -41,6 +41,7 @@ import { NewsPage } from "@/pages/NewsPage";
 import { HowToPlayPage } from "@/pages/HowToPlayPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { ManagerPage, ManagersPage } from "@/pages/ManagersPage";
+import { SeasonGoalPage } from "@/pages/SeasonGoalPage";
 
 export function App() {
   return (
@@ -220,6 +221,7 @@ export function App() {
             </FeatureGate>
           }
         />
+        <Route path="season-goal" element={<SeasonGoalPage />} />
         <Route path="managers" element={<ManagersPage />} />
         <Route path="managers/:userId" element={<ManagerPage />} />
         <Route path="fixtures" element={<FixturesPage />} />
