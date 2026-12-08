@@ -23,6 +23,7 @@ import { expireContracts } from "./contracts";
 import { ageAnalysts, expireAnalystContracts, retireFreeAnalysts } from "./analysts";
 import { ageScouts, expireScoutContracts, retireFreeScouts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
+import { returnLoanedPlayers } from "./player-loans";
 import { runRemainingDevelopment } from "./development";
 import { settleSeasonGoals } from "./season-goals";
 import { dropFromTactic } from "./squad-tactic";
@@ -97,6 +98,8 @@ export interface SeasonEndSummary {
   analystContractsExpired: string[];
   freeAnalystsLeft: string[];
   analystsRetired: string[];
+  /** Kulübüne dönen kiralık oyuncular: "Ad Soyad (Kiralayan → Sahibi)". */
+  loansReturned: string[];
 }
 
 /** Aynı sezon iki kez kapanmasın (transaction boyunca tutulan danışma kilidi). */
@@ -140,6 +143,9 @@ export async function seasonEndInTx(
   const analystsRetired = await ageAnalysts(tx);
   // Sezon hedefleri: oyuncular yaş almadan önce (Gençlik hedefi sezondaki yaşlara bakar).
   const seasonGoals = await settleSeasonGoals(tx, season, now);
+  // Kiralık oyuncular kulüplerine döner (GAME_DESIGN › Kiralık oyuncu): gelişimden sonra, yaşlanma,
+  // 21 yaş kuralı ve sözleşme işlemlerinden önce (hepsi sahibinde, kendi sözleşmesiyle işlenir).
+  const loansReturned = await returnLoanedPlayers(tx, season, now);
 
   const rules = await agingRules(tx);
   const clubOf = new Map(
@@ -183,6 +189,7 @@ export async function seasonEndInTx(
     analystContractsExpired: [],
     freeAnalystsLeft: [],
     analystsRetired,
+    loansReturned,
   };
   const label = (p: (typeof all)[number]) =>
     `${p.firstName} ${p.lastName} (${p.clubId ? (clubOf.get(p.clubId)?.name ?? "?") : "Serbest"})`;
@@ -315,6 +322,7 @@ export async function seasonEndInTx(
         : {}),
       ...(summary.freeAnalystsLeft.length ? { freeAnalystsLeft: summary.freeAnalystsLeft } : {}),
       ...(analystsRetired.length ? { analystsRetired } : {}),
+      ...(loansReturned.length ? { loansReturned } : {}),
       ...(sponsorBonuses ? { sponsorBonuses } : {}),
       ...(leaguePrizes.length ? { leaguePrizes } : {}),
       ...(seasonGoals.length ? { seasonGoals } : {}),

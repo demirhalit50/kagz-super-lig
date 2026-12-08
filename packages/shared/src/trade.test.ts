@@ -3,9 +3,12 @@ import {
   ProposeTradeBodySchema,
   TRADE_ERROR_CODES,
   TRADE_ERROR_MESSAGES,
+  TRADE_KINDS,
+  TRADE_KIND_LABELS,
   TRADE_MAX_VALUE_GAP,
   TRADE_STATUSES,
   TRADE_STATUS_LABELS,
+  loanBorrowerSide,
   tradeSideValue,
   tradeValueGapOk,
 } from "./trade";
@@ -54,8 +57,34 @@ describe("takas sözleşmesi", () => {
     expect(ProposeTradeBodySchema.safeParse({ ...base, extra: 1 }).success).toBe(false);
   });
 
-  it("her durumun ve hata kodunun Türkçe metni var", () => {
+  it("kiralama gövdesi: oyuncular tek yönde, bedeli kiralayan öder", () => {
+    const lend = {
+      receiverClubId: id(1),
+      kind: "loan" as const,
+      offeredPlayerIds: [id(2)],
+      requestedPlayerIds: [],
+    };
+    const borrow = { ...lend, offeredPlayerIds: [], requestedPlayerIds: [id(3)] };
+    const ok = (body: unknown) => ProposeTradeBodySchema.safeParse(body).success;
+    expect(ok(lend)).toBe(true);
+    expect(ok(borrow)).toBe(true);
+    expect(ok({ ...lend, requestedPlayerIds: [id(3)] })).toBe(false);
+    // Kiraya verirken kiralayan karşı taraftır; isterken gönderendir.
+    expect(loanBorrowerSide(lend)).toBe("receiver");
+    expect(loanBorrowerSide(borrow)).toBe("proposer");
+    expect(ok({ ...lend, money: { amount: 100_000, payer: "receiver" } })).toBe(true);
+    expect(ok({ ...lend, money: { amount: 100_000, payer: "proposer" } })).toBe(false);
+    expect(ok({ ...borrow, money: { amount: 100_000, payer: "proposer" } })).toBe(true);
+    expect(ok({ ...borrow, money: { amount: 100_000, payer: "receiver" } })).toBe(false);
+    // Tür verilmezse takastır: iki yönlü teklif ve iki tarafın da para vermesi serbest.
+    const trade = { ...lend, kind: undefined, requestedPlayerIds: [id(3)] };
+    expect(ok({ ...trade, money: { amount: 100_000, payer: "proposer" } })).toBe(true);
+    expect(ok({ ...lend, kind: "gift" })).toBe(false);
+  });
+
+  it("her durumun, türün ve hata kodunun Türkçe metni var", () => {
     for (const s of TRADE_STATUSES) expect(TRADE_STATUS_LABELS[s]).toBeTruthy();
+    for (const k of TRADE_KINDS) expect(TRADE_KIND_LABELS[k]).toBeTruthy();
     for (const c of TRADE_ERROR_CODES) expect(TRADE_ERROR_MESSAGES[c]).toBeTruthy();
   });
 });

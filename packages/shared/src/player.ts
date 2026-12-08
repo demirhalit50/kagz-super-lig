@@ -97,9 +97,24 @@ export const WantsPlayingTimeSchema = z
   .strict();
 export type WantsPlayingTime = z.infer<typeof WantsPlayingTimeSchema>;
 
+/**
+ * Kiralık oyuncu (GAME_DESIGN › Kiralık oyuncu). Oyuncu `clubId`'deki kulüpte (kiralayan) oynar;
+ * `fromClubId` sahibi olan kulüptür ve oyuncu `untilSeason` sezonunun sonunda oraya döner. Sahibi
+ * olan kulübe karşı resmi maçta (lig, kupa, play-off) oynayamaz. Herkese açık.
+ */
+export const PlayerLoanSchema = z
+  .object({
+    fromClubId: IdSchema,
+    untilSeason: z.number().int().min(1),
+  })
+  .strict();
+export type PlayerLoan = z.infer<typeof PlayerLoanSchema>;
+
 const playerBaseShape = {
   id: IdSchema,
   clubId: IdSchema.nullable(),
+  /** Yalnızca kiralık oynayan oyuncuda (isteğe bağlı, geriye uyumlu). */
+  loan: PlayerLoanSchema.optional(),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   age: z.number().int().min(14).max(45),

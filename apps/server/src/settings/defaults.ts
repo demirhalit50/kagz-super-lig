@@ -1024,6 +1024,23 @@ export const SETTINGS = {
     default: 5,
     description: "Bir kulübün aynı anda açık tutabileceği giden takas teklifi sayısı",
   },
+  // GAME_DESIGN › Kiralık oyuncu (kullanıcı isteği, 2026-12-07). Kulüp kredisi (`loan.*`) ayrıdır.
+  // TODO(design): üç sayı da öneri; onaylanınca işaret kalkar.
+  "loanPlayer.maxAge": {
+    schema: z.number().int().min(14).max(60),
+    default: 23,
+    description: "Kiralanabilecek oyuncunun en büyük yaşı",
+  },
+  "loanPlayer.maxIn": {
+    schema: z.number().int().min(0).max(25),
+    default: 2,
+    description: "Bir kulübün aynı anda kiralayabileceği oyuncu sayısı",
+  },
+  "loanPlayer.maxOut": {
+    schema: z.number().int().min(0).max(25),
+    default: 2,
+    description: "Bir kulübün aynı anda kiraya verebileceği oyuncu sayısı",
+  },
   // GAME_DESIGN › Dostluk maçı (Halit kararı, 2026-12-06: teklif, her zaman, etkisiz, herkes izler).
   // Saat ve sınır sayıları önerilip onaylandı (Halit, 2026-12-06).
   "friendly.minLeadMinutes": {

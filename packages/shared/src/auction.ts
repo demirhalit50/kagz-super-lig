@@ -198,6 +198,8 @@ export const LISTING_ERROR_CODES = [
   "squad_too_small",
   "not_listed",
   "listing_started",
+  /** Kiralık oynayan oyuncu havuza konamaz (GAME_DESIGN › Kiralık oyuncu). */
+  "player_on_loan",
 ] as const;
 
 /**

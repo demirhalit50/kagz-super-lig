@@ -51,6 +51,7 @@ import type {
   TournamentCancelReason,
   TournamentSize,
   TournamentStatus,
+  TradeKind,
   TradeSide,
   TradeStatus,
   TrainingFocus,
@@ -563,6 +564,13 @@ export const players = pgTable(
     pooledByClubId: uuid("pooled_by_club_id").references(() => clubs.id, { onDelete: "set null" }),
     salary: bigint("salary", { mode: "number" }).notNull().default(0),
     contractUntilSeason: integer("contract_until_season"),
+    /**
+     * Kiralık oyuncu (GAME_DESIGN › Kiralık oyuncu; league/player-loans.ts): oyuncu `clubId`'de
+     * (kiralayan) oynarken sahibi olan kulüp ve döneceği sezon. Kiralık değilse ikisi de null.
+     * Geri dönüş için saklananlar (eski kadro, maaş, sözleşme) `player_loans`'tadır.
+     */
+    loanFromClubId: uuid("loan_from_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    loanUntilSeason: integer("loan_until_season"),
     /**
      * GİZLİ: potansiyel aralığının kaydırmasını belirleyen rastgele tohum (domain/potential.ts).
      * Asla API'ye çıkmaz: bilen biri aralıktan gerçek potansiyeli geri hesaplayabilir.
@@ -1154,6 +1162,8 @@ export const trades = pgTable(
     receiverClubId: uuid("receiver_club_id")
       .notNull()
       .references(() => clubs.id, { onDelete: "cascade" }),
+    /** `loan`: kiralama teklifi (oyuncular tek yönde, para kiralama bedeli; player-loans.ts). */
+    kind: text("kind").$type<TradeKind>().notNull().default("trade"),
     /** Para (0 ise yok) ve ödeyen taraf. */
     money: bigint("money", { mode: "number" }).notNull().default(0),
     moneyPayer: text("money_payer").$type<TradeSide>(),
@@ -1188,6 +1198,45 @@ export const tradePlayers = pgTable(
   (t) => [
     primaryKey({ columns: [t.tradeId, t.playerId] }),
     index("trade_players_player_idx").on(t.playerId),
+  ],
+);
+
+/**
+ * Oyuncu kiralaması (GAME_DESIGN › Kiralık oyuncu; league/player-loans.ts). Kulüp kredisiyle
+ * (`loans`) ilgisi yok. Kabul edilen kiralama teklifinde oyuncu başına bir satır: sahibi, kiralayan,
+ * sezon ve geri dönüşte geri konacak değerler (geldiği kadro, sahibindeki maaş ve sözleşme).
+ * `returnedAt` boşsa kiralama sürüyor; oyuncu başına en çok bir açık kiralama olur.
+ */
+export const playerLoans = pgTable(
+  "player_loans",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    ownerClubId: uuid("owner_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    borrowerClubId: uuid("borrower_club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Kiralamanın bittiği sezon (o sezonun sonunda döner). */
+    season: integer("season").notNull(),
+    fromSquad: squadType("from_squad").notNull(),
+    /** Sahibindeki maaş ve sözleşme bitişi (PAF oyuncusunda 0 / null); dönüşte geri konur. */
+    ownerSalary: bigint("owner_salary", { mode: "number" }).notNull().default(0),
+    ownerContractUntilSeason: integer("owner_contract_until_season"),
+    /** Kiralamanın yapıldığı teklif (bedel oradadır). */
+    tradeId: uuid("trade_id").references(() => trades.id, { onDelete: "set null" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    returnedAt: timestamp("returned_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("player_loans_owner_idx").on(t.ownerClubId, t.returnedAt),
+    index("player_loans_borrower_idx").on(t.borrowerClubId, t.returnedAt),
+    uniqueIndex("player_loans_open_idx")
+      .on(t.playerId)
+      .where(sql`${t.returnedAt} is null`),
   ],
 );
 

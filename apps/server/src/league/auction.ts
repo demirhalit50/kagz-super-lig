@@ -13,6 +13,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { inActiveClub } from "../db/active-clubs";
 import { auctionLots, auctions, bids, clubs, players } from "../db/schema";
+import { isOnLoan } from "../domain/player-loans";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import {
@@ -74,6 +75,8 @@ export async function ensureContracts(tx: Db, season: number): Promise<number> {
       and(
         isNotNull(players.clubId),
         isNull(players.contractUntilSeason),
+        // Kiralık gelen sözleşmesiz PAF oyuncusu sahibinindir: kiralayan sözleşme yazmaz.
+        isNull(players.loanFromClubId),
         eq(players.squad, "first"),
         inActiveClub(tx),
       ),
@@ -541,6 +544,10 @@ export async function listPlayer(
       .from(players)
       .where(and(eq(players.id, playerId), eq(players.clubId, clubId)));
     if (!player) throw new HttpError(404, "not_found", "Oyuncu bu kulüpte değil");
+    // Kiralık oyuncu sahibinindir (GAME_DESIGN › Kiralık oyuncu): kiralayan havuza koyamaz.
+    if (isOnLoan(player)) {
+      throw listingError("player_on_loan", "Kiralık oynayan oyuncu havuza konamaz");
+    }
 
     const auction = await listingAuction(tx);
     if (!auction) throw listingError("no_auction", "Planlanmış ya da açık bir transfer dönemi yok");

@@ -12,6 +12,7 @@ import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, facilities, players, scouts } from "../db/schema";
+import { isOnLoan } from "../domain/player-loans";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import { contractSeasons, seasonSalary } from "../domain/pricing";
@@ -319,6 +320,10 @@ export async function moveSquadPlayer(
       return;
     }
 
+    // Kiralık oyuncu kiralayanın A takımında oynar (GAME_DESIGN › Kiralık oyuncu): PAF'a gönderilemez.
+    if (isOnLoan(player)) {
+      throw moveError("player_on_loan", "Kiralık oynayan oyuncu PAF'a gönderilemez");
+    }
     if (player.age > YOUTH_MAX_AGE) throw moveError("too_old", "PAF'a yalnızca 21 yaş ve altı");
     if (count("paf") >= YOUTH_SQUAD_MAX) throw moveError("youth_full", "PAF kadrosu dolu");
     await tx

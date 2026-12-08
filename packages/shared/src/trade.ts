@@ -33,7 +33,35 @@ import { PlayerPublicSchema } from "./player";
  *   kulübün maaşları görünmez (`salary: null`).
  * - **Süre ve sınır (Hamıbıra kararı, 2026-12-05):** teklif 24 saat geçerli (`trade.ttlHours`),
  *   en çok 5 açık giden teklif (`trade.maxOpen`), taraf başına en çok 7 oyuncu.
+ *
+ * **Kiralama (`kind: "loan"`; GAME_DESIGN › Kiralık oyuncu; kullanıcı isteği, 2026-12-07):** aynı
+ * teklif akışıyla (gönder, kabul, ret, geri çek; süre ve açık teklif sınırı aynı) bir kulüp ötekinin
+ * oyuncusunu sezon sonuna kadar kiralar.
+ * - Oyuncular tek yönde gider: ya gönderen kiraya verir (`offeredPlayerIds`) ya da kiralamak ister
+ *   (`requestedPlayerIds`). İsteğe bağlı kiralama bedelini (`money`) kiralayan öder; kesinti yok.
+ *   Adalet sınırı uygulanmaz (bedel isteğe bağlıdır).
+ * - Kim: `loanPlayer.maxAge` (23) yaş ve altı A takım ya da PAF oyuncusu; sözleşmesi bu sezon
+ *   bitmiyor, kendisi kiralık değil, havuza konmamış. Kiralayanın A takımına gider.
+ * - Kiralayan maaşı öder (sözleşmesiz PAF oyuncusunda formül maaşı; `TradePlayer.salary` bunu
+ *   gösterir); oyuncu kiralayanın kadro sınırına ve maaş tavanına sayılır. Sahibi A takım oyuncusu
+ *   veriyorsa kadrosu `league.squadMin` altına düşemez.
+ * - Bir kulüp aynı anda en çok `loanPlayer.maxIn` (2) oyuncu kiralar, `loanPlayer.maxOut` (2)
+ *   oyuncu kiraya verir.
+ * - Kabul edilince oyuncu `PlayerPublic.loan` ile işaretlenir; sezon sonunda (yaşlanma ve sözleşme
+ *   işlemlerinden önce) kulübüne, geldiği kadroya (A takım / PAF) ve kendi sözleşmesine döner.
+ *   Kiralık oyuncu satılamaz, takasa ve havuza konamaz, serbest bırakılamaz, PAF'a gönderilemez,
+ *   yeniden kiralanamaz (`player_on_loan`).
  */
+
+/** Teklifin türü: `trade` takas ya da doğrudan satış, `loan` kiralama. */
+export const TRADE_KINDS = ["trade", "loan"] as const;
+export const TradeKindSchema = z.enum(TRADE_KINDS);
+export type TradeKind = z.infer<typeof TradeKindSchema>;
+
+export const TRADE_KIND_LABELS: Record<TradeKind, string> = {
+  trade: "Takas",
+  loan: "Kiralık",
+};
 
 /** Taraf başına en çok oyuncu: girdi sınırı (kadro 25 − 18 = 7 kişiden fazlası zaten geçemez). */
 export const TRADE_MAX_PLAYERS_PER_SIDE = 7;
@@ -84,7 +112,10 @@ export const TradePlayerSchema = z
     player: PlayerPublicSchema,
     /** Teklif anındaki taban fiyat (değer hesabında kullanılan). */
     basePrice: MoneySchema,
-    /** Sezonluk maaş: oyuncu bu sözleşmeyle geçer. */
+    /**
+     * Sezonluk maaş: oyuncu bu sözleşmeyle geçer. Kiralamada kiralayanın ödeyeceği maaş
+     * (sözleşmesiz PAF oyuncusunda formül maaşı).
+     */
     salary: MoneySchema,
     /** Bu sezon dahil kalan sözleşme sezonu. */
     contractSeasonsLeft: z.number().int().min(0).max(5),
@@ -95,6 +126,8 @@ export type TradePlayer = z.infer<typeof TradePlayerSchema>;
 export const TradeSchema = z
   .object({
     id: IdSchema,
+    /** Yoksa `trade` (geriye uyumlu). Kiralamada oyuncular tek tarafta, `money` kiralama bedeli. */
+    kind: TradeKindSchema.optional(),
     proposerClubId: IdSchema,
     receiverClubId: IdSchema,
     /** Gönderenin verdiği oyuncular. */
@@ -128,9 +161,30 @@ export const TradeRulesSchema = z
     ttlHours: z.number().positive(),
     squadMin: z.number().int().min(0),
     squadMax: z.number().int().min(1),
+    /** Kiralama sayıları (`settings` › `loanPlayer.*`); isteğe bağlı (geriye uyumlu). */
+    loan: z
+      .object({
+        maxAge: z.number().int().min(14),
+        maxIn: z.number().int().min(0),
+        maxOut: z.number().int().min(0),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type TradeRules = z.infer<typeof TradeRulesSchema>;
+
+/** Süren bir kiralama: oyuncu `borrowerClubId`'de oynar, `untilSeason` sonunda `ownerClubId`'ye döner. */
+export const ActiveLoanSchema = z
+  .object({
+    player: PlayerPublicSchema,
+    ownerClubId: IdSchema,
+    borrowerClubId: IdSchema,
+    untilSeason: z.number().int().min(1),
+    startedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type ActiveLoan = z.infer<typeof ActiveLoanSchema>;
 
 /** Kulübün teklifleri (gelen ve giden, yeniden eskiye); yalnızca kulübün sahibine. */
 export const ClubTradesSchema = z
@@ -138,6 +192,11 @@ export const ClubTradesSchema = z
     trades: z.array(TradeSchema),
     window: TradeWindowSchema,
     rules: TradeRulesSchema,
+    /**
+     * Kulübün süren kiralamaları: kiraladıkları (`borrowerClubId` kulüp) ve kiraya verdikleri
+     * (`ownerClubId` kulüp). İsteğe bağlı (geriye uyumlu).
+     */
+    loans: z.array(ActiveLoanSchema).optional(),
   })
   .strict();
 export type ClubTrades = z.infer<typeof ClubTradesSchema>;
@@ -151,9 +210,28 @@ export const TradeBoardPlayerSchema = z
     salary: MoneySchema.nullable(),
     /** Havuza konmuş: takasa konamaz. */
     listed: z.boolean(),
+    /**
+     * Kiralanabilir mi (isteğe bağlı, geriye uyumlu): yaş sınırı içinde, sözleşmesi bu sezon
+     * bitmiyor, kendisi kiralık değil, havuza konmamış. Kiralık oynayan oyuncu (`player.loan`)
+     * takasa da konamaz.
+     */
+    loanable: z.boolean().optional(),
   })
   .strict();
 export type TradeBoardPlayer = z.infer<typeof TradeBoardPlayerSchema>;
+
+/**
+ * Tahtada bir kulübün kiralama durumu (isteğe bağlı alanlar, geriye uyumlu): yalnızca kiralamada
+ * teklife konabilen PAF oyuncuları ve süren kiralamaların sayısı.
+ */
+const boardLoanShape = {
+  /** PAF kadrosu (takasa konmaz; `loanable` olanlar kiralanabilir). */
+  youthPlayers: z.array(TradeBoardPlayerSchema).optional(),
+  /** Şu an kiraladığı oyuncu sayısı. */
+  loanedIn: z.number().int().min(0).optional(),
+  /** Şu an kiraya verdiği oyuncu sayısı. */
+  loanedOut: z.number().int().min(0).optional(),
+};
 
 /**
  * Teklif hazırlama ekranı: iki A takımı, taban fiyatlar ve kural sayıları. Kendi tarafında
@@ -177,6 +255,7 @@ export const TradeBoardSchema = z
         wageCap: MoneySchema,
         /** Açık giden teklif sayısı. */
         openCount: z.number().int().min(0),
+        ...boardLoanShape,
       })
       .strict(),
     partner: z
@@ -187,6 +266,7 @@ export const TradeBoardSchema = z
         squadCount: z.number().int().min(0),
         wageTotal: MoneySchema,
         wageCap: MoneySchema,
+        ...boardLoanShape,
       })
       .strict(),
   })
@@ -195,13 +275,27 @@ export type TradeBoard = z.infer<typeof TradeBoardSchema>;
 
 const uniqueIds = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
+/**
+ * Kiralamada kiralayan taraf: oyuncu isteniyorsa gönderen (`proposer`), veriliyorsa karşı taraf
+ * (`receiver`). Bedeli de o öder.
+ */
+export function loanBorrowerSide(offer: {
+  offeredPlayerIds: readonly string[];
+  requestedPlayerIds: readonly string[];
+}): TradeSide {
+  return offer.requestedPlayerIds.length > 0 ? "proposer" : "receiver";
+}
+
 export const ProposeTradeBodySchema = z
   .object({
     receiverClubId: IdSchema,
-    /** Verilecek kendi oyuncuların (A takım). */
+    /** Yoksa `trade`. `loan`: kiralama (oyuncular tek yönde, A takım ya da PAF). */
+    kind: TradeKindSchema.optional(),
+    /** Verilecek kendi oyuncuların (A takım; kiralamada PAF da olur). */
     offeredPlayerIds: z.array(IdSchema).max(TRADE_MAX_PLAYERS_PER_SIDE),
-    /** İstenen oyuncular (karşı kulübün A takımı). */
+    /** İstenen oyuncular (karşı kulübün A takımı; kiralamada PAF da olur). */
     requestedPlayerIds: z.array(IdSchema).max(TRADE_MAX_PLAYERS_PER_SIDE),
+    /** Kiralamada kiralama bedeli: ödeyen kiralayan taraftır (`loanBorrowerSide`). */
     money: TradeMoneySchema.nullable().optional(),
   })
   .strict()
@@ -210,6 +304,14 @@ export const ProposeTradeBodySchema = z
   })
   .refine((b) => uniqueIds([...b.offeredPlayerIds, ...b.requestedPlayerIds]), {
     message: "Bir oyuncu teklifte bir kez yer alır",
+  })
+  .refine(
+    (b) =>
+      b.kind !== "loan" || b.offeredPlayerIds.length === 0 || b.requestedPlayerIds.length === 0,
+    { message: "Kiralamada oyuncular tek yönde gider" },
+  )
+  .refine((b) => b.kind !== "loan" || !b.money || b.money.payer === loanBorrowerSide(b), {
+    message: "Kiralama bedelini kiralayan kulüp öder",
   });
 export type ProposeTradeBody = z.infer<typeof ProposeTradeBodySchema>;
 
@@ -225,6 +327,10 @@ export type ProposeTradeBody = z.infer<typeof ProposeTradeBodySchema>;
  * - `squad_size`: bir kulübün A takımı sınırların dışına çıkıyor (`details`: `{ clubId }`).
  * - `wage_cap_exceeded`: bir kulübün maaş toplamı tavanı geçiyor (`details`: `{ clubId }`).
  * - `insufficient_funds`: parayı ödeyenin kullanılabilir bütçesi yetmiyor (`details`: `{ clubId }`).
+ * - `player_on_loan`: oyunculardan biri kiralık oynuyor (takasa konamaz, yeniden kiralanamaz).
+ * - `loan_too_old`: kiralanacak oyuncu `loanPlayer.maxAge` yaşından büyük.
+ * - `loan_contract_ending`: kiralanacak oyuncunun sözleşmesi bu sezon bitiyor.
+ * - `loan_limit`: kulüp kiralama sınırında (`details`: `{ clubId, side: "in" | "out" }`).
  *
  * Kulübün sahibi değilse 403; teklif kulübü ilgilendirmiyorsa 404; kabul ve ret yalnızca karşı
  * tarafın, geri çekme yalnızca gönderenin hakkıdır (diğer taraf 403).
@@ -242,6 +348,10 @@ export const TRADE_ERROR_CODES = [
   "insufficient_funds",
   /** Kredi borcu yüzünden transfer yasağı (bkz. loan.ts). */
   "transfer_ban",
+  "player_on_loan",
+  "loan_too_old",
+  "loan_contract_ending",
+  "loan_limit",
 ] as const;
 export type TradeErrorCode = (typeof TRADE_ERROR_CODES)[number];
 
@@ -257,6 +367,10 @@ export const TRADE_ERROR_MESSAGES: Record<TradeErrorCode, string> = {
   wage_cap_exceeded: "Takastan sonra maaş tavanı aşılıyor.",
   insufficient_funds: "Parayı ödeyecek kulübün bütçesi yetmiyor.",
   transfer_ban: "Kulüplerden biri kredi borcu yüzünden transfer yasaklı.",
+  player_on_loan: "Kiralık oynayan oyuncu teklife konamaz.",
+  loan_too_old: "Bu oyuncu kiralama için yaş sınırının üstünde.",
+  loan_contract_ending: "Sözleşmesi bu sezon biten oyuncu kiralanamaz.",
+  loan_limit: "Kulüplerden biri kiralama sınırına ulaştı.",
 };
 
 /** Bir tarafın değeri: verdiği oyuncuların taban fiyatı toplamı + verdiği para. */

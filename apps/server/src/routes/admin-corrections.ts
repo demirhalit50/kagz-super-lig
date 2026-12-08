@@ -7,9 +7,11 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { auctionLots, auctions, clubs, players, tactics, users } from "../db/schema";
 import { clubNameTaken } from "../domain/clubs";
+import { isOnLoan } from "../domain/player-loans";
 import { rowToPublic } from "../domain/players";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { closeLoanOf } from "../league/player-loans";
 import { viewerPotentialView } from "../league/scouting";
 import { dropFromTactic } from "../league/squad-tactic";
 import { clubColumns, toClub } from "./clubs";
@@ -60,6 +62,13 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         before.club = await clubName(row.clubId);
         after.club = await clubName(clubId);
       }
+      // Kiralık oyuncu başka kulübe taşınırsa (ya da kulüpsüz kalırsa) kiralaması kapanır: sezon
+      // sonunda sahibine dönmez (GAME_DESIGN › Kiralık oyuncu; league/player-loans.ts).
+      const loanEnds = isOnLoan(row) && clubId !== undefined && clubId !== row.clubId;
+      if (loanEnds) {
+        before.loanFrom = await clubName(row.loanFromClubId);
+        after.loanFrom = null;
+      }
       if (attributes) {
         const old = flatAttributes(row.attributes);
         for (const [key, value] of Object.entries(flatAttributes(attributes))) {
@@ -75,6 +84,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         ...plain,
         ...(clubId !== undefined ? { clubId } : {}),
         ...(attributes ? { attributes } : {}),
+        ...(loanEnds ? { loanFromClubId: null, loanUntilSeason: null } : {}),
       };
       if (next.shirtNumber !== null && next.clubId !== null) {
         // Aynı kulüpte eşzamanlı iki düzeltme aynı numarayı alamasın.
@@ -125,6 +135,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
       if (row.clubId !== null && next.clubId !== row.clubId) {
         await dropFromTactic(tx, row.clubId, row.id);
       }
+      if (loanEnds) await closeLoanOf(tx, row.id, new Date());
       await writeAudit(tx, {
         actor: user,
         action: "player.update",

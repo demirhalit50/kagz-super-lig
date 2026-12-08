@@ -33,6 +33,7 @@ import { settleBetting } from "../social/betting";
 import { discardMatchFeed } from "../ai/feed";
 import { unfinished } from "./fixture-status";
 import { official } from "./competition";
+import { shiftLoanSeasons } from "./player-loans";
 
 /**
  * İptal edilen sezon numarasının yeniden kullanılması (GAME_DESIGN › Yeni sezonun numarası; Halit
@@ -185,6 +186,8 @@ export async function reuseSeasonNumber(
       .update(players)
       .set({ retiresAfterSeason: shift(players.retiresAfterSeason) })
       .where(gte(players.retiresAfterSeason, latest));
+    // Süren kiralamalar yeni numaralı sezonun sonuna kadar sürer (GAME_DESIGN › Kiralık oyuncu).
+    await shiftLoanSeasons(tx, target, latest);
     // "Bu sezon yapıldı" işaretleri: son sezonda yapılan yeni sezonda yapılmış sayılır, aradaki
     // sezonlarda yapılan önceki sezona düşer.
     const back = (col: AnyPgColumn) => sql`greatest(${col} - ${delta}, ${target - 1})`;

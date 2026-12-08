@@ -110,6 +110,11 @@ export const PlayerWageSchema = z
      * Yalnızca A takım oyuncusunda ve havuza konmamışsa dolu.
      */
     quickSalePrice: MoneySchema.optional(),
+    /**
+     * Kiralık oynuyor (maaşını bu kulüp öder): yenilenemez, bırakılamaz, satılamaz, havuza
+     * konamaz. `renewal`, `releaseCost` ve `quickSalePrice` gelmez. Yoksa kiralık değil.
+     */
+    onLoan: z.literal(true).optional(),
   })
   .strict();
 export type PlayerWage = z.infer<typeof PlayerWageSchema>;
@@ -144,6 +149,8 @@ export const SQUAD_CONTRACT_ERROR_CODES = [
   "squad_too_small",
   "player_listed",
   "not_first_team",
+  /** Kiralık oynayan oyuncu yenilenemez, bırakılamaz, satılamaz (GAME_DESIGN › Kiralık oyuncu). */
+  "player_on_loan",
 ] as const;
 
 export const RenewContractResponseSchema = z

@@ -7,6 +7,7 @@ import {
   type TradeBoard,
   type TradeBoardPlayer,
   type TradeErrorCode,
+  type TradeKind,
   type TradeMoney,
   type TradeRules,
   type TradeSide,
@@ -17,6 +18,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-or
 import { activeClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
 import { auctions, clubs, news, players, tradePlayers, trades } from "../db/schema";
+import { isOnLoan, loanBlock, loanSalary } from "../domain/player-loans";
 import { rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import { basePrice, contractSeasonsLeft } from "../domain/pricing";
@@ -28,6 +30,7 @@ import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
 import { transferBanned } from "./loans";
+import { activeLoans, loanCounts, loanRules, loanSeason, startLoan } from "./player-loans";
 import { playingTimeRequestsOf, withPlayingTime } from "./playing-time";
 import { dropFromTactic } from "./squad-tactic";
 
@@ -38,6 +41,10 @@ import { dropFromTactic } from "./squad-tactic";
  * `expired`, oyunculardan biri kulübünün A takımından ayrıldıysa `cancelled` sayılır; satır
  * `pending` kalır (ayrı bir temizlik işi yok). Kabul edilen takas, oyuncuların diğer bekleyen
  * tekliflerini kalıcı olarak `cancelled` yapar.
+ *
+ * Kiralama (`trades.kind = 'loan'`; GAME_DESIGN › Kiralık oyuncu) aynı akıştan geçer: oyuncular tek
+ * yönde gider (A takım ya da PAF), adalet sınırı aranmaz, kabulde oyuncu kiralayanın A takımına
+ * geçer ve `player-loans.ts` kiralamayı kaydeder (sezon sonunda geri döner).
  */
 
 type TradeRow = typeof trades.$inferSelect;
@@ -72,6 +79,7 @@ async function tradeRules(db: Db): Promise<TradeRules> {
     ttlHours: await getSetting(db, "trade.ttlHours"),
     squadMin: await getSetting(db, "league.squadMin"),
     squadMax: await getSetting(db, "league.squadMax"),
+    loan: await loanRules(db),
   };
 }
 
@@ -123,6 +131,7 @@ async function tradeViews(
   if (rows.length === 0) return [];
   const window = await openWindow(db);
   const state = await seasonState(db);
+  const pricing = rows.some((r) => r.kind === "loan") ? await pricingRules(db) : null;
   const items = await db
     .select({ item: tradePlayers, player: players })
     .from(tradePlayers)
@@ -142,8 +151,13 @@ async function tradeViews(
   }
   return rows.map((row) => {
     const list = byTrade.get(row.id) ?? [];
+    const loan = row.kind === "loan";
+    // Kiralamada PAF oyuncusu da olur; kiralık oynayan oyuncu hiçbir teklifte yerinde sayılmaz.
     const inPlace = list.every(
-      ({ item, player }) => player.clubId === item.fromClubId && player.squad === "first",
+      ({ item, player }) =>
+        player.clubId === item.fromClubId &&
+        !isOnLoan(player) &&
+        (loan || player.squad === "first"),
     );
     const side = (clubId: string) =>
       list
@@ -151,7 +165,7 @@ async function tradeViews(
         .map(({ item, player }) => ({
           player: rowToPublic(player, view),
           basePrice: item.basePrice,
-          salary: player.salary,
+          salary: loan && pricing ? loanSalary(player, pricing) : player.salary,
           contractSeasonsLeft: Math.min(
             5,
             contractSeasonsLeft(player.contractUntilSeason, state.season, state.ended),
@@ -159,6 +173,7 @@ async function tradeViews(
         }));
     return {
       id: row.id,
+      ...(loan ? { kind: "loan" as const } : {}),
       proposerClubId: row.proposerClubId,
       receiverClubId: row.receiverClubId,
       proposerPlayers: side(row.proposerClubId),
@@ -194,6 +209,7 @@ export async function clubTrades(
     trades: await tradeViews(db, rows, view, now),
     window: windowView(await openWindow(db)),
     rules: await tradeRules(db),
+    loans: await activeLoans(db, clubId, view),
   };
 }
 
@@ -233,30 +249,46 @@ export async function tradeBoard(
   if (!partner) throw tradeError("invalid_partner", "Bu kulüple takas yapılamaz");
   const window = await openWindow(db);
   const pricing = await pricingRules(db);
-  const boardPlayers = async (id: string, own: boolean): Promise<TradeBoardPlayer[]> => {
+  const rules = await tradeRules(db);
+  const loanCtx = { maxAge: rules.loan!.maxAge, season: await loanSeason(db, window) };
+  // Kulübün tahtası: A takım (takas ve kiralama), PAF (yalnızca kiralama) ve süren kiralamalar.
+  const boardSide = async (id: string, own: boolean) => {
     const listed = await listedPlayerIds(db, id);
-    const squad = await firstSquad(db, id);
+    const squad = await db
+      .select()
+      .from(players)
+      .where(eq(players.clubId, id))
+      .orderBy(desc(players.currentAbility), asc(players.lastName));
     // "Süre istiyor" etiketi takas tahtasında öne çıkar (GAME_DESIGN › Süre isteyen oyuncu).
     const wantsTime = await playingTimeRequestsOf(
       db,
       squad.map((p) => p.id),
       now,
     );
-    return squad.map((p) => ({
+    const boardPlayer = (p: PlayerRow): TradeBoardPlayer => ({
       player: withPlayingTime(rowToPublic(p, view), wantsTime),
       basePrice: basePrice(p.currentAbility, p.age, pricing),
-      salary: own ? p.salary : null,
+      // PAF oyuncusunda (sözleşmesiz) kiralayanın ödeyeceği maaş.
+      salary: own ? loanSalary(p, pricing) : null,
       listed: listed.has(p.id),
-    }));
+      loanable: !listed.has(p.id) && loanBlock(p, loanCtx) === null,
+    });
+    const counts = await loanCounts(db, id);
+    return {
+      players: squad.filter((p) => p.squad === "first").map(boardPlayer),
+      youthPlayers: squad.filter((p) => p.squad === "paf").map(boardPlayer),
+      loanedIn: counts.in,
+      loanedOut: counts.out,
+    };
   };
   const finance = await auctionFinance(db, clubId);
   const partnerFinance = await auctionFinance(db, partnerClubId);
   return {
     window: windowView(window),
-    rules: await tradeRules(db),
+    rules,
     own: {
       clubId,
-      players: await boardPlayers(clubId, true),
+      ...(await boardSide(clubId, true)),
       available: finance.available,
       squadCount: finance.squadCount,
       leadingCount: finance.leadingCount,
@@ -267,7 +299,7 @@ export async function tradeBoard(
     },
     partner: {
       clubId: partnerClubId,
-      players: await boardPlayers(partnerClubId, false),
+      ...(await boardSide(partnerClubId, false)),
       // Herkese açık özet (GAME_DESIGN › Finans görünürlüğü): bloke ve kullanılabilir bütçe yok.
       budget: partnerFinance.budget,
       squadCount: partnerFinance.squadCount,
@@ -302,10 +334,13 @@ async function assertSide(
   const finance = await auctionFinance(tx, clubId);
   const listed = await listedPlayerIds(tx, clubId);
   const listedFirst = (await firstSquad(tx, clubId)).filter((p) => listed.has(p.id)).length;
-  const after = finance.squadCount - leaving.length + arriving.length;
+  // Gelen her oyuncu A takıma girer; gidenlerden yalnızca A takımdakiler kadroyu küçültür
+  // (kiralamada PAF oyuncusu da gidebilir).
+  const leavingFirst = leaving.filter((p) => p.squad === "first").length;
+  const after = finance.squadCount - leavingFirst + arriving.length;
   if (
-    (after + finance.leadingCount > rules.squadMax && arriving.length > leaving.length) ||
-    (after - listedFirst < rules.squadMin && leaving.length > arriving.length)
+    (after + finance.leadingCount > rules.squadMax && arriving.length > leavingFirst) ||
+    (after - listedFirst < rules.squadMin && leavingFirst > arriving.length)
   ) {
     throw tradeError("squad_size", "Takastan sonra kadro sınırların dışına çıkıyor", { clubId });
   }
@@ -320,23 +355,105 @@ async function assertSide(
   }
 }
 
-/** İstenen oyuncular kulübün A takımında mı, havuzda değil mi. */
-async function sidePlayers(tx: Db, clubId: string, ids: readonly string[]): Promise<PlayerRow[]> {
+/**
+ * İstenen oyuncular kulübün A takımında mı (kiralamada PAF da olur), kiralık ya da havuzda değil mi.
+ */
+async function sidePlayers(
+  tx: Db,
+  clubId: string,
+  ids: readonly string[],
+  kind: TradeKind = "trade",
+): Promise<PlayerRow[]> {
   if (ids.length === 0) return [];
-  const rows = await tx
-    .select()
-    .from(players)
-    .where(
-      and(inArray(players.id, [...ids]), eq(players.clubId, clubId), eq(players.squad, "first")),
-    );
+  const rows = (
+    await tx
+      .select()
+      .from(players)
+      .where(and(inArray(players.id, [...ids]), eq(players.clubId, clubId)))
+  ).filter((p) => kind === "loan" || p.squad === "first");
   if (rows.length !== ids.length) {
-    throw tradeError("player_unavailable", "Oyunculardan biri o kulübün A takımında değil");
+    throw tradeError(
+      "player_unavailable",
+      kind === "loan"
+        ? "Oyunculardan biri o kulüpte değil"
+        : "Oyunculardan biri o kulübün A takımında değil",
+    );
+  }
+  // Kiralık oynayan oyuncu sahibinindir: takasa konamaz, yeniden kiralanamaz.
+  if (rows.some(isOnLoan)) {
+    throw tradeError("player_on_loan", "Kiralık oynayan oyuncu teklife konamaz");
   }
   const listed = await listedPlayerIds(tx, clubId);
   if (rows.some((p) => listed.has(p.id))) {
-    throw tradeError("player_listed", "Havuza konmuş oyuncu takasa konamaz");
+    throw tradeError("player_listed", "Havuza konmuş oyuncu teklife konamaz");
   }
   return rows;
+}
+
+const LOAN_BLOCK_MESSAGES = {
+  player_on_loan: "Kiralık oynayan oyuncu teklife konamaz",
+  loan_too_old: "Oyuncu kiralama için yaş sınırının üstünde",
+  loan_contract_ending: "Sözleşmesi bu sezon biten oyuncu kiralanamaz",
+} as const;
+
+interface LoanTerms {
+  ownerId: string;
+  borrowerId: string;
+  /** Kiralamanın bittiği sezon. */
+  season: number;
+  /** Kiralanan oyuncular; `salary` kiralayanın ödeyeceği maaştır (`loanSalary`). */
+  borrowed: PlayerRow[];
+}
+
+/**
+ * Kiralama teklifinin tarafları ve kuralları (GAME_DESIGN › Kiralık oyuncu): oyuncular tek yönde,
+ * yaş sınırı içinde ve sözleşmesi kiralama sezonunda bitmiyor; iki kulüp de kiralama sınırının
+ * (`loanPlayer.maxIn` / `maxOut`) içinde. Teklif gönderilirken ve kabul edilirken çağrılır.
+ */
+async function loanTerms(
+  tx: Db,
+  offer: {
+    window: AuctionRow;
+    proposerId: string;
+    receiverId: string;
+    fromProposer: readonly PlayerRow[];
+    fromReceiver: readonly PlayerRow[];
+    rules: TradeRules;
+  },
+): Promise<LoanTerms> {
+  const { window, proposerId, receiverId, fromProposer, fromReceiver, rules } = offer;
+  if (fromProposer.length > 0 && fromReceiver.length > 0) {
+    throw tradeError("player_unavailable", "Kiralamada oyuncular tek yönde gider");
+  }
+  const lending = fromProposer.length > 0;
+  const ownerId = lending ? proposerId : receiverId;
+  const borrowerId = lending ? receiverId : proposerId;
+  const list = lending ? fromProposer : fromReceiver;
+  const limits = rules.loan ?? (await loanRules(tx));
+  const season = await loanSeason(tx, window);
+  for (const p of list) {
+    const block = loanBlock(p, { maxAge: limits.maxAge, season });
+    if (block) throw tradeError(block, LOAN_BLOCK_MESSAGES[block], { playerId: p.id });
+  }
+  if ((await loanCounts(tx, borrowerId)).in + list.length > limits.maxIn) {
+    throw tradeError("loan_limit", "Kiralayan kulüp kiralama sınırına ulaştı", {
+      clubId: borrowerId,
+      side: "in",
+    });
+  }
+  if ((await loanCounts(tx, ownerId)).out + list.length > limits.maxOut) {
+    throw tradeError("loan_limit", "Kiraya veren kulüp kiralama sınırına ulaştı", {
+      clubId: ownerId,
+      side: "out",
+    });
+  }
+  const pricing = await pricingRules(tx);
+  return {
+    ownerId,
+    borrowerId,
+    season,
+    borrowed: list.map((p) => ({ ...p, salary: loanSalary(p, pricing) })),
+  };
 }
 
 /** Teklif gönder (shared `proposeTrade`). */
@@ -369,16 +486,33 @@ export async function proposeTrade(
       throw tradeError("too_many_open", "Açık teklif sınırına ulaştın");
     }
 
-    const offered = await sidePlayers(tx, clubId, body.offeredPlayerIds);
-    const requested = await sidePlayers(tx, receiverId, body.requestedPlayerIds);
+    const kind = body.kind ?? "trade";
+    const offered = await sidePlayers(tx, clubId, body.offeredPlayerIds, kind);
+    const requested = await sidePlayers(tx, receiverId, body.requestedPlayerIds, kind);
+    const loan =
+      kind === "loan"
+        ? await loanTerms(tx, {
+            window,
+            proposerId: clubId,
+            receiverId,
+            fromProposer: offered,
+            fromReceiver: requested,
+            rules,
+          })
+        : null;
     const pricing = await pricingRules(tx);
     const priceOf = (p: PlayerRow) => basePrice(p.currentAbility, p.age, pricing);
     const money = body.money ?? null;
+    // Kiralama bedelini kiralayan öder (gövde şeması da denetler).
+    if (loan && money && (money.payer === "proposer" ? clubId : receiverId) !== loan.borrowerId) {
+      throw new HttpError(400, "validation_error", "Kiralama bedelini kiralayan kulüp öder");
+    }
     const values = {
       proposer: tradeSideValue("proposer", offered.map(priceOf), money),
       receiver: tradeSideValue("receiver", requested.map(priceOf), money),
     };
-    if (!tradeValueGapOk(values.proposer, values.receiver, rules.maxValueGap)) {
+    // Kiralamada adalet sınırı yok: oyuncu geri döner, bedel isteğe bağlıdır.
+    if (!loan && !tradeValueGapOk(values.proposer, values.receiver, rules.maxValueGap)) {
       throw tradeError("value_gap", "Değerler arasındaki fark çok büyük", {
         ...values,
         minRatio: 1 - rules.maxValueGap,
@@ -388,7 +522,7 @@ export async function proposeTrade(
     await assertSide(tx, {
       clubId,
       leaving: offered,
-      arriving: requested,
+      arriving: loan?.borrowerId === clubId ? loan.borrowed : requested,
       pays: money?.payer === "proposer" ? money.amount : 0,
       rules,
     });
@@ -402,6 +536,7 @@ export async function proposeTrade(
         auctionId: window.id,
         proposerClubId: clubId,
         receiverClubId: receiverId,
+        kind,
         money: money?.amount ?? 0,
         moneyPayer: money?.payer ?? null,
         proposerValue: values.proposer,
@@ -424,19 +559,26 @@ export async function proposeTrade(
     );
     const names = (list: PlayerRow[]) =>
       list.length ? list.map(fullName).join(", ") : "oyuncu yok";
+    const whoPays = money?.payer === "proposer" ? `${proposer.name} öder` : "sen ödersin";
     await queueClubEmails(tx, [
       {
         clubId: receiverId,
         topic: "trade",
         key: `trade:${row!.id}:proposed`,
-        title: `${proposer.name} takas teklif etti`,
-        body: [
-          `Verdiği: ${names(offered)}.`,
-          `İstediği: ${names(requested)}.`,
-          money
-            ? `Para: ${euros(money.amount)} (${money.payer === "proposer" ? `${proposer.name} öder` : "sen ödersin"}).`
-            : null,
-        ]
+        title: `${proposer.name} ${loan ? "kiralama" : "takas"} teklif etti`,
+        body: (loan
+          ? [
+              offered.length
+                ? `Sezon sonuna kadar kiraya vermek istediği: ${names(offered)}.`
+                : `Sezon sonuna kadar kiralamak istediği: ${names(requested)}.`,
+              money ? `Kiralama bedeli: ${euros(money.amount)} (${whoPays}).` : null,
+            ]
+          : [
+              `Verdiği: ${names(offered)}.`,
+              `İstediği: ${names(requested)}.`,
+              money ? `Para: ${euros(money.amount)} (${whoPays}).` : null,
+            ]
+        )
           .filter(Boolean)
           .join(" "),
         path: "/trades",
@@ -494,37 +636,74 @@ export async function acceptTrade(
     const items = await tx.select().from(tradePlayers).where(eq(tradePlayers.tradeId, row.id));
     const idsFrom = (clubId: string) =>
       items.filter((i) => i.fromClubId === clubId).map((i) => i.playerId);
-    const fromProposer = await sidePlayers(tx, row.proposerClubId, idsFrom(row.proposerClubId));
-    const fromReceiver = await sidePlayers(tx, row.receiverClubId, idsFrom(row.receiverClubId));
+    const fromProposer = await sidePlayers(
+      tx,
+      row.proposerClubId,
+      idsFrom(row.proposerClubId),
+      row.kind,
+    );
+    const fromReceiver = await sidePlayers(
+      tx,
+      row.receiverClubId,
+      idsFrom(row.receiverClubId),
+      row.kind,
+    );
     const rules = await tradeRules(tx);
+    // Kiralama kuralları (yaş, sözleşme, sınırlar) kabulde yeniden denetlenir.
+    const loan =
+      row.kind === "loan"
+        ? await loanTerms(tx, {
+            window,
+            proposerId: row.proposerClubId,
+            receiverId: row.receiverClubId,
+            fromProposer,
+            fromReceiver,
+            rules,
+          })
+        : null;
+    // Kiralayan için gelen oyuncunun maaşı, ödeyeceği maaştır (sözleşmesiz PAF oyuncusunda formül).
+    const arrivingAt = (clubId: string, list: PlayerRow[]) =>
+      loan?.borrowerId === clubId ? loan.borrowed : list;
     const money = moneyOf(row);
     const pays = (side: TradeSide) => (money?.payer === side ? money.amount : 0);
     await assertSide(tx, {
       clubId: row.proposerClubId,
       leaving: fromProposer,
-      arriving: fromReceiver,
+      arriving: arrivingAt(row.proposerClubId, fromReceiver),
       pays: pays("proposer"),
       rules,
     });
     await assertSide(tx, {
       clubId: row.receiverClubId,
       leaving: fromReceiver,
-      arriving: fromProposer,
+      arriving: arrivingAt(row.receiverClubId, fromProposer),
       pays: pays("receiver"),
       rules,
     });
 
     // Oyuncular sözleşmesiyle geçer: önce hepsi yeni kulübe (numarasız), sonra numara verilir
-    // (eski numarası yeni kulüpte boşsa o, değilse en küçük boş numara).
+    // (eski numarası yeni kulüpte boşsa o, değilse en küçük boş numara). Kiralamada oyuncu
+    // kiralayanın A takımına geçer ve kiralama kaydedilir (maaşı kiralayan öder).
     const moves = [
       ...fromProposer.map((p) => ({ player: p, from: row.proposerClubId, to: row.receiverClubId })),
       ...fromReceiver.map((p) => ({ player: p, from: row.receiverClubId, to: row.proposerClubId })),
     ];
-    for (const { player, to } of moves) {
+    for (const { player, from, to } of moves) {
       await tx
         .update(players)
         .set({ clubId: to, squad: "first", shirtNumber: null, updatedAt: now })
         .where(eq(players.id, player.id));
+      if (loan) {
+        await startLoan(tx, {
+          player,
+          ownerClubId: from,
+          borrowerClubId: to,
+          season: loan.season,
+          salary: loan.borrowed.find((b) => b.id === player.id)?.salary ?? player.salary,
+          tradeId: row.id,
+          now,
+        });
+      }
     }
     for (const { player, from, to } of moves) {
       const [taken] = player.shirtNumber
@@ -543,15 +722,16 @@ export async function acceptTrade(
       await dropFromTactic(tx, from, player.id);
     }
 
-    // Para kesintisiz geçer.
+    // Para kesintisiz geçer (kiralamada kiralama bedeli).
     if (money) {
       const payer = money.payer === "proposer" ? proposer : receiver;
       const payee = money.payer === "proposer" ? receiver : proposer;
+      const what = loan ? "Kiralama" : "Takas";
       await addTransaction(tx, {
         clubId: payer.id,
         amount: -money.amount,
         kind: "transferPurchase",
-        description: `Takas: ${payee.name}`,
+        description: `${what}: ${payee.name}`,
         season: window.season,
         reference: row.id,
         at: now,
@@ -560,7 +740,7 @@ export async function acceptTrade(
         clubId: payee.id,
         amount: money.amount,
         kind: "transferSale",
-        description: `Takas: ${payer.name}`,
+        description: `${what}: ${payer.name}`,
         season: window.season,
         reference: row.id,
         at: now,
@@ -597,28 +777,40 @@ export async function acceptTrade(
     const line = (from: { name: string }, to: { name: string }, list: PlayerRow[]) =>
       list.length ? `${from.name} → ${to.name}: ${list.map(fullName).join(", ")}` : null;
     const body = [
+      loan ? "Sezon sonuna kadar kiralık." : null,
       line(proposer, receiver, fromProposer),
       line(receiver, proposer, fromReceiver),
       money
-        ? `Para: ${euros(money.amount)} (${(money.payer === "proposer" ? proposer : receiver).name} öder)`
+        ? `${loan ? "Kiralama bedeli" : "Para"}: ${euros(money.amount)} (${(money.payer === "proposer" ? proposer : receiver).name} öder)`
         : null,
     ]
       .filter((l): l is string => l !== null)
       .join("\n");
     // Mesaj kutusu ve e-posta: gönderene kabul, iki kulübe kadro hareketi.
     const moveLine = (arriving: PlayerRow[], leaving: PlayerRow[]) =>
-      [
-        arriving.length ? `Gelen: ${arriving.map(fullName).join(", ")}.` : null,
-        leaving.length ? `Giden: ${leaving.map(fullName).join(", ")}.` : null,
-      ]
+      (loan
+        ? [
+            arriving.length
+              ? `Kiralık gelen: ${arriving.map(fullName).join(", ")} (sezon sonuna kadar; maaşını sen ödersin).`
+              : null,
+            leaving.length
+              ? `Kiraya giden: ${leaving.map(fullName).join(", ")} (sezon sonunda döner).`
+              : null,
+          ]
+        : [
+            arriving.length ? `Gelen: ${arriving.map(fullName).join(", ")}.` : null,
+            leaving.length ? `Giden: ${leaving.map(fullName).join(", ")}.` : null,
+          ]
+      )
         .filter(Boolean)
         .join(" ");
+    const noun = loan ? "Kiralama" : "Takas";
     await queueClubEmails(tx, [
       {
         clubId: proposer.id,
         topic: "trade",
         key: `trade:${row.id}:accepted`,
-        title: `${receiver.name} takas teklifini kabul etti`,
+        title: `${receiver.name} ${noun.toLocaleLowerCase("tr-TR")} teklifini kabul etti`,
         body: moveLine(fromReceiver, fromProposer),
         path: "/trades",
       },
@@ -626,7 +818,7 @@ export async function acceptTrade(
         clubId: proposer.id,
         topic: "squad",
         key: `trade:${row.id}:squad`,
-        title: `Takas tamam: ${receiver.name}`,
+        title: `${noun} tamam: ${receiver.name}`,
         body: moveLine(fromReceiver, fromProposer),
         path: "/club",
       },
@@ -634,7 +826,7 @@ export async function acceptTrade(
         clubId: receiver.id,
         topic: "squad",
         key: `trade:${row.id}:squad`,
-        title: `Takas tamam: ${proposer.name}`,
+        title: `${noun} tamam: ${proposer.name}`,
         body: moveLine(fromProposer, fromReceiver),
         path: "/club",
       },
@@ -642,7 +834,7 @@ export async function acceptTrade(
 
     await tx.insert(news).values({
       kind: "headline",
-      title: `Takas: ${proposer.name} – ${receiver.name}`,
+      title: `${loan ? "Kiralık" : "Takas"}: ${proposer.name} – ${receiver.name}`,
       body,
       author: SYSTEM_NEWS_AUTHOR,
       source: "system",
@@ -685,13 +877,14 @@ export async function closeTrade(
       .where(eq(trades.id, row.id))
       .returning();
     const [actor] = await tx.select({ name: clubs.name }).from(clubs).where(eq(clubs.id, clubId));
+    const noun = row.kind === "loan" ? "kiralama" : "takas";
     await queueClubEmails(tx, [
       action === "reject"
         ? {
             clubId: row.proposerClubId,
             topic: "trade",
             key: `trade:${row.id}:rejected`,
-            title: `${actor?.name ?? "Karşı taraf"} takas teklifini reddetti`,
+            title: `${actor?.name ?? "Karşı taraf"} ${noun} teklifini reddetti`,
             body: "Teklifin reddedildi; oyuncular yerinde kaldı.",
             path: "/trades",
           }
@@ -699,8 +892,8 @@ export async function closeTrade(
             clubId: row.receiverClubId,
             topic: "trade",
             key: `trade:${row.id}:withdrawn`,
-            title: `${actor?.name ?? "Gönderen"} takas teklifini geri çekti`,
-            body: "Sana gelen takas teklifi artık geçerli değil.",
+            title: `${actor?.name ?? "Gönderen"} ${noun} teklifini geri çekti`,
+            body: `Sana gelen ${noun} teklifi artık geçerli değil.`,
             path: "/trades",
           },
     ]);
