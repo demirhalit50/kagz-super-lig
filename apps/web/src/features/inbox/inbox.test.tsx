@@ -60,6 +60,23 @@ describe("mesaj kutusu", () => {
     expect((await api.getInboxUnread()).unread).toBe(0);
   });
 
+  it("mesaj silinir; okunanların hepsi silinir", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderWith(<InboxPage />);
+    const list = await screen.findByRole("list", { name: "Mesajlar" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+    fireEvent.click(within(list).getByRole("button", { name: /Sil: .*Antrenman raporu/ }));
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(3));
+
+    fireEvent.click(screen.getByRole("button", { name: "Okunanları sil" }));
+    await waitFor(() =>
+      expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(
+        within(list).getAllByRole("listitem").length,
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Okunanları sil" })).not.toBeInTheDocument();
+  });
+
   it("troll botun mesajına bir kez cevap yazılır", async () => {
     renderWith(<InboxPage />);
     const list = await screen.findByRole("list", { name: "Mesajlar" });

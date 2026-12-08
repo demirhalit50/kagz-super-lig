@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { InboxItem } from "@/features/inbox/InboxUi";
-import { useInbox, useMarkInboxRead } from "@/hooks/queries";
+import { useDeleteInbox, useInbox, useMarkInboxRead } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -12,7 +12,9 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
 export function InboxPage() {
   const inbox = useInbox();
   const markAll = useMarkInboxRead();
+  const remove = useDeleteInbox();
   const unread = inbox.data?.unread ?? 0;
+  const readCount = (inbox.data?.messages ?? []).filter((m) => m.read).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -38,8 +40,23 @@ export function InboxPage() {
         <Link to="/profile" className="text-home underline-offset-2 hover:underline">
           Hesabım
         </Link>{" "}
-        sayfasından türüne göre kapatabilirsin.
+        sayfasından türüne göre kapatabilirsin. Eski mesajlar bir süre sonra kendiliğinden silinir.
       </p>
+      {readCount > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          disabled={remove.isPending}
+          onClick={() => {
+            if (window.confirm(`Okunmuş ${readCount} mesaj silinsin mi? Geri alınamaz.`)) {
+              remove.mutate({ read: true });
+            }
+          }}
+        >
+          Okunanları sil
+        </Button>
+      )}
       {inbox.isLoading ? (
         <LoadingList rows={4} />
       ) : inbox.error || !inbox.data ? (

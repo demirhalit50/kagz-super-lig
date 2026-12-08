@@ -92,5 +92,20 @@ describe.runIf(HAS_TEST_DB)("mesaj kutusu (gerçek veritabanı)", () => {
     // Başkasının mesajı okundu yapılamaz (yalnızca kendi kutusu).
     const [own] = await db.select().from(inboxMessages).where(eq(inboxMessages.userId, userB!.id));
     expect(own!.readAt).not.toBeNull();
+
+    // Silme: başkasının mesajı silinmez; seçilen ya da okunmuşların hepsi silinir.
+    const bId = String(own!.id);
+    InboxSchema.parse((await call("POST", "/me/inbox/delete", cookieA, { ids: [bId] })).json());
+    expect(await db.select().from(inboxMessages).where(eq(inboxMessages.id, own!.id))).toHaveLength(
+      1,
+    );
+    expect((await call("POST", "/me/inbox/delete", cookieB, {})).statusCode).toBe(400);
+    const left = InboxSchema.parse(
+      (await call("POST", "/me/inbox/delete", cookieB, { read: true })).json(),
+    );
+    expect(left.messages.filter((m) => m.read)).toEqual([]);
+    expect(await db.select().from(inboxMessages).where(eq(inboxMessages.id, own!.id))).toHaveLength(
+      0,
+    );
   });
 });

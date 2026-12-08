@@ -1,9 +1,9 @@
 import { INBOX_TOPIC_LABELS, TROLL_REPLY_MAX, type InboxMessage } from "@kagz/shared";
-import { ChevronRight, Mail, Reply } from "lucide-react";
+import { ChevronRight, Mail, Reply, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { useInboxUnread, useMarkInboxRead, useReplyInbox } from "@/hooks/queries";
+import { useDeleteInbox, useInboxUnread, useMarkInboxRead, useReplyInbox } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +34,7 @@ export function InboxHeaderLink() {
 /** Tek mesaj: dokununca okundu olur; ilgili sayfa varsa oraya gider. */
 export function InboxItem({ message }: { message: InboxMessage }) {
   const mark = useMarkInboxRead();
+  const remove = useDeleteInbox();
   const onOpen = () => {
     if (!message.read) mark.mutate([message.id]);
   };
@@ -57,19 +58,33 @@ export function InboxItem({ message }: { message: InboxMessage }) {
   );
   return (
     <li>
-      {message.path ? (
-        <Link to={message.path} onClick={onOpen} className={cn(box, "relative pr-9")}>
-          {content}
-          <ChevronRight
-            aria-hidden
-            className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
-          />
-        </Link>
-      ) : (
-        <button type="button" onClick={onOpen} className={box}>
-          {content}
+      <div className="flex items-stretch gap-1">
+        <div className="min-w-0 flex-1">
+          {message.path ? (
+            <Link to={message.path} onClick={onOpen} className={cn(box, "relative pr-9")}>
+              {content}
+              <ChevronRight
+                aria-hidden
+                className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted"
+              />
+            </Link>
+          ) : (
+            <button type="button" onClick={onOpen} className={box}>
+              {content}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={`Sil: ${message.title}`}
+          title="Sil"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate({ ids: [message.id] })}
+          className="flex w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-danger"
+        >
+          <Trash2 className="size-4" aria-hidden />
         </button>
-      )}
+      </div>
       {message.topic === "troll" && <TrollReply message={message} />}
     </li>
   );

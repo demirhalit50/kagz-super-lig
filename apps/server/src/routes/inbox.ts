@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { contract, INBOX_LIMIT, type Inbox } from "@kagz/shared";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import type { Db } from "../db/client";
@@ -71,6 +71,19 @@ export function inboxRoutes(app: FastifyInstance, deps: AppDeps) {
       .update(inboxMessages)
       .set({ readAt: clock() })
       .where(body.ids ? and(mine, inArray(inboxMessages.id, body.ids.map(Number))) : mine);
+    return inboxOf(db, user!.id, clock());
+  });
+
+  // Mesaj sil (kişinin kendi verisi: işlem kaydı yok). Troll cevabı mesajla birlikte silinir.
+  registerRoute(app, contract.deleteInbox, async ({ body, user }) => {
+    const mine = eq(inboxMessages.userId, user!.id);
+    await db
+      .delete(inboxMessages)
+      .where(
+        body.ids
+          ? and(mine, inArray(inboxMessages.id, body.ids.map(Number)))
+          : and(mine, isNotNull(inboxMessages.readAt)),
+      );
     return inboxOf(db, user!.id, clock());
   });
 

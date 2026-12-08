@@ -13,6 +13,7 @@ import { isFeatureReady } from "@/lib/features";
 import type {
   ClearMatchFixingBody,
   MatchFixingPenaltyBody,
+  DeleteInboxBody,
   AttributeKey,
   AdminClubChanges,
   AdminCreateBotClubBody,
@@ -448,6 +449,18 @@ export function useMarkInboxRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids?: string[]) => api.markInboxRead({ body: ids ? { ids } : {} }),
+    onSuccess: (inbox) => {
+      qc.setQueryData(INBOX_KEY, inbox);
+      qc.setQueryData(INBOX_UNREAD_KEY, { unread: inbox.unread });
+    },
+  });
+}
+
+/** Mesaj sil: seçilenler (`ids`) ya da okunmuşların hepsi (`read: true`). */
+export function useDeleteInbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DeleteInboxBody) => api.deleteInbox({ body }),
     onSuccess: (inbox) => {
       qc.setQueryData(INBOX_KEY, inbox);
       qc.setQueryData(INBOX_UNREAD_KEY, { unread: inbox.unread });
