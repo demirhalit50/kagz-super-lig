@@ -82,10 +82,10 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [S][F] Şike tespiti ve cezaları (kullanıcı isteği, 2026-12-08; GAME_DESIGN › Admin paneli ve güven › Şike tespiti; sunucu `social/match-fixing*.ts`, Halit'in Claude'u)
   - [x] [S] Sözleşme: şüphe puanı, şüpheli maçlar listesi, cezalar, şike iddiası, tarama ve simülasyon uçları; `matchFixing` mesaj kutusu ve bildirim türü, `matchFixing` haber türü, `fine` bütçe hareketi, eksi cüzdan
   - [x] [F] (sunucu) Şüphe puanı (lig maçı bitince) ve kırmızı bülten (adminlerin mesaj kutusu ve telefon), işlem kaydında yalnızca adminlerin gördüğü kayıtlar
-  - [ ] [F] (sunucu) Cezalar: puan silme, para cezası, kupon iptali (eksi cüzdan), moral cezası, herkese duyuru; kendi kulübünün maçında admin karar veremez
+  - [x] [F] (sunucu) Cezalar: puan silme, para cezası, kupon iptali (eksi cüzdan), moral cezası, herkese duyuru; kendi kulübünün maçında admin karar veremez
   - [ ] [F] (sunucu) Şike iddiası: sezonda 3, admin kuyruğu, karara bağlama
   - [ ] [F] (sunucu) Detaylı tarama ve karşı-olgu simülasyonu (maç günü işinde)
-  - [ ] [F] Web: Admin › Şüpheli maçlar, tarama ve ceza ekranı; maç ekranında "Şike iddiası"; mock; kılavuz
+  - [ ] [F] Web: Admin › Şüpheli maçlar, tarama ve ceza ekranı; maç ekranında "Şike iddiası"; mock; kılavuz (liste, tarama ve ceza ekranı yapıldı; iddia ve simülasyon ekranı kaldı)
 - [x] [S][B][F] Maç içi danışman (kullanıcı isteği, 2026-12-08; GAME_DESIGN › Analist › Maç içi danışman): rakibi maçta görünenden okuma, analistin Gözlem'i kadar rakibin o an geçerli gizli bilgisi, devre arası, yorgunluk ve kart önerisi
   - [x] [S] Sözleşme: `getLiveScout` (`live-scout.ts`: kurallar + analistin gördükleri), `RevealedTacticSchema`
   - [x] [B] Sunucu: rakibin o an geçerli taktiği (asıl + devreye girmiş canlı emirler + etkin senaryo), Gözlem süzgeci, yayınlanmış saniye sınırı; `liveAdvice.rules` (motor 0.30.1: `MatchResult.tactics` taktik geçmişi, sonucu değiştirmez)

@@ -310,3 +310,45 @@ export const friendlyWagers = pgTable(
     index("friendly_wagers_open_idx").on(t.settledAt),
   ],
 );
+
+/**
+ * Şike cezaları (GAME_DESIGN › Şike tespiti › Cezalar; `social/match-fixing-penalty.ts`). Puan
+ * silme `point_deductions`'a, para cezası bütçe hareketine yazılır; bu satır kararın kendisidir
+ * (moral cezası buradan okunur: `morale` ise kulübün sonraki lig maçlarında moral düşer).
+ */
+export const matchFixingPenalties = pgTable(
+  "match_fixing_penalties",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    season: integer("season").notNull(),
+    points: integer("points").notNull(),
+    fine: bigint("fine", { mode: "number" }).notNull(),
+    cancelBets: boolean("cancel_bets").notNull(),
+    morale: boolean("morale").notNull(),
+    /** Moral cezası kaç lig maçı sürer (ceza anındaki ayar). */
+    moraleMatches: integer("morale_matches").notNull().default(0),
+    moraleAmount: doublePrecision("morale_amount").notNull().default(0),
+    announced: boolean("announced").notNull(),
+    reason: text("reason").notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("match_fixing_penalties_club").on(t.clubId, t.createdAt)],
+);
+
+/**
+ * Kuponları iptal edilen maçlar: bu maçın seçimleri her zaman geçersiz (void) sayılır
+ * (`social/betting.ts` › `selectionStatuses`). Maç başına bir kez.
+ */
+export const matchFixingBetCancels = pgTable("match_fixing_bet_cancels", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -67,6 +67,7 @@ import { settleBetting } from "../social/betting";
 import { settleFriendlyWagers } from "../social/friendly-wagers";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
 import { scoreMatchFixing } from "../social/match-fixing";
+import { matchFixingMorale } from "../social/match-fixing-penalty";
 import type { VoiceBackend } from "../voice/livekit";
 import { closeEndedMatchRooms } from "../voice/rooms";
 
@@ -160,7 +161,10 @@ type FixtureRow = typeof fixtures.$inferSelect;
 async function loadTeam(
   db: Db,
   clubId: string,
-  fixture: Pick<FixtureRow, "id" | "seed" | "scheduledAt" | "homeClubId" | "awayClubId">,
+  fixture: Pick<
+    FixtureRow,
+    "id" | "seed" | "scheduledAt" | "homeClubId" | "awayClubId" | "competition"
+  >,
   recovery: RecoveryRules,
   friendly = false,
 ): Promise<EngineTeam> {
@@ -205,7 +209,15 @@ async function loadTeam(
   // Dostluk maçında sakatlık olmaz (GAME_DESIGN › Dostluk maçı).
   const staff = friendly ? { ...withCounter, injuryRisk: 0 } : withCounter;
   // Basın toplantısı morali (GAME_DESIGN › Basın toplantısı); moral normalse alan yazılmaz.
-  const moraleBonus = await pressMoraleBonus(db, fixture.id, clubId);
+  // Şike moral cezası (GAME_DESIGN › Şike tespiti › Cezalar) da buraya eklenir (−2…2 arası).
+  const moraleBonus = Math.max(
+    -2,
+    Math.min(
+      2,
+      (await pressMoraleBonus(db, fixture.id, clubId)) +
+        (await matchFixingMorale(db, clubId, fixture)),
+    ),
+  );
   return {
     meta: { id: club.id, name: club.name },
     players: chosen.map((row, i) => ({

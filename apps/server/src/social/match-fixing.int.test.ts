@@ -1,14 +1,31 @@
 import { autoPickTactic } from "@kagz/engine";
-import { MatchFixingCasesSchema, type Tactic } from "@kagz/shared";
+import {
+  MatchFixingCasesSchema,
+  MatchFixingDetailSchema,
+  MatchFixingPenaltyResultSchema,
+  type Tactic,
+} from "@kagz/shared";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, fixtures, inboxMessages, players, tactics, users } from "../db/schema";
-import { matchFixingScores } from "../db/schema-social";
+import {
+  auditLog,
+  budgetTransactions,
+  fixtures,
+  inboxMessages,
+  news,
+  players,
+  pointDeductions,
+  tactics,
+  users,
+} from "../db/schema";
+import { coupons, matchFixingScores, walletTransactions } from "../db/schema-social";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
+import { balanceOf } from "./betting";
+import { matchFixingMorale } from "./match-fixing-penalty";
 import {
   addAdmin,
   addFixture,
@@ -25,6 +42,7 @@ let A: TestClub;
 let B: TestClub;
 let adminCookie: string;
 let ownerCookie: string;
+let fixtureId: string;
 
 describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
   beforeAll(async () => {
@@ -70,6 +88,7 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
   it("lig maçı bitince puan yazılır, eşiği geçen için adminlere kırmızı bülten", async () => {
     await sabotage(A);
     const id = await addFixture(db, A.id, B.id, -1);
+    fixtureId = id;
     for (let i = 0; i < 3; i++) {
       const [f] = await db.select().from(fixtures).where(eq(fixtures.id, id));
       if (f!.status === "played") break;
@@ -128,5 +147,132 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
       );
     expect(await actions(ownerCookie)).not.toContain("matchFixing.flag");
     expect(await actions(adminCookie)).toContain("matchFixing.flag");
+  }, 60_000);
+
+  const post = (url: string, cookie: string, payload: object) =>
+    app.inject({ method: "POST", url: `/api${url}`, headers: { cookie }, payload });
+
+  it("tarama, ceza (puan, para, kupon iptali, moral, duyuru) ve temize çıkarma", async () => {
+    // Bir menajer bu maçtan tek maçlık kuponla 300 jeton kazanmış (100 × 3,0).
+    const [owner] = await db.select().from(users).where(eq(users.email, B.email));
+    const [coupon] = await db
+      .insert(coupons)
+      .values({
+        userId: owner!.id,
+        stake: 100,
+        selections: [
+          {
+            fixtureId,
+            market: "result",
+            pick: "1",
+            banko: false,
+            odds: 3,
+            playerName: null,
+            status: "won",
+          },
+        ],
+        status: "won",
+        payout: 300,
+        settledAt: new Date(),
+      })
+      .returning();
+    await db.insert(walletTransactions).values([
+      { userId: owner!.id, kind: "stake", amount: -100, refId: coupon!.id, dedupeKey: `t-stake` },
+      { userId: owner!.id, kind: "payout", amount: 300, refId: coupon!.id, dedupeKey: `t-payout` },
+    ]);
+    const before = await balanceOf(db, owner!.id);
+
+    // Detaylı tarama: yalnızca admin.
+    expect((await call(`/admin/match-fixing/${fixtureId}`, ownerCookie)).statusCode).toBe(403);
+    const detail = MatchFixingDetailSchema.parse(
+      (await call(`/admin/match-fixing/${fixtureId}`, adminCookie)).json(),
+    );
+    expect(detail.suspects[0]!.clubId).toBe(A.id);
+    expect(detail.bets).toHaveLength(1);
+    expect(detail.betsCancelled).toBe(false);
+
+    // Boş ceza olmaz.
+    const empty = await post(`/admin/match-fixing/${fixtureId}/penalty`, adminCookie, {
+      clubId: A.id,
+      reason: "Kaleye saha oyuncusu",
+      points: 0,
+      fine: 0,
+      cancelBets: false,
+      morale: false,
+      announce: false,
+    });
+    expect(empty.statusCode).toBe(400);
+
+    const res = await post(`/admin/match-fixing/${fixtureId}/penalty`, adminCookie, {
+      clubId: A.id,
+      reason: "Kaleye saha oyuncusu",
+      points: 3,
+      fine: 1_000_000,
+      cancelBets: true,
+      morale: true,
+      announce: true,
+      message: "Bir daha olmasın.",
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const result = MatchFixingPenaltyResultSchema.parse(res.json());
+    expect(result.penalty).toMatchObject({ clubId: A.id, points: 3, fine: 1_000_000 });
+    expect(result.bets).toMatchObject({ coupons: 1, liveBets: 0, reclaimed: 200 });
+    // Maç void sayıldı: kupon 100 öder, kazanılan 200 geri alınır.
+    expect(await balanceOf(db, owner!.id)).toBe(before - 200);
+
+    expect(await db.select().from(pointDeductions).where(eq(pointDeductions.clubId, A.id))).toEqual(
+      [expect.objectContaining({ points: 3 })],
+    );
+    const fines = await db
+      .select()
+      .from(budgetTransactions)
+      .where(and(eq(budgetTransactions.clubId, A.id), eq(budgetTransactions.kind, "fine")));
+    expect(fines.map((f) => f.amount)).toEqual([-1_000_000]);
+    const items = await db.select().from(news).where(eq(news.kind, "matchFixing"));
+    expect(items).toHaveLength(1);
+    expect(items[0]!.body).toContain("Bir daha olmasın.");
+
+    // İkinci kez kupon iptali olmaz.
+    const again = await post(`/admin/match-fixing/${fixtureId}/penalty`, adminCookie, {
+      clubId: A.id,
+      reason: "Kaleye saha oyuncusu",
+      points: 0,
+      fine: 0,
+      cancelBets: true,
+      morale: false,
+      announce: false,
+    });
+    expect(again.statusCode).toBe(409);
+
+    // Moral cezası sonraki lig maçında düşer, geçmiş maçta yok.
+    const [f] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
+    const next = {
+      id: "x",
+      competition: "league" as const,
+      scheduledAt: new Date(Date.now() + 86_400_000),
+    };
+    expect(await matchFixingMorale(db, A.id, next)).toBeLessThan(0);
+    expect(await matchFixingMorale(db, A.id, f!)).toBe(0);
+    expect(await matchFixingMorale(db, B.id, next)).toBe(0);
+
+    // Diğer kulüp temize çıkar; tarama kararları gösterir.
+    const cleared = await post(`/admin/match-fixing/${fixtureId}/clear`, adminCookie, {
+      clubId: B.id,
+      reason: "Normal maç, sorun yok",
+    });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    const after = MatchFixingDetailSchema.parse(cleared.json());
+    expect(after.betsCancelled).toBe(true);
+    expect(after.penalties).toHaveLength(1);
+    expect(Object.fromEntries(after.suspects.map((s) => [s.clubId, s.status]))).toEqual({
+      [A.id]: "punished",
+      [B.id]: "cleared",
+    });
+
+    // Ceza kararı herkese açık işlem kaydında.
+    const ownerActions = (
+      (await call("/audit-log?limit=100", ownerCookie)).json().entries as { action: string }[]
+    ).map((e) => e.action);
+    expect(ownerActions).toContain("matchFixing.penalty");
   }, 60_000);
 });

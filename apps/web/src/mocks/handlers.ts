@@ -52,7 +52,13 @@ import {
   updatePlayer,
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
-import { mockMatchFixingCases, resetMatchFixing } from "./match-fixing";
+import {
+  mockClear,
+  mockMatchFixingCases,
+  mockMatchFixingDetail,
+  mockPenalize,
+  resetMatchFixing,
+} from "./match-fixing";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import {
   asKitKind,
@@ -2850,6 +2856,30 @@ export const handlers = [
   handle(contract.adminListMatchFixing, () => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
     return mockMatchFixingCases(session.user());
+  }),
+
+  handle(contract.adminGetMatchFixing, ({ params }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return (
+      mockMatchFixingDetail(params.fixtureId ?? "", session.user()) ??
+      error(404, "not_found", "Şüpheli maç bulunamadı")
+    );
+  }),
+
+  handle(contract.adminPenalizeMatchFixing, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminPenalizeMatchFixing.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = mockPenalize(params.fixtureId ?? "", parsed.data, session.user());
+    return r.ok ? r.value : error(r.status, r.code, r.message);
+  }),
+
+  handle(contract.adminClearMatchFixing, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminClearMatchFixing.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = mockClear(params.fixtureId ?? "", parsed.data, session.user());
+    return r.ok ? r.value : error(r.status, r.code, r.message);
   }),
 
   ...liveHandlers(() => session.user()),

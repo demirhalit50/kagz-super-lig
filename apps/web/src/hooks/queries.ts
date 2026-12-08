@@ -11,6 +11,8 @@ import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
 import type {
+  ClearMatchFixingBody,
+  MatchFixingPenaltyBody,
   AttributeKey,
   AdminClubChanges,
   AdminCreateBotClubBody,
@@ -188,6 +190,36 @@ export const useJoiningClubs = (enabled: boolean) =>
 /** Admin: şüpheli maçlar (GAME_DESIGN › Şike tespiti). */
 export const useMatchFixingCases = () =>
   useQuery({ queryKey: ["admin", "match-fixing"], queryFn: () => api.adminListMatchFixing() });
+
+/** Admin: şüpheli maçın detaylı taraması (dizilimler, iddialar, takaslar, cezalar). */
+export const useMatchFixingDetail = (fixtureId: string | undefined) =>
+  useQuery({
+    queryKey: ["admin", "match-fixing", fixtureId],
+    queryFn: () => api.adminGetMatchFixing({ params: { fixtureId: fixtureId! } }),
+    enabled: !!fixtureId,
+  });
+
+/** Admin: şike cezası ya da temize çıkarma; liste, tarama, haberler ve tablo yenilenir. */
+export function useMatchFixingDecision(fixtureId: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    for (const queryKey of [["admin", "match-fixing"], ["news"], ["standings"], ["audit-log"]]) {
+      void qc.invalidateQueries({ queryKey });
+    }
+  };
+  return {
+    penalize: useMutation({
+      mutationFn: (body: MatchFixingPenaltyBody) =>
+        api.adminPenalizeMatchFixing({ params: { fixtureId }, body }),
+      onSuccess: refresh,
+    }),
+    clear: useMutation({
+      mutationFn: (body: ClearMatchFixingBody) =>
+        api.adminClearMatchFixing({ params: { fixtureId }, body }),
+      onSuccess: refresh,
+    }),
+  };
+}
 
 export const useSeasonPlan = (enabled: boolean) =>
   useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });

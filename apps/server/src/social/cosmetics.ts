@@ -67,7 +67,7 @@ export async function cosmeticShop(db: Db, user: User, now: Date): Promise<Cosme
   await ensureStart(db, user.id, await getSetting(db, "betting.startBalance"), now);
   return {
     rules: await cosmeticRules(db),
-    balance: Math.max(0, await balanceOf(db, user.id)),
+    balance: await balanceOf(db, user.id),
     owned: await ownedItems(db, user.id),
     look: await lookOf(db, user.id),
   };
