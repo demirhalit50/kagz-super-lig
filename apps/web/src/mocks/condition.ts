@@ -4,13 +4,7 @@
  * (son maçı oynamış sayılır) 70–99 arası, diğerleri tam. Gerçek toparlanma formülü sunucuda.
  */
 import { Rng, autoPickTactic } from "@kagz/engine";
-import type {
-  MatchTactic,
-  NextOpponent,
-  SavedTactic,
-  SquadCondition,
-  Tactic,
-} from "@kagz/shared";
+import type { MatchTactic, NextOpponent, SavedTactic, SquadCondition, Tactic } from "@kagz/shared";
 import { fixtures, playersByClub } from "./data";
 
 const FORM_TABLE: [number, number][] = [
