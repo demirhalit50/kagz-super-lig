@@ -283,6 +283,8 @@ export function keyframe(
     at?: number;
     /** Top buraya bir yere (direk) çarpıp gelir: `[x, y]` desimetre, `z` metre. */
     via?: Keyframe["via"];
+    /** Bloklanan şut (bkz. `Keyframe.block`). */
+    block?: Keyframe["block"];
   } = {},
 ): void {
   let xy = point;
@@ -303,6 +305,7 @@ export function keyframe(
     ...(kick ? { speed: kick.speed, ...(kick.at !== undefined ? { kickAt: kick.at } : {}) } : {}),
     ...(opts.place ? { place: true } : {}),
     ...(kick && opts.via ? { via: opts.via } : {}),
+    ...(kick && opts.block ? { block: opts.block } : {}),
     phase: opts.phase ?? "open",
   });
 }

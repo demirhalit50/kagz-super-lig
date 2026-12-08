@@ -95,6 +95,11 @@ const MAX_LAUNCH_SHOT = 45;
 const REACH_MARGIN = 0.9;
 /** Ayağa pasta top, alıcının yetişebileceği yere en fazla bu kadar kayar (m). */
 const RECEIVE_SHIFT = 60;
+/** Bloktan korner için auta seken topun süresi en az bu kadar (s) ve hızı en çok bu kadar (m/s). */
+const BLOCK_OUT_MIN = 0.4;
+const BLOCK_OUT_MAX = 24;
+/** Kesilen pasta top, yoldan araya girene doğru en fazla bu kadar kayar (m). */
+const CUT_SHIFT = 6;
 /** Vuran oyuncu topa yetişene kadar vuruş en fazla bu kadar bekler (s). */
 const KICK_WAIT = 2.5;
 /** Top vuruş hızının en fazla bu katıyla uçar (varışa yetişmek için hızlanırken). */
@@ -103,6 +108,8 @@ const MAX_STRETCH = 1.5;
 const BALL_MARGIN = 2;
 /** Çizgiden çıkan top yerine taşınmadan önce dışarıda bu kadar kalır (s). */
 const OUT_REST = 2;
+/** Duran toptan pas (serbest vuruş, taç, aut): alacak arkadaş topun gideceği yere önceden geçer. */
+const SET_DELIVERY: ReadonlySet<BallPhase> = new Set(["freeKick", "throwIn", "goalKick"]);
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
 const SET_LOOKAHEAD = 30;
 /**
@@ -112,8 +119,20 @@ const SET_LOOKAHEAD = 30;
 const KICKOFF_LOOKAHEAD = 20;
 /** Duran topta top yerine bu hızla taşınır (m/s). */
 const FETCH_SPEED = 8;
-/** Direğe çarpan top bu ortalama hızla seker (m/s; yavaşlayarak). */
+/** Direğe (ya da bloğa) çarpan top bu ortalama hızla seker (m/s; yavaşlayarak). */
 const BOUNCE_SPEED = 9;
+/**
+ * Kesilen pasta top, pasın gittiği arkadaşa giden yolun bu aralığında kesilir (0 vuran, 1 arkadaş;
+ * yalnızca görsel): araya giren yola en yakın noktada, ama pasör ya da arkadaşın dibinde değil.
+ */
+const CUT_MIN = 0.3;
+const CUT_MAX = 1.2;
+/** Kesilen pasta arkadaş en az bu kadar uzakta olmalı (m). */
+const MIN_CUT_PASS = 6;
+/** Kesilen pasta arkadaş seçerken kayıttaki noktaya uzaklığın ağırlığı (yola uzaklığa göre). */
+const CUT_ZONE = 0;
+/** Pası kesecek savunmacı vuruşa bu kadar kala pas yoluna koşmaya başlar (s). */
+const CUT_LOOKAHEAD = 2.5;
 /**
  * Havadan giden topun tepe yüksekliği (m; yalnızca görsel): mesafe × oran, alt ve üst sınırla.
  * Uzun top 2,5–9 m, orta (korner dahil) 1,5–4 m; pas ve şut yerden gider.
@@ -218,6 +237,8 @@ interface Flight {
   bounce?: { x: number; y: number };
   /** Top çarpmadan hemen önceki örnekte direkte kaydedildi (bkz. `moveBall`). */
   snapped?: boolean;
+  /** Sekmenin ortalama hızı (m/s); yoksa `BOUNCE_SPEED`. */
+  bounceSpeed?: number;
 }
 
 /** Vuruş hızına göre uçuşta yavaşlama (`BALL_SPEED`: pas < orta, uzun top < şut). */
@@ -420,8 +441,9 @@ export function simulateMovement(
         ex: fl.bounce.x,
         ey: fl.bounce.y,
         t0,
-        t1: t0 + d / BOUNCE_SPEED,
-        receiver: -1,
+        t1: t0 + d / (fl.bounceSpeed ?? BOUNCE_SPEED),
+        // Bloktan seken top savunmacıda kalır (o topa koşar); direkten seken top kimsede değil.
+        receiver: fl.receiver,
         receiverSide: fl.receiverSide,
         ease: EASE_PASS,
         z0: bz,
@@ -453,6 +475,42 @@ export function simulateMovement(
   /** Sıradaki top kaydının başlama anı. */
   const startOf = (k: Keyframe, prevT: number) =>
     k.place ? k.t : k.speed !== undefined ? kickStart(k, prevT) : k.t;
+
+  /**
+   * Kesilen pasın yolu (yalnızca görsel): vuranın takımından (kaleci ve oyundan atılanlar hariç) bir
+   * arkadaş seçilir ve top ona giden yolun `CUT_MIN`–`CUT_MAX` aralığındaki, araya girene
+   * (`cutter`) en yakın noktada kesilir. Arkadaş, araya girenin yoluna yakınlığına ve kayıttaki
+   * noktaya (`x`, `y`: pasın gittiği bölge) uzaklığına göre seçilir. Dönüş: kesilme noktası ya da
+   * uygun arkadaş yoksa null.
+   */
+  const cutPoint = (
+    kicker: number,
+    cutter: number,
+    x: number,
+    y: number,
+    now: number,
+  ): [number, number] | null => {
+    const first = kicker < 11 ? 0 : 11;
+    let best: [number, number] | null = null;
+    let bestScore = Infinity;
+    for (let idx = first + 1; idx < first + 11; idx++) {
+      if (idx === kicker || now >= offAt[idx]!) continue;
+      const lx = px[idx]! - bx;
+      const ly = py[idx]! - by;
+      const l2 = lx * lx + ly * ly;
+      if (l2 < MIN_CUT_PASS * MIN_CUT_PASS) continue;
+      const u = clamp(((px[cutter]! - bx) * lx + (py[cutter]! - by) * ly) / l2, CUT_MIN, CUT_MAX);
+      const cx = bx + lx * u;
+      const cy = by + ly * u;
+      const score =
+        len(px[cutter]! - cx, py[cutter]! - cy) + CUT_ZONE * len(px[idx]! - x, py[idx]! - y);
+      if (score < bestScore) {
+        bestScore = score;
+        best = [cx, cy];
+      }
+    }
+    return best;
+  };
 
   let prevKeyT = 0;
   /** Duran top ortası havadayken korunan diziliş ve bitiş anı. */
@@ -522,12 +580,32 @@ export function simulateMovement(
             t0 + d / (MAX_STRETCH * kspeed),
             Math.min(Math.max(t0 + d / kspeed, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
           );
-        if (k.phase === "open" && target >= 0 && target !== holder) {
+        if (
+          stepping &&
+          k.phase === "open" &&
+          !k.via &&
+          !k.block &&
+          kspeed < BALL_SPEED.shot &&
+          holder >= 0 &&
+          target >= 0 &&
+          holder < 11 !== target < 11
+        ) {
+          // Kesilen pas (pas, uzun top, orta): top rakibin ayağına değil, pasın gittiği arkadaşa
+          // (kayıttaki noktaya en yakın arkadaş) atılır ve araya giren onu bu yol üstünde keser.
+          const cut = cutPoint(holder, target, kx, ky, now);
+          if (cut) {
+            kx = cut[0];
+            ky = cut[1];
+          }
+        }
+        if (k.phase === "open" && target >= 0 && target !== holder && !k.via && !k.block) {
           // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının topun gerçek uçuş
           // süresinde (hızlanarak) koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar
           // kayar; yalnızca görsel). İniş noktası uçuş süresini değiştirdiği için birkaç kez.
           const ox = kx;
           const oy = ky;
+          // Kesilen pasta top yoldan az sapar: yetişemeyen savunmacı yuvarlanan topa koşar.
+          const maxShift = holder >= 0 && holder < 11 !== target < 11 ? CUT_SHIFT : RECEIVE_SHIFT;
           const gx = ox - px[target]!;
           const gy = oy - py[target]!;
           const gap = len(gx, gy);
@@ -535,17 +613,39 @@ export function simulateMovement(
             for (let it = 0; it < 3; it++) {
               const T = arrival(len(kx - bx, ky - by)) - t0;
               const reach = REACH_MARGIN * reachIn(target, T, gx / gap, gy / gap) + CONTROL;
-              const shift = gap > reach ? Math.min(gap - reach, RECEIVE_SHIFT) : 0;
+              const shift = gap > reach ? Math.min(gap - reach, maxShift) : 0;
               kx = ox - (gx / gap) * shift;
               ky = oy - (gy / gap) * shift;
             }
           }
         }
         // Direğe çarpan şut: top önce direğe gider, oradan asıl yerine seker (`land`).
-        const via = k.via;
+        // Direğe ya da bloğa çarpan top: önce çarptığı yere (`via`), oradan `bounceTo`'ya seker.
+        let via = k.via ? { x: k.via.x / 10, y: k.via.y / 10, z: k.via.z } : null;
+        let bounceTo = via ? { x: k.x / 10, y: k.y / 10 } : null;
+        if (k.block) {
+          // Bloklanan şut: topun şu anki yerinden kaleye doğru (şut çizgisinde) savunmacıya çarpar.
+          const b = k.block;
+          const gx = (b.shooter === "home" ? L : 0) - bx;
+          const gy = W / 2 - by;
+          const gl = Math.max(0.1, len(gx, gy));
+          const reach = Math.min(b.d, gl * 0.5);
+          via = { x: bx + (gx / gl) * reach, y: by + (gy / gl) * reach, z: b.z };
+          bounceTo = { x: k.x / 10, y: k.y / 10 };
+          if (b.back) {
+            // Geriye (kaleden uzağa), yana saçılarak.
+            const dx = -gx / gl - (gy / gl) * b.back.spread;
+            const dy = -gy / gl + (gx / gl) * b.back.spread;
+            const dl = Math.max(0.01, len(dx, dy));
+            bounceTo = {
+              x: clamp(via.x + (dx / dl) * b.back.r, 0.5, L - 0.5),
+              y: clamp(via.y + (dy / dl) * b.back.r, 0.3, W - 0.3),
+            };
+          }
+        }
         if (via) {
-          kx = via.x / 10;
-          ky = via.y / 10;
+          kx = via.x;
+          ky = via.y;
         }
         const d = len(kx - bx, ky - by);
         const t1 = arrival(d);
@@ -569,11 +669,20 @@ export function simulateMovement(
           receiverSide: k.side,
           ease,
           ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
-          ...(via ? { z1: via.z, bounce: { x: k.x / 10, y: k.y / 10 } } : {}),
+          ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
         };
-        if (via) {
-          kx = k.x / 10;
-          ky = k.y / 10;
+        if (k.block && !k.block.back && via && bounceTo) {
+          // Korner için auta seken top: sıradaki duran topa (korner) kadar çizgiyi geçsin.
+          const rest = Math.max(BLOCK_OUT_MIN, k.t - t1);
+          flight.bounceSpeed = clamp(
+            len(bounceTo.x - via.x, bounceTo.y - via.y) / rest,
+            BOUNCE_SPEED,
+            BLOCK_OUT_MAX,
+          );
+        }
+        if (bounceTo) {
+          kx = bounceTo.x;
+          ky = bounceTo.y;
         }
         holder = -1;
         controlledBy = -1;
@@ -633,6 +742,19 @@ export function simulateMovement(
     if (!next || next.place || next.speed === undefined || next.side !== possSide) return -1;
     const r = holderIdx(next.side, next.holder);
     return r === holder ? -1 : r;
+  };
+
+  /**
+   * Sıradaki pası kesecek rakip (pas gelmeden önce pas yoluna koşar; −1: yok). Yalnızca vuruşa
+   * `CUT_LOOKAHEAD` saniye kala: savunmacı pası okur, diziliş baştan bozulmaz.
+   */
+  const nextCutter = (now: number): number => {
+    if (holder < 0) return -1;
+    const next = keyframes[kIdx];
+    if (!next || next.place || next.speed === undefined || next.via || next.block) return -1;
+    if (next.phase !== "open" || next.side === possSide || next.speed >= BALL_SPEED.shot) return -1;
+    if (startOf(next, prevKeyT) - now > CUT_LOOKAHEAD) return -1;
+    return holderIdx(next.side, next.holder);
   };
 
   // --- Hedefler ---
@@ -804,6 +926,10 @@ export function simulateMovement(
     let sbx = bx;
     let sby = by;
     let taker = -1;
+    /** Duran toptan (serbest vuruş, taç, aut) pası alacak arkadaş ve topun gideceği yer. */
+    let setReceiver = -1;
+    let setRX = 0;
+    let setRY = 0;
     fetching = false;
     const next = keyframes[kIdx];
     if (
@@ -824,13 +950,31 @@ export function simulateMovement(
       sbx = spot.x / 10;
       sby = spot.y / 10;
       taker = holderIdx(spot.side, spot.holder);
+      // Duran toptan pas: alacak arkadaş dizilirken topun gideceği yere geçer (yoksa top, ona
+      // yetişsin diye bambaşka bir yere, ör. geriye gider).
+      const delivery = keyframes[j + 1];
+      if (
+        SET_DELIVERY.has(spot.phase) &&
+        delivery &&
+        !delivery.place &&
+        delivery.speed !== undefined &&
+        delivery.side === spot.side
+      ) {
+        const r = holderIdx(delivery.side, delivery.holder);
+        if (r >= 0 && r !== taker) {
+          setReceiver = r;
+          setRX = delivery.x / 10;
+          setRY = delivery.y / 10;
+        }
+      }
       fetching = true;
       fetchX = sbx;
       fetchY = sby;
     }
     // Kavgaya koşarak gidilir.
     tPhase = brawl ? "open" : ph;
-    const receiverNext = ph === "open" && !brawl ? nextReceiver() : -1;
+    const receiverNext = (ph === "open" || SET_DELIVERY.has(ph)) && !brawl ? nextReceiver() : -1;
+    const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
     let lineAway = 0;
@@ -892,6 +1036,11 @@ export function simulateMovement(
           ty[idx] = clamp(sby, 0.3, W - 0.3);
           continue;
         }
+        if (idx === setReceiver) {
+          tx[idx] = clamp(setRX, 0.5, L - 0.5);
+          ty[idx] = clamp(setRY, 0.3, W - 0.3);
+          continue;
+        }
         if (!fetching && (idx === holder || (holder < 0 && flight && idx === flight.receiver))) {
           // Topu taşıyan sıradaki noktaya, pası alacak oyuncu topun gideceği yere.
           // Top henüz ayağında değilse önce topa gider.
@@ -926,6 +1075,20 @@ export function simulateMovement(
           const next = keyframes[kIdx]!;
           tx[idx] = clamp(next.x / 10, 0.5, L - 0.5);
           ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
+          continue;
+        }
+        if (idx === cutterNext) {
+          // Pası okuyan savunmacı: topla pasın gideceği nokta arasındaki yola koşar.
+          const next = keyframes[kIdx]!;
+          const lx = next.x / 10 - bx;
+          const ly = next.y / 10 - by;
+          const l2 = lx * lx + ly * ly;
+          const u =
+            l2 > 0
+              ? clamp(((px[idx]! - bx) * lx + (py[idx]! - by) * ly) / l2, CUT_MIN, CUT_MAX)
+              : 0;
+          tx[idx] = clamp(bx + lx * u, 0.5, L - 0.5);
+          ty[idx] = clamp(by + ly * u, 0.3, W - 0.3);
           continue;
         }
         if (ph === "kickoff" || ph === "goal") {

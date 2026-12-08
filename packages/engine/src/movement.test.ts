@@ -537,3 +537,105 @@ describe("maçta gerçekçi hareket", () => {
     expect(crosses.length).toBeGreaterThan(0);
   });
 });
+
+// --- Yapay top izinde pas kesme, blok ve duran toptan pas ---
+
+/** Verilen top iziyle hareket (A ev sahibi, B deplasman; herkes dinç). */
+function framesOf(keyframes: Keyframe[], end: number): PositionFrame[] {
+  const full = Array.from({ length: 11 }, () => 100);
+  return simulateMovement(
+    {
+      keyframes,
+      teams: { home: buildTeam(A, "home"), away: buildTeam(B, "away") },
+      insChanges: [],
+      subs: [],
+      condition: [{ minute: 0, home: full, away: full }],
+      seedHash: 7,
+      end,
+      half: 1e9,
+      dt: 0.5,
+    },
+    [],
+    true,
+  ).frames;
+}
+const ballAt = (frames: PositionFrame[], t: number) => frames[Math.round(t / 0.5)]!.ball;
+const dist = (a: readonly number[], b: readonly number[]) =>
+  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+
+describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
+  it("kesilen pas bir arkadaşa doğru gider; araya giren topu yolda alır", () => {
+    // Ev sahibinin 6 numarası topu orta sahada tutar; pası rakibin 4 numarası keser.
+    const frames = framesOf(
+      [
+        { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 22, x: 760, y: 120, side: "away", holder: 4, speed: 16, kickAt: 20, phase: "open" },
+      ],
+      30,
+    );
+    const kick = frames.findIndex((f, i) => i > 0 && dist(f.ball, frames[i - 1]!.ball) > 20);
+    expect(kick).toBeGreaterThan(0);
+    const from = frames[kick - 1]!;
+    const later = frames[kick + 1]!;
+    const dir = Math.atan2(later.ball[1] - from.ball[1], later.ball[0] - from.ball[0]);
+    // Topun gittiği yönde (15° içinde), topun gittiği yerden daha ilerde bir arkadaş var.
+    const aimed = players(from, "home").some(([x, y], slot) => {
+      if (slot === 0 || dist([x, y], from.ball) < 30) return false;
+      const a = Math.atan2(y - from.ball[1], x - from.ball[0]) - dir;
+      return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < (15 * Math.PI) / 180;
+    });
+    expect(aimed).toBe(true);
+    // Sonunda top araya girende.
+    const last = frames.at(-1)!;
+    expect(dist(last.ball, players(last, "away")[4]!)).toBeLessThan(25);
+  });
+
+  it("bloklanan şut şutun çekildiği yerden kaleye doğru birkaç metre gidip savunmacıdan seker", () => {
+    const frames = framesOf(
+      [
+        { t: 0, x: 850, y: 340, side: "home", holder: 9, place: true, phase: "open" },
+        {
+          t: 11,
+          x: 0,
+          y: 0,
+          side: "away",
+          holder: 5,
+          speed: 28,
+          kickAt: 10,
+          phase: "open",
+          block: { shooter: "home", d: 2, z: 0.5, back: { r: 5, spread: 0 } },
+        },
+      ],
+      16,
+    );
+    const start = ballAt(frames, 10);
+    const path = frames.filter((f) => f.t >= 10 && f.t <= 14).map((f) => f.ball);
+    // Kaleye (x = 1050) en çok ~2 m yaklaşır, sonra geri seker.
+    expect(Math.max(...path.map((b) => b[0]))).toBeLessThanOrEqual(start[0] + 25);
+    expect(ballAt(frames, 12)[0]).toBeLessThan(start[0]);
+    expect(Math.max(...path.map((b) => Math.abs(b[1] - start[1])))).toBeLessThan(30);
+  });
+
+  it("serbest vuruştan pas: alacak arkadaş dizilirken yerini alır, top gideceği yere iner", () => {
+    const target = [950, 300] as const;
+    const frames = framesOf(
+      [
+        { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 20, x: 700, y: 560, side: "home", holder: 8, place: true, phase: "freeKick" },
+        {
+          t: 22,
+          x: target[0],
+          y: target[1],
+          side: "home",
+          holder: 9,
+          speed: 20,
+          kickAt: 20,
+          phase: "open",
+        },
+      ],
+      26,
+    );
+    expect(dist(ballAt(frames, 23), target)).toBeLessThan(40);
+    expect(dist(players(frames[Math.round(23 / 0.5)]!, "home")[9]!, target)).toBeLessThan(40);
+  });
+});
