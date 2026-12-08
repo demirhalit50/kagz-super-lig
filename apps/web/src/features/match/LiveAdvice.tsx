@@ -1,43 +1,59 @@
-import type { MatchEvent, Side, TeamInstructions } from "@kagz/shared";
+import {
+  adviceReadMinute,
+  ROLE_LABELS,
+  type ConditionSample,
+  type LiveTacticChange,
+  type MatchEvent,
+  type MatchLineups,
+  type RevealedTactic,
+  type Side,
+  type TeamInstructions,
+} from "@kagz/shared";
 import { Lightbulb, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { INSTRUCTIONS } from "@/features/tactic/InstructionsEditor";
 import {
   useClubAnalyst,
   useClubCoach,
+  useLiveScout,
   useLiveTactic,
   useMe,
   useSendLiveTactic,
 } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
+import {
+  applyDelta,
+  halfTimeAdvice,
+  playerAdvices,
+  readOpponent,
+  readingAdvice,
+  revealedInstructions,
+  type Advice,
+  type Advisor,
+} from "./live-advisor";
 import { effectLabel } from "./LiveTactic";
+import { computeLiveStats } from "./replay";
+
+export type { Advisor } from "./live-advisor";
 
 /**
- * Canlı öneri (Halit kararı, 2026-12-06; GAME_DESIGN › Analist › Canlı öneri): menajerin takımı
- * öne geçince ya da geriye düşünce antrenör ve analistten iyi olanı bir öneri yapar. Öneri yalnızca
- * menajere görünür ve kendiliğinden uygulanmaz: "Uygula" normal bir canlı taktik değişikliği
- * gönderir (hak ve devreye girme kuralları aynı). Öneriyi kim yaparsa onun özelliği (antrenörde
- * Taktik bilgisi, analistte Maç okuma) belirler: 8 altı yalnızca genel bir söz, 8+ somut talimat,
- * 15+ son dakikalarda daha cesur öneri. TODO(design): eşikler öneridir.
+ * Canlı öneri ve maç içi danışman (Halit kararı, 2026-12-06; kullanıcı kararı, 2026-12-08;
+ * GAME_DESIGN › Analist › Canlı öneri ve Maç içi danışman). Antrenör ve analistten iyi olanı
+ * menajere öneri yapar: skor değişince, rakibi okuyunca, devre arasında, oyuncu yorulunca ya da
+ * sarı kartlıyken. Öneri yalnızca menajere görünür ve kendiliğinden uygulanmaz: "Uygula" normal
+ * bir canlı taktik değişikliği gönderir (hak ve devreye girme kuralları aynı). Aynı anda bir kart
+ * görünür; kapatılan öneri geri gelmez.
  */
 
-export interface Advisor {
-  role: "Antrenör" | "Analist";
-  name: string;
-  /** 1–20. */
-  rating: number;
-}
-
-export interface Advice {
-  kind: "lead" | "trail";
-  title: string;
-  text: string;
-  /** Uygulanırsa değişecek talimatlar; boşsa yalnızca söz. */
-  change: Partial<TeamInstructions>;
-}
-
+/** Skor önerisinin eşikleri (danışman kuralları gelmeden önce de geçerli varsayılanlar). */
 export const ADVICE_CONCRETE_FROM = 8;
 export const ADVICE_BOLD_FROM = 15;
+
+/** Devre arası kartı ikinci yarının ilk dakikalarında da durur. */
+const HALF_TIME_CARD_SECONDS = 5 * 60;
+/** Okuma kartı bu kadar dakika durur. */
+const READING_CARD_MINUTES = 10;
 
 /** Skor: o ana kadarki `goal` olayları (`side` = golü kazanan takım). */
 export function scoreAt(events: readonly MatchEvent[], t: number): Record<Side, number> {
@@ -46,19 +62,21 @@ export function scoreAt(events: readonly MatchEvent[], t: number): Record<Side, 
   return s;
 }
 
-const clamp = (v: number) => Math.min(5, Math.max(1, v));
-
 /** Saf öneri hesabı: fark (+ önde, − geride), dakika, şimdiki talimatlar ve en iyi danışman. */
 export function adviceFor(
   diff: number,
   minute: number,
   current: TeamInstructions,
   advisor: Advisor,
-): Advice | null {
+  rules: { concreteFrom: number; boldFrom: number } = {
+    concreteFrom: ADVICE_CONCRETE_FROM,
+    boldFrom: ADVICE_BOLD_FROM,
+  },
+): (Advice & { kind: "lead" | "trail" }) | null {
   if (diff === 0) return null;
   const lead = diff > 0;
-  const concrete = advisor.rating >= ADVICE_CONCRETE_FROM;
-  const bold = advisor.rating >= ADVICE_BOLD_FROM;
+  const concrete = advisor.rating >= rules.concreteFrom;
+  const bold = advisor.rating >= rules.boldFrom;
   const late = minute >= (lead ? 70 : 60);
   const delta: Partial<Record<keyof TeamInstructions, number>> = lead
     ? late
@@ -72,15 +90,7 @@ export function adviceFor(
           ...(bold && minute >= 75 ? { passingStyle: 1 } : {}),
         }
       : { mentality: 1 };
-  const change: Partial<TeamInstructions> = {};
-  if (concrete) {
-    for (const [k, d] of Object.entries(delta) as [keyof TeamInstructions, number][]) {
-      const before = current[k];
-      if (typeof before !== "number") continue;
-      const next = clamp(before + d);
-      if (next !== before) (change as Record<string, number>)[k] = next;
-    }
-  }
+  const change = concrete ? applyDelta(current, delta) : {};
   const who = `${advisor.role} ${advisor.name}`;
   const title = lead ? "Öne geçtik" : "Geriye düştük";
   let text: string;
@@ -99,7 +109,22 @@ export function adviceFor(
         }"`
       : `${who}: "Daha hücumcu oynayalım, vakit var."`;
   }
-  return { kind: lead ? "lead" : "trail", title, text, change };
+  return { key: "score", kind: lead ? "lead" : "trail", title, text, change };
+}
+
+/** Analistin rakipte gördükleri, kısa satır (talimatlar ve roller). */
+export function revealedLine(r: RevealedTactic, playerName: (id: string) => string | null) {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(r.instructions)) {
+    const def = INSTRUCTIONS.find((i) => i.key === key);
+    if (!def || typeof value !== "number") continue;
+    parts.push(`${def.label} ${value} (${value <= 2 ? def.low : value >= 4 ? def.high : "orta"})`);
+  }
+  for (const x of r.roles) {
+    const name = playerName(x.playerId);
+    if (name) parts.push(`${name}: ${ROLE_LABELS[x.role]}`);
+  }
+  return parts.join(" · ");
 }
 
 /** Canlı maç ekranında menajerin takımı için öneri kartı. */
@@ -108,16 +133,21 @@ export function LiveAdvice({
   side,
   events,
   matchSeconds,
+  lineups = null,
+  condition = [],
 }: {
   fixtureId: string;
   side: Side;
   events: readonly MatchEvent[];
   matchSeconds: number;
+  lineups?: MatchLineups | null;
+  condition?: readonly ConditionSample[];
 }) {
   const clubId = useMe().data?.user?.clubId ?? undefined;
   const coach = useClubCoach(isFeatureReady("coach") ? clubId : undefined).data?.coach;
   const analyst = useClubAnalyst(clubId).data?.analyst;
   const live = useLiveTactic(fixtureId, isFeatureReady("liveTactics"));
+  const scout = useLiveScout(fixtureId, true).data;
   const send = useSendLiveTactic(fixtureId);
 
   const advisor = useMemo<Advisor | null>(() => {
@@ -142,23 +172,135 @@ export function LiveAdvice({
   const score = scoreAt(events, matchSeconds);
   const diff = side === "home" ? score.home - score.away : score.away - score.home;
   const state = diff > 0 ? "lead" : diff < 0 ? "trail" : "level";
-  const key = `${score.home}-${score.away}`;
+  const scoreKey = `score:${score.home}-${score.away}`;
 
-  // Durum (önde / geride) değişince yeni öneri; aynı skorda kapatılan öneri geri gelmez.
+  // Durum (önde / geride) değişince yeni skor önerisi; aynı durumda skor değişse de gelmez.
   const lastState = useRef(state);
-  const [shownFor, setShownFor] = useState<string | null>(null);
+  const [scoreShown, setScoreShown] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     if (state !== lastState.current) {
       lastState.current = state;
-      setShownFor(state === "level" ? null : key);
+      setScoreShown(state === "level" ? null : scoreKey);
+    }
+  }, [state, scoreKey]);
+
+  const playerName = useMemo(() => {
+    const names = new Map(
+      [
+        ...(lineups?.home ?? []),
+        ...(lineups?.away ?? []),
+        ...(lineups?.bench?.home ?? []),
+        ...(lineups?.bench?.away ?? []),
+      ].map((p) => [p.playerId, p.name]),
+    );
+    return (id: string) => names.get(id) ?? null;
+  }, [lineups]);
+
+  const current = live.data?.instructions;
+  const rules = scout?.rules ?? null;
+  const advice = useMemo<Advice | null>(() => {
+    if (!advisor || !current) return null;
+    const minute = Math.floor(matchSeconds / 60);
+    const revealed = revealedInstructions(scout?.scout?.revealed);
+    const candidates: (Advice | null)[] = [];
+    // 1) Skor.
+    if (scoreShown === scoreKey) {
+      const a = adviceFor(diff, minute, current, advisor, rules ?? undefined);
+      if (a) candidates.push({ ...a, key: scoreKey });
+    }
+    if (rules) {
+      // 2) Yorgunluk ve kart (oyuncu başına bir kez).
+      if (lineups && live.data) {
+        const sample = condition.filter((c) => c.minute <= minute).at(-1) ?? null;
+        candidates.push(
+          ...playerAdvices({
+            lineups,
+            events,
+            side,
+            t: matchSeconds,
+            sample,
+            bench: live.data.bench,
+            subsLeft: live.data.substitutions.max - live.data.substitutions.used,
+            advisor,
+            rules,
+          }),
+        );
+      }
+      // 3) Devre arası.
+      const half = events.find((e) => e.type === "halfTime");
+      if (half && matchSeconds >= half.t && matchSeconds < half.t + HALF_TIME_CARD_SECONDS) {
+        const stats = computeLiveStats(events as MatchEvent[], half.t);
+        const them = side === "home" ? "away" : "home";
+        const halfDiff = stats.score[side] - stats.score[them];
+        candidates.push(
+          halfTimeAdvice({
+            diff: halfDiff,
+            shots: { us: stats.shots[side], them: stats.shots[them] },
+            possession: stats.possession[side],
+            read: readOpponent(events, side, half.t),
+            minutes: Math.max(1, Math.floor(half.t / 60)),
+            revealed,
+            current,
+            advisor,
+            rules,
+          }),
+        );
+      }
+      // 4) Rakibi okuma (bir kez; okuma o dakikadaki olaylardan, sonra sabit).
+      const readMinute = adviceReadMinute(advisor.rating, rules);
+      if (minute >= readMinute && minute < readMinute + READING_CARD_MINUTES) {
+        candidates.push(
+          readingAdvice({
+            read: readOpponent(events, side, readMinute * 60),
+            minutes: readMinute,
+            revealed,
+            current,
+            advisor,
+            rules,
+            playerName,
+          }),
+        );
+      }
+    }
+    return candidates.find((c) => c && !dismissed.has(c.key)) ?? null;
+  }, [
+    advisor,
+    current,
+    matchSeconds,
+    scout,
+    scoreShown,
+    scoreKey,
+    diff,
+    rules,
+    lineups,
+    live.data,
+    condition,
+    events,
+    side,
+    playerName,
+    dismissed,
+  ]);
+
+  // Kart değişince önceki gönderimin sonucu silinir.
+  const shownKey = advice?.key ?? null;
+  const lastKey = useRef(shownKey);
+  useEffect(() => {
+    if (shownKey !== lastKey.current) {
+      lastKey.current = shownKey;
       send.reset();
     }
-  }, [state, key, send]);
+  }, [shownKey, send]);
 
-  if (!advisor || !live.data || shownFor !== key) return null;
-  const advice = adviceFor(diff, Math.floor(matchSeconds / 60), live.data.instructions, advisor);
-  if (!advice) return null;
-  const canApply = Object.keys(advice.change).length > 0 && live.data.open;
+  if (!advice || !live.data) return null;
+  const change: LiveTacticChange | null = advice.substitution
+    ? { substitutions: [advice.substitution] }
+    : Object.keys(advice.change).length > 0
+      ? { instructions: { ...live.data.instructions, ...advice.change } }
+      : null;
+  const close = () => setDismissed((d) => new Set([...d, advice.key]));
+  const seen =
+    advice.key === "read" && scout?.scout ? revealedLine(scout.scout.revealed, playerName) : "";
 
   return (
     <div
@@ -176,27 +318,22 @@ export function LiveAdvice({
           size="icon"
           className="-m-2 size-11 shrink-0"
           aria-label="Öneriyi kapat"
-          onClick={() => setShownFor(null)}
+          onClick={close}
         >
           <X className="size-4" />
         </Button>
       </div>
+      {seen && <p className="text-xs text-muted">Analistin gördüğü: {seen}</p>}
       {send.isSuccess ? (
         <p className="text-xs text-success">
           Gönderildi; {effectLabel(send.data.pending?.minute ?? live.data.nextMinute)} devreye
           girer.
         </p>
-      ) : canApply ? (
-        <Button
-          className="h-11"
-          disabled={send.isPending}
-          onClick={() =>
-            send.mutate({ instructions: { ...live.data!.instructions, ...advice.change } })
-          }
-        >
+      ) : change && live.data.open ? (
+        <Button className="h-11" disabled={send.isPending} onClick={() => send.mutate(change)}>
           {send.isPending ? "Gönderiliyor…" : "Uygula"}
         </Button>
-      ) : Object.keys(advice.change).length > 0 ? (
+      ) : change ? (
         <p className="text-xs text-muted">Şu an değişiklik gönderilemiyor.</p>
       ) : null}
       {send.error && (

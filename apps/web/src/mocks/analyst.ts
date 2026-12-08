@@ -16,7 +16,9 @@ import {
   type ClubAnalyst,
   type Fixture,
   type Flank,
+  type RevealedTactic,
   type SavedTactic,
+  type Tactic,
   type TeamInstructions,
 } from "@kagz/shared";
 import { shortlistRefreshesAt, weekOf, type ScoutNetworkEffect } from "./coach";
@@ -346,20 +348,6 @@ export function analystOpponentReport(
   for (const c of conceded) counts.set(c, (counts.get(c) ?? 0) + 1);
   const weakFlank = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 
-  // Gözlem: her 4 puan bir takım talimatı; 12+ üç, 17+ altı oyuncunun rolü (mock eşikleri).
-  const obs = analyst.attributes.observation;
-  const instructionCount = Math.min(TEAM_INSTRUCTION_REVEAL_ORDER.length, Math.floor(obs / 4));
-  const roleCount = obs >= 17 ? 6 : obs >= 12 ? 3 : 0;
-  const instructions: Partial<TeamInstructions> = {};
-  if (tactic) {
-    for (const key of TEAM_INSTRUCTION_REVEAL_ORDER.slice(0, instructionCount)) {
-      (instructions as Record<string, unknown>)[key] = tactic.instructions[key];
-    }
-  }
-  const roles = tactic
-    ? tactic.lineup.slice(1, 1 + roleCount).map((s) => ({ playerId: s.playerId, role: s.role }))
-    : [];
-  const total = TEAM_INSTRUCTION_REVEAL_ORDER.length + 10;
   return {
     fixtureId: f.id,
     opponentClubId,
@@ -380,10 +368,33 @@ export function analystOpponentReport(
           ? `Rakip ${weakFlank === "center" ? "merkezden" : weakFlank === "left" ? "sol kanattan" : "sağ kanattan"} gol yiyor: hücumu o tarafa yönlendir.`
           : "Rakip derin savunuyor: sabırlı, kısa paslı oyun öner."
         : null,
-    revealed: {
-      instructions,
-      roles,
-      hiddenLeft: tactic ? total - instructionCount - roles.length : 0,
-    },
+    revealed: revealMock(tactic, analyst.attributes.observation),
   };
+}
+
+/**
+ * Gözlem süzgeci (gerçekte sunucu `revealTactic`): her 4 puan bir takım talimatı; 12+ üç, 17+ altı
+ * oyuncunun rolü (kaleci hariç, yuva sırasıyla). Rakip raporu ve maç içi danışman kullanır.
+ */
+export function revealMock(
+  tactic: Pick<Tactic, "instructions" | "lineup"> | null,
+  observation: number,
+): RevealedTactic {
+  if (!tactic) return { instructions: {}, roles: [], hiddenLeft: 0 };
+  const instructionCount = Math.min(
+    TEAM_INSTRUCTION_REVEAL_ORDER.length,
+    Math.floor(observation / 4),
+  );
+  const roleCount = observation >= 17 ? 6 : observation >= 12 ? 3 : 0;
+  const instructions: Partial<TeamInstructions> = {};
+  for (const key of TEAM_INSTRUCTION_REVEAL_ORDER.slice(0, instructionCount)) {
+    (instructions as Record<string, unknown>)[key] = tactic.instructions[key];
+  }
+  const roles = [...tactic.lineup]
+    .filter((s) => s.slot !== 0)
+    .sort((a, b) => a.slot - b.slot)
+    .slice(0, roleCount)
+    .map((s) => ({ playerId: s.playerId, role: s.role }));
+  const total = TEAM_INSTRUCTION_REVEAL_ORDER.length + 10;
+  return { instructions, roles, hiddenLeft: total - instructionCount - roles.length };
 }
