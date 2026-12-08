@@ -1,4 +1,10 @@
-import type { ConditionSample, MatchEvent, PositionFrame, Side } from "@kagz/shared";
+import type {
+  ConditionSample,
+  MatchEvent,
+  PositionFrame,
+  Side,
+  TeamInstructions,
+} from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { keeperSpot, simulateMovement } from "./movement";
 import type { Keyframe } from "./positions";
@@ -541,12 +547,12 @@ describe("maçta gerçekçi hareket", () => {
 // --- Yapay top izinde pas kesme, blok ve duran toptan pas ---
 
 /** Verilen top iziyle hareket (A ev sahibi, B deplasman; herkes dinç). */
-function framesOf(keyframes: Keyframe[], end: number): PositionFrame[] {
+function framesOf(keyframes: Keyframe[], end: number, home: EngineTeam = A): PositionFrame[] {
   const full = Array.from({ length: 11 }, () => 100);
   return simulateMovement(
     {
       keyframes,
-      teams: { home: buildTeam(A, "home"), away: buildTeam(B, "away") },
+      teams: { home: buildTeam(home, "home"), away: buildTeam(B, "away") },
       insChanges: [],
       subs: [],
       condition: [{ minute: 0, home: full, away: full }],
@@ -637,5 +643,146 @@ describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
     );
     expect(dist(ballAt(frames, 23), target)).toBeLessThan(40);
     expect(dist(players(frames[Math.round(23 / 0.5)]!, "home")[9]!, target)).toBeLessThan(40);
+  });
+});
+
+// --- Taktik ekranda seçilir (yalnızca görsel; GAME_DESIGN › Maç izleme kuralları) ---
+
+const withIns = (team: EngineTeam, ins: Partial<TeamInstructions>): EngineTeam => ({
+  ...team,
+  tactic: { ...team.tactic, instructions: { ...team.tactic.instructions, ...ins } },
+});
+/** Topu `side` tutar: `holders` arasında 3 sn'de bir pas, top `xs` (desimetre) hizasında. */
+const keepBall = (side: Side, holders: [number, number], xs: [number, number], from = 0) =>
+  Array.from({ length: 20 }, (_, i): Keyframe => ({
+    t: from + (i + 1) * 3,
+    x: xs[i % 2]!,
+    y: i % 2 ? 250 : 430,
+    side,
+    holder: holders[i % 2]!,
+    speed: 12,
+    phase: "open",
+  }));
+const kickoff: Keyframe = {
+  t: 0,
+  x: 525,
+  y: 340,
+  side: "away",
+  holder: 9,
+  place: true,
+  phase: "open",
+};
+/** Ev sahibinin yuvalarının `from` sn'den sonraki ortalama x'i (m). */
+const meanX = (frames: PositionFrame[], slots: number[], from: number) => {
+  const after = frames.filter((f) => f.t >= from);
+  let sum = 0;
+  for (const f of after) for (const j of slots) sum += f.home[2 * j]! / 10;
+  return sum / (after.length * slots.length);
+};
+/** Ev sahibinin yuvasının en yakın rakibe ortalama uzaklığı (m). */
+const nearestOpponent = (frames: PositionFrame[], slot: number, from: number) => {
+  const after = frames.filter((f) => f.t >= from);
+  let sum = 0;
+  for (const f of after) {
+    const [x, y] = players(f, "home")[slot]!;
+    sum += Math.min(
+      ...players(f, "away")
+        .slice(1)
+        .map(([ox, oy]) => Math.hypot(ox - x, oy - y)),
+    );
+  }
+  return sum / after.length / 10;
+};
+const OUTFIELD = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const BACK_FOUR = [1, 2, 3, 4];
+
+describe("taktik ekranda seçilir (yalnızca görsel)", () => {
+  // Rakip topu bizim yarı sahamızda (35 m hizasında) dolaştırır.
+  const defending = (ins: Partial<TeamInstructions>) =>
+    framesOf([kickoff, ...keepBall("away", [10, 9], [380, 330])], 60, withIns(A, ins));
+  // Topu biz orta sahada dolaştırırız.
+  const attacking = (ins: Partial<TeamInstructions>) =>
+    framesOf(
+      [{ ...kickoff, side: "home", holder: 6 }, ...keepBall("home", [7, 6], [560, 600])],
+      60,
+      withIns(A, ins),
+    );
+
+  it("savunma hattı: yüksek hat derin hattan belirgin ileride (savunurken ve hücumda)", () => {
+    const deep = meanX(defending({ defensiveLine: 1 }), BACK_FOUR, 20);
+    const high = meanX(defending({ defensiveLine: 5 }), BACK_FOUR, 20);
+    expect(high - deep).toBeGreaterThan(12);
+    const deepA = meanX(attacking({ defensiveLine: 1 }), BACK_FOUR, 20);
+    const highA = meanX(attacking({ defensiveLine: 5 }), BACK_FOUR, 20);
+    expect(highA - deepA).toBeGreaterThan(8);
+    // Hat topun gerisinde kalır (top 33–38 m'de).
+    expect(high).toBeLessThan(33);
+  });
+
+  it("anlayış: hücumcu takım ileride, defansif takım geride yerleşir", () => {
+    const low = meanX(attacking({ mentality: 1 }), OUTFIELD, 20);
+    const high = meanX(attacking({ mentality: 5 }), OUTFIELD, 20);
+    expect(high - low).toBeGreaterThan(8);
+    const lowD = meanX(defending({ mentality: 1 }), OUTFIELD, 20);
+    const highD = meanX(defending({ mentality: 5 }), OUTFIELD, 20);
+    expect(highD - lowD).toBeGreaterThan(5);
+  });
+
+  it("adam adama: stoperler adamına yapışır, alan markajında yerlerinde kalır", () => {
+    const zone = defending({ marking: "zone" });
+    const man = defending({ marking: "man" });
+    for (const slot of [2, 3]) {
+      expect(nearestOpponent(man, slot, 20)).toBeLessThan(7);
+      expect(nearestOpponent(zone, slot, 20)).toBeGreaterThan(15);
+    }
+  });
+
+  it("kontra: top kazanılınca 'hemen ileri' talimatında öndekiler ileri koşar, 'topu tut'ta koşmaz", () => {
+    // Öndekiler: dizilimde orta sahanın ilerisindeki yuvalar.
+    const forwards = buildTeam(A, "home")
+      .baseShape.slots.map((s, i) => [s.x, i] as const)
+      .filter(([x]) => x >= 0.45)
+      .map(([, i]) => i);
+    const regain = (transition: "direct" | "balanced" | "hold") =>
+      framesOf(
+        [
+          kickoff,
+          ...keepBall("away", [10, 9], [380, 330]).slice(0, 6),
+          { t: 20, x: 300, y: 340, side: "home", holder: 6, phase: "open" },
+          ...keepBall("home", [7, 6], [320, 330], 20).slice(0, 3),
+        ],
+        30,
+        withIns(A, { transition }),
+      );
+    // Top 20. sn'de kazanılır; 27. sn'de öndekilerin ortalama x'i.
+    const at = (frames: PositionFrame[]) => meanX([frames[Math.round(27 / 0.5)]!], forwards, 0);
+    const direct = at(regain("direct"));
+    const balanced = at(regain("balanced"));
+    const hold = at(regain("hold"));
+    expect(forwards.length).toBeGreaterThan(0);
+    expect(direct - hold).toBeGreaterThan(8);
+    expect(direct).toBeGreaterThan(balanced);
+    expect(balanced).toBeGreaterThanOrEqual(hold);
+  });
+
+  it("sonucu değiştirmez: görüntü kaydı açık ya da kapalı, maç aynı", () => {
+    const home = withIns(A, {
+      defensiveLine: 5,
+      mentality: 5,
+      marking: "man",
+      transition: "direct",
+    });
+    for (let i = 0; i < 3; i++) {
+      const strip = (r: ReturnType<typeof simulateMatch>) => ({
+        score: r.score,
+        stats: r.stats,
+        events: r.events.map(({ snapshot: _snapshot, ...e }) => e),
+        ratings: r.ratings,
+      });
+      const seen = simulateMatch(home, B, `look:${i}`, {});
+      const blind = simulateMatch(home, B, `look:${i}`, { recordFrames: false });
+      expect(seen.frames.length).toBeGreaterThan(0);
+      expect(strip(seen)).toEqual(strip(blind));
+    }
   });
 });

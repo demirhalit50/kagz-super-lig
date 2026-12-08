@@ -7,7 +7,9 @@ import type { RoleBias } from "./model";
  *
  * TEK KAYNAK: hem motorun mantığı (`team.ts`: topu kim alır, kim müdahale eder) hem görsel hareket
  * (`movement.ts`: oyuncuların koştuğu hedefler) bu formülleri kullanır; ekranda görülen yerleşim
- * motorun hesapladığı yerleşimle aynıdır.
+ * motorun hesapladığı yerleşimdir. Tek fark: ekranda taktik seçilsin diye savunma hattı ve anlayışın
+ * kaydırması aynı yönde büyütülür, kontra koşusu ve adam adama markaj çizilir (`movement.ts` ›
+ * `lookX`, `assignMarks`; yalnızca görsel).
  *
  * Koordinatlar takıma görelidir: x 0 = kendi kale çizgisi, 1 = rakip kale çizgisi; y 0 = sol, 1 = sağ.
  * Yalnızca dört işlem kullanılır (sonucu etkileyen hesaplar her platformda birebir aynı olmalı).
