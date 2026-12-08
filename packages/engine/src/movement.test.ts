@@ -176,6 +176,45 @@ const matches = Array.from({ length: 10 }, (_, i) =>
 );
 
 describe("maçta gerçekçi hareket", () => {
+  it("tempo: saha oyuncusu maçta 10–12,5 km koşar, zamanın çoğunu yürüyüp jogla geçirir, az sprint atar", () => {
+    let km = 0;
+    let players11 = 0;
+    let steps = 0;
+    let sprints = 0;
+    let slow = 0;
+    for (const r of matches) {
+      const minutes = (r.frames.at(-1)!.t - r.frames[0]!.t) / 60;
+      let meters = 0;
+      for (let i = 1; i < r.frames.length; i++) {
+        const a = r.frames[i - 1]!;
+        const b = r.frames[i]!;
+        for (const side of ["home", "away"] as const) {
+          for (let j = 1; j < 11; j++) {
+            const step =
+              Math.hypot(
+                b[side][2 * j]! - a[side][2 * j]!,
+                b[side][2 * j + 1]! - a[side][2 * j + 1]!,
+              ) / 10;
+            // Oyuna giren yedek ve devre arası dizilişi: sıçrama sayılmaz.
+            if (step > 4.6) continue;
+            meters += step;
+            steps++;
+            const v = step / 0.5;
+            if (v > 7) sprints++;
+            if (v < 4) slow++;
+          }
+        }
+      }
+      km += (meters / 1000) * (90 / minutes);
+      players11 += 20;
+    }
+    // Gerçek maçta saha oyuncusu ~10–11,5 km koşar; 7 m/s üstü zamanın ~%1'i.
+    expect(km / players11).toBeGreaterThan(10);
+    expect(km / players11).toBeLessThan(12.5);
+    expect(sprints / steps).toBeLessThan(0.03);
+    expect(slow / steps).toBeGreaterThan(0.75);
+  });
+
   it("ışınlanma yok: oyuncu yarım saniyede en fazla azami hızı kadar yol alır", () => {
     let largest = 0;
     for (const r of matches) {

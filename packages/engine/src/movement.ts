@@ -146,6 +146,20 @@ const loftApex = (speed: number, d: number) => {
 /** Duran toplarda yürüme / hafif koşu çarpanı. */
 const WALK = 0.45;
 const JOG = 0.75;
+/**
+ * Açık oyunda tempo (yalnızca görsel): topla, pasla, presle, markajla ya da kontrayla işi olmayan
+ * oyuncu yerine azami hızının bu oranıyla (jog) gider ve yerine `CRUISE_ARRIVE` sn'de yavaşlayarak
+ * varır. Topa `PACE_BALL_FAR` m'den yaklaştıkça hızlanır, `PACE_BALL_NEAR` m'de tam hız; yerinden
+ * `PACE_GAP_NEAR` m'den uzak düştükçe hızlanır, `PACE_GAP_FAR` m'de `RECOVER_PACE` (geri koşu).
+ */
+const CRUISE_PACE = 0.5;
+const RECOVER_PACE = 0.9;
+const CRUISE_ARRIVE = 1.5;
+const INV_CRUISE_ARRIVE = 1 / CRUISE_ARRIVE;
+const PACE_BALL_NEAR = 12;
+const PACE_BALL_FAR = 25;
+const PACE_GAP_NEAR = 5;
+const PACE_GAP_FAR = 15;
 
 // --- Taktik ekranda seçilir (yalnızca görsel; GAME_DESIGN › Maç izleme kuralları) ---
 // Motorun yerleşimi (`shape.ts`) talimatlarla birkaç metre kayar; ekranda bu fark aynı yönde
@@ -944,6 +958,8 @@ export function simulateMovement(
   let regainSide: Side = possSide;
   let regainAt = -Infinity;
   let regainX = 0;
+  /** Bu adımda tam hızla koşması gereken oyuncular (top, pas, pres, markaj, kontra; `move`). */
+  const rush = new Uint8Array(N);
   /** Adam adama markajda her oyuncunun tuttuğu rakip (−1: alanında); eşleşmede kullanılanlar. */
   const markOf = new Int32Array(N).fill(-1);
   const marked = new Uint8Array(N);
@@ -1141,6 +1157,21 @@ export function simulateMovement(
 
       for (let slot = 0; slot < 11; slot++) {
         const idx = base + slot;
+        // Oyunda işi olan tam hızla koşar (bkz. `move`); ötekiler yerine tempoyla gider.
+        rush[idx] =
+          brawl ||
+          idx === taker ||
+          idx === setReceiver ||
+          idx === holder ||
+          (flight !== null && idx === flight.receiver) ||
+          idx === receiverNext ||
+          idx === cutterNext ||
+          idx === press1 ||
+          idx === press2 ||
+          markOf[idx]! >= 0 ||
+          (counterRun > 0 && slot > 0 && shapes[side].slots[slot]!.x >= FORWARD_X)
+            ? 1
+            : 0;
         if (now >= offAt[idx]!) {
           // Kırmızı kart: orta çizgi hizasında kenara yürür.
           tx[idx] = L / 2 + (home ? -4 : 4) + slot * 0.3;
@@ -1300,10 +1331,9 @@ export function simulateMovement(
 
   const move = (now: number) => {
     updateFatigue(now);
-    const pace = tPhase === "goal" || tPhase === "kickoff" ? WALK : tPhase === "open" ? 1 : JOG;
+    const open = tPhase === "open";
+    const pace = tPhase === "goal" || tPhase === "kickoff" ? WALK : open ? 1 : JOG;
     for (let idx = 0; idx < N; idx++) {
-      let vmax = speed[idx]! * fatigue[idx]! * (now >= offAt[idx]! ? 0.35 : pace);
-      if (idx === holder) vmax *= carry[idx]!;
       const dx = tx[idx]! - px[idx]!;
       const dy = ty[idx]! - py[idx]!;
       const cvx = vx[idx]!;
@@ -1311,11 +1341,28 @@ export function simulateMovement(
       const d2 = dx * dx + dy * dy;
       // Hedefinde ve duran oyuncu: hesap yok.
       if (d2 < 1e-4 && cvx === 0 && cvy === 0) continue;
+      let p = now >= offAt[idx]! ? 0.35 : pace;
+      let invArrive = INV_ARRIVE;
+      if (open && p === 1 && !rush[idx]) {
+        // Tempo: işi olmayan oyuncu yerine jogla gider; topa yaklaştıkça ya da yerinden çok
+        // uzak düştükçe hızlanır (gerçek maçta oyuncular zamanın çoğunu yürüyüp jogla geçirir).
+        const toBall = len(px[idx]! - bx, py[idx]! - by);
+        const near = clamp((PACE_BALL_FAR - toBall) / (PACE_BALL_FAR - PACE_BALL_NEAR), 0, 1);
+        const gap = Math.sqrt(d2);
+        const late = clamp((gap - PACE_GAP_NEAR) / (PACE_GAP_FAR - PACE_GAP_NEAR), 0, 1);
+        p = Math.max(
+          CRUISE_PACE + (1 - CRUISE_PACE) * near,
+          CRUISE_PACE + (RECOVER_PACE - CRUISE_PACE) * late,
+        );
+        if (p < 1) invArrive = INV_CRUISE_ARRIVE;
+      }
+      let vmax = speed[idx]! * fatigue[idx]! * p;
+      if (idx === holder) vmax *= carry[idx]!;
       let ax = -cvx;
       let ay = -cvy;
       if (d2 >= 1e-4) {
         const dist = Math.sqrt(d2);
-        const desired = (dist * INV_ARRIVE < vmax ? dist * INV_ARRIVE : vmax) / dist;
+        const desired = (dist * invArrive < vmax ? dist * invArrive : vmax) / dist;
         ax += dx * desired;
         ay += dy * desired;
       }
