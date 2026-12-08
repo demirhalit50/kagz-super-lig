@@ -61,7 +61,9 @@ import {
 import {
   aggressionCard,
   aggressionFoul,
+  aggressionIntimidate,
   aggressionWin,
+  carefulBooked,
   buildUpLongBall,
   buildUpOdds,
   manBeatenChance,
@@ -241,14 +243,16 @@ function turnover(
   if (zone.band <= 2 && !view.restart) {
     const A = attacking(c);
     const D = defending(c);
-    let chance = counterChance(
-      {
-        regain: A.ins,
-        lost: D.ins,
-        forwardPace: A.attackPace[zoneKey(BOX)]!,
-        defencePace: D.defPace[zoneKey(OWN_BOX)]!,
-      },
-      c.cfg.tacticStrength,
+    let chance = matchup(c, (s) =>
+      counterChance(
+        {
+          regain: A.ins,
+          lost: D.ins,
+          forwardPace: A.attackPace[zoneKey(BOX)]!,
+          defencePace: D.defPace[zoneKey(OWN_BOX)]!,
+        },
+        s,
+      ),
     );
     // Hemen ileri kontrayı çoğaltır, topu tutmak azaltır.
     const transition = transitionCounter(A.opt.transition, c.cfg.tacticStrength);
@@ -268,11 +272,31 @@ function turnover(
   keyframe(c, view.point, view);
 }
 
+/** Taktik gücü (EngineConfig.tacticStrength): talimatların ve seçeneklerin etkisi. */
+const strength = (c: MatchContext) => c.cfg.tacticStrength;
+
 /**
- * Taktik gücü (EngineConfig.tacticStrength); topa sahip takımın analist karşı taktik etkisiyle
- * (`counterBoost`, yoksa 1) çarpılır.
+ * Taktiklerin birbirini kesmesi tablosundaki bir etki (`counters.ts`), analistin karşı taktik
+ * etkisiyle (GAME_DESIGN › Analist › Maça küçük etki). Etki büyüdükçe hangi takımın işine
+ * yarıyorsa o takımın `counterBoost`'u uygulanır: karşı taktiği tutan takımın kazancı hücumda da
+ * savunmada da büyür, bedeli büyümez; rakibin talimatları (markaj, sertlik, ofsayt tuzağı...)
+ * bundan etkilenmez. `effect` taktik gücüne göre değeri verir; yüksek değer topa sahip takımın
+ * lehinedir (`attackWantsHigh` false ise düşük değer). Rastgele sayı tüketmez; iki takımda da
+ * bonus yoksa düz taktik gücüyle aynıdır.
  */
-const strength = (c: MatchContext) => c.cfg.tacticStrength * attacking(c).counterBoost;
+function matchup(c: MatchContext, effect: (s: number) => number, attackWantsHigh = true): number {
+  const s = c.cfg.tacticStrength;
+  const base = effect(s);
+  const attack = attacking(c).counterBoost;
+  const defence = defending(c).counterBoost;
+  if (attack === 1 && defence === 1) return base;
+  const larger = Math.max(attack, defence);
+  const probe = effect(s * larger);
+  if (probe === base) return base;
+  const boost = probe > base === attackWantsHigh ? attack : defence;
+  if (boost === 1) return base;
+  return boost === larger ? probe : effect(s * boost);
+}
 
 /** Savunan takımın etkin savunma genişliği (genişlik talimatı ve paket 3 savunma genişliği). */
 const defWidth = (c: MatchContext) => {
@@ -297,12 +321,11 @@ function orderOdds(c: MatchContext, pass: boolean): number {
 function pressingOn(c: MatchContext): number {
   const A = attacking(c);
   const D = defending(c);
-  return effectivePressing(
-    D.ins.pressing,
-    A.attrs[c.holder]!,
-    A.ins,
-    averageCondition(D),
-    strength(c),
+  const condition = averageCondition(D);
+  return matchup(
+    c,
+    (s) => effectivePressing(D.ins.pressing, A.attrs[c.holder]!, A.ins, condition, s),
+    false,
   );
 }
 
@@ -423,11 +446,13 @@ function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration:
 /** Yüksek hattın arkasına sarkan forvet hız yarışını kazanırsa kaleciyle karşı karşıya kalır. */
 function behindLineQuality(c: MatchContext, receiver: number, base: ChanceQuality): ChanceQuality {
   const D = defending(c);
-  const p = footraceChance(
-    attacking(c).attrs[receiver]!.physical.pace,
-    D.defPace[zoneKey(OWN_BOX)]!,
-    D.ins.defensiveLine,
-    strength(c),
+  const p = matchup(c, (s) =>
+    footraceChance(
+      attacking(c).attrs[receiver]!.physical.pace,
+      D.defPace[zoneKey(OWN_BOX)]!,
+      D.ins.defensiveLine,
+      s,
+    ),
   );
   return c.rng.chance(p) ? 2 : base;
 }
@@ -649,9 +674,9 @@ function pass(c: MatchContext): void {
         : 1) *
       (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, defWidth(c), strength(c)) : 1) *
       compactness(to.band, D.ins.mentality) *
-      lineEffect(from.band, to.band, D.ins.defensiveLine, strength(c)) *
+      matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       (inBox(to)
-        ? widthEffect("center", defWidth(c), strength(c)) * stretchEffect(A.ins.width, strength(c))
+        ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
         : 1) *
       // Paket 3: kaleci dağıtımı, rakibin presi, serbest dolaşan oyuncu, ortaya karşı, sabırlı oyun.
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
@@ -662,11 +687,13 @@ function pass(c: MatchContext): void {
       crossDefenseOpenPlay(D.ps.crossDefense, to.band, to.lane, false, strength(c)) *
       (inBox(to) && from.band >= 3 ? patientOdds(A.ps.shooting, D.ins.mentality, strength(c)) : 1) *
       (to.band === 4 && from.band < 4
-        ? footraceEffect(
-            A.attackPace[zoneKey(to)]!,
-            D.defPace[zoneKey(mirrorZone(to))]!,
-            D.ins.defensiveLine,
-            strength(c),
+        ? matchup(c, (s) =>
+            footraceEffect(
+              A.attackPace[zoneKey(to)]!,
+              D.defPace[zoneKey(mirrorZone(to))]!,
+              D.ins.defensiveLine,
+              s,
+            ),
           )
         : 1),
   });
@@ -763,7 +790,7 @@ function longBall(c: MatchContext): void {
         A.attackAerial[zoneKey(to)]! - D.defAerial[zoneKey(mirrorZone(to))]!,
         strength(c),
       ) *
-      longBallLineEffect(D.ins.defensiveLine, style, strength(c)) *
+      matchup(c, (s) => longBallLineEffect(D.ins.defensiveLine, style, s)) *
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
       (toTarget
         ? targetOdds(
@@ -773,11 +800,13 @@ function longBall(c: MatchContext): void {
           )
         : 1) *
       (band === 4
-        ? footraceEffect(
-            A.attackPace[zoneKey(to)]!,
-            D.defPace[zoneKey(mirrorZone(to))]!,
-            D.ins.defensiveLine,
-            strength(c),
+        ? matchup(c, (s) =>
+            footraceEffect(
+              A.attackPace[zoneKey(to)]!,
+              D.defPace[zoneKey(mirrorZone(to))]!,
+              D.ins.defensiveLine,
+              s,
+            ),
           )
         : 1),
   });
@@ -827,7 +856,8 @@ function receiveUnderPressure(c: MatchContext, longBall = false): void {
   // adama markaj tekniği zayıf oyuncuyu ezer; kısa kurulum yoğun preste hata yaptırır; yakın
   // markajdaki oyuncu topu saklayamaz.
   const options =
-    aggressionWin(D.opt.aggression, s) /
+    (aggressionWin(D.opt.aggression, s) *
+      aggressionIntimidate(D.opt.aggression, receiveSkill(A.attrs[c.holder]!), s)) /
     (manMarkingOdds(D.opt.marking, receiveSkill(A.attrs[c.holder]!), s) *
       buildUpOdds(A.opt.buildUp, c.zone.band, pressing, s) *
       lossOdds(c, receiveSkill(A.attrs[c.holder]!), false) *
@@ -866,13 +896,15 @@ function dribble(c: MatchContext): void {
         ) *
         orderOdds(c, false) *
         crossDefenseOpenPlay(D.ps.crossDefense, c.zone.band, c.zone.lane, true, strength(c))) /
-        aggressionWin(D.opt.aggression, strength(c))) *
+        (aggressionWin(D.opt.aggression, strength(c)) *
+          aggressionIntimidate(D.opt.aggression, dribbleSkill(A.attrs[c.holder]!), strength(c)))) *
       compactness(c.zone.band, D.ins.mentality) *
       (c.zone.band >= 3
-        ? isWide(c.zone.lane)
-          ? widthEffect("wing", defWidth(c), strength(c))
-          : widthEffect("center", defWidth(c), strength(c)) *
-            stretchEffect(A.ins.width, strength(c))
+        ? matchup(c, (s) =>
+            isWide(c.zone.lane)
+              ? widthEffect("wing", defWidth(c), s)
+              : widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s),
+          )
         : 1),
   });
   if (!c.rng.chance(p)) return loseDuel(c, defender, true);
@@ -997,8 +1029,12 @@ function cross(c: MatchContext): void {
         strength(c),
       ) *
       compactness(c.zone.band, D.ins.mentality) *
-      widthEffect("cross", defWidth(c), strength(c)) *
-      aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, strength(c)) *
+      matchup(
+        c,
+        (s) =>
+          widthEffect("cross", defWidth(c), s) *
+          aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, s),
+      ) *
       // Paket 3: orta tipi, rakibin ortaya karşı talimatı, hedef forvet.
       crossTypeOdds(
         A.ps.crossType,
@@ -1157,7 +1193,7 @@ function longThrow(c: MatchContext): void {
     keeper: D.attrs[0]!.goalkeeping,
     homeOdds:
       successOdds(c) *
-      aerialEffect(attackAerial, defenceAerial, strength(c)) *
+      matchup(c, (s) => aerialEffect(attackAerial, defenceAerial, s)) *
       longThrowOdds(longThrowSkill(A.attrs[c.holder]!), c.zone.band),
   });
   kickTo(c, BALL_SPEED.cross, c.t);
@@ -1332,7 +1368,12 @@ export function manageSubstitutions(c: MatchContext): void {
 function book(c: MatchContext, team: TeamState, slot: number, extra = 1): boolean {
   const D = MODEL.discipline;
   // Sert oynayan takımın faulleri daha çok kartla biter; derbide bütün kartlar artar.
-  const card = aggressionCard(team.opt.aggression, strength(c)) * c.cfg.cardMultiplier * extra;
+  // Dikkatli oynayan takımda kartı olan oyuncu faulden kart görmez (GAME_DESIGN › Sertlik).
+  const card =
+    aggressionCard(team.opt.aggression, strength(c)) *
+    c.cfg.cardMultiplier *
+    extra *
+    (team.booked[slot] ? carefulBooked(team.opt.aggression, strength(c)) : 1);
   if (c.rng.chance(D.straightRed * card)) {
     sendOffPlayer(c, team, slot);
     return true;
@@ -1359,9 +1400,10 @@ function brawl(c: MatchContext, fouler: number): void {
   const V = attacking(c);
   const victim = c.holder;
   const on = (team: TeamState, slot: number) => team.sentOffAt[slot] === Infinity;
-  // Soğukkanlılığı düşük olan daha çok başlatır (1–20 ölçeği: ağırlık 21 − soğukkanlılık).
+  // Soğukkanlılığı düşük olan daha çok başlatır (1–20 ölçeği: ağırlık 21 − soğukkanlılık). Kaleci
+  // kavgaya karışmaz: başlatmaz, kart görmez (kalesiz kalan takım olmaz).
   const temper = (team: TeamState, slot: number) =>
-    on(team, slot) ? 21 - team.attrs[slot]!.mental.composure : 0;
+    slot !== 0 && on(team, slot) ? 21 - team.attrs[slot]!.mental.composure : 0;
   const wF = temper(F, fouler);
   const wV = temper(V, victim);
   if (wF + wV <= 0) return;
@@ -1379,7 +1421,7 @@ function brawl(c: MatchContext, fouler: number): void {
   const booked = [idx(inst, instSlot)];
   if (c.rng.chance(B.redChance)) sendOffPlayer(c, inst, instSlot);
   else caution(c, inst, instSlot);
-  if (booked.length < total && on(opp, oppSlot)) {
+  if (booked.length < total && oppSlot !== 0 && on(opp, oppSlot)) {
     booked.push(idx(opp, oppSlot));
     caution(c, opp, oppSlot);
   }
@@ -1476,7 +1518,7 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
     keeper: D.attrs[0]!.goalkeeping,
     homeOdds:
       successOdds(c) *
-      aerialEffect(attackAerial, defenceAerial, strength(c)) *
+      matchup(c, (s) => aerialEffect(attackAerial, defenceAerial, s)) *
       takerOdds(A.attrs[c.holder]!) *
       (isCorner
         ? aerialCornerOdds(
@@ -1602,7 +1644,9 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
           )
         : 1) *
       (kind === "header" || kind === "cornerHeader"
-        ? aerialEffect(aerialSkill(attributes), D.defAerial[zoneKey(OWN_BOX)]!, strength(c))
+        ? matchup(c, (s) =>
+            aerialEffect(aerialSkill(attributes), D.defAerial[zoneKey(OWN_BOX)]!, s),
+          )
         : 1),
   });
   c.quality = 0;

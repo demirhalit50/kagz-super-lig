@@ -35,6 +35,7 @@ import {
   styleDrain,
   styledBias,
   doubleReceive,
+  doubleVacate,
   type PersonalStyle,
 } from "./play-style";
 import type { Rng } from "./rng";
@@ -203,7 +204,10 @@ export interface TeamState {
   missing: number;
   /** Sakatlık riski çarpanı (kondisyoner; nötr 1). */
   injuryRisk: number;
-  /** Analistin karşı taktik etkisi: topa sahipken taktik gücünün çarpanı (1 + değer; yoksa 1). */
+  /**
+   * Analistin karşı taktik etkisi (1 + değer; yoksa 1): taktiklerin birbirini kesmesi tablosundaki
+   * etkilerden takımın lehine olanların çarpanı (bkz. `actions.ts › matchup`).
+   */
   counterBoost: number;
   /** Taktik uyumu: başarı oranı çarpanı (1 − alışma kaybı; tam uyumda 1). */
   familiarity: number;
@@ -663,6 +667,23 @@ export function resolveMarking(home: TeamState, away: TeamState): void {
 }
 
 /**
+ * Markaj görevindeki oyuncunun kendi bölgesindeki savunma ağırlığı ve hücuma katılım çarpanı:
+ * yakın markajcı işi tek başına yapar, çift markajda iki oyuncu paylaşır (görevi yoksa 1).
+ */
+function vacate(state: TeamState, slot: number): number {
+  if (slot === state.markerSlot) return tightVacate(state.strength);
+  return state.doubleMarkers.includes(slot) ? doubleVacate(state.strength) : 1;
+}
+
+/**
+ * Markajcının bıraktığı boşluğun büyüklüğü, yakın markajcınınkine göre (1): çift markajcı bölgesini
+ * daha az bıraktığı için boşluğu da o oranda küçüktür.
+ */
+function gapShare(state: TeamState, slot: number): number {
+  return slot === state.markerSlot ? 1 : MODEL.playStyle.doubleVacate / MODEL.options.tightVacate;
+}
+
+/**
  * Yerleşime bağlı topu alma ve müdahale ağırlıkları (talimatlara bağlı: genişlik, hat). Kırmızı
  * kart gören oyuncunun ağırlığı 0'dır.
  */
@@ -694,9 +715,7 @@ function computeWeights(state: TeamState): void {
             (i === state.markedSlot ? tightReceive(state.strength) : 1) *
             (i === state.doubleMarkedSlot ? doubleReceive(state.strength) : 1) *
             // Markaj görevindeki oyuncu hücuma da daha az katılır.
-            (i === state.markerSlot || state.doubleMarkers.includes(i)
-              ? tightVacate(state.strength)
-              : 1) *
+            vacate(state, i) *
             // Serbest dolaşan oyuncu hücumda topla daha çok buluşur (oyuncu talimatı).
             involvement(personal, band, state.strength),
         );
@@ -721,10 +740,10 @@ function computeWeights(state: TeamState): void {
       let gap = 0;
       for (const marker of [state.markerSlot, ...state.doubleMarkers]) {
         if (marker < 0 || defend[marker]! <= 0) continue;
-        gap += defend[marker]! / defend.reduce((sum, w) => sum + w, 0);
+        gap += (gapShare(state, marker) * defend[marker]!) / defend.reduce((sum, w) => sum + w, 0);
       }
       for (const marker of [state.markerSlot, ...state.doubleMarkers]) {
-        if (marker >= 0) defend[marker] = defend[marker]! * tightVacate(state.strength);
+        if (marker >= 0) defend[marker] = defend[marker]! * vacate(state, marker);
       }
       state.gaps[zoneKey(zone)] = gap;
       state.attackWeights[zoneKey(zone)] = attack;

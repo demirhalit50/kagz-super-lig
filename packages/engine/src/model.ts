@@ -466,6 +466,13 @@ export const MODEL = {
     // --- Sertlik ---
     /** Sert: ikili mücadelede top kazanma oranı ×(1+k); dikkatli: ÷(1+k). */
     aggressionWin: 0.25,
+    /**
+     * Sert: teknik rakip yıldırılır. Topa sahip oyuncunun tekniği (top kontrolü ya da çalım becerisi)
+     * ortalamanın (`pivot.outfield`) üstündeyse, üstündeki her puan için savunanın kazanma oranı
+     * ×(1+k) daha artar; ortalama ve altındaki oyuncuda ek etki yoktur.
+     * TODO(design): GAME_DESIGN yalnızca "teknik rakip yıldırılır" der; büyüklük öneridir.
+     */
+    aggressionIntimidate: 0.04,
     /** Sert: faul oranı ×(1+k); dikkatli: ÷(1+k). */
     aggressionFoul: 0.25,
     /** Sert: faulün kartla bitme oranı ×(1+k); dikkatli: ÷(1+k). */
@@ -710,6 +717,12 @@ export const MODEL = {
     /** Hedefin topu alma ağırlığı bu oranda azalır; pas, çalım ve top kontrolü ÷(1+k). */
     doubleReceive: 0.65,
     doubleSuccess: 0.5,
+    /**
+     * İki markajcının her birinin kendi bölgesindeki savunma ağırlığı ve hücuma katılımı bu oranda
+     * azalır. Yakın markajdakinden (`tightVacate`) küçüktür: işi iki kişi paylaşır; ikisinin toplam
+     * bıraktığı boşluk yine de tek markajcınınkinden büyüktür ("başka bir rakip boş kalır").
+     */
+    doubleVacate: 0.35,
     // --- Oyuncu talimatları ---
     /** İleri çık: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1−k), arkasındaki boşluk (k). */
     forwardAdvance: 0.07,

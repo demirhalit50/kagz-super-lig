@@ -6,11 +6,13 @@ import {
   NO_OPTIONS,
   aggressionCard,
   aggressionFoul,
+  aggressionIntimidate,
   aggressionWin,
   buildUpLongBall,
   buildUpLongOdds,
   buildUpLongTarget,
   buildUpOdds,
+  carefulBooked,
   crossOdds,
   finalThirdForward,
   finalThirdIntoBox,
@@ -288,6 +290,51 @@ describe("ayrıntılı talimatlar: kurallar", () => {
       expect(f("careful", 1)).toBeLessThan(1);
       expect(f("hard", 1) * f("careful", 1)).toBeCloseTo(1, 10);
     }
+  });
+});
+
+describe("sertlik: GAME_DESIGN tablosundaki iki kural", () => {
+  const pivot = MODEL.pivot.outfield;
+
+  it("sert: teknik rakip yıldırılır (ortalama üstü teknikte ek etki, altında yok)", () => {
+    expect(aggressionIntimidate("hard", pivot, 1)).toBe(1);
+    expect(aggressionIntimidate("hard", pivot - 4, 1)).toBe(1);
+    expect(aggressionIntimidate("hard", pivot + 2, 1)).toBeGreaterThan(1);
+    expect(aggressionIntimidate("hard", pivot + 6, 1)).toBeGreaterThan(
+      aggressionIntimidate("hard", pivot + 2, 1),
+    );
+    // Yalnızca sert oynayan takımda; taktik gücü 0 iken kapalı.
+    expect(aggressionIntimidate("normal", pivot + 6, 1)).toBe(1);
+    expect(aggressionIntimidate("careful", pivot + 6, 1)).toBe(1);
+    expect(aggressionIntimidate("hard", pivot + 6, 0)).toBe(1);
+  });
+
+  it("dikkatli: kartı olan oyuncunun kart olasılığı sıfırlanır", () => {
+    expect(carefulBooked("careful", 1)).toBe(0);
+    expect(carefulBooked("careful", 0)).toBe(1);
+    expect(carefulBooked("normal", 1)).toBe(1);
+    expect(carefulBooked("hard", 1)).toBe(1);
+  });
+
+  it("dikkatli takımda kimse ikinci sarıyı görmez; normal takımda görülür", () => {
+    // Kartlar çoğaltılır (derbi çarpanı gibi) ki ikinci sarı sık görülsün.
+    const n = 60;
+    const cfg = { ...OFF, cardMultiplier: 4 };
+    const secondYellows = (home: EngineTeam) => {
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const r = simulateMatch(home, B, `opt:ikinci-sari:${i}`, cfg);
+        const seen = new Map<string, number>();
+        for (const e of r.events) {
+          if (e.side !== "home" || e.type !== "yellowCard" || !e.playerId) continue;
+          seen.set(e.playerId, (seen.get(e.playerId) ?? 0) + 1);
+        }
+        total += [...seen.values()].filter((v) => v > 1).length;
+      }
+      return total;
+    };
+    expect(secondYellows(A)).toBeGreaterThan(0);
+    expect(secondYellows(withIns(A, { aggression: "careful" }))).toBe(0);
   });
 });
 
