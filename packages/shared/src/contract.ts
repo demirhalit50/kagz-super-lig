@@ -187,6 +187,7 @@ import {
   GoalOfWeekSchema,
   VoteGoalOfWeekBodySchema,
 } from "./goal-of-week";
+import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
@@ -1522,6 +1523,47 @@ export const contractPart2 = {
     method: "GET",
     path: "/rivalries",
     response: RivalriesSchema,
+    access: "user",
+  }),
+  /**
+   * Menajerler (GAME_DESIGN › Menajer sayfası ve ikili geçmiş; bütün lig üyelerine açık): şu an
+   * kulübü olan ya da en az bir maç yönetmiş herkes; galibiyete, sonra maça, sonra ada göre.
+   */
+  listManagers: endpoint({
+    method: "GET",
+    path: "/managers",
+    response: z.array(ManagerSummarySchema),
+    access: "user",
+  }),
+  /** Menajer sayfası. 404 `not_found` (kullanıcı yok ya da hiç menajerlik yapmadı). */
+  getManager: endpoint({
+    method: "GET",
+    path: "/managers/:userId",
+    params: z.object({ userId: IdSchema }).strict(),
+    response: ManagerProfileSchema,
+    access: "user",
+  }),
+  /**
+   * İki menajerin ikili geçmişi; sayılar `userId` açısından. 404 `not_found` (ikisinden biri
+   * menajer değil); 400 `bad_request` (ikisi aynı kişi).
+   */
+  getHeadToHead: endpoint({
+    method: "GET",
+    path: "/managers/:userId/head-to-head/:opponentUserId",
+    params: z.object({ userId: IdSchema, opponentUserId: IdSchema }).strict(),
+    response: HeadToHeadSchema,
+    access: "user",
+  }),
+  /**
+   * Bir maçın iki menajerinin ikili geçmişi (sıradaki maç kartı ve maç ekranı için); `manager` ev
+   * sahibinin menajeridir. Menajerler, maç başladıysa o maçı yönetenler, başlamadıysa kulüplerin
+   * şu anki sahipleridir. Taraflardan biri bot ya da sahipsizse `null`. 404 `not_found`.
+   */
+  getMatchHeadToHead: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/head-to-head",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: HeadToHeadSchema.nullable(),
     access: "user",
   }),
   /** Lig haber akışı (en yeniden eskiye). `clubId` ve `kind` ile süzülebilir. */

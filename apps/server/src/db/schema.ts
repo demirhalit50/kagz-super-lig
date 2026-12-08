@@ -907,6 +907,18 @@ export const matches = pgTable("matches", {
    * maçın sonucu oyuncu durumundan sızmasın. Yayınsız oynanan maçta hemen işlenir.
    */
   aftermath: jsonb("aftermath").$type<MatchAftermathData>(),
+  /**
+   * Maçı yöneten menajerler (GAME_DESIGN › Menajer sayfası ve ikili geçmiş): maç başlarken kulübün
+   * sahibi olan kullanıcı; bot ya da sahipsiz kulüpte null. Kulüp sonradan el değiştirse de kayıt
+   * menajerle kalır (`league/managers.ts`). Bu sütunlardan önce oynanan maçlar, migration
+   * çalıştığı andaki sahibe yazıldı.
+   */
+  homeManagerUserId: uuid("home_manager_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  awayManagerUserId: uuid("away_manager_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
 });
 
 export interface MatchAftermathData {

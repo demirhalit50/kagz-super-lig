@@ -30,6 +30,7 @@ import { recordCupResult } from "./cup";
 import { divisionMapOf } from "./divisions";
 import { recordMatchFinance } from "./finance";
 import { settleLoansAfterFixture } from "./loans";
+import { fixtureManagers } from "./managers";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, currentSeason, seasonClubIds } from "./service";
 
@@ -114,6 +115,7 @@ export async function cancelFixture(
         positions: [],
         playedAt: now,
         finishedAt: now,
+        ...(await fixtureManagers(tx, fixture)),
       });
     }
     const [updated] = await tx
