@@ -14,6 +14,8 @@ import { rowToPublic } from "../domain/players";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
+import { pricingRules } from "../league/auction";
+import { withMarketValue } from "../league/squad-values";
 import { viewerPotentialView } from "../league/scouting";
 import { currentSeason } from "../league/service";
 
@@ -109,7 +111,10 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
     const changes = attributeChanges(row.attributes, lastPerWeek(recentRows));
     const ratings = await seasonRatings(db, season, [row.id]);
     return {
-      player: withSeasonRating(rowToPublic(row, view), ratings),
+      player: withMarketValue(
+        withSeasonRating(rowToPublic(row, view), ratings),
+        await pricingRules(db),
+      ),
       history: abilityHistory(history, {
         season,
         age: row.age,

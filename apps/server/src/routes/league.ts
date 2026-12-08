@@ -9,6 +9,7 @@ import { seasonState } from "../league/contracts";
 import { divisionMapOf, divisionTable, leagueStructure } from "../league/divisions";
 import { seasonLeaders } from "../league/leaders";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
+import { squadValues } from "../league/squad-values";
 
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
@@ -51,6 +52,12 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
     }
     return seasonLeaders(db, season, map ? (query.division ?? "super") : null);
   });
+
+  /**
+   * Oyuncu ve kadro değerleri (herkese açık; GAME_DESIGN › Oyuncu ve kadro değerleri): ligdeki
+   * bütün kulüpler, kadro değerine göre sıralı.
+   */
+  registerRoute(app, contract.getSquadValues, () => squadValues(db));
 
   /**
    * Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. Güncel sezon iptal

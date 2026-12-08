@@ -8,6 +8,7 @@ import {
 } from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
 import { SeasonRatingBadge } from "@/features/match/RatingBadge";
+import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { fullName, keyAttributes } from "./player-utils";
 import { PlayerStatus } from "./PlayerStatus";
@@ -78,6 +79,14 @@ export function PlayerCard({
           {player.seasonRating && (
             <span className="flex items-center gap-1">
               Puan <SeasonRatingBadge rating={player.seasonRating} />
+            </span>
+          )}
+          {player.marketValue !== undefined && (
+            <span>
+              Değer{" "}
+              <span className="text-foreground tabular-nums">
+                {formatMoney(player.marketValue)}
+              </span>
             </span>
           )}
         </div>

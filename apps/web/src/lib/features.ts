@@ -65,6 +65,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getSeasonLeaders"],
   },
+  /** Oyuncu ve kadro değerleri (GAME_DESIGN › Oyuncu ve kadro değerleri). */
+  squadValues: {
+    label: "Kadro değerleri",
+    ready: true,
+    endpoints: ["getSquadValues"],
+  },
   /** Analist (GAME_DESIGN › Analist). Karşı taktik etkisi (motor) ayrı iş. */
   analyst: {
     label: "Analist",

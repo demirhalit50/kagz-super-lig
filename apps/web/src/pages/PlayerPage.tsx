@@ -15,6 +15,7 @@ import { PlayerAwards } from "@/features/awards/Awards";
 import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
 import { ContractPanel } from "@/features/finance/ContractPanel";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
+import { MarketValueLine } from "@/features/player/MarketValue";
 import { isFeatureReady } from "@/lib/features";
 import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
@@ -127,6 +128,7 @@ export function PlayerPage() {
         Potansiyel kesin değil, tahmini bir aralık. Antrenörün oyuncu tanıması arttıkça daralır.
       </p>
       <SeasonRatingLine rating={player.seasonRating} />
+      <MarketValueLine value={player.marketValue} />
 
       <Card>
         <CardHeader>
