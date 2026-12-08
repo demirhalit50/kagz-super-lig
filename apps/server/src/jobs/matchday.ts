@@ -51,6 +51,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { settleLoansAfterFixture } from "../league/loans";
 import { fixtureManagers } from "../league/managers";
+import { updatePlayingTime } from "../league/playing-time";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
 import { queueMatchReports, queueTrainingReports } from "../mail/reports";
@@ -538,6 +539,8 @@ async function finalizeFixture(
   }
   // Kredi taksiti, vade ve puan cezası (GAME_DESIGN › Kredi; resmî maçlar sayılır).
   await settleLoansAfterFixture(tx, fixture, at);
+  // "Süre istiyor" etiketleri (GAME_DESIGN › Süre isteyen oyuncu; lig maçında verilir ve kalkar).
+  await updatePlayingTime(tx, fixture, at);
 }
 
 /**

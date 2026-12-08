@@ -28,6 +28,7 @@ import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
 import { seasonState } from "./contracts";
 import { addTransaction, auctionFinance } from "./finance";
 import { transferBanned } from "./loans";
+import { playingTimeRequestsOf, withPlayingTime } from "./playing-time";
 import { dropFromTactic } from "./squad-tactic";
 
 /**
@@ -234,8 +235,15 @@ export async function tradeBoard(
   const pricing = await pricingRules(db);
   const boardPlayers = async (id: string, own: boolean): Promise<TradeBoardPlayer[]> => {
     const listed = await listedPlayerIds(db, id);
-    return (await firstSquad(db, id)).map((p) => ({
-      player: rowToPublic(p, view),
+    const squad = await firstSquad(db, id);
+    // "Süre istiyor" etiketi takas tahtasında öne çıkar (GAME_DESIGN › Süre isteyen oyuncu).
+    const wantsTime = await playingTimeRequestsOf(
+      db,
+      squad.map((p) => p.id),
+      now,
+    );
+    return squad.map((p) => ({
+      player: withPlayingTime(rowToPublic(p, view), wantsTime),
       basePrice: basePrice(p.currentAbility, p.age, pricing),
       salary: own ? p.salary : null,
       listed: listed.has(p.id),

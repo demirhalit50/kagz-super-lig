@@ -18,6 +18,7 @@ import {
 import { leagueOnly, official } from "../league/competition";
 import { pairEntries, tensionOf } from "../league/derby";
 import { divisionMapOf, divisionTable } from "../league/divisions";
+import { clubPlayingTimeRequests } from "../league/playing-time";
 import { pressAnswers } from "../league/press";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
@@ -107,7 +108,12 @@ const positions = (
       played: t.played,
     }));
 
-async function matchDraft(db: Db, fixtureId: string, replies: number): Promise<Draft | null> {
+async function matchDraft(
+  db: Db,
+  fixtureId: string,
+  replies: number,
+  now: Date,
+): Promise<Draft | null> {
   const match = await storyMatch(db, fixtureId);
   const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
   if (!match || !fixture) return null;
@@ -116,12 +122,24 @@ async function matchDraft(db: Db, fixtureId: string, replies: number): Promise<D
   const cup = fixture.competition === "cup";
   const brawl = match.events.some((e) => e.type === "brawl");
   const table = cup ? [] : await divisionTable(db, fixture.season, fixture.division, fixture.round);
+  // Süre isteyen oyuncular (herkese açık etiket) paylaşıma malzeme olur.
+  const wantsTime = await clubPlayingTimeRequests(db, ids, now);
   return {
     kind: brawl ? "brawl" : "match",
     tier: "routine",
     prompt: matchPostPrompt(
       match,
-      { brawl, cup, standings: positions(table, names, ids) },
+      {
+        brawl,
+        cup,
+        standings: positions(table, names, ids),
+        wantsTime: ids.flatMap((id) => {
+          const list = wantsTime.get(id) ?? [];
+          return list.length
+            ? [{ club: names.get(id)?.name ?? "?", players: list.map((r) => r.name) }]
+            : [];
+        }),
+      },
       personas(
         MATCH_PERSONAS,
         ids.map((id) => names.get(id)),
@@ -472,7 +490,7 @@ async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
     )
     .orderBy(asc(fixtures.scheduledAt), asc(fixtures.id));
   for (const { id } of played) {
-    tasks.push({ key: `feed:match:${id}`, draft: () => matchDraft(db, id, replies) });
+    tasks.push({ key: `feed:match:${id}`, draft: () => matchDraft(db, id, replies, now) });
   }
 
   const accepted = await db

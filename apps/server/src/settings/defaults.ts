@@ -692,6 +692,24 @@ export const SETTINGS = {
     description:
       "Sakatlık süresi (gün): motorun verdiği ağırlık 1, 2, 3, 4, 5, 6 için sırayla (olasılık %45, %25, %15, %10, –, %5)",
   },
+  // GAME_DESIGN › Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07). TODO(design): üç sayı da
+  // öneri; medya düşkünündeki 3 maçın ayar adı GAME_DESIGN'da yok.
+  "playingTime.matches": {
+    schema: z.number().int().min(1).max(10),
+    default: 4,
+    description: "Süre isteyen oyuncu: kulübün son kaç lig maçına bakılır",
+  },
+  "playingTime.mediaDarlingMatches": {
+    schema: z.number().int().min(1).max(10),
+    default: 3,
+    description: "Süre isteyen oyuncu: medya düşkünü oyuncuda kaç lig maçı yeter",
+  },
+  "playingTime.minMinutes": {
+    schema: z.number().int().min(1).max(360),
+    default: 45,
+    description:
+      "Süre isteyen oyuncu: bakılan maçlarda toplam bu kadar dakikadan az oynayan süre ister; bir lig maçında bu kadar oynayınca etiket kalkar",
+  },
   "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
   "league.squadMax": {
     schema: z.number().int(),

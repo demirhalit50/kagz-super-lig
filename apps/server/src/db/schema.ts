@@ -624,6 +624,32 @@ export const attributeTraining = pgTable(
   (t) => [index("attribute_training_club_idx").on(t.clubId)],
 );
 
+/**
+ * Süre isteyen oyuncular (GAME_DESIGN › Süre isteyen oyuncu): "süre istiyor" etiketi, oyuncu başına
+ * en çok bir satır. Lig maçı kesinleşince `league/playing-time.ts` yazar ve siler. `clubId` etiketin
+ * verildiği kulüptür: oyuncu kulüpten (ya da A takımdan) ayrılınca satır anlamını yitirir, okunurken
+ * sayılmaz ve kulübün sonraki resmi maçında silinir. Etiketi getiren maç silinirse (lig sıfırlanınca)
+ * satır da silinir.
+ */
+export const playingTimeRequests = pgTable(
+  "playing_time_requests",
+  {
+    playerId: uuid("player_id")
+      .primaryKey()
+      .references(() => players.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Etiketi getiren lig maçı. */
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    /** Etiketin verildiği an (maçın kesinleştiği an). */
+    since: timestamp("since", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("playing_time_requests_club_idx").on(t.clubId)],
+);
+
 /** Biten özellik antrenmanları: özellik arttı (`improved`) ya da sınıra dayandı (`capped`). */
 export const attributeTrainingResults = pgTable(
   "attribute_training_results",

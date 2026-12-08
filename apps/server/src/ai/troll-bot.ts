@@ -16,6 +16,7 @@ import {
 import { trollReplies } from "../db/schema-social";
 import { leagueOnly, official } from "../league/competition";
 import { divisionTable } from "../league/divisions";
+import { clubPlayingTimeRequests } from "../league/playing-time";
 import { getSetting } from "../settings/service";
 import { storyMatch } from "./commentary";
 import { blockedReason, generate } from "./commentator";
@@ -116,6 +117,7 @@ async function matchDraft(
   fixtureId: string,
   clubId: string,
   userId: string,
+  now: Date,
 ): Promise<Draft | null> {
   const match = await storyMatch(db, fixtureId);
   const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
@@ -140,6 +142,10 @@ async function matchDraft(
           : outcomeOf(match.score.away, match.score.home),
         form: league ? await formOf(db, clubId, fixture.season, fixture.round) : [],
         position: row ? { position: row.position, points: row.points, teams: table.length } : null,
+        // Süre isteyen oyuncular (herkese açık etiket): menajere takılmak için malzeme.
+        wantsTime: ((await clubPlayingTimeRequests(db, [clubId], now)).get(clubId) ?? []).map(
+          (r) => r.name,
+        ),
       },
       await getSetting(db, "commentator.trollTone"),
     ),
@@ -278,7 +284,7 @@ async function pendingTasks(db: Db, name: string, now: Date): Promise<Task[]> {
       if (!userId) continue;
       const key = `trollBot:match:${f.id}:${clubId}`;
       if (unitOf(key) >= rules.chance[outcomeOf(mine, theirs)]) continue;
-      tasks.push({ key, userId, draft: () => matchDraft(db, name, f.id, clubId, userId) });
+      tasks.push({ key, userId, draft: () => matchDraft(db, name, f.id, clubId, userId, now) });
     }
   }
 

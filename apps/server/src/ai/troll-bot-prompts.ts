@@ -67,6 +67,8 @@ export interface MatchTrollFacts {
   form: FormLetter[];
   /** Maçtan sonra puan durumundaki yeri; yoksa null. */
   position: { position: number; points: number; teams: number } | null;
+  /** Kulübün "süre istiyor" etiketli oyuncuları (GAME_DESIGN › Süre isteyen oyuncu). */
+  wantsTime?: string[];
 }
 
 export function matchTrollPrompt(name: string, f: MatchTrollFacts, tone: TrollTone): NewsPrompt {
@@ -83,6 +85,11 @@ export function matchTrollPrompt(name: string, f: MatchTrollFacts, tone: TrollTo
     ...(f.position
       ? [
           `Puan durumu: ${clean(f.club)} ${f.position.teams} takım arasında ${f.position.position}. sırada, ${f.position.points} puan.`,
+        ]
+      : []),
+    ...(f.wantsTime?.length
+      ? [
+          `${clean(f.club)} kadrosunda süre isteyen (iyi olduğu halde az oynattığı) oyuncular: ${f.wantsTime.map(clean).join(", ")}.`,
         ]
       : []),
   ];

@@ -152,6 +152,22 @@ describe("sosyal akış istemi", () => {
     }
   });
 
+  it("süre isteyen oyuncular maç paylaşımına malzeme olur; yoksa satır da yok", () => {
+    const match = story([goal(20, "home")]);
+    const extra = { brawl: false, cup: false, standings: [] };
+    const p = matchPostPrompt(
+      match,
+      { ...extra, wantsTime: [{ club: CLUB.name, players: ["Ali Yılmaz", "Veli Kaya"] }] },
+      PERSONAS,
+      2,
+    ).prompt;
+    expect(p).toContain("Süre isteyen oyuncular");
+    expect(p).toContain("Kuzey Spor: Ali Yılmaz, Veli Kaya");
+    for (const none of [extra, { ...extra, wantsTime: [] }]) {
+      expect(matchPostPrompt(match, none, PERSONAS, 2).prompt).not.toContain("Süre isteyen");
+    }
+  });
+
   it("takas ve puan tablosu yalnızca verilen bilgiyle", () => {
     const trade = tradePostPrompt(
       {
