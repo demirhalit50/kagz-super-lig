@@ -20,6 +20,7 @@ import type {
   CancelFixtureBody,
   Competition,
   RestartSeasonBody,
+  AdmitJoiningBody,
   StartSeasonBody,
   GoalOfWeekOverview,
   SeasonGoalKind,
@@ -180,6 +181,10 @@ export function useUpdateClubIdentity() {
 }
 
 /** Admin yeni sezon formu: lig dağılımı önerisi. */
+/** Admin: sırada bekleyen kulüpler ve sezon başladı mı (Bekleyen kulüpleri lige al). */
+export const useJoiningClubs = (enabled: boolean) =>
+  useQuery({ queryKey: ["joining-clubs"], queryFn: () => api.adminJoiningClubs(), enabled });
+
 export const useSeasonPlan = (enabled: boolean) =>
   useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });
 
@@ -583,6 +588,7 @@ const LEAGUE_KEYS = [
   ["standings"],
   ["league-structure"],
   ["season-plan"],
+  ["joining-clubs"],
   ["clubs"],
   ["rivalries"],
   ["cup"],
@@ -664,6 +670,9 @@ export const useCloseTransferWindow = () =>
 
 export const useRestartSeason = () =>
   useAdminMutation((body: RestartSeasonBody) => api.adminRestartSeason({ body }), LEAGUE_KEYS);
+
+export const useAdmitJoiningClubs = () =>
+  useAdminMutation((body: AdmitJoiningBody) => api.adminAdmitJoiningClubs({ body }), LEAGUE_KEYS);
 
 /** Süper admin: oyuncunun açık verisini düzelt. Kulüp kadroları ve maç verisi yenilenir. */
 export const useUpdatePlayer = () =>

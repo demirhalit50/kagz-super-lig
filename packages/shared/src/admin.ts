@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ClubSchema } from "./club";
-import { IsoDateTimeSchema } from "./common";
+import { IdSchema, IsoDateTimeSchema } from "./common";
 import { DivisionMapSchema } from "./divisions";
 import { KitImageSideSchema } from "./kit";
 import { LiveSpeedSchema } from "./live";
@@ -126,6 +126,40 @@ export const RestartSeasonBodySchema = z
   })
   .strict();
 export type RestartSeasonBody = z.infer<typeof RestartSeasonBodySchema>;
+
+/**
+ * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sezon
+ * kurulmuş ama hiçbir lig ya da kupa maçı kilitlenmemişken sezona sonradan katılıp sırada
+ * bekleyen kulüpler bu sezona alınır; fikstür aynı başlangıç günü ve aynı kura tuzuyla yeniden
+ * çekilir. Sonuç, bütçe, puan cezası ve kadrolar olduğu gibi kalır; silinen maçlara oynanmış açık
+ * iddialar iade edilir.
+ *
+ * - `GET` durum: `season` güncel sezon (sezon yoksa ya da bittiyse null), `started` sezonun bir
+ *   lig ya da kupa maçı kilitlendi / oynandı / iptal edildi mi, `clubs` sırada bekleyenler.
+ * - `POST`: 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
+ */
+export const JoiningClubsSchema = z
+  .object({
+    season: z.number().int().min(1).nullable(),
+    started: z.boolean(),
+    clubs: z.array(z.object({ id: IdSchema, name: z.string() }).strict()),
+  })
+  .strict();
+export type JoiningClubs = z.infer<typeof JoiningClubsSchema>;
+
+export const AdmitJoiningBodySchema = z
+  .object({ season: z.number().int().min(1), reason: ReasonSchema })
+  .strict();
+export type AdmitJoiningBody = z.infer<typeof AdmitJoiningBodySchema>;
+
+export const AdmitJoiningResponseSchema = z
+  .object({
+    season: z.number().int().min(1),
+    fixtureCount: z.number().int().min(0),
+    joined: z.number().int().min(1),
+  })
+  .strict();
+export type AdmitJoiningResponse = z.infer<typeof AdmitJoiningResponseSchema>;
 
 /**
  * Transfer dönemini aç / kapat (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Admin aç/kapat).

@@ -4,7 +4,13 @@ import type { AppDeps } from "../app";
 import { badRequest } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { resetLeague } from "../league/league-reset";
-import { cancelFixture, cancelSeason, restartSeason } from "../league/match-controls";
+import {
+  admitJoiningClubs,
+  cancelFixture,
+  cancelSeason,
+  joiningClubsStatus,
+  restartSeason,
+} from "../league/match-controls";
 import { dayIn } from "../league/season-redraw";
 import { closeTransferWindow, openTransferWindow } from "../league/transfer-window";
 import { getSetting } from "../settings/service";
@@ -51,6 +57,12 @@ export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
       at,
     );
   });
+
+  registerRoute(app, contract.adminJoiningClubs, async () => joiningClubsStatus(db));
+
+  registerRoute(app, contract.adminAdmitJoiningClubs, async ({ body, user }) =>
+    admitJoiningClubs(db, { season: body.season, reason: body.reason }, user, clock()),
+  );
 
   registerRoute(app, contract.adminOpenTransferWindow, async ({ body, user }) =>
     openTransferWindow(db, { actor: user, reason: body.reason, now: clock() }),
