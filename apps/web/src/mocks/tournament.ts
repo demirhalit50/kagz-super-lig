@@ -109,7 +109,9 @@ function finishedTournament(now: number): Tournament {
 }
 
 function openTournament(now: number): Tournament {
-  const starts = tuesday(now, 0);
+  // Kaydı hâlâ açık olan ilk Salı: Salı kayıt kapandıktan sonra (17:00–18:00 UTC) bir sonraki hafta.
+  let starts = tuesday(now, 0);
+  if (starts - TOURNAMENT_RULES.entryCloseMinutes * MIN <= now) starts += 7 * DAY;
   return {
     id: "tournament-2",
     season: 1,
