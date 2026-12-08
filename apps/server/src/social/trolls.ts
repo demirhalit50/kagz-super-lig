@@ -126,7 +126,7 @@ export async function trollShop(db: Db, user: User, now: Date): Promise<TrollSho
     : [];
   return {
     rules: await trollRules(db),
-    balance: Math.max(0, await balanceOf(db, user.id)),
+    balance: await balanceOf(db, user.id),
     defenses: { mirrorUntil: iso(def?.mirrorUntil, now) },
     sent: await views(db, sent, user.id, now),
     received: await views(db, received, user.id, now),
