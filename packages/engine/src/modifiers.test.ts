@@ -8,6 +8,7 @@ import {
   dribbleSuccess,
   foulChance,
   keeperErrorChance,
+  keeperSweep,
   longBallSuccess,
   passDirection,
   ownGoalChance,
@@ -43,6 +44,12 @@ function attrs(over: Partial<Record<AttributeKey, number>> = {}): Attributes {
     }
   }
   return a;
+}
+
+/** Ortalama kaleci: kalecilik 13, çeviklik / karar verme / soğukkanlılık kaleci ortalamasında. */
+function keeperAttrs(over: Partial<Record<AttributeKey, number>> = {}): Attributes {
+  const m = MODEL.pivot.keeperMind;
+  return attrs({ agility: m, decisions: m, composure: m, ...over });
 }
 
 const INS: TeamInstructions = {
@@ -171,8 +178,8 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(touchLoss(3, attrs(), 5)).toBeGreaterThan(touchLoss(3, attrs(), 3));
   });
 
-  it("orta: iyi ortacı ve hava üstünlüğü ↑, çıkışları iyi kaleci ↓", () => {
-    const keeper = attrs().goalkeeping;
+  it("orta: iyi ortacı ve hava üstünlüğü ↑, çıkışları ve kararı iyi kaleci ↓", () => {
+    const keeper = keeperAttrs();
     const cr = (over: Partial<Parameters<typeof crossSuccess>[0]> = {}) =>
       crossSuccess({
         band: 4,
@@ -185,7 +192,65 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
       });
     expect(cr({ crosser: attrs({ crossing: 18 }) })).toBeGreaterThan(cr());
     expect(cr({ attackAerial: 15 })).toBeGreaterThan(cr());
-    expect(cr({ keeper: { ...keeper, rushingOut: 20, handling: 20 } })).toBeLessThan(cr());
+    expect(cr({ keeper: keeperAttrs({ rushingOut: 20, handling: 20 }) })).toBeLessThan(cr());
+    // Karar verme çıkışa eklenir; refleks ve çeviklik ortaya çıkışı değiştirmez.
+    expect(cr({ keeper: keeperAttrs({ decisions: 18 }) })).toBeLessThan(cr());
+    expect(cr({ keeper: keeperAttrs({ decisions: 8 }) })).toBeGreaterThan(cr());
+    expect(cr({ keeper: keeperAttrs({ reflexes: 20, agility: 20 }) })).toBe(cr());
+  });
+
+  const PASS = {
+    passer: attrs(),
+    pressing: 3,
+    defPositioning: 10,
+    tempo: 3,
+    homeOdds: 1,
+  } as const;
+
+  it("çalışkanlık: boşa çıkan takımın pası kolaylaşır, kapatan takım pası ve top kontrolünü zorlaştırır", () => {
+    const base = passSuccess({ ...PASS, from: 1, to: 2 });
+    expect(passSuccess({ ...PASS, from: 1, to: 2, workRateEdge: 4 })).toBeGreaterThan(base);
+    expect(passSuccess({ ...PASS, from: 1, to: 2, workRateEdge: -4 })).toBeLessThan(base);
+    expect(passSuccess({ ...PASS, from: 1, to: 2, workRateEdge: 0 })).toBe(base);
+    // Kapatan savunmacıların çalışkanlığı: verilmezse ortalama (etkisiz).
+    expect(touchLoss(3, attrs(), 3, false, 14)).toBeGreaterThan(touchLoss(3, attrs(), 3));
+    expect(touchLoss(3, attrs(), 3, false, 6)).toBeLessThan(touchLoss(3, attrs(), 3));
+    expect(touchLoss(3, attrs(), 3, false, 10)).toBe(touchLoss(3, attrs(), 3));
+  });
+
+  it("hız: kanada ileri pasta ve çalımda hızlı olan kazanır; kanatta fark daha belirleyici", () => {
+    const base = passSuccess({ ...PASS, from: 2, to: 3 });
+    expect(passSuccess({ ...PASS, from: 2, to: 3, paceEdge: 5 })).toBeGreaterThan(base);
+    expect(passSuccess({ ...PASS, from: 2, to: 3, paceEdge: -5 })).toBeLessThan(base);
+    const duel = (pace: number, wide: boolean) =>
+      dribbleSuccess({
+        band: 3,
+        attacker: attrs({ pace }),
+        defender: attrs(),
+        defenderRole: ROLE_BIAS.fullBack,
+        pressing: 3,
+        wide,
+        homeOdds: 1,
+      });
+    expect(duel(15, false)).toBeGreaterThan(duel(10, false));
+    expect(duel(5, true)).toBeLessThan(duel(10, true));
+    expect(duel(10, true)).toBe(duel(10, false));
+    // Aynı hız farkı kanatta daha çok kazandırır.
+    expect(duel(15, true) - duel(10, true)).toBeGreaterThan(duel(15, false) - duel(10, false));
+  });
+
+  it("çeviklik: çalımda ve baskı altında top kontrolünde işe yarar", () => {
+    const duel = (agility: number) =>
+      dribbleSuccess({
+        band: 3,
+        attacker: attrs({ agility }),
+        defender: attrs(),
+        defenderRole: ROLE_BIAS.fullBack,
+        pressing: 3,
+        homeOdds: 1,
+      });
+    expect(duel(16)).toBeGreaterThan(duel(10));
+    expect(touchLoss(3, attrs({ agility: 16 }), 3)).toBeLessThan(touchLoss(3, attrs(), 3));
   });
 });
 
@@ -194,12 +259,14 @@ describe("nadir olaylar (GAME_DESIGN › Nadir olaylar)", () => {
     expect(ownGoalChance(attrs({ composure: 18 }))).toBeLessThan(ownGoalChance(attrs()));
     expect(ownGoalChance(attrs({ composure: 4 }))).toBeGreaterThan(ownGoalChance(attrs()));
     expect(ownGoalChance(attrs({ composure: 1 }))).toBeLessThan(0.01);
-    const keeper = attrs().goalkeeping;
-    expect(keeperErrorChance({ ...keeper, handling: 19 })).toBeLessThan(keeperErrorChance(keeper));
-    expect(keeperErrorChance({ ...keeper, handling: 5 })).toBeGreaterThan(
-      keeperErrorChance(keeper),
-    );
-    expect(keeperErrorChance({ ...keeper, handling: 1 })).toBeLessThan(0.03);
+    const keeper = keeperAttrs();
+    const error = keeperErrorChance(keeper);
+    expect(keeperErrorChance(keeperAttrs({ handling: 19 }))).toBeLessThan(error);
+    expect(keeperErrorChance(keeperAttrs({ handling: 5 }))).toBeGreaterThan(error);
+    expect(keeperErrorChance(keeperAttrs({ handling: 1 }))).toBeLessThan(0.03);
+    // Soğukkanlı kaleci daha az hata yapar.
+    expect(keeperErrorChance(keeperAttrs({ composure: 18 }))).toBeLessThan(error);
+    expect(keeperErrorChance(keeperAttrs({ composure: 6 }))).toBeGreaterThan(error);
   });
 
   it("penaltı: xG ~0,76, bloke edilmez, kaleci etkiler", () => {
@@ -212,7 +279,7 @@ describe("nadir olaylar (GAME_DESIGN › Nadir olaylar)", () => {
       xgMultiplier: 1,
     });
     expect(xg).toBeCloseTo(0.76, 2);
-    const outcome = (keeper = attrs().goalkeeping) =>
+    const outcome = (keeper = keeperAttrs()) =>
       shotOutcome({
         xg,
         kind: "penalty",
@@ -223,8 +290,12 @@ describe("nadir olaylar (GAME_DESIGN › Nadir olaylar)", () => {
         homeOdds: 1,
       });
     expect(outcome().block).toBe(0);
-    const great = { reflexes: 20, gkPositioning: 20, handling: 20, rushingOut: 20 };
+    expect(outcome().goal).toBeCloseTo(xg, 9);
+    const great = keeperAttrs({ reflexes: 20, gkPositioning: 20, handling: 20, rushingOut: 20 });
     expect(outcome(great).goal).toBeLessThan(outcome().goal);
+    // Penaltıda kalecinin soğukkanlılığı da sayılır.
+    expect(outcome(keeperAttrs({ composure: 18 })).goal).toBeLessThan(outcome().goal);
+    expect(outcome(keeperAttrs({ composure: 6 })).goal).toBeGreaterThan(outcome().goal);
   });
 });
 
@@ -254,8 +325,8 @@ describe("şut", () => {
   });
 
   it("ortalama kaleciye karşı bloke ve gol olasılıkları toplamda xG'ye eşit; iyi kaleci golü azaltır", () => {
-    const average = attrs().goalkeeping;
-    const outcome = (keeper = average, value = 0.2) =>
+    const average = keeperAttrs();
+    const outcome = (keeper = average, value = 0.2, oneOnOne = false) =>
       shotOutcome({
         xg: value,
         kind: "foot",
@@ -263,14 +334,48 @@ describe("şut", () => {
         shooter: attrs(),
         defPositioning: 10,
         keeper,
+        oneOnOne,
         homeOdds: 1,
       });
     for (const value of [0.03, 0.1, 0.3]) {
-      const o = outcome(average, value);
-      expect((1 - o.block) * o.goal).toBeCloseTo(value, 9);
+      for (const oneOnOne of [false, true]) {
+        const o = outcome(average, value, oneOnOne);
+        expect((1 - o.block) * o.goal).toBeCloseTo(value, 9);
+      }
     }
-    const great = { reflexes: 20, gkPositioning: 20, handling: 20, rushingOut: 20 };
+    const great = keeperAttrs({ reflexes: 20, gkPositioning: 20, handling: 20, rushingOut: 20 });
     expect(outcome(great).goal).toBeLessThan(outcome().goal);
+  });
+
+  it("kalecinin saha özellikleri: çeviklik her şutta; çıkış, karar ve soğukkanlılık karşı karşıya pozisyonda", () => {
+    const goal = (keeper: Attributes, oneOnOne = false) =>
+      shotOutcome({
+        xg: 0.3,
+        kind: "foot",
+        zone: BOX,
+        shooter: attrs(),
+        defPositioning: 10,
+        keeper,
+        oneOnOne,
+        homeOdds: 1,
+      }).goal;
+    const average = keeperAttrs();
+    // Çeviklik: şut kurtarma (her şutta).
+    expect(goal(keeperAttrs({ agility: 18 }))).toBeLessThan(goal(average));
+    expect(goal(keeperAttrs({ agility: 7 }))).toBeGreaterThan(goal(average));
+    // Sıradan şutta çıkış, karar ve soğukkanlılık sayılmaz.
+    for (const over of [{ rushingOut: 20 }, { decisions: 20 }, { composure: 20 }]) {
+      expect(goal(keeperAttrs(over))).toBe(goal(average));
+    }
+    // Karşı karşıya pozisyonda üçü de golü azaltır.
+    for (const over of [{ rushingOut: 20 }, { decisions: 20 }, { composure: 20 }]) {
+      expect(goal(keeperAttrs(over), true)).toBeLessThan(goal(average, true));
+    }
+    // Arkaya atılan top: çıkışı ve kararı iyi kaleci süpürür.
+    expect(keeperSweep(average)).toBe(1);
+    expect(keeperSweep(keeperAttrs({ rushingOut: 18 }))).toBeLessThan(1);
+    expect(keeperSweep(keeperAttrs({ decisions: 18 }))).toBeLessThan(1);
+    expect(keeperSweep(keeperAttrs({ rushingOut: 8 }))).toBeGreaterThan(1);
   });
 });
 

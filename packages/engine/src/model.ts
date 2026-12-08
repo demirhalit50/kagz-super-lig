@@ -24,7 +24,16 @@ export const MODEL = {
    * kalecilerinin ortalaması, birçok takım setinde ~13). xG "ortalama bir kaleciye karşı" gol
    * olasılığı olduğu için kaleci merkezi lig ortalamasıyla aynı olmalı; yoksa toplam gol xG'den sapar.
    */
-  pivot: { outfield: 10, keeper: 13 },
+  pivot: {
+    outfield: 10,
+    keeper: 13,
+    /**
+     * Kalecinin saha özellikleri (çeviklik, karar verme, soğukkanlılık): kalecilerde bunlar
+     * kalecilik özellikleri kadar yüksek üretilir (başlangıç kadrolarında ortalama ~14,2); maç
+     * seviyesi kaymasından sonra ortalama kaleci bu değerdedir.
+     */
+    keeperMind: 12.5,
+  },
 
   /**
    * Maç seviyesi: etkin özellikler maçtaki iki ilk 11'in ortalama seviyesine göre kaydırılır
@@ -130,6 +139,58 @@ export const MODEL = {
     pressing: 0.15,
   },
 
+  /**
+   * Çalışkanlık (MY denetimi, motor 0.34.0): özellik MY'ye giriyor ama maçta hiçbir şeyi
+   * değiştirmiyordu. Dört yerde işler; hepsi iki takımın farkına ya da maç ortalamasına görelidir.
+   * TODO(design): sayılar ölçümle ayarlandı, GAME_DESIGN'da yok.
+   */
+  effort: {
+    /** Pas: hedef bölgede topu isteyenlerin çalışkanlığı − kapatanların çalışkanlığı (puan başına oran). */
+    pass: 0.015,
+    /** Top kontrolü: kapatan oyuncuların çalışkanlığı ortalamadan her puan iyi olunca kayıp oranı artar. */
+    touch: 0.03,
+    /** Geri koşu: topu kaybeden takımın ortalama çalışkanlığı kontraya çıkılmasını zorlaştırır. */
+    trackBack: 0.04,
+    /** Yoğun pres (dengeden yoğun kısım) çalışkan takımda daha etkili, tembel takımda daha az. */
+    press: 0.04,
+  },
+
+  /**
+   * Hız (MY denetimi, motor 0.34.0): kanat ve bek mevkilerinde MY'nin beşte biri olduğu halde
+   * yalnızca yüksek hatta ve kontrada işe yarıyordu. TODO(design): sayılar ölçümle ayarlandı.
+   */
+  speed: {
+    /** Kanada atılan ileri pas: koşan oyuncuların hızı − karşılayanların hızı (puan başına oran). */
+    widePass: 0.011,
+    /** Çalımda hız düellosu (çalım atan − savunmacı; puan başına oran): kanatta ve merkezde. */
+    wideDribble: 0.016,
+    centralDribble: 0.005,
+    /**
+     * Hattın arkasına koşu dengeli hatta da hız yarışıdır: hat 3 iken açıklık bu kadar, hat 2'de
+     * yarısı, hat 1'de (ceza sahasına gömülü) 0. Yüksek hatta eskisi gibi hat başına +0,5 eklenir.
+     */
+    footraceBase: 0.25,
+  },
+
+  /**
+   * Kalecinin saha özellikleri (MY denetimi, motor 0.34.0): çeviklik, karar verme ve soğukkanlılık
+   * kaleci MY'sinin dörtte biri olduğu halde çeviklik hiç, diğer ikisi yalnızca pasta işliyordu.
+   * Her biri `pivot.keeperMind`'dan farkıyla, kalecilik becerisine eklenir (puan başına bu kadar
+   * beceri puanı). TODO(design): sayılar ölçümle ayarlandı.
+   */
+  keeperMind: {
+    /** Şut kurtarma: çeviklik. */
+    agility: 0.2,
+    /** Çıkış (orta, korner, karşı karşıya): karar verme. */
+    decisions: 0.4,
+    /** Karşı karşıya pozisyon, penaltı ve hata: soğukkanlılık. */
+    composure: 0.5,
+    /** Karşı karşıya pozisyonda (net pozisyon, ayak şutu) çıkış becerisinin payı. */
+    oneOnOne: 0.5,
+    /** Arkaya atılan pas ve uzun top: kalecinin çıkış becerisi ortalamadan her puan iyi olunca oran düşer. */
+    sweep: 0.03,
+  },
+
   cross: {
     /** Taban başarı (topun bir arkadaşa ulaşması), banda göre; yalnızca 3 ve 4 kullanılır. */
     base: [0, 0, 0.1, 0.14, 0.2] as PerBand,
@@ -183,9 +244,11 @@ export const MODEL = {
      * 2,6–2,7 gol, ~%25 beraberlik (Denge hedefleri). Taçla (0.20.0) ölü top süresi arttı, maçta
      * daha az aksiyon var: 0,92 → 0,94 (10 000 maçta 2,64 gol, %25,7 beraberlik). Otomatik dizilim
      * oyuncuları kendi mevkisine koyunca (0.26.0) takımlar güçlendi, 2,87 gol: 0,94 → 0,89 (1000
-     * maçta 2,76 gol, %25,0 beraberlik). Penaltı ve seri penaltı etkilenmez.
+     * maçta 2,76 gol, %25,0 beraberlik). Çalışkanlık, hız ve kaleci zihni maça girince (0.34.0)
+     * savunma biraz ağır bastı, 2,52 gol: 0,89 → 0,91 (4000 maçta 2,56 gol, %25,4 beraberlik).
+     * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.89,
+    openPlayOdds: 0.91,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -286,17 +349,17 @@ export const MODEL = {
     drainPerMinute: 0.36,
     keeperDrainPerMinute: 0.1,
     /** Kondisyon özelliği 10'dan her puan iyi olunca kayıp oranı 1 / (1 + k) ile çarpılır. */
-    stamina: 0.06,
+    stamina: 0.08,
     /** Bu yaştan sonra her yıl kayıp %2,5 artar. */
     ageFrom: 29,
     agePerYear: 0.025,
     /** Pres talimatı dengeden her puan yoğun olunca kayıp (1 + k) ile çarpılır. */
     pressing: 0.15,
     floor: 20,
-    /** Bu kondisyonun altında özellikler düşmeye başlar; 0'da fiziksel %35, diğerleri %15 düşük. */
-    threshold: 75,
-    physicalLoss: 0.35,
-    otherLoss: 0.15,
+    /** Bu kondisyonun altında özellikler düşmeye başlar; 0'da fiziksel %50, diğerleri %25 düşük. */
+    threshold: 85,
+    physicalLoss: 0.5,
+    otherLoss: 0.25,
   },
 
   /**
@@ -913,6 +976,11 @@ export const MODEL = {
     mediaMorale: 2,
     /** Tembel oyuncunun kondisyonu bu dakikadan sonra daha hızlı düşer. */
     lazyFromMinute: 75,
+    /**
+     * Tembel oyuncunun çalışkanlığı maçta bu kadar puan düşük sayılır (motor 0.34.0). Geç kondisyon
+     * kaybı tek başına ölçülemiyordu (11 tembel oyuncuyla 3000 maçta fark 0). TODO(design): öneri.
+     */
+    lazyWorkRate: 3,
   },
 
   /** Aksiyon süreleri (saniye). */

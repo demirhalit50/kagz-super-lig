@@ -1,8 +1,9 @@
 import type { Personality } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { effectiveForm } from "./condition";
+import { effectiveForm, matchAttributes } from "./condition";
 import { MODEL } from "./model";
 import { simulateMatch } from "./simulate";
+import { buildTeam, setMatchLevel } from "./team";
 import { makeBalancedTeams, relabel } from "./test-helpers";
 import {
   DEFAULT_ENGINE_CONFIG,
@@ -14,8 +15,8 @@ import {
 /**
  * Kişilik maçta (GAME_DESIGN › Kişilik maçta): küçük ve yalnızca o maç için geçerli etkiler.
  * Hırslı büyük maçta +0,25; profesyonelin formu "çok kötü" çıkmaz; medya düşkününde basın
- * toplantısı morali iki katı; tembel 75. dakikadan sonra %15 daha hızlı yorulur; standart
- * etkilenmez. Etkiler kimliğe değil yalnızca kişiliğe bağlıdır.
+ * toplantısı morali iki katı; tembelin çalışkanlığı 3 puan düşük sayılır ve 75. dakikadan sonra
+ * %15 daha hızlı yorulur; standart etkilenmez. Etkiler kimliğe değil yalnızca kişiliğe bağlıdır.
  */
 const OFF = { recordFrames: false } as const;
 const ON = { recordFrames: false, substitutions: true } as const;
@@ -125,6 +126,40 @@ describe("kişilik maçta", () => {
     }
   });
 
+  it("tembel: çalışkanlığı maçta 3 puan düşük sayılır; görünen özellikleri değişmez", () => {
+    expect(MODEL.personality.lazyWorkRate).toBe(3);
+    const player = A.players[3]!;
+    const lazy = { ...player, personality: "lazy" as const };
+    const seen = matchAttributes(lazy);
+    expect(seen.mental.workRate).toBe(Math.max(1, player.attributes.mental.workRate - 3));
+    expect({ ...seen.mental, workRate: 0 }).toEqual({ ...player.attributes.mental, workRate: 0 });
+    expect(seen.technical).toEqual(player.attributes.technical);
+    expect(seen.physical).toEqual(player.attributes.physical);
+    // Girdi (görünen özellikler) değişmez; alt sınır 1.
+    expect(lazy.attributes).toEqual(player.attributes);
+    const low = {
+      ...lazy,
+      attributes: { ...lazy.attributes, mental: { ...lazy.attributes.mental, workRate: 2 } },
+    };
+    expect(matchAttributes(low).mental.workRate).toBe(1);
+    // Başka kişilikte ve kişiliksiz oyuncuda özellikler aynen kalır.
+    for (const personality of ["standard", "ambitious", "professional", "mediaDarling"] as const) {
+      expect(matchAttributes({ ...player, personality })).toBe(player.attributes);
+    }
+    expect(matchAttributes(player)).toBe(player.attributes);
+    // Maçta: sahadaki tembel oyuncuların etkin çalışkanlığı düşer, takım ortalaması da.
+    const standard = buildTeam(A, "home");
+    const lazyTeam = buildTeam(all(A, "lazy"), "home");
+    setMatchLevel(standard, buildTeam(B, "away"));
+    setMatchLevel(lazyTeam, buildTeam(B, "away"));
+    expect(lazyTeam.workRate).toBeCloseTo(standard.workRate - 3, 6);
+    expect(lazyTeam.attrs[5]!.mental.workRate).toBeCloseTo(
+      standard.attrs[5]!.mental.workRate - 3,
+      6,
+    );
+    expect(lazyTeam.attrs[5]!.mental.positioning).toBe(standard.attrs[5]!.mental.positioning);
+  });
+
   it("tembel: 75. dakikaya kadar aynı, sonra kondisyonu %15 daha hızlı düşer", () => {
     expect(MODEL.personality.lazyFromMinute).toBe(75);
     expect(DEFAULT_ENGINE_CONFIG.personality.lazyLateDrain).toBe(0.15);
@@ -132,30 +167,36 @@ describe("kişilik maçta", () => {
       ...OFF,
       personality: { ...DEFAULT_ENGINE_CONFIG.personality, lazyLateDrain: 0 },
     };
+    let differs = 0;
     for (let i = 0; i < 8; i++) {
       const seed = `kisilik:tembel:${i}`;
-      const standard = simulateMatch(A, B, seed, OFF);
+      // Geç kayıp kapalıyken de tembel takım: çalışkanlığı düşük olduğu için maç standarttan farklı.
+      const early = simulateMatch(all(A, "lazy"), B, seed, noLate);
       const lazy = simulateMatch(all(A, "lazy"), B, seed, OFF);
-      // Ayar 0'sa tembel standartla aynı.
-      expect(outcome(simulateMatch(all(A, "lazy"), B, seed, noLate))).toEqual(outcome(standard));
+      if (early.events.length !== simulateMatch(A, B, seed, OFF).events.length) differs++;
 
       // Maç saati 75:00'a kadar (ilk yarının eklenen süresi geçen süreyi kaydırır) her şey aynı.
-      const added = standard.events.find((e) => e.type === "addedTime")!.added!;
+      const added = early.events.find((e) => e.type === "addedTime")!.added!;
       const until = 75 + added;
-      expect(lazy.condition.slice(0, until + 1)).toEqual(standard.condition.slice(0, until + 1));
+      expect(lazy.condition.slice(0, until + 1)).toEqual(early.condition.slice(0, until + 1));
       expect(lazy.events.filter((e) => e.t <= until * 60)).toEqual(
-        standard.events.filter((e) => e.t <= until * 60),
+        early.events.filter((e) => e.t <= until * 60),
       );
-      // Sonra tembel takım daha çok yorulur; rakip (standart) etkilenmez.
+      // Sonra tembel takım daha çok yorulur.
       const sum = (r: MatchResult) => Object.values(r.finalCondition.home).reduce((s, v) => s + v);
-      expect(sum(lazy)).toBeLessThan(sum(standard));
+      expect(sum(lazy)).toBeLessThan(sum(early));
     }
+    expect(differs).toBeGreaterThan(0);
   });
 
   it("tembelin fazladan kaybı: 75'ten sonraki kaybın %15'i (duraklamasız dakikada)", () => {
     // Kaleci bütün maç sabit hızla yorulur (pres, yaş, rol etkilemez): hesap elle yapılabilir.
     const seed = "kisilik:tembel:kaleci";
-    const standard = simulateMatch(A, B, seed, OFF);
+    const noLate: Partial<EngineConfig> = {
+      ...OFF,
+      personality: { ...DEFAULT_ENGINE_CONFIG.personality, lazyLateDrain: 0 },
+    };
+    const standard = simulateMatch(all(A, "lazy"), B, seed, noLate);
     const lazy = simulateMatch(all(A, "lazy"), B, seed, OFF);
     const keeper = (r: MatchResult) => r.finalCondition.home[A.tactic.lineup[0]!.playerId]!;
     const lost = (r: MatchResult, from: number) =>

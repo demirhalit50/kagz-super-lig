@@ -169,7 +169,7 @@ PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-
 - **Hırslı:** Derbide, kupa finalinde ve play-off maçında tüm özelliklerde +0,25 (`engine.personality.ambitiousBigMatch`).
 - **Profesyonel:** Günün formu "çok kötü" çıkmaz; çıkarsa "kötü" sayılır.
 - **Medya düşkünü:** Basın toplantısının moral etkisi bu oyuncuda iki katıdır (±0,5).
-- **Tembel:** 75. dakikadan sonra kondisyonu %15 daha hızlı düşer (`engine.personality.lazyLateDrain`).
+- **Tembel:** Maçta çalışkanlığı 3 puan düşük sayılır (ekranda görünen değer değişmez; motor 0.34.0); 75. dakikadan sonra kondisyonu %15 daha hızlı düşer (`engine.personality.lazyLateDrain`).
 - **Standart:** Etkilenmez.
 - Etkiler kimliğe değil yalnızca kişiliğe bağlıdır (motor adalet testi geçmelidir). Motor değişince denge testleri yeniden koşar; gol ortalaması ve beraberlik oranı hedef aralıkta kalmalıdır.
 
@@ -656,10 +656,21 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Maç içi moral (kullanıcı isteği, 2026-12-08, motor 0.33.0; sayılar öneri, `TODO(design)`):** Gol atan takımın morali yükselir (+0,10), yiyenin düşer (−0,35; kaptan düşüşü azaltır). İki takımın moral farkı bütün başarı oranlarına çarpan olur: gol yiyen kaptansız takıma karşı rakibin oranları yaklaşık %7 artar (ev sahibi avantajı kadar). Moral dakikada %4 söner; etkinin yarısı yaklaşık 17 dakikada geçer. Maçlar arasına taşınmaz. Önceki sayılarla (düşüş 0,15, sönme %2) etki en çok %1,5'ti ve ölçülemiyordu. Ölçüm (eşit takımlar, 8000 maç): gol ortalaması 2,53 (değişmedi), beraberlik %26,0 → %25,2, ilk golü yiyen takımın kaybetmeme oranı %30,1 → %29,3.
 
+**Yorgunluk (kullanıcı isteği, 2026-12-08, motor 0.34.0; sayılar öneri, `TODO(design)`):** Kondisyonu 85'in altına inen oyuncunun özellikleri düşmeye başlar; fiziksel özellikler (hız, güç, çeviklik) diğerlerinin iki katı hızla düşer. Ortalama oyuncu 85'e yaklaşık 42. dakikada iner ve maçı 70 civarında bitirir: 90. dakikada fiziksel özellikleri yaklaşık %10, diğerleri %5 düşüktür. Kondisyon özelliğinin her puanı yorulmayı yaklaşık %8 yavaşlatır. Önceki sayılarla (eşik 75, kayıp en çok %35 / %15, kondisyon özelliği %6) yorgunluk ölçülemiyordu: maça 88 kondisyonla başlamak hiçbir şey değiştirmiyordu, yani iki gün arayla oynayan takımın oyuncu dinlendirmesi için bir neden yoktu. Ölçüm (eşit takımlar, 2000 maç, takımın tamamı yorgun başlarsa): 88 kondisyonla başlamak maç başına −0,10 puan (önce 0), 75 ile başlamak −0,30 puan (önce −0,11).
+
+**Özellikler maçta (MY denetimi, 2026-12-08, motor 0.34.0; sayılar öneri, `TODO(design)`):** Denetimde bazı görünen özelliklerin maçta hiç ya da neredeyse hiç işe yaramadığı görüldü: çalışkanlık (etkisi sıfırdı), çeviklik, hız (yalnızca kontrada sayılıyordu), kalecinin çıkışları ve kalecide çeviklik, karar verme, soğukkanlılık. MY bu özellikleri saydığı için MY'si yüksek görünen oyuncu maçta o kadar iyi olmayabiliyordu. Artık her birinin maçta bir işi var:
+
+- **Çalışkanlık (topsuz oyun):** Savunmada pas yollarını kapatır (rakibin ceza sahası dışındaki pasları zorlaşır), top alan rakibe çabuk basar (ilk dokunuşta top kaybı artar), top kaybedilince geri koşar (rakibin kontrası zayıflar) ve yoğun presin kazancını büyütür. Hücumda boşa kaçan oyuncu pas almayı kolaylaştırır.
+- **Hız:** Kanada atılan ileri pasta pası alan ile onu karşılayan oyuncuların hız farkı sayılır. Driblingde hız farkı kanatta çok, ortada az etkilidir. Savunma arkasına koşu dengeli savunma hattına karşı da (yüksek hatta göre daha az) işler. Kontradaki etkisi aynıdır.
+- **Çeviklik:** Driblingde ve baskı altında top almada sayılır; kalecide şut kurtarmaya katkı verir.
+- **Kaleci:** Çıkışlar ve karar verme ortalara ve kornerlere çıkışı, savunma arkasına atılan topları süpürmeyi (yüksek savunma hattının sigortası) ve karşı karşıya pozisyonları belirler. Soğukkanlılık karşı karşıya pozisyonda, penaltıda ve kaleci hatasında sayılır. Çeviklik şut kurtarmaya eklenir.
+- Yeni etkiler toplam güç farkını büyütmedi: ilk 11'inin bütün özellikleri 1 puan iyi olan takım maç başına +0,77 puan alır (önce +0,76). Gol ortalamasını korumak için açık oyun şut çarpanı 0,89 → 0,91 oldu.
+- MY ağırlıkları bu sürümde değişmedi; maçtaki etkiye göre yeniden hesaplanması ayrı bir adımdır.
+
 **Oyuncu durumu:** Oyuncu maça her zaman tam hazır girmez.
 
 - **Maça giriş kondisyonu:** Son maçında yorulan oyuncu bir sonraki maça eksik kondisyonla başlayabilir. Toparlanma yaşa, kondisyon özelliğine ve antrenörün kondisyoner özelliğine bağlıdır.
-  - **Toparlanma (Hamıbıra kararı, 2026-12-01):** Maçta oynayan oyuncu maçı bıraktığı andaki kondisyonla kalır ve sonraki maça kadar toparlanır: ortalama oyuncu günde 10 puan. 28 yaşından sonraki her yıl toparlanmayı %4 yavaşlatır (en fazla yarıya iner); kondisyon özelliği hızı ±%20 değiştirir (1 → −%20, 20 → +%20). Oynamayan oyuncu dinlenir. İlk 11 maçı genelde 65–77 kondisyonla bitirdiği için ortalama oyuncu 3 günde yaklaşık 98'e, 2 günde 88'e çıkar; 33 yaşında kondisyonu düşük bir oyuncu 3 günde 86 civarında kalır. Sayılar `settings` › `condition.*` içindedir; antrenörün kondisyoner etkisi hoca sistemiyle eklenir.
+  - **Toparlanma (Hamıbıra kararı, 2026-12-01):** Maçta oynayan oyuncu maçı bıraktığı andaki kondisyonla kalır ve sonraki maça kadar toparlanır: ortalama oyuncu günde 10 puan. 28 yaşından sonraki her yıl toparlanmayı %4 yavaşlatır (en fazla yarıya iner); kondisyon özelliği hızı ±%20 değiştirir (1 → −%20, 20 → +%20). Oynamayan oyuncu dinlenir. İlk 11 maçı genelde 61–76 kondisyonla bitirdiği için ortalama oyuncu 3 günde yaklaşık 98'e, 2 günde 88'e çıkar; 33 yaşında kondisyonu düşük bir oyuncu 3 günde 86 civarında kalır. Sayılar `settings` › `condition.*` içindedir; antrenörün kondisyoner etkisi hoca sistemiyle eklenir.
 - **Günün formu:** Her oyuncunun her maç için bir formu vardır. Bir önceki maç günü bitince belirlenir ve o maça kadar değişmez; takım sahibi formu kadro ve taktik ekranında açıkça görür ve dizilimini buna göre kurabilir. Rakip göremez. Form sunucuda doğrulanabilir şekilde üretilir; admin dahil kimse değiştiremez. Etkisi küçüktür:
 
 | Form        | Olasılık | Etki (o maç, tüm özellikler) |

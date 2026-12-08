@@ -1,7 +1,6 @@
 import type {
   AerialShotRates,
   Attributes,
-  GoalkeepingAttributes,
   ShotKind as PublicShotKind,
   TeamInstructions,
 } from "@kagz/shared";
@@ -57,11 +56,13 @@ const dev3 = (v: number) => v - 3;
 export const passSkill = (a: Attributes): number =>
   (3 * a.technical.passing + a.mental.vision + a.mental.decisions + a.mental.composure) / 6;
 
+/** Top kontrolü: ilk dokunuş, soğukkanlılık ve baskıdan dönerek çıkmak için çeviklik. */
 export const receiveSkill = (a: Attributes): number =>
-  (2 * a.technical.firstTouch + a.mental.composure) / 3;
+  (3 * a.technical.firstTouch + a.mental.composure + a.physical.agility) / 5;
 
 export const dribbleSkill = (a: Attributes): number =>
-  (3 * a.technical.dribbling + a.physical.agility + a.physical.pace + a.technical.firstTouch) / 6;
+  (3 * a.technical.dribbling + 2 * a.physical.agility + a.physical.pace + a.technical.firstTouch) /
+  7;
 
 export const tackleSkill = (a: Attributes): number =>
   (3 * a.technical.tackling + a.mental.positioning + a.physical.pace + a.physical.strength) / 6;
@@ -85,11 +86,36 @@ export const shotSkill = (a: Attributes, kind: ShotKind): number =>
     ? aerialSkill(a)
     : (3 * a.technical.shooting + 2 * a.mental.composure + a.technical.firstTouch) / 6;
 
-export const keeperSkill = (g: GoalkeepingAttributes): number =>
-  (2 * g.reflexes + g.gkPositioning + g.handling) / 4;
+/** Kalecinin saha özelliğinin (çeviklik, karar verme, soğukkanlılık) kaleci ortalamasından farkı. */
+const devMind = (v: number) => v - MODEL.pivot.keeperMind;
 
-export const keeperClaim = (g: GoalkeepingAttributes): number =>
-  (2 * g.rushingOut + g.handling) / 3;
+/** Şut kurtarma: refleks ağırlıklı kalecilik becerisi + çeviklik (kaleci ölçeğinde, merkez 13). */
+export const keeperSkill = (a: Attributes): number => {
+  const g = a.goalkeeping;
+  return (
+    (2 * g.reflexes + g.gkPositioning + g.handling) / 4 +
+    MODEL.keeperMind.agility * devMind(a.physical.agility)
+  );
+};
+
+/** Çıkış (orta, korner, karşı karşıya): kaleden çıkma ve top tutma + karar verme. */
+export const keeperClaim = (a: Attributes): number => {
+  const g = a.goalkeeping;
+  return (
+    (2 * g.rushingOut + g.handling) / 3 + MODEL.keeperMind.decisions * devMind(a.mental.decisions)
+  );
+};
+
+/**
+ * Kalecinin arkaya atılan topu süpürmesi: savunmanın arkasına (son banda dışarıdan) atılan pas ve
+ * uzun topun başarı oranına çarpan. Çıkışı iyi kaleci topa forvetten önce varır.
+ */
+export const keeperSweep = (keeper: Attributes): number =>
+  scale(-devKeeper(keeperClaim(keeper)), MODEL.keeperMind.sweep);
+
+/** Baskı altında (karşı karşıya, penaltı, hata): soğukkanlılığın beceriye katkısı. */
+export const keeperNerve = (a: Attributes): number =>
+  MODEL.keeperMind.composure * devMind(a.mental.composure);
 
 // --- Aksiyon seçimi ---
 
@@ -200,6 +226,13 @@ export interface PassInput {
   defPositioning: number;
   /** Pas atan takımın tempo talimatı (1–5). */
   tempo: number;
+  /**
+   * Hedef bölgede topu isteyenlerin çalışkanlığı − kapatanların çalışkanlığı (boşa çıkma ↔ pas
+   * yolunu kapatma). Verilmezse 0.
+   */
+  workRateEdge?: number;
+  /** Kanada ileri pasta koşanların hızı − karşılayanların hızı; başka pasta 0 (verilmezse 0). */
+  paceEdge?: number;
   homeOdds: number;
 }
 
@@ -213,6 +246,8 @@ export function passSuccess(i: PassInput): number {
       scale(-dev(i.defPositioning), P.positioning) *
       scale(-dev3(i.tempo), P.tempo) *
       scale(-dev3(i.passingStyle ?? 3), P.style) *
+      scale(i.workRateEdge ?? 0, MODEL.effort.pass) *
+      scale(i.paceEdge ?? 0, MODEL.speed.widePass) *
       i.homeOdds,
   );
 }
@@ -259,18 +294,23 @@ export function longBallBehindChance(defensiveLine: number, passingStyle = 3): n
   );
 }
 
-/** Pası alan oyuncunun baskı altında topu kaybetme olasılığı ("kayıp"). Uzun top daha zor. */
+/**
+ * Pası alan oyuncunun baskı altında topu kaybetme olasılığı ("kayıp"). Uzun top daha zor.
+ * `closing`: o bölgede kapatan savunmacıların çalışkanlığı (1–20; verilmezse ortalama).
+ */
 export function touchLoss(
   band: Band,
   receiver: Attributes,
   pressing: number,
   longBall = false,
+  closing: number = MODEL.pivot.outfield,
 ): number {
   const T = MODEL.touch;
   return applyOdds(
     T.base[band],
     scale(-dev(receiveSkill(receiver)), T.skill) *
       scale(dev3(pressing), T.pressing) *
+      scale(dev(closing), MODEL.effort.touch) *
       (longBall ? T.longBall : 1),
   );
 }
@@ -286,15 +326,22 @@ export interface DribbleInput {
   defender: Attributes;
   defenderRole: RoleBias;
   pressing: number;
+  /** Kanat koridorunda mı: hız düellosu kanatta daha belirleyicidir. Verilmezse merkez. */
+  wide?: boolean;
   homeOdds: number;
 }
 
 export function dribbleSuccess(i: DribbleInput): number {
   const D = MODEL.duel;
+  const S = MODEL.speed;
   return applyOdds(
     D.base[i.band],
     (scale(dribbleSkill(i.attacker) - tackleSkill(i.defender), D.skill) / i.defenderRole.tackle) *
       scale(-dev3(i.pressing), D.pressing) *
+      scale(
+        i.attacker.physical.pace - i.defender.physical.pace,
+        i.wide ? S.wideDribble : S.centralDribble,
+      ) *
       i.homeOdds,
   );
 }
@@ -328,10 +375,13 @@ export function ownGoalChance(defender: Attributes): number {
   return applyOdds(O.perTouch, scale(-dev(defender.mental.composure), O.composure));
 }
 
-/** Kurtarılacak bir şutta kalecinin hata yapıp gol yeme olasılığı. */
-export function keeperErrorChance(keeper: GoalkeepingAttributes): number {
+/** Kurtarılacak bir şutta kalecinin hata yapıp gol yeme olasılığı (top tutma ve soğukkanlılık). */
+export function keeperErrorChance(keeper: Attributes): number {
   const K = MODEL.keeperError;
-  return applyOdds(K.perSave, scale(-devKeeper(keeper.handling), K.handling));
+  return applyOdds(
+    K.perSave,
+    scale(-(devKeeper(keeper.goalkeeping.handling) + keeperNerve(keeper)), K.handling),
+  );
 }
 
 export interface CrossInput {
@@ -340,7 +390,8 @@ export interface CrossInput {
   /** Ceza sahasındaki hücumcuların ve savunmacıların hava gücü (1–20). */
   attackAerial: number;
   defenceAerial: number;
-  keeper: GoalkeepingAttributes;
+  /** Savunan takımın kalecisi (etkin özellikleri). */
+  keeper: Attributes;
   homeOdds: number;
 }
 
@@ -440,7 +491,10 @@ export interface ShotOutcomeInput {
   zone: Zone;
   shooter: Attributes;
   defPositioning: number;
-  keeper: GoalkeepingAttributes;
+  /** Kaleci (etkin özellikleri). */
+  keeper: Attributes;
+  /** Karşı karşıya pozisyon (net pozisyon, ayak şutu): kalecinin çıkışı da belirleyicidir. */
+  oneOnOne?: boolean;
   homeOdds: number;
 }
 
@@ -466,9 +520,18 @@ export function shotOutcome(i: ShotOutcomeInput): ShotOutcome {
     i.kind === "penalty"
       ? 0
       : applyOdds(blockBase, scale(dev(i.defPositioning), S.block.positioning));
+  // Kaleci: şut kurtarma becerisi; karşı karşıya pozisyonda çıkışı, penaltıda soğukkanlılığı da sayılır.
+  const K = MODEL.keeperMind;
+  const stop = keeperSkill(i.keeper);
+  const keeper =
+    i.kind === "penalty"
+      ? stop + keeperNerve(i.keeper)
+      : i.oneOnOne
+        ? stop + K.oneOnOne * (keeperClaim(i.keeper) - stop) + keeperNerve(i.keeper)
+        : stop;
   const goal = applyOdds(
     Math.min(0.97, i.xg / (1 - block)),
-    scale(-devKeeper(keeperSkill(i.keeper)), S.keeper) * i.homeOdds,
+    scale(-devKeeper(keeper), S.keeper) * i.homeOdds,
   );
   const onTarget = applyOdds(S.onTarget, scale(dev(i.shooter.technical.shooting), S.onTargetSkill));
   return { block, goal, onTarget };

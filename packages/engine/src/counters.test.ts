@@ -7,6 +7,7 @@ import {
   footraceChance,
   footraceEffect,
   lineEffect,
+  lineExposure,
   longBallLineEffect,
   pressFreshness,
   widthEffect,
@@ -61,6 +62,11 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     // Düşük pres ve güç 0 etkilenmez.
     expect(effectivePressing(2, attrs({ passing: 5 }), B3, 40, 1)).toBe(2);
     expect(effectivePressing(5, attrs({ passing: 5 }), ins({ passingStyle: 1 }), 40, 0)).toBe(5);
+    // Yoğun pres koşu ister: çalışkan takımda daha etkili; dengeli ve düşük preste fark etmez.
+    expect(effectivePressing(5, attrs(), B3, 100, 1, 14)).toBeGreaterThan(base);
+    expect(effectivePressing(5, attrs(), B3, 100, 1, 6)).toBeLessThan(base);
+    expect(effectivePressing(5, attrs(), B3, 100, 1, 10)).toBe(base);
+    expect(effectivePressing(3, attrs(), B3, 100, 1, 18)).toBe(3);
     expect(pressFreshness(100)).toBe(1);
     expect(pressFreshness(MODEL.counters.pressSpentAt)).toBe(0);
   });
@@ -80,10 +86,20 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     expect(longBallLineEffect(5, 1, 1)).toBe(1);
   });
 
-  it("hız yarışı: hızlı forvet yüksek hatta kazanır; derin hatta arkada boşluk yok", () => {
+  it("hız yarışı: hızlı forvet kazanır, hat yükseldikçe daha çok; gömülü hatta arkada boşluk yok", () => {
     expect(footraceEffect(16, 10, 5, 1)).toBeGreaterThan(1);
     expect(footraceEffect(6, 12, 5, 1)).toBeLessThan(1);
-    expect(footraceEffect(16, 10, 2, 1)).toBe(1);
+    // Dengeli hatta da hız yarışı var (taban açıklık); hat 2'de yarısı, hat 1'de yok.
+    expect(lineExposure(1)).toBe(0);
+    expect(lineExposure(2)).toBeCloseTo(MODEL.speed.footraceBase / 2, 9);
+    expect(lineExposure(3)).toBe(MODEL.speed.footraceBase);
+    expect(lineExposure(4)).toBeCloseTo(MODEL.speed.footraceBase + 0.5, 9);
+    expect(lineExposure(5)).toBeCloseTo(MODEL.speed.footraceBase + 1, 9);
+    expect(footraceEffect(16, 10, 1, 1)).toBe(1);
+    expect(footraceEffect(16, 10, 3, 1)).toBeGreaterThan(footraceEffect(16, 10, 2, 1));
+    expect(footraceEffect(16, 10, 2, 1)).toBeGreaterThan(1);
+    expect(footraceEffect(16, 10, 5, 1)).toBeGreaterThan(footraceEffect(16, 10, 3, 1));
+    expect(footraceEffect(10, 10, 3, 1)).toBe(1);
     expect(footraceChance(16, 10, 5, 1)).toBeGreaterThan(footraceChance(10, 10, 5, 1));
     expect(footraceChance(16, 10, 3, 1)).toBe(0);
     expect(footraceChance(16, 10, 5, 0)).toBe(0);
@@ -113,6 +129,14 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
       counterChance({ regain: B3, lost: B3, forwardPace: 15, defencePace: 10 }, 1),
     ).toBeGreaterThan(base);
     expect(counterChance({ regain: deep, lost: exposed, ...pace }, 0)).toBeCloseTo(base, 6);
+    // Geri koşu: topu kaybeden takım çalışkansa kontra zorlaşır, tembelse kolaylaşır.
+    expect(counterChance({ regain: B3, lost: B3, ...pace, lostWorkRate: 15 }, 1)).toBeLessThan(
+      base,
+    );
+    expect(counterChance({ regain: B3, lost: B3, ...pace, lostWorkRate: 5 }, 1)).toBeGreaterThan(
+      base,
+    );
+    expect(counterChance({ regain: B3, lost: B3, ...pace, lostWorkRate: 10 }, 1)).toBe(base);
   });
 });
 

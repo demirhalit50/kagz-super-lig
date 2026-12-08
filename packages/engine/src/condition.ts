@@ -23,6 +23,18 @@ export function effectiveForm(form: number, personality?: Personality): number {
     : level;
 }
 
+/**
+ * Kişiliğe göre maçta geçerli taban özellikler (GAME_DESIGN › Kişilik maçta): tembel oyuncunun
+ * çalışkanlığı `MODEL.personality.lazyWorkRate` puan düşük sayılır (en az 1). Görünen özellikler
+ * (ekran, MY, maç seviyesi, kaptan) değişmez.
+ */
+export function matchAttributes(p: EnginePlayer): Attributes {
+  if (p.personality !== "lazy") return p.attributes;
+  const a = p.attributes;
+  const workRate = Math.max(1, a.mental.workRate - MODEL.personality.lazyWorkRate);
+  return { ...a, mental: { ...a.mental, workRate } };
+}
+
 /** Günün formu seviyesi (−2…+2, girdi yoksa normal; kişiliğe göre). */
 export const formLevel = (p: EnginePlayer): number => effectiveForm(p.form ?? 0, p.personality);
 

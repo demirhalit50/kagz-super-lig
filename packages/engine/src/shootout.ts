@@ -57,7 +57,7 @@ function kickChance(c: MatchContext, kicker: TeamState, slot: number, keeper: Te
     zone: BOX,
     shooter,
     defPositioning: 10,
-    keeper: keeper.attrs[0]!.goalkeeping,
+    keeper: keeper.attrs[0]!,
     homeOdds: 1,
   }).goal;
 }
