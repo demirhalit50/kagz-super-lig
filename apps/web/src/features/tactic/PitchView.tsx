@@ -140,7 +140,7 @@ export function PitchView({
 }
 
 /** Çim şeritleri (süs). */
-function PitchStripes() {
+export function PitchStripes() {
   return (
     <div
       aria-hidden="true"

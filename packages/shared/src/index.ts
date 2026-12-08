@@ -49,6 +49,7 @@ export * from "./voice";
 export * from "./museum";
 export * from "./manager";
 export * from "./season-goal";
+export * from "./match-preview";
 export * from "./betting";
 export * from "./verification";
 export * from "./totp";

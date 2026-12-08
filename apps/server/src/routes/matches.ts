@@ -13,6 +13,7 @@ import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { currentSeason } from "../league/service";
 import { leagueOnly } from "../league/competition";
+import { matchPreview } from "../league/match-preview";
 
 type FixtureRow = typeof fixtures.$inferSelect;
 type MatchRow = typeof matches.$inferSelect;
@@ -94,6 +95,11 @@ export function matchRoutes(app: FastifyInstance, { db }: AppDeps) {
       ),
     );
   });
+
+  // Maç önü: iki takımın muhtemel dizilimi (herkese açık; hesap `league/match-preview.ts`'te).
+  registerRoute(app, contract.getMatchPreview, async ({ params }) =>
+    matchPreview(db, params.fixtureId),
+  );
 
   registerRoute(app, contract.getMatch, async ({ params }) => {
     const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, params.fixtureId));

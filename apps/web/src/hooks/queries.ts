@@ -189,6 +189,23 @@ export const useMatch = (fixtureId: string | undefined) =>
     enabled: !!fixtureId,
   });
 
+/** Maç önü: iki takımın muhtemel 11'i (yalnızca başlamamış maçta istenir). */
+export const useMatchPreview = (fixtureId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["match-preview", fixtureId],
+    queryFn: () => api.getMatchPreview({ params: { fixtureId: fixtureId! } }),
+    enabled: !!fixtureId && enabled,
+  });
+
+/** Maçın iki menajerinin ikili geçmişi (taraflardan biri bot ya da sahipsizse null). */
+export const useMatchHeadToHead = (fixtureId: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["match-head-to-head", fixtureId],
+    queryFn: () => api.getMatchHeadToHead({ params: { fixtureId: fixtureId! } }),
+    enabled: !!fixtureId && enabled,
+    staleTime: 5 * 60_000,
+  });
+
 export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) =>
   useQuery({
     queryKey: ["replay", fixtureId],

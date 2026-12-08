@@ -98,7 +98,7 @@ describe("maç ekranında canlı taktik ve iddia düğmeleri (mock)", () => {
         f.awayClubId !== mockUser.clubId,
     )!;
     renderAt(`/matches/${other.id}`);
-    expect(await screen.findByText(/Maç henüz oynanmadı/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Maç önü" })).toBeInTheDocument();
     expect(screen.queryByText(/Maç başlayınca buradan taktik/)).toBeNull();
   });
 });

@@ -115,6 +115,7 @@ import {
 import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { matchTactic, nextOpponent, squadCondition } from "./condition";
+import { matchHeadToHead, matchPreview } from "./match-preview";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -2099,6 +2100,18 @@ export const handlers = [
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     const kits = wornKits(f);
     return { ...matchDetail(f), ...(kits ? { kits } : {}) };
+  }),
+  handle(contract.getMatchPreview, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const f = anyFixture(params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    return matchPreview(f, (id) => tactics.get(id));
+  }),
+  handle(contract.getMatchHeadToHead, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const f = anyFixture(params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    return matchHeadToHead(f);
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));

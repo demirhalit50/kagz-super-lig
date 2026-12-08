@@ -640,7 +640,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Rakip oyuncuya talimat:** Sert gir / Pres yap. Rakibin maç öncesi görünen ilk 11'inden en fazla 2 oyuncuya verilir; oyuncu maçta oynamıyorsa etkisi olmaz.
 - Bu talimatların hepsi maçtan önce rakipten gizlidir.
 
-**Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
+**Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Yaklaşan her maçın iki takımının dizilimi ligdeki herkese açıktır: maç ekranının maç önü bölümünde muhtemel 11 olarak görünür (kayıtlı taktik yoksa maçta oynayacak otomatik dizilim), maç kilitlenince kesinleşir; yedekler de gizlidir (kullanıcı kararı, 2026-12-08). Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
 
