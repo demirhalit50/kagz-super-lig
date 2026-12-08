@@ -140,6 +140,7 @@ import {
 } from "./inbox";
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
+import { LiveScoutSchema } from "./live-scout";
 import { CompetitionSchema, FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
 import {
@@ -1881,6 +1882,19 @@ export const contractPart2 = {
     path: "/matches/:fixtureId/live/tactic",
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: LiveTacticStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Maç içi danışman (GAME_DESIGN › Analist › Maç içi danışman; bkz. `live-scout.ts`): kurallar ve
+   * kulübün analisti varsa rakibin o an geçerli gizli bilgilerinden Gözlem'inin açtıkları (yayınlanmış
+   * saniyeye kadar). Yalnızca maçın iki menajeri: seyirciye 403 `not_match_manager`; canlı olmayan
+   * maçta 409 `match_not_live`.
+   */
+  getLiveScout: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/live/scout",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: LiveScoutSchema,
     access: "user",
   }),
   /**
