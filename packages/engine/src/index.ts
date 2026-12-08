@@ -36,6 +36,7 @@ export {
   type EngineTeam,
   type TeamStaff,
   type MatchResult,
+  type TacticSnapshot,
 } from "./types";
 export { type ShootoutKick } from "./shootout";
 export { captainRelief, effectiveForm } from "./condition";

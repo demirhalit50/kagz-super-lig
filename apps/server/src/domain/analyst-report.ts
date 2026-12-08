@@ -149,12 +149,13 @@ export function averageInstructions(list: readonly Core[]): Core | null {
 }
 
 /**
- * Gözlem eşiklerine göre rakibin o an kayıtlı taktiğinden açılan bilgiler: her `perInstruction`
+ * Gözlem eşiklerine göre rakibin taktiğinden (maç öncesi: o an kayıtlı taktik; maç içinde: o an
+ * geçerli taktik, `live/scout.ts`) açılan bilgiler: her `perInstruction`
  * puanda bir takım talimatı (`TEAM_INSTRUCTION_REVEAL_ORDER` sırasıyla), rol eşiklerinde kaleci
  * dışındaki ilk 11'den yuva sırasıyla o kadar oyuncunun rolü. `hiddenLeft` = 6 + 10 − görünen.
  */
 export function revealTactic(
-  tactic: Tactic | null,
+  tactic: Pick<Tactic, "instructions" | "lineup"> | null,
   observation: number,
   rules: { perInstruction: number; roles: readonly { from: number; count: number }[] },
 ) {

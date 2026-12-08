@@ -16,7 +16,7 @@ import { toAbs, type BallPhase, type BrawlSpot, type Keyframe } from "./position
 import type { PersonalStyle } from "./play-style";
 import { Rng } from "./rng";
 import type { TeamShape, TeamState } from "./team";
-import type { EngineConfig, EnginePlayer } from "./types";
+import type { EngineConfig, EnginePlayer, TacticSnapshot } from "./types";
 import { outputZone, zoneKey, zonePoint, type Zone } from "./zones";
 
 /**
@@ -125,6 +125,8 @@ export interface MatchContext {
   subs: { t: number; side: Side; slot: number; player: EnginePlayer }[];
   /** Senaryoda formasyon değişiklikleri (paket 2). */
   shapeChanges: { t: number; side: Side; shape: TeamShape }[];
+  /** Taktik geçmişi (`MatchResult.tactics`; `tactic-log.ts`). */
+  tactics: TacticSnapshot[];
   /** Canlı taktikte oyuncu talimatı değişiklikleri: yuvaya göre yeni talimatlar (o an sahadakilerin). */
   personalChanges: { t: number; side: Side; personal: (PersonalStyle | undefined)[] }[];
   /**
@@ -189,6 +191,7 @@ export function createContext(
     insChanges: [],
     subs: [],
     shapeChanges: [],
+    tactics: [],
     personalChanges: [],
     boxWeights: [],
     brawls: [],

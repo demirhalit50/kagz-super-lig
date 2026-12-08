@@ -23,6 +23,7 @@ import { penaltyShootout } from "./shootout";
 import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
+import { noteTactic } from "./tactic-log";
 import {
   buildTeam,
   finalCondition,
@@ -77,6 +78,8 @@ export function simulateMatch(
   setMatchLevel(teams.home, teams.away);
   resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
+  noteTactic(c, teams.home);
+  noteTactic(c, teams.away);
   const halfLength = cfg.matchLengthSeconds / 2;
   const live = new LiveOrderQueue(orders);
 
@@ -260,5 +263,6 @@ export function simulateMatch(
     extraTime,
     penalties: shootout?.score ?? null,
     shootout: shootout?.kicks ?? [],
+    tactics: c.tactics,
   };
 }
