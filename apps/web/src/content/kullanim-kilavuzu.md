@@ -652,7 +652,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 ### Salı Turnuvası (**Salı Turnuvası**)
 
 - Sezon içinde her Salı 21:00'de isteyenlerin katıldığı hızlı bir eleme turnuvası. O gün lig, kupa ya da play-off maçı varsa oynanmaz.
-- **Kayıt:** Turnuva sayfasında **Katıl** dersin; kayıt 20:00'de kapanana kadar **Vazgeç** diyebilirsin. 8 ya da daha çok kulüp katılırsa 8, 4–7 kulüp katılırsa 4 kulüple oynanır; 4'ün altında oynanmaz. Yer yoksa en uzun süredir oynamamış olanlar girer.
+- **Kayıt:** Turnuva sayfasında **Katıl** dersin; kayıt 20:00'de kapanana kadar **Vazgeç** diyebilirsin. Katılmadıysan kayıt kapanmadan 1 saat önce telefonuna hatırlatma gelir (Hesabım › bildirimler › Salı Turnuvası). 8 ya da daha çok kulüp katılırsa 8, 4–7 kulüp katılırsa 4 kulüple oynanır; 4'ün altında oynanmaz. Yer yoksa en uzun süredir oynamamış olanlar girer.
 - **Kura:** Kayıt kapanınca çekilir. Kura tohumunun özeti turnuva açılırken yayımlanır, tohum kayıt kapanınca açıklanır; **Kurayı doğrula** ile eşleşmeleri tarayıcında kendin hesaplarsın.
 - **Maçlar:** Kayıtlı taktiğinle oynanır (kuradan itibaren kilitli), canlı değişiklik yapabilirsin. Hız sabit 15x, berabere biterse doğrudan penaltı. Turlar arasında 3 dakika.
 - **Etkisi yok:** Kondisyon, sakatlık, kart, gelir, gelişim, istatistik ve resmi maç sayıları etkilenmez.

@@ -12,7 +12,7 @@ import type { InboxTopic } from "./inbox";
  *
  * Kişi her cihazı Hesabım'dan ayrı açar ve kapatır; tür tercihleri kişiye aittir (bütün cihazlar).
  * Mesaj kutusuna düşen her mesaj telefona da gider (`PUSH_TOPIC_OF_INBOX`; kullanıcı isteği,
- * 2026-12-08). Maça kala ve ses odası bildirimleri yalnızca telefona gider. Kişi başına saatte en
+ * 2026-12-08). Maça kala, ses odası ve Salı Turnuvası kayıt hatırlatması yalnızca telefona gider. Kişi başına saatte en
  * çok `push.maxPerHour`. Gece (lig saatiyle, sessiz saat) yalnızca maç bildirimi gider; gece düşen
  * mesajın bildirimi sessiz saat bitince gider (ses odası bildirimi bayatlayacağı için gitmez).
  */
@@ -29,6 +29,7 @@ export const PUSH_TOPICS = [
   "voice",
   "troll",
   "announcement",
+  "tournament",
 ] as const;
 export const PushTopicSchema = z.enum(PUSH_TOPICS);
 export type PushTopic = z.infer<typeof PushTopicSchema>;
@@ -90,6 +91,10 @@ export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: 
   },
   troll: { title: "Trol", description: "Kulübüne trol yapılınca ya da troll bot yazınca" },
   announcement: { title: "Duyurular", description: "Lig yönetiminin duyuruları" },
+  tournament: {
+    title: "Salı Turnuvası",
+    description: "Turnuva kaydı kapanmadan önce, henüz katılmadıysan",
+  },
 };
 
 export const PushPreferencesSchema = z
@@ -106,6 +111,7 @@ export const PushPreferencesSchema = z
     voice: z.boolean(),
     troll: z.boolean(),
     announcement: z.boolean(),
+    tournament: z.boolean(),
   })
   .strict();
 export type PushPreferences = z.infer<typeof PushPreferencesSchema>;
@@ -124,6 +130,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   voice: true,
   troll: true,
   announcement: true,
+  tournament: true,
 };
 
 /** Kişinin bildirim ayarları (`getPushSettings`). */

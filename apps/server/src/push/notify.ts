@@ -16,6 +16,8 @@ import {
   pushLog,
   pushPreferences,
   pushSubscriptions,
+  tournamentEntries,
+  tournaments,
   users,
   voiceNotices,
 } from "../db/schema";
@@ -272,6 +274,58 @@ async function matchCandidates(db: Db, userIds: string[], now: Date): Promise<Pu
   });
 }
 
+/**
+ * Salı Turnuvası kayıt hatırlatması: kaydı açık turnuvanın kapanmasına `push.tournamentLeadMinutes`
+ * kala, katılmamış menajerlere (bot olmayan kulübü olan) bir kez.
+ */
+async function tournamentCandidates(
+  db: Db,
+  userIds: string[],
+  now: Date,
+): Promise<PushCandidate[]> {
+  const leadMinutes = await getSetting(db, "push.tournamentLeadMinutes");
+  const open = await db
+    .select({ id: tournaments.id, entryClosesAt: tournaments.entryClosesAt })
+    .from(tournaments)
+    .where(
+      and(
+        eq(tournaments.status, "open"),
+        gt(tournaments.entryClosesAt, now),
+        lte(tournaments.entryClosesAt, new Date(now.getTime() + leadMinutes * 60_000)),
+      ),
+    );
+  if (open.length === 0) return [];
+  const owners = await db
+    .select({ id: clubs.id, ownerUserId: clubs.ownerUserId })
+    .from(clubs)
+    .where(and(eq(clubs.isBot, false), inArray(clubs.ownerUserId, userIds)));
+  const out: PushCandidate[] = [];
+  for (const t of open) {
+    const joined = new Set(
+      (
+        await db
+          .select({ clubId: tournamentEntries.clubId })
+          .from(tournamentEntries)
+          .where(eq(tournamentEntries.tournamentId, t.id))
+      ).map((e) => e.clubId),
+    );
+    const minutes = Math.max(1, Math.round((t.entryClosesAt.getTime() - now.getTime()) / 60_000));
+    for (const club of owners) {
+      if (!club.ownerUserId || joined.has(club.id)) continue;
+      out.push({
+        userId: club.ownerUserId,
+        key: `tournament:${t.id}`,
+        topic: "tournament",
+        title: "Salı Turnuvası",
+        body: `Kayıt ${minutes} dakika sonra kapanıyor. Katılmak için dokun.`,
+        path: "/tournament",
+        at: t.entryClosesAt,
+      });
+    }
+  }
+  return out;
+}
+
 export interface PushJobSummary {
   sent: number;
   skipped: number;
@@ -301,6 +355,7 @@ export async function runPushJobs(
   const quiet = isQuietHour(localDayHour(now, night.timezone).hour, night.quiet);
   const candidates = [
     ...(await matchCandidates(db, userIds, now)),
+    ...(quiet ? [] : await tournamentCandidates(db, userIds, now)),
     ...(await inboxCandidates(db, userIds, now, night)),
     ...(quiet ? [] : await voiceCandidates(db, userIds, now)),
   ];

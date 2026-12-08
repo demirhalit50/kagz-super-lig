@@ -17,6 +17,8 @@ import {
   pushLog,
   pushSubscriptions,
   settings,
+  tournamentEntries,
+  tournaments,
   users,
   voiceNotices,
 } from "../db/schema";
@@ -257,5 +259,46 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
       skipped: 0,
     });
     await set("push.quietHours", { start: 0, end: 0 });
+  });
+
+  it("Salı Turnuvası: kayıt kapanmadan önce katılmamış menajere bir kez; katılana ve erkene gitmez", async () => {
+    expect((await call("POST", "/me/push/devices", { endpoint: DEVICE_A, keys })).statusCode).toBe(
+      200,
+    );
+    const now = new Date();
+    const at = (min: number) => new Date(now.getTime() + min * 60_000);
+    // Başlama anı benzersizdir: kapanış aynı olsa da başlangıçlar ayrı.
+    const open = (closesIn: number, startsAfter = 60) =>
+      db
+        .insert(tournaments)
+        .values({
+          season: 1,
+          seed: "tohum",
+          seedHash: "ozet",
+          status: "open",
+          entryClosesAt: at(closesIn),
+          startsAt: at(closesIn + startsAfter),
+        })
+        .returning({ id: tournaments.id });
+    const mine = (id: string) =>
+      sent.filter((s) => s.payload.tag === `tournament:${id}`).map((s) => s.payload);
+
+    const [early] = await open(120); // Kapanmasına 2 saat var: henüz erken.
+    const [soon] = await open(30);
+    const [joined] = await open(30, 61);
+    await db.insert(tournamentEntries).values({ tournamentId: joined!.id, clubId: A.id });
+    await runPushJobs(db, sender, now);
+    await runPushJobs(db, sender, now); // İkinci çalışma aynı bildirimi yinelemez.
+    expect(mine(early!.id)).toEqual([]);
+    expect(mine(joined!.id)).toEqual([]);
+    expect(mine(soon!.id)).toEqual([
+      {
+        title: "Salı Turnuvası",
+        body: "Kayıt 30 dakika sonra kapanıyor. Katılmak için dokun.",
+        path: "/tournament",
+        tag: `tournament:${soon!.id}`,
+      },
+    ]);
+    await db.delete(tournaments);
   });
 });

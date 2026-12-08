@@ -403,6 +403,17 @@ export const SETTINGS = {
     default: 15,
     description: "Telefon bildirimi: maçın başlamasına bu kadar dakika kala menajerlere bildirim",
   },
+  "push.tournamentLeadMinutes": {
+    schema: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 60),
+    // TODO(design): ROADMAP notu "kayıt kapanmadan 1 saat önce".
+    default: 60,
+    description:
+      "Telefon bildirimi: Salı Turnuvası kaydının kapanmasına bu kadar dakika kala, katılmamış menajerlere",
+  },
   "push.maxPerHour": {
     schema: z.number().int().min(1).max(60),
     default: 4,
