@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
+import { resetTournaments, setTournamentEntry, tournamentOverview } from "@/mocks/tournament";
 import { MuseumPage } from "@/pages/MuseumPage";
 import { TournamentPage } from "@/pages/TournamentPage";
 import { checkDraw } from "./Tournament";
@@ -59,6 +60,15 @@ describe("Salı Turnuvası (mock)", () => {
     await expect(api.joinTournament({ params: { clubId: "club-2" } })).rejects.toMatchObject({
       status: 403,
     });
+  });
+
+  it("Salı kayıt kapandıktan sonra açık turnuva bir sonraki haftanındır", () => {
+    const now = Date.UTC(2026, 11, 8, 17, 30); // Salı, kayıt 17:00'de kapandı
+    resetTournaments(now);
+    expect(Date.parse(tournamentOverview().current!.entryClosesAt)).toBeGreaterThan(now);
+    const clubId = mockUser.clubId!;
+    expect(setTournamentEntry(clubId, clubId, true, now).ok).toBe(true);
+    resetTournaments();
   });
 
   it("biten turnuvanın kurası doğrulanır; tohum değişirse tutmaz", async () => {
