@@ -4,11 +4,15 @@
  * sınırı, kabulde kadro / maaş tavanı / bütçe denetimi. Mock sadeleştirmesi: sayılar varsayılan
  * ayarlardan; karşı kulübün menajeri olarak giriş yapılamadığı için ondan gelen bir teklif
  * tohumlanır.
+ *
+ * Kiralama (`kind: "loan"`; GAME_DESIGN › Kiralık oyuncu) aynı akıştan geçer. Mock sadeleştirmesi:
+ * yalnızca A takım oyuncuları (PAF yok), adalet sınırı yok, oyuncu sezon sonunda dönmez.
  */
 import {
   TRADE_MAX_VALUE_GAP,
   tradeSideValue,
   tradeValueGapOk,
+  type ActiveLoan,
   type ClubTrades,
   type PlayerPublic,
   type ProposeTradeBody,
@@ -41,10 +45,19 @@ const rules = (clubId: string): TradeRules => ({
   ttlHours: 24,
   squadMin: SQUAD_MIN,
   squadMax: financeOf(clubId).squadMax,
+  loan: LOAN_RULES,
 });
+
+/** `settings` › `loanPlayer.*` varsayılanları. */
+const LOAN_RULES = { maxAge: 23, maxIn: 2, maxOut: 2 };
+/** Kiralamanın bittiği sezon (mock'ta tek sezon). */
+const LOAN_UNTIL_SEASON = 1;
+/** Kiralık oyuncu → kiralamanın başladığı an. */
+const loanStarts = new Map<string, number>();
 
 interface TradeState {
   id: string;
+  kind: "trade" | "loan";
   windowId: string;
   proposerClubId: string;
   receiverClubId: string;
@@ -111,6 +124,7 @@ function view(t: TradeState, now: number): Trade {
       });
   return {
     id: t.id,
+    kind: t.kind,
     proposerClubId: t.proposerClubId,
     receiverClubId: t.receiverClubId,
     proposerPlayers: side(t.proposerClubId),
@@ -132,8 +146,31 @@ const windowOf = (now: number) => {
 const openCount = (clubId: string, now: number) =>
   trades.filter((t) => t.proposerClubId === clubId && effectiveStatus(t, now) === "pending").length;
 
+/** Kulübün süren kiralamaları (kiraladıkları ve kiraya verdikleri). */
+function activeLoans(clubId: string): ActiveLoan[] {
+  return [...playersByClub.values()]
+    .flat()
+    .filter((p) => p.loan && (p.clubId === clubId || p.loan.fromClubId === clubId))
+    .map((p) => ({
+      player: p,
+      ownerClubId: p.loan!.fromClubId,
+      borrowerClubId: p.clubId!,
+      untilSeason: p.loan!.untilSeason,
+      startedAt: new Date(loanStarts.get(p.id) ?? Date.now()).toISOString(),
+    }));
+}
+
+const loanCount = (clubId: string, side: "in" | "out") =>
+  activeLoans(clubId).filter((l) => (side === "in" ? l.borrowerClubId : l.ownerClubId) === clubId)
+    .length;
+
+/** Kiralanabilir mi: yaş, sözleşme, kendisi kiralık değil, havuzda değil. */
+const loanable = (p: PlayerPublic) =>
+  p.age <= LOAN_RULES.maxAge && seasonsLeftOf(p) > 1 && !p.loan && !listedPlayers.has(p.id);
+
 export function clubTrades(clubId: string, now = Date.now()): ClubTrades {
   return {
+    loans: activeLoans(clubId),
     trades: trades
       .filter((t) => t.proposerClubId === clubId || t.receiverClubId === clubId)
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -157,6 +194,7 @@ export function tradeBoard(clubId: string, partnerClubId: string, now = Date.now
       basePrice: priceOf(p),
       salary: own ? salaryOfPlayer(p) : null,
       listed: listedPlayers.has(p.id),
+      loanable: loanable(p),
     }));
   const f = financeOf(clubId, now);
   const pf = financeOf(partnerClubId, now);
@@ -175,6 +213,8 @@ export function tradeBoard(clubId: string, partnerClubId: string, now = Date.now
         leadingWages: f.leadingWages,
         wageCap: f.wageCap,
         openCount: openCount(clubId, now),
+        loanedIn: loanCount(clubId, "in"),
+        loanedOut: loanCount(clubId, "out"),
       },
       partner: {
         clubId: partnerClubId,
@@ -183,6 +223,8 @@ export function tradeBoard(clubId: string, partnerClubId: string, now = Date.now
         squadCount: pf.squadCount,
         wageTotal: pf.wageTotal,
         wageCap: pf.wageCap,
+        loanedIn: loanCount(partnerClubId, "in"),
+        loanedOut: loanCount(partnerClubId, "out"),
       },
     },
   };
@@ -197,6 +239,9 @@ function sidePlayers(clubId: string, ids: readonly string[]): PlayerPublic[] | T
   }
   if (ids.some((id) => listedPlayers.has(id))) {
     return fail("player_listed", "Havuza konmuş oyuncu takasa konamaz");
+  }
+  if (found.some((p) => p!.loan)) {
+    return fail("player_on_loan", "Kiralık oynayan oyuncu teklife konamaz");
   }
   return found as PlayerPublic[];
 }
@@ -252,6 +297,7 @@ export function proposeTrade(
   const requested = sidePlayers(receiverId, body.requestedPlayerIds);
   if (!Array.isArray(requested)) return requested;
   const money = body.money ?? null;
+  if (body.kind === "loan") return proposeLoan(clubId, receiverId, offered, requested, money, now);
   const values = {
     proposer: tradeSideValue("proposer", offered.map(priceOf), money),
     receiver: tradeSideValue("receiver", requested.map(priceOf), money),
@@ -272,6 +318,7 @@ export function proposeTrade(
   if (side) return side;
   const t: TradeState = {
     id: `trade-${nextId++}`,
+    kind: "trade",
     windowId: window.id,
     proposerClubId: clubId,
     receiverClubId: receiverId,
@@ -284,6 +331,61 @@ export function proposeTrade(
     status: "pending",
     createdAt: now,
     expiresAt: Math.min(now + r.ttlHours * HOUR, Date.parse(window.endsAt)),
+    respondedAt: null,
+  };
+  trades.push(t);
+  return { ok: true, trade: view(t, now) };
+}
+
+/** Kiralama teklifi: oyuncular tek yönde; kiralayan maaşı ve bedeli öder. */
+function proposeLoan(
+  clubId: string,
+  receiverId: string,
+  offered: PlayerPublic[],
+  requested: PlayerPublic[],
+  money: TradeMoney | null,
+  now: number,
+): TradeOutcome {
+  const players = offered.length ? offered : requested;
+  if (players.some((p) => p.age > LOAN_RULES.maxAge)) {
+    return fail("loan_too_old", "Bu oyuncu kiralama için yaş sınırının üstünde");
+  }
+  if (players.some((p) => seasonsLeftOf(p) <= 1)) {
+    return fail("loan_contract_ending", "Sözleşmesi bu sezon biten oyuncu kiralanamaz");
+  }
+  const borrower = offered.length ? receiverId : clubId;
+  const owner = offered.length ? clubId : receiverId;
+  if (loanCount(borrower, "in") + players.length > LOAN_RULES.maxIn) {
+    return fail("loan_limit", "Kulüplerden biri kiralama sınırına ulaştı", {
+      clubId: borrower,
+      side: "in",
+    });
+  }
+  if (loanCount(owner, "out") + players.length > LOAN_RULES.maxOut) {
+    return fail("loan_limit", "Kulüplerden biri kiralama sınırına ulaştı", {
+      clubId: owner,
+      side: "out",
+    });
+  }
+  const side = checkSide(borrower, [], players, money?.amount ?? 0, now);
+  if (side) return side;
+  const window = transferWindow(now);
+  const values = {
+    proposer: tradeSideValue("proposer", offered.map(priceOf), money),
+    receiver: tradeSideValue("receiver", requested.map(priceOf), money),
+  };
+  const t: TradeState = {
+    id: `trade-${nextId++}`,
+    kind: "loan",
+    windowId: window.id,
+    proposerClubId: clubId,
+    receiverClubId: receiverId,
+    players: players.map((p) => ({ player: p, fromClubId: owner, basePrice: priceOf(p) })),
+    money,
+    values,
+    status: "pending",
+    createdAt: now,
+    expiresAt: Math.min(now + rules(clubId).ttlHours * HOUR, Date.parse(window.endsAt!)),
     respondedAt: null,
   };
   trades.push(t);
@@ -350,6 +452,14 @@ export function acceptTrade(clubId: string, tradeId: string, now = Date.now()): 
   freezePastWages(t.receiverClubId);
   move(fromProposer, t.proposerClubId, t.receiverClubId);
   move(fromReceiver, t.receiverClubId, t.proposerClubId);
+  if (t.kind === "loan") {
+    for (const tp of t.players) {
+      const borrower = tp.fromClubId === t.proposerClubId ? t.receiverClubId : t.proposerClubId;
+      const p = squadOf(borrower).find((x) => x.id === tp.player.id);
+      if (p) p.loan = { fromClubId: tp.fromClubId, untilSeason: LOAN_UNTIL_SEASON };
+      loanStarts.set(tp.player.id, now);
+    }
+  }
 
   if (t.money) {
     const payer = t.money.payer === "proposer" ? t.proposerClubId : t.receiverClubId;
@@ -360,14 +470,14 @@ export function acceptTrade(clubId: string, tradeId: string, now = Date.now()): 
       at,
       kind: "transferPurchase",
       amount: -t.money.amount,
-      description: `Takas: ${clubName(payee)}`,
+      description: `${t.kind === "loan" ? "Kiralama" : "Takas"}: ${clubName(payee)}`,
     });
     addTransaction(payee, {
       id: `${t.id}-in`,
       at,
       kind: "transferSale",
       amount: t.money.amount,
-      description: `Takas: ${clubName(payer)}`,
+      description: `${t.kind === "loan" ? "Kiralama" : "Takas"}: ${clubName(payer)}`,
     });
   }
 
@@ -389,7 +499,7 @@ export function acceptTrade(clubId: string, tradeId: string, now = Date.now()): 
     list.length ? `${clubName(from)} → ${clubName(to)}: ${list.map(fullName).join(", ")}` : null;
   addHeadline(
     {
-      title: `Takas: ${clubName(t.proposerClubId)} – ${clubName(t.receiverClubId)}`,
+      title: `${t.kind === "loan" ? "Kiralık" : "Takas"}: ${clubName(t.proposerClubId)} – ${clubName(t.receiverClubId)}`,
       body: [
         line(t.proposerClubId, t.receiverClubId, fromProposer),
         line(t.receiverClubId, t.proposerClubId, fromReceiver),
@@ -452,6 +562,7 @@ function seedIncoming(now: number) {
   const createdAt = now - 2 * HOUR;
   trades.push({
     id: `trade-${nextId++}`,
+    kind: "trade",
     windowId: window.id,
     proposerClubId: MOCK_TRADE_PARTNER_ID,
     receiverClubId: own,
@@ -468,8 +579,39 @@ function seedIncoming(now: number) {
   });
 }
 
+/**
+ * Tohum: karşı kulüpten menajere bekleyen bir kiralama teklifi (23 yaş altı bir oyuncusunu kiraya
+ * vermek istiyor; 3 saat önce, takas tohumundan önce gönderilmiş).
+ */
+function seedIncomingLoan(now: number) {
+  const window = transferWindow(now);
+  const own = mockUser.clubId;
+  if (!window.open || !window.endsAt || !own) return;
+  const young = squadOf(MOCK_TRADE_PARTNER_ID)
+    .filter((p) => loanable(p))
+    .sort((a, b) => b.currentAbility - a.currentAbility)[0];
+  if (!young) return;
+  const createdAt = now - 3 * HOUR;
+  trades.push({
+    id: `trade-${nextId++}`,
+    kind: "loan",
+    windowId: window.id,
+    proposerClubId: MOCK_TRADE_PARTNER_ID,
+    receiverClubId: own,
+    players: [{ player: young, fromClubId: MOCK_TRADE_PARTNER_ID, basePrice: priceOf(young) }],
+    money: null,
+    values: { proposer: priceOf(young), receiver: 0 },
+    status: "pending",
+    createdAt,
+    expiresAt: Math.min(createdAt + 24 * HOUR, Date.parse(window.endsAt)),
+    respondedAt: null,
+  });
+}
+
 export function resetTrades(now = Date.now()) {
   trades = [];
   nextId = 1;
+  loanStarts.clear();
   seedIncoming(now);
+  seedIncomingLoan(now);
 }

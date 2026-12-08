@@ -450,6 +450,15 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Neler takasa konamaz:** PAF oyuncuları ve havuza konmuş oyuncular. Bot kulüplerle takas yoktur.
 - Karşı taraf kabul ya da ret eder; sen kabul edilene kadar geri çekebilirsin. Gerçekleşen takas haberlere düşer.
 
+### Kiralık oyuncu (**Takas** › **Kiralık**)
+
+- Takas ekranında **Kiralık**'ı seç: **Kirala** (karşı kulübün oyuncusunu iste) ya da **Kiraya ver** (kendi oyuncunu gönder). Oyuncular tek yönde gider; istersen kiralama bedeli eklersin, bedeli kiralayan öder.
+- **Kim:** 23 yaş ve altı A takım ya da PAF oyuncusu; sözleşmesi bu sezon bitmemeli. Kiralanan oyuncu kiralayanın A takımına gider.
+- **Süre:** Sezon sonuna kadar; sonra kendi kulübüne döner. Erken geri çağırma yok.
+- **Maaş ve kadro:** Maaşı kiralayan öder; oyuncu kiralayanın kadro sınırına ve maaş tavanına sayılır. Aynı anda en çok 2 oyuncu kiralar, en çok 2 oyuncu kiraya verirsin.
+- **Kısıtlar:** Kiralık oyuncu kendi kulübüne karşı oynayamaz; satılamaz, takasa ve havuza konamaz, serbest bırakılamaz.
+- Kadroda, oyuncu sayfasında ve maaş listesinde **Kiralık** etiketi görünür; süren kiralamaların Takas sayfasında listelenir. Teklif süresi ve açık teklif sınırı takastakiyle aynı.
+
 ## 10. PAF takım ve altyapı (**PAF takım** sayfası)
 
 - **PAF nedir:** 21 yaş ve altı oyunculardan oluşan, en çok 15 kişilik genç takımdır.

@@ -72,7 +72,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [S][B][F] Kiralık oyuncu: takas ekranından kiralama, maaş ve kadro sayımı, kendi kulübüne karşı oynamama, sezon sonu dönüş (GAME_DESIGN › Kiralık oyuncu)
   - [x] [S] Sözleşme: takas uçlarında `kind: "loan"`, `PlayerPublic.loan`, tahtada PAF ve kiralama sayıları, `ClubTrades.loans`, yeni hata kodları (`packages/shared/src/trade.ts`, `player.ts`)
   - [x] [B] Sunucu: kiralama teklifi ve kabulü (takas akışı), maaş ve kadro sayımı, sahibine karşı oynamama, kısıtlar, sezon sonu dönüş (`league/player-loans.ts`, `league/trades.ts`)
-  - [ ] [F] Takas ekranında "Kiralık" seçeneği, kiralık etiketi (kadro, oyuncu profili, maaş listesi), süren kiralamalar listesi, mock, kılavuz
+  - [x] [F] Takas ekranında "Kiralık" seçeneği, kiralık etiketi (kadro, oyuncu profili, maaş listesi), süren kiralamalar listesi, mock, kılavuz
 - [x] [B] Kaptan etkisi (motor): gol yiyince moral düşüşünü azaltma; denge ve adalet testleri, motor sürümü (GAME_DESIGN › Vurucular ve kaptan)
 - [x] [S][B] Kişilik maçta (motor): hırslı, profesyonel, medya düşkünü ve tembel etkileri; denge ve adalet testleri, motor sürümü; kılavuz ve oyuncu profilinde açıklama (GAME_DESIGN › Kişilik maçta)
 - [x] [F] Taktik ekranı yenilemesi (kullanıcı isteği, 2026-12-08): sahada kulübün forması (sıradaki maçta giyilecek, diğeri seçilebilir), oyuncular yer değiştirince kayarak gider, tek satır formasyon seçimi, "Yerine kim?" / "Kimin yerine?" tek dokunuşla değişiklik listesi (güç farkı ve mevki cezasıyla), rol açılır listeleri yerine çipler, rakip kartları "Rakip" sekmesinde; güç (MY) ve özellik renkleri her ekranda 5 bant

@@ -1,9 +1,10 @@
-import type { Trade } from "@kagz/shared";
+import { POSITION_LABELS, type ActiveLoan, type Club, type Trade } from "@kagz/shared";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { TradeBuilder } from "@/features/trade/TradeBuilder";
 import { TradeCard } from "@/features/trade/TradeCard";
+import { fullName } from "@/features/squad/player-utils";
 import { useClubTrades, useClubs, useMe } from "@/hooks/queries";
 import { formatRemaining } from "@/lib/format";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
@@ -112,6 +113,8 @@ export function TradePage() {
         </section>
       )}
 
+      <ActiveLoans loans={trades.data.loans ?? []} clubId={clubId} clubs={clubById} />
+
       <section className="flex flex-col gap-2">
         <h2 className="font-display text-lg font-bold">Yeni teklif</h2>
         <TradeBuilder
@@ -138,5 +141,50 @@ export function TradePage() {
         <ChevronRight className="size-4" aria-hidden />
       </Link>
     </div>
+  );
+}
+
+/** Süren kiralamalar (GAME_DESIGN › Kiralık oyuncu): kiraladıkların ve kiraya verdiklerin. */
+function ActiveLoans({
+  loans,
+  clubId,
+  clubs,
+}: {
+  loans: ActiveLoan[];
+  clubId: string;
+  clubs: Map<string, Club>;
+}) {
+  if (loans.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="font-display text-lg font-bold">Süren kiralamalar</h2>
+      <ul className="flex flex-col gap-1" aria-label="Süren kiralamalar">
+        {loans.map((l) => {
+          const borrowed = l.borrowerClubId === clubId;
+          const other = clubs.get(borrowed ? l.ownerClubId : l.borrowerClubId);
+          return (
+            <li key={l.player.id}>
+              <Link
+                to={`/players/${l.player.id}`}
+                className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-3 py-1 text-sm"
+              >
+                <span className="w-9 shrink-0 text-xs text-muted">
+                  {POSITION_LABELS[l.player.position]}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{fullName(l.player)}</span>
+                  <span className="block text-xs text-muted">
+                    {borrowed
+                      ? `${other?.shortName ?? "?"} kulübünden kiraladın`
+                      : `${other?.shortName ?? "?"} kulübüne kiraya verdin`}{" "}
+                    · {l.untilSeason}. sezon sonunda döner
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

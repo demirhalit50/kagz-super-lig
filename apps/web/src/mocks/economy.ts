@@ -69,9 +69,22 @@ export const quickSalePriceOf = (p: WagePlayer) =>
 
 /** Finans sayfasındaki maaş satırı (yenileme teklifi, tazminat, havuz durumu dahil). */
 export function wageOf(
-  p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position">,
+  p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position" | "loan">,
 ): PlayerWage {
   const left = seasonsLeftOf(p);
+  if (p.loan) {
+    // Kiralık oyuncu: yenileme, bırakma ve hızlı satış yok.
+    return {
+      playerId: p.id,
+      name: `${p.firstName} ${p.lastName}`,
+      position: p.position,
+      salary: salaryOfPlayer(p),
+      contractSeasonsLeft: left,
+      renewal: null,
+      listed: false,
+      onLoan: true,
+    };
+  }
   return {
     playerId: p.id,
     name: `${p.firstName} ${p.lastName}`,

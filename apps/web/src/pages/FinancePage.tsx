@@ -172,6 +172,11 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
                       {w.listed && <Badge variant="outline">Havuzda</Badge>}
                     </span>
                   )}
+                  {w.onLoan && (
+                    <Badge variant="outline" className="mt-0.5 self-start">
+                      Kiralık
+                    </Badge>
+                  )}
                 </Link>
                 <span className="shrink-0 tabular-nums">{formatMoney(w.salary)}/sezon</span>
               </li>

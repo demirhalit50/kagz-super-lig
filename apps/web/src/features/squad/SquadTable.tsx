@@ -1,5 +1,6 @@
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
+import { LoanTag } from "@/features/squad/LoanTag";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_LABELS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +86,7 @@ export function SquadTable({
               <NickTag playerId={p.id} />
               <AvailabilityTags player={p} className="ml-1" />
               <PlayingTimeTag player={p} className="ml-1" />
+              <LoanTag player={p} withOwner className="ml-1" />
             </TableCell>
             <TableCell>
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>
