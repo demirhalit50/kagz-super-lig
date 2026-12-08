@@ -30,6 +30,7 @@ import {
 import { walletTransactions } from "../db/schema-social";
 import { badRequest, notFound } from "../http/errors";
 import { divisionMapOf, divisionTable } from "./divisions";
+import { achievedSeasonGoals } from "./season-goals";
 
 /**
  * Menajer sayfası ve ikili geçmiş (GAME_DESIGN › Menajer sayfası ve ikili geçmiş; sözleşme shared
@@ -462,6 +463,7 @@ export async function managerProfile(db: Db, userId: string): Promise<ManagerPro
     awards: awards.map(({ userId: _userId, ...a }) => a),
     bettingNet: await bettingNet(db, userId),
     clubs: clubsManaged(list, userId, (id) => names.get(id) ?? "?"),
+    seasonGoals: await achievedSeasonGoals(db, userId),
   };
 }
 

@@ -854,6 +854,23 @@ export const SETTINGS = {
     default: 3,
     description: "Kredi: vadesinde (ya da ek sürede) ödenmeyen borç için silinen lig puanı",
   },
+  // GAME_DESIGN › Sezon hedefi (kullanıcı isteği, 2026-12-07). TODO(design): sayılar öneri.
+  "seasonGoal.reward": {
+    schema: z.number().int().min(0),
+    default: 3000,
+    description: "Sezon hedefi: tutturan menajere verilen jeton",
+  },
+  "seasonGoal.youthMinutes": {
+    schema: z.number().int().min(1),
+    default: 1500,
+    description:
+      "Sezon hedefi (Gençlik): genç oyuncuların sezonun lig maçlarında oynaması gereken toplam dakika",
+  },
+  "seasonGoal.youthMaxAge": {
+    schema: z.number().int().min(15).max(45),
+    default: 21,
+    description: "Sezon hedefi (Gençlik): sayılan en büyük yaş (bu yaş dahil)",
+  },
   "economy.quickSaleRate": {
     schema: z.number().min(0).max(1),
     default: 0.75,

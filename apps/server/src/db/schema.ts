@@ -54,6 +54,7 @@ import type {
   YouthLineup,
   YouthResult,
 } from "@kagz/shared";
+import type { SeasonGoalKind, SeasonGoalProgress, SeasonGoalStatus } from "@kagz/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -1604,6 +1605,42 @@ export const awardVotes = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.season, t.kind, t.userId] })],
+);
+
+/**
+ * Sezon hedefi (GAME_DESIGN › Sezon hedefi; `league/season-goals.ts`). Kulüp başına sezonda tek
+ * hedef; hedef onu seçen menajerindir (`userId`). Seçim ilk lig maçı başlayana kadar değiştirilebilir
+ * (aynı satır güncellenir). Sezon kapanırken bir kez değerlendirilir: `status`, o andaki ilerleme
+ * (`progress`) ve ödenen jeton yazılır. Sezon kaydı silinince (ligi sıfırla, iptal edilen sezonun
+ * numarasının yeniden kullanılması) hedefleri de silinir (yabancı anahtar).
+ */
+export const seasonGoals = pgTable(
+  "season_goals",
+  {
+    id: id(),
+    season: integer("season")
+      .notNull()
+      .references(() => seasons.season, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Hedefi seçen menajer. */
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<SeasonGoalKind>().notNull(),
+    status: text("status").$type<SeasonGoalStatus>().notNull().default("active"),
+    /** Değerlendirme anındaki ilerleme; `active` iken null (istekte hesaplanır). */
+    progress: jsonb("progress").$type<SeasonGoalProgress>(),
+    /** Ödenen jeton; yalnızca `achieved`. */
+    reward: integer("reward"),
+    pickedAt: timestamp("picked_at", { withTimezone: true }).notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("season_goals_club").on(t.season, t.clubId),
+    index("season_goals_user").on(t.userId),
+  ],
 );
 
 /**

@@ -47,6 +47,7 @@ export * from "./awards";
 export * from "./voice";
 export * from "./museum";
 export * from "./manager";
+export * from "./season-goal";
 export * from "./betting";
 export * from "./verification";
 export * from "./totp";

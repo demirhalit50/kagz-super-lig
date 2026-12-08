@@ -403,7 +403,10 @@ export const CouponSchema = z
   .strict();
 export type Coupon = z.infer<typeof CouponSchema>;
 
-/** `purchase`: kara marketten alışveriş (eksi). */
+/**
+ * `purchase`: kara marketten alışveriş (eksi). `seasonGoal`: tutan sezon hedefinin ödülü
+ * (bkz. season-goal.ts; `refId` hedefin kimliği).
+ */
 export const WALLET_TX_KINDS = [
   "start",
   "matchWin",
@@ -411,6 +414,7 @@ export const WALLET_TX_KINDS = [
   "stake",
   "payout",
   "purchase",
+  "seasonGoal",
 ] as const;
 export const WalletTxSchema = z
   .object({

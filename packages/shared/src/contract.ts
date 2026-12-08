@@ -190,6 +190,12 @@ import {
 } from "./goal-of-week";
 import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
+import {
+  SeasonGoalSchema,
+  SeasonGoalsQuerySchema,
+  SeasonGoalsSchema,
+  SetSeasonGoalBodySchema,
+} from "./season-goal";
 import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
 import {
@@ -1565,6 +1571,30 @@ export const contractPart2 = {
     path: "/matches/:fixtureId/head-to-head",
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: HeadToHeadSchema.nullable(),
+    access: "user",
+  }),
+  /**
+   * Sezon hedefleri (GAME_DESIGN › Sezon hedefi; bütün lig üyelerine açık): sezonda seçilen
+   * hedefler ve ilerlemeleri, seçimin açık olup olmadığı, soran menajerin seçenekleri. `season`
+   * verilmezse içinde bulunulan sezon. Sezon hiç başlamadıysa boş liste döner (404 değil).
+   */
+  getSeasonGoals: endpoint({
+    method: "GET",
+    path: "/season-goals",
+    query: SeasonGoalsQuerySchema,
+    response: SeasonGoalsSchema,
+    access: "user",
+  }),
+  /**
+   * Sezon hedefini seç (sezonun ilk lig maçı başlayana kadar; o ana kadar değiştirilebilir).
+   * Yalnızca kulübün sahibi (403). 409 `SEASON_GOAL_ERROR_CODES`.
+   */
+  setSeasonGoal: endpoint({
+    method: "PUT",
+    path: "/clubs/:clubId/season-goal",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: SetSeasonGoalBodySchema,
+    response: SeasonGoalSchema,
     access: "user",
   }),
   /** Lig haber akışı (en yeniden eskiye). `clubId` ve `kind` ile süzülebilir. */

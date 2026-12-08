@@ -3,6 +3,7 @@ import { AwardKindSchema } from "./awards";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import { DivisionSchema } from "./divisions";
 import { CompetitionSchema } from "./match";
+import { ManagerSeasonGoalSchema } from "./season-goal";
 
 /**
  * Menajer sayfası ve ikili geçmiş (GAME_DESIGN › Menajer sayfası ve ikili geçmiş; kullanıcı
@@ -131,6 +132,11 @@ export const ManagerProfileSchema = z
     bettingNet: z.number().int(),
     /** Yönettiği kulüpler, yeniden eskiye. */
     clubs: z.array(ManagerClubSchema),
+    /**
+     * Tutan sezon hedefleri (rozet; GAME_DESIGN › Sezon hedefi), yeniden eskiye. İsteğe bağlı:
+     * sonradan eklendi.
+     */
+    seasonGoals: z.array(ManagerSeasonGoalSchema).optional(),
   })
   .strict();
 export type ManagerProfile = z.infer<typeof ManagerProfileSchema>;

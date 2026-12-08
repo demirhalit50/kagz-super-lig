@@ -24,6 +24,7 @@ import { ageAnalysts, expireAnalystContracts, retireFreeAnalysts } from "./analy
 import { ageScouts, expireScoutContracts, retireFreeScouts } from "./scouts";
 import { processAgeOuts, type AgeOutSummary } from "./youth";
 import { runRemainingDevelopment } from "./development";
+import { settleSeasonGoals } from "./season-goals";
 import { dropFromTactic } from "./squad-tactic";
 import { unfinished } from "./fixture-status";
 import { payLeaguePrizes, settleSponsors } from "./sponsor";
@@ -137,6 +138,8 @@ export async function seasonEndInTx(
   const coachGrowth = await developCoaches(tx, season);
   const scoutsRetired = await ageScouts(tx);
   const analystsRetired = await ageAnalysts(tx);
+  // Sezon hedefleri: oyuncular yaş almadan önce (Gençlik hedefi sezondaki yaşlara bakar).
+  const seasonGoals = await settleSeasonGoals(tx, season, now);
 
   const rules = await agingRules(tx);
   const clubOf = new Map(
@@ -314,6 +317,7 @@ export async function seasonEndInTx(
       ...(analystsRetired.length ? { analystsRetired } : {}),
       ...(sponsorBonuses ? { sponsorBonuses } : {}),
       ...(leaguePrizes.length ? { leaguePrizes } : {}),
+      ...(seasonGoals.length ? { seasonGoals } : {}),
     },
   });
   return summary;
