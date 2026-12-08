@@ -1765,7 +1765,10 @@ export const cupTies = pgTable(
       .references(() => fixtures.id, { onDelete: "cascade" }),
     /** Tarafsız saha (final): ev sahibi avantajı yok. */
     neutral: boolean("neutral").notNull().default(false),
-    /** Kupa ateşi alan takım (kurada ligde en az `cup.underdogGap` sıra aşağıda olan). */
+    /**
+     * Kupa ateşi alan takım: maç kilitlenirken ligde en az `cup.underdogGap` sıra aşağıda olan
+     * (kilitte yazılır; kilitlenmemiş maçta null).
+     */
     underdogClubId: uuid("underdog_club_id").references(() => clubs.id, { onDelete: "set null" }),
     winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
     createdAt: createdAt(),

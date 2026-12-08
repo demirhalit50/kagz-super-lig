@@ -61,7 +61,12 @@ export const CupTieSchema = z
     decidedBy: CupDecidedBySchema.nullable(),
     penalties: ScoreSchema.nullable(),
     winnerClubId: IdSchema.nullable(),
-    /** Kupa ateşi alan takım (ligde en az `underdogGap` sıra aşağıda olan); yoksa null. */
+    /**
+     * Kupa ateşi alan takım (ligde en az `underdogGap` sıra aşağıda olan); yoksa null. Maç
+     * kilitlenirken o anki lig sırasına göre kesinleşir; kilitlenmemiş maçta (`scheduled`) şu anki
+     * sıraya göre alacak olan takımdır ve sıra değiştikçe değişebilir. İki takımdan biri ligde
+     * henüz maç oynamadıysa null.
+     */
     underdogClubId: IdSchema.nullable(),
   })
   .strict();

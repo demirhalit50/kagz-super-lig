@@ -50,6 +50,70 @@ describe("son taktiğin korunması (repairTactic)", () => {
     expect(r.bench).not.toContain(filled.playerId);
   });
 
+  it("yedek kulübesi eksilmez: boşalan yer kalan en güçlü oyuncuyla dolar", () => {
+    const t = validTactic();
+    expect(t.bench).toHaveLength(7);
+    const inTactic = new Set([...t.lineup.map((s) => s.playerId), ...t.bench]);
+    const spare = squad.filter((p) => !inTactic.has(p.id));
+    expect(spare.length).toBeGreaterThanOrEqual(2);
+    const best = [...spare].sort(
+      (a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id),
+    )[0]!;
+
+    // İlk 11'den biri oynayamıyor (sakat, cezalı, satıldı): yuvası dolar, kulübe yine 7 kişi.
+    const gone = t.lineup[4]!.playerId;
+    const r = repairTactic(
+      t,
+      squad.filter((p) => p.id !== gone),
+    );
+    const starters = new Set(r.lineup.map((s) => s.playerId));
+    expect(r.bench).toHaveLength(7);
+    expect(new Set(r.bench).size).toBe(7);
+    expect(r.bench.some((id) => starters.has(id) || id === gone)).toBe(false);
+    // Menajerin seçtiği yedeklerden kalanlar sırasıyla yerinde; yeni gelen sona eklenir.
+    const kept = t.bench.filter((id) => !starters.has(id));
+    expect(r.bench.slice(0, kept.length)).toEqual(kept);
+
+    // Yedeklerden biri kadrodan çıktı: yerine boştaki en güçlü oyuncu.
+    const soldSub = t.bench[3]!;
+    const r2 = repairTactic(
+      t,
+      squad.filter((p) => p.id !== soldSub),
+    );
+    expect(r2.bench).toEqual([...t.bench.filter((id) => id !== soldSub), best.id]);
+  });
+
+  it("kulübe menajerin bıraktığından büyümez; kalecisiz kalan kulübeye önce kaleci gelir", () => {
+    const t = validTactic();
+    // Menajer 3 yedekle yetinmiş: onarım kulübeyi 7'ye çıkarmaz.
+    const short = { ...t, bench: t.bench.slice(0, 3), substitutions: undefined };
+    const gone = t.lineup[4]!.playerId;
+    expect(
+      repairTactic(
+        short,
+        squad.filter((p) => p.id !== gone),
+      ).bench.length,
+    ).toBeLessThanOrEqual(3);
+
+    // Kulübede kaleci yok, boşta bir kaleci var: boşalan yere güçlü saha oyuncusu değil o gelir.
+    const starters = new Set(t.lineup.map((s) => s.playerId));
+    const rest = squad.filter((p) => !starters.has(p.id));
+    const keeper = rest.find((p) => p.position === "GK")!;
+    const outfield = rest.filter((p) => p.position !== "GK");
+    expect(keeper).toBeDefined();
+    expect(outfield.length).toBeGreaterThanOrEqual(8);
+    const noKeeper = {
+      ...t,
+      bench: outfield.slice(0, 7).map((p) => p.id),
+      substitutions: undefined,
+    };
+    const r = repairTactic(
+      noKeeper,
+      squad.filter((p) => p.id !== noKeeper.bench[0]),
+    );
+    expect(r.bench).toEqual([...noKeeper.bench.slice(1), keeper.id]);
+  });
+
   it("kadrodan çıkan yedek ve ona bağlı senaryo değişikliği düşer", () => {
     const t = validTactic();
     const gone = t.bench[0]!;

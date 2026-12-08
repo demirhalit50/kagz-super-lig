@@ -101,7 +101,7 @@ Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak:
 - **Kura ve saha:** Her turun kurası, fikstür gibi doğrulanabilir seed'le önceki tur bitince çekilir. Ligde daha altta olan takım iç sahada oynar. Final tarafsız sahada oynanır (ev sahibi avantajı yok).
 - **Takvim:** Lig maç günlerinden ayrı, Perşembe 21:00. Turlar sezona eşit aralıkla yayılır (k. tur ≈ lig haftası × k / (tur sayısı + 1)); 22 haftalık sezonda 4 tur: 4., 9., 13. ve 18. haftadan sonra.
 - **Beraberlik:** 2×15 dakika uzatma; yine eşitse penaltı atışları (atanın bitiriciliği ve kalecinin özellikleri etkiler).
-- **Kupa ateşi:** Ligde en az 4 sıra aşağıda olan takım o maçta tüm özelliklere +0,5 alır.
+- **Kupa ateşi:** Ligde en az 4 sıra aşağıda olan takım o maçta tüm özelliklere +0,5 alır. Sıraya kurada değil **maç kilitlenirken** bakılır (kullanıcı isteği, 2026-12-08; önce kurada sabitleniyordu, 1. turun kurası sezon başında herkes 0 puandayken çekildiği için takım rastgele çıkıyordu): alan takım ev sahibi de deplasman da olabilir. İki takımdan biri ligde henüz maç oynamadıysa kupa ateşi yoktur. Kupa ekranında maç kilitlenene kadar o anki sıraya göre alacak olan takım görünür; sıra değişirse o da değişir.
 - **Ödül:** Tur geçen kulübe 0,5 mn, finalde kaybedene 1 mn, şampiyona 2 mn.
 - Kupa maçları lig puan tablosunu etkilemez. Sayılar `settings`'tedir.
 
@@ -691,7 +691,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Sakatlık (zamanla; Halit kararı, 2026-12-06):** Sakatlık maç sayısıyla değil zamanla geçer. Motor sakatlığın ağırlığını yine 1–6 olarak belirler; sunucu bunu güne çevirir (`injury.days`, Halit kararı 2026-12-06): en çok 20 gün, uzun sakatlık nadir — %45 2 gün, %25 5 gün, %15 9 gün, %10 14 gün, %5 20 gün. Oyuncu bu ana kadar (`injuredUntil`) başlayan hiçbir maçta oynayamaz. Maçlar sık ya da seyrek oynansa da süre aynıdır; ekranda kalan gün (bir günden azsa saat) görünür. **Sakat oyuncu antrenman yapmaz:** sakat olduğu günlerin günlük gelişimi işlenmez ve özellik antrenmanı sakatlık bitene kadar bekler.
 - **Kırmızı kart:** Direkt kırmızı 2 maç, ikinci sarıdan kırmızı 1 maç cezadır. İkinci sarıdan atılan oyuncunun o maçtaki sarıları birikime sayılmaz.
 - **Sarı kart birikimi:** Sarı kartlar sezon boyunca birikir; 4. sarı kartta 1 maç ceza gelir ve sayaç sıfırlanır. Birikim yeni sezonda sıfırlanır; sakatlık ve ceza süreleri devreder.
-- **Maç kadrosu:** Kadro dışı oyuncu taktik kilidinde dizilimden çıkarılır, yeri en uygun oyuncuyla doldurulur. 11 kişi çıkaramayan takım eksiğini PAF'tan tamamlar; o da yetmezse sakat oyuncu oynatılır (süresi azalmaz).
+- **Maç kadrosu:** Kadro dışı oyuncu taktik kilidinde dizilimden çıkarılır, yeri en uygun oyuncuyla doldurulur. Yedek kulübesi eksilmez (kullanıcı isteği, 2026-12-08): ilk 11'e geçen ya da oynayamayan yedeğin yeri, ilk 11'de ve kulübede olmayan en güçlü oyuncuyla dolar (kulübede kaleci kalmadıysa ve boşta kaleci varsa önce o); kulübe menajerin bıraktığı sayıyı geçmez. Aynı kural kadrodan çıkan oyuncuda (satış, kiralık bitişi, PAF'a iniş) kayıtlı taktiğe de uygulanır. 11 kişi çıkaramayan takım eksiğini PAF'tan tamamlar; o da yetmezse sakat oyuncu oynatılır (süresi azalmaz).
 - **Yeniden oynatılan maç:** Admin bir maçı yeniden oynatırsa sonuç silinir; o maçta görülen kartlar, cezalar ve sakatlıklar geçerli kalır.
 - Sakatlıklar ve cezalar herkese açıktır. Sayılar `settings` › `discipline.*`.
 

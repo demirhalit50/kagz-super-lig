@@ -106,15 +106,31 @@ export async function divisionTable(
  * yapısı › Ortak olanlar). Kupada "ligde daha altta" bu sıraya göredir.
  */
 export async function generalPositions(db: Db, season: number): Promise<Map<string, number>> {
+  const standings = await generalStandings(db, season);
+  return new Map([...standings].map(([clubId, row]) => [clubId, row.position]));
+}
+
+/** Genel sıra ve oynanan lig maçı sayısı (kupa ateşi sıraya ancak maç oynandıysa bakar). */
+export async function generalStandings(
+  db: Db,
+  season: number,
+): Promise<Map<string, { position: number; played: number }>> {
   const map = await divisionMapOf(db, season);
   if (!map) {
-    return new Map((await divisionTable(db, season, null)).map((r) => [r.clubId, r.position]));
+    return new Map(
+      (await divisionTable(db, season, null)).map((r) => [
+        r.clubId,
+        { position: r.position, played: r.played },
+      ]),
+    );
   }
   const top = await divisionTable(db, season, "super");
   const bottom = await divisionTable(db, season, "first");
   return new Map([
-    ...top.map((r) => [r.clubId, r.position] as const),
-    ...bottom.map((r) => [r.clubId, top.length + r.position] as const),
+    ...top.map((r) => [r.clubId, { position: r.position, played: r.played }] as const),
+    ...bottom.map(
+      (r) => [r.clubId, { position: top.length + r.position, played: r.played }] as const,
+    ),
   ]);
 }
 
