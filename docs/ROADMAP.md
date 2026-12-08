@@ -51,17 +51,17 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [x] [S][B][F] Telefon bildirimi (Web Push): cihaz kaydı ve tercihleri, gönderim kuyruğu, saatlik sınır ve gece sessizliği, Hesabım'da aç / kapa (GAME_DESIGN › Teknik notlar › Telefon bildirimi)
 - [ ] [S][F] Bahisli dostluk maçı: teklife jeton tutarı, bloke ve ödeme, haftalık sınır (sunucu `social/`; GAME_DESIGN › Bahisli dostluk maçı)
 - [ ] [S][F] Haftanın 11'i ve ayın menajeri: hafta bitince seçim, haber, profil ve müze sayaçları (sunucu `social/`; GAME_DESIGN › Haftanın 11'i ve ayın menajeri)
-- [ ] [S][B][F] Menajer sayfası ve ikili geçmiş: menajer istatistikleri, iki menajer arası kayıt, sıradaki maç kartında gösterim (GAME_DESIGN › Menajer sayfası ve ikili geçmiş)
+- [x] [S][B][F] Menajer sayfası ve ikili geçmiş: menajer istatistikleri, iki menajer arası kayıt, sıradaki maç kartında gösterim (GAME_DESIGN › Menajer sayfası ve ikili geçmiş)
   - [x] [S] Sözleşme: `listManagers`, `getManager`, `getHeadToHead`, `getMatchHeadToHead` (`packages/shared/src/manager.ts`)
   - [x] [B] Sunucu: maçı kimin yönettiğinin kaydı (`matches` satırı), menajer istatistikleri ve ikili geçmiş (`league/managers.ts`)
   - [x] [F] Menajerler listesi ve menajer sayfası, ikili geçmiş kartı (sıradaki maç kartı, maç ekranı, menajer sayfası), mock, kılavuz
-- [ ] [S][B][F] Sezon hedefi: seçim, ilerleme, sezon sonu değerlendirme, jeton ve rozet (GAME_DESIGN › Sezon hedefi)
+- [x] [S][B][F] Sezon hedefi: seçim, ilerleme, sezon sonu değerlendirme, jeton ve rozet (GAME_DESIGN › Sezon hedefi)
   - [x] [S] Sözleşme: `getSeasonGoals`, `setSeasonGoal`, menajer sayfasında `seasonGoals` rozeti (`packages/shared/src/season-goal.ts`)
   - [x] [B] Sunucu: seçim ve kilit, ilerleme (lig sırası, kupa turu, genç oyuncu dakikaları), sezon sonu değerlendirme, jeton ve haber (`league/season-goals.ts`)
   - [x] [F] Hedef seçme ve ilerleme ekranı, menajer sayfasında rozet, mock, kılavuz
 - [ ] [S][F] Lig rekorları: rekor sayfası, rekor kırılınca haber ve sosyal akış (sunucu `social/`; GAME_DESIGN › Lig rekorları)
 - [ ] [S][F] Sezon özeti kartı: tören sonrası paylaşılabilir görsel, menajer sayfasında arşiv (GAME_DESIGN › Sezon özeti kartı; menajer sayfasından sonra)
-- [ ] [S][B][F] Süre isteyen oyuncu: etiket, kadro ve takas ekranında gösterim, mesaj kutusu, sosyal akış ve troll bot malzemesi (GAME_DESIGN › Süre isteyen oyuncu)
+- [x] [S][B][F] Süre isteyen oyuncu: etiket, kadro ve takas ekranında gösterim, mesaj kutusu, sosyal akış ve troll bot malzemesi (GAME_DESIGN › Süre isteyen oyuncu)
   - [x] [S] Sözleşme: `PlayerPublic.wantsPlayingTime` (`WantsPlayingTimeSchema`, `packages/shared/src/player.ts`)
   - [x] [B] Sunucu: etiketin verilmesi ve kalkması (lig maçı kesinleşince; `league/playing-time.ts`), mesaj kutusu, sosyal akış ve troll bot malzemesi
   - [x] [F] Kadro ekranında ve oyuncu profilinde rozet, takas ekranında öne çıkarma, mock, kılavuz
@@ -69,7 +69,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
   - [x] [S] Sözleşme: `getTournament`, `listTournaments`, `getTournamentById`, `joinTournament`, `leaveTournament` (`packages/shared/src/tournament.ts`); `Competition` ve `WalletTx.kind`'a `tournament`
   - [x] [B] Sunucu: kayıt, doğrulanabilir kura, maç günü işinde turlar, sabit 15x yayın, penaltılar, jeton ödülü, haber, menajer sayfası alanları (`league/tournament.ts`)
   - [ ] [F] Turnuva ekranı (katıl / vazgeç, eşleşme tablosu, kura doğrulama, geçmiş), mock, müze sayacı (`social/museum.ts`), kayıt hatırlatması bildirimi, menajer sayfasında şampiyonluklar, kılavuz
-- [ ] [S][B][F] Kiralık oyuncu: takas ekranından kiralama, maaş ve kadro sayımı, kendi kulübüne karşı oynamama, sezon sonu dönüş (GAME_DESIGN › Kiralık oyuncu)
+- [x] [S][B][F] Kiralık oyuncu: takas ekranından kiralama, maaş ve kadro sayımı, kendi kulübüne karşı oynamama, sezon sonu dönüş (GAME_DESIGN › Kiralık oyuncu)
   - [x] [S] Sözleşme: takas uçlarında `kind: "loan"`, `PlayerPublic.loan`, tahtada PAF ve kiralama sayıları, `ClubTrades.loans`, yeni hata kodları (`packages/shared/src/trade.ts`, `player.ts`)
   - [x] [B] Sunucu: kiralama teklifi ve kabulü (takas akışı), maaş ve kadro sayımı, sahibine karşı oynamama, kısıtlar, sezon sonu dönüş (`league/player-loans.ts`, `league/trades.ts`)
   - [x] [F] Takas ekranında "Kiralık" seçeneği, kiralık etiketi (kadro, oyuncu profili, maaş listesi), süren kiralamalar listesi, mock, kılavuz
@@ -77,6 +77,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [x] [S][B] Kişilik maçta (motor): hırslı, profesyonel, medya düşkünü ve tembel etkileri; denge ve adalet testleri, motor sürümü; kılavuz ve oyuncu profilinde açıklama (GAME_DESIGN › Kişilik maçta)
 - [x] [F] Taktik ekranı yenilemesi (kullanıcı isteği, 2026-12-08): sahada kulübün forması (sıradaki maçta giyilecek, diğeri seçilebilir), oyuncular yer değiştirince kayarak gider, tek satır formasyon seçimi, "Yerine kim?" / "Kimin yerine?" tek dokunuşla değişiklik listesi (güç farkı ve mevki cezasıyla), rol açılır listeleri yerine çipler, rakip kartları "Rakip" sekmesinde; güç (MY) ve özellik renkleri her ekranda 5 bant
 - [x] [S][B][F] Maç önü ekranı (kullanıcı isteği, 2026-12-08): başlamamış maçın ekranında kazanma ihtimali ve oranlar (iddia bülteninden), form ve sıra, iki takımın muhtemel 11'i (giyilecek formayla; herkese açık, kilitte kesin), ikili geçmiş, eksikler ve maskotlar (GAME_DESIGN › Maç öncesi görünürlük)
+- [ ] [B] 2D maç görseli, açık kalanlar (motor, yalnızca görsel; Hamıbıra isteği, 2026-12-08; ayrıntı Notlar › "2D maç görseli: kesilen pas, blok, duran toptan pas"): (1) açık oyunda başarılı pasların ~%40'ında top, alıcı yetişemediği için motorun seçtiği noktadan 10 m'den fazla kayıyor (top yine alıcıya gidiyor); (2) motorun şut noktası (xG) ile ekrandaki şut yeri çoğu zaman birkaç metre farklı. Sonuç, olaylar ve istatistik değişmez (aynı seed'le birebir); denge ve adalet testleri koşar, motor sürümü artar
 
 ## Notlar
 
