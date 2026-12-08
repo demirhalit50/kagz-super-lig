@@ -245,6 +245,36 @@ export function useSetSeasonGoal(clubId: string | undefined) {
   });
 }
 
+/** Salı Turnuvası: kaydı açık ya da oynanan turnuva, son biten, kurallar. */
+export const useTournament = () =>
+  useQuery({ queryKey: ["tournament"], queryFn: () => api.getTournament() });
+
+/** Oynanmış Salı Turnuvaları, yeniden eskiye. */
+export const useTournaments = () =>
+  useQuery({ queryKey: ["tournaments"], queryFn: () => api.listTournaments() });
+
+/** Tek bir turnuva (geçmiş ya da süren). */
+export const useTournamentById = (tournamentId: string | undefined) =>
+  useQuery({
+    queryKey: ["tournament", tournamentId],
+    queryFn: () => api.getTournamentById({ params: { tournamentId: tournamentId! } }),
+    enabled: !!tournamentId,
+  });
+
+/** Turnuvaya katıl ya da vazgeç (kayıt kapanana kadar). */
+export function useTournamentEntry(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (join: boolean) =>
+      join
+        ? api.joinTournament({ params: { clubId: clubId! } })
+        : api.leaveTournament({ params: { clubId: clubId! } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["tournament"] });
+    },
+  });
+}
+
 export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) =>
   useQuery({
     queryKey: ["replay", fixtureId],

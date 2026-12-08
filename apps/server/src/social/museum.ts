@@ -30,6 +30,7 @@ import { notFound } from "../http/errors";
 import { divisionMapOf, divisionTable } from "../league/divisions";
 import { getSetting } from "../settings/service";
 import { official } from "../league/competition";
+import { tournamentTitlesOf } from "../league/tournament";
 
 /**
  * Kulüp müzesi (GAME_DESIGN › Kulüp müzesi; sözleşme shared `museum.ts`). Tablo yok: her şey
@@ -460,6 +461,7 @@ export async function clubMuseum(db: Db, clubId: string): Promise<ClubMuseum> {
       mostGoalsInSeason: mostGoalsInSeason(tallies),
       mostExpensiveTransfer: await mostExpensiveTransfer(db, clubId),
     },
+    tournamentTitles: (await tournamentTitlesOf(db, [clubId])).get(clubId)?.length ?? 0,
     rules: { legendCount },
   };
 }

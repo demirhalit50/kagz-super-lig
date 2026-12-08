@@ -1,6 +1,7 @@
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
   Contact,
+  Medal,
   Target,
   Building2,
   ChevronRight,
@@ -268,6 +269,7 @@ const QUICK_LINKS: QuickLink[] = [
   { to: "/club/mascot", label: "Maskot", icon: <PawPrint />, clubOnly: true, feature: "mascot" },
   { to: "/managers", label: "Menajerler", icon: <Contact /> },
   { to: "/season-goal", label: "Sezon hedefi", icon: <Target /> },
+  { to: "/tournament", label: "Salı Turnuvası", icon: <Medal /> },
   { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
   { to: "/market", label: "Kara market", icon: <ShoppingBag />, clubOnly: true, feature: "market" },
   { to: "/news", label: "Haberler", icon: <Newspaper /> },

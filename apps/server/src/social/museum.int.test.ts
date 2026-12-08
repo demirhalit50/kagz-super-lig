@@ -17,6 +17,7 @@ import {
   players,
   seasonDivisions,
   seasons,
+  tournaments,
 } from "../db/schema";
 import { goalOfWeekResults } from "../db/schema-social";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -290,6 +291,26 @@ describe.runIf(HAS_TEST_DB)("kulüp müzesi (gerçek veritabanı)", () => {
       ["cup", null],
       ["award", "youngPlayer"],
     ]);
+  });
+
+  it("Salı Turnuvası sayacı: yalnızca biten turnuvanın şampiyonu", async () => {
+    expect((await museum(A.id)).tournamentTitles).toBe(0);
+    // Turnuvanın başlama anı benzersizdir: her satır ayrı bir Salı.
+    const row = (week: number) => ({
+      season: 1,
+      seed: "tohum",
+      seedHash: "ozet",
+      entryClosesAt: new Date(Date.UTC(2030, 0, 1 + 7 * week, 17)),
+      startsAt: new Date(Date.UTC(2030, 0, 1 + 7 * week, 18)),
+    });
+    await db.insert(tournaments).values([
+      { ...row(0), status: "finished", size: 4, championClubId: A.id, runnerUpClubId: B.id },
+      { ...row(1), status: "finished", size: 4, championClubId: A.id, runnerUpClubId: B.id },
+      { ...row(2), status: "drawn", size: 4 },
+    ]);
+    expect((await museum(A.id)).tournamentTitles).toBe(2);
+    expect((await museum(B.id)).tournamentTitles).toBe(0);
+    await db.delete(tournaments);
   });
 
   it("iki lig: her ligin birincisi şampiyon, ligi yazılı", async () => {
