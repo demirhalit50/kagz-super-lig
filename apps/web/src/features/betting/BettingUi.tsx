@@ -63,6 +63,7 @@ const TX_LABELS: Record<WalletTx["kind"], string> = {
   purchase: "Kara market",
   seasonGoal: "Sezon hedefi tuttu",
   tournament: "Salı Turnuvası ödülü",
+  betCancel: "Şike: kuponlar iptal",
 };
 
 export function WalletCard({ wallet }: { wallet: Wallet }) {

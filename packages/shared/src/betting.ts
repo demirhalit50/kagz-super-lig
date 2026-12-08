@@ -417,6 +417,8 @@ export const WALLET_TX_KINDS = [
   "purchase",
   "seasonGoal",
   "tournament",
+  /** Şike cezası: maçın kuponları ve canlı bahisleri iptal (fark geri alınır ya da iade). */
+  "betCancel",
 ] as const;
 export const WalletTxSchema = z
   .object({
@@ -432,7 +434,8 @@ export type WalletTx = z.infer<typeof WalletTxSchema>;
 
 export const WalletSchema = z
   .object({
-    balance: z.number().int().min(0),
+    /** Şike cezasıyla kupon iptalinden sonra eksi olabilir (GAME_DESIGN › Şike tespiti). */
+    balance: z.number().int(),
     /** Yeniden eskiye, en çok 50. */
     transactions: z.array(WalletTxSchema).max(50),
   })

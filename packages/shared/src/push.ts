@@ -50,6 +50,8 @@ export const PUSH_TOPIC_OF_INBOX: Record<InboxTopic, PushTopic> = {
   report: "report",
   troll: "troll",
   trolled: "troll",
+  // Kırmızı bülten duyurularla aynı ayarla gider (yalnızca adminlere ve iddia edene yazılır).
+  matchFixing: "announcement",
 };
 
 /** Hesabım'daki başlık ve açıklama. */

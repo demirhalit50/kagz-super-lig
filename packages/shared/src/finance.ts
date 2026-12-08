@@ -38,6 +38,7 @@ export const FinanceKindSchema = z.enum([
   "opening",
   "loan",
   "loanRepayment",
+  "fine",
 ]);
 export type FinanceKind = z.infer<typeof FinanceKindSchema>;
 
@@ -56,6 +57,7 @@ export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
   releaseCompensation: "Serbest bırakma tazminatı",
   loan: "Kredi",
   loanRepayment: "Kredi ödemesi",
+  fine: "Şike cezası",
 };
 
 /** Herkese açık özet. */

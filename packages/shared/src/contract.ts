@@ -154,6 +154,18 @@ import {
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
 import { TournamentHistorySchema, TournamentOverviewSchema, TournamentSchema } from "./tournament";
+import {
+  ClearMatchFixingBodySchema,
+  DecideMatchFixingClaimBodySchema,
+  MatchFixingCasesSchema,
+  MatchFixingClaimBodySchema,
+  MatchFixingClaimSchema,
+  MatchFixingDetailSchema,
+  MatchFixingPenaltyBodySchema,
+  MatchFixingPenaltyResultSchema,
+  MatchFixingSimulationSchema,
+  MyMatchFixingClaimsSchema,
+} from "./match-fixing";
 import { ClubMuseumSchema } from "./museum";
 import {
   BettingBoardSchema,
@@ -2203,13 +2215,88 @@ export const contractPart2 = {
   }),
 } as const;
 
+/** Şike tespiti ve cezaları (bkz. match-fixing.ts; GAME_DESIGN › Şike tespiti). */
+export const contractPart3 = {
+  /** Menajerin bu sezonki şike iddiaları ve kalan hakkı. Kulübü olmayana boş liste. */
+  getMyMatchFixingClaims: endpoint({
+    method: "GET",
+    path: "/me/match-fixing-claims",
+    response: MyMatchFixingClaimsSchema,
+    access: "user",
+  }),
+  /**
+   * Oynanmış bir lig maçı için şike iddiası (yalnızca kulübü olan menajer). 403 `no_club`; 404;
+   * 409 `fixture_not_played` (oynanmamış ya da lig maçı değil), `claim_limit` (sezon hakkı bitti),
+   * `already_claimed` (bu maç için zaten iddia var).
+   */
+  createMatchFixingClaim: endpoint({
+    method: "POST",
+    path: "/fixtures/:fixtureId/match-fixing-claim",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: MatchFixingClaimBodySchema,
+    response: MatchFixingClaimSchema,
+    access: "user",
+  }),
+  /** Şüpheli maçlar: puanı izleme eşiğini geçen ya da iddia edilen maçlar, en yenisi üstte. */
+  adminListMatchFixing: endpoint({
+    method: "GET",
+    path: "/admin/match-fixing",
+    response: MatchFixingCasesSchema,
+    access: "admin",
+  }),
+  /** Detaylı tarama. 404: maçın puanı ve iddiası yok. */
+  adminGetMatchFixing: endpoint({
+    method: "GET",
+    path: "/admin/match-fixing/:fixtureId",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchFixingDetailSchema,
+    access: "admin",
+  }),
+  /** Karşı-olgu simülasyonunu sıraya al (zaten sıradaysa ya da bittiyse olduğu gibi döner). */
+  adminSimulateMatchFixing: endpoint({
+    method: "POST",
+    path: "/admin/match-fixing/:fixtureId/simulate",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchFixingSimulationSchema,
+    access: "admin",
+  }),
+  /** Şike cezası (bkz. `MatchFixingPenaltyBodySchema`). 403 `own_club_match`. */
+  adminPenalizeMatchFixing: endpoint({
+    method: "POST",
+    path: "/admin/match-fixing/:fixtureId/penalty",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: MatchFixingPenaltyBodySchema,
+    response: MatchFixingPenaltyResultSchema,
+    access: "admin",
+  }),
+  /** Kulüp için vakayı temiz say. 403 `own_club_match`. */
+  adminClearMatchFixing: endpoint({
+    method: "POST",
+    path: "/admin/match-fixing/:fixtureId/clear",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    body: ClearMatchFixingBodySchema,
+    response: MatchFixingDetailSchema,
+    access: "admin",
+  }),
+  /** Şike iddiasını karara bağla. 403 `own_club_match`; 409 `claim_decided`. */
+  adminDecideMatchFixingClaim: endpoint({
+    method: "POST",
+    path: "/admin/match-fixing/claims/:claimId/decide",
+    params: z.object({ claimId: IdSchema }).strict(),
+    body: DecideMatchFixingClaimBodySchema,
+    response: MatchFixingClaimSchema,
+    access: "admin",
+  }),
+} as const;
+
 /**
  * Bütün uçlar. İki parça halinde tanımlanır: tek nesnenin çıkarılan tipi derleyicinin yazabileceği
  * sınırı aşıyor (TS7056). Yeni uç uygun bölümüne eklenir; parça yine sınıra yaklaşırsa üçe bölünür.
  */
-export const contract: typeof contractPart1 & typeof contractPart2 = {
+export const contract: typeof contractPart1 & typeof contractPart2 & typeof contractPart3 = {
   ...contractPart1,
   ...contractPart2,
+  ...contractPart3,
 };
 export type Contract = typeof contract;
 export type EndpointName = keyof Contract;
