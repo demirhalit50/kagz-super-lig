@@ -805,6 +805,13 @@ export const MODEL = {
    * oyuncusu ~8, maçların ~%10–15'inde 9+ (büyük anlar mekaniği 9+'ı kullanır).
    * TODO(design): GAME_DESIGN'da formül yok. Onaylı plandaki ağırlıklarla başlandı; sık olaylar (pas,
    * araya girme, çalım, kurtarış) motorun olay hacmine göre küçültüldü ki dağılım hedefte kalsın.
+   *
+   * Mevki dengesi (kullanıcı isteği, 2026-12-08): her mevkinin ortalaması birbirine yakın olmalı
+   * (puan haftalık gelişimi ve ödülleri etkiler). Önce forvet 6,9, orta saha 6,7, kaleci 6,4,
+   * savunma 6,3'tü; maçın oyuncusu %52 forvet, %6 savunmacıydı. Savunmacının işi olay listesinde az
+   * görünür (pozisyon alma, alan kapatma olay değildir): top kapması ve gol yememesi daha değerli,
+   * yediği gol daha hafif sayılır; kalecinin kurtarışı biraz daha değerlidir; isabetli şut ve
+   * çalımın payı küçüldü.
    */
   ratings: {
     base: 5.9,
@@ -813,17 +820,21 @@ export const MODEL = {
     penaltyGoal: 0.6,
     assist: 0.6,
     keyPass: 0.1,
-    shotOnTarget: 0.1,
-    dribble: 0.05,
+    shotOnTarget: 0.05,
+    dribble: 0.04,
     cross: 0.05,
     defensiveAction: 0.03,
+    /** Savunmacının (stoper, bek) top kapması, araya girmesi ve bloğu: gol engeller. */
+    defensiveActionDefender: 0.05,
+    /** Forvetin (santrfor, açık) top kapması: çoğu rakip savunmanın çıkıştaki pas hatasıdır. */
+    defensiveActionForward: 0.02,
     passCompleted: 0.004,
     passFailed: -0.02,
-    save: 0.2,
-    concededKeeper: -0.35,
-    concededDefender: -0.15,
-    cleanSheetKeeper: 0.5,
-    cleanSheetDefender: 0.3,
+    save: 0.22,
+    concededKeeper: -0.3,
+    concededDefender: -0.12,
+    cleanSheetKeeper: 0.6,
+    cleanSheetDefender: 0.45,
     cleanSheetMinutes: 60,
     yellow: -0.3,
     red: -1.5,
@@ -832,6 +843,13 @@ export const MODEL = {
     penaltyConceded: -0.5,
     win: 0.3,
     loss: -0.3,
+    /**
+     * Maçın tamamını oynamayan oyuncu (yedek, erken çıkan): oynamadığı sürenin payı kadar eklenir.
+     * Tam maç oynayan ortalama bir oyuncunun sık olaylardan (pas, top kapma, çalım) topladığı
+     * puandır; yoksa 25 dakika oynayan yedek tabanın az üstünde kalır (önce ortalama 6,1). Kırmızı
+     * kartla çıkan oyuncuya eklenmez.
+     */
+    partialFill: 0.55,
   },
 
   /** Gol zorluk puanı ağırlıkları (`difficulty.ts`). TODO(design): GAME_DESIGN yalnızca etkenleri sayıyor. */
