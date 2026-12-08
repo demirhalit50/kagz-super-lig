@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { clubs, fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
 import { AdminPage } from "@/pages/AdminPage";
 import { toLocalInput } from "./admin-time";
@@ -341,6 +341,58 @@ describe("ligi yeniden başlat ve iptal et (mock)", () => {
     });
     expect(await api.adminStartSeason({ body: { startsOn, bots: 0 } })).toMatchObject({
       season: season + 1,
+    });
+  });
+});
+
+describe("bekleyen kulüpleri lige al (mock)", () => {
+  /** Maçları başlamamış sezona çevirir (yeniden başlatarak). */
+  const freshSeason = async () => {
+    finishLive();
+    const season = fixtures[0]!.season;
+    await api.adminRestartSeason({ body: { season, startsOn: "2027-01-05", reason } });
+    return season;
+  };
+
+  it("bekleyen yoksa ya da sezon başladıysa düğme kapalı, nedeni yazılır", async () => {
+    await freshSeason();
+    renderAdmin("/admin");
+    const button = await screen.findByRole("button", { name: /Bekleyen kulüpleri lige al/ });
+    expect(await screen.findByText("Sırada bekleyen kulüp yok.")).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    cleanup();
+
+    clubs.at(-1)!.joinsSeason = fixtures[0]!.season + 1;
+    fixtures[0]!.status = "played";
+    renderAdmin("/admin");
+    expect(await screen.findByText(/Sezonun maçları başladı/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bekleyen kulüpleri lige al/ })).toBeDisabled();
+  });
+
+  it("ekranda gerekçe ve sezon numarasıyla bekleyen kulüp lige alınır", async () => {
+    const season = await freshSeason();
+    const newcomer = clubs.at(-1)!;
+    newcomer.joinsSeason = season + 1;
+    renderAdmin("/admin");
+    expect(await screen.findByText(`Sırada bekleyen: ${newcomer.name}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Bekleyen kulüpleri lige al/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Bekleyen kulüpleri lige al" });
+    const submit = within(dialog).getByRole("button", { name: "Lige al" });
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/sezon numarasını yaz/), {
+      target: { value: String(season) },
+    });
+    fireEvent.click(submit);
+    expect(await screen.findByRole("status")).toHaveTextContent(`1 kulüp ${season}. sezona alındı`);
+    expect(newcomer.joinsSeason).toBeUndefined();
+    expect(await lastAudit()).toMatchObject({
+      action: "season.admitJoining",
+      target: String(season),
+    });
+    await expect(api.adminAdmitJoiningClubs({ body: { season, reason } })).rejects.toMatchObject({
+      status: 409,
+      code: "no_joining_clubs",
     });
   });
 });

@@ -578,6 +578,25 @@ export const DEMO_EXPIRED_TOKEN = "demo-suresi-dolmus-00001";
  * Sayfalamayı denemek için başlangıçta bir sayfadan fazla örnek kayıt üretilir.
  */
 const audit: AuditEntry[] = [];
+/**
+ * Bekleyen kulüpleri lige al (mock): sırada bekleyenler `joinsSeason`ı dolu kulüpler; sezon,
+ * resmi (lig ya da kupa) bir maç oynanmamış, kilitlenmemiş ya da iptal edilmemişse başlamamıştır.
+ */
+function mockJoiningClubs() {
+  const season = fixtures[0]?.season ?? null;
+  const started = fixtures.some(
+    (f) =>
+      (!f.competition || f.competition === "league" || f.competition === "cup") &&
+      f.status !== "scheduled" &&
+      f.status !== "postponed",
+  );
+  return {
+    season,
+    started,
+    clubs: clubs.filter((c) => c.joinsSeason).map((c) => ({ id: c.id, name: c.name })),
+  };
+}
+
 function writeAudit(
   actor: User | null,
   action: string,
@@ -2617,6 +2636,38 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return { season, fixtureCount: fixtures.length };
+  }),
+  handle(contract.adminJoiningClubs, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return mockJoiningClubs();
+  }),
+  handle(contract.adminAdmitJoiningClubs, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminAdmitJoiningClubs.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe geçersiz");
+    const status = mockJoiningClubs();
+    if (status.season === null || parsed.data.season !== status.season) {
+      return error(409, "season_mismatch", "Sezon değişmiş");
+    }
+    if (status.started) {
+      return error(409, "season_started", "Sezonun maçları başladı");
+    }
+    if (status.clubs.length === 0)
+      return error(409, "no_joining_clubs", "Sırada bekleyen kulüp yok");
+    // Mock'ta fikstür yeniden çekilmez: kulüpler yalnızca bu sezonun kulübü sayılır.
+    for (const c of clubs) if (status.clubs.some((j) => j.id === c.id)) delete c.joinsSeason;
+    const result = {
+      season: status.season,
+      fixtureCount: fixtures.filter((f) => !f.competition || f.competition === "league").length,
+      joined: status.clubs.length,
+    };
+    writeAudit(session.user(), "season.admitJoining", String(status.season), null, {
+      clubs: status.clubs.map((c) => c.name),
+      joined: result.joined,
+      fixtureCount: result.fixtureCount,
+      reason: parsed.data.reason,
+    });
+    return result;
   }),
   handle(contract.adminUpdatePlayer, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

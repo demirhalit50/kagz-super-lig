@@ -6,6 +6,9 @@ import {
   CancelSeasonBodySchema,
   CancelSeasonResponseSchema,
   RestartSeasonBodySchema,
+  JoiningClubsSchema,
+  AdmitJoiningBodySchema,
+  AdmitJoiningResponseSchema,
   ResetLeagueBodySchema,
   TransferWindowBodySchema,
   ResetLeagueResponseSchema,
@@ -2035,6 +2038,24 @@ export const contractPart2 = {
     path: "/admin/seasons/current/restart",
     body: RestartSeasonBodySchema,
     response: StartSeasonResponseSchema,
+    access: "admin",
+  }),
+  /** Sırada bekleyen kulüpler ve sezonun başlayıp başlamadığı (bkz. `JoiningClubsSchema`). */
+  adminJoiningClubs: endpoint({
+    method: "GET",
+    path: "/admin/seasons/current/joining",
+    response: JoiningClubsSchema,
+    access: "admin",
+  }),
+  /**
+   * Bekleyen kulüpleri lige al: hiç maç kilitlenmemişken fikstür bekleyenlerle yeniden çekilir.
+   * 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
+   */
+  adminAdmitJoiningClubs: endpoint({
+    method: "POST",
+    path: "/admin/seasons/current/admit-joining",
+    body: AdmitJoiningBodySchema,
+    response: AdmitJoiningResponseSchema,
     access: "admin",
   }),
   /** Transfer dönemini hemen aç (bkz. `TransferWindowBodySchema`). 409 `auction_open`. */

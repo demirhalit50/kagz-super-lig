@@ -34,6 +34,7 @@ import { settleLoansAfterFixture } from "./loans";
 import { fixtureManagers } from "./managers";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, currentSeason, seasonClubIds } from "./service";
+import { official } from "./competition";
 
 /**
  * Admin maç ve lig kontrolleri (GAME_DESIGN › Maç iptali, Ligi iptal et, Ligi yeniden başlat;
@@ -335,5 +336,122 @@ export async function restartSeason(
       },
     });
     return { season, fixtureCount };
+  });
+}
+
+/** Sezonun bir lig ya da kupa maçı kilitlendi, oynandı ya da iptal edildi mi (sezon başladı mı). */
+async function seasonBegun(tx: Db, season: number): Promise<boolean> {
+  const [begun] = await tx
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .where(
+      and(
+        eq(fixtures.season, season),
+        inArray(fixtures.status, ["locked", "live", "played", "cancelled"]),
+        official(),
+      ),
+    )
+    .limit(1);
+  return !!begun;
+}
+
+/** Sezona sonradan katılıp sırada bekleyen (bu sezonun fikstüründe olmayan) etkin kulüpler. */
+async function joiningClubs(tx: Db, season: number): Promise<{ id: string; name: string }[]> {
+  const playing = new Set(await seasonClubIds(tx, season));
+  const rows = await tx
+    .select({ id: clubs.id, name: clubs.name })
+    .from(clubs)
+    .where(activeClub())
+    .orderBy(clubs.name);
+  return rows.filter((c) => !playing.has(c.id));
+}
+
+/**
+ * Bekleyen kulüpleri lige al ekranının durumu: güncel sezon (yoksa, bittiyse ya da iptal
+ * edildiyse null), sezon başladı mı ve sırada bekleyen kulüpler.
+ */
+export async function joiningClubsStatus(db: Db): Promise<{
+  season: number | null;
+  started: boolean;
+  clubs: { id: string; name: string }[];
+}> {
+  const season = await currentSeason(db);
+  const [row] = await db
+    .select({ endedAt: seasons.endedAt, cancelledAt: seasons.cancelledAt })
+    .from(seasons)
+    .where(eq(seasons.season, season));
+  const [any] = await db
+    .select({ id: fixtures.id })
+    .from(fixtures)
+    .where(eq(fixtures.season, season))
+    .limit(1);
+  if (!any || row?.endedAt || row?.cancelledAt) return { season: null, started: false, clubs: [] };
+  return {
+    season,
+    started: await seasonBegun(db, season),
+    clubs: await joiningClubs(db, season),
+  };
+}
+
+/**
+ * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sezon
+ * kurulmuş ama hiçbir lig ya da kupa maçı kilitlenmemişken sırada bekleyen kulüpler bu sezona
+ * alınır. Fikstür sezonun kayıtlı başlangıç gününden, aynı kura tuzuyla yeniden çekilir (ligi
+ * yeniden başlatmanın maçsız hâli). İki lig oynanıyorsa bekleyenler 1. Lig'e girer. Bütçe, puan
+ * cezası, kadro ve transferler olduğu gibi kalır; yeni kulüplere sezon başı işleri (kadro, PAF,
+ * sözleşme, açılış bakiyesi, lig geliri) yapılır. Silinen maçlara oynanmış açık iddialar iade
+ * edilir. Hatalar: 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
+ * İşlem kaydı `season.admitJoining`.
+ */
+export async function admitJoiningClubs(
+  db: Db,
+  opts: { season: number; reason: string },
+  actor: Actor,
+  now: Date,
+): Promise<{ season: number; fixtureCount: number; joined: number }> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    const { season } = opts;
+    await lockRunningSeason(tx, season, "lige kulüp alınamaz");
+    if (await seasonBegun(tx, season)) {
+      throw new HttpError(
+        409,
+        "season_started",
+        "Sezonun maçları başladı; bekleyen kulüpler ancak ligi yeniden başlatınca girer",
+      );
+    }
+    const waiting = await joiningClubs(tx, season);
+    if (waiting.length === 0) {
+      throw new HttpError(409, "no_joining_clubs", "Sırada bekleyen kulüp yok");
+    }
+    const joining = waiting.map((c) => c.id);
+    const clubIds = [...(await seasonClubIds(tx, season)), ...joining];
+
+    const divisions = await divisionMapOf(tx, season);
+    if (divisions) {
+      for (const id of joining) divisions.set(id, "first");
+      await tx
+        .insert(seasonDivisions)
+        .values(joining.map((clubId) => ({ season, clubId, division: "first" as const })))
+        .onConflictDoNothing();
+    }
+
+    const fixtureCount = await redrawSeason(tx, season, clubIds, divisions, now);
+    await setUpJoiningClubs(tx, season, joining, divisions, now);
+    // Maçı silinen açık iddialar hemen iade edilir.
+    await settleBetting(tx, now);
+
+    await writeAudit(tx, {
+      actor,
+      action: "season.admitJoining",
+      target: String(season),
+      after: {
+        clubs: waiting.map((c) => c.name),
+        joined: joining.length,
+        fixtureCount,
+        reason: opts.reason,
+      },
+    });
+    return { season, fixtureCount, joined: joining.length };
   });
 }

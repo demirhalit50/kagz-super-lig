@@ -5,13 +5,15 @@ import {
   type DivisionMap,
   type Fixture,
 } from "@kagz/shared";
-import { Ban, CalendarPlus, Eraser, Play, RotateCcw } from "lucide-react";
+import { Ban, CalendarPlus, Eraser, Play, RotateCcw, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  useAdmitJoiningClubs,
   useCancelSeason,
   useFixtures,
+  useJoiningClubs,
   useLeagueStructure,
   useResetLeague,
   useRestartSeason,
@@ -28,7 +30,7 @@ import { todayIstanbul } from "./admin-time";
 import { SeasonDivisions, seasonDivisionsReady } from "./SeasonDivisions";
 import { botsValid, SeasonStartFields } from "./SeasonStartFields";
 
-type Sheet = "season" | "matchday" | "restart" | "cancel" | "reset";
+type Sheet = "season" | "matchday" | "admit" | "restart" | "cancel" | "reset";
 
 const isOpen = (f: Fixture) => f.status !== "played" && f.status !== "cancelled";
 
@@ -59,6 +61,17 @@ export function LeagueAdmin() {
   const twoLeagues = two ?? structure.data?.divisions.length === 2;
   const controls = isFeatureReady("seasonControls") && season !== null && inProgress;
   const close = () => setSheet(null);
+  const joining = useJoiningClubs(controls);
+  const admit = useAdmitJoiningClubs();
+  const waiting = joining.data?.clubs ?? [];
+  // Düğme kapalıysa nedeni yazılır (GAME_DESIGN › Bekleyen kulüpleri lige al).
+  const admitBlocked = !joining.data
+    ? "Bekleyen kulüpler yükleniyor…"
+    : joining.data.started
+      ? "Sezonun maçları başladı: bekleyen kulüpler ancak ligi yeniden başlatınca girer."
+      : waiting.length === 0
+        ? "Sırada bekleyen kulüp yok."
+        : null;
   // Yeni sezon: numara (varsayılan sıradaki) ve bot sayısı (varsayılan 0).
   const plan = useSeasonPlan(sheet === "season");
   const [seasonChoice, setSeasonChoice] = useState<number | null>(null);
@@ -133,6 +146,28 @@ export function LeagueAdmin() {
         </div>
         {inProgress && (
           <p className="text-xs text-muted">Yeni sezon, bu sezonun bütün maçları bitince açılır.</p>
+        )}
+        {controls && (
+          <section
+            aria-labelledby="league-joining"
+            className="flex flex-col gap-2 rounded-lg border border-border p-3"
+          >
+            <h3 id="league-joining" className="font-semibold">
+              Bekleyen kulüpler
+            </h3>
+            {waiting.length > 0 && (
+              <p className="text-xs">Sırada bekleyen: {waiting.map((c) => c.name).join(", ")}</p>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => setSheet("admit")}
+              disabled={admitBlocked !== null}
+              className="self-start"
+            >
+              <UserPlus /> Bekleyen kulüpleri lige al
+            </Button>
+            {admitBlocked && <p className="text-xs text-muted">{admitBlocked}</p>}
+          </section>
         )}
         {controls && (
           <section
@@ -227,6 +262,25 @@ export function LeagueAdmin() {
           )}
           {divisionFields}
         </ActionSheet>
+      )}
+      {sheet === "admit" && season !== null && (
+        <DangerSheet
+          title="Bekleyen kulüpleri lige al"
+          submitLabel="Lige al"
+          confirmText={String(season)}
+          submitting={admit.isPending}
+          error={adminErrorMessage(admit.error)}
+          onClose={close}
+          onSubmit={(reason) => admit.mutate({ season, reason }, { onSuccess: close })}
+        >
+          <p className="rounded-md bg-surface-2 p-2 text-sm">
+            Sırada bekleyen {waiting.length} kulüp ({waiting.map((c) => c.name).join(", ")}){" "}
+            {season}. sezona girer ve <strong>fikstür yeniden dağıtılır</strong>: aynı başlangıç
+            günü, aynı kura tuzu. Hiç maç oynanmadığı için sonuç silinmez; bütçeler, kadrolar ve
+            transferler olduğu gibi kalır. Maçlara oynanmış açık iddialar iade edilir. İki lig varsa
+            yeni kulüpler 1. Lig&apos;e girer.
+          </p>
+        </DangerSheet>
       )}
       {sheet === "restart" && season !== null && (
         <DangerSheet
@@ -324,6 +378,12 @@ export function LeagueAdmin() {
       {startSeason.isSuccess && (
         <p role="status" className="px-4 pb-4 text-sm text-success">
           {startSeason.data.season}. sezon başladı: {startSeason.data.fixtureCount} maç.
+        </p>
+      )}
+      {admit.isSuccess && (
+        <p role="status" className="px-4 pb-4 text-sm text-success">
+          {admit.data.joined} kulüp {admit.data.season}. sezona alındı: fikstür yeniden dağıtıldı (
+          {admit.data.fixtureCount} lig maçı).
         </p>
       )}
       {restart.isSuccess && (
