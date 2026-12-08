@@ -1,0 +1,1 @@
+ALTER TABLE "push_preferences" ADD COLUMN "tournament" boolean DEFAULT true NOT NULL;

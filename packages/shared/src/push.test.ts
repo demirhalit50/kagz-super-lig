@@ -20,9 +20,9 @@ describe("telefon bildirimi türleri", () => {
 
   it("mesaj kutusuna düşen her tür telefona da gider", () => {
     for (const topic of INBOX_TOPICS) expect(PUSH_TOPICS).toContain(PUSH_TOPIC_OF_INBOX[topic]);
-    // Yalnızca telefona giden türler: maça kala ve ses odası.
+    // Yalnızca telefona giden türler: maça kala, ses odası ve Salı Turnuvası kayıt hatırlatması.
     const fromInbox = new Set(Object.values(PUSH_TOPIC_OF_INBOX));
-    expect(PUSH_TOPICS.filter((t) => !fromInbox.has(t))).toEqual(["match", "voice"]);
+    expect(PUSH_TOPICS.filter((t) => !fromInbox.has(t))).toEqual(["match", "voice", "tournament"]);
   });
 
   it("tercih güncellemesinde yalnızca gönderilen türler; bilinmeyen tür reddedilir", () => {

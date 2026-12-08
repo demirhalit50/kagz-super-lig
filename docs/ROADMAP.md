@@ -65,10 +65,10 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
   - [x] [S] Sözleşme: `PlayerPublic.wantsPlayingTime` (`WantsPlayingTimeSchema`, `packages/shared/src/player.ts`)
   - [x] [B] Sunucu: etiketin verilmesi ve kalkması (lig maçı kesinleşince; `league/playing-time.ts`), mesaj kutusu, sosyal akış ve troll bot malzemesi
   - [x] [F] Kadro ekranında ve oyuncu profilinde rozet, takas ekranında öne çıkarma, mock, kılavuz
-- [ ] [S][B][F] Salı Turnuvası: kayıt, doğrulanabilir kura, 15x yayın, penaltılar, jeton ödülü, müze sayacı (GAME_DESIGN › Salı Turnuvası)
+- [x] [S][B][F] Salı Turnuvası: kayıt, doğrulanabilir kura, 15x yayın, penaltılar, jeton ödülü, müze sayacı (GAME_DESIGN › Salı Turnuvası)
   - [x] [S] Sözleşme: `getTournament`, `listTournaments`, `getTournamentById`, `joinTournament`, `leaveTournament` (`packages/shared/src/tournament.ts`); `Competition` ve `WalletTx.kind`'a `tournament`
   - [x] [B] Sunucu: kayıt, doğrulanabilir kura, maç günü işinde turlar, sabit 15x yayın, penaltılar, jeton ödülü, haber, menajer sayfası alanları (`league/tournament.ts`)
-  - [ ] [F] Turnuva ekranı (katıl / vazgeç, eşleşme tablosu, kura doğrulama, geçmiş), mock, müze sayacı (`social/museum.ts`), kayıt hatırlatması bildirimi, menajer sayfasında şampiyonluklar, kılavuz
+  - [x] [F] Turnuva ekranı (katıl / vazgeç, eşleşme tablosu, kura doğrulama, geçmiş), mock, müze sayacı (`social/museum.ts`), kayıt hatırlatması bildirimi, menajer sayfasında şampiyonluklar, kılavuz
 - [x] [S][B][F] Kiralık oyuncu: takas ekranından kiralama, maaş ve kadro sayımı, kendi kulübüne karşı oynamama, sezon sonu dönüş (GAME_DESIGN › Kiralık oyuncu)
   - [x] [S] Sözleşme: takas uçlarında `kind: "loan"`, `PlayerPublic.loan`, tahtada PAF ve kiralama sayıları, `ClubTrades.loans`, yeni hata kodları (`packages/shared/src/trade.ts`, `player.ts`)
   - [x] [B] Sunucu: kiralama teklifi ve kabulü (takas akışı), maaş ve kadro sayımı, sahibine karşı oynamama, kısıtlar, sezon sonu dönüş (`league/player-loans.ts`, `league/trades.ts`)
