@@ -17,6 +17,7 @@ import {
   effectiveAttributes,
   formLevel,
   type LevelShift,
+  matchAttributes,
   matchLevelShift,
   NO_SHIFT,
   startingCondition,
@@ -228,6 +229,12 @@ export interface TeamState {
   attackAerial: number[];
   /** Hücumda, bölgeye göre topu alacak oyuncuların pas tekniği (pres yönü). */
   attackTechnique: number[];
+  /** Savunmada, bölgeye göre kapatan oyuncuların çalışkanlığı (pas yolu ve top kontrolü baskısı). */
+  defWorkRate: number[];
+  /** Hücumda, bölgeye göre topu isteyen oyuncuların çalışkanlığı (boşa çıkma). */
+  attackWorkRate: number[];
+  /** Sahadaki saha oyuncularının ortalama çalışkanlığı (geri koşu, yoğun pres). */
+  workRate: number;
   /** Ceza sahasında hava topu hedefi olma ağırlıkları (orta ve kornerde). */
   aerialTargets: number[];
 }
@@ -472,6 +479,9 @@ export function buildTeam(
     attackPace: [],
     attackAerial: [],
     attackTechnique: [],
+    defWorkRate: [],
+    attackWorkRate: [],
+    workRate: MODEL.pivot.outfield,
     aerialTargets: [],
   };
   const chosenCaptain = players.findIndex((p) => p.id === team.tactic.setPieceTakers?.captain);
@@ -1009,7 +1019,7 @@ function refreshAttributes(state: TeamState): boolean {
     const loss = positionLoss(player.position, state.slots[i]!.position);
     if (state.attrs[i] && state.tired[i] === tired && state.positionLoss[i] === loss) continue;
     state.attrs[i] = effectiveAttributes(
-      player.attributes,
+      matchAttributes(player),
       state.form[i]!,
       state.condition[i]!,
       state.shift,
@@ -1078,6 +1088,7 @@ function recomputeAggregates(state: TeamState): void {
   const aerial = state.attrs.map(aerialSkill);
   const pace = state.attrs.map((a) => a.physical.pace);
   const technique = state.attrs.map(passSkill);
+  const workRate = state.attrs.map((a) => a.mental.workRate);
   for (let k = 0; k < ZONE_COUNT; k++) {
     const attack = state.attackWeights[k]!;
     const defend = state.defendWeights[k]!;
@@ -1086,11 +1097,21 @@ function recomputeAggregates(state: TeamState): void {
     state.defPace[k] = weightedAverage(defend, pace);
     state.attackPace[k] = weightedAverage(attack, pace);
     state.attackTechnique[k] = weightedAverage(attack, technique);
+    state.defWorkRate[k] = weightedAverage(defend, workRate);
+    state.attackWorkRate[k] = weightedAverage(attack, workRate);
     state.attackAerial[k] = weightedAverage(
       attack.map((w, i) => w * state.bias[i]!.aerial),
       aerial,
     );
   }
+  let sum = 0;
+  let n = 0;
+  for (let i = 1; i < workRate.length; i++) {
+    if (state.sentOffAt[i] !== Infinity) continue;
+    sum += workRate[i]!;
+    n++;
+  }
+  state.workRate = n ? sum / n : MODEL.pivot.outfield;
   const box = state.attackWeights[zoneKey({ band: 4, lane: 1 })]!;
   state.aerialTargets = box.map((w, i) =>
     i === 0 ? 0 : w * Math.max(1, aerial[i]! - 4) * state.bias[i]!.aerial,

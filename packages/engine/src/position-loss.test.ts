@@ -1,6 +1,6 @@
 import type { Attributes } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { effectiveAttributes } from "./condition";
+import { effectiveAttributes, matchAttributes } from "./condition";
 import { FORMATION_SLOTS } from "./formations";
 import { positionPenalty } from "./position-penalty";
 import { simulateMatch } from "./simulate";
@@ -54,7 +54,14 @@ const expectLossesMatchSlots = (state: TeamState) => {
     const loss = positionLoss(p.position, state.slots[i]!.position);
     expect(state.positionLoss[i]).toBe(loss);
     expect(state.attrs[i]).toEqual(
-      effectiveAttributes(p.attributes, state.form[i]!, state.condition[i]!, state.shift, 0, loss),
+      effectiveAttributes(
+        matchAttributes(p),
+        state.form[i]!,
+        state.condition[i]!,
+        state.shift,
+        0,
+        loss,
+      ),
     );
   });
 };

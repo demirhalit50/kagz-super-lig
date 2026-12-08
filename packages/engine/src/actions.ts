@@ -41,6 +41,7 @@ import {
   foulChance,
   keeperClaim,
   keeperErrorChance,
+  keeperSweep,
   longThrowSkill,
   ownGoalChance,
   longBallBehindChance,
@@ -252,6 +253,7 @@ function turnover(
           lost: D.ins,
           forwardPace: A.attackPace[zoneKey(BOX)]!,
           defencePace: D.defPace[zoneKey(OWN_BOX)]!,
+          lostWorkRate: D.workRate,
         },
         s,
       ),
@@ -326,7 +328,7 @@ function pressingOn(c: MatchContext): number {
   const condition = averageCondition(D);
   return matchup(
     c,
-    (s) => effectivePressing(D.ins.pressing, A.attrs[c.holder]!, A.ins, condition, s),
+    (s) => effectivePressing(D.ins.pressing, A.attrs[c.holder]!, A.ins, condition, s, D.workRate),
     false,
   );
 }
@@ -656,14 +658,21 @@ function pass(c: MatchContext): void {
   }
 
   const pressing = pressingOn(c);
+  const there = zoneKey(mirrorZone(to));
   const p = passSuccess({
     from: from.band,
     to: to.band,
     passer: A.attrs[c.holder]!,
     pressing,
-    defPositioning: D.defPositioning[zoneKey(mirrorZone(to))]!,
+    defPositioning: D.defPositioning[there]!,
     tempo: A.ins.tempo,
     passingStyle: A.ins.passingStyle,
+    // Boşa çıkan arkadaşlar ↔ pas yolunu kapatan rakipler (çalışkanlık). Ceza sahasına girişte
+    // belirleyici olan pozisyon alma ve hızdır; orada sayılmaz.
+    workRateEdge: to.band < 4 ? A.attackWorkRate[zoneKey(to)]! - D.defWorkRate[there]! : 0,
+    // Kanada ileri pas koşu yoluna atılır: hız yarışı.
+    paceEdge:
+      to.band > from.band && isWide(to.lane) ? A.attackPace[zoneKey(to)]! - D.defPace[there]! : 0,
     homeOdds:
       successOdds(c) *
       counterOdds(c) *
@@ -688,6 +697,7 @@ function pass(c: MatchContext): void {
         : 1) *
       crossDefenseOpenPlay(D.ps.crossDefense, to.band, to.lane, false, strength(c)) *
       (inBox(to) && from.band >= 3 ? patientOdds(A.ps.shooting, D.ins.mentality, strength(c)) : 1) *
+      // Arkaya atılan pas: hız yarışı ve rakip kalecinin çıkışı.
       (to.band === 4 && from.band < 4
         ? matchup(c, (s) =>
             footraceEffect(
@@ -696,7 +706,7 @@ function pass(c: MatchContext): void {
               D.ins.defensiveLine,
               s,
             ),
-          )
+          ) * keeperSweep(D.attrs[0]!)
         : 1),
   });
   const duration = actionDuration(c);
@@ -809,7 +819,7 @@ function longBall(c: MatchContext): void {
               D.ins.defensiveLine,
               s,
             ),
-          )
+          ) * keeperSweep(D.attrs[0]!)
         : 1),
   });
   const duration = actionDuration(c) + MODEL.duration.longBallExtra;
@@ -853,7 +863,13 @@ function receiveUnderPressure(c: MatchContext, longBall = false): void {
   const D = defending(c);
   const s = strength(c);
   const pressing = pressingOn(c);
-  let p = touchLoss(c.zone.band, A.attrs[c.holder]!, pressing, longBall);
+  let p = touchLoss(
+    c.zone.band,
+    A.attrs[c.holder]!,
+    pressing,
+    longBall,
+    D.defWorkRate[zoneKey(mirrorZone(c.zone))]!,
+  );
   // Ayrıntılı talimatlar (top kaybı oranının çarpanı): sert takım topu daha çok kazanır; adam
   // adama markaj tekniği zayıf oyuncuyu ezer; kısa kurulum yoğun preste hata yaptırır; yakın
   // markajdaki oyuncu topu saklayamaz.
@@ -883,6 +899,7 @@ function dribble(c: MatchContext): void {
     defender: D.attrs[defender]!,
     defenderRole: D.bias[defender]!,
     pressing: pressingOn(c),
+    wide: isWide(c.zone.lane),
     homeOdds:
       ((successOdds(c) *
         optionOdds(c, c.zone) *
@@ -1021,7 +1038,7 @@ function cross(c: MatchContext): void {
     crosser: A.attrs[c.holder]!,
     attackAerial: A.attackAerial[zoneKey(BOX)]!,
     defenceAerial: D.defAerial[zoneKey(OWN_BOX)]!,
-    keeper: D.attrs[0]!.goalkeeping,
+    keeper: D.attrs[0]!,
     homeOdds:
       successOdds(c) *
       optionOdds(c, c.zone) *
@@ -1192,7 +1209,7 @@ function longThrow(c: MatchContext): void {
   const p = cornerSuccess({
     attackAerial,
     defenceAerial,
-    keeper: D.attrs[0]!.goalkeeping,
+    keeper: D.attrs[0]!,
     homeOdds:
       successOdds(c) *
       matchup(c, (s) => aerialEffect(attackAerial, defenceAerial, s)) *
@@ -1520,7 +1537,7 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
   const p = cornerSuccess({
     attackAerial,
     defenceAerial,
-    keeper: D.attrs[0]!.goalkeeping,
+    keeper: D.attrs[0]!,
     homeOdds:
       successOdds(c) *
       matchup(c, (s) => aerialEffect(attackAerial, defenceAerial, s)) *
@@ -1532,7 +1549,7 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
               defense,
               leaveForward: D.sp.leaveForward,
               aerialEdge: attackAerial - defenceAerial,
-              keeperClaim: keeperClaim(D.attrs[0]!.goalkeeping) - MODEL.pivot.keeper,
+              keeperClaim: keeperClaim(D.attrs[0]!) - MODEL.pivot.keeper,
             },
             strength(c),
           )
@@ -1628,6 +1645,8 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     kind === "penalty" || kind === "freeKick" ? { phase: kind, place: true } : {},
   );
   c.shotAt = c.t;
+  // Karşı karşıya: ceza sahasında net pozisyondan ayak şutu (kalecinin çıkışı da belirleyici).
+  const oneOnOne = kind === "foot" && c.quality === 2 && inBox(c.zone);
   const xg = shotXg({
     kind,
     zone: c.zone,
@@ -1667,7 +1686,8 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     zone: c.zone,
     shooter: attributes,
     defPositioning,
-    keeper: D.attrs[0]!.goalkeeping,
+    keeper: D.attrs[0]!,
+    oneOnOne,
     homeOdds: successOdds(c),
   });
   if (c.rng.chance(o.block)) {
@@ -1697,7 +1717,7 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
   }
   if (c.rng.chance(o.onTarget)) {
     c.stats.shotsOnTarget[c.pos]++;
-    if (c.rng.chance(keeperErrorChance(D.attrs[0]!.goalkeeping))) {
+    if (c.rng.chance(keeperErrorChance(D.attrs[0]!))) {
       emit(c, "keeperError", other(c.pos), 0);
       return scoreGoal(c, shooter, xg);
     }

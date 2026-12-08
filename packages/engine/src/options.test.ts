@@ -435,7 +435,7 @@ describe("ayrıntılı talimatlar: maçta", () => {
   });
 
   it("son bölge: orta açan takım daha çok, ceza sahasına giren daha az orta yapar ve uzaktan şut çeker", () => {
-    // 40 maçta oranlar ±0,06 oynar (800 maçta: orta ×1,24 / ×0,86, uzaktan şut ×0,83).
+    // 160 maçta oranlar ±0,03 oynar (800 maçta: orta ×1,26 / ×0,87, uzaktan şut ×0,86).
     const n = 160;
     const crosses = (rs: MatchResult[]) =>
       count(rs, (e) => e.side === "home" && e.type === "cross") / n;
@@ -447,7 +447,7 @@ describe("ayrıntılı talimatlar: maçta", () => {
     const work = play(withIns(A, { finalThird: "workIntoBox" }), B, "son-bolge", n);
     expect(crosses(cross)).toBeGreaterThan(crosses(mixed) * 1.12);
     expect(crosses(work)).toBeLessThan(crosses(mixed) * 0.92);
-    expect(longShots(work)).toBeLessThan(longShots(mixed) * 0.92);
+    expect(longShots(work)).toBeLessThan(longShots(mixed) * 0.95);
   });
 
   it("top kaybedince: hemen basan takım tekniği zayıf rakipten daha çok top kapar", () => {

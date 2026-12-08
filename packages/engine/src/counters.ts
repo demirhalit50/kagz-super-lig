@@ -34,7 +34,8 @@ export function pressFreshness(averageCondition: number): number {
 /**
  * Etkin pres düzeyi (1–5 ölçeğinde, ondalıklı). Dengeden yoğun olan kısım:
  * - teknikçe zayıf topa sahip oyuncuya ve kısa pasla çıkan takıma karşı büyür,
- * - presleyen takım yoruldukça küçülür.
+ * - presleyen takım yoruldukça küçülür,
+ * - presleyen takımın ortalama çalışkanlığıyla (`workRate`, verilmezse ortalama) büyür ya da küçülür.
  * Düşük pres (3 ve altı) olduğu gibi kalır.
  */
 export function effectivePressing(
@@ -43,6 +44,7 @@ export function effectivePressing(
   victim: TeamInstructions,
   averageCondition: number,
   s: number,
+  workRate: number = MODEL.pivot.outfield,
 ): number {
   const extra = dev3(pressing);
   if (extra <= 0) return pressing;
@@ -50,7 +52,9 @@ export function effectivePressing(
     scale(-(passSkill(holder) - MODEL.pivot.outfield), k(C.pressTechnique, s)) *
     scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s));
   const fatigue = 1 - s * (1 - pressFreshness(averageCondition));
-  return 3 + extra * vulnerability * clamp(fatigue, 0, 1);
+  // Yoğun pres koşu ister: çalışkan takımda daha etkili, tembel takımda daha az.
+  const effort = scale(workRate - MODEL.pivot.outfield, k(MODEL.effort.press, s));
+  return 3 + extra * vulnerability * clamp(fatigue, 0, 1) * effort;
 }
 
 // --- Savunma hattı ---
@@ -79,8 +83,18 @@ export function longBallLineEffect(defensiveLine: number, passingStyle: number, 
 }
 
 /**
- * Hattın arkasına atılan topta hız yarışı: forvet savunma hattından hızlıysa ve hat yüksekse
- * başarı artar. Hat derinse (3 ve altı) arkada boşluk yoktur, etkisizdir.
+ * Savunma hattının arkasındaki koşu alanı (hız yarışının ağırlığı): dengeli hatta
+ * `speed.footraceBase`, hat yükseldikçe hat başına +0,5; hat 2'de tabanın yarısı, hat 1'de 0.
+ */
+export function lineExposure(defensiveLine: number): number {
+  const base = MODEL.speed.footraceBase;
+  const line = dev3(defensiveLine);
+  return Math.max(0, line >= 0 ? base + line / 2 : base * (1 + line / 2));
+}
+
+/**
+ * Hattın arkasına atılan topta hız yarışı: forvet savunma hattından hızlıysa başarı artar, yavaşsa
+ * düşer. Hat yükseldikçe arkadaki alan ve etki büyür; ceza sahasına gömülü hatta (1) etkisizdir.
  */
 export function footraceEffect(
   receiverPace: number,
@@ -88,8 +102,7 @@ export function footraceEffect(
   defensiveLine: number,
   s: number,
 ): number {
-  const exposure = Math.max(0, dev3(defensiveLine)) / 2;
-  return scale((receiverPace - linePace) * exposure, k(C.footrace, s));
+  return scale((receiverPace - linePace) * lineExposure(defensiveLine), k(C.footrace, s));
 }
 
 /** Hız yarışını kazanan forvetin kaleciyle karşı karşıya kalma (net pozisyon) olasılığı. */
@@ -146,11 +159,14 @@ export interface CounterInput {
   /** Kazanan takımın forvet hızı ve kaybeden takımın savunma hızı. */
   forwardPace: number;
   defencePace: number;
+  /** Kaybeden takımın ortalama çalışkanlığı (geri koşu); verilmezse ortalama. */
+  lostWorkRate?: number;
 }
 
 /**
  * Kendi yarısında top kazanan takımın kontraya çıkma olasılığı. Defansif ve derin takım kontraya
- * hazırdır; hücumcu ve yüksek hat oynayan rakip açık verir; hızlı forvet yarışı kazanır.
+ * hazırdır; hücumcu ve yüksek hat oynayan rakip açık verir; hızlı forvet yarışı kazanır; topu
+ * kaybeden takım çalışkansa geri koşar, kontra zorlaşır.
  * İki takım da derin oynarsa kontra neredeyse hiç çıkmaz.
  */
 export function counterChance(i: CounterInput, s: number): number {
@@ -160,6 +176,10 @@ export function counterChance(i: CounterInput, s: number): number {
       scale(-dev3(i.regain.defensiveLine), k(C.counterSetup, s)) *
       scale(dev3(i.lost.mentality), k(C.counterExposure, s)) *
       scale(dev3(i.lost.defensiveLine), k(C.counterExposure, s)) *
-      scale(i.forwardPace - i.defencePace, k(C.counterPace, s)),
+      scale(i.forwardPace - i.defencePace, k(C.counterPace, s)) *
+      scale(
+        -((i.lostWorkRate ?? MODEL.pivot.outfield) - MODEL.pivot.outfield),
+        k(MODEL.effort.trackBack, s),
+      ),
   );
 }
