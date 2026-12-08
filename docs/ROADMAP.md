@@ -90,7 +90,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
   - [x] [S] Sözleşme: `getLiveScout` (`live-scout.ts`: kurallar + analistin gördükleri), `RevealedTacticSchema`
   - [x] [B] Sunucu: rakibin o an geçerli taktiği (asıl + devreye girmiş canlı emirler + etkin senaryo), Gözlem süzgeci, yayınlanmış saniye sınırı; `liveAdvice.rules` (motor 0.30.1: `MatchResult.tactics` taktik geçmişi, sonucu değiştirmez)
   - [x] [B] (web) Canlı öneri kartı: rakibi okuma, devre arası, yorgunluk ve kart, analistin gördükleri; mock
-- [ ] [B] 2D maçta taktik görünür (motor, yalnızca görsel; kullanıcı isteği, 2026-12-08): savunma hattı yüksekliği, hücum / savunma anlayışında takımın yerleşimi, kontra koşuları, adam adama markaj gözle seçilir
+- [x] [B] 2D maçta taktik görünür (motor, yalnızca görsel; kullanıcı isteği, 2026-12-08): savunma hattı yüksekliği, hücum / savunma anlayışında takımın yerleşimi, kontra koşuları, adam adama markaj gözle seçilir (motor 0.30.2)
 
 ## Notlar
 

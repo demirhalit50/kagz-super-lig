@@ -147,6 +147,35 @@ const loftApex = (speed: number, d: number) => {
 const WALK = 0.45;
 const JOG = 0.75;
 
+// --- Taktik ekranda seçilir (yalnızca görsel; GAME_DESIGN › Maç izleme kuralları) ---
+// Motorun yerleşimi (`shape.ts`) talimatlarla birkaç metre kayar; ekranda bu fark aynı yönde
+// büyütülür ki izleyen rakibin ne oynadığını görsün. Koordinatlar takıma göreli (x: 0 kendi kalesi).
+/** Savunma hattı, her basamakta: savunurken bütün blok, hücumda arka hat bu kadar ileri / geri. */
+const LOOK_LINE_DEFEND = 0.04;
+const LOOK_LINE_ATTACK = 0.03;
+/** Anlayış, her basamakta: takım bu kadar ileri (hücumcu) / geri (defansif). */
+const LOOK_MENTALITY = 0.03;
+/** Kayma, top kendi kalemize bu kadar yaklaşınca biter (hat topun gerisinde kalsın). */
+const LOOK_FADE_FROM = 0.5;
+const LOOK_FADE_TO = 0.15;
+/** Geri kayma oyuncuyu kalesine bundan (göreli x) daha fazla yaklaştırmaz. */
+const LOOK_MIN_X = 0.08;
+/** Arka hat ve öndekiler: dizilimde x'i bundan küçük / büyük yuvalar. */
+const BACK_LINE_X = 0.25;
+const FORWARD_X = 0.45;
+/** Kontra: top kendi yarımızda ya da orta sahada kazanılınca öndekiler bu süre (sn) ileri koşar. */
+const COUNTER_SECONDS = 6;
+const COUNTER_FROM_X = 0.6;
+/** Kontra koşusu ("Top kazanınca" talimatına göre): hemen ileri / dengeli / topu tut. */
+const COUNTER_RUN = { direct: 0.15, balanced: 0.05, hold: 0 } as const;
+/**
+ * Adam adama markaj: savunan her saha oyuncusu yerine en yakın rakibi tutar (bir rakibe bir
+ * markajcı), adamının kale tarafında bu kadar (m) yakınında durur. Adamı yerinden `MARK_REACH`
+ * m'den uzaksa alanında kalır.
+ */
+const MARK_GAP = 1.5;
+const MARK_REACH = 30;
+
 // --- Kavga (görsel; GAME_DESIGN › Derbiler › Kavga) ---
 /** Birim çemberde 12 yön (sabit sayılar: `sin`/`cos` platformlar arası birebir aynı değil). */
 const DIRS: readonly (readonly [number, number])[] = [
@@ -911,6 +940,80 @@ export function simulateMovement(
   let fetchX = 0;
   let fetchY = 0;
 
+  /** Topun açık oyunda son el değiştirdiği an ve yeri (mutlak x, m; kontra koşusu). */
+  let regainSide: Side = possSide;
+  let regainAt = -Infinity;
+  let regainX = 0;
+  /** Adam adama markajda her oyuncunun tuttuğu rakip (−1: alanında); eşleşmede kullanılanlar. */
+  const markOf = new Int32Array(N).fill(-1);
+  const marked = new Uint8Array(N);
+  const zoneX = new Float64Array(11);
+  const zoneY = new Float64Array(11);
+
+  /**
+   * Taktiğin ekrandaki kayması (göreli x; bkz. `LOOK_*`). Top kendi kalemize yaklaştıkça söner;
+   * geri kayma oyuncuyu motorun yerinden ya da `LOOK_MIN_X`'ten daha geriye itmez.
+   */
+  const lookX = (rx: number, ins: TeamInstructions, slotX: number, inPos: boolean, rbx: number) => {
+    const fade = clamp((rbx - LOOK_FADE_TO) / (LOOK_FADE_FROM - LOOK_FADE_TO), 0, 1);
+    const line = inPos ? (slotX < BACK_LINE_X ? LOOK_LINE_ATTACK : 0) : LOOK_LINE_DEFEND;
+    const shift = fade * (LOOK_MENTALITY * (ins.mentality - 3) + line * (ins.defensiveLine - 3));
+    return shift >= 0 ? rx + shift : Math.max(rx + shift, Math.min(rx, LOOK_MIN_X));
+  };
+
+  /**
+   * Adam adama markaj: savunan takımın saha oyuncuları en geridekinden başlayarak (dizilimdeki
+   * yerine göre) alan yerine en yakın, henüz tutulmayan rakip saha oyuncusunu alır (`markOf`):
+   * defans forvetleri, orta saha orta sahayı tutar.
+   */
+  const assignMarks = (side: Side, rbx: number, rby: number, now: number) => {
+    const home = side === "home";
+    const base = home ? 0 : 11;
+    const oBase = 11 - base;
+    const shape = shapes[side];
+    const tIns = ins[side];
+    for (let slot = 1; slot < 11; slot++) {
+      const s = shape.slots[slot]!;
+      const rx = lookX(defendX(s, tIns, rbx), tIns, s.x, false, rbx);
+      const ry = defendY(s, rby);
+      zoneX[slot] = home ? rx * L : (1 - rx) * L;
+      zoneY[slot] = home ? ry * W : (1 - ry) * W;
+    }
+    for (let o = 0; o < 11; o++) marked[oBase + o] = 0;
+    // `marked` kendi tarafımızda: bu turda sırası geçen markajcılar.
+    for (let slot = 0; slot < 11; slot++) marked[base + slot] = slot === 0 ? 1 : 0;
+    for (;;) {
+      let pick = -1;
+      let depth = Infinity;
+      for (let slot = 1; slot < 11; slot++) {
+        const idx = base + slot;
+        if (marked[idx] || now >= offAt[idx]!) continue;
+        const x = shape.slots[slot]!.x;
+        if (x < depth) {
+          depth = x;
+          pick = slot;
+        }
+      }
+      if (pick < 0) break;
+      marked[base + pick] = 1;
+      let best = -1;
+      let bd = MARK_REACH;
+      for (let o = 1; o < 11; o++) {
+        const j = oBase + o;
+        if (marked[j] || now >= offAt[j]!) continue;
+        const d = len(px[j]! - zoneX[pick]!, py[j]! - zoneY[pick]!);
+        if (d <= bd) {
+          bd = d;
+          best = j;
+        }
+      }
+      if (best >= 0) {
+        markOf[base + pick] = best;
+        marked[best] = 1;
+      }
+    }
+  };
+
   const computeTargets = (now: number) => {
     updateNoise(now);
     const brawl = activeBrawl(now);
@@ -982,6 +1085,12 @@ export function simulateMovement(
       if (now < offAt[slot]! && px[slot]! < lineHome) lineHome = px[slot]!;
       if (now < offAt[11 + slot]! && px[11 + slot]! > lineAway) lineAway = px[11 + slot]!;
     }
+    // Top açık oyunda el değiştirdi: kontra koşusu bu andan sayılır.
+    if (possSide !== regainSide) {
+      regainSide = possSide;
+      regainAt = ph === "open" ? now : -Infinity;
+      regainX = bx;
+    }
 
     for (const side of SIDES) {
       const team = teams[side];
@@ -1017,6 +1126,18 @@ export function simulateMovement(
         }
         if (tIns.pressing < 4) press2 = -1;
       }
+      for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
+      if (!inPos && ph === "open" && !brawl && tIns.marking === "man") {
+        assignMarks(side, rbx, rby, now);
+      }
+      // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
+      const regainRel = home ? regainX / L : 1 - regainX / L;
+      const counterRun =
+        inPos && ph === "open" && regainSide === side && now - regainAt < COUNTER_SECONDS
+          ? regainRel < COUNTER_FROM_X
+            ? COUNTER_RUN[tIns.transition ?? "balanced"]
+            : 0
+          : 0;
 
       for (let slot = 0; slot < 11; slot++) {
         const idx = base + slot;
@@ -1106,11 +1227,23 @@ export function simulateMovement(
         const s = shape.slots[slot]!;
         let rx: number;
         let ry: number;
+        const mark = markOf[idx]!;
         if (inPos) {
-          rx = attackX(s, styled[side][slot]!, rbx);
+          rx = lookX(attackX(s, styled[side][slot]!, rbx), tIns, s.x, true, rbx);
+          if (s.x >= FORWARD_X) rx += counterRun;
           ry = attackY(s, styled[side][slot]!, tIns, rbx);
+        } else if (mark >= 0) {
+          // Adam adama: adamının kale tarafında, yapışık.
+          const gx = home ? 0 : L;
+          const dx = gx - px[mark]!;
+          const dy = W / 2 - py[mark]!;
+          const d = Math.max(len(dx, dy), 1e-6);
+          const mx = px[mark]! + (dx / d) * MARK_GAP;
+          const my = py[mark]! + (dy / d) * MARK_GAP;
+          rx = home ? mx / L : 1 - mx / L;
+          ry = home ? my / W : 1 - my / W;
         } else {
-          rx = defendX(s, tIns, rbx);
+          rx = lookX(defendX(s, tIns, rbx), tIns, s.x, false, rbx);
           ry = defendY(s, rby);
         }
         rx += 0.012 * noiseX[idx]!;
