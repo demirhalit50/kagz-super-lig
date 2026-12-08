@@ -352,17 +352,22 @@ function FormationPicker({
   onChange: (f: (typeof FORMATIONS)[number]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Yalnızca yatay kaydırılır (scrollIntoView sayfayı da dikey kaydırabilirdi).
   useEffect(() => {
-    ref.current
-      ?.querySelector<HTMLElement>('[aria-checked="true"]')
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const box = ref.current;
+    const chip = box?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!box || !chip) return;
+    const hidden =
+      chip.offsetLeft < box.scrollLeft ||
+      chip.offsetLeft + chip.offsetWidth > box.scrollLeft + box.clientWidth;
+    if (hidden) box.scrollTo?.({ left: chip.offsetLeft - 8 });
   }, [value]);
   return (
     <div
       ref={ref}
       role="radiogroup"
       aria-label="Formasyon"
-      className="flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto pr-6 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.5rem),transparent)] [scrollbar-width:none]"
+      className="relative flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto pr-6 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.5rem),transparent)] [scrollbar-width:none]"
     >
       {FORMATIONS.map((f) => (
         <button
