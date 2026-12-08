@@ -736,7 +736,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (act && KEEPER_FACES_FIELD.has(act.kind)) {
         want = keeperYaw(x);
         if (defs[act.kind].sided && !diveSide.has(act.t))
-          diveSide.set(act.t, diveSideOf(x, z, ball));
+          diveSide.set(act.t, diveSideOf(x, z, act.toward ?? ball));
       }
       yaw = snap ? want : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 8));
       g.rotation.y = yaw;

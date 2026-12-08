@@ -8,9 +8,12 @@ import {
   ACTION_LEAD,
   BLOCK_MIN_XG,
   CATCH_MAX_XG,
+  alignActions,
   ballHeight,
   clipActions,
   goalClip,
+  shotFlights,
+  toWorld,
   KEEPER_PLACE_MIN_SECONDS,
   KEEPER_PLACE_SECONDS,
 } from "./clip";
@@ -343,5 +346,70 @@ describe("kalecinin hazır duruşu", () => {
     const none = clipActions(quick, lineups, { ...goalClip(quick, 206)!, start: 199 });
     expect(none.some((a) => a.kind === "keeperPlace")).toBe(false);
     expect(KEEPER_PLACE_MIN_SECONDS).toBeGreaterThan(201.5 - ACTION_LEAD.keeperPass - 200);
+  });
+});
+
+describe("3D hareketler karelerdeki topa göre", () => {
+  // Şutçu (ev 9) 38 m'de, top ondan 1 sn geç çıkar (motor vuranı topa yetişene kadar bekletir) ve
+  // kalecinin (deplasman 0) öbür yanından ağlara girer.
+  const STRIKER: [number, number] = [900, 380];
+  const KEEPER: [number, number] = [1045, 340];
+  const ballAt = (t: number): [number, number] => {
+    if (t <= 11) return STRIKER;
+    const s = Math.min(1, (t - 11) / 1);
+    return [STRIKER[0] + (1062 - STRIKER[0]) * s, STRIKER[1] + (300 - STRIKER[1]) * s];
+  };
+  const frames: PositionFrame[] = Array.from({ length: 41 }, (_, i) => {
+    const home = Array<number>(22).fill(0);
+    const away = Array<number>(22).fill(0);
+    [home[18], home[19]] = STRIKER;
+    [away[0], away[1]] = KEEPER;
+    return { t: i * 0.5, ball: ballAt(i * 0.5), home, away };
+  });
+  const shotAt = () => {
+    const shot = ev(10, "shot", { xg: 0.3, shotKind: "foot" });
+    const goal = ev(11, "goal");
+    return { shot, goal, events: [ev(2, "kickoff", { playerId: null }), shot, goal] };
+  };
+  const contact = (a: { t: number; kind: keyof typeof ACTION_LEAD }) => a.t + ACTION_LEAD[a.kind];
+
+  it("vuruş hareketi topun karelerde ayaktan çıktığı ana kayar", () => {
+    const { events } = shotAt();
+    const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);
+    const strike = acts.find((a) => a.kind === "strike")!;
+    // Olay 10. saniyede, top 11. saniyede çıkıyor.
+    expect(Math.abs(contact(strike) - 11)).toBeLessThan(0.3);
+  });
+
+  it("kaleci topun çizgiyi geçtiği yana, o ana göre uçar", () => {
+    const { events } = shotAt();
+    const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);
+    const concede = acts.find((a) => a.kind === "concede")!;
+    // Top 11,9. saniyede çizgiyi geçer (olay 11'de).
+    expect(contact(concede)).toBeGreaterThan(11.6);
+    expect(contact(concede)).toBeLessThan(12.1);
+    const [kx, kz] = toWorld(...KEEPER);
+    const [sx, sz] = toWorld(...STRIKER);
+    // Hareketin başında top hâlâ şutçuda (kalecinin öbür yanında); kaleci topun gittiği yana uçar.
+    expect(diveSideOf(kx, kz, concede.toward!)).not.toBe(diveSideOf(kx, kz, { x: sx, z: sz }));
+  });
+
+  it("şutun yayı topun gerçek uçuşunda çizilir; kayıtlı maçta uzun top kayıttan", () => {
+    const { shot, events } = shotAt();
+    const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);
+    const flights = shotFlights(events, acts);
+    const [t0, t1] = flights.get(shot.seq)!;
+    // Top ayaktayken yerde; gol olayı geçse de top çizgiye varana kadar yayda.
+    expect(ballHeight(events, (10 + t0) / 2, 0, flights)).toBe(0);
+    expect(ballHeight(events, (t0 + t1) / 2, 0, flights)).toBeGreaterThan(0.3);
+    expect(ballHeight(events, t1 - 0.05, 0, flights)).toBeGreaterThan(0.2);
+    // Ağda yere düşer.
+    expect(ballHeight(events, t1 + 0.1, 0, flights)).toBeGreaterThan(0);
+    expect(ballHeight(events, t1 + 1, 0, flights)).toBe(0);
+    // Uzun top: kayıt varsa (yeni maçlar) karenin yüksekliği, yoksa olaydan tahmin.
+    const long = [ev(50, "longBall"), ev(53, "dribble")];
+    expect(ballHeight(long, 51.5, 0)).toBe(0);
+    expect(ballHeight(long, 51.5, 3.2)).toBe(3.2);
+    expect(ballHeight(long, 51.5)).toBeGreaterThan(5);
   });
 });

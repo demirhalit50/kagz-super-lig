@@ -3,10 +3,11 @@ import {
   PITCH_WIDTH,
   type MatchEvent,
   type MatchLineups,
+  type PositionFrame,
   type ShotKind,
   type Side,
 } from "@kagz/shared";
-import { lineupsAt } from "@/features/match/replay";
+import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 
 /**
  * 3D gol tekrarının zamanlaması (Halit kararı, 2026-12-01): golden 12 sn önce başlar (duran topta
@@ -138,24 +139,45 @@ const ARC_PEAK: Partial<Record<MatchEvent["type"], number>> = {
 /** Kale yüksekliği 2,44 m; top direğin altından girer. */
 const MAX_GOAL_HEIGHT = 2.2;
 
+/** Şutun karelerdeki uçuşu (maç saati, sn): topun ayaktan çıktığı ve kaleciye / kaleye vardığı an. */
+export type ShotFlights = ReadonlyMap<number, readonly [number, number]>;
+
 /**
- * Topun yüksekliği (metre). Motor yalnızca sahadaki yeri kaydettiği için olay türünden tahmin
- * edilir (Halit kararı, 2026-12-01): orta, uzun top, korner ve serbest vuruş yay çizer; şut
- * kaleye zorluğuna göre yüksekte girer (zor gol köşeye). Ötekiler yerde. Rastgelelik yoktur.
+ * Topun yüksekliği (metre). Uzun top, orta, korner ve serbest vuruşta motorun kaydettiği yükseklik
+ * (`recorded`, o andaki karenin yüksekliği; yükseklik kaydı olmayan eski maçlarda `undefined`):
+ * top 2D'deki uçuşuyla aynı anda iner. Kayıt yoksa olay türünden tahmin edilir (Halit kararı,
+ * 2026-12-01): orta, uzun top, korner ve serbest vuruş yay çizer. Şut kaleye zorluğuna göre
+ * yüksekte girer (zor gol köşeye); yayı `flights`'taki gerçek uçuş süresinde çizilir (yoksa şut
+ * olayından sonucuna). Ötekiler yerde. Rastgelelik yoktur.
  */
-export function ballHeight(events: MatchEvent[], t: number, recorded = 0): number {
+export function ballHeight(
+  events: MatchEvent[],
+  t: number,
+  recorded?: number,
+  flights?: ShotFlights,
+): number {
   let i = -1;
   for (let k = 0; k < events.length; k++) {
     if (events[k]!.t > t) break;
     i = k;
   }
+  // Şutun sonucu (gol, kurtarış) karelerde top varmadan yazılmışsa top hâlâ şutun yayında.
+  const before = events[i - 1];
+  const late = before?.type === "shot" ? flights?.get(before.seq) : undefined;
+  if (late && t < late[1]) i--;
+  else if (late && events[i]?.type === "goal") {
+    // Ağlara giren top, girdiği yükseklikten yere düşer.
+    const fall = t - late[1];
+    return Math.max(0, shotEnd(before!, events[i]!) - (GRAVITY / 2) * fall * fall);
+  }
   const e = events[i];
   const next = events[i + 1];
   if (!e || !next || next.t <= e.t) return 0;
   // Direğe çarpan şut: yüksekliği motor kaydeder (top direğe çarptığı yükseklikte varır, sonra
-  // yere iner); `recorded` o andaki karenin yüksekliği.
-  if ((e.type === "shot" && next.woodwork) || e.woodwork) return recorded;
-  const s = Math.min(1, Math.max(0, (t - e.t) / (next.t - e.t)));
+  // yere iner).
+  if ((e.type === "shot" && next.woodwork) || e.woodwork) return recorded ?? 0;
+  const [t0, t1] = (e.type === "shot" ? flights?.get(e.seq) : undefined) ?? [e.t, next.t];
+  const s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1;
   const arc = (peak: number) => peak * 4 * s * (1 - s);
   // Taç: top atanın elinde göğüs hizasında, atıştan önce başının üstüne kalkar; atış oradan
   // alçalarak yay çizer.
@@ -169,16 +191,12 @@ export function ballHeight(events: MatchEvent[], t: number, recorded = 0): numbe
   // Uzun taç: top ceza sahasına orta gibi yüksek yay çizer.
   if (e.type === "longThrow") return THROW_IN_HEIGHT * (1 - s) + arc(LONG_THROW_PEAK);
   if (e.type === "shot") {
-    // Şutun kaleye vardığı yükseklik: golde zorluk yüksekse köşeye; kaçanda olay sırasından.
-    const end =
-      next.type === "goal"
-        ? 0.3 + ((next.difficulty ?? 40) / 100) * (MAX_GOAL_HEIGHT - 0.3)
-        : 1 + (e.seq % 3) * 0.4;
     const peak = 0.4 + (e.xg !== null ? (1 - e.xg) * 0.8 : 0.4);
-    return Math.min(MAX_GOAL_HEIGHT, arc(peak) + end * s);
+    return Math.min(MAX_GOAL_HEIGHT, arc(peak) + shotEnd(e, next) * s);
   }
   const peak = ARC_PEAK[e.type];
   if (!peak) return 0;
+  if (recorded !== undefined) return recorded;
   if (SET_PIECES.has(e.type)) {
     // Korner ve serbest vuruş olayı top yerine konunca gelir; vuruş sıradaki olaydan hemen önce.
     // Bekleyişte top yerde durur, yay yalnızca son uçuş süresinde çizilir.
@@ -190,6 +208,14 @@ export function ballHeight(events: MatchEvent[], t: number, recorded = 0): numbe
   return arc(peak);
 }
 
+/** Şutun kaleye vardığı yükseklik (m): golde zorluk yüksekse köşeye; kaçanda olay sırasından. */
+function shotEnd(shot: MatchEvent, outcome: MatchEvent): number {
+  return outcome.type === "goal"
+    ? 0.3 + ((outcome.difficulty ?? 40) / 100) * (MAX_GOAL_HEIGHT - 0.3)
+    : 1 + (shot.seq % 3) * 0.4;
+}
+/** Yerçekimi (m/sn²): ağa giren topun düşüşü. */
+const GRAVITY = 9.81;
 /** Top yerine konup beklenen olaylar (vuruş sıradaki olayla gelir). */
 const SET_PIECES = new Set<MatchEvent["type"]>(["corner", "freeKick"]);
 /** Tekrarı kısaltan bekleyişler: duran toplar, taç ve aut. */
@@ -273,6 +299,11 @@ export interface ClipAction {
   variant?: number;
   /** Hareketin bu sefer sürdüğü süre (sn); yoksa kendi süresi. Kısaysa animasyon hızlanır. */
   duration?: number;
+  /**
+   * Kalecinin uçtuğu yer (dünya, m): topun kaleciye en çok yaklaştığı ya da çizgiyi geçtiği an
+   * (`alignActions`). Yoksa hareketin başında topun olduğu yer.
+   */
+  toward?: { x: number; z: number };
 }
 
 /** Hareketin vuruş anından ne kadar önce başladığı (sn): vuruş, kafa ve uçuşun tepesi olaya denk gelir. */
@@ -449,4 +480,122 @@ export function clipActions(
     }
   }
   return out.sort((a, b) => a.t - b.t);
+}
+
+/** Topun vuruşla çıktığı sayılan hız (m/sn): sürüşte top bundan yavaş gider. */
+const KICK_SPEED = 9;
+/**
+ * Vuruşun aranacağı pencere (sn): olaydan önce ve sonra. Motor, vuran topa yetişene kadar vuruşu
+ * 2,5 sn'ye kadar bekletir (yalnızca görsel).
+ */
+const KICK_SEARCH = { before: 1, after: 2.5 } as const;
+/** Vuran, vuruştan hemen önce topa en fazla bu kadar uzak (m). */
+const KICK_REACH = 3;
+/** Kurtarışta top kaleciye bu kadar yaklaşınca değmiş sayılır (m). */
+const SAVE_REACH = 1.5;
+/** Kalecinin topa değdiği an olaydan önce ve sonra bu pencerede aranır (sn). */
+const SAVE_SEARCH = { before: 1, after: 2.5 } as const;
+/** Karelerin örneklendiği adım (sn). */
+const SAMPLE = 0.1;
+/** Topa ayakla, kafayla vurulan hareketler: topun karelerde ayaktan çıktığı ana denk gelir. */
+const KICKS = new Set<ActionKind>([
+  "kick",
+  "strike",
+  "kickLong",
+  "keeperPass",
+  "penaltyKick",
+  "header",
+  "volley",
+  "bicycle",
+]);
+/** Kalecinin şuta hareketleri: topun kaleciye vardığı ana ve yanına göre. */
+const KEEPER_SAVES = new Set<ActionKind>(["dive", "concede", "catch", "keeperBlock"]);
+
+/**
+ * Hareketleri karelerdeki topa göre ayarlar (yalnızca görsel): motor vuruşu, vuran topa yetişene
+ * kadar olay saatinden biraz sonraya bekletebilir; ayak ve kafa hareketi topun gerçekten çıktığı
+ * ana kayar. Kalecinin uçuşu topun kaleciye en çok yaklaştığı ana (golde topun çizgiyi geçtiği ana)
+ * kayar ve topun o andaki yerine (`toward`) uçar. Karede bulunamazsa hareket olduğu gibi kalır.
+ */
+export function alignActions(
+  actions: ClipAction[],
+  frames: PositionFrame[],
+  interval = 0.5,
+): ClipAction[] {
+  if (frames.length < 2) return actions;
+  const at = (t: number) => interpolateFrame(frames, Math.max(0, t), interval)!;
+  const spot = (f: PositionFrame, a: ClipAction): [number, number] => [
+    f[a.side][2 * a.slot] ?? NaN,
+    f[a.side][2 * a.slot + 1] ?? NaN,
+  ];
+  const gap = (f: PositionFrame, [x, y]: [number, number]) =>
+    Math.hypot(f.ball[0] - x, f.ball[1] - y) / 10;
+  return actions.map((a) => {
+    const lead = ACTION_LEAD[a.kind];
+    const contact = a.t + lead;
+    if (KICKS.has(a.kind)) {
+      let prev = at(contact - KICK_SEARCH.before);
+      for (
+        let t = contact - KICK_SEARCH.before + SAMPLE;
+        t <= contact + KICK_SEARCH.after;
+        t += SAMPLE
+      ) {
+        const f = at(t);
+        const speed = Math.hypot(f.ball[0] - prev.ball[0], f.ball[1] - prev.ball[1]) / 10 / SAMPLE;
+        // Top vurana gelirken değil, ondan uzaklaşırken (pası karşılarken de hızlıdır).
+        const near = gap(prev, spot(prev, a));
+        if (speed > KICK_SPEED && near <= KICK_REACH && gap(f, spot(f, a)) > near) {
+          return { ...a, t: prev.t - lead };
+        }
+        prev = f;
+      }
+      return a;
+    }
+    if (KEEPER_SAVES.has(a.kind)) {
+      // Gol: topun çizgiyi geçtiği an. Kurtarış: topun kaleciye değdiği (ya da en çok yaklaştığı) an.
+      const line = a.side === "home" ? 0 : PITCH_LENGTH;
+      let best = Infinity;
+      let hit: PositionFrame | null = null;
+      for (let t = contact - SAVE_SEARCH.before; t <= contact + SAVE_SEARCH.after; t += SAMPLE) {
+        const f = at(t);
+        if (a.kind === "concede") {
+          if (line === 0 ? f.ball[0] <= 0 : f.ball[0] >= line) {
+            hit = f;
+            break;
+          }
+          continue;
+        }
+        const d = gap(f, spot(f, a));
+        if (d < best) {
+          best = d;
+          hit = f;
+        }
+        if (d <= SAVE_REACH) break;
+      }
+      if (!hit) return a;
+      const [x, z] = toWorld(hit.ball[0], hit.ball[1]);
+      return { ...a, t: hit.t - lead, toward: { x, z } };
+    }
+    return a;
+  });
+}
+
+/**
+ * Şutların karelerdeki uçuşu (`ballHeight` yayı için): vuruş hareketinin ve kalecinin hareketinin
+ * (`alignActions` sonrası) temas anları. Kaleci hareketi yoksa (auta, bloğa) şutun sonucu olayı.
+ */
+export function shotFlights(events: MatchEvent[], actions: ClipAction[]): ShotFlights {
+  const contact = (seq: number, kinds: (k: ActionKind) => boolean) => {
+    const a = actions.find((x) => x.variant === seq && kinds(x.kind));
+    return a ? a.t + ACTION_LEAD[a.kind] : null;
+  };
+  const out = new Map<number, readonly [number, number]>();
+  events.forEach((e, k) => {
+    const next = events[k + 1];
+    if (e.type !== "shot" || !next) return;
+    const t0 = contact(e.seq, (x) => KICKS.has(x)) ?? e.t;
+    const t1 = contact(next.seq, (x) => KEEPER_SAVES.has(x)) ?? Math.max(next.t, t0);
+    out.set(e.seq, [t0, Math.max(t1, t0 + SAMPLE)]);
+  });
+  return out;
 }
