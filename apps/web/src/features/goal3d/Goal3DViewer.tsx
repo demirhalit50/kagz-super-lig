@@ -7,6 +7,7 @@ import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
+  alignActions,
   ballHeight,
   clipActions,
   clipMatchTime,
@@ -14,6 +15,7 @@ import {
   chanceClip,
   goalClip,
   scorerSlot,
+  shotFlights,
   type ClipAction,
   type ClipWindow,
 } from "./clip";
@@ -193,6 +195,14 @@ interface Replay3DViewerProps extends ReplayData {
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
   const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
+  // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
+  const aligned = useMemo(
+    () => alignActions(actions, frames, frameInterval),
+    [actions, frames, frameInterval],
+  );
+  const flights = useMemo(() => shotFlights(events, aligned), [events, aligned]);
+  // Top yüksekliği kaydı olmayan eski maçlarda yükseklik olaylardan tahmin edilir.
+  const recordsHeight = useMemo(() => frames.some((f) => (f.ballHeight ?? 0) > 0), [frames]);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
   const ended = useRef(false);
@@ -253,7 +263,8 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       setShown(captions.filter((c) => c.t <= t).length);
       const frame = interpolateFrame(frames, t, frameInterval);
       if (s && frame) {
-        const height = ballHeight(events, t, (frame.ballHeight ?? 0) / 10);
+        const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
+        const height = ballHeight(events, t, recorded, flights);
         s.render({ frame, t, ballHeight: height, mode: L.mode, snap: L.snap });
         L.snap = false;
       }
@@ -270,7 +281,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions, numbers, cheerT },
+          { home, away, goalX, scorer: highlight, actions: aligned, numbers, cheerT },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -296,7 +307,9 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     away,
     goalX,
     highlight,
-    actions,
+    aligned,
+    flights,
+    recordsHeight,
     numbers,
     captions,
     cheerT,
