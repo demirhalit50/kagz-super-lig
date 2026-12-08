@@ -258,6 +258,30 @@ describe("maçta gerçekçi hareket", () => {
     expect(avg(def)).toBeGreaterThan(5);
   });
 
+  it("kanattan serbest vuruşta da ceza sahası dolar", () => {
+    const att: number[] = [];
+    const def: number[] = [];
+    for (const r of matches) {
+      r.events.forEach((e, i) => {
+        if (e.type !== "freeKick" || e.t === halfOf(r) || e.t === endOf(r)) return;
+        const [bx, by] = e.snapshot.ball;
+        const right = e.side === "home";
+        // Köşeye yakın: rakip yarı sahanın son üçte biri, kale ağzının dışında.
+        if ((right ? bx / L : 1 - bx / L) < 0.65 || Math.abs(by / W - 0.5) < 0.2) return;
+        const next = r.events[i + 1];
+        if (!next) return;
+        const f = frameBefore(r.frames, next.t);
+        att.push(players(f, e.side!).filter(([x, y]) => inBox(x, y, right)).length);
+        def.push(players(f, other(e.side!)).filter(([x, y]) => inBox(x, y, right)).length);
+      });
+    }
+    const avg = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+    // Eskiden ceza sahasında ~1 hücumcu, ~4 savunmacı vardı.
+    expect(att.length).toBeGreaterThan(10);
+    expect(avg(att)).toBeGreaterThan(3);
+    expect(avg(def)).toBeGreaterThan(5);
+  });
+
   it("penaltıda ceza sahasında yalnızca atan ve kaleci var", () => {
     let penalties = 0;
     for (const r of matches) {
@@ -966,5 +990,60 @@ describe("kompakt savunma (yalnızca görsel)", () => {
   it("ikinci adam topa basmaz, topla kale arasında pas yolunu kapatır", () => {
     // Kapatan yokken bu noktaya en yakın oyuncu ~14 m uzakta.
     expect(coverGap(midBlock({ pressing: 3 }), 20)).toBeLessThan(8);
+  });
+});
+
+describe("topsuz koşu (yalnızca görsel)", () => {
+  /** Ev sahibinin bu yuvadaki oyuncusunun (m) konumu. */
+  const at = (f: PositionFrame, j: number) => [f.home[2 * j]! / 10, f.home[2 * j + 1]! / 10];
+
+  it("ver-kaç: pası veren orta saha pas verdiği yerin ilerisine koşar", () => {
+    // 6, 60 m'den 9'a pas verir; 9 topu 70 m'de tutar.
+    const frames = framesOf(
+      [
+        { t: 0, x: 600, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 2.5, x: 700, y: 270, side: "home", holder: 9, speed: 16, kickAt: 1, phase: "open" },
+        { t: 9, x: 700, y: 270, side: "home", holder: 9, phase: "open" },
+      ],
+      10,
+    );
+    // Eskiden pastan sonra ~59 m'de, pas verdiği yerin gerisinde kalıyordu.
+    const ahead = Math.max(...frames.slice(0, 12).map((f) => at(f, 6)[0]!));
+    expect(ahead).toBeGreaterThan(62);
+  });
+
+  it("bindirme: kanatta top arkadaştayken bek talimata göre koşar (dıştan, içten ya da kalır)", () => {
+    // Sol kanat (5) topu 65 m'de, taç çizgisine yakın tutar; sol bek 1.
+    const run = (fullBackRuns: TeamInstructions["fullBackRuns"]) => {
+      const frames = framesOf(
+        [
+          { t: 0, x: 650, y: 60, side: "home", holder: 5, place: true, phase: "open" },
+          { t: 12, x: 660, y: 60, side: "home", holder: 5, phase: "open" },
+        ],
+        13,
+        withIns(A, { fullBackRuns }),
+      );
+      return at(frames[20]!, 1);
+    };
+    // Eskiden bek 10. saniyede ~48 m'deydi; topun gerisinde kalıyordu.
+    const [ox, oy] = run("overlap");
+    expect(ox).toBeGreaterThan(70);
+    expect(oy).toBeLessThan(10);
+    const [ux, uy] = run("underlap");
+    expect(ux).toBeGreaterThan(70);
+    expect(uy).toBeGreaterThan(15);
+    expect(run("stay")[0]).toBeLessThan(40);
+  });
+
+  it("derinlemesine koşu: forvet ofsayt çizgisi boyunca çapraz koşar", () => {
+    const frames = framesOf(
+      [{ ...kickoff, side: "home", holder: 6 }, ...keepBall("home", [7, 6], [560, 600])],
+      60,
+    );
+    // Eskiden forvet yuvasında ~2 m yana kayıyordu.
+    for (const j of [9, 10]) {
+      const ys = frames.filter((f) => f.t >= 20).map((f) => at(f, j)[1]!);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(8);
+    }
   });
 });

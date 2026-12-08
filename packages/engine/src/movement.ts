@@ -238,6 +238,51 @@ const PRESS_SPRINT = 4;
  */
 const COVER_DIST = 7;
 const COVER_MAX_X = 0.6;
+/**
+ * Topsuz koşular (yalnızca görsel; Halit notu, 2026-12-08). Ver-kaç: rakip yarıya yakın pas veren
+ * orta saha ya da forvet `GIVE_GO_SECONDS` sn ileri boşluğa (`GIVE_GO_RUN` m) koşar.
+ */
+const GIVE_GO_SECONDS = 2.5;
+const GIVE_GO_RUN = 10;
+/** Ver-kaç, top (pas anında) bu göreli x'in ötesindeyken ve pası veren bu yuvanın önündeyse. */
+const GIVE_GO_FROM = 0.35;
+const GIVE_GO_MIN_SLOT_X = 0.3;
+/**
+ * Bindirme: arkadaşı topu kanatta (`OVERLAP_Y`), hücum yarısında (`OVERLAP_FROM_X`) tutarken o
+ * kanadın beki topun `OVERLAP_AHEAD` m önüne koşar: "bindir" talimatında çizgiden, "içeriden"
+ * talimatında iç koridordan, "dengeli"de bazen (`OVERLAP_CYCLE` sn'lik dilimlerin yarısında),
+ * "yerinde kal"da hiç.
+ */
+const OVERLAP_FROM_X = 0.45;
+const OVERLAP_Y = 0.2;
+const OVERLAP_AHEAD = 10;
+const OVERLAP_CYCLE = 8;
+/** Bek yuvası: kendi yarısında (`x`) ve kanatta (`y`, ortadan uzaklık). */
+const FULLBACK_SLOT = { maxX: 0.32, minY: 0.3 } as const;
+/** İç koridor (bindirme "içeriden"; göreli y, ortadan uzaklık) ve çizgi (dışarıdan). */
+const UNDERLAP_Y = 0.2;
+const OVERLAP_LINE_Y = 0.45;
+/**
+ * Derinlemesine koşu: arkadaşı topu orta alanda (`DEEP_RUN_X`) tutarken forvet, `DEEP_RUN_CYCLE`
+ * sn'lik dilimlerin `DEEP_RUN_SHARE`'inde ilk `DEEP_RUN_ACTIVE` kesri boyunca ofsayt çizgisi
+ * boyunca çapraz koşar (`DEEP_RUN_SHIFT`, göreli y).
+ */
+const DEEP_RUN_X = { from: 0.4, to: 0.8 } as const;
+const DEEP_RUN_CYCLE = 6;
+const DEEP_RUN_SHARE = 0.35;
+const DEEP_RUN_ACTIVE = 0.5;
+const DEEP_RUN_SHIFT = 0.13;
+/** Derinlemesine koşan yuvalar: forvetler ve kanat forvetleri (yuvanın x'i). */
+const DEEP_RUN_SLOT_X = 0.5;
+/**
+ * Kanattan serbest vuruş (yalnızca görsel): top hücum edenin bakışından bu x'in ötesinde ve kale
+ * ortasından en az bu kadar yanda (göreli) ise ceza sahası korner gibi dolar.
+ */
+const WIDE_FK_X = 0.65;
+const WIDE_FK_Y = 0.2;
+/** Kanattan serbest vuruşta savunma çizgisi (kendi kalesinden göreli x; ~10 m) ve en (göreli y). */
+const WIDE_FK_LINE = 0.095;
+const WIDE_FK_SPREAD = { from: 0.33, step: 0.068 } as const;
 
 // --- Kavga (görsel; GAME_DESIGN › Derbiler › Kavga) ---
 /** Birim çemberde 12 yön (sabit sayılar: `sin`/`cos` platformlar arası birebir aynı değil). */
@@ -478,6 +523,11 @@ export function simulateMovement(
   let holder = -1; // 0–21
   /** Topu ayağında tutan oyuncu (−1: kimse). Top ona ulaşana dek sahibi topa koşar. */
   let controlledBy = -1;
+  /** Ver-kaç: son pası veren (−1: yok), pas anı ve yeri (m). */
+  let giveGo = -1;
+  let giveGoAt = -Infinity;
+  let giveGoX = 0;
+  let giveGoY = 0;
   let possSide: Side = "home";
   let flight: Flight | null = null;
   /** Topun yerden yüksekliği (m; yalnızca uçuşta, `Flight.apex`). */
@@ -760,6 +810,19 @@ export function simulateMovement(
         if (phase === "corner" || phase === "freeKick" || phase === "longThrow") {
           holdPhase = phase;
           holdUntil = t1;
+        }
+        if (
+          k.phase === "open" &&
+          holder >= 0 &&
+          target >= 0 &&
+          target !== holder &&
+          holder < 11 === target < 11 &&
+          kspeed < BALL_SPEED.shot
+        ) {
+          giveGo = holder;
+          giveGoAt = t0;
+          giveGoX = px[holder]!;
+          giveGoY = py[holder]!;
         }
         flight = {
           sx: bx,
@@ -1183,6 +1246,63 @@ export function simulateMovement(
     }
   };
 
+  /**
+   * Topsuz koşu (yalnızca görsel): ver-kaç, bindirme, derinlemesine koşu. Koşanın hedefi (takıma
+   * göre x, y; ofsayt çizgisi sonra uygulanır) ya da null. `shapeY` yuvanın o anki y'si.
+   */
+  const offBallRun = (
+    idx: number,
+    side: Side,
+    slot: { x: number; y: number },
+    shapeY: number,
+    rbx: number,
+    rby: number,
+    now: number,
+  ): [number, number] | null => {
+    const home = side === "home";
+    if (
+      idx === giveGo &&
+      possSide === side &&
+      now >= giveGoAt &&
+      now - giveGoAt < GIVE_GO_SECONDS &&
+      slot.x >= GIVE_GO_MIN_SLOT_X
+    ) {
+      // Ver-kaç: pası verdiği yerden ileri boşluğa, biraz içe.
+      const gx = home ? giveGoX / L : 1 - giveGoX / L;
+      const gy = home ? giveGoY / W : 1 - giveGoY / W;
+      if (gx >= GIVE_GO_FROM) return [gx + GIVE_GO_RUN / L, gy + (0.5 - gy) * 0.15];
+    }
+    // Bindirme ve derinlemesine koşu: takım topa sahipken (top ayakta ya da paslaşmada).
+    if (possSide !== side) return null;
+    const flank = rby - 0.5;
+    const mode = ins[side].fullBackRuns ?? "balanced";
+    if (
+      mode !== "stay" &&
+      slot.x <= FULLBACK_SLOT.maxX &&
+      Math.abs(slot.y - 0.5) >= FULLBACK_SLOT.minY &&
+      (slot.y - 0.5) * flank > 0 &&
+      Math.abs(flank) >= OVERLAP_Y &&
+      rbx >= OVERLAP_FROM_X &&
+      (mode !== "balanced" ||
+        // hashUnit4 −1…1 arasıdır: < 0 dilimlerin yarısı.
+        hashUnit4(seedHash, 48 + idx, 3, Math.floor(now / OVERLAP_CYCLE)) < 0)
+    ) {
+      const lane = mode === "underlap" ? UNDERLAP_Y : OVERLAP_LINE_Y;
+      return [rbx + OVERLAP_AHEAD / L, 0.5 + (flank > 0 ? lane : -lane)];
+    }
+    if (slot.x >= DEEP_RUN_SLOT_X && rbx >= DEEP_RUN_X.from && rbx <= DEEP_RUN_X.to) {
+      // Çizgi boyunca çapraz, ortaya doğru.
+      const k = Math.floor(now / DEEP_RUN_CYCLE);
+      if (
+        now - k * DEEP_RUN_CYCLE < DEEP_RUN_CYCLE * DEEP_RUN_ACTIVE &&
+        (hashUnit4(seedHash, 64 + idx, 4, k) + 1) / 2 < DEEP_RUN_SHARE
+      ) {
+        return [1, shapeY + (shapeY < 0.5 ? DEEP_RUN_SHIFT : -DEEP_RUN_SHIFT)];
+      }
+    }
+    return null;
+  };
+
   const computeTargets = (now: number) => {
     updateNoise(now);
     const brawl = activeBrawl(now);
@@ -1459,7 +1579,18 @@ export function simulateMovement(
         }
         rx += 0.012 * noiseX[idx]!;
         ry += 0.02 * noiseY[idx]!;
-        if (ph === "corner" || ph === "longThrow") {
+        const run = inPos && ph === "open" ? offBallRun(idx, side, s, ry, rbx, rby, now) : null;
+        if (run) {
+          [rx, ry] = run;
+          rush[idx] = 1;
+        }
+        // Kanattan (köşeye yakın) serbest vuruşta da ceza sahası dolar: savunma çizgi tutar, hücum
+        // ofsayta düşmeden çizginin önünde bekler.
+        const wideFreeKick =
+          ph === "freeKick" &&
+          (inPos ? rbx : 1 - rbx) >= WIDE_FK_X &&
+          Math.abs(rby - 0.5) >= WIDE_FK_Y;
+        if (ph === "corner" || ph === "longThrow" || wideFreeKick) {
           const known = box[side];
           const weights = known
             ? inPos
@@ -1470,8 +1601,13 @@ export function simulateMovement(
               : team.defendWeights[OWN_BOX_KEY]!;
           const r = rankIn(weights, slot);
           if ((inPos && weights[slot]! > 0 && r < 5) || (!inPos && r < 6)) {
-            rx = inPos ? 0.9 + 0.012 * (r % 2) : 0.025 + 0.02 * (r % 3);
-            ry = 0.38 + 0.06 * r;
+            if (wideFreeKick) {
+              rx = inPos ? 1 - WIDE_FK_LINE - 0.01 : WIDE_FK_LINE + 0.006 * (r % 2);
+              ry = WIDE_FK_SPREAD.from + WIDE_FK_SPREAD.step * (inPos ? r + 0.5 : r);
+            } else {
+              rx = inPos ? 0.9 + 0.012 * (r % 2) : 0.025 + 0.02 * (r % 3);
+              ry = 0.38 + 0.06 * r;
+            }
           }
         } else if (ph === "penalty") {
           // Penaltıda ceza sahasında yalnızca atan ve kaleci.
