@@ -8,7 +8,7 @@ import {
   dayFormPreimage,
   type Tactic,
 } from "@kagz/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -136,6 +136,26 @@ describe.runIf(HAS_TEST_DB)("günün formu, kondisyon ve rakip dizilimi (gerçek
       expect(res.body).not.toContain(`"${hidden}"`);
     }
     await db.update(players).set({ injuredMatches: 0 }).where(eq(players.id, injured));
+
+    // Zamanla sakatlık maç saatine göre: maçtan önce iyileşen (ya da çoktan iyileşmiş) oyuncu
+    // dizilimde görünür, maçtan sonra iyileşecek olan görünmez.
+    const [healed, healsBefore, healsAfter] = [2, 6, 9].map((i) => tactic.lineup[i]!.playerId);
+    const until = async (id: string, minutes: number) =>
+      db
+        .update(players)
+        .set({ injuredUntil: inMinutes(minutes) })
+        .where(eq(players.id, id));
+    await until(healed!, -DAY);
+    await until(healsBefore!, 10);
+    await until(healsAfter!, DAY);
+    const timed = (await opponent(A, cookieA))!.lineup!.starters.map((s) => s.playerId);
+    expect(timed).toContain(healed);
+    expect(timed).toContain(healsBefore);
+    expect(timed).not.toContain(healsAfter);
+    await db
+      .update(players)
+      .set({ injuredUntil: null })
+      .where(inArray(players.id, [healed!, healsBefore!, healsAfter!]));
   });
 
   it("kilitte form ve kondisyon girdiyle dondurulur; rakip dizilimi kesinleşir", async () => {

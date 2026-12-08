@@ -3,17 +3,18 @@ import {
   ClubDetailSchema,
   PlayerProfileSchema,
   SECRET_PLAYER_FIELDS,
+  contract,
   type Attributes,
   type ClubDetail,
   type Tactic,
 } from "@kagz/shared";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import { LOGIN_LIMITS, LoginLimiter } from "../auth/login-limiter";
 import type { Db } from "../db/client";
-import { fixtures, matches, playerHistory, players, tactics } from "../db/schema";
+import { fixtures, matchInputs, matches, playerHistory, players, tactics } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import {
@@ -217,6 +218,122 @@ describe.runIf(HAS_TEST_DB)("API (gerçek veritabanı)", () => {
       await addFixture(db, B.id, A.id, 20, "postponed", 2);
       await addFixture(db, A.id, B.id, 600, "scheduled", 3);
       expect((await put(`/api/clubs/${A.id}/tactic`, tactic, cookie)).statusCode).toBe(200);
+    });
+
+    /** `getTactic` yanıtı (sözleşme şemasından geçirilmiş). */
+    const readTactic = async (club: TestClub, cookie: string) => {
+      const res = await get(`/api/clubs/${club.id}/tactic`, cookie);
+      expect(res.statusCode).toBe(200);
+      return contract.getTactic.response.parse(res.json());
+    };
+    const DAY = 24 * 60;
+    const inMinutes = (m: number) => new Date(Date.now() + m * 60_000);
+
+    it("maçta oynayacak taktik: kayıt yoksa otomatik dizilim, varsa kayıtlı taktik", async () => {
+      const cookie = await login(app, A.email);
+      await db.delete(tactics).where(eq(tactics.clubId, A.id));
+      const none = await readTactic(A, cookie);
+      expect(none.tactic).toBeNull();
+      expect(none.matchTactic!.source).toBe("auto");
+      const eleven = none.matchTactic!.tactic.lineup.map((s) => s.playerId);
+      expect(new Set(eleven).size).toBe(11);
+      expect(eleven.every((id) => A.first.includes(id))).toBe(true);
+
+      const auto = await autoTactic(A);
+      const custom: Tactic = { ...auto, instructions: { ...auto.instructions, pressing: 5 } };
+      expect((await put(`/api/clubs/${A.id}/tactic`, custom, cookie)).statusCode).toBe(200);
+      const saved = await readTactic(A, cookie);
+      expect(saved.tactic!.tactic).toEqual(custom);
+      expect(saved.matchTactic).toEqual({ tactic: custom, source: "saved" });
+    });
+
+    it("maçta oynayacak taktik maç saatindeki kadroya göre: sakat ve cezalı çıkar", async () => {
+      const cookie = await login(app, A.email);
+      const tactic = await autoTactic(A);
+      expect((await put(`/api/clubs/${A.id}/tactic`, tactic, cookie)).statusCode).toBe(200);
+      const [healsBefore, healsAfter, banned] = [3, 5, 8].map((i) => tactic.lineup[i]!.playerId);
+      await addFixture(db, A.id, B.id, 3 * DAY);
+      await db
+        .update(players)
+        .set({ injuredUntil: inMinutes(DAY) })
+        .where(eq(players.id, healsBefore!));
+      await db
+        .update(players)
+        .set({ injuredUntil: inMinutes(5 * DAY) })
+        .where(eq(players.id, healsAfter!));
+      await db.update(players).set({ suspendedMatches: 1 }).where(eq(players.id, banned!));
+      try {
+        const read = await readTactic(A, cookie);
+        // Kayıt değişmez; maçta oynayacak dizilimde yuvalar doldurulur, gerisi korunur.
+        expect(read.tactic!.tactic).toEqual(tactic);
+        expect(read.matchTactic!.source).toBe("saved");
+        const match = read.matchTactic!.tactic;
+        expect(match.formation).toBe(tactic.formation);
+        const ids = match.lineup.map((s) => s.playerId);
+        expect(new Set(ids).size).toBe(11);
+        expect(ids).toContain(healsBefore);
+        expect(ids).not.toContain(healsAfter);
+        expect(ids).not.toContain(banned);
+        expect(match.bench).not.toContain(healsAfter);
+        expect(match.bench).not.toContain(banned);
+        for (const slot of [0, 1, 2, 3, 4, 6, 7, 9, 10]) {
+          expect(match.lineup[slot]).toEqual(tactic.lineup[slot]);
+        }
+
+        // Sıradaki maç yoksa şu ana göre: bir gün sonra iyileşecek oyuncu da oynayamaz.
+        await db.delete(fixtures);
+        const idle = (await readTactic(A, cookie)).matchTactic!.tactic.lineup.map(
+          (s) => s.playerId,
+        );
+        expect(idle).not.toContain(healsBefore);
+        expect(idle).not.toContain(healsAfter);
+      } finally {
+        await db
+          .update(players)
+          .set({ injuredUntil: null, suspendedMatches: 0 })
+          .where(inArray(players.id, [healsBefore!, healsAfter!, banned!]));
+      }
+    });
+
+    it("kilitlenen maçta dondurulmuş taktik döner (sonradan değişen kadro etkilemez)", async () => {
+      const cookieA = await login(app, A.email);
+      const cookieB = await login(app, B.email);
+      await db.delete(tactics);
+      const tactic = await autoTactic(A);
+      const custom: Tactic = { ...tactic, instructions: { ...tactic.instructions, tempo: 5 } };
+      expect((await put(`/api/clubs/${A.id}/tactic`, custom, cookieA)).statusCode).toBe(200);
+      const fixtureId = await addFixture(db, A.id, B.id, 30);
+      expect((await runMatchday(db)).locked).toEqual([fixtureId]);
+      const [frozen] = await db
+        .select({ input: matchInputs.input })
+        .from(matchInputs)
+        .where(eq(matchInputs.fixtureId, fixtureId));
+
+      // Kilitten sonra ilk 11'den biri sakatlansa da maçta dondurulmuş dizilim oynar.
+      const starter = custom.lineup[4]!.playerId;
+      await db.update(players).set({ injuredMatches: 2 }).where(eq(players.id, starter));
+      try {
+        const home = (await readTactic(A, cookieA)).matchTactic!;
+        expect(home).toEqual({ tactic: frozen!.input.home.tactic, source: "saved" });
+        expect(home.tactic.instructions.tempo).toBe(5);
+        expect(home.tactic.lineup.map((s) => s.playerId)).toContain(starter);
+        // Kayıtlı taktiği olmayan kulüp: dondurulmuş otomatik dizilim.
+        const away = (await readTactic(B, cookieB)).matchTactic!;
+        expect(away).toEqual({ tactic: frozen!.input.away.tactic, source: "auto" });
+      } finally {
+        await db.update(players).set({ injuredMatches: 0 }).where(eq(players.id, starter));
+      }
+    });
+
+    it("11 oyuncu çıkmıyorsa maç taktiği yok (null)", async () => {
+      const cookie = await login(app, A.email);
+      const gone = A.first.slice(0, 11);
+      await db.update(players).set({ clubId: null }).where(inArray(players.id, gone));
+      try {
+        expect((await readTactic(A, cookie)).matchTactic).toBeNull();
+      } finally {
+        await db.update(players).set({ clubId: A.id }).where(inArray(players.id, gone));
+      }
     });
 
     it("kilit süresi ayardan okunur", async () => {

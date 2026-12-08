@@ -1,9 +1,11 @@
 import {
   OPPONENT_ANALYSIS_MATCHES,
   POSITIONS,
+  TacticSchema,
   contract,
   type Club,
   type Division,
+  type MatchTactic,
 } from "@kagz/shared";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -21,7 +23,7 @@ import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal, rowToPublic } from "../domain/players";
 import { tacticLock } from "../domain/tactic-lock";
-import { repairTactic } from "../domain/tactics";
+import { isUsableTactic, repairTactic, resolveMatchTacticSource } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
@@ -281,6 +283,29 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     if (userClubId !== clubId) throw forbidden(message);
   };
 
+  /**
+   * Kulübün sıradaki maçında oynayacak taktik ve kaynağı (maç günü işinin `loadTeam`'iyle aynı
+   * hesap): maç saatinde sakat ve cezalı olmayan kadroya göre kayıtlı taktik onarılır, kayıt yoksa
+   * otomatik dizilim kurulur. Maç kilitlendiyse dondurulmuş girdideki taktik döner (oynanacak
+   * olanın aynısı). Sıradaki maç yoksa şu anki kadroya göre. 11 oyuncu çıkmıyorsa null.
+   */
+  const matchTacticOf = async (clubId: string, saved: unknown): Promise<MatchTactic | null> => {
+    const fixture = await nextFixture(clubId);
+    const frozen = fixture ? await frozenTeam(fixture, clubId) : null;
+    const locked = frozen ? TacticSchema.safeParse(frozen.tactic) : null;
+    if (locked?.success) {
+      return { tactic: locked.data, source: isUsableTactic(saved) ? "saved" : "auto" };
+    }
+    const rows = await db
+      .select()
+      .from(players)
+      .where(eq(players.clubId, clubId))
+      .orderBy(asc(players.shirtNumber), asc(players.id));
+    const squad = matchSquad(rows, fixture?.scheduledAt ?? new Date());
+    if (squad.length < 11) return null;
+    return resolveMatchTacticSource(saved, squad.map(rowToInternal));
+  };
+
   registerRoute(app, contract.getTactic, async ({ params, user }) => {
     await assertOwner(params.clubId, user?.clubId);
     const [row] = await db.select().from(tactics).where(eq(tactics.clubId, params.clubId));
@@ -288,6 +313,7 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       tactic: row
         ? { clubId: row.clubId, tactic: row.tactic, updatedAt: row.updatedAt.toISOString() }
         : null,
+      matchTactic: await matchTacticOf(params.clubId, row?.tactic),
     };
   });
 
@@ -515,7 +541,8 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
 
     const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, opponentClubId));
     const rows = await db.select().from(players).where(eq(players.clubId, opponentClubId));
-    const squad = matchSquad(rows);
+    // Sakatlık maç saatine göre: maçtan önce iyileşecek oyuncu dizilimde görünür.
+    const squad = matchSquad(rows, fixture.scheduledAt);
     if (!saved || squad.length < 11) return { ...base, lineup: null };
     const tactic = repairTactic(saved.tactic, squad.map(rowToInternal));
     const byId = new Map(squad.map((p) => [p.id, p]));

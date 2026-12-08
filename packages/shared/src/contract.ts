@@ -190,7 +190,12 @@ import {
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import { StandingsSchema } from "./standings";
 import { DivisionSchema, LeagueStructureSchema, SeasonPlanSchema } from "./divisions";
-import { OpponentAnalysisSchema, SavedTacticSchema, TacticSchema } from "./tactic";
+import {
+  MatchTacticSchema,
+  OpponentAnalysisSchema,
+  SavedTacticSchema,
+  TacticSchema,
+} from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema, TrainingReportSchema } from "./training";
 import { AttributeTrainingSchema, SaveAttributeTrainingBodySchema } from "./attribute-training";
 import { TotpCodeBodySchema, TotpSetupSchema, TotpUserResponseSchema } from "./totp";
@@ -596,7 +601,14 @@ export const contractPart1 = {
     method: "GET",
     path: "/clubs/:clubId/tactic",
     params: z.object({ clubId: IdSchema }).strict(),
-    response: z.object({ tactic: SavedTacticSchema.nullable() }).strict(),
+    // `tactic`: kayıtlı taktik (yoksa null). `matchTactic`: sıradaki maçta oynayacak taktik ve
+    // kaynağı; kadro ekranı ilk 11'i ve yedekleri bundan gösterir (11 oyuncu çıkmıyorsa null).
+    response: z
+      .object({
+        tactic: SavedTacticSchema.nullable(),
+        matchTactic: MatchTacticSchema.nullable(),
+      })
+      .strict(),
     access: "user",
   }),
   saveTactic: endpoint({

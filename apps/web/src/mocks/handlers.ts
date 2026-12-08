@@ -113,7 +113,7 @@ import {
 } from "./analyst";
 import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
-import { nextOpponent, squadCondition } from "./condition";
+import { matchTactic, nextOpponent, squadCondition } from "./condition";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -2043,7 +2043,8 @@ export const handlers = [
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Yalnızca kendi kulübünün taktiğini görebilirsin");
     }
-    return { tactic: tactics.get(params.clubId!) ?? null };
+    const saved = tactics.get(params.clubId!);
+    return { tactic: saved ?? null, matchTactic: matchTactic(params.clubId!, saved) };
   }),
   handle(contract.saveTactic, ({ params, body }) => {
     const parsed = contract.saveTactic.body.safeParse(body);

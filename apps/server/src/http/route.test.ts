@@ -95,7 +95,7 @@ describe("registerRoute", () => {
 
   it("giriş gerektiren uç: anonim → 401", async () => {
     const app = makeApp(null);
-    registerRoute(app, contract.getTactic, async () => ({ tactic: null }));
+    registerRoute(app, contract.getTactic, async () => ({ tactic: null, matchTactic: null }));
     const res = await app.inject({ method: "GET", url: "/api/clubs/c1/tactic" });
     expect(res.statusCode).toBe(401);
   });
