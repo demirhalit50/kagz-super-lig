@@ -206,6 +206,11 @@ for (const [ci, club] of clubs.entries()) {
   }
   if (b && ci % 3 === 0) b.suspendedMatches = 1;
   if (c) c.yellowCards = 1 + (ci % 3);
+  // Süre isteyen oyuncu (mock sadeleştirmesi: menajerli kulübün ilk yedeği; sunucuda son 4 lig maçı).
+  const bench = (playersByClub.get(club.id) ?? [])[16];
+  if (bench && club.ownerName && !club.isBot) {
+    bench.wantsPlayingTime = { since: new Date(Date.now() - 2 * 86_400_000).toISOString() };
+  }
   if (d && ci % 2 === 1) d.yellowCards = 1;
 }
 

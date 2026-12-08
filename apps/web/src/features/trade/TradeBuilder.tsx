@@ -18,13 +18,18 @@ import { useProposeTrade, useTradeBoard } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tradeErrorText } from "./trade-utils";
+import { PlayingTimeTag } from "@/features/squad/PlayingTime";
 import { abilityTone } from "@/lib/rating";
 
 const positionOrder = (p: TradeBoardPlayer) => POSITIONS.indexOf(p.player.position);
+/** Süre isteyenler önde (GAME_DESIGN › Süre isteyen oyuncu), sonra mevki ve MY. */
+const wants = (p: TradeBoardPlayer) => (p.player.wantsPlayingTime ? 0 : 1);
 const sortPlayers = (list: TradeBoardPlayer[]) =>
   [...list].sort(
     (a, b) =>
-      positionOrder(a) - positionOrder(b) || b.player.currentAbility - a.player.currentAbility,
+      wants(a) - wants(b) ||
+      positionOrder(a) - positionOrder(b) ||
+      b.player.currentAbility - a.player.currentAbility,
   );
 
 /**
@@ -369,6 +374,7 @@ function PlayerPicker({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{fullName(p.player)}</span>
+                    <PlayingTimeTag player={p.player} />
                     <span className="block text-xs text-muted tabular-nums">
                       MY{" "}
                       <span className={cn("font-semibold", abilityTone(p.player.currentAbility))}>

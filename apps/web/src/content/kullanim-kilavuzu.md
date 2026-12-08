@@ -211,6 +211,12 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 - **Emeklilik olasılığı:** 36 yaşında %25, 37'de %45, 38'de %65, 39'da %85, 40 ve üstü %95.
 - Emeklilik bir sezon önceden duyurulur ("bu sezon sonunda bırakıyorum"). Yerine oyuncu bulmak için bir sezonun olur.
 
+### Süre isteyen oyuncu
+
+- A takımda, MY'si ilk 11 ortalamanın üstünde olan, sakat ya da cezalı olmayan ve son 4 lig maçında toplam 45 dakikadan az oynayan oyuncu **Süre istiyor** etiketi alır (medya düşkününde 3 maç yeter).
+- Etiket kadroda, oyuncu sayfasında ve takas ekranında herkese görünür; takas ekranında bu oyuncular listenin başına çıkar. Menajere mesaj kutusundan haber gider.
+- Oyuna (güç, gelişim, moral) hiçbir etkisi yoktur. Bir lig maçında en az 45 dakika oynayınca, sakatlanınca ya da kulüpten ayrılınca kalkar.
+
 ### Büyük anlar
 
 - 18–23 yaşındaki bir oyuncu kritik bir anda belirleyici olursa potansiyeli kalıcı olarak +2 ile +5 artabilir.
