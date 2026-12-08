@@ -81,6 +81,8 @@ export const MOVE_SQUAD_ERROR_CODES = [
   "too_old",
   "moved_this_week",
   "already_there",
+  /** Kiralık oynayan oyuncu PAF'a gönderilemez (GAME_DESIGN › Kiralık oyuncu). */
+  "player_on_loan",
 ] as const;
 
 /** `null`: kararı geri al. 409 `not_aging_out`. */

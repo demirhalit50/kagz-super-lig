@@ -15,6 +15,9 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
   return {
     id: row.id,
     clubId: row.clubId,
+    ...(row.loanFromClubId !== null && row.loanUntilSeason !== null
+      ? { loan: { fromClubId: row.loanFromClubId, untilSeason: row.loanUntilSeason } }
+      : {}),
     firstName: row.firstName,
     lastName: row.lastName,
     age: row.age,
@@ -44,6 +47,10 @@ export function toPublicPlayer(p: PlayerInternal, range: PotentialRange): Player
   return PlayerPublicSchema.parse({
     id: p.id,
     clubId: p.clubId,
+    // Kiralık oynadığı ve sahibi herkese açıktır (GAME_DESIGN › Kiralık oyuncu).
+    ...(p.loan !== undefined
+      ? { loan: { fromClubId: p.loan.fromClubId, untilSeason: p.loan.untilSeason } }
+      : {}),
     firstName: p.firstName,
     lastName: p.lastName,
     age: p.age,

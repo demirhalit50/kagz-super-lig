@@ -83,6 +83,8 @@ export interface SquadCandidate {
   suspendedMatches: number;
   /** Sakatlık bitişi (zamanla); null ya da maç saatinden önceyse sakat değil. */
   injuredUntil?: Date | null;
+  /** Kiralık oyuncunun sahibi olan kulüp (GAME_DESIGN › Kiralık oyuncu); kiralık değilse null. */
+  loanFromClubId?: string | null;
 }
 
 /** Maç saatinde sakat mı: bitiş maçın başlama anından sonraysa ya da eski sayaç sürüyorsa. */
@@ -94,12 +96,18 @@ export const injuredAt = (p: Pick<SquadCandidate, "injuredMatches" | "injuredUnt
  * oyuncusu eklenir (en yüksek MY); o da yetmezse son çare olarak kadro dışı A takım oyuncuları
  * (önce sakatlar, en erken iyileşecek olan önde; sonra cezalılar). Dönen sıra girişteki sırayı
  * korur (A takım, sonra eklenenler). Sakatlık maçın başlama anına (`kickoff`) göre.
+ *
+ * `opponentClubId`: resmi maçtaki (lig, kupa, play-off) rakip. Ondan kiralanan oyuncu kendi
+ * kulübüne karşı oynayamaz (GAME_DESIGN › Kiralık oyuncu): kadro dışıdır, son çarede en sona kalır.
+ * Dostluk maçında verilmez (null): kısıt yok.
  */
 export function matchSquad<T extends SquadCandidate>(
   players: readonly T[],
   kickoff: Date = new Date(0),
+  opponentClubId: string | null = null,
 ): T[] {
-  const available = (p: T) => !injuredAt(p, kickoff) && p.suspendedMatches === 0;
+  const barred = (p: T) => opponentClubId !== null && p.loanFromClubId === opponentClubId;
+  const available = (p: T) => !injuredAt(p, kickoff) && p.suspendedMatches === 0 && !barred(p);
   const healsAt = (p: T) => p.injuredUntil?.getTime() ?? 0;
   const first = players.filter((p) => p.squad === "first");
   const pool = first.filter(available);
@@ -115,6 +123,7 @@ export function matchSquad<T extends SquadCandidate>(
       .filter((p) => !available(p))
       .sort(
         (a, b) =>
+          Number(barred(a)) - Number(barred(b)) ||
           Number(a.suspendedMatches > 0) - Number(b.suspendedMatches > 0) ||
           a.injuredMatches - b.injuredMatches ||
           healsAt(a) - healsAt(b) ||

@@ -173,6 +173,8 @@ async function loadTeam(
   const chosen = matchSquad(
     await withPendingAftermath(db, clubId, fixture, rows),
     fixture.scheduledAt,
+    // Kiralık oyuncu sahibi olan kulübe karşı oynayamaz (GAME_DESIGN › Kiralık oyuncu); dostlukta oynar.
+    friendly ? null : fixture.homeClubId === clubId ? fixture.awayClubId : fixture.homeClubId,
   );
   const squad = chosen.map(rowToInternal);
   if (squad.length < 11) throw new Error(`Kulübün 11 oyuncusu yok: ${club.name}`);

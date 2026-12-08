@@ -5,10 +5,11 @@ import type {
   SellPlayerResponse,
   SQUAD_CONTRACT_ERROR_CODES,
 } from "@kagz/shared";
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, eq, isNull, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, seasons } from "../db/schema";
+import { isOnLoan } from "../domain/player-loans";
 import {
   contractSeasons,
   contractSeasonsLeft,
@@ -79,6 +80,18 @@ export function wageRow(
   },
 ): PlayerWage {
   const left = contractSeasonsLeft(player.contractUntilSeason, ctx.state.season, ctx.state.ended);
+  // Kiralık oyuncu (GAME_DESIGN › Kiralık oyuncu): maaşını bu kulüp öder ama sözleşmesi sahibinindir;
+  // yenilenemez, bırakılamaz, satılamaz.
+  if (isOnLoan(player)) {
+    return {
+      playerId: player.id,
+      name: `${player.firstName} ${player.lastName}`,
+      position: player.position,
+      salary: player.salary,
+      contractSeasonsLeft: Math.min(5, left),
+      onLoan: true,
+    };
+  }
   const renewal = renewalOffer(player, ctx.state, ctx.rules);
   const listed = ctx.listed.has(player.id);
   return {
@@ -122,6 +135,16 @@ async function ownPlayer(tx: Db, clubId: string, playerId: string): Promise<Play
   return player;
 }
 
+/** Kiralık oyuncu sahibinindir: kiralayan sözleşmesini yenileyemez, bırakamaz, satamaz. */
+function assertNotOnLoan(player: PlayerRow): void {
+  if (isOnLoan(player)) {
+    throw contractError(
+      "player_on_loan",
+      "Kiralık oynayan oyuncu yenilenemez, bırakılamaz, satılamaz",
+    );
+  }
+}
+
 /**
  * Sözleşme yenileme (GAME_DESIGN › Transfer dönemleri ve ekonomi sayıları): sözleşmesinin son
  * sezonundaki oyuncu, sezonun son maçı bitene kadar yenilenir. Maaş güncel MY ve yaşa göre yeniden
@@ -135,6 +158,7 @@ export async function renewContract(
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     const player = await ownPlayer(tx, clubId, playerId);
+    assertNotOnLoan(player);
     const state = await seasonState(tx);
     const rules = await pricingRules(tx);
     const offer = renewalOffer(player, state, rules);
@@ -180,6 +204,7 @@ export async function releasePlayer(
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     const player = await ownPlayer(tx, clubId, playerId);
+    assertNotOnLoan(player);
     const listed = await listedPlayerIds(tx, clubId);
     if (listed.has(player.id)) {
       throw contractError("player_listed", "Havuza konmuş oyuncu serbest bırakılamaz");
@@ -248,6 +273,7 @@ export async function sellPlayer(
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     const player = await ownPlayer(tx, clubId, playerId);
+    assertNotOnLoan(player);
     if (player.squad !== "first") {
       throw contractError("not_first_team", "Yalnızca A takım oyuncusu lige satılır");
     }
@@ -311,7 +337,14 @@ export async function expireContracts(tx: Db, season: number, now: Date): Promis
     .select({ player: players, club: clubs.name, isBot: clubs.isBot })
     .from(players)
     .innerJoin(clubs, eq(clubs.id, players.clubId))
-    .where(and(sql`${players.contractUntilSeason} <= ${season}`, activeClub()))
+    // Süren kiralamadaki oyuncunun sözleşmesi sahibinindir (dönüşte işlenir); burada dokunulmaz.
+    .where(
+      and(
+        sql`${players.contractUntilSeason} <= ${season}`,
+        isNull(players.loanFromClubId),
+        activeClub(),
+      ),
+    )
     .orderBy(players.id);
   const out: ContractExpiry = { expired: [], renewedByBots: 0 };
   for (const { player, club, isBot } of rows) {

@@ -575,6 +575,13 @@
       "when": 1796721014013,
       "tag": "0081_push_all_topics",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796721604021,
+      "tag": "0082_player_loans",
+      "breakpoints": true
     }
   ]
 }

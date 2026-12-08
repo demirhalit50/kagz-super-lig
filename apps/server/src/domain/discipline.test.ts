@@ -107,6 +107,35 @@ describe("maç kadrosu", () => {
     expect(ids).toHaveLength(11);
     expect(ids.slice(8)).toEqual(["g1", "sakat-kisa", "sakat-uzun"]);
   });
+
+  it("kiralık oyuncu sahibi olan kulübe karşı kadro dışıdır; başka rakibe ve dostlukta oynar", () => {
+    const squad = [
+      ...firstTeam(11),
+      player("kiralik", { loanFromClubId: "sahip", currentAbility: 99 }),
+    ];
+    const at = new Date(0);
+    expect(matchSquad(squad, at, "sahip").map((p) => p.id)).not.toContain("kiralik");
+    expect(matchSquad(squad, at, "baska").map((p) => p.id)).toContain("kiralik");
+    // Rakip verilmezse (dostluk maçı) kısıt yok.
+    expect(matchSquad(squad, at).map((p) => p.id)).toContain("kiralik");
+    expect(matchSquad(squad, at, null).map((p) => p.id)).toContain("kiralik");
+  });
+
+  it("11 kişi çıkmıyorsa kiralık oyuncu en son çaredir (PAF, sakat ve cezalıdan sonra)", () => {
+    const squad = [
+      ...firstTeam(7),
+      player("kiralik", { loanFromClubId: "sahip", currentAbility: 99 }),
+      player("cezali", { suspendedMatches: 1 }),
+      player("sakat", { injuredMatches: 1 }),
+      player("g1", { squad: "paf" }),
+    ];
+    const ids = matchSquad(squad, new Date(0), "sahip").map((p) => p.id);
+    expect(ids).toHaveLength(11);
+    expect(ids.slice(7)).toEqual(["g1", "sakat", "cezali", "kiralik"]);
+    // 10 kişiyle yetinilmez ama gerekmedikçe de alınmaz.
+    const enough = [...firstTeam(10), player("g1", { squad: "paf" }), squad[7]!];
+    expect(matchSquad(enough, new Date(0), "sahip").map((p) => p.id)).not.toContain("kiralik");
+  });
 });
 
 describe("maç sonucunun oyunculara etkisi (saf)", () => {

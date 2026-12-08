@@ -315,7 +315,13 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .from(players)
       .where(eq(players.clubId, clubId))
       .orderBy(asc(players.shirtNumber), asc(players.id));
-    const squad = matchSquad(rows, fixture?.scheduledAt ?? new Date());
+    // Rakibinden kiralanan oyuncu o maçta oynayamaz (`nextFixture` yalnızca resmi maç döner).
+    const opponentClubId = fixture
+      ? fixture.homeClubId === clubId
+        ? fixture.awayClubId
+        : fixture.homeClubId
+      : null;
+    const squad = matchSquad(rows, fixture?.scheduledAt ?? new Date(), opponentClubId);
     if (squad.length < 11) return null;
     return resolveMatchTacticSource(saved, squad.map(rowToInternal));
   };
@@ -555,8 +561,9 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
 
     const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, opponentClubId));
     const rows = await db.select().from(players).where(eq(players.clubId, opponentClubId));
-    // Sakatlık maç saatine göre: maçtan önce iyileşecek oyuncu dizilimde görünür.
-    const squad = matchSquad(rows, fixture.scheduledAt);
+    // Sakatlık maç saatine göre: maçtan önce iyileşecek oyuncu dizilimde görünür. Rakibin bu
+    // kulüpten kiraladığı oyuncu bu maçta oynayamaz.
+    const squad = matchSquad(rows, fixture.scheduledAt, params.clubId);
     if (!saved || squad.length < 11) return { ...base, lineup: null };
     const tactic = repairTactic(saved.tactic, squad.map(rowToInternal));
     const byId = new Map(squad.map((p) => [p.id, p]));
