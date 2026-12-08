@@ -417,8 +417,10 @@ export function clipActions(
       // Taç: atış sıradaki pas (uzun taçta `longThrow`) olayıyla gelir; hareket atış anına göre.
       add(next.t, e.side, me, "throwIn");
     } else if (PASSES.has(e.type)) {
-      // Taçtaki atış taç hareketiyle oynar.
+      // Taçtaki atış taç hareketiyle, korner ve serbest vuruştan orta duran topun vuruşuyla oynar
+      // (aynı vuruş iki kez oynamasın).
       if (prev?.type === "throwIn" && prev.playerId === e.playerId) continue;
+      if (prev && SET_PIECES.has(prev.type) && prev.playerId === e.playerId) continue;
       const keeperHands = me === 0 && prev?.type === "save" && prev.side === e.side;
       const kind: ActionKind =
         e.type !== "pass"
@@ -451,7 +453,9 @@ export function clipActions(
       }
       add(e.t, e.side, me, kind);
     } else if (SET_PIECES.has(e.type) && next) {
-      add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kickLong");
+      // Doğrudan şut, şutun kendi hareketiyle oynar (şutun uçuşu ona göre).
+      const direct = next.type === "shot" && next.playerId === e.playerId;
+      if (!direct) add(Math.max(e.t, next.t - SET_PIECE_FLIGHT_SECONDS), e.side, me, "kickLong");
       // Bekleyişte savunan kaleci talimat verir.
       if (next.t - e.t >= 2) add(e.t, other, 0, "keeperDirect");
     } else if (e.type === "dribble" && prev && PASSES.has(prev.type) && prev.side === e.side) {
@@ -508,6 +512,8 @@ const KICKS = new Set<ActionKind>([
   "volley",
   "bicycle",
 ]);
+/** Pas hareketleri: olaydaki oyuncu topu karelerde vurmuyorsa vuran takım arkadaşına geçer. */
+const PASS_KICKS = new Set<ActionKind>(["kick", "kickLong"]);
 /** Kalecinin şuta hareketleri: topun kaleciye vardığı ana ve yanına göre. */
 const KEEPER_SAVES = new Set<ActionKind>(["dive", "concede", "catch", "keeperBlock"]);
 
@@ -534,20 +540,28 @@ export function alignActions(
     const lead = ACTION_LEAD[a.kind];
     const contact = a.t + lead;
     if (KICKS.has(a.kind)) {
-      let prev = at(contact - KICK_SEARCH.before);
-      for (
-        let t = contact - KICK_SEARCH.before + SAMPLE;
-        t <= contact + KICK_SEARCH.after;
-        t += SAMPLE
-      ) {
-        const f = at(t);
-        const speed = Math.hypot(f.ball[0] - prev.ball[0], f.ball[1] - prev.ball[1]) / 10 / SAMPLE;
-        // Top vurana gelirken değil, ondan uzaklaşırken (pası karşılarken de hızlıdır).
-        const near = gap(prev, spot(prev, a));
-        if (speed > KICK_SPEED && near <= KICK_REACH && gap(f, spot(f, a)) > near) {
-          return { ...a, t: prev.t - lead };
+      // Önce olaydaki oyuncu; pasta bulunamazsa topu karelerde vuran takım arkadaşı (top kapmadan
+      // sonra 2D'de topu çoğu zaman yakındaki arkadaşı vurur).
+      const slots = [a.slot];
+      if (PASS_KICKS.has(a.kind)) for (let j = 1; j < 11; j++) if (j !== a.slot) slots.push(j);
+      for (const slot of slots) {
+        const who = { ...a, slot };
+        let prev = at(contact - KICK_SEARCH.before);
+        for (
+          let t = contact - KICK_SEARCH.before + SAMPLE;
+          t <= contact + KICK_SEARCH.after;
+          t += SAMPLE
+        ) {
+          const f = at(t);
+          const speed =
+            Math.hypot(f.ball[0] - prev.ball[0], f.ball[1] - prev.ball[1]) / 10 / SAMPLE;
+          // Top vurana gelirken değil, ondan uzaklaşırken (pası karşılarken de hızlıdır).
+          const near = gap(prev, spot(prev, who));
+          if (speed > KICK_SPEED && near <= KICK_REACH && gap(f, spot(f, who)) > near) {
+            return { ...who, t: prev.t - lead };
+          }
+          prev = f;
         }
-        prev = f;
       }
       return a;
     }

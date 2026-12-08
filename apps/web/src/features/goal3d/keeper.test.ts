@@ -394,6 +394,51 @@ describe("3D hareketler karelerdeki topa göre", () => {
     expect(diveSideOf(kx, kz, concede.toward!)).not.toBe(diveSideOf(kx, kz, { x: sx, z: sz }));
   });
 
+  it("kornerden orta ve doğrudan serbest vuruş şutu tek vuruş hareketi", () => {
+    const corner = [
+      ev(2, "kickoff", { playerId: null }),
+      ev(100, "corner"),
+      ev(103, "cross"),
+      ev(104, "shot", { shotKind: "header", playerId: "h0" }),
+      ev(105, "goal", { playerId: "h0" }),
+    ];
+    const long = (list: MatchEvent[], t: number) =>
+      clipActions(list, lineups, goalClip(list, t)!).filter((a) => a.kind === "kickLong");
+    expect(long(corner, 105)).toHaveLength(1);
+    const direct = [
+      ev(2, "kickoff", { playerId: null }),
+      ev(200, "freeKick"),
+      ev(200, "shot", { shotKind: "freeKick" }),
+      ev(201, "goal"),
+    ];
+    const kicks = long(direct, 201);
+    expect(kicks).toHaveLength(1);
+    // Şutun hareketi (şutun uçuşu ona göre).
+    expect(kicks[0]!.variant).toBe(direct[2]!.seq);
+  });
+
+  it("pası karelerde başka arkadaşı vuruyorsa (top kapmadan sonra) hareket onda", () => {
+    // Olayda 9 pas veriyor ama 2D'de topu 10 vuruyor (9 ~20 m uzakta).
+    const at = (t: number): PositionFrame => {
+      const home = Array<number>(22).fill(0);
+      [home[18], home[19]] = [500, 200];
+      [home[20], home[21]] = [600, 340];
+      const s = Math.max(0, t - 10.2);
+      return { t, ball: [600 + 150 * s, 340], home, away: Array<number>(22).fill(0) };
+    };
+    const list = [
+      ev(2, "kickoff", { playerId: null }),
+      ev(10, "pass"),
+      ev(12, "shot", { shotKind: "foot" }),
+      ev(13, "goal"),
+    ];
+    const frames = Array.from({ length: 41 }, (_, i) => at(i * 0.5));
+    const acts = alignActions(clipActions(list, lineups, goalClip(list, 13)!), frames);
+    const pass = acts.find((a) => a.kind === "kick")!;
+    expect(pass.slot).toBe(10);
+    expect(Math.abs(contact(pass) - 10.2)).toBeLessThan(0.4);
+  });
+
   it("şutun yayı topun gerçek uçuşunda çizilir; kayıtlı maçta uzun top kayıttan", () => {
     const { shot, events } = shotAt();
     const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);

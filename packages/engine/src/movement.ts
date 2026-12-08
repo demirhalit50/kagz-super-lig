@@ -651,17 +651,13 @@ export function simulateMovement(
       } else if (k.speed !== undefined) {
         // Vuran oyuncu topa henüz yetişmediyse vuruş biraz bekler (en fazla KICK_WAIT); top
         // vuruşsuz uçmasın. Sonraki uçuş, varış anına yetişmek için kısalır.
-        if (
-          stepping &&
-          k.phase === "open" &&
-          k.speed >= BALL_SPEED.shot &&
-          flight &&
-          !flight.fetch &&
-          flight.t1 > now &&
-          now < start + KICK_WAIT
-        ) {
-          // Şut, gelen top vurana ulaşınca çıkar (kafa, vole): yoksa top havadayken yön değiştirir.
-          break;
+        if (stepping && k.phase === "open" && now < start + KICK_WAIT) {
+          // Pas ve şut, gelen top vurana ulaşınca çıkar (tek vuruş, kafa, vole): yoksa top havadayken
+          // yön değiştirir. Sahipsiz top (top kapmadan sonra) da vuran ona yetişince vurulur.
+          if (flight && !flight.fetch && flight.t1 > now) break;
+          const prev = keyframes[kIdx - 1];
+          const kicker = prev ? holderIdx(prev.side, prev.holder) : -1;
+          if (holder < 0 && kicker >= 0 && len(px[kicker]! - bx, py[kicker]! - by) > CONTROL) break;
         }
         if (stepping && holder >= 0 && k.phase === "open") {
           // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli.

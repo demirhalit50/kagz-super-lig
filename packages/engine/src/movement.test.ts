@@ -868,6 +868,23 @@ describe("pas, şut ve gol yeri (yalnızca görsel)", () => {
     expect(Math.hypot(sx! - 90, sy! - 36)).toBeLessThan(2);
   });
 
+  it("havadaki pas, top alıcıya ulaşmadan yeniden vurulmaz (top havada yön değiştirmez)", () => {
+    // 6 → 5 yavaş uzun pas (varış ~2,9 sn) ama motor 5'in pasını 1,8 sn'de yazmış.
+    const frames = framesOf(
+      [
+        { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 1.8, x: 420, y: 80, side: "home", holder: 5, speed: 10, kickAt: 1, phase: "open" },
+        { t: 4, x: 480, y: 270, side: "home", holder: 9, speed: 16, kickAt: 1.8, phase: "open" },
+        { t: 6, x: 500, y: 270, side: "home", holder: 9, phase: "open" },
+      ],
+      8,
+    );
+    // Top önce 5'e varır, sonra 9'a gider (eskiden ~18 m önce havada 9'a dönüyordu).
+    const nearest = Math.min(...frames.slice(0, 8).map((f) => dist(f.ball, [420, 80]) / 10));
+    expect(nearest).toBeLessThan(1);
+    expect(dist(frames[10]!.ball, [480, 270]) / 10).toBeLessThan(3);
+  });
+
   it("golde top ağlara girer", () => {
     let goals = 0;
     for (let i = 0; i < 4; i++) {
