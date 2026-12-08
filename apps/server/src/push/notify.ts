@@ -224,6 +224,8 @@ export async function runPushJobs(
   );
   const maxPerHour = await getSetting(db, "push.maxPerHour");
 
+  /** Bu çalışmada silinen cihazlar: sonraki bildirimler onlara denenmez. */
+  const removed = new Set<number>();
   const byUser = new Map<string, PushCandidate[]>();
   for (const c of fresh) byUser.set(c.userId, [...(byUser.get(c.userId) ?? []), c]);
   for (const [userId, list] of byUser) {
@@ -256,7 +258,7 @@ export async function runPushJobs(
         continue;
       }
       let delivered = false;
-      for (const device of devices.filter((d) => d.userId === userId)) {
+      for (const device of devices.filter((d) => d.userId === userId && !removed.has(d.id))) {
         const result = await sender.send(device, {
           title: candidate.title,
           body: candidate.body,
@@ -266,6 +268,7 @@ export async function runPushJobs(
         if (result === "ok") delivered = true;
         if (result === "gone") {
           await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, device.id));
+          removed.add(device.id);
           summary.removedDevices++;
         }
       }
