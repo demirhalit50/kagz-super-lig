@@ -50,6 +50,7 @@ import { matchControlRoutes } from "./routes/match-controls";
 import { matchdaySpeedRoutes } from "./routes/matchday-speed";
 import { passwordResetRoutes } from "./routes/password-reset";
 import { matchRoutes } from "./routes/matches";
+import { managerRoutes } from "./routes/managers";
 import { museumRoutes } from "./routes/museum";
 import { newsRoutes } from "./routes/news";
 import { sealRoutes } from "./routes/seals";
@@ -194,6 +195,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   loanRoutes(app, deps);
   goalOfWeekRoutes(app, deps);
   museumRoutes(app, deps);
+  managerRoutes(app, deps);
   bettingRoutes(app, deps);
   cosmeticsRoutes(app, deps);
   trollsRoutes(app, deps);

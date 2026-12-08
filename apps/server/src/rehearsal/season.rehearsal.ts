@@ -342,11 +342,19 @@ async function sweep(phase: string, liveFixtureId?: string) {
     .from(fixtures)
     .orderBy(desc(fixtures.season), asc(fixtures.scheduledAt))
     .limit(1);
+  const owners = new Map(
+    (await db.select({ id: clubs.id, userId: clubs.ownerUserId }).from(clubs)).map((c) => [
+      c.id,
+      c.userId ?? undefined,
+    ]),
+  );
   const values: Record<string, string | undefined> = {
     clubId: owner.id,
     partnerClubId: humans[1]!.id,
     playerId: ownPlayer?.id,
     fixtureId: liveFixtureId ?? lastPlayed?.id ?? anyFixture?.id,
+    userId: owners.get(owner.id),
+    opponentUserId: owners.get(humans[1]!.id),
   };
 
   const result: Sweep = { phase, requests: 0, ok: 0, refused: [], skipped: [] };

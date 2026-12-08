@@ -50,6 +50,7 @@ import { ensureBotCoaches } from "../league/coach-shortlist";
 import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { settleLoansAfterFixture } from "../league/loans";
+import { fixtureManagers } from "../league/managers";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
 import { queueMatchReports, queueTrainingReports } from "../mail/reports";
@@ -739,6 +740,8 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
           extraTime: result.extraTime,
           penaltiesHome: result.penalties?.home ?? null,
           penaltiesAway: result.penalties?.away ?? null,
+          // Maçı yöneten menajerler (kulüp sonradan el değiştirse de kayıt menajerle kalır).
+          ...(await fixtureManagers(tx, fixture)),
           ...(broadcast
             ? {
                 // Geç kalan iş (sunucu kapalıydı) maçı şimdi başlatır; kimse ortasından izlemez.

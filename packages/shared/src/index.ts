@@ -45,6 +45,7 @@ export * from "./goal-of-week";
 export * from "./awards";
 export * from "./voice";
 export * from "./museum";
+export * from "./manager";
 export * from "./betting";
 export * from "./verification";
 export * from "./totp";
