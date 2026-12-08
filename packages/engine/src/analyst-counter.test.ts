@@ -5,7 +5,8 @@ import type { EngineTeam } from "./types";
 
 /**
  * Analistin karşı taktik etkisi (GAME_DESIGN › Analist › Maça küçük etki): girdideki
- * `staff.counterBonus` topa sahip takımın taktik gücünü artırır. Etki küçüktür.
+ * `staff.counterBonus`, taktiklerin birbirini kesmesi tablosundaki etkilerden takımın lehine
+ * olanları büyütür (hücumda da savunmada da); rakibin talimatlarını büyütmez. Etki küçüktür.
  */
 const [A, B] = makeBalancedTeams("analyst-counter", 2) as [EngineTeam, EngineTeam];
 const withIns = (t: EngineTeam, ins: object, counterBonus?: number): EngineTeam => ({
@@ -13,6 +14,20 @@ const withIns = (t: EngineTeam, ins: object, counterBonus?: number): EngineTeam 
   tactic: { ...t.tactic, instructions: { ...t.tactic.instructions, ...ins } },
   ...(counterBonus !== undefined ? { staff: { counterBonus } } : {}),
 });
+
+/** Ev sahibi `own` talimatlarıyla ve bonusla, deplasman `opp` ile; maç başına averaj ve puan. */
+function measure(label: string, own: object, opp: object, bonus: number, n: number) {
+  let gd = 0;
+  let pts = 0;
+  for (let i = 0; i < n; i++) {
+    const home = withIns(i % 2 ? A : B, own, bonus);
+    const away = withIns(i % 2 ? B : A, opp);
+    const r = simulateMatch(home, away, `${label}:${i}`, { recordFrames: false });
+    gd += r.score.home - r.score.away;
+    pts += r.score.home > r.score.away ? 3 : r.score.home === r.score.away ? 1 : 0;
+  }
+  return { gd: gd / n, ppg: pts / n };
+}
 
 describe("analist karşı taktik çarpanı", () => {
   it("0 iken maç aynen oynanır", () => {
@@ -43,5 +58,32 @@ describe("analist karşı taktik çarpanı", () => {
     expect(on.gd).toBeGreaterThan(off.gd);
     // Küçük etki: en büyük bonusta bile maç başı puan farkı 0,3'ü geçmez.
     expect(on.ppg - off.ppg).toBeLessThan(0.3);
+  });
+
+  // Önce bonus yalnızca topa sahipken uygulanıyordu: savunmaya dayanan karşı taktikte (derin blok +
+  // kontra) ölçülen etki 0'dı (0.30.2; 3000 maçta puan 0,00).
+  it("savunmaya dayanan karşı taktikte de işler: hücumcu rakibe derin blok + kontra", () => {
+    const own = { defensiveLine: 1, mentality: 1 };
+    const off = measure("ac:derin", own, { mentality: 5 }, 0, 300);
+    const on = measure("ac:derin", own, { mentality: 5 }, 1, 300);
+    expect(on.gd).toBeGreaterThan(off.gd + 0.05);
+    expect(on.ppg - off.ppg).toBeLessThan(0.3);
+  });
+
+  it("dar savunana geniş oyunda işler", () => {
+    const off = measure("ac:genis", { width: 5 }, { width: 1 }, 0, 300);
+    const on = measure("ac:genis", { width: 5 }, { width: 1 }, 1, 300);
+    expect(on.gd).toBeGreaterThan(off.gd + 0.05);
+    expect(on.ppg - off.ppg).toBeLessThan(0.3);
+  });
+
+  // Önce topa sahip takımın bonusu bütün taktik etkilerini, rakibin savunma talimatlarını da
+  // (sertlik, ofsayt tuzağı, adam adama, pres yönü) büyütüyordu: bonus sahibinin aleyhine.
+  it("rakibin talimatlarını güçlendirmez: karşı taktik yokken bonus sonucu değiştirmez", () => {
+    const opp = { aggression: "hard", offsideTrap: true, marking: "man", pressDirection: "inside" };
+    const off = measure("ac:rakip", {}, opp, 0, 300);
+    const on = measure("ac:rakip", {}, opp, 1, 300);
+    expect(Math.abs(on.gd - off.gd)).toBeLessThan(0.06);
+    expect(Math.abs(on.ppg - off.ppg)).toBeLessThan(0.06);
   });
 });

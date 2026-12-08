@@ -83,7 +83,8 @@ export interface TeamStaff {
   /**
    * Analistin karşı taktik etkisi (GAME_DESIGN › Analist › Maça küçük etki): kayıtlı taktik rakibe
    * karşı doğru bir karşı taktikse sunucu analistin Rakip analizine göre yazar (0–1; yoksa 0).
-   * Takım topa sahipken taktik etkileri (`tacticStrength`) bu oranda güçlenir.
+   * Taktiklerin birbirini kesmesi tablosundaki etkilerden (hat, pres, genişlik, hava, kontra) takımın
+   * lehine olanlar bu oranda güçlenir: hücumda da savunmada da; rakibin talimatları etkilenmez.
    */
   counterBonus?: number;
 }
@@ -176,7 +177,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.30.2";
+export const ENGINE_VERSION = "0.31.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar

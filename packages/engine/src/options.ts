@@ -225,6 +225,20 @@ export function aggressionWin(option: TacticOptions["aggression"], s: number): n
   return scale(hardness(option), k(O.aggressionWin, s));
 }
 
+/**
+ * Sert oynayan takım teknik rakibi yıldırır: `skill` topa sahip oyuncunun o aksiyondaki tekniğidir
+ * (top kontrolü, çalım). Ortalamanın üstündeki oyuncuya karşı savunan lehine ek oran çarpanı;
+ * sert değilse ve ortalama altı oyuncuda tam olarak 1.
+ */
+export function aggressionIntimidate(
+  option: TacticOptions["aggression"],
+  skill: number,
+  s: number,
+): number {
+  if (option !== "hard") return 1;
+  return scale(Math.max(0, skill - MODEL.pivot.outfield), k(O.aggressionIntimidate, s));
+}
+
 /** Kaybedilen ikili mücadelenin faulle bitme oranının çarpanı. */
 export function aggressionFoul(option: TacticOptions["aggression"], s: number): number {
   return scale(hardness(option), k(O.aggressionFoul, s));
@@ -233,6 +247,14 @@ export function aggressionFoul(option: TacticOptions["aggression"], s: number): 
 /** Faulün kartla bitme oranının çarpanı. */
 export function aggressionCard(option: TacticOptions["aggression"], s: number): number {
   return scale(hardness(option), k(O.aggressionCard, s));
+}
+
+/**
+ * Dikkatli oynayan takımda kartı olan oyuncu faulden kart görmez (ikinci sarı ve doğrudan kırmızı):
+ * kartlı oyuncunun kart olasılığının çarpanı. Taktik gücü 1 ve üstünde 0; dikkatli değilse 1.
+ */
+export function carefulBooked(option: TacticOptions["aggression"], s: number): number {
+  return option === "careful" ? Math.max(0, 1 - s) : 1;
 }
 
 // --- Kondisyon ---

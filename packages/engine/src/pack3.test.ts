@@ -573,6 +573,41 @@ describe("oyun tarzı: maçta", () => {
     expect(toTarget(on)).toBeGreaterThan(toTarget(base) * 1.5);
   });
 
+  it("çift markajda iki oyuncu işi paylaşır: her biri bölgesini yakın markajcıdan az bırakır, ikisi birlikte çok", () => {
+    expect(style.doubleVacate(0)).toBe(1);
+    expect(style.doubleVacate(1)).toBeGreaterThan(1 - MODEL.options.tightVacate);
+    // İki markajcının toplam bıraktığı, tek yakın markajcınınkinden büyük: bedel budur.
+    expect(2 * MODEL.playStyle.doubleVacate).toBeGreaterThan(MODEL.options.tightVacate);
+
+    const star = mostAdvanced(B);
+    const sum = (rows: number[][], slot: number) => rows.reduce((t, w) => t + w[slot]!, 0);
+    const build = (patch: Partial<Tactic>) => {
+      const home = buildTeam(withTactic(A, patch), "home");
+      resolveMarking(home, buildTeam(B, "away"));
+      return home;
+    };
+    const plain = build({});
+    const tight = build({ tightMarking: star });
+    const double = build({ doubleMarking: star });
+    const marker = tight.markerSlot;
+    expect(sum(tight.defendWeights, marker) / sum(plain.defendWeights, marker)).toBeCloseTo(
+      1 - MODEL.options.tightVacate,
+      6,
+    );
+    for (const m of double.doubleMarkers) {
+      expect(sum(double.defendWeights, m) / sum(plain.defendWeights, m)).toBeCloseTo(
+        1 - MODEL.playStyle.doubleVacate,
+        6,
+      );
+      expect(sum(double.attackWeights, m)).toBeLessThan(sum(plain.attackWeights, m));
+    }
+    // Bırakılan boşluk (rakibin o bölgedeki başarısını artırır): çift markajda toplamı daha büyük.
+    const gaps = (t: typeof plain) => t.gaps.reduce((a, b) => a + b, 0);
+    expect(gaps(plain)).toBe(0);
+    expect(gaps(double)).toBeGreaterThan(gaps(tight));
+    expect(gaps(double)).toBeLessThan(2.2 * gaps(tight));
+  });
+
   it("çift markaj: hedef yakın markajdan da az topla buluşur", () => {
     const n = 40;
     const star = mostAdvanced(B);

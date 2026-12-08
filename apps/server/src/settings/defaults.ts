@@ -1548,7 +1548,7 @@ export const SETTINGS = {
     schema: z.number().min(0).max(1),
     default: 0.5,
     description:
-      "Kayıtlı taktik rakibe karşı doğru bir karşı taktikse topa sahipken taktik etkisi en çok bu oranda artar (Rakip analizi 20'de tamamı, oranla azalır; 0 kapatır)",
+      "Kayıtlı taktik rakibe karşı doğru bir karşı taktikse, taktiklerin birbirini kesmesi tablosundaki etkilerden takımın lehine olanlar en çok bu oranda artar (Rakip analizi 20'de tamamı, oranla azalır; 0 kapatır)",
   },
   "analyst.retireAge": {
     schema: z.number().int().min(30).max(100),

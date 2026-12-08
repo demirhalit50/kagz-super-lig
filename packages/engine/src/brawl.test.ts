@@ -36,6 +36,25 @@ function firstBrawl(config: Record<string, unknown> = {}): MatchResult {
   throw new Error("kavga çıkmadı");
 }
 
+describe("kavga: kaleci karışmaz", () => {
+  it("kaleci kavgada kart görmez ve oyundan atılmaz (takım kalecisiz kalmaz)", () => {
+    let brawls = 0;
+    for (let i = 0; i < 150; i++) {
+      const [home, away] = pair(i);
+      const keepers = new Set(
+        [home, away].map((t) => t.tactic.lineup.find((s) => s.slot === 0)!.playerId),
+      );
+      const r = simulateMatch(home, away, `kaleci:${i}`, { ...OFF, brawl: CERTAIN });
+      if (brawlOf(r).length > 0) brawls++;
+      for (const e of brawlCards(r)) expect(keepers.has(e.playerId!)).toBe(false);
+      for (const e of r.events) {
+        if (e.type === "redCard") expect(keepers.has(e.playerId!)).toBe(false);
+      }
+    }
+    expect(brawls).toBeGreaterThan(50);
+  });
+});
+
 describe("kavga", () => {
   it("ayar yoksa (ya da olasılık 0) maç birebir aynı: rastgele sayı tüketilmez", () => {
     for (let i = 0; i < 12; i++) {

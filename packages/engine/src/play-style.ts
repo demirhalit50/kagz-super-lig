@@ -473,6 +473,8 @@ export function styleDrain(
 export const doubleReceive = (s: number): number => Math.max(0, 1 - k(P.doubleReceive, s));
 /** Çift markajdaki oyuncunun pas, çalım ve top kontrolünde hücum eden lehine oran çarpanı. */
 export const doubleSuccess = (s: number): number => scale(-1, k(P.doubleSuccess, s));
+/** Çift markajı yapan iki oyuncunun kendi bölgesindeki savunma ağırlığı ve hücuma katılım çarpanı. */
+export const doubleVacate = (s: number): number => Math.max(0, 1 - k(P.doubleVacate, s));
 
 // --- Rakip oyuncuya talimat ---
 
