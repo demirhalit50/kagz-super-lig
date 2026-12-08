@@ -147,6 +147,7 @@ import {
   BALL_SPEED,
   blockOutPoint,
   cornerPoint,
+  GOAL_NET_DEPTH,
   goalKickSpot,
   missOutPoint,
   woodworkPoint,
@@ -1242,7 +1243,10 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   });
   // Görsel: top ağlara (şuttan ya da kendi kalesine golde sekmeden).
   kickTo(c, BALL_SPEED.shot, scorerSide || !c.lastShot ? c.t : c.shotAt);
-  keyframe(c, toAbs(c.pos, 0.995, 0.5 + netOffset(c)), { phase: "goal", holder: -1 });
+  keyframe(c, toAbs(c.pos, 1 + (GOAL_NET_DEPTH * 10) / PITCH_L, 0.5 + netOffset(c)), {
+    phase: "goal",
+    holder: -1,
+  });
   advance(c, c.rng.range(...MODEL.duration.goal));
   owe(c, MODEL.stoppage.pause.goal);
   settle(c);
