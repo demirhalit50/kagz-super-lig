@@ -22,6 +22,7 @@ import type {
   RestartSeasonBody,
   StartSeasonBody,
   GoalOfWeekOverview,
+  SeasonGoalKind,
   AdminPlayerChanges,
   CommentatorSettings,
   FacilityAnyKind,
@@ -227,6 +228,22 @@ export const useHeadToHead = (userId: string | undefined, opponentUserId: string
     enabled: !!userId && !!opponentUserId && userId !== opponentUserId,
     staleTime: 5 * 60_000,
   });
+
+/** Sezon hedefleri (GAME_DESIGN › Sezon hedefi): bütün hedefler, seçim durumu, seçeneklerim. */
+export const useSeasonGoals = () =>
+  useQuery({ queryKey: ["season-goals"], queryFn: () => api.getSeasonGoals({ query: {} }) });
+
+/** Sezon hedefini seç (ilk lig maçı başlayana kadar değiştirilebilir). */
+export function useSetSeasonGoal(clubId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: SeasonGoalKind) =>
+      api.setSeasonGoal({ params: { clubId: clubId! }, body: { kind } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["season-goals"] });
+    },
+  });
+}
 
 export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) =>
   useQuery({

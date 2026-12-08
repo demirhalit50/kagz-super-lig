@@ -1,11 +1,12 @@
 import {
   AWARD_LABELS,
   DIVISION_LABELS,
+  SEASON_GOAL_LABELS,
   type Club,
   type ManagerProfile,
   type ManagerRecord,
 } from "@kagz/shared";
-import { ChevronRight, Trophy } from "lucide-react";
+import { ChevronRight, Target, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -150,7 +151,9 @@ function Overview({ profile, clubs }: { profile: ManagerProfile; clubs: Map<stri
 function Honours({ profile, clubs }: { profile: ManagerProfile; clubs: Map<string, Club> }) {
   const short = (id: string) => clubs.get(id)?.shortName ?? "?";
   const best = profile.bestLeagueFinish;
-  const empty = profile.titles.length === 0 && profile.awards.length === 0 && !best;
+  const goals = profile.seasonGoals ?? [];
+  const empty =
+    profile.titles.length === 0 && profile.awards.length === 0 && !best && goals.length === 0;
   return (
     <section aria-label="Başarılar" className={card}>
       <h2 className={sectionTitle}>Başarılar</h2>
@@ -180,6 +183,15 @@ function Honours({ profile, clubs }: { profile: ManagerProfile; clubs: Map<strin
               </span>
             </li>
           )}
+          {goals.map((g) => (
+            <li key={`goal-${g.season}`} className="flex items-center gap-2">
+              <Target className="size-4 shrink-0 text-success" aria-hidden />
+              Sezon hedefi: {SEASON_GOAL_LABELS[g.kind]}{" "}
+              <span className="text-muted">
+                · {g.season}. sezon · {short(g.clubId)}
+              </span>
+            </li>
+          ))}
           {profile.awards.map((a) => (
             <li key={`${a.season}-${a.kind}-${a.playerId}`}>
               {AWARD_LABELS[a.kind]}:{" "}
