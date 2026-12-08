@@ -253,12 +253,64 @@ describe("takas ekranı", () => {
   it("gelen teklif iki adımda kabul edilir ve geçmişe düşer", async () => {
     renderAt("/trades");
     const incoming = await screen.findByRole("list", { name: "Gelen teklifler" });
-    fireEvent.click(within(incoming).getByRole("button", { name: "Kabul et" }));
-    expect(within(incoming).getByText(/takas hemen gerçekleşir/)).toBeInTheDocument();
-    fireEvent.click(within(incoming).getByRole("button", { name: "Evet, kabul et" }));
+    // İlk kart takas teklifi (en yeni); altında tohumlanan kiralama teklifi.
+    const card = incoming.children[0] as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Kabul et" }));
+    expect(within(card).getByText(/takas hemen gerçekleşir/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Evet, kabul et" }));
     const history = await screen.findByRole("list", { name: "Geçmiş teklifler" });
     expect(within(history).getByText("Kabul edildi")).toBeInTheDocument();
-    expect(screen.getByText("Bekleyen gelen teklif yok.")).toBeInTheDocument();
+    const left = screen.getByRole("list", { name: "Gelen teklifler" });
+    expect(left.children).toHaveLength(1);
+    expect(within(left).getByText("Kiralık")).toBeInTheDocument();
+  });
+
+  it("gelen kiralama kabul edilince süren kiralamalarda ve kadroda Kiralık etiketiyle", async () => {
+    const before = await api.listClubTrades({ params: { clubId } });
+    const loan = before.trades.find((t) => t.kind === "loan" && t.status === "pending")!;
+    const player = loan.proposerPlayers[0]!.player;
+    renderAt("/trades");
+    const incoming = await screen.findByRole("list", { name: "Gelen teklifler" });
+    const card = incoming.children[1] as HTMLElement;
+    expect(within(card).getByText("Kiralık")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Kabul et" }));
+    expect(within(card).getByText(/sezon sonuna kadar/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Evet, kabul et" }));
+    const loans = await screen.findByRole("list", { name: "Süren kiralamalar" });
+    expect(within(loans).getByText(name(player))).toBeInTheDocument();
+    const after = await api.getClub({ params: { clubId } });
+    const moved = after.players.find((p) => p.id === player.id)!;
+    expect(moved.loan).toEqual({ fromClubId: partnerId, untilSeason: 1 });
+    // Kiralık oyuncu takasa konamaz.
+    await expect(
+      api.proposeTrade({
+        params: { clubId },
+        body: { receiverClubId: partnerId, offeredPlayerIds: [player.id], requestedPlayerIds: [] },
+      }),
+    ).rejects.toMatchObject({ code: "player_on_loan" });
+  });
+
+  it("kiralık teklif: yaşı büyük oyuncu reddedilir, genç oyuncu gönderilir", async () => {
+    const old = squad(partnerId).find((p) => p.age > 23)!;
+    await expect(
+      api.proposeTrade({
+        params: { clubId },
+        body: {
+          kind: "loan",
+          receiverClubId: partnerId,
+          offeredPlayerIds: [],
+          requestedPlayerIds: [old.id],
+        },
+      }),
+    ).rejects.toMatchObject({ code: "loan_too_old" });
+    renderAt(`/trades?club=${partnerId}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Kiralık" }));
+    const pick = await screen.findByRole("list", { name: /Kiralamak istediklerin/ });
+    fireEvent.click(within(pick).getAllByRole("button")[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Kiralama teklifini gönder" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Teklif gönderildi");
+    const after = await api.listClubTrades({ params: { clubId } });
+    expect(after.trades.some((t) => t.kind === "loan" && t.proposerClubId === clubId)).toBe(true);
   });
 
   it("dönem kapalıyken gönder düğmesi kapalı", async () => {

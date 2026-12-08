@@ -31,6 +31,7 @@ export function TradeCard({
   const action = useTradeAction(clubId);
   const [confirming, setConfirming] = useState(false);
   const pending = trade.status === "pending";
+  const loan = trade.kind === "loan";
   const run = (a: "accept" | "reject" | "withdraw") =>
     action.mutate({ tradeId: trade.id, action: a }, { onSettled: () => setConfirming(false) });
 
@@ -45,14 +46,27 @@ export function TradeCard({
                 {p.outgoing ? " kulübüne gönderdin" : " kulübünden geldi"}
               </span>
             </p>
-            <Badge variant={STATUS_VARIANT[trade.status]}>
-              {TRADE_STATUS_LABELS[trade.status]}
-            </Badge>
+            <span className="flex shrink-0 flex-wrap justify-end gap-1">
+              {loan && <Badge variant="outline">Kiralık</Badge>}
+              <Badge variant={STATUS_VARIANT[trade.status]}>
+                {TRADE_STATUS_LABELS[trade.status]}
+              </Badge>
+            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Side title="Verdiğin" players={p.give} money={p.moneyOut} value={p.giveValue} />
-            <Side title="Aldığın" players={p.get} money={p.moneyIn} value={p.getValue} />
+            <Side
+              title={loan ? "Kiraya verdiğin" : "Verdiğin"}
+              players={p.give}
+              money={p.moneyOut}
+              value={loan ? null : p.giveValue}
+            />
+            <Side
+              title={loan ? "Kiraladığın" : "Aldığın"}
+              players={p.get}
+              money={p.moneyIn}
+              value={loan ? null : p.getValue}
+            />
           </div>
 
           {pending && (
@@ -74,7 +88,9 @@ export function TradeCard({
           {pending && !p.outgoing && confirming && (
             <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3 text-sm">
               <p>
-                Kabul edince takas hemen gerçekleşir: oyuncular sözleşmeleriyle geçer
+                {loan
+                  ? "Kabul edince kiralama hemen başlar: oyuncu sezon sonuna kadar kiralayanın A takımında oynar, maaşını kiralayan öder"
+                  : "Kabul edince takas hemen gerçekleşir: oyuncular sözleşmeleriyle geçer"}
                 {p.moneyOut > 0 && <>, bütçenden {formatMoney(p.moneyOut)} çıkar</>}
                 {p.moneyIn > 0 && <>, bütçene {formatMoney(p.moneyIn)} girer</>}.
               </p>
@@ -118,7 +134,8 @@ function Side({
   title: string;
   players: TradePlayer[];
   money: number;
-  value: number;
+  /** Kiralamada değer gösterilmez (null). */
+  value: number | null;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -147,7 +164,9 @@ function Side({
         ))}
       </ul>
       {money > 0 && <p className="text-sm font-semibold tabular-nums">+ {formatMoney(money)}</p>}
-      <p className="text-xs text-muted tabular-nums">Değer {formatMoney(value)}</p>
+      {value !== null && (
+        <p className="text-xs text-muted tabular-nums">Değer {formatMoney(value)}</p>
+      )}
     </div>
   );
 }

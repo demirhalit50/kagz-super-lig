@@ -1,5 +1,6 @@
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
+import { LoanTag } from "@/features/squad/LoanTag";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_DESCRIPTIONS, PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
 import { ArrowLeftRight } from "lucide-react";
@@ -74,6 +75,7 @@ export function PlayerPage() {
             <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
             <AvailabilityTags player={player} />
             <PlayingTimeTag player={player} />
+            <LoanTag player={player} withOwner />
             {club ? (
               <Link
                 to={`/clubs/${club.id}`}

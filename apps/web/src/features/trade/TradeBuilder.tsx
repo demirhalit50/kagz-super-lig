@@ -1,12 +1,15 @@
 import {
   POSITIONS,
   POSITION_LABELS,
+  TRADE_KIND_LABELS,
+  TRADE_KINDS,
   TRADE_MAX_PLAYERS_PER_SIDE,
   tradeSideValue,
   tradeValueGapOk,
   type Club,
   type TradeBoard,
   type TradeBoardPlayer,
+  type TradeKind,
   type TradeSide,
 } from "@kagz/shared";
 import { useState } from "react";
@@ -54,6 +57,7 @@ export function TradeBuilder({
     ? initialPartnerId!
     : (partners[0]?.id ?? "");
   const [partnerId, setPartnerId] = useState(startPartner);
+  const [kind, setKind] = useState<TradeKind>("trade");
   const board = useTradeBoard(clubId, partnerId || undefined);
 
   if (partners.length === 0) {
@@ -81,13 +85,38 @@ export function TradeBuilder({
           ))}
         </select>
       </label>
+      <div role="group" aria-label="Teklif türü" className="grid grid-cols-2 gap-2">
+        {TRADE_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+            className={cn(
+              "min-h-11 rounded-md border px-3 text-sm font-medium",
+              kind === k ? "border-home bg-home/15 text-foreground" : "border-border text-muted",
+            )}
+          >
+            {TRADE_KIND_LABELS[k]}
+          </button>
+        ))}
+      </div>
       {board.isLoading && <p className="text-sm text-muted">Kadrolar yükleniyor…</p>}
       {board.error && (
         <p role="alert" className="text-sm text-danger">
           {tradeErrorText(board.error)}
         </p>
       )}
-      {board.data && (
+      {board.data && kind === "loan" && (
+        <LoanForm
+          key={`loan-${partnerId}`}
+          board={board.data}
+          clubId={clubId}
+          partnerName={partners.find((c) => c.id === partnerId)?.name ?? "Karşı kulüp"}
+          windowOpen={windowOpen}
+        />
+      )}
+      {board.data && kind === "trade" && (
         <BuilderForm
           // Kulüp değişince seçimler sıfırlanır.
           key={partnerId}
@@ -302,6 +331,175 @@ function BuilderForm({
       </Button>
       {!windowOpen && (
         <p className="text-sm text-muted">Takas yalnızca transfer dönemi açıkken gönderilir.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Kiralama teklifi (GAME_DESIGN › Kiralık oyuncu): oyuncular tek yönde gider (kirala ya da kiraya
+ * ver), 23 yaş ve altı A takım ya da PAF oyuncusu, sezon sonuna kadar. İsteğe bağlı bedeli ve
+ * maaşı kiralayan öder. Adalet sınırı yok.
+ */
+function LoanForm({
+  board,
+  clubId,
+  partnerName,
+  windowOpen,
+}: {
+  board: TradeBoard;
+  clubId: string;
+  partnerName: string;
+  windowOpen: boolean;
+}) {
+  const propose = useProposeTrade(clubId);
+  const [borrow, setBorrow] = useState(true);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [amountText, setAmountText] = useState("");
+  const [sent, setSent] = useState(false);
+
+  const { own, partner, rules } = board;
+  const loan = rules.loan ?? { maxAge: 23, maxIn: 2, maxOut: 2 };
+  const source = borrow ? partner : own;
+  const candidates = [...source.players, ...(source.youthPlayers ?? [])].filter((p) => p.loanable);
+  const amount = Math.max(0, Math.floor(Number(amountText) || 0));
+  // Bedeli kiralayan öder: kiralıyorsan sen (proposer), kiraya veriyorsan karşı taraf.
+  const money =
+    amount > 0 ? { amount, payer: (borrow ? "proposer" : "receiver") as TradeSide } : null;
+  const ownPays = borrow ? amount : 0;
+  const myCount = borrow ? (own.loanedIn ?? 0) : (own.loanedOut ?? 0);
+  const myMax = borrow ? loan.maxIn : loan.maxOut;
+  const overLimit = myCount + picked.size > myMax;
+  const limitReached = own.openCount >= rules.maxOpen;
+  const canSend =
+    windowOpen &&
+    picked.size > 0 &&
+    !overLimit &&
+    !limitReached &&
+    ownPays <= own.available &&
+    !propose.isPending;
+
+  const reset = () => {
+    setSent(false);
+    propose.reset();
+  };
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+    reset();
+  };
+
+  const send = () =>
+    propose.mutate(
+      {
+        receiverClubId: partner.clubId,
+        kind: "loan",
+        offeredPlayerIds: borrow ? [] : [...picked],
+        requestedPlayerIds: borrow ? [...picked] : [],
+        money,
+      },
+      {
+        onSuccess: () => {
+          setPicked(new Set());
+          setAmountText("");
+          setSent(true);
+        },
+      },
+    );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="group" aria-label="Kiralama yönü" className="grid grid-cols-2 gap-2">
+        {(
+          [
+            [true, "Kirala"],
+            [false, "Kiraya ver"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={borrow === value}
+            onClick={() => {
+              setBorrow(value);
+              setPicked(new Set());
+              reset();
+            }}
+            className={cn(
+              "min-h-11 rounded-md border px-3 text-sm",
+              borrow === value
+                ? "border-home bg-home/15 text-foreground"
+                : "border-border text-muted",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted">
+        {loan.maxAge} yaş ve altı, sözleşmesi bu sezon bitmeyen oyuncular. Oyuncu sezon sonuna kadar{" "}
+        {borrow ? "senin" : `${partnerName} kulübünün`} A takımında oynar, sonra döner; maaşını
+        kiralayan öder ve kendi kulübüne karşı oynayamaz.
+      </p>
+      {candidates.length === 0 ? (
+        <p className="text-sm text-muted">Kiralanabilecek oyuncu yok.</p>
+      ) : (
+        <PlayerPicker
+          title={borrow ? `Kiralamak istediklerin (${partnerName})` : "Kiraya vereceklerin"}
+          hint={`Kiraladığın ${own.loanedIn ?? 0}/${loan.maxIn} · kiraya verdiğin ${own.loanedOut ?? 0}/${loan.maxOut}`}
+          players={candidates}
+          selected={picked}
+          onToggle={toggle}
+          showSalary={!borrow}
+        />
+      )}
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="text-muted">
+          Kiralama bedeli (isteğe bağlı, {borrow ? "sen ödersin" : `${partnerName} öder`})
+        </span>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step={100_000}
+          placeholder="0"
+          value={amountText}
+          onChange={(e) => {
+            setAmountText(e.target.value);
+            reset();
+          }}
+        />
+      </label>
+      {overLimit && (
+        <p className="text-sm text-danger">
+          Aynı anda en çok {myMax} oyuncu {borrow ? "kiralayabilirsin" : "kiraya verebilirsin"}.
+        </p>
+      )}
+      {ownPays > own.available && (
+        <p className="text-sm text-danger">Kullanılabilir bütçen bu bedeli karşılamıyor.</p>
+      )}
+      {limitReached && (
+        <p className="text-sm text-danger">
+          Açık teklif sınırı dolu; birini geri çekince yeni teklif gönderebilirsin.
+        </p>
+      )}
+      {propose.error && (
+        <p role="alert" className="text-sm text-danger">
+          {tradeErrorText(propose.error)}
+        </p>
+      )}
+      {sent && (
+        <p role="status" className="text-sm text-success">
+          Teklif gönderildi. {rules.ttlHours} saat içinde cevaplanmazsa düşer.
+        </p>
+      )}
+      <Button disabled={!canSend} onClick={send}>
+        {propose.isPending ? "Gönderiliyor…" : "Kiralama teklifini gönder"}
+      </Button>
+      {!windowOpen && (
+        <p className="text-sm text-muted">Kiralama yalnızca transfer dönemi açıkken gönderilir.</p>
       )}
     </div>
   );
