@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SECRET_PLAYER_FIELDS } from "./player";
+import { PERSONALITIES, PERSONALITY_DESCRIPTIONS, SECRET_PLAYER_FIELDS } from "./player";
 import { DEFAULT_INSTRUCTIONS, type Tactic } from "./tactic";
 import {
   MatchInputSchema,
@@ -93,6 +93,39 @@ describe("maç girdisi", () => {
       bad.home.staff = staff;
       expect(MatchInputSchema.safeParse(bad).success).toBe(false);
     }
+  });
+
+  it("kaptan ve kişilik alanları isteğe bağlıdır (eski girdi geçerli); bozuk değer reddedilir", () => {
+    // Bu özellikten önce kilitlenen girdi: alanlar yok, şema kabul eder.
+    expect(MatchInputSchema.safeParse(input).success).toBe(true);
+    const next = structuredClone(input);
+    next.config.captainMaxRelief = 0.4;
+    next.config.personality = { ambitiousBonus: 0.25, lazyLateDrain: 0.15 };
+    next.home.players[3]!.personality = "professional";
+    expect(canonicalJson(MatchInputSchema.parse(next))).toBe(canonicalJson(next));
+    // Kişilik ve ayarlar girdinin özetine girer: maç yeniden oynatılarak doğrulanabilir.
+    expect(matchInputPreimage("s", next)).not.toBe(matchInputPreimage("s", input));
+    for (const personality of PERSONALITIES) {
+      expect(PERSONALITY_DESCRIPTIONS[personality].length).toBeGreaterThan(0);
+    }
+    const bad = (
+      change: (i: { config: Record<string, unknown>; home: MatchInput["home"] }) => void,
+    ) => {
+      const copy = structuredClone(next) as unknown as {
+        config: Record<string, unknown>;
+        home: MatchInput["home"];
+      };
+      change(copy);
+      return MatchInputSchema.safeParse(copy).success;
+    };
+    expect(bad((i) => (i.config.captainMaxRelief = 1.5))).toBe(false);
+    expect(bad((i) => (i.config.personality = { ambitiousBonus: 0.25 }))).toBe(false);
+    expect(
+      bad((i) => (i.config.personality = { ambitiousBonus: 0, lazyLateDrain: 0.15, extra: 1 })),
+    ).toBe(false);
+    expect(
+      bad((i) => ((i.home.players[0] as unknown as { personality: string }).personality = "shy")),
+    ).toBe(false);
   });
 
   it("özetin ön görüntüsü seed'e ve girdinin her ayrıntısına bağlı", () => {

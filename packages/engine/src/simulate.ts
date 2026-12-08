@@ -64,10 +64,14 @@ export function simulateMatch(
   configOverrides: Partial<EngineConfig> = {},
   orders: readonly LiveTacticOrder[] = [],
 ): MatchResult {
-  const cfg: EngineConfig = { ...DEFAULT_ENGINE_CONFIG, ...configOverrides };
+  const cfg: EngineConfig = {
+    ...DEFAULT_ENGINE_CONFIG,
+    ...configOverrides,
+    personality: { ...DEFAULT_ENGINE_CONFIG.personality, ...configOverrides.personality },
+  };
   const teams: Record<Side, TeamState> = {
-    home: buildTeam(homeInput, "home", cfg.tacticStrength),
-    away: buildTeam(awayInput, "away", cfg.tacticStrength),
+    home: buildTeam(homeInput, "home", cfg.tacticStrength, cfg.personality.ambitiousBonus),
+    away: buildTeam(awayInput, "away", cfg.tacticStrength, cfg.personality.ambitiousBonus),
   };
   // Her karşılaştırma rakibe göreli: maçın ortalama seviyesi referansa kaydırılır.
   setMatchLevel(teams.home, teams.away);

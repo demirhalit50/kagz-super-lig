@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { autoPickTactic } from "@kagz/engine";
+import { autoPickTactic, effectiveForm } from "@kagz/engine";
 import {
   MatchVerificationSchema,
   NextOpponentSchema,
@@ -70,6 +70,15 @@ describe.runIf(HAS_TEST_DB)("günün formu, kondisyon ve rakip dizilimi (gerçek
     (await db.select().from(fixtures).where(eq(fixtures.id, id)))[0]!;
   const input = async (id: string) =>
     (await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id)))[0]!.input;
+  const personalities = async (club: TestClub) =>
+    new Map(
+      (
+        await db
+          .select({ id: players.id, personality: players.personality })
+          .from(players)
+          .where(eq(players.clubId, club.id))
+      ).map((r) => [r.id, r.personality]),
+    );
   const saveTactic = async (club: TestClub): Promise<Tactic> => {
     const squad = await db
       .select({
@@ -106,8 +115,11 @@ describe.runIf(HAS_TEST_DB)("günün formu, kondisyon ve rakip dizilimi (gerçek
     // A takımın bütün oyuncuları (PAF yok), ilk maçtan önce tam kondisyonda.
     expect(squad.players.map((p) => p.playerId).sort()).toEqual([...A.first].sort());
     expect(squad.players.every((p) => p.condition === 100)).toBe(true);
+    // Ekrandaki form maçta geçerli olandır: profesyonelde "çok kötü" yerine "kötü".
+    const kinds = await personalities(A);
     for (const p of squad.players) {
-      expect(p.form).toBe(dayFormFromDigest(sha256(dayFormPreimage(seed, p.playerId))));
+      const drawn = dayFormFromDigest(sha256(dayFormPreimage(seed, p.playerId)));
+      expect(p.form).toBe(effectiveForm(drawn, kinds.get(p.playerId)));
     }
     expect(await condition(A, cookieA)).toEqual(squad);
     // Formlar tek düze değil (20 oyuncuda en az iki farklı seviye).
@@ -219,7 +231,7 @@ describe.runIf(HAS_TEST_DB)("günün formu, kondisyon ve rakip dizilimi (gerçek
     expect(squad.fixtureId).toBe(second);
     for (const p of squad.players) {
       const row = rows.find((r) => r.id === p.playerId)!;
-      expect(p.form).toBe(dayForm(next.seed, p.playerId));
+      expect(p.form).toBe(effectiveForm(dayForm(next.seed, p.playerId), row.personality));
       expect(p.condition).toBe(
         entryCondition(
           { ...row, stamina: row.attributes.physical.stamina },
@@ -259,5 +271,41 @@ describe.runIf(HAS_TEST_DB)("günün formu, kondisyon ve rakip dizilimi (gerçek
       expect(p.condition).toBe(sooner.players.find((s) => s.playerId === p.id)!.condition);
     }
     expect(await condition(A, cookieA)).toEqual(sooner);
+  });
+
+  it("profesyonelin formu çok kötü çıkmaz (kötü sayılır); girdide çekilen form ve kişilik durur", async () => {
+    // İki oyuncuya da "çok kötü" çıkaran bir seed aranır (%5 × %5: birkaç bin denemede bulunur).
+    const [pro, other] = C.first as [string, string];
+    let seed = "";
+    for (let i = 0; seed === "" && i < 200_000; i++) {
+      const candidate = `profesyonel-form-${i}`;
+      if (dayForm(candidate, pro) === -2 && dayForm(candidate, other) === -2) seed = candidate;
+    }
+    expect(seed).not.toBe("");
+    await db.update(players).set({ personality: "professional" }).where(eq(players.id, pro));
+    await db.update(players).set({ personality: "lazy" }).where(eq(players.id, other));
+    const id = await addFixture(db, C.id, B.id, 30, "scheduled", 3, seed);
+
+    const formOf = async (playerId: string) =>
+      (await condition(C, cookieC)).players.find((p) => p.playerId === playerId)!.form;
+    expect((await condition(C, cookieC)).fixtureId).toBe(id);
+    expect(await formOf(pro)).toBe(-1);
+    expect(await formOf(other)).toBe(-2);
+
+    // Kilit: girdideki form çekilen değerdir (seed'le doğrulanır); kuralı motor kişilikten uygular.
+    expect((await runMatchday(db)).locked).toEqual([id]);
+    const frozen = await input(id);
+    const kinds = await personalities(C);
+    expect(frozen.home.players.length).toBeGreaterThanOrEqual(11);
+    for (const p of frozen.home.players) {
+      expect(p.form).toBe(dayForm(seed, p.id));
+      expect(p.personality).toBe(kinds.get(p.id));
+    }
+    expect(frozen.home.players.find((p) => p.id === pro)).toMatchObject({
+      form: -2,
+      personality: "professional",
+    });
+    expect(await formOf(pro)).toBe(-1);
+    expect(await formOf(other)).toBe(-2);
   });
 });

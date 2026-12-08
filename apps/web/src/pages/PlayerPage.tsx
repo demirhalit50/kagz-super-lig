@@ -1,6 +1,6 @@
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { NickTag } from "@/features/trolls/effects";
-import { PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
+import { PERSONALITY_DESCRIPTIONS, PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
 import { ArrowLeftRight } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -126,6 +126,9 @@ export function PlayerPage() {
       </dl>
       <p className="-mt-2 text-xs text-muted">
         Potansiyel kesin değil, tahmini bir aralık. Antrenörün oyuncu tanıması arttıkça daralır.
+      </p>
+      <p className="-mt-2 text-xs text-muted">
+        {PERSONALITY_LABELS[player.personality]}: {PERSONALITY_DESCRIPTIONS[player.personality]}
       </p>
       <SeasonRatingLine rating={player.seasonRating} />
       <MarketValueLine value={player.marketValue} />

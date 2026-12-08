@@ -140,7 +140,12 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
   - Aralık gerçek değeri her zaman içerir ama tam ortada olmayabilir.
   - Oyuncu potansiyelini **asla geçemez**.
 - **Diğer gizli değerler:** Gelişim katsayısı (oyuncunun ne kadar hızlı geliştiği) ve yaşlanma profili (düşüşün kaç yaşında başladığı) hiç görünmez. Oyuncu sayfasındaki MY grafiğinden tahmin edilebilir.
-- **Kişilik:** Hırslı, profesyonel, medya düşkünü, tembel… Gelişim hızını biraz etkiler: hırslı daha hızlı, tembel daha yavaş gelişir.
+- **Kişilik:** Standart, hırslı, profesyonel, medya düşkünü ya da tembel. Oyuncuların çoğu standarttır. Kişilik herkese açıktır; gelişimi ve maçı biraz etkiler. Maçtaki etkiler küçüktür ve yalnızca o maç için geçerlidir.
+  - **Hırslı:** Biraz daha hızlı gelişir. Derbide, kupa finalinde ve play-off maçında bütün özellikleri biraz artar (+0,25).
+  - **Profesyonel:** Biraz daha hızlı gelişir. Günün formu "çok kötü" çıkmaz; çıkarsa "kötü" sayılır.
+  - **Medya düşkünü:** Biraz daha yavaş gelişir. Basın toplantısının moral etkisi onda iki katıdır.
+  - **Tembel:** Daha yavaş gelişir. 75. dakikadan sonra kondisyonu %15 daha hızlı düşer.
+  - **Standart:** Etkilenmez.
 
 ### Günün formu
 
@@ -295,7 +300,8 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   2. **Son 15 dakika:** 75. dakikadan sonra, skor berabereyken.
   3. **Erken gol yiyince:** İlk 20 dakikada gol yenince, 45. dakikaya kadar.
   4. **Geride kalırsak / öne geçersek.**
-- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçmezsen motor seçer. Kaptanın oyuna etkisi yoktur.
+- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçmezsen motor seçer.
+  - **Kaptan:** Kaptan sahadayken takımın gol yediğinde morali daha az düşer. Etki kaptanın **soğukkanlılık** ve **karar verme** ortalamasına bağlıdır: 10 ve altında hiç yoktur, 20'de düşüş %40 azalır. Kaptan oyundan çıkarsa (değişiklik, kırmızı kart, sakatlık) etki biter; yeni kaptan atanmaz. Kaptan seçmezsen ya da seçtiğin oyuncu ilk 11'de değilse motor bu iki özelliği en yüksek oyuncuyu kaptan yapar.
 
 ### Gizlilik ve rakip
 

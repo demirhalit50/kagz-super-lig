@@ -368,8 +368,8 @@ const TAKERS: { key: SetPieceTaker; label: string }[] = [
 ];
 
 /**
- * Vurucular ve kaptan (paket 2): ilk 11'den. Seçilmezse ya da oyuncu sahada değilse motor seçer;
- * kaptanın oyuna etkisi yok.
+ * Vurucular ve kaptan (paket 2): ilk 11'den. Seçilmezse ya da oyuncu sahada değilse motor seçer.
+ * Kaptan sahadayken gol yiyince moral daha az düşer (GAME_DESIGN › Vurucular ve kaptan).
  */
 export function SetPieceTakersEditor({
   draft,
@@ -418,8 +418,9 @@ export function SetPieceTakersEditor({
         );
       })}
       <p className="text-xs text-muted sm:col-span-2">
-        Seçtiğin oyuncu oyundan çıkarsa ya da atılırsa yerine motor seçer. Kaptanın oyuna etkisi
-        yok, kol bandı olarak görünür.
+        Seçtiğin vurucu oyundan çıkarsa ya da atılırsa yerine motor seçer. Kaptan sahadayken takımın
+        gol yiyince morali daha az düşer; soğukkanlılığı ve karar vermesi yüksek kaptan daha çok işe
+        yarar. Kaptan oyundan çıkarsa etki biter.
       </p>
     </div>
   );

@@ -151,7 +151,13 @@ describe.runIf(HAS_TEST_DB)("derbiler (gerçek veritabanı)", () => {
       minCards: 2,
       maxCards: 4,
     });
+    // Derbi büyük maçtır (GAME_DESIGN › Kişilik maçta): hırslı oyuncunun artısı girdiye yazılır.
+    expect((await inputOf(derby)).config.personality).toEqual({
+      ambitiousBonus: 0.25,
+      lazyLateDrain: 0.15,
+    });
     expect((await fixtureRow(normal)).derby).toBe(false);
+    expect((await inputOf(normal)).config.personality!.ambitiousBonus).toBe(0);
     expect((await inputOf(normal)).config.cardMultiplier).toBeUndefined();
     expect((await inputOf(normal)).config.brawl).toBeUndefined();
     const listedDerby = (await listed()).rivalries.find(

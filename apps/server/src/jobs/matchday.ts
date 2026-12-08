@@ -310,13 +310,22 @@ async function withPendingAftermath(
   return out;
 }
 
-/** Motor ayarları (`settings` › `engine.*`): kilit anındaki değerler girdiyle birlikte dondurulur. */
-async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
+/**
+ * Motor ayarları (`settings` › `engine.*`): kilit anındaki değerler girdiyle birlikte dondurulur.
+ * `bigMatch`: derbi, kupa finali ya da play-off maçı (GAME_DESIGN › Kişilik maçta); hırslı
+ * oyuncunun artısı yalnızca bu maçlarda yazılır.
+ */
+async function engineConfig(db: Db, bigMatch: boolean): Promise<Partial<EngineConfig>> {
   return {
     homeAdvantage: await getSetting(db, "engine.homeAdvantage"),
     xgMultiplier: await getSetting(db, "engine.xgMultiplier"),
     tacticStrength: await getSetting(db, "engine.tacticStrength"),
     aerialShots: await getSetting(db, "engine.aerialShots"),
+    captainMaxRelief: await getSetting(db, "engine.captain.maxRelief"),
+    personality: {
+      ambitiousBonus: bigMatch ? await getSetting(db, "engine.personality.ambitiousBigMatch") : 0,
+      lazyLateDrain: await getSetting(db, "engine.personality.lazyLateDrain"),
+    },
     // Oyuncu değişikliği gerçek maçlarda açık.
     substitutions: true,
   };
@@ -347,10 +356,12 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   const playoff = fixture.competition === "playoff" ? await playoffMatchConfig(tx) : null;
   const underdog = (clubId: string) =>
     cup && cup.underdogClubId === clubId ? { underdogBonus: cup.underdogBonus } : {};
+  // Büyük maç (GAME_DESIGN › Kişilik maçta): derbi, kupa finali ve play-off.
+  const bigMatch = derby || cup?.final === true || playoff !== null;
   const input = JSON.parse(
     JSON.stringify({
       config: {
-        ...(await engineConfig(tx)),
+        ...(await engineConfig(tx, bigMatch)),
         ...(cardMultiplier !== 1 ? { cardMultiplier } : {}),
         ...(brawl ? { brawl } : {}),
         ...(cup?.config ?? {}),

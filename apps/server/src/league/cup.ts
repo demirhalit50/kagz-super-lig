@@ -231,10 +231,13 @@ export async function cupMatchSetup(
   config: Partial<EngineConfig>;
   underdogClubId: string | null;
   underdogBonus: number;
+  /** Final mi (tarafsız saha yalnızca finaldedir): büyük maç (GAME_DESIGN › Kişilik maçta). */
+  final: boolean;
 }> {
   const [tie] = await tx.select().from(cupTies).where(eq(cupTies.fixtureId, fixture.id));
   const rules = await cupRules(tx);
   return {
+    final: tie?.neutral === true,
     config: {
       extraTimeSeconds: rules.extraTimeMinutes * 60,
       penaltyShootout: true,

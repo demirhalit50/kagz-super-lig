@@ -855,6 +855,27 @@ export const MODEL = {
     effect: 0.06,
   },
 
+  /**
+   * Kaptan (GAME_DESIGN › Vurucular ve kaptan): gol yiyince moral düşüşündeki azalma, kaptanın
+   * soğukkanlılık ve karar verme ortalaması (görünen özellikler) `from` ve altındayken 0,
+   * `full`'de `cfg.captainMaxRelief`; arası doğrusal.
+   * TODO(design): sayılar öneri.
+   */
+  captain: { from: 10, full: 20 },
+
+  /**
+   * Kişilik maçta (GAME_DESIGN › Kişilik maçta); ayarlanabilir sayılar `cfg.personality`'de.
+   * TODO(design): sayılar öneri.
+   */
+  personality: {
+    /** Profesyonelin günün formu bundan kötü olamaz ("çok kötü" çıkarsa "kötü" sayılır). */
+    professionalMinForm: -1,
+    /** Medya düşkününde basın toplantısı moralinin çarpanı (±0,25 → ±0,5). */
+    mediaMorale: 2,
+    /** Tembel oyuncunun kondisyonu bu dakikadan sonra daha hızlı düşer. */
+    lazyFromMinute: 75,
+  },
+
   /** Aksiyon süreleri (saniye). */
   /**
    * Kavga (GAME_DESIGN › Derbiler › Kavga). Kıvılcım kartla biten fauldür; maç başına olasılık
