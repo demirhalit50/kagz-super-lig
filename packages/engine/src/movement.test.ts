@@ -827,6 +827,62 @@ describe("taktik ekranda seçilir (yalnızca görsel)", () => {
   });
 });
 
+describe("pas, şut ve gol yeri (yalnızca görsel)", () => {
+  /** Topun `t`'den sonra hızlandığı (vuruş) ilk karedeki yeri (m). */
+  const launchFrom = (frames: PositionFrame[], t: number, minSpeed: number) => {
+    for (let i = Math.round(t / 0.5); i + 1 < frames.length; i++) {
+      const a = frames[i]!.ball;
+      const b = frames[i + 1]!.ball;
+      if (dist(a, b) / 10 / 0.5 > minSpeed) return [a[0]! / 10, a[1]! / 10];
+    }
+    return [NaN, NaN];
+  };
+
+  it("boşa koşu: sonraki pasın alıcısı önceden koşar, top motorun seçtiği yere iner", () => {
+    // 6 → 7 → 9: 9'un pası ~40 m ötede; 9, 7 topu almadan koşmaya başlamazsa yetişemez.
+    const frames = framesOf(
+      [
+        { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 3.5, x: 600, y: 200, side: "home", holder: 7, speed: 16, kickAt: 2, phase: "open" },
+        { t: 8, x: 880, y: 560, side: "home", holder: 9, speed: 16, kickAt: 6, phase: "open" },
+        { t: 10, x: 900, y: 560, side: "home", holder: 9, phase: "open" },
+      ],
+      12,
+    );
+    // Pas 8. saniyede iner: top, motorun seçtiği yere (eskiden ~6 m kayıyordu).
+    expect(dist(frames[16]!.ball, [880, 560]) / 10).toBeLessThan(3);
+  });
+
+  it("şut motorun şut noktasından çıkar (pası alıp aynı anda yer değiştiren şutçu)", () => {
+    const frames = framesOf(
+      [
+        { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
+        { t: 7.5, x: 850, y: 300, side: "home", holder: 9, speed: 16, kickAt: 6, phase: "open" },
+        { t: 7.5, x: 900, y: 360, side: "home", holder: 9, phase: "open" },
+        { t: 8.3, x: 1040, y: 350, side: "away", holder: 0, speed: 28, kickAt: 7.5, phase: "open" },
+      ],
+      12,
+    );
+    // Pas doğrudan şut noktasına gider (eskiden şut ~7 m öteden, pas noktasından çıkıyordu).
+    const [sx, sy] = launchFrom(frames, 7, 26);
+    expect(Math.hypot(sx! - 90, sy! - 36)).toBeLessThan(2);
+  });
+
+  it("golde top ağlara girer", () => {
+    let goals = 0;
+    for (let i = 0; i < 4; i++) {
+      const r = simulateMatch(A, B, `net:${i}`, { substitutions: false });
+      for (const e of r.events.filter((x) => x.type === "goal")) {
+        const f = r.frames[Math.round((e.t + 3) / 0.5)]!;
+        // Top çizgiyi geçip ağda durur (eskiden çizginin ~0,5 m önünde kalıyordu).
+        expect((e.side === "home" ? f.ball[0] - L : -f.ball[0]) / 10).toBeGreaterThan(1);
+        goals++;
+      }
+    }
+    expect(goals).toBeGreaterThan(0);
+  });
+});
+
 describe("kompakt savunma (yalnızca görsel)", () => {
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   /** Kale ortasının y'si (m; `W` desimetre). */

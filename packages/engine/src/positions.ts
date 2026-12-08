@@ -74,6 +74,12 @@ export function toAbs(side: Side, fx: number, fy: number): [number, number] {
     : [Math.round((1 - fx) * PITCH_L), Math.round((1 - fy) * PITCH_W)];
 }
 
+/**
+ * Golde top ağlarda, kale çizgisinin bu kadar (m) içinde durur (yalnızca görsel; ağ 2 m derin).
+ * Önceden çizginin 0,5 m önünde duruyordu: top kaleye girmemiş görünüyordu.
+ */
+export const GOAL_NET_DEPTH = 1.2;
+
 /** Topun vuruş hızları (m/s; yalnızca görsel). */
 export const BALL_SPEED = { pass: 16, longBall: 22, cross: 20, shot: 28, throwIn: 12 } as const;
 

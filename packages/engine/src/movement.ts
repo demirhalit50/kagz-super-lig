@@ -102,6 +102,10 @@ const BLOCK_OUT_MAX = 24;
 const CUT_SHIFT = 6;
 /** Vuran oyuncu topa yetişene kadar vuruş en fazla bu kadar bekler (s). */
 const KICK_WAIT = 2.5;
+/** Vuruştan önce top, motorun vuruş noktasından bu kadar (m) uzaksa oraya taşınır. */
+const KICK_SPOT = 2;
+/** Pasın varışından bu kadar (s) içinde alıcı başka yere taşınıyorsa top doğrudan oraya gider. */
+const MERGE_CARRY = 0.5;
 /** Top vuruş hızının en fazla bu katıyla uçar (varışa yetişmek için hızlanırken). */
 const MAX_STRETCH = 1.5;
 /** Top çizgiyi en fazla bu kadar geçebilir (m): auta giden şut kalenin arkasında durur. */
@@ -133,6 +137,15 @@ const MIN_CUT_PASS = 6;
 const CUT_ZONE = 0;
 /** Pası kesecek savunmacı vuruşa bu kadar kala pas yoluna koşmaya başlar (s). */
 const CUT_LOOKAHEAD = 2.5;
+/**
+ * Boşa koşu (yalnızca görsel): sıradaki `RUN_CHAIN` pasın alıcıları, vuruşa `RUN_AHEAD` sn kala
+ * topun gideceği yere koşmaya başlar (top henüz bir öncekine giderken de) ve vuruştan `RUN_DUE` sn
+ * sonra orada olacak hızla koşar (erken başlayan jogla gider). Yoksa alıcı pas çıkarken bile çoğu
+ * zaman ~20 m uzakta kalır ve top motorun seçtiği yerden kayar.
+ */
+const RUN_AHEAD = 8;
+const RUN_CHAIN = 3;
+const RUN_DUE = 1;
 /**
  * Havadan giden topun tepe yüksekliği (m; yalnızca görsel): mesafe × oran, alt ve üst sınırla.
  * Uzun top 2,5–9 m, orta (korner dahil) 1,5–4 m; pas ve şut yerden gider.
@@ -638,6 +651,18 @@ export function simulateMovement(
       } else if (k.speed !== undefined) {
         // Vuran oyuncu topa henüz yetişmediyse vuruş biraz bekler (en fazla KICK_WAIT); top
         // vuruşsuz uçmasın. Sonraki uçuş, varış anına yetişmek için kısalır.
+        if (
+          stepping &&
+          k.phase === "open" &&
+          k.speed >= BALL_SPEED.shot &&
+          flight &&
+          !flight.fetch &&
+          flight.t1 > now &&
+          now < start + KICK_WAIT
+        ) {
+          // Şut, gelen top vurana ulaşınca çıkar (kafa, vole): yoksa top havadayken yön değiştirir.
+          break;
+        }
         if (stepping && holder >= 0 && k.phase === "open") {
           // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli.
           const slack = k.t - start - len(kx - bx, ky - by) / (1.3 * k.speed);
@@ -659,6 +684,7 @@ export function simulateMovement(
             t0 + d / (MAX_STRETCH * kspeed),
             Math.min(Math.max(t0 + d / kspeed, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
           );
+        let cut: [number, number] | null = null;
         if (
           stepping &&
           k.phase === "open" &&
@@ -671,13 +697,15 @@ export function simulateMovement(
         ) {
           // Kesilen pas (pas, uzun top, orta): top rakibin ayağına değil, pasın gittiği arkadaşa
           // (kayıttaki noktaya en yakın arkadaş) atılır ve araya giren onu bu yol üstünde keser.
-          const cut = cutPoint(holder, target, kx, ky, now);
+          cut = cutPoint(holder, target, kx, ky, now);
           if (cut) {
             kx = cut[0];
             ky = cut[1];
           }
         }
         if (k.phase === "open" && target >= 0 && target !== holder && !k.via && !k.block) {
+          // Kesilen pasta top, kesenin yerine gider (pasın asıl alıcısına değil).
+          if (!cut) [kx, ky] = landingOf(kIdx);
           // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının topun gerçek uçuş
           // süresinde (hızlanarak) koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar
           // kayar; yalnızca görsel). İniş noktası uçuş süresini değiştirdiği için birkaç kez.
@@ -768,6 +796,9 @@ export function simulateMovement(
       } else if (target < 0) {
         holder = -1;
         controlledBy = -1;
+      } else if (flight && !flight.fetch && flight.receiver === target) {
+        // Top henüz havada, aynı oyuncuya gidiyor (motor alıcıyı topu aldığı anda taşıdı): uçuş
+        // sürer, top kapma değildir.
       } else if (target !== holder) {
         // Vuruşsuz el değiştirme (top kapma): top yeni sahibine doğru kısa bir süre seker, sonra
         // durur; yeni sahibi topa koşar. Top yalnızca oyuncunun sıradaki aksiyona kadar
@@ -809,9 +840,60 @@ export function simulateMovement(
   /** Topu taşıyanın gideceği yer: sıradaki kayıt aynı oyuncunun taşımasıysa onun noktası. */
   const carryTarget = (): [number, number] | null => {
     const next = keyframes[kIdx];
-    if (!next || next.place || next.speed !== undefined) return null;
+    if (!next || next.place) return null;
+    if (next.speed !== undefined) {
+      // Vuruştan önce top, motorun vuruş noktasına (son kayıt) taşınır.
+      return next.phase === "open" && len(bx - lastPointX, by - lastPointY) > KICK_SPOT
+        ? [lastPointX, lastPointY]
+        : null;
+    }
     if (holderIdx(next.side, next.holder) !== holder) return null;
     return [next.x / 10, next.y / 10];
+  };
+
+  /**
+   * Pasın ineceği yer (m): kayıttaki nokta; ama motor alıcıyı topu aldığı anda başka yere taşıyorsa
+   * (`MERGE_CARRY`; ör. şut yeri) orası: top doğrudan oraya gider, şut motorun şut noktasından çıkar.
+   */
+  const landingOf = (j: number): [number, number] => {
+    const k = keyframes[j]!;
+    const kn = keyframes[j + 1];
+    return kn &&
+      !kn.place &&
+      kn.speed === undefined &&
+      kn.phase === "open" &&
+      kn.side === k.side &&
+      kn.holder === k.holder &&
+      kn.t - k.t <= MERGE_CARRY
+      ? [kn.x / 10, kn.y / 10]
+      : [k.x / 10, k.y / 10];
+  };
+
+  /** Sıradaki pasların alıcılarının koşacağı top kaydı (`RUN_AHEAD`; −1: yok) ve hızı. */
+  const runTo = new Int32Array(N);
+  /** Boşa koşanın hızı (azami hızın oranı; 0: tempo kuralı, bkz. `move`). */
+  const runPace = new Float64Array(N);
+  const upcomingRuns = (now: number) => {
+    runTo.fill(-1);
+    runPace.fill(0);
+    let kicker = holder >= 0 ? holder : flight && !flight.fetch ? flight.receiver : -1;
+    if (kicker < 0) return;
+    const side: Side = kicker < 11 ? "home" : "away";
+    let n = 0;
+    for (let j = kIdx; j < keyframes.length && n < RUN_CHAIN; j++) {
+      const k = keyframes[j]!;
+      if (k.place || k.side !== side || k.phase !== "open") break;
+      const r = holderIdx(k.side, k.holder);
+      if (r < 0) break;
+      if (k.speed !== undefined) {
+        if ((k.kickAt ?? k.t) - now > RUN_AHEAD) break;
+        if (r !== kicker && r !== holder && runTo[r]! < 0) runTo[r] = j;
+        n++;
+      } else if (r !== kicker) {
+        break;
+      }
+      kicker = r;
+    }
   };
 
   /** Sıradaki pasın alıcısı (top ayaktayken boşa koşu için; −1: yok). */
@@ -1168,6 +1250,12 @@ export function simulateMovement(
     // Kavgaya koşarak gidilir.
     tPhase = brawl ? "open" : ph;
     const receiverNext = (ph === "open" || SET_DELIVERY.has(ph)) && !brawl ? nextReceiver() : -1;
+    if (ph === "open" && !brawl) {
+      upcomingRuns(now);
+    } else {
+      runTo.fill(-1);
+      runPace.fill(0);
+    }
     const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
@@ -1305,6 +1393,17 @@ export function simulateMovement(
             ct ?? stay ?? lead ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
           tx[idx] = clamp(ax, 0.5, L - 0.5);
           ty[idx] = clamp(ay, 0.3, W - 0.3);
+          continue;
+        }
+        if (runTo[idx]! >= 0 && idx !== receiverNext) {
+          // Sonraki paslardan birini alacak: topun gideceği yere önceden, yetişecek hızla koşar.
+          const run = keyframes[runTo[idx]!]!;
+          const [lx, ly] = landingOf(runTo[idx]!);
+          tx[idx] = clamp(lx, 0.5, L - 0.5);
+          ty[idx] = clamp(ly, 0.3, W - 0.3);
+          const due = Math.max(0.5, (run.kickAt ?? run.t) + RUN_DUE - now);
+          const gap = len(tx[idx]! - px[idx]!, ty[idx]! - py[idx]!);
+          runPace[idx] = clamp(gap / due / (speed[idx]! * fatigue[idx]!), CRUISE_PACE, 1);
           continue;
         }
         if (idx === receiverNext) {
@@ -1451,6 +1550,7 @@ export function simulateMovement(
           CRUISE_PACE + (1 - CRUISE_PACE) * near,
           CRUISE_PACE + ((back ? RECOVER_PACE : ADVANCE_PACE) - CRUISE_PACE) * late,
         );
+        if (runPace[idx]! > p) p = runPace[idx]!;
         if (p < 1) invArrive = INV_CRUISE_ARRIVE;
       }
       let vmax = speed[idx]! * fatigue[idx]! * p;
