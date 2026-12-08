@@ -150,10 +150,13 @@ const JOG = 0.75;
  * Açık oyunda tempo (yalnızca görsel): topla, pasla, presle, markajla ya da kontrayla işi olmayan
  * oyuncu yerine azami hızının bu oranıyla (jog) gider ve yerine `CRUISE_ARRIVE` sn'de yavaşlayarak
  * varır. Topa `PACE_BALL_FAR` m'den yaklaştıkça hızlanır, `PACE_BALL_NEAR` m'de tam hız; yerinden
- * `PACE_GAP_NEAR` m'den uzak düştükçe hızlanır, `PACE_GAP_FAR` m'de `RECOVER_PACE` (geri koşu).
+ * `PACE_GAP_NEAR` m'den uzak düştükçe hızlanır, `PACE_GAP_FAR` m'de kendi kalesine doğru
+ * `RECOVER_PACE` (geri koşu), ileri `ADVANCE_PACE`.
  */
 const CRUISE_PACE = 0.5;
 const RECOVER_PACE = 0.9;
+/** Yerinden uzak düşen oyuncunun ileri çıkışı (kendi kalesinden uzağa) bundan hızlı olmaz. */
+const ADVANCE_PACE = 0.65;
 const CRUISE_ARRIVE = 1.5;
 const INV_CRUISE_ARRIVE = 1 / CRUISE_ARRIVE;
 const PACE_BALL_NEAR = 12;
@@ -180,7 +183,10 @@ const FORWARD_X = 0.45;
 /** Kontra: top kendi yarımızda ya da orta sahada kazanılınca öndekiler bu süre (sn) ileri koşar. */
 const COUNTER_SECONDS = 6;
 const COUNTER_FROM_X = 0.6;
-/** Kontra koşusu ("Top kazanınca" talimatına göre): hemen ileri / dengeli / topu tut. */
+/**
+ * Kontra koşusu ("Top kazanınca" talimatına göre): hemen ileri (öndekiler depar atar) / dengeli /
+ * topu tut.
+ */
 const COUNTER_RUN = { direct: 0.15, balanced: 0.05, hold: 0 } as const;
 /**
  * Adam adama markaj: savunan her saha oyuncusu yerine en yakın rakibi tutar (bir rakibe bir
@@ -189,6 +195,36 @@ const COUNTER_RUN = { direct: 0.15, balanced: 0.05, hold: 0 } as const;
  */
 const MARK_GAP = 1.5;
 const MARK_REACH = 30;
+/**
+ * Kompakt blok (yalnızca görsel): savunan takımın saha oyuncuları arka hattına doğru bu oranda
+ * sıkışır (pres her basamakta `COMPACT_PRESS` kadar açar: önde baskı yapan takım daha uzun durur),
+ * enine de ortalarına doğru `COMPACT_WIDTH` oranında daralır. Top rakip yarıda ilerledikçe
+ * (`SQUEEZE_FROM` → `SQUEEZE_TO`, göreli x) sıkışma noktası arka hattan bloğun ortasına doğru
+ * `COMPACT_SQUEEZE` kadar çıkar: savunma öne gelir, forvetler fazla düşmez. Gerçek maçta savunan
+ * blok ~30–38 m boyunda, ~35–42 m enindedir.
+ */
+const COMPACT_LENGTH = 0.72;
+const COMPACT_PRESS = 0.04;
+const COMPACT_WIDTH = 0.85;
+const COMPACT_SQUEEZE = 0.5;
+const SQUEEZE_FROM = 0.4;
+const SQUEEZE_TO = 0.7;
+/**
+ * Baskı: topa en yakın saha oyuncusu top `PRESS_REACH` m içindeyse basar (pres her basamakta
+ * `PRESS_REACH_STEP` m uzatır / kısaltır); daha uzaktaysa bloğunda kalır, rakip stoperler topu kendi
+ * yarısında rahat dolaştırır. Pres `PRESS_SPRINT` ve üstündeyse topa depar atar, altında topa
+ * yaklaştıkça hızlanır (`move` › tempo).
+ */
+const PRESS_REACH = 20;
+const PRESS_REACH_STEP = 5;
+const PRESS_SPRINT = 4;
+/**
+ * Yoğun pres yoksa topa en yakın ikinci oyuncu basmaz, topla kendi kalesi arasında `COVER_DIST` m
+ * geride pas yolunu kapatır; topun peşinden koşmaz, jogla kayar. Top kendi bakışından
+ * `COVER_MAX_X`'ten ilerideyse (rakip kendi yarısında) kapatan yok.
+ */
+const COVER_DIST = 7;
+const COVER_MAX_X = 0.6;
 
 // --- Kavga (görsel; GAME_DESIGN › Derbiler › Kavga) ---
 /** Birim çemberde 12 yön (sabit sayılar: `sin`/`cos` platformlar arası birebir aynı değil). */
@@ -958,13 +994,54 @@ export function simulateMovement(
   let regainSide: Side = possSide;
   let regainAt = -Infinity;
   let regainX = 0;
-  /** Bu adımda tam hızla koşması gereken oyuncular (top, pas, pres, markaj, kontra; `move`). */
+  /**
+   * Bu adımdaki koşu (`move`): 1 tam hız (top, pas, pres, markaj, kontra), 2 pas yolunu kapatan
+   * (topa yakınlıktan hızlanmaz), 0 tempo.
+   */
   const rush = new Uint8Array(N);
   /** Adam adama markajda her oyuncunun tuttuğu rakip (−1: alanında); eşleşmede kullanılanlar. */
   const markOf = new Int32Array(N).fill(-1);
   const marked = new Uint8Array(N);
   const zoneX = new Float64Array(11);
   const zoneY = new Float64Array(11);
+  /** Savunan takımın yerleri (takıma göreli; kompakt blok, bkz. `defendBlock`). */
+  const blockX = new Float64Array(N);
+  const blockY = new Float64Array(N);
+
+  /**
+   * Savunan takımın blok yerleri: motorun şekli (`defendX`, `defendY`) ve taktiğin ekrandaki
+   * kayması (`lookX`), sonra arka hatta ve ortaya doğru sıkışma (`COMPACT_*`).
+   */
+  const defendBlock = (side: Side, rbx: number, rby: number, now: number) => {
+    const base = side === "home" ? 0 : 11;
+    const shape = shapes[side];
+    const tIns = ins[side];
+    let back = Infinity;
+    let front = -Infinity;
+    let sumY = 0;
+    let n = 0;
+    for (let slot = 1; slot < 11; slot++) {
+      const idx = base + slot;
+      const s = shape.slots[slot]!;
+      blockX[idx] = lookX(defendX(s, tIns, rbx), tIns, s.x, false, rbx);
+      blockY[idx] = defendY(s, rby);
+      if (now >= offAt[idx]!) continue;
+      if (blockX[idx]! < back) back = blockX[idx]!;
+      if (blockX[idx]! > front) front = blockX[idx]!;
+      sumY += blockY[idx]!;
+      n++;
+    }
+    if (n === 0) return;
+    const length = COMPACT_LENGTH + COMPACT_PRESS * (tIns.pressing - 3);
+    const midY = sumY / n;
+    const squeeze = clamp((rbx - SQUEEZE_FROM) / (SQUEEZE_TO - SQUEEZE_FROM), 0, 1);
+    const anchor = back + (front - back) * COMPACT_SQUEEZE * squeeze;
+    for (let slot = 1; slot < 11; slot++) {
+      const idx = base + slot;
+      blockX[idx] = anchor + (blockX[idx]! - anchor) * length;
+      blockY[idx] = midY + (blockY[idx]! - midY) * COMPACT_WIDTH;
+    }
+  };
 
   /**
    * Taktiğin ekrandaki kayması (göreli x; bkz. `LOOK_*`). Top kendi kalemize yaklaştıkça söner;
@@ -982,16 +1059,14 @@ export function simulateMovement(
    * yerine göre) alan yerine en yakın, henüz tutulmayan rakip saha oyuncusunu alır (`markOf`):
    * defans forvetleri, orta saha orta sahayı tutar.
    */
-  const assignMarks = (side: Side, rbx: number, rby: number, now: number) => {
+  const assignMarks = (side: Side, now: number) => {
     const home = side === "home";
     const base = home ? 0 : 11;
     const oBase = 11 - base;
     const shape = shapes[side];
-    const tIns = ins[side];
     for (let slot = 1; slot < 11; slot++) {
-      const s = shape.slots[slot]!;
-      const rx = lookX(defendX(s, tIns, rbx), tIns, s.x, false, rbx);
-      const ry = defendY(s, rby);
+      const rx = blockX[base + slot]!;
+      const ry = blockY[base + slot]!;
       zoneX[slot] = home ? rx * L : (1 - rx) * L;
       zoneY[slot] = home ? ry * W : (1 - ry) * W;
     }
@@ -1118,9 +1193,11 @@ export function simulateMovement(
       const oppLine = home ? 1 - lineAway / L : lineHome / L;
       const tIns = ins[side];
 
-      // Baskı: topa en yakın 1 (yoğun preste 2) saha oyuncusu.
+      // Baskı: topa en yakın 1 (yoğun preste 2) saha oyuncusu, top `PRESS_REACH` içindeyse.
       let press1 = -1;
       let press2 = -1;
+      /** Yoğun pres yoksa ikinci en yakın topa basmaz, arkada kapatır (`COVER_DIST`). */
+      let cover = -1;
       if (!inPos && ph === "open") {
         let d1 = Infinity;
         let d2 = Infinity;
@@ -1140,12 +1217,18 @@ export function simulateMovement(
             press2 = idx;
           }
         }
-        if (tIns.pressing < 4) press2 = -1;
+        const reach = PRESS_REACH + PRESS_REACH_STEP * (tIns.pressing - 3);
+        if (d1 > reach * reach) {
+          press1 = -1;
+          press2 = -1;
+        } else if (tIns.pressing < 4) {
+          if (rbx < COVER_MAX_X) cover = press2;
+          press2 = -1;
+        }
       }
+      if (!inPos) defendBlock(side, rbx, rby, now);
       for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
-      if (!inPos && ph === "open" && !brawl && tIns.marking === "man") {
-        assignMarks(side, rbx, rby, now);
-      }
+      if (!inPos && ph === "open" && !brawl && tIns.marking === "man") assignMarks(side, now);
       // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
       const regainRel = home ? regainX / L : 1 - regainX / L;
       const counterRun =
@@ -1166,12 +1249,14 @@ export function simulateMovement(
           (flight !== null && idx === flight.receiver) ||
           idx === receiverNext ||
           idx === cutterNext ||
-          idx === press1 ||
+          (idx === press1 && tIns.pressing >= PRESS_SPRINT) ||
           idx === press2 ||
           markOf[idx]! >= 0 ||
-          (counterRun > 0 && slot > 0 && shapes[side].slots[slot]!.x >= FORWARD_X)
+          (counterRun >= COUNTER_RUN.direct && slot > 0 && shapes[side].slots[slot]!.x >= FORWARD_X)
             ? 1
-            : 0;
+            : idx === cover
+              ? 2
+              : 0;
         if (now >= offAt[idx]!) {
           // Kırmızı kart: orta çizgi hizasında kenara yürür.
           tx[idx] = L / 2 + (home ? -4 : 4) + slot * 0.3;
@@ -1274,8 +1359,8 @@ export function simulateMovement(
           rx = home ? mx / L : 1 - mx / L;
           ry = home ? my / W : 1 - my / W;
         } else {
-          rx = lookX(defendX(s, tIns, rbx), tIns, s.x, false, rbx);
-          ry = defendY(s, rby);
+          rx = blockX[idx]!;
+          ry = blockY[idx]!;
         }
         rx += 0.012 * noiseX[idx]!;
         ry += 0.02 * noiseY[idx]!;
@@ -1307,6 +1392,13 @@ export function simulateMovement(
         } else if (idx === press2) {
           rx = rbx - 0.04;
           ry = rby + (ry > rby ? 0.05 : -0.05);
+        } else if (idx === cover) {
+          // Topla kendi kalesinin ortası arasında, topun gerisinde.
+          const gx = -rbx * L;
+          const gy = (0.5 - rby) * W;
+          const d = Math.max(len(gx, gy), 1e-6);
+          rx = rbx + (gx / d) * (COVER_DIST / L);
+          ry = rby + (gy / d) * (COVER_DIST / W);
         }
         setTarget(idx, home, rx, ry);
         if (ph === "freeKick" && !inPos) {
@@ -1343,16 +1435,21 @@ export function simulateMovement(
       if (d2 < 1e-4 && cvx === 0 && cvy === 0) continue;
       let p = now >= offAt[idx]! ? 0.35 : pace;
       let invArrive = INV_ARRIVE;
-      if (open && p === 1 && !rush[idx]) {
+      if (open && p === 1 && rush[idx] !== 1) {
         // Tempo: işi olmayan oyuncu yerine jogla gider; topa yaklaştıkça ya da yerinden çok
         // uzak düştükçe hızlanır (gerçek maçta oyuncular zamanın çoğunu yürüyüp jogla geçirir).
         const toBall = len(px[idx]! - bx, py[idx]! - by);
-        const near = clamp((PACE_BALL_FAR - toBall) / (PACE_BALL_FAR - PACE_BALL_NEAR), 0, 1);
+        const near =
+          rush[idx] === 2
+            ? 0
+            : clamp((PACE_BALL_FAR - toBall) / (PACE_BALL_FAR - PACE_BALL_NEAR), 0, 1);
         const gap = Math.sqrt(d2);
         const late = clamp((gap - PACE_GAP_NEAR) / (PACE_GAP_FAR - PACE_GAP_NEAR), 0, 1);
+        // Kendi kalesine doğru geri koşu hızlı, ileri çıkış sakin.
+        const back = idx < 11 ? dx < 0 : dx > 0;
         p = Math.max(
           CRUISE_PACE + (1 - CRUISE_PACE) * near,
-          CRUISE_PACE + (RECOVER_PACE - CRUISE_PACE) * late,
+          CRUISE_PACE + ((back ? RECOVER_PACE : ADVANCE_PACE) - CRUISE_PACE) * late,
         );
         if (p < 1) invArrive = INV_CRUISE_ARRIVE;
       }
