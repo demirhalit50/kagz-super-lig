@@ -24,6 +24,9 @@ export function toEngineTeam(
     position: p.position,
     age: p.age,
     attributes: p.attributes,
+    // Kişilik maça da yansır (GAME_DESIGN › Kişilik maçta): denge ve adalet ölçümleri gerçek
+    // ligdeki kişilik dağılımıyla yapılır.
+    personality: p.personality,
   }));
   const tactic = autoPickTactic(
     squad.map((p, i) => ({

@@ -1,4 +1,4 @@
-import type { Attributes } from "@kagz/shared";
+import type { Attributes, Personality } from "@kagz/shared";
 import { MODEL } from "./model";
 import { clamp, scale } from "./modifiers";
 import type { EnginePlayer } from "./types";
@@ -11,8 +11,20 @@ import type { EnginePlayer } from "./types";
 /** Maça giriş kondisyonu (girdi yoksa tam hazır). */
 export const startingCondition = (p: EnginePlayer): number => clamp(p.condition ?? 100, 0, 100);
 
-/** Günün formu seviyesi (−2…+2, girdi yoksa normal). */
-export const formLevel = (p: EnginePlayer): number => clamp(Math.round(p.form ?? 0), -2, 2);
+/**
+ * Kişiliğe göre geçerli form (GAME_DESIGN › Kişilik maçta): profesyonelin formu "çok kötü" çıkmaz;
+ * çıkarsa "kötü" sayılır. Çekilen form (girdideki, doğrulanabilir değer) değişmez; maçta ve
+ * ekranda bu değer geçerlidir.
+ */
+export function effectiveForm(form: number, personality?: Personality): number {
+  const level = clamp(Math.round(form), -2, 2);
+  return personality === "professional"
+    ? Math.max(level, MODEL.personality.professionalMinForm)
+    : level;
+}
+
+/** Günün formu seviyesi (−2…+2, girdi yoksa normal; kişiliğe göre). */
+export const formLevel = (p: EnginePlayer): number => effectiveForm(p.form ?? 0, p.personality);
 
 /** Dakika başına kondisyon kaybı: düşük kondisyon özelliği, yaş ve yoğun pres hızlandırır. */
 export function drainPerMinute(
@@ -120,10 +132,22 @@ export function matchLevelShift(lineups: readonly (readonly EnginePlayer[])[]): 
   };
 }
 
-/** Gol sonrası moral değişimi. */
-export function moraleAfterGoal(morale: number, scored: boolean): number {
+/**
+ * Kaptanın gol yiyince moral düşüşünü azaltma oranı (GAME_DESIGN › Vurucular ve kaptan):
+ * soğukkanlılık ve karar verme ortalaması `MODEL.captain.from` ve altında 0, `full`'de
+ * `maxRelief`, arası doğrusal. Görünen özelliklerden hesaplanır (form ve yorgunluk hariç).
+ */
+export function captainRelief(captain: EnginePlayer, maxRelief: number): number {
+  const C = MODEL.captain;
+  const { composure, decisions } = captain.attributes.mental;
+  const share = clamp(((composure + decisions) / 2 - C.from) / (C.full - C.from), 0, 1);
+  return clamp(maxRelief, 0, 1) * share;
+}
+
+/** Gol sonrası moral değişimi. `relief`: yiyen takımda kaptanın azalttığı pay (0–1; yoksa 0). */
+export function moraleAfterGoal(morale: number, scored: boolean, relief = 0): number {
   const M = MODEL.morale;
-  return clamp(scored ? morale + M.goalFor : morale - M.goalAgainst, -M.max, M.max);
+  return clamp(scored ? morale + M.goalFor : morale - M.goalAgainst * (1 - relief), -M.max, M.max);
 }
 
 /** Bir dakikada moral dengeye (0) döner. */

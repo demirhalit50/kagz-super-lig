@@ -184,6 +184,18 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
 
     // Vuruş tipi (GAME_DESIGN › Vuruş tipi): oranlar girdiyle dondurulur, her şut olayında tip var.
     expect(packet.input.config.aerialShots).toEqual(DEFAULT_ENGINE_CONFIG.aerialShots);
+    // Kaptan ve kişilik (GAME_DESIGN › Vurucular ve kaptan, Kişilik maçta): ayarlar ve her
+    // oyuncunun kişiliği girdiyle dondurulur; sıradan lig maçı büyük maç değildir (hırslı artısı 0).
+    expect(packet.input.config.captainMaxRelief).toBe(0.4);
+    expect(packet.input.config.personality).toEqual({ ambitiousBonus: 0, lazyLateDrain: 0.15 });
+    const kinds = new Map(
+      (await db.select({ id: players.id, personality: players.personality }).from(players)).map(
+        (r) => [r.id, r.personality],
+      ),
+    );
+    for (const p of [...packet.input.home.players, ...packet.input.away.players]) {
+      expect(p.personality).toBe(kinds.get(p.id));
+    }
     const shots = detail.events.filter((e) => e.type === "shot");
     expect(shots.length).toBeGreaterThan(0);
     for (const e of shots) expect(e.shotKind).toBeDefined();
@@ -193,6 +205,30 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     expect(
       (await get("/api/matches/00000000-0000-4000-8000-000000000000/verification")).statusCode,
     ).toBe(404);
+  });
+
+  it("kaptan ve kişilik ayarları kilit anındaki değerleriyle girdiye yazılır", async () => {
+    await db.execute(
+      sql`insert into settings (key, value) values
+        ('engine.captain.maxRelief', '0.2'::jsonb),
+        ('engine.personality.lazyLateDrain', '0.3'::jsonb),
+        ('engine.personality.ambitiousBigMatch', '1'::jsonb)`,
+    );
+    const id = await addFixture(db, A.id, B.id, 30);
+    expect((await runMatchday(db)).locked).toEqual([id]);
+    await db.execute(
+      sql`delete from settings where key in
+        ('engine.captain.maxRelief', 'engine.personality.lazyLateDrain', 'engine.personality.ambitiousBigMatch')`,
+    );
+    const [row] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id));
+    // Sıradan lig maçı büyük maç değil: hırslı artısı ayar ne olursa olsun 0 yazılır.
+    expect(row!.input.config).toMatchObject({
+      captainMaxRelief: 0.2,
+      personality: { ambitiousBonus: 0, lazyLateDrain: 0.3 },
+    });
+    const summary = await runMatchday(db, { now: inMinutes(31) });
+    expect(summary.played.map((p) => p.fixtureId)).toEqual([id]);
+    expect(summary.failed).toEqual([]);
   });
 
   it("geciken maç tek çalışmada kilitlenip oynatılır (sunucu kapalı kaldıysa telafi)", async () => {

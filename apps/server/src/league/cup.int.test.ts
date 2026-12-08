@@ -201,6 +201,8 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
         .where(eq(matchInputs.fixtureId, t.fixtureId));
       expect(input!.input.config).toMatchObject({ extraTimeSeconds: 1800, penaltyShootout: true });
       expect(input!.input.config.homeAdvantage).not.toBe(0);
+      // Final dışındaki kupa maçı büyük maç değil (GAME_DESIGN › Kişilik maçta).
+      expect(input!.input.config.personality!.ambitiousBonus).toBe(0);
       expect(input!.input.home.underdogBonus).toBe(
         t.underdogClubId === t.homeClubId ? 0.5 : undefined,
       );
@@ -298,6 +300,8 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
       .from(matchInputs)
       .where(eq(matchInputs.fixtureId, played.fixtureId));
     expect(input!.input.config.homeAdvantage).toBe(0);
+    // Kupa finali büyük maçtır: hırslı oyuncunun artısı girdiye yazılır.
+    expect(input!.input.config.personality!.ambitiousBonus).toBe(0.25);
     const runnerUp =
       played.winnerClubId === played.homeClubId ? played.awayClubId : played.homeClubId;
     const finalPrizes = await db

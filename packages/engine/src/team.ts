@@ -12,6 +12,7 @@ import type {
 } from "@kagz/shared";
 import { weightedAttributeAverage } from "./ability";
 import {
+  captainRelief,
   drainPerMinute,
   effectiveAttributes,
   formLevel,
@@ -114,6 +115,12 @@ export interface TeamState {
    * oyundan çıkınca (değişiklik, kırmızı kart) motor seçer.
    */
   takers: { penalty: number; freeKick: number; corner: number };
+  /**
+   * Kaptanın ilk 11'deki yuvası (GAME_DESIGN › Vurucular ve kaptan): taktikte seçilen oyuncu;
+   * seçilmediyse ya da ilk 11'de değilse motor seçer (`pickCaptain`). Maç boyunca değişmez: kaptan
+   * oyundan çıkınca etki biter, yeni kaptan atanmaz (`concedingRelief`).
+   */
+  captain: number;
   /** Taktik gücü (EngineConfig.tacticStrength): seçeneklerin kondisyon ve yerleşim etkileri için. */
   strength: number;
   /** Yakın markaj: taktikte seçilen rakip oyuncunun id'si (yoksa undefined). */
@@ -167,8 +174,13 @@ export interface TeamState {
   drain: number[];
   /** Günün formu (−2…+2). */
   form: number[];
-  /** Basın toplantısı morali ve kupa ateşi: bütün özelliklere eklenen değer (yoksa 0). */
-  moraleBonus: number;
+  /**
+   * Bütün özelliklere eklenen değerler (yoksa 0; `attributeBonus`): basın toplantısı morali (medya
+   * düşkününde iki katı), kupa ateşi ve büyük maçta hırslı oyuncunun artısı.
+   */
+  pressBonus: number;
+  underdogBonus: number;
+  ambitiousBonus: number;
   /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
   tired: number[];
   /** Maç içi moral (−1…+1). */
@@ -237,8 +249,11 @@ function weightedAverage(weights: readonly number[], values: readonly number[]):
   return sw > 0 ? sv / sw : 10;
 }
 
-/** Moral ve kupa ateşi toplamının sınırı (özellik puanı; girdi bozuksa maçı çarpıtmasın). */
-const MAX_MORALE_BONUS = 2;
+/**
+ * Moral, kupa ateşi ve kişilik artısı toplamının sınırı (özellik puanı; girdi bozuksa maçı
+ * çarpıtmasın).
+ */
+const MAX_ATTRIBUTE_BONUS = 2;
 
 const clampLoss = (loss: number | undefined) => 1 - Math.min(0.5, Math.max(0, loss ?? 0));
 
@@ -273,7 +288,63 @@ function scenarioShapes(team: EngineTeam, players: EnginePlayer[]): PerScenario<
   return out;
 }
 
-export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState {
+/**
+ * Kaptan seçilmediyse motor seçer: ilk 11'den soğukkanlılık ve karar verme ortalaması (görünen
+ * özellikler) en yüksek oyuncu; eşitlikte küçük yuva. Kimliğe değil yalnızca özelliklere bakar.
+ */
+function pickCaptain(players: readonly EnginePlayer[]): number {
+  const score = (p: EnginePlayer) => p.attributes.mental.composure + p.attributes.mental.decisions;
+  let best = 0;
+  for (let i = 1; i < players.length; i++) {
+    if (score(players[i]!) > score(players[best]!)) best = i;
+  }
+  return best;
+}
+
+/**
+ * Kaptanın, takımı gol yediğinde moral düşüşünü azaltma oranı (0–1). Kaptan sahada değilse
+ * (değiştirildi, kırmızı kart gördü, sakatlandı) 0: etki biter, yeni kaptan atanmaz.
+ */
+export function concedingRelief(state: TeamState, maxRelief: number): number {
+  const slot = state.captain;
+  if (
+    slot < 0 ||
+    state.players[slot] !== state.starters[slot] ||
+    state.sentOffAt[slot] !== Infinity ||
+    state.injured[slot]
+  ) {
+    return 0;
+  }
+  return captainRelief(state.players[slot]!, maxRelief);
+}
+
+/**
+ * Oyuncunun bütün özelliklerine eklenen değer: basın toplantısı morali (medya düşkününde
+ * `MODEL.personality.mediaMorale` katı), kupa ateşi ve büyük maçta hırslı oyuncunun artısı
+ * (GAME_DESIGN › Kişilik maçta). Toplam ±`MAX_ATTRIBUTE_BONUS` ile sınırlıdır.
+ */
+function attributeBonus(state: TeamState, p: EnginePlayer): number {
+  const press =
+    p.personality === "mediaDarling"
+      ? state.pressBonus * MODEL.personality.mediaMorale
+      : state.pressBonus;
+  const big = p.personality === "ambitious" ? state.ambitiousBonus : 0;
+  return Math.min(
+    MAX_ATTRIBUTE_BONUS,
+    Math.max(-MAX_ATTRIBUTE_BONUS, press + state.underdogBonus + big),
+  );
+}
+
+/**
+ * `ambitiousBonus`: büyük maçta (derbi, kupa finali, play-off) hırslı oyuncunun bütün
+ * özelliklerine eklenen değer (`EngineConfig.personality.ambitiousBonus`; yoksa 0).
+ */
+export function buildTeam(
+  team: EngineTeam,
+  side: Side,
+  strength = 1,
+  ambitiousBonus = 0,
+): TeamState {
   const slots = FORMATION_SLOTS[team.tactic.formation];
   const byId = new Map(team.players.map((p) => [p.id, p]));
   const players: EnginePlayer[] = new Array(11);
@@ -335,6 +406,7 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
       freeKick: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.freeKick),
       corner: players.findIndex((p) => p.id === team.tactic.setPieceTakers?.corner),
     },
+    captain: -1,
     strength,
     tightTarget: team.tactic.tightMarking,
     doubleTarget: team.tactic.doubleMarking,
@@ -365,10 +437,9 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     condition,
     drain: [],
     form,
-    moraleBonus: Math.min(
-      MAX_MORALE_BONUS,
-      Math.max(-MAX_MORALE_BONUS, (team.moraleBonus ?? 0) + (team.underdogBonus ?? 0)),
-    ),
+    pressBonus: team.moraleBonus ?? 0,
+    underdogBonus: team.underdogBonus ?? 0,
+    ambitiousBonus: Math.max(0, ambitiousBonus),
     tired: [],
     morale: 0,
     booked: players.map(() => false),
@@ -388,6 +459,8 @@ export function buildTeam(team: EngineTeam, side: Side, strength = 1): TeamState
     attackTechnique: [],
     aerialTargets: [],
   };
+  const chosenCaptain = players.findIndex((p) => p.id === team.tactic.setPieceTakers?.captain);
+  state.captain = chosenCaptain >= 0 ? chosenCaptain : pickCaptain(players);
   restyle(state);
   computeDrain(state);
   computeWeights(state);
@@ -881,7 +954,7 @@ export function refreshTeam(state: TeamState): void {
       state.form[i]!,
       state.condition[i]!,
       state.shift,
-      state.moraleBonus,
+      attributeBonus(state, state.players[i]!),
     );
     state.tired[i] = tired;
     changed = true;

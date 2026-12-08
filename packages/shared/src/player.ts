@@ -36,7 +36,8 @@ export const POSITION_LABELS: Record<Position, string> = {
 
 /**
  * Kişilik (GAME_DESIGN › Kişilik). Çoğunluk standarttır (kullanıcı isteği, 2026-12-07); diğerleri
- * gelişim hızını biraz değiştirir ve spikerin haberlerine malzeme olur.
+ * gelişim hızını biraz değiştirir, maça küçük etkilerle yansır (GAME_DESIGN › Kişilik maçta) ve
+ * spikerin haberlerine malzeme olur.
  */
 export const PERSONALITIES = [
   "standard",
@@ -54,6 +55,18 @@ export const PERSONALITY_LABELS: Record<Personality, string> = {
   lazy: "Tembel",
   professional: "Profesyonel",
   mediaDarling: "Medya düşkünü",
+};
+
+/**
+ * Kişiliğin maçtaki etkisi, oyuncu profilinde gösterilen tek cümle (GAME_DESIGN › Kişilik maçta).
+ * Sayılar ayardan (`engine.personality.*`) geldiği için metinde yer almaz.
+ */
+export const PERSONALITY_DESCRIPTIONS: Record<Personality, string> = {
+  standard: "Maçta ek bir etkisi yok.",
+  ambitious: "Derbide, kupa finalinde ve play-off maçında bütün özellikleri biraz artar.",
+  lazy: "75. dakikadan sonra kondisyonu daha hızlı düşer.",
+  professional: "Günün formu çok kötü çıkmaz; çıkarsa kötü sayılır.",
+  mediaDarling: "Basın toplantısının moral etkisi onda iki katıdır.",
 };
 
 export const AGING_PROFILES = ["early", "normal", "late"] as const;

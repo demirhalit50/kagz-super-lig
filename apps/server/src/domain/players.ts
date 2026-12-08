@@ -90,7 +90,10 @@ export function rowToPublic(row: PlayerRow, view: PotentialView): PlayerPublic {
   );
 }
 
-/** Motor girdisi: yalnızca görünen değerler. */
+/**
+ * Motor girdisi: yalnızca görünen değerler. Kişilik oyuncu profilinde herkese açıktır; maça küçük
+ * etkileri vardır (GAME_DESIGN › Kişilik maçta).
+ */
 export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
   return {
     id: p.id,
@@ -99,6 +102,7 @@ export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
     position: p.position,
     age: p.age,
     attributes: p.attributes,
+    personality: p.personality,
   };
 }
 

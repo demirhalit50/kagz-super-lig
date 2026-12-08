@@ -217,10 +217,12 @@ describe.runIf(HAS_TEST_DB)("iki lig ve düşme-çıkma (gerçek veritabanı)", 
     expect(prizes.every((t) => t.kind === "performance")).toBe(true);
 
     const [input] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, id));
+    // Play-off büyük maçtır (GAME_DESIGN › Kişilik maçta): hırslı oyuncunun artısı girdide.
     expect(input!.input.config).toMatchObject({
       homeAdvantage: 0,
       extraTimeSeconds: 1800,
       penaltyShootout: true,
+      personality: { ambitiousBonus: 0.25, lazyLateDrain: 0.15 },
     });
 
     const after = LeagueStructureSchema.parse(await get("/api/league/structure"));

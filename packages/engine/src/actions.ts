@@ -158,6 +158,7 @@ import {
   activeScenario,
   averageCondition,
   bestBenchFor,
+  concedingRelief,
   fatigueBenchFor,
   longThrower,
   personalAt,
@@ -1191,7 +1192,8 @@ function scoreGoal(c: MatchContext, scorer: number, xg: number | null, scorerSid
   // "Erken gol yiyince" senaryosu (paket 2): ilk 20 dakikada yenen gol.
   if (clockSeconds(c) < MODEL.scenarios.earlyGoalBefore * 60) D.concededEarly = true;
   A.morale = moraleAfterGoal(A.morale, true);
-  D.morale = moraleAfterGoal(D.morale, false);
+  // Kaptan sahadaysa yenen golün moral düşüşü azalır (GAME_DESIGN › Vurucular ve kaptan).
+  D.morale = moraleAfterGoal(D.morale, false, concedingRelief(D, c.cfg.captainMaxRelief));
   emit(c, "goal", c.pos, scorer, {
     ...(xg !== null ? { xg } : {}),
     ...(scorerSide ? { playerSide: scorerSide } : {}),

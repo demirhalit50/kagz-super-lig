@@ -242,12 +242,19 @@ export function tickMinutes(c: MatchContext, refresh: (team: TeamState) => void)
     const rest = Math.min(60, c.pausedSinceTick);
     c.pausedSinceTick -= rest;
     const active = (60 - rest) / 60;
+    // Tembel oyuncu (GAME_DESIGN › Kişilik maçta): maç saati 75:00'ı geçince kondisyonu daha hızlı
+    // düşer. Biten dakikanın başındaki maç saatine bakılır.
+    const lateDrain =
+      clockAt(c, (c.minute - 1) * 60) >= MODEL.personality.lazyFromMinute * 60
+        ? 1 + Math.max(0, c.cfg.personality.lazyLateDrain)
+        : 1;
     for (const team of [c.teams.home, c.teams.away]) {
       for (let i = 0; i < team.condition.length; i++) {
-        team.condition[i] = Math.max(
-          MODEL.condition.floor,
-          team.condition[i]! - team.drain[i]! * active,
-        );
+        const drain =
+          lateDrain !== 1 && team.players[i]!.personality === "lazy"
+            ? team.drain[i]! * lateDrain
+            : team.drain[i]!;
+        team.condition[i] = Math.max(MODEL.condition.floor, team.condition[i]! - drain * active);
       }
       team.morale = moraleDecay(team.morale);
       refresh(team);
@@ -390,6 +397,13 @@ export function eventMinute(p: PeriodClock, t: number): { minute: number; added?
 export function clockSeconds(c: MatchContext): number {
   const p = c.periods[c.periods.length - 1]!;
   return p.clock + (c.t - p.start);
+}
+
+/** Geçen sürenin `t` anındaki (sn) maç saati: o anı içeren devreye göre (`clockSeconds` gibi). */
+export function clockAt(c: MatchContext, t: number): number {
+  let p = c.periods[0]!;
+  for (const period of c.periods) if (period.start <= t) p = period;
+  return p.clock + (t - p.start);
 }
 
 /**

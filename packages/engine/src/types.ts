@@ -8,6 +8,8 @@ import type {
   MatchRatings,
   MatchStats,
   PerScenario,
+  Personality,
+  PersonalityEffects,
   Position,
   PositionFrame,
   Score,
@@ -31,6 +33,11 @@ export interface EnginePlayer {
   condition?: number;
   /** Günün formu: −2 çok kötü … +2 çok iyi. Yoksa 0 (normal). Sunucu üretir. */
   form?: number;
+  /**
+   * Kişilik (GAME_DESIGN › Kişilik maçta): maça küçük, yalnızca o maç için geçerli etkiler. Herkese
+   * açık bir oyuncu değeridir (kimlik değil); yoksa standart (etkisiz).
+   */
+  personality?: Personality;
 }
 
 /** Motora giren takım. */
@@ -131,6 +138,17 @@ export interface EngineConfig {
    * ortalama oyuncu için; tekniği ve çevikliği yüksek oyuncu daha sık dener. Gerisi kafa.
    */
   aerialShots: AerialShotRates;
+  /**
+   * Kaptan (GAME_DESIGN › Vurucular ve kaptan): kaptan sahadayken takımı gol yediğinde moral
+   * düşüşü en çok bu oranda azalır (kaptanın soğukkanlılık ve karar verme ortalaması 20'yken;
+   * 10 ve altında hiç, arası doğrusal). 0 = kaptanın etkisi yok.
+   */
+  captainMaxRelief: number;
+  /**
+   * Kişiliğin maça etkileri (GAME_DESIGN › Kişilik maçta). `ambitiousBonus` yalnızca büyük maçta
+   * (derbi, kupa finali, play-off) sıfırdan büyüktür; sunucu kilitte yazar.
+   */
+  personality: PersonalityEffects;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -146,13 +164,16 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   penaltyShootout: false,
   brawl: null,
   aerialShots: { volley: 0.15, bicycle: 0.01 },
+  // TODO(design): GAME_DESIGN'daki sayılar öneri (kullanıcı isteği, 2026-12-07).
+  captainMaxRelief: 0.4,
+  personality: { ambitiousBonus: 0, lazyLateDrain: 0.15 },
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.28.0";
+export const ENGINE_VERSION = "0.29.0";
 
 export interface MatchResult {
   meta: {

@@ -38,6 +38,7 @@ export {
   type MatchResult,
 } from "./types";
 export { type ShootoutKick } from "./shootout";
+export { captainRelief, effectiveForm } from "./condition";
 export {
   DEFAULT_DEVELOPMENT_RULES,
   ageBase,

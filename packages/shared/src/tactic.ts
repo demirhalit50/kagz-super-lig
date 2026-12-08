@@ -304,7 +304,10 @@ export type ScenarioShape = z.infer<typeof ScenarioShapeSchema>;
 
 /**
  * Duran top vurucuları ve kaptan (paket 2), ilk 11'den. Verilmeyen ya da sahada olmayan için
- * motor seçer. Kaptanın oyuna etkisi yok (yalnızca kol bandı).
+ * motor seçer. Kaptan (GAME_DESIGN › Vurucular ve kaptan): sahadayken takımı gol yediğinde moral
+ * düşüşü azalır (soğukkanlılık ve karar verme ortalaması 10 ve altında %0, 20'de %40). Seçilmezse
+ * motor ilk 11'den bu ortalaması en yüksek oyuncuyu seçer; kaptan oyundan çıkınca etki biter, yeni
+ * kaptan atanmaz.
  */
 export const SET_PIECE_TAKERS = ["penalty", "freeKick", "corner", "captain"] as const;
 export type SetPieceTaker = (typeof SET_PIECE_TAKERS)[number];

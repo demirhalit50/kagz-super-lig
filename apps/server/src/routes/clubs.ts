@@ -1,9 +1,11 @@
+import { effectiveForm } from "@kagz/engine";
 import {
   OPPONENT_ANALYSIS_MATCHES,
   POSITIONS,
   TacticSchema,
   contract,
   type Club,
+  type DayForm,
   type Division,
   type MatchTactic,
 } from "@kagz/shared";
@@ -504,7 +506,14 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
         const inInput = locked.get(row.id);
         return {
           playerId: row.id,
-          form: fixture ? (inInput?.form ?? dayForm(fixture.seed, row.id)) : 0,
+          // Profesyonelin formu "çok kötü" çıkmaz (GAME_DESIGN › Kişilik maçta): maçta geçerli
+          // olan değer gösterilir (motorla aynı kural).
+          form: fixture
+            ? (effectiveForm(
+                inInput?.form ?? dayForm(fixture.seed, row.id),
+                row.personality,
+              ) as DayForm)
+            : 0,
           condition: Math.round(
             inInput?.condition ??
               entryCondition(

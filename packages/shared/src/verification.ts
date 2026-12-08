@@ -4,7 +4,7 @@ import { IdSchema } from "./common";
 import { KitDesignSchema } from "./kit";
 import { LiveTacticOrderSchema } from "./live-tactic";
 import { MatchStatsSchema, ScoreSchema } from "./match";
-import { PositionSchema } from "./player";
+import { PersonalitySchema, PositionSchema } from "./player";
 import { TacticSchema } from "./tactic";
 
 /**
@@ -35,6 +35,11 @@ export const MatchInputPlayerSchema = z
     condition: z.number().optional(),
     /** Günün formu (−2…+2); yoksa 0. */
     form: z.number().optional(),
+    /**
+     * Kişilik (GAME_DESIGN › Kişilik maçta; oyuncu profilinde zaten herkese açık). Motor maçtaki
+     * küçük etkileri bundan uygular. Bu özellikten önce kilitlenen maçta yok (etkisiz).
+     */
+    personality: PersonalitySchema.optional(),
   })
   .strict();
 
@@ -114,6 +119,24 @@ export const AerialShotRatesSchema = z
   .refine((r) => r.volley + r.bicycle <= 1, { message: "volley + bicycle > 1" });
 export type AerialShotRates = z.infer<typeof AerialShotRatesSchema>;
 
+/**
+ * Kişiliğin maça etkileri (GAME_DESIGN › Kişilik maçta; `settings` › `engine.personality.*`).
+ * Profesyonelin formu ve medya düşkününün morali sayı gerektirmez (motorun sabitleri).
+ */
+export const PersonalityEffectsSchema = z
+  .object({
+    /**
+     * Hırslı oyuncunun bütün özelliklerine eklenen değer. Yalnızca büyük maçta (derbi, kupa
+     * finali, play-off) sıfırdan büyüktür: sunucu kilitte `engine.personality.ambitiousBigMatch`
+     * yazar, diğer maçlarda 0.
+     */
+    ambitiousBonus: z.number().min(0).max(2),
+    /** Tembel oyuncunun 75. dakikadan sonra kondisyon kaybındaki artış oranı (0,15 = %15). */
+    lazyLateDrain: z.number().min(0).max(1),
+  })
+  .strict();
+export type PersonalityEffects = z.infer<typeof PersonalityEffectsSchema>;
+
 /** Motor ayarları (`settings` › `engine.*`); verilmeyenler motorun varsayılanıdır. */
 export const MatchInputConfigSchema = z
   .object({
@@ -137,6 +160,14 @@ export const MatchInputConfigSchema = z
     brawl: BrawlConfigSchema,
     /** Vole ve rövaşata oranları; bu özellikten önce kilitlenen maçta yok (motor varsayılanı). */
     aerialShots: AerialShotRatesSchema,
+    /**
+     * Kaptan (GAME_DESIGN › Vurucular ve kaptan; `engine.captain.maxRelief`): kaptan sahadayken
+     * gol yiyince moral düşüşü en çok bu oranda azalır (0,4 = %40). Bu özellikten önce kilitlenen
+     * maçta yok (motor varsayılanı).
+     */
+    captainMaxRelief: z.number().min(0).max(1),
+    /** Kişiliğin maça etkileri; bu özellikten önce kilitlenen maçta yok (motor varsayılanı). */
+    personality: PersonalityEffectsSchema,
   })
   .partial()
   .strict();

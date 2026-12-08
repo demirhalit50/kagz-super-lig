@@ -44,6 +44,26 @@ export const SETTINGS = {
     description:
       "Havadan gelen topa (orta, korner) vuruşta ortalama oyuncunun vole ve rövaşata olasılığı; gerisi kafa. Tekniği ve çevikliği yüksek oyuncu daha sık dener",
   },
+  // GAME_DESIGN › Vurucular ve kaptan (kullanıcı isteği, 2026-12-07). TODO(design): sayı öneri.
+  "engine.captain.maxRelief": {
+    schema: z.number().min(0).max(1),
+    default: DEFAULT_ENGINE_CONFIG.captainMaxRelief,
+    description:
+      "Kaptan sahadayken takımı gol yediğinde moral düşüşündeki en büyük azalma (0,4 = %40; kaptanın soğukkanlılık ve karar verme ortalaması 20'yken, 10 ve altında hiç). 0 = kaptanın etkisi yok",
+  },
+  // GAME_DESIGN › Kişilik maçta (kullanıcı isteği, 2026-12-07). TODO(design): sayılar öneri.
+  "engine.personality.ambitiousBigMatch": {
+    schema: z.number().min(0).max(2),
+    default: 0.25,
+    description:
+      "Hırslı oyuncunun derbide, kupa finalinde ve play-off maçında bütün özelliklerine eklenen değer",
+  },
+  "engine.personality.lazyLateDrain": {
+    schema: z.number().min(0).max(1),
+    default: DEFAULT_ENGINE_CONFIG.personality.lazyLateDrain,
+    description:
+      "Tembel oyuncunun 75. dakikadan sonra kondisyon kaybındaki artış oranı (0,15 = %15 daha hızlı)",
+  },
   // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
   // ~65–77 kondisyonla bitirir; ortalama oyuncu 3 günde tama yakın toparlanır, yaşlı ve kondisyonu
   // düşük oyuncu eksik başlar.
