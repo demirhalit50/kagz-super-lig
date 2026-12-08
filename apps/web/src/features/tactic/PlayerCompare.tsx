@@ -6,6 +6,8 @@ import {
   type PlayerPublic,
 } from "@kagz/shared";
 import { ArrowLeftRight, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { AbilityBadge } from "@/components/AbilityBadge";
 import { Button } from "@/components/ui/button";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { AttributeGroups, orderedGroups } from "@/features/squad/PlayerSheet";
@@ -21,10 +23,13 @@ export function PlayerInfo({
   player,
   status,
   onClose,
+  children,
 }: {
   player: PlayerPublic;
   status?: PlayerCondition;
   onClose: () => void;
+  /** Başlıkla özellikler arasına (ör. hızlı değişiklik listesi). */
+  children?: ReactNode;
 }) {
   return (
     <section
@@ -35,17 +40,20 @@ export function PlayerInfo({
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold">{fullName(player)}</h3>
           <p className="text-xs text-muted">
-            {POSITION_LABELS[player.position]} · {player.age} yaş · MY{" "}
-            <span className="font-semibold text-foreground tabular-nums">
-              {player.currentAbility}
-            </span>
+            {POSITION_LABELS[player.position]} · {player.age} yaş
             {status && ` · Form ${formLabel(status.form)} · %${status.condition}`}
           </p>
         </div>
+        <AbilityBadge
+          value={player.currentAbility}
+          label={`MY ${player.currentAbility}`}
+          className="ml-auto self-center"
+        />
         <Button variant="ghost" size="icon" aria-label="Kapat" onClick={onClose}>
           <X />
         </Button>
       </div>
+      {children}
       <AttributeGroups player={player} compact />
     </section>
   );

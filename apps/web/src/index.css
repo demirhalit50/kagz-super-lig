@@ -26,6 +26,13 @@
   --color-danger: #ff5c5c;
   --color-pitch: #1f6b3a;
   --color-pitch-dark: #1b5e33;
+  /* Güç ve özellik renkleri (zayıftan güçlüye; bkz. lib/rating.ts). Hepsi koyu zeminde ve dolgu
+     olarak koyu yazıyla okunur (kontrast ≥ 4,5). */
+  --color-rating-1: #ff5c5c;
+  --color-rating-2: #ff9f43;
+  --color-rating-3: #ffd166;
+  --color-rating-4: #a3e635;
+  --color-rating-5: #22c55e;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Space Grotesk", "Inter", ui-sans-serif, sans-serif;
@@ -169,6 +176,24 @@
 @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
   .sheet-panel {
     animation-name: dialog-in;
+  }
+}
+
+/* Taktik sahası: yer değiştiren oyuncu yeni yerine kayar, yedekten giren belirerek gelir. */
+@keyframes pitch-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pitch-glide {
+    transition:
+      left 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      top 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .pitch-pop {
+    animation: pitch-pop 200ms ease-out;
   }
 }
 

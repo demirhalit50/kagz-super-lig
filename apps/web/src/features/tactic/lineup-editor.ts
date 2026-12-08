@@ -264,6 +264,118 @@ export function swap(draft: LineupDraft, a: Spot, b: Spot): LineupDraft {
   return { ...draft, slots, bench };
 }
 
+/** Kalecinin saha yuvasında (ya da tersi) oynayamadığını gösteren ceza (`positionPenalty`). */
+const NOT_ALLOWED = 1000;
+
+/** Oyuncunun bu yuvadaki yaklaşık gücü: MY eksi mevki cezası (otomatik dizilimin kullandığı). */
+const slotStrength = (p: PlayerPublic, slot: Position) =>
+  p.currentAbility - positionPenalty(p.position, slot);
+
+/** "Yerine kim?" satırı: hedef yer, oraya gelecek oyuncu, mevki cezası ve güç farkı. */
+export interface SwapOption {
+  spot: Spot;
+  player: PlayerPublic;
+  /** Gelen oyuncunun yuvadaki mevki cezası (0: kendi mevkisi). */
+  penalty: number;
+  /** Yuvanın mevkisi. */
+  slotPosition: Position;
+  /** Yer değişince yuvadaki güç farkı (MY − ceza): artı iyileşme. */
+  gain: number;
+  /** Yuvada şu an oynayan (ilk 11'den aday seçerken: çıkacak oyuncu). */
+  current?: PlayerPublic;
+}
+
+/**
+ * İlk 11 yuvası seçilince yedek ve kadro dışından adaylar. Kalecilik kuralına uymayanlar
+ * (saha oyuncusu kaleye, kaleci sahaya) listelenmez. Sıra: oynayabilenler önce, sonra yuvadaki
+ * güç (MY − mevki cezası) yüksek olan.
+ */
+export function slotCandidates(
+  draft: LineupDraft,
+  players: PlayerPublic[],
+  slotIndex: number,
+): SwapOption[] {
+  const slot = FORMATION_LAYOUTS[draft.formation][slotIndex];
+  if (!slot) return [];
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const currentId = draft.slots[slotIndex];
+  const current = currentId ? byId.get(currentId) : undefined;
+  const base = current ? slotStrength(current, slot.position) : 0;
+  const onPitch = new Set(draft.slots.filter((id): id is string => !!id));
+  return players
+    .filter((p) => !onPitch.has(p.id) && positionPenalty(p.position, slot.position) < NOT_ALLOWED)
+    .map((p): SwapOption => ({
+      spot: spotOf(draft, p.id),
+      player: p,
+      penalty: positionPenalty(p.position, slot.position),
+      slotPosition: slot.position,
+      gain: slotStrength(p, slot.position) - base,
+      current,
+    }))
+    .sort(
+      (a, b) =>
+        Number(isAvailable(b.player)) - Number(isAvailable(a.player)) ||
+        b.gain - a.gain ||
+        a.player.lastName.localeCompare(b.player.lastName, "tr"),
+    );
+}
+
+/**
+ * Yedek ya da kadro dışı oyuncu seçilince ilk 11'deki yuvalar: oyuncunun girebileceği yuvalar,
+ * yuvadaki güce en çok katkı yapacağı yerden başlayarak.
+ */
+export function slotsFor(
+  draft: LineupDraft,
+  players: PlayerPublic[],
+  playerId: string,
+): SwapOption[] {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const player = byId.get(playerId);
+  if (!player || draft.slots.includes(playerId)) return [];
+  return FORMATION_LAYOUTS[draft.formation]
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot }) => positionPenalty(player.position, slot.position) < NOT_ALLOWED)
+    .map(({ slot, index }): SwapOption => {
+      const id = draft.slots[index];
+      const current = id ? byId.get(id) : undefined;
+      return {
+        spot: { kind: "slot", index },
+        player,
+        penalty: positionPenalty(player.position, slot.position),
+        slotPosition: slot.position,
+        gain:
+          slotStrength(player, slot.position) -
+          (current ? slotStrength(current, slot.position) : 0),
+        current,
+      };
+    })
+    .sort((a, b) => a.penalty - b.penalty || b.gain - a.gain);
+}
+
+/** İlk 11'in özeti: MY ortalaması, kondisyon ortalaması (verilirse) ve mevki dışı sayısı. */
+export function lineupSummary(
+  draft: LineupDraft,
+  players: PlayerPublic[],
+  condition?: (id: string) => number | undefined,
+): { average: number | null; condition: number | null; outOfPosition: number; filled: number } {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const layout = FORMATION_LAYOUTS[draft.formation];
+  const xi = draft.slots.flatMap((id, i) => {
+    const p = id ? byId.get(id) : undefined;
+    return p && layout[i] ? [{ p, slot: layout[i].position }] : [];
+  });
+  const avg = (xs: number[]) =>
+    xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null;
+  return {
+    average: avg(xi.map(({ p }) => p.currentAbility)),
+    condition: condition
+      ? avg(xi.flatMap(({ p }) => (condition(p.id) === undefined ? [] : [condition(p.id)!])))
+      : null,
+    outOfPosition: xi.filter(({ p, slot }) => positionPenalty(p.position, slot) > 0).length,
+    filled: xi.length,
+  };
+}
+
 /** Yedekteki oyuncuyu kadro dışına alır. */
 export function removeFromBench(draft: LineupDraft, index: number): LineupDraft {
   return { ...draft, bench: draft.bench.filter((_, i) => i !== index) };

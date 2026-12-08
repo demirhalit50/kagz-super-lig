@@ -26,6 +26,7 @@ import { ActionSheet, fieldClass } from "./ActionSheet";
 import { EditClubSheet } from "./EditClubSheet";
 import { ReleaseClubSheet } from "./ReleaseClubSheet";
 import { adminErrorMessage } from "./admin-errors";
+import { abilityTone } from "@/lib/rating";
 
 /**
  * Süper admin düzeltme aracı (Halit isteği): hata durumunda oyuncunun açık verisi düzeltilir.
@@ -98,7 +99,10 @@ export function PlayersAdmin() {
                     {p.firstName} {p.lastName}
                   </span>
                   <span className="text-xs text-muted">
-                    {POSITION_LABELS[p.position]} · {p.age} yaş · MY {p.currentAbility}
+                    {POSITION_LABELS[p.position]} · {p.age} yaş · MY{" "}
+                    <span className={cn("font-semibold", abilityTone(p.currentAbility))}>
+                      {p.currentAbility}
+                    </span>
                   </span>
                 </span>
                 <Button

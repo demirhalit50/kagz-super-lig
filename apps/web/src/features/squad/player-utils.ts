@@ -5,6 +5,7 @@ import {
   type PlayerPublic,
   type Position,
 } from "@kagz/shared";
+import { attributeBand, BAND_TEXT } from "@/lib/rating";
 
 /** Kart ve tabloda gösterilecek öne çıkan özellikler (mevkiye göre). */
 const KEY_ATTRIBUTES: Record<"GK" | "DEF" | "MID" | "ATT", AttributeKey[]> = {
@@ -36,13 +37,8 @@ export function keyAttributes(player: PlayerPublic) {
   }));
 }
 
-/** Özellik değeri rengi (1–20). */
-export function attributeTone(v: number): string {
-  if (v >= 16) return "text-success";
-  if (v >= 12) return "text-foreground";
-  if (v >= 8) return "text-muted";
-  return "text-danger";
-}
+/** Özellik değeri rengi (ham 1–20; beş bant, bkz. lib/rating.ts). */
+export const attributeTone = (v: number): string => BAND_TEXT[attributeBand(v)];
 
 export const fullName = (p: Pick<PlayerPublic, "firstName" | "lastName">) =>
   `${p.firstName} ${p.lastName}`;

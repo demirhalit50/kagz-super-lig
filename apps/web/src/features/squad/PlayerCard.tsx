@@ -9,9 +9,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { SeasonRatingBadge } from "@/features/match/RatingBadge";
 import { cn } from "@/lib/utils";
-import { attributeTone, fullName, keyAttributes } from "./player-utils";
-import { displayAttribute } from "@/lib/attribute-scale";
+import { fullName, keyAttributes } from "./player-utils";
 import { PlayerStatus } from "./PlayerStatus";
+import { AbilityBadge, AttributeBadge } from "@/components/AbilityBadge";
 
 /**
  * Mobil kadro kartı (390 px için tasarlandı). `onOpen` verilirse kartın tamamı dokunulabilir
@@ -61,9 +61,7 @@ export function PlayerCard({
             )}
             <NickTag playerId={player.id} />
           </h3>
-          <span className="font-display text-lg font-bold tabular-nums" title="Mevcut yetenek">
-            {player.currentAbility}
-          </span>
+          <AbilityBadge value={player.currentAbility} label={`MY ${player.currentAbility}`} />
         </div>
         {note && <p className="mt-0.5 truncate text-xs text-home">{note}</p>}
         <AvailabilityTags player={player} className="mt-1" />
@@ -87,8 +85,8 @@ export function PlayerCard({
           {keyAttributes(player).map((a) => (
             <div key={a.key} className="rounded-md bg-surface-2 px-1.5 py-1 text-center">
               <dt className="truncate text-[10px] text-muted">{a.label}</dt>
-              <dd className={cn("text-sm font-semibold tabular-nums", attributeTone(a.value))}>
-                {displayAttribute(a.value)}
+              <dd className="mt-0.5">
+                <AttributeBadge raw={a.value} />
               </dd>
             </div>
           ))}

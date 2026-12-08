@@ -3,10 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { clubKits, type Club } from "@kagz/shared";
 import { api } from "@/lib/api";
-import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { clubs, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { TacticPage } from "@/pages/TacticPage";
+import { nextMatchKitKind, TacticPage } from "@/pages/TacticPage";
 import { analysisSummary } from "./OpponentAnalysisCard";
 
 const realFetch = globalThis.fetch;
@@ -44,6 +45,41 @@ function renderPage() {
 }
 
 describe("taktik ekranı", () => {
+  it("yerine kim: ilk 11'den biri seçilince adaylar listelenir, tek dokunuşla girer", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const slot = () => screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
+    fireEvent.click(slot());
+
+    const list = screen.getByRole("region", { name: "Yerine kim?" });
+    const first = within(list).getAllByRole("button")[0]!;
+    const name = first.getAttribute("aria-label")!.split(" (")[0]!;
+    fireEvent.click(first);
+
+    expect(slot().getAttribute("aria-label")).toContain(name);
+    expect(screen.queryByRole("region", { name: "Yerine kim?" })).not.toBeInTheDocument();
+    expect(screen.getByText("Kaydedilmemiş değişiklik var.")).toBeInTheDocument();
+
+    // Yedekten biri seçilince "Kimin yerine?" listesi açılır.
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    fireEvent.click(within(bench).getAllByRole("button")[1]!);
+    expect(screen.getByRole("region", { name: "Kimin yerine?" })).toBeInTheDocument();
+  });
+
+  it("sahadaki forma sıradaki maçınkiyle açılır, diğeri seçilebilir", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const group = screen.getByRole("radiogroup", { name: "Sahada gösterilen forma" });
+    const next = within(group).getByRole("radio", { name: /\(sıradaki maçta\)/ });
+    expect(next).toHaveAttribute("aria-checked", "true");
+    const other = within(group)
+      .getAllByRole("radio")
+      .find((r) => r !== next)!;
+    fireEvent.click(other);
+    expect(other).toHaveAttribute("aria-checked", "true");
+    expect(next).toHaveAttribute("aria-checked", "false");
+  });
+
   it("kayıt yokken öneriyle açılır; dokununca özellik, ikinci dokunuşta karşılaştırma; yer değiştirip kaydeder", async () => {
     renderPage();
     expect(await screen.findByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
@@ -98,8 +134,12 @@ describe("taktik ekranı", () => {
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
 
     fireEvent.click(screen.getByRole("tab", { name: "Roller" }));
-    const gk = screen.getAllByRole("combobox")[0]!;
-    fireEvent.change(gk, { target: { value: "sweeperKeeper" } });
+    const gk = screen.getAllByRole("radiogroup", { name: /: rol$/ })[0]!;
+    fireEvent.click(within(gk).getByRole("radio", { name: "Libero kaleci" }));
+    expect(within(gk).getByRole("radio", { name: "Libero kaleci" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(screen.getByText(/savunmanın arkasını süpürür/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Talimatlar" }));
@@ -193,8 +233,11 @@ describe("taktik ekranı", () => {
     expect(saved.instructions).toMatchObject({ onLoss: "press", finalThird: "throughBall" });
   });
 
-  it("rakip analizi: sıradaki rakibin son maçları ve özet", async () => {
+  it("rakip analizi Rakip sekmesinde: sıradaki rakibin son maçları ve özet", async () => {
     renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    expect(screen.queryByRole("region", { name: "Rakip analizi" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Rakip" }));
     const card = await screen.findByRole("region", { name: "Rakip analizi" });
     expect(within(card).getByText(/son \d maç/)).toBeInTheDocument();
     const analysis = await api.getOpponentAnalysis({ params: { clubId: "club-1" } });
@@ -232,5 +275,31 @@ describe("rakip analizi özeti", () => {
     })!;
     expect(s).toMatchObject({ formation: "4-3-3", formationCount: 2 });
     expect(s.constant).toEqual(["Savunma hattı: 5/5 (yüksek)", "Ofsayt tuzağı: Açık"]);
+  });
+});
+
+describe("sıradaki maçın forması", () => {
+  const withHomeBase = (c: Club, base: string): Club => {
+    const kits = clubKits(c);
+    return { ...c, kits: { ...kits, home: { ...kits.home, base } } };
+  };
+  const me = withHomeBase(clubs[0]!, "#1D4ED8");
+  const away = (opponentClubId: string) => ({
+    fixture: { homeClubId: opponentClubId },
+    opponentClubId,
+  });
+
+  it("maç yoksa ya da iç sahadaysak iç saha", () => {
+    expect(nextMatchKitKind(me.id, me, null, clubs)).toBe("home");
+    expect(
+      nextMatchKitKind(me.id, me, { ...away("x"), fixture: { homeClubId: me.id } }, clubs),
+    ).toBe("home");
+  });
+
+  it("deplasmanda zeminler çok yakınsa deplasman forması, uzaksa iç saha", () => {
+    const same = withHomeBase(clubs[1]!, "#1E40AF");
+    const far = withHomeBase(clubs[1]!, "#FACC15");
+    expect(nextMatchKitKind(me.id, me, away(same.id), [me, same])).toBe("away");
+    expect(nextMatchKitKind(me.id, me, away(far.id), [me, far])).toBe("home");
   });
 });

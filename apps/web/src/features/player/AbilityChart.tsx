@@ -1,5 +1,7 @@
 import type { AbilityHistoryPoint } from "@kagz/shared";
 import { useState } from "react";
+import { abilityTone } from "@/lib/rating";
+import { cn } from "@/lib/utils";
 
 const W = 320;
 const H = 150;
@@ -135,7 +137,10 @@ export function AbilityChart({ history }: { history: AbilityHistoryPoint[] }) {
         ))}
       </svg>
       <figcaption className="mt-1 text-center text-xs text-muted tabular-nums" aria-live="polite">
-        {sel.season}. sezon · {sel.age} yaş · MY {sel.currentAbility}
+        {sel.season}. sezon · {sel.age} yaş · MY{" "}
+        <span className={cn("font-semibold", abilityTone(sel.currentAbility))}>
+          {sel.currentAbility}
+        </span>
       </figcaption>
       <table className="sr-only">
         <caption>Sezon sezon MY</caption>

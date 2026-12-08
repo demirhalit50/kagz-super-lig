@@ -18,6 +18,7 @@ import { useProposeTrade, useTradeBoard } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tradeErrorText } from "./trade-utils";
+import { abilityTone } from "@/lib/rating";
 
 const positionOrder = (p: TradeBoardPlayer) => POSITIONS.indexOf(p.player.position);
 const sortPlayers = (list: TradeBoardPlayer[]) =>
@@ -369,7 +370,11 @@ function PlayerPicker({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{fullName(p.player)}</span>
                     <span className="block text-xs text-muted tabular-nums">
-                      MY {p.player.currentAbility} · {p.player.age} yaş
+                      MY{" "}
+                      <span className={cn("font-semibold", abilityTone(p.player.currentAbility))}>
+                        {p.player.currentAbility}
+                      </span>{" "}
+                      · {p.player.age} yaş
                       {showSalary && p.salary !== null && <> · {formatMoney(p.salary)}/sezon</>}
                       {p.listed && <> · Havuzda</>}
                     </span>

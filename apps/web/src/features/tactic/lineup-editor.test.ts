@@ -1,16 +1,21 @@
 import { FORMATION_LAYOUTS, TacticSchema } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { isAvailable } from "@/features/squad/Availability";
 import { playersByClub } from "@/mocks/data";
 import {
   autoFill,
   BENCH_SIZE,
   changeFormation,
   initialDraft,
+  lineupSummary,
+  positionPenalty,
   removeFromBench,
   sameAsSaved,
   setInstruction,
   setRole,
   setScenarioInstruction,
+  slotCandidates,
+  slotsFor,
   swap,
   toggleScenario,
   toTactic,
@@ -96,5 +101,70 @@ describe("dizilim düzenleyici", () => {
     d = toggleScenario(d, "losing", false);
     expect(d.rest.scenarios).toBeUndefined();
     expect(setScenarioInstruction(d, "winning", "tempo", 1)).toBe(d);
+  });
+
+  it("yerine kim: yuvaya girebilecek yedek ve kadro dışı oyuncular, fark ve ceza ile", () => {
+    const d = autoFill(squad, "4-4-2");
+    const slot = FORMATION_LAYOUTS["4-4-2"][6]!;
+    const current = byId.get(d.slots[6]!)!;
+    const opts = slotCandidates(d, squad, 6);
+    // İlk 11'dekiler aday değil; kalan herkes (kaleciler hariç) aday.
+    const outfieldOff = squad.filter((p) => !d.slots.includes(p.id) && p.position !== "GK");
+    expect(opts.map((o) => o.player.id).sort()).toEqual(outfieldOff.map((p) => p.id).sort());
+    for (const o of opts) {
+      expect(o.slotPosition).toBe(slot.position);
+      expect(o.penalty).toBe(positionPenalty(o.player.position, slot.position));
+      expect(o.gain).toBe(
+        o.player.currentAbility -
+          o.penalty -
+          (current.currentAbility - positionPenalty(current.position, slot.position)),
+      );
+      expect(o.spot.kind).toBe(d.bench.includes(o.player.id) ? "bench" : "reserve");
+    }
+    // Oynayabilenler önce (sakat, cezalı sona), her grupta fark büyükten küçüğe.
+    const ok = opts.map((o) => isAvailable(o.player));
+    expect(ok).toEqual([...ok].sort((a, b) => Number(b) - Number(a)));
+    for (const group of [true, false]) {
+      const gains = opts.filter((o) => isAvailable(o.player) === group).map((o) => o.gain);
+      expect(gains).toEqual([...gains].sort((a, b) => b - a));
+    }
+
+    // Kale yuvasına yalnızca kaleciler.
+    expect(slotCandidates(d, squad, 0).every((o) => o.player.position === "GK")).toBe(true);
+  });
+
+  it("kimin yerine: yedek oyuncunun girebileceği yuvalar; ilk 11'deki için boş", () => {
+    const d = autoFill(squad, "4-4-2");
+    const sub = d.bench.map((id) => byId.get(id)!).find((p) => p.position !== "GK")!;
+    const opts = slotsFor(d, squad, sub.id);
+    expect(opts).toHaveLength(10);
+    expect(opts.every((o) => o.spot.kind === "slot" && o.slotPosition !== "GK")).toBe(true);
+    const pens = opts.map((o) => o.penalty);
+    expect(pens).toEqual([...pens].sort((a, b) => a - b));
+    expect(slotsFor(d, squad, d.slots[3]!)).toEqual([]);
+
+    // Seçilen yuvaya geçince çıkan oyuncu yedeğe iner.
+    const target = opts[0]!;
+    const index = (target.spot as { index: number }).index;
+    const d2 = swap(d, { kind: "bench", index: d.bench.indexOf(sub.id) }, target.spot);
+    expect(d2.slots[index]).toBe(sub.id);
+    expect(d2.bench).toContain(target.current!.id);
+  });
+
+  it("ilk 11 özeti: güç ve kondisyon ortalaması, mevki dışı sayısı", () => {
+    const d = autoFill(squad, "4-4-2");
+    const xi = d.slots.map((id) => byId.get(id!)!);
+    const avg = Math.round(xi.reduce((s, p) => s + p.currentAbility, 0) / 11);
+    expect(lineupSummary(d, squad)).toEqual({
+      average: avg,
+      condition: null,
+      outOfPosition: xi.filter(
+        (p, i) => positionPenalty(p.position, FORMATION_LAYOUTS["4-4-2"][i]!.position) > 0,
+      ).length,
+      filled: 11,
+    });
+    expect(lineupSummary(d, squad, () => 80).condition).toBe(80);
+    const empty = lineupSummary({ ...d, slots: d.slots.map(() => null) }, squad);
+    expect(empty).toMatchObject({ average: null, filled: 0, outOfPosition: 0 });
   });
 });

@@ -6,6 +6,7 @@ import { attributeTone, keyAttributes } from "@/features/squad/player-utils";
 import { usePlayer } from "@/hooks/queries";
 import { displayAttribute } from "@/lib/attribute-scale";
 import { cn } from "@/lib/utils";
+import { abilityTone } from "@/lib/rating";
 
 /**
  * Sahada dokunulan oyuncunun kısa kartı (canlı maç ve tekrar): forma numarası, adı, mevkisi, MY,
@@ -57,7 +58,10 @@ export function PickedPlayer({
             <span>{player ? POSITION_LABELS[player.position] : entry.position}</span>
             {player && (
               <span>
-                MY <span className="font-semibold text-foreground">{player.currentAbility}</span>
+                MY{" "}
+                <span className={cn("font-semibold", abilityTone(player.currentAbility))}>
+                  {player.currentAbility}
+                </span>
               </span>
             )}
             {condition !== undefined && (
