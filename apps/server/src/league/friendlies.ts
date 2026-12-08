@@ -4,6 +4,7 @@ import {
   type Friendly,
   type FriendlyErrorCode,
   type FriendlyRules,
+  type FriendlyWager,
   type ProposeFriendlyBody,
 } from "@kagz/shared";
 import { and, desc, eq, gt, gte, inArray, max, or, sql } from "drizzle-orm";
@@ -14,6 +15,13 @@ import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { forbidden, HttpError, notFound } from "../http/errors";
 import { queueClubEmails } from "../mail/notifications";
 import { getSetting } from "../settings/service";
+import {
+  acceptFriendlyWager,
+  declineFriendlyWager,
+  friendlyWagersOf,
+  placeFriendlyWager,
+  wagerRules,
+} from "../social/friendly-wagers";
 import { PRE_SEASON, realSeason } from "./competition";
 
 /**
@@ -39,6 +47,7 @@ export async function friendlyRules(db: Db): Promise<FriendlyRules> {
     clashHours: await getSetting(db, "friendly.clashHours"),
     ttlHours: await getSetting(db, "friendly.ttlHours"),
     maxOpen: await getSetting(db, "friendly.maxOpen"),
+    wager: await wagerRules(db),
   };
 }
 
@@ -100,7 +109,12 @@ type FixtureInfo = {
   awayScore: number | null;
 };
 
-function toFriendly(row: FriendlyRow, fixture: FixtureInfo | null, now: Date): Friendly {
+function toFriendly(
+  row: FriendlyRow,
+  fixture: FixtureInfo | null,
+  now: Date,
+  wager?: FriendlyWager,
+): Friendly {
   let status = row.status;
   if (status === "pending" && row.expiresAt.getTime() <= now.getTime()) status = "expired";
   // Maç silindiyse (sezon yeniden kuruldu) ya da iptal edildiyse teklif iptal sayılır.
@@ -121,6 +135,7 @@ function toFriendly(row: FriendlyRow, fixture: FixtureInfo | null, now: Date): F
     expiresAt: row.expiresAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     fixture: fixture ? { id: fixture.id, status: fixture.status, score } : null,
+    ...(wager ? { wager } : {}),
   };
 }
 
@@ -139,7 +154,13 @@ async function withFixtures(db: Db, rows: FriendlyRow[], now: Date): Promise<Fri
         .where(inArray(fixtures.id, ids))
     : [];
   const byId = new Map(infos.map((f) => [f.id, f]));
-  return rows.map((r) => toFriendly(r, r.fixtureId ? (byId.get(r.fixtureId) ?? null) : null, now));
+  const wagers = await friendlyWagersOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) =>
+    toFriendly(r, r.fixtureId ? (byId.get(r.fixtureId) ?? null) : null, now, wagers.get(r.id)),
+  );
 }
 
 /** Herkese açık: kabul edilmiş yaklaşan, canlı ve son günlerde oynanan dostluk maçları. */
@@ -240,17 +261,39 @@ export async function proposeFriendly(
       .insert(friendlies)
       .values({ proposerClubId: clubId, receiverClubId: opponentId, scheduledAt: at, expiresAt })
       .returning();
+    // Bahisli teklif (GAME_DESIGN › Bahisli dostluk maçı): gönderenin jetonu şimdi düşer.
+    if (body.wager !== undefined) {
+      await placeFriendlyWager(tx, {
+        friendlyId: row!.id,
+        amount: body.wager,
+        proposerClubId: clubId,
+        receiverClubId: opponentId,
+        scheduledAt: at,
+        now,
+      });
+    }
+    const wagerText =
+      body.wager !== undefined
+        ? ` Bahisli: iki taraf ${body.wager.toLocaleString("tr-TR")}'er jeton koyar, kazanan hepsini alır.`
+        : "";
     await queueClubEmails(tx, [
       {
         clubId: opponentId,
         topic: "friendly",
         key: `friendly:${row!.id}:proposed`,
-        title: `${await clubName(tx, clubId)} dostluk maçı teklif etti`,
-        body: `Maç saati: ${await kickoffText(tx, at)}. Teklif ${await kickoffText(tx, expiresAt)}'e kadar geçerli.`,
+        title: `${await clubName(tx, clubId)} ${body.wager !== undefined ? "bahisli " : ""}dostluk maçı teklif etti`,
+        body: `Maç saati: ${await kickoffText(tx, at)}. Teklif ${await kickoffText(tx, expiresAt)}'e kadar geçerli.${wagerText}`,
         path: "/friendlies",
       },
     ]);
-    return toFriendly(row!, null, now);
+    return toFriendly(
+      row!,
+      null,
+      now,
+      body.wager !== undefined
+        ? { amount: body.wager, status: "held", winnerClubId: null }
+        : undefined,
+    );
   });
 }
 
@@ -316,6 +359,8 @@ export async function acceptFriendly(
         seedHash: hashSeed(seed),
       })
       .returning({ id: fixtures.id, status: fixtures.status });
+    // Bahisli teklif: karşı tarafın jetonu kabulde düşer (yetmezse kabul edilemez).
+    await acceptFriendlyWager(tx, { friendlyId: row.id, receiverClubId: row.receiverClubId, now });
     const [updated] = await tx
       .update(friendlies)
       .set({ status: "accepted", respondedAt: now, fixtureId: fixture!.id })
@@ -335,6 +380,7 @@ export async function acceptFriendly(
       updated!,
       { id: fixture!.id, status: fixture!.status, homeScore: null, awayScore: null },
       now,
+      (await friendlyWagersOf(tx, [row.id])).get(row.id),
     );
   });
 }
@@ -362,6 +408,8 @@ export async function closeFriendly(
       .set({ status: action === "reject" ? "rejected" : "withdrawn", respondedAt: now })
       .where(eq(friendlies.id, row.id))
       .returning();
+    // Bahisli teklif: gönderen jetonunu hemen geri alır.
+    await declineFriendlyWager(tx, row.id, now);
     const actor = await clubName(tx, clubId);
     await queueClubEmails(tx, [
       action === "reject"
@@ -382,6 +430,6 @@ export async function closeFriendly(
             path: "/friendlies",
           },
     ]);
-    return toFriendly(updated!, null, now);
+    return toFriendly(updated!, null, now, (await friendlyWagersOf(tx, [row.id])).get(row.id));
   });
 }

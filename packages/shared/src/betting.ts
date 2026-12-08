@@ -419,6 +419,10 @@ export const WALLET_TX_KINDS = [
   "tournament",
   /** Şike cezası: maçın kuponları ve canlı bahisleri iptal (fark geri alınır ya da iade). */
   "betCancel",
+  /** Bahisli dostluk maçı (shared `friendly.ts`): konan, geri alınan ve kazanılan jeton. */
+  "friendlyWager",
+  "friendlyWagerRefund",
+  "friendlyWagerWin",
 ] as const;
 export const WalletTxSchema = z
   .object({

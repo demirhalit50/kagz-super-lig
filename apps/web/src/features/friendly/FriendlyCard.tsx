@@ -57,6 +57,7 @@ export function FriendlyCard({
               </Badge>
             )}
           </div>
+          {friendly.wager && <WagerLine friendly={friendly} nameOf={nameOf} />}
           <p className="text-xs text-muted">
             {formatKickoff(friendly.scheduledAt)}
             {pending && (
@@ -103,5 +104,30 @@ export function FriendlyCard({
         </CardContent>
       </Card>
     </li>
+  );
+}
+
+/** Bahisli maçın jeton satırı (GAME_DESIGN › Bahisli dostluk maçı). */
+function WagerLine({
+  friendly,
+  nameOf,
+}: {
+  friendly: Friendly;
+  nameOf: (clubId: string) => string;
+}) {
+  const wager = friendly.wager!;
+  const amount = wager.amount.toLocaleString("tr-TR");
+  const pot = (wager.amount * 2).toLocaleString("tr-TR");
+  let text = `Bahisli: iki taraf ${amount}'er jeton koyar, kazanan ${pot} jetonu alır.`;
+  if (wager.status === "won" && wager.winnerClubId) {
+    text = `Bahisli: ${nameOf(wager.winnerClubId)} ${pot} jetonu aldı.`;
+  } else if (wager.status === "refunded") {
+    text = `Bahisli (${amount} jeton): jetonlar sahiplerine geri döndü.`;
+  }
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      <Badge variant="warning">Bahisli</Badge>
+      <span>{text}</span>
+    </p>
   );
 }

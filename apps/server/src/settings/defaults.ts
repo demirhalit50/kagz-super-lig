@@ -1114,6 +1114,23 @@ export const SETTINGS = {
     default: 3,
     description: "Bir kulübün aynı anda açık tutabileceği giden dostluk maçı teklifi sayısı",
   },
+  // GAME_DESIGN › Bahisli dostluk maçı. TODO(design): sayılar öneridir (kullanıcı isteği, 2026-12-07).
+  "friendly.wagerMin": {
+    schema: z.number().int().min(1).max(1_000_000),
+    default: 100,
+    description: "Bahisli dostluk maçında bir tarafın koyabileceği en az jeton",
+  },
+  "friendly.wagerMax": {
+    schema: z.number().int().min(1).max(1_000_000),
+    default: 2000,
+    description: "Bahisli dostluk maçında bir tarafın koyabileceği en çok jeton",
+  },
+  "friendly.wagersPerWeek": {
+    schema: z.number().int().min(0).max(50),
+    default: 2,
+    description:
+      "Bir menajerin lig haftasında oynayabileceği bahisli dostluk maçı sayısı (0: kapalı)",
+  },
   // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. TODO(design): tutarlar ve hedef kuralı öneridir
   // (Halit kararı, 2026-12-04); gelir farkı sınırına karşı `league/sponsor-balance.test.ts` ölçer.
   "economy.sponsor": {

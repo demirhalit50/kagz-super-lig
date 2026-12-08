@@ -648,6 +648,9 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Cevap:** Karşı taraf kabul ya da ret eder; sen kabul edilene kadar geri çekebilirsin.
 - **Maç:** Teklif eden ev sahibidir. Kayıtlı taktiklerle oynanır, herkes canlı izler, canlı taktik değişikliği yapılır.
 - **Hiçbir etkisi yoktur:** Sakatlık yok, kondisyon düşmez, kart cezası yok. Para, gelişim, istatistik, puan, iddia ve ödül yok. Tamamen eğlence ve deneme içindir.
+- **Bahisli dostluk maçı:** Teklif gönderirken istersen ortaya jeton koyarsın (100–2000). Senin jetonun teklifi gönderince, rakibinki kabul edince cüzdandan düşer; jetonu yetmeyen gönderemez ya da kabul edemez.
+  - Kazanan iki tarafın jetonunu alır. Berabere biterse, maç iptal edilir ya da hükmen biterse herkes kendi jetonunu geri alır. Teklif reddedilir, geri çekilir ya da süresi dolarsa jetonun geri döner.
+  - Haftada (Pazartesi–Pazar) en çok 2 bahisli maç oynarsın; aynı menajerle haftada yalnızca bir kez. Bahisli maçın sonucu haber akışına düşer. Bu maça iddia oynanmaz; kulübüne ve kadrona yine hiçbir etkisi yoktur.
 
 ### Salı Turnuvası (**Salı Turnuvası**)
 
