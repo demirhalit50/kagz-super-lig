@@ -115,7 +115,8 @@ import {
 import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { matchTactic, nextOpponent, squadCondition } from "./condition";
-import { matchHeadToHead, matchPreview } from "./match-preview";
+import { matchPreview } from "./match-preview";
+import { headToHead, listManagers, managerProfile, matchHeadToHead } from "./managers";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -2112,6 +2113,21 @@ export const handlers = [
     const f = anyFixture(params.fixtureId);
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     return matchHeadToHead(f);
+  }),
+  handle(contract.listManagers, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return listManagers();
+  }),
+  handle(contract.getManager, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return managerProfile(params.userId ?? "") ?? error(404, "not_found", "Menajer bulunamadı");
+  }),
+  handle(contract.getHeadToHead, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const h2h = headToHead(params.userId ?? "", params.opponentUserId ?? "");
+    if (h2h === "not_found") return error(404, "not_found", "Menajer bulunamadı");
+    if (h2h === "bad_request") return error(400, "bad_request", "İki menajer aynı kişi");
+    return h2h;
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));
