@@ -135,11 +135,12 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
         ? simulateMatch(a, b, `ct:${label}:${i}`, { recordFrames: false, tacticStrength: s })
         : simulateMatch(b, a, `ct:${label}:${i}`, { recordFrames: false, tacticStrength: s }),
     );
-  /** `a`nın bakışından maç başı puan (ev/deplasman dönüşümlü). */
-  const pointsOf = (rs: MatchResult[]) =>
+  /** `a`nın bakışından maç başı xG farkı (ev/deplasman dönüşümlü). */
+  const xgDiffOf = (rs: MatchResult[]) =>
     rs.reduce((sum, r, i) => {
-      const [f, g] = i % 2 === 0 ? [r.score.home, r.score.away] : [r.score.away, r.score.home];
-      return sum + (f > g ? 3 : f === g ? 1 : 0);
+      const [f, g] =
+        i % 2 === 0 ? [r.stats.xg.home, r.stats.xg.away] : [r.stats.xg.away, r.stats.xg.home];
+      return sum + f - g;
     }, 0) / rs.length;
   /** `a`nın maç başına yediği xG (rakibin şutlarının toplamı). */
   const xgConcededBy = (rs: MatchResult[]) =>
@@ -156,14 +157,14 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
   it("derin blok + kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili (güç 1 > güç 0)", () => {
     const deep = team("deep", { mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 });
     const high = team("high", { pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 });
-    const on = pointsOf(play(deep, high, "deep-high", 600, 1));
-    const off = pointsOf(play(deep, high, "deep-high", 600, 0));
-    // 600 maçta fark ±0,07 oynar; 4000 maçta 0,10 (0.27.0, ofsayt eklendikten sonra).
-    // 0.29.0 (kaptan ve kişilik rastgele akışı kaydırdı): bu 600 maçta 0,048; 4000 maçta 0,108
-    // (yeni etkiler kapalıyken 0,107: etkinin kendisi değişmedi). Eşik gürültü payına çekildi.
-    expect(on).toBeGreaterThan(off + 0.03);
-    // Mevki cezası kademelendirildi (0.24.0): taban seviye biraz düştü, fark (on − off) aynı.
-    expect(on).toBeGreaterThan(1.33);
+    // Puan yerine xG farkı: 600 maçta puan farkı ±0,07 oynar (0.33.0'da −0,03, 3000 maçta +0,08)
+    // ve motorun rastgele akışını kaydıran her değişiklikte eşiğin altına düşebiliyordu. xG farkı
+    // aynı etkiyi kararlı ölçer: 600 maçta +0,12, 3000 maçta +0,12.
+    const on = xgDiffOf(play(deep, high, "deep-high", 600, 1));
+    const off = xgDiffOf(play(deep, high, "deep-high", 600, 0));
+    expect(on).toBeGreaterThan(off + 0.06);
+    // Eşleşme açıkken derin blok bu rakibe karşı en az başa baş pozisyon üretir.
+    expect(on).toBeGreaterThan(-0.05);
   });
 
   it("yüksek hat hızlı forvete karşı derin hattan daha çok gol yer", () => {

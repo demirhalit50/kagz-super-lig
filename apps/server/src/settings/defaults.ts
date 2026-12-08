@@ -50,7 +50,7 @@ export const SETTINGS = {
     schema: z.number().min(0).max(1),
     default: DEFAULT_ENGINE_CONFIG.captainMaxRelief,
     description:
-      "Kaptan sahadayken takımı gol yediğinde moral düşüşündeki en büyük azalma (0,4 = %40; kaptanın soğukkanlılık ve karar verme ortalaması 20'yken, 10 ve altında hiç). 0 = kaptanın etkisi yok",
+      "Kaptan sahadayken takımı gol yediğinde moral düşüşündeki en büyük azalma (1 = %100, düşüş hiç olmaz; kaptanın soğukkanlılık ve karar verme ortalaması 20'yken, 10 ve altında hiç). 0 = kaptanın etkisi yok",
   },
   // GAME_DESIGN › Kişilik maçta (kullanıcı isteği, 2026-12-07). TODO(design): sayılar öneri.
   "engine.personality.ambitiousBigMatch": {

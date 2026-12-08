@@ -31,6 +31,7 @@ import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "
 import {
   coverage,
   involvement,
+  isFullBack,
   playStyleOf,
   styleDrain,
   styledBias,
@@ -1044,13 +1045,31 @@ export function setMatchLevel(home: TeamState, away: TeamState): void {
   }
 }
 
-/** Oyuncu kırmızı kartla oyundan çıkar: topu alamaz, müdahale edemez; takım eksik kalır. */
+/**
+ * Oyuncu kırmızı kartla oyundan çıkar: topu alamaz, müdahale edemez; takım eksik kalır. Yerleşim
+ * ağırlıkları baştan hesaplanır: atılan oyuncunun payı sıfırlanır, markaj boşluğu (`gaps`) ve
+ * oyuncu talimatının açığı (`exposure`) kalan on kişiye göre yeniden paylaşılır.
+ */
 export function sendOff(state: TeamState, slot: number, t: number): void {
   if (state.sentOffAt[slot] !== Infinity) return;
   state.sentOffAt[slot] = t;
   state.missing++;
-  for (const weights of [...state.attackWeights, ...state.defendWeights]) weights[slot] = 0;
+  computeWeights(state);
   recomputeAggregates(state);
+}
+
+/**
+ * Bek bindirmesinin takım düzeyindeki etkisi (son üçte birdeki oran, kontra açığı) için geçerli
+ * seçenek: sahada bek (LB/RB yuvası) yoksa "balanced". Beksiz formasyonda (3-5-2, 3-4-3) ya da
+ * iki bek de atıldıysa seçenek ne fayda ne bedel getirir.
+ */
+export function teamFullBackRuns(state: TeamState): PlayStyleOptions["fullBackRuns"] {
+  const runs = state.ps.fullBackRuns;
+  if (runs === "balanced") return runs;
+  for (let i = 1; i < state.slots.length; i++) {
+    if (isFullBack(state.slots[i]!) && state.sentOffAt[i] === Infinity) return runs;
+  }
+  return "balanced";
 }
 
 /** Pozisyon alma ve hava gücü toplamları (etkin özelliklere ve ağırlıklara bağlı). */

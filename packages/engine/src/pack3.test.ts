@@ -13,7 +13,9 @@ import {
   type TeamInstructions,
 } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { computeCurrentAbility } from "./ability";
 import { FORMATION_SLOTS } from "./formations";
+import { autoPickTactic } from "./lineup";
 import { MODEL, ROLE_BIAS } from "./model";
 import { aerialSkill } from "./modifiers";
 import * as style from "./play-style";
@@ -22,9 +24,11 @@ import {
   buildTeam,
   personalAt,
   resolveMarking,
+  sendOff,
   setInstructions,
   substitute,
   targetSlot,
+  teamFullBackRuns,
 } from "./team";
 import { makeBalancedTeams } from "./test-helpers";
 import type { EngineTeam, MatchResult } from "./types";
@@ -499,6 +503,73 @@ describe("oyun tarzı: maçta", () => {
       expect(outcome(simulateMatch(explicit, B, seed, OFF))).toEqual(
         outcome(simulateMatch(A, B, seed, OFF)),
       );
+    }
+  });
+
+  it("bek bindirmesi beksiz dizilişte etkisizdir; iki bek de atılınca etkisi biter", () => {
+    // 3-5-2'de bek (LB/RB yuvası) yok: seçenek ne fayda ne bedel getirir, maç birebir aynı.
+    const reshape = (team: EngineTeam, formation: "3-5-2" | "5-3-2"): EngineTeam => ({
+      ...team,
+      tactic: autoPickTactic(
+        team.players.map((p) => ({
+          id: p.id,
+          position: p.position,
+          currentAbility: computeCurrentAbility(p.attributes, p.position),
+          attributes: p.attributes,
+        })),
+        formation,
+      ),
+    });
+    const three = reshape(A, "3-5-2");
+    for (const runs of ["overlap", "underlap", "stay"] as const) {
+      for (let i = 0; i < 3; i++) {
+        const seed = `p3:beksiz:${i}`;
+        expect(
+          outcome(simulateMatch(withIns(three, { fullBackRuns: runs }), B, seed, OFF)),
+        ).toEqual(outcome(simulateMatch(three, B, seed, OFF)));
+      }
+    }
+    // Bekli dizilişte aynı seçenek maçı değiştirir.
+    const five = reshape(A, "5-3-2");
+    const changed = [0, 1, 2].some((i) => {
+      const seed = `p3:bekli:${i}`;
+      const a = outcome(simulateMatch(withIns(five, { fullBackRuns: "overlap" }), B, seed, OFF));
+      return JSON.stringify(a) !== JSON.stringify(outcome(simulateMatch(five, B, seed, OFF)));
+    });
+    expect(changed).toBe(true);
+
+    // Takım düzeyindeki etki sahadaki beke bağlıdır.
+    const state = buildTeam(withIns(A, { fullBackRuns: "overlap" }), "home");
+    expect(teamFullBackRuns(state)).toBe("overlap");
+    const [lb] = idsAt(A, "LB") as [string];
+    const [rb] = idsAt(A, "RB") as [string];
+    sendOff(state, slotOf(A, lb), 600);
+    expect(teamFullBackRuns(state)).toBe("overlap");
+    sendOff(state, slotOf(A, rb), 900);
+    expect(teamFullBackRuns(state)).toBe("balanced");
+    expect(teamFullBackRuns(buildTeam(withIns(three, { fullBackRuns: "stay" }), "home"))).toBe(
+      "balanced",
+    );
+  });
+
+  it("kırmızı kartta markaj boşluğu kalan on kişiye göre yeniden hesaplanır", () => {
+    const star = mostAdvanced(B);
+    const home = buildTeam(withTactic(A, { tightMarking: star }), "home");
+    const away = buildTeam(B, "away");
+    resolveMarking(home, away);
+    const marker = home.markerSlot;
+    expect(marker).toBeGreaterThan(0);
+    const before = [...home.gaps];
+    expect(Math.max(...before)).toBeGreaterThan(0);
+    // Markajcı olmayan bir savunmacı atılır: markajcının bölgedeki payı (boşluk) büyür.
+    const other = home.slots.findIndex((s, i) => i !== marker && s.position === "CB");
+    sendOff(home, other, 600);
+    resolveMarking(home, away);
+    expect(home.markerSlot).toBe(marker);
+    expect(home.gaps.some((g, k) => g > before[k]!)).toBe(true);
+    expect(home.gaps.every((g, k) => g >= before[k]! - 1e-12)).toBe(true);
+    for (const weights of [...home.attackWeights, ...home.defendWeights]) {
+      expect(weights[other]).toBe(0);
     }
   });
 

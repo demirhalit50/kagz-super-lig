@@ -25,7 +25,12 @@ import { dayForm } from "../domain/day-form";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal, rowToPublic } from "../domain/players";
 import { tacticLock } from "../domain/tactic-lock";
-import { isUsableTactic, repairTactic, resolveMatchTacticSource } from "../domain/tactics";
+import {
+  isUsableTactic,
+  normalizeRoles,
+  repairTactic,
+  resolveMatchTacticSource,
+} from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor } from "../league/coach-effects";
@@ -377,12 +382,14 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       throw badRequest("A takım kadrosunda olmayan oyuncu", { playerIds: foreign });
     }
 
+    // Mevkisine uymayan rol (elle gönderilen istek) yuvanın varsayılan rolüyle kaydedilir.
+    const tactic = normalizeRoles(body);
     const updatedAt = new Date();
     await db
       .insert(tactics)
-      .values({ clubId: params.clubId, tactic: body, updatedAt })
-      .onConflictDoUpdate({ target: tactics.clubId, set: { tactic: body, updatedAt } });
-    return { clubId: params.clubId, tactic: body, updatedAt: updatedAt.toISOString() };
+      .values({ clubId: params.clubId, tactic, updatedAt })
+      .onConflictDoUpdate({ target: tactics.clubId, set: { tactic, updatedAt } });
+    return { clubId: params.clubId, tactic, updatedAt: updatedAt.toISOString() };
   });
 
   /**
