@@ -467,6 +467,27 @@ export const SavedTacticSchema = z
 export type SavedTactic = z.infer<typeof SavedTacticSchema>;
 
 /**
+ * Taktiğin kaynağı: `saved` kulübün kaydettiği taktik (kadrodan çıkan, sakat ya da cezalı oyuncunun
+ * yuvası sunucuda doldurulmuş olabilir), `auto` sunucunun kurduğu otomatik dizilim (kayıt yok ya
+ * da kullanılamıyor).
+ */
+export const TacticSourceSchema = z.enum(["saved", "auto"]);
+export type TacticSource = z.infer<typeof TacticSourceSchema>;
+
+/**
+ * Sunucunun kulübün sıradaki maçında oynatacağı taktik (`getTactic`; yalnızca kulübün sahibine).
+ * Maç saatindeki kadroya göre çözülür: sakat ve cezalı oyuncular dizilimde yer almaz. Maç
+ * kilitlendiyse dondurulmuş girdideki taktiktir (maçta oynanacak olanın aynısı).
+ */
+export const MatchTacticSchema = z
+  .object({
+    tactic: TacticSchema,
+    source: TacticSourceSchema,
+  })
+  .strict();
+export type MatchTactic = z.infer<typeof MatchTacticSchema>;
+
+/**
  * Rakip analizi (GAME_DESIGN › Paket 1 ayrıntıları): sıradaki rakibin son 3 oynanmış maçı.
  * Veriler maçtan sonra açıklanan girdiden gelir (taktikler zaten herkese açık). `for` / `against`
  * rakibin gözünden; `againstClubId` rakibin o maçtaki karşısındaki kulüp.

@@ -4,7 +4,13 @@
  * (son maçı oynamış sayılır) 70–99 arası, diğerleri tam. Gerçek toparlanma formülü sunucuda.
  */
 import { Rng, autoPickTactic } from "@kagz/engine";
-import type { NextOpponent, SavedTactic, SquadCondition, Tactic } from "@kagz/shared";
+import type {
+  MatchTactic,
+  NextOpponent,
+  SavedTactic,
+  SquadCondition,
+  Tactic,
+} from "@kagz/shared";
 import { fixtures, playersByClub } from "./data";
 
 const FORM_TABLE: [number, number][] = [
@@ -24,6 +30,23 @@ export function nextFixture(clubId: string) {
         (f.homeClubId === clubId || f.awayClubId === clubId),
     )
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0];
+}
+
+/**
+ * Sıradaki maçta oynayacak taktik ve kaynağı (`getTactic` › `matchTactic`). Mock sadeleştirmesi:
+ * kayıtlı taktik olduğu gibi döner (sunucu, kadrodan çıkan ya da sakat / cezalı oyuncunun yuvasını
+ * doldurur); kayıt yoksa maç saatinde sakat ve cezalı olmayanlardan otomatik dizilim kurulur.
+ */
+export function matchTactic(clubId: string, saved: SavedTactic | undefined): MatchTactic | null {
+  if (saved) return { tactic: saved.tactic, source: "saved" };
+  const kickoff = Date.parse(nextFixture(clubId)?.scheduledAt ?? new Date().toISOString());
+  const fit = (playersByClub.get(clubId) ?? []).filter(
+    (p) =>
+      !p.injuredMatches &&
+      !p.suspendedMatches &&
+      !(p.injuredUntil && Date.parse(p.injuredUntil) > kickoff),
+  );
+  return fit.length >= 11 ? { tactic: autoPickTactic(fit), source: "auto" } : null;
 }
 
 export function squadCondition(clubId: string): SquadCondition {

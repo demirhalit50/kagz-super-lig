@@ -7,6 +7,7 @@ import {
   type ScenarioShape,
   type SubstitutionPlan,
   type Tactic,
+  type TacticSource,
 } from "@kagz/shared";
 
 const autoTactic = (squad: PlayerInternal[]): Tactic =>
@@ -27,8 +28,13 @@ const autoTactic = (squad: PlayerInternal[]): Tactic =>
  * okunamıyorsa (şema) otomatik dizilim.
  */
 export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
+  return tryRepair(saved, squad) ?? autoTactic(squad);
+}
+
+/** `repairTactic`'in onarımı; kayıt kullanılamıyorsa (şema, 11 kişi çıkmıyor) null. */
+function tryRepair(saved: unknown, squad: PlayerInternal[]): Tactic | null {
   const parsed = TacticSchema.safeParse(saved);
-  if (!parsed.success || squad.length < 11) return autoTactic(squad);
+  if (!parsed.success || squad.length < 11) return null;
   const tactic = parsed.data;
   const inSquad = new Set(squad.map((p) => p.id));
   const slots = FORMATION_SLOTS[tactic.formation];
@@ -60,7 +66,7 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
     const role = tactic.lineup.find((s) => s.slot === slot)?.role ?? slots[slot]!.role;
     lineup[slot] = { slot, playerId: best.id, role };
   });
-  if (lineup.some((e) => e === null)) return autoTactic(squad);
+  if (lineup.some((e) => e === null)) return null;
 
   const starters = lineup as LineupSlot[];
   const starterIds = new Set(starters.map((s) => s.playerId));
@@ -111,7 +117,7 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
       : {}),
   };
   const check = TacticSchema.safeParse(repaired);
-  return check.success ? check.data : autoTactic(squad);
+  return check.success ? check.data : null;
 }
 
 /**
@@ -120,5 +126,23 @@ export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
  * (`repairTactic`).
  */
 export function resolveMatchTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
-  return saved === undefined || saved === null ? autoTactic(squad) : repairTactic(saved, squad);
+  return resolveMatchTacticSource(saved, squad).tactic;
 }
+
+/**
+ * `resolveMatchTactic` ve taktiğin kaynağı: `saved` kayıtlı taktik (gerekiyorsa onarılmış), `auto`
+ * otomatik dizilim (kayıt yok ya da kullanılamıyor). Menajere maçtan önce gösterilir (`getTactic`).
+ */
+export function resolveMatchTacticSource(
+  saved: unknown,
+  squad: PlayerInternal[],
+): { tactic: Tactic; source: TacticSource } {
+  const repaired = saved === undefined || saved === null ? null : tryRepair(saved, squad);
+  return repaired
+    ? { tactic: repaired, source: "saved" }
+    : { tactic: autoTactic(squad), source: "auto" };
+}
+
+/** Kayıtlı taktik maçta kullanılabilir mi (kayıt var ve şemaya uyuyor). */
+export const isUsableTactic = (saved: unknown): boolean =>
+  saved !== undefined && saved !== null && TacticSchema.safeParse(saved).success;

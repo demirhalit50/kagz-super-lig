@@ -1,7 +1,12 @@
 import { Rng, autoPickTactic, generateBalancedSquads } from "@kagz/engine";
 import type { PlayerInternal, Tactic } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { repairTactic, resolveMatchTactic } from "./tactics";
+import {
+  isUsableTactic,
+  repairTactic,
+  resolveMatchTactic,
+  resolveMatchTacticSource,
+} from "./tactics";
 
 const squad: PlayerInternal[] = generateBalancedSquads(new Rng("tactics-test"), 1)[0]!.map(
   (p, i) => ({
@@ -99,5 +104,33 @@ describe("son taktiğin korunması (repairTactic)", () => {
     expect(repairTactic({ formation: "yok" }, squad)).toEqual(auto);
     expect(resolveMatchTactic(undefined, squad)).toEqual(auto);
     expect(auto.lineup).toHaveLength(11);
+  });
+});
+
+describe("maç taktiğinin kaynağı (resolveMatchTacticSource)", () => {
+  it("kayıtlı taktik `saved`: aynen ya da onarılmış haliyle", () => {
+    const t = validTactic();
+    expect(resolveMatchTacticSource(t, squad)).toEqual({ tactic: t, source: "saved" });
+
+    const gone = t.lineup[4]!.playerId;
+    const left = squad.filter((p) => p.id !== gone);
+    const repaired = resolveMatchTacticSource(t, left);
+    expect(repaired.source).toBe("saved");
+    expect(repaired.tactic).toEqual(repairTactic(t, left));
+    expect(repaired.tactic.lineup.map((s) => s.playerId)).not.toContain(gone);
+  });
+
+  it("kayıt yoksa ya da okunamıyorsa `auto`", () => {
+    const auto = resolveMatchTactic(null, squad);
+    for (const saved of [null, undefined, { formation: "yok" }]) {
+      expect(resolveMatchTacticSource(saved, squad)).toEqual({ tactic: auto, source: "auto" });
+    }
+  });
+
+  it("kullanılabilir kayıt: var ve şemaya uyuyor", () => {
+    expect(isUsableTactic(validTactic())).toBe(true);
+    for (const saved of [null, undefined, { formation: "yok" }]) {
+      expect(isUsableTactic(saved)).toBe(false);
+    }
   });
 });
