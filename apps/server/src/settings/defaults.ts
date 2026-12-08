@@ -376,6 +376,28 @@ export const SETTINGS = {
     default: 60,
     description: "Mesaj kutusundaki mesajlar bu kadar gün sonra silinir",
   },
+  // Telefon bildirimi (GAME_DESIGN › Teknik notlar › Telefon bildirimi; kullanıcı isteği,
+  // 2026-12-07). TODO(design): üç sayı da öneri.
+  "push.matchLeadMinutes": {
+    schema: z.number().int().min(1).max(180),
+    default: 15,
+    description: "Telefon bildirimi: maçın başlamasına bu kadar dakika kala menajerlere bildirim",
+  },
+  "push.maxPerHour": {
+    schema: z.number().int().min(1).max(60),
+    default: 4,
+    description:
+      "Telefon bildirimi: kişi başına saatte en çok bu kadar bildirim; fazlası yalnızca mesaj kutusunda kalır",
+  },
+  "push.quietHours": {
+    schema: z.object({
+      start: z.number().int().min(0).max(23),
+      end: z.number().int().min(0).max(23),
+    }),
+    default: { start: 0, end: 8 },
+    description:
+      "Telefon bildirimi: lig saatiyle bu saatler arasında (başlangıç dahil, bitiş hariç) yalnızca maç bildirimi gider; ikisi eşitse sessiz saat yok",
+  },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),
     default: 12,

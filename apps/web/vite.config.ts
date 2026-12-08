@@ -41,7 +41,9 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // API yanıtları önbelleğe alınmaz; yalnızca uygulama kabuğu.
           navigateFallbackDenylist: [/^\/api/],
-          globIgnores: ["**/mockServiceWorker.js"],
+          globIgnores: ["**/mockServiceWorker.js", "**/push-sw.js"],
+          // Telefon bildirimi: bildirimi gösteren ve dokununca sayfayı açan parça.
+          importScripts: ["push-sw.js"],
         },
         // Geliştirmede kapalı: MSW'nin service worker'ı ile çakışmasın.
         devOptions: { enabled: false },

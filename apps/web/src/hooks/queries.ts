@@ -36,6 +36,8 @@ import type {
   SponsorOfferKind,
   TakeLoanBody,
   UpdateEmailPreferencesBody,
+  UpdatePushPreferencesBody,
+  PushDeviceBody,
   ProposeFriendlyBody,
   ProposeTradeBody,
 } from "@kagz/shared";
@@ -263,6 +265,32 @@ export function useUpdateEmailPreferences() {
   return useMutation({
     mutationFn: (body: UpdateEmailPreferencesBody) => api.updateEmailPreferences({ body }),
     onSuccess: (settings) => qc.setQueryData(["email-settings"], settings),
+  });
+}
+
+/** Telefon bildirimi ayarları (shared `push.ts`). */
+export const PUSH_SETTINGS_KEY = ["push-settings"] as const;
+export const usePushSettings = () =>
+  useQuery({ queryKey: PUSH_SETTINGS_KEY, queryFn: () => api.getPushSettings() });
+
+/** Bildirim türü tercihini değiştirir; yanıt önbelleğe yazılır. */
+export function useUpdatePushPreferences() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdatePushPreferencesBody) => api.updatePushPreferences({ body }),
+    onSuccess: (settings) => qc.setQueryData(PUSH_SETTINGS_KEY, settings),
+  });
+}
+
+/** Bu cihazı kaydet ya da kaydını sil; yanıt önbelleğe yazılır. */
+export function usePushDevice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (change: { add: PushDeviceBody } | { remove: string }) =>
+      "add" in change
+        ? api.addPushDevice({ body: change.add })
+        : api.removePushDevice({ body: { endpoint: change.remove } }),
+    onSuccess: (settings) => qc.setQueryData(PUSH_SETTINGS_KEY, settings),
   });
 }
 

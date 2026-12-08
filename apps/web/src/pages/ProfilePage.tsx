@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmailPreferencesCard } from "@/features/account/EmailPreferencesCard";
+import { PushNotificationsCard } from "@/features/account/PushNotificationsCard";
 import { useLogout, useMe } from "@/hooks/queries";
 import { LoadingList, PageTitle } from "./common";
 
 const ROLE_LABEL = { player: "Menajer", guest: "Misafir", admin: "Yönetici" } as const;
 
-/** Hesabım: hesap bilgisi, e-posta tercihleri ve çıkış. */
+/** Hesabım: hesap bilgisi, telefon bildirimi, e-posta tercihleri ve çıkış. */
 export function ProfilePage() {
   const me = useMe();
   const logout = useLogout();
@@ -40,6 +41,7 @@ export function ProfilePage() {
           </CardContent>
         </Card>
       )}
+      <PushNotificationsCard />
       <EmailPreferencesCard />
     </div>
   );

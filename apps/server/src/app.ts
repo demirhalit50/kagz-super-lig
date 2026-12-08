@@ -4,6 +4,7 @@ import Fastify, { type FastifyServerOptions } from "fastify";
 import type { AiClients } from "./ai/provider";
 import type { VoiceBackend } from "./voice/livekit";
 import type { Mailer } from "./mail/mailer";
+import type { PushSender } from "./push/sender";
 import type { LoginLimiter } from "./auth/login-limiter";
 import { registerSessionHook, type AdminPolicy } from "./auth/sessions";
 import type { AppConfig } from "./config";
@@ -28,6 +29,7 @@ import { sponsorRoutes } from "./routes/sponsor";
 import { tradeRoutes } from "./routes/trades";
 import { friendlyRoutes } from "./routes/friendlies";
 import { emailRoutes } from "./routes/email";
+import { pushRoutes } from "./routes/push";
 import { inboxRoutes } from "./routes/inbox";
 import { commentatorRoutes } from "./routes/commentator";
 import { clubIdentityRoutes } from "./routes/club-identity";
@@ -98,6 +100,11 @@ export interface AppDeps {
    * Testler sahte gönderici verir.
    */
   mailer?: Mailer | null;
+  /**
+   * Telefon bildirimi göndericisi (Web Push). Verilmezse ortam değişkenlerinden kurulur; null:
+   * bildirim kapalı. Testler sahte gönderici verir.
+   */
+  push?: PushSender | null;
   /** "Şifremi unuttum" istek sınırı (testlerde saat verilebilir). Yoksa varsayılan. */
   resetLimiter?: LoginLimiter;
 }
@@ -176,6 +183,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   tradeRoutes(app, deps);
   friendlyRoutes(app, deps);
   emailRoutes(app, deps);
+  pushRoutes(app, deps);
   inboxRoutes(app, deps);
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);

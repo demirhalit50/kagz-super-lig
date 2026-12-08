@@ -1,5 +1,6 @@
 import {
   TROLL_KINDS,
+  TROLL_LABELS,
   renderFakeNews,
   trollPrice,
   trollProblem,
@@ -18,7 +19,7 @@ import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, news, players, users } from "../db/schema";
+import { clubs, inboxMessages, news, players, users } from "../db/schema";
 import { clubDefenses, trolls, walletTransactions } from "../db/schema-social";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
@@ -292,9 +293,33 @@ export async function placeTroll(
       dedupeKey: `troll:${row!.id}`,
       at: now,
     });
+    await notifyTrolled(tx, row!, reflected ? user.id : target.ownerUserId);
     const author = { userId: user.id, displayName: user.displayName };
     return { troll: toTroll(row!, user.id, author, now), reflected };
   });
+}
+
+/**
+ * Trol yapılan kulübün menajerine mesaj kutusunda haber (oradan telefon bildirimi; GAME_DESIGN ›
+ * Teknik notlar › Telefon bildirimi). Yapanın adı yazılmaz. Yalan haber bildirilmez: haber akışında
+ * gerçek gibi durması trolün kendisidir. Ayna trolü döndürdüyse yapana yazılır.
+ */
+async function notifyTrolled(tx: Tx, row: TrollRow, userId: string | null) {
+  if (!userId || row.kind === "fakeNews") return;
+  const label = TROLL_LABELS[row.kind];
+  const hasText = row.kind !== "emblemScribble" && row.kind !== "pinkKit";
+  await tx
+    .insert(inboxMessages)
+    .values({
+      userId,
+      topic: "trolled",
+      key: `trolled:${row.id}`,
+      title: row.reflected ? "Trolün aynaya çarptı, sana döndü" : "Kulübüne trol yapıldı",
+      body: hasText ? `${label}: “${row.text}”` : label,
+      path: "/club",
+      createdAt: row.createdAt,
+    })
+    .onConflictDoNothing({ target: [inboxMessages.userId, inboxMessages.key] });
 }
 
 export async function buyDefense(

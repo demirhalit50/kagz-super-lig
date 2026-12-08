@@ -17,6 +17,7 @@ import type {
   Division,
   EmailTopic,
   InboxTopic,
+  PushTopic,
   SealLeaf,
   FeedPostKind,
   FinanceKind,
@@ -268,6 +269,66 @@ export const inboxMessages = pgTable(
   (t) => [
     uniqueIndex("inbox_messages_user_key").on(t.userId, t.key),
     index("inbox_messages_user_created").on(t.userId, t.createdAt),
+  ],
+);
+
+/**
+ * Telefon bildirimi için kayıtlı cihazlar (GAME_DESIGN › Teknik notlar › Telefon bildirimi; shared
+ * `push.ts`). `endpoint` tarayıcının bildirim servisindeki adrestir; aynı cihaz başka hesapla
+ * kaydedilirse satır yeni hesaba geçer. Gönderimde "artık yok" yanıtı gelen satır silinir.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint").on(t.endpoint),
+    index("push_subscriptions_user").on(t.userId),
+  ],
+);
+
+/** Kişinin bildirim türü tercihleri (shared `push.ts`). Satırı olmayan kişi için hepsi açık. */
+export const pushPreferences = pgTable("push_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  match: boolean("match").notNull().default(true),
+  outbid: boolean("outbid").notNull().default(true),
+  trade: boolean("trade").notNull().default(true),
+  friendly: boolean("friendly").notNull().default(true),
+  troll: boolean("troll").notNull().default(true),
+  announcement: boolean("announcement").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Bildirim kaydı: her olay kişi başına bir kez değerlendirilir (`key`: `inbox:<mesaj>` ya da
+ * `match:<fikstür>`). `sent` false: tercih kapalı, gece, saatlik sınır ya da gönderilemedi (olay
+ * mesaj kutusunda kalır). Saatlik sınır `sent` satırlarından sayılır. 14 gün sonra silinir.
+ */
+export const pushLog = pgTable(
+  "push_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    topic: text("topic").$type<PushTopic>().notNull(),
+    sent: boolean("sent").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("push_log_user_key").on(t.userId, t.key),
+    index("push_log_user_created").on(t.userId, t.createdAt),
   ],
 );
 
