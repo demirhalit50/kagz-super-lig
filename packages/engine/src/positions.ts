@@ -46,6 +46,13 @@ export interface Keyframe {
    * oradan yavaşlayıp `x`, `y`'ye gider (yalnızca görsel).
    */
   via?: { x: number; y: number; z: number };
+  /**
+   * Bloklanan şut (yalnızca görsel): top vuruş anındaki yerinden `shooter` takımının hücum ettiği
+   * kaleye doğru `d` m gidip `z` m yükseklikte savunmacıya çarpar, oradan seker: `back` varsa geriye
+   * (kaleden uzağa) `r` m, `spread` kadar yana (−1,5…1,5; yön vektörüne dik bileşen); yoksa `x`,
+   * `y`'ye (korner: kale çizgisinin dışı). Topun ekrandaki yerine göre hesaplanır.
+   */
+  block?: { shooter: Side; d: number; z: number; back?: { r: number; spread: number } };
   phase: BallPhase;
 }
 
@@ -88,6 +95,14 @@ export const MISS_PAST_LINE = 12;
  */
 export function missOutPoint(side: Side, fy: number): [number, number] {
   return toAbs(side, 1 + MISS_PAST_LINE / PITCH_L, fy);
+}
+
+/**
+ * Bloklanan şutun korner için auta gittiği yer: `side` şutu çeken takım, korner `lane` yanında kale
+ * çizgisinin 1,2 m dışında (ceza sahası ile köşe bayrağı arasında). `u` 0–1 (görsel rastgelelik).
+ */
+export function blockOutPoint(side: Side, lane: 0 | 2, u: number): [number, number] {
+  return toAbs(side, 1 + MISS_PAST_LINE / PITCH_L, lane === 0 ? 0.08 + 0.2 * u : 0.92 - 0.2 * u);
 }
 
 /** Kale (metre): direkler kale ortasından 3,66 m yanda, üst direk 2,44 m yüksekte. */

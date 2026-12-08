@@ -143,6 +143,7 @@ import {
 } from "./play-style";
 import {
   BALL_SPEED,
+  blockOutPoint,
   cornerPoint,
   goalKickSpot,
   missOutPoint,
@@ -152,6 +153,7 @@ import {
   toAbs,
   touchlinePoint,
   type BallPhase,
+  type Keyframe,
 } from "./positions";
 import { chooseAction } from "./selector";
 import {
@@ -219,6 +221,8 @@ function turnover(
     point?: [number, number];
     /** Geçmişe tarihli kayıt anı (yalnızca görsel; aut). */
     at?: number;
+    /** Bloklanan şut (yalnızca görsel; bkz. `Keyframe.block`). */
+    block?: Keyframe["block"];
   } = {},
 ): void {
   c.pos = other(c.pos);
@@ -1430,10 +1434,12 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
   });
 }
 
-function corner(c: MatchContext): void {
+/** `deflection`: kornerden önce topun kale çizgisinin dışına gidişi (yalnızca görsel; blok). */
+function corner(c: MatchContext, deflection?: (lane: 0 | 2) => void): void {
   const A = attacking(c);
   c.stats.corners[c.pos]++;
   const lane = c.rng.chance(0.5) ? 0 : 2;
+  deflection?.(lane);
   c.zone = { band: 4, lane };
   c.quality = 0;
   // Korneri seçilen kornerci, yoksa sahadaki en iyi ortacı kullanır (paket 2).
@@ -1616,8 +1622,19 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     }
     emit(c, "block", other(c.pos), blocker);
     kickTo(c, BALL_SPEED.shot, c.shotAt);
-    if (c.rng.chance(MODEL.restart.blockCorner)) return corner(c);
-    return turnover(c, blocker, mirrorZone(c.zone));
+    // Top şut çizgisinde savunmacıya çarpar, oradan seker (yalnızca görsel: `c.vis`).
+    const u = c.vis.next();
+    const v = c.vis.next();
+    const w = c.vis.next();
+    const block = { shooter: c.pos, d: 1.2 + 2.3 * u, z: 0.2 + 0.8 * v };
+    if (c.rng.chance(MODEL.restart.blockCorner)) {
+      return corner(c, (lane) =>
+        keyframe(c, blockOutPoint(c.pos, lane, w), { phase: "out", holder: -1, block }),
+      );
+    }
+    return turnover(c, blocker, mirrorZone(c.zone), {
+      block: { ...block, back: { r: 3 + 5 * v, spread: (w - 0.5) * 3 } },
+    });
   }
   if (c.rng.chance(o.goal)) {
     c.stats.shotsOnTarget[c.pos]++;
