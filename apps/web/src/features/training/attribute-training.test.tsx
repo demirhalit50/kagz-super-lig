@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { mockAttributeTraining } from "@/mocks/attribute-training";
 import { MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { AttributeTrainingSection, trainableGroups } from "./AttributeTraining";
+import { AttributeTrainingSection, abilityLabel, trainableGroups } from "./AttributeTraining";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -105,6 +105,11 @@ describe("özellik antrenmanı ekranı", () => {
     expect(screen.getByText(`%40 · ${program.daysLeft} antrenman günü kaldı`)).toBeInTheDocument();
     expect(program.daysLeft).toBe(34);
     expect(screen.getByText("Son bitenler")).toBeInTheDocument();
+    // Antrenmandaki oyuncunun gücü ve potansiyel aralığı (açık aralık, gizli değer değil).
+    const player = playersByClub.get(clubId)!.find((p) => p.id === program.playerId)!;
+    expect(
+      await screen.findByText(`· ${abilityLabel(player)}`, { exact: false }),
+    ).toBeInTheDocument();
   });
 
   it("oyuncu, özellik ve puan seçilip başlatılır; puan artırılır; antrenman bitirilir", async () => {
@@ -112,7 +117,13 @@ describe("özellik antrenmanı ekranı", () => {
     const form = await screen.findByRole("form", { name: "Özellik antrenmanı başlat" });
     const playerSelect = within(form).getByRole("combobox", { name: "Oyuncu" });
     const option = within(playerSelect).getAllByRole("option")[1] as HTMLOptionElement;
+    const picked = playersByClub.get(clubId)!.find((p) => p.id === option.value)!;
+    // Seçenekte ve seçince altında MY ile potansiyel aralığı görünür.
+    expect(option.textContent).toContain(abilityLabel(picked));
     fireEvent.change(playerSelect, { target: { value: option.value } });
+    expect(within(form).getByText(/Potansiyel/).textContent).toBe(
+      `MY ${picked.currentAbility} · Potansiyel ${picked.potentialRange.min}–${picked.potentialRange.max}`,
+    );
     const attrSelect = within(form).getByRole("combobox", { name: "Özellik" });
     fireEvent.change(attrSelect, { target: { value: "vision" } });
     fireEvent.change(within(form).getByRole("combobox", { name: "Puan" }), {

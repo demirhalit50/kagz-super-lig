@@ -39,6 +39,13 @@ export function trainableGroups(p: PlayerPublic) {
     .filter((g) => g.keys.length > 0);
 }
 
+/**
+ * Oyuncunun gücü ve potansiyeli (kullanıcı isteği, 2026-12-08): MY ve profildeki potansiyel
+ * aralığı. Gizli potansiyel değil, açık aralıktır.
+ */
+export const abilityLabel = (p: PlayerPublic) =>
+  `MY ${p.currentAbility} · PO ${p.potentialRange.min}–${p.potentialRange.max}`;
+
 /** Kullanılan ve boşta puan, boş yer. */
 export function trainingBudget(t: AttributeTraining) {
   const used = t.programs.reduce((s, p) => s + p.points, 0);
@@ -50,12 +57,15 @@ const selectClass =
 
 function ProgramCard({
   program,
+  player,
   free,
   busy,
   onPoints,
   onCancel,
 }: {
   program: AttributeTrainingProgram;
+  /** Kadrodaki ya da PAF'taki hali (MY ve potansiyel aralığı için); bulunamazsa gösterilmez. */
+  player: PlayerPublic | undefined;
   free: number;
   busy: boolean;
   onPoints: (points: number) => void;
@@ -71,6 +81,7 @@ function ProgramCard({
           <span className="text-xs text-muted">
             {POSITION_LABELS[program.position]}
             {program.squad === "paf" ? " · PAF" : ""}
+            {player && <span className="tabular-nums"> · {abilityLabel(player)}</span>}
           </span>
           <span className="block text-sm">
             {ATTRIBUTE_LABELS[program.attribute]}{" "}
@@ -156,7 +167,7 @@ function AddProgram({
   const option = (c: { player: PlayerPublic }) => (
     <option key={c.player.id} value={c.player.id}>
       {c.player.firstName} {c.player.lastName} ({POSITION_LABELS[c.player.position]}, {c.player.age}
-      )
+      ) · {abilityLabel(c.player)}
     </option>
   );
   return (
@@ -184,6 +195,18 @@ function AddProgram({
         <optgroup label="A takım">{first.map(option)}</optgroup>
         {paf.length > 0 && <optgroup label="PAF">{paf.map(option)}</optgroup>}
       </select>
+      {player && (
+        <p className="text-sm text-muted" aria-live="polite">
+          MY{" "}
+          <span className="font-semibold text-foreground tabular-nums">
+            {player.currentAbility}
+          </span>{" "}
+          · Potansiyel{" "}
+          <span className="font-semibold text-foreground tabular-nums">
+            {player.potentialRange.min}–{player.potentialRange.max}
+          </span>
+        </p>
+      )}
       <select
         aria-label="Özellik"
         className={selectClass}
@@ -238,10 +261,14 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
   const error = save.error ?? cancel.error;
 
   const inTraining = new Set(t?.programs.map((p) => p.playerId));
-  const candidates = [
+  const squad = [
     ...(club.data?.players ?? []).map((player) => ({ player, paf: false })),
     ...(youth.data?.players ?? []).map((y) => ({ player: y.player, paf: true })),
-  ].filter((c) => !inTraining.has(c.player.id) && trainableGroups(c.player).length > 0);
+  ];
+  const byId = new Map(squad.map((c) => [c.player.id, c.player]));
+  const candidates = squad.filter(
+    (c) => !inTraining.has(c.player.id) && trainableGroups(c.player).length > 0,
+  );
 
   return (
     <section aria-labelledby="attribute-training-title" className="flex flex-col gap-2">
@@ -271,6 +298,7 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
                     <ProgramCard
                       key={p.playerId}
                       program={p}
+                      player={byId.get(p.playerId)}
                       free={free}
                       busy={busy}
                       onPoints={(points) =>
