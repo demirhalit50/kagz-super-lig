@@ -142,6 +142,14 @@ export const useSeasonLeaders = (division?: Division) =>
     enabled: isFeatureReady("leaders"),
   });
 
+/** Oyuncu ve kadro değerleri: ligdeki bütün kulüpler, kadro değerine göre sıralı. */
+export const useSquadValues = () =>
+  useQuery({
+    queryKey: ["squad-values"],
+    queryFn: () => api.getSquadValues(),
+    enabled: isFeatureReady("squadValues"),
+  });
+
 /** Sezonun lig yapısı (tek lig / iki lig). */
 export const useLeagueStructure = () =>
   useQuery({

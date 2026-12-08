@@ -34,6 +34,8 @@ import {
 } from "../league/attribute-training";
 import { trainingReport } from "../league/development";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
+import { pricingRules } from "../league/auction";
+import { withMarketValue } from "../league/squad-values";
 import { viewerPotentialView } from "../league/scouting";
 import { divisionMapOf } from "../league/divisions";
 import {
@@ -266,9 +268,12 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       await currentSeason(db),
       rows.map((r) => r.id),
     );
+    const pricing = await pricingRules(db);
     return {
       club: toClub(club, joins(club.id), (await currentDivisions(db)).get(club.id)),
-      players: rows.map((r) => withSeasonRating(rowToPublic(r, view), ratings)),
+      players: rows.map((r) =>
+        withMarketValue(withSeasonRating(rowToPublic(r, view), ratings), pricing),
+      ),
     };
   });
 

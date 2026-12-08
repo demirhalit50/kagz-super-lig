@@ -1,0 +1,91 @@
+import { startingElevenStrength } from "@kagz/engine";
+import {
+  rankSquadValues,
+  roundToTenth,
+  type ClubSquadValue,
+  type PlayerPublic,
+  type SquadValues,
+} from "@kagz/shared";
+import type { Db } from "../db/client";
+import { activeClub, inActiveClub } from "../db/active-clubs";
+import { clubs, players } from "../db/schema";
+import { basePrice, type PricingRules } from "../domain/pricing";
+import { pricingRules } from "./auction";
+
+/**
+ * Oyuncu ve kadro değerleri (kullanıcı isteği, 2026-12-08; GAME_DESIGN › Oyuncu ve kadro
+ * değerleri). Oyuncu değeri güncel taban fiyatıdır (MY ve yaştan, açık artırmadaki formül);
+ * kadro değeri kulübün oyuncularının değerleri toplamı. Yalnızca açık değerler kullanılır.
+ */
+
+/** Oyuncuya değerini ekler; emekli oyuncunun değeri yoktur (olduğu gibi döner). */
+export function withMarketValue(player: PlayerPublic, rules: PricingRules): PlayerPublic {
+  if (player.retiredSeason !== undefined) return player;
+  return { ...player, marketValue: basePrice(player.currentAbility, player.age, rules) };
+}
+
+/**
+ * Ligdeki bütün kulüplerin (çöpteki hariç) kadro değeri, ilk 11 MY'si (motorun denge ölçüsü:
+ * otomatik dizilim, mevki dışı uygunluk cezası düşülerek), A takım yaş ortalaması ve en değerli
+ * oyuncusu; kadro değerine göre sıralı.
+ */
+export async function squadValues(db: Db): Promise<SquadValues> {
+  const rules = await pricingRules(db);
+  const clubRows = await db.select({ id: clubs.id }).from(clubs).where(activeClub());
+  const rows = await db
+    .select({
+      id: players.id,
+      clubId: players.clubId,
+      squad: players.squad,
+      firstName: players.firstName,
+      lastName: players.lastName,
+      position: players.position,
+      age: players.age,
+      currentAbility: players.currentAbility,
+    })
+    .from(players)
+    .where(inActiveClub(db));
+  const byClub = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const list = byClub.get(r.clubId!) ?? [];
+    list.push(r);
+    byClub.set(r.clubId!, list);
+  }
+
+  const list = clubRows.map(({ id }): ClubSquadValue => {
+    const squad = (byClub.get(id) ?? []).map((p) => ({
+      ...p,
+      value: basePrice(p.currentAbility, p.age, rules),
+    }));
+    const first = squad.filter((p) => p.squad === "first");
+    const sum = (ps: typeof squad) => ps.reduce((s, p) => s + p.value, 0);
+    const firstValue = sum(first);
+    const pafValue = sum(squad) - firstValue;
+    // En değerli: eşitlikte MY'si yüksek, sonra kimlik (kararlı).
+    const top = [...squad].sort(
+      (a, b) =>
+        b.value - a.value || b.currentAbility - a.currentAbility || a.id.localeCompare(b.id),
+    )[0];
+    return {
+      clubId: id,
+      totalValue: firstValue + pafValue,
+      firstValue,
+      pafValue,
+      firstCount: first.length,
+      pafCount: squad.length - first.length,
+      startingElevenAbility:
+        first.length >= 11 ? roundToTenth(startingElevenStrength(first)) : null,
+      averageAge:
+        first.length > 0 ? roundToTenth(first.reduce((s, p) => s + p.age, 0) / first.length) : null,
+      topPlayer: top
+        ? {
+            playerId: top.id,
+            name: `${top.firstName} ${top.lastName}`,
+            position: top.position,
+            value: top.value,
+          }
+        : null,
+    };
+  });
+  return { clubs: rankSquadValues(list) };
+}

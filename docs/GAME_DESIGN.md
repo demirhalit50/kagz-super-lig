@@ -107,6 +107,12 @@ Ligle paralel, tek maçlık eleme turlarıyla oynanan bir lig kupası da olacak:
 
 **Gol ve asist krallığı (Halit kararı, 2026-12-06):** Puan tablosunun altında sezonun gol krallığı ve asist krallığı listelenir (ilk 10). Yalnızca lig maçları sayılır; kupa, play-off ve penaltı atışları sayılmaz, kendi kalesine gol kimsenin golü değildir. Asist golün asistidir (maç olayındaki pası veren). Eşitlikte daha az maç oynayan önde. İki lig varken her ligin listesi ayrıdır. Herkese açıktır.
 
+**Oyuncu ve kadro değerleri (kullanıcı isteği, 2026-12-08):**
+
+- **Oyuncu değeri:** Oyuncunun güncel taban fiyatıdır (bkz. Transfer: açık artırma › Taban fiyat): MY ve yaştan hesaplanır, MY artınca yükselir, yaşlandıkça düşer. Açık artırmadaki taban fiyatla aynı sayıdır. Herkese açıktır; oyuncu profilinde ve kadro listesinde görünür.
+- **Kadro değeri:** Kulübün oyuncularının değerleri toplamıdır; A takım ve PAF ayrı ayrı ve toplam olarak gösterilir. Havuza konmuş oyuncu satılana kadar kulübünde olduğu için sayılır.
+- **Kıyas:** Lig sayfasındaki "Değerler" sekmesi ligdeki bütün kulüpleri (iki lig varken ikisi birlikte) toplam kadro değerine göre sıralar. Her kulüp için kadro değeri (A takım, PAF, toplam), ilk 11 ortalama MY (otomatik dizilimde, mevkisi dışında oynayana uygunluk cezası düşülerek; bot güçleri ve antrenör adaylarındaki ölçü), A takımın yaş ortalaması (PAF'ın gençleri ortalamayı çarpıtmasın diye yalnızca A takım) ve en değerli oyuncusu (A takım ve PAF içinden) görünür. Herkese açıktır.
+
 **Dostluk maçı (Halit kararı, 2026-12-06):**
 
 - **Teklif:** Menajer, menajeri olan başka bir kulübe maç teklif eder ve başlama saatini seçer. Karşı taraf kabul eder ya da reddeder; gönderen kabul edilene kadar geri çeker. Bot kulüple dostluk maçı yok. Teklif 24 saat geçerli; bir kulübün en çok 3 açık giden teklifi olur.

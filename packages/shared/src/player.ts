@@ -132,6 +132,11 @@ export const PlayerPublicSchema = z
      * kadro ve oyuncu profili doldurur, puanlı maçı olmayan oyuncuda yoktur (geriye uyumlu).
      */
     seasonRating: SeasonRatingSchema.optional(),
+    /**
+     * Oyuncu değeri (€): güncel taban fiyat, MY ve yaştan (GAME_DESIGN › Oyuncu ve kadro
+     * değerleri). Herkese açık; yalnızca kadro ve oyuncu profili doldurur (geriye uyumlu).
+     */
+    marketValue: z.number().int().min(0).optional(),
   })
   .strict();
 export type PlayerPublic = z.infer<typeof PlayerPublicSchema>;

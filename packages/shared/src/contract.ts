@@ -75,6 +75,7 @@ import {
   SignAnalystBodySchema,
 } from "./analyst";
 import { SeasonLeadersSchema } from "./leaders";
+import { SquadValuesSchema } from "./squad-values";
 import {
   ClubScoutSchema,
   ScoutPublicSchema,
@@ -1696,6 +1697,17 @@ export const contractPart2 = {
       })
       .strict(),
     response: SeasonLeadersSchema,
+    access: "public",
+  }),
+  /**
+   * Oyuncu ve kadro değerleri (squad-values.ts; GAME_DESIGN › Oyuncu ve kadro değerleri): ligdeki
+   * bütün kulüplerin kadro değeri, ilk 11 MY'si, A takım yaş ortalaması ve en değerli oyuncusu,
+   * kadro değerine göre sıralı. Herkese açık.
+   */
+  getSquadValues: endpoint({
+    method: "GET",
+    path: "/league/squad-values",
+    response: SquadValuesSchema,
     access: "public",
   }),
   /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */

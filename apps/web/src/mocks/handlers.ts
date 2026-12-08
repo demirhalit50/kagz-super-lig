@@ -102,6 +102,7 @@ import {
 } from "./auction";
 import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
 import { seasonLeaders } from "./leaders";
+import { squadValues, withMockValue } from "./squad-values";
 import {
   analystMatchReport,
   analystOpponentReport,
@@ -1213,13 +1214,13 @@ export const handlers = [
     const found = clubs.find((c) => c.id === params.clubId);
     if (!found) return error(404, "not_found", "Kulüp bulunamadı");
     const club = withDivision(found);
-    return { club, players: playersByClub.get(club.id) ?? [] };
+    return { club, players: (playersByClub.get(club.id) ?? []).map(withMockValue) };
   }),
   handle(contract.getPlayer, ({ params }) => {
     const player = findPlayer(params.playerId!);
     if (!player) return error(404, "not_found", "Oyuncu bulunamadı");
     return {
-      player,
+      player: withMockValue(player),
       history: playerHistory(player),
       attributeChanges: mockAttributeChanges(player),
     };
@@ -2082,6 +2083,7 @@ export const handlers = [
     const d = url.searchParams.get("division");
     return seasonLeaders(d === "super" || d === "first" ? d : undefined);
   }),
+  handle(contract.getSquadValues, () => squadValues()),
   handle(contract.getLeagueStructure, () => leagueStructure(divisionRules())),
   handle(contract.adminGetSeasonPlan, () =>
     session.user()?.role === "admin"

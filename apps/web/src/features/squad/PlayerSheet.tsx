@@ -23,6 +23,7 @@ import { fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
 import { PlayerStatusDetail } from "./PlayerStatus";
 import { abilityTone } from "@/lib/rating";
+import { MarketValueLine } from "@/features/player/MarketValue";
 
 const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
   { title: "Teknik", keys: TECHNICAL_ATTRIBUTES },
@@ -128,6 +129,7 @@ export function PlayerSheet({
             <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
           </dl>
           <SeasonRatingLine rating={player.seasonRating} />
+          <MarketValueLine value={player.marketValue} />
 
           {status && <PlayerStatusDetail status={status} />}
 

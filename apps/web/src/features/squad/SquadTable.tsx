@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SeasonRatingBadge } from "@/features/match/RatingBadge";
+import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
@@ -53,6 +54,7 @@ export function SquadTable({
           <TableHead className="text-right">MY</TableHead>
           <TableHead className="text-right">PO</TableHead>
           <TableHead className="text-center">Puan</TableHead>
+          <TableHead className="text-right">Değer</TableHead>
           {COLUMNS.map((c) => (
             <TableHead key={c.key} className="text-right">
               {c.label}
@@ -105,6 +107,9 @@ export function SquadTable({
             </TableCell>
             <TableCell className="text-center">
               <SeasonRatingBadge rating={p.seasonRating} />
+            </TableCell>
+            <TableCell className="text-right whitespace-nowrap tabular-nums">
+              {p.marketValue !== undefined ? formatMoney(p.marketValue) : "–"}
             </TableCell>
             {COLUMNS.map((c) => {
               const v = readAttribute(p.attributes, c.key);

@@ -11,20 +11,27 @@ import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 import { LeadersCard } from "@/features/league/LeadersCard";
+import { SquadValues } from "@/features/league/SquadValues";
+import { isFeatureReady } from "@/lib/features";
 import { FixtureRow } from "./HomePage";
 
-const VIEWS = [
+const ALL_VIEWS = [
   { key: "fixtures", label: "Fikstür" },
   { key: "table", label: "Puan tablosu" },
   { key: "cup", label: "Kupa" },
+  { key: "values", label: "Değerler" },
 ] as const;
-type View = (typeof VIEWS)[number]["key"];
+type View = (typeof ALL_VIEWS)[number]["key"];
 
-/** Fikstür, puan tablosu ve kupa. Seçili görünüm adres çubuğunda (`?view=table|cup`) tutulur. */
+/**
+ * Fikstür, puan tablosu, kupa ve kadro değerleri. Seçili görünüm adres çubuğunda
+ * (`?view=table|cup|values`) tutulur.
+ */
 export function FixturesPage() {
   const [params, setParams] = useSearchParams();
+  const VIEWS = ALL_VIEWS.filter((v) => v.key !== "values" || isFeatureReady("squadValues"));
   const raw = params.get("view");
-  const view: View = raw === "table" || raw === "cup" ? raw : "fixtures";
+  const view: View = VIEWS.find((v) => v.key !== "fixtures" && v.key === raw)?.key ?? "fixtures";
 
   return (
     <div>
@@ -33,7 +40,10 @@ export function FixturesPage() {
       <div
         role="tablist"
         aria-label="Lig"
-        className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-surface p-1"
+        className={cn(
+          "mb-4 grid gap-1 rounded-lg bg-surface p-1",
+          VIEWS.length === 4 ? "grid-cols-4" : "grid-cols-3",
+        )}
       >
         {VIEWS.map((v) => (
           <button
@@ -45,7 +55,7 @@ export function FixturesPage() {
               setParams(v.key === "fixtures" ? {} : { view: v.key }, { replace: true })
             }
             className={cn(
-              "min-h-11 rounded-md text-sm font-medium",
+              "min-h-11 rounded-md px-1 text-sm leading-tight font-medium",
               view === v.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
             )}
           >
@@ -53,7 +63,15 @@ export function FixturesPage() {
           </button>
         ))}
       </div>
-      {view === "table" ? <StandingsView /> : view === "cup" ? <CupView /> : <FixturesView />}
+      {view === "table" ? (
+        <StandingsView />
+      ) : view === "cup" ? (
+        <CupView />
+      ) : view === "values" ? (
+        <ValuesView />
+      ) : (
+        <FixturesView />
+      )}
       <Link
         to="/friendlies"
         className="mt-4 flex min-h-11 items-center justify-end gap-1 text-sm text-home"
@@ -92,6 +110,14 @@ function StandingsView() {
       />
     </>
   );
+}
+
+function ValuesView() {
+  const clubs = useClubs();
+  const me = useMe();
+  const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
+  if (clubs.isLoading) return <LoadingList rows={4} />;
+  return <SquadValues clubs={byId} ownClubId={me.data?.user?.clubId ?? null} />;
 }
 
 function FixturesView() {
