@@ -1,6 +1,6 @@
 import { DEFAULT_PUSH_PREFERENCES } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { isQuietHour, planPushes, type PushCandidate } from "./notify";
+import { isQuietHour, planPushes, quietMinutes, type PushCandidate } from "./notify";
 import { isPushEndpoint } from "./sender";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 7, 12, minute));
@@ -26,6 +26,9 @@ describe("telefon bildirimi kuralları", () => {
     expect(isQuietHour(5, { start: 22, end: 6 })).toBe(true);
     expect(isQuietHour(12, { start: 22, end: 6 })).toBe(false);
     expect(isQuietHour(3, { start: 4, end: 4 })).toBe(false);
+    expect(quietMinutes(night)).toBe(480);
+    expect(quietMinutes({ start: 22, end: 6 })).toBe(480);
+    expect(quietMinutes({ start: 4, end: 4 })).toBe(0);
   });
 
   it("saatlik sınır: maç önce, sonra eskiden yeniye; fazlası gitmez", () => {
@@ -45,14 +48,14 @@ describe("telefon bildirimi kuralları", () => {
     ).toBe(false);
   });
 
-  it("gece yalnızca maç; kapalı tür gitmez ve sınırdan yemez", () => {
+  it("gece yalnızca maç; diğerleri plana girmez (sabaha kalır); kapalı tür gitmez ve sınırdan yemez", () => {
     const night = planPushes(
-      [candidate("a", "announcement", 1), candidate("m", "match", 2)],
+      [candidate("a", "announcement", 1), candidate("m", "match", 2), candidate("v", "voice", 3)],
       DEFAULT_PUSH_PREFERENCES,
       true,
       4,
     );
-    expect(night.filter((p) => p.send).map((p) => p.candidate.key)).toEqual(["m"]);
+    expect(night.map((p) => [p.candidate.key, p.send])).toEqual([["m", true]]);
     const off = planPushes(
       [candidate("t", "troll", 1), candidate("f", "friendly", 2)],
       { ...DEFAULT_PUSH_PREFERENCES, troll: false },

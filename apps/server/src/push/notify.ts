@@ -1,5 +1,7 @@
 import {
   DEFAULT_PUSH_PREFERENCES,
+  LEAGUE_VOICE_ROOM_ID,
+  matchVoiceRoomId,
   PUSH_TOPIC_OF_INBOX,
   type InboxTopic,
   type PushPreferences,
@@ -14,6 +16,8 @@ import {
   pushLog,
   pushPreferences,
   pushSubscriptions,
+  users,
+  voiceNotices,
 } from "../db/schema";
 import { localDayHour } from "../league/seal";
 import { getSetting } from "../settings/service";
@@ -23,20 +27,30 @@ import type { PushSender } from "./sender";
  * Telefon bildirimi işi (GAME_DESIGN › Teknik notlar › Telefon bildirimi; shared `push.ts`). Her
  * dakika e-posta işinin yanında çalışır:
  *
- * - Mesaj kutusuna son `RECENT_MINUTES` dakikada düşen ve telefona giden türdeki mesajlar
- *   (`PUSH_TOPIC_OF_INBOX`) ile başlamasına `push.matchLeadMinutes` kalan maçlar (iki menajere)
- *   adaydır. Yalnızca en az bir cihazı kayıtlı kişilere bakılır.
- * - Her aday kişi başına bir kez değerlendirilir (`push_log`): tür kapalıysa, gece sessiz saatte
- *   (maç dışında) ya da son bir saatte `push.maxPerHour` bildirim gittiyse gönderilmez; mesaj
- *   kutusunda kalır. Maç bildirimleri sıranın başındadır.
+ * - Mesaj kutusuna son `RECENT_MINUTES` dakikada düşen mesajlar (her tür; `PUSH_TOPIC_OF_INBOX`),
+ *   başlamasına `push.matchLeadMinutes` kalan maçlar (iki menajere) ve son `VOICE_RECENT_MINUTES`
+ *   dakikada boş bir ses odasına girenler (herkese, giren hariç; `voice_notices`) adaydır. Yalnızca
+ *   en az bir cihazı kayıtlı kişilere bakılır.
+ * - Gece sessiz saatte yalnızca maç bildirimi değerlendirilir. Gece düşen mesajın bildirimi
+ *   ertelenir: sessiz saat bitince gider (kullanıcı isteği, 2026-12-08). Ses odası bildirimi
+ *   bayatlayacağı için ertelenmez.
+ * - Her aday kişi başına bir kez değerlendirilir (`push_log`): tür kapalıysa ya da son bir saatte
+ *   `push.maxPerHour` bildirim gittiyse gönderilmez; mesaj kutusunda kalır. Maç bildirimleri sıranın
+ *   başındadır.
  * - Bildirim kişinin bütün cihazlarına gider; "artık yok" yanıtı gelen cihaz silinir.
  *
  * Bildirimin metni mesaj kutusundaki başlık ve metindir: zaten yalnızca kişinin görebileceği
  * bilgidir, gizli oyuncu değeri içermez.
  */
 
-/** Bundan eski mesaj telefona gitmez (sunucu kapalı kaldıysa bayat bildirim yağmasın). */
+/**
+ * Bundan eski mesaj telefona gitmez (sunucu kapalı kaldıysa bayat bildirim yağmasın). Gece düşen
+ * mesaj için süre sessiz saatin sonundan sayılır.
+ */
 const RECENT_MINUTES = 30;
+/** Ses odası bildirimi bundan sonra bayattır (giren çoktan çıkmış olabilir). */
+const VOICE_RECENT_MINUTES = 5;
+const MATCH_ROOM_PREFIX = matchVoiceRoomId("");
 const KEEP_LOG_DAYS = 14;
 const HOUR_MS = 3_600_000;
 const BODY_MAX = 180;
@@ -59,9 +73,15 @@ export function isQuietHour(hour: number, quiet: { start: number; end: number })
     : hour >= quiet.start || hour < quiet.end;
 }
 
+/** Sessiz saatin uzunluğu (dakika); başlangıç ve bitiş eşitse 0. */
+export function quietMinutes(quiet: { start: number; end: number }): number {
+  return ((((quiet.end - quiet.start) % 24) + 24) % 24) * 60;
+}
+
 /**
  * Bir kişinin adaylarından hangileri gönderilir (saf). Maç bildirimleri önce, sonra eskiden yeniye;
- * `remaining` bu saatte daha kaç bildirim gidebileceğidir.
+ * `remaining` bu saatte daha kaç bildirim gidebileceğidir. Gece (`quiet`) maç dışındaki adaylar
+ * plana girmez: değerlendirilmeden kalır, sessiz saat bitince yeniden aday olur.
  */
 export function planPushes(
   candidates: readonly PushCandidate[],
@@ -69,13 +89,16 @@ export function planPushes(
   quiet: boolean,
   remaining: number,
 ): { candidate: PushCandidate; send: boolean }[] {
-  const ordered = [...candidates].sort(
-    (a, b) =>
-      Number(b.topic === "match") - Number(a.topic === "match") || a.at.getTime() - b.at.getTime(),
-  );
+  const ordered = candidates
+    .filter((c) => !quiet || c.topic === "match")
+    .sort(
+      (a, b) =>
+        Number(b.topic === "match") - Number(a.topic === "match") ||
+        a.at.getTime() - b.at.getTime(),
+    );
   let left = remaining;
   return ordered.map((candidate) => {
-    const allowed = prefs[candidate.topic] && (!quiet || candidate.topic === "match") && left > 0;
+    const allowed = prefs[candidate.topic] && left > 0;
     if (allowed) left--;
     return { candidate, send: allowed };
   });
@@ -103,8 +126,24 @@ const shorten = (text: string) => {
   return flat.length > BODY_MAX ? `${flat.slice(0, BODY_MAX - 1)}…` : flat;
 };
 
-async function inboxCandidates(db: Db, userIds: string[], now: Date): Promise<PushCandidate[]> {
+interface NightRules {
+  quiet: { start: number; end: number };
+  timezone: string;
+}
+
+/**
+ * Mesaj kutusundaki son mesajlar. Gece (sessiz saatte) düşen mesaj sessiz saat bitene kadar
+ * bekleyebileceği için pencere sessiz saatin uzunluğu kadar geniştir; gündüz düşen mesaj zaten
+ * dakikalık işte değerlendirildiği için yalnızca son `RECENT_MINUTES` dakikadakiler alınır.
+ */
+async function inboxCandidates(
+  db: Db,
+  userIds: string[],
+  now: Date,
+  night: NightRules,
+): Promise<PushCandidate[]> {
   const topics = Object.keys(PUSH_TOPIC_OF_INBOX) as InboxTopic[];
+  const recent = now.getTime() - RECENT_MINUTES * 60_000;
   const rows = await db
     .select()
     .from(inboxMessages)
@@ -112,18 +151,77 @@ async function inboxCandidates(db: Db, userIds: string[], now: Date): Promise<Pu
       and(
         inArray(inboxMessages.userId, userIds),
         inArray(inboxMessages.topic, topics),
-        gt(inboxMessages.createdAt, new Date(now.getTime() - RECENT_MINUTES * 60_000)),
+        gt(inboxMessages.createdAt, new Date(recent - quietMinutes(night.quiet) * 60_000)),
       ),
     );
-  return rows.map((r) => ({
-    userId: r.userId,
-    key: `inbox:${r.id}`,
-    topic: PUSH_TOPIC_OF_INBOX[r.topic]!,
-    title: r.title,
-    body: shorten(r.body),
-    path: r.path ?? "/inbox",
-    at: r.createdAt,
-  }));
+  const atNight = (at: Date) => isQuietHour(localDayHour(at, night.timezone).hour, night.quiet);
+  return rows
+    .filter((r) => r.createdAt.getTime() > recent || atNight(r.createdAt))
+    .map((r) => ({
+      userId: r.userId,
+      key: `inbox:${r.id}`,
+      topic: PUSH_TOPIC_OF_INBOX[r.topic],
+      title: r.title,
+      body: shorten(r.body),
+      path: r.path ?? "/inbox",
+      at: r.createdAt,
+    }));
+}
+
+/**
+ * Boş ses odasına girenler (`voice_notices`, son `VOICE_RECENT_MINUTES` dakika): cihazı kayıtlı
+ * herkese, giren hariç. Maç odasında iki kulübün adı yazar; dokununca odanın sayfası açılır.
+ */
+async function voiceCandidates(db: Db, userIds: string[], now: Date): Promise<PushCandidate[]> {
+  const notices = await db
+    .select({
+      id: voiceNotices.id,
+      roomId: voiceNotices.roomId,
+      userId: voiceNotices.userId,
+      createdAt: voiceNotices.createdAt,
+      name: users.displayName,
+    })
+    .from(voiceNotices)
+    .innerJoin(users, eq(users.id, voiceNotices.userId))
+    .where(gt(voiceNotices.createdAt, new Date(now.getTime() - VOICE_RECENT_MINUTES * 60_000)));
+  const out: PushCandidate[] = [];
+  for (const n of notices) {
+    let room = { body: "Lig ses odası", path: "/voice" };
+    if (n.roomId !== LEAGUE_VOICE_ROOM_ID) {
+      // Kayıt yalnızca açık bir maç odasına girişte yazılır: kimlik `match-<fikstür>`.
+      const fixtureId = n.roomId.slice(MATCH_ROOM_PREFIX.length);
+      const [f] = await db
+        .select({ home: fixtures.homeClubId, away: fixtures.awayClubId })
+        .from(fixtures)
+        .where(eq(fixtures.id, fixtureId));
+      if (!f) continue;
+      const names = new Map(
+        (
+          await db
+            .select({ id: clubs.id, name: clubs.name })
+            .from(clubs)
+            .where(inArray(clubs.id, [f.home, f.away]))
+        ).map((c) => [c.id, c.name]),
+      );
+      room = {
+        body: `${names.get(f.home) ?? "?"} – ${names.get(f.away) ?? "?"} maç odası`,
+        path: `/matches/${fixtureId}`,
+      };
+    }
+    for (const userId of userIds) {
+      if (userId === n.userId) continue;
+      out.push({
+        userId,
+        key: `voice:${n.id}`,
+        topic: "voice",
+        title: `${n.name} ses odasında`,
+        body: room.body,
+        path: room.path,
+        at: n.createdAt,
+      });
+    }
+  }
+  return out;
 }
 
 async function matchCandidates(db: Db, userIds: string[], now: Date): Promise<PushCandidate[]> {
@@ -196,9 +294,15 @@ export async function runPushJobs(
   if (devices.length === 0) return summary;
   const userIds = [...new Set(devices.map((d) => d.userId))];
 
+  const night: NightRules = {
+    quiet: await getSetting(db, "push.quietHours"),
+    timezone: await getSetting(db, "league.timezone"),
+  };
+  const quiet = isQuietHour(localDayHour(now, night.timezone).hour, night.quiet);
   const candidates = [
     ...(await matchCandidates(db, userIds, now)),
-    ...(await inboxCandidates(db, userIds, now)),
+    ...(await inboxCandidates(db, userIds, now, night)),
+    ...(quiet ? [] : await voiceCandidates(db, userIds, now)),
   ];
   if (candidates.length === 0) return summary;
   const seen = new Set(
@@ -218,10 +322,6 @@ export async function runPushJobs(
   if (fresh.length === 0) return summary;
 
   const prefs = await pushPreferencesOf(db, userIds);
-  const quiet = isQuietHour(
-    localDayHour(now, await getSetting(db, "league.timezone")).hour,
-    await getSetting(db, "push.quietHours"),
-  );
   const maxPerHour = await getSetting(db, "push.maxPerHour");
 
   /** Bu çalışmada silinen cihazlar: sonraki bildirimler onlara denenmez. */

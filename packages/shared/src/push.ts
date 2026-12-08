@@ -11,37 +11,65 @@ import type { InboxTopic } from "./inbox";
  * tarayıcının cihazı kaydedebilmesi için istemciye gider.
  *
  * Kişi her cihazı Hesabım'dan ayrı açar ve kapatır; tür tercihleri kişiye aittir (bütün cihazlar).
- * Bildirimler mesaj kutusuna düşen mesajlardan çıkar (`PUSH_TOPIC_OF_INBOX`); maça kala bildirimi
- * yalnızca telefona gider. Kişi başına saatte en çok `push.rules.maxPerHour`; gece (lig saatiyle)
- * yalnızca maç bildirimi gider.
+ * Mesaj kutusuna düşen her mesaj telefona da gider (`PUSH_TOPIC_OF_INBOX`; kullanıcı isteği,
+ * 2026-12-08). Maça kala ve ses odası bildirimleri yalnızca telefona gider. Kişi başına saatte en
+ * çok `push.maxPerHour`. Gece (lig saatiyle, sessiz saat) yalnızca maç bildirimi gider; gece düşen
+ * mesajın bildirimi sessiz saat bitince gider (ses odası bildirimi bayatlayacağı için gitmez).
  */
 export const PUSH_TOPICS = [
   "match",
+  "tactic",
   "outbid",
+  "transferWindow",
+  "squad",
   "trade",
   "friendly",
+  "training",
+  "report",
+  "voice",
   "troll",
   "announcement",
 ] as const;
 export const PushTopicSchema = z.enum(PUSH_TOPICS);
 export type PushTopic = z.infer<typeof PushTopicSchema>;
 
-/** Mesaj kutusu türünden bildirim türü; listede olmayan tür telefona gitmez. */
-export const PUSH_TOPIC_OF_INBOX: Partial<Record<InboxTopic, PushTopic>> = {
+/**
+ * Mesaj kutusu türünden bildirim türü: her tür telefona gider (kullanıcı isteği, 2026-12-08).
+ * Yeni mesaj kutusu türü buraya eklenmeden derlenmez.
+ */
+export const PUSH_TOPIC_OF_INBOX: Record<InboxTopic, PushTopic> = {
+  tactic: "tactic",
   outbid: "outbid",
+  transferWindow: "transferWindow",
+  announcement: "announcement",
+  squad: "squad",
+  training: "training",
   trade: "trade",
   friendly: "friendly",
+  report: "report",
   troll: "troll",
   trolled: "troll",
-  announcement: "announcement",
 };
 
 /** Hesabım'daki başlık ve açıklama. */
 export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: string }> = {
   match: { title: "Maç başlıyor", description: "Maçına az kala (gece de gelir)" },
+  tactic: {
+    title: "Taktik hatırlatması",
+    description: "Maçtan önce o maç için taktik kaydetmediysen",
+  },
   outbid: {
     title: "Teklifin geçildi",
     description: "Açık artırmada önde olduğun teklifi biri geçince",
+  },
+  transferWindow: {
+    title: "Transfer dönemi",
+    description: "Transfer dönemi ya da yeni dalga açılınca",
+  },
+  squad: {
+    title: "Kadro hareketleri",
+    description:
+      "Açık artırmayı kazanınca, oyuncun satılınca ya da satılmayınca, takımına oyuncu gelip gidince",
   },
   trade: {
     title: "Takas teklifleri",
@@ -51,6 +79,15 @@ export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: 
     title: "Dostluk maçı teklifleri",
     description: "Dostluk maçı teklifi gelince, kabul ya da reddedilince",
   },
+  training: {
+    title: "Antrenman raporu",
+    description: "Her sabah, antrenmanda gelişen oyuncuların",
+  },
+  report: { title: "Maç raporları", description: "Analistin maç sonu raporu hazır olunca" },
+  voice: {
+    title: "Ses odası",
+    description: "Boş bir ses odasına (lig ya da maç odası) biri girince",
+  },
   troll: { title: "Trol", description: "Kulübüne trol yapılınca ya da troll bot yazınca" },
   announcement: { title: "Duyurular", description: "Lig yönetiminin duyuruları" },
 };
@@ -58,20 +95,33 @@ export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: 
 export const PushPreferencesSchema = z
   .object({
     match: z.boolean(),
+    tactic: z.boolean(),
     outbid: z.boolean(),
+    transferWindow: z.boolean(),
+    squad: z.boolean(),
     trade: z.boolean(),
     friendly: z.boolean(),
+    training: z.boolean(),
+    report: z.boolean(),
+    voice: z.boolean(),
     troll: z.boolean(),
     announcement: z.boolean(),
   })
   .strict();
 export type PushPreferences = z.infer<typeof PushPreferencesSchema>;
 
+/** Bütün türler açık gelir (yeni türler de; kullanıcı isteği, 2026-12-08). */
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   match: true,
+  tactic: true,
   outbid: true,
+  transferWindow: true,
+  squad: true,
   trade: true,
   friendly: true,
+  training: true,
+  report: true,
+  voice: true,
   troll: true,
   announcement: true,
 };

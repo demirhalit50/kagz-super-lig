@@ -10,7 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, fixtures, matches } from "../db/schema";
+import { auditLog, fixtures, matches, voiceNotices } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import {
@@ -28,14 +28,16 @@ import { closeEndedMatchRooms } from "../voice/rooms";
 const MIN = 60_000;
 
 /**
- * Sahte LiveKit: verilen token'ları, çıkarılanları ve silinen odaları saklar; odada hep 2 kişi var.
- * `active` ses sunucusunda o an açık duran odalardır (testler doldurur; silinen oda düşer).
+ * Sahte LiveKit: verilen token'ları, çıkarılanları ve silinen odaları saklar; odada `people.count`
+ * kişi var (varsayılan 2, testler değiştirir). `active` ses sunucusunda o an açık duran odalardır
+ * (testler doldurur; silinen oda düşer).
  */
 function fakeVoice() {
   const tokens: Parameters<VoiceBackend["token"]>[0][] = [];
   const removed: [string, string][] = [];
   const active = new Set<string>();
   const closed: string[] = [];
+  const people = { count: 2 };
   const backend: VoiceBackend = {
     url: "wss://ses.test",
     async token(input) {
@@ -43,7 +45,7 @@ function fakeVoice() {
       return `jwt-${input.roomId}-${input.identity}`;
     },
     async participantCount() {
-      return 2;
+      return people.count;
     },
     async remove(roomId, identity) {
       removed.push([roomId, identity]);
@@ -56,7 +58,7 @@ function fakeVoice() {
       active.delete(roomId);
     },
   };
-  return { backend, tokens, removed, active, closed };
+  return { backend, tokens, removed, active, closed, people };
 }
 
 describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
@@ -366,5 +368,50 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
     }
     voice.active.clear();
     voice.closed.length = 0;
+  });
+
+  it("boş odaya giren telefon bildirimi için kaydedilir; oda doluysa ya da 30 dk içinde yeniden kaydedilmez", async () => {
+    const start = clock;
+    const notices = () =>
+      db
+        .select({ roomId: voiceNotices.roomId, userId: voiceNotices.userId })
+        .from(voiceNotices)
+        .orderBy(voiceNotices.id);
+    // C önceki testte lig odasından çıkarıldı (60 dk); lig odasına B girer.
+    const cookieB = await login(app, B.email);
+    const userA = await userIdOf(cookieA);
+    const userB = await userIdOf(cookieB);
+    const userC = await userIdOf(cookieC);
+    // Bir günden eski kayıt yeni kayıt yazılırken silinir.
+    await db.insert(voiceNotices).values({
+      roomId: LEAGUE_VOICE_ROOM_ID,
+      userId: userC,
+      createdAt: new Date(start.getTime() - 25 * 60 * MIN),
+    });
+
+    // Oda dolu (2 kişi): kayıt yok.
+    expect((await join(LEAGUE_VOICE_ROOM_ID, cookieA)).statusCode).toBe(200);
+    expect(await notices()).toHaveLength(1);
+
+    voice.people.count = 0;
+    expect((await join(LEAGUE_VOICE_ROOM_ID, cookieA)).statusCode).toBe(200);
+    expect(await notices()).toEqual([{ roomId: LEAGUE_VOICE_ROOM_ID, userId: userA }]);
+    // 30 dk içinde aynı odaya başkası girse de ikinci kayıt yok; başka oda ayrı sayılır.
+    clock = new Date(start.getTime() + 29 * MIN);
+    expect((await join(LEAGUE_VOICE_ROOM_ID, cookieB)).statusCode).toBe(200);
+    const fixtureId = await addFixture(db, A.id, C.id, 10, "scheduled", 9);
+    expect((await join(matchVoiceRoomId(fixtureId), cookieC)).statusCode).toBe(200);
+    expect(await notices()).toEqual([
+      { roomId: LEAGUE_VOICE_ROOM_ID, userId: userA },
+      { roomId: matchVoiceRoomId(fixtureId), userId: userC },
+    ]);
+    // Süre dolunca yine.
+    clock = new Date(start.getTime() + 31 * MIN);
+    expect((await join(LEAGUE_VOICE_ROOM_ID, cookieB)).statusCode).toBe(200);
+    expect((await notices()).at(-1)).toEqual({ roomId: LEAGUE_VOICE_ROOM_ID, userId: userB });
+
+    voice.people.count = 2;
+    clock = start;
+    await db.update(fixtures).set({ status: "cancelled" }).where(eq(fixtures.id, fixtureId));
   });
 });

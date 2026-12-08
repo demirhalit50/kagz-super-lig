@@ -305,18 +305,26 @@ export const pushPreferences = pgTable("push_preferences", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   match: boolean("match").notNull().default(true),
+  tactic: boolean("tactic").notNull().default(true),
   outbid: boolean("outbid").notNull().default(true),
+  transferWindow: boolean("transfer_window").notNull().default(true),
+  squad: boolean("squad").notNull().default(true),
   trade: boolean("trade").notNull().default(true),
   friendly: boolean("friendly").notNull().default(true),
+  training: boolean("training").notNull().default(true),
+  report: boolean("report").notNull().default(true),
+  voice: boolean("voice").notNull().default(true),
   troll: boolean("troll").notNull().default(true),
   announcement: boolean("announcement").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**
- * Bildirim kaydı: her olay kişi başına bir kez değerlendirilir (`key`: `inbox:<mesaj>` ya da
- * `match:<fikstür>`). `sent` false: tercih kapalı, gece, saatlik sınır ya da gönderilemedi (olay
- * mesaj kutusunda kalır). Saatlik sınır `sent` satırlarından sayılır. 14 gün sonra silinir.
+ * Bildirim kaydı: her olay kişi başına bir kez değerlendirilir (`key`: `inbox:<mesaj>`,
+ * `match:<fikstür>` ya da `voice:<ses bildirimi>`). `sent` false: tercih kapalı, saatlik sınır ya da
+ * gönderilemedi (olay mesaj kutusunda kalır). Gece (sessiz saat) maç dışındaki olay kaydedilmez,
+ * sessiz saat bitince değerlendirilir. Saatlik sınır `sent` satırlarından sayılır. 14 gün sonra
+ * silinir.
  */
 export const pushLog = pgTable(
   "push_log",
@@ -1544,6 +1552,25 @@ export const voiceKicks = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("voice_kicks_room_user").on(t.roomId, t.userId)],
+);
+
+/**
+ * Boş ses odasına biri girdi (GAME_DESIGN › Teknik notlar › Telefon bildirimi; kullanıcı isteği,
+ * 2026-12-08): telefon bildirimi işi buradan herkese (giren hariç) "X ses odasında" bildirimi
+ * çıkarır. Aynı oda için `push.voiceCooldownMinutes` içinde ikinci kayıt yazılmaz; bir günden eski
+ * kayıtlar yeni kayıt yazılırken silinir.
+ */
+export const voiceNotices = pgTable(
+  "voice_notices",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    roomId: text("room_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("voice_notices_room_created").on(t.roomId, t.createdAt)],
 );
 
 /**
