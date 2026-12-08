@@ -177,6 +177,20 @@ export const AnalystMatchReportSchema = z
 export type AnalystMatchReport = z.infer<typeof AnalystMatchReportSchema>;
 
 /**
+ * Gözlem eşiklerine göre rakibin taktiğinden açılan gizli bilgiler: takım talimatlarından bir kısmı
+ * (`TEAM_INSTRUCTION_REVEAL_ORDER` sırasıyla) ve bazı oyuncuların rolü. `hiddenLeft` görünmeyen
+ * bilgi sayısıdır (ekranda "N bilgi daha gizli"). Rakip raporu ve maç içi danışman kullanır.
+ */
+export const RevealedTacticSchema = z
+  .object({
+    instructions: TeamInstructionsSchema.partial(),
+    roles: z.array(z.object({ playerId: IdSchema, role: RoleSchema }).strict()),
+    hiddenLeft: z.number().int().min(0),
+  })
+  .strict();
+export type RevealedTactic = z.infer<typeof RevealedTacticSchema>;
+
+/**
  * Rakip raporu (sıradaki maç; yalnızca sahibine). Derinlik Rakip analizine göre: 1: en sık
  * dizilim ve en tehlikeli oyuncu; 2: + en çok gol yediği bölge; 3: + karşı taktik önerisi.
  * `revealed`: Gözlem eşiklerine göre rakibin o an kayıtlı (maça kadar değişebilir) gizli
@@ -194,13 +208,7 @@ export const AnalystOpponentReportSchema = z
     dangerousPlayer: RatedPlayerSchema.nullable(),
     weakFlank: FlankSchema.nullable(),
     counterSuggestion: z.string().nullable(),
-    revealed: z
-      .object({
-        instructions: TeamInstructionsSchema.partial(),
-        roles: z.array(z.object({ playerId: IdSchema, role: RoleSchema }).strict()),
-        hiddenLeft: z.number().int().min(0),
-      })
-      .strict(),
+    revealed: RevealedTacticSchema,
   })
   .strict();
 export type AnalystOpponentReport = z.infer<typeof AnalystOpponentReportSchema>;
