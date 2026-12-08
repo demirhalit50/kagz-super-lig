@@ -33,6 +33,7 @@ import {
 import { ScoutOutlookCard } from "@/features/scout/ScoutOutlook";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
+import { abilityTone } from "@/lib/rating";
 
 type Role = "starter" | "bench" | "none";
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
@@ -117,8 +118,11 @@ function PlayerLine({ y }: { y: YouthPlayer }) {
         {p.firstName} {p.lastName}
       </Link>
       <span className="text-xs text-muted tabular-nums">
-        {POSITION_LABELS[p.position]} · {p.age} yaş · MY {p.currentAbility} · PO{" "}
-        {p.potentialRange.min}–{p.potentialRange.max}
+        {POSITION_LABELS[p.position]} · {p.age} yaş · MY{" "}
+        <span className={cn("font-semibold", abilityTone(p.currentAbility))}>
+          {p.currentAbility}
+        </span>{" "}
+        · PO {p.potentialRange.min}–{p.potentialRange.max}
       </span>
       {(y.isNew || y.agesOut || y.movedThisWeek) && (
         <span className="mt-1 flex flex-wrap gap-1">

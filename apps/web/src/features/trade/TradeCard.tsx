@@ -8,6 +8,8 @@ import { fullName } from "@/features/squad/player-utils";
 import { useTradeAction } from "@/hooks/queries";
 import { formatMoney, formatRemaining } from "@/lib/format";
 import { STATUS_VARIANT, tradeErrorText, tradePerspective } from "./trade-utils";
+import { abilityTone } from "@/lib/rating";
+import { cn } from "@/lib/utils";
 
 /**
  * Bir takas teklifi: verdiklerin ve aldıkların (oyuncular sözleşmesiyle geçer), para ve değerler.
@@ -134,8 +136,11 @@ function Side({
                 {fullName(tp.player)}
               </span>
               <span className="text-xs text-muted tabular-nums">
-                MY {tp.player.currentAbility} · {formatMoney(tp.salary)}/sezon ·{" "}
-                {tp.contractSeasonsLeft} sezon
+                MY{" "}
+                <span className={cn("font-semibold", abilityTone(tp.player.currentAbility))}>
+                  {tp.player.currentAbility}
+                </span>{" "}
+                · {formatMoney(tp.salary)}/sezon · {tp.contractSeasonsLeft} sezon
               </span>
             </Link>
           </li>

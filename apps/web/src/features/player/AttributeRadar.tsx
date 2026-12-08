@@ -1,6 +1,6 @@
 import type { PlayerPublic } from "@kagz/shared";
 import { cn } from "@/lib/utils";
-import { attributeTone } from "@/features/squad/player-utils";
+import { attributeBand, BAND_FILL } from "@/lib/rating";
 import { displayAttribute } from "@/lib/attribute-scale";
 import { attributeProfile, radarAxes, type RadarPoint } from "./attribute-profile";
 
@@ -160,11 +160,5 @@ export function RadarChart({
   );
 }
 
-/** `attributeTone` renginin SVG dolgu karşılığı (Tailwind sınıfları kaynakta açıkça yazılı olmalı). */
-const TONE_FILL: Record<string, string> = {
-  "text-success": "fill-success",
-  "text-foreground": "fill-foreground",
-  "text-muted": "fill-muted",
-  "text-danger": "fill-danger",
-};
-const toneFill = (v: number) => TONE_FILL[attributeTone(v)] ?? "fill-foreground";
+/** `attributeTone` renginin SVG dolgu karşılığı. */
+const toneFill = (v: number) => BAND_FILL[attributeBand(v)];

@@ -18,6 +18,7 @@ import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { isFeatureReady } from "@/lib/features";
 import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
+import { abilityTone } from "@/lib/rating";
 
 /**
  * Oyuncu profili (GAME_DESIGN > Görünürlük): açık veriler, potansiyel aralığı, kişilik ve gelişim
@@ -108,7 +109,13 @@ export function PlayerPage() {
       <PlayerGoalOfWeekAwards winners={awards} />
 
       <dl className="grid grid-cols-4 gap-2 text-center">
-        <Fact label="MY" value={player.currentAbility} strong />
+        <Fact
+          label="MY"
+          value={
+            <span className={abilityTone(player.currentAbility)}>{player.currentAbility}</span>
+          }
+          strong
+        />
         <Fact
           label="Potansiyel"
           value={`${player.potentialRange.min}–${player.potentialRange.max}`}

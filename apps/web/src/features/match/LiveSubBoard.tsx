@@ -13,6 +13,7 @@ import {
   useLiveTacticDraft,
 } from "./LiveTactic";
 import { stageButtonClass } from "./stage-button";
+import { AbilityBadge } from "@/components/AbilityBadge";
 
 const DRAG_TYPE = "application/x-kagz-live-sub";
 type Pick = { kind: "pitch" | "bench"; id: string };
@@ -275,9 +276,7 @@ function BenchRow({
         {player.firstName} {player.lastName}
       </span>
       <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
-      <span className="w-6 text-right font-display font-bold tabular-nums">
-        {player.currentAbility}
-      </span>
+      <AbilityBadge value={player.currentAbility} size="sm" />
     </button>
   );
 }

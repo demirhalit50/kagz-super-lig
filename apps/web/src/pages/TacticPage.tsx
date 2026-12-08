@@ -1,13 +1,27 @@
 import { isAvailable, unavailableText } from "@/features/squad/Availability";
-import { ApiRequestError, FORMATIONS, type PlayerPublic, type Tactic } from "@kagz/shared";
+import {
+  ApiRequestError,
+  clubKits,
+  FORMATIONS,
+  KIT_KIND_LABELS,
+  KIT_KINDS,
+  matchKits,
+  type Club,
+  type KitKind,
+  type PlayerPublic,
+  type Tactic,
+} from "@kagz/shared";
 import { Save, Wand2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AbilityBadge } from "@/components/AbilityBadge";
+import { KitView } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import {
   advancedCount,
   autoFill,
   changeFormation,
   initialDraft,
+  lineupSummary,
   sameAsSaved,
   toTactic,
   type LineupDraft,
@@ -38,6 +52,7 @@ const TABS = [
   { key: "lineup", label: "Dizilim" },
   { key: "roles", label: "Roller" },
   { key: "instructions", label: "Talimatlar" },
+  { key: "opponent", label: "Rakip" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -87,18 +102,39 @@ export function TacticPage() {
     <TacticEditor
       key={clubId}
       clubId={clubId}
+      club={club.data.club}
       players={club.data.players}
       saved={tactic.data?.tactic?.tactic ?? null}
     />
   );
 }
 
+/**
+ * Sıradaki maçta giyilecek forma (GAME_DESIGN › Forma tasarımı › Maçta hangi forma): iç sahada
+ * iç saha; deplasmanda da iç saha, iki iç saha zemini çok yakınsa deplasman. Maç yoksa iç saha.
+ * Eşik burada varsayılandır; sunucu ayardaki eşiği kullanır (yalnızca önizleme).
+ */
+export function nextMatchKitKind(
+  clubId: string,
+  club: Club,
+  next: { fixture: { homeClubId: string }; opponentClubId: string } | null | undefined,
+  clubs: Club[] | undefined,
+): KitKind {
+  if (!next || next.fixture.homeClubId === clubId) return "home";
+  const opponent = clubs?.find((c) => c.id === next.opponentClubId);
+  if (!opponent) return "home";
+  const mine = clubKits(club);
+  return matchKits(clubKits(opponent), mine).away === mine.away ? "away" : "home";
+}
+
 function TacticEditor({
   clubId,
+  club,
   players,
   saved,
 }: {
   clubId: string;
+  club: Club;
   players: PlayerPublic[];
   saved: Tactic | null;
 }) {
@@ -121,6 +157,11 @@ function TacticEditor({
   }, [opponent.data, players, draft.slots]);
   const press = usePressConference(clubId);
   const clubs = useClubs();
+  const kits = clubKits(club);
+  const nextKind = nextMatchKitKind(clubId, club, next.data, clubs.data);
+  const [kitChoice, setKitChoice] = useState<KitKind | null>(null);
+  const kitKind = kitChoice ?? nextKind;
+  const summary = lineupSummary(draft, players, (id) => status?.[id]?.condition);
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
 
@@ -145,27 +186,11 @@ function TacticEditor({
       )}
 
       {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
-      {analysis.isSuccess && (
-        <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} teams={teams} />
-      )}
-      {next.data && (
-        <AnalystOpponentSection
-          clubId={clubId}
-          opponentName={
-            clubs.data?.find((c) => c.id === next.data!.opponentClubId)?.name ?? "Rakip"
-          }
-          playerName={(id) => {
-            const p = opponent.data?.players.find((x) => x.id === id);
-            return p ? `${p.firstName} ${p.lastName}` : "Oyuncu";
-          }}
-        />
-      )}
-      {press.data && <PressSummary pc={press.data} />}
 
       <div
         role="tablist"
         aria-label="Taktik bölümleri"
-        className="grid grid-cols-3 gap-1 rounded-lg bg-surface p-1"
+        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1"
       >
         {TABS.map((t) => (
           <button
@@ -188,37 +213,54 @@ function TacticEditor({
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "lineup" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <div role="radiogroup" aria-label="Formasyon" className="flex flex-wrap gap-1.5">
-                {FORMATIONS.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    role="radio"
-                    aria-checked={draft.formation === f}
-                    onClick={() => setDraft(changeFormation(draft, f, players))}
-                    className={cn(
-                      "min-h-11 rounded-md border px-3 font-display text-sm font-bold tabular-nums",
-                      draft.formation === f
-                        ? "border-home bg-home/15 text-home"
-                        : "border-border hover:bg-surface-2",
-                    )}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <FormationPicker
+                value={draft.formation}
+                onChange={(f) => setDraft(changeFormation(draft, f, players))}
+              />
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
+                className="min-h-11 shrink-0"
                 onClick={() => setDraft(autoFill(players, draft.formation, draft.rest))}
               >
                 <Wand2 /> Otomatik doldur
               </Button>
             </div>
+            <div className="flex items-center justify-between gap-2">
+              <LineupStats summary={summary} />
+              <div
+                role="radiogroup"
+                aria-label="Sahada gösterilen forma"
+                className="flex shrink-0 gap-0.5 rounded-lg bg-surface p-0.5"
+              >
+                {KIT_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={kitKind === k}
+                    aria-label={`${KIT_KIND_LABELS[k]} forması${k === nextKind ? " (sıradaki maçta)" : ""}`}
+                    onClick={() => setKitChoice(k)}
+                    className={cn(
+                      "flex size-11 items-center justify-center rounded-md",
+                      kitKind === k ? "bg-surface-2 ring-1 ring-home" : "opacity-60",
+                    )}
+                  >
+                    <KitView kit={kits[k]} className="size-8 text-foreground" />
+                  </button>
+                ))}
+              </div>
+            </div>
             <UnavailableWarning draft={draft} players={players} />
-            <LineupEditor draft={draft} players={players} status={status} onChange={setDraft} />
+            <LineupEditor
+              draft={draft}
+              players={players}
+              status={status}
+              kit={kits[kitKind]}
+              onChange={setDraft}
+            />
           </div>
         )}
         {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}
@@ -231,6 +273,29 @@ function TacticEditor({
             onAdvancedChange={setAdvanced}
             onChange={setDraft}
           />
+        )}
+        {tab === "opponent" && (
+          <div className="flex flex-col gap-4">
+            {analysis.isSuccess && (
+              <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} teams={teams} />
+            )}
+            {next.data && (
+              <AnalystOpponentSection
+                clubId={clubId}
+                opponentName={
+                  clubs.data?.find((c) => c.id === next.data!.opponentClubId)?.name ?? "Rakip"
+                }
+                playerName={(id) => {
+                  const p = opponent.data?.players.find((x) => x.id === id);
+                  return p ? `${p.firstName} ${p.lastName}` : "Oyuncu";
+                }}
+              />
+            )}
+            {press.data && <PressSummary pc={press.data} />}
+            {!next.data && !analysis.data && !press.data && (
+              <p className="text-sm text-muted">Sıradaki maç yok; rakip bilgisi de yok.</p>
+            )}
+          </div>
         )}
       </div>
 
@@ -275,5 +340,78 @@ function UnavailableWarning({ draft, players }: { draft: LineupDraft; players: P
         Değiştirmezsen taktik kilitlenince yerine otomatik olarak başka bir oyuncu konur.
       </p>
     </div>
+  );
+}
+
+/** Formasyon seçimi: telefonda tek satır, yana kaydırılır; seçili olan görünür alana kayar. */
+function FormationPicker({
+  value,
+  onChange,
+}: {
+  value: (typeof FORMATIONS)[number];
+  onChange: (f: (typeof FORMATIONS)[number]) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Yalnızca yatay kaydırılır (scrollIntoView sayfayı da dikey kaydırabilirdi).
+  useEffect(() => {
+    const box = ref.current;
+    const chip = box?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!box || !chip) return;
+    const hidden =
+      chip.offsetLeft < box.scrollLeft ||
+      chip.offsetLeft + chip.offsetWidth > box.scrollLeft + box.clientWidth;
+    if (hidden) box.scrollTo?.({ left: chip.offsetLeft - 8 });
+  }, [value]);
+  return (
+    <div
+      ref={ref}
+      role="radiogroup"
+      aria-label="Formasyon"
+      className="relative flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto pr-6 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.5rem),transparent)] [scrollbar-width:none]"
+    >
+      {FORMATIONS.map((f) => (
+        <button
+          key={f}
+          type="button"
+          role="radio"
+          aria-checked={value === f}
+          onClick={() => onChange(f)}
+          className={cn(
+            "min-h-11 shrink-0 snap-start rounded-md border px-3 font-display text-sm font-bold tabular-nums",
+            value === f ? "border-home bg-home/15 text-home" : "border-border hover:bg-surface-2",
+          )}
+        >
+          {f}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** İlk 11 özeti: güç ortalaması (renkli), kondisyon ortalaması ve mevki dışı sayısı. */
+function LineupStats({ summary }: { summary: ReturnType<typeof lineupSummary> }) {
+  return (
+    <dl className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+      {summary.average !== null && (
+        <div className="flex items-center gap-1">
+          <dt>İlk 11 ort.</dt>
+          <dd>
+            <AbilityBadge value={summary.average} size="sm" />
+          </dd>
+        </div>
+      )}
+      {summary.condition !== null && (
+        <div className="flex items-center gap-1">
+          <dt>Kondisyon</dt>
+          <dd className="font-semibold text-foreground tabular-nums">%{summary.condition}</dd>
+        </div>
+      )}
+      {summary.outOfPosition > 0 && (
+        <div className="flex items-center gap-1 text-warning">
+          <dt>Mevki dışı</dt>
+          <dd className="font-semibold tabular-nums">{summary.outOfPosition}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

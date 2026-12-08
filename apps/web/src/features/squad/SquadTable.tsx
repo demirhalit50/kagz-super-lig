@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
 import { ConditionMeter, FormMark, type StatusMap } from "./PlayerStatus";
+import { AbilityBadge } from "@/components/AbilityBadge";
 
 const COLUMNS = [
   { key: "passing", label: "Pas" },
@@ -96,8 +97,8 @@ export function SquadTable({
               </TableCell>
             )}
             <TableCell className="text-right tabular-nums">{p.age}</TableCell>
-            <TableCell className="text-right font-display font-bold tabular-nums">
-              {p.currentAbility}
+            <TableCell className="text-right">
+              <AbilityBadge value={p.currentAbility} size="sm" />
             </TableCell>
             <TableCell className="text-right text-muted tabular-nums">
               {p.potentialRange.min}–{p.potentialRange.max}

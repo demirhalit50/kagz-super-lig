@@ -14,13 +14,15 @@ import {
 import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { AttributeBadge } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
-import { attributeTone, fullName, readAttribute } from "./player-utils";
+import { fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
 import { PlayerStatusDetail } from "./PlayerStatus";
+import { abilityTone } from "@/lib/rating";
 
 const GROUPS: { title: string; keys: readonly AttributeKey[] }[] = [
   { title: "Teknik", keys: TECHNICAL_ATTRIBUTES },
@@ -111,7 +113,13 @@ export function PlayerSheet({
 
         <div className="flex flex-col gap-4 p-4">
           <dl className="grid grid-cols-4 gap-2 text-center">
-            <Fact label="MY" value={player.currentAbility} strong />
+            <Fact
+              label="MY"
+              value={
+                <span className={abilityTone(player.currentAbility)}>{player.currentAbility}</span>
+              }
+              strong
+            />
             <Fact
               label="Potansiyel"
               value={`${player.potentialRange.min}–${player.potentialRange.max}`}
@@ -186,9 +194,7 @@ export function AttributeGroups({
                   <dt className="truncate text-muted">{ATTRIBUTE_LABELS[key]}</dt>
                   <dd className="flex items-center gap-1.5">
                     {changes && <ChangeArrow delta={changes.changes[key]} weeks={changes.weeks} />}
-                    <span className={cn("font-semibold tabular-nums", attributeTone(v))}>
-                      {displayAttribute(v)}
-                    </span>
+                    <AttributeBadge raw={v} compact={compact} />
                   </dd>
                 </div>
               );

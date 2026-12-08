@@ -13,6 +13,7 @@ import { isFeatureReady } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
+import { abilityTone } from "@/lib/rating";
 
 const FILTERS = [
   { key: "all", label: "Tümü" },
@@ -175,7 +176,14 @@ export function AuctionPage() {
               lot={lot}
               name={`${lot.player.firstName} ${lot.player.lastName}`}
               subtitle={`${POSITION_LABELS[lot.player.position]} · ${lot.player.age} yaş · PO ${lot.player.potentialRange.min}–${lot.player.potentialRange.max}${lot.wave ? ` · Dalga ${lot.wave}` : ""}`}
-              rating={{ value: lot.player.currentAbility, label: "MY" }}
+              rating={{
+                value: (
+                  <span className={abilityTone(lot.player.currentAbility)}>
+                    {lot.player.currentAbility}
+                  </span>
+                ),
+                label: "MY",
+              }}
               now={now}
               auctionEndsAt={endsAt}
               outbid={isOutbid(lot, myBids)}

@@ -6,6 +6,8 @@ import {
   type PlayerPublic,
   type Role,
 } from "@kagz/shared";
+import { AbilityBadge } from "@/components/AbilityBadge";
+import { cn } from "@/lib/utils";
 import { setRole, type LineupDraft } from "./lineup-editor";
 
 /** Rol açıklamaları. Kanat örnekleri GAME_DESIGN'dan; diğerleri genel futbol anlamı (motor etkisi Faz 1 motor işinde). */
@@ -27,7 +29,10 @@ export const ROLE_HINTS: Partial<Record<Role, string>> = {
   falseNine: "Geriye gelip boşluk açar.",
 };
 
-/** Her ilk 11 yuvası için rol seçimi. Seçenekler yuvanın mevkiine göre (2–3 rol). */
+/**
+ * Her ilk 11 yuvası için rol seçimi. Seçenekler yuvanın mevkiine göre (2–3 rol); açılır liste
+ * yerine tek dokunuşla seçilen çipler (kullanıcı isteği, 2026-12-08: "daha elverişli").
+ */
 export function RolesEditor({
   draft,
   players,
@@ -44,30 +49,40 @@ export function RolesEditor({
       {layout.map((slot, i) => {
         const p = draft.slots[i] ? byId.get(draft.slots[i]!) : undefined;
         const role = draft.roles[i]!;
-        const id = `role-${i}`;
+        const name = p ? `${p.firstName} ${p.lastName}` : "Boş yuva";
         return (
           <li key={i} className="rounded-lg border border-border bg-surface p-3">
-            <label htmlFor={id} className="mb-1.5 flex items-baseline gap-2 text-sm">
+            <div className="mb-2 flex items-center gap-2 text-sm">
               <span className="w-9 shrink-0 font-display text-xs font-bold text-muted">
                 {POSITION_LABELS[slot.position]}
               </span>
-              <span className="min-w-0 truncate font-medium">
-                {p ? `${p.firstName} ${p.lastName}` : "Boş yuva"}
-              </span>
-            </label>
-            <select
-              id={id}
-              value={role}
-              onChange={(e) => onChange(setRole(draft, i, e.target.value as Role))}
-              className="min-h-11 w-full rounded-md border border-border bg-background px-2 text-sm"
+              <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+              {p && <AbilityBadge value={p.currentAbility} size="sm" />}
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={`${POSITION_LABELS[slot.position]} ${name}: rol`}
+              className="flex flex-wrap gap-1.5"
             >
               {POSITION_ROLES[slot.position].map((r) => (
-                <option key={r} value={r}>
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={role === r}
+                  onClick={() => onChange(setRole(draft, i, r))}
+                  className={cn(
+                    "min-h-11 rounded-md border px-2.5 text-sm",
+                    role === r
+                      ? "border-home bg-home/15 font-semibold text-home"
+                      : "border-border hover:bg-surface-2",
+                  )}
+                >
                   {ROLE_LABELS[r]}
-                </option>
+                </button>
               ))}
-            </select>
-            {ROLE_HINTS[role] && <p className="mt-1 text-xs text-muted">{ROLE_HINTS[role]}</p>}
+            </div>
+            {ROLE_HINTS[role] && <p className="mt-1.5 text-xs text-muted">{ROLE_HINTS[role]}</p>}
           </li>
         );
       })}
