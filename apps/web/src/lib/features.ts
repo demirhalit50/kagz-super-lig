@@ -193,6 +193,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getLiveTactic", "liveTactic"],
   },
+  /** Maç içi danışman: kurallar ve analistin rakip hakkında gördükleri (GAME_DESIGN › Analist). */
+  liveScout: {
+    label: "Maç içi danışman",
+    ready: true,
+    endpoints: ["getLiveScout"],
+  },
   /** Kara market sayfası ve kozmetik; trol ayrı özellik. */
   market: {
     label: "Kara market",

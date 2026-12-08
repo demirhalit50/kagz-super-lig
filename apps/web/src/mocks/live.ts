@@ -6,6 +6,7 @@ import {
   liveTacticProblem,
   liveTacticStatus,
   liveTeamAt,
+  type LiveAdviceRules,
   type LiveTacticOrder,
   LIVE_SPEEDS,
   liveLookaheadSeconds,
@@ -25,6 +26,7 @@ import {
   type User,
 } from "@kagz/shared";
 import { http, HttpResponse } from "msw";
+import { analystOf, revealMock } from "./analyst";
 import { addLiveOrder, fixtures, getResult, liveOrdersOf, matchTactic } from "./data";
 
 /**
@@ -287,6 +289,16 @@ function tacticAccess(user: User | null, fixtureId: string): Response | Side {
   return role;
 }
 
+/** Danışman kuralları (gerçekte `settings` › `liveAdvice.rules`; sunucu varsayılanıyla aynı). */
+const MOCK_LIVE_ADVICE_RULES: LiveAdviceRules = {
+  readMinuteBest: 15,
+  readMinutePerPoint: 1,
+  concreteFrom: 8,
+  boldFrom: 15,
+  tiredBelow: 55,
+  bookedFrom: 60,
+};
+
 const sse = (msg: LiveMessage) => `data: ${JSON.stringify(msg)}\n\n`;
 
 /** `getUser`: handlers.ts'teki mock oturumu (döngüsel içe aktarmayı önlemek için dışarıdan). */
@@ -311,6 +323,41 @@ export function liveHandlers(getUser: () => User | null) {
       const side = tacticAccess(getUser(), id);
       if (side instanceof Response) return side;
       return HttpResponse.json(contract.getLiveTactic.response.parse(tacticStatus(id, side)));
+    }),
+
+    // Maç içi danışman (gerçekte sunucu `live/scout.ts`). Mock'ta rakibin o an geçerli taktiği
+    // asıl taktik + devreye girmiş canlı emirlerdir (senaryolar mock'ta yok sayılır).
+    http.get(`/api${contract.getLiveScout.path}`, ({ params }) => {
+      const id = String(params.fixtureId);
+      const side = tacticAccess(getUser(), id);
+      if (side instanceof Response) return side;
+      const f = fixtureOf(id)!;
+      const analyst = analystOf(side === "home" ? f.homeClubId : f.awayClubId);
+      const scout = (() => {
+        if (!analyst) return null;
+        const { time, result } = snapshot(id, side);
+        const at = Math.max(0, Math.floor(time.matchSeconds));
+        const them = side === "home" ? "away" : "home";
+        const team = liveTeamAt(
+          matchTactic(them === "home" ? f.homeClubId : f.awayClubId),
+          them,
+          liveOrdersOf(id),
+          result.events,
+          at,
+        );
+        return {
+          analystId: analyst.id,
+          at,
+          revealed: revealMock(team, analyst.attributes.observation),
+        };
+      })();
+      return HttpResponse.json(
+        contract.getLiveScout.response.parse({
+          fixtureId: id,
+          rules: MOCK_LIVE_ADVICE_RULES,
+          scout,
+        }),
+      );
     }),
 
     http.post(`/api${contract.liveTactic.path}`, async ({ params, request }) => {

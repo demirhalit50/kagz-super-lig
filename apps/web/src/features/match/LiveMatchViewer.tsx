@@ -127,6 +127,8 @@ export function LiveMatchViewer({
                 side={state.role}
                 events={store.events}
                 matchSeconds={time.matchSeconds}
+                lineups={lineups}
+                condition={store.condition}
               />
             )}
             {reconnecting && (

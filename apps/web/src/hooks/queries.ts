@@ -1778,6 +1778,18 @@ export const useLiveTactic = (fixtureId: string, enabled: boolean) =>
     refetchInterval: 5_000,
   });
 
+/**
+ * Maç içi danışman (GAME_DESIGN › Analist › Maç içi danışman): kurallar ve analistin rakibin o an
+ * geçerli taktiğinden gördükleri. Rakip maç içinde değişebildiği için arada yenilenir.
+ */
+export const useLiveScout = (fixtureId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["live-scout", fixtureId],
+    queryFn: () => api.getLiveScout({ params: { fixtureId } }),
+    enabled: enabled && isFeatureReady("liveScout"),
+    refetchInterval: 30_000,
+  });
+
 export function useSendLiveTactic(fixtureId: string) {
   const qc = useQueryClient();
   return useMutation({
