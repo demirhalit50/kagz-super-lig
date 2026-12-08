@@ -96,6 +96,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
   - [x] [B] Kompakt savunma bloğu (boy 45 m → 30–38 m, en daralır) ve pas yolunu kapatan ikinci savunmacı (savunurken boy 42 → 35 m, en 43 → 37 m; pres menzili; motor 0.32.2)
   - [x] [B] Pas kayması, şut yeri, vuran oyuncu topun başında (yukarıdaki "2D maç görseli, açık kalanlar" işi dahil; 10 m'den fazla kayan pas %48 → %28, şutun motorun şut noktasına uzaklığı ortanca 12,7 → 5,6 m, pas anında vuranın topa 3 m'den uzak olduğu an %38 → %33, golde top ağda; motor 0.32.3)
   - [x] [B] (web) 3D: kalecinin atladığı yön, golde topun ağlara girmesi, top hareketleri (vuruş anında vuranın topa 2 m'den uzak olduğu hareket %64 → %35; kalecinin ~%28 ters yana uçuşu düzeldi; şut yayı gerçek uçuşta, ağa giren top düşer, uzun top ve orta kayıtlı yükseklikte)
+  - [x] [B] Vuran topun başında, ikinci tur: havadaki ya da sahipsiz top vurana ulaşmadan vurulmaz (2D'de vuruş anında vuranın topa 3 m'den uzak olduğu pas %9 → %4; motor 0.34.1); 3D'de kornerden orta ve doğrudan serbest vuruş tek hareket, pası karelerde vuran arkadaş oynar (vuruş anında vuranın topa uzaklığı p90 16 → 3 m)
 
 ## Notlar
 
