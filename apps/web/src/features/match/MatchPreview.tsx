@@ -106,6 +106,8 @@ function roundLabel(f: Fixture): string {
       return "Play-off";
     case "friendly":
       return "Dostluk maçı";
+    case "tournament":
+      return "Salı Turnuvası";
     default:
       return `${f.round}. hafta`;
   }
