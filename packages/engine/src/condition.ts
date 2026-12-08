@@ -67,8 +67,12 @@ export const NO_SHIFT: LevelShift = { outfield: 0, keeper: 0 };
 
 /**
  * O anki etkin özellikler: görünen özellikler + günün formu + basın toplantısı morali − maç
- * seviyesi kayması, sonra yorgunluk. Fiziksel özellikler yorgunluktan daha çok etkilenir. Kayma yorgunluktan önce
- * çıkarılır: güçlü bir ligde yorulan oyuncu da ortalama ligdeki kadar etkilenir.
+ * seviyesi kayması − mevki dışı oynama kaybı, sonra yorgunluk. Fiziksel özellikler yorgunluktan
+ * daha çok etkilenir. Kayma yorgunluktan önce çıkarılır: güçlü bir ligde yorulan oyuncu da ortalama
+ * ligdeki kadar etkilenir.
+ *
+ * `positionLoss`: mevki dışı oynayan oyuncunun saha özelliklerinden (teknik, zihinsel, fiziksel)
+ * düşülen değer (`team.ts` › `positionLoss`; kendi mevkisinde 0). Kalecilik özelliklerine dokunmaz.
  */
 export function effectiveAttributes(
   base: Attributes,
@@ -76,6 +80,7 @@ export function effectiveAttributes(
   condition: number,
   shift: LevelShift = NO_SHIFT,
   moraleBonus = 0,
+  positionLoss = 0,
 ): Attributes {
   const bonus = form * MODEL.form.perLevel + moraleBonus;
   const tired = tiredness(condition);
@@ -89,9 +94,9 @@ export function effectiveAttributes(
     return out as T;
   };
   return {
-    technical: map(base.technical, other, shift.outfield),
-    mental: map(base.mental, other, shift.outfield),
-    physical: map(base.physical, physical, shift.outfield),
+    technical: map(base.technical, other, shift.outfield + positionLoss),
+    mental: map(base.mental, other, shift.outfield + positionLoss),
+    physical: map(base.physical, physical, shift.outfield + positionLoss),
     goalkeeping: map(base.goalkeeping, other, shift.keeper),
   };
 }

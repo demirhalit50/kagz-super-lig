@@ -24,6 +24,7 @@ import {
 } from "./condition";
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
+import { POSITION_PENALTY_GK } from "./position-penalty";
 import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill, crossSkill, longThrowSkill, passSkill } from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
@@ -183,6 +184,11 @@ export interface TeamState {
   ambitiousBonus: number;
   /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
   tired: number[];
+  /**
+   * Etkin özellikler hesaplanırkenki mevki dışı oynama kaybı (`positionLoss`): yuvası ya da oyuncusu
+   * değişen (oyuncu değişikliği, senaryo formasyonu, canlı taktik) yeniden hesaplanır.
+   */
+  positionLoss: number[];
   /** Maç içi moral (−1…+1). */
   morale: number;
   /** Sarı kart görmüş oyuncular. */
@@ -441,6 +447,7 @@ export function buildTeam(
     underdogBonus: team.underdogBonus ?? 0,
     ambitiousBonus: Math.max(0, ambitiousBonus),
     tired: [],
+    positionLoss: [],
     morale: 0,
     booked: players.map(() => false),
     sentOffAt: players.map(() => Infinity),
@@ -822,18 +829,23 @@ export function applyShape(state: TeamState, shape: TeamShape): void {
 }
 
 /**
- * Canlı taktik değişikliğinden sonra roller, kondisyon kaybı, yerleşim ağırlıkları ve toplamlar
- * yeniden hesaplanır.
+ * Canlı taktik değişikliğinden sonra etkin özellikler (yuvası değişenin mevki kaybı), roller,
+ * kondisyon kaybı, yerleşim ağırlıkları ve toplamlar yeniden hesaplanır.
  */
 export function retune(state: TeamState): void {
+  refreshAttributes(state);
   restyle(state);
   computeDrain(state);
   computeWeights(state);
   recomputeAggregates(state);
 }
 
-/** Diziliş değişince yerleşim ağırlıkları ve toplamlar yeniden hesaplanır. */
+/**
+ * Diziliş değişince etkin özellikler (yuvası değişenin mevki kaybı), yerleşim ağırlıkları ve
+ * toplamlar yeniden hesaplanır.
+ */
 export function relayout(state: TeamState): void {
+  refreshAttributes(state);
   computeWeights(state);
   recomputeAggregates(state);
 }
@@ -844,10 +856,29 @@ export function setInstructions(state: TeamState, ins: TeamInstructions): void {
   state.opt = optionsOf(ins);
   state.sp = setPiecesOf(ins);
   state.ps = playStyleOf(ins);
+  refreshAttributes(state);
   restyle(state);
   computeDrain(state);
   computeWeights(state);
   recomputeAggregates(state);
+}
+
+/**
+ * Mevki dışı oynayan oyuncunun maçta saha özelliklerinden (teknik, zihinsel, fiziksel) düşülen
+ * değer (GAME_DESIGN › Mevki dışı oynama; Halit isteği, 2026-12-08): yuvadaki mevkiye göre ceza
+ * (güç ölçeği, 1–100) özellik ölçeğine (1–20) çevrilir: ceza × 19/99 (−3 ≈ −0,58, −25 ≈ −4,8).
+ * Bütün saha özelliklerinden aynı değer düştüğü için oyuncunun o yuvadaki gücü tam ceza kadar
+ * azalır (ekrandaki "yuvadaki güç" ile aynı). Kendi mevkisinde 0.
+ *
+ * Kaleci ↔ saha kuralı aynı: kaleci saha yuvasına (ya da tersi) seçilemez; yine de oraya düşerse
+ * ek kayıp yok (kalecinin saha, saha oyuncusunun kalecilik özellikleri zaten çok düşük).
+ */
+export function positionLoss(
+  player: FormationSlot["position"],
+  slot: FormationSlot["position"],
+): number {
+  const penalty = positionPenalty(player, slot);
+  return penalty >= POSITION_PENALTY_GK ? 0 : (penalty * 19) / 99;
 }
 
 /** Oyuncunun bir yuvadaki gücü (1–100): o mevkideki yetenek eksi mevki cezası. */
@@ -941,25 +972,38 @@ export function substitute(
 }
 
 /**
- * Etkin özellikleri ve onlara bağlı toplamları (pozisyon alma, hava gücü) günceller. Yalnızca
- * yorgunluğu değişen oyuncular yeniden hesaplanır; kondisyon eşiğin üstündeyken bir şey değişmez.
+ * Etkin özellikleri günceller; değişen olduysa true. Yalnızca yorgunluğu ya da mevki dışı oynama
+ * kaybı (yuvası, oyuncusu) değişen oyuncular yeniden hesaplanır; kondisyon eşiğin üstündeyken ve
+ * diziliş aynıyken bir şey değişmez.
  */
-export function refreshTeam(state: TeamState): void {
+function refreshAttributes(state: TeamState): boolean {
   let changed = false;
   for (let i = 0; i < state.players.length; i++) {
+    const player = state.players[i]!;
     const tired = tiredness(state.condition[i]!);
-    if (state.attrs[i] && state.tired[i] === tired) continue;
+    const loss = positionLoss(player.position, state.slots[i]!.position);
+    if (state.attrs[i] && state.tired[i] === tired && state.positionLoss[i] === loss) continue;
     state.attrs[i] = effectiveAttributes(
-      state.players[i]!.attributes,
+      player.attributes,
       state.form[i]!,
       state.condition[i]!,
       state.shift,
-      attributeBonus(state, state.players[i]!),
+      attributeBonus(state, player),
+      loss,
     );
     state.tired[i] = tired;
+    state.positionLoss[i] = loss;
     changed = true;
   }
-  if (changed) recomputeAggregates(state);
+  return changed;
+}
+
+/**
+ * Etkin özellikleri ve onlara bağlı toplamları (pozisyon alma, hava gücü) günceller (bkz.
+ * `refreshAttributes`).
+ */
+export function refreshTeam(state: TeamState): void {
+  if (refreshAttributes(state)) recomputeAggregates(state);
 }
 
 /**

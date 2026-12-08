@@ -4,7 +4,8 @@ import type { Position } from "@kagz/shared";
  * Mevki uygunluk cezası (Halit kararı, 2026-12-06; GAME_DESIGN › Taktik ve maç motoru › Mevki
  * dışı oynama). Ceza mevkiler arasındaki mesafeyle artar: yan yana aynı hat −3, yakın komşu −6,
  * iki adım öte −12, farklı bölge −18, uç uca −25; kaleci ile saha oyuncusu arasında 1000 (oynamaz).
- * Motor (oyuncunun yuvadaki gücü, otomatik dizilim, yedek seçimi) ve sunucu bunu kullanır; web
+ * Motor (oyuncunun yuvadaki gücü, otomatik dizilim, yedek seçimi; maçta saha özelliklerinden düşülen
+ * kayıp: `team.ts` › `positionLoss`) ve sunucu bunu kullanır; web
  * `@kagz/shared` › `position-penalty.ts` kopyasını kullanır (test ikisinin aynı olduğunu denetler).
  */
 export const POSITION_PENALTY_TIERS: readonly { penalty: number; pairs: string[] }[] = [
