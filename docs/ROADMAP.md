@@ -78,6 +78,13 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [x] [F] Taktik ekranı yenilemesi (kullanıcı isteği, 2026-12-08): sahada kulübün forması (sıradaki maçta giyilecek, diğeri seçilebilir), oyuncular yer değiştirince kayarak gider, tek satır formasyon seçimi, "Yerine kim?" / "Kimin yerine?" tek dokunuşla değişiklik listesi (güç farkı ve mevki cezasıyla), rol açılır listeleri yerine çipler, rakip kartları "Rakip" sekmesinde; güç (MY) ve özellik renkleri her ekranda 5 bant
 - [x] [S][B][F] Maç önü ekranı (kullanıcı isteği, 2026-12-08): başlamamış maçın ekranında kazanma ihtimali ve oranlar (iddia bülteninden), form ve sıra, iki takımın muhtemel 11'i (giyilecek formayla; herkese açık, kilitte kesin), ikili geçmiş, eksikler ve maskotlar (GAME_DESIGN › Maç öncesi görünürlük)
 - [ ] [B] 2D maç görseli, açık kalanlar (motor, yalnızca görsel; Hamıbıra isteği, 2026-12-08; ayrıntı Notlar › "2D maç görseli: kesilen pas, blok, duran toptan pas"): (1) açık oyunda başarılı pasların ~%40'ında top, alıcı yetişemediği için motorun seçtiği noktadan 10 m'den fazla kayıyor (top yine alıcıya gidiyor); (2) motorun şut noktası (xG) ile ekrandaki şut yeri çoğu zaman birkaç metre farklı. Sonuç, olaylar ve istatistik değişmez (aynı seed'le birebir); denge ve adalet testleri koşar, motor sürümü artar
+- [ ] [S][F] Şike tespiti ve cezaları (kullanıcı isteği, 2026-12-08; GAME_DESIGN › Admin paneli ve güven › Şike tespiti; sunucu `social/match-fixing*.ts`, Halit'in Claude'u)
+  - [ ] [S] Sözleşme: şüphe puanı, şüpheli maçlar listesi, cezalar, şike iddiası, tarama ve simülasyon uçları; `matchFixing` mesaj kutusu ve bildirim türü, `matchFixing` haber türü, `fine` bütçe hareketi, eksi cüzdan
+  - [ ] [F] (sunucu) Şüphe puanı (lig maçı bitince) ve kırmızı bülten (adminlerin mesaj kutusu ve telefon), işlem kaydında yalnızca adminlerin gördüğü kayıtlar
+  - [ ] [F] (sunucu) Cezalar: puan silme, para cezası, kupon iptali (eksi cüzdan), moral cezası, herkese duyuru; kendi kulübünün maçında admin karar veremez
+  - [ ] [F] (sunucu) Şike iddiası: sezonda 3, admin kuyruğu, karara bağlama
+  - [ ] [F] (sunucu) Detaylı tarama ve karşı-olgu simülasyonu (maç günü işinde)
+  - [ ] [F] Web: Admin › Şüpheli maçlar, tarama ve ceza ekranı; maç ekranında "Şike iddiası"; mock; kılavuz
 
 ## Notlar
 
