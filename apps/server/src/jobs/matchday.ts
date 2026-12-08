@@ -64,6 +64,7 @@ import { queueMatchReports, queueTrainingReports } from "../mail/reports";
 import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
+import { settleFriendlyWagers } from "../social/friendly-wagers";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
 import { scoreMatchFixing } from "../social/match-fixing";
 import type { VoiceBackend } from "../voice/livekit";
@@ -139,6 +140,7 @@ export interface MatchdaySummary {
       | "botAnalysts"
       | "goalOfWeek"
       | "betting"
+      | "friendlyWagers"
       | "sponsor"
       | "tournament"
       | "voice";
@@ -863,6 +865,12 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await settleBetting(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "betting", error: message(err) });
+  }
+  // Bahisli dostluk maçı (GAME_DESIGN › Bahisli dostluk maçı): biten, iptal ya da süresi dolan.
+  try {
+    await settleFriendlyWagers(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "friendlyWagers", error: message(err) });
   }
 
   // --- 4d. Sponsor: sezonun ilk lig maçı başlayınca seçmeyen kulübe ve botlara sabit teklif ---

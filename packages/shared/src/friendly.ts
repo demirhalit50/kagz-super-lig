@@ -18,6 +18,12 @@ import { FixtureStatusSchema, ScoreSchema } from "./match";
  * - **Etkisi yok:** Kondisyon düşmez, kart cezası ve sarı kart birikmez, sakat ve cezalı sayacı
  *   ilerlemez; gelir, maaş, gelişim, istatistik, puan tablosu, iddia, müze, haftanın golü, ödüller,
  *   derbi gerginliği ve haber akışı etkilenmez. Ödül yoktur.
+ * - **Bahisli dostluk maçı** (GAME_DESIGN › Bahisli dostluk maçı): teklife isteğe bağlı jeton
+ *   tutarı (`wager`) konur; gönderenin jetonu teklifte, karşı tarafın jetonu kabulde menajerin
+ *   cüzdanından düşer (`friendlyWager`). Kazanan ikisini de alır (`friendlyWagerWin`); berabere,
+ *   iptal, hükmen, reddedilen, geri çekilen ya da süresi dolan teklifte herkes kendi jetonunu geri
+ *   alır (`friendlyWagerRefund`). Menajer lig haftasında (lig saat dilimi, Pazartesi–Pazar; maçın
+ *   haftası) en çok `wager.perWeek` bahisli maç oynar; aynı iki menajer aynı hafta bir kez.
  */
 
 /**
@@ -47,6 +53,21 @@ export const FRIENDLY_STATUS_LABELS: Record<FriendlyStatus, string> = {
   cancelled: "İptal",
 };
 
+/**
+ * Bahis: tutar (her taraf için) ve durum. `held` jetonlar düştü, maç bekleniyor (bekleyen teklifte
+ * yalnızca gönderenin jetonu düşmüştür); `won` kazanan aldı (`winnerClubId`); `refunded` herkes
+ * geri aldı.
+ */
+export const FRIENDLY_WAGER_STATUSES = ["held", "won", "refunded"] as const;
+export const FriendlyWagerSchema = z
+  .object({
+    amount: z.number().int().positive(),
+    status: z.enum(FRIENDLY_WAGER_STATUSES),
+    winnerClubId: IdSchema.nullable(),
+  })
+  .strict();
+export type FriendlyWager = z.infer<typeof FriendlyWagerSchema>;
+
 /** Kabul edilen teklifin maçı: durum ve (oynandıysa) skor. */
 export const FriendlyFixtureSchema = z
   .object({
@@ -70,6 +91,8 @@ export const FriendlySchema = z
     createdAt: IsoDateTimeSchema,
     /** Kabul edildiyse maç; değilse null. */
     fixture: FriendlyFixtureSchema.nullable(),
+    /** Bahisli teklifte jeton; bahissizde gelmez. */
+    wager: FriendlyWagerSchema.optional(),
   })
   .strict();
 export type Friendly = z.infer<typeof FriendlySchema>;
@@ -82,6 +105,15 @@ export const FriendlyRulesSchema = z
     clashHours: z.number().min(0),
     ttlHours: z.number().int().min(1),
     maxOpen: z.number().int().min(1),
+    /** Bahisli dostluk maçı sınırları (`friendly.wager*`). */
+    wager: z
+      .object({
+        min: z.number().int().min(1),
+        max: z.number().int().min(1),
+        perWeek: z.number().int().min(0),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type FriendlyRules = z.infer<typeof FriendlyRulesSchema>;
@@ -102,6 +134,8 @@ export const ProposeFriendlyBodySchema = z
   .object({
     opponentClubId: IdSchema,
     scheduledAt: IsoDateTimeSchema,
+    /** Bahisli teklif: her tarafın koyacağı jeton (`rules.wager.min`–`max`). */
+    wager: z.number().int().positive().optional(),
   })
   .strict();
 export type ProposeFriendlyBody = z.infer<typeof ProposeFriendlyBodySchema>;
@@ -114,6 +148,10 @@ export const FRIENDLY_ERROR_CODES = [
   "too_many_open",
   "not_pending",
   "no_season",
+  "invalid_wager",
+  "insufficient_balance",
+  "wager_limit",
+  "wager_pair_limit",
 ] as const;
 export type FriendlyErrorCode = (typeof FRIENDLY_ERROR_CODES)[number];
 
@@ -125,6 +163,10 @@ export const FRIENDLY_ERROR_MESSAGES: Record<FriendlyErrorCode, string> = {
   too_many_open: "Açık teklif sınırına ulaştın.",
   not_pending: "Bu teklif artık açık değil.",
   no_season: "Lig henüz başlamadı.",
+  invalid_wager: "Bahis tutarı sınırların dışında.",
+  insufficient_balance: "Jetonun yetmiyor.",
+  wager_limit: "Bu hafta bahisli dostluk maçı sınırına ulaşıldı.",
+  wager_pair_limit: "Bu iki menajer bu hafta zaten bahisli oynuyor.",
 };
 
 /**

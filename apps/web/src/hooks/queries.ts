@@ -1178,7 +1178,10 @@ export function useProposeFriendly(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ProposeFriendlyBody) => api.proposeFriendly({ params: { clubId }, body }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: FRIENDLIES_KEY }),
+    onSuccess: () => {
+      // Bahisli teklifte jeton cüzdandan düşer.
+      for (const queryKey of [FRIENDLIES_KEY, ["wallet"]]) void qc.invalidateQueries({ queryKey });
+    },
   });
 }
 
@@ -1193,7 +1196,7 @@ export function useFriendlyAction(clubId: string) {
       return api.withdrawFriendly(args);
     },
     onSettled: () => {
-      for (const queryKey of [FRIENDLIES_KEY, ["fixtures"]]) {
+      for (const queryKey of [FRIENDLIES_KEY, ["fixtures"], ["wallet"]]) {
         void qc.invalidateQueries({ queryKey });
       }
     },

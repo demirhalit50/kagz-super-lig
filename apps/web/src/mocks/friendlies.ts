@@ -3,6 +3,7 @@
  * sunucudakiyle aynı (varsayılan ayarlar). Mock sadeleştirmesi: karşı kulübün menajeri olarak giriş
  * yapılamadığı için ondan gelen bir teklif tohumlanır; herkese açık listede oynanmış bir maç olarak
  * mock fikstürlerinden ilk oynanmış maç gösterilir; kabul edilen maç mock takvimine girmez.
+ * Bahisli dostluk maçı: gelen teklif bahislidir; tutar sınırı denetlenir, mock cüzdanı değişmez.
  */
 import {
   friendlyTimeProblem,
@@ -24,6 +25,7 @@ export const MOCK_FRIENDLY_RULES: FriendlyRules = {
   clashHours: 2,
   ttlHours: 24,
   maxOpen: 3,
+  wager: { min: 100, max: 2000, perWeek: 2 },
 };
 
 let friendlies: Friendly[] = [];
@@ -44,6 +46,7 @@ export function resetFriendlies() {
       expiresAt: new Date(now + 20 * HOUR).toISOString(),
       createdAt: new Date(now - 4 * HOUR).toISOString(),
       fixture: null,
+      wager: { amount: 500, status: "held", winnerClubId: null },
     },
   ];
   if (played) {
@@ -148,6 +151,10 @@ export function proposeFriendly(clubId: string, body: ProposeFriendlyBody): Resu
   const at = new Date(body.scheduledAt);
   const err = timeError(at, [clubId, body.opponentClubId]);
   if (err) return err;
+  const w = MOCK_FRIENDLY_RULES.wager!;
+  if (body.wager !== undefined && (body.wager < w.min || body.wager > w.max)) {
+    return fail("invalid_wager", `Bahis ${w.min}–${w.max} jeton arasında olur`);
+  }
   const expiresAt = Math.min(
     now + MOCK_FRIENDLY_RULES.ttlHours * HOUR,
     at.getTime() - MOCK_FRIENDLY_RULES.minLeadMinutes * MIN,
@@ -161,6 +168,9 @@ export function proposeFriendly(clubId: string, body: ProposeFriendlyBody): Resu
     expiresAt: new Date(expiresAt).toISOString(),
     createdAt: new Date(now).toISOString(),
     fixture: null,
+    ...(body.wager !== undefined
+      ? { wager: { amount: body.wager, status: "held" as const, winnerClubId: null } }
+      : {}),
   };
   friendlies.push(friendly);
   return { ok: true, friendly };
@@ -187,7 +197,11 @@ function update(clubId: string, id: string, action: "accept" | "reject" | "withd
       fixture: { id: `friendly-fx-${row.id}`, status: "scheduled", score: null },
     };
   } else {
-    next = { ...row, status: action === "reject" ? "rejected" : "withdrawn" };
+    next = {
+      ...row,
+      status: action === "reject" ? "rejected" : "withdrawn",
+      ...(row.wager ? { wager: { ...row.wager, status: "refunded" as const } } : {}),
+    };
   }
   friendlies[i] = next;
   return { ok: true, friendly: next };

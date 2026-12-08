@@ -26,7 +26,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { clubs, fixtures, inboxMessages, news, players, users } from "./schema";
+import { clubs, fixtures, friendlies, inboxMessages, news, players, users } from "./schema";
 
 /**
  * Sosyal özelliklerin tabloları (CLAUDE.md › Halit'e atanan sunucu işleri): haftanın golü,
@@ -278,5 +278,35 @@ export const matchFixingScores = pgTable(
   (t) => [
     primaryKey({ columns: [t.fixtureId, t.clubId] }),
     index("match_fixing_scores_points").on(t.points),
+  ],
+);
+
+/**
+ * Bahisli dostluk maçı (GAME_DESIGN › Bahisli dostluk maçı; `social/friendly-wagers.ts`). Jeton
+ * menajerin cüzdanından düşer ve geri döner (`wallet_transactions`); bu satır kimin ne koyduğunu ve
+ * sonucu tutar. `week` maçın lig saat dilimindeki haftasının Pazartesi'si (sınırlar için).
+ * `outcome`: `win` / `draw` maç oynandı; `void` iptal, hükmen ya da oynanamadı; `declined` teklif
+ * reddedildi, geri çekildi ya da süresi doldu. Sonuçlanmamış bahiste `null`.
+ */
+export const friendlyWagers = pgTable(
+  "friendly_wagers",
+  {
+    friendlyId: uuid("friendly_id")
+      .primaryKey()
+      .references(() => friendlies.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    week: text("week").notNull(),
+    proposerUserId: uuid("proposer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Kabulde karşı tarafın menajeri; bekleyen teklifte `null`. */
+    receiverUserId: uuid("receiver_user_id").references(() => users.id, { onDelete: "cascade" }),
+    outcome: text("outcome").$type<"win" | "draw" | "void" | "declined">(),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("friendly_wagers_week_idx").on(t.week),
+    index("friendly_wagers_open_idx").on(t.settledAt),
   ],
 );

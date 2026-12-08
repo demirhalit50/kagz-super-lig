@@ -596,6 +596,13 @@
       "when": 1796733239687,
       "tag": "0084_match_fixing_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796757144809,
+      "tag": "0085_friendly_wagers",
+      "breakpoints": true
     }
   ]
 }
