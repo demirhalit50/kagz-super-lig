@@ -65,7 +65,7 @@ describe("Salı Turnuvası (mock)", () => {
   it("Salı kayıt kapandıktan sonra açık turnuva bir sonraki haftanındır", () => {
     const now = Date.UTC(2026, 11, 8, 17, 30); // Salı, kayıt 17:00'de kapandı
     resetTournaments(now);
-    expect(Date.parse(tournamentOverview().current.entryClosesAt)).toBeGreaterThan(now);
+    expect(Date.parse(tournamentOverview().current!.entryClosesAt)).toBeGreaterThan(now);
     const clubId = mockUser.clubId!;
     expect(setTournamentEntry(clubId, clubId, true, now).ok).toBe(true);
     resetTournaments();
