@@ -1,10 +1,25 @@
-import { PushSettingsSchema, type PushPayload } from "@kagz/shared";
+import {
+  DEFAULT_PUSH_PREFERENCES,
+  LEAGUE_VOICE_ROOM_ID,
+  PushSettingsSchema,
+  matchVoiceRoomId,
+  type PushPayload,
+} from "@kagz/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { inboxMessages, pushLog, pushSubscriptions, settings, users } from "../db/schema";
+import {
+  clubs,
+  fixtures,
+  inboxMessages,
+  pushLog,
+  pushSubscriptions,
+  settings,
+  users,
+  voiceNotices,
+} from "../db/schema";
 import { localDayHour } from "../league/seal";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -70,9 +85,11 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
     await close?.();
   });
 
-  it("cihaz kaydı, tercih; maç ve mesaj bildirimi; saatlik sınır; geçersiz cihaz silinir", async () => {
+  it("cihaz kaydı, tercih; maç ve mesaj bildirimi; saatlik sınır; gece ertelenir; geçersiz cihaz silinir", async () => {
     const empty = PushSettingsSchema.parse((await call("GET", "/me/push")).json());
     expect(empty).toMatchObject({ enabled: true, publicKey: "BTestPublicKey", devices: 0 });
+    // Bütün türler (yeniler de) varsayılan açık.
+    expect(empty.preferences).toEqual(DEFAULT_PUSH_PREFERENCES);
 
     // Bilinmeyen servis adresi reddedilir.
     expect(
@@ -86,27 +103,33 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
     const twice = await call("POST", "/me/push/devices", { endpoint: DEVICE_A, keys });
     expect(PushSettingsSchema.parse(twice.json()).devices).toBe(2);
 
-    const off = await call("PUT", "/me/push", { trade: false });
+    const off = await call("PUT", "/me/push", { trade: false, voice: false });
     expect(PushSettingsSchema.parse(off.json()).preferences).toMatchObject({
       trade: false,
+      voice: false,
       outbid: true,
+      training: true,
     });
+    await call("PUT", "/me/push", { voice: true });
 
-    // Maça 10 dakika var (eşik 15); telefona gitmeyen tür, kapalı tür ve bir duyuru.
+    // Maça 10 dakika var (eşik 15); antrenman raporu (mesaj kutusundaki her tür telefona gider),
+    // kapalı tür ve bir duyuru.
     const fixtureId = await addFixture(db, A.id, B.id, 10);
     await message("training", "t1");
     await message("trade", "k1");
     await message("announcement", "d1");
 
     const first = await runPushJobs(db, sender, new Date());
-    expect(first).toEqual({ sent: 2, skipped: 1, removedDevices: 1 });
+    expect(first).toEqual({ sent: 3, skipped: 1, removedDevices: 1 });
     expect(sent.map((s) => s.payload.tag)).toEqual([
       `match:${fixtureId}`,
+      expect.stringMatching(/^inbox:/),
       expect.stringMatching(/^inbox:/),
     ]);
     expect(sent[0]!.payload).toMatchObject({ path: `/matches/${fixtureId}` });
     expect(sent[0]!.payload.title).toMatch(/^Maçın \d+ dakika sonra başlıyor$/);
-    expect(sent[1]!.payload).toMatchObject({ title: "d1", path: "/inbox" });
+    expect(sent[1]!.payload).toMatchObject({ title: "t1", path: "/inbox" });
+    expect(sent[2]!.payload).toMatchObject({ title: "d1", path: "/inbox" });
     expect(await db.select().from(pushSubscriptions)).toHaveLength(1);
 
     // İkinci çalışma aynı şeyleri göndermez.
@@ -116,21 +139,28 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
       removedDevices: 0,
     });
 
-    // Saatlik sınır: 4'ün 2'si kullanıldı; üç yeni mesajdan biri kalır.
+    // Saatlik sınır: 4'ün 3'ü kullanıldı; üç yeni mesajdan ikisi kalır.
     await message("outbid", "o1");
     await message("outbid", "o2");
     await message("outbid", "o3");
-    expect(await runPushJobs(db, sender, new Date())).toMatchObject({ sent: 2, skipped: 1 });
+    expect(await runPushJobs(db, sender, new Date())).toMatchObject({ sent: 1, skipped: 2 });
 
-    // Gece: yalnızca maç.
-    const hour = localDayHour(new Date(), "Europe/Istanbul").hour;
+    // Gece (sessiz saat şu anki saat): yalnızca maç gider, duyuru bekler.
+    const now = new Date();
+    const hour = localDayHour(now, "Europe/Istanbul").hour;
     await set("push.quietHours", { start: hour, end: (hour + 1) % 24 });
     await set("push.maxPerHour", 60);
     await message("announcement", "d2");
     const nightFixture = await addFixture(db, B.id, A.id, 5, "scheduled", 2);
-    const night = await runPushJobs(db, sender, new Date());
-    expect(night).toMatchObject({ sent: 1, skipped: 1 });
+    const night = await runPushJobs(db, sender, now);
+    expect(night).toMatchObject({ sent: 1, skipped: 0 });
     expect(sent.at(-1)!.payload.tag).toBe(`match:${nightFixture}`);
+    // Sessiz saat bitince (61 dk sonra; mesaj 30 dakikadan eski) gece düşen duyuru gider.
+    const morning = await runPushJobs(db, sender, new Date(now.getTime() + 61 * 60_000));
+    expect(morning).toMatchObject({ sent: 1, skipped: 0 });
+    expect(sent.at(-1)!.payload).toMatchObject({ title: "d2" });
+    await db.update(fixtures).set({ status: "cancelled" }).where(eq(fixtures.id, nightFixture));
+    await set("push.quietHours", { start: 0, end: 0 });
 
     // Cihazı silince bildirim gitmez.
     const removed = await call("POST", "/me/push/devices/remove", { endpoint: DEVICE_A });
@@ -168,5 +198,64 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
       skipped: 0,
       removedDevices: 0,
     });
+  });
+
+  it("boş ses odasına giren: herkese (giren hariç) bildirim; bayatı, kapalısı ve gece gitmez", async () => {
+    expect((await call("POST", "/me/push/devices", { endpoint: DEVICE_A, keys })).statusCode).toBe(
+      200,
+    );
+    const [b] = await db
+      .select({ id: users.id, name: users.displayName })
+      .from(users)
+      .where(eq(users.email, B.email));
+    const notice = (roomId: string, userId: string, minutesAgo: number) =>
+      db
+        .insert(voiceNotices)
+        .values({ roomId, userId, createdAt: new Date(Date.now() - minutesAgo * 60_000) })
+        .returning({ id: voiceNotices.id });
+    const clubName = async (id: string) =>
+      (await db.select({ name: clubs.name }).from(clubs).where(eq(clubs.id, id)))[0]!.name;
+    // Önceki testte cihazsızken düşen mesajlar bu testi karıştırmasın.
+    await db.delete(inboxMessages);
+    const before = sent.length;
+
+    const [league] = await notice(LEAGUE_VOICE_ROOM_ID, b!.id, 1);
+    await notice(LEAGUE_VOICE_ROOM_ID, userA, 1); // A'nın kendi girişi A'ya gitmez.
+    await notice(LEAGUE_VOICE_ROOM_ID, b!.id, 6); // Bayat: 5 dakikadan eski.
+    const fixtureId = await addFixture(db, A.id, B.id, 60, "scheduled", 3);
+    const [match] = await notice(matchVoiceRoomId(fixtureId), b!.id, 2);
+    expect(await runPushJobs(db, sender, new Date())).toMatchObject({ sent: 2, skipped: 0 });
+    expect(sent.slice(before).map((s) => s.payload)).toEqual([
+      {
+        title: `${b!.name} ses odasında`,
+        body: `${await clubName(A.id)} – ${await clubName(B.id)} maç odası`,
+        path: `/matches/${fixtureId}`,
+        tag: `voice:${match!.id}`,
+      },
+      {
+        title: `${b!.name} ses odasında`,
+        body: "Lig ses odası",
+        path: "/voice",
+        tag: `voice:${league!.id}`,
+      },
+    ]);
+
+    // Tür kapalıysa gitmez.
+    await call("PUT", "/me/push", { voice: false });
+    await notice(LEAGUE_VOICE_ROOM_ID, b!.id, 0);
+    expect(await runPushJobs(db, sender, new Date())).toMatchObject({ sent: 0, skipped: 1 });
+    await call("PUT", "/me/push", { voice: true });
+
+    // Gece: ses odası bildirimi gitmez, sabaha da kalmaz (bayatlar).
+    const now = new Date();
+    const hour = localDayHour(now, "Europe/Istanbul").hour;
+    await set("push.quietHours", { start: hour, end: (hour + 1) % 24 });
+    await notice(LEAGUE_VOICE_ROOM_ID, b!.id, 0);
+    expect(await runPushJobs(db, sender, now)).toMatchObject({ sent: 0, skipped: 0 });
+    expect(await runPushJobs(db, sender, new Date(now.getTime() + 61 * 60_000))).toMatchObject({
+      sent: 0,
+      skipped: 0,
+    });
+    await set("push.quietHours", { start: 0, end: 0 });
   });
 });

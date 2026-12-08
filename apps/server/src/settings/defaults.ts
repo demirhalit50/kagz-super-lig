@@ -396,7 +396,14 @@ export const SETTINGS = {
     }),
     default: { start: 0, end: 8 },
     description:
-      "Telefon bildirimi: lig saatiyle bu saatler arasında (başlangıç dahil, bitiş hariç) yalnızca maç bildirimi gider; ikisi eşitse sessiz saat yok",
+      "Telefon bildirimi: lig saatiyle bu saatler arasında (başlangıç dahil, bitiş hariç) yalnızca maç bildirimi gider, gece düşen mesajın bildirimi sessiz saat bitince gider; ikisi eşitse sessiz saat yok",
+  },
+  // Ses odası bildirimi (kullanıcı isteği ve kararı, 2026-12-08).
+  "push.voiceCooldownMinutes": {
+    schema: z.number().int().min(1).max(1440),
+    default: 30,
+    description:
+      "Telefon bildirimi: boş ses odasına biri girince herkese bildirim gider; aynı oda için bu kadar dakikada en çok bir kez",
   },
   "auth.totpSessionHours": {
     schema: z.number().min(0.25).max(720),

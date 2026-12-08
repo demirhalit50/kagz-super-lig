@@ -5,10 +5,10 @@ import {
   type VoiceRoom,
   type VoiceToken,
 } from "@kagz/shared";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { fixtures, matches, users, voiceKicks } from "../db/schema";
+import { fixtures, matches, users, voiceKicks, voiceNotices } from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import type { VoiceBackend } from "./livekit";
@@ -22,10 +22,12 @@ import type { VoiceBackend } from "./livekit";
  * - Kapanan maç odası ses sunucusunda da silinir (`closeEndedMatchRooms`, dakikalık iş): içeride
  *   kalanların bağlantısı kesilir.
  * - Admin birini odadan çıkarabilir: `voice.kickMinutes` boyunca o odaya giremez.
+ * - Boş odaya biri girince telefon bildirimi için kayıt düşer (`noteVoiceJoin`).
  * Ses sunucusu (LiveKit) tanımlı değilse bütün odalar kapalı görünür.
  */
 
 const MIN = 60_000;
+const DAY_MS = 24 * 60 * MIN;
 const LISTING_WINDOW_MS = 24 * 60 * MIN;
 const MATCH_PREFIX = "match-";
 /** Kimlik sorguya girmeden önce biçimi doğrulanır: uuid olmayan değer veritabanında hata verir. */
@@ -226,20 +228,60 @@ export async function joinVoiceRoom(
     throw new HttpError(403, "voice_kicked", "Admin seni bu odadan çıkardı; bir süre giremezsin");
   }
   const ttlSeconds = rules.tokenMinutes * 60;
+  const token = await backend.token({
+    roomId: room.id,
+    identity: user.id,
+    name: user.displayName,
+    canSpeak: room.canSpeak,
+    ttlSeconds,
+  });
+  await noteVoiceJoin(db, backend, room.id, user.id, now);
   return {
     roomId: room.id,
     url: backend.url,
-    token: await backend.token({
-      roomId: room.id,
-      identity: user.id,
-      name: user.displayName,
-      canSpeak: room.canSpeak,
-      ttlSeconds,
-    }),
+    token,
     identity: user.id,
     canSpeak: room.canSpeak,
     expiresAt: new Date(now.getTime() + ttlSeconds * 1000).toISOString(),
   };
+}
+
+/**
+ * Boş odaya giriş (GAME_DESIGN › Teknik notlar › Telefon bildirimi; kullanıcı isteği, 2026-12-08):
+ * token verilirken odada kimse yoksa ve aynı oda için son `push.voiceCooldownMinutes` dakikada kayıt
+ * yoksa `voice_notices`'e yazılır; telefon bildirimi işi herkese (giren hariç) bildirir. Bağlıyken
+ * token yenileyen kişi odada sayıldığı için kayıt düşmez. Ses sunucusuna ulaşılamazsa oda boş sayılır;
+ * bekleme süresi bildirimi yine seyrek tutar.
+ */
+async function noteVoiceJoin(
+  db: Db,
+  backend: VoiceBackend,
+  roomId: string,
+  userId: string,
+  now: Date,
+): Promise<void> {
+  if ((await backend.participantCount(roomId)) > 0) return;
+  const cooldownMs = (await getSetting(db, "push.voiceCooldownMinutes")) * MIN;
+  await db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    // Aynı anda giren iki kişi için tek kayıt.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`voice-notice:${roomId}`}))`);
+    const [recent] = await tx
+      .select({ id: voiceNotices.id })
+      .from(voiceNotices)
+      .where(
+        and(
+          eq(voiceNotices.roomId, roomId),
+          gt(voiceNotices.createdAt, new Date(now.getTime() - cooldownMs)),
+        ),
+      )
+      .limit(1);
+    if (recent) return;
+    await tx
+      .delete(voiceNotices)
+      .where(lt(voiceNotices.createdAt, new Date(now.getTime() - DAY_MS)));
+    await tx.insert(voiceNotices).values({ roomId, userId, createdAt: now });
+  });
 }
 
 /**
