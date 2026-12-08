@@ -151,7 +151,13 @@ const positionLine = (t: TablePosition) =>
 
 export function matchPostPrompt(
   match: StoryMatch,
-  extra: { brawl: boolean; cup: boolean; standings: TablePosition[] },
+  extra: {
+    brawl: boolean;
+    cup: boolean;
+    standings: TablePosition[];
+    /** Kulüplerin "süre istiyor" etiketli oyuncuları (GAME_DESIGN › Süre isteyen oyuncu). */
+    wantsTime?: { club: string; players: string[] }[];
+  },
   personas: FeedPersona[],
   replies: number,
   tone: TrollTone = "savage",
@@ -170,6 +176,12 @@ export function matchPostPrompt(
       ...(notes.length ? ["Maçın hikayesi:", ...notes] : []),
       ...(extra.standings.length
         ? ["Maçtan sonra puan durumu:", ...extra.standings.map(positionLine)]
+        : []),
+      ...(extra.wantsTime?.length
+        ? [
+            "Süre isteyen oyuncular (iyi olduğu halde az oynatılan, sesini çıkaran):",
+            ...extra.wantsTime.map((w) => `${clean(w.club)}: ${w.players.map(clean).join(", ")}`),
+          ]
         : []),
     ],
     personas,

@@ -18,7 +18,8 @@ import { z } from "zod";
  *   son teklif tutarıyla).
  * - `transferWindow`: transfer dönemi açılınca ve her yeni dalgada (yalnızca kulübü olanlara).
  * - `announcement`: admin duyurusu (herkese).
- * - `squad`: takıma gelen ya da giden oyuncu (açık artırma, takas, lige satış, serbest bırakma).
+ * - `squad`: takıma gelen ya da giden oyuncu (açık artırma, takas, lige satış, serbest bırakma) ve
+ *   süre isteyen oyuncu (GAME_DESIGN › Süre isteyen oyuncu).
  * - `training`: günlük antrenman raporu (gelişen oyuncular).
  * - `trade`: takas teklifi geldi, kabul ya da reddedildi.
  * - `friendly`: dostluk maçı teklifi geldi, kabul ya da reddedildi.
@@ -57,7 +58,8 @@ export const EMAIL_TOPIC_LABELS: Record<EmailTopic, { title: string; description
   announcement: { title: "Duyurular", description: "Lig yönetiminin duyuruları" },
   squad: {
     title: "Kadro hareketleri",
-    description: "Takımına oyuncu gelince ya da takımından oyuncu gidince",
+    description:
+      "Takımına oyuncu gelince, takımından oyuncu gidince ya da bir oyuncun süre isteyince",
   },
   training: {
     title: "Antrenman raporu",

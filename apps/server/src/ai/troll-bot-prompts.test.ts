@@ -76,6 +76,31 @@ describe("troll bot istemleri", () => {
     expect(soft.system).toContain("şımarmasın");
     expect(soft.system).not.toContain("amk");
     expect(soft.prompt).not.toContain("lig maçı");
+    expect(soft.prompt).not.toContain("süre isteyen");
+  });
+
+  it("maç mesajı: menajerin süre isteyen oyuncuları malzeme olur", () => {
+    const p = matchTrollPrompt(
+      "Ahmet Çakamaz",
+      {
+        match,
+        club: "Kuzey Spor",
+        outcome: "loss",
+        form: [],
+        position: null,
+        wantsTime: ["Ali Yılmaz", "Veli Kaya"],
+      },
+      "savage",
+    );
+    expect(p.prompt).toContain(
+      "Kuzey Spor kadrosunda süre isteyen (iyi olduğu halde az oynattığı) oyuncular: Ali Yılmaz, Veli Kaya.",
+    );
+    const none = matchTrollPrompt(
+      "Ahmet Çakamaz",
+      { match, club: "Kuzey Spor", outcome: "loss", form: [], position: null, wantsTime: [] },
+      "savage",
+    );
+    expect(none.prompt).not.toContain("süre isteyen");
   });
 
   it("alım mesajı bedeli taban fiyatla karşılaştırır", () => {

@@ -13,6 +13,7 @@ import { playerHistory, players } from "../db/schema";
 import { rowToPublic } from "../domain/players";
 import { notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { playingTimeRequestsOf, withPlayingTime } from "../league/playing-time";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { pricingRules } from "../league/auction";
 import { withMarketValue } from "../league/squad-values";
@@ -111,9 +112,9 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
     const changes = attributeChanges(row.attributes, lastPerWeek(recentRows));
     const ratings = await seasonRatings(db, season, [row.id]);
     return {
-      player: withMarketValue(
-        withSeasonRating(rowToPublic(row, view), ratings),
-        await pricingRules(db),
+      player: withPlayingTime(
+        withMarketValue(withSeasonRating(rowToPublic(row, view), ratings), await pricingRules(db)),
+        await playingTimeRequestsOf(db, [row.id], new Date()),
       ),
       history: abilityHistory(history, {
         season,

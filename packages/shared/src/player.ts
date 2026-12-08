@@ -82,6 +82,21 @@ export const SeasonRatingSchema = z
   .strict();
 export type SeasonRating = z.infer<typeof SeasonRatingSchema>;
 
+/**
+ * "Süre istiyor" etiketi (GAME_DESIGN › Süre isteyen oyuncu). Oyuncu sakat ya da cezalı değilken,
+ * MY'si kulübünün son lig maçına çıkan ilk 11'in ortalamasından yüksekken ve kulübünün son lig
+ * maçlarında (medya düşkünü oyuncuda daha az maç yeter) çok az oynadıysa etiketi alır. Bir lig
+ * maçında yeterince oynayınca, sakatlanınca ya da kulüpten (A takımdan) ayrılınca kalkar. Sayılar
+ * `settings` › `playingTime.*`. Yalnızca menajeri olan kulüplerde verilir (bot kulüpte yok).
+ */
+export const WantsPlayingTimeSchema = z
+  .object({
+    /** Etiketin verildiği an (o lig maçının kesinleştiği an). */
+    since: IsoDateTimeSchema,
+  })
+  .strict();
+export type WantsPlayingTime = z.infer<typeof WantsPlayingTimeSchema>;
+
 const playerBaseShape = {
   id: IdSchema,
   clubId: IdSchema.nullable(),
@@ -132,6 +147,12 @@ export const PlayerPublicSchema = z
      * kadro ve oyuncu profili doldurur, puanlı maçı olmayan oyuncuda yoktur (geriye uyumlu).
      */
     seasonRating: SeasonRatingSchema.optional(),
+    /**
+     * "Süre istiyor" etiketi (GAME_DESIGN › Süre isteyen oyuncu): iyi olduğu halde az oynayan A
+     * takım oyuncusu. Herkese açık; oyuna (güç, gelişim, moral) etkisi yoktur. Yalnızca kadro,
+     * oyuncu profili ve takas tahtası doldurur; etiketi olmayan oyuncuda yoktur (geriye uyumlu).
+     */
+    wantsPlayingTime: WantsPlayingTimeSchema.optional(),
     /**
      * Oyuncu değeri (€): güncel taban fiyat, MY ve yaştan (GAME_DESIGN › Oyuncu ve kadro
      * değerleri). Herkese açık; yalnızca kadro ve oyuncu profili doldurur (geriye uyumlu).
