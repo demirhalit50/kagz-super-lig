@@ -9,6 +9,7 @@ import { useFullTime } from "@/features/match/full-time";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
 import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
+import { MatchPreview } from "@/features/match/MatchPreview";
 import { MatchReport } from "@/features/match/MatchReport";
 import { AnalystMatchReportSection } from "@/features/analyst/AnalystReports";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
@@ -29,9 +30,8 @@ import {
   useSponsors,
 } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
-import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ErrorBox, LoadingList, Placeholder } from "./common";
+import { ErrorBox, LoadingList } from "./common";
 import { MatchSponsors } from "@/features/finance/MatchSponsors";
 
 export function MatchPage() {
@@ -172,7 +172,6 @@ export function MatchPage() {
               </LiveTacticScope>
             ) : match.data && !played ? (
               <>
-                <MascotFaceOff home={home} away={away} />
                 {myFixture && isFeatureReady("liveTactics") && (
                   <p
                     role="note"
@@ -185,12 +184,11 @@ export function MatchPage() {
                     </span>
                   </p>
                 )}
-                <Placeholder phase={`${home?.name ?? "?"} – ${away?.name ?? "?"}`}>
-                  <p>Maç henüz oynanmadı: {formatKickoff(match.data.fixture.scheduledAt)}</p>
-                  <p className="mt-2 break-all text-xs">
-                    Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
-                  </p>
-                </Placeholder>
+                <MatchPreview fixture={match.data.fixture} home={home} away={away} kits={worn} />
+                <MascotFaceOff home={home} away={away} />
+                <p className="break-all text-xs text-muted">
+                  Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
+                </p>
               </>
             ) : match.data ? (
               <>

@@ -190,6 +190,7 @@ import {
   VoteGoalOfWeekBodySchema,
 } from "./goal-of-week";
 import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
+import { MatchPreviewSchema } from "./match-preview";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
 import {
   SeasonGoalSchema,
@@ -1642,6 +1643,18 @@ export const contractPart2 = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: SetSeasonGoalBodySchema,
     response: SeasonGoalSchema,
+    access: "user",
+  }),
+  /**
+   * Maç önü: yaklaşan maçın iki takımının muhtemel dizilimi (formasyon + ilk 11, kayıtlı ya da
+   * otomatik). Bütün lig üyelerine açık. Maç başladıysa, oynandıysa ya da ertelendiyse `null`.
+   * 404 `not_found`.
+   */
+  getMatchPreview: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/preview",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchPreviewSchema.nullable(),
     access: "user",
   }),
   /** Lig haber akışı (en yeniden eskiye). `clubId` ve `kind` ile süzülebilir. */
