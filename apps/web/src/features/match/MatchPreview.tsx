@@ -5,7 +5,6 @@ import {
   type Fixture,
   type FixtureOdds,
   type FormResult,
-  type HeadToHead,
   type KitDesign,
   type PlayerPublic,
   type Position,
@@ -19,16 +18,10 @@ import { AbilityBadge } from "@/components/AbilityBadge";
 import { ClubBadge } from "@/components/ClubBadge";
 import { KitView } from "@/components/Kit";
 import { formatOdds } from "@/features/betting/BettingUi";
+import { HeadToHeadCard } from "@/features/manager/HeadToHead";
 import { AvailabilityTags, isAvailable } from "@/features/squad/Availability";
 import { PitchLines, PitchStripes } from "@/features/tactic/PitchView";
-import {
-  useBettingBoard,
-  useClub,
-  useClubs,
-  useMatchHeadToHead,
-  useMatchPreview,
-  useStandings,
-} from "@/hooks/queries";
+import { useBettingBoard, useClub, useMatchPreview, useStandings } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -479,85 +472,6 @@ function PreviewPitch({
       </div>
     </div>
   );
-}
-
-function scoreLine(m: HeadToHead["recent"][number], clubs: Map<string, string>) {
-  const pen = m.penalties ? ` (pen. ${m.penalties.home}–${m.penalties.away})` : "";
-  return `${clubs.get(m.homeClubId) ?? "?"} ${m.homeScore}–${m.awayScore} ${clubs.get(m.awayClubId) ?? "?"}${pen}`;
-}
-
-/**
- * İkili geçmiş (GAME_DESIGN › Menajer sayfası ve ikili geçmiş): iki menajerin aralarındaki resmi
- * maçlar. Taraflardan biri bot ya da sahipsizse gösterilmez. Menajer sayfası ve sıradaki maç
- * kartı da bu kartı kullanabilir.
- */
-export function HeadToHeadCard({ fixtureId }: { fixtureId: string }) {
-  const h2h = useMatchHeadToHead(fixtureId);
-  const names = useClubNames();
-  if (!h2h.data) return null;
-  const { manager, opponent, record, recent, biggestMargin, friendly } = h2h.data;
-  return (
-    <section
-      aria-label="İkili geçmiş"
-      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3"
-    >
-      <h2 className="text-sm font-semibold">
-        İkili geçmiş{" "}
-        <span className="font-normal text-muted">
-          {manager.name} – {opponent.name}
-        </span>
-      </h2>
-      {record.played === 0 ? (
-        <p className="text-sm text-muted">İki menajer daha önce resmi maçta karşılaşmadı.</p>
-      ) : (
-        <>
-          <dl className="grid grid-cols-3 gap-1.5 text-center">
-            {(
-              [
-                [manager.name, record.wins, "text-home"],
-                ["Beraberlik", record.draws, "text-muted"],
-                [opponent.name, record.losses, "text-away"],
-              ] as const
-            ).map(([label, n, tone]) => (
-              <div key={label} className="rounded-md bg-surface-2 px-1 py-1.5">
-                <dd className={cn("font-display text-xl font-bold tabular-nums", tone)}>{n}</dd>
-                <dt className="truncate text-[11px] text-muted">{label}</dt>
-              </div>
-            ))}
-          </dl>
-          <p className="text-xs text-muted tabular-nums">
-            {record.played} resmi maç · goller {record.goalsFor}–{record.goalsAgainst}
-            {friendly.played > 0 &&
-              ` · dostluk ${friendly.wins}G ${friendly.draws}B ${friendly.losses}M`}
-          </p>
-          {biggestMargin && (
-            <p className="text-xs">
-              <span className="text-muted">En farklı maç: </span>
-              {scoreLine(biggestMargin, names)}
-            </p>
-          )}
-          <ul className="flex flex-col gap-1" aria-label="Son karşılaşmalar">
-            {recent.map((m) => (
-              <li key={m.fixtureId}>
-                <Link
-                  to={`/matches/${m.fixtureId}`}
-                  className="flex min-h-11 items-center justify-between gap-2 rounded-md bg-surface-2 px-2 text-sm"
-                >
-                  <span className="truncate">{scoreLine(m, names)}</span>
-                  <span className="shrink-0 text-xs text-muted">{m.season}. sezon</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
-  );
-}
-
-function useClubNames(): Map<string, string> {
-  const clubs = useClubs();
-  return new Map((clubs.data ?? []).map((c) => [c.id, c.shortName]));
 }
 
 function Absentees({

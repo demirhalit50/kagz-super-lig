@@ -1,5 +1,6 @@
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
+  Contact,
   Building2,
   ChevronRight,
   CircleHelp,
@@ -30,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDivisionChoice } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
 import { expiringWages } from "@/features/finance/ContractPanel";
+import { HeadToHeadLine } from "@/features/manager/HeadToHead";
 import { useClubFinance, useStandings, useTactic } from "@/hooks/queries";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
@@ -201,6 +203,7 @@ export function NextMatchCard({
           </p>
         </div>
       </Link>
+      <HeadToHeadLine fixtureId={fixture.id} home={home} />
       {fixture.status === "live" ? (
         <Link
           to={`/matches/${fixture.id}`}
@@ -262,6 +265,7 @@ const QUICK_LINKS: QuickLink[] = [
   { to: "/club/crest", label: "Arma", icon: <Shield />, clubOnly: true, feature: "crest" },
   { to: "/club/kits", label: "Forma", icon: <Shirt />, clubOnly: true, feature: "kits" },
   { to: "/club/mascot", label: "Maskot", icon: <PawPrint />, clubOnly: true, feature: "mascot" },
+  { to: "/managers", label: "Menajerler", icon: <Contact /> },
   { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
   { to: "/market", label: "Kara market", icon: <ShoppingBag />, clubOnly: true, feature: "market" },
   { to: "/news", label: "Haberler", icon: <Newspaper /> },

@@ -40,6 +40,7 @@ import { MarketPage } from "./pages/MarketPage";
 import { NewsPage } from "@/pages/NewsPage";
 import { HowToPlayPage } from "@/pages/HowToPlayPage";
 import { ProfilePage } from "@/pages/ProfilePage";
+import { ManagerPage, ManagersPage } from "@/pages/ManagersPage";
 
 export function App() {
   return (
@@ -219,6 +220,8 @@ export function App() {
             </FeatureGate>
           }
         />
+        <Route path="managers" element={<ManagersPage />} />
+        <Route path="managers/:userId" element={<ManagerPage />} />
         <Route path="fixtures" element={<FixturesPage />} />
         <Route path="matches/:fixtureId" element={<MatchPage />} />
         <Route path="matches/:fixtureId/3d" element={<Goal3DPage />} />

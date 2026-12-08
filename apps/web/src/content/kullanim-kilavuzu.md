@@ -84,6 +84,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | **Tesisler**              | Stadyum, altyapı, scout ağı yükseltmeleri                       |
 | **Finans**                | Bütçe, gelir-gider, maaşlar, sözleşmeler, sponsor seçimi        |
 | **Arma / Forma / Maskot** | Kulüp kimliği                                                   |
+| **Menajerler**            | Bütün menajerlerin kaydı, menajer sayfası, ikili geçmiş         |
 | **Müze**                  | Kupa dolabı, efsaneler, rekorlar                                |
 | **Haberler**              | Spiker haberleri, duyurular, **Sosyal** sekmesi (sosyal akış)   |
 | **Haftanın golü**         | Haftanın en güzel 5 golü ve oylama                              |
@@ -608,6 +609,12 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Efsaneler:** En çok maç oynayanlar, en çok gol atanlar ve ödüllüler.
 - **Rekorlar.**
 - Herkes her kulübün müzesine bakabilir.
+
+### Menajer sayfası ve ikili geçmiş (**Menajerler**)
+
+- **Menajer sayfası:** Müze kulübü anlatır, menajer sayfası kişiyi. Kulüp el değiştirse de kayıt menajerle kalır. Sezon sayısı, galibiyet / beraberlik / mağlubiyet ve galibiyet yüzdesi, şampiyonluklar, en iyi lig sırası, oyuncularının ödülleri, iddiadaki net jeton ve yönettiği kulüpler burada. Kulüp sayfasında menajerin adına dokununca da açılır.
+- **İkili geçmiş:** İki menajer arasındaki resmi maçlar (lig, kupa, play-off): galibiyet, beraberlik, mağlubiyet, goller, en farklı maç ve son 5 maç. Dostluk maçları ve Salı Turnuvası ayrı satırda sayılır. Ana sayfadaki sıradaki maç kartında, maç ekranında ve başka bir menajerin sayfasında görünür.
+- Bot kulüple oynanan maçlar genel sayılara girer; botla ikili geçmiş tutulmaz.
 
 ## 16. Dostluk maçı (**Fikstür** › **Dostluk maçları**, ya da kulüp sayfasında **Dostluk maçı teklif et**)
 

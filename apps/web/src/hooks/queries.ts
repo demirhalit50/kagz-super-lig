@@ -206,6 +206,28 @@ export const useMatchHeadToHead = (fixtureId: string | undefined, enabled = true
     staleTime: 5 * 60_000,
   });
 
+/** Menajerler listesi (GAME_DESIGN › Menajer sayfası ve ikili geçmiş). */
+export const useManagers = () =>
+  useQuery({ queryKey: ["managers"], queryFn: () => api.listManagers(), staleTime: 5 * 60_000 });
+
+/** Menajer sayfası. */
+export const useManager = (userId: string | undefined) =>
+  useQuery({
+    queryKey: ["manager", userId],
+    queryFn: () => api.getManager({ params: { userId: userId! } }),
+    enabled: !!userId,
+  });
+
+/** İki menajerin ikili geçmişi; sayılar `userId` açısından. */
+export const useHeadToHead = (userId: string | undefined, opponentUserId: string | undefined) =>
+  useQuery({
+    queryKey: ["head-to-head", userId, opponentUserId],
+    queryFn: () =>
+      api.getHeadToHead({ params: { userId: userId!, opponentUserId: opponentUserId! } }),
+    enabled: !!userId && !!opponentUserId && userId !== opponentUserId,
+    staleTime: 5 * 60_000,
+  });
+
 export const useMatchReplay = (fixtureId: string | undefined, enabled: boolean) =>
   useQuery({
     queryKey: ["replay", fixtureId],

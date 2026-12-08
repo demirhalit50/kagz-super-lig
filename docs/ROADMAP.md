@@ -54,7 +54,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [S][B][F] Menajer sayfası ve ikili geçmiş: menajer istatistikleri, iki menajer arası kayıt, sıradaki maç kartında gösterim (GAME_DESIGN › Menajer sayfası ve ikili geçmiş)
   - [x] [S] Sözleşme: `listManagers`, `getManager`, `getHeadToHead`, `getMatchHeadToHead` (`packages/shared/src/manager.ts`)
   - [x] [B] Sunucu: maçı kimin yönettiğinin kaydı (`matches` satırı), menajer istatistikleri ve ikili geçmiş (`league/managers.ts`)
-  - [ ] [F] Menajerler listesi ve menajer sayfası, ikili geçmiş kartı (sıradaki maç kartı, maç ekranı, menajer sayfası), mock, kılavuz
+  - [x] [F] Menajerler listesi ve menajer sayfası, ikili geçmiş kartı (sıradaki maç kartı, maç ekranı, menajer sayfası), mock, kılavuz
 - [ ] [S][B][F] Sezon hedefi: seçim, ilerleme, sezon sonu değerlendirme, jeton ve rozet (GAME_DESIGN › Sezon hedefi)
   - [x] [S] Sözleşme: `getSeasonGoals`, `setSeasonGoal`, menajer sayfasında `seasonGoals` rozeti (`packages/shared/src/season-goal.ts`)
   - [x] [B] Sunucu: seçim ve kilit, ilerleme (lig sırası, kupa turu, genç oyuncu dakikaları), sezon sonu değerlendirme, jeton ve haber (`league/season-goals.ts`)

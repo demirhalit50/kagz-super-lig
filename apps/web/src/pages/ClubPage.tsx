@@ -68,6 +68,7 @@ import {
   useYouthSquad,
   useSponsors,
   useInterim,
+  useManagers,
 } from "@/hooks/queries";
 import { InterimBanner } from "@/features/league/InterimBanner";
 import { formatMoney } from "@/lib/format";
@@ -180,7 +181,7 @@ export function ClubPage() {
                 <DivisionBadge club={club.data.club} />
               </div>
               <p className="text-sm text-muted">
-                {club.data.club.ownerName ?? "Bot kulüp"} · Ort. MY{" "}
+                <OwnerName clubId={club.data.club.id} name={club.data.club.ownerName} /> · Ort. MY{" "}
                 {Math.round(
                   club.data.players.reduce((s, p) => s + p.currentAbility, 0) /
                     Math.max(1, club.data.players.length),
@@ -722,5 +723,18 @@ function ClubSponsorLine({ clubId }: { clubId: string }) {
     <p className="truncate text-xs text-muted">
       Sponsor: <span className="font-semibold">{sponsor.brand}</span>
     </p>
+  );
+}
+
+/** Kulüp sahibinin adı; menajer sayfasına bağlanır (GAME_DESIGN › Menajer sayfası). */
+function OwnerName({ clubId, name }: { clubId: string; name: string | null }) {
+  const managers = useManagers();
+  if (!name) return <>Bot kulüp</>;
+  const m = managers.data?.find((x) => x.manager.clubId === clubId);
+  if (!m) return <>{name}</>;
+  return (
+    <Link to={`/managers/${m.manager.userId}`} className="underline">
+      {name}
+    </Link>
   );
 }
