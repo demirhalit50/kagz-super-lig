@@ -64,7 +64,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [S][B][F] Süre isteyen oyuncu: etiket, kadro ve takas ekranında gösterim, mesaj kutusu, sosyal akış ve troll bot malzemesi (GAME_DESIGN › Süre isteyen oyuncu)
   - [x] [S] Sözleşme: `PlayerPublic.wantsPlayingTime` (`WantsPlayingTimeSchema`, `packages/shared/src/player.ts`)
   - [x] [B] Sunucu: etiketin verilmesi ve kalkması (lig maçı kesinleşince; `league/playing-time.ts`), mesaj kutusu, sosyal akış ve troll bot malzemesi
-  - [ ] [F] Kadro ekranında ve oyuncu profilinde rozet, takas ekranında öne çıkarma, mock, kılavuz
+  - [x] [F] Kadro ekranında ve oyuncu profilinde rozet, takas ekranında öne çıkarma, mock, kılavuz
 - [ ] [S][B][F] Salı Turnuvası: kayıt, doğrulanabilir kura, 15x yayın, penaltılar, jeton ödülü, müze sayacı (GAME_DESIGN › Salı Turnuvası)
   - [x] [S] Sözleşme: `getTournament`, `listTournaments`, `getTournamentById`, `joinTournament`, `leaveTournament` (`packages/shared/src/tournament.ts`); `Competition` ve `WalletTx.kind`'a `tournament`
   - [x] [B] Sunucu: kayıt, doğrulanabilir kura, maç günü işinde turlar, sabit 15x yayın, penaltılar, jeton ödülü, haber, menajer sayfası alanları (`league/tournament.ts`)
