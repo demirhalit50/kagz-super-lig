@@ -289,27 +289,26 @@ export const SETTINGS = {
       halfTo: z.number().int().min(15).max(45),
       halfFactor: z.number().min(0).max(1),
     }),
-    // GAME_DESIGN: 18–21 yaş 1,0; 22–23 yaş 0,5; 24 ve üstü 0. TODO(design): 18'den küçükler
-    // (PAF'tan çıkan 16–17 yaşındakiler) tabloda yok; 18–21 gibi sayılıyor.
+    // GAME_DESIGN: 18–21 yaş 1,0; 22–23 yaş 0,5; 24 ve üstü 0; 18'den küçükler 18–21 gibi.
     default: { fullTo: 21, halfTo: 23, halfFactor: 0.5 },
     description: "Yaş çarpanı: şu yaşa kadar tam, şu yaşa kadar yarım (çarpanıyla), sonrası sıfır",
   },
   "bigMoments.underdog": {
     schema: z.object({ max: z.number().min(0).max(2), fullGap: z.number().min(0).max(50) }),
-    // TODO(design): GAME_DESIGN yalnızca üst sınırı (+0,5) veriyor; bonusun tam olduğu fark seçildi.
+    // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Büyük anlar): 10 MY farkta tam.
     default: { max: 0.5, fullGap: 10 },
     description:
       "Zayıf takım bonusu: ilk 11 ortalama MY farkı şu kadar olunca en fazla bonus; arası doğrusal",
   },
   "bigMoments.strongerGap": {
     schema: z.number().min(0).max(50),
-    // TODO(design): "kendinden çok güçlü rakip" eşiği GAME_DESIGN'da yok.
+    // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Büyük anlar › Tanımlar).
     default: 5,
     description: "Rakibin ilk 11 ortalama MY'si en az bu kadar yüksekse çok güçlü rakip sayılır",
   },
   "bigMoments.titleSaveMinute": {
     schema: z.number().int().min(0).max(90),
-    // TODO(design): "şampiyonluğu getiren kurtarış"ın tanımı GAME_DESIGN'da yok.
+    // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Büyük anlar › Tanımlar).
     default: 75,
     description: "Şampiyonluk maçında bu dakikadan sonra, sonucu koruyan kurtarış büyük an sayılır",
   },
@@ -1239,7 +1238,7 @@ export const SETTINGS = {
     description:
       "Üretilen antrenör: 2 güçlü yön, 1 zayıf yön ve diğer 3 özelliğin aralıkları (1–20); yaş aralığı; genel seviye farkı (bütün aralıklar ±levelSpread kayar, çoğu antrenör ortada)",
   },
-  // TODO(design): antrenör maaşı ve taban fiyat formülü GAME_DESIGN'da yok; mock'taki ölçek.
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar): maaş ve imza ücreti.
   "coach.salary": {
     schema: z.object({
       base: z.number().min(1),
@@ -1283,21 +1282,21 @@ export const SETTINGS = {
     default: 1,
     description: "Antrenörsüz kulübün gelişim çarpanı (1 = nötr)",
   },
-  // TODO(design): kondisyonerin toparlanmaya etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%10).
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar): ±%10.
   "coach.recoverySpread": {
     schema: z.number().min(0).max(0.5),
     default: 0.1,
     description:
       "Kondisyonerin maçlar arası toparlanmaya etkisi: özellik 20 iken +oran, 1 iken −oran",
   },
-  // TODO(design): kondisyonerin sakatlık riskine etkisinin büyüklüğü GAME_DESIGN'da yok (öneri ±%15).
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar): ±%15.
   "coach.injurySpread": {
     schema: z.number().min(0).max(0.9),
     default: 0.15,
     description:
       "Kondisyonerin sakatlık riskine etkisi: özellik 20 iken −oran, 1 iken +oran (motor girdisi)",
   },
-  // TODO(design): taktik uyumunun sayıları GAME_DESIGN'da yok ("birkaç maç verim kaybeder").
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar).
   // Ölçüm (800 maç): %6 kayıp kazanma olasılığını ~8 puan, %4 ~6 puan, %2 ~2 puan düşürür.
   "coach.tacticFamiliarity": {
     schema: z.object({
@@ -1311,8 +1310,7 @@ export const SETTINGS = {
     description:
       "Taktik uyumu: hiç oynanmamış formasyonun ilk maçındaki verim kaybı (maxLoss), bakılan maç sayısı (window) ve alışma süresi (antrenörün taktik bilgisi 20 iken matchesBest, 1 iken matchesWorst, antrenörsüz matchesNoCoach maç)",
   },
-  // TODO(design): antrenörün gelişimi ve yaşlanması GAME_DESIGN'da yalnızca "biraz artar" diye
-  // geçer; sayılar öneridir.
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar).
   "coach.growth": {
     schema: z.object({
       topPositions: z.number().int().min(0).max(20),
@@ -1325,7 +1323,7 @@ export const SETTINGS = {
       "Sezon sonu: ligi ilk topPositions sırada bitiren kulübün antrenörüne taktik bilgisi +1; sezon dakikalarının en az youthMinutesShare'i genç oyunculardaysa genç geliştirme +1; declineFromAge yaşından sonra her sezon rastgele bir özellik −1; retireAge'de emekli",
   },
   // --- PAF takım (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararları, 2026-12-02) ---
-  // Başlangıç kadrosunun büyüklüğü ve yaşları karar; kalitesi TODO(design) (ortada bir değer).
+  // Başlangıç kadrosu karar (büyüklük ve yaşlar 2026-12-02, kalite 2026-12-08).
   "youth.initialSquad": {
     schema: z.object({
       size: z.number().int().min(0).max(15),
@@ -1442,8 +1440,8 @@ export const SETTINGS = {
     default: { ageMin: 30, ageMax: 66 },
     description: "Üretilen avcının yaş aralığı (yeteneği aday listesinde kulübe göre belirlenir)",
   },
-  // TODO(design): avcının maaş ve taban fiyat ölçeği GAME_DESIGN'da yok ("maaşı yeteneğine göre
-  // değişir"). Etkisi antrenörden dar olduğu için daha ucuz: yetenek 10 → 100 bin €, 20 → 310 bin €.
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Genç yetenek avcısı): etkisi antrenörden dar olduğu
+  // için daha ucuz: yetenek 10 → 100 bin €, 20 → 310 bin €.
   "scout.salary": {
     schema: z.object({
       base: z.number().min(1),

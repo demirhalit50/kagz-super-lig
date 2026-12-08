@@ -50,7 +50,7 @@ export const DEFAULT_BIG_MOMENT_RULES: BigMomentRules = {
   importance: { title: 1, lateWinner: 0.7, giantKilling: 0.6, performance: 0.3 },
   lateMinute: 85,
   starRating: 9,
-  // TODO(design): "çok güçlü rakip" eşiği, kurtarışın dakikası ve bonusun tam farkı GAME_DESIGN'da yok.
+  // "Çok güçlü rakip" eşiği, kurtarışın dakikası ve bonusun tam farkı: GAME_DESIGN › Büyük anlar › Tanımlar.
   strongerGap: 5,
   titleSaveMinute: 75,
   age: { fullTo: 21, halfTo: 23, halfFactor: 0.5 },
