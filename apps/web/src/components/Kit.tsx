@@ -1,5 +1,5 @@
-import type { KitCollar, KitDesign, KitPattern } from "@kagz/shared";
-import { useId } from "react";
+import { contrastColor, type KitCollar, type KitDesign, type KitPattern } from "@kagz/shared";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** Forma deseni: gövdenin içine çizilen ikinci renk şekilleri (24×24 görünüm alanı). */
@@ -122,7 +122,8 @@ function Collar({ collar, color }: { collar: KitCollar; color: string }) {
 
 /**
  * Tasarlanmış forma (GAME_DESIGN › Forma tasarımı): zemin, desen, kol rengi, yaka ve isteğe bağlı
- * göğüs numarası. Yüklenen görsel burada çizilmez (vitrin onu ayrıca gösterir).
+ * göğüs numarası. Yüklenen görsel burada çizilmez (vitrin `KitShowcase`, sahadaki oyuncu
+ * `PlayerKit` onu ayrıca gösterir).
  */
 export function KitView({
   kit,
@@ -197,5 +198,57 @@ export function KitShowcase({
       className={cn("text-foreground", className)}
       title={label}
     />
+  );
+}
+
+/**
+ * Sahadaki oyuncunun forması (taktik ekranı ilk 11, maç önü muhtemel 11'ler; kullanıcı isteği
+ * 2026-12-08): ön yüz görseli yüklendiyse o, göğsüne forma numarası basılır; yoksa ya da görsel
+ * açılamazsa şablon. Süstür: oyuncunun adı ve numarası düğmenin etiketindedir.
+ */
+export function PlayerKit({
+  kit,
+  number,
+  className,
+}: {
+  kit: KitDesign;
+  number?: number;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!kit.imageUrl || failed === kit.imageUrl) {
+    return <KitView kit={kit} number={number} className={className} />;
+  }
+  const src = kit.imageUrl;
+  return (
+    <span className={cn("relative inline-flex size-12", className)} aria-hidden="true">
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        onError={() => setFailed(src)}
+        className="size-full object-contain"
+      />
+      {number !== undefined && (
+        <svg viewBox="0 0 24 24" className="absolute inset-0 size-full">
+          <text
+            x={12}
+            y={15.2}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={6}
+            fontWeight={700}
+            fill={kit.numberColor}
+            stroke={contrastColor(kit.numberColor)}
+            strokeOpacity={0.6}
+            strokeWidth={0.7}
+            paintOrder="stroke"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            {number}
+          </text>
+        </svg>
+      )}
+    </span>
   );
 }

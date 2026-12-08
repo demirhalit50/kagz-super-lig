@@ -16,9 +16,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { ClubBadge } from "@/components/ClubBadge";
-import { KitView } from "@/components/Kit";
+import { PlayerKit } from "@/components/Kit";
 import { formatOdds } from "@/features/betting/BettingUi";
 import { HeadToHeadCard } from "@/features/manager/HeadToHead";
+import { withUploadedImages } from "@/features/match/worn-kits";
 import { AvailabilityTags, isAvailable } from "@/features/squad/Availability";
 import { PitchLines, PitchStripes } from "@/features/tactic/PitchView";
 import { useBettingBoard, useClub, useMatchPreview, useStandings } from "@/hooks/queries";
@@ -392,7 +393,11 @@ function ProbableLineups({
                 ? "Kayıtlı taktiğe göre; maç kilitlenene kadar değişebilir."
                 : "Kayıtlı taktik yok: maçta otomatik dizilim oynar."}
           </p>
-          <PreviewPitch lineup={lineup} squad={squads[side]} kit={kits?.[side] ?? null} />
+          <PreviewPitch
+            lineup={lineup}
+            squad={squads[side]}
+            kit={kits ? withUploadedImages(kits[side], clubs[side]) : null}
+          />
         </>
       ) : (
         <p className="text-sm text-muted">Bu takım 11 kişi çıkaramıyor.</p>
@@ -442,7 +447,7 @@ function PreviewPitch({
             >
               <span className="relative flex size-12 items-center justify-center">
                 {kit ? (
-                  <KitView
+                  <PlayerKit
                     kit={kit}
                     number={s.shirtNumber ?? undefined}
                     className="size-11 drop-shadow-md"

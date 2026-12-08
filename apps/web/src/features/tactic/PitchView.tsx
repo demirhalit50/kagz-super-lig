@@ -9,7 +9,7 @@ import {
 } from "@kagz/shared";
 import type { DragEvent } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
-import { KitView } from "@/components/Kit";
+import { PlayerKit } from "@/components/Kit";
 import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
 import { isOutOfPosition, positionPenalty, type LineupDraft, type Spot } from "./lineup-editor";
@@ -22,8 +22,8 @@ export interface Dnd {
 }
 
 /**
- * İlk 11 sahası (alt taraf kendi kalemiz, hücum yukarı). Oyuncular kulübün formasıyla (göğüste
- * forma numarası) çizilir; sağ üstte renkli güç (MY), altında soyadı ve kondisyon çubuğu. Oyuncu yer
+ * İlk 11 sahası (alt taraf kendi kalemiz, hücum yukarı). Oyuncular kulübün formasıyla (yüklenen ön
+ * yüz görseli varsa o; göğüste forma numarası) çizilir; sağ üstte renkli güç (MY), altında soyadı ve kondisyon çubuğu. Oyuncu yer
  * değiştirince ya da formasyon değişince yeni yerine kayarak gider ("hareketi azalt" açıksa
  * atlar); yedekten giren oyuncu belirerek gelir.
  */
@@ -86,7 +86,7 @@ export function PitchView({
               >
                 {p ? (
                   <span key={p.id} className="pitch-pop flex">
-                    <KitView
+                    <PlayerKit
                       kit={kit}
                       number={p.shirtNumber ?? undefined}
                       className="size-11 text-black drop-shadow-md"
