@@ -120,6 +120,12 @@ import {
   ResetPasswordBodySchema,
 } from "./password-reset";
 import { EmailSettingsSchema, UpdateEmailPreferencesBodySchema } from "./email";
+import {
+  PushDeviceBodySchema,
+  PushSettingsSchema,
+  RemovePushDeviceBodySchema,
+  UpdatePushPreferencesBodySchema,
+} from "./push";
 import { DailySealDetailSchema, DailySealSchema, SealDaySchema } from "./seal";
 import {
   InboxMessageParamsSchema,
@@ -372,6 +378,39 @@ export const contractPart1 = {
     path: "/me/email",
     body: UpdateEmailPreferencesBodySchema,
     response: EmailSettingsSchema,
+    access: "user",
+  }),
+
+  // --- Telefon bildirimi (bkz. push.ts) ---
+  /** Kişinin bildirim ayarları: sunucuda açık mı, genel anahtar, cihaz sayısı, tür tercihleri. */
+  getPushSettings: endpoint({
+    method: "GET",
+    path: "/me/push",
+    response: PushSettingsSchema,
+    access: "user",
+  }),
+  /** Türlere göre aç / kapat (yalnızca gönderilen türler değişir). */
+  updatePushPreferences: endpoint({
+    method: "PUT",
+    path: "/me/push",
+    body: UpdatePushPreferencesBodySchema,
+    response: PushSettingsSchema,
+    access: "user",
+  }),
+  /** Bu cihazı kaydet (aynı cihaz yeniden kaydedilirse güncellenir). 503 `push_disabled`. */
+  addPushDevice: endpoint({
+    method: "POST",
+    path: "/me/push/devices",
+    body: PushDeviceBodySchema,
+    response: PushSettingsSchema,
+    access: "user",
+  }),
+  /** Bu cihazın kaydını sil (yoksa bir şey olmaz). */
+  removePushDevice: endpoint({
+    method: "POST",
+    path: "/me/push/devices/remove",
+    body: RemovePushDeviceBodySchema,
+    response: PushSettingsSchema,
     access: "user",
   }),
 

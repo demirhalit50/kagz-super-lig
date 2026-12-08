@@ -68,6 +68,13 @@ const EnvSchema = z.object({
   SMTP_PASS: optionalText,
   /** Gönderen, ör. `KAGZ Süper Lig <lig@gmail.com>`. */
   MAIL_FROM: optionalText,
+  /**
+   * Telefon bildirimi (Web Push; GAME_DESIGN › Teknik notlar › Telefon bildirimi). Anahtar çifti
+   * yalnızca burada (ortam değişkeni) durur; genel anahtar tarayıcıya gider, özel anahtar hiçbir
+   * yere yazılmaz. İkisinden biri eksikse bildirim kapalıdır, oyun etkilenmez.
+   */
+  VAPID_PUBLIC_KEY: optionalText,
+  VAPID_PRIVATE_KEY: optionalText,
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });

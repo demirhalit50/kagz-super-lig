@@ -145,6 +145,15 @@ describe.runIf(HAS_TEST_DB)("kara market: trol (gerçek veritabanı)", () => {
     expect(TrollEffectsSchema.parse(effects.json())).toHaveLength(1);
     expect(effects.body).not.toContain(aUserId);
     expect((await call("B", "GET", "/market/trolls")).body).not.toContain(aUserId);
+    // Trol yenen menajerin mesaj kutusuna (oradan telefona) yazılır; yapanın adı yok.
+    const inbox = await call("B", "GET", "/me/inbox");
+    const note = inbox.json().messages.find((m: { topic: string }) => m.topic === "trolled");
+    expect(note).toMatchObject({
+      title: "Kulübüne trol yapıldı",
+      body: "Menajere lakap: “Uykucu”",
+      path: "/club",
+    });
+    expect(inbox.body).not.toContain(aUserId);
 
     const again = await troll("C", { kind: "managerNickname", targetClubId: B.id, text: "Başka" });
     expect([again.statusCode, codeOf(again)]).toEqual([409, "troll_active"]);

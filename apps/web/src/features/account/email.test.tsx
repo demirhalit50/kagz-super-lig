@@ -1,4 +1,4 @@
-import { DEFAULT_EMAIL_PREFERENCES, EMAIL_TOPICS } from "@kagz/shared";
+import { DEFAULT_EMAIL_PREFERENCES, EMAIL_TOPICS, PUSH_TOPICS } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -45,16 +45,18 @@ describe("e-posta (mock)", () => {
   it("Hesabım: tercihler varsayılan açık; kapatılan tür kaydedilir", async () => {
     renderWith(<ProfilePage />);
     expect(await screen.findByRole("heading", { name: "Hesabım" })).toBeTruthy();
-    const announcement = await screen.findByRole("switch", { name: "Duyurular" });
+    // Telefon bildirimi kartı üstte, e-posta kartı altta: ikisinde de "Duyurular" var.
+    await screen.findByRole("heading", { name: "E-posta bildirimleri" });
+    const announcement = (await screen.findAllByRole("switch", { name: "Duyurular" })).at(-1)!;
     expect(announcement.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getAllByRole("switch")).toHaveLength(EMAIL_TOPICS.length);
+    expect(screen.getAllByRole("switch")).toHaveLength(EMAIL_TOPICS.length + PUSH_TOPICS.length);
     expect(screen.getAllByText(mockUser.email, { exact: false }).length).toBeGreaterThan(0);
 
     fireEvent.click(announcement);
     await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Duyurular" }).getAttribute("aria-checked")).toBe(
-        "false",
-      ),
+      expect(
+        screen.getAllByRole("switch", { name: "Duyurular" }).at(-1)!.getAttribute("aria-checked"),
+      ).toBe("false"),
     );
     const saved = await api.getEmailSettings();
     expect(saved.preferences).toEqual({ ...DEFAULT_EMAIL_PREFERENCES, announcement: false });

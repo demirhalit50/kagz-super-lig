@@ -9,6 +9,8 @@ import type { AiClients } from "../ai/provider";
 import type { Db } from "../db/client";
 import type { Mailer } from "../mail/mailer";
 import { runEmailJobs } from "../mail/notifications";
+import { runPushJobs } from "../push/notify";
+import type { PushSender } from "../push/sender";
 import type { VoiceBackend } from "../voice/livekit";
 import { runMatchday } from "./matchday";
 
@@ -51,6 +53,7 @@ export async function startMatchdayJobs(
   ai: AiClients = {},
   email: { mailer: Mailer | null; siteUrl: string } = { mailer: null, siteUrl: "" },
   voice: VoiceBackend | null = null,
+  push: PushSender | null = null,
 ): Promise<MatchdayJobs> {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
   // Redis yoksa sonsuza dek beklemek yerine hızlıca hata ver; sunucu zamanlayıcısız açılır.
@@ -144,7 +147,7 @@ export async function startMatchdayJobs(
     { name: "run", opts: { removeOnComplete: 30, removeOnFail: 100 } },
   );
 
-  // E-posta: hatırlatmalar ve bekleyen e-postalar. SMTP ayarlı değilse bekleyenleri silip biter.
+  // E-posta: hatırlatmalar ve bekleyen e-postalar; ardından telefon bildirimleri. SMTP ayarlı değilse bekleyenleri silip biter.
   // Kayda adres yazılmaz, yalnızca sayılar.
   const emailQueue = new Queue(EMAIL_QUEUE, { connection });
   const emailWorker = new Worker(
@@ -153,6 +156,13 @@ export async function startMatchdayJobs(
       const summary = await runEmailJobs(db, email.mailer, email.siteUrl, new Date());
       if (summary.failed) log.error({ summary }, "Bazı e-postalar gönderilemedi");
       else if (summary.sent) log.info({ summary }, "E-postalar gönderildi");
+      // Telefon bildirimi (anahtarlar yoksa hiçbir şey yapmaz). Kayda yalnızca sayılar yazılır.
+      try {
+        const pushed = await runPushJobs(db, push, new Date());
+        if (pushed.sent || pushed.removedDevices) log.info({ pushed }, "Bildirimler gönderildi");
+      } catch (err) {
+        log.error({ err }, "Bildirim işi başarısız");
+      }
       return summary;
     },
     { connection, concurrency: 1 },

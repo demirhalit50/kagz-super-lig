@@ -81,6 +81,13 @@ import {
   resetFriendlies,
 } from "./friendlies";
 import { emailPreferencesOf, resetEmailPreferences, setEmailPreferences } from "./email";
+import {
+  addMockPushDevice,
+  mockPushSettings,
+  removeMockPushDevice,
+  resetMockPush,
+  setMockPushPreferences,
+} from "./push";
 import { markMockInboxRead, mockInbox, replyMockInbox, resetInbox } from "./inbox";
 import {
   auctionState,
@@ -668,6 +675,7 @@ export function resetMockSession() {
   resetSponsors();
   resetLoans();
   resetEmailPreferences();
+  resetMockPush();
   resetInbox();
   resetReleasedClubs();
   resetTrades();
@@ -1262,6 +1270,32 @@ export const handlers = [
       email: user.email,
       preferences: setEmailPreferences(user.id, parsed.data),
     };
+  }),
+  handle(contract.getPushSettings, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    return mockPushSettings(user.id);
+  }),
+  handle(contract.updatePushPreferences, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.updatePushPreferences.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz tercih");
+    return setMockPushPreferences(user.id, parsed.data);
+  }),
+  handle(contract.addPushDevice, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.addPushDevice.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz cihaz");
+    return addMockPushDevice(user.id, parsed.data.endpoint);
+  }),
+  handle(contract.removePushDevice, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.removePushDevice.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz cihaz");
+    return removeMockPushDevice(user.id, parsed.data.endpoint);
   }),
   handle(contract.getInbox, () => {
     const user = session.user();

@@ -4,6 +4,7 @@ export * from "./invite";
 export * from "./password-reset";
 export * from "./email";
 export * from "./inbox";
+export * from "./push";
 export * from "./player";
 export * from "./club";
 export * from "./crest";
