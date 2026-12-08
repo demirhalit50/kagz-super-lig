@@ -14,7 +14,7 @@ import {
 import { Save, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
-import { KitView } from "@/components/Kit";
+import { PlayerKit } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import {
   advancedCount,
@@ -248,7 +248,7 @@ function TacticEditor({
                       kitKind === k ? "bg-surface-2 ring-1 ring-home" : "opacity-60",
                     )}
                   >
-                    <KitView kit={kits[k]} className="size-8 text-foreground" />
+                    <PlayerKit kit={kits[k]} className="size-8 text-foreground" />
                   </button>
                 ))}
               </div>

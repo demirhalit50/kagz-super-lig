@@ -3,8 +3,8 @@ import { z } from "zod";
 /**
  * Kulüp formaları (Halit kararı, 2026-12-04; GAME_DESIGN › Admin paneli ve güven › Forma
  * tasarımı). Her kulübün bir iç saha ve bir deplasman forması vardır: şablon (desen, kol rengi,
- * yaka, numara rengi) + isteğe bağlı görseller (ön ve arka yüz; yalnızca vitrin, maçta şablon
- * çizilir).
+ * yaka, numara rengi) + isteğe bağlı görseller (ön ve arka yüz; vitrinde, ön yüz ayrıca taktik
+ * ekranının ve maç önünün sahasında; maçta şablon çizilir).
  */
 
 export const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -82,7 +82,8 @@ export const KitDesignSchema = z
     collar: KitCollarSchema,
     numberColor: HexColorSchema,
     /**
-     * Yüklenen görsel (yalnızca vitrin). Sunucunun verdiği PNG adresi; önbellek için sürüm içerir
+     * Yüklenen ön yüz görseli (vitrin; taktik ekranı ve maç önü sahasında oyuncular da bununla
+     * çizilir). Sunucunun verdiği PNG adresi; önbellek için sürüm içerir
      * (ör. `/api/clubs/<id>/kits/home.png?v=3`). Alan yoksa görsel yok.
      */
     imageUrl: z.string().min(1).optional(),

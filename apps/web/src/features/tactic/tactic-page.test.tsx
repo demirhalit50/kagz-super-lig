@@ -80,6 +80,22 @@ describe("taktik ekranı", () => {
     expect(next).toHaveAttribute("aria-checked", "false");
   });
 
+  it("forma görseli yüklendiyse ilk 11'deki oyuncular o formayla çizilir", async () => {
+    const me = clubs.find((c) => c.id === "club-1")!;
+    const kits = clubKits(me);
+    me.kits = { ...kits, home: { ...kits.home, imageUrl: "/home.png" } };
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const group = screen.getByRole("radiogroup", { name: "Sahada gösterilen forma" });
+    fireEvent.click(within(group).getByRole("radio", { name: /^İç saha forması/ }));
+    const pitch = screen.getByRole("group", { name: /^İlk 11/ });
+    expect(pitch.querySelectorAll('img[src="/home.png"]')).toHaveLength(11);
+    // Seçicide de görsel; deplasman formasının görseli yok: şablon.
+    expect(within(group).getAllByRole("radio")[0]!.querySelector("img")).not.toBeNull();
+    fireEvent.click(within(group).getByRole("radio", { name: /^Deplasman forması/ }));
+    expect(pitch.querySelector("img")).toBeNull();
+  });
+
   it("kayıt yokken öneriyle açılır; dokununca özellik, ikinci dokunuşta karşılaştırma; yer değiştirip kaydeder", async () => {
     renderPage();
     expect(await screen.findByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
