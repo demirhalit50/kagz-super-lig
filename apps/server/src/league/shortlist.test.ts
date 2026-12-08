@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { shortlistRefreshesAt, shortlistStale } from "./shortlist";
+import { describe, expect, it, vi } from "vitest";
+import { shortlistRefreshesAt, shortlistSeed, shortlistStale } from "./shortlist";
+
+// Bu dosya tohum üretiminin gerçeğini sınar (testlerde sabit tohum: src/test/setup.ts).
+vi.unmock("./shortlist");
 
 const DAY = 86_400_000;
 const generatedAt = new Date("2026-12-04T19:00:00Z");
@@ -23,4 +26,10 @@ describe("aday listesinin haftası", () => {
     // Yeni sezon başlayınca hafta değişir.
     expect(shortlistStale(row, { generation: "3:0", weekEndsAt: friday }, generatedAt)).toBe(true);
   });
+});
+
+it("gerçek aday listesi tohumu rastgeledir (128 bit, hex)", () => {
+  const [a, b] = [shortlistSeed(), shortlistSeed()];
+  expect(a).toMatch(/^[0-9a-f]{32}$/);
+  expect(b).not.toBe(a);
 });

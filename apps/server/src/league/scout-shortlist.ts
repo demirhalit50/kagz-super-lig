@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { Rng } from "@kagz/engine";
 import type { ClubScout, ScoutShortlist, SIGN_SCOUT_ERROR_CODES } from "@kagz/shared";
 import { and, asc, eq, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
@@ -27,6 +26,7 @@ import { clubStrengths } from "./service";
 import {
   SHORTLIST_LOCK,
   shortlistRefreshesAt,
+  shortlistSeed,
   shortlistStale,
   shortlistWeek,
   type ShortlistWeek,
@@ -138,7 +138,7 @@ async function ensureShortlist(
     .where(and(isNull(scouts.clubId), isNull(scouts.freeSinceSeason), notListed(tx)));
 
   const network = await scoutNetworkEffect(tx, clubId);
-  const rng = new Rng(randomBytes(16).toString("hex"));
+  const rng = new Rng(shortlistSeed());
   const drafted = await draftScouts(tx, clubId, network.candidates, network.levelShift, rng);
   const salaryRule = await getSetting(tx, "scout.salary");
   const multiple = await getSetting(tx, "scout.basePriceMultiple");
