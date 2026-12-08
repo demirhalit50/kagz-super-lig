@@ -1,8 +1,9 @@
-import { Rng, autoPickTactic, generateBalancedSquads } from "@kagz/engine";
+import { FORMATION_SLOTS, Rng, autoPickTactic, generateBalancedSquads } from "@kagz/engine";
 import type { PlayerInternal, Tactic } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import {
   isUsableTactic,
+  normalizeRoles,
   repairTactic,
   resolveMatchTactic,
   resolveMatchTacticSource,
@@ -129,8 +130,11 @@ describe("son taktiğin korunması (repairTactic)", () => {
   it("paket 2 ve 3: senaryolar, senaryo formasyonu, vurucular ve oyuncu talimatları korunur", () => {
     const base = validTactic();
     const ids = base.lineup.map((s) => s.playerId);
-    // Senaryo formasyonu: aynı 11, kaleci yerinde, diğerleri ters sırada.
-    const shapeLineup = base.lineup.map((s) => ({ ...s, slot: s.slot === 0 ? 0 : 11 - s.slot }));
+    // Senaryo formasyonu: aynı 11, kaleci yerinde, diğerleri ters sırada; roller yeni yuvanın.
+    const shapeLineup = base.lineup.map((s) => {
+      const slot = s.slot === 0 ? 0 : 11 - s.slot;
+      return { ...s, slot, role: FORMATION_SLOTS["4-2-3-1"][slot]!.role };
+    });
     const t: Tactic = {
       ...base,
       scenarios: { downToTen: { mentality: 1 }, drawingLate: { corners: "farPost" } },
@@ -161,6 +165,32 @@ describe("son taktiğin korunması (repairTactic)", () => {
     expect(r.setPieceTakers).toEqual({ penalty: ids[9]!, captain: ids[5]! });
     expect(r.targetForwardId).toBe(ids[9]!);
     expect(r.playerInstructions).toEqual([]);
+  });
+
+  it("mevkisine uymayan rol yuvanın varsayılan rolüne döner (ilk 11 ve senaryo dizilişi)", () => {
+    const base = validTactic();
+    // Geçerli taktik aynen kalır (aynı nesne).
+    expect(normalizeRoles(base)).toBe(base);
+    // 4-3-3: yuva 2 stoper, yuva 9 forvet. Stopere forvet rolü, senaryo dizilişinde kaleciye bek rolü.
+    const t: Tactic = {
+      ...base,
+      lineup: base.lineup.map((s) => (s.slot === 2 ? { ...s, role: "poacher" } : s)),
+      scenarioShapes: {
+        losing: {
+          formation: "4-4-2",
+          lineup: base.lineup.map((s) => (s.slot === 0 ? { ...s, role: "wingBack" } : s)),
+        },
+      },
+    };
+    const fixed = normalizeRoles(t);
+    expect(fixed.lineup.find((s) => s.slot === 2)!.role).toBe("centralDefender");
+    expect(fixed.lineup.filter((s) => s.slot !== 2)).toEqual(t.lineup.filter((s) => s.slot !== 2));
+    const shape = fixed.scenarioShapes!.losing!.lineup;
+    expect(shape.find((s) => s.slot === 0)!.role).toBe("goalkeeper");
+    // 4-3-3'ün rolleri 4-4-2'nin yuvalarına uymuyorsa onlar da varsayılana döner; hepsi geçerli.
+    expect(normalizeRoles(fixed)).toBe(fixed);
+    // Maçta da aynı: onarılan taktikte stoper forvet rolüyle oynamaz.
+    expect(repairTactic(t, squad).lineup.find((s) => s.slot === 2)!.role).toBe("centralDefender");
   });
 
   it("okunamayan taktik ya da kayıt yoksa otomatik dizilim", () => {

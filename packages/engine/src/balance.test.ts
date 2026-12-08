@@ -93,11 +93,16 @@ describe("lig seviyesi", () => {
 
   it("iki takım birlikte güçlenince ya da zayıflayınca maç birebir aynı kalır", () => {
     // Her karşılaştırma rakibe görelidir (MODEL.level): lig toptan güçlense de gol oranı kaymaz.
+    // Tek istisna kaptandır: azaltması görünen özelliklerin mutlak değerine bağlıdır (GAME_DESIGN ›
+    // Vurucular ve kaptan: ortalama 10'da %0, 20'de %100; menajer ekranda gördüğü sayıdan
+    // hesaplayabilsin), seviyeye göreli değildir. Göreli karşılaştırmalar kaptan etkisi kapalıyken
+    // ölçülür; kaptan açıkken fark yalnızca gol yiyince moralin ne kadar düştüğüdür.
+    const relative = { ...ON, captainMaxRelief: 0 };
     for (const delta of [1, -1]) {
       for (let i = 0; i < 30; i++) {
         const seed = `level:${delta}:${i}`;
-        const base = simulateMatch(A, B, seed, ON);
-        const moved = simulateMatch(shifted(A, delta), shifted(B, delta), seed, ON);
+        const base = simulateMatch(A, B, seed, relative);
+        const moved = simulateMatch(shifted(A, delta), shifted(B, delta), seed, relative);
         expect(outcome(moved)).toEqual(outcome(base));
       }
     }

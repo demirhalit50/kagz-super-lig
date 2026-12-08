@@ -529,7 +529,7 @@ Maç motoru olay tabanlıdır: her adımda topun hangi bölgede kimde olduğuna 
 **Kullanıcının belirledikleri:**
 
 - **Formasyon:** 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2 vb.
-- **Roller:** Her mevki için 2–3 rol, ör. kanatta "klasik kanat" (çizgiye iner, orta yapar) ya da "ters ayaklı kanat" (içe kat eder, şut çeker).
+- **Roller:** Her mevki için 2–3 rol, ör. kanatta "klasik kanat" (çizgiye iner, orta yapar) ya da "ters ayaklı kanat" (içe kat eder, şut çeker). Rol, yuvadaki mevkinin rollerinden biri olmalıdır; uymayan rol (elle gönderilen istek, eski kayıt) kayıtta ve maçta yuvanın varsayılan rolüne çevrilir.
 - **Takım talimatları:** Oyun anlayışı (defansif–hücumcu), pres yoğunluğu, savunma hattı yüksekliği, tempo, oyun genişliği, pas stili (kısa–uzun).
 - **Senaryo taktikleri:** Kullanıcı önceden "geride kalırsak" ve "öne geçersek" senaryoları için yedek taktik ve oyuncu değişiklikleri kaydeder. Maç sırasında da taktik değiştirilebilir (bkz. Maç ekranı › Canlı taktik değişikliği).
 
@@ -619,7 +619,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Korner savunması:** **Karışık** (varsayılan) / Alan / Adam. Ayrıca **ileride adam bırak:** **Hayır** (varsayılan) / Evet.
 - **Serbest vuruş:** **Karışık** (varsayılan) / Direkt şut / Orta.
 - Bu üç duran top talimatı da diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
-- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçilmezse ya da seçilen oyuncu sahada değilse motor seçer. **Kaptan (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Kaptan sahadayken takımı gol yediğinde moral düşüşü azalır. Azalma kaptanın soğukkanlılık ve karar verme ortalamasına bağlıdır: 10 ve altında %0, 20'de %40, arası doğrusal (`engine.captain.maxRelief`). Kaptan oyundan çıkarsa (değişiklik, kırmızı kart, sakatlık) etki biter; yeni kaptan atanmaz. Başka etkisi yoktur.
+- **Vurucular ve kaptan:** Penaltıcı, serbest vuruşçu, kornerci ve kaptan ilk 11'den seçilir. Seçilmezse ya da seçilen oyuncu sahada değilse motor seçer. **Kaptan (kullanıcı isteği, 2026-12-07; sayılar öneri, `TODO(design)`):** Kaptan sahadayken takımı gol yediğinde moral düşüşü azalır. Azalma kaptanın soğukkanlılık ve karar verme ortalamasına bağlıdır: 10 ve altında %0, 20'de %100 (düşüş hiç olmaz), arası doğrusal (`engine.captain.maxRelief`). Ekranda görünen değerler geçerlidir: form, yorgunluk ve rakibin gücü bu oranı değiştirmez. Önce 20'de %40'tı ve etkisi ölçülemiyordu (maç başına +0,003 puan); kullanıcı isteğiyle (2026-12-08, motor 0.33.0) maç içi moralle birlikte büyütüldü. Ölçüm (eşit takımlar, 8000 maç): ortalaması 20 olan kaptan, etkisi olmayan kaptana (10 ve altı) göre maç başına +0,04 puan getirir; ortalaması 15 olan bunun yarısını. Kaptan oyundan çıkarsa (değişiklik, kırmızı kart, sakatlık) etki biter; yeni kaptan atanmaz. Başka etkisi yoktur.
 - **Yeni senaryolar:** Her birinin kendi talimatları ve oyuncu değişiklikleri olur. Aynı anda birden çok senaryo uyarsa öncelik: **10 kişi kalınca** > **son 15 dakika** > **erken gol yiyince** > geride kalırsak / öne geçersek.
   - **10 kişi kalınca:** Kırmızı kartla 10 (ya da daha az) kişi kalınca, maç sonuna kadar.
   - **Son 15 dakika:** 75. dakikadan sonra, skor berabereyken.
@@ -632,7 +632,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Takım talimatları:** Diğer ayrıntılı talimatlar gibi maçtan önce gizlidir ve senaryolarda ayrıca seçilebilir.
   - **Şut tercihi:** **Dengeli** (varsayılan) / Gördüğün yerde vur / Sabırlı.
   - **Orta tipi:** **Karışık** (varsayılan) / Erken / Çizgiye in / Yerden kes.
-  - **Bek bindirmesi:** **Dengeli** (varsayılan) / Bindir / İçe kat et / Yerinde kal.
+  - **Bek bindirmesi:** **Dengeli** (varsayılan) / Bindir / İçe kat et / Yerinde kal. Sahada bek (sol bek ya da sağ bek yuvası) yoksa etkisizdir: beksiz dizilişte (3-5-2, 3-4-3) ya da iki bek de atıldıysa ne fayda ne bedel getirir (motor 0.33.0; önce beksiz dizilişte de kanat oranı ve kontra açığı işliyordu).
   - **Hedef forvete oyna:** **Hayır** (varsayılan) / Evet. Hedef forvet ilk 11'deki forvetlerden seçilir; seçilmezse motor en iyi kafa vuran forveti alır.
   - **Çalım:** **Dengeli** (varsayılan) / Serbest / Az.
   - **Pres yönü:** **Dengeli** (varsayılan) / İçe zorla / Kanada zorla.
@@ -653,6 +653,8 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
 
 **Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
+
+**Maç içi moral (kullanıcı isteği, 2026-12-08, motor 0.33.0; sayılar öneri, `TODO(design)`):** Gol atan takımın morali yükselir (+0,10), yiyenin düşer (−0,35; kaptan düşüşü azaltır). İki takımın moral farkı bütün başarı oranlarına çarpan olur: gol yiyen kaptansız takıma karşı rakibin oranları yaklaşık %7 artar (ev sahibi avantajı kadar). Moral dakikada %4 söner; etkinin yarısı yaklaşık 17 dakikada geçer. Maçlar arasına taşınmaz. Önceki sayılarla (düşüş 0,15, sönme %2) etki en çok %1,5'ti ve ölçülemiyordu. Ölçüm (eşit takımlar, 8000 maç): gol ortalaması 2,53 (değişmedi), beraberlik %26,0 → %25,2, ilk golü yiyen takımın kaybetmeme oranı %30,1 → %29,3.
 
 **Oyuncu durumu:** Oyuncu maça her zaman tam hazır girmez.
 

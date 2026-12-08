@@ -873,23 +873,31 @@ export const MODEL = {
   form: { perLevel: 0.5 },
 
   /**
-   * Maç içi moral: gol atınca yükselir, yiyince düşer, zamanla dengeye döner. Takımlar arası moral
-   * farkı başarı oranlarını küçük bir çarpanla etkiler.
-   * TODO(design): sayılar geçici.
+   * Maç içi moral (GAME_DESIGN › Maç içi dinamikler): gol atınca yükselir, yiyince düşer, zamanla
+   * dengeye döner. Takımlar arası moral farkı başarı oranlarını çarpanla etkiler
+   * (`successOdds`): gol yiyen kaptansız takımda fark 0,45, oran çarpanı ~%7 (ev sahibi avantajı
+   * kadar) ve dakikada %4 söner (yarısı ~17 dakikada). Kaptan düşüşü azaltır (`MODEL.captain`).
+   *
+   * Sayılar ölçümle seçildi (kullanıcı isteği, 2026-12-08; eşit takımlar): eski sayılarla (düşüş
+   * 0,15, sönme %2, etki 0,06) oran çarpanı en çok %1,5'ti ve en iyi kaptanın değeri maç başına
+   * +0,003 puandı (ölçülemez). Bu sayılarla en iyi kaptan (ortalama 20) kaptansıza göre maç
+   * başına ~+0,03 puan; beraberlik ve gol ortalaması aynı kalır, ilk golü yiyen takımın
+   * kaybetmeme oranı ~1 puan düşer.
+   * TODO(design): sayılar öneri.
    */
   morale: {
     goalFor: 0.1,
-    goalAgainst: 0.15,
+    goalAgainst: 0.35,
     /** Dakika başına dengeye dönüş oranı. */
-    decayPerMinute: 0.02,
+    decayPerMinute: 0.04,
     max: 1,
-    effect: 0.06,
+    effect: 0.15,
   },
 
   /**
    * Kaptan (GAME_DESIGN › Vurucular ve kaptan): gol yiyince moral düşüşündeki azalma, kaptanın
    * soğukkanlılık ve karar verme ortalaması (görünen özellikler) `from` ve altındayken 0,
-   * `full`'de `cfg.captainMaxRelief`; arası doğrusal.
+   * `full`'de `cfg.captainMaxRelief` (varsayılan 1: düşüş hiç olmaz); arası doğrusal.
    * TODO(design): sayılar öneri.
    */
   captain: { from: 10, full: 20 },

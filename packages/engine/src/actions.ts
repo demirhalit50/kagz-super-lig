@@ -181,6 +181,7 @@ import {
   setShape,
   substitute,
   targetSlot,
+  teamFullBackRuns,
   type TeamState,
 } from "./team";
 import {
@@ -264,7 +265,7 @@ function turnover(
     // Açık oyunda: bindiren bekler arkada boşluk bırakır, serbest çalımda kaybedilen top kontraya döner.
     if (!view.dead) {
       const exposed =
-        fullBackCounter(D.ps.fullBackRuns, c.cfg.tacticStrength) *
+        fullBackCounter(teamFullBackRuns(D), c.cfg.tacticStrength) *
         (view.dribbleLoss ? dribbleLossCounter(D.ps.dribbling, c.cfg.tacticStrength) : 1);
       if (exposed !== 1) chance = applyOdds(chance, exposed);
     }
@@ -352,7 +353,7 @@ function optionOdds(c: MatchContext, to: Zone): number {
     // Paket 3: çift markaj, savunmadan çekilen oyuncunun boşluğu, bek bindirmesi, pres yönü.
     (c.holder === A.doubleMarkedSlot ? doubleSuccess(strength(c)) : 1) *
     exposeOdds(D.exposure[there]!, strength(c)) *
-    fullBackOdds(A.ps.fullBackRuns, to.band, to.lane, defWidth(c), strength(c)) *
+    fullBackOdds(teamFullBackRuns(A), to.band, to.lane, defWidth(c), strength(c)) *
     forceOdds(D.ps.pressDirection, to.band, to.lane, A.attackTechnique[zoneKey(to)]!, strength(c))
   );
 }

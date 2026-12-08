@@ -186,7 +186,7 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     expect(packet.input.config.aerialShots).toEqual(DEFAULT_ENGINE_CONFIG.aerialShots);
     // Kaptan ve kişilik (GAME_DESIGN › Vurucular ve kaptan, Kişilik maçta): ayarlar ve her
     // oyuncunun kişiliği girdiyle dondurulur; sıradan lig maçı büyük maç değildir (hırslı artısı 0).
-    expect(packet.input.config.captainMaxRelief).toBe(0.4);
+    expect(packet.input.config.captainMaxRelief).toBe(1);
     expect(packet.input.config.personality).toEqual({ ambitiousBonus: 0, lazyLateDrain: 0.15 });
     const kinds = new Map(
       (await db.select({ id: players.id, personality: players.personality }).from(players)).map(

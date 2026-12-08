@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { captainRelief, moraleAfterGoal } from "./condition";
+import { captainRelief, moraleAfterGoal, moraleDecay } from "./condition";
 import { MODEL } from "./model";
+import { scale } from "./modifiers";
 import { simulateMatch } from "./simulate";
 import { buildTeam, concedingRelief, sendOff, substitute } from "./team";
 import { makeBalancedTeams } from "./test-helpers";
@@ -14,7 +15,7 @@ import {
 /**
  * Kaptan (GAME_DESIGN › Vurucular ve kaptan): kaptan sahadayken takımı gol yediğinde moral düşüşü
  * azalır. Azalma kaptanın soğukkanlılık ve karar verme ortalamasına bağlıdır: 10 ve altında %0,
- * 20'de %40 (`captainMaxRelief`), arası doğrusal. Kaptan oyundan çıkınca etki biter.
+ * 20'de %100 (`captainMaxRelief`), arası doğrusal. Kaptan oyundan çıkınca etki biter.
  */
 const ON = { recordFrames: false, substitutions: true } as const;
 const MAX = DEFAULT_ENGINE_CONFIG.captainMaxRelief;
@@ -46,14 +47,16 @@ describe("kaptan", () => {
   it("azalma: ortalama 10 ve altında 0, 20'de en çok, arası doğrusal", () => {
     const captain = (composure: number, decisions: number) =>
       minded(A.players[0]!, composure, decisions);
-    expect(MAX).toBe(0.4);
+    expect(MAX).toBe(1);
     expect(captainRelief(captain(10, 10), MAX)).toBe(0);
     expect(captainRelief(captain(4, 12), MAX)).toBe(0);
-    expect(captainRelief(captain(20, 20), MAX)).toBe(0.4);
-    expect(captainRelief(captain(15, 15), MAX)).toBeCloseTo(0.2, 10);
-    expect(captainRelief(captain(20, 10), MAX)).toBeCloseTo(0.2, 10);
-    expect(captainRelief(captain(12, 12), MAX)).toBeCloseTo(0.08, 10);
-    // Ayar 0'sa etki yok; bozuk ayar sınırda kalır.
+    expect(captainRelief(captain(20, 20), MAX)).toBe(1);
+    expect(captainRelief(captain(15, 15), MAX)).toBeCloseTo(0.5, 10);
+    expect(captainRelief(captain(20, 10), MAX)).toBeCloseTo(0.5, 10);
+    expect(captainRelief(captain(12, 12), MAX)).toBeCloseTo(0.2, 10);
+    // Ayar küçükse etki o oranda; 0'sa yok; bozuk ayar sınırda kalır.
+    expect(captainRelief(captain(20, 20), 0.4)).toBe(0.4);
+    expect(captainRelief(captain(15, 15), 0.4)).toBeCloseTo(0.2, 10);
     expect(captainRelief(captain(20, 20), 0)).toBe(0);
     expect(captainRelief(captain(20, 20), 5)).toBe(1);
   });
@@ -64,6 +67,26 @@ describe("kaptan", () => {
     expect(moraleAfterGoal(0, false, 0)).toBe(-M.goalAgainst);
     expect(moraleAfterGoal(0, false, 0.4)).toBeCloseTo(-M.goalAgainst * 0.6, 10);
     expect(moraleAfterGoal(0, true, 0.4)).toBe(M.goalFor);
+    // En iyi kaptanla (azalma 1) gol yiyen takımın morali hiç düşmez.
+    expect(moraleAfterGoal(0, false, 1)).toBe(0);
+  });
+
+  it("moral ölçülebilir büyüklükte: gol sonrası oran farkı ev sahibi avantajı kadar, ~17 dakikada yarılanır", () => {
+    const M = MODEL.morale;
+    // Kaptansız takım gol yedi: atanla arasındaki moral farkı ve başarı oranına çarpan.
+    const gap = moraleAfterGoal(0, true) - moraleAfterGoal(0, false);
+    const odds = scale(gap, M.effect);
+    const home = 1 + MODEL.homeOdds * DEFAULT_ENGINE_CONFIG.homeAdvantage;
+    expect(odds).toBeGreaterThan(1.04);
+    expect(odds).toBeLessThan(home + 0.03);
+    // En iyi kaptan farkın büyük kısmını siler: geriye yalnızca atanın sevinci kalır.
+    const calm = moraleAfterGoal(0, true) - moraleAfterGoal(0, false, 1);
+    expect(calm).toBeLessThan(gap / 3);
+    // Sönme: 17 dakika sonra yarısı civarı.
+    let m = gap;
+    for (let i = 0; i < 17; i++) m = moraleDecay(m);
+    expect(m / gap).toBeGreaterThan(0.4);
+    expect(m / gap).toBeLessThan(0.6);
   });
 
   it("taktikteki kaptan ilk 11'deyse o; değilse ya da seçilmediyse motor en iyisini seçer", () => {
@@ -83,7 +106,7 @@ describe("kaptan", () => {
     const captain = starterId(A, 6);
     const team = withCaptain(withMind(A, captain, 20), captain);
     const fresh = () => buildTeam(team, "home");
-    expect(concedingRelief(fresh(), MAX)).toBe(0.4);
+    expect(concedingRelief(fresh(), MAX)).toBe(1);
 
     const subbed = fresh();
     substitute(subbed, 6, 0);
@@ -91,7 +114,7 @@ describe("kaptan", () => {
     // Başka bir oyuncu çıkınca kaptanın etkisi sürer.
     const other = fresh();
     substitute(other, 5, 0);
-    expect(concedingRelief(other, MAX)).toBe(0.4);
+    expect(concedingRelief(other, MAX)).toBe(1);
 
     const sentOff = fresh();
     sendOff(sentOff, 6, 600);

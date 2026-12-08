@@ -1,7 +1,9 @@
 import { FORMATION_SLOTS, autoPickTactic, slotAbility } from "@kagz/engine";
 import {
+  POSITION_ROLES,
   SCENARIOS,
   TacticSchema,
+  type Formation,
   type LineupSlot,
   type PlayerInternal,
   type ScenarioShape,
@@ -21,12 +23,45 @@ const autoTactic = (squad: PlayerInternal[]): Tactic =>
   );
 
 /**
+ * Rolü yuvasındaki mevkiye uymayan girişi yuvanın varsayılan rolüne çevirir (ilk 11 ve senaryo
+ * dizilişleri). Ekran yalnızca mevkinin rollerini sunar (`POSITION_ROLES`); uymayan rol elle
+ * gönderilen istekten ya da eski bir kayıttan gelir (ör. stopere "fırsatçı golcü": rolün aksiyon
+ * eğilimleri yanlış mevkide işlemesin). Kayıtta ve maçta uygulanır; değişiklik yoksa aynı nesne
+ * döner.
+ */
+export function normalizeRoles(tactic: Tactic): Tactic {
+  const fix = (formation: Formation, lineup: LineupSlot[]): LineupSlot[] => {
+    const slots = FORMATION_SLOTS[formation];
+    let changed = false;
+    const fixed = lineup.map((s) => {
+      const at = slots[s.slot];
+      if (!at || POSITION_ROLES[at.position].includes(s.role)) return s;
+      changed = true;
+      return { ...s, role: at.role };
+    });
+    return changed ? fixed : lineup;
+  };
+  const lineup = fix(tactic.formation, tactic.lineup);
+  let shapes = tactic.scenarioShapes;
+  for (const key of SCENARIOS) {
+    const shape = tactic.scenarioShapes?.[key];
+    if (!shape) continue;
+    const fixed = fix(shape.formation, shape.lineup);
+    if (fixed !== shape.lineup) shapes = { ...shapes, [key]: { ...shape, lineup: fixed } };
+  }
+  return lineup === tactic.lineup && shapes === tactic.scenarioShapes
+    ? tactic
+    : { ...tactic, lineup, ...(shapes ? { scenarioShapes: shapes } : {}) };
+}
+
+/**
  * Son kaydedilen taktiği kadroya uydurur: kadrodan çıkan oyuncunun (satış, PAF'a iniş) yuvası en
  * uygun oyuncuyla doldurulur; formasyon, roller, talimatlar ve senaryolar korunur. Yerine giren
  * oyuncu senaryo formasyonlarında da onun yerine geçer. Yedek kulübesinden eksilenin (ilk 11'e
  * geçen, kadrodan çıkan, o maçta oynayamayan) yeri kalan en güçlü oyuncuyla dolar
  * (`refillBench`). Senaryo değişikliklerinden, vuruculardan, hedef forvetten ve oyuncu
- * talimatlarından geçersiz olanlar düşer. Taktik hiç okunamıyorsa (şema) otomatik dizilim.
+ * talimatlarından geçersiz olanlar düşer; mevkisine uymayan rol yuvanın varsayılanına döner
+ * (`normalizeRoles`). Taktik hiç okunamıyorsa (şema) otomatik dizilim.
  */
 export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
   return tryRepair(saved, squad) ?? autoTactic(squad);
@@ -65,7 +100,7 @@ function refillBench(
 function tryRepair(saved: unknown, squad: PlayerInternal[]): Tactic | null {
   const parsed = TacticSchema.safeParse(saved);
   if (!parsed.success || squad.length < 11) return null;
-  const tactic = parsed.data;
+  const tactic = normalizeRoles(parsed.data);
   const inSquad = new Set(squad.map((p) => p.id));
   const slots = FORMATION_SLOTS[tactic.formation];
 

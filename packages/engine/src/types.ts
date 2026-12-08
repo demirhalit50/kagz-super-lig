@@ -145,7 +145,8 @@ export interface EngineConfig {
   /**
    * Kaptan (GAME_DESIGN › Vurucular ve kaptan): kaptan sahadayken takımı gol yediğinde moral
    * düşüşü en çok bu oranda azalır (kaptanın soğukkanlılık ve karar verme ortalaması 20'yken;
-   * 10 ve altında hiç, arası doğrusal). 0 = kaptanın etkisi yok.
+   * 10 ve altında hiç, arası doğrusal). 1 = en iyi kaptanla düşüş hiç olmaz; 0 = kaptanın etkisi
+   * yok.
    */
   captainMaxRelief: number;
   /**
@@ -169,7 +170,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   brawl: null,
   aerialShots: { volley: 0.15, bicycle: 0.01 },
   // TODO(design): GAME_DESIGN'daki sayılar öneri (kullanıcı isteği, 2026-12-07).
-  captainMaxRelief: 0.4,
+  captainMaxRelief: 1,
   personality: { ambitiousBonus: 0, lazyLateDrain: 0.15 },
 };
 
@@ -177,7 +178,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.32.3";
+export const ENGINE_VERSION = "0.33.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar

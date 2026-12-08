@@ -171,6 +171,20 @@ describe.runIf(HAS_TEST_DB)("API (gerçek veritabanı)", () => {
       expect(read.tactic.tactic).toEqual(tactic);
     });
 
+    it("mevkisine uymayan rol yuvanın varsayılan rolüyle kaydedilir", async () => {
+      const cookie = await login(app, A.email);
+      const tactic = await autoTactic(A);
+      const odd = {
+        ...tactic,
+        lineup: tactic.lineup.map((s) => (s.slot === 2 ? { ...s, role: "poacher" } : s)),
+      };
+      const saved = await put(`/api/clubs/${A.id}/tactic`, odd, cookie);
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().tactic).toEqual(tactic);
+      const read = (await get(`/api/clubs/${A.id}/tactic`, cookie)).json();
+      expect(read.tactic.tactic).toEqual(tactic);
+    });
+
     it("A takımda olmayan oyuncu (PAF, başka kulüp) reddedilir", async () => {
       const cookie = await login(app, A.email);
       const tactic = await autoTactic(A);
