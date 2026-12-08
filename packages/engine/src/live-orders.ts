@@ -3,6 +3,7 @@ import { makeSubstitution } from "./actions";
 import { emit, orderMinute, type MatchContext } from "./context";
 import { MODEL } from "./model";
 import type { PersonalStyle } from "./play-style";
+import { noteTactic } from "./tactic-log";
 import { applyShape, liveShape, resolveMarking, retune, setInstructions } from "./team";
 
 /**
@@ -93,4 +94,5 @@ function applyOrder(c: MatchContext, order: LiveTacticOrder): void {
     // Yalnızca sahada görünen değişiklik olay olarak yazılır; talimatlar rakipten gizli kalır.
     emit(c, "tacticChange", team.side, null);
   }
+  noteTactic(c, team);
 }

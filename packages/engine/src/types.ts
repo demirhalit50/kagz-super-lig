@@ -3,6 +3,8 @@ import type {
   Attributes,
   BrawlConfig,
   ConditionSample,
+  Formation,
+  LineupSlot,
   MatchEvent,
   MatchLineups,
   MatchRatings,
@@ -15,6 +17,7 @@ import type {
   Score,
   Side,
   Tactic,
+  TeamInstructions,
 } from "@kagz/shared";
 import type { ShootoutKick } from "./shootout";
 
@@ -173,7 +176,20 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.30.0";
+export const ENGINE_VERSION = "0.30.1";
+
+/**
+ * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar
+ * (senaryo ya da canlı emir dahil) ve sahadaki oyuncuların yuvası ile rolü (yuva sırasıyla).
+ */
+export interface TacticSnapshot {
+  /** Maç saniyesi (olaylardaki `t` gibi). */
+  t: number;
+  side: Side;
+  formation: Formation;
+  instructions: TeamInstructions;
+  lineup: LineupSlot[];
+}
 
 export interface MatchResult {
   meta: {
@@ -202,4 +218,10 @@ export interface MatchResult {
   penalties: Score | null;
   /** Penaltı atışları sırasıyla (atış olmadıysa boş). */
   shootout: ShootoutKick[];
+  /**
+   * Takımların maç içindeki taktik geçmişi (yalnızca bilgi; maçı etkilemez): başlama vuruşunda ve
+   * talimat, diziliş, oyuncu değişikliği ya da kırmızı kartla taktik her değiştiğinde o tarafın
+   * hali, zaman sırasıyla. Sunucu canlı danışmanda rakibin o an geçerli taktiğini buradan okur.
+   */
+  tactics: TacticSnapshot[];
 }

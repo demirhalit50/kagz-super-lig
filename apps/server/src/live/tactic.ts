@@ -23,6 +23,7 @@ import { HttpError, notFound } from "../http/errors";
 import { teamStaff } from "../league/coach-effects";
 import { getSetting } from "../settings/service";
 import type { LiveRoom, LiveRooms } from "./rooms";
+import { rememberTactics } from "./scout";
 
 /**
  * Canlı taktik değişikliği (GAME_DESIGN › Canlı taktik değişikliği; sözleşme: shared
@@ -147,6 +148,7 @@ async function resimulate(rooms: LiveRooms, db: Db, l: Loaded, orders: LiveTacti
     }
   });
   rooms.replaceMatch(l.room, result.events, result.frames, result.condition);
+  rememberTactics(l.room, result.tactics);
 }
 
 async function rules(db: Db): Promise<Rules> {

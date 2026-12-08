@@ -4,6 +4,7 @@ import type { AppDeps } from "../app";
 import { HttpError, badRequest, notFound, unauthorized } from "../http/errors";
 import { API_PREFIX, registerRoute } from "../http/route";
 import type { LiveRooms } from "../live/rooms";
+import { getLiveScout } from "../live/scout";
 import { getLiveTactic, submitLiveTactic } from "../live/tactic";
 
 /**
@@ -13,6 +14,8 @@ import { getLiveTactic, submitLiveTactic } from "../live/tactic";
  * - Hız: `POST /api/matches/:fixtureId/live/speed` (yalnızca maçın iki menajeri).
  * - Canlı taktik: `GET` / `POST /api/matches/:fixtureId/live/tactic` (yalnızca maçın iki menajeri;
  *   `live/tactic.ts`).
+ * - Maç içi danışman: `GET /api/matches/:fixtureId/live/scout` (yalnızca maçın iki menajeri;
+ *   `live/scout.ts`).
  */
 export function liveRoutes(app: FastifyInstance, { db }: AppDeps, rooms: LiveRooms) {
   // Yol shared `liveStreamPath` ile aynıdır (o fonksiyon id'yi kodladığı için burada elle yazılır).
@@ -64,5 +67,10 @@ export function liveRoutes(app: FastifyInstance, { db }: AppDeps, rooms: LiveRoo
   registerRoute(app, contract.liveTactic, async ({ params, body, user }) => {
     if (!user) throw unauthorized();
     return submitLiveTactic(rooms, db, params.fixtureId, user, body);
+  });
+
+  registerRoute(app, contract.getLiveScout, async ({ params, user }) => {
+    if (!user) throw unauthorized();
+    return getLiveScout(rooms, db, params.fixtureId, user);
   });
 }

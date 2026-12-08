@@ -156,6 +156,7 @@ import {
   type Keyframe,
 } from "./positions";
 import { chooseAction } from "./selector";
+import { noteTactic } from "./tactic-log";
 import {
   activeScenario,
   averageCondition,
@@ -1253,7 +1254,10 @@ export function updateScenarios(c: MatchContext): void {
       });
       resolveMarking(c.teams.home, c.teams.away);
     }
-    if (changed || reshaped) emit(c, "tacticChange", team.side, null);
+    if (changed || reshaped) {
+      emit(c, "tacticChange", team.side, null);
+      noteTactic(c, team);
+    }
   }
 }
 
@@ -1267,6 +1271,7 @@ export function makeSubstitution(
   c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
   resolveMarking(c.teams.home, c.teams.away);
+  noteTactic(c, team);
   owe(c, MODEL.stoppage.pause.substitution);
 }
 
@@ -1408,6 +1413,7 @@ function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   owe(c, MODEL.stoppage.pause.redCard);
   sendOff(team, slot, c.t);
   resolveMarking(c.teams.home, c.teams.away);
+  noteTactic(c, team);
   // "10 kişi kalınca" senaryosu (paket 2) hemen devreye girer.
   updateScenarios(c);
 }

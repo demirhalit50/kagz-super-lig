@@ -67,6 +67,8 @@ export interface TeamState {
   side: Side;
   /** Maç seviyesi kayması (iki takımda aynı; `setMatchLevel`). */
   shift: LevelShift;
+  /** Şu anki dizilişin formasyonu (`slots` bunun yuvalarıdır). */
+  formation: Tactic["formation"];
   slots: FormationSlot[];
   /** Dizilişin rolleri (oyun tarzı ve oyuncu talimatı uygulanmadan; `bias` bunlardan türer). */
   shapeBias: RoleBias[];
@@ -389,6 +391,7 @@ export function buildTeam(
   const state: TeamState = {
     side,
     shift: NO_SHIFT,
+    formation: team.tactic.formation,
     slots,
     shapeBias: baseShape.bias,
     players,
@@ -767,6 +770,7 @@ export function activeScenario(state: TeamState, diff: number, t: number): Scena
 export function setShape(state: TeamState, key: Scenario | "base"): boolean {
   const shape = (key === "base" ? undefined : state.shapes[key]) ?? state.baseShape;
   if (state.slots === shape.slots) return false;
+  state.formation = shape.formation;
   state.slots = shape.slots;
   state.roles = shape.roles;
   state.shapeBias = shape.bias;
@@ -822,6 +826,7 @@ export function liveShape(
 
 /** Dizilişi doğrudan değiştirir (canlı taktik). Ardından `retune` çağrılmalı. */
 export function applyShape(state: TeamState, shape: TeamShape): void {
+  state.formation = shape.formation;
   state.slots = shape.slots;
   state.roles = shape.roles;
   state.shapeBias = shape.bias;

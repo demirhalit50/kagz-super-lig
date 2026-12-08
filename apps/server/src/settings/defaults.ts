@@ -5,6 +5,7 @@ import {
   DEFAULT_LIVE_TACTIC_WINDOWS,
   KIT_CLASH_THRESHOLD_DEFAULT,
   LIVE_SPEEDS,
+  LiveAdviceRulesSchema,
   LiveSpeedSchema,
   TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
@@ -476,6 +477,20 @@ export const SETTINGS = {
     schema: z.number().int().min(60).max(600),
     default: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
     description: "Canlı taktik değişikliğinin devreye girmesine kadar geçen süre (maç saniyesi)",
+  },
+  // TODO(design): GAME_DESIGN › Analist › Maç içi danışman; sayılar öneri (kullanıcı kararı, 2026-12-08).
+  "liveAdvice.rules": {
+    schema: LiveAdviceRulesSchema,
+    default: {
+      readMinuteBest: 15,
+      readMinutePerPoint: 1,
+      concreteFrom: 8,
+      boldFrom: 15,
+      tiredBelow: 55,
+      bookedFrom: 60,
+    },
+    description:
+      "Maç içi danışman: rakibi okuduğu dakika (20'de readMinuteBest, her eksik puanda +readMinutePerPoint), somut (concreteFrom) ve cesur (boldFrom) öneri eşikleri, yorgunluk (tiredBelow %) ve sarı kart (bookedFrom. dakikadan) uyarısı",
   },
   "league.matchdayCron": {
     schema: z.string().min(9),
