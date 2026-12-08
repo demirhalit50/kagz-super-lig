@@ -24,6 +24,7 @@ import {
 } from "./condition";
 import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
+import { POSITION_PENALTY_GK } from "./position-penalty";
 import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
 import { aerialSkill, crossSkill, longThrowSkill, passSkill } from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
@@ -183,6 +184,11 @@ export interface TeamState {
   ambitiousBonus: number;
   /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
   tired: number[];
+  /**
+   * Etkin özellikler hesaplanırkenki mevki cezası (özellik puanı, `slotPositionLoss`). Yuva değişince
+   * (oyuncu değişikliği, senaryo dizilişi, canlı taktik) yorgunluk aynı kalsa da yeniden hesaplanır.
+   */
+  positionLoss: number[];
   /** Maç içi moral (−1…+1). */
   morale: number;
   /** Sarı kart görmüş oyuncular. */
@@ -441,6 +447,7 @@ export function buildTeam(
     underdogBonus: team.underdogBonus ?? 0,
     ambitiousBonus: Math.max(0, ambitiousBonus),
     tired: [],
+    positionLoss: [],
     morale: 0,
     booked: players.map(() => false),
     sentOffAt: players.map(() => Infinity),
@@ -765,6 +772,7 @@ export function setShape(state: TeamState, key: Scenario | "base"): boolean {
   state.shapeBias = shape.bias;
   state.familiarity = shape.familiarity;
   restyle(state);
+  refreshAttributes(state);
   return true;
 }
 
@@ -813,12 +821,16 @@ export function liveShape(
   };
 }
 
-/** Dizilişi doğrudan değiştirir (canlı taktik). Ardından `retune` çağrılmalı. */
+/**
+ * Dizilişi doğrudan değiştirir (canlı taktik); yuvası değişen oyuncunun mevki cezası hemen yeniden
+ * hesaplanır. Ardından `retune` çağrılmalı (toplamlar orada güncellenir).
+ */
 export function applyShape(state: TeamState, shape: TeamShape): void {
   state.slots = shape.slots;
   state.roles = shape.roles;
   state.shapeBias = shape.bias;
   state.familiarity = shape.familiarity;
+  refreshAttributes(state);
 }
 
 /**
@@ -941,25 +953,48 @@ export function substitute(
 }
 
 /**
- * Etkin özellikleri ve onlara bağlı toplamları (pozisyon alma, hava gücü) günceller. Yalnızca
- * yorgunluğu değişen oyuncular yeniden hesaplanır; kondisyon eşiğin üstündeyken bir şey değişmez.
+ * Oyuncunun bulunduğu yuvadaki mevki cezası, özellik puanı olarak (Halit isteği, 2026-12-08;
+ * GAME_DESIGN › Mevki dışı oynama): ceza × `MODEL.positionPenalty.attributeScale`. Kendi mevkisinde
+ * 0; kaleci ↔ saha oyuncusu çiftinde de 0 (o yuvada oynamaz kuralı ayrı, özellikleri zaten tutmaz).
  */
-export function refreshTeam(state: TeamState): void {
+export function slotPositionLoss(state: TeamState, i: number): number {
+  const penalty = positionPenalty(state.players[i]!.position, state.slots[i]!.position);
+  if (penalty >= POSITION_PENALTY_GK) return 0;
+  return penalty * MODEL.positionPenalty.attributeScale;
+}
+
+/**
+ * Etkin özellikleri günceller; değişen oldu mu döner. Yalnızca yorgunluğu ya da yuvadaki mevki
+ * cezası değişen oyuncular yeniden hesaplanır; kondisyon eşiğin üstündeyken ve yuva aynıyken bir
+ * şey değişmez. Toplamları güncellemez (bkz. `refreshTeam`).
+ */
+function refreshAttributes(state: TeamState): boolean {
   let changed = false;
   for (let i = 0; i < state.players.length; i++) {
     const tired = tiredness(state.condition[i]!);
-    if (state.attrs[i] && state.tired[i] === tired) continue;
+    const loss = slotPositionLoss(state, i);
+    if (state.attrs[i] && state.tired[i] === tired && state.positionLoss[i] === loss) continue;
     state.attrs[i] = effectiveAttributes(
       state.players[i]!.attributes,
       state.form[i]!,
       state.condition[i]!,
       state.shift,
       attributeBonus(state, state.players[i]!),
+      loss,
     );
     state.tired[i] = tired;
+    state.positionLoss[i] = loss;
     changed = true;
   }
-  if (changed) recomputeAggregates(state);
+  return changed;
+}
+
+/**
+ * Etkin özellikleri ve onlara bağlı toplamları (pozisyon alma, hava gücü) günceller (bkz.
+ * `refreshAttributes`).
+ */
+export function refreshTeam(state: TeamState): void {
+  if (refreshAttributes(state)) recomputeAggregates(state);
 }
 
 /**

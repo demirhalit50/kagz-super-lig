@@ -842,6 +842,14 @@ export const MODEL = {
   form: { perLevel: 0.5 },
 
   /**
+   * Mevki dışı oynama maçta (Halit isteği, 2026-12-08; GAME_DESIGN › Mevki dışı oynama): yuvadaki
+   * mevki cezası (güç ölçeği 1–100, `position-penalty.ts`) bu katsayıyla özellik ölçeğine (1–20)
+   * çevrilip teknik, zihinsel ve fiziksel özelliklerden düşülür: −3 ≈ −0,58, −25 ≈ −4,8. Kaleci ↔
+   * saha oyuncusu çiftine uygulanmaz (o yuvada oynamaz kuralı aynen kalır).
+   */
+  positionPenalty: { attributeScale: 19 / 99 },
+
+  /**
    * Maç içi moral: gol atınca yükselir, yiyince düşer, zamanla dengeye döner. Takımlar arası moral
    * farkı başarı oranlarını küçük bir çarpanla etkiler.
    * TODO(design): sayılar geçici.
