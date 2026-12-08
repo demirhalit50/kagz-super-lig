@@ -5,6 +5,11 @@ import type {
   LiveBet,
   LiveMarket,
   ManagerLook,
+  MatchFixingException,
+  MatchFixingLineupEntry,
+  MatchFixingSignal,
+  MatchFixingStatus,
+  MatchFixingSuspectDetail,
   TrollKind,
   WalletTx,
 } from "@kagz/shared";
@@ -244,3 +249,34 @@ export const trollReplies = pgTable("troll_replies", {
   publish: boolean("publish").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Şike tespiti: lig maçı bitince her menajerli kulübe verilen şüphe puanı (GAME_DESIGN › Admin
+ * paneli ve güven › Şike tespiti; `social/match-fixing.ts`). Yalnızca admin uçları okur. Dizilimler
+ * ve taktik özeti puan anındaki hâliyle saklanır (detaylı tarama ekranı için).
+ */
+export const matchFixingScores = pgTable(
+  "match_fixing_scores",
+  {
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    season: integer("season").notNull(),
+    points: integer("points").notNull(),
+    flagged: boolean("flagged").notNull(),
+    signals: jsonb("signals").$type<MatchFixingSignal[]>().notNull(),
+    exceptions: jsonb("exceptions").$type<MatchFixingException[]>().notNull(),
+    played: jsonb("played").$type<MatchFixingLineupEntry[]>().notNull(),
+    best: jsonb("best").$type<MatchFixingLineupEntry[]>().notNull(),
+    tactic: jsonb("tactic").$type<MatchFixingSuspectDetail["tactic"]>().notNull(),
+    status: text("status").$type<MatchFixingStatus>().notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.fixtureId, t.clubId] }),
+    index("match_fixing_scores_points").on(t.points),
+  ],
+);

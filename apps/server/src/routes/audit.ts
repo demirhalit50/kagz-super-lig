@@ -1,9 +1,10 @@
 import { AUDIT_FORBIDDEN_KEYS, AUDIT_PAGE_SIZE, contract } from "@kagz/shared";
-import { desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, notInArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { auditLog, users } from "../db/schema";
 import { registerRoute } from "../http/route";
+import { ADMIN_ONLY_AUDIT_ACTIONS } from "../social/match-fixing";
 
 const forbidden = new Set<string>(AUDIT_FORBIDDEN_KEYS);
 
@@ -27,9 +28,10 @@ export function redactAuditValue(value: unknown): unknown {
 export function auditRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
    * Herkese açık işlem kaydı (lig üyeleri): en yeniden eskiye, sayfalı. İşlemi yapan yalnızca
-   * görünen adıyla döner; e-posta (`actor_email`) hiçbir zaman dönmez.
+   * görünen adıyla döner; e-posta (`actor_email`) hiçbir zaman dönmez. Şike bülteni ve iddiası
+   * (`ADMIN_ONLY_AUDIT_ACTIONS`) yalnızca adminlere döner: suçlama karar değildir.
    */
-  registerRoute(app, contract.getAuditLog, async ({ query }) => {
+  registerRoute(app, contract.getAuditLog, async ({ query, user }) => {
     const limit = query.limit ?? AUDIT_PAGE_SIZE;
     const rows = await db
       .select({
@@ -44,7 +46,15 @@ export function auditRoutes(app: FastifyInstance, { db }: AppDeps) {
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorUserId))
-      .where(query.cursor === undefined ? undefined : lt(auditLog.id, query.cursor))
+      .where(
+        and(
+          query.cursor === undefined ? undefined : lt(auditLog.id, query.cursor),
+          // Şike bülteni ve iddiası yalnızca adminlere (GAME_DESIGN › Şike tespiti).
+          user?.role === "admin"
+            ? undefined
+            : notInArray(auditLog.action, [...ADMIN_ONLY_AUDIT_ACTIONS]),
+        ),
+      )
       .orderBy(desc(auditLog.id))
       .limit(limit + 1);
     const page = rows.slice(0, limit);

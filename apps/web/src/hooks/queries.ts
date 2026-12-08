@@ -185,6 +185,10 @@ export function useUpdateClubIdentity() {
 export const useJoiningClubs = (enabled: boolean) =>
   useQuery({ queryKey: ["joining-clubs"], queryFn: () => api.adminJoiningClubs(), enabled });
 
+/** Admin: şüpheli maçlar (GAME_DESIGN › Şike tespiti). */
+export const useMatchFixingCases = () =>
+  useQuery({ queryKey: ["admin", "match-fixing"], queryFn: () => api.adminListMatchFixing() });
+
 export const useSeasonPlan = (enabled: boolean) =>
   useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });
 
