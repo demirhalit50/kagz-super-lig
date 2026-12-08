@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { Rng } from "@kagz/engine";
 import type { ClubCoach, CoachShortlist, SIGN_COACH_ERROR_CODES } from "@kagz/shared";
 import { and, asc, eq, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
@@ -24,6 +23,7 @@ import { clubStrengths } from "./service";
 import {
   SHORTLIST_LOCK,
   shortlistRefreshesAt,
+  shortlistSeed,
   shortlistStale,
   shortlistWeek,
   type ShortlistWeek,
@@ -147,7 +147,7 @@ async function ensureShortlist(
     );
 
   const network = await scoutNetworkEffect(tx, clubId);
-  const rng = new Rng(randomBytes(16).toString("hex"));
+  const rng = new Rng(shortlistSeed());
   const drafted = await draftCoaches(tx, clubId, network.candidates, network.levelShift, rng);
   const salaryRule = await getSetting(tx, "coach.salary");
   const multiple = await getSetting(tx, "coach.basePriceMultiple");
@@ -327,7 +327,7 @@ export async function ensureBotCoaches(db: Db): Promise<number> {
       const [has] = await tx.select({ id: coaches.id }).from(coaches).where(eq(coaches.clubId, id));
       if (has) return;
       await tx.execute(sql`select pg_advisory_xact_lock(${SHORTLIST_LOCK})`);
-      const rng = new Rng(randomBytes(16).toString("hex"));
+      const rng = new Rng(shortlistSeed());
       const network = await scoutNetworkEffect(tx, id);
       const [coach] = await draftCoaches(tx, id, 1, network.levelShift, rng);
       if (!coach) return;

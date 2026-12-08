@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, asc, eq, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { developmentRuns, fixtures, staffShortlists } from "../db/schema";
@@ -20,6 +21,15 @@ import { unfinished } from "./fixture-status";
 
 /** Aday listesi üretimi ve serbest antrenör seçimi aynı anda tek işlemde (bir aday tek listede). */
 export const SHORTLIST_LOCK = 7_210_007;
+
+/**
+ * Aday listesi üretiminin rastgele tohumu (antrenör, analist ve avcı listeleri; botun kendiliğinden
+ * tuttuğu antrenör ve analist dahil). Testlerde sabit ve sıralıdır (`src/test/setup.ts`): aday
+ * seviyesini ölçen testler rastgele tohumla ara sıra, yeniden üretilemeyen biçimde kırılıyordu.
+ */
+export function shortlistSeed(): string {
+  return randomBytes(16).toString("hex");
+}
 
 const OFF_SEASON_MS = 7 * 86_400_000;
 

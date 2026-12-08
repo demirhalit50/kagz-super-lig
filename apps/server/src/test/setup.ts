@@ -18,3 +18,14 @@ vi.mock("../domain/commit-reveal", async (importOriginal) => {
     generateMatchSeed: () => createHash("sha256").update(`kagz-test-seed:${n++}`).digest("hex"),
   };
 });
+
+/**
+ * Aday listesi (antrenör, analist, avcı) tohumları da aynı nedenle sabittir (`kagz-test-shortlist:0`,
+ * `:1`, …): adayların seviyesini ortalamayla karşılaştıran testler rastgele tohumla ara sıra
+ * eşiğin altında kalıyordu.
+ */
+vi.mock("../league/shortlist", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../league/shortlist")>();
+  let n = 0;
+  return { ...original, shortlistSeed: () => `kagz-test-shortlist:${n++}` };
+});
