@@ -8,6 +8,7 @@ import { MODEL } from "./model";
  */
 
 const DEFENDERS = new Set(["CB", "LB", "RB"]);
+const FORWARDS = new Set(["ST", "LW", "RW"]);
 /** Topu arkadaşına gönderen olaylar (taçtaki atış `pass` ya da `longThrow` olarak gelir). */
 const DELIVERIES = new Set(["pass", "longBall", "cross", "longThrow"]);
 /** Atak sırasında yazılan ama topa sahipliği değiştirmeyen olaylar. */
@@ -115,7 +116,8 @@ export interface MatchAwards {
 
 /**
  * Olaylardan oyuncu başına puan (tabana eklenecek) ve gol sayısı. Skor kazanma / kaybetme ve gol
- * yememe payı içindir; süreler `played`den gelir.
+ * yememe payı içindir; süreler `played`den gelir. Maçın tamamını oynamayan oyuncunun oynamadığı
+ * süre ortalama bir oyuncununki gibi sayılır (`MODEL.ratings.partialFill`).
  */
 function ratingPoints(
   events: readonly MatchEvent[],
@@ -125,6 +127,7 @@ function ratingPoints(
   const R = MODEL.ratings;
   const points = new Map<string, number>();
   const goals = new Map<string, number>();
+  const sentOff = new Set<string>();
   const add = (id: string | null | undefined, v: number) => {
     if (id && played.has(id)) points.set(id, (points.get(id) ?? 0) + v);
   };
@@ -153,9 +156,18 @@ function ratingPoints(
         break;
       case "tackle":
       case "interception":
-      case "block":
-        add(e.playerId, R.defensiveAction);
+      case "block": {
+        const position = e.playerId ? played.get(e.playerId)?.position : undefined;
+        add(
+          e.playerId,
+          position && DEFENDERS.has(position)
+            ? R.defensiveActionDefender
+            : position && FORWARDS.has(position)
+              ? R.defensiveActionForward
+              : R.defensiveAction,
+        );
         break;
+      }
       case "save":
         add(e.playerId, R.save);
         break;
@@ -203,11 +215,18 @@ function ratingPoints(
         break;
       case "redCard":
         add(e.playerId, R.red);
+        if (e.playerId) sentOff.add(e.playerId);
         break;
     }
   });
 
+  // Maçın süresi: sonuna kadar oynayanların çıkış dakikası.
+  let length = 0;
+  for (const p of played.values()) length = Math.max(length, p.end);
   for (const [id, p] of played) {
+    // Maçın tamamını oynamayan oyuncunun oynamadığı süre ortalama bir oyuncununki gibi sayılır.
+    const share = length > 0 ? (p.end - p.start) / length : 1;
+    if (share < 1 && !sentOff.has(id)) add(id, (1 - share) * R.partialFill);
     const own = score[p.side];
     const opp = score[other(p.side)];
     if (own > opp) add(id, R.win);

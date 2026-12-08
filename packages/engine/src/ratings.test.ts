@@ -133,6 +133,94 @@ describe("oyuncu puanları ve maçın oyuncusu", () => {
   });
 });
 
+describe("oyuncu puanı: mevki dengesi", () => {
+  /** Maça başlayanların mevkisi; oyuna sonradan girenler "yedek". */
+  const groupOf = (position: string | undefined) =>
+    position === undefined
+      ? "yedek"
+      : position === "GK"
+        ? "kaleci"
+        : ["CB", "LB", "RB"].includes(position)
+          ? "savunma"
+          : position === "ST"
+            ? "forvet"
+            : "orta saha";
+  const sums = new Map<string, { n: number; sum: number; potm: number }>();
+  for (const r of results) {
+    const position = new Map(
+      [...r.lineups.home, ...r.lineups.away].map((p) => [p.playerId, p.position]),
+    );
+    for (const x of allRatings(r)) {
+      const g = groupOf(position.get(x.playerId));
+      const b = sums.get(g) ?? { n: 0, sum: 0, potm: 0 };
+      b.n++;
+      b.sum += x.rating;
+      if (x.playerId === r.playerOfTheMatchId) b.potm++;
+      sums.set(g, b);
+    }
+  }
+  const mean = (g: string) => sums.get(g)!.sum / sums.get(g)!.n;
+  const share = (g: string) => sums.get(g)!.potm / N;
+
+  // Önce (0.31.0) forvet 6,9, orta saha 6,7, kaleci 6,4, savunma 6,3, yedek 6,1'di: puan haftalık
+  // gelişime girdiği için savunmacılar ve yedekler sürekli geride kalıyordu.
+  it("mevkilerin ortalaması birbirine yakın; yedekler de", () => {
+    const means = ["kaleci", "savunma", "orta saha", "forvet", "yedek"].map(mean);
+    expect(Math.max(...means) - Math.min(...means)).toBeLessThan(0.35);
+    for (const m of means) {
+      expect(m).toBeGreaterThan(6.35);
+      expect(m).toBeLessThan(6.95);
+    }
+  });
+
+  // Önce maçın oyuncusu %52 forvet, %6 savunmacıydı.
+  it("maçın oyuncusu yalnızca forvetlerden çıkmaz", () => {
+    expect(share("forvet")).toBeLessThan(0.48);
+    expect(share("savunma")).toBeGreaterThan(0.08);
+    expect(share("kaleci")).toBeGreaterThan(0.05);
+    expect(share("kaleci")).toBeLessThan(0.25);
+  });
+
+  it("savunmacının top kapması orta sahanınkinden, forvetinki ondan az değerli", () => {
+    const R = MODEL.ratings;
+    expect(R.defensiveActionDefender).toBeGreaterThan(R.defensiveAction);
+    expect(R.defensiveActionForward).toBeLessThan(R.defensiveAction);
+  });
+
+  it("maçın tamamını oynamayanın oynamadığı süre ortalama sayılır; kırmızı kartla çıkana sayılmaz", () => {
+    const r = results.find((x) =>
+      x.events.some((e) => e.type === "substitution" && e.minute > 30 && e.minute < 80),
+    )!;
+    const sub = r.events.find((e) => e.type === "substitution" && e.minute > 30 && e.minute < 80)!;
+    // Yedeğin girdiği andan sonraki olayları silince geriye yalnızca süre payı ve skor kalır.
+    const upTo = r.events.filter((e) => e.seq <= sub.seq);
+    const end = { ...r.events.at(-1)!, seq: sub.seq + 1 };
+    const quiet = liveRatings([...upTo, end], r.lineups);
+    const rating = [...quiet.home, ...quiet.away].find((x) => x.playerId === sub.playerId);
+    const length = end.minute;
+    const expected =
+      MODEL.ratings.base + (1 - (length - sub.minute) / length) * MODEL.ratings.partialFill;
+    const score = { home: 0, away: 0 };
+    for (const e of upTo) if (e.type === "goal" && e.side) score[e.side]++;
+    const result =
+      score[sub.side!] > score[sub.side === "home" ? "away" : "home"]
+        ? MODEL.ratings.win
+        : score[sub.side!] < score[sub.side === "home" ? "away" : "home"]
+          ? MODEL.ratings.loss
+          : 0;
+    expect(rating?.rating).toBeCloseTo(Math.round((expected + result) * 10) / 10, 6);
+
+    const red = results
+      .flatMap((x) => x.events.map((e) => ({ e, x })))
+      .find(({ e }) => e.type === "redCard" && e.minute > 20 && e.minute < 70);
+    if (red) {
+      const others = allRatings(red.x).map((x) => x.rating);
+      const own = allRatings(red.x).find((x) => x.playerId === red.e.playerId)!.rating;
+      expect(own).toBeLessThan(Math.min(...others) + 0.5);
+    }
+  });
+});
+
 describe("asist ve gol zorluk puanı", () => {
   it("asist her zaman golcünün takım arkadaşı; kendi kalesine golde ve penaltıda asist yok", () => {
     let assisted = 0;
