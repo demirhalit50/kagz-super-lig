@@ -43,6 +43,7 @@ export * from "./press";
 export * from "./derby";
 export * from "./cup";
 export * from "./tournament";
+export * from "./match-fixing";
 export * from "./goal-of-week";
 export * from "./awards";
 export * from "./voice";

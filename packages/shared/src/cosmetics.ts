@@ -172,7 +172,8 @@ export type CosmeticRules = z.infer<typeof CosmeticRulesSchema>;
 export const CosmeticShopSchema = z
   .object({
     rules: CosmeticRulesSchema,
-    balance: z.number().int().min(0),
+    /** Kupon iptalinden sonra eksi olabilir (bkz. `WalletSchema`). */
+    balance: z.number().int(),
     owned: z.array(IdSchema),
     look: ManagerLookSchema,
   })

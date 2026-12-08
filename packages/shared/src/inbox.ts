@@ -20,7 +20,11 @@ import { EMAIL_TOPICS } from "./email";
  * kez cevap yazabilir (`replyable`); cevap bir olasılıkla haber akışında "Troll köşesi" haberinde
  * alıntılanır.
  */
-export const INBOX_TOPICS = [...EMAIL_TOPICS, "troll", "trolled"] as const;
+/**
+ * Kırmızı bülten (`topic: "matchFixing"`; GAME_DESIGN › Şike tespiti): şüphe puanı eşiği geçen maç
+ * ve şike iddiası yalnızca adminlere yazılır; iddia eden menajere kararı da bu türle gider.
+ */
+export const INBOX_TOPICS = [...EMAIL_TOPICS, "troll", "trolled", "matchFixing"] as const;
 export const InboxTopicSchema = z.enum(INBOX_TOPICS);
 export type InboxTopic = z.infer<typeof InboxTopicSchema>;
 
@@ -87,4 +91,5 @@ export const INBOX_TOPIC_LABELS: Record<InboxTopic, string> = {
   report: "Rapor",
   troll: "Troll",
   trolled: "Trol",
+  matchFixing: "Kırmızı bülten",
 };

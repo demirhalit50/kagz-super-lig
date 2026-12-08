@@ -24,6 +24,7 @@ export const NEWS_KINDS = [
   "announcement",
   "trollReply",
   "seal",
+  "matchFixing",
 ] as const;
 export const NewsKindSchema = z.enum(NEWS_KINDS);
 export type NewsKind = z.infer<typeof NewsKindSchema>;
@@ -37,6 +38,7 @@ export const NEWS_KIND_LABELS: Record<NewsKind, string> = {
   announcement: "Duyuru",
   trollReply: "Troll köşesi",
   seal: "Günün mührü",
+  matchFixing: "Şike",
 };
 
 export const NewsItemSchema = z

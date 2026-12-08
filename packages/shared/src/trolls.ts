@@ -198,7 +198,8 @@ export const TrollEffectsSchema = z.array(TrollEffectSchema).max(200);
 export const TrollShopSchema = z
   .object({
     rules: TrollRulesSchema,
-    balance: z.number().int().min(0),
+    /** Kupon iptalinden sonra eksi olabilir (bkz. `WalletSchema`). */
+    balance: z.number().int(),
     defenses: z
       .object({
         mirrorUntil: IsoDateTimeSchema.nullable(),

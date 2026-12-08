@@ -14,6 +14,7 @@ const KIND_TONE: Record<NewsKind, string> = {
   announcement: "border-border text-muted",
   trollReply: "border-danger/50 text-danger",
   seal: "border-border text-muted",
+  matchFixing: "border-danger bg-danger/10 text-danger",
 };
 
 /** "3 sa önce", "dün", yoksa tarih. */
