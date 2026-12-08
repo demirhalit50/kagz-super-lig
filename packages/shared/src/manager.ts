@@ -11,8 +11,8 @@ import { ManagerSeasonGoalSchema } from "./season-goal";
  * menajerle kalır. Bütün lig üyelerine açıktır; gizli değer yoktur.
  * - Her maçta iki tarafı kimin yönettiği maç başlarken kaydedilir (sunucu: `matches` satırı). Bu
  *   özellikten önce oynanan maçlar, özellik açıldığı andaki kulüp sahibine yazıldı.
- * - **Resmi maç:** lig, kupa ve play-off. Dostluk maçı yalnızca ikili geçmişin ayrı satırında
- *   sayılır. Hükmen biten maç (oynanmadı) hiçbir sayıya girmez. Yayını süren maç, bitene kadar
+ * - **Resmi maç:** lig, kupa ve play-off. Dostluk maçı ve Salı Turnuvası maçı yalnızca ikili
+ *   geçmişin kendi ayrı satırında sayılır. Hükmen biten maç (oynanmadı) hiçbir sayıya girmez. Yayını süren maç, bitene kadar
  *   sayılmaz.
  * - Galibiyet / beraberlik / mağlubiyet skora göredir: penaltı atışlarıyla biten kupa ve play-off
  *   maçı beraberlik sayılır (atışların skoru maç satırında ayrıca döner).
@@ -115,6 +115,17 @@ export const ManagerClubSchema = z
   .strict();
 export type ManagerClub = z.infer<typeof ManagerClubSchema>;
 
+/** Salı Turnuvası şampiyonluğu. */
+export const ManagerTournamentTitleSchema = z
+  .object({
+    tournamentId: IdSchema,
+    season: Season,
+    startsAt: IsoDateTimeSchema,
+    clubId: IdSchema,
+  })
+  .strict();
+export type ManagerTournamentTitle = z.infer<typeof ManagerTournamentTitleSchema>;
+
 export const ManagerProfileSchema = z
   .object({
     manager: ManagerRefSchema,
@@ -137,6 +148,11 @@ export const ManagerProfileSchema = z
      * sonradan eklendi.
      */
     seasonGoals: z.array(ManagerSeasonGoalSchema).optional(),
+    /**
+     * Salı Turnuvası şampiyonlukları, yeniden eskiye (finali yöneten menajere yazılır). İsteğe bağlı
+     * (geriye uyumlu; bkz. `tournament.ts`).
+     */
+    tournamentTitles: z.array(ManagerTournamentTitleSchema).optional(),
   })
   .strict();
 export type ManagerProfile = z.infer<typeof ManagerProfileSchema>;
@@ -173,6 +189,11 @@ export const HeadToHeadSchema = z
     recent: z.array(HeadToHeadMatchSchema).max(HEAD_TO_HEAD_RECENT),
     /** Dostluk maçları (ayrı satır; resmi sayılara girmez). */
     friendly: ManagerRecordSchema,
+    /**
+     * Salı Turnuvası maçları (ayrı satır; resmi sayılara girmez; penaltılarla biten maç skora göre
+     * beraberliktir). İsteğe bağlı (geriye uyumlu).
+     */
+    tournament: ManagerRecordSchema.optional(),
   })
   .strict();
 export type HeadToHead = z.infer<typeof HeadToHeadSchema>;

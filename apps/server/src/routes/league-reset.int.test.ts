@@ -21,6 +21,8 @@ import {
   seasons,
   settings,
   tactics,
+  tournamentEntries,
+  tournaments,
   users,
 } from "../db/schema";
 import { cosmeticOwnership, walletTransactions } from "../db/schema-social";
@@ -188,9 +190,26 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
       expect((await db.select().from(table)).length).toBeGreaterThan(0);
     }
 
+    // Salı Turnuvası kaydı da silinecek.
+    const [tournament] = await db
+      .insert(tournaments)
+      .values({
+        season: 1,
+        startsAt: new Date(Date.now() + 86_400_000),
+        entryClosesAt: new Date(Date.now() + 82_800_000),
+        seed: "tohum",
+        seedHash: "ozet",
+      })
+      .returning({ id: tournaments.id });
+    await db
+      .insert(tournamentEntries)
+      .values({ tournamentId: tournament!.id, clubId: keptIds[0]! });
+
     const res = await reset(BODY);
     expect(res.statusCode).toBe(200);
     expect(ResetLeagueResponseSchema.parse(res.json())).toEqual({ clubs: 3, deletedBots: 2 });
+    expect(await db.select().from(tournaments)).toEqual([]);
+    expect(await db.select().from(tournamentEntries)).toEqual([]);
 
     // Sezon, maç, haber ve taktik kalmaz; eski bütçe hareketlerinin yerinde yalnızca yeni açılış
     // bakiyesi, eski transfer dönemlerinin yerinde ara dönemin yaz dönemi durur.

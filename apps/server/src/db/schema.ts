@@ -48,6 +48,9 @@ import type {
   Tactic,
   TensionReason,
   FriendlyStatus,
+  TournamentCancelReason,
+  TournamentSize,
+  TournamentStatus,
   TradeSide,
   TradeStatus,
   TrainingFocus,
@@ -1693,6 +1696,81 @@ export const cupTies = pgTable(
   (t) => [
     uniqueIndex("cup_ties_fixture").on(t.fixtureId),
     index("cup_ties_round").on(t.season, t.position),
+  ],
+);
+
+// --- Salı Turnuvası (GAME_DESIGN › Salı Turnuvası; shared `tournament.ts`; `league/tournament.ts`) ---
+
+/**
+ * Bir Salı'nın turnuvası. Satır, kayıt açılırken yazılır (`open`); kayıt kapanınca kura çekilir
+ * (`drawn`) ya da turnuva oynanmaz (`cancelled`); final bitince `finished`.
+ * Kura tohumu (`seed`) kayıt kapanana kadar gizlidir, özeti (`seedHash`) baştan açıktır.
+ */
+export const tournaments = pgTable(
+  "tournaments",
+  {
+    id: id(),
+    season: integer("season").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    entryClosesAt: timestamp("entry_closes_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<TournamentStatus>().notNull().default("open"),
+    cancelReason: text("cancel_reason").$type<TournamentCancelReason>(),
+    seed: text("seed").notNull(),
+    seedHash: text("seed_hash").notNull(),
+    /** Kaç kulüple oynandığı (4 ya da 8); kura çekilene kadar null. */
+    size: integer("size").$type<TournamentSize>(),
+    /** Turnuvaya giren kulüpler, eşleşme (kura) sırasıyla. */
+    participantClubIds: uuid("participant_club_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    championClubId: uuid("champion_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    runnerUpClubId: uuid("runner_up_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    drawnAt: timestamp("drawn_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("tournaments_starts_at").on(t.startsAt)],
+);
+
+/** Turnuvaya katılmak isteyen kulüp. `selected`: kurada yer buldu mu (kura çekilene kadar null). */
+export const tournamentEntries = pgTable(
+  "tournament_entries",
+  {
+    tournamentId: uuid("tournament_id")
+      .notNull()
+      .references(() => tournaments.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    selected: boolean("selected"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tournamentId, t.clubId] })],
+);
+
+/**
+ * Turnuva eşleşmesi: bir maç (`fixtures`, `competition = 'tournament'`) ve kazananı. `round` ilk
+ * turdan sayılır (0); `slot` turdaki sıradır: 2k ve 2k+1 galipleri sonraki turun k'sında oynar.
+ */
+export const tournamentTies = pgTable(
+  "tournament_ties",
+  {
+    id: id(),
+    tournamentId: uuid("tournament_id")
+      .notNull()
+      .references(() => tournaments.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    slot: integer("slot").notNull(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    winnerClubId: uuid("winner_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("tournament_ties_fixture").on(t.fixtureId),
+    uniqueIndex("tournament_ties_slot").on(t.tournamentId, t.round, t.slot),
   ],
 );
 

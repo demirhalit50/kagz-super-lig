@@ -17,7 +17,7 @@ import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/con
 import { dayForm } from "../domain/day-form";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
-import { official } from "../league/competition";
+import { isExhibition, official } from "../league/competition";
 import { playoffMatchConfig, scheduleDuePlayoff } from "../league/divisions";
 import { brawlConfig, recordTension, tensionOf } from "../league/derby";
 import { wornKits } from "../league/kits";
@@ -54,6 +54,12 @@ import { fixtureManagers } from "../league/managers";
 import { updatePlayingTime } from "../league/playing-time";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
+import {
+  recordTournamentResult,
+  runDueTournaments,
+  tournamentMatchConfig,
+  type TournamentRun,
+} from "../league/tournament";
 import { queueMatchReports, queueTrainingReports } from "../mail/reports";
 import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
@@ -109,6 +115,8 @@ export interface MatchdaySummary {
   botAnalystsHired: number;
   /** Seçim süresi dolduğu için kendiliğinden sabit sponsor teklifi verilen kulüp sayısı. */
   sponsorsAssigned: number;
+  /** Salı Turnuvası: bu çalışmada kaydı açılan, kurası çekilen ve iptal edilen turnuvalar. */
+  tournaments: TournamentRun;
   /** Kapandığı için ses sunucusunda silinen maç odaları. */
   voiceRoomsClosed: string[];
   /** Başka bir işçi aynı anda işlediği için atlananlar. */
@@ -131,6 +139,7 @@ export interface MatchdaySummary {
       | "goalOfWeek"
       | "betting"
       | "sponsor"
+      | "tournament"
       | "voice";
     error: string;
   }[];
@@ -319,8 +328,9 @@ async function engineConfig(db: Db): Promise<Partial<EngineConfig>> {
 async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
   // jsonb'ye yazılıp okunacak: özet de aynı (JSON'dan geçmiş) değer üzerinden hesaplanır.
   const recovery = await recoveryRules(tx);
-  // Dostluk maçı (GAME_DESIGN › Dostluk maçı): derbi, kavga ve sakatlık yok.
-  const friendly = fixture.competition === "friendly";
+  // Dostluk ve Salı Turnuvası maçı (GAME_DESIGN › Dostluk maçı, Salı Turnuvası): derbi, kavga ve
+  // sakatlık yok.
+  const friendly = isExhibition(fixture.competition);
   // Derbi (GAME_DESIGN › Derbiler): gerginlik kilit anında eşiğe ulaştıysa kart olasılığı artar.
   const tension = friendly
     ? 0
@@ -343,6 +353,8 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
         ...(brawl ? { brawl } : {}),
         ...(cup?.config ?? {}),
         ...(playoff ?? {}),
+        // Salı Turnuvası: tarafsız saha; berabere biterse uzatmasız penaltılar.
+        ...(fixture.competition === "tournament" ? tournamentMatchConfig() : {}),
       },
       home: {
         ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery, friendly)),
@@ -365,15 +377,15 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
 }
 
 /**
- * İki kulüpten birinin bu maçtan önce başlayan, verilen durumdaki bir maçı var mı. Dostluk maçı
- * oyunculara iz bırakmadığı için sıra beklemez ve resmi maçlara da sıra bekletmez.
+ * İki kulüpten birinin bu maçtan önce başlayan, verilen durumdaki bir maçı var mı. Dostluk ve Salı
+ * Turnuvası maçı oyunculara iz bırakmadığı için sıra beklemez ve resmi maçlara da sıra bekletmez.
  */
 async function hasEarlierFixture(
   tx: Db,
   fixture: FixtureRow,
   statuses: ("scheduled" | "locked" | "live")[],
 ): Promise<boolean> {
-  if (fixture.competition === "friendly") return false;
+  if (isExhibition(fixture.competition)) return false;
   const clubIds = [fixture.homeClubId, fixture.awayClubId];
   const [row] = await tx
     .select({ id: fixtures.id })
@@ -513,10 +525,12 @@ async function finalizeFixture(
   aftermath: MatchAftermathData,
   at: Date,
 ): Promise<void> {
-  if (fixture.competition === "friendly") {
+  if (isExhibition(fixture.competition)) {
     // Dostluk maçı (GAME_DESIGN › Dostluk maçı): sonuç açılır, başka hiçbir şey işlenmez.
     await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
     await tx.update(matches).set({ finishedAt: at }).where(eq(matches.fixtureId, fixture.id));
+    // Salı Turnuvası: yalnızca turnuva ilerler (sonraki tur; finalde jeton ödülü ve haber).
+    if (fixture.competition === "tournament") await recordTournamentResult(tx, fixture, at);
     return;
   }
   await recordAvailability(tx, fixture, input, {
@@ -643,6 +657,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     botCoachesHired: 0,
     botAnalystsHired: 0,
     sponsorsAssigned: 0,
+    tournaments: { opened: null, drawn: [], cancelled: [] },
     voiceRoomsClosed: [],
     skipped: 0,
     failed: [],
@@ -749,8 +764,9 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
             ? {
                 // Geç kalan iş (sunucu kapalıydı) maçı şimdi başlatır; kimse ortasından izlemez.
                 liveStartedAt: new Date(Math.max(fixture.scheduledAt.getTime(), now.getTime())),
-                // Adminin maç günü hızı 1x dışındaysa saat baştan o hızla işler.
-                liveSpeedChanges: await initialSpeedChanges(tx, fixture.scheduledAt),
+                // Adminin maç günü hızı 1x dışındaysa (ya da Salı Turnuvası'nın sabit hızıyla) saat
+                // baştan o hızla işler.
+                liveSpeedChanges: await initialSpeedChanges(tx, fixture),
                 aftermath,
               }
             : {}),
@@ -839,6 +855,14 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.sponsorsAssigned = await assignDueSponsors(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "sponsor", error: message(err) });
+  }
+
+  // --- 4e. Salı Turnuvası: kaydı dolan turnuvanın kurası çekilir, sıradaki turnuva açılır ---
+  // (GAME_DESIGN › Salı Turnuvası). Turlar maç kesinleşince ilerler (`finalizeFixture`).
+  try {
+    summary.tournaments = await runDueTournaments(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "tournament", error: message(err) });
   }
 
   // --- Play-off (iki lig): lig maçları bitince Süper Lig – 1. Lig play-off maçı kurulur. Sezon

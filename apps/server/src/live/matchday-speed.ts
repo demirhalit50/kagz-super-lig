@@ -1,12 +1,13 @@
 import {
   MATCHDAY_SPEED_DAYS,
+  type Competition,
   type LiveSpeed,
   type MatchdaySpeed,
   type MatchdaySpeeds,
   type SpeedChange,
   type User,
 } from "@kagz/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { fixtures, matchdaySpeeds } from "../db/schema";
@@ -31,6 +32,9 @@ const MATCHDAY_SPEED_LOCK = 7_210_006;
 const COUNTED = ["scheduled", "locked", "live", "played"] as const;
 const OPEN = ["scheduled", "locked", "live"] as const;
 
+/** Adminin maç günü hızının uygulandığı maçlar: Salı Turnuvası maçının hızı sabittir. */
+const adminPaced = () => ne(fixtures.competition, "tournament");
+
 /** Lig saat dilimindeki gün (YYYY-MM-DD), SQL'de. */
 const dayOf = (timezone: string) =>
   sql<string>`to_char(${fixtures.scheduledAt} at time zone ${timezone}, 'YYYY-MM-DD')`;
@@ -50,12 +54,29 @@ export async function matchdaySpeedAt(db: Db, scheduledAt: Date): Promise<LiveSp
 }
 
 /**
- * Yayına giren maçın başlangıç hız değişiklikleri: günün hızı 1x dışındaysa saat baştan o hızla
- * işler. Maç günü işinin yayına alma transaction'ında çağrılır (kilit transaction sonunda bırakılır).
+ * Maçın sabit yayın hızı: Salı Turnuvası maçı `tournament.speed` ile (GAME_DESIGN › Salı Turnuvası:
+ * 15x), diğer maçlar adminin o günkü hızıyla yayınlanır. Turnuva maçına adminin maç günü hızı
+ * uygulanmaz; 1x dışındaki sabit hızda menajer hız işlemleri kapalıdır.
  */
-export async function initialSpeedChanges(tx: Db, scheduledAt: Date): Promise<SpeedChange[]> {
+export async function broadcastSpeedOf(
+  db: Db,
+  fixture: { competition: Competition; scheduledAt: Date },
+): Promise<LiveSpeed> {
+  if (fixture.competition === "tournament") return getSetting(db, "tournament.speed");
+  return matchdaySpeedAt(db, fixture.scheduledAt);
+}
+
+/**
+ * Yayına giren maçın başlangıç hız değişiklikleri: maçın hızı (`broadcastSpeedOf`) 1x dışındaysa
+ * saat baştan o hızla işler. Maç günü işinin yayına alma transaction'ında çağrılır (kilit
+ * transaction sonunda bırakılır).
+ */
+export async function initialSpeedChanges(
+  tx: Db,
+  fixture: { competition: Competition; scheduledAt: Date },
+): Promise<SpeedChange[]> {
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${MATCHDAY_SPEED_LOCK})`);
-  const speed = await matchdaySpeedAt(tx, scheduledAt);
+  const speed = await broadcastSpeedOf(tx, fixture);
   return speed === 1 ? [] : [{ realMs: 0, speed }];
 }
 
@@ -100,6 +121,7 @@ async function dayRows(db: Db, timezone: string, day?: string): Promise<DayRow[]
     .where(
       and(
         inArray(fixtures.status, [...COUNTED]),
+        adminPaced(),
         day === undefined ? undefined : sql`${dayExpr} = ${day}`,
       ),
     )
@@ -173,7 +195,7 @@ export async function setMatchdaySpeed(
     const liveRows = await tx
       .select({ id: fixtures.id })
       .from(fixtures)
-      .where(and(eq(fixtures.status, "live"), sql`${dayOf(timezone)} = ${day}`));
+      .where(and(eq(fixtures.status, "live"), adminPaced(), sql`${dayOf(timezone)} = ${day}`));
     await writeAudit(tx, {
       actor,
       action: "matchday.speed",

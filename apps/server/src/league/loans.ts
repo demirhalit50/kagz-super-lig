@@ -16,7 +16,7 @@ import { clubs, fixtures, loanMatches, loans, news, pointDeductions } from "../d
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { SYSTEM_NEWS_AUTHOR } from "./big-moments";
-import { leagueOnly } from "./competition";
+import { isExhibition, leagueOnly } from "./competition";
 import { seasonState } from "./contracts";
 import { addTransaction, blockedOf } from "./finance";
 
@@ -223,7 +223,7 @@ type SettledFixture = Pick<
 >;
 
 /**
- * Maçtan sonra iki kulübün kredisi (lig ve kupa; dostluk sayılmaz). Kredi maçın saatinden sonra
+ * Maçtan sonra iki kulübün kredisi (lig ve kupa; dostluk ve turnuva sayılmaz). Kredi maçın saatinden sonra
  * çekildiyse sayılmaz; aynı maç bir krediye bir kez sayılır (`loan_matches`).
  */
 export async function settleLoansAfterFixture(
@@ -231,7 +231,7 @@ export async function settleLoansAfterFixture(
   fixture: SettledFixture,
   at: Date,
 ): Promise<void> {
-  if (fixture.competition === "friendly") return;
+  if (isExhibition(fixture.competition)) return;
   for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
     const loan = await activeLoan(tx, clubId, true);
     if (!loan || loan.takenAt > fixture.scheduledAt) continue;

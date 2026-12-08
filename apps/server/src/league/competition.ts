@@ -1,4 +1,5 @@
-import { eq, gt, ne } from "drizzle-orm";
+import type { Competition } from "@kagz/shared";
+import { eq, gt, notInArray } from "drizzle-orm";
 import { fixtures } from "../db/schema";
 
 /**
@@ -10,10 +11,22 @@ import { fixtures } from "../db/schema";
 export const leagueOnly = () => eq(fixtures.competition, "league");
 
 /**
- * Resmi maçlar (dostluk maçı hariç; GAME_DESIGN › Dostluk maçı). Dostluk maçı hiçbir hesaba girmez:
+ * Gösteri maçları: dostluk maçı (GAME_DESIGN › Dostluk maçı) ve Salı Turnuvası maçı (GAME_DESIGN ›
+ * Salı Turnuvası). Oynanır ve izlenir ama oyunculara, kulübe ve lige hiçbir etkisi olmaz.
+ */
+export const EXHIBITION_COMPETITIONS = [
+  "friendly",
+  "tournament",
+] as const satisfies readonly Competition[];
+
+export const isExhibition = (competition: Competition): boolean =>
+  (EXHIBITION_COMPETITIONS as readonly Competition[]).includes(competition);
+
+/**
+ * Resmi maçlar (gösteri maçları hariç). Dostluk ve Salı Turnuvası maçı hiçbir hesaba girmez:
  * iddia, müze, haftanın golü, haber akışı, analist, alışma, sıradaki maç, sezon sonu denetimleri.
  */
-export const official = () => ne(fixtures.competition, "friendly");
+export const official = () => notInArray(fixtures.competition, [...EXHIBITION_COMPETITIONS]);
 
 /**
  * Sezon öncesi (henüz hiç sezon başlamamışken, ör. lig sıfırlandıktan sonra) kabul edilen dostluk

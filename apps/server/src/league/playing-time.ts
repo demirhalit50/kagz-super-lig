@@ -14,7 +14,7 @@ import {
 import { injuredAt } from "../domain/discipline";
 import { queueClubEmails } from "../mail/notifications";
 import { getSetting } from "../settings/service";
-import { leagueOnly } from "./competition";
+import { isExhibition, leagueOnly } from "./competition";
 
 /**
  * Süre isteyen oyuncu (GAME_DESIGN › Süre isteyen oyuncu; shared `WantsPlayingTimeSchema`). Az
@@ -316,10 +316,10 @@ async function updateClub(
 /**
  * Resmi maç kesinleşince iki kulübün "süre istiyor" etiketlerini günceller (bkz. dosya başı).
  * Maçla aynı transaction'da, oyuncuların sakatlık ve cezaları yazıldıktan sonra çağrılır. Dostluk
- * maçı hiçbir şeyi değiştirmez.
+ * ve Salı Turnuvası maçı hiçbir şeyi değiştirmez.
  */
 export async function updatePlayingTime(tx: Db, fixture: FixtureRef, at: Date): Promise<void> {
-  if (fixture.competition === "friendly") return;
+  if (isExhibition(fixture.competition)) return;
   const rules = await playingTimeRules(tx);
   for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
     await updateClub(tx, clubId, fixture, rules, at);

@@ -37,6 +37,7 @@ import { crestRoutes } from "./routes/crest";
 import { kitRoutes } from "./routes/kits";
 import { mascotRoutes } from "./routes/mascot";
 import { cupRoutes } from "./routes/cup";
+import { tournamentRoutes } from "./routes/tournament";
 import { facilityRoutes } from "./routes/facilities";
 import { financeRoutes } from "./routes/finance";
 import { loanRoutes } from "./routes/loans";
@@ -190,6 +191,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   pressRoutes(app, deps);
   rivalryRoutes(app, deps);
   cupRoutes(app, deps);
+  tournamentRoutes(app, deps);
   awardRoutes(app, deps);
   voiceRoutes(app, deps);
   financeRoutes(app, deps);

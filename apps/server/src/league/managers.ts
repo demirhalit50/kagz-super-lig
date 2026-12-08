@@ -13,8 +13,9 @@ import {
   type ManagerRef,
   type ManagerSummary,
   type ManagerTitle,
+  type ManagerTournamentTitle,
 } from "@kagz/shared";
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { activeClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
 import {
@@ -25,10 +26,13 @@ import {
   fixtures,
   matches,
   seasons,
+  tournaments,
+  tournamentTies,
   users,
 } from "../db/schema";
 import { walletTransactions } from "../db/schema-social";
 import { badRequest, notFound } from "../http/errors";
+import { isExhibition } from "./competition";
 import { divisionMapOf, divisionTable } from "./divisions";
 import { achievedSeasonGoals } from "./season-goals";
 
@@ -42,6 +46,8 @@ import { achievedSeasonGoals } from "./season-goals";
  *   kullanılır (son lig maçı hükmen bittiyse o da kayıttır).
  * - Lig sırası, lig şampiyonluğu ve oyuncu ödülleri: sezonun son lig maçında kulübü yönetene.
  *   Kupa: finali yönetene.
+ * - Dostluk ve Salı Turnuvası maçı resmi sayılara girmez; ikili geçmişte ayrı satırlardadır. Salı
+ *   Turnuvası şampiyonluğu (ayrı liste) finali yönetene yazılır.
  */
 
 export interface ManagedMatch {
@@ -66,8 +72,9 @@ type Side = "home" | "away";
 export const sideOf = (m: ManagedMatch, userId: string): Side | null =>
   m.home === userId ? "home" : m.away === userId ? "away" : null;
 
-const official = (m: ManagedMatch) => m.competition !== "friendly" && !m.forfeit;
+const official = (m: ManagedMatch) => !isExhibition(m.competition) && !m.forfeit;
 const friendly = (m: ManagedMatch) => m.competition === "friendly" && !m.forfeit;
+const tournament = (m: ManagedMatch) => m.competition === "tournament" && !m.forfeit;
 
 export const emptyRecord = (): ManagerRecord => ({
   played: 0,
@@ -187,6 +194,7 @@ export function headToHeadOf(
     biggestMargin: biggest ? row(biggest) : null,
     recent: games.slice(-HEAD_TO_HEAD_RECENT).reverse().map(row),
     friendly: recordOf(between.filter(friendly), manager.userId),
+    tournament: recordOf(between.filter(tournament), manager.userId),
   };
 }
 
@@ -339,6 +347,51 @@ async function cupTitles(db: Db): Promise<(ManagerTitle & { userId: string })[]>
   });
 }
 
+/** Salı Turnuvası şampiyonlukları (yeniden eskiye): finali kazanan kulübü o maçta yöneten menajere. */
+async function tournamentTitles(db: Db): Promise<(ManagerTournamentTitle & { userId: string })[]> {
+  const rows = await db
+    .select({
+      tournamentId: tournaments.id,
+      season: tournaments.season,
+      startsAt: tournaments.startsAt,
+      clubId: tournaments.championClubId,
+      round: tournamentTies.round,
+      homeClubId: fixtures.homeClubId,
+      home: matches.homeManagerUserId,
+      away: matches.awayManagerUserId,
+    })
+    .from(tournaments)
+    .innerJoin(
+      tournamentTies,
+      and(
+        eq(tournamentTies.tournamentId, tournaments.id),
+        eq(tournamentTies.winnerClubId, tournaments.championClubId),
+      ),
+    )
+    .innerJoin(fixtures, eq(fixtures.id, tournamentTies.fixtureId))
+    .innerJoin(matches, eq(matches.fixtureId, fixtures.id))
+    .where(and(eq(tournaments.status, "finished"), eq(fixtures.status, "played")))
+    // Şampiyonun kazandığı son eşleşme finaldir.
+    .orderBy(desc(tournaments.startsAt), desc(tournamentTies.round));
+  const seen = new Set<string>();
+  return rows.flatMap((r) => {
+    if (seen.has(r.tournamentId)) return [];
+    seen.add(r.tournamentId);
+    const userId = r.clubId === r.homeClubId ? r.home : r.away;
+    return userId && r.clubId
+      ? [
+          {
+            userId,
+            tournamentId: r.tournamentId,
+            season: r.season,
+            startsAt: r.startsAt.toISOString(),
+            clubId: r.clubId,
+          },
+        ]
+      : [];
+  });
+}
+
 const leagueTitle = (f: LeagueFinish): ManagerTitle => ({
   kind: "league",
   season: f.season,
@@ -432,6 +485,7 @@ export async function managerProfile(db: Db, userId: string): Promise<ManagerPro
   );
   const cups = (await cupTitles(db)).filter((t) => t.userId === userId);
   const awards = (await playerAwards(db, list)).filter((a) => a.userId === userId);
+  const tuesdays = (await tournamentTitles(db)).filter((t) => t.userId === userId);
   const games = officialMatches(list, userId);
   const clubIds = [...new Set(games.flatMap((m) => [m.homeClubId, m.awayClubId]))];
   const names = new Map(
@@ -464,6 +518,7 @@ export async function managerProfile(db: Db, userId: string): Promise<ManagerPro
     bettingNet: await bettingNet(db, userId),
     clubs: clubsManaged(list, userId, (id) => names.get(id) ?? "?"),
     seasonGoals: await achievedSeasonGoals(db, userId),
+    tournamentTitles: tuesdays.map(({ userId: _userId, ...t }) => t),
   };
 }
 
