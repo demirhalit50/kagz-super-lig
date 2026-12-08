@@ -200,7 +200,7 @@ Gelişim her gün sunucuda hesaplanır (bkz. **Günlük gelişim**). Oyuncu pota
 - GK: oyuncunun gizli gelişim katsayısı.
 - A (antrenman): Antrenman odak seçimi. Seçilen özellik grubu daha hızlı, diğerleri biraz daha yavaş gelişir.
 - S (süre): Son 4 haftada A takımda ya da PAF'ta düzenli oynayan 1,0. Az oynayan 0,8, hiç oynamayan 0,5.
-- T (antrenör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası.
+- T (antrenör): Hocanın ilgili antrenman özelliğine göre 0,85 ile 1,15 arası. Hücum antrenmanı teknik özellikleri (müdahale hariç), savunma antrenmanı müdahaleyi, pozisyon almayı ve kalecilik özelliklerini, kondisyoner fiziksel özellikleri çalıştırır; diğer zihinsel özellikler (vizyon, karar verme, soğukkanlılık, çalışkanlık) antrenmana bağlı değildir (T = 1). 21 yaşından küçük oyuncuda çarpan, genç geliştirme çarpanıyla ortalanır (Hamıbıra kararı, 2026-12-08).
 - M (maç puanı): Son 4 lig maçındaki puan ortalamasına göre 0,85 ile 1,15 arası (bkz. **Günlük gelişim**).
 - ε: Haftalık küçük, çok sınırlı rastgele sapma.
 
@@ -263,8 +263,9 @@ Hiç oynamayan ortalama oyuncu 29 yaşında 70'te kalır.
 ihtimal = 0,25 × önem × Y_yaş × (1 + zayıf takım bonusu)
 ```
 
-- Yaş çarpanı (Y): 18–21 yaş 1,0, 22–23 yaş 0,5, 24 ve üstü 0.
-- Zayıf takım bonusu: Takımı rakibinden ne kadar zayıfsa o kadar yüksek (en fazla +0,5).
+- Yaş çarpanı (Y): 18–21 yaş 1,0, 22–23 yaş 0,5, 24 ve üstü 0. 18 yaşından küçükler 18–21 gibi sayılır.
+- Zayıf takım bonusu: Takımı rakibinden ne kadar zayıfsa o kadar yüksek (en fazla +0,5; ilk 11 ortalama MY farkı 10 olunca tam, arası doğrusal).
+- **Tanımlar (Hamıbıra kararı, 2026-12-08):** _Kazandıran gol_, kazananın rakibin toplam golünden bir fazlasına ulaştığı goldür (3–1'de ikinci gol; kendi kalesine gol kimseye yazılmaz). _85. dakikadan sonra_ 86. dakika ve sonrasıdır. _Çok güçlü rakip_, ilk 11 ortalama MY'si en az 5 yüksek olan rakiptir. _Şampiyonluğu getiren gol_, şampiyonluğun puanca kesinleştiği maçta kazandıran goldür (maç berabere bittiyse takımın son golü); _şampiyonluğu getiren kurtarış_, aynı maçta 75. dakikadan sonra, takım en çok bir farkla öndeyken yapılan ilk kurtarıştır. Bir oyuncu maç başına en çok bir an yaşar (en önemlisi); yeniden oynatılan maçta önceki an geçerli kalır. Bu tanımlarla ligde sezonda ortalama ~0,6 büyük an tetiklenir: bilerek nadirdir.
 - Artış: Potansiyele +2 ile +5 arası. Oyuncu başına kariyer boyunca en fazla 2 kez.
 - Tetiklenince lig haber akışına "Kariyerinde dönüm noktası" haberi düşer. Artışın miktarı gösterilmez.
 
@@ -350,7 +351,8 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 - **Başlangıç kadrosu (Hamıbıra kararı, 2026-12-02):** Lig başlarken (ve lige sonradan katılan kulübün ilk sezonunda) her kulübe 16–20 yaşında 12 kişilik bir PAF kadrosu üretilir. Bir kez yapılır. Ortalama potansiyel 68'dir (Halit kararı, 2026-12-05; önce 58), wonderkid ihtimali %3.
 - **Yeni gençler:** Sonraki her sezon başında PAF'a 16–17 yaşında 3–6 yeni genç gelir. **Sayı altyapı tesisinin seviyesine, kalite genç yetenek avcısına bağlıdır** (Hamıbıra kararı, 2026-12-02; aşağıdaki tablolar). PAF en fazla 15 kişidir: yer yoksa fazlası gelmez.
 - **Yukarı alma:** Genç istendiği zaman A takıma alınabilir ve geri gönderilebilir (21 yaş sınırı içinde, haftada bir değişiklik).
-- **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Karar sezon içinde önceden verilebilir; verilmezse A takımda yer varsa oraya, yoksa havuza (Halit kararı, 2026-12-01).
+- **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Karar sezon içinde önceden verilebilir; verilmezse A takımda yer varsa oraya, yoksa havuza (Halit kararı, 2026-12-01). Havuza konan genç kulübü adına transfer havuzunda açık artırmaya çıkar, bedeli kulübe yatar; teklif gelmezse ligden ayrılır. Bot kulüp 21'i geçen genci A takımda yer varsa ve kadrosunun en zayıfından iyiyse alır, değilse genç ligden ayrılır (havuzu doldurmasın diye havuza konmaz) (Hamıbıra kararı, 2026-12-08).
+- **Maaş (Hamıbıra kararı, 2026-12-08):** PAF oyuncusuna maaş ödenmez; A takıma alınınca sözleşme imzalanır ve maaşı başlar. Yeni gençlerin potansiyeli ortalamanın çevresinde yayılır (standart sapma 7).
 - **A takım maçlarında yedek:** PAF oyuncusu A takımın maç kadrosuna yazılabilir. O hafta PAF maçında oynayamaz.
 
 | Altyapı seviyesi | Yeni genç / sezon |
@@ -361,7 +363,7 @@ Her kulübün 21 yaş ve altı oyunculardan oluşan, en fazla 15 kişilik bir PA
 | 4                | 5                 |
 | 5                | 6                 |
 
-**Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi **doğrudan anlaşmayla** tutulur (Halit kararı, 2026-12-04; açık artırma kalktı): kulübe her hafta kendine özel bir avcı aday listesi gelir, menajer beğendiğini sabit maaş ve imza ücretiyle tek tuşla imzalar, sözleşmesi 1–3 sezondur. Kurallar antrenörünkiyle aynıdır (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u): adayların yeteneği kulübün ilk 11 gücüne göre belirlenir, scout ağı tesisinin seviyesi aday sayısını ve kalitesini artırır, haftada en fazla bir avcı imzalanır, yenisi gelince eskisi kovma kuralıyla gider. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
+**Genç yetenek avcısı (Hamıbıra kararı, 2026-12-02):** Kulüp, altyapısına genç bulan bir yetenek avcısı tutar. Avcı antrenör gibi **doğrudan anlaşmayla** tutulur (Halit kararı, 2026-12-04; açık artırma kalktı): kulübe her hafta kendine özel bir avcı aday listesi gelir, menajer beğendiğini sabit maaş ve imza ücretiyle tek tuşla imzalar, sözleşmesi 1–3 sezondur. Kurallar antrenörünkiyle aynıdır (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u): adayların yeteneği kulübün ilk 11 gücüne göre belirlenir, scout ağı tesisinin seviyesi aday sayısını ve kalitesini artırır, haftada en fazla bir avcı imzalanır, yenisi gelince eskisi kovma kuralıyla gider. Tek bir yeteneği vardır (1–20) ve maaşı yeteneğine göre değişir. **Sayılar (Hamıbıra kararı, 2026-12-08):** sezonluk maaş 100 bin € × 1,12^(yetenek − 10) (yetenek 1 → ~36 bin €, 10 → 100 bin €, 20 → ~310 bin €), imza ücreti maaşın 2,5 katı. Avcı gelişmez, yalnızca yaşlanır; 70 yaşına gelince sezon sonunda emekli olur. Yeni gençlerin ortalama potansiyelini ve wonderkid ihtimalini avcının yeteneği belirler; avcısı olmayan kulübe (ve bot kulüplere) gençler yine gelir ama en zayıf seviyede.
 
 | Avcının yeteneği | Ortalama potansiyel | Wonderkid (PO 85+) ihtimali / genç | Hazır genç ihtimali / genç |
 | ---------------- | ------------------- | ---------------------------------- | -------------------------- |
@@ -401,6 +403,16 @@ Taktik kararı kullanıcıdadır. Antrenör kiralanan bir personeldir. Her hocan
 **Örnek tipler:** Taktik dehası (taktik bilgisi ve hücum yüksek, genç geliştirme zayıf), Genç dostu (genç geliştirme ve oyuncu tanıma yüksek, taktik bilgisi zayıf), Disiplinci (savunma ve kondisyoner yüksek, hücum zayıf).
 
 **Genel seviye ve maaş (Hamıbıra kararı, 2026-12-02):** Antrenörlerin yalnızca güçlü ve zayıf yönleri değil, genel yetenekleri de birbirinden farklıdır: çoğu orta seviyededir, birkaçı çok iyi, birkaçı zayıftır. İyi bir antrenörün zayıf yönü bile vasat bir antrenörün ortalamasına yakındır. Maaş ve havuzdaki taban fiyat altı özelliğin ortalamasına göre belirlenir: yetenekli antrenör pahalıdır. Sayılar `settings` › `coach.generator`, `coach.salary`, `coach.basePriceMultiple` içindedir.
+
+**Sayılar (Hamıbıra kararı, 2026-12-08):**
+
+- **Üretim:** 2 güçlü yön 14–19, 1 zayıf yön 2–6, diğer 3 özellik 8–13; bütün aralıklar antrenörün genel seviyesi kadar (±3) kayar. Yaş 35–66.
+- **Maaş ve imza ücreti:** sezonluk maaş 180 bin € × 1,15^(özellik ortalaması − 10) (~130–410 bin €, ortanca ~230 bin €); imza ücreti maaşın 2,5 katı.
+- **Maaş tavanı:** antrenör imzalanırken oyuncu maaşları ile antrenörün maaşı toplamı tavanı aşamaz; imzadan sonra antrenör maaşı oyuncu maaş toplamına (açık artırma, sözleşme ve takas kontrolleri) sayılmaz. Avcı ve analist için de aynısı geçerlidir.
+- **Sözleşme yenilenmez:** süresi biten antrenör sezon sonunda tazminatsız ayrılır ve serbest kalır (başka kulüplerin aday listesine çıkabilir); kulüp aday listesinden yenisini imzalar.
+- **Kondisyoner:** özelliği 20 olan antrenör maçlar arası toparlanmayı %10 hızlandırır ve sakatlık riskini %15 azaltır; 1 olan aynı oranlarda kötüleştirir, arası doğrusaldır.
+- **Taktik uyumu:** hiç oynanmamış formasyonun ilk maçında verim en çok %6 düşer (son 10 maça bakılır); takım, taktik bilgisi 20 olan antrenörle 1, 1 olanla 5, antrenörsüz 4 maçta alışır.
+- **Antrenörün gelişimi:** ligi ilk 3 sırada bitiren kulübün antrenörüne sezon sonunda taktik bilgisi +1; sezon dakikalarının en az %20'si genç oyunculardaysa genç geliştirme +1. 60 yaşından sonra her sezon rastgele bir özelliği 1 düşer; 70 yaşında emekli olur. Antrenörü emekli olan kulüp ertesi haftanın aday listesinden yenisini imzalayabilir.
 
 **Kiralama:** ~~Hocalar sezon öncesinde oyuncularla aynı açık artırma sistemiyle (bloke kuralı dahil) havuza çıkar. Havuzda kullanıcı sayısından 4 fazla hoca olur.~~ Antrenör açık artırması kaldırıldı (aşağıda). Sözleşmeler 1–3 sezon sürer, erken kovmak kalan maaşın yarısına mal olur.
 
