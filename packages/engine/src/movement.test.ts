@@ -799,7 +799,8 @@ describe("taktik ekranda seçilir (yalnızca görsel)", () => {
     const balanced = at(regain("balanced"));
     const hold = at(regain("hold"));
     expect(forwards.length).toBeGreaterThan(0);
-    expect(direct - hold).toBeGreaterThan(8);
+    // Savunan blok sıkıştığı için (kompakt savunma) öndekiler topu ~37 m'de kazanır; fark ~8 m.
+    expect(direct - hold).toBeGreaterThan(7);
     expect(direct).toBeGreaterThan(balanced);
     expect(balanced).toBeGreaterThanOrEqual(hold);
   });
@@ -823,5 +824,74 @@ describe("taktik ekranda seçilir (yalnızca görsel)", () => {
       expect(seen.frames.length).toBeGreaterThan(0);
       expect(strip(seen)).toEqual(strip(blind));
     }
+  });
+});
+
+describe("kompakt savunma (yalnızca görsel)", () => {
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  /** Kale ortasının y'si (m; `W` desimetre). */
+  const MID_Y = W / 20;
+  const after = (frames: PositionFrame[], from: number) => frames.filter((f) => f.t >= from);
+  /** Ev sahibi saha oyuncusunun (m) konumu. */
+  const at = (f: PositionFrame, j: number) => [f.home[2 * j]! / 10, f.home[2 * j + 1]! / 10];
+  /** Ev sahibi saha oyuncularının boyu ve eni (m), ortalama. */
+  const spread = (frames: PositionFrame[], from: number) => {
+    const rows = after(frames, from).map((f) => OUTFIELD.map((j) => at(f, j)));
+    const range = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+    return {
+      length: mean(rows.map((r) => range(r.map(([x]) => x!)))),
+      width: mean(rows.map((r) => range(r.map(([, y]) => y!)))),
+    };
+  };
+  /** Topa en yakın ev sahibi saha oyuncusunun uzaklığı (m), ortalama. */
+  const presser = (frames: PositionFrame[], from: number) =>
+    mean(
+      after(frames, from).map((f) =>
+        Math.min(
+          ...OUTFIELD.map((j) =>
+            Math.hypot(at(f, j)[0]! - f.ball[0]! / 10, at(f, j)[1]! - f.ball[1]! / 10),
+          ),
+        ),
+      ),
+    );
+  /**
+   * Topla kendi kalemizin ortası arasında, toptan 7 m gerideki noktaya, topa en yakın oyuncu
+   * dışındaki en yakın ev sahibi saha oyuncusunun uzaklığı (m), ortalama.
+   */
+  const coverGap = (frames: PositionFrame[], from: number) =>
+    mean(
+      after(frames, from).map((f) => {
+        const [bx, by] = [f.ball[0]! / 10, f.ball[1]! / 10];
+        const d = Math.hypot(bx, MID_Y - by);
+        const [cx, cy] = [bx - (bx / d) * 7, by + ((MID_Y - by) / d) * 7];
+        const rows = OUTFIELD.map((j) => {
+          const [x, y] = at(f, j);
+          return { ball: Math.hypot(x! - bx, y! - by), cover: Math.hypot(x! - cx, y! - cy) };
+        }).sort((a, b) => a.ball - b.ball);
+        return Math.min(...rows.slice(1).map((r) => r.cover));
+      }),
+    );
+  // Rakip topu bizim yarı sahamızda (35 m hizasında) dolaştırır.
+  const midBlock = (ins: Partial<TeamInstructions> = {}) =>
+    framesOf([kickoff, ...keepBall("away", [10, 9], [380, 330])], 60, withIns(A, ins));
+  // Rakip stoperleri topu kendi ceza sahası önünde dolaştırır.
+  const buildUp = (ins: Partial<TeamInstructions>) =>
+    framesOf([kickoff, ...keepBall("away", [3, 2], [900, 880])], 60, withIns(A, ins));
+
+  it("savunan blok kısa ve dar (gerçek maçta ~30–38 m boy, ~35–42 m en)", () => {
+    // Sıkışmadan önce bu sahnede ~41 m boy, ~43 m en.
+    const { length, width } = spread(midBlock(), 20);
+    expect(length).toBeLessThan(34);
+    expect(width).toBeLessThan(39);
+  });
+
+  it("rakip topu kendi yarısında dolaştırırken pres düşükse kimse basmaz, yüksekse basar", () => {
+    expect(presser(buildUp({ pressing: 1 }), 20)).toBeGreaterThan(15);
+    expect(presser(buildUp({ pressing: 5 }), 20)).toBeLessThan(12);
+  });
+
+  it("ikinci adam topa basmaz, topla kale arasında pas yolunu kapatır", () => {
+    // Kapatan yokken bu noktaya en yakın oyuncu ~14 m uzakta.
+    expect(coverGap(midBlock({ pressing: 3 }), 20)).toBeLessThan(8);
   });
 });

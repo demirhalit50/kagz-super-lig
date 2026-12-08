@@ -93,7 +93,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [x] [B] 2D maçta taktik görünür (motor, yalnızca görsel; kullanıcı isteği, 2026-12-08): savunma hattı yüksekliği, hücum / savunma anlayışında takımın yerleşimi, kontra koşuları, adam adama markaj gözle seçilir (motor 0.30.2)
 - [ ] [B] Maç görselinde gerçekçilik (kullanıcı isteği, 2026-12-08; yalnızca görsel, sonuç ve olaylar aynı seed'le birebir; GAME_DESIGN › Maç izleme kuralları › Hareket gerçekçiliği)
   - [x] [B] Tempo: işi olmayan oyuncu jog atar, topa yaklaşınca ya da yerinden düşünce hızlanır (maçta 14,4 → ~11 km, 7 m/s üstü zaman %5 → ~%1,5; motor 0.32.1)
-  - [ ] [B] Kompakt savunma bloğu (boy 45 m → 30–38 m, en daralır) ve pas yolunu kapatan ikinci savunmacı
+  - [x] [B] Kompakt savunma bloğu (boy 45 m → 30–38 m, en daralır) ve pas yolunu kapatan ikinci savunmacı (savunurken boy 42 → 35 m, en 43 → 37 m; pres menzili; motor 0.32.2)
   - [ ] [B] Pas kayması, şut yeri, vuran oyuncu topun başında (yukarıdaki "2D maç görseli, açık kalanlar" işi dahil)
   - [ ] [B] (web) 3D: kalecinin atladığı yön, golde topun ağlara girmesi, top hareketleri
 
