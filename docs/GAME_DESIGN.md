@@ -73,7 +73,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 - İlerleme günlük gelişimle aynı anda, her antrenman gününde (sezon içinde her sabah) işlenir; özellik antrenmanı normal gelişime eklenir ve yaşa ya da gizli değerlere bağlı değildir. Puan değiştirilirse ilerleme korunur; özellik değiştirilir ya da antrenman bitirilirse ilerleme silinir.
 - Özellik artınca antrenman biter ve **puanlar geri gelir**. Potansiyel sınırı aşılmaz: artış MY'yi potansiyelin üstüne çıkaracaksa (ya da özellik 20'ye varmışsa) özellik artmaz, antrenman yine biter ve puanlar geri gelir ("sınırda, artmadı").
 - 20'deki özellik çalışılamaz; saha oyuncusu kalecilik özelliği çalışamaz. Oyuncu kulüpten ayrılırsa antrenmanı biter.
-- Menajer antrenman sayfasında puanları dağıtır, ilerlemeyi ve kalan günü görür. Artış o günün antrenman raporuna da girer.
+- Menajer antrenman sayfasında puanları dağıtır, ilerlemeyi ve kalan günü görür. Artış o günün antrenman raporuna da girer. Oyuncu seçerken ve antrenmandaki oyuncuda oyuncunun MY'si ve potansiyel aralığı (profildeki açık aralık) görünür (kullanıcı isteği, 2026-12-08).
 
 **Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
 
