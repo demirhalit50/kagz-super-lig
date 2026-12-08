@@ -27,6 +27,7 @@ import { HttpError, notFound } from "../http/errors";
 import { settleBetting } from "../social/betting";
 import { discardMatchFeed } from "../ai/feed";
 import { recordCupResult } from "./cup";
+import { recordTournamentResult } from "./tournament";
 import { divisionMapOf } from "./divisions";
 import { recordMatchFinance } from "./finance";
 import { settleLoansAfterFixture } from "./loans";
@@ -133,6 +134,9 @@ export async function cancelFixture(
       await recordMatchFinance(tx, updated!, null, now);
     } else if (fixture.competition === "cup") {
       await recordCupResult(tx, updated!, now);
+    } else if (fixture.competition === "tournament" && body.mode === "forfeit") {
+      // Salı Turnuvası: hükmen kazanan turu geçer.
+      await recordTournamentResult(tx, updated!, now);
     }
     // Hükmen ya da iptal edilen resmî maç da kredi vadesinden sayılır (GAME_DESIGN › Kredi).
     await settleLoansAfterFixture(tx, updated!, now);

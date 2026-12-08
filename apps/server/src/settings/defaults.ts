@@ -1732,6 +1732,43 @@ export const SETTINGS = {
     default: 2_000_000,
     description: "Kupa şampiyonuna ödül (€)",
   },
+  // --- Salı Turnuvası (GAME_DESIGN › Salı Turnuvası; kullanıcı isteği, 2026-12-07) ---
+  // TODO(design): sayıların hepsi öneri (GAME_DESIGN: "sayılar öneri").
+  "tournament.enabled": {
+    schema: z.boolean(),
+    default: true,
+    description: "Salı Turnuvası oynansın mı (kapalıyken yeni turnuva açılmaz)",
+  },
+  "tournament.cron": {
+    schema: z.string().min(9),
+    default: "0 21 * * 2",
+    description: "Salı Turnuvası'nın günü ve saati (cron, lig saat diliminde)",
+  },
+  "tournament.entryCloseMinutes": {
+    schema: z.number().int().min(5).max(1440),
+    default: 60,
+    description: "Salı Turnuvası kaydı, başlamadan kaç dakika önce kapanır (kura o an çekilir)",
+  },
+  "tournament.speed": {
+    schema: LiveSpeedSchema,
+    default: 15,
+    description: "Salı Turnuvası maçlarının sabit yayın hızı (15x: bir maç yaklaşık 2 dakika)",
+  },
+  "tournament.roundGapMinutes": {
+    schema: z.number().min(0).max(60),
+    default: 3,
+    description: "Salı Turnuvası'nda bir tur bitince sonraki turun başlamasına kadar ara (dakika)",
+  },
+  "tournament.prizeWinner": {
+    schema: z.number().int().min(0),
+    default: 1500,
+    description: "Salı Turnuvası şampiyonunun jeton ödülü (menajerin cüzdanına)",
+  },
+  "tournament.prizeFinalist": {
+    schema: z.number().int().min(0),
+    default: 500,
+    description: "Salı Turnuvası finalinde kaybedenin jeton ödülü (menajerin cüzdanına)",
+  },
   // --- Sezon sonu ödülleri (GAME_DESIGN › Sezon sonu ödülleri; Halit kararı, 2026-12-01) ---
   "awards.votingDays": {
     schema: z.number().min(0).max(30),

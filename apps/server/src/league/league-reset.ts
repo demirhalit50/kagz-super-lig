@@ -38,6 +38,7 @@ import {
   staffCandidates,
   staffShortlists,
   tactics,
+  tournaments,
   users,
 } from "../db/schema";
 import {
@@ -147,6 +148,8 @@ export async function resetLeague(
     await tx.delete(fixtures);
     await tx.delete(cupTies);
     await tx.delete(cupRounds);
+    // Salı Turnuvası (kayıtlar ve eşleşmeler birlikte gider).
+    await tx.delete(tournaments);
     await tx.delete(seasonDivisions);
     await tx.delete(seasons);
     await tx.delete(awardVotes);

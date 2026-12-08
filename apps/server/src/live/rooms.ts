@@ -24,7 +24,7 @@ import { HttpError, notFound } from "../http/errors";
 import { finishLiveFixture } from "../jobs/matchday";
 import { toMatchEvent } from "../routes/matches";
 import { getSetting } from "../settings/service";
-import { matchdaySpeedAt, withSpeed } from "./matchday-speed";
+import { broadcastSpeedOf, withSpeed } from "./matchday-speed";
 import { activeRequest, applySpeedAction, currentSpeed } from "./speed";
 import { setManagerWatching } from "./tactic";
 
@@ -79,8 +79,13 @@ export interface LiveRoom {
   startedAt: number;
   speedChanges: SpeedChange[];
   speedRequest: SpeedRequest | null;
-  /** Adminin maç günü hızı; 1x dışındaysa menajer hız işlemleri kapalıdır. */
+  /**
+   * Adminin maç günü hızı (Salı Turnuvası maçında turnuvanın sabit hızı); 1x dışındaysa menajer
+   * hız işlemleri kapalıdır.
+   */
   adminSpeed: LiveSpeed;
+  /** Hız maçın kuralından geliyor (Salı Turnuvası): adminin maç günü hızı uygulanmaz. */
+  fixedSpeed: boolean;
   events: MatchEvent[];
   frames: PositionFrame[];
   /** Dakika başına iki ilk 11'in kondisyonu (`matches.condition`). */
@@ -176,7 +181,8 @@ export class LiveRooms {
       startedAt: (match.liveStartedAt ?? fixture.scheduledAt).getTime(),
       speedChanges: match.liveSpeedChanges,
       speedRequest: null,
-      adminSpeed: await matchdaySpeedAt(db, fixture.scheduledAt),
+      adminSpeed: await broadcastSpeedOf(db, fixture),
+      fixedSpeed: fixture.competition === "tournament",
       events,
       frames: match.positions,
       condition: match.condition ?? [],
@@ -306,7 +312,9 @@ export class LiveRooms {
         throw new HttpError(
           409,
           "speed_locked",
-          `Bugünkü maçların hızını admin seçti (${room.adminSpeed}x)`,
+          room.fixedSpeed
+            ? `Salı Turnuvası maçları ${room.adminSpeed}x hızla yayınlanır`
+            : `Bugünkü maçların hızını admin seçti (${room.adminSpeed}x)`,
         );
       }
       const opponent: Side = role === "away" ? "home" : "away";
@@ -346,7 +354,7 @@ export class LiveRooms {
    */
   async applyAdminSpeed(fixtureId: string, speed: LiveSpeed): Promise<void> {
     const room = await this.open(fixtureId);
-    if (typeof room === "string") return;
+    if (typeof room === "string" || room.fixedSpeed) return;
     await this.exclusive(room, async () => {
       const now = this.deps.now().getTime();
       room.adminSpeed = speed;

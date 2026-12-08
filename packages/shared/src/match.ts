@@ -253,7 +253,11 @@ export type FixtureStatus = z.infer<typeof FixtureStatusSchema>;
 /** Maçın ait olduğu yarışma (GAME_DESIGN › Lig kupası). */
 /** `playoff`: iki lig varken Süper Lig – 1. Lig play-off maçı (bkz. `divisions.ts`). */
 /** `friendly`: dostluk maçı (bkz. `friendly.ts`); hiçbir lig hesabına girmez, fikstür listesinde yok. */
-export const COMPETITIONS = ["league", "cup", "playoff", "friendly"] as const;
+/**
+ * `tournament`: Salı Turnuvası maçı (bkz. `tournament.ts`); dostluk maçı gibi hiçbir hesaba girmez,
+ * eşleşmeler `getTournament` ucundadır.
+ */
+export const COMPETITIONS = ["league", "cup", "playoff", "friendly", "tournament"] as const;
 export const CompetitionSchema = z.enum(COMPETITIONS);
 export type Competition = z.infer<typeof CompetitionSchema>;
 

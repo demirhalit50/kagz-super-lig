@@ -150,6 +150,7 @@ import {
 } from "./feed";
 import { RivalriesSchema } from "./derby";
 import { CupQuerySchema, CupSchema } from "./cup";
+import { TournamentHistorySchema, TournamentOverviewSchema, TournamentSchema } from "./tournament";
 import { ClubMuseumSchema } from "./museum";
 import {
   BettingBoardSchema,
@@ -1294,6 +1295,52 @@ export const contractPart2 = {
     path: "/cup",
     query: CupQuerySchema,
     response: CupSchema,
+    access: "user",
+  }),
+  // --- Salı Turnuvası (bkz. tournament.ts) ---
+  /**
+   * Turnuva sayfası (bütün lig üyelerine açık): kaydı açık ya da oynanan turnuva (katılanlar,
+   * eşleşmeler), son biten turnuva ve kurallar. Turnuva maçları `listFixtures` yanıtında
+   * varsayılan olarak yoktur (`competition: "tournament"` ile gelir); maç ekranı `getMatch` ile açılır.
+   */
+  getTournament: endpoint({
+    method: "GET",
+    path: "/tournament",
+    response: TournamentOverviewSchema,
+    access: "user",
+  }),
+  /** Oynanmış turnuvalar, yeniden eskiye (en çok `TOURNAMENT_HISTORY_LIMIT`). */
+  listTournaments: endpoint({
+    method: "GET",
+    path: "/tournaments",
+    response: TournamentHistorySchema,
+    access: "user",
+  }),
+  /** Bir turnuvanın ayrıntısı (geçmiş turnuvanın eşleşmeleri). 404 `not_found`. */
+  getTournamentById: endpoint({
+    method: "GET",
+    path: "/tournaments/:tournamentId",
+    params: z.object({ tournamentId: IdSchema }).strict(),
+    response: TournamentSchema,
+    access: "user",
+  }),
+  /**
+   * Kaydı açık turnuvaya katıl. Yalnızca kulübün sahibi (403); 409 `tournament_closed`,
+   * `not_eligible` (`TOURNAMENT_ERROR_CODES`). Zaten katıldıysa bir şey değişmez.
+   */
+  joinTournament: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/tournament/join",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: TournamentSchema,
+    access: "user",
+  }),
+  /** Katılmaktan vazgeç (kayıt kapanana kadar). Yalnızca kulübün sahibi (403); 409 `tournament_closed`. */
+  leaveTournament: endpoint({
+    method: "POST",
+    path: "/clubs/:clubId/tournament/leave",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: TournamentSchema,
     access: "user",
   }),
   /** Menajerin jeton cüzdanı (kişisel hesap; kulüp kasasından ayrı). */
