@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +65,28 @@ describe("şüpheli maçlar (mock)", () => {
     expect(await screen.findByText("Kadro gücü düşüşü")).toBeInTheDocument();
     expect(screen.getByText("Aşırı pasif taktik")).toBeInTheDocument();
     expect(screen.getByText("+16")).toBeInTheDocument();
+  });
+
+  it("ceza ver: puan, kupon iptali, duyuru; kendi maçında düğme yok", async () => {
+    const { cases } = mockMatchFixingCases(mockUser);
+    renderAt(`/admin/match-fixing/${cases[0]!.fixtureId}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Ceza ver" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Silinecek puan/), { target: { value: "3" } });
+    fireEvent.click(within(dialog).getByLabelText(/kuponlarını iptal/));
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), {
+      target: { value: "Kaleye forvet koydu" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cezayı ver" }));
+    expect(await screen.findByText(/1 kupon ve 0 canlı bahis iptal edildi/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tamam" }));
+    expect(await screen.findByText("Verilen cezalar")).toBeInTheDocument();
+    expect(screen.getByText(/3 puan silindi, kuponlar iptal/)).toBeInTheDocument();
+    cleanup();
+
+    renderAt(`/admin/match-fixing/${cases[1]!.fixtureId}`);
+    expect(await screen.findByText(/Bu senin kulübünün maçı/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ceza ver" })).toBeNull();
   });
 
   it("menajer listeyi göremez", async () => {

@@ -22,6 +22,7 @@ import { clubs, fixtures, matchEvents, matches, players, users } from "../db/sch
 import {
   bettingSettledFixtures,
   coupons,
+  matchFixingBetCancels,
   walletTransactions,
   type StoredSelection,
 } from "../db/schema-social";
@@ -101,7 +102,7 @@ export async function getWallet(db: Db, user: User, now: Date): Promise<Wallet> 
     amount: r.amount,
     refId: r.refId,
   }));
-  return { balance: Math.max(0, await balanceOf(db, user.id)), transactions };
+  return { balance: await balanceOf(db, user.id), transactions };
 }
 
 // --- Bülten ---
@@ -347,6 +348,12 @@ async function selectionStatuses(db: Db, list: StoredSelection[]) {
       outcomes.set(m.fixtureId, matchOutcome(evs, m.stats, m.potm));
     }
   }
+  // Şike cezasıyla kuponları iptal edilen maç (GAME_DESIGN › Şike tespiti › Cezalar): seçim void.
+  const cancelled = await db
+    .select({ id: matchFixingBetCancels.fixtureId })
+    .from(matchFixingBetCancels)
+    .where(inArray(matchFixingBetCancels.fixtureId, ids));
+  for (const c of cancelled) outcomes.set(c.id, "void");
   return (s: StoredSelection): CouponSelection["status"] => {
     const o = outcomes.get(s.fixtureId);
     if (o === "void") return "void";
