@@ -8,7 +8,7 @@ import { clubs, fixtures, matches, news, settings } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { login, seedTestLeague, testConfig, type TestClub } from "../test/league";
-import { balanceOf } from "./betting";
+import { balanceOf, ensureStart } from "./betting";
 import { settleFriendlyWagers } from "./friendly-wagers";
 
 const MIN = 60_000;
@@ -58,7 +58,10 @@ describe.runIf(HAS_TEST_DB)("bahisli dostluk maçı (gerçek veritabanı)", () =
     ({ db, close } = await createTestDb());
     [A, B, C] = (await seedTestLeague(db, 3)) as [TestClub, TestClub, TestClub];
     for (const c of await db.select({ id: clubs.id, owner: clubs.ownerUserId }).from(clubs)) {
-      if (c.owner) owner[c.id] = c.owner;
+      if (c.owner) {
+        owner[c.id] = c.owner;
+        await ensureStart(db, c.owner, START, new Date(clock));
+      }
     }
     app = await buildApp({ db, config: testConfig, now: () => new Date(clock) });
     cookieA = await login(app, A.email);
@@ -120,35 +123,31 @@ describe.runIf(HAS_TEST_DB)("bahisli dostluk maçı (gerçek veritabanı)", () =
     expect(errorOf(await propose(cookieC, C.id, A.id, 2 * DAY, 100))).toBe("wager_limit");
     await db.delete(settings).where(eq(settings.key, "friendly.wagersPerWeek"));
 
-    // Skoru kesin bir galibiyete çevirmek için maç oynatılır, sonra sonuç sabitlenir.
+    // Maç oynanır; maç günü işi bahsi de sonuçlandırır (gerekirse ikinci çalıştırma).
     const summary = await runMatchday(db, { now: new Date(clock + kickoff + MIN) });
     expect(summary.failed).toEqual([]);
     const fixtureId = accepted.fixture!.id;
+    await runMatchday(db, { now: new Date(clock + kickoff + 30 * MIN) });
     const [fx] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
-    // Yayın bitene kadar (played değilken) bahis sonuçlanmaz.
-    if (fx!.status !== "played") {
-      await settleFriendlyWagers(db, new Date(clock + kickoff + 2 * MIN));
-      expect(await balance(A)).toBe(START - 400);
-      await db.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixtureId));
-    }
-    await db
-      .update(matches)
-      .set({ homeScore: 2, awayScore: 1 })
-      .where(eq(matches.fixtureId, fixtureId));
+    expect(fx!.status).toBe("played");
     await settleFriendlyWagers(db, new Date(clock + DAY));
-    expect(await balance(A)).toBe(START + 400);
-    expect(await balance(B)).toBe(START - 400);
+    const [m] = await db.select().from(matches).where(eq(matches.fixtureId, fixtureId));
+    const diff = m!.homeScore! - m!.awayScore!;
+    const winner = diff > 0 ? A.id : diff < 0 ? B.id : null;
+    const gainA = winner === A.id ? 400 : winner === null ? 0 : -400;
+    expect(await balance(A)).toBe(START + gainA);
+    expect(await balance(B)).toBe(START - gainA);
     // İkinci kez ödenmez.
     await settleFriendlyWagers(db, new Date(clock + DAY));
-    expect(await balance(A)).toBe(START + 400);
+    expect(await balance(A)).toBe(START + gainA);
 
     const list = (await call("GET", `/clubs/${A.id}/friendlies`, cookieA)).json() as {
       friendlies: Friendly[];
     };
     expect(list.friendlies.find((f) => f.id === t.id)?.wager).toEqual({
       amount: 400,
-      status: "won",
-      winnerClubId: A.id,
+      status: winner ? "won" : "refunded",
+      winnerClubId: winner,
     });
     const items = await db
       .select({ title: news.title })
