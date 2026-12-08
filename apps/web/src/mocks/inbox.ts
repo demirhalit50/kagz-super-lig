@@ -71,6 +71,16 @@ export function markMockInboxRead(userId: string, ids?: readonly string[]): Inbo
   return mockInbox(userId);
 }
 
+/** Mesaj sil: seçilenler ya da okunmuşların hepsi. */
+export function deleteMockInbox(userId: string, ids: readonly string[] | undefined): Inbox {
+  const box = boxOf(userId);
+  boxes.set(
+    userId,
+    box.filter((m) => (ids ? !ids.includes(m.id) : !m.read)),
+  );
+  return mockInbox(userId);
+}
+
 /** Troll mesajına bir kez cevap; mesaj yoksa ya da cevaplanamıyorsa hata türü. */
 export function replyMockInbox(
   userId: string,

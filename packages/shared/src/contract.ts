@@ -133,6 +133,7 @@ import {
 import { DailySealDetailSchema, DailySealSchema, SealDaySchema } from "./seal";
 import {
   InboxMessageParamsSchema,
+  DeleteInboxBodySchema,
   InboxReplyBodySchema,
   InboxSchema,
   InboxUnreadSchema,
@@ -460,6 +461,14 @@ export const contractPart1 = {
     method: "POST",
     path: "/me/inbox/read",
     body: MarkInboxReadBodySchema,
+    response: InboxSchema,
+    access: "user",
+  }),
+  /** Mesaj sil: seçilenler (`ids`) ya da okunmuşların hepsi (`read: true`); güncel kutuyu döner. */
+  deleteInbox: endpoint({
+    method: "POST",
+    path: "/me/inbox/delete",
+    body: DeleteInboxBodySchema,
     response: InboxSchema,
     access: "user",
   }),

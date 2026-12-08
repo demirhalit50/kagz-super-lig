@@ -67,6 +67,22 @@ export const MarkInboxReadBodySchema = z
   .strict();
 export type MarkInboxReadBody = z.infer<typeof MarkInboxReadBodySchema>;
 
+/**
+ * Mesaj sil (kullanıcı isteği, 2026-12-08): `ids` seçilen mesajlar ya da `read: true` okunmuş
+ * mesajların hepsi (ikisinden yalnızca biri). Kişi yalnızca kendi mesajını siler; silinen mesaj
+ * geri gelmez. Silinmeyenler de `inbox.keepDays` gün sonra kendiliğinden silinir.
+ */
+export const DeleteInboxBodySchema = z
+  .object({
+    ids: z.array(z.string().regex(/^\d+$/)).min(1).max(INBOX_LIMIT).optional(),
+    read: z.literal(true).optional(),
+  })
+  .strict()
+  .refine((b) => (b.ids === undefined) !== (b.read === undefined), {
+    message: "Ya ids ya da read: true",
+  });
+export type DeleteInboxBody = z.infer<typeof DeleteInboxBodySchema>;
+
 /** Troll bota yazılan cevabın en uzun hali (karakter). */
 export const TROLL_REPLY_MAX = 500;
 

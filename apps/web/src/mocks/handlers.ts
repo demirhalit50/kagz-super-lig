@@ -96,7 +96,7 @@ import {
   resetMockPush,
   setMockPushPreferences,
 } from "./push";
-import { markMockInboxRead, mockInbox, replyMockInbox, resetInbox } from "./inbox";
+import { deleteMockInbox, markMockInboxRead, mockInbox, replyMockInbox, resetInbox } from "./inbox";
 import {
   auctionState,
   financeOf,
@@ -1355,6 +1355,13 @@ export const handlers = [
     const parsed = contract.markInboxRead.body.safeParse(body ?? {});
     if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
     return markMockInboxRead(user.id, parsed.data.ids);
+  }),
+  handle(contract.deleteInbox, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const parsed = contract.deleteInbox.body.safeParse(body ?? {});
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    return deleteMockInbox(user.id, parsed.data.ids);
   }),
   handle(contract.replyInbox, ({ params, body }) => {
     const user = session.user();
