@@ -23,12 +23,42 @@ const autoTactic = (squad: PlayerInternal[]): Tactic =>
 /**
  * Son kaydedilen taktiği kadroya uydurur: kadrodan çıkan oyuncunun (satış, PAF'a iniş) yuvası en
  * uygun oyuncuyla doldurulur; formasyon, roller, talimatlar ve senaryolar korunur. Yerine giren
- * oyuncu senaryo formasyonlarında da onun yerine geçer. Yedeklerden, senaryo değişikliklerinden,
- * vuruculardan, hedef forvetten ve oyuncu talimatlarından geçersiz olanlar düşer. Taktik hiç
- * okunamıyorsa (şema) otomatik dizilim.
+ * oyuncu senaryo formasyonlarında da onun yerine geçer. Yedek kulübesinden eksilenin (ilk 11'e
+ * geçen, kadrodan çıkan, o maçta oynayamayan) yeri kalan en güçlü oyuncuyla dolar
+ * (`refillBench`). Senaryo değişikliklerinden, vuruculardan, hedef forvetten ve oyuncu
+ * talimatlarından geçersiz olanlar düşer. Taktik hiç okunamıyorsa (şema) otomatik dizilim.
  */
 export function repairTactic(saved: unknown, squad: PlayerInternal[]): Tactic {
   return tryRepair(saved, squad) ?? autoTactic(squad);
+}
+
+/**
+ * Eksilen yedek kulübesini doldurur: menajerin seçtiği yedeklerden kalanlar yerinde kalır, boşalan
+ * her yer ilk 11'de ve kulübede olmayan en güçlü oyuncuyla dolar (eşitlikte id; aynı kadro her
+ * çağrıda aynı kulübeyi verir). Kulübede kaleci kalmadıysa ve boşta kaleci varsa ilk boş yer onun
+ * (sakatlanan kalecinin yerine saha oyuncusu geçmesin). Kulübe menajerin bıraktığından büyümez.
+ */
+function refillBench(
+  kept: string[],
+  size: number,
+  squad: PlayerInternal[],
+  starterIds: ReadonlySet<string>,
+): string[] {
+  if (kept.length >= size) return kept;
+  const bench = [...kept];
+  const taken = new Set([...starterIds, ...kept]);
+  const free = squad
+    .filter((p) => !taken.has(p.id))
+    .sort((a, b) => b.currentAbility - a.currentAbility || a.id.localeCompare(b.id));
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const hasKeeper = bench.some((id) => byId.get(id)?.position === "GK");
+  const keeper = hasKeeper ? undefined : free.find((p) => p.position === "GK");
+  const order = keeper ? [keeper, ...free.filter((p) => p !== keeper)] : free;
+  for (const p of order) {
+    if (bench.length >= size) break;
+    bench.push(p.id);
+  }
+  return bench;
 }
 
 /** `repairTactic`'in onarımı; kayıt kullanılamıyorsa (şema, 11 kişi çıkmıyor) null. */
@@ -70,7 +100,12 @@ function tryRepair(saved: unknown, squad: PlayerInternal[]): Tactic | null {
 
   const starters = lineup as LineupSlot[];
   const starterIds = new Set(starters.map((s) => s.playerId));
-  const bench = tactic.bench.filter((id) => inSquad.has(id) && !used.has(id));
+  const bench = refillBench(
+    tactic.bench.filter((id) => inSquad.has(id) && !used.has(id)),
+    tactic.bench.length,
+    squad,
+    starterIds,
+  );
   const keep = (plans: SubstitutionPlan[] | undefined) =>
     plans?.filter((p) => starterIds.has(p.outPlayerId) && bench.includes(p.inPlayerId));
   // Yuvası doldurulan oyuncu: eski oyuncunun id'si → yerine gelenin.

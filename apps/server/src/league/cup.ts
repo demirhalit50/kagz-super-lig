@@ -17,7 +17,7 @@ import { generateMatchSeed, hashSeed } from "../domain/commit-reveal";
 import { drawOrder } from "../domain/fixture-draw";
 import { notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
-import { generalPositions } from "./divisions";
+import { generalPositions, generalStandings } from "./divisions";
 import { addTransaction } from "./finance";
 
 /**
@@ -29,7 +29,8 @@ import { addTransaction } from "./finance";
  * - Kura tohumu açık verilerden türetilir (`cupDrawSeed`): sezonun kura tohumu ve önceki turun
  *   (oynanınca açıklanan) maç tohumları. Ligde daha altta olan iç sahada oynar; final tarafsız.
  * - Maç berabere biterse uzatma, yine eşitse penaltı atışları; ligde en az `cup.underdogGap` sıra
- *   aşağıdaki takım kupa ateşi alır. Tur geçene, finalistlere ödül.
+ *   aşağıdaki takım kupa ateşi alır (maç kilitlenirken güncel sıraya göre, `cupUnderdog`). Tur
+ *   geçene, finalistlere ödül.
  * Kupa maçları `fixtures`'ta `competition = 'cup'` ile durur; lig hesaplarına girmez.
  */
 
@@ -76,6 +77,23 @@ export function cupDrawSeed(
  */
 export async function leaguePositions(db: Db, season: number): Promise<Map<string, number>> {
   return generalPositions(db, season);
+}
+
+/**
+ * Kupa ateşi alan takım (GAME_DESIGN › Lig kupası): güncel genel sırada rakibinden en az `gap` sıra
+ * aşağıda olan. İki takımdan biri ligde henüz maç oynamadıysa sıra kuradan ibarettir: kimse almaz.
+ */
+export function cupUnderdog(
+  standings: ReadonlyMap<string, { position: number; played: number }>,
+  homeClubId: string,
+  awayClubId: string,
+  gap: number,
+): string | null {
+  const home = standings.get(homeClubId);
+  const away = standings.get(awayClubId);
+  if (!home || !away || home.played === 0 || away.played === 0) return null;
+  if (Math.abs(home.position - away.position) < gap) return null;
+  return home.position > away.position ? homeClubId : awayClubId;
 }
 
 /** `after` anından sonraki ilk kupa maç saati (`cup.matchCron`, lig saat diliminde). */
@@ -177,7 +195,6 @@ async function drawRound(
   const order = drawOrder(participants, seed);
   const positions = await leaguePositions(tx, season);
   const rank = (id: string) => positions.get(id) ?? 0;
-  const gap = await getSetting(tx, "cup.underdogGap");
 
   const lockMinutes = await getSetting(tx, "league.tacticLockMinutes");
   const earliest = new Date(now.getTime() + (lockMinutes + 60) * 60_000);
@@ -192,7 +209,6 @@ async function drawRound(
     const b = order[i + 1]!;
     // Ligde daha altta olan (sıra numarası büyük) iç sahada.
     const [home, away] = rank(a) >= rank(b) ? [a, b] : [b, a];
-    const underdog = Math.abs(rank(a) - rank(b)) >= gap ? home : null;
     const matchSeed = generateMatchSeed();
     const [fixture] = await tx
       .insert(fixtures)
@@ -212,7 +228,8 @@ async function drawRound(
       position,
       fixtureId: fixture!.id,
       neutral: final,
-      underdogClubId: underdog,
+      // Kupa ateşi kurada değil, maç kilitlenirken belli olur (`cupMatchSetup`).
+      underdogClubId: null,
     });
     ties++;
   }
@@ -223,10 +240,14 @@ async function drawRound(
   return ties;
 }
 
-/** Kilitte: kupa maçının motor ayarları (uzatma, penaltı, tarafsız saha) ve kupa ateşi. */
+/**
+ * Kilitte: kupa maçının motor ayarları (uzatma, penaltı, tarafsız saha) ve kupa ateşi. Kupa ateşi
+ * o anki lig sırasına göre belirlenir ve eşleşmeye yazılır (kura anındaki sıra değil: 1. turun
+ * kurası sezon başında, herkes 0 puandayken çekilir).
+ */
 export async function cupMatchSetup(
   tx: Db,
-  fixture: { id: string },
+  fixture: { id: string; season: number; homeClubId: string; awayClubId: string },
 ): Promise<{
   config: Partial<EngineConfig>;
   underdogClubId: string | null;
@@ -236,6 +257,18 @@ export async function cupMatchSetup(
 }> {
   const [tie] = await tx.select().from(cupTies).where(eq(cupTies.fixtureId, fixture.id));
   const rules = await cupRules(tx);
+  const underdogClubId =
+    tie && rules.underdogBonus > 0
+      ? cupUnderdog(
+          await generalStandings(tx, fixture.season),
+          fixture.homeClubId,
+          fixture.awayClubId,
+          rules.underdogGap,
+        )
+      : null;
+  if (tie && tie.underdogClubId !== underdogClubId) {
+    await tx.update(cupTies).set({ underdogClubId }).where(eq(cupTies.id, tie.id));
+  }
   return {
     final: tie?.neutral === true,
     config: {
@@ -243,7 +276,7 @@ export async function cupMatchSetup(
       penaltyShootout: true,
       ...(tie?.neutral ? { homeAdvantage: 0 } : {}),
     },
-    underdogClubId: rules.underdogBonus > 0 ? (tie?.underdogClubId ?? null) : null,
+    underdogClubId,
     underdogBonus: rules.underdogBonus,
   };
 }
@@ -406,6 +439,13 @@ export async function cupState(db: Db, season?: number): Promise<Cup> {
     .leftJoin(matches, eq(matches.fixtureId, cupTies.fixtureId))
     .where(eq(cupTies.season, target))
     .orderBy(asc(cupTies.position), asc(cupTies.createdAt), asc(cupTies.id));
+  // Kupa ateşi: kilitlenen maçta uygulanan (kayıtlı) takım; kilitlenmemiş maçta o anki lig
+  // sırasına göre alacak olan (maç kilitlenene kadar sıra değişirse o da değişir).
+  const rules = await cupRules(db);
+  const standings =
+    rules.underdogBonus > 0 && rows.some((r) => r.fixture.status === "scheduled")
+      ? await generalStandings(db, target)
+      : null;
   const toTie = (r: (typeof rows)[number]): CupTie => {
     const played = r.fixture.status === "played" && r.match !== null;
     const m = r.match;
@@ -427,7 +467,11 @@ export async function cupState(db: Db, season?: number): Promise<Cup> {
       decidedBy: played ? (penalties ? "penalties" : m!.extraTime ? "extraTime" : "regular") : null,
       penalties,
       winnerClubId: played ? r.tie.winnerClubId : null,
-      underdogClubId: r.tie.underdogClubId,
+      underdogClubId:
+        r.fixture.status === "scheduled"
+          ? standings &&
+            cupUnderdog(standings, r.fixture.homeClubId, r.fixture.awayClubId, rules.underdogGap)
+          : r.tie.underdogClubId,
     };
   };
   const finalRound = rounds.at(-1)!;
@@ -445,7 +489,7 @@ export async function cupState(db: Db, season?: number): Promise<Cup> {
     })),
     championClubId:
       finalTie && finalTie.fixture.status === "played" ? finalTie.tie.winnerClubId : null,
-    rules: await cupRules(db),
+    rules,
   };
 }
 

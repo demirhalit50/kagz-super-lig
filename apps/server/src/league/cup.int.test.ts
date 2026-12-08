@@ -7,6 +7,7 @@ import type { Db } from "../db/client";
 import {
   budgetTransactions,
   cupRounds,
+  cupTies,
   fixtures,
   matchInputs,
   matches,
@@ -17,7 +18,7 @@ import { drawOrder } from "../domain/fixture-draw";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
-import { cupDrawSeed } from "./cup";
+import { cupDrawSeed, cupUnderdog } from "./cup";
 import { startSeason } from "./service";
 
 const STARTS_ON = "2027-03-01";
@@ -120,9 +121,8 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
       const tie = c.rounds[0]!.ties.find((t) => pair.includes(t.homeClubId))!;
       expect(new Set([tie.homeClubId, tie.awayClubId])).toEqual(new Set(pair));
       expect(lot.indexOf(tie.homeClubId)).toBeGreaterThan(lot.indexOf(tie.awayClubId));
-      // Kupa ateşi: en az 4 sıra fark varsa alttaki takım.
-      const gap = lot.indexOf(tie.homeClubId) - lot.indexOf(tie.awayClubId);
-      expect(tie.underdogClubId).toBe(gap >= 4 ? tie.homeClubId : null);
+      // Kupa ateşi kurada belli olmaz: ligde maç oynanmadan sıra kuradan ibarettir, kimse almaz.
+      expect(tie.underdogClubId).toBeNull();
     }
   });
 
@@ -194,7 +194,7 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
       expect(t.status).toBe("played");
       expect(t.score).not.toBeNull();
       expect(t.winnerClubId).not.toBeNull();
-      // Kupa ayarları maç girdisinde: uzatma, penaltı; kupa ateşi alttaki takıma.
+      // Kupa ayarları maç girdisinde: uzatma, penaltı. Ligde maç oynanmadı: kupa ateşi yok.
       const [input] = await db
         .select()
         .from(matchInputs)
@@ -203,9 +203,9 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
       expect(input!.input.config.homeAdvantage).not.toBe(0);
       // Final dışındaki kupa maçı büyük maç değil (GAME_DESIGN › Kişilik maçta).
       expect(input!.input.config.personality!.ambitiousBonus).toBe(0);
-      expect(input!.input.home.underdogBonus).toBe(
-        t.underdogClubId === t.homeClubId ? 0.5 : undefined,
-      );
+      expect(t.underdogClubId).toBeNull();
+      expect(input!.input.home.underdogBonus).toBeUndefined();
+      expect(input!.input.away.underdogBonus).toBeUndefined();
       const s = t.score!;
       if (s.home !== s.away) {
         expect(t.winnerClubId).toBe(s.home > s.away ? t.homeClubId : t.awayClubId);
@@ -321,5 +321,120 @@ describe.runIf(HAS_TEST_DB)("lig kupası (gerçek veritabanı)", () => {
   it("kupası olmayan sezon 404", async () => {
     const res = await app.inject({ method: "GET", url: "/api/cup?season=9", headers: { cookie } });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("kupa ateşi: kimin alacağı (cupUnderdog)", () => {
+  const table = (rows: [string, number, number][]) =>
+    new Map(rows.map(([id, position, played]) => [id, { position, played }]));
+
+  it("ligde en az `gap` sıra aşağıdaki takım alır; ev sahibi ya da deplasman fark etmez", () => {
+    const s = table([
+      ["a", 1, 3],
+      ["b", 5, 3],
+      ["c", 4, 3],
+    ]);
+    expect(cupUnderdog(s, "a", "b", 4)).toBe("b");
+    expect(cupUnderdog(s, "b", "a", 4)).toBe("b");
+    // 3 sıra fark yetmez.
+    expect(cupUnderdog(s, "a", "c", 4)).toBeNull();
+  });
+
+  it("iki takımdan biri ligde maç oynamadıysa ya da tabloda yoksa kimse almaz", () => {
+    const s = table([
+      ["a", 1, 0],
+      ["b", 6, 0],
+      ["c", 2, 1],
+      ["d", 6, 1],
+    ]);
+    expect(cupUnderdog(s, "a", "b", 4)).toBeNull();
+    expect(cupUnderdog(s, "a", "d", 4)).toBeNull();
+    expect(cupUnderdog(s, "c", "d", 4)).toBe("d");
+    expect(cupUnderdog(s, "c", "yok", 4)).toBeNull();
+  });
+});
+
+describe.runIf(HAS_TEST_DB)("kupa ateşi maç kilitlenirken belli olur (gerçek veritabanı)", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  let app: FastifyInstance;
+  let cookie: string;
+
+  const cup = async (): Promise<Cup> => {
+    const res = await app.inject({ method: "GET", url: "/api/cup", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    return CupSchema.parse(res.json());
+  };
+  const positions = async () => {
+    const res = await app.inject({ method: "GET", url: "/api/standings", headers: { cookie } });
+    const rows = (res.json() as { rows: { clubId: string; position: number; played: number }[] })
+      .rows;
+    return new Map(rows.map((r) => [r.clubId, r]));
+  };
+
+  beforeAll(async () => {
+    ({ db, close } = await createTestDb());
+    const clubsOf = await seedTestLeague(db, 6);
+    await db.insert(settings).values([
+      { key: "league.teams", value: 6 },
+      { key: "auction.enabled", value: false },
+      // 6 takımda her eşleşmede sıra farkı çıksın diye eşik küçük.
+      { key: "cup.underdogGap", value: 1 },
+    ]);
+    app = await buildApp({ db, config: testConfig });
+    cookie = await login(app, clubsOf[0]!.email);
+    await startSeason(db, { startsOn: STARTS_ON, actor: null });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await close?.();
+  });
+
+  it("kurada kimse almaz; lig oynanınca güncel sıraya göre görünür, kilitte yazılır", async () => {
+    // Sezon başı: herkes 0 maç. Eşik 1 olsa bile kupa ateşi yok.
+    expect((await cup()).rounds[0]!.ties.every((t) => t.underdogClubId === null)).toBe(true);
+
+    // Ligin ilk haftası oynanır: artık sıra gerçek.
+    await db
+      .update(fixtures)
+      .set({ scheduledAt: new Date(Date.now() - 60_000) })
+      .where(and(eq(fixtures.competition, "league"), eq(fixtures.round, 1)));
+    await runMatchday(db);
+    const table = await positions();
+    expect([...table.values()].every((r) => r.played === 1)).toBe(true);
+
+    // Kilitlenmemiş maçta: o anki sıraya göre alttaki takım (ev sahibi olmak zorunda değil).
+    const ties = (await cup()).rounds[0]!.ties;
+    for (const t of ties) {
+      const lower =
+        table.get(t.homeClubId)!.position > table.get(t.awayClubId)!.position
+          ? t.homeClubId
+          : t.awayClubId;
+      expect(t.status).toBe("scheduled");
+      expect(t.underdogClubId).toBe(lower);
+    }
+    // Veritabanında henüz yazılı değil (kilitte yazılır).
+    const before = await db.select().from(cupTies);
+    expect(before.every((t) => t.underdogClubId === null)).toBe(true);
+
+    // Kupa turu oynanır: girdide artı o takımda, eşleşmede kayıtlı.
+    await db
+      .update(fixtures)
+      .set({ scheduledAt: new Date(Date.now() - 60_000) })
+      .where(and(eq(fixtures.competition, "cup"), eq(fixtures.round, 1)));
+    await runMatchday(db);
+    const played = (await cup()).rounds[0]!.ties;
+    for (const t of played) {
+      const expected = ties.find((x) => x.fixtureId === t.fixtureId)!.underdogClubId;
+      expect(t.status).toBe("played");
+      expect(t.underdogClubId).toBe(expected);
+      const [input] = await db
+        .select()
+        .from(matchInputs)
+        .where(eq(matchInputs.fixtureId, t.fixtureId));
+      expect(input!.input.home.underdogBonus).toBe(expected === t.homeClubId ? 0.5 : undefined);
+      expect(input!.input.away.underdogBonus).toBe(expected === t.awayClubId ? 0.5 : undefined);
+    }
   });
 });
