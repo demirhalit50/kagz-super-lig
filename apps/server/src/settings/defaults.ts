@@ -1722,7 +1722,7 @@ export const SETTINGS = {
   },
   "derby.commentaryMultiplier": {
     schema: z.number().min(1).max(3),
-    // TODO(design): "spiker derbiyi daha çok anlatır" için seçtiğim değer (Hamıbıra'ya soruldu).
+    // "Spiker derbiyi daha çok anlatır": Hamıbıra kararı (2026-12-08), 30 → 45 satır.
     default: 1.5,
     description: "Derbide spikerin anlatım satırı sınırının çarpanı",
   },
@@ -1963,9 +1963,10 @@ export const SETTINGS = {
       attempts: z.number().int().min(1).max(10),
       perRun: z.number().int().min(1).max(50),
     }),
-    // TODO(design): Hamıbıra'nın onayı bekleniyor. Bir maçta ~80 önemli olay var (şutların çoğu
-    // dahil); 30 satır goller, kartlar, değişiklikler ve en büyük fırsatlar için yetiyor. Yazılmamış
-    // eski maçlar (spiker kapalıyken ya da sınır dolmuşken oynananlar) sonradan yazılmaz.
+    // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Yapay zeka spiker › Maç anlatımı ne zaman yazılır).
+    // Bir maçta ~80 önemli olay var (şutların çoğu dahil); 30 satır goller, kartlar, değişiklikler ve
+    // en büyük fırsatlar için yetiyor. Yazılmamış eski maçlar (spiker kapalıyken ya da sınır
+    // dolmuşken oynananlar) sonradan yazılmaz.
     default: { matchLines: 30, maxAgeHours: 48, attempts: 3, perRun: 6 },
     description:
       "Spiker üretimi: maç başına en çok anlatım satırı, en çok kaç saat önce oynanmış maç yazılır, maç başına deneme hakkı, bir çalışmada en çok kaç maç",
