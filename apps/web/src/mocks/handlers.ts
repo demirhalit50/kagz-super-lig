@@ -52,6 +52,7 @@ import {
   updatePlayer,
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
+import { mockMatchFixingCases, resetMatchFixing } from "./match-fixing";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import {
   asKitKind,
@@ -665,6 +666,7 @@ function seedAudit() {
 /** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
 export function resetMockSession() {
   resetTournaments();
+  resetMatchFixing();
   resetSeasonGoals();
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
@@ -2843,6 +2845,11 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return commentatorState();
+  }),
+
+  handle(contract.adminListMatchFixing, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    return mockMatchFixingCases(session.user());
   }),
 
   ...liveHandlers(() => session.user()),

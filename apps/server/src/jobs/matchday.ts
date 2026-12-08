@@ -65,6 +65,7 @@ import { assignDueSponsors } from "../league/sponsor";
 import { getSetting } from "../settings/service";
 import { settleBetting } from "../social/betting";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
+import { scoreMatchFixing } from "../social/match-fixing";
 import type { VoiceBackend } from "../voice/livekit";
 import { closeEndedMatchRooms } from "../voice/rooms";
 
@@ -546,6 +547,8 @@ async function finalizeFixture(
     if (fixture.competition === "tournament") await recordTournamentResult(tx, fixture, at);
     return;
   }
+  // Şike tespiti (GAME_DESIGN › Şike tespiti): oyuncuların maç sonrası durumu yazılmadan önce.
+  await scoreMatchFixing(tx, fixture, input, at);
   await recordAvailability(tx, fixture, input, {
     events: match.events,
     injuries: aftermath.injuries,

@@ -1998,6 +1998,85 @@ export const SETTINGS = {
     default: 10,
     description: "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
   },
+  // --- Şike tespiti (GAME_DESIGN › Admin paneli ve güven › Şike tespiti; kullanıcı kararı,
+  // 2026-12-08). TODO(design): bütün sayılar Halit'in Claude'unun önerisi ("eşikleri sen ayarla").
+  "matchFixing.rules": {
+    schema: z.object({
+      /** Kırmızı bülten eşiği ve "Şüpheli maçlar" listesine girme eşiği. */
+      threshold: z.number().int().min(1).max(100),
+      watch: z.number().int().min(0).max(100),
+      /** En iyi 11'e giren en düşük kondisyon. */
+      fitCondition: z.number().min(0).max(100),
+      strength: z.object({
+        free: z.number().min(0),
+        perPoint: z.number().min(0),
+        max: z.number().int().min(0).max(100),
+      }),
+      position: z.object({
+        minPenalty: z.number().int().min(1),
+        perPlayer: z.number().int().min(0),
+        keeper: z.number().int().min(0),
+        max: z.number().int().min(0).max(100),
+      }),
+      passive: z.object({
+        recentMatches: z.number().int().min(1).max(20),
+        baseline: z.number().min(2).max(10),
+        free: z.number().min(0),
+        perPoint: z.number().min(0),
+        max: z.number().int().min(0).max(100),
+      }),
+      ownBet: z.number().int().min(0).max(100),
+      othersBet: z.object({ minStake: z.number().int().min(1), points: z.number().int().min(0) }),
+      race: z.object({ gap: z.number().int().min(0), points: z.number().int().min(0) }),
+      trade: z.object({
+        days: z.number().int().min(1),
+        ratio: z.number().min(1),
+        points: z.number().int().min(0),
+      }),
+      exceptions: z.object({
+        injuredMin: z.number().int().min(1),
+        rotationDays: z.number().min(0),
+        factor: z.number().min(0).max(1),
+      }),
+    }),
+    default: {
+      threshold: 50,
+      watch: 30,
+      fitCondition: 80,
+      strength: { free: 3, perPoint: 5, max: 40 },
+      position: { minPenalty: 12, perPlayer: 8, keeper: 20, max: 30 },
+      passive: { recentMatches: 5, baseline: 6, free: 1, perPoint: 8, max: 24 },
+      ownBet: 30,
+      othersBet: { minStake: 500, points: 10 },
+      race: { gap: 3, points: 10 },
+      trade: { days: 30, ratio: 2, points: 15 },
+      exceptions: { injuredMin: 3, rotationDays: 2, factor: 0.5 },
+    },
+    description:
+      "Şike tespiti: kırmızı bülten ve izleme eşiği, en iyi 11 için kondisyon, işaret ağırlıkları (kadro gücü, mevki dışı, pasif taktik, kendi takımına iddia, başkasının iddiası, rakip yarışta, dengesiz takas) ve istisnalar",
+  },
+  "matchFixing.claimsPerSeason": {
+    schema: z.number().int().min(0).max(20),
+    // TODO(design): kullanıcı kararı (sezonda 3).
+    default: 3,
+    description: "Şike iddiası: menajer başına sezonda en çok iddia",
+  },
+  "matchFixing.moralePenalty": {
+    schema: z.object({
+      amount: z.number().min(0).max(2),
+      matches: z.number().int().min(1).max(10),
+    }),
+    // TODO(design): basın toplantısının düşük morali (press.moraleEffect) kadar, 3 maç.
+    default: { amount: 0.25, matches: 3 },
+    description:
+      "Şike moral cezası: sonraki kaç lig maçında bütün oyuncuların özelliklerinden ne kadar düşülür",
+  },
+  "matchFixing.simulations": {
+    schema: z.number().int().min(10).max(1000),
+    // TODO(design): kullanıcı kararı (~200).
+    default: 200,
+    description: "Şike taraması: karşı-olgu simülasyonunda her dizilim için oynatılan maç sayısı",
+  },
 } as const satisfies Record<
   string,
   { schema: z.ZodTypeAny; default: unknown; description: string }

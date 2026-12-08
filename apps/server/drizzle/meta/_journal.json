@@ -589,6 +589,13 @@
       "when": 1796726030504,
       "tag": "0083_push_tournament",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796733239687,
+      "tag": "0084_match_fixing_scores",
+      "breakpoints": true
     }
   ]
 }

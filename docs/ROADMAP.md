@@ -81,7 +81,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; say�
 - [ ] [B] 2D maç görseli, açık kalanlar (motor, yalnızca görsel; Hamıbıra isteği, 2026-12-08; ayrıntı Notlar › "2D maç görseli: kesilen pas, blok, duran toptan pas"): (1) açık oyunda başarılı pasların ~%40'ında top, alıcı yetişemediği için motorun seçtiği noktadan 10 m'den fazla kayıyor (top yine alıcıya gidiyor); (2) motorun şut noktası (xG) ile ekrandaki şut yeri çoğu zaman birkaç metre farklı. Sonuç, olaylar ve istatistik değişmez (aynı seed'le birebir); denge ve adalet testleri koşar, motor sürümü artar
 - [ ] [S][F] Şike tespiti ve cezaları (kullanıcı isteği, 2026-12-08; GAME_DESIGN › Admin paneli ve güven › Şike tespiti; sunucu `social/match-fixing*.ts`, Halit'in Claude'u)
   - [x] [S] Sözleşme: şüphe puanı, şüpheli maçlar listesi, cezalar, şike iddiası, tarama ve simülasyon uçları; `matchFixing` mesaj kutusu ve bildirim türü, `matchFixing` haber türü, `fine` bütçe hareketi, eksi cüzdan
-  - [ ] [F] (sunucu) Şüphe puanı (lig maçı bitince) ve kırmızı bülten (adminlerin mesaj kutusu ve telefon), işlem kaydında yalnızca adminlerin gördüğü kayıtlar
+  - [x] [F] (sunucu) Şüphe puanı (lig maçı bitince) ve kırmızı bülten (adminlerin mesaj kutusu ve telefon), işlem kaydında yalnızca adminlerin gördüğü kayıtlar
   - [ ] [F] (sunucu) Cezalar: puan silme, para cezası, kupon iptali (eksi cüzdan), moral cezası, herkese duyuru; kendi kulübünün maçında admin karar veremez
   - [ ] [F] (sunucu) Şike iddiası: sezonda 3, admin kuyruğu, karara bağlama
   - [ ] [F] (sunucu) Detaylı tarama ve karşı-olgu simülasyonu (maç günü işinde)

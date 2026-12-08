@@ -8,6 +8,7 @@ import { FixturesAdmin } from "@/features/admin/FixturesAdmin";
 import { GroupInviteCard } from "@/features/admin/GroupInviteCard";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { LeagueAdmin } from "@/features/admin/LeagueAdmin";
+import { MatchFixingAdmin } from "@/features/admin/MatchFixingAdmin";
 import { TransferWindowAdmin } from "@/features/admin/TransferWindowAdmin";
 import { PlayersAdmin } from "@/features/admin/PlayersAdmin";
 import { SettingsAdmin } from "@/features/admin/SettingsAdmin";
@@ -25,6 +26,7 @@ const TABS = [
   { key: "commentator", label: "Spiker" },
   { key: "invite", label: "Davet" },
   { key: "news", label: "Duyuru" },
+  { key: "fixing", label: "Şike" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -71,7 +73,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
       <div
         role="tablist"
         aria-label="Admin"
-        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-7"
+        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1 sm:grid-cols-8"
       >
         {TABS.map((t) => (
           <button
@@ -104,6 +106,7 @@ function AdminPanel({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
         </>
       )}
       {tab === "players" && <PlayersAdmin />}
+      {tab === "fixing" && <MatchFixingAdmin />}
       {tab === "settings" && <SettingsAdmin />}
       {tab === "commentator" && <CommentatorAdmin />}
       {tab === "invite" && (

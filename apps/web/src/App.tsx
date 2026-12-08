@@ -6,6 +6,7 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/features/auth/PasswordResetPages";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { AdminPage } from "@/pages/AdminPage";
+import { MatchFixingPage } from "@/pages/MatchFixingPage";
 import { AuditLogPage } from "@/pages/AuditLogPage";
 import { InboxPage } from "@/pages/InboxPage";
 import { ClubPage } from "@/pages/ClubPage";
@@ -231,6 +232,7 @@ export function App() {
         <Route path="matches/:fixtureId" element={<MatchPage />} />
         <Route path="matches/:fixtureId/3d" element={<Goal3DPage />} />
         <Route path="admin" element={<AdminPage />} />
+        <Route path="admin/match-fixing/:fixtureId" element={<MatchFixingPage />} />
         <Route path="log" element={<AuditLogPage />} />
         <Route path="how-to-play" element={<HowToPlayPage />} />
         <Route path="profile" element={<ProfilePage />} />

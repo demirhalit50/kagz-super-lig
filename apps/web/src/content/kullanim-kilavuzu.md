@@ -747,6 +747,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Gizli değerler:** Potansiyel ve gelişim katsayısı yöneticiye de gizlidir.
 - **Doğrulanabilir maçlar:** Sonucu kimse değiştiremez; isteyen maçı yeniden oynatıp kontrol eder.
 - **Yöneticinin yapabildikleri:** Sezon başlatma, maç saatini değiştirme, maç iptali (oynanmamış ya da hükmen 3-0), ligi yeniden başlatma, sırada bekleyen kulüpleri hiç maç oynanmadan lige alma (fikstür yeniden dağıtılır), ligi iptal etme, ligi sıfırlama, bot takım ekleme, transfer dönemini erken açma ya da kapatma, maç günü hızı, duyuru. Bunların hepsi işlem kaydına düşer.
+- **Şike tespiti (yöneticiler):** Her lig maçı bitince sunucu, menajerli iki kulübe bir şüphe puanı verir: sahadaki 11 en iyi 11'in çok altındaysa, oyuncular mevkisi dışındaysa, taktik her zamankinden çok pasifse, menajer kendi takımının kazanmamasına iddia oynadıysa puan artar (sakatlık, kupa rotasyonu ve "Gençlere süre" hedefi puanı düşürür). 50 ve üstü kırmızı bülten olarak yöneticilerin mesaj kutusuna ve telefonuna gelir; Admin › Şike sekmesinde şüpheli maçlar listelenir. Bu puanlar herkese açık değildir. Yönetici kendi kulübünün maçında karar veremez.
 - **Ligi sıfırlama:** Hesaplar ve kulüp kimlikleri (ad, renk, arma, maskot) kalır. Oyuncular, maçlar, bütçe hareketleri, iddialar silinir. Herkese aynı güçte yeni bir kadro ve 14 M € verilir, jetonlar başa döner. 1. sezon başlayana kadar ara dönem olur ve bir transfer dönemi açılır.
 - **Ayrılan menajer:** Ligden ayrılan menajerin kulübünü yönetici bota devreder.
 
