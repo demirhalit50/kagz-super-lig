@@ -84,10 +84,9 @@ describe("oyuncu profili", () => {
     fireEvent.click(seasons[0]!);
     expect(seasons[0]).toHaveAttribute("aria-pressed", "true");
     const { history } = await api.getPlayer({ params: { playerId: p.id } });
-    expect(
-      screen.getByText(
-        `${history[0]!.season}. sezon · ${history[0]!.age} yaş · MY ${history[0]!.currentAbility}`,
-      ),
-    ).toBeInTheDocument();
+    // MY sayısı renkli ayrı bir öğede; altyazının tüm metnine bakılır.
+    expect(chart.closest("figure")?.querySelector("figcaption")).toHaveTextContent(
+      `${history[0]!.season}. sezon · ${history[0]!.age} yaş · MY ${history[0]!.currentAbility}`,
+    );
   });
 });
