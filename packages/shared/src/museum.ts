@@ -103,6 +103,11 @@ export const ClubMuseumSchema = z
     /** Maç sayısına göre azalan. */
     legends: z.array(LegendSchema),
     records: ClubRecordsSchema,
+    /**
+     * Salı Turnuvası şampiyonluk sayısı (GAME_DESIGN › Salı Turnuvası; müze sayacı). İsteğe bağlı
+     * (geriye uyumlu). Turnuva maçları müzenin başka hiçbir kaydına girmez.
+     */
+    tournamentTitles: z.number().int().min(0).optional(),
     rules: z.object({ legendCount: z.number().int().min(1) }).strict(),
   })
   .strict();

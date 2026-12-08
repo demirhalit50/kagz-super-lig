@@ -86,6 +86,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | **Arma / Forma / Maskot** | Kulüp kimliği                                                   |
 | **Menajerler**            | Bütün menajerlerin kaydı, menajer sayfası, ikili geçmiş         |
 | **Sezon hedefi**          | Sezon başında hedef seçimi, ilerleme, herkesin hedefi           |
+| **Salı Turnuvası**        | Kayıt, eşleşme tablosu, kura doğrulama, geçmiş turnuvalar       |
 | **Müze**                  | Kupa dolabı, efsaneler, rekorlar                                |
 | **Haberler**              | Spiker haberleri, duyurular, **Sosyal** sekmesi (sosyal akış)   |
 | **Haftanın golü**         | Haftanın en güzel 5 golü ve oylama                              |
@@ -647,6 +648,15 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Cevap:** Karşı taraf kabul ya da ret eder; sen kabul edilene kadar geri çekebilirsin.
 - **Maç:** Teklif eden ev sahibidir. Kayıtlı taktiklerle oynanır, herkes canlı izler, canlı taktik değişikliği yapılır.
 - **Hiçbir etkisi yoktur:** Sakatlık yok, kondisyon düşmez, kart cezası yok. Para, gelişim, istatistik, puan, iddia ve ödül yok. Tamamen eğlence ve deneme içindir.
+
+### Salı Turnuvası (**Salı Turnuvası**)
+
+- Sezon içinde her Salı 21:00'de isteyenlerin katıldığı hızlı bir eleme turnuvası. O gün lig, kupa ya da play-off maçı varsa oynanmaz.
+- **Kayıt:** Turnuva sayfasında **Katıl** dersin; kayıt 20:00'de kapanana kadar **Vazgeç** diyebilirsin. 8 ya da daha çok kulüp katılırsa 8, 4–7 kulüp katılırsa 4 kulüple oynanır; 4'ün altında oynanmaz. Yer yoksa en uzun süredir oynamamış olanlar girer.
+- **Kura:** Kayıt kapanınca çekilir. Kura tohumunun özeti turnuva açılırken yayımlanır, tohum kayıt kapanınca açıklanır; **Kurayı doğrula** ile eşleşmeleri tarayıcında kendin hesaplarsın.
+- **Maçlar:** Kayıtlı taktiğinle oynanır (kuradan itibaren kilitli), canlı değişiklik yapabilirsin. Hız sabit 15x, berabere biterse doğrudan penaltı. Turlar arasında 3 dakika.
+- **Etkisi yok:** Kondisyon, sakatlık, kart, gelir, gelişim, istatistik ve resmi maç sayıları etkilenmez.
+- **Ödül:** Şampiyona 1500, finaliste 500 jeton. Şampiyonluk menajer sayfasında ve kulüp müzesinde sayılır; geçmiş turnuvalar sayfanın altında.
 
 ## 17. İddia ve jeton (**İddia** sayfası)
 

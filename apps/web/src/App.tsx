@@ -42,6 +42,7 @@ import { HowToPlayPage } from "@/pages/HowToPlayPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { ManagerPage, ManagersPage } from "@/pages/ManagersPage";
 import { SeasonGoalPage } from "@/pages/SeasonGoalPage";
+import { TournamentDetailPage, TournamentPage } from "@/pages/TournamentPage";
 
 export function App() {
   return (
@@ -222,6 +223,8 @@ export function App() {
           }
         />
         <Route path="season-goal" element={<SeasonGoalPage />} />
+        <Route path="tournament" element={<TournamentPage />} />
+        <Route path="tournament/:tournamentId" element={<TournamentDetailPage />} />
         <Route path="managers" element={<ManagersPage />} />
         <Route path="managers/:userId" element={<ManagerPage />} />
         <Route path="fixtures" element={<FixturesPage />} />

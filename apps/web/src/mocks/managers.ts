@@ -15,6 +15,7 @@ import {
   type ManagerSummary,
 } from "@kagz/shared";
 import { clubs, fixturesWithScores, mockUser } from "./data";
+import { tournamentTitlesOf } from "./tournament";
 
 /** Bir kulübün menajerinin kullanıcı id'si (oturumdaki kullanıcı kendi id'siyle). */
 const userIdOf = (clubId: string) =>
@@ -169,6 +170,11 @@ export function managerProfile(userId: string): ManagerProfile | null {
       },
     ],
     seasonGoals: [],
-    tournamentTitles: [],
+    tournamentTitles: tournamentTitlesOf(club.id).map((t) => ({
+      tournamentId: t.id,
+      season: t.season,
+      startsAt: t.startsAt,
+      clubId: club.id,
+    })),
   };
 }

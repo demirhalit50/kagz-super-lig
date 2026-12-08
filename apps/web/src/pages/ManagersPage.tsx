@@ -6,7 +6,7 @@ import {
   type ManagerProfile,
   type ManagerRecord,
 } from "@kagz/shared";
-import { ChevronRight, Target, Trophy } from "lucide-react";
+import { ChevronRight, Medal, Target, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
@@ -152,8 +152,13 @@ function Honours({ profile, clubs }: { profile: ManagerProfile; clubs: Map<strin
   const short = (id: string) => clubs.get(id)?.shortName ?? "?";
   const best = profile.bestLeagueFinish;
   const goals = profile.seasonGoals ?? [];
+  const cups = profile.tournamentTitles ?? [];
   const empty =
-    profile.titles.length === 0 && profile.awards.length === 0 && !best && goals.length === 0;
+    profile.titles.length === 0 &&
+    profile.awards.length === 0 &&
+    !best &&
+    goals.length === 0 &&
+    cups.length === 0;
   return (
     <section aria-label="Başarılar" className={card}>
       <h2 className={sectionTitle}>Başarılar</h2>
@@ -181,6 +186,13 @@ function Honours({ profile, clubs }: { profile: ManagerProfile; clubs: Map<strin
               <span className="text-muted">
                 · {best.season}. sezon · {short(best.clubId)}
               </span>
+            </li>
+          )}
+          {cups.length > 0 && (
+            <li className="flex items-center gap-2">
+              <Medal className="size-4 shrink-0 text-warning" aria-hidden />
+              Salı Turnuvası şampiyonu:{" "}
+              <span className="font-semibold tabular-nums">{cups.length} kez</span>
             </li>
           )}
           {goals.map((g) => (

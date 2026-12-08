@@ -119,6 +119,14 @@ import { matchTactic, nextOpponent, squadCondition } from "./condition";
 import { matchPreview } from "./match-preview";
 import { headToHead, listManagers, managerProfile, matchHeadToHead } from "./managers";
 import { resetSeasonGoals, seasonGoals, setSeasonGoal } from "./season-goals";
+import {
+  resetTournaments,
+  setTournamentEntry,
+  tournamentById,
+  tournamentHistory,
+  tournamentOverview,
+  tournamentTitlesOf,
+} from "./tournament";
 import { addAnnouncement, listNews, resetAnnouncements } from "./news";
 import {
   addFeedComment,
@@ -637,6 +645,7 @@ function seedAudit() {
 
 /** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
 export function resetMockSession() {
+  resetTournaments();
   resetSeasonGoals();
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
@@ -1788,7 +1797,7 @@ export const handlers = [
     }
     const input = awardsInput();
     const awards = seasonAwards(input, null);
-    return clubMuseum(params.clubId!, {
+    const museum = clubMuseum(params.clubId!, {
       fixtures: seasonFixtures(),
       goalWinners: input.goalWinners,
       awards,
@@ -1802,6 +1811,7 @@ export const handlers = [
       })),
       legendCount: numSetting("museum.legendCount"),
     });
+    return { ...museum, tournamentTitles: tournamentTitlesOf(params.clubId!).length };
   }),
   handle(contract.getClubFacilities, ({ params }) => {
     if (!clubs.some((c) => c.id === params.clubId)) {
@@ -2150,6 +2160,30 @@ export const handlers = [
       return error(409, r, SEASON_GOAL_ERROR_MESSAGES.selection_closed);
     }
     return r;
+  }),
+  handle(contract.getTournament, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return tournamentOverview();
+  }),
+  handle(contract.listTournaments, () => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return tournamentHistory();
+  }),
+  handle(contract.getTournamentById, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return tournamentById(params.tournamentId ?? "") ?? error(404, "not_found", "Turnuva yok");
+  }),
+  handle(contract.joinTournament, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const r = setTournamentEntry(user.clubId, params.clubId ?? "", true);
+    return r.ok ? r.tournament : error(r.status, r.code, r.message);
+  }),
+  handle(contract.leaveTournament, ({ params }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const r = setTournamentEntry(user.clubId, params.clubId ?? "", false);
+    return r.ok ? r.tournament : error(r.status, r.code, r.message);
   }),
   handle(contract.getMatchCommentary, ({ params }) => {
     const c = matchCommentary(anyFixture(params.fixtureId));

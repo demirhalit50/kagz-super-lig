@@ -44,6 +44,15 @@ export function MuseumPage() {
         <>
           {club && <MuseumIdentity club={club} />}
           <TrophyCabinet trophies={museum.data.trophies} />
+          {(museum.data.tournamentTitles ?? 0) > 0 && (
+            <p className={`${card} flex items-center gap-2 text-sm`}>
+              <Medal className="size-5 shrink-0 text-warning" aria-hidden />
+              <span>
+                Salı Turnuvası şampiyonluğu:{" "}
+                <span className="font-semibold tabular-nums">{museum.data.tournamentTitles}</span>
+              </span>
+            </p>
+          )}
           <Legends museum={museum.data} />
           <Records museum={museum.data} clubs={byId} />
         </>
