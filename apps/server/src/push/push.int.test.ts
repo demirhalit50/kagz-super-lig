@@ -5,15 +5,18 @@ import {
   matchVoiceRoomId,
   type PushPayload,
 } from "@kagz/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import {
+  auctionLots,
+  auctions,
   clubs,
   fixtures,
   inboxMessages,
+  players,
   pushLog,
   pushSubscriptions,
   settings,
@@ -300,5 +303,96 @@ describe.runIf(HAS_TEST_DB)("telefon bildirimi (gerçek veritabanı)", () => {
       },
     ]);
     await db.delete(tournaments);
+  });
+
+  it("transfer dalgası bitiyor: bitişe 10 dakika kala herkese bir kez; uzatma yinelemez, oyuncusu kalmayan ve gece gitmez", async () => {
+    expect((await call("POST", "/me/push/devices", { endpoint: DEVICE_A, keys })).statusCode).toBe(
+      200,
+    );
+    // Saatlik sınıra önceki testlerin bildirimleri karışmasın: bir ay sonrası.
+    const now = new Date(Date.now() + 30 * 24 * 3_600_000);
+    const at = (min: number) => new Date(now.getTime() + min * 60_000);
+    const HOUR = 60;
+    const pool = await db.select({ id: players.id }).from(players).limit(8);
+    let next = 0;
+    // Dalga 12 saat, dönem 72 saat (6 dalga; varsayılan ayarlar).
+    const window = async (endsIn: number, wave: number) => {
+      const startsAt = at(endsIn - wave * 12 * HOUR);
+      const [auction] = await db
+        .insert(auctions)
+        .values({
+          season: 1,
+          kind: "winter",
+          startsAt,
+          endsAt: at(endsIn + (6 - wave) * 12 * HOUR),
+          status: "open",
+        })
+        .returning({ id: auctions.id });
+      return { id: auction!.id, opensAt: at(endsIn - 12 * HOUR) };
+    };
+    const lot = (
+      w: { id: string; opensAt: Date },
+      endsIn: number,
+      status: "open" | "sold" = "open",
+    ) =>
+      db.insert(auctionLots).values({
+        auctionId: w.id,
+        playerId: pool[next++]!.id,
+        origin: "league",
+        basePrice: 500_000,
+        salary: 100_000,
+        contractSeasons: 1,
+        opensAt: w.opensAt,
+        endsAt: at(endsIn),
+        status,
+      });
+    const mine = (id: string) =>
+      sent.filter((s) => s.payload.tag?.startsWith(`waveEnding:${id}:`)).map((s) => s.payload);
+
+    const third = await window(8, 3); // 3. dalga 8 dakika sonra bitiyor.
+    await lot(third, 8);
+    await lot(third, 8);
+    await lot(third, 8, "sold");
+    const fourth = { id: third.id, opensAt: at(8) }; // Henüz açılmamış dalga.
+    await lot(fourth, 8 + 12 * HOUR);
+    const last = await window(5, 6);
+    await lot(last, 5);
+    const early = await window(30, 2); // Bitmesine yarım saat var: henüz erken.
+    await lot(early, 30);
+    const soldOut = await window(5, 4); // Oyuncusu kalmamış dalga.
+    await lot(soldOut, 5, "sold");
+
+    // Gece sessiz saatte gitmez (ertelenmez de: sabaha dalga bitmiş olur).
+    const hour = localDayHour(now, "Europe/Istanbul").hour;
+    await set("push.quietHours", { start: hour, end: (hour + 1) % 24 });
+    await runPushJobs(db, sender, now);
+    expect(mine(third.id)).toEqual([]);
+    await set("push.quietHours", { start: 0, end: 0 });
+
+    await runPushJobs(db, sender, now);
+    await runPushJobs(db, sender, now); // İkinci çalışma aynı bildirimi yinelemez.
+    expect(mine(third.id)).toEqual([
+      {
+        title: "Transfer: 3. dalga bitiyor",
+        body: "2 oyuncunun açık artırması 8 dakika sonra bitiyor. Önde olsan da son dakikada geçilebilirsin.",
+        path: "/auction",
+        tag: `waveEnding:${third.id}:3`,
+      },
+    ]);
+    expect(mine(last.id).map((p) => [p.title, p.tag])).toEqual([
+      ["Transfer: son dalga bitiyor", `waveEnding:${last.id}:6`],
+    ]);
+    expect(mine(early.id)).toEqual([]);
+    expect(mine(soldOut.id)).toEqual([]);
+
+    // Son dakika teklifi bitişi uzatır: aynı dalga için ikinci bildirim gitmez.
+    await db
+      .update(auctionLots)
+      .set({ endsAt: at(15) })
+      .where(and(eq(auctionLots.auctionId, third.id), eq(auctionLots.opensAt, third.opensAt)));
+    await runPushJobs(db, sender, at(9));
+    expect(mine(third.id)).toHaveLength(1);
+
+    await db.delete(auctions);
   });
 });

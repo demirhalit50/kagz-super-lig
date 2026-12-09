@@ -414,6 +414,14 @@ export const SETTINGS = {
     description:
       "Telefon bildirimi: Salı Turnuvası kaydının kapanmasına bu kadar dakika kala, katılmamış menajerlere",
   },
+  // Dalga bitiyor bildirimi (kullanıcı isteği ve kararı, 2026-12-09: önde olan da son dakikada
+  // geçilebilir, herkese gider).
+  "push.waveEndingLeadMinutes": {
+    schema: z.number().int().min(1).max(180),
+    default: 10,
+    description:
+      "Telefon bildirimi: transfer dalgasının açık artırmalarının bitmesine bu kadar dakika kala kulübü olan herkese",
+  },
   "push.maxPerHour": {
     schema: z.number().int().min(1).max(60),
     default: 4,
