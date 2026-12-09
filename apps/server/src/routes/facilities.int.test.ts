@@ -75,7 +75,11 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
 
   it("başlangıç: iki tesis de 1. seviyede; seviye tablosu ayarlardan gelir", async () => {
     const own = await facilitiesOf(A.id, cookieA);
-    expect(own).toMatchObject({ clubId: A.id, available: OPENING, constructionDays: 14 });
+    expect(own).toMatchObject({ clubId: A.id, available: OPENING });
+    // İnşaat süresi seviyeye göre (2., 3., 4., 5. seviye: 2, 3, 5, 7 gün); üç tesiste aynı.
+    for (const f of [own.stadium, own.academy, own.scoutNetwork!]) {
+      expect(f.levels.map((l) => l.constructionDays)).toEqual([0, 2, 3, 5, 7]);
+    }
     expect(own.stadium).toMatchObject({ kind: "stadium", level: 1, construction: null });
     expect(own.academy).toMatchObject({ kind: "academy", level: 1, construction: null });
     expect(own.stadium.levels.map((l) => [l.capacity, l.upgradeCost, l.upkeepPerSeason])).toEqual(
@@ -118,7 +122,7 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
     ).toBe(404);
   });
 
-  it("yükseltme: bedel peşin düşer, inşaat 14 gün sürer; bitene kadar eski seviye geçerlidir", async () => {
+  it("yükseltme: bedel peşin düşer, 2. seviye inşaatı 2 gün sürer; bitene kadar eski seviye geçerlidir", async () => {
     expect((await upgrade(cookieB, A.id, "stadium")).statusCode).toBe(403);
     expect((await upgrade(cookieA, A.id, "otopark")).statusCode).toBe(400);
 
@@ -131,7 +135,7 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
       construction: {
         toLevel: 2,
         startedAt: new Date(clock).toISOString(),
-        completesAt: new Date(clock + 14 * DAY).toISOString(),
+        completesAt: new Date(clock + 2 * DAY).toISOString(),
       },
     });
     expect(after.available).toBe(OPENING - cost);
@@ -182,7 +186,7 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
   });
 
   it("inşaat bitince tesis bir üst seviyeye çıkar; sıradaki yükseltme başlatılabilir", async () => {
-    clock += 14 * DAY - 60_000;
+    clock += 2 * DAY - 60_000;
     expect((await facilitiesOf(A.id, cookieA)).stadium.level).toBe(1);
     clock += 60_000;
     const done = await facilitiesOf(A.id, cookieB);
@@ -208,6 +212,7 @@ describe.runIf(HAS_TEST_DB)("tesisler: stadyum, altyapı ve scout ağı (gerçek
     expect(next.statusCode).toBe(200);
     expect(ClubFacilitiesSchema.parse(next.json()).stadium.construction).toMatchObject({
       toLevel: 3,
+      completesAt: new Date(clock + 3 * DAY).toISOString(),
     });
     const paid = await transactions(A.id, "investment");
     expect(paid.map((t) => t.description).sort()).toEqual([

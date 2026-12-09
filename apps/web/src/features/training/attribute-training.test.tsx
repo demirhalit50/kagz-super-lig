@@ -103,12 +103,12 @@ describe("özellik antrenmanı ekranı", () => {
     expect(await screen.findByText("Boşta 3/6 puan · 1/3 oyuncu")).toBeInTheDocument();
     const bar = screen.getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "40");
-    expect(screen.getByText(`%40 · ${program.daysLeft} antrenman günü kaldı`)).toBeInTheDocument();
-    expect(program.daysLeft).toBe(34);
+    expect(screen.getByText(`%40 · sıradaki +5 için ${program.daysLeft} gün`)).toBeInTheDocument();
+    expect(program.daysLeft).toBe(9);
     // Artış gün gün gelir: özelliğin şu anki değeri ve antrenmanın şimdiye kadar verdiği puan.
     expect(screen.getByText(String(displayAttribute(program.value)))).toBeInTheDocument();
-    expect(screen.getByText("(antrenmandan +2/+5)")).toBeInTheDocument();
-    expect(screen.getByText("Son bitenler")).toBeInTheDocument();
+    expect(screen.getByText("(bu turda +2/+5)")).toBeInTheDocument();
+    expect(screen.getByText("Son sonuçlar")).toBeInTheDocument();
     // Antrenmandaki oyuncunun gücü ve potansiyel aralığı (açık aralık, gizli değer değil).
     const player = playersByClub.get(clubId)!.find((p) => p.id === program.playerId)!;
     expect(

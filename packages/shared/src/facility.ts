@@ -4,8 +4,9 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
 
 /**
  * Tesisler (GAME_DESIGN › Stadyum ve ekonomi, PAF takım ve altyapı): stadyum ve altyapı, 5'er
- * seviye. Her seviye inşaatı `constructionDays` gün sürer (14; Hamıbıra kararı, 2026-12-02); seviye
- * arttıkça bakım maliyeti yükselir, getirisi azalır. Stadyum kapasiteyi (bilet geliri), altyapı
+ * seviye. Her seviyenin inşaat süresi `levels[].constructionDays`'tedir (2., 3., 4., 5. seviye için
+ * 2, 3, 5, 7 gün; kullanıcı kararı, 2026-12-09, önce her seviye 14 gün); seviye arttıkça bakım
+ * maliyeti yükselir, getirisi azalır. Stadyum kapasiteyi (bilet geliri), altyapı
  * her sezon gelen genç **sayısını** belirler. Gençlerin kalitesi (ortalama potansiyel, wonderkid
  * ihtimali) seviyeye değil kulübün genç yetenek avcısına bağlıdır (bkz. scout.ts): `youth`
  * içindeki bu iki alan her seviyede kulübün o anki avcısının değerini taşır. Ev sahibi avantajı
@@ -53,6 +54,8 @@ export const FacilityLevelSchema = z
     level: LevelSchema,
     /** Bu seviyeye yükseltme bedeli (1. seviyede 0). */
     upgradeCost: MoneySchema,
+    /** Bu seviyenin inşaat süresi (gün; 1. seviyede 0). */
+    constructionDays: z.number().int().min(0),
     /** Sezonluk bakım maliyeti. */
     upkeepPerSeason: MoneySchema,
     capacity: z.number().int().min(0).nullable(),
@@ -108,8 +111,6 @@ export const ClubFacilitiesSchema = z
     scoutNetwork: FacilitySchema.optional(),
     /** Kullanılabilir bütçe (bütçe − açık artırma blokesi). Yalnızca sahibine; başkasına null. */
     available: MoneySchema.nullable(),
-    /** Bir seviye inşaatının süresi (gün). */
-    constructionDays: z.number().int().min(1),
   })
   .strict();
 export type ClubFacilities = z.infer<typeof ClubFacilitiesSchema>;

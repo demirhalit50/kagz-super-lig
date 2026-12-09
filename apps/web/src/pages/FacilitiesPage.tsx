@@ -71,6 +71,10 @@ export function FacilitiesPage() {
 }
 
 function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean }) {
+  // Seviyelerin inşaat süreleri (2. seviyeden 5.'ye); tesislerin üçünde aynı.
+  const days = data.stadium.levels.slice(1).map((l) => l.constructionDays);
+  const shortest = Math.min(...days);
+  const longest = Math.max(...days);
   return (
     <>
       {isOwn && data.available !== null && (
@@ -78,8 +82,9 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
           Kullanılabilir bütçe{" "}
           <strong className="tabular-nums">{formatMoney(data.available)}</strong>
           <span className="block text-xs text-muted">
-            İnşaat bedeli başlarken peşin düşer; inşaat {data.constructionDays} gün sürer ve iptal
-            edilemez. Bu sürede eski seviye geçerlidir.
+            İnşaat bedeli başlarken peşin düşer; inşaat{" "}
+            {shortest === longest ? shortest : `seviyeye göre ${shortest}–${longest}`} gün sürer ve
+            iptal edilemez. Bu sürede eski seviye geçerlidir.
           </span>
         </p>
       )}
@@ -192,7 +197,7 @@ function FacilityCard({
               </p>
               <p className="mt-1 text-xs text-muted tabular-nums">
                 Bedel {formatMoney(next.upgradeCost)} · bakım {formatMoney(next.upkeepPerSeason)} /
-                sezon
+                sezon · inşaat {next.constructionDays} gün
               </p>
             </div>
           </div>
@@ -227,7 +232,7 @@ function FacilityCard({
           >
             <p>
               <strong className="tabular-nums">{formatMoney(next.upgradeCost)}</strong> şimdi
-              bütçenden düşer. İnşaat {data.constructionDays} gün sürer ve iptal edilemez.
+              bütçenden düşer. İnşaat {next.constructionDays} gün sürer ve iptal edilemez.
               Bittiğinde bakım {formatMoney(next.upkeepPerSeason)} / sezon olur.
             </p>
             {upgrade.error && (

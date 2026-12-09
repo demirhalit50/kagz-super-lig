@@ -29,18 +29,18 @@ import {
 } from "./attribute-training";
 import { runDailyDevelopment, runDueAttributeTraining } from "./development";
 
-const RULES = { points: 6, maxPlayers: 3, daysAtFullPoints: 28 };
+const RULES = { points: 6, maxPlayers: 3, daysAtFullPoints: 7 };
 
 describe("özellik antrenmanı süresi", () => {
-  it("6 puanla 28 gün; puan yarıya inince iki katı", () => {
-    expect(attributeTrainingDays(6, 6, 28)).toBe(28);
-    expect(attributeTrainingDays(3, 6, 28)).toBe(56);
-    expect(attributeTrainingDays(2, 6, 28)).toBe(84);
-    expect(attributeTrainingDays(1, 6, 28)).toBe(168);
-    expect(dailyAttributeProgress(6, RULES)).toBeCloseTo(1 / 28, 12);
-    expect(attributeTrainingDaysLeft(0, 6, RULES)).toBe(28);
-    expect(attributeTrainingDaysLeft(0.5, 6, RULES)).toBe(14);
-    expect(attributeTrainingDaysLeft(0.5, 3, RULES)).toBe(28);
+  it("6 puanla 7 gün; puan yarıya inince iki katı", () => {
+    expect(attributeTrainingDays(6, 6, 7)).toBe(7);
+    expect(attributeTrainingDays(3, 6, 7)).toBe(14);
+    expect(attributeTrainingDays(2, 6, 7)).toBe(21);
+    expect(attributeTrainingDays(1, 6, 7)).toBe(42);
+    expect(dailyAttributeProgress(6, RULES)).toBeCloseTo(1 / 7, 12);
+    expect(attributeTrainingDaysLeft(0, 6, RULES)).toBe(7);
+    expect(attributeTrainingDaysLeft(0.5, 6, RULES)).toBe(4);
+    expect(attributeTrainingDaysLeft(0.5, 3, RULES)).toBe(7);
     expect(attributeTrainingDaysLeft(1, 2, RULES)).toBe(0);
   });
 });
@@ -119,7 +119,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       clubId: A.id,
       points: 6,
       maxPlayers: 3,
-      daysAtFullPoints: 28,
+      daysAtFullPoints: 7,
       programs: [],
       recent: [],
     });
@@ -172,9 +172,9 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       s.programs.sort(byId).map((p) => [p.playerId, p.attribute, p.points, p.daysLeft]),
     ).toEqual(
       [
-        { playerId: p1.id, row: [p1.id, "pace", 3, 56] },
-        { playerId: p2.id, row: [p2.id, "passing", 2, 84] },
-        { playerId: p3.id, row: [p3.id, "vision", 1, 168] },
+        { playerId: p1.id, row: [p1.id, "pace", 3, 14] },
+        { playerId: p2.id, row: [p2.id, "passing", 2, 21] },
+        { playerId: p3.id, row: [p3.id, "vision", 1, 42] },
       ]
         .sort(byId)
         .map((x) => x.row),
@@ -197,7 +197,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     expect(s.programs.find((p) => p.playerId === p1.id)).toMatchObject({
       points: 2,
       progress: 0.5,
-      daysLeft: 42,
+      daysLeft: 11,
     });
     expect((await save(p1.id, "strength", 2)).statusCode).toBe(200);
     s = await state();
@@ -260,7 +260,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     expect(finished).toBe(2);
     const after1 = await rowOf(p1.id);
     expect(attributeValue(after1.attributes, "pace")).toBe(13);
-    expect(after1.attributeProgress.pace).toBeCloseTo(0.98 + 1 / 28 - 1, 9);
+    expect(after1.attributeProgress.pace).toBeCloseTo(0.98 + 1 / 7 - 1, 9);
     // Başka özelliğin ilerlemesine dokunulmaz.
     expect(after1.attributeProgress.passing).toBe(0.5);
     expect(after1.currentAbility).toBe(computeCurrentAbility(after1.attributes, p1.position));
@@ -272,15 +272,15 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     expect(after3.attributeProgress.vision).toBe(0.999);
     const after4 = await rowOf(p4.id);
     expect(attributeValue(after4.attributes, "pace")).toBe(10);
-    expect(after4.attributeProgress.pace).toBeCloseTo(0.1 + 2 / (6 * 28), 9);
+    expect(after4.attributeProgress.pace).toBeCloseTo(0.1 + 2 / (6 * 7), 9);
 
     const left = new Map((await db.select().from(attributeTraining)).map((t) => [t.playerId, t]));
     expect([...left.keys()].sort()).toEqual([p1.id, p4.id].sort());
-    expect(left.get(p1.id)!.progress).toBeCloseTo(0.5 + 1 / 28, 12);
-    expect(left.get(p4.id)!.progress).toBeCloseTo(2 / (6 * 28), 12);
+    expect(left.get(p1.id)!.progress).toBeCloseTo(0.5 + 1 / 7, 12);
+    expect(left.get(p4.id)!.progress).toBeCloseTo(2 / (6 * 7), 12);
 
     const s = await state();
-    // Ekrandaki değer görünen değerdir: 13 + ilerlemenin adımı (0,0157 → adım yok).
+    // Ekrandaki değer görünen değerdir: 13 + ilerlemenin adımı (0,12 → adım yok).
     expect(s.programs.find((x) => x.playerId === p1.id)).toMatchObject({ value: 13 });
     expect(new Map(s.recent.map((r) => [r.playerId, r]))).toEqual(
       new Map([
@@ -300,7 +300,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     );
   });
 
-  it("28 günde gün gün +1 tam puan: ara puanlar birer birer gelir, son gün antrenman biter", async () => {
+  it("7 günde gün gün +1 tam puan: ara puanlar birer birer gelir, tur bitince antrenman sürer", async () => {
     await db.delete(attributeTraining);
     await db.delete(attributeTrainingResults);
     const p1 = outfield[0]!;
@@ -318,34 +318,41 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     };
     const seen = [await shown()];
     expect(seen[0]).toBe(12.2);
-    let finishedOn = 0;
-    for (let day = 1; day <= 28; day++) {
-      const finished = await db.transaction((tx) =>
+    const lapDays: number[] = [];
+    for (let day = 1; day <= 14; day++) {
+      const results = await db.transaction((tx) =>
         runAttributeTraining(
           tx as unknown as Db,
           `2027-04-${String(day).padStart(2, "0")}`,
           new Date(`2027-04-${String(day).padStart(2, "0")}T07:00:00+03:00`),
         ),
       );
-      if (finished > 0 && finishedOn === 0) finishedOn = day;
+      if (results > 0) lapDays.push(day);
       seen.push(await shown());
     }
-    // Hiç düşmez; bir günde en çok bir ara puan (ekranda +1); toplam tam 1 puan (ekranda +5).
+    // Hiç düşmez; bir günde en çok bir ara puan (ekranda +1); her 7 günde tam 1 puan (ekranda +5).
     for (let i = 1; i < seen.length; i++) {
       const step = Math.round((seen[i]! - seen[i - 1]!) * 5);
       expect(step === 0 || step === 1).toBe(true);
     }
-    expect(seen.at(-1)).toBe(13.2);
-    expect(new Set(seen).size).toBe(6);
-    expect(finishedOn).toBe(28);
+    expect(seen[7]).toBe(13.2);
+    expect(seen.at(-1)).toBe(14.2);
+    expect(new Set(seen).size).toBe(11);
+    // Tur bitince antrenman bitmez: aynı özellikte, aynı puanla baştan sayar.
+    expect(lapDays).toEqual([7, 14]);
     const [row] = await db.select().from(players).where(eq(players.id, p1.id));
-    expect(attributeValue(row!.attributes, "strength")).toBe(13);
+    expect(attributeValue(row!.attributes, "strength")).toBe(14);
     expect(row!.attributeProgress.strength).toBeCloseTo(0.3, 6);
     expect(row!.currentAbility).toBe(computeCurrentAbility(row!.attributes, row!.position));
-    expect(await db.select().from(attributeTraining)).toEqual([]);
+    const [program] = await db.select().from(attributeTraining);
+    expect(program).toMatchObject({ playerId: p1.id, attribute: "strength", points: 6 });
+    expect(program!.progress).toBeCloseTo(0, 9);
+    expect((await state()).programs).toMatchObject([{ playerId: p1.id, daysLeft: 7 }]);
     expect(await db.select().from(attributeTrainingResults)).toMatchObject([
-      { playerId: p1.id, attribute: "strength", outcome: "improved", day: "2027-04-28" },
+      { playerId: p1.id, attribute: "strength", outcome: "improved", day: "2027-04-07" },
+      { playerId: p1.id, attribute: "strength", outcome: "improved", day: "2027-04-14" },
     ]);
+    await db.delete(attributeTraining);
   });
 
   it("yarıda bitirilen antrenmanın kazandırdığı ara puanlar oyuncuda kalır", async () => {
@@ -355,8 +362,9 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       .set({ attributeProgress: { agility: 0 } })
       .where(eq(players.id, p1.id));
     await setAttr(p1.id, "agility", 11);
-    expect((await save(p1.id, "agility", 6)).statusCode).toBe(200);
-    for (let day = 1; day <= 14; day++) {
+    // 3 puanla günde 1/14: 7 günde turun yarısı.
+    expect((await save(p1.id, "agility", 3)).statusCode).toBe(200);
+    for (let day = 1; day <= 7; day++) {
       await db.transaction((tx) =>
         runAttributeTraining(
           tx as unknown as Db,
@@ -377,7 +385,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     expect((await state()).programs.find((x) => x.playerId === p1.id)).toMatchObject({
       value: 11.4,
       progress: 0,
-      daysLeft: 28,
+      daysLeft: 7,
     });
     await db.delete(attributeTraining);
   });
@@ -410,7 +418,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
         .where(eq(fixtures.id, id));
     }
     await setAttr(p1.id, "stamina", 10);
-    // İlerleme dolmak üzere: bugünün payıyla tam puan artar ve antrenman biter.
+    // İlerleme dolmak üzere: bugünün payıyla tam puan artar, tur biter, antrenman sürer.
     await db
       .update(players)
       .set({ potential: 100, attributeProgress: { stamina: 0.995 } })
@@ -440,6 +448,12 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
         ),
       );
     expect(result).toMatchObject({ playerId: p1.id, attribute: "stamina", outcome: "improved" });
+    const [still] = await db
+      .select()
+      .from(attributeTraining)
+      .where(eq(attributeTraining.playerId, p1.id));
+    expect(still).toMatchObject({ attribute: "stamina", points: 6 });
+    expect(still!.progress).toBeCloseTo(0.99 + 1 / 7 - 1, 9);
   });
 
   it("sezon dışında da her sabah bir kez ilerler (günlük gelişim işlemeden)", async () => {
@@ -455,10 +469,10 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     expect(await runDueAttributeTraining(db, at("2027-02-20", "05:00"))).toBeNull();
     expect(await runDailyDevelopment(db, 1, at("2027-02-20", "07:00"))).toBeNull();
     expect(await runDueAttributeTraining(db, at("2027-02-20", "07:00"))).toBe("2027-02-20");
-    expect(await progressOf()).toBeCloseTo(1 / 28, 9);
+    expect(await progressOf()).toBeCloseTo(1 / 7, 9);
     // Aynı gün ikinci kez işlenmez; ertesi gün yine ilerler.
     expect(await runDueAttributeTraining(db, at("2027-02-20", "09:00"))).toBeNull();
     expect(await runDueAttributeTraining(db, at("2027-02-21", "06:30"))).toBe("2027-02-21");
-    expect(await progressOf()).toBeCloseTo(2 / 28, 9);
+    expect(await progressOf()).toBeCloseTo(2 / 7, 9);
   });
 });

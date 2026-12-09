@@ -90,7 +90,7 @@ function ProgramCard({
             {ATTRIBUTE_LABELS[program.attribute]}{" "}
             <span className="tabular-nums">{displayAttribute(program.value)}</span>{" "}
             <span className="tabular-nums text-muted">
-              (antrenmandan +{gained}/+{displayAttribute(1)})
+              (bu turda +{gained}/+{displayAttribute(1)})
             </span>
           </span>
         </Link>
@@ -117,7 +117,7 @@ function ProgramCard({
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted">
-          %{percent} · {program.daysLeft} antrenman günü kaldı
+          %{percent} · sıradaki +{displayAttribute(1)} için {program.daysLeft} gün
         </span>
         <div className="flex items-center gap-1" role="group" aria-label={`${name} puanı`}>
           <Button
@@ -238,8 +238,8 @@ function AddProgram({
       >
         {Array.from({ length: free }, (_, i) => i + 1).map((n) => (
           <option key={n} value={n}>
-            {n} puan · {attributeTrainingDays(n, training.points, training.daysAtFullPoints)}{" "}
-            antrenman günü
+            {n} puan · {attributeTrainingDays(n, training.points, training.daysAtFullPoints)} günde
+            +{displayAttribute(1)}
           </option>
         ))}
       </select>
@@ -252,7 +252,8 @@ function AddProgram({
 
 /**
  * Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): kulübün antrenman puanlarını en çok 3
- * oyuncuya dağıtır; her oyuncu tek özellik çalışır, artınca puanlar geri gelir.
+ * oyuncuya dağıtır; her oyuncu tek özellik çalışır. Antrenman her +5'ten sonra kendiliğinden sürer;
+ * özellik 20'ye ya da potansiyel sınırına varınca biter ve puanlar geri gelir.
  */
 export function AttributeTrainingSection({ clubId }: { clubId: string }) {
   const training = useAttributeTraining(clubId);
@@ -292,8 +293,10 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
                 {t.points} antrenman puanını en çok {t.maxPlayers} oyuncuya dağıt; her oyuncu tek
                 bir özellik çalışır. Bütün puanlarla özellik {t.daysAtFullPoints} antrenman gününde
                 +{displayAttribute(1)} artar, puan azaldıkça süre uzar. Artış her sabah azar azar
-                gelir (sezon başlamadan da); yarıda bitirirsen gelen puanlar oyuncuda kalır.
-                Antrenman tamamlanınca antrenman puanları geri gelir.
+                gelir (sezon başlamadan da). Antrenman sen bitirene kadar aynı özellikte sürer;
+                özellik {displayAttribute(20)}'e ya da oyuncunun potansiyel sınırına varınca
+                kendiliğinden biter ve puanlar geri gelir. Yarıda bitirirsen gelen puanlar oyuncuda
+                kalır.
               </p>
               <p className="text-sm font-medium" aria-live="polite">
                 Boşta {free}/{t.points} puan · {t.programs.length}/{t.maxPlayers} oyuncu
@@ -338,7 +341,7 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
               )}
               {t.recent.length > 0 && (
                 <div className="flex flex-col gap-1">
-                  <h3 className="text-sm font-semibold">Son bitenler</h3>
+                  <h3 className="text-sm font-semibold">Son sonuçlar</h3>
                   <ul className="flex flex-col gap-1 text-sm">
                     {t.recent.map((r) => (
                       <li key={`${r.playerId}-${r.attribute}-${r.day}`}>

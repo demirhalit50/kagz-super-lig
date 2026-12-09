@@ -3,6 +3,7 @@ import {
   AerialShotRatesSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
+  FACILITY_MAX_LEVEL,
   KIT_CLASH_THRESHOLD_DEFAULT,
   LIVE_SPEEDS,
   LiveAdviceRulesSchema,
@@ -176,9 +177,10 @@ export const SETTINGS = {
   },
   "attributeTraining.daysAtFullPoints": {
     schema: z.number().int().min(1).max(365),
-    default: 28,
+    // Kullanıcı kararı (2026-12-09): 28 gün çok uzundu, haftada +5.
+    default: 7,
     description:
-      "Bütün puanlar tek oyuncudayken özelliğin 1 artması için gereken antrenman günü (puan yarıya inerse süre iki katı)",
+      "Bütün puanlar tek oyuncudayken özelliğin 1 artması (ekranda +5) için gereken antrenman günü (puan yarıya inerse süre iki katı)",
   },
   "development.ratingEffect": {
     schema: z
@@ -1606,9 +1608,11 @@ export const SETTINGS = {
   },
   // --- Tesisler (GAME_DESIGN › Stadyum ve ekonomi; Hamıbıra kararı, 2026-12-02) ---
   "facility.constructionDays": {
-    schema: z.number().int().min(1).max(120),
-    default: 14,
-    description: "Bir seviye inşaatının süresi (gün)",
+    schema: z.array(z.number().int().min(1).max(120)).length(FACILITY_MAX_LEVEL - 1),
+    // Kullanıcı kararı (2026-12-09): her seviye 14 gün çok uzundu; seviyeye göre kısa.
+    default: [2, 3, 5, 7],
+    description:
+      "İnşaat süresi (gün): 2., 3., 4. ve 5. seviyeye yükseltme için sırayla (tesislerin üçünde aynı)",
   },
   "facility.stadium": {
     schema: z

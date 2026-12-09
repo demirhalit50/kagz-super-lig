@@ -1,6 +1,7 @@
 /**
  * Mock tesisler. Altyapı tablosu GAME_DESIGN'dan; stadyum kapasitesi, yükseltme bedeli ve bakım
- * SAHTE (gerçekte sunucu `settings`'i, TODO(design)). İnşaat 30 gün sürer, bitince seviye artar.
+ * SAHTE (gerçekte sunucu `settings`'i, TODO(design)). İnşaat sunucudaki gibi seviyeye göre 2, 3, 5, 7
+ * gün sürer, bitince seviye artar.
  */
 import {
   FACILITY_MAX_LEVEL,
@@ -13,7 +14,8 @@ import { financeOf } from "./auction";
 import { clubs } from "./data";
 import { addTransaction } from "./economy";
 
-const CONSTRUCTION_DAYS = 30;
+/** 2., 3., 4. ve 5. seviyenin inşaat süresi (gün; sunucu varsayılanı). */
+const CONSTRUCTION_DAYS = [2, 3, 5, 7];
 const DAY = 86_400_000;
 
 const STADIUM_CAPACITY = [12_000, 18_000, 25_000, 32_000, 40_000];
@@ -49,6 +51,7 @@ const levels = (kind: FacilityAnyKind): FacilityLevel[] =>
     level: i + 1,
     upgradeCost: COST[kind][i]!,
     upkeepPerSeason: UPKEEP[kind][i]!,
+    constructionDays: i === 0 ? 0 : CONSTRUCTION_DAYS[i - 1]!,
     capacity: kind === "stadium" ? STADIUM_CAPACITY[i]! : null,
     youth: kind === "academy" ? ACADEMY_YOUTH[i]! : null,
     shortlist: kind === "scoutNetwork" ? SCOUT_SHORTLIST[i]! : null,
@@ -102,7 +105,6 @@ export function clubFacilities(clubId: string, isOwner: boolean, now = Date.now(
     academy: facility(clubId, "academy", now),
     scoutNetwork: facility(clubId, "scoutNetwork", now),
     available: isOwner ? financeOf(clubId, now).available : null,
-    constructionDays: CONSTRUCTION_DAYS,
   };
 }
 
@@ -133,7 +135,8 @@ export function upgradeFacility(
     amount: -cost,
     description: `${NAMES[kind]} ${to}. seviye inşaatı`,
   });
-  s.construction = { toLevel: to, startedAt: now, completesAt: now + CONSTRUCTION_DAYS * DAY };
+  const days = levels(kind)[to - 1]!.constructionDays;
+  s.construction = { toLevel: to, startedAt: now, completesAt: now + days * DAY };
   return { ok: true, facilities: clubFacilities(clubId, true, now) };
 }
 

@@ -100,6 +100,7 @@ export async function clubFacilities(
   const stadium = await getSetting(db, "facility.stadium");
   const academy = await getSetting(db, "facility.academy");
   const network = await getSetting(db, "facility.scoutNetwork");
+  const days = await getSetting(db, "facility.constructionDays");
   const counts = await getSetting(db, "youth.intakeCount");
   const [scout] = await db
     .select({ ability: scouts.ability })
@@ -117,6 +118,7 @@ export async function clubFacilities(
         level: i + 1,
         upgradeCost: row.upgradeCost,
         upkeepPerSeason: row.upkeepPerSeason,
+        constructionDays: i === 0 ? 0 : (days[i - 1] ?? 0),
         capacity: kind === "stadium" ? stadium[i]!.capacity : null,
         youth:
           kind === "academy"
@@ -155,7 +157,6 @@ export async function clubFacilities(
     academy: facility("academy"),
     scoutNetwork: facility("scoutNetwork"),
     available: viewer.isOwner ? (await auctionFinance(db, clubId)).available : null,
-    constructionDays: await getSetting(db, "facility.constructionDays"),
   };
 }
 
@@ -165,7 +166,8 @@ const upgradeError = (code: (typeof UPGRADE_FACILITY_ERROR_CODES)[number], messa
 /**
  * Tesisi bir üst seviyeye yükseltmeye başlar (GAME_DESIGN › Stadyum ve ekonomi): bedel peşin
  * ödenir (`investment` hareketi; kullanılabilir bütçeden, yani bütçe − açık artırma blokesi),
- * inşaat `facility.constructionDays` gün sürer ve iptal edilemez. İnşaat bitene kadar eski seviye
+ * inşaat `facility.constructionDays`'teki o seviyenin süresi kadar (2., 3., 4., 5. seviye için 2, 3, 5,
+ * 7 gün) sürer ve iptal edilemez. İnşaat bitene kadar eski seviye
  * ve eski bakım geçerlidir. Stadyum, altyapı ve scout ağı ayrı ayrı inşa edilebilir; bir tesiste
  * aynı anda tek seviye.
  */
@@ -200,7 +202,8 @@ export async function upgradeFacility(
       season,
       at: now,
     });
-    const days = await getSetting(tx, "facility.constructionDays");
+    // Dizinin ilk elemanı 2. seviyenin süresidir: `level`'den `level + 1`'e.
+    const days = (await getSetting(tx, "facility.constructionDays"))[level - 1]!;
     const building = {
       upgradeStartedAt: now,
       upgradeCompletesAt: new Date(now.getTime() + days * DAY_MS),
