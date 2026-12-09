@@ -1088,6 +1088,19 @@ export const SETTINGS = {
   },
   // GAME_DESIGN › Dostluk maçı (Halit kararı, 2026-12-06: teklif, her zaman, etkisiz, herkes izler).
   // Saat ve sınır sayıları önerilip onaylandı (Halit, 2026-12-06).
+  // Otomatik denetim: ligin nabzı (kullanıcı isteği, 2026-12-09; `health/league-pulse.ts`).
+  // TODO(design): eşikler öneridir.
+  "audit.pulse": {
+    schema: z.object({
+      minutes: z.number().int().min(5).max(1440),
+      positionMy: z.number().min(0.1).max(50),
+      priceIndexPct: z.number().min(1).max(100),
+      playerMy: z.number().int().min(1).max(100),
+    }),
+    default: { minutes: 60, positionMy: 1.5, priceIndexPct: 10, playerMy: 6 },
+    description:
+      "Otomatik denetim: kaç dakikada bir ligin özeti alınır; mevki ortalama MY, fiyat endeksi (%) ve tek oyuncu MY değişimi bu eşikleri geçerse adminlere mesaj gider",
+  },
   "friendly.minLeadMinutes": {
     schema: z.number().int().min(0).max(1440),
     default: 10,

@@ -692,6 +692,15 @@ export const attributeTrainingResults = pgTable(
 );
 
 /**
+ * Ligin nabzı (otomatik denetim; `health/league-pulse.ts`): ligin özeti, en çok 7 gün tutulur.
+ */
+export const leaguePulse = pgTable("league_pulse", {
+  id: id(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  data: jsonb("data").$type<import("../health/league-pulse").PulseData>().notNull(),
+});
+
+/**
  * Özellik antrenmanının işlendiği günler (lig saat diliminde; aynı gün iki kez işlenmesin).
  * Özellik antrenmanı sezondan bağımsız her gün işler (kullanıcı isteği, 2026-12-09); sezon içinde
  * günlük gelişimle aynı işlemde, ondan önce.
