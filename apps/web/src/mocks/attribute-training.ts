@@ -13,9 +13,9 @@ import { youthSquad } from "./youth";
 
 /**
  * Mock özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): sunucuyla aynı kurallar (6 puan, en
- * çok 3 oyuncu, bütün puanlarla 28 antrenman günü). Mock'ta gün işlemez; ilerleme sabit kalır.
+ * çok 3 oyuncu, bütün puanlarla 7 antrenman günü). Mock'ta gün işlemez; ilerleme sabit kalır.
  */
-const RULES = { points: 6, maxPlayers: 3, daysAtFullPoints: 28 };
+const RULES = { points: 6, maxPlayers: 3, daysAtFullPoints: 7 };
 
 interface Program {
   playerId: string;

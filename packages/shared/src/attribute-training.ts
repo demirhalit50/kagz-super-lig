@@ -5,11 +5,13 @@ import { PositionSchema } from "./player";
 
 /**
  * Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): kulübün antrenman puanları (varsayılan 6)
- * en çok 3 oyuncuya dağıtılır; her oyuncu tek bir özellik çalışır. Bütün puanlarla özellik 28
- * antrenman gününde 1 artar (ekranda +5); süre puanla ters orantılıdır. Artış gün gün gelir: her
- * antrenman gününün payı o sabah özelliğe işlenir (ara puanlar, ekranda birer birer), yani `value`
- * antrenman sürerken yükselir. Biten antrenmanın puanları geri gelir. İlerleme ve süre gizli
- * değildir: oyuncunun gelişim katsayısına bağlı değildir.
+ * en çok 3 oyuncuya dağıtılır; her oyuncu tek bir özellik çalışır. Bütün puanlarla özellik 7
+ * antrenman gününde 1 artar (ekranda +5; kullanıcı kararı, 2026-12-09, önce 28); süre puanla ters
+ * orantılıdır. Artış gün gün gelir: her antrenman gününün payı o sabah özelliğe işlenir (ara
+ * puanlar, ekranda birer birer), yani `value` antrenman sürerken yükselir. Antrenman +5'i verince
+ * bitmez, aynı özellikte kendiliğinden yeni tura geçer; yalnızca özellik 20'ye ya da potansiyel
+ * sınırına varınca biter ve puanları geri gelir. İlerleme ve süre gizli değildir: oyuncunun gelişim
+ * katsayısına bağlı değildir.
  */
 export const AttributeTrainingProgramSchema = z
   .object({
@@ -24,11 +26,12 @@ export const AttributeTrainingProgramSchema = z
     value: VisibleAttributeValueSchema,
     points: z.number().int().min(1),
     /**
-     * Antrenmanın ne kadarı işlendi (0–1): toplam +1 tam puanın (ekranda +5) bu kadarı oyuncuya
-     * geçti. Ekranda "+N / +5" için `progress × 5` (aşağı yuvarlanır).
+     * Bu turun ne kadarı işlendi (0–1): turun +1 tam puanının (ekranda +5) bu kadarı oyuncuya
+     * geçti. Tur bitince 0'dan yeniden sayılır. Ekranda "+N / +5" için `progress × 5` (aşağı
+     * yuvarlanır).
      */
     progress: z.number().min(0).max(1),
-    /** Bu puanla antrenmanın bitmesine kalan antrenman günü. */
+    /** Bu puanla turun (sıradaki +5'in) bitmesine kalan antrenman günü. */
     daysLeft: z.number().int().min(0),
     startedAt: IsoDateTimeSchema,
   })
@@ -36,9 +39,10 @@ export const AttributeTrainingProgramSchema = z
 export type AttributeTrainingProgram = z.infer<typeof AttributeTrainingProgramSchema>;
 
 /**
- * Biten antrenman. `improved`: antrenman tamamlandı (toplam +1 tam puan verdi ya da özellik 20'ye
- * vardı). `capped`: tam puan artışı MY'yi potansiyelin üstüne çıkaracağı için özellik sınırda durdu
- * (o ana kadarki ara puanlar oyuncuda kalır).
+ * Antrenman sonucu. `improved`: bir tur tamamlandı (+1 tam puan, ekranda +5); antrenman aynı
+ * özellikte sürer, özellik 20'ye vardıysa biter. `capped`: tam puan artışı MY'yi potansiyelin
+ * üstüne çıkaracağı için özellik sınırda durdu, antrenman bitti (o ana kadarki ara puanlar oyuncuda
+ * kalır, puanlar geri gelir).
  */
 export const AttributeTrainingResultSchema = z
   .object({
@@ -47,7 +51,7 @@ export const AttributeTrainingResultSchema = z
     lastName: z.string().min(1),
     attribute: AttributeKeySchema,
     outcome: z.enum(["improved", "capped"]),
-    /** Bittiği antrenman günü (lig saat diliminde, YYYY-MM-DD). */
+    /** Sonucun antrenman günü (lig saat diliminde, YYYY-MM-DD). */
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   })
   .strict();
@@ -64,7 +68,7 @@ export const AttributeTrainingSchema = z
     /** Bütün puanlarla bir artış kaç antrenman günü sürer. */
     daysAtFullPoints: z.number().int().min(1),
     programs: z.array(AttributeTrainingProgramSchema),
-    /** Son biten antrenmanlar (en yeni önce, en çok 10). */
+    /** Son sonuçlar: tamamlanan turlar ve biten antrenmanlar (en yeni önce, en çok 10). */
     recent: z.array(AttributeTrainingResultSchema),
   })
   .strict();
@@ -91,6 +95,6 @@ export const ATTRIBUTE_TRAINING_ERROR_CODES = [
 ] as const;
 export type AttributeTrainingErrorCode = (typeof ATTRIBUTE_TRAINING_ERROR_CODES)[number];
 
-/** Bu puanla bir artışın kaç antrenman günü sürdüğü (ör. 6 puandan 3'ü: 56 gün). */
+/** Bu puanla bir artışın (ekranda +5) kaç antrenman günü sürdüğü (ör. 6 puandan 3'ü: 14 gün). */
 export const attributeTrainingDays = (points: number, totalPoints: number, daysAtFull: number) =>
   Math.ceil((daysAtFull * totalPoints) / Math.max(1, points));

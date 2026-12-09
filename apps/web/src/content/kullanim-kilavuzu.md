@@ -385,10 +385,10 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Örnek:** 17 yaşında, MY 50, potansiyeli 85 olan ortalama bir oyuncu düzenli oynarsa yaklaşık 21 yaşında 71'e, 25'inde 76'ya çıkar. Bu, sezonda yaklaşık 5–7 MY demektir.
 - **Özellik antrenmanı:**
   - Kulübünün **6 antrenman puanı** vardır. Puanları **en çok 3 oyuncuya** dağıtırsın; her oyuncu tek bir özellik çalışır.
-  - **Süre:** 6 puanla seçilen özellik 4 haftada ekranda +5 artar. Artış gün gün gelir: 6 puanla yaklaşık 6 günde bir +1. 3 puanla 8 hafta, 2 puanla 12 hafta, 1 puanla 24 hafta sürer.
+  - **Süre:** 6 puanla seçilen özellik 1 haftada (7 gün) ekranda +5 artar. Artış gün gün gelir: 6 puanla neredeyse her gün +1. 3 puanla 2 hafta, 2 puanla 3 hafta, 1 puanla 6 hafta sürer.
   - İlerleme her sabah 06:00'da işlenir; sezon başlamadan ve sezon arasında da durmaz (normal gelişim ise sezon içinde işler).
-  - +5 tamamlanınca antrenman biter ve puanlar geri gelir. Yarıda bitirirsen ya da başka özelliğe geçersen o güne kadar gelen puanlar oyuncuda kalır.
-  - **Sınır:** Potansiyel aşılamaz: sınıra dayanan özellik durur, antrenman biter ve puanlar geri gelir. 20'deki (100) özellik çalışılmaz. Saha oyuncusu kalecilik çalışamaz.
+  - +5 tamamlanınca antrenman bitmez, aynı özellikte yeni tura geçer; sen bitirene ya da değiştirene kadar sürer. Yarıda bitirirsen ya da başka özelliğe geçersen o güne kadar gelen puanlar oyuncuda kalır.
+  - **Sınır:** Potansiyel aşılamaz: sınıra dayanan özellik durur, antrenman biter ve puanlar geri gelir. Özellik 20'ye (100) varınca da antrenman biter. 20'deki özellik çalışılmaz. Saha oyuncusu kalecilik çalışamaz.
 - **Antrenman raporu:** Her sabah hangi oyuncunun neyinin arttığını gösterir. Yalnızca sen görürsün.
 
 ## 9. Transfer: açık artırma (menü: **Transfer**)
@@ -527,7 +527,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 ## 12. Tesisler (**Tesisler** sayfası)
 
 - **Üç tesis vardır:** **Stadyum**, **Altyapı** ve **Scout ağı**. Hepsi 5 seviyedir, herkes seviye 1'den başlar.
-- **İnşaat:** Bir seviye 14 gün sürer.
+- **İnşaat:** Süre seviyeye göre: 2. seviye 2 gün, 3. seviye 3 gün, 4. seviye 5 gün, 5. seviye 7 gün.
   - Bedel inşaat başlarken peşin ödenir; başlayan inşaat iptal edilmez.
   - Bir tesiste aynı anda tek seviye yapılır; farklı tesisler aynı anda yapılabilir.
 - **Bakım:** Her seviyede artar, her hafta ödenir.

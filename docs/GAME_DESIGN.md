@@ -69,12 +69,13 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 **Özellik antrenmanı (kullanıcı isteği, 2026-12-05; sayılar `settings` › `attributeTraining.*`):**
 
 - Kulübün **6 antrenman puanı** vardır; puanlar **en çok 3 oyuncuya** dağıtılır. Her oyuncu tek bir özellik çalışır (A takım ya da PAF).
-- Bütün puanlarla (6) çalışılan özellik **28 antrenman gününde** (4 hafta) 1 artar (1–20 ölçeğinde; ekranda +5). Süre puanla ters orantılıdır: 3 puan 8 hafta, 2 puan 12 hafta, 1 puan 24 hafta.
-- **Artış gün gün gelir (kullanıcı kararı, 2026-12-09):** özellik antrenmanın sonunda tek seferde +5 artmaz. Her antrenman gününün payı (6 puanla 1/28) o sabah özelliğin ilerlemesine eklenir; ilerleme normal gelişimle ortaktır ve ara puan olarak görünür (bkz. Oyuncu modeli › Ara puanlar). Ekranda 6 puanla yaklaşık 6 günde bir +1, 28 günde toplam +5.
-- İlerleme her sabah lig saatiyle `development.dailyHour`'da işlenir; sezon dışında da (ilk maç gününden önce ve sezon arasında) durmaz (kullanıcı isteği, 2026-12-09). Sezon içinde günlük gelişimle aynı anda, ondan önce işlenir; özellik antrenmanı normal gelişime eklenir ve yaşa ya da gizli değerlere bağlı değildir. Puan değiştirilirse antrenman kaldığı yerden sürer. Özellik değiştirilir ya da antrenman yarıda bitirilirse o güne kadar işlenen ara puanlar oyuncuda kalır; yeni antrenman sıfırdan başlar (yine toplam +5 verir).
-- Antrenman toplam +5'i (1 tam puan) verince biter ve **puanlar geri gelir**; özellik 20'ye varırsa da biter. Potansiyel sınırı aşılmaz: tam puan artışı MY'yi potansiyelin üstüne çıkaracaksa özellik o tam puanın hemen altında durur (ara puan en çok +4), antrenman biter ve puanlar geri gelir ("sınırda, durdu").
+- Bütün puanlarla (6) çalışılan özellik **7 antrenman gününde** (1 hafta) 1 artar (1–20 ölçeğinde; ekranda +5). Süre puanla ters orantılıdır: 3 puan 2 hafta, 2 puan 3 hafta, 1 puan 6 hafta. **Değişti (kullanıcı kararı, 2026-12-09):** önce 28 gündü (4 hafta; 1 puanla 24 hafta); antrenman çok uzun sürüyor ve neredeyse hissedilmiyordu (kulübün sezonluk kapasitesi ~6 tam puan, yani ~+6 MY'ydi). Kapasite 4 katına çıktı: tam kullanan kulüp sezonda ~24 tam puan kazanır; kadronun ortalaması sezonda ~1 MY daha fazla artar. Potansiyel sınırı aynen geçerlidir: antrenman oyuncuyu yalnızca potansiyeline daha çabuk götürür.
+- **Artış gün gün gelir (kullanıcı kararı, 2026-12-09):** özellik antrenmanın sonunda tek seferde +5 artmaz. Her antrenman gününün payı (6 puanla 1/7) o sabah özelliğin ilerlemesine eklenir; ilerleme normal gelişimle ortaktır ve ara puan olarak görünür (bkz. Oyuncu modeli › Ara puanlar). Ekranda 6 puanla neredeyse her gün +1, 7 günde toplam +5.
+- İlerleme her sabah lig saatiyle `development.dailyHour`'da işlenir; sezon dışında da (ilk maç gününden önce ve sezon arasında) durmaz (kullanıcı isteği, 2026-12-09). Sezon içinde günlük gelişimle aynı anda, ondan önce işlenir; özellik antrenmanı normal gelişime eklenir ve yaşa ya da gizli değerlere bağlı değildir. Puan değiştirilirse antrenman kaldığı yerden sürer. Özellik değiştirilir ya da antrenman yarıda bitirilirse o güne kadar işlenen ara puanlar oyuncuda kalır; yeni antrenman sıfırdan başlar.
+- **Kendiliğinden devam (kullanıcı kararı, 2026-12-09):** Antrenman +5'i (1 tam puan) verince bitmez: o tur tamamlanır (raporda "+5"), antrenman aynı özellikte, aynı puanla yeni tura geçer. Menajer antrenmanı istediği an bitirir ya da değiştirir. Önce +5'ten sonra biter, puanlar geri gelirdi; her hafta yeniden kurmak gerekmesin diye değişti.
+- Antrenman yalnızca şu durumlarda kendiliğinden biter ve **puanlar geri gelir:** özellik 20'ye varınca ya da potansiyel sınırına gelince. Potansiyel sınırı aşılmaz: tam puan artışı MY'yi potansiyelin üstüne çıkaracaksa özellik o tam puanın hemen altında durur (ara puan en çok +4), antrenman biter ve puanlar geri gelir ("sınırda, durdu").
 - 20'deki özellik çalışılamaz; saha oyuncusu kalecilik özelliği çalışamaz. Oyuncu kulüpten ayrılırsa antrenmanı biter.
-- Menajer antrenman sayfasında puanları dağıtır, ilerlemeyi ve kalan günü görür. Her günün artışı o günün antrenman raporuna da girer. Oyuncu seçerken ve antrenmandaki oyuncuda oyuncunun MY'si ve potansiyel aralığı (profildeki açık aralık) görünür (kullanıcı isteği, 2026-12-08).
+- Menajer antrenman sayfasında puanları dağıtır, turun ilerlemesini ve sıradaki +5'e kalan günü görür. Her günün artışı o günün antrenman raporuna da girer. Oyuncu seçerken ve antrenmandaki oyuncuda oyuncunun MY'si ve potansiyel aralığı (profildeki açık aralık) görünür (kullanıcı isteği, 2026-12-08).
 
 **Başlangıç kadroları:** İlk sezonda her takıma toplam gücü eşit, rastgele üretilmiş 20 kişilik bir kadro verilir. Kadroları kişiselleştirmek için de büyük bir açılış açık artırması yapılır. Herkes aynı bütçeyle başlar.
 
@@ -84,7 +85,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 2. **İlk yarı (11 hafta):** Maçlar, günlük gelişim (antrenman).
 3. **Devre arası (birkaç gün):** Kısa kış açık artırması.
 4. **İkinci yarı (11 hafta):** Maçlar, günlük gelişim (antrenman).
-5. **Sezon sonu:** Ödüller, yaşlanma ve emeklilik, sözleşme bitişleri, tesis yatırımlarının tamamlanması.
+5. **Sezon sonu:** Ödüller, yaşlanma ve emeklilik, sözleşme bitişleri.
 
 **İki lig ve düşme-çıkma (Halit kararı, 2026-12-01):** Varsayılan tek lig. İkinci lig isteğe bağlıdır: admin yeni sezonu başlatırken "İki lig" seçer ve her kulübü Süper Lig ya da 1. Lig'e atar (her işlem işlem kaydına düşer). Lig büyüklüğü sabit değildir; her lig kendisine atanan kulüplerle çift devreli oynar, her ligde en az 2 kulüp olur.
 
@@ -488,7 +489,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 
 **Altyapı tesisi:** Aynı mantıkla 5 seviye (etkisi PAF bölümündeki tabloda). Stadyum ile altyapı aynı bütçeden beslenir.
 
-**Tesis sayıları (Hamıbıra kararı, 2026-12-02):** Bir seviye inşaatı **14 gün** sürer (bir sezon yaklaşık 3 ay olduğu için 1 ay uzun bulundu). Bedel inşaat başlarken peşin ödenir, başlayan inşaat iptal edilmez; inşaat bitene kadar eski seviye ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir, bir tesiste aynı anda tek seviye. Bakım, maaşlar gibi her hafta maçtan sonra ödenir.
+**Tesis sayıları (Hamıbıra kararı, 2026-12-02):** İnşaat süresi seviyeye göredir: **2. seviye 2 gün, 3. seviye 3 gün, 4. seviye 5 gün, 5. seviye 7 gün** (1'den 5'e toplam 17 gün). **Değişti (kullanıcı kararı, 2026-12-09):** önce her seviye 14 gündü (1'den 5'e 56 gün, sezonun üçte biri); asıl sınır zaten bedel olduğu için süre yalnızca bekletiyordu. Süren inşaatlar da başladıkları andan yeni süre kadar sonra biter (hiçbiri uzamaz). Bedel inşaat başlarken peşin ödenir, başlayan inşaat iptal edilmez; inşaat bitene kadar eski seviye ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir, bir tesiste aynı anda tek seviye. Bakım, maaşlar gibi her hafta maçtan sonra ödenir.
 
 | Seviye | Stadyum kapasitesi | Stadyum yükseltme | Stadyum bakımı / sezon | Altyapı yükseltme | Altyapı bakımı / sezon |
 | ------ | ------------------ | ----------------- | ---------------------- | ----------------- | ---------------------- |
@@ -498,9 +499,9 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 | 4      | 32.000             | 6 M €             | 800 bin €              | 4 M €             | 600 bin €              |
 | 5      | 40.000             | 9 M €             | 1,1 M €                | 6 M €             | 850 bin €              |
 
-Sayılar `settings` › `facility.constructionDays`, `facility.stadium`, `facility.academy` içindedir.
+Sayılar `settings` › `facility.constructionDays` (2.–5. seviyenin süresi, sırayla), `facility.stadium`, `facility.academy` içindedir.
 
-**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, 14 günlük inşaat, peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör, genç yetenek avcısı ve analist aday listelerinin uzunluğunu ve kalitesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
+**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, aynı inşaat süreleri (2 / 3 / 5 / 7 gün), peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör, genç yetenek avcısı ve analist aday listelerinin uzunluğunu ve kalitesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
 
 | Seviye | Aday sayısı / hafta | Aday seviyesi kayması | Yükseltme | Bakım / sezon |
 | ------ | ------------------- | --------------------- | --------- | ------------- |

@@ -24,7 +24,7 @@ import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { isInjured } from "../domain/discipline";
 
-/** Son biten antrenmanlardan kaçı gösterilir. */
+/** Son sonuçlardan (tamamlanan tur ya da biten antrenman) kaçı gösterilir. */
 const RECENT_RESULTS = 10;
 /** Kayan nokta artığı: ilerleme 1'e bu kadar yakınsa artış gelir. */
 const EPSILON = 1e-9;
@@ -58,7 +58,7 @@ export async function attributeTrainingRules(db: Db): Promise<AttributeTrainingR
 export const dailyAttributeProgress = (points: number, rules: AttributeTrainingRules) =>
   points / (rules.points * rules.daysAtFullPoints);
 
-/** Bu ilerleme ve puanla antrenmanın bitmesine kalan antrenman günü. */
+/** Bu ilerleme ve puanla turun (sıradaki +1 tam puanın, ekranda +5) bitmesine kalan antrenman günü. */
 export const attributeTrainingDaysLeft = (
   progress: number,
   points: number,
@@ -299,13 +299,14 @@ export async function runAttributeTrainingDay(tx: Db, day: string, now: Date): P
 /**
  * Bir antrenman günü (günlük gelişimle aynı işlemde, ondan önce: günün kaydı artışı da içerir).
  * Her antrenman puanı kadar ilerler ve o günün payı hemen oyuncunun özelliğine işlenir
- * (`trainAttribute`): özellik tek seferde değil gün gün, ara puanlarla artar. Antrenman toplam bir
- * tam puanlık ilerleme verince biter ("improved"); özellik 20'ye varırsa da biter. Tam puan MY'yi
- * potansiyelin üstüne çıkaracaksa özellik sınırda durur ve antrenman biter ("capped"). Biten
- * antrenmanın sonucu kaydedilir, puanlar geri gelir. Kulüpten ayrılan oyuncunun antrenmanı silinir;
- * çöp kutusundaki kulübün antrenmanı donar.
+ * (`trainAttribute`): özellik tek seferde değil gün gün, ara puanlarla artar. Antrenman bir tam
+ * puanlık ilerleme (ekranda +5) verince "improved" sonucu yazılır ve antrenman aynı özellikte
+ * kendiliğinden sürer: tur baştan sayılır (kullanıcı kararı, 2026-12-09). Antrenman yalnızca
+ * özellik 20'ye varınca ("improved") ya da tam puan MY'yi potansiyelin üstüne çıkaracağı için
+ * özellik sınırda durunca ("capped") biter; o zaman puanlar geri gelir. Kulüpten ayrılan oyuncunun
+ * antrenmanı silinir; çöp kutusundaki kulübün antrenmanı donar.
  *
- * @returns Biten antrenman sayısı.
+ * @returns Yazılan sonuç sayısı (tamamlanan tur ya da biten antrenman).
  */
 export async function runAttributeTraining(tx: Db, day: string, now: Date): Promise<number> {
   const rules = await attributeTrainingRules(tx);
@@ -332,8 +333,7 @@ export async function runAttributeTraining(tx: Db, day: string, now: Date): Prom
     if (!active.has(p.id)) continue;
     // Sakat oyuncu antrenman yapmaz: çalışması sakatlık bitene kadar bekler (Halit kararı, 2026-12-06).
     if (isInjured(p.injuredUntil, now)) continue;
-    // Antrenman toplamda tam bir puanlık ilerleme verir: son günün payı kalanı aşmaz.
-    const delta = Math.min(dailyAttributeProgress(t.points, rules), Math.max(0, 1 - t.progress));
+    const delta = dailyAttributeProgress(t.points, rules);
     const trained = trainAttribute(p, t.attribute, delta);
     await tx
       .update(players)
@@ -345,15 +345,17 @@ export async function runAttributeTraining(tx: Db, day: string, now: Date): Prom
       })
       .where(eq(players.id, p.id));
     const progress = t.progress + delta;
-    const done = progress >= 1 - EPSILON;
-    if (!done && trained.stopped === null) {
+    const lap = progress >= 1 - EPSILON;
+    if (trained.stopped === null) {
+      // Kendiliğinden devam: tur bitince baştan sayılır, antrenman ve puanlar yerinde kalır.
       await tx
         .update(attributeTraining)
-        .set({ progress, updatedAt: now })
+        .set({ progress: lap ? Math.max(0, progress - 1) : progress, updatedAt: now })
         .where(eq(attributeTraining.playerId, p.id));
-      continue;
+      if (!lap) continue;
+    } else {
+      await tx.delete(attributeTraining).where(eq(attributeTraining.playerId, p.id));
     }
-    await tx.delete(attributeTraining).where(eq(attributeTraining.playerId, p.id));
     await tx.insert(attributeTrainingResults).values({
       clubId: t.clubId,
       playerId: p.id,
