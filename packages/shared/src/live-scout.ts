@@ -15,7 +15,7 @@ import { IdSchema } from "./common";
 
 const Rating = z.number().int().min(1).max(20);
 
-/** Danışmanın kuralları (`settings` › `liveAdvice.rules`; TODO(design): sayılar öneri). */
+/** Danışmanın kuralları (`settings` › `liveAdvice.rules`; Hamıbıra onayı, 2026-12-09). */
 export const LiveAdviceRulesSchema = z
   .object({
     /** Danışman 20 iken rakibi okuduğu dakika. */
