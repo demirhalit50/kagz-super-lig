@@ -84,6 +84,17 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     expect(longBallLineEffect(5, 5, 1)).toBeGreaterThan(longBallLineEffect(5, 3, 1));
     expect(longBallLineEffect(1, 5, 1)).toBeLessThan(longBallLineEffect(1, 3, 1));
     expect(longBallLineEffect(5, 1, 1)).toBe(1);
+    // Yüksek hattın uzun topa açıklığı `longBall.highLineShare` kadar sayılır; derin hat tam.
+    const share = MODEL.longBall.highLineShare;
+    expect(longBallLineEffect(5, 3, 1)).toBeCloseTo(
+      1 + 2 * share * MODEL.counters.longBallLine,
+      12,
+    );
+    expect(longBallLineEffect(1, 3, 1)).toBeCloseTo(1 / (1 + 2 * MODEL.counters.longBallLine), 12);
+    // Geride bekleyen takımın uzun topuna karşı yüksek hat daha açık; derin hatta fark yok.
+    expect(longBallLineEffect(5, 3, 1, 1)).toBeGreaterThan(longBallLineEffect(5, 3, 1, 2));
+    expect(longBallLineEffect(5, 3, 1, 2)).toBeGreaterThan(longBallLineEffect(5, 3, 1));
+    expect(longBallLineEffect(1, 3, 1, 1)).toBe(longBallLineEffect(1, 3, 1));
   });
 
   it("hız yarışı: hızlı forvet kazanır, hat yükseldikçe daha çok; gömülü hatta arkada boşluk yok", () => {
@@ -204,5 +215,16 @@ describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)",
       );
     };
     expect(gap(5)).toBeGreaterThan(gap(1) + 0.1);
+  });
+
+  it("yüksek hat direkt oynayan rakibe dengeli hattan daha çok pozisyon verir", () => {
+    // Yenen xG farkı (hat 5 − hat 3, aynı rakip ve aynı tohumlar). Motor 0.37.0'da yüksek hattın
+    // uzun topa açıklığı azaldı (nötr rakibe karşı yarı, geride bekleyen rakibe karşı daha çok) ama
+    // bedel sürüyor: başlangıç kadrolarında 8000 maçta +0,22 (önce +0,31). Nötr rakibe karşı fark
+    // (+0,09 → +0,04) bu maç sayısında gürültüden ayrışmaz; katsayıları birim testleri sınar.
+    const direct = team("direct", { passingStyle: 5, tempo: 5, defensiveLine: 2 });
+    const conceded = (line: number) =>
+      xgConcededBy(play(team(`line${line}`, { defensiveLine: line }), direct, "line-direct", 400));
+    expect(conceded(5)).toBeGreaterThan(conceded(3) + 0.05);
   });
 });
