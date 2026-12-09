@@ -107,7 +107,13 @@ export function adminRoutes(app: FastifyInstance, deps: AppDeps) {
         after: { value: parsed.data },
       });
     });
-    return { key, value: parsed.data, isDefault: false, description: def.description };
+    return {
+      key,
+      value: parsed.data,
+      isDefault: false,
+      defaultValue: def.default,
+      description: def.description,
+    };
   });
 
   /**

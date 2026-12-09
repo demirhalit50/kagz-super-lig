@@ -25,6 +25,7 @@ export async function getAllSettings(db: Db) {
       key,
       value: has ? stored.get(key) : SETTINGS[key].default,
       isDefault: !has,
+      defaultValue: SETTINGS[key].default,
       description: SETTINGS[key].description,
     };
   });

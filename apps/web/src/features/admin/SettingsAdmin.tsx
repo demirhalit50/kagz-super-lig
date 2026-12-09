@@ -15,6 +15,7 @@ import { adminErrorMessage } from "./admin-errors";
 export function SettingsAdmin() {
   const settings = useAdminSettings(true);
   const [editing, setEditing] = useState<Setting | null>(null);
+  const [resetting, setResetting] = useState<Setting | null>(null);
 
   return (
     <Card>
@@ -37,8 +38,20 @@ export function SettingsAdmin() {
                   <p className="font-medium">{s.description ?? s.key}</p>
                   <code className="text-xs break-all text-muted">{s.key}</code>
                 </div>
-                <span className="font-mono text-xs">{display(s.value)}</span>
-                {s.isDefault && <Badge variant="outline">varsayılan</Badge>}
+                <div className="flex flex-col items-end">
+                  <span className="font-mono text-xs">{display(s.value)}</span>
+                  {hasDefault(s) && !atDefault(s) && (
+                    <span className="text-xs text-muted">
+                      Varsayılan: <span className="font-mono">{display(s.defaultValue)}</span>
+                    </span>
+                  )}
+                </div>
+                {atDefault(s) && <Badge variant="outline">varsayılan</Badge>}
+                {hasDefault(s) && !atDefault(s) && (
+                  <Button variant="outline" onClick={() => setResetting(s)}>
+                    Varsayılana al
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setEditing(s)}>
                   Değiştir
                 </Button>
@@ -48,9 +61,16 @@ export function SettingsAdmin() {
         )}
       </CardContent>
       {editing && <EditSettingSheet setting={editing} onClose={() => setEditing(null)} />}
+      {resetting && <ResetSettingSheet setting={resetting} onClose={() => setResetting(null)} />}
     </Card>
   );
 }
+
+/** Sunucu varsayılanı gönderdiyse (eski sunucu göndermeyebilir). */
+const hasDefault = (s: Setting) => s.defaultValue !== undefined;
+/** Değer varsayılana eşit mi (varsayılan bilinmiyorsa sunucunun `isDefault`'u). */
+export const atDefault = (s: Setting) =>
+  hasDefault(s) ? JSON.stringify(s.value) === JSON.stringify(s.defaultValue) : s.isDefault;
 
 const display = (v: unknown) =>
   typeof v === "boolean" ? (v ? "açık" : "kapalı") : typeof v === "string" ? v : JSON.stringify(v);
@@ -126,6 +146,34 @@ function EditSettingSheet({ setting, onClose }: { setting: Setting; onClose: () 
           )}
         </label>
       )}
+    </ActionSheet>
+  );
+}
+
+/** "Varsayılana al" onayı: varsayılan değer kaydetme ucuyla yazılır, işlem kaydına düşer. */
+function ResetSettingSheet({ setting, onClose }: { setting: Setting; onClose: () => void }) {
+  const update = useUpdateSetting();
+  return (
+    <ActionSheet
+      title="Varsayılana al"
+      submitLabel="Varsayılana al"
+      submitting={update.isPending}
+      error={adminErrorMessage(update.error)}
+      onSubmit={() =>
+        update.mutate({ key: setting.key, value: setting.defaultValue }, { onSuccess: onClose })
+      }
+      onClose={onClose}
+    >
+      <div>
+        <p className="text-sm font-medium">{setting.description ?? setting.key}</p>
+        <code className="text-xs text-muted">{setting.key}</code>
+      </div>
+      <p className="text-sm">
+        Şu an: <span className="font-mono">{display(setting.value)}</span>
+        <br />
+        Varsayılan: <span className="font-mono">{display(setting.defaultValue)}</span>
+      </p>
+      <p className="text-sm">Bu ayar varsayılan değerine dönsün mü?</p>
     </ActionSheet>
   );
 }

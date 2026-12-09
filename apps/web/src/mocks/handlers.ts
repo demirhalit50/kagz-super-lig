@@ -234,6 +234,7 @@ function defaultSettings(): Setting[] {
     key,
     value,
     isDefault: true,
+    defaultValue: structuredClone(value),
     description,
   });
   return [

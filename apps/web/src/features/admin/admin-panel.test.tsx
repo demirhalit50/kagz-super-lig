@@ -137,6 +137,20 @@ describe("admin paneli ekranı", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await lastAudit()).toMatchObject({ target: "league.squadMax", after: { value: 26 } });
+
+    // Varsayılana al: varsayılan yazılır, onaydan sonra değer geri döner ve kayda düşer.
+    const changed = (await screen.findByText(/^Varsayılan:/)).closest("li")!;
+    expect(changed).toHaveTextContent("league.squadMax");
+    fireEvent.click(within(changed).getByRole("button", { name: "Varsayılana al" }));
+    const confirm = await screen.findByRole("dialog", { name: "Varsayılana al" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Varsayılana al" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await lastAudit()).toMatchObject({
+      target: "league.squadMax",
+      before: { value: 26 },
+      after: { value: 25 },
+    });
+    await waitFor(() => expect(screen.queryByText(/^Varsayılan:/)).toBeNull());
   });
 });
 
