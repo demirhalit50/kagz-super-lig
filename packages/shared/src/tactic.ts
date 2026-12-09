@@ -65,7 +65,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 /**
  * Takım talimatları. Her biri 1–5 ölçeğinde, 3 = dengeli.
- * TODO(design): Ölçek GAME_DESIGN'da tanımlı değil; 1–5 geçici seçimdir.
+ * Ölçek GAME_DESIGN'da tanımlı değil; 1–5 seçildi (Hamıbıra onayı, 2026-12-09).
  */
 const Scale = z.number().int().min(1).max(5);
 /**
@@ -236,7 +236,9 @@ export const LineupSlotSchema = z
   .strict();
 export type LineupSlot = z.infer<typeof LineupSlotSchema>;
 
-/** Maç başına oyuncu değişikliği hakkı (otomatik değişiklikler dahil). TODO(design): GAME_DESIGN'da yok. */
+/**
+ * Maç başına oyuncu değişikliği hakkı (otomatik değişiklikler dahil). Hamıbıra onayı (2026-12-09).
+ */
 export const MAX_SUBSTITUTIONS = 5;
 
 /** Senaryoya bağlı oyuncu değişikliği: senaryo devredeyken, en erken `minute`'te yapılır. */

@@ -38,22 +38,25 @@ export const SETTINGS = {
     description:
       "Taktiklerin birbirini kesme gücü: 1 = orta (doğru karşı taktik ~5–10 kazanma puanı), 0 = kapalı",
   },
-  // GAME_DESIGN › Vuruş tipi (Halit kararı, 2026-12-04). TODO(design): GAME_DESIGN "yaklaşık"
-  // diyor; ölçüm (6000 maç): havadan gelen topa vuruşların %14,7'si vole, %1,1'i rövaşata.
+  // GAME_DESIGN › Vuruş tipi (Halit kararı, 2026-12-04). Hamıbıra onayı (2026-12-09): GAME_DESIGN
+  // "yaklaşık" diyor; ölçüm (6000 maç): havadan gelen topa vuruşların %14,7'si vole, %1,1'i
+  // rövaşata.
   "engine.aerialShots": {
     schema: AerialShotRatesSchema,
     default: DEFAULT_ENGINE_CONFIG.aerialShots,
     description:
       "Havadan gelen topa (orta, korner) vuruşta ortalama oyuncunun vole ve rövaşata olasılığı; gerisi kafa. Tekniği ve çevikliği yüksek oyuncu daha sık dener",
   },
-  // GAME_DESIGN › Vurucular ve kaptan (kullanıcı isteği, 2026-12-07). TODO(design): sayı öneri.
+  // GAME_DESIGN › Vurucular ve kaptan (kullanıcı isteği, 2026-12-07). Hamıbıra onayı (2026-12-09):
+  // önerilen sayı.
   "engine.captain.maxRelief": {
     schema: z.number().min(0).max(1),
     default: DEFAULT_ENGINE_CONFIG.captainMaxRelief,
     description:
       "Kaptan sahadayken takımı gol yediğinde moral düşüşündeki en büyük azalma (1 = %100, düşüş hiç olmaz; kaptanın soğukkanlılık ve karar verme ortalaması 20'yken, 10 ve altında hiç). 0 = kaptanın etkisi yok",
   },
-  // GAME_DESIGN › Kişilik maçta (kullanıcı isteği, 2026-12-07). TODO(design): sayılar öneri.
+  // GAME_DESIGN › Kişilik maçta (kullanıcı isteği, 2026-12-07). Hamıbıra onayı (2026-12-09):
+  // önerilen sayılar.
   "engine.personality.ambitiousBigMatch": {
     schema: z.number().min(0).max(2),
     default: 0.25,
@@ -353,26 +356,27 @@ export const SETTINGS = {
   // GAME_DESIGN › Teknik notlar › E-posta (Halit kararı, 2026-12-04) süre ve sınır vermiyor.
   "auth.passwordResetTtlMinutes": {
     schema: z.number().int().min(10).max(1440),
-    // TODO(design): ROADMAP Notlar'daki öneri 60 dakika.
+    // Hamıbıra onayı (2026-12-09): ROADMAP Notlar'daki öneri 60 dakika.
     default: 60,
     description: "Şifre sıfırlama bağlantısının geçerlilik süresi (dakika)",
   },
   "auth.passwordResetPerEmailPerHour": {
     schema: z.number().int().min(1).max(20),
-    // TODO(design): Gmail'in günlük sınırı ve kötüye kullanım için öneri.
+    // Hamıbıra onayı (2026-12-09): Gmail'in günlük sınırı ve kötüye kullanım için öneri.
     default: 3,
     description: "Bir e-posta için bir saatte istenebilecek şifre sıfırlama bağlantısı",
   },
   "auth.passwordResetPerIpPerHour": {
     schema: z.number().int().min(1).max(200),
-    // TODO(design): aynı yerden (ör. ev ağı) birkaç kişi için yeterli öneri.
+    // Hamıbıra onayı (2026-12-09): aynı yerden (ör. ev ağı) birkaç kişi için yeterli öneri.
     default: 10,
     description: "Bir IP adresinden bir saatte yapılabilecek şifre sıfırlama isteği",
   },
   // GAME_DESIGN › Teknik notlar › E-posta: hatırlatmalar.
   "email.tacticReminderHours": {
     schema: z.number().min(0.5).max(48),
-    // TODO(design): GAME_DESIGN "taktik kilidinden önce" diyor, ne kadar önce demiyor; öneri.
+    // Hamıbıra onayı (2026-12-09): GAME_DESIGN "taktik kilidinden önce" diyor, ne kadar önce
+    // demiyor; öneri.
     default: 3,
     description:
       "Taktik hatırlatması: maçın taktik kilidinden bu kadar saat önce, kulüp o maç için taktik kaydetmediyse",
@@ -388,18 +392,18 @@ export const SETTINGS = {
   // maçların kaydı da girsin diye gece yarısından biraz sonra).
   "seal.rules": {
     schema: z.object({ hour: z.number().int().min(0).max(23) }),
-    // TODO(design): saat GAME_DESIGN'da yok ("her gece"); öneri.
+    // Hamıbıra onayı (2026-12-09): saat GAME_DESIGN'da yok ("her gece"); öneri.
     default: { hour: 4 },
     description: "Günün mührü: bir önceki gün, lig saatiyle bu saatten sonra mühürlenir",
   },
   "inbox.keepDays": {
     schema: z.number().int().min(7).max(365),
-    // TODO(design): mesajların ne kadar saklanacağı GAME_DESIGN'da yok; öneri.
+    // Hamıbıra onayı (2026-12-09): mesajların ne kadar saklanacağı GAME_DESIGN'da yok; öneri.
     default: 60,
     description: "Mesaj kutusundaki mesajlar bu kadar gün sonra silinir",
   },
   // Telefon bildirimi (GAME_DESIGN › Teknik notlar › Telefon bildirimi; kullanıcı isteği,
-  // 2026-12-07). TODO(design): üç sayı da öneri.
+  // 2026-12-07). Hamıbıra onayı (2026-12-09): önerilen üç sayı.
   "push.matchLeadMinutes": {
     schema: z.number().int().min(1).max(180),
     default: 15,
@@ -411,7 +415,7 @@ export const SETTINGS = {
       .int()
       .min(1)
       .max(24 * 60),
-    // TODO(design): ROADMAP notu "kayıt kapanmadan 1 saat önce".
+    // Hamıbıra onayı (2026-12-09): ROADMAP notu "kayıt kapanmadan 1 saat önce".
     default: 60,
     description:
       "Telefon bildirimi: Salı Turnuvası kaydının kapanmasına bu kadar dakika kala, katılmamış menajerlere",
@@ -487,7 +491,8 @@ export const SETTINGS = {
     default: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
     description: "Canlı taktik değişikliğinin devreye girmesine kadar geçen süre (maç saniyesi)",
   },
-  // TODO(design): GAME_DESIGN › Analist › Maç içi danışman; sayılar öneri (kullanıcı kararı, 2026-12-08).
+  // GAME_DESIGN › Analist › Maç içi danışman (kullanıcı kararı, 2026-12-08; sayılar Hamıbıra onayı,
+  // 2026-12-09).
   "liveAdvice.rules": {
     schema: LiveAdviceRulesSchema,
     default: {
@@ -508,7 +513,7 @@ export const SETTINGS = {
     description: "Maç günü zamanlaması (cron)",
   },
   // GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al (kullanıcı isteği, 2026-12-09).
-  // TODO(design): Çarşamba 22:00 ve 36 saat öneri.
+  // Hamıbıra onayı (2026-12-09): Çarşamba 22:00 ve 36 saat.
   "league.catchUpCron": {
     schema: z.string().min(9),
     default: "0 22 * * 3",
@@ -525,7 +530,8 @@ export const SETTINGS = {
     default: "Europe/Istanbul",
     description: "Maç saatleri için saat dilimi",
   },
-  // GAME_DESIGN › Kulüp müzesi. TODO(design): 5 Halit'in Claude'unun varsayılanı (ROADMAP Notlar).
+  // GAME_DESIGN › Kulüp müzesi. Hamıbıra onayı (2026-12-09): 5 Halit'in Claude'unun varsayılanı
+  // (ROADMAP Notlar).
   "museum.legendCount": {
     schema: z.number().int().min(1).max(20),
     default: 5,
@@ -767,8 +773,8 @@ export const SETTINGS = {
     description:
       "Sakatlık süresi (gün): motorun verdiği ağırlık 1, 2, 3, 4, 5, 6 için sırayla (olasılık %45, %25, %15, %10, –, %5)",
   },
-  // GAME_DESIGN › Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07). TODO(design): üç sayı da
-  // öneri; medya düşkünündeki 3 maçın ayar adı GAME_DESIGN'da yok.
+  // GAME_DESIGN › Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07). Hamıbıra onayı (2026-12-09):
+  // önerilen üç sayı; medya düşkünündeki 3 maçın ayar adı GAME_DESIGN'da yok.
   "playingTime.matches": {
     schema: z.number().int().min(1).max(10),
     default: 4,
@@ -816,8 +822,9 @@ export const SETTINGS = {
       starPotentialMin: z.number().int().min(1).max(100),
       starPotentialMax: z.number().int().min(1).max(100),
     }),
-    // TODO(design): GAME_DESIGN "dengeli, birkaç yüksek potansiyelli genç" diyor; sayılar seçildi.
-    // Halit kararı (2026-12-07): olgunlar lig ortalamasından en çok 5 uzak; sapma 2,5.
+    // Hamıbıra onayı (2026-12-09): GAME_DESIGN "dengeli, birkaç yüksek potansiyelli genç" diyor;
+    // sayılar seçildi. Halit kararı (2026-12-07): olgunlar lig ortalamasından en çok 5 uzak; sapma
+    // 2,5.
     default: {
       abilitySd: 2.5,
       abilitySpread: 5,
@@ -929,7 +936,8 @@ export const SETTINGS = {
     default: 3,
     description: "Kredi: vadesinde (ya da ek sürede) ödenmeyen borç için silinen lig puanı",
   },
-  // GAME_DESIGN › Sezon hedefi (kullanıcı isteği, 2026-12-07). TODO(design): sayılar öneri.
+  // GAME_DESIGN › Sezon hedefi (kullanıcı isteği, 2026-12-07). Hamıbıra onayı (2026-12-09):
+  // önerilen sayılar.
   "seasonGoal.reward": {
     schema: z.number().int().min(0),
     default: 3000,
@@ -976,7 +984,11 @@ export const SETTINGS = {
       pivot: z.number().min(1).max(100),
     }),
     // Pivot 2026-12-05'te 50'den 64'e (Halit kararı): oyuncular ~14 MY güçlendi, fiyatlar aynı kalsın.
-    default: { base: 250_000, growth: 1.06, pivot: 64 },
+    // 2026-12-09'da 64'ten 62'ye (Hamıbıra kararı): MY ağırlıkları değişince (motor 0.35.0) kayıtlı
+    // oyuncuların MY'si ortalama 2,4 düştü, kadro değeri %12 azaldı; 62 eski seviyeye getirir
+    // (−%1,6). Yeni üretilen oyuncunun MY'si kaymaz: sıfırdan kurulan ligde fiyatlar 64'e göre %12
+    // yüksektir.
+    default: { base: 250_000, growth: 1.06, pivot: 62 },
     description: "Taban fiyat (€): base × growth^(MY − pivot) × yaş çarpanı",
   },
   "auction.ageFactors": {
@@ -1053,8 +1065,8 @@ export const SETTINGS = {
       minOccupancy: z.number().min(0).max(1),
     }),
     // GAME_DESIGN: bilet geliri = kapasite × doluluk; doluluk form ve rakibin gücüne bağlı.
-    // TODO(design): sayılar seçildi (ortalama maç ≈ 225 bin €, gelirin ~%25'i). Stadyum seviyesi
-    // (kapasite) Faz 5'te çarpan olarak eklenecek.
+    // Hamıbıra onayı (2026-12-09): sayılar seçildi (ortalama maç ≈ 225 bin €, gelirin ~%25'i).
+    // Stadyum seviyesi (kapasite) Faz 5'te çarpan olarak eklenecek.
     default: {
       fullHouse: 300_000,
       baseOccupancy: 0.75,
@@ -1093,7 +1105,7 @@ export const SETTINGS = {
     description: "Bir kulübün aynı anda açık tutabileceği giden takas teklifi sayısı",
   },
   // GAME_DESIGN › Kiralık oyuncu (kullanıcı isteği, 2026-12-07). Kulüp kredisi (`loan.*`) ayrıdır.
-  // TODO(design): üç sayı da öneri; onaylanınca işaret kalkar.
+  // Hamıbıra onayı (2026-12-09): önerilen üç sayı.
   "loanPlayer.maxAge": {
     schema: z.number().int().min(14).max(60),
     default: 23,
@@ -1112,7 +1124,7 @@ export const SETTINGS = {
   // GAME_DESIGN › Dostluk maçı (Halit kararı, 2026-12-06: teklif, her zaman, etkisiz, herkes izler).
   // Saat ve sınır sayıları önerilip onaylandı (Halit, 2026-12-06).
   // Otomatik denetim: ligin nabzı (kullanıcı isteği, 2026-12-09; `health/league-pulse.ts`).
-  // TODO(design): eşikler öneridir.
+  // Hamıbıra onayı (2026-12-09): önerilen eşikler.
   "audit.pulse": {
     schema: z.object({
       minutes: z.number().int().min(5).max(1440),
@@ -1149,7 +1161,8 @@ export const SETTINGS = {
     default: 3,
     description: "Bir kulübün aynı anda açık tutabileceği giden dostluk maçı teklifi sayısı",
   },
-  // GAME_DESIGN › Bahisli dostluk maçı. TODO(design): sayılar öneridir (kullanıcı isteği, 2026-12-07).
+  // GAME_DESIGN › Bahisli dostluk maçı. Hamıbıra onayı (2026-12-09): önerilen sayılar (kullanıcı
+  // isteği, 2026-12-07).
   "friendly.wagerMin": {
     schema: z.number().int().min(1).max(1_000_000),
     default: 100,
@@ -1166,8 +1179,9 @@ export const SETTINGS = {
     description:
       "Bir menajerin lig haftasında oynayabileceği bahisli dostluk maçı sayısı (0: kapalı)",
   },
-  // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. TODO(design): tutarlar ve hedef kuralı öneridir
-  // (Halit kararı, 2026-12-04); gelir farkı sınırına karşı `league/sponsor-balance.test.ts` ölçer.
+  // GAME_DESIGN › Stadyum ve ekonomi › Sponsor. Tutarlar ve hedef kuralı: Hamıbıra onayı
+  // (2026-12-09); özellik Halit kararı (2026-12-04). Gelir farkı sınırına karşı
+  // `league/sponsor-balance.test.ts` ölçer.
   "economy.sponsor": {
     schema: z.object({
       fixed: z.object({ upfront: z.number().int().min(0), bonus: z.number().int().min(0) }),
@@ -1208,8 +1222,8 @@ export const SETTINGS = {
     default: 60,
     description: "Üretilen A takımlarda MY tabanı: hiçbir oyuncu bunun altında değil",
   },
-  // TODO(design): GAME_DESIGN "çok zayıf botta taban güce göre aşağı kayar" diyor, ne kadar kaydığı
-  // yok. 2 → çok zayıf bot (ilk 11 55) tabanı 53; zayıf (62) ve üstü 60'ta kalır.
+  // Hamıbıra onayı (2026-12-09): GAME_DESIGN "çok zayıf botta taban güce göre aşağı kayar" diyor,
+  // ne kadar kaydığı yok. 2 → çok zayıf bot (ilk 11 55) tabanı 53; zayıf (62) ve üstü 60'ta kalır.
   "generator.squadFloorGap": {
     schema: z.number().min(0).max(30),
     default: 2,
@@ -1232,8 +1246,9 @@ export const SETTINGS = {
   },
   // --- Antrenör (GAME_DESIGN › Antrenör). Sözleşme süresi ve kovma tazminatı GAME_DESIGN'dan;
   // üretim aralıkları, maaş ve imza ücreti web mock'unun ölçeği.
-  // TODO(design): GAME_DESIGN › Doğrudan anlaşma: "ilk 11 MY'den aday genel seviyesine geçiş
-  // öneridir; dengesini Hamıbıra simülasyonla ayarlar". Web mock'unun ölçeği (3 MY = 1 seviye).
+  // GAME_DESIGN › Doğrudan anlaşma: ilk 11 MY'den aday genel seviyesine geçiş web mock'unun ölçeği
+  // (3 MY = 1 seviye). Hamıbıra onayı (2026-12-09); ilk test sezonundan sonra verilerle gözden
+  // geçirilir.
   "coach.shortlist": {
     schema: z.object({
       strengthPerLevel: z.number().min(0.5).max(20),
@@ -1245,7 +1260,7 @@ export const SETTINGS = {
     description:
       "Haftalık antrenör aday listesi: kulübün ilk 11 gücü lig ortalamasından her strengthPerLevel MY farkta adayların genel seviyesi 1 kayar (en fazla ±maxLevel; scout ağı kayması üstüne eklenir), her aday ayrıca ±jitter şans payı alır. Serbest antrenör, özellik ortalaması hedefe freeAgentTolerance kadar yakınsa yeni aday yerine listeye çıkar",
   },
-  // TODO(design): üretim aralıkları GAME_DESIGN'da yok ("2 güçlü, 1 zayıf yön"); mock'taki değerler.
+  // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar): üretim aralıkları.
   "coach.generator": {
     schema: z.object({
       strongMin: z.number().int().min(1).max(20),
@@ -1427,8 +1442,9 @@ export const SETTINGS = {
     default: 7,
     description: "Yeni gençlerin potansiyelinin ortalama çevresindeki yayılımı (standart sapma)",
   },
-  // TODO(design): basit PAF maçının sayıları GAME_DESIGN'da yok ("ayrıntılı simülasyon yapılmaz").
-  // Ölçüm (2000 maç): eşit takımlarda 2,70 gol, ev %44 / deplasman %31; 10 MY güçlü ev sahibi %70.
+  // Hamıbıra onayı (2026-12-09): basit PAF maçının sayıları GAME_DESIGN'da yok ("ayrıntılı
+  // simülasyon yapılmaz"). Ölçüm (2000 maç): eşit takımlarda 2,70 gol, ev %44 / deplasman %31; 10
+  // MY güçlü ev sahibi %70.
   "youth.match": {
     schema: z.object({
       baseGoals: z.number().min(0.1).max(4),
@@ -1448,8 +1464,8 @@ export const SETTINGS = {
       "Basit PAF maçı: eşit takımda takım başına beklenen gol, güç farkının etkisi (MY puanı başına), ev sahibi avantajı, eksik oyuncu cezası (MY), oyuncu değişikliği sayısı",
   },
   // --- Genç yetenek avcısı (GAME_DESIGN › PAF takım ve altyapı; Hamıbıra kararı, 2026-12-02) ---
-  // TODO(design): ilk 11 gücünden aday yeteneğine geçiş GAME_DESIGN'da yok (antrenörle aynı yol;
-  // "kayma yeteneğe eklenir"); öneri, simülasyonla ayarlanır.
+  // İlk 11 gücünden aday yeteneğine geçiş antrenörle aynı yol ("kayma yeteneğe eklenir").
+  // Hamıbıra onayı (2026-12-09); ilk test sezonundan sonra verilerle gözden geçirilir.
   "scout.shortlist": {
     schema: z.object({
       baseAbility: z.number().min(1).max(20),
@@ -1504,7 +1520,8 @@ export const SETTINGS = {
   },
   // --- Analist (Halit kararı, 2026-12-06; GAME_DESIGN › Analist). Kiralama antrenörle aynı kurallar;
   // maaş ve imza ücreti antrenör formülüyle (ölçek web mock'undan).
-  // TODO(design): üretim aralıkları ve ölçek öneridir; simülasyonla ayarlanır.
+  // Üretim aralıkları ve ölçek: Hamıbıra onayı (2026-12-09); ilk test sezonundan sonra verilerle
+  // gözden geçirilir.
   "analyst.shortlist": {
     schema: z.object({
       strengthPerLevel: z.number().min(0.5).max(20),
@@ -1566,7 +1583,7 @@ export const SETTINGS = {
     default: 0.5,
     description: "Analisti erken kovma tazminatı: kalan sözleşme bedelinin bu oranı",
   },
-  // TODO(design): rapor seviyesi ve Gözlem eşikleri öneridir (GAME_DESIGN › Analist).
+  // Rapor seviyesi ve Gözlem eşikleri (GAME_DESIGN › Analist; Hamıbıra onayı, 2026-12-09).
   "analyst.reportLevels": {
     schema: z.tuple([
       z.number().int().min(1).max(20),
@@ -1594,7 +1611,7 @@ export const SETTINGS = {
     description:
       "Rakibin gizli bilgileri: Gözlem her perInstruction puanda bir takım talimatı açar (sabit sırayla); roles eşiklerinde o kadar oyuncunun (kaleci hariç) rolü açılır",
   },
-  // TODO(design): GAME_DESIGN › Analist › Maça küçük etki: "analyst.counterBonusMax öneridir".
+  // GAME_DESIGN › Analist › Maça küçük etki (Hamıbıra onayı, 2026-12-09).
   "analyst.counterBonusMax": {
     schema: z.number().min(0).max(1),
     default: 0.5,
@@ -1653,7 +1670,7 @@ export const SETTINGS = {
     description:
       "Altyapı tesisi seviyeleri (1–5): o seviyeye yükseltme bedeli (€), sezonluk bakım (€). Gelen genç sayısı youth.intakeCount'tan",
   },
-  // TODO(design): GAME_DESIGN › Scout ağı: tablo öneridir (altyapı tablosunun yaklaşık üçte ikisi).
+  // GAME_DESIGN › Scout ağı: altyapı tablosunun yaklaşık üçte ikisi (Hamıbıra onayı, 2026-12-09).
   "facility.scoutNetwork": {
     schema: z
       .array(
@@ -1856,7 +1873,7 @@ export const SETTINGS = {
     description: "Kupa şampiyonuna ödül (€)",
   },
   // --- Salı Turnuvası (GAME_DESIGN › Salı Turnuvası; kullanıcı isteği, 2026-12-07) ---
-  // TODO(design): sayıların hepsi öneri (GAME_DESIGN: "sayılar öneri").
+  // Hamıbıra onayı (2026-12-09): sayıların hepsi önerildiği gibi.
   "tournament.enabled": {
     schema: z.boolean(),
     default: true,
@@ -1940,9 +1957,9 @@ export const SETTINGS = {
       minMatches: z.number().int().min(0),
       assumedRating: z.number().min(1).max(10),
     }),
-    // TODO(design): GAME_DESIGN yalnızca "pahalı ama kötü" diyor. Halit'in mock'undaki formül:
-    // puan = ödenen bedel × (reference − maç puanı ortalaması); minMatches'tan az oynayanın
-    // ortalaması assumedRating sayılır.
+    // Hamıbıra onayı (2026-12-09): GAME_DESIGN yalnızca "pahalı ama kötü" diyor. Halit'in
+    // mock'undaki formül: puan = ödenen bedel × (reference − maç puanı ortalaması); minMatches'tan
+    // az oynayanın ortalaması assumedRating sayılır.
     default: { reference: 7, minMatches: 3, assumedRating: 5.5 },
     description:
       "Yılın Çöpü: puan = bedel × (referans − ortalama); az oynayanın ortalaması varsayılan",
@@ -1960,14 +1977,15 @@ export const SETTINGS = {
   },
   "voice.matchRoomMaxMinutes": {
     schema: z.number().int().min(30).max(1440),
-    // TODO(design): GAME_DESIGN'da yok; web mock'undaki değer (Halit). 1x'te maç 30 dk sürer.
+    // Hamıbıra onayı (2026-12-09): GAME_DESIGN'da yok; web mock'undaki değer (Halit). 1x'te maç 30
+    // dk sürer.
     default: 180,
     description:
       "Kesinleşmeyen (takılıp kalan) maçın ses odası başlama saatinden kaç dakika sonra kapanır",
   },
   "voice.kickMinutes": {
     schema: z.number().int().min(1).max(10_080),
-    // TODO(design): GAME_DESIGN'da yok; Halit'in önerisi.
+    // Hamıbıra onayı (2026-12-09): GAME_DESIGN'da yok; Halit'in önerisi.
     default: 60,
     description: "Admin ses odasından çıkardığı kişi kaç dakika giremez",
   },
@@ -1988,8 +2006,9 @@ export const SETTINGS = {
   // COMMENTATOR_DEFAULTS'tadır: kendi admin ucu ve işlem kaydı vardır.
   "commentator.fallbackPrice": {
     schema: z.object({ inputPerMTok: z.number().min(0), outputPerMTok: z.number().min(0) }),
-    // TODO(design): OpenRouter her yanıtta ücreti bildirir; bu yalnızca bildirmediği durum için.
-    // Aylık sınır aşılmasın diye bilerek pahalı (en pahalı aday modelin üstünde) tutuldu.
+    // Hamıbıra onayı (2026-12-09): OpenRouter her yanıtta ücreti bildirir; bu yalnızca bildirmediği
+    // durum için. Aylık sınır aşılmasın diye bilerek pahalı (en pahalı aday modelin üstünde)
+    // tutuldu.
     default: { inputPerMTok: 5, outputPerMTok: 25 },
     description:
       "Sağlayıcı ücreti bildirmezse harcamaya yazılacak tahmini fiyat (ABD doları / 1 milyon belirteç)",
@@ -2036,8 +2055,8 @@ export const SETTINGS = {
       replyDays: z.number().int().min(1).max(30),
       perRun: z.number().int().min(1).max(50),
     }),
-    // TODO(design): olasılıklar ve günlük sınır GAME_DESIGN'da yok; öneri. Cevabın yayımlanma şansı
-    // (%50) ve botun adı Halit kararı.
+    // Hamıbıra onayı (2026-12-09): olasılıklar ve günlük sınır GAME_DESIGN'da yok; öneri. Cevabın
+    // yayımlanma şansı (%50) ve botun adı Halit kararı.
     default: {
       enabled: true,
       name: "Ahmet Çakamaz",
@@ -2068,7 +2087,8 @@ export const SETTINGS = {
     description: "Sosyal akış: bir üyenin art arda iki yorumu arasındaki en kısa süre (saniye)",
   },
   // --- Şike tespiti (GAME_DESIGN › Admin paneli ve güven › Şike tespiti; kullanıcı kararı,
-  // 2026-12-08). TODO(design): bütün sayılar Halit'in Claude'unun önerisi ("eşikleri sen ayarla").
+  // 2026-12-08). Hamıbıra onayı (2026-12-09): bütün sayılar Halit'in Claude'unun önerisi ("eşikleri
+  // sen ayarla").
   "matchFixing.rules": {
     schema: z.object({
       /** Kırmızı bülten eşiği ve "Şüpheli maçlar" listesine girme eşiği. */
@@ -2126,7 +2146,7 @@ export const SETTINGS = {
   },
   "matchFixing.claimsPerSeason": {
     schema: z.number().int().min(0).max(20),
-    // TODO(design): kullanıcı kararı (sezonda 3).
+    // Kullanıcı kararı (sezonda 3).
     default: 3,
     description: "Şike iddiası: menajer başına sezonda en çok iddia",
   },
@@ -2135,14 +2155,15 @@ export const SETTINGS = {
       amount: z.number().min(0).max(2),
       matches: z.number().int().min(1).max(10),
     }),
-    // TODO(design): basın toplantısının düşük morali (press.moraleEffect) kadar, 3 maç.
+    // Hamıbıra onayı (2026-12-09): basın toplantısının düşük morali (press.moraleEffect) kadar, 3
+    // maç.
     default: { amount: 0.25, matches: 3 },
     description:
       "Şike moral cezası: sonraki kaç lig maçında bütün oyuncuların özelliklerinden ne kadar düşülür",
   },
   "matchFixing.simulations": {
     schema: z.number().int().min(10).max(1000),
-    // TODO(design): kullanıcı kararı (~200).
+    // Kullanıcı kararı (~200).
     default: 200,
     description: "Şike taraması: karşı-olgu simülasyonunda her dizilim için oynatılan maç sayısı",
   },

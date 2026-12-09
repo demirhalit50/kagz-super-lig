@@ -6,8 +6,8 @@ import { sponsorOffers, strengthRanks } from "./sponsor";
 
 /**
  * Sponsorun gelir farkına etkisi (GAME_DESIGN › Stadyum ve ekonomi: lider ile sonuncunun yıllık
- * geliri yaklaşık 1,5 katı geçmez; Sponsor › TODO(design): "Hamıbıra 20 sezonluk simülasyonla
- * doğrular"). Basit bir lig modeli: 12 kulüp, çift devre, sonuç güç farkından (beraberlik ~%26),
+ * geliri yaklaşık 1,5 katı geçmez; Sponsor: "20 sezonluk simülasyonla
+ * doğrulanır"). Basit bir lig modeli: 12 kulüp, çift devre, sonuç güç farkından (beraberlik ~%26),
  * gelir varsayılan ayarlardan (ortak gelir, bilet, performans primi, sponsor). Transfer satışı yok.
  *
  * En kötü durum ölçülür: her kulüp hedefli teklifi seçer (en büyük fark: tutan 1,8 M €, tutmayan

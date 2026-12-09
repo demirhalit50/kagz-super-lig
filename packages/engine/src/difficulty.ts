@@ -5,7 +5,7 @@ import { shotGeometry } from "./zones";
 /**
  * Gol zorluk puanı (0–100), GAME_DESIGN › Uygulama kuralları: "düşük xG, mesafe, açı, öncesindeki
  * çalımlar, vuruş tipi". Haftanın golü adaylarını belirler. Yalnızca çıktıdır; maçı etkilemez.
- * TODO(design): ağırlıklar geçici.
+ * Hamıbıra onayı (2026-12-09): ağırlıklar burada seçildi.
  */
 export interface ShotRecord {
   kind: ShotKind;

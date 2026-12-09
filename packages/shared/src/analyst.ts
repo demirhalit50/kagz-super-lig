@@ -65,8 +65,9 @@ export function analystProfile(a: AnalystAttributes): {
 }
 
 /**
- * Rapor derinliği (1–3): özelliğe göre. TODO(design): eşikler öneridir (GAME_DESIGN › Analist);
- * sunucu `settings` › `analyst.reportLevels`'ten okur, bu yalnızca varsayılan ve mock içindir.
+ * Rapor derinliği (1–3): özelliğe göre. Eşikler: GAME_DESIGN › Analist (Hamıbıra onayı,
+ * 2026-12-09); sunucu `settings` › `analyst.reportLevels`'ten okur, bu yalnızca varsayılan ve mock
+ * içindir.
  */
 export const ANALYST_REPORT_LEVEL_FROM = [1, 8, 15] as const;
 export function analystReportLevel(rating: number): 1 | 2 | 3 {

@@ -123,14 +123,15 @@ export const MODEL = {
      * 0.37.0). Üç etki (`highLine`, `behindLine`, `counters.longBallLine`) hat yükseldikçe tam
      * sayılırken yüksek hat nötr rakibe karşı bile kaybettiriyordu (hat 5: maç başına −0,07 puan,
      * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
-     * TODO(design): ölçümle ayarlandı.
+     * Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
     highLineShare: 0.5,
     /**
      * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
      * hattı 3'ün altındaki her kademe için paya bu kadar eklenir (hat 2: 0,65; hat 1: 0,8; en çok
      * 1). Pay herkese aynı olunca derin blok + kontranın yüksek hatta karşı üstünlüğü siliniyordu
-     * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). TODO(design): ölçümle ayarlandı.
+     * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). Ölçümle ayarlandı; Hamıbıra onayı
+     * (2026-12-09).
      */
     highLineDeep: 0.15,
   },
@@ -147,7 +148,10 @@ export const MODEL = {
   /** Çalım: hücumcu ile savunmacının ikili mücadelesi. */
   duel: {
     base: [0.55, 0.52, 0.5, 0.42, 0.36] as PerBand,
-    /** Çalım becerisi − müdahale becerisi farkı başına (0.35.0: 0,10 → 0,13). TODO(design). */
+    /**
+     * Çalım becerisi − müdahale becerisi farkı başına (0.35.0: 0,10 → 0,13). Hamıbıra onayı
+     * (2026-12-09).
+     */
     skill: 0.13,
     pressing: 0.04,
   },
@@ -162,7 +166,7 @@ export const MODEL = {
   /**
    * Çalışkanlık (MY denetimi, motor 0.34.0): özellik MY'ye giriyor ama maçta hiçbir şeyi
    * değiştirmiyordu. Dört yerde işler; hepsi iki takımın farkına ya da maç ortalamasına görelidir.
-   * TODO(design): sayılar ölçümle ayarlandı, GAME_DESIGN'da yok.
+   * Hamıbıra onayı (2026-12-09): sayılar ölçümle ayarlandı, GAME_DESIGN'da yok.
    */
   effort: {
     /** Pas: hedef bölgede topu isteyenlerin çalışkanlığı − kapatanların çalışkanlığı (puan başına oran). */
@@ -177,7 +181,8 @@ export const MODEL = {
 
   /**
    * Hız (MY denetimi, motor 0.34.0): kanat ve bek mevkilerinde MY'nin beşte biri olduğu halde
-   * yalnızca yüksek hatta ve kontrada işe yarıyordu. TODO(design): sayılar ölçümle ayarlandı.
+   * yalnızca yüksek hatta ve kontrada işe yarıyordu. Hamıbıra onayı (2026-12-09): sayılar ölçümle
+   * ayarlandı.
    */
   speed: {
     /** Kanada atılan ileri pas: koşan oyuncuların hızı − karşılayanların hızı (puan başına oran). */
@@ -196,7 +201,7 @@ export const MODEL = {
    * Kalecinin saha özellikleri (MY denetimi, motor 0.34.0): çeviklik, karar verme ve soğukkanlılık
    * kaleci MY'sinin dörtte biri olduğu halde çeviklik hiç, diğer ikisi yalnızca pasta işliyordu.
    * Her biri `pivot.keeperMind`'dan farkıyla, kalecilik becerisine eklenir (puan başına bu kadar
-   * beceri puanı). TODO(design): sayılar ölçümle ayarlandı.
+   * beceri puanı). Hamıbıra onayı (2026-12-09): sayılar ölçümle ayarlandı.
    */
   keeperMind: {
     /** Şut kurtarma: çeviklik. */
@@ -214,13 +219,17 @@ export const MODEL = {
   cross: {
     /** Taban başarı (topun bir arkadaşa ulaşması), banda göre; yalnızca 3 ve 4 kullanılır. */
     base: [0, 0, 0.1, 0.14, 0.2] as PerBand,
-    /** Orta becerisi puanı başına (0.35.0: 0,08 → 0,13; orta özelliği neredeyse etkisizdi). TODO(design). */
+    /**
+     * Orta becerisi puanı başına (0.35.0: 0,08 → 0,13; orta özelliği neredeyse etkisizdi). Hamıbıra
+     * onayı (2026-12-09).
+     */
     skill: 0.13,
     /**
      * Ortanın kalitesi: isabetli ortadan gelen vuruşun xG'si, ortayı yapanın orta becerisinin
      * ortalamadan her puan farkıyla bu kadar değişir (iyi orta adrese gelir). İyi ortacı daha sık
      * orta yaptığı (`actions.crossSkill`) ve orta verimsiz bir seçim olduğu için yalnızca isabet
-     * oranı yetmiyor, özelliğin net etkisi sıfıra yakın kalıyordu (0.35.0). TODO(design): öneri.
+     * oranı yetmiyor, özelliğin net etkisi sıfıra yakın kalıyordu (0.35.0). Hamıbıra onayı
+     * (2026-12-09): öneri.
      */
     delivery: 0.06,
     aerial: 0.06,
@@ -230,7 +239,7 @@ export const MODEL = {
   /**
    * Havadan gelen topa vole ve rövaşata (GAME_DESIGN › Vuruş tipi). Oranlar `EngineConfig.aerialShots`
    * (`settings` › `engine.aerialShots`); burada yalnızca teknik + çevikliğin etkisi: ortalamadan
-   * her puan farkı oranı bu kadar (oran olarak) değiştirir. TODO(design): öneri.
+   * her puan farkı oranı bu kadar (oran olarak) değiştirir. Hamıbıra onayı (2026-12-09): öneri.
    */
   aerialShot: { skill: 0.1 },
 
@@ -373,8 +382,8 @@ export const MODEL = {
 
   /**
    * Maç içi kondisyon (GAME_DESIGN › Maç içi dinamikler, Oyuncu durumu). Kondisyon 0–100.
-   * TODO(design): GAME_DESIGN yalnızca yönü veriyor (yaşla ve presle hızlanır, yoğun preste
-   * 60. dakikadan sonra düşüş); sayılar geçici.
+   * Hamıbıra onayı (2026-12-09): GAME_DESIGN yalnızca yönü veriyor (yaşla ve presle hızlanır, yoğun
+   * preste 60. dakikadan sonra düşüş); sayılar burada seçildi.
    */
   condition: {
     /** Ortalama bir saha oyuncusunun dengeli preste dakika başına kaybı (90 dakikada ~32). */
@@ -397,7 +406,7 @@ export const MODEL = {
   /**
    * Disiplin ve nadir olaylar (GAME_DESIGN › Nadir olaylar). Hedef sıklıklar maç başına: sarı ~3,5,
    * kırmızı ~0,1, penaltı ~0,3, kendi kalesine gol ~0,05, kaleci hatası ~0,04, sakatlık ~0,25.
-   * TODO(design): kart ve sakatlık sayıları GAME_DESIGN'da yok; geçici.
+   * Hamıbıra onayı (2026-12-09): kart ve sakatlık sayıları GAME_DESIGN'da yok; burada seçildi.
    */
   discipline: {
     /** Faulün sarı kartla bitme olasılığı. */
@@ -440,7 +449,8 @@ export const MODEL = {
 
   /**
    * Taktiklerin birbirini kesmesi (GAME_DESIGN). Her katsayı `tacticStrength` ile çarpılır.
-   * TODO(design): GAME_DESIGN yalnızca yönü ve "orta" büyüklüğü veriyor; sayılar geçici.
+   * Hamıbıra onayı (2026-12-09): GAME_DESIGN yalnızca yönü ve "orta" büyüklüğü veriyor; sayılar
+   * burada seçildi.
    */
   counters: {
     /** Yüksek hat rakibi hapseder: rakibin kendi yarısına (bant 1–2) ileri pası zorlaşır. */
@@ -487,7 +497,8 @@ export const MODEL = {
    * Ayrıntılı talimatlar (GAME_DESIGN › Ayrıntılı talimatlar; `options.ts`). Her talimatın güçlü
    * olduğu bir durum ve bir bedeli vardır; etkiler `tacticStrength` ile ölçeklenir ve varsayılan
    * seçeneklerde tam olarak 1'dir (talimat yok = bugünkü davranış).
-   * TODO(design): katsayılar geçici; ölçüm `pnpm --filter @kagz/engine tactics`.
+   * Hamıbıra onayı (2026-12-09): katsayılar burada seçildi; ölçüm `pnpm --filter @kagz/engine
+   * tactics`.
    */
   options: {
     // --- Top kazanınca ---
@@ -567,7 +578,8 @@ export const MODEL = {
      * hava üstünlüğüyle (özellik puanı başına ×(1+k)) artar. İkinci top hızlı hücumdur. Ölçüm
      * (0.36.0, 3000 maç, seçen takımın maç başına puanı; önce → sonra): nötr rakip +0,08 → +0,01,
      * havada güçlü stoperler 0,00 → −0,06, kafası iyi forvetler + yoğun presli rakip +0,11 →
-     * +0,07 (yalnız yoğun pres +0,07, yalnız kafası iyi forvetler +0,03). `TODO(design)`.
+     * +0,07 (yalnız yoğun pres +0,07, yalnız kafası iyi forvetler +0,03). Hamıbıra onayı
+     * (2026-12-09).
      */
     buildSecondBall: 0.4,
     buildSecondAerial: 1,
@@ -578,7 +590,8 @@ export const MODEL = {
      * Sert: teknik rakip yıldırılır. Topa sahip oyuncunun tekniği (top kontrolü ya da çalım becerisi)
      * ortalamanın (`pivot.outfield`) üstündeyse, üstündeki her puan için savunanın kazanma oranı
      * ×(1+k) daha artar; ortalama ve altındaki oyuncuda ek etki yoktur.
-     * TODO(design): GAME_DESIGN yalnızca "teknik rakip yıldırılır" der; büyüklük öneridir.
+     * Hamıbıra onayı (2026-12-09): GAME_DESIGN yalnızca "teknik rakip yıldırılır" der; büyüklük
+     * burada seçildi.
      */
     aggressionIntimidate: 0.04,
     /** Sert: faul oranı ×(1+k); dikkatli: ÷(1+k). */
@@ -658,7 +671,7 @@ export const MODEL = {
   /**
    * Duran top talimatları ve vurucular (GAME_DESIGN › Paket 2 ayrıntıları; `set-pieces.ts`). Oran
    * etkileri `tacticStrength` ile ölçeklenir; varsayılan seçeneklerde tam olarak 1.
-   * TODO(design): katsayılar geçici; ölçüm `pnpm --filter @kagz/engine tactics --only "duran top"`.
+   * Hamıbıra onayı (2026-12-09); ölçüm `pnpm --filter @kagz/engine tactics --only "duran top"`.
    */
   setPieces: {
     /**
@@ -713,8 +726,8 @@ export const MODEL = {
   /**
    * Oyun tarzı talimatları ve oyuncu talimatları (GAME_DESIGN › Paket 3 ayrıntıları; `play-style.ts`).
    * "×" ağırlık ya da oran çarpanı, "k" `scale` katsayısıdır (oran ×(1+k) ya da ÷(1+k), fark başına).
-   * Bütün etkiler `tacticStrength` ile ölçeklenir. TODO(design): sayılar seçildi, bedel ölçümüyle
-   * (`pnpm --filter @kagz/engine tactics --only "oyun tarzı"`) ayarlandı.
+   * Bütün etkiler `tacticStrength` ile ölçeklenir. Hamıbıra onayı (2026-12-09): sayılar seçildi,
+   * bedel ölçümüyle (`pnpm --filter @kagz/engine tactics --only "oyun tarzı"`) ayarlandı.
    */
   playStyle: {
     // --- Şut tercihi ---
@@ -883,7 +896,8 @@ export const MODEL = {
      * Bölge savunmasının okuması (pas arası, şut baskısı, blok): savunan takımın kendi bakışından
      * banda göre `defendSkill` payı; kalanı `pressSkill`. Kendi yarı sahasında (bant 0–1) klasik
      * savunma, rakip yarı sahada (3–4) önde baskı, orta bantta yarı yarıya. Böylece forvetin
-     * savunmaya katkısı müdahalesinden değil koşusundan gelir. TODO(design): öneri (motor 0.35.0).
+     * savunmaya katkısı müdahalesinden değil koşusundan gelir. Hamıbıra onayı (2026-12-09): öneri
+     * (motor 0.35.0).
      */
     deepShare: [1, 1, 0.5, 0, 0] as PerBand,
     /**
@@ -895,14 +909,15 @@ export const MODEL = {
      * 11,6 / 11,0. Pivota göre yazılmış formüller (pas arası, şut baskısı, blok, hücum yönü) her
      * kadroda aynı çalışsın diye düzey 0.34.2'deki ortalamaya sabitlenir. Sabitlenmeden önce yeni
      * kadrolarda hücum yönü seçenekleri dengi rakibe karşı maç başına 0,1–0,2 puan kaybettiriyordu
-     * (0.34.2'de ~0). TODO(design): ölçümle ayarlandı.
+     * (0.34.2'de ~0). Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
     level: [11.25, 10.65, 10.9, 11.25, 11.25] as PerBand,
     /**
      * Savunma görevi: bölge savunmasının okumasında yuvanın mevkisine göre pay çarpanı (yakınlık
      * ağırlığıyla çarpılır). Savunmacılar ve ön libero tam, hücumcular düşük: orta sahada topa aynı
      * uzaklıktaki forvetin okuması stoperinki kadar sayılmaz. Yalnızca bu ortalamayı etkiler; kimin
-     * araya girdiğini ya da top kaptığını (olaylar, maç puanı) değiştirmez. TODO(design): öneri.
+     * araya girdiğini ya da top kaptığını (olaylar, maç puanı) değiştirmez. Hamıbıra onayı
+     * (2026-12-09): öneri.
      */
     duty: {
       GK: 0,
@@ -929,7 +944,7 @@ export const MODEL = {
 
   /**
    * Oyuncu değişikliği (GAME_DESIGN › Senaryo taktikleri). `max` shared `MAX_SUBSTITUTIONS` ile
-   * aynı olmalı (test eder). TODO(design): sayılar GAME_DESIGN'da yok.
+   * aynı olmalı (test eder). Hamıbıra onayı (2026-12-09): sayılar GAME_DESIGN'da yok.
    */
   substitutions: {
     max: 5,
@@ -944,7 +959,7 @@ export const MODEL = {
     fatigueMaxPenalty: 12,
     /**
      * Yorgunluk değişikliğinde yedek, çıkanın yorgunlukla düşmüş gücünden (1–100) en çok bu kadar
-     * zayıf olabilir. TODO(design): öneri.
+     * zayıf olabilir. Hamıbıra onayı (2026-12-09): öneri.
      */
     fatigueMaxDrop: 12,
   },
@@ -952,8 +967,9 @@ export const MODEL = {
   /**
    * Oyuncu puanı (1–10, bir ondalık; `ratings.ts`). Taban + olaylar. Hedef: ortalama ~6,6, maçın
    * oyuncusu ~8, maçların ~%10–15'inde 9+ (büyük anlar mekaniği 9+'ı kullanır).
-   * TODO(design): GAME_DESIGN'da formül yok. Onaylı plandaki ağırlıklarla başlandı; sık olaylar (pas,
-   * araya girme, çalım, kurtarış) motorun olay hacmine göre küçültüldü ki dağılım hedefte kalsın.
+   * Hamıbıra onayı (2026-12-09): GAME_DESIGN'da formül yok. Onaylı plandaki ağırlıklarla başlandı;
+   * sık olaylar (pas, araya girme, çalım, kurtarış) motorun olay hacmine göre küçültüldü ki dağılım
+   * hedefte kalsın.
    *
    * Mevki dengesi (kullanıcı isteği, 2026-12-08): her mevkinin ortalaması birbirine yakın olmalı
    * (puan haftalık gelişimi ve ödülleri etkiler). Önce forvet 6,9, orta saha 6,7, kaleci 6,4,
@@ -1001,7 +1017,10 @@ export const MODEL = {
     partialFill: 0.55,
   },
 
-  /** Gol zorluk puanı ağırlıkları (`difficulty.ts`). TODO(design): GAME_DESIGN yalnızca etkenleri sayıyor. */
+  /**
+   * Gol zorluk puanı ağırlıkları (`difficulty.ts`). Hamıbıra onayı (2026-12-09): GAME_DESIGN
+   * yalnızca etkenleri sayıyor.
+   */
   difficulty: {
     lowXg: 45,
     distance: 20,
@@ -1032,7 +1051,7 @@ export const MODEL = {
    * +0,003 puandı (ölçülemez). Bu sayılarla en iyi kaptan (ortalama 20) kaptansıza göre maç
    * başına ~+0,03 puan; beraberlik ve gol ortalaması aynı kalır, ilk golü yiyen takımın
    * kaybetmeme oranı ~1 puan düşer.
-   * TODO(design): sayılar öneri.
+   * Hamıbıra onayı (2026-12-09): önerilen sayılar.
    */
   morale: {
     goalFor: 0.1,
@@ -1047,13 +1066,13 @@ export const MODEL = {
    * Kaptan (GAME_DESIGN › Vurucular ve kaptan): gol yiyince moral düşüşündeki azalma, kaptanın
    * soğukkanlılık ve karar verme ortalaması (görünen özellikler) `from` ve altındayken 0,
    * `full`'de `cfg.captainMaxRelief` (varsayılan 1: düşüş hiç olmaz); arası doğrusal.
-   * TODO(design): sayılar öneri.
+   * Hamıbıra onayı (2026-12-09): önerilen sayılar.
    */
   captain: { from: 10, full: 20 },
 
   /**
    * Kişilik maçta (GAME_DESIGN › Kişilik maçta); ayarlanabilir sayılar `cfg.personality`'de.
-   * TODO(design): sayılar öneri.
+   * Hamıbıra onayı (2026-12-09): önerilen sayılar.
    */
   personality: {
     /** Profesyonelin günün formu bundan kötü olamaz ("çok kötü" çıkarsa "kötü" sayılır). */
@@ -1064,7 +1083,8 @@ export const MODEL = {
     lazyFromMinute: 75,
     /**
      * Tembel oyuncunun çalışkanlığı maçta bu kadar puan düşük sayılır (motor 0.34.0). Geç kondisyon
-     * kaybı tek başına ölçülemiyordu (11 tembel oyuncuyla 3000 maçta fark 0). TODO(design): öneri.
+     * kaybı tek başına ölçülemiyordu (11 tembel oyuncuyla 3000 maçta fark 0). Hamıbıra onayı
+     * (2026-12-09): öneri.
      */
     lazyWorkRate: 3,
   },
@@ -1103,7 +1123,7 @@ export const MODEL = {
 /**
  * Rollerin olasılıklara etkisi. GAME_DESIGN yalnızca klasik kanat (çizgiye iner, orta yapar) ve
  * ters ayaklı kanadı (içe kat eder, şut çeker) tanımlar; diğer roller için küçük eğilimler seçildi.
- * TODO(design): rol etkileri GAME_DESIGN'da tanımlı değil; değerler geçici.
+ * Hamıbıra onayı (2026-12-09): rol etkileri GAME_DESIGN'da tanımlı değil; değerler burada seçildi.
  */
 export interface RoleBias {
   /** Aksiyon seçim ağırlığı çarpanları. */

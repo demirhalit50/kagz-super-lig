@@ -13,7 +13,7 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
  *
  * Hedef, kulübün sezon başındaki ilk 11 gücü sırasından gelir ("ilk N", kulübün kendi liginde):
  * ör. gücü 9. olan kulübe "ilk 8". Tutarlar ve hedef kuralı `settings` › `economy.sponsor`
- * (TODO(design): öneri; Hamıbıra simülasyonla doğrular).
+ * (Hamıbıra onayı, 2026-12-09; gelir farkını sunucudaki `sponsor-balance.test.ts` ölçer).
  *
  * Sponsorlar oyun içi uydurma markalardır. Marka adlarını sunucu `SPONSOR_BRANDS` içinden seçer;
  * aynı kulübün üç teklifinde marka tekrar etmez.

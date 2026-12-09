@@ -169,7 +169,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   penaltyShootout: false,
   brawl: null,
   aerialShots: { volley: 0.15, bicycle: 0.01 },
-  // TODO(design): GAME_DESIGN'daki sayılar öneri (kullanıcı isteği, 2026-12-07).
+  // GAME_DESIGN › Vurucular ve kaptan, Kişilik maçta (Hamıbıra onayı, 2026-12-09).
   captainMaxRelief: 1,
   personality: { ambitiousBonus: 0, lazyLateDrain: 0.15 },
 };
