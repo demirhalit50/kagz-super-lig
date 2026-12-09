@@ -12,9 +12,11 @@ import type { InboxTopic } from "./inbox";
  *
  * Kişi her cihazı Hesabım'dan ayrı açar ve kapatır; tür tercihleri kişiye aittir (bütün cihazlar).
  * Mesaj kutusuna düşen her mesaj telefona da gider (`PUSH_TOPIC_OF_INBOX`; kullanıcı isteği,
- * 2026-12-08). Maça kala, ses odası ve Salı Turnuvası kayıt hatırlatması yalnızca telefona gider. Kişi başına saatte en
+ * 2026-12-08). Maça kala, ses odası, Salı Turnuvası kayıt hatırlatması ve transfer dalgası bitiyor
+ * (`transferWindow`; kulübü olan herkese, 2026-12-09) yalnızca telefona gider. Kişi başına saatte en
  * çok `push.maxPerHour`. Gece (lig saatiyle, sessiz saat) yalnızca maç bildirimi gider; gece düşen
- * mesajın bildirimi sessiz saat bitince gider (ses odası bildirimi bayatlayacağı için gitmez).
+ * mesajın bildirimi sessiz saat bitince gider (ses odası, turnuva ve dalga bildirimi bayatlayacağı
+ * için gitmez).
  */
 export const PUSH_TOPICS = [
   "match",
@@ -67,7 +69,7 @@ export const PUSH_TOPIC_LABELS: Record<PushTopic, { title: string; description: 
   },
   transferWindow: {
     title: "Transfer dönemi",
-    description: "Transfer dönemi ya da yeni dalga açılınca",
+    description: "Transfer dönemi ya da yeni dalga açılınca, dalga bitmek üzereyken",
   },
   squad: {
     title: "Kadro hareketleri",

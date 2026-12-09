@@ -9,7 +9,10 @@ import {
 } from "@kagz/shared";
 import { and, eq, gt, inArray, lt, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { activeClub } from "../db/active-clubs";
 import {
+  auctionLots,
+  auctions,
   clubs,
   fixtures,
   inboxMessages,
@@ -21,6 +24,7 @@ import {
   users,
   voiceNotices,
 } from "../db/schema";
+import { waveCount, waveOf, waveRules } from "../league/auction-waves";
 import { localDayHour } from "../league/seal";
 import { getSetting } from "../settings/service";
 import type { PushSender } from "./sender";
@@ -30,12 +34,14 @@ import type { PushSender } from "./sender";
  * dakika e-posta işinin yanında çalışır:
  *
  * - Mesaj kutusuna son `RECENT_MINUTES` dakikada düşen mesajlar (her tür; `PUSH_TOPIC_OF_INBOX`),
- *   başlamasına `push.matchLeadMinutes` kalan maçlar (iki menajere) ve son `VOICE_RECENT_MINUTES`
- *   dakikada boş bir ses odasına girenler (herkese, giren hariç; `voice_notices`) adaydır. Yalnızca
- *   en az bir cihazı kayıtlı kişilere bakılır.
+ *   başlamasına `push.matchLeadMinutes` kalan maçlar (iki menajere), Salı Turnuvası kaydının
+ *   kapanmasına `push.tournamentLeadMinutes` kalan turnuva (katılmamış menajerlere), açık
+ *   artırmalarının bitmesine `push.waveEndingLeadMinutes` kalan transfer dalgası (kulübü olan
+ *   herkese) ve son `VOICE_RECENT_MINUTES` dakikada boş bir ses odasına girenler (herkese, giren
+ *   hariç; `voice_notices`) adaydır. Yalnızca en az bir cihazı kayıtlı kişilere bakılır.
  * - Gece sessiz saatte yalnızca maç bildirimi değerlendirilir. Gece düşen mesajın bildirimi
- *   ertelenir: sessiz saat bitince gider (kullanıcı isteği, 2026-12-08). Ses odası bildirimi
- *   bayatlayacağı için ertelenmez.
+ *   ertelenir: sessiz saat bitince gider (kullanıcı isteği, 2026-12-08). Turnuva, dalga ve ses odası
+ *   bildirimi bayatlayacağı için ertelenmez.
  * - Her aday kişi başına bir kez değerlendirilir (`push_log`): tür kapalıysa ya da son bir saatte
  *   `push.maxPerHour` bildirim gittiyse gönderilmez; mesaj kutusunda kalır. Maç bildirimleri sıranın
  *   başındadır.
@@ -326,6 +332,65 @@ async function tournamentCandidates(
   return out;
 }
 
+/**
+ * Transfer dalgası bitiyor (kullanıcı isteği ve kararı, 2026-12-09): açık oyuncularının açık
+ * artırması `push.waveEndingLeadMinutes` içinde biten her dalga için kulübü olan herkese bir kez.
+ * Önde olan da son dakikada geçilebildiği için teklif verip vermediğine bakılmaz. Bitiş oyuncunun
+ * kendi bitişidir (`auction_lots.ends_at`): son dakika uzatması anahtarı değiştirmez, ikinci kez
+ * gitmez. Oyuncusu kalmamış (hepsi satılmış) dalga için gitmez.
+ */
+async function waveEndingCandidates(
+  db: Db,
+  userIds: string[],
+  now: Date,
+): Promise<PushCandidate[]> {
+  const leadMinutes = await getSetting(db, "push.waveEndingLeadMinutes");
+  const ending = await db
+    .select({
+      auctionId: auctionLots.auctionId,
+      startsAt: auctions.startsAt,
+      opensAt: auctionLots.opensAt,
+      endsAt: sql<Date>`min(${auctionLots.endsAt})`.mapWith(auctionLots.endsAt),
+      players: sql<number>`count(*)::int`,
+    })
+    .from(auctionLots)
+    .innerJoin(auctions, eq(auctions.id, auctionLots.auctionId))
+    .where(
+      and(eq(auctions.status, "open"), eq(auctionLots.status, "open"), gt(auctionLots.endsAt, now)),
+    )
+    .groupBy(auctionLots.auctionId, auctions.startsAt, auctionLots.opensAt)
+    .having(
+      sql`min(${auctionLots.endsAt}) <= ${new Date(now.getTime() + leadMinutes * 60_000).toISOString()}::timestamptz`,
+    );
+  if (ending.length === 0) return [];
+  const managers = (
+    await db
+      .selectDistinct({ id: clubs.ownerUserId })
+      .from(clubs)
+      .where(and(eq(clubs.isBot, false), inArray(clubs.ownerUserId, userIds), activeClub()))
+  ).flatMap((c) => (c.id ? [c.id] : []));
+  if (managers.length === 0) return [];
+  const rules = await waveRules(db);
+  const last = waveCount(rules);
+  const out: PushCandidate[] = [];
+  for (const w of ending) {
+    const wave = waveOf(w.startsAt, w.opensAt, rules);
+    const minutes = Math.max(1, Math.round((w.endsAt.getTime() - now.getTime()) / 60_000));
+    for (const userId of managers) {
+      out.push({
+        userId,
+        key: `waveEnding:${w.auctionId}:${wave}`,
+        topic: "transferWindow",
+        title: wave >= last ? "Transfer: son dalga bitiyor" : `Transfer: ${wave}. dalga bitiyor`,
+        body: `${w.players} oyuncunun açık artırması ${minutes} dakika sonra bitiyor. Önde olsan da son dakikada geçilebilirsin.`,
+        path: "/auction",
+        at: w.endsAt,
+      });
+    }
+  }
+  return out;
+}
+
 export interface PushJobSummary {
   sent: number;
   skipped: number;
@@ -356,6 +421,7 @@ export async function runPushJobs(
   const candidates = [
     ...(await matchCandidates(db, userIds, now)),
     ...(quiet ? [] : await tournamentCandidates(db, userIds, now)),
+    ...(quiet ? [] : await waveEndingCandidates(db, userIds, now)),
     ...(await inboxCandidates(db, userIds, now, night)),
     ...(quiet ? [] : await voiceCandidates(db, userIds, now)),
   ];
