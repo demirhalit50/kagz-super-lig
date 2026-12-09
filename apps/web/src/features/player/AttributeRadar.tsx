@@ -1,8 +1,15 @@
 import type { PlayerPublic } from "@kagz/shared";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { attributeBand, BAND_FILL } from "@/lib/rating";
 import { displayAttribute } from "@/lib/attribute-scale";
-import { attributeProfile, radarAxes, type RadarPoint } from "./attribute-profile";
+import {
+  attributeProfile,
+  groupedAxes,
+  radarAxes,
+  type RadarAxis,
+  type RadarPoint,
+} from "./attribute-profile";
 
 const W = 300;
 const H = 250;
@@ -34,6 +41,7 @@ const describe = (points: RadarPoint[]) =>
  * Hız, Şut, Pas, Dribling, Savunma, Fizik; kalecide kalecilik özellikleri (`attribute-profile.ts`).
  * Değerler köşelerde yazılıdır (dokunma ya da üzerine gelme gerekmez). `compare` verilirse ikinci
  * oyuncu turuncu çizilir (dizilimde karşılaştırma); eksenler ilk oyuncunun mevkisine göre.
+ * Grafiğin altında hangi köşenin hangi özelliklerin ortalaması olduğu açılır satırda yazar.
  */
 export function AttributeRadar({
   player,
@@ -49,6 +57,7 @@ export function AttributeRadar({
     <RadarChart
       a={attributeProfile(player, axes)}
       b={compare ? attributeProfile(compare, axes) : undefined}
+      axes={axes}
       className={className}
     />
   );
@@ -56,19 +65,23 @@ export function AttributeRadar({
 
 /**
  * Altıgen çizimi: `a` mavi, `b` (varsa) turuncu kesikli. Takım altıgeni gibi oyuncu dışı
- * profiller de bunu kullanır (`teamProfile`).
+ * profiller de bunu kullanır (`teamProfile`). `axes` verilirse ortalama olan köşelerin içeriği
+ * grafiğin altında açılır satırda listelenir.
  */
 export function RadarChart({
   a,
   b,
+  axes,
   label: title = "Özellik altıgeni",
   className,
 }: {
   a: RadarPoint[];
   b?: RadarPoint[];
+  axes?: readonly RadarAxis[];
   label?: string;
   className?: string;
 }) {
+  const groups = axes ? groupedAxes(axes) : [];
   const n = a.length;
   const label = b
     ? `${title}: ${describe(a)}. Karşılaştırılan: ${describe(b)}`
@@ -156,6 +169,26 @@ export function RadarChart({
           );
         })}
       </svg>
+      {groups.length > 0 && (
+        <figcaption className="text-xs text-muted">
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1 [&::-webkit-details-marker]:hidden">
+              Köşeler neyin ortalaması?
+              <ChevronDown
+                className="size-4 transition-transform group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <ul className="flex flex-col gap-1 pb-2">
+              {groups.map((g) => (
+                <li key={g.key}>
+                  <span className="font-semibold">{g.label}:</span> {g.parts}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </figcaption>
+      )}
     </figure>
   );
 }

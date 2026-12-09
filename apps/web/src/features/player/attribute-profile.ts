@@ -1,4 +1,4 @@
-import type { AttributeKey, PlayerPublic } from "@kagz/shared";
+import { ATTRIBUTE_LABELS, type AttributeKey, type PlayerPublic } from "@kagz/shared";
 import { readAttribute } from "@/features/squad/player-utils";
 
 /**
@@ -11,12 +11,16 @@ export interface RadarAxis {
   keys: readonly AttributeKey[];
 }
 
-/** Saha oyuncusu: FIFA kartındaki gibi altı grup. 16 saha özelliğinin her biri bir grupta. */
+/**
+ * Saha oyuncusu: FIFA kartındaki gibi altı grup. 16 saha özelliğinin her biri bir grupta.
+ * Hız köşesi yalnızca hız özelliğidir (Hamıbıra isteği, 2026-12-09): çeviklikle ortalaması alınınca
+ * hızı 90 olan oyuncuda köşe 80 yazıyor, aynı adlı özellikle çelişiyordu. Çeviklik Dribling'de.
+ */
 export const OUTFIELD_AXES: readonly RadarAxis[] = [
-  { key: "pace", label: "Hız", keys: ["pace", "agility"] },
+  { key: "pace", label: "Hız", keys: ["pace"] },
   { key: "shooting", label: "Şut", keys: ["shooting", "composure"] },
   { key: "passing", label: "Pas", keys: ["passing", "vision", "crossing", "decisions"] },
-  { key: "dribbling", label: "Dribling", keys: ["dribbling", "firstTouch"] },
+  { key: "dribbling", label: "Dribling", keys: ["dribbling", "firstTouch", "agility"] },
   { key: "defending", label: "Savunma", keys: ["tackling", "positioning", "heading"] },
   { key: "physical", label: "Fizik", keys: ["strength", "stamina", "workRate"] },
 ];
@@ -33,6 +37,19 @@ export const GOALKEEPER_AXES: readonly RadarAxis[] = [
 
 export const radarAxes = (player: Pick<PlayerPublic, "position">) =>
   player.position === "GK" ? GOALKEEPER_AXES : OUTFIELD_AXES;
+
+/**
+ * Birden çok özelliğin ortalaması olan köşeler ve içerikleri ("Şut": "Şut + Soğukkanlılık").
+ * Köşenin adı içindeki özelliklerden biriyle aynı olabildiği için grafiğin altında açıklanır.
+ */
+export const groupedAxes = (axes: readonly RadarAxis[]) =>
+  axes
+    .filter((a) => a.keys.length > 1)
+    .map((a) => ({
+      key: a.key,
+      label: a.label,
+      parts: a.keys.map((k) => ATTRIBUTE_LABELS[k]).join(" + "),
+    }));
 
 export interface RadarPoint {
   key: string;
