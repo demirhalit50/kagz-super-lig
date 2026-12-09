@@ -3,12 +3,13 @@
  * değişir, MY yeniden hesaplanır, işlem kaydına yalnızca değişen alanlar düz anahtarlarla yazılır.
  */
 import { computeCurrentAbility } from "@kagz/engine";
-import type {
-  AdminClubChanges,
-  AdminPlayerChanges,
-  Attributes,
-  Club,
-  PlayerPublic,
+import {
+  wholeAttributes,
+  type AdminClubChanges,
+  type AdminPlayerChanges,
+  type Attributes,
+  type Club,
+  type PlayerPublic,
 } from "@kagz/shared";
 import { clubs, freeAgents, playersByClub } from "./data";
 import { findYouthPlayer } from "./youth";
@@ -59,13 +60,19 @@ export function updatePlayer(id: string, changes: AdminPlayerChanges): UpdateOut
     before[key] = show(old);
     after[key] = show(v);
   }
+  // Düzeltme tam puanladır: değişen özelliğin ara puanı sıfırlanır, değişmeyenin ara puanı kalır.
+  let corrected: Attributes | null = null;
   if (attributes) {
-    const o = flatAttributes(player.attributes);
+    const whole = flatAttributes(wholeAttributes(player.attributes));
+    const next = structuredClone(player.attributes);
     for (const [k, v] of Object.entries(flatAttributes(attributes))) {
-      if (o[k] !== v) {
-        before[k] = o[k];
-        after[k] = v;
+      if (whole[k] === v) continue;
+      before[k] = whole[k];
+      after[k] = v;
+      for (const group of Object.values(next) as Record<string, number>[]) {
+        if (k in group) group[k] = v as number;
       }
+      corrected = next;
     }
   }
   if (Object.keys(after).length === 0) {
@@ -92,9 +99,10 @@ export function updatePlayer(id: string, changes: AdminPlayerChanges): UpdateOut
     listOf(clubId)!.push(player);
   }
   Object.assign(player, plain);
-  if (attributes) player.attributes = structuredClone(attributes);
-  if (attributes || changes.position) {
-    const ca = computeCurrentAbility(player.attributes, player.position);
+  if (corrected) player.attributes = corrected;
+  if (corrected || changes.position) {
+    // MY tam puanla hesaplanır (ara puan MY'ye girmez).
+    const ca = computeCurrentAbility(wholeAttributes(player.attributes), player.position);
     if (ca !== player.currentAbility) {
       before.currentAbility = player.currentAbility;
       after.currentAbility = ca;

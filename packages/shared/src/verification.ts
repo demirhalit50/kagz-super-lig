@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AttributesSchema } from "./attributes";
+import { VisibleAttributesSchema } from "./attributes";
 import { IdSchema } from "./common";
 import { KitDesignSchema } from "./kit";
 import { LiveTacticOrderSchema } from "./live-tactic";
@@ -30,7 +30,8 @@ export const MatchInputPlayerSchema = z
     shirtNumber: z.number().int().nullable(),
     position: PositionSchema,
     age: z.number().int(),
-    attributes: AttributesSchema,
+    /** Görünen özellikler (tam puan + ara puan; ara puanlardan önce kilitlenen maçta tam sayı). */
+    attributes: VisibleAttributesSchema,
     /** Maça giriş kondisyonu (0–100); yoksa 100. */
     condition: z.number().optional(),
     /** Günün formu (−2…+2); yoksa 0. */

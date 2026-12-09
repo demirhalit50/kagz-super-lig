@@ -7,6 +7,7 @@ import {
 } from "@kagz/engine";
 import {
   attributeDiff,
+  visibleAttributes,
   type Attributes,
   type MatchRatings,
   type TrainingReport,
@@ -304,7 +305,9 @@ async function developStep(tx: Db, step: DevelopmentStep, now: Date): Promise<nu
       week: step.week,
       day: step.day,
       currentAbility: result.currentAbility,
-      attributes: result.attributes,
+      // Kayıt görünen değerleri tutar (tam puan + ara puan): rapor ve gelişim okları ekrandaki
+      // sayıların farkını gösterir.
+      attributes: visibleAttributes(result.attributes, result.progress),
     });
   }
   for (let i = 0; i < history.length; i += HISTORY_BATCH) {

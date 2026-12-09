@@ -130,6 +130,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 ### Özellikler
 
 - Ekranda 100 üzerinden gösterilir; arka planda 1–20'dir. Ekrandaki sayı arka plandakinin 5 katıdır, yani 14 → 70.
+- **Ara puanlar:** Özellikler birer birer artar (70, 71, 72 …). Ekranda gördüğün değer maçta da geçerlidir: 72 olan özellik 70'ten biraz iyidir. MY, özelliklerin 5'e tamamlanan kısmından hesaplanır; yani 74 → 75 olunca MY'ye yansır.
 - **Teknik:** Pas, şut, dribling, orta, top kontrolü, kafa vuruşu, müdahale.
 - **Zihinsel:** Oyun görüşü, pozisyon alma, karar verme, soğukkanlılık, çalışkanlık.
 - **Fiziksel:** Hız, kondisyon, güç, çeviklik.

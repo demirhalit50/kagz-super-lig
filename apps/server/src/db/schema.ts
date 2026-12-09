@@ -535,8 +535,10 @@ export const players = pgTable(
     condition: real("condition").notNull().default(100),
     conditionAt: timestamp("condition_at", { withTimezone: true }),
     /**
-     * GİZLİ: özellik başına birikmiş kesirli gelişim (0–1). Haftalık küçük kazanımlar burada
-     * birikir, 1'i geçince özellik bir artar. Gelişim hızını ele verdiği için API'ye çıkmaz.
+     * GİZLİ: özellik başına birikmiş kesirli gelişim (0–1). Günlük küçük kazanımlar burada
+     * birikir, 1'i geçince özellik bir artar. Ham değer gelişim hızını ele verdiği için API'ye
+     * çıkmaz; yalnızca beşte birlik adımı (ara puan) özelliğe eklenerek ekrana ve maça gider
+     * (GAME_DESIGN › Oyuncu modeli › Ara puanlar; `visibleAttributes`).
      */
     attributeProgress: jsonb("attribute_progress")
       .$type<Partial<Record<AttributeKey, number>>>()
@@ -599,6 +601,10 @@ export const playerHistory = pgTable(
     /** Günlük gelişimin günü (lig saat diliminde); haftalık kayıtta null. */
     day: date("day", { mode: "string" }),
     currentAbility: integer("current_ability").notNull(),
+    /**
+     * O andaki GÖRÜNEN özellikler: tam puan + ara puan (0,2 adımlı; GAME_DESIGN › Ara puanlar).
+     * Oklar ve antrenman raporu iki kaydın farkını gösterir; ham ilerleme burada tutulmaz.
+     */
     attributes: jsonb("attributes").$type<Attributes>().notNull(),
     createdAt: createdAt(),
   },

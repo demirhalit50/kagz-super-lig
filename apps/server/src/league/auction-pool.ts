@@ -3,6 +3,7 @@ import type { Position } from "@kagz/shared";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { players } from "../db/schema";
+import { initialAttributeProgress } from "../domain/players";
 import { getSetting } from "../settings/service";
 
 /** Ligin A takım ortalama MY'si (havuzun gücü buna göre); kulüplerde oyuncu yoksa null. */
@@ -66,6 +67,7 @@ export async function insertPoolPlayers(
         position: p.position,
         shirtNumber: null,
         attributes: p.attributes,
+        attributeProgress: initialAttributeProgress(p),
         currentAbility: p.currentAbility,
         personality: p.personality,
         potential: p.potential,

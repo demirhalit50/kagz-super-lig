@@ -100,6 +100,32 @@ describe("simulateMatch", () => {
     }
   });
 
+  it("ara puanlı (0,2 adımlı) özelliklerle de deterministiktir ve ara puan maçı değiştirir", () => {
+    // GAME_DESIGN › Ara puanlar: sunucu özellikleri tam puan + beşte birlik adımla gönderir.
+    const stepped = {
+      ...home,
+      players: home.players.map((p, i) => ({
+        ...p,
+        attributes: Object.fromEntries(
+          Object.entries(p.attributes).map(([group, values]) => [
+            group,
+            Object.fromEntries(
+              Object.entries(values).map(([k, v], j) => [k, v >= 20 ? 20 : v + ((i + j) % 5) / 5]),
+            ),
+          ]),
+        ) as typeof p.attributes,
+      })),
+    };
+    const a = simulateMatch(stepped, away, "seed-1", { recordFrames: false });
+    const b = simulateMatch(stepped, away, "seed-1", { recordFrames: false });
+    expect(b).toEqual(a);
+    expect(() => MatchStatsSchema.parse(a.stats)).not.toThrow();
+    for (const e of a.events) MatchEventSchema.parse(e);
+    // Ara puan atılmaz: aynı kadronun tam puanlı hâli aynı tohumla başka bir maç oynar.
+    const whole = simulateMatch(home, away, "seed-1", { recordFrames: false });
+    expect(JSON.stringify(a.events)).not.toBe(JSON.stringify(whole.events));
+  });
+
   it("motor sürümü çıktıda ve package.json ile aynı", () => {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
       version: string;

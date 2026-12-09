@@ -10,7 +10,9 @@ import {
   ClubTrainingSchema,
   PlayerProfileSchema,
   TrainingReportSchema,
+  VisibleAttributesSchema,
   attributeDiff,
+  visibleAttributes,
   type Attributes,
   type TrainingFocus,
 } from "@kagz/shared";
@@ -280,7 +282,10 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
       .select()
       .from(playerHistory)
       .where(and(eq(playerHistory.playerId, one.id), eq(playerHistory.week, 12)));
-    expect(last).toMatchObject({ currentAbility: one.currentAbility, attributes: one.attributes });
+    // Kayıt görünen değeri tutar: tam puan + ara puan (GAME_DESIGN › Ara puanlar).
+    const visibleOne = visibleAttributes(one.attributes, one.attributeProgress);
+    expect(last).toMatchObject({ currentAbility: one.currentAbility, attributes: visibleOne });
+    expect(VisibleAttributesSchema.safeParse(last!.attributes).success).toBe(true);
 
     // Gelişim okları: güncel özellik eksi 4 hafta önceki kayıt; yalnızca değişenler.
     const [eight] = await db
@@ -292,8 +297,10 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
     );
     expect(body.attributeChanges).toEqual({
       weeks: ATTRIBUTE_CHANGE_WEEKS,
-      changes: attributeDiff(one.attributes, eight!.attributes),
+      changes: attributeDiff(visibleOne, eight!.attributes),
     });
+    // İstemciye giden özellik de aynı görünen değerdir; ham ilerleme gitmez.
+    expect(body.player.attributes).toEqual(visibleOne);
     const grownYoung = young.find((p) => total(p.attributes) > total(start.get(p.id)!.attributes));
     if (grownYoung) {
       const r = PlayerProfileSchema.parse(
@@ -541,7 +548,10 @@ describe.runIf(HAS_TEST_DB)("günlük gelişim ve antrenman raporu (gerçek veri
     const body = PlayerProfileSchema.parse(res.json());
     expect(body.attributeChanges).toEqual({
       weeks: 1,
-      changes: attributeDiff(one.attributes, weekOne!.attributes),
+      changes: attributeDiff(
+        visibleAttributes(one.attributes, one.attributeProgress),
+        weekOne!.attributes,
+      ),
     });
     // MY grafiği bu sezon için güncel MY'yi gösterir (günlük kayıtlar ayrı nokta olmaz).
     expect(body.history).toEqual([{ season: 1, age: one.age, currentAbility: one.currentAbility }]);

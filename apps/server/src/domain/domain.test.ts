@@ -1,8 +1,13 @@
-import { Rng, generatePlayer } from "@kagz/engine";
-import { SECRET_PLAYER_FIELDS, type PlayerInternal } from "@kagz/shared";
+import { Rng, generatePlayer, type GeneratedPlayer } from "@kagz/engine";
+import {
+  ALL_ATTRIBUTES,
+  SECRET_PLAYER_FIELDS,
+  type AttributeProgress,
+  type PlayerInternal,
+} from "@kagz/shared";
 import { describe, expect, it, vi } from "vitest";
 import { generateMatchSeed, hashSeed, verifySeed } from "./commit-reveal";
-import { toEnginePlayer, toPublicPlayer } from "./players";
+import { initialAttributeProgress, toEnginePlayer, toPublicPlayer } from "./players";
 import {
   potentialRange,
   potentialView,
@@ -46,6 +51,61 @@ const player = (i: number, potential = 60, currentAbility = 30): RangeInput => (
   currentAbility,
   seed: `seed-${i}`,
   epoch: 0,
+});
+
+describe("ara puanlar (GAME_DESIGN › Oyuncu modeli › Ara puanlar)", () => {
+  const withProgress = (progress: AttributeProgress): PlayerInternal => {
+    const p = makePlayer(7);
+    p.attributes.technical.passing = 14;
+    p.attributes.physical.pace = 20;
+    return { ...p, attributeProgress: progress };
+  };
+
+  it("ekrana ve maça aynı değer gider: tam puan + ilerlemenin beşte birlik adımı", () => {
+    const p = withProgress({ passing: 0.45, shooting: 0.999, pace: 0.7, vision: 0.19 });
+    const pub = toPublicPlayer(p, { min: 50, max: 74 });
+    expect(pub.attributes.technical.passing).toBe(14.4);
+    expect(pub.attributes.technical.shooting).toBe(p.attributes.technical.shooting + 0.8);
+    // 20'deki özelliğin ara puanı yoktur; adımı dolmamış ve ilerlemesi olmayan özellik tam puandır.
+    expect(pub.attributes.physical.pace).toBe(20);
+    expect(pub.attributes.mental.vision).toBe(p.attributes.mental.vision);
+    expect(pub.attributes.mental.decisions).toBe(p.attributes.mental.decisions);
+    expect(toEnginePlayer(p).attributes).toEqual(pub.attributes);
+    // MY tam puanla hesaplanır: ara puan MY'yi değiştirmez.
+    expect(pub.currentAbility).toBe(p.currentAbility);
+    expect(JSON.stringify(pub)).not.toContain("0.45");
+  });
+
+  it("ilerlemesi olmayan oyuncu (eski kayıt) tam puanla görünür", () => {
+    const p = makePlayer(8);
+    expect(toPublicPlayer(p, { min: 50, max: 74 }).attributes).toEqual(p.attributes);
+    expect(toEnginePlayer(p).attributes).toEqual(p.attributes);
+  });
+
+  it("başlangıç ilerlemesi: her özellik için 0–0,999, aynı oyuncuda aynı; gizli değerlere bağlı değil", () => {
+    const g = generatePlayer(new Rng("ara-puan"), { position: "ST" });
+    const progress = initialAttributeProgress(g);
+    expect(Object.keys(progress).sort()).toEqual([...ALL_ATTRIBUTES].sort());
+    for (const v of Object.values(progress)) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(0.999);
+    }
+    expect(new Set(Object.values(progress)).size).toBeGreaterThan(10);
+    expect(initialAttributeProgress(g)).toEqual(progress);
+    // Ara puan görünür: gizli PO / GK / yaşlanma profili tohuma girmez (geri hesaplanamaz).
+    const otherSecrets: GeneratedPlayer = { ...g, potential: 99, growthRate: 1.9 };
+    expect(initialAttributeProgress(otherSecrets)).toEqual(progress);
+    // Sunucu anahtarı olmadan hesaplanamaz: anahtar değişince ilerleme de değişir.
+    const before = process.env.GAME_SEED_SECRET;
+    process.env.GAME_SEED_SECRET = "baska-bir-anahtar";
+    try {
+      expect(initialAttributeProgress(g)).not.toEqual(progress);
+    } finally {
+      if (before === undefined) delete process.env.GAME_SEED_SECRET;
+      else process.env.GAME_SEED_SECRET = before;
+    }
+    expect(initialAttributeProgress({ ...g, age: g.age + 1 })).not.toEqual(progress);
+  });
 });
 
 describe("potansiyel aralığı", () => {

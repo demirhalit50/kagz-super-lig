@@ -59,6 +59,13 @@ describe("API sözleşmesi – gizli değer kuralı", () => {
     expect(PlayerPublicSchema.safeParse(base).success).toBe(true);
     expect(PlayerPublicSchema.safeParse({ ...base, potential: 74 }).success).toBe(false);
     expect(PlayerPublicSchema.safeParse({ ...base, growthRate: 1.1 }).success).toBe(false);
+    // Ham kesirli ilerleme de gizlidir; istemciye yalnızca ara puanı (0,2 adımlı özellik) gider.
+    expect(PlayerPublicSchema.safeParse({ ...base, attributeProgress: {} }).success).toBe(false);
+    const stepped = structuredClone(base);
+    stepped.attributes.physical.pace = 14.4;
+    expect(PlayerPublicSchema.safeParse(stepped).success).toBe(true);
+    stepped.attributes.physical.pace = 14.3;
+    expect(PlayerPublicSchema.safeParse(stepped).success).toBe(false);
   });
 
   it("yollar benzersizdir", () => {

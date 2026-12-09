@@ -3,6 +3,7 @@ import {
   AttributeTrainingSchema,
   attributeTrainingDays,
   attributeValue,
+  visibleAttributes,
   type AttributeKey,
   type Attributes,
 } from "@kagz/shared";
@@ -316,7 +317,10 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       .select()
       .from(playerHistory)
       .where(eq(playerHistory.playerId, p1.id));
-    expect(history).toMatchObject({ day: "2027-03-02", attributes: now!.attributes });
+    expect(history).toMatchObject({
+      day: "2027-03-02",
+      attributes: visibleAttributes(now!.attributes, now!.attributeProgress),
+    });
     const [result] = await db
       .select()
       .from(attributeTrainingResults)

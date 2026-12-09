@@ -15,6 +15,7 @@ import {
   type Attributes,
   type Club,
   type PlayerPublic,
+  wholeAttributes,
 } from "@kagz/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -163,7 +164,10 @@ function toForm(p: PlayerPublic): Form {
     shirtNumber: p.shirtNumber === null ? "" : String(p.shirtNumber),
     clubId: p.clubId ?? "",
     personality: p.personality,
-    attrs: Object.fromEntries(Object.entries(flat(p.attributes)).map(([k, v]) => [k, String(v)])),
+    // Düzeltme tam puanla yapılır; ekrandaki ara puan (GAME_DESIGN › Ara puanlar) forma girmez.
+    attrs: Object.fromEntries(
+      Object.entries(flat(wholeAttributes(p.attributes))).map(([k, v]) => [k, String(v)]),
+    ),
   };
 }
 
@@ -201,7 +205,7 @@ export function diffPlayer(p: PlayerPublic, f: Form): AdminPlayerChanges | null 
   if (shirt !== p.shirtNumber) c.shirtNumber = shirt;
   if ((f.clubId || null) !== p.clubId) c.clubId = f.clubId || null;
   if (f.personality !== p.personality) c.personality = f.personality;
-  if (JSON.stringify(flat(attributes)) !== JSON.stringify(flat(p.attributes))) {
+  if (JSON.stringify(flat(attributes)) !== JSON.stringify(flat(wholeAttributes(p.attributes)))) {
     c.attributes = attributes;
   }
   return c;
@@ -311,6 +315,10 @@ function EditPlayerSheet({
           ))}
         </select>
       </label>
+      <p className="text-xs text-muted">
+        Özellikler tam puanla düzeltilir; değişen özelliğin ara puanı (ekrandaki 1–4 puan)
+        sıfırlanır.
+      </p>
       {GROUPS.map((g) => (
         <fieldset key={g.title} className="flex flex-col gap-1">
           <legend className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
