@@ -692,6 +692,16 @@ export const attributeTrainingResults = pgTable(
 );
 
 /**
+ * Özellik antrenmanının işlendiği günler (lig saat diliminde; aynı gün iki kez işlenmesin).
+ * Özellik antrenmanı sezondan bağımsız her gün işler (kullanıcı isteği, 2026-12-09); sezon içinde
+ * günlük gelişimle aynı işlemde, ondan önce.
+ */
+export const attributeTrainingDays = pgTable("attribute_training_days", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Haftalık gelişimin hangi hafta için çalıştığı (aynı hafta iki kez işlenmesin). Günlük gelişime
  * geçmeden önceki sezonlarda ve geçiş sezonunun ilk haftalarında yazıldı; her satır bir haftalık
  * gelişim sayılır.

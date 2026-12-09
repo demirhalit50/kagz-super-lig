@@ -617,6 +617,13 @@
       "when": 1796762363905,
       "tag": "0087_my_weights",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796805297677,
+      "tag": "0088_attribute_training_days",
+      "breakpoints": true
     }
   ]
 }

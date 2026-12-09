@@ -11,7 +11,13 @@ import {
 import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
 import { inActiveClub } from "../db/active-clubs";
 import type { Db } from "../db/client";
-import { attributeTraining, attributeTrainingResults, clubs, players } from "../db/schema";
+import {
+  attributeTraining,
+  attributeTrainingDays,
+  attributeTrainingResults,
+  clubs,
+  players,
+} from "../db/schema";
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { isInjured } from "../domain/discipline";
@@ -225,6 +231,21 @@ export async function cancelAttributeTraining(
  *
  * @returns Biten antrenman sayısı.
  */
+/**
+ * Günün özellik antrenmanını bir kez işler (`attribute_training_days`); o gün işlendiyse false.
+ * Çağıran işlem gelişim kilidini (`DEVELOPMENT_LOCK`) tutar.
+ */
+export async function runAttributeTrainingDay(tx: Db, day: string, now: Date): Promise<boolean> {
+  const inserted = await tx
+    .insert(attributeTrainingDays)
+    .values({ day, ranAt: now })
+    .onConflictDoNothing()
+    .returning({ day: attributeTrainingDays.day });
+  if (inserted.length === 0) return false;
+  await runAttributeTraining(tx, day, now);
+  return true;
+}
+
 export async function runAttributeTraining(tx: Db, day: string, now: Date): Promise<number> {
   const rules = await attributeTrainingRules(tx);
   const rows = await tx
