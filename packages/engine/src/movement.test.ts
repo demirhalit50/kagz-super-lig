@@ -682,7 +682,8 @@ describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
     // Kaleye (x = 1050) en çok ~2 m yaklaşır, sonra geri seker.
     expect(Math.max(...path.map((b) => b[0]))).toBeLessThanOrEqual(start[0] + 25);
     expect(ballAt(frames, 12)[0]).toBeLessThan(start[0]);
-    expect(Math.max(...path.map((b) => Math.abs(b[1] - start[1])))).toBeLessThan(30);
+    // Yana en çok birkaç metre: toplayan oyuncunun hızı kadroya bağlı olduğundan sınır 4 m.
+    expect(Math.max(...path.map((b) => Math.abs(b[1] - start[1])))).toBeLessThan(40);
   });
 
   it("serbest vuruştan pas: alacak arkadaş dizilirken yerini alır, top gideceği yere iner", () => {

@@ -67,6 +67,21 @@ export const dribbleSkill = (a: Attributes): number =>
 export const tackleSkill = (a: Attributes): number =>
   (3 * a.technical.tackling + a.mental.positioning + a.physical.pace + a.physical.strength) / 6;
 
+/**
+ * Savunma okuması (kendi yarı sahasında): pas arası, şut baskısı, blok ve kanatta bire bir. Pozisyon
+ * alma ve müdahale eşit ağırlıkta, biraz da karar verme (oyunu okuma). Rakip yarı sahada yerini
+ * `pressSkill` alır (`MODEL.defence.deepShare`).
+ */
+export const defendSkill = (a: Attributes): number =>
+  (2 * a.mental.positioning + 2 * a.technical.tackling + a.mental.decisions) / 5;
+
+/**
+ * Önde baskı okuması: rakibin yarı sahasında pas arası müdahaleyle değil koşuyla ve sezgiyle
+ * yapılır. Çalışkanlık ağırlıklı; pozisyon alma, karar verme ve hız.
+ */
+export const pressSkill = (a: Attributes): number =>
+  (2 * a.mental.workRate + a.mental.positioning + a.mental.decisions + a.physical.pace) / 5;
+
 export const aerialSkill = (a: Attributes): number =>
   (3 * a.technical.heading + a.physical.strength + a.mental.positioning) / 5;
 
@@ -404,6 +419,11 @@ export function crossSuccess(i: CrossInput): number {
       scale(-devKeeper(keeperClaim(i.keeper)), C.keeperClaim) *
       i.homeOdds,
   );
+}
+
+/** İsabetli ortadan gelen vuruşun xG çarpanı: ortayı yapanın becerisine bağlı (ortalamada 1). */
+export function crossDelivery(crosser: Attributes): number {
+  return scale(dev(crossSkill(crosser)), MODEL.cross.delivery);
 }
 
 export function cornerSuccess(i: Omit<CrossInput, "band" | "crosser">): number {
