@@ -87,9 +87,12 @@ function ageProgress(age: number): number {
   return 0.55 + ((age - 16) / 11) * 0.42;
 }
 
-/** Mevkiye göre özellik çarpanı: 1 ana özellik, ~0,75 yan, düşük ilgisiz. */
+/**
+ * Mevkiye göre özellik çarpanı: 1 ana özellik, ~0,75 yan, düşük ilgisiz. MY ağırlığı 5'in üstündeki
+ * özellik (ölçümden gelen tabloda olabilir) 5 gibi sayılır: oyuncu tek özelliğe yığılmasın.
+ */
 function attributeMultiplier(position: Position, key: AttributeKey): number {
-  const w = POSITION_WEIGHTS[position][key];
+  const w = Math.min(POSITION_WEIGHTS[position][key] ?? 0, 5);
   const isGkAttr = (ATTRIBUTE_GROUPS.goalkeeping as readonly string[]).includes(key);
   if (position === "GK") {
     if (w) return 0.9 + w * 0.04;

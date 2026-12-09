@@ -36,6 +36,7 @@ import {
   applyOdds,
   clamp,
   cornerSuccess,
+  crossDelivery,
   crossSuccess,
   dribbleSuccess,
   foulChance,
@@ -1071,6 +1072,8 @@ function cross(c: MatchContext): void {
           )
         : 1),
   });
+  // İyi orta adrese gelir: vuruşun xG'si ortayı yapanın becerisine de bağlıdır.
+  const delivery = crossDelivery(A.attrs[c.holder]!);
   kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
     if (low) {
@@ -1083,7 +1086,7 @@ function cross(c: MatchContext): void {
       c.zone = BOX;
       c.quality = 0;
       keyframe(c);
-      return shoot(c, "foot");
+      return shoot(c, "foot", delivery);
     }
     const header = toTarget
       ? pickSlot(
@@ -1098,7 +1101,11 @@ function cross(c: MatchContext): void {
     c.zone = BOX;
     c.quality = 0;
     keyframe(c);
-    return shoot(c, aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"));
+    return shoot(
+      c,
+      aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"),
+      delivery,
+    );
   }
   emit(c, "cross", c.pos, c.holder);
   advance(c, 2);

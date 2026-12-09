@@ -98,6 +98,10 @@ export const MODEL = {
     lateral: [0.95, 0.94, 0.9, 0.8, 0.74] as PerBand,
     skill: 0.09,
     pressing: 0.08,
+    /**
+     * Savunan takımın o bölgedeki savunma okuması (`defendSkill`: pozisyon alma, müdahale, karar
+     * verme; 0.35.0'dan önce yalnızca pozisyon alma) puanı başına.
+     */
     positioning: 0.04,
     tempo: 0.05,
     /** Kısa pas stili kısa pasları daha isabetli yapar, uzun pas stili daha az (pas stili farkı başına). */
@@ -128,7 +132,8 @@ export const MODEL = {
   /** Çalım: hücumcu ile savunmacının ikili mücadelesi. */
   duel: {
     base: [0.55, 0.52, 0.5, 0.42, 0.36] as PerBand,
-    skill: 0.1,
+    /** Çalım becerisi − müdahale becerisi farkı başına (0.35.0: 0,10 → 0,13). TODO(design). */
+    skill: 0.13,
     pressing: 0.04,
   },
 
@@ -194,7 +199,15 @@ export const MODEL = {
   cross: {
     /** Taban başarı (topun bir arkadaşa ulaşması), banda göre; yalnızca 3 ve 4 kullanılır. */
     base: [0, 0, 0.1, 0.14, 0.2] as PerBand,
-    skill: 0.08,
+    /** Orta becerisi puanı başına (0.35.0: 0,08 → 0,13; orta özelliği neredeyse etkisizdi). TODO(design). */
+    skill: 0.13,
+    /**
+     * Ortanın kalitesi: isabetli ortadan gelen vuruşun xG'si, ortayı yapanın orta becerisinin
+     * ortalamadan her puan farkıyla bu kadar değişir (iyi orta adrese gelir). İyi ortacı daha sık
+     * orta yaptığı (`actions.crossSkill`) ve orta verimsiz bir seçim olduğu için yalnızca isabet
+     * oranı yetmiyor, özelliğin net etkisi sıfıra yakın kalıyordu (0.35.0). TODO(design): öneri.
+     */
+    delivery: 0.06,
     aerial: 0.06,
     keeperClaim: 0.03,
   },
@@ -246,9 +259,13 @@ export const MODEL = {
      * oyuncuları kendi mevkisine koyunca (0.26.0) takımlar güçlendi, 2,87 gol: 0,94 → 0,89 (1000
      * maçta 2,76 gol, %25,0 beraberlik). Çalışkanlık, hız ve kaleci zihni maça girince (0.34.0)
      * savunma biraz ağır bastı, 2,52 gol: 0,89 → 0,91 (4000 maçta 2,56 gol, %25,4 beraberlik).
+     * MY ağırlıkları ölçüme göre yenilenince (0.35.0) üretilen oyuncuların savunma özellikleri
+     * (müdahale, kafa, pozisyon alma) yükseldi, 2,42 gol: 0,91 → 0,98 (okuma düzeyi sabitlendikten
+     * sonra, `defence.level`; 4000 maçta 2,61 gol, %24,0 beraberlik). Eski tabloyla üretilmiş
+     * kadrolarla (mevcut ligler) aynı ayarda 2,75 gol, %24,3 beraberlik: ikisi de hedef aralıkta.
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.91,
+    openPlayOdds: 0.98,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -510,8 +527,11 @@ export const MODEL = {
     sideOverloadWing: 0.1,
     /**
      * Yığılma rakibin o koridordaki savunmacılarını yalnız bırakır: seçilen koridorda başarı,
-     * oradaki savunmanın pozisyon almasına daha duyarlı olur (özellik puanı başına). Zayıf
-     * savunmacıya karşı kazandırır, güçlüye karşı ataklar tıkanır.
+     * oradaki savunmanın okumasına daha duyarlı olur (özellik puanı başına). Ölçü okumanın
+     * referans düzeyidir (`defence.level`): ortalama savunmaya karşı etkisiz, zayıfa karşı
+     * kazandırır, güçlüye karşı ataklar tıkanır. Ölçüm (0.35.0, 1600 maç, xG farkı): dengi
+     * rakibe karşı sol −0,07, merkez −0,06, sağ −0,08 (puan ~0); rakibin o kanadı 5 puan zayıfsa
+     * +0,05, 5 puan güçlüyse −0,13.
      */
     sideIsolation: 0.1,
     // --- Oyun kurulumu ---
@@ -832,7 +852,48 @@ export const MODEL = {
    * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
    * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.
    */
-  defence: { compactness: 0.11 },
+  defence: {
+    compactness: 0.11,
+    /**
+     * Bölge savunmasının okuması (pas arası, şut baskısı, blok): savunan takımın kendi bakışından
+     * banda göre `defendSkill` payı; kalanı `pressSkill`. Kendi yarı sahasında (bant 0–1) klasik
+     * savunma, rakip yarı sahada (3–4) önde baskı, orta bantta yarı yarıya. Böylece forvetin
+     * savunmaya katkısı müdahalesinden değil koşusundan gelir. TODO(design): öneri (motor 0.35.0).
+     */
+    deepShare: [1, 1, 0.5, 0, 0] as PerBand,
+    /**
+     * Okumanın referans düzeyi, banda göre (savunan takımın kendi bakışı): maç başında iki takımın
+     * okuma ortalaması bu değere çekilir, iki takıma aynı kayma uygulanır (maç seviyesi
+     * kaymasının okumadaki karşılığı; takımlar arasındaki fark aynı kalır). Okuma savunma görevi
+     * olanların özelliklerinden oluştuğu için düzeyi kadronun nasıl üretildiğine bağlıdır: yeni MY
+     * tablosuyla üretilen kadrolarda kendi yarı sahasında 12,4 / 12,2, eski tabloyla üretilenlerde
+     * 11,6 / 11,0. Pivota göre yazılmış formüller (pas arası, şut baskısı, blok, hücum yönü) her
+     * kadroda aynı çalışsın diye düzey 0.34.2'deki ortalamaya sabitlenir. Sabitlenmeden önce yeni
+     * kadrolarda hücum yönü seçenekleri dengi rakibe karşı maç başına 0,1–0,2 puan kaybettiriyordu
+     * (0.34.2'de ~0). TODO(design): ölçümle ayarlandı.
+     */
+    level: [11.25, 10.65, 10.9, 11.25, 11.25] as PerBand,
+    /**
+     * Savunma görevi: bölge savunmasının okumasında yuvanın mevkisine göre pay çarpanı (yakınlık
+     * ağırlığıyla çarpılır). Savunmacılar ve ön libero tam, hücumcular düşük: orta sahada topa aynı
+     * uzaklıktaki forvetin okuması stoperinki kadar sayılmaz. Yalnızca bu ortalamayı etkiler; kimin
+     * araya girdiğini ya da top kaptığını (olaylar, maç puanı) değiştirmez. TODO(design): öneri.
+     */
+    duty: {
+      GK: 0,
+      CB: 1,
+      LB: 1,
+      RB: 1,
+      DM: 1,
+      CM: 0.8,
+      LM: 0.7,
+      RM: 0.7,
+      AM: 0.5,
+      LW: 0.45,
+      RW: 0.45,
+      ST: 0.35,
+    },
+  },
 
   /**
    * Paket 2 senaryolarının zamanları, dakika (GAME_DESIGN › Paket 2 ayrıntıları): "son 15 dakika"

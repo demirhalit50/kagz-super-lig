@@ -1,10 +1,13 @@
 import type { AttributeKey, Attributes, TeamInstructions } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { FORMATION_SLOTS } from "./formations";
 import { MODEL, ROLE_BIAS } from "./model";
 import {
   actionWeights,
   applyOdds,
+  crossDelivery,
   crossSuccess,
+  defendSkill,
   dribbleSuccess,
   foulChance,
   keeperErrorChance,
@@ -13,13 +16,17 @@ import {
   passDirection,
   ownGoalChance,
   passSuccess,
+  pressSkill,
   scale,
   shotOutcome,
   shotXg,
   touchLoss,
   type ActionInput,
 } from "./modifiers";
-import type { Zone } from "./zones";
+import { buildTeam, setMatchLevel } from "./team";
+import { makeBalancedTeams } from "./test-helpers";
+import type { EngineTeam } from "./types";
+import { BANDS, LANES, zoneKey, type Zone } from "./zones";
 
 /** Bütün saha özellikleri 10, kaleci özellikleri lig ortalamasında (13); istenenler değişir. */
 function attrs(over: Partial<Record<AttributeKey, number>> = {}): Attributes {
@@ -197,6 +204,15 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(cr({ keeper: keeperAttrs({ decisions: 18 }) })).toBeLessThan(cr());
     expect(cr({ keeper: keeperAttrs({ decisions: 8 }) })).toBeGreaterThan(cr());
     expect(cr({ keeper: keeperAttrs({ reflexes: 20, agility: 20 }) })).toBe(cr());
+    // Ortanın kalitesi: isabetli ortadan gelen vuruşun xG'si de ortacıya bağlı (ortalamada 1).
+    expect(crossDelivery(attrs())).toBe(1);
+    expect(crossDelivery(attrs({ crossing: 14 }))).toBeCloseTo(1 + 3 * MODEL.cross.delivery, 9);
+    expect(crossDelivery(attrs({ crossing: 6 }))).toBeCloseTo(
+      1 / (1 + 3 * MODEL.cross.delivery),
+      9,
+    );
+    expect(crossDelivery(attrs({ passing: 14 }))).toBeCloseTo(1 + MODEL.cross.delivery, 9);
+    expect(crossDelivery(attrs({ dribbling: 20, shooting: 20 }))).toBe(1);
   });
 
   const PASS = {
@@ -251,6 +267,113 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
       });
     expect(duel(16)).toBeGreaterThan(duel(10));
     expect(touchLoss(3, attrs({ agility: 16 }), 3)).toBeLessThan(touchLoss(3, attrs(), 3));
+  });
+});
+
+describe("savunma okuması (GAME_DESIGN › Özellikler maçta)", () => {
+  it("pozisyon alma ve müdahale eşit, karar verme yarısı kadar sayılır", () => {
+    expect(defendSkill(attrs())).toBe(10);
+    const gain = (key: AttributeKey) => defendSkill(attrs({ [key]: 15 })) - 10;
+    expect(gain("positioning")).toBeCloseTo(2, 9);
+    expect(gain("tackling")).toBeCloseTo(2, 9);
+    expect(gain("decisions")).toBeCloseTo(1, 9);
+    for (const key of ["passing", "heading", "pace", "strength", "workRate"] as const) {
+      expect(gain(key)).toBe(0);
+    }
+  });
+
+  it("önde baskı okuması çalışkanlık ağırlıklıdır; müdahale sayılmaz", () => {
+    expect(pressSkill(attrs())).toBe(10);
+    const gain = (key: AttributeKey) => pressSkill(attrs({ [key]: 15 })) - 10;
+    expect(gain("workRate")).toBeCloseTo(2, 9);
+    expect(gain("positioning")).toBeCloseTo(1, 9);
+    expect(gain("decisions")).toBeCloseTo(1, 9);
+    expect(gain("pace")).toBeCloseTo(1, 9);
+    for (const key of ["tackling", "heading", "strength", "passing"] as const) {
+      expect(gain(key)).toBe(0);
+    }
+  });
+
+  const [A, B] = makeBalancedTeams("defend-skill", 2) as [EngineTeam, EngineTeam];
+  const slotPosition = (team: EngineTeam, playerId: string) => {
+    const entry = team.tactic.lineup.find((l) => l.playerId === playerId);
+    return entry ? FORMATION_SLOTS[team.tactic.formation][entry.slot]!.position : null;
+  };
+  /** Verilen mevkilerdeki (boşsa bütün) ilk 11 oyuncularının bir özelliği +d. */
+  const bumped = (
+    key: "tackling" | "decisions" | "heading" | "workRate",
+    d: number,
+    positions: readonly string[] = [],
+  ): EngineTeam => ({
+    ...A,
+    players: A.players.map((p) => {
+      const position = slotPosition(A, p.id);
+      if (!position || (positions.length > 0 && !positions.includes(position))) return p;
+      const a = structuredClone(p.attributes);
+      if (key === "decisions" || key === "workRate")
+        a.mental[key] = Math.min(20, a.mental[key] + d);
+      else a.technical[key] = Math.min(20, a.technical[key] + d);
+      return { ...p, attributes: a };
+    }),
+  });
+  const OWN = zoneKey({ band: 1, lane: 1 });
+  const MIDDLE = zoneKey({ band: 2, lane: 1 });
+  const HIGH = zoneKey({ band: 3, lane: 1 });
+  /**
+   * Takımın rakibine (B) göre okuma üstünlüğü. Maç başında iki takıma aynı düzey kayması uygulanır
+   * (maç seviyesi ve okuma düzeyi): tek takımın değeri değil, iki takımın farkı anlamlıdır.
+   */
+  const lead = (team: EngineTeam, zone: number) => {
+    const home = buildTeam(team, "home");
+    const away = buildTeam(B, "away");
+    setMatchLevel(home, away);
+    return home.defPositioning[zone]! - away.defPositioning[zone]!;
+  };
+
+  it("kendi yarı sahasında müdahale ve karar, rakip yarı sahada çalışkanlık bölge savunmasını güçlendirir", () => {
+    const own = lead(A, OWN);
+    const high = lead(A, HIGH);
+    // 10 saha oyuncusunun +3'ü: müdahale 2/5, karar 1/5 payla okumaya girer.
+    expect(lead(bumped("tackling", 3), OWN)).toBeGreaterThan(own + 0.9);
+    expect(lead(bumped("decisions", 3), OWN)).toBeGreaterThan(own + 0.4);
+    expect(lead(bumped("heading", 3), OWN)).toBeLessThan(own + 0.05);
+    // Önde baskı: müdahale sayılmaz, çalışkanlık sayılır; kendi yarı sahasında tersi.
+    expect(lead(bumped("tackling", 3), HIGH)).toBeLessThan(high + 0.05);
+    expect(lead(bumped("workRate", 3), HIGH)).toBeGreaterThan(high + 0.9);
+    expect(lead(bumped("workRate", 3), OWN)).toBeLessThan(own + 0.05);
+    expect(pass({ defPositioning: 12 })).toBeLessThan(pass({ defPositioning: 10 }));
+  });
+
+  it("savunma görevi: orta sahada forvetin müdahalesi orta saha oyuncusununki kadar sayılmaz", () => {
+    expect(A.tactic.formation).toBe("4-4-2");
+    const duty = MODEL.defence.duty;
+    expect(duty.CB).toBe(1);
+    expect(duty.ST).toBeLessThan(duty.AM);
+    expect(duty.AM).toBeLessThan(duty.CM);
+    const base = lead(A, MIDDLE);
+    const forwards = lead(bumped("tackling", 6, ["ST"]), MIDDLE) - base;
+    const midfield = lead(bumped("tackling", 6, ["CM"]), MIDDLE) - base;
+    // Top orta yuvarlaktayken forvetler topa orta sahadan daha yakındır; görev payı bunu tersine çevirir.
+    expect(forwards).toBeGreaterThan(0);
+    expect(midfield).toBeGreaterThan(forwards * 1.2);
+  });
+
+  it("düzey: maç başında iki takımın banda göre ortalaması referansa çekilir, fark kalır", () => {
+    const home = buildTeam(bumped("tackling", 4), "home");
+    const away = buildTeam(B, "away");
+    // Maç seviyesi uygulanmadan önce kayma yok.
+    expect(home.readShift).toEqual([0, 0, 0, 0, 0]);
+    setMatchLevel(home, away);
+    for (const band of BANDS) {
+      let sum = 0;
+      for (const lane of LANES) {
+        for (const s of [home, away]) sum += s.defPositioning[zoneKey({ band, lane })]!;
+      }
+      expect(sum / (2 * LANES.length)).toBeCloseTo(MODEL.defence.level[band]!, 9);
+    }
+    expect(home.readShift).toEqual(away.readShift);
+    // Müdahalesi yüksek takım kendi yarı sahasında rakibinden iyi okur: fark düzeyden etkilenmez.
+    expect(home.defPositioning[OWN]!).toBeGreaterThan(away.defPositioning[OWN]! + 1);
   });
 });
 

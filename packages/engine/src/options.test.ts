@@ -249,6 +249,16 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     // Merkez en çok kapanan yerdir: aynı savunmaya karşı kanattan daha zor.
     const pivot = MODEL.pivot.outfield;
     expect(sideOdds("center", 3, 1, pivot, 1)).toBeLessThan(sideOdds("left", 3, 0, pivot, 1));
+    // Ölçü okumanın o banttaki referans düzeyidir (hücumun 3. bandı savunanın 1. bandı, 4. bandı
+    // kendi ceza sahası): ortalama savunmaya karşı yalnız bırakma etkisizdir, kanatta yalnızca
+    // sayısal üstünlük kalır; biraz zayıfı kazandırır, biraz güçlüsü kaybettirir.
+    const level = MODEL.defence.level;
+    const neutral = sideOdds("left", 3, 0, level[1], 1);
+    expect(neutral).toBeGreaterThan(1);
+    expect(sideOdds("left", 4, 0, level[0], 1)).toBeCloseTo(neutral, 12);
+    expect(sideOdds("left", 2, 0, level[2], 1)).toBeCloseTo(neutral, 12);
+    expect(sideOdds("left", 3, 0, level[1] - 1, 1)).toBeGreaterThan(neutral);
+    expect(sideOdds("left", 3, 0, level[1] + 1, 1)).toBeLessThan(neutral);
   });
 
   it("oyun kurulumu: kısa kurulum prese göre, uzun kurulum yalnızca kendi ceza sahasında", () => {

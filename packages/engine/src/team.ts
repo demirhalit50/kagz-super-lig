@@ -27,7 +27,14 @@ import { FORMATION_SLOTS, type FormationSlot } from "./formations";
 import { positionPenalty } from "./lineup";
 import { POSITION_PENALTY_GK } from "./position-penalty";
 import { MODEL, ROLE_BIAS, type RoleBias } from "./model";
-import { aerialSkill, crossSkill, longThrowSkill, passSkill } from "./modifiers";
+import {
+  aerialSkill,
+  crossSkill,
+  defendSkill,
+  longThrowSkill,
+  passSkill,
+  pressSkill,
+} from "./modifiers";
 import { optionsDrain, optionsOf, tightDrain, tightReceive, tightVacate } from "./options";
 import {
   coverage,
@@ -70,6 +77,12 @@ export interface TeamState {
   side: Side;
   /** Maç seviyesi kayması (iki takımda aynı; `setMatchLevel`). */
   shift: LevelShift;
+  /**
+   * Bölge savunmasının okumasına banda göre eklenen kayma (`MODEL.defence.level`): maç başında iki
+   * takımın ortalaması referans düzeye çekilir, iki takıma aynı kayma uygulanır. Maç seviyesi
+   * uygulanmadan önce 0.
+   */
+  readShift: number[];
   /** Şu anki dizilişin formasyonu (`slots` bunun yuvalarıdır). */
   formation: Tactic["formation"];
   slots: FormationSlot[];
@@ -217,7 +230,11 @@ export interface TeamState {
   attackWeights: number[][];
   /** Savunmada, top (kendi bakışından) bu bölgedeyken her yuvanın topa müdahale ağırlığı. */
   defendWeights: number[][];
-  /** Savunmada, bölgeye göre müdahale edecek oyuncuların ortalama pozisyon alması (dakikada bir güncellenir). */
+  /**
+   * Savunmada, bölgeye göre müdahale edecek oyuncuların ortalama okuması (dakikada bir güncellenir):
+   * kendi yarı sahasında `defendSkill` (pozisyon alma, müdahale, karar verme), rakip yarı sahada
+   * `pressSkill` (çalışkanlık, pozisyon alma, karar verme, hız), orta bantta ikisinin ortalaması.
+   */
   defPositioning: number[];
   /** Savunmada, bölgeye göre hava gücü. */
   defAerial: number[];
@@ -403,6 +420,7 @@ export function buildTeam(
   const state: TeamState = {
     side,
     shift: NO_SHIFT,
+    readShift: BANDS.map(() => 0),
     formation: team.tactic.formation,
     slots,
     shapeBias: baseShape.bias,
@@ -1049,9 +1067,22 @@ export function setMatchLevel(home: TeamState, away: TeamState): void {
   const shift = matchLevelShift([home.starters, away.starters]);
   for (const state of [home, away]) {
     state.shift = shift;
+    state.readShift = BANDS.map(() => 0);
     computeDrain(state);
     state.attrs = [];
     refreshTeam(state);
+  }
+  // Okuma düzeyi: iki takımın banda göre ortalaması referansa çekilir (aynı kayma iki takıma).
+  const readShift = BANDS.map((band) => {
+    let sum = 0;
+    for (const state of [home, away]) {
+      for (const lane of LANES) sum += state.defPositioning[zoneKey({ band, lane })]!;
+    }
+    return MODEL.defence.level[band]! - sum / (2 * LANES.length);
+  });
+  for (const state of [home, away]) {
+    state.readShift = readShift;
+    recomputeAggregates(state);
   }
 }
 
@@ -1084,15 +1115,25 @@ export function teamFullBackRuns(state: TeamState): PlayStyleOptions["fullBackRu
 
 /** Pozisyon alma ve hava gücü toplamları (etkin özelliklere ve ağırlıklara bağlı). */
 function recomputeAggregates(state: TeamState): void {
-  const positioning = state.attrs.map((a) => a.mental.positioning);
+  const reading = state.attrs.map(defendSkill);
+  const pressing = state.attrs.map(pressSkill);
   const aerial = state.attrs.map(aerialSkill);
   const pace = state.attrs.map((a) => a.physical.pace);
   const technique = state.attrs.map(passSkill);
   const workRate = state.attrs.map((a) => a.mental.workRate);
+  const duty = state.slots.map((slot) => MODEL.defence.duty[slot.position]);
   for (let k = 0; k < ZONE_COUNT; k++) {
     const attack = state.attackWeights[k]!;
     const defend = state.defendWeights[k]!;
-    state.defPositioning[k] = weightedAverage(defend, positioning);
+    // Okumada savunma görevi olan mevkilerin payı daha büyük; kendi yarı sahasında savunma okuması,
+    // rakip yarı sahada önde baskı okuması (bant: kendi bakışı).
+    const readers = defend.map((w, i) => w * duty[i]!);
+    const band = Math.floor(k / LANES.length);
+    const deep = MODEL.defence.deepShare[band]!;
+    state.defPositioning[k] =
+      deep * weightedAverage(readers, reading) +
+      (1 - deep) * weightedAverage(readers, pressing) +
+      state.readShift[band]!;
     state.defAerial[k] = weightedAverage(defend, aerial);
     state.defPace[k] = weightedAverage(defend, pace);
     state.attackPace[k] = weightedAverage(attack, pace);

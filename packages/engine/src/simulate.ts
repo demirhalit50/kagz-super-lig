@@ -126,9 +126,11 @@ export function simulateMatch(
   kickoff(c, "home");
   c.firstHalfAdded = playHalf(0);
   tickMinutes(c, refreshTeam);
-  // Devre arası: 45. dakikanın emirleri.
+  // Devre arası: 45. dakikanın emirleri ve değişiklikler (ilk yarının son dakikasında sakatlanan
+  // oyuncu ikinci yarıya çıkmaz; dakika kontrolü devre arasını atladığı için önce 47'de çıkıyordu).
   live.apply(c, HALF_TIME_ORDER_MINUTE);
   updateScenarios(c);
+  if (cfg.substitutions) manageSubstitutions(c);
   recordBoxWeights(c);
   const half = c.limit;
   emit(c, "halfTime", null, null, { at: half });
@@ -155,8 +157,9 @@ export function simulateMatch(
     });
     c.limit = c.end;
     c.owed = 0;
-    // Uzatmanın başına denk gelen canlı emirler.
+    // Uzatmanın başına denk gelen canlı emirler ve değişiklikler.
     live.apply(c);
+    if (cfg.substitutions) manageSubstitutions(c);
     kickoff(c, "home");
     while (c.t < c.end) play();
   }

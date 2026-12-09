@@ -95,7 +95,13 @@ describe("canlı puan paneli", () => {
 
   it("dokunulan oyuncunun kartında o ana kadarki maç puanı", () => {
     renderStage(end - 1);
-    const target = lineups.home[5]!;
+    // Maç motordan gelir: değiştirilen ya da atılan oyuncu sahada çizilmez, kalanlardan biri seçilir.
+    const stayed = new Set(
+      liveRatingRows("home", lineups, match.events, match.ratings!)
+        .filter((r) => r.inMinute === undefined && r.outMinute === undefined)
+        .map((r) => r.playerId),
+    );
+    const target = lineups.home.filter((p) => stayed.has(p.playerId)).at(-1)!;
     fireEvent.click(screen.getByRole("button", { name: `${target.shirtNumber} ${target.name}` }));
     const card = screen.getByRole("dialog", { name: `${target.name} özellikleri` });
     const rating = match.ratings!.home.find((r) => r.playerId === target.playerId)!.rating;

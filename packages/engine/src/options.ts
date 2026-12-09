@@ -150,8 +150,12 @@ export function sideWeight(option: TacticOptions["attackSide"], lane: Lane): num
 /**
  * Atakların yığıldığı koridorda (orta saha ve ilerisi) hücum eden lehine oran çarpanı:
  * - merkezde tahmin edilebilirlik (savunma hazırdır), kanatta sayısal üstünlük,
- * - yalnız bırakma: başarı, rakibin o koridordaki savunmacılarının pozisyon almasına
- *   (`defPositioning`, 1–20) daha duyarlı olur: zayıfsa kazandırır, güçlüyse ataklar tıkanır.
+ * - yalnız bırakma: başarı, rakibin o koridordaki savunmasının okumasına (`defPositioning`) daha
+ *   duyarlı olur. Ölçü, okumanın o banttaki referans düzeyidir (`MODEL.defence.level`; maçın
+ *   ortalaması oraya çekilir): ortalama savunmaya karşı etkisiz, zayıfsa kazandırır, güçlüyse
+ *   ataklar tıkanır. (0.35.0'dan önce ölçü pivottu; ortalama okuma pivotun ~1 puan üstünde
+ *   olduğu için ortalama savunma "güçlü" sayılıyor, hücum yönü zayıf kanada karşı bile
+ *   kazandırmıyordu.)
  */
 export function sideOdds(
   option: TacticOptions["attackSide"],
@@ -161,9 +165,11 @@ export function sideOdds(
   s: number,
 ): number {
   if (band < 2 || focusLane(option) !== lane) return 1;
+  // Savunanın kendi bakışındaki bant (hücumun 4. bandı savunanın kendi ceza sahasıdır).
+  const reference = MODEL.defence.level[MODEL.defence.level.length - 1 - band]!;
   return (
     (lane === 1 ? scale(-1, k(O.sidePredictableCenter, s)) : scale(1, k(O.sideOverloadWing, s))) *
-    scale(MODEL.pivot.outfield - defPositioning, k(O.sideIsolation, s))
+    scale(reference - defPositioning, k(O.sideIsolation, s))
   );
 }
 
