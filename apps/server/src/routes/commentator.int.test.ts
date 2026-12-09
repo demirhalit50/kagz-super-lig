@@ -336,7 +336,7 @@ describe.runIf(HAS_TEST_DB)("spiker ayarları ve harcama takibi (gerçek veritab
   });
 
   it("sağlayıcı ücret bildirmezse tahmini (pahalı) fiyatla yazılır", async () => {
-    await save(ON);
+    await save({ ...ON, monthlyBudgetUsd: 2 });
     ai.reply = () => ({ costUsd: null, inputTokens: 200_000, outputTokens: 40_000 });
     const out = await ask();
     // 0,2 M × 5 $ + 0,04 M × 25 $ = 2 $
