@@ -58,7 +58,7 @@ export function matchControlRoutes(app: FastifyInstance, { db, now }: AppDeps) {
     );
   });
 
-  registerRoute(app, contract.adminJoiningClubs, async () => joiningClubsStatus(db));
+  registerRoute(app, contract.adminJoiningClubs, async () => joiningClubsStatus(db, clock()));
 
   registerRoute(app, contract.adminAdmitJoiningClubs, async ({ body, user }) =>
     admitJoiningClubs(db, { season: body.season, reason: body.reason }, user, clock()),

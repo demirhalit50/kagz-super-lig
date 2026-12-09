@@ -2083,8 +2083,10 @@ export const contractPart2 = {
     access: "admin",
   }),
   /**
-   * Bekleyen kulüpleri lige al: hiç maç kilitlenmemişken fikstür bekleyenlerle yeniden çekilir.
-   * 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
+   * Bekleyen kulüpleri lige al: hiç maç kilitlenmemişken fikstür bekleyenlerle yeniden çekilir;
+   * sezon başladıysa oynanmış maçlar kalır, eksik maçlar ek maç günlerine konur (bkz.
+   * `JoiningClubsSchema`). 409 `season_mismatch`, `match_live`, `season_started` (ligin kalan maçı
+   * yok), `no_joining_clubs`.
    */
   adminAdmitJoiningClubs: endpoint({
     method: "POST",

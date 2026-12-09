@@ -4,7 +4,15 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, budgetTransactions, fixtures, seasons, settings, users } from "../db/schema";
+import {
+  auditLog,
+  budgetTransactions,
+  cupRounds,
+  fixtures,
+  seasons,
+  settings,
+  users,
+} from "../db/schema";
 import { coupons } from "../db/schema-social";
 import { seasonClubIds, startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -71,7 +79,7 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
         )
       ).statusCode,
     ).toBe(403);
-    expect(await status()).toEqual({ season: 1, started: false, clubs: [] });
+    expect(await status()).toEqual({ season: 1, started: false, clubs: [], midSeason: null });
     const none = await admit({ season: 1, reason: REASON });
     expect(none.statusCode).toBe(409);
     expect(errorCode(none)).toBe("no_joining_clubs");
@@ -126,6 +134,7 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
       season: 1,
       fixtureCount: 20,
       joined: 1,
+      midSeason: null,
     });
     expect(await seasonClubIds(db, 1)).toContain(newcomer);
     const [row] = await db.select().from(seasons).where(eq(seasons.season, 1));
@@ -149,11 +158,11 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
       target: "1",
       after: { clubs: ["Geç Gelen"], joined: 1, fixtureCount: 20, reason: REASON },
     });
-    expect(await status()).toEqual({ season: 1, started: false, clubs: [] });
+    expect(await status()).toEqual({ season: 1, started: false, clubs: [], midSeason: null });
   }, 60_000);
 
-  it("sezon başladıysa (bir maç kilitlendiyse) kapalı", async () => {
-    await call("POST", "/admin/clubs", {
+  it("sezon başladıysa: oynanmış maçlar kalır, herkes herkesle iki kez, eksikler ek günlere", async () => {
+    const created = await call("POST", "/admin/clubs", {
       name: "Daha Geç",
       shortName: "DGC",
       primaryColor: "#654321",
@@ -161,9 +170,106 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
       stadiumName: "Geç Saha",
       strength: "weak",
     });
-    const first = (await leagueFixtures())[0]!;
-    await db.update(fixtures).set({ status: "locked" }).where(eq(fixtures.id, first.id));
-    expect(await status()).toMatchObject({ season: 1, started: true });
+    const newcomer = CreatedBotClubSchema.parse(created.json()).club.id;
+    const before = await leagueFixtures();
+    // 1. hafta kilitlendi: sezon başladı.
+    const locked = before.filter((f) => f.round === 1);
+    await db
+      .update(fixtures)
+      .set({ status: "locked" })
+      .where(
+        inArray(
+          fixtures.id,
+          locked.map((f) => f.id),
+        ),
+      );
+    // İleri tarihli bir maç admin tarafından iptal edilmiş (oynanmamış say): gününde kalır.
+    const cancelled = before.find((f) => f.round === 4)!;
+    await db.update(fixtures).set({ status: "cancelled" }).where(eq(fixtures.id, cancelled.id));
+    const preview = await status();
+    expect(preview).toMatchObject({ season: 1, started: true });
+    expect(preview.midSeason).toMatchObject({ playedRounds: 1, added: 10, cup: "redraw" });
+
+    const res = await admit({ season: 1, reason: REASON });
+    expect(res.statusCode).toBe(200);
+    const body = AdmitJoiningResponseSchema.parse(res.json());
+    expect(body).toMatchObject({ season: 1, joined: 1, fixtureCount: 10 });
+    expect(body.midSeason).toEqual(preview.midSeason);
+
+    const after = await leagueFixtures();
+    // Var olan maçlar silinmez; kilitli hafta olduğu gibi kalır.
+    for (const f of before) expect(after.some((a) => a.id === f.id)).toBe(true);
+    for (const f of locked) {
+      expect(after.find((a) => a.id === f.id)).toMatchObject({
+        round: 1,
+        scheduledAt: f.scheduledAt,
+      });
+    }
+    expect(after.find((a) => a.id === cancelled.id)).toMatchObject({
+      status: "cancelled",
+      scheduledAt: cancelled.scheduledAt,
+    });
+    // Altı kulüp, çift devre: her sıralı ikili bir kez.
+    const members = await seasonClubIds(db, 1);
+    expect(members).toHaveLength(6);
+    expect(after).toHaveLength(30);
+    expect(new Set(after.map((f) => `${f.homeClubId}>${f.awayClubId}`)).size).toBe(30);
+    // Her maç günü bir hafta; bir kulüp bir günde bir maç; numaralar tarih sırasıyla.
+    const days = [...new Set(after.map((f) => f.scheduledAt.getTime()))].sort((a, b) => a - b);
+    for (const [i, day] of days.entries()) {
+      const games = after.filter((f) => f.scheduledAt.getTime() === day);
+      expect(new Set(games.map((f) => f.round))).toEqual(new Set([i + 1]));
+      const clubIds = games.flatMap((f) => [f.homeClubId, f.awayClubId]);
+      expect(new Set(clubIds).size).toBe(clubIds.length);
+    }
+    expect(days.length).toBe(10 + body.midSeason!.extraMatchdays);
+    expect(new Date(days.at(-1)!).toISOString()).toBe(body.midSeason!.endsAt);
+
+    // Yeni kulüp sezon başı işlerini aldı ve kupaya girdi (1. tur oynanmamıştı).
+    const money = await db
+      .select()
+      .from(budgetTransactions)
+      .where(eq(budgetTransactions.clubId, newcomer));
+    expect(money.some((t) => t.kind === "leagueShare")).toBe(true);
+    const cup = await db
+      .select()
+      .from(fixtures)
+      .where(and(eq(fixtures.season, 1), eq(fixtures.competition, "cup")));
+    const [firstRound] = await db
+      .select()
+      .from(cupRounds)
+      .where(and(eq(cupRounds.season, 1), eq(cupRounds.position, 0)));
+    const entrants = [
+      ...cup.flatMap((f) => [f.homeClubId, f.awayClubId]),
+      ...firstRound!.byeClubIds,
+    ];
+    expect(entrants).toContain(newcomer);
+    expect(new Set(entrants).size).toBe(6);
+
+    const audits = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "season.admitJoining"));
+    expect(audits.at(-1)).toMatchObject({
+      after: { clubs: ["Daha Geç"], joined: 1, fixtureCount: 10, midSeason: body.midSeason },
+    });
+    expect(await status()).toEqual({ season: 1, started: true, clubs: [], midSeason: null });
+  }, 60_000);
+
+  it("ligin kalan maçı yoksa kapalı", async () => {
+    await call("POST", "/admin/clubs", {
+      name: "En Geç",
+      shortName: "ENG",
+      primaryColor: "#111111",
+      secondaryColor: "#EEEEEE",
+      stadiumName: "Son Saha",
+      strength: "weak",
+    });
+    await db
+      .update(fixtures)
+      .set({ status: "locked" })
+      .where(and(eq(fixtures.season, 1), eq(fixtures.competition, "league")));
+    expect(await status()).toMatchObject({ season: 1, started: true, midSeason: null });
     const res = await admit({ season: 1, reason: REASON });
     expect(res.statusCode).toBe(409);
     expect(errorCode(res)).toBe("season_started");
