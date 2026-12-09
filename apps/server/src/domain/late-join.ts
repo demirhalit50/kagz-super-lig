@@ -22,6 +22,8 @@ export interface Leg {
   away: string;
   /** Var olan maçın kimliği; yeni maçta yok. */
   id?: string;
+  /** Yerinden oynamaz (ör. iptal edilmiş maç): günündeki iki kulübü meşgul tutar, kaydırılmaz. */
+  fixed?: boolean;
 }
 
 export interface UpcomingRound {
@@ -192,7 +194,7 @@ function planWith(input: LateJoinInput, variant: readonly ScoreKey[]): LateJoinP
         for (const y of clubs) {
           if (y === x || !missing.get(pairKey(x, y))?.length) continue;
           const holder = busy.get(y);
-          if (holder && (!mayDisplace || addedSet.has(holder))) continue;
+          if (holder && (!mayDisplace || addedSet.has(holder) || holder.fixed)) continue;
           const met = lastMet.get(pairKey(x, y));
           const recent = met !== undefined && s - met < 3 ? 1 : 0;
           const partner = holder ? (holder.home === y ? holder.away : holder.home) : null;

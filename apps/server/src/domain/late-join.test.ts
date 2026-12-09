@@ -135,6 +135,19 @@ describe("sezon ortasında lige katılım", () => {
     expect(c.extraMatchdays).toBeGreaterThan(0);
   });
 
+  it("yerinden oynamayan maç (iptal edilmiş) gününde kalır ve kulüplerini meşgul tutar", () => {
+    const input = season(12, 2, ["yeni"]);
+    const fixed = input.upcoming.map((round) => {
+      const leg = { ...round.legs[0]!, fixed: true };
+      (round.legs as Leg[])[0] = leg;
+      return { leg, at: round.at };
+    });
+    const plan = checkPlan(input, ["yeni"]);
+    for (const { leg, at } of fixed) {
+      expect(plan.rounds.find((r) => r.legs.includes(leg))?.at).toEqual(at);
+    }
+  });
+
   it("eksik maç yoksa hiçbir şey değişmez", () => {
     const input = season(12, 5, []);
     const plan = planLateJoin(input);

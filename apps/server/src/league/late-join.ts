@@ -18,7 +18,8 @@ import { nextCupSlot, scheduleCup } from "./cup";
  * okunur ve plan uygulanır.
  *
  * - Oynanmış, kilitlenmiş, iptal edilmiş ve kilidine yaklaşmış (`league.tacticLockMinutes` + 1 saat)
- *   maçlar yerinde kalır; sonraki maçların numarası bunlardan sonra başlar.
+ *   maçlar yerinde kalır; sınırdan sonraki maçların numarası bunlardan sonra başlar (iptal edilmiş
+ *   ileri tarihli maç gününde kalır, numarası değişir).
  * - Var olan maçlar silinmez: yeni kulübe yer açmak için kayan maç aynı maçtır (tohumu, iddiaları
  *   ve bağlı kayıtları kalır), yalnızca günü değişir.
  * - Hafta numaraları tarihe göre yeniden verilir: her maç günü (ek günler dahil) bir haftadır.
@@ -94,8 +95,11 @@ export async function prepareLateJoin(
     .where(and(eq(fixtures.season, season), leagueOnly()));
   const lockMinutes = await getSetting(tx, "league.tacticLockMinutes");
   let earliest = now.getTime() + (lockMinutes + 60) * 60_000;
+  // Kilitli, yayındaki ve oynanmış maçlardan sonra (iptal edilen ileri tarihli maç sınır değildir).
   for (const row of rows) {
-    if (row.status !== "scheduled") earliest = Math.max(earliest, row.at.getTime() + 60_000);
+    if (["locked", "live", "played"].includes(row.status)) {
+      earliest = Math.max(earliest, row.at.getTime() + 60_000);
+    }
   }
   const movable = (row: (typeof rows)[number]) =>
     row.status === "scheduled" && row.at.getTime() >= earliest;
@@ -117,10 +121,13 @@ export async function prepareLateJoin(
   ].filter((id) => active.has(id));
 
   const leg = (row: (typeof rows)[number]): Leg => ({ home: row.home, away: row.away, id: row.id });
+  const ahead = (row: (typeof rows)[number]) => row.at.getTime() >= earliest;
+  // İleri tarihli iptal edilmiş maç gününde kalır ve o gün iki kulübünü meşgul tutar.
   const upcomingByDate = new Map<number, Leg[]>();
-  for (const row of inDivision.filter(movable)) {
+  for (const row of inDivision.filter(ahead)) {
     const key = row.at.getTime();
-    upcomingByDate.set(key, [...(upcomingByDate.get(key) ?? []), leg(row)]);
+    const l = movable(row) ? leg(row) : { ...leg(row), fixed: true };
+    upcomingByDate.set(key, [...(upcomingByDate.get(key) ?? []), l]);
   }
   const upcoming: UpcomingRound[] = [...upcomingByDate.entries()]
     .sort(([a], [b]) => a - b)
@@ -188,7 +195,7 @@ export async function prepareLateJoin(
     .from(seasons)
     .where(eq(seasons.season, season));
   const playedRounds = rows
-    .filter((row) => !movable(row))
+    .filter((row) => !ahead(row))
     .reduce((m, row) => Math.max(m, row.round), 0);
   const seed = createHash("sha256")
     .update(
@@ -203,7 +210,7 @@ export async function prepareLateJoin(
 
   const plan = planLateJoin({
     clubs: members,
-    played: inDivision.filter((row) => !movable(row)).map(leg),
+    played: inDivision.filter((row) => !ahead(row)).map(leg),
     upcoming,
     catchUpDates,
     extensionDates,
@@ -296,10 +303,11 @@ export async function applyLateJoin(
   // Kupaya girenler yeni maçlar eklenmeden önce okunur.
   const entrants = preview.cup === "redraw" ? await cupEntrants(tx, season) : [];
 
+  // Sınırdan sonraki bütün lig maçları (iptal edilmiş ileri tarihli maçlar dahil: hafta numarası
+  // çakışmasın) yeniden numaralanır.
   const renumbered = and(
     eq(fixtures.season, season),
     leagueOnly(),
-    eq(fixtures.status, "scheduled"),
     gte(fixtures.scheduledAt, earliest),
   );
   await tx

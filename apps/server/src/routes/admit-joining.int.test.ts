@@ -183,6 +183,9 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
           locked.map((f) => f.id),
         ),
       );
+    // İleri tarihli bir maç admin tarafından iptal edilmiş (oynanmamış say): gününde kalır.
+    const cancelled = before.find((f) => f.round === 4)!;
+    await db.update(fixtures).set({ status: "cancelled" }).where(eq(fixtures.id, cancelled.id));
     const preview = await status();
     expect(preview).toMatchObject({ season: 1, started: true });
     expect(preview.midSeason).toMatchObject({ playedRounds: 1, added: 10, cup: "redraw" });
@@ -202,6 +205,10 @@ describe.runIf(HAS_TEST_DB)("bekleyen kulüpleri lige al (gerçek veritabanı)",
         scheduledAt: f.scheduledAt,
       });
     }
+    expect(after.find((a) => a.id === cancelled.id)).toMatchObject({
+      status: "cancelled",
+      scheduledAt: cancelled.scheduledAt,
+    });
     // Altı kulüp, çift devre: her sıralı ikili bir kez.
     const members = await seasonClubIds(db, 1);
     expect(members).toHaveLength(6);
