@@ -6,8 +6,10 @@ import { PositionSchema } from "./player";
 /**
  * Özellik antrenmanı (GAME_DESIGN › Özellik antrenmanı): kulübün antrenman puanları (varsayılan 6)
  * en çok 3 oyuncuya dağıtılır; her oyuncu tek bir özellik çalışır. Bütün puanlarla özellik 28
- * antrenman gününde 1 artar (ekranda +5); süre puanla ters orantılıdır. Biten antrenmanın puanları
- * geri gelir. İlerleme ve süre gizli değildir: oyuncunun gelişim katsayısına bağlı değildir.
+ * antrenman gününde 1 artar (ekranda +5); süre puanla ters orantılıdır. Artış gün gün gelir: her
+ * antrenman gününün payı o sabah özelliğe işlenir (ara puanlar, ekranda birer birer), yani `value`
+ * antrenman sürerken yükselir. Biten antrenmanın puanları geri gelir. İlerleme ve süre gizli
+ * değildir: oyuncunun gelişim katsayısına bağlı değildir.
  */
 export const AttributeTrainingProgramSchema = z
   .object({
@@ -21,16 +23,23 @@ export const AttributeTrainingProgramSchema = z
     /** Özelliğin şu anki görünen değeri (1–20, ara puanlı: 14,4 ekranda 72). */
     value: VisibleAttributeValueSchema,
     points: z.number().int().min(1),
-    /** Artışa ne kadar yaklaşıldı (0–1). */
+    /**
+     * Antrenmanın ne kadarı işlendi (0–1): toplam +1 tam puanın (ekranda +5) bu kadarı oyuncuya
+     * geçti. Ekranda "+N / +5" için `progress × 5` (aşağı yuvarlanır).
+     */
     progress: z.number().min(0).max(1),
-    /** Bu puanla artışa kalan antrenman günü. */
+    /** Bu puanla antrenmanın bitmesine kalan antrenman günü. */
     daysLeft: z.number().int().min(0),
     startedAt: IsoDateTimeSchema,
   })
   .strict();
 export type AttributeTrainingProgram = z.infer<typeof AttributeTrainingProgramSchema>;
 
-/** Biten antrenman: özellik arttı ya da oyuncu potansiyel sınırına (ya da 20'ye) dayandı. */
+/**
+ * Biten antrenman. `improved`: antrenman tamamlandı (toplam +1 tam puan verdi ya da özellik 20'ye
+ * vardı). `capped`: tam puan artışı MY'yi potansiyelin üstüne çıkaracağı için özellik sınırda durdu
+ * (o ana kadarki ara puanlar oyuncuda kalır).
+ */
 export const AttributeTrainingResultSchema = z
   .object({
     playerId: IdSchema,
@@ -61,7 +70,10 @@ export const AttributeTrainingSchema = z
   .strict();
 export type AttributeTraining = z.infer<typeof AttributeTrainingSchema>;
 
-/** Bir oyuncunun antrenmanını başlat ya da değiştir. Aynı özellikte puan değişirse ilerleme korunur. */
+/**
+ * Bir oyuncunun antrenmanını başlat ya da değiştir. Aynı özellikte puan değişirse antrenman kaldığı
+ * yerden sürer; başka özellik seçilirse yenisi sıfırdan başlar (kazanılan ara puanlar oyuncuda kalır).
+ */
 export const SaveAttributeTrainingBodySchema = z
   .object({
     attribute: AttributeKeySchema,
