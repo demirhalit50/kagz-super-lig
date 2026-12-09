@@ -848,7 +848,7 @@ export async function settleAuctions(db: Db, now: Date): Promise<ClosedAuction[]
           .where(and(inArray(players.id, idsOf("league")), isNull(players.clubId)));
       }
       // Yaz dönemi kapanınca altyapıdan yeni gençler gelir: kulübün o anki avcısı sayılır.
-      const intake = auction.kind === "summer" ? await youthIntake(tx, auction.season) : null;
+      const intake = auction.kind === "summer" ? await youthIntake(tx, auction.season, now) : null;
       const summary = {
         season: auction.season,
         kind: auction.kind,

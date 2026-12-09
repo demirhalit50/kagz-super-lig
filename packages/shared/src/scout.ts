@@ -42,8 +42,16 @@ export const ScoutOutlookSchema = z
     averagePotential: z.number().min(1).max(100),
     /** Genç başına wonderkid (PO 85+) ihtimali, 0–1. */
     wonderkidChance: z.number().min(0).max(1),
-    /** Altyapı seviyesine göre sezonda gelecek genç sayısı. */
+    /** Altyapı seviyesine göre sezonda avcının getireceği genç sayısı. */
     intakeCount: z.number().int().min(0),
+    /**
+     * Kadroyu tamamlamak için gelecek dolgu genç sayısı (GAME_DESIGN › PAF takım ve altyapı ›
+     * Dolgu genç): bugünkü PAF kadrosuna göre tahmin (sezon sonunda 21'i geçecekler düşülür).
+     * Sunucu hep gönderir.
+     */
+    fillCount: z.number().int().min(0).optional(),
+    /** Dolgu gençlerin ortalama potansiyeli. Sunucu hep gönderir. */
+    fillAveragePotential: z.number().min(1).max(100).optional(),
   })
   .strict();
 export type ScoutOutlook = z.infer<typeof ScoutOutlookSchema>;

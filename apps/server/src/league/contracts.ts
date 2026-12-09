@@ -10,6 +10,7 @@ import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, seasons } from "../db/schema";
 import { isOnLoan } from "../domain/player-loans";
+import { isLockedFiller } from "../domain/youth";
 import {
   contractSeasons,
   contractSeasonsLeft,
@@ -103,7 +104,7 @@ export function wageRow(
     ...(renewal ? { renewal } : {}),
     releaseCost: releaseCompensation(player.salary, left, ctx.releaseRate),
     ...(listed ? { listed: true } : {}),
-    ...(player.squad === "first" && !listed
+    ...(player.squad === "first" && !listed && !isLockedFiller(player)
       ? { quickSalePrice: quickSalePrice(player, ctx.rules, ctx.quickSaleRate) }
       : {}),
   };
@@ -193,7 +194,8 @@ export async function renewContract(
 /**
  * Serbest bırakma (GAME_DESIGN › Oyuncu satma ve bırakma): kalan sözleşmenin yarısı tazminat olarak
  * ödenir; oyuncu serbest kalır ve sıradaki transfer döneminin havuzuna düşer. Havuza konmuş oyuncu
- * bırakılamaz; A takım en az `league.squadMin` kişi kalmalıdır.
+ * bırakılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Dolgu genç (21 yaşını geçmemiş)
+ * havuza düşmez, ligden ayrılır.
  */
 export async function releasePlayer(
   db: Db,
@@ -232,6 +234,13 @@ export async function releasePlayer(
       });
     }
     await freePlayer(tx, player, now);
+    // Dolgu genç havuza girmez, ligden ayrılır (havuz dolgu gençlerle dolmasın).
+    if (isLockedFiller(player)) {
+      await tx
+        .update(players)
+        .set({ squad: "first", ageOutDecision: null, retiredSeason: state.season })
+        .where(eq(players.id, player.id));
+    }
     return { compensation, summary: await summaryOf(tx, clubId) };
   });
 }
@@ -261,8 +270,9 @@ async function assertSquadAfterLeaving(
  * oyuncusu her an, transfer dönemi beklenmeden taban fiyatın `economy.quickSaleRate`'ine (%75)
  * satılır. Para kesintisiz hemen bütçeye girer (`transferSale`); oyuncu serbest kalır ve sıradaki
  * transfer döneminin havuzuna düşer (eski kulübü o satıştan bir şey almaz). Havuza konmuş oyuncu
- * satılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Oyuncunun açık takas teklifleri,
- * oyuncu kulüpten ayrıldığı için kendiliğinden düşer (`trades.ts` › `effectiveStatus`).
+ * satılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Dolgu genç 21 yaşını geçmeden lige
+ * satılamaz (`isLockedFiller`). Oyuncunun açık takas teklifleri, oyuncu kulüpten ayrıldığı için
+ * kendiliğinden düşer (`trades.ts` › `effectiveStatus`).
  */
 export async function sellPlayer(
   db: Db,
@@ -276,6 +286,9 @@ export async function sellPlayer(
     assertNotOnLoan(player);
     if (player.squad !== "first") {
       throw contractError("not_first_team", "Yalnızca A takım oyuncusu lige satılır");
+    }
+    if (isLockedFiller(player)) {
+      throw contractError("youth_filler", "Dolgu genç 21 yaşını geçmeden lige satılamaz");
     }
     const listed = await listedPlayerIds(tx, clubId);
     if (listed.has(player.id)) {

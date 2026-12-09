@@ -1391,7 +1391,24 @@ export const SETTINGS = {
   "youth.intakeCount": {
     schema: z.array(z.number().int().min(0).max(15)).length(5),
     default: [3, 4, 4, 5, 6],
-    description: "Her sezon başında gelen genç sayısı, altyapı seviyesine göre (seviye 1–5)",
+    description:
+      "Her sezon avcının getirdiği genç sayısı, altyapı seviyesine göre (seviye 1–5); kadronun kalanı dolgu gençlerle tamamlanır (youth.fill)",
+  },
+  // Hamıbıra isteği (2026-12-09; GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): avcının
+  // gençlerinden sonra kadro eksikse dolgu gençlerle tamamlanır. Büyüklük istekten ("eksiği
+  // fullesin": 15). TODO(design): dolgunun kalitesi burada seçildi: en zayıf avcı seviyesinin (62)
+  // bir yayılım (7) altı, wonderkid ve hazır genç yok; böylece altyapı seviyesi ve avcı değerini
+  // korur. size 0: dolgu kapalı (eski kural).
+  "youth.fill": {
+    schema: z.object({
+      size: z.number().int().min(0).max(15),
+      averagePotential: z.number().min(30).max(90),
+      wonderkidChance: z.number().min(0).max(1),
+      readyChance: z.number().min(0).max(1),
+    }),
+    default: { size: 15, averagePotential: 55, wonderkidChance: 0, readyChance: 0 },
+    description:
+      "Dolgu genç: avcının gençleri geldikten sonra PAF kadrosu size kişiye tamamlanır (0: kapalı). Dolgu gençlerin ortalama potansiyeli, wonderkid ve hazır genç ihtimali. Dolgu genç 21 yaşını geçmeden lige satılamaz, bırakılınca havuza girmez",
   },
   "youth.intakeAges": {
     schema: z.object({

@@ -1,15 +1,17 @@
-import type {
-  ClubScout,
-  ScoutOutlook,
-  ScoutPublic,
-  FIRE_SCOUT_ERROR_CODES,
-  User,
+import {
+  YOUTH_MAX_AGE,
+  YOUTH_SQUAD_MAX,
+  type ClubScout,
+  type ScoutOutlook,
+  type ScoutPublic,
+  type FIRE_SCOUT_ERROR_CODES,
+  type User,
 } from "@kagz/shared";
 import { and, asc, eq, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, facilities, scouts } from "../db/schema";
-import { intakeQuality } from "../domain/youth";
+import { clubs, facilities, players, scouts } from "../db/schema";
+import { intakePlan, intakeQuality } from "../domain/youth";
 import { contractSeasonsLeft, releaseCompensation } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
@@ -65,9 +67,28 @@ export async function outlookOf(
     .where(and(eq(facilities.clubId, clubId), eq(facilities.type, "academy")));
   const counts = await getSetting(db, "youth.intakeCount");
   const level = Math.min(counts.length, Math.max(1, academy?.level ?? 1));
+  const intakeCount = counts[level - 1] ?? 0;
+  const fill = await getSetting(db, "youth.fill");
+  // Dolgu tahmini bugünkü kadroya göredir: sezon sonunda 21'i geçecekler gitmiş sayılır.
+  const staying = await db
+    .select({ filler: players.youthFiller })
+    .from(players)
+    .where(
+      and(eq(players.clubId, clubId), eq(players.squad, "paf"), lt(players.age, YOUTH_MAX_AGE)),
+    );
+  const fillers = staying.filter((p) => p.filler).length;
+  const plan = intakePlan({
+    real: staying.length - fillers,
+    fillers,
+    scoutCount: intakeCount,
+    fillSize: fill.size,
+    max: YOUTH_SQUAD_MAX,
+  });
   return {
     ...intakeQuality(ability, await getSetting(db, "youth.intakeQuality")),
-    intakeCount: counts[level - 1] ?? 0,
+    intakeCount,
+    fillCount: plan.filled,
+    fillAveragePotential: fill.averagePotential,
   };
 }
 

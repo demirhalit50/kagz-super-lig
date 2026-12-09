@@ -1,4 +1,4 @@
-import type { AgeOutDecision, YouthLineup } from "@kagz/shared";
+import { YOUTH_MAX_AGE, type AgeOutDecision, type YouthLineup } from "@kagz/shared";
 
 /**
  * PAF takım kuralları (GAME_DESIGN › PAF takım ve altyapı; Halit kararları 2026-12-01, Hamıbıra
@@ -81,6 +81,45 @@ export function readyChance(
   const t = scoutAbility === null ? 0 : (Math.min(20, Math.max(1, scoutAbility)) - 1) / 19;
   return rules.worst + (rules.best - rules.worst) * t;
 }
+
+export interface IntakePlan {
+  /** Avcının getirdiği genç sayısı. */
+  scouted: number;
+  /** Avcının gençlerine yer açmak için ayrılan dolgu genç sayısı (en zayıflar). */
+  dropped: number;
+  /** Kadroyu tamamlamak için gelen dolgu genç sayısı. */
+  filled: number;
+}
+
+/**
+ * Sezonluk genç alımının planı (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç). Önce avcının
+ * gençleri gelir (`scoutCount`, altyapı seviyesine göre): dolgu gençler onlara yer kaplamaz, kadro
+ * dolarsa en zayıf dolgular ayrılır. Sonra kadro hâlâ `fillSize`'ın altındaysa dolgu gençlerle
+ * tamamlanır. `real`: PAF'taki dolgu olmayan oyuncular, `fillers`: PAF'taki dolgu gençler.
+ */
+export function intakePlan(squad: {
+  real: number;
+  fillers: number;
+  scoutCount: number;
+  fillSize: number;
+  max: number;
+}): IntakePlan {
+  const scouted = Math.max(0, Math.min(squad.scoutCount, squad.max - squad.real));
+  const dropped = Math.max(
+    0,
+    Math.min(squad.fillers, squad.real + squad.fillers + scouted - squad.max),
+  );
+  const staying = squad.real + squad.fillers - dropped + scouted;
+  return { scouted, dropped, filled: Math.max(0, Math.min(squad.max, squad.fillSize) - staying) };
+}
+
+/**
+ * Dolgu genç kilidi (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroyu tamamlamak için
+ * bedavaya gelen genç, PAF yaşını (21) geçene kadar lige satılamaz ve bırakılınca havuza girmez.
+ * Yoksa PAF'ı her sezon boşaltıp satan kulüp bedava para kazanırdı.
+ */
+export const isLockedFiller = (player: { youthFiller: boolean; age: number }): boolean =>
+  player.youthFiller && player.age <= YOUTH_MAX_AGE;
 
 /**
  * 21 yaş kuralında uygulanacak karar: menajerin seçimi; seçmediyse A takımda yer varsa oraya,
