@@ -385,6 +385,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Özellik antrenmanı:**
   - Kulübünün **6 antrenman puanı** vardır. Puanları **en çok 3 oyuncuya** dağıtırsın; her oyuncu tek bir özellik çalışır.
   - **Süre:** 6 puanla seçilen özellik 4 haftada 1 artar (ekranda +5). 3 puanla 8 hafta, 2 puanla 12 hafta, 1 puanla 24 hafta sürer.
+  - İlerleme her sabah 06:00'da işlenir; sezon başlamadan ve sezon arasında da durmaz (normal gelişim ise sezon içinde işler).
   - Özellik artınca antrenman biter ve puanlar geri gelir.
   - **Sınır:** Potansiyel aşılamaz. 20'deki (100) özellik çalışılmaz. Saha oyuncusu kalecilik çalışamaz.
 - **Antrenman raporu:** Her sabah hangi oyuncunun neyinin arttığını gösterir. Yalnızca sen görürsün.

@@ -25,7 +25,7 @@ import {
   dailyAttributeProgress,
   runAttributeTraining,
 } from "./attribute-training";
-import { runDailyDevelopment } from "./development";
+import { runDailyDevelopment, runDueAttributeTraining } from "./development";
 
 const RULES = { points: 6, maxPlayers: 3, daysAtFullPoints: 28 };
 
@@ -327,5 +327,25 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
         ),
       );
     expect(result).toMatchObject({ playerId: p1.id, attribute: "stamina", outcome: "improved" });
+  });
+
+  it("sezon dışında da her sabah bir kez ilerler (günlük gelişim işlemeden)", async () => {
+    const p2 = outfield[1]!;
+    await db.delete(attributeTraining).where(eq(attributeTraining.playerId, p2.id));
+    await db
+      .insert(attributeTraining)
+      .values({ playerId: p2.id, clubId: A.id, attribute: "pace", points: 6, progress: 0 });
+    const progressOf = async () =>
+      (await db.select().from(attributeTraining).where(eq(attributeTraining.playerId, p2.id)))[0]!
+        .progress;
+    // Sezonun ilk maç günü (1 Mart) gelmedi: günlük gelişim yok, özellik antrenmanı var.
+    expect(await runDueAttributeTraining(db, at("2027-02-20", "05:00"))).toBeNull();
+    expect(await runDailyDevelopment(db, 1, at("2027-02-20", "07:00"))).toBeNull();
+    expect(await runDueAttributeTraining(db, at("2027-02-20", "07:00"))).toBe("2027-02-20");
+    expect(await progressOf()).toBeCloseTo(1 / 28, 9);
+    // Aynı gün ikinci kez işlenmez; ertesi gün yine ilerler.
+    expect(await runDueAttributeTraining(db, at("2027-02-20", "09:00"))).toBeNull();
+    expect(await runDueAttributeTraining(db, at("2027-02-21", "06:30"))).toBe("2027-02-21");
+    expect(await progressOf()).toBeCloseTo(2 / 28, 9);
   });
 });

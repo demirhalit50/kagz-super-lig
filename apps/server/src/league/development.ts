@@ -30,7 +30,7 @@ import { developmentMultipliers } from "../domain/coach-effects";
 import { daysBetween, localDay, localHour } from "../domain/local-time";
 import { secretSeed } from "../domain/secret-seed";
 import { getSetting } from "../settings/service";
-import { runAttributeTraining } from "./attribute-training";
+import { runAttributeTrainingDay } from "./attribute-training";
 import { coachAttributesByClub, coachDevelopmentRules } from "./coach-effects";
 import { currentSeason } from "./service";
 import { leagueOnly } from "./competition";
@@ -414,7 +414,7 @@ export async function runDailyDevelopment(
     const daysLeft = Math.max(1, daysBetween(day, progress.lastDay) + 1);
     const scale = remaining / daysLeft;
     // Özellik antrenmanı önce: biten antrenmanın artışı günün kaydına (ve rapora) girsin.
-    await runAttributeTraining(tx, day, now);
+    await runAttributeTrainingDay(tx, day, now);
     const count = await developStep(
       tx,
       {
@@ -481,8 +481,29 @@ export async function runRemainingDevelopment(
  */
 export async function runDueDevelopment(db: Db, now = new Date()): Promise<string[]> {
   const season = await currentSeason(db);
-  if ((await runDailyDevelopment(db, season, now)) === null) return [];
+  const developed = await runDailyDevelopment(db, season, now);
+  // Sezon dışında (ilk maç gününden önce, sezon arası) yalnızca özellik antrenmanı işler.
+  await runDueAttributeTraining(db, now);
+  if (developed === null) return [];
   return [localDay(now, await getSetting(db, "league.timezone"))];
+}
+
+/**
+ * Özellik antrenmanı her gün, lig saatiyle `development.dailyHour`'da bir kez işler (kullanıcı
+ * isteği, 2026-12-09: sezon başlamadan da ilerler). Günlük gelişim o gün zaten işlediyse bir şey
+ * yapmaz.
+ *
+ * @returns İşlendiyse gün (YYYY-MM-DD), değilse null.
+ */
+export async function runDueAttributeTraining(db: Db, now = new Date()): Promise<string | null> {
+  return db.transaction(async (transaction) => {
+    const tx = transaction as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(${DEVELOPMENT_LOCK})`);
+    const timeZone = await getSetting(tx, "league.timezone");
+    if (localHour(now, timeZone) < (await getSetting(tx, "development.dailyHour"))) return null;
+    const day = localDay(now, timeZone);
+    return (await runAttributeTrainingDay(tx, day, now)) ? day : null;
+  });
 }
 
 /**

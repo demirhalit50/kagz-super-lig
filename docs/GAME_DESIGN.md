@@ -70,7 +70,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 
 - Kulübün **6 antrenman puanı** vardır; puanlar **en çok 3 oyuncuya** dağıtılır. Her oyuncu tek bir özellik çalışır (A takım ya da PAF).
 - Bütün puanlarla (6) çalışılan özellik **28 antrenman gününde** (4 hafta) 1 artar (1–20 ölçeğinde; ekranda +5). Süre puanla ters orantılıdır: 3 puan 8 hafta, 2 puan 12 hafta, 1 puan 24 hafta.
-- İlerleme günlük gelişimle aynı anda, her antrenman gününde (sezon içinde her sabah) işlenir; özellik antrenmanı normal gelişime eklenir ve yaşa ya da gizli değerlere bağlı değildir. Puan değiştirilirse ilerleme korunur; özellik değiştirilir ya da antrenman bitirilirse ilerleme silinir.
+- İlerleme her sabah lig saatiyle `development.dailyHour`'da işlenir; sezon dışında da (ilk maç gününden önce ve sezon arasında) durmaz (kullanıcı isteği, 2026-12-09). Sezon içinde günlük gelişimle aynı anda, ondan önce işlenir; özellik antrenmanı normal gelişime eklenir ve yaşa ya da gizli değerlere bağlı değildir. Puan değiştirilirse ilerleme korunur; özellik değiştirilir ya da antrenman bitirilirse ilerleme silinir.
 - Özellik artınca antrenman biter ve **puanlar geri gelir**. Potansiyel sınırı aşılmaz: artış MY'yi potansiyelin üstüne çıkaracaksa (ya da özellik 20'ye varmışsa) özellik artmaz, antrenman yine biter ve puanlar geri gelir ("sınırda, artmadı").
 - 20'deki özellik çalışılamaz; saha oyuncusu kalecilik özelliği çalışamaz. Oyuncu kulüpten ayrılırsa antrenmanı biter.
 - Menajer antrenman sayfasında puanları dağıtır, ilerlemeyi ve kalan günü görür. Artış o günün antrenman raporuna da girer. Oyuncu seçerken ve antrenmandaki oyuncuda oyuncunun MY'si ve potansiyel aralığı (profildeki açık aralık) görünür (kullanıcı isteği, 2026-12-08).

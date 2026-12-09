@@ -287,7 +287,8 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
               <p className="text-sm text-muted">
                 {t.points} antrenman puanını en çok {t.maxPlayers} oyuncuya dağıt; her oyuncu tek
                 bir özellik çalışır. Bütün puanlarla özellik {t.daysAtFullPoints} antrenman gününde
-                +{displayAttribute(1)} artar, puan azaldıkça süre uzar. Artınca puanlar geri gelir.
+                +{displayAttribute(1)} artar, puan azaldıkça süre uzar. Her sabah ilerler (sezon
+                başlamadan da). Artınca puanlar geri gelir.
               </p>
               <p className="text-sm font-medium" aria-live="polite">
                 Boşta {free}/{t.points} puan · {t.programs.length}/{t.maxPlayers} oyuncu
