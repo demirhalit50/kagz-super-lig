@@ -66,6 +66,7 @@ export function MatchViewer({
         interval={interval}
         t={clock.t}
         goalHold={clock.goalHold}
+        playing={clock.playing}
         condition={replay?.condition}
         homeName={homeName}
         awayName={awayName}

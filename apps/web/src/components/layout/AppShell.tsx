@@ -26,6 +26,7 @@ import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 import { BettingHeaderLink } from "@/features/betting/BettingUi";
 import { InboxHeaderLink } from "@/features/inbox/InboxUi";
+import { SoundButton } from "@/features/audio/SoundButton";
 
 interface NavItem {
   to: string;
@@ -117,6 +118,7 @@ function Shell() {
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
             {data?.user && <InboxHeaderLink />}
+            <SoundButton />
             <HelpLink />
           </span>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-1">
@@ -135,11 +137,12 @@ function Shell() {
       <div className="flex min-h-dvh flex-col">
         {/* Mobil üst başlık */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-border bg-background/90 pr-1 pl-3 backdrop-blur md:hidden">
-          <Brand />
+          <Brand compact />
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
             {data?.user && <InboxHeaderLink />}
+            <SoundButton />
             <HelpLink />
             <AccountLink />
           </span>
@@ -241,11 +244,15 @@ function LogoutButton() {
   );
 }
 
-function Brand() {
+/**
+ * Marka. `compact` (telefon başlığı): sağdaki simgeler (iddia, sesli oda, mesajlar, ses, yardım,
+ * hesap) sığsın diye dar ekranda yalnızca amblem; geniş telefonda yazı da görünür.
+ */
+function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-2 px-1">
+    <div className="flex min-w-0 items-center gap-2 px-1">
       <Link to="/" aria-label="KAGZ Süper Lig, ana sayfa" className="flex min-h-11 items-center">
-        <LogoHorizontal />
+        <LogoHorizontal wordmarkClassName={compact ? "hidden min-[460px]:inline" : undefined} />
       </Link>
       {API_MODE === "mock" && (
         <Badge variant="warning" title="Sahte API (MSW) kullanılıyor">

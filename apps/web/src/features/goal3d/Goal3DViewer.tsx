@@ -2,7 +2,10 @@ import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useMatchSoundscape } from "@/features/audio/hooks";
 import { lineupNames } from "@/features/match/report";
+import { cuesInWindow } from "@/lib/audio/cues";
+import { soundEngine } from "@/lib/audio/engine";
 import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
@@ -229,6 +232,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const real = useRef(0);
   const live = useRef({ playing, speed, mode, snap: true });
   live.current = { ...live.current, playing, speed, mode };
+  // Ses (GAME_DESIGN › Ses ve müzik): tekrar açıkken müzik susar, oynarken tribün; gol ve düdük
+  // maç saati olayın anından geçerken çalar.
+  useMatchSoundscape(playing && !loading);
+  const soundT = useRef<number | null>(null);
 
   useEffect(() => {
     if (!supported || !canvasRef.current || !boxRef.current) return;
@@ -259,6 +266,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       }
       last = now;
       const t = clipMatchTime(clip, real.current);
+      if (L.playing && soundT.current !== null) {
+        for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
+      }
+      soundT.current = t;
       setSlow(t >= clip.slowFrom && t < clip.end);
       setShown(captions.filter((c) => c.t <= t).length);
       const frame = interpolateFrame(frames, t, frameInterval);

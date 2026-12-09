@@ -80,6 +80,7 @@ export function LiveMatchViewer({
         interval={0.5}
         t={time?.matchSeconds ?? 0}
         goalHold={time?.goalPause ?? false}
+        playing={state?.phase === "live"}
         homeName={homeName}
         awayName={awayName}
         overlay={overlay}
