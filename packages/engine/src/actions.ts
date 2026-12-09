@@ -68,6 +68,7 @@ import {
   carefulBooked,
   buildUpLongBall,
   buildUpOdds,
+  buildUpSecondBall,
   manBeatenChance,
   buildUpLongOdds,
   buildUpLongTarget,
@@ -767,7 +768,8 @@ function pass(c: MatchContext): void {
 function longBall(c: MatchContext): void {
   const A = attacking(c);
   const D = defending(c);
-  let band = Math.min(4, c.zone.band + 2) as Band;
+  const from = c.zone.band;
+  let band = Math.min(4, from + 2) as Band;
   // Uzun kurulum: kendi ceza sahasından atılan top forvetlere gider.
   if (buildUpLongTarget(A.opt.buildUp, c.zone.band)) band = 3;
   // Kontra doğrudan oyundur: uzun top hattın arkasına, koşu yoluna atılır.
@@ -855,7 +857,37 @@ function longBall(c: MatchContext): void {
   advance(c, duration);
   c.zone = to;
   emit(c, "interception", other(c.pos), winner);
+  // Uzun kurulumun bedeli: forvetlere atılan top havada kaybedilince ikinci top rakibe orta sahada
+  // düşebilir (hattın arkasına atılan top koşu yarışıdır; ona uygulanmaz). Kafayla uzaklaştırmayı
+  // savunma hattı yapar: ölçü, kendi ceza sahasını savunanların (stoperlerin) hava gücüdür.
+  const second =
+    band === 3
+      ? buildUpSecondBall(
+          A.opt.buildUp,
+          from,
+          D.defAerial[zoneKey(OWN_BOX)]! - A.attackAerial[zoneKey(to)]!,
+          strength(c),
+        )
+      : 0;
+  if (second > 0 && c.rng.chance(second)) return secondBall(c, winner, mirrorZone(to));
   turnover(c, winner, mirrorZone(to));
+}
+
+/**
+ * İkinci top: havadaki topu kazanan savunmacı (`winner`, kendi bakışından `zone` bölgesinde) kafayla
+ * ileri gönderir; top bir bant ilerideki takım arkadaşına düşer ve atak oradan başlar.
+ */
+function secondBall(c: MatchContext, winner: number, zone: Zone): void {
+  const D = defending(c);
+  const forward: Zone = { band: (zone.band + 1) as Band, lane: zone.lane };
+  // Görsel: uzun top önce kafaya çıkan savunmacıya gelir, oradan ileri seker.
+  keyframe(c, undefined, { side: other(c.pos), holder: winner });
+  const collector = pickReceiver(D, forward, c.rng, winner);
+  kickTo(c, BALL_SPEED.pass, c.t);
+  advance(c, MODEL.duration.secondBall);
+  turnover(c, collector, forward);
+  // Uzun top atan takım açılmıştır (forvetler ileride, orta saha atlandı): ikinci top hızlı hücumdur.
+  c.counter = Math.max(c.counter, MODEL.counters.counterActions);
 }
 
 /** Pası alan oyuncu baskı altında topu kaybedebilir (top kontrolü ↔ pres). */

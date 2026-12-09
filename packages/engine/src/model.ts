@@ -546,6 +546,16 @@ export const MODEL = {
     buildAerial: 0.1,
     /** Uzun kurulum presi atlar: rakip pres dengeden her puan yüksekse uzun top başarısı ×(1+k). */
     buildSkip: 0.12,
+    /**
+     * Uzun kurulumun bedeli (ikinci top): havada kaybedilen uzun kurulum topunu savunmacının ileri
+     * (orta sahaya) kafayla gönderme olasılığı, hava gücü eşitken; oranı rakip savunma hattının
+     * hava üstünlüğüyle (özellik puanı başına ×(1+k)) artar. İkinci top hızlı hücumdur. Ölçüm
+     * (0.36.0, 3000 maç, seçen takımın maç başına puanı; önce → sonra): nötr rakip +0,08 → +0,01,
+     * havada güçlü stoperler 0,00 → −0,06, kafası iyi forvetler + yoğun presli rakip +0,11 →
+     * +0,07 (yalnız yoğun pres +0,07, yalnız kafası iyi forvetler +0,03). `TODO(design)`.
+     */
+    buildSecondBall: 0.4,
+    buildSecondAerial: 1,
     // --- Sertlik ---
     /** Sert: ikili mücadelede top kazanma oranı ×(1+k); dikkatli: ÷(1+k). */
     aggressionWin: 0.25,
@@ -1059,6 +1069,8 @@ export const MODEL = {
     action: [2.5, 5] as readonly [number, number],
     tempo: 0.06,
     longBallExtra: 1.5,
+    /** İkinci top: kafayla uzaklaştırılan topun takım arkadaşına düşmesi (saniye). */
+    secondBall: 1.5,
     foul: [15, 30] as readonly [number, number],
     goal: [30, 50] as readonly [number, number],
     miss: [6, 12] as readonly [number, number],
