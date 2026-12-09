@@ -14,6 +14,7 @@ import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { activeClub, inActiveClub } from "../db/active-clubs";
 import { auctionLots, clubs, fixtures, playerHistory, players, seasons } from "../db/schema";
+import { initialAttributeProgress } from "../domain/players";
 import { secretSeed } from "../domain/secret-seed";
 import { dropFromLineup } from "../domain/youth";
 import { getSetting } from "../settings/service";
@@ -63,6 +64,7 @@ const generatedRow = (g: GeneratedPlayer) => ({
   age: g.age,
   position: g.position,
   attributes: g.attributes,
+  attributeProgress: initialAttributeProgress(g),
   currentAbility: g.currentAbility,
   personality: g.personality,
   potential: g.potential,

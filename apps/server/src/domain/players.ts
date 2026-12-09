@@ -1,12 +1,16 @@
-import type { EnginePlayer, GeneratedPlayer } from "@kagz/engine";
+import { Rng, type EnginePlayer, type GeneratedPlayer } from "@kagz/engine";
 import {
+  ALL_ATTRIBUTES,
   PlayerPublicSchema,
+  visibleAttributes,
+  type AttributeProgress,
   type PlayerInternal,
   type PlayerPublic,
   type PotentialRange,
 } from "@kagz/shared";
 import type { players } from "../db/schema";
 import { potentialRange, type PotentialView } from "./potential";
+import { secretSeed } from "./secret-seed";
 
 type PlayerRow = typeof players.$inferSelect;
 
@@ -32,6 +36,7 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
     yellowCards: row.yellowCards,
     ...(row.retiresAfterSeason !== null ? { retiresAfterSeason: row.retiresAfterSeason } : {}),
     ...(row.retiredSeason !== null ? { retiredSeason: row.retiredSeason } : {}),
+    attributeProgress: row.attributeProgress,
     potential: row.potential,
     growthRate: row.growthRate,
     agingProfile: row.agingProfile,
@@ -39,9 +44,17 @@ export function rowToInternal(row: PlayerRow): PlayerInternal {
 }
 
 /**
- * Sunucu içi oyuncu → istemciye gidebilecek oyuncu. Gizli değerler (PO, GK, yaşlanma profili)
- * burada düşer; PO yalnızca aralık olarak döner. Alanlar tek tek kopyalanır (spread YOK),
- * böylece PlayerInternal'a eklenen yeni bir gizli alan yanlışlıkla sızmaz.
+ * Oyuncunun görünen özellikleri: tam puan + ara puan (GAME_DESIGN › Oyuncu modeli › Ara puanlar).
+ * Ekrana ve maça giden değer budur; ham kesirli ilerleme sunucuda kalır.
+ */
+export const visibleAttributesOf = (p: Pick<PlayerInternal, "attributes" | "attributeProgress">) =>
+  visibleAttributes(p.attributes, p.attributeProgress ?? {});
+
+/**
+ * Sunucu içi oyuncu → istemciye gidebilecek oyuncu. Gizli değerler (PO, GK, yaşlanma profili, ham
+ * kesirli ilerleme) burada düşer; PO yalnızca aralık, ilerleme yalnızca ara puan olarak döner.
+ * Alanlar tek tek kopyalanır (spread YOK), böylece PlayerInternal'a eklenen yeni bir gizli alan
+ * yanlışlıkla sızmaz.
  */
 export function toPublicPlayer(p: PlayerInternal, range: PotentialRange): PlayerPublic {
   return PlayerPublicSchema.parse({
@@ -56,7 +69,7 @@ export function toPublicPlayer(p: PlayerInternal, range: PotentialRange): Player
     age: p.age,
     position: p.position,
     shirtNumber: p.shirtNumber,
-    attributes: p.attributes,
+    attributes: visibleAttributesOf(p),
     currentAbility: p.currentAbility,
     personality: p.personality,
     // Sakatlık ve ceza herkese açıktır (GAME_DESIGN › Sakatlık ve kart cezaları).
@@ -91,7 +104,8 @@ export function rowToPublic(row: PlayerRow, view: PotentialView): PlayerPublic {
 }
 
 /**
- * Motor girdisi: yalnızca görünen değerler. Kişilik oyuncu profilinde herkese açıktır; maça küçük
+ * Motor girdisi: yalnızca görünen değerler. Özellikler ekrandakiyle aynıdır (tam puan + ara puan):
+ * 72 yazan oyuncu maçta da 72 oynar. Kişilik oyuncu profilinde herkese açıktır; maça küçük
  * etkileri vardır (GAME_DESIGN › Kişilik maçta).
  */
 export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
@@ -101,9 +115,33 @@ export function toEnginePlayer(p: PlayerInternal): EnginePlayer {
     shirtNumber: p.shirtNumber,
     position: p.position,
     age: p.age,
-    attributes: p.attributes,
+    attributes: visibleAttributesOf(p),
     personality: p.personality,
   };
+}
+
+/**
+ * Yeni üretilen oyuncunun başlangıç ilerlemesi: her özellik rastgele bir yerden başlar (gelişimdeki
+ * kuralın aynısı: yoksa bütün özellikler aynı gün artar). Üretim anında verilir ki ara puanlar ilk
+ * antrenman sabahı topluca belirmesin ve botlar ile havuz oyuncuları da menajerli kulüplerle aynı
+ * ölçüde ara puan taşısın.
+ *
+ * Ara puan ekranda görünür; bu yüzden tohum yalnızca oyuncunun AÇIK verisinden (ad, yaş, mevki,
+ * özellikler) ve sunucu anahtarından türetilir (`secretSeed`): gizli değerler (PO, GK) tohuma
+ * girmez, anahtarı bilmeyen de ilerlemeyi hesaplayamaz. Aynı üretim aynı sunucuda her zaman aynı
+ * ilerlemeyi verir; üretimin RNG akışı değişmez.
+ */
+export function initialAttributeProgress(
+  g: Pick<GeneratedPlayer, "firstName" | "lastName" | "age" | "position" | "attributes">,
+): AttributeProgress {
+  const rng = new Rng(
+    secretSeed(
+      `initial-progress:${g.firstName}:${g.lastName}:${g.age}:${g.position}:${JSON.stringify(g.attributes)}`,
+    ),
+  );
+  const progress: AttributeProgress = {};
+  for (const key of ALL_ATTRIBUTES) progress[key] = Math.round(rng.next() * 0.999 * 1e4) / 1e4;
+  return progress;
 }
 
 /** Üretilmiş kadro → `players` tablosu satırları (A takım; forma numarası kadro sırasıyla). */
@@ -119,6 +157,7 @@ export function squadRows(
     position: p.position,
     shirtNumber: i + 1,
     attributes: p.attributes,
+    attributeProgress: initialAttributeProgress(p),
     currentAbility: p.currentAbility,
     personality: p.personality,
     potential: p.potential,

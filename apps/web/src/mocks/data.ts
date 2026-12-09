@@ -19,6 +19,8 @@ import {
   matchInputPreimage,
   ALL_ATTRIBUTES,
   ATTRIBUTE_CHANGE_WEEKS,
+  visibleAttributes,
+  type AttributeProgress,
   GOALKEEPING_ATTRIBUTES,
   type Club,
   type AbilityHistoryPoint,
@@ -162,6 +164,13 @@ export const clubs: Club[] = CLUBS.map((c, i) => ({
 
 const squads = generateBalancedSquads(new Rng("kagz-mock-v1"), clubs.length);
 
+/**
+ * Mock ara puanlar (GAME_DESIGN › Ara puanlar): sunucu görünen özelliği 0,2 adımlı gönderir (tam
+ * puan + gizli ilerlemenin beşte birlik adımı). Mock'ta ilerleme deterministik uydurulur.
+ */
+const mockProgress = (i: number, salt: number): AttributeProgress =>
+  Object.fromEntries(ALL_ATTRIBUTES.map((key, k) => [key, ((i * 7 + salt * 3 + k * 11) % 5) / 5]));
+
 /** Mock'ta potansiyel aralığı basitçe üretilir; gerçek PO istemciye hiç gelmez. */
 export function publicSquad(
   clubId: string,
@@ -179,7 +188,7 @@ export function publicSquad(
       age: p.age,
       position: p.position,
       shirtNumber: i + 1,
-      attributes: p.attributes,
+      attributes: visibleAttributes(p.attributes, mockProgress(i, salt)),
       currentAbility: p.currentAbility,
       personality: p.personality,
       potentialRange: { min, max: Math.min(100, min + 16) },
@@ -528,7 +537,8 @@ export function mockAttributeChanges(p: PlayerPublic): AttributeChanges {
   if (sign !== 0) {
     for (let n = 0; n < 1 + (hash % 3); n++) {
       const key = keys[(hash * (n + 3)) % keys.length]!;
-      changes[key] = sign * (n === 0 && sign > 0 && hash % 2 ? 2 : 1);
+      // Ara puan adımlı (0,2): ekranda son haftalarda +1 … +5.
+      changes[key] = (sign * (1 + ((hash + n) % 5))) / 5;
     }
   }
   return { weeks: ATTRIBUTE_CHANGE_WEEKS, changes };

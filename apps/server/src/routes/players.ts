@@ -2,6 +2,7 @@ import {
   ATTRIBUTE_CHANGE_WEEKS,
   attributeDiff,
   contract,
+  visibleAttributes,
   type AbilityHistoryPoint,
   type AttributeChanges,
   type Attributes,
@@ -109,7 +110,11 @@ export function playerRoutes(app: FastifyInstance, { db }: AppDeps) {
       // Kayıt sırası: ertelenen hafta sonradan işlenince de gerçek sıra korunur.
       .orderBy(desc(playerHistory.id))
       .limit(RECENT_HISTORY_ROWS);
-    const changes = attributeChanges(row.attributes, lastPerWeek(recentRows));
+    // Kayıtlar görünen değerleri (ara puanlı) tutar; güncel değer de öyle karşılaştırılır.
+    const changes = attributeChanges(
+      visibleAttributes(row.attributes, row.attributeProgress),
+      lastPerWeek(recentRows),
+    );
     const ratings = await seasonRatings(db, season, [row.id]);
     return {
       player: withPlayingTime(

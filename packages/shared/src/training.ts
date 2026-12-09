@@ -6,7 +6,7 @@ import {
   TECHNICAL_ATTRIBUTES,
   type AttributeKey,
 } from "./attributes";
-import { AttributeKeySchema } from "./attributes";
+import { AttributeDeltaSchema, AttributeKeySchema } from "./attributes";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import { PositionSchema } from "./player";
 
@@ -60,8 +60,8 @@ export const SaveTrainingBodySchema = z.object({ focus: TrainingFocusSchema }).s
 
 /**
  * Günlük antrenman raporunda bir oyuncu (GAME_DESIGN › Günlük gelişim): o günün gelişiminde
- * görünen değişim. `changes` yalnızca değişen özellikler (artı gelişme). Gizli değer (PO, GK,
- * kesirli ilerleme) yoktur.
+ * görünen değişim. `changes` yalnızca değişen özellikler (artı gelişme; ara puan adımlı, 0,2 ekranda
+ * 1). Gizli değer (PO, GK, ham kesirli ilerleme) yoktur.
  */
 export const TrainingReportEntrySchema = z
   .object({
@@ -74,7 +74,7 @@ export const TrainingReportEntrySchema = z
     currentAbility: z.number().int().min(1).max(100),
     /** O günkü MY değişimi. */
     abilityChange: z.number().int(),
-    changes: z.record(AttributeKeySchema, z.number().int()),
+    changes: z.record(AttributeKeySchema, AttributeDeltaSchema),
   })
   .strict();
 export type TrainingReportEntry = z.infer<typeof TrainingReportEntrySchema>;

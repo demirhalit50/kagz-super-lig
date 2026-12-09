@@ -1,5 +1,5 @@
 import { computeCurrentAbility } from "@kagz/engine";
-import { contract, type Attributes } from "@kagz/shared";
+import { contract, type AttributeKey, type Attributes } from "@kagz/shared";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
@@ -69,12 +69,17 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         before.loanFrom = await clubName(row.loanFromClubId);
         after.loanFrom = null;
       }
+      // Admin tam puanı (1–20) yazar. Değişen özelliğin ara puanı sıfırlanır: ekranda admin'in
+      // yazdığı değer aynen görünsün (GAME_DESIGN › Oyuncu modeli › Ara puanlar). Ham ilerleme
+      // gizlidir, kayda yazılmaz.
+      const attributeProgress = { ...row.attributeProgress };
       if (attributes) {
         const old = flatAttributes(row.attributes);
         for (const [key, value] of Object.entries(flatAttributes(attributes))) {
           if (old[key] === value) continue;
           before[key] = old[key];
           after[key] = value;
+          attributeProgress[key as AttributeKey] = 0;
         }
       }
       if (Object.keys(after).length === 0) throw noChanges();
@@ -83,7 +88,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         ...row,
         ...plain,
         ...(clubId !== undefined ? { clubId } : {}),
-        ...(attributes ? { attributes } : {}),
+        ...(attributes ? { attributes, attributeProgress } : {}),
         ...(loanEnds ? { loanFromClubId: null, loanUntilSeason: null } : {}),
       };
       if (next.shirtNumber !== null && next.clubId !== null) {
@@ -127,6 +132,7 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
           clubId: next.clubId,
           personality: next.personality,
           attributes: next.attributes,
+          attributeProgress: next.attributeProgress,
           currentAbility: next.currentAbility,
           potential: next.potential,
           updatedAt: new Date(),

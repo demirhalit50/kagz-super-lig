@@ -8,6 +8,7 @@ import {
 import {
   MatchVerificationSchema,
   SECRET_PLAYER_FIELDS,
+  visibleAttributes,
   type Fixture,
   type MatchDetail,
   type Tactic,
@@ -159,6 +160,11 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
 
   it("doğrulama paketi: özetler tutar, yeniden oynatma aynı sonucu verir, gizli değer yok", async () => {
     await saveTactic(B, 4);
+    // Ara puanlar (GAME_DESIGN › Ara puanlar): ev sahibinin oyuncularında kayıtlı ilerleme var.
+    await db
+      .update(players)
+      .set({ attributeProgress: { passing: 0.45, pace: 0.999, reflexes: 0.2, vision: 0.19 } })
+      .where(eq(players.clubId, A.id));
     const id = await addFixture(db, A.id, B.id, 30);
     await runMatchday(db);
     const committed = (await get("/api/fixtures")).json<Fixture[]>().find((f) => f.id === id)!;
@@ -196,6 +202,22 @@ describe.runIf(HAS_TEST_DB)("maç günü işi (gerçek veritabanı)", () => {
     for (const p of [...packet.input.home.players, ...packet.input.away.players]) {
       expect(p.personality).toBe(kinds.get(p.id));
     }
+    // Ara puan maçta sayılır: girdideki özellik ekranda görünen değerdir (tam puan + ara puan);
+    // ham ilerleme girdide yoktur.
+    const rows = new Map((await db.select().from(players)).map((r) => [r.id, r]));
+    let stepped = 0;
+    for (const p of [...packet.input.home.players, ...packet.input.away.players]) {
+      const row = rows.get(p.id)!;
+      expect(p.attributes).toEqual(visibleAttributes(row.attributes, row.attributeProgress));
+      if (row.clubId !== A.id) continue;
+      if (row.attributes.technical.passing < 20) {
+        expect(p.attributes.technical.passing).toBe(row.attributes.technical.passing + 0.4);
+        stepped++;
+      }
+      // Adımı dolmamış ilerleme (0,19) görünmez.
+      expect(p.attributes.mental.vision).toBe(row.attributes.mental.vision);
+    }
+    expect(stepped).toBeGreaterThan(0);
     const shots = detail.events.filter((e) => e.type === "shot");
     expect(shots.length).toBeGreaterThan(0);
     for (const e of shots) expect(e.shotKind).toBeDefined();

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AttributeKeySchema } from "./attributes";
+import { AttributeKeySchema, VisibleAttributeValueSchema } from "./attributes";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import { PositionSchema } from "./player";
 
@@ -18,8 +18,8 @@ export const AttributeTrainingProgramSchema = z
     /** A takım ya da PAF. */
     squad: z.enum(["first", "paf"]),
     attribute: AttributeKeySchema,
-    /** Özelliğin şu anki değeri (1–20). */
-    value: z.number().int().min(1).max(20),
+    /** Özelliğin şu anki görünen değeri (1–20, ara puanlı: 14,4 ekranda 72). */
+    value: VisibleAttributeValueSchema,
     points: z.number().int().min(1),
     /** Artışa ne kadar yaklaşıldı (0–1). */
     progress: z.number().min(0).max(1),

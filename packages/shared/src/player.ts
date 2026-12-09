@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { AttributeKeySchema, AttributesSchema } from "./attributes";
+import {
+  AttributeDeltaSchema,
+  AttributeKeySchema,
+  AttributesSchema,
+  VisibleAttributesSchema,
+} from "./attributes";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 
 export const POSITIONS = [
@@ -169,6 +174,12 @@ const playerBaseShape = {
 export const PlayerPublicSchema = z
   .object({
     ...playerBaseShape,
+    /**
+     * Görünen özellikler: tam puan + ara puan, 0,2 adımlı (14,4 ekranda 72). Maçta da bu değerler
+     * geçerlidir (GAME_DESIGN › Oyuncu modeli › Ara puanlar). `currentAbility` tam puanlardan
+     * hesaplanır.
+     */
+    attributes: VisibleAttributesSchema,
     potentialRange: PotentialRangeSchema,
     /**
      * Bu sezonki maç puanı ortalaması (GAME_DESIGN › Maç sonu raporu). Herkese açık; yalnızca
@@ -197,6 +208,11 @@ export type PlayerPublic = z.infer<typeof PlayerPublicSchema>;
 export const PlayerInternalSchema = z
   .object({
     ...playerBaseShape,
+    /**
+     * Özellik başına birikmiş kesirli gelişim (0–1). GİZLİ: ham değer gelişim hızını ele verir;
+     * istemciye yalnızca beşte birlik adımı gider (`visibleAttributes`). Yoksa ara puan yok.
+     */
+    attributeProgress: z.record(AttributeKeySchema, z.number().min(0).max(1)).optional(),
     /** PO: Oyuncunun çıkabileceği MY tavanı (1–100). GİZLİ. */
     potential: z.number().int().min(1).max(100),
     /** GK: Gelişim katsayısı, 0,6–1,4. GİZLİ. */
@@ -208,7 +224,12 @@ export const PlayerInternalSchema = z
 export type PlayerInternal = z.infer<typeof PlayerInternalSchema>;
 
 /** Gizli alan adları. Sızıntı testlerinde kullanılır. */
-export const SECRET_PLAYER_FIELDS = ["potential", "growthRate", "agingProfile"] as const;
+export const SECRET_PLAYER_FIELDS = [
+  "potential",
+  "growthRate",
+  "agingProfile",
+  "attributeProgress",
+] as const;
 
 /**
  * Sezon sonu MY noktası (GAME_DESIGN > Görünürlük: gelişim katsayısı gizli, yerine sezon sezon
@@ -235,8 +256,8 @@ export const AttributeChangesSchema = z
   .object({
     /** Karşılaştırılan hafta sayısı; kayıt azsa `ATTRIBUTE_CHANGE_WEEKS`'ten az. */
     weeks: z.number().int().min(1),
-    /** Yalnızca değişen özellikler: artı gelişme, eksi düşüş. */
-    changes: z.record(AttributeKeySchema, z.number().int()),
+    /** Yalnızca değişen özellikler: artı gelişme, eksi düşüş (ara puan adımlı; 0,2 ekranda 1). */
+    changes: z.record(AttributeKeySchema, AttributeDeltaSchema),
   })
   .strict();
 export type AttributeChanges = z.infer<typeof AttributeChangesSchema>;

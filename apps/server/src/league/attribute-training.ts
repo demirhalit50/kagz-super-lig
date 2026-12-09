@@ -2,6 +2,7 @@ import { ATTRIBUTE_GROUPS, computeCurrentAbility } from "@kagz/engine";
 import {
   GOALKEEPING_ATTRIBUTES,
   attributeValue,
+  visibleAttributes,
   type AttributeKey,
   type AttributeTraining,
   type AttributeTrainingErrorCode,
@@ -113,7 +114,7 @@ export async function attributeTrainingOf(db: Db, clubId: string): Promise<Attri
       position: p.position,
       squad: p.squad,
       attribute: t.attribute,
-      value: attributeValue(p.attributes, t.attribute),
+      value: attributeValue(visibleAttributes(p.attributes, p.attributeProgress), t.attribute),
       points: t.points,
       progress: Math.min(1, Math.max(0, t.progress)),
       daysLeft: attributeTrainingDaysLeft(t.progress, t.points, rules),

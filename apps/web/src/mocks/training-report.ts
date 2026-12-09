@@ -34,7 +34,8 @@ export function mockTrainingReport(clubId: string, now = Date.now()): TrainingRe
       p.position === "GK" ? true : !(GOALKEEPING_ATTRIBUTES as readonly string[]).includes(k),
     );
     const changes: TrainingReportEntry["changes"] = {};
-    for (let n = 0; n < 1 + (hash % 2); n++) changes[keys[(hash * (n + 5)) % keys.length]!] = 1;
+    // Bir günde özellik bir ara puan (0,2; ekranda +1) artar.
+    for (let n = 0; n < 1 + (hash % 2); n++) changes[keys[(hash * (n + 5)) % keys.length]!] = 0.2;
     players.push({
       playerId: p.id,
       firstName: p.firstName,

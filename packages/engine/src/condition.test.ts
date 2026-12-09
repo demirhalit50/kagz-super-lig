@@ -4,6 +4,7 @@ import {
   drainPerMinute,
   effectiveAttributes,
   formLevel,
+  matchLevelShift,
   moraleAfterGoal,
   moraleDecay,
   startingCondition,
@@ -93,6 +94,29 @@ describe("günün formu (GAME_DESIGN › Oyuncu durumu)", () => {
     expect(formLevel(player({ form: 5 }))).toBe(2);
     expect(formLevel(player({ form: -3 }))).toBe(-2);
     expect(formLevel(player({ form: 0.6 }))).toBe(1);
+  });
+});
+
+describe("ara puanlar (GAME_DESIGN › Oyuncu modeli › Ara puanlar)", () => {
+  it("0,2 adımlı özellik olduğu gibi sayılır: yuvarlanmaz, form ve kayma üstüne eklenir", () => {
+    expect(values(effectiveAttributes(attrs(14.4, 14.4), 0, 100)).every((v) => v === 14.4)).toBe(
+      true,
+    );
+    const formed = values(effectiveAttributes(attrs(14.4, 14.4), 1, 100));
+    expect(formed.every((v) => Math.abs(v - 14.9) < 1e-9)).toBe(true);
+    // Ara puanlı kadro tam puanlısından güçlüdür: her özellikte aradaki fark kadar.
+    const whole = values(effectiveAttributes(attrs(14, 14), 0, 100));
+    const stepped = values(effectiveAttributes(attrs(14.8, 14.8), 0, 100));
+    stepped.forEach((v, i) => expect(v - whole[i]!).toBeCloseTo(0.8, 9));
+  });
+
+  it("maç seviyesi kayması ara puanları da sayar", () => {
+    const lineup = (v: number) =>
+      Array.from({ length: 11 }, () => player({ attributes: attrs(v, v) }));
+    const whole = matchLevelShift([lineup(14), lineup(14)]);
+    const stepped = matchLevelShift([lineup(14.4), lineup(14.4)]);
+    expect(stepped.outfield - whole.outfield).toBeCloseTo(0.4, 2);
+    expect(stepped.keeper - whole.keeper).toBeCloseTo(0.4, 2);
   });
 });
 

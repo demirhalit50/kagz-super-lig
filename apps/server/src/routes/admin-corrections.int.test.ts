@@ -117,12 +117,27 @@ describe.runIf(HAS_TEST_DB)("süper admin düzeltme uçları (gerçek veritaban�
     it("özellik ve mevki düzeltmesi: MY yeniden hesaplanır; potansiyel MY'nin altında kalmaz", async () => {
       const id = A.first[2]!;
       const old = await playerRow(id);
+      // Ara puanlar (GAME_DESIGN › Ara puanlar): oyuncunun kayıtlı ilerlemesi var.
+      await db
+        .update(players)
+        .set({ attributeProgress: { passing: 0.65, shooting: 0.65 } })
+        .where(eq(players.id, id));
       const attributes: Attributes = structuredClone(old.attributes);
-      attributes.technical.passing = old.attributes.technical.passing === 20 ? 19 : 20;
+      attributes.technical.passing = old.attributes.technical.passing === 19 ? 18 : 19;
       const res = await updatePlayer(id, { attributes });
       expect(res.statusCode).toBe(200);
       const ca = computeCurrentAbility(attributes, old.position);
-      expect(PlayerPublicSchema.parse(res.json()).currentAbility).toBe(ca);
+      const corrected = PlayerPublicSchema.parse(res.json());
+      expect(corrected.currentAbility).toBe(ca);
+      // Düzeltme tam puanladır: değişen özelliğin ara puanı sıfırlanır, değişmeyeninki kalır.
+      expect(corrected.attributes.technical.passing).toBe(attributes.technical.passing);
+      if (old.attributes.technical.shooting < 20) {
+        expect(corrected.attributes.technical.shooting).toBe(
+          old.attributes.technical.shooting + 0.6,
+        );
+      }
+      expect((await playerRow(id)).attributeProgress).toEqual({ passing: 0, shooting: 0.65 });
+      expect(JSON.stringify(await latestAudit("player.update"))).not.toContain("attributeProgress");
       const entry = await latestAudit("player.update");
       expect(entry.before).toMatchObject({ passing: old.attributes.technical.passing });
       expect(entry.after).toMatchObject({ passing: attributes.technical.passing });

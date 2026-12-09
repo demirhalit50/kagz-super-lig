@@ -63,7 +63,7 @@ Tek lig, 12 takım, çift devreli fikstür: sezon 22 hafta sürer. Haftada bir m
 - S (süre) ve M (maç puanı) kulübün oynanmış son 4 lig maçına bakar.
 - **Maç puanı M:** son 4 lig maçındaki puan ortalaması 6,5'ten her 1 puan yukarıda %10 hızlı, aşağıda %10 yavaş gelişim; ×0,85 ile ×1,15 arası (`development.ratingEffect`). Ör. 7,5 ortalama ×1,10; 5,5 ortalama ×0,90. Puanı olmayan (oynamayan, PAF oyuncusu) ×1.
 - Antrenman odağı değişikliği ertesi sabahki antrenmanda geçerli olur.
-- **Günlük antrenman raporu:** menajer her sabah antrenman sayfasında o günün antrenmanında özelliği ya da MY'si artan oyuncularını görür (A takım ve PAF ayrı sekmede; ana sayfada kısa kart). Rapor yalnızca kulübün sahibine açıktır ve gizli değer (PO, GK, kesirli ilerleme) göstermez.
+- **Günlük antrenman raporu:** menajer her sabah antrenman sayfasında o günün antrenmanında özelliği ya da MY'si artan oyuncularını görür (A takım ve PAF ayrı sekmede; ana sayfada kısa kart). Rapor yalnızca kulübün sahibine açıktır ve gizli değer (PO, GK, ham ilerleme) göstermez; özellik değişimleri ara puanlıdır (ekranda +1, +2 …; bkz. Oyuncu modeli › Ara puanlar).
 - Gelişim okları (oyuncu sayfası) günlük kayıtlarda da her lig haftasının son kaydıyla karşılaştırır: "son 4 haftanın" değişimi.
 
 **Özellik antrenmanı (kullanıcı isteği, 2026-12-05; sayılar `settings` › `attributeTraining.*`):**
@@ -148,7 +148,17 @@ Her oyuncunun görünen özellikleri ve üretildiği anda şansla belirlenen ü�
 - **Fiziksel:** Hız, kondisyon, güç, çeviklik.
 - **Kaleci:** Refleks, pozisyon, top tutma, çıkışlar (yalnızca kalecilerde).
 
-**Arayüzde 100 üzerinden (Hamıbıra kararı, 2026-12-04):** Görünen özellikler oyunda (motor, sunucu, gelişim) 1–20 kalır; ekranda ×5 ile 100 üzerinden gösterilir (14 → 70, 20 → 100). Aynısı hoca özelliklerine ve yetenek avcısının yeteneğine de uygulanır. Gelişimin kesirli kısmı gizli olduğundan tek bir özellik 5'in katı görünür; ortalamalar (özellik altıgeni, hoca ortalaması) ara değer alabilir. Admin düzeltme formu gerçek değeri (1–20) kullanır.
+**Arayüzde 100 üzerinden (Hamıbıra kararı, 2026-12-04):** Görünen özellikler oyunda (motor, sunucu, gelişim) 1–20 kalır; ekranda ×5 ile 100 üzerinden gösterilir (14 → 70, 20 → 100). Aynısı hoca özelliklerine ve yetenek avcısının yeteneğine de uygulanır (bunlar tam puandır, ekranda 5'in katı görünür). Oyuncu özellikleri ara puanlıdır (aşağıda); ortalamalar (özellik altıgeni, hoca ortalaması) da ara değer alabilir. Admin düzeltme formu gerçek değeri (1–20) kullanır.
+
+**Ara puanlar (kullanıcı kararı, 2026-12-09):** Oyuncu özellikleri ekranda 5'er değil birer birer artar.
+
+- Özelliğin **tam puanı** 1–20'dir. Gelişimin (ve yaşlanmanın) özellik başına biriktirdiği ilerleme, beşte birlik adımlarla **ara puan** olarak görünür: tam puan + 0 / 0,2 / 0,4 / 0,6 / 0,8. Ekranda 70'lik (14) özellik 71, 72, 73, 74 diye ilerler; ilerleme dolunca tam puan artar (75) ve ara puan baştan başlar. 20'deki özelliğin ara puanı yoktur.
+- **Ara puan maçta sayılır:** motorun girdisi ekranda görünen değerdir (ekranda 72 olan özellik maçta 14,4'tür). Girdi özeti ve doğrulama paketi de bu değeri taşır.
+- **MY ve potansiyel sınırı tam puanla hesaplanır.** Ara puan MY'yi değiştirmez. Bir özelliğin tam puanı MY'yi potansiyelin üstüne çıkaracaksa artmaz; ara puanı +4'te bekler.
+- **Ham ilerleme gizli kalır:** istemciye yalnızca adım (ara puan) gider, adımın içindeki kesir gitmez. Gelişim hızı ekranda eskisinden belirgindir (kabul edildi).
+- Gelişim okları ve günlük antrenman raporu da ara puanlıdır ("son 4 haftada +3").
+- Yeni üretilen oyuncunun (başlangıç kadrosu, havuz, PAF, bot) her özelliği rastgele bir ara noktadan başlar; yoksa bütün özellikler aynı gün artardı. Kural gelmeden önceki oyuncuların birikmiş ilerlemesi geçişte görünür oldu: tam puanlar ve MY değişmedi, özellikler ekranda 0–4 puan yukarı kaydı (hiçbiri düşmedi).
+- Admin düzeltmesi tam puanla yapılır; düzeltilen özelliğin ara puanı sıfırlanır, diğerlerininki kalır.
 
 **Mevcut yetenek (MY):** Özelliklerin mevkiye göre ağırlıklı ortalaması, 1–100 arasında gösterilir. Hangi özelliğin hangi mevkide ne kadar sayıldığı ölçüme dayanır (bkz. Taktik ve maç motoru › MY ağırlıkları).
 

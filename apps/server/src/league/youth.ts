@@ -13,7 +13,7 @@ import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, facilities, players, scouts } from "../db/schema";
 import { isOnLoan } from "../domain/player-loans";
-import { rowToPublic } from "../domain/players";
+import { initialAttributeProgress, rowToPublic } from "../domain/players";
 import type { PotentialView } from "../domain/potential";
 import { contractSeasons, seasonSalary } from "../domain/pricing";
 import {
@@ -44,6 +44,7 @@ const youthRow = (clubId: string, g: GeneratedPlayer, intakeSeason: number | nul
   position: g.position,
   shirtNumber: null,
   attributes: g.attributes,
+  attributeProgress: initialAttributeProgress(g),
   currentAbility: g.currentAbility,
   personality: g.personality,
   potential: g.potential,
