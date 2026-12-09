@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import type { AiClients } from "./ai/provider";
 import type { VoiceBackend } from "./voice/livekit";
+import type { PreRiskyBackup } from "./backup/pre-risky";
 import type { Mailer } from "./mail/mailer";
 import type { PushSender } from "./push/sender";
 import type { LoginLimiter } from "./auth/login-limiter";
@@ -109,6 +110,11 @@ export interface AppDeps {
    * bildirim kapalı. Testler sahte gönderici verir.
    */
   push?: PushSender | null;
+  /**
+   * Riskli admin işlemlerinden önce veritabanı yedeği. Verilmezse `BACKUP_DIR`'den kurulur; null ya
+   * da `BACKUP_DIR` yoksa yedek alınmaz. Testler sahtesini verir.
+   */
+  backup?: PreRiskyBackup | null;
   /** "Şifremi unuttum" istek sınırı (testlerde saat verilebilir). Yoksa varsayılan. */
   resetLimiter?: LoginLimiter;
 }

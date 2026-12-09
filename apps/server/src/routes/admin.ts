@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { discardMatchFeed } from "../ai/feed";
 import { writeAudit } from "../audit/audit";
+import { backupFromDeps } from "../backup/pre-risky";
 import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import {
@@ -68,7 +69,10 @@ function futureDate(iso: string): Date {
  * Admin uçları. Hepsi `access: "admin"` (route.ts kontrol eder) ve her DEĞİŞİKLİK
  * aynı transaction içinde audit_log'a yazılır (Değişmez kural 5).
  */
-export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
+export function adminRoutes(app: FastifyInstance, deps: AppDeps) {
+  const { db, jobs } = deps;
+  // Sezon başlatmadan önce veritabanı yedeği (backup/pre-risky.ts).
+  const backup = backupFromDeps(deps, (msg, err) => app.log.error({ err }, msg));
   registerRoute(app, contract.adminListSettings, async () => getAllSettings(db));
 
   registerRoute(app, contract.adminUpdateSetting, async ({ params, body, user }) => {
@@ -186,6 +190,7 @@ export function adminRoutes(app: FastifyInstance, { db, jobs }: AppDeps) {
     if (body.startsOn < todayIn(await getSetting(db, "league.timezone"))) {
       throw badRequest("Sezon geçmiş bir günden başlatılamaz");
     }
+    await backup?.run("sezon-baslat");
     const result = await startSeason(db, {
       startsOn: body.startsOn,
       actor: user,
