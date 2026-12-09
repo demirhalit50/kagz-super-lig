@@ -12,6 +12,7 @@ import {
   buildUpLongOdds,
   buildUpLongTarget,
   buildUpOdds,
+  buildUpSecondBall,
   carefulBooked,
   crossOdds,
   finalThirdForward,
@@ -89,6 +90,7 @@ describe("ayrıntılı talimatlar: kurallar", () => {
       expect(manBeatenChance("zone", s)).toBe(0);
       expect(sideOdds("mixed", 3, 1, 4, s)).toBe(1);
       expect(buildUpLongOdds("mixed", 0, 5, 4, s)).toBe(1);
+      expect(buildUpSecondBall("mixed", 0, 4, s)).toBe(0);
       expect(tightGap(0, s)).toBe(1);
       expect(buildUpOdds("mixed", 0, 5, s)).toBe(1);
       expect(aggressionWin("normal", s)).toBe(1);
@@ -122,6 +124,7 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     expect(trapQuality(18, 5, 0)).toBe(1);
     expect(sideOdds("center", 3, 1, 4, 0)).toBe(1);
     expect(buildUpLongOdds("long", 0, 5, 4, 0)).toBe(1);
+    expect(buildUpSecondBall("long", 0, 4, 0)).toBe(0);
     expect(tightGap(0.5, 0)).toBe(1);
     expect(aggressionFoul("hard", 0)).toBe(1);
     expect(optionsDrain({ ...NO_OPTIONS, marking: "man", transition: "hold" }, 0)).toBe(1);
@@ -286,6 +289,25 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     expect(buildUpLongTarget("mixed", 0)).toBe(false);
   });
 
+  it("uzun kurulumun bedeli: ikinci top havada güçlü stoperlere karşı daha sık rakibe düşer", () => {
+    // Hava gücü eşitken taban olasılık; yalnızca kendi savunma üçlüsünden atılan topta.
+    expect(buildUpSecondBall("long", 0, 0, 1)).toBeCloseTo(MODEL.options.buildSecondBall, 12);
+    expect(buildUpSecondBall("long", 1, 0, 1)).toBeCloseTo(MODEL.options.buildSecondBall, 12);
+    expect(buildUpSecondBall("long", 2, 0, 1)).toBe(0);
+    expect(buildUpSecondBall("short", 0, 4, 1)).toBe(0);
+    // Savunmacıların hava üstünlüğü artırır, kafası iyi forvetler azaltır; olasılık 0–1 arasında kalır.
+    const even = buildUpSecondBall("long", 0, 0, 1);
+    expect(buildUpSecondBall("long", 0, 4, 1)).toBeGreaterThan(even + 0.15);
+    expect(buildUpSecondBall("long", 0, -4, 1)).toBeLessThan(even - 0.15);
+    for (const edge of [-12, 12]) {
+      for (const strength of [1, 3]) {
+        const chance = buildUpSecondBall("long", 0, edge, strength);
+        expect(chance).toBeGreaterThanOrEqual(0);
+        expect(chance).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
   it("yakın markaj: hedef zorlanır; markajı yapan yorulur ve bölgesinde boşluk bırakır", () => {
     expect(tightReceive(1)).toBeLessThan(1);
     expect(tightSuccess(1)).toBeLessThan(1);
@@ -406,6 +428,70 @@ describe("ayrıntılı talimatlar: maçta", () => {
     const long = longBalls(play(withIns(A, { buildUp: "long" }), B, "kurulum", n));
     expect(long).toBeGreaterThan(mixed * 1.15);
     expect(short).toBeLessThan(mixed * 0.7);
+  });
+
+  it("uzun kurulumun bedeli: kaybedilen uzun topta rakip, stoperleri havada güçlüyse atağa daha çok orta sahadan başlar", () => {
+    const n = 30;
+    const slots = FORMATION_SLOTS[B.tactic.formation];
+    /** Deplasmanın savunma hattının kafa vuruşu ve gücü `delta` kadar kayar. */
+    const aerialDefence = (delta: number): EngineTeam => {
+      const ids = new Set(
+        B.tactic.lineup
+          .filter((s) => slots[s.slot]!.position !== "GK" && slots[s.slot]!.x < 0.3)
+          .map((s) => s.playerId),
+      );
+      const move = (v: number) => Math.max(1, Math.min(20, v + delta));
+      return {
+        ...B,
+        players: B.players.map((p) =>
+          ids.has(p.id)
+            ? {
+                ...p,
+                attributes: {
+                  ...p.attributes,
+                  technical: {
+                    ...p.attributes.technical,
+                    heading: move(p.attributes.technical.heading),
+                  },
+                  physical: {
+                    ...p.attributes.physical,
+                    strength: move(p.attributes.physical.strength),
+                  },
+                },
+              }
+            : p,
+        ),
+      };
+    };
+    /**
+     * Ev sahibinin kendi üçlüsünden atıp kaybettiği uzun toplardan (hedefsiz `longBall`, ardından
+     * rakibin `interception`'ı) sonra deplasmanın ilk aksiyonu orta üçlüde mi? (Çıktı bölgesinin
+     * üçlüsü: `zone % 3`; ev sahibinin kendi üçlüsü 0, orta 1.)
+     */
+    const fromMidfield = (rs: MatchResult[]) => {
+      let lost = 0;
+      let midfield = 0;
+      for (const r of rs) {
+        r.events.forEach((e, i) => {
+          const won = r.events[i + 1];
+          const next = r.events[i + 2];
+          if (e.type !== "longBall" || e.side !== "home" || e.targetPlayerId !== null) return;
+          if (e.zone === null || e.zone % 3 !== 0) return;
+          if (won?.type !== "interception" || next?.side !== "away" || next.zone === null) return;
+          lost++;
+          if (next.zone % 3 === 1) midfield++;
+        });
+      }
+      return midfield / lost;
+    };
+    const long = withIns(A, { buildUp: "long" });
+    const strong = fromMidfield(play(long, aerialDefence(4), "ikinci", n));
+    const weak = fromMidfield(play(long, aerialDefence(-4), "ikinci", n));
+    expect(strong).toBeGreaterThan(weak + 0.15);
+    // Uzun kurulum seçmeyen takımın maçında kural yoktur: maç birebir aynı kalır (rastgele akış değişmez).
+    const mixed = play(A, aerialDefence(4), "ikinci", 3).map(outcome);
+    const again = play(A, aerialDefence(4), "ikinci", 3).map(outcome);
+    expect(again).toEqual(mixed);
   });
 
   it("ofsayt tuzağı: tuzak kuran takım rakibi normalden çok daha sık ofsayta düşürür", () => {

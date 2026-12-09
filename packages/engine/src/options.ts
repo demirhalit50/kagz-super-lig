@@ -16,7 +16,7 @@ import type { Band, Lane } from "./zones";
  * | Ofsayt tuzağı  | arkaya atılan topu keser (yüksek hat, iyi pozisyon alma) | bozulursa forvet kaleciyle karşı karşıya |
  * | Hücum yönü     | rakibin o taraftaki zayıf savunmacısı            | tahmin edilebilir: o koridorda başarı düşer |
  * | Kısa kurulum   | pres yapmayan rakibe karşı rahat çıkış           | yoğun preste geride top kaybı               |
- * | Uzun kurulum   | presi atlar, kafası iyi forvet                   | hava topu kaybı                             |
+ * | Uzun kurulum   | presi atlar, kafası iyi forvet                   | hava topu kaybı; ikinci top rakibe düşer    |
  * | Sert / dikkatli| sert: daha çok top kazanma                       | sert: faul, kart, penaltı                   |
  *
  * Ek seçenekler, paket 1 (GAME_DESIGN › Ek taktik seçenekleri):
@@ -219,6 +219,25 @@ export function buildUpLongOdds(
     scale(pressing - 3, k(O.buildSkip, s)) *
     scale(aerialEdge, k(O.buildAerial, s))
   );
+}
+
+/**
+ * Uzun kurulumun bedeli (ikinci top): kendi savunma üçlüsünden (bant 0–1) atılan uzun top havada
+ * kaybedilince savunmacının kafası topu ileri gönderir; rakip atağa bir bant ileriden (orta
+ * sahadan) hızlı hücumla başlar. Dönen olasılık hava üstünlüğüne bağlıdır (`defenceEdge`: rakip
+ * savunma hattının, yani kendi ceza sahasını savunanların kafa gücü − topun atıldığı bölgedeki
+ * hücumcularınki): eşitken tabandır, havada güçlü stoperlere karşı artar, kafası iyi forvetlerle
+ * azalır. Uzun kurulum seçmeyen takımda 0'dır (rastgele sayı tüketilmez: maçı eskisiyle birebir
+ * aynı oynanır).
+ */
+export function buildUpSecondBall(
+  option: TacticOptions["buildUp"],
+  from: Band,
+  defenceEdge: number,
+  s: number,
+): number {
+  if (option !== "long" || from > 1) return 0;
+  return applyOdds(Math.min(1, k(O.buildSecondBall, s)), scale(defenceEdge, O.buildSecondAerial));
 }
 
 // --- Sertlik ---

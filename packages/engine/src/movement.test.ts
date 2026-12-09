@@ -659,6 +659,36 @@ describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
     expect(dist(last.ball, players(last, "away")[4]!)).toBeLessThan(25);
   });
 
+  it("ikinci top (uzun kurulum): kafayla uzaklaştırılan top ışınlanmadan orta sahadaki arkadaşa düşer", () => {
+    const long: EngineTeam = {
+      ...A,
+      tactic: { ...A.tactic, instructions: { ...A.tactic.instructions, buildUp: "long" } },
+    };
+    let seen = 0;
+    for (let m = 0; m < 3; m++) {
+      const r = simulateMatch(long, B, `ikinci:${m}`);
+      r.events.forEach((e, i) => {
+        const won = r.events[i + 1];
+        const next = r.events[i + 2];
+        // Ev sahibinin kendi üçlüsünden atıp kaybettiği uzun top; rakibin ilk aksiyonu orta üçlüde.
+        if (e.type !== "longBall" || e.side !== "home" || e.targetPlayerId !== null) return;
+        if (e.zone === null || e.zone % 3 !== 0 || won?.type !== "interception") return;
+        if (next?.side !== "away" || next.zone === null || next.zone % 3 !== 1) return;
+        seen++;
+        const span = r.frames.filter((f) => f.t >= e.t - 0.5 && f.t <= next.t + 0.25);
+        // Top yarım saniyede en çok ~17 m gider (uzun topun azami hızı): vuruş, kafa ve düşüş kesintisiz.
+        for (let k = 1; k < span.length; k++) {
+          expect(dist(span[k]!.ball, span[k - 1]!.ball) / 10).toBeLessThan(17);
+        }
+        // Sonraki aksiyon başlarken top orta üçlüde (saha 105 m; birkaç metre payla).
+        const x = span.at(-1)!.ball[0] / 10;
+        expect(x).toBeGreaterThan(105 / 3 - 8);
+        expect(x).toBeLessThan((105 * 2) / 3 + 8);
+      });
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
   it("bloklanan şut şutun çekildiği yerden kaleye doğru birkaç metre gidip savunmacıdan seker", () => {
     const frames = framesOf(
       [
