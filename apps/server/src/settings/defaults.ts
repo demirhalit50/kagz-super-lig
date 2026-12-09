@@ -2177,22 +2177,23 @@ export const SETTINGS = {
  * anahtarında durur). Hamıbıra kararları (2026-12-02): tek sağlayıcı OpenRouter, belirleyici olan
  * fiyat. Kapalı başlar: anahtar sunucuya eklenince panelden açılır.
  *
- * TODO(design): model seçimi ölçülmedi. Ucuz modellerin hepsi bu kullanımda ayda birkaç sent
- * tutuyor; Türkçe anlatım kalitesi aynı maçlar farklı modellere yazdırılarak karşılaştırılacak
- * (GAME_DESIGN › Açık sorular). Aylık sınır 2 $: tahmini harcamanın (~0,12 $) çok üstünde, bir
- * hata durumunda zararı sınırlar.
+ * Model (Hamıbıra kararı, 2026-12-09; GAME_DESIGN › Yapay zeka spiker): rutin metin (maç anlatımı,
+ * kısa haber) Claude Haiku 5.5, öne çıkan içerik (manşet, röportaj) Claude Sonnet 5.5. Fiyata ve
+ * genel yeteneğe göre seçildi; Türkçe anlatım kalitesi yan yana ölçülmedi (`ai:compare` aynı maçı
+ * birkaç modele yazdırır). Aylık sınır 3 $: kaba tahminle harcama ayda ~1 $ (öne çıkan metin
+ * sayısına bağlı); sınır bir hata durumunda zararı da sınırlar.
  */
 export const COMMENTATOR_DEFAULTS: CommentatorSettings = {
   enabled: false,
   provider: "openrouter",
   routineModel: "anthropic/claude-haiku-5.5",
-  featuredModel: "anthropic/claude-haiku-5.5",
+  featuredModel: "anthropic/claude-sonnet-5.5",
   persona: {
     name: "Spiker Rıza",
     style:
       "Trol, esprili ama kırıcı olmayan bir futbol spikeri. Kısa cümleler, abartılı benzetmeler.",
   },
-  monthlyBudgetUsd: 2,
+  monthlyBudgetUsd: 3,
   features: { matchCommentary: true, news: true, social: true },
 };
 
