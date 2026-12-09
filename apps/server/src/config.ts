@@ -75,6 +75,12 @@ const EnvSchema = z.object({
    */
   VAPID_PUBLIC_KEY: optionalText,
   VAPID_PRIVATE_KEY: optionalText,
+  /**
+   * Riskli admin işlemlerinden (lig sıfırlama, sezon başlatma, iptal, yeniden başlatma) önce
+   * `pg_dump` yedeğinin yazılacağı klasör (bkz. `backup/pre-risky.ts`). Tanımlı değilse yedek
+   * alınmaz; tanımlıysa ve yedek alınamazsa işlem yapılmaz.
+   */
+  BACKUP_DIR: optionalText,
   SEED_ADMIN_EMAIL: z.string().email().default("admin@kagz.local"),
   SEED_ADMIN_PASSWORD: z.string().min(8).default(DEV_SEED_ADMIN_PASSWORD),
 });
