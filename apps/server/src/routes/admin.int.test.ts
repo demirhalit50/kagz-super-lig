@@ -313,7 +313,8 @@ describe.runIf(HAS_TEST_DB)("admin lig uçları (gerçek veritabanı)", () => {
     expect(res.statusCode).toBe(200);
     const page = AuditLogPageSchema.parse(res.json());
     const actions = page.entries.map((e) => e.action);
-    expect(actions.slice(0, 2)).toEqual(["settings.update", "match.replay"]);
+    // İki ayar kaydı: değiştirme ve varsayılana alma.
+    expect(actions.slice(0, 3)).toEqual(["settings.update", "settings.update", "match.replay"]);
     expect(actions).toEqual(expect.arrayContaining(["fixture.postpone", "season.start"]));
     for (let i = 1; i < page.entries.length; i++) {
       expect(page.entries[i]!.id).toBeLessThan(page.entries[i - 1]!.id);
