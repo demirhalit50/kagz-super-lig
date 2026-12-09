@@ -141,7 +141,8 @@ export type PlayerWage = z.infer<typeof PlayerWageSchema>;
  *
  * Hatalar (409): `not_renewable` (son sezonunda değil ya da sezon bitti), `wage_cap_exceeded`,
  * `insufficient_funds` (tazminata bütçe yetmiyor), `squad_too_small`, `player_listed` (havuza
- * konmuş oyuncu bırakılamaz ya da satılamaz), `not_first_team` (PAF oyuncusu lige satılmaz).
+ * konmuş oyuncu bırakılamaz ya da satılamaz), `not_first_team` (PAF oyuncusu lige satılmaz),
+ * `youth_filler` (dolgu genç 21 yaşını geçmeden lige satılamaz; `quickSalePrice` da dönmez).
  * Kulübün sahibi değilse 403, oyuncu o kulübün değilse 404.
  */
 export const SQUAD_CONTRACT_ERROR_CODES = [
@@ -151,6 +152,8 @@ export const SQUAD_CONTRACT_ERROR_CODES = [
   "squad_too_small",
   "player_listed",
   "not_first_team",
+  /** Dolgu genç lige satılamaz (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç). */
+  "youth_filler",
   /** Kiralık oynayan oyuncu yenilenemez, bırakılamaz, satılamaz (GAME_DESIGN › Kiralık oyuncu). */
   "player_on_loan",
 ] as const;

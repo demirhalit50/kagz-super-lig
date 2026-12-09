@@ -1,0 +1,1 @@
+ALTER TABLE "players" ADD COLUMN "youth_filler" boolean DEFAULT false NOT NULL;

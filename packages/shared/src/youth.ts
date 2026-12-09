@@ -39,6 +39,12 @@ export const YouthPlayerSchema = z
     agesOut: z.boolean(),
     /** Bu hafta A takımla PAF arasında taşındı; hafta bitene kadar yeniden taşınamaz. */
     movedThisWeek: z.boolean(),
+    /**
+     * Dolgu genç (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroyu tamamlamak için geldi,
+     * avcının bulduğu genç değil. 21 yaşını geçmeden lige satılamaz, bırakılınca ligden ayrılır;
+     * avcının yeni gençlerine yer gerekirse en zayıf dolgular ayrılır. Sunucu hep gönderir.
+     */
+    isFiller: z.boolean().optional(),
   })
   .strict();
 export type YouthPlayer = z.infer<typeof YouthPlayerSchema>;

@@ -521,7 +521,7 @@ export async function startSeason(
       interimSummer ||
       windows.some((w) => w.kind === "summer") ||
       [...kept, ...held].some((w) => w.kind === "summer" && w.status === "open");
-    const youthArrived = summerPending ? null : await youthIntake(tx, season);
+    const youthArrived = summerPending ? null : await youthIntake(tx, season, new Date());
 
     await writeAudit(tx, {
       actor: opts.actor,

@@ -556,6 +556,12 @@ export const players = pgTable(
      */
     /** Altyapıdan geldiği sezon (PAF ekranındaki "yeni" işareti); altyapıdan gelmediyse null. */
     youthIntakeSeason: integer("youth_intake_season"),
+    /**
+     * Dolgu genç (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroyu tamamlamak için gelen
+     * genç. 21 yaşını geçene kadar lige satılamaz, bırakılınca havuza girmez; avcının yeni
+     * gençlerine yer gerekirse PAF'taki en zayıf dolgular ayrılır (`domain/youth.ts`).
+     */
+    youthFiller: boolean("youth_filler").notNull().default(false),
     /** A takım ile PAF arasında son taşındığı an (oyuncu başına haftada bir taşıma). */
     squadMovedAt: timestamp("squad_moved_at", { withTimezone: true }),
     /** Sezon sonunda 21'i geçecek PAF oyuncusu için menajerin kararı; verilmediyse null. */

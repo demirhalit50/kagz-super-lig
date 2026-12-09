@@ -1,10 +1,12 @@
 import {
   AuctionStateSchema,
+  ClubFinanceDetailSchema,
+  ClubScoutSchema,
   YOUTH_SQUAD_MAX,
   YouthSquadSchema,
   type YouthSquad,
 } from "@kagz/shared";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -24,6 +26,7 @@ import { contractSeasons, saleProceeds, seasonSalary } from "../domain/pricing";
 import { pricingRules, runDueAuctions, settleAuctions } from "../league/auction";
 import { runSeasonEnd } from "../league/season-end";
 import { startSeason } from "../league/service";
+import { youthIntake } from "../league/youth";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { login, seedTestLeague, testConfig, type TestClub } from "../test/league";
 
@@ -397,6 +400,16 @@ describe.runIf(HAS_TEST_DB)(
         const [club] = await db.select().from(clubs).where(eq(clubs.id, B.id));
         expect(club).toMatchObject({ youthSeededSeason: 1, youthIntakeSeason: 1 });
         expect((await squadOf(B.id, cookieB)).season).toBe(2);
+        // Avcı kartı: avcının getireceği genç (seviye 1: 3) ve kadroyu tamamlayacak dolgu tahmini.
+        const scout = ClubScoutSchema.parse(
+          (await call("GET", `/api/clubs/${B.id}/scout`, cookieB)).json(),
+        );
+        const staying = (await squadRows(B.id, "paf")).filter((p) => p.age < 21).length;
+        expect(scout.outlook).toMatchObject({
+          intakeCount: 3,
+          fillCount: Math.max(0, YOUTH_SQUAD_MAX - staying - 3),
+          fillAveragePotential: 55,
+        });
       });
 
       it("havuza konan genç kulübü adına satılır: bedeli kesintiden sonra eski kulübüne yatar", async () => {
@@ -447,22 +460,27 @@ describe.runIf(HAS_TEST_DB)(
             .where(and(isNull(players.clubId), isNull(players.retiredSeason))),
         ).toEqual([]);
 
-        // Dönem kapanınca altyapıdan 16–17 yaşında gençler gelir (seviye 1: 3 genç; PAF 15'i geçmez).
-        let arrivedTotal = 0;
+        // Dönem kapanınca altyapıdan 16–17 yaşında gençler gelir: önce avcının gençleri (seviye
+        // 1: 3 genç), sonra kadro dolgu gençlerle 15'e tamamlanır.
+        let fillerTotal = 0;
         for (const clubId of [A.id, B.id, botId]) {
           const youth = await squadRows(clubId, "paf");
-          const arrived = Math.min(3, YOUTH_SQUAD_MAX - before.get(clubId)!);
-          arrivedTotal += arrived;
-          expect(youth).toHaveLength(before.get(clubId)! + arrived);
+          const room = YOUTH_SQUAD_MAX - before.get(clubId)!;
+          expect(youth).toHaveLength(YOUTH_SQUAD_MAX);
           const fresh = youth.filter((p) => p.youthIntakeSeason === 2);
-          expect(fresh).toHaveLength(arrived);
+          expect(fresh).toHaveLength(room);
           expect(fresh.every((p) => p.age >= 16 && p.age <= 17 && p.salary === 0)).toBe(true);
+          expect(fresh.filter((p) => !p.youthFiller)).toHaveLength(Math.min(3, room));
+          expect(youth.filter((p) => p.youthFiller).every((p) => p.youthIntakeSeason === 2)).toBe(
+            true,
+          );
+          fillerTotal += fresh.filter((p) => p.youthFiller).length;
         }
-        expect(arrivedTotal).toBeGreaterThan(0);
+        expect(fillerTotal).toBeGreaterThan(0);
         const own = await squadOf(B.id, cookieB);
-        expect(own.players.filter((p) => p.isNew)).toHaveLength(
-          Math.min(3, YOUTH_SQUAD_MAX - before.get(B.id)!),
-        );
+        const roomB = YOUTH_SQUAD_MAX - before.get(B.id)!;
+        expect(own.players.filter((p) => p.isNew)).toHaveLength(roomB);
+        expect(own.players.filter((p) => p.isFiller)).toHaveLength(roomB - Math.min(3, roomB));
         // Sezonda bir kez gelir.
         const [club] = await db.select().from(clubs).where(eq(clubs.id, B.id));
         expect(club).toMatchObject({ youthIntakeSeason: 2 });
@@ -474,6 +492,75 @@ describe.runIf(HAS_TEST_DB)(
         expect((closed!.after as { youthIntake: { players: number } }).youthIntake.players).toBe(
           (await db.select().from(players)).filter((p) => p.youthIntakeSeason === 2).length,
         );
+        expect((closed!.after as { youthIntake: { fillers: number } }).youthIntake.fillers).toBe(
+          fillerTotal,
+        );
+      });
+
+      it("dolgu genç lige satılamaz; bırakılınca havuza girmez, ligden ayrılır", async () => {
+        // A'nın iki genci dolgu olarak işaretlenir (bu ligde A'ya dolgu gelmeyebilir).
+        const [promoted, released] = (await squadRows(A.id, "paf")).filter(
+          (p) => p.youthIntakeSeason === 2,
+        ) as [Row, Row];
+        await db
+          .update(players)
+          .set({ youthFiller: true })
+          .where(inArray(players.id, [promoted.id, released.id]));
+        // A takıma alınınca sözleşme imzalar ama lige satılamaz; satış fiyatı da görünmez.
+        expect((await move(cookieA, A.id, promoted.id, "first")).statusCode).toBe(200);
+        const sale = await call("POST", `/api/clubs/${A.id}/players/${promoted.id}/sale`, cookieA);
+        expect(sale.statusCode).toBe(409);
+        expect(errorCode(sale)).toBe("youth_filler");
+        const wages = ClubFinanceDetailSchema.parse(
+          (await call("GET", `/api/clubs/${A.id}/finance`, cookieA)).json(),
+        ).wages;
+        expect(wages.find((w) => w.playerId === promoted.id)).toBeDefined();
+        expect(wages.find((w) => w.playerId === promoted.id)?.quickSalePrice).toBeUndefined();
+        // 21 yaşını geçince kilit kalkar.
+        await db.update(players).set({ age: 22 }).where(eq(players.id, promoted.id));
+        expect(
+          ClubFinanceDetailSchema.parse(
+            (await call("GET", `/api/clubs/${A.id}/finance`, cookieA)).json(),
+          ).wages.find((w) => w.playerId === promoted.id)?.quickSalePrice,
+        ).toBeGreaterThan(0);
+        await db.update(players).set({ age: promoted.age }).where(eq(players.id, promoted.id));
+
+        const res = await call(
+          "POST",
+          `/api/clubs/${A.id}/players/${released.id}/release`,
+          cookieA,
+        );
+        expect(res.statusCode).toBe(200);
+        expect(await row(released.id)).toMatchObject({ clubId: null, retiredSeason: 2 });
+      });
+
+      it("sonraki alımda dolgu genç avcının gencine yer kaplamaz: en zayıf dolgular ayrılır", async () => {
+        // B'nin dolu kadrosunda 5 dolgu genç var (işaretlenir): avcının 3 gencine yer gerekir.
+        const marked = (await squadRows(B.id, "paf")).slice(0, 5).map((p) => p.id);
+        await db.update(players).set({ youthFiller: true }).where(inArray(players.id, marked));
+        const squad = await squadRows(B.id, "paf");
+        expect(squad).toHaveLength(YOUTH_SQUAD_MAX);
+        const fillers = squad
+          .filter((p) => p.youthFiller)
+          .sort((x, y) => x.currentAbility - y.currentAbility || (x.id < y.id ? -1 : 1));
+        expect(fillers.length).toBeGreaterThanOrEqual(5);
+        const scouted = Math.min(3, YOUTH_SQUAD_MAX - (squad.length - fillers.length));
+        const leaving = fillers.slice(0, Math.min(fillers.length, scouted));
+        expect(leaving).toHaveLength(3);
+
+        const arrivals = await youthIntake(db, 3, new Date(clock));
+        const after = await squadRows(B.id, "paf");
+        expect(after).toHaveLength(YOUTH_SQUAD_MAX);
+        const fresh = after.filter((p) => p.youthIntakeSeason === 3);
+        expect(fresh).toHaveLength(scouted);
+        expect(fresh.every((p) => !p.youthFiller)).toBe(true);
+        for (const p of leaving) {
+          expect(await row(p.id)).toMatchObject({ clubId: null, retiredSeason: 3 });
+        }
+        // Kalan dolgular yerinde.
+        const kept = new Set(after.map((p) => p.id));
+        for (const p of fillers.slice(leaving.length)) expect(kept.has(p.id)).toBe(true);
+        expect(arrivals.fillersLeft).toBeGreaterThanOrEqual(leaving.length);
       });
     });
   },

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ageOutDecision,
   dropFromLineup,
+  intakePlan,
   intakeQuality,
+  isLockedFiller,
   readyChance,
   repairLineup,
   weekIndex,
@@ -90,5 +92,38 @@ describe("21 yaş kuralı: uygulanacak karar", () => {
     expect(ageOutDecision("pool", true)).toBe("pool");
     expect(ageOutDecision("promote", true)).toBe("promote");
     expect(ageOutDecision("promote", false)).toBe("pool");
+  });
+});
+
+describe("sezonluk genç alımı: avcının gençleri ve dolgu gençler", () => {
+  const plan = (real: number, fillers: number, scoutCount = 3, fillSize = 15) =>
+    intakePlan({ real, fillers, scoutCount, fillSize, max: 15 });
+
+  it("avcının gençleri önce gelir, kalan boşluk dolguyla tamamlanır", () => {
+    expect(plan(8, 0)).toEqual({ scouted: 3, dropped: 0, filled: 4 });
+    expect(plan(0, 0, 6)).toEqual({ scouted: 6, dropped: 0, filled: 9 });
+    expect(plan(12, 0)).toEqual({ scouted: 3, dropped: 0, filled: 0 });
+  });
+  it("dolgu genç avcının gencine yer kaplamaz: kadro dolarsa en zayıf dolgular ayrılır", () => {
+    expect(plan(9, 6)).toEqual({ scouted: 3, dropped: 3, filled: 0 });
+    expect(plan(10, 3)).toEqual({ scouted: 3, dropped: 1, filled: 0 });
+    expect(plan(13, 2)).toEqual({ scouted: 2, dropped: 2, filled: 0 });
+    // Yer varsa dolgular kalır, eksik yine tamamlanır.
+    expect(plan(5, 4)).toEqual({ scouted: 3, dropped: 0, filled: 3 });
+  });
+  it("dolgu olmayan oyunculardan yer kalmadıysa kimse gelmez", () => {
+    expect(plan(15, 0)).toEqual({ scouted: 0, dropped: 0, filled: 0 });
+    expect(plan(14, 1)).toEqual({ scouted: 1, dropped: 1, filled: 0 });
+  });
+  it("dolgu büyüklüğü ayardan: 0 ise dolgu gelmez (eski kural), 12 ise 12'ye tamamlanır", () => {
+    expect(plan(8, 0, 3, 0)).toEqual({ scouted: 3, dropped: 0, filled: 0 });
+    expect(plan(8, 0, 3, 12)).toEqual({ scouted: 3, dropped: 0, filled: 1 });
+    expect(plan(8, 0, 3, 99)).toEqual({ scouted: 3, dropped: 0, filled: 4 });
+  });
+  it("dolgu genç kilidi 21 yaşını geçince kalkar", () => {
+    expect(isLockedFiller({ youthFiller: true, age: 16 })).toBe(true);
+    expect(isLockedFiller({ youthFiller: true, age: 21 })).toBe(true);
+    expect(isLockedFiller({ youthFiller: true, age: 22 })).toBe(false);
+    expect(isLockedFiller({ youthFiller: false, age: 16 })).toBe(false);
   });
 });
