@@ -497,6 +497,19 @@ export const SETTINGS = {
     default: "0 22 * * 5",
     description: "Maç günü zamanlaması (cron)",
   },
+  // GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al (kullanıcı isteği, 2026-12-09).
+  // TODO(design): Çarşamba 22:00 ve 36 saat öneri.
+  "league.catchUpCron": {
+    schema: z.string().min(9),
+    default: "0 22 * * 3",
+    description:
+      "Sezon ortasında lige alınan kulüp için ek maç günü adayları (cron, lig saat diliminde)",
+  },
+  "league.catchUpClashHours": {
+    schema: z.number().int().min(0).max(168),
+    default: 36,
+    description: "Kupa maçına bu kadar saatten yakın ek maç günü adayı kullanılmaz",
+  },
   "league.timezone": {
     schema: z.string(),
     default: "Europe/Istanbul",

@@ -4,6 +4,7 @@ import {
   LEAGUE_RESET_CONFIRM,
   type DivisionMap,
   type Fixture,
+  type LateJoinPreview,
 } from "@kagz/shared";
 import { Ban, CalendarPlus, Eraser, Play, RotateCcw, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -65,12 +66,13 @@ export function LeagueAdmin() {
   const admit = useAdmitJoiningClubs();
   const waiting = joining.data?.clubs ?? [];
   // Düğme kapalıysa nedeni yazılır (GAME_DESIGN › Bekleyen kulüpleri lige al).
+  const midSeason = joining.data?.midSeason ?? null;
   const admitBlocked = !joining.data
     ? "Bekleyen kulüpler yükleniyor…"
-    : joining.data.started
-      ? "Sezonun maçları başladı: bekleyen kulüpler ancak ligi yeniden başlatınca girer."
-      : waiting.length === 0
-        ? "Sırada bekleyen kulüp yok."
+    : waiting.length === 0
+      ? "Sırada bekleyen kulüp yok."
+      : joining.data.started && !midSeason
+        ? "Ligin kalan maçı yok: bekleyen kulüpler yeni sezonda girer."
         : null;
   // Yeni sezon: numara (varsayılan sıradaki) ve bot sayısı (varsayılan 0).
   const plan = useSeasonPlan(sheet === "season");
@@ -157,6 +159,9 @@ export function LeagueAdmin() {
             </h3>
             {waiting.length > 0 && (
               <p className="text-xs">Sırada bekleyen: {waiting.map((c) => c.name).join(", ")}</p>
+            )}
+            {waiting.length > 0 && midSeason && (
+              <p className="text-xs text-muted">{lateJoinSummary(midSeason)}</p>
             )}
             <Button
               variant="outline"
@@ -273,13 +278,23 @@ export function LeagueAdmin() {
           onClose={close}
           onSubmit={(reason) => admit.mutate({ season, reason }, { onSuccess: close })}
         >
-          <p className="rounded-md bg-surface-2 p-2 text-sm">
-            Sırada bekleyen {waiting.length} kulüp ({waiting.map((c) => c.name).join(", ")}){" "}
-            {season}. sezona girer ve <strong>fikstür yeniden dağıtılır</strong>: aynı başlangıç
-            günü, aynı kura tuzu. Hiç maç oynanmadığı için sonuç silinmez; bütçeler, kadrolar ve
-            transferler olduğu gibi kalır. Maçlara oynanmış açık iddialar iade edilir. İki lig varsa
-            yeni kulüpler 1. Lig&apos;e girer.
-          </p>
+          {midSeason ? (
+            <p className="rounded-md bg-surface-2 p-2 text-sm">
+              Sırada bekleyen {waiting.length} kulüp ({waiting.map((c) => c.name).join(", ")}){" "}
+              {season}. sezona girer. <strong>Oynanmış maçlar kalır</strong>, herkes yine herkesle
+              iki kez oynar: maç günleri yerinde kalır, yeni kulübe yer açan maçlar ve sığmayan
+              maçlar ek maç günlerine konur. {lateJoinSummary(midSeason)} Bütçeler, kadrolar ve
+              transferler olduğu gibi kalır. İki lig varsa yeni kulüpler 1. Lig&apos;e girer.
+            </p>
+          ) : (
+            <p className="rounded-md bg-surface-2 p-2 text-sm">
+              Sırada bekleyen {waiting.length} kulüp ({waiting.map((c) => c.name).join(", ")}){" "}
+              {season}. sezona girer ve <strong>fikstür yeniden dağıtılır</strong>: aynı başlangıç
+              günü, aynı kura tuzu. Hiç maç oynanmadığı için sonuç silinmez; bütçeler, kadrolar ve
+              transferler olduğu gibi kalır. Maçlara oynanmış açık iddialar iade edilir. İki lig
+              varsa yeni kulüpler 1. Lig&apos;e girer.
+            </p>
+          )}
         </DangerSheet>
       )}
       {sheet === "restart" && season !== null && (
@@ -382,8 +397,9 @@ export function LeagueAdmin() {
       )}
       {admit.isSuccess && (
         <p role="status" className="px-4 pb-4 text-sm text-success">
-          {admit.data.joined} kulüp {admit.data.season}. sezona alındı: fikstür yeniden dağıtıldı (
-          {admit.data.fixtureCount} lig maçı).
+          {admit.data.midSeason
+            ? `${admit.data.joined} kulüp ${admit.data.season}. sezona alındı: ${admit.data.fixtureCount} lig maçı eklendi, ${admit.data.midSeason.extraMatchdays} ek maç günü. Ligin son maçı ${formatKickoff(admit.data.midSeason.endsAt)}.`
+            : `${admit.data.joined} kulüp ${admit.data.season}. sezona alındı: fikstür yeniden dağıtıldı (${admit.data.fixtureCount} lig maçı).`}
         </p>
       )}
       {restart.isSuccess && (
@@ -462,4 +478,19 @@ function DangerSheet({
       </label>
     </ActionSheet>
   );
+}
+
+/** Sezon ortasında lige almanın özeti (GAME_DESIGN › Bekleyen kulüpleri lige al). */
+function lateJoinSummary(p: LateJoinPreview): string {
+  const cup =
+    p.cup === "redraw"
+      ? "Kupa kurası yeni kulüplerle yeniden çekilir."
+      : p.cup === "excluded"
+        ? "Kupanın 1. turu başladığı için yeni kulüpler bu sezon kupaya giremez."
+        : "";
+  const end =
+    p.extendedMatchdays > 0
+      ? `Sezon uzar: ligin son maçı ${formatKickoff(p.previousEndsAt)} yerine ${formatKickoff(p.endsAt)}.`
+      : `Sezon sonu değişmez (${formatKickoff(p.endsAt)}).`;
+  return `İlk ${p.playedRounds} hafta yerinde kalır; ${p.added} maç eklenir, ${p.moved} maçın günü değişir, ${p.extraMatchdays} ek maç günü açılır. ${end} ${cup}`.trim();
 }

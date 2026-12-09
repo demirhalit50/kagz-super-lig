@@ -128,21 +128,54 @@ export const RestartSeasonBodySchema = z
 export type RestartSeasonBody = z.infer<typeof RestartSeasonBodySchema>;
 
 /**
- * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sezon
- * kurulmuş ama hiçbir lig ya da kupa maçı kilitlenmemişken sezona sonradan katılıp sırada
- * bekleyen kulüpler bu sezona alınır; fikstür aynı başlangıç günü ve aynı kura tuzuyla yeniden
- * çekilir. Sonuç, bütçe, puan cezası ve kadrolar olduğu gibi kalır; silinen maçlara oynanmış açık
- * iddialar iade edilir.
+ * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sezona
+ * sonradan katılıp sırada bekleyen kulüpler bu sezona alınır.
+ *
+ * - Sezonun hiçbir lig ya da kupa maçı kilitlenmemişse fikstür aynı başlangıç günü ve aynı kura
+ *   tuzuyla yeniden çekilir.
+ * - Sezon başladıysa (kullanıcı isteği, 2026-12-09) oynanmış maçlar kalır, herkes yine herkesle iki
+ *   kez oynar: normal maç günleri yerinde kalır, yeni kulübe yer açan maçlar ve yeni kulübün sığmayan
+ *   maçları ek maç günlerine (`league.catchUpCron`) konur; gerekirse sezon uzar. Kupanın 1. turu
+ *   kilitlenmediyse kupa kurası yeniden çekilir, yoksa yeni kulüp bu sezon kupaya giremez.
+ *
+ * Bütçe, puan cezası ve kadrolar olduğu gibi kalır; silinen maçlara oynanmış açık iddialar iade
+ * edilir.
  *
  * - `GET` durum: `season` güncel sezon (sezon yoksa ya da bittiyse null), `started` sezonun bir
- *   lig ya da kupa maçı kilitlendi / oynandı / iptal edildi mi, `clubs` sırada bekleyenler.
- * - `POST`: 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
+ *   lig ya da kupa maçı kilitlendi / oynandı / iptal edildi mi, `clubs` sırada bekleyenler,
+ *   `midSeason` sezon başladıysa ve bekleyen varsa ne olacağı (ligin kalan maçı yoksa null).
+ * - `POST`: 409 `season_mismatch`, `match_live`, `season_started` (ligin kalan maçı yok),
+ *   `no_joining_clubs`.
  */
+export const LateJoinCupSchema = z.enum(["redraw", "excluded", "none"]);
+export type LateJoinCup = z.infer<typeof LateJoinCupSchema>;
+
+/**
+ * Sezon ortasında lige alma: `playedRounds` yerinde kalan son hafta, `extraMatchdays` eklenen ek
+ * maç günü (`extendedMatchdays` tanesi son maç gününden sonra: sezon uzar), `added` yeni maç,
+ * `moved` günü değişen maç, `previousEndsAt` / `endsAt` ligin son maçı önce / sonra, `cup` kupa
+ * (`redraw` yeniden çekilir, `excluded` yeni kulüp bu sezon giremez, `none` kupa yok).
+ */
+export const LateJoinPreviewSchema = z
+  .object({
+    playedRounds: z.number().int().min(0),
+    extraMatchdays: z.number().int().min(0),
+    extendedMatchdays: z.number().int().min(0),
+    added: z.number().int().min(0),
+    moved: z.number().int().min(0),
+    previousEndsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    cup: LateJoinCupSchema,
+  })
+  .strict();
+export type LateJoinPreview = z.infer<typeof LateJoinPreviewSchema>;
+
 export const JoiningClubsSchema = z
   .object({
     season: z.number().int().min(1).nullable(),
     started: z.boolean(),
     clubs: z.array(z.object({ id: IdSchema, name: z.string() }).strict()),
+    midSeason: LateJoinPreviewSchema.nullable().optional(),
   })
   .strict();
 export type JoiningClubs = z.infer<typeof JoiningClubsSchema>;
@@ -152,11 +185,13 @@ export const AdmitJoiningBodySchema = z
   .strict();
 export type AdmitJoiningBody = z.infer<typeof AdmitJoiningBodySchema>;
 
+/** `fixtureCount`: yeniden çekilen fikstürün maç sayısı; sezon ortasında eklenen maç sayısı. */
 export const AdmitJoiningResponseSchema = z
   .object({
     season: z.number().int().min(1),
     fixtureCount: z.number().int().min(0),
     joined: z.number().int().min(1),
+    midSeason: LateJoinPreviewSchema.nullable().optional(),
   })
   .strict();
 export type AdmitJoiningResponse = z.infer<typeof AdmitJoiningResponseSchema>;

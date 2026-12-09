@@ -97,7 +97,7 @@ export function cupUnderdog(
 }
 
 /** `after` anından sonraki ilk kupa maç saati (`cup.matchCron`, lig saat diliminde). */
-async function nextCupSlot(db: Db, after: Date): Promise<Date> {
+export async function nextCupSlot(db: Db, after: Date): Promise<Date> {
   const iterator = cronParser.parseExpression(await getSetting(db, "cup.matchCron"), {
     currentDate: after,
     tz: await getSetting(db, "league.timezone"),

@@ -32,6 +32,7 @@ import { divisionMapOf } from "./divisions";
 import { recordMatchFinance } from "./finance";
 import { settleLoansAfterFixture } from "./loans";
 import { fixtureManagers } from "./managers";
+import { type LateJoinPreview, applyLateJoin, prepareLateJoin } from "./late-join";
 import { redrawSeason, setUpJoiningClubs } from "./season-redraw";
 import { SEASON_LOCK, currentSeason, seasonClubIds } from "./service";
 import { official } from "./competition";
@@ -368,12 +369,17 @@ async function joiningClubs(tx: Db, season: number): Promise<{ id: string; name:
 
 /**
  * Bekleyen kulüpleri lige al ekranının durumu: güncel sezon (yoksa, bittiyse ya da iptal
- * edildiyse null), sezon başladı mı ve sırada bekleyen kulüpler.
+ * edildiyse null), sezon başladı mı, sırada bekleyen kulüpler ve sezon başladıysa lige almanın
+ * önizlemesi (ligin kalan maçı yoksa null).
  */
-export async function joiningClubsStatus(db: Db): Promise<{
+export async function joiningClubsStatus(
+  db: Db,
+  now: Date,
+): Promise<{
   season: number | null;
   started: boolean;
   clubs: { id: string; name: string }[];
+  midSeason: SerializedPreview | null;
 }> {
   const season = await currentSeason(db);
   const [row] = await db
@@ -385,41 +391,63 @@ export async function joiningClubsStatus(db: Db): Promise<{
     .from(fixtures)
     .where(eq(fixtures.season, season))
     .limit(1);
-  if (!any || row?.endedAt || row?.cancelledAt) return { season: null, started: false, clubs: [] };
-  return {
-    season,
-    started: await seasonBegun(db, season),
-    clubs: await joiningClubs(db, season),
-  };
+  if (!any || row?.endedAt || row?.cancelledAt) {
+    return { season: null, started: false, clubs: [], midSeason: null };
+  }
+  const started = await seasonBegun(db, season);
+  const waiting = await joiningClubs(db, season);
+  let midSeason: SerializedPreview | null = null;
+  if (started && waiting.length > 0) {
+    const divisions = await divisionMapOf(db, season);
+    try {
+      const joining = waiting.map((c) => c.id);
+      midSeason = serializePreview(
+        (await prepareLateJoin(db, season, joining, divisions, now)).preview,
+      );
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+    }
+  }
+  return { season, started, clubs: waiting, midSeason };
+}
+
+type SerializedPreview = Omit<LateJoinPreview, "previousEndsAt" | "endsAt"> & {
+  previousEndsAt: string;
+  endsAt: string;
+};
+
+function serializePreview(p: LateJoinPreview): SerializedPreview {
+  return { ...p, previousEndsAt: p.previousEndsAt.toISOString(), endsAt: p.endsAt.toISOString() };
 }
 
 /**
- * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sezon
- * kurulmuş ama hiçbir lig ya da kupa maçı kilitlenmemişken sırada bekleyen kulüpler bu sezona
- * alınır. Fikstür sezonun kayıtlı başlangıç gününden, aynı kura tuzuyla yeniden çekilir (ligi
- * yeniden başlatmanın maçsız hâli). İki lig oynanıyorsa bekleyenler 1. Lig'e girer. Bütçe, puan
+ * Bekleyen kulüpleri lige al (GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al): sırada
+ * bekleyen kulüpler bu sezona alınır. Sezonun hiçbir lig ya da kupa maçı kilitlenmemişse fikstür
+ * sezonun kayıtlı başlangıç gününden, aynı kura tuzuyla yeniden çekilir (ligi yeniden başlatmanın
+ * maçsız hâli). Sezon başladıysa oynanmış maçlar kalır ve eksik maçlar takvime eklenir
+ * (`late-join.ts`: normal maç günleri yerinde, ek maç günleri, gerekirse sezon uzar; kupa 1. turu
+ * kilitlenmediyse yeniden çekilir). İki lig oynanıyorsa bekleyenler 1. Lig'e girer. Bütçe, puan
  * cezası, kadro ve transferler olduğu gibi kalır; yeni kulüplere sezon başı işleri (kadro, PAF,
  * sözleşme, açılış bakiyesi, lig geliri) yapılır. Silinen maçlara oynanmış açık iddialar iade
- * edilir. Hatalar: 409 `season_mismatch`, `match_live`, `season_started`, `no_joining_clubs`.
- * İşlem kaydı `season.admitJoining`.
+ * edilir. Hatalar: 409 `season_mismatch`, `match_live`, `season_started` (ligin kalan maçı yok),
+ * `no_joining_clubs`. İşlem kaydı `season.admitJoining`.
  */
 export async function admitJoiningClubs(
   db: Db,
   opts: { season: number; reason: string },
   actor: Actor,
   now: Date,
-): Promise<{ season: number; fixtureCount: number; joined: number }> {
+): Promise<{
+  season: number;
+  fixtureCount: number;
+  joined: number;
+  midSeason: SerializedPreview | null;
+}> {
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
     const { season } = opts;
     await lockRunningSeason(tx, season, "lige kulüp alınamaz");
-    if (await seasonBegun(tx, season)) {
-      throw new HttpError(
-        409,
-        "season_started",
-        "Sezonun maçları başladı; bekleyen kulüpler ancak ligi yeniden başlatınca girer",
-      );
-    }
+    const begun = await seasonBegun(tx, season);
     const waiting = await joiningClubs(tx, season);
     if (waiting.length === 0) {
       throw new HttpError(409, "no_joining_clubs", "Sırada bekleyen kulüp yok");
@@ -428,6 +456,8 @@ export async function admitJoiningClubs(
     const clubIds = [...(await seasonClubIds(tx, season)), ...joining];
 
     const divisions = await divisionMapOf(tx, season);
+    // Sezon ortasında plan, kulüpler lige yazılmadan önce hesaplanır (kalan maç yoksa 409).
+    const prepared = begun ? await prepareLateJoin(tx, season, joining, divisions, now) : null;
     if (divisions) {
       for (const id of joining) divisions.set(id, "first");
       await tx
@@ -436,8 +466,15 @@ export async function admitJoiningClubs(
         .onConflictDoNothing();
     }
 
-    const fixtureCount = await redrawSeason(tx, season, clubIds, divisions, now);
+    let fixtureCount: number;
+    if (prepared) {
+      await applyLateJoin(tx, season, joining, prepared, now);
+      fixtureCount = prepared.preview.added;
+    } else {
+      fixtureCount = await redrawSeason(tx, season, clubIds, divisions, now);
+    }
     await setUpJoiningClubs(tx, season, joining, divisions, now);
+    const midSeason = prepared ? serializePreview(prepared.preview) : null;
     // Maçı silinen açık iddialar hemen iade edilir.
     await settleBetting(tx, now);
 
@@ -449,9 +486,10 @@ export async function admitJoiningClubs(
         clubs: waiting.map((c) => c.name),
         joined: joining.length,
         fixtureCount,
+        ...(midSeason ? { midSeason } : {}),
         reason: opts.reason,
       },
     });
-    return { season, fixtureCount, joined: joining.length };
+    return { season, fixtureCount, joined: joining.length, midSeason };
   });
 }

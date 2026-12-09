@@ -3,6 +3,7 @@ import {
   SEASON_GOAL_ERROR_MESSAGES,
   botStrengthSettingKey,
   type AuditEntry,
+  type LateJoinPreview,
   type Club,
   type ClubIdentity,
   type ClubTraining,
@@ -597,10 +598,47 @@ function mockJoiningClubs() {
       f.status !== "scheduled" &&
       f.status !== "postponed",
   );
+  const waiting = clubs.filter((c) => c.joinsSeason).map((c) => ({ id: c.id, name: c.name }));
   return {
     season,
     started,
-    clubs: clubs.filter((c) => c.joinsSeason).map((c) => ({ id: c.id, name: c.name })),
+    clubs: waiting,
+    midSeason: started && waiting.length > 0 ? mockLateJoin(waiting.length) : null,
+  };
+}
+
+/**
+ * Sezon ortasında lige almanın kaba önizlemesi (mock'ta fikstür değişmez; gerçek plan sunucuda,
+ * `domain/late-join.ts`). Yeni kulüp her normal maç gününde oynar; sığmayan maçları ve yer açtığı
+ * maçlar ek günlere. Ligin kalan maçı yoksa null.
+ */
+function mockLateJoin(joining: number): LateJoinPreview | null {
+  const league = fixtures.filter((f) => !f.competition || f.competition === "league");
+  const upcoming = league.filter((f) => f.status === "scheduled");
+  if (upcoming.length === 0) return null;
+  const playedRounds = Math.max(
+    0,
+    ...league.filter((f) => f.status !== "scheduled").map((f) => f.round),
+  );
+  const remaining = new Set(upcoming.map((f) => f.round)).size;
+  const members = new Set(league.flatMap((f) => [f.homeClubId, f.awayClubId])).size;
+  const added = joining * 2 * members + joining * (joining - 1);
+  const perClub = 2 * (members + joining - 1);
+  const extraMatchdays = Math.max(perClub - remaining, 1);
+  const free = Math.max(remaining - 1, 0);
+  const extendedMatchdays = Math.max(extraMatchdays - free, 0);
+  const last = Math.max(...league.map((f) => Date.parse(f.scheduledAt)));
+  const cupStarted = fixtures.some((f) => f.competition === "cup" && f.status !== "scheduled");
+  const hasCup = fixtures.some((f) => f.competition === "cup");
+  return {
+    playedRounds,
+    extraMatchdays,
+    extendedMatchdays,
+    added,
+    moved: remaining * joining,
+    previousEndsAt: new Date(last).toISOString(),
+    endsAt: new Date(last + extendedMatchdays * 3.5 * 86_400_000).toISOString(),
+    cup: !hasCup ? "none" : cupStarted ? "excluded" : "redraw",
   };
 }
 
@@ -2664,22 +2702,27 @@ export const handlers = [
     if (status.season === null || parsed.data.season !== status.season) {
       return error(409, "season_mismatch", "Sezon değişmiş");
     }
-    if (status.started) {
-      return error(409, "season_started", "Sezonun maçları başladı");
-    }
     if (status.clubs.length === 0)
       return error(409, "no_joining_clubs", "Sırada bekleyen kulüp yok");
-    // Mock'ta fikstür yeniden çekilmez: kulüpler yalnızca bu sezonun kulübü sayılır.
+    if (status.started && !status.midSeason) {
+      return error(409, "season_started", "Ligin kalan maçı yok; bekleyenler yeni sezonda girer");
+    }
+    // Mock'ta fikstür değişmez: kulüpler yalnızca bu sezonun kulübü sayılır.
     for (const c of clubs) if (status.clubs.some((j) => j.id === c.id)) delete c.joinsSeason;
+    const midSeason = status.midSeason ?? null;
     const result = {
       season: status.season,
-      fixtureCount: fixtures.filter((f) => !f.competition || f.competition === "league").length,
+      fixtureCount:
+        midSeason?.added ??
+        fixtures.filter((f) => !f.competition || f.competition === "league").length,
       joined: status.clubs.length,
+      midSeason,
     };
     writeAudit(session.user(), "season.admitJoining", String(status.season), null, {
       clubs: status.clubs.map((c) => c.name),
       joined: result.joined,
       fixtureCount: result.fixtureCount,
+      ...(midSeason ? { midSeason } : {}),
       reason: parsed.data.reason,
     });
     return result;

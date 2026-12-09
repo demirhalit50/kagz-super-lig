@@ -362,11 +362,41 @@ describe("bekleyen kulüpleri lige al (mock)", () => {
     expect(button).toBeDisabled();
     cleanup();
 
+    // Ligin kalan maçı yoksa kapalı.
     clubs.at(-1)!.joinsSeason = fixtures[0]!.season + 1;
-    fixtures[0]!.status = "played";
+    const league = fixtures.filter((f) => !f.competition || f.competition === "league");
+    const saved = league.map((f) => f.status);
+    for (const f of league) f.status = "locked";
     renderAdmin("/admin");
-    expect(await screen.findByText(/Sezonun maçları başladı/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ligin kalan maçı yok/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Bekleyen kulüpleri lige al/ })).toBeDisabled();
+    league.forEach((f, i) => (f.status = saved[i]!));
+    delete clubs.at(-1)!.joinsSeason;
+  });
+
+  it("sezon başladıysa ne olacağı yazılır ve kulüp ek maç günleriyle lige alınır", async () => {
+    const season = await freshSeason();
+    const newcomer = clubs.at(-1)!;
+    newcomer.joinsSeason = season + 1;
+    fixtures.find((f) => !f.competition || f.competition === "league")!.status = "played";
+    renderAdmin("/admin");
+    expect(await screen.findByText(/İlk 1 hafta yerinde kalır/)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: /Bekleyen kulüpleri lige al/ });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Bekleyen kulüpleri lige al" });
+    expect(within(dialog).getByText(/Oynanmış maçlar kalır/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    fireEvent.change(within(dialog).getByLabelText(/sezon numarasını yaz/), {
+      target: { value: String(season) },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lige al" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/ek maç günü/);
+    expect(newcomer.joinsSeason).toBeUndefined();
+    expect(await lastAudit()).toMatchObject({
+      action: "season.admitJoining",
+      after: { midSeason: { playedRounds: 1 } },
+    });
   });
 
   it("ekranda gerekçe ve sezon numarasıyla bekleyen kulüp lige alınır", async () => {
