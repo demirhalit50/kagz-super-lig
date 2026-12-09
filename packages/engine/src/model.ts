@@ -118,6 +118,14 @@ export const MODEL = {
     /** Rakip hattı yüksekse topun son banda (arkaya) gitme olasılığı. */
     behindBase: 0.35,
     behindLine: 0.04,
+    /**
+     * Yüksek hattın (hat > 3) uzun topa açıklığı, derin hattın korumasının bu kadarıdır (motor
+     * 0.37.0). Üç etki (`highLine`, `behindLine`, `counters.longBallLine`) hat yükseldikçe tam
+     * sayılırken yüksek hat nötr rakibe karşı bile kaybettiriyordu (hat 5: maç başına −0,07 puan,
+     * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
+     * TODO(design): ölçümle ayarlandı.
+     */
+    highLineShare: 0.5,
   },
 
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */

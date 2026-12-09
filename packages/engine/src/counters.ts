@@ -1,6 +1,6 @@
 import type { Attributes, TeamInstructions } from "@kagz/shared";
 import { MODEL } from "./model";
-import { applyOdds, clamp, directness, passSkill, scale } from "./modifiers";
+import { applyOdds, clamp, directness, longBallLine, passSkill, scale } from "./modifiers";
 import type { Band } from "./zones";
 
 /**
@@ -76,10 +76,11 @@ export function lineEffect(from: Band, to: Band, defensiveLine: number, s: numbe
 
 /**
  * Uzun topun savunan takımın hattına göre başarı çarpanı: derin hatta koşacak boşluk yoktur,
- * yüksek hattın arkası boştur. Etki uzun topu atan takımın doğrudan oyun ağırlığıyla büyür.
+ * yüksek hattın arkası boştur (yüksek hat `longBall.highLineShare` kadar sayılır). Etki uzun topu
+ * atan takımın doğrudan oyun ağırlığıyla büyür.
  */
 export function longBallLineEffect(defensiveLine: number, passingStyle: number, s: number): number {
-  return scale(dev3(defensiveLine) * directness(passingStyle), k(C.longBallLine, s));
+  return scale(longBallLine(defensiveLine) * directness(passingStyle), k(C.longBallLine, s));
 }
 
 /**

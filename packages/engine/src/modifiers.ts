@@ -286,13 +286,24 @@ export interface LongBallInput {
  */
 export const directness = (passingStyle = 3): number => Math.max(0, 1 + dev3(passingStyle) / 2);
 
+/**
+ * Savunma hattının uzun topa açıklığı (hat − 3): derin hat tam sayılır (koşacak boşluk yok),
+ * yüksek hat `longBall.highLineShare` kadar (arkası boş, ama tam sayılınca yüksek hat nötr rakibe
+ * karşı bile kaybettiriyordu).
+ */
+export function longBallLine(defensiveLine: number): number {
+  const line = dev3(defensiveLine);
+  return line > 0 ? line * MODEL.longBall.highLineShare : line;
+}
+
 export function longBallSuccess(i: LongBallInput): number {
   const L = MODEL.longBall;
   let m =
     scale(dev(passSkill(i.passer)), L.skill) *
     scale(i.receiverAerial - i.defenderAerial, L.aerial) *
     i.homeOdds;
-  if (i.to === 4) m *= scale(dev3(i.defensiveLine) * directness(i.passingStyle), L.highLine);
+  if (i.to === 4)
+    m *= scale(longBallLine(i.defensiveLine) * directness(i.passingStyle), L.highLine);
   return applyOdds(L.base[i.to], m);
 }
 
@@ -303,7 +314,7 @@ export function longBallSuccess(i: LongBallInput): number {
 export function longBallBehindChance(defensiveLine: number, passingStyle = 3): number {
   return clamp(
     MODEL.longBall.behindBase +
-      MODEL.longBall.behindLine * dev3(defensiveLine) * directness(passingStyle),
+      MODEL.longBall.behindLine * longBallLine(defensiveLine) * directness(passingStyle),
     0,
     1,
   );
