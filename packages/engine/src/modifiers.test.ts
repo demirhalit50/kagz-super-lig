@@ -149,16 +149,26 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
     expect(lb({ receiverAerial: 15 })).toBeGreaterThan(lb());
   });
 
-  it("uzun top: yüksek hattın açıklığı derin hattın korumasının yarısı kadar sayılır (motor 0.37.0)", () => {
-    const share = MODEL.longBall.highLineShare;
+  it("uzun top: yüksek hattın açıklığı derin hattın korumasının yarısı; geride bekleyen rakibe karşı daha çok (motor 0.37.0)", () => {
+    const { highLineShare: share, highLineDeep: deep } = MODEL.longBall;
     expect(share).toBeGreaterThan(0);
     expect(share).toBeLessThan(1);
+    expect(deep).toBeGreaterThan(0);
     // Derin hat tam, dengeli hat 0, yüksek hat `highLineShare` kadar.
     expect(longBallLine(1)).toBe(-2);
     expect(longBallLine(2)).toBe(-1);
     expect(longBallLine(3)).toBe(0);
     expect(longBallLine(4)).toBeCloseTo(share, 12);
     expect(longBallLine(5)).toBeCloseTo(2 * share, 12);
+    // Uzun topu atan takım geride bekliyorsa yüksek hat daha açık: kademe başına `highLineDeep`,
+    // en çok tam. Kendi hattı dengeli ya da yüksek olan takım için değişmez; derin hatta etkisi yok.
+    expect(longBallLine(5, 2)).toBeCloseTo(2 * (share + deep), 12);
+    expect(longBallLine(5, 1)).toBeCloseTo(2 * (share + 2 * deep), 12);
+    expect(longBallLine(5, 1)).toBeLessThanOrEqual(2);
+    expect(longBallLine(5, 4)).toBe(longBallLine(5));
+    expect(longBallLine(5, 5)).toBe(longBallLine(5));
+    expect(longBallLine(1, 1)).toBe(-2);
+    expect(longBallLine(3, 1)).toBe(0);
     // Arkaya gitme olasılığı: yüksek hatta artar ama derin hattaki azalmadan daha az.
     const base = longBallBehindChance(3);
     expect(base).toBeCloseTo(MODEL.longBall.behindBase, 12);
@@ -167,17 +177,19 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
       share * (base - longBallBehindChance(1)),
       12,
     );
+    expect(longBallBehindChance(5, 3, 1)).toBeGreaterThan(longBallBehindChance(5, 3, 3));
     // Doğrudan oynayan takım hatta iki kat duyarlı; kısa paslı takım hiç.
     expect(longBallBehindChance(5, 5) - base).toBeCloseTo(2 * (longBallBehindChance(5) - base), 12);
     expect(longBallBehindChance(5, 1)).toBe(base);
-    // Arkaya atılan topun başarısı da aynı ölçüyle: hat 5, hat 4'ün tam açıklığı (2 × 0,5 = 1) kadar.
-    const lb = (defensiveLine: number) =>
+    // Arkaya atılan topun başarısı da aynı ölçüyle.
+    const lb = (defensiveLine: number, ownLine?: number) =>
       longBallSuccess({
         to: 4,
         passer: attrs(),
         receiverAerial: 10,
         defenderAerial: 10,
         defensiveLine,
+        ownLine,
         homeOdds: 1,
       });
     expect(lb(5)).toBeGreaterThan(lb(4));
@@ -186,10 +198,13 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
       applyOdds(MODEL.longBall.base[4], scale(2 * share, MODEL.longBall.highLine)),
       12,
     );
+    expect(lb(5, 1)).toBeGreaterThan(lb(5, 2));
+    expect(lb(5, 2)).toBeGreaterThan(lb(5));
     expect(lb(1)).toBeCloseTo(
       applyOdds(MODEL.longBall.base[4], scale(-2, MODEL.longBall.highLine)),
       12,
     );
+    expect(lb(1, 1)).toBe(lb(1));
   });
 
   it("çalım: iyi dribler ↑, iyi savunmacı ve top kazanan rolü ↓", () => {

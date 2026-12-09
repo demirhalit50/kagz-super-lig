@@ -126,6 +126,13 @@ export const MODEL = {
      * TODO(design): ölçümle ayarlandı.
      */
     highLineShare: 0.5,
+    /**
+     * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
+     * hattı 3'ün altındaki her kademe için paya bu kadar eklenir (hat 2: 0,65; hat 1: 0,8; en çok
+     * 1). Pay herkese aynı olunca derin blok + kontranın yüksek hatta karşı üstünlüğü siliniyordu
+     * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). TODO(design): ölçümle ayarlandı.
+     */
+    highLineDeep: 0.15,
   },
 
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */

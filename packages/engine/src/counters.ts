@@ -79,8 +79,16 @@ export function lineEffect(from: Band, to: Band, defensiveLine: number, s: numbe
  * yüksek hattın arkası boştur (yüksek hat `longBall.highLineShare` kadar sayılır). Etki uzun topu
  * atan takımın doğrudan oyun ağırlığıyla büyür.
  */
-export function longBallLineEffect(defensiveLine: number, passingStyle: number, s: number): number {
-  return scale(longBallLine(defensiveLine) * directness(passingStyle), k(C.longBallLine, s));
+export function longBallLineEffect(
+  defensiveLine: number,
+  passingStyle: number,
+  s: number,
+  ownLine = 3,
+): number {
+  return scale(
+    longBallLine(defensiveLine, ownLine) * directness(passingStyle),
+    k(C.longBallLine, s),
+  );
 }
 
 /**

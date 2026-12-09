@@ -774,7 +774,10 @@ function longBall(c: MatchContext): void {
   if (buildUpLongTarget(A.opt.buildUp, c.zone.band)) band = 3;
   // Kontra doğrudan oyundur: uzun top hattın arkasına, koşu yoluna atılır.
   const style = c.onCounter ? 5 : A.ins.passingStyle;
-  if (band < 4 && c.rng.chance(longBallBehindChance(D.ins.defensiveLine, style))) {
+  if (
+    band < 4 &&
+    c.rng.chance(longBallBehindChance(D.ins.defensiveLine, style, A.ins.defensiveLine))
+  ) {
     band = (band + 1) as Band;
   }
   const to: Zone = { band, lane: pickLane(c, c.zone.lane) };
@@ -788,6 +791,7 @@ function longBall(c: MatchContext): void {
     defenderAerial: D.defAerial[zoneKey(mirrorZone(to))]!,
     defensiveLine: D.ins.defensiveLine,
     passingStyle: style,
+    ownLine: A.ins.defensiveLine,
     homeOdds:
       successOdds(c) *
       counterOdds(c) *
@@ -805,7 +809,7 @@ function longBall(c: MatchContext): void {
         A.attackAerial[zoneKey(to)]! - D.defAerial[zoneKey(mirrorZone(to))]!,
         strength(c),
       ) *
-      matchup(c, (s) => longBallLineEffect(D.ins.defensiveLine, style, s)) *
+      matchup(c, (s) => longBallLineEffect(D.ins.defensiveLine, style, s, A.ins.defensiveLine)) *
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
       (toTarget
         ? targetOdds(

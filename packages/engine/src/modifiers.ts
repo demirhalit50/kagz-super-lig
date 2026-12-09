@@ -277,6 +277,8 @@ export interface LongBallInput {
   defensiveLine: number;
   /** Uzun topu atan takımın pas stili (1–5); verilmezse dengeli. */
   passingStyle?: number;
+  /** Uzun topu atan takımın kendi savunma hattı (1–5); verilmezse dengeli. */
+  ownLine?: number;
   homeOdds: number;
 }
 
@@ -287,13 +289,16 @@ export interface LongBallInput {
 export const directness = (passingStyle = 3): number => Math.max(0, 1 + dev3(passingStyle) / 2);
 
 /**
- * Savunma hattının uzun topa açıklığı (hat − 3): derin hat tam sayılır (koşacak boşluk yok),
- * yüksek hat `longBall.highLineShare` kadar (arkası boş, ama tam sayılınca yüksek hat nötr rakibe
- * karşı bile kaybettiriyordu).
+ * Savunma hattının uzun topa açıklığı (hat − 3): derin hat tam sayılır (koşacak boşluk yok).
+ * Yüksek hat `longBall.highLineShare` kadar sayılır (arkası boş, ama tam sayılınca yüksek hat nötr
+ * rakibe karşı bile kaybettiriyordu); uzun topu atan takım geride bekliyorsa (`ownLine` < 3) hat
+ * daha çok öne çıkmıştır: kendi hattının her kademesi için `longBall.highLineDeep` eklenir (en çok 1).
  */
-export function longBallLine(defensiveLine: number): number {
+export function longBallLine(defensiveLine: number, ownLine = 3): number {
   const line = dev3(defensiveLine);
-  return line > 0 ? line * MODEL.longBall.highLineShare : line;
+  if (line <= 0) return line;
+  const L = MODEL.longBall;
+  return line * Math.min(1, L.highLineShare + L.highLineDeep * Math.max(0, 3 - ownLine));
 }
 
 export function longBallSuccess(i: LongBallInput): number {
@@ -303,7 +308,7 @@ export function longBallSuccess(i: LongBallInput): number {
     scale(i.receiverAerial - i.defenderAerial, L.aerial) *
     i.homeOdds;
   if (i.to === 4)
-    m *= scale(longBallLine(i.defensiveLine) * directness(i.passingStyle), L.highLine);
+    m *= scale(longBallLine(i.defensiveLine, i.ownLine) * directness(i.passingStyle), L.highLine);
   return applyOdds(L.base[i.to], m);
 }
 
@@ -311,10 +316,10 @@ export function longBallSuccess(i: LongBallInput): number {
  * Uzun topun savunma hattının arkasına (bir bant daha ileri) gitme olasılığı: yüksek hatta artar;
  * doğrudan oynayan takım arkaya daha çok atar.
  */
-export function longBallBehindChance(defensiveLine: number, passingStyle = 3): number {
+export function longBallBehindChance(defensiveLine: number, passingStyle = 3, ownLine = 3): number {
   return clamp(
     MODEL.longBall.behindBase +
-      MODEL.longBall.behindLine * longBallLine(defensiveLine) * directness(passingStyle),
+      MODEL.longBall.behindLine * longBallLine(defensiveLine, ownLine) * directness(passingStyle),
     0,
     1,
   );
