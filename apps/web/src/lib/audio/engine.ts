@@ -1,0 +1,385 @@
+import type { Cue } from "./cues";
+import { loadSoundPrefs, saveSoundPrefs, volumeToGain, type SoundPrefs } from "./prefs";
+import {
+  WHISTLE_PATTERNS,
+  createCrowdBed,
+  makeNoiseBuffer,
+  playOoh,
+  playRoar,
+  playUproar,
+  playWhistle,
+  type CrowdBed,
+} from "./synth";
+
+/** Menü müzikleri (public/audio/CREDITS.md); her açılışta karışık sırayla çalar. */
+export const MUSIC_TRACKS = [
+  "/audio/music/funked-up.mp3",
+  "/audio/music/drive.mp3",
+  "/audio/music/hella-bumps.mp3",
+  "/audio/music/action-track.mp3",
+] as const;
+export const APPLAUSE_URL = "/audio/sfx/applause.mp3";
+
+/** Müzik, maç seslerinin yanında kısık durur. */
+const MUSIC_LEVEL = 0.5;
+/** Maç oynarken tribün uğultusunun seviyesi. */
+const CROWD_LEVEL = 0.35;
+/** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
+const CROWD_GOAL_LEVEL = 0.6;
+const FADE_SECONDS = 0.8;
+/** Aynı sesin üst üste binmemesi için en kısa ara (sn). */
+const CUE_GAP = 0.35;
+/** Maç ekranı kapandıktan sonra müziğin dönmesi için beklenen süre (ms). */
+export const SCENE_RELEASE_MS = 250;
+
+export interface SoundEngineDeps {
+  createContext: () => AudioContext | null;
+  createMusicElement: () => HTMLAudioElement | null;
+  storage: () => Storage | null;
+  fetchBuffer: (ctx: AudioContext, url: string) => Promise<AudioBuffer>;
+  document: Document | null;
+}
+
+function browserDeps(): SoundEngineDeps {
+  return {
+    createContext: () => {
+      const Ctor =
+        typeof window === "undefined"
+          ? undefined
+          : (window.AudioContext ??
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
+      return Ctor ? new Ctor() : null;
+    },
+    createMusicElement: () => (typeof Audio === "undefined" ? null : new Audio()),
+    storage: () => {
+      try {
+        return window.localStorage;
+      } catch {
+        return null;
+      }
+    },
+    fetchBuffer: async (ctx, url) => {
+      const res = await fetch(url);
+      return ctx.decodeAudioData(await res.arrayBuffer());
+    },
+    document: typeof document === "undefined" ? null : document,
+  };
+}
+
+/** Listeyi karıştırır (Fisher–Yates). */
+function shuffled<T>(items: readonly T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+/**
+ * Uygulamanın tek ses motoru (GAME_DESIGN › Ses ve müzik). Menülerde müzik çalar; maç ekranı
+ * (2D ya da 3D) açıkken müzik susar, maç oynarken tribün uğultusu ve olay sesleri gelir.
+ * Tarayıcılar sesi ancak bir dokunuştan sonra başlatır: ses açıkken sayfa yeniden yüklenirse
+ * ilk dokunuşta başlar. Sekme arkaya geçince her şey susar.
+ */
+export class SoundEngine {
+  private prefs: SoundPrefs;
+  private readonly listeners = new Set<() => void>();
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private matchBus: GainNode | null = null;
+  private music: HTMLAudioElement | null = null;
+  private playlist: string[] = [];
+  private track = 0;
+  private musicStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private noise: AudioBuffer | null = null;
+  private crowd: CrowdBed | null = null;
+  private applause: AudioBuffer | null = null;
+  private applauseLoading = false;
+  private matchScenes = 0;
+  private crowdHolds = 0;
+  private hidden = false;
+  private readonly lastCue = new Map<Cue, number>();
+  private unlockArmed = false;
+
+  constructor(private readonly deps: SoundEngineDeps = browserDeps()) {
+    this.prefs = loadSoundPrefs(deps.storage());
+    const doc = deps.document;
+    if (doc) {
+      this.hidden = doc.visibilityState === "hidden";
+      doc.addEventListener("visibilitychange", () => {
+        this.hidden = doc.visibilityState === "hidden";
+        this.sync();
+      });
+    }
+    if (this.prefs.enabled) this.armUnlock();
+  }
+
+  getPrefs = (): SoundPrefs => this.prefs;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  /** Tercihi değiştirir. Bir dokunuşun içinden çağrılmalı (tarayıcı ancak o an ses açar). */
+  update(patch: Partial<SoundPrefs>): void {
+    this.prefs = { ...this.prefs, ...patch };
+    saveSoundPrefs(this.deps.storage(), this.prefs);
+    for (const fn of this.listeners) fn();
+    if (this.prefs.enabled) this.unlock();
+    this.sync();
+  }
+
+  /**
+   * Maç ekranı açıldı: müzik susar. Dönen fonksiyon ekran kapanınca çağrılır; müzik kısa bir
+   * gecikmeyle döner (3D maç özetinde bir tekrar kapanıp sıradaki açılırken araya girmesin).
+   */
+  enterMatch(): () => void {
+    this.matchScenes++;
+    this.sync();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setTimeout(() => {
+        this.matchScenes--;
+        this.sync();
+      }, SCENE_RELEASE_MS);
+    };
+  }
+
+  /** Maç oynuyor: tribün uğultusu açılır. Dönen fonksiyon durunca çağrılır. */
+  holdCrowd(): () => void {
+    this.crowdHolds++;
+    this.sync();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.crowdHolds--;
+      this.sync();
+    };
+  }
+
+  /** Maç sesi çalar (ses ya da maç sesleri kapalıysa hiçbir şey yapmaz). */
+  cue(cue: Cue): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.matchBus || !this.noise || !this.matchAudible()) return;
+    const now = ctx.currentTime;
+    const last = this.lastCue.get(cue);
+    if (last !== undefined && now - last < CUE_GAP) return;
+    this.lastCue.set(cue, now);
+    const when = now + 0.02;
+    const bus = this.matchBus;
+    switch (cue) {
+      case "goal":
+        playRoar(ctx, this.noise, bus, when);
+        this.playApplause(when + 0.35, 0.8);
+        this.swellCrowd(when);
+        break;
+      case "chance":
+      case "bigChance":
+        playOoh(ctx, this.noise, bus, when, cue === "bigChance");
+        break;
+      case "uproar":
+        playUproar(ctx, this.noise, bus, when);
+        break;
+      case "whistleFullTime":
+        playWhistle(ctx, this.noise, bus, when, WHISTLE_PATTERNS.whistleFullTime);
+        this.playApplause(when + 1.6, 0.5);
+        break;
+      default:
+        playWhistle(ctx, this.noise, bus, when, WHISTLE_PATTERNS[cue]);
+    }
+  }
+
+  private matchAudible(): boolean {
+    return this.prefs.enabled && this.prefs.match && this.matchScenes > 0 && !this.hidden;
+  }
+
+  /** Ses açıkken sayfa yüklendiyse ilk dokunuşta başlat. */
+  private armUnlock(): void {
+    const doc = this.deps.document;
+    if (!doc || this.unlockArmed) return;
+    this.unlockArmed = true;
+    const events = ["pointerup", "touchend", "keydown", "click"] as const;
+    const onGesture = () => {
+      for (const e of events) doc.removeEventListener(e, onGesture, true);
+      this.unlockArmed = false;
+      if (!this.prefs.enabled) return;
+      this.unlock();
+      this.sync();
+    };
+    for (const e of events) doc.addEventListener(e, onGesture, true);
+  }
+
+  /** Ses grafiğini kurar ya da askıdaki bağlamı sürdürür. */
+  private unlock(): void {
+    if (!this.ctx) {
+      const ctx = this.deps.createContext();
+      if (!ctx) return;
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.master.connect(ctx.destination);
+      this.musicBus = ctx.createGain();
+      this.musicBus.gain.value = 0;
+      this.musicBus.connect(this.master);
+      this.matchBus = ctx.createGain();
+      this.matchBus.gain.value = 0;
+      this.matchBus.connect(this.master);
+      this.noise = makeNoiseBuffer(ctx);
+      // iOS müzik öğesini ancak bir dokunuşta çalmaya izin verir: o an bir kez başlatılır
+      // (müzik istenmiyorsa `sync` kazancı sıfırda tutar ve hemen durdurur).
+      const el = this.ensureMusic();
+      if (el?.paused) void el.play().catch(() => undefined);
+    }
+    if (this.ctx.state === "suspended" && !this.hidden) void this.ctx.resume();
+  }
+
+  /** İstenen durumu (müzik, uğultu, seviyeler) ses grafiğine uygular. */
+  private sync(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.musicBus || !this.matchBus) {
+      if (this.prefs.enabled) this.armUnlock();
+      return;
+    }
+    const now = ctx.currentTime;
+    const on = this.prefs.enabled && !this.hidden;
+    ramp(this.master.gain, on ? volumeToGain(this.prefs.volume) : 0, now, 0.2);
+
+    if (this.hidden) {
+      if (ctx.state === "running") void ctx.suspend();
+    } else if (on && ctx.state === "suspended") {
+      void ctx.resume();
+    }
+
+    // Müzik: yalnızca menülerde.
+    const musicOn = on && this.prefs.music && this.matchScenes === 0;
+    this.syncMusic(musicOn, now);
+
+    // Maç: ekran açıkken maç yolu açık; uğultu yalnızca maç oynarken.
+    const matchOn = this.matchAudible();
+    ramp(this.matchBus.gain, matchOn ? 1 : 0, now, FADE_SECONDS / 2);
+    if (matchOn) {
+      if (!this.crowd && this.noise) this.crowd = createCrowdBed(ctx, this.noise, this.matchBus);
+      if (!this.applause) this.loadApplause();
+    }
+    if (this.crowd) {
+      const level = matchOn && this.crowdHolds > 0 ? CROWD_LEVEL : 0;
+      ramp(this.crowd.level, level, now, FADE_SECONDS);
+    }
+    if (this.crowd && !matchOn) {
+      // Maç ekranından çıkıldı: uğultu söndükten sonra kaynaklar bırakılır.
+      const bed = this.crowd;
+      this.crowd = null;
+      setTimeout(() => bed.stop(), FADE_SECONDS * 1000 + 100);
+    }
+  }
+
+  private syncMusic(on: boolean, now: number): void {
+    const bus = this.musicBus!;
+    if (on) {
+      if (this.musicStopTimer) {
+        clearTimeout(this.musicStopTimer);
+        this.musicStopTimer = null;
+      }
+      const el = this.ensureMusic();
+      if (!el) return;
+      ramp(bus.gain, MUSIC_LEVEL, now, FADE_SECONDS);
+      if (el.paused) void el.play().catch(() => undefined);
+      return;
+    }
+    ramp(bus.gain, 0, now, FADE_SECONDS / 2);
+    const el = this.music;
+    if (el && !el.paused && !this.musicStopTimer) {
+      this.musicStopTimer = setTimeout(
+        () => {
+          this.musicStopTimer = null;
+          el.pause();
+        },
+        (FADE_SECONDS / 2) * 1000 + 100,
+      );
+    }
+  }
+
+  private ensureMusic(): HTMLAudioElement | null {
+    if (this.music) return this.music;
+    const ctx = this.ctx;
+    const el = this.deps.createMusicElement();
+    if (!ctx || !el) return null;
+    this.playlist = shuffled(MUSIC_TRACKS);
+    this.track = 0;
+    el.preload = "auto";
+    el.src = this.playlist[0]!;
+    el.addEventListener("ended", () => {
+      this.track = (this.track + 1) % this.playlist.length;
+      el.src = this.playlist[this.track]!;
+      void el.play().catch(() => undefined);
+    });
+    // Ses seviyesi Web Audio kazancıyla ayarlanır (iOS öğenin kendi seviyesini değiştirmez).
+    ctx.createMediaElementSource(el).connect(this.musicBus!);
+    this.music = el;
+    return el;
+  }
+
+  private loadApplause(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.applauseLoading) return;
+    this.applauseLoading = true;
+    this.deps
+      .fetchBuffer(ctx, APPLAUSE_URL)
+      .then((buf) => {
+        this.applause = buf;
+      })
+      .catch(() => {
+        // Alkışsız da olur; bir sonraki maç ekranında yeniden denenir.
+        this.applauseLoading = false;
+      });
+  }
+
+  private playApplause(when: number, level: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.applause || !this.matchBus) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.applause;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    src.connect(g).connect(this.matchBus);
+    src.onended = () => g.disconnect();
+    src.start(when);
+  }
+
+  /** Golde uğultu kabarır, sonra yavaşça eski seviyesine iner. */
+  private swellCrowd(when: number): void {
+    const level = this.crowd?.level;
+    if (!level || this.crowdHolds === 0) return;
+    level.cancelScheduledValues(when);
+    level.setValueAtTime(level.value, when);
+    level.linearRampToValueAtTime(CROWD_GOAL_LEVEL, when + 0.5);
+    level.setValueAtTime(CROWD_GOAL_LEVEL, when + 3);
+    level.linearRampToValueAtTime(CROWD_LEVEL, when + 9);
+  }
+}
+
+/** AudioParam'ı şu anki değerinden hedefe yumuşakça götürür. */
+function ramp(param: AudioParam, target: number, now: number, seconds: number): void {
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(param.value, now);
+  param.linearRampToValueAtTime(target, now + seconds);
+}
+
+let instance: SoundEngine | null = null;
+
+/** Uygulamanın tek ses motoru (ilk kullanımda kurulur). */
+export function soundEngine(): SoundEngine {
+  instance ??= new SoundEngine();
+  return instance;
+}
+
+/** Testler için: motoru verilen bağımlılıklarla yeniden kurar. */
+export function resetSoundEngine(deps?: SoundEngineDeps): SoundEngine {
+  instance = deps ? new SoundEngine(deps) : null;
+  return instance ?? soundEngine();
+}

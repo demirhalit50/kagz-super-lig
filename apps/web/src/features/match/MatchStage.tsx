@@ -13,6 +13,7 @@ import { Sparkles } from "lucide-react";
 import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { MascotView } from "@/components/Mascot";
 import { ChangeHighlight } from "@/components/ui/change-highlight";
+import { useEventCues, useMatchSoundscape } from "@/features/audio/hooks";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
@@ -53,6 +54,8 @@ export interface MatchStageProps {
   t: number;
   /** Gol duraklamasında "GOL!" yazısı gösterilir. */
   goalHold: boolean;
+  /** Maç akıyor mu (tekrar oynuyor ya da canlı yayın sürüyor): tribün sesi ve olay sesleri. */
+  playing?: boolean;
   condition?: ConditionSample[];
   homeName: string;
   awayName: string;
@@ -85,6 +88,7 @@ export function MatchStage({
   interval,
   t,
   goalHold,
+  playing = false,
   condition: conditionSamples,
   homeName,
   awayName,
@@ -100,6 +104,9 @@ export function MatchStage({
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
   const count = eventCountAt(events, t);
+  // Ses (GAME_DESIGN › Ses ve müzik): ekran açıkken menü müziği susar; maç akarken tribün.
+  useMatchSoundscape(playing);
+  useEventCues(events, count, t, playing);
   // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir.
   const periods = useMemo(() => matchPeriods(events), [events]);
   const countT = count > 0 ? events[count - 1]!.t : 0;

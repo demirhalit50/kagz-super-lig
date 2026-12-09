@@ -832,6 +832,13 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Bot takımlar (Hamıbıra kararı, 2026-12-01):** Rakip bot ise onaylayacak menajer olmadığından 2x isteği hemen kabul edilir (`settings` › `live.botAcceptsSpeed`). İki tarafı da bot olan maç da 1x hızda canlı yayınlanır; sonucu diğer maçlar gibi yayın bitince açıklanır.
 - Maç bittikten sonra tekrar izlemede herkes kendi hızını serbestçe seçer ve "Sonuca atla" kullanılabilir.
 
+**Ses ve müzik (kullanıcı isteği, 2026-12-09):**
+
+- **Varsayılan kapalı:** Ses yalnızca üst çubuktaki hoparlör düğmesiyle açılır. Ayar penceresinde ses açık / kapalı, ses seviyesi, menü müziği ve maç sesleri ayrı ayrı seçilir. Tercih hesaba değil cihaza bağlıdır (tarayıcıda saklanır). Ses açıkken sayfa yeniden açılırsa tarayıcı kuralı gereği ses ilk dokunuşta başlar. Sekme ya da uygulama arkaya geçince her şey susar.
+- **Menülerde müzik:** Ekranlar arasında gezerken telifsiz (CC0) müzik çalar; birkaç parça her açılışta karışık sırayla döner. Parçalar, yazarları ve lisansları `apps/web/public/audio/CREDITS.md`'dedir. Yeni parça yalnızca CC0 ise eklenir.
+- **Maç ekranında tribün:** 2D maç ekranı (canlı ve tekrar) ya da 3D tekrar açılınca müzik susar. Maç akarken (tekrar oynarken, canlı yayın sürerken) tribün uğultusu gelir; duraklatınca söner. Olaylarda: golde tribün coşkusu ve alkış, başlama vuruşunda tek düdük, faulde ve ofsaytta kısa düdük, penaltıda uzun düdük, devre arasında iki, maç sonunda üç düdük ve alkış; kaçan ya da kurtarılan iyi fırsatta (xG 0,2 ve üstü; direkte ya da xG 0,35 üstü kurtarışta daha güçlü) "ooo"; kırmızı kartta ve kavgada dalgalanma. Zaman çubuğuyla atlanınca aradaki olaylar seslendirilmez. 3D tekrarda sesler olayın anında çalar (gol, top ağlara girerken).
+- **Dosya değil üretim:** Tribün uğultusu, coşku ve düdük tarayıcıda üretilir (lisans ve indirme yükü yok); yalnızca müzik ve alkış dosyadır. Ses dosyaları uygulamanın çevrimdışı ön belleğine alınmaz, ses açılınca indirilir.
+
 **Canlı taktik değişikliği (Halit kararı, 2026-12-03):**
 
 - **Ne değişir:** Maç yayındayken iki menajer maç ekranındaki "Taktik" panelinden oyuncu değişikliği (maç başına 5 hak; sakatlık ve yorgunluk için yapılan otomatik değişiklikler dahil), formasyon, takım talimatları, roller ve oyuncu talimatlarını değiştirebilir. Bir değişiklikte bunların hepsi birlikte gönderilebilir. Seyirci ve bot takım değişiklik yapamaz.

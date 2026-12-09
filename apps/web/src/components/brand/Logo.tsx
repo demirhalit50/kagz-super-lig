@@ -40,12 +40,21 @@ function Wordmark({ className }: { className?: string }) {
 /** KAGZ'nin açılımı (Halit, 2026-12-04). */
 export const KAGZ_FULL_NAME = "Küçük Ağazade Süper Lig";
 
-/** Yatay logo: amblem + "KAGZ SÜPER LİG". Ekran okuyucu "KAGZ Süper Lig" okur. */
-export function LogoHorizontal({ className }: { className?: string }) {
+/**
+ * Yatay logo: amblem + "KAGZ SÜPER LİG". Ekran okuyucu "KAGZ Süper Lig" okur. `wordmarkClassName`
+ * yazıyı dar ekranda gizlemek için (telefon başlığında simgelere yer kalsın diye).
+ */
+export function LogoHorizontal({
+  className,
+  wordmarkClassName,
+}: {
+  className?: string;
+  wordmarkClassName?: string;
+}) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <Emblem className="size-7" />
-      <Wordmark className="text-base md:text-lg" />
+      <Wordmark className={cn("text-base whitespace-nowrap md:text-lg", wordmarkClassName)} />
     </span>
   );
 }
