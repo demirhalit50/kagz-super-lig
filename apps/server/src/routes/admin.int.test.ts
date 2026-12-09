@@ -281,6 +281,7 @@ describe.runIf(HAS_TEST_DB)("admin lig uçları (gerçek veritabanı)", () => {
       key: "league.tacticLockMinutes",
       value: 90,
       isDefault: false,
+      defaultValue: 60,
       description: expect.stringContaining("kilit"),
     });
     expect(await latestAudit("settings.update")).toMatchObject({
@@ -291,7 +292,18 @@ describe.runIf(HAS_TEST_DB)("admin lig uçları (gerçek veritabanı)", () => {
     const list = (await call("GET", "/api/admin/settings", adminCookie)).json<
       { key: string; value: unknown; description?: string }[]
     >();
-    expect(list.find((s) => s.key === "league.tacticLockMinutes")).toMatchObject({ value: 90 });
+    expect(list.find((s) => s.key === "league.tacticLockMinutes")).toMatchObject({
+      value: 90,
+      defaultValue: 60,
+    });
+    // Varsayılana alma: aynı uçla varsayılan değer kaydedilir, işlem kaydına düşer.
+    expect((await call("PUT", url, adminCookie, { value: 60 })).json()).toMatchObject({
+      value: 60,
+    });
+    expect(await latestAudit("settings.update")).toMatchObject({
+      before: { value: 90 },
+      after: { value: 60 },
+    });
     expect(list.every((s) => typeof s.description === "string")).toBe(true);
   });
 
@@ -301,7 +313,8 @@ describe.runIf(HAS_TEST_DB)("admin lig uçları (gerçek veritabanı)", () => {
     expect(res.statusCode).toBe(200);
     const page = AuditLogPageSchema.parse(res.json());
     const actions = page.entries.map((e) => e.action);
-    expect(actions.slice(0, 2)).toEqual(["settings.update", "match.replay"]);
+    // İki ayar kaydı: değiştirme ve varsayılana alma.
+    expect(actions.slice(0, 3)).toEqual(["settings.update", "settings.update", "match.replay"]);
     expect(actions).toEqual(expect.arrayContaining(["fixture.postpone", "season.start"]));
     for (let i = 1; i < page.entries.length; i++) {
       expect(page.entries[i]!.id).toBeLessThan(page.entries[i - 1]!.id);

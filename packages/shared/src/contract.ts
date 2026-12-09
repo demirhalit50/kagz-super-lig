@@ -300,6 +300,8 @@ export const SettingSchema = z
     key: z.string(),
     value: z.unknown(),
     isDefault: z.boolean(),
+    /** Koddaki varsayılan değer ("Varsayılana al" bunu kaydeder). İsteğe bağlı. */
+    defaultValue: z.unknown().optional(),
     /** Türkçe açıklama (sunucudaki varsayılan tanımından). İsteğe bağlı. */
     description: z.string().optional(),
   })
