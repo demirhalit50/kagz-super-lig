@@ -1,3 +1,4 @@
+import { displayAttribute } from "@/lib/attribute-scale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PlayerPublic } from "@kagz/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -104,6 +105,9 @@ describe("özellik antrenmanı ekranı", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "40");
     expect(screen.getByText(`%40 · ${program.daysLeft} antrenman günü kaldı`)).toBeInTheDocument();
     expect(program.daysLeft).toBe(34);
+    // Artış gün gün gelir: özelliğin şu anki değeri ve antrenmanın şimdiye kadar verdiği puan.
+    expect(screen.getByText(String(displayAttribute(program.value)))).toBeInTheDocument();
+    expect(screen.getByText("(antrenmandan +2/+5)")).toBeInTheDocument();
     expect(screen.getByText("Son bitenler")).toBeInTheDocument();
     // Antrenmandaki oyuncunun gücü ve potansiyel aralığı (açık aralık, gizli değer değil).
     const player = playersByClub.get(clubId)!.find((p) => p.id === program.playerId)!;

@@ -72,6 +72,9 @@ function ProgramCard({
   onCancel: () => void;
 }) {
   const percent = Math.round(program.progress * 100);
+  // Artış gün gün gelir (GAME_DESIGN › Özellik antrenmanı): `value` antrenman sürerken yükselir;
+  // antrenmanın şimdiye kadar verdiği ekran puanı ilerlemeden hesaplanır.
+  const gained = Math.floor(displayAttribute(1) * program.progress + 1e-9);
   const name = `${program.firstName} ${program.lastName}`;
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
@@ -85,8 +88,9 @@ function ProgramCard({
           </span>
           <span className="block text-sm">
             {ATTRIBUTE_LABELS[program.attribute]}{" "}
+            <span className="tabular-nums">{displayAttribute(program.value)}</span>{" "}
             <span className="tabular-nums text-muted">
-              {displayAttribute(program.value)} → {displayAttribute(program.value + 1)}
+              (antrenmandan +{gained}/+{displayAttribute(1)})
             </span>
           </span>
         </Link>
@@ -287,8 +291,9 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
               <p className="text-sm text-muted">
                 {t.points} antrenman puanını en çok {t.maxPlayers} oyuncuya dağıt; her oyuncu tek
                 bir özellik çalışır. Bütün puanlarla özellik {t.daysAtFullPoints} antrenman gününde
-                +{displayAttribute(1)} artar, puan azaldıkça süre uzar. Her sabah ilerler (sezon
-                başlamadan da). Artınca puanlar geri gelir.
+                +{displayAttribute(1)} artar, puan azaldıkça süre uzar. Artış her sabah azar azar
+                gelir (sezon başlamadan da); yarıda bitirirsen gelen puanlar oyuncuda kalır.
+                Antrenman tamamlanınca antrenman puanları geri gelir.
               </p>
               <p className="text-sm font-medium" aria-live="polite">
                 Boşta {free}/{t.points} puan · {t.programs.length}/{t.maxPlayers} oyuncu
@@ -341,7 +346,7 @@ export function AttributeTrainingSection({ clubId }: { clubId: string }) {
                         {r.outcome === "improved" ? (
                           <span className="text-success">+{displayAttribute(1)}</span>
                         ) : (
-                          <span className="text-muted">sınırda, artmadı</span>
+                          <span className="text-muted">sınırda, durdu</span>
                         )}
                       </li>
                     ))}

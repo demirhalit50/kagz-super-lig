@@ -5,6 +5,7 @@ import {
   attributeValue,
   visibleAttributes,
   type AttributeKey,
+  type AttributeProgress,
   type Attributes,
 } from "@kagz/shared";
 import { and, eq } from "drizzle-orm";
@@ -215,7 +216,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
     }
   });
 
-  it("antrenman günü: puanla ilerler; 1'e varınca özellik artar, potansiyel ve 20 sınırında artmaz", async () => {
+  it("antrenman günü: günün payı hemen özelliğe işlenir; tam puan, 20 ve potansiyel sınırı", async () => {
     await db.delete(attributeTraining);
     const [p1, p2, p3, p4] = outfield as [
       (typeof outfield)[0],
@@ -223,60 +224,162 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       (typeof outfield)[0],
       (typeof outfield)[0],
     ];
+    const setProgress = (id: string, attributeProgress: AttributeProgress) =>
+      db.update(players).set({ attributeProgress }).where(eq(players.id, id));
+    const rowOf = async (id: string) =>
+      (await db.select().from(players).where(eq(players.id, id)))[0]!;
+    // p1: ilerlemesi dolmak üzere → bugün tam puan artar, antrenman sürer.
     await setAttr(p1.id, "pace", 12);
     await db.update(players).set({ potential: 100 }).where(eq(players.id, p1.id));
-    await setAttr(p2.id, "passing", 20);
-    // Potansiyel MY'nin altında: artış MY'yi düşüremeyeceği için her durumda sınıra dayanır.
-    const [row3] = await db.select().from(players).where(eq(players.id, p3.id));
+    await setProgress(p1.id, { pace: 0.98, passing: 0.5 });
+    // p2: 19'dan 20'ye varır → antrenman biter (20'nin ara puanı yok).
+    await setAttr(p2.id, "passing", 19);
+    await db.update(players).set({ potential: 100 }).where(eq(players.id, p2.id));
+    await setProgress(p2.id, { passing: 0.99 });
+    // p3: potansiyel MY'nin altında → tam puan artamaz, özellik sınırda durur.
     await db
       .update(players)
-      .set({ potential: row3!.currentAbility - 1 })
+      .set({ potential: (await rowOf(p3.id)).currentAbility - 1 })
       .where(eq(players.id, p3.id));
-    const almost = 1 - 1 / 28 + 1e-6;
+    await setProgress(p3.id, { vision: 0.98 });
+    const row3 = await rowOf(p3.id);
+    // p4: 2 puanla yavaş ilerler.
+    await setAttr(p4.id, "pace", 10);
+    await setProgress(p4.id, { pace: 0.1 });
     const now = new Date("2027-03-02T07:00:00+03:00");
     await db.insert(attributeTraining).values([
-      { playerId: p1.id, clubId: A.id, attribute: "pace", points: 6, progress: almost },
-      { playerId: p2.id, clubId: A.id, attribute: "passing", points: 6, progress: almost },
-      { playerId: p3.id, clubId: A.id, attribute: "vision", points: 6, progress: almost },
+      { playerId: p1.id, clubId: A.id, attribute: "pace", points: 6, progress: 0.5 },
+      { playerId: p2.id, clubId: A.id, attribute: "passing", points: 6, progress: 0.1 },
+      { playerId: p3.id, clubId: A.id, attribute: "vision", points: 6, progress: 0.1 },
       { playerId: p4.id, clubId: A.id, attribute: "pace", points: 2, progress: 0 },
     ]);
 
     const finished = await db.transaction((tx) =>
       runAttributeTraining(tx as unknown as Db, "2027-03-02", now),
     );
-    expect(finished).toBe(3);
-    const [after1] = await db.select().from(players).where(eq(players.id, p1.id));
-    expect(attributeValue(after1!.attributes, "pace")).toBe(13);
-    expect(after1!.currentAbility).toBe(computeCurrentAbility(after1!.attributes, p1.position));
-    const [after2] = await db.select().from(players).where(eq(players.id, p2.id));
-    expect(attributeValue(after2!.attributes, "passing")).toBe(20);
-    const [after3] = await db.select().from(players).where(eq(players.id, p3.id));
-    expect(after3!.attributes).toEqual(row3!.attributes);
+    expect(finished).toBe(2);
+    const after1 = await rowOf(p1.id);
+    expect(attributeValue(after1.attributes, "pace")).toBe(13);
+    expect(after1.attributeProgress.pace).toBeCloseTo(0.98 + 1 / 28 - 1, 9);
+    // Başka özelliğin ilerlemesine dokunulmaz.
+    expect(after1.attributeProgress.passing).toBe(0.5);
+    expect(after1.currentAbility).toBe(computeCurrentAbility(after1.attributes, p1.position));
+    const after2 = await rowOf(p2.id);
+    expect(attributeValue(after2.attributes, "passing")).toBe(20);
+    expect(after2.attributeProgress.passing).toBe(0);
+    const after3 = await rowOf(p3.id);
+    expect(after3.attributes).toEqual(row3.attributes);
+    expect(after3.attributeProgress.vision).toBe(0.999);
+    const after4 = await rowOf(p4.id);
+    expect(attributeValue(after4.attributes, "pace")).toBe(10);
+    expect(after4.attributeProgress.pace).toBeCloseTo(0.1 + 2 / (6 * 28), 9);
 
-    const left = await db.select().from(attributeTraining);
-    expect(left).toHaveLength(1);
-    expect(left[0]).toMatchObject({ playerId: p4.id });
-    expect(left[0]!.progress).toBeCloseTo(2 / (6 * 28), 12);
+    const left = new Map((await db.select().from(attributeTraining)).map((t) => [t.playerId, t]));
+    expect([...left.keys()].sort()).toEqual([p1.id, p4.id].sort());
+    expect(left.get(p1.id)!.progress).toBeCloseTo(0.5 + 1 / 28, 12);
+    expect(left.get(p4.id)!.progress).toBeCloseTo(2 / (6 * 28), 12);
 
     const s = await state();
-    expect(s.programs.map((p) => p.playerId)).toEqual([p4.id]);
+    // Ekrandaki değer görünen değerdir: 13 + ilerlemenin adımı (0,0157 → adım yok).
+    expect(s.programs.find((x) => x.playerId === p1.id)).toMatchObject({ value: 13 });
     expect(new Map(s.recent.map((r) => [r.playerId, r]))).toEqual(
       new Map([
         [
-          p1.id,
+          p2.id,
           {
-            playerId: p1.id,
-            firstName: p1.firstName,
-            lastName: p1.lastName,
-            attribute: "pace",
+            playerId: p2.id,
+            firstName: p2.firstName,
+            lastName: p2.lastName,
+            attribute: "passing",
             outcome: "improved",
             day: "2027-03-02",
           },
         ],
-        [p2.id, expect.objectContaining({ attribute: "passing", outcome: "capped" })],
         [p3.id, expect.objectContaining({ attribute: "vision", outcome: "capped" })],
       ]),
     );
+  });
+
+  it("28 günde gün gün +1 tam puan: ara puanlar birer birer gelir, son gün antrenman biter", async () => {
+    await db.delete(attributeTraining);
+    await db.delete(attributeTrainingResults);
+    const p1 = outfield[0]!;
+    await setAttr(p1.id, "strength", 12);
+    await db
+      .update(players)
+      .set({ potential: 100, attributeProgress: { strength: 0.3 } })
+      .where(eq(players.id, p1.id));
+    await db
+      .insert(attributeTraining)
+      .values({ playerId: p1.id, clubId: A.id, attribute: "strength", points: 6, progress: 0 });
+    const shown = async () => {
+      const [row] = await db.select().from(players).where(eq(players.id, p1.id));
+      return attributeValue(visibleAttributes(row!.attributes, row!.attributeProgress), "strength");
+    };
+    const seen = [await shown()];
+    expect(seen[0]).toBe(12.2);
+    let finishedOn = 0;
+    for (let day = 1; day <= 28; day++) {
+      const finished = await db.transaction((tx) =>
+        runAttributeTraining(
+          tx as unknown as Db,
+          `2027-04-${String(day).padStart(2, "0")}`,
+          new Date(`2027-04-${String(day).padStart(2, "0")}T07:00:00+03:00`),
+        ),
+      );
+      if (finished > 0 && finishedOn === 0) finishedOn = day;
+      seen.push(await shown());
+    }
+    // Hiç düşmez; bir günde en çok bir ara puan (ekranda +1); toplam tam 1 puan (ekranda +5).
+    for (let i = 1; i < seen.length; i++) {
+      const step = Math.round((seen[i]! - seen[i - 1]!) * 5);
+      expect(step === 0 || step === 1).toBe(true);
+    }
+    expect(seen.at(-1)).toBe(13.2);
+    expect(new Set(seen).size).toBe(6);
+    expect(finishedOn).toBe(28);
+    const [row] = await db.select().from(players).where(eq(players.id, p1.id));
+    expect(attributeValue(row!.attributes, "strength")).toBe(13);
+    expect(row!.attributeProgress.strength).toBeCloseTo(0.3, 6);
+    expect(row!.currentAbility).toBe(computeCurrentAbility(row!.attributes, row!.position));
+    expect(await db.select().from(attributeTraining)).toEqual([]);
+    expect(await db.select().from(attributeTrainingResults)).toMatchObject([
+      { playerId: p1.id, attribute: "strength", outcome: "improved", day: "2027-04-28" },
+    ]);
+  });
+
+  it("yarıda bitirilen antrenmanın kazandırdığı ara puanlar oyuncuda kalır", async () => {
+    const p1 = outfield[0]!;
+    await db
+      .update(players)
+      .set({ attributeProgress: { agility: 0 } })
+      .where(eq(players.id, p1.id));
+    await setAttr(p1.id, "agility", 11);
+    expect((await save(p1.id, "agility", 6)).statusCode).toBe(200);
+    for (let day = 1; day <= 14; day++) {
+      await db.transaction((tx) =>
+        runAttributeTraining(
+          tx as unknown as Db,
+          `2027-05-${String(day).padStart(2, "0")}`,
+          new Date(),
+        ),
+      );
+    }
+    expect((await call("DELETE", url(A.id, p1.id), cookieA)).statusCode).toBe(200);
+    const [row] = await db.select().from(players).where(eq(players.id, p1.id));
+    expect(attributeValue(row!.attributes, "agility")).toBe(11);
+    expect(row!.attributeProgress.agility).toBeCloseTo(0.5, 9);
+    expect(
+      attributeValue(visibleAttributes(row!.attributes, row!.attributeProgress), "agility"),
+    ).toBe(11.4);
+    // Yeni antrenman sıfırdan başlar (yine toplam +1 tam puan verir).
+    expect((await save(p1.id, "agility", 6)).statusCode).toBe(200);
+    expect((await state()).programs.find((x) => x.playerId === p1.id)).toMatchObject({
+      value: 11.4,
+      progress: 0,
+      daysLeft: 28,
+    });
+    await db.delete(attributeTraining);
   });
 
   it("kulüpten ayrılan oyuncunun antrenmanı biter; puanı geri gelir", async () => {
@@ -307,6 +410,12 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
         .where(eq(fixtures.id, id));
     }
     await setAttr(p1.id, "stamina", 10);
+    // İlerleme dolmak üzere: bugünün payıyla tam puan artar ve antrenman biter.
+    await db
+      .update(players)
+      .set({ potential: 100, attributeProgress: { stamina: 0.995 } })
+      .where(eq(players.id, p1.id));
+    await db.delete(attributeTraining).where(eq(attributeTraining.playerId, p1.id));
     await db
       .insert(attributeTraining)
       .values({ playerId: p1.id, clubId: A.id, attribute: "stamina", points: 6, progress: 0.99 });

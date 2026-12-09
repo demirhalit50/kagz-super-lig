@@ -4,6 +4,7 @@ import {
   attributeValue,
   visibleAttributes,
   type AttributeKey,
+  type AttributeProgress,
   type AttributeTraining,
   type AttributeTrainingErrorCode,
   type Attributes,
@@ -27,6 +28,10 @@ import { isInjured } from "../domain/discipline";
 const RECENT_RESULTS = 10;
 /** Kayan nokta artığı: ilerleme 1'e bu kadar yakınsa artış gelir. */
 const EPSILON = 1e-9;
+/** Potansiyel sınırında bekleyen özelliğin ilerlemesi (gelişimdeki değerle aynı). */
+const PROGRESS_AT_CAP = 0.999;
+
+type PlayerRow = typeof players.$inferSelect;
 
 /** Özellik antrenmanı sayıları (`settings` › `attributeTraining.*`). */
 export interface AttributeTrainingRules {
@@ -53,7 +58,7 @@ export async function attributeTrainingRules(db: Db): Promise<AttributeTrainingR
 export const dailyAttributeProgress = (points: number, rules: AttributeTrainingRules) =>
   points / (rules.points * rules.daysAtFullPoints);
 
-/** Bu ilerleme ve puanla artışa kalan antrenman günü. */
+/** Bu ilerleme ve puanla antrenmanın bitmesine kalan antrenman günü. */
 export const attributeTrainingDaysLeft = (
   progress: number,
   points: number,
@@ -73,6 +78,54 @@ function increment(a: Attributes, key: AttributeKey): Attributes {
     }
   }
   return next;
+}
+
+/** Bir antrenman gününün oyuncuya etkisi. */
+export interface TrainedAttribute {
+  attributes: Attributes;
+  progress: AttributeProgress;
+  currentAbility: number;
+  /**
+   * Antrenman burada biter: tam puan artışı MY'yi potansiyelin üstüne çıkaracağı için özellik
+   * sınırda durdu ("capped") ya da özellik 20'ye vardı ("maxed").
+   */
+  stopped: "capped" | "maxed" | null;
+}
+
+/**
+ * Antrenmanın günlük payını oyuncunun özellik ilerlemesine ekler (GAME_DESIGN › Özellik
+ * antrenmanı, Ara puanlar). Normal gelişimle AYNI birikimi besler: ara puan gün gün artar,
+ * ilerleme 1'i geçince tam puan artar. Tam puan MY'yi potansiyelin üstüne çıkaracaksa artmaz,
+ * ilerleme sınırın hemen altında (0,999) bekler (gelişimdeki kuralın aynısı). Saf fonksiyon.
+ */
+export function trainAttribute(
+  player: Pick<PlayerRow, "attributes" | "attributeProgress" | "position" | "potential">,
+  key: AttributeKey,
+  delta: number,
+): TrainedAttribute {
+  const progress: AttributeProgress = { ...player.attributeProgress };
+  const same = (stopped: TrainedAttribute["stopped"]): TrainedAttribute => ({
+    attributes: player.attributes,
+    progress,
+    currentAbility: computeCurrentAbility(player.attributes, player.position),
+    stopped,
+  });
+  if (attributeValue(player.attributes, key) >= 20) return same("maxed");
+  const acc = (progress[key] ?? 0) + delta;
+  if (acc < 1 - EPSILON) {
+    progress[key] = acc;
+    return same(null);
+  }
+  const attributes = increment(player.attributes, key);
+  const currentAbility = computeCurrentAbility(attributes, player.position);
+  if (currentAbility > player.potential) {
+    progress[key] = PROGRESS_AT_CAP;
+    return same("capped");
+  }
+  const maxed = attributeValue(attributes, key) >= 20;
+  // 20'deki özellik ilerleme biriktirmez (ara puanı yoktur).
+  progress[key] = maxed ? 0 : Math.max(0, acc - 1);
+  return { attributes, progress, currentAbility, stopped: maxed ? "maxed" : null };
 }
 
 const conflict = (code: AttributeTrainingErrorCode, message: string) =>
@@ -133,8 +186,9 @@ export async function attributeTrainingOf(db: Db, clubId: string): Promise<Attri
 
 /**
  * Oyuncunun özellik antrenmanını başlatır ya da değiştirir. Aynı özellikte yalnızca puan değişirse
- * ilerleme korunur; başka özellik seçilirse sıfırdan başlar. Kulübün puanı ve oyuncu sınırı aşılmaz;
- * 20'deki özellik ve saha oyuncusu için kalecilik çalışılamaz.
+ * antrenman kaldığı yerden sürer; başka özellik seçilirse yenisi sıfırdan başlar (o güne kadar
+ * işlenen ara puanlar oyuncuda kalır). Kulübün puanı ve oyuncu sınırı aşılmaz; 20'deki özellik ve
+ * saha oyuncusu için kalecilik çalışılamaz.
  */
 export async function saveAttributeTraining(
   db: Db,
@@ -211,7 +265,10 @@ export async function saveAttributeTraining(
   });
 }
 
-/** Antrenmanı bitirir; puanlar geri gelir, ilerleme silinir. Yoksa 404. */
+/**
+ * Antrenmanı bitirir; puanlar geri gelir. O güne kadar işlenen ara puanlar oyuncuda kalır (günün
+ * payı her sabah özelliğe işlenir). Yoksa 404.
+ */
 export async function cancelAttributeTraining(
   db: Db,
   clubId: string,
@@ -224,14 +281,6 @@ export async function cancelAttributeTraining(
   if (deleted.length === 0) throw notFound("Özellik antrenmanı");
 }
 
-/**
- * Bir antrenman günü (günlük gelişimle aynı işlemde, ondan önce: günün kaydı artışı da içerir).
- * Her antrenman puanı kadar ilerler; 1'e varınca özellik 1 artar (MY potansiyeli geçecekse ya da
- * özellik 20'deyse artmaz), antrenman biter ve sonucu kaydedilir. Kulüpten ayrılan oyuncunun
- * antrenmanı silinir; çöp kutusundaki kulübün antrenmanı donar.
- *
- * @returns Biten antrenman sayısı.
- */
 /**
  * Günün özellik antrenmanını bir kez işler (`attribute_training_days`); o gün işlendiyse false.
  * Çağıran işlem gelişim kilidini (`DEVELOPMENT_LOCK`) tutar.
@@ -247,6 +296,17 @@ export async function runAttributeTrainingDay(tx: Db, day: string, now: Date): P
   return true;
 }
 
+/**
+ * Bir antrenman günü (günlük gelişimle aynı işlemde, ondan önce: günün kaydı artışı da içerir).
+ * Her antrenman puanı kadar ilerler ve o günün payı hemen oyuncunun özelliğine işlenir
+ * (`trainAttribute`): özellik tek seferde değil gün gün, ara puanlarla artar. Antrenman toplam bir
+ * tam puanlık ilerleme verince biter ("improved"); özellik 20'ye varırsa da biter. Tam puan MY'yi
+ * potansiyelin üstüne çıkaracaksa özellik sınırda durur ve antrenman biter ("capped"). Biten
+ * antrenmanın sonucu kaydedilir, puanlar geri gelir. Kulüpten ayrılan oyuncunun antrenmanı silinir;
+ * çöp kutusundaki kulübün antrenmanı donar.
+ *
+ * @returns Biten antrenman sayısı.
+ */
 export async function runAttributeTraining(tx: Db, day: string, now: Date): Promise<number> {
   const rules = await attributeTrainingRules(tx);
   const rows = await tx
@@ -272,32 +332,33 @@ export async function runAttributeTraining(tx: Db, day: string, now: Date): Prom
     if (!active.has(p.id)) continue;
     // Sakat oyuncu antrenman yapmaz: çalışması sakatlık bitene kadar bekler (Halit kararı, 2026-12-06).
     if (isInjured(p.injuredUntil, now)) continue;
-    const progress = t.progress + dailyAttributeProgress(t.points, rules);
-    if (progress < 1 - EPSILON) {
+    // Antrenman toplamda tam bir puanlık ilerleme verir: son günün payı kalanı aşmaz.
+    const delta = Math.min(dailyAttributeProgress(t.points, rules), Math.max(0, 1 - t.progress));
+    const trained = trainAttribute(p, t.attribute, delta);
+    await tx
+      .update(players)
+      .set({
+        attributes: trained.attributes,
+        attributeProgress: trained.progress,
+        currentAbility: trained.currentAbility,
+        updatedAt: now,
+      })
+      .where(eq(players.id, p.id));
+    const progress = t.progress + delta;
+    const done = progress >= 1 - EPSILON;
+    if (!done && trained.stopped === null) {
       await tx
         .update(attributeTraining)
         .set({ progress, updatedAt: now })
         .where(eq(attributeTraining.playerId, p.id));
       continue;
     }
-    let outcome: "improved" | "capped" = "capped";
-    if (attributeValue(p.attributes, t.attribute) < 20) {
-      const attributes = increment(p.attributes, t.attribute);
-      const currentAbility = computeCurrentAbility(attributes, p.position);
-      if (currentAbility <= p.potential) {
-        await tx
-          .update(players)
-          .set({ attributes, currentAbility, updatedAt: now })
-          .where(eq(players.id, p.id));
-        outcome = "improved";
-      }
-    }
     await tx.delete(attributeTraining).where(eq(attributeTraining.playerId, p.id));
     await tx.insert(attributeTrainingResults).values({
       clubId: t.clubId,
       playerId: p.id,
       attribute: t.attribute,
-      outcome,
+      outcome: trained.stopped === "capped" ? "capped" : "improved",
       day,
       createdAt: now,
     });
