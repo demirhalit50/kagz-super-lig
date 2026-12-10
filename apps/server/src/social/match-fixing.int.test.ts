@@ -3,6 +3,7 @@ import {
   MatchFixingCasesSchema,
   MatchFixingDetailSchema,
   MatchFixingPenaltyResultSchema,
+  MatchFixingSimulationSchema,
   type Tactic,
 } from "@kagz/shared";
 import { and, eq } from "drizzle-orm";
@@ -18,6 +19,7 @@ import {
   news,
   players,
   pointDeductions,
+  settings,
   tactics,
   users,
 } from "../db/schema";
@@ -26,6 +28,7 @@ import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { balanceOf } from "./betting";
 import { matchFixingMorale } from "./match-fixing-penalty";
+import { runDueMatchFixingSimulation } from "./match-fixing-simulation";
 import {
   addAdmin,
   addFixture,
@@ -274,5 +277,30 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
       (await call("/audit-log?limit=100", ownerCookie)).json().entries as { action: string }[]
     ).map((e) => e.action);
     expect(ownerActions).toContain("matchFixing.penalty");
+  }, 60_000);
+
+  it("karşı-olgu simülasyonu: sıraya girer, maç günü işinde hesaplanır", async () => {
+    await db
+      .insert(settings)
+      .values({ key: "matchFixing.simulations", value: 10 })
+      .onConflictDoUpdate({ target: settings.key, set: { value: 10 } });
+    const queued = await post(`/admin/match-fixing/${fixtureId}/simulate`, adminCookie, {});
+    expect(queued.statusCode, queued.body).toBe(200);
+    expect(MatchFixingSimulationSchema.parse(queued.json())).toMatchObject({
+      status: "pending",
+      runs: 10,
+    });
+    expect(await runDueMatchFixingSimulation(db, new Date())).toBe(fixtureId);
+    expect(await runDueMatchFixingSimulation(db, new Date())).toBeNull();
+    const detail = MatchFixingDetailSchema.parse(
+      (await call(`/admin/match-fixing/${fixtureId}`, adminCookie)).json(),
+    );
+    expect(detail.simulation.status).toBe("done");
+    expect(detail.simulation.clubs.map((c) => c.clubId).sort()).toEqual([A.id, B.id].sort());
+    const a = detail.simulation.clubs.find((c) => c.clubId === A.id)!;
+    expect(a.played.win + a.played.draw + a.played.loss).toBeCloseTo(1);
+    // Zaten bittiyse olduğu gibi döner.
+    const again = await post(`/admin/match-fixing/${fixtureId}/simulate`, adminCookie, {});
+    expect(MatchFixingSimulationSchema.parse(again.json()).status).toBe("done");
   }, 60_000);
 });
