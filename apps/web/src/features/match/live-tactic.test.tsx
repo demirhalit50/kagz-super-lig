@@ -58,7 +58,7 @@ const status = async (): Promise<LiveTacticStatus> =>
 describe("canlı taktik (mock)", () => {
   it("menajer durumu görür; değişiklik maçı emrin dakikasından sonra değiştirir", async () => {
     const before = await status();
-    expect(before).toMatchObject({ open: true, windows: { used: 0, total: 3 } });
+    expect(before).toMatchObject({ open: true, windows: { used: 0, total: null } });
     const old = getResult(live).events;
     const out = before.lineup.find((s) => s.slot === 9)!.playerId;
     const incoming = before.bench[0]!;
@@ -126,6 +126,17 @@ describe("canlı taktik (mock)", () => {
     const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
     const bench = screen.getByRole("region", { name: "Yedekler" });
     expect(screen.getAllByRole("button", { name: "Değişiklik yok" })[0]).toBeDisabled();
+    // Pencere sınırı yok; oyuncu değişikliği kalan hak olarak yazılır ("0/5" değil).
+    expect(screen.getAllByText(/Taktik değişikliği sınırsız/).length).toBeGreaterThan(0);
+    const left = s.substitutions.max - s.substitutions.used;
+    expect(
+      screen.getAllByText((_, el) =>
+        new RegExp(`^Kalan oyuncu değişikliği:? ${left} ?/ ?${s.substitutions.max}$`).test(
+          el?.textContent?.trim() ?? "",
+        ),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/Kalan değişiklik penceresi/)).toBeNull();
 
     const full = (id: string) => {
       const p = players.find((x) => x.id === id)!;

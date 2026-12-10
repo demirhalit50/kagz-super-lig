@@ -298,22 +298,35 @@ export function LiveTacticStatusLine({
   status: LiveTacticStatus;
   compact?: boolean;
 }) {
-  const windowsLeft = Math.max(0, status.windows.total - status.windows.used);
+  const { total } = status.windows;
+  const windowsLeft = total === null ? null : Math.max(0, total - status.windows.used);
+  // Kalan hak gösterilir: "0/5" gibi kullanılanı yazmak "hakkın yok" diye okunuyordu.
+  const subsLeft = Math.max(0, status.substitutions.max - status.substitutions.used);
   return (
     <div role="status" className="flex flex-col gap-1 rounded-md bg-surface-2 px-3 py-2 text-sm">
       {compact ? (
         <span>
-          Pencere <strong>{windowsLeft}</strong>/{status.windows.total} · Değişiklik{" "}
-          {status.substitutions.used}/{status.substitutions.max}
+          {windowsLeft === null ? (
+            "Taktik değişikliği sınırsız"
+          ) : (
+            <>
+              Kalan pencere <strong>{windowsLeft}</strong>/{total}
+            </>
+          )}{" "}
+          · Kalan oyuncu değişikliği <strong>{subsLeft}</strong>/{status.substitutions.max}
         </span>
       ) : (
         <>
+          {windowsLeft === null ? (
+            <span>Taktik değişikliği sınırsız: biri devreye girince yenisini yapabilirsin.</span>
+          ) : (
+            <span>
+              Kalan değişiklik penceresi: <strong>{windowsLeft}</strong> / {total}
+              {!status.halfTimeUsed && " (devre arası ayrıca sayılmaz)"}
+            </span>
+          )}
           <span>
-            Kalan değişiklik penceresi: <strong>{windowsLeft}</strong> / {status.windows.total}
-            {!status.halfTimeUsed && " (devre arası ayrıca sayılmaz)"}
-          </span>
-          <span>
-            Oyuncu değişikliği: {status.substitutions.used} / {status.substitutions.max}
+            Kalan oyuncu değişikliği: <strong>{subsLeft}</strong> / {status.substitutions.max}
           </span>
         </>
       )}

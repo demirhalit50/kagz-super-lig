@@ -480,11 +480,13 @@ export const SETTINGS = {
     default: [...LIVE_SPEEDS],
     description: "Adminin bir maç gününün tüm maçları için seçebileceği yayın hızları",
   },
-  // GAME_DESIGN › Canlı taktik değişikliği (Halit kararı, 2026-12-03).
+  // GAME_DESIGN › Canlı taktik değişikliği (Halit kararı, 2026-12-03; sınırsız: kullanıcı kararı,
+  // 2026-12-10).
   "live.tacticWindows": {
     schema: z.number().int().min(0).max(10),
     default: DEFAULT_LIVE_TACTIC_WINDOWS,
-    description: "Canlı maçta takım başına taktik değişikliği penceresi (devre arası saymaz)",
+    description:
+      "Canlı maçta takım başına taktik değişikliği penceresi (devre arası saymaz; 0 = sınırsız)",
   },
   "live.tacticLeadSeconds": {
     // Canlı yayının önden gönderdiği süre (30) + görsel hareketin ileriye bakışı (30) altında

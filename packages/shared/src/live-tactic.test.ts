@@ -179,6 +179,36 @@ describe("canlı taktik", () => {
     ).toBe("notLive");
   });
 
+  it("durum: pencere 0 ise sınırsız, yalnızca bekleyen değişiklik yenisini engeller", () => {
+    const order = (minute: number): LiveTacticOrder => ({
+      side: "home",
+      minute,
+      change: { instructions: DEFAULT_INSTRUCTIONS },
+    });
+    const unlimited = { ...base, windows: 0 };
+    const many = [5, 10, 20, 30, 40, 45, 50, 60].map(order);
+    expect(liveTacticStatus({ ...unlimited, orders: [], events: [], now: 600 })).toMatchObject({
+      open: true,
+      closedReason: null,
+      windows: { used: 0, total: null },
+    });
+    expect(liveTacticStatus({ ...unlimited, orders: many, events: [], now: 3700 })).toMatchObject({
+      open: true,
+      closedReason: null,
+      windows: { used: 7, total: null },
+    });
+    expect(
+      liveTacticStatus({ ...unlimited, orders: [...many, order(63)], events: [], now: 3700 }),
+    ).toMatchObject({ open: false, closedReason: "pending" });
+    // Devre arası değişikliği beklerken (ikinci yarı başlayana kadar) yenisi yapılamaz.
+    expect(
+      liveTacticStatus({ ...unlimited, orders: [order(45)], events: [], now: 2650 }),
+    ).toMatchObject({ open: false, closedReason: "pending", halfTimeUsed: true });
+    expect(liveTacticStatus({ ...unlimited, orders: [], events: [], now: 5340 })).toMatchObject({
+      closedReason: "tooLate",
+    });
+  });
+
   it("durum, ilk yarının bittiği anı olaylardan bulur (uzatma dakikaları)", () => {
     const order = (minute: number): LiveTacticOrder => ({
       side: "home",
