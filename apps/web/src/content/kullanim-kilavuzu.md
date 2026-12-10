@@ -528,7 +528,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 ## 12. Tesisler (**Tesisler** sayfası)
 
 - **Üç tesis vardır:** **Stadyum**, **Altyapı** ve **Scout ağı**. Hepsi 5 seviyedir, herkes seviye 1'den başlar.
-- **İnşaat:** Süre seviyeye göre: 2. seviye 2 gün, 3. seviye 3 gün, 4. seviye 5 gün, 5. seviye 7 gün.
+- **İnşaat:** Süre seviyeye göre: 2. seviye 3 gün, 3. seviye 5 gün, 4. seviye 7 gün, 5. seviye 10 gün.
   - Bedel inşaat başlarken peşin ödenir; başlayan inşaat iptal edilmez.
   - Bir tesiste aynı anda tek seviye yapılır; farklı tesisler aynı anda yapılabilir.
 - **Bakım:** Her seviyede artar, her hafta ödenir.

@@ -15,7 +15,7 @@ import { clubs } from "./data";
 import { addTransaction } from "./economy";
 
 /** 2., 3., 4. ve 5. seviyenin inşaat süresi (gün; sunucu varsayılanı). */
-const CONSTRUCTION_DAYS = [2, 3, 5, 7];
+const CONSTRUCTION_DAYS = [3, 5, 7, 10];
 const DAY = 86_400_000;
 
 const STADIUM_CAPACITY = [12_000, 18_000, 25_000, 32_000, 40_000];

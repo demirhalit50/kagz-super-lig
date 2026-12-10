@@ -497,7 +497,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 
 **Altyapı tesisi:** Aynı mantıkla 5 seviye (etkisi PAF bölümündeki tabloda). Stadyum ile altyapı aynı bütçeden beslenir.
 
-**Tesis sayıları (Hamıbıra kararı, 2026-12-02):** İnşaat süresi seviyeye göredir: **2. seviye 2 gün, 3. seviye 3 gün, 4. seviye 5 gün, 5. seviye 7 gün** (1'den 5'e toplam 17 gün). **Değişti (kullanıcı kararı, 2026-12-09):** önce her seviye 14 gündü (1'den 5'e 56 gün, sezonun üçte biri); asıl sınır zaten bedel olduğu için süre yalnızca bekletiyordu. Süren inşaatlar da başladıkları andan yeni süre kadar sonra biter (hiçbiri uzamaz). Bedel inşaat başlarken peşin ödenir, başlayan inşaat iptal edilmez; inşaat bitene kadar eski seviye ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir, bir tesiste aynı anda tek seviye. Bakım, maaşlar gibi her hafta maçtan sonra ödenir.
+**Tesis sayıları (Hamıbıra kararı, 2026-12-02):** İnşaat süresi seviyeye göredir: **2. seviye 3 gün, 3. seviye 5 gün, 4. seviye 7 gün, 5. seviye 10 gün** (1'den 5'e toplam 25 gün). **Değişti (kullanıcı kararı, 2026-12-09):** önce her seviye 14 gündü (1'den 5'e 56 gün, sezonun üçte biri); asıl sınır zaten bedel olduğu için süre yalnızca bekletiyordu. Süren inşaatlar da başladıkları andan yeni süre kadar sonra biter (hiçbiri uzamaz). **Yeniden değişti (kullanıcı kararı, 2026-12-10):** 2 / 3 / 5 / 7 gün (toplam 17) biraz kısa bulundu, 3 / 5 / 7 / 10 gün oldu. Bitiş anı inşaat başlarken yazıldığı için o sırada süren inşaatlar eski süreyle biter. Bedel inşaat başlarken peşin ödenir, başlayan inşaat iptal edilmez; inşaat bitene kadar eski seviye ve eski bakım geçerlidir. Stadyum ve altyapı ayrı ayrı inşa edilebilir, bir tesiste aynı anda tek seviye. Bakım, maaşlar gibi her hafta maçtan sonra ödenir.
 
 | Seviye | Stadyum kapasitesi | Stadyum yükseltme | Stadyum bakımı / sezon | Altyapı yükseltme | Altyapı bakımı / sezon |
 | ------ | ------------------ | ----------------- | ---------------------- | ----------------- | ---------------------- |
@@ -509,7 +509,7 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 
 Sayılar `settings` › `facility.constructionDays` (2.–5. seviyenin süresi, sırayla), `facility.stadium`, `facility.academy` içindedir.
 
-**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, aynı inşaat süreleri (2 / 3 / 5 / 7 gün), peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör, genç yetenek avcısı ve analist aday listelerinin uzunluğunu ve kalitesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
+**Scout ağı (Halit kararı, 2026-12-04):** Stadyum ve altyapının yanında üçüncü tesis. Aynı kurallar geçerlidir: 5 seviye, aynı inşaat süreleri (3 / 5 / 7 / 10 gün), peşin bedel, haftalık bakım, aynı anda tek seviye. Antrenör, genç yetenek avcısı ve analist aday listelerinin uzunluğunu ve kalitesini belirler (bkz. Antrenör › Doğrudan anlaşma ve antrenör scout'u). Her kulüp seviye 1'le başlar.
 
 | Seviye | Aday sayısı / hafta | Aday seviyesi kayması | Yükseltme | Bakım / sezon |
 | ------ | ------------------- | --------------------- | --------- | ------------- |

@@ -1643,8 +1643,9 @@ export const SETTINGS = {
   // --- Tesisler (GAME_DESIGN › Stadyum ve ekonomi; Hamıbıra kararı, 2026-12-02) ---
   "facility.constructionDays": {
     schema: z.array(z.number().int().min(1).max(120)).length(FACILITY_MAX_LEVEL - 1),
-    // Kullanıcı kararı (2026-12-09): her seviye 14 gün çok uzundu; seviyeye göre kısa.
-    default: [2, 3, 5, 7],
+    // Kullanıcı kararı (2026-12-09): her seviye 14 gün çok uzundu, 2 / 3 / 5 / 7 oldu; 2026-12-10:
+    // biraz uzun olsun, 3 / 5 / 7 / 10.
+    default: [3, 5, 7, 10],
     description:
       "İnşaat süresi (gün): 2., 3., 4. ve 5. seviyeye yükseltme için sırayla (tesislerin üçünde aynı)",
   },
