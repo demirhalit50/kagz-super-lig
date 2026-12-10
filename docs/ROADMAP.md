@@ -104,6 +104,7 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; yap�
 - [x] [B] (web) Antrenman ve inşaat süreleri baştan (kullanıcı kararı, 2026-12-09; GAME_DESIGN › Özellik antrenmanı, Stadyum ve ekonomi): özellik antrenmanı 6 puanla 28 yerine 7 günde +5 ve her +5'ten sonra kendiliğinden sürer (yalnızca 20'de ya da potansiyel sınırında biter); inşaat her seviye 14 gün yerine 2 / 3 / 5 / 7 gün, süren inşaatlar da kısalır
 - [x] [B] (web) Antrenman odağında çalışma oranı, taktikte benimseme oranı (kullanıcı isteği, 2026-12-10; GAME_DESIGN › Gelişim, Taktik uyumu): antrenman ekranında her odak seçeneğinin altında dört grubun Dengeli'ye göre gelişim hızı (%120 / %93, ayardan); taktik ekranında her formasyonun benimseme yüzdesi, seçilende verim kaybı ve tam alışmak için kalan maç, senaryo formasyonunda da yüzde
 - [x] [B] İnşaat süreleri biraz uzadı (kullanıcı kararı, 2026-12-10; GAME_DESIGN › Tesis sayıları): 2 / 3 / 5 / 7 gün → 3 / 5 / 7 / 10 gün (toplam 17 → 25); süren inşaatlar eski süreyle biter
+- [x] [B] Telefon bildiriminde sessiz saat 01:00'de başlar (kullanıcı kararı, 2026-12-10; GAME_DESIGN › Teknik notlar › Telefon bildirimi): 00:00–08:00 → 01:00–08:00; kış dalgalarının 01:00'deki bitişi için 00:50 "dalga bitiyor" bildirimi artık gider
 
 ## Notlar
 

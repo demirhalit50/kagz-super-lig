@@ -1,5 +1,6 @@
 import { DEFAULT_PUSH_PREFERENCES } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
+import { SETTINGS } from "../settings/defaults";
 import { isQuietHour, planPushes, quietMinutes, type PushCandidate } from "./notify";
 import { isPushEndpoint } from "./sender";
 
@@ -29,6 +30,15 @@ describe("telefon bildirimi kuralları", () => {
     expect(quietMinutes(night)).toBe(480);
     expect(quietMinutes({ start: 22, end: 6 })).toBe(480);
     expect(quietMinutes({ start: 4, end: 4 })).toBe(0);
+  });
+
+  it("varsayılan sessiz saat 01–08: gece yarısından sonraki ilk saat açık (kış dalgası 00:50)", () => {
+    const quiet = SETTINGS["push.quietHours"].default;
+    expect(isQuietHour(0, quiet)).toBe(false);
+    expect(isQuietHour(1, quiet)).toBe(true);
+    expect(isQuietHour(7, quiet)).toBe(true);
+    expect(isQuietHour(8, quiet)).toBe(false);
+    expect(quietMinutes(quiet)).toBe(420);
   });
 
   it("saatlik sınır: maç önce, sonra eskiden yeniye; fazlası gitmez", () => {
