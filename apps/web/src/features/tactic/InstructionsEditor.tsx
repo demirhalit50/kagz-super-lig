@@ -28,6 +28,7 @@ import {
   PlayStyleOptionsSet,
   TargetForwardPicker,
 } from "./Pack3Editors";
+import type { FamiliarityMap } from "./familiarity";
 import { ScenarioFormationEditor } from "./ScenarioFormationEditor";
 import { SubstitutionsEditor } from "./SubstitutionsEditor";
 import {
@@ -201,7 +202,10 @@ export function InstructionsEditor({
   onChange,
   pack2 = isFeatureReady("tacticsPack2"),
   pack3 = isFeatureReady("tacticsPack3"),
+  familiarity,
 }: {
+  /** Takımın formasyonları benimseme oranı (senaryo formasyonu seçiminde gösterilir). */
+  familiarity?: FamiliarityMap;
   /** Paket 3 seçenekleri gösterilsin mi (motor desteklemeden gerçek modda kapalı). */
   pack3?: boolean;
   /** Paket 2 seçenekleri gösterilsin mi (motor desteklemeden gerçek modda kapalı). */
@@ -460,6 +464,7 @@ export function InstructionsEditor({
                     players={players}
                     which={s.key}
                     title={s.title}
+                    familiarity={familiarity}
                     onChange={onChange}
                   />
                 )}

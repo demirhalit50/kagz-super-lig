@@ -7,6 +7,7 @@ import { forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { viewerPotentialView } from "../league/scouting";
 import { moveSquadPlayer, saveAgeOutDecision, saveYouthLineup, youthSquad } from "../league/youth";
+import { trainingRates } from "../league/development";
 import { youthLeague } from "../league/youth-league";
 
 /** PAF takım uçları (GAME_DESIGN › PAF takım ve altyapı). */
@@ -63,7 +64,12 @@ export function youthRoutes(app: FastifyInstance, deps: AppDeps) {
       .from(clubs)
       .where(eq(clubs.id, clubId));
     if (!row) throw notFound("Kulüp");
-    return { clubId, focus: row.focus, updatedAt: row.updatedAt?.toISOString() ?? null };
+    return {
+      clubId,
+      focus: row.focus,
+      updatedAt: row.updatedAt?.toISOString() ?? null,
+      rates: await trainingRates(db),
+    };
   };
   registerRoute(app, contract.getYouthTraining, async ({ params, user }) => {
     assertOwner(user?.clubId, params.clubId);

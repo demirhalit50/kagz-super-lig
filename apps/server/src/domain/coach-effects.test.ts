@@ -9,6 +9,8 @@ import {
   developmentMultipliers,
   injuryRiskFactor,
   recoveryFactor,
+  familiarity,
+  neededWithinWindow,
   unfamiliarity,
 } from "./coach-effects";
 
@@ -145,5 +147,27 @@ describe("taktik uyumu", () => {
     expect(unfamiliarity("4-3-3", history, 3, F)).toBe(0);
     // Pencereden çıkan formasyon unutulur.
     expect(unfamiliarity("4-4-2", many("4-3-3", 10), 3, F)).toBeCloseTo(0.06, 10);
+  });
+
+  it("benimseme oranı aynı sayımdan: yüzde, verim kaybı ve kalan maç", () => {
+    const old = many("4-4-2", 10);
+    const after = (played: number) => [...many("4-3-3", played), ...old];
+    expect(familiarity("4-3-3", after(0), 3, F)).toEqual({
+      percent: 0,
+      loss: 0.06,
+      matchesLeft: 3,
+    });
+    const one = familiarity("4-3-3", after(1), 3, F);
+    expect(one).toMatchObject({ percent: 33, matchesLeft: 2 });
+    expect(one.loss).toBeCloseTo(unfamiliarity("4-3-3", after(1), 3, F), 12);
+    expect(familiarity("4-3-3", after(2), 3, F)).toMatchObject({ percent: 67, matchesLeft: 1 });
+    expect(familiarity("4-3-3", after(3), 3, F)).toEqual({ percent: 100, loss: 0, matchesLeft: 0 });
+    expect(familiarity("4-4-2", after(1), 3, F)).toEqual({ percent: 100, loss: 0, matchesLeft: 0 });
+    // Hiç maçı olmayan takım ve kapalı kayıp: hepsi tam.
+    expect(familiarity("4-3-3", [], 3, F)).toEqual({ percent: 100, loss: 0, matchesLeft: 0 });
+    expect(familiarity("4-3-3", old, 3, { ...F, maxLoss: 0 })).toMatchObject({ percent: 100 });
+    // Gereken maç pencereyle sınırlıdır.
+    expect(neededWithinWindow(30, F)).toBe(10);
+    expect(neededWithinWindow(0, F)).toBe(1);
   });
 });

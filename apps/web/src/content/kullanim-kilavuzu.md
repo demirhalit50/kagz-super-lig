@@ -318,6 +318,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Rakip ne görür:** Maçtan önce formasyonun ve ilk 11'in görünür. Talimatların, rollerin ve senaryoların gizlidir. Maçtan sonra doğrulama için maçın bütün girdisi açıklanır.
 - **Rakip analizi:** Taktik ekranında sıradaki rakibin son 3 maçı görünür: formasyon, skor ve talimatlar, altında kısa bir özet. Bunu yalnızca sen görürsün.
 - **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç biraz verim kaybeder. Bu süreyi antrenörün **taktik bilgisi** kısaltır.
+  - Taktik ekranında her formasyonun altında takımın onu **benimseme oranı** yazar. Seçtiğin formasyonun altında o maçtaki verim kaybını ve tam alışmak için kaç maç daha oynaman gerektiğini görürsün.
 
 ### Basın toplantısı (Ana sayfa)
 
@@ -381,7 +382,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
     - Hiç oynamayan ×0,5.
   - **Maç puanı:** Son 4 lig maçının ortalaması 6,5'in üstündeyse daha hızlı, altındaysa daha yavaş (×0,85–×1,15).
   - **Antrenör:** Hücum, savunma, kondisyoner ve genç geliştirme özellikleri.
-  - **Antrenman odağı:** Seçilen özellik grubu ×1,20, diğerleri ×0,93. "Dengeli"de hepsi ×1. Değişiklik ertesi sabah geçerli olur.
+  - **Antrenman odağı:** Seçilen özellik grubu ×1,20, diğerleri ×0,93. "Dengeli"de hepsi ×1. Değişiklik ertesi sabah geçerli olur. Antrenman ekranında her seçeneğin altında dört grubun **çalışma oranı** yazar (ör. Teknik seçilince Teknik %120, diğerleri %93).
 - **Örnek:** 17 yaşında, MY 50, potansiyeli 85 olan ortalama bir oyuncu düzenli oynarsa yaklaşık 21 yaşında 71'e, 25'inde 76'ya çıkar. Bu, sezonda yaklaşık 5–7 MY demektir.
 - **Özellik antrenmanı:**
   - Kulübünün **6 antrenman puanı** vardır. Puanları **en çok 3 oyuncuya** dağıtırsın; her oyuncu tek bir özellik çalışır.

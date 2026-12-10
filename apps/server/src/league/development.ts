@@ -10,6 +10,7 @@ import {
   visibleAttributes,
   type Attributes,
   type MatchRatings,
+  type TrainingRates,
   type TrainingReport,
   type TrainingReportEntry,
 } from "@kagz/shared";
@@ -41,6 +42,14 @@ import { isInjured } from "../domain/discipline";
 /** Süre faktörü (S) kaç maça bakar: GAME_DESIGN "son 4 hafta". */
 const MINUTES_WINDOW = 4;
 const HISTORY_BATCH = 200;
+
+/** Antrenman odağının çarpanları (ekranda çalışma oranı olarak; A takım ve PAF aynı). */
+export async function trainingRates(db: Db): Promise<TrainingRates> {
+  return {
+    focus: await getSetting(db, "training.focusMultiplier"),
+    other: await getSetting(db, "training.otherMultiplier"),
+  };
+}
 
 /** Gelişim sayıları (`settings` › `development.*`, `training.*`). */
 export async function developmentRules(db: Db): Promise<DevelopmentRules> {

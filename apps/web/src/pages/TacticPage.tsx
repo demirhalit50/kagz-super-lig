@@ -10,6 +10,7 @@ import {
   type KitKind,
   type PlayerPublic,
   type Tactic,
+  type TacticFamiliarity,
 } from "@kagz/shared";
 import { Save, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +27,11 @@ import {
   toTactic,
   type LineupDraft,
 } from "@/features/tactic/lineup-editor";
+import {
+  familiarityMap,
+  FormationFamiliarityNote,
+  type FamiliarityMap,
+} from "@/features/tactic/familiarity";
 import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
@@ -105,6 +111,7 @@ export function TacticPage() {
       club={club.data.club}
       players={club.data.players}
       saved={tactic.data?.tactic?.tactic ?? null}
+      familiarity={tactic.data?.familiarity ?? null}
     />
   );
 }
@@ -132,11 +139,13 @@ function TacticEditor({
   club,
   players,
   saved,
+  familiarity,
 }: {
   clubId: string;
   club: Club;
   players: PlayerPublic[];
   saved: Tactic | null;
+  familiarity: TacticFamiliarity | null;
 }) {
   const [{ draft: initial, fromSaved }] = useState(() => initialDraft(players, saved));
   const [draft, setDraft] = useState(initial);
@@ -161,6 +170,7 @@ function TacticEditor({
   const nextKind = nextMatchKitKind(clubId, club, next.data, clubs.data);
   const [kitChoice, setKitChoice] = useState<KitKind | null>(null);
   const kitKind = kitChoice ?? nextKind;
+  const familiar = useMemo(() => familiarityMap(familiarity), [familiarity]);
   const summary = lineupSummary(draft, players, (id) => status?.[id]?.condition);
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
@@ -217,6 +227,7 @@ function TacticEditor({
             <div className="flex items-center gap-2">
               <FormationPicker
                 value={draft.formation}
+                familiarity={familiar}
                 onChange={(f) => setDraft(changeFormation(draft, f, players))}
               />
               <Button
@@ -253,6 +264,7 @@ function TacticEditor({
                 ))}
               </div>
             </div>
+            <FormationFamiliarityNote familiarity={familiarity} formation={draft.formation} />
             <UnavailableWarning draft={draft} players={players} />
             <LineupEditor
               draft={draft}
@@ -268,6 +280,7 @@ function TacticEditor({
           <InstructionsEditor
             draft={draft}
             players={players}
+            familiarity={familiar}
             opponent={next.data}
             advanced={advanced}
             onAdvancedChange={setAdvanced}
@@ -343,12 +356,17 @@ function UnavailableWarning({ draft, players }: { draft: LineupDraft; players: P
   );
 }
 
-/** Formasyon seçimi: telefonda tek satır, yana kaydırılır; seçili olan görünür alana kayar. */
+/**
+ * Formasyon seçimi: telefonda tek satır, yana kaydırılır; seçili olan görünür alana kayar. Her
+ * formasyonun altında takımın onu benimseme oranı yazar.
+ */
 function FormationPicker({
   value,
+  familiarity,
   onChange,
 }: {
   value: (typeof FORMATIONS)[number];
+  familiarity: FamiliarityMap;
   onChange: (f: (typeof FORMATIONS)[number]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -369,21 +387,28 @@ function FormationPicker({
       aria-label="Formasyon"
       className="relative flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto pr-6 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.5rem),transparent)] [scrollbar-width:none]"
     >
-      {FORMATIONS.map((f) => (
-        <button
-          key={f}
-          type="button"
-          role="radio"
-          aria-checked={value === f}
-          onClick={() => onChange(f)}
-          className={cn(
-            "min-h-11 shrink-0 snap-start rounded-md border px-3 font-display text-sm font-bold tabular-nums",
-            value === f ? "border-home bg-home/15 text-home" : "border-border hover:bg-surface-2",
-          )}
-        >
-          {f}
-        </button>
-      ))}
+      {FORMATIONS.map((f) => {
+        const percent = familiarity.get(f)?.percent;
+        return (
+          <button
+            key={f}
+            type="button"
+            role="radio"
+            aria-checked={value === f}
+            aria-label={percent === undefined ? f : `${f}, benimseme %${percent}`}
+            onClick={() => onChange(f)}
+            className={cn(
+              "flex min-h-11 shrink-0 snap-start flex-col items-center justify-center rounded-md border px-3 font-display text-sm leading-tight font-bold tabular-nums",
+              value === f ? "border-home bg-home/15 text-home" : "border-border hover:bg-surface-2",
+            )}
+          >
+            {f}
+            {percent !== undefined && (
+              <span className="font-sans text-[10px] font-normal text-muted">%{percent}</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

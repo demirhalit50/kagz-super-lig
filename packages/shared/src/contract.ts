@@ -221,6 +221,7 @@ import {
   MatchTacticSchema,
   OpponentAnalysisSchema,
   SavedTacticSchema,
+  TacticFamiliaritySchema,
   TacticSchema,
 } from "./tactic";
 import { ClubTrainingSchema, SaveTrainingBodySchema, TrainingReportSchema } from "./training";
@@ -640,10 +641,12 @@ export const contractPart1 = {
     params: z.object({ clubId: IdSchema }).strict(),
     // `tactic`: kayıtlı taktik (yoksa null). `matchTactic`: sıradaki maçta oynayacak taktik ve
     // kaynağı; kadro ekranı ilk 11'i ve yedekleri bundan gösterir (11 oyuncu çıkmıyorsa null).
+    // `familiarity`: takımın her formasyonu benimseme oranı (taktik uyumu).
     response: z
       .object({
         tactic: SavedTacticSchema.nullable(),
         matchTactic: MatchTacticSchema.nullable(),
+        familiarity: TacticFamiliaritySchema,
       })
       .strict(),
     access: "user",

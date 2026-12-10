@@ -493,6 +493,37 @@ export const MatchTacticSchema = z
 export type MatchTactic = z.infer<typeof MatchTacticSchema>;
 
 /**
+ * Bir formasyonun benimseme oranı (GAME_DESIGN › Taktik uyumu), kulübün sıradaki maçına göre.
+ * `percent`: 100 tam alışkın, 0 son maçlarda hiç oynanmamış (ilk maçta en büyük verim kaybı).
+ * `loss`: bu formasyonla oynanırsa o maçtaki verim kaybı (0 … `coach.tacticFamiliarity.maxLoss`).
+ * `matchesLeft`: tam alışmak için bu formasyonla daha kaç maç oynanmalı (0: alışkın).
+ */
+export const FormationFamiliaritySchema = z
+  .object({
+    formation: FormationSchema,
+    percent: z.number().int().min(0).max(100),
+    loss: z.number().min(0).max(1),
+    matchesLeft: z.number().int().min(0),
+  })
+  .strict();
+export type FormationFamiliarity = z.infer<typeof FormationFamiliaritySchema>;
+
+/**
+ * Takımın taktik uyumu (`getTactic`; yalnızca kulübün sahibine): her formasyon için benimseme
+ * oranı. Takım son `window` resmi maçına bakılarak hesaplanır; yeni bir formasyona
+ * `matchesNeeded` maçta alışır (antrenörün taktik bilgisine göre, antrenörsüz sabit). Hiç resmi
+ * maçı olmayan takımda kayıp yoktur (hepsi 100).
+ */
+export const TacticFamiliaritySchema = z
+  .object({
+    matchesNeeded: z.number().int().min(1),
+    window: z.number().int().min(1),
+    formations: z.array(FormationFamiliaritySchema),
+  })
+  .strict();
+export type TacticFamiliarity = z.infer<typeof TacticFamiliaritySchema>;
+
+/**
  * Rakip analizi (GAME_DESIGN › Paket 1 ayrıntıları): sıradaki rakibin son 3 oynanmış maçı.
  * Veriler maçtan sonra açıklanan girdiden gelir (taktikler zaten herkese açık). `for` / `against`
  * rakibin gözünden; `againstClubId` rakibin o maçtaki karşısındaki kulüp.

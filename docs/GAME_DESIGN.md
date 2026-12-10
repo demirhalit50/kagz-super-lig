@@ -225,7 +225,7 @@ Gelişen puan, antrenman odağına ve mevkiye göre özelliklere dağıtılır.
 | Yaş tabanı B             | 16–20 yaş 0,85; 21–24 yaş 0,5; 25–28 yaş 0,25; 29 ve üstü 0 (haftalık MY, potansiyele uzaklık oranı 1 iken) |
 | Düzenli oynama (S = 1,0) | Kulübün son 4 maçındaki dakikaların en az yarısı; daha azı "az oynayan", hiç dakika yoksa "hiç oynamayan"   |
 | Kişilik                  | Standart ×1,00; hırslı ×1,08; profesyonel ×1,04; medya düşkünü ×0,97; tembel ×0,90                          |
-| Antrenman odağı A        | Seçilen özellik grubu ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1 (Halit kararı)                           |
+| Antrenman odağı A        | Seçilen özellik grubu ×1,20, diğerleri ×0,93; "Dengeli"de hepsi ×1 (Halit kararı); ekranda çalışma oranı    |
 | Sapma ε                  | Haftada en çok ±0,03 MY; gelişimi eksiye düşürmez                                                           |
 | Özelliklere dağıtım      | Mevkinin ana özellikleri tam pay, yan özellikler yarım pay; saha oyuncusu kalecilikte gelişmez              |
 
@@ -688,6 +688,8 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 **Maç öncesi görünürlük:** Maçtan önce rakibin dizilimi (formasyon ve ilk 11) görünür. Takım talimatları, roller ve senaryo taktikleri gizli kalır. Yaklaşan her maçın iki takımının dizilimi ligdeki herkese açıktır: maç ekranının maç önü bölümünde muhtemel 11 olarak görünür (kayıtlı taktik yoksa maçta oynayacak otomatik dizilim), maç kilitlenince kesinleşir; yedekler de gizlidir (kullanıcı kararı, 2026-12-08). Maç oynandıktan sonra doğrulama için maçın girdisi (taktikler dahil) açıklanır (bkz. Admin paneli ve güven › Doğrulanabilir maçlar).
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
+
+**Benimseme oranı (kullanıcı isteği, 2026-12-10):** Taktik ekranında her formasyonun altında takımın onu ne kadar benimsediği yüzde olarak yazar; seçili formasyonun altında bir çubuk, o formasyonla oynanırsa sıradaki maçtaki verim kaybı ve tam alışmak için kalan maç sayısı görünür. Senaryo formasyonu seçiminde de yüzde yazar. Oran, maçın kilidindeki taktik uyumu hesabıyla aynıdır: alışmak için gereken maçların kaçında son 10 resmi maçta o formasyon oynandıysa (örneğin 3 maçta alışan takım bir kez oynadıysa %33). Hiç resmi maçı olmayan takımda bütün formasyonlar %100'dür.
 
 **Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
 

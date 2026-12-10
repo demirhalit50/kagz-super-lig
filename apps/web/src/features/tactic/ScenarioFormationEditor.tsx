@@ -13,6 +13,7 @@ import {
   type LineupDraft,
   type ScenarioKey,
 } from "./lineup-editor";
+import type { FamiliarityMap } from "./familiarity";
 
 const selectClass =
   "min-h-11 w-full min-w-0 rounded-md border border-border bg-surface-2 px-2 text-sm";
@@ -26,12 +27,15 @@ export function ScenarioFormationEditor({
   players,
   which,
   title,
+  familiarity,
   onChange,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
   which: ScenarioKey;
   title: string;
+  /** Takımın formasyonları benimseme oranı (seçeneklerde gösterilir). */
+  familiarity?: FamiliarityMap;
   onChange: (next: LineupDraft) => void;
 }) {
   const shape = scenarioShape(draft, which, players);
@@ -66,11 +70,14 @@ export function ScenarioFormationEditor({
         className={selectClass}
       >
         <option value="">Değişmesin ({draft.formation})</option>
-        {FORMATIONS.filter((f) => f !== draft.formation).map((f) => (
-          <option key={f} value={f}>
-            {f}
-          </option>
-        ))}
+        {FORMATIONS.filter((f) => f !== draft.formation).map((f) => {
+          const percent = familiarity?.get(f)?.percent;
+          return (
+            <option key={f} value={f}>
+              {percent === undefined ? f : `${f} · benimseme %${percent}`}
+            </option>
+          );
+        })}
       </select>
       <p className="text-xs text-muted">
         {!complete

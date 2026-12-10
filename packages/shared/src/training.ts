@@ -46,12 +46,42 @@ export const TRAINING_FOCUS_ATTRIBUTES: Record<TrainingFocus, readonly Attribute
   goalkeeping: GOALKEEPING_ATTRIBUTES,
 };
 
-/** Kulübün antrenman odağı. Hiç seçilmediyse `balanced` ve `updatedAt: null`. */
+/** Odakla hızlanan ya da yavaşlayan özellik grupları ("Dengeli" dışındaki seçenekler). */
+export const TRAINING_GROUPS = ["technical", "mental", "physical", "goalkeeping"] as const;
+export type TrainingGroup = (typeof TRAINING_GROUPS)[number];
+
+/**
+ * Antrenman odağının çarpanları (`settings` › `training.focusMultiplier` / `otherMultiplier`):
+ * seçilen grup `focus` ile, diğerleri `other` ile gelişir; "Dengeli"de hepsi 1.
+ */
+export const TrainingRatesSchema = z
+  .object({
+    focus: z.number().min(1).max(2),
+    other: z.number().min(0).max(1),
+  })
+  .strict();
+export type TrainingRates = z.infer<typeof TrainingRatesSchema>;
+
+/** Bir odakta grubun çalışma oranı: "Dengeli"ye göre gelişim hızı (1 = aynı). */
+export function trainingGroupRate(
+  focus: TrainingFocus,
+  group: TrainingGroup,
+  rates: TrainingRates,
+): number {
+  if (focus === "balanced") return 1;
+  return focus === group ? rates.focus : rates.other;
+}
+
+/**
+ * Kulübün antrenman odağı. Hiç seçilmediyse `balanced` ve `updatedAt: null`. `rates`: odakların
+ * çalışma oranlarını göstermek için çarpanlar (A takım ve PAF'ta aynı).
+ */
 export const ClubTrainingSchema = z
   .object({
     clubId: IdSchema,
     focus: TrainingFocusSchema,
     updatedAt: IsoDateTimeSchema.nullable(),
+    rates: TrainingRatesSchema,
   })
   .strict();
 export type ClubTraining = z.infer<typeof ClubTrainingSchema>;
