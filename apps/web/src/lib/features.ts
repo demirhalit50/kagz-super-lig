@@ -71,6 +71,18 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getSquadValues"],
   },
+  /** Oyuncu değer sıralaması (GAME_DESIGN › Son transferler ve oyuncu değer sıralaması). */
+  playerValues: {
+    label: "Oyuncu değerleri",
+    ready: true,
+    endpoints: ["getPlayerValues"],
+  },
+  /** Son transferler (GAME_DESIGN › Son transferler ve oyuncu değer sıralaması). */
+  recentTransfers: {
+    label: "Son transferler",
+    ready: true,
+    endpoints: ["getTransfers"],
+  },
   /** Analist (GAME_DESIGN › Analist). Karşı taktik etkisi (motor) ayrı iş. */
   analyst: {
     label: "Analist",

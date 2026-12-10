@@ -1,6 +1,8 @@
 import {
   AUDIT_PAGE_SIZE,
   SEASON_GOAL_ERROR_MESSAGES,
+  YOUTH_MAX_AGE,
+  YOUTH_SQUAD_MAX,
   botStrengthSettingKey,
   type AuditEntry,
   type LateJoinPreview,
@@ -112,6 +114,7 @@ import {
 import { clubCoach, coachShortlist, coachesPublic, fireCoach, signCoach } from "./coach";
 import { seasonLeaders } from "./leaders";
 import { squadValues, withMockValue } from "./squad-values";
+import { playerValues, recentTransfers, resetTransfers } from "./transfers";
 import {
   analystMatchReport,
   analystOpponentReport,
@@ -121,7 +124,14 @@ import {
   fireAnalyst,
   signAnalyst,
 } from "./analyst";
-import { clubScout, fireScout, scoutShortlist, scoutsPublic, signScout } from "./scout";
+import {
+  clubScout,
+  fireScout,
+  scoutShortlist,
+  scoutsPublic,
+  signScout,
+  type MockIntake,
+} from "./scout";
 import { opponentAnalysis } from "./opponent-analysis";
 import { matchTactic, nextOpponent, squadCondition } from "./condition";
 import { matchPreview } from "./match-preview";
@@ -736,6 +746,7 @@ export function resetMockSession() {
   settings.splice(0, settings.length, ...defaultSettings());
   seedAudit();
   resetPlayers();
+  resetTransfers();
   resetExtraTransactions();
   resetContracts();
   resetYouth();
@@ -839,6 +850,18 @@ function handle<E extends Endpoint>(
 function intakeCountOf(clubId: string): number {
   const academy = clubFacilities(clubId, false).academy;
   return academy.levels[academy.level - 1]?.youth?.perSeason ?? 0;
+}
+
+/**
+ * Avcı ekranındaki beklenti: avcının getireceği genç sayısı ve kadroyu `YOUTH_SQUAD_MAX`'e
+ * tamamlayacak dolgu genç tahmini (sezon sonunda 21'i geçecekler düşülür).
+ */
+function intakeOf(clubId: string): MockIntake {
+  const staying = youthSquad(clubId, false).players.filter(
+    (y) => y.player.age < YOUTH_MAX_AGE,
+  ).length;
+  const count = intakeCountOf(clubId);
+  return { count, fill: Math.max(0, YOUTH_SQUAD_MAX - staying - count) };
 }
 
 /** Kulübün kimlik alanları (eski kulüplerde forma tipi yoksa düz). */
@@ -1734,7 +1757,7 @@ export const handlers = [
     if (session.user()?.clubId !== params.clubId) {
       return error(403, "forbidden", "Sözleşmeyi yalnızca kulübün sahibi görür");
     }
-    return clubScout(params.clubId!, intakeCountOf(params.clubId!));
+    return clubScout(params.clubId!, intakeOf(params.clubId!));
   }),
   handle(contract.fireScout, ({ params }) => {
     if (session.user()?.clubId !== params.clubId) {
@@ -1742,7 +1765,7 @@ export const handlers = [
     }
     const r = fireScout(params.clubId!, financeOf(params.clubId!).available);
     return r.ok
-      ? clubScout(params.clubId!, intakeCountOf(params.clubId!))
+      ? clubScout(params.clubId!, intakeOf(params.clubId!))
       : error(409, r.code, r.message);
   }),
   handle(contract.getScoutShortlist, ({ params }) => {
@@ -1753,7 +1776,7 @@ export const handlers = [
     return scoutShortlist(
       clubId,
       financeOf(clubId).available,
-      intakeCountOf(clubId),
+      intakeOf(clubId),
       scoutNetworkOf(clubId),
     );
   }),
@@ -1769,7 +1792,7 @@ export const handlers = [
       params.candidateId!,
       parsed.data.contractSeasons,
       financeOf(clubId).available,
-      intakeCountOf(clubId),
+      intakeOf(clubId),
       scoutNetworkOf(clubId),
     );
     return r.ok ? r.club : error(r.status, r.code, r.message);
@@ -2183,6 +2206,14 @@ export const handlers = [
     return seasonLeaders(d === "super" || d === "first" ? d : undefined);
   }),
   handle(contract.getSquadValues, () => squadValues()),
+  handle(contract.getPlayerValues, ({ url }) => {
+    const q = contract.getPlayerValues.query.safeParse(Object.fromEntries(url.searchParams));
+    return q.success ? playerValues(q.data) : error(400, "bad_request", "Geçersiz sorgu");
+  }),
+  handle(contract.getTransfers, ({ url }) => {
+    const q = contract.getTransfers.query.safeParse(Object.fromEntries(url.searchParams));
+    return q.success ? recentTransfers(q.data) : error(400, "bad_request", "Geçersiz sorgu");
+  }),
   handle(contract.getLeagueStructure, () => leagueStructure(divisionRules())),
   handle(contract.adminGetSeasonPlan, () =>
     session.user()?.role === "admin"

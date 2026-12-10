@@ -1,4 +1,4 @@
-import { ClubScoutSchema, ScoutPublicSchema } from "@kagz/shared";
+import { ClubScoutSchema, ScoutPublicSchema, type ScoutOutlook } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -10,7 +10,7 @@ import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { scoutOutlook } from "@/mocks/scout";
 import { ScoutPage } from "@/pages/ScoutPage";
-import { ScoutOutlookCard } from "./ScoutOutlook";
+import { ScoutFillNote, ScoutOutlookCard } from "./ScoutOutlook";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -34,6 +34,8 @@ beforeEach(async () => {
 });
 
 const ownId = mockUser.clubId!;
+/** Yanıttaki beklentiden mock'un girdisi (avcının getirdiği sayı ve dolgu tahmini). */
+const intakeOf = (o: ScoutOutlook) => ({ count: o.intakeCount, fill: o.fillCount });
 
 describe("yetenek avcısı uçları (mock)", () => {
   it("avcılar herkese açık; maaş ve sözleşme yok", async () => {
@@ -46,14 +48,17 @@ describe("yetenek avcısı uçları (mock)", () => {
   });
 
   it("gençlerin kalitesi avcının yeteneğiyle artar; avcısız en zayıf seviye", () => {
-    expect(scoutOutlook(null, 3)).toEqual({
+    const intake = { count: 3, fill: 2 };
+    expect(scoutOutlook(null, intake)).toEqual({
       averagePotential: 52,
       wonderkidChance: 0.01,
       intakeCount: 3,
+      fillCount: 2,
+      fillAveragePotential: 55,
     });
-    expect(scoutOutlook(20, 3)).toMatchObject({ averagePotential: 65, wonderkidChance: 0.05 });
-    expect(scoutOutlook(10, 3).averagePotential).toBeGreaterThan(52);
-    expect(scoutOutlook(10, 3).averagePotential).toBeLessThan(65);
+    expect(scoutOutlook(20, intake)).toMatchObject({ averagePotential: 65, wonderkidChance: 0.05 });
+    expect(scoutOutlook(10, intake).averagePotential).toBeGreaterThan(52);
+    expect(scoutOutlook(10, intake).averagePotential).toBeLessThan(65);
   });
 
   it("başka kulübün sözleşmesi ve gönderme 403", async () => {
@@ -74,7 +79,7 @@ describe("yetenek avcısı uçları (mock)", () => {
 
     const after = await api.fireScout({ params: { clubId: ownId } });
     expect(after).toMatchObject({ clubId: ownId, scout: null, contract: null });
-    expect(after.outlook).toEqual(scoutOutlook(null, own.outlook.intakeCount));
+    expect(after.outlook).toEqual(scoutOutlook(null, intakeOf(own.outlook)));
     const fin = await api.getClubFinance({ params: { clubId: ownId } });
     expect(fin.summary.budget).toBe(before.summary.budget - fireCost);
     await expect(api.fireScout({ params: { clubId: ownId } })).rejects.toMatchObject({
@@ -101,7 +106,7 @@ describe("avcıyla doğrudan anlaşma (mock)", () => {
     for (const c of list.candidates) {
       expect(c.scout.clubId).toBeNull();
       expect(c.signingFee).toBeGreaterThan(0);
-      expect(c.outlook).toEqual(scoutOutlook(c.scout.ability, own.outlook.intakeCount));
+      expect(c.outlook).toEqual(scoutOutlook(c.scout.ability, intakeOf(own.outlook)));
     }
     expect(list.replaceCost).toBe(own.contract!.fireCost);
   });
@@ -154,7 +159,10 @@ describe("yetenek avcısı ekranı", () => {
     renderWithQuery(<ScoutPage />);
 
     expect(await screen.findByText(`${scout.firstName} ${scout.lastName}`)).toBeTruthy();
-    expect(screen.getByText("Gelecek genç")).toBeTruthy();
+    // Sayı yalnızca avcının getirdikleridir; kadronun kalanı dolgu gençlerle tamamlanır.
+    expect(screen.getByText("Avcıdan genç")).toBeTruthy();
+    expect(screen.queryByText("Gelecek genç")).toBeNull();
+    expect(screen.getByText(/dolgu genç/)).toBeTruthy();
     const pool = await screen.findByRole("list", { name: "Avcı adayları" });
     expect(within(pool).getAllByRole("listitem")).toHaveLength(
       (await api.getScoutShortlist({ params: { clubId: ownId } })).candidates.length,
@@ -199,5 +207,16 @@ describe("yetenek avcısı ekranı", () => {
     // Yetenek 100 üzerinden (×5).
     expect(within(link).getByText(new RegExp(`yetenek ${own.scout!.ability * 5}`))).toBeTruthy();
     expect(within(link).getByText(String(own.outlook.intakeCount))).toBeTruthy();
+    expect(within(link).getByText(/dolgu genç/)).toBeTruthy();
+  });
+
+  it("dolgu notu: eksik varsa sayıyı ve kaliteyi, yoksa kadronun dolu olduğunu söyler", () => {
+    const outlook = scoutOutlook(10, { count: 3, fill: 4 });
+    const { unmount } = render(<ScoutFillNote outlook={outlook} />);
+    expect(screen.getByText("4 dolgu genç")).toBeTruthy();
+    expect(screen.getByText(/ort\. potansiyel 55/)).toBeTruthy();
+    unmount();
+    render(<ScoutFillNote outlook={scoutOutlook(10, { count: 3, fill: 0 })} />);
+    expect(screen.getByText(/PAF kadron dolu görünüyor/)).toBeTruthy();
   });
 });

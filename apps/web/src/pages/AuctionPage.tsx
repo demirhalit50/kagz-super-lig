@@ -127,6 +127,15 @@ export function AuctionPage() {
                 <ChevronRight className="size-4" aria-hidden />
               </Link>
             )}
+            {isFeatureReady("recentTransfers") && (
+              <Link
+                to="/fixtures?view=values&list=transfers"
+                className="flex min-h-11 items-center gap-1 text-sm text-home"
+              >
+                Son transferler
+                <ChevronRight className="size-4" aria-hidden />
+              </Link>
+            )}
             <Link to="/finance" className="flex min-h-11 items-center gap-1 text-sm text-home">
               Finans ayrıntısı
               <ChevronRight className="size-4" aria-hidden />

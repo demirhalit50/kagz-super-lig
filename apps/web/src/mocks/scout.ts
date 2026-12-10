@@ -53,7 +53,19 @@ export function resetScouts() {
 
 export const scoutsPublic = (): ScoutPublic[] => [...contracts.values()].map((c) => c.scout);
 
-export function scoutOutlook(ability: number | null, intakeCount: number): ScoutOutlook {
+/** `youth.fill` varsayılanı: dolgu gençlerin ortalama potansiyeli. */
+const FILL_AVERAGE_POTENTIAL = 55;
+
+/**
+ * Sezon başında gelecek gençler: avcının getirdiği sayı (`count`, altyapı seviyesinden) ve kadroyu
+ * tamamlayacak dolgu genç tahmini (`fill`; GAME_DESIGN › PAF takım ve altyapı › Dolgu genç).
+ */
+export interface MockIntake {
+  count: number;
+  fill: number;
+}
+
+export function scoutOutlook(ability: number | null, intake: MockIntake): ScoutOutlook {
   const t = ability === null ? 0 : (Math.min(20, Math.max(1, ability)) - 1) / 19;
   const lerp = (a: number, b: number) => a + (b - a) * t;
   return {
@@ -61,14 +73,16 @@ export function scoutOutlook(ability: number | null, intakeCount: number): Scout
       Math.round(lerp(QUALITY.worst.averagePotential, QUALITY.best.averagePotential) * 10) / 10,
     wonderkidChance:
       Math.round(lerp(QUALITY.worst.wonderkidChance, QUALITY.best.wonderkidChance) * 1000) / 1000,
-    intakeCount,
+    intakeCount: intake.count,
+    fillCount: intake.fill,
+    fillAveragePotential: FILL_AVERAGE_POTENTIAL,
   };
 }
 
-export function clubScout(clubId: string, intakeCount: number): ClubScout {
+export function clubScout(clubId: string, intake: MockIntake): ClubScout {
   const c = contracts.get(clubId);
   if (!c) {
-    return { clubId, scout: null, contract: null, outlook: scoutOutlook(null, intakeCount) };
+    return { clubId, scout: null, contract: null, outlook: scoutOutlook(null, intake) };
   }
   const seasonsLeft = Math.max(1, c.untilSeason - currentSeason() + 1);
   return {
@@ -80,7 +94,7 @@ export function clubScout(clubId: string, intakeCount: number): ClubScout {
       seasonsLeft,
       fireCost: Math.round((c.salary * seasonsLeft) / 2),
     },
-    outlook: scoutOutlook(c.scout.ability, intakeCount),
+    outlook: scoutOutlook(c.scout.ability, intake),
   };
 }
 
@@ -159,7 +173,7 @@ function shortlistState(clubId: string, net: ScoutNetworkEffect, now: number): S
 export function scoutShortlist(
   clubId: string,
   available: number,
-  intakeCount: number,
+  intake: MockIntake,
   net: ScoutNetworkEffect,
   now = Date.now(),
 ): ScoutShortlist {
@@ -168,7 +182,7 @@ export function scoutShortlist(
     clubId,
     candidates: s.candidates.map((c) => ({
       ...c,
-      outlook: scoutOutlook(c.scout.ability, intakeCount),
+      outlook: scoutOutlook(c.scout.ability, intake),
     })),
     refreshesAt: shortlistRefreshesAt(now),
     signedThisWeek: s.signed,
@@ -187,7 +201,7 @@ export function signScout(
   candidateId: string,
   contractSeasons: number,
   available: number,
-  intakeCount: number,
+  intake: MockIntake,
   net: ScoutNetworkEffect,
   now = Date.now(),
 ): SignScoutOutcome {
@@ -233,5 +247,5 @@ export function signScout(
   });
   s.candidates = s.candidates.filter((c) => c.id !== candidateId);
   s.signed = true;
-  return { ok: true, club: clubScout(clubId, intakeCount) };
+  return { ok: true, club: clubScout(clubId, intake) };
 }
