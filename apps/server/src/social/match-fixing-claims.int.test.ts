@@ -45,7 +45,8 @@ describe.runIf(HAS_TEST_DB)("şike iddiası (gerçek veritabanı)", () => {
 
   const req = (method: "GET" | "POST", url: string, cookie: string, payload?: unknown) =>
     app.inject({ method, url: `/api${url}`, headers: { cookie }, payload: payload as object });
-  const code = (res: { json: () => unknown }) => (res.json() as { code?: string }).code;
+  const code = (res: { json: () => unknown }) =>
+    (res.json() as { error?: { code?: string } }).error?.code;
   const reason = "Kalesine saha oyuncusu koydu, bilerek kaybetti";
 
   it("iddia, admin kuyruğu, karara bağlama ve sezon hakkı", async () => {
