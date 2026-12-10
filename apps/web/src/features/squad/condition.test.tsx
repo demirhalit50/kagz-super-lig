@@ -1,4 +1,4 @@
-import { NextOpponentSchema, SquadConditionSchema } from "@kagz/shared";
+import { NextOpponentSchema, SquadConditionSchema, type PlayerCondition } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { TacticPage } from "@/pages/TacticPage";
+import { PlayerStatusDetail, moraleReasonsText, signed } from "./PlayerStatus";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -79,6 +80,55 @@ describe("taktik ekranında durum ve rakip", () => {
 
     const reserves = await screen.findByRole("region", { name: "Kadro dışı" });
     expect((await within(reserves).findAllByLabelText(/^Form: /)).length).toBeGreaterThan(0);
+    expect(within(reserves).getAllByLabelText(/^Moral: /).length).toBeGreaterThan(0);
     expect(within(reserves).getAllByLabelText(/^Kondisyon %/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("oyuncu morali (GAME_DESIGN › Oyuncu morali)", () => {
+  it("mock: her oyuncunun seviyesi, etkisi ve son maç nedenleri var", async () => {
+    const c = await api.getSquadCondition({ params: { clubId: ownId } });
+    const levels = new Set(c.players.map((p) => p.morale.level));
+    expect(levels.size).toBeGreaterThan(1);
+    for (const p of c.players) expect(p.morale.effect).toBe(p.morale.level * 0.25);
+    expect(c.players.some((p) => p.morale.reasons.length > 0)).toBe(true);
+  });
+
+  it("nedenler Türkçe ve işaretli yazılır", () => {
+    expect(signed(0.5)).toBe("+0,5");
+    expect(signed(-1.4)).toBe("−1,4");
+    expect(
+      moraleReasonsText([
+        { kind: "derbyWin", delta: 3 },
+        { kind: "started", delta: 0.5 },
+        { kind: "settle", delta: -1.4 },
+      ]),
+    ).toBe("Derbi galibiyeti +3 · İlk 11'de oynadı +0,5 · Normale dönüş −1,4");
+  });
+
+  it("oyuncu kartında moral, etkisi ve son maçın nedenleri", () => {
+    const status: PlayerCondition = {
+      playerId: "p1",
+      form: 0,
+      condition: 90,
+      morale: {
+        level: -1,
+        effect: -0.25,
+        reasons: [
+          { kind: "loss", delta: -2 },
+          { kind: "wantsPlayingTime", delta: -1.5 },
+        ],
+      },
+    };
+    render(<PlayerStatusDetail status={status} />);
+    expect(screen.getByLabelText("Moral: Düşük")).toBeTruthy();
+    expect(screen.getByText("(−0,25 tüm özellikler)")).toBeTruthy();
+    expect(screen.getByText("Son maç: Mağlubiyet −2 · Süre istiyor −1,5")).toBeTruthy();
+    cleanup();
+    render(
+      <PlayerStatusDetail status={{ ...status, morale: { level: 0, effect: 0, reasons: [] } }} />,
+    );
+    expect(screen.getByText("(etkisiz)")).toBeTruthy();
+    expect(screen.getByText("Henüz resmî maç oynamadı.")).toBeTruthy();
   });
 });

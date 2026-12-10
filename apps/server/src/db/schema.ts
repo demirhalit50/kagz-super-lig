@@ -33,6 +33,7 @@ import type {
   MatchLineups,
   MatchRatings,
   MatchStats,
+  MoraleReason,
   NewsKind,
   Position,
   PressOption,
@@ -534,6 +535,13 @@ export const players = pgTable(
      */
     condition: real("condition").notNull().default(100),
     conditionAt: timestamp("condition_at", { withTimezone: true }),
+    /**
+     * Oyuncu morali (GAME_DESIGN › Oyuncu morali): −max…+max puan (`morale.levels`), kulübün her
+     * resmî maçından sonra güncellenir; seviyesi (−2…+2) maç kilitlenince motora girer. Yalnızca
+     * kulübün sahibine görünür. `moraleReasons`: son güncellemedeki değişimin nedenleri.
+     */
+    morale: real("morale").notNull().default(0),
+    moraleReasons: jsonb("morale_reasons").$type<MoraleReason[]>(),
     /**
      * GİZLİ: özellik başına birikmiş kesirli gelişim (0–1). Günlük küçük kazanımlar burada
      * birikir, 1'i geçince özellik bir artar. Ham değer gelişim hızını ele verdiği için API'ye

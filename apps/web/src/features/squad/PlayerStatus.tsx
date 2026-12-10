@@ -1,10 +1,14 @@
 import {
   CONDITION_WARNING_BELOW,
   DAY_FORM_EFFECTS,
+  MORALE_REASON_LABELS,
   formLabel,
   formSymbol,
+  playerMoraleLabel,
+  type MoraleReason,
   type PlayerCondition,
 } from "@kagz/shared";
+import { Angry, Frown, Laugh, Meh, Smile, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Oyuncu id → durum (yalnızca kendi kulübünde dolu). */
@@ -27,6 +31,37 @@ export function FormMark({ form, className }: { form: number; className?: string
     </span>
   );
 }
+
+const MORALE_ICONS: Record<string, LucideIcon> = {
+  "2": Laugh,
+  "1": Smile,
+  "0": Meh,
+  "-1": Frown,
+  "-2": Angry,
+};
+
+/** Oyuncu morali: gülen / nötr / üzgün yüz, ekran okuyucuya "Moral: Yüksek". */
+export function MoraleMark({ level, className }: { level: number; className?: string }) {
+  const Icon = MORALE_ICONS[String(level)] ?? Meh;
+  return (
+    <span
+      role="img"
+      className={cn("inline-flex shrink-0", formTone(level), className)}
+      aria-label={`Moral: ${playerMoraleLabel(level)}`}
+      title={`Moral: ${playerMoraleLabel(level)}`}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** Ondalıklı değer işaretiyle, Türkçe yazımla: +0,5 / −1,4. */
+export const signed = (x: number) =>
+  `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+
+/** Moralin son değişimi: "Galibiyet +2 · İlk 11'de oynadı +0,5". */
+export const moraleReasonsText = (reasons: readonly MoraleReason[]) =>
+  reasons.map((r) => `${MORALE_REASON_LABELS[r.kind]} ${signed(r.delta)}`).join(" · ");
 
 /** Maça giriş kondisyonu: yüzde ve ince çubuk; %60 altı sarı. */
 export function ConditionMeter({ value, className }: { value: number; className?: string }) {
@@ -52,11 +87,12 @@ export function ConditionMeter({ value, className }: { value: number; className?
   );
 }
 
-/** Kart ve satırlar için form + kondisyon. */
+/** Kart ve satırlar için form + moral + kondisyon. */
 export function PlayerStatus({ status }: { status: PlayerCondition }) {
   return (
     <span className="inline-flex items-center gap-2">
       <FormMark form={status.form} />
+      <MoraleMark level={status.morale.level} />
       <ConditionMeter value={status.condition} />
     </span>
   );
@@ -80,6 +116,25 @@ export function PlayerStatusDetail({ status }: { status: PlayerCondition }) {
         <dt className="text-xs text-muted">Maça giriş kondisyonu</dt>
         <dd className="mt-1">
           <ConditionMeter value={status.condition} />
+        </dd>
+      </div>
+      <div className="col-span-2 rounded-md bg-surface-2 p-2">
+        <dt className="text-xs text-muted">Moral</dt>
+        <dd className="flex flex-wrap items-center gap-x-1.5">
+          <MoraleMark level={status.morale.level} />
+          <span>{playerMoraleLabel(status.morale.level)}</span>
+          <span className="text-xs text-muted">
+            (
+            {status.morale.effect === 0
+              ? "etkisiz"
+              : `${signed(status.morale.effect)} tüm özellikler`}
+            )
+          </span>
+        </dd>
+        <dd className="mt-1 text-xs text-muted">
+          {status.morale.reasons.length > 0
+            ? `Son maç: ${moraleReasonsText(status.morale.reasons)}`
+            : "Henüz resmî maç oynamadı."}
         </dd>
       </div>
     </dl>

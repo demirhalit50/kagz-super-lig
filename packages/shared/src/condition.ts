@@ -77,12 +77,82 @@ export function dayFormFromDigest(hexDigest: string): DayForm {
 /** Kondisyon bu değerin altındaysa uyarı rengiyle gösterilir (maç ekranıyla aynı eşik). */
 export const CONDITION_WARNING_BELOW = 60;
 
+/**
+ * Oyuncu morali (GAME_DESIGN › Oyuncu morali; kullanıcı isteği, 2026-12-10). Kulübün her resmî
+ * maçından sonra son duruma göre değişir: takım sonucu (derbide daha güçlü), ilk 11'de oynama,
+ * süre isteme, maç puanı ve bitmek üzere olan sözleşme; kişilik değişimin hızını etkiler. Her
+ * maçtan sonra bir kısmı normale döner (kartopu olmasın diye). Seviye motorun
+ * `EnginePlayer.morale` girdisiyle aynıdır (−2…+2). Yalnızca kulübün sahibi görür.
+ */
+export const MORALE_LEVELS = [2, 1, 0, -1, -2] as const;
+export const MoraleLevelSchema = z.number().int().min(-2).max(2);
+export type MoraleLevel = z.infer<typeof MoraleLevelSchema>;
+
+export const PLAYER_MORALE_LABELS: Record<string, string> = {
+  "2": "Çok yüksek",
+  "1": "Yüksek",
+  "0": "Normal",
+  "-1": "Düşük",
+  "-2": "Çok düşük",
+};
+export const playerMoraleLabel = (m: number) => PLAYER_MORALE_LABELS[String(m)] ?? "Normal";
+
+/** Moralin bir maçtan sonra değişme nedenleri (etkisi 0 olan neden yazılmaz). */
+export const MORALE_REASONS = [
+  "win",
+  "loss",
+  "derbyWin",
+  "derbyLoss",
+  "started",
+  "wantsPlayingTime",
+  "goodRating",
+  "badRating",
+  "contractEnding",
+  "settle",
+] as const;
+export type MoraleReasonKind = (typeof MORALE_REASONS)[number];
+
+export const MORALE_REASON_LABELS: Record<MoraleReasonKind, string> = {
+  win: "Galibiyet",
+  loss: "Mağlubiyet",
+  derbyWin: "Derbi galibiyeti",
+  derbyLoss: "Derbi mağlubiyeti",
+  started: "İlk 11'de oynadı",
+  wantsPlayingTime: "Süre istiyor",
+  goodRating: "İyi maç puanı",
+  badRating: "Kötü maç puanı",
+  contractEnding: "Sözleşmesi bitiyor",
+  settle: "Normale dönüş",
+};
+
+export const MoraleReasonSchema = z
+  .object({
+    kind: z.enum(MORALE_REASONS),
+    /** Moral puanına etkisi (puan −10…+10 arasıdır; kişilik çarpanı uygulanmış). */
+    delta: z.number(),
+  })
+  .strict();
+export type MoraleReason = z.infer<typeof MoraleReasonSchema>;
+
+export const PlayerMoraleSchema = z
+  .object({
+    level: MoraleLevelSchema,
+    /** O maçta bütün özelliklere eklenen değer (seviye × `morale.effect`; normalde 0). */
+    effect: z.number(),
+    /** Kulübün son resmî maçından sonraki değişim, nedenleriyle; henüz yoksa boş. */
+    reasons: z.array(MoraleReasonSchema),
+  })
+  .strict();
+export type PlayerMorale = z.infer<typeof PlayerMoraleSchema>;
+
 export const PlayerConditionSchema = z
   .object({
     playerId: IdSchema,
     form: DayFormSchema,
     /** Maça giriş kondisyonu, 0–100. */
     condition: z.number().int().min(0).max(100),
+    /** Oyuncu morali (sıradaki maçta geçerli olan; maç kilitlendiyse dondurulmuş değer). */
+    morale: PlayerMoraleSchema,
   })
   .strict();
 export type PlayerCondition = z.infer<typeof PlayerConditionSchema>;

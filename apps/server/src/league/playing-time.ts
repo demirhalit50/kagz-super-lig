@@ -18,8 +18,9 @@ import { isExhibition, leagueOnly } from "./competition";
 
 /**
  * Süre isteyen oyuncu (GAME_DESIGN › Süre isteyen oyuncu; shared `WantsPlayingTimeSchema`). Az
- * oynayan iyi oyuncu "süre istiyor" etiketi alır. Oyuna (güç, gelişim, moral) hiçbir etkisi yoktur:
- * yalnızca görünür (kadro, oyuncu profili, takas tahtası), menajere mesaj gider, sosyal akış ve
+ * oynayan iyi oyuncu "süre istiyor" etiketi alır. Gücüne ve gelişimine etkisi yoktur; etiket
+ * sürdükçe her resmî maçtan sonra morali düşer (GAME_DESIGN › Oyuncu morali; `league/morale.ts`).
+ * Etiket görünür (kadro, oyuncu profili, takas tahtası), menajere mesaj gider, sosyal akış ve
  * troll bot malzeme yapar.
  *
  * Etiket `playing_time_requests` satırıdır; resmi maç kesinleşince (`jobs/matchday.ts` ›
@@ -116,7 +117,7 @@ export function playingTimeMessage(names: readonly string[], minMinutes: number)
       : `${names.slice(0, -1).join(", ")} ve ${names[names.length - 1]}`;
   return {
     title: names.length === 1 ? `${names[0]} süre istiyor` : `${names.length} oyuncun süre istiyor`,
-    body: `${list} son lig maçlarında çok az oynadı ve süre istiyor. Bir lig maçında en az ${minMinutes} dakika oynayınca etiket kalkar. Oyuncunun gücüne, gelişimine ve moraline etkisi yoktur; etiketi herkes görür.`,
+    body: `${list} son lig maçlarında çok az oynadı ve süre istiyor. Bir lig maçında en az ${minMinutes} dakika oynayınca etiket kalkar. Etiket sürdükçe oyuncunun morali düşer; etiketi herkes görür.`,
   };
 }
 

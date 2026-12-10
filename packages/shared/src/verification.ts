@@ -37,6 +37,11 @@ export const MatchInputPlayerSchema = z
     /** Günün formu (−2…+2); yoksa 0. */
     form: z.number().optional(),
     /**
+     * Oyuncu morali (GAME_DESIGN › Oyuncu morali; −2…+2): sunucu son maçlardan hesaplar, kilitte
+     * dondurur. Normal (0) ise ya da bu özellikten önce kilitlenen maçta yok.
+     */
+    morale: z.number().int().min(-2).max(2).optional(),
+    /**
      * Kişilik (GAME_DESIGN › Kişilik maçta; oyuncu profilinde zaten herkese açık). Motor maçtaki
      * küçük etkileri bundan uygular. Bu özellikten önce kilitlenen maçta yok (etkisiz).
      */
@@ -169,6 +174,11 @@ export const MatchInputConfigSchema = z
     captainMaxRelief: z.number().min(0).max(1),
     /** Kişiliğin maça etkileri; bu özellikten önce kilitlenen maçta yok (motor varsayılanı). */
     personality: PersonalityEffectsSchema,
+    /**
+     * Oyuncu moralinin seviye başına bütün özelliklere etkisi (`morale.effect`; 0,25 → çok yüksek
+     * moral +0,5). Bu özellikten önce kilitlenen maçta yok (oyuncularda moral da yok).
+     */
+    moraleEffect: z.number().min(0).max(1),
   })
   .partial()
   .strict();

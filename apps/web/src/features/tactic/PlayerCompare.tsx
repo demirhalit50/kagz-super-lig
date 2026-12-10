@@ -1,6 +1,7 @@
 import {
   ATTRIBUTE_LABELS,
   formLabel,
+  playerMoraleLabel,
   POSITION_LABELS,
   type PlayerCondition,
   type PlayerPublic,
@@ -41,7 +42,8 @@ export function PlayerInfo({
           <h3 className="truncate text-sm font-semibold">{fullName(player)}</h3>
           <p className="text-xs text-muted">
             {POSITION_LABELS[player.position]} · {player.age} yaş
-            {status && ` · Form ${formLabel(status.form)} · %${status.condition}`}
+            {status &&
+              ` · Form ${formLabel(status.form)} · Moral ${playerMoraleLabel(status.morale.level)} · %${status.condition}`}
           </p>
         </div>
         <AbilityBadge

@@ -163,6 +163,24 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | ▼ Kötü      | %20      | −0,5                           |
 | ▼▼ Çok kötü | %5       | −1                             |
 
+### Oyuncu morali
+
+- Her oyuncunun bir morali vardır. Kulübünün her resmî maçından (lig, kupa, play-off) sonra son duruma göre değişir. Morali yalnızca sen görürsün: kadroda ve taktikte formun yanındaki yüz işareti. Oyuncu kartında son maçta neden değiştiği yazar.
+
+| Moral      | Etki (o maç, bütün özellikler) |
+| ---------- | ------------------------------ |
+| Çok yüksek | +0,5                           |
+| Yüksek     | +0,25                          |
+| Normal     | 0                              |
+| Düşük      | −0,25                          |
+| Çok düşük  | −0,5                           |
+
+- **Yükseltir:** galibiyet (derbide daha çok), ilk 11'de oynamak, iyi maç puanı (7,5 ve üstü).
+- **Düşürür:** mağlubiyet (derbide daha çok), süre istemek, kötü maç puanı (5,9 ve altı), sözleşmesinin son sezonunda yenilenmemek.
+- Her maçtan sonra moralin bir kısmı kendiliğinden normale döner: seri bitince moral de yavaş yavaş normale iner.
+- **Kişilik:** Profesyonelin morali az oynar, medya düşkününki çok. Hırslı mağlubiyette daha çok üzülür.
+- Sezon bitince herkesin morali normale döner. Basın toplantısının morali ayrıdır ve onunla toplanır.
+
 ### Kondisyon
 
 - Maçta oynayan oyuncu maçı bitirdiği kondisyonla kalır, sonraki maça kadar toparlanır.
@@ -217,7 +235,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 - A takımda, MY'si ilk 11 ortalamanın üstünde olan, sakat ya da cezalı olmayan ve son 4 lig maçında toplam 45 dakikadan az oynayan oyuncu **Süre istiyor** etiketi alır (medya düşkününde 3 maç yeter).
 - Etiket kadroda, oyuncu sayfasında ve takas ekranında herkese görünür; takas ekranında bu oyuncular listenin başına çıkar. Menajere mesaj kutusundan haber gider.
-- Oyuna (güç, gelişim, moral) hiçbir etkisi yoktur. Bir lig maçında en az 45 dakika oynayınca, sakatlanınca ya da kulüpten ayrılınca kalkar.
+- Gücüne ve gelişimine etkisi yoktur, ama etiket sürdükçe oyuncunun **morali düşer** (bkz. Oyuncu morali). Bir lig maçında en az 45 dakika oynayınca, sakatlanınca ya da kulüpten ayrılınca kalkar.
 
 ### Büyük anlar
 
@@ -327,7 +345,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - **Sert:** %70 ihtimalle +1, yoksa −1.
   - **Trol:** %50 ihtimalle +1, yoksa −1.
 - Toplam +2 ve üstüyse o maç **moral yüksek** olur: bütün oyunculara +0,25. Toplam −2 ve altıysa **moral düşük** olur: −0,25. Etki yalnızca o maçtadır.
-- Maçlar arasında moral yoktur; tek moral kaynağı basın toplantısıdır.
+- Basın toplantısı morali yalnızca o maç içindir. Oyuncuların maçtan maça taşınan kendi morali de vardır (bkz. Oyuncu morali); ikisi toplanır.
 - Sert ya da trol cevap o rakiple gerginliği artırır (bkz. Bölüm 14, Derbi).
 
 ## 7. Maç günü ve canlı izleme

@@ -22,6 +22,7 @@ import { toCrest, type StoredCrest } from "../domain/crest";
 import { toClubKits, type StoredKits } from "../domain/kits";
 import { toMascot, type StoredMascot } from "../domain/mascot";
 import { dayForm } from "../domain/day-form";
+import { moraleRules, playerMorale } from "../league/morale";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal, rowToPublic } from "../domain/players";
 import { tacticLock } from "../domain/tactic-lock";
@@ -487,11 +488,15 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     return row ?? null;
   };
   /** Kilitlenmiş maçın dondurulmuş girdisinde bu kulübün tarafı (kilitlenmemişse null). */
-  const frozenTeam = async (fixture: typeof fixtures.$inferSelect, clubId: string) => {
+  const frozenInput = async (fixture: typeof fixtures.$inferSelect) => {
     if (fixture.status !== "locked") return null;
     const [row] = await db.select().from(matchInputs).where(eq(matchInputs.fixtureId, fixture.id));
-    if (!row) return null;
-    return fixture.homeClubId === clubId ? row.input.home : row.input.away;
+    return row?.input ?? null;
+  };
+  const frozenTeam = async (fixture: typeof fixtures.$inferSelect, clubId: string) => {
+    const input = await frozenInput(fixture);
+    if (!input) return null;
+    return fixture.homeClubId === clubId ? input.home : input.away;
   };
 
   /**
@@ -513,9 +518,13 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .from(players)
       .where(and(eq(players.clubId, params.clubId), eq(players.squad, "first")))
       .orderBy(asc(players.shirtNumber), asc(players.id));
-    const frozen = fixture ? await frozenTeam(fixture, params.clubId) : null;
+    const input = fixture ? await frozenInput(fixture) : null;
+    const frozen = input ? (fixture!.homeClubId === params.clubId ? input.home : input.away) : null;
     const locked = new Map(frozen?.players.map((p) => [p.id, p]));
     const at = fixture?.scheduledAt ?? new Date();
+    // Oyuncu morali (GAME_DESIGN › Oyuncu morali): kilitten sonra dondurulan seviye ve etki.
+    const morale = await moraleRules(db);
+    const frozenEffect = input?.config.moraleEffect ?? morale.effect;
     return {
       clubId: params.clubId,
       fixtureId: fixture?.id ?? null,
@@ -544,6 +553,12 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
                 rules,
                 coachRecovery,
               ),
+          ),
+          morale: playerMorale(
+            row,
+            morale,
+            // Maç kadrosu dışındaki oyuncu (sakat, cezalı) güncel moraliyle görünür.
+            inInput ? { level: inInput.morale ?? 0, effect: frozenEffect } : undefined,
           ),
         };
       }),

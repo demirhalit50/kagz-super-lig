@@ -200,6 +200,8 @@ export interface TeamState {
   pressBonus: number;
   underdogBonus: number;
   ambitiousBonus: number;
+  /** Oyuncu moralinin seviye başına etkisi (`EngineConfig.moraleEffect`). */
+  moraleEffect: number;
   /** Etkin özellikler hesaplanırkenki yorgunluk; değişmeyen oyuncu yeniden hesaplanmaz. */
   tired: number[];
   /**
@@ -355,32 +357,40 @@ export function concedingRelief(state: TeamState, maxRelief: number): number {
   return captainRelief(state.players[slot]!, maxRelief);
 }
 
+/** Oyuncu moralinin seviyesi (−2…+2; yoksa 0). */
+export const moraleLevel = (p: Pick<EnginePlayer, "morale">) =>
+  Math.max(-2, Math.min(2, Math.round(p.morale ?? 0)));
+
 /**
  * Oyuncunun bütün özelliklerine eklenen değer: basın toplantısı morali (medya düşkününde
- * `MODEL.personality.mediaMorale` katı), kupa ateşi ve büyük maçta hırslı oyuncunun artısı
- * (GAME_DESIGN › Kişilik maçta). Toplam ±`MAX_ATTRIBUTE_BONUS` ile sınırlıdır.
+ * `MODEL.personality.mediaMorale` katı), oyuncunun kendi morali (GAME_DESIGN › Oyuncu morali),
+ * kupa ateşi ve büyük maçta hırslı oyuncunun artısı (GAME_DESIGN › Kişilik maçta). Toplam
+ * ±`MAX_ATTRIBUTE_BONUS` ile sınırlıdır.
  */
 function attributeBonus(state: TeamState, p: EnginePlayer): number {
   const press =
     p.personality === "mediaDarling"
       ? state.pressBonus * MODEL.personality.mediaMorale
       : state.pressBonus;
+  const morale = moraleLevel(p) * state.moraleEffect;
   const big = p.personality === "ambitious" ? state.ambitiousBonus : 0;
   return Math.min(
     MAX_ATTRIBUTE_BONUS,
-    Math.max(-MAX_ATTRIBUTE_BONUS, press + state.underdogBonus + big),
+    Math.max(-MAX_ATTRIBUTE_BONUS, press + morale + state.underdogBonus + big),
   );
 }
 
 /**
  * `ambitiousBonus`: büyük maçta (derbi, kupa finali, play-off) hırslı oyuncunun bütün
  * özelliklerine eklenen değer (`EngineConfig.personality.ambitiousBonus`; yoksa 0).
+ * `moraleEffect`: oyuncu moralinin seviye başına etkisi (`EngineConfig.moraleEffect`; yoksa 0).
  */
 export function buildTeam(
   team: EngineTeam,
   side: Side,
   strength = 1,
   ambitiousBonus = 0,
+  moraleEffect = 0,
 ): TeamState {
   const slots = FORMATION_SLOTS[team.tactic.formation];
   const byId = new Map(team.players.map((p) => [p.id, p]));
@@ -479,6 +489,7 @@ export function buildTeam(
     pressBonus: team.moraleBonus ?? 0,
     underdogBonus: team.underdogBonus ?? 0,
     ambitiousBonus: Math.max(0, ambitiousBonus),
+    moraleEffect: Math.max(0, moraleEffect),
     tired: [],
     positionLoss: [],
     morale: 0,

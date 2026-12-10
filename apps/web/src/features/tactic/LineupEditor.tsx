@@ -8,7 +8,12 @@ import {
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
-import { ConditionMeter, FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
+import {
+  ConditionMeter,
+  FormMark,
+  MoraleMark,
+  type StatusMap,
+} from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
 import {
   BENCH_SIZE,
@@ -310,6 +315,7 @@ function PlayerRow({
           <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
           <AvailabilityTags player={player} compact />
           {status && <FormMark form={status.form} />}
+          {status && <MoraleMark level={status.morale.level} />}
           {status && <ConditionMeter value={status.condition} />}
         </span>
       </span>
