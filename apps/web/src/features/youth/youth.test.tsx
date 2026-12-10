@@ -197,5 +197,17 @@ describe("PAF ekranı", () => {
     const list = await screen.findByRole("list", { name: "PAF kadrosu" });
     expect(within(list).queryAllByRole("combobox")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /A takıma al/ })).toBeNull();
+    // Dolgu rozeti herkese görünür; kural açıklaması yalnızca kendi PAF'ında.
+    expect(within(list).getAllByText("Dolgu").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/kadroyu 15'e tamamlamak için gelir/)).toBeNull();
+  });
+
+  it("dolgu gençler rozetle işaretli; kuralı kendi menajerine yazılır", async () => {
+    const fillers = (await youth()).players.filter((y) => y.isFiller);
+    expect(fillers.length).toBeGreaterThan(0);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "PAF kadrosu" });
+    expect(within(list).getAllByText("Dolgu")).toHaveLength(fillers.length);
+    expect(screen.getByText(/kadroyu 15'e tamamlamak için gelir/)).toBeTruthy();
   });
 });

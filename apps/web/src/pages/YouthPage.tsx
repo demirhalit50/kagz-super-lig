@@ -93,6 +93,7 @@ export function YouthPage() {
           </p>
           {isOwn && <YouthTrainingLink clubId={clubId} />}
           {isOwn && <OwnScoutCard clubId={clubId} />}
+          {isOwn && squad.data.players.some((y) => y.isFiller) && <FillerNote />}
           {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
         </>
       )}
@@ -105,6 +106,21 @@ export function YouthPage() {
 function OwnScoutCard({ clubId }: { clubId: string }) {
   const scout = useClubScout(clubId);
   return scout.data ? <ScoutOutlookCard data={scout.data} /> : null;
+}
+
+/**
+ * Dolgu genç kuralları (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroda "Dolgu" rozetli
+ * oyuncu varsa kendi menajerine gösterilir.
+ */
+function FillerNote() {
+  return (
+    <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+      <strong>Dolgu</strong> rozetli gençler kadroyu 15'e tamamlamak için gelir; avcının bulduğu
+      gençlerden zayıftır. 21 yaşını geçmeden lige satılamaz, serbest bırakılırsa havuza düşmez,
+      ligden ayrılır. Gelecek sezon avcının gençlerine yer gerekirse en zayıf dolgular ayrılır;
+      tutmak istediğini A takıma al.
+    </p>
+  );
 }
 
 function PlayerLine({ y }: { y: YouthPlayer }) {
@@ -124,9 +140,10 @@ function PlayerLine({ y }: { y: YouthPlayer }) {
         </span>{" "}
         · PO {p.potentialRange.min}–{p.potentialRange.max}
       </span>
-      {(y.isNew || y.agesOut || y.movedThisWeek) && (
+      {(y.isNew || y.isFiller || y.agesOut || y.movedThisWeek) && (
         <span className="mt-1 flex flex-wrap gap-1">
           {y.isNew && <Badge className="bg-success/15 text-success">Yeni</Badge>}
+          {y.isFiller && <Badge variant="warning">Dolgu</Badge>}
           {y.agesOut && <Badge variant="outline">Sezon sonu 21+</Badge>}
           {y.movedThisWeek && <Badge variant="outline">Bu hafta taşındı</Badge>}
         </span>

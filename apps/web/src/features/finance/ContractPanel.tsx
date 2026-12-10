@@ -23,6 +23,7 @@ const ERRORS: Record<string, string> = {
   not_listed: "Oyuncu havuzda değil.",
   listing_started: "Dönem açıldı; havuzdan geri alınamaz.",
   not_first_team: "Yalnızca A takım oyuncusu lige satılır.",
+  youth_filler: "Dolgu genç 21 yaşını geçmeden lige satılamaz.",
 };
 
 function errorText(err: unknown): string {
@@ -111,7 +112,14 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
           <span className="text-muted">· {wage.contractSeasonsLeft} sezon kaldı</span>
           {isExpiring(wage) && <Badge variant="danger">Sözleşme bitiyor</Badge>}
           {wage.listed && <Badge variant="outline">Transfer havuzunda</Badge>}
+          {wage.youthFiller && <Badge variant="warning">Dolgu genç</Badge>}
         </div>
+        {wage.youthFiller && (
+          <p className="text-muted">
+            Dolgu genç 21 yaşını geçmeden lige satılamaz; serbest bırakırsan havuza düşmez, ligden
+            ayrılır. Takas, doğrudan satış ve kiralama serbesttir.
+          </p>
+        )}
         {isExpiring(wage) && !wage.listed && (
           <p className="text-muted">Yenilemezsen sezon sonunda serbest kalır; para almazsın.</p>
         )}
@@ -207,7 +215,11 @@ function explain(action: Action, w: PlayerWage): string {
     case "sell":
       return `Oyuncu hemen lige satılır, ${formatMoney(w.quickSalePrice ?? 0)} bütçene girer. Oyuncu sıradaki transfer döneminde havuza çıkar; açık takas teklifleri düşer. Geri alınamaz.`;
     case "release":
-      return `Tazminat ${formatMoney(w.releaseCost ?? 0)} (kalan sözleşmenin yarısı) bütçenden düşer, oyuncu kulüpten ayrılır. Geri alınamaz.`;
+      return `Tazminat ${formatMoney(w.releaseCost ?? 0)} (kalan sözleşmenin yarısı) bütçenden düşer, ${
+        w.youthFiller
+          ? "oyuncu ligden ayrılır (dolgu genç havuza düşmez)"
+          : "oyuncu kulüpten ayrılır"
+      }. Geri alınamaz.`;
   }
 }
 

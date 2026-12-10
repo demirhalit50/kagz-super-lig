@@ -42,9 +42,9 @@ export const YouthPlayerSchema = z
     /**
      * Dolgu genç (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): kadroyu tamamlamak için geldi,
      * avcının bulduğu genç değil. 21 yaşını geçmeden lige satılamaz, bırakılınca ligden ayrılır;
-     * avcının yeni gençlerine yer gerekirse en zayıf dolgular ayrılır. Sunucu hep gönderir.
+     * avcının yeni gençlerine yer gerekirse en zayıf dolgular ayrılır.
      */
-    isFiller: z.boolean().optional(),
+    isFiller: z.boolean(),
   })
   .strict();
 export type YouthPlayer = z.infer<typeof YouthPlayerSchema>;

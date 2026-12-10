@@ -107,6 +107,7 @@ export function wageRow(
     ...(player.squad === "first" && !listed && !isLockedFiller(player)
       ? { quickSalePrice: quickSalePrice(player, ctx.rules, ctx.quickSaleRate) }
       : {}),
+    ...(isLockedFiller(player) ? { youthFiller: true as const } : {}),
   };
 }
 

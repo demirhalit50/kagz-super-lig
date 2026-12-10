@@ -1,3 +1,4 @@
+import { YOUTH_MAX_AGE } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -159,6 +160,28 @@ describe("sözleşme ve satış (mock)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Onayla" }));
     expect(await screen.findByText(/Oyuncu lige satıldı; bütçene/)).toBeTruthy();
     expect((await wages()).some((x) => x.playerId === w.playerId)).toBe(false);
+  });
+
+  it("dolgu genç A takımda da 21'i geçmeden lige satılamaz; panel nedenini yazar", async () => {
+    const filler = (await api.getYouthSquad({ params: { clubId } })).players.find(
+      (y) => y.isFiller && y.player.age <= YOUTH_MAX_AGE,
+    )!;
+    const playerId = filler.player.id;
+    await api.moveSquadPlayer({ params: { clubId, playerId }, body: { to: "first" } });
+    const w = (await wages()).find((x) => x.playerId === playerId)!;
+    expect(w.youthFiller).toBe(true);
+    expect(w.quickSalePrice).toBeUndefined();
+    await expect(api.sellPlayer({ params: { clubId, playerId } })).rejects.toMatchObject({
+      status: 409,
+      code: "youth_filler",
+    });
+
+    renderWith(<ContractPanelInner clubId={clubId} playerId={playerId} />);
+    expect(await screen.findByText("Dolgu genç")).toBeTruthy();
+    expect(screen.getByText(/21 yaşını geçmeden lige satılamaz/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lige sat" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Serbest bırak" }));
+    expect(screen.getByText(/dolgu genç havuza düşmez/)).toBeTruthy();
   });
 
   it("kulüp uyarısı sözleşmesi biten oyuncuları listeler", async () => {
