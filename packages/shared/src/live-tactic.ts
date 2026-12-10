@@ -27,8 +27,12 @@ import {
  * paketinde açıklanır.
  */
 
-/** Maç başına değişiklik penceresi (devre arası saymaz). `settings` › `live.tacticWindows`. */
-export const DEFAULT_LIVE_TACTIC_WINDOWS = 3;
+/**
+ * Maç başına değişiklik penceresi (devre arası saymaz). `settings` › `live.tacticWindows`.
+ * 0 = sınırsız (kullanıcı kararı, 2026-12-10): değişiklik sayısı sınırlanmaz, yalnızca bir önceki
+ * devreye girmeden yenisi yapılamaz. Oyuncu değişikliği hakkı (`MAX_SUBSTITUTIONS`) ayrıdır.
+ */
+export const DEFAULT_LIVE_TACTIC_WINDOWS = 0;
 /**
  * Değişikliğin kaydedildiği andan devreye girmesine kadar en az kaç maç saniyesi geçer
  * (`settings` › `live.tacticLeadSeconds`). Canlı yayının önden gönderdiği süreden
@@ -183,8 +187,11 @@ const LiveTacticStatusBase = z
     closedReason: z.enum(["notLive", "pending", "noWindows", "tooLate"]).nullable(),
     /** Şimdi gönderilirse devreye gireceği dakika (bkz. `liveOrderMinute`). */
     nextMinute: z.number().int().min(1),
-    windows: z.object({ used: z.number().int().min(0), total: z.number().int().min(0) }).strict(),
-    /** Devre arası değişikliği yapıldı mı (pencere saymaz, bir kez). */
+    /** Kullanılan ve toplam pencere; `total` null ise sınırsız. */
+    windows: z
+      .object({ used: z.number().int().min(0), total: z.number().int().min(1).nullable() })
+      .strict(),
+    /** Devre arası değişikliği yapıldı mı (pencere saymaz; pencere sınırlıysa bir kez). */
     halfTimeUsed: z.boolean(),
     /** Yapılan oyuncu değişikliği (otomatik olanlar dahil) ve maç başına hak. */
     substitutions: z
@@ -381,6 +388,7 @@ export function liveTacticStatus(a: {
   live: boolean;
   /** Maçın son olayının saati (geçen süre; eklenen süre ve uzatma dahil maç sonu). */
   endMatchSeconds: number;
+  /** Pencere sayısı; 0 = sınırsız. */
   windows: number;
   leadSeconds: number;
 }): LiveTacticStatus {
@@ -394,11 +402,13 @@ export function liveTacticStatus(a: {
   const halfTimeUsed = mine.some((o) => o.minute === HALF_TIME_MINUTE);
   const nextMinute = liveOrderMinute(a.now, a.leadSeconds, firstHalfEnd);
   const team = liveTeamAt(a.tactic, a.side, a.orders, a.events, a.now);
+  // Sınırsızsa (0) yalnızca bekleyen değişiklik yenisini engeller; devre arası da sınırsızdır.
+  const limit = a.windows > 0 ? a.windows : null;
   let closedReason: LiveTacticStatus["closedReason"] = null;
   if (!a.live) closedReason = "notLive";
   else if (pending) closedReason = "pending";
   else if (time({ minute: nextMinute }) >= a.endMatchSeconds) closedReason = "tooLate";
-  else if (nextMinute === HALF_TIME_MINUTE ? halfTimeUsed : used >= a.windows) {
+  else if (limit !== null && (nextMinute === HALF_TIME_MINUTE ? halfTimeUsed : used >= limit)) {
     closedReason = "noWindows";
   }
   return {
@@ -407,7 +417,7 @@ export function liveTacticStatus(a: {
     open: closedReason === null,
     closedReason,
     nextMinute,
-    windows: { used, total: a.windows },
+    windows: { used, total: limit },
     halfTimeUsed,
     substitutions: { used: team.subsUsed, max: MAX_SUBSTITUTIONS },
     pending,

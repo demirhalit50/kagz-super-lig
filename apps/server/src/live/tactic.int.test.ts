@@ -101,7 +101,7 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     expect(before).toMatchObject({
       open: true,
       closedReason: null,
-      windows: { used: 0, total: 3 },
+      windows: { used: 0, total: null },
     });
     expect(before.nextMinute * 60).toBeGreaterThanOrEqual(now + 60);
 
@@ -150,7 +150,7 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
   it("devreye girince durum yeni kadroyu gösterir; pencere sayılır", async () => {
     at(5 * MINUTE);
     const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
-    expect(s).toMatchObject({ open: true, pending: null, windows: { used: 1, total: 3 } });
+    expect(s).toMatchObject({ open: true, pending: null, windows: { used: 1, total: null } });
     expect(s.applied).toHaveLength(1);
     expect(s.instructions.mentality).toBe(5);
     const incoming = s.applied[0]!.change!.substitutions![0]!.inPlayerId;
@@ -197,6 +197,21 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     expect(off[1]).toMatchObject({ managerWatching: false });
   });
 
+  it("pencere sınırı yok (varsayılan 0): her değişiklik devreye girince yenisi yapılabilir", async () => {
+    for (const [i, mentality] of [2, 4, 3].entries()) {
+      at((7 + i) * MINUTE);
+      const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+      expect(s).toMatchObject({ open: true, closedReason: null, windows: { total: null } });
+      expect(s.windows.used).toBe(1 + i);
+      const res = await post({ instructions: { ...s.instructions, mentality } }, cookieA);
+      expect(res.statusCode).toBe(200);
+    }
+    at(10 * MINUTE);
+    const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    expect(s).toMatchObject({ open: true, windows: { used: 4, total: null } });
+    expect(s.instructions.mentality).toBe(3);
+  });
+
   it("maç bitince doğrulama paketi emirleri içerir ve yeniden oynatma tutar", async () => {
     at(45 * MINUTE);
     expect(await finishLiveFixture(db, match, new Date(clock))).not.toBe("not_due");
@@ -207,7 +222,7 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     });
     expect(res.statusCode).toBe(200);
     const v = MatchVerificationSchema.parse(res.json());
-    expect(v.liveOrders).toHaveLength(3);
+    expect(v.liveOrders).toHaveLength(6);
     expect(replayVerification(v).ok).toBe(true);
     expect(replayVerification({ ...v, liveOrders: [] }).ok).toBe(false);
   });
