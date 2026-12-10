@@ -439,7 +439,9 @@ export const SETTINGS = {
       start: z.number().int().min(0).max(23),
       end: z.number().int().min(0).max(23),
     }),
-    default: { start: 0, end: 8 },
+    // Kullanıcı kararı (2026-12-10): 00:00 yerine 01:00'de başlar; kış dalgalarının 01:00'deki
+    // bitişi için 00:50'deki "dalga bitiyor" bildirimi gitsin.
+    default: { start: 1, end: 8 },
     description:
       "Telefon bildirimi: lig saatiyle bu saatler arasında (başlangıç dahil, bitiş hariç) yalnızca maç bildirimi gider, gece düşen mesajın bildirimi sessiz saat bitince gider; ikisi eşitse sessiz saat yok",
   },
