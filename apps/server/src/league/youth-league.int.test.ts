@@ -236,6 +236,7 @@ describe.runIf(HAS_TEST_DB)("PAF ligi ve PAF antrenman odağı (gerçek veritaba
       clubId: A.id,
       focus: "balanced",
       updatedAt: null,
+      rates: { focus: 1.2, other: 0.93 },
     });
     const put = (cookie: string, focus: string) =>
       app.inject({ method: "PUT", url, headers: { cookie }, payload: { focus } });

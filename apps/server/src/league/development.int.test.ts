@@ -203,7 +203,16 @@ describe.runIf(HAS_TEST_DB)("haftalık gelişim (gerçek veritabanı)", () => {
       clubId: A.id,
       focus: "balanced",
       updatedAt: null,
+      rates: { focus: 1.2, other: 0.93 },
     });
+    // Çalışma oranları ayardan gelir.
+    await db.insert(settings).values({ key: "training.focusMultiplier", value: 1.3 });
+    try {
+      const read = ClubTrainingSchema.parse((await call("GET", url, cookieA)).json());
+      expect(read.rates).toEqual({ focus: 1.3, other: 0.93 });
+    } finally {
+      await db.delete(settings).where(eq(settings.key, "training.focusMultiplier"));
+    }
     expect((await call("PUT", url, cookieA, { focus: "kondisyon" })).statusCode).toBe(400);
     const saved = ClubTrainingSchema.parse(
       (await call("PUT", url, cookieA, { focus: "technical" })).json(),

@@ -1,11 +1,18 @@
 import type { TeamStaff } from "@kagz/engine";
-import type { CoachAttributes, PerScenario } from "@kagz/shared";
+import {
+  FORMATIONS,
+  type CoachAttributes,
+  type PerScenario,
+  type TacticFamiliarity,
+} from "@kagz/shared";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { coaches, fixtures, matchInputs } from "../db/schema";
 import {
   adaptationMatches,
+  familiarity,
   injuryRiskFactor,
+  neededWithinWindow,
   recoveryFactor,
   unfamiliarity,
   type CoachDevelopmentRules,
@@ -48,11 +55,14 @@ export async function clubRecoveryFactor(db: Db, clubId: string): Promise<number
   );
 }
 
-/** Kulübün `before` anından önceki maçlarında oynadığı formasyonlar, yeniden eskiye. */
+/**
+ * Kulübün `fixture` maçından önceki resmi maçlarında oynadığı formasyonlar, yeniden eskiye.
+ * `fixture.id` yoksa (sıradaki maç yok) `scheduledAt` anından önceki maçlar.
+ */
 async function formationHistory(
   db: Db,
   clubId: string,
-  fixture: { id: string; scheduledAt: Date },
+  fixture: { id?: string; scheduledAt: Date },
   limit: number,
 ): Promise<string[]> {
   const rows = await db
@@ -68,7 +78,7 @@ async function formationHistory(
         or(eq(fixtures.homeClubId, clubId), eq(fixtures.awayClubId, clubId)),
         inArray(fixtures.status, ["played", "live"]),
         lt(fixtures.scheduledAt, fixture.scheduledAt),
-        ne(fixtures.id, fixture.id),
+        fixture.id ? ne(fixtures.id, fixture.id) : undefined,
         official(),
       ),
     )
@@ -114,4 +124,29 @@ export async function teamStaff(
     ...(Object.keys(scenarioUnfamiliarity).length > 0 ? { scenarioUnfamiliarity } : {}),
   };
   return Object.keys(staff).length > 0 ? staff : undefined;
+}
+
+/**
+ * Taktik ekranındaki benimseme oranları (`getTactic.familiarity`): takım her formasyonu sıradaki
+ * maçta ne kadar benimsemiş. Maçın kilidindeki `teamStaff` hesabıyla aynı geçmiş ve kural.
+ * `fixture`: kulübün sıradaki maçı; yoksa `now` anına kadar oynanan maçlara bakılır.
+ */
+export async function tacticFamiliarity(
+  db: Db,
+  clubId: string,
+  fixture: { id: string; scheduledAt: Date } | null,
+  now: Date,
+): Promise<TacticFamiliarity> {
+  const coach = await coachAttributesOf(db, clubId);
+  const rules = await getSetting(db, "coach.tacticFamiliarity");
+  const history = await formationHistory(db, clubId, fixture ?? { scheduledAt: now }, rules.window);
+  const needed = adaptationMatches(coach, rules);
+  return {
+    matchesNeeded: neededWithinWindow(needed, rules),
+    window: Math.max(1, Math.round(rules.window)),
+    formations: FORMATIONS.map((formation) => {
+      const f = familiarity(formation, history, needed, rules);
+      return { formation, ...f, loss: round4(f.loss) };
+    }),
+  };
 }

@@ -117,6 +117,7 @@ export const useTactic = (clubId: string | undefined) =>
   });
 
 type SaveTacticBody = Parameters<typeof api.saveTactic>[0]["body"];
+type TacticResponse = Awaited<ReturnType<typeof api.getTactic>>;
 
 /** Taktiği kaydeder ve önbelleği hemen günceller (kadro ekranı yeni dizilimi bekletmeden görür). */
 export function useSaveTactic(clubId: string | undefined) {
@@ -124,7 +125,13 @@ export function useSaveTactic(clubId: string | undefined) {
   return useMutation({
     mutationFn: (tactic: SaveTacticBody) =>
       api.saveTactic({ params: { clubId: clubId! }, body: tactic }),
-    onSuccess: (saved) => qc.setQueryData(["tactic", clubId], { tactic: saved }),
+    onSuccess: (saved) => {
+      // Yanıtın diğer alanları (maçta oynayacak taktik, benimseme oranı) korunur, sonra tazelenir.
+      qc.setQueryData<TacticResponse>(["tactic", clubId], (old) =>
+        old ? { ...old, tactic: saved } : old,
+      );
+      void qc.invalidateQueries({ queryKey: ["tactic", clubId] });
+    },
   });
 }
 

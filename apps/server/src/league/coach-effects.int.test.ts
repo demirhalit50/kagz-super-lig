@@ -1,7 +1,9 @@
 import { ATTRIBUTE_GROUPS } from "@kagz/engine";
 import {
   COACH_ATTRIBUTES,
+  FORMATIONS,
   SquadConditionSchema,
+  contract,
   type Attributes,
   type CoachAttributes,
 } from "@kagz/shared";
@@ -266,6 +268,21 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
           winning: formation,
         }),
       ).toEqual({ scenarioUnfamiliarity: { losing: 0.045, downToTen: 0.06 } });
+
+      // Taktik ekranı aynı geçmişten benimseme oranını gösterir (sıradaki maç: bu maç).
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/clubs/${B.id}/tactic`,
+        headers: { cookie: cookieB },
+      });
+      expect(res.statusCode).toBe(200);
+      const { familiarity } = contract.getTactic.response.parse(res.json());
+      expect(familiarity).toMatchObject({ matchesNeeded: 4, window: 10 });
+      expect(familiarity.formations.map((f) => f.formation)).toEqual([...FORMATIONS]);
+      const of = (f: string) => familiarity.formations.find((x) => x.formation === f);
+      expect(of(formation)).toMatchObject({ percent: 100, loss: 0, matchesLeft: 0 });
+      expect(of("5-4-1")).toMatchObject({ percent: 25, loss: 0.045, matchesLeft: 3 });
+      expect(of("3-4-3")).toMatchObject({ percent: 0, loss: 0.06, matchesLeft: 4 });
     });
   });
 

@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { mockTrainingReport } from "@/mocks/training-report";
-import { focusDescription, TrainingPage } from "@/pages/TrainingPage";
+import { focusDescription, focusRates, TrainingPage } from "@/pages/TrainingPage";
 import { formatReportDay, TrainingReportCard } from "./TrainingReport";
 
 const realFetch = globalThis.fetch;
@@ -45,6 +45,35 @@ describe("antrenman odağı", () => {
   it("açıklamalar özellik adlarını listeler", () => {
     expect(focusDescription("physical")).toBe("Hız, Kondisyon, Güç, Çeviklik");
     expect(focusDescription("balanced")).toMatch(/eşit/);
+  });
+
+  it("çalışma oranı: seçilen grup hızlı, diğerleri yavaş; Dengeli'de hepsi %100", () => {
+    const rates = { focus: 1.2, other: 0.93 };
+    const percents = (f: Parameters<typeof focusRates>[0]) =>
+      focusRates(f, rates).map((r) => `${r.label} %${r.percent}`);
+    expect(percents("technical")).toEqual([
+      "Teknik %120",
+      "Zihinsel %93",
+      "Fiziksel %93",
+      "Kalecilik %93",
+    ]);
+    expect(percents("goalkeeping")).toEqual([
+      "Teknik %93",
+      "Zihinsel %93",
+      "Fiziksel %93",
+      "Kalecilik %120",
+    ]);
+    expect(focusRates("balanced", rates).every((r) => r.percent === 100)).toBe(true);
+  });
+
+  it("her odak kartında grupların çalışma oranı yazar (ayardan gelen çarpanlarla)", async () => {
+    renderPage();
+    const technical = await screen.findByRole("radio", { name: "Teknik" });
+    expect(within(technical).getByText("%120")).toBeInTheDocument();
+    expect(within(technical).getAllByText("%93")).toHaveLength(3);
+    const balanced = screen.getByRole("radio", { name: /^Dengeli/ });
+    expect(within(balanced).getAllByText("%100")).toHaveLength(4);
+    expect(technical).toHaveAccessibleDescription(/Çalışma oranı/);
   });
 
   it("başta Dengeli seçili; Teknik seçilip kaydedilince şu anki odak olur", async () => {

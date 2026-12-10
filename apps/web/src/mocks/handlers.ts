@@ -204,6 +204,7 @@ import {
   resetAttributeTraining,
   saveMockAttributeTraining,
 } from "./attribute-training";
+import { mockTacticFamiliarity } from "./tactic-familiarity";
 import { mockTrainingReport } from "./training-report";
 import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
 import {
@@ -226,6 +227,8 @@ import { listMatchdaySpeeds, liveHandlers, resetLiveRooms, setMatchdaySpeed } fr
 
 const API = "/api";
 const tactics = new Map<string, SavedTactic>();
+/** Antrenman odağının çarpanları (sunucudaki `training.*` varsayılanları). */
+const TRAINING_RATES = { focus: 1.2, other: 0.93 };
 const trainings = new Map<string, ClubTraining>();
 const youthTrainings = new Map<string, ClubTraining>();
 /** Sunucudaki `settings/defaults.ts`ten bir seçki (açıklamalar oradan). */
@@ -1781,6 +1784,7 @@ export const handlers = [
         clubId: params.clubId!,
         focus: "balanced" as const,
         updatedAt: null,
+        rates: TRAINING_RATES,
       }
     );
   }),
@@ -1794,6 +1798,7 @@ export const handlers = [
       clubId: params.clubId!,
       focus: parsed.data.focus,
       updatedAt: new Date().toISOString(),
+      rates: TRAINING_RATES,
     };
     trainings.set(saved.clubId, saved);
     return saved;
@@ -1846,6 +1851,7 @@ export const handlers = [
         clubId: params.clubId!,
         focus: "balanced" as const,
         updatedAt: null,
+        rates: TRAINING_RATES,
       }
     );
   }),
@@ -1859,6 +1865,7 @@ export const handlers = [
       clubId: params.clubId!,
       focus: parsed.data.focus,
       updatedAt: new Date().toISOString(),
+      rates: TRAINING_RATES,
     };
     youthTrainings.set(saved.clubId, saved);
     return saved;
@@ -2133,7 +2140,11 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi kulübünün taktiğini görebilirsin");
     }
     const saved = tactics.get(params.clubId!);
-    return { tactic: saved ?? null, matchTactic: matchTactic(params.clubId!, saved) };
+    return {
+      tactic: saved ?? null,
+      matchTactic: matchTactic(params.clubId!, saved),
+      familiarity: mockTacticFamiliarity(),
+    };
   }),
   handle(contract.saveTactic, ({ params, body }) => {
     const parsed = contract.saveTactic.body.safeParse(body);

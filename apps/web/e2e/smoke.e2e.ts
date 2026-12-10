@@ -47,7 +47,8 @@ test("davetle kayıt → kulübüyle giriş → taktik kaydet → maç oynanır 
   await page.goto("/tactic");
   const formation = page.getByRole("radiogroup", { name: "Formasyon" });
   const choice = formation.locator('[role="radio"][aria-checked="false"]').first();
-  const chosen = (await choice.textContent())!.trim();
+  // Çipte formasyonun altında benimseme oranı da yazar ("4-3-3%100").
+  const chosen = (await choice.textContent())!.trim().replace(/%\d+$/, "");
   await choice.click();
   await page.getByRole("button", { name: "Kaydet" }).click();
   await expect(page.getByText("Taktik kayıtlı.")).toBeVisible();

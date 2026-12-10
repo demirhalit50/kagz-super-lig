@@ -116,13 +116,47 @@ export function unfamiliarity(
   needed: number,
   rules: FamiliarityRules,
 ): number {
-  if (history.length === 0 || rules.maxLoss <= 0) return 0;
+  const { missing, need } = adaptation(current, history, needed, rules);
+  return missing === 0 ? 0 : (rules.maxLoss * missing) / need;
+}
+
+/** Pencerede alışmak için gereken maç (antrenörün süresi, pencereyle sınırlı). */
+export function neededWithinWindow(needed: number, rules: FamiliarityRules): number {
+  const window = Math.max(1, Math.round(rules.window));
+  return Math.max(1, Math.min(window, Math.round(needed)));
+}
+
+/** `unfamiliarity`'nin sayımı: tam alışmak için eksik maç (`missing`) ve gereken (`need`). */
+function adaptation(
+  current: string,
+  history: readonly string[],
+  needed: number,
+  rules: FamiliarityRules,
+): { missing: number; need: number } {
+  const need = neededWithinWindow(needed, rules);
+  if (history.length === 0 || rules.maxLoss <= 0) return { missing: 0, need };
   const window = Math.max(1, Math.round(rules.window));
   const recent = history.slice(0, window);
   const oldest = history[history.length - 1]!;
   const played =
     recent.filter((f) => f === current).length + (oldest === current ? window - recent.length : 0);
-  const need = Math.max(1, Math.min(window, Math.round(needed)));
-  if (played >= need) return 0;
-  return (rules.maxLoss * (need - played)) / need;
+  return { missing: Math.max(0, need - played), need };
+}
+
+/**
+ * Taktik ekranındaki benimseme oranı: `unfamiliarity` ile aynı sayım, 0–100 arası yüzde olarak
+ * (100 tam alışkın), maçtaki verim kaybı ve tam alışmak için bu formasyonla oynanacak maç sayısı.
+ */
+export function familiarity(
+  current: string,
+  history: readonly string[],
+  needed: number,
+  rules: FamiliarityRules,
+): { percent: number; loss: number; matchesLeft: number } {
+  const { missing, need } = adaptation(current, history, needed, rules);
+  return {
+    percent: Math.round((100 * (need - missing)) / need),
+    loss: missing === 0 ? 0 : (rules.maxLoss * missing) / need,
+    matchesLeft: missing,
+  };
 }

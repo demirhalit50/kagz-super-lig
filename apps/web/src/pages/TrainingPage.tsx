@@ -3,7 +3,11 @@ import {
   TRAINING_FOCUS_ATTRIBUTES,
   TRAINING_FOCUS_LABELS,
   TRAINING_FOCUSES,
+  TRAINING_GROUPS,
+  trainingGroupRate,
   type TrainingFocus,
+  type TrainingGroup,
+  type TrainingRates,
 } from "@kagz/shared";
 import { Check, Save } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +25,66 @@ export function focusDescription(focus: TrainingFocus): string {
   const keys = TRAINING_FOCUS_ATTRIBUTES[focus];
   if (keys.length === 0) return "Tüm özellik grupları eşit hızda gelişir.";
   return keys.map((k) => ATTRIBUTE_LABELS[k]).join(", ");
+}
+
+/** Odağın grup başına çalışma oranı: "Dengeli"ye göre gelişim hızı, yüzde olarak. */
+export function focusRates(
+  focus: TrainingFocus,
+  rates: TrainingRates,
+): { group: TrainingGroup; label: string; percent: number }[] {
+  return TRAINING_GROUPS.map((group) => ({
+    group,
+    label: TRAINING_FOCUS_LABELS[group],
+    percent: Math.round(trainingGroupRate(focus, group, rates) * 100),
+  }));
+}
+
+/**
+ * Odak kartında dört grubun çalışma oranı: yüzde ve oranla dolan ince çubuk. Radyo düğmesinin
+ * içinde olduğu için yalnızca `span` kullanılır; ekran okuyucu bunu açıklama olarak okur.
+ */
+function FocusRates({
+  id,
+  focus,
+  rates,
+}: {
+  id: string;
+  focus: TrainingFocus;
+  rates: TrainingRates;
+}) {
+  const list = focusRates(focus, rates);
+  const top = Math.max(...list.map((r) => r.percent), 1);
+  return (
+    <span id={id} className="mt-2 grid grid-cols-4 gap-2">
+      <span className="sr-only">Çalışma oranı: </span>
+      {list.map((r) => {
+        const fast = r.percent > 100;
+        return (
+          <span key={r.group} className="block min-w-0">
+            <span className="block truncate text-[11px] text-muted">{r.label} </span>
+            <span
+              className={cn(
+                "block text-xs tabular-nums",
+                fast ? "font-semibold text-foreground" : "text-muted",
+              )}
+            >
+              %{r.percent}
+              <span className="sr-only">, </span>
+            </span>
+            <span
+              aria-hidden
+              className="mt-0.5 block h-1 overflow-hidden rounded-full bg-surface-2"
+            >
+              <span
+                className={cn("block h-full rounded-full", fast ? "bg-home" : "bg-muted/60")}
+                style={{ width: `${(r.percent / top) * 100}%` }}
+              />
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 const SQUADS: { key: TrainingSquad; label: string }[] = [
@@ -86,7 +150,8 @@ export function TrainingPage() {
           ? "PAF oyuncuları için antrenman odağını seç (A takımdan ayrı)."
           : "A takım için antrenman odağını seç."}{" "}
         Oyuncular her sabah antrenman yapıp biraz gelişir: seçtiğin özellik grubu daha hızlı,
-        diğerleri biraz daha yavaş. Değişiklik ertesi sabahki antrenmanda geçerli olur.
+        diğerleri biraz daha yavaş. Çalışma oranı, her grubun Dengeli'ye göre gelişim hızıdır.
+        Değişiklik ertesi sabahki antrenmanda geçerli olur.
       </p>
 
       {training.isLoading ? (
@@ -108,6 +173,8 @@ export function TrainingPage() {
                   type="button"
                   role="radio"
                   aria-checked={checked}
+                  aria-labelledby={`focus-${f}-title`}
+                  aria-describedby={`focus-${f}-desc focus-${f}-rates`}
                   onClick={() => setDraft(f)}
                   className={cn(
                     "flex min-h-11 items-start gap-3 rounded-lg border p-3 text-left",
@@ -123,14 +190,19 @@ export function TrainingPage() {
                   >
                     {checked && <Check className="size-3.5" />}
                   </span>
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2 font-semibold">
+                  <span className="min-w-0 flex-1">
+                    <span id={`focus-${f}-title`} className="flex items-center gap-2 font-semibold">
                       {TRAINING_FOCUS_LABELS[f]}
                       {current === f && (
                         <span className="text-xs font-normal text-muted">(şu anki)</span>
                       )}
                     </span>
-                    <span className="block text-sm text-muted">{focusDescription(f)}</span>
+                    <span id={`focus-${f}-desc`} className="block text-sm text-muted">
+                      {focusDescription(f)}
+                    </span>
+                    {training.data && (
+                      <FocusRates id={`focus-${f}-rates`} focus={f} rates={training.data.rates} />
+                    )}
                   </span>
                 </button>
               );

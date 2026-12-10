@@ -33,13 +33,13 @@ import {
 } from "../domain/tactics";
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
-import { clubRecoveryFactor } from "../league/coach-effects";
+import { clubRecoveryFactor, tacticFamiliarity } from "../league/coach-effects";
 import {
   attributeTrainingOf,
   cancelAttributeTraining,
   saveAttributeTraining,
 } from "../league/attribute-training";
-import { trainingReport } from "../league/development";
+import { trainingRates, trainingReport } from "../league/development";
 import { playingTimeRequestsOf, withPlayingTime } from "../league/playing-time";
 import { seasonRatings, withSeasonRating } from "../league/ratings";
 import { pricingRules } from "../league/auction";
@@ -310,8 +310,11 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
    * otomatik dizilim kurulur. Maç kilitlendiyse dondurulmuş girdideki taktik döner (oynanacak
    * olanın aynısı). Sıradaki maç yoksa şu anki kadroya göre. 11 oyuncu çıkmıyorsa null.
    */
-  const matchTacticOf = async (clubId: string, saved: unknown): Promise<MatchTactic | null> => {
-    const fixture = await nextFixture(clubId);
+  const matchTacticOf = async (
+    clubId: string,
+    saved: unknown,
+    fixture: typeof fixtures.$inferSelect | null,
+  ): Promise<MatchTactic | null> => {
     const frozen = fixture ? await frozenTeam(fixture, clubId) : null;
     const locked = frozen ? TacticSchema.safeParse(frozen.tactic) : null;
     if (locked?.success) {
@@ -336,11 +339,13 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
   registerRoute(app, contract.getTactic, async ({ params, user }) => {
     await assertOwner(params.clubId, user?.clubId);
     const [row] = await db.select().from(tactics).where(eq(tactics.clubId, params.clubId));
+    const fixture = await nextFixture(params.clubId);
     return {
       tactic: row
         ? { clubId: row.clubId, tactic: row.tactic, updatedAt: row.updatedAt.toISOString() }
         : null,
-      matchTactic: await matchTacticOf(params.clubId, row?.tactic),
+      matchTactic: await matchTacticOf(params.clubId, row?.tactic, fixture),
+      familiarity: await tacticFamiliarity(db, params.clubId, fixture, new Date()),
     };
   });
 
@@ -402,7 +407,12 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
       .select({ focus: clubs.trainingFocus, updatedAt: clubs.trainingUpdatedAt })
       .from(clubs)
       .where(eq(clubs.id, clubId));
-    return { clubId, focus: row!.focus, updatedAt: row!.updatedAt?.toISOString() ?? null };
+    return {
+      clubId,
+      focus: row!.focus,
+      updatedAt: row!.updatedAt?.toISOString() ?? null,
+      rates: await trainingRates(db),
+    };
   };
   registerRoute(app, contract.getTraining, async ({ params, user }) => {
     await assertOwner(

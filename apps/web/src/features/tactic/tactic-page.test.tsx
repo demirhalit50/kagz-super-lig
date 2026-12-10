@@ -139,10 +139,33 @@ describe("taktik ekranı", () => {
     fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
     await screen.findByText("Taktik kayıtlı.");
 
-    fireEvent.click(screen.getByRole("radio", { name: "3-5-2" }));
-    expect(screen.getByRole("radio", { name: "3-5-2" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /^3-5-2,/ }));
+    expect(screen.getByRole("radio", { name: /^3-5-2,/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Kaydedilmemiş değişiklik var.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: /Kaydet/ })).toBeEnabled());
+  });
+
+  it("benimseme oranı: çipte her formasyonun yüzdesi, seçilende verim kaybı ve kalan maç", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    // Mock: takım çoğunlukla 4-4-2 oynamış, son iki maçta 4-3-3; yeni formasyona 3 maçta alışır.
+    expect(screen.getByRole("radio", { name: "4-4-2, benimseme %100" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "3-5-2, benimseme %0" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "4-3-3, benimseme %67" }));
+    const meter = () => screen.getByRole("meter", { name: /benimseme oranı/ });
+    expect(meter()).toHaveAccessibleName("Takımın 4-3-3 benimseme oranı");
+    expect(meter()).toHaveAttribute("aria-valuenow", "67");
+    expect(screen.getByText(/verim %2 düşer; bu formasyonla 1 maç daha/)).toBeInTheDocument();
+    expect(screen.getByText(/3 maçta alışılır/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^3-5-2,/ }));
+    expect(meter()).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText(/verim %6 düşer; bu formasyonla 3 maç daha/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^4-4-2,/ }));
+    expect(meter()).toHaveAttribute("aria-valuenow", "100");
+    expect(screen.getByText(/alışkın; verim kaybı yok/)).toBeInTheDocument();
   });
 
   it("rol, talimat ve senaryo değiştirip kaydeder", async () => {
