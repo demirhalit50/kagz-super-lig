@@ -43,7 +43,11 @@ type FixtureRow = typeof fixtures.$inferSelect;
 type Side = "home" | "away";
 
 /** İşlem kaydında yalnızca adminlerin gördüğü eylemler (suçlama karar değildir). */
-export const ADMIN_ONLY_AUDIT_ACTIONS = ["matchFixing.flag", "matchFixing.claim"] as const;
+export const ADMIN_ONLY_AUDIT_ACTIONS = [
+  "matchFixing.flag",
+  "matchFixing.claim",
+  "matchFixing.claimDecision",
+] as const;
 
 const DAY_MS = 86_400_000;
 

@@ -8,6 +8,7 @@ import type {
   MatchFixingException,
   MatchFixingLineupEntry,
   MatchFixingSignal,
+  MatchFixingClaimStatus,
   MatchFixingStatus,
   MatchFixingSuspectDetail,
   TrollKind,
@@ -24,6 +25,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { clubs, fixtures, friendlies, inboxMessages, news, players, users } from "./schema";
@@ -352,3 +354,34 @@ export const matchFixingBetCancels = pgTable("match_fixing_bet_cancels", {
     .references(() => fixtures.id, { onDelete: "cascade" }),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Şike iddiaları (GAME_DESIGN › Şike tespiti › Şike iddiası; `social/match-fixing-claims.ts`).
+ * Menajer başına sezonda `matchFixing.claimsPerSeason`, aynı maç için bir kez. `season` iddianın
+ * yapıldığı sezondur (hak sayımı için).
+ */
+export const matchFixingClaims = pgTable(
+  "match_fixing_claims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    claimantUserId: uuid("claimant_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** İddia anındaki kulübü (menajer kulüp değiştirse de iddia o kulübün adıyla görünür). */
+    claimantClubId: uuid("claimant_club_id").references(() => clubs.id, { onDelete: "set null" }),
+    season: integer("season").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status").$type<MatchFixingClaimStatus>().notNull().default("open"),
+    decisionNote: text("decision_note"),
+    deciderUserId: uuid("decider_user_id").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("match_fixing_claims_once").on(t.fixtureId, t.claimantUserId),
+    index("match_fixing_claims_claimant").on(t.claimantUserId, t.season),
+  ],
+);
