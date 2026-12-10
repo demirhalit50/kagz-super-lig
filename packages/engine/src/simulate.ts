@@ -71,8 +71,20 @@ export function simulateMatch(
     personality: { ...DEFAULT_ENGINE_CONFIG.personality, ...configOverrides.personality },
   };
   const teams: Record<Side, TeamState> = {
-    home: buildTeam(homeInput, "home", cfg.tacticStrength, cfg.personality.ambitiousBonus),
-    away: buildTeam(awayInput, "away", cfg.tacticStrength, cfg.personality.ambitiousBonus),
+    home: buildTeam(
+      homeInput,
+      "home",
+      cfg.tacticStrength,
+      cfg.personality.ambitiousBonus,
+      cfg.moraleEffect,
+    ),
+    away: buildTeam(
+      awayInput,
+      "away",
+      cfg.tacticStrength,
+      cfg.personality.ambitiousBonus,
+      cfg.moraleEffect,
+    ),
   };
   // Her karşılaştırma rakibe göreli: maçın ortalama seviyesi referansa kaydırılır.
   setMatchLevel(teams.home, teams.away);

@@ -18,6 +18,7 @@ import { initialAttributeProgress } from "../domain/players";
 import { secretSeed } from "../domain/secret-seed";
 import { dropFromLineup } from "../domain/youth";
 import { getSetting } from "../settings/service";
+import { resetMorale } from "./morale";
 import { developCoaches, type CoachGrowthSummary } from "./coach-growth";
 import { expireCoachContracts, retireFreeCoaches } from "./coaches";
 import { expireContracts } from "./contracts";
@@ -291,6 +292,8 @@ export async function seasonEndInTx(
   const sponsorBonuses = await settleSponsors(tx, season, now);
   // --- 7. Sıralama ödülü: her ligin ilk sıraları (iptal edilen sezonda yok) ---
   const leaguePrizes = await payLeaguePrizes(tx, season, now);
+  // --- 8. Oyuncu morali normale döner (GAME_DESIGN › Oyuncu morali; yeni sezon, yeni başlangıç) ---
+  await resetMorale(tx);
 
   await tx.update(seasons).set({ endedAt: now }).where(eq(seasons.season, season));
   await writeAudit(tx, {

@@ -17,7 +17,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { attributeTone, fullName, readAttribute } from "./player-utils";
 import { displayAttribute } from "@/lib/attribute-scale";
-import { ConditionMeter, FormMark, type StatusMap } from "./PlayerStatus";
+import { ConditionMeter, FormMark, MoraleMark, type StatusMap } from "./PlayerStatus";
 import { AbilityBadge } from "@/components/AbilityBadge";
 
 const COLUMNS = [
@@ -51,6 +51,7 @@ export function SquadTable({
           <TableHead>Mevki</TableHead>
           {notes && <TableHead>Görev</TableHead>}
           {status && <TableHead className="text-center">Form</TableHead>}
+          {status && <TableHead className="text-center">Moral</TableHead>}
           {status && <TableHead>Kondisyon</TableHead>}
           <TableHead className="text-right">Yaş</TableHead>
           <TableHead className="text-right">MY</TableHead>
@@ -95,6 +96,11 @@ export function SquadTable({
             {status && (
               <TableCell className="text-center">
                 {status[p.id] && <FormMark form={status[p.id]!.form} />}
+              </TableCell>
+            )}
+            {status && (
+              <TableCell className="text-center">
+                {status[p.id] && <MoraleMark level={status[p.id]!.morale.level} />}
               </TableCell>
             )}
             {status && (

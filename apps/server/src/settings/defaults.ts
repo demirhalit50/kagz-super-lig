@@ -793,6 +793,61 @@ export const SETTINGS = {
     description:
       "Süre isteyen oyuncu: bakılan maçlarda toplam bu kadar dakikadan az oynayan süre ister; bir lig maçında bu kadar oynayınca etiket kalkar",
   },
+  // GAME_DESIGN › Oyuncu morali (kullanıcı isteği, 2026-12-10: etki en çok ±0,5, dört tetikleyici,
+  // kişilik etkili, yalnızca sahibine). Değişim sayıları ölçümle seçildi (20 000 maçlık benzetim:
+  // güçlü takımın ilk 11'i ortalama +0,25, dipteki −0,12; ROADMAP Notlar).
+  "morale.effect": {
+    schema: z.number().min(0).max(1),
+    default: DEFAULT_ENGINE_CONFIG.moraleEffect,
+    description:
+      "Oyuncu morali: seviye başına bütün özelliklere eklenen değer (yüksek +1 seviye, çok yüksek +2 seviye; düşükte eksi)",
+  },
+  "morale.levels": {
+    schema: z.object({
+      high: z.number().min(0.5).max(20),
+      veryHigh: z.number().min(0.5).max(20),
+      max: z.number().min(1).max(20),
+    }),
+    default: { high: 2, veryHigh: 6, max: 10 },
+    description:
+      "Oyuncu morali: moral puanı (−max…+max) en az high ise yüksek, en az veryHigh ise çok yüksek (eksi tarafta düşük ve çok düşük)",
+  },
+  "morale.changes": {
+    schema: z.object({
+      settle: z.number().min(0).max(1),
+      win: z.number().min(0).max(10),
+      loss: z.number().min(-10).max(0),
+      derby: z.number().min(1).max(5),
+      started: z.number().min(0).max(10),
+      wantsPlayingTime: z.number().min(-10).max(0),
+      goodRating: z.object({ at: z.number().min(1).max(10), delta: z.number().min(0).max(10) }),
+      badRating: z.object({ at: z.number().min(1).max(10), delta: z.number().min(-10).max(0) }),
+      contractEnding: z.number().min(-10).max(0),
+    }),
+    default: {
+      settle: 0.35,
+      win: 2,
+      loss: -2,
+      derby: 1.5,
+      started: 0.5,
+      wantsPlayingTime: -1.5,
+      goodRating: { at: 7.5, delta: 1 },
+      badRating: { at: 5.9, delta: -1 },
+      contractEnding: -0.5,
+    },
+    description:
+      "Oyuncu morali, kulübün her resmî maçından sonra: önce puanın settle oranı normale döner, sonra galibiyet (win) / mağlubiyet (loss; derbide ×derby), ilk 11'de oynama (started), süre isteme (wantsPlayingTime), maç puanı en az goodRating.at ya da en çok badRating.at, menajerli kulüpte sözleşmesinin son sezonu (contractEnding) eklenir",
+  },
+  "morale.personality": {
+    schema: z.object({
+      professional: z.number().min(0).max(3),
+      mediaDarling: z.number().min(0).max(3),
+      ambitiousLoss: z.number().min(0).max(3),
+    }),
+    default: { professional: 0.5, mediaDarling: 2, ambitiousLoss: 1.5 },
+    description:
+      "Oyuncu morali: kişiliğe göre değişim çarpanı (profesyonel bütün değişimlerde, medya düşkünü bütün değişimlerde, hırslı yalnızca mağlubiyette); normale dönüş herkeste aynı",
+  },
   "league.squadMin": { schema: z.number().int(), default: 18, description: "A takım en az oyuncu" },
   "league.squadMax": {
     schema: z.number().int(),

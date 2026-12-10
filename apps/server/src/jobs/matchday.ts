@@ -31,6 +31,7 @@ import {
   type DisciplineRules,
 } from "../domain/discipline";
 import { hashMatchInput } from "../domain/match-input";
+import { moraleLevelOf } from "../domain/morale";
 import { rowToInternal, toEnginePlayer } from "../domain/players";
 import { resolveMatchTactic } from "../domain/tactics";
 import {
@@ -51,6 +52,7 @@ import { runDueDevelopment } from "../league/development";
 import { recordMatchFinance } from "../league/finance";
 import { settleLoansAfterFixture } from "../league/loans";
 import { fixtureManagers } from "../league/managers";
+import { updateMorale } from "../league/morale";
 import { updatePlayingTime } from "../league/playing-time";
 import { initialSpeedChanges } from "../live/matchday-speed";
 import { runDueSeasonEnd } from "../league/season-end";
@@ -220,11 +222,15 @@ async function loadTeam(
         (await matchFixingMorale(db, clubId, fixture)),
     ),
   );
+  // Oyuncu morali (GAME_DESIGN › Oyuncu morali): kilit anındaki seviye; normalse alan yazılmaz.
+  const moraleLevels = await getSetting(db, "morale.levels");
+  const morale = chosen.map((row) => moraleLevelOf(row.morale, moraleLevels));
   return {
     meta: { id: club.id, name: club.name },
     players: chosen.map((row, i) => ({
       ...toEnginePlayer(squad[i]!),
       form: dayForm(fixture.seed, row.id),
+      ...(morale[i] ? { morale: morale[i] } : {}),
       condition: entryCondition(
         {
           condition: row.condition,
@@ -343,6 +349,8 @@ async function engineConfig(db: Db, bigMatch: boolean): Promise<Partial<EngineCo
       ambitiousBonus: bigMatch ? await getSetting(db, "engine.personality.ambitiousBigMatch") : 0,
       lazyLateDrain: await getSetting(db, "engine.personality.lazyLateDrain"),
     },
+    // Oyuncu morali (GAME_DESIGN › Oyuncu morali): seviye başına etki.
+    moraleEffect: await getSetting(db, "morale.effect"),
     // Oyuncu değişikliği gerçek maçlarda açık.
     substitutions: true,
   };
@@ -587,6 +595,8 @@ async function finalizeFixture(
   await settleLoansAfterFixture(tx, fixture, at);
   // "Süre istiyor" etiketleri (GAME_DESIGN › Süre isteyen oyuncu; lig maçında verilir ve kalkar).
   await updatePlayingTime(tx, fixture, at);
+  // Oyuncu morali (GAME_DESIGN › Oyuncu morali): sonuç, ilk 11, süre isteme, maç puanı, sözleşme.
+  await updateMorale(tx, fixture);
 }
 
 /**

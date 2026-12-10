@@ -2,9 +2,19 @@
  * Mock oyuncu durumu ve rakip dizilimi. Form GAME_DESIGN olasılıklarıyla (%5 / %20 / %50 / %20 /
  * %5) maç ve oyuncu başına sabit seed'le üretilir. Kondisyon SAHTE: otomatik ilk 11'e girenler
  * (son maçı oynamış sayılır) 70–99 arası, diğerleri tam. Gerçek toparlanma formülü sunucuda.
+ * Moral de SAHTE: oyuncu başına sabit seed'le bir seviye ve ona uyan son maç nedenleri (gerçek
+ * hesap sunucuda, `league/morale.ts`).
  */
 import { Rng, autoPickTactic } from "@kagz/engine";
-import type { MatchTactic, NextOpponent, SavedTactic, SquadCondition, Tactic } from "@kagz/shared";
+import type {
+  MatchTactic,
+  MoraleReason,
+  NextOpponent,
+  PlayerMorale,
+  SavedTactic,
+  SquadCondition,
+  Tactic,
+} from "@kagz/shared";
 import { fixtures, playersByClub } from "./data";
 
 const FORM_TABLE: [number, number][] = [
@@ -14,6 +24,37 @@ const FORM_TABLE: [number, number][] = [
   [0.95, -1],
   [1, -2],
 ];
+
+/** Mock moral seviyesi: oynayanlar biraz daha yüksek morallidir. */
+const MORALE_TABLE: [number, number][] = [
+  [0.1, 2],
+  [0.4, 1],
+  [0.8, 0],
+  [0.95, -1],
+  [1, -2],
+];
+const MOCK_MORALE_EFFECT = 0.25;
+
+function mockMorale(playerId: string, played: boolean): PlayerMorale {
+  const r = new Rng(`kagz-mock-morale-${playerId}`).next();
+  const level = (MORALE_TABLE.find(([limit]) => r < (played ? limit : limit + 0.15))?.[1] ??
+    -2) as PlayerMorale["level"];
+  const reasons: MoraleReason[] = played
+    ? [
+        level >= 0 ? { kind: "win", delta: 2 } : { kind: "loss", delta: -2 },
+        { kind: "started", delta: 0.5 },
+        ...(level === 2 ? [{ kind: "goodRating" as const, delta: 1 }] : []),
+        ...(level === -2 ? [{ kind: "badRating" as const, delta: -1 }] : []),
+        { kind: "settle", delta: level >= 0 ? -1.1 : 0.9 },
+      ]
+    : level < 0
+      ? [
+          { kind: "loss", delta: -2 },
+          { kind: "settle", delta: 0.7 },
+        ]
+      : [];
+  return { level, effect: level * MOCK_MORALE_EFFECT || 0, reasons };
+}
 
 /** Kulübün sıradaki (oynanmamış, ertelenmemiş, canlı olmayan) maçı. */
 export function nextFixture(clubId: string) {
@@ -57,7 +98,12 @@ export function squadCondition(clubId: string): SquadCondition {
       const r = rng.next();
       const form = FORM_TABLE.find(([limit]) => r < limit)?.[1] ?? 0;
       const condition = played.has(p.id) ? rng.int(70, 99) : 100;
-      return { playerId: p.id, form: f ? form : 0, condition };
+      return {
+        playerId: p.id,
+        form: f ? form : 0,
+        condition,
+        morale: mockMorale(p.id, played.has(p.id)),
+      };
     }),
   };
 }

@@ -37,6 +37,12 @@ export interface EnginePlayer {
   /** Günün formu: −2 çok kötü … +2 çok iyi. Yoksa 0 (normal). Sunucu üretir. */
   form?: number;
   /**
+   * Oyuncu morali (GAME_DESIGN › Oyuncu morali): −2 çok düşük … +2 çok yüksek. Yoksa 0 (normal).
+   * Sunucu son maçlardan hesaplar ve kilitte dondurur; her seviye bütün özelliklere
+   * `EngineConfig.moraleEffect` ekler (basın toplantısı moralinden ayrıdır, onunla toplanır).
+   */
+  morale?: number;
+  /**
    * Kişilik (GAME_DESIGN › Kişilik maçta): maça küçük, yalnızca o maç için geçerli etkiler. Herkese
    * açık bir oyuncu değeridir (kimlik değil); yoksa standart (etkisiz).
    */
@@ -154,6 +160,11 @@ export interface EngineConfig {
    * (derbi, kupa finali, play-off) sıfırdan büyüktür; sunucu kilitte yazar.
    */
   personality: PersonalityEffects;
+  /**
+   * Oyuncu moralinin seviye başına bütün özelliklere etkisi (GAME_DESIGN › Oyuncu morali;
+   * `morale.effect`). Moralsiz oyuncuda (eski girdiler dahil) etkisizdir.
+   */
+  moraleEffect: number;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
@@ -172,13 +183,14 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   // GAME_DESIGN › Vurucular ve kaptan, Kişilik maçta (Hamıbıra onayı, 2026-12-09).
   captainMaxRelief: 1,
   personality: { ambitiousBonus: 0, lazyLateDrain: 0.15 },
+  moraleEffect: 0.25,
 };
 
 /**
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.37.0";
+export const ENGINE_VERSION = "0.38.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar

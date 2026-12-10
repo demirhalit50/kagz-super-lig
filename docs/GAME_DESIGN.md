@@ -190,7 +190,7 @@ PO ve GK birbirinden bağımsız üretilir. **Değişti (Halit kararı, 2026-12-
 - **Standart:** Etkilenmez.
 - Etkiler kimliğe değil yalnızca kişiliğe bağlıdır (motor adalet testi geçmelidir). Motor değişince denge testleri yeniden koşar; gol ortalaması ve beraberlik oranı hedef aralıkta kalmalıdır.
 
-**Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07; sayılar Hamıbıra onayı, 2026-12-09):** Az oynayan iyi oyuncu sesini çıkarır. Oyuna (güç, gelişim, moral) hiçbir ek etkisi yoktur; yalnızca görünür ve konuşulur.
+**Süre isteyen oyuncu (kullanıcı isteği, 2026-12-07; sayılar Hamıbıra onayı, 2026-12-09):** Az oynayan iyi oyuncu sesini çıkarır. Gücüne ve gelişimine ek etkisi yoktur; görünür ve konuşulur. ~~Moral~~ **Değişti (kullanıcı isteği, 2026-12-10):** etiket sürdükçe her resmî maçtan sonra morali düşer (bkz. **Oyuncu morali**).
 
 - **Kim:** A takımda, MY'si kulübün ilk 11 ortalamasının üstünde olan, sakat ya da cezalı olmayan ve kulübün son 4 lig maçında toplam 45 dakikadan az oynayan oyuncu (`playingTime.matches` / `playingTime.minMinutes`). Medya düşkünü oyuncuda 3 maç yeter.
 - **Ne olur:** Oyuncu "süre istiyor" etiketi alır. Etiket oyuncu profilinde ve kadro ekranında herkese açıktır, takas ekranında öne çıkar. Sosyal akış ve troll bot bunu malzeme yapabilir; menajere mesaj kutusundan haber gider.
@@ -756,7 +756,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | ▼ Kötü      | %20      | −0,5                         |
 | ▼▼ Çok kötü | %5       | −1                           |
 
-- **Maçlar arası moral yok.** Galibiyet serisinden beslenen moral kazananı daha çok kazandırır (kartopu). Tek moral kaynağı basın toplantısıdır ve etkisi yalnızca o maç içindir.
+- ~~**Maçlar arası moral yok.** Galibiyet serisinden beslenen moral kazananı daha çok kazandırır (kartopu). Tek moral kaynağı basın toplantısıdır ve etkisi yalnızca o maç içindir.~~ **Değişti (kullanıcı isteği, 2026-12-10):** Oyuncunun morali artık maçtan maça taşınır (bkz. **Oyuncu morali**). Kartopu küçük etki (en çok ±0,5) ve her maçtan sonra normale dönüşle sınırlanır. Basın toplantısı morali aynen kalır ve yalnızca o maç içindir.
 - **Basın toplantısı (Halit kararı, 2026-12-01):** Her lig maçından önce kulübe 3 soru gelir. Her soruya sakin, sert ya da trol bir hazır cevap seçilir; cevaplar taktik kilidine kadar verilebilir ve değiştirilemez. Cevaplanmayan soru 0 sayılır.
 
 | Cevap | Puan                       |
@@ -766,6 +766,30 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 | Trol  | %50 ihtimalle +1, yoksa −1 |
 
 3 cevabın toplamı +2 ya da üstüyse **moral yüksek** (o maçta tüm oyunculara tüm özelliklerde +0,25), −2 ya da altıysa **moral düşük** (−0,25), arasıysa etkisiz. Etki bir sonraki maça taşınmaz. Moral yalnızca kulübün sahibine görünür; spiker cevapları haberleştirir ama puanı yazmaz. Sayılar `settings`'tedir.
+
+**Oyuncu morali (kullanıcı isteği, 2026-12-10; motor 0.38.0):** Her oyuncunun bir morali vardır ve kulübün her resmî maçından (lig, kupa, play-off; dostluk ve Salı Turnuvası hariç) sonra son duruma göre değişir. Moral −10 ile +10 arası bir puandır, beş seviyede gösterilir:
+
+| Moral      | Puan       | Etki (o maç, tüm özellikler) |
+| ---------- | ---------- | ---------------------------- |
+| Çok yüksek | +6 ve üstü | +0,5                         |
+| Yüksek     | +2 ile +6  | +0,25                        |
+| Normal     | −2 ile +2  | 0                            |
+| Düşük      | −2 ile −6  | −0,25                        |
+| Çok düşük  | −6 ve altı | −0,5                         |
+
+- **Her resmî maçtan sonra**, sırayla:
+  - Önce puanın **%35'i normale döner.** İyi giden takımın morali kendi kendine şişmez, kötü gidenin dibe çakılıp kalmaz (kartopu sınırı).
+  - **Takım sonucu** (A takımdaki herkes; sakat ve kadro dışı dahil): galibiyet +2, mağlubiyet −2, beraberlik 0. Derbide ×1,5. Kupada eşitliği penaltılar bozarsa kazanan galibiyet, kaybeden mağlubiyet sayar.
+  - **İlk 11'de oynadı:** +0,5.
+  - **Süre istiyor** (bkz. Süre isteyen oyuncu): −1,5.
+  - **Maç puanı** (oynadıysa): 7,5 ve üstü +1, 5,9 ve altı −1. İlk 11'in yaklaşık %12'si iyi, %10'u kötü puan alır.
+  - **Sözleşmesi bitiyor:** sözleşmesinin son sezonundaki ve yenilenmemiş oyuncu −0,5 (yalnızca menajerli kulüpte; bot kulüp sezon sonunda kendiliğinden yeniler).
+- **Kişilik:** Profesyonel bütün değişimleri yarı yarıya yaşar (istikrarlı), medya düşkünü iki katı (iniş çıkışlı), hırslı mağlubiyette ×1,5 düşer. Standart ve tembel etkilenmez. Normale dönüş herkeste aynıdır.
+- **Maçta:** Moral maç kilitlenince girdiyle dondurulur. Seviyenin etkisi o maçta bütün özelliklere eklenir; basın toplantısı morali, kupa ateşi ve hırslının büyük maç artısıyla toplanır. Maç içinde gol atınca ya da yiyince değişen moral ayrıdır.
+- **Görünürlük:** Moral yalnızca kulübün sahibine görünür: kadro ve taktik ekranında formun yanında bir yüz işareti, oyuncu kartında da son maçtaki değişim nedenleriyle (ör. "Galibiyet +2 · İlk 11'de oynadı +0,5 · Normale dönüş −1,4"). Rakip göremez. Maç oynandıktan sonra, günün formu gibi, doğrulama girdisinde yer alır.
+- **Sezon sonu ve transfer:** Sezon kapanınca herkesin morali normale döner. Transferde moral olduğu gibi kalır. PAF oyuncularının morali değişmez.
+- **Ölçüm (20 000 maçlık benzetim):** Ortalama etki güçlü takımın ilk 11'inde +0,25, orta takımda +0,09, dipteki takımda −0,12'dir. Süre isteyen oyuncu çoğunlukla düşük moralde kalır. Hep kazanan standart bir ilk 11 oyuncusunun puanı +7 civarında dengelenir; hep kaybeden yedek düşük moralde kalır, çok düşüğe inmez.
+- Sayılar `settings` › `morale.effect`, `morale.levels`, `morale.changes`, `morale.personality` içindedir (değişim sayıları ölçümle seçildi).
 
 **Nadir olaylar:** Şans, sık ve küçük sapmalar yerine seyrek ama büyük etkili anlarla da gelir. Bu olaylar oyuncunun özelliklerine bağlıdır, tamamen kör şans değildir.
 

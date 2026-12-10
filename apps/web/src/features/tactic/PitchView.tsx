@@ -2,6 +2,7 @@ import {
   CONDITION_WARNING_BELOW,
   FORMATION_LAYOUTS,
   formLabel,
+  playerMoraleLabel,
   POSITION_LABELS,
   type KitDesign,
   type PlayerPublic,
@@ -71,7 +72,7 @@ export function PitchView({
               {...dnd(spot)}
               onClick={() => onPick(spot)}
               aria-pressed={selected}
-              aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, kondisyon %${st.condition}` : ""}`}
+              aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, moral ${playerMoraleLabel(st.morale.level)}, kondisyon %${st.condition}` : ""}`}
               className="pitch-glide group absolute flex w-[4.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none"
               style={{
                 left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
