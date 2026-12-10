@@ -78,7 +78,7 @@ import {
   SignAnalystBodySchema,
 } from "./analyst";
 import { SeasonLeadersSchema } from "./leaders";
-import { SquadValuesSchema } from "./squad-values";
+import { PlayerValuesPageSchema, PlayerValuesQuerySchema, SquadValuesSchema } from "./squad-values";
 import {
   ClubScoutSchema,
   ScoutPublicSchema,
@@ -97,6 +97,7 @@ import {
 import { LoanStateSchema, RepayLoanBodySchema, TakeLoanBodySchema } from "./loan";
 import { ChooseSponsorBodySchema, ClubSponsorsSchema, ClubSponsorStateSchema } from "./sponsor";
 import { ClubTradesSchema, ProposeTradeBodySchema, TradeBoardSchema, TradeSchema } from "./trade";
+import { TransfersPageSchema, TransfersQuerySchema } from "./transfers";
 import {
   ClubFriendliesSchema,
   FriendlySchema,
@@ -1828,6 +1829,31 @@ export const contractPart2 = {
     method: "GET",
     path: "/league/squad-values",
     response: SquadValuesSchema,
+    access: "public",
+  }),
+  /**
+   * Oyuncu değer sıralaması (squad-values.ts; GAME_DESIGN › Son transferler ve oyuncu değer
+   * sıralaması): ligdeki kulüplerin bütün oyuncuları değere göre sıralı; sayfalı (`limit`,
+   * `offset`), mevkiye ve kulübe göre süzülür. `rank` süzgeçten bağımsız genel sıradır. Herkese
+   * açık.
+   */
+  getPlayerValues: endpoint({
+    method: "GET",
+    path: "/league/player-values",
+    query: PlayerValuesQuerySchema,
+    response: PlayerValuesPageSchema,
+    access: "public",
+  }),
+  /**
+   * Son transferler (transfers.ts; GAME_DESIGN › Son transferler ve oyuncu değer sıralaması):
+   * açık artırmada alınan oyuncular, takaslar, doğrudan satışlar ve kiralamalar, en yeniden
+   * eskiye; sayfalı (`limit`, `offset`), kulübe göre süzülür. Herkese açık.
+   */
+  getTransfers: endpoint({
+    method: "GET",
+    path: "/league/transfers",
+    query: TransfersQuerySchema,
+    response: TransfersPageSchema,
     access: "public",
   }),
   /** Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. */

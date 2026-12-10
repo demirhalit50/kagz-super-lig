@@ -9,7 +9,8 @@ import { seasonState } from "../league/contracts";
 import { divisionMapOf, divisionTable, leagueStructure } from "../league/divisions";
 import { seasonLeaders } from "../league/leaders";
 import { currentSeason, seasonClubIds, seasonLotOrder } from "../league/service";
-import { squadValues } from "../league/squad-values";
+import { playerValues, squadValues } from "../league/squad-values";
+import { recentTransfers } from "../league/transfers";
 
 export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
   /**
@@ -58,6 +59,18 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
    * bütün kulüpler, kadro değerine göre sıralı.
    */
   registerRoute(app, contract.getSquadValues, () => squadValues(db));
+
+  /**
+   * Oyuncu değer sıralaması (herkese açık): ligdeki bütün oyuncular değere göre; sayfalı, mevkiye
+   * ve kulübe göre süzülür.
+   */
+  registerRoute(app, contract.getPlayerValues, ({ query }) => playerValues(db, query));
+
+  /**
+   * Son transferler (herkese açık): açık artırmada alınanlar, takaslar, doğrudan satışlar ve
+   * kiralamalar; en yeniden eskiye, sayfalı, kulübe göre süzülür.
+   */
+  registerRoute(app, contract.getTransfers, ({ query }) => recentTransfers(db, query));
 
   /**
    * Sezonun lig yapısı: tek lig ya da iki lig, düşme kuralları, play-off. Güncel sezon iptal

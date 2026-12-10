@@ -2,6 +2,7 @@ import {
   ClubTradesSchema,
   TradeBoardSchema,
   TradeSchema,
+  TransfersPageSchema,
   type Trade,
   type TradeBoard,
 } from "@kagz/shared";
@@ -339,6 +340,18 @@ describe.runIf(HAS_TEST_DB)("takas ve doğrudan satış (gerçek veritabanı)", 
     // Kabul edilen teklif ikinci kez kabul edilemez.
     const again = await act(cookieB, B.id, first.id, "accept");
     expect(errorOf(again).code).toBe("not_pending");
+    // Kabul edilen takas herkese açık transfer listesine iki satır olarak düşer.
+    const page = TransfersPageSchema.parse(
+      (await app.inject({ method: "GET", url: "/api/league/transfers" })).json(),
+    );
+    const rows = page.transfers.filter((t) => t.dealId === `trade:${first.id}`);
+    expect(rows.map((t) => [t.kind, t.player.playerId, t.fromClubId, t.toClubId]).sort()).toEqual(
+      [
+        ["trade", mineId, A.id, B.id],
+        ["trade", theirsId, B.id, A.id],
+      ].sort(),
+    );
+    expect(rows.every((t) => t.at === new Date(clock).toISOString())).toBe(true);
   });
 
   it("doğrudan satış: para kesintisiz geçer; ödeyenin bütçesi kabul anında denetlenir", async () => {
@@ -392,6 +405,18 @@ describe.runIf(HAS_TEST_DB)("takas ve doğrudan satış (gerçek veritabanı)", 
     );
     const [moved] = await db.select().from(players).where(eq(players.id, target.player.id));
     expect(moved!.clubId).toBe(C.id);
+    // Doğrudan satış transfer listesinde bedeliyle görünür.
+    const page = TransfersPageSchema.parse(
+      (await app.inject({ method: "GET", url: "/api/league/transfers" })).json(),
+    );
+    expect(page.transfers.find((t) => t.dealId === `trade:${sale.id}`)).toMatchObject({
+      kind: "sale",
+      player: { playerId: target.player.id },
+      fromClubId: A.id,
+      toClubId: C.id,
+      fee: target.basePrice,
+      dealMoney: null,
+    });
   });
 
   it("kadro sınırı: A takım 18'in altına düşemez", async () => {

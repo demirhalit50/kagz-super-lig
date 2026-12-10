@@ -2,6 +2,7 @@ import { startingElevenStrength } from "@kagz/engine";
 import {
   ClubDetailSchema,
   PlayerProfileSchema,
+  PlayerValuesPageSchema,
   SquadValuesSchema,
   roundToTenth,
   type ClubSquadValue,
@@ -90,6 +91,56 @@ describe.runIf(HAS_TEST_DB)("oyuncu ve kadro değerleri (gerçek veritabanı)", 
     expect(totals).toEqual([...totals].sort((a, b) => b - a));
   });
 
+  const playerValues = async (qs = "") => {
+    const res = await app.inject({ method: "GET", url: `/api/league/player-values${qs}` });
+    expect(res.statusCode).toBe(200);
+    for (const hidden of HIDDEN) expect(res.body).not.toContain(hidden);
+    return PlayerValuesPageSchema.parse(res.json());
+  };
+
+  it("oyuncu değer sıralaması: ligdeki bütün oyuncular değere göre; sayfalı, mevkiye ve kulübe göre süzülür", async () => {
+    const rules = await pricingRules(db);
+    const all = await playerValues("?limit=200");
+    // 3 kulüp × (20 A takım + 1 PAF).
+    expect(all.total).toBe(63);
+    expect(all.players.map((p) => p.rank)).toEqual(Array.from({ length: 63 }, (_, i) => i + 1));
+    const order = all.players.map((p) => p.value);
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+    const rows = new Map((await db.select().from(players)).map((p) => [p.id, p]));
+    for (const p of all.players) {
+      const row = rows.get(p.playerId)!;
+      expect(p).toMatchObject({
+        name: `${row.firstName} ${row.lastName}`,
+        position: row.position,
+        age: row.age,
+        clubId: row.clubId,
+        squad: row.squad,
+        currentAbility: row.currentAbility,
+        value: basePrice(row.currentAbility, row.age, rules),
+      });
+    }
+
+    // Varsayılan sayfa 50; ikinci sayfa kalanlar.
+    const first = await playerValues();
+    expect(first.players).toEqual(all.players.slice(0, 50));
+    expect(first.total).toBe(63);
+    expect((await playerValues("?offset=50")).players).toEqual(all.players.slice(50));
+
+    // Süzgeç genel sırayı değiştirmez.
+    const keepers = await playerValues("?position=GK&limit=200");
+    expect(keepers.players.length).toBeGreaterThan(0);
+    expect(keepers.players).toEqual(all.players.filter((p) => p.position === "GK"));
+    expect(keepers.total).toBe(keepers.players.length);
+    const ofA = await playerValues(`?clubId=${A.id}&limit=200`);
+    expect(ofA.total).toBe(21);
+    expect(ofA.players).toEqual(all.players.filter((p) => p.clubId === A.id));
+
+    for (const bad of ["?limit=0", "?limit=201", "?offset=-1", "?position=XX"]) {
+      const res = await app.inject({ method: "GET", url: `/api/league/player-values${bad}` });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
   it("MY artınca değer ve sıra güncellenir; çöpteki kulüp listede yok", async () => {
     // C'nin bütün oyuncuları güçlenir: kadro değeri en yüksek olur.
     await db.update(players).set({ currentAbility: 90 }).where(eq(players.clubId, C.id));
@@ -101,6 +152,11 @@ describe.runIf(HAS_TEST_DB)("oyuncu ve kadro değerleri (gerçek veritabanı)", 
     body = await values();
     expect(body.clubs.map((c) => c.clubId)).not.toContain(B.id);
     expect(body.clubs).toHaveLength(2);
+    // Oyuncu sıralamasında da çöpteki kulübün oyuncuları yok; C'nin oyuncuları başta.
+    const ranked = await playerValues("?limit=200");
+    expect(ranked.total).toBe(42);
+    expect(ranked.players.some((p) => p.clubId === B.id)).toBe(false);
+    expect(ranked.players.slice(0, 21).every((p) => p.clubId === C.id)).toBe(true);
   });
 
   it("oyuncu profili ve kadro listesi oyuncunun değerini taşır", async () => {
