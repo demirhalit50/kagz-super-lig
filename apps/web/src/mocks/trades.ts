@@ -73,6 +73,12 @@ interface TradeState {
 let trades: TradeState[] = [];
 let nextId = 1;
 
+/** Kabul edilen teklifler (son transferler mock'u için). */
+export const acceptedTrades = () =>
+  trades.flatMap((t) =>
+    t.status === "accepted" && t.respondedAt !== null ? [{ ...t, respondedAt: t.respondedAt }] : [],
+  );
+
 export type TradeOutcome =
   | { ok: true; trade: Trade }
   | { ok: false; status: 403 | 404 | 409; code: string; message: string; details?: unknown };

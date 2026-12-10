@@ -61,16 +61,16 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 **Alt menü (telefonda) / yan menü (bilgisayarda):**
 
-| Menü            | İçinde ne var                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| **Ana sayfa**   | Sıradaki maç, basın toplantısı, günün antrenman raporu, kısa kartlar ve diğer bütün sayfalara kısayollar |
-| **Kulübüm**     | Kadro (A takım), kulüp bilgileri, antrenman odağı, sponsor, menajer kartı                                |
-| **Taktik**      | Formasyon, ilk 11, yedekler, roller, talimatlar, senaryolar, vurucular, rakip analizi                    |
-| **Fikstür**     | Maç takvimi, sonuçlar, puan tablosu, gol ve asist krallığı, kupa, **Dostluk maçları** bağlantısı         |
-| **Transfer**    | Açık artırma (transfer havuzu), tekliflerin, **Takas** bağlantısı                                        |
-| **İddia**       | Kupon ve canlı iddia (menüde misafirler için; menajerler ana sayfadan da ulaşır)                         |
-| **Kara market** | Jetonla kozmetik ve trol                                                                                 |
-| **Admin**       | Yalnızca lig yöneticisi                                                                                  |
+| Menü            | İçinde ne var                                                                                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ana sayfa**   | Sıradaki maç, basın toplantısı, günün antrenman raporu, kısa kartlar ve diğer bütün sayfalara kısayollar                                                                   |
+| **Kulübüm**     | Kadro (A takım), kulüp bilgileri, antrenman odağı, sponsor, menajer kartı                                                                                                  |
+| **Taktik**      | Formasyon, ilk 11, yedekler, roller, talimatlar, senaryolar, vurucular, rakip analizi                                                                                      |
+| **Fikstür**     | Maç takvimi, sonuçlar, puan tablosu, gol ve asist krallığı, kupa, **Değerler** (kadro değerleri, oyuncu değer sıralaması, son transferler), **Dostluk maçları** bağlantısı |
+| **Transfer**    | Açık artırma (transfer havuzu), tekliflerin, **Takas** ve **Son transferler** bağlantıları                                                                                 |
+| **İddia**       | Kupon ve canlı iddia (menüde misafirler için; menajerler ana sayfadan da ulaşır)                                                                                           |
+| **Kara market** | Jetonla kozmetik ve trol                                                                                                                                                   |
+| **Admin**       | Yalnızca lig yöneticisi                                                                                                                                                    |
 
 **Ana sayfadaki kısayollar:**
 
@@ -486,17 +486,18 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **PAF nedir:** 21 yaş ve altı oyunculardan oluşan, en çok 15 kişilik genç takımdır.
 - **PAF ligi:** Her kulübün PAF takımı A takımla aynı gün kendi liginde oynar. PAF için taktik yoktur; ilk 11'i ve yedekleri seçmen yeter.
 - **Başlangıç:** Lig başlarken 16–20 yaşında 12 kişilik bir PAF kadrosu verilir.
-- **Yeni gençler:** Her sezon başında PAF'a 16–17 yaşında yeni gençler gelir. Kaç kişi geldiği **altyapı tesisinin** seviyesine bağlıdır:
+- **Yeni gençler:** Her sezon başında PAF'a 16–17 yaşında yeni gençler gelir. Önce **avcının getirdiği** gençler gelir; kaç kişi olduğu **altyapı tesisinin** seviyesine bağlıdır:
 
-| Altyapı seviyesi | Yeni genç / sezon |
-| ---------------- | ----------------- |
-| 1                | 3                 |
-| 2                | 4                 |
-| 3                | 4                 |
-| 4                | 5                 |
-| 5                | 6                 |
+| Altyapı seviyesi | Avcının getirdiği genç / sezon |
+| ---------------- | ------------------------------ |
+| 1                | 3                              |
+| 2                | 4                              |
+| 3                | 4                              |
+| 4                | 5                              |
+| 5                | 6                              |
 
-- **Gençlerin kalitesi:** Kalite ve "wonderkid" (potansiyeli 85+) ihtimali **genç yetenek avcısına** bağlıdır. Avcın yoksa gençler yine gelir ama en düşük kalitede.
+- **Dolgu genç:** Avcının gençlerinden sonra PAF kadrosu hâlâ 15'in altındaysa eksik **dolgu gençlerle** tamamlanır; böylece PAF her sezon tam kadroyla başlar. Dolgu gençler daha zayıftır (ortalama potansiyel 55; wonderkid ve hazır genç çıkmaz). Dolgu genç 21 yaşını geçmeden **lige satılamaz**; bırakırsan havuza düşmez, ligden ayrılır. Sonraki sezon avcının gençlerine yer gerekirse PAF'taki en zayıf dolgular ayrılır; tutmak istediğini A takıma al. Takas, doğrudan satış, kiralama ve A takımda oynatma öbür gençlerle aynıdır. **Yetenek avcısı** sayfası ve PAF sayfasındaki kart kaç dolgu genç geleceğini bugünkü kadrona göre tahmin eder.
+- **Gençlerin kalitesi:** Avcının getirdiği gençlerin kalitesi ve "wonderkid" (potansiyeli 85+) ihtimali **genç yetenek avcısına** bağlıdır. Avcın yoksa gençler yine gelir ama en düşük kalitede.
 - **Hazır genç:** Bazı gençler erken gelişmiş gelir ve hemen işe yarar, ama gelişecek yeri azdır.
 - **A takıma alma:** Genci istediğin zaman A takıma alıp geri gönderebilirsin (haftada bir değişiklik).
 - **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Kararı sezon içinde önceden verebilirsin. Vermezsen A takımda yer varsa oraya, yoksa havuza gider.
@@ -623,6 +624,13 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 ### Gol ve asist krallığı (**Fikstür** › puan tablosunun altı)
 
 - Yalnızca lig maçları sayılır, ilk 10 listelenir.
+
+### Değerler ve son transferler (**Fikstür** › **Değerler**)
+
+- **Oyuncu değeri:** Oyuncunun güncel taban fiyatıdır; MY ve yaştan hesaplanır, MY artınca yükselir, yaşlandıkça düşer. Herkese açıktır.
+- **Kadrolar:** Bütün kulüpler kadro değerine (A takım + PAF) göre sıralanır; ilk 11 MY'si, A takımın yaş ortalaması ve en değerli oyuncusu da görünür.
+- **Oyuncular:** Ligdeki bütün oyuncular (A takım ve PAF) değerine göre sıralanır. Mevkiye ve kulübe göre süzebilirsin; sıra numarası her zaman lig genelindeki sıradır. Serbest ve emekli oyuncular listede yoktur.
+- **Transferler:** Bir kulübe geçen her oyuncu, en yenisi üstte listelenir: açık artırmada alınanlar, takaslar, doğrudan satışlar ve kiralıklar. Her satırda oyuncu, nereden nereye gittiği, bedel ve oyuncunun o andaki değeri yazar. Takasta ve çok oyunculu anlaşmada para bir oyuncuya yazılmaz; "üstüne … öder" diye anlaşmanın başında gösterilir. Lige satış, serbest bırakma ve sözleşme bitişi burada görünmez. Kulübe göre süzebilirsin. **Transfer** sayfasındaki **Son transferler** bağlantısı da buraya getirir.
 
 ### Haftanın golü (**Haftanın golü** sayfası)
 

@@ -47,11 +47,10 @@ export const ScoutOutlookSchema = z
     /**
      * Kadroyu tamamlamak için gelecek dolgu genç sayısı (GAME_DESIGN › PAF takım ve altyapı ›
      * Dolgu genç): bugünkü PAF kadrosuna göre tahmin (sezon sonunda 21'i geçecekler düşülür).
-     * Sunucu hep gönderir.
      */
-    fillCount: z.number().int().min(0).optional(),
-    /** Dolgu gençlerin ortalama potansiyeli. Sunucu hep gönderir. */
-    fillAveragePotential: z.number().min(1).max(100).optional(),
+    fillCount: z.number().int().min(0),
+    /** Dolgu gençlerin ortalama potansiyeli. */
+    fillAveragePotential: z.number().min(1).max(100),
   })
   .strict();
 export type ScoutOutlook = z.infer<typeof ScoutOutlookSchema>;

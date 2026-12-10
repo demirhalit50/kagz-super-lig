@@ -8,14 +8,38 @@ import { displayAttribute } from "@/lib/attribute-scale";
 const percent = (p: number) =>
   `%${new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(p * 100)}`;
 
-/** Sezon başında gelecek gençlerin beklenen kalitesi (sayılar sunucudan). */
+/**
+ * Sezon başında avcının getireceği gençler ve beklenen kaliteleri (sayılar sunucudan). Sayı
+ * yalnızca avcının getirdikleridir; kadronun kalanını dolduran gençler `ScoutFillNote`'ta.
+ */
 export function ScoutOutlookFacts({ outlook }: { outlook: ClubScout["outlook"] }) {
   return (
     <dl className="grid grid-cols-3 gap-2 text-center">
-      <Fact label="Gelecek genç" value={outlook.intakeCount} small />
+      <Fact label="Avcıdan genç" value={outlook.intakeCount} small />
       <Fact label="Ort. potansiyel" value={Math.round(outlook.averagePotential)} small />
       <Fact label="Wonderkid / genç" value={percent(outlook.wonderkidChance)} small />
     </dl>
+  );
+}
+
+/**
+ * Dolgu gençler (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): avcının gençlerinden sonra PAF
+ * kadrosu hâlâ eksikse tamamlanır. Sayı bugünkü kadroya göre tahmindir.
+ */
+export function ScoutFillNote({ outlook }: { outlook: ClubScout["outlook"] }) {
+  return (
+    <p className="text-xs text-muted">
+      {outlook.fillCount > 0 ? (
+        <>
+          Kadro eksiğin tamamlanır: bugünkü PAF kadrona göre{" "}
+          <strong className="text-foreground tabular-nums">{outlook.fillCount} dolgu genç</strong>{" "}
+          daha gelir (ort. potansiyel {Math.round(outlook.fillAveragePotential)}). Dolgu gençler
+          avcının gençlerinden zayıftır.
+        </>
+      ) : (
+        "PAF kadron dolu görünüyor; kadroyu tamamlamak için dolgu genç gelmez."
+      )}
+    </p>
   );
 }
 
@@ -38,6 +62,7 @@ export function ScoutOutlookCard({ data }: { data: ClubScout }) {
           <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
         </div>
         <ScoutOutlookFacts outlook={outlook} />
+        <ScoutFillNote outlook={outlook} />
       </Card>
     </Link>
   );

@@ -2,7 +2,7 @@ import type { ClubScout } from "@kagz/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ScoutOutlookFacts } from "@/features/scout/ScoutOutlook";
+import { ScoutFillNote, ScoutOutlookFacts } from "@/features/scout/ScoutOutlook";
 import { ScoutShortlist } from "@/features/scout/ScoutShortlist";
 import { Fact } from "@/features/squad/PlayerSheet";
 import { useClubs, useClubScout, useFireScout, useMe, useScouts } from "@/hooks/queries";
@@ -57,6 +57,7 @@ function OwnScout({ club }: { club: ClubScout }) {
         <CardContent className="flex flex-col gap-3 text-sm text-muted">
           <p>Avcısı olmayan kulübe gençler yine gelir ama en zayıf seviyede.</p>
           <ScoutOutlookFacts outlook={outlook} />
+          <ScoutFillNote outlook={outlook} />
           <p>Aşağıdaki bu haftanın adaylarından biriyle anlaşarak avcı tutabilirsin.</p>
         </CardContent>
       </Card>
@@ -83,6 +84,7 @@ function OwnScout({ club }: { club: ClubScout }) {
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Gelecek sezonun gençleri</h3>
           <ScoutOutlookFacts outlook={outlook} />
+          <ScoutFillNote outlook={outlook} />
         </div>
 
         {!confirming ? (

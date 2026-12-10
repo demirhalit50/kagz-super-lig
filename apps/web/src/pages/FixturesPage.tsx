@@ -11,6 +11,8 @@ import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 import { LeadersCard } from "@/features/league/LeadersCard";
+import { PlayerValues } from "@/features/league/PlayerValues";
+import { RecentTransfers } from "@/features/league/RecentTransfers";
 import { SquadValues } from "@/features/league/SquadValues";
 import { isFeatureReady } from "@/lib/features";
 import { FixtureRow } from "./HomePage";
@@ -23,9 +25,17 @@ const ALL_VIEWS = [
 ] as const;
 type View = (typeof ALL_VIEWS)[number]["key"];
 
+/** "Değerler" sekmesinin alt listeleri; seçili olan adres çubuğunda (`&list=players|transfers`). */
+const VALUE_LISTS = [
+  { key: "squads", label: "Kadrolar", feature: "squadValues" },
+  { key: "players", label: "Oyuncular", feature: "playerValues" },
+  { key: "transfers", label: "Transferler", feature: "recentTransfers" },
+] as const;
+type ValueList = (typeof VALUE_LISTS)[number]["key"];
+
 /**
- * Fikstür, puan tablosu, kupa ve kadro değerleri. Seçili görünüm adres çubuğunda
- * (`?view=table|cup|values`) tutulur.
+ * Fikstür, puan tablosu, kupa ve değerler (kadro değerleri, oyuncu değer sıralaması, son
+ * transferler). Seçili görünüm adres çubuğunda (`?view=table|cup|values`) tutulur.
  */
 export function FixturesPage() {
   const [params, setParams] = useSearchParams();
@@ -113,11 +123,61 @@ function StandingsView() {
 }
 
 function ValuesView() {
+  const [params, setParams] = useSearchParams();
   const clubs = useClubs();
   const me = useMe();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
-  if (clubs.isLoading) return <LoadingList rows={4} />;
-  return <SquadValues clubs={byId} ownClubId={me.data?.user?.clubId ?? null} />;
+  const lists = VALUE_LISTS.filter((l) => isFeatureReady(l.feature));
+  const raw = params.get("list");
+  const list: ValueList = lists.find((l) => l.key === raw)?.key ?? "squads";
+  const ownClubId = me.data?.user?.clubId ?? null;
+
+  return (
+    <>
+      {lists.length > 1 && (
+        <div
+          role="tablist"
+          aria-label="Değerler"
+          className={cn(
+            "mb-3 grid gap-1 rounded-lg bg-surface p-1",
+            lists.length === 3 ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
+          {lists.map((l) => (
+            <button
+              key={l.key}
+              type="button"
+              role="tab"
+              aria-selected={list === l.key}
+              onClick={() =>
+                setParams(
+                  l.key === "squads" ? { view: "values" } : { view: "values", list: l.key },
+                  { replace: true },
+                )
+              }
+              className={cn(
+                "min-h-11 rounded-md px-1 text-sm leading-tight font-medium",
+                list === l.key
+                  ? "bg-surface-2 text-foreground"
+                  : "text-muted hover:text-foreground",
+              )}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {clubs.isLoading ? (
+        <LoadingList rows={4} />
+      ) : list === "players" ? (
+        <PlayerValues clubs={byId} ownClubId={ownClubId} />
+      ) : list === "transfers" ? (
+        <RecentTransfers clubs={byId} ownClubId={ownClubId} />
+      ) : (
+        <SquadValues clubs={byId} ownClubId={ownClubId} />
+      )}
+    </>
+  );
 }
 
 function FixturesView() {

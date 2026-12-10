@@ -45,6 +45,7 @@ import type {
   PushDeviceBody,
   ProposeFriendlyBody,
   ProposeTradeBody,
+  Position,
 } from "@kagz/shared";
 
 export type TradeAction = "accept" | "reject" | "withdraw";
@@ -160,6 +161,48 @@ export const useSquadValues = () =>
     queryKey: ["squad-values"],
     queryFn: () => api.getSquadValues(),
     enabled: isFeatureReady("squadValues"),
+  });
+
+/**
+ * Oyuncu değer sıralaması: ligdeki bütün oyuncular değere göre, "Daha fazla" ile sayfa sayfa.
+ * Mevki ve kulüp süzgeci sırayı (`rank`) değiştirmez.
+ */
+export const usePlayerValues = (filter: { position?: Position; clubId?: string } = {}) =>
+  useInfiniteQuery({
+    queryKey: ["player-values", filter.position ?? null, filter.clubId ?? null],
+    queryFn: ({ pageParam }) =>
+      api.getPlayerValues({
+        query: {
+          ...(filter.position ? { position: filter.position } : {}),
+          ...(filter.clubId ? { clubId: filter.clubId } : {}),
+          ...(pageParam > 0 ? { offset: pageParam } : {}),
+        },
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.players.length, 0);
+      return last.players.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    enabled: isFeatureReady("playerValues"),
+  });
+
+/** Son transferler, en yeniden eskiye; "Daha fazla" ile sayfa sayfa. */
+export const useTransfers = (filter: { clubId?: string } = {}) =>
+  useInfiniteQuery({
+    queryKey: ["transfers", filter.clubId ?? null],
+    queryFn: ({ pageParam }) =>
+      api.getTransfers({
+        query: {
+          ...(filter.clubId ? { clubId: filter.clubId } : {}),
+          ...(pageParam > 0 ? { offset: pageParam } : {}),
+        },
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.transfers.length, 0);
+      return last.transfers.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    enabled: isFeatureReady("recentTransfers"),
   });
 
 /** Sezonun lig yapısı (tek lig / iki lig). */
