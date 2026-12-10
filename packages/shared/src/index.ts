@@ -31,6 +31,7 @@ export * from "./coach";
 export * from "./analyst";
 export * from "./leaders";
 export * from "./squad-values";
+export * from "./transfers";
 export * from "./scout";
 export * from "./youth";
 export * from "./condition";

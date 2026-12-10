@@ -1,9 +1,13 @@
 import { startingElevenStrength } from "@kagz/engine";
 import {
+  PLAYER_VALUES_PAGE_DEFAULT,
+  rankPlayerValues,
   rankSquadValues,
   roundToTenth,
   type ClubSquadValue,
   type PlayerPublic,
+  type PlayerValuesPage,
+  type PlayerValuesQuery,
   type SquadValues,
 } from "@kagz/shared";
 import type { Db } from "../db/client";
@@ -88,4 +92,45 @@ export async function squadValues(db: Db): Promise<SquadValues> {
     };
   });
   return { clubs: rankSquadValues(list) };
+}
+
+/**
+ * Oyuncu değer sıralaması (GAME_DESIGN › Son transferler ve oyuncu değer sıralaması): ligdeki
+ * kulüplerin (çöpteki hariç) bütün oyuncuları, değere göre sıralı. Sıra (`rank`) bütün lige göre
+ * verilir; mevki ve kulüp süzgeci sırayı değiştirmez. Yalnızca açık değerler kullanılır.
+ */
+export async function playerValues(db: Db, query: PlayerValuesQuery): Promise<PlayerValuesPage> {
+  const rules = await pricingRules(db);
+  const rows = await db
+    .select({
+      id: players.id,
+      clubId: players.clubId,
+      squad: players.squad,
+      firstName: players.firstName,
+      lastName: players.lastName,
+      position: players.position,
+      age: players.age,
+      currentAbility: players.currentAbility,
+    })
+    .from(players)
+    .where(inActiveClub(db));
+  const ranked = rankPlayerValues(
+    rows.map((p) => ({
+      playerId: p.id,
+      name: `${p.firstName} ${p.lastName}`,
+      position: p.position,
+      age: p.age,
+      clubId: p.clubId!,
+      squad: p.squad,
+      currentAbility: p.currentAbility,
+      value: basePrice(p.currentAbility, p.age, rules),
+    })),
+  ).filter(
+    (p) =>
+      (query.position === undefined || p.position === query.position) &&
+      (query.clubId === undefined || p.clubId === query.clubId),
+  );
+  const offset = query.offset ?? 0;
+  const limit = query.limit ?? PLAYER_VALUES_PAGE_DEFAULT;
+  return { players: ranked.slice(offset, offset + limit), total: ranked.length };
 }

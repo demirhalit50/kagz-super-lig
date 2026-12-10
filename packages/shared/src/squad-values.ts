@@ -50,6 +50,67 @@ export const SquadValuesSchema = z
   .strict();
 export type SquadValues = z.infer<typeof SquadValuesSchema>;
 
+/**
+ * Oyuncu değer sıralaması (kullanıcı isteği, 2026-12-10; GAME_DESIGN › Son transferler ve oyuncu
+ * değer sıralaması): ligdeki kulüplerin bütün oyuncuları (A takım ve PAF), değere göre sıralı.
+ * Kulüpsüz (serbest) ve emekli oyuncu listede yoktur. Herkese açık.
+ */
+export const PlayerValueSchema = z
+  .object({
+    /** Ligdeki genel sıra (1: en değerli); süzgeç sırayı değiştirmez. */
+    rank: z.number().int().min(1),
+    playerId: IdSchema,
+    name: z.string(),
+    position: PositionSchema,
+    age: z.number().int().min(14).max(60),
+    clubId: IdSchema,
+    squad: z.enum(["first", "paf"]),
+    currentAbility: z.number().int().min(1).max(100),
+    /** Oyuncu değeri (€): güncel taban fiyat. */
+    value: z.number().int().min(0),
+  })
+  .strict();
+export type PlayerValue = z.infer<typeof PlayerValueSchema>;
+
+export const PLAYER_VALUES_PAGE_DEFAULT = 50;
+export const PLAYER_VALUES_PAGE_MAX = 200;
+
+export const PlayerValuesQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(PLAYER_VALUES_PAGE_MAX).optional(),
+    /** Atlanacak satır sayısı (sayfalama). */
+    offset: z.coerce.number().int().min(0).optional(),
+    position: PositionSchema.optional(),
+    clubId: IdSchema.optional(),
+  })
+  .strict();
+export type PlayerValuesQuery = z.infer<typeof PlayerValuesQuerySchema>;
+
+export const PlayerValuesPageSchema = z
+  .object({
+    players: z.array(PlayerValueSchema),
+    /** Süzgece uyan toplam oyuncu sayısı. */
+    total: z.number().int().min(0),
+  })
+  .strict();
+export type PlayerValuesPage = z.infer<typeof PlayerValuesPageSchema>;
+
+/**
+ * Sıralama: değeri yüksek olan önde; eşitlikte MY'si yüksek olan, sonra genç olan, sonra oyuncu
+ * kimliği (kararlı). `rank` alanını doldurur.
+ */
+export function rankPlayerValues(list: readonly Omit<PlayerValue, "rank">[]): PlayerValue[] {
+  return [...list]
+    .sort(
+      (a, b) =>
+        b.value - a.value ||
+        b.currentAbility - a.currentAbility ||
+        a.age - b.age ||
+        (a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0),
+    )
+    .map((p, i) => ({ ...p, rank: i + 1 }));
+}
+
 /** Bir ondalığa yuvarlar (ilk 11 MY ve yaş ortalaması). */
 export const roundToTenth = (value: number) => Math.round(value * 10) / 10;
 
