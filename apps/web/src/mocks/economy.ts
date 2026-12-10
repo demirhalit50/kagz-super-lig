@@ -5,6 +5,7 @@
  */
 import {
   INCOME_KINDS,
+  YOUTH_MAX_AGE,
   type ClubFinanceDetail,
   type ClubFinanceSummary,
   type FinanceTransaction,
@@ -67,6 +68,14 @@ const QUICK_SALE_RATE = 0.75;
 export const quickSalePriceOf = (p: WagePlayer) =>
   round(mockBasePrice(p.currentAbility, p.age) * QUICK_SALE_RATE, 10_000);
 
+/**
+ * Dolgu gençler (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): PAF mock'u doldurur; işaret A
+ * takıma alınınca da kalır. 21 yaşını geçene kadar lige satılamaz.
+ */
+export const fillerIds = new Set<string>();
+export const isLockedFiller = (p: Pick<PlayerPublic, "id" | "age">) =>
+  fillerIds.has(p.id) && p.age <= YOUTH_MAX_AGE;
+
 /** Finans sayfasındaki maaş satırı (yenileme teklifi, tazminat, havuz durumu dahil). */
 export function wageOf(
   p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position" | "loan">,
@@ -95,7 +104,10 @@ export function wageOf(
       left === 1 ? { salary: salaryOf(p.currentAbility, p.age), seasons: contractOf(p.age) } : null,
     releaseCost: releaseCostOf(p),
     listed: listedPlayers.has(p.id),
-    ...(listedPlayers.has(p.id) ? {} : { quickSalePrice: quickSalePriceOf(p) }),
+    ...(listedPlayers.has(p.id) || isLockedFiller(p)
+      ? {}
+      : { quickSalePrice: quickSalePriceOf(p) }),
+    ...(isLockedFiller(p) ? { youthFiller: true as const } : {}),
   };
 }
 
@@ -141,6 +153,7 @@ export function releasePlayer(clubId: string, p: WagePlayer, available: number, 
  */
 export function sellPlayer(clubId: string, p: WagePlayer, now = Date.now()) {
   const squad = playersByClub.get(clubId) ?? [];
+  if (isLockedFiller(p)) return { error: "youth_filler" } as const;
   if (listedPlayers.has(p.id)) return { error: "player_listed" } as const;
   if (squad.length - 1 < SQUAD_MIN) return { error: "squad_too_small" } as const;
   const price = quickSalePriceOf(p);

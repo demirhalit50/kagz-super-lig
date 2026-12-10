@@ -120,7 +120,7 @@ function Pips({ level, building }: { level: number; building: number | null }) {
 function Effect({ l }: { l: FacilityLevel }) {
   if (l.capacity !== null) return <>{number(l.capacity)} koltuk</>;
   if (l.youth) {
-    return <>{l.youth.perSeason} genç/sezon</>;
+    return <>avcıdan {l.youth.perSeason} genç/sezon</>;
   }
   if (l.shortlist) {
     const { candidates, levelShift } = l.shortlist;
@@ -309,18 +309,18 @@ function Gains({ facility, building }: { facility: Facility; building: boolean }
       items.push(
         gain > 0 ? (
           <>
-            Her sezon başında PAF'a gelen genç {cur.youth.perSeason} →{" "}
+            Avcının her sezon getirdiği genç {cur.youth.perSeason} →{" "}
             <strong>{next.youth.perSeason}</strong>.
           </>
         ) : (
           <>
-            Gelen genç sayısı bu seviyede değişmez ({cur.youth.perSeason}/sezon)
+            Avcının getirdiği genç sayısı bu seviyede değişmez ({cur.youth.perSeason}/sezon)
             {later ? `; ${later.level}. seviyede ${later.youth!.perSeason} olur` : ""}.
           </>
         ),
       );
     } else {
-      items.push(<>Her sezon başında PAF'a {cur.youth.perSeason} genç gelir (en yüksek sayı).</>);
+      items.push(<>Avcın her sezon {cur.youth.perSeason} genç getirir (en yüksek sayı).</>);
     }
     items.push(
       <>
@@ -328,7 +328,8 @@ function Gains({ facility, building }: { facility: Facility; building: boolean }
         <Link to="/scout" className="text-foreground underline">
           yetenek avcına
         </Link>{" "}
-        bağlı. PAF en çok 15 kişi; yer yoksa fazlası gelmez.
+        bağlı. Avcının gençlerinden sonra kadro eksikse daha zayıf dolgu gençlerle 15 kişiye
+        tamamlanır; PAF en çok 15 kişidir.
       </>,
     );
   } else if (facility.kind === "scoutNetwork" && cur.shortlist && target.shortlist) {
@@ -436,7 +437,7 @@ function Construction({
 function LevelTable({ facility }: { facility: Facility }) {
   const effectLabel = {
     stadium: "Kapasite",
-    academy: "Genç / sezon",
+    academy: "Avcıdan genç",
     scoutNetwork: "Aday / hafta",
   }[facility.kind];
   return (

@@ -17,6 +17,7 @@ import {
   type YouthSquad,
 } from "@kagz/shared";
 import { clubs, leagueClubIds, fixtures, playersByClub } from "./data";
+import { fillerIds } from "./economy";
 
 const FIRST_SQUAD_MAX = 25;
 const WEEK = 7 * 86_400_000;
@@ -27,6 +28,8 @@ interface Youth {
   player: PlayerPublic;
   joinedSeason: number;
 }
+/** Bu sezon gelen dört gençten ikisi avcının bulduğu, ikisi kadroyu tamamlayan dolgu genç. */
+const isSeedFiller = (index: number) => index === 2 || index === 3;
 const youthByClub = new Map<string, Youth[]>();
 const lineups = new Map<string, YouthLineup>();
 const decisions = new Map<string, Map<string, AgeOutDecision>>();
@@ -64,7 +67,12 @@ function buildYouth(clubId: string, ci: number): Youth[] {
 
 export function resetYouth() {
   youthByClub.clear();
-  clubs.forEach((c, ci) => youthByClub.set(c.id, buildYouth(c.id, ci)));
+  fillerIds.clear();
+  clubs.forEach((c, ci) => {
+    const youth = buildYouth(c.id, ci);
+    youthByClub.set(c.id, youth);
+    youth.forEach((y, i) => isSeedFiller(i) && fillerIds.add(y.player.id));
+  });
   lineups.clear();
   decisions.clear();
   moved.clear();
@@ -88,6 +96,7 @@ export function youthSquad(clubId: string, isOwner: boolean, now = Date.now()): 
     players: list.map((y) => ({
       player: y.player,
       isNew: y.joinedSeason === season(),
+      isFiller: fillerIds.has(y.player.id),
       agesOut: y.player.age >= YOUTH_MAX_AGE,
       movedThisWeek: moved.get(y.player.id) === week,
     })),

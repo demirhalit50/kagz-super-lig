@@ -113,6 +113,12 @@ export const PlayerWageSchema = z
      */
     quickSalePrice: MoneySchema.optional(),
     /**
+     * Dolgu genç ve 21 yaşını geçmedi (GAME_DESIGN › PAF takım ve altyapı › Dolgu genç): lige
+     * satılamaz (`quickSalePrice` gelmez) ve serbest bırakılınca havuza düşmez, ligden ayrılır.
+     * Yoksa kilit yok.
+     */
+    youthFiller: z.literal(true).optional(),
+    /**
      * Kiralık oynuyor (maaşını bu kulüp öder): yenilenemez, bırakılamaz, satılamaz, havuza
      * konamaz. `renewal`, `releaseCost` ve `quickSalePrice` gelmez. Yoksa kiralık değil.
      */

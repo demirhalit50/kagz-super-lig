@@ -1617,6 +1617,7 @@ export const handlers = [
     const r = sellPlayer(params.clubId!, p);
     if (r.error) {
       const message = {
+        youth_filler: "Dolgu genç 21 yaşını geçmeden lige satılamaz",
         player_listed: "Havuza konmuş oyuncu satılamaz",
         squad_too_small: "A takımda en az 18 oyuncu kalmalı",
       }[r.error];

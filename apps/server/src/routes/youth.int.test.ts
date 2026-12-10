@@ -514,15 +514,16 @@ describe.runIf(HAS_TEST_DB)(
         const wages = ClubFinanceDetailSchema.parse(
           (await call("GET", `/api/clubs/${A.id}/finance`, cookieA)).json(),
         ).wages;
-        expect(wages.find((w) => w.playerId === promoted.id)).toBeDefined();
+        // Kilitli dolgu işaretlidir (ekran nedenini söyler) ve satış fiyatı dönmez.
+        expect(wages.find((w) => w.playerId === promoted.id)).toMatchObject({ youthFiller: true });
         expect(wages.find((w) => w.playerId === promoted.id)?.quickSalePrice).toBeUndefined();
         // 21 yaşını geçince kilit kalkar.
         await db.update(players).set({ age: 22 }).where(eq(players.id, promoted.id));
-        expect(
-          ClubFinanceDetailSchema.parse(
-            (await call("GET", `/api/clubs/${A.id}/finance`, cookieA)).json(),
-          ).wages.find((w) => w.playerId === promoted.id)?.quickSalePrice,
-        ).toBeGreaterThan(0);
+        const unlocked = ClubFinanceDetailSchema.parse(
+          (await call("GET", `/api/clubs/${A.id}/finance`, cookieA)).json(),
+        ).wages.find((w) => w.playerId === promoted.id);
+        expect(unlocked?.quickSalePrice).toBeGreaterThan(0);
+        expect(unlocked?.youthFiller).toBeUndefined();
         await db.update(players).set({ age: promoted.age }).where(eq(players.id, promoted.id));
 
         const res = await call(
