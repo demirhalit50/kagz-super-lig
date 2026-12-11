@@ -5,7 +5,7 @@ import { useAuction, useInterim, useMe } from "@/hooks/queries";
 /**
  * "Lig ara dönemde" bandı (GAME_DESIGN › Ligi iptal et › Ara dönem): yeni sezon başlatılana kadar
  * maç yok; kulüp kimliği, arma ve maskot sınırsız değişir. Ligi sıfırladıktan sonra açılan transfer
- * dönemi 1. sezon başlayınca kapanır.
+ * dönemi 1. sezon başlamadan kapanmaz.
  */
 export function InterimBanner() {
   const interim = useInterim();
@@ -29,7 +29,7 @@ export function InterimBanner() {
           Yeni sezon başlayana kadar maç oynanmaz.
           {hasClub &&
             " Kulüp adını, renklerini, armanı ve maskotunu sınırsız değiştirebilirsin; sezonluk hakların harcanmaz."}
-          {windowOpen && " Transfer dönemi açık, 1. sezon başlayınca kapanır."}
+          {windowOpen && " Transfer dönemi açık, 1. sezon başlamadan kapanmaz."}
         </p>
         <p className="flex flex-wrap gap-x-4">
           {hasClub && (
