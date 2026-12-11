@@ -2,8 +2,9 @@ import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useMatchSoundscape } from "@/features/audio/hooks";
+import { useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
 import { lineupNames } from "@/features/match/report";
+import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
 import { interpolateFrame, lineupsAt } from "@/features/match/replay";
@@ -54,6 +55,9 @@ interface ReplayData {
   lineups: MatchLineups | null;
   home: Kit;
   away: Kit;
+  /** İki kulüp: golde golü atanın gol müziği çalar (GAME_DESIGN › Ses ve müzik). */
+  homeClubId?: string;
+  awayClubId?: string;
   /** Tekrar sonuna gelince bir kez çağrılır (3D maç özeti sıradakine geçer). */
   onEnd?: () => void;
 }
@@ -236,6 +240,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   // maç saati olayın anından geçerken çalar.
   useMatchSoundscape(playing && !loading);
   const soundT = useRef<number | null>(null);
+  // Golde golü atanın gol müziği (marşlar yalnızca 2D maçta: tekrarda başlama ve bitiş yok).
+  const songs = useMatchSongs(props.homeClubId, props.awayClubId);
+  const songsRef = useRef(songs);
+  songsRef.current = songs;
 
   useEffect(() => {
     if (!supported || !canvasRef.current || !boxRef.current) return;
@@ -268,6 +276,9 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       const t = clipMatchTime(clip, real.current);
       if (L.playing && soundT.current !== null) {
         for (const cue of cuesInWindow(events, soundT.current, t)) soundEngine().cue(cue);
+        const song = songCueInWindow(events, soundT.current, t);
+        const url = song?.kind === "goal" ? songUrl(songsRef.current, song) : null;
+        if (url) soundEngine().playClubSong(url);
       }
       soundT.current = t;
       setSlow(t >= clip.slowFrom && t < clip.end);

@@ -17,6 +17,9 @@ export interface Highlights3DProps {
   lineups: MatchLineups | null;
   home: Kit;
   away: Kit;
+  /** İki kulüp: golde gol müziği çalar (GAME_DESIGN › Ses ve müzik). */
+  homeClubId?: string;
+  awayClubId?: string;
 }
 
 /**

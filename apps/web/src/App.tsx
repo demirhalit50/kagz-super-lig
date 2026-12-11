@@ -12,6 +12,7 @@ import { InboxPage } from "@/pages/InboxPage";
 import { ClubPage } from "@/pages/ClubPage";
 import { ClubIdentityPage } from "./pages/ClubIdentityPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
+import { ClubSongsPage } from "./pages/ClubSongsPage";
 import { CrestPage } from "./pages/CrestPage";
 import { KitPage } from "./pages/KitPage";
 import { MascotPage } from "./pages/MascotPage";
@@ -69,6 +70,14 @@ export function App() {
           element={
             <FeatureGate feature="crest">
               <CrestPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="club/songs"
+          element={
+            <FeatureGate feature="clubSongs">
+              <ClubSongsPage />
             </FeatureGate>
           }
         />

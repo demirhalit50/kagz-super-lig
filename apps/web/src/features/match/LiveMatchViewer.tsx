@@ -23,7 +23,7 @@ interface Props {
   lineups: MatchLineups | null;
   homeName: string;
   awayName: string;
-  /** Kadrolar panelinde oyuncu gücü için iki kulüp (verilmezse güç görünmez). */
+  /** Kadrolar panelinde oyuncu gücü ve marş / gol müziği için iki kulüp. */
   homeClubId?: string;
   awayClubId?: string;
   /** Geniş ekranda kontrol satırında duran işlem düğmeleri (taktik, iddia, mikrofon). */
@@ -77,6 +77,8 @@ export function LiveMatchViewer({
         frames={store.frames}
         condition={store.condition}
         abilities={abilities}
+        homeClubId={homeClubId}
+        awayClubId={awayClubId}
         interval={0.5}
         t={time?.matchSeconds ?? 0}
         goalHold={time?.goalPause ?? false}

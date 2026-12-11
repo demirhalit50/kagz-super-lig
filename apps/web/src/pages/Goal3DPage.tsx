@@ -101,6 +101,8 @@ export function Goal3DPage() {
                   lineups={data.lineups}
                   home={homeKit}
                   away={awayKit}
+                  homeClubId={data.fixture.homeClubId}
+                  awayClubId={data.fixture.awayClubId}
                 />
               ) : brawl ? (
                 <Brawl3DViewer
@@ -111,6 +113,8 @@ export function Goal3DPage() {
                   brawlT={t}
                   home={homeKit}
                   away={awayKit}
+                  homeClubId={data.fixture.homeClubId}
+                  awayClubId={data.fixture.awayClubId}
                 />
               ) : (
                 <Goal3DViewer
@@ -121,6 +125,8 @@ export function Goal3DPage() {
                   goalT={t}
                   home={homeKit}
                   away={awayKit}
+                  homeClubId={data.fixture.homeClubId}
+                  awayClubId={data.fixture.awayClubId}
                 />
               )}
             </div>

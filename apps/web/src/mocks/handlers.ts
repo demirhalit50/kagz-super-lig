@@ -62,6 +62,7 @@ import {
   mockPenalize,
   resetMatchFixing,
 } from "./match-fixing";
+import { clubSongsOf, removeClubSong, resetClubSongs, setClubSong } from "./club-songs";
 import { crestStatus, removeCrest, resetCrests, setCrest } from "./crest";
 import {
   asKitKind,
@@ -773,6 +774,7 @@ export function resetMockSession() {
   resetLiveBetting();
   resetLiveRooms();
   resetCrests();
+  resetClubSongs();
   resetKits();
   resetMascots();
   resetSponsors();
@@ -1136,6 +1138,52 @@ export const handlers = [
       club.id,
       { kind: "image" },
       { removed: true, reason: parsed.data.reason },
+    );
+    return { ok: true as const };
+  }),
+  handle(contract.getClubSongs, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club) return error(404, "not_found", "Kulüp yok");
+    return clubSongsOf(club.id);
+  }),
+  handle(contract.setClubSong, ({ params, body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    const club = clubs.find((c) => c.id === user.clubId);
+    if (!club) return error(409, "no_club", "Kulübün yok");
+    const kind = contract.setClubSong.params.shape.kind.safeParse(params.kind);
+    const parsed = contract.setClubSong.body.safeParse(body);
+    if (!kind.success || !parsed.success) {
+      return error(400, "bad_club_song", "Dosya bilgisi geçersiz");
+    }
+    const r = setClubSong(club.id, kind.data, parsed.data);
+    if (!r.ok) return error(400, "bad_club_song", r.message);
+    writeAudit(user, "club.song", club.id, null, {
+      kind: kind.data,
+      source: parsed.data.source,
+      ...(parsed.data.source === "preset" ? { presetId: parsed.data.presetId } : {}),
+    });
+    return r.songs;
+  }),
+  handle(contract.adminRemoveClubSong, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const kind = contract.adminRemoveClubSong.params.shape.kind.safeParse(params.kind);
+    const parsed = contract.adminRemoveClubSong.body.safeParse(body);
+    if (!kind.success || !parsed.success) {
+      return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    }
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club || !removeClubSong(club.id, kind.data)) {
+      return error(404, "not_found", "Yüklenmiş dosya yok");
+    }
+    writeAudit(
+      admin,
+      "club.song.remove",
+      club.id,
+      { kind: kind.data, source: "upload" },
+      { kind: kind.data, removed: true, reason: parsed.data.reason },
     );
     return { ok: true as const };
   }),

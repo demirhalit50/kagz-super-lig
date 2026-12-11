@@ -70,6 +70,8 @@ export function MatchViewer({
         condition={replay?.condition}
         homeName={homeName}
         awayName={awayName}
+        homeClubId={match.fixture.homeClubId}
+        awayClubId={match.fixture.awayClubId}
         aiCommentary={aiCommentary}
         overlay={ready ? null : replayLoading ? "Maç yükleniyor…" : "Tekrar verisi yok."}
         controls={

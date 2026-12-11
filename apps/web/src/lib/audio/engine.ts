@@ -27,6 +27,14 @@ const CROWD_LEVEL = 0.35;
 /** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
 const CROWD_GOAL_LEVEL = 0.6;
 const FADE_SECONDS = 0.8;
+/** Kulüp marşı ve gol müziği maç seslerinin üstünde bu seviyede çalar. */
+const SONG_LEVEL = 0.6;
+/** Parça istendikten bu kadar sonra (sn) hâlâ yüklenmediyse çalmaz: an geçmiştir. */
+const SONG_MAX_LATE = 3;
+/** Bellekte tutulan çözülmüş parça sayısı (30 sn'lik marş ~10 MB yer tutar). */
+const SONG_CACHE = 4;
+/** Parça kesilirken (yeni parça, duraklatma, ekrandan çıkış) sönme süresi (sn). */
+const SONG_FADE = 1.2;
 /** Aynı sesin üst üste binmemesi için en kısa ara (sn). */
 const CUE_GAP = 0.35;
 /** Maç ekranı kapandıktan sonra müziğin dönmesi için beklenen süre (ms). */
@@ -102,6 +110,12 @@ export class SoundEngine {
   private hidden = false;
   private readonly lastCue = new Map<Cue, number>();
   private unlockArmed = false;
+  /** Kulüp parçaları: adres → çözülmüş ses (en son kullanılan sonda). */
+  private readonly songs = new Map<string, Promise<AudioBuffer>>();
+  private song: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** Her istekte artar: geç yüklenen eski parça yenisinin yerine çalmaz. */
+  private songToken = 0;
+  private musicHolds = 0;
 
   constructor(private readonly deps: SoundEngineDeps = browserDeps()) {
     this.prefs = loadSoundPrefs(deps.storage());
@@ -161,6 +175,65 @@ export class SoundEngine {
       this.crowdHolds--;
       this.sync();
     };
+  }
+
+  /**
+   * Kulüp parçası dinlenirken (kulüp sayfası, marş seçimi) menü müziği susar. Dönen fonksiyon
+   * dinleme bitince çağrılır.
+   */
+  holdMusic(): () => void {
+    this.musicHolds++;
+    this.sync();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.musicHolds--;
+      this.sync();
+    };
+  }
+
+  /** Maçtaki kulüp parçalarını önceden indirir; maç sesleri duyulmuyorsa hiçbir şey yapmaz. */
+  preloadClubSongs(urls: readonly string[]): void {
+    if (!this.ctx || !this.matchAudible()) return;
+    for (const url of urls) void this.songBuffer(url).catch(() => undefined);
+  }
+
+  /**
+   * Kulüp marşını ya da gol müziğini çalar (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol
+   * müziği). Çalan parça söner, yenisi başlar. Maç sesleri duyulmuyorsa hiçbir şey yapmaz.
+   */
+  playClubSong(url: string): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.matchAudible()) return;
+    const token = ++this.songToken;
+    const asked = ctx.currentTime;
+    this.songBuffer(url)
+      .then((buf) => {
+        const bus = this.matchBus;
+        if (token !== this.songToken || !bus || !this.matchAudible()) return;
+        if (ctx.currentTime - asked > SONG_MAX_LATE) return;
+        this.fadeOutSong();
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = ctx.createGain();
+        gain.gain.value = SONG_LEVEL;
+        src.connect(gain).connect(bus);
+        const current = { src, gain };
+        src.onended = () => {
+          gain.disconnect();
+          if (this.song === current) this.song = null;
+        };
+        src.start(ctx.currentTime + 0.02);
+        this.song = current;
+      })
+      .catch(() => undefined);
+  }
+
+  /** Çalan kulüp parçası söner (duraklatma, zaman çubuğuyla atlama). */
+  stopClubSong(): void {
+    this.songToken++;
+    this.fadeOutSong();
   }
 
   /** Maç sesi çalar (ses ya da maç sesleri kapalıysa hiçbir şey yapmaz). */
@@ -255,8 +328,8 @@ export class SoundEngine {
       void ctx.resume();
     }
 
-    // Müzik: yalnızca menülerde.
-    const musicOn = on && this.prefs.music && this.matchScenes === 0;
+    // Müzik: yalnızca menülerde (kulüp parçası dinlenirken susar).
+    const musicOn = on && this.prefs.music && this.matchScenes === 0 && this.musicHolds === 0;
     this.syncMusic(musicOn, now);
 
     // Maç: ekran açıkken maç yolu açık; uğultu yalnızca maç oynarken.
@@ -270,6 +343,9 @@ export class SoundEngine {
       const level = matchOn && this.crowdHolds > 0 ? CROWD_LEVEL : 0;
       ramp(this.crowd.level, level, now, FADE_SECONDS);
     }
+    if (!matchOn) this.stopClubSong();
+    // Maç ekranından çıkıldı: parçalar bellekte tutulmaz.
+    if (this.matchScenes === 0) this.songs.clear();
     if (this.crowd && !matchOn) {
       // Maç ekranından çıkıldı: uğultu söndükten sonra kaynaklar bırakılır.
       const bed = this.crowd;
@@ -349,6 +425,37 @@ export class SoundEngine {
     src.connect(g).connect(this.matchBus);
     src.onended = () => g.disconnect();
     src.start(when);
+  }
+
+  /** Parçanın çözülmüş hali; bellekte son `SONG_CACHE` parça tutulur. */
+  private songBuffer(url: string): Promise<AudioBuffer> {
+    const hit = this.songs.get(url);
+    if (hit) {
+      this.songs.delete(url);
+      this.songs.set(url, hit);
+      return hit;
+    }
+    const p = this.deps.fetchBuffer(this.ctx!, url);
+    this.songs.set(url, p);
+    // İndirilemeyen parça unutulur; bir sonraki istekte yeniden denenir.
+    p.catch(() => {
+      if (this.songs.get(url) === p) this.songs.delete(url);
+    });
+    for (const old of this.songs.keys()) {
+      if (this.songs.size <= SONG_CACHE) break;
+      this.songs.delete(old);
+    }
+    return p;
+  }
+
+  private fadeOutSong(): void {
+    const s = this.song;
+    const ctx = this.ctx;
+    if (!s || !ctx) return;
+    this.song = null;
+    const now = ctx.currentTime;
+    ramp(s.gain.gain, 0, now, SONG_FADE);
+    s.src.stop(now + SONG_FADE + 0.05);
   }
 
   /** Golde uğultu kabarır, sonra yavaşça eski seviyesine iner. */
