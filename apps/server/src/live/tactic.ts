@@ -1,6 +1,7 @@
 import { simulateMatch } from "@kagz/engine";
 import {
   LiveTacticStatusSchema,
+  liveConditionAt,
   liveFirstHalfEnd,
   liveOrderMinute,
   liveOrderTime,
@@ -13,6 +14,7 @@ import {
   type LiveTacticStatus,
   type MatchEvent,
   type MatchInput,
+  type MatchLineups,
   type Side,
   type User,
 } from "@kagz/shared";
@@ -45,6 +47,8 @@ interface Loaded {
   clubId: string;
   input: MatchInput;
   orders: LiveTacticOrder[];
+  /** Maç kadrosu (ilk 11'in sırası kondisyon örneğindeki sıradır). */
+  lineups: MatchLineups;
 }
 
 interface Rules {
@@ -75,7 +79,7 @@ async function loadSide(db: Db, room: LiveRoom, role: Side): Promise<Loaded> {
     .from(matchInputs)
     .where(eq(matchInputs.fixtureId, fixtureId));
   const [match] = await db
-    .select({ liveOrders: matches.liveOrders })
+    .select({ liveOrders: matches.liveOrders, lineups: matches.lineups })
     .from(matches)
     .where(eq(matches.fixtureId, fixtureId));
   if (!fixture || !locked || !match) throw new Error(`Canlı maçın kaydı eksik: ${fixtureId}`);
@@ -87,6 +91,7 @@ async function loadSide(db: Db, room: LiveRoom, role: Side): Promise<Loaded> {
     clubId: role === "home" ? fixture.homeClubId : fixture.awayClubId,
     input: locked.input,
     orders: match.liveOrders,
+    lineups: match.lineups,
   };
   return loaded;
 }
@@ -160,8 +165,8 @@ async function rules(db: Db): Promise<Rules> {
 
 function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
   const now = rooms.clock(l.room).matchSeconds;
-  return LiveTacticStatusSchema.parse(
-    liveTacticStatus({
+  return LiveTacticStatusSchema.parse({
+    ...liveTacticStatus({
       fixtureId: l.room.fixtureId,
       side: l.side,
       tactic: l.input[l.side].tactic,
@@ -179,7 +184,16 @@ function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
         rooms.speedOf(l.room),
       ),
     }),
-  );
+    // Değişiklik panelinde yorulanı görmek için: yalnızca yayında gösterilen dakikaya kadar.
+    condition: liveConditionAt({
+      side: l.side,
+      starters: l.lineups[l.side],
+      players: l.input[l.side].players,
+      events: l.room.events,
+      samples: l.room.condition,
+      now,
+    }),
+  });
 }
 
 /** Olay listelerinin yayında gönderilmiş kısmı aynı mı (konum kaydı hariç). */

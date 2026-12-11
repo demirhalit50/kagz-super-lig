@@ -3,6 +3,8 @@ import { FORMATION_LAYOUTS } from "./formation";
 import {
   HALF_TIME_MINUTE,
   LiveTacticChangeSchema,
+  LiveTacticStatusSchema,
+  liveConditionAt,
   liveFirstHalfEnd,
   liveOrderMinute,
   liveOrderTime,
@@ -12,7 +14,7 @@ import {
   liveTeamAt,
   type LiveTacticOrder,
 } from "./live-tactic";
-import type { MatchEvent } from "./match";
+import type { ConditionSample, MatchEvent } from "./match";
 import { DEFAULT_INSTRUCTIONS, type Tactic } from "./tactic";
 
 const tactic: Tactic = {
@@ -252,5 +254,62 @@ describe("hızlı yayında devreye girme süresi", () => {
     expect(liveTacticLeadSeconds(90, 300, 1)).toBe(360);
     // Maç sonuna yakın önden gönderilecek kısım kısalır; süre ayarın altına düşmez.
     expect(liveTacticLeadSeconds(90, 10, 1)).toBe(90);
+  });
+});
+
+describe("canlı kondisyon (değişiklik paneli)", () => {
+  const starters = tactic.lineup.map((s) => ({ playerId: s.playerId, slot: s.slot }));
+  const players = [
+    ...starters.map((s) => ({ id: s.playerId, condition: 90 })),
+    { id: "b0", condition: 72.4 },
+    { id: "b1" },
+    { id: "b2", condition: 64 },
+  ];
+  const sample = (minute: number, home: number): ConditionSample => ({
+    minute,
+    home: Array.from({ length: 11 }, (_, i) => home - i),
+    away: Array.from({ length: 11 }, () => 50),
+  });
+  const samples = [sample(0, 90), sample(30, 80), sample(60, 70), sample(80, 60)];
+  const at = (now: number, events: MatchEvent[] = []) =>
+    liveConditionAt({ side: "home", starters, players, events, samples, now });
+
+  it("sahadakiler gösterilen dakikanın örneğinden, yedekler giriş kondisyonuyla", () => {
+    const c = at(45 * 60 + 20);
+    expect(c.p0).toBe(80);
+    expect(c.p10).toBe(70);
+    expect(c.b0).toBe(72);
+    expect(c.b1).toBe(100);
+    expect(c.b2).toBe(64);
+    // Gelecek dakikanın örneği kullanılmaz.
+    expect(at(59 * 60 + 59).p0).toBe(80);
+    expect(at(60 * 60).p0).toBe(70);
+  });
+
+  it("oyuna giren yedek çıkanın sırasına geçer; çıkan listeden düşer", () => {
+    const events = [event(50 * 60 + 10, "substitution", "b0", "p3")];
+    // Örnek (60. dakika) girişten sonra: o sıranın değeri artık yedeğin.
+    const c = at(61 * 60, events);
+    expect(c.b0).toBe(67);
+    expect(c.p3).toBeUndefined();
+    // Son örnekten sonra girdiyse giriş kondisyonu görünür.
+    const early = at(55 * 60, events);
+    expect(early.b0).toBe(72);
+    // Değişiklik henüz yayında gösterilmediyse sahadaki hâlâ çıkacak oyuncudur.
+    expect(at(49 * 60, events).p3).toBe(77);
+    // Rakibin değişikliği bu takımı etkilemez.
+    const away = { ...event(50 * 60, "substitution", "b1", "p4"), side: "away" } as MatchEvent;
+    expect(at(61 * 60, [away]).p4).toBe(66);
+  });
+
+  it("örnek yoksa herkes giriş kondisyonuyla; değerler şemaya uyar", () => {
+    const c = liveConditionAt({ side: "home", starters, players, events: [], samples: [], now: 0 });
+    expect(c.p0).toBe(90);
+    expect(
+      LiveTacticStatusSchema.parse({
+        ...liveTacticStatus({ ...base, orders: [], events: [], now: 600 }),
+        condition: at(600),
+      }).condition?.b0,
+    ).toBe(72);
   });
 });

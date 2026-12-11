@@ -89,6 +89,10 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     expect(waiting).toMatchObject({ side: "home", open: false, closedReason: "notLive" });
     expect(waiting.lineup).toHaveLength(11);
     expect(waiting.bench.length).toBeGreaterThan(0);
+    // Başlamadan herkes maça giriş kondisyonuyla.
+    for (const id of [...waiting.lineup.map((l) => l.playerId), ...waiting.bench]) {
+      expect(waiting.condition?.[id]).toBeTypeOf("number");
+    }
     const rejected = await post({ instructions: waiting.instructions }, cookieA);
     expect(rejected.statusCode).toBe(409);
     expect(rejected.json().error.code).toBe("live_tactic_closed");
@@ -157,6 +161,24 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     expect(s.lineup.some((p) => p.playerId === incoming)).toBe(true);
     expect(s.bench).not.toContain(incoming);
     expect(s.substitutions.used).toBeGreaterThanOrEqual(1);
+  });
+
+  it("durum oyuncuların o anki kondisyonunu verir: sahadakiler örnekten, yedekler girişten", async () => {
+    at(5 * MINUTE);
+    const now = await matchSeconds();
+    const s = LiveTacticStatusSchema.parse((await get(cookieA)).json());
+    const [row] = await db.select().from(matches).where(eq(matches.fixtureId, match));
+    const sample = (row!.condition ?? []).filter((c) => c.minute <= Math.floor(now / 60)).at(-1)!;
+    // Hâlâ sahada olan ilk 11 oyuncusu kendi sırasındaki örnek değeriyle görünür.
+    const starter = row!.lineups.home.find((p) => s.lineup.some((l) => l.playerId === p.playerId))!;
+    expect(s.condition?.[starter.playerId]).toBe(sample.home[starter.slot]);
+    for (const id of [...s.lineup.map((l) => l.playerId), ...s.bench]) {
+      expect(s.condition?.[id]).toBeGreaterThanOrEqual(0);
+      expect(s.condition?.[id]).toBeLessThanOrEqual(100);
+    }
+    const { outPlayerId, inPlayerId } = s.applied[0]!.change!.substitutions![0]!;
+    expect(s.condition?.[outPlayerId]).toBeUndefined();
+    expect(s.condition?.[inPlayerId]).toBeTypeOf("number");
   });
 
   it("menajer izlerken antrenör karışmaz; ayrılınca 1 dakika sonra devralır", async () => {

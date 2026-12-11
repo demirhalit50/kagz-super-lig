@@ -3,6 +3,7 @@ import {
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
   FRAME_INTERVAL_SECONDS,
+  liveConditionAt,
   liveTacticProblem,
   liveTacticStatus,
   liveTeamAt,
@@ -262,18 +263,31 @@ function applySpeedAction(
 function tacticStatus(fixtureId: string, side: Side) {
   const f = fixtureOf(fixtureId)!;
   const { state, time, result } = snapshot(fixtureId, side);
-  return liveTacticStatus({
-    fixtureId,
-    side,
-    tactic: matchTactic(side === "home" ? f.homeClubId : f.awayClubId),
-    orders: liveOrdersOf(fixtureId),
-    events: result.events,
-    now: time.matchSeconds,
-    live: state.phase === "live",
-    endMatchSeconds: result.events.at(-1)?.t ?? 0,
-    windows: DEFAULT_LIVE_TACTIC_WINDOWS,
-    leadSeconds: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
-  });
+  return {
+    ...liveTacticStatus({
+      fixtureId,
+      side,
+      tactic: matchTactic(side === "home" ? f.homeClubId : f.awayClubId),
+      orders: liveOrdersOf(fixtureId),
+      events: result.events,
+      now: time.matchSeconds,
+      live: state.phase === "live",
+      endMatchSeconds: result.events.at(-1)?.t ?? 0,
+      windows: DEFAULT_LIVE_TACTIC_WINDOWS,
+      leadSeconds: DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
+    }),
+    // Mock'ta motor girdisinde kondisyon yok: yedekler 100, sahadakiler motorun örneğinden.
+    condition: liveConditionAt({
+      side,
+      starters: result.lineups[side],
+      players: [...result.lineups[side], ...(result.lineups.bench?.[side] ?? [])].map((p) => ({
+        id: p.playerId,
+      })),
+      events: result.events,
+      samples: result.condition ?? [],
+      now: time.matchSeconds,
+    }),
+  };
 }
 
 /** Ortak kontroller: giriş, maç, canlılık ve menajerlik; sorun varsa hata yanıtı. */
