@@ -62,7 +62,14 @@ const squadOf = (...clubIds: string[]) =>
   db.select().from(players).where(inArray(players.clubId, clubIds));
 const setSquad = (clubIds: string[], values: Partial<Row>) =>
   db.update(players).set(values).where(inArray(players.clubId, clubIds));
-const newsCount = async () => (await db.select({ n: sql<number>`count(*)::int` }).from(news))[0]!.n;
+// Haftanın 11'i haberi (maç günü işi hafta bitince yazar) bu testin konusu değil: sayılmaz.
+const newsCount = async () =>
+  (
+    await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(news)
+      .where(sql`${news.title} not like '%haftanın 11''i%'`)
+  )[0]!.n;
 
 /**
  * Maçın büyük anlarını kayıtlardan yeniden hesaplar (maç öncesi oyuncu durumuyla): sunucunun
@@ -176,8 +183,9 @@ describe.runIf(HAS_TEST_DB)("büyük anlar ve haber akışı (gerçek veritaban�
     const res = await get("/api/news");
     expect(res.statusCode).toBe(200);
     const page = NewsPageSchema.parse(res.json());
-    expect(page.items).toHaveLength(rows.length);
-    for (const item of page.items) {
+    const items = page.items.filter((i) => !i.title.includes("haftanın 11'i"));
+    expect(items).toHaveLength(rows.length);
+    for (const item of items) {
       expect(item).toMatchObject({
         kind: "milestone",
         source: "system",
@@ -386,7 +394,7 @@ describe.runIf(HAS_TEST_DB)("büyük anlar ve haber akışı (gerçek veritaban�
           createdAt: new Date(base + Math.min(i, 20) * 1000),
         })),
       );
-      total = await newsCount();
+      total = (await db.select({ n: sql<number>`count(*)::int` }).from(news))[0]!.n;
     });
 
     it("giriş yapmayan okuyamaz", async () => {
