@@ -698,6 +698,12 @@ export const SETTINGS = {
     default: 5,
     description: "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)",
   },
+  // GAME_DESIGN › Haftanın 11'i (öneri sayı, TODO(design)).
+  "teamOfWeek.minMinutes": {
+    schema: z.number().int().min(0).max(90),
+    default: 60,
+    description: "Haftanın 11'ine girmek için o hafta en az oynanan dakika",
+  },
   // GAME_DESIGN › Bot takımlar (Halit kararı): 5 güç seviyesi = ilk 11 ortalama MY. 2026-12-05'te
   // 10 MY yükseldi (önce 45 / 52 / 58 / 64 / 70).
   "bot.strength.veryWeak": {

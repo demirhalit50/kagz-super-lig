@@ -6,7 +6,7 @@ import {
   type Legend,
   type Trophy as TrophyItem,
 } from "@kagz/shared";
-import { Award, Medal, ThumbsDown, Trophy } from "lucide-react";
+import { Award, Medal, Star, ThumbsDown, Trophy } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { MuseumIdentity } from "@/features/club/ClubIdentity";
@@ -50,6 +50,16 @@ export function MuseumPage() {
               <span>
                 Salı Turnuvası şampiyonluğu:{" "}
                 <span className="font-semibold tabular-nums">{museum.data.tournamentTitles}</span>
+              </span>
+            </p>
+          )}
+          {(museum.data.teamOfWeekPicks ?? 0) > 0 && (
+            <p className={`${card} flex items-center gap-2 text-sm`}>
+              <Star className="size-5 shrink-0 text-warning" aria-hidden />
+              <span>
+                Haftanın 11'ine seçilen oyuncu:{" "}
+                <span className="font-semibold tabular-nums">{museum.data.teamOfWeekPicks}</span>{" "}
+                kez
               </span>
             </p>
           )}

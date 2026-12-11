@@ -642,6 +642,13 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Kapanış:** Oylama sonraki haftanın ilk maçında kapanır.
 - **3D izle:** Her golün 3D tekrarı vardır.
 
+### Haftanın 11'i (**Haftanın 11'i** sayfası)
+
+- **Seçim:** Lig haftasının bütün maçları bitince, o hafta en az 60 dakika oynayanlardan maç puanı en yüksek 1 kaleci, 4 savunma, 4 orta saha ve 2 forvet seçilir (4-4-2). Mevki, oyuncunun maçta oynadığı yerdir; kanatlar forvet sayılır.
+- **Eşitlik:** Önce gol + asisti çok olan, sonra genç olan.
+- **İki lig:** Her ligin 11'i ayrıdır.
+- **Ödül:** Yok. Haber akışına düşer; oyuncu profilinde kaç kez seçildiği, kulüp müzesinde kulübün oyuncularının toplam seçilme sayısı yazar.
+
 ### Sezon sonu ödülleri (**Ödüller** sayfası)
 
 - **Ödüller:**

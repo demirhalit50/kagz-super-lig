@@ -31,6 +31,7 @@ import { divisionMapOf, divisionTable } from "../league/divisions";
 import { getSetting } from "../settings/service";
 import { official } from "../league/competition";
 import { tournamentTitlesOf } from "../league/tournament";
+import { clubTeamOfWeekPicks } from "./team-of-week";
 
 /**
  * Kulüp müzesi (GAME_DESIGN › Kulüp müzesi; sözleşme shared `museum.ts`). Tablo yok: her şey
@@ -462,6 +463,7 @@ export async function clubMuseum(db: Db, clubId: string): Promise<ClubMuseum> {
       mostExpensiveTransfer: await mostExpensiveTransfer(db, clubId),
     },
     tournamentTitles: (await tournamentTitlesOf(db, [clubId])).get(clubId)?.length ?? 0,
+    teamOfWeekPicks: await clubTeamOfWeekPicks(db, clubId),
     rules: { legendCount },
   };
 }

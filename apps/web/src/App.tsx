@@ -33,6 +33,7 @@ import { ScoutPage } from "@/pages/ScoutPage";
 import { YouthPage } from "@/pages/YouthPage";
 import { FacilitiesPage } from "@/pages/FacilitiesPage";
 import { GoalOfWeekPage } from "./pages/GoalOfWeekPage";
+import { TeamOfWeekPage } from "./pages/TeamOfWeekPage";
 import { AwardsPage } from "./pages/AwardsPage";
 import { VoicePage } from "./pages/VoicePage";
 import { Goal3DPage } from "./pages/Goal3DPage";
@@ -173,6 +174,14 @@ export function App() {
           element={
             <FeatureGate feature="goalOfWeek">
               <GoalOfWeekPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="team-of-week"
+          element={
+            <FeatureGate feature="teamOfWeek">
+              <TeamOfWeekPage />
             </FeatureGate>
           }
         />
