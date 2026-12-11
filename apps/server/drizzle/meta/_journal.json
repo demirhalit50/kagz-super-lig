@@ -666,6 +666,13 @@
       "when": 1796907216595,
       "tag": "0094_player_morale",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797020137284,
+      "tag": "0095_club_songs",
+      "breakpoints": true
     }
   ]
 }

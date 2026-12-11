@@ -886,6 +886,12 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Maç ekranında tribün:** 2D maç ekranı (canlı ve tekrar) ya da 3D tekrar açılınca müzik susar. Maç akarken (tekrar oynarken, canlı yayın sürerken) tribün uğultusu gelir; duraklatınca söner. Olaylarda: golde tribün coşkusu ve alkış, başlama vuruşunda tek düdük, faulde ve ofsaytta kısa düdük, penaltıda uzun düdük, devre arasında iki, maç sonunda üç düdük ve alkış; kaçan ya da kurtarılan iyi fırsatta (xG 0,2 ve üstü; direkte ya da xG 0,35 üstü kurtarışta daha güçlü) "ooo"; kırmızı kartta ve kavgada dalgalanma. Zaman çubuğuyla atlanınca aradaki olaylar seslendirilmez. 3D tekrarda sesler olayın anında çalar (gol, top ağlara girerken).
 - **Dosya değil üretim:** Tribün uğultusu, coşku ve düdük tarayıcıda üretilir (lisans ve indirme yükü yok); yalnızca müzik ve alkış dosyadır. Ses dosyaları uygulamanın çevrimdışı ön belleğine alınmaz, ses açılınca indirilir.
 
+**Kulüp marşı ve gol müziği (kullanıcı isteği ve kararları, 2026-12-11):**
+
+- **Seçim:** Her menajer kulübünün marşını ve gol müziğini ya telifsiz (CC0) hazır listeden seçer (7 marş, 9 gol müziği; kaynaklar `apps/web/public/audio/CREDITS.md`) ya da kendi MP3 dosyasını yükler: marş en çok 30 saniye ve 600 KB, gol müziği en çok 15 saniye ve 300 KB. İstediği zaman değiştirir ya da kaldırır, sınır yoktur. Seçmeyen kulübün (bot kulüpler dahil) marşı ya da gol müziği yoktur; o anlarda yalnızca tribün sesi gelir.
+- **Yükleme:** Yüklenen dosya onaysız hemen çalar; dosyanın etiketleri (ad, kapak resmi) atılır. Admin uygunsuz bulursa gerekçeyle kaldırır (işlem kaydına düşer); kulübün o parçası kalmaz, menajer yeniden seçer.
+- **Nerede çalar:** Ses ve maç sesleri açıksa: 2D maç ekranında (canlı ve tekrar) maç başlarken ev sahibinin marşı; golde tribün coşkusunun üstüne golü atan takımın gol müziği (deplasman golünde de); son düdükten sonra kazananın marşı (beraberlikte çalmaz). 3D gol tekrarında gol müziği top ağlara girerken çalar. Kulüp sayfasında marşı ve gol müziğini dinleme düğmesi vardır. Yeni parça başlayınca çalan susar; parça çalarken tribün sesi kısılır.
+
 **Canlı taktik değişikliği (Halit kararı, 2026-12-03):**
 
 - **Ne değişir:** Maç yayındayken iki menajer maç ekranındaki "Taktik" panelinden oyuncu değişikliği (maç başına 5 hak; sakatlık ve yorgunluk için yapılan otomatik değişiklikler dahil), formasyon, takım talimatları, roller ve oyuncu talimatlarını değiştirebilir. Bir değişiklikte bunların hepsi birlikte gönderilebilir. Seyirci ve bot takım değişiklik yapamaz.

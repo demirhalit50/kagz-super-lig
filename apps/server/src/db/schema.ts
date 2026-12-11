@@ -9,6 +9,7 @@ import type {
   AgeOutDecision,
   Auction,
   AnalystAttributes,
+  ClubSongKind,
   CoachAttributes,
   CommentaryLine,
   Competition,
@@ -481,6 +482,27 @@ export const clubMascotImages = pgTable("club_mascot_images", {
   png: bytea("png").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Kulübün marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol müziği). Satır
+ * hazır parçayı (`presetId`) ya da yüklenen MP3'ü (`mp3`) tutar; ikisi de boşsa kulüp o parçayı
+ * kaldırmıştır. `version` her yüklemede artar ve hiç azalmaz: dosyanın adresi değişir, tarayıcı
+ * önbelleğindeki eski (belki admin'in kaldırdığı) dosya çalmaz.
+ */
+export const clubSongs = pgTable(
+  "club_songs",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ClubSongKind>().notNull(),
+    presetId: text("preset_id"),
+    mp3: bytea("mp3"),
+    version: integer("version").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clubId, t.kind] })],
+);
 
 /** Yüklenen forma görseli (formaya ve yüzüne göre: ön / arka; 512×512 PNG, en fazla 300 KB). */
 export const clubKitImages = pgTable(

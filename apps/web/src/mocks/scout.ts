@@ -150,6 +150,16 @@ function shortlistState(clubId: string, net: ScoutNetworkEffect, now: number): S
     const leagueAvg = all.reduce((x, y) => x + y, 0) / Math.max(1, all.length);
     const relative = Math.min(3, Math.max(-3, (strength - leagueAvg) / 3));
     const rng = new Rng(`kagz-mock-scout-shortlist-${clubId}-${week}`);
+    // Ekranda adla aranır: aday adı kulüplerin avcılarıyla ve birbiriyle çakışmasın.
+    const taken = new Set(scoutsPublic().map((x) => `${x.firstName} ${x.lastName}`));
+    const uniqueName = () => {
+      let name = generateName(rng);
+      for (let tries = 0; tries < 20 && taken.has(`${name.firstName} ${name.lastName}`); tries++) {
+        name = generateName(rng);
+      }
+      taken.add(`${name.firstName} ${name.lastName}`);
+      return name;
+    };
     const candidates = Array.from({ length: net.candidates }, (_, i) => {
       const luck = Math.round((rng.int(-3, 3) + rng.int(-3, 3)) / 2);
       const ability = Math.min(20, Math.max(1, Math.round(10 + relative + net.levelShift + luck)));
@@ -157,7 +167,7 @@ function shortlistState(clubId: string, net: ScoutNetworkEffect, now: number): S
       const scout: ScoutPublic = {
         id,
         clubId: null,
-        ...generateName(rng),
+        ...uniqueName(),
         age: rng.int(30, 66),
         ability,
       };
