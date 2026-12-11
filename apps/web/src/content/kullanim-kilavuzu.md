@@ -369,6 +369,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 
 - Maç sırasında **Taktik** panelinden oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları değiştirilir.
 - **Oyuncu değişikliği:** Maç başına 5 hak. Otomatik değişiklikler de buna dahildir.
+- **Kondisyon:** Değişiklik panelinde sahadaki her oyuncunun o anki kondisyonu dairesinin köşesinde, yedeklerin maça giriş kondisyonu satırında yazar. %60'ın altı sarıdır. Yorulanı buradan görüp değiştirirsin; izleme ekranındaki **Kadrolar** sekmesi iki takımın kondisyonunu da gösterir.
 - **Taktik değişikliği sınırsız:** Formasyonu, talimatları ve rolleri maç boyunca istediğin kadar değiştirebilirsin; tek koşul, bir öncekinin devreye girmesini beklemek. Panelde oyuncu değişikliği kalan hak olarak yazar (ör. "Kalan oyuncu değişikliği 5/5").
 - **Ne zaman devreye girer:** Kaydettikten yaklaşık 1,5 maç dakikası sonra (1x'te yaklaşık 30 saniye). Ekranda "X. dakikada devreye girer" yazar. Bekleyen değişiklik devreye girmeden yenisi gönderilemez.
 - Canlı değişiklik devreye girince o maç için senaryoların kapanır.

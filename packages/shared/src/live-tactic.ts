@@ -2,7 +2,7 @@ import { z } from "zod";
 import { IdSchema } from "./common";
 import { FORMATION_LAYOUTS, POSITION_ROLES } from "./formation";
 import { LIVE_LOOKAHEAD_MATCH_SECONDS, liveLookaheadSeconds, type LiveSpeed } from "./live";
-import { SideSchema, type MatchEvent, type Side } from "./match";
+import { SideSchema, type ConditionSample, type MatchEvent, type Side } from "./match";
 import { HALF_SECONDS, matchPeriods } from "./match-clock";
 import {
   FormationSchema,
@@ -210,6 +210,12 @@ const LiveTacticStatusBase = z
     sentOff: z.array(IdSchema),
     instructions: TeamInstructionsSchema,
     playerInstructions: z.array(PlayerInstructionSchema),
+    /**
+     * Kendi oyuncularının şu anki kondisyonu (oyuncu kimliği → 0–100; bkz. `liveConditionAt`):
+     * sahadakiler yayında gösterilen dakikadaki değer, yedekler maça giriş kondisyonu. Oyuncu
+     * değişikliği panelinde yorulanı görmek için. Eski sunucu göndermez.
+     */
+    condition: z.record(IdSchema, z.number().int().min(0).max(100)).optional(),
   })
   .strict();
 export type LiveTacticStatus = z.infer<typeof LiveTacticStatusBase>;
@@ -372,6 +378,54 @@ export function liveTacticProblem(team: LiveTeamNow, change: LiveTacticChange): 
     }
   }
   return null;
+}
+
+/**
+ * Bir takımın oyuncularının `now` (maç saniyesi) anındaki kondisyonu: oyuncu kimliği → 0–100 tam
+ * sayı (`LiveTacticStatus.condition`). Sahadakiler yayında gösterilen son dakika örneğinden okunur:
+ * örnekteki sıra maç kadrosundaki ilk 11'in yuva sırasıdır, oyuna giren yedek çıkanın sırasına
+ * geçer (motor böyle tutar; formasyon değişince sıra değişmez). Örnekten sonra oyuna giren ve
+ * henüz oynamamış yedekler maça giriş kondisyonuyla görünür (yedekte kondisyon düşmez). Oyundan
+ * çıkanlar listede yoktur. Gelecek dakikaların örneği kullanılmaz.
+ */
+export function liveConditionAt(a: {
+  side: Side;
+  /** Maç kadrosunun ilk 11'i (`MatchLineups[side]`; `slot` örnekteki sıra). */
+  starters: readonly { playerId: string; slot: number }[];
+  /** Motor girdisindeki oyuncular (ilk 11 ve yedekler); `condition` yoksa 100. */
+  players: readonly { id: string; condition?: number }[];
+  events: readonly Pick<MatchEvent, "type" | "side" | "t" | "playerId" | "targetPlayerId">[];
+  samples: readonly ConditionSample[];
+  now: number;
+}): Record<string, number> {
+  const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)));
+  const out: Record<string, number> = {};
+  for (const p of a.players) out[p.id] = clamp(p.condition ?? 100);
+  // Sıradaki oyuncu ve sahaya girdiği an.
+  const onPitch: { id: string; since: number }[] = [];
+  for (const s of a.starters) onPitch[s.slot] = { id: s.playerId, since: -1 };
+  for (const e of a.events) {
+    if (e.t > a.now || e.type !== "substitution" || e.side !== a.side) continue;
+    const i = onPitch.findIndex((p) => p?.id === e.targetPlayerId);
+    if (i < 0 || !e.playerId) continue;
+    delete out[onPitch[i]!.id];
+    onPitch[i] = { id: e.playerId, since: e.t };
+  }
+  const minute = Math.floor(a.now / 60);
+  let sample: ConditionSample | undefined;
+  for (const s of a.samples) {
+    if (s.minute > minute) break;
+    sample = s;
+  }
+  if (sample) {
+    const values = sample[a.side];
+    onPitch.forEach((p, i) => {
+      const v = values[i];
+      // Örnekle aynı anda ya da sonra girdiyse giriş kondisyonu kalır (örnek çıkanınki olabilir).
+      if (p && v !== undefined && p.since < sample.minute * 60) out[p.id] = clamp(v);
+    });
+  }
+  return out;
 }
 
 /** Canlı taktik durumunu hesaplar (`getLiveTactic` yanıtı). */

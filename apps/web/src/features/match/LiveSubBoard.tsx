@@ -13,6 +13,7 @@ import {
   useLiveTacticDraft,
 } from "./LiveTactic";
 import { stageButtonClass } from "./stage-button";
+import { LOW_CONDITION } from "./replay";
 import { AbilityBadge } from "@/components/AbilityBadge";
 
 const DRAG_TYPE = "application/x-kagz-live-sub";
@@ -33,6 +34,8 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
 
   const { status, draft, players, subs, subsLeft, send } = form;
   const byId = new Map(players.map((p) => [p.id, p]));
+  // O anki kondisyon (sahadakiler yayındaki dakikadan, yedekler maça giriş); eski sunucuda yok.
+  const condition = (id: string) => status.condition?.[id];
   const name = shortName(players);
   const layout = FORMATION_LAYOUTS[draft.formation];
   const queuedIn = new Set(subs.map((s) => s.inPlayerId));
@@ -100,6 +103,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
     >
       <h3 className="text-sm font-semibold">
         Sahadakiler <span className="font-normal text-muted">{draft.formation}</span>
+        {status.condition && <span className="font-normal text-muted"> · % = kondisyon</span>}
       </h3>
       {/* Saha: alt taraf kendi kalemiz, hücum yukarı (taktik ekranıyla aynı). */}
       <div className="relative aspect-[68/70] w-full overflow-hidden rounded-md bg-[#14301f]">
@@ -125,6 +129,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
           }
           const sel = outId === id;
           const fresh = queuedIn.has(id);
+          const cond = condition(id);
           return (
             <button
               key={i}
@@ -132,19 +137,25 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
               disabled={!canSub || fresh}
               onClick={() => pick({ kind: "pitch", id })}
               aria-pressed={sel}
-              aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}`}
+              aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}${cond === undefined ? "" : `, kondisyon %${cond}`}`}
               {...dnd({ kind: "pitch", id })}
               className="absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none disabled:cursor-default"
               style={style}
             >
               <span
                 className={cn(
-                  "flex size-11 items-center justify-center rounded-full border-2 border-white/80 bg-home font-display text-sm font-bold text-white tabular-nums shadow",
+                  "relative flex size-11 items-center justify-center rounded-full border-2 border-white/80 bg-home font-display text-sm font-bold text-white tabular-nums shadow",
                   fresh && "border-success ring-2 ring-success",
                   sel && "ring-4 ring-warning",
                 )}
               >
                 {fresh ? "↑" : (p.shirtNumber ?? "–")}
+                {cond !== undefined && (
+                  <ConditionTag
+                    value={cond}
+                    className="absolute -top-1.5 -right-3 rounded-full bg-background/90 px-1 shadow"
+                  />
+                )}
               </span>
               <span className="max-w-full truncate rounded bg-black/50 px-1 text-[10px] leading-4 text-white">
                 {p.lastName}
@@ -177,6 +188,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
               <li key={id}>
                 <BenchRow
                   player={p}
+                  condition={condition(id)}
                   selected={inId === id}
                   disabled={!canSub}
                   onClick={() => pick({ kind: "bench", id })}
@@ -244,14 +256,34 @@ function shortName(players: PlayerPublic[]) {
   };
 }
 
+/** Kondisyon yüzdesi; %60 altı sarı (Kadrolar paneliyle aynı eşik). */
+function ConditionTag({ value, className }: { value: number; className?: string }) {
+  const low = value < LOW_CONDITION;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "font-sans text-[10px] leading-4 tabular-nums",
+        low ? "font-semibold text-warning" : "font-normal text-foreground",
+        className,
+      )}
+    >
+      %{value}
+    </span>
+  );
+}
+
 function BenchRow({
   player,
+  condition,
   selected,
   disabled,
   onClick,
   dnd,
 }: {
   player: PlayerPublic;
+  /** Maça giriş kondisyonu (yedekte düşmez); bilinmiyorsa yok. */
+  condition?: number;
   selected: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -276,6 +308,12 @@ function BenchRow({
         {player.firstName} {player.lastName}
       </span>
       <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+      {condition !== undefined && (
+        <>
+          <ConditionTag value={condition} className="w-8 text-right text-xs" />
+          <span className="sr-only">Kondisyon %{condition}</span>
+        </>
+      )}
       <AbilityBadge value={player.currentAbility} size="sm" />
     </button>
   );

@@ -1,6 +1,7 @@
 import { LiveTacticStatusSchema, type LiveTacticStatus, type PlayerPublic } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
@@ -110,6 +111,48 @@ describe("canlı taktik (mock)", () => {
     expect(effectLabel(89)).toBe("90. dakikada");
     expect(effectLabel(90)).toBe("90+1. dakikada");
     expect(effectLabel(93)).toBe("90+4. dakikada");
+  });
+
+  it("sol pano kondisyonu gösterir: sahadakiler o anki, yedekler maça giriş; %60 altı sarı", async () => {
+    const s = await status();
+    expect(s.condition).toBeDefined();
+    // Sunucunun verdiği değerler (biri yorgun) panoda görünür.
+    const tired = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const fresh = s.lineup.find((x) => x.slot === 0)!.playerId;
+    const benchId = s.bench[0]!;
+    const condition = { ...s.condition, [tired]: 48, [fresh]: 91, [benchId]: 77 };
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () =>
+        HttpResponse.json({ ...s, condition }),
+      ),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    const name = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    const tiredButton = within(pitch).getByRole("button", {
+      name: new RegExp(`${name(tired)}, kondisyon %48`),
+    });
+    expect(within(tiredButton).getByText("%48")).toHaveClass("text-warning");
+    const freshButton = within(pitch).getByRole("button", {
+      name: new RegExp(`${name(fresh)}, kondisyon %91`),
+    });
+    expect(within(freshButton).getByText("%91")).not.toHaveClass("text-warning");
+    const benchButton = within(bench).getByRole("button", { name: new RegExp(name(benchId)) });
+    expect(within(benchButton).getByText("Kondisyon %77")).toBeInTheDocument();
+    // Her sahadaki ve yedek oyuncunun kondisyonu var.
+    expect(within(pitch).getAllByText(/^%\d+$/)).toHaveLength(s.lineup.length);
+    expect(within(bench).getAllByText(/^%\d+$/)).toHaveLength(s.bench.length);
   });
 
   it("sol pano: sahadaki oyuncu ve yedek seçilip değiştirilir, Taktik penceresi aynı taslağı görür", async () => {
