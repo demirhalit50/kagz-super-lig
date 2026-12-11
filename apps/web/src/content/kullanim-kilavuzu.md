@@ -383,6 +383,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **3D:** **Özeti 3D izle** ile goller ve büyük fırsatlar 3D'de izlenir. Kavga çıktıysa **Kavgayı 3D izle** de vardır.
 - **Sezon puan ortalaması:** Oyuncunun puanları ortalamasına eklenir. Ortalama kadroda ve profilde görünür.
 - **Doğrulanabilir maç:** Maçın tohumu maçtan önce kilitlenir, maçtan sonra açıklanır. İsteyen maçı yeniden oynatıp aynı sonucu alır; kimse sonucu değiştiremez.
+- **Şike iddiası:** Oynanmış bir lig maçında bir takımın bilerek kaybettiğini düşünüyorsan maç raporunun altındaki **Şike iddiasında bulun** ile gerekçeni adminlere yazarsın. Sezonda 3 hakkın var (ayarla değişebilir). İddia herkese açık değildir; admin maçı inceler (sahadaki ve en iyi 11, taktik, kuponlar, gerekirse maçı en iyi 11 ile yüzlerce kez yeniden oynatan simülasyon) ve iddiayı **Yerinde** ya da **Yersiz** bulur. Karar ve adminin notu aynı yerde sana görünür. Ceza verilirse herkese duyurulabilir.
 
 ## 8. Gelişim ve antrenman (**Antrenman** sayfası)
 

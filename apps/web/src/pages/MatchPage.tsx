@@ -13,6 +13,7 @@ import { MatchPreview } from "@/features/match/MatchPreview";
 import { MatchReport } from "@/features/match/MatchReport";
 import { AnalystMatchReportSection } from "@/features/analyst/AnalystReports";
 import { MatchVerificationPanel } from "@/features/match/MatchVerification";
+import { MatchFixingClaimCard } from "@/features/match/MatchFixingClaim";
 import { MatchViewer } from "@/features/match/MatchViewer";
 import { MascotFaceOff } from "@/features/club/ClubIdentity";
 import { KitColorsContext, StandMascotContext, WornKitsContext } from "@/features/match/Pitch";
@@ -276,6 +277,9 @@ export function MatchPage() {
                     />
                   )}
                 {played && <MatchVerificationPanel fixture={match.data.fixture} />}
+                {played && (
+                  <MatchFixingClaimCard fixture={match.data.fixture} hasClub={!!myClubId} />
+                )}
               </>
             ) : null}
           </div>

@@ -35,6 +35,7 @@ const MESSAGES: Record<string, string> = {
   own_club_match: "Kendi kulübünün maçında karar veremezsin; başka bir admin karar verir.",
   bets_already_cancelled: "Bu maçın kuponları zaten iptal edildi.",
   no_penalty: "En az bir ceza seç.",
+  claim_decided: "Bu iddia zaten karara bağlandı.",
   provider_key_missing: "Bu sağlayıcının API anahtarı sunucuda tanımlı değil; spiker açılamaz.",
 };
 

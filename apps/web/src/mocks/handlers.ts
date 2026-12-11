@@ -59,6 +59,10 @@ import {
   mockClear,
   mockMatchFixingCases,
   mockMatchFixingDetail,
+  mockCreateClaim,
+  mockDecideClaim,
+  mockMyClaims,
+  mockSimulate,
   mockPenalize,
   resetMatchFixing,
 } from "./match-fixing";
@@ -3035,6 +3039,31 @@ export const handlers = [
     const parsed = contract.adminClearMatchFixing.body.safeParse(body);
     if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
     const r = mockClear(params.fixtureId ?? "", parsed.data, session.user());
+    return r.ok ? r.value : error(r.status, r.code, r.message);
+  }),
+
+  handle(contract.adminSimulateMatchFixing, ({ params }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const r = mockSimulate(params.fixtureId ?? "", session.user());
+    return r.ok ? r.value : error(r.status, r.code, r.message);
+  }),
+
+  handle(contract.adminDecideMatchFixingClaim, ({ params, body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminDecideMatchFixingClaim.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = mockDecideClaim(params.claimId ?? "", parsed.data, session.user());
+    return r.ok ? r.value : error(r.status, r.code, r.message);
+  }),
+
+  handle(contract.getMyMatchFixingClaims, () => mockMyClaims(session.user())),
+
+  handle(contract.createMatchFixingClaim, ({ params, body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yap");
+    const parsed = contract.createMatchFixingClaim.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = mockCreateClaim(params.fixtureId ?? "", parsed.data.reason, user);
     return r.ok ? r.value : error(r.status, r.code, r.message);
   }),
 
