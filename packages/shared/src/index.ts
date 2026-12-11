@@ -8,6 +8,7 @@ export * from "./push";
 export * from "./player";
 export * from "./club";
 export * from "./crest";
+export * from "./club-songs";
 export * from "./kit";
 export * from "./mascot";
 export * from "./tactic";

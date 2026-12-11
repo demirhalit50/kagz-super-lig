@@ -39,6 +39,7 @@ import {
 } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
+import { ClubSongKindSchema, ClubSongsSchema, SetClubSongBodySchema } from "./club-songs";
 import {
   KitKindSchema,
   KitStatusSchema,
@@ -578,6 +579,32 @@ export const contractPart1 = {
     path: "/clubs/mine/mascot",
     body: SetClubMascotBodySchema,
     response: MascotStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Kulübün marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol müziği). Giriş
+   * yapan herkes görür (maç ekranı iki kulübünkini çalar). Kulüp yoksa 404 `not_found`.
+   */
+  getClubSongs: endpoint({
+    method: "GET",
+    path: "/clubs/:clubId/songs",
+    params: z.object({ clubId: IdSchema }).strict(),
+    response: ClubSongsSchema,
+    access: "user",
+  }),
+  /**
+   * Kendi kulübünün marşını (`anthem`) ya da gol müziğini (`goal`) hazır listeden seç, MP3 yükle ya
+   * da kaldır; sınır yok, istenildiği zaman değişir. Kulübü yoksa 409 `no_club`; hazır parça bu
+   * türden değilse, dosya MP3 değilse, çok uzunsa (marş 30, gol müziği 15 sn) ya da çok büyükse
+   * (600 / 300 KB) 400 `bad_club_song`. İşlem kaydı `club.song` (`after`: `kind`, `source`,
+   * hazırda `presetId`).
+   */
+  setClubSong: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/songs/:kind",
+    params: z.object({ kind: ClubSongKindSchema }).strict(),
+    body: SetClubSongBodySchema,
+    response: ClubSongsSchema,
     access: "user",
   }),
   /**
@@ -1534,6 +1561,19 @@ export const contractPart2 = {
     method: "POST",
     path: "/admin/clubs/:clubId/mascot/remove",
     params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminRemoveCrestBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: yüklenen marşı ya da gol müziğini kaldırır (kulübün o parçası kalmaz, menajer yeniden
+   * seçebilir). Yüklenmiş dosya yoksa 404 `not_found`. İşlem kaydı `club.song.remove`
+   * (`after`: `kind`, `reason`).
+   */
+  adminRemoveClubSong: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/songs/:kind/remove",
+    params: z.object({ clubId: IdSchema, kind: ClubSongKindSchema }).strict(),
     body: AdminRemoveCrestBodySchema,
     response: OkSchema,
     access: "admin",

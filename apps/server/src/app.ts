@@ -34,6 +34,7 @@ import { pushRoutes } from "./routes/push";
 import { inboxRoutes } from "./routes/inbox";
 import { commentatorRoutes } from "./routes/commentator";
 import { clubIdentityRoutes } from "./routes/club-identity";
+import { clubSongRoutes } from "./routes/club-songs";
 import { crestRoutes } from "./routes/crest";
 import { kitRoutes } from "./routes/kits";
 import { mascotRoutes } from "./routes/mascot";
@@ -182,6 +183,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   auctionRoutes(app, deps);
   coachRoutes(app, deps);
   crestRoutes(app, deps);
+  clubSongRoutes(app, deps);
   kitRoutes(app, deps);
   clubIdentityRoutes(app, deps);
   mascotRoutes(app, deps);
