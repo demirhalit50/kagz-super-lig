@@ -52,6 +52,8 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; yap�
 - [x] [S][B][F] Telefon bildirimi (Web Push): cihaz kaydı ve tercihleri, gönderim kuyruğu, saatlik sınır ve gece sessizliği, Hesabım'da aç / kapa (GAME_DESIGN › Teknik notlar › Telefon bildirimi)
 - [x] [S][F] Bahisli dostluk maçı: teklife jeton tutarı, bloke ve ödeme, haftalık sınır (sunucu `social/`; GAME_DESIGN › Bahisli dostluk maçı)
 - [ ] [S][F] Haftanın 11'i ve ayın menajeri: hafta bitince seçim, haber, profil ve müze sayaçları (sunucu `social/`; GAME_DESIGN › Haftanın 11'i ve ayın menajeri)
+  - [x] [F] Haftanın 11'i: seçim (maç günü işinde), haber, `getTeamOfWeek` ve oyuncu sayacı, müze sayacı, sayfa, mock, kılavuz
+  - [ ] [F] Ayın menajeri: 4 lig haftasında bir, 500 jeton, menajer sayfasında sayaç
 - [x] [S][B][F] Menajer sayfası ve ikili geçmiş: menajer istatistikleri, iki menajer arası kayıt, sıradaki maç kartında gösterim (GAME_DESIGN › Menajer sayfası ve ikili geçmiş)
   - [x] [S] Sözleşme: `listManagers`, `getManager`, `getHeadToHead`, `getMatchHeadToHead` (`packages/shared/src/manager.ts`)
   - [x] [B] Sunucu: maçı kimin yönettiğinin kaydı (`matches` satırı), menajer istatistikleri ve ikili geçmiş (`league/managers.ts`)

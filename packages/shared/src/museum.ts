@@ -108,6 +108,11 @@ export const ClubMuseumSchema = z
      * (geriye uyumlu). Turnuva maçları müzenin başka hiçbir kaydına girmez.
      */
     tournamentTitles: z.number().int().min(0).optional(),
+    /**
+     * Kulübün oyuncularının haftanın 11'ine seçilme sayısı (bütün sezonlar; GAME_DESIGN ›
+     * Haftanın 11'i). İsteğe bağlı (geriye uyumlu).
+     */
+    teamOfWeekPicks: z.number().int().min(0).optional(),
     rules: z.object({ legendCount: z.number().int().min(1) }).strict(),
   })
   .strict();

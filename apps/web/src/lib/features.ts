@@ -147,6 +147,11 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getGoalOfWeek", "voteGoalOfWeek"],
   },
+  teamOfWeek: {
+    label: "Haftanın 11'i",
+    ready: true,
+    endpoints: ["getTeamOfWeek", "getPlayerTeamOfWeekCount"],
+  },
   awards: { label: "Ödül töreni", ready: true, endpoints: ["getSeasonAwards", "voteAward"] },
   voice: {
     label: "Sesli odalar",

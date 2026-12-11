@@ -208,6 +208,7 @@ import {
   GoalOfWeekSchema,
   VoteGoalOfWeekBodySchema,
 } from "./goal-of-week";
+import { PlayerTeamOfWeekCountSchema, TeamOfWeekOverviewSchema } from "./team-of-week";
 import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
 import { MatchPreviewSchema } from "./match-preview";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
@@ -2382,6 +2383,21 @@ export const contractPart3 = {
     body: DecideMatchFixingClaimBodySchema,
     response: MatchFixingClaimSchema,
     access: "admin",
+  }),
+  /** Haftanın 11'i: bu sezonun haftaları, yeniden eskiye (GAME_DESIGN › Haftanın 11'i). */
+  getTeamOfWeek: endpoint({
+    method: "GET",
+    path: "/team-of-week",
+    response: TeamOfWeekOverviewSchema,
+    access: "user",
+  }),
+  /** Oyuncunun haftanın 11'ine kaç kez seçildiği (bütün sezonlar; profil sayacı). */
+  getPlayerTeamOfWeekCount: endpoint({
+    method: "GET",
+    path: "/players/:playerId/team-of-week",
+    params: z.object({ playerId: IdSchema }).strict(),
+    response: PlayerTeamOfWeekCountSchema,
+    access: "user",
   }),
 } as const;
 

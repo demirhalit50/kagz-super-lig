@@ -680,6 +680,13 @@
       "when": 1797024022120,
       "tag": "0096_match_fixing_simulations",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797024790238,
+      "tag": "0097_team_of_week",
+      "breakpoints": true
     }
   ]
 }

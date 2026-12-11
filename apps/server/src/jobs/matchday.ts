@@ -69,6 +69,7 @@ import { settleBetting } from "../social/betting";
 import { settleFriendlyWagers } from "../social/friendly-wagers";
 import { runDuePulse } from "../health/league-pulse";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
+import { runDueTeamsOfWeek } from "../social/team-of-week";
 import { scoreMatchFixing } from "../social/match-fixing";
 import { matchFixingMorale } from "../social/match-fixing-penalty";
 import { runDueMatchFixingSimulation } from "../social/match-fixing-simulation";
@@ -144,6 +145,7 @@ export interface MatchdaySummary {
       | "botCoaches"
       | "botAnalysts"
       | "goalOfWeek"
+      | "teamOfWeek"
       | "betting"
       | "friendlyWagers"
       | "matchFixingSimulation"
@@ -884,6 +886,11 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await closeDueGoalOfWeeks(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "goalOfWeek", error: message(err) });
+  }
+  try {
+    await runDueTeamsOfWeek(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "teamOfWeek", error: message(err) });
   }
 
   // --- 4c. İddia: biten maçların jeton ödülleri ve kuponların sonuçlanması ---

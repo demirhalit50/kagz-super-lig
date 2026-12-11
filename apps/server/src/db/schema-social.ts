@@ -12,6 +12,9 @@ import type {
   MatchFixingClaimStatus,
   MatchFixingStatus,
   MatchFixingSuspectDetail,
+  Division,
+  Position,
+  TeamOfWeekLine,
   TrollKind,
   WalletTx,
 } from "@kagz/shared";
@@ -406,4 +409,44 @@ export const matchFixingSimulations = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [index("match_fixing_simulations_status").on(t.status, t.requestedAt)],
+);
+
+/**
+ * Haftanın 11'i (GAME_DESIGN › Haftanın 11'i ve ayın menajeri): seçilen her oyuncu bir satır.
+ * `weekKey` = `<season>:<division|->:<round>`; aynı hafta iki kez yazılmaz (benzersiz indeks).
+ * Lig sıfırlanınca oyuncu, kulüp ve maç silindiği için satırlar da silinir.
+ */
+export const teamOfWeekPicks = pgTable(
+  "team_of_week_picks",
+  {
+    weekKey: text("week_key").notNull(),
+    season: integer("season").notNull(),
+    round: integer("round").notNull(),
+    division: text("division").$type<Division>(),
+    /** Hat sırası + hat içi sıra (0–10): ekranda dizilişi korur. */
+    slot: integer("slot").notNull(),
+    line: text("line").$type<TeamOfWeekLine>().notNull(),
+    position: text("position").$type<Position>().notNull(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    fixtureId: uuid("fixture_id")
+      .notNull()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    playerName: text("player_name").notNull(),
+    clubName: text("club_name").notNull(),
+    rating: doublePrecision("rating").notNull(),
+    goals: integer("goals").notNull(),
+    assists: integer("assists").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.weekKey, t.slot] }),
+    index("team_of_week_picks_player").on(t.playerId),
+    index("team_of_week_picks_club").on(t.clubId),
+    index("team_of_week_picks_season").on(t.season),
+  ],
 );

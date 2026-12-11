@@ -1034,6 +1034,18 @@ export function useVoteAward() {
 }
 
 /** Haftanın golü: son haftanın adayları ve sezonun kazananları. */
+/** Haftanın 11'i: bu sezonun haftaları, yeniden eskiye. */
+export const useTeamOfWeek = () =>
+  useQuery({ queryKey: ["team-of-week"], queryFn: () => api.getTeamOfWeek() });
+
+/** Oyuncunun haftanın 11'ine seçilme sayısı (profil sayacı). */
+export const usePlayerTeamOfWeekCount = (playerId: string | undefined) =>
+  useQuery({
+    queryKey: ["team-of-week", "player", playerId],
+    queryFn: () => api.getPlayerTeamOfWeekCount({ params: { playerId: playerId! } }),
+    enabled: !!playerId && isFeatureReady("teamOfWeek"),
+  });
+
 export const useGoalOfWeek = () =>
   useQuery({ queryKey: ["goal-of-week"], queryFn: () => api.getGoalOfWeek() });
 

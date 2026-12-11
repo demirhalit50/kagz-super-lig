@@ -56,6 +56,12 @@ import {
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
 import {
+  mockClubTeamOfWeekPicks,
+  mockPlayerTeamOfWeekCount,
+  mockTeamOfWeek,
+  resetTeamOfWeek,
+} from "./team-of-week";
+import {
   mockClear,
   mockMatchFixingCases,
   mockMatchFixingDetail,
@@ -738,6 +744,7 @@ function seedAudit() {
 export function resetMockSession() {
   resetTournaments();
   resetMatchFixing();
+  resetTeamOfWeek();
   resetSeasonGoals();
   accounts.clear();
   accounts.set(mockUser.email, { user: mockUser, password: MOCK_PASSWORD });
@@ -1981,7 +1988,11 @@ export const handlers = [
       })),
       legendCount: numSetting("museum.legendCount"),
     });
-    return { ...museum, tournamentTitles: tournamentTitlesOf(params.clubId!).length };
+    return {
+      ...museum,
+      tournamentTitles: tournamentTitlesOf(params.clubId!).length,
+      teamOfWeekPicks: mockClubTeamOfWeekPicks(params.clubId!),
+    };
   }),
   handle(contract.getClubFacilities, ({ params }) => {
     if (!clubs.some((c) => c.id === params.clubId)) {
@@ -2189,6 +2200,11 @@ export const handlers = [
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.token;
   }),
+  handle(contract.getTeamOfWeek, () => mockTeamOfWeek()),
+  handle(contract.getPlayerTeamOfWeekCount, ({ params }) => ({
+    playerId: params.playerId!,
+    count: mockPlayerTeamOfWeekCount(params.playerId!),
+  })),
   handle(contract.getGoalOfWeek, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");

@@ -3,7 +3,7 @@ import { PlayingTimeTag } from "@/features/squad/PlayingTime";
 import { LoanTag } from "@/features/squad/LoanTag";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_DESCRIPTIONS, PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Star } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +19,14 @@ import { ContractPanel } from "@/features/finance/ContractPanel";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { MarketValueLine } from "@/features/player/MarketValue";
 import { isFeatureReady } from "@/lib/features";
-import { useClubs, useGoalOfWeek, useMe, usePlayer, useSeasonAwards } from "@/hooks/queries";
+import {
+  useClubs,
+  useGoalOfWeek,
+  useMe,
+  usePlayer,
+  usePlayerTeamOfWeekCount,
+  useSeasonAwards,
+} from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 import { abilityTone } from "@/lib/rating";
 
@@ -30,6 +37,7 @@ import { abilityTone } from "@/lib/rating";
 export function PlayerPage() {
   const { playerId } = useParams();
   const profile = usePlayer(playerId);
+  const teamOfWeek = usePlayerTeamOfWeekCount(playerId);
   const clubs = useClubs();
   const awards = (useGoalOfWeek().data?.winners ?? []).filter(
     (w) => w.candidate.playerId === playerId,
@@ -112,6 +120,12 @@ export function PlayerPage() {
 
       <PlayerAwards data={seasonAwards.data} playerId={player.id} />
       <PlayerGoalOfWeekAwards winners={awards} />
+      {(teamOfWeek.data?.count ?? 0) > 0 && (
+        <Link to="/team-of-week" className="flex min-h-11 items-center gap-2 text-sm">
+          <Star className="size-4 text-warning" aria-hidden />
+          Haftanın 11'ine {teamOfWeek.data!.count} kez seçildi
+        </Link>
+      )}
 
       <dl className="grid grid-cols-4 gap-2 text-center">
         <Fact
