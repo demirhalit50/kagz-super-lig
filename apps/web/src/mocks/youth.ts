@@ -179,6 +179,20 @@ export function movePlayer(
   return { ok: true, squad: youthSquad(clubId, true, now) };
 }
 
+/**
+ * PAF oyuncusunu serbest bırak (GAME_DESIGN › PAF takım ve altyapı › Serbest bırakma): tazminat
+ * yok; oyuncu PAF'tan ve maç kadrosundan çıkar (yerine ilk yedek geçer), kararı düşer.
+ */
+export function releaseYouth(clubId: string, playerId: string): boolean {
+  const youth = youthByClub.get(clubId) ?? [];
+  const i = youth.findIndex((y) => y.player.id === playerId);
+  if (i < 0) return false;
+  youth.splice(i, 1);
+  dropFromLineup(clubId, playerId);
+  decisions.get(clubId)?.delete(playerId);
+  return true;
+}
+
 export function saveDecision(
   clubId: string,
   playerId: string,

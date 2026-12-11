@@ -79,7 +79,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | **Antrenman**             | Antrenman odağı, özellik antrenmanı, günlük antrenman raporu    |
 | **Antrenör**              | Antrenörün, aday listesi, imzalama ve kovma                     |
 | **Analist**               | Analistin, aday listesi, maç sonu ve rakip raporları            |
-| **PAF takım**             | Genç takım kadrosu, A takıma alma, 21 yaş kararları             |
+| **PAF takım**             | Genç takım kadrosu, A takıma alma, bırakma, 21 yaş kararları    |
 | **Yetenek avcısı**        | Gençleri bulan avcı, aday listesi                               |
 | **Tesisler**              | Stadyum, altyapı, scout ağı yükseltmeleri                       |
 | **Finans**                | Bütçe, gelir-gider, maaşlar, sözleşmeler, sponsor seçimi        |
@@ -500,6 +500,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Gençlerin kalitesi:** Avcının getirdiği gençlerin kalitesi ve "wonderkid" (potansiyeli 85+) ihtimali **genç yetenek avcısına** bağlıdır. Avcın yoksa gençler yine gelir ama en düşük kalitede.
 - **Hazır genç:** Bazı gençler erken gelişmiş gelir ve hemen işe yarar, ama gelişecek yeri azdır.
 - **A takıma alma:** Genci istediğin zaman A takıma alıp geri gönderebilirsin (haftada bir değişiklik).
+- **Serbest bırakma:** PAF oyuncusunu istediğin zaman **Bırak** düğmesiyle serbest bırakabilirsin (onay sorulur, geri alınamaz). PAF oyuncusunun sözleşmesi olmadığı için tazminat ödenmez; A takımdan gönderdiğin, sözleşmesi süren oyuncuda kalan sözleşmenin yarısı ödenir. Oyuncu PAF maç kadrosundan çıkar (yerine ilk yedek geçer) ve sıradaki transfer döneminde havuza çıkar; başka kulüp alabilir. Dolgu genç havuza düşmez, ligden ayrılır.
 - **21 yaş sınırı:** Sezon sonunda 21'i geçen PAF oyuncusu ya A takıma alınır, ya havuza konur ya da serbest kalır. Kararı sezon içinde önceden verebilirsin. Vermezsen A takımda yer varsa oraya, yoksa havuza gider.
 
 ## 11. Personel: antrenör, analist, yetenek avcısı
@@ -799,6 +800,9 @@ Maç başlayana kadar. Maç sırasında da canlı taktik panelinden değiştireb
 
 **Genç oyuncuyu nasıl A takıma alırım?**
 **PAF takım** sayfasında oyuncuyu seçip **A takıma al**'a dokun. Haftada bir değişiklik yapılır, A takım en çok 25 kişi olur.
+
+**PAF'taki genci nasıl gönderirim?**
+**PAF takım** sayfasında oyuncunun yanındaki **Bırak**'a dokun ve onayla. Tazminat yoktur; genç sıradaki transfer döneminde havuza çıkar (dolgu genç ligden ayrılır).
 
 **Oyuncu nasıl alırım?**
 Transfer dönemi açıkken **Transfer** sayfasından teklif verirsin. Ya da dönem açıkken bir menajere **takas** teklif edersin.

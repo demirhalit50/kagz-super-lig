@@ -216,7 +216,15 @@ import {
 } from "./attribute-training";
 import { mockTacticFamiliarity } from "./tactic-familiarity";
 import { mockTrainingReport } from "./training-report";
-import { movePlayer, resetYouth, saveDecision, saveLineup, youthLeague, youthSquad } from "./youth";
+import {
+  movePlayer,
+  releaseYouth,
+  resetYouth,
+  saveDecision,
+  saveLineup,
+  youthLeague,
+  youthSquad,
+} from "./youth";
 import {
   financeDetail,
   financeSummary,
@@ -1596,7 +1604,13 @@ export const handlers = [
       return error(403, "forbidden", "Yalnızca kendi oyuncunu serbest bırakabilirsin");
     }
     const p = playersByClub.get(params.clubId!)?.find((x) => x.id === params.playerId);
-    if (!p) return error(404, "not_found", "Oyuncu kulübünde değil");
+    if (!p) {
+      // PAF oyuncusu: sözleşmesi yok, tazminat yok.
+      if (releaseYouth(params.clubId!, params.playerId!)) {
+        return { compensation: 0, summary: financeSummary(params.clubId!) };
+      }
+      return error(404, "not_found", "Oyuncu kulübünde değil");
+    }
     const r = releasePlayer(params.clubId!, p, financeOf(params.clubId!).available);
     if (r.error) {
       const message = {

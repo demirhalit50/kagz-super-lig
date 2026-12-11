@@ -10,7 +10,7 @@ import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, seasons } from "../db/schema";
 import { isOnLoan } from "../domain/player-loans";
-import { isLockedFiller } from "../domain/youth";
+import { dropFromLineup, isLockedFiller } from "../domain/youth";
 import {
   contractSeasons,
   contractSeasonsLeft,
@@ -196,7 +196,8 @@ export async function renewContract(
  * Serbest bırakma (GAME_DESIGN › Oyuncu satma ve bırakma): kalan sözleşmenin yarısı tazminat olarak
  * ödenir; oyuncu serbest kalır ve sıradaki transfer döneminin havuzuna düşer. Havuza konmuş oyuncu
  * bırakılamaz; A takım en az `league.squadMin` kişi kalmalıdır. Dolgu genç (21 yaşını geçmemiş)
- * havuza düşmez, ligden ayrılır.
+ * havuza düşmez, ligden ayrılır. PAF oyuncusu da bırakılır (GAME_DESIGN › PAF takım ve altyapı ›
+ * Serbest bırakma): sözleşmesi ve maaşı olmadığı için tazminat yoktur, PAF maç kadrosundan çıkar.
  */
 export async function releasePlayer(
   db: Db,
@@ -239,7 +240,7 @@ export async function releasePlayer(
     if (isLockedFiller(player)) {
       await tx
         .update(players)
-        .set({ squad: "first", ageOutDecision: null, retiredSeason: state.season })
+        .set({ retiredSeason: state.season })
         .where(eq(players.id, player.id));
     }
     return { compensation, summary: await summaryOf(tx, clubId) };
@@ -327,10 +328,29 @@ export async function freePlayer(tx: Db, player: PlayerRow, now: Date): Promise<
       shirtNumber: null,
       salary: 0,
       contractUntilSeason: null,
+      // Serbest oyuncu kimsenin PAF'ında değildir (havuzdan alan kulübün A takımına gelir); 21 yaş
+      // kararı da kulübünden ayrılınca düşer.
+      squad: "first",
+      ageOutDecision: null,
       updatedAt: now,
     })
     .where(eq(players.id, player.id));
-  if (player.clubId) await dropFromTactic(tx, player.clubId, player.id);
+  if (!player.clubId) return;
+  await dropFromTactic(tx, player.clubId, player.id);
+  if (player.squad === "paf") await dropFromYouthLineup(tx, player.clubId, player.id);
+}
+
+/** PAF'tan ayrılan oyuncu kulübün kayıtlı PAF maç kadrosundan çıkar (yerine ilk yedek geçer). */
+async function dropFromYouthLineup(tx: Db, clubId: string, playerId: string): Promise<void> {
+  const [club] = await tx
+    .select({ lineup: clubs.youthLineup })
+    .from(clubs)
+    .where(eq(clubs.id, clubId));
+  if (!club?.lineup) return;
+  await tx
+    .update(clubs)
+    .set({ youthLineup: dropFromLineup(club.lineup, playerId) })
+    .where(eq(clubs.id, clubId));
 }
 
 export interface ContractExpiry {
