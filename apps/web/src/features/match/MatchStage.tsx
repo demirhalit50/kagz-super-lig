@@ -13,7 +13,7 @@ import { Sparkles } from "lucide-react";
 import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { MascotView } from "@/components/Mascot";
 import { ChangeHighlight } from "@/components/ui/change-highlight";
-import { useEventCues, useMatchSoundscape } from "@/features/audio/hooks";
+import { useEventCues, useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
@@ -69,6 +69,9 @@ export interface MatchStageProps {
   aiCommentary?: AiCommentary | null;
   /** Oyuncuların gücü (MY; oyuncu id → değer). Kadrolar panelinde adın yanında gösterilir. */
   abilities?: ReadonlyMap<string, number>;
+  /** İki kulüp: marşları ve gol müzikleri çalar (GAME_DESIGN › Ses ve müzik). */
+  homeClubId?: string;
+  awayClubId?: string;
 }
 
 export interface AiCommentary {
@@ -97,6 +100,8 @@ export function MatchStage({
   badge,
   aiCommentary,
   abilities,
+  homeClubId,
+  awayClubId,
 }: MatchStageProps) {
   const [useAi, setUseAi] = useState(true);
   const ai = useAi ? aiCommentary : null;
@@ -106,7 +111,8 @@ export function MatchStage({
   const count = eventCountAt(events, t);
   // Ses (GAME_DESIGN › Ses ve müzik): ekran açıkken menü müziği susar; maç akarken tribün.
   useMatchSoundscape(playing);
-  useEventCues(events, count, t, playing);
+  const songs = useMatchSongs(homeClubId, awayClubId);
+  useEventCues(events, count, t, playing, songs);
   // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir.
   const periods = useMemo(() => matchPeriods(events), [events]);
   const countT = count > 0 ? events[count - 1]!.t : 0;

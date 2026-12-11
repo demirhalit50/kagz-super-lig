@@ -743,7 +743,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Kara market:** Yalnızca kişisel kozmetik alır. Kulüp eşyası, trol ve ayna alamaz.
 - **Menajer olmak:** Yönetici kulüplü bir davet gönderirse misafir menajer olur; jetonu kalır.
 
-## 20. Kulüp kimliği (**Arma**, **Forma**, **Maskot**)
+## 20. Kulüp kimliği (**Arma**, **Forma**, **Maskot**, **Marş ve gol müziği**)
 
 - **Arma:**
   - **Şablon:** Şekil (kalkan, yuvarlak, altıgen, baklava, flama), sembol (top, yıldız, taç, şimşek, dalga, dağ, alev ya da kısaltma) ve kulüp renkleri.
@@ -758,6 +758,12 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Maskot ve slogan:**
   - **Maskot:** Hazır hayvanlardan seçilir ya da görsel yüklenir, isteğe bağlı bir adı olur. Sezonda bir kez değişir.
   - **Slogan:** En çok 60 karakter, istediğin an değişir.
+- **Marş ve gol müziği:**
+  - **Seçim:** Kulübüm › **Marş ve gol müziği**. Telifsiz hazır listeden seçersin ya da kendi MP3'ünü yüklersin; her parçayı önce **Dinle** ile dinleyebilirsin.
+  - **Yükleme:** Marş en çok 30 saniye ve 600 KB, gol müziği en çok 15 saniye ve 300 KB, MP3. Yalnızca kullanma hakkın olan bir müzik yükle.
+  - **Nerede çalar:** Maç başında ev sahibinin marşı; golde golü atan takımın gol müziği (deplasman takımı da); maç bitince kazananın marşı (beraberlikte çalmaz). 3D gol tekrarında da gol müziği çalar. Herkesin marşını ve gol müziğini kulüp sayfasında dinleyebilirsin.
+  - Maçta duymak için üst çubuktaki hoparlörden ses ve maç sesleri açık olmalı.
+  - **Değiştirme:** İstediğin zaman, sınırsız.
 - **Ara dönemde:** Arma, maskot ve forma değişikliği sınırsızdır ve hakkı harcamaz.
 - **Uygunsuz içerik:** Yönetici kaldırabilir; kaldırma işlem kaydına düşer.
 

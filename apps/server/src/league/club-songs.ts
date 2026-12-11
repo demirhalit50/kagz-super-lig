@@ -1,6 +1,6 @@
 import {
   CLUB_SONG_KIND_LABELS,
-  CLUB_SONG_MAX_SECONDS,
+  clubSongProblemMessage,
   isClubSongPreset,
   type ClubSongKind,
   type ClubSongs,
@@ -11,25 +11,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubSongs as clubSongsTable, clubs } from "../db/schema";
-import {
-  checkClubSongMp3,
-  toClubSong,
-  type ClubSongProblem,
-  type StoredClubSong,
-} from "../domain/club-songs";
+import { checkClubSongMp3, toClubSong, type StoredClubSong } from "../domain/club-songs";
 import { decodeBase64 } from "../domain/crest";
 import { HttpError, notFound } from "../http/errors";
 
 type Actor = Pick<User, "id" | "email">;
-
-const PROBLEMS: Record<ClubSongProblem, (kind: ClubSongKind) => string> = {
-  not_mp3: () => "Dosya MP3 değil ya da bozuk",
-  too_big: (kind) =>
-    kind === "anthem" ? "Marş en fazla 600 KB olabilir" : "Gol müziği en fazla 300 KB olabilir",
-  too_long: (kind) =>
-    `${CLUB_SONG_KIND_LABELS[kind]} en fazla ${CLUB_SONG_MAX_SECONDS[kind]} saniye olabilir`,
-  too_short: () => "Dosya çok kısa",
-};
 
 const badSong = (message: string) => new HttpError(400, "bad_club_song", message);
 
@@ -87,7 +73,7 @@ export async function setClubSong(
     const raw = decodeBase64(body.mp3Base64);
     if (!raw) throw badSong("Dosya okunamadı");
     const checked = checkClubSongMp3(kind, raw);
-    if ("problem" in checked) throw badSong(PROBLEMS[checked.problem](kind));
+    if ("problem" in checked) throw badSong(clubSongProblemMessage(kind, checked.problem));
     mp3 = Buffer.from(checked.audio);
   }
   return db.transaction(async (transaction) => {

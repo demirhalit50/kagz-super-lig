@@ -1,4 +1,5 @@
 import { MatchCommentarySchema } from "@kagz/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,18 +59,20 @@ describe("maç ekranında spiker anlatımı", () => {
     const goal = match.events.find((e) => e.type === "fullTime")!;
     const lines = new Map([[goal.seq, "Ve maç bitti! Test spikeri konuştu."]]);
     render(
-      <MatchStage
-        events={match.events}
-        lineups={match.lineups}
-        frames={[]}
-        interval={0.5}
-        t={goal.t + 1}
-        goalHold={false}
-        homeName="Ev"
-        awayName="Dep"
-        controls={null}
-        aiCommentary={{ author: "Spiker Rıza", lines }}
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <MatchStage
+          events={match.events}
+          lineups={match.lineups}
+          frames={[]}
+          interval={0.5}
+          t={goal.t + 1}
+          goalHold={false}
+          homeName="Ev"
+          awayName="Dep"
+          controls={null}
+          aiCommentary={{ author: "Spiker Rıza", lines }}
+        />
+      </QueryClientProvider>,
     );
     expect(screen.getByText("Ve maç bitti! Test spikeri konuştu.")).toBeTruthy();
     const group = screen.getByRole("radiogroup", { name: "Anlatım türü" });

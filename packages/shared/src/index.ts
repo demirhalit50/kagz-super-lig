@@ -9,6 +9,7 @@ export * from "./player";
 export * from "./club";
 export * from "./crest";
 export * from "./club-songs";
+export * from "./mp3";
 export * from "./kit";
 export * from "./mascot";
 export * from "./tactic";

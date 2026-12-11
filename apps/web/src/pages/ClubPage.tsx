@@ -21,6 +21,7 @@ import {
   Dumbbell,
   Handshake,
   Landmark,
+  Music,
   PawPrint,
   Shield,
   Shirt,
@@ -33,6 +34,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ClubEmblems } from "@/components/ClubEmblems";
 import { KitShowcase } from "@/components/Kit";
 import { ClubIdentity } from "@/features/club/ClubIdentity";
+import { ClubSongsCard } from "@/features/club-songs/ClubSongsCard";
 import { isFeatureReady } from "@/lib/features";
 import { ManagerCard, useClubLook } from "@/features/cosmetics/Look";
 import { useClubTroll } from "@/features/trolls/effects";
@@ -224,6 +226,7 @@ export function ClubPage() {
               <MuseumLink clubId={clubId} own />
               <IdentityLink />
               <CrestLink />
+              <ClubSongsLink />
               <KitsLink />
               <MascotLink />
             </div>
@@ -239,6 +242,8 @@ export function ClubPage() {
           {me.data?.user?.role === "admin" && club.data.club.crest?.kind === "image" && (
             <AdminCrestRemove clubId={club.data.club.id} />
           )}
+
+          <ClubSongsCard clubId={club.data.club.id} isAdmin={me.data?.user?.role === "admin"} />
 
           <KitsShowcaseCard club={club.data.club} isAdmin={me.data?.user?.role === "admin"} />
 
@@ -451,6 +456,21 @@ function CrestLink() {
     >
       <Shield className="size-5 shrink-0 text-muted" aria-hidden />
       <span className="flex-1">Kulüp arması</span>
+      <ChevronRight className="size-4 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Kendi kulübünde marş ve gol müziği sayfasına kısa yol (GAME_DESIGN › Ses ve müzik). */
+function ClubSongsLink() {
+  if (!isFeatureReady("clubSongs")) return null;
+  return (
+    <Link
+      to="/club/songs"
+      className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-sm hover:bg-surface-2"
+    >
+      <Music className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex-1">Marş ve gol müziği</span>
       <ChevronRight className="size-4 text-muted" aria-hidden />
     </Link>
   );

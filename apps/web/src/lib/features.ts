@@ -159,6 +159,12 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCrestStatus", "setClubCrest", "adminRemoveCrest"],
   },
+  /** Kulüp marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol müziği). */
+  clubSongs: {
+    label: "Marş ve gol müziği",
+    ready: true,
+    endpoints: ["getClubSongs", "setClubSong", "adminRemoveClubSong"],
+  },
   /** Kulüp formaları (Halit kararı, 2026-12-04; GAME_DESIGN › Forma tasarımı). */
   kits: {
     label: "Forma",

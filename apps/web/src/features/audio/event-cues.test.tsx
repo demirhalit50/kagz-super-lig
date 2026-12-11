@@ -1,16 +1,17 @@
-import type { MatchEvent, MatchEventType } from "@kagz/shared";
+import type { MatchEvent, MatchEventType, Side } from "@kagz/shared";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSoundEngine } from "@/lib/audio/engine";
+import type { MatchSongs } from "@/lib/audio/club-songs";
 import { useEventCues } from "./hooks";
 
-function ev(type: MatchEventType, t: number): MatchEvent {
+function ev(type: MatchEventType, t: number, side: Side | null = "home"): MatchEvent {
   return {
     seq: 0,
     t,
     minute: Math.floor(t / 60),
     type,
-    side: "home",
+    side,
     playerId: null,
     targetPlayerId: null,
     zone: null,
@@ -54,5 +55,62 @@ describe("2D maç ekranı sesleri", () => {
     rerender({ count: 4, t: 31, playing: false });
     rerender({ count: 4, t: 31, playing: true });
     expect(cue).not.toHaveBeenCalled();
+  });
+
+  describe("kulüp marşı ve gol müziği", () => {
+    const songs: MatchSongs = {
+      home: { anthem: "/h-anthem.mp3", goal: "/h-goal.mp3" },
+      away: { anthem: "/a-anthem.mp3", goal: "/a-goal.mp3" },
+    };
+    const match = [
+      ev("kickoff", 0),
+      ev("pass", 3),
+      ev("goal", 30, "away"),
+      ev("kickoff", 40),
+      ev("fullTime", 5400, null),
+    ];
+    let play: ReturnType<typeof vi.fn>;
+    let stop: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      const engine = resetSoundEngine();
+      engine.cue = vi.fn();
+      play = vi.fn();
+      stop = vi.fn();
+      engine.playClubSong = play;
+      engine.stopClubSong = stop;
+    });
+    const render = (initial: { count: number; t: number; playing: boolean }) =>
+      renderHook(
+        (p: { count: number; t: number; playing: boolean }) =>
+          useEventCues(match, p.count, p.t, p.playing, songs),
+        { initialProps: initial },
+      );
+
+    it("başta ev sahibinin marşı, golde golü atanın gol müziği, sonda kazananın marşı", () => {
+      const { rerender } = render({ count: 1, t: 0, playing: false });
+      rerender({ count: 1, t: 0, playing: true });
+      expect(play.mock.calls).toEqual([["/h-anthem.mp3"]]);
+      rerender({ count: 3, t: 30, playing: true });
+      expect(play.mock.calls.at(-1)).toEqual(["/a-goal.mp3"]);
+      rerender({ count: 4, t: 40, playing: true });
+      expect(play).toHaveBeenCalledTimes(2);
+      rerender({ count: 5, t: 5400, playing: true });
+      expect(play.mock.calls.at(-1)).toEqual(["/a-anthem.mp3"]);
+      // Maç bitince saat durur: kazananın marşı sürer.
+      rerender({ count: 5, t: 5400, playing: false });
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it("duraklatınca ve zaman çubuğuyla atlayınca çalan parça söner", () => {
+      // Başlama vuruşundan sonra açıldı: marş çalmaz.
+      const { rerender } = render({ count: 1, t: 2, playing: true });
+      rerender({ count: 2, t: 4, playing: true });
+      rerender({ count: 2, t: 5, playing: false });
+      expect(stop).toHaveBeenCalledTimes(1);
+      rerender({ count: 2, t: 5, playing: true });
+      rerender({ count: 1, t: 1, playing: true });
+      expect(stop).toHaveBeenCalledTimes(2);
+      expect(play).not.toHaveBeenCalled();
+    });
   });
 });

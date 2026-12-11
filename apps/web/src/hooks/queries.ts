@@ -11,6 +11,8 @@ import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
 import type {
+  ClubSongKind,
+  SetClubSongBody,
   ClearMatchFixingBody,
   MatchFixingPenaltyBody,
   DeleteInboxBody,
@@ -1777,6 +1779,40 @@ export function useAdminRemoveCrest() {
     mutationFn: ({ clubId, reason }: { clubId: string; reason: string }) =>
       api.adminRemoveCrest({ params: { clubId }, body: { reason } }),
     onSuccess: () => invalidateCrest(qc),
+  });
+}
+
+// --- Kulüp marşı ve gol müziği (GAME_DESIGN › Ses ve müzik › Kulüp marşı ve gol müziği) ---
+
+export const useClubSongs = (clubId: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["club-songs", clubId],
+    queryFn: () => api.getClubSongs({ params: { clubId: clubId! } }),
+    enabled: !!clubId && enabled && isFeatureReady("clubSongs"),
+  });
+
+export function useSetClubSong() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, body }: { kind: ClubSongKind; body: SetClubSongBody }) =>
+      api.setClubSong({ params: { kind }, body }),
+    onSuccess: (songs) => qc.setQueryData(["club-songs", songs.clubId], songs),
+  });
+}
+
+export function useAdminRemoveClubSong() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      clubId,
+      kind,
+      reason,
+    }: {
+      clubId: string;
+      kind: ClubSongKind;
+      reason: string;
+    }) => api.adminRemoveClubSong({ params: { clubId, kind }, body: { reason } }),
+    onSuccess: (_ok, { clubId }) => void qc.invalidateQueries({ queryKey: ["club-songs", clubId] }),
   });
 }
 

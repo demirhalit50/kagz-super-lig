@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SCENE_RELEASE_MS, SoundEngine, type SoundEngineDeps } from "./engine";
+import { APPLAUSE_URL, SCENE_RELEASE_MS, SoundEngine, type SoundEngineDeps } from "./engine";
 import { SOUND_PREFS_KEY } from "./prefs";
 
 /** Web Audio'nun test için yeten kadarı: düğümler bağlanır, kaç tane kurulduğu sayılır. */
@@ -75,7 +75,7 @@ function fakeMusic() {
   return el;
 }
 
-function setup(stored?: object) {
+function setup(stored?: object, fetchBuffer?: SoundEngineDeps["fetchBuffer"]) {
   const ctx = fakeContext();
   const music = fakeMusic();
   localStorage.clear();
@@ -85,7 +85,7 @@ function setup(stored?: object) {
     createContext,
     createMusicElement: () => music as unknown as HTMLAudioElement,
     storage: () => localStorage,
-    fetchBuffer: () => Promise.resolve({ duration: 8 } as AudioBuffer),
+    fetchBuffer: fetchBuffer ?? (() => Promise.resolve({ duration: 8 } as AudioBuffer)),
     document,
   };
   return { engine: new SoundEngine(deps), ctx, music, createContext };
@@ -163,5 +163,77 @@ describe("ses motoru", () => {
     expect(music.play).toHaveBeenCalled();
     document.dispatchEvent(new Event("pointerup"));
     expect(createContext).toHaveBeenCalledTimes(1);
+  });
+
+  describe("kulüp marşı ve gol müziği", () => {
+    const sources = (ctx: ReturnType<typeof fakeContext>) =>
+      ctx.created.filter((k) => k === "bufferSource").length;
+    /** Kulüp parçası indirmeleri (alkış dosyası sayılmaz). */
+    const songFetches = (fn: { mock: { calls: unknown[][] } }) =>
+      fn.mock.calls.filter((c) => c[1] !== APPLAUSE_URL).length;
+
+    it("maç ekranında çalar; yenisi gelince eskisi söner; ses kapalıyken çalmaz", async () => {
+      const fetchBuffer = vi.fn(() => Promise.resolve({ duration: 30 } as AudioBuffer));
+      const { engine, ctx } = setup(undefined, fetchBuffer);
+      engine.playClubSong("/audio/club/anthem/hero.mp3");
+      expect(songFetches(fetchBuffer)).toBe(0);
+
+      engine.update({ enabled: true });
+      engine.enterMatch();
+      const before = sources(ctx);
+      engine.playClubSong("/audio/club/anthem/hero.mp3");
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before + 1);
+      engine.playClubSong("/audio/club/goal/fever.mp3");
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before + 2);
+      // Aynı parça bir daha indirilmez.
+      engine.playClubSong("/audio/club/anthem/hero.mp3");
+      await vi.runAllTimersAsync();
+      expect(songFetches(fetchBuffer)).toBe(2);
+
+      engine.update({ match: false });
+      engine.playClubSong("/audio/club/goal/fever.mp3");
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before + 3);
+    });
+
+    it("geç yüklenen ya da arada durdurulan parça çalmaz; ekrandan çıkınca bellek boşalır", async () => {
+      let resolve: (b: AudioBuffer) => void = () => undefined;
+      const fetchBuffer = vi.fn(
+        () => new Promise<AudioBuffer>((r) => (resolve = r)),
+      ) as unknown as SoundEngineDeps["fetchBuffer"];
+      const { engine, ctx } = setup(undefined, fetchBuffer);
+      engine.update({ enabled: true });
+      const release = engine.enterMatch();
+      const before = sources(ctx);
+      engine.playClubSong("/a.mp3");
+      engine.stopClubSong();
+      resolve({ duration: 30 } as AudioBuffer);
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before);
+
+      engine.playClubSong("/b.mp3");
+      ctx.currentTime = 10;
+      resolve({ duration: 30 } as AudioBuffer);
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before);
+
+      release();
+      await vi.runAllTimersAsync();
+      engine.enterMatch();
+      engine.preloadClubSongs(["/b.mp3"]);
+      expect(songFetches(fetchBuffer as unknown as { mock: { calls: unknown[][] } })).toBe(3);
+    });
+
+    it("dinlerken menü müziği susar, bitince döner", () => {
+      const { engine, music } = setup();
+      engine.update({ enabled: true });
+      const release = engine.holdMusic();
+      vi.runAllTimers();
+      expect(music.paused).toBe(true);
+      release();
+      expect(music.paused).toBe(false);
+    });
   });
 });
