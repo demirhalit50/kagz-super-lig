@@ -8,6 +8,7 @@ import type {
   MatchFixingException,
   MatchFixingLineupEntry,
   MatchFixingSignal,
+  MatchFixingSimulation,
   MatchFixingClaimStatus,
   MatchFixingStatus,
   MatchFixingSuspectDetail,
@@ -384,4 +385,25 @@ export const matchFixingClaims = pgTable(
     uniqueIndex("match_fixing_claims_once").on(t.fixtureId, t.claimantUserId),
     index("match_fixing_claims_claimant").on(t.claimantUserId, t.season),
   ],
+);
+
+/**
+ * Karşı-olgu simülasyonu (GAME_DESIGN › Şike tespiti › Detaylı tarama;
+ * `social/match-fixing-simulation.ts`). Admin isteyince `pending` yazılır, maç günü işi dakikada bir
+ * maçı hesaplar ve `done` yapar. `clubs`: her menajerli kulüp için oynatılan ve en iyi dizilimle
+ * kazanma, beraberlik, kaybetme oranları.
+ */
+export const matchFixingSimulations = pgTable(
+  "match_fixing_simulations",
+  {
+    fixtureId: uuid("fixture_id")
+      .primaryKey()
+      .references(() => fixtures.id, { onDelete: "cascade" }),
+    status: text("status").$type<"pending" | "done">().notNull(),
+    runs: integer("runs").notNull(),
+    clubs: jsonb("clubs").$type<MatchFixingSimulation["clubs"]>().notNull().default([]),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("match_fixing_simulations_status").on(t.status, t.requestedAt)],
 );

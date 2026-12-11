@@ -71,6 +71,7 @@ import { runDuePulse } from "../health/league-pulse";
 import { closeDueGoalOfWeeks } from "../social/goal-of-week";
 import { scoreMatchFixing } from "../social/match-fixing";
 import { matchFixingMorale } from "../social/match-fixing-penalty";
+import { runDueMatchFixingSimulation } from "../social/match-fixing-simulation";
 import type { VoiceBackend } from "../voice/livekit";
 import { closeEndedMatchRooms } from "../voice/rooms";
 
@@ -145,6 +146,7 @@ export interface MatchdaySummary {
       | "goalOfWeek"
       | "betting"
       | "friendlyWagers"
+      | "matchFixingSimulation"
       | "pulse"
       | "sponsor"
       | "tournament"
@@ -895,6 +897,12 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     await runDuePulse(db, now);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "pulse", error: message(err) });
+  }
+  // Şike taraması: sıradaki karşı-olgu simülasyonu (dakikada bir maç).
+  try {
+    await runDueMatchFixingSimulation(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "matchFixingSimulation", error: message(err) });
   }
   // Bahisli dostluk maçı (GAME_DESIGN › Bahisli dostluk maçı): biten, iptal ya da süresi dolan.
   try {

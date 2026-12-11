@@ -12,6 +12,7 @@ import {
 } from "../social/match-fixing-claims";
 import { matchFixingDetail } from "../social/match-fixing-detail";
 import { clearMatchFixing, penalizeMatchFixing } from "../social/match-fixing-penalty";
+import { fixtureSimulation, requestMatchFixingSimulation } from "../social/match-fixing-simulation";
 
 /**
  * Şike tespiti uçları (GAME_DESIGN › Admin paneli ve güven › Şike tespiti; kurallar
@@ -25,10 +26,17 @@ export function matchFixingRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   );
 
   const detail = async (fixtureId: string, user: { id: string }) =>
-    matchFixingDetail(db, fixtureId, user, { claims: await fixtureClaims(db, fixtureId) });
+    matchFixingDetail(db, fixtureId, user, {
+      claims: await fixtureClaims(db, fixtureId),
+      simulation: await fixtureSimulation(db, fixtureId),
+    });
 
   registerRoute(app, contract.adminGetMatchFixing, async ({ params, user }) =>
     detail(params.fixtureId, user!),
+  );
+
+  registerRoute(app, contract.adminSimulateMatchFixing, async ({ params, user }) =>
+    requestMatchFixingSimulation(db, params.fixtureId, user!, clock()),
   );
 
   registerRoute(app, contract.getMyMatchFixingClaims, async ({ user }) =>
