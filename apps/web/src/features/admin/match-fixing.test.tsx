@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
+import { fixtures } from "@/mocks/data";
 import { mockMatchFixingCases } from "@/mocks/match-fixing";
+import { MatchFixingClaimCard } from "@/features/match/MatchFixingClaim";
 import { AdminPage } from "@/pages/AdminPage";
 import { MatchFixingPage } from "@/pages/MatchFixingPage";
 
@@ -87,6 +89,52 @@ describe("şüpheli maçlar (mock)", () => {
     renderAt(`/admin/match-fixing/${cases[1]!.fixtureId}`);
     expect(await screen.findByText(/Bu senin kulübünün maçı/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ceza ver" })).toBeNull();
+  });
+
+  it("simülasyon: sıraya alınır, bitince sahadaki ve en iyi 11 karşılaştırılır", async () => {
+    const { cases } = mockMatchFixingCases(mockUser);
+    renderAt(`/admin/match-fixing/${cases[0]!.fixtureId}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Simülasyonu başlat" }));
+    expect(await screen.findByText("Sırada")).toBeInTheDocument();
+    cleanup();
+    // Mock'ta maç günü işi bir sonraki okumada bitirir (gerçekte sayfa 15 sn'de bir yoklar).
+    renderAt(`/admin/match-fixing/${cases[0]!.fixtureId}`);
+    expect(await screen.findByText(/200 farklı tohumla/)).toBeInTheDocument();
+    expect(screen.getAllByText("Sahadaki 11").length).toBeGreaterThan(0);
+    expect(screen.getByText(/galibiyet şansı 34 puan daha yüksek/)).toBeInTheDocument();
+  });
+
+  it("şike iddiası: menajer maçtan iddia eder, admin karara bağlar", async () => {
+    const { cases } = mockMatchFixingCases(mockUser);
+    const fixture = fixtures.find((f) => f.id === cases[0]!.fixtureId)!;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MatchFixingClaimCard fixture={fixture} hasClub />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/3 hakkından 3 tanesi kaldı/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Şike iddiasında bulun" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/herkese açık işlem kaydına/)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/Neden şike/), {
+      target: { value: "Kaleye forvet koydu, bilerek kaybetti" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adminlere gönder" }));
+    expect(await screen.findByText("İnceleniyor")).toBeInTheDocument();
+    cleanup();
+
+    renderAt(`/admin/match-fixing/${fixture.id}`);
+    expect(await screen.findByText("Şike iddiaları")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Karara bağla" }));
+    const sheet = await screen.findByRole("dialog");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Yerinde" }));
+    fireEvent.change(within(sheet).getByLabelText(/Kısa not/), {
+      target: { value: "Haklısın, ceza verildi" },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Kararı kaydet" }));
+    expect(await screen.findByText("Yerinde bulundu")).toBeInTheDocument();
+    expect(screen.getByText(/Karar notu: Haklısın/)).toBeInTheDocument();
   });
 
   it("menajer listeyi göremez", async () => {

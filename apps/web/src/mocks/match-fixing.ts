@@ -1,5 +1,10 @@
 import type {
   ClearMatchFixingBody,
+  DecideMatchFixingClaimBody,
+  Fixture,
+  MatchFixingClaim,
+  MatchFixingSimulation,
+  MyMatchFixingClaims,
   MatchFixingCase,
   MatchFixingCases,
   MatchFixingDetail,
@@ -40,12 +45,21 @@ const suspect = (clubId: string, points: number): MatchFixingSuspect => ({
 let statusOverrides = new Map<string, MatchFixingSuspect["status"]>();
 let penalties: (MatchFixingPenalty & { fixtureId: string })[] = [];
 let cancelled = new Set<string>();
+let claims: (MatchFixingClaim & { userId: string })[] = [];
+let simulations = new Map<string, MatchFixingSimulation["status"]>();
+
+/** Mock'ta sezon başına iddia hakkı (sunucuda `matchFixing.claimsPerSeason`). */
+export const MOCK_CLAIMS_PER_SEASON = 3;
 
 export function resetMatchFixing() {
   statusOverrides = new Map();
   penalties = [];
   cancelled = new Set();
+  claims = [];
+  simulations = new Map();
 }
+
+const clubName = (id: string) => clubs.find((c) => c.id === id)?.name ?? "?";
 
 /** Mock'ta şüpheli sayılan maçlar: biri başkalarının, biri adminin kendi kulübünün. */
 export function mockMatchFixingCases(user: User | null): MatchFixingCases {
@@ -74,6 +88,29 @@ export function mockMatchFixingCases(user: User | null): MatchFixingCases {
       openClaims: 0,
       ownClub: f.homeClubId === user?.clubId || f.awayClubId === user?.clubId,
     });
+  }
+  // İddia edilen maçlar da listeye girer (şüphe puanı eşiği geçmese de).
+  for (const claim of claims) {
+    if (cases.some((c) => c.fixtureId === claim.fixtureId)) continue;
+    const f = fixtures.find((x) => x.id === claim.fixtureId);
+    if (!f) continue;
+    cases.push({
+      fixtureId: f.id,
+      season: f.season,
+      round: f.round,
+      playedAt: f.scheduledAt,
+      homeClubId: f.homeClubId,
+      homeName: clubName(f.homeClubId),
+      awayClubId: f.awayClubId,
+      awayName: clubName(f.awayClubId),
+      score: f.score ?? getResult(f).score,
+      suspects: [],
+      openClaims: 0,
+      ownClub: f.homeClubId === user?.clubId || f.awayClubId === user?.clubId,
+    });
+  }
+  for (const c of cases) {
+    c.openClaims = claims.filter((x) => x.fixtureId === c.fixtureId && x.status === "open").length;
   }
   return { ...MOCK_MATCH_FIXING_RULES, cases };
 }
@@ -135,13 +172,114 @@ export function mockMatchFixingDetail(
       },
     ],
     trades: [],
-    claims: [],
+    claims: claims.filter((x) => x.fixtureId === fixtureId).map(({ userId: _u, ...x }) => x),
     penalties: penalties
       .filter((p) => p.fixtureId === fixtureId)
       .map(({ fixtureId: _f, ...p }) => p),
     betsCancelled: cancelled.has(fixtureId),
-    simulation: { status: "none", runs: 0, clubs: [], finishedAt: null },
+    simulation: simulationOf(c),
   };
+}
+
+/**
+ * Karşı-olgu simülasyonu (mock): sıraya alınan simülasyon, sunucudaki maç günü işini taklit
+ * ederek bir sonraki okumada biter. Sayılar uydurma: zayıf dizilim belirgin kaybettirir.
+ */
+function simulationOf(c: MatchFixingCase): MatchFixingSimulation {
+  const status = simulations.get(c.fixtureId) ?? "none";
+  if (status === "pending") simulations.set(c.fixtureId, "done");
+  if (status !== "done") return { status, runs: 0, clubs: [], finishedAt: null };
+  return {
+    status,
+    runs: 200,
+    clubs: [c.homeClubId, c.awayClubId].map((clubId) =>
+      c.suspects.some((s) => s.clubId === clubId)
+        ? {
+            clubId,
+            played: { win: 0.12, draw: 0.2, loss: 0.68 },
+            best: { win: 0.46, draw: 0.27, loss: 0.27 },
+          }
+        : {
+            clubId,
+            played: { win: 0.68, draw: 0.2, loss: 0.12 },
+            best: { win: 0.27, draw: 0.27, loss: 0.46 },
+          },
+    ),
+    finishedAt: new Date().toISOString(),
+  };
+}
+
+export function mockSimulate(
+  fixtureId: string,
+  user: User | null,
+): Decision<MatchFixingSimulation> {
+  const c = mockMatchFixingCases(user).cases.find((x) => x.fixtureId === fixtureId);
+  if (!c) return { ok: false, status: 404, code: "not_found", message: "Maç bulunamadı" };
+  if (!simulations.has(fixtureId)) simulations.set(fixtureId, "pending");
+  return { ok: true, value: { status: "pending", runs: 0, clubs: [], finishedAt: null } };
+}
+
+export function mockMyClaims(user: User | null): MyMatchFixingClaims {
+  if (!user?.clubId) return { limit: MOCK_CLAIMS_PER_SEASON, remaining: 0, claims: [] };
+  const mine = claims.filter((x) => x.userId === user.id).map(({ userId: _u, ...x }) => x);
+  return {
+    limit: MOCK_CLAIMS_PER_SEASON,
+    remaining: Math.max(0, MOCK_CLAIMS_PER_SEASON - mine.length),
+    claims: mine,
+  };
+}
+
+export function mockCreateClaim(
+  fixtureId: string,
+  reason: string,
+  user: User | null,
+): Decision<MatchFixingClaim> {
+  if (!user?.clubId) return { ok: false, status: 403, code: "no_club", message: "Kulübün yok" };
+  const f: Fixture | undefined = fixtures.find((x) => x.id === fixtureId);
+  if (!f) return { ok: false, status: 404, code: "not_found", message: "Maç bulunamadı" };
+  if (f.status !== "played" || (f.competition ?? "league") !== "league") {
+    return { ok: false, status: 409, code: "fixture_not_played", message: "Oynanmamış" };
+  }
+  const mine = claims.filter((x) => x.userId === user.id);
+  if (mine.some((x) => x.fixtureId === fixtureId)) {
+    return { ok: false, status: 409, code: "already_claimed", message: "Zaten iddia var" };
+  }
+  if (mine.length >= MOCK_CLAIMS_PER_SEASON) {
+    return { ok: false, status: 409, code: "claim_limit", message: "Hak bitti" };
+  }
+  const claim = {
+    id: `claim-${claims.length + 1}`,
+    fixtureId,
+    match: `${clubName(f.homeClubId)} – ${clubName(f.awayClubId)}`,
+    round: f.round,
+    claimantClubName: clubName(user.clubId),
+    reason,
+    createdAt: new Date().toISOString(),
+    status: "open" as const,
+    decisionNote: null,
+  };
+  claims.push({ ...claim, userId: user.id });
+  return { ok: true, value: claim };
+}
+
+export function mockDecideClaim(
+  claimId: string,
+  body: DecideMatchFixingClaimBody,
+  user: User | null,
+): Decision<MatchFixingClaim> {
+  const claim = claims.find((x) => x.id === claimId);
+  if (!claim) return { ok: false, status: 404, code: "not_found", message: "İddia bulunamadı" };
+  const c = mockMatchFixingCases(user).cases.find((x) => x.fixtureId === claim.fixtureId);
+  if (c?.ownClub) {
+    return { ok: false, status: 403, code: "own_club_match", message: "Kendi kulübünün maçı" };
+  }
+  if (claim.status !== "open") {
+    return { ok: false, status: 409, code: "claim_decided", message: "Zaten karara bağlandı" };
+  }
+  claim.status = body.upheld ? "upheld" : "rejected";
+  claim.decisionNote = body.note;
+  const { userId: _u, ...value } = claim;
+  return { ok: true, value };
 }
 
 type Decision<T> =

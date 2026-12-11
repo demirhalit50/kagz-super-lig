@@ -13,6 +13,7 @@ export function ActionSheet({
   submitting,
   canSubmit = true,
   error,
+  publicLog = true,
   onSubmit,
   onClose,
 }: {
@@ -22,6 +23,8 @@ export function ActionSheet({
   submitting?: boolean;
   canSubmit?: boolean;
   error?: string | null;
+  /** Herkese açık işlem kaydı uyarısı (admin işlemleri için; menajer işlemlerinde kapatılır). */
+  publicLog?: boolean;
   onSubmit: () => void;
   onClose: () => void;
 }) {
@@ -62,10 +65,12 @@ export function ActionSheet({
           </Button>
         </div>
         {children}
-        <p className="flex gap-2 text-xs text-muted">
-          <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />
-          Bu işlem herkese açık işlem kaydına düşer ve silinemez.
-        </p>
+        {publicLog && (
+          <p className="flex gap-2 text-xs text-muted">
+            <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />
+            Bu işlem herkese açık işlem kaydına düşer ve silinemez.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}

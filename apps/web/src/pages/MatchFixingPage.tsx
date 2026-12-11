@@ -3,7 +3,10 @@ import {
   ADMIN_REASON_MIN,
   MATCH_FIXING_MAX_FINE,
   MATCH_FIXING_MAX_POINTS,
+  MATCH_FIXING_CLAIM_STATUS_LABELS,
   MATCH_FIXING_MESSAGE_MAX,
+  MATCH_FIXING_NOTE_MAX,
+  type MatchFixingClaim,
   type MatchFixingDetail,
   type MatchFixingLineupEntry,
   type MatchFixingSuspectDetail,
@@ -79,6 +82,8 @@ function MatchFixingCase() {
           {item.suspects.map((s) => (
             <SuspectCard key={s.clubId} detail={item} suspect={s} />
           ))}
+          <SimulationCard detail={item} />
+          {item.claims.length > 0 && <ClaimsCard detail={item} />}
           <BetsCard detail={item} />
           {item.trades.length > 0 && <TradesCard detail={item} />}
           {item.penalties.length > 0 && <PenaltiesCard detail={item} />}
@@ -181,12 +186,225 @@ function LineupCompare({
   );
 }
 
+const pct = (x: number) => `%${Math.round(x * 100)}`;
+
+/**
+ * Karşı-olgu simülasyonu: maç aynı girdiyle oynatılan ve en iyi dizilimle yeniden oynatılır.
+ * Sunucu maç günü işinde sırayla oynatır; sonuç gelene kadar "sırada" görünür.
+ */
+function SimulationCard({ detail }: { detail: MatchFixingDetail }) {
+  const { simulate } = useMatchFixingDecision(detail.fixtureId);
+  const sim = detail.simulation;
+  const name = (clubId: string) =>
+    clubId === detail.homeClubId
+      ? detail.homeName
+      : clubId === detail.awayClubId
+        ? detail.awayName
+        : "?";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          Karşı-olgu simülasyonu
+          {sim.status === "pending" && <Badge variant="warning">Sırada</Badge>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {sim.status === "none" && (
+          <>
+            <p className="text-muted">
+              Maç aynı girdiyle hem sahadaki 11 hem en iyi 11 ile yüzlerce kez yeniden oynatılır;
+              sonuçların farkı, kadronun bilerek zayıflatılıp zayıflatılmadığını gösterir. Birkaç
+              dakika sürer.
+            </p>
+            <Button
+              variant="outline"
+              className="self-start"
+              disabled={simulate.isPending}
+              onClick={() => simulate.mutate()}
+            >
+              Simülasyonu başlat
+            </Button>
+            {simulate.error && (
+              <p role="alert" className="text-danger">
+                {adminErrorMessage(simulate.error)}
+              </p>
+            )}
+          </>
+        )}
+        {sim.status === "pending" && (
+          <p className="text-muted">
+            Maç günü işi sırayla oynatıyor; sonuç birkaç dakika içinde burada görünür.
+          </p>
+        )}
+        {sim.status === "done" && (
+          <>
+            <p className="text-xs text-muted">
+              {sim.runs} farklı tohumla
+              {sim.finishedAt && ` · ${formatKickoff(sim.finishedAt)}`}
+            </p>
+            {sim.clubs.map((c) => (
+              <div key={c.clubId}>
+                <p className="font-medium">{name(c.clubId)}</p>
+                <table className="w-full text-left text-xs">
+                  <thead className="text-muted">
+                    <tr>
+                      <th className="py-1 font-normal">Dizilim</th>
+                      <th className="py-1 font-normal">Galibiyet</th>
+                      <th className="py-1 font-normal">Beraberlik</th>
+                      <th className="py-1 font-normal">Yenilgi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="py-1">Sahadaki 11</td>
+                      <td>{pct(c.played.win)}</td>
+                      <td>{pct(c.played.draw)}</td>
+                      <td>{pct(c.played.loss)}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1">En iyi 11</td>
+                      <td>{pct(c.best.win)}</td>
+                      <td>{pct(c.best.draw)}</td>
+                      <td>{pct(c.best.loss)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p
+                  className={cn(
+                    "text-xs",
+                    c.best.win - c.played.win >= 0.15 ? "text-danger" : "text-muted",
+                  )}
+                >
+                  En iyi 11 ile galibiyet şansı {Math.round((c.best.win - c.played.win) * 100)} puan{" "}
+                  {c.best.win >= c.played.win ? "daha yüksek" : "daha düşük"}.
+                </p>
+              </div>
+            ))}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Menajerlerin şike iddiaları; açık olan karara bağlanır (kendi kulübünün maçında değil). */
+function ClaimsCard({ detail }: { detail: MatchFixingDetail }) {
+  const [deciding, setDeciding] = useState<MatchFixingClaim | null>(null);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Şike iddiaları</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm">
+        <ul className="flex flex-col gap-2">
+          {detail.claims.map((c) => (
+            <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-2">
+              <p className="flex flex-wrap items-center gap-2 font-medium">
+                {c.claimantClubName}
+                <Badge
+                  variant={
+                    c.status === "upheld"
+                      ? "danger"
+                      : c.status === "rejected"
+                        ? "outline"
+                        : "warning"
+                  }
+                >
+                  {MATCH_FIXING_CLAIM_STATUS_LABELS[c.status]}
+                </Badge>
+              </p>
+              <p>{c.reason}</p>
+              <p className="text-xs text-muted">{formatKickoff(c.createdAt)}</p>
+              {c.decisionNote && <p className="text-xs">Karar notu: {c.decisionNote}</p>}
+              {c.status === "open" && !detail.ownClub && (
+                <Button variant="outline" className="self-start" onClick={() => setDeciding(c)}>
+                  Karara bağla
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+      {deciding && (
+        <DecideClaimSheet detail={detail} claim={deciding} onClose={() => setDeciding(null)} />
+      )}
+    </Card>
+  );
+}
+
+function DecideClaimSheet({
+  detail,
+  claim,
+  onClose,
+}: {
+  detail: MatchFixingDetail;
+  claim: MatchFixingClaim;
+  onClose: () => void;
+}) {
+  const { decideClaim } = useMatchFixingDecision(detail.fixtureId);
+  const [upheld, setUpheld] = useState<boolean | null>(null);
+  const [note, setNote] = useState("");
+  return (
+    <ActionSheet
+      title={`İddia: ${claim.claimantClubName}`}
+      submitLabel="Kararı kaydet"
+      submitting={decideClaim.isPending}
+      canSubmit={upheld !== null && note.trim().length >= 5}
+      error={adminErrorMessage(decideClaim.error)}
+      publicLog={false}
+      onClose={onClose}
+      onSubmit={() =>
+        upheld !== null &&
+        decideClaim.mutate(
+          { claimId: claim.id, body: { upheld, note: note.trim() } },
+          { onSuccess: onClose },
+        )
+      }
+    >
+      <p className="text-sm text-muted">
+        Karar ve not iddia edene gider; işlem kaydında yalnızca adminler görür. Ceza vermek için
+        kulübün kartındaki “Ceza ver”i kullan.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant={upheld === true ? "default" : "outline"}
+          aria-pressed={upheld === true}
+          onClick={() => setUpheld(true)}
+        >
+          Yerinde
+        </Button>
+        <Button
+          type="button"
+          variant={upheld === false ? "default" : "outline"}
+          aria-pressed={upheld === false}
+          onClick={() => setUpheld(false)}
+        >
+          Yersiz
+        </Button>
+      </div>
+      <label className="flex flex-col gap-1 text-sm">
+        Kısa not (zorunlu)
+        <textarea
+          className={cn(fieldClass, "min-h-16")}
+          value={note}
+          maxLength={MATCH_FIXING_NOTE_MAX}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <span className="text-xs text-muted">En az 5 karakter.</span>
+      </label>
+    </ActionSheet>
+  );
+}
+
 function BetsCard({ detail }: { detail: MatchFixingDetail }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
-          İddialar {detail.betsCancelled && <Badge variant="danger">İptal edildi</Badge>}
+          Kuponlar ve bahisler{" "}
+          {detail.betsCancelled && <Badge variant="danger">İptal edildi</Badge>}
         </CardTitle>
       </CardHeader>
       <CardContent className="text-sm">

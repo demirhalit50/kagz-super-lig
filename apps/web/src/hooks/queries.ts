@@ -15,6 +15,7 @@ import type {
   SetClubSongBody,
   ClearMatchFixingBody,
   MatchFixingPenaltyBody,
+  DecideMatchFixingClaimBody,
   DeleteInboxBody,
   AttributeKey,
   AdminClubChanges,
@@ -250,6 +251,8 @@ export const useMatchFixingDetail = (fixtureId: string | undefined) =>
     queryKey: ["admin", "match-fixing", fixtureId],
     queryFn: () => api.adminGetMatchFixing({ params: { fixtureId: fixtureId! } }),
     enabled: !!fixtureId,
+    // Karşı-olgu simülasyonu sıradayken sonuç gelene kadar yoklanır.
+    refetchInterval: (q) => (q.state.data?.simulation.status === "pending" ? 15_000 : false),
   });
 
 /** Admin: şike cezası ya da temize çıkarma; liste, tarama, haberler ve tablo yenilenir. */
@@ -271,7 +274,34 @@ export function useMatchFixingDecision(fixtureId: string) {
         api.adminClearMatchFixing({ params: { fixtureId }, body }),
       onSuccess: refresh,
     }),
+    decideClaim: useMutation({
+      mutationFn: ({ claimId, body }: { claimId: string; body: DecideMatchFixingClaimBody }) =>
+        api.adminDecideMatchFixingClaim({ params: { claimId }, body }),
+      onSuccess: refresh,
+    }),
+    simulate: useMutation({
+      mutationFn: () => api.adminSimulateMatchFixing({ params: { fixtureId } }),
+      onSuccess: refresh,
+    }),
   };
+}
+
+/** Menajerin bu sezonki şike iddiaları ve kalan hakkı. */
+export const useMyMatchFixingClaims = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["match-fixing-claims"],
+    queryFn: () => api.getMyMatchFixingClaims(),
+    enabled,
+  });
+
+/** Oynanmış lig maçı için şike iddiası. */
+export function useCreateMatchFixingClaim(fixtureId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) =>
+      api.createMatchFixingClaim({ params: { fixtureId }, body: { reason } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["match-fixing-claims"] }),
+  });
 }
 
 export const useSeasonPlan = (enabled: boolean) =>
