@@ -1550,6 +1550,30 @@ export const useMoveSquadPlayer = () =>
     true,
   );
 
+/**
+ * PAF oyuncusunu serbest bırak (GAME_DESIGN › PAF takım ve altyapı › Serbest bırakma). Uç A takım
+ * oyuncusununkiyle aynıdır; PAF kadrosu, finans ve havuz yenilenir.
+ */
+export function useReleaseYouthPlayer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { clubId: string; playerId: string }) => api.releasePlayer({ params: v }),
+    onSuccess: (_r, v) => {
+      // Avcı kartı kaç dolgu genç geleceğini PAF'ın bugünkü sayısına göre yazar.
+      const keys = [
+        ["youth", v.clubId],
+        ["scout", v.clubId],
+        ["finance"],
+        ["finances"],
+        ["player"],
+      ];
+      for (const queryKey of keys) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
 export const useSaveAgeOutDecision = () =>
   useYouthWrite(
     (v: {

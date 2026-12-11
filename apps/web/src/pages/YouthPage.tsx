@@ -24,6 +24,7 @@ import {
   useClubs,
   useMe,
   useMoveSquadPlayer,
+  useReleaseYouthPlayer,
   useSaveAgeOutDecision,
   useSaveYouthLineup,
   useTraining,
@@ -175,6 +176,10 @@ function YouthList({ players }: { players: YouthPlayer[] }) {
 function OwnYouth({ squad }: { squad: YouthSquad }) {
   const save = useSaveYouthLineup();
   const move = useMoveSquadPlayer();
+  const release = useReleaseYouthPlayer();
+  // Serbest bırakma onayı açık olan oyuncu ve son bırakılanın adı.
+  const [releasing, setReleasing] = useState<string | null>(null);
+  const [released, setReleased] = useState<string | null>(null);
   const [roles, setRoles] = useState<Record<string, Role>>(() =>
     rolesOf(squad.lineup, squad.players),
   );
@@ -221,9 +226,14 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {move.error && (
+          {(move.error ?? release.error) && (
             <p role="alert" className="text-sm text-danger">
-              {move.error.message}
+              {(move.error ?? release.error)!.message}
+            </p>
+          )}
+          {released && !release.error && (
+            <p role="status" className="text-sm text-success">
+              {released} serbest bırakıldı.
             </p>
           )}
           <ul className="flex flex-col" aria-label="PAF kadrosu">
@@ -236,7 +246,7 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
                   className="flex flex-col gap-2 border-b border-border/50 py-2 text-sm last:border-0"
                 >
                   <PlayerLine y={y} />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
                     <label>
                       <span className="sr-only">{name} rolü</span>
                       <select
@@ -263,7 +273,53 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
                     >
                       A takıma al
                     </Button>
+                    <Button
+                      variant={releasing === id ? "default" : "outline"}
+                      className={cn("h-11 px-3", releasing !== id && "text-danger")}
+                      aria-label={`${name}: serbest bırak`}
+                      aria-pressed={releasing === id}
+                      disabled={release.isPending}
+                      onClick={() => setReleasing(releasing === id ? null : id)}
+                    >
+                      Bırak
+                    </Button>
                   </div>
+                  {releasing === id && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                      <p>
+                        <strong>{name}</strong> serbest bırakılsın mı? {releaseNote(y)}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          variant="outline"
+                          className="min-h-11"
+                          onClick={() => setReleasing(null)}
+                        >
+                          Vazgeç
+                        </Button>
+                        <Button
+                          className="min-h-11 bg-danger hover:bg-danger/90"
+                          disabled={release.isPending}
+                          onClick={() => {
+                            save.reset();
+                            move.reset();
+                            setReleased(null);
+                            release.mutate(
+                              { clubId: squad.clubId, playerId: id },
+                              {
+                                onSuccess: () => {
+                                  setReleasing(null);
+                                  setReleased(name);
+                                },
+                              },
+                            );
+                          }}
+                        >
+                          Serbest bırak
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -306,6 +362,14 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
       {agingOut.length > 0 && <AgeOutCard squad={squad} players={agingOut} />}
     </>
   );
+}
+
+/** Serbest bırakma onayında yazılan sonuç (GAME_DESIGN › PAF takım ve altyapı › Serbest bırakma). */
+function releaseNote(y: YouthPlayer): string {
+  const where = y.isFiller
+    ? "Dolgu genç havuza düşmez, ligden ayrılır."
+    : "Oyuncu sıradaki transfer döneminde havuza çıkar; başka kulüp alabilir.";
+  return `Tazminat yok (A takımdan gönderilmiş, sözleşmesi süren oyuncuda kalan sözleşmenin yarısı ödenir). ${where} Geri alınamaz.`;
 }
 
 function AgeOutCard({ squad, players }: { squad: YouthSquad; players: YouthPlayer[] }) {

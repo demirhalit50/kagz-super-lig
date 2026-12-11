@@ -107,6 +107,26 @@ describe("PAF uçları (mock)", () => {
     await expect(move(another.id, "youth")).rejects.toMatchObject({ code: "youth_full" });
   });
 
+  it("PAF oyuncusu tazminatsız bırakılır; kadrodan, maç kadrosundan ve kararlardan çıkar", async () => {
+    const ids = (await youth()).players.map((y) => y.player.id);
+    const lineup = { starters: ids.slice(0, 11), bench: ids.slice(11) };
+    await api.saveYouthLineup({ params: { clubId: ownId }, body: { lineup } });
+    const leaving = lineup.starters[0]!;
+    const budget = (await api.getClubFinance({ params: { clubId: ownId } })).summary.budget;
+    const r = await api.releasePlayer({ params: { clubId: ownId, playerId: leaving } });
+    expect(r).toMatchObject({ compensation: 0, summary: { budget } });
+    const after = await youth();
+    expect(after.players.some((y) => y.player.id === leaving)).toBe(false);
+    expect(after.lineup!.starters[0]).toBe(lineup.bench[0]);
+    await expect(
+      api.releasePlayer({ params: { clubId: ownId, playerId: leaving } }),
+    ).rejects.toMatchObject({ status: 404 });
+    const theirs = (await youth("club-2")).players[0]!.player.id;
+    await expect(
+      api.releasePlayer({ params: { clubId: "club-2", playerId: theirs } }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
   it("A takım 25'teyse alma reddedilir", async () => {
     const first = playersByClub.get(ownId)!;
     while (first.length < 25) first.push({ ...first[0]!, id: `${ownId}-pad-${first.length}` });
@@ -200,6 +220,28 @@ describe("PAF ekranı", () => {
     // Dolgu rozeti herkese görünür; kural açıklaması yalnızca kendi PAF'ında.
     expect(within(list).getAllByText("Dolgu").length).toBeGreaterThan(0);
     expect(screen.queryByText(/kadroyu 15'e tamamlamak için gelir/)).toBeNull();
+  });
+
+  it("serbest bırakma onaylanınca oyuncu listeden çıkar; vazgeçilebilir", async () => {
+    const [first, second] = (await youth()).players;
+    const name = (y: typeof first) => `${y!.player.firstName} ${y!.player.lastName}`;
+    renderPage();
+    const list = await screen.findByRole("list", { name: "PAF kadrosu" });
+
+    fireEvent.click(within(list).getByRole("button", { name: `${name(second)}: serbest bırak` }));
+    expect(screen.getByText(/serbest bırakılsın mı\? Tazminat yok/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByText(/serbest bırakılsın mı/)).toBeNull();
+
+    fireEvent.click(within(list).getByRole("button", { name: `${name(first)}: serbest bırak` }));
+    fireEvent.click(screen.getByRole("button", { name: "Serbest bırak" }));
+    expect(await screen.findByText(`${name(first)} serbest bırakıldı.`)).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(
+        within(list).queryByRole("button", { name: `${name(first)}: serbest bırak` }),
+      ).toBeNull(),
+    );
+    expect((await youth()).players.some((y) => y.player.id === first!.player.id)).toBe(false);
   });
 
   it("dolgu gençler rozetle işaretli; kuralı kendi menajerine yazılır", async () => {
