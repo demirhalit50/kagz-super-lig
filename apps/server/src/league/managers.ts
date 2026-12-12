@@ -34,6 +34,7 @@ import { walletTransactions } from "../db/schema-social";
 import { badRequest, notFound } from "../http/errors";
 import { isExhibition } from "./competition";
 import { divisionMapOf, divisionTable } from "./divisions";
+import { managerOfMonthAwards } from "../social/manager-of-month";
 import { achievedSeasonGoals } from "./season-goals";
 
 /**
@@ -519,6 +520,7 @@ export async function managerProfile(db: Db, userId: string): Promise<ManagerPro
     clubs: clubsManaged(list, userId, (id) => names.get(id) ?? "?"),
     seasonGoals: await achievedSeasonGoals(db, userId),
     tournamentTitles: tuesdays.map(({ userId: _userId, ...t }) => t),
+    managerOfMonth: await managerOfMonthAwards(db, userId),
   };
 }
 

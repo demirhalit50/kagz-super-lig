@@ -698,6 +698,12 @@ export const SETTINGS = {
     default: 5,
     description: "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)",
   },
+  // GAME_DESIGN › Ayın menajeri (öneri sayı, TODO(design)).
+  "awards.managerOfMonthReward": {
+    schema: z.number().int().min(0).max(100_000),
+    default: 500,
+    description: "Ayın menajerine verilen jeton (her 4 lig haftasında bir)",
+  },
   // GAME_DESIGN › Haftanın 11'i (öneri sayı, TODO(design)).
   "teamOfWeek.minMinutes": {
     schema: z.number().int().min(0).max(90),

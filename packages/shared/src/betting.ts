@@ -423,6 +423,8 @@ export const WALLET_TX_KINDS = [
   "friendlyWager",
   "friendlyWagerRefund",
   "friendlyWagerWin",
+  /** Ayın menajeri ödülü (shared `manager-of-month.ts`). */
+  "managerOfMonth",
 ] as const;
 export const WalletTxSchema = z
   .object({

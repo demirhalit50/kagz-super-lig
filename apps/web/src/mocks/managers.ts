@@ -176,5 +176,22 @@ export function managerProfile(userId: string): ManagerProfile | null {
       startsAt: t.startsAt,
       clubId: club.id,
     })),
+    // Ayın menajeri (mock): oturumdaki menajer bir kez seçildi (sunucu puan tablosundan seçer).
+    managerOfMonth:
+      userId === mockUser.id
+        ? [
+            {
+              season: seasons[0] ?? 1,
+              fromRound: 1,
+              toRound: 4,
+              clubId: club.id,
+              clubName: club.name,
+              points: 10,
+              goalDiff: 6,
+              goalsFor: 9,
+              reward: 500,
+            },
+          ]
+        : [],
   };
 }

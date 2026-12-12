@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ManagerOfMonthSchema } from "./manager-of-month";
 import { AwardKindSchema } from "./awards";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import { DivisionSchema } from "./divisions";
@@ -153,6 +154,8 @@ export const ManagerProfileSchema = z
      * (geriye uyumlu; bkz. `tournament.ts`).
      */
     tournamentTitles: z.array(ManagerTournamentTitleSchema).optional(),
+    /** Ayın menajeri seçildiği dönemler, yeniden eskiye. İsteğe bağlı (geriye uyumlu). */
+    managerOfMonth: z.array(ManagerOfMonthSchema).optional(),
   })
   .strict();
 export type ManagerProfile = z.infer<typeof ManagerProfileSchema>;

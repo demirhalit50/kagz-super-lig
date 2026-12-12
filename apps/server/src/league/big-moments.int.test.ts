@@ -62,13 +62,15 @@ const squadOf = (...clubIds: string[]) =>
   db.select().from(players).where(inArray(players.clubId, clubIds));
 const setSquad = (clubIds: string[], values: Partial<Row>) =>
   db.update(players).set(values).where(inArray(players.clubId, clubIds));
-// Haftanın 11'i haberi (maç günü işi hafta bitince yazar) bu testin konusu değil: sayılmaz.
+// Haftanın 11'i ve ayın menajeri haberleri (maç günü işi yazar) bu testin konusu değil.
 const newsCount = async () =>
   (
     await db
       .select({ n: sql<number>`count(*)::int` })
       .from(news)
-      .where(sql`${news.title} not like '%haftanın 11''i%'`)
+      .where(
+        sql`${news.title} not like '%haftanın 11''i%' and ${news.title} not like 'Ayın menajeri%'`,
+      )
   )[0]!.n;
 
 /**
@@ -183,7 +185,9 @@ describe.runIf(HAS_TEST_DB)("büyük anlar ve haber akışı (gerçek veritaban�
     const res = await get("/api/news");
     expect(res.statusCode).toBe(200);
     const page = NewsPageSchema.parse(res.json());
-    const items = page.items.filter((i) => !i.title.includes("haftanın 11'i"));
+    const items = page.items.filter(
+      (i) => !i.title.includes("haftanın 11'i") && !i.title.startsWith("Ayın menajeri"),
+    );
     expect(items).toHaveLength(rows.length);
     for (const item of items) {
       expect(item).toMatchObject({

@@ -95,4 +95,15 @@ describe("Menajer ekranları", () => {
     expect(await screen.findByRole("region", { name: "Menajer özeti" })).toBeInTheDocument();
     expect(screen.queryByText("Seninle ikili geçmiş")).not.toBeInTheDocument();
   });
+
+  it("ayın menajeri rozeti başarılarda", async () => {
+    renderAt(`/managers/${mockUser.id}`);
+    const honours = await screen.findByRole("region", { name: "Başarılar" });
+    const item = within(honours)
+      .getByText(/Ayın menajeri:/)
+      .closest("li")!;
+    expect(item).toHaveTextContent(
+      /Ayın menajeri: 1 kez · son: \d+\. sezon, 1–4\. haftalar, 10 puan/,
+    );
+  });
 });
