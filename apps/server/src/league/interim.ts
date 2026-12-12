@@ -11,7 +11,8 @@ import { waveRules, wavesView, type WaveRules } from "./auction-waves";
  *
  * - kimlik, arma ve maskot sınırsız değişir (`seasonState` › `paused`, ligi iptal etmedeki gibi);
  * - 1. sezonun yaz transfer dönemi açıktır: olağan kurallarla (havuz, dalgalar, avcı havuzu)
- *   açılır ama planlanan bitişinde kapanmaz, sezon başlatılınca kapanır.
+ *   açılır ama planlanan bitişinde kapanmaz. Sezon başlatılınca planlanan bitişi geçmişse hemen
+ *   kapanır, geçmemişse olağan dönem gibi bitişine kadar sürer (Halit kararı, 2026-12-12).
  */
 
 type AuctionRow = typeof auctions.$inferSelect;
@@ -46,8 +47,10 @@ export async function beginInterim(tx: Db, now: Date): Promise<boolean> {
 
 /**
  * 1. sezon başlatılırken ara dönemi bitirir (`startSeason`'ın transaction'ında). Ara dönemin açık
- * transfer dönemi şimdi kapanır: sürmekte olan oyuncu ve avcı açık artırmalarının bitişi
- * şimdiye çekilir (maç günü işi en geç bir dakika içinde sonuçlandırır, en yüksek teklif kazanır);
+ * transfer dönemi planlanan bitişine gelmediyse dokunulmaz: ara dönem bitince olağan dönem gibi
+ * dalgalarıyla sürer ve bitişinde kapanır (Halit kararı, 2026-12-12: dönemi açıp hemen sezonu
+ * başlatan admin havuzu boşa harcamasın). Planlanan bitişi geçmişse şimdi kapanır: sürmekte olan
+ * oyuncu ve avcı açık artırmalarının bitişi şimdiye çekilir (maç günü işi en geç bir dakika içinde sonuçlandırır, en yüksek teklif kazanır);
  * dalgası henüz açılmamış oyuncular teklif almadan biter (ligin ürettiği oyuncu silinir, kulübün
  * koyduğu oyuncu kulübünde kalır; dönem kapanırken olağan kural). Dönem henüz açılmadıysa
  * (sıfırlamadan hemen sonra) silinir ve sezon takvimi yaz dönemini olağan kurar.
@@ -64,7 +67,7 @@ export async function endInterim(tx: Db, now: Date): Promise<boolean> {
     .where(and(eq(auctions.season, 1), eq(auctions.kind, "summer")));
   for (const window of windows) {
     if (window.status === "scheduled") await tx.delete(auctions).where(eq(auctions.id, window.id));
-    if (window.status === "open") await closeNow(tx, window, now);
+    if (window.status === "open" && window.endsAt <= now) await closeNow(tx, window, now);
   }
   return windows.some((w) => w.status !== "scheduled");
 }

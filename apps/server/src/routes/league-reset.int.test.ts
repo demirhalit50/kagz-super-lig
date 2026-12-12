@@ -331,7 +331,7 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(sold).toMatchObject({ status: "sold", winnerClubId: clubsOf[0]!.id });
   });
 
-  it("1. sezon başlatılınca ara dönem biter: dönem kapanır, yaz dönemi yeniden kurulmaz", async () => {
+  it("1. sezon başlatılınca ara dönem biter: dönem bitişine kadar sürer, yaz dönemi yeniden kurulmaz", async () => {
     const started = await startSeason(db, { startsOn: inDays(7), actor: null });
     expect(started.season).toBe(1);
     expect(started.botsCreated).toHaveLength(1);
@@ -352,9 +352,15 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
       ["summer", "open"],
       ["winter", "scheduled"],
     ]);
-    expect(windows[0]!.endsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    // Planlanan bitişi gelmedi: dönem olağan dönem gibi bitişine kadar açık kalır.
+    const plannedEnd = windows[0]!.endsAt.getTime();
+    expect(plannedEnd).toBeGreaterThan(Date.now());
     expect((await get("/auction")).json().auction.untilSeasonStart).toBeUndefined();
     await settleAuctions(db, new Date());
+    expect((await db.select().from(auctions).where(eq(auctions.kind, "summer")))[0]!.status).toBe(
+      "open",
+    );
+    await settleAuctions(db, new Date(plannedEnd + 60_000));
     const [summer] = await db.select().from(auctions).where(eq(auctions.kind, "summer"));
     expect(summer!.status).toBe("closed");
 
@@ -368,7 +374,7 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(paf.length).toBeGreaterThan(0);
   });
 
-  it("erken başlatma: süren açık artırma o an sonuçlanır, dalgası açılmamış oyuncu satılmaz", async () => {
+  it("erken başlatma: dönem bitişine kadar sürer, dalgası açılmamış oyuncular da çıkar", async () => {
     const res = await reset(BODY);
     expect(ResetLeagueResponseSchema.parse(res.json())).toEqual({ clubs: 3, deletedBots: 1 });
     await runDueAuctions(db, new Date());
@@ -381,10 +387,12 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
     expect(hidden.length).toBeGreaterThan(0);
 
     await startSeason(db, { startsOn: inDays(7), actor: null });
+    // Sezon başlatmak süren açık artırmayı ve gizli dalgaları bitirmez (kullanıcı isteği,
+    // 2026-12-12: dönemi açıp hemen sezonu başlatınca havuz boşa gidiyordu).
     await settleAuctions(db, new Date());
-    const [player] = await db.select().from(players).where(eq(players.id, lot.playerId));
-    expect(player!.clubId).toBe(clubsOf[1]!.id);
-    const left = await db
+    const [still] = await db.select().from(auctionLots).where(eq(auctionLots.id, lot.id));
+    expect(still!.status).toBe("open");
+    const waiting = await db
       .select({ id: players.id })
       .from(players)
       .where(
@@ -393,7 +401,14 @@ describe.runIf(HAS_TEST_DB)("ligi sıfırla (gerçek veritabanı)", () => {
           hidden.map((h) => h.playerId),
         ),
       );
-    expect(left).toEqual([]);
+    expect(waiting).toHaveLength(hidden.length);
+    const [open] = await db.select().from(auctions).where(eq(auctions.kind, "summer"));
+    expect(open!.status).toBe("open");
+
+    // Bitişte olağan kapanış: en yüksek teklif kazanır, dönem kapanır.
+    await settleAuctions(db, new Date(open!.endsAt.getTime() + 60_000));
+    const [player] = await db.select().from(players).where(eq(players.id, lot.playerId));
+    expect(player!.clubId).toBe(clubsOf[1]!.id);
     const [summer] = await db.select().from(auctions).where(eq(auctions.kind, "summer"));
     expect(summer!.status).toBe("closed");
   });

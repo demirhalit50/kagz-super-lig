@@ -106,7 +106,7 @@ export function AuctionPage() {
         {auction.status === "scheduled" ? (
           <>{formatKickoff(auction.startsAt)}'te başlar</>
         ) : open && auction.untilSeasonStart ? (
-          <span className="font-semibold text-foreground">1. sezon başlayınca kapanır</span>
+          <span className="font-semibold text-foreground">1. sezon başlamadan kapanmaz</span>
         ) : open ? (
           <span className="font-semibold text-foreground tabular-nums">
             {formatRemaining(endsAt - now)} kaldı
