@@ -649,6 +649,11 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **İki lig:** Her ligin 11'i ayrıdır.
 - **Ödül:** Yok. Haber akışına düşer; oyuncu profilinde kaç kez seçildiği, kulüp müzesinde kulübün oyuncularının toplam seçilme sayısı yazar.
 
+### Ayın menajeri
+
+- **Seçim:** Her 4 lig haftasında bir (1–4, 5–8, …), o haftalarda en çok puan toplayan menajer. Eşitlikte averaj, sonra atılan gol. Bot kulüpler seçilmez; iki lig varken bütün lig maçları birlikte sayılır.
+- **Ödül:** 500 jeton (cüzdana), haber akışında duyuru ve menajer sayfasında **Başarılar**'da rozet.
+
 ### Sezon sonu ödülleri (**Ödüller** sayfası)
 
 - **Ödüller:**

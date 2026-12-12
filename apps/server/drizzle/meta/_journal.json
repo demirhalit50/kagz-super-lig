@@ -687,6 +687,13 @@
       "when": 1797024790238,
       "tag": "0097_team_of_week",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797034291795,
+      "tag": "0098_manager_of_month",
+      "breakpoints": true
     }
   ]
 }

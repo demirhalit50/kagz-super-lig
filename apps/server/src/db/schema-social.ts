@@ -450,3 +450,33 @@ export const teamOfWeekPicks = pgTable(
     index("team_of_week_picks_season").on(t.season),
   ],
 );
+
+/**
+ * Ayın menajeri (GAME_DESIGN › Haftanın 11'i ve ayın menajeri): her 4 lig haftasında bir satır.
+ * `block` 1 = 1–4. haftalar. Kazananın o anki kullanıcısı yazılır (kulüp sonradan el değiştirse de).
+ */
+export const managerOfMonth = pgTable(
+  "manager_of_month",
+  {
+    season: integer("season").notNull(),
+    block: integer("block").notNull(),
+    fromRound: integer("from_round").notNull(),
+    toRound: integer("to_round").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    clubName: text("club_name").notNull(),
+    points: integer("points").notNull(),
+    goalDiff: integer("goal_diff").notNull(),
+    goalsFor: integer("goals_for").notNull(),
+    reward: integer("reward").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.season, t.block] }),
+    index("manager_of_month_user").on(t.userId),
+  ],
+);
