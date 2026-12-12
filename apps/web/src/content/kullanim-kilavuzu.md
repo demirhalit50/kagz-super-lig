@@ -649,6 +649,12 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **İki lig:** Her ligin 11'i ayrıdır.
 - **Ödül:** Yok. Haber akışına düşer; oyuncu profilinde kaç kez seçildiği, kulüp müzesinde kulübün oyuncularının toplam seçilme sayısı yazar.
 
+### Lig rekorları
+
+- **Nerede:** Ana sayfadaki **Lig rekorları** bağlantısı. Herkese açık; yalnızca resmi maçlar (lig, kupa, play-off) sayılır, hükmen maçlar sayılmaz.
+- **Rekorlar:** En farklı galibiyet, en gollü maç, bir maçta en çok gol, en yüksek maç puanı; galibiyet, yenilmezlik ve galibiyetsizlik serileri; bir sezonda en çok gol ve asist, kariyerde en çok gol ve maç, en genç ve en yaşlı golcü; açık artırmada en yüksek bedel.
+- **Rekor kırılınca:** Haber akışına "Rekor" haberi düşer. Eşitlemek rekor kırmak sayılmaz; ilk yapan tutar. Lig sıfırlanınca rekorlar da sıfırlanır.
+
 ### Ayın menajeri
 
 - **Seçim:** Her 4 lig haftasında bir (1–4, 5–8, …), o haftalarda en çok puan toplayan menajer. Eşitlikte averaj, sonra atılan gol. Bot kulüpler seçilmez; iki lig varken bütün lig maçları birlikte sayılır.

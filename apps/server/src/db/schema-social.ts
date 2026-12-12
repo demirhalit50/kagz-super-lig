@@ -480,3 +480,14 @@ export const managerOfMonth = pgTable(
     index("manager_of_month_user").on(t.userId),
   ],
 );
+
+/**
+ * Lig rekorlarının son bilinen değerleri (GAME_DESIGN › Lig rekorları). Rekorlar veriden hesaplanır;
+ * bu tablo yalnızca kırılan rekoru fark etmek için (`social/league-records.ts`). `__lastMatchAt`
+ * satırı son hesaptaki en yeni maçın zamanını (ms) tutar.
+ */
+export const leagueRecords = pgTable("league_records", {
+  key: text("key").primaryKey(),
+  value: doublePrecision("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,5 +1,6 @@
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
+  Award,
   Contact,
   Star,
   Medal,
@@ -284,6 +285,7 @@ const QUICK_LINKS: QuickLink[] = [
   { to: "/news", label: "Haberler", icon: <Newspaper /> },
   { to: "/goal-of-week", label: "Haftanın golü", icon: <Video />, feature: "goalOfWeek" },
   { to: "/team-of-week", label: "Haftanın 11'i", icon: <Star />, feature: "teamOfWeek" },
+  { to: "/records", label: "Lig rekorları", icon: <Award />, feature: "leagueRecords" },
   { to: "/awards", label: "Ödüller", icon: <Trophy />, feature: "awards" },
   { to: "/voice", label: "Sesli odalar", icon: <Mic />, feature: "voice" },
   { to: "/log", label: "İşlem kaydı", icon: <ScrollText /> },

@@ -694,6 +694,13 @@
       "when": 1797034291795,
       "tag": "0098_manager_of_month",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797038185693,
+      "tag": "0099_league_records",
+      "breakpoints": true
     }
   ]
 }

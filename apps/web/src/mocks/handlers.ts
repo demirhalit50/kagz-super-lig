@@ -55,6 +55,7 @@ import {
   updatePlayer,
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
+import { mockLeagueRecords } from "./league-records";
 import {
   mockClubTeamOfWeekPicks,
   mockPlayerTeamOfWeekCount,
@@ -2201,6 +2202,7 @@ export const handlers = [
     return r.token;
   }),
   handle(contract.getTeamOfWeek, () => mockTeamOfWeek()),
+  handle(contract.getLeagueRecords, () => mockLeagueRecords()),
   handle(contract.getPlayerTeamOfWeekCount, ({ params }) => ({
     playerId: params.playerId!,
     count: mockPlayerTeamOfWeekCount(params.playerId!),
