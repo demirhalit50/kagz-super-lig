@@ -147,6 +147,7 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getGoalOfWeek", "voteGoalOfWeek"],
   },
+  leagueRecords: { label: "Lig rekorları", ready: true, endpoints: ["getLeagueRecords"] },
   teamOfWeek: {
     label: "Haftanın 11'i",
     ready: true,

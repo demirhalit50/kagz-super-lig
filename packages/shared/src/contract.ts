@@ -209,6 +209,7 @@ import {
   VoteGoalOfWeekBodySchema,
 } from "./goal-of-week";
 import { PlayerTeamOfWeekCountSchema, TeamOfWeekOverviewSchema } from "./team-of-week";
+import { LeagueRecordsSchema } from "./league-records";
 import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
 import { MatchPreviewSchema } from "./match-preview";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
@@ -2397,6 +2398,13 @@ export const contractPart3 = {
     path: "/players/:playerId/team-of-week",
     params: z.object({ playerId: IdSchema }).strict(),
     response: PlayerTeamOfWeekCountSchema,
+    access: "user",
+  }),
+  /** Lig rekorları (GAME_DESIGN › Lig rekorları; herkese açık tek sayfa). */
+  getLeagueRecords: endpoint({
+    method: "GET",
+    path: "/league/records",
+    response: LeagueRecordsSchema,
     access: "user",
   }),
 } as const;

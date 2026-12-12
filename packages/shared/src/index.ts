@@ -50,6 +50,7 @@ export * from "./match-fixing";
 export * from "./goal-of-week";
 export * from "./team-of-week";
 export * from "./manager-of-month";
+export * from "./league-records";
 export * from "./awards";
 export * from "./voice";
 export * from "./museum";

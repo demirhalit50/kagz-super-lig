@@ -1034,6 +1034,10 @@ export function useVoteAward() {
 }
 
 /** Haftanın golü: son haftanın adayları ve sezonun kazananları. */
+/** Lig rekorları. */
+export const useLeagueRecords = () =>
+  useQuery({ queryKey: ["league-records"], queryFn: () => api.getLeagueRecords() });
+
 /** Haftanın 11'i: bu sezonun haftaları, yeniden eskiye. */
 export const useTeamOfWeek = () =>
   useQuery({ queryKey: ["team-of-week"], queryFn: () => api.getTeamOfWeek() });

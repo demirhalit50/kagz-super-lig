@@ -34,6 +34,7 @@ import { YouthPage } from "@/pages/YouthPage";
 import { FacilitiesPage } from "@/pages/FacilitiesPage";
 import { GoalOfWeekPage } from "./pages/GoalOfWeekPage";
 import { TeamOfWeekPage } from "./pages/TeamOfWeekPage";
+import { LeagueRecordsPage } from "./pages/LeagueRecordsPage";
 import { AwardsPage } from "./pages/AwardsPage";
 import { VoicePage } from "./pages/VoicePage";
 import { Goal3DPage } from "./pages/Goal3DPage";
@@ -174,6 +175,14 @@ export function App() {
           element={
             <FeatureGate feature="goalOfWeek">
               <GoalOfWeekPage />
+            </FeatureGate>
+          }
+        />
+        <Route
+          path="records"
+          element={
+            <FeatureGate feature="leagueRecords">
+              <LeagueRecordsPage />
             </FeatureGate>
           }
         />
