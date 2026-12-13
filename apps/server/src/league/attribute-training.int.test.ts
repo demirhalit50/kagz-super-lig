@@ -119,7 +119,7 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
       clubId: A.id,
       points: 6,
       maxPlayers: 3,
-      daysAtFullPoints: 7,
+      daysAtFullPoints: 2,
       programs: [],
       recent: [],
     });

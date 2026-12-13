@@ -104,7 +104,7 @@ describe("özellik antrenmanı ekranı", () => {
     const bar = screen.getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "40");
     expect(screen.getByText(`%40 · sıradaki +5 için ${program.daysLeft} gün`)).toBeInTheDocument();
-    expect(program.daysLeft).toBe(9);
+    expect(program.daysLeft).toBe(3);
     // Artış gün gün gelir: özelliğin şu anki değeri ve antrenmanın şimdiye kadar verdiği puan.
     expect(screen.getByText(String(displayAttribute(program.value)))).toBeInTheDocument();
     expect(screen.getByText("(bu turda +2/+5)")).toBeInTheDocument();
