@@ -13,6 +13,7 @@ import {
   matches,
   seasonGoals,
   seasons,
+  settings,
   users,
 } from "../db/schema";
 import { walletTransactions } from "../db/schema-social";
@@ -44,6 +45,8 @@ describe.runIf(HAS_TEST_DB)("sezon özeti kartı (gerçek veritabanı)", () => {
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
     app = await buildApp({ db, config: testConfig });
     cookie = await login(app, B.email);
+    // İki maçlık test: puanlı sıralamalara 2 maç yeter.
+    await db.insert(settings).values({ key: "seasonSummary.minRatedMatches", value: 2 });
     userA = (await db.select({ id: users.id }).from(users).where(eq(users.email, A.email)))[0]!.id;
 
     const star = A.first[9]!;
@@ -125,9 +128,11 @@ describe.runIf(HAS_TEST_DB)("sezon özeti kartı (gerçek veritabanı)", () => {
       pickedAt: new Date(),
       settledAt: new Date(),
     });
+    // Sezon içinde (sezon bitişi bir dakika önce).
+    const inSeason = new Date(Date.now() - 5 * 86_400_000);
     await db.insert(walletTransactions).values([
-      { userId: userA, kind: "stake", amount: -100, dedupeKey: "ss-1" },
-      { userId: userA, kind: "payout", amount: 250, dedupeKey: "ss-2" },
+      { userId: userA, kind: "stake", amount: -100, dedupeKey: "ss-1", at: inSeason },
+      { userId: userA, kind: "payout", amount: 250, dedupeKey: "ss-2", at: inSeason },
     ]);
   });
 
