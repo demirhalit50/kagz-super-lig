@@ -56,6 +56,7 @@ import {
 } from "./admin-corrections";
 import { createBotClub, createOwnClub } from "./bots";
 import { mockLeagueRecords } from "./league-records";
+import { mockSeasonSummaries } from "./season-summary";
 import {
   mockClubTeamOfWeekPicks,
   mockPlayerTeamOfWeekCount,
@@ -2358,6 +2359,12 @@ export const handlers = [
   handle(contract.getManager, ({ params }) => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
     return managerProfile(params.userId ?? "") ?? error(404, "not_found", "Menajer bulunamadı");
+  }),
+  handle(contract.getSeasonSummaries, ({ params }) => {
+    if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");
+    return (
+      mockSeasonSummaries(params.userId ?? "") ?? error(404, "not_found", "Menajer bulunamadı")
+    );
   }),
   handle(contract.getHeadToHead, ({ params }) => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");

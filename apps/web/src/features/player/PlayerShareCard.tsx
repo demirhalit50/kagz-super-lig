@@ -1,14 +1,17 @@
 import { POSITION_LABELS, type Club, type PlayerPublic } from "@kagz/shared";
-import { Download, Share2, X } from "lucide-react";
-import { forwardRef, useEffect, useId, useRef, useState } from "react";
+import { Share2 } from "lucide-react";
+import { forwardRef, useId, useState } from "react";
 import { CREST_SHAPES, SymbolMark } from "@/components/Crest";
 import { Button } from "@/components/ui/button";
 import { fullName } from "@/features/squad/player-utils";
-import { downloadBlob, imageAsDataUrl, svgToPngBlob } from "@/lib/svg-image";
+import { ShareImageDialog } from "@/components/ShareImageDialog";
 import { attributeProfile } from "./attribute-profile";
 import { displayAttribute } from "@/lib/attribute-scale";
 
-type CardClub = Pick<Club, "name" | "shortName" | "primaryColor" | "secondaryColor" | "crest">;
+export type CardClub = Pick<
+  Club,
+  "name" | "shortName" | "primaryColor" | "secondaryColor" | "crest"
+>;
 
 const W = 360;
 const H = 580;
@@ -108,46 +111,7 @@ export const PlayerCardSvg = forwardRef<
 
       {/* Arma */}
       <g transform={`translate(${W - 36 - 84} 36)`}>
-        {club?.crest?.kind === "image" && crestImage ? (
-          <image href={crestImage} width="84" height="84" preserveAspectRatio="xMidYMid meet" />
-        ) : club?.crest?.kind === "template" ? (
-          <g transform="scale(1.3125)">
-            <path
-              d={CREST_SHAPES[club.crest.shape]}
-              fill={club.primaryColor}
-              stroke={club.secondaryColor}
-              strokeWidth="3"
-              strokeLinejoin="round"
-            />
-            <SymbolMark
-              symbol={club.crest.symbol}
-              color={club.secondaryColor}
-              shortName={club.shortName}
-            />
-          </g>
-        ) : club ? (
-          <>
-            <rect
-              width="84"
-              height="60"
-              y="12"
-              rx="10"
-              fill={club.primaryColor}
-              stroke={club.secondaryColor}
-              strokeWidth="3"
-            />
-            <text
-              x="42"
-              y="50"
-              textAnchor="middle"
-              fontSize="22"
-              fontWeight="800"
-              fill={club.secondaryColor}
-            >
-              {club.shortName}
-            </text>
-          </>
-        ) : null}
+        <CardCrest club={club} crestImage={crestImage} />
       </g>
 
       {/* Ad */}
@@ -250,6 +214,60 @@ export function ShareCardButton({ player, club }: { player: PlayerPublic; club: 
   );
 }
 
+/** Kart arması (84 px kare): yüklenen görsel, şablon arma ya da kısa ad. */
+export function CardCrest({
+  club,
+  crestImage,
+}: {
+  club: CardClub | null;
+  crestImage?: string | null;
+}) {
+  return (
+    <>
+      {club?.crest?.kind === "image" && crestImage ? (
+        <image href={crestImage} width="84" height="84" preserveAspectRatio="xMidYMid meet" />
+      ) : club?.crest?.kind === "template" ? (
+        <g transform="scale(1.3125)">
+          <path
+            d={CREST_SHAPES[club.crest.shape]}
+            fill={club.primaryColor}
+            stroke={club.secondaryColor}
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <SymbolMark
+            symbol={club.crest.symbol}
+            color={club.secondaryColor}
+            shortName={club.shortName}
+          />
+        </g>
+      ) : club ? (
+        <>
+          <rect
+            width="84"
+            height="60"
+            y="12"
+            rx="10"
+            fill={club.primaryColor}
+            stroke={club.secondaryColor}
+            strokeWidth="3"
+          />
+          <text
+            x="42"
+            y="50"
+            textAnchor="middle"
+            fontSize="22"
+            fontWeight="800"
+            fill={club.secondaryColor}
+          >
+            {club.shortName}
+          </text>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function ShareCardDialog({
   player,
   club,
@@ -259,114 +277,23 @@ function ShareCardDialog({
   club: CardClub | null;
   onClose: () => void;
 }) {
-  const titleId = useId();
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const [crestImage, setCrestImage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const crestUrl = club?.crest?.kind === "image" ? club.crest.url : null;
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-
-  useEffect(() => {
-    if (!crestUrl) return;
-    let live = true;
-    void imageAsDataUrl(crestUrl).then((d) => live && setCrestImage(d));
-    return () => {
-      live = false;
-    };
-  }, [crestUrl]);
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-      previous?.focus?.();
-    };
-  }, [onClose]);
-
-  const run = async (mode: "download" | "share") => {
-    if (!svgRef.current) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const blob = await svgToPngBlob(svgRef.current, 2);
-      const name = cardFileName(player);
-      const file = new File([blob], name, { type: "image/png" });
-      if (mode === "share" && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: fullName(player) });
-      } else {
-        downloadBlob(blob, name);
-      }
-    } catch (e) {
-      // Paylaşımı kullanıcı kapattıysa hata sayılmaz.
-      if (!(e instanceof DOMException && e.name === "AbortError")) {
-        setError("Kart oluşturulamadı. Tekrar dene.");
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
-      <div className="absolute inset-0 bg-black/60" aria-hidden="true" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="pb-safe relative max-h-[92dvh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-md md:rounded-xl"
-      >
-        <div className="flex items-center gap-3 border-b border-border p-4">
-          <h2 id={titleId} className="flex-1 text-lg font-bold">
-            Oyuncu kartı
-          </h2>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Kapat"
-            className="-m-2 flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        <div className="flex flex-col items-center gap-3 p-4">
-          <PlayerCardSvg
-            ref={svgRef}
-            player={player}
-            club={club}
-            crestImage={crestImage}
-            className="block h-auto w-full max-w-[18rem]"
-          />
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <div className="grid w-full max-w-[18rem] grid-cols-2 gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => void run("download")}>
-              <Download className="size-4" aria-hidden /> İndir
-            </Button>
-            <Button disabled={busy || !canShare} onClick={() => void run("share")}>
-              <Share2 className="size-4" aria-hidden /> Paylaş
-            </Button>
-          </div>
-          {!canShare && (
-            <p className="text-center text-xs text-muted">
-              Bu tarayıcı doğrudan paylaşmayı desteklemiyor; kartı indirip gönderebilirsin.
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+    <ShareImageDialog
+      title="Oyuncu kartı"
+      fileName={cardFileName(player)}
+      shareTitle={fullName(player)}
+      crestUrl={club?.crest?.kind === "image" ? club.crest.url : null}
+      onClose={onClose}
+    >
+      {(ref, crestImage) => (
+        <PlayerCardSvg
+          ref={ref}
+          player={player}
+          club={club}
+          crestImage={crestImage}
+          className="block h-auto w-full max-w-[18rem]"
+        />
+      )}
+    </ShareImageDialog>
   );
 }

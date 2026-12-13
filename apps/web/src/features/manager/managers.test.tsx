@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { clubs, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { ManagerPage, ManagersPage } from "@/pages/ManagersPage";
+import { summaryRows } from "./SeasonSummaryCard";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -105,5 +106,25 @@ describe("Menajer ekranları", () => {
     expect(item).toHaveTextContent(
       /Ayın menajeri: 1 kez · son: \d+\. sezon, 1–4\. haftalar, 10 puan/,
     );
+  });
+
+  it("sezon özeti kartı: menajer sayfasında sezon satırı, Kart düğmesi görseli açar", async () => {
+    renderAt(`/managers/${mockUser.id}`);
+    const section = await screen.findByRole("region", { name: "Sezon özetleri" });
+    expect(within(section).getByText(/1\. sezon ·/)).toBeTruthy();
+    fireEvent.click(within(section).getByRole("button", { name: "1. sezon kartı" }));
+    const dialog = await screen.findByRole("dialog", { name: "1. sezon özeti" });
+    const img = within(dialog).getByRole("img");
+    expect(img.getAttribute("aria-label")).toContain("3. sıra");
+    expect(within(dialog).getByRole("button", { name: /İndir/ })).toBeTruthy();
+  });
+
+  it("sezon özeti satırları: boş olanlar yazılmaz, iddia işaretli", async () => {
+    const { cards } = await api.getSeasonSummaries({ params: { userId: mockUser.id } });
+    const card = cards[0]!;
+    const rows = summaryRows({ ...card, worstBuy: null, nemesis: null, bettingNet: -15 });
+    expect(rows.map(([label]) => label)).not.toContain("En kötü alım");
+    expect(rows.find(([label]) => label === "İddia")?.[1]).toBe("−15 jeton");
+    expect(rows.find(([label]) => label === "Sezon hedefi")?.[1]).toContain("Başarıldı");
   });
 });
