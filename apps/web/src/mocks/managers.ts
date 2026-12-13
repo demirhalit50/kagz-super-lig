@@ -28,7 +28,7 @@ export function managerOf(clubId: string): ManagerRef | null {
   return { userId: userIdOf(club.id), name: club.ownerName, clubId: club.id };
 }
 
-function managerByUserId(userId: string): ManagerRef | null {
+export function managerByUserId(userId: string): ManagerRef | null {
   const club = clubs.find((c) => userIdOf(c.id) === userId);
   return club ? managerOf(club.id) : null;
 }

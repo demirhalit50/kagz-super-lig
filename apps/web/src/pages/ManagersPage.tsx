@@ -11,7 +11,16 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ClubBadge } from "@/components/ClubBadge";
 import { HeadToHeadView, recordShort } from "@/features/manager/HeadToHead";
-import { useClubs, useHeadToHead, useManager, useManagers, useMe } from "@/hooks/queries";
+import { SeasonCardButton } from "@/features/manager/SeasonSummaryCard";
+import {
+  useClubs,
+  useHeadToHead,
+  useManager,
+  useManagers,
+  useMe,
+  useSeasonSummaries,
+} from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 const card = "rounded-lg border border-border bg-surface p-3";
@@ -102,6 +111,13 @@ export function ManagerPage() {
           <Overview profile={profile.data} clubs={clubs} />
           {h2h.data && <HeadToHeadView data={h2h.data} title="Seninle ikili geçmiş" />}
           <Honours profile={profile.data} clubs={clubs} />
+          {isFeatureReady("seasonSummary") && (
+            <SeasonSummaries
+              userId={profile.data.manager.userId}
+              managerName={profile.data.manager.name}
+              clubs={clubs}
+            />
+          )}
           <ClubHistory profile={profile.data} clubs={clubs} />
         </>
       )}
@@ -229,6 +245,46 @@ function Honours({ profile, clubs }: { profile: ManagerProfile; clubs: Map<strin
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Sezon özeti kartları (GAME_DESIGN › Sezon özeti kartı): ödül töreninden sonra, sezon sezon. */
+function SeasonSummaries({
+  userId,
+  managerName,
+  clubs,
+}: {
+  userId: string;
+  managerName: string;
+  clubs: Map<string, Club>;
+}) {
+  const summaries = useSeasonSummaries(userId);
+  const cards = summaries.data?.cards ?? [];
+  if (cards.length === 0) return null;
+  return (
+    <section aria-label="Sezon özetleri" className={card}>
+      <h2 className={sectionTitle}>Sezon özetleri</h2>
+      <ul className="flex flex-col gap-1">
+        {cards.map((c) => {
+          const club = clubs.get(c.clubId) ?? null;
+          return (
+            <li key={c.season} className="flex min-h-11 items-center gap-2 text-sm">
+              {club && <ClubBadge club={club} size="sm" />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">
+                  {c.season}. sezon · {c.clubName}
+                </span>
+                <span className="block text-xs text-muted tabular-nums">
+                  {c.position !== null && `${c.position}. sıra · `}
+                  {c.league.wins}G {c.league.draws}B {c.league.losses}M
+                </span>
+              </span>
+              <SeasonCardButton card={c} managerName={managerName} club={club} />
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

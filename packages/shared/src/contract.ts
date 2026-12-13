@@ -212,6 +212,7 @@ import {
 } from "./goal-of-week";
 import { PlayerTeamOfWeekCountSchema, TeamOfWeekOverviewSchema } from "./team-of-week";
 import { LeagueRecordsSchema } from "./league-records";
+import { SeasonSummariesSchema } from "./season-summary";
 import { HeadToHeadSchema, ManagerProfileSchema, ManagerSummarySchema } from "./manager";
 import { MatchPreviewSchema } from "./match-preview";
 import { PlayerProfileSchema, PlayerPublicSchema } from "./player";
@@ -2425,6 +2426,17 @@ export const contractPart3 = {
     method: "GET",
     path: "/league/records",
     response: LeagueRecordsSchema,
+    access: "user",
+  }),
+  /**
+   * Menajerin sezon özeti kartları (GAME_DESIGN › Sezon özeti kartı), yeniden eskiye: ödül töreni
+   * açıklanmış, iptal edilmemiş sezonlar. 404 `not_found` (kullanıcı yok ya da hiç menajerlik yapmadı).
+   */
+  getSeasonSummaries: endpoint({
+    method: "GET",
+    path: "/managers/:userId/season-summaries",
+    params: z.object({ userId: IdSchema }).strict(),
+    response: SeasonSummariesSchema,
     access: "user",
   }),
 } as const;

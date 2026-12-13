@@ -702,6 +702,13 @@ export const SETTINGS = {
     default: 5,
     description: "Haftanın golü aday sayısı (zorluk puanı en yüksek goller)",
   },
+  // GAME_DESIGN › Sezon özeti kartı (öneri sayı, TODO(design)).
+  "seasonSummary.minRatedMatches": {
+    schema: z.number().int().min(1).max(60),
+    default: 5,
+    description:
+      "Sezon özeti kartında en yüksek puanlı oyuncu ve alımlar için gereken en az maç (puanı olan)",
+  },
   // GAME_DESIGN › Ayın menajeri (öneri sayı, TODO(design)).
   "awards.managerOfMonthReward": {
     schema: z.number().int().min(0).max(100_000),

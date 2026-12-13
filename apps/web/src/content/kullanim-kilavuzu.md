@@ -683,6 +683,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Menajer sayfası:** Müze kulübü anlatır, menajer sayfası kişiyi. Kulüp el değiştirse de kayıt menajerle kalır. Sezon sayısı, galibiyet / beraberlik / mağlubiyet ve galibiyet yüzdesi, şampiyonluklar, en iyi lig sırası, oyuncularının ödülleri, iddiadaki net jeton ve yönettiği kulüpler burada. Kulüp sayfasında menajerin adına dokununca da açılır.
 - **İkili geçmiş:** İki menajer arasındaki resmi maçlar (lig, kupa, play-off): galibiyet, beraberlik, mağlubiyet, goller, en farklı maç ve son 5 maç. Dostluk maçları ve Salı Turnuvası ayrı satırda sayılır. Ana sayfadaki sıradaki maç kartında, maç ekranında ve başka bir menajerin sayfasında görünür.
 - Bot kulüple oynanan maçlar genel sayılara girer; botla ikili geçmiş tutulmaz.
+- **Sezon özeti kartı:** Sezon sonu ödül töreni açıklanınca menajer sayfasında **Sezon özetleri** bölümüne o sezonun kartı eklenir. Kartta lig sırası ve galibiyet / beraberlik / mağlubiyet, gol kralın, puanı en yüksek oyuncun, en iyi ve en kötü açık artırma alımın (ödediğin paraya göre maç puanı), sana en çok puan kaybettiren menajer, en farklı galibiyetin, sezon hedefinin sonucu ve iddiadaki net jetonun yazar. **Kart** düğmesiyle görseli indirir ya da paylaşırsın. Puanlı sıralamalara en az 5 maç oynayan oyuncu girer.
 
 ### Sezon hedefi (**Sezon hedefi**)
 

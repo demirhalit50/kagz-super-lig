@@ -353,6 +353,14 @@ export const useManager = (userId: string | undefined) =>
     enabled: !!userId,
   });
 
+/** Menajerin sezon özeti kartları (yeniden eskiye). */
+export const useSeasonSummaries = (userId: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["manager", userId, "season-summaries"],
+    queryFn: () => api.getSeasonSummaries({ params: { userId: userId! } }),
+    enabled: !!userId && enabled,
+  });
+
 /** İki menajerin ikili geçmişi; sayılar `userId` açısından. */
 export const useHeadToHead = (userId: string | undefined, opponentUserId: string | undefined) =>
   useQuery({

@@ -57,6 +57,7 @@ import { managerRoutes } from "./routes/managers";
 import { museumRoutes } from "./routes/museum";
 import { teamOfWeekRoutes } from "./routes/team-of-week";
 import { leagueRecordsRoutes } from "./routes/league-records";
+import { seasonSummaryRoutes } from "./routes/season-summary";
 import { matchFixingRoutes } from "./routes/match-fixing";
 import { newsRoutes } from "./routes/news";
 import { sealRoutes } from "./routes/seals";
@@ -211,6 +212,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   museumRoutes(app, deps);
   teamOfWeekRoutes(app, deps);
   leagueRecordsRoutes(app, deps);
+  seasonSummaryRoutes(app, deps);
   matchFixingRoutes(app, deps);
   managerRoutes(app, deps);
   seasonGoalRoutes(app, deps);
