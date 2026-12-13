@@ -27,6 +27,7 @@ import type {
   Competition,
   RestartSeasonBody,
   AdmitJoiningBody,
+  SeasonRescheduleBody,
   StartSeasonBody,
   GoalOfWeekOverview,
   SeasonGoalKind,
@@ -240,6 +241,15 @@ export function useUpdateClubIdentity() {
 /** Admin: sırada bekleyen kulüpler ve sezon başladı mı (Bekleyen kulüpleri lige al). */
 export const useJoiningClubs = (enabled: boolean) =>
   useQuery({ queryKey: ["joining-clubs"], queryFn: () => api.adminJoiningClubs(), enabled });
+
+/** Admin: kalan lig maçlarını bugünkü takvime taşıma önizlemesi (409: taşınacak maç yok). */
+export const useSeasonReschedulePreview = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["season-reschedule"],
+    queryFn: () => api.adminSeasonReschedulePreview(),
+    enabled,
+    retry: false,
+  });
 
 /** Admin: şüpheli maçlar (GAME_DESIGN › Şike tespiti). */
 export const useMatchFixingCases = () =>
@@ -802,6 +812,11 @@ export const useCloseTransferWindow = () =>
 export const useRestartSeason = () =>
   useAdminMutation((body: RestartSeasonBody) => api.adminRestartSeason({ body }), LEAGUE_KEYS);
 
+export const useSeasonReschedule = () =>
+  useAdminMutation(
+    (body: SeasonRescheduleBody) => api.adminSeasonReschedule({ body }),
+    [...LEAGUE_KEYS, ["season-reschedule"]],
+  );
 export const useAdmitJoiningClubs = () =>
   useAdminMutation((body: AdmitJoiningBody) => api.adminAdmitJoiningClubs({ body }), LEAGUE_KEYS);
 

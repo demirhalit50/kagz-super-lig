@@ -425,4 +425,25 @@ describe("bekleyen kulüpleri lige al (mock)", () => {
       code: "no_joining_clubs",
     });
   });
+
+  it("ekranda kalan maçlar yeni takvime taşınır; ikinci kez düğme kapalı", async () => {
+    const season = await freshSeason();
+    renderAdmin("/admin");
+    const button = await screen.findByRole("button", { name: /Kalan maçları yeni takvime taşı/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Kalan maçları yeni takvime taşı" });
+    expect(dialog).toHaveTextContent(/Oynanmış ve kilitli maçlar yerinde kalır/);
+    fireEvent.change(within(dialog).getByLabelText(/Gerekçe/), { target: { value: reason } });
+    fireEvent.change(within(dialog).getByLabelText(/sezon numarasını yaz/), {
+      target: { value: String(season) },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Taşı" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await lastAudit()).toMatchObject({
+      action: "season.reschedule",
+      target: String(season),
+    });
+    expect(await screen.findByText("Kalan maçlar zaten bugünkü takvimde.")).toBeInTheDocument();
+  });
 });

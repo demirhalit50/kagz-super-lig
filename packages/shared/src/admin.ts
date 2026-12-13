@@ -197,6 +197,32 @@ export const AdmitJoiningResponseSchema = z
 export type AdmitJoiningResponse = z.infer<typeof AdmitJoiningResponseSchema>;
 
 /**
+ * Kalan lig maçlarını bugünkü takvime taşı (Halit kararı, 2026-12-13; GAME_DESIGN › Lig ve sezon
+ * yapısı › Oyun haftası). `keptMatchdays` yerinde kalan maç günü, `movedMatchdays` / `moved` günü
+ * değişen maç günü / lig maçı, `previousEndsAt` / `endsAt` ligin son maçı önce / sonra,
+ * `cupRoundsMoved` kayan kupa turu, `friendlyClashes` yeni günlere 2 saatten yakın kalan (taşınmayan)
+ * dostluk maçı.
+ */
+export const SeasonRescheduleSchema = z
+  .object({
+    season: z.number().int().min(1),
+    keptMatchdays: z.number().int().min(0),
+    movedMatchdays: z.number().int().min(0),
+    moved: z.number().int().min(0),
+    previousEndsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    cupRoundsMoved: z.number().int().min(0),
+    friendlyClashes: z.number().int().min(0),
+  })
+  .strict();
+export type SeasonReschedule = z.infer<typeof SeasonRescheduleSchema>;
+
+export const SeasonRescheduleBodySchema = z
+  .object({ season: z.number().int().min(1), reason: ReasonSchema })
+  .strict();
+export type SeasonRescheduleBody = z.infer<typeof SeasonRescheduleBodySchema>;
+
+/**
  * Transfer dönemini aç / kapat (Halit kararı, 2026-12-04; GAME_DESIGN › Transfer › Admin aç/kapat).
  * - **Aç:** Sıradaki planlanmış dönem hemen açılır ve dalgalar o andan başlar (takvimdeki dönemin
  *   yerine geçer). Takvimde dönem yoksa sunucu sezonun durumuna göre yeni bir dönem açar. 409

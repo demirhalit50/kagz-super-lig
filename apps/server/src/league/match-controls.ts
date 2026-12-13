@@ -163,7 +163,7 @@ export async function cancelFixture(
  * edilmemiş olmalı (409 `season_mismatch`); canlı maç varken 409 `match_live`. Sezonun bütün maç
  * satırları işlem boyunca kilitlenir (maç günü işi araya giremez).
  */
-async function lockRunningSeason(tx: Db, season: number, what: string): Promise<void> {
+export async function lockRunningSeason(tx: Db, season: number, what: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${SEASON_LOCK})`);
   const current = await currentSeason(tx);
   const [row] = await tx

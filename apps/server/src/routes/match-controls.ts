@@ -13,6 +13,8 @@ import {
   restartSeason,
 } from "../league/match-controls";
 import { dayIn } from "../league/season-redraw";
+import { previewReschedule, rescheduleSeason } from "../league/season-reschedule";
+import { currentSeason } from "../league/service";
 import { closeTransferWindow, openTransferWindow } from "../league/transfer-window";
 import { getSetting } from "../settings/service";
 import { toFixture } from "./matches";
@@ -70,6 +72,15 @@ export function matchControlRoutes(app: FastifyInstance, deps: AppDeps) {
   registerRoute(app, contract.adminAdmitJoiningClubs, async ({ body, user }) =>
     admitJoiningClubs(db, { season: body.season, reason: body.reason }, user, clock()),
   );
+
+  registerRoute(app, contract.adminSeasonReschedulePreview, async () =>
+    previewReschedule(db, await currentSeason(db), clock()),
+  );
+
+  registerRoute(app, contract.adminSeasonReschedule, async ({ body, user }) => {
+    await backup?.run("takvim-tasima");
+    return rescheduleSeason(db, { season: body.season, reason: body.reason }, user, clock());
+  });
 
   registerRoute(app, contract.adminOpenTransferWindow, async ({ body, user }) =>
     openTransferWindow(db, { actor: user, reason: body.reason, now: clock() }),
