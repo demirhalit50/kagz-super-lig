@@ -70,11 +70,12 @@ export const SETTINGS = {
       "Tembel oyuncunun 75. dakikadan sonra kondisyon kaybındaki artış oranı (0,15 = %15 daha hızlı)",
   },
   // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
-  // ~65–77 kondisyonla bitirir; ortalama oyuncu 3 günde tama yakın toparlanır, yaşlı ve kondisyonu
-  // düşük oyuncu eksik başlar.
+  // ~65–77 kondisyonla bitirir; yaşlı ve kondisyonu düşük oyuncu eksik başlar. Haftada üç maç günüyle
+  // iki maç arası (2–3 gün) oyun içinde bir haftadır: 10 → 30 (Halit kararı, 2026-12-13); ortalama
+  // oyuncu bir günde tama yakın toparlanır.
   "condition.recoveryPerDay": {
     schema: z.number().min(0).max(100),
-    default: 10,
+    default: 30,
     description: "Maçlar arası kondisyon toparlanması (gün başına puan, ortalama oyuncu)",
   },
   "condition.recoveryAgeFrom": {
@@ -180,8 +181,9 @@ export const SETTINGS = {
   },
   "attributeTraining.daysAtFullPoints": {
     schema: z.number().int().min(1).max(365),
-    // Kullanıcı kararı (2026-12-09): 28 gün çok uzundu, haftada +5.
-    default: 7,
+    // Kullanıcı kararı (2026-12-09): 28 gün çok uzundu, haftada +5. Haftada üç maç günüyle iki maç
+    // arası (oyun içinde bir hafta) +5: 7 → 2 (Halit kararı, 2026-12-13).
+    default: 2,
     description:
       "Bütün puanlar tek oyuncudayken özelliğin 1 artması (ekranda +5) için gereken antrenman günü (puan yarıya inerse süre iki katı)",
   },
@@ -512,15 +514,17 @@ export const SETTINGS = {
   },
   "league.matchdayCron": {
     schema: z.string().min(9),
-    // GAME_DESIGN › Lig ve sezon yapısı: haftada bir, Cuma 22:00 (Halit kararı, 2026-12-04).
-    default: "0 22 * * 5",
+    // GAME_DESIGN › Lig ve sezon yapısı: haftada üç, Pazartesi, Çarşamba ve Cuma 22:00 (Halit
+    // kararı, 2026-12-13; önce haftada bir, Cuma). İki maç arası oyun içinde bir hafta sayılır.
+    default: "0 22 * * 1,3,5",
     description: "Maç günü zamanlaması (cron)",
   },
   // GAME_DESIGN › Admin paneli › Bekleyen kulüpleri lige al (kullanıcı isteği, 2026-12-09).
-  // Hamıbıra onayı (2026-12-09): Çarşamba 22:00 ve 36 saat.
+  // Hamıbıra onayı (2026-12-09): 36 saat. Gün Çarşamba'ydı; Çarşamba maç günü olunca Pazar
+  // 22:00 (Halit kararı, 2026-12-13).
   "league.catchUpCron": {
     schema: z.string().min(9),
-    default: "0 22 * * 3",
+    default: "0 22 * * 0",
     description:
       "Sezon ortasında lige alınan kulüp için ek maç günü adayları (cron, lig saat diliminde)",
   },
@@ -783,9 +787,11 @@ export const SETTINGS = {
     description: "Sarı kart sınırına ulaşmanın cezası (maç)",
   },
   // Halit kararı (2026-12-06): en çok 20 gün, uzun sakatlık nadir (GAME_DESIGN › Sakatlık).
+  // Haftada üç maç günüyle süreler üçte bire indi (Halit kararı, 2026-12-13): kaçırılan maç sayısı
+  // haftada bir maç günündeki gibi kalır (önce [2, 5, 9, 14, 17, 20]).
   "injury.days": {
     schema: z.array(z.number().min(0).max(60)).min(1).max(10),
-    default: [2, 5, 9, 14, 17, 20],
+    default: [1, 2, 3, 5, 6, 7],
     description:
       "Sakatlık süresi (gün): motorun verdiği ağırlık 1, 2, 3, 4, 5, 6 için sırayla (olasılık %45, %25, %15, %10, –, %5)",
   },

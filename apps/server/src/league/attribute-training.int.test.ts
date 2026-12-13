@@ -19,6 +19,7 @@ import {
   fixtures,
   playerHistory,
   players,
+  settings,
 } from "../db/schema";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
@@ -62,6 +63,8 @@ describe.runIf(HAS_TEST_DB)("özellik antrenmanı (gerçek veritabanı)", () => 
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
+    // Testin sayıları 7 günlük tura göre (varsayılan 2026-12-13'te 2 oldu); mekanizma aynı.
+    await db.insert(settings).values({ key: "attributeTraining.daysAtFullPoints", value: 7 });
     [A, B] = (await seedTestLeague(db, 2)) as [TestClub, TestClub];
     app = await buildApp({ db, config: testConfig });
     cookieA = await login(app, A.email);

@@ -75,6 +75,9 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
+    // Kondisyoner testinin sayıları günde 10 puanlık toparlanmaya göre (varsayılan 2026-12-13'te 30
+    // oldu; 30'la herkes tama çıkıp fark görünmüyor); mekanizma aynı.
+    await db.insert(settings).values({ key: "condition.recoveryPerDay", value: 10 });
     [A, B, C] = (await seedTestLeague(db, 3)) as [TestClub, TestClub, TestClub];
     app = await buildApp({ db, config: testConfig });
     cookieB = await login(app, B.email);

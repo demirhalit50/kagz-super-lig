@@ -107,7 +107,8 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
   2. Genel averaj.
   3. Atılan gol.
   4. Kura sırası (kimse değiştiremez).
-- **Maç günü:** Varsayılan olarak haftada bir, **Cuma 22:00**. Kesin tarihler **Fikstür**'dedir.
+- **Maç günü:** Varsayılan olarak haftada üç, **Pazartesi, Çarşamba ve Cuma 22:00**. Kesin tarihler **Fikstür**'dedir.
+- **Oyun haftası:** İki maç arası oyunun içinde bir hafta sayılır. Oyuncular bu arada bir haftalık dinlenir ve antrenman yapar; her sezon bir yıl gibi geçer.
 - **Kupa maçları:** Varsayılan olarak **Perşembe 21:00**.
 - **Fikstür kurası:** Doğrulanabilir. Kura sırasını kimse seçemez; lig her sıfırlandığında eşleşmeler farklı çıkar.
 
@@ -184,22 +185,22 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 ### Kondisyon
 
 - Maçta oynayan oyuncu maçı bitirdiği kondisyonla kalır, sonraki maça kadar toparlanır.
-- Ortalama oyuncu günde yaklaşık 10 puan toparlanır.
+- Ortalama oyuncu günde yaklaşık 30 puan toparlanır; iki maç arasında tama yakın toparlanır.
 - 28 yaşından sonra toparlanma yavaşlar. Kondisyon özelliği yüksek oyuncu daha hızlı toparlanır.
 - Maçta oynamayan oyuncu dinlenir.
 - Kondisyonu düşük oyuncu maçta daha çabuk yorulur. %60'ın altı sarı görünür.
 
 ### Sakatlık
 
-- Sakatlık **gün** ile ölçülür, en çok **20 gün** sürer:
+- Sakatlık **gün** ile ölçülür, en çok **7 gün** sürer (haftada üç maç günü var):
 
-| Süre   | Olasılık |
-| ------ | -------- |
-| 2 gün  | %45      |
-| 5 gün  | %25      |
-| 9 gün  | %15      |
-| 14 gün | %10      |
-| 20 gün | %5       |
+| Süre  | Olasılık |
+| ----- | -------- |
+| 1 gün | %45      |
+| 2 gün | %25      |
+| 3 gün | %15      |
+| 5 gün | %10      |
+| 7 gün | %5       |
 
 - Sakat oyuncu iyileşene kadar **hiçbir maçta oynamaz.** Ekranda kalan gün (bir günden azsa saat) görünür.
 - Sakat oyuncu **antrenman yapmaz**: o günlerde gelişmez, özellik antrenmanı da bekler.
@@ -406,7 +407,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Örnek:** 17 yaşında, MY 50, potansiyeli 85 olan ortalama bir oyuncu düzenli oynarsa yaklaşık 21 yaşında 71'e, 25'inde 76'ya çıkar. Bu, sezonda yaklaşık 5–7 MY demektir.
 - **Özellik antrenmanı:**
   - Kulübünün **6 antrenman puanı** vardır. Puanları **en çok 3 oyuncuya** dağıtırsın; her oyuncu tek bir özellik çalışır.
-  - **Süre:** 6 puanla seçilen özellik 1 haftada (7 gün) ekranda +5 artar. Artış gün gün gelir: 6 puanla neredeyse her gün +1. 3 puanla 2 hafta, 2 puanla 3 hafta, 1 puanla 6 hafta sürer.
+  - **Süre:** 6 puanla seçilen özellik 2 günde (iki maç arası) ekranda +5 artar. Artış gün gün gelir. 3 puanla 4 gün, 2 puanla 6 gün, 1 puanla 12 gün sürer.
   - İlerleme her sabah 06:00'da işlenir; sezon başlamadan ve sezon arasında da durmaz (normal gelişim ise sezon içinde işler).
   - +5 tamamlanınca antrenman bitmez, aynı özellikte yeni tura geçer; sen bitirene ya da değiştirene kadar sürer. Yarıda bitirirsen ya da başka özelliğe geçersen o güne kadar gelen puanlar oyuncuda kalır.
   - **Sınır:** Potansiyel aşılamaz: sınıra dayanan özellik durur, antrenman biter ve puanlar geri gelir. Özellik 20'ye (100) varınca da antrenman biter. 20'deki özellik çalışılmaz. Saha oyuncusu kalecilik çalışamaz.
@@ -852,7 +853,7 @@ Son sezonunda **Sözleşmeyi yenile** demezsen sezon sonunda serbest kalır ve h
 - Dalganın süresi bitmiş olabilir.
 
 **Sakat oyuncum ne zaman döner?**
-Oyuncu sayfasında ve kadroda kalan gün yazar. En çok 20 gün sürer.
+Oyuncu sayfasında ve kadroda kalan gün yazar. En çok 7 gün sürer.
 
 **Oyuncularım neden gelişmiyor?**
 Şunlardan birine bak:
