@@ -742,8 +742,11 @@ function seedAudit() {
 }
 
 /** Testler için (ve modül yüklenince): hesapları, davetleri, taktikleri ve oturumu başa döndürür. */
+/** Kalan maçları yeni takvime taşıma (mock): bir kez taşınınca önizleme 0 gösterir. */
+let mockRescheduled = false;
 export function resetMockSession() {
   resetTournaments();
+  mockRescheduled = false;
   resetMatchFixing();
   resetTeamOfWeek();
   resetSeasonGoals();
@@ -895,6 +898,27 @@ const identityOf = (c: Club): ClubIdentity => ({
   secondaryColor: c.secondaryColor,
   kitPattern: c.kitPattern ?? "plain",
 });
+
+function mockReschedulePreview() {
+  const league = fixtures.filter((f) => !f.competition || f.competition === "league");
+  const ahead = league.filter((f) => f.status === "scheduled");
+  if (ahead.length === 0) return null;
+  const days = (list: typeof league) => new Set(list.map((f) => f.scheduledAt)).size;
+  const last = league.reduce((m, f) => (f.scheduledAt > m ? f.scheduledAt : m), "");
+  return {
+    season: league[0]!.season,
+    keptMatchdays: days(league) - days(ahead),
+    movedMatchdays: mockRescheduled ? 0 : days(ahead),
+    moved: mockRescheduled ? 0 : ahead.length,
+    previousEndsAt: last,
+    // Haftada üç maç günüyle kalan süre üçte bire iner (yaklaşık).
+    endsAt: mockRescheduled
+      ? last
+      : new Date(Date.now() + (Date.parse(last) - Date.now()) / 3).toISOString(),
+    cupRoundsMoved: 0,
+    friendlyClashes: 0,
+  };
+}
 
 export const handlers = [
   handle(contract.health, () => ({
@@ -2854,6 +2878,30 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return result;
+  }),
+  handle(contract.adminSeasonReschedulePreview, () => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const preview = mockReschedulePreview();
+    if (!preview) return error(409, "nothing_to_move", "Ligin taşınacak maçı yok");
+    return preview;
+  }),
+  handle(contract.adminSeasonReschedule, ({ body }) => {
+    if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminSeasonReschedule.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe geçersiz");
+    const preview = mockReschedulePreview();
+    if (!preview || preview.movedMatchdays === 0) {
+      return error(409, "nothing_to_move", "Kalan maçlar zaten bugünkü takvimde");
+    }
+    if (parsed.data.season !== preview.season)
+      return error(409, "season_mismatch", "Sezon değişmiş");
+    // Mock'ta tarihler değişmez: taşındı diye işaretlenir.
+    mockRescheduled = true;
+    writeAudit(session.user(), "season.reschedule", String(preview.season), null, {
+      ...preview,
+      reason: parsed.data.reason,
+    });
+    return preview;
   }),
   handle(contract.adminUpdatePlayer, ({ params, body }) => {
     if (session.user()?.role !== "admin") return error(403, "forbidden", "Yetkin yok");

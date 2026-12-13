@@ -9,6 +9,8 @@ import {
   JoiningClubsSchema,
   AdmitJoiningBodySchema,
   AdmitJoiningResponseSchema,
+  SeasonRescheduleBodySchema,
+  SeasonRescheduleSchema,
   ResetLeagueBodySchema,
   TransferWindowBodySchema,
   ResetLeagueResponseSchema,
@@ -2166,6 +2168,24 @@ export const contractPart2 = {
     path: "/admin/seasons/current/admit-joining",
     body: AdmitJoiningBodySchema,
     response: AdmitJoiningResponseSchema,
+    access: "admin",
+  }),
+  /**
+   * Kalan lig maçlarını bugünkü takvime taşıma önizlemesi (bkz. `SeasonRescheduleSchema`). 409
+   * `nothing_to_move`.
+   */
+  adminSeasonReschedulePreview: endpoint({
+    method: "GET",
+    path: "/admin/seasons/current/reschedule",
+    response: SeasonRescheduleSchema,
+    access: "admin",
+  }),
+  /** Kalan lig maçlarını bugünkü takvime taşı. 409 `season_mismatch`, `match_live`, `nothing_to_move`. */
+  adminSeasonReschedule: endpoint({
+    method: "POST",
+    path: "/admin/seasons/current/reschedule",
+    body: SeasonRescheduleBodySchema,
+    response: SeasonRescheduleSchema,
     access: "admin",
   }),
   /** Transfer dönemini hemen aç (bkz. `TransferWindowBodySchema`). 409 `auction_open`. */
