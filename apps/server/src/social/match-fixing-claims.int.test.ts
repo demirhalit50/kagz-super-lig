@@ -9,7 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { inboxMessages, settings, users } from "../db/schema";
+import { inboxMessages, news, settings, users } from "../db/schema";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import {
   addAdmin,
@@ -100,9 +100,16 @@ describe.runIf(HAS_TEST_DB)("şike iddiası (gerçek veritabanı)", () => {
       {
         upheld: false,
         note: "Kaleci sakattı, şike değil",
+        announce: true,
       },
     );
     expect(decided.statusCode).toBe(200);
+    // Karar ve not haberde; iddia edenin kulübü yazılmaz.
+    const claimNews = await db.select().from(news).where(eq(news.kind, "matchFixing"));
+    expect(claimNews).toHaveLength(1);
+    expect(claimNews[0]!.title).toBe("Şike iddiası yersiz bulundu");
+    expect(claimNews[0]!.body).toContain("Kaleci sakattı, şike değil");
+    expect(claimNews[0]!.clubIds).toEqual([]);
     expect(MatchFixingClaimSchema.parse(decided.json())).toMatchObject({
       status: "rejected",
       decisionNote: "Kaleci sakattı, şike değil",

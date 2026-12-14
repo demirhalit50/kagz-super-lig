@@ -23,6 +23,7 @@ import {
 } from "../db/schema";
 import { wageCap } from "../domain/pricing";
 import { formPoints, ticketIncome, type Result } from "../domain/tickets";
+import { isClosedDoorFixture } from "../social/match-fixing-penalty";
 import { getSetting } from "../settings/service";
 import { listedPlayerIds, pricingRules } from "./auction";
 import { seasonState, wageRow } from "./contracts";
@@ -265,7 +266,10 @@ export async function recordMatchFinance(
     // Derbide stadyum daha dolu (GAME_DESIGN › Derbiler).
     fixture.derby ? await getSetting(tx, "derby.attendanceBonus") : 0,
   );
-  const tickets = score === null ? 0 : Math.round((fullTickets * divisionFactor) / 1_000) * 1_000;
+  // Şike cezası: taraftarsız maçta bilet geliri yok.
+  const closedDoors = await isClosedDoorFixture(tx, fixture);
+  const tickets =
+    score === null || closedDoors ? 0 : Math.round((fullTickets * divisionFactor) / 1_000) * 1_000;
   const winBonus = await getSetting(tx, "economy.winBonus");
   const drawBonus = await getSetting(tx, "economy.drawBonus");
 

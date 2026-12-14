@@ -2268,6 +2268,27 @@ export const SETTINGS = {
     description:
       "Şike moral cezası: sonraki kaç lig maçında bütün oyuncuların özelliklerinden ne kadar düşülür",
   },
+  // Canlı maçta zayıflatan oyuncu değişikliği (Halit isteği, 2026-12-14). TODO(design): sayılar
+  // öneri; kadro gücü işaretiyle aynı ölçek (yuva gücü, MY).
+  "matchFixing.liveSubs": {
+    schema: z.object({
+      /** Değişiklik başına serbest güç kaybı. */
+      free: z.number().min(0).max(20),
+      /** Serbest kısmı aşan her güç puanı başına şüphe puanı. */
+      perPoint: z.number().min(0).max(20),
+      max: z.number().int().min(0).max(100),
+    }),
+    default: { free: 3, perPoint: 3, max: 30 },
+    description:
+      "Şike: canlı maçta giren oyuncu çıkandan zayıfsa (sakat çıkan hariç) şüphe puanı: serbest fark, puan başına, en çok",
+  },
+  // Taraftarsız maç cezası (Halit isteği, 2026-12-14). TODO(design): maç sayısı öneri.
+  "matchFixing.closedDoorMatches": {
+    schema: z.number().int().min(1).max(10),
+    default: 1,
+    description:
+      "Şike taraftarsız maç cezası: kulübün kaç iç saha lig maçı seyircisiz oynanır (bilet geliri ve ev sahibi avantajı yok)",
+  },
   "matchFixing.simulations": {
     schema: z.number().int().min(10).max(1000),
     // Kullanıcı kararı (~200).

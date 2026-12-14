@@ -1,4 +1,6 @@
 import type {
+  LiveTacticOrder,
+  MatchEvent,
   MatchFixingCase,
   MatchFixingCases,
   MatchFixingSuspect,
@@ -6,7 +8,13 @@ import type {
   TeamInstructions,
   User,
 } from "@kagz/shared";
-import { MATCH_FIXING_SIGNAL_LABELS } from "@kagz/shared";
+import {
+  FORMATION_LAYOUTS,
+  MATCH_FIXING_SIGNAL_LABELS,
+  liveFirstHalfEnd,
+  liveOrderTime,
+  liveTeamAt,
+} from "@kagz/shared";
 import { and, desc, eq, gte, inArray, lt, lte, max, ne, or, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
@@ -14,6 +22,7 @@ import {
   clubs,
   fixtures,
   inboxMessages,
+  matchEvents,
   matchInputs,
   matches,
   players,
@@ -173,13 +182,46 @@ async function unbalancedTrade(
   });
 }
 
+/**
+ * Menajerin canlı değişiklikleri: oyuncu değişiklikleri (çıkanın o anki yuva mevkisiyle; o ana
+ * kadar sakatlanan çıkan sayılmaz) ve kurulan dizilişler (GAME_DESIGN › Şike tespiti).
+ */
+export function liveChanges(
+  team: MatchInput["home"],
+  side: Side,
+  orders: readonly LiveTacticOrder[],
+  events: readonly MatchEvent[],
+): Pick<SuspicionContext, "liveSubs" | "liveShapes"> {
+  const firstHalfEnd = liveFirstHalfEnd(events);
+  const liveSubs: NonNullable<SuspicionContext["liveSubs"]>[number][] = [];
+  const liveShapes: NonNullable<SuspicionContext["liveShapes"]>[number][] = [];
+  for (const o of orders) {
+    if (o.side !== side || !o.change) continue;
+    const t = liveOrderTime(o, firstHalfEnd);
+    if (o.change.shape) liveShapes.push(o.change.shape);
+    if (!o.change.substitutions?.length) continue;
+    const before = liveTeamAt(team.tactic, side, orders, events, t - 1);
+    const layout = FORMATION_LAYOUTS[before.formation];
+    for (const s of o.change.substitutions) {
+      const injured = events.some(
+        (e) => e.type === "injury" && e.side === side && e.playerId === s.outPlayerId && e.t <= t,
+      );
+      if (injured) continue;
+      const slot = before.lineup.find((l) => l.playerId === s.outPlayerId)?.slot;
+      const position = slot === undefined ? undefined : layout[slot]?.position;
+      if (position) liveSubs.push({ ...s, slot: position });
+    }
+  }
+  return { liveSubs, liveShapes };
+}
+
 async function suspicionContext(
   tx: Db,
   fixture: FixtureRow,
   side: Side,
   clubId: string,
   ownerUserId: string,
-  orders: readonly { side: Side; change?: { instructions?: TeamInstructions } }[],
+  orders: readonly LiveTacticOrder[],
   rules: MatchFixingRules,
 ): Promise<SuspicionContext> {
   const opponentId = side === "home" ? fixture.awayClubId : fixture.homeClubId;
@@ -245,6 +287,25 @@ export async function scoreMatchFixing(
 ): Promise<void> {
   if (fixture.competition !== "league") return;
   const rules = await getSetting(tx, "matchFixing.rules");
+  const liveRules = await getSetting(tx, "matchFixing.liveSubs");
+  // Canlı değişikliklerin zamanı ve sakatlıklar için maçın olayları (oynatılırken yazıldı).
+  const events = (
+    await tx
+      .select({
+        type: matchEvents.type,
+        side: matchEvents.side,
+        t: matchEvents.t,
+        added: matchEvents.added,
+        playerId: matchEvents.playerId,
+        targetPlayerId: matchEvents.targetPlayerId,
+      })
+      .from(matchEvents)
+      .where(eq(matchEvents.fixtureId, fixture.id))
+  ).map((e) => ({
+    ...e,
+    side: e.side ?? undefined,
+    added: e.added ?? undefined,
+  })) as unknown as MatchEvent[];
   const [match] = await tx
     .select({ orders: matches.liveOrders, home: matches.homeScore, away: matches.awayScore })
     .from(matches)
@@ -257,16 +318,12 @@ export async function scoreMatchFixing(
   for (const side of ["home", "away"] as const) {
     const club = byId.get(side === "home" ? fixture.homeClubId : fixture.awayClubId);
     if (!club || club.isBot || !club.ownerUserId) continue;
-    const ctx = await suspicionContext(
-      tx,
-      fixture,
-      side,
-      club.id,
-      club.ownerUserId,
-      (match?.orders ?? []) as Parameters<typeof suspicionContext>[5],
-      rules,
-    );
-    const result = computeSuspicion(input[side], ctx, rules);
+    const orders = (match?.orders ?? []) as LiveTacticOrder[];
+    const ctx = {
+      ...(await suspicionContext(tx, fixture, side, club.id, club.ownerUserId, orders, rules)),
+      ...liveChanges(input[side], side, orders, events),
+    };
+    const result = computeSuspicion(input[side], ctx, rules, liveRules);
     const values = {
       fixtureId: fixture.id,
       clubId: club.id,

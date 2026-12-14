@@ -27,7 +27,7 @@ import { coupons, matchFixingScores, walletTransactions } from "../db/schema-soc
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { balanceOf } from "./betting";
-import { matchFixingMorale } from "./match-fixing-penalty";
+import { isClosedDoorFixture, matchFixingMorale } from "./match-fixing-penalty";
 import { runDueMatchFixingSimulation } from "./match-fixing-simulation";
 import {
   addAdmin,
@@ -213,12 +213,18 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
       fine: 1_000_000,
       cancelBets: true,
       morale: true,
+      closedDoors: true,
       announce: true,
       message: "Bir daha olmasın.",
     });
     expect(res.statusCode, res.body).toBe(200);
     const result = MatchFixingPenaltyResultSchema.parse(res.json());
-    expect(result.penalty).toMatchObject({ clubId: A.id, points: 3, fine: 1_000_000 });
+    expect(result.penalty).toMatchObject({
+      clubId: A.id,
+      points: 3,
+      fine: 1_000_000,
+      closedDoorMatches: 1,
+    });
     expect(result.bets).toMatchObject({ coupons: 1, liveBets: 0, reclaimed: 200 });
     // Maç void sayıldı: kupon 100 öder, kazanılan 200 geri alınır.
     expect(await balanceOf(db, owner!.id)).toBe(before - 200);
@@ -234,6 +240,7 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
     const items = await db.select().from(news).where(eq(news.kind, "matchFixing"));
     expect(items).toHaveLength(1);
     expect(items[0]!.body).toContain("Bir daha olmasın.");
+    expect(items[0]!.body).toContain("taraftarsız");
 
     // İkinci kez kupon iptali olmaz.
     const again = await post(`/admin/match-fixing/${fixtureId}/penalty`, adminCookie, {
@@ -257,13 +264,30 @@ describe.runIf(HAS_TEST_DB)("şike tespiti (gerçek veritabanı)", () => {
     expect(await matchFixingMorale(db, A.id, next)).toBeLessThan(0);
     expect(await matchFixingMorale(db, A.id, f!)).toBe(0);
     expect(await matchFixingMorale(db, B.id, next)).toBe(0);
+    // Taraftarsız: A'nın sonraki iç saha lig maçı; deplasman, kupa ve geçmiş maç değil.
+    const home = {
+      homeClubId: A.id,
+      competition: "league" as const,
+      scheduledAt: next.scheduledAt,
+    };
+    expect(await isClosedDoorFixture(db, home)).toBe(true);
+    expect(await isClosedDoorFixture(db, { ...home, homeClubId: B.id })).toBe(false);
+    expect(await isClosedDoorFixture(db, { ...home, competition: "cup" })).toBe(false);
+    expect(await isClosedDoorFixture(db, { ...home, scheduledAt: f!.scheduledAt })).toBe(false);
 
     // Diğer kulüp temize çıkar; tarama kararları gösterir.
     const cleared = await post(`/admin/match-fixing/${fixtureId}/clear`, adminCookie, {
       clubId: B.id,
       reason: "Normal maç, sorun yok",
+      announce: true,
+      message: "Kötü gün, şike yok.",
     });
     expect(cleared.statusCode, cleared.body).toBe(200);
+    const clearNews = await db.select().from(news).where(eq(news.kind, "matchFixing"));
+    expect(clearNews).toHaveLength(2);
+    expect(clearNews.find((n) => n.title.includes("temize çıktı"))!.body).toContain(
+      "Kötü gün, şike yok.",
+    );
     const after = MatchFixingDetailSchema.parse(cleared.json());
     expect(after.betsCancelled).toBe(true);
     expect(after.penalties).toHaveLength(1);

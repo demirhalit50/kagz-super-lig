@@ -701,6 +701,13 @@
       "when": 1797038185693,
       "tag": "0099_league_records",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797277321977,
+      "tag": "0100_pink_diamondback",
+      "breakpoints": true
     }
   ]
 }

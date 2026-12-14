@@ -321,6 +321,7 @@ export function mockPenalize(
     fine: body.fine,
     cancelBets: body.cancelBets,
     morale: body.morale,
+    closedDoorMatches: body.closedDoors ? 1 : 0,
     announced: body.announce,
     reason: body.reason,
     createdAt: new Date().toISOString(),

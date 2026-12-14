@@ -73,7 +73,7 @@ import { runDueTeamsOfWeek } from "../social/team-of-week";
 import { runDueManagerOfMonth } from "../social/manager-of-month";
 import { runLeagueRecords } from "../social/league-records";
 import { scoreMatchFixing } from "../social/match-fixing";
-import { matchFixingMorale } from "../social/match-fixing-penalty";
+import { isClosedDoorFixture, matchFixingMorale } from "../social/match-fixing-penalty";
 import { runDueMatchFixingSimulation } from "../social/match-fixing-simulation";
 import type { VoiceBackend } from "../voice/livekit";
 import { closeEndedMatchRooms } from "../voice/rooms";
@@ -401,6 +401,8 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
         ...(playoff ?? {}),
         // Salı Turnuvası: tarafsız saha; berabere biterse uzatmasız penaltılar.
         ...(fixture.competition === "tournament" ? tournamentMatchConfig() : {}),
+        // Şike cezası: taraftarsız maçta ev sahibi avantajı yok.
+        ...((await isClosedDoorFixture(tx, fixture)) ? { homeAdvantage: 0 } : {}),
       },
       home: {
         ...(await loadTeam(tx, fixture.homeClubId, fixture, recovery, friendly)),

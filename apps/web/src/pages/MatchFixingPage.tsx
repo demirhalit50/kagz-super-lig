@@ -345,6 +345,7 @@ function DecideClaimSheet({
   const { decideClaim } = useMatchFixingDecision(detail.fixtureId);
   const [upheld, setUpheld] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
+  const [announceClaim, setAnnounceClaim] = useState(true);
   return (
     <ActionSheet
       title={`İddia: ${claim.claimantClubName}`}
@@ -357,14 +358,15 @@ function DecideClaimSheet({
       onSubmit={() =>
         upheld !== null &&
         decideClaim.mutate(
-          { claimId: claim.id, body: { upheld, note: note.trim() } },
+          { claimId: claim.id, body: { upheld, note: note.trim(), announce: announceClaim } },
           { onSuccess: onClose },
         )
       }
     >
       <p className="text-sm text-muted">
-        Karar ve not iddia edene gider; işlem kaydında yalnızca adminler görür. Ceza vermek için
-        kulübün kartındaki “Ceza ver”i kullan.
+        Karar ve not iddia edene gider; işlem kaydında yalnızca adminler görür. Duyurursan karar ve
+        not haber akışına da düşer (iddia edenin adı yazılmaz). Ceza vermek için kulübün kartındaki
+        “Ceza ver”i kullan.
       </p>
       <div className="grid grid-cols-2 gap-2">
         <Button
@@ -394,6 +396,9 @@ function DecideClaimSheet({
         />
         <span className="text-xs text-muted">En az 5 karakter.</span>
       </label>
+      <Check checked={announceClaim} onChange={setAnnounceClaim}>
+        Kararı ve notu haber akışında duyur
+      </Check>
     </ActionSheet>
   );
 }
@@ -476,6 +481,7 @@ function PenaltiesCard({ detail }: { detail: MatchFixingDetail }) {
                   p.fine > 0 && `${formatMoney(p.fine)} para cezası`,
                   p.cancelBets && "kuponlar iptal",
                   p.morale && "moral cezası",
+                  p.closedDoorMatches > 0 && `${p.closedDoorMatches} maç taraftarsız`,
                   p.announced && "duyuruldu",
                 ]
                   .filter(Boolean)
@@ -547,6 +553,7 @@ function PenaltySheet({
   const [fine, setFine] = useState("0");
   const [cancelBets, setCancelBets] = useState(false);
   const [morale, setMorale] = useState(false);
+  const [closedDoors, setClosedDoors] = useState(false);
   const [announce, setAnnounce] = useState(true);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -560,7 +567,7 @@ function PenaltySheet({
     Number.isInteger(f) &&
     f >= 0 &&
     f <= MATCH_FIXING_MAX_FINE &&
-    (p > 0 || f > 0 || cancelBets || morale || announce);
+    (p > 0 || f > 0 || cancelBets || morale || closedDoors || announce);
 
   if (done) {
     return (
@@ -587,6 +594,7 @@ function PenaltySheet({
             fine: f,
             cancelBets,
             morale,
+            closedDoors,
             announce,
             ...(message.trim() ? { message: message.trim() } : {}),
           },
@@ -639,6 +647,10 @@ function PenaltySheet({
       <Check checked={morale} onChange={setMorale}>
         Moral cezası (sonraki lig maçlarında takım zayıf oynar)
       </Check>
+      <Check checked={closedDoors} onChange={setClosedDoors}>
+        Taraftarsız maç (sonraki iç saha lig maçı seyircisiz: bilet geliri ve ev sahibi avantajı
+        yok)
+      </Check>
       <Check checked={announce} onChange={setAnnounce}>
         Haber akışında herkese duyur
       </Check>
@@ -669,6 +681,8 @@ function ClearSheet({
 }) {
   const { clear } = useMatchFixingDecision(detail.fixtureId);
   const [reason, setReason] = useState("");
+  const [announce, setAnnounce] = useState(true);
+  const [message, setMessage] = useState("");
   return (
     <ActionSheet
       title={`Temiz: ${suspect.clubName}`}
@@ -678,13 +692,35 @@ function ClearSheet({
       error={adminErrorMessage(clear.error)}
       onClose={onClose}
       onSubmit={() =>
-        clear.mutate({ clubId: suspect.clubId, reason: reason.trim() }, { onSuccess: onClose })
+        clear.mutate(
+          {
+            clubId: suspect.clubId,
+            reason: reason.trim(),
+            announce,
+            ...(announce && message.trim() ? { message: message.trim() } : {}),
+          },
+          { onSuccess: onClose },
+        )
       }
     >
       <p className="text-sm">
         Bu maçta şike görmediğini kayda geçirirsin. Kulübe bir şey olmaz; vaka listede temiz
         görünür.
       </p>
+      <Check checked={announce} onChange={setAnnounce}>
+        Sonucu haber akışında duyur
+      </Check>
+      {announce && (
+        <label className="flex flex-col gap-1 text-sm">
+          Duyuruya eklenecek not (isteğe bağlı)
+          <textarea
+            className={cn(fieldClass, "min-h-16")}
+            value={message}
+            maxLength={MATCH_FIXING_MESSAGE_MAX}
+            onChange={(e) => setMessage(e.target.value)}
+          />
+        </label>
+      )}
       <ReasonField value={reason} onChange={setReason} />
     </ActionSheet>
   );

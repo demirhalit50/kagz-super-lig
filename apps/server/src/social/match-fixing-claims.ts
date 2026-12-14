@@ -10,9 +10,10 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
-import { clubs, fixtures, inboxMessages } from "../db/schema";
+import { clubs, fixtures, inboxMessages, news } from "../db/schema";
 import { matchFixingClaims } from "../db/schema-social";
 import { HttpError, notFound } from "../http/errors";
+import { SYSTEM_NEWS_AUTHOR } from "../league/big-moments";
 import { currentSeason } from "../league/service";
 import { getSetting } from "../settings/service";
 import { decidableFixture } from "./match-fixing-penalty";
@@ -207,6 +208,25 @@ export async function decideMatchFixingClaim(
         createdAt: now,
       })
       .onConflictDoNothing({ target: [inboxMessages.userId, inboxMessages.key] });
+    if (body.announce) {
+      // Haber: karar ve not; iddia edenin adı yazılmaz (Halit isteği, 2026-12-14).
+      await tx.insert(news).values({
+        kind: "matchFixing",
+        title: `Şike iddiası ${body.upheld ? "yerinde bulundu" : "yersiz bulundu"}`,
+        body: [
+          `Lig yönetimi ${claim!.match} (${claim!.round}. hafta) maçı için yapılan şike iddiasını inceledi ve ${
+            body.upheld ? "yerinde" : "yersiz"
+          } buldu.`,
+          `Lig yönetiminin notu: ${body.note}`,
+        ].join("\n"),
+        author: SYSTEM_NEWS_AUTHOR,
+        source: "system",
+        fixtureId: row.fixtureId,
+        clubIds: [],
+        playerIds: [],
+        createdAt: now,
+      });
+    }
     await writeAudit(tx, {
       actor,
       action: "matchFixing.claimDecision",
