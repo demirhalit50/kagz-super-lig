@@ -308,6 +308,7 @@ export const BettingRulesSchema = z
   .object({
     winReward: z.number().int().min(0),
     drawReward: z.number().int().min(0),
+    lossReward: z.number().int().min(0),
     startBalance: z.number().int().min(0),
     minStake: z.number().int().min(1),
     maxStake: z.number().int().min(1),
@@ -412,6 +413,8 @@ export const WALLET_TX_KINDS = [
   "start",
   "matchWin",
   "matchDraw",
+  /** Kaybedilen maçın jetonu (Halit kararı, 2026-12-14). */
+  "matchLoss",
   "stake",
   "payout",
   "purchase",

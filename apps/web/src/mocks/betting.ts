@@ -417,6 +417,14 @@ export function wallet(fixtures: Fixture[], user: User, rules: BettingRules): Wa
         amount: rules.drawReward,
         refId: f.id,
       });
+    else if (rules.lossReward > 0)
+      txs.push({
+        id: `tx-${f.id}`,
+        at: f.scheduledAt,
+        kind: "matchLoss",
+        amount: rules.lossReward,
+        refId: f.id,
+      });
   }
   for (const c of coupons.filter((x) => x.userId === user.id)) {
     txs.push({

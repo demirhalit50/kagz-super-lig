@@ -121,6 +121,7 @@ describe("kendi maçı", () => {
 const rules: BettingRules = {
   winReward: 1000,
   drawReward: 400,
+  lossReward: 0,
   startBalance: 1000,
   minStake: 10,
   maxStake: 500,

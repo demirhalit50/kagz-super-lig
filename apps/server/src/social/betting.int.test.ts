@@ -182,9 +182,9 @@ describe.runIf(HAS_TEST_DB)("iddia ve jeton (gerçek veritabanı)", () => {
     expect(await settleBetting(db, now)).toEqual({ fixtures: 1, coupons: 3, liveBets: 0 });
     expect(await settleBetting(db, now)).toEqual({ fixtures: 0, coupons: 0, liveBets: 0 });
 
-    // A: 1000 ödül + kupon 1 (banko tuttu, ek seçim ertelendi) + kupon 2 (banko ertelendi: 1,00).
+    // A: 1500 ödül + kupon 1 (banko tuttu, ek seçim ertelendi) + kupon 2 (banko ertelendi: 1,00).
     const a = await wallet("A");
-    expect(a.balance).toBe(1000 + Math.floor(500 * wonOdds) + 500);
+    expect(a.balance).toBe(1500 + Math.floor(500 * wonOdds) + 500);
     expect(a.transactions.filter((t) => t.kind === "matchWin")).toHaveLength(1);
     const list = CouponsSchema.parse((await call("A", "GET", "/betting/coupons")).json());
     expect(list.map((c) => c.status)).toEqual(["won", "won"]);
@@ -192,12 +192,13 @@ describe.runIf(HAS_TEST_DB)("iddia ve jeton (gerçek veritabanı)", () => {
 
     // Misafir: favorisi A kazandı (ödül), kuponu yandı.
     const g = await wallet("guest");
-    expect(g.balance).toBe(1000 - 100 + 1000);
+    expect(g.balance).toBe(1000 - 100 + 1500);
     const gc = CouponsSchema.parse((await call("guest", "GET", "/betting/coupons")).json());
     expect(gc[0]).toMatchObject({ status: "lost", payout: 0 });
 
-    // B kaybetti: ödül yok.
-    expect((await wallet("B")).balance).toBe(1000);
+    // B kaybetti: kaybedilen maçın jetonu (600).
+    expect((await wallet("B")).balance).toBe(1000 + 600);
+    expect((await wallet("B")).transactions.filter((t) => t.kind === "matchLoss")).toHaveLength(1);
   });
 
   it("hükmen maçta maç ödülü yok", async () => {

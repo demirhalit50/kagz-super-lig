@@ -58,6 +58,7 @@ const TX_LABELS: Record<WalletTx["kind"], string> = {
   start: "Başlangıç jetonu",
   matchWin: "Takımın kazandı",
   matchDraw: "Takımın berabere kaldı",
+  matchLoss: "Takımın kaybetti",
   stake: "Kupon oynandı",
   payout: "Kupon kazandı",
   purchase: "Kara market",

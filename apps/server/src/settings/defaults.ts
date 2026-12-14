@@ -553,13 +553,18 @@ export const SETTINGS = {
   },
   "betting.winReward": {
     schema: z.number().int().min(0).max(1000000),
-    default: 1000,
+    default: 1500,
     description: "İddia: kulübün (misafirde favorinin) kazandığı maç başına jeton",
   },
   "betting.drawReward": {
     schema: z.number().int().min(0).max(1000000),
-    default: 400,
+    default: 1000,
     description: "İddia: berabere kalınan maç başına jeton",
+  },
+  "betting.lossReward": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 600,
+    description: "İddia: kaybedilen maç başına jeton (Halit kararı, 2026-12-14)",
   },
   "betting.minStake": {
     schema: z.number().int().min(1).max(1000000),
