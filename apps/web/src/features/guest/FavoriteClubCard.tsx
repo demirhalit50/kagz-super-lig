@@ -63,9 +63,9 @@ export function FavoriteClubCard() {
       </select>
       <p className="text-xs text-muted">
         Favori takımın kazandığı maçta {rules?.winReward ?? "…"}, berabere kaldığı maçta{" "}
-        {rules?.drawReward ?? "…"} jeton kazanırsın; jetonla iddia oynar, kara marketten kişisel
-        eşya alırsın. Favorini istediğin zaman değiştirebilirsin; ödül, maçtan 1 saat önce favorin
-        olan takıma göre verilir.
+        {rules?.drawReward ?? "…"}, kaybettiği maçta {rules?.lossReward ?? "…"} jeton kazanırsın;
+        jetonla iddia oynar, kara marketten kişisel eşya alırsın. Favorini istediğin zaman
+        değiştirebilirsin; ödül, maçtan 1 saat önce favorin olan takıma göre verilir.
       </p>
       {save.error && (
         <p role="alert" className="text-sm text-danger">

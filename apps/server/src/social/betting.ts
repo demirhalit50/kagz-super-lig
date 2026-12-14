@@ -51,6 +51,7 @@ export async function bettingRules(db: Db): Promise<BettingRules> {
   return {
     winReward: await getSetting(db, "betting.winReward"),
     drawReward: await getSetting(db, "betting.drawReward"),
+    lossReward: await getSetting(db, "betting.lossReward"),
     startBalance: await getSetting(db, "betting.startBalance"),
     minStake: await getSetting(db, "betting.minStake"),
     maxStake: await getSetting(db, "betting.maxStake"),
@@ -411,15 +412,25 @@ export async function settleBetting(
       .select({ id: clubs.id, owner: clubs.ownerUserId })
       .from(clubs)
       .where(inArray(clubs.id, [f.homeClubId, f.awayClubId]));
-    const rewards: { userId: string; kind: "matchWin" | "matchDraw"; amount: number }[] = [];
+    const rewards: {
+      userId: string;
+      kind: "matchWin" | "matchDraw" | "matchLoss";
+      amount: number;
+    }[] = [];
     for (const [clubId, mine, theirs] of [
       [f.homeClubId, f.homeScore, f.awayScore],
       [f.awayClubId, f.awayScore, f.homeScore],
     ] as const) {
       // Hükmen maç oynanmadı: kuponları gibi maç ödülü de yok (Halit kararı, 2026-12-04).
-      if (f.forfeit || mine < theirs) continue;
-      const kind = mine > theirs ? "matchWin" : "matchDraw";
-      const amount = kind === "matchWin" ? rules.winReward : rules.drawReward;
+      if (f.forfeit) continue;
+      const kind = mine > theirs ? "matchWin" : mine === theirs ? "matchDraw" : "matchLoss";
+      const amount =
+        kind === "matchWin"
+          ? rules.winReward
+          : kind === "matchDraw"
+            ? rules.drawReward
+            : rules.lossReward;
+      if (amount <= 0) continue;
       const owner = owners.find((c) => c.id === clubId)?.owner;
       const fans = await usersFavoring(db, clubId, lockAt);
       for (const userId of new Set([...(owner ? [owner] : []), ...fans])) {

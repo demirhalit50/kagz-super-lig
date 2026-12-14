@@ -718,7 +718,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 - **Jeton:** Kişisel hesabındır, kulüp bütçesinden tamamen ayrıdır. **Gerçek parayla alınmaz, gerçek paraya çevrilmez.**
   - Başlangıçta 1000 jeton.
-  - Kulübün kazandığı her maçta +1000, berabere kaldığı her maçta +400.
+  - Kulübün kazandığı her maçta +1500, berabere kaldığı her maçta +1000, kaybettiği her maçta +600 (hükmen maçta yok).
 - **Kupon:**
   - Maçtan 1 dakika öncesine kadar oynanır. Yatırım 10–500 jeton.
   - **Standart sekme:** 1-X-2, çifte şans, ilk yarı, ilk yarı/maç sonu, 2,5 alt/üst, karşılıklı gol, toplam gol aralığı, tam skor.
@@ -761,7 +761,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 - Misafir siteyi gezer, maçları izler, haberleri okur ama kulüp yönetmez.
 - **Jeton ve iddia:** 1000 jetonla başlar ve iddia oynar. Kendi maçı olmadığı için "kendi maçı" kısıtı yoktur.
-- **Favori takım:** Ana sayfadan bir takım seçer, istediği zaman değiştirir. Favorisi kazanınca 1000, berabere kalınca 400 jeton alır.
+- **Favori takım:** Ana sayfadan bir takım seçer, istediği zaman değiştirir. Favorisi kazanınca 1500, berabere kalınca 1000, kaybedince 600 jeton alır.
 - **Kara market:** Yalnızca kişisel kozmetik alır. Kulüp eşyası, trol ve ayna alamaz.
 - **Menajer olmak:** Yönetici kulüplü bir davet gönderirse misafir menajer olur; jetonu kalır.
 

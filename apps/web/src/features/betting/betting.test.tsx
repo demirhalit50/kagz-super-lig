@@ -48,8 +48,9 @@ describe("iddia (mock)", () => {
     const sum = w.transactions.reduce((a, t) => a + t.amount, 0);
     expect(w.balance).toBe(sum);
     for (const t of w.transactions) {
-      if (t.kind === "matchWin") expect(t.amount).toBe(1000);
-      if (t.kind === "matchDraw") expect(t.amount).toBe(400);
+      if (t.kind === "matchWin") expect(t.amount).toBe(1500);
+      if (t.kind === "matchDraw") expect(t.amount).toBe(1000);
+      if (t.kind === "matchLoss") expect(t.amount).toBe(600);
     }
   });
 

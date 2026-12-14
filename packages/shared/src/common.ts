@@ -35,7 +35,7 @@ export const UserSchema = z
     clubId: IdSchema.nullable(),
     /**
      * Yalnızca misafirde: favori takım (henüz seçmediyse null). Favori takımın kazandığı / berabere
-     * kaldığı maçta menajerlerle aynı jeton ödülü yatar (`betting.winReward` / `drawReward`).
+     * kaldığı maçta menajerlerle aynı jeton ödülü yatar (`betting.winReward` / `drawReward` / `lossReward`).
      */
     favoriteClubId: IdSchema.nullable().optional(),
     /**
