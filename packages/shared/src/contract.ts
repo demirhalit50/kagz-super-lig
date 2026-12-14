@@ -146,6 +146,7 @@ import {
 import { LiveSpeedBodySchema, LiveStateSchema } from "./live";
 import { LiveTacticChangeSchema, LiveTacticStatusSchema } from "./live-tactic";
 import { LiveScoutSchema } from "./live-scout";
+import { LiveRoundSchema } from "./live-round";
 import { CompetitionSchema, FixtureSchema, MatchDetailSchema, MatchReplaySchema } from "./match";
 import { NewsItemSchema, NewsPageSchema, NewsQuerySchema } from "./news";
 import {
@@ -1980,6 +1981,19 @@ export const contractPart2 = {
     path: "/matches/:fixtureId/live/scout",
     params: z.object({ fixtureId: IdSchema }).strict(),
     response: LiveScoutSchema,
+    access: "user",
+  }),
+  /**
+   * Canlı maç ekranında diğer maçlar ve canlı puan durumu (GAME_DESIGN › Maç izleme kuralları ›
+   * Diğer maçlar ve canlı puan durumu; bkz. `live-round.ts`). Lig üyelerine açık (seyirci dahil).
+   * Her maçın skoru kendi ortak saatiyle açılmış gollerdir. Maç yoksa 404, canlı değilse 409
+   * `match_not_live`.
+   */
+  getLiveRound: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/live/round",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: LiveRoundSchema,
     access: "user",
   }),
   /**

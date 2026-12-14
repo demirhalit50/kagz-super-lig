@@ -441,7 +441,15 @@ function LiveTacticForm({ form }: { form: LiveTacticDraft }) {
               verim kaybeder.
             </p>
           )}
-          <RolesEditor draft={draft} players={players} onChange={setDraft} />
+          {status.condition && (
+            <p className="text-xs text-muted">% = oyuncunun şu anki kondisyonu.</p>
+          )}
+          <RolesEditor
+            draft={draft}
+            players={players}
+            onChange={setDraft}
+            condition={(id) => status.condition?.[id]}
+          />
         </section>
 
         <section aria-labelledby="lt-ins" className="flex flex-col gap-2">

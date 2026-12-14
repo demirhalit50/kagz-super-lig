@@ -7,6 +7,7 @@ import {
   type Role,
 } from "@kagz/shared";
 import { AbilityBadge } from "@/components/AbilityBadge";
+import { LOW_CONDITION } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { setRole, type LineupDraft } from "./lineup-editor";
 
@@ -37,10 +38,16 @@ export function RolesEditor({
   draft,
   players,
   onChange,
+  condition,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
   onChange: (next: LineupDraft) => void;
+  /**
+   * Canlı maçta oyuncunun o anki kondisyonu (0–100); verilirse adın yanında "%NN" görünür,
+   * düşükse uyarı renginde.
+   */
+  condition?: (playerId: string) => number | undefined;
 }) {
   const byId = new Map(players.map((p) => [p.id, p]));
   const layout = FORMATION_LAYOUTS[draft.formation];
@@ -50,6 +57,7 @@ export function RolesEditor({
         const p = draft.slots[i] ? byId.get(draft.slots[i]!) : undefined;
         const role = draft.roles[i]!;
         const name = p ? `${p.firstName} ${p.lastName}` : "Boş yuva";
+        const cond = p ? condition?.(p.id) : undefined;
         return (
           <li key={i} className="rounded-lg border border-border bg-surface p-3">
             <div className="mb-2 flex items-center gap-2 text-sm">
@@ -57,6 +65,17 @@ export function RolesEditor({
                 {POSITION_LABELS[slot.position]}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+              {cond !== undefined && (
+                <span
+                  className={cn(
+                    "shrink-0 text-xs tabular-nums",
+                    cond < LOW_CONDITION ? "font-semibold text-warning" : "text-muted",
+                  )}
+                >
+                  <span aria-hidden="true">%{cond}</span>
+                  <span className="sr-only">Kondisyon %{cond}</span>
+                </span>
+              )}
               {p && <AbilityBadge value={p.currentAbility} size="sm" />}
             </div>
             <div

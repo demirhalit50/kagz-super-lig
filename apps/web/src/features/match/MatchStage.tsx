@@ -72,6 +72,8 @@ export interface MatchStageProps {
   /** İki kulüp: marşları ve gol müzikleri çalar (GAME_DESIGN › Ses ve müzik). */
   homeClubId?: string;
   awayClubId?: string;
+  /** Ek panel sekmesi (canlı maçta "Skorlar": diğer maçlar ve canlı puan durumu). */
+  extraPanel?: { label: string; content: ReactNode };
 }
 
 export interface AiCommentary {
@@ -102,6 +104,7 @@ export function MatchStage({
   abilities,
   homeClubId,
   awayClubId,
+  extraPanel,
 }: MatchStageProps) {
   const [useAi, setUseAi] = useState(true);
   const ai = useAi ? aiCommentary : null;
@@ -121,7 +124,10 @@ export function MatchStage({
   const onPitch = useMemo(() => lineupsAt(lineups, events, count), [lineups, events, count]);
   const carrier = useMemo(() => ballCarrier(events, count, onPitch), [events, count, onPitch]);
 
-  const [panel, setPanel] = useState<PanelId>("feed");
+  const [panel, setPanel] = useState<PanelId | "extra">("feed");
+  const tabs: readonly { id: PanelId | "extra"; label: string }[] = extraPanel
+    ? [...PANEL_TABS, { id: "extra", label: extraPanel.label }]
+    : PANEL_TABS;
   const fullPressure = useMemo(() => computePressure(events), [events]);
   const pressureMax = useMemo(
     () => Math.max(1, ...fullPressure.map((s) => Math.max(s.home, s.away))),
@@ -264,13 +270,16 @@ export function MatchStage({
 
         <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
           {/* Panel sekmeleri */}
-          {/* Dar yan panelde (telefon yatay) yazı küçülür; yine sığmazsa sekmeler kayar. */}
+          {/*
+            Dar yan panelde (telefon yatay) yazı küçülür, boşluk daralır (beş sekme sığsın); yine
+            sığmazsa sekmeler kayar.
+          */}
           <div
             role="tablist"
             aria-label="Maç panelleri"
             className="flex overflow-x-auto border-b border-border"
           >
-            {PANEL_TABS.map((tab) => (
+            {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -280,7 +289,7 @@ export function MatchStage({
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => setPanel(tab.id)}
                 className={cn(
-                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap @2xl:px-1 @2xl:text-xs",
+                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap @2xl:px-1 @2xl:text-xs @2xl:max-lg:px-0.5 @2xl:max-lg:text-[11px] @2xl:max-lg:tracking-tight",
                   panel === tab.id
                     ? "border-home text-foreground"
                     : "border-transparent text-muted",
@@ -394,6 +403,8 @@ export function MatchStage({
                 awayName={awayName}
               />
             )}
+
+            {panel === "extra" && extraPanel?.content}
           </div>
         </div>
       </div>

@@ -155,6 +155,40 @@ describe("canlı taktik (mock)", () => {
     expect(within(bench).getAllByText(/^%\d+$/)).toHaveLength(s.bench.length);
   });
 
+  it("Taktik penceresi rollerde kondisyonu gösterir; %60 altı sarı", async () => {
+    const s = await status();
+    const tired = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const fresh = s.lineup.find((x) => x.slot === 0)!.playerId;
+    const condition = { ...s.condition, [tired]: 52, [fresh]: 88 };
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () =>
+        HttpResponse.json({ ...s, condition }),
+      ),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveTacticPanel fixtureId={LIVE_FIXTURE_ID} players={players} />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const name = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    const roleItem = async (id: string) =>
+      (await screen.findByRole("radiogroup", { name: new RegExp(`${name(id)}: rol`) })).closest(
+        "li",
+      )!;
+    const tiredItem = await roleItem(tired);
+    expect(within(tiredItem).getByText("Kondisyon %52")).toBeInTheDocument();
+    expect(within(tiredItem).getByText("%52").parentElement).toHaveClass("text-warning");
+    const freshItem = await roleItem(fresh);
+    expect(within(freshItem).getByText("%88").parentElement).not.toHaveClass("text-warning");
+    expect(screen.getByText("% = oyuncunun şu anki kondisyonu.")).toBeInTheDocument();
+  });
+
   it("sol pano: sahadaki oyuncu ve yedek seçilip değiştirilir, Taktik penceresi aynı taslağı görür", async () => {
     const s = await status();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
