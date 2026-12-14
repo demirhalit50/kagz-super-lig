@@ -56,7 +56,7 @@ export function matchFixingRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   );
 
   registerRoute(app, contract.adminClearMatchFixing, async ({ params, body, user }) => {
-    await clearMatchFixing(db, params.fixtureId, body, user!);
+    await clearMatchFixing(db, params.fixtureId, body, user!, clock());
     return detail(params.fixtureId, user!);
   });
 }

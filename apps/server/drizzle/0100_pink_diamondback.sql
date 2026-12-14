@@ -1,0 +1,1 @@
+ALTER TABLE "match_fixing_penalties" ADD COLUMN "closed_door_matches" integer DEFAULT 0 NOT NULL;

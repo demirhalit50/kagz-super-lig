@@ -59,6 +59,43 @@ function sabotage(t: MatchInput["home"]): MatchInput["home"] {
 }
 
 describe("şüphe puanı", () => {
+  it("canlı maçta güçlü oyuncunun yerine zayıf oyuncu ve kaleye saha oyuncusu puan getirir", () => {
+    const t = team();
+    const starters = new Set(t.tactic.lineup.map((l) => l.playerId));
+    const strength = (id: string) => {
+      const p = t.players.find((x) => x.id === id)!;
+      return computeCurrentAbility(p.attributes, p.position);
+    };
+    // En güçlü saha oyuncusu çıkar, en zayıf yedek girer.
+    const out = [...t.tactic.lineup]
+      .filter((l) => l.slot > 0)
+      .sort((a, b) => strength(b.playerId) - strength(a.playerId))[0]!.playerId;
+    const weakest = t.players
+      .filter((p) => !starters.has(p.id) && p.position !== "GK")
+      .sort((a, b) => strength(a.id) - strength(b.id))[0]!;
+    const slot = t.players.find((p) => p.id === out)!.position;
+    const sub = computeSuspicion(
+      t,
+      { ...calm, liveSubs: [{ outPlayerId: out, inPlayerId: weakest.id, slot }] },
+      rules,
+    );
+    expect(sub.signals.map((x) => x.kind)).toContain("liveSubs");
+    // Aynı oyuncu sakat çıkınca (bağlam listesi boş) puan yok.
+    expect(computeSuspicion(t, { ...calm, liveSubs: [] }, rules).points).toBe(0);
+
+    // Canlı dizilişte kaleye saha oyuncusu: mevki işareti.
+    const keeper = t.tactic.lineup.find((l) => l.slot === 0)!.playerId;
+    const field = t.tactic.lineup.find((l) => l.slot === 5)!.playerId;
+    const shape = {
+      formation: t.tactic.formation,
+      lineup: t.tactic.lineup.map((l) =>
+        l.slot === 0 ? { ...l, playerId: field } : l.slot === 5 ? { ...l, playerId: keeper } : l,
+      ),
+    };
+    const moved = computeSuspicion(t, { ...calm, liveShapes: [shape] }, rules);
+    expect(moved.signals.map((x) => x.kind)).toContain("position");
+  });
+
   it("en iyi dizilim ve olağan taktikle puan yok", () => {
     const r = computeSuspicion(team(), calm, rules);
     expect(r.points).toBe(0);

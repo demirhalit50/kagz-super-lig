@@ -23,12 +23,21 @@ import type { SettingValue } from "../settings/defaults";
  */
 
 export type MatchFixingRules = SettingValue<"matchFixing.rules">;
+export type LiveSubRules = SettingValue<"matchFixing.liveSubs">;
+const DEFAULT_LIVE_SUB_RULES: LiveSubRules = { free: 3, perPoint: 3, max: 30 };
 type Team = MatchInput["home"];
 type InputPlayer = Team["players"][number];
 
 export interface SuspicionContext {
   /** Maçtaki canlı taktik değişikliklerinin takım talimatları (sırasıyla). */
   liveInstructions: readonly TeamInstructions[];
+  /**
+   * Menajerin canlı oyuncu değişiklikleri: çıkanın o anki yuva mevkisiyle. Sakatlanıp çıkan
+   * oyuncu buraya girmez. Yoksa boş.
+   */
+  liveSubs?: readonly { outPlayerId: string; inPlayerId: string; slot: InputPlayer["position"] }[];
+  /** Canlı değişikliklerle kurulan dizilişler (mevki işareti bunlara da bakar). Yoksa boş. */
+  liveShapes?: readonly Pick<Tactic, "formation" | "lineup">[];
   /** Menajerin bu maçtan önceki son lig maçlarının talimatları (yeniden eskiye). */
   recent: readonly Pick<TeamInstructions, "mentality" | "pressing">[];
   /** Menajer bu maçta kendi takımının kazanmamasına iddia oynadı mı. */
@@ -122,6 +131,7 @@ export function computeSuspicion(
   team: Team,
   ctx: SuspicionContext,
   rules: MatchFixingRules,
+  liveRules: LiveSubRules = DEFAULT_LIVE_SUB_RULES,
 ): SuspicionResult {
   const played = lineupEntries(team);
   const best = (() => {
@@ -150,13 +160,30 @@ export function computeSuspicion(
     `En iyi 11 ile sahadaki 11 arasında ortalama ${fmt(gap)} güç farkı`,
   );
 
-  // Mevkisi dışında oynayan.
+  // Mevkisi dışında oynayan: kilitteki ve canlı kurulan dizilişlerin en kötüsü.
   let far = 0;
   let keepers = 0;
-  for (const e of played) {
-    const penalty = positionPenalty(e.position, e.slotPosition);
-    if (penalty >= 1000) keepers++;
-    else if (penalty >= rules.position.minPenalty) far++;
+  const shapes = [
+    played,
+    ...(ctx.liveShapes ?? []).map((s) =>
+      lineupEntries(team, { ...team.tactic, formation: s.formation, lineup: s.lineup }),
+    ),
+  ];
+  for (const shape of shapes) {
+    let f = 0;
+    let k = 0;
+    for (const e of shape) {
+      const penalty = positionPenalty(e.position, e.slotPosition);
+      if (penalty >= 1000) k++;
+      else if (penalty >= rules.position.minPenalty) f++;
+    }
+    if (
+      f * rules.position.perPlayer + k * rules.position.keeper >
+      far * rules.position.perPlayer + keepers * rules.position.keeper
+    ) {
+      far = f;
+      keepers = k;
+    }
   }
   add(
     "position",
@@ -182,6 +209,29 @@ export function computeSuspicion(
     "passive",
     clamp((drop - rules.passive.free) * rules.passive.perPoint, rules.passive.max),
     `Oyun anlayışı + pres ${lowest}, son maçların ortalaması ${fmt(usual)}`,
+  );
+
+  // Zayıflatan canlı değişiklik: giren, çıkanın yuvasında çıkandan ne kadar zayıf.
+  const byId = new Map(team.players.map((pl) => [pl.id, pl]));
+  let subPoints = 0;
+  let weakSubs = 0;
+  let totalDrop = 0;
+  for (const s of ctx.liveSubs ?? []) {
+    const out = byId.get(s.outPlayerId);
+    const inn = byId.get(s.inPlayerId);
+    if (!out || !inn) continue;
+    const drop = ability(out, s.slot) - ability(inn, s.slot);
+    if (drop <= liveRules.free) continue;
+    weakSubs++;
+    totalDrop += drop;
+    subPoints += (drop - liveRules.free) * liveRules.perPoint;
+  }
+  add(
+    "liveSubs",
+    Math.round(clamp(subPoints, liveRules.max) * factor),
+    `${weakSubs} canlı değişiklikte giren oyuncu çıkandan ortalama ${fmt(
+      weakSubs ? totalDrop / weakSubs : 0,
+    )} güç zayıf`,
   );
 
   const lineupSignals = signals.reduce((s, x) => s + x.points, 0) > 0;

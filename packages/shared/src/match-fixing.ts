@@ -23,6 +23,8 @@ export const MATCH_FIXING_SIGNALS = [
   "strength",
   "position",
   "passive",
+  /** Canlı maçta zayıflatan oyuncu değişikliği (Halit isteği, 2026-12-14). */
+  "liveSubs",
   "ownBet",
   "othersBet",
   "race",
@@ -35,6 +37,7 @@ export const MATCH_FIXING_SIGNAL_LABELS: Record<MatchFixingSignalKind, string> =
   strength: "Kadro gücü düşüşü",
   position: "Mevkisi dışında oynayan",
   passive: "Aşırı pasif taktik",
+  liveSubs: "Zayıflatan canlı değişiklik",
   ownBet: "Kendi takımına karşı iddia",
   othersBet: "Başkasının iddiası",
   race: "Rakip yarışta",
@@ -176,6 +179,8 @@ export const DecideMatchFixingClaimBodySchema = z
   .object({
     upheld: z.boolean(),
     note: z.string().trim().min(5).max(MATCH_FIXING_NOTE_MAX),
+    /** Kararı ve notu haber akışında duyur (iddia edenin adı yazılmaz; Halit isteği, 2026-12-14). */
+    announce: z.boolean().optional(),
   })
   .strict();
 export type DecideMatchFixingClaimBody = z.infer<typeof DecideMatchFixingClaimBodySchema>;
@@ -201,6 +206,11 @@ export const MatchFixingPenaltyBodySchema = z
     fine: z.number().int().min(0).max(MATCH_FIXING_MAX_FINE),
     cancelBets: z.boolean(),
     morale: z.boolean(),
+    /**
+     * Taraftarsız maç cezası: kulübün sonraki iç saha lig maçları (sayısı `matchFixing.closedDoorMatches`)
+     * seyircisiz oynanır; bilet geliri yok, ev sahibi avantajı yok. Eski istemci göndermez.
+     */
+    closedDoors: z.boolean().optional(),
     /** Haber akışında herkese duyuru. */
     announce: z.boolean(),
     /** Duyuruya eklenecek adminin cümlesi (isteğe bağlı). */
@@ -218,6 +228,8 @@ export const MatchFixingPenaltySchema = z
     fine: z.number().int().min(0),
     cancelBets: z.boolean(),
     morale: z.boolean(),
+    /** Taraftarsız oynanacak iç saha lig maçı sayısı (0 = ceza yok). */
+    closedDoorMatches: z.number().int().min(0),
     announced: z.boolean(),
     reason: z.string(),
     createdAt: IsoDateTimeSchema,
@@ -248,7 +260,14 @@ export type MatchFixingPenaltyResult = z.infer<typeof MatchFixingPenaltyResultSc
 
 /** Vakayı temiz say (kulüp için). Kendi kulübünün maçında 403 `own_club_match`. */
 export const ClearMatchFixingBodySchema = z
-  .object({ clubId: IdSchema, reason: z.string().trim().min(5).max(200) })
+  .object({
+    clubId: IdSchema,
+    reason: z.string().trim().min(5).max(200),
+    /** İnceleme sonucunu haber akışında duyur (Halit isteği, 2026-12-14). */
+    announce: z.boolean().optional(),
+    /** Duyuruya eklenecek adminin notu (isteğe bağlı). */
+    message: z.string().trim().max(MATCH_FIXING_MESSAGE_MAX).optional(),
+  })
   .strict();
 export type ClearMatchFixingBody = z.infer<typeof ClearMatchFixingBodySchema>;
 

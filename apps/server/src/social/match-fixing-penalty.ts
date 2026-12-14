@@ -149,7 +149,7 @@ export async function cancelFixtureBets(
 function announcement(
   clubName: string,
   match: string,
-  p: { points: number; fine: number; cancelBets: boolean; morale: boolean },
+  p: { points: number; fine: number; cancelBets: boolean; morale: boolean; closedDoors: number },
   message: string | undefined,
 ): { title: string; body: string } {
   const lines = [
@@ -170,6 +170,10 @@ function announcement(
     lines.push(
       "• Soyunma odasında moral sıfırın altında: oyuncular bir süre başlarını kaldıramayacak.",
     );
+  if (p.closedDoors > 0)
+    lines.push(
+      `• Sonraki ${p.closedDoors === 1 ? "iç saha maçı" : `${p.closedDoors} iç saha maçı`} taraftarsız. Tribünler boş, gişe kapalı; alkışı da yuhayı da duvarlar yapacak.`,
+    );
   lines.push("Futbol sahada oynanır, masada değil. Bir dahaki sefere top da sizi affetmez.");
   if (message) lines.push(`Lig yönetiminin notu: ${message}`);
   return { title: `ŞİKE: ${clubName} cezayı yedi`, body: lines.join("\n") };
@@ -182,7 +186,14 @@ export async function penalizeMatchFixing(
   actor: Actor,
   now: Date,
 ): Promise<MatchFixingPenaltyResult> {
-  if (body.points === 0 && body.fine === 0 && !body.cancelBets && !body.morale && !body.announce) {
+  if (
+    body.points === 0 &&
+    body.fine === 0 &&
+    !body.cancelBets &&
+    !body.morale &&
+    !body.closedDoors &&
+    !body.announce
+  ) {
     throw new HttpError(400, "no_penalty", "En az bir ceza seç");
   }
   return db.transaction(async (transaction) => {
@@ -202,6 +213,9 @@ export async function penalizeMatchFixing(
     const clubName = names.get(body.clubId) ?? "?";
     const match = `${names.get(fixture.homeClubId) ?? "?"} – ${names.get(fixture.awayClubId) ?? "?"}`;
     const morale = body.morale ? await getSetting(tx, "matchFixing.moralePenalty") : null;
+    const closedDoors = body.closedDoors
+      ? await getSetting(tx, "matchFixing.closedDoorMatches")
+      : 0;
 
     const bets = body.cancelBets ? await cancelFixtureBets(tx, fixture.id, now) : null;
     if (body.points > 0) {
@@ -226,7 +240,7 @@ export async function penalizeMatchFixing(
       });
     }
     if (body.announce) {
-      const text = announcement(clubName, match, body, body.message);
+      const text = announcement(clubName, match, { ...body, closedDoors }, body.message);
       await tx.insert(news).values({
         kind: "matchFixing",
         title: text.title,
@@ -251,6 +265,7 @@ export async function penalizeMatchFixing(
         morale: body.morale,
         moraleMatches: morale?.matches ?? 0,
         moraleAmount: morale?.amount ?? 0,
+        closedDoorMatches: closedDoors,
         announced: body.announce,
         reason: body.reason,
         actorUserId: actor.id,
@@ -274,6 +289,7 @@ export async function penalizeMatchFixing(
         fine: body.fine,
         cancelBets: body.cancelBets,
         morale: body.morale,
+        closedDoorMatches: closedDoors,
         announce: body.announce,
         reason: body.reason,
         ...(bets ? { bets } : {}),
@@ -295,18 +311,34 @@ export function toPenalty(
     fine: r.fine,
     cancelBets: r.cancelBets,
     morale: r.morale,
+    closedDoorMatches: r.closedDoorMatches,
     announced: r.announced,
     reason: r.reason,
     createdAt: r.createdAt.toISOString(),
   };
 }
 
-/** Kulüp için vakayı temiz say (puan satırı varsa durumu `cleared`). */
+/** İnceleme sonucu "temiz" duyurusu (Halit isteği, 2026-12-14). */
+function clearAnnouncement(
+  clubName: string,
+  match: string,
+  message: string | undefined,
+): { title: string; body: string } {
+  const lines = [
+    `Lig yönetimi ${match} maçını mercek altına aldı ve inceledi: ${clubName} için şike bulunmadı.`,
+    "Dosya kapandı. Kötü oynamak suç değil, sadece üzücü.",
+  ];
+  if (message) lines.push(`Lig yönetiminin notu: ${message}`);
+  return { title: `Şike incelemesi: ${clubName} temize çıktı`, body: lines.join("\n") };
+}
+
+/** Kulüp için vakayı temiz say (puan satırı varsa durumu `cleared`); istenirse haberde duyurur. */
 export async function clearMatchFixing(
   db: Db,
   fixtureId: string,
   body: ClearMatchFixingBody,
   actor: Actor,
+  now: Date = new Date(),
 ): Promise<void> {
   await db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
@@ -322,15 +354,35 @@ export async function clearMatchFixing(
       )
       .returning({ id: matchFixingScores.clubId });
     if (updated.length === 0) throw notFound("Şüphe puanı");
-    const [club] = await tx
-      .select({ name: clubs.name })
-      .from(clubs)
-      .where(eq(clubs.id, body.clubId));
+    const names = new Map(
+      (
+        await tx
+          .select({ id: clubs.id, name: clubs.name })
+          .from(clubs)
+          .where(inArray(clubs.id, [fixture.homeClubId, fixture.awayClubId]))
+      ).map((c) => [c.id, c.name]),
+    );
+    const clubName = names.get(body.clubId) ?? null;
+    if (body.announce) {
+      const match = `${names.get(fixture.homeClubId) ?? "?"} – ${names.get(fixture.awayClubId) ?? "?"}`;
+      const text = clearAnnouncement(clubName ?? "?", match, body.message);
+      await tx.insert(news).values({
+        kind: "matchFixing",
+        title: text.title,
+        body: text.body,
+        author: SYSTEM_NEWS_AUTHOR,
+        source: "system",
+        fixtureId: fixture.id,
+        clubIds: [body.clubId],
+        playerIds: [],
+        createdAt: now,
+      });
+    }
     await writeAudit(tx, {
       actor,
       action: "matchFixing.clear",
       target: fixture.id,
-      after: { club: club?.name ?? null, reason: body.reason },
+      after: { club: clubName, reason: body.reason, announce: body.announce === true },
     });
   });
 }
@@ -373,4 +425,42 @@ export async function matchFixingMorale(
     if ((before?.n ?? 0) < p.moraleMatches) total -= p.moraleAmount;
   }
   return total;
+}
+
+/**
+ * Taraftarsız maç cezası (GAME_DESIGN › Şike tespiti › Cezalar): kulübün cezadan sonraki ilk
+ * `closedDoorMatches` iç saha lig maçı seyircisiz oynanır. Bilet geliri (`league/finance.ts`) ve
+ * ev sahibi avantajı (`jobs/matchday.ts`) bu fonksiyona bakar.
+ */
+export async function isClosedDoorFixture(
+  db: Db,
+  fixture: Pick<FixtureRow, "homeClubId" | "scheduledAt" | "competition">,
+): Promise<boolean> {
+  if (fixture.competition !== "league") return false;
+  const clubId = fixture.homeClubId;
+  const penalties = await db
+    .select()
+    .from(matchFixingPenalties)
+    .where(
+      and(
+        eq(matchFixingPenalties.clubId, clubId),
+        gt(matchFixingPenalties.closedDoorMatches, 0),
+        lt(matchFixingPenalties.createdAt, fixture.scheduledAt),
+      ),
+    );
+  for (const p of penalties) {
+    const [before] = await db
+      .select({ n: count() })
+      .from(fixtures)
+      .where(
+        and(
+          eq(fixtures.competition, "league"),
+          eq(fixtures.homeClubId, clubId),
+          gt(fixtures.scheduledAt, p.createdAt),
+          lt(fixtures.scheduledAt, fixture.scheduledAt),
+        ),
+      );
+    if ((before?.n ?? 0) < p.closedDoorMatches) return true;
+  }
+  return false;
 }

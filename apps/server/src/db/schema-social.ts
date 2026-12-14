@@ -340,6 +340,8 @@ export const matchFixingPenalties = pgTable(
     /** Moral cezası kaç lig maçı sürer (ceza anındaki ayar). */
     moraleMatches: integer("morale_matches").notNull().default(0),
     moraleAmount: doublePrecision("morale_amount").notNull().default(0),
+    /** Taraftarsız oynanacak iç saha lig maçı sayısı (ceza anındaki ayar; 0 = ceza yok). */
+    closedDoorMatches: integer("closed_door_matches").notNull().default(0),
     announced: boolean("announced").notNull(),
     reason: text("reason").notNull(),
     actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
