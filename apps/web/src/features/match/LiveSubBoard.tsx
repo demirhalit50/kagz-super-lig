@@ -4,6 +4,7 @@ import { useState, type DragEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PitchLines } from "@/features/tactic/LineupEditor";
+import { spotOf, swap } from "@/features/tactic/lineup-editor";
 import { cn } from "@/lib/utils";
 import { LoadingList } from "@/pages/common";
 import {
@@ -24,6 +25,9 @@ type Pick = { kind: "pitch" | "bench"; id: string };
  * görselinde dizilişiyle, yedekler liste olarak. Sahadaki bir oyuncuya ve bir yedeğe dokunup
  * "Değiştir" ile sıraya alınır; masaüstünde biri diğerinin üstüne sürüklenebilir. Sıradakiler
  * "Taktik" penceresindeki değişikliklerle birlikte tek seferde gönderilir.
+ * Sahadaki iki oyuncuya art arda dokununca yer değiştirirler; seçili oyuncu boş yuvaya (kırmızı
+ * kartla boşalan yer) da taşınabilir. Yer değiştirmek değişiklik hakkı harcamaz; kaleci kalede
+ * kalır (sunucudaki `liveTacticProblem` kuralı).
  * `arrangement`: geniş ekranda sahnenin solunda alt alta, telefondaki panelde yan yana.
  */
 export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" }) {
@@ -39,7 +43,8 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
   const name = shortName(players);
   const layout = FORMATION_LAYOUTS[draft.formation];
   const queuedIn = new Set(subs.map((s) => s.inPlayerId));
-  const canSub = status.open && subsLeft > 0 && !send.isPending;
+  const canMove = status.open && !send.isPending;
+  const canSub = canMove && subsLeft > 0;
   // Seçim, taslak değişince (ör. "Taktik" penceresinden) geçersiz kalabilir.
   const outId = out && draft.slots.includes(out) ? out : null;
   const inId = incoming && draft.bench.includes(incoming) ? incoming : null;
@@ -52,12 +57,22 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
     form.addSub(o, i);
     clear();
   };
+  /** Sahadaki oyuncuyu başka bir yuvaya taşır (oradaki oyuncuyla yer değiştirir). */
+  const moveTo = (playerId: string, slot: number) => {
+    const from = draft.slots.indexOf(playerId);
+    if (from <= 0 || slot <= 0 || from === slot) return false;
+    form.setDraft(swap(draft, spotOf(draft, playerId), { kind: "slot", index: slot }));
+    clear();
+    return true;
+  };
   const pick = (p: Pick) => {
-    if (p.kind === "pitch") setOut(outId === p.id ? null : p.id);
-    else setIncoming(inId === p.id ? null : p.id);
+    if (p.kind === "pitch") {
+      if (outId && outId !== p.id && moveTo(outId, draft.slots.indexOf(p.id))) return;
+      setOut(outId === p.id ? null : p.id);
+    } else setIncoming(inId === p.id ? null : p.id);
   };
   const dnd = (p: Pick) =>
-    canSub
+    canMove && (p.kind === "pitch" || canSub)
       ? {
           draggable: true,
           onDragStart: (e: DragEvent) => {
@@ -70,26 +85,33 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
           onDrop: (e: DragEvent) => {
             e.preventDefault();
             const from = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Pick;
-            if (from.kind === p.kind) return;
+            if (from.kind === "pitch" && p.kind === "pitch") {
+              moveTo(from.id, draft.slots.indexOf(p.id));
+              return;
+            }
+            if (from.kind === p.kind || !canSub) return;
             if (from.kind === "pitch") confirm(from.id, p.id);
             else confirm(p.id, from.id);
           },
         }
       : {};
 
+  const subsPossible = subsLeft > 0 && draft.bench.length > 0;
   const hint = !status.open
     ? null
-    : subsLeft <= 0
-      ? "Oyuncu değişikliği hakkın kalmadı."
-      : draft.bench.length === 0
-        ? "Oyuna girebilecek yedek kalmadı."
-        : outId && inId
-          ? null
-          : outId
-            ? "Şimdi girecek yedeğe dokun."
-            : inId
-              ? "Şimdi çıkacak oyuncuya dokun."
-              : "Sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun.";
+    : outId && inId
+      ? null
+      : outId
+        ? subsPossible
+          ? "Girecek yedeğe, yer değiştireceği oyuncuya ya da boş yuvaya dokun."
+          : "Yer değiştireceği oyuncuya ya da boş yuvaya dokun."
+        : inId
+          ? "Şimdi çıkacak oyuncuya dokun."
+          : subsLeft <= 0
+            ? "Oyuncu değişikliği hakkın kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
+            : draft.bench.length === 0
+              ? "Oyuna girebilecek yedek kalmadı. Yer değiştirmek için sahada iki oyuncuya dokun."
+              : "Sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun. Yer değiştirmek için sahada iki oyuncuya dokun.";
 
   const row = arrangement === "row";
   const pitchWindow = (
@@ -116,15 +138,36 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
             top: `${Math.min(92, Math.max(8, 100 - (slot.x / 0.66) * 100))}%`,
           };
           if (!id || !p) {
+            // Boş yuva (kırmızı kart): seçili saha oyuncusu buraya taşınabilir; kale yuvası hariç.
+            const target = canMove && outId !== null && i > 0;
             return (
-              <span
+              <button
                 key={i}
-                aria-label={`${POSITION_LABELS[slot.position]} yuvası: boş`}
-                className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white/50 text-[10px] text-white/60"
+                type="button"
+                disabled={!target}
+                onClick={() => outId && moveTo(outId, i)}
+                onDragOver={(e) => {
+                  if (canMove && i > 0 && e.dataTransfer.types.includes(DRAG_TYPE))
+                    e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const from = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Pick;
+                  if (from.kind === "pitch") moveTo(from.id, i);
+                }}
+                aria-label={`${POSITION_LABELS[slot.position]} yuvası: boş${target ? ", seçili oyuncuyu buraya taşı" : ""}`}
+                className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none disabled:cursor-default"
                 style={style}
               >
-                –
-              </span>
+                <span
+                  className={cn(
+                    "flex size-9 items-center justify-center rounded-full border-2 border-dashed border-white/50 text-[10px] text-white/60",
+                    target && "border-warning text-warning",
+                  )}
+                >
+                  –
+                </span>
+              </button>
             );
           }
           const sel = outId === id;
@@ -134,7 +177,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
             <button
               key={i}
               type="button"
-              disabled={!canSub || fresh}
+              disabled={!canMove || fresh}
               onClick={() => pick({ kind: "pitch", id })}
               aria-pressed={sel}
               aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}${cond === undefined ? "" : `, kondisyon %${cond}`}`}

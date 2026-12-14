@@ -1,4 +1,10 @@
-import { LiveTacticStatusSchema, type LiveTacticStatus, type PlayerPublic } from "@kagz/shared";
+import {
+  FORMATION_LAYOUTS,
+  LiveTacticStatusSchema,
+  POSITION_LABELS,
+  type LiveTacticStatus,
+  type PlayerPublic,
+} from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -251,5 +257,69 @@ describe("canlı taktik (mock)", () => {
     ]);
     // Bekleyen değişiklik varken seçim kapalı.
     expect(within(bench).getAllByRole("button")[0]).toBeDisabled();
+  });
+
+  it("sol pano: kırmızı kartla boşalan yuvaya ve başka oyuncunun yerine taşınır (hak harcamadan)", async () => {
+    const s = await status();
+    // 4. yuvadaki oyuncu atıldı, değişiklik hakkı da bitti.
+    const sent = s.lineup.find((x) => x.slot === 4)!.playerId;
+    const red: LiveTacticStatus = {
+      ...s,
+      lineup: s.lineup.filter((x) => x.playerId !== sent),
+      sentOff: [sent],
+      substitutions: { ...s.substitutions, used: s.substitutions.max },
+    };
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () => HttpResponse.json(red)),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
+    const full = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    const empty = () => within(pitch).getByRole("button", { name: /yuvası: boş/ });
+    expect(empty()).toBeDisabled();
+    const mover = s.lineup.find((x) => x.slot === 7)!.playerId;
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(mover)) }));
+    expect(empty()).toBeEnabled();
+    fireEvent.click(empty());
+    // Oyuncu boş yuvaya geçti; boşluk onun eski yerine kaydı. Gönderilecek bir değişiklik var.
+    const layout = FORMATION_LAYOUTS[s.formation];
+    expect(
+      within(pitch).getByRole("button", {
+        name: new RegExp(`^${POSITION_LABELS[layout[4]!.position]}: ${full(mover)}`),
+      }),
+    ).toBeInTheDocument();
+    expect(empty()).toHaveAccessibleName(
+      new RegExp(`^${POSITION_LABELS[layout[7]!.position]} yuvası: boş`),
+    );
+    expect(screen.queryByRole("button", { name: "Değişiklik yok" })).toBeNull();
+
+    // İki saha oyuncusu yer değiştirir; kaleci kalede kalır.
+    const a = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const b = s.lineup.find((x) => x.slot === 2)!.playerId;
+    const keeper = s.lineup.find((x) => x.slot === 0)!.playerId;
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(a)) }));
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(b)) }));
+    expect(
+      within(pitch).getByRole("button", {
+        name: new RegExp(`^${POSITION_LABELS[layout[2]!.position]}: ${full(a)}`),
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(a)) }));
+    fireEvent.click(within(pitch).getByRole("button", { name: new RegExp(full(keeper)) }));
+    expect(
+      within(pitch).getByRole("button", {
+        name: new RegExp(`^${POSITION_LABELS[layout[0]!.position]}: ${full(keeper)}`),
+      }),
+    ).toBeInTheDocument();
   });
 });
