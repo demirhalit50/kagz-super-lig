@@ -6,6 +6,7 @@ import {
   type DivisionMap,
   type DivisionRules,
   type LeagueStructure,
+  type Score,
   type SeasonPlan,
   type StandingRow,
 } from "@kagz/shared";
@@ -65,6 +66,11 @@ export async function divisionTable(
   season: number,
   division: Division | null,
   maxRound = Number.MAX_SAFE_INTEGER,
+  /**
+   * Canlı tablo (`live/round.ts`): maç id → skor (o skorla oynanmış sayılır) ya da null
+   * (oynanmamış sayılır).
+   */
+  override?: ReadonlyMap<string, Score | null>,
 ): Promise<StandingRow[]> {
   const rows = await db
     .select({ fixture: fixtures, homeScore: matches.homeScore, awayScore: matches.awayScore })
@@ -85,17 +91,30 @@ export async function divisionTable(
   const clubIds = [...new Set(rows.flatMap((r) => [r.fixture.homeClubId, r.fixture.awayClubId]))];
   return computeStandings(
     drawOrder(clubIds, seasonRow?.drawSeed ?? `legacy:${season}`),
-    rows.map((r) => ({
-      homeClubId: r.fixture.homeClubId,
-      awayClubId: r.fixture.awayClubId,
-      round: r.fixture.round,
-      scheduledAt: r.fixture.scheduledAt.toISOString(),
-      status: r.fixture.status,
-      score:
-        r.homeScore === null || r.awayScore === null
-          ? null
-          : { home: r.homeScore, away: r.awayScore },
-    })),
+    rows.map((r) => {
+      const base = {
+        homeClubId: r.fixture.homeClubId,
+        awayClubId: r.fixture.awayClubId,
+        round: r.fixture.round,
+        scheduledAt: r.fixture.scheduledAt.toISOString(),
+      };
+      const live = override?.get(r.fixture.id);
+      if (live !== undefined) {
+        return {
+          ...base,
+          status: live ? ("played" as const) : ("scheduled" as const),
+          score: live,
+        };
+      }
+      return {
+        ...base,
+        status: r.fixture.status,
+        score:
+          r.homeScore === null || r.awayScore === null
+            ? null
+            : { home: r.homeScore, away: r.awayScore },
+      };
+    }),
     // Kredi borcu puan cezaları (GAME_DESIGN › Kredi).
     await seasonDeductions(db, season, maxRound),
   );

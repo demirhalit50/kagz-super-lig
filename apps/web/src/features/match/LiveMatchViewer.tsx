@@ -16,6 +16,7 @@ import { requestSecondsLeft, speedControlView, type LiveStore } from "./live-sto
 import { MatchStage } from "./MatchStage";
 import { LiveAdvice } from "./LiveAdvice";
 import { LiveInjuryAlert } from "./LiveInjuryAlert";
+import { LiveRoundPanel } from "./LiveRoundPanel";
 import { useLiveClock, useLiveMatch } from "./useLiveMatch";
 
 interface Props {
@@ -61,6 +62,13 @@ export function LiveMatchViewer({
     [home.data, away.data],
   );
 
+  // İzlenen maçta ekranda görünen gol sayısı ("Skorlar" paneli gol olunca hemen yenilenir).
+  const goalTimes = useMemo(
+    () => store.events.filter((e) => e.type === "goal").map((e) => e.t),
+    [store.events],
+  );
+  const shownGoals = time ? goalTimes.filter((t) => t <= time.matchSeconds).length : 0;
+
   const overlay = !state
     ? "Canlı yayına bağlanılıyor…"
     : state.phase === "waiting"
@@ -86,6 +94,10 @@ export function LiveMatchViewer({
         homeName={homeName}
         awayName={awayName}
         overlay={overlay}
+        extraPanel={{
+          label: "Skorlar",
+          content: <LiveRoundPanel fixtureId={fixtureId} goals={shownGoals} />,
+        }}
         badge={
           state?.phase === "live" ? (
             <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">CANLI</span>

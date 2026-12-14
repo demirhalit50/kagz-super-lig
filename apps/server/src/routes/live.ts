@@ -4,6 +4,7 @@ import type { AppDeps } from "../app";
 import { HttpError, badRequest, notFound, unauthorized } from "../http/errors";
 import { API_PREFIX, registerRoute } from "../http/route";
 import type { LiveRooms } from "../live/rooms";
+import { getLiveRound } from "../live/round";
 import { getLiveScout } from "../live/scout";
 import { getLiveTactic, submitLiveTactic } from "../live/tactic";
 
@@ -16,8 +17,11 @@ import { getLiveTactic, submitLiveTactic } from "../live/tactic";
  *   `live/tactic.ts`).
  * - Maç içi danışman: `GET /api/matches/:fixtureId/live/scout` (yalnızca maçın iki menajeri;
  *   `live/scout.ts`).
+ * - Diğer maçlar ve canlı puan durumu: `GET /api/matches/:fixtureId/live/round` (lig üyelerine
+ *   açık; `live/round.ts`).
  */
-export function liveRoutes(app: FastifyInstance, { db }: AppDeps, rooms: LiveRooms) {
+export function liveRoutes(app: FastifyInstance, { db, now: clock }: AppDeps, rooms: LiveRooms) {
+  const now = clock ?? (() => new Date());
   // Yol shared `liveStreamPath` ile aynıdır (o fonksiyon id'yi kodladığı için burada elle yazılır).
   app.get(`${API_PREFIX}/matches/:fixtureId/live`, async (req, reply) => {
     if (!req.user) throw unauthorized();
@@ -72,5 +76,10 @@ export function liveRoutes(app: FastifyInstance, { db }: AppDeps, rooms: LiveRoo
   registerRoute(app, contract.getLiveScout, async ({ params, user }) => {
     if (!user) throw unauthorized();
     return getLiveScout(rooms, db, params.fixtureId, user);
+  });
+
+  registerRoute(app, contract.getLiveRound, async ({ params, user }) => {
+    if (!user) throw unauthorized();
+    return getLiveRound(db, params.fixtureId, now());
   });
 }

@@ -1,4 +1,5 @@
 import {
+  computeStandings,
   contract,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
@@ -16,7 +17,11 @@ import {
   type MatchdaySpeed,
   type MatchdaySpeeds,
   liveMatchTime,
+  liveRoundState,
+  liveStandingRows,
+  type Fixture,
   type LiveMessage,
+  type LiveRound,
   type LiveRole,
   type LiveSpeed,
   type LiveSpeedAction,
@@ -28,7 +33,16 @@ import {
 } from "@kagz/shared";
 import { http, HttpResponse } from "msw";
 import { analystOf, revealMock } from "./analyst";
-import { addLiveOrder, fixtures, getResult, liveOrdersOf, matchTactic } from "./data";
+import {
+  addLiveOrder,
+  fixtures,
+  fixturesWithScores,
+  getResult,
+  leagueClubIds,
+  liveOrdersOf,
+  matchTactic,
+  quickResult,
+} from "./data";
 
 /**
  * Mock canlı oda (gerçekte sunucu, Faz 2 [B] "Canlı maç yayını"). Ortak saat shared'daki
@@ -313,6 +327,69 @@ const MOCK_LIVE_ADVICE_RULES: LiveAdviceRules = {
   bookedFrom: 60,
 };
 
+/**
+ * Diğer maçlar ve canlı puan durumu (gerçekte sunucu `live/round.ts`). Mock'ta yalnızca bir maç
+ * canlıdır: aynı haftanın diğer maçları onunla aynı anda 1x başlamış sayılır (konumsuz hızlı
+ * simülasyonla; fikstür listesinde "oynanacak" görünmeye devam ederler).
+ */
+function liveRound(f: Fixture, now = Date.now()): LiveRound {
+  const competition = f.competition ?? "league";
+  const startedAtMs = Date.parse(f.scheduledAt);
+  const same = fixtures.filter(
+    (x) =>
+      x.season === f.season &&
+      x.round === f.round &&
+      (x.competition ?? "league") === competition &&
+      x.status !== "postponed" &&
+      x.status !== "cancelled",
+  );
+  const matches = same.map((x) => {
+    const watched = x.id === f.id;
+    const result = watched ? getResult(x) : quickResult(x);
+    return {
+      fixtureId: x.id,
+      homeClubId: x.homeClubId,
+      awayClubId: x.awayClubId,
+      ...liveRoundState({
+        startedAtMs,
+        nowMs: now,
+        speedChanges: watched ? room(x.id).speedChanges : [],
+        endMatchSeconds: result.events.at(-1)?.t ?? 0,
+        events: result.events,
+      }),
+    };
+  });
+  matches.sort((a, b) => Number(b.fixtureId === f.id) - Number(a.fixtureId === f.id));
+  if (competition !== "league") return { fixtureId: f.id, competition, matches };
+
+  const byId = new Map(matches.map((m) => [m.fixtureId, m]));
+  const league = fixturesWithScores().filter((x) => (x.competition ?? "league") === "league");
+  const notPlayed = (x: Fixture): Fixture => ({ ...x, status: "scheduled", score: null });
+  const before = league.map((x) => (byId.has(x.id) ? notPlayed(x) : x));
+  const current = league.map((x) => {
+    const m = byId.get(x.id);
+    if (!m) return x;
+    return m.phase === "waiting"
+      ? notPlayed(x)
+      : { ...x, status: "played" as const, score: m.score };
+  });
+  const playing = new Set(
+    matches.filter((m) => m.phase === "live").flatMap((m) => [m.homeClubId, m.awayClubId]),
+  );
+  return {
+    fixtureId: f.id,
+    competition,
+    matches,
+    standings: {
+      rows: liveStandingRows(
+        computeStandings(leagueClubIds(), before),
+        computeStandings(leagueClubIds(), current),
+        playing,
+      ),
+    },
+  };
+}
+
 const sse = (msg: LiveMessage) => `data: ${JSON.stringify(msg)}\n\n`;
 
 /** `getUser`: handlers.ts'teki mock oturumu (döngüsel içe aktarmayı önlemek için dışarıdan). */
@@ -337,6 +414,16 @@ export function liveHandlers(getUser: () => User | null) {
       const side = tacticAccess(getUser(), id);
       if (side instanceof Response) return side;
       return HttpResponse.json(contract.getLiveTactic.response.parse(tacticStatus(id, side)));
+    }),
+
+    http.get(`/api${contract.getLiveRound.path}`, ({ params }) => {
+      if (!getUser()) return error(401, "unauthorized", "Giriş yapmalısın");
+      const f = fixtureOf(String(params.fixtureId));
+      if (!f) return error(404, "not_found", "Maç bulunamadı");
+      // Yayın bitti mi (bitince maç "oynandı" olur).
+      snapshot(f.id, "spectator");
+      if (f.status !== "live") return error(409, "match_not_live", "Maç canlı değil");
+      return HttpResponse.json(contract.getLiveRound.response.parse(liveRound(f)));
     }),
 
     // Maç içi danışman (gerçekte sunucu `live/scout.ts`). Mock'ta rakibin o an geçerli taktiği

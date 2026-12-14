@@ -2006,6 +2006,18 @@ export const useLiveTactic = (fixtureId: string, enabled: boolean) =>
   });
 
 /**
+ * Canlı maç ekranında diğer maçlar ve canlı puan durumu (GAME_DESIGN › Maç izleme kuralları ›
+ * Diğer maçlar ve canlı puan durumu). Skorlar her maçın saatiyle ilerlediği için sık yenilenir.
+ */
+export const useLiveRound = (fixtureId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["live-round", fixtureId],
+    queryFn: () => api.getLiveRound({ params: { fixtureId } }),
+    enabled,
+    refetchInterval: 5_000,
+  });
+
+/**
  * Maç içi danışman (GAME_DESIGN › Analist › Maç içi danışman): kurallar ve analistin rakibin o an
  * geçerli taktiğinden gördükleri. Rakip maç içinde değişebildiği için arada yenilenir.
  */

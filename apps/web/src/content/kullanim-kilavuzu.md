@@ -360,6 +360,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - Topa sahip olma, xG ve baskı grafiği.
   - **Kadrolar** sekmesi (sahadakiler, mevki, güç, kondisyon).
   - **Puanlar** sekmesi (canlı oyuncu puanları).
+  - **Skorlar** sekmesi: aynı anda oynanan diğer maçların dakikası ve skoru; lig maçında altında **canlı puan durumu** (başlamış maçlar o anki skoruyla bitmiş sayılır; ok, maçlar başlamadan önceki sıraya göre yükselişi ya da düşüşü, kırmızı nokta maçı süren kulübü gösterir). Her maç kendi yayın saatiyle ilerler; senin maçında gol olunca tablo hemen yenilenir.
 - Bir oyuncuya dokununca kısa bir kart açılır: özellikler, o anki kondisyon, puan.
 - **Telefonda maç ekranı yatay gösterilir.** iPhone'da dik tutsan da ekran yan çevrilmiş çizilir.
 - **Gol:** Her golde yayın 2 saniye "GOL!" yazısıyla durur.
@@ -370,7 +371,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 
 - Maç sırasında **Taktik** panelinden oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları değiştirilir.
 - **Oyuncu değişikliği:** Maç başına 5 hak. Otomatik değişiklikler de buna dahildir.
-- **Kondisyon:** Değişiklik panelinde sahadaki her oyuncunun o anki kondisyonu dairesinin köşesinde, yedeklerin maça giriş kondisyonu satırında yazar. %60'ın altı sarıdır. Yorulanı buradan görüp değiştirirsin; izleme ekranındaki **Kadrolar** sekmesi iki takımın kondisyonunu da gösterir.
+- **Kondisyon:** Değişiklik panelinde sahadaki her oyuncunun o anki kondisyonu dairesinin köşesinde, yedeklerin maça giriş kondisyonu satırında yazar. %60'ın altı sarıdır. Yorulanı buradan görüp değiştirirsin. **Taktik** penceresinde de (Formasyon ve roller) her oyuncunun yanında aynı değer yazar. İzleme ekranındaki **Kadrolar** sekmesi iki takımın kondisyonunu da gösterir.
 - **Taktik değişikliği sınırsız:** Formasyonu, talimatları ve rolleri maç boyunca istediğin kadar değiştirebilirsin; tek koşul, bir öncekinin devreye girmesini beklemek. Panelde oyuncu değişikliği kalan hak olarak yazar (ör. "Kalan oyuncu değişikliği 5/5").
 - **Ne zaman devreye girer:** Kaydettikten yaklaşık 1,5 maç dakikası sonra (1x'te yaklaşık 30 saniye). Ekranda "X. dakikada devreye girer" yazar. Bekleyen değişiklik devreye girmeden yenisi gönderilemez.
 - Canlı değişiklik devreye girince o maç için senaryoların kapanır.
