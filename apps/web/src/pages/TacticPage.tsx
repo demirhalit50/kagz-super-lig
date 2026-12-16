@@ -38,6 +38,7 @@ import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { PressSummary } from "@/features/press/PressConferenceCard";
 import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
 import { AnalystOpponentSection } from "@/features/analyst/AnalystReports";
+import { ConditionList } from "@/features/tactic/ConditionList";
 import { OpponentAnalysisCard, teamComparison } from "@/features/tactic/OpponentAnalysisCard";
 import { toStatusMap } from "@/features/squad/PlayerStatus";
 import {
@@ -58,6 +59,7 @@ const TABS = [
   { key: "lineup", label: "Dizilim" },
   { key: "roles", label: "Roller" },
   { key: "instructions", label: "Talimatlar" },
+  { key: "condition", label: "Kondisyon" },
   { key: "opponent", label: "Rakip" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -200,7 +202,7 @@ function TacticEditor({
       <div
         role="tablist"
         aria-label="Taktik bölümleri"
-        className="grid grid-cols-4 gap-1 rounded-lg bg-surface p-1"
+        className="grid grid-cols-5 gap-1 rounded-lg bg-surface p-1"
       >
         {TABS.map((t) => (
           <button
@@ -212,7 +214,7 @@ function TacticEditor({
             aria-controls={`panel-${t.key}`}
             onClick={() => setTab(t.key)}
             className={cn(
-              "min-h-11 rounded-md text-sm font-medium",
+              "min-h-11 min-w-0 rounded-md px-0.5 text-xs font-medium sm:text-sm",
               tab === t.key ? "bg-surface-2 text-foreground" : "text-muted hover:text-foreground",
             )}
           >
@@ -287,6 +289,7 @@ function TacticEditor({
             onChange={setDraft}
           />
         )}
+        {tab === "condition" && <ConditionList players={players} draft={draft} status={status} />}
         {tab === "opponent" && (
           <div className="flex flex-col gap-4">
             {analysis.isSuccess && (
