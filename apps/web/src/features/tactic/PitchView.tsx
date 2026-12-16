@@ -120,16 +120,27 @@ export function PitchView({
               )}
               {st && (
                 <span
-                  className="h-1 w-10 overflow-hidden rounded-full bg-black/50"
+                  className="flex items-center gap-1 rounded bg-black/60 px-1"
                   aria-hidden="true"
+                  data-testid="pitch-condition"
                 >
+                  <span className="h-1 w-7 overflow-hidden rounded-full bg-white/20">
+                    <span
+                      className={cn(
+                        "block h-full rounded-full",
+                        st.condition < CONDITION_WARNING_BELOW ? "bg-warning" : "bg-success",
+                      )}
+                      style={{ width: `${st.condition}%` }}
+                    />
+                  </span>
                   <span
                     className={cn(
-                      "block h-full rounded-full",
-                      st.condition < CONDITION_WARNING_BELOW ? "bg-warning" : "bg-success",
+                      "font-display text-[9px] leading-3 font-bold tabular-nums",
+                      st.condition < CONDITION_WARNING_BELOW ? "text-warning" : "text-white/90",
                     )}
-                    style={{ width: `${st.condition}%` }}
-                  />
+                  >
+                    %{st.condition}
+                  </span>
                 </span>
               )}
             </button>

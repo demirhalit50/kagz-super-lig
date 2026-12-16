@@ -2,6 +2,7 @@ import type { MatchCommentary, MatchDetail, MatchEvent, MatchReplay } from "@kag
 import { FastForward, Pause, Play } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { useClub } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { enterLandscape } from "./landscape";
 import { MatchStage } from "./MatchStage";
@@ -44,6 +45,19 @@ export function MatchViewer({
     [commentary],
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  // Kadrolar ve Diziliş panellerinde güç: iki kulübün herkese açık kadrosundan (bugünkü güç).
+  const home = useClub(match.fixture.homeClubId);
+  const away = useClub(match.fixture.awayClubId);
+  const abilities = useMemo(
+    () =>
+      new Map(
+        [...(home.data?.players ?? []), ...(away.data?.players ?? [])].map((p) => [
+          p.id,
+          p.currentAbility,
+        ]),
+      ),
+    [home.data, away.data],
+  );
   const frames = useMemo(() => replay?.frames ?? [], [replay]);
   const interval = replay?.frameInterval ?? 0.5;
   const duration = frames.length ? (frames.length - 1) * interval : 90 * 60;
@@ -72,6 +86,7 @@ export function MatchViewer({
         awayName={awayName}
         homeClubId={match.fixture.homeClubId}
         awayClubId={match.fixture.awayClubId}
+        abilities={abilities}
         aiCommentary={aiCommentary}
         overlay={ready ? null : replayLoading ? "Maç yükleniyor…" : "Tekrar verisi yok."}
         controls={

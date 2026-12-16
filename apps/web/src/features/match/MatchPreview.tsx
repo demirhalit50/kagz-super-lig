@@ -4,8 +4,10 @@ import {
   type Club,
   type Fixture,
   type FixtureOdds,
+  type Formation,
   type FormResult,
   type KitDesign,
+  type LineupEntry,
   type PlayerPublic,
   type Position,
   type PreviewLineup,
@@ -416,35 +418,59 @@ function PreviewPitch({
   squad: PlayerPublic[];
   kit: KitDesign | null;
 }) {
-  const byId = new Map(squad.map((p) => [p.id, p]));
-  const layout = FORMATION_LAYOUTS[lineup.formation];
+  const byId = new Map(squad.map((p) => [p.id, p.currentAbility]));
+  return (
+    <LineupPitch
+      formation={lineup.formation}
+      starters={lineup.starters}
+      abilities={byId}
+      kit={kit}
+    />
+  );
+}
+
+/**
+ * Dizilim sahası (maç önü ve maç ekranının "Diziliş" paneli). `link` kapalıyken oyuncular profile
+ * gitmez (canlı maçta ekrandan çıkılmasın diye).
+ */
+export function LineupPitch({
+  formation,
+  starters,
+  abilities,
+  kit,
+  link = true,
+}: {
+  formation: Formation;
+  starters: readonly LineupEntry[];
+  abilities?: ReadonlyMap<string, number>;
+  kit: KitDesign | null;
+  link?: boolean;
+}) {
+  const layout = FORMATION_LAYOUTS[formation];
   return (
     <div
       className="relative mx-auto aspect-[68/92] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f]"
       role="list"
-      aria-label={`Dizilim ${lineup.formation}`}
+      aria-label={`Dizilim ${formation}`}
     >
       <PitchStripes />
       <PitchLines />
       <div className="absolute inset-x-8 top-9 bottom-12">
-        {lineup.starters.map((s) => {
+        {starters.map((s) => {
           const slot = layout[s.slot];
           if (!slot) return null;
-          const p = byId.get(s.playerId);
+          const ability = abilities?.get(s.playerId);
           const lastName = s.name.split(" ").slice(1).join(" ") || s.name;
           const pos = POSITION_LABELS[slot.position as Position];
-          return (
-            <Link
-              key={s.playerId}
-              to={`/players/${s.playerId}`}
-              role="listitem"
-              aria-label={`${pos}: ${s.name}${p ? `, güç ${p.currentAbility}` : ""}`}
-              className="absolute flex min-h-11 w-[4.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
-              style={{
-                left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
-                top: `${Math.min(100, Math.max(0, 100 - (slot.x / 0.66) * 100))}%`,
-              }}
-            >
+          const className =
+            "absolute flex min-h-11 w-[4.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5";
+          const style = {
+            left: `${Math.min(100, Math.max(0, slot.y * 100))}%`,
+            top: `${Math.min(100, Math.max(0, 100 - (slot.x / 0.66) * 100))}%`,
+          };
+          const label = `${pos}: ${s.name}${ability !== undefined ? `, güç ${ability}` : ""}`;
+          const body = (
+            <>
               <span className="relative flex size-12 items-center justify-center">
                 {kit ? (
                   <PlayerKit
@@ -460,9 +486,9 @@ function PreviewPitch({
                 <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[9px] leading-4 font-bold text-white/90">
                   {pos}
                 </span>
-                {p && (
+                {ability !== undefined && (
                   <AbilityBadge
-                    value={p.currentAbility}
+                    value={ability}
                     size="sm"
                     className="absolute -top-1 -right-1 shadow-sm"
                   />
@@ -471,7 +497,29 @@ function PreviewPitch({
               <span className="max-w-full truncate rounded bg-black/70 px-1 text-[11px] leading-4 text-white">
                 {lastName}
               </span>
+            </>
+          );
+          return link ? (
+            <Link
+              key={s.playerId}
+              to={`/players/${s.playerId}`}
+              role="listitem"
+              aria-label={label}
+              className={className}
+              style={style}
+            >
+              {body}
             </Link>
+          ) : (
+            <span
+              key={s.playerId}
+              role="listitem"
+              aria-label={label}
+              className={className}
+              style={style}
+            >
+              {body}
+            </span>
           );
         })}
       </div>
