@@ -1,4 +1,4 @@
-import type { Attributes } from "@kagz/shared";
+import { MATCH_CONDITION, expectedConditionFactor, type Attributes } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import {
   drainPerMinute,
@@ -68,6 +68,26 @@ describe("maç içi kondisyon", () => {
     expect(tired.physical.pace).toBeLessThan(15);
     expect(tired.technical.passing).toBeLessThan(15);
     expect(15 - tired.physical.pace).toBeGreaterThan(15 - tired.technical.passing);
+  });
+
+  it("shared'daki kopya (web, otomatik doldur) motorun sayılarıyla ve yorgunluk kuralıyla aynı", () => {
+    const C = MODEL.condition;
+    expect(MATCH_CONDITION).toEqual({
+      drainPerMinute: C.drainPerMinute,
+      keeperDrainPerMinute: C.keeperDrainPerMinute,
+      floor: C.floor,
+      threshold: C.threshold,
+      physicalLoss: C.physicalLoss,
+      otherLoss: C.otherLoss,
+    });
+    for (const keeper of [false, true]) {
+      const drain = (keeper ? C.keeperDrainPerMinute : C.drainPerMinute) * 90;
+      for (let entry = 0; entry <= 100; entry += 5) {
+        const middle = Math.max(C.floor, entry - drain / 2);
+        const engine = 1 - (tiredness(middle) * (C.physicalLoss + C.otherLoss)) / 2;
+        expect(expectedConditionFactor(entry, keeper)).toBeCloseTo(engine, 10);
+      }
+    }
   });
 
   it("maça giriş kondisyonu: girdi yoksa 100, 0–100 dışına çıkmaz", () => {

@@ -236,7 +236,11 @@ function TacticEditor({
                 type="button"
                 variant="outline"
                 className="min-h-11 shrink-0"
-                onClick={() => setDraft(autoFill(players, draft.formation, draft.rest))}
+                onClick={() =>
+                  setDraft(
+                    autoFill(players, draft.formation, draft.rest, (id) => status?.[id]?.condition),
+                  )
+                }
               >
                 <Wand2 /> Otomatik doldur
               </Button>

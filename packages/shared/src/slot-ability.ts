@@ -157,15 +157,28 @@ function abilityAt(a: Attributes, position: Position): number {
  * (aynı mevkiden çok oyuncu varsa güçlüsü), kalan yuvalar sonra; her aşamada bütün (yuva, oyuncu)
  * çiftlerinin en güçlüsünden başlanır (yuvadaki güç); yuva ya da oyuncu doluysa geçilir (eşitlikte
  * yuva, sonra oyuncu sırası). Dönen dizi yuva sırasıyla oyuncu indeksi (yoksa −1).
+ *
+ * `weight` (isteğe bağlı, varsayılan 1) yuvadaki gücü çarpar: taktik ekranındaki "Otomatik doldur"
+ * yorgun oyuncuyu maçta yaşayacağı güç kaybı kadar zayıf sayar (GAME_DESIGN › Maça giriş kondisyonu).
  */
 export function assignSlots(
-  players: readonly { position: Position; currentAbility: number; attributes?: Attributes }[],
+  players: readonly {
+    position: Position;
+    currentAbility: number;
+    attributes?: Attributes;
+    weight?: number;
+  }[],
   slots: readonly Position[],
 ): number[] {
   const pairs: { s: number; p: number; own: number; v: number }[] = [];
   slots.forEach((slot, s) =>
     players.forEach((pl, p) =>
-      pairs.push({ s, p, own: pl.position === slot ? 1 : 0, v: slotAbility(pl, slot) }),
+      pairs.push({
+        s,
+        p,
+        own: pl.position === slot ? 1 : 0,
+        v: slotAbility(pl, slot) * (pl.weight ?? 1),
+      }),
     ),
   );
   pairs.sort((a, b) => b.own - a.own || b.v - a.v || a.s - b.s || a.p - b.p);
