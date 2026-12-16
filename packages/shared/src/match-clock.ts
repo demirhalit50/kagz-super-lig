@@ -79,3 +79,33 @@ function periodClock(seconds: number, regulationEnd: number): MatchClock {
 export function formatMatchMinute(at: { minute: number; added?: number | undefined }): string {
   return at.added ? `${at.minute}+${at.added}'` : `${at.minute}'`;
 }
+
+/**
+ * Normal süre olayları: ikinci yarının sonundan (kupa uzatması) ve maç sonu düdüğünden sonrası
+ * atılır. Bahis, rapor ve sayımlar "normal süre" derken bunu kullanır. Motor kupada uzatmaya giden
+ * maçta tek `fullTime` yazar (uzatmanın sonunda); sınır ikinci yarının eklenen süresinden bulunur.
+ */
+export function regulationEvents<T extends ClockEvent>(events: readonly T[]): T[] {
+  const { secondHalfEnd } = matchPeriods(events);
+  const out: T[] = [];
+  for (const e of events) {
+    if (e.type === "fullTime") break;
+    if (secondHalfEnd !== null && e.t > secondHalfEnd) break;
+    out.push(e);
+  }
+  return out;
+}
+
+/** Ortalama eklenen süre (dakika; GAME_DESIGN › Uzatma dakikaları: ilk yarı +2, ikinci yarı +5). */
+export const EXPECTED_ADDED_MINUTES = { first: 2, second: 5 } as const;
+
+/**
+ * Normal sürenin beklenen bitişi (geçen süre, saniye), yalnızca `at` anına kadar açılan olaylarla:
+ * duyurulmuş eklenen süre bilinir, duyurulmamış olan ortalamayla tahmin edilir (gelecek sızmaz).
+ * Canlı iddia kalan süreyi buna göre fiyatlar.
+ */
+export function expectedRegulationEnd(events: readonly ClockEvent[], at: number): number {
+  const known = matchPeriods(events.filter((e) => e.t <= at));
+  const first = known.firstHalfEnd ?? HALF_SECONDS + EXPECTED_ADDED_MINUTES.first * 60;
+  return known.secondHalfEnd ?? first + HALF_SECONDS + EXPECTED_ADDED_MINUTES.second * 60;
+}

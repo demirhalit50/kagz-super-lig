@@ -1,4 +1,11 @@
-import { formatMatchMinute, type MatchDetail, type MatchReplay, type Side } from "@kagz/shared";
+import {
+  formatMatchMinute,
+  matchClock,
+  matchPeriods,
+  type MatchDetail,
+  type MatchReplay,
+  type Side,
+} from "@kagz/shared";
 import { ArrowDown, ArrowUp, Box, PlayCircle, Star, Swords } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -144,7 +151,7 @@ export function MatchReport({
       )}
 
       <div className="rounded-lg border border-border bg-surface p-3">
-        <XgChart points={xg} goals={goals} />
+        <XgChart points={xg} goals={goals} events={match.events} />
       </div>
 
       {shots.length > 0 && (
@@ -174,23 +181,28 @@ export function MatchReport({
 function XgChart({
   points,
   goals,
+  events,
 }: {
   points: XgPoint[];
-  goals: { minute: number; side: Side }[];
+  goals: { t: number; side: Side }[];
+  events: MatchDetail["events"];
 }) {
   const W = 300;
   const H = 120;
   const pad = 6;
-  const end = points.at(-1)?.minute ?? 90;
+  // Yatay eksen geçen süredir (eklenen süre dahil): eklenen süredeki şutlar üst üste binmez.
+  const end = points.at(-1)?.t ?? 90 * 60;
+  const periods = matchPeriods(events);
+  const half = periods.firstHalfEnd ?? 45 * 60;
+  const endLabel = formatMatchMinute(matchClock(end, periods));
   const top = Math.max(1, ...points.map((p) => Math.max(p.home, p.away)));
   const x = (m: number) => pad + ((W - 2 * pad) * m) / end;
   const y = (v: number) => H - pad - ((H - 2 * pad) * v) / top;
   const path = (side: Side) =>
     points
-      .map((p, i) => (i === 0 ? `M${x(p.minute)},${y(p[side])}` : `H${x(p.minute)}V${y(p[side])}`))
+      .map((p, i) => (i === 0 ? `M${x(p.t)},${y(p[side])}` : `H${x(p.t)}V${y(p[side])}`))
       .join("");
-  const at = (side: Side, m: number) =>
-    [...points].reverse().find((p) => p.minute <= m)?.[side] ?? 0;
+  const at = (side: Side, t: number) => [...points].reverse().find((p) => p.t <= t)?.[side] ?? 0;
   const last = points.at(-1);
 
   return (
@@ -206,9 +218,9 @@ function XgChart({
         aria-label={`Birikimli xG: ev sahibi ${last?.home.toFixed(2)}, deplasman ${last?.away.toFixed(2)}`}
       >
         <line
-          x1={x(45)}
+          x1={x(half)}
           y1={pad}
-          x2={x(45)}
+          x2={x(half)}
           y2={H - pad}
           stroke="var(--color-border)"
           strokeDasharray="3 3"
@@ -219,8 +231,8 @@ function XgChart({
         {goals.map((g, i) => (
           <circle
             key={i}
-            cx={x(g.minute)}
-            cy={y(at(g.side, g.minute))}
+            cx={x(g.t)}
+            cy={y(at(g.side, g.t))}
             r={4}
             fill={g.side === "home" ? "var(--color-home)" : "var(--color-away)"}
             stroke="var(--color-surface)"
@@ -231,7 +243,7 @@ function XgChart({
       <div className="mt-0.5 flex justify-between text-[10px] text-muted tabular-nums">
         <span>0'</span>
         <span>45'</span>
-        <span>{end}'</span>
+        <span>{endLabel}</span>
       </div>
     </figure>
   );
@@ -259,7 +271,8 @@ function BrawlCard({
     <div className="rounded-lg border border-danger/40 bg-surface p-3">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Swords className="size-4 text-danger" aria-hidden />
-        Kavga <span className="font-normal tabular-nums text-muted">{brawl.minute}'</span>
+        Kavga{" "}
+        <span className="font-normal tabular-nums text-muted">{formatMatchMinute(brawl)}</span>
       </h3>
       <p className="mt-1 text-xs text-muted">
         <span className={brawl.side === "home" ? "text-home" : "text-away"}>{brawl.name}</span> (
@@ -327,7 +340,9 @@ function Substitutions({
               {list.length === 0 && <li className="text-muted">Değişiklik yok</li>}
               {list.map((x, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <span className="w-7 shrink-0 tabular-nums text-muted">{x.minute}'</span>
+                  <span className="w-10 shrink-0 tabular-nums text-muted">
+                    {formatMatchMinute(x)}
+                  </span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-1">
                       <ArrowUp className="size-3 shrink-0 text-success" aria-label="Giren" />

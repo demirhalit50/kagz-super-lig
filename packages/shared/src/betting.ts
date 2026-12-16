@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import type { MatchEvent, MatchStats, Score } from "./match";
+import { regulationEvents } from "./match-clock";
 
 /**
  * İddia (GAME_DESIGN › İddia ve kara market, Halit kararı 2026-12-01). Jeton menajerin kişisel
@@ -155,9 +156,9 @@ export interface MatchOutcome {
   playerOfTheMatchId: string | null;
 }
 
-/** Olaylardan özet: yalnızca ilk `fullTime`'a kadar (kupada uzatma ve penaltı sayılmaz). */
+/** Olaylardan özet: yalnızca normal süre (kupada uzatma ve penaltı sayılmaz; `regulationEvents`). */
 export function matchOutcome(
-  events: MatchEvent[],
+  allEvents: MatchEvent[],
   stats: MatchStats | null,
   playerOfTheMatchId: string | null,
 ): MatchOutcome {
@@ -175,10 +176,10 @@ export function matchOutcome(
     lateGoal: false,
     playerOfTheMatchId,
   };
+  const events = regulationEvents(allEvents);
   let firstHalf = true;
   for (let i = 0; i < events.length; i++) {
     const e = events[i]!;
-    if (e.type === "fullTime") break;
     if (e.type === "halfTime") firstHalf = false;
     else if (e.type === "redCard") o.redCards++;
     else if (e.type === "yellowCard") o.yellowCards++;

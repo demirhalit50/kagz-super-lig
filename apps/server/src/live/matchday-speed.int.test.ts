@@ -6,6 +6,7 @@ import {
   LiveTacticStatusSchema,
   MatchdaySpeedSchema,
   MatchdaySpeedsSchema,
+  expectedRegulationEnd,
   liveFirstHalfEnd,
   liveOrderMinute,
   liveRevealedSeconds,
@@ -319,7 +320,12 @@ describe.runIf(HAS_TEST_DB)("adminin maç günü hızı (gerçek veritabanı)", 
     // Canlı iddia: oran, dakikanın sonundan 360 maç saniyesi sonraki ana göre (önden bilinen gol
     // fiyattadır).
     const priced = await liveBet(match);
-    expect(priced.afterSeconds).toBe(Math.min(5400, (priced.minute + 1) * 60 + 360));
+    // Fiyat anı geçen dakikanın sonundan 360 sn ileride; en geç normal sürenin beklenen bitişi.
+    const ahead = (Math.floor(now / 60) + 1) * 60 + 360;
+    const sorted = [...all]
+      .sort((x, y) => x.seq - y.seq)
+      .map((e) => ({ type: e.type as MatchEvent["type"], t: e.t, added: e.added ?? undefined }));
+    expect(priced.afterSeconds).toBe(Math.min(expectedRegulationEnd(sorted, ahead), ahead));
     expect(priced.afterSeconds).toBeGreaterThanOrEqual(horizon);
     r.connections.clear();
   });

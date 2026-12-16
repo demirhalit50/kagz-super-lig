@@ -2,6 +2,7 @@ import {
   FORMATION_LAYOUTS,
   FORMATIONS,
   HALF_TIME_MINUTE,
+  liveOrderClockMinute,
   type Formation,
   type LiveSubstitution,
   type LiveTacticChange,
@@ -38,9 +39,10 @@ const selectClass =
  * Emrin devreye girdiği an ekranda: motor dakikası m, saat m+1. dakikayı gösterir. 90'dan sonrası
  * ikinci yarının eklenen süresidir ("90+2. dakikada"; GAME_DESIGN › Uzatma dakikaları).
  */
-export function effectLabel(minute: number): string {
+export function effectLabel(minute: number, secondHalfAdded?: number | null): string {
   if (minute === HALF_TIME_MINUTE) return "devre arasında";
-  return minute >= 90 ? `90+${minute - 89}. dakikada` : `${minute + 1}. dakikada`;
+  const at = liveOrderClockMinute(minute, secondHalfAdded);
+  return at.added ? `${at.minute}+${at.added}. dakikada` : `${at.minute}. dakikada`;
 }
 
 const CLOSED_TEXT: Record<NonNullable<LiveTacticStatus["closedReason"]>, string> = {
@@ -332,11 +334,11 @@ export function LiveTacticStatusLine({
       )}
       {status.pending ? (
         <span className="text-warning">
-          Değişikliğin {effectLabel(status.pending.minute)} devreye girecek.
+          Değişikliğin {effectLabel(status.pending.minute, status.secondHalfAdded)} devreye girecek.
         </span>
       ) : status.open ? (
         <span className="text-muted">
-          Şimdi gönderirsen {effectLabel(status.nextMinute)} devreye girer.
+          Şimdi gönderirsen {effectLabel(status.nextMinute, status.secondHalfAdded)} devreye girer.
           {!compact && " Rakibe bildirim gitmez."}
         </span>
       ) : null}

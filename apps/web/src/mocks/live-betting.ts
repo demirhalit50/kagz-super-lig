@@ -12,6 +12,10 @@ import {
   type PlaceLiveBetBody,
   type User,
   type WalletTx,
+  expectedRegulationEnd,
+  matchClock,
+  matchPeriods,
+  regulationEvents,
 } from "@kagz/shared";
 import { getResult } from "./data";
 import { teamLambdas, walletSources, wallet } from "./betting";
@@ -62,12 +66,16 @@ const sideOf = (user: User, f: Fixture) =>
 /** Şu anki fiyatlama: dakika, oranın skoru ve seçeneklerin olasılığı. */
 function pricing(f: Fixture, now: number) {
   const { phase, matchSeconds, lookahead } = liveNow(f.id, now);
-  const minute = Math.floor(matchSeconds / 60);
-  // Dakika başına sabit oran: fiyat anı = dakikanın başı + lookahead.
-  const at = Math.min(FULL, minute * 60 + 60 + lookahead);
   const events = getResult(f).events;
-  const end = events.findIndex((e) => e.type === "fullTime");
-  const allGoals = (end < 0 ? events : events.slice(0, end)).filter((e) => e.type === "goal");
+  // Ekrandaki saat (sunucuyla aynı): yalnızca şimdiye kadar açılan olaylarla.
+  const clock = matchClock(matchSeconds, matchPeriods(events.filter((e) => e.t <= matchSeconds)));
+  const minute = clock.minute;
+  // Dakika başına sabit oran: fiyat anı = dakikanın başı + lookahead; en geç normal sürenin
+  // beklenen bitişi (duyurulmamış eklenen süre ortalamayla).
+  const ahead = Math.floor(matchSeconds / 60) * 60 + 60 + lookahead;
+  const end = expectedRegulationEnd(events, ahead);
+  const at = Math.min(end, ahead);
+  const allGoals = regulationEvents(events).filter((e) => e.type === "goal");
   const count = (upTo: number) => {
     const g = allGoals.filter((e) => e.t <= upTo);
     return {
@@ -79,7 +87,7 @@ function pricing(f: Fixture, now: number) {
   const score = count(at);
   const shown = count(matchSeconds);
   const { lh, la } = teamLambdas(f);
-  const rem = Math.max(0, (FULL - at) / FULL);
+  const rem = Math.max(0, (end - at) / FULL);
   const rh = lh * rem;
   const ra = la * rem;
   const ph = poisson(rh);
@@ -101,7 +109,7 @@ function pricing(f: Fixture, now: number) {
     nextGoal: { home: share * (1 - none), away: (1 - share) * (1 - none), none },
     totalGoals: { under: p.under!, over: p.over! },
   };
-  return { phase, minute, at, shown, prob };
+  return { phase, minute, clockSeconds: clock.seconds, at, shown, prob };
 }
 
 const price = (p: number, rules: LiveBetRules, boost: number) =>
@@ -135,7 +143,7 @@ function fixtureOdds(
     awayClubId: f.awayClubId,
     minute: pr.minute,
     score: pr.shown,
-    open: pr.phase === "live" && pr.minute < rules.closeMinute,
+    open: pr.phase === "live" && pr.clockSeconds < rules.closeMinute * 60,
     ownMatch: side !== null,
     markets,
   };

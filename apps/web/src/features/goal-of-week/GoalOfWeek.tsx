@@ -1,5 +1,6 @@
 import {
   ApiRequestError,
+  formatMatchMinute,
   type Club,
   type GoalCandidate,
   type GoalOfWeek,
@@ -92,7 +93,7 @@ function CandidateCard({
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{c.playerName}</p>
           <p className="truncate text-xs text-muted">
-            {c.minute}' · {opp ? `Rakip: ${opp.name}` : ""}
+            {formatMatchMinute(c)} · {opp ? `Rakip: ${opp.name}` : ""}
             {c.competition === "cup" ? " · Kupa" : ""}
           </p>
           {c.assistName && <p className="truncate text-xs text-muted">Asist: {c.assistName}</p>}

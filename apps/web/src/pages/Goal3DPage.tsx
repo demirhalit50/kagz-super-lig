@@ -1,4 +1,4 @@
-import type { Club, KitDesign } from "@kagz/shared";
+import { formatMatchMinute, type Club, type KitDesign } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -83,9 +83,9 @@ export function Goal3DPage() {
               {highlights
                 ? "Maç özeti"
                 : brawl
-                  ? `Kavga${fight ? `, ${fight.brawl.minute}'` : ""}`
+                  ? `Kavga${fight ? `, ${formatMatchMinute(fight.brawl)}` : ""}`
                   : scorer
-                    ? `${scorer.name}, ${clip!.goal.minute}'`
+                    ? `${scorer.name}, ${formatMatchMinute(clip!.goal)}`
                     : "Gol"}
               <span className="font-normal text-muted">
                 {" "}

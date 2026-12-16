@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { matchClock, matchPeriods } from "@kagz/shared";
 import { api } from "@/lib/api";
 import { fixtures, getResult, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
@@ -55,8 +56,10 @@ describe("canlı iddia (mock)", () => {
       expect(m.options.every((o) => o.restricted)).toBe(true);
     }
     // Gösterilen skor ekrandaki dakikayı aşmaz (gelecek gol önceden söylenmez).
-    const goals = getResult(live).events.filter(
-      (e) => e.type === "goal" && e.t < (f.minute + 1) * 60,
+    const events = getResult(live).events;
+    const periods = matchPeriods(events);
+    const goals = events.filter(
+      (e) => e.type === "goal" && matchClock(e.t, periods).minute <= f.minute,
     );
     expect(f.score.home + f.score.away).toBeLessThanOrEqual(goals.length);
   });

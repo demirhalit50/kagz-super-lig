@@ -326,8 +326,12 @@ export function LiveAdvice({
       {seen && <p className="text-xs text-muted">Analistin gördüğü: {seen}</p>}
       {send.isSuccess ? (
         <p className="text-xs text-success">
-          Gönderildi; {effectLabel(send.data.pending?.minute ?? live.data.nextMinute)} devreye
-          girer.
+          Gönderildi;{" "}
+          {effectLabel(
+            send.data.pending?.minute ?? live.data.nextMinute,
+            live.data.secondHalfAdded,
+          )}{" "}
+          devreye girer.
         </p>
       ) : change && live.data.open ? (
         <Button className="h-11" disabled={send.isPending} onClick={() => send.mutate(change)}>

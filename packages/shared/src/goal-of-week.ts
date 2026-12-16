@@ -26,6 +26,8 @@ export const GoalCandidateSchema = z
     /** Golün maç saati (saniye): tekrar bu ana bağlanır. */
     t: z.number().min(0),
     minute: z.number().int().min(0),
+    /** Eklenen sürenin dakikası ("90+2" → 2); normal sürede yok. */
+    added: z.number().int().min(1).optional(),
     clubId: IdSchema,
     opponentClubId: IdSchema,
     playerId: IdSchema,

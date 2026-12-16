@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { MatchEvent } from "./match";
-import { HALF_SECONDS, formatMatchMinute, matchClock, matchPeriods } from "./match-clock";
+import {
+  HALF_SECONDS,
+  expectedRegulationEnd,
+  formatMatchMinute,
+  matchClock,
+  matchPeriods,
+  regulationEvents,
+} from "./match-clock";
 
 /** GAME_DESIGN › Uzatma dakikaları: geçen süre → ekrandaki saat. */
 const ev = (type: MatchEvent["type"], t: number, added?: number) => ({ type, t, added });
@@ -73,5 +80,30 @@ describe("maç saati", () => {
     expect(formatMatchMinute({ minute: 37 })).toBe("37'");
     expect(formatMatchMinute({ minute: 45, added: 2 })).toBe("45+2'");
     expect(formatMatchMinute({ minute: 90, added: undefined })).toBe("90'");
+  });
+});
+
+describe("normal süre", () => {
+  // Kupa maçı: ilk yarıya 2, ikinci yarıya 4 dakika eklendi, ardından 30 dakika uzatma.
+  const cup = [
+    ev("addedTime", 2700, 2),
+    ev("halfTime", 2820),
+    ev("goal", 5000),
+    ev("addedTime", 5520, 4),
+    ev("goal", 5700), // 90+3: normal süre
+    ev("goal", 6000), // uzatma: sayılmaz
+    ev("fullTime", 7560),
+  ];
+
+  it("kupa uzatmasındaki olaylar normal süreye girmez", () => {
+    const kept = regulationEvents(cup);
+    expect(kept.filter((e) => e.type === "goal").map((e) => e.t)).toEqual([5000, 5700]);
+    expect(kept.some((e) => e.type === "fullTime")).toBe(false);
+  });
+
+  it("beklenen bitiş: duyurulan eklenen süre bilinir, duyurulmayan ortalamayla tahmin edilir", () => {
+    expect(expectedRegulationEnd(cup, 1000)).toBe(2 * HALF_SECONDS + 7 * 60);
+    expect(expectedRegulationEnd(cup, 3000)).toBe(2820 + HALF_SECONDS + 5 * 60);
+    expect(expectedRegulationEnd(cup, 5600)).toBe(2820 + HALF_SECONDS + 4 * 60);
   });
 });
