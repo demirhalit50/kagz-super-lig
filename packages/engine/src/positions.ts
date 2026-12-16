@@ -67,6 +67,16 @@ export interface BrawlSpot {
   players: readonly number[];
 }
 
+/**
+ * İkili mücadele (yalnızca görsel): `idx` (0–10 ev sahibi, 11–21 deplasman yuvası) `t` anında topu
+ * kapar, faul yapar ya da çalımla geçilir. Hareket onu o ana kadar topa koşturur; yoksa olay anında
+ * metrelerce uzakta görünür.
+ */
+export interface DuelSpot {
+  t: number;
+  idx: number;
+}
+
 /** Takıma göreli (0–1) koordinatı mutlak desimetreye çevirir. */
 export function toAbs(side: Side, fx: number, fy: number): [number, number] {
   return side === "home"

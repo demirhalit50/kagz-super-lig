@@ -965,6 +965,7 @@ function dribble(c: MatchContext): void {
   });
   if (!c.rng.chance(p)) return loseDuel(c, defender, true);
 
+  duel(c, other(c.pos), defender);
   emit(c, "dribble", c.pos, c.holder, { target: defender, targetSide: other(c.pos) });
   c.possessionDribbles++;
   advance(c, actionDuration(c));
@@ -995,6 +996,27 @@ function dribble(c: MatchContext): void {
   keyframe(c);
 }
 
+/** Şutun kalenin hangi yarısına gittiği (korner yanı; ortaya yakınsa belli değil). */
+function shotSide(c: MatchContext): 0 | 2 | null {
+  const y = c.lastShot?.y;
+  if (y === undefined || Math.abs(y - 0.5) < 0.05) return null;
+  return y < 0.5 ? 0 : 2;
+}
+
+/**
+ * İkili mücadelenin yeri (görsel): topu taşıyanın son kayıttaki noktası. Son kayıt topu
+ * taşıyana ait değilse (top kimsede değil) null: bölgede bir nokta seçilir.
+ */
+function duelPoint(c: MatchContext): [number, number] | null {
+  const last = c.keyframes.at(-1);
+  return last && last.holder >= 0 && !last.place ? [last.x, last.y] : null;
+}
+
+/** İkili mücadeleyi görsel harekete yazar: savunmacı o ana kadar topa koşar (sonucu etkilemez). */
+function duel(c: MatchContext, side: Side, slot: number): void {
+  c.duels.push({ t: c.t, idx: (side === "home" ? 0 : 11) + slot });
+}
+
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */
 function loseDuel(c: MatchContext, defender: number, fromDribble = false): void {
   const D = defending(c);
@@ -1011,16 +1033,23 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
   // Rakibe sert gir (paket 3): hedefe daha çok faul yapılır.
   if (attacking(c).hardOn[c.holder]) p = applyOdds(p, hardFoul(strength(c)));
   if (c.rng.chance(p)) return foul(c, defender);
+  duel(c, other(c.pos), defender);
   emit(c, "tackle", other(c.pos), defender, { target: c.holder, targetSide: c.pos });
   advance(c, actionDuration(c) * 0.5);
   // Top kapmada top yan çizgiden dışarı seker: taç topu kaybeden takımın.
   if (c.rng.chance(outChance(MODEL.throwIn.tackleOut, c.zone))) return throwIn(c, c.zone, true);
-  turnover(c, defender, mirrorZone(c.zone), fromDribble ? { dribbleLoss: true } : {});
+  // Top mücadelenin olduğu yerde kalır (önceden bölgede rastgele bir noktaya zıplıyordu).
+  const at = duelPoint(c);
+  turnover(c, defender, mirrorZone(c.zone), {
+    ...(fromDribble ? { dribbleLoss: true } : {}),
+    ...(at ? { point: at } : {}),
+  });
 }
 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
   c.stats.fouls[fouler]++;
+  duel(c, fouler, defender);
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
   // Sert girilen oyuncuya (paket 3) yapılan faul daha çok kartla ve sakatlıkla biter.
   const hard = attacking(c).hardOn[c.holder]!;
@@ -1054,7 +1083,8 @@ function foul(c: MatchContext, defender: number): void {
   }
   if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
-  keyframe(c, undefined, { phase: "freeKick", place: true });
+  // Serbest vuruş faulün olduğu yerden (önceden bölgede rastgele bir noktadan).
+  keyframe(c, duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
   if (play === "shot") return shoot(c, "freeKick");
   if (play === "cross") return setPieceDelivery(c, false);
   wasteTime(c);
@@ -1145,7 +1175,9 @@ function cross(c: MatchContext): void {
   }
   emit(c, "cross", c.pos, c.holder);
   advance(c, 2);
-  if (c.rng.chance(MODEL.restart.crossCorner)) return corner(c);
+  if (c.rng.chance(MODEL.restart.crossCorner)) {
+    return corner(c, undefined, isWide(c.zone.lane) ? (c.zone.lane as 0 | 2) : null);
+  }
   clearance(c);
 }
 
@@ -1548,10 +1580,13 @@ function injure(c: MatchContext, team: TeamState, slot: number, base: number): v
 }
 
 /** `deflection`: kornerden önce topun kale çizgisinin dışına gidişi (yalnızca görsel; blok). */
-function corner(c: MatchContext, deflection?: (lane: 0 | 2) => void): void {
+function corner(c: MatchContext, deflection?: (lane: 0 | 2) => void, side?: 0 | 2 | null): void {
   const A = attacking(c);
   c.stats.corners[c.pos]++;
-  const lane = c.rng.chance(0.5) ? 0 : 2;
+  // Korner topun çıktığı yandan kullanılır (orta kanattan, şut kalenin o yarısından); belli
+  // değilse yazı tura. Sayı her durumda çekilir: rastgele sayı akışı değişmez.
+  const coin: 0 | 2 = c.rng.chance(0.5) ? 0 : 2;
+  const lane = side ?? coin;
   deflection?.(lane);
   c.zone = { band: 4, lane };
   c.quality = 0;
@@ -1746,8 +1781,10 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     const w = c.vis.next();
     const block = { shooter: c.pos, d: 1.2 + 2.3 * u, z: 0.2 + 0.8 * v };
     if (c.rng.chance(MODEL.restart.blockCorner)) {
-      return corner(c, (lane) =>
-        keyframe(c, blockOutPoint(c.pos, lane, w), { phase: "out", holder: -1, block }),
+      return corner(
+        c,
+        (lane) => keyframe(c, blockOutPoint(c.pos, lane, w), { phase: "out", holder: -1, block }),
+        shotSide(c),
       );
     }
     return turnover(c, blocker, mirrorZone(c.zone), {
@@ -1768,7 +1805,7 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1): void {
     kickTo(c, BALL_SPEED.shot, c.shotAt);
     keyframe(c, toAbs(other(c.pos), 0.03, 0.5 - netOffset(c)), { side: other(c.pos), holder: 0 });
     advance(c, 1);
-    if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c);
+    if (c.rng.chance(MODEL.restart.saveCorner)) return corner(c, undefined, shotSide(c));
     return keeperBall(c);
   }
   // Direk (GAME_DESIGN › Direk): kaçan şutların bir kısmı yan direğe ya da üst direğe çarpar.

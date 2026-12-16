@@ -198,6 +198,7 @@ export function simulateMatch(
       boxWeights: c.boxWeights,
       condition: c.condition,
       brawls: c.brawls,
+      duels: c.duels,
       seedHash: cyrb128(seed)[0],
       end: c.end,
       half,
