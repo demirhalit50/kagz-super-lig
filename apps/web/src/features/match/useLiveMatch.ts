@@ -14,19 +14,39 @@ export function useLiveMatch(fixtureId: string) {
 
   useEffect(() => {
     setStore(emptyLiveStore);
-    const es = new EventSource(`/api${liveStreamPath(fixtureId)}`);
-    es.onopen = () => setReconnecting(false);
-    es.onerror = () => setReconnecting(true);
-    es.onmessage = (e: MessageEvent<string>) => {
-      let data: unknown;
-      try {
-        data = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      setStore((s) => applyLiveMessage(s, data, Date.now()));
+    let es: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    const connect = () => {
+      es = new EventSource(`/api${liveStreamPath(fixtureId)}`);
+      es.onopen = () => {
+        attempt = 0;
+        setReconnecting(false);
+      };
+      es.onerror = () => {
+        setReconnecting(true);
+        // Tarayıcı ağ kopmasında kendisi yeniden bağlanır; sunucu bağlantıyı reddederse (ör. HTTP
+        // hata kodu) vazgeçer ve akış kapanır. O zaman biz artan aralıkla yeniden deneriz.
+        if (es?.readyState !== EventSource.CLOSED) return;
+        es.close();
+        clearTimeout(retry);
+        retry = setTimeout(connect, liveRetryDelayMs(attempt++));
+      };
+      es.onmessage = (e: MessageEvent<string>) => {
+        let data: unknown;
+        try {
+          data = JSON.parse(e.data);
+        } catch {
+          return;
+        }
+        setStore((s) => applyLiveMessage(s, data, Date.now()));
+      };
     };
-    return () => es.close();
+    connect();
+    return () => {
+      clearTimeout(retry);
+      es?.close();
+    };
   }, [fixtureId]);
 
   const finished = store.state?.phase === "finished";
@@ -43,6 +63,11 @@ export function useLiveMatch(fixtureId: string) {
   }, []);
 
   return { store, reconnecting, applyState };
+}
+
+/** Kapanan canlı akışa yeniden bağlanma beklemesi (ms): 2, 4, 8, 16 sn, sonra 30 sn. */
+export function liveRetryDelayMs(attempt: number): number {
+  return Math.min(30_000, 2000 * 2 ** attempt);
 }
 
 /** Ortak saat: her karede sunucu saatine göre maç zamanını hesaplar. */

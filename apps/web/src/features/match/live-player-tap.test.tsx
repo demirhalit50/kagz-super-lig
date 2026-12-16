@@ -35,14 +35,14 @@ const fixture = fixtures.find((f) => f.status === "played")!;
 const match = matchDetail(fixture);
 const replay = matchReplay(fixture);
 
-function renderStage() {
+function renderStage(events = match.events) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
         <MatchStage
-          events={match.events}
+          events={events}
           lineups={match.lineups}
           frames={replay.frames}
           interval={replay.frameInterval}
@@ -86,6 +86,47 @@ describe("maçta oyuncuya dokununca özellikleri", () => {
     expect(screen.getByRole("dialog", { name: `${b.name} özellikleri` })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("kırmızı kart gören oyuncu", () => {
+  it("seçilemez, açık kartı kapanır; Kadrolar panelinde görünmez", () => {
+    const target = match.lineups!.home[5]!;
+    const red = {
+      ...match.events[0]!,
+      seq: -1,
+      t: 20,
+      minute: 0,
+      type: "redCard" as const,
+      side: "home" as const,
+      playerId: target.playerId,
+      targetPlayerId: null,
+    };
+    // Kırmızı kart 20. saniyede: 30. saniyede oyuncu kenara yürüyor, soluk ve seçilemez.
+    const events = [
+      ...match.events.filter((e) => e.t < 20),
+      red,
+      ...match.events.filter((e) => e.t >= 20),
+    ];
+    renderStage(events);
+    const name = `${target.shirtNumber} ${target.name}`;
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Kadrolar" }));
+    const panel = screen.getByRole("tabpanel");
+    expect(within(panel).queryByText(target.name)).toBeNull();
+    expect(within(panel).getByText(match.lineups!.home[4]!.name)).toBeInTheDocument();
+  });
+
+  it("kenar çizgisine varınca sahadan kalkar", () => {
+    const frame = {
+      t: 0,
+      ball: [500, 340] as [number, number],
+      home: [100, 100, 525, 5, ...Array<number>(18).fill(300)],
+      away: Array<number>(22).fill(800),
+    };
+    const isOff = (side: "home" | "away", slot: number) => side === "home" && slot === 1;
+    expect(nearestPlayer(frame, 525, 5, PICK_RADIUS, isOff)).toBeNull();
+    expect(nearestPlayer(frame, 525, 5)).toEqual({ side: "home", slot: 1 });
   });
 });
 

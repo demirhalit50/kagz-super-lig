@@ -39,7 +39,7 @@ export function PickedPlayer({
       role="dialog"
       aria-label={`${entry.name} özellikleri`}
       className={cn(
-        "absolute inset-x-1 z-10 rounded-lg border border-border bg-surface/95 px-2 py-1 shadow-lg backdrop-blur @2xl:inset-x-auto @2xl:right-2 @2xl:w-96",
+        "absolute inset-x-1 z-10 rounded-lg border border-border bg-surface/95 px-2 py-1 shadow-lg backdrop-blur match-wide:inset-x-auto match-wide:right-2 match-wide:w-96",
         placement === "top" ? "top-1" : "bottom-1",
       )}
     >

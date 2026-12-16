@@ -117,6 +117,29 @@ export function lineupsAt(
   return cur ? { ...lineups, ...cur } : lineups;
 }
 
+/** İlk `count` olaya kadar kırmızı kart görüp oyundan atılan oyuncular (id). */
+export function sentOffIds(events: MatchEvent[], count: number): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < count; i++) {
+    const e = events[i]!;
+    if (e.type === "redCard" && e.playerId) out.add(e.playerId);
+  }
+  return out;
+}
+
+/** Sahadakiler listesinden atılan oyuncuları çıkarır (Kadrolar ve Diziliş panelleri için). */
+export function withoutSentOff(
+  lineups: MatchLineups | null,
+  sentOff: ReadonlySet<string>,
+): MatchLineups | null {
+  if (!lineups || sentOff.size === 0) return lineups;
+  return {
+    ...lineups,
+    home: lineups.home.filter((p) => !sentOff.has(p.playerId)),
+    away: lineups.away.filter((p) => !sentOff.has(p.playerId)),
+  };
+}
+
 /** Topu bir arkadaşına gönderen olaylar: top alıcıya gider. */
 const DELIVERY_EVENTS = new Set(["pass", "longBall", "cross", "longThrow"]);
 

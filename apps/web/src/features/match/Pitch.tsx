@@ -46,17 +46,27 @@ export const Pitch = memo(function Pitch({
   carrier,
   picked,
   onPick,
+  sentOff,
   className,
 }: {
   frame: PositionFrame | null;
   lineups: MatchLineups | null;
   carrier?: PitchSlot | null;
+  /**
+   * Kırmızı kart görüp atılan oyuncular (id): kenara yürürken soluk çizilir, seçilemez; kenar
+   * çizgisine varınca sahadan kalkar.
+   */
+  sentOff?: ReadonlySet<string>;
   /** Dokunularak seçilen oyuncu: etrafında sarı halka. */
   picked?: PitchSlot | null;
   /** Verilirse oyuncular dokunulabilir olur (özellik kartı). */
   onPick?: (slot: PitchSlot) => void;
   className?: string;
 }) {
+  const isOff = (side: Side, slot: number) => {
+    const id = lineups?.[side][slot]?.playerId;
+    return !!id && !!sentOff?.has(id);
+  };
   // Dokunuş en yakın oyuncuya gider (küçük sahnede parmakla seçilebilsin diye geniş alan).
   const pick =
     onPick && frame
@@ -72,7 +82,7 @@ export const Pitch = memo(function Pitch({
           const ctm = e.currentTarget.getScreenCTM?.();
           if (!ctm) return;
           const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-          const hit = nearestPlayer(frame, p.x, p.y);
+          const hit = nearestPlayer(frame, p.x, p.y, PICK_RADIUS, isOff);
           if (hit) onPick(hit);
         }
       : undefined;
@@ -96,6 +106,7 @@ export const Pitch = memo(function Pitch({
             carrierSlot={carrier?.side === "home" ? carrier.slot : null}
             pickedSlot={picked?.side === "home" ? picked.slot : null}
             onPick={onPick}
+            isOff={(slot) => isOff("home", slot)}
           />
           <Players
             coords={frame.away}
@@ -104,6 +115,7 @@ export const Pitch = memo(function Pitch({
             carrierSlot={carrier?.side === "away" ? carrier.slot : null}
             pickedSlot={picked?.side === "away" ? picked.slot : null}
             onPick={onPick}
+            isOff={(slot) => isOff("away", slot)}
           />
           <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} />
         </>
@@ -184,18 +196,23 @@ export function PitchMarkings() {
  */
 export const PICK_RADIUS = 80;
 
+/** Atılan oyuncu kenar çizgisinden bu kadar içerideyken (dm, 1,5 m) sahadan kalkar. */
+const SENT_OFF_GONE_Y = 15;
+
 /** Bir noktaya en yakın oyuncu (`PICK_RADIUS` içinde); yoksa null. */
 export function nearestPlayer(
   frame: PositionFrame,
   x: number,
   y: number,
   radius = PICK_RADIUS,
+  skip?: (side: Side, slot: number) => boolean,
 ): PitchSlot | null {
   let best: PitchSlot | null = null;
   let bestD = radius * radius;
   for (const side of ["home", "away"] as const) {
     const c = frame[side];
     for (let i = 0; i + 1 < c.length; i += 2) {
+      if (skip?.(side, i / 2)) continue;
       const d = (c[i]! - x) ** 2 + (c[i + 1]! - y) ** 2;
       if (d <= bestD) {
         bestD = d;
@@ -213,6 +230,7 @@ function Players({
   carrierSlot,
   pickedSlot,
   onPick,
+  isOff,
 }: {
   coords: number[];
   side: Side;
@@ -220,6 +238,7 @@ function Players({
   carrierSlot: number | null;
   pickedSlot: number | null;
   onPick?: (slot: PitchSlot) => void;
+  isOff?: (slot: number) => boolean;
 }) {
   const kits = useContext(KitColorsContext);
   const worn = useContext(WornKitsContext);
@@ -230,12 +249,16 @@ function Players({
   const dots = [];
   for (let i = 0; i < coords.length; i += 2) {
     const slot = i / 2;
+    const off = isOff?.(slot) ?? false;
+    // Atılan oyuncu kenar çizgisine (motorda y ≈ 0,3 m) varınca çizilmez.
+    if (off && coords[i + 1]! < SENT_OFF_GONE_Y) continue;
     const number = lineup?.[slot]?.shirtNumber ?? slot + 1;
-    const pick = onPick ? () => onPick({ side, slot }) : undefined;
+    const pick = onPick && !off ? () => onPick({ side, slot }) : undefined;
     dots.push(
       <g
         key={slot}
         transform={`translate(${coords[i]} ${coords[i + 1]})`}
+        {...(off && { opacity: 0.4, "aria-hidden": true })}
         {...(pick && {
           role: "button",
           tabIndex: 0,

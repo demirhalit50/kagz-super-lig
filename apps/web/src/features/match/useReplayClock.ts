@@ -25,12 +25,31 @@ export function useReplayClock(duration: number, goals: number[] = [], startAt =
   const goalsRef = useRef(goals);
   goalsRef.current = goals;
 
-  const setT = useCallback((v: number) => {
+  // Tekrar verisi gelmeden süre 90:00 sayılır: daha ileri bir başlangıç (ör. 90+ golü) kırpılmasın,
+  // süre uzayınca uygulansın. Kullanıcı bu arada saati değiştirirse vazgeçilir.
+  const pendingStart = useRef<number | null>(startAt > duration ? startAt : null);
+
+  const seek = useCallback((v: number) => {
     tRef.current = v;
     holdUntil.current = 0;
     setGoalHold(false);
     setTState(v);
   }, []);
+
+  const setT = useCallback(
+    (v: number) => {
+      pendingStart.current = null;
+      seek(v);
+    },
+    [seek],
+  );
+
+  useEffect(() => {
+    const start = pendingStart.current;
+    if (start === null || duration <= tRef.current) return;
+    if (start <= duration) pendingStart.current = null;
+    seek(Math.min(start, duration));
+  }, [duration, seek]);
 
   useEffect(() => {
     if (!playing) return;
