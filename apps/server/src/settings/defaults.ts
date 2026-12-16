@@ -71,11 +71,12 @@ export const SETTINGS = {
   },
   // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
   // ~65–77 kondisyonla bitirir; yaşlı ve kondisyonu düşük oyuncu eksik başlar. Haftada üç maç günüyle
-  // iki maç arası (2–3 gün) oyun içinde bir haftadır: 10 → 30 (Halit kararı, 2026-12-13); ortalama
-  // oyuncu bir günde tama yakın toparlanır.
+  // iki maç arası (2–3 gün): 10 → 30 (Halit kararı, 2026-12-13), 30'da herkes her maça tam
+  // kondisyonla çıkıyordu → 12 (Halit kararı, 2026-12-16): haftada ~84 toparlanma, üç tam maçın
+  // ~90 kaybından az; hep oynayan oyuncu yavaşça düşer, rotasyon anlam kazanır.
   "condition.recoveryPerDay": {
     schema: z.number().min(0).max(100),
-    default: 30,
+    default: 12,
     description: "Maçlar arası kondisyon toparlanması (gün başına puan, ortalama oyuncu)",
   },
   "condition.recoveryAgeFrom": {
