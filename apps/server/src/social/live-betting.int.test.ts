@@ -68,13 +68,17 @@ async function liveMatch(home: TestClub, away: TestClub, goals: [number, "home" 
     playerId: side ? (side === "home" ? home.first[9]! : away.first[9]!) : null,
     snapshot: {} as never,
   });
-  await db
-    .insert(matchEvents)
-    .values([
-      ev(0, 0, "kickoff", null),
-      ...goals.map(([t, side], i) => ev(i + 1, t, "goal", side)),
-      ev(goals.length + 1, 5400, "fullTime", null),
-    ]);
+  await db.insert(matchEvents).values(
+    // Devre düdüğü 45:00'te (eklenen süre yok): saat ikinci yarıda da geçen süreyle aynı.
+    [
+      [0, "kickoff", null] as const,
+      ...goals.map(([t, side]) => [t, "goal", side] as const),
+      [2700, "halfTime", null] as const,
+      [5400, "fullTime", null] as const,
+    ]
+      .sort((x, y) => x[0] - y[0])
+      .map(([t, type, side], seq) => ev(seq, t, type, side)),
+  );
   return id;
 }
 
