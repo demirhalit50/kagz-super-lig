@@ -104,6 +104,17 @@ describe("generateBalancedSquads", () => {
     }
   });
 
+  it("kalecisi olmayan kadronun ilk 11 gücü 1–100 arasında kalır (kaleye geçen saha oyuncusu 1 sayılır)", () => {
+    const squad = generateBalancedSquads(new Rng("no-keeper"), 1)[0]!;
+    const outfield = squad.filter((p) => p.position !== "GK");
+    expect(outfield.length).toBeGreaterThanOrEqual(11);
+    const strength = startingElevenStrength(outfield);
+    expect(strength).toBeGreaterThanOrEqual(1);
+    expect(strength).toBeLessThanOrEqual(100);
+    // Kaleci yerine saha oyuncusu: ilk 11'in biri 1 sayılır, ortalama kalecili kadrodan düşük.
+    expect(strength).toBeLessThan(startingElevenStrength(squad));
+  });
+
   it("aynı seed aynı kadroları verir", () => {
     expect(generateBalancedSquads(new Rng("same"), 4)).toEqual(
       generateBalancedSquads(new Rng("same"), 4),

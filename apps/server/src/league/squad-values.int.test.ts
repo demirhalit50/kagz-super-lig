@@ -7,7 +7,7 @@ import {
   roundToTenth,
   type ClubSquadValue,
 } from "@kagz/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -177,5 +177,16 @@ describe.runIf(HAS_TEST_DB)("oyuncu ve kadro değerleri (gerçek veritabanı)", 
       const r = rows.find((x) => x.id === p.id)!;
       expect(p.marketValue).toBe(basePrice(r.currentAbility, r.age, rules));
     }
+  });
+
+  it("kalecisi kalmayan kulüp de listelenir: ilk 11 gücü 0–100 arasında (sezon provasında yakalandı)", async () => {
+    // A'nın kalecileri saha oyuncusu olur: ilk 11'de kaleye bir saha oyuncusu geçer.
+    await db
+      .update(players)
+      .set({ position: "CB" })
+      .where(and(eq(players.clubId, A.id), eq(players.position, "GK")));
+    const a = (await values()).clubs.find((c) => c.clubId === A.id)!;
+    expect(a).toEqual(await expected(A.id));
+    expect(a.startingElevenAbility).toBeGreaterThanOrEqual(1);
   });
 });

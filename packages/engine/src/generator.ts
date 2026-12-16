@@ -254,6 +254,8 @@ const BALANCE_FORMATION = "4-4-2" as const;
 /**
  * Bir kadronun ilk 11 gücü: otomatik dizilimdeki oyuncuların ortalama MY'si, mevkisi dışında
  * oynayanlar için uygunluk cezası düşülerek. Maçı ilk 11 oynadığı için denge bununla ölçülür.
+ * Bir oyuncunun yuvadaki gücü en az 1'dir (yuva gücü ölçeği 1–100): kalecisi olmayan kadroda
+ * kaleye geçen saha oyuncusu (kaleci ↔ saha cezası "oynamaz" demek için çok büyük) 1 sayılır.
  */
 export function startingElevenStrength(
   squad: readonly Pick<GeneratedPlayer, "position" | "currentAbility">[],
@@ -270,7 +272,7 @@ export function startingElevenStrength(
   let sum = 0;
   for (const entry of tactic.lineup) {
     const p = squad[Number(entry.playerId)]!;
-    sum += p.currentAbility - positionPenalty(p.position, slots[entry.slot]!.position);
+    sum += Math.max(1, p.currentAbility - positionPenalty(p.position, slots[entry.slot]!.position));
   }
   return sum / tactic.lineup.length;
 }
