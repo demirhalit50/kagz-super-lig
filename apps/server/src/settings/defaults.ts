@@ -70,14 +70,15 @@ export const SETTINGS = {
       "Tembel oyuncunun 75. dakikadan sonra kondisyon kaybındaki artış oranı (0,15 = %15 daha hızlı)",
   },
   // GAME_DESIGN › Oyuncu durumu › Toparlanma. Eksikle orantılı toparlanma (Halit kararı, 2026-12-16;
-  // önce günde sabit puan: 10, 30, 12). Simülasyon (Pzt/Çar/Cum, her maç 90 dk): kondisyonu 20,
-  // iyi kondisyonerli oyuncu hep oynarsa 6. maçta ~%73; kondisyonu 10 olan 2 oyna 1 dinlen düzeninde
-  // ~%66–83 arasında kalır. TODO(design): öneri, sezon provasıyla ölçülmeli.
+  // önce günde sabit puan: 10, 30, 12). 0,23 → 0,35 (Halit kararı, 2026-12-16: "5–6 maçta %70"
+  // hedefi ortalama oyuncu içindi). Simülasyon (Pzt/Çar/Cum, her maç 90 dk, antrenörsüz): kondisyonu
+  // 10 olan ortalama oyuncu hep oynarsa 6. maçta ~%71, sonra %70–78; kondisyonu 20 ve iyi
+  // kondisyonerli ~%84–89. TODO(design): sezon provasıyla ölçülmeli.
   "condition.recoveryRate": {
     schema: z.number().min(0.01).max(2),
-    default: 0.23,
+    default: 0.35,
     description:
-      "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,23 = %23)",
+      "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,35 = %35)",
   },
   "condition.recoveryAgeFrom": {
     schema: z.number().int().min(14).max(45),

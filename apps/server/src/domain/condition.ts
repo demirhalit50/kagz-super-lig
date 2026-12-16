@@ -4,7 +4,7 @@ import { getSetting } from "../settings/service";
 /** Maçlar arası toparlanma sayıları (`settings` › `condition.*`). */
 export interface RecoveryRules {
   /**
-   * Ortalama oyuncunun gün başına kapattığı eksik oranı (0,23 → eksiğin %23'ü bir günde kapanır).
+   * Ortalama oyuncunun gün başına kapattığı eksik oranı (0,35 → eksiğin %35'i bir günde kapanır).
    * Toparlanma eksikle orantılıdır: çok yorgun oyuncu hızlı, az yorgun yavaş toparlanır; kondisyon
    * hep oynayan oyuncuda bir seviyeye oturur (Halit kararı, 2026-12-16).
    */
