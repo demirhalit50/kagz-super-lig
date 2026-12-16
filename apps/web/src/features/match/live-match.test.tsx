@@ -14,6 +14,7 @@ import {
   speedControlView,
 } from "./live-store";
 import { LiveMatchViewer } from "./LiveMatchViewer";
+import { liveRetryDelayMs } from "./useLiveMatch";
 
 const START = Date.parse("2026-11-30T18:00:00.000Z");
 const live = fixtures.find((f) => f.id === LIVE_FIXTURE_ID)!;
@@ -101,6 +102,8 @@ describe("canlı depo", () => {
 
 class FakeEventSource {
   static last: FakeEventSource | null = null;
+  static CLOSED = 2;
+  readyState = 0;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onmessage: ((e: MessageEvent<string>) => void) | null = null;
@@ -113,6 +116,11 @@ class FakeEventSource {
   }
   close() {
     this.closed = true;
+  }
+  /** Sunucu bağlantıyı reddetti: tarayıcı vazgeçer, akış kapanır. */
+  refuse() {
+    this.readyState = FakeEventSource.CLOSED;
+    act(() => this.onerror?.());
   }
 }
 
@@ -199,6 +207,37 @@ describe("canlı maç ekranı", () => {
     });
     expect(screen.getByText(/hızı menajerler seçer/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "2x iste" })).toBeNull();
+  });
+});
+
+describe("canlı akış kapanınca", () => {
+  it("bekleme artarak 30 sn'ye çıkar", () => {
+    expect([0, 1, 2, 3, 4, 5].map(liveRetryDelayMs)).toEqual([
+      2000, 4000, 8000, 16000, 30000, 30000,
+    ]);
+  });
+
+  it("sunucu reddederse ekran yeniden bağlanır; ekrandan çıkınca deneme durur", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { unmount } = renderViewer();
+      const first = FakeEventSource.last!;
+      first.refuse();
+      expect(first.closed).toBe(true);
+      expect(screen.getByText(/yeniden bağlanılıyor/)).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(liveRetryDelayMs(0)));
+      const second = FakeEventSource.last!;
+      expect(second).not.toBe(first);
+      act(() => second.onopen?.());
+      expect(screen.queryByText(/yeniden bağlanılıyor/)).toBeNull();
+
+      second.refuse();
+      unmount();
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(FakeEventSource.last).toBe(second);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -122,7 +122,7 @@ export function MatchViewer({
                 duration={duration}
                 goals={goals}
                 onChange={clock.setT}
-                className="hidden flex-1 @2xl:block"
+                className="hidden flex-1 match-wide:block"
               />
               <Button
                 variant="outline"
@@ -130,7 +130,7 @@ export function MatchViewer({
                 className="ml-auto"
                 disabled={!ready}
               >
-                <FastForward /> <span className="@2xl:sr-only">Sonuca atla</span>
+                <FastForward /> <span className="match-wide:sr-only">Sonuca atla</span>
               </Button>
             </div>
             <Timeline
@@ -138,7 +138,7 @@ export function MatchViewer({
               duration={duration}
               goals={goals}
               onChange={clock.setT}
-              className="@2xl:hidden"
+              className="match-wide:hidden"
             />
           </>
         }

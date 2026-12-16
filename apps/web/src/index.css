@@ -6,6 +6,22 @@
 @import "@fontsource/space-grotesk/700.css";
 
 /*
+ * Maç ekranının iki sütunlu (saha solda, paneller sağda) düzeni: geniş kapsayıcıda ya da telefonun
+ * tam ekran sahnesinde (`.landscape-stage`, aşağıdaki medya sorgusuyla aynı). Küçük telefonda sahne
+ * 672 px'ten dar kalır; alt alta dizilen saha, kontroller ve paneller sığmaz, kontroller görünmez.
+ */
+@custom-variant match-wide {
+  @container (width >= 42rem) {
+    @slot;
+  }
+  @media (max-width: 767px), (max-height: 500px) {
+    .landscape-stage & {
+      @slot;
+    }
+  }
+}
+
+/*
  * Tema: koyu, mobil öncelikli. Renkler GAME_DESIGN'dan.
  * Tailwind sınıfları: bg-background, bg-surface, border-border, text-foreground, text-muted,
  * text-home, text-away, font-display …

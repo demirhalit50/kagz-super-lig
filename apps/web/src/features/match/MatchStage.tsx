@@ -32,6 +32,8 @@ import {
   eventCountAt,
   interpolateFrame,
   lineupsAt,
+  sentOffIds,
+  withoutSentOff,
 } from "./replay";
 import { lineupNames } from "./report";
 
@@ -128,6 +130,9 @@ export function MatchStage({
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
   const onPitch = useMemo(() => lineupsAt(lineups, events, count), [lineups, events, count]);
   const carrier = useMemo(() => ballCarrier(events, count, onPitch), [events, count, onPitch]);
+  // Kırmızı kart görenler: sahadan kalkar, Kadrolar ve Diziliş panellerinde görünmez.
+  const sentOff = useMemo(() => sentOffIds(events, count), [events, count]);
+  const playing11 = useMemo(() => withoutSentOff(onPitch, sentOff), [onPitch, sentOff]);
 
   const [panel, setPanel] = useState<PanelId | "extra">("feed");
   const tabs: readonly { id: PanelId | "extra"; label: string }[] = extraPanel
@@ -155,10 +160,10 @@ export function MatchStage({
     placement: "top" | "bottom";
   } | null>(null);
   const pickedSlot = useMemo((): PitchSlot | null => {
-    if (!picked || !onPitch) return null;
+    if (!picked || !onPitch || sentOff.has(picked.playerId)) return null;
     const slot = onPitch[picked.side].findIndex((p) => p.playerId === picked.playerId);
     return slot >= 0 ? { side: picked.side, slot } : null;
-  }, [picked, onPitch]);
+  }, [picked, onPitch, sentOff]);
   const pickedEntry = pickedSlot ? onPitch?.[pickedSlot.side][pickedSlot.slot] : undefined;
 
   // Canlı puan: yalnızca açılmış olaylardan; panel ya da oyuncu kartı açıkken hesaplanır.
@@ -175,12 +180,12 @@ export function MatchStage({
   const onPick = useCallback(
     ({ side, slot }: PitchSlot) => {
       const id = onPitch?.[side][slot]?.playerId;
-      if (!id) return;
+      if (!id || sentOff.has(id)) return;
       const y = frame?.[side][slot * 2 + 1] ?? 0;
       const placement = y > PITCH_WIDTH / 2 ? "top" : "bottom";
       setPicked((cur) => (cur?.playerId === id ? null : { side, playerId: id, placement }));
     },
-    [onPitch, frame],
+    [onPitch, frame, sentOff],
   );
 
   const feed = useMemo(() => {
@@ -201,14 +206,14 @@ export function MatchStage({
 
   return (
     <div className="@container h-full">
-      <div className="flex flex-col gap-3 @2xl:grid @2xl:h-full @2xl:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] @2xl:gap-3">
+      <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] match-wide:gap-3">
         <div className="flex min-h-0 flex-col gap-2">
           {/* Skor tabelası */}
           <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
             <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
             <div className="text-center">
               <div
-                className="font-display text-2xl font-bold tabular-nums @2xl:text-xl"
+                className="font-display text-2xl font-bold tabular-nums match-wide:text-xl"
                 aria-live="polite"
               >
                 <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight> –{" "}
@@ -225,14 +230,15 @@ export function MatchStage({
           </div>
 
           {/* Saha */}
-          <div className="relative flex min-h-0 items-center justify-center @2xl:flex-1">
+          <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
             <Pitch
               frame={frame}
               lineups={onPitch}
               carrier={carrier}
+              sentOff={sentOff}
               picked={pickedSlot}
               onPick={lineups ? onPick : undefined}
-              className="@2xl:h-full @2xl:w-auto @2xl:max-w-full"
+              className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
             />
             <StandMascot />
             {pickedSlot && pickedEntry && (
@@ -294,7 +300,7 @@ export function MatchStage({
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => setPanel(tab.id)}
                 className={cn(
-                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap @2xl:px-1 @2xl:text-xs @2xl:max-lg:px-0.5 @2xl:max-lg:text-[11px] @2xl:max-lg:tracking-tight",
+                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap match-wide:px-1 match-wide:text-xs match-wide:max-lg:px-0.5 match-wide:max-lg:text-[11px] match-wide:max-lg:tracking-tight",
                   panel === tab.id
                     ? "border-home text-foreground"
                     : "border-transparent text-muted",
@@ -309,7 +315,7 @@ export function MatchStage({
             role="tabpanel"
             id={`panel-${panel}`}
             aria-labelledby={`tab-${panel}`}
-            className="max-h-80 min-h-0 overflow-y-auto @2xl:max-h-none @2xl:flex-1"
+            className="max-h-80 min-h-0 overflow-y-auto match-wide:max-h-none match-wide:flex-1"
           >
             {panel === "feed" && aiCommentary && (
               <div
@@ -392,7 +398,7 @@ export function MatchStage({
             {panel === "condition" && (
               <ConditionPanel
                 sample={condition}
-                lineups={onPitch}
+                lineups={playing11}
                 abilities={abilities}
                 homeName={homeName}
                 awayName={awayName}
@@ -402,7 +408,7 @@ export function MatchStage({
             {panel === "shape" && (
               <FormationPanel
                 lineups={lineups}
-                onPitch={onPitch}
+                onPitch={playing11}
                 abilities={abilities}
                 homeName={homeName}
                 awayName={awayName}
@@ -433,7 +439,7 @@ function StandMascot() {
   const stand = useContext(StandMascotContext);
   if (!stand) return null;
   return (
-    <div className="pointer-events-none absolute bottom-1 left-1 size-9 opacity-90 drop-shadow @2xl:size-12">
+    <div className="pointer-events-none absolute bottom-1 left-1 size-9 opacity-90 drop-shadow match-wide:size-12">
       <MascotView mascot={stand.mascot} club={stand.club} className="size-full" />
     </div>
   );
