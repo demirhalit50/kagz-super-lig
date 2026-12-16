@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { entryCondition, type RecoveryRules } from "./condition";
 import { dayForm } from "./day-form";
 
-const rules: RecoveryRules = { perDay: 10, ageFrom: 28, agePenalty: 0.04, staminaSpread: 0.2 };
+const rules: RecoveryRules = { rate: 0.23, ageFrom: 28, agePenalty: 0.04, staminaSpread: 0.2 };
 const at = (days: number) => new Date(Date.parse("2027-03-01T18:00:00Z") + days * 86_400_000);
 const tired = (over: Partial<Parameters<typeof entryCondition>[0]> = {}) => ({
   condition: 68,
@@ -18,11 +18,14 @@ describe("maça giriş kondisyonu", () => {
     expect(entryCondition(tired({ conditionAt: null, condition: 40 }), at(1), rules)).toBe(100);
   });
 
-  it("geçen güne göre toparlanır; 100'ü aşmaz, geriye gitmez", () => {
+  it("eksikle orantılı toparlanır (önce hızlı, sonra yavaş); 100'ü aşmaz, geriye gitmez", () => {
     expect(entryCondition(tired(), at(0), rules)).toBe(68);
-    expect(entryCondition(tired(), at(1), rules)).toBe(78);
-    expect(entryCondition(tired(), at(3), rules)).toBe(98);
-    expect(entryCondition(tired(), at(10), rules)).toBe(100);
+    expect(entryCondition(tired(), at(1), rules)).toBe(75);
+    expect(entryCondition(tired(), at(3), rules)).toBe(84);
+    expect(entryCondition(tired(), at(10), rules)).toBe(97);
+    expect(entryCondition(tired(), at(30), rules)).toBe(100);
+    // Çok yorgun oyuncu bir günde daha çok puan toparlar.
+    expect(entryCondition(tired({ condition: 40 }), at(1), rules) - 40).toBeGreaterThan(75 - 68);
     // Saat geriye gitse (ertelenen maç öne alınsa) bile kondisyon düşmez.
     expect(entryCondition(tired(), at(-2), rules)).toBe(68);
   });
@@ -31,16 +34,16 @@ describe("maça giriş kondisyonu", () => {
     const young = entryCondition(tired({ age: 22 }), at(2), rules);
     const old = entryCondition(tired({ age: 33 }), at(2), rules);
     const veteran = entryCondition(tired({ age: 45 }), at(2), rules);
-    expect(young).toBe(88);
-    expect(old).toBe(84); // 5 yıl × %4 = %20 yavaş
-    expect(veteran).toBe(78); // alt sınır: yarı hız
+    expect(young).toBe(80);
+    expect(old).toBe(78); // 5 yıl × %4 = %20 yavaş
+    expect(veteran).toBe(75); // alt sınır: yarı hız
   });
 
   it("kondisyon özelliği yüksek oyuncu daha hızlı toparlanır", () => {
     const low = entryCondition(tired({ stamina: 1 }), at(2), rules);
     const high = entryCondition(tired({ stamina: 20 }), at(2), rules);
-    expect(low).toBe(84);
-    expect(high).toBe(92);
+    expect(low).toBe(78);
+    expect(high).toBe(82);
   });
 });
 

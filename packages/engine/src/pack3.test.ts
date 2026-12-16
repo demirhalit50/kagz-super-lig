@@ -607,8 +607,9 @@ describe("oyun tarzı: maçta", () => {
   });
 
   it("gördüğün yerde vur daha çok ama daha düşük xG'li şut; sabırlı daha az ama daha net", () => {
-    // 400 maçta oranlar 1,07 ve 0,91; 60 maçlık örneklem %5 eşiğini gürültüyle kaçırabiliyordu.
-    const n = 150;
+    // 400 maçta oranlar 1,07 ve 0,91; 60 ve 150 maçlık örneklem %5 eşiğini gürültüyle
+    // kaçırabiliyordu (motor 0.39.0'da 150 maçta 1,04).
+    const n = 300;
     const shots = (rs: MatchResult[]) =>
       rs.flatMap((r) => r.events.filter((e) => e.type === "shot" && e.side === "home"));
     const base = shots(play(A, B, "sut", n));

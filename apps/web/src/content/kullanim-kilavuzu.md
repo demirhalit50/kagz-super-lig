@@ -185,8 +185,9 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 ### Kondisyon
 
 - Maçta oynayan oyuncu maçı bitirdiği kondisyonla kalır, sonraki maça kadar toparlanır.
-- Ortalama oyuncu günde yaklaşık 12 puan toparlanır (iki maç arasında 24–36). Haftanın üç maçında da tam oynayan oyuncunun kondisyonu yavaş yavaş düşer; bir maç dinlendirdiğin oyuncu tama yaklaşır. Kadronu döndür.
-- 28 yaşından sonra toparlanma yavaşlar. Kondisyon özelliği yüksek oyuncu daha hızlı toparlanır.
+- Toparlanma eksikle orantılıdır: ortalama oyuncu her gün eksiğinin yaklaşık %23'ünü kapatır. Çok yorgun oyuncu hızlı, az yorgun yavaş toparlanır.
+- Kondisyon özelliği yüksek oyuncu maçta yavaş yorulur (90 dakikada 20 olan ~23, 10 olan ~32 puan kaybeder) ve biraz daha hızlı toparlanır. İyi kondisyoner toparlanmayı %20'ye kadar hızlandırır. 28 yaşından sonra toparlanma yavaşlar.
+- Haftanın üç maçında da oynatırsan: kondisyonu çok iyi bir oyuncu 5–6 maçta %70'lere iner; kondisyonu orta olan iki maç oynayıp bir dinlenmeli. Dinlenen oyuncu bir haftada tama çıkmaz; kadronu döndür.
 - Maçta oynamayan oyuncu dinlenir.
 - Kondisyonu düşük oyuncu maçta daha çabuk yorulur. %60'ın altı sarı görünür.
 

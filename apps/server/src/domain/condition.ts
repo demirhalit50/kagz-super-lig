@@ -3,8 +3,12 @@ import { getSetting } from "../settings/service";
 
 /** Maçlar arası toparlanma sayıları (`settings` › `condition.*`). */
 export interface RecoveryRules {
-  /** Ortalama oyuncunun gün başına toparlandığı kondisyon puanı. */
-  perDay: number;
+  /**
+   * Ortalama oyuncunun gün başına kapattığı eksik oranı (0,23 → eksiğin %23'ü bir günde kapanır).
+   * Toparlanma eksikle orantılıdır: çok yorgun oyuncu hızlı, az yorgun yavaş toparlanır; kondisyon
+   * hep oynayan oyuncuda bir seviyeye oturur (Halit kararı, 2026-12-16).
+   */
+  rate: number;
   /** Toparlanmanın yavaşlamaya başladığı yaş. */
   ageFrom: number;
   /** Bu yaştan sonraki her yıl için kayıp (oran). */
@@ -15,7 +19,7 @@ export interface RecoveryRules {
 
 export async function recoveryRules(db: Db): Promise<RecoveryRules> {
   return {
-    perDay: await getSetting(db, "condition.recoveryPerDay"),
+    rate: await getSetting(db, "condition.recoveryRate"),
     ageFrom: await getSetting(db, "condition.recoveryAgeFrom"),
     agePenalty: await getSetting(db, "condition.recoveryAgePenalty"),
     staminaSpread: await getSetting(db, "condition.recoveryStaminaSpread"),
@@ -54,6 +58,7 @@ export function entryCondition(
     1 - rules.agePenalty * Math.max(0, p.age - rules.ageFrom),
   );
   const staminaFactor = 1 + rules.staminaSpread * ((p.stamina - 10.5) / 9.5);
-  const value = p.condition + days * rules.perDay * ageFactor * staminaFactor * coachFactor;
-  return Math.round(Math.max(0, Math.min(100, value)));
+  const deficit = Math.max(0, 100 - p.condition);
+  const left = deficit * Math.exp(-days * rules.rate * ageFactor * staminaFactor * coachFactor);
+  return Math.round(Math.max(0, Math.min(100, 100 - left)));
 }

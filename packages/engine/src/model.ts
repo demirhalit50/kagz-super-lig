@@ -389,8 +389,12 @@ export const MODEL = {
     /** Ortalama bir saha oyuncusunun dengeli preste dakika başına kaybı (90 dakikada ~32). */
     drainPerMinute: 0.36,
     keeperDrainPerMinute: 0.1,
-    /** Kondisyon özelliği 10'dan her puan iyi olunca kayıp oranı 1 / (1 + k) ile çarpılır. */
-    stamina: 0.08,
+    /**
+     * Kondisyon özelliği 10'dan her puan iyi olunca kayıp oranı 1 / (1 + k) ile çarpılır.
+     * 0,08 → 0,04 (motor 0.39.0, Halit kararı 2026-12-16): 90 dakikada kondisyonu 20 olan ~23,
+     * 10 olan ~32, 1 olan ~44 kaybeder; fark maçlar arası toparlanmayla birlikte dengelenir.
+     */
+    stamina: 0.04,
     /** Bu yaştan sonra her yıl kayıp %2,5 artar. */
     ageFrom: 29,
     agePerYear: 0.025,
