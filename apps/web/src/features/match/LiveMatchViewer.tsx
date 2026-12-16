@@ -87,6 +87,7 @@ export function LiveMatchViewer({
         abilities={abilities}
         homeClubId={homeClubId}
         awayClubId={awayClubId}
+        shapeSide={state?.role === "home" ? "away" : state?.role === "away" ? "home" : undefined}
         interval={0.5}
         t={time?.matchSeconds ?? 0}
         goalHold={time?.goalPause ?? false}

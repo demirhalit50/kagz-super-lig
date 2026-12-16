@@ -18,6 +18,7 @@ import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
 import { ConditionPanel } from "./ConditionPanel";
+import { FormationPanel } from "./FormationPanel";
 import { LiveRatingsPanel } from "./LiveRatingsPanel";
 import { PickedPlayer } from "./PickedPlayer";
 import { Pitch, StandMascotContext, type PitchSlot } from "./Pitch";
@@ -38,6 +39,7 @@ const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
   { id: "stats", label: "İstatistik" },
   { id: "condition", label: "Kadrolar" },
+  { id: "shape", label: "Diziliş" },
   { id: "ratings", label: "Puanlar" },
 ] as const;
 type PanelId = (typeof PANEL_TABS)[number]["id"];
@@ -72,6 +74,8 @@ export interface MatchStageProps {
   /** İki kulüp: marşları ve gol müzikleri çalar (GAME_DESIGN › Ses ve müzik). */
   homeClubId?: string;
   awayClubId?: string;
+  /** "Diziliş" panelinde ilk gösterilecek takım (menajere rakibi). */
+  shapeSide?: Side;
   /** Ek panel sekmesi (canlı maçta "Skorlar": diğer maçlar ve canlı puan durumu). */
   extraPanel?: { label: string; content: ReactNode };
 }
@@ -104,6 +108,7 @@ export function MatchStage({
   abilities,
   homeClubId,
   awayClubId,
+  shapeSide,
   extraPanel,
 }: MatchStageProps) {
   const [useAi, setUseAi] = useState(true);
@@ -391,6 +396,17 @@ export function MatchStage({
                 abilities={abilities}
                 homeName={homeName}
                 awayName={awayName}
+              />
+            )}
+
+            {panel === "shape" && (
+              <FormationPanel
+                lineups={lineups}
+                onPitch={onPitch}
+                abilities={abilities}
+                homeName={homeName}
+                awayName={awayName}
+                initialSide={shapeSide}
               />
             )}
 
