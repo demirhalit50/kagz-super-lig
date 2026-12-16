@@ -69,15 +69,15 @@ export const SETTINGS = {
     description:
       "Tembel oyuncunun 75. dakikadan sonra kondisyon kaybındaki artış oranı (0,15 = %15 daha hızlı)",
   },
-  // GAME_DESIGN › Oyuncu durumu › Toparlanma (Hamıbıra kararı, 2026-12-01). Ölçüm: ilk 11 maçı
-  // ~65–77 kondisyonla bitirir; yaşlı ve kondisyonu düşük oyuncu eksik başlar. Haftada üç maç günüyle
-  // iki maç arası (2–3 gün): 10 → 30 (Halit kararı, 2026-12-13), 30'da herkes her maça tam
-  // kondisyonla çıkıyordu → 12 (Halit kararı, 2026-12-16): haftada ~84 toparlanma, üç tam maçın
-  // ~90 kaybından az; hep oynayan oyuncu yavaşça düşer, rotasyon anlam kazanır.
-  "condition.recoveryPerDay": {
-    schema: z.number().min(0).max(100),
-    default: 12,
-    description: "Maçlar arası kondisyon toparlanması (gün başına puan, ortalama oyuncu)",
+  // GAME_DESIGN › Oyuncu durumu › Toparlanma. Eksikle orantılı toparlanma (Halit kararı, 2026-12-16;
+  // önce günde sabit puan: 10, 30, 12). Simülasyon (Pzt/Çar/Cum, her maç 90 dk): kondisyonu 20,
+  // iyi kondisyonerli oyuncu hep oynarsa 6. maçta ~%73; kondisyonu 10 olan 2 oyna 1 dinlen düzeninde
+  // ~%66–83 arasında kalır. TODO(design): öneri, sezon provasıyla ölçülmeli.
+  "condition.recoveryRate": {
+    schema: z.number().min(0.01).max(2),
+    default: 0.23,
+    description:
+      "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,23 = %23)",
   },
   "condition.recoveryAgeFrom": {
     schema: z.number().int().min(14).max(45),
@@ -91,7 +91,8 @@ export const SETTINGS = {
   },
   "condition.recoveryStaminaSpread": {
     schema: z.number().min(0).max(1),
-    default: 0.2,
+    // 0,2 → 0,1 (2026-12-16): kondisyon özelliğinin asıl etkisi maç içinde (motor, yavaş yorulma).
+    default: 0.1,
     description: "Kondisyon özelliğinin toparlanmaya etkisi (1 → −oran, 20 → +oran)",
   },
   // --- Gelişim (GAME_DESIGN › Gelişim): ΔMY = B × GK × A × S × T × M × (PO − MY) / PO + ε ---
@@ -1426,7 +1427,8 @@ export const SETTINGS = {
   // Hamıbıra kararı (2026-12-08; GAME_DESIGN › Antrenör › Sayılar): ±%10.
   "coach.recoverySpread": {
     schema: z.number().min(0).max(0.5),
-    default: 0.1,
+    // 0,1 → 0,2 (Halit isteği, 2026-12-16): kondisyoner farkı hissedilsin.
+    default: 0.2,
     description:
       "Kondisyonerin maçlar arası toparlanmaya etkisi: özellik 20 iken +oran, 1 iken −oran",
   },

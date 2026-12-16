@@ -676,9 +676,11 @@ describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
         if (next?.side !== "away" || next.zone === null || next.zone % 3 !== 1) return;
         seen++;
         const span = r.frames.filter((f) => f.t >= e.t - 0.5 && f.t <= next.t + 0.25);
-        // Top yarım saniyede en çok ~17 m gider (uzun topun azami hızı): vuruş, kafa ve düşüş kesintisiz.
+        // Top yarım saniyede en çok ~21 m gider (en hızlı vuruş: şut hızı × 1,5 esneme; kafayla
+        // uzaklaştırma uzun toptan hızlı olabilir, motor 0.39.0'da 18,2 m görüldü): vuruş, kafa ve
+        // düşüş kesintisiz, ışınlanma yok.
         for (let k = 1; k < span.length; k++) {
-          expect(dist(span[k]!.ball, span[k - 1]!.ball) / 10).toBeLessThan(17);
+          expect(dist(span[k]!.ball, span[k - 1]!.ball) / 10).toBeLessThan(21);
         }
         // Sonraki aksiyon başlarken top orta üçlüde (saha 105 m; birkaç metre payla).
         const x = span.at(-1)!.ball[0] / 10;

@@ -75,9 +75,8 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
-    // Kondisyoner testinin sayıları günde 10 puanlık toparlanmaya göre (varsayılan 2026-12-13'te 30
-    // oldu; 30'la herkes tama çıkıp fark görünmüyor); mekanizma aynı.
-    await db.insert(settings).values({ key: "condition.recoveryPerDay", value: 10 });
+    // Kondisyoner testinde kimse tama çıkmasın diye yavaş toparlanma (eksiğin günde %10'u).
+    await db.insert(settings).values({ key: "condition.recoveryRate", value: 0.1 });
     [A, B, C] = (await seedTestLeague(db, 3)) as [TestClub, TestClub, TestClub];
     app = await buildApp({ db, config: testConfig });
     cookieB = await login(app, B.email);
@@ -196,7 +195,7 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
         expect(good.get(id)!).toBeGreaterThan(value);
         expect(poor.get(id)!).toBeLessThan(value);
       }
-      // Sayı: toparlanma hızı ×1,1.
+      // Sayı: toparlanma hızı ×1,2 (`coach.recoverySpread` 0,2).
       const [player] = await db.select().from(players).where(eq(players.id, B.first[0]!));
       const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, fixtureId));
       const state = {
@@ -206,7 +205,7 @@ describe.runIf(HAS_TEST_DB)("antrenörün etkileri (gerçek veritabanı)", () =>
         stamina: player!.attributes.physical.stamina,
       };
       const rules = await recoveryRules(db);
-      expect(good.get(player!.id)).toBe(entryCondition(state, fixture!.scheduledAt, rules, 1.1));
+      expect(good.get(player!.id)).toBe(entryCondition(state, fixture!.scheduledAt, rules, 1.2));
       expect(none.get(player!.id)).toBe(entryCondition(state, fixture!.scheduledAt, rules));
 
       // B'nin önceki iki maçı başka bir formasyonla oynanmış: bu maçta düzenine yabancı.
