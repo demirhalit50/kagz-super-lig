@@ -1,4 +1,4 @@
-import { PITCH_LENGTH as L, PITCH_WIDTH as W, type Side } from "@kagz/shared";
+import { formatMatchMinute, PITCH_LENGTH as L, PITCH_WIDTH as W, type Side } from "@kagz/shared";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PitchMarkings } from "./Pitch";
@@ -111,7 +111,7 @@ export function ShotMap({
       <p className="mt-2 min-h-5 text-xs" aria-live="polite">
         {current ? (
           <>
-            <span className="tabular-nums text-muted">{current.minute}'</span>{" "}
+            <span className="tabular-nums text-muted">{formatMatchMinute(current)}</span>{" "}
             <span className="font-semibold">{current.name}</span>{" "}
             <span className={current.side === "home" ? "text-home" : "text-away"}>
               ({name(current.side)})

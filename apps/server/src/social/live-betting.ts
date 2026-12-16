@@ -15,6 +15,10 @@ import {
   type MatchEvent,
   type PlaceLiveBetBody,
   type User,
+  expectedRegulationEnd,
+  matchClock,
+  matchPeriods,
+  regulationEvents,
 } from "@kagz/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
@@ -35,6 +39,10 @@ import { official } from "../league/competition";
  * verilir: istemcinin önden aldığı olaylar fiyata zaten girmiştir. Hız düştüyse daha önce önden
  * gönderilmiş an (`liveRevealedSeconds`) esas alınır. Oran dakika içinde sabittir. Bahisler maç
  * bitince `settleLiveBets` ile sonuçlanır (o zamana kadar "açık"; sonuç erken açılmaz).
+ *
+ * Dakika ve kapanış ekrandaki maç saatine göredir (ikinci yarıda ilk yarının eklenen süresi
+ * düşülür). Kalan süre normal sürenin beklenen bitişine göredir: duyurulmuş eklenen süre bilinir,
+ * duyurulmamışı ortalamayla tahmin edilir (`expectedRegulationEnd`). Kupa uzatması sayılmaz.
  */
 
 const FULL = 90 * 60;
@@ -64,11 +72,9 @@ export const livePrice = (p: number, factor: number, boost: number) =>
 
 type Score = { home: number; away: number };
 
-/** Normal süre golleri (ilk `fullTime`'a kadar). */
-const normalGoals = (events: readonly MatchEvent[]) => {
-  const end = events.findIndex((e) => e.type === "fullTime");
-  return (end < 0 ? events : events.slice(0, end)).filter((e) => e.type === "goal");
-};
+/** Normal süre golleri (kupa uzatmasındakiler sayılmaz). */
+const normalGoals = (events: readonly MatchEvent[]) =>
+  regulationEvents(events).filter((e) => e.type === "goal");
 
 const scoreAt = (goals: readonly MatchEvent[], t: number): Score => {
   const g = goals.filter((e) => e.t <= t);
@@ -86,8 +92,10 @@ export function liveProbabilities(
   score: Score,
   at: number,
   lambdas: { lh: number; la: number },
+  /** Normal sürenin (beklenen) bitişi, geçen süre (saniye). */
+  end = FULL,
 ): Record<LiveMarket, Record<string, number>> {
-  const rem = Math.max(0, (FULL - at) / FULL);
+  const rem = Math.max(0, (end - at) / FULL);
   const rh = lambdas.lh * rem;
   const ra = lambdas.la * rem;
   const ph = poisson(rh);
@@ -186,23 +194,27 @@ async function pricing(db: Db, f: LiveFixture, rules: LiveBetRules, now: Date): 
   const realMs = now.getTime() - f.startedAt.getTime();
   const goalTimes = events.filter((e) => e.type === "goal").map((e) => e.t);
   const time = liveMatchTime(clock, realMs, goalTimes);
-  const minute = Math.floor(time.matchSeconds / 60);
-  // Dakika boyunca sabit oran: fiyat anı = dakikanın sonu + lookahead (hızlı yayında daha uzun).
-  const at = Math.min(
-    FULL,
-    Math.max(
-      minute * 60 + 60 + liveLookaheadSeconds(liveSpeedAt(f.speedChanges, realMs)),
-      // Hız düştüyse daha önce önden gönderilmiş an (tam saniyeye yukarı yuvarlanır).
-      Math.ceil(liveRevealedSeconds(clock, realMs, goalTimes)),
-    ),
+  const elapsedMinute = Math.floor(time.matchSeconds / 60);
+  // Ekrandaki saat: yalnızca şimdiye kadar açılan olaylarla (eklenen süre önceden söylenmez).
+  const shownClock = matchClock(
+    time.matchSeconds,
+    matchPeriods(events.filter((e) => e.t <= time.matchSeconds)),
   );
+  // Dakika boyunca sabit oran: fiyat anı = dakikanın sonu + lookahead (hızlı yayında daha uzun).
+  const ahead = Math.max(
+    elapsedMinute * 60 + 60 + liveLookaheadSeconds(liveSpeedAt(f.speedChanges, realMs)),
+    // Hız düştüyse daha önce önden gönderilmiş an (tam saniyeye yukarı yuvarlanır).
+    Math.ceil(liveRevealedSeconds(clock, realMs, goalTimes)),
+  );
+  const end = expectedRegulationEnd(events, ahead);
+  const at = Math.min(end, ahead);
   const started = now >= f.startedAt;
   return {
-    open: started && !time.finished && minute < rules.closeMinute,
-    minute,
+    open: started && !time.finished && shownClock.seconds < rules.closeMinute * 60,
+    minute: shownClock.minute,
     at,
     shown: scoreAt(goals, time.matchSeconds),
-    prob: liveProbabilities(scoreAt(goals, at), at, await lambdasOf(db, f)),
+    prob: liveProbabilities(scoreAt(goals, at), at, await lambdasOf(db, f), end),
   };
 }
 

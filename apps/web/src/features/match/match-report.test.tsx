@@ -54,10 +54,11 @@ describe("maç raporu yardımcıları", () => {
 
   it("birikimli xG 0'dan başlar, azalmaz ve istatistikle aynı yerde biter", () => {
     const s = xgSeries(match.events);
-    expect(s[0]).toEqual({ minute: 0, home: 0, away: 0 });
+    expect(s[0]).toEqual({ t: 0, minute: 0, home: 0, away: 0 });
     for (let i = 1; i < s.length; i++) {
       expect(s[i]!.home).toBeGreaterThanOrEqual(s[i - 1]!.home);
       expect(s[i]!.minute).toBeGreaterThanOrEqual(s[i - 1]!.minute);
+      expect(s[i]!.t).toBeGreaterThanOrEqual(s[i - 1]!.t);
     }
     expect(s.at(-1)!.home).toBeCloseTo(match.stats!.xg.home, 1);
     expect(s.at(-1)!.away).toBeCloseTo(match.stats!.xg.away, 1);

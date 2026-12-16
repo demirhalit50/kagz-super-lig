@@ -117,6 +117,10 @@ describe("canlı taktik (mock)", () => {
     expect(effectLabel(89)).toBe("90. dakikada");
     expect(effectLabel(90)).toBe("90+1. dakikada");
     expect(effectLabel(93)).toBe("90+4. dakikada");
+    // Kupa uzatması: eklenen süre 5 ise emir dakikası 95 uzatmanın ilk dakikasıdır.
+    expect(effectLabel(94, 5)).toBe("90+5. dakikada");
+    expect(effectLabel(95, 5)).toBe("91. dakikada");
+    expect(effectLabel(110, 5)).toBe("106. dakikada");
   });
 
   it("sol pano kondisyonu gösterir: sahadakiler o anki, yedekler maça giriş; %60 altı sarı", async () => {

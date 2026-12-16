@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IdSchema, IsoDateTimeSchema } from "./common";
 import type { MatchEvent } from "./match";
+import { regulationEvents } from "./match-clock";
 
 /**
  * Canlı iddia (GAME_DESIGN › İddia ve kara market). Maç sırasında tekli bahis; oranlar
@@ -134,9 +135,8 @@ export function liveBetWins(
   afterSeconds: number,
   nowSeconds: number,
 ): boolean | null {
-  const end = events.findIndex((e) => e.type === "fullTime");
-  const normal = end < 0 ? events : events.slice(0, end + 1);
-  const goals = normal.filter((e) => e.type === "goal");
+  // Normal süre golleri (kupa uzatmasındakiler sayılmaz).
+  const goals = regulationEvents(events).filter((e) => e.type === "goal");
   const finished = nowSeconds === Infinity;
   if (market === "nextGoal") {
     const next = goals.find((g) => g.t > afterSeconds);

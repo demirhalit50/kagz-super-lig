@@ -124,6 +124,7 @@ export interface GoalEventRow {
   seq: number;
   t: number;
   minute: number;
+  added?: number | null;
   type: string;
   side: string | null;
   playerId: string | null;
@@ -198,6 +199,7 @@ async function weekCandidates(db: Db, w: Week): Promise<GoalCandidate[]> {
       seq: matchEvents.seq,
       t: matchEvents.t,
       minute: matchEvents.minute,
+      added: matchEvents.added,
       type: matchEvents.type,
       side: matchEvents.side,
       playerId: matchEvents.playerId,
@@ -243,6 +245,7 @@ async function weekCandidates(db: Db, w: Week): Promise<GoalCandidate[]> {
         competition: f.competition,
         t: e.t,
         minute: e.minute,
+        ...(e.added ? { added: e.added } : {}),
         clubId: home ? f.homeClubId : f.awayClubId,
         opponentClubId: home ? f.awayClubId : f.homeClubId,
         playerId: e.playerId!,
@@ -427,7 +430,7 @@ export function goalOfWeekNewsBody(
   const assist = c.assistName ? ` Asisti yapan: ${c.assistName}.` : "";
   return (
     `${week}. haftanın golü belli oldu: ${clubName(c.clubId)} forması giyen ${c.playerName}, ` +
-    `${clubName(c.opponentClubId)} maçının ${c.minute}. dakikasında attığı golle ` +
+    `${clubName(c.opponentClubId)} maçının ${c.added ? `${c.minute}+${c.added}` : c.minute}. dakikasında attığı golle ` +
     `${c.votes ?? 0} oy aldı (toplam ${totalVotes} oy, zorluk ${c.difficulty}).${assist}`
   );
 }

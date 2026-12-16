@@ -74,6 +74,7 @@ export function weekCandidates(fixtures: Fixture[], limit: number): GoalCandidat
         competition: f.competition ?? "league",
         t: e.t,
         minute: e.minute,
+        ...(e.added ? { added: e.added } : {}),
         clubId: home ? f.homeClubId : f.awayClubId,
         opponentClubId: home ? f.awayClubId : f.homeClubId,
         playerId: e.playerId,

@@ -1,6 +1,8 @@
 import type { MatchDetail, MatchEvent, Side } from "@kagz/shared";
 
 export interface ReportGoal {
+  /** Golün geçen süresi (sn; eklenen süre dahil), grafikte yer için. */
+  t: number;
   minute: number;
   /** Eklenen sürenin dakikası ("45+2" → 2). */
   added?: number;
@@ -23,6 +25,8 @@ export function lineupNames(lineups: MatchDetail["lineups"]): Map<string, string
 
 export interface ReportSubstitution {
   minute: number;
+  /** Eklenen sürenin dakikası ("90+2" → 2). */
+  added?: number;
   side: Side;
   inName: string;
   outName: string;
@@ -35,6 +39,7 @@ export function reportSubstitutions(match: MatchDetail): ReportSubstitution[] {
     .filter((e) => e.type === "substitution" && e.side !== null)
     .map((e) => ({
       minute: e.minute,
+      ...(e.added !== undefined ? { added: e.added } : {}),
       side: e.side!,
       inName: (e.playerId && names.get(e.playerId)) || "?",
       outName: (e.targetPlayerId && names.get(e.targetPlayerId)) || "?",
@@ -45,6 +50,8 @@ export interface ReportBrawl {
   /** Kavganın maç saati (sn) ve dakikası. */
   t: number;
   minute: number;
+  /** Eklenen sürenin dakikası ("90+2" → 2). */
+  added?: number;
   /** Başlatan ve karşısındaki. */
   side: Side;
   name: string;
@@ -71,6 +78,7 @@ export function reportBrawl(match: MatchDetail): ReportBrawl | null {
   return {
     t: b.t,
     minute: b.minute,
+    ...(b.added !== undefined ? { added: b.added } : {}),
     side: b.side,
     name: name(b.playerId),
     targetName: name(b.targetPlayerId),
@@ -85,6 +93,7 @@ export function reportGoals(match: MatchDetail): ReportGoal[] {
   match.events.forEach((e, i) => {
     if (e.type !== "goal" || e.side === null) return;
     out.push({
+      t: e.t,
       minute: e.minute,
       ...(e.added !== undefined ? { added: e.added } : {}),
       side: e.side,
@@ -97,6 +106,9 @@ export function reportGoals(match: MatchDetail): ReportGoal[] {
 }
 
 export interface XgPoint {
+  /** Geçen süre (sn; eklenen süre dahil): grafiğin yatay ekseni bununla çizilir, eklenen süredeki
+   * şutlar 45. / 90. dakikada üst üste binmez. */
+  t: number;
   minute: number;
   home: number;
   away: number;
@@ -107,17 +119,18 @@ export interface XgPoint {
  * Gol olayları şutun xG'sini tekrar taşıdığı için yalnızca `shot` olayları sayılır.
  */
 export function xgSeries(events: MatchEvent[]): XgPoint[] {
-  const out: XgPoint[] = [{ minute: 0, home: 0, away: 0 }];
+  const out: XgPoint[] = [{ t: 0, minute: 0, home: 0, away: 0 }];
   let home = 0;
   let away = 0;
   for (const e of events) {
     if (e.type !== "shot" || e.xg === null || e.side === null) continue;
     if (e.side === "home") home += e.xg;
     else away += e.xg;
-    out.push({ minute: e.minute, home: round2(home), away: round2(away) });
+    out.push({ t: e.t, minute: e.minute, home: round2(home), away: round2(away) });
   }
   const end = Math.max(90, ...events.map((e) => e.minute));
-  out.push({ minute: end, home: round2(home), away: round2(away) });
+  const endT = Math.max(90 * 60, ...events.map((e) => e.t));
+  out.push({ t: endT, minute: end, home: round2(home), away: round2(away) });
   return out;
 }
 
@@ -140,6 +153,8 @@ export const SHOT_OUTCOME_LABELS: Record<ShotOutcome, string> = {
 
 export interface ReportShot {
   minute: number;
+  /** Eklenen sürenin dakikası ("90+2" → 2). */
+  added?: number;
   side: Side;
   playerId: string | null;
   name: string;
@@ -165,6 +180,7 @@ export function reportShots(match: MatchDetail): ReportShot[] {
     const outcome = next && next.type !== "shot" ? (next.type as ShotOutcome) : "miss";
     out.push({
       minute: e.minute,
+      ...(e.added !== undefined ? { added: e.added } : {}),
       side: e.side,
       playerId: e.playerId,
       name: (e.playerId && names.get(e.playerId)) || "?",

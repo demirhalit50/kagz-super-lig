@@ -216,6 +216,12 @@ const LiveTacticStatusBase = z
      * değişikliği panelinde yorulanı görmek için. Eski sunucu göndermez.
      */
     condition: z.record(IdSchema, z.number().int().min(0).max(100)).optional(),
+    /**
+     * İkinci yarının eklenen süresi (dakika), 90:00'da duyurulduktan sonra. Kupa uzatmasında emir
+     * dakikası 90'dan sonra durmadan saydığı için ekrandaki dakika bununla bulunur
+     * (`liveOrderClockMinute`). Duyurulmadıysa ya da eski sunucuda yok.
+     */
+    secondHalfAdded: z.number().int().min(0).optional(),
   })
   .strict();
 export type LiveTacticStatus = z.infer<typeof LiveTacticStatusBase>;
@@ -248,6 +254,34 @@ export function liveFirstHalfEnd(
   events: readonly Pick<MatchEvent, "type" | "t" | "added">[],
 ): number {
   return matchPeriods(events).firstHalfEnd ?? HALF_SECONDS;
+}
+
+/**
+ * İkinci yarının eklenen süresi (dakika), yalnızca `now` anına kadar duyurulduysa (gelecek
+ * sızmaz). Maçtaki ikinci `addedTime` olayı.
+ */
+export function liveSecondHalfAdded(
+  events: readonly Pick<MatchEvent, "type" | "t" | "added">[],
+  now: number,
+): number | null {
+  const announced = events.filter((e) => e.type === "addedTime" && e.t <= now);
+  return announced.length >= 2 ? (announced[1]!.added ?? 0) : null;
+}
+
+/**
+ * Emir dakikasının ekranda görüneceği dakika: `minute × 60` anında başlayan dakika. Normal sürede
+ * `minute + 1`; ikinci yarının eklenen süresinde 90 ve eklenen dakika ("90+2" → `{90, 2}`); kupa
+ * uzatmasında (emir dakikası 90 + eklenen süreyi geçince) uzatmanın dakikası (91, 92…).
+ */
+export function liveOrderClockMinute(
+  minute: number,
+  secondHalfAdded: number | null | undefined,
+): { minute: number; added?: number } {
+  if (minute < 90) return { minute: minute + 1 };
+  if (secondHalfAdded != null && minute >= 90 + secondHalfAdded) {
+    return { minute: minute - secondHalfAdded + 1 };
+  }
+  return { minute: 90, added: minute - 89 };
 }
 
 /** Takımın bir andaki hali (menajerin gördüğü). */
@@ -455,6 +489,7 @@ export function liveTacticStatus(a: {
   const used = mine.filter((o) => o.minute !== HALF_TIME_MINUTE).length;
   const halfTimeUsed = mine.some((o) => o.minute === HALF_TIME_MINUTE);
   const nextMinute = liveOrderMinute(a.now, a.leadSeconds, firstHalfEnd);
+  const secondHalfAdded = liveSecondHalfAdded(a.events, a.now);
   const team = liveTeamAt(a.tactic, a.side, a.orders, a.events, a.now);
   // Sınırsızsa (0) yalnızca bekleyen değişiklik yenisini engeller; devre arası da sınırsızdır.
   const limit = a.windows > 0 ? a.windows : null;
@@ -471,6 +506,7 @@ export function liveTacticStatus(a: {
     open: closedReason === null,
     closedReason,
     nextMinute,
+    ...(secondHalfAdded !== null ? { secondHalfAdded } : {}),
     windows: { used, total: limit },
     halfTimeUsed,
     substitutions: { used: team.subsUsed, max: MAX_SUBSTITUTIONS },

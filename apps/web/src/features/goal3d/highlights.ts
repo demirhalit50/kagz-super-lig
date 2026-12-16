@@ -1,4 +1,4 @@
-import type { MatchEvent, Side, Woodwork } from "@kagz/shared";
+import { formatMatchMinute, type MatchEvent, type Side, type Woodwork } from "@kagz/shared";
 
 /**
  * 3D maç özeti (kullanıcı isteği, 2026-12-05; GAME_DESIGN › 3D gol tekrarı › 3D maç özeti): maçın
@@ -24,6 +24,8 @@ export interface HighlightMoment {
   /** Olayın maç saati (sn): golde gol olayı, fırsatta şut, kavgada kavga olayı. */
   t: number;
   minute: number;
+  /** Eklenen sürenin dakikası ("90+2" → 2); normal sürede yok. */
+  added?: number;
   /** Golü atan (yararlanan) takım, şutu çeken takım ya da kavgayı başlatanın takımı. */
   side: Side;
   /** Golü atan, şutu çeken ya da kavgayı başlatan. */
@@ -38,6 +40,9 @@ export interface HighlightMoment {
   /** Şut direğe çarptı (yalnızca fırsatta, sonucu `miss`). */
   woodwork?: Woodwork;
 }
+
+/** Olayın eklenen süre dakikası, varsa. */
+const addedOf = (e: MatchEvent) => (e.added ? { added: e.added } : {});
 
 const OUTCOMES = new Set<MatchEvent["type"]>(["goal", "save", "block", "miss"]);
 
@@ -54,13 +59,21 @@ export function highlightMoments(events: MatchEvent[]): HighlightMoment[] {
         kind: "goal",
         t: e.t,
         minute: e.minute,
+        ...addedOf(e),
         side: e.side,
         playerId: e.playerId,
         score: { ...score },
         ...(events[k - 1]?.type === "ownGoal" ? { ownGoal: true } : {}),
       });
     } else if (e.type === "brawl") {
-      out.push({ kind: "brawl", t: e.t, minute: e.minute, side: e.side, playerId: e.playerId });
+      out.push({
+        kind: "brawl",
+        t: e.t,
+        minute: e.minute,
+        ...addedOf(e),
+        side: e.side,
+        playerId: e.playerId,
+      });
     } else if (e.type === "shot" && e.xg !== null) {
       const next = events
         .slice(k + 1, k + 4)
@@ -73,6 +86,7 @@ export function highlightMoments(events: MatchEvent[]): HighlightMoment[] {
         kind: "chance",
         t: e.t,
         minute: e.minute,
+        ...addedOf(e),
         side: e.side,
         playerId: e.playerId,
         xg: e.xg,
@@ -101,14 +115,15 @@ const WOODWORK_LABELS: Record<Woodwork, string> = {
 /** Anın kısa yazısı: "23' Gol: Ali Yılmaz (1-0)", "41' Büyük fırsat: … (xG 0,45), kaleci çıkardı". */
 export function momentLabel(m: HighlightMoment, nameOf: (id: string | null) => string): string {
   const who = nameOf(m.playerId);
+  const at = formatMatchMinute(m);
   switch (m.kind) {
     case "goal":
-      return `${m.minute}' Gol: ${who}${m.ownGoal ? " (k.k.)" : ""} (${m.score!.home}-${m.score!.away})`;
+      return `${at} Gol: ${who}${m.ownGoal ? " (k.k.)" : ""} (${m.score!.home}-${m.score!.away})`;
     case "chance":
-      return `${m.minute}' Büyük fırsat: ${who} (xG ${m.xg!.toFixed(2).replace(".", ",")}), ${
+      return `${at} Büyük fırsat: ${who} (xG ${m.xg!.toFixed(2).replace(".", ",")}), ${
         m.woodwork ? WOODWORK_LABELS[m.woodwork] : OUTCOME_LABELS[m.outcome!]
       }`;
     case "brawl":
-      return `${m.minute}' Kavga: ${who} başlattı`;
+      return `${at} Kavga: ${who} başlattı`;
   }
 }
