@@ -930,7 +930,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Haftanın golü (Halit kararı, 2026-12-01):**
 
-- **Adaylar:** Hafta, İstanbul takvim haftasıdır (Pazartesi–Pazar). O haftanın bütün lig ve kupa maçları bitince zorluk puanı en yüksek 5 gol aday olur (`settings` › `goalOfWeek.candidates`). Penaltı golleri ve kendi kalesine goller aday olamaz.
+- **Adaylar:** Hafta, oyun haftasıdır (bkz. Oyun haftası; Halit kararı, 2026-12-16; önce İstanbul takvim haftası, Pazartesi–Pazar): her lig maç günü bir haftadır, araya düşen kupa maçları önceki lig gününün haftasına girer. O haftanın bütün lig ve kupa maçları bitince zorluk puanı en yüksek 5 gol aday olur (`settings` › `goalOfWeek.candidates`). Penaltı golleri ve kendi kalesine goller aday olamaz.
 - **Oy:** Her lig üyesi haftada 1 oy verir ve oylama kapanana kadar oyunu değiştirebilir. Kendi takımının golüne oy veremez.
 - **Süre:** Oylama, sonraki haftanın ilk maçı başlayınca kapanır. Oy sayıları kapanışa kadar gizlidir. Eşitlikte zorluk puanı yüksek olan gol, o da eşitse önce atılan gol kazanır.
 - **Ödül:** Para yok. Kazanan haberlerde ve oyuncu profilinde görünür; sezon sonu Puskás ödülünün adayları bu kazananlardan seçilir.

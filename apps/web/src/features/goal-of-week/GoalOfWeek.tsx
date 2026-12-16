@@ -27,9 +27,11 @@ export function voteErrorMessage(err: unknown): string | null {
 }
 
 const day = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" });
-/** "5–11 Oca" gibi hafta aralığı. */
+/** Haftanın günü ("14 Ara") ya da aralığı ("16 – 17 Ara"; oyun haftası bir lig maç günüdür). */
 export const weekRange = (g: Pick<GoalOfWeek, "from" | "to">) =>
-  `${day.format(new Date(g.from))} – ${day.format(new Date(g.to))}`;
+  g.from === g.to
+    ? day.format(new Date(g.from))
+    : `${day.format(new Date(g.from))} – ${day.format(new Date(g.to))}`;
 
 /** Golün tekrarına bağlantı: golden biraz önce başlar. */
 export const goalReplayLink = (c: Pick<GoalCandidate, "fixtureId" | "t">) =>

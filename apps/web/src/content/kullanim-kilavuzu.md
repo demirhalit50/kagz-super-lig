@@ -641,7 +641,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 ### Haftanın golü (**Haftanın golü** sayfası)
 
-- **Adaylar:** Haftanın en zor 5 golü (penaltı ve kendi kalesine hariç).
+- **Adaylar:** Haftanın en zor 5 golü (penaltı ve kendi kalesine hariç). Her lig maç günü bir oyun haftasıdır; araya düşen kupa maçları o haftaya girer.
 - **Oy:** Herkes haftada 1 oy verir, kendi takımının golüne veremez. Oylar kapanana kadar gizlidir.
 - **Kapanış:** Oylama sonraki haftanın ilk maçında kapanır.
 - **3D izle:** Her golün 3D tekrarı vardır.

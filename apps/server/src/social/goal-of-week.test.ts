@@ -34,23 +34,45 @@ describe("haftanın golü: hafta hesabı", () => {
     expect(mondayOf("2027-01-13")).toBe("2027-01-11");
   });
 
-  it("haftalar sezon içinde 1'den sayılır; sonraki hafta sezon değişse de bağlanır", () => {
+  it("her lig maç günü bir oyun haftası; sezon içinde 1'den sayılır, sonraki hafta sezon değişse de bağlanır", () => {
     const weeks = groupWeeks(
       [
-        fx("a", "2027-01-12T18:00:00Z"),
         fx("b", "2027-01-15T18:00:00Z"),
-        fx("c", "2027-01-19T18:00:00Z", "scheduled"),
+        fx("a", "2027-01-11T18:00:00Z"),
+        fx("a2", "2027-01-11T19:00:00Z"),
+        fx("c", "2027-01-18T18:00:00Z", "scheduled"),
         fx("d", "2027-06-01T18:00:00Z", "scheduled", 2),
       ],
       TZ,
     );
     expect(weeks.map((w) => [w.season, w.week, w.from, w.to])).toEqual([
-      [1, 1, "2027-01-11", "2027-01-17"],
-      [1, 2, "2027-01-18", "2027-01-24"],
-      [2, 1, "2027-05-31", "2027-06-06"],
+      [1, 1, "2027-01-11", "2027-01-11"],
+      [1, 2, "2027-01-15", "2027-01-15"],
+      [1, 3, "2027-01-18", "2027-01-18"],
+      [2, 1, "2027-06-01", "2027-06-01"],
     ]);
-    expect(weeks[0]!.fixtures.map((f) => f.id)).toEqual(["a", "b"]);
-    expect(weeks[1]!.next.map((f) => f.id)).toEqual(["d"]);
+    expect(weeks[0]!.fixtures.map((f) => f.id)).toEqual(["a", "a2"]);
+    expect(weeks[2]!.next.map((f) => f.id)).toEqual(["d"]);
+  });
+
+  it("araya düşen kupa maçı önceki lig gününün haftasına girer; ilk lig gününden önceki kupa kendi haftası", () => {
+    const cup = (id: string, iso: string) => ({ ...fx(id, iso), competition: "cup" as const });
+    const weeks = groupWeeks(
+      [
+        cup("k0", "2027-01-07T18:00:00Z"),
+        fx("a", "2027-01-11T18:00:00Z"),
+        fx("b", "2027-01-13T18:00:00Z"),
+        cup("k1", "2027-01-14T18:00:00Z"),
+        fx("c", "2027-01-15T18:00:00Z"),
+      ],
+      TZ,
+    );
+    expect(weeks.map((w) => [w.week, w.from, w.to, w.fixtures.map((f) => f.id)])).toEqual([
+      [1, "2027-01-07", "2027-01-07", ["k0"]],
+      [2, "2027-01-11", "2027-01-11", ["a"]],
+      [3, "2027-01-13", "2027-01-14", ["b", "k1"]],
+      [4, "2027-01-15", "2027-01-15", ["c"]],
+    ]);
   });
 
   it("bütün maçlar bitince tamam; sonraki haftanın ilk maçı kilitlenince kapanır", () => {
@@ -71,7 +93,7 @@ describe("haftanın golü: hafta hesabı", () => {
       [
         fx("a", "2027-01-12T18:00:00Z"),
         fx("c", "2027-01-19T18:00:00Z", "cancelled"),
-        fx("d", "2027-01-20T18:00:00Z", "scheduled"),
+        fx("d", "2027-01-19T19:00:00Z", "scheduled"),
       ],
       TZ,
     );

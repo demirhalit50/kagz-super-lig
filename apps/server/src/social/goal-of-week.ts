@@ -19,8 +19,8 @@ import { official } from "../league/competition";
 /**
  * Haftanın golü (GAME_DESIGN › Haftanın golü, Halit kararı 2026-12-01; sözleşme shared
  * `goal-of-week.ts`).
- * - Hafta = lig saat diliminde (`league.timezone`) Pazartesi–Pazar. `week` sezonun maç olan
- *   haftalarının sırasıdır (1'den).
+ * - Hafta = oyun haftası: her lig maç günü (lig saat diliminde, `league.timezone`) bir hafta;
+ *   araya düşen kupa maçları o haftaya girer (`groupWeeks`). `week` sezon içinde 1'den sayılır.
  * - O haftanın bütün maçları oynanınca zorluk puanı en yüksek `goalOfWeek.candidates` gol aday
  *   olur. Penaltı ve kendi kalesine goller (zorluk puanı yok) aday olamaz.
  * - Oylama, sonraki haftanın ilk maçı `scheduled` dışına çıkınca (kilit, canlı, oynandı) kapanır.
@@ -71,17 +71,37 @@ export function mondayOf(day: string): string {
   return addDays(day, -((weekday + 6) % 7));
 }
 
-/** Maçları takvim haftalarına böler; hafta numarası sezon içinde 1'den sayılır. */
+/**
+ * Maçları oyun haftalarına böler (GAME_DESIGN › Oyun haftası: her lig maç günü oyunun içinde bir
+ * hafta; Halit kararı, 2026-12-16). Her lig maç günü (lig saat diliminde gün) yeni bir hafta açar;
+ * araya düşen kupa maçları önceki lig gününün haftasına girer (sezonun ilk lig gününden önceki kupa
+ * maçları kendi haftasını açar). Hafta numarası sezon içinde 1'den sayılır; `from`–`to` haftanın
+ * ilk ve son maç günüdür.
+ */
 export function groupWeeks(all: WeekFixture[], timeZone: string): Week[] {
-  const byKey = new Map<string, { season: number; from: string; fixtures: WeekFixture[] }>();
-  for (const f of all) {
-    const from = mondayOf(localDate(f.scheduledAt, timeZone));
-    const key = `${String(f.season).padStart(6, "0")}:${from}`;
-    const g = byKey.get(key) ?? { season: f.season, from, fixtures: [] };
-    g.fixtures.push(f);
-    byKey.set(key, g);
+  const sorted = [...all].sort(
+    (x, y) => x.season - y.season || x.scheduledAt.getTime() - y.scheduledAt.getTime(),
+  );
+  const groups: {
+    season: number;
+    /** Haftanın lig günü (yalnızca kupa maçı varsa yok). */
+    leagueDay?: string;
+    from: string;
+    to: string;
+    fixtures: WeekFixture[];
+  }[] = [];
+  for (const f of sorted) {
+    const day = localDate(f.scheduledAt, timeZone);
+    const league = f.competition === "league";
+    const last = groups.at(-1);
+    if (!last || last.season !== f.season || (league && last.leagueDay !== day)) {
+      groups.push({ season: f.season, from: day, to: day, fixtures: [f] });
+      if (league) groups.at(-1)!.leagueDay = day;
+    } else {
+      last.fixtures.push(f);
+      last.to = day;
+    }
   }
-  const groups = [...byKey.keys()].sort().map((k) => byKey.get(k)!);
   const counter = new Map<number, number>();
   return groups.map((g, i) => {
     const week = (counter.get(g.season) ?? 0) + 1;
@@ -90,7 +110,7 @@ export function groupWeeks(all: WeekFixture[], timeZone: string): Week[] {
       season: g.season,
       week,
       from: g.from,
-      to: addDays(g.from, 6),
+      to: g.to,
       fixtures: g.fixtures,
       next: groups[i + 1]?.fixtures ?? [],
     };
