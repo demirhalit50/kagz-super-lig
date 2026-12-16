@@ -1,5 +1,6 @@
+import { autoPickTactic } from "@kagz/engine";
 import type { ConditionSample, MatchLineups } from "@kagz/shared";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "../db/client";
 import {
@@ -9,8 +10,11 @@ import {
   playerHistory,
   players,
   settings,
+  tactics,
   type MatchAftermathData,
 } from "../db/schema";
+import { isInjured } from "../domain/discipline";
+import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
 import { runMatchday } from "../jobs/matchday";
 import { official } from "../league/competition";
 import { startSeason } from "../league/service";
@@ -32,9 +36,18 @@ import { seedTestLeague } from "../test/league";
  *   antrenman günü ve bütün puanlar tek oyuncudayken kaç tur (her tur ekranda +5).
  * - Lig ve kupa: maç başına gol, ev / beraberlik / deplasman oranı.
  *
- * Kulüplerin antrenörü yok (kondisyoner etkisi 1), taktikleri otomatik dizilim. Takvimler
- * `KAGZ_CALENDARS` ile seçilir (ör. `new,old`); `KAGZ_RECOVERY=15,20` yeni takvime o toparlanma
- * değerleriyle birer takvim ekler. Dakikalar sürer: `pnpm --filter @kagz/server measure`.
+ * - Rotasyon: kulüpler sıralarına göre iki gruptur ("tek sıra", "çift sıra"). Bir grup hep otomatik
+ *   dizilimle oynar (botlar ve taktiğini kaydetmeyen menajer gibi: otomatik dizilim kondisyona
+ *   bakmaz); diğeri (`KAGZ_ROTATE_PARITY`: 1 tek sıradakiler, 0 çift sıradakiler) her maçın
+ *   kilidinden önce maç saatindeki kondisyonu `KAGZ_ROTATE_BELOW`'un (varsayılan 80; 0 kapatır)
+ *   altında kalacak oyuncuları dinlendirir. Grupların gücü biraz farklıdır: rotasyonun değeri için
+ *   grubu değiştirip ya da kapatıp yeniden koşulur. İki grubun giriş kondisyonu, puanı ve
+ *   birbirine karşı puanı; hep oynayan oyuncunun üst üste kaçıncı maçında nereye indiği (kondisyon
+ *   özelliğine göre) ve lig haftalarına göre ortalama.
+ *
+ * Kulüplerin antrenörü yok (kondisyoner etkisi 1). Takvimler `KAGZ_CALENDARS` ile seçilir (ör.
+ * `new,old`); `KAGZ_RECOVERY=0.3,0.35` yeni takvime o toparlanma oranlarıyla (`condition.recoveryRate`)
+ * birer takvim ekler. Dakikalar sürer: `pnpm --filter @kagz/server measure`.
  */
 
 const HOUR = 3_600_000;
@@ -63,9 +76,11 @@ interface Calendar {
   settings: Overrides;
 }
 
-/** Haftada bir maç günündeki sayılar (Halit kararı 2026-12-13'ten önce). */
+/**
+ * Haftada bir maç günündeki sayılar (Halit kararı 2026-12-13'ten önce). Eski sabit toparlanma (günde
+ * 10 puan) artık yok: haftalık takvim de bugünkü toparlanma eğrisiyle oynar.
+ */
 const OLD_VALUES: Overrides = {
-  "condition.recoveryPerDay": 10,
   "injury.days": [2, 5, 9, 14, 17, 20],
   "attributeTraining.daysAtFullPoints": 7,
 };
@@ -77,16 +92,20 @@ const CALENDARS: Calendar[] = [
     label: "Cuma, eski sayılar",
     settings: { "league.matchdayCron": "0 22 * * 5", ...OLD_VALUES },
   },
-  { id: "unscaled", label: "Pzt/Çar/Cum, eski sayılar", settings: OLD_VALUES },
   ...(process.env.KAGZ_RECOVERY ?? "")
     .split(",")
     .filter(Boolean)
     .map((v) => ({
       id: `recovery${v}`,
-      label: `Pzt/Çar/Cum, toparlanma ${v}/gün`,
-      settings: { "condition.recoveryPerDay": Number(v) },
+      label: `Pzt/Çar/Cum, toparlanma oranı ${v}`,
+      settings: { "condition.recoveryRate": Number(v) },
     })),
 ];
+
+/** Dinlendiren kulüplerin eşiği: maç saatindeki kondisyonu bunun altında kalacak oyuncu oynamaz. */
+const ROTATE_BELOW = Number(process.env.KAGZ_ROTATE_BELOW ?? 80);
+/** Dinlendiren grup: tek sıradakiler (1) ya da çift sıradakiler (0). */
+const ROTATE_PARITY = Number(process.env.KAGZ_ROTATE_PARITY ?? 1);
 
 const chosen = (process.env.KAGZ_CALENDARS ?? "").split(",").filter(Boolean);
 const calendars = chosen.length
@@ -158,6 +177,69 @@ async function nextMoment(db: Db, lockMinutes: number): Promise<number> {
   return Math.min(...candidates);
 }
 
+/**
+ * Dinlendiren menajer: kilitlenmek üzere olan maçta maç saatindeki kondisyonu eşiğin altında
+ * kalacak oyuncuları kadroya almaz (kadro 16'ya, en az 11'e en dinç olanlarla tamamlanır) ve
+ * kalanlardan otomatik dizilimi taktik olarak kaydeder.
+ */
+async function rotate(
+  db: Db,
+  rotating: ReadonlySet<string>,
+  lockMinutes: number,
+  rules: RecoveryRules,
+): Promise<void> {
+  const due = await db
+    .select({ at: fixtures.scheduledAt, home: fixtures.homeClubId, away: fixtures.awayClubId })
+    .from(fixtures)
+    .where(
+      and(
+        eq(fixtures.status, "scheduled"),
+        lte(fixtures.scheduledAt, new Date(Date.now() + lockMinutes * 60_000)),
+      ),
+    );
+  for (const f of due) {
+    for (const clubId of [f.home, f.away]) {
+      if (!rotating.has(clubId)) continue;
+      const squad = (
+        await db
+          .select()
+          .from(players)
+          .where(and(eq(players.clubId, clubId), eq(players.squad, "first")))
+      )
+        .filter((p) => !isInjured(p.injuredUntil, f.at) && p.suspendedMatches === 0)
+        .map((p) => ({
+          p,
+          entry: entryCondition(
+            {
+              condition: p.condition,
+              conditionAt: p.conditionAt,
+              age: p.age,
+              stamina: p.attributes.physical.stamina,
+            },
+            f.at,
+            rules,
+          ),
+        }))
+        .sort((a, b) => b.entry - a.entry);
+      const pool = squad.filter((x) => x.entry >= ROTATE_BELOW);
+      for (const x of squad) if (pool.length < 16 && x.entry < ROTATE_BELOW) pool.push(x);
+      if (pool.length < 11) continue;
+      const tactic = autoPickTactic(
+        pool.map(({ p }) => ({
+          id: p.id,
+          position: p.position,
+          currentAbility: p.currentAbility,
+          attributes: p.attributes,
+        })),
+      );
+      await db
+        .insert(tactics)
+        .values({ clubId, tactic })
+        .onConflictDoUpdate({ target: tactics.clubId, set: { tactic } });
+    }
+  }
+}
+
 async function measure(calendar: Calendar) {
   vi.useRealTimers();
   // Saat gerçek andan başlar ve yalnızca ileri gider (veritabanının kendi yazdığı zamanlar geride kalır).
@@ -165,23 +247,36 @@ async function measure(calendar: Calendar) {
   const startedAt = performance.now();
   const { db, close } = await createTestDb();
   try {
-    await seedTestLeague(db, 12);
+    const clubs = await seedTestLeague(db, 12);
+    const odd = new Set(clubs.filter((_, i) => i % 2 === 1).map((c) => c.id));
+    const rotating = new Set(
+      ROTATE_BELOW > 0 ? clubs.filter((_, i) => i % 2 === ROTATE_PARITY).map((c) => c.id) : [],
+    );
     for (const [key, value] of Object.entries(calendar.settings)) {
       await db.insert(settings).values({ key, value });
     }
     const lockMinutes = await getSetting(db, "league.tacticLockMinutes");
     const injuryDays = await getSetting(db, "injury.days");
     const daysAtFullPoints = await getSetting(db, "attributeTraining.daysAtFullPoints");
+    const rules = await recoveryRules(db);
     const startsOn = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
     await startSeason(db, { startsOn, actor: null });
 
-    const start = await db
-      .select({ id: players.id, ca: players.currentAbility, age: players.age })
-      .from(players);
+    const start = (
+      await db
+        .select({
+          id: players.id,
+          ca: players.currentAbility,
+          age: players.age,
+          attributes: players.attributes,
+        })
+        .from(players)
+    ).map(({ attributes, ...p }) => ({ ...p, stamina: attributes.physical.stamina }));
 
     const limit = Date.now() + SEASON_LIMIT_MS;
     for (;;) {
       setNow(await nextMoment(db, lockMinutes));
+      await rotate(db, rotating, lockMinutes, rules);
       // Yayındaki akış: maç sonucu ve oyunculara etkisi (`aftermath`) yayın bitince işlenir.
       const summary = await runMatchday(db, { broadcast: true });
       expect(summary.failed, JSON.stringify(summary.failed)).toEqual([]);
@@ -192,7 +287,7 @@ async function measure(calendar: Calendar) {
     return {
       calendar,
       minutes: round((performance.now() - startedAt) / 60_000),
-      ...(await seasonReport(db, { injuryDays, daysAtFullPoints }, start)),
+      ...(await seasonReport(db, { injuryDays, daysAtFullPoints, odd }, start)),
     };
   } finally {
     vi.useRealTimers();
@@ -202,13 +297,18 @@ async function measure(calendar: Calendar) {
 
 async function seasonReport(
   db: Db,
-  { injuryDays, daysAtFullPoints }: { injuryDays: readonly number[]; daysAtFullPoints: number },
-  start: { id: string; ca: number; age: number }[],
+  {
+    injuryDays,
+    daysAtFullPoints,
+    odd,
+  }: { injuryDays: readonly number[]; daysAtFullPoints: number; odd: ReadonlySet<string> },
+  start: { id: string; ca: number; age: number; stamina: number }[],
 ) {
   const rows = await db
     .select({
       id: fixtures.id,
       competition: fixtures.competition,
+      round: fixtures.round,
       at: fixtures.scheduledAt,
       home: fixtures.homeClubId,
       away: fixtures.awayClubId,
@@ -250,7 +350,32 @@ async function seasonReport(
   const missed: number[] = [];
   const weights: number[] = [];
   const expectedMissed = new Map<string, number[]>();
-  const add = <T>(m: Map<string, T>, key: string, init: () => T) => {
+  const groupOf = (club: string) => (odd.has(club) ? "tek sıra" : "çift sıra");
+  /** Grup → lig maçında ilk 11'in giriş kondisyonu. */
+  const groupEntry = new Map<string, number[]>();
+  /** Grup → lig haftası → ilk 11'in giriş kondisyonu. */
+  const byRound = new Map<string, Map<number, number[]>>();
+  /** Grup · üst üste kaçıncı maç (önceki resmi maçlarda kesintisiz oynadığı) → giriş kondisyonu. */
+  const streaks = new Map<string, number[]>();
+  const staminaOf = new Map(start.map((p) => [p.id, p.stamina]));
+  const band = (stamina: number | undefined) =>
+    stamina === undefined
+      ? "?"
+      : stamina <= 8
+        ? "kondisyon ≤8"
+        : stamina <= 13
+          ? "kondisyon 9–13"
+          : "kondisyon ≥14";
+  const streakOf = (club: string, id: string, playerId: string) => {
+    const list = timeline.get(club)!;
+    let n = 0;
+    for (let i = list.findIndex((r) => r.id === id) - 1; i >= 0; i--) {
+      if (!playedIn(list[i]!, club).has(playerId)) break;
+      n++;
+    }
+    return n;
+  };
+  const add = <K, T>(m: Map<K, T>, key: K, init: () => T) => {
     if (!m.has(key)) m.set(key, init());
     return m.get(key)!;
   };
@@ -269,6 +394,24 @@ async function seasonReport(
       const all = `hepsi · ${gapBucket(gap)}`;
       if (first) {
         for (const k of [key, all]) add(entry, k, () => []).push(...first[side]);
+        const group = groupOf(club);
+        if (r.competition === "league") {
+          add(groupEntry, group, () => []).push(...first[side]);
+          add(
+            add(byRound, group, () => new Map()),
+            r.round,
+            () => [],
+          ).push(...first[side]);
+        }
+        lineups[side].forEach((l, slot) => {
+          const n = Math.min(streakOf(club, r.id, l.playerId), 6);
+          const value = first[side][slot]!;
+          add(streaks, `${group} · ${n === 6 ? "6+" : n}. maç üst üste`, () => []).push(value);
+          if (n >= 4)
+            add(streaks, `${group} · 5+. maç, ${band(staminaOf.get(l.playerId))}`, () => []).push(
+              value,
+            );
+        });
         const before = playedIn(prev, club);
         lineups[side].forEach((l, slot) => {
           const was = before.get(l.playerId);
@@ -337,6 +480,20 @@ async function seasonReport(
     };
   };
 
+  // Puan: lig maçlarında grup başına maç başına puan; iki grup karşılaşınca ayrıca.
+  const points = (gf: number, ga: number) => (gf > ga ? 3 : gf === ga ? 1 : 0);
+  const pts = new Map<string, number[]>();
+  for (const r of rows) {
+    if (r.competition !== "league" || r.forfeit) continue;
+    const [h, a] = [groupOf(r.home), groupOf(r.away)];
+    add(pts, h, () => []).push(points(r.homeScore, r.awayScore));
+    add(pts, a, () => []).push(points(r.awayScore, r.homeScore));
+    if (h !== a) {
+      add(pts, `${h} (karşı karşıya)`, () => []).push(points(r.homeScore, r.awayScore));
+      add(pts, `${a} (karşı karşıya)`, () => []).push(points(r.awayScore, r.homeScore));
+    }
+  }
+
   // Gelişim: sezonun son gelişim kaydı ile sezon başı arasındaki MY farkı (yaşlanmadan önce).
   const history = await db
     .select({ playerId: playerHistory.playerId, ca: playerHistory.currentAbility })
@@ -375,6 +532,33 @@ async function seasonReport(
       ]),
     ),
     bitiş: conditionSummary(finals),
+    rotasyon: {
+      dinlendiren: ROTATE_BELOW > 0 ? (ROTATE_PARITY === 1 ? "tek sıra" : "çift sıra") : "yok",
+      eşik: ROTATE_BELOW,
+      maç_başına_puan: Object.fromEntries(
+        [...pts].sort().map(([k, xs]) => [k, `${round(mean(xs), 2)} (${xs.length} maç)`]),
+      ),
+      lig_giriş: Object.fromEntries(
+        [...groupEntry].sort().map(([k, xs]) => [k, conditionSummary(xs)]),
+      ),
+      hafta_hafta_ort: Object.fromEntries(
+        [...byRound].sort().map(([k, m]) => [
+          k,
+          [...m]
+            .sort((a, b) => a[0] - b[0])
+            .map(([, xs]) => Math.round(mean(xs)))
+            .join(" "),
+        ]),
+      ),
+      üst_üste: Object.fromEntries(
+        [...streaks]
+          .sort()
+          .map(([k, xs]) => [
+            k,
+            `${round(mean(xs))} (p10 ${round(quantile(xs, 0.1))}, n ${xs.length})`,
+          ]),
+      ),
+    },
     sakatlık: {
       toplam: weights.length,
       ağırlık_ort: round(mean(weights), 2),
