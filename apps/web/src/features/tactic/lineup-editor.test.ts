@@ -34,6 +34,36 @@ describe("dizilim düzenleyici", () => {
     expect("tactic" in t && TacticSchema.safeParse(t.tactic).success).toBe(true);
   });
 
+  it("otomatik doldurma kondisyonu tartar: yorgun oyuncunun yerine aynı mevkiden dinç oyuncu girer", () => {
+    const d = autoFill(squad, "4-4-2");
+    // Kondisyonu bilinmeyen oyuncu tam hazır sayılır: öneri değişmez.
+    expect(autoFill(squad, "4-4-2", d.rest, () => undefined)).toEqual(d);
+
+    // Aynı mevkide %80 gücünden güçlü bir yedeği olan saha oyuncusu yorulur.
+    const fit = squad.filter(isAvailable);
+    const starters = d.slots.map((id) => byId.get(id!)!);
+    const pair = starters
+      .filter((s) => s.position !== "GK")
+      .map((s) => ({
+        tired: s,
+        fresh: fit.find(
+          (p) =>
+            !d.slots.includes(p.id) &&
+            p.position === s.position &&
+            p.currentAbility >= s.currentAbility * 0.8,
+        ),
+      }))
+      .find((x) => x.fresh)!;
+    expect(pair).toBeDefined();
+    const condition = (id: string) => (id === pair.tired.id ? 20 : 100);
+    const rested = autoFill(squad, "4-4-2", d.rest, condition);
+    expect(rested.slots).not.toContain(pair.tired.id);
+    expect(rested.slots).toContain(pair.fresh!.id);
+    // Biraz yorgun (%95) oyuncu yerini korur.
+    const slightly = autoFill(squad, "4-4-2", d.rest, (id) => (id === pair.tired.id ? 95 : 100));
+    expect(slightly.slots).toContain(pair.tired.id);
+  });
+
   it("ilk 11 ile kadro dışı, yedek ile boş yer arasında yer değiştirir", () => {
     const d = autoFill(squad, "4-4-2");
     const reserve = squad.find((p) => !d.slots.includes(p.id) && !d.bench.includes(p.id))!;

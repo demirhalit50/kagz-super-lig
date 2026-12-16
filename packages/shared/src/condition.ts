@@ -78,6 +78,36 @@ export function dayFormFromDigest(hexDigest: string): DayForm {
 export const CONDITION_WARNING_BELOW = 60;
 
 /**
+ * Motorun maç içi kondisyon sayıları (`MODEL.condition`; web motoru kullanmadığı için kopya, motor
+ * testi aynı olduğunu denetler): ortalama saha oyuncusunun ve kalecinin dakika başına kaybı, taban,
+ * yorgunluk eşiği ve 0 kondisyonda fiziksel ve diğer özelliklerin kaybı.
+ */
+export const MATCH_CONDITION = {
+  drainPerMinute: 0.36,
+  keeperDrainPerMinute: 0.1,
+  floor: 20,
+  threshold: 85,
+  physicalLoss: 0.5,
+  otherLoss: 0.25,
+} as const;
+
+/**
+ * Maça `entry` kondisyonla başlayan oyuncunun maç boyunca beklenen güç oranı (tam kondisyonda ~1).
+ * Ortalama oyuncu dengeli preste 90 dakikada `drainPerMinute × 90` (kaleci `keeperDrainPerMinute`)
+ * kaybeder; maçın ortasındaki kondisyonla (giriş − kaybın yarısı, en az `floor`) motorun yorgunluk
+ * kaybı hesaplanır: fiziksel ve diğer özelliklerin kaybının ortalaması. Taktik ekranındaki
+ * "Otomatik doldur" oyuncunun yuvadaki gücünü bununla çarpar (GAME_DESIGN › Maça giriş kondisyonu ›
+ * Otomatik doldur); maçı etkilemez.
+ */
+export function expectedConditionFactor(entry: number, keeper = false): number {
+  const C = MATCH_CONDITION;
+  const drain = (keeper ? C.keeperDrainPerMinute : C.drainPerMinute) * 90;
+  const middle = Math.max(C.floor, Math.min(100, Math.max(0, entry)) - drain / 2);
+  const tired = middle >= C.threshold ? 0 : (C.threshold - middle) / C.threshold;
+  return 1 - (tired * (C.physicalLoss + C.otherLoss)) / 2;
+}
+
+/**
  * Oyuncu morali (GAME_DESIGN › Oyuncu morali; kullanıcı isteği, 2026-12-10). Kulübün her resmî
  * maçından sonra son duruma göre değişir: takım sonucu (derbide daha güçlü), ilk 11'de oynama,
  * süre isteme, maç puanı ve bitmek üzere olan sözleşme; kişilik değişimin hızını etkiler. Her

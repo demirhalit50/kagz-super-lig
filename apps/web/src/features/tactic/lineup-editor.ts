@@ -4,6 +4,7 @@ import {
   DEFAULT_PLAY_STYLE_OPTIONS,
   DEFAULT_SET_PIECE_OPTIONS,
   DEFAULT_TACTIC_OPTIONS,
+  expectedConditionFactor,
   MAX_SUBSTITUTIONS,
   FORMATION_LAYOUTS,
   POSITION_ROLES,
@@ -85,20 +86,30 @@ const defaultRoles = (f: Formation): Role[] => FORMATION_LAYOUTS[f].map((s) => s
 
 /**
  * Her yuvaya en uygun oyuncu, yedeklere kalanların en iyileri (bir yedek kaleci dahil).
+ * `conditionOf` verilirse (sıradaki maça giriş kondisyonu) yorgun oyuncu maçta yaşayacağı güç kaybı
+ * kadar zayıf sayılır (`expectedConditionFactor`; GAME_DESIGN › Maça giriş kondisyonu): ilk 11'e ve
+ * yedeklere dinç oyuncu öne geçer. Kondisyonu bilinmeyen oyuncu tam hazır sayılır.
  * Yalnızca başlangıç önerisi; maçta kullanılan otomatik dizilim sunucuda hesaplanır.
  */
 export function autoFill(
   players: PlayerPublic[],
   formation: Formation,
   rest: LineupDraft["rest"] = { instructions: DEFAULT_INSTRUCTIONS },
+  conditionOf?: (playerId: string) => number | undefined,
 ): LineupDraft {
+  const weight = (p: PlayerPublic) => {
+    const condition = conditionOf?.(p.id);
+    return condition === undefined ? 1 : expectedConditionFactor(condition, p.position === "GK");
+  };
+  const strength = (p: PlayerPublic) => p.currentAbility * weight(p);
   const used = new Set<string>();
   // Sakat ve cezalı oyuncular yalnızca 11 kişi çıkmıyorsa ilk 11'e konur.
   const fit = players.filter(isAvailable);
   const candidates = fit.length >= FORMATION_LAYOUTS[formation].length ? fit : players;
-  // En güçlü (yuva, oyuncu) eşleşmesinden başlanır; güç o mevkinin ağırlıklarıyla (maçtaki gibi).
+  // En güçlü (yuva, oyuncu) eşleşmesinden başlanır; güç o mevkinin ağırlıklarıyla (maçtaki gibi),
+  // yorgunluk kaybı düşülerek.
   const picked = assignSlots(
-    candidates,
+    candidates.map((p) => ({ ...p, weight: weight(p) })),
     FORMATION_LAYOUTS[formation].map((slot) => slot.position),
   );
   const slots = picked.map((i) => {
@@ -110,10 +121,8 @@ export function autoFill(
   const left = players.filter((p) => !used.has(p.id));
   const backupKeeper = left
     .filter((p) => p.position === "GK")
-    .sort((a, b) => b.currentAbility - a.currentAbility)[0];
-  const others = left
-    .filter((p) => p !== backupKeeper)
-    .sort((a, b) => b.currentAbility - a.currentAbility);
+    .sort((a, b) => strength(b) - strength(a))[0];
+  const others = left.filter((p) => p !== backupKeeper).sort((a, b) => strength(b) - strength(a));
   const bench = [...(backupKeeper ? [backupKeeper] : []), ...others]
     .slice(0, BENCH_SIZE)
     .map((p) => p.id);
