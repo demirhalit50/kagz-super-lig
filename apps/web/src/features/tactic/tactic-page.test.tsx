@@ -272,6 +272,21 @@ describe("taktik ekranı", () => {
     expect(saved.instructions).toMatchObject({ onLoss: "press", finalThird: "throughBall" });
   });
 
+  it("Kondisyon sekmesi: bütün kadro yüzdeyle, en yorgundan başlayarak", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    fireEvent.click(screen.getByRole("tab", { name: "Kondisyon" }));
+    const section = await screen.findByRole("region", { name: "Kondisyon" });
+    const rows = within(section).getAllByRole("listitem");
+    const values = rows.map((r) =>
+      Number(/kondisyon %(\d+)/.exec(r.getAttribute("aria-label")!)![1]),
+    );
+    expect(values.length).toBeGreaterThan(11);
+    expect([...values].sort((a, b) => a - b)).toEqual(values);
+    expect(within(section).getAllByText("İlk 11")).toHaveLength(11);
+    expect(within(section).getByText(/İlk 11'in kondisyon ortalaması/)).toBeInTheDocument();
+  });
+
   it("rakip analizi Rakip sekmesinde: sıradaki rakibin son maçları ve özet", async () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);
