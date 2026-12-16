@@ -12,7 +12,7 @@ import { moraleDecay } from "./condition";
 import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
-import { toAbs, type BallPhase, type BrawlSpot, type Keyframe } from "./positions";
+import { toAbs, type BallPhase, type BrawlSpot, type DuelSpot, type Keyframe } from "./positions";
 import type { PersonalStyle } from "./play-style";
 import { Rng } from "./rng";
 import type { TeamShape, TeamState } from "./team";
@@ -136,6 +136,8 @@ export interface MatchContext {
   boxWeights: { t: number; side: Side; attack: number[]; defend: number[] }[];
   /** Maçtaki kavga (en çok bir; GAME_DESIGN › Derbiler › Kavga). Görsel hareket için yeri ve karışanlar. */
   brawls: BrawlSpot[];
+  /** İkili mücadeleler (top kapma, faul, çalım; yalnızca görsel hareket için). */
+  duels: DuelSpot[];
   pending: PendingEvent[];
 }
 
@@ -195,6 +197,7 @@ export function createContext(
     personalChanges: [],
     boxWeights: [],
     brawls: [],
+    duels: [],
     pending: [],
   };
 }

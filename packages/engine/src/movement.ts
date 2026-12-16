@@ -9,6 +9,7 @@ import {
   PITCH_W,
   type BallPhase,
   type BrawlSpot,
+  type DuelSpot,
   type Keyframe,
 } from "./positions";
 import { hashUnit4 } from "./rng";
@@ -137,6 +138,13 @@ const MIN_CUT_PASS = 6;
 const CUT_ZONE = 0;
 /** Pası kesecek savunmacı vuruşa bu kadar kala pas yoluna koşmaya başlar (s). */
 const CUT_LOOKAHEAD = 2.5;
+/**
+ * İkili mücadeleye (top kapma, faul, çalım) girecek savunmacı olaydan bu kadar önce topa koşmaya
+ * başlar (s); olaydan sonra `DUEL_HOLD` kadar topun yanında kalır. Önceden savunmacı bloğunda
+ * kalıyordu: top kapan oyuncu olay anında topa ortalama ~20 m uzakta görünüyordu.
+ */
+const DUEL_LOOKAHEAD = 5;
+const DUEL_HOLD = 0.5;
 /**
  * Boşa koşu (yalnızca görsel): sıradaki `RUN_CHAIN` pasın alıcıları, vuruşa `RUN_AHEAD` sn kala
  * topun gideceği yere koşmaya başlar (top henüz bir öncekine giderken de) ve vuruştan `RUN_DUE` sn
@@ -340,6 +348,8 @@ export interface MovementInput {
   condition: readonly ConditionSample[];
   /** Kavgalar (görsel; bkz. `BrawlSpot`). Yoksa ya da boşsa kavga yok. */
   brawls?: readonly BrawlSpot[];
+  /** İkili mücadeleler (görsel; bkz. `DuelSpot`). Yoksa savunmacı topa ayrıca koşturulmaz. */
+  duels?: readonly DuelSpot[];
   seedHash: number;
   end: number;
   half: number;
@@ -1055,6 +1065,15 @@ export function simulateMovement(
 
   // Kavga: karışanlar iç halkada itişir, iki takımdan en yakın birkaç oyuncu dış halkaya koşar,
   // ötekiler yerinde bekler; top yerinde kalır. Halka kavga başlarken bir kez kurulur.
+  // İkili mücadele: savunmacı olay anına kadar topa koşar (bkz. `DUEL_LOOKAHEAD`).
+  const duels = input.duels ?? [];
+  let duelPtr = 0;
+  const activeDueler = (now: number): number => {
+    while (duelPtr < duels.length && now > duels[duelPtr]!.t + DUEL_HOLD) duelPtr++;
+    const d = duels[duelPtr];
+    return d && now >= d.t - DUEL_LOOKAHEAD ? d.idx : -1;
+  };
+
   const brawls = input.brawls ?? [];
   let brawlPtr = 0;
   let ringFor = -1;
@@ -1318,6 +1337,9 @@ export function simulateMovement(
     let sbx = bx;
     let sby = by;
     let taker = -1;
+    /** Duran topu kullanacak oyuncunun gideceği yer (m). */
+    let takerX = 0;
+    let takerY = 0;
     /** Duran toptan (serbest vuruş, taç, aut) pası alacak arkadaş ve topun gideceği yer. */
     let setReceiver = -1;
     let setRX = 0;
@@ -1342,6 +1364,8 @@ export function simulateMovement(
       sbx = spot.x / 10;
       sby = spot.y / 10;
       taker = holderIdx(spot.side, spot.holder);
+      takerX = sbx;
+      takerY = sby;
       // Duran toptan pas: alacak arkadaş dizilirken topun gideceği yere geçer (yoksa top, ona
       // yetişsin diye bambaşka bir yere, ör. geriye gider).
       const delivery = keyframes[j + 1];
@@ -1363,6 +1387,22 @@ export function simulateMovement(
       fetchX = sbx;
       fetchY = sby;
     }
+    // Top dışarı giderken (taç, korner, aut) atacak oyuncu topun konacağı yere şimdiden koşar;
+    // önceden top durana kadar yerinde bekliyor, atış anında metrelerce uzakta görünüyordu.
+    if (
+      taker < 0 &&
+      stepping &&
+      !brawl &&
+      flight &&
+      flight.receiver < 0 &&
+      next?.place &&
+      next.phase !== "kickoff" &&
+      next.t - now <= SET_LOOKAHEAD
+    ) {
+      taker = holderIdx(next.side, next.holder);
+      takerX = next.x / 10;
+      takerY = next.y / 10;
+    }
     // Kavgaya koşarak gidilir.
     tPhase = brawl ? "open" : ph;
     const receiverNext = (ph === "open" || SET_DELIVERY.has(ph)) && !brawl ? nextReceiver() : -1;
@@ -1373,6 +1413,7 @@ export function simulateMovement(
       runPace.fill(0);
     }
     const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
+    const dueler = ph === "open" && !brawl ? activeDueler(now) : -1;
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
     let lineAway = 0;
@@ -1453,6 +1494,7 @@ export function simulateMovement(
           (flight !== null && idx === flight.receiver) ||
           idx === receiverNext ||
           idx === cutterNext ||
+          idx === dueler ||
           (idx === press1 && tIns.pressing >= PRESS_SPRINT) ||
           idx === press2 ||
           markOf[idx]! >= 0 ||
@@ -1473,8 +1515,8 @@ export function simulateMovement(
         }
         if (idx === taker) {
           // Duran topu kullanacak oyuncu topun konacağı yere.
-          tx[idx] = clamp(sbx, 0.5, L - 0.5);
-          ty[idx] = clamp(sby, 0.3, W - 0.3);
+          tx[idx] = clamp(takerX, 0.5, L - 0.5);
+          ty[idx] = clamp(takerY, 0.3, W - 0.3);
           continue;
         }
         if (idx === setReceiver) {
@@ -1527,6 +1569,13 @@ export function simulateMovement(
           const next = keyframes[kIdx]!;
           tx[idx] = clamp(next.x / 10, 0.5, L - 0.5);
           ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
+          continue;
+        }
+        if (idx === dueler && idx !== holder) {
+          // İkili mücadeleye giren savunmacı: topa koşar; top yoldaysa (pas) ineceği yere.
+          const [dx, dy] = flight ? [flight.ex, flight.ey] : [bx, by];
+          tx[idx] = clamp(dx, 0.5, L - 0.5);
+          ty[idx] = clamp(dy, 0.3, W - 0.3);
           continue;
         }
         if (idx === cutterNext) {
