@@ -57,11 +57,12 @@ describe("Ayakla kontrol ve ikili mücadele", () => {
     const receive = (distance: number) => {
       const data = frames.map((f) => ({
         ...f,
-        home: [0, 0, 500 + (f.t - 2) * 55],
+        home: [0, 0, 500 + (f.t - 2) * 55, 340],
         away: [0, 0, 500 + distance, 340],
         ball: [505 + Math.max(0, 2 - f.t) * 38, 340] as [number, number],
       }));
       const contacts = plan([pass], data);
+      expect(contacts).toHaveLength(1);
       const at = contacts[0]!.at;
       const source = data[4]!;
       const touch = groundPlay(source, contacts, at + 0.2, 0).frame;
