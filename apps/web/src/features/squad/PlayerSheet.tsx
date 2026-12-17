@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { AttributeMeter } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,7 @@ export function PlayerSheet({
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -84,12 +86,17 @@ export function PlayerSheet({
         onClick={onClose}
       />
       <div
+        ref={drag.panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="sheet-panel pb-safe relative max-h-[88dvh] w-full overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-lg md:rounded-xl"
       >
-        <div className="sticky top-0 flex items-start gap-3 border-b border-border bg-surface p-4">
+        <div
+          {...drag.handleProps}
+          className="sticky top-0 flex items-start gap-3 border-b border-border bg-surface p-4"
+        >
+          <SheetPill />
           <span className="font-display text-2xl font-bold text-muted tabular-nums">
             {player.shirtNumber ?? "–"}
           </span>

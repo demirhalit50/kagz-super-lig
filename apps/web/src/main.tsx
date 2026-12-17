@@ -4,15 +4,25 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { IntroSplash } from "./components/brand/IntroSplash";
+import { CelebrationLayer } from "./components/ui/celebration";
+import { Toaster } from "./components/ui/toaster";
 import { handleTotpRequired } from "./features/admin/TotpGate";
 import { API_MODE } from "./lib/api";
 import { shouldRetryQuery } from "./lib/query-retry";
+import { successMessage, toast } from "./lib/toast";
 import "./index.css";
 
 // Admin isteği "kod gerekli" ile düşerse (doğrulama 12 saatte düşer) panel kod ekranına döner.
 const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (err) => handleTotpRequired(queryClient, err) }),
-  mutationCache: new MutationCache({ onError: (err) => handleTotpRequired(queryClient, err) }),
+  mutationCache: new MutationCache({
+    onError: (err) => handleTotpRequired(queryClient, err),
+    // Mesajını `meta.success` ile veren işlem bitince bildirim şeridinde görünür (lib/toast.ts).
+    onSuccess: (data, variables, _context, mutation) => {
+      const message = successMessage(mutation.meta, data, variables);
+      if (message) toast(message);
+    },
+  }),
   defaultOptions: {
     queries: {
       retry: shouldRetryQuery,
@@ -36,6 +46,8 @@ void enableMocking().then(() => {
         <BrowserRouter>
           <App />
         </BrowserRouter>
+        <Toaster />
+        <CelebrationLayer />
         <IntroSplash />
       </QueryClientProvider>
     </StrictMode>,

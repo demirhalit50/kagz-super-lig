@@ -61,14 +61,22 @@ describe("mesaj kutusu", () => {
   });
 
   it("mesaj silinir; okunanların hepsi silinir", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     renderWith(<InboxPage />);
     const list = await screen.findByRole("list", { name: "Mesajlar" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     fireEvent.click(within(list).getByRole("button", { name: /Sil: .*Antrenman raporu/ }));
     await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(3));
 
+    // Kendi onay penceremiz: önce Vazgeç (hiçbir şey silinmez), sonra Sil.
     fireEvent.click(screen.getByRole("button", { name: "Okunanları sil" }));
+    const dialog = screen.getByRole("dialog", { name: "Okunan mesajlar silinsin mi?" });
+    expect(within(dialog).getByText(/Geri alınamaz/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Okunanları sil" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sil" }));
     await waitFor(() =>
       expect(within(list).getAllByLabelText("Okunmadı")).toHaveLength(
         within(list).getAllByRole("listitem").length,

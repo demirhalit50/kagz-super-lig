@@ -2,6 +2,7 @@ import { Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 import { soundEngine } from "@/lib/audio/engine";
 import type { SoundPrefs } from "@/lib/audio/prefs";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ export function SoundButton() {
 export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () => void }) {
   const titleId = useId();
   const volumeId = useId();
+  const drag = useSheetDrag(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -52,12 +54,14 @@ export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () 
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
       <div className="sheet-backdrop absolute inset-0 bg-black/60" aria-hidden onClick={onClose} />
       <div
+        ref={drag.panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="sheet-panel pb-safe relative flex w-full max-w-md flex-col gap-1 rounded-t-xl border border-border bg-surface p-4 md:rounded-xl"
       >
-        <div className="flex items-center justify-between gap-2">
+        <SheetPill />
+        <div {...drag.handleProps} className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="font-display text-lg font-bold">
             Ses
           </h2>

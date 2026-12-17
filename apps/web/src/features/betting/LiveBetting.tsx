@@ -11,6 +11,7 @@ import { Radio, Ticket, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { useClubs, useLiveBets, useLiveBoard, usePlaceLiveBet, useWallet } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
@@ -244,6 +245,7 @@ export function LiveBetButton({
   layout?: StageButtonLayout;
 }) {
   const [open, setOpen] = useState(false);
+  const drag = useSheetDrag(() => setOpen(false));
   return (
     <>
       <button
@@ -263,12 +265,14 @@ export function LiveBetButton({
             onClick={() => setOpen(false)}
           />
           <div
+            ref={drag.panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Canlı iddia"
             className="sheet-panel relative flex max-h-[90%] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-xl border border-border bg-background p-4 md:rounded-xl"
           >
-            <div className="flex items-center justify-between">
+            <SheetPill />
+            <div {...drag.handleProps} className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Canlı iddia</h2>
               <Button variant="ghost" size="icon" aria-label="Kapat" onClick={() => setOpen(false)}>
                 <X />

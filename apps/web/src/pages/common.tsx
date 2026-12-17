@@ -2,7 +2,6 @@ import { Link } from "react-router";
 import { useMe } from "@/hooks/queries";
 import type { ReactNode } from "react";
 import { Hourglass } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
 import { FEATURES, isComingSoonError, isFeatureReady, type FeatureKey } from "@/lib/features";
 
 /** Sayfa başlığı; solundaki ince çizgi kulübün rengindedir (`--club-color`, AppShell verir). */
@@ -21,15 +20,7 @@ export function PageTitle({ children, action }: { children: ReactNode; action?: 
   );
 }
 
-export function LoadingList({ rows = 6 }: { rows?: number }) {
-  return (
-    <div className="flex flex-col gap-2" aria-busy="true" aria-label="Yükleniyor">
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-20 w-full" />
-      ))}
-    </div>
-  );
-}
+export { LoadingList } from "@/components/ui/loading";
 
 /** Sunucusu henüz hazır olmayan özellik için kart (lib/features.ts). */
 export function ComingSoon({ feature }: { feature?: FeatureKey }) {

@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 import { useMe } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 
@@ -145,6 +146,7 @@ export function HowToPlayDialog({ isGuest, onClose }: { isGuest: boolean; onClos
   const last = index === steps.length - 1;
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -170,12 +172,14 @@ export function HowToPlayDialog({ isGuest, onClose }: { isGuest: boolean; onClos
         onClick={onClose}
       />
       <div
+        ref={drag.panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="sheet-panel pb-safe relative flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-xl border border-border bg-surface md:max-w-md md:rounded-xl"
       >
-        <div className="flex items-start gap-3 border-b border-border p-4">
+        <SheetPill />
+        <div {...drag.handleProps} className="flex items-start gap-3 border-b border-border p-4">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted">
               Nasıl oynanır · {index + 1}/{steps.length}

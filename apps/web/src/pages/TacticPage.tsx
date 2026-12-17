@@ -95,7 +95,7 @@ export function TacticPage() {
     return (
       <>
         <PageTitle>Taktik</PageTitle>
-        <LoadingList rows={3} />
+        <LoadingList rows={3} kind="pitch" />
       </>
     );
   }

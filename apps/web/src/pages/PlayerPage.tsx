@@ -50,7 +50,7 @@ export function PlayerPage() {
     return (
       <>
         <PageTitle>Oyuncu</PageTitle>
-        <LoadingList rows={4} />
+        <LoadingList rows={3} kind="profile" />
       </>
     );
   }

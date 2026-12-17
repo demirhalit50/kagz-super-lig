@@ -161,7 +161,7 @@ export function TrainingPage() {
       </HowItWorks>
 
       {training.isLoading ? (
-        <LoadingList rows={5} />
+        <LoadingList rows={5} kind="player" />
       ) : training.error ? (
         <ErrorBox error={training.error} />
       ) : (

@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
+import { useSheetDrag } from "@/components/ui/sheet";
 import {
   ConditionMeter,
   FormMark,
@@ -85,6 +86,8 @@ export function LineupEditor({
     setSelected(null);
     setCompare(null);
   };
+  // Alt panel lg'ye kadar alttan açılır: aşağı çekince seçim kapanır.
+  const drag = useSheetDrag(clear, { ref: panelRef, wideFrom: 1024 });
 
   const pick = (spot: Spot) => {
     if (!selected) return setSelected(spot);
@@ -178,10 +181,14 @@ export function LineupEditor({
             ref={panelRef}
             className="sheet-panel fixed inset-x-0 bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-20 max-h-[min(58dvh,32rem)] overflow-y-auto rounded-t-xl border-t border-border bg-background shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:bottom-[var(--voice-bar-md,0px)] md:left-[220px] lg:sticky lg:inset-x-auto lg:top-4 lg:bottom-auto lg:z-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-lg lg:border-0 lg:bg-transparent lg:shadow-none"
           >
+            {/* Tutamaç: aşağı çekince seçim kapanır (geniş ekranda panel yanda, tutamaç yok). */}
             <div
-              className="mx-auto mt-1.5 mb-1 h-1 w-10 rounded-full bg-border lg:hidden"
+              {...drag.handleProps}
               aria-hidden="true"
-            />
+              className="flex h-5 cursor-grab items-center justify-center active:cursor-grabbing lg:hidden"
+            >
+              <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
             {first && second ? (
               <PlayerComparison
                 a={first}

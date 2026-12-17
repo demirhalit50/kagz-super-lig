@@ -1,6 +1,6 @@
 import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
 import { ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BidBar } from "@/features/auction/BidBar";
 import { LotCard } from "@/features/auction/LotCard";
@@ -9,11 +9,14 @@ import { useServerNow } from "@/features/auction/auction-utils";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { positionGroup } from "@/features/squad/player-utils";
 import { useAuction, useClubs } from "@/hooks/queries";
+import { useFlip } from "@/hooks/useFlip";
+import { celebrate, claimOnce } from "@/lib/celebrate";
 import { isFeatureReady } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
 import { abilityTone } from "@/lib/rating";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 
 const FILTERS = [
   { key: "all", label: "Tümü" },
@@ -55,12 +58,13 @@ export function AuctionPage() {
   /** Bu oturumda teklif verilen oyuncular ("Teklifin geçildi" için). */
   const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
   const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
+  useWinCelebration(state.data?.lots, state.data?.finance?.clubId);
 
   if (state.isLoading) {
     return (
       <>
         <PageTitle>Açık artırma</PageTitle>
-        <LoadingList rows={4} />
+        <LoadingList rows={4} kind="player" />
       </>
     );
   }
@@ -178,7 +182,7 @@ export function AuctionPage() {
           {live.length === 0 ? "Şu an açık artırmada oyuncu yok." : "Bu süzgeçte oyuncu yok."}
         </p>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label="Havuz">
+        <LotList ids={visible.map((l) => l.id)}>
           {visible.map((lot) => (
             <LotCard
               key={lot.id}
@@ -202,7 +206,7 @@ export function AuctionPage() {
               onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
             />
           ))}
-        </ul>
+        </LotList>
       )}
 
       {open && finance && (
@@ -224,11 +228,44 @@ export function AuctionPage() {
   );
 }
 
+/** Havuz listesi: sırası değişen kart (ör. teklifi geçilen) yeni yerine kayarak gider. */
+/**
+ * Kazanılan oyuncu için kutlama: satılan oyuncunun kazananı bu kulüpse bir kez (cihaz başına)
+ * konfeti ve "Transfer tamam!" kartı. Aynı anda biten birkaç oyuncu tek kartta toplanır.
+ */
+function useWinCelebration(lots: Lot[] | undefined, clubId: string | undefined) {
+  useEffect(() => {
+    if (!lots || !clubId) return;
+    const won = lots.filter(
+      (l) => l.status === "sold" && l.winnerClubId === clubId && claimOnce(`auction:${l.id}`),
+    );
+    if (won.length === 0) return;
+    const names = won.map((l) => `${l.player.firstName} ${l.player.lastName}`).join(", ");
+    celebrate({
+      title: won.length === 1 ? "Transfer tamam!" : `${won.length} transfer tamam!`,
+      subtitle: `${names} artık kadronda.`,
+    });
+  }, [lots, clubId]);
+}
+
+function LotList({ ids, children }: { ids: string[]; children: ReactNode }) {
+  const ref = useFlip<HTMLUListElement>(ids);
+  return (
+    <ul ref={ref} className="flex flex-col gap-2" aria-label="Havuz">
+      {children}
+    </ul>
+  );
+}
+
 export function FinanceStrip({ finance: f }: { finance: AuctionFinance }) {
   return (
     <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-      <Fact label="Kullanılabilir" value={formatMoney(f.available)} strong />
-      <Fact label="Bloke" value={formatMoney(f.blocked)} />
+      <Fact
+        label="Kullanılabilir"
+        value={<AnimatedNumber value={f.available} format={formatMoney} />}
+        strong
+      />
+      <Fact label="Bloke" value={<AnimatedNumber value={f.blocked} format={formatMoney} />} />
       <Fact label="Kadro (+önde)" value={`${f.squadCount}+${f.leadingCount} / ${f.squadMax}`} />
       <Fact
         label="Maaş / tavan"

@@ -27,7 +27,7 @@ export function LeagueRecordsPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>Lig rekorları</PageTitle>
       {records.isLoading ? (
-        <LoadingList rows={6} />
+        <LoadingList rows={6} kind="table" />
       ) : records.error ? (
         <ErrorBox error={records.error} />
       ) : list.length === 0 ? (

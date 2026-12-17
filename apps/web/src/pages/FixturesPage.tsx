@@ -100,7 +100,7 @@ function StandingsView() {
   const me = useMe();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
 
-  if (standings.isLoading || clubs.isLoading) return <LoadingList rows={4} />;
+  if (standings.isLoading || clubs.isLoading) return <LoadingList rows={8} kind="table" />;
   if (standings.error) return <ErrorBox error={standings.error} />;
   if (!standings.data) return null;
   return (
@@ -168,7 +168,7 @@ function ValuesView() {
         </div>
       )}
       {clubs.isLoading ? (
-        <LoadingList rows={4} />
+        <LoadingList rows={8} kind="table" />
       ) : list === "players" ? (
         <PlayerValues clubs={byId} ownClubId={ownClubId} />
       ) : list === "transfers" ? (
@@ -206,7 +206,7 @@ function FixturesView() {
   const inRound = list.filter((f) => f.round === round);
 
   if (fixtures.error) return <ErrorBox error={fixtures.error} />;
-  if (fixtures.isLoading) return <LoadingList />;
+  if (fixtures.isLoading) return <LoadingList kind="fixture" />;
   return (
     <>
       {two && division && <DivisionTabs division={division} onChange={setDivision} />}
