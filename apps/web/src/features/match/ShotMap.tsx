@@ -11,6 +11,11 @@ const WOODWORK_DASH = "3 6";
 
 /** Daire yarıçapı (desimetre): xG ile büyür, en küçüğü de dokunulabilir kalır. */
 const radius = (xg: number) => 12 + Math.sqrt(Math.max(0, xg)) * 34;
+/**
+ * Görünmez dokunma halkasının yarıçapı (saha birimi). Telefonda (390 px) saha ~360 px genişlikte
+ * çizilir: 66 birim ~22 px yarıçap, yani 44 px'lik dokunma alanı.
+ */
+const HIT_RADIUS = 66;
 
 const describe = (s: ReportShot, team: string) =>
   `${s.minute}. dakika, ${s.name} (${team}), xG ${s.xg.toFixed(2)}, ${shotOutcomeLabel(s)}`;
@@ -93,7 +98,7 @@ export function ShotMap({
                 setSelected(active ? null : i);
               }}
             >
-              <circle cx={s.x} cy={s.y} r={Math.max(r, 40)} fill="transparent" />
+              <circle cx={s.x} cy={s.y} r={Math.max(r, HIT_RADIUS)} fill="transparent" />
               <circle
                 cx={s.x}
                 cy={s.y}
