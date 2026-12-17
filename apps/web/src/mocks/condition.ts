@@ -5,12 +5,13 @@
  * Moral de SAHTE: oyuncu başına sabit seed'le bir seviye ve ona uyan son maç nedenleri (gerçek
  * hesap sunucuda, `league/morale.ts`).
  */
-import { Rng, autoPickTactic } from "@kagz/engine";
+import { FORMATION_SLOTS, Rng, autoPickTactic } from "@kagz/engine";
 import type {
   MatchTactic,
   MoraleReason,
   NextOpponent,
   PlayerMorale,
+  PlayerPublic,
   SavedTactic,
   SquadCondition,
   Tactic,
@@ -68,12 +69,13 @@ export function nextFixture(clubId: string) {
 }
 
 /**
- * Sıradaki maçta oynayacak taktik ve kaynağı (`getTactic` › `matchTactic`). Mock sadeleştirmesi:
- * kayıtlı taktik olduğu gibi döner (sunucu, kadrodan çıkan ya da sakat / cezalı oyuncunun yuvasını
- * doldurur); kayıt yoksa maç saatinde sakat ve cezalı olmayanlardan otomatik dizilim kurulur.
+ * Sıradaki maçta oynayacak taktik ve kaynağı (`getTactic` › `matchTactic`). Kayıtlı taktikte maç
+ * saatinde sakat ya da cezalı olan (ya da kadrodan çıkan) ilk 11 oyuncusunun yuvasına önce kendi
+ * mevkisinden, yoksa herhangi bir mevkiden en yüksek MY'li boştaki oyuncu girer; yedeklerden
+ * eksilen yer doldurulmaz (mock sadeleştirmesi; sunucuda `repairTactic`, kulübeyi de doldurur).
+ * Kayıt yoksa maç saatinde oynayabilenlerden otomatik dizilim kurulur.
  */
 export function matchTactic(clubId: string, saved: SavedTactic | undefined): MatchTactic | null {
-  if (saved) return { tactic: saved.tactic, source: "saved" };
   const kickoff = Date.parse(nextFixture(clubId)?.scheduledAt ?? new Date().toISOString());
   const fit = (playersByClub.get(clubId) ?? []).filter(
     (p) =>
@@ -81,7 +83,26 @@ export function matchTactic(clubId: string, saved: SavedTactic | undefined): Mat
       !p.suspendedMatches &&
       !(p.injuredUntil && Date.parse(p.injuredUntil) > kickoff),
   );
-  return fit.length >= 11 ? { tactic: autoPickTactic(fit), source: "auto" } : null;
+  if (fit.length < 11) return null;
+  if (saved) return { tactic: repairMock(saved.tactic, fit), source: "saved" };
+  return { tactic: autoPickTactic(fit), source: "auto" };
+}
+
+function repairMock(tactic: Tactic, fit: PlayerPublic[]): Tactic {
+  const fitIds = new Set(fit.map((p) => p.id));
+  const used = new Set(tactic.lineup.map((s) => s.playerId).filter((id) => fitIds.has(id)));
+  const byAbility = [...fit].sort((a, b) => b.currentAbility - a.currentAbility);
+  const lineup = tactic.lineup.map((entry) => {
+    if (fitIds.has(entry.playerId)) return entry;
+    const position = FORMATION_SLOTS[tactic.formation][entry.slot]?.position;
+    const free = byAbility.filter((p) => !used.has(p.id));
+    const pick = free.find((p) => p.position === position) ?? free[0];
+    if (!pick) return entry;
+    used.add(pick.id);
+    return { ...entry, playerId: pick.id };
+  });
+  const bench = tactic.bench.filter((id) => fitIds.has(id) && !used.has(id));
+  return { ...tactic, lineup, bench };
 }
 
 export function squadCondition(clubId: string): SquadCondition {

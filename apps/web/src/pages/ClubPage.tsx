@@ -44,11 +44,14 @@ import { Input } from "@/components/ui/input";
 import {
   BENCH_MAX,
   groupSquad,
+  lineupChanges,
+  type LineupChange,
   SQUAD_MAX,
   SQUAD_MIN,
   squadSizeStatus,
   type SquadGroups,
 } from "@/features/squad/squad-groups";
+import { fullName } from "@/features/squad/player-utils";
 import { RivalryCard } from "@/features/derby/Derby";
 import { SeasonPositionCard } from "@/features/league/SeasonPositionChart";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
@@ -132,12 +135,26 @@ export function ClubPage() {
   const status = toStatusMap(condition.data?.players);
 
   const players = club.data?.players;
-  const grouped = useMemo(() => {
+  // Kadro, sıradaki maçta oynayacak dizilimle gruplanır (sakat / cezalı yerine giren dahil); sunucu
+  // onu hesaplayamadıysa (11 oyuncu çıkmıyor) kayıtlı taktikle.
+  const lineup = useMemo(() => {
     if (!isOwn || !players || players.length < 11 || tactic.isPending || tactic.isError) {
       return null;
     }
-    return groupSquad(players, tactic.data.tactic?.tactic);
+    const saved = tactic.data.tactic?.tactic;
+    const match = tactic.data.matchTactic;
+    const fromMatch = match ? groupSquad(players, match.tactic) : null;
+    if (fromMatch && match) {
+      return {
+        grouped: fromMatch,
+        auto: match.source === "auto",
+        changes: lineupChanges(players, saved, match.tactic),
+      };
+    }
+    const fromSaved = groupSquad(players, saved);
+    return fromSaved ? { grouped: fromSaved, auto: false, changes: [] } : null;
   }, [isOwn, players, tactic.isPending, tactic.isError, tactic.data]);
+  const hasSaved = !!tactic.data?.tactic;
 
   const loading = club.isLoading || (!clubId && clubs.isLoading) || (isOwn && tactic.isLoading);
 
@@ -250,16 +267,21 @@ export function ClubPage() {
           <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
           <SeasonPositionCard club={club.data.club} />
 
-          {grouped ? (
-            <GroupedSquad
-              clubId={club.data.club.id}
-              players={club.data.players}
-              grouped={grouped}
-              status={status}
-            />
+          {lineup ? (
+            <>
+              {lineup.auto && <AutoLineupNotice hasSaved={hasSaved} />}
+              {lineup.changes.length > 0 && <LineupChangesNotice changes={lineup.changes} />}
+              <GroupedSquad
+                clubId={club.data.club.id}
+                players={club.data.players}
+                grouped={lineup.grouped}
+                changes={lineup.changes}
+                status={status}
+              />
+            </>
           ) : (
             <>
-              {isOwn && tactic.isSuccess && <NoTacticNotice />}
+              {isOwn && tactic.isSuccess && !hasSaved && <NoTacticNotice />}
               <SquadView
                 players={club.data.players}
                 status={status}
@@ -307,16 +329,22 @@ function GroupedSquad({
   clubId,
   players,
   grouped,
+  changes,
   status,
 }: {
   clubId: string;
   players: PlayerPublic[];
   grouped: SquadGroups;
+  changes: LineupChange[];
   status?: StatusMap;
 }) {
+  const replaced = new Map(changes.map((c) => [c.in.id, c.out]));
   const notes: Record<string, string> = {};
   for (const s of grouped.starters) {
-    notes[s.player.id] = ROLE_LABELS[s.role];
+    const out = replaced.get(s.player.id);
+    notes[s.player.id] = out
+      ? `${ROLE_LABELS[s.role]} · ${out.lastName} yerine`
+      : ROLE_LABELS[s.role];
   }
   for (const p of grouped.bench) notes[p.id] = "Yedek";
 
@@ -355,6 +383,48 @@ function TacticLink() {
     >
       Taktikte değiştir
     </Link>
+  );
+}
+
+/** Sıradaki maçta otomatik dizilim oynayacak (kayıt yok ya da okunamıyor). */
+function AutoLineupNotice({ hasSaved }: { hasSaved: boolean }) {
+  return (
+    <p className="mb-4 rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
+      {hasSaved
+        ? "Kayıtlı taktiğin okunamadı; sıradaki maçta aşağıdaki otomatik dizilim oynar. "
+        : "Henüz taktik kaydetmedin; sıradaki maçta aşağıdaki otomatik dizilim oynar. "}
+      İlk 11'ini ve yedeklerini{" "}
+      <Link to="/tactic" className="text-home underline">
+        Taktik
+      </Link>{" "}
+      ekranından seçebilirsin.
+    </p>
+  );
+}
+
+/** Kayıtlı ilk 11'de sıradaki maçta oynayamayanların yerine girenler. */
+function LineupChangesNotice({ changes }: { changes: LineupChange[] }) {
+  return (
+    <div
+      role="status"
+      className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+    >
+      <p>Sıradaki maçta kayıtlı ilk 11'inde oynayamayanların yerine girenler:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {changes.map((c) => (
+          <li key={c.slot}>
+            {fullName(c.in)}, {fullName(c.out)} yerine
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-muted">
+        Değiştirmek için{" "}
+        <Link to="/tactic" className="text-home underline">
+          Taktik
+        </Link>{" "}
+        ekranına git.
+      </p>
+    </div>
   );
 }
 

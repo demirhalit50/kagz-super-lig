@@ -251,6 +251,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 - **A takım:** En az 18, en çok 25 oyuncu.
 - **PAF (genç takım):** En çok 15 oyuncu, 21 yaş ve altı.
 - **Maç kadrosu:** İlk 11 ve yedekler A takımdan seçilir. PAF oyuncusu yedeğe yazılırsa o hafta PAF maçında oynayamaz.
+- **Kulübüm** sayfasındaki kadro, **sıradaki maçta** oynayacak ilk 11'e ve yedeklere göre gruplanır. Kayıtlı ilk 11'inde sakat ya da cezalı oyuncu varsa yerine giren gösterilir ("… yerine"); hiç taktik kaydetmediysen maçta oynayacak otomatik dizilim görünür.
 - A takım 18'in altına düşerse sezon başında önce PAF'ın en iyileri A takıma alınır, yetmezse zayıf genç oyuncular üretilir.
 
 ## 6. Taktik (menü: **Taktik**)
