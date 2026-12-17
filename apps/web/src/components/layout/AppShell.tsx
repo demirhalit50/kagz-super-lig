@@ -132,7 +132,7 @@ function Shell() {
             <Link
               to="/profile"
               title="Hesabım"
-              className="flex min-h-11 min-w-0 items-center truncate rounded-md hover:text-foreground"
+              className="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-md hover:text-foreground"
             >
               <span className="truncate">{data?.user?.displayName}</span>
             </Link>
