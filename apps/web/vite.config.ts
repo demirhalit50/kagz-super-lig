@@ -7,6 +7,10 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const envDir = fileURLToPath(new URL("../..", import.meta.url));
 
+/** İlk pakette her zaman gereken kütüphaneler (bkz. `build.rollupOptions`). */
+const VENDOR =
+  /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(?:react|react-dom|scheduler|react-router|@tanstack\/[^/]+|zod)\//;
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir, "VITE_");
   return {
@@ -51,6 +55,17 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          // Temel kütüphaneler ayrı parçada: uygulama kodu değişince telefona yeniden inmez.
+          // (three ve livekit zaten kendi sayfasıyla birlikte ayrı yüklenir.)
+          manualChunks(id) {
+            return VENDOR.test(id) ? "vendor" : undefined;
+          },
+        },
+      },
     },
     server: {
       port: 5173,

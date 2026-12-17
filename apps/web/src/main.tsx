@@ -8,6 +8,7 @@ import { CelebrationLayer } from "./components/ui/celebration";
 import { Toaster } from "./components/ui/toaster";
 import { handleTotpRequired } from "./features/admin/TotpGate";
 import { API_MODE } from "./lib/api";
+import { reloadForNewVersion } from "./lib/lazy-page";
 import { shouldRetryQuery } from "./lib/query-retry";
 import { successMessage, toast } from "./lib/toast";
 import "./index.css";
@@ -30,6 +31,11 @@ const queryClient: QueryClient = new QueryClient({
       staleTime: 30_000,
     },
   },
+});
+
+// Yeni sürüm yayınlanınca eski sekmenin istediği parça sunucuda kalmaz: sayfa bir kez yenilenir.
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadForNewVersion()) event.preventDefault();
 });
 
 /** VITE_API_MODE=mock iken MSW sahte API'yi başlatır (yalnızca geliştirmede). */
