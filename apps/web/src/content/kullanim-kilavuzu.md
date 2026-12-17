@@ -189,7 +189,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 - Kondisyon özelliği yüksek oyuncu maçta yavaş yorulur (90 dakikada 20 olan ~23, 10 olan ~32 puan kaybeder) ve biraz daha hızlı toparlanır. İyi kondisyoner toparlanmayı %20'ye kadar hızlandırır. 28 yaşından sonra toparlanma yavaşlar.
 - Haftanın üç maçında da oynatırsan: ortalama bir oyuncu 5–6 maçta %70'lere iner; kondisyonu çok iyi olan %85 civarında kalır, kondisyonu düşük ya da yaşlı olan ve yoğun pres yapan takım daha hızlı yorulur. Dinlenen oyuncu bir haftada tama çıkmaz; kadronu döndür.
 - Maçta oynamayan oyuncu dinlenir.
-- Kondisyonu düşük oyuncu maçta daha çabuk yorulur. %60'ın altı sarı görünür.
+- Kondisyonu düşük oyuncu maçta daha çabuk yorulur. %85'in altı sarı görünür: bu seviyenin altında oyuncunun özellikleri düşmeye başlar.
 
 ### Sakatlık
 
@@ -374,7 +374,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - Maç sırasında **Taktik** panelinden oyuncu değişikliği, formasyon, talimatlar, roller ve oyuncu talimatları değiştirilir.
 - **Oyuncu değişikliği:** Maç başına 5 hak. Otomatik değişiklikler de buna dahildir.
 - **Yer değiştirme:** Değişiklik panosunda sahadaki iki oyuncuya art arda dokununca yer değiştirirler; seçili oyuncuyu boş yuvaya (kırmızı kartla boşalan yer) de taşıyabilirsin. Hak harcamaz. Atılan oyuncunun yerine yedekten oyuncu giremez; kaleci kalede kalır.
-- **Kondisyon:** Değişiklik panelinde sahadaki her oyuncunun o anki kondisyonu dairesinin köşesinde, yedeklerin maça giriş kondisyonu satırında yazar. %60'ın altı sarıdır. Yorulanı buradan görüp değiştirirsin. **Taktik** penceresinde de (Formasyon ve roller) her oyuncunun yanında aynı değer yazar. İzleme ekranındaki **Kadrolar** sekmesi iki takımın kondisyonunu da gösterir.
+- **Kondisyon:** Değişiklik panelinde sahadaki her oyuncunun o anki kondisyonu dairesinin köşesinde, yedeklerin maça giriş kondisyonu satırında yazar. %85'in altı sarıdır. Yorulanı buradan görüp değiştirirsin. **Taktik** penceresinde de (Formasyon ve roller) her oyuncunun yanında aynı değer yazar. İzleme ekranındaki **Kadrolar** sekmesi iki takımın kondisyonunu da gösterir.
 - **Taktik değişikliği sınırsız:** Formasyonu, talimatları ve rolleri maç boyunca istediğin kadar değiştirebilirsin; tek koşul, bir öncekinin devreye girmesini beklemek. Panelde oyuncu değişikliği kalan hak olarak yazar (ör. "Kalan oyuncu değişikliği 5/5").
 - **Ne zaman devreye girer:** Kaydettikten yaklaşık 1,5 maç dakikası sonra (1x'te yaklaşık 30 saniye). Ekranda "X. dakikada devreye girer" yazar. Bekleyen değişiklik devreye girmeden yenisi gönderilemez.
 - Canlı değişiklik devreye girince o maç için senaryoların kapanır.

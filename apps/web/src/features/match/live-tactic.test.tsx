@@ -123,7 +123,7 @@ describe("canlı taktik (mock)", () => {
     expect(effectLabel(110, 5)).toBe("106. dakikada");
   });
 
-  it("sol pano kondisyonu gösterir: sahadakiler o anki, yedekler maça giriş; %60 altı sarı", async () => {
+  it("sol pano kondisyonu gösterir: sahadakiler o anki, yedekler maça giriş; %85 altı sarı", async () => {
     const s = await status();
     expect(s.condition).toBeDefined();
     // Sunucunun verdiği değerler (biri yorgun) panoda görünür.
@@ -160,12 +160,14 @@ describe("canlı taktik (mock)", () => {
     expect(within(freshButton).getByText("%91")).not.toHaveClass("text-warning");
     const benchButton = within(bench).getByRole("button", { name: new RegExp(name(benchId)) });
     expect(within(benchButton).getByText("Kondisyon %77")).toBeInTheDocument();
+    // 60–85 arası da sarı: oyuncu 85'in altında güç kaybetmeye başlar.
+    expect(within(benchButton).getByText("%77")).toHaveClass("text-warning");
     // Her sahadaki ve yedek oyuncunun kondisyonu var.
     expect(within(pitch).getAllByText(/^%\d+$/)).toHaveLength(s.lineup.length);
     expect(within(bench).getAllByText(/^%\d+$/)).toHaveLength(s.bench.length);
   });
 
-  it("Taktik penceresi rollerde kondisyonu gösterir; %60 altı sarı", async () => {
+  it("Taktik penceresi rollerde kondisyonu gösterir; %85 altı sarı", async () => {
     const s = await status();
     const tired = s.lineup.find((x) => x.slot === 9)!.playerId;
     const fresh = s.lineup.find((x) => x.slot === 0)!.playerId;

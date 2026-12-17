@@ -321,9 +321,6 @@ export function computePressure(events: MatchEvent[], t = Infinity): PressureSli
   return slices;
 }
 
-/** Kondisyon %60'ın altındaysa uyarı (sarı) gösterilir. */
-export const LOW_CONDITION = 60;
-
 /** t anındaki dakikanın kondisyon örneği (örnekler dakikaya göre sıralı). Yoksa null. */
 export function conditionAt(
   samples: ConditionSample[] | undefined,

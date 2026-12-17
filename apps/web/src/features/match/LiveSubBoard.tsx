@@ -1,4 +1,9 @@
-import { FORMATION_LAYOUTS, POSITION_LABELS, type PlayerPublic } from "@kagz/shared";
+import {
+  CONDITION_WARNING_BELOW,
+  FORMATION_LAYOUTS,
+  POSITION_LABELS,
+  type PlayerPublic,
+} from "@kagz/shared";
 import { ArrowLeftRight, X } from "lucide-react";
 import { useState, type DragEvent } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +19,6 @@ import {
   useLiveTacticDraft,
 } from "./LiveTactic";
 import { stageButtonClass } from "./stage-button";
-import { LOW_CONDITION } from "./replay";
 import { AbilityBadge } from "@/components/AbilityBadge";
 
 const DRAG_TYPE = "application/x-kagz-live-sub";
@@ -299,9 +303,9 @@ function shortName(players: PlayerPublic[]) {
   };
 }
 
-/** Kondisyon yüzdesi; %60 altı sarı (Kadrolar paneliyle aynı eşik). */
+/** Kondisyon yüzdesi; %85 altı sarı (Kadrolar paneliyle aynı eşik). */
 function ConditionTag({ value, className }: { value: number; className?: string }) {
-  const low = value < LOW_CONDITION;
+  const low = value < CONDITION_WARNING_BELOW;
   return (
     <span
       aria-hidden

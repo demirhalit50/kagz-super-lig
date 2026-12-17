@@ -1,9 +1,13 @@
-import type { ConditionSample, MatchLineups, Side } from "@kagz/shared";
+import {
+  CONDITION_WARNING_BELOW,
+  type ConditionSample,
+  type MatchLineups,
+  type Side,
+} from "@kagz/shared";
 import { cn } from "@/lib/utils";
-import { LOW_CONDITION } from "./replay";
 
 /**
- * İki takımın sahadaki 11'er oyuncusu: mevki, güç (MY, verilmişse) ve anlık kondisyon (%60 altı
+ * İki takımın sahadaki 11'er oyuncusu: mevki, güç (MY, verilmişse) ve anlık kondisyon (%85 altı
  * sarı). Kondisyon verisi yoksa (ör. sunucu canlıda göndermiyorsa) kadro ve güç yine görünür.
  */
 export function ConditionPanel({
@@ -70,7 +74,7 @@ function TeamColumn({
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         {lineup.map((p) => {
           const v = values ? Math.round(values[p.slot] ?? 0) : null;
-          const low = v !== null && v < LOW_CONDITION;
+          const low = v !== null && v < CONDITION_WARNING_BELOW;
           const ability = abilities?.get(p.playerId);
           return (
             <li key={p.playerId} className="min-w-0 text-xs">
