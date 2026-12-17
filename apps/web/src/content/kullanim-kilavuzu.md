@@ -139,7 +139,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 ### MY ve potansiyel
 
-- **MY (mevcut yetenek):** Oyuncunun bugünkü gücüdür, 1–100 arası. Özelliklerin mevkiye göre ağırlıklı ortalamasıdır. Kısaca "güç" de denir.
+- **MY (mevcut yetenek):** Oyuncunun bugünkü gücüdür, 1–100 arası. Özelliklerin mevkiye göre ağırlıklı ortalamasıdır. Kısaca "güç" de denir. Kadro kartında ve maçta oyuncuya dokununca görünen 4 özellik, o mevkide MY'ye en çok sayılanlardır (ör. stoperde pozisyon alma, kafa vuruşu, müdahale, güç).
 - **Potansiyel (PO):** Oyuncunun çıkabileceği en yüksek MY'dir. **Gizlidir**; sana yalnızca bir aralık olarak görünür, ör. "70–85".
   - Aralığı antrenörünün **oyuncu tanıma** özelliği daraltır: iyi bir antrenörle ±4'e iner, kötüsüyle ±12'ye kadar açılır.
   - Aralık gerçek değeri her zaman içerir ama tam ortada olmayabilir.

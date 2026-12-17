@@ -132,6 +132,17 @@ const POSITION_WEIGHTS: Record<Position, Weights> = {
   },
 };
 
+/**
+ * Mevkinin MY'sinde en ağır `n` özellik (ağırlığa göre; eşitlikte tablo sırası): kadro kartında ve
+ * maç ekranında öne çıkan özellikler. Ağırlıklar gizli değil (GAME_DESIGN › Taktik ve maç motoru › MY ağırlıkları).
+ */
+export function keyAttributesFor(position: Position, n = 4): AttributeKey[] {
+  return (Object.entries(POSITION_WEIGHTS[position]) as [AttributeKey, number][])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([key]) => key);
+}
+
 /** Oyuncunun yuvadaki gücü; kendi mevkisinde MY'sinin kendisi. */
 export function slotAbility(
   p: { position: Position; currentAbility: number; attributes?: Attributes },
