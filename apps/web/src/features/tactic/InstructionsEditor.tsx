@@ -54,7 +54,7 @@ export const INSTRUCTIONS: {
     label: "Oyun anlayışı",
     low: "Defansif",
     high: "Hücumcu",
-    hint: "Derin blok ve kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili.",
+    hint: "Hücumcu anlayış son üçte bire daha çok adam getirir ama top kaybında kontraya açık kalır; gerideyken işe yarar. Derin blok ve kontra, hücumcu ve yüksek hat oynayan rakibe karşı etkili.",
   },
   {
     key: "pressing",
@@ -68,7 +68,7 @@ export const INSTRUCTIONS: {
     label: "Savunma hattı",
     low: "Derin",
     high: "Yüksek",
-    hint: "Yüksek hat rakibi kendi yarı sahasına hapseder; hızlı forvete ve uzun topa karşı risklidir.",
+    hint: "Yüksek hat rakibi kendi yarı sahasına hapseder; hızlı forvete ve uzun topa karşı risklidir. Derin hat hızlı forvete karşı korur ama rakip kendi yarısında rahat ilerler, ceza sahası önü boş kalır.",
   },
   { key: "tempo", label: "Tempo", low: "Yavaş", high: "Hızlı" },
   {

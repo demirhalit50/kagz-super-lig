@@ -51,6 +51,7 @@ import {
   passSuccess,
   shotOutcome,
   shotXg,
+  attackSupport,
   compactness,
   dribbleSkill,
   receiveSkill,
@@ -696,6 +697,7 @@ function pass(c: MatchContext): void {
         : 1) *
       (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, defWidth(c), strength(c)) : 1) *
       compactness(to.band, D.ins.mentality) *
+      attackSupport(to.band, A.ins.mentality) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
@@ -964,6 +966,7 @@ function dribble(c: MatchContext): void {
         (aggressionWin(D.opt.aggression, strength(c)) *
           aggressionIntimidate(D.opt.aggression, dribbleSkill(A.attrs[c.holder]!), strength(c)))) *
       compactness(c.zone.band, D.ins.mentality) *
+      attackSupport(c.zone.band, A.ins.mentality) *
       (c.zone.band >= 3
         ? matchup(c, (s) =>
             isWide(c.zone.lane)
@@ -1129,6 +1132,7 @@ function cross(c: MatchContext): void {
         strength(c),
       ) *
       compactness(c.zone.band, D.ins.mentality) *
+      attackSupport(c.zone.band, A.ins.mentality) *
       matchup(
         c,
         (s) =>

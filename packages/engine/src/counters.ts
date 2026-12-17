@@ -186,8 +186,8 @@ export function counterChance(i: CounterInput, s: number): number {
   return applyOdds(
     C.counterBase,
     scale(-dev3(i.regain.mentality), k(C.counterSetup, s)) *
-      scale(-dev3(i.regain.defensiveLine), k(C.counterSetup, s)) *
-      scale(dev3(i.lost.mentality), k(C.counterExposure, s)) *
+      scale(-dev3(i.regain.defensiveLine), k(C.counterSetupLine, s)) *
+      scale(dev3(i.lost.mentality), k(C.counterExposureMentality, s)) *
       scale(dev3(i.lost.defensiveLine), k(C.counterExposure, s)) *
       scale(i.forwardPace - i.defencePace, k(C.counterPace, s)) *
       scale(

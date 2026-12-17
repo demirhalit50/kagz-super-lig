@@ -351,6 +351,16 @@ export function compactness(band: Band, defenceMentality: number): number {
   return band >= 3 ? scale(dev3(defenceMentality), MODEL.defence.compactness) : 1;
 }
 
+/**
+ * Hücumcu anlayışın hücum tarafı (topa sahip takımın anlayışı): takım son üçte bire (bant 3–4) daha
+ * çok adamla gelir, pas, çalım ve orta başarı oranı dengeden her hücumcu puan için 1 + k ile çarpılır.
+ * Defansif anlayışın hücum bedeli şut ve ileri pas seçimindedir; burada sayılmaz.
+ */
+export function attackSupport(band: Band, attackMentality: number): number {
+  const m = dev3(attackMentality);
+  return band >= 3 && m > 0 ? scale(m, MODEL.defence.support) : 1;
+}
+
 export interface DribbleInput {
   band: Band;
   attacker: Attributes;
