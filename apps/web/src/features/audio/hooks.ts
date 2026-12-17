@@ -61,11 +61,15 @@ export function useEventCues(
   t: number,
   playing: boolean,
   songs?: MatchSongs | null,
+  /** Kullanıcı zaman çubuğuyla atladıkça değişir: aradaki olaylar seslendirilmez (GAME_DESIGN). */
+  seekKey = 0,
 ) {
   const prev = useRef<number | null>(null);
   const wasPlaying = useRef(false);
+  const lastSeek = useRef(seekKey);
   useEffect(() => {
-    const from = prev.current;
+    const from = lastSeek.current === seekKey ? prev.current : null;
+    lastSeek.current = seekKey;
     prev.current = count;
     const started = playing && !wasPlaying.current;
     const paused = !playing && wasPlaying.current;
@@ -89,7 +93,7 @@ export function useEventCues(
     for (const cue of cuesBetween(events, a, b)) engine.cue(cue);
     const url = songUrl(songs, songCueBetween(events, a, b));
     if (url) engine.playClubSong(url);
-  }, [events, count, t, playing, songs]);
+  }, [events, count, t, playing, songs, seekKey]);
 }
 
 /** Oynat'a basıldığında bu kadar saniye önce olmuş olay da çalar. */

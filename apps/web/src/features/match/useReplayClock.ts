@@ -20,6 +20,8 @@ export function useReplayClock(duration: number, goals: number[] = [], startAt =
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
   const [goalHold, setGoalHold] = useState(false);
+  /** Kullanıcı saati her değiştirdiğinde artar: aradaki olaylar seslendirilmez. */
+  const [seekKey, setSeekKey] = useState(0);
   const tRef = useRef(Math.min(Math.max(0, startAt), duration));
   const holdUntil = useRef(0);
   const goalsRef = useRef(goals);
@@ -39,6 +41,7 @@ export function useReplayClock(duration: number, goals: number[] = [], startAt =
   const setT = useCallback(
     (v: number) => {
       pendingStart.current = null;
+      setSeekKey((k) => k + 1);
       seek(v);
     },
     [seek],
@@ -96,5 +99,5 @@ export function useReplayClock(duration: number, goals: number[] = [], startAt =
     setT(duration);
   }, [duration, setT]);
 
-  return { t, setT, playing, toggle, speed, setSpeed, jumpToEnd, goalHold };
+  return { t, setT, playing, toggle, speed, setSpeed, jumpToEnd, goalHold, seekKey };
 }

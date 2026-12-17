@@ -30,8 +30,12 @@ import {
   computePressure,
   conditionAt,
   eventCountAt,
+  HALF_TIME_BANNER_SECONDS,
+  bookedIds,
   interpolateFrame,
   lineupsAt,
+  mirrorFrame,
+  sidesSwapped,
   sentOffIds,
   withoutSentOff,
 } from "./replay";
@@ -78,6 +82,8 @@ export interface MatchStageProps {
   awayClubId?: string;
   /** "Diziliş" panelinde ilk gösterilecek takım (menajere rakibi). */
   shapeSide?: Side;
+  /** Tekrarda kullanıcı zaman çubuğuyla atladıkça değişir: aradaki olaylar seslendirilmez. */
+  seekKey?: number;
   /** Ek panel sekmesi (canlı maçta "Skorlar": diğer maçlar ve canlı puan durumu). */
   extraPanel?: { label: string; content: ReactNode };
 }
@@ -112,19 +118,24 @@ export function MatchStage({
   awayClubId,
   shapeSide,
   extraPanel,
+  seekKey,
 }: MatchStageProps) {
   const [useAi, setUseAi] = useState(true);
   const ai = useAi ? aiCommentary : null;
-  const frame = useMemo(() => interpolateFrame(frames, t, interval), [frames, t, interval]);
+  // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir; ikinci yarıda takımlar yer değiştirir.
+  const periods = useMemo(() => matchPeriods(events), [events]);
+  const swapped = sidesSwapped(t, periods);
+  const frame = useMemo(() => {
+    const f = interpolateFrame(frames, t, interval);
+    return f && swapped ? mirrorFrame(f) : f;
+  }, [frames, t, interval, swapped]);
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
   const count = eventCountAt(events, t);
   // Ses (GAME_DESIGN › Ses ve müzik): ekran açıkken menü müziği susar; maç akarken tribün.
   useMatchSoundscape(playing);
   const songs = useMatchSongs(homeClubId, awayClubId);
-  useEventCues(events, count, t, playing, songs);
-  // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir.
-  const periods = useMemo(() => matchPeriods(events), [events]);
+  useEventCues(events, count, t, playing, songs, seekKey);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
@@ -133,6 +144,12 @@ export function MatchStage({
   // Kırmızı kart görenler: sahadan kalkar, Kadrolar ve Diziliş panellerinde görünmez.
   const sentOff = useMemo(() => sentOffIds(events, count), [events, count]);
   const playing11 = useMemo(() => withoutSentOff(onPitch, sentOff), [onPitch, sentOff]);
+  const booked = useMemo(() => bookedIds(events, count), [events, count]);
+  // İkinci yarının başında kısa bir "Devre arası" yazısı: takımlar yer değiştirdi.
+  const halfTimeBanner =
+    periods.firstHalfEnd !== null &&
+    t > periods.firstHalfEnd &&
+    t - periods.firstHalfEnd < HALF_TIME_BANNER_SECONDS;
 
   const [panel, setPanel] = useState<PanelId | "extra">("feed");
   const tabs: readonly { id: PanelId | "extra"; label: string }[] = extraPanel
@@ -236,6 +253,7 @@ export function MatchStage({
               lineups={onPitch}
               carrier={carrier}
               sentOff={sentOff}
+              booked={booked}
               picked={pickedSlot}
               onPick={lineups ? onPick : undefined}
               className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
@@ -254,6 +272,19 @@ export function MatchStage({
             {overlay && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
                 {overlay}
+              </div>
+            )}
+            {halfTimeBanner && !lastGoal && (
+              <div
+                role="status"
+                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
+              >
+                <span className="font-display text-3xl font-bold tracking-wide drop-shadow">
+                  Devre arası
+                </span>
+                <span className="mt-1 text-sm font-semibold">
+                  İkinci yarı başlıyor: takımlar yer değiştirdi.
+                </span>
               </div>
             )}
             {lastGoal && (

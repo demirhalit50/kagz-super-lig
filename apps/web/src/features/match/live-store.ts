@@ -27,6 +27,9 @@ export const emptyLiveStore: LiveStore = {
   offsetMs: 0,
 };
 
+/** Ölçülen saat farkı bundan fazla düşerse (ms) eskisi bırakılır. */
+const OFFSET_DROP_MS = 2000;
+
 /**
  * SSE mesajını depoya işler (saf). Geçersiz mesaj yok sayılır. Olaylar `seq`e göre tekilleşir;
  * yeniden bağlanınca sunucu baştan gönderse de çift kayıt olmaz. Konumlar `from` sırasına yazılır.
@@ -36,12 +39,17 @@ export function applyLiveMessage(store: LiveStore, raw: unknown, deviceNow: numb
   if (!parsed.success) return store;
   const msg = parsed.data;
   switch (msg.type) {
-    case "state":
-      return {
-        ...store,
-        state: msg.state,
-        offsetMs: Date.parse(msg.state.serverNow) - deviceNow,
-      };
+    case "state": {
+      // Saat farkı: mesaj geciktikçe fark küçük çıkar. Gecikmesi en az olan (en büyük fark)
+      // tutulur; yoksa her durum mesajında saat bir anlık geri gider (ses ve olaylar takılır).
+      // Fark 2 sn'den fazla düşerse (ör. cihaz saati değişti) yeni fark alınır.
+      const measured = Date.parse(msg.state.serverNow) - deviceNow;
+      const keep =
+        store.state !== null &&
+        measured < store.offsetMs &&
+        store.offsetMs - measured <= OFFSET_DROP_MS;
+      return { ...store, state: msg.state, offsetMs: keep ? store.offsetMs : measured };
+    }
     case "events": {
       const last = store.events.at(-1)?.seq ?? -1;
       const fresh = msg.events.filter((e) => e.seq > last);

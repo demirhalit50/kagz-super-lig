@@ -1,8 +1,15 @@
-import type { MatchCommentary, MatchDetail, MatchEvent, MatchReplay } from "@kagz/shared";
-import { FastForward, Pause, Play } from "lucide-react";
+import {
+  matchPeriods,
+  type MatchCommentary,
+  type MatchDetail,
+  type MatchEvent,
+  type MatchReplay,
+} from "@kagz/shared";
+import { FastForward, Maximize, Pause, Play } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useClub } from "@/hooks/queries";
+import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { enterLandscape } from "./landscape";
 import { MatchStage } from "./MatchStage";
@@ -64,6 +71,15 @@ export function MatchViewer({
   const goals = useMemo(() => goalTimes(match.events), [match.events]);
   const goalSeconds = useMemo(() => goals.map((g) => g.t), [goals]);
   const clock = useReplayClock(duration, goalSeconds, startAt);
+  const periods = useMemo(() => matchPeriods(match.events), [match.events]);
+  const timeline = {
+    value: clock.t,
+    duration,
+    goals,
+    halfAt: periods.firstHalfEnd,
+    label: (t: number) => formatMinute(t, periods),
+    onChange: clock.setT,
+  };
   const ready = frames.length > 0;
 
   const onPlay = () => {
@@ -81,6 +97,7 @@ export function MatchViewer({
         t={clock.t}
         goalHold={clock.goalHold}
         playing={clock.playing}
+        seekKey={clock.seekKey}
         condition={replay?.condition}
         homeName={homeName}
         awayName={awayName}
@@ -117,13 +134,7 @@ export function MatchViewer({
                   </button>
                 ))}
               </div>
-              <Timeline
-                value={clock.t}
-                duration={duration}
-                goals={goals}
-                onChange={clock.setT}
-                className="hidden flex-1 match-wide:block"
-              />
+              <Timeline {...timeline} className="hidden flex-1 match-wide:block" />
               <Button
                 variant="outline"
                 onClick={clock.jumpToEnd}
@@ -132,14 +143,18 @@ export function MatchViewer({
               >
                 <FastForward /> <span className="match-wide:sr-only">Sonuca atla</span>
               </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Tam ekran"
+                onClick={() =>
+                  void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null)
+                }
+              >
+                <Maximize />
+              </Button>
             </div>
-            <Timeline
-              value={clock.t}
-              duration={duration}
-              goals={goals}
-              onChange={clock.setT}
-              className="match-wide:hidden"
-            />
+            <Timeline {...timeline} className="match-wide:hidden" />
           </>
         }
       />
@@ -147,17 +162,23 @@ export function MatchViewer({
   );
 }
 
-/** Maç zamanı çubuğu; gollerin yeri takım renginde işaretlenir. */
+/** Maç zamanı çubuğu; gollerin yeri takım renginde, devre arası çizgiyle işaretlenir. */
 function Timeline({
   value,
   duration,
   goals,
+  halfAt,
+  label,
   onChange,
   className,
 }: {
   value: number;
   duration: number;
   goals: { t: number; side: MatchEvent["side"] }[];
+  /** Devre arasının maç saati (ikinci yarının başı). */
+  halfAt: number | null;
+  /** Ekran okuyucu için dakika ("45+2'"). */
+  label: (t: number) => string;
   onChange: (t: number) => void;
   className?: string;
 }) {
@@ -171,8 +192,16 @@ function Timeline({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label="Maç zamanı"
+        aria-valuetext={label(value)}
         className="block h-11 w-full accent-[var(--color-home)]"
       />
+      {halfAt !== null && halfAt < duration && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1 h-2 w-px -translate-x-1/2 bg-muted"
+          style={{ left: `${(100 * halfAt) / duration}%` }}
+        />
+      )}
       {goals.map((g, i) => (
         <span
           key={i}

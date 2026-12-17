@@ -164,6 +164,16 @@ describe("describeEvent", () => {
     expect(describeEvent(ev({ type: "pass" }), name, team)).toBeNull();
   });
 
+  it("ilk santrayı ve devre arasından sonraki santrayı anlatır; golden sonrakini atlar", () => {
+    const kick = (t: number, prev?: MatchEvent) =>
+      describeEvent(ev({ type: "kickoff", t, side: "away" }), name, team, prev);
+    expect(kick(0)).toContain("Maç başladı");
+    expect(kick(2880, ev({ type: "halfTime", t: 2880 }))).toBe(
+      "İkinci yarı başladı! Dep santrayı yaptı.",
+    );
+    expect(kick(1200, ev({ type: "goal", t: 1150 }))).toBeNull();
+  });
+
   it("nadir olayları anlatır; kendi kalesine golde golü atanı değil, olayı anlatır", () => {
     const say = (type: MatchEvent["type"], prev?: MatchEvent) =>
       describeEvent(ev({ type, playerId: "p9", side: "home" }), name, team, prev);

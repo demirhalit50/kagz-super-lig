@@ -1,7 +1,14 @@
 import type { MatchEvent, MatchLineups } from "@kagz/shared";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { sentOffIds, withoutSentOff } from "./replay";
+import {
+  bookedIds,
+  computePressure,
+  mirrorFrame,
+  sentOffIds,
+  sidesSwapped,
+  withoutSentOff,
+} from "./replay";
 import { useReplayClock } from "./useReplayClock";
 
 describe("tekrarın başlangıç anı (?t=)", () => {
@@ -60,5 +67,61 @@ describe("kırmızı kart gören oyuncular", () => {
     expect(out.home.map((p) => [p.playerId, p.slot])).toEqual([["a", 0]]);
     expect(out.away.map((p) => [p.playerId, p.slot])).toEqual([["e", 1]]);
     expect(withoutSentOff(lineups, new Set())).toBe(lineups);
+  });
+});
+
+describe("devre arasında yer değiştirme", () => {
+  const periods = { firstHalfEnd: 2820, secondHalfEnd: 5700 };
+  it("ikinci yarıda takımlar yer değiştirir, kupa uzatmasında ilk yarıdaki yerlerine döner", () => {
+    expect(sidesSwapped(2820, periods)).toBe(false);
+    expect(sidesSwapped(2821, periods)).toBe(true);
+    expect(sidesSwapped(5700, periods)).toBe(true);
+    expect(sidesSwapped(5701, periods)).toBe(false);
+    expect(sidesSwapped(4000, { firstHalfEnd: null, secondHalfEnd: null })).toBe(false);
+  });
+
+  it("konum örneği sahanın ortasına göre 180° döner", () => {
+    const f = {
+      t: 3,
+      ball: [100, 50] as [number, number],
+      ballHeight: 20,
+      home: Array.from({ length: 22 }, (_, i) => (i % 2 ? 60 : 200)),
+      away: Array.from({ length: 22 }, (_, i) => (i % 2 ? 600 : 900)),
+    };
+    const m = mirrorFrame(f);
+    expect(m.ball).toEqual([950, 630]);
+    expect(m.ballHeight).toBe(20);
+    expect(m.home.slice(0, 2)).toEqual([850, 620]);
+    expect(m.away.slice(0, 2)).toEqual([150, 80]);
+    expect(mirrorFrame(m)).toEqual(f);
+  });
+});
+
+describe("baskı grafiği maç saatine göre", () => {
+  const e = (t: number, type: MatchEvent["type"], extra: Partial<MatchEvent> = {}) =>
+    ({ t, type, side: "home", snapshot: { ball: [900, 340] }, ...extra }) as MatchEvent;
+  it("ilk yarının eklenen süresi 40–45 dilimine, ikinci yarının başı 45–50 dilimine yazılır", () => {
+    const events = [
+      e(2700, "addedTime", { side: null, added: 3 }),
+      e(2800, "shot"), // 45+2: ilk yarı
+      e(2880, "halfTime", { side: null }),
+      e(2900, "shot"), // ikinci yarının 1. dakikası
+    ];
+    const s = computePressure(events);
+    expect(s[8]!.home).toBe(3);
+    expect(s[9]!.home).toBe(3);
+    expect(s).toHaveLength(10);
+  });
+});
+
+describe("sarı kart", () => {
+  it("yalnızca açılmış olaylardaki sarı kartlar", () => {
+    const events = [
+      { type: "yellowCard", playerId: "a" },
+      { type: "redCard", playerId: "b" },
+      { type: "yellowCard", playerId: "c" },
+    ] as MatchEvent[];
+    expect([...bookedIds(events, 2)]).toEqual(["a"]);
+    expect([...bookedIds(events, 3)]).toEqual(["a", "c"]);
   });
 });

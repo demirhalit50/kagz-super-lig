@@ -15,7 +15,10 @@ export function describeEvent(
   const target = name(e.targetPlayerId);
   switch (e.type) {
     case "kickoff":
-      return e.t < 1 ? `Maç başladı! ${team(e.side)} santrayı yaptı.` : null;
+      if (e.t < 1) return `Maç başladı! ${team(e.side)} santrayı yaptı.`;
+      // Devre arasından sonraki santra (aynı saniyede gelir): takımlar yer değiştirdi.
+      if (prev?.type === "halfTime") return `İkinci yarı başladı! ${team(e.side)} santrayı yaptı.`;
+      return null;
     case "addedTime":
       // Eklenen süre duyurusu (GAME_DESIGN › Uzatma dakikaları).
       return e.added
