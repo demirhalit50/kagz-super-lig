@@ -1,5 +1,6 @@
 import {
   ATTRIBUTE_LABELS,
+  keyAttributesFor,
   type AttributeKey,
   type Attributes,
   type PlayerPublic,
@@ -7,15 +8,10 @@ import {
 } from "@kagz/shared";
 import { attributeBand, BAND_TEXT } from "@/lib/rating";
 
-/** Kart ve tabloda gösterilecek öne çıkan özellikler (mevkiye göre). */
-const KEY_ATTRIBUTES: Record<"GK" | "DEF" | "MID" | "ATT", AttributeKey[]> = {
-  GK: ["reflexes", "gkPositioning", "handling", "rushingOut"],
-  DEF: ["tackling", "positioning", "heading", "pace"],
-  MID: ["passing", "vision", "workRate", "dribbling"],
-  ATT: ["shooting", "dribbling", "pace", "composure"],
-};
+/** Açık artırma süzgecinin mevki grupları. */
+export type PositionGroup = "GK" | "DEF" | "MID" | "ATT";
 
-export function positionGroup(p: Position): keyof typeof KEY_ATTRIBUTES {
+export function positionGroup(p: Position): PositionGroup {
   if (p === "GK") return "GK";
   if (p === "CB" || p === "LB" || p === "RB") return "DEF";
   if (p === "DM" || p === "CM" || p === "AM" || p === "LM" || p === "RM") return "MID";
@@ -29,8 +25,9 @@ export function readAttribute(a: Attributes, key: AttributeKey): number {
   return 0;
 }
 
+/** Kart ve tabloda öne çıkan 4 özellik: mevkinin MY'sinde en ağır olanlar. */
 export function keyAttributes(player: PlayerPublic) {
-  return KEY_ATTRIBUTES[positionGroup(player.position)].map((key) => ({
+  return keyAttributesFor(player.position).map((key) => ({
     key,
     label: ATTRIBUTE_LABELS[key],
     value: readAttribute(player.attributes, key),

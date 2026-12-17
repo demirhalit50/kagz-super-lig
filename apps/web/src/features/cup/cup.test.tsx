@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { cup as mockCup, setCupProgress } from "@/mocks/cup";
 import { MOCK_PASSWORD, clubs, fixturesWithScores, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
-import { CupView } from "./CupView";
+import { CupView, underdogText } from "./CupView";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -146,5 +146,13 @@ describe("kupa ekranı", () => {
       within(screen.getByRole("region", { name: "Yarı final" })).getByText(/Kura önceki tur/),
     ).toBeTruthy();
     expect(screen.getByText(/Beraberlikte 30 dakika uzatma/)).toBeTruthy();
+  });
+
+  it("kupa ateşi: kilitlenmemiş maçta o anki sıraya göre", () => {
+    expect(underdogText({ status: "scheduled" }, "Kuzey")).toBe(
+      "Kupa ateşi: Kuzey (şu anki sıraya göre)",
+    );
+    expect(underdogText({ status: "locked" }, "Kuzey")).toBe("Kupa ateşi: Kuzey");
+    expect(underdogText({ status: "played" }, "Kuzey")).toBe("Kupa ateşi: Kuzey");
   });
 });

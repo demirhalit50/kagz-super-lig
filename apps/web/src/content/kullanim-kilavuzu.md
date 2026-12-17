@@ -139,7 +139,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 ### MY ve potansiyel
 
-- **MY (mevcut yetenek):** Oyuncunun bugünkü gücüdür, 1–100 arası. Özelliklerin mevkiye göre ağırlıklı ortalamasıdır. Kısaca "güç" de denir.
+- **MY (mevcut yetenek):** Oyuncunun bugünkü gücüdür, 1–100 arası. Özelliklerin mevkiye göre ağırlıklı ortalamasıdır. Kısaca "güç" de denir. Kadro kartında ve maçta oyuncuya dokununca görünen 4 özellik, o mevkide MY'ye en çok sayılanlardır (ör. stoperde pozisyon alma, kafa vuruşu, müdahale, güç).
 - **Potansiyel (PO):** Oyuncunun çıkabileceği en yüksek MY'dir. **Gizlidir**; sana yalnızca bir aralık olarak görünür, ör. "70–85".
   - Aralığı antrenörünün **oyuncu tanıma** özelliği daraltır: iyi bir antrenörle ±4'e iner, kötüsüyle ±12'ye kadar açılır.
   - Aralık gerçek değeri her zaman içerir ama tam ortada olmayabilir.
@@ -625,7 +625,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Şanslı kaybeden:** Gerekirse en iyi kaybedenler sonraki tura tamamlanır.
 - **Saha:** Ligde daha altta olan evinde oynar; final tarafsız sahada.
 - **Beraberlik:** 2×15 dakika uzatma, sonra penaltılar.
-- **Kupa ateşi:** Ligde en az 4 sıra aşağıdaki takım o maçta bütün özelliklerde +0,5 alır.
+- **Kupa ateşi:** Ligde en az 4 sıra aşağıdaki takım o maçta bütün özelliklerde +0,5 alır. Sıra maç kilitlenirken bakılır; o ana kadar kupa tablosunda "şu anki sıraya göre" yazar ve lig sırası değişirse alan takım da değişebilir.
 - **Ödüller:** Tur geçen 0,5 M €, finalde kaybeden 1 M €, şampiyon 2 M €.
 - Kupa maçları puan tablosunu etkilemez.
 
@@ -695,6 +695,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Üst sıra:** Ligi kulüp sayısının ilk üçte birinde bitir (12 kulüpte ilk 4). **Kupa:** Lig kupasında yarı finale çık. **Gençlik:** 21 yaş ve altı oyuncuların lig maçlarında toplam 1500 dakika oynasın.
 - Tutarsa 3000 jeton ve menajer sayfanda kalıcı rozet. Kulüp kasasına para girmez.
 - Herkesin hedefi ve ilerlemesi aynı sayfada görünür. Seçim açıkken ana sayfada hatırlatma çıkar.
+- Sezon kapanınca sosyal akışta hedefini tutturamayanlarla dalga geçen bir **Sezon hedefi** paylaşımı çıkar (herkes tuttuysa çıkmaz).
 
 ## 16. Dostluk maçı (**Fikstür** › **Dostluk maçları**, ya da kulüp sayfasında **Dostluk maçı teklif et**)
 

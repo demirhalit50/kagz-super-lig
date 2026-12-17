@@ -6,6 +6,7 @@ import {
   matchStoryNotes,
   parseFeed,
   recordPostPrompt,
+  seasonGoalPostPrompt,
   tablePostPrompt,
   tradePostPrompt,
 } from "./feed-prompts";
@@ -236,6 +237,63 @@ describe("sosyal akış istemi", () => {
     );
     expect(two.prompt.split("\n")[0]).toBe("Kırılan lig rekorları:");
     expect(two.prompt.length).toBeLessThan(600);
+  });
+
+  it("sezon hedefi: tutmayanlar önce, her hedef ölçüsü ve sonucuyla", () => {
+    const p = seasonGoalPostPrompt(
+      2,
+      [
+        {
+          club: "Kuzey Spor",
+          kind: "topThird",
+          achieved: false,
+          progress: { kind: "topThird", position: 9, target: 4, clubs: 12 },
+        },
+        {
+          club: "Güney Gücü",
+          kind: "cup",
+          achieved: false,
+          progress: { kind: "cup", round: null, target: "semiFinal", eliminated: true },
+        },
+        {
+          club: "Batı FK",
+          kind: "youth",
+          achieved: true,
+          progress: { kind: "youth", minutes: 1450, target: 1200, maxAge: 21 },
+        },
+        { club: "Doğu SK", kind: "cup", achieved: false, progress: null },
+      ],
+      PERSONAS,
+      2,
+    );
+    expect(p.system).toContain("Sezon bitti");
+    expect(p.system).toContain("Menajerin adını değil kulübünü yaz");
+    expect(p.prompt).toBe(
+      [
+        "2. sezonun hedefleri.",
+        "Tutturamayanlar:",
+        "- Kuzey Spor: Üst sıra hedefi (ligi ilk 4'te bitirmek) tutmadı: ligi 9. bitirdi (12 kulüp).",
+        "- Güney Gücü: Kupa hedefi (kupada yarı final) tutmadı: kupada tur göremedi.",
+        "- Doğu SK: Kupa hedefi tutmadı.",
+        "Tutturanlar:",
+        "- Batı FK: Gençlik hedefi (21 yaş ve altı oyunculara ligde toplam 1200 dakika) tuttu: gençler 1450 dakika oynadı.",
+      ].join("\n"),
+    );
+    const cup = seasonGoalPostPrompt(
+      2,
+      [
+        {
+          club: "Kuzey Spor",
+          kind: "cup",
+          achieved: false,
+          progress: { kind: "cup", round: "quarterFinal", target: "semiFinal", eliminated: true },
+        },
+      ],
+      PERSONAS,
+      2,
+    );
+    expect(cup.prompt).toContain("kupada çeyrek final turuna kadar gitti.");
+    expect(cup.prompt).not.toContain("Tutturanlar:");
   });
 });
 
