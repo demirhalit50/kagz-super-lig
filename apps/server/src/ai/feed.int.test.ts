@@ -5,7 +5,7 @@ import {
   FeedPostSchema,
   type CommentatorSettings,
 } from "@kagz/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -113,8 +113,12 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     );
     await runMatchday(db);
   };
+  /** Maçın sonuç paylaşımları (maçta kırılan rekorun paylaşımı da maça bağlanır; sayılmaz). */
   const postsOf = (fixtureId: string) =>
-    db.select().from(feedPosts).where(eq(feedPosts.fixtureId, fixtureId));
+    db
+      .select()
+      .from(feedPosts)
+      .where(and(eq(feedPosts.fixtureId, fixtureId), ne(feedPosts.kind, "record")));
   const api = (
     method: "GET" | "POST" | "PUT" | "DELETE",
     url: string,
