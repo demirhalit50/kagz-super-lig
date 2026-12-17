@@ -343,6 +343,14 @@ const BRAWL_CROWD = 3;
 const SHOVE_AMP = 0.25;
 const SHOVE_HZ = 0.4;
 const SWAY_AMP = 0.45;
+/**
+ * Ölü topta bekleyenin kıpırdanması (yalnızca görsel): hedefinin çevresinde `WANDER_AMP` m, yavaş
+ * (`WANDER_HZ`); topa `WANDER_CLEAR` m'den yakın olan (baraj, duran topu kullanan) yerinde kalır.
+ */
+const WANDER_AMP = 1;
+const WANDER_HZ = 0.07;
+const WANDER_CLEAR = 12;
+const WANDER_CLEAR_KICKOFF = 3;
 const SWAY_HZ = 0.17;
 
 export interface MovementInput {
@@ -1838,6 +1846,26 @@ export function simulateMovement(
             }
           }
         }
+      }
+    }
+    // Ölü topta bekleyenler yerinde hafifçe kıpırdanır (`WANDER_*`): önceden golden, fauldan,
+    // karttan ve sakatlıktan sonra yerine varan oyuncu 30–60 sn hiç kıpırdamıyordu.
+    if (stepping && ph !== "open" && !brawl) {
+      for (let idx = 0; idx < N; idx++) {
+        // Kaleci kalesinin önündeki yerinde kalır (`keeperSpot`).
+        if (idx % 11 === 0 || rush[idx] || idx === taker || idx === setReceiver) continue;
+        if (now >= offAt[idx]!) continue;
+        if (celebrating && (idx === celebrant || joins[idx]! >= 0)) continue;
+        // Santrada baraj yok: orta yuvarlağın çevresindekiler de kıpırdanır.
+        const clear = ph === "kickoff" || ph === "goal" ? WANDER_CLEAR_KICKOFF : WANDER_CLEAR;
+        if (len(tx[idx]! - sbx, ty[idx]! - sby) < clear) continue;
+        const ph0 = idx * 0.37;
+        tx[idx] = clamp(tx[idx]! + WANDER_AMP * tri(now * WANDER_HZ + ph0), 0.5, L - 0.5);
+        ty[idx] = clamp(
+          ty[idx]! + WANDER_AMP * tri(now * WANDER_HZ * 0.71 + ph0 * 1.7 + 0.25),
+          0.3,
+          W - 0.3,
+        );
       }
     }
   };

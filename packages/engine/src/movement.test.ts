@@ -1173,3 +1173,34 @@ describe("gol sevinci ve santraya dönüş (yalnızca görsel)", () => {
     expect(goals).toBeGreaterThan(2);
   });
 });
+
+describe("ölü topta bekleyenler (yalnızca görsel)", () => {
+  /**
+   * Halit isteği (2026-12-17, "2D'de başka ne kaldı"): golden, fauldan, karttan ve sakatlıktan sonra
+   * yerine varan saha oyuncusu 30–60 sn hiç kıpırdamıyordu (oyuncu zamanının ~%1,8'i). Artık
+   * yerinde hafifçe kıpırdanır.
+   */
+  it("saha oyuncuları 30 sn'den uzun donuk durmaz", () => {
+    let frozen = 0;
+    let all = 0;
+    for (const seed of ["wander-1", "wander-2", "wander-3"]) {
+      const r = simulateMatch(A, B, seed);
+      const F = r.frames as PositionFrame[];
+      for (const s of ["home", "away"] as const) {
+        for (let p = 2; p < 22; p += 2) {
+          let still = 0;
+          for (let k = 1; k < F.length; k++) {
+            all++;
+            const d = Math.hypot(
+              F[k]![s][p]! - F[k - 1]![s][p]!,
+              F[k]![s][p + 1]! - F[k - 1]![s][p + 1]!,
+            );
+            still = d < 1 ? still + 1 : 0;
+            if (still >= 60) frozen++;
+          }
+        }
+      }
+    }
+    expect(frozen / all).toBeLessThan(0.006);
+  });
+});
