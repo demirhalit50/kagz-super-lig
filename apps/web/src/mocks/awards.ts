@@ -143,6 +143,7 @@ function puskas(winners: GoalOfWeekWinner[], stats: Stats): AwardCandidate[] {
             week: w.week,
             t: w.candidate.t,
             minute: w.candidate.minute,
+            ...(w.candidate.added ? { added: w.candidate.added } : {}),
             difficulty: w.candidate.difficulty,
           },
         },

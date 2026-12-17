@@ -1,9 +1,10 @@
-import { AWARD_KINDS } from "@kagz/shared";
+import { AWARD_KINDS, type AwardCandidate } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { statLine } from "@/features/awards/Awards";
 import { api } from "@/lib/api";
 import { setAwardsRevealed } from "@/mocks/awards";
 import { fixtures, MOCK_PASSWORD, mockUser } from "@/mocks/data";
@@ -157,4 +158,27 @@ describe("Ödül ekranı", () => {
     renderAt(`/players/${winner.playerId}`);
     expect(await screen.findByRole("link", { name: `${r.season}. sezon Kürdon'dor` })).toBeTruthy();
   }, 60_000);
+});
+
+describe("aday satırı", () => {
+  const puskas = (goal: AwardCandidate["goal"]): AwardCandidate => ({
+    id: "c1",
+    playerId: "p1",
+    playerName: "Ali Yılmaz",
+    clubId: "k1",
+    age: 24,
+    matches: 30,
+    averageRating: 7.1,
+    transferFee: null,
+    goal,
+    votes: null,
+  });
+
+  it("Puskás golünün dakikası; eklenen sürede 90+2'", () => {
+    const goal = { fixtureId: "f1", week: 7, t: 1500, minute: 26, difficulty: 81 };
+    expect(statLine(puskas(goal))).toBe("24 yaş · 30 maç · ort. 7,1 · 7. hafta, 26', zorluk 81");
+    expect(statLine(puskas({ ...goal, t: 5520, minute: 90, added: 2 }))).toContain(
+      "7. hafta, 90+2', zorluk 81",
+    );
+  });
 });

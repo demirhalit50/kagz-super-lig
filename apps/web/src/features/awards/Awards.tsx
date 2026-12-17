@@ -8,6 +8,7 @@ import {
   type AwardRules,
   type Club,
   type SeasonAwards,
+  formatMatchMinute,
 } from "@kagz/shared";
 import { Check, Crown, Lock, PlayCircle, Trash2, Trophy, Vote } from "lucide-react";
 import type { ReactNode } from "react";
@@ -55,11 +56,13 @@ const ICONS: Record<AwardKind, ReactNode> = {
   flop: <Trash2 className="size-5 text-danger" aria-hidden />,
 };
 
-function statLine(c: AwardCandidate): string {
+export function statLine(c: AwardCandidate): string {
   const parts = [`${c.age} yaş`, `${c.matches} maç`];
   if (c.averageRating !== null) parts.push(`ort. ${dec(c.averageRating)}`);
   if (c.transferFee !== null) parts.push(formatMoney(c.transferFee));
-  if (c.goal) parts.push(`${c.goal.week}. hafta, ${c.goal.minute}', zorluk ${c.goal.difficulty}`);
+  if (c.goal) {
+    parts.push(`${c.goal.week}. hafta, ${formatMatchMinute(c.goal)}, zorluk ${c.goal.difficulty}`);
+  }
   return parts.join(" · ");
 }
 
