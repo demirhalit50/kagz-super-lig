@@ -9,7 +9,7 @@ import { MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { ClubPage } from "@/pages/ClubPage";
 import { fullName } from "./player-utils";
-import { groupSquad, squadSizeStatus } from "./squad-groups";
+import { groupSquad, lineupChanges, squadSizeStatus } from "./squad-groups";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -34,6 +34,8 @@ beforeEach(async () => {
 });
 
 const squad = playersByClub.get("club-1")!;
+const injured = squad.find((p) => p.injuredUntil)!;
+const suspended = squad.find((p) => p.suspendedMatches)!;
 
 function tacticFor(players = squad): Tactic {
   return {
@@ -63,11 +65,38 @@ function renderAt(path: string) {
 }
 
 describe("kadro ekranı", () => {
-  it("taktik yoksa düz liste ve bilgi notu gösterir, kadro sayısını yazar", async () => {
+  it("taktik yoksa maçta oynayacak otomatik dizilimi bilgi notuyla gösterir", async () => {
     renderAt("/club");
-    expect(await screen.findByText(/Henüz taktik kaydetmedin/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Henüz taktik kaydetmedin; sıradaki maçta aşağıdaki otomatik/),
+    ).toBeInTheDocument();
     expect(screen.getByText("20 / 25")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "İlk 11" })).not.toBeInTheDocument();
+    const cards = screen.getByTestId("squad-cards");
+    const starters = within(cards).getByRole("region", { name: "İlk 11" });
+    expect(within(starters).getAllByRole("article")).toHaveLength(11);
+    // Sakat ve cezalı oyuncu otomatik dizilimde yer almaz.
+    for (const p of [injured, suspended]) {
+      expect(within(starters).queryByRole("button", { name: fullName(p) })).toBeNull();
+    }
+  });
+
+  it("kayıttaki sakat ve cezalı oyuncunun yerine gireni gösterir", async () => {
+    const players = [injured, suspended, ...squad.filter((p) => p !== injured && p !== suspended)];
+    await api.saveTactic({ params: { clubId: "club-1" }, body: tacticFor(players) });
+    renderAt("/club");
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(/oynayamayanların yerine girenler/);
+    const cards = screen.getByTestId("squad-cards");
+    const starters = within(cards).getByRole("region", { name: "İlk 11" });
+    expect(within(starters).getAllByRole("article")).toHaveLength(11);
+    for (const p of [injured, suspended]) {
+      expect(notice).toHaveTextContent(`${fullName(p)} yerine`);
+      expect(within(starters).queryByRole("button", { name: fullName(p) })).toBeNull();
+      expect(
+        within(starters).getByText(new RegExp(` · ${p.lastName} yerine$`)),
+      ).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Henüz taktik kaydetmedin/)).not.toBeInTheDocument();
   });
 
   it("kayıtlı taktiğe göre ilk 11, yedekler ve kadro dışı olarak gruplar", async () => {
@@ -116,6 +145,18 @@ describe("groupSquad", () => {
   it("kadroda olmayan oyuncuyu içeren eski taktiği yok sayar", () => {
     expect(groupSquad(squad.slice(1), tacticFor())).toBeNull();
     expect(groupSquad(squad, null)).toBeNull();
+  });
+
+  it("lineupChanges yuvaları eşleyip yerine gireni bulur", () => {
+    const saved = tacticFor();
+    const match: Tactic = {
+      ...saved,
+      lineup: saved.lineup.map((s) => (s.slot === 4 ? { ...s, playerId: squad[18]!.id } : s)),
+    };
+    expect(lineupChanges(squad, saved, match)).toEqual([{ slot: 4, out: squad[4], in: squad[18] }]);
+    expect(lineupChanges(squad, saved, saved)).toEqual([]);
+    expect(lineupChanges(squad, null, match)).toEqual([]);
+    expect(lineupChanges(squad, saved, { ...match, formation: "4-4-2" })).toEqual([]);
   });
 
   it("kadro sınırlarını değerlendirir", () => {

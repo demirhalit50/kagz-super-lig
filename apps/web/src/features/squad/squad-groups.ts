@@ -20,10 +20,9 @@ export interface SquadGroups {
 }
 
 /**
- * Kadroyu kayıtlı taktiğe göre ilk 11 / yedekler / kadro dışı olarak gruplar.
- * Kayıtlı taktik yoksa ya da artık oynanamıyorsa (oyuncu ayrılmış vb.) null döner; sunucu o
- * durumda maçta otomatik dizilim kullanır (`validateTacticForSquad` ile aynı kural).
- * Not: otomatik dizilim motorda hesaplanıyor ve web motoru yalnızca mock'larda kullanabiliyor.
+ * Kadroyu bir taktiğe göre ilk 11 / yedekler / kadro dışı olarak gruplar. Kadro ekranı bunu
+ * sunucunun sıradaki maçta oynatacağı taktikle (`getTactic` › `matchTactic`) çağırır; o yoksa
+ * kayıtlı taktikle. Taktik yoksa ya da kadroda olmayan bir oyuncuyu içeriyorsa null döner.
  */
 export function groupSquad(
   players: PlayerPublic[],
@@ -45,6 +44,37 @@ export function groupSquad(
     bench,
     reserves: players.filter((p) => !used.has(p.id)),
   };
+}
+
+/** Maç dizilimine kayıtlı taktikteki bir oyuncunun yerine giren oyuncu. */
+export interface LineupChange {
+  slot: number;
+  out: PlayerPublic;
+  in: PlayerPublic;
+}
+
+/**
+ * Kayıtlı taktik ile sıradaki maçta oynayacak taktik arasındaki ilk 11 değişiklikleri: sunucu
+ * kadrodan çıkan, sakat ya da cezalı oyuncunun yuvasını formasyonu koruyarak doldurur, bu yüzden
+ * yuvalar aynı numarayla eşlenir. Formasyonlar farklıysa (otomatik dizilim) karşılaştırma yapılmaz.
+ * Kadroda olmayan (satılan, kiralık dönen) oyuncu listede yer almaz; yerine gireni ilk 11'de görünür.
+ */
+export function lineupChanges(
+  players: PlayerPublic[],
+  saved: Tactic | null | undefined,
+  match: Tactic | null | undefined,
+): LineupChange[] {
+  if (!saved || !match || saved.formation !== match.formation) return [];
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const changes: LineupChange[] = [];
+  for (const entry of [...match.lineup].sort((a, b) => a.slot - b.slot)) {
+    const before = saved.lineup.find((s) => s.slot === entry.slot);
+    if (!before || before.playerId === entry.playerId) continue;
+    const out = byId.get(before.playerId);
+    const incoming = byId.get(entry.playerId);
+    if (out && incoming) changes.push({ slot: entry.slot, out, in: incoming });
+  }
+  return changes;
 }
 
 export type SquadSizeStatus = "short" | "ok" | "over";
