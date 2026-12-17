@@ -97,3 +97,5 @@ Canlı maç ve tam maç tekrarı ilk konum verisini alınca 3D açılır. Stadyu
 - Yatay telefonda görünüm düğmesi skorun altındadır. Bağlantı yenilenince maç saatini ve skorunu tekrar kontrol et. 3D katmanı çalışmazsa aynı ekranda 2D izleme sürer.
 - Topun panel kenarlarında ışık değişir. Kale çizgisine varışı ölçülebilen gollerde şut hızına bağlı bir dalga arka ağda yayılır. Pas alan oyuncu boş alanda koşu yönüne ilk dokunuş yapar. Saha çizgileri, biçim izleri ve kale önündeki aşınma aynı dokuya çizilir.
 - Disk hesabında yayın dizinindeki boş alanı, eski sürümü, geçici dosyaları ve günlükleri ayrı kontrol et. Maç başına video kaydı oluşmaz. Özel animasyon dosyaları korunmalı. Geri dönüşte eski web paketi ve onun servis çalışanı birlikte kullanılmalı.
+
+Mobil ekranda ve tarayıcının en fazla altı mantıksal işlemci bildirdiği cihazlarda düşük grafik profili kullanılır. Bu profil gölge haritasını ve kenar yumuşatmasını kapatır, piksel oranını 1 ile sınırlar ve seyirci sayısını azaltır. İşlemci sayısı grafik hızının doğrudan ölçümü değildir.

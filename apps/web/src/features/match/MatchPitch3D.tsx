@@ -108,9 +108,13 @@ export function MatchPitch3D({
     el.addEventListener("webglcontextlost", fail);
     const timer = window.setTimeout(fail, 20000);
     async function open() {
-      const lowPower =
+      // Grafik hızlandırması sınırlı masaüstlerinde de telefonun hafif sahnesiyle başla.
+      // İkinci bir WebGL bağlamı açmadan aynı tuvalde devam et.
+      const smallScreen =
         window.matchMedia?.("(pointer: coarse)")?.matches &&
         Math.min(window.innerWidth, window.innerHeight) <= 768;
+      const limited = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6;
+      const lowPower = limited || !!smallScreen;
       if (!el.getContext("webgl2", { antialias: !lowPower })) throw new Error("WebGL 2");
       const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
         import("../goal3d/scene"),

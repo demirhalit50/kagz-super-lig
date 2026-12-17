@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+import { createGoalScene } from "../goal3d/scene";
 import { MatchStage } from "./MatchStage";
 import { MatchPitch3D } from "./MatchPitch3D";
 
@@ -46,6 +47,31 @@ it("WebGL yoksa 2D sahaya dönülmesini ister", async () => {
   await waitFor(() => expect(props.onFail).toHaveBeenCalledOnce());
   expect(view.render).not.toHaveBeenCalled();
 });
+
+it.each([4, 6, 8])(
+  "masaüstünde bildirilen %i işlemci iş parçacığına göre saha açar",
+  async (cores) => {
+    vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(cores);
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({} as ReturnType<HTMLCanvasElement["getContext"]>);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<MatchPitch3D {...props} />);
+    await waitFor(() => expect(view.render).toHaveBeenCalled());
+    expect(context).toHaveBeenCalledWith("webgl2", { antialias: cores > 6 });
+    expect(createGoalScene).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ lowPower: cores <= 6 }),
+      expect.anything(),
+    );
+  },
+);
 
 it("saat, kamera, taraf değişimi ve kartları aynı sahneye aktarır", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
