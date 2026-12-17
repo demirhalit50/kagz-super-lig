@@ -1,6 +1,6 @@
 import { dayFormFromDigest, dayFormPreimage } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
-import { entryCondition, type RecoveryRules } from "./condition";
+import { entryCondition, restedCondition, type RecoveryRules } from "./condition";
 import { dayForm } from "./day-form";
 
 const rules: RecoveryRules = { rate: 0.23, ageFrom: 28, agePenalty: 0.04, staminaSpread: 0.2 };
@@ -88,5 +88,21 @@ describe("günün formu", () => {
     expect(dayFormFromDigest("f3333332")).toBe(-1); // < 0,95
     expect(dayFormFromDigest("f3333334")).toBe(-2);
     expect(dayFormFromDigest("ffffffff")).toBe(-2);
+  });
+});
+
+describe("dinlenme bonusu", () => {
+  const withBonus: RecoveryRules = { ...rules, restBonus: 30 };
+  it("maçta oynamayan oyuncu o ana kadar toparlandığının üstüne +30 alır (en çok 100)", () => {
+    // 1 günde 68 → 75, bonusla 100'e kadar 105 değil 100.
+    expect(restedCondition(tired(), at(1), withBonus)).toBe(100);
+    expect(restedCondition(tired({ condition: 40 }), at(0), withBonus)).toBe(70);
+    expect(restedCondition(tired({ condition: 40 }), at(1), withBonus)).toBe(
+      entryCondition(tired({ condition: 40 }), at(1), withBonus) + 30,
+    );
+  });
+  it("hiç oynamamış oyuncunun kaydı değişmez; bonus 0 ise yalnızca toparlanma", () => {
+    expect(restedCondition(tired({ conditionAt: null }), at(1), withBonus)).toBeNull();
+    expect(restedCondition(tired(), at(1), rules)).toBe(75);
   });
 });

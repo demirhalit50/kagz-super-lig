@@ -15,6 +15,11 @@ export interface RecoveryRules {
   agePenalty: number;
   /** Kondisyon özelliğinin etkisi: 1 → −oran, 20 → +oran. */
   staminaSpread: number;
+  /**
+   * Dinlenme bonusu: kulübünün resmî maçında oynamayan oyuncu maç bitince bu kadar puan kazanır
+   * (kullanıcı isteği, 2026-12-17; yoksa 0).
+   */
+  restBonus?: number;
 }
 
 export async function recoveryRules(db: Db): Promise<RecoveryRules> {
@@ -23,6 +28,7 @@ export async function recoveryRules(db: Db): Promise<RecoveryRules> {
     ageFrom: await getSetting(db, "condition.recoveryAgeFrom"),
     agePenalty: await getSetting(db, "condition.recoveryAgePenalty"),
     staminaSpread: await getSetting(db, "condition.recoveryStaminaSpread"),
+    restBonus: await getSetting(db, "condition.restBonus"),
   };
 }
 
@@ -61,4 +67,19 @@ export function entryCondition(
   const deficit = Math.max(0, 100 - p.condition);
   const left = deficit * Math.exp(-days * rules.rate * ageFactor * staminaFactor * coachFactor);
   return Math.round(Math.max(0, Math.min(100, 100 - left)));
+}
+
+/**
+ * Kulübünün resmî maçında oynamayan oyuncunun maçtan sonraki kondisyonu (GAME_DESIGN › Maça giriş
+ * kondisyonu › Dinlenme bonusu): o ana kadar toparlandığı kondisyona `restBonus` puan eklenir (en
+ * çok 100). Hiç oynamamış (tam kondisyonda) oyuncu için `null`: kaydı değişmez.
+ */
+export function restedCondition(
+  p: ConditionState,
+  at: Date,
+  rules: RecoveryRules,
+  coachFactor = 1,
+): number | null {
+  if (p.conditionAt === null) return null;
+  return Math.min(100, entryCondition(p, at, rules, coachFactor) + (rules.restBonus ?? 0));
 }
