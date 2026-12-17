@@ -79,6 +79,7 @@ import { InterimBanner } from "@/features/league/InterimBanner";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { DivisionBadge } from "@/features/league/Divisions";
+import { SegmentedTabs, useTabParam } from "@/components/ui/tabs";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
 
 /**
@@ -121,6 +122,8 @@ function ClubManagerCard({
   );
 }
 
+const CLUB_SECTIONS = ["kadro", "kulup"] as const;
+
 export function ClubPage() {
   const { clubId: paramId } = useParams();
   const navigate = useNavigate();
@@ -157,6 +160,8 @@ export function ClubPage() {
   const hasSaved = !!tactic.data?.tactic;
 
   const loading = club.isLoading || (!clubId && clubs.isLoading) || (isOwn && tactic.isLoading);
+  // Uzun sayfa iki bölümde: kadro (varsayılan) ve kulübün kendisi (kimlik, bağlantılar, formalar…).
+  const [section, setSection] = useTabParam("bolum", CLUB_SECTIONS);
 
   return (
     <div>
@@ -187,11 +192,6 @@ export function ClubPage() {
         <ErrorBox error={club.error} />
       ) : club.data ? (
         <>
-          <ClubManagerCard
-            clubId={club.data.club.id}
-            isOwn={isOwn}
-            isAdmin={me.data?.user?.role === "admin"}
-          />
           <div
             className="club-hero mb-4 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[auto_1fr_auto]"
             style={{ "--hero-color": club.data.club.primaryColor } as CSSProperties}
@@ -232,69 +232,94 @@ export function ClubPage() {
             isOwn={isOwn}
             isAdmin={me.data?.user?.role === "admin"}
           />
-          {isOwn && (
-            <div className="mb-4">
-              <InterimBanner />
-            </div>
-          )}
-          {isOwn && <SquadSizeWarning count={club.data.players.length} />}
-          {isOwn && <ExpiringContractsWarning clubId={clubId} />}
-          {isOwn && (
-            <div className="mb-4 grid gap-2 sm:grid-cols-2">
-              <TrainingLink clubId={clubId} />
-              <CoachLink clubId={clubId} />
-              <YouthLink clubId={clubId} />
-              <FinanceLink clubId={clubId} />
-              <FacilitiesLink clubId={clubId} own />
-              <MuseumLink clubId={clubId} own />
-              <IdentityLink />
-              <CrestLink />
-              <ClubSongsLink />
-              <KitsLink />
-              <MascotLink />
-            </div>
-          )}
-          {!isOwn && (
-            <div className="mb-4 grid gap-2 sm:grid-cols-2">
-              <YouthLink clubId={club.data.club.id} />
-              <FacilitiesLink clubId={club.data.club.id} />
-              <MuseumLink clubId={club.data.club.id} />
-            </div>
-          )}
+          <SegmentedTabs
+            label="Kulüp bölümleri"
+            className="mb-4"
+            tabs={[
+              { key: "kadro", label: `Kadro (${club.data.players.length})` },
+              { key: "kulup", label: "Kulüp" },
+            ]}
+            value={section}
+            onChange={setSection}
+          />
 
-          {me.data?.user?.role === "admin" && club.data.club.crest?.kind === "image" && (
-            <AdminCrestRemove clubId={club.data.club.id} />
-          )}
-
-          <ClubSongsCard clubId={club.data.club.id} isAdmin={me.data?.user?.role === "admin"} />
-
-          <KitsShowcaseCard club={club.data.club} isAdmin={me.data?.user?.role === "admin"} />
-
-          <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
-          <SeasonPositionCard club={club.data.club} />
-
-          {lineup ? (
+          {section === "kadro" ? (
             <>
-              {lineup.auto && <AutoLineupNotice hasSaved={hasSaved} />}
-              {lineup.changes.length > 0 && <LineupChangesNotice changes={lineup.changes} />}
-              <GroupedSquad
-                clubId={club.data.club.id}
-                players={club.data.players}
-                grouped={lineup.grouped}
-                changes={lineup.changes}
-                status={status}
-              />
+              {isOwn && (
+                <div className="mb-4">
+                  <InterimBanner />
+                </div>
+              )}
+              {isOwn && <SquadSizeWarning count={club.data.players.length} />}
+              {isOwn && <ExpiringContractsWarning clubId={clubId} />}
+              {lineup ? (
+                <>
+                  {lineup.auto && <AutoLineupNotice hasSaved={hasSaved} />}
+                  {lineup.changes.length > 0 && <LineupChangesNotice changes={lineup.changes} />}
+                  <GroupedSquad
+                    clubId={club.data.club.id}
+                    players={club.data.players}
+                    grouped={lineup.grouped}
+                    changes={lineup.changes}
+                    status={status}
+                  />
+                </>
+              ) : (
+                <>
+                  {isOwn && tactic.isSuccess && !hasSaved && <NoTacticNotice />}
+                  <SquadView
+                    players={club.data.players}
+                    status={status}
+                    sheetFooter={
+                      isOwn ? (p) => <OwnPlayerFooter clubId={clubId} player={p} /> : undefined
+                    }
+                  />
+                </>
+              )}
             </>
           ) : (
             <>
-              {isOwn && tactic.isSuccess && !hasSaved && <NoTacticNotice />}
-              <SquadView
-                players={club.data.players}
-                status={status}
-                sheetFooter={
-                  isOwn ? (p) => <OwnPlayerFooter clubId={clubId} player={p} /> : undefined
-                }
+              <ClubManagerCard
+                clubId={club.data.club.id}
+                isOwn={isOwn}
+                isAdmin={me.data?.user?.role === "admin"}
               />
+              {isOwn && (
+                <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <TrainingLink clubId={clubId} />
+                  <CoachLink clubId={clubId} />
+                  <YouthLink clubId={clubId} />
+                  <FinanceLink clubId={clubId} />
+                  <FacilitiesLink clubId={clubId} own />
+                  <MuseumLink clubId={clubId} own />
+                  <IdentityLink />
+                  <CrestLink />
+                  <ClubSongsLink />
+                  <KitsLink />
+                  <MascotLink />
+                </div>
+              )}
+              {!isOwn && (
+                <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <YouthLink clubId={club.data.club.id} />
+                  <FacilitiesLink clubId={club.data.club.id} />
+                  <MuseumLink clubId={club.data.club.id} />
+                </div>
+              )}
+
+              {me.data?.user?.role === "admin" && club.data.club.crest?.kind === "image" && (
+                <AdminCrestRemove clubId={club.data.club.id} />
+              )}
+
+              <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-4">
+                <ClubSongsCard
+                  clubId={club.data.club.id}
+                  isAdmin={me.data?.user?.role === "admin"}
+                />
+                <KitsShowcaseCard club={club.data.club} isAdmin={me.data?.user?.role === "admin"} />
+                <RivalryCard clubId={club.data.club.id} clubs={clubs.data} />
+                <SeasonPositionCard club={club.data.club} />
+              </div>
             </>
           )}
         </>

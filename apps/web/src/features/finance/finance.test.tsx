@@ -1,6 +1,6 @@
 import { ClubFinanceSummarySchema } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,19 +79,27 @@ describe("finans ekranı", () => {
       </QueryClientProvider>,
     );
 
+    // Özet sekmesi: gelir ve gider; hareketler, maaşlar ve lig kendi sekmesinde.
     expect(await screen.findByText(`${d.season}. sezon gelir ve gider`)).toBeTruthy();
     expect(screen.getAllByText(formatMoney(d.summary.budget)).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("meter").length).toBeGreaterThan(1);
+    expect(screen.getAllByRole("meter").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("list", { name: "Oyuncu maaşları" })).toBeNull();
+    const tabs = within(screen.getByRole("tablist", { name: "Finans bölümleri" }));
 
+    fireEvent.click(tabs.getByRole("tab", { name: "Maaşlar" }));
     const wages = screen.getByRole("list", { name: "Oyuncu maaşları" });
     expect(within(wages).getAllByRole("link")).toHaveLength(d.wages.length);
     expect(within(wages).getAllByRole("link")[0]!.getAttribute("href")).toBe(
       `/players/${d.wages[0]!.playerId}`,
     );
 
+    fireEvent.click(tabs.getByRole("tab", { name: "Hareketler" }));
     const tx = screen.getByRole("list", { name: "Bütçe hareketleri" });
     expect(within(tx).getAllByRole("listitem").length).toBe(Math.min(15, d.transactions.length));
+    // Bütçe ve maaş tavanı her sekmede üstte durur.
+    expect(screen.getAllByText(formatMoney(d.summary.budget)).length).toBeGreaterThan(0);
 
+    fireEvent.click(tabs.getByRole("tab", { name: "Lig" }));
     const league = await screen.findByRole("list", { name: "Kulüplerin finansı" });
     const rows = within(league).getAllByRole("listitem");
     expect(rows.length).toBe((await api.listFinances()).length);

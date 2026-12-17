@@ -119,7 +119,7 @@ function OwnScout({ club }: { club: ClubScout }) {
                 Vazgeç
               </Button>
               <Button
-                className="h-11 bg-danger text-white hover:bg-danger/90"
+                className="h-11 bg-danger text-background hover:bg-danger/90"
                 disabled={fire.isPending}
                 onClick={() => fire.mutate(club.clubId, { onSuccess: () => setConfirming(false) })}
               >

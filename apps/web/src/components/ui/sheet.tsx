@@ -284,7 +284,7 @@ export function ConfirmSheet({
             type="button"
             disabled={pending}
             onClick={onConfirm}
-            className={cn(danger && "bg-danger text-white hover:bg-danger/90")}
+            className={cn(danger && "bg-danger text-background hover:bg-danger/90")}
           >
             {confirmLabel}
           </Button>

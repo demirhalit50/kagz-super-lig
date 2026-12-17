@@ -88,20 +88,20 @@ function TeamOfWeekLines({ week }: { week: TeamOfWeek }) {
                     className="flex min-h-11 items-center gap-3 rounded-md border border-border p-2"
                   >
                     <RatingBadge rating={p.rating} label={`Maç puanı ${p.rating}`} />
-                    <div className="min-w-0 flex-1 text-sm">
-                      <Link
-                        to={`/players/${p.playerId}`}
-                        className="block truncate font-medium underline-offset-2 hover:underline"
-                      >
+                    <Link
+                      to={`/players/${p.playerId}`}
+                      className="group flex min-h-11 min-w-0 flex-1 flex-col justify-center text-sm"
+                    >
+                      <span className="truncate font-medium underline-offset-2 group-hover:underline">
                         {p.playerName}
-                      </Link>
-                      <p className="truncate text-xs text-muted">
+                      </span>
+                      <span className="truncate text-xs text-muted">
                         {POSITION_LABELS[p.position]} · {p.clubName}
-                      </p>
-                    </div>
+                      </span>
+                    </Link>
                     <Link
                       to={`/matches/${p.fixtureId}?view=report`}
-                      className="flex min-h-11 shrink-0 items-center text-xs text-muted"
+                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-end text-xs text-muted"
                       aria-label={`${p.playerName}: maç raporu`}
                     >
                       {[p.goals > 0 && `${p.goals} gol`, p.assists > 0 && `${p.assists} asist`]

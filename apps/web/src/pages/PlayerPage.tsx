@@ -134,16 +134,18 @@ export function PlayerPage() {
         <CardHeader>
           <CardTitle>Özellikler</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start lg:gap-6">
           <AttributeRadar player={player} />
-          {changes && (
-            <p className="-mb-2 text-xs text-muted">
-              {Object.keys(changes.changes).length > 0
-                ? `Oklar: son ${changes.weeks} haftadaki değişim.`
-                : `Son ${changes.weeks} haftada özellikleri değişmedi.`}
-            </p>
-          )}
-          <AttributeGroups player={player} changes={changes} />
+          <div className="flex min-w-0 flex-col gap-4">
+            {changes && (
+              <p className="-mb-2 text-xs text-muted">
+                {Object.keys(changes.changes).length > 0
+                  ? `Oklar: son ${changes.weeks} haftadaki değişim.`
+                  : `Son ${changes.weeks} haftada özellikleri değişmedi.`}
+              </p>
+            )}
+            <AttributeGroups player={player} changes={changes} />
+          </div>
         </CardContent>
       </Card>
 

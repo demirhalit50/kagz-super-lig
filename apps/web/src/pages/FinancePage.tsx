@@ -21,6 +21,7 @@ import { useClubFinance, useClubs, useFinances, useMe } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
+import { SegmentedTabs, useTabParam } from "@/components/ui/tabs";
 
 const dayFormat = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
@@ -51,15 +52,20 @@ export function FinancePage() {
       ) : (
         <OwnFinance d={detail.data} />
       )}
-      <LeagueFinances ownClubId={clubId} />
+      {/* Kulübü olan için lig tablosu kendi sekmesindedir; kulübü olmayan yalnızca onu görür. */}
+      {(!clubId || detail.error) && <LeagueFinances ownClubId={clubId} />}
     </div>
   );
 }
+
+/** Sayfanın bölümleri (adreste `?bolum=`): uzun sayfa tek seferde açılmasın diye. */
+const FINANCE_SECTIONS = ["ozet", "hareketler", "maaslar", "lig"] as const;
 
 function OwnFinance({ d }: { d: ClubFinanceDetail }) {
   const incomeTotal = d.income.reduce((s, i) => s + i.amount, 0);
   const expenseTotal = d.expenses.reduce((s, e) => s + e.amount, 0);
   const [txShown, setTxShown] = useState(TX_PAGE);
+  const [section, setSection] = useTabParam("bolum", FINANCE_SECTIONS);
   const budgetPoints = useMemo(
     () => budgetSeries(d.summary.budget, d.transactions),
     [d.summary.budget, d.transactions],
@@ -89,109 +95,131 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
         </p>
       )}
       <WageMeter total={d.summary.wageTotal} cap={d.summary.wageCap} />
-      <SponsorCard clubId={d.summary.clubId} />
-      <LoanCard clubId={d.summary.clubId} />
+      <SegmentedTabs
+        label="Finans bölümleri"
+        tabs={[
+          { key: "ozet", label: "Özet" },
+          { key: "hareketler", label: "Hareketler" },
+          { key: "maaslar", label: "Maaşlar" },
+          { key: "lig", label: "Lig" },
+        ]}
+        value={section}
+        onChange={setSection}
+      />
 
-      {budgetPoints.length > 1 && (
+      {section === "ozet" && (
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <SponsorCard clubId={d.summary.clubId} />
+          <LoanCard clubId={d.summary.clubId} />
+
+          {budgetPoints.length > 1 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Bütçe seyri</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BudgetChart points={budgetPoints} />
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{d.season}. sezon gelir ve gider</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Breakdown title="Gelir" rows={d.income} total={incomeTotal} />
+              <Breakdown title="Gider" rows={d.expenses} total={expenseTotal} />
+              <p className="flex justify-between border-t border-border pt-2 text-sm font-semibold sm:col-span-2">
+                <span>Net</span>
+                <span className="tabular-nums">{signed(incomeTotal - expenseTotal)}</span>
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {section === "hareketler" && (
         <Card>
           <CardHeader>
-            <CardTitle>Bütçe seyri</CardTitle>
+            <CardTitle>Bütçe hareketleri</CardTitle>
           </CardHeader>
           <CardContent>
-            <BudgetChart points={budgetPoints} />
+            <ul className="flex flex-col text-sm" aria-label="Bütçe hareketleri">
+              {d.transactions.slice(0, txShown).map((t) => (
+                <li
+                  key={t.id}
+                  className="flex items-baseline gap-3 border-b border-border/50 py-2 last:border-0"
+                >
+                  <span className="w-14 shrink-0 text-xs text-muted tabular-nums">
+                    {dayFormat.format(new Date(t.at))}
+                  </span>
+                  <span className="min-w-0 flex-1">{t.description}</span>
+                  <span
+                    className={cn(
+                      "shrink-0 font-semibold tabular-nums",
+                      t.amount < 0 && "text-muted",
+                    )}
+                  >
+                    {signed(t.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {d.transactions.length > txShown && (
+              <Button
+                variant="outline"
+                className="mt-2 w-full"
+                onClick={() => setTxShown((n) => n + TX_PAGE)}
+              >
+                Daha fazla göster
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{d.season}. sezon gelir ve gider</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Breakdown title="Gelir" rows={d.income} total={incomeTotal} />
-          <Breakdown title="Gider" rows={d.expenses} total={expenseTotal} />
-          <p className="flex justify-between border-t border-border pt-2 text-sm font-semibold sm:col-span-2">
-            <span>Net</span>
-            <span className="tabular-nums">{signed(incomeTotal - expenseTotal)}</span>
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Bütçe hareketleri</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="flex flex-col text-sm" aria-label="Bütçe hareketleri">
-            {d.transactions.slice(0, txShown).map((t) => (
-              <li
-                key={t.id}
-                className="flex items-baseline gap-3 border-b border-border/50 py-2 last:border-0"
-              >
-                <span className="w-14 shrink-0 text-xs text-muted tabular-nums">
-                  {dayFormat.format(new Date(t.at))}
-                </span>
-                <span className="min-w-0 flex-1">{t.description}</span>
-                <span
-                  className={cn(
-                    "shrink-0 font-semibold tabular-nums",
-                    t.amount < 0 && "text-muted",
-                  )}
+      {section === "maaslar" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Oyuncu maaşları</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col text-sm" aria-label="Oyuncu maaşları">
+              {d.wages.map((w) => (
+                <li
+                  key={w.playerId}
+                  className="flex items-center gap-3 border-b border-border/50 py-1 last:border-0"
                 >
-                  {signed(t.amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {d.transactions.length > txShown && (
-            <Button
-              variant="outline"
-              className="mt-2 w-full"
-              onClick={() => setTxShown((n) => n + TX_PAGE)}
-            >
-              Daha fazla göster
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Oyuncu maaşları</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="flex flex-col text-sm" aria-label="Oyuncu maaşları">
-            {d.wages.map((w) => (
-              <li
-                key={w.playerId}
-                className="flex items-center gap-3 border-b border-border/50 py-1 last:border-0"
-              >
-                <Link
-                  to={`/players/${w.playerId}`}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
-                >
-                  <span className="truncate font-medium">{w.name}</span>
-                  <span className="text-xs text-muted">
-                    {POSITION_LABELS[w.position]} · {w.contractSeasonsLeft} sezon sözleşme
-                  </span>
-                  {(isExpiring(w) || w.listed) && (
-                    <span className="flex gap-1 pt-0.5">
-                      {isExpiring(w) && <Badge variant="danger">Sözleşme bitiyor</Badge>}
-                      {w.listed && <Badge variant="outline">Havuzda</Badge>}
+                  <Link
+                    to={`/players/${w.playerId}`}
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
+                  >
+                    <span className="truncate font-medium">{w.name}</span>
+                    <span className="text-xs text-muted">
+                      {POSITION_LABELS[w.position]} · {w.contractSeasonsLeft} sezon sözleşme
                     </span>
-                  )}
-                  {w.onLoan && (
-                    <Badge variant="outline" className="mt-0.5 self-start">
-                      Kiralık
-                    </Badge>
-                  )}
-                </Link>
-                <span className="shrink-0 tabular-nums">{formatMoney(w.salary)}/sezon</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+                    {(isExpiring(w) || w.listed) && (
+                      <span className="flex gap-1 pt-0.5">
+                        {isExpiring(w) && <Badge variant="danger">Sözleşme bitiyor</Badge>}
+                        {w.listed && <Badge variant="outline">Havuzda</Badge>}
+                      </span>
+                    )}
+                    {w.onLoan && (
+                      <Badge variant="outline" className="mt-0.5 self-start">
+                        Kiralık
+                      </Badge>
+                    )}
+                  </Link>
+                  <span className="shrink-0 tabular-nums">{formatMoney(w.salary)}/sezon</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {section === "lig" && <LeagueFinances ownClubId={d.summary.clubId} />}
     </>
   );
 }

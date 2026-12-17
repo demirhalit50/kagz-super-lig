@@ -201,15 +201,41 @@ describe("PAF ekranı", () => {
     expect((await youth()).lineup).not.toBeNull();
   });
 
-  it("21 yaş kararları ve PAF ligi görünür", async () => {
+  it("21 yaş kararları ve PAF ligi kendi sekmesinde görünür", async () => {
     renderPage();
+    // Kadro sekmesi açılır; karar listesi ve lig tablosu başta yoktur.
+    await screen.findByRole("list", { name: "PAF kadrosu" });
+    expect(screen.queryByRole("list", { name: "21 yaş kararları" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "PAF ligi puan durumu" })).toBeNull();
+    const tabs = within(screen.getByRole("tablist", { name: "PAF bölümleri" }));
+
+    fireEvent.click(tabs.getByRole("tab", { name: /^Sezon sonu/ }));
     const decisions = await screen.findByRole("list", { name: "21 yaş kararları" });
     const sel = within(decisions).getAllByRole("combobox")[0]!;
     fireEvent.change(sel, { target: { value: "release" } });
     await vi.waitFor(async () =>
       expect(Object.values((await youth()).decisions ?? {})).toContain("release"),
     );
+
+    fireEvent.click(tabs.getByRole("tab", { name: "PAF ligi" }));
     expect(await screen.findByRole("table", { name: "PAF ligi puan durumu" })).toBeTruthy();
+  });
+
+  it("kaydedilmemiş 11 seçimi sekme değişince kaybolmaz", async () => {
+    renderPage();
+    const list = await screen.findByRole("list", { name: "PAF kadrosu" });
+    const first = within(list).getAllByRole("combobox")[0] as HTMLSelectElement;
+    const before = first.value;
+    const next = before === "none" ? "bench" : "none";
+    fireEvent.change(first, { target: { value: next } });
+    const tabs = within(screen.getByRole("tablist", { name: "PAF bölümleri" }));
+    fireEvent.click(tabs.getByRole("tab", { name: "PAF ligi" }));
+    expect(screen.queryByRole("list", { name: "PAF kadrosu" })).toBeNull();
+    fireEvent.click(tabs.getByRole("tab", { name: "Kadro" }));
+    const again = within(screen.getByRole("list", { name: "PAF kadrosu" })).getAllByRole(
+      "combobox",
+    )[0] as HTMLSelectElement;
+    expect(again.value).toBe(next);
   });
 
   it("başka kulübün PAF'ında düzenleme yok", async () => {
@@ -220,6 +246,8 @@ describe("PAF ekranı", () => {
     // Dolgu rozeti herkese görünür; kural açıklaması yalnızca kendi PAF'ında.
     expect(within(list).getAllByText("Dolgu").length).toBeGreaterThan(0);
     expect(screen.queryByText(/kadroyu 15'e tamamlamak için gelir/)).toBeNull();
+    // Sezon sonu sekmesi yalnızca kendi kulübünde.
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Kadro", "PAF ligi"]);
   });
 
   it("serbest bırakma onaylanınca oyuncu listeden çıkar; vazgeçilebilir", async () => {

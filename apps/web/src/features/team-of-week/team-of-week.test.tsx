@@ -60,10 +60,13 @@ describe("haftanın 11'i (mock)", () => {
       "FWD",
     ]);
     const gk = await screen.findByRole("region", { name: "Kaleci" });
-    expect(within(gk).getByRole("link", { name: week.picks[0]!.playerName })).toHaveAttribute(
-      "href",
-      `/players/${week.picks[0]!.playerId}`,
-    );
+    // Bağlantı satırın tamamını kaplar (44 px dokunma alanı): adı oyuncu adıyla başlar; maç
+    // bağlantısı ayrıdır.
+    const links = within(gk).getAllByRole("link");
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveTextContent(week.picks[0]!.playerName);
+    expect(links[0]).toHaveAttribute("href", `/players/${week.picks[0]!.playerId}`);
+    expect(links[1]).toHaveAccessibleName(`${week.picks[0]!.playerName}: maç raporu`);
     expect(
       within(screen.getByRole("region", { name: "Savunma" })).getAllByRole("listitem"),
     ).toHaveLength(4);

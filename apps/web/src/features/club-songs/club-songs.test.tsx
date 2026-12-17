@@ -167,7 +167,7 @@ describe("marş ve gol müziği sayfası", () => {
       body: { source: "upload", mp3Base64: bytesToBase64(fakeMp3(4)) },
     });
     await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
-    renderAt("/club");
+    renderAt("/club?bolum=kulup");
     const link = await screen.findByRole("link", { name: /Marş ve gol müziği/ });
     expect(link).toHaveAttribute("href", "/club/songs");
     const card = await screen.findByRole("region", { name: "Marş ve gol müziği" });

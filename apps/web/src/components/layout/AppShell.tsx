@@ -155,7 +155,7 @@ function Shell() {
 
         <main
           className={cn(
-            "mx-auto w-full max-w-5xl flex-1 px-4 pt-4 md:px-8 md:pt-8",
+            "mx-auto w-full max-w-5xl flex-1 px-4 pt-4 md:px-8 md:pt-8 xl:max-w-6xl",
             voice.status === "idle" ? "pb-24 md:pb-8" : "pb-44 md:pb-28",
           )}
         >
@@ -241,8 +241,12 @@ function LogoutButton() {
  */
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 px-1">
-      <Link to="/" aria-label="KAGZ Süper Lig, ana sayfa" className="flex min-h-11 items-center">
+    <div className={cn("flex min-w-0 items-center gap-x-2 px-1", !compact && "flex-wrap")}>
+      <Link
+        to="/"
+        aria-label="KAGZ Süper Lig, ana sayfa"
+        className="flex min-h-11 min-w-11 items-center"
+      >
         <LogoHorizontal wordmarkClassName={compact ? "hidden min-[460px]:inline" : undefined} />
       </Link>
       {API_MODE === "mock" && (

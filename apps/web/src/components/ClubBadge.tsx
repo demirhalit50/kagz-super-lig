@@ -3,6 +3,7 @@ import { PINK_KIT, type Club } from "@kagz/shared";
 import { useContext } from "react";
 import { EmblemDecor } from "@/features/cosmetics/Look";
 import { Scribble, useClubTroll } from "@/features/trolls/effects";
+import { readablePair } from "@/lib/contrast";
 import { cn } from "@/lib/utils";
 import { CrestView } from "./Crest";
 
@@ -31,10 +32,21 @@ function TrolledBadge({ club, clubId, size }: { club: BadgeClub; clubId: string;
   const shown = pink
     ? { ...club, primaryColor: PINK_KIT.primary, secondaryColor: PINK_KIT.secondary }
     : club;
-  return <BadgeView club={shown} size={size} scribbled={!!scribble} />;
+  return <BadgeView club={shown} size={size} scribbled={!!scribble} exactColor={!!pink} />;
 }
 
-function BadgeView({ club, size, scribbled }: { club: BadgeClub; size: Size; scribbled: boolean }) {
+function BadgeView({
+  club,
+  size,
+  scribbled,
+  exactColor = false,
+}: {
+  club: BadgeClub;
+  size: Size;
+  scribbled: boolean;
+  /** Zemin rengi aynen kalsın (pembe forma trolü): okunmuyorsa yalnızca yazı değişir. */
+  exactColor?: boolean;
+}) {
   if (club.crest) {
     return (
       <span
@@ -59,7 +71,12 @@ function BadgeView({ club, size, scribbled }: { club: BadgeClub; size: Size; scr
         size === "md" && "h-9 w-12 text-xs",
         size === "lg" && "h-12 w-16 text-sm",
       )}
-      style={{ background: club.primaryColor, color: club.secondaryColor }}
+      style={readablePair(
+        club.primaryColor,
+        club.secondaryColor,
+        4.5,
+        exactColor ? "background" : "text",
+      )}
     >
       {club.shortName}
       {scribbled && <Scribble />}

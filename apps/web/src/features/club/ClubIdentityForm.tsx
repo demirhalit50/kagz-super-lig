@@ -10,6 +10,7 @@ import { Kit } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { readablePair } from "@/lib/contrast";
 
 /** Telefonda renk seçici zor kullanıldığı için hazır renkler (yanında serbest seçim de var). */
 const SWATCHES = [
@@ -159,7 +160,7 @@ export function ClubIdentityForm({
         <div className="min-w-0">
           <span
             className="inline-flex h-9 min-w-12 items-center justify-center rounded-md px-2 font-display text-xs font-bold"
-            style={{ background: primaryColor, color: secondaryColor }}
+            style={readablePair(primaryColor, secondaryColor)}
           >
             {shortName.toLocaleUpperCase("tr") || "???"}
           </span>

@@ -168,7 +168,7 @@ export function AuctionPage() {
           >
             {f.label}
             {f.key === "mine" && outbidCount > 0 && (
-              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-semibold text-white tabular-nums">
+              <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-semibold text-background tabular-nums">
                 {outbidCount}
                 <span className="sr-only"> oyuncuda teklifin geçildi</span>
               </span>

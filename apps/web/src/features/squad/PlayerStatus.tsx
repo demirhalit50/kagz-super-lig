@@ -87,13 +87,42 @@ export function ConditionMeter({ value, className }: { value: number; className?
   );
 }
 
-/** Kart ve satırlar için form + moral + kondisyon. */
-export function PlayerStatus({ status }: { status: PlayerCondition }) {
+/**
+ * Kart ve satırlar için form + moral + kondisyon. `labels`: simgelerin önüne adını yazar ("Form ▲",
+ * "Moral", "Kond."); yeri olan kartlarda simge tek başına kalmasın diye.
+ */
+export function PlayerStatus({
+  status,
+  labels = false,
+}: {
+  status: PlayerCondition;
+  labels?: boolean;
+}) {
+  if (!labels) {
+    return (
+      <span className="inline-flex items-center gap-2">
+        <FormMark form={status.form} />
+        <MoraleMark level={status.morale.level} />
+        <ConditionMeter value={status.condition} />
+      </span>
+    );
+  }
+  // Ad görünür yazıdır; simgenin ekran okuyucu metni zaten adını söylediği için ad ona gizlenir.
+  const name = (text: string) => <span aria-hidden="true">{text}</span>;
   return (
-    <span className="inline-flex items-center gap-2">
-      <FormMark form={status.form} />
-      <MoraleMark level={status.morale.level} />
-      <ConditionMeter value={status.condition} />
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="inline-flex items-center gap-1">
+        {name("Form")}
+        <FormMark form={status.form} />
+      </span>
+      <span className="inline-flex items-center gap-1">
+        {name("Moral")}
+        <MoraleMark level={status.morale.level} />
+      </span>
+      <span className="inline-flex items-center gap-1">
+        {name("Kond.")}
+        <ConditionMeter value={status.condition} />
+      </span>
     </span>
   );
 }
