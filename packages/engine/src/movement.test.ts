@@ -1080,3 +1080,44 @@ describe("topsuz koşu (yalnızca görsel)", () => {
     }
   });
 });
+
+describe("ikili mücadele (yalnızca görsel)", () => {
+  /**
+   * Top kapmada savunmacının topa uzaklığı (m): kapma anında ve topu kazanınca yaptığı ilk
+   * hareketin anında. Halit isteği (2026-12-17): "oyuncu topu alınca doğru yere kayıyormuş gibi".
+   */
+  function tackleDistances() {
+    const atTackle: number[] = [];
+    const atNext: number[] = [];
+    for (const seed of ["duel-1", "duel-2", "duel-3"]) {
+      const r = simulateMatch(A, B, seed);
+      const dist = (side: Side, id: string, t: number) => {
+        const slot = r.lineups[side].findIndex((p) => p.playerId === id);
+        const f = r.frames[Math.min(r.frames.length - 1, Math.round(t / 0.5))]!;
+        return Math.hypot(f[side][2 * slot]! - f.ball[0], f[side][2 * slot + 1]! - f.ball[1]) / 10;
+      };
+      r.events.forEach((e, k) => {
+        if (e.type !== "tackle" || !e.side || !e.playerId) return;
+        atTackle.push(dist(e.side, e.playerId, e.t));
+        const n = r.events[k + 1];
+        if (n?.side === e.side && n.playerId === e.playerId) {
+          atNext.push(
+            Math.min(dist(e.side, e.playerId, n.t - 0.25), dist(e.side, e.playerId, n.t + 0.25)),
+          );
+        }
+      });
+    }
+    const q = (a: number[], p: number) => [...a].sort((x, y) => x - y)[Math.floor(p * a.length)]!;
+    return { atTackle, atNext, q };
+  }
+
+  it("top kapan savunmacı topun yanında; topu kazanınca topa kaymadan oynar", () => {
+    const { atTackle, atNext, q } = tackleDistances();
+    expect(atTackle.length).toBeGreaterThan(100);
+    // Önceden (motor 0.41.0) kapma anında medyan ~6 m, sonraki harekette en uzak %10 ~25 m idi:
+    // savunmacı topun o anki yerine (pası atacak rakibe) koşuyor, pas gidince yanlış yönde kalıyordu.
+    expect(q(atTackle, 0.5)).toBeLessThan(3.5);
+    expect(q(atNext, 0.5)).toBeLessThan(1);
+    expect(q(atNext, 0.9)).toBeLessThan(6);
+  });
+});

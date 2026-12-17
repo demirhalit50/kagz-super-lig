@@ -139,12 +139,15 @@ const CUT_ZONE = 0;
 /** Pası kesecek savunmacı vuruşa bu kadar kala pas yoluna koşmaya başlar (s). */
 const CUT_LOOKAHEAD = 2.5;
 /**
- * İkili mücadeleye (top kapma, faul, çalım) girecek savunmacı olaydan bu kadar önce topa koşmaya
- * başlar (s); olaydan sonra `DUEL_HOLD` kadar topun yanında kalır. Önceden savunmacı bloğunda
- * kalıyordu: top kapan oyuncu olay anında topa ortalama ~20 m uzakta görünüyordu.
+ * İkili mücadeleye (top kapma, faul, çalım) girecek savunmacı olaydan bu kadar önce topa (top henüz
+ * mücadele edeceği rakipte değilse o rakibe) koşmaya başlar (s); olaydan sonra en az `DUEL_HOLD`
+ * kadar topun yanında kalır. Önceden savunmacı bloğunda kalıyordu: top kapan oyuncu olay anında
+ * topa ortalama ~20 m uzakta görünüyordu. 5 → 7 sn (motor 0.41.1): kapma anında medyan ~3,5 → ~2 m.
  */
-const DUEL_LOOKAHEAD = 5;
+const DUEL_LOOKAHEAD = 7;
 const DUEL_HOLD = 0.5;
+/** Mücadeleden sonra savunmacının topun yanında kalabileceği en uzun süre (s). */
+const DUEL_HOLD_MAX = 4;
 /**
  * Boşa koşu (yalnızca görsel): sıradaki `RUN_CHAIN` pasın alıcıları, vuruşa `RUN_AHEAD` sn kala
  * topun gideceği yere koşmaya başlar (top henüz bir öncekine giderken de) ve vuruştan `RUN_DUE` sn
@@ -1065,13 +1068,34 @@ export function simulateMovement(
 
   // Kavga: karışanlar iç halkada itişir, iki takımdan en yakın birkaç oyuncu dış halkaya koşar,
   // ötekiler yerinde bekler; top yerinde kalır. Halka kavga başlarken bir kez kurulur.
-  // İkili mücadele: savunmacı olay anına kadar topa koşar (bkz. `DUEL_LOOKAHEAD`).
+  // İkili mücadele: savunmacı olay anına kadar mücadelenin yerine koşar (bkz. `DUEL_LOOKAHEAD`).
   const duels = input.duels ?? [];
   let duelPtr = 0;
-  const activeDueler = (now: number): number => {
-    while (duelPtr < duels.length && now > duels[duelPtr]!.t + DUEL_HOLD) duelPtr++;
-    const d = duels[duelPtr];
-    return d && now >= d.t - DUEL_LOOKAHEAD ? d.idx : -1;
+  // Mücadeleden sonra savunmacı topun yanında kalır: en az `DUEL_HOLD`, top kazandıysa top ona
+  // geçene kadar (mücadeleden sonraki ilk kayıt; en çok `DUEL_HOLD_MAX`). Önceden yarım saniye
+  // sonra yerine dönüyor, topu kazanınca geri koşuyordu.
+  const duelEnd = duels.map((d) => {
+    let lo = 0;
+    let hi = keyframes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (keyframes[mid]!.t <= d.t) lo = mid + 1;
+      else hi = mid;
+    }
+    const next = keyframes[lo]?.t ?? d.t;
+    return d.t + Math.min(DUEL_HOLD_MAX, Math.max(DUEL_HOLD, next - d.t));
+  });
+  /** Oyuncu başına şu an süren mücadele (aynı anda birden çok mücadele olabilir). */
+  const duelOf: (DuelSpot | null)[] = Array.from({ length: N }, () => null);
+  const activeDuels = (now: number): void => {
+    duelOf.fill(null);
+    while (duelPtr < duels.length && now > duelEnd[duelPtr]!) duelPtr++;
+    for (let k = duelPtr; k < duels.length && now >= duels[k]!.t - DUEL_LOOKAHEAD; k++) {
+      const d = duels[k]!;
+      // Bitmiş mücadele atlanır; oyuncunun en yakın mücadelesi geçerli.
+      if (now > duelEnd[k]! || duelOf[d.idx]) continue;
+      duelOf[d.idx] = d;
+    }
   };
 
   const brawls = input.brawls ?? [];
@@ -1413,7 +1437,8 @@ export function simulateMovement(
       runPace.fill(0);
     }
     const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
-    const dueler = ph === "open" && !brawl ? activeDueler(now) : -1;
+    if (ph === "open" && !brawl) activeDuels(now);
+    else duelOf.fill(null);
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
     let lineAway = 0;
@@ -1494,7 +1519,7 @@ export function simulateMovement(
           (flight !== null && idx === flight.receiver) ||
           idx === receiverNext ||
           idx === cutterNext ||
-          idx === dueler ||
+          duelOf[idx] !== null ||
           (idx === press1 && tIns.pressing >= PRESS_SPRINT) ||
           idx === press2 ||
           markOf[idx]! >= 0 ||
@@ -1571,9 +1596,18 @@ export function simulateMovement(
           ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
           continue;
         }
-        if (idx === dueler && idx !== holder) {
-          // İkili mücadeleye giren savunmacı: topa koşar; top yoldaysa (pas) ineceği yere.
-          const [dx, dy] = flight ? [flight.ex, flight.ey] : [bx, by];
+        const duelNow = duelOf[idx];
+        if (duelNow && idx !== holder) {
+          // İkili mücadeleye giren savunmacı: top mücadeleye gireceği rakipteyse (ya da ona
+          // gidiyorsa) topa, değilse o rakibe koşar. Önceden hep topun o anki yerine koşuyordu:
+          // top mücadeleden önce o rakibe pas gidince savunmacı yanlış yöne koşuyor, top kapma
+          // topun metrelerce uzağında görünüyor, top kazanan oyuncu sonradan topa kayıyordu.
+          let [dx, dy] = flight ? [flight.ex, flight.ey] : [bx, by];
+          const carrier = duelNow.carrier;
+          const ballFor = flight ? flight.receiver : holder;
+          if (carrier !== undefined && carrier !== ballFor && now < offAt[carrier]!) {
+            [dx, dy] = [px[carrier]!, py[carrier]!];
+          }
           tx[idx] = clamp(dx, 0.5, L - 0.5);
           ty[idx] = clamp(dy, 0.3, W - 0.3);
           continue;
