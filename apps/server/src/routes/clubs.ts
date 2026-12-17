@@ -35,6 +35,7 @@ import {
 import { HttpError, badRequest, forbidden, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
 import { clubRecoveryFactor, tacticFamiliarity } from "../league/coach-effects";
+import { autoFormationOf } from "../league/auto-formation";
 import { entryConditionsAt } from "../league/entry-conditions";
 import {
   attributeTrainingOf,
@@ -338,7 +339,12 @@ export function clubRoutes(app: FastifyInstance, { db }: AppDeps) {
     if (squad.length < 11) return null;
     // Taktiği olmayan kulübün otomatik dizilimi maç saatindeki kondisyonla (maç günü işiyle aynı).
     const conditions = await entryConditionsAt(db, clubId, squad, at);
-    return resolveMatchTacticSource(saved, squad.map(rowToInternal), (id) => conditions.get(id));
+    return resolveMatchTacticSource(
+      saved,
+      squad.map(rowToInternal),
+      (id) => conditions.get(id),
+      await autoFormationOf(db, clubId),
+    );
   };
 
   registerRoute(app, contract.getTactic, async ({ params, user }) => {

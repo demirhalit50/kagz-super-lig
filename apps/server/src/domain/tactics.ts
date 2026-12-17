@@ -20,8 +20,14 @@ export type ConditionOf = (playerId: string) => number | undefined;
  * Otomatik dizilim. `conditionOf` verilirse yorgun oyuncu maçta yaşayacağı güç kaybı kadar zayıf
  * sayılır (GAME_DESIGN › Maça giriş kondisyonu › Otomatik doldur; kullanıcı kararı, 2026-12-17):
  * ilk 11'e ve yedeklere dinç oyuncu öne geçer. Taktik ekranındaki "Otomatik doldur" ile aynı kural.
+ * `formation` verilmezse varsayılan formasyon (4-4-2); botlar kendi formasyonunu verir
+ * (`league/auto-formation.ts`).
  */
-const autoTactic = (squad: PlayerInternal[], conditionOf?: ConditionOf): Tactic =>
+const autoTactic = (
+  squad: PlayerInternal[],
+  conditionOf?: ConditionOf,
+  formation?: Formation,
+): Tactic =>
   autoPickTactic(
     squad.map((p) => {
       const condition = conditionOf?.(p.id);
@@ -35,6 +41,7 @@ const autoTactic = (squad: PlayerInternal[], conditionOf?: ConditionOf): Tactic 
           : { weight: expectedConditionFactor(condition, p.position === "GK") }),
       };
     }),
+    formation,
   );
 
 /**
@@ -208,15 +215,16 @@ function tryRepair(saved: unknown, squad: PlayerInternal[]): Tactic | null {
 /**
  * Maçta kullanılacak taktik. GAME_DESIGN: "Teslim etmeyen son kaydettiği taktiği oynar."
  * Hiç kaydı olmayan kulüp (botlar dahil) için otomatik dizilim kurulur; `conditionOf` maç saatindeki
- * giriş kondisyonunu verir (yorgun oyuncu dinlenir). Kadro değiştiyse son taktik onarılır
- * (`repairTactic`).
+ * giriş kondisyonunu verir (yorgun oyuncu dinlenir), `autoFormation` otomatik dizilimin formasyonunu
+ * (botun sabit formasyonu; verilmezse 4-4-2). Kadro değiştiyse son taktik onarılır (`repairTactic`).
  */
 export function resolveMatchTactic(
   saved: unknown,
   squad: PlayerInternal[],
   conditionOf?: ConditionOf,
+  autoFormation?: Formation,
 ): Tactic {
-  return resolveMatchTacticSource(saved, squad, conditionOf).tactic;
+  return resolveMatchTacticSource(saved, squad, conditionOf, autoFormation).tactic;
 }
 
 /**
@@ -227,11 +235,12 @@ export function resolveMatchTacticSource(
   saved: unknown,
   squad: PlayerInternal[],
   conditionOf?: ConditionOf,
+  autoFormation?: Formation,
 ): { tactic: Tactic; source: TacticSource } {
   const repaired = saved === undefined || saved === null ? null : tryRepair(saved, squad);
   return repaired
     ? { tactic: repaired, source: "saved" }
-    : { tactic: autoTactic(squad, conditionOf), source: "auto" };
+    : { tactic: autoTactic(squad, conditionOf, autoFormation), source: "auto" };
 }
 
 /** Kayıtlı taktik maçta kullanılabilir mi (kayıt var ve şemaya uyuyor). */

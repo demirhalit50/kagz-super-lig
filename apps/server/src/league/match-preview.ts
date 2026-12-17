@@ -5,6 +5,7 @@ import { fixtures, matchInputs, players, tactics } from "../db/schema";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal } from "../domain/players";
 import { isUsableTactic, resolveMatchTacticSource } from "../domain/tactics";
+import { autoFormationOf } from "./auto-formation";
 import { entryConditionsAt } from "./entry-conditions";
 import { notFound } from "../http/errors";
 
@@ -86,6 +87,7 @@ async function liveLineup(db: Db, clubId: string, kickoff: Date): Promise<Previe
     await savedTactic(db, clubId),
     squad.map(rowToInternal),
     (id) => conditions.get(id),
+    await autoFormationOf(db, clubId),
   );
   const byId = new Map(squad.map((p) => [p.id, p]));
   const starters: LineupEntry[] = [];

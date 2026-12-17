@@ -221,6 +221,19 @@ describe("maç taktiğinin kaynağı (resolveMatchTacticSource)", () => {
     }
   });
 
+  it("otomatik dizilimin formasyonu verilebilir (bot); verilmezse 4-4-2, kayıtlı taktiğe dokunulmaz", () => {
+    expect(resolveMatchTactic(null, squad).formation).toBe("4-4-2");
+    const bot = resolveMatchTacticSource(null, squad, undefined, "5-3-2");
+    expect(bot.source).toBe("auto");
+    expect(bot.tactic.formation).toBe("5-3-2");
+    expect(bot.tactic.lineup.map((s) => s.slot)).toEqual([...Array(11).keys()]);
+    const t = validTactic();
+    expect(resolveMatchTacticSource(t, squad, undefined, "5-4-1")).toEqual({
+      tactic: t,
+      source: "saved",
+    });
+  });
+
   it("otomatik dizilim kondisyonu tartar: çok yorgun oyuncu dinlenir, biraz yorgun oynar; kayıtlı taktiğe dokunulmaz", () => {
     const auto = resolveMatchTactic(null, squad);
     // Kondisyon bilinmiyorsa ya da herkes tam hazırsa dizilim değişmez.
