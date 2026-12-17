@@ -13,11 +13,11 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 ## Kimlik → alan eşlemesi
 
-| Kişi     | GitHub / git kullanıcısı                  | Alan                                        | ROADMAP etiketi |
-| -------- | ----------------------------------------- | ------------------------------------------- | --------------- |
-| Halit    | `demirhalit50`                            | Frontend (`apps/web`)                       | `[F]`           |
-| Hamıbıra | `berat4144`                               | Backend + motor                             | `[B]`           |
-| Burak    | (henüz yazılmadı; ilk oturumunda sorulur) | 3D tasarım (3D tekrar, modeller, animasyon) | `[3D]`          |
+| Kişi     | GitHub / git kullanıcısı | Alan                                        | ROADMAP etiketi |
+| -------- | ------------------------ | ------------------------------------------- | --------------- |
+| Halit    | `demirhalit50`           | Frontend (`apps/web`)                       | `[F]`           |
+| Hamıbıra | `berat4144`              | Backend + motor                             | `[B]`           |
+| Burak    | `drone34kk-max`          | 3D tasarım (3D tekrar, modeller, animasyon) | `[3D]`          |
 
 Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
 
@@ -111,7 +111,7 @@ Burak çoğunlukla 3D tasarımla ilgilenir: 3D gol tekrarı ve maç özeti, oyun
 - **Başka alana atanan işlerde** o klasörün kuralları geçerlidir; klasörün sahibi PR'da etiketlenir ve reviewer eklenir.
 - **Lisans:** repoya giren her model, doku, animasyon ve ses `public/3d/CREDITS.md`'ye kaynağı ve lisansıyla yazılır. Yalnızca repoda tutulmasına izin veren lisanslar (ör. CC0) girer; Mixamo gibi ham dosyası paylaşılamayan kaynaklar repoya girmez (bkz. `docs/3D_ASSETS.md`).
 - Web kuralları aynen geçerlidir: mobil öncelik (telefonda akıcı açılır; model ve dokular `build-3d.mjs` desenindeki gibi sıkıştırılır), Türkçe arayüz, hover'a bağlı bilgi yok, mevcut testlerin deseni (`goal3d/*.test.ts(x)`).
-- **Kimlik:** Burak'ın GitHub kullanıcı adı tabloya henüz yazılmadı. Burak'ın Claude'u ilk oturumda `git config` ve `gh api user` çıktısına bakar, emin değilse sorar ve tabloyu sıradaki PR'ında doldurur.
+- **Kimlik:** Burak (Burak Coşkun) GitHub'da `drone34kk-max`'tir (Halit bildirdi, 2026-12-17). PR'larda bu adla etiketlenir; 3D klasörlerine dokunan PR'larda reviewer eklenir.
 
 ### Hamıbıra'ya atanan web işleri (Halit kararı, 2026-12-04)
 
