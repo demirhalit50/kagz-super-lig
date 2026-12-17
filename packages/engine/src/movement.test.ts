@@ -1121,3 +1121,55 @@ describe("ikili mücadele (yalnızca görsel)", () => {
     expect(q(atNext, 0.9)).toBeLessThan(6);
   });
 });
+
+describe("gol sevinci ve santraya dönüş (yalnızca görsel)", () => {
+  /**
+   * Halit isteği (2026-12-17): golden santraya kadar (~80–90 maç sn) oyuncular donuk duruyordu.
+   * Artık golü atan köşeye koşar, takım arkadaşları yanında toplanır; sonra herkes santra yerine
+   * yürür, top ortaya gider ve santradan önce yerlerindedirler.
+   */
+  it("golden sonra oyuncular donmaz, golü atan sevinir, santrada herkes yerinde", () => {
+    let goals = 0;
+    for (const seed of ["celebrate-1", "celebrate-2", "celebrate-3"]) {
+      const r = simulateMatch(A, B, seed);
+      const F = r.frames as PositionFrame[];
+      const at = (t: number) => F[Math.min(F.length - 1, Math.round(t / 0.5))]!;
+      for (const g of r.events.filter((e) => e.type === "goal")) {
+        const ko = r.events.find((e) => e.type === "kickoff" && e.t > g.t);
+        if (!ko || ko.t - g.t < 60) continue;
+        goals++;
+        // Sevinç: golü atanın yanında (5 m) en az iki takım arkadaşı, köşe bayrağına 12 m'den yakın.
+        const side = g.side as Side;
+        const slot = r.lineups[side].findIndex((p) => p.playerId === g.playerId);
+        const f = at(g.t + 18);
+        if (slot >= 0) {
+          const sx = f[side][2 * slot]! / 10;
+          const sy = f[side][2 * slot + 1]! / 10;
+          let near = 0;
+          for (let s = 0; s < 11; s++) {
+            if (s === slot) continue;
+            if (Math.hypot(f[side][2 * s]! / 10 - sx, f[side][2 * s + 1]! / 10 - sy) < 5) near++;
+          }
+          expect(near).toBeGreaterThanOrEqual(2);
+          expect(Math.min(sx, 105 - sx)).toBeLessThan(12);
+        }
+        // Sevinçten santraya kadar her 10 sn'de sahada hareket var (eskiden 40–50 sn hiç yoktu).
+        for (let t = g.t + 25; t + 10 < ko.t - 8; t += 10) {
+          const a = at(t);
+          const b = at(t + 10);
+          let moved = 0;
+          for (const s of ["home", "away"] as const) {
+            for (let p = 0; p < 22; p += 2) {
+              moved += Math.hypot(b[s][p]! - a[s][p]!, b[s][p + 1]! - a[s][p + 1]!) / 10;
+            }
+          }
+          expect(moved).toBeGreaterThan(10);
+        }
+        // Top santradan önce orta noktada.
+        const k = at(ko.t - 2);
+        expect(Math.hypot(k.ball[0] - 525, k.ball[1] - 340)).toBeLessThan(20);
+      }
+    }
+    expect(goals).toBeGreaterThan(2);
+  });
+});

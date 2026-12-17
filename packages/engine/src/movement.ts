@@ -124,6 +124,23 @@ const SET_LOOKAHEAD = 30;
 const KICKOFF_LOOKAHEAD = 20;
 /** Duran topta top yerine bu hızla taşınır (m/s). */
 const FETCH_SPEED = 8;
+/**
+ * Gol sevinci (yalnızca görsel): golü atan, golden `CELEBRATE` sn boyunca kale tarafındaki köşe
+ * bayrağına koşar; ona `CELEBRATE_JOIN` m içindeki en çok `CELEBRATE_MAX` takım arkadaşı yanına
+ * koşup çevresinde toplanır. Yenen takım santra yerlerine ağır ağır yürür, kalecisi topu ağdan
+ * almaya gider. Sevinç bitince herkes santra yerine yürür ve santradan `KICKOFF_EARLY` sn önce
+ * yerinde olacak hızla gider (`STROLL`–`WALK`): önceden ~10 sn yürüyüp santraya kadar donuk
+ * bekliyorlardı (motor ~80–90 sn ölü zaman tutar).
+ */
+const CELEBRATE = 22;
+const CELEBRATE_JOIN = 35;
+const CELEBRATE_MAX = 6;
+const CELEBRATE_RING = 1.6;
+const CELEBRATE_PACE = 0.85;
+const CELEBRATE_JOIN_PACE = 0.75;
+const CONCEDE_PACE = 0.3;
+const KICKOFF_EARLY = 6;
+const STROLL = 0.15;
 /** Direğe (ya da bloğa) çarpan top bu ortalama hızla seker (m/s; yavaşlayarak). */
 const BOUNCE_SPEED = 9;
 /**
@@ -901,6 +918,7 @@ export function simulateMovement(
         holder = -1;
         controlledBy = -1;
       }
+      if (k.phase === "goal" && phase !== "goal") startCelebration(k, now);
       phase = k.phase;
       lastPointX = kx;
       lastPointY = ky;
@@ -1169,6 +1187,57 @@ export function simulateMovement(
 
   /** Hedeflerin kullandığı oyun durumu (ölü topta sıradaki duran topun durumu). */
   let tPhase: BallPhase = "kickoff";
+  /** Son gol: anı, atan takım, sevinen (köşeye koşan) oyuncu, koşacağı köşe, sevince katılanlar. */
+  let goalAt = -Infinity;
+  let goalSide: Side = "home";
+  let celebrant = -1;
+  let cornerX = 0;
+  let cornerY = 0;
+  const joins = new Int8Array(N).fill(-1);
+  /** Bu adımda oyuncuya özel hız (azami hızın oranı; 0: duruma göre, bkz. `move`). */
+  const paceOf = new Float64Array(N);
+  /** Golden sonraki santranın anı (yoksa `Infinity`). */
+  let goalKickoffAt = Infinity;
+  /** Golden sonraki santraya yürüyüşte santranın anı (−1: yürüyüş yok). */
+  let strollTo = -1;
+  const startCelebration = (k: Keyframe, now: number) => {
+    goalAt = now;
+    goalSide = k.side;
+    const base = goalSide === "home" ? 0 : 11;
+    const goalX = k.x / 10;
+    // Golü atan: son vuruşu yapan (kendi kalesine golde atan takımın topa en yakın saha oyuncusu).
+    const shot = keyframes[kIdx - 1];
+    let who = shot ? holderIdx(shot.side, shot.holder) : -1;
+    if (who < base || who >= base + 11 || who === base || now >= offAt[who]!) {
+      who = -1;
+      let best = Infinity;
+      for (let slot = 1; slot < 11; slot++) {
+        const idx = base + slot;
+        if (now >= offAt[idx]!) continue;
+        const d = len(px[idx]! - goalX, py[idx]! - W / 2);
+        if (d < best) {
+          best = d;
+          who = idx;
+        }
+      }
+    }
+    celebrant = who;
+    joins.fill(-1);
+    if (who < 0) return;
+    cornerX = goalX > L / 2 ? L - 2 : 2;
+    cornerY = py[who]! < W / 2 ? 2.5 : W - 2.5;
+    const near: [number, number][] = [];
+    for (let slot = 1; slot < 11; slot++) {
+      const idx = base + slot;
+      if (idx === who || now >= offAt[idx]!) continue;
+      const d = len(px[idx]! - px[who]!, py[idx]! - py[who]!);
+      if (d <= CELEBRATE_JOIN) near.push([d, idx]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    near.slice(0, CELEBRATE_MAX).forEach(([, idx], i) => (joins[idx] = i));
+    const next = keyframes.slice(kIdx + 1).find((n) => n.phase === "kickoff");
+    goalKickoffAt = next ? next.t : Infinity;
+  };
   /** Ölü topta top, sıradaki duran topun yerine taşınıyor mu. */
   let fetching = false;
   let fetchX = 0;
@@ -1376,7 +1445,9 @@ export function simulateMovement(
       !flight &&
       next?.place &&
       now >= prevKeyT - 1e-9 &&
-      next.t - now <= (next.phase === "kickoff" ? KICKOFF_LOOKAHEAD : SET_LOOKAHEAD) &&
+      (next.t - now <= (next.phase === "kickoff" ? KICKOFF_LOOKAHEAD : SET_LOOKAHEAD) ||
+        // Sevinç bitince santra dizilişine yürünür, top orta noktaya taşınır.
+        (phase === "goal" && now >= goalAt + CELEBRATE)) &&
       (next.phase === "kickoff") === (phase === "goal")
     ) {
       // Aynı anda art arda konan toplarda (serbest vuruştan şut) asıl yer sonuncusu.
@@ -1429,6 +1500,13 @@ export function simulateMovement(
     }
     // Kavgaya koşarak gidilir.
     tPhase = brawl ? "open" : ph;
+    paceOf.fill(0);
+    /** Gol sevinci sürüyor (bkz. `CELEBRATE`). */
+    const celebrating = ph === "goal" && stepping && celebrant >= 0 && now < goalAt + CELEBRATE;
+    // Golden sonra santrayı yenen takım yapar: diziliş baştan ona göre (sonradan yer değiştirmez).
+    if (ph === "goal") ps = goalSide === "home" ? "away" : "home";
+    /** Golden sonraki santraya yürüyüş: santradan `KICKOFF_EARLY` sn önce yerinde olacak hızla. */
+    strollTo = ph === "kickoff" && phase === "goal" && stepping ? goalKickoffAt : -1;
     const receiverNext = (ph === "open" || SET_DELIVERY.has(ph)) && !brawl ? nextReceiver() : -1;
     if (ph === "open" && !brawl) {
       upcomingRuns(now);
@@ -1537,6 +1615,35 @@ export function simulateMovement(
         if (brawl) {
           brawlTarget(idx, now);
           continue;
+        }
+        if (celebrating) {
+          if (idx === celebrant) {
+            tx[idx] = cornerX;
+            ty[idx] = cornerY;
+            paceOf[idx] = CELEBRATE_PACE;
+            continue;
+          }
+          const j = joins[idx]!;
+          if (j >= 0) {
+            // Golü atanın çevresinde toplanır (halkada yeri sırasına göre).
+            const a = (j / CELEBRATE_MAX) * 2 * Math.PI;
+            tx[idx] = clamp(px[celebrant]! + Math.cos(a) * CELEBRATE_RING, 0.5, L - 0.5);
+            ty[idx] = clamp(py[celebrant]! + Math.sin(a) * CELEBRATE_RING, 0.3, W - 0.3);
+            paceOf[idx] = CELEBRATE_JOIN_PACE;
+            continue;
+          }
+          if (side !== goalSide) {
+            if (slot === 0) {
+              // Yenen kaleci topu ağdan almaya gider.
+              tx[idx] = clamp(bx, 0.5, L - 0.5);
+              ty[idx] = clamp(by, 0.3, W - 0.3);
+            } else {
+              const [rx, ry] = kickoffRel(side, slot, false, ps);
+              setTarget(idx, home, rx, ry);
+            }
+            paceOf[idx] = CONCEDE_PACE;
+            continue;
+          }
         }
         if (idx === taker) {
           // Duran topu kullanacak oyuncu topun konacağı yere.
@@ -1748,6 +1855,15 @@ export function simulateMovement(
       // Hedefinde ve duran oyuncu: hesap yok.
       if (d2 < 1e-4 && cvx === 0 && cvy === 0) continue;
       let p = now >= offAt[idx]! ? 0.35 : pace;
+      if (now < offAt[idx]!) {
+        if (paceOf[idx]! > 0) p = paceOf[idx]!;
+        else if (strollTo > 0 && strollTo < Infinity) {
+          // Santraya `KICKOFF_EARLY` sn kala yerinde olacak hız (yürüyüş ile ağır adım arası).
+          const left = strollTo - KICKOFF_EARLY - now;
+          const v = speed[idx]! * fatigue[idx]!;
+          p = left > 0.5 && v > 0 ? clamp(Math.sqrt(d2) / (left * v), STROLL, WALK) : WALK;
+        }
+      }
       let invArrive = INV_ARRIVE;
       if (open && p === 1 && rush[idx] !== 1) {
         // Tempo: işi olmayan oyuncu yerine jogla gider; topa yaklaştıkça ya da yerinden çok
