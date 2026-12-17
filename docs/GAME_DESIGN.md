@@ -707,7 +707,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç verim kaybeder. Bu süreyi antrenörün taktik bilgisi belirler.
 
-**Benimseme oranı (kullanıcı isteği, 2026-12-10):** Taktik ekranında her formasyonun altında takımın onu ne kadar benimsediği yüzde olarak yazar; seçili formasyonun altında bir çubuk, o formasyonla oynanırsa sıradaki maçtaki verim kaybı ve tam alışmak için kalan maç sayısı görünür. Senaryo formasyonu seçiminde de yüzde yazar. Oran, maçın kilidindeki taktik uyumu hesabıyla aynıdır: alışmak için gereken maçların kaçında son 10 resmi maçta o formasyon oynandıysa (örneğin 3 maçta alışan takım bir kez oynadıysa %33). Hiç resmi maçı olmayan takımda bütün formasyonlar %100'dür.
+**Benimseme oranı (kullanıcı isteği, 2026-12-10):** Taktik ekranında her formasyonun altında takımın onu ne kadar benimsediği yüzde olarak yazar; seçili formasyon için (sahanın altında) bir çubuk, o formasyonla oynanırsa sıradaki maçtaki verim kaybı ve tam alışmak için kalan maç sayısı görünür. Senaryo formasyonu seçiminde de yüzde yazar. Oran, maçın kilidindeki taktik uyumu hesabıyla aynıdır: alışmak için gereken maçların kaçında son 10 resmi maçta o formasyon oynandıysa (örneğin 3 maçta alışan takım bir kez oynadıysa %33). Hiç resmi maçı olmayan takımda bütün formasyonlar %100'dür.
 
 **Maç içi dinamikler:** Kondisyon düşüşü (yaşla ve presle hızlanır), moral (gol yiyince ya da atınca değişir), kart, sakatlık, sabit ev sahibi avantajı.
 

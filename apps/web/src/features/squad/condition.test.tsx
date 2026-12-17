@@ -74,10 +74,14 @@ describe("taktik ekranında durum ve rakip", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
+    // Başlıktaki rakip düğmesi Rakip sekmesini açar; kart orada, ilk 11 açık gelir.
+    fireEvent.click(await screen.findByRole("button", { name: /^Sıradaki rakip: / }));
+    expect(screen.getByRole("tab", { name: "Rakip" })).toHaveAttribute("aria-selected", "true");
     const card = await screen.findByRole("region", { name: "Sıradaki rakip" });
-    fireEvent.click(within(card).getByText(/hafta/));
+    expect(card.querySelector("details")).toHaveAttribute("open");
     expect(within(card).getByRole("list", { name: "Rakibin ilk 11'i" }).children).toHaveLength(11);
 
+    fireEvent.click(screen.getByRole("tab", { name: "Dizilim" }));
     const reserves = await screen.findByRole("region", { name: "Kadro dışı" });
     expect((await within(reserves).findAllByLabelText(/^Form: /)).length).toBeGreaterThan(0);
     expect(within(reserves).getAllByLabelText(/^Moral: /).length).toBeGreaterThan(0);

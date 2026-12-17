@@ -32,13 +32,16 @@ import { QuickSwap } from "./QuickSwap";
 export { PitchLines } from "./PitchView";
 
 const DRAG_TYPE = "application/x-kagz-spot";
+/** Seçilen oyuncuyla alttan açılan panel arasında bırakılan boşluk (px). */
+const PANEL_GAP = 12;
 
 /**
  * İlk 11 ve yedek düzenleyici (kullanıcı isteği, 2026-12-08: daha elverişli ve pürüzsüz).
  *
  * - Oyuncuya dokununca bilgisi ve hızlı değişiklik listesi açılır: ilk 11'den biri için
  *   "Yerine kim?", yedek ya da kadro dışı biri için "Kimin yerine?"; tek dokunuşla yer değiştirir.
- *   Telefonda panel alttan açılır, saha üstte görünür kalır; masaüstünde sahanın yanındadır.
+ *   Telefonda ve tablette panel alttan açılır, seçilen oyuncu panelin üstünde kalacak şekilde sayfa
+ *   kayar; geniş ekranda (1024 px ve üstü) panel sahanın yanındadır.
  * - İkinci bir oyuncuya dokununca ikisi karşılaştırılır, "Yer değiştir" ile yer değiştirirler
  *   (Halit isteği, 2026-12-03). Boş yere dokununca seçilen oyuncu doğrudan oraya geçer.
  * - Masaüstünde sürükle-bırak doğrudan yer değiştirir. Esc paneli kapatır.
@@ -49,6 +52,7 @@ export function LineupEditor({
   status,
   kit,
   onChange,
+  belowPitch,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
@@ -57,10 +61,13 @@ export function LineupEditor({
   /** Sahadaki oyuncuların forması. */
   kit: KitDesign;
   onChange: (next: LineupDraft) => void;
+  /** Sahanın hemen altında (yedeklerden önce) gösterilecek içerik: özet, forma seçimi, notlar. */
+  belowPitch?: ReactNode;
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
   const [compare, setCompare] = useState<Spot | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const byId = new Map(players.map((p) => [p.id, p]));
   const inLineup = new Set([...draft.slots, ...draft.bench]);
   const reserves = players.filter((p) => !inLineup.has(p.id));
@@ -110,6 +117,19 @@ export function LineupEditor({
   useEffect(() => {
     if (compare) panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
   }, [compare]);
+  // Telefonda panel alttan açılıp sahanın altını örter: seçilen oyuncu panelin altında kalıyorsa
+  // sayfa, oyuncu panelin hemen üstüne gelecek kadar kayar. (`offsetTop` açılış kaymasından
+  // etkilenmez; geniş ekranda panel sabit değildir, hiçbir şey kaymaz.)
+  useEffect(() => {
+    const panel = panelRef.current;
+    const picked = rootRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!selected || !panel || !picked) return;
+    if (getComputedStyle(panel).position !== "fixed") return;
+    const over = picked.getBoundingClientRect().bottom + PANEL_GAP - panel.offsetTop;
+    if (over <= 0) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy?.({ top: over, behavior: calm ? "auto" : "smooth" });
+  }, [selected]);
 
   const dnd = (spot: Spot): Dnd => ({
     draggable: true,
@@ -140,19 +160,9 @@ export function LineupEditor({
       : null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="min-h-5 text-xs text-muted" aria-live="polite">
-        {compare
-          ? 'Karşılaştırılıyor. Yer değiştirmek için "Yer değiştir" düğmesine bas.'
-          : selected
-            ? first
-              ? `Seçildi: ${selectedName}. Listeden birini seç ya da karşılaştırmak için başka bir oyuncuya dokun.`
-              : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
-            : "Oyuncuya dokun: bilgisi ve yerine girebilecekler açılır."}
-      </p>
-
-      {/* Masaüstünde saha solda, panel sağda; telefonda panel alttan açılır. */}
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,32rem)_20rem] md:items-start md:justify-center">
+    <div ref={rootRef} className="flex flex-col gap-3">
+      {/* Geniş ekranda saha solda, panel sağda; telefonda ve tablette panel alttan açılır. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,32rem)_20rem] lg:items-start lg:justify-center">
         <PitchView
           draft={draft}
           players={players}
@@ -166,10 +176,10 @@ export function LineupEditor({
         {first ? (
           <div
             ref={panelRef}
-            className="sheet-panel fixed inset-x-0 bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-20 max-h-[min(58dvh,32rem)] overflow-y-auto rounded-t-xl border-t border-border bg-background shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:sticky md:inset-x-auto md:top-4 md:bottom-auto md:z-auto md:max-h-[calc(100dvh-2rem)] md:rounded-lg md:border-0 md:bg-transparent md:shadow-none"
+            className="sheet-panel fixed inset-x-0 bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-20 max-h-[min(58dvh,32rem)] overflow-y-auto rounded-t-xl border-t border-border bg-background shadow-[0_-12px_32px_rgba(0,0,0,0.5)] md:bottom-[var(--voice-bar-md,0px)] md:left-[220px] lg:sticky lg:inset-x-auto lg:top-4 lg:bottom-auto lg:z-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-lg lg:border-0 lg:bg-transparent lg:shadow-none"
           >
             <div
-              className="mx-auto mt-1.5 mb-1 h-1 w-10 rounded-full bg-border md:hidden"
+              className="mx-auto mt-1.5 mb-1 h-1 w-10 rounded-full bg-border lg:hidden"
               aria-hidden="true"
             />
             {first && second ? (
@@ -209,11 +219,24 @@ export function LineupEditor({
             )}
           </div>
         ) : (
-          <p className="hidden rounded-lg border border-dashed border-border p-3 text-xs text-muted md:block">
+          <p className="hidden rounded-lg border border-dashed border-border p-3 text-xs text-muted lg:block">
             Oyuncuya dokununca bilgisi ve yerine girebilecek oyuncular burada görünür.
           </p>
         )}
       </div>
+
+      {/* İpucu sahanın altında: telefonda saha ilk ekranda, sekmelerin hemen altında başlar. */}
+      <p className="min-h-5 text-xs text-muted" aria-live="polite">
+        {compare
+          ? 'Karşılaştırılıyor. Yer değiştirmek için "Yer değiştir" düğmesine bas.'
+          : selected
+            ? first
+              ? `Seçildi: ${selectedName}. Listeden birini seç ya da karşılaştırmak için başka bir oyuncuya dokun.`
+              : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
+            : "Oyuncuya dokun: bilgisi ve yerine girebilecekler açılır."}
+      </p>
+
+      {belowPitch}
 
       <section aria-label="Yedekler">
         <h2 className="mb-2 text-sm font-semibold">

@@ -36,7 +36,7 @@ import { InstructionsEditor } from "@/features/tactic/InstructionsEditor";
 import { LineupEditor } from "@/features/tactic/LineupEditor";
 import { RolesEditor } from "@/features/tactic/RolesEditor";
 import { PressSummary } from "@/features/press/PressConferenceCard";
-import { NextOpponentCard } from "@/features/tactic/NextOpponentCard";
+import { NextOpponentCard, OpponentChip } from "@/features/tactic/NextOpponentCard";
 import { AnalystOpponentSection } from "@/features/analyst/AnalystReports";
 import { ConditionList } from "@/features/tactic/ConditionList";
 import { OpponentAnalysisCard, teamComparison } from "@/features/tactic/OpponentAnalysisCard";
@@ -54,6 +54,9 @@ import {
 } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
+
+/** Kaydedince "Taktik kayıtlı." satırının ekranda sabit kaldığı süre. */
+const SAVED_NOTE_MS = 2500;
 
 const TABS = [
   { key: "lineup", label: "Dizilim" },
@@ -177,27 +180,46 @@ function TacticEditor({
   const current = save.data?.tactic ?? saved;
   const dirty = !sameAsSaved(draft, current);
 
+  // Kaydedince onay kısa süre ekranda sabit kalır, sonra çubuk sayfanın sonuna çekilir.
+  const [savedNote, setSavedNote] = useState(false);
+  useEffect(() => {
+    if (!savedNote) return;
+    const id = window.setTimeout(() => setSavedNote(false), SAVED_NOTE_MS);
+    return () => window.clearTimeout(id);
+  }, [savedNote]);
+
   const onSave = () => {
     const result = toTactic(draft);
     if ("error" in result) return setFormError(result.error);
     setFormError(null);
-    save.mutate(result.tactic);
+    save.mutate(result.tactic, { onSuccess: () => setSavedNote(true) });
   };
 
   const message = formError ?? (save.error ? saveErrorMessage(save.error) : null);
+  // Çubuk yalnızca gerekince ekrana sabitlenir; taktik kayıtlıyken sahayı örtmez.
+  const pinned = dirty || save.isPending || !!message || savedNote;
+
+  const unsavedNote = !fromSaved && !save.isSuccess && (
+    <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
+      Henüz kayıtlı taktiğin yok; maçta otomatik dizilim oynar. Bu öneriyi düzenleyip
+      kaydedebilirsin.
+    </p>
+  );
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageTitle>Taktik</PageTitle>
-
-      {!fromSaved && !save.isSuccess && (
-        <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted">
-          Henüz kayıtlı taktiğin yok; maçta otomatik dizilim oynar. Aşağıdaki öneriyi düzenleyip
-          kaydedebilirsin.
-        </p>
-      )}
-
-      {next.isSuccess && <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} />}
+    <div className="flex flex-col gap-2 md:gap-4">
+      {/* Telefonda saha ilk ekrana sığsın diye başlık, sekmeler ve formasyon sıkı dizilir. */}
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h1 className="text-xl font-bold md:text-2xl">Taktik</h1>
+        {next.data && (
+          <OpponentChip
+            clubId={clubId}
+            next={next.data}
+            clubs={clubs.data}
+            onOpen={() => setTab("opponent")}
+          />
+        )}
+      </div>
 
       <div
         role="tablist"
@@ -225,7 +247,7 @@ function TacticEditor({
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "lineup" && (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 md:gap-3">
             <div className="flex items-center gap-2">
               <FormationPicker
                 value={draft.formation}
@@ -245,32 +267,6 @@ function TacticEditor({
                 <Wand2 /> Otomatik doldur
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <LineupStats summary={summary} />
-              <div
-                role="radiogroup"
-                aria-label="Sahada gösterilen forma"
-                className="flex shrink-0 gap-0.5 rounded-lg bg-surface p-0.5"
-              >
-                {KIT_KINDS.map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={kitKind === k}
-                    aria-label={`${KIT_KIND_LABELS[k]} forması${k === nextKind ? " (sıradaki maçta)" : ""}`}
-                    onClick={() => setKitChoice(k)}
-                    className={cn(
-                      "flex size-11 items-center justify-center rounded-md",
-                      kitKind === k ? "bg-surface-2 ring-1 ring-home" : "opacity-60",
-                    )}
-                  >
-                    <PlayerKit kit={kits[k]} className="size-8 text-foreground" />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <FormationFamiliarityNote familiarity={familiarity} formation={draft.formation} />
             <UnavailableWarning draft={draft} players={players} />
             <LineupEditor
               draft={draft}
@@ -278,9 +274,41 @@ function TacticEditor({
               status={status}
               kit={kits[kitKind]}
               onChange={setDraft}
+              belowPitch={
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <LineupStats summary={summary} />
+                    <div
+                      role="radiogroup"
+                      aria-label="Sahada gösterilen forma"
+                      className="flex shrink-0 gap-0.5 rounded-lg bg-surface p-0.5"
+                    >
+                      {KIT_KINDS.map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          role="radio"
+                          aria-checked={kitKind === k}
+                          aria-label={`${KIT_KIND_LABELS[k]} forması${k === nextKind ? " (sıradaki maçta)" : ""}`}
+                          onClick={() => setKitChoice(k)}
+                          className={cn(
+                            "flex size-11 items-center justify-center rounded-md",
+                            kitKind === k ? "bg-surface-2 ring-1 ring-home" : "opacity-60",
+                          )}
+                        >
+                          <PlayerKit kit={kits[k]} className="size-8 text-foreground" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <FormationFamiliarityNote familiarity={familiarity} formation={draft.formation} />
+                  {unsavedNote}
+                </>
+              }
             />
           </div>
         )}
+        {tab !== "lineup" && unsavedNote && <div className="mb-3">{unsavedNote}</div>}
         {tab === "roles" && <RolesEditor draft={draft} players={players} onChange={setDraft} />}
         {tab === "instructions" && (
           <InstructionsEditor
@@ -296,6 +324,9 @@ function TacticEditor({
         {tab === "condition" && <ConditionList players={players} draft={draft} status={status} />}
         {tab === "opponent" && (
           <div className="flex flex-col gap-4">
+            {next.data && (
+              <NextOpponentCard clubId={clubId} next={next.data} clubs={clubs.data} defaultOpen />
+            )}
             {analysis.isSuccess && (
               <OpponentAnalysisCard analysis={analysis.data} clubs={clubs.data} teams={teams} />
             )}
@@ -319,8 +350,15 @@ function TacticEditor({
         )}
       </div>
 
-      {/* Kaydet çubuğu: telefonda alt menünün hemen üstünde sabit. */}
-      <div className="vv-pin sticky bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 flex items-center gap-3 rounded-lg border border-border bg-surface/95 p-3 backdrop-blur md:bottom-[calc(1rem+var(--voice-bar-md,0px))]">
+      {/* Kaydet çubuğu: kaydedilecek bir şey varken telefonda alt menünün hemen üstünde sabit. */}
+      <div
+        data-pinned={pinned || undefined}
+        className={cn(
+          "flex items-center gap-3 rounded-lg border border-border bg-surface/95 py-1.5 pr-1.5 pl-3 backdrop-blur",
+          pinned &&
+            "vv-pin sticky bottom-[calc(4rem+var(--voice-bar,0px)+env(safe-area-inset-bottom))] z-10 md:bottom-[calc(1rem+var(--voice-bar-md,0px))]",
+        )}
+      >
         <p
           className={cn("min-w-0 flex-1 text-sm", message ? "text-danger" : "text-muted")}
           role={message ? "alert" : "status"}
