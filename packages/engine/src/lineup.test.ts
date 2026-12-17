@@ -23,6 +23,33 @@ describe("otomatik dizilim", () => {
       }
       const slots = FORMATION_SLOTS["4-2-3-1"].map((s) => s.position);
       expect(assignSlots(squad, slots)).toEqual(sharedAssign(squad, slots));
+      // Kondisyon ağırlığıyla da aynı (web "Otomatik doldur", sunucu otomatik dizilim).
+      const weighted = squad.map((p, i) => ({ ...p, weight: 0.7 + (i % 4) * 0.1 }));
+      expect(assignSlots(weighted, slots)).toEqual(sharedAssign(weighted, slots));
+    }
+  });
+
+  it("ağırlık: yorgun oyuncu (düşük ağırlık) yerini aynı mevkiden yakın güçteki oyuncuya bırakır", () => {
+    for (const squad of squads) {
+      const t = autoPickTactic(squad, "4-4-2");
+      const keeperId = t.lineup[0]!.playerId;
+      const keeper = squad.find((p) => p.id === keeperId)!;
+      const backup = squad.find((p) => p.position === "GK" && p.id !== keeperId)!;
+      // Ağırlıksız: aynı dizilim (varsayılan 1).
+      expect(autoPickTactic(squad.map((p) => ({ ...p, weight: 1 })))).toEqual(t);
+      const factor = (backup.currentAbility / keeper.currentAbility) * 0.95;
+      const tired = autoPickTactic(
+        squad.map((p) => (p.id === keeperId ? { ...p, weight: factor } : p)),
+        "4-4-2",
+      );
+      expect(tired.lineup[0]!.playerId).toBe(backup.id);
+      // Yedekler de ağırlıklı güce göre sıralı (yorgun oyuncu geriye düşer).
+      const strength = (id: string) => {
+        const p = squad.find((x) => x.id === id)!;
+        return p.currentAbility * (id === keeperId ? factor : 1);
+      };
+      const values = tired.bench.map(strength);
+      expect(values).toEqual([...values].sort((a, b) => b - a));
     }
   });
 
