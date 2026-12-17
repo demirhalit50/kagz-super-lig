@@ -63,7 +63,7 @@ export const signed = (x: number) =>
 export const moraleReasonsText = (reasons: readonly MoraleReason[]) =>
   reasons.map((r) => `${MORALE_REASON_LABELS[r.kind]} ${signed(r.delta)}`).join(" · ");
 
-/** Maça giriş kondisyonu: yüzde ve ince çubuk; %60 altı sarı. */
+/** Maça giriş kondisyonu: yüzde ve ince çubuk; %85 altı sarı. */
 export function ConditionMeter({ value, className }: { value: number; className?: string }) {
   const low = value < CONDITION_WARNING_BELOW;
   return (

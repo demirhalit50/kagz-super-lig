@@ -74,8 +74,12 @@ export function dayFormFromDigest(hexDigest: string): DayForm {
   return -2;
 }
 
-/** Kondisyon bu değerin altındaysa uyarı rengiyle gösterilir (maç ekranıyla aynı eşik). */
-export const CONDITION_WARNING_BELOW = 60;
+/**
+ * Kondisyon bu değerin altındaysa uyarı rengiyle (sarı) gösterilir: kadro, taktik ve maç ekranında
+ * aynı eşik. 85, motorun yorgunluk eşiğidir (altında özellikler düşmeye başlar; kullanıcı kararı,
+ * 2026-12-17).
+ */
+export const CONDITION_WARNING_BELOW = 85;
 
 /**
  * Motorun maç içi kondisyon sayıları (`MODEL.condition`; web motoru kullanmadığı için kopya, motor

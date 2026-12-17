@@ -1,4 +1,5 @@
 import {
+  CONDITION_WARNING_BELOW,
   FORMATION_LAYOUTS,
   POSITION_LABELS,
   POSITION_ROLES,
@@ -7,7 +8,6 @@ import {
   type Role,
 } from "@kagz/shared";
 import { AbilityBadge } from "@/components/AbilityBadge";
-import { LOW_CONDITION } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { setRole, type LineupDraft } from "./lineup-editor";
 
@@ -69,7 +69,7 @@ export function RolesEditor({
                 <span
                   className={cn(
                     "shrink-0 text-xs tabular-nums",
-                    cond < LOW_CONDITION ? "font-semibold text-warning" : "text-muted",
+                    cond < CONDITION_WARNING_BELOW ? "font-semibold text-warning" : "text-muted",
                   )}
                 >
                   <span aria-hidden="true">%{cond}</span>

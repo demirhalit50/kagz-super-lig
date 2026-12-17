@@ -1,4 +1,10 @@
-import { matchPeriods, type MatchEvent, type MatchLineups, type PositionFrame } from "@kagz/shared";
+import {
+  CONDITION_WARNING_BELOW,
+  matchPeriods,
+  type MatchEvent,
+  type MatchLineups,
+  type PositionFrame,
+} from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import { formatMinute } from "@/lib/format";
 import { describeEvent } from "./commentary";
@@ -6,7 +12,6 @@ import {
   BASE_PLAYBACK_RATE,
   SPEEDS,
   ballCarrier,
-  LOW_CONDITION,
   computeLiveStats,
   computePressure,
   conditionAt,
@@ -283,8 +288,8 @@ describe("conditionAt", () => {
     expect(conditionAt(undefined, 10)).toBeNull();
   });
 
-  it("%60 altı uyarı eşiği", () => {
-    expect(LOW_CONDITION).toBe(60);
-    expect(conditionAt(samples, 3700)!.home[0]! < LOW_CONDITION).toBe(true);
+  it("%85 altı uyarı eşiği (kadro, taktik ve maç ekranı aynı)", () => {
+    expect(CONDITION_WARNING_BELOW).toBe(85);
+    expect(conditionAt(samples, 3700)!.home[0]! < CONDITION_WARNING_BELOW).toBe(true);
   });
 });
