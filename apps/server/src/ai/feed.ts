@@ -10,6 +10,7 @@ import {
   feedPosts,
   fixtures,
   matches,
+  news,
   players,
   pressQuestions,
   tradePlayers,
@@ -21,6 +22,7 @@ import { divisionMapOf, divisionTable } from "../league/divisions";
 import { clubPlayingTimeRequests } from "../league/playing-time";
 import { pressAnswers } from "../league/press";
 import { getSetting } from "../settings/service";
+import { RECORD_NEWS_TITLE_PREFIX } from "../social/league-records";
 import { storyMatch } from "./commentary";
 import { blockedReason, generate } from "./commentator";
 import { fanAccount, personaOf, type FeedClub, type FeedPersonaKey } from "./feed-accounts";
@@ -29,6 +31,7 @@ import {
   matchPostPrompt,
   parseFeed,
   pressPostPrompt,
+  recordPostPrompt,
   salesPostPrompt,
   tablePostPrompt,
   tradePostPrompt,
@@ -40,8 +43,9 @@ import type { AiClients } from "./provider";
 
 /**
  * Sosyal akışın paylaşımları (GAME_DESIGN › Sosyal akış): kurgusal hesaplar maç sonucu (kavga
- * çıktıysa kavga), derbi öncesi, gerçekleşen takas, günün en pahalı satışları, basın toplantısı ve
- * hafta sonu puan tablosu üzerine yazar; altına başka hesaplar ilk yorumları yazar.
+ * çıktıysa kavga), derbi öncesi, gerçekleşen takas, günün en pahalı satışları, basın toplantısı,
+ * hafta sonu puan tablosu ve kırılan lig rekorları üzerine yazar; altına başka hesaplar ilk
+ * yorumları yazar.
  *
  * Haberler gibi arka planda yazılır (`runNews` ile aynı iş); aynı paylaşım iki kez yazılmasın diye
  * `ai_news`'te `feed:` önekli iş kaydı tutulur. Spiker ya da "Sosyal akış" özelliği kapalıyken,
@@ -55,6 +59,7 @@ const DERBY_PERSONAS: FeedPersonaKey[] = ["abi", "var", "caps", "necmi"];
 const TRANSFER_PERSONAS: FeedPersonaKey[] = ["muhbir", "xg", "istifa", "caps", "abi"];
 const PRESS_PERSONAS: FeedPersonaKey[] = ["abi", "istifa", "necmi", "caps", "xg"];
 const TABLE_PERSONAS: FeedPersonaKey[] = ["caps", "abi", "xg", "istifa", "necmi"];
+const RECORD_PERSONAS: FeedPersonaKey[] = ["xg", "abi", "necmi", "caps", "istifa"];
 
 interface Draft {
   kind: FeedPostKind;
@@ -419,6 +424,42 @@ async function tableDraft(
   };
 }
 
+/** Rekor haberleri (`social/league-records.ts`): aynı anda kırılan rekorlar tek paylaşımda. */
+const recordNews = () =>
+  and(
+    eq(news.source, "system"),
+    eq(news.kind, "headline"),
+    sql`starts_with(${news.title}, ${RECORD_NEWS_TITLE_PREFIX})`,
+  );
+
+async function recordDraft(db: Db, at: Date, replies: number): Promise<Draft | null> {
+  const rows = await db
+    .select()
+    .from(news)
+    .where(and(recordNews(), eq(news.createdAt, at)))
+    .orderBy(asc(news.title), asc(news.id));
+  if (rows.length === 0) return null;
+  const clubIds = [...new Set(rows.flatMap((r) => r.clubIds))];
+  const names = await clubMap(db, clubIds);
+  const fixtureIds = [...new Set(rows.map((r) => r.fixtureId))];
+  return {
+    kind: "record",
+    tier: "routine",
+    prompt: recordPostPrompt(
+      rows.map((r) => ({ label: r.title.slice(RECORD_NEWS_TITLE_PREFIX.length), text: r.body })),
+      // Rekoru kıran kulüplerin (en çok ikisinin) taraftarı da yorum yazar.
+      personas(
+        RECORD_PERSONAS,
+        clubIds.slice(0, 2).map((id) => names.get(id)),
+      ),
+      replies,
+      await getSetting(db, "commentator.trollTone"),
+    ),
+    fixtureId: fixtureIds.length === 1 ? (fixtureIds[0] ?? null) : null,
+    clubIds,
+  };
+}
+
 async function claim(db: Db, key: string, attempts: number, now: Date): Promise<boolean> {
   const stale = new Date(now.getTime() - STALE_WORKING_MS);
   const rows = await db.execute<{ key: string }>(sql`
@@ -433,7 +474,7 @@ async function claim(db: Db, key: string, attempts: number, now: Date): Promise<
 
 /**
  * Yazılması gereken paylaşımlar, sırayla: basın toplantıları (kilit geçince), derbi öncesi, maç
- * sonuçları, takaslar, günün satışları (gün bitince), hafta sonu puan tablosu.
+ * sonuçları, takaslar, günün satışları (gün bitince), hafta sonu puan tablosu, kırılan rekorlar.
  */
 async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
   const gen = await getSetting(db, "commentator.generation");
@@ -529,6 +570,19 @@ async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
     tasks.push({
       key: `feed:table:${season}:${round}`,
       draft: () => tableDraft(db, season, round, replies),
+    });
+  }
+
+  // Kırılan rekorlar: aynı maç günü adımında yazılan rekor haberleri tek paylaşım olur.
+  const recordRuns = await db
+    .selectDistinct({ at: news.createdAt })
+    .from(news)
+    .where(and(recordNews(), gte(news.createdAt, since)))
+    .orderBy(asc(news.createdAt));
+  for (const { at } of recordRuns) {
+    tasks.push({
+      key: `feed:record:${at.toISOString()}`,
+      draft: () => recordDraft(db, at, replies),
     });
   }
 

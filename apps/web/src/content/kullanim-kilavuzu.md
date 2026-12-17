@@ -658,7 +658,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 - **Nerede:** Ana sayfadaki **Lig rekorları** bağlantısı. Herkese açık; yalnızca resmi maçlar (lig, kupa, play-off) sayılır, hükmen maçlar sayılmaz.
 - **Rekorlar:** En farklı galibiyet, en gollü maç, bir maçta en çok gol, en yüksek maç puanı; galibiyet, yenilmezlik ve galibiyetsizlik serileri; bir sezonda en çok gol ve asist, kariyerde en çok gol ve maç, en genç ve en yaşlı golcü; açık artırmada en yüksek bedel.
-- **Rekor kırılınca:** Haber akışına "Rekor" haberi düşer. Eşitlemek rekor kırmak sayılmaz; ilk yapan tutar. Lig sıfırlanınca rekorlar da sıfırlanır.
+- **Rekor kırılınca:** Haber akışına "Rekor" haberi düşer, sosyal akışta da "Rekor" paylaşımı yazılır. Eşitlemek rekor kırmak sayılmaz; ilk yapan tutar. Lig sıfırlanınca rekorlar da sıfırlanır.
 
 ### Ayın menajeri
 

@@ -5,7 +5,7 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
 /**
  * Sosyal akış (GAME_DESIGN › Sosyal akış; kullanıcı isteği, 2026-12-05): Haberler sayfasının
  * "Sosyal" sekmesi. Kurgusal futbol hesapları (yapay zeka) maç sonucu, derbi, kavga, transfer,
- * basın toplantısı ve puan tablosu üzerine kısa paylaşımlar ve ilk yorumları yazar; lig üyeleri
+ * basın toplantısı, puan tablosu ve kırılan lig rekorları üzerine kısa paylaşımlar ve ilk yorumları yazar; lig üyeleri
  * beğenir ve yorum yazar. Admin her yorumu ve paylaşımı gerekçeyle kaldırabilir (işlem kaydı).
  *
  * - Metinler sitede zaten görünen bilgiden yazılır; gizli oyuncu değerleri dil modeline gitmez.
@@ -20,7 +20,15 @@ export const FEED_PREVIEW_COMMENTS = 2;
 /** Paylaşım ayrıntısında dönen en çok yorum (en eskiden). */
 export const FEED_COMMENTS_MAX = 300;
 
-export const FEED_POST_KINDS = ["match", "derby", "brawl", "transfer", "press", "table"] as const;
+export const FEED_POST_KINDS = [
+  "match",
+  "derby",
+  "brawl",
+  "transfer",
+  "press",
+  "table",
+  "record",
+] as const;
 export const FeedPostKindSchema = z.enum(FEED_POST_KINDS);
 export type FeedPostKind = z.infer<typeof FeedPostKindSchema>;
 
@@ -31,6 +39,7 @@ export const FEED_POST_KIND_LABELS: Record<FeedPostKind, string> = {
   transfer: "Transfer",
   press: "Basın",
   table: "Puan tablosu",
+  record: "Rekor",
 };
 
 /** Kurgusal hesap (yapay zeka). Kulüp taraftar hesabında `clubId` dolu. */
