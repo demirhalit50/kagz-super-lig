@@ -475,6 +475,12 @@ export const MODEL = {
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
     pressSpentAt: 45,
+    /**
+     * Düşük pres (alçak blok, 0.42.0): kendi ceza sahası önünde (bant 3–4) pres eksiğinin kapanan
+     * payı. 1: blok orada normal basar, rakip yalnızca kendi yarısında rahat dolaşır. Önce pres 1
+     * her rakibe karşı −0,05 ile −0,14 arası zarar ettiriyordu.
+     */
+    lowBlockHold: 1,
     /** Dar savunma: orta ve kanat oyunu kolaylaşır, merkez zorlaşır (genişlik farkı başına). */
     narrowCross: 0.1,
     narrowWing: 0.05,
@@ -624,10 +630,14 @@ export const MODEL = {
     /** Sert: faulün kartla bitme oranı ×(1+k); dikkatli: ÷(1+k). */
     aggressionCard: 0.3,
     // --- Yakın markaj ---
-    /** Markajdaki oyuncunun topu alma ağırlığı bu oranda azalır. */
-    tightReceive: 0.45,
+    /**
+     * Markajdaki oyuncunun topu alma ağırlığı bu oranda azalır. 0.42.0: 0,45 → 0,6 ve başarı
+     * 0,3 → 0,45; yıldıza yakın markaj bile zarar ettiriyordu (3000 maç: yıldıza −0,01, sıradan
+     * orta sahaya −0,09; yeni değerlerle bkz. GAME_DESIGN › Zayıf seçeneklere karşılık).
+     */
+    tightReceive: 0.6,
     /** Markajdaki oyuncunun pas, çalım ve top kontrolü başarı oranı ÷(1+k). */
-    tightSuccess: 0.3,
+    tightSuccess: 0.45,
     /** Markajı yapan oyuncunun kondisyon kaybı bu oranda artar. */
     tightDrain: 0.25,
     /** Markajı yapan oyuncunun kendi bölgesindeki savunma ağırlığı bu oranda azalır. */
@@ -839,10 +849,14 @@ export const MODEL = {
     blockDrain: 0.15,
     /** İçeri davet et: rakip orta ağırlığı ×; orta kafa gücü farkına duyarlı (puan başına k); merkez ÷(1+k). */
     inviteMore: 1.5,
-    inviteAerial: 0.15,
+    inviteAerial: 0.5,
     /** İçeri davet edilen rakip ortayı rahat yapar: orta ×(1+k). */
     inviteFree: 0.3,
-    inviteCentral: 0.05,
+    /**
+     * 0.42.0: kafa duyarlılığı 0,15 → 0,5, merkez 0,05 → 0,3. Önce en iyi durumunda bile zarar
+     * ettiriyordu (havada güçlü savunma −0,03).
+     */
+    inviteCentral: 0.3,
     // --- Kaleci dağıtımı ---
     /** Hızlı çıkar: kaleci topu alınca kontra olasılığı (taban) ve öne çıkmış rakibe göre (hat + anlayış puanı başına k). */
     fastCounter: 0.3,
@@ -871,15 +885,27 @@ export const MODEL = {
     doubleVacate: 0.35,
     // --- Oyuncu talimatları ---
     /** İleri çık: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1−k), arkasındaki boşluk (k). */
-    forwardAdvance: 0.07,
-    forwardShot: 1.25,
+    forwardAdvance: 0.1,
+    forwardShot: 1.35,
     forwardPush: 0.04,
-    forwardVacate: 0.25,
+    /**
+     * 0.42.0: ilerleme 0,07 → 0,1, şut 1,25 → 1,35, boşluk 0,25 → 0,15; topla buluşma ve orta
+     * eklendi. Önce hücumcu bekle de golcü orta sahayla da zarar ettiriyordu (−0,05).
+     */
+    forwardVacate: 0.15,
+    /** İleri çıkan oyuncu son üçte birde (bant 3–4) topla daha çok buluşur: ağırlık ×. */
+    forwardInvolve: 1.4,
+    /** İleri çıkan oyuncunun orta ağırlığı ×. */
+    forwardCross: 1.4,
     /** Yerinde kal: x, şut ağırlığı ×, ileri pas payı; savunmadaki ağırlığı ×(1+k). */
-    holdAdvance: -0.05,
-    holdShot: 0.8,
-    holdPush: -0.02,
-    holdCover: 0.35,
+    holdAdvance: -0.08,
+    holdShot: 1,
+    holdPush: -0.06,
+    /**
+     * 0.42.0: koruma 0,35 → 0,15, ilerleme −0,05 → −0,08, ileri pas −0,02 → −0,06, şut 0,8 → 1.
+     * Önce bedavaydı (orta sahada nötr rakibe +0,07); daha az şut bedel değil kazançtı.
+     */
+    holdCover: 0.15,
     /** Daha çok şut / pas: şut ağırlığı ×; daha çok pasta ileri pas payı ve çalım ×. */
     shootMore: 1.5,
     passMoreShot: 0.7,

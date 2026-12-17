@@ -36,7 +36,9 @@ export function pressFreshness(averageCondition: number): number {
  * - teknikçe zayıf topa sahip oyuncuya ve kısa pasla çıkan takıma karşı büyür,
  * - presleyen takım yoruldukça küçülür,
  * - presleyen takımın ortalama çalışkanlığıyla (`workRate`, verilmezse ortalama) büyür ya da küçülür.
- * Düşük pres (3 ve altı) olduğu gibi kalır.
+ * Düşük pres (3'ün altı, alçak blok): rakip kendi yarısında rahat dolaşır, ama blok kendi ceza
+ * sahası önünde (`band`: topa sahip takımın gözünden bant 3–4) yerini korur ve orada eksiğin
+ * `lowBlockHold` kadarını kapatır. Bant verilmezse orta saha sayılır.
  */
 export function effectivePressing(
   pressing: number,
@@ -45,9 +47,11 @@ export function effectivePressing(
   averageCondition: number,
   s: number,
   workRate: number = MODEL.pivot.outfield,
+  band: Band = 2,
 ): number {
   const extra = dev3(pressing);
-  if (extra <= 0) return pressing;
+  if (extra < 0) return band >= 3 ? 3 + extra * (1 - clamp(k(C.lowBlockHold, s), 0, 1)) : pressing;
+  if (extra === 0) return pressing;
   const vulnerability =
     scale(-(passSkill(holder) - MODEL.pivot.outfield), k(C.pressTechnique, s)) *
     scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s));

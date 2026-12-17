@@ -67,6 +67,13 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     expect(effectivePressing(5, attrs(), B3, 100, 1, 6)).toBeLessThan(base);
     expect(effectivePressing(5, attrs(), B3, 100, 1, 10)).toBe(base);
     expect(effectivePressing(3, attrs(), B3, 100, 1, 18)).toBe(3);
+    // Düşük pres (alçak blok): rakibin kendi yarısında gevşek, kendi ceza sahamızın önünde
+    // (bant 3–4) blok yerini korur; güç 0 iken eskisi gibi.
+    expect(effectivePressing(1, attrs(), B3, 100, 1, 10, 1)).toBe(1);
+    expect(effectivePressing(1, attrs(), B3, 100, 1, 10, 2)).toBe(1);
+    expect(effectivePressing(1, attrs(), B3, 100, 1, 10, 3)).toBe(3);
+    expect(effectivePressing(2, attrs(), B3, 100, 1, 10, 4)).toBe(3);
+    expect(effectivePressing(1, attrs(), B3, 100, 0, 10, 4)).toBe(1);
     expect(pressFreshness(100)).toBe(1);
     expect(pressFreshness(MODEL.counters.pressSpentAt)).toBe(0);
   });

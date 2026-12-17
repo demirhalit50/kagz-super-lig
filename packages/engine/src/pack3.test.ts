@@ -356,7 +356,9 @@ describe("oyun tarzı: kurallar", () => {
     const hold = style.styledBias(base, cm, "balanced", { positioning: "holdPosition" }, 1);
     expect(forward.advance).toBeGreaterThan(base.advance);
     expect(forward.shot).toBeGreaterThan(base.shot);
+    expect(forward.cross).toBeGreaterThan(base.cross);
     expect(hold.advance).toBeLessThan(base.advance);
+    expect(hold.forward).toBeLessThan(base.forward);
     expect(style.styledBias(base, cm, "balanced", { focus: "shootMore" }, 1).shot).toBeGreaterThan(
       base.shot,
     );
@@ -368,6 +370,11 @@ describe("oyun tarzı: kurallar", () => {
     expect(style.coverage({ freeRole: true }, 1)).toBeLessThan(1);
     expect(style.involvement({ freeRole: true }, 3, 1)).toBeGreaterThan(1);
     expect(style.involvement({ freeRole: true }, 1, 1)).toBe(1);
+    // İleri çıkan son üçte birde topla daha çok buluşur; gerisinde ve güç 0 iken değişmez.
+    expect(style.involvement({ positioning: "getForward" }, 3, 1)).toBeGreaterThan(1);
+    expect(style.involvement({ positioning: "getForward" }, 2, 1)).toBe(1);
+    expect(style.involvement({ positioning: "getForward" }, 4, 0)).toBe(1);
+    expect(style.involvement({ positioning: "holdPosition" }, 4, 1)).toBe(1);
     expect(style.exposeOdds(0.5, 1)).toBeGreaterThan(1);
     // Yerinde kalanın koruması: negatif boşluk rakibin başarısını düşürür.
     expect(style.exposeOdds(-0.2, 1)).toBeLessThan(1);

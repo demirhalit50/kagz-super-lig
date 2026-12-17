@@ -752,6 +752,12 @@ const SCENARIOS: Scenario[] = [
   },
   {
     group: "oyun tarzı",
+    name: "içeri davet et · merkezden oynayan rakip (+)",
+    option: ins({ crossDefense: "invite" }),
+    them: ins({ attackSide: "center" }),
+  },
+  {
+    group: "oyun tarzı",
     name: "kaleci hızlı çıkar · nötr rakip",
     option: ins({ keeperDistribution: "fast" }),
   },
@@ -787,14 +793,43 @@ const SCENARIOS: Scenario[] = [
   },
   {
     group: "oyuncu talimatı",
+    name: "bekler ileri çık · ortası zayıf bekler (−)",
+    option: personal(fullBacks, { positioning: "getForward" }),
+    us: shift(fullBacks, ["crossing", "dribbling"], -5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha ileri çık · nötr rakip",
+    option: personal(midfield, { positioning: "getForward" }),
+  },
+  {
+    group: "oyuncu talimatı",
     name: "orta saha ileri çık · golcü orta saha (+)",
     option: personal(midfield, { positioning: "getForward" }),
     us: shift(midfield, ["shooting", "composure"], 5),
   },
   {
     group: "oyuncu talimatı",
+    name: "orta saha ileri çık · şutu zayıf orta saha (−)",
+    option: personal(midfield, { positioning: "getForward" }),
+    us: shift(midfield, ["shooting", "composure"], -5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha ileri çık · hemen ileri oynayan rakip (−)",
+    option: personal(midfield, { positioning: "getForward" }),
+    them: ins({ transition: "direct" }),
+  },
+  {
+    group: "oyuncu talimatı",
     name: "orta saha yerinde kal · nötr rakip",
     option: personal(midfield, { positioning: "holdPosition" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha yerinde kal · hemen ileri oynayan rakip (+)",
+    option: personal(midfield, { positioning: "holdPosition" }),
+    them: ins({ transition: "direct" }),
   },
   {
     group: "oyuncu talimatı",

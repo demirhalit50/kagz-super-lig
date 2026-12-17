@@ -98,7 +98,8 @@ describe("olay seçici: talimatlar, roller ve özellikler maçta fark yaratır",
   it("yoğun pres rakibin pas isabetini düşürür ama daha çok faul yaptırır", () => {
     const high = play(withInstructions(A, { pressing: 5 }), B, "pressing");
     const low = play(withInstructions(A, { pressing: 1 }), B, "pressing");
-    expect(passAccuracy(high, "away")).toBeLessThan(passAccuracy(low, "away") - 0.02);
+    // Düşük pres alçak blok kurar (motor 0.42.0): ceza sahası önünde normal basar, fark azaldı.
+    expect(passAccuracy(high, "away")).toBeLessThan(passAccuracy(low, "away") - 0.015);
     expect(count(high, "foul", "home")).toBeGreaterThan(1.15 * count(low, "foul", "home"));
   });
 
