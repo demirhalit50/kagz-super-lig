@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { playersByClub } from "@/mocks/data";
 import { InstructionsEditor } from "./InstructionsEditor";
+import { hasFullBacks } from "./Pack3Editors";
 import {
   advancedCount,
   autoFill,
@@ -96,8 +97,16 @@ describe("taktik paket 3 (taslak)", () => {
 });
 
 describe("taktik ekranında paket 3", () => {
-  function Harness({ pack3, advanced }: { pack3: boolean; advanced: boolean }) {
-    const [d, setD] = useState(base());
+  function Harness({
+    pack3,
+    advanced,
+    formation = "4-4-2",
+  }: {
+    pack3: boolean;
+    advanced: boolean;
+    formation?: "4-4-2" | "3-5-2";
+  }) {
+    const [d, setD] = useState(() => autoFill(players, formation));
     return (
       <InstructionsEditor
         draft={d}
@@ -118,6 +127,18 @@ describe("taktik ekranında paket 3", () => {
     unmount();
     render(<Harness pack3 advanced={false} />);
     expect(screen.queryByRole("heading", { name: "Oyuncu talimatları" })).toBeNull();
+  });
+
+  it("beksiz dizilişte bek bindirmesinin etkisiz olduğu yazılır", () => {
+    const note = /Bu dizilişte bek yok/;
+    const { unmount } = render(<Harness pack3 advanced />);
+    expect(screen.queryByText(note)).toBeNull();
+    unmount();
+    const view = render(<Harness pack3 advanced formation="3-5-2" />);
+    expect(screen.getAllByText(note).length).toBeGreaterThan(0);
+    view.unmount();
+    expect(hasFullBacks("3-5-2")).toBe(false);
+    expect(hasFullBacks("4-3-3")).toBe(true);
   });
 
   it("oyun tarzı, hedef forvet, oyuncu ve rakip talimatı seçilir", () => {

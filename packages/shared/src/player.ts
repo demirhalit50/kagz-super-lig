@@ -69,7 +69,7 @@ export const PERSONALITY_LABELS: Record<Personality, string> = {
 export const PERSONALITY_DESCRIPTIONS: Record<Personality, string> = {
   standard: "Maçta ek bir etkisi yok.",
   ambitious: "Derbide, kupa finalinde ve play-off maçında bütün özellikleri biraz artar.",
-  lazy: "75. dakikadan sonra kondisyonu daha hızlı düşer.",
+  lazy: "Maçta çalışkanlığı 3 puan düşük sayılır; 75. dakikadan sonra kondisyonu daha hızlı düşer.",
   professional: "Günün formu çok kötü çıkmaz; çıkarsa kötü sayılır.",
   mediaDarling: "Basın toplantısının moral etkisi onda iki katıdır.",
 };

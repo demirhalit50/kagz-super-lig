@@ -418,6 +418,7 @@ export function MatchStage({
                 />
                 <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
                 <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
+                <StatBar label="Ofsayt" home={live.offsides.home} away={live.offsides.away} />
                 <PressureChart
                   slices={pressure}
                   totalSlices={Math.max(fullPressure.length, FULL_MATCH_SLICES)}

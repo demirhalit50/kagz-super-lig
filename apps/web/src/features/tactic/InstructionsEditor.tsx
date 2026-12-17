@@ -344,6 +344,7 @@ export function InstructionsEditor({
               prefix="base"
               values={effectivePlayStyle(draft.rest.instructions)}
               onChange={(k, v) => onChange(setPlayStyle(draft, k, v))}
+              formation={draft.formation}
             />
             {effectivePlayStyle(draft.rest.instructions).targetForward && (
               <div className="mt-3">
@@ -443,6 +444,9 @@ export function InstructionsEditor({
                             prefix={s.key}
                             values={effectivePlayStyle(draft.rest.instructions, values)}
                             onChange={(k, v) => onChange(setScenarioPlayStyle(draft, s.key, k, v))}
+                            formation={
+                              draft.rest.scenarioShapes?.[s.key]?.formation ?? draft.formation
+                            }
                           />
                         </div>
                       )}

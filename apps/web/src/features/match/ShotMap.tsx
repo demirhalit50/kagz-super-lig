@@ -2,20 +2,23 @@ import { formatMatchMinute, PITCH_LENGTH as L, PITCH_WIDTH as W, type Side } fro
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PitchMarkings } from "./Pitch";
-import { SHOT_OUTCOME_LABELS, type ReportShot } from "./report";
+import { shotOutcomeLabel, type ReportShot } from "./report";
 
 const COLOR: Record<Side, string> = { home: "var(--color-home)", away: "var(--color-away)" };
+
+/** Direkten dönen şutun çemberi noktalı (auta giden kesik çizgiden ayrılsın). */
+const WOODWORK_DASH = "3 6";
 
 /** Daire yarıçapı (desimetre): xG ile büyür, en küçüğü de dokunulabilir kalır. */
 const radius = (xg: number) => 12 + Math.sqrt(Math.max(0, xg)) * 34;
 
 const describe = (s: ReportShot, team: string) =>
-  `${s.minute}. dakika, ${s.name} (${team}), xG ${s.xg.toFixed(2)}, ${SHOT_OUTCOME_LABELS[s.outcome]}`;
+  `${s.minute}. dakika, ${s.name} (${team}), xG ${s.xg.toFixed(2)}, ${shotOutcomeLabel(s)}`;
 
 /**
  * Şut haritası: iki takımın şutları tek sahada (ev sahibi sağdaki kaleye, deplasman soldakine).
  * Daire büyüklüğü xG; gol dolu, kaleyi bulan (kurtarış) düz çizgi, auta ya da engellenen kesik
- * çizgi. Bir şuta dokununca dakikası, atanı ve xG'si altta yazar (üzerine gelme gerekmez).
+ * çizgi, direkten dönen noktalı çizgi. Bir şuta dokununca dakikası, atanı ve xG'si altta yazar (üzerine gelme gerekmez).
  */
 export function ShotMap({
   shots,
@@ -98,7 +101,13 @@ export function ShotMap({
                 fill={s.outcome === "goal" ? COLOR[s.side] : "rgba(14,20,27,0.35)"}
                 stroke={s.outcome === "goal" ? "#fff" : COLOR[s.side]}
                 strokeWidth={s.outcome === "goal" ? 3 : 5}
-                strokeDasharray={s.outcome === "block" || s.outcome === "miss" ? "8 6" : undefined}
+                strokeDasharray={
+                  s.woodwork
+                    ? WOODWORK_DASH
+                    : s.outcome === "block" || s.outcome === "miss"
+                      ? "8 6"
+                      : undefined
+                }
               />
               {active && (
                 <circle cx={s.x} cy={s.y} r={r + 9} fill="none" stroke="#fff" strokeWidth={4} />
@@ -118,7 +127,7 @@ export function ShotMap({
             </span>
             <span className="text-muted">
               {" "}
-              · xG {current.xg.toFixed(2)} · {SHOT_OUTCOME_LABELS[current.outcome]}
+              · xG {current.xg.toFixed(2)} · {shotOutcomeLabel(current)}
             </span>
           </>
         ) : (
@@ -130,13 +139,14 @@ export function ShotMap({
         <Legend kind="goal" label="Gol" />
         <Legend kind="save" label="Kaleyi buldu" />
         <Legend kind="miss" label="Auta / engellendi" />
+        {shots.some((s) => s.woodwork) && <Legend kind="woodwork" label="Direkten döndü" />}
         <li className="text-[11px] text-muted">Büyük daire = yüksek xG</li>
       </ul>
     </figure>
   );
 }
 
-function Legend({ kind, label }: { kind: "goal" | "save" | "miss"; label: string }) {
+function Legend({ kind, label }: { kind: "goal" | "save" | "miss" | "woodwork"; label: string }) {
   return (
     <li className="flex items-center gap-1.5 text-[11px] text-muted">
       <svg viewBox="0 0 12 12" className="size-3 shrink-0" aria-hidden>
@@ -146,7 +156,7 @@ function Legend({ kind, label }: { kind: "goal" | "save" | "miss"; label: string
           r={4.5}
           className={cn(kind === "goal" ? "fill-muted" : "fill-none", "stroke-muted")}
           strokeWidth={1.5}
-          strokeDasharray={kind === "miss" ? "2.5 1.5" : undefined}
+          strokeDasharray={kind === "miss" ? "2.5 1.5" : kind === "woodwork" ? "1 1.5" : undefined}
         />
       </svg>
       {label}

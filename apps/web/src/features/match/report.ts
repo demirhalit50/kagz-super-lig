@@ -1,4 +1,4 @@
-import type { MatchDetail, MatchEvent, Score, Side } from "@kagz/shared";
+import type { MatchDetail, MatchEvent, Score, Side, Woodwork } from "@kagz/shared";
 import { highlightMoments } from "@/features/goal3d/highlights";
 
 export interface ReportGoal {
@@ -164,6 +164,15 @@ export interface ReportShot {
   y: number;
   xg: number;
   outcome: ShotOutcome;
+  /** Auta giden şut direkten döndüyse hangi direk (`miss` olayının `woodwork`'ü). */
+  woodwork?: Woodwork;
+}
+
+/** Şutun sonucu yazıyla; direkten dönen şut "Auta" yerine "Direkten döndü". */
+export function shotOutcomeLabel(s: Pick<ReportShot, "outcome" | "woodwork">): string {
+  if (s.woodwork === "bar") return "Üst direkten döndü";
+  if (s.woodwork === "post") return "Direkten döndü";
+  return SHOT_OUTCOME_LABELS[s.outcome];
 }
 
 /**
@@ -179,6 +188,7 @@ export function reportShots(match: MatchDetail): ReportShot[] {
       .slice(i + 1, i + 4)
       .find((n) => SHOT_OUTCOMES.has(n.type) || n.type === "shot");
     const outcome = next && next.type !== "shot" ? (next.type as ShotOutcome) : "miss";
+    const woodwork = next?.type === "miss" ? next.woodwork : undefined;
     out.push({
       minute: e.minute,
       ...(e.added !== undefined ? { added: e.added } : {}),
@@ -189,6 +199,7 @@ export function reportShots(match: MatchDetail): ReportShot[] {
       y: e.snapshot.ball[1],
       xg: e.xg,
       outcome,
+      ...(woodwork ? { woodwork } : {}),
     });
   });
   return out;
