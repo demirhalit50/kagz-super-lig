@@ -7,6 +7,7 @@ import { TradeCard } from "@/features/trade/TradeCard";
 import { fullName } from "@/features/squad/player-utils";
 import { useClubTrades, useClubs, useMe } from "@/hooks/queries";
 import { formatRemaining } from "@/lib/format";
+import { HowItWorks } from "@/components/HowItWorks";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
 
 /** Geçmişte gösterilen en çok teklif. */
@@ -92,10 +93,13 @@ export function TradePage() {
           "Takas yalnızca transfer dönemi açıkken yapılır; dönem kapanınca açık teklifler düşer."
         )}
       </p>
-      <p className="-mt-2 text-xs text-muted">
-        Oyuncu karşılığında oyuncu, para ya da ikisi. Küçük taraf büyüğün en az %
-        {Math.round((1 - rules.maxValueGap) * 100)}'i olmalı; oyuncular sözleşmesiyle geçer.
-      </p>
+      <HowItWorks>
+        <p>Oyuncu karşılığında oyuncu, para ya da ikisi verilebilir.</p>
+        <p>
+          Küçük taraf büyüğün en az %{Math.round((1 - rules.maxValueGap) * 100)}'i olmalı; oyuncular
+          sözleşmesiyle geçer.
+        </p>
+      </HowItWorks>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-display text-lg font-bold">Gelen teklifler</h2>

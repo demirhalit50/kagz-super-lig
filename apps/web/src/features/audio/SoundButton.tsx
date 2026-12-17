@@ -34,7 +34,8 @@ export function SoundButton() {
   );
 }
 
-function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () => void }) {
+/** Ses ayarları penceresi (başlıktaki düğme ve telefondaki hesap menüsü açar). */
+export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () => void }) {
   const titleId = useId();
   const volumeId = useId();
   useEffect(() => {

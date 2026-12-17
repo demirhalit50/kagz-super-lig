@@ -14,7 +14,8 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { fullName, keyAttributes } from "./player-utils";
 import { PlayerStatus } from "./PlayerStatus";
-import { AbilityBadge, AttributeBadge } from "@/components/AbilityBadge";
+import { AbilityBadge, AttributeBar } from "@/components/AbilityBadge";
+import { displayAttribute } from "@/lib/attribute-scale";
 
 /**
  * Mobil kadro kartı (390 px için tasarlandı). `onOpen` verilirse kartın tamamı dokunulabilir
@@ -94,12 +95,16 @@ export function PlayerCard({
             </span>
           )}
         </div>
-        <dl className="mt-2 grid grid-cols-4 gap-1">
+        {/* Öne çıkan dört özellik: sayı ve ince çubuk (renkli kutu yalnızca MY'de). */}
+        <dl className="mt-2 grid grid-cols-4 gap-x-3 gap-y-1">
           {keyAttributes(player).map((a) => (
-            <div key={a.key} className="rounded-md bg-surface-2 px-1.5 py-1 text-center">
-              <dt className="truncate text-[10px] text-muted">{a.label}</dt>
-              <dd className="mt-0.5">
-                <AttributeBadge raw={a.value} />
+            <div key={a.key} className="min-w-0">
+              <dt className="truncate text-[11px] text-muted">{a.label}</dt>
+              <dd className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold tabular-nums">
+                  {displayAttribute(a.value)}
+                </span>
+                <AttributeBar raw={a.value} className="min-w-0 flex-1" />
               </dd>
             </div>
           ))}

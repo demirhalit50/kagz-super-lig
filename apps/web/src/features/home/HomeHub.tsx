@@ -27,7 +27,7 @@ import {
   Shirt,
   ChartColumn,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { ClubEmblems } from "@/components/ClubEmblems";
@@ -70,7 +70,10 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
   const budget = finance.data?.summary.budget;
   return (
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
-      <Card className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2">
+      <Card
+        className="club-hero flex flex-col gap-3 rounded-xl p-4 transition-colors hover:bg-surface-2"
+        style={{ "--hero-color": club.primaryColor } as CSSProperties}
+      >
         <div className="flex items-center gap-3">
           <ClubEmblems club={club} />
           <div className="min-w-0 flex-1">

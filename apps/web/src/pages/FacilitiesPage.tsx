@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FacilityArt } from "@/features/facilities/FacilityArt";
 import { Button } from "@/components/ui/button";
+import { HowItWorks } from "@/components/HowItWorks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubFacilities, useClubs, useMe, useUpgradeFacility } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";
@@ -81,17 +82,19 @@ function FacilityList({ data, isOwn }: { data: ClubFacilities; isOwn: boolean })
         <p className="rounded-md border border-border bg-surface px-3 py-2 text-sm">
           Kullanılabilir bütçe{" "}
           <strong className="tabular-nums">{formatMoney(data.available)}</strong>
-          <span className="block text-xs text-muted">
-            İnşaat bedeli başlarken peşin düşer; inşaat{" "}
-            {shortest === longest ? shortest : `seviyeye göre ${shortest}–${longest}`} gün sürer ve
-            iptal edilemez. Bu sürede eski seviye geçerlidir.
-          </span>
         </p>
       )}
+      <HowItWorks>
+        <p>
+          İnşaat bedeli başlarken peşin düşer; inşaat{" "}
+          {shortest === longest ? shortest : `seviyeye göre ${shortest}–${longest}`} gün sürer ve
+          iptal edilemez. Bu sürede eski seviye geçerlidir.
+        </p>
+        <p>Seviye arttıkça getiri azalır, bakım maliyeti artar.</p>
+      </HowItWorks>
       <FacilityCard facility={data.stadium} data={data} isOwn={isOwn} />
       <FacilityCard facility={data.academy} data={data} isOwn={isOwn} />
       {data.scoutNetwork && <FacilityCard facility={data.scoutNetwork} data={data} isOwn={isOwn} />}
-      <p className="text-xs text-muted">Seviye arttıkça getiri azalır, bakım maliyeti artar.</p>
     </>
   );
 }

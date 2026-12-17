@@ -27,6 +27,7 @@
   - **Tek kişilik davet:** Bazen bir kulüple birlikte gelir. Şifreni belirlediğin an o kulübün menajeri olursun.
   - **Grup bağlantısı:** WhatsApp grubuna atılan tek bir bağlantıdır. Açan herkes kendi e-postası, adı ve şifresiyle üye olur. Bağlantının süresi vardır (varsayılan 12 saat).
 - **Şifremi unuttum:** Giriş ekranındaki bağlantıya tıkla. E-postana tek kullanımlık, süreli bir sıfırlama bağlantısı gelir.
+- **Hesap menüsü:** Telefonda üst çubuğun sağındaki **kişi** simgesine dokun: **Hesabım** (ad, şifre, e-posta ve bildirimler; **Profil** sayfası), **Ses**, **Nasıl oynanır** ve **Çıkış yap** burada. Bilgisayarda bunlar yan menünün altındadır.
 - **Mesaj kutusu:** Üst menüdeki **zarf** simgesi **Mesajlar** sayfasını açar; üstündeki sayı okunmamış mesajlarındır. Şunlar buraya düşer:
   - takımına gelen ve takımından giden oyuncular (açık artırma, takas),
   - günlük antrenman raporu (gelişen oyuncular),
@@ -72,6 +73,8 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | **Kara market** | Jetonla kozmetik ve trol                                                                                                                                                   |
 | **Admin**       | Yalnızca lig yöneticisi                                                                                                                                                    |
 
+**Nasıl çalışır?** Antrenman, Tesisler, Takas, PAF takım ve Ödüller sayfalarında kuralların özeti bu satırdadır; dokununca açılır, yeniden dokununca kapanır.
+
 **Ana sayfadaki kısayollar:**
 
 Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. Telefonda grup düğmesine dokununca o grubun kısayolları açılır; bilgisayarda dört grup birden görünür. Senden bir şey bekleyen sayfanın (ör. oylaması açık **Haftanın golü**) kısayolunda ve grubunda kırmızı nokta durur.
@@ -97,7 +100,7 @@ Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. T
 | **İşlem kaydı**           | Yöneticinin yaptığı her işlemin herkese açık, silinemeyen kaydı |
 | **Nasıl oynanır**         | Kısa tur ve bu kılavuz                                          |
 
-- **Oyuncu sayfası:** Herhangi bir oyuncunun adına dokununca açılır. Özellikler, MY, potansiyel aralığı, gelişim grafiği ve sezon puan ortalaması burada görünür. Kendi oyuncun için **Sözleşme ve satış** bölümü de buradadır: **Sözleşmeyi yenile**, **Transfer havuzuna koy**, **Havuzdan geri al**, **Lige sat**, **Serbest bırak**. Başka kulübün oyuncusuna buradan **takas teklifi** de yapılır.
+- **Oyuncu sayfası:** Herhangi bir oyuncunun adına dokununca açılır. Üstte oyuncunun kimliği, MY, potansiyel aralığı ve sezon puan ortalaması; altında özellikler ve gelişim grafiği görünür. Kendi oyuncun için **Sözleşme ve satış** bölümü sayfanın sonundadır; üstteki **Sözleşme** satırı maaşı ve kalan sezonu gösterir, dokununca o bölüme iner. Bölümde: **Sözleşmeyi yenile**, **Transfer havuzuna koy**, **Havuzdan geri al**, **Lige sat** ve öbürlerinden ayrı duran, geri alınamayan **Serbest bırak**. Başka kulübün oyuncusuna buradan **takas teklifi** de yapılır.
 - **Kulüp sayfası:** Bir kulübün adına dokununca açılır. Kadro, menajer kartı, sponsor, müze ve **Dostluk maçı teklif et** buradadır.
 
 ## 3. Lig, sezon ve takvim
@@ -138,6 +141,7 @@ Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. T
 - **Zihinsel:** Oyun görüşü, pozisyon alma, karar verme, soğukkanlılık, çalışkanlık.
 - **Fiziksel:** Hız, kondisyon, güç, çeviklik.
 - **Kaleci:** Refleks, pozisyon, top tutma, çıkışlar (yalnızca kalecilerde).
+- **Ekranda:** MY renkli kutuda durur. Özellikler sayı ve yanında ince bir çubukla gösterilir; çubuğun uzunluğu ve rengi değeri anlatır (kırmızı zayıf, sarı orta, yeşil iyi).
 
 ### MY ve potansiyel
 
@@ -794,7 +798,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
   - **Seçim:** Kulübüm › **Marş ve gol müziği**. Telifsiz hazır listeden seçersin ya da kendi MP3'ünü yüklersin; her parçayı önce **Dinle** ile dinleyebilirsin.
   - **Yükleme:** Marş en çok 30 saniye ve 600 KB, gol müziği en çok 15 saniye ve 300 KB, MP3. Yalnızca kullanma hakkın olan bir müzik yükle.
   - **Nerede çalar:** Maç başında ev sahibinin marşı; golde golü atan takımın gol müziği (deplasman takımı da); maç bitince kazananın marşı (beraberlikte çalmaz). 3D gol tekrarında da gol müziği çalar. Herkesin marşını ve gol müziğini kulüp sayfasında dinleyebilirsin.
-  - Maçta duymak için üst çubuktaki hoparlörden ses ve maç sesleri açık olmalı.
+  - Maçta duymak için ses ayarından (telefonda üst çubuktaki kişi simgesi › **Ses**, bilgisayarda yan menüdeki hoparlör) ses ve maç sesleri açık olmalı.
   - **Değiştirme:** İstediğin zaman, sınırsız.
 - **Ara dönemde:** Arma, maskot ve forma değişikliği sınırsızdır ve hakkı harcamaz.
 - **Uygunsuz içerik:** Yönetici kaldırabilir; kaldırma işlem kaydına düşer.

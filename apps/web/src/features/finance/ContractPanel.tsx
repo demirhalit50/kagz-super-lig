@@ -1,4 +1,5 @@
 import { ApiRequestError, type PlayerWage } from "@kagz/shared";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,43 @@ function errorText(err: unknown): string {
 /** Sözleşmenin son sezonu mu (yenilenmezse sezon sonunda serbest kalır)? */
 export const isExpiring = (w: Pick<PlayerWage, "contractSeasonsLeft">) =>
   w.contractSeasonsLeft <= 1;
+
+/** Oyuncu sayfasında sözleşme kartının çapası (üstteki özet satırı buraya kaydırır). */
+const CONTRACT_ANCHOR = "sozlesme";
+
+/**
+ * Oyuncu sayfasının başındaki tek satırlık sözleşme özeti: maaş, kalan sezon, biten sözleşme
+ * uyarısı. Dokununca sayfanın altındaki "Sözleşme ve satış" kartına kayar (işlemler orada).
+ */
+export function ContractSummary(props: { clubId: string; playerId: string }) {
+  if (!isFeatureReady("contracts")) return null;
+  return <ContractSummaryInner {...props} />;
+}
+
+function ContractSummaryInner({ clubId, playerId }: { clubId: string; playerId: string }) {
+  const wage = useClubFinance(clubId).data?.wages.find((w) => w.playerId === playerId);
+  if (!wage) return null;
+  return (
+    <a
+      href={`#${CONTRACT_ANCHOR}`}
+      onClick={(e) => {
+        const card = document.getElementById(CONTRACT_ANCHOR);
+        if (!card?.scrollIntoView) return;
+        e.preventDefault();
+        const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        card.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+      }}
+      className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm hover:bg-surface-2"
+    >
+      <span className="text-muted">Sözleşme</span>
+      <span className="font-semibold tabular-nums">{formatMoney(wage.salary)}/sezon</span>
+      <span className="text-muted">· {wage.contractSeasonsLeft} sezon</span>
+      {isExpiring(wage) && <Badge variant="danger">Bitiyor</Badge>}
+      {wage.listed && <Badge variant="outline">Havuzda</Badge>}
+      <ChevronDown className="ml-auto size-4 shrink-0 text-muted" aria-hidden />
+    </a>
+  );
+}
 
 /**
  * Kendi oyuncunun sözleşmesi ve satışı (GAME_DESIGN › Oyuncu satma ve bırakma, sözleşme
@@ -91,6 +129,8 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
     },
   ];
   const visible = actions.filter((a) => a.show);
+  const safe = visible.filter((a) => !a.danger);
+  const danger = visible.filter((a) => a.danger);
   const pending = Object.values(ops).some((m) => m.isPending);
   const error = Object.values(ops).find((m) => m.error)?.error;
   const done = Object.entries(ops).find(([, m]) => m.isSuccess)?.[0] as Action | undefined;
@@ -102,7 +142,7 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
   }
 
   return (
-    <Card>
+    <Card id={CONTRACT_ANCHOR} className="scroll-mt-20">
       <CardHeader>
         <CardTitle>Sözleşme ve satış</CardTitle>
       </CardHeader>
@@ -140,16 +180,16 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
           </p>
         )}
 
-        {visible.length > 0 && (
+        {safe.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
-            {visible.map((a) => (
+            {safe.map((a) => (
               <Button
                 key={a.key}
                 variant={picked === a.key ? "default" : "outline"}
                 aria-pressed={picked === a.key}
                 className={cn(
-                  "min-h-11 whitespace-normal px-2 text-center",
-                  a.danger && picked !== a.key && "text-danger",
+                  "min-h-11 px-2 text-center whitespace-normal",
+                  safe.length % 2 === 1 && "last:col-span-2",
                 )}
                 onClick={() => setPicked(picked === a.key ? null : a.key)}
               >
@@ -158,6 +198,27 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
             ))}
           </div>
         )}
+        {/* Geri alınmayan işlem öbürlerinden ayrı durur (yanlışlıkla basılmasın). */}
+        {danger.map((a) => (
+          <div
+            key={a.key}
+            className="flex items-center justify-between gap-3 border-t border-border pt-3"
+          >
+            <p className="min-w-0 text-xs text-muted">Oyuncuyu kadrodan çıkarır; geri alınmaz.</p>
+            <Button
+              variant={picked === a.key ? "default" : "ghost"}
+              size="sm"
+              aria-pressed={picked === a.key}
+              className={cn(
+                "shrink-0",
+                picked === a.key ? "bg-danger hover:bg-danger/90" : "text-danger",
+              )}
+              onClick={() => setPicked(picked === a.key ? null : a.key)}
+            >
+              {a.label}
+            </Button>
+          </div>
+        ))}
 
         {picked && (
           <div className="flex flex-col gap-2 rounded-lg border border-border p-3">

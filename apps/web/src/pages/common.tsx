@@ -5,10 +5,17 @@ import { Hourglass } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FEATURES, isComingSoonError, isFeatureReady, type FeatureKey } from "@/lib/features";
 
+/** Sayfa başlığı; solundaki ince çizgi kulübün rengindedir (`--club-color`, AppShell verir). */
 export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-3">
-      <h1 className="text-xl font-bold md:text-2xl">{children}</h1>
+      <h1 className="flex min-w-0 items-center gap-2.5 text-xl font-bold md:text-2xl">
+        <span
+          aria-hidden="true"
+          className="h-6 w-1 shrink-0 rounded-full bg-[var(--club-color,var(--color-primary))]"
+        />
+        <span className="min-w-0">{children}</span>
+      </h1>
       {action}
     </div>
   );

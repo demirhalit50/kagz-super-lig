@@ -8,15 +8,15 @@ import {
   Shield,
   ShoppingBag,
   Ticket,
-  UserRound,
   Users,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { LogoHorizontal } from "@/components/brand/Logo";
+import { AccountMenu } from "@/components/layout/AccountMenu";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge } from "@/components/ui/badge";
-import { useLogout, useMe } from "@/hooks/queries";
+import { useClubs, useLogout, useMe } from "@/hooks/queries";
 import { API_MODE } from "@/lib/api";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { useIosViewportPin } from "@/lib/ios-viewport";
@@ -79,15 +79,21 @@ function Shell() {
   const items = NAV.filter(
     (i) => (!i.adminOnly || isAdmin) && (isGuest ? !i.clubOnly : !i.guestOnly),
   );
+  // Sayfa tepesindeki soluk ışık ve başlık çizgisi kulübün renginde (index.css › .club-glow).
+  const clubId = data?.user?.clubId;
+  const clubColor = useClubs().data?.find((c) => c.id === clubId)?.primaryColor;
 
   return (
     <div
       className="min-h-dvh md:grid md:grid-cols-[220px_1fr]"
       // Ses şeridi açıkken alttaki sabit çubuklar (teklif çubuğu) onun üstüne çıksın diye yüksekliği.
       style={
-        voice.status !== "idle" && voice.room
-          ? ({ "--voice-bar": "3.75rem", "--voice-bar-md": "4.75rem" } as CSSProperties)
-          : undefined
+        {
+          ...(voice.status !== "idle" && voice.room
+            ? { "--voice-bar": "3.75rem", "--voice-bar-md": "4.75rem" }
+            : null),
+          ...(clubColor ? { "--club-color": clubColor } : null),
+        } as CSSProperties
       }
     >
       {/* Masaüstü yan menü */}
@@ -135,17 +141,15 @@ function Shell() {
       </aside>
 
       {/* min-w-0: içerideki yana kayan satırlar (formasyon seçimi gibi) sayfayı genişletmesin. */}
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        {/* Mobil üst başlık */}
+      <div className="club-glow flex min-h-dvh min-w-0 flex-col">
+        {/* Mobil üst başlık: en çok dört simge; ses, yardım ve çıkış hesap menüsünde. */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-border bg-background/90 pr-1 pl-3 backdrop-blur md:hidden">
           <Brand compact />
           <span className="flex">
             {isFeatureReady("betting") && <BettingHeaderLink />}
             {isFeatureReady("voice") && <VoiceHeaderLink />}
             {data?.user && <InboxHeaderLink />}
-            <SoundButton />
-            <HelpLink />
-            <AccountLink />
+            <AccountMenu displayName={data?.user?.displayName} />
           </span>
         </header>
 
@@ -214,20 +218,6 @@ function HelpLink() {
   );
 }
 
-/** Mobilde çıkış Hesabım sayfasındadır (başlıkta yer kalsın diye). */
-function AccountLink() {
-  return (
-    <Link
-      to="/profile"
-      aria-label="Hesabım"
-      title="Hesabım"
-      className="flex size-11 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground"
-    >
-      <UserRound className="size-5" />
-    </Link>
-  );
-}
-
 function LogoutButton() {
   const logout = useLogout();
   const navigate = useNavigate();
@@ -246,8 +236,8 @@ function LogoutButton() {
 }
 
 /**
- * Marka. `compact` (telefon başlığı): sağdaki simgeler (iddia, sesli oda, mesajlar, ses, yardım,
- * hesap) sığsın diye dar ekranda yalnızca amblem; geniş telefonda yazı da görünür.
+ * Marka. `compact` (telefon başlığı): sağdaki simgeler (iddia, sesli oda, mesajlar, hesap) sığsın
+ * diye dar ekranda yalnızca amblem; geniş telefonda yazı da görünür.
  */
 function Brand({ compact = false }: { compact?: boolean }) {
   return (

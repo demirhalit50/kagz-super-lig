@@ -89,4 +89,34 @@ describe("oyuncu profili", () => {
       `${history[0]!.season}. sezon · ${history[0]!.age} yaş · MY ${history[0]!.currentAbility}`,
     );
   });
+
+  it("kendi oyuncun: sözleşme özeti üstte, özellikler ortada, işlemler en altta", async () => {
+    const p = veteran();
+    renderProfile(p.id);
+    const summary = await screen.findByRole("link", { name: /^Sözleşme.*\/sezon/ });
+    expect(summary).toHaveAttribute("href", "#sozlesme");
+    const attributes = screen.getByText("Özellikler");
+    const panel = await screen.findByText("Sözleşme ve satış");
+    const follows = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(summary, attributes)).toBe(true);
+    expect(follows(attributes, panel)).toBe(true);
+    expect(panel.closest("#sozlesme")).not.toBeNull();
+
+    // Geri alınamayan işlem öbür düğmelerle aynı ızgarada durmaz.
+    const release = await screen.findByRole("button", { name: "Serbest bırak" });
+    const safe = screen.getByRole("button", { name: "Lige sat" });
+    expect(release.parentElement).not.toBe(safe.parentElement);
+    expect(follows(safe, release)).toBe(true);
+  });
+
+  it("başka kulübün oyuncusunda sözleşme özeti ve paneli yok", async () => {
+    const other = playersByClub.get("club-2")![0]!;
+    renderProfile(other.id);
+    expect(
+      await screen.findByRole("heading", { name: `${other.firstName} ${other.lastName}` }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Sözleşme.*\/sezon/ })).toBeNull();
+    expect(screen.queryByText("Sözleşme ve satış")).toBeNull();
+  });
 });

@@ -15,7 +15,7 @@ import {
 import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
-import { AttributeBadge } from "@/components/AbilityBadge";
+import { AttributeMeter } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { AttributeRadar } from "@/features/player/AttributeRadar";
@@ -200,7 +200,7 @@ export function AttributeGroups({
                   <dt className="truncate text-muted">{ATTRIBUTE_LABELS[key]}</dt>
                   <dd className="flex items-center gap-1.5">
                     {changes && <ChangeArrow delta={changes.changes[key]} weeks={changes.weeks} />}
-                    <AttributeBadge raw={v} compact={compact} />
+                    <AttributeMeter raw={v} compact={compact} />
                   </dd>
                 </div>
               );

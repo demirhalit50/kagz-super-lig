@@ -29,7 +29,7 @@ import {
   Store,
   Wallet,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ClubEmblems } from "@/components/ClubEmblems";
 import { KitShowcase } from "@/components/Kit";
@@ -192,11 +192,17 @@ export function ClubPage() {
             isOwn={isOwn}
             isAdmin={me.data?.user?.role === "admin"}
           />
-          <div className="mb-4 flex items-center gap-3">
+          <div
+            className="club-hero mb-4 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[auto_1fr_auto]"
+            style={{ "--hero-color": club.data.club.primaryColor } as CSSProperties}
+          >
             <ClubEmblems club={club.data.club} />
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <h2 className="truncate text-lg font-bold">{club.data.club.name}</h2>
+            {/* Telefonda ad kendi satırında: armaların yanında sıkışıp kesilmesin. */}
+            <div className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="min-w-0 text-xl leading-tight font-bold [overflow-wrap:anywhere]">
+                  {club.data.club.name}
+                </h2>
                 <DivisionBadge club={club.data.club} />
               </div>
               <p className="text-sm text-muted">
