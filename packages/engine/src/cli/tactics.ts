@@ -224,6 +224,19 @@ const orderStar =
     tactic: { ...t.tactic, opponentInstructions: [{ playerId: starSlot(o).playerId, action }] },
   });
 
+/**
+ * Tek tek seçilince küçük kazanç getiren talimatların hepsi birden ("META"). Taktik adaleti ölçümünde
+ * (motor 0.40.0) 3-4-3 ile birlikte sekiz rakip tipinin hepsine +0,14 ile +0,28 puan getiriyordu.
+ */
+const META = ins({
+  dribbling: "free",
+  targetForward: true,
+  transition: "direct",
+  finalThird: "workIntoBox",
+  offsideTrap: true,
+  aggression: "hard",
+});
+
 interface Scenario {
   group: string;
   name: string;
@@ -842,6 +855,21 @@ const SCENARIOS: Scenario[] = [
     them: (t) => starShift(["stamina"], -6)(makeStar(t, t), t),
   },
   { group: "rakip talimatı", name: "pres yap · nötr rakip", option: orderStar("press") },
+  // Talimatların üst üste binmesi (motor 0.41.0): tek tek küçük kazançlar toplanıp her rakibi yenen
+  // bir taktik çıkarmamalı.
+  { group: "birleşik", name: "META · nötr rakip", option: META },
+  {
+    group: "birleşik",
+    name: "META · derin blok + kontra rakip",
+    option: META,
+    them: ins({ mentality: 1, defensiveLine: 1, pressing: 2, tempo: 4 }),
+  },
+  {
+    group: "birleşik",
+    name: "META · pres + yüksek hat rakip",
+    option: META,
+    them: ins({ pressing: 5, defensiveLine: 5, mentality: 4, tempo: 4 }),
+  },
   // Formasyonlar: aynı kadro 4-4-2 yerine bu formasyonla (rakip 4-4-2). Hiçbiri belirgin üstün olmamalı.
   ...FORMATIONS.filter((f) => f !== "4-4-2").map((f): Scenario => ({
     group: "formasyon",

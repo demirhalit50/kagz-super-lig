@@ -516,8 +516,16 @@ export const MODEL = {
     holdForward: 0.06,
     /** Pencere içinde ileri pas payına eklenen / çıkarılan miktar. */
     transitionForward: 0.12,
-    /** Hemen ileri: pencere içinde pas ve uzun top başarı oranı ÷(1+k) (aceleyle top kaybı). */
-    transitionRush: 0.18,
+    /**
+     * Hemen ileri: pencere içinde pas ve uzun top başarı oranı ÷(1+k) (aceleyle top kaybı).
+     * Taktik adaleti (motor 0.41.0): 0,18'de nötr rakibe +0,08 ile +0,11 puandı ve hiçbir rakip
+     * tipine karşı eksiye düşmüyordu (bedeli yoktu); 0,21'e çıktı. Ölçüm (3000 maç, seçen takımın
+     * maç başına puanı): nötr +0,03, hücumcu ve yüksek hatlı rakip +0,01, derin ve defansif rakip
+     * +0,01; sekiz rakip tipinde ortalama +0,03 → −0,02. 0,25'te ortalama −0,04, 0,30'da derin
+     * rakibe −0,07 (her rakibe zarar). Not: hücumcu, yüksek hatlı rakibe karşı ek kazancı yok;
+     * etkisi rakipten bağımsız (ayrı motor işi).
+     */
+    transitionRush: 0.21,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
     holdPress: 0.07,
@@ -539,8 +547,14 @@ export const MODEL = {
     // --- Ofsayt tuzağı ---
     /** Arkaya atılan topta forvetin ofsayta düşme olasılığı (taban). */
     trapCatch: 0.17,
-    /** Tuzak bozulursa forvetin kaleciyle karşı karşıya kalma olasılığı (taban). */
-    trapBeaten: 0.2,
+    /**
+     * Tuzak bozulursa forvetin kaleciyle karşı karşıya kalma olasılığı (taban). Taktik adaleti
+     * (motor 0.41.0): 0,2'de tuzak bedavaydı (altı taktik tipinin hepsine +0,04 ile +0,09 puan,
+     * kötü savunmayla bile +0,01); 0,4'e çıktı. Ölçüm (3000 maç, seçen takımın maç başına puanı):
+     * nötr +0,01, yüksek hat ve iyi pozisyon alan savunma +0,05, derin hat ve zayıf savunma −0,01;
+     * sekiz rakip tipinde (hat 3) ortalama +0,04 → −0,02.
+     */
+    trapBeaten: 0.4,
     /** Savunmanın pozisyon alması (özellik puanı başına) ve hat yüksekliği (hat başına). */
     trapPositioning: 0.1,
     trapLine: 0.3,
@@ -588,8 +602,15 @@ export const MODEL = {
     buildSecondBall: 0.4,
     buildSecondAerial: 1,
     // --- Sertlik ---
-    /** Sert: ikili mücadelede top kazanma oranı ×(1+k); dikkatli: ÷(1+k). */
-    aggressionWin: 0.25,
+    /**
+     * Sert: ikili mücadelede top kazanma oranı ×(1+k); dikkatli: ÷(1+k).
+     * Taktik adaleti (motor 0.41.0): sert oyun her rakibe karşı +0,01 ile +0,10 puan getiriyordu;
+     * bedeli (faul, kart, penaltı) kazancından küçüktü. Kazanma 0,25 → 0,2, faul 0,25 → 0,4, kart
+     * 0,2 → 0,3. Ölçüm (3000 maç): nötr rakip +0,06 → +0,02, maç başına sarı kart +0,9 → +1,3,
+     * verilen penaltı +0,05 → +0,07; dikkatli −0,15 → −0,06; sekiz rakip tipinde ortalama
+     * +0,05 → −0,01 (yeni katsayılarla, kart cezası maç dışında ayrıca bedel).
+     */
+    aggressionWin: 0.2,
     /**
      * Sert: teknik rakip yıldırılır. Topa sahip oyuncunun tekniği (top kontrolü ya da çalım becerisi)
      * ortalamanın (`pivot.outfield`) üstündeyse, üstündeki her puan için savunanın kazanma oranı
@@ -599,9 +620,9 @@ export const MODEL = {
      */
     aggressionIntimidate: 0.04,
     /** Sert: faul oranı ×(1+k); dikkatli: ÷(1+k). */
-    aggressionFoul: 0.25,
+    aggressionFoul: 0.4,
     /** Sert: faulün kartla bitme oranı ×(1+k); dikkatli: ÷(1+k). */
-    aggressionCard: 0.2,
+    aggressionCard: 0.3,
     // --- Yakın markaj ---
     /** Markajdaki oyuncunun topu alma ağırlığı bu oranda azalır. */
     tightReceive: 0.45,
