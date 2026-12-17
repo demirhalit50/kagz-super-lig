@@ -1,4 +1,13 @@
-import { FEED_TEXT_MAX, type FormResult, type Position, type Side } from "@kagz/shared";
+import {
+  CUP_ROUND_LABELS,
+  FEED_TEXT_MAX,
+  SEASON_GOAL_LABELS,
+  type FormResult,
+  type Position,
+  type SeasonGoalKind,
+  type SeasonGoalProgress,
+  type Side,
+} from "@kagz/shared";
 import { z } from "zod";
 import type { FeedPersona } from "./feed-accounts";
 import { eventRows, matchFacts, type StoryEvent, type StoryMatch } from "./match-commentary";
@@ -377,6 +386,57 @@ export function recordPostPrompt(
         (r) =>
           `- ${clean(r.label)}: ${clipText(r.text.replace(/\s+/g, " ").trim(), RECORD_TEXT_MAX)}`,
       ),
+    ],
+    personas,
+    replies,
+    tone,
+  );
+}
+
+/** Sezon sonunda değerlendirilen bir sezon hedefi (menajerin adı değil, kulübü geçer). */
+export interface SeasonGoalFacts {
+  club: string;
+  kind: SeasonGoalKind;
+  achieved: boolean;
+  progress: SeasonGoalProgress | null;
+}
+
+/** Hedefin ölçüsü ve sezon sonundaki değeri, tek cümle. */
+function goalLine(g: SeasonGoalFacts): string {
+  const head = `${clean(g.club)}: ${SEASON_GOAL_LABELS[g.kind]} hedefi`;
+  const p = g.progress;
+  if (!p) return `${head} ${g.achieved ? "tuttu" : "tutmadı"}.`;
+  switch (p.kind) {
+    case "topThird":
+      return `${head} (ligi ilk ${p.target}'te bitirmek) ${g.achieved ? "tuttu" : "tutmadı"}: ligi ${p.position}. bitirdi (${p.clubs} kulüp).`;
+    case "cup": {
+      const target = CUP_ROUND_LABELS[p.target].toLocaleLowerCase("tr");
+      const reached = p.round
+        ? `kupada ${CUP_ROUND_LABELS[p.round].toLocaleLowerCase("tr")} turuna kadar gitti`
+        : "kupada tur göremedi";
+      return `${head} (kupada ${target}) ${g.achieved ? "tuttu" : "tutmadı"}: ${reached}.`;
+    }
+    case "youth":
+      return `${head} (${p.maxAge} yaş ve altı oyunculara ligde toplam ${p.target} dakika) ${g.achieved ? "tuttu" : "tutmadı"}: gençler ${p.minutes} dakika oynadı.`;
+  }
+}
+
+export function seasonGoalPostPrompt(
+  season: number,
+  goals: SeasonGoalFacts[],
+  personas: FeedPersona[],
+  replies: number,
+  tone: TrollTone = "savage",
+): FeedPrompt {
+  const failed = goals.filter((g) => !g.achieved);
+  const achieved = goals.filter((g) => g.achieved);
+  return build(
+    'Sezon bitti; menajerlerin sezon başında kendine koyduğu hedeflerin sonucu belli oldu. Hedefini tutturamayan menajerlerle dalga geçen bir paylaşım yaz ("hani ilk dörtteydik?" havası); yorumlarda başka hesaplar da iğneler, kulübün taraftar hesabı kendi menajerine sitem eder. Tutturanları bir iki sözle anabilirsin. Menajerin adını değil kulübünü yaz; sayıları yalnızca verilen bilgiden yaz.',
+    [
+      `${season}. sezonun hedefleri.`,
+      "Tutturamayanlar:",
+      ...failed.map((g) => `- ${goalLine(g)}`),
+      ...(achieved.length > 0 ? ["Tutturanlar:", ...achieved.map((g) => `- ${goalLine(g)}`)] : []),
     ],
     personas,
     replies,

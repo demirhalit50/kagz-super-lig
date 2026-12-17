@@ -28,6 +28,7 @@ export const FEED_POST_KINDS = [
   "press",
   "table",
   "record",
+  "seasonGoal",
 ] as const;
 export const FeedPostKindSchema = z.enum(FEED_POST_KINDS);
 export type FeedPostKind = z.infer<typeof FeedPostKindSchema>;
@@ -40,6 +41,7 @@ export const FEED_POST_KIND_LABELS: Record<FeedPostKind, string> = {
   press: "Basın",
   table: "Puan tablosu",
   record: "Rekor",
+  seasonGoal: "Sezon hedefi",
 };
 
 /** Kurgusal hesap (yapay zeka). Kulüp taraftar hesabında `clubId` dolu. */

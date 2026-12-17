@@ -695,6 +695,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Üst sıra:** Ligi kulüp sayısının ilk üçte birinde bitir (12 kulüpte ilk 4). **Kupa:** Lig kupasında yarı finale çık. **Gençlik:** 21 yaş ve altı oyuncuların lig maçlarında toplam 1500 dakika oynasın.
 - Tutarsa 3000 jeton ve menajer sayfanda kalıcı rozet. Kulüp kasasına para girmez.
 - Herkesin hedefi ve ilerlemesi aynı sayfada görünür. Seçim açıkken ana sayfada hatırlatma çıkar.
+- Sezon kapanınca sosyal akışta hedefini tutturamayanlarla dalga geçen bir **Sezon hedefi** paylaşımı çıkar (herkes tuttuysa çıkmaz).
 
 ## 16. Dostluk maçı (**Fikstür** › **Dostluk maçları**, ya da kulüp sayfasında **Dostluk maçı teklif et**)
 

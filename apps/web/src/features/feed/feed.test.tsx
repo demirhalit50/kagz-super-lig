@@ -56,6 +56,9 @@ describe("sosyal akış uçları (mock)", () => {
     const records = await api.listFeed({ query: { kind: "record" } });
     expect(records.items.length).toBeGreaterThan(0);
     expect(records.items.every((p) => p.kind === "record")).toBe(true);
+    const goals = await api.listFeed({ query: { kind: "seasonGoal" } });
+    expect(goals.items.length).toBeGreaterThan(0);
+    expect(goals.items.every((p) => p.kind === "seasonGoal")).toBe(true);
     const own = await api.listFeed({ query: { clubId: mockUser.clubId! } });
     expect(own.items.every((p) => p.clubIds.includes(mockUser.clubId!))).toBe(true);
   });

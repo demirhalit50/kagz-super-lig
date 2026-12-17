@@ -213,6 +213,20 @@ function build() {
       ],
     );
   }
+  const missed = clubs[3];
+  if (missed) {
+    addPost(
+      "seasonGoal",
+      account(P.istifa),
+      `Sezon başında "ilk dörtteyiz" diyen ${missed.name} menajeri, ligi 9. bitirdi. Hani ilk dörtteydik? Hedef tutmadı, İSTİFA.`,
+      Date.now() - 1 * HOUR,
+      { clubIds: [missed.id], likes: 11 },
+      [
+        [fan(missed.id), "Hedefi menajer koydu, biz koymadık. Bizi karıştırmayın."],
+        [account(P.caps), "Hedef: ilk dört. Sonuç: ilk dörde dört maç uzak 🤡"],
+      ],
+    );
+  }
   // Mock kullanıcının kendi yorumu (silme denensin diye).
   const first = posts[0];
   if (first) {

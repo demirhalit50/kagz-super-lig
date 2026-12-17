@@ -13,6 +13,7 @@ import {
   news,
   players,
   pressQuestions,
+  seasonGoals,
   tradePlayers,
   trades,
 } from "../db/schema";
@@ -33,6 +34,7 @@ import {
   pressPostPrompt,
   recordPostPrompt,
   salesPostPrompt,
+  seasonGoalPostPrompt,
   tablePostPrompt,
   tradePostPrompt,
   type FeedPlayer,
@@ -44,8 +46,8 @@ import type { AiClients } from "./provider";
 /**
  * Sosyal akışın paylaşımları (GAME_DESIGN › Sosyal akış): kurgusal hesaplar maç sonucu (kavga
  * çıktıysa kavga), derbi öncesi, gerçekleşen takas, günün en pahalı satışları, basın toplantısı,
- * hafta sonu puan tablosu ve kırılan lig rekorları üzerine yazar; altına başka hesaplar ilk
- * yorumları yazar.
+ * hafta sonu puan tablosu, kırılan lig rekorları ve sezon sonunda tutmayan sezon hedefleri üzerine
+ * yazar; altına başka hesaplar ilk yorumları yazar.
  *
  * Haberler gibi arka planda yazılır (`runNews` ile aynı iş); aynı paylaşım iki kez yazılmasın diye
  * `ai_news`'te `feed:` önekli iş kaydı tutulur. Spiker ya da "Sosyal akış" özelliği kapalıyken,
@@ -60,6 +62,7 @@ const TRANSFER_PERSONAS: FeedPersonaKey[] = ["muhbir", "xg", "istifa", "caps", "
 const PRESS_PERSONAS: FeedPersonaKey[] = ["abi", "istifa", "necmi", "caps", "xg"];
 const TABLE_PERSONAS: FeedPersonaKey[] = ["caps", "abi", "xg", "istifa", "necmi"];
 const RECORD_PERSONAS: FeedPersonaKey[] = ["xg", "abi", "necmi", "caps", "istifa"];
+const SEASON_GOAL_PERSONAS: FeedPersonaKey[] = ["istifa", "abi", "caps", "xg", "necmi"];
 
 interface Draft {
   kind: FeedPostKind;
@@ -460,6 +463,47 @@ async function recordDraft(db: Db, at: Date, replies: number): Promise<Draft | n
   };
 }
 
+/**
+ * Sezon sonunda tutmayan sezon hedefleri (GAME_DESIGN › Sezon hedefi: "sosyal akış tutmayanla
+ * dalga geçebilir"): sezonda bir paylaşım; hepsi tuttuysa yazılmaz. Menajerin adı dil modeline
+ * gitmez, kulübü gider.
+ */
+async function seasonGoalDraft(db: Db, season: number, replies: number): Promise<Draft | null> {
+  const rows = await db
+    .select()
+    .from(seasonGoals)
+    .where(and(eq(seasonGoals.season, season), inArray(seasonGoals.status, ["achieved", "failed"])))
+    .orderBy(asc(seasonGoals.pickedAt), asc(seasonGoals.id));
+  const failed = rows.filter((r) => r.status === "failed");
+  if (failed.length === 0) return null;
+  const clubIds = [...new Set(rows.map((r) => r.clubId))];
+  const names = await clubMap(db, clubIds);
+  // Tutmayanlar önce: istemde ve taraftar hesaplarında onlar öne çıkar.
+  const ordered = [...failed, ...rows.filter((r) => r.status === "achieved")];
+  return {
+    kind: "seasonGoal",
+    tier: "featured",
+    prompt: seasonGoalPostPrompt(
+      season,
+      ordered.map((r) => ({
+        club: names.get(r.clubId)?.name ?? "?",
+        kind: r.kind,
+        achieved: r.status === "achieved",
+        progress: r.progress,
+      })),
+      // Hedefi tutmayan kulüplerin (en çok ikisinin) taraftarı da yorum yazar.
+      personas(
+        SEASON_GOAL_PERSONAS,
+        [...new Set(failed.map((r) => r.clubId))].slice(0, 2).map((id) => names.get(id)),
+      ),
+      replies,
+      await getSetting(db, "commentator.trollTone"),
+    ),
+    fixtureId: null,
+    clubIds,
+  };
+}
+
 async function claim(db: Db, key: string, attempts: number, now: Date): Promise<boolean> {
   const stale = new Date(now.getTime() - STALE_WORKING_MS);
   const rows = await db.execute<{ key: string }>(sql`
@@ -474,7 +518,8 @@ async function claim(db: Db, key: string, attempts: number, now: Date): Promise<
 
 /**
  * Yazılması gereken paylaşımlar, sırayla: basın toplantıları (kilit geçince), derbi öncesi, maç
- * sonuçları, takaslar, günün satışları (gün bitince), hafta sonu puan tablosu, kırılan rekorlar.
+ * sonuçları, takaslar, günün satışları (gün bitince), hafta sonu puan tablosu, kırılan rekorlar,
+ * sezon sonunda tutmayan sezon hedefleri.
  */
 async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
   const gen = await getSetting(db, "commentator.generation");
@@ -583,6 +628,19 @@ async function pendingTasks(db: Db, now: Date): Promise<Task[]> {
     tasks.push({
       key: `feed:record:${at.toISOString()}`,
       draft: () => recordDraft(db, at, replies),
+    });
+  }
+
+  // Sezon hedefleri sezon kapanırken değerlendirilir; tutmayan varsa sezonda bir paylaşım.
+  const goalSeasons = await db
+    .selectDistinct({ season: seasonGoals.season })
+    .from(seasonGoals)
+    .where(and(eq(seasonGoals.status, "failed"), gte(seasonGoals.settledAt, since)))
+    .orderBy(asc(seasonGoals.season));
+  for (const { season } of goalSeasons) {
+    tasks.push({
+      key: `feed:seasonGoal:${season}`,
+      draft: () => seasonGoalDraft(db, season, replies),
     });
   }
 

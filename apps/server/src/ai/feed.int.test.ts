@@ -5,7 +5,7 @@ import {
   FeedPostSchema,
   type CommentatorSettings,
 } from "@kagz/shared";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -24,6 +24,8 @@ import {
   news,
   players,
   rivalryEntries,
+  seasonGoals,
+  seasons,
   settings,
   tradePlayers,
   trades,
@@ -52,17 +54,19 @@ const ON: CommentatorSettings = {
 
 /** İsteğin hangi paylaşım için olduğu (sistem isteminden). */
 const kindOf = (r: AiRequest) =>
-  r.system.includes("rekor kırıldı")
-    ? "record"
-    : r.system.includes("Bu maçın sonucu") || r.system.includes("KAVGA çıktı")
-      ? "match"
-      : r.system.includes("Hafta bitti")
-        ? "table"
-        : r.system.includes("takas")
-          ? "trade"
-          : r.system.includes("günün en pahalı")
-            ? "sales"
-            : "?";
+  r.system.includes("Sezon bitti")
+    ? "seasonGoal"
+    : r.system.includes("rekor kırıldı")
+      ? "record"
+      : r.system.includes("Bu maçın sonucu") || r.system.includes("KAVGA çıktı")
+        ? "match"
+        : r.system.includes("Hafta bitti")
+          ? "table"
+          : r.system.includes("takas")
+            ? "trade"
+            : r.system.includes("günün en pahalı")
+              ? "sales"
+              : "?";
 /** h1 paylaşır; h7 maçta ev sahibinin taraftarıdır (6 sabit hesaptan sonra). */
 const writeFeed = (r: AiRequest) => ({
   text: JSON.stringify({
@@ -152,6 +156,10 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     await db.update(trades).set({ respondedAt: new Date(0) });
     await db.update(auctionLots).set({ endsAt: new Date(0) });
     await db.update(news).set({ createdAt: new Date(0) });
+    await db
+      .update(seasonGoals)
+      .set({ settledAt: new Date(0) })
+      .where(isNotNull(seasonGoals.settledAt));
     await save(ON);
   });
 
@@ -520,5 +528,97 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     // Yazılan rekor paylaşımı yeniden yazılmaz.
     ai.requests.length = 0;
     expect((await run()).written.filter((k) => k.startsWith("feed:record:"))).toEqual([]);
+  });
+
+  it("sezon hedefini tutturamayanla dalga geçilir; hepsi tuttuysa paylaşım yok", async () => {
+    await db
+      .insert(seasons)
+      .values([
+        { season: 7, drawSeed: "test", startsOn: "2020-01-01", endedAt: new Date() },
+        { season: 8, drawSeed: "test", startsOn: "2021-01-01", endedAt: new Date() },
+      ])
+      .onConflictDoNothing();
+    const owners = await db
+      .select({ id: clubs.id, owner: clubs.ownerUserId, name: clubs.name })
+      .from(clubs)
+      .where(inArray(clubs.id, [A.id, B.id, C.id]));
+    const owner = (id: string) => owners.find((o) => o.id === id)!.owner!;
+    const name = (id: string) => owners.find((o) => o.id === id)!.name;
+    const now = new Date();
+    const at = (min: number) => new Date(now.getTime() - min * 60_000);
+    await db.insert(seasonGoals).values([
+      {
+        season: 7,
+        clubId: A.id,
+        userId: owner(A.id),
+        kind: "topThird",
+        status: "achieved",
+        reward: 300,
+        progress: { kind: "topThird", position: 1, target: 1, clubs: 4 },
+        pickedAt: at(30),
+        settledAt: now,
+      },
+      {
+        season: 7,
+        clubId: B.id,
+        userId: owner(B.id),
+        kind: "cup",
+        status: "failed",
+        reward: 300,
+        progress: { kind: "cup", round: "quarterFinal", target: "semiFinal", eliminated: true },
+        pickedAt: at(20),
+        settledAt: now,
+      },
+      {
+        season: 8,
+        clubId: C.id,
+        userId: owner(C.id),
+        kind: "youth",
+        status: "achieved",
+        reward: 300,
+        progress: { kind: "youth", minutes: 1500, target: 1200, maxAge: 21 },
+        pickedAt: at(10),
+        settledAt: now,
+      },
+    ]);
+
+    // 8. sezonda herkes tuttu: paylaşım yok.
+    expect((await run()).written.filter((k) => k.startsWith("feed:seasonGoal:"))).toEqual([
+      "feed:seasonGoal:7",
+    ]);
+    const requests = ai.requests.filter((r) => kindOf(r) === "seasonGoal");
+    expect(requests).toHaveLength(1);
+    const request = requests[0]!;
+    expect(request.model).toBe("kaliteli/model");
+    expect(request.prompt).toBe(
+      [
+        "7. sezonun hedefleri.",
+        "Tutturamayanlar:",
+        `- ${name(B.id)}: Kupa hedefi (kupada yarı final) tutmadı: kupada çeyrek final turuna kadar gitti.`,
+        "Tutturanlar:",
+        `- ${name(A.id)}: Üst sıra hedefi (ligi ilk 1'te bitirmek) tuttu: ligi 1. bitirdi (4 kulüp).`,
+      ].join("\n"),
+    );
+    // Menajerin adı ve kimlikler dil modeline gitmez.
+    expect(request.system + request.prompt).not.toMatch(UUID);
+    expect(request.system + request.prompt).not.toContain("Sahip ");
+
+    const [post] = await db.select().from(feedPosts).where(eq(feedPosts.kind, "seasonGoal"));
+    expect(post).toMatchObject({
+      accountKey: "istifa",
+      fixtureId: null,
+      text: "Paylaşım seasonGoal",
+    });
+    expect([...post!.clubIds].sort()).toEqual([A.id, B.id].sort());
+    // Sabit 5 hesaptan sonra h6 hedefi tutmayanın (B) taraftarı; tutturanınki yok.
+    expect(request.system).toContain("- h6:");
+    expect(request.system).not.toContain("- h7:");
+    const page = FeedPageSchema.parse((await api("GET", "/feed?kind=seasonGoal", cookieA)).json());
+    expect(page.items.map((i) => i.kind)).toEqual(["seasonGoal"]);
+
+    // Yazılan paylaşım yeniden yazılmaz.
+    ai.requests.length = 0;
+    expect((await run()).written.filter((k) => k.startsWith("feed:seasonGoal:"))).toEqual([]);
+    expect(ai.requests.filter((r) => kindOf(r) === "seasonGoal")).toHaveLength(0);
   });
 });
