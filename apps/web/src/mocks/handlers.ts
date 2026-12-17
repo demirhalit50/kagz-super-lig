@@ -345,11 +345,12 @@ function defaultSettings(): Setting[] {
     d("awards.potentialBoost", 3, "Ödül kazananın PO artışı"),
     d("awards.growthChance", 0.25, "Ödül kazananın (Çöp hariç) GK artışı olasılığı"),
     d("awards.growthBoost", 0.1, "Ödül kazananın GK artışı"),
-    d("bot.strength.veryWeak", 45, "Bot gücü 'Çok zayıf': ilk 11 ortalama MY"),
-    d("bot.strength.weak", 52, "Bot gücü 'Zayıf': ilk 11 ortalama MY"),
-    d("bot.strength.average", 58, "Bot gücü 'Orta': ilk 11 ortalama MY"),
-    d("bot.strength.strong", 64, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
-    d("bot.strength.veryStrong", 70, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
+    // Sunucu varsayılanı (2026-12-05'te 10 MY yükseldi; önce 45 / 52 / 58 / 64 / 70).
+    d("bot.strength.veryWeak", 55, "Bot gücü 'Çok zayıf': ilk 11 ortalama MY"),
+    d("bot.strength.weak", 62, "Bot gücü 'Zayıf': ilk 11 ortalama MY"),
+    d("bot.strength.average", 68, "Bot gücü 'Orta': ilk 11 ortalama MY"),
+    d("bot.strength.strong", 74, "Bot gücü 'Güçlü': ilk 11 ortalama MY"),
+    d("bot.strength.veryStrong", 80, "Bot gücü 'Çok güçlü': ilk 11 ortalama MY"),
     d("betting.winReward", 1500, "İddia: kulüp maç kazanınca menajerin hesabına yatan jeton"),
     d("betting.drawReward", 1000, "İddia: kulüp berabere kalınca yatan jeton"),
     d("betting.lossReward", 600, "İddia: kulüp kaybedince yatan jeton"),
@@ -384,7 +385,7 @@ function defaultSettings(): Setting[] {
     d("betting.liveOddsFactor", 0.6, "Canlı iddia: oran, maç öncesi oranın kaç katı (0,6 = %60)"),
     d("betting.liveCloseMinute", 80, "Canlı iddia: bu dakikadan sonra kapanır"),
     d("betting.oddsBoost", 0.1, "İddia: oranlar adil orandan ne kadar cömert (0,1 = %10)"),
-    // TODO(design): efsane listesinin boyu GAME_DESIGN'da yok.
+    // Efsane listesinin boyu (Hamıbıra onayı, 2026-12-09).
     d(
       "museum.legendCount",
       5,
@@ -392,7 +393,7 @@ function defaultSettings(): Setting[] {
     ),
     d("voice.matchRoomOpenMinutes", 15, "Maç ses odası maçtan kaç dakika önce açılır"),
     d("voice.matchRoomCloseMinutes", 15, "Maç ses odası maç bittikten kaç dakika sonra kapanır"),
-    // TODO(design): çıkarılan kişinin odaya giriş yasağı süresi GAME_DESIGN'da yok.
+    // Çıkarılan kişinin odaya giriş yasağı (Hamıbıra onayı, 2026-12-09).
     d("voice.kickMinutes", 60, "Admin ses odasından çıkardığı kişi kaç dakika giremez"),
   ];
 }

@@ -41,6 +41,11 @@ describe("tesis uçları (mock)", () => {
     expect(ClubFacilitiesSchema.safeParse(own).success).toBe(true);
     expect(own.available).not.toBeNull();
     expect(own.academy.levels.map((l) => l.youth!.perSeason)).toEqual([3, 4, 4, 5, 6]);
+    // Gençlerin kalitesi seviyeden değil avcıdan gelir (sunucudaki gibi): her seviyede aynı.
+    const potentials = new Set(own.academy.levels.map((l) => l.youth!.averagePotential));
+    expect(potentials.size).toBe(1);
+    expect([...potentials][0]).toBeGreaterThanOrEqual(62);
+    expect([...potentials][0]).toBeLessThanOrEqual(75);
     expect((await get("club-2")).available).toBeNull();
     await expect(up("stadium", "club-2")).rejects.toMatchObject({ status: 403 });
   });

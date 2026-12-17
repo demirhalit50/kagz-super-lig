@@ -16,10 +16,13 @@ import { shortlistRefreshesAt, weekOf, type ScoutNetworkEffect } from "./coach";
 import { clubs, playersByClub } from "./data";
 import { addTransaction, currentSeason, round } from "./economy";
 
-/** `youth.intakeQuality` varsayılanı: avcı yok ya da 1 → en zayıf, 20 → en iyi; arası doğrusal. */
+/**
+ * `youth.intakeQuality` varsayılanı: avcı yok ya da 1 → en zayıf, 20 → en iyi; arası doğrusal.
+ * Ortalamalar 2026-12-05'te 10 yükseldi (önce 52–65).
+ */
 const QUALITY = {
-  worst: { averagePotential: 52, wonderkidChance: 0.01 },
-  best: { averagePotential: 65, wonderkidChance: 0.05 },
+  worst: { averagePotential: 62, wonderkidChance: 0.01 },
+  best: { averagePotential: 75, wonderkidChance: 0.05 },
 };
 
 interface Contract {
@@ -52,6 +55,10 @@ export function resetScouts() {
 }
 
 export const scoutsPublic = (): ScoutPublic[] => [...contracts.values()].map((c) => c.scout);
+
+/** Kulübün avcısının yeteneği (avcısız kulüpte null). */
+export const scoutAbilityOf = (clubId: string): number | null =>
+  contracts.get(clubId)?.scout.ability ?? null;
 
 /** `youth.fill` varsayılanı: dolgu gençlerin ortalama potansiyeli. */
 const FILL_AVERAGE_POTENTIAL = 55;

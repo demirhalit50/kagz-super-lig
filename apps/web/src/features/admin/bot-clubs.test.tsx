@@ -49,7 +49,7 @@ describe("bot takım (mock)", () => {
     expect(r.club).toMatchObject({ isBot: true, ownerName: null, shortName: "EGF" });
     expect(r.joinsSeason).toBe(before.season + 1);
     expect(r.club.joinsSeason).toBe(before.season + 1);
-    expect(Math.abs(r.startingElevenAbility - 64)).toBeLessThan(2.5);
+    expect(Math.abs(r.startingElevenAbility - 74)).toBeLessThan(2.5);
 
     const detail = await api.getClub({ params: { clubId: r.club.id } });
     expect(detail.players).toHaveLength(r.playerCount);
@@ -101,7 +101,7 @@ describe("Admin › Lig › Bot takımlar", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Bot takım oluştur/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getAllByRole("radio")).toHaveLength(BOT_STRENGTHS.length);
-    expect(await within(dialog).findByText("ilk 11 ort. MY 70")).toBeTruthy();
+    expect(await within(dialog).findByText("ilk 11 ort. MY 80")).toBeTruthy();
     const submit = within(dialog).getByRole("button", { name: "Oluştur" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(dialog).getByLabelText("Kulüp adı"), {
