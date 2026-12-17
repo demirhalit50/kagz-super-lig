@@ -61,7 +61,7 @@ export const INSTRUCTIONS: {
     label: "Pres yoğunluğu",
     low: "Düşük",
     high: "Çok yoğun",
-    hint: "Yoğun pres kısa pasla çıkan rakibi zorlar ama kondisyonu çabuk bitirir.",
+    hint: "Yoğun pres kısa pasla çıkan rakibi zorlar ama kondisyonu çabuk bitirir. Düşük pres alçak blok kurar: rakip kendi yarısında rahat oynar, ceza sahası önü kapanır; topa sahip olmak isteyen rakibe karşı iyi, orta yapan rakibe karşı zayıf.",
   },
   {
     key: "defensiveLine",

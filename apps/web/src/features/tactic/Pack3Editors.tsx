@@ -144,7 +144,7 @@ export const PLAY_STYLE_GROUPS = [
         {
           value: "invite",
           label: "İçeri davet et",
-          hint: "Orta açtırılır, ceza sahasında karşılanır; havada güçlü stoperlerle etkili.",
+          hint: "Orta açtırılır, merkez kapanır; havada güçlü stoperlerle ve merkezden oynayan rakibe karşı etkili. Bedeli: hava gücü yüksek rakibe karşı zayıf.",
         },
       ]),
     ],
@@ -436,10 +436,11 @@ export function PlayerInstructionsEditor({
         })}
       </ul>
       <p className="text-xs text-muted">
-        İleri çık: hücumcu bek, gol atan orta saha; bedeli arkasında boşluk. Daha çok şut ya da pas:
-        oyuncunun güçlü yanını kullanır, zayıf yanını kullanmaz olur. Serbest dolaş: yaratıcı yıldız
-        için, takım düzeni bozulur; takımda en fazla 1 oyuncu. Oyuna sonradan giren oyuncu
-        talimatsız oynar.
+        İleri çık: hücumcu bek, gol atan orta saha; bedeli arkasında boşluk. Yerinde kal: hemen
+        ileri oynayan rakibe karşı; bedeli hücuma katkı azalır. Daha çok şut ya da pas: oyuncunun
+        güçlü yanını kullanır, zayıf yanını kullanmaz olur. Serbest dolaş: yaratıcı yıldız için,
+        takım düzeni bozulur; takımda en fazla 1 oyuncu. Oyuna sonradan giren oyuncu talimatsız
+        oynar.
       </p>
     </div>
   );

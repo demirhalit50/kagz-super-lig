@@ -330,7 +330,16 @@ function pressingOn(c: MatchContext): number {
   const condition = averageCondition(D);
   return matchup(
     c,
-    (s) => effectivePressing(D.ins.pressing, A.attrs[c.holder]!, A.ins, condition, s, D.workRate),
+    (s) =>
+      effectivePressing(
+        D.ins.pressing,
+        A.attrs[c.holder]!,
+        A.ins,
+        condition,
+        s,
+        D.workRate,
+        c.zone.band,
+      ),
     false,
   );
 }

@@ -115,6 +115,7 @@ export function styledBias(
     edit({
       advance: b.advance + k(P.forwardAdvance, s),
       shot: b.shot * mul(P.forwardShot, s),
+      cross: b.cross * mul(P.forwardCross, s),
       forward: b.forward + k(P.forwardPush, s),
     });
   } else if (personal.positioning === "holdPosition") {
@@ -142,9 +143,16 @@ export function styledBias(
   return b;
 }
 
-/** Oyuncu talimatının hücumda topu alma ağırlığına çarpanı (serbest dolaşan, bant 2 ve ilerisi). */
+/**
+ * Oyuncu talimatının hücumda topu alma ağırlığına çarpanı: serbest dolaşan bant 2 ve ilerisinde,
+ * ileri çıkan son üçte birde (bant 3–4) topla daha çok buluşur.
+ */
 export function involvement(personal: PersonalStyle | undefined, band: Band, s: number): number {
-  return personal?.freeRole && band >= 2 ? mul(P.freeRoleInvolve, s) : 1;
+  if (!personal) return 1;
+  return (
+    (personal.freeRole && band >= 2 ? mul(P.freeRoleInvolve, s) : 1) *
+    (personal.positioning === "getForward" && band >= 3 ? mul(P.forwardInvolve, s) : 1)
+  );
 }
 
 /**
