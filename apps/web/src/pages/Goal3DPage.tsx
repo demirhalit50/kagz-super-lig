@@ -1,4 +1,4 @@
-import { formatMatchMinute, type Club, type KitDesign } from "@kagz/shared";
+import { formatMatchMinute, type Club } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -8,7 +8,7 @@ import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
 import { Highlights3D } from "@/features/goal3d/Highlights3D";
 import type { Kit } from "@/features/goal3d/players";
 import { wornKits } from "@/features/match/worn-kits";
-import { collarColorOf } from "@/components/Kit";
+import { fromDesign } from "@/features/goal3d/kit";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "./common";
 
@@ -61,7 +61,7 @@ export function Goal3DPage() {
   return (
     <div className="flex flex-col gap-3">
       <Link to={back} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted">
-        <ArrowLeft className="size-4" /> {highlights ? "Maç raporu" : "2D tekrar"}
+        <ArrowLeft className="size-4" /> {highlights ? "Maç raporu" : "Tam maç"}
       </Link>
       {match.isLoading || replay.isLoading ? (
         <LoadingList rows={3} />
@@ -73,7 +73,7 @@ export function Goal3DPage() {
         <div className="landscape-stage">
           <Link
             to={back}
-            aria-label={highlights ? "Maç raporuna dön" : "2D tekrara dön"}
+            aria-label={highlights ? "Maç raporuna dön" : "Tam maça dön"}
             className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
           >
             <ArrowLeft className="size-5" />
@@ -142,17 +142,4 @@ function kitOf(club: Club | undefined, fallback: string): Kit {
   return club
     ? { primary: club.primaryColor, secondary: club.secondaryColor, pattern: club.kitPattern }
     : { primary: fallback, secondary: "#ffffff" };
-}
-
-/** Giyilen forma (GAME_DESIGN › Forma tasarımı): desen, kol, yaka ve sırt numarası da görünür. */
-function fromDesign(k: KitDesign): Kit {
-  return {
-    primary: k.base,
-    secondary: k.patternColor,
-    pattern: k.pattern,
-    sleeve: k.sleeveColor,
-    collar: k.collar,
-    collarColor: collarColorOf(k),
-    numberColor: k.numberColor,
-  };
 }

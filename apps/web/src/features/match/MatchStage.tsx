@@ -35,6 +35,7 @@ import { useEventCues, useMatchSongs, useMatchSoundscape } from "@/features/audi
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
+import { MatchPitch3D } from "./MatchPitch3D";
 import { ConditionPanel } from "./ConditionPanel";
 import { FormationPanel } from "./FormationPanel";
 import { LiveRatingsPanel } from "./LiveRatingsPanel";
@@ -131,7 +132,7 @@ export interface AiCommentary {
 }
 
 /**
- * Maç ekranının ortak gövdesi: skor tabelası, 2D saha, gol yazısı ve sekmeli paneller (anlatım;
+ * Maç ekranının ortak gövdesi: skor tabelası, 3D veya 2D saha, gol yazısı ve sekmeli paneller (anlatım;
  * topa sahip olma, xG, baskı grafiği; kondisyon). Saati dışarıdan alır: tekrar (`MatchViewer`) ve
  * canlı yayın (`LiveMatchViewer`) aynı gövdeyi kullanır. Geniş alanda saha solda, paneller sağda.
  */
@@ -157,6 +158,12 @@ export function MatchStage({
   extraPanel,
   seekKey,
 }: MatchStageProps) {
+  const [show3D, setShow3D] = useState(() => typeof WebGL2RenderingContext !== "undefined");
+  const [failed, setFailed] = useState(false);
+  const fallback = useCallback(() => {
+    setFailed(true);
+    setShow3D(false);
+  }, []);
   const [useAi, setUseAi] = useState(true);
   const ai = useAi ? aiCommentary : null;
   // Devre sınırları (eklenen süre): saat "45+2" gibi gösterilir; ikinci yarıda takımlar yer değiştirir.
@@ -240,6 +247,7 @@ export function MatchStage({
   const [picked, setPicked] = useState<{
     side: Side;
     playerId: string;
+    portrait?: string;
     /** Kart, dokunulduğu an oyuncunun olmadığı yarıda açılır (sonra yer değiştirmez). */
     placement: "top" | "bottom";
   } | null>(null);
@@ -262,12 +270,14 @@ export function MatchStage({
       ? (ratings[pickedSlot.side].find((r) => r.playerId === pickedEntry.playerId)?.rating ?? null)
       : undefined;
   const onPick = useCallback(
-    ({ side, slot }: PitchSlot) => {
+    ({ side, slot }: PitchSlot, portrait?: string) => {
       const id = onPitch?.[side][slot]?.playerId;
       if (!id || sentOff.has(id)) return;
       const y = frame?.[side][slot * 2 + 1] ?? 0;
       const placement = y > PITCH_WIDTH / 2 ? "top" : "bottom";
-      setPicked((cur) => (cur?.playerId === id ? null : { side, playerId: id, placement }));
+      setPicked((cur) =>
+        cur?.playerId === id ? null : { side, playerId: id, placement, portrait },
+      );
     },
     [onPitch, frame, sentOff],
   );
@@ -293,9 +303,40 @@ export function MatchStage({
   );
   const moment = useStageMoment(events, count, playing, lineups, seekKey);
 
+  const field2D = (
+    <>
+      <Pitch
+        frame={frame}
+        lineups={onPitch}
+        carrier={carrier}
+        sentOff={sentOff}
+        booked={booked}
+        trail={trail}
+        picked={pickedSlot}
+        onPick={lineups ? onPick : undefined}
+        className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
+      />
+      <StandMascot faded={cornerBusy(frame)} />
+    </>
+  );
+  const switchView = (
+    <button
+      disabled={!frame}
+      type="button"
+      aria-label={show3D ? "2D Saha" : "3D Saha"}
+      onClick={() => {
+        setShow3D(!show3D);
+        setFailed(false);
+        setPicked(null);
+      }}
+      className="mx-1 flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-slate-950 px-2 text-xs font-bold text-cyan-300 disabled:opacity-50"
+    >
+      {show3D ? "2D Saha" : "3D Saha"}
+    </button>
+  );
   const scoreboardBar = (
     <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
-      <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-home">{homeName}</span>
       <div className="text-center">
         <div
           className="font-display text-2xl font-bold tabular-nums match-wide:text-xl"
@@ -309,7 +350,10 @@ export function MatchStage({
           {formatMinute(t, periods)}
         </div>
       </div>
-      <span className="w-1/3 truncate text-right text-sm font-semibold text-away">{awayName}</span>
+      <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-away">
+        {awayName}
+      </span>
+      {switchView}
     </div>
   );
   // Telefonun yatay sahnesinde skor yandaki sütuna geçer: saha sahnenin bütün yüksekliğini alır.
@@ -333,23 +377,40 @@ export function MatchStage({
   );
   const pitchArea = (
     <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
-      <Pitch
-        frame={frame}
-        lineups={onPitch}
-        carrier={carrier}
-        sentOff={sentOff}
-        booked={booked}
-        trail={trail}
-        picked={pickedSlot}
-        onPick={lineups ? onPick : undefined}
-        className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
-      />
-      <StandMascot faded={cornerBusy(frame)} />
+      {show3D && frame ? (
+        <MatchPitch3D
+          frame={frame}
+          events={events}
+          frames={frames}
+          interval={interval}
+          t={t}
+          swapped={swapped}
+          initial={lineups}
+          condition={condition}
+          lineups={onPitch}
+          carrier={carrier}
+          sentOff={sentOff}
+          onPick={onPick}
+          onFail={fallback}
+          loadingField={field2D}
+        />
+      ) : (
+        field2D
+      )}
+      {failed && (
+        <p
+          role="status"
+          className="pointer-events-none absolute top-1 rounded bg-slate-950/90 px-2 py-1 text-xs text-amber-200"
+        >
+          3D görüntü alınamadı. Maç 2D sahada devam ediyor.
+        </p>
+      )}
       {pickedSlot && pickedEntry && (
         <PickedPlayer
           entry={pickedEntry}
           side={pickedSlot.side}
           placement={picked!.placement}
+          portrait={picked!.portrait}
           condition={condition?.[pickedSlot.side][pickedSlot.slot]}
           matchRating={pickedRating}
           onClose={() => setPicked(null)}
@@ -566,6 +627,7 @@ export function MatchStage({
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
           {scoreboardStack}
+          {switchView}
           {!drawer && panelBox}
           {drawer && (
             <>

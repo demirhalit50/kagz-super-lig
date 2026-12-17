@@ -38,7 +38,7 @@ import { MatchSponsors } from "@/features/finance/MatchSponsors";
 export function MatchPage() {
   const { fixtureId } = useParams();
   const match = useMatch(fixtureId);
-  // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" 2D tekrarı
+  // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" tam maçı
   // (`?view=watch`) açar. Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "watch" || params.has("t") ? "watch" : "report";

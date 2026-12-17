@@ -7,6 +7,7 @@ import { lineupNames } from "@/features/match/report";
 import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
+import { planDuels } from "./duels";
 import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
@@ -201,6 +202,10 @@ interface Replay3DViewerProps extends ReplayData {
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
+  const contacts = useMemo(
+    () => planDuels(events, props.lineups, frames, frameInterval, clip.start, clip.end),
+    [events, props.lineups, frames, frameInterval, clip],
+  );
   const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
   // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
   const aligned = useMemo(
@@ -214,12 +219,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   onEndRef.current = onEnd;
   const ended = useRef(false);
   // Sırt numaraları: tekrarın başındaki kadro (oyuna giren yedek kendi numarasıyla).
-  const numbers = useMemo(() => {
+  const lineup = useMemo(() => {
     const count = events.findIndex((e) => e.t > clip.start);
     const now = lineupsAt(lineups, events, count < 0 ? events.length : count);
     if (!now) return undefined;
-    const of = (side: Side) => now[side].map((p) => p.shirtNumber ?? undefined);
-    return { home: of("home"), away: of("away") };
+    return now;
   }, [lineups, events, clip]);
   const [loading, setLoading] = useState(true);
   const [supported] = useState(hasWebGL);
@@ -287,7 +291,15 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       if (s && frame) {
         const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
         const height = ballHeight(events, t, recorded, flights);
-        s.render({ frame, t, ballHeight: height, mode: L.mode, snap: L.snap });
+        s.render({
+          frame,
+          contacts,
+          movement: { frames, interval: frameInterval },
+          t,
+          ballHeight: height,
+          mode: L.mode,
+          snap: L.snap,
+        });
         L.snap = false;
       }
       if (progressRef.current) {
@@ -303,7 +315,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions: aligned, numbers, cheerT },
+          { home, away, goalX, scorer: highlight, actions: aligned, lineup, cheerT },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -330,9 +342,10 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     goalX,
     highlight,
     aligned,
+    contacts,
     flights,
     recordsHeight,
-    numbers,
+    lineup,
     captions,
     cheerT,
   ]);

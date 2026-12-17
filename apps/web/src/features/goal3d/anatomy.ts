@@ -1,0 +1,153 @@
+// Ölçüler oyuncu modelinin bağlanma pozunda, metre cinsinden. Renk ve anatomi
+// aynı koordinatları kullanır. Göz yuvası ile göz küresi birlikte yer değiştirir.
+export const anatomy = /* glsl */ `
+uniform vec3 uShape;
+uniform vec4 uFrame;
+uniform float uNeck;
+uniform vec4 uFeatures;
+vec3 sculpt(vec3 p){
+ float x=abs(p.x),y=p.y;
+ if(y>1.57){
+   float front=smoothstep(.014,.07,p.z);
+   float jaw=(1.-smoothstep(1.598,1.682,y))*smoothstep(1.57,1.594,y);
+   p.x*=1.+(uShape.x+.045)*jaw;
+   p.z+=.005*jaw*front;
+   float nose=(1.-smoothstep(.009,.024,x))*smoothstep(1.635,1.65,y)*(1.-smoothstep(1.663,1.70,y))*front;
+   p.z+=nose*uShape.y*.026;
+   p.x*=1.+uFeatures.x*nose;
+   float mid=smoothstep(1.658,1.684,y)*(1.-smoothstep(1.712,1.749,y))*smoothstep(.002,.021,x)*(1.-smoothstep(.05,.072,x));
+   p.x+=sign(p.x)*uFeatures.y*mid*front;
+   p.y+=uFeatures.z*(x-.033)*mid*front;
+   p.z+=.0035*front*(1.-smoothstep(.0,.036,length(vec2(x-.044,y-1.666))));
+   p.y-=uFeatures.w*jaw;
+   // Dudaklara profil görünümünde hacim ver.
+   p.z+=.002*front*(1.-smoothstep(.0,.013,abs(y-1.619)))*(1.-smoothstep(.01,.03,x));
+   if(x>.069)p.x-=sign(p.x)*.006*smoothstep(.069,.091,x)*(1.-smoothstep(-.015,.018,p.z));
+   return p;
+ }
+ if(x>.20 && y>1.32){
+   float arm=smoothstep(.20,.28,x)*(1.-smoothstep(.54,.725,x));
+   float muscle=uFrame.z*arm*(.75+.25*cos((x-.355)*26.));
+   // Ön kolun en geniş kesitini incelt, dirsekten bileğe doğru geçişi koru.
+   float forearm=smoothstep(.415,.505,x)*(1.-smoothstep(.53,.675,x));
+   muscle-=.085*forearm;
+   p.y+=(y-1.455)*muscle;
+   p.z+=(p.z+.07)*muscle;
+ }
+ if(y>.58){
+   float taper=smoothstep(.95,1.38,y)*(1.-smoothstep(1.46,1.57,y));
+   float trunk=(1.-smoothstep(.18,.28,x))*smoothstep(.6,.92,y)*(1.-smoothstep(1.47,1.57,y));
+   float shoulder=uFrame.x*taper+uFrame.y*(1.-taper);
+   p.x+=p.x*trunk*shoulder;
+   p.z+=(p.z+.021)*trunk*(.12+uShape.z+taper*.045);
+   // Omuz eğimini yumuşatırken yaka ve kol uzunluğunu koru.
+   float deltoid=smoothstep(.114,.221,x)*(1.-smoothstep(.231,.355,x));
+   float chest=smoothstep(1.20,1.36,y)*(1.-smoothstep(1.46,1.519,y));
+   p.y+=.013*deltoid*smoothstep(1.405,1.518,y);
+   p.x+=sign(p.x)*.006*deltoid*taper;
+   p.z+=(p.z+.056)*(.075*deltoid*taper+.058*chest*(1.-smoothstep(.147,.217,x)));
+   p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
+   float hem=smoothstep(.58,.66,y)*(1.-smoothstep(.985,1.045,y));
+   p.z+=.01*hem*sign(p.z+.032);
+ }
+ if(y<.96){
+   float thigh=smoothstep(.49,.67,y)*(1.-smoothstep(.74,.96,y));
+   float calf=smoothstep(.13,.33,y)*(1.-smoothstep(.35,.49,y));
+   float volume=uFrame.w*(thigh+.83*calf);
+   p.x+=(p.x-sign(p.x)*.114)*volume*smoothstep(.008,.05,x);
+   p.z+=(p.z+.04)*volume;
+ }
+ return p;
+}
+`;
+
+export const complexion = /* glsl */ `
+uniform vec3 uDetail;
+uniform float uBlink;
+float grain(vec2 uv){
+ vec3 p=fract(vec3(uv.xyx)*vec3(.1031,.103,.0973));
+ p+=dot(p,p.yzx+33.33);
+ return fract((p.x+p.y)*p.z);
+}
+float ovalShade(vec2 p,vec2 radius){
+ vec2 uv=p/radius;
+ return exp(-dot(uv,uv));
+}
+vec3 eyeColor(vec3 p) {
+ vec2 q=vec2(p.x-sign(p.x)*.033,p.y-1.6976);
+ float r=length(q);
+ float radial=sin(37.*atan(q.y,q.x)+r*580.);
+ vec3 iris=mix(uIris,vec3(.012,.009,.007),.68*smoothstep(.0048,.0063,r));
+ iris*=1.+.2*radial;
+ vec3 c=mix(vec3(.49,.46,.43),iris,disk(q,.00635));
+ c=mix(c,vec3(.003),disk(q,.00305));
+ c*=1.-.62*smoothstep(-.0009,.005,q.y);
+ c+=vec3(.82)*disk(q-vec2(.0019,.0022),.00112);
+ c+=vec3(.18)*disk(q+vec2(.0018,.0016),.00067);
+ // Üst kapak göz küresi üzerinde aşağı kayar, alt kapak hafifçe yükselir.
+ float curve=clamp(1.-q.x*q.x/.000225,0.,1.);
+ float top=mix(.0055,-.002,uBlink)*curve;
+ float lower=mix(-.0056,-.002,uBlink)*curve;
+ float edge=max(q.y-top,lower-q.y);
+ vec3 lid=uSkin*mix(.46,.78,smoothstep(0.,.002,edge));
+ return mix(c,lid,smoothstep(-.0005,.0005,edge))*(1.-.62*band(q.y-top,.00078));
+}
+vec3 faceColor(vec3 p){
+ float x=abs(p.x), y=p.y;
+ vec3 c=uSkin*mix(.68,1.,smoothstep(1.52,1.61,y));
+ if(y<1.577)return c;
+ float detail=1.-smoothstep(.001,.004,fwidth(y));
+ float pore=grain(floor(p.xy*1240.))-.5;
+ float fuzz=grain(floor(vec2(x*895.+y*164.,y*372.)))-.5;
+ float warm=ovalShade(vec2(x-.049,y-1.665),vec2(.025,.018));
+ c*=mix(vec3(1.),vec3(.95,.74,.68),smoothstep(.073,.085,x)*smoothstep(1.626,1.658,y));
+ if(p.z<.0)return c;
+ c*=1.-.14*ovalShade(vec2(x-.048,y-1.647),vec2(.016,.010));
+ c*=1.-.135*ovalShade(vec2(x-.023-.5*(1.642-y),y-1.636),vec2(.005,.016));
+ c*=1.-.115*ovalShade(vec2(x-.013,y-1.685),vec2(.007,.021));
+ c+=uSkin*.17*ovalShade(vec2(x-.038,y-1.674),vec2(.018,.007));
+ c+=vec3(.045,.033,.026)*ovalShade(vec2(x,y-1.657),vec2(.006,.006));
+ c+=uSkin*.08*ovalShade(vec2(x,y-1.74),vec2(.038,.015));
+ c*=vec3(1.+.045*warm,1.-.14*warm,1.-.12*warm)*(1.+.095*pore*detail);
+ // Kapak kıvrımları, göz altı gölgesi ve kaşın dışa doğru incelen ucu.
+ vec2 eye=vec2(x-.033,y-1.697);
+ c*=1.-.42*ovalShade(eye,vec2(.026,.015));
+ float q=clamp(eye.x/.017,-1.,1.);
+ float lid=.005*(1.-q*q);
+ float fade=1.-smoothstep(.010,.018,abs(eye.x));
+ c*=1.-fade*(.43*band(eye.y-lid,.0013)+.36*band(eye.y-lid-.0037,.001)+.24*band(eye.y+lid,.0008));
+ c+=uSkin*.074*fade*band(eye.y+lid+.0021,.0015);
+ float t=clamp((x-.011)/.048,0.,1.);
+ float arc=1.7105+uDetail.x+.0075*sin(3.15*t)-.001*t;
+ float browY=y-arc-.0014*fuzz*detail;
+ float brow=band(browY,(.0033-.0025*t*t)*uDetail.y)*smoothstep(.009,.015,x)*(1.-smoothstep(.052,.062,x));
+ c*=1.-.145*ovalShade(vec2(x-.033,y-arc),vec2(.023,.007));
+ c=mix(c,uHair*(.48+detail*.37*fuzz),brow*.94);
+ // Burun kanatları, dudak yayı ve çene altı gölgesi.
+ c*=1.-.3*ovalShade(vec2(x-.014,y-1.652),vec2(.0025,.006));
+ c*=1.-.87*ovalShade(vec2(x-.008,y-1.6465+.09*x),vec2(.004,.0019));
+ c*=1.-.19*ovalShade(vec2(x,y-1.642),vec2(.014,.004));
+ c*=1.-.12*ovalShade(vec2(x,y-1.634),vec2(.004,.007));
+ float lipX=x/uDetail.z;
+ c*=1.-.19*ovalShade(vec2(lipX-.023,y-1.617),vec2(.004,.0021));
+ float line=y-1.619+.0014*smoothstep(.01,.024,lipX)-.00085*sin(220.*lipX);
+ float width=(1.-smoothstep(.010,.028,lipX));
+ float lips=band(line,(.0068+.001*sin(lipX*350.))*width)*width;
+ c=mix(c,c*vec3(.88,.45,.47),lips);
+ c*=1.-.71*band(line,.00095)*(1.-smoothstep(.019,.026,lipX));
+ c+=.075*vec3(1.,.72,.63)*ovalShade(vec2(lipX,line+.003),vec2(.012,.0012));
+ c*=1.-.25*ovalShade(vec2(lipX,line+.011),vec2(.017,.0035));
+ c*=1.-.20*ovalShade(vec2(x,y-1.589),vec2(.033,.009))*smoothstep(.021,.058,p.z);
+ if(uBeard>.5){
+   float boundary=1.612+max(x-.020,0.)*.92+smoothstep(.054,.072,x)*.033;
+   float hairY=y+.0022*(pore+fuzz)*detail;
+   float jaw=(1.-smoothstep(boundary-.009,boundary+.003,hairY))*smoothstep(.0,.035,p.z)*smoothstep(1.576,1.594,y);
+   float moustache=band(hairY-(1.633-.30*x),.004+.001*smoothstep(.003,.009,x))*(1.-smoothstep(.021,.03,x));
+   float beard=uBeard>3.5?moustache:max(jaw,moustache);
+   if(uBeard>2.5&&uBeard<3.5)beard*=1.-smoothstep(.022,.034,x);
+   float fibres=clamp(.89+(.11*pore+.30*fuzz)*detail,0.,1.);
+   c=mix(c,uHair*(.39+fibres*.38),beard*mix(.945,.45,1.-step(1.5,uBeard))*fibres);
+ }
+ return c;
+}
+`;

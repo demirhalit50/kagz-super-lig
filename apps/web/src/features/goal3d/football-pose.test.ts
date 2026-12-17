@@ -1,0 +1,276 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import * as THREE from "three";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { beforeAll, expect, it } from "vitest";
+import { type ClipAction, ACTION_LEAD } from "./clip";
+import { modelRig } from "./players";
+import { strideLength } from "./football-pose";
+
+let model: GLTF;
+beforeAll(async () => {
+  const bytes = readFileSync(resolve(__dirname, "../../../public/3d/player.glb"));
+  const data = new Uint8Array(bytes.length);
+  data.set(bytes);
+  await MeshoptDecoder.ready;
+  model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer, "");
+});
+function pose(kind: ClipAction["kind"], slot = 0) {
+  const action: ClipAction = {
+    kind,
+    t: 0,
+    side: "home",
+    slot,
+    toward: { x: -49, z: 0 },
+    reach: { height: 1.2, lateral: 1.9 },
+  };
+  const rig = modelRig(new THREE.Scene(), model, {
+    slot,
+    side: "home",
+    kit: { primary: "#123456", secondary: "#ffffff" },
+    actions: [action],
+  });
+  const bone = (name: string) =>
+    rig.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  const show = (t: number, dt = 0) =>
+    rig.update(-50, 0, t, dt, new THREE.Vector3(-49, 1, 0), dt === 0);
+  return { action, bone, show };
+}
+it("aynı ana geri dönünce kaleci güncel hedefe uzanır, inişte yere gömülmez", () => {
+  const { action, bone, show } = pose("dive");
+  for (const sign of [-1, 1]) {
+    action.toward = { x: -49.5, z: sign * 1.9 };
+    show(-0.1);
+    show(ACTION_LEAD.dive, 0.45);
+    const hand = bone(sign === 1 ? "hand_r" : "hand_l");
+    expect(hand.z * sign).toBeGreaterThan(1.7);
+    expect(Math.abs(hand.y - 1.2)).toBeLessThan(0.25);
+    for (let i = 0; i < 31; i++) {
+      show(0.35 + i / 30, 1 / 30);
+      for (const joint of ["hand_r", "hand_l", "foot_r", "foot_l", "ball_l", "ball_r"])
+        expect(bone(joint).y).toBeGreaterThan(0);
+    }
+    show(1.5);
+    expect(Math.abs(bone("Head").z)).toBeLessThan(0.1);
+  }
+});
+it("kaleci göğsüne gelen topu iki eliyle toplar, yakın şutta alanı kapatır", () => {
+  const { show, bone, action } = pose("catch");
+  show(0.35);
+  const span = () => bone("hand_l").distanceTo(bone("hand_r"));
+  expect(span()).toBeLessThan(0.4);
+  const reach = bone("hand_l").x;
+  show(0.7);
+  expect(bone("hand_l").x).toBeLessThan(reach);
+  action.kind = "keeperBlock";
+  show(0.35);
+  expect(span()).toBeGreaterThan(1);
+});
+it.each(["penaltyKick", "kick", "strike"] as const)(
+  "%s ayağı vuruştan önce geri alır ve sonra öne savurur",
+  (kind) => {
+    const { show, bone } = pose(kind, 9);
+    const lead = ACTION_LEAD[kind];
+    show(lead * 0.5);
+    const back = bone("foot_r").x;
+    show(lead + 0.09);
+    const front = bone("foot_r").x;
+    expect(front - back).toBeGreaterThan(0.5);
+    show(lead + 0.09);
+    expect(bone("foot_r").x).toBeCloseTo(front);
+  },
+);
+it("adım uzunluğu yürüyüşten sprinte kesintisiz artar", () => {
+  expect(strideLength(1.5)).toBeCloseTo(2);
+  expect(strideLength(3.599)).toBeCloseTo(strideLength(3.601));
+  expect(strideLength(6.5)).toBeGreaterThan(4);
+});
+
+it("müdahalede doğru krampon öne uzanır ve animasyon sonraki poza taşınmaz", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    side: "home",
+    slot: 1,
+    kit: { primary: "#0066ee", secondary: "#ffffff" },
+    actions: [],
+  });
+  const toe = (side: string) =>
+    rig.group.getObjectByName("ball_" + side)!.getWorldPosition(new THREE.Vector3());
+  const ball = new THREE.Vector3(0, 0.12, 0.6);
+  rig.update(0, 0, 0, 0, ball, true);
+  const idle = toe("l");
+  for (const foot of [1, -1]) {
+    rig.update(0, 0, 1, 0, ball, true, { kind: "poke", weight: 1, foot, yaw: 0, elapsed: 0 });
+    const lead = toe(foot === 1 ? "l" : "r");
+    const support = toe(foot === 1 ? "r" : "l");
+    expect(lead.z - support.z).toBeGreaterThan(0.25);
+    expect(Math.min(lead.y, support.y)).toBeGreaterThan(0);
+  }
+  rig.update(0, 0, 0, 0, ball, true);
+  expect(toe("l").distanceTo(idle)).toBeLessThan(0.001);
+});
+
+it("yüksek şutta iki ayağı da yerden kesilir, topa iki elle uzanır ve inişte dizlerini kırar", () => {
+  const { action, bone, show } = pose("dive");
+  action.reach = { lateral: 0.1, height: 2.09 };
+  show(0.1);
+  const crouch = bone("Head").y;
+  show(0.35);
+  expect(bone("hand_l").y).toBeCloseTo(2.09, 1);
+  expect(bone("hand_l").distanceTo(bone("hand_r"))).toBeLessThan(0.38);
+  expect(Math.min(bone("ball_l").y, bone("ball_r").y)).toBeGreaterThan(0.25);
+  const peak = bone("Head").y;
+  expect(peak - crouch).toBeGreaterThan(0.4);
+  show(0.84);
+  expect(bone("ball_l").y).toBeLessThan(0.12);
+  expect(bone("Head").y).toBeLessThan(peak - 0.35);
+});
+it("sol ve sağ ayakla şut birbirinin aynasıdır, voleyi yerden daha yüksekte vurur", () => {
+  const { action, bone, show } = pose("strike", 9);
+  for (const foot of [1, -1]) {
+    action.kick = { foot, height: 0, power: 1 };
+    show(ACTION_LEAD.strike);
+    const leg = foot === 1 ? "l" : "r";
+    const other = foot === 1 ? "r" : "l";
+    expect(bone("ball_" + leg).x - bone("ball_" + other).x).toBeGreaterThan(0.3);
+  }
+  const ground = bone("ball_r").y;
+  action.kind = "volley";
+  action.kick = { foot: -1, height: 0.85, power: 1 };
+  show(ACTION_LEAD.volley);
+  expect(bone("ball_r").y).toBeGreaterThan(ground + 0.25);
+});
+it("koşucu dönüşün içine yatar, duraklatma ve geri sarma gövde açısını biriktirmez", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    side: "home",
+    slot: 9,
+    kit: { primary: "#123455", secondary: "#ffffff" },
+    actions: [],
+  });
+  const ball = new THREE.Vector3(1, 0, 10);
+  const body = rig.group.children[0]!;
+  for (const sign of [-1, 1]) {
+    rig.update(0, 0, 0, 0, ball, true);
+    expect(body.rotation.z).toBe(0);
+    for (let i = 1; i <= 15; i++) rig.update(0, i * 0.2, i / 30, 1 / 30, ball, false);
+    for (let i = 1; i <= 5; i++) rig.update(sign * i * 0.2, 3, (15 + i) / 30, 1 / 30, ball, false);
+    expect(body.rotation.z * sign).toBeLessThan(-0.08);
+    const spine = rig.group.getObjectByName("spine_01")!;
+    const q = spine.quaternion.clone();
+    for (let i = 0; i < 4; i++) rig.update(sign, 3, 20 / 30, 0, ball, false);
+    expect(spine.quaternion.angleTo(q)).toBeLessThan(0.001);
+  }
+});
+
+it("kayışta kalça alçalır, uzanan krampon ve eller çimin üzerinde kalır", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    side: "home",
+    slot: 9,
+    kit: { primary: "#0000ff", secondary: "#ffffff" },
+    actions: [],
+  });
+  const ball = new THREE.Vector3(0, 0.12, 0.9);
+  const bone = (name: string) =>
+    rig.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  rig.update(0, 0, 0, 0, ball, true);
+  const height = bone("Head").y;
+  for (const foot of [-1, 1]) {
+    rig.update(0, 0, 1, 0, ball, true, { kind: "slide", foot, elapsed: 0.05, weight: 1, yaw: 0 });
+    const lead = bone(foot === 1 ? "ball_l" : "ball_r");
+    expect(lead.z).toBeGreaterThan(0.6);
+    expect(lead.y).toBeLessThan(0.13);
+    expect(height - bone("Head").y).toBeGreaterThan(0.28);
+    for (const joint of ["hand_l", "hand_r", "ball_l", "ball_r"])
+      expect(bone(joint).y).toBeGreaterThan(0);
+    rig.update(0, 0, 0, 0, ball, true);
+    expect(bone("Head").y).toBeCloseTo(height);
+  }
+});
+it("top sürüşte adımla yön değiştirir, kondisyon koşu pozunu etkiler", () => {
+  const sample = (condition: number) => {
+    const rig = modelRig(new THREE.Scene(), model, {
+      side: "home",
+      slot: 9,
+      kit: { primary: "#0000ff", secondary: "#ffffff" },
+      actions: [],
+    });
+    const offsets = [];
+    for (let i = 0; i < 43; i++) {
+      const z = i * 0.12;
+      rig.update(
+        0,
+        z,
+        i / 30,
+        1 / 30,
+        new THREE.Vector3(0, 0.12, z + 0.6),
+        !i,
+        { kind: "carry", weight: 1, elapsed: 1, foot: 1, yaw: 0 },
+        condition,
+      );
+      if (i > 10) offsets.push(rig.contact!.point.x);
+    }
+    return { offsets, spine: rig.group.getObjectByName("spine_01")!.quaternion.clone() };
+  };
+  const fresh = sample(100);
+  expect(Math.min(...fresh.offsets)).toBeLessThan(-0.12);
+  expect(Math.max(...fresh.offsets)).toBeGreaterThan(0.12);
+  expect(sample(45).spine.angleTo(fresh.spine)).toBeGreaterThan(0.08);
+});
+
+it("değişiklikte yeni oyuncunun yüzünü yükler ve tekrarı geri sarınca eski görünümü korur", () => {
+  const make = (slot: number, playerId: string) =>
+    modelRig(new THREE.Scene(), model, {
+      slot,
+      playerId,
+      side: "home",
+      kit: { primary: "#123456", secondary: "#ffffff" },
+      actions: [],
+    });
+  const rig = make(5, "club-5-p3"),
+    other = make(9, "club-5-p3");
+  const head = rig.group.getObjectByName("Head")!;
+  const width = head.scale.x;
+  const hair = head.getObjectByName("HairDetail")!;
+  expect(hair).toBeDefined();
+  rig.setIdentity!("club-5-p3");
+  expect(head.getObjectByName("HairDetail")).toBe(hair);
+  rig.setIdentity!("club-5-p11");
+  expect(head.getObjectByName("HairDetail")).toBeUndefined();
+  expect(head.scale.x).not.toBe(width);
+  expect(other.group.getObjectByName("Head")!.scale.x).toBe(width);
+  expect(other.group.getObjectByName("HairDetail")).toBeDefined();
+  rig.setIdentity!("club-5-p3");
+  rig.update(0, 0, 1, 0, new THREE.Vector3(0, 1, 10), true);
+  expect(head.scale.x).toBeCloseTo(width, 6);
+  expect(head.children.filter((o) => o.name === "HairDetail")).toHaveLength(1);
+  expect(model.scene.getObjectByName("HairDetail")).toBeUndefined();
+});
+
+it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", () => {
+  const build = (playerId: string) =>
+    modelRig(new THREE.Scene(), model, {
+      slot: 4,
+      side: "away",
+      playerId,
+      kit: { primary: "#012345", secondary: "#fff" },
+      actions: [],
+    });
+  const rig = build("club-5-p15"),
+    other = build("club-5-p15");
+  const hair = (r: typeof rig) => (r.group.getObjectByName("HairDetail") as THREE.Mesh).geometry;
+  const first = hair(rig);
+  const skull = () => rig.group.getObjectByName("Head")!;
+  const headY = skull().scale.y;
+  expect(first.getAttribute("position").array).toEqual(hair(other).getAttribute("position").array);
+  rig.setDistant!(true);
+  expect(first.drawRange.count).toBeGreaterThan(0);
+  expect(first.drawRange.count).toBeLessThan(first.index!.count);
+  expect(hair(other).drawRange.count).toBe(Infinity);
+  rig.setDistant!(false);
+  expect(first.drawRange.count).toBe(Infinity);
+  rig.setIdentity!("club-5-p11");
+  expect(skull().scale.y).not.toBe(headY);
+  rig.setIdentity!("club-5-p15");
+  expect(skull().scale.y).toBe(headY);
+  expect(hair(rig).getAttribute("position").array).toEqual(first.getAttribute("position").array);
+});

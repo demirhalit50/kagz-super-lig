@@ -44,7 +44,7 @@ function renderAt(path: string) {
 const played = fixtures.find((f) => f.status === "played")!;
 
 describe("oynanmış maç sayfası (kullanıcı isteği, 2026-12-17)", () => {
-  it("rapor açılır: önemli anlar, puanlar, istatistikler, maçın yorumu; 3D özet ve 2D tüm maç", async () => {
+  it("rapor açılır: önemli anlar, puanlar, istatistikler, maçın yorumu; 3D özet ve tüm maç", async () => {
     renderAt(`/matches/${played.id}`);
     expect(
       await screen.findByRole("list", { name: "Önemli anlar" }, { timeout: 10_000 }),
@@ -68,7 +68,7 @@ describe("oynanmış maç sayfası (kullanıcı isteği, 2026-12-17)", () => {
     expect(screen.queryByRole("list", { name: "Önemli anlar" })).not.toBeInTheDocument();
   });
 
-  it("belli bir saniyeden açılan tekrar bağlantısı (`?t=`, haftanın golü) 2D maçı açar", async () => {
+  it("belli bir saniyeden açılan tekrar bağlantısı (`?t=`, haftanın golü) tam maçı açar", async () => {
     renderAt(`/matches/${played.id}?t=600`);
     expect(
       await screen.findByRole("link", { name: /Maç raporuna dön/ }, { timeout: 10_000 }),

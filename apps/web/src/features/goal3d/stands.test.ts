@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { InstancedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { crowdPoses } from "./assets";
 import {
+  buildStands,
   cheerAmount,
   crowdSeats,
   fallbackPerson,
@@ -52,6 +54,21 @@ describe("3D tribün ve seyirci", () => {
       expect(s.phase).toBeGreaterThanOrEqual(0);
       expect(s.phase).toBeLessThan(Math.PI * 2);
     }
+  });
+
+  it("kamera dışındaki tribünler elenebilir ve mobilde seyirci sayısı yarıya iner", () => {
+    const kit = { primary: "#1166ff", secondary: "#ffffff" };
+    const count = (lowPower: boolean) => {
+      const { group } = buildStands(kit, kit, [], lowPower);
+      const sectors = group.children.filter((m): m is InstancedMesh => m instanceof InstancedMesh);
+      expect(sectors.length).toBeGreaterThan(4);
+      expect(
+        sectors.every((m) => m.frustumCulled && m.boundingSphere && m.boundingSphere.radius < 25),
+      ).toBe(true);
+      return sectors.reduce((n, m) => n + m.count, 0);
+    };
+    expect(count(false)).toBe(crowdSeats().length);
+    expect(count(true)).toBe(Math.ceil(crowdSeats().length / 2));
   });
 
   it("golde seyirci zıplar, 6 sn'de söner; kavgada zıplamaz", () => {

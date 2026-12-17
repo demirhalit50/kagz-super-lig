@@ -1,8 +1,17 @@
+import { dressPlayer } from "./appearance";
+import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { KNOCKDOWN, KNOCKDOWN_SECONDS, type ActionKind, type ClipAction } from "./clip";
+import { footballPose, strideLength } from "./football-pose";
+import {
+  ACTION_LEAD,
+  KNOCKDOWN,
+  KNOCKDOWN_SECONDS,
+  type ActionKind,
+  type ClipAction,
+} from "./clip";
 
 /**
  * 3D tekrarın oyuncuları. Model varsa forma renginde iskeletli oyuncu ve animasyonlar; yoksa
@@ -25,8 +34,22 @@ export interface Kit {
 
 export interface PlayerRig {
   group: THREE.Group;
+  setIdentity?(id: string, position?: string): void;
+  setDistant?(distant: boolean): void;
+  setNumber?(number: number | undefined): void;
+  /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
+  contact?: { point: THREE.Vector3; weight: number };
   /** Konum ve maç saati değişince çağrılır; `dt` maç saniyesi (0: durdu, `snap`: atladı). */
-  update(x: number, z: number, t: number, dt: number, ball: THREE.Vector3, snap: boolean): void;
+  update(
+    x: number,
+    z: number,
+    t: number,
+    dt: number,
+    ball: THREE.Vector3,
+    snap: boolean,
+    cue?: DuelCue,
+    condition?: number,
+  ): void;
 }
 
 /** Kalecinin forması: iki takımın ana renginden en uzak aday (kaleciler de birbirinden ayrı). */
@@ -50,132 +73,6 @@ export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
   };
 }
 
-const PATTERN_ID: Record<KitPattern, number> = {
-  plain: 0,
-  verticalStripes: 1,
-  horizontalStripes: 2,
-  halves: 3,
-  sash: 4,
-  chestBand: 5,
-};
-
-const COLLAR_ID: Record<KitCollar, number> = { round: 0, v: 1, polo: 2 };
-
-/**
- * Forma gölgelendiricide: bağlanma pozundaki (metre; y yukarı, +z göğüs) yere göre zemin, desen,
- * kol, yaka ve sırt numarası. Gövde yarı genişliği ~0.18 m, kollar |x| > 0.2, yaka y > 1.47.
- */
-const KIT_GLSL = /* glsl */ `
-uniform vec3 uPrimary;
-uniform vec3 uSecondary;
-uniform vec3 uSleeve;
-uniform vec3 uCollarColor;
-uniform vec3 uNumberColor;
-uniform int uPattern;
-uniform int uCollar;
-uniform int uNumber;
-varying vec3 vKitPos;
-const int SEGMENTS[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
-float digitMask(vec2 q, int d) {
-  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0;
-  int m = SEGMENTS[d];
-  float t = 0.2;
-  float hit = 0.0;
-  if ((m & 1) != 0 && q.y > 1.0 - t) hit = 1.0;
-  if ((m & 2) != 0 && q.x > 1.0 - t && q.y > 0.5) hit = 1.0;
-  if ((m & 4) != 0 && q.x > 1.0 - t && q.y < 0.5) hit = 1.0;
-  if ((m & 8) != 0 && q.y < t) hit = 1.0;
-  if ((m & 16) != 0 && q.x < t && q.y < 0.5) hit = 1.0;
-  if ((m & 32) != 0 && q.x < t && q.y > 0.5) hit = 1.0;
-  if ((m & 64) != 0 && abs(q.y - 0.5) < t * 0.5) hit = 1.0;
-  return hit;
-}
-float numberMask(vec3 p) {
-  if (uNumber < 0 || p.z > -0.05 || abs(p.x) > 0.17) return 0.0;
-  // Arkadan bakan için sağ, -x yönüdür.
-  float u = -p.x;
-  float v = (p.y - 1.1) / 0.17;
-  float w = 0.075;
-  float gap = 0.02;
-  if (uNumber < 10) return digitMask(vec2((u + w * 0.5) / w, v), uNumber);
-  float left = -(w + gap * 0.5);
-  return max(
-    digitMask(vec2((u - left) / w, v), uNumber / 10),
-    digitMask(vec2((u - gap * 0.5) / w, v), uNumber - (uNumber / 10) * 10)
-  );
-}
-float collarMask(vec3 p) {
-  if (abs(p.x) > 0.15) return 0.0;
-  if (uCollar == 1 && p.z > 0.0) {
-    return step(abs(p.y - (1.38 + abs(p.x) * 1.2)), 0.02) * step(abs(p.x), 0.12);
-  }
-  if (uCollar == 2) {
-    float placket = step(abs(p.x), 0.012) * step(1.34, p.y) * step(0.0, p.z);
-    return max(step(1.44, p.y), placket);
-  }
-  return step(1.47, p.y);
-}
-vec3 kitColor(vec3 p) {
-  if (abs(p.x) > 0.2) return uSleeve;
-  float s = 0.0;
-  if (uPattern == 1) s = step(0.5, fract(p.x / 0.14 + 0.25));
-  else if (uPattern == 2) s = step(0.5, fract(p.y / 0.14));
-  else if (uPattern == 3) s = step(0.0, p.x);
-  else if (uPattern == 4) s = step(abs(p.x + (p.y - 1.24) * 0.9), 0.06);
-  else if (uPattern == 5) s = step(abs(p.y - 1.3), 0.055);
-  vec3 c = mix(uPrimary, uSecondary, s);
-  c = mix(c, uCollarColor, collarMask(p));
-  return mix(c, uNumberColor, numberMask(p));
-}
-`;
-
-function shirtMaterial(
-  base: THREE.MeshStandardMaterial,
-  kit: Kit,
-  bind: THREE.Matrix4,
-  shirtNumber: number | undefined,
-) {
-  const m = base.clone();
-  m.color.set(0xffffff);
-  const showNumber =
-    kit.numberColor !== undefined &&
-    shirtNumber !== undefined &&
-    shirtNumber >= 0 &&
-    shirtNumber < 100;
-  const uniforms = {
-    uPrimary: { value: new THREE.Color(kit.primary) },
-    uSecondary: { value: new THREE.Color(kit.secondary) },
-    uSleeve: { value: new THREE.Color(kit.sleeve ?? kit.primary) },
-    uCollarColor: { value: new THREE.Color(kit.collarColor ?? kit.secondary) },
-    uNumberColor: { value: new THREE.Color(kit.numberColor ?? kit.secondary) },
-    uPattern: { value: PATTERN_ID[kit.pattern ?? "plain"] },
-    uCollar: { value: COLLAR_ID[kit.collar ?? "round"] },
-    uNumber: { value: showNumber ? Math.round(shirtNumber) : -1 },
-    uKit: { value: bind },
-  };
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader =
-      "uniform mat4 uKit;\nvarying vec3 vKitPos;\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvKitPos = (uKit * vec4(position, 1.0)).xyz;",
-      );
-    s.fragmentShader =
-      KIT_GLSL +
-      s.fragmentShader.replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb = kitColor(vKitPos);",
-      );
-  };
-  m.customProgramCacheKey = () => "kit";
-  return m;
-}
-
-const SKIN_TONES = ["#f1c7a5", "#d9a37e", "#a86f4c", "#6e4630"];
-const HAIR_COLORS = ["#1c1410", "#3b2416", "#6b4a2b", "#0d0d0d"];
-
-/** Koşu hızları (m/sn): her animasyonun doğal adım hızı; aradakiler karıştırılır. */
 const LOCO = [
   { clip: "idle", speed: 0 },
   { clip: "walk", speed: 1.5 },
@@ -354,17 +251,6 @@ const smooth = (a: number, b: number, x: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
-/** Vuruş: geri salınım, vuruş anında (yarı süre) öne, sonra toparlanma. Radyan. */
-function kickPose(p: number): { thigh: number; calf: number } {
-  if (p < 0.45) return { thigh: -0.6 * smooth(0, 0.45, p), calf: 1.2 * smooth(0, 0.45, p) };
-  if (p < 0.6) {
-    const k = smooth(0.45, 0.6, p);
-    return { thigh: -0.6 + 1.5 * k, calf: 1.2 - 1.1 * k };
-  }
-  const k = smooth(0.6, 1, p);
-  return { thigh: 0.9 * (1 - k), calf: 0.1 * (1 - k) };
-}
-
 /**
  * İtme: kollar hızla öne uzanır, gövde öne eğilir, sonra toparlanır. Radyan; `p` 0–1 ilerleme.
  * Kemik eksenleri modelinkidir (bacakta olduğu gibi X ekseninde eksi öne).
@@ -533,6 +419,8 @@ function turn(from: number, to: number, k: number): number {
 }
 
 interface RigOptions {
+  playerId?: string;
+  position?: string;
   side: Side;
   slot: number;
   kit: Kit;
@@ -573,47 +461,31 @@ export function capsuleRig(scene: THREE.Scene, kit: Kit): PlayerRig {
 export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerRig {
   const root = cloneSkinned(gltf.scene);
   const g = new THREE.Group();
-  g.add(root);
+  const body = new THREE.Group();
+  body.add(root);
+  g.add(body);
+  const football = footballPose(root, body);
   scene.add(g);
   g.updateMatrixWorld(true);
 
   const variant = o.slot * 7 + (o.side === "home" ? 0 : 3);
-  const skin = SKIN_TONES[variant % SKIN_TONES.length]!;
-  const hair = HAIR_COLORS[(variant >> 1) % HAIR_COLORS.length]!;
-  const hairStyle = variant % 3; // 0 kazınmış, 1 kısa, 2 saçsız
-  let thigh: THREE.Object3D | null = null;
-  let calf: THREE.Object3D | null = null;
+  const appearance = dressPlayer(
+    root,
+    o.kit,
+    o.slot === 0,
+    o.playerId ?? o.side + "-" + o.slot,
+    o.shirtNumber,
+    o.position,
+  );
   // İtme (kavga) için kollar ve gövde.
   const arms: THREE.Object3D[] = [];
   const elbows: THREE.Object3D[] = [];
   let spine: THREE.Object3D | null = null;
+
   root.traverse((n) => {
-    if (n.name === "thigh_r") thigh = n;
-    if (n.name === "calf_r") calf = n;
     if (n.name === "upperarm_l" || n.name === "upperarm_r") arms.push(n);
     if (n.name === "lowerarm_l" || n.name === "lowerarm_r") elbows.push(n);
     if (n.name === "spine_02") spine = n;
-    if (n.name === "hair_0") n.visible = hairStyle === 0;
-    if (n.name === "hair_1") n.visible = hairStyle === 1;
-    if (!(n instanceof THREE.Mesh)) return;
-    n.castShadow = true;
-    // Animasyonda gövde bağlanma kutusundan çıkabilir (uçuş, kayma).
-    n.frustumCulled = false;
-    const base = n.material as THREE.MeshStandardMaterial;
-    let mat: THREE.MeshStandardMaterial;
-    if (base.name === "shirt" && n instanceof THREE.SkinnedMesh) {
-      // Konumlar sıkıştırılmış olabilir: bağlanma pozuna (metre) dönüş matrisi.
-      const bone = n.skeleton.bones[0]!;
-      const bind = bone.matrixWorld.clone().multiply(n.skeleton.boneInverses[0]!);
-      mat = shirtMaterial(base, o.kit, bind, o.shirtNumber);
-    } else {
-      mat = base.clone();
-      if (base.name === "shorts") mat.color.set(o.kit.secondary);
-      else if (base.name === "socks") mat.color.set(o.kit.primary);
-      else if (base.name === "skin") mat.color.set(skin);
-      else if (base.name === "hair") mat.color.set(hair);
-    }
-    n.material = mat;
   });
 
   /** Bu karede elle eklenen açılar (bir sonraki karede geri alınır). */
@@ -671,9 +543,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const defs = Object.fromEntries(
     (Object.keys(ONE_SHOT) as ActionKind[]).map((k) => [k, shotDef(k, (c) => shots.has(c))]),
   ) as Record<ActionKind, ShotDef>;
-  const mine = o.actions.filter((a) => a.side === o.side && a.slot === o.slot);
+
   /** Uçuşun yanı, hareket başlarken bir kez seçilir (hareketin başlangıç anına göre). */
-  const diveSide = new Map<number, "Left" | "Right">();
+  let diveStart: number | undefined;
+  let diveSide: "Left" | "Right" = "Left";
   /**
    * Animasyon adı: hareketin çeşidi (olay sırasından) ya da kendisi, iki yönlüyse uçulan yan;
    * Mixamo'da yoksa yedeği.
@@ -682,7 +555,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     const s = defs[act.kind];
     const variant = s.variants?.[(act.variant ?? 0) % s.variants.length];
     for (const base of variant ? [variant, clip] : [clip]) {
-      const name = s.sided ? `${base}${diveSide.get(act.t) ?? "Left"}` : base;
+      const name = s.sided ? `${base}${diveSide}` : base;
       if (shots.has(name)) return name;
     }
     return s.alt ?? clip;
@@ -690,23 +563,50 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   // Oyuncular aynı adımda yürümesin.
   mixer.setTime((variant % 10) * 0.13);
 
+  const initialStride = (variant % 10) / 10;
+  let stride = initialStride;
+  let acceleration = 0;
+  let bank = 0;
   let speed = 0;
   let yaw = 0;
   const last = new THREE.Vector2(NaN, NaN);
-  /** Hareket yönü (yumuşatılmış birim vektör; x, z). */
-  const heading = new THREE.Vector2(0, 1);
+  /** Yumuşatılmış hareket yönü, radyan. */
+  let heading = 0;
+  const nativeStride = !has("jogF");
+  const contact = { point: new THREE.Vector3(), weight: 0 };
+  const otherHand = new THREE.Vector3();
+  const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
+  const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
 
   return {
+    contact,
+    setDistant: appearance.setDistant,
+    setIdentity: appearance.setIdentity,
+    setNumber: appearance.setNumber,
     group: g,
-    update(x, z, t, dt, ball, snap) {
+    update(x, z, t, dt, ball, snap, cue, condition = 100) {
+      const fatigue = 1 - smooth(48, 94, condition);
       const moved = Number.isNaN(last.x) ? 0 : Math.hypot(x - last.x, z - last.y);
-      if (dt > 1e-4 && !snap) {
-        const k = 1 - Math.exp(-dt * 4);
-        speed += (moved / dt - speed) * k;
-      } else if (snap) speed = 0;
-      if (moved > 1e-4 && !snap) {
-        const k = Math.min(1, moved / 0.5);
-        heading.lerp(new THREE.Vector2((x - last.x) / moved, (z - last.y) / moved), k).normalize();
+      // Duran top için yeni konuma ışınlanmayı sprint sayma.
+      const reset = snap || (dt > 0 && moved > Math.max(2, dt * 13));
+      if (dt > 1e-4 && !reset) {
+        const measured = Math.min(10, moved / dt);
+        const old = speed;
+        speed += (measured - speed) * (1 - Math.exp(-dt * 7));
+        // İlk adımda gecikmeli gövde hızını kullanmak ayakların hızla patinaj yapmasına yol açar.
+        stride = (stride + moved / (strideLength(measured) * (1 - 0.075 * fatigue))) % 1;
+        const before = heading;
+        if (moved > 1e-4) {
+          const direction = Math.atan2(x - last.x, z - last.y);
+          heading = old < 0.6 ? direction : turn(heading, direction, 1 - Math.exp(-dt * 16));
+        }
+        const k = 1 - Math.exp(-dt * 9);
+        acceleration += (THREE.MathUtils.clamp((speed - old) / dt, -7, 7) - acceleration) * k;
+        const lateral = old < 0.6 ? 0 : (speed * (heading - before)) / dt;
+        bank += (THREE.MathUtils.clamp(Math.atan(lateral / 9.81), -0.32, 0.32) - bank) * k;
+      } else if (reset) {
+        speed = acceleration = bank = 0;
+        stride = initialStride;
       }
       const ballDist = Math.hypot(ball.x - x, ball.z - z);
       // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
@@ -718,34 +618,69 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         : directional
           ? speed <= FACE_BALL_MAX_SPEED
           : speed <= 0.8;
-      if (!faceBall && moved > 1e-4) want = Math.atan2(heading.x, heading.y);
+      if (!faceBall && moved > 1e-4) want = heading;
       else if (ballDist > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
       last.set(x, z);
 
-      const lasts = (a: ClipAction) => a.duration ?? defs[a.kind].duration;
-      const act = mine.find((a) => t >= a.t && t < a.t + lasts(a));
+      const manual = (kind: ActionKind) =>
+        defs[kind].manual || (kind === "volley" && !shots.has("volley"));
+      const lasts = (a: ClipAction) =>
+        a.duration ?? (manual(a.kind) ? ACTION_LEAD[a.kind] + 0.36 : defs[a.kind].duration);
+      const act = o.actions.find(
+        (a) => a.side === o.side && a.slot === o.slot && t >= a.t && t < a.t + lasts(a),
+      );
       const def = act ? defs[act.kind] : null;
+      if (!act || snap) diveStart = undefined;
       // Kısaltılmış harekette (ör. aut öncesi topu koyma) animasyon hızlanır.
-      const el = act && def ? (t - act.t) * (def.duration / lasts(act)) : 0;
+      let el = act && def ? (t - act.t) * (def.duration / lasts(act)) : 0;
+      if (act?.reactAt !== undefined) {
+        const lead = ACTION_LEAD[act.kind];
+        const hit = act.t + lead;
+        if (t < hit) el = (lead * Math.max(0, t - act.reactAt)) / (hit - act.reactAt);
+      }
       const dur = def ? def.duration : 1;
       // Hareketlerde topa döner; sevinçte, yere düşüp kalkarken yön sabit.
       if (act && !FIXED_YAW.has(act.kind) && ballDist > 0.5)
         want = Math.atan2(ball.x - x, ball.z - z);
+      if (act?.toward && !KEEPER_FACES_FIELD.has(act.kind))
+        want = Math.atan2(act.toward.x - x, act.toward.z - z);
       if (act && FIXED_YAW.has(act.kind) && act.kind !== "celebrate") want = yaw;
       // Kaleci hareketleri sahaya döner; topun hangi yanında olduğu uçuşun yönünü seçer.
       if (act && KEEPER_FACES_FIELD.has(act.kind)) {
         want = keeperYaw(x);
-        if (defs[act.kind].sided && !diveSide.has(act.t))
-          diveSide.set(act.t, diveSideOf(x, z, act.toward ?? ball));
+        if (diveStart !== act.t) {
+          diveStart = act.t;
+          const side = act.reach?.side;
+          diveSide = side ? (side > 0 ? "Left" : "Right") : diveSideOf(x, z, act.toward ?? ball);
+        }
       }
-      yaw = snap ? want : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * 8));
+      if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
+      yaw = reset
+        ? want
+        : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
+      appearance.updateExpression(
+        t,
+        speed,
+        fatigue,
+        ballDist,
+        Math.atan2(ball.x - x, ball.z - z) - yaw,
+        Math.atan2(ball.y - 1.62, Math.max(1, ballDist)),
+        act?.kind,
+        act ? (t - act.t) / lasts(act) : 0,
+      );
       g.rotation.y = yaw;
       g.position.set(x, 0, z);
 
-      const playing = act && def ? shotWeights(act.kind, el, pick(act), def) : [];
+      // Paket modelindeki "dive" bir takla. Kaleciyi bunun yerine hazır duruştan
+      // hedefe uzat. Özel kurtarış klipleri kuruluysa bunlara öncelik ver.
+      const proceduralSave = keeper && act && def?.clip && pick(act)(def.clip) === "dive";
+      const playing =
+        act && def && !proceduralSave && !manual(act.kind)
+          ? shotWeights(act.kind, el, pick(act), def)
+          : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
       if (readyAction) {
-        const target = keeperReadyWeight(speed, Math.hypot(ball.x - x, ball.z - z));
+        const target = proceduralSave ? 1 : keeperReadyWeight(speed, ballDist);
         ready = snap ? target : ready + (target - ready) * (1 - Math.exp(-Math.max(0, dt) * 5));
         readyAction.setEffectiveWeight(ready * (1 - shotW));
       }
@@ -770,9 +705,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const rest = (1 - shotW) * (1 - ready);
       let fwd = 1;
       if (directional) {
-        const f = heading.x * Math.sin(yaw) + heading.y * Math.cos(yaw);
-        const l = heading.x * Math.cos(yaw) - heading.y * Math.sin(yaw);
-        const dw = dirWeights(Math.atan2(l, f));
+        const dw = dirWeights(heading - yaw);
         fwd = dw[0]!;
         const movingW = 1 - locoW[0]!;
         for (let i = 1; i < dirs.length; i++) {
@@ -785,7 +718,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       for (let i = 0; i < loco.length; i++) {
         const l = loco[i]!;
         l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 : fwd) * rest);
-        if (l.action && l.speed > 0) l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
+        if (l.action && l.speed > 0) {
+          if (nativeStride) {
+            l.action.timeScale = 0;
+            l.action.time = stride * l.action.getClip().duration;
+          } else l.action.timeScale = Math.min(1.5, Math.max(0.6, s / l.speed));
+        }
       }
       // Elle verilen açılar (vuruş, itme) önceki karede eklendiyse geri alınır: karışım kemiği
       // yalnızca değeri değişince yeniden yazar (durunca yazmaz), yoksa açı kare kare birikir.
@@ -795,13 +733,86 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         bone.rotateX(angle);
         posed.push({ bone, angle });
       };
+      football.clear();
       mixer.update(snap ? 0 : Math.max(0, dt));
 
-      const manualKick = def?.manual || (act?.kind === "volley" && !shots.has("volley"));
-      if (manualKick && thigh && calf) {
-        const p = kickPose(el / dur);
-        pose(thigh, -p.thigh);
-        pose(calf, p.calf);
+      if (!keeper && !act) {
+        if (cue && cue.kind !== "carry") football.duel(cue);
+        else {
+          const gaze = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          football.run(speed, acceleration, bank, stride, gaze, fwd, fatigue);
+        }
+      }
+      if (act && manual(act.kind)) football.kick(act.kind, t - act.t, lasts(act), act.kick);
+      if (keeper && !directional && !act)
+        football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
+      if (proceduralSave) {
+        // Yan toplarda uzanma, gövdeye gelenlerde topun yüksekliğine göre sıçrama veya çökme.
+        football.save(
+          act.kind,
+          el,
+          dur,
+          diveSide === "Left" ? 1 : -1,
+          act.reach?.lateral ?? 1.5,
+          act.reach?.height ?? 1,
+        );
+      }
+      contact.weight = 0;
+      if (cue && !act && !keeper && cue.kind === "carry") {
+        // Her yarım adımda diğer ayak dokunur. Top temastan sonra öne açılıp
+        // oyuncu yetişince tekrar kramponun yakınına gelir.
+        const phase = (2 * stride) % 1;
+        const side = stride < 0.5 ? 1 : -1;
+        const push = smooth(0, 0.26, phase) * (1 - smooth(0.26, 1, phase));
+        const ahead = 0.47 + push * (0.18 + 0.24 * smooth(2, 7, speed));
+        const lateral = side * (0.16 - 0.32 * smooth(0.22, 0.94, phase));
+        const sin = Math.sin(yaw),
+          cos = Math.cos(yaw);
+        contact.point.set(x + sin * ahead + cos * lateral, ball.y, z + cos * ahead - sin * lateral);
+        contact.weight = cue.weight * smooth(0.55, 2, speed);
+      } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
+        const toe = toes[cue.foot === 1 ? 0 : 1];
+        if (toe) {
+          toe.getWorldPosition(contact.point);
+          contact.point.x += Math.sin(yaw) * 0.12;
+          contact.point.z += Math.cos(yaw) * 0.12;
+          contact.point.y = ball.y;
+          contact.weight =
+            cue.weight *
+            0.8 *
+            smooth(-0.14, -0.02, cue.elapsed) *
+            (1 - smooth(0.03, 0.19, cue.elapsed));
+        }
+      }
+      if (act && (manual(act.kind) || proceduralSave)) {
+        const phase = t - act.t - ACTION_LEAD[act.kind];
+        if (
+          proceduralSave &&
+          act.kind !== "concede" &&
+          act.kind !== "keeperBlock" &&
+          hands[0] &&
+          hands[1] &&
+          t >= (act.reactAt ?? act.t) &&
+          phase > -0.18 &&
+          phase < 0.52
+        ) {
+          const left = diveSide === "Left";
+          (left ? hands[0] : hands[1]).getWorldPosition(contact.point);
+          if (act.kind === "catch" || (act.reach?.lateral ?? 1) < 0.65) {
+            (left ? hands[1] : hands[0]).getWorldPosition(otherHand);
+            contact.point.lerp(otherHand, 0.5);
+          }
+          const gather = act.parry ? smooth(0, 0.1, phase) : smooth(0.16, 0.52, phase);
+          contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
+        } else if (manual(act.kind) && phase > -0.12 && phase < 0.09) {
+          const toe = toes[act.kick?.foot === 1 ? 0 : 1];
+          if (toe) {
+            toe.getWorldPosition(contact.point);
+            contact.point.x += 0.13 * Math.sin(yaw);
+            contact.point.z += 0.13 * Math.cos(yaw);
+            contact.weight = smooth(-0.12, 0, phase) * (1 - smooth(0, 0.09, phase));
+          }
+        }
       }
       if (act?.kind === "shove") {
         const p = shovePose(el / dur);

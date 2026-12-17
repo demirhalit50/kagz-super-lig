@@ -374,7 +374,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Süre:** 1x hızda maç 30 dakika sürer (her yarı 15 dakika). 2x'te 15 dakika. Uzatma dakikaları buna eklenir: 1x'te eklenen her dakika 20 saniyedir, maç ortalama 32 dakika sürer.
 - **Hız:** Varsayılan 1x. Bir menajer 2x isterse diğer menajerin onayı gerekir; rakip botsa hemen kabul edilir. Herhangi bir taraf 1x'e geri döndürebilir. Yönetici bir maç gününün bütün maçlarını daha hızlı (3x–60x) yayınlayabilir; o gün hız isteği kapanır.
 - **Ekranda olanlar:**
-  - 2D saha.
+  - Desteklenen cihazlarda maç 3D sahada açılır. Yayın, geniş ve yakın kamera arasında geçiş yapabilirsin. **2D Saha** ile tepeden görünüme, **3D Saha** ile yayına dönersin. Maç saati değişmez. 3D açılamazsa maç 2D sahada devam eder.
   - Spiker anlatımı.
   - Topa sahip olma, xG, şut, ofsayt ve baskı grafiği.
   - **Kadrolar** sekmesi (sahadakiler, mevki, güç, kondisyon).
@@ -403,7 +403,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 ### Maç sonu
 
 - **Rapor:** Oynanmış bir maçın skoruna basınca rapor açılır: gol dakikaları, önemli anlar (goller, kartlar, sakatlıklar, büyük fırsatlar ve spikerin yorumu), oyuncu puanları ve maçın oyuncusu, istatistikler ve spikerin maç yorumu.
-- **İzle:** **Maç özetini izle** ile goller ve büyük fırsatlar 3D'de izlenir. **Tüm maçı izle** maçın tamamını 2D ekranda oynatır; **Maç raporuna dön** ile rapora geçersin. Kavga çıktıysa **Kavgayı 3D izle** de vardır.
+- **İzle:** **Maç özetini izle** ile goller ve büyük fırsatlar 3D'de izlenir. **Tüm maçı izle** maçın tamamını aynı saha seçenekleriyle oynatır. **Maç raporuna dön** ile rapora geçersin. Kavga çıktıysa **Kavgayı 3D izle** de vardır.
 - **Sezon puan ortalaması:** Oyuncunun puanları ortalamasına eklenir. Ortalama kadroda ve profilde görünür.
 - **Doğrulanabilir maç:** Maçın tohumu maçtan önce kilitlenir, maçtan sonra açıklanır. İsteyen maçı yeniden oynatıp aynı sonucu alır; kimse sonucu değiştiremez.
 - **Şike iddiası:** Oynanmış bir lig maçında bir takımın bilerek kaybettiğini düşünüyorsan maç raporunun altındaki **Şike iddiasında bulun** ile gerekçeni adminlere yazarsın. Sezonda 3 hakkın var (ayarla değişebilir). İddia herkese açık değildir; admin maçı inceler (sahadaki ve en iyi 11, taktik, kuponlar, gerekirse maçı en iyi 11 ile yüzlerce kez yeniden oynatan simülasyon) ve iddiayı **Yerinde** ya da **Yersiz** bulur. Karar ve adminin notu aynı yerde sana görünür. Ceza verilirse herkese duyurulabilir.

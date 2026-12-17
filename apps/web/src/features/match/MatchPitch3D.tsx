@@ -1,0 +1,308 @@
+import {
+  PITCH_LENGTH,
+  PITCH_WIDTH,
+  type MatchEvent,
+  type ConditionSample,
+  type MatchLineups,
+  type PositionFrame,
+  type Side,
+} from "@kagz/shared";
+import { Video } from "lucide-react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { motionWindow } from "../goal3d/motion";
+import type { ClipAction } from "../goal3d/clip";
+import { fromDesign } from "../goal3d/kit";
+import type { GoalScene, RenderState } from "../goal3d/scene";
+import { eventCountAt } from "./replay";
+import { KitColorsContext, WornKitsContext, type PitchSlot } from "./Pitch";
+
+const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
+type Angle = keyof typeof angles;
+
+interface Props {
+  frame: PositionFrame;
+  frames: PositionFrame[];
+  interval: number;
+  t: number;
+  swapped: boolean;
+  events: MatchEvent[];
+  initial: MatchLineups | null;
+  lineups: MatchLineups | null;
+  condition?: ConditionSample | null;
+  carrier: PitchSlot | null;
+  sentOff: ReadonlySet<string>;
+  onPick: (slot: PitchSlot, portrait?: string) => void;
+  onFail: () => void;
+  loadingField?: ReactNode;
+}
+
+export function MatchPitch3D({
+  frame,
+  frames,
+  interval,
+  t,
+  swapped,
+  events,
+  initial,
+  lineups,
+  condition,
+  carrier,
+  sentOff,
+  onPick,
+  onFail,
+  loadingField,
+}: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<GoalScene | null>(null);
+  const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<Angle>("broadcast");
+  const worn = useContext(WornKitsContext);
+  const { home: homeColor, away: awayColor } = useContext(KitColorsContext);
+  const home = worn?.home,
+    away = worn?.away;
+  const kits = useMemo(() => {
+    const colors = { home: homeColor, away: awayColor };
+    const kit = (side: Side) => {
+      const design = side === "home" ? home : away;
+      if (design && !colors[side]) return fromDesign(design);
+      return {
+        primary: colors[side] ?? (side === "home" ? "#3b82f6" : "#f97316"),
+        secondary: "#ffffff",
+        numberColor: "#ffffff",
+      };
+    };
+    return { home: kit("home"), away: kit("away") };
+  }, [home, away, homeColor, awayColor]);
+  const currentLineup = useRef(lineups);
+  useLayoutEffect(() => {
+    currentLineup.current = lineups;
+  }, [lineups]);
+  const actions = useRef<ClipAction[]>([]);
+  const last = useRef<{ mode: Angle; t: number; swapped: boolean } | null>(null);
+  const second = Math.floor(t);
+  const motion = useMemo(
+    () => motionWindow(events, initial, frames, interval, second, swapped),
+    [events, initial, frames, interval, second, swapped],
+  );
+  useLayoutEffect(() => {
+    actions.current.splice(0, actions.current.length, ...motion.actions);
+  }, [motion]);
+  const goals = useMemo(() => events.filter((e) => e.type === "goal"), [events]);
+  const cheerT = goals[eventCountAt(goals, t) - 1]?.t ?? null;
+  useEffect(() => {
+    const el = canvas.current!;
+    let closed = false;
+    let observer: ResizeObserver | undefined;
+    setReady(false);
+    const fail = () => {
+      if (!closed) onFail();
+    };
+    el.addEventListener("webglcontextlost", fail);
+    const timer = window.setTimeout(fail, 20000);
+    async function open() {
+      const lowPower =
+        window.matchMedia?.("(pointer: coarse)")?.matches &&
+        Math.min(window.innerWidth, window.innerHeight) <= 768;
+      if (!el.getContext("webgl2", { antialias: !lowPower })) throw new Error("WebGL 2");
+      const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
+        import("../goal3d/scene"),
+        import("../goal3d/assets"),
+      ]);
+      if (closed) return;
+      const assets = await loadGoalAssets();
+      if (closed) return;
+      const view = createGoalScene(
+        el,
+        {
+          ...kits,
+          lineup: currentLineup.current ?? undefined,
+          lowPower,
+          continuous: true,
+          scorer: null,
+          goalX: PITCH_LENGTH,
+          actions: actions.current,
+        },
+        assets,
+      );
+      scene.current = view;
+      const resize = () => {
+        if (!el.clientWidth || !el.clientHeight) return;
+        view.resize(el.clientWidth, el.clientHeight);
+        last.current = null;
+        redraw((n) => n + 1);
+      };
+      observer = new ResizeObserver(resize);
+      observer.observe(el);
+      resize();
+      window.clearTimeout(timer);
+      setReady(true);
+    }
+    void open().catch(fail);
+    return () => {
+      closed = true;
+      window.clearTimeout(timer);
+      el.removeEventListener("webglcontextlost", fail);
+      observer?.disconnect();
+      scene.current?.dispose();
+      scene.current = null;
+      last.current = null;
+    };
+  }, [kits, onFail]);
+  const [sizeVersion, redraw] = useState(0);
+  useLayoutEffect(() => {
+    if (!scene.current || !ready) return;
+    const prev = last.current;
+    const snap = !prev || prev.swapped !== swapped || Math.abs(t - prev.t) > 1;
+    const state: RenderState = {
+      frame,
+      t,
+      mode,
+      snap,
+      cameraCut: prev?.mode !== mode,
+      ballHeight: motion.height(t, frame),
+      contacts: motion.contacts,
+      swapped,
+      movement: { frames, interval, lineups, sentOff },
+      live: { carrier, lineups, sentOff, cheerT, condition },
+    };
+    try {
+      scene.current.render(state);
+      last.current = { mode, t, swapped };
+    } catch {
+      onFail();
+    }
+  }, [
+    ready,
+    sizeVersion,
+    frames,
+    interval,
+    condition,
+    frame,
+    t,
+    mode,
+    swapped,
+    carrier,
+    lineups,
+    sentOff,
+    cheerT,
+    onFail,
+    motion,
+  ]);
+  const selectPlayer = (slot: PitchSlot) => {
+    const portrait = scene.current?.portrait?.(slot.side, slot.slot);
+    if (portrait) onPick(slot, portrait);
+    else onPick(slot);
+  };
+  const player = carrier && lineups?.[carrier.side][carrier.slot];
+  return (
+    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-[#07131e] text-white match-wide:absolute match-wide:inset-0 match-wide:h-full">
+      <canvas
+        ref={canvas}
+        aria-label="3D maç sahası"
+        className="block size-full"
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const slot = scene.current?.pick(e.clientX - rect.left, e.clientY - rect.top);
+          if (slot) selectPlayer(slot);
+        }}
+      />
+      {!ready && (
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-950">
+          {loadingField}
+          <span
+            role="status"
+            className="pointer-events-none absolute top-2 rounded-md bg-slate-950/90 px-3 py-1 text-xs text-cyan-200"
+          >
+            3D saha hazırlanıyor…
+          </span>
+        </div>
+      )}
+      {ready && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end bg-gradient-to-b from-black/60 to-transparent px-2 pt-2 pb-5">
+          <div
+            className="pointer-events-auto flex items-center rounded-full bg-slate-950/85 p-0.5"
+            role="group"
+            aria-label="Kamera açısı"
+          >
+            <Video className="mx-2 size-3.5 text-cyan-300" />
+            {(Object.keys(angles) as Angle[]).map((a) => (
+              <button
+                key={a}
+                type="button"
+                aria-pressed={mode === a}
+                onClick={() => setMode(a)}
+                className="rounded-full px-2.5 py-2 text-xs font-semibold aria-pressed:bg-cyan-300 aria-pressed:text-slate-950"
+              >
+                {angles[a]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {ready && player && carrier && !sentOff.has(player.playerId) && (
+        <button
+          type="button"
+          className="absolute bottom-2 left-2 max-w-[55%] truncate rounded-md border-l-4 bg-slate-950/90 px-3 py-1.5 text-xs font-bold"
+          style={{ borderColor: kits[carrier.side].primary }}
+          onClick={() => selectPlayer(carrier)}
+        >
+          {player.shirtNumber} {player.name}
+        </button>
+      )}
+      {ready && mode !== "wide" && (
+        <svg
+          aria-label="Taktik radar"
+          viewBox={`0 0 ${PITCH_LENGTH} ${PITCH_WIDTH}`}
+          className="pointer-events-none absolute right-2 bottom-2 w-[22%] max-w-36 rounded border border-white/50 bg-slate-950/65"
+        >
+          <path
+            d="M525 0V680M0 140H165V540H0M1050 140H885V540H1050"
+            stroke="white"
+            strokeOpacity=".5"
+            fill="none"
+            strokeWidth="8"
+          />
+          <circle
+            cx="525"
+            cy="340"
+            r="91"
+            stroke="white"
+            strokeOpacity=".5"
+            fill="none"
+            strokeWidth="8"
+          />
+          {(["home", "away"] as const).map((side) =>
+            Array.from({ length: 11 }, (_, i) => {
+              const id = lineups?.[side][i]?.playerId;
+              return id && sentOff.has(id) ? null : (
+                <circle
+                  key={side + i}
+                  cx={frame[side][2 * i]}
+                  cy={frame[side][2 * i + 1]}
+                  r="18"
+                  fill={side === "home" ? "#67e8f9" : "#fb923c"}
+                />
+              );
+            }),
+          )}
+          <circle
+            cx={frame.ball[0]}
+            cy={frame.ball[1]}
+            r="26"
+            fill="white"
+            stroke="black"
+            strokeWidth="7"
+          />
+        </svg>
+      )}
+    </div>
+  );
+}
