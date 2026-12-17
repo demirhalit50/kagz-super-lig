@@ -390,6 +390,8 @@ const len = (x: number, y: number) => Math.sqrt(x * x + y * y);
 const sideIndex = (s: Side) => (s === "home" ? 0 : 1);
 
 interface Flight {
+  /** Tek vuruşa (kafa, vole) giden havadan top: vurana iner, yuvarlanmaz. */
+  drop?: boolean;
   sx: number;
   sy: number;
   ex: number;
@@ -632,7 +634,8 @@ export function simulateMovement(
     }
     bz = 0;
     const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
-    if (!fl.fetch && d > 0.01 && fl.t1 > fl.t0) {
+    // Tek vuruşa gelen havadan top (`drop`) vurana iner, yuvarlanıp geçmez.
+    if (!fl.fetch && !fl.drop && d > 0.01 && fl.t1 > fl.t0) {
       const arrive = (d / (fl.t1 - fl.t0)) * (1 - fl.ease);
       rvx = ((fl.ex - fl.sx) / d) * arrive;
       rvy = ((fl.ey - fl.sy) / d) * arrive;
@@ -739,7 +742,10 @@ export function simulateMovement(
       } else if (k.speed !== undefined) {
         // Vuran oyuncu topa henüz yetişmediyse vuruş biraz bekler (en fazla KICK_WAIT); top
         // vuruşsuz uçmasın. Sonraki uçuş, varış anına yetişmek için kısalır.
-        if (stepping && k.phase === "open" && now < start + KICK_WAIT) {
+        // Şut, sonu taç / aut / gol olsa da (faz "open" değil) gelen topu bekler: önceden duran
+        // toptan ortada kafa vuruşu top havadayken, kafacıya ulaşmadan çıkıyordu.
+        const kicks = k.phase === "open" || k.speed >= BALL_SPEED.shot;
+        if (stepping && kicks && now < start + KICK_WAIT) {
           // Pas ve şut, gelen top vurana ulaşınca çıkar (tek vuruş, kafa, vole): yoksa top havadayken
           // yön değiştirir. Sahipsiz top (top kapmadan sonra) da vuran ona yetişince vurulur.
           if (flight && !flight.fetch && flight.t1 > now) break;
@@ -747,6 +753,19 @@ export function simulateMovement(
           const kicker = prev ? holderIdx(prev.side, prev.holder) : -1;
           if (holder < 0 && kicker >= 0 && len(px[kicker]! - bx, py[kicker]! - by) > CONTROL) break;
         }
+        // Havadan gelen topa tek vuruş (kafa, vole): top vurana iner, yuvarlanıp geçmez (`drop`).
+        // Önceden orta ~1 sn erken inip kafacının yanından metrelerce yuvarlanıyor, şut topun
+        // durduğu yerden çıkıyordu.
+        const oneTouch =
+          stepping &&
+          k.phase === "open" &&
+          holder >= 0 &&
+          target >= 0 &&
+          target !== holder &&
+          holder < 11 === target < 11 &&
+          k.speed < BALL_SPEED.shot &&
+          loftApex(k.speed, len(kx - bx, ky - by)) > 0 &&
+          shotFollows(kIdx);
         if (stepping && holder >= 0 && k.phase === "open") {
           // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli.
           const slack = k.t - start - len(kx - bx, ky - by) / (1.3 * k.speed);
@@ -874,6 +893,7 @@ export function simulateMovement(
           ease,
           ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
           ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
+          ...(oneTouch ? { drop: true } : {}),
         };
         if (k.block && !k.block.back && via && bounceTo) {
           // Korner için auta seken top: sıradaki duran topa (korner) kadar çizgiyi geçsin.
@@ -965,6 +985,26 @@ export function simulateMovement(
       kn.t - k.t <= MERGE_CARRY
       ? [kn.x / 10, kn.y / 10]
       : [k.x / 10, k.y / 10];
+  };
+
+  /**
+   * `j` kaydında topu alan oyuncu onu hemen vuruyor mu (şut; arada en çok `MERGE_CARRY` sn'lik
+   * taşıma kaydı olabilir).
+   */
+  const shotFollows = (j: number): boolean => {
+    const k = keyframes[j]!;
+    let n = keyframes[j + 1];
+    if (
+      n &&
+      !n.place &&
+      n.speed === undefined &&
+      n.side === k.side &&
+      n.holder === k.holder &&
+      n.t - k.t <= MERGE_CARRY
+    ) {
+      n = keyframes[j + 2];
+    }
+    return !!n && !n.place && n.speed !== undefined && n.speed >= BALL_SPEED.shot;
   };
 
   /** Sıradaki pasların alıcılarının koşacağı top kaydı (`RUN_AHEAD`; −1: yok) ve hızı. */

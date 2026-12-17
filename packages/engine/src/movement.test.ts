@@ -1204,3 +1204,39 @@ describe("ölü topta bekleyenler (yalnızca görsel)", () => {
     expect(frozen / all).toBeLessThan(0.006);
   });
 });
+
+describe("ortaya kafa (yalnızca görsel)", () => {
+  /**
+   * Halit isteği (2026-12-17): ortadan ya da uzun taçtan sonraki şutta top kafacıya uğramıyordu.
+   * Duran toptan ortada şut, top havadayken çıkıyordu (şutun sonu aut / gol olunca gelen top
+   * beklenmiyordu); açık oyunda erken inen top kafacının yanından yuvarlanıp geçiyordu.
+   */
+  it("ortadan sonraki şutta top vurana uğrar", () => {
+    let n = 0;
+    let met = 0;
+    for (const seed of ["header-1", "header-2", "header-3", "header-4", "header-5", "header-6"]) {
+      const r = simulateMatch(A, B, seed);
+      const F = r.frames as PositionFrame[];
+      r.events.forEach((e, k) => {
+        const p = r.events[k - 1];
+        if (e.type !== "shot" || !p || !e.playerId) return;
+        if (p.type !== "cross" && p.type !== "longThrow") return;
+        const s = e.side as Side;
+        const slot = r.lineups[s].findIndex((x) => x.playerId === e.playerId);
+        n++;
+        let d = Infinity;
+        const k0 = Math.floor(e.t / 0.5);
+        for (let q = k0; q <= k0 + 8 && F[q]; q++) {
+          const f = F[q]!;
+          d = Math.min(
+            d,
+            Math.hypot(f[s][2 * slot]! - f.ball[0], f[s][2 * slot + 1]! - f.ball[1]) / 10,
+          );
+        }
+        if (d < 3) met++;
+      });
+    }
+    expect(n).toBeGreaterThan(20);
+    expect(met / n).toBeGreaterThan(0.75);
+  });
+});
