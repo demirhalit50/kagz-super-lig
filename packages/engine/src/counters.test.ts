@@ -156,6 +156,18 @@ describe("taktiklerin birbirini kesmesi: saf fonksiyonlar", () => {
     );
     expect(counterChance({ regain: B3, lost: B3, ...pace, lostWorkRate: 10 }, 1)).toBe(base);
   });
+
+  it("kontra: derin hat kontra kurulumuna anlayıştan az katar; hücumcu anlayış yüksek hattan çok açık verir (motor 0.43.0)", () => {
+    const pace = { forwardPace: 10, defencePace: 10 };
+    const regain = (i: Partial<TeamInstructions>) =>
+      counterChance({ regain: ins(i), lost: B3, ...pace }, 1);
+    const lost = (i: Partial<TeamInstructions>) =>
+      counterChance({ regain: B3, lost: ins(i), ...pace }, 1);
+    expect(regain({ defensiveLine: 1 })).toBeGreaterThan(regain({}));
+    expect(regain({ defensiveLine: 1 })).toBeLessThan(regain({ mentality: 1 }));
+    expect(lost({ mentality: 5 })).toBeGreaterThan(lost({ defensiveLine: 5 }));
+    expect(lost({ defensiveLine: 5 })).toBeGreaterThan(lost({}));
+  });
 });
 
 describe("taktiklerin birbirini kesmesi: maç düzeyinde (GAME_DESIGN tablosu)", () => {

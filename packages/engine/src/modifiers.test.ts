@@ -5,6 +5,8 @@ import { MODEL, ROLE_BIAS } from "./model";
 import {
   actionWeights,
   applyOdds,
+  attackSupport,
+  compactness,
   crossDelivery,
   crossSuccess,
   defendSkill,
@@ -327,6 +329,21 @@ describe("başarı olasılıkları özelliklere ve talimatlara doğru yönde tep
       });
     expect(duel(16)).toBeGreaterThan(duel(10));
     expect(touchLoss(3, attrs({ agility: 16 }), 3)).toBeLessThan(touchLoss(3, attrs(), 3));
+  });
+
+  it("oyun anlayışı: hücumcu takım son üçte bire daha çok adamla gelir, defansif takım kalabalık savunur (motor 0.43.0)", () => {
+    // Hücum tarafı: yalnızca hücumcu yönde ve yalnızca son üçte birde (bant 3–4).
+    expect(attackSupport(4, 5)).toBeGreaterThan(attackSupport(4, 4));
+    expect(attackSupport(3, 4)).toBeGreaterThan(1);
+    expect(attackSupport(2, 5)).toBe(1);
+    expect(attackSupport(4, 3)).toBe(1);
+    expect(attackSupport(4, 1)).toBe(1);
+    // Savunma tarafı: defansif takıma karşı zor, hücumcu takıma karşı kolay.
+    expect(compactness(4, 1)).toBeLessThan(1);
+    expect(compactness(4, 5)).toBeGreaterThan(1);
+    expect(compactness(2, 1)).toBe(1);
+    // Hücumcu takımın kendi artısı savunmada bıraktığı boşluktan küçüktür.
+    expect(attackSupport(4, 5)).toBeLessThan(compactness(4, 5));
   });
 });
 

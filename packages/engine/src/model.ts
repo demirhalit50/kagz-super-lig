@@ -457,12 +457,19 @@ export const MODEL = {
    * burada seçildi.
    */
   counters: {
-    /** Yüksek hat rakibi hapseder: rakibin kendi yarısına (bant 1–2) ileri pası zorlaşır. */
-    lineTrap: 0.18,
+    /**
+     * Yüksek hat rakibi hapseder: rakibin kendi yarısına (bant 1–2) ileri pası zorlaşır. 0.18 → 0,24
+     * (0.43.0): yüksek hat hiçbir rakipte belirgin artı vermiyordu (ort. −0,03); derin hatta rakip
+     * kendi yarısında daha rahat ilerler.
+     */
+    lineTrap: 0.24,
     /** Ceza sahasına giriş: yüksek hat boşluk bırakır, derin hat kalabalık (hat başına). */
     lineSpace: 0.02,
-    /** Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. */
-    lineFront: 0.14,
+    /**
+     * Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. 0.14 → 0,2
+     * (0.43.0): derin hat neredeyse bedavaydı (hat 1 ort. +0,03, en kötü rakibe −0,02).
+     */
+    lineFront: 0.2,
     /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
     longBallLine: 0.06,
     /** Yüksek hattın arkasına atılan topta hız yarışı (hız farkı × hat yüksekliği). */
@@ -494,8 +501,21 @@ export const MODEL = {
     aerial: 0.04,
     /** Kontra: kendi yarısında top kazanınca. Taban olasılık ve etkiler. */
     counterBase: 0.08,
+    /** Kontraya hazırlık: topu kazanan takımın defansif anlayışı (puan başına). */
     counterSetup: 0.2,
+    /**
+     * Kontraya hazırlık: topu kazanan takımın derin hattı (kademe başına). 0.43.0'a kadar anlayışla
+     * aynı katsayıydı (0,2); derin hat ve defansif anlayış aynı artıyı iki kez alıyordu, hat payı
+     * yarıya indi.
+     */
+    counterSetupLine: 0.1,
+    /** Kontraya açıklık: topu kaybeden takımın yüksek hattı (kademe başına). */
     counterExposure: 0.3,
+    /**
+     * Kontraya açıklık: topu kaybeden takımın hücumcu anlayışı (puan başına). 0.3 → 0,45 (0.43.0):
+     * hücumcu anlayışın son üçte birdeki artısıyla (`defence.support`) birlikte bedeli de büyüdü.
+     */
+    counterExposureMentality: 0.45,
     counterPace: 0.05,
     counterActions: 2,
     counterForward: 0.35,
@@ -943,6 +963,13 @@ export const MODEL = {
    */
   defence: {
     compactness: 0.11,
+    /**
+     * Hücumcu anlayışın hücum tarafı (0.43.0): topa sahip takımın anlayışı dengeden her hücumcu puan
+     * için son üçte birdeki (bant 3–4) pas, çalım ve orta başarı oranı 1 + k ile çarpılır. Önce
+     * hücumcu anlayış yalnızca şut ve çalım seçimini artırıyordu; hiçbir rakipte belirgin artı yoktu
+     * (hücum 5 ort. −0,03), gerideyken hücuma çıkmak bile ±0'dı. Yalnızca hücumcu yönde işler.
+     */
+    support: 0.025,
     /**
      * Bölge savunmasının okuması (pas arası, şut baskısı, blok): savunan takımın kendi bakışından
      * banda göre `defendSkill` payı; kalanı `pressSkill`. Kendi yarı sahasında (bant 0–1) klasik
