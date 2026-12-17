@@ -13,18 +13,19 @@ Bu dosya, bu repoda çalışan her Claude oturumu için kalıcı bağlamdır. He
 
 ## Kimlik → alan eşlemesi
 
-| Kişi     | GitHub / git kullanıcısı | Alan                  | ROADMAP etiketi |
-| -------- | ------------------------ | --------------------- | --------------- |
-| Halit    | `demirhalit50`           | Frontend (`apps/web`) | `[F]`           |
-| Hamıbıra | `berat4144`              | Backend + motor       | `[B]`           |
+| Kişi     | GitHub / git kullanıcısı                  | Alan                                        | ROADMAP etiketi |
+| -------- | ----------------------------------------- | ------------------------------------------- | --------------- |
+| Halit    | `demirhalit50`                            | Frontend (`apps/web`)                       | `[F]`           |
+| Hamıbıra | `berat4144`                               | Backend + motor                             | `[B]`           |
+| Burak    | (henüz yazılmadı; ilk oturumunda sorulur) | 3D tasarım (3D tekrar, modeller, animasyon) | `[3D]`          |
 
 Alan, `git config user.name` / `user.email` ve `gh api user` çıktısından belirlenir. Eşleşme yoksa ya da tablo eksikse **kullanıcıya sorulur** ve öğrenilen kullanıcı adı bu tabloya eklenir.
 
-ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunucu)` Halit'e atanmış bir sunucu işidir (bkz. **Klasör sahipliği › Halit'e atanan sunucu işleri**); `[B] (web)` ve `[B] (sözleşme)` Hamıbıra'ya atanmış web ve `packages/shared` işleridir (bkz. **Klasör sahipliği › Hamıbıra'ya atanan web işleri**).
+ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunucu)` Halit'e atanmış bir sunucu işidir (bkz. **Klasör sahipliği › Halit'e atanan sunucu işleri**); `[B] (web)` ve `[B] (sözleşme)` Hamıbıra'ya atanmış web ve `packages/shared` işleridir (bkz. **Klasör sahipliği › Hamıbıra'ya atanan web işleri**); `[3D]` Burak'ın 3D işidir, `[3D] (web)` ve `[3D] (sunucu)` gibi etiketler ona atanmış başka işlerdir (bkz. **Klasör sahipliği › Burak'ın 3D klasörleri**).
 
-## Senkronizasyon (KATI KURAL — her iki taraf için otomatik)
+## Senkronizasyon (KATI KURAL — herkes için otomatik)
 
-İki kişi (ve iki ayrı Claude) aynı repoda paralel çalışır. Aşağıdaki adımlar **sorulmadan, her seferinde** uygulanır; atlanması kural ihlalidir.
+Üç kişi (ve üç ayrı Claude) aynı repoda paralel çalışır. "Diğer taraf", işin dokunduğu klasörün ya da özelliğin sahibi olan öbür kişidir. Aşağıdaki adımlar **sorulmadan, her seferinde** uygulanır; atlanması kural ihlalidir.
 
 **A. Oturum başında** (SessionStart hook'u `scripts/session-sync.mjs` ile özetini bağlama koyar; hook çalışmadıysa elle yapılır):
 
@@ -45,7 +46,7 @@ ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunu
 3. ROADMAP kutusu aynı PR'da `- [x]` yapılır.
 4. Branch push'lanır ve `gh pr create` ile PR açılır (`.github/pull_request_template.md` doldurulur). `packages/shared` değiştiyse başlığa `[shared]` eklenir ve diğer taraf reviewer olarak eklenir.
 5. **Birleştirme (Halit kararı):** Her Claude **kendi** PR'ını CI yeşil olunca kullanıcıya sormadan birleştirir (`gh pr merge <no> --squash --delete-branch`, ardından yerel `main` güncellenir). Birleştirmeden önce kendisi inceler: diff'e son bir kez bakar, branch `origin/main`'e göre güncel mi, diğer tarafın açık PR'larıyla aynı dosyalara dokunuluyor mu. **Onay beklenmez, bilgi verilir:** Claude gerekli gördüğü kararı kendisi verir, sonra kullanıcıya kısaca ne yaptığını ve nedenini söyler. Şu durumlarda bilgi ayrıca açıkça verilir (PR açıklamasında, diğer taraf `@kullanıcı` ile etiketlenerek ve kullanıcıya verilen özette):
-   - `packages/shared`'da mevcut bir şema ya da uç geriye uyumsuz değişiyorsa (alan silme, yeniden adlandırma, zorunlu yeni alan); diğer tarafın etkilenen kodu ROADMAP Notlar'a `@B:` / `@F:` ile yazılır,
+   - `packages/shared`'da mevcut bir şema ya da uç geriye uyumsuz değişiyorsa (alan silme, yeniden adlandırma, zorunlu yeni alan); diğer tarafın etkilenen kodu ROADMAP Notlar'a `@B:` / `@F:` / `@3D:` ile yazılır,
    - GAME_DESIGN'da ayrıntısı olmayan bir oyun verisi (ör. mevkiye göre rol listesi) seçildiyse.
 
    Yalnızca ciddi bir risk görülürse (veri kaybı, güvenlik, gizli değerin istemciye sızması, `main`'in bozulması) birleştirmeden önce kullanıcıya sorulur. CI kırmızıysa düzeltilir, birleştirilmez. Diğer tarafın PR'ı birleştirilmez.
@@ -53,11 +54,11 @@ ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunu
 **D. ROADMAP bakımı (gerektikçe, sorulmadan):**
 
 - Bir görev beklenenden büyükse alt maddelere bölünebilir; bağımlılık ya da sıra sorunu fark edilirse **Notlar**'a yazılır.
-- Diğer tarafın işine bağımlı bir şey çıkarsa Notlar'a `@B:` / `@F:` önekiyle yazılır.
+- Diğer tarafın işine bağımlı bir şey çıkarsa Notlar'a `@B:` / `@F:` / `@3D:` önekiyle yazılır.
 - Faz kapsamı, görev eklenip çıkarılması ya da "Bitti sayılır" ölçütleri **kullanıcıya sorulmadan değiştirilmez**.
 - Yeni not `ROADMAP.md` › Notlar › **Son notlar**'ın sonuna yazılır. Kapanan not (iş yapıldı, karar verildi) ve işaretli görev, metni değiştirilmeden `docs/ROADMAP_ARCHIVE.md`'ye taşınabilir; ayrı PR gerekmez.
 
-**E. Verimlilik (token ve zaman; her iki taraf için):**
+**E. Verimlilik (token ve zaman; herkes için):**
 
 1. Tarayıcı kontrolünde sayfa önce **metin olarak** okunur (`read_page`, `get_page_text`, `find`). Ekran görüntüsü yalnızca görünümün kendisi önemliyse alınır: telefon boyutunda bir iki tane, küçük ölçekte.
 2. **CI beklenmez:** PR açılınca CI arka planda izlenir, bu sırada sıradaki görevin okumasına geçilir; CI bitince birleştirilir.
@@ -89,15 +90,28 @@ ROADMAP etiketi işi kimin yapacağını gösterir, klasörü değil: `[F] (sunu
 
 ## Klasör sahipliği
 
-| Klasör            | Sahibi             | Not                                                                                                                                          |
-| ----------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`        | Halit (frontend)   | İstisna: Hamıbıra'ya atanan web işleri (aşağıda)                                                                                             |
-| `apps/server`     | Hamıbıra (backend) | İstisna: Halit'e atanan sunucu işleri (aşağıda)                                                                                              |
-| `packages/engine` | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                                           |
-| `packages/shared` | Ortak              | Onay beklenmez: PR başlığında `[shared]`, diğer taraf etiketlenir ve reviewer eklenir. Geriye uyumsuz değişiklik ROADMAP Notlar'a da yazılır |
-| `docs/`           | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                                          |
+| Klasör                   | Sahibi             | Not                                                                                                                                          |
+| ------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`               | Halit (frontend)   | İstisnalar: Burak'ın 3D klasörleri ve Hamıbıra'ya atanan web işleri (aşağıda)                                                                |
+| `apps/server`            | Hamıbıra (backend) | İstisna: Halit'e atanan sunucu işleri (aşağıda)                                                                                              |
+| `apps/web` 3D klasörleri | Burak (3D)         | `src/features/goal3d`, `src/pages/Goal3DPage.tsx`, `public/3d`, `scripts/build-3d*.mjs`, `scripts/build-crowd.mjs` (aşağıda)                 |
+| `packages/engine`        | Hamıbıra (backend) | Saf TypeScript, dış bağımlılık yok                                                                                                           |
+| `packages/shared`        | Ortak              | Onay beklenmez: PR başlığında `[shared]`, diğer taraf etiketlenir ve reviewer eklenir. Geriye uyumsuz değişiklik ROADMAP Notlar'a da yazılır |
+| `docs/`                  | Ortak              | GAME_DESIGN.md yalnızca kullanıcı isteğiyle değişir                                                                                          |
 
-Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (iki Claude aynı dosyaları değiştirip çakışmasın diye; tek istisna aşağıda); ROADMAP Notlar'a `@B:` / `@F:` ile yazılır ve kullanıcıya söylenir.
+Başkasının klasöründe değişiklik gerekiyorsa yapılmaz (Claude'lar aynı dosyaları değiştirip çakışmasın diye; istisnalar aşağıda); ROADMAP Notlar'a `@B:` / `@F:` / `@3D:` ile yazılır ve kullanıcıya söylenir.
+
+### Burak'ın 3D klasörleri (Hamıbıra kararı, 2026-12-17)
+
+Burak çoğunlukla 3D tasarımla ilgilenir: 3D gol tekrarı ve maç özeti, oyuncu ve seyirci modelleri, animasyonlar, stadyum. ROADMAP'te `[3D]` ile işaretli işler onundur; arada başka işler de ona atanabilir (`[3D] (web)`, `[3D] (sunucu)` …).
+
+- **Klasörleri:** `apps/web/src/features/goal3d/`, `apps/web/src/pages/Goal3DPage.tsx`, `apps/web/public/3d/` (modeller, dokular, `CREDITS.md`), `apps/web/scripts/build-3d.mjs`, `build-3d-mixamo.mjs`, `build-crowd.mjs`. Halit ve Hamıbıra buraya dokunmaz; gerekirse Notlar'a `@3D:` yazar. 3D kaynak ve karar belgesi `docs/3D_ASSETS.md`'yi Burak güncel tutar (`docs/` ortaktır).
+- **Ortak dosyalara yalnızca bağlama satırı eklenir:** 3D'yi açan rota ve düğmeler Halit'in dosyalarındadır (`App.tsx`, `features/match/MatchReport.tsx`, `features/goal-of-week/GoalOfWeek.tsx`). Bu dosyalara dokunan PR'da Halit etiketlenir.
+- **3D'nin verisi motordan gelir:** tekrar, motorun konum kaydından ve `packages/shared` şemalarından çalışır. Motor değişikliği gerekiyorsa Notlar'a `@B:` yazılır; `packages/shared` değişikliği ortak kuralla (`[shared]` başlık, diğer taraflar etiketlenir) yapılır.
+- **Başka alana atanan işlerde** o klasörün kuralları geçerlidir; klasörün sahibi PR'da etiketlenir ve reviewer eklenir.
+- **Lisans:** repoya giren her model, doku, animasyon ve ses `public/3d/CREDITS.md`'ye kaynağı ve lisansıyla yazılır. Yalnızca repoda tutulmasına izin veren lisanslar (ör. CC0) girer; Mixamo gibi ham dosyası paylaşılamayan kaynaklar repoya girmez (bkz. `docs/3D_ASSETS.md`).
+- Web kuralları aynen geçerlidir: mobil öncelik (telefonda akıcı açılır; model ve dokular `build-3d.mjs` desenindeki gibi sıkıştırılır), Türkçe arayüz, hover'a bağlı bilgi yok, mevcut testlerin deseni (`goal3d/*.test.ts(x)`).
+- **Kimlik:** Burak'ın GitHub kullanıcı adı tabloya henüz yazılmadı. Burak'ın Claude'u ilk oturumda `git config` ve `gh api user` çıktısına bakar, emin değilse sorar ve tabloyu sıradaki PR'ında doldurur.
 
 ### Hamıbıra'ya atanan web işleri (Halit kararı, 2026-12-04)
 
