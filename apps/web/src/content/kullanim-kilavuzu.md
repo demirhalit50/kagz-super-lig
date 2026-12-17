@@ -625,7 +625,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Şanslı kaybeden:** Gerekirse en iyi kaybedenler sonraki tura tamamlanır.
 - **Saha:** Ligde daha altta olan evinde oynar; final tarafsız sahada.
 - **Beraberlik:** 2×15 dakika uzatma, sonra penaltılar.
-- **Kupa ateşi:** Ligde en az 4 sıra aşağıdaki takım o maçta bütün özelliklerde +0,5 alır.
+- **Kupa ateşi:** Ligde en az 4 sıra aşağıdaki takım o maçta bütün özelliklerde +0,5 alır. Sıra maç kilitlenirken bakılır; o ana kadar kupa tablosunda "şu anki sıraya göre" yazar ve lig sırası değişirse alan takım da değişebilir.
 - **Ödüller:** Tur geçen 0,5 M €, finalde kaybeden 1 M €, şampiyon 2 M €.
 - Kupa maçları puan tablosunu etkilemez.
 

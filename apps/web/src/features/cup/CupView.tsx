@@ -26,6 +26,16 @@ function Side({ club, won, lost }: { club: Club | undefined; won: boolean; lost:
   );
 }
 
+/**
+ * Kupa ateşi etiketi. Kilitlenmemiş maçta alacak takım o anki lig sırasına göredir ve sıra
+ * değiştikçe değişebilir; kesinleşmesi maç kilitlenince olur (GAME_DESIGN › Lig kupası).
+ */
+export function underdogText(tie: Pick<CupTie, "status">, name: string): string {
+  return tie.status === "scheduled"
+    ? `Kupa ateşi: ${name} (şu anki sıraya göre)`
+    : `Kupa ateşi: ${name}`;
+}
+
 export function TieCard({
   tie,
   clubs,
@@ -84,7 +94,7 @@ export function TieCard({
           {tie.neutral && <span>tarafsız saha</span>}
           {underdog && (
             <span className="inline-flex items-center gap-1 text-warning">
-              <Flame className="size-3" aria-hidden /> Kupa ateşi: {underdog.name}
+              <Flame className="size-3" aria-hidden /> {underdogText(tie, underdog.name)}
             </span>
           )}
         </div>

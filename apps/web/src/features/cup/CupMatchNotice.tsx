@@ -3,7 +3,7 @@ import { ChevronRight, Flame, Trophy } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubs, useCup } from "@/hooks/queries";
-import { decidedText, TieCard } from "./CupView";
+import { decidedText, TieCard, underdogText } from "./CupView";
 
 /** Maç ekranında kupa maçının turu, sonucun nasıl geldiği ve kupa ateşi. */
 export function CupMatchNotice({ fixtureId }: { fixtureId: string }) {
@@ -25,7 +25,7 @@ export function CupMatchNotice({ fixtureId }: { fixtureId: string }) {
       )}
       {underdog && (
         <span className="inline-flex items-center gap-1 text-xs text-warning">
-          <Flame className="size-3" aria-hidden /> Kupa ateşi: {underdog.name}
+          <Flame className="size-3" aria-hidden /> {underdogText(tie, underdog.name)}
         </span>
       )}
     </p>
