@@ -35,7 +35,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDivisionChoice } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
-import { expiringWages } from "@/features/finance/ContractPanel";
 import { HeadToHeadLine } from "@/features/manager/HeadToHead";
 import { useClubFinance, useStandings, useTactic } from "@/hooks/queries";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
@@ -65,11 +64,10 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Kulüp kartı: sıra, puan, son 5 maç ve bütçe. */
+/** Kulüp kartı: sıra, puan, son 5 maç ve bütçe. (Biten sözleşmeler "Yapılacaklar"da.) */
 export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | undefined }) {
   const finance = useClubFinance(club.id);
   const budget = finance.data?.summary.budget;
-  const expiring = expiringWages(finance.data?.wages ?? []).length;
   return (
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
       <Card className="flex flex-col gap-3 p-4 transition-colors hover:bg-surface-2">
@@ -108,11 +106,6 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
             </dd>
           </div>
         </dl>
-        {expiring > 0 && (
-          <p className="text-sm font-semibold text-danger">
-            {expiring} oyuncunun sözleşmesi bitiyor
-          </p>
-        )}
       </Card>
     </Link>
   );
@@ -252,73 +245,187 @@ interface QuickLink {
   feature?: FeatureKey;
 }
 
-/** Menüde olmayan sayfalar. */
-const QUICK_LINKS: QuickLink[] = [
-  { to: "/training", label: "Antrenman", icon: <Dumbbell />, clubOnly: true },
-  { to: "/coach", label: "Antrenör", icon: <UserRound />, clubOnly: true, feature: "coach" },
-  { to: "/analyst", label: "Analist", icon: <ChartColumn />, clubOnly: true, feature: "analyst" },
-  { to: "/youth", label: "PAF takım", icon: <Sprout />, clubOnly: true, feature: "youth" },
-  { to: "/scout", label: "Yetenek avcısı", icon: <Telescope />, clubOnly: true, feature: "scout" },
+interface QuickGroup {
+  id: string;
+  label: string;
+  links: QuickLink[];
+}
+
+/** Menüde olmayan sayfalar, konusuna göre gruplu. */
+const QUICK_GROUPS: QuickGroup[] = [
   {
-    to: "/facilities",
-    label: "Tesisler",
-    icon: <Building2 />,
-    clubOnly: true,
-    feature: "facilities",
+    id: "club",
+    label: "Kulüp",
+    links: [
+      { to: "/training", label: "Antrenman", icon: <Dumbbell />, clubOnly: true },
+      { to: "/coach", label: "Antrenör", icon: <UserRound />, clubOnly: true, feature: "coach" },
+      {
+        to: "/analyst",
+        label: "Analist",
+        icon: <ChartColumn />,
+        clubOnly: true,
+        feature: "analyst",
+      },
+      { to: "/youth", label: "PAF takım", icon: <Sprout />, clubOnly: true, feature: "youth" },
+      {
+        to: "/scout",
+        label: "Yetenek avcısı",
+        icon: <Telescope />,
+        clubOnly: true,
+        feature: "scout",
+      },
+      {
+        to: "/facilities",
+        label: "Tesisler",
+        icon: <Building2 />,
+        clubOnly: true,
+        feature: "facilities",
+      },
+      { to: "/finance", label: "Finans", icon: <Wallet /> },
+      { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
+    ],
   },
-  { to: "/finance", label: "Finans", icon: <Wallet /> },
-  { to: "/club/crest", label: "Arma", icon: <Shield />, clubOnly: true, feature: "crest" },
-  { to: "/club/kits", label: "Forma", icon: <Shirt />, clubOnly: true, feature: "kits" },
   {
-    to: "/club/songs",
-    label: "Marş ve gol müziği",
-    icon: <Music />,
-    clubOnly: true,
-    feature: "clubSongs",
+    id: "identity",
+    label: "Kimlik",
+    links: [
+      { to: "/club/crest", label: "Arma", icon: <Shield />, clubOnly: true, feature: "crest" },
+      { to: "/club/kits", label: "Forma", icon: <Shirt />, clubOnly: true, feature: "kits" },
+      {
+        to: "/club/songs",
+        label: "Marş ve gol müziği",
+        icon: <Music />,
+        clubOnly: true,
+        feature: "clubSongs",
+      },
+      {
+        to: "/club/mascot",
+        label: "Maskot",
+        icon: <PawPrint />,
+        clubOnly: true,
+        feature: "mascot",
+      },
+      {
+        to: "/market",
+        label: "Kara market",
+        icon: <ShoppingBag />,
+        clubOnly: true,
+        feature: "market",
+      },
+    ],
   },
-  { to: "/club/mascot", label: "Maskot", icon: <PawPrint />, clubOnly: true, feature: "mascot" },
-  { to: "/managers", label: "Menajerler", icon: <Contact /> },
-  { to: "/season-goal", label: "Sezon hedefi", icon: <Target /> },
-  { to: "/tournament", label: "Salı Turnuvası", icon: <Medal /> },
-  { to: "/museum", label: "Müze", icon: <Landmark />, clubOnly: true, feature: "museum" },
-  { to: "/market", label: "Kara market", icon: <ShoppingBag />, clubOnly: true, feature: "market" },
-  { to: "/news", label: "Haberler", icon: <Newspaper /> },
-  { to: "/goal-of-week", label: "Haftanın golü", icon: <Video />, feature: "goalOfWeek" },
-  { to: "/team-of-week", label: "Haftanın 11'i", icon: <Star />, feature: "teamOfWeek" },
-  { to: "/records", label: "Lig rekorları", icon: <Award />, feature: "leagueRecords" },
-  { to: "/awards", label: "Ödüller", icon: <Trophy />, feature: "awards" },
-  { to: "/voice", label: "Sesli odalar", icon: <Mic />, feature: "voice" },
-  { to: "/log", label: "İşlem kaydı", icon: <ScrollText /> },
-  { to: "/how-to-play", label: "Nasıl oynanır", icon: <CircleHelp /> },
+  {
+    id: "league",
+    label: "Lig",
+    links: [
+      { to: "/managers", label: "Menajerler", icon: <Contact /> },
+      { to: "/season-goal", label: "Sezon hedefi", icon: <Target /> },
+      { to: "/tournament", label: "Salı Turnuvası", icon: <Medal /> },
+      { to: "/news", label: "Haberler", icon: <Newspaper /> },
+      { to: "/goal-of-week", label: "Haftanın golü", icon: <Video />, feature: "goalOfWeek" },
+      { to: "/team-of-week", label: "Haftanın 11'i", icon: <Star />, feature: "teamOfWeek" },
+      { to: "/records", label: "Lig rekorları", icon: <Award />, feature: "leagueRecords" },
+      { to: "/awards", label: "Ödüller", icon: <Trophy />, feature: "awards" },
+    ],
+  },
+  {
+    id: "other",
+    label: "Diğer",
+    links: [
+      { to: "/voice", label: "Sesli odalar", icon: <Mic />, feature: "voice" },
+      { to: "/log", label: "İşlem kaydı", icon: <ScrollText /> },
+      { to: "/how-to-play", label: "Nasıl oynanır", icon: <CircleHelp /> },
+    ],
+  },
 ];
 
-/** Menüde olmayan sayfalara hızlı erişim ızgarası. */
-export function QuickLinks({ hasClub }: { hasClub: boolean }) {
-  const items = QUICK_LINKS.filter((l) => hasClub || !l.clubOnly);
+function PendingDot({ className }: { className?: string }) {
+  return (
+    <span className={cn("size-2 rounded-full bg-danger", className)}>
+      <span className="sr-only">(bekleyen iş var)</span>
+    </span>
+  );
+}
+
+/**
+ * Menüde olmayan sayfalara hızlı erişim. Kısayollar konusuna göre gruplanır (Kulüp, Kimlik, Lig,
+ * Diğer): telefonda grup düğmeleriyle biri gösterilir (ızgara iki satırı geçmez), geniş ekranda
+ * dört grup birden görünür. Bekleyen işi olan sayfanın kutusunda ve grubunda kırmızı nokta durur.
+ */
+export function QuickLinks({
+  hasClub,
+  pending,
+}: {
+  hasClub: boolean;
+  /** Bekleyen işi olan sayfalar (yol). */
+  pending?: ReadonlySet<string>;
+}) {
+  const groups = QUICK_GROUPS.map((g) => ({
+    ...g,
+    links: g.links.filter((l) => hasClub || !l.clubOnly),
+  })).filter((g) => g.links.length > 0);
+  // Misafirde "Kulüp" grubunda tek kısayol kalır: lig grubu açık başlar.
+  // Seçim yapılmadıysa varsayılan: kulüp bilgisi sonradan geldiğinde de doğru grup açılır.
+  const [choice, setActive] = useState<string | null>(null);
+  const active = choice ?? (hasClub ? "club" : "league");
+  const shown = groups.some((g) => g.id === active) ? active : groups[0]?.id;
   return (
     <nav aria-label="Hızlı erişim">
       <h2 className="mb-2 font-display text-base font-semibold">Hızlı erişim</h2>
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-        {items.map((l) => {
-          const soon = l.feature && !isFeatureReady(l.feature);
-          return (
-            <li key={l.to}>
-              <Link
-                to={l.to}
-                className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface p-2 text-center text-xs font-medium hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
-              >
-                {l.icon}
-                <span className="leading-tight">{l.label}</span>
-                {soon && (
-                  <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
-                    Yakında
-                  </Badge>
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      <div
+        role="group"
+        aria-label="Kısayol grubu"
+        className="mb-2 flex rounded-lg border border-border bg-surface p-1 md:hidden"
+      >
+        {groups.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            aria-pressed={g.id === shown}
+            onClick={() => setActive(g.id)}
+            className={cn(
+              "relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-1 text-sm font-semibold",
+              g.id === shown ? "bg-surface-2 text-foreground" : "text-muted",
+            )}
+          >
+            {g.label}
+            {g.links.some((l) => pending?.has(l.to)) && <PendingDot />}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {groups.map((g) => (
+          <section
+            key={g.id}
+            aria-label={g.label}
+            className={cn(g.id !== shown && "hidden md:block")}
+          >
+            <h3 className="mb-2 hidden text-sm font-semibold text-muted md:block">{g.label}</h3>
+            <ul className="grid grid-cols-4 gap-2">
+              {g.links.map((l) => {
+                const soon = l.feature && !isFeatureReady(l.feature);
+                return (
+                  <li key={l.to}>
+                    <Link
+                      to={l.to}
+                      className="relative flex h-full min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface px-1 py-2 text-center text-xs font-medium hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
+                    >
+                      {l.icon}
+                      <span className="leading-tight break-words hyphens-auto">{l.label}</span>
+                      {soon && (
+                        <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
+                          Yakında
+                        </Badge>
+                      )}
+                      {pending?.has(l.to) && <PendingDot className="absolute top-1.5 right-1.5" />}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </nav>
   );
 }

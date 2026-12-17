@@ -7,6 +7,7 @@ import {
   type SeasonGoal,
   type SeasonGoalKind,
   type SeasonGoalProgress,
+  type SeasonGoals,
 } from "@kagz/shared";
 import { ChevronRight, Target } from "lucide-react";
 import { Link } from "react-router";
@@ -101,13 +102,22 @@ export function GoalBar({ progress }: { progress: SeasonGoalProgress }) {
 
 export const kindLabel = (k: SeasonGoalKind) => SEASON_GOAL_LABELS[k];
 
+/** Seçim açık ve menajerin hedefi yoksa ödül (jeton); değilse null. Ana sayfadaki davet için. */
+export function seasonGoalPending(
+  data: SeasonGoals | undefined,
+  clubId: string | null | undefined,
+): { reward: number } | null {
+  if (!data || !clubId || !data.selectionOpen || !data.options) return null;
+  if (data.goals.some((g) => g.clubId === clubId)) return null;
+  return { reward: data.reward };
+}
+
 /** Ana sayfa: seçim açıksa ve menajerin hedefi yoksa davet. */
 export function SeasonGoalPrompt() {
   const goals = useSeasonGoals();
   const clubId = useMe().data?.user?.clubId;
-  const data = goals.data;
-  if (!data || !clubId || !data.selectionOpen || !data.options) return null;
-  if (data.goals.some((g) => g.clubId === clubId)) return null;
+  const pending = seasonGoalPending(goals.data, clubId);
+  if (!pending) return null;
   return (
     <Link
       to="/season-goal"
@@ -115,7 +125,7 @@ export function SeasonGoalPrompt() {
     >
       <Target className="size-5 shrink-0 text-home" aria-hidden />
       <span className="min-w-0 flex-1">
-        Sezon hedefini seç: tutarsa {data.reward.toLocaleString("tr-TR")} jeton ve rozet.
+        Sezon hedefini seç: tutarsa {pending.reward.toLocaleString("tr-TR")} jeton ve rozet.
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
     </Link>

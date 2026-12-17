@@ -63,7 +63,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 | Menü            | İçinde ne var                                                                                                                                                              |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ana sayfa**   | Sıradaki maç, basın toplantısı, günün antrenman raporu, kısa kartlar ve diğer bütün sayfalara kısayollar                                                                   |
+| **Ana sayfa**   | Sıradaki maç, **Yapılacaklar** (cevap, oy ya da karar bekleyen işler), günün antrenman raporu, kısa kartlar ve diğer bütün sayfalara gruplu kısayollar                     |
 | **Kulübüm**     | Kadro (A takım), kulüp bilgileri, antrenman odağı, sponsor, menajer kartı                                                                                                  |
 | **Taktik**      | Formasyon, ilk 11, yedekler, roller, talimatlar, senaryolar, vurucular, rakip analizi                                                                                      |
 | **Fikstür**     | Maç takvimi, sonuçlar, puan tablosu, gol ve asist krallığı, kupa, **Değerler** (kadro değerleri, oyuncu değer sıralaması, son transferler), **Dostluk maçları** bağlantısı |
@@ -73,6 +73,8 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 | **Admin**       | Yalnızca lig yöneticisi                                                                                                                                                    |
 
 **Ana sayfadaki kısayollar:**
+
+Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. Telefonda grup düğmesine dokununca o grubun kısayolları açılır; bilgisayarda dört grup birden görünür. Senden bir şey bekleyen sayfanın (ör. oylaması açık **Haftanın golü**) kısayolunda ve grubunda kırmızı nokta durur.
 
 | Kısayol                   | Ne işe yarar                                                    |
 | ------------------------- | --------------------------------------------------------------- |
@@ -343,6 +345,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 
 ### Basın toplantısı (Ana sayfa)
 
+- **Nerede:** Ana sayfada **Yapılacaklar**'daki **Basın toplantısı** satırına dokun; sorular açılan pencerede gelir. Hepsini cevaplayınca satır, o maçın moraliyle birlikte hemen altta kalır.
 - Her lig maçından önce kulübüne 3 soru gelir. Her birine **sakin**, **sert** ya da **trol** cevap seçersin. Cevaplar maç başlayana kadar verilir ve sonra değiştirilemez.
   - **Sakin:** 0.
   - **Sert:** %70 ihtimalle +1, yoksa −1.

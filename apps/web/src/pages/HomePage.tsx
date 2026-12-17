@@ -5,7 +5,6 @@ import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
-import { SeasonGoalPrompt } from "@/features/season-goal/SeasonGoal";
 import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
 import {
@@ -16,10 +15,15 @@ import {
   QuickLinks,
   useHomeStandings,
 } from "@/features/home/HomeHub";
+import { HomeTodos, pendingRoutes, useHomePending } from "@/features/home/HomeTodos";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
 import { NewsCard } from "@/features/news/NewsCard";
-import { PressConferenceCard } from "@/features/press/PressConferenceCard";
+import {
+  PressConferenceRow,
+  PressConferenceSheet,
+  usePressSheet,
+} from "@/features/press/PressConferenceCard";
 import { TrainingReportCard } from "@/features/training/TrainingReport";
 import { useClubs, useFixtures, useMe, useNews, usePressConference } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
@@ -33,6 +37,8 @@ export function HomePage() {
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
   const myClub = me.data?.user?.clubId ? byId.get(me.data.user.clubId) : undefined;
   const press = usePressConference(myClub?.id);
+  const pressSheet = usePressSheet();
+  const pending = useHomePending(myClub?.id, press.data);
 
   const all = fixtures.data ?? [];
   const results = all
@@ -82,13 +88,26 @@ export function HomePage() {
         </div>
       )}
 
-      {myClub && press.data && (
-        <PressConferenceCard clubId={myClub.id} pc={press.data} clubs={clubs.data} />
+      {/* Menajerden bekleyenler tek yerde; basın toplantısının soruları açılır pencerede. */}
+      {me.data?.user && (
+        <HomeTodos pending={pending} press={press.data} onOpenPress={pressSheet.show} />
+      )}
+
+      {myClub && press.data && pending.pressLeft === 0 && (
+        <PressConferenceRow pc={press.data} onOpen={pressSheet.show} />
+      )}
+      {myClub && press.data && pressSheet.open && (
+        <PressConferenceSheet
+          clubId={myClub.id}
+          pc={press.data}
+          clubs={clubs.data}
+          onClose={pressSheet.close}
+        />
       )}
 
       {myClub && <TrainingReportCard clubId={myClub.id} />}
 
-      {me.data?.user && <QuickLinks hasClub={!!myClub} />}
+      {me.data?.user && <QuickLinks hasClub={!!myClub} pending={pendingRoutes(pending)} />}
 
       {standings.data && <MiniStandings rows={rows} clubs={byId} ownClubId={myClub?.id ?? null} />}
 
@@ -125,9 +144,8 @@ export function HomePage() {
 
       {myClub && <MyCupCard clubId={myClub.id} clubs={byId} />}
 
-      <AwardsPrompt />
-      <GoalOfWeekPrompt />
-      <SeasonGoalPrompt />
+      <AwardsPrompt infoOnly />
+      <GoalOfWeekPrompt infoOnly />
 
       <LatestNews />
 
