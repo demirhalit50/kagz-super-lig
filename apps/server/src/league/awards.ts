@@ -101,7 +101,14 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 interface Draft {
   playerId: string;
   transferFee?: number;
-  goal?: { fixtureId: string; week: number; t: number; minute: number; difficulty: number };
+  goal?: {
+    fixtureId: string;
+    week: number;
+    t: number;
+    minute: number;
+    added?: number;
+    difficulty: number;
+  };
 }
 
 /** Oylama açılırken adaylar (istatistik sırasıyla). */
@@ -157,6 +164,8 @@ async function pickCandidates(db: Db, season: number): Promise<Map<AwardKind, Dr
               week: w.week,
               t: c.t,
               minute: c.minute,
+              // Eklenen sürede atılan gol "90+2'" diye görünür.
+              ...(c.added ? { added: c.added } : {}),
               difficulty: c.difficulty,
             },
           }

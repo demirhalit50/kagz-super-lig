@@ -1722,6 +1722,7 @@ export const awardCandidates = pgTable(
       week: number;
       t: number;
       minute: number;
+      added?: number;
       difficulty: number;
     }>(),
     winner: boolean("winner").notNull().default(false),

@@ -34,6 +34,8 @@ export const AwardGoalSchema = z
     week: z.number().int().min(1),
     t: z.number().min(0),
     minute: z.number().int().min(0),
+    /** Eklenen sürenin dakikası ("90+2" → 2); normal sürede yok (haftanın golü adayıyla aynı). */
+    added: z.number().int().min(1).optional(),
     difficulty: z.number().int().min(0).max(100),
   })
   .strict();

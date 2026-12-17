@@ -134,8 +134,10 @@ describe.runIf(HAS_TEST_DB)("sezon sonu ödülleri (gerçek veritabanı)", () =>
           id: `${first!.id}-10`,
           fixtureId: first!.id,
           competition: "league",
-          t: 1234,
-          minute: 21,
+          // Eklenen sürede atılan gol (45+2').
+          t: 2770,
+          minute: 45,
+          added: 2,
           clubId: first!.home,
           opponentClubId: first!.away,
           playerId: puskasPlayer,
@@ -179,7 +181,7 @@ describe.runIf(HAS_TEST_DB)("sezon sonu ödülleri (gerçek veritabanı)", () =>
     expect(puskas).toContainEqual(
       expect.objectContaining({
         playerId: puskasPlayer,
-        goal: { fixtureId: first!.id, week: 1, t: 1234, minute: 21, difficulty: 88 },
+        goal: { fixtureId: first!.id, week: 1, t: 2770, minute: 45, added: 2, difficulty: 88 },
       }),
     );
     const difficulty = puskas.map((c) => c.goal!.difficulty);
