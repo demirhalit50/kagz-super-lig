@@ -54,6 +54,25 @@ const BALL_R = 0.12;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 const BEHIND_GOAL_DISTANCE = 22;
 const BEHIND_GOAL_HEIGHT = 9;
+/** Kameranın dikey görüş açısı (derece) ve kadrajın tasarlandığı en-boy oranı. */
+const BASE_FOV = 40;
+const BASE_ASPECT = 16 / 9;
+/** Çok geniş tuvalde de açı bundan dar olmaz: top çevresinden fazlası kadraj dışında kalmasın. */
+const MIN_BROADCAST_FOV = 20;
+
+/**
+ * Yayın kamerasının dikey görüş açısı. Kadraj 16:9 için tasarlandı; tuval daha genişse (telefonda
+ * yatay sahne 3:1'i geçer) yatay görüş 16:9'daki kadar kalır, dikey açı daralır. Böylece geniş
+ * ve alçak tuvalde sahanın tamamı yerine topun çevresi görünür ve oyuncular büyür: 774×236
+ * tuvalde oyuncu boyu ~20 px'ten ~36 px'e çıkar (arayüz incelemesi, madde 22).
+ */
+export function broadcastFov(aspect: number): number {
+  if (!(aspect > BASE_ASPECT)) return BASE_FOV;
+  const halfWidth = Math.tan((BASE_FOV / 2) * (Math.PI / 180)) * BASE_ASPECT;
+  const fov = 2 * Math.atan(halfWidth / aspect) * (180 / Math.PI);
+  return Math.max(MIN_BROADCAST_FOV, fov);
+}
+
 /** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
 const GROUND = 400;
 /** Çim dokusunun bir karesi kaç metre. */
@@ -230,7 +249,7 @@ export function createGoalScene(
   ball.castShadow = true;
   scene.add(ball);
 
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, BASE_ASPECT, 0.1, 1000);
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
   const [goalWorldX] = toWorld(opts.goalX, 0);
@@ -293,6 +312,12 @@ export function createGoalScene(
       const k = snap ? 1 : 0.08;
       camPos.lerp(target.pos, k);
       camLook.lerp(target.look, k);
+      // Öbür açılar oyuncuya zaten yakın; daraltılırsa ayakları kadraj dışında kalır.
+      const fov = mode === "broadcast" ? broadcastFov(camera.aspect) : BASE_FOV;
+      if (Math.abs(camera.fov - fov) > 0.01) {
+        camera.fov += (fov - camera.fov) * k;
+        camera.updateProjectionMatrix();
+      }
       camera.position.copy(camPos);
       camera.lookAt(camLook);
       renderer.render(scene, camera);

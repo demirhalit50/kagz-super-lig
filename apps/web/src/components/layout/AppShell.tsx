@@ -14,6 +14,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { LogoHorizontal } from "@/components/brand/Logo";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { PageBoundary } from "@/components/layout/PageBoundary";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge } from "@/components/ui/badge";
 import { useClubs, useLogout, useMe } from "@/hooks/queries";
@@ -160,7 +161,9 @@ function Shell() {
           )}
         >
           <PageTransition>
-            <Outlet />
+            <PageBoundary>
+              <Outlet />
+            </PageBoundary>
           </PageTransition>
         </main>
         <VoiceBar />

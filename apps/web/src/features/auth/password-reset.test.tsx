@@ -57,8 +57,11 @@ describe("şifremi unuttum (mock)", () => {
   it("giriş ekranından e-posta formuna; kayıtsız e-postada da aynı cevap", async () => {
     renderAt("/login");
     fireEvent.click(await screen.findByRole("link", { name: "Şifremi unuttum" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/forgot-password");
-    fireEvent.change(screen.getByLabelText("E-posta"), {
+    // Sayfa ayrı parça olarak yüklenir: adres, parça gelince değişir.
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/forgot-password"),
+    );
+    fireEvent.change(await screen.findByLabelText("E-posta"), {
       target: { value: "kimse@ornek.test" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Bağlantı gönder/ }));
