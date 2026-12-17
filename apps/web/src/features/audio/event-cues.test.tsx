@@ -1,7 +1,7 @@
 import type { MatchEvent, MatchEventType, Side } from "@kagz/shared";
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetSoundEngine } from "@/lib/audio/engine";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { resetSoundEngine, type SoundEngine } from "@/lib/audio/engine";
 import type { MatchSongs } from "@/lib/audio/club-songs";
 import { useEventCues } from "./hooks";
 
@@ -22,7 +22,7 @@ function ev(type: MatchEventType, t: number, side: Side | null = "home"): MatchE
 const events = [ev("kickoff", 0), ev("pass", 3), ev("foul", 8), ev("goal", 30)];
 
 describe("2D maç ekranı sesleri", () => {
-  let cue: ReturnType<typeof vi.fn>;
+  let cue: Mock<SoundEngine["cue"]>;
   beforeEach(() => {
     const engine = resetSoundEngine();
     cue = vi.fn();
@@ -80,8 +80,8 @@ describe("2D maç ekranı sesleri", () => {
       ev("kickoff", 40),
       ev("fullTime", 5400, null),
     ];
-    let play: ReturnType<typeof vi.fn>;
-    let stop: ReturnType<typeof vi.fn>;
+    let play: Mock<SoundEngine["playClubSong"]>;
+    let stop: Mock<SoundEngine["stopClubSong"]>;
     beforeEach(() => {
       const engine = resetSoundEngine();
       engine.cue = vi.fn();
