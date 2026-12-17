@@ -593,7 +593,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 - **Giderler:** Oyuncu, antrenör, analist ve avcı maaşları, tesis bakımı, yatırımlar, imza ücretleri, transferler.
 - **Maaş tavanı:** Toplam maaş en çok **3,6 M €**'dur (ortak gelirin %60'ı), herkes için aynı.
-- **Taban fiyat formülü:** 250 bin € × 1,06^(MY − 64) × yaş çarpanı.
+- **Taban fiyat formülü:** 250 bin € × 1,06^(MY − 62) × yaş çarpanı.
   - Yaş çarpanı: 21 yaşa kadar 1,3; 27'ye kadar 1; 30'a kadar 0,8; sonrası 0,5.
   - **Sezonluk maaş:** Taban fiyatın %18'i.
 

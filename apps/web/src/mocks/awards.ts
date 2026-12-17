@@ -113,7 +113,8 @@ export function mockPurchases(season: number): Array<{ player: PlayerPublic; fee
 
 /**
  * Yılın Çöpü: "pahalı ama kötü". Puan = bedel × (7 − ortalama); 3 maçtan az oynayanın ortalaması
- * 5,5 sayılır (pahalı ama oynamayan da aday olur). TODO(design): formül GAME_DESIGN'da yok.
+ * 5,5 sayılır (pahalı ama oynamayan da aday olur). Sunucu varsayılanının kopyası (`settings` ›
+ * `awards.flop`; Hamıbıra onayı, 2026-12-09).
  */
 function flops(season: number, stats: Stats, rules: AwardRules): AwardCandidate[] {
   return mockPurchases(season)

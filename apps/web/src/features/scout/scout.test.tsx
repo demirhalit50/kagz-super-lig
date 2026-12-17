@@ -50,15 +50,15 @@ describe("yetenek avcısı uçları (mock)", () => {
   it("gençlerin kalitesi avcının yeteneğiyle artar; avcısız en zayıf seviye", () => {
     const intake = { count: 3, fill: 2 };
     expect(scoutOutlook(null, intake)).toEqual({
-      averagePotential: 52,
+      averagePotential: 62,
       wonderkidChance: 0.01,
       intakeCount: 3,
       fillCount: 2,
       fillAveragePotential: 55,
     });
-    expect(scoutOutlook(20, intake)).toMatchObject({ averagePotential: 65, wonderkidChance: 0.05 });
-    expect(scoutOutlook(10, intake).averagePotential).toBeGreaterThan(52);
-    expect(scoutOutlook(10, intake).averagePotential).toBeLessThan(65);
+    expect(scoutOutlook(20, intake)).toMatchObject({ averagePotential: 75, wonderkidChance: 0.05 });
+    expect(scoutOutlook(10, intake).averagePotential).toBeGreaterThan(62);
+    expect(scoutOutlook(10, intake).averagePotential).toBeLessThan(75);
   });
 
   it("başka kulübün sözleşmesi ve gönderme 403", async () => {

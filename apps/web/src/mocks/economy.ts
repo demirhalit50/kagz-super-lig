@@ -16,10 +16,13 @@ import { clubs, fixtures, fixturesWithScores, playersByClub } from "./data";
 
 export const round = (v: number, to: number) => Math.max(to, Math.round(v / to) * to);
 
-/** Mock taban fiyat: MY ile üstel artar, yaşla düşer. */
+/**
+ * Mock taban fiyat: MY ile üstel artar, yaşla düşer. Eşik sunucunun `auction.basePrice` eşiği (62;
+ * Hamıbıra kararı, 2026-12-09); yaş çarpanı mock'a özgü kabadır.
+ */
 export function mockBasePrice(ca: number, age: number): number {
   const ageFactor = age <= 21 ? 1.3 : age <= 27 ? 1 : age <= 30 ? 0.8 : 0.5;
-  return round(250_000 * 1.06 ** (ca - 50) * ageFactor, 10_000);
+  return round(250_000 * 1.06 ** (ca - 62) * ageFactor, 10_000);
 }
 export const salaryOf = (ca: number, age: number) => round(mockBasePrice(ca, age) * 0.18, 1_000);
 export const contractOf = (age: number) => (age <= 23 ? 3 : age <= 29 ? 2 : 1);
