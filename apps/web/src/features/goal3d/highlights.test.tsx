@@ -154,7 +154,7 @@ describe("3D maç özeti sayfası", () => {
       f.status === "played" && getResult(f).events.filter((e) => e.type === "goal").length >= 2,
   )!;
 
-  it("maç raporunda 'Özeti 3D izle' bağlantısı ve an sayısı", () => {
+  it("maç raporunda 'Maç özetini izle' (3D) bağlantısı ve an sayısı", () => {
     const match = matchDetail(played);
     const count = highlightMoments(match.events).length;
     render(
@@ -164,7 +164,7 @@ describe("3D maç özeti sayfası", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    const link = screen.getByRole("link", { name: /Özeti 3D izle/ });
+    const link = screen.getByRole("link", { name: /Maç özetini izle/ });
     expect(link).toHaveAttribute("href", highlights3dLink(played.id));
     expect(link).toHaveTextContent(`(${count} an)`);
   });

@@ -191,7 +191,10 @@ export function resetAnnouncements() {
 
 export function listNews(q: NewsQuery): NewsPage {
   const all = build().filter(
-    (n) => (!q.clubId || n.clubIds.includes(q.clubId)) && (!q.kind || n.kind === q.kind),
+    (n) =>
+      (!q.clubId || n.clubIds.includes(q.clubId)) &&
+      (!q.kind || n.kind === q.kind) &&
+      (!q.fixtureId || n.fixtureId === q.fixtureId),
   );
   const start = q.cursor ? all.findIndex((n) => n.id === q.cursor) + 1 : 0;
   const items = all.slice(start, start + NEWS_PAGE_SIZE);

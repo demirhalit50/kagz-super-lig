@@ -71,6 +71,8 @@ export const NewsQuerySchema = z
     cursor: IdSchema.optional(),
     clubId: IdSchema.optional(),
     kind: NewsKindSchema.optional(),
+    /** Bir maçın haberleri (ör. maç sayfasında spikerin maç raporu). İsteğe bağlı, geriye uyumlu. */
+    fixtureId: IdSchema.optional(),
   })
   .strict();
 export type NewsQuery = z.infer<typeof NewsQuerySchema>;

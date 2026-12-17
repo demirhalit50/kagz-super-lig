@@ -2,11 +2,25 @@ import {
   formatMatchMinute,
   matchClock,
   matchPeriods,
+  type MatchCommentary,
   type MatchDetail,
   type MatchReplay,
+  type NewsItem,
   type Side,
 } from "@kagz/shared";
-import { ArrowDown, ArrowUp, Box, PlayCircle, Star, Swords } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Box,
+  CircleSlash,
+  Crosshair,
+  Goal,
+  HeartPulse,
+  PlayCircle,
+  Sparkles,
+  Star,
+  Swords,
+} from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { brawl3dLink } from "@/features/goal3d/brawl";
@@ -17,12 +31,14 @@ import { RatingBadge } from "./RatingBadge";
 import { ShotMap } from "./ShotMap";
 import { StatBar } from "./StatBar";
 import {
+  keyMoments,
   lineupNames,
   reportBrawl,
   reportGoals,
   reportShots,
   reportSubstitutions,
   xgSeries,
+  type KeyMoment,
   type ReportBrawl,
   type ReportSubstitution,
   type XgPoint,
@@ -40,12 +56,19 @@ interface Props {
    * (GAME_DESIGN › Maç sonu raporu).
    */
   ratingsFirst?: boolean;
+  /** Spikerin olay satırları: "Önemli anlar"da ilgili anın altında yazar. */
+  commentary?: MatchCommentary;
+  /** Spikerin bu maç için yazdığı maç raporu ("Maçın yorumu"); yoksa bölüm görünmez. */
+  story?: NewsItem | null;
+  /** "Tüm maçı izle" (2D tekrar) bağlantısı; verilmezse düğme görünmez. */
+  fullMatchHref?: string;
 }
 
 /**
- * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve goller, istatistikler, xG zaman
- * çizelgesi, şut haritası, oyuncu ısı haritası, oyuncu puanları ve maçın oyuncusu. Maçın hikâyesi
- * metni Faz 6'da (yapay zekâ).
+ * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve gol dakikaları, "Maç özetini izle" (3D)
+ * ve "Tüm maçı izle" (2D), önemli anlar (spiker satırlarıyla), oyuncu puanları ve maçın oyuncusu,
+ * istatistikler, spikerin maç yorumu, xG zaman çizelgesi, şut haritası, oyuncu ısı haritası.
+ * Oynanmış maçın sayfası bununla açılır (kullanıcı isteği, 2026-12-17).
  */
 export function MatchReport({
   match,
@@ -54,6 +77,9 @@ export function MatchReport({
   replay,
   replayLoading,
   ratingsFirst = false,
+  commentary,
+  story,
+  fullMatchHref,
 }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
   const shots = useMemo(() => reportShots(match), [match]);
@@ -61,6 +87,7 @@ export function MatchReport({
   const brawl = useMemo(() => reportBrawl(match), [match]);
   const xg = useMemo(() => xgSeries(match.events), [match.events]);
   const moments = useMemo(() => highlightMoments(match.events).length, [match.events]);
+  const timeline = useMemo(() => keyMoments(match), [match]);
   const score = match.fixture.score;
   const stats = match.stats;
 
@@ -102,32 +129,46 @@ export function MatchReport({
             ))}
           </ul>
         )}
-        {moments > 0 && (
-          <Link
-            to={highlights3dLink(match.fixture.id)}
-            className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm font-semibold text-home hover:bg-surface-2"
-          >
-            <Box className="size-4" aria-hidden /> Özeti 3D izle
-            <span className="font-normal text-muted">({moments} an)</span>
-          </Link>
+        {(moments > 0 || fullMatchHref) && (
+          <div className={cn("mt-3 grid gap-2", moments > 0 && fullMatchHref && "grid-cols-2")}>
+            {moments > 0 && (
+              <Link to={highlights3dLink(match.fixture.id)} className={WATCH_BUTTON}>
+                <Box className="size-5 shrink-0" aria-hidden />
+                <span className="flex flex-col leading-tight">
+                  Maç özetini izle
+                  <span className="text-xs font-normal text-muted">3D ({moments} an)</span>
+                </span>
+              </Link>
+            )}
+            {fullMatchHref && (
+              <Link to={fullMatchHref} className={WATCH_BUTTON}>
+                <PlayCircle className="size-5 shrink-0" aria-hidden />
+                <span className="flex flex-col leading-tight">
+                  Tüm maçı izle
+                  <span className="text-xs font-normal text-muted">2D</span>
+                </span>
+              </Link>
+            )}
+          </div>
         )}
       </div>
 
       {ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
 
-      {brawl && (
-        <BrawlCard
-          brawl={brawl}
-          fixtureId={match.fixture.id}
+      {timeline.length > 0 && (
+        <KeyMoments
+          moments={timeline}
+          commentary={commentary}
           homeName={homeName}
           awayName={awayName}
         />
       )}
 
-      {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
+      {!ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
 
       {stats && (
         <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
+          <h3 className="text-sm font-semibold">İstatistikler</h3>
           <StatBar
             label="Topa sahip olma"
             home={stats.possession.home}
@@ -150,6 +191,19 @@ export function MatchReport({
         </div>
       )}
 
+      {story && <MatchStory story={story} />}
+
+      {brawl && (
+        <BrawlCard
+          brawl={brawl}
+          fixtureId={match.fixture.id}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
+
+      {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
+
       <div className="rounded-lg border border-border bg-surface p-3">
         <XgChart points={xg} goals={goals} events={match.events} />
       </div>
@@ -171,9 +225,159 @@ export function MatchReport({
           />
         </div>
       )}
-
-      {!ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
     </section>
+  );
+}
+
+const WATCH_BUTTON =
+  "flex min-h-14 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm font-semibold text-home hover:bg-surface-2";
+
+/** Anın simgesi: gol, kart, sakatlık, fırsat, kaçan penaltı, kavga. */
+function MomentIcon({ kind }: { kind: KeyMoment["kind"] }) {
+  const icon = "size-4 shrink-0";
+  switch (kind) {
+    case "goal":
+      return <Goal className={cn(icon, "text-success")} aria-label="Gol" role="img" />;
+    case "yellowCard":
+    case "redCard":
+      return (
+        <span
+          role="img"
+          aria-label={kind === "redCard" ? "Kırmızı kart" : "Sarı kart"}
+          className={cn(
+            "mx-0.5 inline-block h-4 w-3 shrink-0 rounded-[2px] align-top",
+            kind === "redCard" ? "bg-danger" : "bg-warning",
+          )}
+        />
+      );
+    case "injury":
+      return <HeartPulse className={cn(icon, "text-danger")} aria-label="Sakatlık" role="img" />;
+    case "penaltyMiss":
+      return (
+        <CircleSlash className={cn(icon, "text-muted")} aria-label="Kaçan penaltı" role="img" />
+      );
+    case "chance":
+      return <Crosshair className={cn(icon, "text-muted")} aria-label="Büyük fırsat" role="img" />;
+    case "brawl":
+      return <Swords className={cn(icon, "text-danger")} aria-label="Kavga" role="img" />;
+    case "halfTime":
+      return null;
+  }
+}
+
+/**
+ * Önemli anlar (kullanıcı isteği, 2026-12-17): maç saatine göre goller, kaçan penaltılar, büyük
+ * fırsatlar, kartlar, sakatlıklar, kavga ve devre arası. Spikerin o ana bağlı satırı varsa altında
+ * yazar (maç yorumları).
+ */
+function KeyMoments({
+  moments,
+  commentary,
+  homeName,
+  awayName,
+}: {
+  moments: KeyMoment[];
+  commentary?: MatchCommentary;
+  homeName: string;
+  awayName: string;
+}) {
+  const lines = useMemo(
+    () =>
+      commentary?.status === "ready"
+        ? new Map(commentary.lines.map((l) => [l.seq, l.text]))
+        : new Map<number, string>(),
+    [commentary],
+  );
+  const author = commentary?.author ?? "Spiker";
+  return (
+    <div className="rounded-lg border border-border bg-surface p-3">
+      <h3 className="mb-2 text-sm font-semibold">Önemli anlar</h3>
+      <ol aria-label="Önemli anlar" className="flex flex-col gap-1">
+        {moments.map((m, i) => {
+          if (m.kind === "halfTime") {
+            return (
+              <li
+                key={i}
+                className="my-1 flex items-center gap-2 text-xs font-semibold text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+              >
+                Devre arası {m.score!.home} – {m.score!.away}
+              </li>
+            );
+          }
+          const line = m.seqs.map((q) => lines.get(q)).find((x) => x !== undefined);
+          const team = m.side === "home" ? homeName : awayName;
+          return (
+            <li
+              key={i}
+              className={cn(
+                "flex gap-2 border-l-2 py-1.5 pl-2 text-sm",
+                m.side === "home" ? "border-home" : "border-away",
+              )}
+            >
+              <span className="w-10 shrink-0 text-xs leading-5 tabular-nums text-muted">
+                {formatMatchMinute(m)}
+              </span>
+              <span className="mt-0.5">
+                <MomentIcon kind={m.kind} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="font-medium">{m.title}</span>
+                  {m.score && (
+                    <span className="text-xs font-semibold tabular-nums">
+                      {m.score.home} – {m.score.away}
+                    </span>
+                  )}
+                  <span className={cn("text-xs", m.side === "home" ? "text-home" : "text-away")}>
+                    {team}
+                  </span>
+                </span>
+                {m.detail && <span className="block text-xs text-muted">{m.detail}</span>}
+                {line && (
+                  <span className="mt-1 block text-xs text-muted italic">
+                    <span className="font-medium not-italic">{author}:</span> {line}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** Spikerin bu maç için yazdığı maç raporu (GAME_DESIGN › Maç sonu raporu, maçın hikâyesi). */
+function MatchStory({ story }: { story: NewsItem }) {
+  return (
+    <article
+      aria-label="Maçın yorumu"
+      className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
+    >
+      <h3 className="text-xs font-semibold text-muted">Maçın yorumu</h3>
+      {story.fake && (
+        <p
+          role="note"
+          className="-rotate-1 self-start rounded border-2 border-danger px-2 py-0.5 font-display text-sm font-bold tracking-wide text-danger uppercase"
+        >
+          Yalan haber{story.fake.authorName ? `, ${story.fake.authorName} yaptırdı` : " (anonim)"}
+        </p>
+      )}
+      <p
+        className={cn(
+          "text-sm leading-snug font-semibold",
+          story.fake && "line-through opacity-70",
+        )}
+      >
+        {story.title}
+      </p>
+      <p className="text-sm whitespace-pre-line text-muted">{story.body}</p>
+      <p className="inline-flex items-center gap-1 text-xs text-muted">
+        {story.source === "ai" && <Sparkles className="size-3.5" aria-hidden />}
+        {story.author}
+        {story.source === "ai" && " · yapay zeka"}
+      </p>
+    </article>
   );
 }
 

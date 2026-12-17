@@ -27,21 +27,21 @@ import {
   useMe,
   useMatchCommentary,
   useMatchReplay,
+  useMatchStory,
   useRivalries,
   useSponsors,
 } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
-import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "./common";
 import { MatchSponsors } from "@/features/finance/MatchSponsors";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
   const match = useMatch(fixtureId);
-  // İzle | Rapor. Telefonda sahne tam ekran olduğu için rapor ayrı görünümde açılır.
+  // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" 2D tekrarı
+  // (`?view=watch`) açar. Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "report" ? "report" : "watch";
-  // Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
+  const view = params.get("view") === "watch" || params.has("t") ? "watch" : "report";
   const startAtParam = Number(params.get("t"));
   const startAt = Number.isFinite(startAtParam) && startAtParam > 0 ? startAtParam : 0;
   const played = match.data?.fixture.status === "played";
@@ -55,6 +55,7 @@ export function MatchPage() {
   }, [fullTime, fixtureId, setParams]);
   const replay = useMatchReplay(fixtureId, played);
   const commentary = useMatchCommentary(fixtureId, played);
+  const story = useMatchStory(fixtureId, played);
   const clubs = useClubs();
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
 
@@ -204,38 +205,15 @@ export function MatchPage() {
                     </span>
                   </p>
                 )}
-                <div
-                  role="tablist"
-                  aria-label="Maç"
-                  className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1"
-                >
-                  {(
-                    [
-                      ["watch", "İzle"],
-                      ["report", "Rapor"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={view === key}
-                      onClick={() =>
-                        setParams(key === "report" ? { view: "report" } : {}, { replace: true })
-                      }
-                      className={cn(
-                        "min-h-11 rounded-md text-sm font-medium",
-                        view === key
-                          ? "bg-surface-2 text-foreground"
-                          : "text-muted hover:text-foreground",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
                 {view === "watch" ? (
                   <>
+                    <Link
+                      to="?view=report"
+                      replace
+                      className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-md border border-border bg-surface px-3 text-sm font-medium"
+                    >
+                      <ClipboardList className="size-4" aria-hidden /> Maç raporuna dön
+                    </Link>
                     {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
                     <div className="landscape-stage">
                       <Link
@@ -265,6 +243,9 @@ export function MatchPage() {
                     replay={replay.data}
                     replayLoading={replay.isLoading}
                     ratingsFirst={fullTime}
+                    commentary={commentary.data}
+                    story={story.data}
+                    fullMatchHref="?view=watch"
                   />
                 )}
                 {played &&

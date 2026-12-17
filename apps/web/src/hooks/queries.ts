@@ -608,6 +608,18 @@ export const useNews = (filter: { clubId?: string; kind?: NewsKind } = {}) =>
     getNextPageParam: (last) => last.nextCursor,
   });
 
+/**
+ * Maç sayfası: spikerin bu maç için yazdığı maç raporu (GAME_DESIGN › Maç sonu raporu, maçın
+ * hikâyesi). Spiker kapalıysa ya da henüz yazmadıysa null.
+ */
+export const useMatchStory = (fixtureId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["news", "match", fixtureId],
+    queryFn: () => api.listNews({ query: { fixtureId: fixtureId!, kind: "matchReport" } }),
+    select: (page) => page.items[0] ?? null,
+    enabled: !!fixtureId && enabled,
+  });
+
 // --- Sosyal akış (Haberler › Sosyal; GAME_DESIGN › Sosyal akış) ---
 
 const FEED_KEY = ["feed"] as const;
