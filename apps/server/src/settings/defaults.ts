@@ -73,10 +73,12 @@ export const SETTINGS = {
   // önce günde sabit puan: 10, 30, 12). 0,23 → 0,35 (Halit kararı, 2026-12-16: "5–6 maçta %70"
   // hedefi ortalama oyuncu içindi). Simülasyon (Pzt/Çar/Cum, her maç 90 dk, antrenörsüz): kondisyonu
   // 10 olan ortalama oyuncu hep oynarsa 6. maçta ~%71, sonra %70–78; kondisyonu 20 ve iyi
-  // kondisyonerli ~%84–89. TODO(design): sezon provasıyla ölçülmeli.
+  // kondisyonerli ~%84–89. 0,35 → 0,40 (Halit kararı, 2026-12-17: "40 yap"). Sezon ölçümü
+  // (`pnpm --filter @kagz/server measure`, 12 kulüp, antrenörsüz): hep oynayan oyuncu 6. maçtan
+  // sonra ~%76 → ~%79, ligde 2 gün arayla girişte %82,6 → %84, 3 gün arayla %85,4 → %87,7.
   "condition.recoveryRate": {
     schema: z.number().min(0.01).max(2),
-    default: 0.35,
+    default: 0.4,
     description:
       "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,35 = %35)",
   },
