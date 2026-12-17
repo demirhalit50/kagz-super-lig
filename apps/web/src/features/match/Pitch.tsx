@@ -1,4 +1,11 @@
-import { memo, createContext, useContext, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  memo,
+  createContext,
+  useContext,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import {
   PITCH_LENGTH as L,
   PITCH_WIDTH as W,
@@ -9,12 +16,15 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
+import { useElementSize } from "@/hooks/useElementSize";
 import { cn } from "@/lib/utils";
+import { DOT_RADIUS, dotScale } from "./stage-layout";
 
 /**
  * Yukarıdan bakılan 2D saha (SVG, desimetre koordinatları). Ev sahibi soldan sağa hücum eder.
- * Oyuncular numaralı yuvarlaklar; ev sahibi mavi, deplasman turuncu.
- * Topa sahip oyuncunun etrafında beyaz bir halka çizilir.
+ * Oyuncular numaralı yuvarlaklar; ev sahibi mavi, deplasman turuncu. Saha küçük çizilince (telefon)
+ * yuvarlaklar büyür ki numaralar okunsun (`dotScale`). Topa sahip oyuncunun etrafında beyaz bir
+ * halka, topun ardında son birkaç saniyenin ince izi çizilir.
  */
 /** Takımların forma rengini değiştirir (ör. pembe forma trolü). Varsayılan: tema renkleri. */
 export const KitColorsContext = createContext<Partial<Record<Side, string>>>({});
@@ -48,11 +58,14 @@ export const Pitch = memo(function Pitch({
   onPick,
   sentOff,
   booked,
+  trail,
   className,
 }: {
   frame: PositionFrame | null;
   lineups: MatchLineups | null;
   carrier?: PitchSlot | null;
+  /** Topun son birkaç saniyedeki yolu (en yeni nokta başta); ince, sönen bir iz olarak çizilir. */
+  trail?: [number, number][];
   /**
    * Kırmızı kart görüp atılan oyuncular (id): kenara yürürken soluk çizilir, seçilemez; kenar
    * çizgisine varınca sahadan kalkar.
@@ -66,6 +79,8 @@ export const Pitch = memo(function Pitch({
   onPick?: (slot: PitchSlot) => void;
   className?: string;
 }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const scale = dotScale(useElementSize(svgRef)?.width ?? null);
   const isOff = (side: Side, slot: number) => {
     const id = lineups?.[side][slot]?.playerId;
     return !!id && !!sentOff?.has(id);
@@ -92,6 +107,7 @@ export const Pitch = memo(function Pitch({
 
   return (
     <svg
+      ref={svgRef}
       viewBox={`-20 -20 ${L + 40} ${W + 40}`}
       className={cn("block h-auto w-full rounded-lg", className)}
       role={onPick ? "group" : "img"}
@@ -102,9 +118,11 @@ export const Pitch = memo(function Pitch({
 
       {frame && (
         <>
+          {trail && <BallTrail points={trail} scale={scale} />}
           <Players
             coords={frame.home}
             side="home"
+            scale={scale}
             lineup={lineups?.home}
             carrierSlot={carrier?.side === "home" ? carrier.slot : null}
             pickedSlot={picked?.side === "home" ? picked.slot : null}
@@ -115,6 +133,7 @@ export const Pitch = memo(function Pitch({
           <Players
             coords={frame.away}
             side="away"
+            scale={scale}
             lineup={lineups?.away}
             carrierSlot={carrier?.side === "away" ? carrier.slot : null}
             pickedSlot={picked?.side === "away" ? picked.slot : null}
@@ -122,7 +141,7 @@ export const Pitch = memo(function Pitch({
             isOff={(slot) => isOff("away", slot)}
             isBooked={(slot) => !!booked?.has(lineups?.away[slot]?.playerId ?? "")}
           />
-          <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} />
+          <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} scale={scale} />
         </>
       )}
     </svg>
@@ -136,16 +155,28 @@ const BALL_GROW = 1 / 90;
 /** Yükseklik (dm) başına yukarı kayma (sahada derinlik hissi). */
 const BALL_LIFT = 0.35;
 
-export function Ball({ x, y, height }: { x: number; y: number; height: number }) {
+export function Ball({
+  x,
+  y,
+  height,
+  scale = 1,
+}: {
+  x: number;
+  y: number;
+  height: number;
+  /** Küçük sahada oyuncularla birlikte büyür (`dotScale`). */
+  scale?: number;
+}) {
   const h = Math.max(0, height);
+  const r = BALL_R * scale;
   return (
     <>
       {h > 0 && (
         <ellipse
           cx={x}
           cy={y}
-          rx={BALL_R + 2}
-          ry={BALL_R * 0.7}
+          rx={r + 2}
+          ry={r * 0.7}
           fill="#000"
           fillOpacity={Math.max(0.15, 0.4 - h / 300)}
         />
@@ -153,12 +184,37 @@ export function Ball({ x, y, height }: { x: number; y: number; height: number })
       <circle
         cx={x}
         cy={y - h * BALL_LIFT}
-        r={BALL_R * (1 + h * BALL_GROW)}
+        r={r * (1 + h * BALL_GROW)}
         fill="#fff"
         stroke="#0E141B"
         strokeWidth={2}
       />
     </>
+  );
+}
+
+/** Topun izi: en yeni parça en kalın ve en belirgin, geriye doğru incelip söner. */
+function BallTrail({ points, scale }: { points: [number, number][]; scale: number }) {
+  if (points.length < 2) return null;
+  const n = points.length - 1;
+  return (
+    <g aria-hidden="true" stroke="#fff" strokeLinecap="round" fill="none" data-ball-trail>
+      {points.slice(0, -1).map(([x, y], i) => {
+        const [nx, ny] = points[i + 1]!;
+        const fade = 1 - i / n;
+        return (
+          <line
+            key={i}
+            x1={x}
+            y1={y}
+            x2={nx}
+            y2={ny}
+            strokeWidth={5 * scale * (0.4 + 0.6 * fade)}
+            opacity={0.5 * fade}
+          />
+        );
+      })}
+    </g>
   );
 }
 
@@ -248,6 +304,7 @@ export function nearestPlayer(
 function Players({
   coords,
   side,
+  scale,
   lineup,
   carrierSlot,
   pickedSlot,
@@ -257,6 +314,8 @@ function Players({
 }: {
   coords: number[];
   side: Side;
+  /** Yuvarlak, numara, halka ve kart birlikte büyür (`dotScale`). */
+  scale: number;
   lineup?: MatchLineups["home"];
   carrierSlot: number | null;
   pickedSlot: number | null;
@@ -281,7 +340,7 @@ function Players({
     dots.push(
       <g
         key={slot}
-        transform={`translate(${coords[i]} ${coords[i + 1]})`}
+        transform={`translate(${coords[i]} ${coords[i + 1]})${scale === 1 ? "" : ` scale(${scale})`}`}
         {...(off && { opacity: 0.4, "aria-hidden": true })}
         {...(pick && {
           role: "button",
@@ -302,10 +361,13 @@ function Players({
       >
         {slot === pickedSlot && <circle r={28} fill="none" stroke="#FACC15" strokeWidth={5} />}
         {slot === carrierSlot && (
-          <circle r={25} fill="none" stroke="#fff" strokeWidth={3} opacity={0.9} />
+          <>
+            <circle r={31} fill="#fff" opacity={0.18} />
+            <circle r={25} fill="none" stroke="#fff" strokeWidth={4} />
+          </>
         )}
         <circle
-          r={17}
+          r={DOT_RADIUS}
           fill={fill}
           stroke="#0E141B"
           strokeWidth={2.5}
