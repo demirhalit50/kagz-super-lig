@@ -138,7 +138,6 @@ export type LiveTacticChange = z.infer<typeof LiveTacticChangeBase>;
 /** Tip adıyla dışa açılır: sözleşmenin çıkarılan tipi çok büyümesin. */
 export const LiveTacticChangeSchema = LiveTacticChangeBase as unknown as z.ZodType<
   LiveTacticChange,
-  z.ZodTypeDef,
   z.input<typeof LiveTacticChangeBase>
 >;
 
@@ -170,7 +169,6 @@ const LiveTacticOrderBase = z
 export type LiveTacticOrder = z.infer<typeof LiveTacticOrderBase>;
 export const LiveTacticOrderSchema = LiveTacticOrderBase as unknown as z.ZodType<
   LiveTacticOrder,
-  z.ZodTypeDef,
   z.input<typeof LiveTacticOrderBase>
 >;
 
@@ -227,7 +225,6 @@ const LiveTacticStatusBase = z
 export type LiveTacticStatus = z.infer<typeof LiveTacticStatusBase>;
 export const LiveTacticStatusSchema = LiveTacticStatusBase as unknown as z.ZodType<
   LiveTacticStatus,
-  z.ZodTypeDef,
   z.input<typeof LiveTacticStatusBase>
 >;
 

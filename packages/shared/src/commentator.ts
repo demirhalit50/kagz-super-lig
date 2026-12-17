@@ -89,7 +89,7 @@ export const CommentatorStateSchema = z
      * Sağlayıcı anahtarı sunucuda tanımlı mı (anahtarın kendisi asla). Listede olmayan sağlayıcının
      * anahtarı yoktur.
      */
-    keys: z.record(AiProviderSchema, z.boolean()),
+    keys: z.partialRecord(AiProviderSchema, z.boolean()),
   })
   .strict();
 export type CommentatorState = z.infer<typeof CommentatorStateSchema>;

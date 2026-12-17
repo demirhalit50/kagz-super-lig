@@ -3,25 +3,52 @@ import { z } from "zod";
 import { contract } from "./contract";
 import { PlayerPublicSchema, SECRET_PLAYER_FIELDS } from "./player";
 
-/** Bir Zod şemasındaki tüm nesne anahtarlarını (iç içe) toplar. */
-function collectKeys(schema: z.ZodTypeAny, out = new Set<string>(), seen = new Set<unknown>()) {
+type AnySchema = z.core.$ZodType;
+const isSchema = (v: unknown): v is AnySchema => typeof v === "object" && v !== null && "_zod" in v;
+
+/**
+ * Bir Zod şemasındaki tüm nesne anahtarlarını (iç içe) toplar. Zod 4'te her şemanın tanımı
+ * (`_zod.def`) alt şemalarını taşır (dizi öğesi, optional / nullable / default iç tipi, birleşim
+ * seçenekleri, pipe uçları, kayıt anahtar ve değeri …); nesnede alan adları `shape`'tedir.
+ */
+function collectKeys(schema: AnySchema, out = new Set<string>(), seen = new Set<unknown>()) {
   if (seen.has(schema)) return out;
   seen.add(schema);
-  if (schema instanceof z.ZodObject) {
-    for (const [k, v] of Object.entries(schema.shape as Record<string, z.ZodTypeAny>)) {
+  const def = schema._zod.def as unknown as Record<string, unknown>;
+  if (def.type === "object") {
+    for (const [k, v] of Object.entries(def.shape as Record<string, AnySchema>)) {
       out.add(k);
       collectKeys(v, out, seen);
     }
-  } else if (schema instanceof z.ZodArray) collectKeys(schema.element, out, seen);
-  else if (schema instanceof z.ZodEffects) collectKeys(schema.innerType(), out, seen);
-  else if (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional)
-    collectKeys(schema.unwrap(), out, seen);
-  else if (schema instanceof z.ZodTuple)
-    schema.items.forEach((i: z.ZodTypeAny) => collectKeys(i, out, seen));
-  else if (schema instanceof z.ZodUnion)
-    (schema.options as z.ZodTypeAny[]).forEach((o) => collectKeys(o, out, seen));
+    if (isSchema(def.catchall)) collectKeys(def.catchall, out, seen);
+    return out;
+  }
+  for (const value of Object.values(def)) {
+    if (isSchema(value)) collectKeys(value, out, seen);
+    else if (Array.isArray(value))
+      for (const v of value) if (isSchema(v)) collectKeys(v, out, seen);
+  }
   return out;
 }
+
+describe("collectKeys", () => {
+  it("iç içe nesne, dizi, optional, nullable, birleşim, refine, transform ve kayıtları gezer", () => {
+    const schema = z.object({
+      a: z.array(z.object({ b: z.number() }).strict()).optional(),
+      c: z.union([z.object({ d: z.string() }), z.null()]),
+      e: z
+        .object({ f: z.object({ g: z.number() }).nullable() })
+        .refine(() => true)
+        .transform((v) => v),
+      h: z.record(z.string(), z.object({ i: z.boolean() })),
+      j: z.tuple([z.object({ k: z.number() })]),
+      l: z.discriminatedUnion("kind", [z.object({ kind: z.literal("x"), m: z.number() })]),
+    });
+    expect([...collectKeys(schema)].sort()).toEqual(
+      ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "kind", "l", "m"].sort(),
+    );
+  });
+});
 
 describe("API sözleşmesi – gizli değer kuralı", () => {
   it.each(Object.entries(contract))("%s yanıtı gizli oyuncu alanı içermez", (_name, ep) => {

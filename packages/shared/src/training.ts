@@ -104,7 +104,7 @@ export const TrainingReportEntrySchema = z
     currentAbility: z.number().int().min(1).max(100),
     /** O günkü MY değişimi. */
     abilityChange: z.number().int(),
-    changes: z.record(AttributeKeySchema, AttributeDeltaSchema),
+    changes: z.partialRecord(AttributeKeySchema, AttributeDeltaSchema),
   })
   .strict();
 export type TrainingReportEntry = z.infer<typeof TrainingReportEntrySchema>;

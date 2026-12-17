@@ -212,7 +212,7 @@ export const PlayerInternalSchema = z
      * Özellik başına birikmiş kesirli gelişim (0–1). GİZLİ: ham değer gelişim hızını ele verir;
      * istemciye yalnızca beşte birlik adımı gider (`visibleAttributes`). Yoksa ara puan yok.
      */
-    attributeProgress: z.record(AttributeKeySchema, z.number().min(0).max(1)).optional(),
+    attributeProgress: z.partialRecord(AttributeKeySchema, z.number().min(0).max(1)).optional(),
     /** PO: Oyuncunun çıkabileceği MY tavanı (1–100). GİZLİ. */
     potential: z.number().int().min(1).max(100),
     /** GK: Gelişim katsayısı, 0,6–1,4. GİZLİ. */
@@ -257,7 +257,7 @@ export const AttributeChangesSchema = z
     /** Karşılaştırılan hafta sayısı; kayıt azsa `ATTRIBUTE_CHANGE_WEEKS`'ten az. */
     weeks: z.number().int().min(1),
     /** Yalnızca değişen özellikler: artı gelişme, eksi düşüş (ara puan adımlı; 0,2 ekranda 1). */
-    changes: z.record(AttributeKeySchema, AttributeDeltaSchema),
+    changes: z.partialRecord(AttributeKeySchema, AttributeDeltaSchema),
   })
   .strict();
 export type AttributeChanges = z.infer<typeof AttributeChangesSchema>;

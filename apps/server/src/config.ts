@@ -31,14 +31,14 @@ const EnvSchema = z.object({
   /** Gizli değer üreten RNG tohumlarının anahtarı (bkz. `domain/secret-seed.ts`). */
   GAME_SEED_SECRET: z.string().min(16).default(DEV_GAME_SEED_SECRET),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
-  ENABLE_SCHEDULER: bool.default("true"),
+  ENABLE_SCHEDULER: bool.default(true),
   /**
    * Adminler iki faktörlü doğrulamayı kurmak zorunda mı. Üretimde her zaman true olmalı; yalnızca
    * yerel geliştirmede false yapılır (kurulum yapmış admin için kod her durumda istenir).
    */
-  ADMIN_TOTP_REQUIRED: bool.default("true"),
+  ADMIN_TOTP_REQUIRED: bool.default(true),
   /** Sunucu ters vekil (nginx vb.) arkasındaysa true: istemci IP'si X-Forwarded-For'dan okunur. */
-  TRUST_PROXY: bool.default("false"),
+  TRUST_PROXY: bool.default(false),
   /**
    * Yapay zeka spikerin OpenRouter anahtarı. Yalnızca burada (ortam değişkeni) durur: veritabanına,
    * yanıta, kayıtlara ve işlem kaydına yazılmaz. Tanımlı değilse spiker açılamaz, oyun etkilenmez.

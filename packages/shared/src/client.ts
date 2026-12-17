@@ -2,7 +2,8 @@ import type { z } from "zod";
 import { ApiErrorSchema } from "./common";
 import { contract, type Contract, type Endpoint } from "./contract";
 
-type IsEmpty<T> = keyof T extends never ? true : false;
+/** Boş şema: `{}` ya da zod 4'ün boş katı nesnesi (`Record<string, never>`). */
+type IsEmpty<T> = [keyof T] extends [never] ? true : T extends Record<string, never> ? true : false;
 
 /** Bir uç için istek argümanları: yalnızca dolu olan parçalar zorunludur. */
 export type RequestArgs<E extends Endpoint> = (IsEmpty<z.input<E["params"]>> extends true
