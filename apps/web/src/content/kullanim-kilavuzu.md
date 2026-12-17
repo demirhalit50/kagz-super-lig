@@ -149,7 +149,7 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
   - **Hırslı:** Biraz daha hızlı gelişir. Derbide, kupa finalinde ve play-off maçında bütün özellikleri biraz artar (+0,25).
   - **Profesyonel:** Biraz daha hızlı gelişir. Günün formu "çok kötü" çıkmaz; çıkarsa "kötü" sayılır.
   - **Medya düşkünü:** Biraz daha yavaş gelişir. Basın toplantısının moral etkisi onda iki katıdır.
-  - **Tembel:** Daha yavaş gelişir. 75. dakikadan sonra kondisyonu %15 daha hızlı düşer.
+  - **Tembel:** Daha yavaş gelişir. Maçta çalışkanlığı 3 puan düşük sayılır (ekrandaki değer değişmez); 75. dakikadan sonra kondisyonu %15 daha hızlı düşer.
   - **Standart:** Etkilenmez.
 
 ### Günün formu
@@ -293,7 +293,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
   - Markaj (alan / adam adama).
   - Ofsayt tuzağı.
   - Hücum yönü.
-  - Oyun kurulumu.
+  - Oyun kurulumu. Uzun kurulumda havada kaybedilen top rakibe orta sahada düşüp hızlı hücuma dönebilir; havada güçlü stoperlere karşı daha sık, kafası iyi forvetlerle daha seyrek.
   - Sertlik.
   - Yakın markaj (rakipten 1 oyuncu).
   - Top kaybedince.
@@ -359,14 +359,14 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Ekranda olanlar:**
   - 2D saha.
   - Spiker anlatımı.
-  - Topa sahip olma, xG ve baskı grafiği.
+  - Topa sahip olma, xG, şut, ofsayt ve baskı grafiği.
   - **Kadrolar** sekmesi (sahadakiler, mevki, güç, kondisyon).
   - **Puanlar** sekmesi (canlı oyuncu puanları).
   - **Skorlar** sekmesi: aynı anda oynanan diğer maçların dakikası ve skoru; lig maçında altında **canlı puan durumu** (başlamış maçlar o anki skoruyla bitmiş sayılır; ok, maçlar başlamadan önceki sıraya göre yükselişi ya da düşüşü, kırmızı nokta maçı süren kulübü gösterir). Her maç kendi yayın saatiyle ilerler; senin maçında gol olunca tablo hemen yenilenir.
 - Bir oyuncuya dokununca kısa bir kart açılır: özellikler, o anki kondisyon, puan.
 - **Telefonda maç ekranı yatay gösterilir.** iPhone'da dik tutsan da ekran yan çevrilmiş çizilir.
 - **Gol:** Her golde yayın 2 saniye "GOL!" yazısıyla durur.
-- **Ofsayt:** Maçta ofsayt vardır (maç başına iki takım toplam 3–4). Arkaya atılan topta koşan oyuncun ofsayta düşerse rakip serbest vuruş kullanır. Rakibin savunma hattı ne kadar yüksekse o kadar sık ofsayta düşersin; rakibin **Ofsayt tuzağı** talimatı bunu ayrıca artırır. Sayısı maç raporunda görünür.
+- **Ofsayt:** Maçta ofsayt vardır (maç başına iki takım toplam 3–4). Arkaya atılan topta koşan oyuncun ofsayta düşerse rakip serbest vuruş kullanır. Rakibin savunma hattı ne kadar yüksekse o kadar sık ofsayta düşersin; rakibin **Ofsayt tuzağı** talimatı bunu ayrıca artırır. Sayısı izlerken istatistiklerde ve maç raporunda görünür.
 - **Uzatma dakikaları:** Devreler tam 45. ve 90. dakikada bitmez. Hakem gol, oyuncu değişikliği, kart, sakatlık ve penaltıda kaybedilen süreyi devrenin sonuna ekler: ilk yarıda ortalama 2, ikinci yarıda ortalama 5 dakika (en az 1; en çok 5 ve 10). Süre 45. ve 90. dakikada duyurulur; saat "45+2", "90+4" diye sayar ve bu sürede atılan gol de öyle yazılır. Duraklamada oyun durduğu için oyuncular fazladan yorulmaz. Kupadaki 2×15 dakikalık uzatmanın eklenen süresi yoktur.
 
 ### Canlı taktik değişikliği

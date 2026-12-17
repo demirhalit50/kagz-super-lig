@@ -317,12 +317,15 @@ export function ChoiceGroup({
   choices,
   value,
   onChange,
+  note,
 }: {
   id: string;
   label: string;
   choices: readonly { value: string | boolean; label: string; hint: string }[];
   value: string | boolean;
   onChange: (v: string | boolean) => void;
+  /** Seçimin bu durumda etkisiz olduğu gibi bir uyarı; ipucunun altında. */
+  note?: string;
 }) {
   const selected = choices.find((c) => c.value === value) ?? choices[0]!;
   const cols = ["", "", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-3"];
@@ -356,6 +359,7 @@ export function ChoiceGroup({
         ))}
       </div>
       <p className="text-xs text-muted">{selected.hint}</p>
+      {note && <p className="text-xs text-warning">{note}</p>}
     </div>
   );
 }

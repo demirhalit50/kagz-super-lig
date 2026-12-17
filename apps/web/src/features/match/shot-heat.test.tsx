@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fixtures, matchDetail, matchReplay } from "@/mocks/data";
 import { MatchReport } from "./MatchReport";
 import { HEAT_COLS, HEAT_ROWS, heatGrid, pitchSpells } from "./heatmap";
-import { reportShots } from "./report";
+import { reportShots, shotOutcomeLabel } from "./report";
 
 afterEach(cleanup);
 
@@ -51,6 +51,27 @@ describe("şut haritası", () => {
     const shot = match.events.find((e) => e.type === "shot")!;
     const events: MatchEvent[] = [shot, { ...shot, seq: shot.seq + 1, type: "corner", xg: null }];
     expect(reportShots({ ...match, events })[0]!.outcome).toBe("miss");
+  });
+
+  it("direkten dönen şut ayrı yazılır", () => {
+    const shot = match.events.find((e) => e.type === "shot")!;
+    const miss = (woodwork?: "post" | "bar"): MatchEvent => ({
+      ...shot,
+      seq: shot.seq + 1,
+      type: "miss",
+      xg: null,
+      ...(woodwork ? { woodwork } : {}),
+    });
+    const [bar] = reportShots({ ...match, events: [shot, miss("bar")] });
+    expect(bar).toMatchObject({ outcome: "miss", woodwork: "bar" });
+    expect(shotOutcomeLabel(bar!)).toBe("Üst direkten döndü");
+    const [plain] = reportShots({ ...match, events: [shot, miss()] });
+    expect(plain!.woodwork).toBeUndefined();
+    expect(shotOutcomeLabel(plain!)).toBe("Auta");
+
+    renderReport({ match: { ...match, events: [shot, miss("post")] } });
+    expect(screen.getByRole("button", { name: /Direkten döndü$/ })).toBeInTheDocument();
+    expect(screen.getByText("Direkten döndü")).toBeInTheDocument();
   });
 
   it("dokununca ayrıntı yazar, tekrar dokununca kapanır", () => {

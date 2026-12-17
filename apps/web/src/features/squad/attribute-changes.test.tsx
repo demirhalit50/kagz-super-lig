@@ -1,8 +1,9 @@
-import { PlayerProfileSchema } from "@kagz/shared";
+import { PERSONALITY_DESCRIPTIONS, PlayerProfileSchema } from "@kagz/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockAttributeChanges, playerHistory, playersByClub } from "@/mocks/data";
-import { AttributeGroups } from "./PlayerSheet";
+import { MemoryRouter } from "react-router-dom";
+import { AttributeGroups, PlayerSheet } from "./PlayerSheet";
 
 afterEach(cleanup);
 
@@ -36,5 +37,20 @@ describe("gelişim okları", () => {
       if (p.age <= 24) expect(deltas.every((d) => d > 0)).toBe(true);
       if (p.age >= 30) expect(deltas.every((d) => d < 0)).toBe(true);
     }
+  });
+});
+
+describe("oyuncu kartı", () => {
+  it("kişiliğin maçtaki etkisini yazar", () => {
+    const lazy = { ...player, personality: "lazy" as const };
+    render(
+      <MemoryRouter>
+        <PlayerSheet player={lazy} onClose={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText(`Tembel: ${PERSONALITY_DESCRIPTIONS.lazy}`, { exact: false }),
+    ).toBeInTheDocument();
+    expect(PERSONALITY_DESCRIPTIONS.lazy).toMatch(/çalışkanlığı 3 puan düşük/);
   });
 });

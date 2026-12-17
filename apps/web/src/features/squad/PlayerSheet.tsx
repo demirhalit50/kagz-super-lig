@@ -2,6 +2,7 @@ import {
   ATTRIBUTE_LABELS,
   GOALKEEPING_ATTRIBUTES,
   MENTAL_ATTRIBUTES,
+  PERSONALITY_DESCRIPTIONS,
   PERSONALITY_LABELS,
   PHYSICAL_ATTRIBUTES,
   POSITION_LABELS,
@@ -128,6 +129,9 @@ export function PlayerSheet({
             <Fact label="Yaş" value={player.age} />
             <Fact label="Kişilik" value={PERSONALITY_LABELS[player.personality]} small />
           </dl>
+          <p className="-mt-2 text-xs text-muted">
+            {PERSONALITY_LABELS[player.personality]}: {PERSONALITY_DESCRIPTIONS[player.personality]}
+          </p>
           <SeasonRatingLine rating={player.seasonRating} />
           <MarketValueLine value={player.marketValue} />
 

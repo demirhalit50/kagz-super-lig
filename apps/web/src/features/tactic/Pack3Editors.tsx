@@ -1,6 +1,7 @@
 import {
   FORMATION_LAYOUTS,
   MAX_OPPONENT_INSTRUCTIONS,
+  type Formation,
   POSITION_LABELS,
   type NextOpponent,
   type OpponentInstruction,
@@ -173,16 +174,26 @@ export const PLAY_STYLE_GROUPS = [
   },
 ] as const;
 
+/** Dizilişte bek (LB / RB yuvası) var mı; yoksa motorda bek bindirmesinin etkisi olmaz. */
+export const hasFullBacks = (formation: Formation) =>
+  FORMATION_LAYOUTS[formation].some((s) => s.position === "LB" || s.position === "RB");
+
+const NO_FULL_BACKS_NOTE = "Bu dizilişte bek yok; bek bindirmesinin etkisi olmaz.";
+
 /** Oyun tarzı talimatları (asıl taktikte ve senaryolarda aynı bileşen). */
 export function PlayStyleOptionsSet({
   prefix,
   values,
   onChange,
+  formation,
 }: {
   prefix: string;
   values: PlayStyleOptions;
   onChange: <K extends PlayStyleKey>(key: K, v: PlayStyleOptions[K]) => void;
+  /** Talimatın oynanacağı diziliş; beksiz dizilişte bek bindirmesinin altına not düşülür. */
+  formation?: Formation;
 }) {
+  const noFullBacks = formation !== undefined && !hasFullBacks(formation);
   return (
     <div className="flex flex-col gap-4">
       {PLAY_STYLE_GROUPS.map((g) => (
@@ -198,6 +209,7 @@ export function PlayStyleOptionsSet({
               }
               value={values[o.key]}
               onChange={(v) => onChange(o.key, v as PlayStyleOptions[typeof o.key])}
+              note={o.key === "fullBackRuns" && noFullBacks ? NO_FULL_BACKS_NOTE : undefined}
             />
           ))}
         </div>

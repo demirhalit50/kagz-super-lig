@@ -477,6 +477,7 @@ function LiveTacticForm({ form }: { form: LiveTacticDraft }) {
                 prefix="live"
                 values={effectivePlayStyle(draft.rest.instructions)}
                 onChange={(k, v) => setDraft(setPlayStyle(draft, k, v))}
+                formation={draft.formation}
               />
               <SetPieceOptionsSet
                 prefix="live"

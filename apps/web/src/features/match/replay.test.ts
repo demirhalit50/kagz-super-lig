@@ -139,6 +139,7 @@ describe("computeLiveStats", () => {
     ev({ seq: 2, t: 40, type: "shot", side: "away", xg: 0.3 }),
     ev({ seq: 3, t: 41, type: "goal", side: "away", xg: 0.3 }),
     ev({ seq: 4, t: 80, type: "shot", side: "home", xg: 0.1 }),
+    ev({ seq: 5, t: 90, type: "offside", side: "home" }),
   ];
 
   it("t anına kadarki skoru ve xG'yi hesaplar", () => {
@@ -146,6 +147,11 @@ describe("computeLiveStats", () => {
     expect(s.score).toEqual({ home: 0, away: 1 });
     expect(s.xg).toEqual({ home: 0, away: 0.3 });
     expect(s.shots).toEqual({ home: 0, away: 1 });
+  });
+
+  it("ofsaytı ofsayta düşen takıma t anından sonra sayar", () => {
+    expect(computeLiveStats(events, 85).offsides).toEqual({ home: 0, away: 0 });
+    expect(computeLiveStats(events, 95).offsides).toEqual({ home: 1, away: 0 });
   });
 
   it("topa sahip olma toplamı 100", () => {
