@@ -957,6 +957,24 @@ export const MODEL = {
   },
 
   /**
+   * Formasyonda sayı üstünlüğü (`numbers.ts`, motor 0.44.0): saldıranın hedefi son üçte birdeyse
+   * (bant ≥ `fromBand`) pas, çalım, orta ve uzun topun başarı oranı (hücumdaki adam yoğunluğu
+   * oranı)^`attack` / (topun gerisindeki savunmacı oranı)^`defence` ile çarpılır (oranlar 4-4-2'ye
+   * göre, ağırlıklar × taktik gücü). Hücum yoğunluğu bölge ortasına uzaklığın Gauss çekirdeğidir
+   * (`spread`: saha boyunun payı, yanlara √2 kat geniş). Savunmada topla kale arasındaki oyuncular
+   * sayılır: kenar yumuşaklığı `edge`, şeride yakınlık Gauss `lateral` genişliğinde (saha eninin
+   * payı). TODO(design): sayılar öneridir (kalibrasyon: formasyon matrisi, motor 0.44.0).
+   */
+  numbers: {
+    attack: 0.2,
+    defence: 1,
+    fromBand: 3,
+    spread: 0.12,
+    edge: 0.03,
+    lateral: 0.2,
+  },
+
+  /**
    * Oyun anlayışının savunma tarafı: defansif takım geride daha kalabalıktır. Savunan takımın
    * anlayışı dengeden her puan defansif oldukça rakibin son üçte birdeki (bant 3–4) pas, çalım ve
    * orta başarı oranı 1 / (1 + k) ile çarpılır; hücumcu takım ise geride boşluk bırakır.

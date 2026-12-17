@@ -31,6 +31,7 @@ import {
   widthEffect,
 } from "./counters";
 import { MODEL } from "./model";
+import { numbersOdds } from "./numbers";
 import {
   aerialSkill,
   applyOdds,
@@ -698,6 +699,7 @@ function pass(c: MatchContext): void {
       (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, defWidth(c), strength(c)) : 1) *
       compactness(to.band, D.ins.mentality) *
       attackSupport(to.band, A.ins.mentality) *
+      numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
@@ -821,6 +823,7 @@ function longBall(c: MatchContext): void {
         strength(c),
       ) *
       matchup(c, (s) => longBallLineEffect(D.ins.defensiveLine, style, s, A.ins.defensiveLine)) *
+      numbersOdds(A.formation, D.formation, to, strength(c)) *
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
       (toTarget
         ? targetOdds(
@@ -967,6 +970,7 @@ function dribble(c: MatchContext): void {
           aggressionIntimidate(D.opt.aggression, dribbleSkill(A.attrs[c.holder]!), strength(c)))) *
       compactness(c.zone.band, D.ins.mentality) *
       attackSupport(c.zone.band, A.ins.mentality) *
+      numbersOdds(A.formation, D.formation, c.zone, strength(c)) *
       (c.zone.band >= 3
         ? matchup(c, (s) =>
             isWide(c.zone.lane)
@@ -1133,6 +1137,7 @@ function cross(c: MatchContext): void {
       ) *
       compactness(c.zone.band, D.ins.mentality) *
       attackSupport(c.zone.band, A.ins.mentality) *
+      numbersOdds(A.formation, D.formation, BOX, strength(c)) *
       matchup(
         c,
         (s) =>
