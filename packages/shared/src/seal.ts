@@ -33,7 +33,7 @@ export const DailySealSchema = z
     /** Önceki günün mührü; zincirin ilk mührü için null. */
     prevHash: Sha256Schema.nullable(),
     hash: Sha256Schema,
-    counts: z.record(SealLeafKindSchema, z.number().int().min(0)),
+    counts: z.partialRecord(SealLeafKindSchema, z.number().int().min(0)),
     sealedAt: IsoDateTimeSchema,
   })
   .strict();

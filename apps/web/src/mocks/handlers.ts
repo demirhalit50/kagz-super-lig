@@ -26,7 +26,7 @@ import {
   type DivisionRules,
 } from "@kagz/shared";
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
-import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { http, HttpResponse, type HttpResponseResolver, type JsonBodyType } from "msw";
 import type { z } from "zod";
 import {
   clubs,
@@ -870,7 +870,7 @@ function handle<E extends Endpoint>(
       body,
     });
     if (result instanceof Response) return result;
-    return HttpResponse.json(ep.response.parse(result));
+    return HttpResponse.json(ep.response.parse(result) as JsonBodyType);
   };
   return http[method](API + ep.path, handler);
 }

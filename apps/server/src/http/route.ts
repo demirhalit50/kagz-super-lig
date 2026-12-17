@@ -51,13 +51,13 @@ export function registerRoute<E extends Endpoint>(
         }
       }
 
-      const parse = <S extends z.ZodTypeAny>(schema: S, value: unknown, part: string) => {
+      const parse = (schema: z.ZodType, value: unknown, part: string): unknown => {
         const r = schema.safeParse(value ?? {});
         if (!r.success) throw badRequest(`Geçersiz ${part}`, r.error.flatten());
-        return r.data as z.output<S>;
+        return r.data;
       };
-      const params = parse(endpoint.params, req.params, "yol parametresi");
-      const query = parse(endpoint.query, req.query, "sorgu");
+      const params = parse(endpoint.params, req.params, "yol parametresi") as z.output<E["params"]>;
+      const query = parse(endpoint.query, req.query, "sorgu") as z.output<E["query"]>;
       const parsedBody = endpoint.body.safeParse(req.body ?? {});
       if (!parsedBody.success) {
         const details = parsedBody.error.flatten();

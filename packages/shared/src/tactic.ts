@@ -282,11 +282,7 @@ const perScenario = <T extends z.ZodTypeAny>(schema: T) =>
       drawingLate: schema.optional(),
       downToTen: schema.optional(),
     })
-    .strict() as unknown as z.ZodType<
-    PerScenario<z.output<T>>,
-    z.ZodTypeDef,
-    PerScenario<z.input<T>>
-  >;
+    .strict() as unknown as z.ZodType<PerScenario<z.output<T>>, PerScenario<z.input<T>>>;
 
 /**
  * Senaryoda formasyon değişikliği (paket 2): yeni formasyon ve aynı 11 oyuncunun yeni yuvaları.
