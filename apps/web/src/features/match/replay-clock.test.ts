@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookedIds,
   computePressure,
+  cornerBusy,
   frameTime,
   mirrorFrame,
   sentOffIds,
@@ -79,6 +80,25 @@ describe("devre arasında yer değiştirme", () => {
     expect(sidesSwapped(5700, periods)).toBe(true);
     expect(sidesSwapped(5701, periods)).toBe(false);
     expect(sidesSwapped(4000, { firstHalfEnd: null, secondHalfEnd: null })).toBe(false);
+  });
+
+  it("sol alt köşede top ya da oyuncu varken maskot şeffaflaşır", () => {
+    const base = {
+      t: 0,
+      ball: [525, 340] as [number, number],
+      home: Array.from({ length: 22 }, () => 500),
+      away: Array.from({ length: 22 }, () => 500),
+    };
+    expect(cornerBusy(null)).toBe(false);
+    expect(cornerBusy(base)).toBe(false);
+    expect(cornerBusy({ ...base, ball: [20, 660] })).toBe(true);
+    const away = [...base.away];
+    away[6] = 50;
+    away[7] = 640;
+    expect(cornerBusy({ ...base, away })).toBe(true);
+    // Öbür köşeler maskotun altında değil.
+    expect(cornerBusy({ ...base, ball: [1030, 660] })).toBe(false);
+    expect(cornerBusy({ ...base, ball: [20, 20] })).toBe(false);
   });
 
   it("devre sınırında ara kare çizilmez: doğrudan santra dizilişi", () => {
