@@ -51,6 +51,20 @@ describe("canlı depo", () => {
     expect(liveTimeNow(s, START + 55_000)?.matchSeconds).toBeCloseTo(180);
   });
 
+  it("saat farkı geciken mesajla geri gitmez; büyük düşüşte yenilenir", () => {
+    let s = applyLiveMessage(emptyLiveStore, { type: "state", state: state() }, START + 55_000);
+    expect(s.offsetMs).toBe(5_000);
+    // Aynı serverNow, 300 ms geç gelen mesaj: fark 4,7 sn ölçülür ama 5 sn kalır.
+    s = applyLiveMessage(s, { type: "state", state: state() }, START + 55_300);
+    expect(s.offsetMs).toBe(5_000);
+    // Daha az gecikmeli mesaj: fark büyür.
+    s = applyLiveMessage(s, { type: "state", state: state() }, START + 54_900);
+    expect(s.offsetMs).toBe(5_100);
+    // Cihaz saati 10 sn ileri alındı: yeni fark alınır.
+    s = applyLiveMessage(s, { type: "state", state: state() }, START + 65_000);
+    expect(s.offsetMs).toBe(-5_000);
+  });
+
   it("olayları seq'e göre tekilleştirir, konumları sıraya yazar, geçersizi yok sayar", () => {
     let s = applyLiveMessage(emptyLiveStore, { type: "events", events: [ev(0, 1), ev(1, 2)] }, 0);
     s = applyLiveMessage(s, { type: "events", events: [ev(1, 2), ev(2, 3)] }, 0);

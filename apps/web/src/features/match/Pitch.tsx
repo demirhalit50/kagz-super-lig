@@ -47,6 +47,7 @@ export const Pitch = memo(function Pitch({
   picked,
   onPick,
   sentOff,
+  booked,
   className,
 }: {
   frame: PositionFrame | null;
@@ -57,6 +58,8 @@ export const Pitch = memo(function Pitch({
    * çizgisine varınca sahadan kalkar.
    */
   sentOff?: ReadonlySet<string>;
+  /** Sarı kart görenler (id): forma yuvarlağının köşesinde küçük sarı kart. */
+  booked?: ReadonlySet<string>;
   /** Dokunularak seçilen oyuncu: etrafında sarı halka. */
   picked?: PitchSlot | null;
   /** Verilirse oyuncular dokunulabilir olur (özellik kartı). */
@@ -107,6 +110,7 @@ export const Pitch = memo(function Pitch({
             pickedSlot={picked?.side === "home" ? picked.slot : null}
             onPick={onPick}
             isOff={(slot) => isOff("home", slot)}
+            isBooked={(slot) => !!booked?.has(lineups?.home[slot]?.playerId ?? "")}
           />
           <Players
             coords={frame.away}
@@ -116,6 +120,7 @@ export const Pitch = memo(function Pitch({
             pickedSlot={picked?.side === "away" ? picked.slot : null}
             onPick={onPick}
             isOff={(slot) => isOff("away", slot)}
+            isBooked={(slot) => !!booked?.has(lineups?.away[slot]?.playerId ?? "")}
           />
           <Ball x={frame.ball[0]} y={frame.ball[1]} height={frame.ballHeight ?? 0} />
         </>
@@ -157,6 +162,9 @@ export function Ball({ x, y, height }: { x: number; y: number; height: number })
   );
 }
 
+/** Ceza yayının ceza sahası çizgisini kestiği yerin orta çizgiden uzaklığı (dm). */
+const ARC_DY = Math.sqrt(91.5 ** 2 - (165 - 110) ** 2);
+
 /**
  * Sahanın zemini ve çizgileri (desimetre koordinatları, `viewBox` −20…L+20 × −20…W+20). 2D maç
  * ekranı ve maç raporundaki haritalar (şut haritası, ısı haritası) kullanır.
@@ -185,6 +193,20 @@ export function PitchMarkings() {
         <rect x={L - 55} y={(W - 183) / 2} width={55} height={183} />
         <rect x={-12} y={(W - 73) / 2} width={12} height={73} />
         <rect x={L} y={(W - 73) / 2} width={12} height={73} />
+        {/* Ceza yayı: penaltı noktasına 9,15 m, ceza sahasının dışında kalan kısmı. */}
+        <path d={`M 165 ${W / 2 - ARC_DY} A 91.5 91.5 0 0 1 165 ${W / 2 + ARC_DY}`} />
+        <path d={`M ${L - 165} ${W / 2 - ARC_DY} A 91.5 91.5 0 0 0 ${L - 165} ${W / 2 + ARC_DY}`} />
+        {/* Korner yayları (1 m). */}
+        <path d={`M 10 0 A 10 10 0 0 1 0 10`} />
+        <path d={`M 0 ${W - 10} A 10 10 0 0 1 10 ${W}`} />
+        <path d={`M ${L - 10} 0 A 10 10 0 0 0 ${L} 10`} />
+        <path d={`M ${L} ${W - 10} A 10 10 0 0 0 ${L - 10} ${W}`} />
+      </g>
+      {/* Orta nokta ve penaltı noktaları (11 m). */}
+      <g fill="rgba(255,255,255,0.55)">
+        <circle cx={L / 2} cy={W / 2} r={4} />
+        <circle cx={110} cy={W / 2} r={4} />
+        <circle cx={L - 110} cy={W / 2} r={4} />
       </g>
     </>
   );
@@ -231,6 +253,7 @@ function Players({
   pickedSlot,
   onPick,
   isOff,
+  isBooked,
 }: {
   coords: number[];
   side: Side;
@@ -239,6 +262,7 @@ function Players({
   pickedSlot: number | null;
   onPick?: (slot: PitchSlot) => void;
   isOff?: (slot: number) => boolean;
+  isBooked?: (slot: number) => boolean;
 }) {
   const kits = useContext(KitColorsContext);
   const worn = useContext(WornKitsContext);
@@ -297,6 +321,20 @@ function Players({
         >
           {number}
         </text>
+        {!off && isBooked?.(slot) && (
+          <rect
+            x={9}
+            y={-21}
+            width={8}
+            height={11}
+            rx={1.5}
+            fill="#FACC15"
+            stroke="#0E141B"
+            strokeWidth={1.5}
+          >
+            <title>Sarı kart</title>
+          </rect>
+        )}
       </g>,
     );
   }

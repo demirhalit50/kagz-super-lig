@@ -1,6 +1,11 @@
 import {
+  HALF_SECONDS,
   PITCH_LENGTH,
+  PITCH_WIDTH,
+  matchClock,
+  matchPeriods,
   type ConditionSample,
+  type MatchPeriods,
   type MatchEvent,
   type MatchLineups,
   type PositionFrame,
@@ -59,6 +64,41 @@ export function interpolateFrame(
     home: mix(a.home, b.home, c.home, d.home),
     away: mix(a.away, b.away, c.away, d.away),
   };
+}
+
+/**
+ * İkinci yarıda takımlar yer değiştirir (kullanıcı isteği, 2026-12-17): ekran sahayı 180° çevirir,
+ * ev sahibi sağdan sola hücum eder. Kupa uzatmasında takımlar yeniden yer değiştirir (ilk yarıdaki
+ * yerleri). Yalnızca görüntü: motorun koordinatlarında ev sahibi hep +x yönüne hücum eder.
+ */
+export function sidesSwapped(t: number, periods: MatchPeriods): boolean {
+  const { firstHalfEnd, secondHalfEnd } = periods;
+  if (firstHalfEnd === null || t <= firstHalfEnd) return false;
+  return secondHalfEnd === null || t <= secondHalfEnd;
+}
+
+/** Konum örneğini sahanın ortasına göre 180° çevirir (x ve y aynalanır). */
+export function mirrorFrame(f: PositionFrame): PositionFrame {
+  const flip = (c: number[]) => c.map((v, i) => (i % 2 ? PITCH_WIDTH - v : PITCH_LENGTH - v));
+  return {
+    ...f,
+    ball: [PITCH_LENGTH - f.ball[0], PITCH_WIDTH - f.ball[1]],
+    home: flip(f.home),
+    away: flip(f.away),
+  };
+}
+
+/** Devre arası yazısının ikinci yarının başında kalacağı süre (maç saniyesi; 1x'te 3 sn). */
+export const HALF_TIME_BANNER_SECONDS = 9;
+
+/** İlk `count` olaya kadar sarı kart görenler (id). */
+export function bookedIds(events: MatchEvent[], count: number): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < count; i++) {
+    const e = events[i]!;
+    if (e.type === "yellowCard" && e.playerId) out.add(e.playerId);
+  }
+  return out;
 }
 
 /** t anına kadar (t dahil) gerçekleşmiş olay sayısı. Olaylar zamana göre sıralıdır (ikili arama). */
@@ -234,9 +274,24 @@ function inOpponentHalf(e: MatchEvent): boolean {
   return e.side === "home" ? x > PITCH_LENGTH / 2 : x < PITCH_LENGTH / 2;
 }
 
+/**
+ * Olayın baskı grafiğindeki dilimi: maç saatine göre (ikinci yarı 45'ten başlar). Devrenin eklenen
+ * süresi devrenin son dilimine yazılır; önceden geçen süreye göre bölündüğü için ilk yarının
+ * eklenen süresi ikinci yarının ilk dakikalarıyla aynı dilime düşüyordu.
+ */
+function pressureSlice(t: number, periods: MatchPeriods, sliceSeconds: number): number {
+  const clock = matchClock(t, periods).seconds;
+  const { firstHalfEnd, secondHalfEnd } = periods;
+  let s = clock;
+  if (firstHalfEnd === null || t <= firstHalfEnd) s = Math.min(clock, HALF_SECONDS - 1);
+  else if (secondHalfEnd === null || t <= secondHalfEnd) s = Math.min(clock, 2 * HALF_SECONDS - 1);
+  return Math.floor(Math.max(0, s) / sliceSeconds);
+}
+
 /** t anına kadar (t dahil) oynanan 5 dakikalık dilimlerin baskı puanları. */
 export function computePressure(events: MatchEvent[], t = Infinity): PressureSlice[] {
   const sliceSeconds = PRESSURE_SLICE_MINUTES * 60;
+  const periods = matchPeriods(events.filter((e) => e.t <= t));
   const slices: PressureSlice[] = [];
   const slice = (i: number) => {
     while (slices.length <= i) {
@@ -249,11 +304,11 @@ export function computePressure(events: MatchEvent[], t = Infinity): PressureSli
     }
     return slices[i]!;
   };
-  if (t >= 0 && Number.isFinite(t)) slice(Math.floor(t / sliceSeconds));
+  if (t >= 0 && Number.isFinite(t)) slice(pressureSlice(t, periods, sliceSeconds));
   for (const e of events) {
     if (e.t > t) break;
     if (!e.side) continue;
-    const s = slice(Math.floor(e.t / sliceSeconds));
+    const s = slice(pressureSlice(e.t, periods, sliceSeconds));
     if (e.type === "goal") s.goals[e.side]++;
     const w = PRESSURE_WEIGHTS[e.type];
     if (w && inOpponentHalf(e)) s[e.side] += w;

@@ -57,6 +57,17 @@ describe("2D maç ekranı sesleri", () => {
     expect(cue).not.toHaveBeenCalled();
   });
 
+  it("oynarken zaman çubuğuyla ileri atlanınca aradaki olaylar seslendirilmez", () => {
+    const { rerender } = renderHook(
+      (p: { count: number; t: number; seek: number }) =>
+        useEventCues(events, p.count, p.t, true, null, p.seek),
+      { initialProps: { count: 2, t: 4, seek: 0 } },
+    );
+    cue.mockClear();
+    rerender({ count: 4, t: 31, seek: 1 });
+    expect(cue).not.toHaveBeenCalled();
+  });
+
   describe("kulüp marşı ve gol müziği", () => {
     const songs: MatchSongs = {
       home: { anthem: "/h-anthem.mp3", goal: "/h-goal.mp3" },
