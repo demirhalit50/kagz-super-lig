@@ -8,6 +8,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { ClubBadge } from "@/components/ClubBadge";
 import { useClubs, useLiveRound, useMe } from "@/hooks/queries";
+import { useFlip } from "@/hooks/useFlip";
 import { cn } from "@/lib/utils";
 
 /** İzlenen maçta gol olunca sunucu saatinin de gole varması için kısa bekleme (ms). */
@@ -31,6 +32,10 @@ export function LiveRoundPanel({ fixtureId, goals }: Props) {
   const me = useMe();
   const clubMap = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
   const ownClubId = me.data?.user?.clubId ?? null;
+  // Sıra değişince satır yeni yerine kayarak gider.
+  const flipRef = useFlip<HTMLTableSectionElement>(
+    (round.data?.standings?.rows ?? []).map((r) => r.clubId),
+  );
 
   // Kendi maçında gol: bir sonraki yoklamayı beklemeden yenile.
   const { refetch } = round;
@@ -89,7 +94,7 @@ export function LiveRoundPanel({ fixtureId, goals }: Props) {
                 </Th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={flipRef}>
               {standings.rows.map((r) => (
                 <TableRow
                   key={r.clubId}

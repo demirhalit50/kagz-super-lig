@@ -13,6 +13,7 @@ import {
 import { SlidersHorizontal, Undo2, X } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 import { InstructionSet } from "@/features/tactic/InstructionsEditor";
 import {
   changeFormation,
@@ -126,6 +127,7 @@ export function LiveTacticButton({
   layout?: StageButtonLayout;
 }) {
   const [open, setOpen] = useState(false);
+  const drag = useSheetDrag(() => setOpen(false));
   return (
     <>
       <button
@@ -145,12 +147,14 @@ export function LiveTacticButton({
             onClick={() => setOpen(false)}
           />
           <div
+            ref={drag.panelRef}
             role="dialog"
             aria-modal="true"
             aria-label="Canlı taktik"
             className="sheet-panel relative flex max-h-[90%] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-xl border border-border bg-background p-4 md:rounded-xl"
           >
-            <div className="flex items-center justify-between">
+            <SheetPill />
+            <div {...drag.handleProps} className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Taktik değiştir</h2>
               <Button variant="ghost" size="icon" aria-label="Kapat" onClick={() => setOpen(false)}>
                 <X />

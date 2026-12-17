@@ -1,5 +1,6 @@
 import { isExpiring } from "@/features/finance/ContractPanel";
 import { Badge } from "@/components/ui/badge";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import {
   FINANCE_KIND_LABELS,
   POSITION_LABELS,
@@ -67,9 +68,16 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
   return (
     <>
       <dl className="grid grid-cols-3 gap-2 text-center">
-        <Fact label="Bütçe" value={formatMoney(d.summary.budget)} strong />
-        <Fact label="Bloke" value={formatMoney(d.blocked)} />
-        <Fact label="Kullanılabilir" value={formatMoney(d.available)} />
+        <Fact
+          label="Bütçe"
+          value={<AnimatedNumber value={d.summary.budget} format={formatMoney} />}
+          strong
+        />
+        <Fact label="Bloke" value={<AnimatedNumber value={d.blocked} format={formatMoney} />} />
+        <Fact
+          label="Kullanılabilir"
+          value={<AnimatedNumber value={d.available} format={formatMoney} />}
+        />
       </dl>
       {d.blocked > 0 && (
         <p className="-mt-2 text-xs text-muted">

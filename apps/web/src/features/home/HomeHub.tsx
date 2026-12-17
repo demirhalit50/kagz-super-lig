@@ -40,6 +40,7 @@ import { useClubFinance, useStandings, useTactic } from "@/hooks/queries";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 
 const FORM_LABEL: Record<FormResult, string> = { W: "G", D: "B", L: "M" };
 const FORM_TEXT: Record<FormResult, string> = { W: "galibiyet", D: "beraberlik", L: "mağlubiyet" };
@@ -85,7 +86,9 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
         <dl className="grid grid-cols-[2.75rem_2.75rem_1fr_auto] gap-3">
           <Stat label="Sıra">{row ? `${row.position}.` : "–"}</Stat>
           <Stat label="Puan">{row ? row.points : "–"}</Stat>
-          <Stat label="Bütçe">{budget === undefined ? "–" : formatMoney(budget)}</Stat>
+          <Stat label="Bütçe">
+            {budget === undefined ? "–" : <AnimatedNumber value={budget} format={formatMoney} />}
+          </Stat>
           <div className="flex min-w-0 flex-col">
             <dt className="text-xs text-muted">Form</dt>
             <dd className="flex gap-0.5 pt-1">

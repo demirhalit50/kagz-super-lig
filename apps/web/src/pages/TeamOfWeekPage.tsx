@@ -29,7 +29,7 @@ export function TeamOfWeekPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>Haftanın 11'i</PageTitle>
       {tow.isLoading ? (
-        <LoadingList rows={5} />
+        <LoadingList rows={5} kind="player" />
       ) : tow.error ? (
         <ErrorBox error={tow.error} />
       ) : !week ? (

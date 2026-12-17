@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
+import { ConfirmSheet } from "@/components/ui/sheet";
 import { InboxItem } from "@/features/inbox/InboxUi";
 import { useDeleteInbox, useInbox, useMarkInboxRead } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
@@ -13,6 +15,7 @@ export function InboxPage() {
   const inbox = useInbox();
   const markAll = useMarkInboxRead();
   const remove = useDeleteInbox();
+  const [confirming, setConfirming] = useState(false);
   const unread = inbox.data?.unread ?? 0;
   const readCount = (inbox.data?.messages ?? []).filter((m) => m.read).length;
 
@@ -48,14 +51,23 @@ export function InboxPage() {
           variant="outline"
           className="self-start"
           disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(`Okunmuş ${readCount} mesaj silinsin mi? Geri alınamaz.`)) {
-              remove.mutate({ read: true });
-            }
-          }}
+          onClick={() => setConfirming(true)}
         >
           Okunanları sil
         </Button>
+      )}
+      {confirming && (
+        <ConfirmSheet
+          title="Okunan mesajlar silinsin mi?"
+          description={`Okunmuş ${readCount} mesaj silinir. Geri alınamaz.`}
+          confirmLabel="Sil"
+          danger
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            remove.mutate({ read: true });
+          }}
+        />
       )}
       {inbox.isLoading ? (
         <LoadingList rows={4} />

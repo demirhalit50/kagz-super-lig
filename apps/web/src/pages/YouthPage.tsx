@@ -85,7 +85,7 @@ export function YouthPage() {
       {!clubId ? (
         <NoClubPlaceholder />
       ) : squad.isLoading ? (
-        <LoadingList rows={5} />
+        <LoadingList rows={5} kind="player" />
       ) : squad.error || !squad.data ? (
         <ErrorBox error={squad.error} />
       ) : (

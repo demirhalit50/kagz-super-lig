@@ -182,7 +182,7 @@ export function ClubPage() {
       </PageTitle>
 
       {loading ? (
-        <LoadingList />
+        <LoadingList kind="player" />
       ) : club.error ? (
         <ErrorBox error={club.error} />
       ) : club.data ? (

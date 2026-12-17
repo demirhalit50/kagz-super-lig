@@ -1,6 +1,7 @@
 import { ShieldCheck, X } from "lucide-react";
 import { useEffect, useId, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { SheetPill, useSheetDrag } from "@/components/ui/sheet";
 
 /**
  * Admin işlemi onay penceresi: telefonda alttan açılan sayfa, geniş ekranda ortada pencere.
@@ -29,6 +30,7 @@ export function ActionSheet({
   onClose: () => void;
 }) {
   const titleId = useId();
+  const drag = useSheetDrag<HTMLFormElement>(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -50,13 +52,15 @@ export function ActionSheet({
         onClick={onClose}
       />
       <form
+        ref={drag.panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onSubmit={submit}
         className="sheet-panel relative flex max-h-[90dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-xl border border-border bg-surface p-4 md:rounded-xl"
       >
-        <div className="flex items-center justify-between gap-2">
+        <SheetPill />
+        <div {...drag.handleProps} className="flex items-center justify-between gap-2">
           <h2 id={titleId} className="font-display text-lg font-bold">
             {title}
           </h2>

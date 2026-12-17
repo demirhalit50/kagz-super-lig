@@ -379,6 +379,7 @@ export const useSeasonGoals = () =>
 export function useSetSeasonGoal(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Sezon hedefi seçildi" },
     mutationFn: (kind: SeasonGoalKind) =>
       api.setSeasonGoal({ params: { clubId: clubId! }, body: { kind } }),
     onSuccess: () => {
@@ -407,6 +408,10 @@ export const useTournamentById = (tournamentId: string | undefined) =>
 export function useTournamentEntry(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: {
+      success: (_d: unknown, join: unknown) =>
+        join ? "Turnuvaya katıldın" : "Turnuva kaydın silindi",
+    },
     mutationFn: (join: boolean) =>
       join
         ? api.joinTournament({ params: { clubId: clubId! } })
@@ -499,6 +504,7 @@ export const useEmailSettings = () =>
 export function useUpdateEmailPreferences() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Tercih kaydedildi" },
     mutationFn: (body: UpdateEmailPreferencesBody) => api.updateEmailPreferences({ body }),
     onSuccess: (settings) => qc.setQueryData(["email-settings"], settings),
   });
@@ -513,6 +519,7 @@ export const usePushSettings = () =>
 export function useUpdatePushPreferences() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Tercih kaydedildi" },
     mutationFn: (body: UpdatePushPreferencesBody) => api.updatePushPreferences({ body }),
     onSuccess: (settings) => qc.setQueryData(PUSH_SETTINGS_KEY, settings),
   });
@@ -560,6 +567,7 @@ export function useMarkInboxRead() {
 export function useDeleteInbox() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Mesajlar silindi" },
     mutationFn: (body: DeleteInboxBody) => api.deleteInbox({ body }),
     onSuccess: (inbox) => {
       qc.setQueryData(INBOX_KEY, inbox);
@@ -572,6 +580,7 @@ export function useDeleteInbox() {
 export function useReplyInbox() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Cevabın gönderildi" },
     mutationFn: ({ id, text }: { id: string; text: string }) =>
       api.replyInbox({ params: { id }, body: { text } }),
     onSuccess: (inbox) => {
@@ -984,6 +993,7 @@ export const useAttributeTraining = (clubId: string | undefined) =>
 export function useSaveAttributeTraining(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Özellik antrenmanı başladı" },
     mutationFn: (v: { playerId: string; attribute: AttributeKey; points: number }) =>
       api.saveAttributeTraining({
         params: { clubId: clubId!, playerId: v.playerId },
@@ -997,6 +1007,7 @@ export function useSaveAttributeTraining(clubId: string | undefined) {
 export function useCancelAttributeTraining(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Özellik antrenmanı iptal edildi" },
     mutationFn: (playerId: string) =>
       api.cancelAttributeTraining({ params: { clubId: clubId!, playerId } }),
     onSuccess: (state) => qc.setQueryData(["attribute-training", clubId], state),
@@ -1007,6 +1018,7 @@ export function useCancelAttributeTraining(clubId: string | undefined) {
 export function useSaveTraining(clubId: string | undefined, squad: TrainingSquad = "first") {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Antrenman odağı kaydedildi" },
     mutationFn: (focus: TrainingFocus) =>
       squad === "youth"
         ? api.saveYouthTraining({ params: { clubId: clubId! }, body: { focus } })
@@ -1026,6 +1038,7 @@ export const useClubFacilities = (clubId: string | undefined) =>
 export function useUpgradeFacility(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "İnşaat başladı" },
     mutationFn: (kind: FacilityAnyKind) =>
       kind === SCOUT_NETWORK
         ? api.upgradeScoutNetwork({ params: { clubId: clubId! } })
@@ -1062,6 +1075,7 @@ export const useSeasonAwards = () =>
 export function useVoteAward() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Oyun kaydedildi" },
     mutationFn: (body: { season: number; kind: AwardKind; candidateId: string }) =>
       api.voteAward({ body }),
     onSuccess: (data) => qc.setQueryData(["awards"], data),
@@ -1092,6 +1106,7 @@ export const useGoalOfWeek = () =>
 export function useVoteGoalOfWeek() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Oyun kaydedildi" },
     mutationFn: (body: { season: number; week: number; candidateId: string }) =>
       api.voteGoalOfWeek({ body }),
     onSuccess: (week) => {
@@ -1162,6 +1177,7 @@ export const useAuction = () =>
 export function usePlaceBid() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Teklifin verildi" },
     mutationFn: (v: { lotId: string; amount: number }) =>
       api.placeBid({ params: { lotId: v.lotId }, body: { amount: v.amount } }),
     onSuccess: ({ lot, finance }) => {
@@ -1205,10 +1221,12 @@ export function useLoanActions(clubId: string) {
   };
   return {
     take: useMutation({
+      meta: { success: "Kredi alındı" },
       mutationFn: (body: TakeLoanBody) => api.takeLoan({ params: { clubId }, body }),
       onSuccess,
     }),
     repay: useMutation({
+      meta: { success: "Kredi ödemesi yapıldı" },
       mutationFn: (amount: number) => api.repayLoan({ params: { clubId }, body: { amount } }),
       onSuccess,
     }),
@@ -1238,6 +1256,7 @@ export const useClubSponsor = (clubId: string | undefined) =>
 export function useChooseSponsor(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Sponsor seçildi" },
     mutationFn: (kind: SponsorOfferKind) =>
       api.chooseSponsor({ params: { clubId }, body: { kind } }),
     onSuccess: (state) => {
@@ -1295,10 +1314,27 @@ export const useTradeBoard = (clubId: string | undefined, partnerClubId: string 
     enabled: !!clubId && !!partnerClubId && isFeatureReady("trades"),
   });
 
+/** Teklife verilen cevabın bildirim şeridindeki karşılığı (`meta.success`). */
+const actionMessage =
+  (texts: Record<string, string>) =>
+  (_data: unknown, variables: unknown): string | null =>
+    texts[(variables as { action?: string } | undefined)?.action ?? ""] ?? null;
+const TRADE_DONE = {
+  accept: "Takas tamamlandı",
+  reject: "Teklif reddedildi",
+  withdraw: "Teklif geri çekildi",
+};
+const FRIENDLY_DONE = {
+  accept: "Dostluk maçı takvime girdi",
+  reject: "Teklif reddedildi",
+  withdraw: "Teklif geri çekildi",
+};
+
 /** Teklif gönder; teklif listesi ve tahta (açık teklif sayısı) yenilenir. */
 export function useProposeTrade(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Teklif gönderildi" },
     mutationFn: (body: ProposeTradeBody) => api.proposeTrade({ params: { clubId }, body }),
     onSuccess: () => {
       for (const queryKey of [TRADES_KEY, TRADE_BOARD_KEY]) void qc.invalidateQueries({ queryKey });
@@ -1313,6 +1349,7 @@ export function useProposeTrade(clubId: string) {
 export function useTradeAction(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: actionMessage(TRADE_DONE) },
     mutationFn: ({ tradeId, action }: { tradeId: string; action: TradeAction }) => {
       const args = { params: { clubId, tradeId } };
       if (action === "accept") return api.acceptTrade(args);
@@ -1355,6 +1392,7 @@ export const useClubFriendlies = (clubId: string | undefined) =>
 export function useProposeFriendly(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Dostluk maçı teklifi gönderildi" },
     mutationFn: (body: ProposeFriendlyBody) => api.proposeFriendly({ params: { clubId }, body }),
     onSuccess: () => {
       // Bahisli teklifte jeton cüzdandan düşer.
@@ -1367,6 +1405,7 @@ export function useProposeFriendly(clubId: string) {
 export function useFriendlyAction(clubId: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: actionMessage(FRIENDLY_DONE) },
     mutationFn: ({ friendlyId, action }: { friendlyId: string; action: FriendlyAction }) => {
       const args = { params: { clubId, friendlyId } };
       if (action === "accept") return api.acceptFriendly(args);
@@ -1425,6 +1464,7 @@ const invalidateAnalyst = (qc: ReturnType<typeof useQueryClient>) => {
 export function useSignAnalyst(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Analist imzalandı" },
     mutationFn: ({
       candidateId,
       contractSeasons,
@@ -1441,6 +1481,7 @@ export function useSignAnalyst(clubId: string | undefined) {
 export function useFireAnalyst() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Analistle yollar ayrıldı" },
     mutationFn: (clubId: string) => api.fireAnalyst({ params: { clubId } }),
     onSuccess: (club) => qc.setQueryData(["analyst", club.clubId], club),
     onSettled: () => invalidateAnalyst(qc),
@@ -1490,6 +1531,7 @@ export const useCoachShortlist = (clubId: string | undefined) =>
 export function useSignCoach(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Antrenör imzalandı" },
     mutationFn: ({
       candidateId,
       contractSeasons,
@@ -1516,6 +1558,7 @@ export function useSignCoach(clubId: string | undefined) {
 export function useFireCoach() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Antrenörle yollar ayrıldı" },
     mutationFn: (clubId: string) => api.fireCoach({ params: { clubId } }),
     onSuccess: (club) => qc.setQueryData(["coach", club.clubId], club),
     onSettled: () => {
@@ -1549,6 +1592,7 @@ const SCOUT_SHORTLIST_KEY = ["scout-shortlist"] as const;
 export function useFireScout() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Yetenek avcısıyla yollar ayrıldı" },
     mutationFn: (clubId: string) => api.fireScout({ params: { clubId } }),
     onSuccess: (club) => qc.setQueryData(["scout", club.clubId], club),
     onSettled: () => {
@@ -1571,6 +1615,7 @@ export const useScoutShortlist = (clubId: string | undefined) =>
 export function useSignScout(clubId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Yetenek avcısı imzalandı" },
     mutationFn: ({
       candidateId,
       contractSeasons,
@@ -1640,6 +1685,7 @@ export const useMoveSquadPlayer = () =>
 export function useReleaseYouthPlayer() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Oyuncu serbest bırakıldı" },
     mutationFn: (v: { clubId: string; playerId: string }) => api.releasePlayer({ params: v }),
     onSuccess: (_r, v) => {
       // Avcı kartı kaç dolgu genç geleceğini PAF'ın bugünkü sayısına göre yazar.
@@ -1717,6 +1763,7 @@ export const useCoupons = () =>
 export function usePlaceCoupon() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Kupon yatırıldı" },
     mutationFn: (body: Parameters<typeof api.placeCoupon>[0]["body"]) => api.placeCoupon({ body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["wallet"] });
@@ -1733,9 +1780,10 @@ export const useCosmeticShop = () =>
 export const useClubLooks = () =>
   useQuery({ queryKey: ["club-looks"], queryFn: () => api.listClubLooks(), staleTime: 60_000 });
 
-function useShopMutation<V, R>(fn: (v: V) => Promise<R>) {
+function useShopMutation<V, R>(fn: (v: V) => Promise<R>, success?: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success },
     mutationFn: fn,
     // Hata da olsa yenile: bakiye ya da sahiplik başka yerde değişmiş olabilir.
     onSettled: () => {
@@ -1748,7 +1796,7 @@ function useShopMutation<V, R>(fn: (v: V) => Promise<R>) {
 
 /** Kozmetik satın al (jeton düşer). */
 export const useBuyCosmetic = () =>
-  useShopMutation((itemId: string) => api.buyCosmetic({ params: { itemId } }));
+  useShopMutation((itemId: string) => api.buyCosmetic({ params: { itemId } }), "Satın alındı");
 
 /** Kozmetik tak/çıkar, pankart yazısı. */
 export const useSaveLook = () =>
@@ -1775,9 +1823,10 @@ export const useActiveTrolls = () =>
     refetchInterval: 5 * 60_000,
   });
 
-function useTrollMutation<V, R>(fn: (v: V) => Promise<R>) {
+function useTrollMutation<V, R>(fn: (v: V) => Promise<R>, success?: string) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success },
     mutationFn: fn,
     // Hata da olsa yenile: ayna ya da bakiye başka yerde değişmiş olabilir.
     onSettled: () => {
@@ -1790,13 +1839,14 @@ function useTrollMutation<V, R>(fn: (v: V) => Promise<R>) {
 
 /** Trol yap (jeton düşer; ayna varsa sana döner). */
 export const usePlaceTroll = () =>
-  useTrollMutation((body: Parameters<typeof api.placeTroll>[0]["body"]) =>
-    api.placeTroll({ body }),
+  useTrollMutation(
+    (body: Parameters<typeof api.placeTroll>[0]["body"]) => api.placeTroll({ body }),
+    "Trol gönderildi",
   );
 
 /** Ayna al. */
 export const useBuyDefense = () =>
-  useTrollMutation((kind: "mirror") => api.buyDefense({ params: { kind } }));
+  useTrollMutation((kind: "mirror") => api.buyDefense({ params: { kind } }), "Ayna alındı");
 
 /** Admin: etkin troller, yazarıyla. */
 export const useAdminTrolls = () =>
@@ -1826,6 +1876,7 @@ export const useLiveBets = () =>
 export function usePlaceLiveBet() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Bahis alındı" },
     mutationFn: (body: Parameters<typeof api.placeLiveBet>[0]["body"]) =>
       api.placeLiveBet({ body }),
     onSettled: () => {
@@ -1848,6 +1899,7 @@ function invalidateCrest(qc: ReturnType<typeof useQueryClient>) {
 export function useSetCrest() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Arma kaydedildi" },
     mutationFn: (body: Parameters<typeof api.setClubCrest>[0]["body"]) =>
       api.setClubCrest({ body }),
     onSuccess: () => invalidateCrest(qc),
@@ -1875,6 +1927,7 @@ export const useClubSongs = (clubId: string | undefined, enabled = true) =>
 export function useSetClubSong() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Müzik kaydedildi" },
     mutationFn: ({ kind, body }: { kind: ClubSongKind; body: SetClubSongBody }) =>
       api.setClubSong({ params: { kind }, body }),
     onSuccess: (songs) => qc.setQueryData(["club-songs", songs.clubId], songs),
@@ -1909,6 +1962,7 @@ function invalidateKits(qc: ReturnType<typeof useQueryClient>) {
 export function useSetKits() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Formalar kaydedildi" },
     mutationFn: (body: Parameters<typeof api.setClubKits>[0]["body"]) => api.setClubKits({ body }),
     onSuccess: () => invalidateKits(qc),
   });
@@ -1917,6 +1971,7 @@ export function useSetKits() {
 export function useSetKitImage() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Forma görseli kaydedildi" },
     mutationFn: ({
       kind,
       side,
@@ -1934,6 +1989,7 @@ export function useSetKitImage() {
 export function useRemoveKitImage() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Forma görseli kaldırıldı" },
     mutationFn: ({ kind, side }: { kind: KitKind; side?: KitImageSide }) =>
       api.removeKitImage({ params: { kind }, query: side ? { side } : {} }),
     onSuccess: () => invalidateKits(qc),
@@ -1974,6 +2030,7 @@ function invalidateIdentity(qc: ReturnType<typeof useQueryClient>) {
 export function useSetMascot() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Maskot kaydedildi" },
     mutationFn: (body: Parameters<typeof api.setClubMascot>[0]["body"]) =>
       api.setClubMascot({ body }),
     onSuccess: () => invalidateIdentity(qc),
@@ -1983,6 +2040,7 @@ export function useSetMascot() {
 export function useSetSlogan() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "Slogan kaydedildi" },
     mutationFn: (slogan: string) => api.setClubSlogan({ body: { slogan } }),
     onSuccess: () => invalidateIdentity(qc),
   });

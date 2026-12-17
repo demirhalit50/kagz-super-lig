@@ -46,7 +46,7 @@ export function ManagersPage() {
         Kulüp el değiştirse de kayıt menajerle kalır. Sayılar resmi maçlardan (lig, kupa, play-off).
       </p>
       {managers.isLoading ? (
-        <LoadingList rows={6} />
+        <LoadingList rows={6} kind="table" />
       ) : managers.error || !managers.data ? (
         <ErrorBox error={managers.error} />
       ) : managers.data.length === 0 ? (
@@ -103,7 +103,7 @@ export function ManagerPage() {
     <div className="flex flex-col gap-4">
       <PageTitle>{profile.data?.manager.name ?? "Menajer"}</PageTitle>
       {profile.isLoading ? (
-        <LoadingList rows={5} />
+        <LoadingList rows={3} kind="profile" />
       ) : profile.error || !profile.data ? (
         <ErrorBox error={profile.error} />
       ) : (

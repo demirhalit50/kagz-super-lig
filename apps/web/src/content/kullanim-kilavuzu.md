@@ -75,6 +75,10 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 **Nasıl çalışır?** Antrenman, Tesisler, Takas, PAF takım ve Ödüller sayfalarında kuralların özeti bu satırdadır; dokununca açılır, yeniden dokununca kapanır.
 
+**Bildirim ve kutlama:** Bir işlem bitince (teklif, oy, antrenman, takas, satın alma…) ekranın üstünde kısa bir satır çıkar ve birkaç saniyede kendiliğinden kapanır. Açık artırmada oyuncu kazanınca, sezon sonu töreninde kulübün bir şey kazanınca ve sabah antrenmanında bir oyuncunun MY'si artınca konfetili kısa bir kutlama görünür; dokununca kapanır, her olay bir kez kutlanır. Telefonun **hareketi azalt** ayarı açıksa konfeti ve sayan rakamlar gösterilmez.
+
+**Pencereleri kapatmak:** Telefonda alttan açılan pencereler (oyuncu, ses, hesap menüsü…) üstündeki çizgiden aşağı sürüklenerek de kapanır; **Kapat** düğmesi ve pencerenin dışına dokunmak da çalışır.
+
 **Ana sayfadaki kısayollar:**
 
 Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. Telefonda grup düğmesine dokununca o grubun kısayolları açılır; bilgisayarda dört grup birden görünür. Senden bir şey bekleyen sayfanın (ör. oylaması açık **Haftanın golü**) kısayolunda ve grubunda kırmızı nokta durur.
