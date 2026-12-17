@@ -205,6 +205,139 @@
   }
 }
 
+/*
+ * Maç ekranında gol anı ve olay anları (GAME_DESIGN › Maç izleme kuralları › Gol anı ve olay
+ * anları; `features/match/StageMoments.tsx`). Tek seferlik vurgulardır: "GOL!" yazısı büyüyerek
+ * girer, takım rengi parlayıp söner, gol kartı alttan gelir, yeni skor bir an büyür; olay şeridi
+ * yukarıdan iner ve her olayın simgesi kendine özgü kısa bir hareket yapar (kart kalkar, penaltı
+ * ve sakatlık atar, direk titrer, değişiklik okları ayrışır). "Hareketi azalt" açıksa hepsi
+ * hareketsiz belirir; parlamalar hiç görünmez.
+ */
+.goal-flash {
+  opacity: 0.1;
+}
+.moment-edge {
+  opacity: 0;
+}
+@keyframes goal-flash {
+  from {
+    opacity: 0.7;
+  }
+}
+@keyframes goal-title {
+  0% {
+    opacity: 0;
+    scale: 0.35;
+  }
+  55% {
+    opacity: 1;
+    scale: 1.18;
+  }
+  78% {
+    scale: 0.96;
+  }
+}
+@keyframes goal-card {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+@keyframes goal-score {
+  55% {
+    scale: 1.5;
+  }
+}
+@keyframes moment-banner {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+    scale: 0.96;
+  }
+}
+@keyframes moment-edge {
+  from {
+    opacity: 0.9;
+  }
+}
+@keyframes moment-card {
+  from {
+    rotate: -28deg;
+    translate: -3px 8px;
+    scale: 0.6;
+  }
+  60% {
+    rotate: 6deg;
+    scale: 1.12;
+  }
+}
+@keyframes moment-pulse {
+  30%,
+  70% {
+    scale: 1.3;
+  }
+  50% {
+    scale: 0.95;
+  }
+}
+@keyframes moment-shake {
+  20%,
+  60% {
+    translate: -3px 0;
+  }
+  40%,
+  80% {
+    translate: 3px 0;
+  }
+}
+@keyframes moment-rise {
+  from {
+    translate: 0 6px;
+    opacity: 0;
+  }
+}
+@keyframes moment-sink {
+  from {
+    translate: 0 -6px;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .goal-flash {
+    animation: goal-flash 900ms ease-out;
+  }
+  .goal-title {
+    animation: goal-title 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .goal-card {
+    animation: goal-card 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms backwards;
+  }
+  .goal-score {
+    animation: goal-score 600ms ease-out 520ms;
+  }
+  .moment-banner {
+    animation: moment-banner 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .moment-edge {
+    animation: moment-edge 900ms ease-out;
+  }
+  .moment-card {
+    animation: moment-card 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms backwards;
+  }
+  .moment-pulse {
+    animation: moment-pulse 700ms ease-in-out 200ms;
+  }
+  .moment-shake {
+    animation: moment-shake 420ms ease-in-out 150ms;
+  }
+  .moment-rise {
+    animation: moment-rise 360ms ease-out 180ms backwards;
+  }
+  .moment-sink {
+    animation: moment-sink 360ms ease-out 180ms backwards;
+  }
+}
+
 /* Taktik sahası: yer değiştiren oyuncu yeni yerine kayar, yedekten giren belirerek gelir. */
 @keyframes pitch-pop {
   from {

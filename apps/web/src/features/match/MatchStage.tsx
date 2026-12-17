@@ -61,8 +61,11 @@ import {
   sentOffIds,
   withoutSentOff,
 } from "./replay";
+import { goalMoment } from "./moments";
 import { lineupNames } from "./report";
+import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
+import { useStageMoment } from "./useStageMoment";
 
 const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
@@ -282,7 +285,12 @@ export function MatchStage({
     return out.reverse();
   }, [events, count, names, homeName, awayName, ai]);
 
-  const lastGoal = goalHold ? feed.find((f) => f.e.type === "goal") : undefined;
+  // Gol duraklamasında gol kartı; öbür olaylarda (kart, penaltı, sakatlık …) kısa bir şerit.
+  const goal = useMemo(
+    () => (goalHold ? goalMoment(events, count, lineups) : null),
+    [goalHold, events, count, lineups],
+  );
+  const moment = useStageMoment(events, count, playing, lineups, seekKey);
 
   const scoreboardBar = (
     <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
@@ -351,7 +359,7 @@ export function MatchStage({
           {overlay}
         </div>
       )}
-      {halfTimeBanner && !lastGoal && (
+      {halfTimeBanner && !goal && (
         <div
           role="status"
           className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
@@ -364,23 +372,18 @@ export function MatchStage({
           </span>
         </div>
       )}
-      {lastGoal && (
-        <div
-          role="status"
-          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
-        >
-          <span
-            className={cn(
-              "font-display text-5xl font-bold tracking-wide drop-shadow",
-              lastGoal.e.side === "home" ? "text-home" : "text-away",
-            )}
-          >
-            GOL!
-          </span>
-          <span className="mt-1 max-w-[80%] text-center text-sm font-semibold">
-            {lastGoal.text}
-          </span>
-        </div>
+      {goal ? (
+        <GoalOverlay goal={goal} score={live.score} homeName={homeName} awayName={awayName} />
+      ) : (
+        moment &&
+        !overlay && (
+          <MomentBanner
+            key={moment.seq}
+            moment={moment}
+            teamName={moment.side === "home" ? homeName : awayName}
+            placement={pickedSlot && picked?.placement === "top" ? "bottom" : "top"}
+          />
+        )
       )}
     </div>
   );
