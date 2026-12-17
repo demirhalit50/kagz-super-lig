@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Formation } from "@kagz/shared";
 
 /**
- * Bot formasyonu (GAME_DESIGN › Bot takımlar › Formasyon; kullanıcı kararı, 2026-12-17): menajeri
+ * Bot formasyonu (GAME_DESIGN › Bot formasyonu; kullanıcı kararı, 2026-12-17): menajeri
  * olmayan kulübün otomatik diziliminin formasyonu, `bot.formations` havuzundan kulübün kimliğiyle
  * çekilir. Kura `sha256("kagz-bot-formation:v1:" + kulüp kimliği)` özetinin ilk 8 onaltılık hanesinin
  * havuz uzunluğuna bölümünden kalandır: kulüp kimliği herkese açık olduğu için herkes doğrulayabilir,

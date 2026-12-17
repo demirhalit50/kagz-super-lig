@@ -769,7 +769,7 @@ export const SETTINGS = {
     default: 80,
     description: "Bot takım gücü, çok güçlü (ilk 11 ortalama MY)",
   },
-  // GAME_DESIGN › Bot takımlar › Formasyon (kullanıcı kararı, 2026-12-17): ölçümde 4-4-2'ye
+  // GAME_DESIGN › Bot formasyonu (kullanıcı kararı, 2026-12-17): ölçümde 4-4-2'ye
   // karşı birçok formasyon kolay puan alıyordu; havuzdaki dördüne karşı kullanıcının ortalaması
   // 1,42 → 1,33 puan.
   "bot.formations": {

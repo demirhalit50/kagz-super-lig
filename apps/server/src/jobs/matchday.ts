@@ -222,7 +222,7 @@ async function loadTeam(
     ),
   );
   const conditionById = new Map(chosen.map((row, i) => [row.id, conditions[i]!]));
-  // Taktiği olmayan bot kendi sabit formasyonunu oynar (GAME_DESIGN › Bot takımlar › Formasyon).
+  // Taktiği olmayan bot kendi sabit formasyonunu oynar (GAME_DESIGN › Bot formasyonu).
   const tactic = resolveMatchTactic(
     saved?.tactic,
     squad,
