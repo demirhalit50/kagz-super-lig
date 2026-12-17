@@ -79,6 +79,10 @@ Davetinde kulüp yoksa, şifreni belirledikten sonra **kulübünü kurarsın**:
 
 **Pencereleri kapatmak:** Telefonda alttan açılan pencereler (oyuncu, ses, hesap menüsü…) üstündeki çizgiden aşağı sürüklenerek de kapanır; **Kapat** düğmesi ve pencerenin dışına dokunmak da çalışır.
 
+**Sekmeli sayfalar:** Uzun sayfalar bölümlere ayrılmıştır; üstteki şeritten geçilir. **Kulübüm**: Kadro ve Kulüp (menajer, bağlantılar, marş, formalar, rekabetler). **Finans**: Özet, Hareketler, Maaşlar, Lig. **PAF takım**: Kadro, PAF ligi, Sezon sonu (21 yaş kararları ve gelecek sezonun gençleri). Açık sekme adreste tutulur; geri gelince aynı sekme açılır.
+
+**Form, moral ve kondisyon simgeleri:** Kadro kartlarında simgelerin başında adı yazar (Form, Moral, Kond.). Her simgenin anlamı Kadro ve Taktik ekranındaki **Form, moral ve kondisyon simgeleri** satırındadır; dokununca açılır.
+
 **Ana sayfadaki kısayollar:**
 
 Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. Telefonda grup düğmesine dokununca o grubun kısayolları açılır; bilgisayarda dört grup birden görünür. Senden bir şey bekleyen sayfanın (ör. oylaması açık **Haftanın golü**) kısayolunda ve grubunda kırmızı nokta durur.
@@ -739,6 +743,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
   - Kulübün kazandığı her maçta +1500, berabere kaldığı her maçta +1000, kaybettiği her maçta +600 (hükmen maçta yok).
 - **Kupon:**
   - Maçtan 1 dakika öncesine kadar oynanır. Yatırım 10–500 jeton.
+  - Her maçın kartında **Maç sonucu** açık gelir; öbür pazarlar **Diğer pazarlar** başlığına dokununca açılır.
   - **Standart sekme:** 1-X-2, çifte şans, ilk yarı, ilk yarı/maç sonu, 2,5 alt/üst, karşılıklı gol, toplam gol aralığı, tam skor.
   - **Gelişmiş sekme:** Golü kim atar, ilk golü kim atar, ilk gol dakikası, kırmızı kart, penaltı, korner ve sarı kart alt/üst, maçın oyuncusu, kendi kalesine gol, 80'den sonra gol, hat-trick.
 - **Banko sistemi:** Kuponda 1–3 banko ve en çok 8 ek seçim olur.

@@ -247,7 +247,7 @@ describe("forma sayfası", () => {
     const png = bytesToBase64(fakePng(512, 512));
     await api.setKitImage({ params: { kind: "away" }, body: { pngBase64: png, side: "back" } });
     await api.adminTotpVerify({ body: { code: MOCK_TOTP_CODE } });
-    renderAt("/club");
+    renderAt("/club?bolum=kulup");
     const showcase = await screen.findByRole("region", { name: "Formalar" });
     expect(
       await within(showcase).findByRole("img", { name: "Deplasman forması (arka)" }),
@@ -272,7 +272,7 @@ describe("forma sayfası", () => {
 
   it("kulüp sayfasında iki formanın vitrini ve forma bağlantısı", async () => {
     await login();
-    renderAt("/club");
+    renderAt("/club?bolum=kulup");
     const showcase = await screen.findByRole("region", { name: "Formalar" });
     expect(within(showcase).getByRole("img", { name: "İç saha forması" })).toBeInTheDocument();
     expect(within(showcase).getByRole("img", { name: "Deplasman forması" })).toBeInTheDocument();

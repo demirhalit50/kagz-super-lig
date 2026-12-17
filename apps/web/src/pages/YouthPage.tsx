@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HowItWorks } from "@/components/HowItWorks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SegmentedTabs, useTabParam } from "@/components/ui/tabs";
 import { fieldClass } from "@/features/admin/ActionSheet";
 import {
   useClubScout,
@@ -65,9 +66,13 @@ function rolesOf(l: YouthLineup | null, players: YouthPlayer[]): Record<string, 
   ]);
 }
 
+const YOUTH_SECTIONS = ["kadro", "lig", "sezon-sonu"] as const;
+
 /**
  * PAF takım (GAME_DESIGN > PAF takım ve altyapı). Kadro herkese açık; kendi kulübünde maç kadrosu
- * (11 + 7, seçilmezse otomatik), A takıma alma ve sezon sonu 21 yaş kararları. Altta PAF ligi.
+ * (11 + 7, seçilmezse otomatik), A takıma alma ve sezon sonu 21 yaş kararları. Sayfa sekmelidir
+ * (`?bolum=lig`): Kadro, PAF ligi ve kendi kulübünde Sezon sonu (21 yaş kararları, gelecek sezonun
+ * gençleri).
  */
 export function YouthPage() {
   const { clubId: paramId } = useParams();
@@ -77,29 +82,89 @@ export function YouthPage() {
   const isOwn = !!clubId && clubId === ownClubId;
   const squad = useYouthSquad(clubId);
   const clubs = useClubs();
+  const league = useYouthLeague();
   const clubName = clubs.data?.find((c) => c.id === clubId)?.name;
+  const [tabParam, setTab] = useTabParam("bolum", YOUTH_SECTIONS);
+  // Sezon sonu sekmesi yalnızca kendi kulübünde vardır.
+  const tab = !isOwn && tabParam === "sezon-sonu" ? "kadro" : tabParam;
+  const agingOut = squad.data?.players.filter((y) => y.agesOut) ?? [];
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle>{isOwn || !clubName ? "PAF takım" : `${clubName} · PAF`}</PageTitle>
       {!clubId ? (
-        <NoClubPlaceholder />
-      ) : squad.isLoading ? (
-        <LoadingList rows={5} kind="player" />
-      ) : squad.error || !squad.data ? (
-        <ErrorBox error={squad.error} />
+        <>
+          <NoClubPlaceholder />
+          <YouthLeagueCard league={league} ownClubId={clubId} />
+        </>
       ) : (
         <>
-          <p className="-mt-2 text-sm text-muted">
-            {squad.data.players.length} / {YOUTH_SQUAD_MAX} oyuncu · 21 yaş ve altı
-          </p>
-          {isOwn && <YouthTrainingLink clubId={clubId} />}
-          {isOwn && <OwnScoutCard clubId={clubId} />}
-          {isOwn && squad.data.players.some((y) => y.isFiller) && <FillerNote />}
-          {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
+          {squad.data && (
+            <p className="-mt-2 text-sm text-muted">
+              {squad.data.players.length} / {YOUTH_SQUAD_MAX} oyuncu · 21 yaş ve altı
+            </p>
+          )}
+          <SegmentedTabs
+            label="PAF bölümleri"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: "kadro", label: "Kadro" },
+              { key: "lig", label: "PAF ligi" },
+              ...(isOwn
+                ? [
+                    {
+                      key: "sezon-sonu" as const,
+                      // Sayı sekmeyi iki satıra taşırıyor; bekleyen karar küçük bir noktayla belirtilir.
+                      label: (
+                        <>
+                          Sezon sonu
+                          {agingOut.length > 0 && (
+                            <>
+                              <span
+                                aria-hidden
+                                className="ml-1.5 inline-block size-2 rounded-full bg-warning align-middle"
+                              />
+                              <span className="sr-only">: {agingOut.length} oyuncu için karar</span>
+                            </>
+                          )}
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {tab === "lig" ? (
+            <YouthLeagueCard league={league} ownClubId={clubId} />
+          ) : squad.isLoading ? (
+            <LoadingList rows={5} kind="player" />
+          ) : squad.error || !squad.data ? (
+            <ErrorBox error={squad.error} />
+          ) : null}
+          {squad.data && (
+            // Kadro sekmesi gizlenince de bağlı kalır: kaydedilmemiş 11 seçimi sekme değişince
+            // kaybolmaz.
+            <div hidden={tab !== "kadro"} className="flex flex-col gap-4">
+              {isOwn && <YouthTrainingLink clubId={clubId} />}
+              {isOwn && squad.data.players.some((y) => y.isFiller) && <FillerNote />}
+              {isOwn ? <OwnYouth squad={squad.data} /> : <YouthList players={squad.data.players} />}
+            </div>
+          )}
+          {squad.data && isOwn && tab === "sezon-sonu" && (
+            <>
+              {agingOut.length > 0 ? (
+                <AgeOutCard squad={squad.data} players={agingOut} />
+              ) : (
+                <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted">
+                  Bu sezon sonunda 21 yaşını geçen PAF oyuncun yok; karar vermen gerekmiyor.
+                </p>
+              )}
+              <OwnScoutCard clubId={clubId} />
+            </>
+          )}
         </>
       )}
-      <YouthLeagueCard league={useYouthLeague()} ownClubId={clubId} />
     </div>
   );
 }
@@ -217,8 +282,6 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
         },
       },
     );
-
-  const agingOut = squad.players.filter((y) => y.agesOut);
 
   return (
     <>
@@ -364,8 +427,6 @@ function OwnYouth({ squad }: { squad: YouthSquad }) {
           </div>
         </CardContent>
       </Card>
-
-      {agingOut.length > 0 && <AgeOutCard squad={squad} players={agingOut} />}
     </>
   );
 }

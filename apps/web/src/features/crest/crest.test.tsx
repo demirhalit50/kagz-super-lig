@@ -141,7 +141,7 @@ describe("arma sayfası", () => {
   it("kulüp sayfasında arma bağlantısı ve armalı rozet", async () => {
     await login();
     await api.setClubCrest({ body: { kind: "template", shape: "round", symbol: "bolt" } });
-    renderAt("/club");
+    renderAt("/club?bolum=kulup");
     const link = await screen.findByRole("link", { name: /Kulüp arması/ });
     expect(link).toHaveAttribute("href", "/club/crest");
     await waitFor(() => {

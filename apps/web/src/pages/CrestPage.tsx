@@ -21,6 +21,7 @@ import { useClub, useCrestStatus, useInterim, useMe, useSetCrest } from "@/hooks
 import { bytesToBase64, checkCrestImage, readFileBytes, type CrestImageProblem } from "@/lib/png";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, NoClubPlaceholder, PageTitle } from "./common";
+import { readablePair } from "@/lib/contrast";
 
 const MAX_KB = CREST_IMAGE_MAX_BYTES / 1024;
 
@@ -315,7 +316,7 @@ export function CrestPage() {
         ) : (
           <span
             className="inline-flex h-12 w-16 shrink-0 items-center justify-center rounded-md font-display text-sm font-bold"
-            style={{ background: c.primaryColor, color: c.secondaryColor }}
+            style={readablePair(c.primaryColor, c.secondaryColor)}
           >
             {c.shortName}
           </span>

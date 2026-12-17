@@ -207,7 +207,7 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
       </span>
       <span className="flex w-14 shrink-0 flex-col items-center gap-0.5 text-center font-display font-bold tabular-nums sm:w-16">
         {fixture.status === "live" ? (
-          <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
+          <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-background">
             CANLI
           </span>
         ) : fixture.status === "cancelled" ? (

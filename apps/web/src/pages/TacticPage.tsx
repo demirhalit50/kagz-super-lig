@@ -54,6 +54,7 @@ import {
 } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
+import { StatusLegend } from "@/features/squad/StatusLegend";
 
 /** Kaydedince "Taktik kayıtlı." satırının ekranda sabit kaldığı süre. */
 const SAVED_NOTE_MS = 2500;
@@ -306,6 +307,7 @@ function TacticEditor({
                 </>
               }
             />
+            {status && <StatusLegend className="mt-3" />}
           </div>
         )}
         {tab !== "lineup" && unsavedNote && <div className="mb-3">{unsavedNote}</div>}

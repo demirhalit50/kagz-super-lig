@@ -113,7 +113,7 @@ export function WalletCard({ wallet }: { wallet: Wallet }) {
 
 const TAB = "min-h-11 flex-1 rounded-md px-3 text-sm font-medium";
 
-/** Bültendeki bir maç: standart ve gelişmiş sekme, oran düğmeleri. */
+/** Bültendeki bir maç: maç sonucu açık; öbür pazarlar (standart ve gelişmiş sekme) tek başlıkta. */
 export function FixtureCard({
   fixture,
   clubs,
@@ -130,6 +130,16 @@ export function FixtureCard({
   const away = clubs.get(fixture.awayClubId)?.name ?? "Deplasman";
   const list: readonly Market[] = tab === "standard" ? STANDARD_MARKETS : ADVANCED_MARKETS;
   const byMarket = new Map(fixture.markets.map((m) => [m.market, m]));
+  const result = byMarket.get("result");
+  const others = fixture.markets.filter((m) => m.market !== "result").length;
+  const pickOf = (market: Market, o: OddsOption) =>
+    onPick({
+      fixtureId: fixture.fixtureId,
+      market,
+      pick: o.pick,
+      odds: o.odds,
+      label: `${home} – ${away} · ${MARKET_LABELS[market]}: ${optionLabel(market, o)}`,
+    });
   return (
     <article
       aria-label={`${home} – ${away}`}
@@ -149,43 +159,56 @@ export function FixtureCard({
           Kendi maçında yalnızca kendi takımının lehine oynarsın.
         </p>
       )}
-      <div
-        role="tablist"
-        aria-label="Pazar türü"
-        className="flex gap-1 rounded-lg bg-surface-2 p-1"
-      >
-        {(["standard", "advanced"] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={cn(TAB, tab === t ? "bg-background shadow-sm" : "text-muted")}
-            onClick={() => setTab(t)}
+      {result && (
+        <MarketBlock
+          market={result}
+          open
+          selected={selected?.market === "result" ? selected.pick : null}
+          onPick={(o) => pickOf("result", o)}
+        />
+      )}
+      {/* Öbür pazarlar tek başlık altında kapalı gelir: bülten kısa kalır (inceleme, madde 19). */}
+      <details className="rounded-md border border-border">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 text-sm font-medium">
+          <span>Diğer pazarlar</span>
+          <span className="text-xs font-normal text-muted">
+            {selected && selected.market !== "result"
+              ? `Seçimin: ${MARKET_LABELS[selected.market]}`
+              : `${others} pazar`}
+          </span>
+        </summary>
+        <div className="flex flex-col gap-2 p-2 pt-0">
+          <div
+            role="tablist"
+            aria-label="Pazar türü"
+            className="flex gap-1 rounded-lg bg-surface-2 p-1"
           >
-            {t === "standard" ? "Standart" : "Gelişmiş"}
-          </button>
-        ))}
-      </div>
-      {list.map((market) => {
-        const m = byMarket.get(market);
-        return m ? (
-          <MarketBlock
-            key={market}
-            market={m}
-            open={market === "result" || market === "anytimeScorer"}
-            selected={selected?.market === market ? selected.pick : null}
-            onPick={(o) =>
-              onPick({
-                fixtureId: fixture.fixtureId,
-                market,
-                pick: o.pick,
-                odds: o.odds,
-                label: `${home} – ${away} · ${MARKET_LABELS[market]}: ${optionLabel(market, o)}`,
-              })
-            }
-          />
-        ) : null;
-      })}
+            {(["standard", "advanced"] as const).map((t) => (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                className={cn(TAB, tab === t ? "bg-background shadow-sm" : "text-muted")}
+                onClick={() => setTab(t)}
+              >
+                {t === "standard" ? "Standart" : "Gelişmiş"}
+              </button>
+            ))}
+          </div>
+          {list.map((market) => {
+            const m = market === "result" ? undefined : byMarket.get(market);
+            return m ? (
+              <MarketBlock
+                key={market}
+                market={m}
+                open={market === "anytimeScorer"}
+                selected={selected?.market === market ? selected.pick : null}
+                onPick={(o) => pickOf(market, o)}
+              />
+            ) : null;
+          })}
+        </div>
+      </details>
     </article>
   );
 }

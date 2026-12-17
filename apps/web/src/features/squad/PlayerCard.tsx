@@ -72,7 +72,7 @@ export function PlayerCard({
         <PlayingTimeTag player={player} className="mt-1" />
         <LoanTag player={player} withOwner className="mt-1" />
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          {status && <PlayerStatus status={status} />}
+          {status && <PlayerStatus status={status} labels />}
           <span>{player.age} yaş</span>
           <span>{PERSONALITY_LABELS[player.personality]}</span>
           <span>

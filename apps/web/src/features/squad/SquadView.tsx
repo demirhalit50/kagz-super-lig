@@ -4,6 +4,7 @@ import { PlayerCard } from "./PlayerCard";
 import { PlayerSheet } from "./PlayerSheet";
 import type { StatusMap } from "./PlayerStatus";
 import { SquadTable } from "./SquadTable";
+import { StatusLegend } from "./StatusLegend";
 
 export interface SquadSection {
   key: string;
@@ -45,6 +46,7 @@ export function SquadView({
 
   return (
     <>
+      {status && <StatusLegend className="mb-3" />}
       <div className="flex flex-col gap-5 md:hidden" data-testid="squad-cards">
         {list.map((s) => (
           <Section key={s.key} section={s}>

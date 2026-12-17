@@ -125,7 +125,7 @@ export function HomeTodos({
           {count}
         </span>
       </h2>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
         {pending.pressLeft > 0 && press && (
           <li>
             <PressConferenceRow pc={press} onOpen={onOpenPress} />

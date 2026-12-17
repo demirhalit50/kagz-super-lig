@@ -160,7 +160,8 @@ describe("iddia sayfası", () => {
     expect(within(slip).getByRole("button", { name: "Banko" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    // Gelişmiş sekmesi
+    // Öbür pazarlar tek başlık altında; Gelişmiş sekmesi onun içinde.
+    expect(within(card).getByText("Diğer pazarlar")).toBeTruthy();
     fireEvent.click(within(card).getByRole("tab", { name: "Gelişmiş" }));
     expect(within(card).getByText("Golü kim atar")).toBeTruthy();
 

@@ -132,6 +132,30 @@ describe("kadro ekranı", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("iki sekme: önce kadro; kulübün bağlantıları ve formaları Kulüp sekmesinde", async () => {
+    renderAt("/club");
+    const tabs = within(await screen.findByRole("tablist", { name: "Kulüp bölümleri" }));
+    expect(tabs.getByRole("tab", { name: "Kadro (20)" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("squad-cards")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Antrenman odağı/ })).not.toBeInTheDocument();
+    // Form, moral ve kondisyon simgelerinin açıklaması kadronun üstünde durur.
+    expect(screen.getAllByText("Form, moral ve kondisyon simgeleri").length).toBeGreaterThan(0);
+
+    fireEvent.click(tabs.getByRole("tab", { name: "Kulüp" }));
+    expect(await screen.findByRole("link", { name: /Antrenman odağı/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Formalar/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("squad-cards")).not.toBeInTheDocument();
+  });
+
+  it("adres Kulüp sekmesini açar (?bolum=kulup)", async () => {
+    renderAt("/club?bolum=kulup");
+    expect(await screen.findByRole("tab", { name: "Kulüp" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByRole("link", { name: /Antrenman odağı/ })).toBeInTheDocument();
+  });
+
   it("başka kulüpte taktik istenmez, düz liste gösterilir", async () => {
     renderAt("/clubs/club-2");
     const cards = await screen.findByTestId("squad-cards");

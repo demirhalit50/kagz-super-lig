@@ -211,7 +211,7 @@ export function NextMatchCard({
       {fixture.status === "live" ? (
         <Link
           to={`/matches/${fixture.id}`}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-danger px-3 text-sm font-semibold text-white"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-danger px-3 text-sm font-semibold text-background"
         >
           <Video className="size-4" aria-hidden /> Maç oynanıyor: izle
         </Link>
@@ -231,7 +231,7 @@ export function NextMatchCard({
               "flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-semibold",
               fixture.status === "locked"
                 ? "border border-border hover:bg-surface-2"
-                : "bg-home text-white hover:opacity-90",
+                : "bg-home text-background hover:opacity-90",
             )}
           >
             {fixture.status === "locked" ? "Taktiği gör" : "Taktiği düzenle"}
