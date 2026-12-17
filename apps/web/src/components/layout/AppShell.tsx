@@ -134,7 +134,8 @@ function Shell() {
         </div>
       </aside>
 
-      <div className="flex min-h-dvh flex-col">
+      {/* min-w-0: içerideki yana kayan satırlar (formasyon seçimi gibi) sayfayı genişletmesin. */}
+      <div className="flex min-h-dvh min-w-0 flex-col">
         {/* Mobil üst başlık */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-border bg-background/90 pr-1 pl-3 backdrop-blur md:hidden">
           <Brand compact />

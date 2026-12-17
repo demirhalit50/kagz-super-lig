@@ -66,6 +66,51 @@ describe("taktik ekranı", () => {
     expect(screen.getByRole("region", { name: "Kimin yerine?" })).toBeInTheDocument();
   });
 
+  it("düzen: saha sekmelerle formasyonun hemen altında; özet, forma ve notlar sahadan sonra", async () => {
+    renderPage();
+    const note = await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const pitch = screen.getByRole("group", { name: /^İlk 11/ });
+    const before = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    // Sahadan önce yalnızca başlık (rakip düğmesiyle), sekmeler ve formasyon satırı var.
+    expect(before(screen.getByRole("tablist", { name: "Taktik bölümleri" }), pitch)).toBe(true);
+    expect(before(screen.getByRole("radiogroup", { name: "Formasyon" }), pitch)).toBe(true);
+    expect(before(await screen.findByRole("button", { name: /^Sıradaki rakip: / }), pitch)).toBe(
+      true,
+    );
+    // Gerisi sahanın altında, yedeklerden önce.
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    for (const el of [
+      screen.getByText(/^Oyuncuya dokun:/),
+      screen.getByRole("radiogroup", { name: "Sahada gösterilen forma" }),
+      screen.getByRole("region", { name: "Taktik uyumu" }),
+      note,
+    ]) {
+      expect(before(pitch, el)).toBe(true);
+      expect(before(el, bench)).toBe(true);
+    }
+    // Öteki sekmelerde not sekmenin başında durur.
+    fireEvent.click(screen.getByRole("tab", { name: "Roller" }));
+    expect(screen.getByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
+  });
+
+  it("kaydet çubuğu yalnızca gerekince sabitlenir: değişiklik varken ve kayıttan hemen sonra", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const bar = () => screen.getByRole("button", { name: /Kaydet/ }).parentElement!;
+    expect(bar()).toHaveAttribute("data-pinned", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: /Kaydet/ }));
+    await screen.findByText("Taktik kayıtlı.");
+    // Onay kısa süre ekranda kalır, sonra çubuk sayfanın sonuna çekilir (sahayı örtmez).
+    expect(bar()).toHaveAttribute("data-pinned", "true");
+    await waitFor(() => expect(bar()).not.toHaveAttribute("data-pinned"), { timeout: 4000 });
+
+    fireEvent.click(screen.getByRole("radio", { name: /^3-5-2,/ }));
+    expect(bar()).toHaveAttribute("data-pinned", "true");
+  });
+
   it("sahadaki forma sıradaki maçınkiyle açılır, diğeri seçilebilir", async () => {
     renderPage();
     await screen.findByText(/Henüz kayıtlı taktiğin yok/);

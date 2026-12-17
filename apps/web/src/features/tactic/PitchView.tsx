@@ -49,7 +49,10 @@ export function PitchView({
   const layout = FORMATION_LAYOUTS[draft.formation];
   return (
     <div
-      className="relative mx-auto aspect-[68/92] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f]"
+      // Saha kaydet çubuğunun üstüne sığar. Telefonda genişlik tamdır, kısa ekranda boy üst çubukla
+      // kaydet çubuğunun arasına sığacak kadar kısalır (en az 24rem). Masaüstünde boy ekrana göre
+      // seçilir (28rem–43.25rem), genişlik en-boy oranından gelir.
+      className="relative mx-auto aspect-[68/92] w-full max-w-lg overflow-hidden rounded-lg border border-border bg-[#14301f] max-md:max-h-[max(24rem,calc(100dvh_-_11.5rem_-_var(--voice-bar,0px)_-_env(safe-area-inset-bottom)))] md:h-[clamp(28rem,calc(100dvh_-_19rem_-_var(--voice-bar-md,0px)),43.25rem)] md:w-auto md:max-w-full"
       role="group"
       aria-label={`İlk 11, ${draft.formation}`}
     >

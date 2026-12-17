@@ -260,6 +260,8 @@ Kısayollar dört grupta durur: **Kulüp**, **Kimlik**, **Lig** ve **Diğer**. T
 
 Taktiğini **maç başlayana kadar** değiştirebilirsin. Kilit yoktur. Yeni taktik kaydetmezsen son kaydettiğin taktikle oynarsın.
 
+**Ekran düzeni:** Saha en üsttedir: başlığın altında sekmeler (Dizilim, Roller, Talimatlar, Kondisyon, Rakip) ve formasyon satırı, hemen ardından ilk 11 sahası gelir. İlk 11'in güç ve kondisyon ortalaması, sahadaki forma seçimi ve benimseme oranı sahanın altındadır; yedekler ve kadro dışı onların altında. Başlığın sağındaki küçük düğme sıradaki rakibi, iç saha mı deplasman mı olduğunu ve rakibin dizilimini gösterir; dokununca **Rakip** sekmesi açılır (rakibin ilk 11'i, analiz, rapor). **Kaydet** çubuğu yalnızca kaydedilmemiş bir değişiklik varken ekranın altında sabit durur; taktik kayıtlıyken sayfanın sonundadır, sahayı örtmez. Telefonda bir oyuncuya dokununca alttan açılan panel onu örtecekse sayfa kendiliğinden kayar, oyuncu panelin üstünde kalır.
+
 ### Temel ayarlar
 
 - **Formasyon:**
@@ -341,7 +343,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 - **Rakip ne görür:** Maçtan önce formasyonun ve ilk 11'in görünür. Talimatların, rollerin ve senaryoların gizlidir. Maçtan sonra doğrulama için maçın bütün girdisi açıklanır.
 - **Rakip analizi:** Taktik ekranında sıradaki rakibin son 3 maçı görünür: formasyon, skor ve talimatlar, altında kısa bir özet. Bunu yalnızca sen görürsün.
 - **Taktik uyumu:** Yeni bir formasyona geçen takım birkaç maç biraz verim kaybeder. Bu süreyi antrenörün **taktik bilgisi** kısaltır.
-  - Taktik ekranında her formasyonun altında takımın onu **benimseme oranı** yazar. Seçtiğin formasyonun altında o maçtaki verim kaybını ve tam alışmak için kaç maç daha oynaman gerektiğini görürsün.
+  - Taktik ekranında her formasyonun altında takımın onu **benimseme oranı** yazar. Sahanın altında, seçtiğin formasyonla o maçtaki verim kaybını ve tam alışmak için kaç maç daha oynaman gerektiğini görürsün.
 
 ### Basın toplantısı (Ana sayfa)
 

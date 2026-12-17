@@ -1,20 +1,23 @@
 import { POSITION_LABELS, POSITIONS, type Club, type NextOpponent } from "@kagz/shared";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { ClubBadge } from "@/components/ClubBadge";
 import { formatKickoff } from "@/lib/format";
 
 /**
  * Sıradaki maç ve rakibin dizilimi (formasyon + ilk 11). Roller ve talimatlar gizli olduğu için
- * yalnızca isim ve mevki gösterilir. Telefonda yer kaplamasın diye ilk 11 açılır bölümdedir.
+ * yalnızca isim ve mevki gösterilir. Taktik ekranının Rakip sekmesindedir; ilk 11 açılır
+ * bölümdedir (`defaultOpen` ile açık gelir).
  */
 export function NextOpponentCard({
   clubId,
   next,
   clubs,
+  defaultOpen = false,
 }: {
   clubId: string;
   next: NextOpponent | null;
   clubs: Club[] | undefined;
+  defaultOpen?: boolean;
 }) {
   if (!next) {
     return (
@@ -35,7 +38,7 @@ export function NextOpponentCard({
 
   return (
     <section aria-label="Sıradaki rakip" className="rounded-lg border border-border bg-surface">
-      <details className="group">
+      <details className="group" open={defaultOpen || undefined}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
           {opponent && <ClubBadge club={opponent} size="sm" />}
           <div className="min-w-0 flex-1">
@@ -84,5 +87,43 @@ export function NextOpponentCard({
         </div>
       </details>
     </section>
+  );
+}
+
+/**
+ * Taktik başlığındaki küçük rakip düğmesi: sıradaki rakip, iç saha ya da deplasman ve rakibin
+ * kayıtlı formasyonu. Dokununca Rakip sekmesi açılır (ilk 11, analiz, rapor orada).
+ */
+export function OpponentChip({
+  clubId,
+  next,
+  clubs,
+  onOpen,
+}: {
+  clubId: string;
+  next: NextOpponent;
+  clubs: Club[] | undefined;
+  onOpen: () => void;
+}) {
+  const opponent = clubs?.find((c) => c.id === next.opponentClubId);
+  const name = opponent?.name ?? "Rakip";
+  const venue = next.fixture.homeClubId === clubId ? "İç saha" : "Deplasman";
+  const formation = next.lineup?.formation ?? "Otomatik";
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Sıradaki rakip: ${name}, ${venue.toLocaleLowerCase("tr-TR")}, dizilim ${formation}. Rakip sekmesini aç`}
+      className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-border bg-surface py-1 pr-1.5 pl-2 text-left hover:bg-surface-2"
+    >
+      {opponent && <ClubBadge club={opponent} size="sm" />}
+      <span className="min-w-0">
+        <span className="block truncate text-sm leading-tight font-semibold">{name}</span>
+        <span className="block truncate text-[11px] leading-tight text-muted">
+          {venue} · <span className="font-display font-bold tabular-nums">{formation}</span>
+        </span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+    </button>
   );
 }
