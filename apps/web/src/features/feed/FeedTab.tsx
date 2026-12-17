@@ -1,6 +1,6 @@
 import { FEED_POST_KIND_LABELS, FEED_POST_KINDS, type FeedPostKind } from "@kagz/shared";
 import { useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useClubs, useFeed, useMe } from "@/hooks/queries";
 import { cn } from "@/lib/utils";

@@ -4,7 +4,7 @@ import { LoanTag } from "@/features/squad/LoanTag";
 import { NickTag } from "@/features/trolls/effects";
 import { PERSONALITY_DESCRIPTIONS, PERSONALITY_LABELS, POSITION_LABELS } from "@kagz/shared";
 import { ArrowLeftRight, Star } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

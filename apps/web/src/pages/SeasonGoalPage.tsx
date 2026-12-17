@@ -1,6 +1,6 @@
 import type { Club, SeasonGoal, SeasonGoalProgress, SeasonGoals } from "@kagz/shared";
 import { Check } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
 import {

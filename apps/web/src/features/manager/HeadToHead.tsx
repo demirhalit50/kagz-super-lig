@@ -1,6 +1,6 @@
 import type { HeadToHead, HeadToHeadMatch, ManagerRecord } from "@kagz/shared";
 import { Swords } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useClubs, useMatchHeadToHead } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 

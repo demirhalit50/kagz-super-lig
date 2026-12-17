@@ -1,6 +1,6 @@
 import type { Club, Fixture } from "@kagz/shared";
 import { ChevronRight, ShieldCheck, Shirt } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MyCupCard } from "@/features/cup/CupMatchNotice";

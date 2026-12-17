@@ -1,5 +1,5 @@
 import { ChevronRight, Goal } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useGoalOfWeek } from "@/hooks/queries";
 
 /** Ana sayfa: haftanın golü oylaması açıksa davet; kapandıysa kazanan. */

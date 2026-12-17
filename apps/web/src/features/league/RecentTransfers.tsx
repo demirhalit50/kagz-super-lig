@@ -1,7 +1,7 @@
 import { POSITION_LABELS, TRANSFER_KIND_LABELS, type Club, type Transfer } from "@kagz/shared";
 import { ArrowRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

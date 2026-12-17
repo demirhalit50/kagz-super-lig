@@ -2,7 +2,7 @@ import { YOUTH_MAX_AGE } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { clubs, MOCK_PASSWORD, mockUser, playersByClub } from "@/mocks/data";

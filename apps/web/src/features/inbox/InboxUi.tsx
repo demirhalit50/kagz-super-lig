@@ -1,7 +1,7 @@
 import { INBOX_TOPIC_LABELS, TROLL_REPLY_MAX, type InboxMessage } from "@kagz/shared";
 import { ChevronRight, Mail, Reply, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useDeleteInbox, useInboxUnread, useMarkInboxRead, useReplyInbox } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";

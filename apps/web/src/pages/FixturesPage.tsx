@@ -1,6 +1,6 @@
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { CupView } from "@/features/cup/CupView";

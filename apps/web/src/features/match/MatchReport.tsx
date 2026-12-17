@@ -22,7 +22,7 @@ import {
   Swords,
 } from "lucide-react";
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { brawl3dLink } from "@/features/goal3d/brawl";
 import { highlightMoments, highlights3dLink } from "@/features/goal3d/highlights";
 import { cn } from "@/lib/utils";

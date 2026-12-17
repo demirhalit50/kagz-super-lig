@@ -1,7 +1,7 @@
 import { ADMIN_REASON_MIN, CLUB_SLOGAN_MAX, type Club } from "@kagz/shared";
 import { PawPrint, Pencil } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { MascotView } from "@/components/Mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

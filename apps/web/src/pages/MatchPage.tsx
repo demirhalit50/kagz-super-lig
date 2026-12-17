@@ -1,7 +1,7 @@
 import type { PlayerPublic } from "@kagz/shared";
 import { ArrowLeft, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";

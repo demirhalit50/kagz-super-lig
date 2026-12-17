@@ -11,7 +11,7 @@ import {
 } from "@kagz/shared";
 import { Check, Save } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { AttributeTrainingSection } from "@/features/training/AttributeTraining";
 import { TrainingReportSection } from "@/features/training/TrainingReport";

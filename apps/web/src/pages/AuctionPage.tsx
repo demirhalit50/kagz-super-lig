@@ -1,7 +1,7 @@
 import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { BidBar } from "@/features/auction/BidBar";
 import { LotCard } from "@/features/auction/LotCard";
 import { WaveStrip } from "@/features/auction/WaveStrip";

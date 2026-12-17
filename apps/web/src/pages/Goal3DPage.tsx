@@ -1,7 +1,7 @@
 import { formatMatchMinute, type Club, type KitDesign } from "@kagz/shared";
 import { ArrowLeft } from "lucide-react";
 import { useMemo } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router";
 import { brawlClip } from "@/features/goal3d/brawl";
 import { goalClip } from "@/features/goal3d/clip";
 import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";

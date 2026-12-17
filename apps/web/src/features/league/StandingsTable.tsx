@@ -5,7 +5,7 @@ import {
   type FormResult,
   type StandingRow,
 } from "@kagz/shared";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { cn } from "@/lib/utils";
 import { ZONE_BAR } from "./Divisions";

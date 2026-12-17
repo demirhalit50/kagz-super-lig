@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { InboxItem } from "@/features/inbox/InboxUi";
 import { useDeleteInbox, useInbox, useMarkInboxRead } from "@/hooks/queries";

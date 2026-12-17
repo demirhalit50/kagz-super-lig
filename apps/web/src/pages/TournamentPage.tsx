@@ -1,6 +1,6 @@
 import { ApiRequestError, type Club, type Tournament } from "@kagz/shared";
 import { ChevronRight } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

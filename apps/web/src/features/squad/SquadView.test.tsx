@@ -1,5 +1,5 @@
 import { PlayerPublicSchema } from "@kagz/shared";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { playersByClub } from "@/mocks/data";

@@ -1,7 +1,7 @@
 import { MatchDetailSchema, type MatchCommentary, type NewsItem } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtures, matchDetail } from "@/mocks/data";
 import { MatchReport } from "./MatchReport";

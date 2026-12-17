@@ -8,7 +8,7 @@ import {
   type DivisionZone,
   type LeagueStructure,
 } from "@kagz/shared";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { useClubs, useLeagueStructure, useMe } from "@/hooks/queries";

@@ -1,5 +1,5 @@
 import { POSITION_LABELS, type Club, type ClubSquadValue } from "@kagz/shared";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSquadValues } from "@/hooks/queries";

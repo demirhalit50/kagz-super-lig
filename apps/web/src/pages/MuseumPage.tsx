@@ -7,7 +7,7 @@ import {
   type Trophy as TrophyItem,
 } from "@kagz/shared";
 import { Award, Medal, Star, ThumbsDown, Trophy } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { MuseumIdentity } from "@/features/club/ClubIdentity";
 import { Badge } from "@/components/ui/badge";
