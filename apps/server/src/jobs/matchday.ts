@@ -13,7 +13,12 @@ import {
   type MatchAftermathData,
 } from "../db/schema";
 import { verifySeed } from "../domain/commit-reveal";
-import { entryCondition, recoveryRules, type RecoveryRules } from "../domain/condition";
+import {
+  entryCondition,
+  recoveryRules,
+  restedCondition,
+  type RecoveryRules,
+} from "../domain/condition";
 import { dayForm } from "../domain/day-form";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
@@ -318,6 +323,8 @@ async function withPendingAftermath(
   if (pending.length === 0) return rows;
   const rules = await disciplineRules(db);
   const injuryDays = await getSetting(db, "injury.days");
+  const recovery = await recoveryRules(db);
+  const coach = await clubRecoveryFactor(db, clubId);
   let out = rows;
   for (const p of pending) {
     if (!p.aftermath) continue;
@@ -338,11 +345,24 @@ async function withPendingAftermath(
     );
     const final =
       p.homeClubId === clubId ? p.aftermath.finalCondition.home : p.aftermath.finalCondition.away;
-    out = out.map((row) =>
-      final[row.id] !== undefined
-        ? { ...row, condition: final[row.id]!, conditionAt: p.scheduledAt }
-        : row,
-    );
+    out = out.map((row) => {
+      if (final[row.id] !== undefined) {
+        return { ...row, condition: final[row.id]!, conditionAt: p.scheduledAt };
+      }
+      // Oynamayan dinlenme bonusu alır (`recordCondition` ile aynı kural).
+      const rested = restedCondition(
+        {
+          condition: row.condition,
+          conditionAt: row.conditionAt,
+          age: row.age,
+          stamina: row.attributes.physical.stamina,
+        },
+        p.scheduledAt,
+        recovery,
+        coach,
+      );
+      return rested === null ? row : { ...row, condition: rested, conditionAt: p.scheduledAt };
+    });
   }
   return out;
 }
@@ -552,16 +572,53 @@ async function recordAvailability(
 
 /**
  * Oynayan oyuncuların maçı bıraktıkları andaki kondisyonu kaydedilir; sonraki maça giriş
- * kondisyonu bundan toparlanarak hesaplanır. Oynamayanlar dinlenmeye devam eder (dokunulmaz).
+ * kondisyonu bundan toparlanarak hesaplanır. İki kulübün oynamayan oyuncuları dinlenme bonusu alır
+ * (`restedCondition`; GAME_DESIGN › Maça giriş kondisyonu › Dinlenme bonusu).
  */
 async function recordCondition(
   tx: Db,
+  fixture: Pick<FixtureRow, "homeClubId" | "awayClubId">,
   finalCondition: { home: Record<string, number>; away: Record<string, number> },
   at: Date,
 ): Promise<void> {
   const entries = [...Object.entries(finalCondition.home), ...Object.entries(finalCondition.away)];
   for (const [playerId, condition] of entries) {
     await tx.update(players).set({ condition, conditionAt: at }).where(eq(players.id, playerId));
+  }
+  const rules = await recoveryRules(tx);
+  if (!rules.restBonus) return;
+  const played = new Set(entries.map(([id]) => id));
+  for (const clubId of [fixture.homeClubId, fixture.awayClubId]) {
+    const coach = await clubRecoveryFactor(tx, clubId);
+    const rows = await tx
+      .select({
+        id: players.id,
+        condition: players.condition,
+        conditionAt: players.conditionAt,
+        age: players.age,
+        attributes: players.attributes,
+      })
+      .from(players)
+      .where(eq(players.clubId, clubId));
+    for (const row of rows) {
+      if (played.has(row.id)) continue;
+      const rested = restedCondition(
+        {
+          condition: row.condition,
+          conditionAt: row.conditionAt,
+          age: row.age,
+          stamina: row.attributes.physical.stamina,
+        },
+        at,
+        rules,
+        coach,
+      );
+      if (rested === null) continue;
+      await tx
+        .update(players)
+        .set({ condition: rested, conditionAt: at })
+        .where(eq(players.id, row.id));
+    }
   }
 }
 
@@ -593,7 +650,7 @@ async function finalizeFixture(
     events: match.events,
     injuries: aftermath.injuries,
   });
-  await recordCondition(tx, aftermath.finalCondition, at);
+  await recordCondition(tx, fixture, aftermath.finalCondition, at);
   await tx.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, fixture.id));
   await tx.update(matches).set({ finishedAt: at }).where(eq(matches.fixtureId, fixture.id));
   await queueMatchReports(tx, fixture);

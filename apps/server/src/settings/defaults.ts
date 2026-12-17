@@ -80,6 +80,14 @@ export const SETTINGS = {
     description:
       "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,35 = %35)",
   },
+  // GAME_DESIGN › Maça giriş kondisyonu › Dinlenme bonusu (kullanıcı isteği, 2026-12-17: "1 maç
+  // oynamayan oyuncu ekstra yüzde 30 alsın"; düz +30 puan).
+  "condition.restBonus": {
+    schema: z.number().int().min(0).max(100),
+    default: 30,
+    description:
+      "Dinlenme bonusu: kulübünün resmî maçında oynamayan oyuncunun maç bitince kazandığı kondisyon puanı",
+  },
   "condition.recoveryAgeFrom": {
     schema: z.number().int().min(14).max(45),
     default: 28,
