@@ -7,12 +7,13 @@ import {
   type PressQuestion,
   type PressTone,
 } from "@kagz/shared";
-import { Mic } from "lucide-react";
+import { ChevronRight, Mic } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet } from "@/components/ui/sheet";
 import { useAnswerPress } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,44 @@ export function MoraleBadge({ pc }: { pc: PressConference }) {
 const deltaText = (d: number) =>
   d > 0 ? "+1 · taraftar coştu" : d < 0 ? "−1 · ters tepti" : "0 · olay çıkmadı";
 
+/** Toplantının ne zaman, kimin maçı için olduğu (kart ve pencere başlığının altında). */
+function pressSubtitle(pc: PressConference, clubs: Club[] | undefined): string {
+  const opponent = clubs?.find((c) => c.id === pc.opponentClubId);
+  return `${opponent?.name ?? "Rakip"} maçı öncesi · ${
+    pc.open ? `son cevap ${formatKickoff(pc.deadline)}` : "cevap süresi doldu"
+  }`;
+}
+
+/** Moral durumu, sorular ve kural açıklaması (kartta ve açılır pencerede aynı). */
+function PressConferenceBody({ clubId, pc }: { clubId: string; pc: PressConference }) {
+  const answered = pc.questions.filter((q) => q.answer).length;
+  const { rules } = pc;
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2" role="status" aria-label="Moral">
+        <MoraleBadge pc={pc} />
+        <span className="text-muted tabular-nums">
+          Toplam {pc.total > 0 ? "+" : ""}
+          {pc.total} · {answered}/{pc.questions.length} cevap
+        </span>
+      </div>
+      <ol className="flex flex-col gap-4">
+        {pc.questions.map((q, i) => (
+          <li key={q.id}>
+            <Question clubId={clubId} pc={pc} q={q} index={i} />
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted">
+        Sakin 0 puan. Sert {pct(rules.harshSuccessChance)} ihtimalle +1, yoksa −1. Trol{" "}
+        {pct(rules.trollSuccessChance)} ihtimalle +1, yoksa −1. Toplam +{rules.threshold} ya da
+        üstüyse moral yüksek, −{rules.threshold} ya da altıysa düşük: yalnızca bu maçta tüm
+        oyunculara ±{num(rules.effect)}. Cevaplar değiştirilemez; spiker haberleştirir.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Basın toplantısı (GAME_DESIGN › Basın toplantısı): sıradaki maç için 3 soru, her birine sakin,
  * sert ya da trol cevap. Cevap değiştirilemez; sonuç hemen görünür. Toplam eşiği geçerse o maç
@@ -57,43 +96,99 @@ export function PressConferenceCard({
   pc: PressConference;
   clubs: Club[] | undefined;
 }) {
-  const opponent = clubs?.find((c) => c.id === pc.opponentClubId);
-  const answered = pc.questions.filter((q) => q.answer).length;
-  const { rules } = pc;
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Mic className="size-5 text-muted" aria-hidden /> Basın toplantısı
         </CardTitle>
-        <p className="text-sm text-muted">
-          {opponent?.name ?? "Rakip"} maçı öncesi ·{" "}
-          {pc.open ? `son cevap ${formatKickoff(pc.deadline)}` : "cevap süresi doldu"}
-        </p>
+        <p className="text-sm text-muted">{pressSubtitle(pc, clubs)}</p>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        <div className="flex flex-wrap items-center gap-2" role="status" aria-label="Moral">
-          <MoraleBadge pc={pc} />
-          <span className="text-muted tabular-nums">
-            Toplam {pc.total > 0 ? "+" : ""}
-            {pc.total} · {answered}/{pc.questions.length} cevap
-          </span>
-        </div>
-        <ol className="flex flex-col gap-4">
-          {pc.questions.map((q, i) => (
-            <li key={q.id}>
-              <Question clubId={clubId} pc={pc} q={q} index={i} />
-            </li>
-          ))}
-        </ol>
-        <p className="text-xs text-muted">
-          Sakin 0 puan. Sert {pct(rules.harshSuccessChance)} ihtimalle +1, yoksa −1. Trol{" "}
-          {pct(rules.trollSuccessChance)} ihtimalle +1, yoksa −1. Toplam +{rules.threshold} ya da
-          üstüyse moral yüksek, −{rules.threshold} ya da altıysa düşük: yalnızca bu maçta tüm
-          oyunculara ±{num(rules.effect)}. Cevaplar değiştirilemez; spiker haberleştirir.
-        </p>
+      <CardContent>
+        <PressConferenceBody clubId={clubId} pc={pc} />
       </CardContent>
     </Card>
+  );
+}
+
+/** Cevap bekleyen soru sayısı; süre dolduysa 0. */
+export function pressQuestionsLeft(pc: PressConference): number {
+  return pc.open ? pc.questions.filter((q) => !q.answer).length : 0;
+}
+
+/** Ana sayfada basın toplantısı penceresini açık getiren adres parametresi (`/?press=1`). */
+const PRESS_PARAM = "press";
+
+/**
+ * Basın toplantısı penceresinin açık / kapalı durumu. Satır "Yapılacaklar"dan bilgi satırlarına
+ * taşınsa da (son soru cevaplanınca) pencere kapanmasın diye durum sayfada tutulur. Taktik
+ * ekranındaki özetin bağlantısı (`/?press=1`) pencereyi açık getirir.
+ */
+export function usePressSheet() {
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState(() => params.get(PRESS_PARAM) === "1");
+  const close = () => {
+    setOpen(false);
+    if (params.has(PRESS_PARAM)) {
+      const next = new URLSearchParams(params);
+      next.delete(PRESS_PARAM);
+      setParams(next, { replace: true });
+    }
+  };
+  return { open, show: () => setOpen(true), close };
+}
+
+/**
+ * Ana sayfadaki tek satırlık giriş: sorular ve cevaplar dokununca açılan penceredir (ana sayfa
+ * iki ekran uzamasın). Satırda moral ve bekleyen soru sayısı görünür.
+ */
+export function PressConferenceRow({ pc, onOpen }: { pc: PressConference; onOpen: () => void }) {
+  const left = pressQuestionsLeft(pc);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className={cn(
+        "flex min-h-14 w-full items-center gap-3 rounded-lg border bg-surface p-3 text-left text-sm hover:bg-surface-2",
+        left > 0 ? "border-home/50" : "border-border",
+      )}
+    >
+      <Mic className={cn("size-5 shrink-0", left > 0 ? "text-home" : "text-muted")} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+          Basın toplantısı
+          <MoraleBadge pc={pc} />
+        </span>
+        <span className="block truncate text-xs text-muted">
+          {left > 0
+            ? `${left} soru bekliyor · son cevap ${formatKickoff(pc.deadline)}`
+            : pc.open
+              ? "Bütün soruları cevapladın."
+              : "Cevap süresi doldu."}
+        </span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+    </button>
+  );
+}
+
+/** Basın toplantısının soruları ve cevapları, açılır pencerede. */
+export function PressConferenceSheet({
+  clubId,
+  pc,
+  clubs,
+  onClose,
+}: {
+  clubId: string;
+  pc: PressConference;
+  clubs: Club[] | undefined;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet title="Basın toplantısı" description={pressSubtitle(pc, clubs)} onClose={onClose}>
+      <PressConferenceBody clubId={clubId} pc={pc} />
+    </Sheet>
   );
 }
 
@@ -185,12 +280,12 @@ function Question({
   );
 }
 
-/** Taktik ekranı için tek satırlık özet: moral ve ana sayfadaki toplantıya bağlantı. */
+/** Taktik ekranı için tek satırlık özet: moral ve ana sayfadaki toplantı penceresine bağlantı. */
 export function PressSummary({ pc }: { pc: PressConference }) {
   const left = pc.questions.filter((q) => !q.answer).length;
   return (
     <Link
-      to="/"
+      to={`/?${PRESS_PARAM}=1`}
       className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm"
     >
       <Mic className="size-4 text-muted" aria-hidden />
