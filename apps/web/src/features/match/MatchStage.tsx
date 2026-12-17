@@ -34,6 +34,7 @@ import {
   bookedIds,
   interpolateFrame,
   lineupsAt,
+  frameTime,
   mirrorFrame,
   sidesSwapped,
   sentOffIds,
@@ -126,9 +127,9 @@ export function MatchStage({
   const periods = useMemo(() => matchPeriods(events), [events]);
   const swapped = sidesSwapped(t, periods);
   const frame = useMemo(() => {
-    const f = interpolateFrame(frames, t, interval);
+    const f = interpolateFrame(frames, frameTime(t, periods, interval), interval);
     return f && swapped ? mirrorFrame(f) : f;
-  }, [frames, t, interval, swapped]);
+  }, [frames, t, interval, swapped, periods]);
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
   const count = eventCountAt(events, t);

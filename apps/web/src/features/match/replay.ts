@@ -77,6 +77,18 @@ export function sidesSwapped(t: number, periods: MatchPeriods): boolean {
   return secondHalfEnd === null || t <= secondHalfEnd;
 }
 
+/**
+ * Çizilecek konum örneğinin anı: devre sınırını (yer değiştirme) izleyen ilk aralıkta ara kare
+ * çizilmez, doğrudan sonraki örnek (santra dizilişi) gösterilir. Önceden ilk yarının son konumları
+ * ile ikinci yarının santrası arasında oyuncular ters yönde bir an kayıyordu.
+ */
+export function frameTime(t: number, periods: MatchPeriods, interval = 0.5): number {
+  for (const b of [periods.firstHalfEnd, periods.secondHalfEnd]) {
+    if (b !== null && t > b && t < b + interval) return b + interval;
+  }
+  return t;
+}
+
 /** Konum örneğini sahanın ortasına göre 180° çevirir (x ve y aynalanır). */
 export function mirrorFrame(f: PositionFrame): PositionFrame {
   const flip = (c: number[]) => c.map((v, i) => (i % 2 ? PITCH_WIDTH - v : PITCH_LENGTH - v));

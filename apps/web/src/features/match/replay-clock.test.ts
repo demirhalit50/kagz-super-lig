@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookedIds,
   computePressure,
+  frameTime,
   mirrorFrame,
   sentOffIds,
   sidesSwapped,
@@ -78,6 +79,15 @@ describe("devre arasında yer değiştirme", () => {
     expect(sidesSwapped(5700, periods)).toBe(true);
     expect(sidesSwapped(5701, periods)).toBe(false);
     expect(sidesSwapped(4000, { firstHalfEnd: null, secondHalfEnd: null })).toBe(false);
+  });
+
+  it("devre sınırında ara kare çizilmez: doğrudan santra dizilişi", () => {
+    expect(frameTime(2820, periods)).toBe(2820);
+    expect(frameTime(2820.2, periods)).toBe(2820.5);
+    expect(frameTime(2820.5, periods)).toBe(2820.5);
+    expect(frameTime(5700.3, periods)).toBe(5700.5);
+    expect(frameTime(3000.2, periods)).toBe(3000.2);
+    expect(frameTime(10, { firstHalfEnd: null, secondHalfEnd: null })).toBe(10);
   });
 
   it("konum örneği sahanın ortasına göre 180° döner", () => {
