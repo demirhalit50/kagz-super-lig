@@ -245,7 +245,7 @@ function MomentIcon({ kind }: { kind: KeyMoment["kind"] }) {
           role="img"
           aria-label={kind === "redCard" ? "Kırmızı kart" : "Sarı kart"}
           className={cn(
-            "mx-0.5 h-4 w-3 shrink-0 rounded-[2px]",
+            "mx-0.5 inline-block h-4 w-3 shrink-0 rounded-[2px] align-top",
             kind === "redCard" ? "bg-danger" : "bg-warning",
           )}
         />
