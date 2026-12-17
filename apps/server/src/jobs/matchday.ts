@@ -20,6 +20,7 @@ import {
   type RecoveryRules,
 } from "../domain/condition";
 import { dayForm } from "../domain/day-form";
+import { autoFormationOf } from "../league/auto-formation";
 import { runDueAwards } from "../league/awards";
 import { cupMatchSetup, recordCupResult } from "../league/cup";
 import { isExhibition, official } from "../league/competition";
@@ -221,7 +222,13 @@ async function loadTeam(
     ),
   );
   const conditionById = new Map(chosen.map((row, i) => [row.id, conditions[i]!]));
-  const tactic = resolveMatchTactic(saved?.tactic, squad, (id) => conditionById.get(id));
+  // Taktiği olmayan bot kendi sabit formasyonunu oynar (GAME_DESIGN › Bot takımlar › Formasyon).
+  const tactic = resolveMatchTactic(
+    saved?.tactic,
+    squad,
+    (id) => conditionById.get(id),
+    await autoFormationOf(db, clubId),
+  );
   // Kondisyonerin sakatlık riski ve formasyona (senaryo formasyonları dahil) alışma kaybı
   // (etkisizse alan yazılmaz).
   const scenarioFormations = Object.fromEntries(

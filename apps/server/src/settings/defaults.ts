@@ -4,12 +4,15 @@ import {
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
   FACILITY_MAX_LEVEL,
+  FORMATIONS,
+  FormationSchema,
   KIT_CLASH_THRESHOLD_DEFAULT,
   LIVE_SPEEDS,
   LiveAdviceRulesSchema,
   LiveSpeedSchema,
   TRADE_MAX_VALUE_GAP,
   type CommentatorSettings,
+  type Formation,
 } from "@kagz/shared";
 import { z } from "zod";
 import { TROLL_TONES, type TrollTone } from "../ai/troll-tone";
@@ -765,6 +768,19 @@ export const SETTINGS = {
     schema: z.number().min(1).max(100),
     default: 80,
     description: "Bot takım gücü, çok güçlü (ilk 11 ortalama MY)",
+  },
+  // GAME_DESIGN › Bot takımlar › Formasyon (kullanıcı kararı, 2026-12-17): ölçümde 4-4-2'ye
+  // karşı birçok formasyon kolay puan alıyordu; havuzdaki dördüne karşı kullanıcının ortalaması
+  // 1,42 → 1,33 puan.
+  "bot.formations": {
+    schema: z
+      .array(FormationSchema)
+      .min(1)
+      .max(FORMATIONS.length)
+      .refine((pool) => new Set(pool).size === pool.length, "Aynı formasyon iki kez yazılamaz"),
+    default: ["4-2-3-1", "4-3-3", "5-3-2", "5-4-1"] as Formation[],
+    description:
+      "Menajeri olmayan kulüplerin (bot) formasyon havuzu: her bot buradan kulüp kimliğiyle çekilen sabit bir formasyon oynar",
   },
   "league.maxClubs": {
     schema: z.number().int().min(2).max(40),
