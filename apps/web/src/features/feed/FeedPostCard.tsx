@@ -29,6 +29,7 @@ const KIND_TONE: Record<FeedPostKind, string> = {
   transfer: "border-warning/50 text-warning",
   press: "border-border text-foreground",
   table: "border-away/50 text-away",
+  record: "border-success/50 text-success",
 };
 
 type ClubMap = Map<string, Club>;

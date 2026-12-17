@@ -408,6 +408,9 @@ export async function leagueRecordsOverview(db: Db): Promise<LeagueRecords> {
 
 const LAST_MATCH_KEY = "__lastMatchAt";
 
+/** Rekor haberinin başlık öneki; sosyal akış rekor paylaşımını bu haberlerden yazar (`ai/feed.ts`). */
+export const RECORD_NEWS_TITLE_PREFIX = "Rekor: ";
+
 /**
  * Maç günü işi her dakika çağırır; yeni maç bittiyse rekorları yeniden hesaplar. Bilinen değerden
  * iyi olan rekor için "Rekor" haberi yazar (ilk hesapta haber yok: değerler sessizce kaydedilir).
@@ -448,7 +451,7 @@ export async function runLeagueRecords(db: Db, now: Date): Promise<LeagueRecordK
       const value = r.key === "highestRating" ? r.value.toFixed(1) : String(r.value);
       await tx.insert(news).values({
         kind: "headline",
-        title: `Rekor: ${meta.label}`,
+        title: `${RECORD_NEWS_TITLE_PREFIX}${meta.label}`,
         body:
           `Lig rekoru kırıldı! ${meta.label}: ${who ? `${who}, ` : ""}${value} ${meta.unit}. ` +
           `${r.detail}.` +

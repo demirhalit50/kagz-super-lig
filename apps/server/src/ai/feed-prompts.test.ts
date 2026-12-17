@@ -5,6 +5,7 @@ import {
   matchPostPrompt,
   matchStoryNotes,
   parseFeed,
+  recordPostPrompt,
   tablePostPrompt,
   tradePostPrompt,
 } from "./feed-prompts";
@@ -210,6 +211,31 @@ describe("sosyal akış istemi", () => {
     expect(table.system).toContain("lakap");
     expect(table.prompt).toContain("1. Kuzey Spor: 4 maç, 12 puan, averaj +7, form GG");
     expect(table.prompt).toContain("- Kuzey Spor 2-0 Güney Gücü");
+  });
+
+  it("rekor paylaşımı haberin metninden; birden çok rekor tek paylaşımda", () => {
+    const one = recordPostPrompt(
+      [{ label: "En farklı galibiyet", text: "Lig rekoru kırıldı!\n  Kuzey Spor, 6 fark." }],
+      PERSONAS,
+      2,
+    );
+    expect(one.system).toContain("rekor kırıldı");
+    expect(one.prompt).toBe(
+      [
+        "Kırılan lig rekoru:",
+        "- En farklı galibiyet: Lig rekoru kırıldı! Kuzey Spor, 6 fark.",
+      ].join("\n"),
+    );
+    const two = recordPostPrompt(
+      [
+        { label: "En gollü maç", text: "9 gol." },
+        { label: "Bir maçta en çok gol", text: "x".repeat(1000) },
+      ],
+      PERSONAS,
+      2,
+    );
+    expect(two.prompt.split("\n")[0]).toBe("Kırılan lig rekorları:");
+    expect(two.prompt.length).toBeLessThan(600);
   });
 });
 

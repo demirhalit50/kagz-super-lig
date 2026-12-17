@@ -355,6 +355,35 @@ export function tablePostPrompt(
   );
 }
 
+/** Kırılan bir lig rekoru: haberin başlığı (rekorun adı) ve metni (sitede görünen haber). */
+export interface RecordFacts {
+  label: string;
+  text: string;
+}
+
+const RECORD_TEXT_MAX = 400;
+
+export function recordPostPrompt(
+  records: RecordFacts[],
+  personas: FeedPersona[],
+  replies: number,
+  tone: TrollTone = "savage",
+): FeedPrompt {
+  return build(
+    "Ligde rekor kırıldı. Rekoru kıranı göklere çıkaran ya da tiye alan bir paylaşım yaz; yorumlarda başka hesaplar rekora şaşırır, küçümser ya da eski günleri anar. Rekorun sayısını ve sahibini yalnızca verilen bilgiden yaz.",
+    [
+      records.length > 1 ? "Kırılan lig rekorları:" : "Kırılan lig rekoru:",
+      ...records.map(
+        (r) =>
+          `- ${clean(r.label)}: ${clipText(r.text.replace(/\s+/g, " ").trim(), RECORD_TEXT_MAX)}`,
+      ),
+    ],
+    personas,
+    replies,
+    tone,
+  );
+}
+
 const ItemSchema = z.object({ account: z.string(), text: z.string() });
 const DraftSchema = z.object({
   post: ItemSchema,

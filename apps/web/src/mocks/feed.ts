@@ -199,6 +199,20 @@ function build() {
       ],
     );
   }
+  const holder = clubs[0];
+  if (holder) {
+    addPost(
+      "record",
+      account(P.xg),
+      `📊 LİG REKORU: ${holder.name} 6 farkla kazandı, ligin en farklı galibiyeti artık onların. Rakamlar yalan söylemez, rakip savunma söyler.`,
+      Date.now() - 2 * HOUR,
+      { clubIds: [holder.id], likes: 9 },
+      [
+        [fan(holder.id), "Tarih yazıyoruz kardeşim, alışın 🔥"],
+        [account(P.necmi), "Bizim zamanımızda 6 farka ayıp derdik, top rakibe de verilirdi."],
+      ],
+    );
+  }
   // Mock kullanıcının kendi yorumu (silme denensin diye).
   const first = posts[0];
   if (first) {

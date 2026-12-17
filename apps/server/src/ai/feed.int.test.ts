@@ -5,7 +5,7 @@ import {
   FeedPostSchema,
   type CommentatorSettings,
 } from "@kagz/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
@@ -21,6 +21,7 @@ import {
   feedComments,
   feedPosts,
   matches,
+  news,
   players,
   rivalryEntries,
   settings,
@@ -51,15 +52,17 @@ const ON: CommentatorSettings = {
 
 /** İsteğin hangi paylaşım için olduğu (sistem isteminden). */
 const kindOf = (r: AiRequest) =>
-  r.system.includes("Bu maçın sonucu") || r.system.includes("KAVGA çıktı")
-    ? "match"
-    : r.system.includes("Hafta bitti")
-      ? "table"
-      : r.system.includes("takas")
-        ? "trade"
-        : r.system.includes("günün en pahalı")
-          ? "sales"
-          : "?";
+  r.system.includes("rekor kırıldı")
+    ? "record"
+    : r.system.includes("Bu maçın sonucu") || r.system.includes("KAVGA çıktı")
+      ? "match"
+      : r.system.includes("Hafta bitti")
+        ? "table"
+        : r.system.includes("takas")
+          ? "trade"
+          : r.system.includes("günün en pahalı")
+            ? "sales"
+            : "?";
 /** h1 paylaşır; h7 maçta ev sahibinin taraftarıdır (6 sabit hesaptan sonra). */
 const writeFeed = (r: AiRequest) => ({
   text: JSON.stringify({
@@ -95,6 +98,8 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
       .values({ key: "commentator", value })
       .onConflictDoUpdate({ target: settings.key, set: { value } });
   const run = () => runFeed(db, clients, new Date());
+  /** Yazılan paylaşımlar, rekorlar hariç (maçlar lig rekoru da kırabilir; rekorlar ayrı testte). */
+  const writtenOf = async () => (await run()).written.filter((k) => !k.startsWith("feed:record:"));
   const addRound = async () => {
     round++;
     return [
@@ -108,8 +113,12 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     );
     await runMatchday(db);
   };
+  /** Maçın sonuç paylaşımları (maçta kırılan rekorun paylaşımı da maça bağlanır; sayılmaz). */
   const postsOf = (fixtureId: string) =>
-    db.select().from(feedPosts).where(eq(feedPosts.fixtureId, fixtureId));
+    db
+      .select()
+      .from(feedPosts)
+      .where(and(eq(feedPosts.fixtureId, fixtureId), ne(feedPosts.kind, "record")));
   const api = (
     method: "GET" | "POST" | "PUT" | "DELETE",
     url: string,
@@ -142,6 +151,7 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     await db.update(matches).set({ playedAt: new Date(0) });
     await db.update(trades).set({ respondedAt: new Date(0) });
     await db.update(auctionLots).set({ endsAt: new Date(0) });
+    await db.update(news).set({ createdAt: new Date(0) });
     await save(ON);
   });
 
@@ -160,7 +170,7 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     const [first, second] = await addRound();
     await runMatchday(db);
 
-    expect((await run()).written).toEqual([`feed:match:${first}`]);
+    expect(await writtenOf()).toEqual([`feed:match:${first}`]);
     const [post] = await postsOf(first);
     expect(post).toMatchObject({ kind: "match", accountKey: "abi", text: "Paylaşım match" });
     expect(post!.clubIds).toEqual([A.id, B.id]);
@@ -185,7 +195,7 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     // İkinci maç da bitince: sonucu ve haftanın puan tablosu (kaliteli modelle).
     ai.requests.length = 0;
     await playDue(second);
-    expect((await run()).written).toEqual([`feed:match:${second}`, `feed:table:1:${round}`]);
+    expect(await writtenOf()).toEqual([`feed:match:${second}`, `feed:table:1:${round}`]);
     const table = ai.requests.find((r) => kindOf(r) === "table")!;
     expect(table.model).toBe("kaliteli/model");
     expect(table.prompt).toContain(`1. sezon, ${round}. hafta sonuçları:`);
@@ -226,7 +236,7 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
 
     // Yazılan paylaşım yeniden yazılmaz.
     ai.requests.length = 0;
-    expect((await run()).written).toEqual([]);
+    expect(await writtenOf()).toEqual([]);
     expect(ai.requests).toHaveLength(0);
   });
 
@@ -333,7 +343,7 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
       .from(auditLog)
       .where(eq(auditLog.action, "feed.post.remove"));
     expect(postLog).toMatchObject({ target: post!.id, after: { reason: "Kural dışı yorum" } });
-    expect((await run()).written).toEqual([]);
+    expect(await writtenOf()).toEqual([]);
     expect(await postsOf(first)).toEqual([]);
   });
 
@@ -443,5 +453,72 @@ describe.runIf(HAS_TEST_DB)("sosyal akış (gerçek veritabanı)", () => {
     for (const r of ai.requests) expect(r.system + r.prompt).not.toMatch(UUID);
     const posts = await db.select().from(feedPosts).where(eq(feedPosts.kind, "transfer"));
     expect(posts).toHaveLength(2);
+  });
+
+  it("aynı anda kırılan rekorlar tek rekor paylaşımı olur; rekoru kıranın taraftarı yorum yazar", async () => {
+    await db.delete(feedPosts).where(eq(feedPosts.kind, "record"));
+    const at = new Date(Date.now() - 60_000);
+    const later = new Date(Date.now() - 30_000);
+    const record = (title: string, body: string, clubIds: string[], createdAt: Date) => ({
+      kind: "headline" as const,
+      title,
+      body,
+      author: "Lig yönetimi",
+      source: "system" as const,
+      clubIds,
+      createdAt,
+    });
+    await db.insert(news).values([
+      record("Rekor: En farklı galibiyet", "Lig rekoru kırıldı! 6 fark.", [A.id], at),
+      record("Rekor: En gollü maç", "Lig rekoru kırıldı! 9 gol.", [A.id, B.id], at),
+      record("Rekor: En uzun galibiyet serisi", "Lig rekoru kırıldı! 5 maç.", [C.id], later),
+      // Rekor haberi olmayan başlık ve yapay zeka haberi paylaşım olmaz.
+      record("Rekor tazelendi", "Başka bir haber.", [D.id], later),
+      { ...record("Rekor: Uydurma", "Yapay zeka.", [D.id], later), source: "ai" as const },
+    ]);
+
+    const written = (await run()).written.filter((k) => k.startsWith("feed:record:"));
+    expect(written).toEqual([
+      `feed:record:${at.toISOString()}`,
+      `feed:record:${later.toISOString()}`,
+    ]);
+    const requests = ai.requests.filter((r) => kindOf(r) === "record");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.model).toBe("ucuz/model");
+    expect(requests[0]!.prompt).toBe(
+      [
+        "Kırılan lig rekorları:",
+        "- En farklı galibiyet: Lig rekoru kırıldı! 6 fark.",
+        "- En gollü maç: Lig rekoru kırıldı! 9 gol.",
+      ].join("\n"),
+    );
+    expect(requests[1]!.prompt).toBe(
+      ["Kırılan lig rekoru:", "- En uzun galibiyet serisi: Lig rekoru kırıldı! 5 maç."].join("\n"),
+    );
+    for (const r of requests) {
+      expect(r.system + r.prompt).not.toMatch(UUID);
+      expect(r.prompt).not.toContain("Uydurma");
+      expect(r.prompt).not.toContain("Başka bir haber");
+    }
+
+    const posts = await db
+      .select()
+      .from(feedPosts)
+      .where(eq(feedPosts.kind, "record"))
+      .orderBy(feedPosts.createdAt, feedPosts.id);
+    expect(posts.map((p) => p.clubIds)).toEqual(expect.arrayContaining([[A.id, B.id], [C.id]]));
+    const first = posts.find((p) => p.clubIds.length === 2)!;
+    // Sabit 5 hesaptan sonra h6 rekoru kıranın (A) taraftarı.
+    expect(requests[0]!.system).toContain("- h6:");
+    const comments = await db.select().from(feedComments).where(eq(feedComments.postId, first.id));
+    expect(comments.map((c) => c.accountKey)).toContain("abi");
+    const onlyRecords = FeedPageSchema.parse(
+      (await api("GET", "/feed?kind=record", cookieA)).json(),
+    );
+    expect(onlyRecords.items.map((i) => i.kind)).toEqual(["record", "record"]);
+
+    // Yazılan rekor paylaşımı yeniden yazılmaz.
+    ai.requests.length = 0;
+    expect((await run()).written.filter((k) => k.startsWith("feed:record:"))).toEqual([]);
   });
 });
