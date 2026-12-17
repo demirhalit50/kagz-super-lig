@@ -128,6 +128,23 @@ export function frameTime(t: number, periods: MatchPeriods, interval = 0.5): num
   return t;
 }
 
+/** Maskotun kapladığı köşe (sol alt, desimetre): korner bayrağının çevresi. */
+const MASCOT_CORNER = { x: 140, y: PITCH_WIDTH - 120 };
+
+/**
+ * Sol alt köşede (ev sahibi tribününün önündeki maskotun altında) top ya da oyuncu var mı: varsa
+ * maskot şeffaflaşır. Önceden korner, taç ve gol sevinci maskotun arkasında kalıyordu.
+ */
+export function cornerBusy(f: PositionFrame | null): boolean {
+  if (!f) return false;
+  const inCorner = (x: number, y: number) => x <= MASCOT_CORNER.x && y >= MASCOT_CORNER.y;
+  if (inCorner(f.ball[0], f.ball[1])) return true;
+  for (const c of [f.home, f.away]) {
+    for (let i = 0; i + 1 < c.length; i += 2) if (inCorner(c[i]!, c[i + 1]!)) return true;
+  }
+  return false;
+}
+
 /** Konum örneğini sahanın ortasına göre 180° çevirir (x ve y aynalanır). */
 export function mirrorFrame(f: PositionFrame): PositionFrame {
   const flip = (c: number[]) => c.map((v, i) => (i % 2 ? PITCH_WIDTH - v : PITCH_LENGTH - v));

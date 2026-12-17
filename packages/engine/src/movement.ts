@@ -766,8 +766,9 @@ export function simulateMovement(
           k.speed < BALL_SPEED.shot &&
           loftApex(k.speed, len(kx - bx, ky - by)) > 0 &&
           shotFollows(kIdx);
-        if (stepping && holder >= 0 && k.phase === "open") {
-          // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli.
+        if (stepping && holder >= 0 && kicks) {
+          // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli. Şut da
+          // (sonu aut / gol olsa da) vuran topa yetişince çıkar.
           const slack = k.t - start - len(kx - bx, ky - by) / (1.3 * k.speed);
           if (
             now < start + Math.min(KICK_WAIT, slack) &&

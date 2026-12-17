@@ -54,6 +54,7 @@ import {
   bookedIds,
   interpolateFrame,
   lineupsAt,
+  cornerBusy,
   frameTime,
   mirrorFrame,
   mirrorTrail,
@@ -343,7 +344,7 @@ export function MatchStage({
         onPick={lineups ? onPick : undefined}
         className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
       />
-      <StandMascot />
+      <StandMascot faded={cornerBusy(frame)} />
       {pickedSlot && pickedEntry && (
         <PickedPlayer
           entry={pickedEntry}
@@ -639,11 +640,13 @@ export function MatchStage({
 }
 
 /** Ev sahibinin maskotu, sahanın sol alt köşesinde (ev sahibi tribünü tarafı). */
-function StandMascot() {
+function StandMascot({ faded }: { faded: boolean }) {
   const stand = useContext(StandMascotContext);
   if (!stand) return null;
   return (
-    <div className="pointer-events-none absolute bottom-1 left-1 size-9 opacity-90 drop-shadow match-wide:size-12">
+    <div
+      className={`pointer-events-none absolute bottom-1 left-1 size-9 drop-shadow transition-opacity duration-300 match-wide:size-12 ${faded ? "opacity-20" : "opacity-90"}`}
+    >
       <MascotView mascot={stand.mascot} club={stand.club} className="size-full" />
     </div>
   );
