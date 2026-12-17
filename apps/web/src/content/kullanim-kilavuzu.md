@@ -644,7 +644,7 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 
 - **Adaylar:** Haftanın en zor 5 golü (penaltı ve kendi kalesine hariç). Her lig maç günü bir oyun haftasıdır; araya düşen kupa maçları o haftaya girer.
 - **Oy:** Herkes haftada 1 oy verir, kendi takımının golüne veremez. Oylar kapanana kadar gizlidir.
-- **Kapanış:** Oylama sonraki haftanın ilk maçında kapanır.
+- **Kapanış:** Oylama sonraki haftanın ilk maçında kapanır. Sezonun son haftasında oylama olmaz: lig bitince en zor gol kazanır ve Puskás adayları arasına girer.
 - **3D izle:** Her golün 3D tekrarı vardır.
 
 ### Haftanın 11'i (**Haftanın 11'i** sayfası)

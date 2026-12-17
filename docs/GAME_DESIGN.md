@@ -946,7 +946,7 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 
 - **Adaylar:** Hafta, oyun haftasıdır (bkz. Oyun haftası; Halit kararı, 2026-12-16; önce İstanbul takvim haftası, Pazartesi–Pazar): her lig maç günü bir haftadır, araya düşen kupa maçları önceki lig gününün haftasına girer. O haftanın bütün lig ve kupa maçları bitince zorluk puanı en yüksek 5 gol aday olur (`settings` › `goalOfWeek.candidates`). Penaltı golleri ve kendi kalesine goller aday olamaz.
 - **Oy:** Her lig üyesi haftada 1 oy verir ve oylama kapanana kadar oyunu değiştirebilir. Kendi takımının golüne oy veremez.
-- **Süre:** Oylama, sonraki haftanın ilk maçı başlayınca kapanır. Oy sayıları kapanışa kadar gizlidir. Eşitlikte zorluk puanı yüksek olan gol, o da eşitse önce atılan gol kazanır.
+- **Süre:** Oylama, sonraki haftanın ilk maçı başlayınca kapanır. Oy sayıları kapanışa kadar gizlidir. Eşitlikte zorluk puanı yüksek olan gol, o da eşitse önce atılan gol kazanır. **Sezonun son haftası** (Hamıbıra kararı, 2026-12-17) sezonun bütün lig maçları bitince, sezon sonu ödüllerinin oylaması açılırken kapanır: oylanacak süre kalmadığı için zorluk puanı en yüksek aday kazanır ve Puskás adaylarına girer. O ana kadar oynanmamış maçlar (play-off, ligden sonraki kupa maçı) bu haftaya sayılmaz.
 - **Ödül:** Para yok. Kazanan haberlerde ve oyuncu profilinde görünür; sezon sonu Puskás ödülünün adayları bu kazananlardan seçilir.
 
 **Sezon sonu ödülleri (Halit kararı, 2026-12-01):** Dört ödül var: **Kürdon'dor** (sezonun oyuncusu; Altın Top'un ligdeki adı), **Puskás** (sezonun golü), **Yılın genç oyuncusu** ve **Yılın Çöpü** (en kötü transfer).

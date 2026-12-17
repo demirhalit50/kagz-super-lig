@@ -1,12 +1,13 @@
 import { GoalOfWeekOverviewSchema, GoalOfWeekSchema, type GoalOfWeekOverview } from "@kagz/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import { hashPassword } from "../auth/password";
 import type { Db } from "../db/client";
-import { fixtures, matchEvents, news, users } from "../db/schema";
+import { awardCandidates, fixtures, matchEvents, news, users } from "../db/schema";
 import { goalOfWeekResults } from "../db/schema-social";
+import { runDueAwards } from "../league/awards";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import {
   TEST_PASSWORD,
@@ -173,5 +174,58 @@ describe.runIf(HAS_TEST_DB)("haftanın golü (gerçek veritabanı)", () => {
     expect(current).toMatchObject({ status: "closed", winnerId: aGoal(), totalVotes: 3 });
     expect(current!.myVoteId).toBe(aGoal());
     expect(await db.select().from(goalOfWeekResults)).toHaveLength(1);
+  });
+
+  it("sezonun son haftası lig bitince kapanır: oy yok, en zor gol kazanır, Puskás adayı olur", async () => {
+    // Son lig maç günü oynandı; sonrasında kurulan play-off beklenmez.
+    await db.update(fixtures).set({ status: "played" }).where(eq(fixtures.id, nextWeek));
+    const playoff = await addFixture(db, A.id, C.id, 8 * DAY_MIN, "scheduled", 3);
+    await db.update(fixtures).set({ competition: "playoff" }).where(eq(fixtures.id, playoff));
+    const e = (seq: number, side: "home" | "away", playerId: string, difficulty: number) => ({
+      fixtureId: nextWeek,
+      seq,
+      t: seq * 30,
+      minute: seq,
+      type: "goal",
+      side,
+      playerId,
+      difficulty,
+      snapshot: {} as never,
+    });
+    await db
+      .insert(matchEvents)
+      .values([e(5, "home", C.first[9]!, 55), e(7, "away", A.first[7]!, 75)]);
+    const lastGoal = `${nextWeek}-7`;
+
+    const { current } = await overview("B");
+    expect(current).toMatchObject({
+      week: 2,
+      status: "closed",
+      winnerId: lastGoal,
+      totalVotes: 0,
+      closesAt: null,
+    });
+    const late = await vote("B", lastGoal, 2);
+    expect(late.statusCode).toBe(409);
+    expect(late.json().error.code).toBe("voting_closed");
+
+    // Maç günü işinde bu adım ödül adımından önce çalışır: Puskás adayları son haftayı da görür.
+    const now = new Date();
+    expect(await closeDueGoalOfWeeks(db, now)).toEqual(["1:2"]);
+    const [frozen] = await db
+      .select()
+      .from(goalOfWeekResults)
+      .where(and(eq(goalOfWeekResults.season, 1), eq(goalOfWeekResults.week, 2)));
+    expect(frozen).toMatchObject({ winnerId: lastGoal, totalVotes: 0, closesAt: null });
+    expect((await runDueAwards(db, now)).opened).toEqual([1]);
+    const puskas = await db
+      .select()
+      .from(awardCandidates)
+      .where(and(eq(awardCandidates.season, 1), eq(awardCandidates.kind, "puskas")))
+      .orderBy(awardCandidates.position);
+    expect(puskas.map((c) => [c.playerId, c.goal?.week])).toEqual([
+      [A.first[9], 1],
+      [A.first[7], 2],
+    ]);
   });
 });
