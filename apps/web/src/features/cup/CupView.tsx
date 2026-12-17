@@ -1,6 +1,6 @@
 import { CUP_ROUND_LABELS, type Club, type Cup, type CupRound, type CupTie } from "@kagz/shared";
 import { Flame, Trophy } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubs, useCup, useMe } from "@/hooks/queries";

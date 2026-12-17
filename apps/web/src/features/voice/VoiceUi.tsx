@@ -7,7 +7,7 @@ import {
 } from "@kagz/shared";
 import { Headphones, Mic, MicOff, PhoneOff, UserX, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionSheet, fieldClass } from "@/features/admin/ActionSheet";

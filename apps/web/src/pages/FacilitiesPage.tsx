@@ -8,7 +8,7 @@ import {
 } from "@kagz/shared";
 import { Binoculars, Building2, ChevronDown, Sprout } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { FacilityArt } from "@/features/facilities/FacilityArt";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

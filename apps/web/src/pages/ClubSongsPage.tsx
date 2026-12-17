@@ -12,7 +12,7 @@ import {
 } from "@kagz/shared";
 import { Check, ChevronLeft, FileAudio, Trash2, Upload } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ListenButton, clubSongTitle } from "@/features/club-songs/ClubSongsCard";
 import { useClubSongs, useMe, useSetClubSong } from "@/hooks/queries";

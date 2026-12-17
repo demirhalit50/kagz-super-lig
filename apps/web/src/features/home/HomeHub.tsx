@@ -28,7 +28,7 @@ import {
   ChartColumn,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { ClubEmblems } from "@/components/ClubEmblems";
 import { Badge } from "@/components/ui/badge";

@@ -15,7 +15,7 @@ import {
 } from "@kagz/shared";
 import { Ticket } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { ClubBadge } from "@/components/ClubBadge";
 import { PlayerKit } from "@/components/Kit";

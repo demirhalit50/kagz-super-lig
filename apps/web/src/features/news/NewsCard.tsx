@@ -1,7 +1,7 @@
 import { NEWS_KIND_LABELS, type NewsItem, type NewsKind } from "@kagz/shared";
 import { ChevronRight, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 

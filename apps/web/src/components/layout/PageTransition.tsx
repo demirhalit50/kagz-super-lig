@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { useLocation, useNavigationType } from "react-router-dom";
+import { useLocation, useNavigationType } from "react-router";
 
 /** Kendi tam ekran sahnesi olan sayfalar (maç ekranı, 3D tekrar): geçiş oynamaz. */
 const NO_TRANSITION = /^\/matches\//;

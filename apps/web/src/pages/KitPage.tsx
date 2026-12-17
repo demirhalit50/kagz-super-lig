@@ -23,7 +23,7 @@ import {
 } from "@kagz/shared";
 import { Check, ChevronLeft, Copy, ImageUp, Save, Trash2 } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { KitView } from "@/components/Kit";
 import { Button } from "@/components/ui/button";
 import { ColorField } from "@/features/club/ClubIdentityForm";

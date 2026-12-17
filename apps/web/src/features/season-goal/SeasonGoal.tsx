@@ -9,7 +9,7 @@ import {
   type SeasonGoalProgress,
 } from "@kagz/shared";
 import { ChevronRight, Target } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { useMe, useSeasonGoals } from "@/hooks/queries";
 import { cn } from "@/lib/utils";

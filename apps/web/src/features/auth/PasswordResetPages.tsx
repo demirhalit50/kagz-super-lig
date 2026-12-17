@@ -1,7 +1,7 @@
 import { ApiRequestError, PASSWORD_MIN } from "@kagz/shared";
 import { KeyRound, Mail } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";

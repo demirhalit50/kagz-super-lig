@@ -30,7 +30,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 import { ClubEmblems } from "@/components/ClubEmblems";
 import { KitShowcase } from "@/components/Kit";
 import { ClubIdentity } from "@/features/club/ClubIdentity";

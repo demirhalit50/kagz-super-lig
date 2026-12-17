@@ -1,6 +1,6 @@
 import { POSITION_LABELS, type ActiveLoan, type Club, type Trade } from "@kagz/shared";
 import { useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { TradeBuilder } from "@/features/trade/TradeBuilder";
 import { TradeCard } from "@/features/trade/TradeCard";

@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { LogoHorizontal } from "@/components/brand/Logo";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { Badge } from "@/components/ui/badge";

@@ -1,7 +1,7 @@
 import { ApiRequestError } from "@kagz/shared";
 import { LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLogin, useMe } from "@/hooks/queries";

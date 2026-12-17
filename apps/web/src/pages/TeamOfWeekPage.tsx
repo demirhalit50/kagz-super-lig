@@ -6,7 +6,7 @@ import {
   type TeamOfWeek,
 } from "@kagz/shared";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass } from "@/features/admin/ActionSheet";
 import { RatingBadge } from "@/features/match/RatingBadge";

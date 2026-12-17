@@ -14,7 +14,7 @@ import {
 } from "@kagz/shared";
 import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { AttributeBadge } from "@/components/AbilityBadge";
 import { Badge } from "@/components/ui/badge";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";

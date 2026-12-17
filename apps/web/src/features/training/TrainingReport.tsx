@@ -6,7 +6,7 @@ import {
   type TrainingReportEntry,
 } from "@kagz/shared";
 import { ChevronRight, Dumbbell } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useTrainingReport, type TrainingSquad } from "@/hooks/queries";

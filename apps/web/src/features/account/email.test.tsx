@@ -2,7 +2,7 @@ import { DEFAULT_EMAIL_PREFERENCES, EMAIL_TOPICS, PUSH_TOPICS } from "@kagz/shar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { InviteCard } from "@/features/admin/InviteCard";
 import { api } from "@/lib/api";

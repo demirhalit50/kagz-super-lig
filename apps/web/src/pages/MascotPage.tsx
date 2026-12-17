@@ -12,7 +12,7 @@ import {
 } from "@kagz/shared";
 import { ChevronLeft, Copy, ImageUp, Save } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { MascotTemplateView, MascotView } from "@/components/Mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

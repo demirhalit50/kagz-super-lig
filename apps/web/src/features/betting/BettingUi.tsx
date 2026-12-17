@@ -17,7 +17,7 @@ import {
 } from "@kagz/shared";
 import { Check, CircleDashed, Coins, Store, Ticket, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { AnnouncementCard } from "@/features/admin/AnnouncementCard";
 import { BotClubsAdmin } from "@/features/admin/BotClubsAdmin";
 import { ClubTrashCard } from "@/features/admin/ClubTrash";

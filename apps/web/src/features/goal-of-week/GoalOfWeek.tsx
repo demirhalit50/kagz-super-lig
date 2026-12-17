@@ -7,7 +7,7 @@ import {
   type GoalOfWeekWinner,
 } from "@kagz/shared";
 import { Check, Lock, PlayCircle, Trophy, Vote, Box } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

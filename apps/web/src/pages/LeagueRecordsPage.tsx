@@ -4,7 +4,7 @@ import {
   LEAGUE_RECORD_META,
   type LeagueRecord,
 } from "@kagz/shared";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLeagueRecords } from "@/hooks/queries";
 import { formatMoney } from "@/lib/format";

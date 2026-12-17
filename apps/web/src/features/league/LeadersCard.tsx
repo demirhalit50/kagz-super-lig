@@ -1,6 +1,6 @@
 import type { Club, Division, LeaderEntry } from "@kagz/shared";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSeasonLeaders } from "@/hooks/queries";

@@ -1,4 +1,4 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { InvitePage } from "@/features/auth/InvitePage";
 import { JoinPage } from "@/features/auth/JoinPage";

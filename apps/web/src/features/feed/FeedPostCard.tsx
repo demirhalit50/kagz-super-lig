@@ -12,7 +12,7 @@ import {
 } from "@kagz/shared";
 import { ChevronRight, Heart, MessageCircle, ShieldX, Sparkles, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

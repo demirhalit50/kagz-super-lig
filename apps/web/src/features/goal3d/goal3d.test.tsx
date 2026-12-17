@@ -2,7 +2,7 @@ import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { setupServer } from "msw/node";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { goal3dLink } from "@/features/goal-of-week/GoalOfWeek";
 import { api } from "@/lib/api";

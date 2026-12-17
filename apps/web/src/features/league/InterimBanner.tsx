@@ -1,5 +1,5 @@
 import { CalendarClock } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useAuction, useInterim, useMe } from "@/hooks/queries";
 
 /**

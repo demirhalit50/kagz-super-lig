@@ -2,7 +2,7 @@ import { PERSONALITY_DESCRIPTIONS, PlayerProfileSchema } from "@kagz/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockAttributeChanges, playerHistory, playersByClub } from "@/mocks/data";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { AttributeGroups, PlayerSheet } from "./PlayerSheet";
 
 afterEach(cleanup);

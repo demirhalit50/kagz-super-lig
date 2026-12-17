@@ -1,6 +1,6 @@
 import type { ClubScout } from "@kagz/shared";
 import { ChevronRight, Telescope } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card } from "@/components/ui/card";
 import { Fact } from "@/features/squad/PlayerSheet";
 import { displayAttribute } from "@/lib/attribute-scale";

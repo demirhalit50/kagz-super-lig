@@ -8,7 +8,7 @@ import {
 } from "@kagz/shared";
 import { ChartColumn } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { INSTRUCTIONS } from "@/features/tactic/InstructionsEditor";
 import { useAnalystMatchReport, useAnalystOpponentReport } from "@/hooks/queries";

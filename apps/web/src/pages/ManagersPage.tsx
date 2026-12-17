@@ -8,7 +8,7 @@ import {
 } from "@kagz/shared";
 import { ChevronRight, Medal, Star, Target, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { HeadToHeadView, recordShort } from "@/features/manager/HeadToHead";
 import { SeasonCardButton } from "@/features/manager/SeasonSummaryCard";

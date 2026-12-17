@@ -11,7 +11,7 @@ import {
 } from "@kagz/shared";
 import { Coins, Ticket } from "lucide-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { TrollTab } from "@/features/trolls/TrollTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

@@ -1,6 +1,6 @@
 import { ApiRequestError } from "@kagz/shared";
 import { Shirt } from "lucide-react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router";
 import { ClubIdentityForm, DEFAULT_CLUB_IDENTITY } from "@/features/club/ClubIdentityForm";
 import { useCreateClub, useMe } from "@/hooks/queries";
 import { LoadingList, NoClubPlaceholder, PageTitle } from "./common";

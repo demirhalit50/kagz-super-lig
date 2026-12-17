@@ -1,6 +1,6 @@
 import { AWARD_LABELS } from "@kagz/shared";
 import { ChevronRight, Trophy } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useSeasonAwards } from "@/hooks/queries";
 
 /** Ana sayfa: ödül oylaması açıksa davet, tören açıklandıysa Kürdon'dor sahibi. */

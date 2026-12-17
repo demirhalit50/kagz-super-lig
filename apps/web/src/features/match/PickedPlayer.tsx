@@ -1,6 +1,6 @@
 import { POSITION_LABELS, type LineupEntry, type Side } from "@kagz/shared";
 import { ChevronRight, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { RatingBadge, SeasonRatingBadge } from "@/features/match/RatingBadge";
 import { attributeTone, keyAttributes } from "@/features/squad/player-utils";
 import { usePlayer } from "@/hooks/queries";

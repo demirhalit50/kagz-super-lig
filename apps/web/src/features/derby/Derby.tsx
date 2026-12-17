@@ -6,7 +6,7 @@ import {
   type DerbyRules,
 } from "@kagz/shared";
 import { ChevronDown, Flame } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRivalries } from "@/hooks/queries";

@@ -12,7 +12,7 @@ import {
 } from "@kagz/shared";
 import { Check, Crown, Lock, PlayCircle, Trash2, Trophy, Vote } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

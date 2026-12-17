@@ -14,7 +14,7 @@ import {
 } from "@kagz/shared";
 import { ChevronLeft, Copy, ImageUp, Save } from "lucide-react";
 import { useState, type ChangeEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { CrestTemplateView, CrestView } from "@/components/Crest";
 import { Button } from "@/components/ui/button";
 import { useClub, useCrestStatus, useInterim, useMe, useSetCrest } from "@/hooks/queries";

@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/queries";
 import { cn } from "@/lib/utils";

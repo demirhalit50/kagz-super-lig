@@ -1,5 +1,5 @@
 import { NEWS_KIND_LABELS, NEWS_KINDS, type NewsKind } from "@kagz/shared";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { Goal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeedTab } from "@/features/feed/FeedTab";

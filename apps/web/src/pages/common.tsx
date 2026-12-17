@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useMe } from "@/hooks/queries";
 import type { ReactNode } from "react";
 import { Hourglass } from "lucide-react";
