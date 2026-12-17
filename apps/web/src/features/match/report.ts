@@ -1,4 +1,5 @@
-import type { MatchDetail, MatchEvent, Side } from "@kagz/shared";
+import type { MatchDetail, MatchEvent, Score, Side } from "@kagz/shared";
+import { highlightMoments } from "@/features/goal3d/highlights";
 
 export interface ReportGoal {
   /** Golün geçen süresi (sn; eklenen süre dahil), grafikte yer için. */
@@ -191,4 +192,196 @@ export function reportShots(match: MatchDetail): ReportShot[] {
     });
   });
   return out;
+}
+
+export type KeyMomentKind =
+  "goal" | "penaltyMiss" | "chance" | "yellowCard" | "redCard" | "injury" | "brawl" | "halfTime";
+
+/** Maç raporunun "Önemli anlar" satırı (kullanıcı isteği, 2026-12-17). */
+export interface KeyMoment {
+  kind: KeyMomentKind;
+  /** Maç saati (sn) ve dakika; sıralama ve "45+2'" yazısı için. */
+  t: number;
+  minute: number;
+  added?: number;
+  /** Anın takımı; devre arasında null. */
+  side: Side | null;
+  /** Oyuncu adı ya da "Devre arası". */
+  title: string;
+  /** Kısa açıklama: "Asist: Ali", "Penaltı", "xG 0,45 · kaleci çıkardı". */
+  detail?: string;
+  /** Golden sonra ve devre arasında skor. */
+  score?: Score;
+  /** Spikerin bu ana bağlı satırı aranırken bakılacak olaylar, önce ana olay. */
+  seqs: number[];
+}
+
+const OUTCOME_TEXT: Record<"save" | "block" | "miss", string> = {
+  save: "kaleci çıkardı",
+  block: "savunma engelledi",
+  miss: "auta gitti",
+};
+
+const isOutcome = (e: MatchEvent) =>
+  e.type === "goal" || e.type === "save" || e.type === "block" || e.type === "miss";
+
+/** Şutun ardından gelen sonuç olayı (gol, kurtarış, engelleme, auta); yoksa undefined. */
+function outcomeAfter(events: MatchEvent[], k: number): MatchEvent | undefined {
+  return events.slice(k + 1, k + 4).find((n) => isOutcome(n) || n.type === "shot");
+}
+
+const missText = (o: MatchEvent | undefined) =>
+  o?.type === "save" || o?.type === "block"
+    ? OUTCOME_TEXT[o.type]
+    : o?.woodwork === "bar"
+      ? "üst direkten döndü"
+      : o?.woodwork === "post"
+        ? "direkten döndü"
+        : OUTCOME_TEXT.miss;
+
+const xgText = (xg: number) => `xG ${xg.toFixed(2).replace(".", ",")}`;
+
+/**
+ * Maçın önemli anları, maç saatine göre: goller (asist, penaltı, kendi kalesine), kaçan
+ * penaltılar, büyük fırsatlar (3D özetteki gibi), kartlar, sakatlıklar, kavga ve devre arası.
+ * Oyuncu değişiklikleri raporda ayrı kartta durur. Olaylardan çıkarılır, rastgelelik yoktur.
+ */
+export function keyMoments(match: MatchDetail): KeyMoment[] {
+  const names = lineupNames(match.lineups);
+  const name = (id: string | null) => (id && names.get(id)) || "?";
+  const events = match.events;
+  const out: KeyMoment[] = [];
+  const score = { home: 0, away: 0 };
+  const yellows = new Set<string>();
+  const used = new Set<number>();
+  const at = (e: MatchEvent) => ({
+    t: e.t,
+    minute: e.minute,
+    ...(e.added !== undefined ? { added: e.added } : {}),
+  });
+
+  events.forEach((e, k) => {
+    switch (e.type) {
+      case "goal": {
+        if (!e.side) return;
+        score[e.side]++;
+        const prev = events[k - 1];
+        const shot = events
+          .slice(Math.max(0, k - 4), k)
+          .reverse()
+          .find((n) => n.type === "shot");
+        const own = prev?.type === "ownGoal";
+        const detail = own
+          ? "Kendi kalesine"
+          : shot?.shotKind === "penalty"
+            ? "Penaltı"
+            : prev?.type === "keeperError"
+              ? "Kaleci hatası"
+              : e.targetPlayerId
+                ? `Asist: ${name(e.targetPlayerId)}`
+                : undefined;
+        out.push({
+          kind: "goal",
+          ...at(e),
+          side: e.side,
+          title: name(e.playerId),
+          ...(detail ? { detail } : {}),
+          score: { ...score },
+          seqs: [e.seq, ...(shot ? [shot.seq] : []), ...(prev && prev !== shot ? [prev.seq] : [])],
+        });
+        return;
+      }
+      case "penalty": {
+        if (!e.side) return;
+        const j = events.findIndex((n, i) => i > k && i <= k + 3 && n.type === "shot");
+        const shot = events[j];
+        if (!shot) return;
+        const o = outcomeAfter(events, j);
+        if (o?.type === "goal") return;
+        used.add(shot.seq);
+        out.push({
+          kind: "penaltyMiss",
+          ...at(e),
+          side: e.side,
+          title: name(shot.playerId ?? e.playerId),
+          detail: `Penaltı kaçtı: ${missText(o)}`,
+          seqs: [e.seq, shot.seq, ...(o ? [o.seq] : [])],
+        });
+        return;
+      }
+      case "yellowCard":
+      case "redCard": {
+        if (!e.side) return;
+        const second = e.type === "redCard" && !!e.playerId && yellows.has(e.playerId);
+        if (e.type === "yellowCard" && e.playerId) yellows.add(e.playerId);
+        out.push({
+          kind: e.type,
+          ...at(e),
+          side: e.side,
+          title: name(e.playerId),
+          detail:
+            e.type === "yellowCard"
+              ? "Sarı kart"
+              : second
+                ? "İkinci sarıdan kırmızı"
+                : "Kırmızı kart",
+          seqs: [e.seq],
+        });
+        return;
+      }
+      case "injury":
+        if (!e.side) return;
+        out.push({
+          kind: "injury",
+          ...at(e),
+          side: e.side,
+          title: name(e.playerId),
+          detail: "Sakatlandı",
+          seqs: [e.seq],
+        });
+        return;
+      case "brawl":
+        if (!e.side) return;
+        out.push({
+          kind: "brawl",
+          ...at(e),
+          side: e.side,
+          title: "Kavga",
+          detail: `${name(e.playerId)} ile ${name(e.targetPlayerId)} birbirine girdi`,
+          seqs: [e.seq],
+        });
+        return;
+      case "halfTime":
+        out.push({
+          kind: "halfTime",
+          ...at(e),
+          side: null,
+          title: "Devre arası",
+          score: { ...score },
+          seqs: [e.seq],
+        });
+        return;
+    }
+  });
+
+  // Büyük fırsatlar 3D özetle aynı: gole dönmeyen, xG'si yüksek ya da direkten dönen şutlar.
+  for (const m of highlightMoments(events)) {
+    if (m.kind !== "chance") continue;
+    const k = events.findIndex(
+      (e) => e.type === "shot" && e.t === m.t && e.playerId === m.playerId,
+    );
+    const shot = events[k];
+    if (!shot || used.has(shot.seq)) continue;
+    const o = outcomeAfter(events, k);
+    out.push({
+      kind: "chance",
+      ...at(shot),
+      side: m.side,
+      title: name(m.playerId),
+      detail: `Büyük fırsat (${xgText(m.xg ?? 0)}), ${missText(o)}`,
+      seqs: [shot.seq, ...(o ? [o.seq] : [])],
+    });
+  }
+
+  return out.sort((a, b) => a.t - b.t || a.seqs[0]! - b.seqs[0]!);
 }

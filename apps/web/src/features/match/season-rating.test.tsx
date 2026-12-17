@@ -84,8 +84,12 @@ describe("canlı maç sonu", () => {
         </QueryClientProvider>,
       );
       const motm = screen.getByText("Maçın oyuncusu");
-      const stats = screen.getByText("İsabetli şut");
-      const before = !!(motm.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const after = (el: HTMLElement) =>
+        !!(motm.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      // Puanlar her zaman istatistiklerden önce (kullanıcı isteği, 2026-12-17); maç sonunda
+      // önemli anlardan da önce, skorun hemen altında.
+      expect(after(screen.getByText("İsabetli şut"))).toBe(true);
+      const before = after(screen.getByRole("heading", { name: "Önemli anlar" }));
       cleanup();
       return before;
     };

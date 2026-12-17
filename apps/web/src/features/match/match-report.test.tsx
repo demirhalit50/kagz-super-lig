@@ -1,22 +1,22 @@
-import { MatchDetailSchema } from "@kagz/shared";
+import { MatchDetailSchema, type MatchCommentary, type NewsItem } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtures, matchDetail } from "@/mocks/data";
 import { MatchReport } from "./MatchReport";
-import { reportGoals, xgSeries } from "./report";
+import { keyMoments, reportGoals, xgSeries } from "./report";
 
 afterEach(cleanup);
 
 const played = fixtures.find((f) => f.status === "played")!;
 const match = matchDetail(played);
 
-function renderReport(m = match) {
+function renderReport(m = match, extra: Partial<Parameters<typeof MatchReport>[0]> = {}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <MatchReport match={m} homeName="Ev" awayName="Dep" />
+        <MatchReport match={m} homeName="Ev" awayName="Dep" {...extra} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -105,5 +105,96 @@ describe("maç raporu ekranı", () => {
   it("puanlar yoksa (sunucu henüz göndermiyor) bilgi notu gösterir", () => {
     renderReport({ ...match, ratings: undefined, playerOfTheMatchId: undefined });
     expect(screen.getByText(/puanları bu maç için henüz yok/)).toBeInTheDocument();
+  });
+});
+
+describe("önemli anlar ve maç yorumu (kullanıcı isteği, 2026-12-17)", () => {
+  it("goller skorla, kartlar ve devre arası sırayla; değişiklikler ayrı kartta kalır", () => {
+    const moments = keyMoments(match);
+    const goals = moments.filter((m) => m.kind === "goal");
+    expect(goals).toHaveLength(match.fixture.score!.home + match.fixture.score!.away);
+    expect(goals.at(-1)!.score).toEqual(match.fixture.score);
+    const cards = match.events.filter((e) => e.type === "yellowCard" || e.type === "redCard");
+    expect(moments.filter((m) => m.kind === "yellowCard" || m.kind === "redCard")).toHaveLength(
+      cards.length,
+    );
+    expect(moments.filter((m) => m.kind === "halfTime")).toHaveLength(1);
+    const times = moments.map((m) => m.t);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(moments.every((m) => m.title !== "?")).toBe(true);
+  });
+
+  it("kaçan penaltı bir kez yazılır (büyük fırsat olarak yinelenmez); ikinci sarı kırmızıyı açıklar", () => {
+    const base = match.events.find((e) => e.type === "shot")!;
+    const t0 = 50 * 60;
+    const ev = (seq: number, type: (typeof base)["type"], extra = {}) => ({
+      ...base,
+      seq,
+      t: t0 + seq,
+      minute: 50,
+      type,
+      xg: null,
+      ...extra,
+    });
+    const events = [
+      ...match.events.filter((e) => e.t < t0),
+      ev(9000, "penalty"),
+      ev(9001, "shot", { xg: 0.76, shotKind: "penalty" }),
+      ev(9002, "save"),
+      ev(9003, "yellowCard"),
+      ev(9004, "redCard"),
+    ].map((e, i) => ({ ...e, seq: i }));
+    const m = { ...match, events };
+    const moments = keyMoments(m).filter((x) => x.t >= t0);
+    expect(moments.map((x) => x.kind)).toEqual(["penaltyMiss", "yellowCard", "redCard"]);
+    expect(moments[0]!.detail).toBe("Penaltı kaçtı: kaleci çıkardı");
+    expect(moments[2]!.detail).toBe("İkinci sarıdan kırmızı");
+    expect(moments[0]!.title).not.toBe("?");
+  });
+
+  it("3D özet ve 2D tüm maç düğmeleri; spiker satırı ilgili anın altında; maçın yorumu", () => {
+    const goal = match.events.find((e) => e.type === "goal")!;
+    const commentary: MatchCommentary = {
+      fixtureId: match.fixture.id,
+      status: "ready",
+      author: "Spiker Rıza",
+      lines: [{ seq: goal.seq, text: "Ağları havalandırdı!" }],
+    };
+    const story: NewsItem = {
+      id: "00000000-0000-4000-8000-0000000000aa",
+      kind: "matchReport",
+      title: "Ev, Dep karşısında güldü",
+      body: "Maç baştan sona tempoluydu.",
+      publishedAt: "2026-12-17T20:00:00.000Z",
+      author: "Spiker Rıza",
+      source: "ai",
+      fixtureId: match.fixture.id,
+      clubIds: [],
+      playerIds: [],
+    };
+    renderReport(match, { commentary, story, fullMatchHref: "?view=watch" });
+    expect(screen.getByRole("link", { name: /Maç özetini izle/ })).toHaveAttribute(
+      "href",
+      `/matches/${match.fixture.id}/3d?kind=highlights`,
+    );
+    expect(screen.getByRole("link", { name: /Tüm maçı izle/ })).toHaveAttribute(
+      "href",
+      "/?view=watch",
+    );
+    const list = screen.getByRole("list", { name: "Önemli anlar" });
+    const goalItem = within(list)
+      .getAllByRole("listitem")
+      .find((li) => within(li).queryByRole("img", { name: "Gol" }))!;
+    expect(goalItem).toHaveTextContent("Spiker Rıza: Ağları havalandırdı!");
+    expect(within(list).getByText(/Devre arası/)).toBeInTheDocument();
+    const article = screen.getByRole("article", { name: "Maçın yorumu" });
+    expect(article).toHaveTextContent("Ev, Dep karşısında güldü");
+    expect(article).toHaveTextContent("Spiker Rıza · yapay zeka");
+  });
+
+  it("2D bağlantısı verilmezse yalnızca 3D özet düğmesi; yorum yoksa bölüm görünmez", () => {
+    renderReport(match, { story: null });
+    expect(screen.queryByRole("link", { name: /Tüm maçı izle/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Maçın yorumu" })).not.toBeInTheDocument();
   });
 });

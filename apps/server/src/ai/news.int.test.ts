@@ -195,6 +195,19 @@ describe.runIf(HAS_TEST_DB)("spikerin haberleri (gerçek veritabanı)", () => {
     });
     expect(new Set(page.items[0]!.clubIds)).toEqual(new Set([A.id, B.id, C.id, D.id]));
 
+    // Maç sayfası: yalnızca o maçın haberi (spikerin maç raporu) gelir.
+    const ofMatch = NewsPageSchema.parse(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/news?fixtureId=${second}&kind=matchReport`,
+          headers: { cookie: await login(app, A.email) },
+        })
+      ).json(),
+    );
+    expect(ofMatch.items).toHaveLength(1);
+    expect(ofMatch.items[0]).toMatchObject({ kind: "matchReport", fixtureId: second });
+
     // Yazılan haber yeniden yazılmaz.
     ai.requests.length = 0;
     expect((await run()).written).toEqual([]);

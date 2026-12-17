@@ -9,7 +9,7 @@ import { withFakeNewsStamps } from "../social/trolls";
 export function newsRoutes(app: FastifyInstance, { db, now }: AppDeps) {
   /**
    * Lig haber akışı (lig üyelerine açık): en yeniden eskiye, imleçli sayfalama. `cursor` bir önceki
-   * sayfanın son haberidir; `clubId` ("Kulübüm") ve `kind` ile süzülür. Sistem haberleri (büyük
+   * sayfanın son haberidir; `clubId` ("Kulübüm"), `kind` ve `fixtureId` (maç sayfası) ile süzülür. Sistem haberleri (büyük
    * anlar) ve yapay zeka spikerin yazdıkları (`source: "ai"`, bkz. `ai/news.ts`) aynı tablodadır.
    */
   registerRoute(app, contract.listNews, async ({ query }) => {
@@ -20,6 +20,7 @@ export function newsRoutes(app: FastifyInstance, { db, now }: AppDeps) {
         and(
           query.kind === undefined ? undefined : eq(news.kind, query.kind),
           query.clubId === undefined ? undefined : arrayContains(news.clubIds, [query.clubId]),
+          query.fixtureId === undefined ? undefined : eq(news.fixtureId, query.fixtureId),
           // Satır karşılaştırması: aynı anda düşen haberlerde sıra id ile kesinleşir. İmleç
           // bulunamazsa alt sorgu boş döner ve sayfa boş gelir.
           query.cursor === undefined
