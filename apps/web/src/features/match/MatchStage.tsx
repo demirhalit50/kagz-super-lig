@@ -9,8 +9,26 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
-import { Sparkles } from "lucide-react";
-import { useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  BarChart3,
+  LayoutGrid,
+  ListOrdered,
+  MessageSquareText,
+  Sparkles,
+  Star,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { MascotView } from "@/components/Mascot";
 import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { useEventCues, useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
@@ -26,6 +44,8 @@ import { PressureChart } from "./PressureChart";
 import { StatBar } from "./StatBar";
 import {
   ballCarrier,
+  BALL_TRAIL_SECONDS,
+  ballTrail,
   computeLiveStats,
   computePressure,
   conditionAt,
@@ -36,11 +56,13 @@ import {
   lineupsAt,
   frameTime,
   mirrorFrame,
+  mirrorTrail,
   sidesSwapped,
   sentOffIds,
   withoutSentOff,
 } from "./replay";
 import { lineupNames } from "./report";
+import { useStageLayout } from "./useStageLayout";
 
 const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
@@ -50,6 +72,16 @@ const PANEL_TABS = [
   { id: "ratings", label: "Puanlar" },
 ] as const;
 type PanelId = (typeof PANEL_TABS)[number]["id"];
+
+/** Çekmece düzeninde (dar telefon) panel düğmelerinin simgeleri. */
+const PANEL_ICONS: Record<PanelId | "extra", LucideIcon> = {
+  feed: MessageSquareText,
+  stats: BarChart3,
+  condition: Users,
+  shape: LayoutGrid,
+  ratings: Star,
+  extra: ListOrdered,
+};
 
 /** 90 dakikanın 5 dakikalık dilim sayısı (canlıda olaylar eksikken baskı grafiği genişliği). */
 const FULL_MATCH_SLICES = 18;
@@ -130,6 +162,18 @@ export function MatchStage({
     const f = interpolateFrame(frames, frameTime(t, periods, interval), interval);
     return f && swapped ? mirrorFrame(f) : f;
   }, [frames, t, interval, swapped, periods]);
+  // Topun son birkaç saniyedeki yolu: pasın ve şutun yönü sahada okunur. İz devre sınırını aşmaz
+  // (yer değiştirmeden önceki yol çevrilmiş sahada yanlış yerde kalırdı).
+  const trail = useMemo(() => {
+    const now = frameTime(t, periods, interval);
+    let since = 0;
+    for (const b of [periods.firstHalfEnd, periods.secondHalfEnd]) {
+      if (b !== null && b < now) since = Math.max(since, b + interval);
+    }
+    const seconds = Math.min(BALL_TRAIL_SECONDS, Math.max(0, now - since));
+    const points = ballTrail(frames, now, interval, seconds);
+    return swapped ? mirrorTrail(points) : points;
+  }, [frames, t, interval, swapped, periods]);
 
   // Olaya bağlı her şey yalnızca yeni bir olay gerçekleştiğinde yeniden hesaplanır.
   const count = eventCountAt(events, t);
@@ -152,7 +196,25 @@ export function MatchStage({
     t > periods.firstHalfEnd &&
     t - periods.firstHalfEnd < HALF_TIME_BANNER_SECONDS;
 
+  // Telefonun yatay sahnesinde saha bütün yüksekliği alır; paneller yanda ya da çekmecede.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const layout = useStageLayout(rootRef);
+  const drawer = layout.mode === "drawer";
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!drawer || !drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer, drawerOpen]);
+
   const [panel, setPanel] = useState<PanelId | "extra">("feed");
+  const openPanel = (id: PanelId | "extra") => {
+    setPanel(id);
+    setDrawerOpen(true);
+  };
   const tabs: readonly { id: PanelId | "extra"; label: string }[] = extraPanel
     ? [...PANEL_TABS, { id: "extra", label: extraPanel.label }]
     : PANEL_TABS;
@@ -222,246 +284,352 @@ export function MatchStage({
 
   const lastGoal = goalHold ? feed.find((f) => f.e.type === "goal") : undefined;
 
-  return (
-    <div className="@container h-full">
-      <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] match-wide:gap-3">
-        <div className="flex min-h-0 flex-col gap-2">
-          {/* Skor tabelası */}
-          <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
-            <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
-            <div className="text-center">
-              <div
-                className="font-display text-2xl font-bold tabular-nums match-wide:text-xl"
-                aria-live="polite"
-              >
-                <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight> –{" "}
-                <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
-              </div>
-              <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
-                {badge}
-                {formatMinute(t, periods)}
-              </div>
-            </div>
-            <span className="w-1/3 truncate text-right text-sm font-semibold text-away">
-              {awayName}
-            </span>
-          </div>
-
-          {/* Saha */}
-          <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
-            <Pitch
-              frame={frame}
-              lineups={onPitch}
-              carrier={carrier}
-              sentOff={sentOff}
-              booked={booked}
-              picked={pickedSlot}
-              onPick={lineups ? onPick : undefined}
-              className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
-            />
-            <StandMascot />
-            {pickedSlot && pickedEntry && (
-              <PickedPlayer
-                entry={pickedEntry}
-                side={pickedSlot.side}
-                placement={picked!.placement}
-                condition={condition?.[pickedSlot.side][pickedSlot.slot]}
-                matchRating={pickedRating}
-                onClose={() => setPicked(null)}
+  const scoreboardBar = (
+    <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
+      <span className="w-1/3 truncate text-sm font-semibold text-home">{homeName}</span>
+      <div className="text-center">
+        <div
+          className="font-display text-2xl font-bold tabular-nums match-wide:text-xl"
+          aria-live="polite"
+        >
+          <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight> –{" "}
+          <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
+        </div>
+        <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
+          {badge}
+          {formatMinute(t, periods)}
+        </div>
+      </div>
+      <span className="w-1/3 truncate text-right text-sm font-semibold text-away">{awayName}</span>
+    </div>
+  );
+  // Telefonun yatay sahnesinde skor yandaki sütuna geçer: saha sahnenin bütün yüksekliğini alır.
+  const scoreboardStack = (
+    <div className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2" aria-live="polite">
+        <span className="truncate text-xs font-semibold text-home">{homeName}</span>
+        <span className="font-display text-xl leading-6 font-bold tabular-nums">
+          <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight>
+        </span>
+        <span className="truncate text-xs font-semibold text-away">{awayName}</span>
+        <span className="font-display text-xl leading-6 font-bold tabular-nums">
+          <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
+        </span>
+      </div>
+      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted tabular-nums">
+        {badge}
+        {formatMinute(t, periods)}
+      </div>
+    </div>
+  );
+  const pitchArea = (
+    <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
+      <Pitch
+        frame={frame}
+        lineups={onPitch}
+        carrier={carrier}
+        sentOff={sentOff}
+        booked={booked}
+        trail={trail}
+        picked={pickedSlot}
+        onPick={lineups ? onPick : undefined}
+        className="match-wide:h-full match-wide:w-auto match-wide:max-w-full"
+      />
+      <StandMascot />
+      {pickedSlot && pickedEntry && (
+        <PickedPlayer
+          entry={pickedEntry}
+          side={pickedSlot.side}
+          placement={picked!.placement}
+          condition={condition?.[pickedSlot.side][pickedSlot.slot]}
+          matchRating={pickedRating}
+          onClose={() => setPicked(null)}
+        />
+      )}
+      {overlay && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
+          {overlay}
+        </div>
+      )}
+      {halfTimeBanner && !lastGoal && (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
+        >
+          <span className="font-display text-3xl font-bold tracking-wide drop-shadow">
+            Devre arası
+          </span>
+          <span className="mt-1 text-sm font-semibold">
+            İkinci yarı başlıyor: takımlar yer değiştirdi.
+          </span>
+        </div>
+      )}
+      {lastGoal && (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
+        >
+          <span
+            className={cn(
+              "font-display text-5xl font-bold tracking-wide drop-shadow",
+              lastGoal.e.side === "home" ? "text-home" : "text-away",
+            )}
+          >
+            GOL!
+          </span>
+          <span className="mt-1 max-w-[80%] text-center text-sm font-semibold">
+            {lastGoal.text}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+  const tabList = (
+    <div
+      role="tablist"
+      aria-label="Maç panelleri"
+      className={cn("flex overflow-x-auto border-b border-border", drawer && "min-w-0 flex-1")}
+    >
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          id={`tab-${tab.id}`}
+          aria-selected={panel === tab.id}
+          aria-controls={`panel-${tab.id}`}
+          onClick={() => setPanel(tab.id)}
+          className={cn(
+            "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap match-wide:px-1 match-wide:text-xs match-wide:max-lg:px-0.5 match-wide:max-lg:text-[11px] match-wide:max-lg:tracking-tight",
+            panel === tab.id ? "border-home text-foreground" : "border-transparent text-muted",
+          )}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+  const panelBody = (
+    <div
+      role="tabpanel"
+      id={`panel-${panel}`}
+      aria-labelledby={`tab-${panel}`}
+      className="max-h-80 min-h-0 overflow-y-auto match-wide:max-h-none match-wide:flex-1"
+    >
+      {panel === "feed" && aiCommentary && (
+        <div
+          role="radiogroup"
+          aria-label="Anlatım türü"
+          className="sticky top-0 z-10 flex gap-1 border-b border-border bg-surface p-1"
+        >
+          {(
+            [
+              [true, aiCommentary.author],
+              [false, "Kısa anlatım"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={useAi === value}
+              onClick={() => setUseAi(value)}
+              className={cn(
+                "inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium",
+                useAi === value ? "bg-surface-2 text-foreground" : "text-muted",
+              )}
+            >
+              {value && <Sparkles className="size-3.5" aria-hidden />}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {panel === "feed" && (
+        <ol>
+          {feed.length === 0 && <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>}
+          {feed.map(({ e, text, isAi }) => (
+            <li
+              key={e.seq}
+              className={cn(
+                "flex gap-3 border-b border-border/60 px-3 py-2 text-sm last:border-0",
+                e.type === "goal" && "bg-success/10 font-semibold",
+              )}
+            >
+              <span className="w-10 shrink-0 text-right text-muted tabular-nums">
+                {formatMatchMinute(e)}
+              </span>
+              <span
+                className={cn(
+                  "mt-1.5 size-2 shrink-0 rounded-full",
+                  e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
+                )}
               />
-            )}
-            {overlay && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 p-4 text-center text-sm text-muted">
-                {overlay}
-              </div>
-            )}
-            {halfTimeBanner && !lastGoal && (
-              <div
-                role="status"
-                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
-              >
-                <span className="font-display text-3xl font-bold tracking-wide drop-shadow">
-                  Devre arası
-                </span>
-                <span className="mt-1 text-sm font-semibold">
-                  İkinci yarı başlıyor: takımlar yer değiştirdi.
-                </span>
-              </div>
-            )}
-            {lastGoal && (
-              <div
-                role="status"
-                className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center rounded-lg bg-background/40"
-              >
-                <span
-                  className={cn(
-                    "font-display text-5xl font-bold tracking-wide drop-shadow",
-                    lastGoal.e.side === "home" ? "text-home" : "text-away",
-                  )}
-                >
-                  GOL!
-                </span>
-                <span className="mt-1 max-w-[80%] text-center text-sm font-semibold">
-                  {lastGoal.text}
-                </span>
-              </div>
-            )}
-          </div>
+              <span>
+                {text}
+                {isAi && <span className="sr-only"> (yapay zeka)</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
 
+      {panel === "stats" && (
+        <div className="grid gap-3 p-3 text-xs">
+          <StatBar
+            label="Topa sahip olma"
+            home={live.possession.home}
+            away={live.possession.away}
+            suffix="%"
+          />
+          <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
+          <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
+          <StatBar label="Ofsayt" home={live.offsides.home} away={live.offsides.away} />
+          <PressureChart
+            slices={pressure}
+            totalSlices={Math.max(fullPressure.length, FULL_MATCH_SLICES)}
+            max={pressureMax}
+          />
+        </div>
+      )}
+
+      {panel === "condition" && (
+        <ConditionPanel
+          sample={condition}
+          lineups={playing11}
+          abilities={abilities}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
+
+      {panel === "shape" && (
+        <FormationPanel
+          lineups={lineups}
+          onPitch={playing11}
+          abilities={abilities}
+          homeName={homeName}
+          awayName={awayName}
+          initialSide={shapeSide}
+        />
+      )}
+
+      {panel === "ratings" && (
+        <LiveRatingsPanel
+          ratings={ratings}
+          events={revealed}
+          lineups={lineups}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
+
+      {panel === "extra" && extraPanel?.content}
+    </div>
+  );
+  const panelBox = (
+    <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-surface">
+      {tabList}
+      {panelBody}
+    </div>
+  );
+
+  if (layout.mode === "tall") {
+    return (
+      <div ref={rootRef} className="@container h-full">
+        <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] match-wide:gap-3">
+          <div className="flex min-h-0 flex-col gap-2">
+            {scoreboardBar}
+            {pitchArea}
+            {controls}
+          </div>
+          <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
+            {tabList}
+            {panelBody}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const latest = feed[0];
+  return (
+    <div ref={rootRef} className="@container h-full">
+      <div className="relative flex h-full gap-2" data-stage-layout={layout.mode}>
+        <div className="flex min-h-0 shrink-0 flex-col gap-2" style={{ width: layout.pitchWidth }}>
+          {pitchArea}
           {controls}
         </div>
-
-        <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
-          {/* Panel sekmeleri */}
-          {/*
-            Dar yan panelde (telefon yatay) yazı küçülür, boşluk daralır (beş sekme sığsın); yine
-            sığmazsa sekmeler kayar.
-          */}
-          <div
-            role="tablist"
-            aria-label="Maç panelleri"
-            className="flex overflow-x-auto border-b border-border"
-          >
-            {tabs.map((tab) => (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+          {scoreboardStack}
+          {!drawer && panelBox}
+          {drawer && (
+            <>
+              {/* Dar sütun: son olay (dokununca anlatım açılır) ve panel düğmeleri. */}
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                id={`tab-${tab.id}`}
-                aria-selected={panel === tab.id}
-                aria-controls={`panel-${tab.id}`}
-                onClick={() => setPanel(tab.id)}
-                className={cn(
-                  "min-h-11 shrink-0 grow border-b-2 px-2 text-sm font-semibold whitespace-nowrap match-wide:px-1 match-wide:text-xs match-wide:max-lg:px-0.5 match-wide:max-lg:text-[11px] match-wide:max-lg:tracking-tight",
-                  panel === tab.id
-                    ? "border-home text-foreground"
-                    : "border-transparent text-muted",
-                )}
+                onClick={() => openPanel("feed")}
+                aria-label="Anlatımı aç"
+                className="flex min-h-11 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface px-2 py-1.5 text-left text-xs leading-snug"
               >
-                {tab.label}
+                {latest ? (
+                  <>
+                    <span className="text-muted tabular-nums">{formatMatchMinute(latest.e)}</span>
+                    <span className={cn(latest.e.type === "goal" && "font-semibold text-success")}>
+                      {latest.text}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted">Maç başlamadı.</span>
+                )}
               </button>
-            ))}
-          </div>
-
-          <div
-            role="tabpanel"
-            id={`panel-${panel}`}
-            aria-labelledby={`tab-${panel}`}
-            className="max-h-80 min-h-0 overflow-y-auto match-wide:max-h-none match-wide:flex-1"
-          >
-            {panel === "feed" && aiCommentary && (
-              <div
-                role="radiogroup"
-                aria-label="Anlatım türü"
-                className="sticky top-0 z-10 flex gap-1 border-b border-border bg-surface p-1"
-              >
-                {(
-                  [
-                    [true, aiCommentary.author],
-                    [false, "Kısa anlatım"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    role="radio"
-                    aria-checked={useAi === value}
-                    onClick={() => setUseAi(value)}
-                    className={cn(
-                      "inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium",
-                      useAi === value ? "bg-surface-2 text-foreground" : "text-muted",
-                    )}
-                  >
-                    {value && <Sparkles className="size-3.5" aria-hidden />}
-                    {label}
-                  </button>
-                ))}
+              <div role="group" aria-label="Maç panelleri" className="grid grid-cols-2 gap-1">
+                {tabs.map((tab) => {
+                  const Icon = PANEL_ICONS[tab.id];
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => openPanel(tab.id)}
+                      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface px-0.5 text-[10px] leading-none font-medium"
+                    >
+                      <Icon className="size-4 text-muted" aria-hidden />
+                      <span className="max-w-full truncate">{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-            {panel === "feed" && (
-              <ol>
-                {feed.length === 0 && (
-                  <li className="px-3 py-3 text-sm text-muted">Maç başlamadı.</li>
-                )}
-                {feed.map(({ e, text, isAi }) => (
-                  <li
-                    key={e.seq}
-                    className={cn(
-                      "flex gap-3 border-b border-border/60 px-3 py-2 text-sm last:border-0",
-                      e.type === "goal" && "bg-success/10 font-semibold",
-                    )}
-                  >
-                    <span className="w-10 shrink-0 text-right text-muted tabular-nums">
-                      {formatMatchMinute(e)}
-                    </span>
-                    <span
-                      className={cn(
-                        "mt-1.5 size-2 shrink-0 rounded-full",
-                        e.side === "home" ? "bg-home" : e.side === "away" ? "bg-away" : "bg-muted",
-                      )}
-                    />
-                    <span>
-                      {text}
-                      {isAi && <span className="sr-only"> (yapay zeka)</span>}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-
-            {panel === "stats" && (
-              <div className="grid gap-3 p-3 text-xs">
-                <StatBar
-                  label="Topa sahip olma"
-                  home={live.possession.home}
-                  away={live.possession.away}
-                  suffix="%"
-                />
-                <StatBar label="xG" home={live.xg.home} away={live.xg.away} />
-                <StatBar label="Şut" home={live.shots.home} away={live.shots.away} />
-                <StatBar label="Ofsayt" home={live.offsides.home} away={live.offsides.away} />
-                <PressureChart
-                  slices={pressure}
-                  totalSlices={Math.max(fullPressure.length, FULL_MATCH_SLICES)}
-                  max={pressureMax}
-                />
-              </div>
-            )}
-
-            {panel === "condition" && (
-              <ConditionPanel
-                sample={condition}
-                lineups={playing11}
-                abilities={abilities}
-                homeName={homeName}
-                awayName={awayName}
-              />
-            )}
-
-            {panel === "shape" && (
-              <FormationPanel
-                lineups={lineups}
-                onPitch={playing11}
-                abilities={abilities}
-                homeName={homeName}
-                awayName={awayName}
-                initialSide={shapeSide}
-              />
-            )}
-
-            {panel === "ratings" && (
-              <LiveRatingsPanel
-                ratings={ratings}
-                events={revealed}
-                lineups={lineups}
-                homeName={homeName}
-                awayName={awayName}
-              />
-            )}
-
-            {panel === "extra" && extraPanel?.content}
-          </div>
+            </>
+          )}
         </div>
+        {drawer && drawerOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Paneli kapat"
+              className="absolute inset-0 z-20 cursor-default"
+              onClick={() => setDrawerOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-label="Maç panelleri"
+              className="drawer-right absolute inset-y-0 right-0 z-30 flex w-[min(22rem,78%)] flex-col rounded-lg border border-border bg-surface shadow-2xl"
+            >
+              <div className="flex items-stretch">
+                {tabList}
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Kapat"
+                  className="flex size-11 shrink-0 items-center justify-center border-b border-border text-muted"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              {panelBody}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

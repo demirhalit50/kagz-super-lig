@@ -66,6 +66,45 @@ export function interpolateFrame(
   };
 }
 
+/** Top izinin uzunluğu (maç saniyesi; 1x'te yaklaşık 1 sn) ve adım aralığı. */
+export const BALL_TRAIL_SECONDS = 3;
+const BALL_TRAIL_STEP = 0.5;
+/** Bir adımda bundan uzun sıçrama (dm; ~40 m/sn) top hareketi değildir: iz orada kesilir. */
+const BALL_TRAIL_JUMP = 200;
+
+/**
+ * Topun son birkaç saniyede geçtiği yol (en yeni nokta başta; yerdeki izdüşümü). 2D sahada pasın
+ * ve şutun yönü okunsun diye ince, sönen bir iz olarak çizilir. Top ışınlandıysa (santra, devre
+ * arası) iz orada kesilir; top duruyorsa boş döner.
+ */
+export function ballTrail(
+  frames: PositionFrame[],
+  t: number,
+  interval = 0.5,
+  seconds = BALL_TRAIL_SECONDS,
+): [number, number][] {
+  const now = interpolateFrame(frames, t, interval);
+  if (!now) return [];
+  const out: [number, number][] = [[now.ball[0], now.ball[1]]];
+  for (let back = BALL_TRAIL_STEP; back <= seconds + 1e-9; back += BALL_TRAIL_STEP) {
+    if (t - back < 0) break;
+    const f = interpolateFrame(frames, t - back, interval);
+    if (!f) break;
+    const prev = out[out.length - 1]!;
+    if (Math.hypot(f.ball[0] - prev[0], f.ball[1] - prev[1]) > BALL_TRAIL_JUMP) break;
+    out.push([f.ball[0], f.ball[1]]);
+  }
+  const first = out[0]!;
+  const last = out[out.length - 1]!;
+  // Top yerinden oynamadıysa (ölü top) iz çizilmez.
+  return Math.hypot(first[0] - last[0], first[1] - last[1]) < 10 ? [] : out;
+}
+
+/** İzin noktalarını sahanın ortasına göre 180° çevirir (ikinci yarı; `mirrorFrame` ile aynı). */
+export function mirrorTrail(points: [number, number][]): [number, number][] {
+  return points.map(([x, y]) => [PITCH_LENGTH - x, PITCH_WIDTH - y]);
+}
+
 /**
  * İkinci yarıda takımlar yer değiştirir (kullanıcı isteği, 2026-12-17): ekran sahayı 180° çevirir,
  * ev sahibi sağdan sola hücum eder. Kupa uzatmasında takımlar yeniden yer değiştirir (ilk yarıdaki

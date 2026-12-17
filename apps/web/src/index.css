@@ -153,6 +153,13 @@
     translate: -24px 0;
   }
 }
+/* Maç sahnesinde sağdan açılan panel çekmecesi (dar telefon). */
+@keyframes drawer-right {
+  from {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -181,6 +188,9 @@
   }
   .drawer-left {
     animation: drawer-left 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .drawer-right {
+    animation: drawer-right 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .value-pop {
     animation: value-pop 450ms ease-out;
