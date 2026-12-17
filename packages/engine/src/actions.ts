@@ -1014,7 +1014,12 @@ function duelPoint(c: MatchContext): [number, number] | null {
 
 /** İkili mücadeleyi görsel harekete yazar: savunmacı o ana kadar topa koşar (sonucu etkilemez). */
 function duel(c: MatchContext, side: Side, slot: number): void {
-  c.duels.push({ t: c.t, idx: (side === "home" ? 0 : 11) + slot });
+  const base = (s: Side) => (s === "home" ? 0 : 11);
+  c.duels.push({
+    t: c.t,
+    idx: base(side) + slot,
+    ...(c.holder >= 0 ? { carrier: base(c.pos) + c.holder } : {}),
+  });
 }
 
 /** Topa sahip oyuncu ikili mücadeleyi kaybetti: faul ya da top kaybı. */

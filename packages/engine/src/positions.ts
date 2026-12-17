@@ -75,6 +75,11 @@ export interface BrawlSpot {
 export interface DuelSpot {
   t: number;
   idx: number;
+  /**
+   * Mücadele anında topu taşıyan rakip (aynı numaralama). Top henüz onda değilse (ör. ona pas
+   * gidecek) savunmacı topa değil ona koşar; yoksa top başka oyuncudayken yanlış yöne koşar.
+   */
+  carrier?: number;
 }
 
 /** Takıma göreli (0–1) koordinatı mutlak desimetreye çevirir. */
