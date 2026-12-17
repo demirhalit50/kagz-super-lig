@@ -5,6 +5,7 @@ import { fixtures, matchInputs, players, tactics } from "../db/schema";
 import { matchSquad } from "../domain/discipline";
 import { rowToInternal } from "../domain/players";
 import { isUsableTactic, resolveMatchTacticSource } from "../domain/tactics";
+import { entryConditionsAt } from "./entry-conditions";
 import { notFound } from "../http/errors";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -79,9 +80,12 @@ async function liveLineup(db: Db, clubId: string, kickoff: Date): Promise<Previe
     .orderBy(asc(players.shirtNumber), asc(players.id));
   const squad = matchSquad(rows, kickoff);
   if (squad.length < 11) return null;
+  // Taktiği olmayan kulübün otomatik dizilimi maç saatindeki kondisyonla (maç günü işiyle aynı).
+  const conditions = await entryConditionsAt(db, clubId, squad, kickoff);
   const { tactic, source } = resolveMatchTacticSource(
     await savedTactic(db, clubId),
     squad.map(rowToInternal),
+    (id) => conditions.get(id),
   );
   const byId = new Map(squad.map((p) => [p.id, p]));
   const starters: LineupEntry[] = [];

@@ -200,7 +200,23 @@ async function loadTeam(
   const [saved] = await db.select().from(tactics).where(eq(tactics.clubId, clubId));
   // Kondisyoner: antrenörün toparlanmaya etkisi (antrenörsüz 1).
   const coachRecovery = await clubRecoveryFactor(db, clubId);
-  const tactic = resolveMatchTactic(saved?.tactic, squad);
+  // Maç saatindeki giriş kondisyonu: girdiye yazılır; taktiği olmayan kulübün otomatik dizilimi de
+  // yorgun oyuncuyu bununla dinlendirir (GAME_DESIGN › Maça giriş kondisyonu › Otomatik doldur).
+  const conditions = chosen.map((row) =>
+    entryCondition(
+      {
+        condition: row.condition,
+        conditionAt: row.conditionAt,
+        age: row.age,
+        stamina: row.attributes.physical.stamina,
+      },
+      fixture.scheduledAt,
+      recovery,
+      coachRecovery,
+    ),
+  );
+  const conditionById = new Map(chosen.map((row, i) => [row.id, conditions[i]!]));
+  const tactic = resolveMatchTactic(saved?.tactic, squad, (id) => conditionById.get(id));
   // Kondisyonerin sakatlık riski ve formasyona (senaryo formasyonları dahil) alışma kaybı
   // (etkisizse alan yazılmaz).
   const scenarioFormations = Object.fromEntries(
@@ -239,17 +255,7 @@ async function loadTeam(
       ...toEnginePlayer(squad[i]!),
       form: dayForm(fixture.seed, row.id),
       ...(morale[i] ? { morale: morale[i] } : {}),
-      condition: entryCondition(
-        {
-          condition: row.condition,
-          conditionAt: row.conditionAt,
-          age: row.age,
-          stamina: row.attributes.physical.stamina,
-        },
-        fixture.scheduledAt,
-        recovery,
-        coachRecovery,
-      ),
+      condition: conditions[i]!,
     })),
     tactic,
     ...(staff ? { staff } : {}),

@@ -221,6 +221,41 @@ describe("maç taktiğinin kaynağı (resolveMatchTacticSource)", () => {
     }
   });
 
+  it("otomatik dizilim kondisyonu tartar: çok yorgun oyuncu dinlenir, biraz yorgun oynar; kayıtlı taktiğe dokunulmaz", () => {
+    const auto = resolveMatchTactic(null, squad);
+    // Kondisyon bilinmiyorsa ya da herkes tam hazırsa dizilim değişmez.
+    expect(resolveMatchTactic(null, squad, () => undefined)).toEqual(auto);
+    expect(resolveMatchTactic(null, squad, () => 100).lineup).toEqual(auto.lineup);
+
+    // Aynı mevkide yakın güçte yedeği olan saha oyuncusu.
+    const starters = new Set(auto.lineup.map((s) => s.playerId));
+    const byId = new Map(squad.map((p) => [p.id, p]));
+    const pair = auto.lineup
+      .map((s) => byId.get(s.playerId)!)
+      .filter((p) => p.position !== "GK")
+      .map((tired) => ({
+        tired,
+        fresh: squad.find(
+          (p) =>
+            !starters.has(p.id) &&
+            p.position === tired.position &&
+            p.currentAbility >= tired.currentAbility * 0.85,
+        ),
+      }))
+      .find((x) => x.fresh)!;
+    expect(pair).toBeDefined();
+    const ids = (t: Tactic) => t.lineup.map((s) => s.playerId);
+    const rested = resolveMatchTactic(null, squad, (id) => (id === pair.tired.id ? 30 : 100));
+    expect(ids(rested)).not.toContain(pair.tired.id);
+    expect(ids(rested)).toContain(pair.fresh!.id);
+    const slightly = resolveMatchTactic(null, squad, (id) => (id === pair.tired.id ? 97 : 100));
+    expect(ids(slightly)).toContain(pair.tired.id);
+
+    // Kayıtlı taktik menajerin seçimidir: kondisyon onu değiştirmez.
+    const t = validTactic();
+    expect(resolveMatchTactic(t, squad, () => 20)).toEqual(t);
+  });
+
   it("kullanılabilir kayıt: var ve şemaya uyuyor", () => {
     expect(isUsableTactic(validTactic())).toBe(true);
     for (const saved of [null, undefined, { formation: "yok" }]) {

@@ -262,7 +262,7 @@ Taktiğini **maç başlayana kadar** değiştirebilirsin. Kilit yoktur. Yeni tak
 - **Formasyon:**
   - 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2.
   - Yeni formasyonlar: 4-1-4-1, 4-4-1-1, 3-4-3, 5-4-1, 4-3-1-2, 4-2-2-2.
-- **İlk 11 ve yedekler:** Telefonda oyuncuya dokunup yerine dokunursun; bilgisayarda sürükleyip bırakırsın. **Otomatik dizilim** herkesi önce kendi mevkisine koyar. **Otomatik doldur** kondisyonu da hesaba katar: yorgun oyuncunun yerine aynı mevkiden yakın güçte dinç bir oyuncu koyar.
+- **İlk 11 ve yedekler:** Telefonda oyuncuya dokunup yerine dokunursun; bilgisayarda sürükleyip bırakırsın. **Otomatik dizilim** herkesi önce kendi mevkisine koyar. **Otomatik doldur** kondisyonu da hesaba katar: yorgun oyuncunun yerine aynı mevkiden yakın güçte dinç bir oyuncu koyar. Hiç taktik kaydetmediysen maçta da dizilim bu kuralla kurulur.
 - **Mevki dışı oynama:** Oyuncu kendi mevkisinde değilse gücünden ceza düşülür:
 
 | Mesafe                    | Ceza      |

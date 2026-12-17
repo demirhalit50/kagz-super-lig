@@ -20,6 +20,11 @@ interface PickablePlayer {
   currentAbility: number;
   /** Varsa yuvadaki güç o mevkinin özellik ağırlıklarıyla hesaplanır (maçtaki gibi). */
   attributes?: Attributes;
+  /**
+   * Yuvadaki gücün çarpanı (varsayılan 1): sunucu taktiği olmayan kulüpte yorgun oyuncuyu maçta
+   * yaşayacağı güç kaybı kadar zayıf sayar (`@kagz/shared` › `expectedConditionFactor`).
+   */
+  weight?: number;
 }
 
 /**
@@ -41,15 +46,26 @@ export function slotAbility(
  * (aynı mevkiden çok oyuncu varsa güçlüsü), kalan yuvalar sonra; her aşamada bütün (yuva, oyuncu)
  * çiftlerinin en güçlüsünden başlanır (yuvadaki güç); yuva ya da oyuncu doluysa geçilir (eşitlikte
  * yuva, sonra oyuncu sırası; kimlikten bağımsız). Dönen dizi yuva sırasıyla oyuncu indeksi (yoksa −1).
+ * `weight` (varsayılan 1) yuvadaki gücü çarpar (shared'daki kopyayla aynı).
  */
 export function assignSlots(
-  players: readonly { position: Position; currentAbility: number; attributes?: Attributes }[],
+  players: readonly {
+    position: Position;
+    currentAbility: number;
+    attributes?: Attributes;
+    weight?: number;
+  }[],
   slots: readonly Position[],
 ): number[] {
   const pairs: { s: number; p: number; own: number; v: number }[] = [];
   slots.forEach((slot, s) =>
     players.forEach((pl, p) =>
-      pairs.push({ s, p, own: pl.position === slot ? 1 : 0, v: slotAbility(pl, slot) }),
+      pairs.push({
+        s,
+        p,
+        own: pl.position === slot ? 1 : 0,
+        v: slotAbility(pl, slot) * (pl.weight ?? 1),
+      }),
     ),
   );
   pairs.sort((a, b) => b.own - a.own || b.v - a.v || a.s - b.s || a.p - b.p);
@@ -64,9 +80,10 @@ export function assignSlots(
 }
 
 /**
- * Kayıtlı taktiği olmayan takımlar için otomatik taktik: her yuvaya en uygun oyuncu.
- * Yalnızca sunucu ve mock'lar kullanır; simulateMatch her zaman açık bir taktik alır.
- * Kimlikten bağımsız: eşitlikte oyuncu listesi sırası belirleyicidir, id değil.
+ * Kayıtlı taktiği olmayan takımlar için otomatik taktik: her yuvaya en uygun oyuncu, yedeklere
+ * kalanların en güçlüleri (güç `weight` ile çarpılır). Yalnızca sunucu ve mock'lar kullanır;
+ * simulateMatch her zaman açık bir taktik alır. Kimlikten bağımsız: eşitlikte oyuncu listesi sırası
+ * belirleyicidir, id değil.
  */
 export function autoPickTactic(
   players: readonly PickablePlayer[],
@@ -89,7 +106,7 @@ export function autoPickTactic(
   const bench = players
     .map((p, i) => ({ p, i }))
     .filter(({ i }) => !used.has(i))
-    .sort((a, b) => b.p.currentAbility - a.p.currentAbility)
+    .sort((a, b) => b.p.currentAbility * (b.p.weight ?? 1) - a.p.currentAbility * (a.p.weight ?? 1))
     .slice(0, 7)
     .map(({ p }) => p.id);
   return { formation, lineup, bench, instructions };
