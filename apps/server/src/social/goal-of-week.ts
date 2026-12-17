@@ -24,7 +24,10 @@ import { official } from "../league/competition";
  * - O haftanın bütün maçları oynanınca zorluk puanı en yüksek `goalOfWeek.candidates` gol aday
  *   olur. Penaltı ve kendi kalesine goller (zorluk puanı yok) aday olamaz.
  * - Oylama, sonraki haftanın ilk maçı `scheduled` dışına çıkınca (kilit, canlı, oynandı) kapanır.
- *   Oy sayıları kapanana kadar gizlidir. Kazanan: en çok oy; eşitlikte liste sırası (zorluk, sonra
+ *   Sezonun son haftası ise sezonun bütün lig maçları bitince kapanır (Hamıbıra kararı,
+ *   2026-12-17): ödül oylaması o an açılır ve Puskás adayları kapanan haftalardan seçilir (maç günü
+ *   işinde bu adım ödül adımından önce çalışır). O ana kadar oynanmamış maçlar (play-off, ligden
+ *   sonraki kupa maçı) bu haftaya sayılmaz. Oy sayıları kapanana kadar gizlidir. Kazanan: en çok oy; eşitlikte liste sırası (zorluk, sonra
  *   zaman). Maç günü işi kapanan haftanın sonucunu dondurur ve kazanan için haber yazar.
  * - Misafir de oy verir (Halit kararı, 2026-12-02); kulübü olmadığı için "kendi golü" kısıtı yok.
  */
@@ -50,6 +53,8 @@ export interface Week {
   fixtures: WeekFixture[];
   /** Sonraki maç haftasının maçları (sezon değişse de): kapanış bunlara bağlı. */
   next: WeekFixture[];
+  /** Sezonun son haftası ve sezonun bütün lig maçları bitti: oylama kapanır. */
+  seasonOver: boolean;
 }
 
 /** Anın lig saat dilimindeki günü (YYYY-MM-DD). */
@@ -102,6 +107,13 @@ export function groupWeeks(all: WeekFixture[], timeZone: string): Week[] {
       last.to = day;
     }
   }
+  // Sezonun bütün lig maçları bitti mi (oynandı ya da iptal; ödül oylaması bu anda açılır).
+  const leagueOpen = new Map<number, boolean>();
+  for (const f of sorted) {
+    if (f.competition !== "league") continue;
+    const finished = f.status === "played" || f.status === "cancelled";
+    leagueOpen.set(f.season, (leagueOpen.get(f.season) ?? false) || !finished);
+  }
   const counter = new Map<number, number>();
   return groups.map((g, i) => {
     const week = (counter.get(g.season) ?? 0) + 1;
@@ -113,32 +125,42 @@ export function groupWeeks(all: WeekFixture[], timeZone: string): Week[] {
       to: g.to,
       fixtures: g.fixtures,
       next: groups[i + 1]?.fixtures ?? [],
+      seasonOver: groups[i + 1]?.season !== g.season && leagueOpen.get(g.season) === false,
     };
   });
 }
 
 /**
  * Haftanın bütün maçları bitti mi (ertelenen ve iptal edilen maç beklemez; en az bir maç oynanmış
- * olmalı).
+ * olmalı). Sezonun ligi bittiyse son haftada henüz oynanmamış maç (play-off) beklenmez.
  */
 export const isComplete = (w: Week) =>
   w.fixtures.some((f) => f.status === "played") &&
-  w.fixtures.every(
-    (f) => f.status === "played" || f.status === "postponed" || f.status === "cancelled",
-  );
+  (w.seasonOver ||
+    w.fixtures.every(
+      (f) => f.status === "played" || f.status === "postponed" || f.status === "cancelled",
+    ));
 
 /**
  * Sonraki haftanın ilk maçı başladıysa (kilit, canlı, oynandı) oylama kapanmıştır. Sonraki haftanın
- * bütün maçları iptal edildiyse (ör. lig iptali) de kapanır.
+ * bütün maçları iptal edildiyse (ör. lig iptali) de kapanır. Sezonun son haftası, sezonun bütün lig
+ * maçları bitince kapanır.
  */
 export const isClosed = (w: Week) =>
+  w.seasonOver ||
   w.next.some((f) => f.status === "locked" || f.status === "live" || f.status === "played") ||
   (w.next.length > 0 && w.next.every((f) => f.status === "cancelled"));
 
-export const closesAtOf = (w: Week): string | null =>
-  w.next.length
-    ? new Date(Math.min(...w.next.map((f) => f.scheduledAt.getTime()))).toISOString()
+/**
+ * Oylamanın kapanacağı an: sonraki haftanın ilk maçı. Sezonun son haftasında saati belli değil
+ * (lig bitince kapanır): null.
+ */
+export const closesAtOf = (w: Week): string | null => {
+  const next = w.next.filter((f) => f.season === w.season);
+  return next.length
+    ? new Date(Math.min(...next.map((f) => f.scheduledAt.getTime()))).toISOString()
     : null;
+};
 
 export interface GoalEventRow {
   seq: number;

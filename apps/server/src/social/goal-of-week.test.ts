@@ -1,6 +1,7 @@
 import type { GoalCandidate } from "@kagz/shared";
 import { describe, expect, it } from "vitest";
 import {
+  closesAtOf,
   eligibleGoals,
   groupWeeks,
   isClosed,
@@ -100,6 +101,32 @@ describe("haftanın golü: hafta hesabı", () => {
     expect(isClosed(w!)).toBe(false);
     w!.next[1]!.status = "cancelled";
     expect(isClosed(w!)).toBe(true);
+  });
+
+  it("sezonun son haftası lig bitince kapanır; sonradaki play-off beklenmez", () => {
+    const playoff = {
+      ...fx("p", "2027-01-22T18:00:00Z", "scheduled"),
+      competition: "playoff" as const,
+    };
+    const next = fx("n", "2027-02-10T18:00:00Z", "scheduled", 2);
+    const open = groupWeeks(
+      [fx("a", "2027-01-12T18:00:00Z"), fx("b", "2027-01-19T18:00:00Z", "live"), playoff, next],
+      TZ,
+    );
+    expect(open.map((w) => w.seasonOver)).toEqual([false, false, false]);
+    expect(isComplete(open[1]!)).toBe(false);
+    // Sonraki sezonun ilk maçı son haftanın kapanış saati değil.
+    expect(closesAtOf(open[1]!)).toBeNull();
+    expect(closesAtOf(open[0]!)).toBe("2027-01-19T18:00:00.000Z");
+
+    const [first, last] = groupWeeks(
+      [fx("a", "2027-01-12T18:00:00Z"), fx("b", "2027-01-19T18:00:00Z"), playoff, next],
+      TZ,
+    );
+    expect(last!.fixtures.map((f) => f.id)).toEqual(["b", "p"]);
+    expect([first!.seasonOver, last!.seasonOver]).toEqual([false, true]);
+    expect(isComplete(last!)).toBe(true);
+    expect(isClosed(last!)).toBe(true);
   });
 });
 
