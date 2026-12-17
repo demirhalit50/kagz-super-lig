@@ -15,7 +15,7 @@ import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { fullName } from "@/features/squad/player-utils";
 import { PlayerAwards } from "@/features/awards/Awards";
 import { PlayerGoalOfWeekAwards } from "@/features/goal-of-week/GoalOfWeek";
-import { ContractPanel } from "@/features/finance/ContractPanel";
+import { ContractPanel, ContractSummary } from "@/features/finance/ContractPanel";
 import { SeasonRatingLine } from "@/features/match/RatingBadge";
 import { MarketValueLine } from "@/features/player/MarketValue";
 import { isFeatureReady } from "@/lib/features";
@@ -100,32 +100,7 @@ export function PlayerPage() {
         <ShareCardButton player={player} club={club ?? null} />
       </div>
 
-      {myClubId && player.clubId === myClubId && (
-        <ContractPanel clubId={myClubId} playerId={player.id} />
-      )}
-      {myClubId &&
-        club &&
-        club.id !== myClubId &&
-        !club.isBot &&
-        club.ownerName &&
-        isFeatureReady("trades") && (
-          <Link
-            to={`/trades?club=${club.id}&player=${player.id}`}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-surface-2"
-          >
-            <ArrowLeftRight className="size-4" aria-hidden />
-            Takas teklif et
-          </Link>
-        )}
-
-      <PlayerAwards data={seasonAwards.data} playerId={player.id} />
-      <PlayerGoalOfWeekAwards winners={awards} />
-      {(teamOfWeek.data?.count ?? 0) > 0 && (
-        <Link to="/team-of-week" className="flex min-h-11 items-center gap-2 text-sm">
-          <Star className="size-4 text-warning" aria-hidden />
-          Haftanın 11'ine {teamOfWeek.data!.count} kez seçildi
-        </Link>
-      )}
+      {/* Sıra: kimlik, güç ve özellikler önce; ödüller, sonra işlemler (sözleşme, takas) altta. */}
 
       <dl className="grid grid-cols-4 gap-2 text-center">
         <Fact
@@ -151,6 +126,27 @@ export function PlayerPage() {
       <SeasonRatingLine rating={player.seasonRating} />
       <MarketValueLine value={player.marketValue} />
 
+      {myClubId && player.clubId === myClubId && (
+        <ContractSummary clubId={myClubId} playerId={player.id} />
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Özellikler</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <AttributeRadar player={player} />
+          {changes && (
+            <p className="-mb-2 text-xs text-muted">
+              {Object.keys(changes.changes).length > 0
+                ? `Oklar: son ${changes.weeks} haftadaki değişim.`
+                : `Son ${changes.weeks} haftada özellikleri değişmedi.`}
+            </p>
+          )}
+          <AttributeGroups player={player} changes={changes} />
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Sezon sezon MY</CardTitle>
@@ -169,22 +165,32 @@ export function PlayerPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Özellikler</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <AttributeRadar player={player} />
-          {changes && (
-            <p className="-mb-2 text-xs text-muted">
-              {Object.keys(changes.changes).length > 0
-                ? `Oklar: son ${changes.weeks} haftadaki değişim.`
-                : `Son ${changes.weeks} haftada özellikleri değişmedi.`}
-            </p>
-          )}
-          <AttributeGroups player={player} changes={changes} />
-        </CardContent>
-      </Card>
+      <PlayerAwards data={seasonAwards.data} playerId={player.id} />
+      <PlayerGoalOfWeekAwards winners={awards} />
+      {(teamOfWeek.data?.count ?? 0) > 0 && (
+        <Link to="/team-of-week" className="flex min-h-11 items-center gap-2 text-sm">
+          <Star className="size-4 text-warning" aria-hidden />
+          Haftanın 11'ine {teamOfWeek.data!.count} kez seçildi
+        </Link>
+      )}
+
+      {myClubId && player.clubId === myClubId && (
+        <ContractPanel clubId={myClubId} playerId={player.id} />
+      )}
+      {myClubId &&
+        club &&
+        club.id !== myClubId &&
+        !club.isBot &&
+        club.ownerName &&
+        isFeatureReady("trades") && (
+          <Link
+            to={`/trades?club=${club.id}&player=${player.id}`}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-surface-2"
+          >
+            <ArrowLeftRight className="size-4" aria-hidden />
+            Takas teklif et
+          </Link>
+        )}
     </div>
   );
 }

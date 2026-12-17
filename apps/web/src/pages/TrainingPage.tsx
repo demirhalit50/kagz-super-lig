@@ -17,6 +17,7 @@ import { AttributeTrainingSection } from "@/features/training/AttributeTraining"
 import { TrainingReportSection } from "@/features/training/TrainingReport";
 import { useMe, useSaveTraining, useTraining, type TrainingSquad } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
+import { HowItWorks } from "@/components/HowItWorks";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
 
@@ -148,11 +149,16 @@ export function TrainingPage() {
       <p className="text-sm text-muted">
         {squad === "youth"
           ? "PAF oyuncuları için antrenman odağını seç (A takımdan ayrı)."
-          : "A takım için antrenman odağını seç."}{" "}
-        Oyuncular her sabah antrenman yapıp biraz gelişir: seçtiğin özellik grubu daha hızlı,
-        diğerleri biraz daha yavaş. Çalışma oranı, her grubun Dengeli'ye göre gelişim hızıdır.
-        Değişiklik ertesi sabahki antrenmanda geçerli olur.
+          : "A takım için antrenman odağını seç."}
       </p>
+      <HowItWorks>
+        <p>
+          Oyuncular her sabah antrenman yapıp biraz gelişir: seçtiğin özellik grubu daha hızlı,
+          diğerleri biraz daha yavaş.
+        </p>
+        <p>Çalışma oranı, her grubun Dengeli'ye göre gelişim hızıdır.</p>
+        <p>Değişiklik ertesi sabahki antrenmanda geçerli olur.</p>
+      </HowItWorks>
 
       {training.isLoading ? (
         <LoadingList rows={5} />

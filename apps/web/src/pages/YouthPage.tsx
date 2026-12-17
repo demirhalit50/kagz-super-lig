@@ -17,6 +17,7 @@ import { ChevronRight, Dumbbell } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HowItWorks } from "@/components/HowItWorks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass } from "@/features/admin/ActionSheet";
 import {
@@ -115,12 +116,17 @@ function OwnScoutCard({ clubId }: { clubId: string }) {
  */
 function FillerNote() {
   return (
-    <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-      <strong>Dolgu</strong> rozetli gençler kadroyu 15'e tamamlamak için gelir; avcının bulduğu
-      gençlerden zayıftır. 21 yaşını geçmeden lige satılamaz, serbest bırakılırsa havuza düşmez,
-      ligden ayrılır. Gelecek sezon avcının gençlerine yer gerekirse en zayıf dolgular ayrılır;
-      tutmak istediğini A takıma al.
-    </p>
+    <HowItWorks title="Dolgu rozetli gençler ne demek?">
+      <p>
+        <strong>Dolgu</strong> rozetli gençler kadroyu 15'e tamamlamak için gelir; avcının bulduğu
+        gençlerden zayıftır.
+      </p>
+      <p>21 yaşını geçmeden lige satılamaz, serbest bırakılırsa havuza düşmez, ligden ayrılır.</p>
+      <p>
+        Gelecek sezon avcının gençlerine yer gerekirse en zayıf dolgular ayrılır; tutmak istediğini
+        A takıma al.
+      </p>
+    </HowItWorks>
   );
 }
 

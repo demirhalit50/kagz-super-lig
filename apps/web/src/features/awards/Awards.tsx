@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { Button } from "@/components/ui/button";
+import { HowItWorks } from "@/components/HowItWorks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GoalWatchLinks } from "@/features/goal-of-week/GoalOfWeek";
 import { formatKickoff, formatMoney } from "@/lib/format";
@@ -243,22 +244,22 @@ export function AwardRulesNote({ data }: { data: SeasonAwards }) {
   const r = data.rules;
   const boosted = BOOSTED_AWARDS.map((k) => AWARD_LABELS[k]).join(", ");
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-3 text-xs text-muted">
-      <p>
-        Oylama son lig maçından sonra {dec(r.votingDays)} gün açık kalır. Her ödülde 1 oyun var,
-        kapanana kadar değiştirebilirsin; kendi takımının oyuncusuna oy veremezsin. Oylar kapanınca
-        bütün kazananlar birlikte açıklanır.
-      </p>
-      <p>
-        {boosted} kazananının potansiyeli {pct(r.potentialChance)} ihtimalle +
-        {dec(r.potentialBoost)}, gelişim katsayısı da ayrıca {pct(r.growthChance)} ihtimalle +
-        {dec(r.growthBoost)} artar. Sonuç gizli kalır. Yılın Çöpü yalnızca bir utançtır.
-      </p>
+    <div className="flex flex-col gap-2">
       {data.status === "voting" && data.closesAt && (
-        <p className="font-semibold text-foreground">
-          Oylama {formatKickoff(data.closesAt)} kapanır.
-        </p>
+        <p className="text-sm font-semibold">Oylama {formatKickoff(data.closesAt)} kapanır.</p>
       )}
+      <HowItWorks>
+        <p>
+          Oylama son lig maçından sonra {dec(r.votingDays)} gün açık kalır. Her ödülde 1 oyun var,
+          kapanana kadar değiştirebilirsin; kendi takımının oyuncusuna oy veremezsin. Oylar
+          kapanınca bütün kazananlar birlikte açıklanır.
+        </p>
+        <p>
+          {boosted} kazananının potansiyeli {pct(r.potentialChance)} ihtimalle +
+          {dec(r.potentialBoost)}, gelişim katsayısı da ayrıca {pct(r.growthChance)} ihtimalle +
+          {dec(r.growthBoost)} artar. Sonuç gizli kalır. Yılın Çöpü yalnızca bir utançtır.
+        </p>
+      </HowItWorks>
     </div>
   );
 }

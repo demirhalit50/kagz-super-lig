@@ -30,6 +30,8 @@
   --color-background: #0e141b;
   --color-surface: #17202a;
   --color-surface-2: #1d2833;
+  /* Üçüncü kademe: kartın içindeki kutunun içi, basılı ya da seçili yüzey. */
+  --color-surface-3: #263443;
   --color-border: #243140;
   --color-foreground: #e8eef4;
   --color-muted: #93a4b5;
@@ -96,6 +98,49 @@
     ):active {
       scale: 0.98;
     }
+  }
+}
+
+/*
+ * Yüzey kademeleri (arayüz incelemesi, madde 5). Renkler GAME_DESIGN'daki gibi kalır (zemin,
+ * yüzey, kenarlık); derinlik ışık ve gölgeyle verilir:
+ * - Kart: kenarlıklı her `bg-surface` kutusu. Üst kenarında ince bir ışık, altında yumuşak gölge;
+ *   zeminden böyle ayrılır. Kendi `shadow-*` sınıfı olan bileşen bunu ezer.
+ * - Kartın içindeki kutu `bg-surface-2`, onun da içi ya da seçili hali `bg-surface-3`.
+ * - `.club-glow`: sayfanın tepesinde kulübün renginde soluk bir ışık (renk `--club-color`; kulüp
+ *   yoksa ana renk). İçeriğin arkasında durur, dokunmayı engellemez.
+ * - `.club-hero`: kulüp ve oyuncu başlık kartı; `--hero-color` renginde çapraz bir geçiş.
+ */
+@layer components {
+  :where(.rounded-lg, .rounded-xl).border.bg-surface {
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.045),
+      0 10px 24px -16px rgb(0 0 0 / 0.75);
+  }
+  .club-glow {
+    position: relative;
+    isolation: isolate;
+  }
+  .club-glow::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 18rem;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      120% 100% at 50% 0%,
+      color-mix(in srgb, var(--club-color, var(--color-primary)) 20%, transparent),
+      transparent 70%
+    );
+  }
+  .club-hero {
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--hero-color, var(--color-primary)) 34%, transparent),
+      color-mix(in srgb, var(--hero-color, var(--color-primary)) 8%, transparent) 55%,
+      transparent
+    );
   }
 }
 
