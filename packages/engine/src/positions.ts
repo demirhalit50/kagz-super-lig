@@ -53,6 +53,12 @@ export interface Keyframe {
    * `y`'ye (korner: kale çizgisinin dışı). Topun ekrandaki yerine göre hesaplanır.
    */
   block?: { shooter: Side; d: number; z: number; back?: { r: number; spread: number } };
+  /**
+   * Kaçan pas (yalnızca görsel; bkz. `OUT_TOUCH`): top kayıttaki noktaya iner, alıcıya doğru kaymaz.
+   * Alıcı yetişirse top ondan seker, yetişemezse önünden geçer; ikisinde de sıradaki kayıtla çizgiden
+   * çıkar.
+   */
+  stray?: boolean;
   phase: BallPhase;
 }
 
@@ -106,6 +112,24 @@ export function touchlinePoint(side: Side, fx: number, lane: 0 | 2, out = false)
   const fy = out ? 0 : 0.004;
   return toAbs(side, fx, lane === 0 ? fy : 1 - fy);
 }
+
+/**
+ * Taca çıkan kaçan pas ve uzun top (yalnızca görsel): top boşluğa değil, çizginin dibindeki arkadaşa
+ * gider; o kontrol edemez, top ondan sekip çıkar. Arkadaşın topa değdiği yer, pasın yolu üstünde,
+ * topun çıkacağı yerin `runMin` ile `runMin + runSpan` (desimetre) gerisinde ve yoldan en çok
+ * `drift` (desimetre) yandadır. Top oradan çizgiye `roll` m/s ile yuvarlanır. Pas bundan `minPass`
+ * (desimetre) uzun değilse ya da top, `maxSpeed` m/s ile vurulsa bile, taç atılmadan `margin`
+ * saniye önce çıkmış olamayacaksa top doğrudan çıkar.
+ */
+export const OUT_TOUCH = {
+  runMin: 25,
+  runSpan: 35,
+  drift: 12,
+  roll: 7,
+  minPass: 40,
+  margin: 1,
+  maxSpeed: 26,
+} as const;
 
 /** Auta giden şutta topun kale çizgisini geçtiği mesafe (desimetre; yalnızca görsel). */
 export const MISS_PAST_LINE = 12;

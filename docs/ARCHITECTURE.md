@@ -88,6 +88,8 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 **Hareket (yalnızca görsel):** Maç olaylarla oynandıktan sonra `movement.ts` topun izinden (`Keyframe`: vuruş, taşıma, duran top) yarım saniyelik adımlarla 22 oyuncunun ve topun hareketini hesaplar: her oyuncu hedefine hız, ivme ve yorgunluk sınırıyla koşar (ışınlanma yok). Kareler (`frames`) ve olay anlık görüntüleri (`snapshot`) buradan gelir. `recordFrames: false` iken adım adım hareket yapılmaz, olay anlarında oyuncular hedef konumlarındadır (denge simülasyonu hızlı kalsın diye).
 
+**Ceza sahasında topun yeri:** Top rakip ceza sahasında bir oyuncunun ayağına geldiğinde yeri olay akışından çekilir (`zones.ts` › `boxSpot`: kaleyi görme açısının alandaki sırası; kaleyi aynı açıyla gören yerlerden oyuncuya en yakını) ve bir sonraki aksiyonu çekimin yerine o seçer: ortada, kaleyi gören oyuncu vurur; yanda ya da köşede kalan pas verir ya da çalım atar. Sıra tekdüze çekildiği için pas, çalım ve şut oranları aynı kalır; şutun xG geometri çarpanı da aynı dağılımdan gelir (`boxGeometry`), gol dengesi değişmez.
+
 **Kimlikten bağımsızlık:** Motor oyunculara içeride dizilim yuvası indeksiyle erişir, id ve isimleri yalnızca çıktıya etiket olarak koyar. Adalet testi bunu doğrular.
 
 **Sürüm:** `MatchResult.meta.engineVersion` (`ENGINE_VERSION`, `packages/engine/package.json` ile aynı). Model değişince aynı seed farklı maç üretebilir; maçı yeniden oynatarak doğrulamak için maçın hangi sürümle oynandığı bilinmeli.

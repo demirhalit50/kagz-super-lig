@@ -96,7 +96,7 @@ export function beginDecision(c: MatchContext): void {
   };
 }
 
-/** Seçicinin ağırlıkları ve seçimi (`selector.ts`). */
+/** Seçicinin ağırlıkları ve seçimi (`actions.ts` › `step`). */
 export function noteChoice(weights: Record<Action, number>, action: Action): void {
   if (!sink || !pending) return;
   let total = 0;

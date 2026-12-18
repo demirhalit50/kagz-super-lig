@@ -237,7 +237,10 @@ describe("duran toplar: maçta", () => {
       .sort((a, b) => b.v - a.v || a.i - b.i)[0]!.i;
     for (const r of play(A, B, "auto-taker", 10)) {
       const corner = r.events.find((e) => e.type === "corner" && e.side === "home");
-      if (corner && !r.events.some((e) => e.type === "substitution" && e.seq < corner.seq)) {
+      // Sakatlanan oyuncunun kondisyonu düşer: en iyi ortacı değişebilir, o maç sayılmaz.
+      const changed = (e: MatchResult["events"][number]) =>
+        (e.type === "substitution" || e.type === "injury") && e.seq < corner!.seq;
+      if (corner && !r.events.some(changed)) {
         expect(corner.playerId).toBe(ids(A)[best]);
       }
     }

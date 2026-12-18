@@ -99,6 +99,20 @@ export interface MatchContext {
   possessionDribbles: number;
   /** Son şutun kaydı (gol zorluk puanı için). */
   lastShot: ShotRecord | null;
+  /**
+   * Ceza sahasında topun ayağa geldiği yer (bkz. `zones.ts` › `boxSpot`): `rank` kaleyi görme
+   * açısının sırası (0–1), `x`, `y` takıma göreli nokta (sonuca giren: xG, gol zorluğu), `at`
+   * görseldeki yeri (mutlak, desimetre); `side` ve `holder` kimin ayağında olduğu. Bir sonraki
+   * adımda aksiyonu bu sıra seçer (çekimin yerine), adım onu tüketir.
+   */
+  spot: {
+    rank: number;
+    x: number;
+    y: number;
+    at: [number, number];
+    side: Side;
+    holder: number;
+  } | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
   /** Top kazanıldıktan sonra "top kazanınca" talimatının geçerli olduğu kalan aksiyon sayısı. */
@@ -171,6 +185,7 @@ export function createContext(
     counter: 0,
     possessionDribbles: 0,
     lastShot: null,
+    spot: null,
     onCounter: false,
     regainWindow: 0,
     inTransition: false,
@@ -291,6 +306,8 @@ export function keyframe(
     via?: Keyframe["via"];
     /** Bloklanan şut (bkz. `Keyframe.block`). */
     block?: Keyframe["block"];
+    /** Kaçan pas (bkz. `Keyframe.stray`). */
+    stray?: boolean;
   } = {},
 ): void {
   let xy = point;
@@ -312,6 +329,7 @@ export function keyframe(
     ...(opts.place ? { place: true } : {}),
     ...(kick && opts.via ? { via: opts.via } : {}),
     ...(kick && opts.block ? { block: opts.block } : {}),
+    ...(kick && opts.stray ? { stray: true } : {}),
     phase: opts.phase ?? "open",
   });
 }

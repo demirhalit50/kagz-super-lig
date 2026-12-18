@@ -96,6 +96,8 @@ const MAX_LAUNCH_SHOT = 45;
 const REACH_MARGIN = 0.9;
 /** Ayağa pasta top, alıcının yetişebileceği yere en fazla bu kadar kayar (m). */
 const RECEIVE_SHIFT = 60;
+/** Kaçan pasta (taca çıkacak top; `Keyframe.stray`) iniş yerinin alıcıya doğru en fazla kayması (m). */
+const STRAY_SHIFT = 2;
 /** Bloktan korner için auta seken topun süresi en az bu kadar (s) ve hızı en çok bu kadar (m/s). */
 const BLOCK_OUT_MIN = 0.4;
 const BLOCK_OUT_MAX = 24;
@@ -745,6 +747,11 @@ export function simulateMovement(
         // Şut, sonu taç / aut / gol olsa da (faz "open" değil) gelen topu bekler: önceden duran
         // toptan ortada kafa vuruşu top havadayken, kafacıya ulaşmadan çıkıyordu.
         const kicks = k.phase === "open" || k.speed >= BALL_SPEED.shot;
+        // Kaçan pas taca çıkarken (`stray`): top önce pasın gittiği yere varır, oradan çizgiye
+        // gider; pas gecikmiş olsa da top havadayken yön değiştirmez.
+        if (stepping && keyframes[kIdx - 1]?.stray && flight && !flight.fetch && flight.t1 > now) {
+          break;
+        }
         if (stepping && kicks && now < start + KICK_WAIT) {
           // Pas ve şut, gelen top vurana ulaşınca çıkar (tek vuruş, kafa, vole): yoksa top havadayken
           // yön değiştirir. Sahipsiz top (top kapmadan sonra) da vuran ona yetişince vurulur.
@@ -816,7 +823,12 @@ export function simulateMovement(
           const ox = kx;
           const oy = ky;
           // Kesilen pasta top yoldan az sapar: yetişemeyen savunmacı yuvarlanan topa koşar.
-          const maxShift = holder >= 0 && holder < 11 !== target < 11 ? CUT_SHIFT : RECEIVE_SHIFT;
+          // Kaçan pas (taca çıkacak) hedefinden kaymaz: alıcı yetişemezse top önünden geçer.
+          const maxShift = k.stray
+            ? STRAY_SHIFT
+            : holder >= 0 && holder < 11 !== target < 11
+              ? CUT_SHIFT
+              : RECEIVE_SHIFT;
           const gx = ox - px[target]!;
           const gy = oy - py[target]!;
           const gap = len(gx, gy);
