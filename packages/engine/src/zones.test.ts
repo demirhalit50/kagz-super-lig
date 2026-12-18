@@ -4,6 +4,8 @@ import {
   BANDS,
   LANES,
   bandThird,
+  boxGeometry,
+  boxSpot,
   inBox,
   mirrorZone,
   outputZone,
@@ -77,5 +79,102 @@ describe("bölge modeli", () => {
       expect(cx).toBeCloseTo((lo + hi) / 2, 9);
       expect(cy).toBeCloseTo((z.lane + 0.5) / 3, 9);
     }
+  });
+});
+
+describe("ceza sahasında topun yeri", () => {
+  const RANKS = Array.from({ length: 400 }, (_, i) => (i + 0.5) / 400);
+  /** Takıma göreli noktadan: kale çizgisine uzaklık ve kale ortasından yana uzaklık (metre). */
+  const metres = ([x, y]: [number, number]) => [(1 - x) * 105, Math.abs(y - 0.5) * 68] as const;
+
+  it("her yer ceza sahasının içinde; noktalar alana yayılır", () => {
+    let left = 0;
+    for (const rank of RANKS) {
+      for (const [jx, jy] of [
+        [0, 0],
+        [0.5, 0.5],
+        [0.999, 0.999],
+      ] as const) {
+        const [x, y] = boxSpot(rank, jx, jy);
+        const [depth, wide] = metres([x, y]);
+        expect(depth).toBeGreaterThan(2.4);
+        expect(depth).toBeLessThan(16.5);
+        expect(wide).toBeLessThan(11);
+        expect(y).toBeGreaterThan(1 / 3);
+        expect(y).toBeLessThan(2 / 3);
+      }
+      if (boxSpot(rank)[1] < 0.5) left++;
+    }
+    // Sol ve sağ yarı eşit: karar bir tarafa yatmaz.
+    expect(left / RANKS.length).toBeGreaterThan(0.45);
+    expect(left / RANKS.length).toBeLessThan(0.55);
+  });
+
+  it("sıra yükseldikçe yer kaleyi daha iyi görür: düşük sıra yanda, yüksek sıra ortada ve yakında", () => {
+    const low = RANKS.filter((r) => r < 0.3).map((r) => metres(boxSpot(r)));
+    const high = RANKS.filter((r) => r > 0.8).map((r) => metres(boxSpot(r)));
+    const mean = (xs: (readonly [number, number])[], k: 0 | 1) =>
+      xs.reduce((a, b) => a + b[k], 0) / xs.length;
+    expect(mean(low, 1)).toBeGreaterThan(7);
+    expect(mean(high, 1)).toBeLessThan(3.5);
+    expect(mean(high, 0)).toBeLessThan(mean(low, 0));
+    // Penaltı noktası çevresi (kaleye 9–13 m, ortadan en çok 3 m) sıranın üst yarısında: pas dilimi
+    // (sıranın altı) buraya düşmez. Maçtaki paylar `box-spot.test.ts`'te.
+    for (const rank of RANKS) {
+      const [depth, wide] = metres(boxSpot(rank));
+      if (depth >= 9 && depth <= 13 && wide <= 3) expect(rank).toBeGreaterThan(0.55);
+    }
+  });
+
+  it("oyuncunun yeri verilirse kaleyi aynı açıyla gören yerlerden ona en yakını seçilir", () => {
+    // Alan 24 × 24 hücre; sırası en çok 14 hücre uzak olanlar eş sayılır (`SPOT.window`).
+    const CELLS = 24 * 24;
+    const sameView = (rank: number) => {
+      const at = Math.floor(rank * CELLS);
+      const out: string[] = [];
+      for (let i = Math.max(0, at - 14); i <= Math.min(CELLS - 1, at + 14); i++) {
+        out.push(boxSpot((i + 0.5) / CELLS).join());
+      }
+      return out;
+    };
+    const metresTo = (p: [number, number], q: readonly [number, number]) =>
+      Math.hypot((p[0] - q[0]) * 105, (p[1] - q[1]) * 68);
+    let leftSide = 0;
+    let rightSide = 0;
+    for (const rank of RANKS) {
+      const plain = boxSpot(rank);
+      for (const near of [
+        [0.9, 0.4],
+        [0.9, 0.6],
+        [0.95, 0.5],
+      ] as const) {
+        const spot = boxSpot(rank, 0.5, 0.5, near);
+        // Oyuncuya en az düz seçim kadar yakın; kaleyi görme açısı neredeyse aynı (karar değişmez).
+        expect(metresTo(spot, near)).toBeLessThanOrEqual(metresTo(plain, near) + 1e-9);
+        expect(sameView(rank)).toContain(spot.join());
+      }
+      if (boxSpot(rank, 0.5, 0.5, [0.9, 0.4])[1] < 0.5) leftSide++;
+      if (boxSpot(rank, 0.5, 0.5, [0.9, 0.6])[1] > 0.5) rightSide++;
+    }
+    // Solda duran oyuncuya top solda, sağdakine sağda gelir (tam ortadaki birkaç yer dışında).
+    expect(leftSide / RANKS.length).toBeGreaterThan(0.9);
+    expect(rightSide / RANKS.length).toBeGreaterThan(0.9);
+    // Yer verilmezse seçim değişmez.
+    expect(boxSpot(0.3, 0.5, 0.5, undefined)).toEqual(boxSpot(0.3));
+  });
+
+  it("şut çarpanı sırayla artar ve ortalaması ~1: gol dengesi değişmez", () => {
+    let sum = 0;
+    let prev = 0;
+    for (const rank of RANKS) {
+      const g = boxGeometry(rank);
+      expect(g).toBeGreaterThanOrEqual(prev);
+      prev = g;
+      sum += g;
+    }
+    expect(sum / RANKS.length).toBeCloseTo(1, 1);
+    expect(boxGeometry(0)).toBeLessThan(boxGeometry(1));
+    expect(boxGeometry(-1)).toBe(boxGeometry(0));
+    expect(boxGeometry(2)).toBe(boxGeometry(1));
   });
 });

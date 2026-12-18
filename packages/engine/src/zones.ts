@@ -136,3 +136,93 @@ export function geometryFactor(zone: Zone, x: number, y: number): number {
   const f = 0.5 + 0.5 * ratio;
   return f < 0.4 ? 0.4 : f > 2 ? 2 : f;
 }
+
+// --- Ceza sahasında topun yeri ---
+
+/**
+ * Ceza sahasında topun ayağa geldiği alan (metre): kale çizgisine 2,5–15,5 m, kale ortasından en çok
+ * 10,8 m yana (orta koridorun içi). Alan `SPOT.steps`² hücreye bölünür ve hücreler kaleyi görme
+ * açısına göre sıralanır. `window`: sırası bu kadar hücre yakın olanlar (alanın ~%5'i, kaleyi aynı
+ * açıyla gören yay) eş sayılır; aralarından oyuncuya en yakını seçilir.
+ */
+const SPOT = { near: 2.5, far: 15.5, half: 10.8, steps: 24, window: 14 } as const;
+const SPOT_CELL_X = (SPOT.far - SPOT.near) / SPOT.steps / LENGTH_M;
+const SPOT_CELL_Y = (2 * SPOT.half) / SPOT.steps / WIDTH_M;
+
+/** Hücre merkezleri (takıma göreli), kaleyi en kötü görenden en iyi görene. */
+const BOX_SPOTS: readonly (readonly [number, number])[] = (() => {
+  const cells: { x: number; y: number; view: number; i: number }[] = [];
+  for (let i = 0; i < SPOT.steps; i++) {
+    for (let j = 0; j < SPOT.steps; j++) {
+      const x = 1 - SPOT.far / LENGTH_M + (i + 0.5) * SPOT_CELL_X;
+      const y = 0.5 - SPOT.half / WIDTH_M + (j + 0.5) * SPOT_CELL_Y;
+      cells.push({ x, y, view: shotGeometry(x, y).view, i: cells.length });
+    }
+  }
+  // Eşit açıda (sol ve sağ simetrik hücreler) sıra hücre numarasına göre: her platformda aynı.
+  cells.sort((a, b) => a.view - b.view || a.i - b.i);
+  return cells.map((c) => [c.x, c.y] as const);
+})();
+
+/**
+ * Ceza sahasında topun yeri (takıma göreli): `rank` 0–1, kaleyi görme açısının alandaki sırası
+ * (0 en kötü: ceza sahasının yanları ve uzak köşeleri; 1 en iyi: kale ağzı, ortası). Sıra tekdüze
+ * çekilirse noktalar alana tekdüze dağılır. `jx`, `jy` 0–1: hücrenin içindeki yer (görsel).
+ * `near` (takıma göreli nokta; oyuncunun durduğu yer) verilirse kaleyi aynı açıyla gören yerlerden
+ * (`SPOT.window`) ona en yakını seçilir: top oyuncunun bulunduğu tarafa, yakınına gelir. Rastgele
+ * sayı tüketmez.
+ *
+ * Yer kararı belirler (`actions.ts` › `step`): ortada, kaleyi gören oyuncu vurur; yanda kalan pas
+ * verir ya da çalım atar.
+ */
+export function boxSpot(
+  rank: number,
+  jx = 0.5,
+  jy = 0.5,
+  near?: readonly [number, number],
+): [number, number] {
+  const n = BOX_SPOTS.length;
+  const at = rank <= 0 ? 0 : rank >= 1 ? n - 1 : Math.floor(rank * n);
+  let cell = BOX_SPOTS[at]!;
+  if (near) {
+    let best = Infinity;
+    const hi = Math.min(n - 1, at + SPOT.window);
+    for (let i = Math.max(0, at - SPOT.window); i <= hi; i++) {
+      const c = BOX_SPOTS[i]!;
+      const dx = (c[0] - near[0]) * LENGTH_M;
+      const dy = (c[1] - near[1]) * WIDTH_M;
+      const d = dx * dx + dy * dy;
+      // Eşitlikte küçük sıra numarası kalır: her platformda aynı.
+      if (d < best) {
+        best = d;
+        cell = c;
+      }
+    }
+  }
+  return [cell[0] + (jx - 0.5) * SPOT_CELL_X, cell[1] + (jy - 0.5) * SPOT_CELL_Y];
+}
+
+/** `zonePoint` ızgarasında ceza sahasının xG geometri çarpanları, küçükten büyüğe. */
+const BOX_GEOMETRY: readonly number[] = (() => {
+  const box: Zone = { band: 4, lane: 1 };
+  const steps = 24;
+  const out: number[] = [];
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < steps; j++) {
+      const [x, y] = zonePoint(box, (i + 0.5) / steps, (j + 0.5) / steps);
+      out.push(geometryFactor(box, x, y));
+    }
+  }
+  return out.sort((a, b) => a - b);
+})();
+
+/**
+ * Ceza sahasından, topun geldiği yerden çekilen şutun xG geometri çarpanı. `rank` 0–1: şut çekilen
+ * yerlerin (kaleyi iyi gören yerlerin) kendi içindeki sırası; 1 en iyi. Dağılımı, bölgede rastgele
+ * bir noktadan çekilen şutun çarpanıyla aynıdır (ortalama ~1): gol dengesi değişmez, daha iyi yer
+ * daha yüksek xG verir.
+ */
+export function boxGeometry(rank: number): number {
+  const n = BOX_GEOMETRY.length;
+  return BOX_GEOMETRY[rank <= 0 ? 0 : rank >= 1 ? n - 1 : Math.floor(rank * n)]!;
+}

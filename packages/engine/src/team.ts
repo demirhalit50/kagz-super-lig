@@ -272,6 +272,32 @@ function attackPosition(team: TeamState, slot: number, zone: Zone): [number, num
   return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, zoneCenter(zone)[0]);
 }
 
+/**
+ * Top takıma göreli (`x`, `y`) noktasına giderken dizilişte o noktaya en yakın duran saha oyuncusu
+ * (kaleci, `exclude` ve oyundan atılanlar hariç); yoksa −1. Yalnızca görsel seçimlerde kullanılır
+ * (ör. taca çıkan pasın gittiği arkadaş): rastgele sayı tüketmez.
+ */
+export function nearestOutfield(team: TeamState, x: number, y: number, exclude = -1): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 1; i < team.slots.length; i++) {
+    if (i === exclude || team.sentOffAt[i] !== Infinity) continue;
+    const [px, py] = attackShape(team.slots[i]!, team.bias[i]!, team.ins, x);
+    // Saha boyu ene göre uzun: mesafe metreye yakın ölçülür (105 × 68).
+    const d = (px - x) * (px - x) * 2.4 + (py - y) * (py - y);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Yuvanın hücumdaki yeri (takıma göreli), top boyda `ballX`'teyken (bkz. `shape.ts`). */
+export function attackSpot(team: TeamState, slot: number, ballX: number): [number, number] {
+  return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, ballX);
+}
+
 /** Yuvanın savunmadaki yeri, top (kendi bakışından) `zone` merkezindeyken (bkz. `shape.ts`). */
 function defendPosition(team: TeamState, slot: number, zone: Zone): [number, number] {
   const [bx, by] = zoneCenter(zone);
