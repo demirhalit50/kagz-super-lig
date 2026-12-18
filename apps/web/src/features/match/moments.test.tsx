@@ -208,9 +208,13 @@ describe("sahada gol anı ve olay şeridi", () => {
   it("maç akarken sarı kart şeridi belirir, birkaç saniye sonra kalkar", () => {
     vi.useFakeTimers();
     const card = match.events.find((e) => e.type === "yellowCard")!;
-    const name = [...match.lineups!.home, ...match.lineups!.away].find(
-      (p) => p.playerId === card.playerId,
-    )!.name;
+    // Kartı gören oyuna sonradan girmiş olabilir: adı yedeklerde aranır (şerit de öyle bulur).
+    const name = [
+      ...lineups.home,
+      ...lineups.away,
+      ...(lineups.bench?.home ?? []),
+      ...(lineups.bench?.away ?? []),
+    ].find((p) => p.playerId === card.playerId)!.name;
     const view = render(stage({ t: card.t - 1, playing: true }));
     expect(document.querySelector("[data-moment]")).toBeNull();
 
