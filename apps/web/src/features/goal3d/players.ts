@@ -1,3 +1,4 @@
+import { airStep } from "./aerial";
 import { dribbleStep, runningStyle } from "./gait";
 import { dressPlayer } from "./appearance";
 import type { DuelCue } from "./duels";
@@ -673,7 +674,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     setNumber: appearance.setNumber,
     group: g,
     update(x, z, t, dt, ball, snap, cue, condition = 100, defending = false, cut = 0, brake = 0) {
+      // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
+      const aerial = keeper || step ? undefined : airStep(o.actions, o.side, o.slot, t, x, z);
+      if (aerial) {
+        x = aerial.cx;
+        z = aerial.cz;
+        if (aerial.weight) cue = undefined;
+      }
       if (step) {
         x = step.x;
         z = step.z;
@@ -856,6 +864,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           want,
           smooth(act.target ? -0.39 : -0.21, act.target ? -0.21 : -0.11, strikePhase),
         );
+      if (aerial) yaw = turn(yaw, aerial.yaw, aerial.weight);
       appearance.updateExpression(
         t,
         speed,
@@ -910,7 +919,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         g.position.z += dz * hold;
       }
       const playing =
-        act && def && !proceduralSave && !act.target && !manual(act.kind)
+        act && def && !proceduralSave && !act.target && !act.air && !manual(act.kind)
           ? shotWeights(act.kind, el, pick(act), def)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
@@ -1005,7 +1014,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         }
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
-      if (act?.target || act?.stance) {
+      if (aerial?.weight) football.aerial(aerial);
+      else if (act?.target || act?.stance) {
         if (act.target) football.drive(act, strikePhase, style, fatigue);
         else football.kick(act.kind, t - act.t, lasts(act), act.kick);
         const stance = act.stance;
@@ -1199,7 +1209,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             ? smooth(0, tip ? 0.055 : 0.1, phase)
             : smooth(0.37, 0.81, phase);
           contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
-        } else if (!act.stance && manual(act.kind) && phase > -0.12 && phase < 0.09) {
+        } else if (!act.air && !act.stance && manual(act.kind) && phase > -0.12 && phase < 0.09) {
           const toe = toes[act.kick?.foot === 1 ? 0 : 1];
           if (toe) {
             toe.getWorldPosition(contact.point);

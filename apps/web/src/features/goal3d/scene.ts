@@ -475,6 +475,8 @@ export function createGoalScene(
       for (const action of opts.actions) {
         if (action.drive?.kind && t >= action.drive.release && t <= action.drive.end)
           spin = action.drive;
+        if (action.drive?.cross && t >= action.drive.cross.start && t <= action.drive.end)
+          footInfluence = 0;
         const plan = action.preparation;
         if (!plan || t < plan.start - 0.1 || t > plan.release + 0.25) continue;
         const inFlight = action.drive && t >= action.drive.end;

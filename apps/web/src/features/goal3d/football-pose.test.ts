@@ -814,6 +814,12 @@ it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
       const heel = bone("foot_" + base),
         bent = kneeAngle(hit);
       const shoulders = bone("upperarm_l").sub(bone("upperarm_r"));
+      // Topuk destek bacağının arkasına kaymasın, yükü alan diz kilitlenmesin.
+      const width = bone("foot_" + hit).sub(heel);
+      expect(foot * (width.x * Math.cos(yaw) - width.z * Math.sin(yaw))).toBeGreaterThan(0.34);
+      expect(kneeAngle(base)).toBeGreaterThan(122);
+      expect(kneeAngle(base)).toBeLessThan(160);
+      expect(bone("hand_" + base).distanceTo(bone("upperarm_" + base))).toBeGreaterThan(0.48);
       expect(at(-0.065).gap).toBeGreaterThan(0.15);
       for (const t of [-0.012, 0, 0.012]) {
         const { gap, floor } = at(t);
@@ -837,6 +843,77 @@ it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
       at(0.1);
       expect(shoulders.angleTo(bone("upperarm_l").sub(bone("upperarm_r")))).toBeGreaterThan(0.45);
       expect(Math.abs(at(0).gap)).toBeLessThan(0.01);
+    }
+  },
+);
+
+it.each(["header", "volley", "scissor"] as const)(
+  "%s iki tarafta da küreye değer, oyuncu inişte çimin altına geçmez",
+  (kind) => {
+    for (const foot of [-1, 1]) {
+      const { rig, bone, action } = pose(kind === "header" ? "header" : "volley", 9);
+      const high = kind === "scissor",
+        header = kind === "header";
+      const height = header ? 2.03 : high ? 1.7 : 0.89;
+      const x = header ? 0 : foot * (high ? 0.51 : 0.22),
+        z = header ? 0.24 : high ? 0.66 : 0.87;
+      const at = { x: 0, z: 0 };
+      const ball = new THREE.Vector3(x, height + 0.11, z);
+      action.t = 2 - ACTION_LEAD[action.kind];
+      action.air = {
+        kind,
+        foot,
+        height,
+        x,
+        z,
+        release: 2,
+        striker: {
+          slot: 9,
+          yaw: 0,
+          start: 1,
+          ...at,
+          from: at,
+          exit: at,
+          recover: 1.6,
+          jump: header ? 0.39 : high ? 0.38 : 0,
+        },
+      };
+      const show = (t: number) => rig.update(0, 0, 2 + t, 0, ball, true);
+      show(0);
+      if (header) {
+        const face = rig.group
+          .getObjectByName("Head")!
+          .localToWorld(new THREE.Vector3(0, 0.148, 0.082));
+        expect(face.distanceTo(ball)).toBeCloseTo(0.11, 3);
+        expect(Math.abs(bone("calf_l").y - bone("calf_r").y)).toBeGreaterThan(0.1);
+      } else {
+        const shoe = rig.group
+          .getObjectByName(foot === 1 ? "foot_l" : "foot_r")!
+          .getObjectByName("Boot") as THREE.Mesh;
+        const vertices = shoe.geometry.getAttribute("position");
+        const v = new THREE.Vector3();
+        shoe.updateWorldMatrix(true, false);
+        let distance = Infinity;
+        for (let i = 0; i < vertices.count; i++) {
+          v.fromBufferAttribute(vertices, i).applyMatrix4(shoe.matrixWorld);
+          distance = Math.min(distance, v.distanceTo(ball));
+        }
+        expect(Math.abs(distance - 0.11)).toBeLessThan(0.01);
+        const support = bone(foot === 1 ? "ball_r" : "ball_l").y;
+        if (high) {
+          expect(support).toBeGreaterThan(0.25);
+          expect(Math.abs(bone("Head").x - bone("pelvis").x)).toBeGreaterThan(0.35);
+        } else expect(support).toBeLessThan(0.08);
+      }
+      const contact = bone("pelvis");
+      for (let i = -12; i <= 30; i++) {
+        show(i / 30);
+        for (const part of ["ball_r", "ball_l", "hand_l", "hand_r", "Head"])
+          expect(bone(part).y).toBeGreaterThan(0);
+      }
+      if (header || high) expect(bone("pelvis").y).toBeLessThan(contact.y - 0.15);
+      show(0);
+      expect(contact.distanceTo(bone("pelvis"))).toBeLessThan(0.001);
     }
   },
 );

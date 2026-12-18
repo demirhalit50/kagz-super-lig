@@ -148,7 +148,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
   // Vuruşa göre tabanı çimin üzerinde tut, sonra kramponu topa doğru
   // kaydır. Kürenin ilk değdiği yüzey bileğin hedefini belirler.
   // Bir bacakta aynı teknik sürerken geometri tekrar taranmaz.
-  function calibrate(leg: Leg, foot: number, plan: StrikePlan) {
+  function calibrate(leg: Leg, foot: number, plan: Pick<StrikePlan, "kind" | "opening" | "pitch">) {
     if (leg.kind === plan.kind) return true;
     const shoe = leg.c.getObjectByName("Boot");
     if (!(shoe instanceof THREE.Mesh)) return false;
@@ -176,9 +176,35 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     return true;
   }
 
+  // Savrulan bacak destek dizinin arkasına çaprazlanmasın. Topuk
+  // kalçanın dışından yükselir, uyluk öne gelince bilek geride kalır.
+  function chamber(
+    foot: number,
+    yaw: number,
+    x: number,
+    z: number,
+    width: number,
+    height: number,
+    back: number,
+    w: number,
+  ) {
+    const leg = legs[foot === 1 ? 0 : 1];
+    if (!leg || !w) return;
+    face(leg, yaw + foot * 0.32, 1.96, w);
+    leg.a.getWorldPosition(hip);
+    leg.b.getWorldPosition(knee);
+    leg.c.getWorldPosition(ankle);
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    goal
+      .set(x + foot * width * cos - back * sin, height, z - foot * width * sin - back * cos)
+      .lerp(ankle, 1 - w);
+    solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
+  }
+
   function impact(
     foot: number,
-    plan: StrikePlan,
+    plan: Pick<StrikePlan, "kind" | "opening" | "pitch">,
     yaw: number,
     x: number,
     z: number,
@@ -215,5 +241,5 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     goal.set(x, y, z).sub(toe.getWorldPosition(from)).multiplyScalar(w).add(ankle);
     solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
   }
-  return { release, plant, strike, impact, support };
+  return { release, plant, strike, impact, support, chamber };
 }

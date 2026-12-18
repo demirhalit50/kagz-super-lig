@@ -1,3 +1,4 @@
+import { mirrorAir } from "./aerial";
 import { driveHeight } from "./strike";
 import { planCover } from "./cover";
 import { planDuels } from "./duels";
@@ -26,6 +27,7 @@ export function motionWindow(
   const flights = shotFlights(recent, actions);
   if (swapped) {
     for (const a of actions) {
+      if (a.air) a.air = mirrorAir(a.air);
       if (a.stance)
         a.stance = { ...a.stance, x: -a.stance.x, z: -a.stance.z, yaw: a.stance.yaw + Math.PI };
       if (a.saveOrigin) a.saveOrigin = { x: -a.saveOrigin.x, z: -a.saveOrigin.z };
@@ -39,7 +41,7 @@ export function motionWindow(
     height(t: number, frame: PositionFrame) {
       const recorded = (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
-        if (path && t >= release && t <= end) return driveHeight(path, t);
+        if (path && t >= (path.cross?.start ?? release) && t <= end) return driveHeight(path, t);
       const i = eventCountAt(recent, t) - 1;
       const e = recent[i];
       const next = recent[i + 1];
