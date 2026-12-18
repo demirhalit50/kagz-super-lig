@@ -8,6 +8,7 @@ Hepsi **CC0 1.0** (kamu malı): repoda tutulabilir, isim vermek zorunlu değil; 
 | `music/drive.mp3`            | Zane Little Music: [Drive](https://opengameart.org/content/drive-0)                                                                   | CC0    |
 | `music/hella-bumps.mp3`      | The Cynic Project / pixelsphere.org: [Hella Bumps](https://opengameart.org/content/hella-bumps-menu-music)                            | CC0    |
 | `music/action-track.mp3`     | LushoGames: [Action Track](https://opengameart.org/content/action-track)                                                              | CC0    |
+| `music/match-opening.mp3`    | LushoGames, Action Track (yukarıdaki kaydın 6–27. saniyeleri, maç önü için 32 kHz)                                                    | CC0    |
 | `sfx/applause.mp3`           | eXpl0it3r: [Applause in a large hall or church](https://opengameart.org/content/applause-in-a-large-hall-or-church)                   | CC0    |
 | `club/anthem/hero.mp3`       | Zane Little Music: [It Takes a Hero](https://opengameart.org/content/it-takes-a-hero)                                                 | CC0    |
 | `club/anthem/legend.mp3`     | CodeManu: [A Legend Will Rise (orchestral)](https://opengameart.org/content/a-legend-will-rise-orchestral)                            | CC0    |

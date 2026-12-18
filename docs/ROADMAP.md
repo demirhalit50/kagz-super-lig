@@ -49,6 +49,7 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [3D] (motor ve web) Pas V12. Taktiğe göre yerden pas hızı, ilk kontrol, tek pas ve ver-kaç koşusu. Canlı maç ve tekrarda aynı ayak içi teması.
 - [x] [3D] (motor ve web) Pas V13. Taktiğe ve oyuncuya göre verkaç, ara pası, pas sonrası boş alan koşusu ve yerden paslarda krampon teması.
 - [x] [3D] (web) Maç önü, canlı bekleme ve tam tekrarda takım tanıtımı ve ilk 11 animasyonları.
+- [x] [3D] (web) Maç önü tanıtımında müzik ve tribün sesleri, tünelden iki sıra halinde çıkış ve sahaya açılan yayın kamerası.
 - [x] [3D] (web) Maç günü görünümü ve son maç özeti, 3D oyuncu profili, mevki radarı ve form grafiği, isteğe bağlı arayüz sesleri.
 - [x] [3D] (web) Ana sayfada maç kartı, forma ve ışık, menü geçişleri, haftalık sıra hareketi, yıldız oyuncu ve transfer imzası.
 - [x] [3D] Top kaybında geriye koşu, savunma hattı, pas için boş alana açılma ve aynı takımın koşu yollarını ayırma. Vuruşta ağırlık aktarımı, kalecinin tek ayaktan itişi ve kornere çelme hareketi güncellendi.

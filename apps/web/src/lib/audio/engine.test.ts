@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APPLAUSE_URL, SCENE_RELEASE_MS, SoundEngine, type SoundEngineDeps } from "./engine";
+import {
+  APPLAUSE_URL,
+  OPENING_URL,
+  SCENE_RELEASE_MS,
+  SoundEngine,
+  type SoundEngineDeps,
+} from "./engine";
 import { SOUND_PREFS_KEY } from "./prefs";
 
 /** Web Audio'nun test için yeten kadarı: düğümler bağlanır, kaç tane kurulduğu sayılır. */
@@ -163,6 +169,47 @@ describe("ses motoru", () => {
     expect(music.play).toHaveBeenCalled();
     document.dispatchEvent(new Event("pointerup"));
     expect(createContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("tanıtımda müzik ve çıkış alkışı aynı saate bağlı, atlayınca ikisi de durur", async () => {
+    const { engine, ctx } = setup();
+    engine.update({ enabled: true });
+    engine.enterMatch();
+    const nodes = vi.spyOn(ctx, "createBufferSource");
+    const stop = engine.startOpening(5, 13, 20);
+    await vi.advanceTimersByTimeAsync(0);
+    const sources = nodes.mock.results.map((r) => r.value);
+    expect(sources).toHaveLength(2);
+    expect(sources.some((n) => n.start.mock.calls[0][0] === 8)).toBe(true);
+    expect(sources.some((n) => n.start.mock.calls[0][1] === 5)).toBe(true);
+    stop();
+    for (const n of sources) expect(n.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("müzik tercihi kapalıyken yalnızca alkış, maç sesleri kapalıyken hiçbiri indirilmez", async () => {
+    const fetch = vi.fn(async () => ({ duration: 21 }) as AudioBuffer);
+    const { engine } = setup(undefined, fetch);
+    engine.update({ enabled: true, match: false, music: false });
+    engine.enterMatch();
+    const stop = engine.startOpening(0, 13, 20);
+    expect(fetch).not.toHaveBeenCalled();
+    engine.update({ match: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(expect.anything(), APPLAUSE_URL);
+    engine.update({ music: true });
+    expect(fetch).toHaveBeenCalledWith(expect.anything(), OPENING_URL);
+    stop();
+  });
+
+  it("geç indirilen ses atlanan tanıtımdan sonra çalmaz", async () => {
+    const { engine, ctx } = setup();
+    engine.update({ enabled: true });
+    engine.enterMatch();
+    const nodes = vi.spyOn(ctx, "createBufferSource");
+    engine.startOpening(0, 13, 20)();
+    await vi.runAllTimersAsync();
+    expect(nodes).not.toHaveBeenCalled();
   });
 
   describe("kulüp marşı ve gol müziği", () => {

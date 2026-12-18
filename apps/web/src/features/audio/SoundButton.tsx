@@ -94,7 +94,7 @@ export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () 
           </li>
           <SwitchRow
             title="Menü müziği"
-            description="Ekranlar arasında gezerken telifsiz müzik."
+            description="Menülerde ve maç önü tanıtımında müzik."
             on={prefs.music}
             disabled={!prefs.enabled}
             onChange={(music) => set({ music })}
@@ -108,7 +108,7 @@ export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () 
           />
           <SwitchRow
             title="Maç sesleri"
-            description="Maç oynarken tribün uğultusu, gol coşkusu ve hakem düdüğü."
+            description="Sahaya çıkışta alkış, maçta tribün ve hakem sesleri."
             on={prefs.match}
             disabled={!prefs.enabled}
             onChange={(match) => set({ match })}
