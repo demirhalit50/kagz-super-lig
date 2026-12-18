@@ -2189,7 +2189,7 @@ export const handlers = [
     return myDecor(user);
   }),
   handle(contract.getMatchDecor, ({ params }) => {
-    const f = seasonFixtures().find((x) => x.id === params.fixtureId);
+    const f = anyFixture(params.fixtureId);
     if (!f) return error(404, "not_found", "Maç bulunamadı");
     return matchDecor(f.homeClubId, f.awayClubId);
   }),

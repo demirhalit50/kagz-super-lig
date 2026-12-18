@@ -1883,6 +1883,8 @@ export const useMatchDecor = (fixtureId: string | undefined, enabled = true) =>
     queryFn: () => api.getMatchDecor({ params: { fixtureId: fixtureId! } }),
     enabled: !!fixtureId && enabled && isFeatureReady("stadiumDecor"),
     staleTime: 60_000,
+    // Süs yüklenemezse maç ekranı bozulmaz: 3D varsayılan panoları çizer.
+    throwOnError: false,
   });
 
 /** Admin: stadyum süsünün yazısını ya da özel pankart görselini sil. */
