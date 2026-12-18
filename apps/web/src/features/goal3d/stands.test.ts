@@ -112,3 +112,26 @@ describe("3D tribün ve seyirci", () => {
     expect(color.getW(0)).toBe(1);
   });
 });
+
+it("bayraklar saha dışında, takım renklerinde ve tek geometride kalır", async () => {
+  const { supporterFlags } = await import("./upper-tier");
+  const { mesh } = supporterFlags(
+    { primary: "#003399", secondary: "#ffffff" },
+    { primary: "#ffee00", secondary: "#000000" },
+  );
+  const positions = mesh.geometry.getAttribute("position");
+  const cloth = mesh.geometry.getAttribute("cloth");
+  expect(positions.count).toBe(cloth.count);
+  expect(positions.count).toBeLessThan(4000);
+  let nearest = Infinity;
+  for (let i = 0; i < positions.count; i++) {
+    nearest = Math.min(
+      nearest,
+      Math.max(Math.abs(positions.getX(i)) - 52.5, Math.abs(positions.getZ(i)) - 34),
+    );
+  }
+  expect(nearest).toBeGreaterThan(SIDE_GAP);
+  expect(Array.isArray(mesh.material)).toBe(false);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});

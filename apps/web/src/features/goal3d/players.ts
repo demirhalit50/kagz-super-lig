@@ -38,7 +38,9 @@ export interface PlayerRig {
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
   /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
-  contact?: { point: THREE.Vector3; weight: number };
+  contact?: { point: THREE.Vector3; weight: number; held: boolean };
+  /** Görsel gövdenin yerel ötelemesi. */
+  bodyOffset?: THREE.Vector3;
   /** Konum ve maç saati değişince çağrılır; `dt` maç saniyesi (0: durdu, `snap`: atladı). */
   update(
     x: number,
@@ -565,6 +567,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
   const initialStride = (variant % 10) / 10;
   let stride = initialStride;
+  const cadence = 0.96 + (variant % 11) * 0.008;
+  let gaze = 0;
   let acceleration = 0;
   let bank = 0;
   let speed = 0;
@@ -573,13 +577,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   /** Yumuşatılmış hareket yönü, radyan. */
   let heading = 0;
   const nativeStride = !has("jogF");
-  const contact = { point: new THREE.Vector3(), weight: 0 };
+  const contact = { point: new THREE.Vector3(), weight: 0, held: false };
   const otherHand = new THREE.Vector3();
   const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
   const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
 
   return {
     contact,
+    bodyOffset: body.position,
     setDistant: appearance.setDistant,
     setIdentity: appearance.setIdentity,
     setNumber: appearance.setNumber,
@@ -594,7 +599,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const old = speed;
         speed += (measured - speed) * (1 - Math.exp(-dt * 7));
         // İlk adımda gecikmeli gövde hızını kullanmak ayakların hızla patinaj yapmasına yol açar.
-        stride = (stride + moved / (strideLength(measured) * (1 - 0.075 * fatigue))) % 1;
+        stride =
+          (stride +
+            (moved * cadence) /
+              (strideLength(measured) *
+                (1 - 0.075 * fatigue - (cue?.kind === "carry" ? 0.06 * cue.weight : 0)))) %
+          1;
         const before = heading;
         if (moved > 1e-4) {
           const direction = Math.atan2(x - last.x, z - last.y);
@@ -607,6 +617,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (reset) {
         speed = acceleration = bank = 0;
         stride = initialStride;
+        gaze = 0;
       }
       const ballDist = Math.hypot(ball.x - x, ball.z - z);
       // Koşarken koştuğu yöne, dururken topa bakar. Kaleci hızlı koşmuyorsa hep topa bakar (yana
@@ -736,11 +747,25 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       football.clear();
       mixer.update(snap ? 0 : Math.max(0, dt));
 
+      if (reset || keeper || act || (cue && cue.kind !== "carry")) football.releaseFoot();
       if (!keeper && !act) {
         if (cue && cue.kind !== "carry") football.duel(cue);
         else {
-          const gaze = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
-          football.run(speed, acceleration, bank, stride, gaze, fwd, fatigue);
+          const glance = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          gaze +=
+            (THREE.MathUtils.clamp(glance, -0.58, 0.58) - gaze) *
+            (1 - Math.exp(-Math.max(0, dt) * 8));
+          football.run(
+            speed,
+            acceleration,
+            bank,
+            stride,
+            gaze,
+            fwd,
+            fatigue,
+            cue?.weight ?? 0,
+            cadence,
+          );
         }
       }
       if (act && manual(act.kind)) football.kick(act.kind, t - act.t, lasts(act), act.kick);
@@ -758,6 +783,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         );
       }
       contact.weight = 0;
+      contact.held = false;
       if (cue && !act && !keeper && cue.kind === "carry") {
         // Her yarım adımda diğer ayak dokunur. Top temastan sonra öne açılıp
         // oyuncu yetişince tekrar kramponun yakınına gelir.
@@ -794,15 +820,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           hands[1] &&
           t >= (act.reactAt ?? act.t) &&
           phase > -0.18 &&
-          phase < 0.52
+          phase < 0.81
         ) {
           const left = diveSide === "Left";
           (left ? hands[0] : hands[1]).getWorldPosition(contact.point);
           if (act.kind === "catch" || (act.reach?.lateral ?? 1) < 0.65) {
             (left ? hands[1] : hands[0]).getWorldPosition(otherHand);
+            contact.held = !act.parry && phase >= 0;
             contact.point.lerp(otherHand, 0.5);
+            contact.point.x += 0.065 * Math.sin(yaw);
+            contact.point.z += 0.065 * Math.cos(yaw);
           }
-          const gather = act.parry ? smooth(0, 0.1, phase) : smooth(0.16, 0.52, phase);
+          const gather = act.parry ? smooth(0, 0.1, phase) : smooth(0.37, 0.81, phase);
           contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
         } else if (manual(act.kind) && phase > -0.12 && phase < 0.09) {
           const toe = toes[act.kick?.foot === 1 ? 0 : 1];

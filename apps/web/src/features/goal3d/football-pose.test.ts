@@ -274,3 +274,56 @@ it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", ()
   expect(skull().scale.y).toBe(headY);
   expect(hair(rig).getAttribute("position").array).toEqual(first.getAttribute("position").array);
 });
+
+it("adım düzeltmesi kökü sürüklemez, duraklamada sabit kalır ve sarınca temizlenir", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    slot: 8,
+    side: "home",
+    kit: { primary: "#222222", secondary: "#ffffff" },
+    actions: [],
+  });
+  const body = rig.group.children[0]!;
+  const ball = new THREE.Vector3(1, 0.15, 9);
+  let maxShift = 0;
+  for (let i = 0; i <= 40; i++) {
+    const z = i * 0.12;
+    rig.update(0, z, i / 30, 1 / 30, ball, i === 0);
+    expect(rig.group.position.z).toBe(z);
+    maxShift = Math.max(maxShift, Math.hypot(body.position.x, body.position.z));
+    const before = body.position.clone();
+    rig.update(0, z, i / 30, 0, ball, false);
+    expect(body.position.distanceTo(before)).toBeLessThan(0.0001);
+  }
+  expect(maxShift).toBeGreaterThan(0.001);
+  expect(maxShift).toBeLessThanOrEqual(0.09001);
+  rig.update(0, 0, 0, 0, ball, true);
+  expect(body.position.length()).toBe(0);
+});
+
+it("kaleci yüksek tutuşta sıçrar ve topu toplarken teması korur, çelince bırakır", () => {
+  const action: ClipAction = {
+    kind: "catch",
+    t: 0,
+    side: "home",
+    slot: 0,
+    reach: { lateral: 0.1, height: 1.92 },
+  };
+  const rig = modelRig(new THREE.Scene(), model, {
+    slot: 0,
+    side: "home",
+    kit: { primary: "#224488", secondary: "#ffffff" },
+    actions: [action],
+  });
+  const ball = new THREE.Vector3(-48, 1.92, 0);
+  const sample = (t: number) => rig.update(-49, 0, t, 0, ball, true);
+  sample(0.35);
+  const toe = rig.group.getObjectByName("ball_l")!;
+  expect(toe.getWorldPosition(new THREE.Vector3()).y).toBeGreaterThan(0.25);
+  sample(0.64);
+  expect(rig.contact?.weight).toBeCloseTo(1);
+  expect(rig.contact?.held).toBe(true);
+  action.parry = true;
+  sample(0.64);
+  expect(rig.contact?.weight).toBe(0);
+  expect(rig.contact?.held).toBe(false);
+});

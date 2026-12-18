@@ -1,3 +1,4 @@
+import { MatchBroadcastPreview } from "@/features/home/MatchBroadcastPreview";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import type { Club, Fixture } from "@kagz/shared";
 import { ChevronRight, Play, ShieldCheck, Shirt } from "lucide-react";
@@ -91,6 +92,8 @@ export function HomePage() {
           )}
         </div>
       )}
+
+      <MatchBroadcastPreview />
 
       {/* Menajerden bekleyenler tek yerde; basın toplantısının soruları açılır pencerede. */}
       {me.data?.user && (

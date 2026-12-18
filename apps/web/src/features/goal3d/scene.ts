@@ -1,3 +1,4 @@
+import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { goalMesh, netImpact } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
@@ -93,7 +94,7 @@ export function broadcastFov(aspect: number): number {
 /** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
 const GROUND = 400;
 /** Çim dokusunun bir karesi kaç metre. */
-const GRASS_TILE = 3.2;
+const GRASS_TILE = 2.35;
 
 /** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
 function linesTexture(): THREE.CanvasTexture {
@@ -107,11 +108,24 @@ function linesTexture(): THREE.CanvasTexture {
   const band = c.width / 18;
   for (let i = 0; i < 18; i++) {
     const x = i * band;
-    g.fillStyle = i % 2 ? "rgba(168,211,108,0.105)" : "rgba(4,49,36,0.13)";
+    g.fillStyle = i % 2 ? "rgba(149,199,130,0.086)" : "rgba(4,49,36,0.092)";
     g.fillRect(x, 0, band, c.height);
     g.fillStyle = "rgba(18,55,36,0.075)";
     g.fillRect(x, 0, 2, c.height);
   }
+  // Enine daha hafif biçme izleri, tribün saçaklarından gelen yumuşak gölge.
+  for (let row = 0; row < 12; row += 2) {
+    g.fillStyle = "rgba(12,47,47,.047)";
+    g.fillRect(0, (row * c.height) / 12, c.width, c.height / 12);
+  }
+  const shade = g.createLinearGradient(0, 0, 0, c.height);
+  shade.addColorStop(0, "rgba(5,26,44,.31)");
+  shade.addColorStop(0.14, "rgba(11,36,57,.04)");
+  shade.addColorStop(0.35, "rgba(0,0,0,0)");
+  shade.addColorStop(0.87, "rgba(0,0,0,0)");
+  shade.addColorStop(1, "rgba(8,29,44,.22)");
+  g.fillStyle = shade;
+  g.fillRect(0, 0, c.width, c.height);
   let seed = 321;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 2700; i++) {
@@ -119,6 +133,12 @@ function linesTexture(): THREE.CanvasTexture {
       y = rand() * c.height;
     g.fillStyle = i % 2 ? "rgba(150,178,89,0.035)" : "rgba(13,53,44,0.042)";
     g.fillRect(x, y, 2 + rand() * 6, 12 + rand() * 86);
+  }
+  for (let i = 0; i < 25000; i++) {
+    const x = rand() * c.width,
+      y = rand() * c.height;
+    g.fillStyle = i % 2 ? "rgba(202,212,133,.09)" : "rgba(3,35,24,.13)";
+    g.fillRect(x, y, 1 + rand(), 1 + 3 * rand());
   }
   // Kaleci adımlarının ve penaltı noktasının çevresinde seyrelmiş çim.
   for (const dir of [-1, 1]) {
@@ -214,11 +234,11 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  scene.add(new THREE.HemisphereLight(0xe0edff, 0xb3ae94, envMap ? 0.86 : 1.52));
+  scene.add(new THREE.HemisphereLight(0xd7ebff, 0x939374, envMap ? 0.82 : 1.28));
   const rim = new THREE.DirectionalLight(0xd7edff, 0.95);
   rim.position.set(22, 16, -38);
   scene.add(rim);
-  const sun = new THREE.DirectionalLight(0xfff2dd, 2.1);
+  const sun = new THREE.DirectionalLight(0xfff4de, 2.32);
   sun.shadow.normalBias = 0.025;
   sun.shadow.bias = -0.00022;
   const sunOffset = new THREE.Vector3(-38, 56, 26);
@@ -251,7 +271,7 @@ export function createGoalScene(
     // Saha çevresi geniş: kale arkası kamerasının önü boş kalmasın.
     new THREE.PlaneGeometry(GROUND, GROUND),
     new THREE.MeshStandardMaterial(
-      grass ? { map: grass, color: 0x79bdac, roughness: 0.98 } : { color: 0x256a2f },
+      grass ? { map: grass, color: 0x78c9cb, roughness: 0.98 } : { color: 0x256a2f },
     ),
   );
   ground.rotation.x = -Math.PI / 2;
@@ -275,7 +295,8 @@ export function createGoalScene(
     rightGoal = goalMesh(PITCH_L / 2);
   scene.add(shadows.mesh, perimeter(), leftGoal, rightGoal);
   const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower);
-  scene.add(stands.group);
+  const flags = supporterFlags(opts.home, opts.away);
+  scene.add(stands.group, upperTier(opts.home, opts.away), flags.mesh);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -320,6 +341,8 @@ export function createGoalScene(
   const camera = new THREE.PerspectiveCamera(BASE_FOV, BASE_ASPECT, 0.1, 1000);
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
+  const previousBall = new THREE.Vector2();
+  const lead = new THREE.Vector2();
   const [goalWorldX] = toWorld(opts.goalX, 0);
   const dir = goalWorldX > 0 ? 1 : -1;
 
@@ -330,12 +353,12 @@ export function createGoalScene(
       const wide = mode === "wide";
       const close = mode === "close";
       const attack = THREE.MathUtils.smoothstep(Math.abs(bx), 25, 51);
-      const x = bx * (wide ? 0.65 : close ? 1 : 0.91);
+      const x = bx * (wide ? 0.65 : close ? 1 : 0.96);
       const z = bz * (wide ? 0.42 : 1);
       target.pos.set(
-        wide ? x : close ? bx * 0.934 : x - Math.sign(bx) * attack * 15,
-        wide ? 65 : close ? 2.55 : 18 - attack * 4,
-        z + (wide ? 38 : close ? 7.25 : 34 - attack * 8),
+        wide ? x : close ? bx * 0.934 : x - Math.sign(bx) * attack * 11,
+        wide ? 62 : close ? 2.33 : 15.9 - attack * 3.9,
+        z + (wide ? 38 : close ? 7.4 : 30 - attack * 7),
       );
       target.look.set(x, close ? 0.95 : 0.5, z);
     } else if (mode === "behindGoal") {
@@ -415,10 +438,11 @@ export function createGoalScene(
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
       const jump = snap || lastT === null || dt < 0;
       lastT = t;
+      flags.time.value = t;
       stands.update(t, cheerAmount(t, live?.cheerT ?? opts.cheerT ?? null));
       const [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
       if (opts.continuous)
-        ball.mesh.scale.setScalar(mode === "close" ? 1 : mode === "wide" ? 1.55 : 1.36);
+        ball.mesh.scale.setScalar(mode === "close" ? 1 : mode === "wide" ? 2.05 : 1.43);
       const hit = netImpact(opts.actions, t, swapped);
       leftGoal.updateNet(hit);
       rightGoal.updateNet(hit);
@@ -444,7 +468,7 @@ export function createGoalScene(
           }
           const [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
           if (mode === "close" && live) nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
-          shadows.put(shadowCount++, x, z, 1.33, 0.94);
+
           rig.update(
             x,
             z,
@@ -455,11 +479,30 @@ export function createGoalScene(
             cues[side][i],
             live?.condition?.[side][i],
           );
+          const foot = rig.bodyOffset;
+          const dx = foot?.x ?? 0,
+            dz = foot?.z ?? 0;
+          const cos = Math.cos(rig.group.rotation.y),
+            sin = Math.sin(rig.group.rotation.y);
+          const px = x + dx * cos + dz * sin,
+            pz = z - dx * sin + dz * cos;
+          shadows.put(shadowCount++, px, pz, 1.15, 0.8);
+          // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
+          if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
           const c = rig.contact;
           if (c && c.weight > 0) {
             // Görsel düzeltme yalnızca yakın temasta. Diğer oyuncuların baktığı top ve kayıt değişmez.
             const distance = c.point.distanceTo(ball.mesh.position);
-            const w = c.weight * (1 - THREE.MathUtils.smoothstep(distance, 0.75, 1.25));
+            // Kayıt, tutulan topu sıfır yüksekliğe indirir. Tutma süresinde
+            // düşey fark eldiven bağını erken koparmasın. Pas uzaklaşınca bırak.
+            const fade = c.held
+              ? THREE.MathUtils.smoothstep(
+                  Math.hypot(c.point.x - ball.mesh.position.x, c.point.z - ball.mesh.position.z),
+                  1.15,
+                  2.65,
+                )
+              : THREE.MathUtils.smoothstep(distance, 0.75, 1.25);
+            const w = c.weight * (1 - fade);
             if (w > weight) {
               weight = w;
               contactPoint.copy(c.point);
@@ -488,6 +531,26 @@ export function createGoalScene(
         }
       }
       cameraTarget(mode, bx, bz, sx, sz);
+      // Topun hızıyla pas yönüne önceden bak, ani duran top geçişlerinde izi sıfırla.
+      const vx = bx - previousBall.x,
+        vz = bz - previousBall.y;
+      if (jump || cameraCut || dt > 0.35 || Math.hypot(vx, vz) > Math.max(2, 45 * dt))
+        lead.set(0, 0);
+      else if (dt > 0) {
+        const ease = 1 - Math.exp(-dt * 5);
+        lead.x += (THREE.MathUtils.clamp(vx / dt, -22, 22) - lead.x) * ease;
+        lead.y += (THREE.MathUtils.clamp(vz / dt, -18, 18) - lead.y) * ease;
+      }
+      previousBall.set(bx, bz);
+      if (live && (mode === "broadcast" || mode === "close")) {
+        const predict = mode === "close" ? 0.065 : 0.18;
+        target.look.x += lead.x * predict;
+        target.look.z += lead.y * predict;
+        if (mode === "broadcast") {
+          target.look.y += Math.min(1.8, ballHeight * 0.42);
+          target.pos.y += Math.min(2, lead.length() * 0.095);
+        }
+      }
       followLight(bx, bz, mode);
       if (live && mode === "close") {
         const rise = Math.max(0, ball.mesh.position.y - 1.65);
@@ -506,10 +569,11 @@ export function createGoalScene(
         jump || cameraCut
           ? 1
           : live
-            ? 1 - Math.exp(-dt * (tracking ? 14 : mode === "close" ? 7 : 5))
+            ? 1 - Math.exp(-dt * (tracking ? 12 : mode === "close" ? 6.2 : 3.65))
             : 0.08;
       camPos.lerp(target.pos, k);
-      camLook.lerp(target.look, k);
+      const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
+      camLook.lerp(target.look, pan);
       // Öbür açılar oyuncuya zaten yakın; daraltılırsa ayakları kadraj dışında kalır.
       const fov = mode === "broadcast" ? broadcastFov(camera.aspect) : BASE_FOV;
       if (Math.abs(camera.fov - fov) > 0.01) {

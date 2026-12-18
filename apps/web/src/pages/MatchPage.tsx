@@ -1,6 +1,6 @@
 import type { PlayerPublic } from "@kagz/shared";
-import { ArrowLeft, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { ArrowLeft, ArrowLeftRight, ClipboardList, Flag, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
@@ -37,6 +37,7 @@ import { MatchSponsors } from "@/features/finance/MatchSponsors";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
+  const [benchOpen, setBenchOpen] = useState(false);
   const match = useMatch(fixtureId);
   // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" tam maçı
   // (`?view=watch`) açar. Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
@@ -87,12 +88,26 @@ export function MatchPage() {
           }
         >
           <div className="flex flex-col gap-3">
-            <Link
-              to="/fixtures"
-              className="inline-flex min-h-11 items-center gap-1 text-sm text-muted"
-            >
-              <ArrowLeft className="size-4" /> Fikstür
-            </Link>
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to="/fixtures"
+                className="inline-flex min-h-11 items-center gap-1 text-sm text-muted"
+              >
+                <ArrowLeft className="size-4" /> Fikstür
+              </Link>
+              {manager && myClub.data && (
+                <button
+                  type="button"
+                  className="landscape-stage-wide min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-semibold hover:border-home aria-expanded:border-home"
+                  aria-expanded={benchOpen}
+                  aria-controls="live-bench"
+                  onClick={() => setBenchOpen((open) => !open)}
+                >
+                  <ArrowLeftRight aria-hidden className="size-4 text-home" />
+                  {benchOpen ? "Kulübeyi kapat" : "Yedek kulübesi"}
+                </button>
+              )}
+            </div>
             {match.data?.fixture.competition === "cup" && (
               <CupMatchNotice fixtureId={match.data.fixture.id} />
             )}
@@ -116,8 +131,14 @@ export function MatchPage() {
                   {/* Geniş ekranda sahnenin solunda: sahadakiler ve yedekler (oyuncu değişikliği). */}
                   {manager && myClub.data && (
                     <aside
+                      id="live-bench"
+                      hidden={!benchOpen}
                       aria-label="Oyuncu değişikliği"
-                      className="landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
+                      className={
+                        benchOpen
+                          ? "landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
+                          : "hidden"
+                      }
                     >
                       <LiveSubBoard arrangement="column" />
                     </aside>
