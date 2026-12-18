@@ -237,6 +237,8 @@ export function MatchPage() {
                   </>
                 ) : (
                   <MatchReport
+                    homeClub={home}
+                    awayClub={away}
                     match={match.data}
                     homeName={home?.name ?? "Ev sahibi"}
                     awayName={away?.name ?? "Deplasman"}

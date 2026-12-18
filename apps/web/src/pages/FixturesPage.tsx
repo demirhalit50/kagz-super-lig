@@ -1,3 +1,4 @@
+import { usePreviousPositions } from "@/features/league/weekly-movement";
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -96,6 +97,7 @@ export function FixturesPage() {
 function StandingsView() {
   const { two, division, setDivision, structure } = useDivisionChoice();
   const standings = useStandings(division);
+  const previous = usePreviousPositions(standings.data, useFixtures().data);
   const clubs = useClubs();
   const me = useMe();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
@@ -109,6 +111,7 @@ function StandingsView() {
       {two && structure && <PlayoffCard structure={structure} clubs={byId} />}
       <StandingsTable
         rows={standings.data.rows}
+        previous={previous}
         clubs={byId}
         ownClubId={me.data?.user?.clubId ?? null}
         zoneOf={zoneFor(structure, division)}
@@ -182,7 +185,7 @@ function ValuesView() {
 
 function FixturesView() {
   const { two, division, setDivision } = useDivisionChoice();
-  const fixtures = useFixtures();
+  const fixtures = useFixtures({}, true);
   const clubs = useClubs();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
   // İki lig varken yalnızca seçili ligin maçları.
@@ -199,7 +202,12 @@ function FixturesView() {
   // Varsayılan: oynanmamış ilk hafta.
   useEffect(() => {
     if (round === null && list.length) {
-      setRound(list.find((f) => f.status !== "played")?.round ?? rounds.at(-1) ?? 1);
+      setRound(
+        list.find((f) => f.status === "live")?.round ??
+          list.find((f) => f.status === "scheduled" || f.status === "locked")?.round ??
+          rounds.at(-1) ??
+          1,
+      );
     }
   }, [list, round, rounds]);
 
@@ -230,7 +238,7 @@ function FixturesView() {
           </button>
         ))}
       </div>
-      <Card className="p-2">
+      <Card className="@container p-2">
         {inRound[0] && (
           <p className="px-2 pb-2 text-xs text-muted">
             {round}. hafta · {formatKickoff(inRound[0].scheduledAt)}

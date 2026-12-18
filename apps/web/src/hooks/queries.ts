@@ -25,6 +25,7 @@ import type {
   KitKind,
   CancelFixtureBody,
   Competition,
+  Fixture,
   RestartSeasonBody,
   AdmitJoiningBody,
   SeasonRescheduleBody,
@@ -140,10 +141,30 @@ export function useSaveTactic(clubId: string | undefined) {
   });
 }
 
+// Maç gününde açık bırakılan kartı başlama saatinde yenile. Maç öncesi
+// beklerken sürekli yoklama yapma, arka planda React Query zaten durur.
+export function kickoffDelay(fixtures: readonly Fixture[], now = Date.now()) {
+  let delay = Infinity;
+  for (const f of fixtures) {
+    if (f.status === "live") delay = Math.min(delay, 30_000);
+    else if (f.status === "locked" || f.status === "scheduled") {
+      const ms = Date.parse(f.scheduledAt) - now;
+      if (ms >= -30 * 60_000) delay = Math.min(delay, ms > 0 ? ms + 1000 : 15_000);
+    }
+  }
+  return delay <= 2_147_483_647 ? delay : false;
+}
+
 export const useFixtures = (
   filter: { round?: number; clubId?: string; competition?: Competition } = {},
+  watchKickoff = false,
 ) =>
-  useQuery({ queryKey: ["fixtures", filter], queryFn: () => api.listFixtures({ query: filter }) });
+  useQuery({
+    queryKey: ["fixtures", filter],
+    queryFn: () => api.listFixtures({ query: filter }),
+    refetchInterval: watchKickoff ? (q) => kickoffDelay(q.state.data ?? []) : false,
+    refetchOnWindowFocus: watchKickoff,
+  });
 
 export const useStandings = (division?: Division) =>
   useQuery({

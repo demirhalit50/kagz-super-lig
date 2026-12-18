@@ -207,6 +207,10 @@ describe.runIf(HAS_TEST_DB)("sezon, fikstür ve puan tablosu (gerçek veritaban�
     expect(table.rows).toHaveLength(12);
     expect(table.rows.map((r) => r.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(table.rows.every((r) => r.played === 2)).toBe(true);
+    const prior = StandingsSchema.parse((await get("/api/standings?throughRound=1")).json());
+    expect(prior.rows).toHaveLength(12);
+    expect(prior.rows.every((r) => r.played === 1)).toBe(true);
+    expect((await get("/api/standings?throughRound=0")).statusCode).toBe(400);
     for (let i = 1; i < table.rows.length; i++) {
       expect(table.rows[i]!.points).toBeLessThanOrEqual(table.rows[i - 1]!.points);
     }

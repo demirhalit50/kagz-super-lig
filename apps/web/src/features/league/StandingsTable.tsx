@@ -5,6 +5,7 @@ import {
   type FormResult,
   type StandingRow,
 } from "@kagz/shared";
+import { ArrowUp, ArrowDown } from "lucide-react";
 import { Link } from "react-router";
 import { ClubBadge } from "@/components/ClubBadge";
 import { cn } from "@/lib/utils";
@@ -27,11 +28,13 @@ export function StandingsTable({
   clubs,
   ownClubId,
   zoneOf,
+  previous,
 }: {
   rows: StandingRow[];
   clubs: Map<string, Club>;
   ownClubId?: string | null;
   /** İki lig varken sıranın bölgesi (çıkar / play-off / düşer). */
+  previous?: ReadonlyMap<string, number>;
   zoneOf?: (position: number) => DivisionZone | null;
 }) {
   const zones = zoneOf
@@ -96,6 +99,9 @@ export function StandingsTable({
                     />
                   )}
                   {r.position}
+                  {previous?.has(r.clubId) && (
+                    <Movement delta={previous.get(r.clubId)! - r.position} />
+                  )}
                   {zone && <span className="sr-only">, {DIVISION_ZONE_LABELS[zone]}</span>}
                 </td>
                 <td className="max-w-0 py-1">
@@ -166,6 +172,34 @@ export function StandingsTable({
         )}
       </p>
     </div>
+  );
+}
+
+function Movement({ delta }: { delta: number }) {
+  const text =
+    delta === 0
+      ? "Geçen haftaya göre sıra değişmedi"
+      : Math.abs(delta) + " sıra " + (delta > 0 ? "yükseldi" : "düştü");
+  const Icon = delta > 0 ? ArrowUp : ArrowDown;
+  return (
+    <span
+      role="img"
+      title={text}
+      aria-label={text}
+      className={cn(
+        "flex h-3 items-center justify-center text-[11px] font-semibold",
+        delta > 0 ? "text-success" : delta < 0 ? "text-danger" : "text-muted",
+      )}
+    >
+      {delta === 0 ? (
+        "–"
+      ) : (
+        <>
+          <Icon className="size-3" aria-hidden />
+          {Math.abs(delta)}
+        </>
+      )}
+    </span>
   );
 }
 

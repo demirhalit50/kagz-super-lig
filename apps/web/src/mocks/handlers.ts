@@ -2312,7 +2312,10 @@ export const handlers = [
   }),
   handle(contract.getStandings, ({ url }) => {
     const d = url.searchParams.get("division");
-    return divisionStandings(d === "super" || d === "first" ? d : undefined);
+    return divisionStandings(
+      d === "super" || d === "first" ? d : undefined,
+      Number(url.searchParams.get("throughRound")) || undefined,
+    );
   }),
   handle(contract.getSeasonLeaders, ({ url }) => {
     const d = url.searchParams.get("division");

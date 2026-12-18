@@ -1,3 +1,4 @@
+import { SquadPortrait } from "./SquadPortrait";
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
 import { LoanTag } from "@/features/squad/LoanTag";
@@ -73,21 +74,26 @@ export function SquadTable({
               {p.shirtNumber ?? "–"}
             </TableCell>
             <TableCell className="font-medium">
-              {onOpen ? (
-                <button
-                  type="button"
-                  onClick={() => onOpen(p)}
-                  className="-mx-2 min-h-11 rounded-md px-2 text-left hover:bg-surface-2"
-                >
-                  {fullName(p)}
-                </button>
-              ) : (
-                fullName(p)
-              )}
-              <NickTag playerId={p.id} />
-              <AvailabilityTags player={p} className="ml-1" />
-              <PlayingTimeTag player={p} className="ml-1" />
-              <LoanTag player={p} withOwner className="ml-1" />
+              <div className="flex items-center gap-2">
+                <SquadPortrait player={p} />
+                <div>
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(p)}
+                      className="-mx-2 min-h-11 rounded-md px-2 text-left hover:bg-surface-2"
+                    >
+                      {fullName(p)}
+                    </button>
+                  ) : (
+                    fullName(p)
+                  )}
+                  <NickTag playerId={p.id} />
+                  <AvailabilityTags player={p} className="ml-1" />
+                  <PlayingTimeTag player={p} className="ml-1" />
+                  <LoanTag player={p} withOwner className="ml-1" />
+                </div>
+              </div>
             </TableCell>
             <TableCell>
               <Badge variant="outline">{POSITION_LABELS[p.position]}</Badge>

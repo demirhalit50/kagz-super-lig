@@ -1,3 +1,4 @@
+import { SquadPortrait } from "./SquadPortrait";
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
 import { LoanTag } from "@/features/squad/LoanTag";
@@ -43,7 +44,8 @@ export function PlayerCard({
       aria-label={fullName(player)}
     >
       <div className="flex w-11 shrink-0 flex-col items-center gap-1">
-        <span className="font-display text-xl font-bold text-muted tabular-nums">
+        <SquadPortrait player={player} />
+        <span className="font-display text-sm font-bold text-muted tabular-nums">
           {player.shirtNumber ?? "–"}
         </span>
         <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>

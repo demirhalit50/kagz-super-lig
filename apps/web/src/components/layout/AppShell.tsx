@@ -1,3 +1,4 @@
+import { ReturnToMatch } from "@/features/match/ReturnToMatch";
 import {
   CalendarDays,
   CircleHelp,
@@ -160,6 +161,7 @@ function Shell() {
             voice.status === "idle" ? "pb-24 md:pb-8" : "pb-44 md:pb-28",
           )}
         >
+          {data?.user && <ReturnToMatch key={data.user.id} />}
           <PageTransition>
             <PageBoundary>
               <Outlet />

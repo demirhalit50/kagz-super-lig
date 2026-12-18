@@ -13,6 +13,7 @@ export function ShareImageDialog({
   fileName,
   shareTitle,
   crestUrl,
+  awayCrestUrl,
   onClose,
   children,
 }: {
@@ -20,25 +21,33 @@ export function ShareImageDialog({
   fileName: string;
   shareTitle: string;
   crestUrl?: string | null;
+  awayCrestUrl?: string | null;
   onClose: () => void;
-  children: (ref: RefObject<SVGSVGElement>, crestImage: string | null) => ReactNode;
+  children: (
+    ref: RefObject<SVGSVGElement>,
+    crestImage: string | null,
+    awayImage: string | null,
+  ) => ReactNode;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [crestImage, setCrestImage] = useState<string | null>(null);
+  const [crests, setCrests] = useState<(string | null)[] | null>(null);
+  const preparing = !!(crestUrl || awayCrestUrl) && !crests;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   useEffect(() => {
-    if (!crestUrl) return;
+    if (!crestUrl && !awayCrestUrl) return;
     let live = true;
-    void imageAsDataUrl(crestUrl).then((d) => live && setCrestImage(d));
+    void Promise.all(
+      [crestUrl, awayCrestUrl].map((url) => (url ? imageAsDataUrl(url) : null)),
+    ).then((d) => live && setCrests(d));
     return () => {
       live = false;
     };
-  }, [crestUrl]);
+  }, [crestUrl, awayCrestUrl]);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -102,17 +111,21 @@ export function ShareImageDialog({
           </button>
         </div>
         <div className="flex flex-col items-center gap-3 p-4">
-          {children(svgRef, crestImage)}
+          {children(svgRef, crests?.[0] ?? null, crests?.[1] ?? null)}
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
           <div className="grid w-full max-w-[18rem] grid-cols-2 gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => void run("download")}>
+            <Button
+              variant="outline"
+              disabled={busy || preparing}
+              onClick={() => void run("download")}
+            >
               <Download className="size-4" aria-hidden /> İndir
             </Button>
-            <Button disabled={busy || !canShare} onClick={() => void run("share")}>
+            <Button disabled={busy || preparing || !canShare} onClick={() => void run("share")}>
               <Share2 className="size-4" aria-hidden /> Paylaş
             </Button>
           </div>
