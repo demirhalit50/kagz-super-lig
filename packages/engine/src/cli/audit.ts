@@ -179,9 +179,11 @@ const CATS: Category[] = [
   {
     key: "oneOnOneNoShot",
     title: "Önünde yalnızca kaleci var: şut yerine pas / çalım",
-    base: "kaleye ≤20 m, top ile kale arasında kaleci dışında rakip yok",
-    real: "~%15–20 (kaleciyle karşı karşıya kalan oyuncu ~%80+ şut çeker)",
-    realValue: 18,
+    // Dar açı (kanattan orta / geri çevrim doğru seçim) ve ceza sahası dışı (topu sürmek doğal)
+    // sayılmaz: 0.48.1'de bu ikisi kategorinin yarısından çoğuydu.
+    base: "ceza sahasında, kalenin önünde (orta çizgiden ≤12 m yana), top ile kale arasında kaleci dışında rakip yok",
+    real: "~%20–25 (ceza sahasının ortasında önü açık oyuncu ~%75–80 şut çeker)",
+    realValue: 22,
     realUnit: "pct",
     count: 0,
     denominator: 0,
@@ -417,7 +419,7 @@ function audit(seed: string, r: MatchResult, decisions: DecisionRecord[]) {
     }
 
     // 2. Önünde yalnızca kaleci.
-    if (d.slot !== 0 && goalDist <= 20 && advance(s, ball) > L / 2) {
+    if (d.slot !== 0 && inOppBox(s, ball) && Math.abs(ball[1] - MID_Y) <= 12) {
       const gx = goalX(s);
       const postA: P = [gx, MID_Y - 4.66];
       const postB: P = [gx, MID_Y + 4.66];

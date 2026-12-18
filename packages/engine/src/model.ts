@@ -49,17 +49,21 @@ export const MODEL = {
   /**
    * Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). Orta bantta (kaleye
    * 35–70 m) şut yok (0.48.0; önce 0,5 ve 0,2: maç başı ~2 şut 50–65 m'den çekiliyordu).
+   * 0.51.0 (şüpheli an avcısı, `pnpm decisions`): ceza sahasının ortasında önü açık oyuncu %55 şut
+   * çekiyordu (gerçek ~%75–80): orta son bantta şut 11,5 → 16 (pas 32 → 30, çalım 12 → 10); bedeli
+   * olarak ceza sahası dışından şut 2,8 → 2 (30 m+ şut %7,6 → %6). Kendi ceza sahasında çalım
+   * azaldı (orta 2 → 1, kanat 5 → 2): maç başı ~6 riskli oyun (gerçek ~1–2).
    */
   actionWeights: {
     central: [
-      { pass: 70, longBall: 24, dribble: 2, cross: 0, shot: 0 },
+      { pass: 70, longBall: 24, dribble: 1, cross: 0, shot: 0 },
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0 },
-      { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2.8 },
-      { pass: 32, longBall: 0, dribble: 12, cross: 0, shot: 11.5 },
+      { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2 },
+      { pass: 30, longBall: 0, dribble: 10, cross: 0, shot: 16 },
     ] as readonly Weights[],
     wide: [
-      { pass: 72, longBall: 18, dribble: 5, cross: 0, shot: 0 },
+      { pass: 72, longBall: 18, dribble: 2, cross: 0, shot: 0 },
       { pass: 72, longBall: 12, dribble: 10, cross: 0, shot: 0 },
       { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0 },
       { pass: 56, longBall: 2, dribble: 18, cross: 9, shot: 1 },
@@ -296,9 +300,11 @@ export const MODEL = {
      * kadrolarla (mevcut ligler) aynı ayarda 2,75 gol, %24,3 beraberlik: ikisi de hedef aralıkta.
      * Orta bantta (kaleye 35–70 m) şut kalkınca ve kısa pas kanattan kanada geçmeyince (0.48.0)
      * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
+     * Ceza sahasının ortasında daha çok şut çekilince (0.51.0) 2,86 gol, %22,6 beraberlik:
+     * 0,93 → 0,85 (4000 maçta 2,64 gol, %23,6 beraberlik; #482 dahil).
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.93,
+    openPlayOdds: 0.85,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -830,8 +836,11 @@ export const MODEL = {
    */
   playStyle: {
     // --- Şut tercihi ---
-    /** Gördüğün yerde vur: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. */
-    earlyLong: 1.4,
+    /**
+     * Gördüğün yerde vur: ceza sahası dışından ve ceza sahasında (kalite 0) şut ağırlığı ×. 0.51.0'da
+     * uzaktan şut tabanı 2,8 → 2 inince talimatın kattığı uzak şut aynı kalsın diye 1,4 → 1,55.
+     */
+    earlyLong: 1.55,
     earlyBox: 1.15,
     /** Uzaktan şutun xG'si şutçunun şut becerisine daha duyarlı (puan başına k). */
     earlySkill: 0.12,
