@@ -75,9 +75,21 @@ describe("formasyonda sayı üstünlüğü (motor 0.44.0)", () => {
     expect(numbersOdds("4-3-3", "5-3-2", LEFT_WING_BOX, 1)).toBe(1);
   });
 
+  it("motor 0.54.0 ağırlıkları: beşli savunma ve kanattan kalabalık gelen hücum ölçülü etki eder", () => {
+    // Ağırlıklar 0.52.0'dakinin yarısı (hücum 0,1, savunma 0,5): beşli savunma ceza sahasında
+    // rakibin başarı oranını ~%11 düşürür (önce ~%21), 4-3-3 kanattan ~%7 artırır (önce ~%14).
+    const five = numbersOdds("4-4-2", "5-3-2", BOX, 1);
+    expect(five).toBeGreaterThan(0.86);
+    expect(five).toBeLessThan(0.93);
+    const wing = numbersOdds("4-3-3", "4-4-2", LEFT_WING_BOX, 1);
+    expect(wing).toBeGreaterThan(1.03);
+    expect(wing).toBeLessThan(1.1);
+  });
+
   it("maçta: beşli savunma daha az pozisyon verir, 5-4-1 daha az pozisyon üretir", () => {
     // Aynı kadro ve tohumlar, kural açık ve kapalı. Motor 0.44.0'da 400 maçta: 5-3-2'nin 4-4-2'ye
-    // karşı yediği xG 1,26 → 1,08; 5-4-1'in 4-3-3'e karşı ürettiği xG 1,21 → 1,05.
+    // karşı yediği xG 1,26 → 1,08; 5-4-1'in 4-3-3'e karşı ürettiği xG 1,21 → 1,05. Motor 0.54.0'da
+    // ağırlıklar yarıya indi; 300 maçta 1,27 → 1,17 ve 1,20 → 1,13.
     const base = makeBalancedTeams("counters", 12)[5]!;
     const shaped = (id: string, f: Formation): EngineTeam => {
       const t = relabel(base, id, id);
@@ -113,9 +125,9 @@ describe("formasyonda sayı üstünlüğü (motor 0.44.0)", () => {
       return { on, off };
     };
     const five = onOff(shaped("bes", "5-3-2"), shaped("dort", "4-4-2"), 300);
-    expect(five.on[1]).toBeLessThan(five.off[1] - 0.1);
+    expect(five.on[1]).toBeLessThan(five.off[1] - 0.06);
     const lone = onOff(shaped("tek", "5-4-1"), shaped("uc", "4-3-3"), 300);
-    expect(lone.on[0]).toBeLessThan(lone.off[0] - 0.08);
+    expect(lone.on[0]).toBeLessThan(lone.off[0] - 0.04);
   });
 
   it("yoğunluk tablosu şekil sayıları değişince yeniden hesaplanır", () => {
