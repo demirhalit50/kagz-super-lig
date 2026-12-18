@@ -112,6 +112,14 @@ Eğlence paketi (kullanıcı isteği, 2026-12-07). Kurallar GAME_DESIGN'da; yap�
 - [x] [B] Telefon bildiriminde sessiz saat 01:00'de başlar (kullanıcı kararı, 2026-12-10; GAME_DESIGN › Teknik notlar › Telefon bildirimi): 00:00–08:00 → 01:00–08:00; kış dalgalarının 01:00'deki bitişi için 00:50 "dalga bitiyor" bildirimi artık gider
 - [x] [B] (web) Oyuncu morali (kullanıcı isteği, 2026-12-10; GAME_DESIGN › Oyuncu morali): her resmî maçtan sonra takım sonucu (derbide ×1,5), ilk 11, süre isteme, maç puanı ve biten sözleşmeye göre değişir, kişilik hızını etkiler, her maç %35 normale döner; seviyesi kilitte motora girer (seviye başına ±0,25, en çok ±0,5; motor 0.38.0); kadro ve taktikte yüz işareti, oyuncu kartında son maçın nedenleri (yalnızca sahibine); sezon sonunda sıfırlanır
 
+Stadyum süsleri (Halit kararı, 2026-12-18; GAME_DESIGN › İddia ve kara market › Kara market: stadyum süsleri). Sıra: önce sözleşme, sonra üç iş aynı anda. Burak sözleşmeyi beklemeden örnek veriyle başlayabilir.
+
+- [ ] [S][F][3D] Stadyum süsleri
+  - [ ] [F] (sözleşme) `packages/shared`: süs yerleri (kale arkası 1–2, iki yan tribün, pano 1–4, LED 1–2, efekt 1–2), kulübün seçimi, seviyeye göre haklar, maçın donmuş süsleri (ev sahibi + deplasman), stadyum süsü kataloğu (sıradan ve seçkin kademede 10'ar eşya; çizim, resim, cosplay tarzı pankartlar), seçkin ve destansı kademeleri, uçlar ve hata kodları. Geriye uyumlu; Burak reviewer
+  - [ ] [F] (sunucu) Haklar (`decor.rights`, stadyum seviyesinden), seçimi kaydetme (hak dışı yer reddedilir, deplasman yalnızca kendi kale arkası ve satın aldıysa 1 efekt), yeni eşya ve kademelerin satışı, özel pankart görseli yükleme (1024×256, PNG/JPEG, 300 KB), maç girdisi dondurulurken süslerin maça kopyalanması (bağlama satırı; Hamıbıra etiketlenir), admin yazı ve görsel silme (işlem kaydı; donmuş kopyalardan da). Küfür filtresi yok
+  - [ ] [F] Süsleme ekranı (Tesisler › Stadyum altında; 390 px, 44 px dokunma): yerler ve haklar, pankart ve pano/LED seçimi, yazı (40 / 36 karakter), özel pankart yükleme, kilitli yerde "Stadyum X. seviyede açılır"; kara markette "Stadyum" bölümü ve yeni kademeler; admin silme; MSW mock; canlı 3D'ye (`MatchPitch3D`) ve tekrarlara süs verisinin bağlanması
+  - [ ] [3D] `goal3d`'de süslerin çizimi: tribünlere pankart (ev sahibi -x kale arkası ve yanlar, deplasman +x kale arkası), pano ve kayan LED yazısı (`pitch-details.ts` › `perimeter` yerine verili yazı), efektler (konfeti, duman, meşale şovu, koreografi, havai fişek); canlı maç, tam tekrar ve gol tekrarında. Telefon sınırı: bütün yazı ve pankartlar tek atlas dokusunda (1024²), ek çizim çağrısı en çok 4, parçacık en çok 300, telefonda duman ve fişek sade; dosya yok, kodla çizim. Testler `goal3d/*.test.ts` deseniyle
+
 ## Notlar
 
 Sonraki fazlar için ertelenen ihtiyaçlar buraya yazılır.
