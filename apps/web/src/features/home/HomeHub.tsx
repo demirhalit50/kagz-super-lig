@@ -29,14 +29,15 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ClubBadge } from "@/components/ClubBadge";
-import { ClubEmblems } from "@/components/ClubEmblems";
+import { MatchdayBadge } from "@/components/ClubBadge";
+import { PinnedLinks } from "./PinnedLinks";
+import { PortraitClub, SquadPortrait } from "@/features/squad/SquadPortrait";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDivisionChoice } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
 import { HeadToHeadLine } from "@/features/manager/HeadToHead";
-import { useClubFinance, useStandings, useTactic } from "@/hooks/queries";
+import { useClub, useClubFinance, useStandings, useTactic } from "@/hooks/queries";
 import { isFeatureReady, type FeatureKey } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -68,22 +69,32 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 /** Kulüp kartı: sıra, puan, son 5 maç ve bütçe. (Biten sözleşmeler "Yapılacaklar"da.) */
 export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | undefined }) {
   const finance = useClubFinance(club.id);
+  const squad = useClub(club.id).data?.players;
+  const star = squad?.length
+    ? squad.reduce((best, p) => (p.currentAbility > best.currentAbility ? p : best))
+    : undefined;
   const budget = finance.data?.summary.budget;
   return (
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
       <Card
-        className="club-hero flex flex-col gap-3 rounded-xl p-4 transition-colors hover:bg-surface-2"
+        className="club-hero flex h-full min-h-44 flex-col overflow-hidden rounded-xl transition-colors hover:bg-surface-2"
         style={{ "--hero-color": club.primaryColor } as CSSProperties}
       >
-        <div className="flex items-center gap-3">
-          <ClubEmblems club={club} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-display text-lg font-bold">{club.name}</div>
-            <div className="truncate text-sm text-muted">{club.stadiumName}</div>
+        <div className="relative flex min-h-28 flex-1 items-center gap-2 bg-linear-to-r from-transparent to-[color-mix(in_srgb,var(--hero-color)_45%,transparent)] p-3 sm:p-4">
+          <MatchdayBadge club={club} size="lg" />
+          <div className={cn("min-w-0 flex-1", star && "pr-[34%]")}>
+            <div className="line-clamp-2 font-display text-base font-bold break-words sm:text-xl">
+              {club.name}
+            </div>
+            <div className="truncate text-xs text-muted sm:text-sm">{club.stadiumName}</div>
           </div>
-          <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+          {star && (
+            <PortraitClub.Provider value={club}>
+              <SquadPortrait player={star} hero />
+            </PortraitClub.Provider>
+          )}
         </div>
-        <dl className="grid grid-cols-[2.75rem_2.75rem_1fr_auto] gap-3">
+        <dl className="grid grid-cols-[auto_auto_1fr_auto] gap-3 border-t border-white/10 bg-surface/85 p-3 lg:gap-5 lg:p-4">
           <Stat label="Sıra">{row ? `${row.position}.` : "–"}</Stat>
           <Stat label="Puan">{row ? row.points : "–"}</Stat>
           <Stat label="Bütçe">
@@ -117,7 +128,7 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
   );
 }
 
-/** Kulübün sıradaki (oynanmamış, ertelenmemiş) maçı; en erken tarihli. */
+/** Önce devam eden karşılaşma, yoksa en yakın tarihli maç. */
 export function nextFixtureOf(fixtures: Fixture[], clubId: string): Fixture | undefined {
   return fixtures
     .filter(
@@ -125,7 +136,11 @@ export function nextFixtureOf(fixtures: Fixture[], clubId: string): Fixture | un
         (f.homeClubId === clubId || f.awayClubId === clubId) &&
         (f.status === "scheduled" || f.status === "locked" || f.status === "live"),
     )
-    .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))[0];
+    .sort(
+      (a, b) =>
+        Number(b.status === "live") - Number(a.status === "live") ||
+        Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt),
+    )[0];
 }
 
 function useNow(intervalMs: number) {
@@ -141,7 +156,7 @@ function Countdown({ at }: { at: string }) {
   const now = useNow(1000);
   const ms = Date.parse(at) - now;
   return (
-    <span className="font-display text-2xl font-bold tabular-nums">
+    <span className="font-display text-base font-bold tabular-nums">
       {ms > 0 ? formatRemaining(ms) : "Başlamak üzere"}
     </span>
   );
@@ -169,7 +184,8 @@ export function NextMatchCard({
     );
   }
   const home = fixture.homeClubId === club.id;
-  const opponent = clubs.get(home ? fixture.awayClubId : fixture.homeClubId);
+  const date = formatKickoff(fixture.scheduledAt).split(" ");
+  const time = date.pop();
   const saved = tactic.data?.tactic;
   const competition =
     fixture.competition === "cup" || fixture.competition === "playoff"
@@ -186,7 +202,11 @@ export function NextMatchCard({
     <Card role="region" className="flex flex-col gap-3 p-4" aria-label="Sıradaki maç">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">
-          Sıradaki maç
+          {fixture.status === "live" ? (
+            <span className="text-success">● Canlı maç</span>
+          ) : (
+            "Sıradaki maç"
+          )}
           {competition && (
             <Badge variant="outline" className="ml-2 align-middle">
               {competition}
@@ -197,24 +217,43 @@ export function NextMatchCard({
       </div>
       <Link
         to={`/matches/${fixture.id}`}
-        className="flex min-h-11 items-center gap-3 rounded-md hover:bg-surface-2"
+        className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-md hover:bg-surface-2"
       >
-        {opponent && <ClubBadge club={opponent} size="md" />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{opponent?.name ?? "?"}</p>
-          <p className="text-xs text-muted">
-            {fixture.round}. hafta · {formatKickoff(fixture.scheduledAt)}
-          </p>
+        {[fixture.homeClubId, fixture.awayClubId].map((id) => {
+          const side = clubs.get(id);
+          return (
+            <div
+              key={id}
+              className="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-semibold"
+            >
+              {side && <MatchdayBadge club={side} size="md" />}
+              <span className="line-clamp-2 break-words">{side?.name ?? "?"}</span>
+            </div>
+          );
+        })}
+        <div className="col-start-2 row-start-1 text-center">
+          <b className="font-display text-xl tabular-nums">{time}</b>
+          <p className="text-xs text-muted">{date.join(" ")}</p>
+          <p className="text-xs text-muted">{fixture.round}. hafta</p>
         </div>
       </Link>
       <HeadToHeadLine fixtureId={fixture.id} home={home} />
       {fixture.status === "live" ? (
-        <Link
-          to={`/matches/${fixture.id}`}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-danger px-3 text-sm font-semibold text-background"
-        >
-          <Video className="size-4" aria-hidden /> Maç oynanıyor: izle
-        </Link>
+        <div className="grid grid-cols-[1fr_1.4fr] gap-2">
+          <Link
+            to="/tactic"
+            className="flex min-h-11 items-center justify-center rounded-md border border-border text-center text-sm font-medium hover:bg-surface-2"
+          >
+            Taktiği gör
+          </Link>
+          <Link
+            to={`/matches/${fixture.id}`}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-home px-3 text-sm font-semibold text-background"
+          >
+            <Video className="size-4" aria-hidden />{" "}
+            {typeof WebGL2RenderingContext !== "undefined" ? "3D izle" : "Maçı izle"}
+          </Link>
+        </div>
       ) : (
         <>
           <div className="flex items-baseline justify-between gap-2">
@@ -360,9 +399,11 @@ function PendingDot({ className }: { className?: string }) {
  */
 export function QuickLinks({
   hasClub,
+  userId,
   pending,
 }: {
   hasClub: boolean;
+  userId: string;
   /** Bekleyen işi olan sayfalar (yol). */
   pending?: ReadonlySet<string>;
 }) {
@@ -377,7 +418,13 @@ export function QuickLinks({
   const shown = groups.some((g) => g.id === active) ? active : groups[0]?.id;
   return (
     <nav aria-label="Hızlı erişim">
-      <h2 className="mb-2 font-display text-base font-semibold">Hızlı erişim</h2>
+      <PinnedLinks
+        userId={userId}
+        pending={pending}
+        links={groups
+          .flatMap((g) => g.links)
+          .filter((l) => !l.feature || isFeatureReady(l.feature))}
+      />
       <div
         role="group"
         aria-label="Kısayol grubu"
@@ -441,10 +488,12 @@ const TOP_ROWS = 5;
 /** Mini puan tablosu: ilk 5 ve (dışındaysa) kendi kulübün. */
 export function MiniStandings({
   rows,
+  previous,
   clubs,
   ownClubId,
 }: {
   rows: StandingRow[];
+  previous?: ReadonlyMap<string, number>;
   clubs: Map<string, Club>;
   ownClubId: string | null;
 }) {
@@ -458,7 +507,7 @@ export function MiniStandings({
         {shown.length === 0 ? (
           <p className="text-sm text-muted">Tablo henüz oluşmadı.</p>
         ) : (
-          <StandingsTable rows={shown} clubs={clubs} ownClubId={ownClubId} />
+          <StandingsTable previous={previous} rows={shown} clubs={clubs} ownClubId={ownClubId} />
         )}
         <Link
           to="/fixtures?view=table"

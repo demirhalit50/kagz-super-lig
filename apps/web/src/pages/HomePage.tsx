@@ -1,7 +1,8 @@
+import { usePreviousPositions } from "@/features/league/weekly-movement";
 import type { Club, Fixture } from "@kagz/shared";
-import { ChevronRight, ShieldCheck, Shirt } from "lucide-react";
+import { ChevronRight, Play, ShieldCheck, Shirt } from "lucide-react";
 import { Link } from "react-router";
-import { ClubBadge } from "@/components/ClubBadge";
+import { ClubBadge, MatchdayBadge } from "@/components/ClubBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
@@ -32,8 +33,9 @@ import { ErrorBox, LoadingList, PageTitle } from "./common";
 export function HomePage() {
   const me = useMe();
   const clubs = useClubs();
-  const fixtures = useFixtures();
+  const fixtures = useFixtures({}, true);
   const standings = useHomeStandings();
+  const previous = usePreviousPositions(standings.data, fixtures.data);
   const byId = new Map((clubs.data ?? []).map((c) => [c.id, c]));
   const myClub = me.data?.user?.clubId ? byId.get(me.data.user.clubId) : undefined;
   const press = usePressConference(myClub?.id);
@@ -45,7 +47,9 @@ export function HomePage() {
     .filter((f) => f.status === "played")
     .slice(-6)
     .reverse();
-  const nextRound = all.find((f) => f.status !== "played")?.round;
+  const nextRound =
+    all.find((f) => f.status === "live")?.round ??
+    all.find((f) => f.status === "scheduled" || f.status === "locked")?.round;
   const upcoming = all.filter((f) => f.round === nextRound);
   const rows = standings.data?.rows ?? [];
   const myRow = myClub ? rows.find((r) => r.clubId === myClub.id) : undefined;
@@ -78,7 +82,7 @@ export function HomePage() {
       )}
 
       {myClub && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <ClubHubCard club={myClub} row={myRow} />
           {loading ? (
             <LoadingList rows={2} />
@@ -107,21 +111,35 @@ export function HomePage() {
 
       {myClub && <TrainingReportCard clubId={myClub.id} />}
 
-      {me.data?.user && <QuickLinks hasClub={!!myClub} pending={pendingRoutes(pending)} />}
+      {me.data?.user && (
+        <QuickLinks
+          key={me.data.user.id}
+          userId={me.data.user.id}
+          hasClub={!!myClub}
+          pending={pendingRoutes(pending)}
+        />
+      )}
 
-      {standings.data && <MiniStandings rows={rows} clubs={byId} ownClubId={myClub?.id ?? null} />}
+      {standings.data && (
+        <MiniStandings
+          previous={previous}
+          rows={rows}
+          clubs={byId}
+          ownClubId={myClub?.id ?? null}
+        />
+      )}
 
       {loadError ? (
         <ErrorBox error={loadError} />
       ) : loading ? (
         <LoadingList rows={3} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>{nextRound ? `${nextRound}. hafta` : "Sıradaki maçlar"}</CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-1">
+            <CardContent className="@container flex flex-col gap-1 px-2 sm:px-4">
               {upcoming.length === 0 && <p className="text-sm text-muted">Planlanmış maç yok.</p>}
               {upcoming.map((f) => (
                 <FixtureRow key={f.id} fixture={f} clubs={byId} />
@@ -194,6 +212,37 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
   const home = clubs.get(fixture.homeClubId);
   const away = clubs.get(fixture.awayClubId);
   const derby = useDerbyLookup()(fixture.homeClubId, fixture.awayClubId);
+  if (fixture.status === "live")
+    return (
+      <Link
+        to={`/matches/${fixture.id}`}
+        className="my-1 grid grid-cols-2 items-center gap-3 rounded-xl border border-success/30 bg-linear-to-r from-success/10 to-home/15 p-3 hover:border-home @2xl:grid-cols-[6.5rem_1fr_6.5rem]"
+      >
+        <span className="flex items-center gap-2 text-xs font-bold tracking-wider text-success">
+          <span className="size-2 rounded-full bg-success ring-4 ring-success/15" />
+          CANLI {derby && <DerbyBadge />}
+        </span>
+        <span className="col-span-2 row-start-1 flex min-w-0 items-center justify-center gap-2 text-center text-xs font-semibold sm:text-sm @2xl:col-span-1 @2xl:col-start-2">
+          {[home, away].map((club, i) => (
+            <span
+              key={i}
+              className={
+                i
+                  ? "flex min-w-0 flex-1 items-center gap-2 text-left"
+                  : "flex min-w-0 flex-1 flex-row-reverse items-center gap-2 text-right after:order-first after:ml-1 after:text-muted after:content-['–']"
+              }
+            >
+              {club && <MatchdayBadge club={club} size="md" />}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{club?.name ?? "?"}</span>
+            </span>
+          ))}
+        </span>
+        <span className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-home px-2 text-sm font-bold text-background">
+          <Play className="size-4 fill-current" aria-hidden />
+          {typeof WebGL2RenderingContext !== "undefined" ? "3D izle" : "Maçı izle"}
+        </span>
+      </Link>
+    );
   return (
     <Link
       to={`/matches/${fixture.id}`}
@@ -206,11 +255,7 @@ export function FixtureRow({ fixture, clubs }: { fixture: Fixture; clubs: Map<st
         {home && <ClubBadge club={home} size="sm" />}
       </span>
       <span className="flex w-14 shrink-0 flex-col items-center gap-0.5 text-center font-display font-bold tabular-nums sm:w-16">
-        {fixture.status === "live" ? (
-          <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-background">
-            CANLI
-          </span>
-        ) : fixture.status === "cancelled" ? (
+        {fixture.status === "cancelled" ? (
           <span className="text-[10px] font-bold text-muted">İPTAL</span>
         ) : fixture.score ? (
           <>

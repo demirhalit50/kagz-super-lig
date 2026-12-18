@@ -1842,6 +1842,8 @@ export const contractPart2 = {
     path: "/standings",
     query: z
       .object({
+        /** Haftalık değişim için bu hafta dahil lig tablosu. */
+        throughRound: z.coerce.number().int().min(1).max(9999).optional(),
         season: z.coerce.number().int().min(1).optional(),
         /** İki lig varken o ligin tablosu; verilmezse Süper Lig (tek ligde tek tablo). */
         division: DivisionSchema.optional(),

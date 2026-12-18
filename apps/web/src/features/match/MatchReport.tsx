@@ -2,6 +2,7 @@ import {
   formatMatchMinute,
   matchClock,
   matchPeriods,
+  type Club,
   type MatchCommentary,
   type MatchDetail,
   type MatchReplay,
@@ -26,6 +27,7 @@ import { Link } from "react-router";
 import { brawl3dLink } from "@/features/goal3d/brawl";
 import { highlightMoments, highlights3dLink } from "@/features/goal3d/highlights";
 import { cn } from "@/lib/utils";
+import { MatchResultCard } from "./MatchResultCard";
 import { PlayerHeatmap } from "./PlayerHeatmap";
 import { RatingBadge } from "./RatingBadge";
 import { ShotMap } from "./ShotMap";
@@ -46,6 +48,8 @@ import {
 
 interface Props {
   match: MatchDetail;
+  homeClub?: Club;
+  awayClub?: Club;
   homeName: string;
   awayName: string;
   /** Konum verisi (ısı haritası için); yoksa ısı haritası yerine bilgi yazar. */
@@ -71,6 +75,8 @@ interface Props {
  * Oynanmış maçın sayfası bununla açılır (kullanıcı isteği, 2026-12-17).
  */
 export function MatchReport({
+  homeClub,
+  awayClub,
   match,
   homeName,
   awayName,
@@ -150,6 +156,15 @@ export function MatchReport({
               </Link>
             )}
           </div>
+        )}
+        {score && match.fixture.status === "played" && (
+          <MatchResultCard
+            match={match}
+            home={homeClub}
+            away={awayClub}
+            homeName={homeName}
+            awayName={awayName}
+          />
         )}
       </div>
 

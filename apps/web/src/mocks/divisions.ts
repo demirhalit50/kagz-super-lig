@@ -60,8 +60,10 @@ export function tagFixture(f: Fixture): Fixture {
 
 const divisionClubs = (d: Division) => leagueClubIds().filter((id) => map?.[id] === d);
 
-export function divisionStandings(d?: Division): Standings {
-  const all = fixturesWithScores().map(tagFixture);
+export function divisionStandings(d?: Division, throughRound = Infinity): Standings {
+  const all = fixturesWithScores()
+    .map(tagFixture)
+    .filter((f) => f.round <= throughRound && (f.competition ?? "league") === "league");
   // Kredi borcu puan cezaları (GAME_DESIGN › Kredi).
   const deductions = mockDeductions();
   if (!map) {

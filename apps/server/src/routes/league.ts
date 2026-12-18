@@ -33,11 +33,15 @@ export function leagueRoutes(app: FastifyInstance, { db }: AppDeps) {
         );
         return { season, rows: computeStandings(await seasonLotOrder(db, season, all), []) };
       }
-      return { season, rows: await divisionTable(db, season, null) };
+      return { season, rows: await divisionTable(db, season, null, query.throughRound) };
     }
     // İki lig: istenen lig (verilmezse Süper Lig).
     const division = query.division ?? "super";
-    return { season, division, rows: await divisionTable(db, season, division) };
+    return {
+      season,
+      division,
+      rows: await divisionTable(db, season, division, query.throughRound),
+    };
   });
 
   /**

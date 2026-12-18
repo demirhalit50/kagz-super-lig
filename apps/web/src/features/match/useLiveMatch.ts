@@ -1,6 +1,6 @@
 import { liveStreamPath, type LiveState, type LiveTime } from "@kagz/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { applyLiveMessage, emptyLiveStore, liveTimeNow, type LiveStore } from "./live-store";
 
 /**
@@ -79,7 +79,8 @@ export function useLiveClock(store: LiveStore): LiveTime | null {
   useEffect(() => {
     let raf = 0;
     const tick = () => {
-      setTime(liveTimeNow(storeRef.current, Date.now()));
+      // Ağır 3D karelerinin her biri sayfa geçişini yeniden başlatmasın.
+      startTransition(() => setTime(liveTimeNow(storeRef.current, Date.now())));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

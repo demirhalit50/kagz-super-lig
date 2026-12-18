@@ -55,6 +55,7 @@ import { fullName } from "@/features/squad/player-utils";
 import { RivalryCard } from "@/features/derby/Derby";
 import { SeasonPositionCard } from "@/features/league/SeasonPositionChart";
 import { toStatusMap, type StatusMap } from "@/features/squad/PlayerStatus";
+import { PortraitClub } from "@/features/squad/SquadPortrait";
 import { SquadView, type SquadSection } from "@/features/squad/SquadView";
 import {
   useAdminRemoveCrest,
@@ -244,7 +245,7 @@ export function ClubPage() {
           />
 
           {section === "kadro" ? (
-            <>
+            <PortraitClub.Provider value={club.data.club}>
               {isOwn && (
                 <div className="mb-4">
                   <InterimBanner />
@@ -276,7 +277,7 @@ export function ClubPage() {
                   />
                 </>
               )}
-            </>
+            </PortraitClub.Provider>
           ) : (
             <>
               <ClubManagerCard

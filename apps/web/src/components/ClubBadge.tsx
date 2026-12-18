@@ -84,3 +84,9 @@ function BadgeView({
     </span>
   );
 }
+
+/** Özel arması olmayan takımlarda maç kartları aynı kalkanı kullanır. */
+export const leagueShield = { kind: "template", shape: "shield", symbol: "initials" } as const;
+export function MatchdayBadge({ club, size }: { club: BadgeClub; size: Size }) {
+  return <ClubBadge club={club.crest ? club : { ...club, crest: leagueShield }} size={size} />;
+}

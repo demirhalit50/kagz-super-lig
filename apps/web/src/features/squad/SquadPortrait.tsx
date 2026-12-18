@@ -1,0 +1,71 @@
+import type { Club, PlayerPublic } from "@kagz/shared";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+
+import { cn } from "@/lib/utils";
+
+export const PortraitClub = createContext<Club | undefined>(undefined);
+export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
+  const club = useContext(PortraitClub);
+  const primary = club?.primaryColor ?? "#2369bc";
+  const secondary = club?.secondaryColor ?? "#ffffff";
+  const { id, position } = player;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [picture, setPicture] = useState<{ id: string; url: string }>();
+  useEffect(() => {
+    const node = ref.current;
+    if (
+      !node ||
+      typeof WebGL2RenderingContext === "undefined" ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
+    const ac = new AbortController();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        void import("@/features/goal3d/squad-studio")
+          .then(({ requestPortrait }) => {
+            requestPortrait({ id, position, primary, secondary }, ac.signal, (url) =>
+              setPicture({ id, url }),
+            );
+          })
+          .catch(() => {});
+      },
+      { rootMargin: "100px" },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      ac.abort();
+    };
+  }, [id, position, primary, secondary]);
+  return (
+    <span
+      aria-hidden
+      ref={ref}
+      className={cn(
+        "inline-grid shrink-0 place-items-center overflow-hidden align-middle",
+        hero
+          ? "absolute inset-y-0 right-0 w-[35%]"
+          : "size-10 rounded-full border border-white/10 bg-linear-to-br from-home/30 to-surface-2 text-xs font-semibold text-muted",
+      )}
+    >
+      {picture?.id === id ? (
+        <img
+          alt=""
+          className={
+            hero
+              ? "absolute bottom-0 h-full w-full object-cover object-top"
+              : "size-full scale-125 object-cover object-top"
+          }
+          src={picture.url}
+        />
+      ) : hero ? (
+        <span className="font-display text-6xl font-bold text-white/25">{player.shirtNumber}</span>
+      ) : (
+        player.firstName[0]! + player.lastName[0]!
+      )}
+    </span>
+  );
+}
