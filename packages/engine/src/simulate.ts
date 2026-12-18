@@ -17,6 +17,7 @@ import {
   recordCondition,
   tickMinutes,
 } from "./context";
+import { beginDecision, endDecision } from "./decision-log";
 import { LiveOrderQueue } from "./live-orders";
 import { MODEL } from "./model";
 import { penaltyShootout } from "./shootout";
@@ -105,7 +106,10 @@ export function simulateMatch(
       updateScenarios(c);
       if (cfg.substitutions) manageSubstitutions(c);
     }
+    // Karar kaydı yalnızca ölçümde açıktır (`decision-log.ts`); maçı değiştirmez.
+    beginDecision(c);
     step(c);
+    endDecision(c);
     recordBoxWeights(c);
   };
 

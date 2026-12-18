@@ -1,5 +1,6 @@
 import { ACTIONS, type Action } from "./model";
 import { actionWeights, type ActionInput } from "./modifiers";
+import { noteChoice } from "./decision-log";
 import type { Rng } from "./rng";
 
 /**
@@ -10,6 +11,13 @@ import type { Rng } from "./rng";
  */
 export function chooseAction(input: ActionInput, rng: Rng): Action {
   const w = actionWeights(input);
+  const action = pick(w, rng);
+  // Ölçüm (`cli/audit.ts`): kayıt kapalıyken hiçbir şey yapmaz, rastgele sayı tüketmez.
+  noteChoice(w, action);
+  return action;
+}
+
+function pick(w: Record<Action, number>, rng: Rng): Action {
   let total = 0;
   for (const a of ACTIONS) total += w[a];
   let r = rng.next() * total;

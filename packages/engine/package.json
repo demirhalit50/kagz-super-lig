@@ -14,7 +14,8 @@
     "sim": "tsx src/cli/sim.ts",
     "verify": "tsx src/cli/verify.ts",
     "tactics": "tsx src/cli/tactics.ts",
-    "attributes": "tsx src/cli/attributes.ts"
+    "attributes": "tsx src/cli/attributes.ts",
+    "decisions": "tsx src/cli/audit.ts"
   },
   "devDependencies": {
     "@kagz/shared": "workspace:*",
