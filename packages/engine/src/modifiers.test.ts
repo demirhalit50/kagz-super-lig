@@ -622,6 +622,27 @@ describe("aksiyon seçimi", () => {
     expect(ROLE_BIAS.classicWinger.inside).toBe(0);
   });
 
+  it("rol dengesi (motor 0.55.0): hücumda öne çıkan rolün savunmada ya da havada bedeli var", () => {
+    const R = ROLE_BIAS;
+    // Derin oyun kurucu ve oyun kurucu stoper ileri oynar ama ikili mücadelede zayıftır.
+    expect(R.deepPlaymaker.forward).toBeGreaterThan(R.anchor.forward);
+    expect(R.deepPlaymaker.tackle).toBeLessThan(1);
+    expect(R.anchor.tackle).toBeGreaterThan(R.deepPlaymaker.tackle);
+    expect(R.ballWinner.tackle).toBeGreaterThanOrEqual(R.anchor.tackle);
+    expect(R.ballPlayingDefender.forward).toBeGreaterThan(R.centralDefender.forward);
+    expect(R.ballPlayingDefender.tackle).toBeLessThan(R.centralDefender.tackle);
+    // Fırsatçı golcü çok şut çeker ama havada zayıftır; hedef santrfor havada güçlüdür.
+    expect(R.poacher.shot).toBeGreaterThan(R.targetMan.shot);
+    expect(R.poacher.aerial).toBeLessThan(1);
+    expect(R.targetMan.aerial).toBeGreaterThan(1);
+    // Kanat bek ileri çıkar; bek geride kalır ama ikili mücadelede güçlüdür.
+    expect(R.wingBack.advance).toBeGreaterThan(R.fullBack.advance);
+    expect(R.fullBack.tackle).toBeGreaterThan(R.wingBack.tackle);
+    // Oyun kurucu ileri oynar; box-to-box ileri çıkar ve mücadeleye girer.
+    expect(R.playmaker.forward).toBeGreaterThan(R.boxToBox.forward);
+    expect(R.boxToBox.tackle).toBeGreaterThan(R.playmaker.tackle);
+  });
+
   it("kendi yarı sahasından şut ve orta yok; kaleci yalnızca pas ya da uzun top oynar", () => {
     for (const band of [0, 1] as const) {
       for (const lane of [0, 1, 2] as const) {

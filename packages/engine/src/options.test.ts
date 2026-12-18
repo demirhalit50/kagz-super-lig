@@ -565,7 +565,8 @@ describe("ayrıntılı talimatlar: maçta", () => {
   });
 
   it("top kaybedince: hemen basan takım tekniği zayıf rakipten daha çok top kapar", () => {
-    const n = 50;
+    // Etki ~%3,5 (0.55.0'da 200 maçta 1,036); 50 maçta gürültü payı eşiğe değiyordu (1,0197).
+    const n = 100;
     // Rakibin (deplasman) topla yaptığı her şeyi zorlaştırmak için tekniği düşürülür.
     const weak: EngineTeam = {
       ...B,
