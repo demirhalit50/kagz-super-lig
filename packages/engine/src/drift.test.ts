@@ -10,7 +10,7 @@ import { makeBalancedTeams } from "./test-helpers";
  * Motor her kararı kendi top kaydındaki noktaya göre verir; ekran aynı kayıttan oyuncuları koşturup
  * topu onlara taşır. Top, kararı veren oyuncuya yetişmeden karar verilirse izleyici topu başka yerde
  * görür ("orta sahadan şut", "boştaki adama pas yok"). Ölçüm `cli/audit.ts`'teki "drift" maddesiyle
- * aynıdır; sınırlar ölçülen değerlerin (motor 0.49.0) biraz üstündedir.
+ * aynıdır; sınırlar ölçülen değerlerin (motor 0.50.0) biraz üstündedir.
  */
 
 /** Sonrasında top yerine taşınır: kayma sayılmaz (`cli/audit.ts` ile aynı liste). */

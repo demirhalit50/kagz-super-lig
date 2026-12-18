@@ -1166,7 +1166,7 @@ export const MODEL = {
     dribble: 0.04,
     cross: 0.05,
     /**
-     * 0.49.0: yola çıkmış topu artık oraya en yakın duran aldığı için (`pickInterceptor`) top
+     * 0.50.0: yola çıkmış topu artık oraya en yakın duran aldığı için (`pickInterceptor`) top
      * kesmelerde savunmacının payı %34'ten %54'e çıktı, orta sahanınki %46'dan %31'e indi. Eski
      * ağırlıklarla (0,03 / 0,05) savunma ortalaması 6,58 → 6,79, orta saha 6,66 → 6,57 oluyordu;
      * bu değerlerle 6,65 / 6,63 (1200 maç, `ratings.test.ts` grupları).

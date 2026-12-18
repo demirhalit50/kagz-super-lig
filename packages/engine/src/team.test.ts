@@ -5,7 +5,7 @@ import { makeBalancedTeams } from "./test-helpers";
 import { BANDS, LANES, zoneCenter, zoneDistanceSq, zoneKey, type Zone } from "./zones";
 
 /**
- * Yola çıkmış topu alan savunmacı, topun geldiği yere en yakın duranlardan seçilir (motor 0.49.0;
+ * Yola çıkmış topu alan savunmacı, topun geldiği yere en yakın duranlardan seçilir (motor 0.50.0;
  * Halit kararı: "topu kesmek belli bir mantık üstüne kurulu, en yakın olan seçilmeli"). Önceden
  * yalnızca müdahale ağırlığıyla kura çekiliyordu: bölgeye 15 m'den uzak duranların toplam payı
  * %30–75'ti. İkili mücadeleye girenin seçimi (`pickDefender`) değişmedi.

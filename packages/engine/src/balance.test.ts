@@ -66,7 +66,7 @@ function shifted(team: EngineTeam, delta: number): EngineTeam {
 /**
  * Özellikleri 2–19'a sıkıştırır: ±1 kaydırınca 1–20 dışına çıkmasın. Tembel oyuncunun çalışkanlığı
  * maçta `lazyWorkRate` puan düşük sayılır ve 1'in altına inmez (`matchAttributes`): o taban da
- * aşılmasın diye çalışkanlığı en az `2 + lazyWorkRate` tutulur. (0.49.0'da 600 maçın birinde
+ * aşılmasın diye çalışkanlığı en az `2 + lazyWorkRate` tutulur. (0.50.0'da 600 maçın birinde
  * çalışkanlığı düşük tembel bir yedek oyuna girince kaydırılmış maç bir pasta ayrılıyordu.)
  */
 const inner = (team: EngineTeam): EngineTeam => {
