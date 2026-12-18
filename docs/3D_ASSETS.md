@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Top sürme, fren ve kurtarış sonrası toparlanma
+
+`gait.ts` aynı üç konum örneğinden dönüş açısını ve hız kaybını hesaplar. Son iki adım kısalır, kalça alçalır, ağırlık önce öndeki bacağa, sonra gövdenin altına gelen ayağa geçer. Ayak kilidi, itiş bitince bir sonraki basışa kadar tekrar güçlenmez.
+
+Top sürüşünde dokunuş fazı adım döngüsünden gelir. Kısa temas sırasında kramponun gerçek konumu kullanılır. Arada top önce öne açılır, sonra koşucu topa yetişir. İki ayak farklı mesafeye iter. Baskı, dönüş ve fren mesafeyi kısaltır. Kayıtlı pas, şut ve mücadeleler önceliğini korur.
+
+`clip.ts` kalecinin kurtarış anındaki yerini saklar. Yan dalıştan sonra önkol yerdeyken görüntü bu konumda kalır. Kaleci dizini altına toplayıp iki adımla kayıttaki konumuna döner. Yeni şut, pas veya özel animasyon varsa bu bekleme uygulanmaz. Yüksek top inişinde ayaklar farklı zamanlarda yük alır. Değişiklikler izleyiciye aittir, maç kaydına veri eklenmez.
+
 ## Koşu karakteri, vuruş ve ikinci hamle
 
 `gait.ts` oyuncu kimliğinden sabit bir adım temposu, kol salınımı, gövde eğimi ve diz yüksekliği üretir. Yön değişiminden önceki ve sonraki iki kısa hareket vektörü, omuzların açısı ve destek adımını belirler. Durma ve ışınlanma örnekleri dışarıda kalır.

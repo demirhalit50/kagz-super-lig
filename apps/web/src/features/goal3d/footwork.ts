@@ -37,6 +37,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       heel: new THREE.Vector3(),
       anchor: new THREE.Vector3(),
       locked: false,
+      strain: 0,
     };
   });
   function release() {
@@ -65,15 +66,18 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       if (!leg.locked) {
         // İlk temasın az önünde, ağırlık merkezinin altına doğru bas.
         anchor.copy(point);
+        leg.strain = 0;
         const reach = direction.subVectors(point, hip).setY(0);
         anchor.addScaledVector(reach, -0.31 * THREE.MathUtils.smoothstep(speed, 1, 5));
         leg.locked = true;
       }
       const gap = Math.hypot(anchor.x - point.x, anchor.z - point.z);
+      // İtiş bitince aynı basışta eski noktaya tekrar kilitlenme.
+      leg.strain = Math.max(leg.strain, gap);
       const grip =
         weight *
         (1 - THREE.MathUtils.smoothstep(h, 0.012, 0.105)) *
-        (1 - THREE.MathUtils.smoothstep(gap, 0.49, 0.84));
+        (1 - THREE.MathUtils.smoothstep(leg.strain, 0.49, 0.84));
       goal.copy(ankle);
       goal.x += (anchor.x - point.x) * grip;
       goal.z += (anchor.z - point.z) * grip;
