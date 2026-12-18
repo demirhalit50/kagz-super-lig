@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatJeton } from "@/features/betting/BettingUi";
 import { ManagerCard, paint } from "@/features/cosmetics/Look";
+import { StadiumShop } from "@/features/stadium-decor/StadiumShop";
 import { useBuyCosmetic, useCosmeticShop, useMe, useSaveLook } from "@/hooks/queries";
 import { isFeatureReady } from "@/lib/features";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,8 @@ import { ComingSoon, ErrorBox, LoadingList, PageTitle } from "./common";
  */
 export function MarketPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "troll" ? "troll" : "cosmetics";
+  const raw = params.get("tab");
+  const tab = raw === "troll" || raw === "stadium" ? raw : "cosmetics";
   const guest = useMe().data?.user?.role === "guest";
   return (
     <div className="flex flex-col gap-4">
@@ -42,6 +44,7 @@ export function MarketPage() {
         {(
           [
             ["cosmetics", "Kozmetik"],
+            ["stadium", "Stadyum"],
             ["troll", "Trol"],
           ] as const
         ).map(([k, label]) => (
@@ -49,7 +52,7 @@ export function MarketPage() {
             key={k}
             role="tab"
             aria-selected={tab === k}
-            onClick={() => setParams(k === "troll" ? { tab: "troll" } : {}, { replace: true })}
+            onClick={() => setParams(k === "cosmetics" ? {} : { tab: k }, { replace: true })}
             className={cn(
               "min-h-11 flex-1 rounded-md px-3 text-sm font-medium",
               tab === k ? "bg-background shadow-sm" : "text-muted",
@@ -68,6 +71,12 @@ export function MarketPage() {
           <TrollTab />
         ) : (
           <ComingSoon feature="trolls" />
+        )
+      ) : tab === "stadium" ? (
+        isFeatureReady("stadiumDecor") ? (
+          <StadiumShop />
+        ) : (
+          <ComingSoon feature="stadiumDecor" />
         )
       ) : (
         <CosmeticsTab />

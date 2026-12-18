@@ -68,6 +68,7 @@ import { lineupNames } from "./report";
 import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
 import { useStageMoment } from "./useStageMoment";
+import { MatchDecorContext } from "@/features/stadium-decor/context";
 
 const PANEL_TABS = [
   { id: "feed", label: "Anlatım" },
@@ -160,6 +161,8 @@ export function MatchStage({
 }: MatchStageProps) {
   const [show3D, setShow3D] = useState(() => typeof WebGL2RenderingContext !== "undefined");
   const [failed, setFailed] = useState(false);
+  // Maçın donmuş stadyum süsleri: 3D sahneye iletilir.
+  const decor = useContext(MatchDecorContext);
   const fallback = useCallback(() => {
     setFailed(true);
     setShow3D(false);
@@ -395,6 +398,7 @@ export function MatchStage({
           onPick={onPick}
           onFail={fallback}
           loadingField={field2D}
+          decor={decor}
         />
       ) : (
         field2D

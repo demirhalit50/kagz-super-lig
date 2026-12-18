@@ -7,7 +7,13 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
-import { LEAGUE_RESET_CONFIRM, SCOUT_NETWORK } from "@kagz/shared";
+import {
+  LEAGUE_RESET_CONFIRM,
+  SCOUT_NETWORK,
+  type AdminClearDecorBody,
+  type StadiumDecor,
+  type UploadDecorImageBody,
+} from "@kagz/shared";
 import { api } from "@/lib/api";
 import { isFeatureReady } from "@/lib/features";
 import type {
@@ -1829,6 +1835,67 @@ export const useAdminClearBanner = () =>
     (v: { userId: string; reason: string }) =>
       api.adminClearBanner({ params: { userId: v.userId }, body: { reason: v.reason } }),
     [["club-looks"]],
+  );
+
+/** Stadyum süsleri: kendi kulübünün süsleme ekranı (kulübü yoksa istenmez). */
+export const useStadiumDecor = (enabled = true) =>
+  useQuery({
+    queryKey: ["stadium-decor"],
+    queryFn: () => api.getStadiumDecor(),
+    enabled: enabled && isFeatureReady("stadiumDecor"),
+  });
+
+function useDecorMutation<V, R>(fn: (v: V) => Promise<R>, success?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { success },
+    mutationFn: fn,
+    onSettled: () => {
+      for (const queryKey of [["stadium-decor"], ["cosmetic-shop"], ["wallet"]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
+
+/** Süsleri kaydet (seçim tümüyle değişir). */
+export const useSaveStadiumDecor = () =>
+  useDecorMutation(
+    (decor: StadiumDecor) => api.saveStadiumDecor({ body: { decor } }),
+    "Süsler kaydedildi",
+  );
+
+/** Özel pankart görselini yükle. */
+export const useUploadDecorImage = () =>
+  useDecorMutation(
+    (body: UploadDecorImageBody) => api.uploadDecorImage({ body }),
+    "Pankart görseli yüklendi",
+  );
+
+/** Stadyum süsü satın al (kozmetik ucu; jeton düşer). */
+export const useBuyDecor = () =>
+  useDecorMutation((itemId: string) => api.buyCosmetic({ params: { itemId } }), "Satın alındı");
+
+/** Maçın donmuş süsleri (canlı 3D ve tekrarlar). Hiç değişmez. */
+export const useMatchDecor = (fixtureId: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["match-decor", fixtureId],
+    queryFn: () => api.getMatchDecor({ params: { fixtureId: fixtureId! } }),
+    enabled: !!fixtureId && enabled && isFeatureReady("stadiumDecor"),
+    staleTime: 60_000,
+    // Süs yüklenemezse maç ekranı bozulmaz: 3D varsayılan panoları çizer.
+    throwOnError: false,
+  });
+
+/** Admin: stadyum süsünün yazısını ya da özel pankart görselini sil. */
+export const useAdminClearDecor = () =>
+  useAdminMutation(
+    (v: { clubId: string } & AdminClearDecorBody) =>
+      api.adminClearDecor({
+        params: { clubId: v.clubId },
+        body: { target: v.target, reason: v.reason },
+      }),
+    [["stadium-decor"], ["match-decor"]],
   );
 
 /** Kara market trol vitrini. */

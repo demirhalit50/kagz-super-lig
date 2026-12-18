@@ -3,6 +3,7 @@ import {
   PITCH_WIDTH,
   type MatchEvent,
   type ConditionSample,
+  type MatchDecor,
   type MatchLineups,
   type PositionFrame,
   type Side,
@@ -44,6 +45,11 @@ interface Props {
   onPick: (slot: PitchSlot, portrait?: string) => void;
   onFail: () => void;
   loadingField?: ReactNode;
+  /**
+   * Maçın donmuş stadyum süsleri (GAME_DESIGN › Kara market: stadyum süsleri). 3D çizimi
+   * Burak'ın `goal3d`'sindedir; sahne `decor` seçeneğini alınca buradan iletilir (ROADMAP @3D).
+   */
+  decor?: MatchDecor | null;
 }
 
 export function MatchPitch3D({

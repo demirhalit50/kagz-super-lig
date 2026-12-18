@@ -191,7 +191,17 @@ import {
   cosmeticShop,
   resetCosmetics,
   saveLook,
+  ownedBy,
 } from "./cosmetics";
+import {
+  clearDecor,
+  decorRulesFrom,
+  decorStatus,
+  matchDecor,
+  resetStadiumDecor,
+  saveDecor,
+  uploadImage,
+} from "./stadium-decor";
 import {
   activeEffects,
   adminTrolls,
@@ -364,6 +374,9 @@ function defaultSettings(): Setting[] {
     d("market.priceCommon", 500, "Kara market: sıradan kozmetik fiyatı (jeton)"),
     d("market.priceRare", 2000, "Kara market: nadir kozmetik fiyatı (jeton)"),
     d("market.priceLegendary", 6000, "Kara market: efsane kozmetik fiyatı (jeton)"),
+    d("market.priceSelect", 1000, "Kara market: seçkin eşya fiyatı (jeton)"),
+    d("market.priceEpic", 15000, "Kara market: destansı eşya fiyatı (jeton)"),
+    d("decor.boardMaxLength", 36, "Stadyum süsleri: pano ve LED yazısı en çok kaç karakter"),
     d(
       "troll.price.managerNickname",
       300,
@@ -426,6 +439,16 @@ const cosmeticRules = (): CosmeticRules => ({
   },
   bannerMaxLength: numSetting("market.bannerMaxLength"),
 });
+const decorRules = () => decorRulesFrom(numSetting);
+const stadiumLevelOf = (clubId: string) => clubFacilities(clubId, false).stadium.level;
+const myDecor = (user: User) =>
+  decorStatus(
+    user.clubId!,
+    stadiumLevelOf(user.clubId!),
+    ownedBy(user.id),
+    decorRules(),
+    wallet(seasonFixtures(), user, bettingRules()).balance,
+  );
 const trollRules = (): TrollRules => ({
   prices: {
     managerNickname: numSetting("troll.price.managerNickname"),
@@ -788,6 +811,7 @@ export function resetMockSession() {
   resetVoice();
   resetBetting();
   resetCosmetics();
+  resetStadiumDecor();
   resetTrolls();
   resetDivisions();
   resetLiveBetting();
@@ -2111,7 +2135,15 @@ export const handlers = [
   handle(contract.buyCosmetic, ({ params }) => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
-    const r = buyCosmetic(seasonFixtures(), user, params.itemId!, cosmeticRules(), bettingRules());
+    const r = buyCosmetic(
+      seasonFixtures(),
+      user,
+      params.itemId!,
+      cosmeticRules(),
+      bettingRules(),
+      Date.now(),
+      decorRules().prices,
+    );
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.shop;
   }),
@@ -2123,6 +2155,56 @@ export const handlers = [
     const r = saveLook(user, parsed.data, cosmeticRules());
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.look;
+  }),
+  handle(contract.getStadiumDecor, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!user.clubId) return error(409, "no_club", "Stadyum süsü için kulübün olmalı");
+    return myDecor(user);
+  }),
+  handle(contract.saveStadiumDecor, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!user.clubId) return error(409, "no_club", "Stadyum süsü için kulübün olmalı");
+    const parsed = contract.saveStadiumDecor.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Geçersiz istek");
+    const r = saveDecor(
+      user.clubId,
+      stadiumLevelOf(user.clubId),
+      ownedBy(user.id),
+      decorRules(),
+      parsed.data.decor,
+    );
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return myDecor(user);
+  }),
+  handle(contract.uploadDecorImage, ({ body }) => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (!user.clubId) return error(409, "no_club", "Stadyum süsü için kulübün olmalı");
+    const parsed = contract.uploadDecorImage.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_decor_image", "Görsel bilgisi geçersiz");
+    const r = uploadImage(user.clubId, ownedBy(user.id), parsed.data.mime, parsed.data.base64);
+    if (!r.ok) return error(r.status, r.code, r.message);
+    return myDecor(user);
+  }),
+  handle(contract.getMatchDecor, ({ params }) => {
+    const f = anyFixture(params.fixtureId);
+    if (!f) return error(404, "not_found", "Maç bulunamadı");
+    return matchDecor(f.homeClubId, f.awayClubId);
+  }),
+  handle(contract.adminClearDecor, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminClearDecor.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const before = clearDecor(params.clubId!, parsed.data.target);
+    if (before === null) return error(404, "not_found", "Silinecek yazı ya da görsel yok");
+    writeAudit(admin, "club.decor.clear", params.clubId!, before, {
+      target: parsed.data.target,
+      reason: parsed.data.reason,
+    });
+    return { ok: true as const };
   }),
   handle(contract.listClubLooks, () => {
     if (!session.user()) return error(401, "unauthorized", "Giriş yapmalısın");

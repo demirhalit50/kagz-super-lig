@@ -230,6 +230,18 @@ export const FEATURES = {
     ready: true,
     endpoints: ["getCosmeticShop", "buyCosmetic", "listClubLooks", "saveLook", "adminClearBanner"],
   },
+  /** Stadyum süsleri (GAME_DESIGN › Kara market: stadyum süsleri). */
+  stadiumDecor: {
+    label: "Stadyum süsleri",
+    ready: true,
+    endpoints: [
+      "getStadiumDecor",
+      "saveStadiumDecor",
+      "uploadDecorImage",
+      "getMatchDecor",
+      "adminClearDecor",
+    ],
+  },
   trolls: {
     label: "Trol",
     ready: true,

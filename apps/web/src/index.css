@@ -183,6 +183,15 @@
  * - `.value-flash`: değişen değerin (teklif) arkası kısa bir an parlar.
  * Sayfa geçişi `components/layout/PageTransition.tsx`'te.
  */
+/* Stadyum süsü önizlemesi: LED yazı panoda kayar. */
+@keyframes decor-scroll {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;

@@ -44,6 +44,7 @@ const AnalystPage = lazyPage(() => import("@/pages/AnalystPage"), "AnalystPage")
 const ScoutPage = lazyPage(() => import("@/pages/ScoutPage"), "ScoutPage");
 const YouthPage = lazyPage(() => import("@/pages/YouthPage"), "YouthPage");
 const FacilitiesPage = lazyPage(() => import("@/pages/FacilitiesPage"), "FacilitiesPage");
+const StadiumDecorPage = lazyPage(() => import("@/pages/StadiumDecorPage"), "StadiumDecorPage");
 const GoalOfWeekPage = lazyPage(() => import("@/pages/GoalOfWeekPage"), "GoalOfWeekPage");
 const TeamOfWeekPage = lazyPage(() => import("@/pages/TeamOfWeekPage"), "TeamOfWeekPage");
 const LeagueRecordsPage = lazyPage(() => import("@/pages/LeagueRecordsPage"), "LeagueRecordsPage");
@@ -193,6 +194,14 @@ export function App() {
             element={
               <FeatureGate feature="facilities">
                 <FacilitiesPage />
+              </FeatureGate>
+            }
+          />
+          <Route
+            path="facilities/decor"
+            element={
+              <FeatureGate feature="stadiumDecor">
+                <StadiumDecorPage />
               </FeatureGate>
             }
           />
