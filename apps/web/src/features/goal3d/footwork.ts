@@ -1,3 +1,4 @@
+import type { ShotSteps } from "./shot-steps";
 import type { StrikePlan } from "./technique";
 import { BALL_R } from "./ball";
 import * as THREE from "three";
@@ -33,7 +34,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       bind: c.getWorldQuaternion(new THREE.Quaternion()).normalize(),
       scale: c.getWorldScale(new THREE.Vector3()),
       contact: new THREE.Vector3(),
-      kind: undefined as StrikePlan["kind"] | undefined,
+      face: undefined as Pick<StrikePlan, "kind" | "opening" | "pitch"> | undefined,
       toe: root.getObjectByName("ball" + end),
       a,
       b,
@@ -93,7 +94,12 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     }
   }
 
-  function solve(leg: NonNullable<(typeof legs)[number]>, lengthA: number, lengthB: number) {
+  function solve(
+    leg: NonNullable<(typeof legs)[number]>,
+    lengthA: number,
+    lengthB: number,
+    forward?: number,
+  ) {
     const { a, b, c } = leg;
     direction.subVectors(goal, hip);
     const d = THREE.MathUtils.clamp(
@@ -104,9 +110,11 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     direction.normalize();
     goal.copy(hip).addScaledVector(direction, d);
     // Diz düzleşirken bir önceki bükülmenin yönünü tersine çevirme.
-    pole.subVectors(knee, hip);
-    from.subVectors(ankle, hip).normalize();
-    pole.addScaledVector(from, -pole.dot(from));
+    if (forward === undefined) {
+      pole.subVectors(knee, hip);
+      from.subVectors(ankle, hip).normalize();
+      pole.addScaledVector(from, -pole.dot(from));
+    } else pole.set(Math.sin(forward), 0, Math.cos(forward));
     if (pole.lengthSq() < 1e-6) return;
     pole.addScaledVector(direction, -pole.dot(direction)).normalize();
     const along = (lengthA * lengthA - lengthB * lengthB + d * d) / (2 * d);
@@ -145,11 +153,45 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     if (leg) face(leg, yaw, 0, w);
   }
 
+  // Topa göre sabit bir bilek hedefi. Dizi koşu yönünde tutarak
+  // gövdenin dönüşünü çime basan krampona aktarma.
+  function step(
+    foot: number,
+    sign: number,
+    stance: { x: number; z: number; yaw: number },
+    target: ShotSteps["support"],
+    w: number,
+  ) {
+    const leg = legs[sign === 1 ? 0 : 1];
+    if (!leg || w <= 0) return;
+    const { x, z, yaw } = stance;
+    const heading = yaw + foot * target.yaw;
+    face(leg, heading, target.pitch, w);
+    leg.a.getWorldPosition(hip);
+    leg.b.getWorldPosition(knee);
+    leg.c.getWorldPosition(ankle);
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    goal
+      .set(
+        x + foot * target.u * cos + target.z * sin,
+        target.y,
+        z - foot * target.u * sin + target.z * cos,
+      )
+      .lerp(ankle, 1 - w);
+    solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle), heading);
+  }
+
   // Vuruşa göre tabanı çimin üzerinde tut, sonra kramponu topa doğru
   // kaydır. Kürenin ilk değdiği yüzey bileğin hedefini belirler.
   // Bir bacakta aynı teknik sürerken geometri tekrar taranmaz.
   function calibrate(leg: Leg, foot: number, plan: Pick<StrikePlan, "kind" | "opening" | "pitch">) {
-    if (leg.kind === plan.kind) return true;
+    if (
+      leg.face?.kind === plan.kind &&
+      leg.face.pitch === plan.pitch &&
+      leg.face.opening === plan.opening
+    )
+      return true;
     const shoe = leg.c.getObjectByName("Boot");
     if (!(shoe instanceof THREE.Mesh)) return false;
     const vertices = shoe.geometry.getAttribute("position");
@@ -162,8 +204,16 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     for (let i = 0; i < vertices.count; i++) floor = Math.min(floor, vertex(i).y);
     const y = 0.012 - floor;
     // Plase ayağın iç kenarında, dış ayak küçük parmak tarafında,
-    // düz vuruş ise bağcıkların ön bölümünde karşılanır.
-    const x = foot * (plan.kind === "placed" ? -0.108 : plan.kind === "outside" ? 0.054 : -0.029);
+    // açık bilekte ise bağcıkların iç kenarında karşılanır.
+    const x =
+      foot *
+      (plan.kind === "placed"
+        ? -0.108
+        : plan.kind === "outside"
+          ? 0.054
+          : plan.opening > 0.4
+            ? -0.057
+            : -0.029);
     let front = -Infinity;
     for (let i = 0; i < vertices.count; i++) {
       const p = vertex(i);
@@ -172,7 +222,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     }
     if (!Number.isFinite(front)) return false;
     leg.contact.set(x, y, -front);
-    leg.kind = plan.kind;
+    leg.face = plan;
     return true;
   }
 
@@ -241,5 +291,5 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     goal.set(x, y, z).sub(toe.getWorldPosition(from)).multiplyScalar(w).add(ankle);
     solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
   }
-  return { release, plant, strike, impact, support, chamber };
+  return { release, plant, strike, impact, support, chamber, step };
 }

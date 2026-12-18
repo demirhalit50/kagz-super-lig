@@ -1,4 +1,5 @@
 import { markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
+import { approachPlan, type ApproachPlan } from "./shot-steps";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
   prepareBall,
@@ -358,6 +359,7 @@ export interface ClipAction {
   delivery?: Delivery;
   air?: AirPlay;
   technique?: StrikePlan;
+  approachPlan?: ApproachPlan;
   parry?: boolean;
   /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
   reboundShot?: number;
@@ -1082,6 +1084,18 @@ export function alignActions(
       yaw,
       approach: Number.isFinite(across) ? Math.max(-0.55, Math.min(0.55, across * 0.42)) : 0,
     };
+    if (a.technique && a.preparation) {
+      const [sx, sz] = toWorld(...spot(at(release - 0.74), a));
+      const u = x - sx,
+        v = z - sz;
+      if (Number.isFinite(u + v))
+        a.approachPlan = approachPlan(
+          u * Math.sin(yaw) + v * Math.cos(yaw),
+          kick.foot * (-u * Math.cos(yaw) + v * Math.sin(yaw)),
+          a.preparation.runUp,
+          a.technique,
+        );
+    }
     a.kick = kick;
   }
   return aligned;

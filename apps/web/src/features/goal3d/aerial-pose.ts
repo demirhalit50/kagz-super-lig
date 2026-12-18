@@ -2,10 +2,9 @@ import * as THREE from "three";
 import { BALL_R } from "./ball";
 import type { AirStep } from "./aerial";
 import type { footwork } from "./footwork";
-import { bootFace } from "./technique";
 
 const ramp = (a: number, b: number, t: number) => THREE.MathUtils.smoothstep(t, a, b);
-const laces = bootFace("instep");
+const laces = { kind: "instep", opening: 0.12, pitch: 0.53 } as const;
 
 export function aerialPose(
   root: THREE.Object3D,

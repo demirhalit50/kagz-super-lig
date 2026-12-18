@@ -45,6 +45,7 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [3D] V1 şut ve yerden pasta gerçek krampon yüzeyiyle temas, V2 hazırlık ve çıkış zamanlaması, V3 duran topa çapraz yaklaşma ve vuruş sonrası denge adımı.
 - [x] [3D] Şut V4–V7. Plase, ayak üstü, yerden sert, dış ayak ve ölü yaprak vuruşları. Koşu ve baskıya göre hazırlık, kalecinin ilk adımı, destek ayağı ile omuz ve kalçanın birlikte hareketi.
 - [x] [3D] Şut V8–V10. Destek ayağı ve denge kolu, kafa vuruşunda eşleşme ve karşı sıçrama, sıkışık alanda kısa vole ve uygun ortada yana yatarak makas.
+- [x] [3D] Şut V11. Koşu mesafesine göre son üç adım, topun yanına basış, yük aktarımı, ayak iç üstüyle temas ve vuruş sonrası denge adımı.
 - [x] [3D] Top kaybında geriye koşu, savunma hattı, pas için boş alana açılma ve aynı takımın koşu yollarını ayırma. Vuruşta ağırlık aktarımı, kalecinin tek ayaktan itişi ve kornere çelme hareketi güncellendi.
 - [x] [3D] 3D yayında topsuz savunmacılar baskının arkasına geçer, koşucuları paylaşır ve ters kanadı kapatır. Geri adımlar, koşuya dönüş ve takım pankartları eklendi.
 - [x] [3D][F] Canlı maç ve tam tekrarda koşu ve kaleci hareketleri, topun uçuşu, yayın kamerası ve tribünler yenilendi. Masaüstünde yedek kulübesi açılıp kapanır. Eski ve yeni görüntüler yalnızca fikstürde karşılaştırılabilir.

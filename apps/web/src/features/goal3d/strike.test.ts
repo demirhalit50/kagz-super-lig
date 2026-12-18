@@ -170,5 +170,22 @@ it("şut planı maç kadrosundan gelir ve devre değişiminde aynı teknik korun
   expect(action.drive?.kind).toBe(action.technique?.kind);
   const reverse = motionWindow(events, lineup, frames, 0.5, 2, true).actions[0]!;
   expect(reverse.technique).toEqual(action.technique);
+  expect(action.approachPlan).toBeDefined();
+  expect(reverse.approachPlan).toEqual(action.approachPlan);
   expect(reverse.drive).toEqual(action.drive);
+});
+
+it("direkten dönen şutta atlanan teması gösterir, kayıtlı sekmeyi geciktirmez", () => {
+  const original = motionWindow(events, initial, frames, 0.5, 2, false).actions[0]!;
+  const action = { ...original, drive: undefined, target: { ...original.target!, woodwork: true } };
+  const p = action.preparation!;
+  const clock = contactClock();
+  expect(clock([action], p.release - 0.08, false)).toBeUndefined();
+  const view = clock([action], p.release + 0.043, false);
+  expect(view).toEqual({ t: p.release, height: 0 });
+  expect(clock([action], p.release + 0.043, false)).toEqual(view);
+  expect(shotPosition([action], view!.t, 120, 12)).toEqual([p.x, p.z]);
+  expect(clock([action], p.release + 0.16, false)).toBeUndefined();
+  expect(clock([action], p.release - 0.08, true)).toBeUndefined();
+  expect(clock([action], p.release + 0.043, true)).toBeUndefined();
 });
