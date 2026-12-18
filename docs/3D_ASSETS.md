@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Verkaç ve ara pası
+
+- **V13** · Motor 0.51.2 açık oyunda pas başarılıysa kısa pas ve ceza sahasına pasla girme tercihlerinde önceki pasöre dönüşü, ara pası ve hızlı geçişte açık koridora koşabilen alıcıyı değerlendirir. Pasörün görüşü ve tekniği, koşucunun pozisyon alması, çalışma oranı, kararları ve hızı etkilidir. Koşu için beş yön değerlendirilir. Yerini koruyan oyuncuya ve geride kalan beke ileri koşu verilmez.
+- Canlı izleme ve tekrar için başlangıç ve bitiş teması çözülebilen yerden paslarda top iki krampon arasında yavaşlayarak ilerler. Diğer oyuncuların hareketiyle kesişme varsa kısa bir yan adım uygulanır. Temas çözülemezse kayıtlı rota korunur. Havadan toplar ve müdahale sonuçları bu düzeltmenin dışında kalır.
+- Yeni simülasyonlarda alıcı değişirse sonraki olaylar ve skor da değişebilir. Arşivdeki maçın sonucu ve olayları yeniden hesaplanmaz.
+
 ## Taktiğe göre pas ve ilk kontrol
 
 - **V12** · Motor 0.51.1 açık oyunda yerden pasın hızını ve ilk kontrol mesafesini o andaki tempo, pas stili, saha bölgesi, rakip mesafesi, teknik ve oyuncu talimatlarıyla hesaplar. Topu yeni kazanan takımın geçiş talimatı yalnızca kontra penceresinde etkilidir. Pası verenin ver-kaç koşusu yerini koruma ve beklerin geride kalma talimatına uyar.

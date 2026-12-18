@@ -1,3 +1,4 @@
+import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
 import { markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { approachPlan, type ApproachPlan } from "./shot-steps";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
@@ -348,6 +349,8 @@ export interface ClipAction {
   /** Vuruş ayağı (+1 sol), topun çıkış hızından güç ve temas yüksekliği (m). */
   /** Başarılı yerden pasın alıcısı. Seken topu yanlışlıkla yeni pas sayma. */
   passTarget?: number;
+  passLane?: GroundPass;
+  crossing?: Crossing;
   /** Vuruş ayağı (+1 sol), topun çıkış yönü ve hızından güç ve temas yüksekliği (m). */
   kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
@@ -700,7 +703,13 @@ export function alignActions(
             near < 1.05 &&
             (f.ball[0] - prev.ball[0]) * (a.side === "home" ? 1 : -1) > 3;
           if (
-            (speed > KICK_SPEED || returnShot) &&
+            (speed > KICK_SPEED ||
+              returnShot ||
+              (a.passTarget !== undefined &&
+                slot === a.slot &&
+                near <= 1.15 &&
+                speed > 5 &&
+                gap(at(t + 0.18), spot(at(t + 0.18), who)) > near + 1.1)) &&
             near <= KICK_REACH &&
             gap(f, spot(f, who)) > near
           ) {
@@ -985,7 +994,13 @@ export function alignActions(
     const duration = end - release;
     if (!Number.isFinite(length) || length < 0.8 || duration < 0.08 || length / duration > 48)
       continue;
-    if (pass && (length < 2.4 || length > 14 || (at(end).ballHeight ?? 0) > 1)) continue;
+    if (
+      pass &&
+      (length < (a.passTarget === undefined ? 2.4 : 1.45) ||
+        length > 14 ||
+        (at(end).ballHeight ?? 0) > 1)
+    )
+      continue;
 
     const kick = a.kick ?? {
       foot: a.slot % 2 ? 1 : -1,
@@ -993,7 +1008,7 @@ export function alignActions(
       height: 0,
     };
     const near = Math.hypot(ox - px, oz - pz);
-    const reachable = near <= (pass ? 1.45 : KICK_REACH);
+    const reachable = near <= (pass ? (a.passTarget === undefined ? 1.45 : 1.72) : KICK_REACH);
     const prior = rebounds.get(a.variant ?? -1);
     // Seken şutları ve henüz havada gelen topları yere sabitleme.
     const stationary = a.kind === "kickLong" || a.kind === "penaltyKick";
@@ -1145,10 +1160,15 @@ export function shotPosition(
   swapped = false,
 ): [number, number] {
   const sign = swapped ? -1 : 1;
+  for (const a of actions) {
+    const p = a.passLane;
+    if (p && t >= p.start && t <= p.end) return passSpot(p, t, sign);
+  }
   // İkinci vuruşun hazırlığı gelen şutu kesemez.
   for (const a of actions) {
     const p = a.drive;
-    if (p && t >= (p.cross?.start ?? p.release) && t <= p.end) return drivePosition(p, t, sign);
+    if (!a.passLane && p && t >= (p.cross?.start ?? p.release) && t <= p.end)
+      return drivePosition(p, t, sign);
   }
   for (const a of actions) {
     const p = a.preparation;

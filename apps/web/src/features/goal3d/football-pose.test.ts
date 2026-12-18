@@ -1021,3 +1021,38 @@ it.each([-1, 1])(
     }
   },
 );
+
+it.each([1, -1])("ilk kontrolü %i iç ayakla topa değerek yapar", (foot) => {
+  const { rig } = pose("kick", 7);
+  const shoe = rig.group
+    .getObjectByName(foot === 1 ? "foot_l" : "foot_r")!
+    .getObjectByName("Boot") as THREE.Mesh;
+  const vertices = shoe.geometry.getAttribute("position");
+  const sample = new THREE.Vector3();
+  for (const yaw of [0, 1.3, -2.8]) {
+    const x = 11.2,
+      z = -18.6;
+    const ball = new THREE.Vector3(
+      x + 0.53 * Math.sin(yaw) + foot * 0.16 * Math.cos(yaw),
+      0.11,
+      z + 0.53 * Math.cos(yaw) - foot * 0.16 * Math.sin(yaw),
+    );
+    rig.update(x, z, 3, 0, ball, true, {
+      kind: "control",
+      trap: true,
+      elapsed: 0,
+      weight: 1,
+      foot,
+      cushion: 0.7,
+      yaw,
+    });
+    shoe.updateWorldMatrix(true, false);
+    let distance = Infinity;
+    for (let i = 0; i < vertices.count; i++) {
+      sample.fromBufferAttribute(vertices, i).applyMatrix4(shoe.matrixWorld);
+      distance = Math.min(distance, ball.distanceTo(sample));
+    }
+    expect(Math.abs(distance - 0.11)).toBeLessThan(0.015);
+    expect(rig.contact?.weight).toBe(0);
+  }
+});

@@ -6,6 +6,7 @@ import { goalMesh, netImpact } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import type { Movement } from "./spacing";
+import { clearBoots, passSteps } from "./ground-pass";
 import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import * as THREE from "three";
@@ -444,7 +445,7 @@ export function createGoalScene(
         ballHeight = sample.height;
       }
       const { frame, cues } = groundPlay(
-        record,
+        passSteps(opts.actions, record, t, !!swapped),
         contacts,
         t,
         ballHeight,
@@ -472,7 +473,13 @@ export function createGoalScene(
       // ayak düzeltmeleri topu aynı anda iki farklı yere çekmesin.
       let spin: DrivenShot | undefined;
       let footInfluence = 1;
+      let movingPass: ClipAction | undefined;
       for (const action of opts.actions) {
+        const lane = action.passLane ?? action.crossing;
+        if (lane && t >= lane.start && t <= lane.end) {
+          movingPass = action;
+          if (action.passLane) footInfluence = 0;
+        }
         if (action.drive?.kind && t >= action.drive.release && t <= action.drive.end)
           spin = action.drive;
         if (action.drive?.cross && t >= action.drive.cross.start && t <= action.drive.end)
@@ -537,6 +544,18 @@ export function createGoalScene(
             motion?.cut,
             motion?.brake,
           );
+          // Önceden atılan yan adımdan sonra koşu salınımındaki bir
+          // krampon hâlâ pas yoluna uzanabilir. Yakın gerçek kemiklerde
+          // son açıklığı koru. Alıcı ve vuranın teması serbest kalır.
+          if (
+            movingPass &&
+            ball.mesh.position.y < 0.28 &&
+            !(movingPass.side === side && (i === movingPass.slot || i === movingPass.passTarget)) &&
+            (x - bx) ** 2 + (z - bz) ** 2 < 1.6 &&
+            rig.shadowJoints
+          ) {
+            clearBoots(rig, ball.mesh.position, shadowPoint);
+          }
           const foot = rig.bodyOffset;
           const dx = foot?.x ?? 0,
             dz = foot?.z ?? 0;
