@@ -94,11 +94,16 @@ function terraceMap(kit: Kit, name?: string) {
   return map;
 }
 
-export function upperTier(home: Kit, away: Kit, names?: { home?: string; away?: string }) {
+export function upperTier(
+  home: Kit,
+  away: Kit,
+  names?: { home?: string; away?: string },
+  endGap = END_GAP,
+) {
   const vertices: number[] = [],
     uv: number[] = [],
     indices: number[][] = [[], [], [], []];
-  const width = 52.5 + END_GAP,
+  const width = 52.5 + endGap,
     depth = 34 + SIDE_GAP;
   const base = STAND_ROWS * ROW_RISE,
     start = STAND_ROWS * ROW_DEPTH;
@@ -182,7 +187,7 @@ export function upperTier(home: Kit, away: Kit, names?: { home?: string; away?: 
 }
 
 // Kumaşın direğe yakın ucu sabit kalır. Bütün bayraklar tek çizim çağrısıdır.
-export function supporterFlags(home: Kit, away: Kit) {
+export function supporterFlags(home: Kit, away: Kit, endGap = END_GAP) {
   const positions: number[] = [],
     colors: number[] = [],
     weights: number[] = [],
@@ -194,9 +199,9 @@ export function supporterFlags(home: Kit, away: Kit) {
         stripe = new THREE.Color(kit.secondary);
       const count = end ? 5 : 9;
       for (let i = 0; i < count; i++) {
-        const along = (i - (count - 1) / 2) * 16;
+        const along = (i - (count - 1) / 2) * (end ? 16 : Math.min(16, (52.5 + endGap) / 4.5));
         const row = 3 + ((i * 7 + (sign + 1)) % 6);
-        const offset = (end ? 52.5 + END_GAP : 34 + SIDE_GAP) + row * ROW_DEPTH;
+        const offset = (end ? 52.5 + endGap : 34 + SIDE_GAP) + row * ROW_DEPTH;
         const base = row * ROW_RISE + 1;
         const vertex = (d: number, h: number, c: THREE.Color, cloth: number) => {
           positions.push(

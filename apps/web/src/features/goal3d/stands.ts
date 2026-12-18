@@ -59,13 +59,13 @@ function hash(a: number, b: number, c: number): number {
 const SIDES: StandSide[] = ["north", "south", "west", "east"];
 
 /** Tribünün bir kenarı: başlangıç uzaklığı, uzunluk, dışarı yönü ve sahaya bakış. */
-function sideFrame(side: StandSide) {
+function sideFrame(side: StandSide, endGap: number) {
   const halfL = PITCH_L / 2;
   const halfW = PITCH_W / 2;
   if (side === "north" || side === "south") {
     const s = side === "north" ? -1 : 1;
     return {
-      length: PITCH_L + 2 * (END_GAP - 1),
+      length: PITCH_L + 2 * (endGap - 1),
       inner: halfW + SIDE_GAP,
       at: (along: number, out: number) => [along, s * out] as const,
       yaw: s > 0 ? Math.PI : 0,
@@ -75,7 +75,7 @@ function sideFrame(side: StandSide) {
   const s = side === "west" ? -1 : 1;
   return {
     length: PITCH_W + 2 * (SIDE_GAP - 1),
-    inner: halfL + END_GAP,
+    inner: halfL + endGap,
     at: (along: number, out: number) => [s * out, along] as const,
     yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2,
     horizontal: false,
@@ -83,10 +83,10 @@ function sideFrame(side: StandSide) {
 }
 
 /** Basamaklar: her kenarda `STAND_ROWS` sıra, dışa doğru yükselir. */
-export function standRows(): StandRow[] {
+export function standRows(endGap = END_GAP): StandRow[] {
   const rows: StandRow[] = [];
   for (const side of SIDES) {
-    const f = sideFrame(side);
+    const f = sideFrame(side, endGap);
     for (let r = 0; r < STAND_ROWS; r++) {
       const out = f.inner + (r + 0.5) * ROW_DEPTH;
       const h = (r + 1) * ROW_RISE;
@@ -110,10 +110,10 @@ function fanOf(side: StandSide, along: number, row: number): "home" | "away" {
 }
 
 /** Dolu koltuklar (rastgelesiz). */
-export function crowdSeats(): Seat[] {
+export function crowdSeats(endGap = END_GAP): Seat[] {
   const seats: Seat[] = [];
   SIDES.forEach((side, si) => {
-    const f = sideFrame(side);
+    const f = sideFrame(side, endGap);
     const n = Math.floor(f.length / SEAT_SPACING);
     for (let r = 0; r < STAND_ROWS; r++) {
       const out = f.inner + (r + 0.5) * ROW_DEPTH;
@@ -175,6 +175,7 @@ export function buildStands(
   away: Kit,
   people: THREE.BufferGeometry[] = [],
   lowPower = false,
+  endGap = END_GAP,
 ): Stands {
   const group = new THREE.Group();
   group.name = "stands";
@@ -191,7 +192,7 @@ export function buildStands(
       roughness: 0.8,
     }),
   };
-  for (const r of standRows()) {
+  for (const r of standRows(endGap)) {
     const step = new THREE.Mesh(new THREE.BoxGeometry(...r.size), concrete);
     step.position.set(...r.center);
     step.receiveShadow = true;
@@ -207,7 +208,7 @@ export function buildStands(
   }
 
   // Seyirci: pozlara göre birkaç InstancedMesh; renk forma renginden, zıplama gölgelendiricide.
-  const seats = crowdSeats();
+  const seats = crowdSeats(endGap);
   const poses = people.length ? people : [fallbackPerson()];
   const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
