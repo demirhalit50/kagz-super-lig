@@ -113,7 +113,7 @@ simulateMatch(home: EngineTeam, away: EngineTeam, seed: string, config?: Partial
 
 **Maç seviyesi:** Maç başında iki ilk 11'in ortalama özelliği referans seviyeyle (`MODEL.level`, dengeli başlangıç kadrolarının ortalaması) karşılaştırılır, fark bütün oyuncuların etkin özelliklerinden çıkarılır (`team.ts` › `setMatchLevel`). Böylece her karşılaştırma rakibe görelidir: lig toptan güçlense ya da zayıflasa gol ve beraberlik oranı kaymaz, güçlü takım zayıfa karşı yine güçlüdür. Oyuncu hareketi (hız) görünen özellikleri kullanır.
 
-Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 4 dengeli takım setinin ortalaması; gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar), `--league mixed` (bot güçlerinde karışık lig, güç farkına göre sonuçlar), `--no-subs`. Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]`.
+Denge ölçümü: `pnpm --filter @kagz/engine sim --matches 10000` (varsayılan 4 dengeli takım setinin ortalaması; gol, beraberlik, şut, xG, pas isabeti, faul, korner, kart, nadir olaylar), `--league mixed` (bot güçlerinde karışık lig, güç farkına göre sonuçlar), `--no-subs`. Taktik tipleri tablosu: `pnpm --filter @kagz/engine sim --archetypes --matches 12000 [--strength 1]`. Şüpheli an avcısı: `pnpm --filter @kagz/engine decisions --matches 2000 [--json]` (her adımın kararı seçenek olasılıklarıyla `decision-log.ts` › `recordDecisions` içinde kaydedilir, konum kaydıyla birleştirilir; maçı değiştirmez).
 
 ## Gizli değer kuralı
 
