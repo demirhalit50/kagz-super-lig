@@ -166,6 +166,7 @@ export function groundPlay(
   height: number,
   swapped = false,
   motion?: Movement,
+  carrier?: Player | null,
 ) {
   const cues: { home: (DuelCue | undefined)[]; away: (DuelCue | undefined)[] } = {
     home: [],
@@ -288,6 +289,38 @@ export function groundPlay(
       Math.max(0, Math.min(PITCH_LENGTH, frame.ball[0] + dx / Math.max(1, total))),
       Math.max(0, Math.min(PITCH_WIDTH, frame.ball[1] + dz / Math.max(1, total))),
     ];
+  }
+  // Pas çıkar çıkmaz taşıyıcı alıcıya geçebilir. Topun oyuncuyla birlikte
+  // ilerlediğini iki yanda da doğrula. Süreksiz kayıtta ve havada bağ kurma.
+  if (carrier?.slot && low && motion?.frames.length && !cues[carrier.side][carrier.slot]) {
+    const { side, slot } = carrier;
+    const id = motion.lineups?.[side].find((p) => p.slot === slot)?.playerId;
+    const delta = minus(frame.ball, position(frame, carrier));
+    const gap = length(delta);
+    if (
+      gap < 10 &&
+      !(id && motion.sentOff?.has(id)) &&
+      frame.ball[0] > 0 &&
+      frame.ball[0] < PITCH_LENGTH &&
+      frame.ball[1] > 0 &&
+      frame.ball[1] < PITCH_WIDTH
+    ) {
+      let weight = low * (1 - ease(7, 10, gap));
+      for (const time of [frame.t - 0.16, frame.t + 0.16]) {
+        const sample = interpolateFrame(motion.frames, time, motion.interval)!;
+        const relative = minus(sample.ball, position(sample, carrier));
+        const drift = Math.hypot(relative[0] * mirror - delta[0], relative[1] * mirror - delta[1]);
+        weight *= (1 - ease(0.8, 4, drift)) * (1 - ease(1, 3, sample.ballHeight ?? 0));
+      }
+      if (weight > 0)
+        cues[side][slot] = {
+          kind: "carry",
+          foot: slot % 2 ? 1 : -1,
+          weight,
+          elapsed: 0,
+          yaw: Math.atan2(...delta),
+        };
+    }
   }
   return { frame: view, cues };
 }

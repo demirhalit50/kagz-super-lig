@@ -408,3 +408,57 @@ it("depar ve fren adımlarında kemik açıları duraklatıldığında birikmez"
     expect(Math.min(bone("ball_l").y, bone("ball_r").y)).toBeGreaterThan(-0.02);
   }
 });
+
+it.each([1.2, 3.6, 7.2])("top %s m/s koşuda iki krampona da yaklaşır ve geriye kaçmaz", (speed) => {
+  const { rig, bone } = pose("strike", 6);
+  let previous = 0;
+  const nearest = [Infinity, Infinity];
+  for (let i = 0; i <= 180; i++) {
+    const t = i / 60,
+      z = speed * t;
+    rig.update(0, z, t + 2, 1 / 60, new THREE.Vector3(0, 0.11, z + 0.6), !i, {
+      kind: "carry",
+      weight: 1,
+      foot: 1,
+      yaw: 0,
+      elapsed: t,
+    });
+    const { point, weight } = rig.contact!;
+    if (i > 50) {
+      expect(weight).toBe(1);
+      expect(point.z).toBeGreaterThan(previous);
+      expect(point.z - previous).toBeLessThan((speed * 2 + 0.8) / 60);
+      for (const [j, end] of ["l", "r"].entries())
+        nearest[j] = Math.min(nearest[j]!, bone("ball_" + end).distanceTo(point));
+    }
+    previous = point.z;
+  }
+  expect(Math.max(...nearest)).toBeLessThan(0.24);
+});
+it("kalecinin destek ayağı yüklenirken yerden kopmaz, kalça havada yerçekimiyle alçalır", () => {
+  const { action, bone, show } = pose("dive");
+  action.reach = { height: 1.18, lateral: 2.14, side: -1 };
+  action.fingertip = true;
+  show(0.099);
+  const loaded = bone("pelvis").y;
+  show(0.101);
+  expect(Math.abs(bone("pelvis").y - loaded)).toBeLessThan(0.02);
+  expect(Math.min(bone("ball_l").y, bone("ball_r").y)).toBeLessThan(0.04);
+  const hip = (t: number) => {
+    show(t);
+    return bone("pelvis").y;
+  };
+  expect((hip(0.45) - 2 * hip(0.4) + hip(0.35)) / 0.05 ** 2).toBeCloseTo(-9.81, 1);
+  expect(hip(0.78)).toBeLessThan(0.4);
+  expect(hip(0.96)).toBeLessThan(0.49);
+});
+it("alçak tutuşta bir diz yere iner ve iki el de topun yüksekliğine ulaşır", () => {
+  const { action, bone, show } = pose("catch");
+  for (const height of [0.18, 0.48, 0.77, 1.18, 1.55, 2.1]) {
+    action.reach = { lateral: 0.06, height };
+    show(ACTION_LEAD.catch);
+    for (const side of ["l", "r"])
+      expect(Math.abs(bone("hand_" + side).y - height)).toBeLessThan(0.1);
+    if (height === 0.18) expect(Math.min(bone("calf_l").y, bone("calf_r").y)).toBeLessThan(0.17);
+  }
+});

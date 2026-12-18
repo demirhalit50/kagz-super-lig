@@ -38,7 +38,7 @@ export interface PlayerRig {
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
   /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
-  contact?: { point: THREE.Vector3; weight: number; held: boolean };
+  contact?: { point: THREE.Vector3; weight: number; held: boolean; carrying?: boolean };
   /** Görsel gövdenin yerel ötelemesi. */
   bodyOffset?: THREE.Vector3;
   /** Konum ve maç saati değişince çağrılır; `dt` maç saniyesi (0: durdu, `snap`: atladı). */
@@ -590,8 +590,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let jockeyWeight = 0;
   let jockeyPhase = initialStride;
   const nativeStride = !has("jogF");
-  const contact = { point: new THREE.Vector3(), weight: 0, held: false };
+  const contact = { point: new THREE.Vector3(), weight: 0, held: false, carrying: false };
   const otherHand = new THREE.Vector3();
+  const boot = new THREE.Vector3();
   const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
   const tips = [root.getObjectByName("middle_04_leaf_l"), root.getObjectByName("middle_04_leaf_r")];
   const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
@@ -842,18 +843,52 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       contact.weight = 0;
       contact.held = false;
+      const rolling = contact.carrying && !reset;
+      contact.carrying = false;
       if (cue && !act && !keeper && cue.kind === "carry") {
-        // Her yarım adımda diğer ayak dokunur. Top temastan sonra öne açılıp
-        // oyuncu yetişince tekrar kramponun yakınına gelir.
-        const phase = (2 * stride) % 1;
-        const side = stride < 0.5 ? 1 : -1;
-        const push = smooth(0, 0.26, phase) * (1 - smooth(0.26, 1, phase));
-        const ahead = 0.47 + push * (0.18 + 0.24 * smooth(2, 7, speed));
-        const lateral = side * (0.16 - 0.32 * smooth(0.22, 0.94, phase));
-        const sin = Math.sin(yaw),
-          cos = Math.cos(yaw);
-        contact.point.set(x + sin * ahead + cos * lateral, ball.y, z + cos * ahead - sin * lateral);
-        contact.weight = cue.weight * smooth(0.55, 2, speed);
+        // Sol krampon döngü başında, sağ krampon yarıda öne gelir.
+        // Yaklaşırken gerçek ekleme geç, ayrıldıktan sonra top serbest yuvarlansın.
+        const beat = Math.cos(2 * Math.PI * stride);
+        const moving = smooth(0.12, 0.85, speed);
+        const side = THREE.MathUtils.lerp(cue.foot, beat, moving);
+        const toe = toes[side >= 0 ? 0 : 1];
+        if (toe) {
+          const sin = Math.sin(yaw),
+            cos = Math.cos(yaw);
+          const power = smooth(1.6, 7.2, speed);
+          const phase = (2 * stride) % 1;
+          const roll = smooth(0, 0.38, phase) * (1 - smooth(0.38, 1, phase));
+          const reach = 0.52 + 0.12 * power + roll * (0.12 + 0.19 * power);
+          toe.getWorldPosition(boot);
+          const touch = smooth(0.62, 0.995, Math.abs(beat)) * (1 - smooth(0.17, 0.34, boot.y));
+          const lock = 1 - moving * (1 - touch);
+          const dx = boot.x - x,
+            dz = boot.z - z;
+          let ahead = THREE.MathUtils.lerp(reach, Math.max(0.29, sin * dx + cos * dz + 0.17), lock);
+          let across = THREE.MathUtils.lerp(0.14 * side, cos * dx - sin * dz + 0.022 * side, lock);
+          // Basan ayak geriye giderken top geri sarılmasın. Yeni dokunuşa
+          // kadar ileri hızı ve yanal düzeltmeyi kat edilen yola göre sınırla.
+          if (rolling) {
+            const bx = contact.point.x - x,
+              bz = contact.point.z - z;
+            const along = bx * sin + bz * cos,
+              lateral = bx * cos - bz * sin;
+            const distance = Math.min(moved, 10 * dt);
+            ahead = THREE.MathUtils.clamp(
+              ahead,
+              along + 0.24 * distance - 0.14 * dt,
+              along + 1.86 * distance + 0.62 * dt,
+            );
+            const width = (1.1 + 0.26 * speed) * dt;
+            across = THREE.MathUtils.clamp(across, lateral - width, lateral + width);
+          }
+          // Keskin dönüşte eski yön topu oyuncunun arkasına taşımasın.
+          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.04);
+          across = THREE.MathUtils.clamp(across, -0.4, 0.4);
+          contact.point.set(x + sin * ahead + cos * across, ball.y, z + cos * ahead - sin * across);
+          contact.weight = cue.weight;
+          contact.carrying = true;
+        }
       } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
         const toe = toes[cue.foot === 1 ? 0 : 1];
         if (toe) {
@@ -862,10 +897,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           contact.point.z += Math.cos(yaw) * 0.12;
           contact.point.y = ball.y;
           contact.weight =
-            cue.weight *
-            0.8 *
-            smooth(-0.14, -0.02, cue.elapsed) *
-            (1 - smooth(0.03, 0.19, cue.elapsed));
+            cue.weight * smooth(-0.14, -0.02, cue.elapsed) * (1 - smooth(0.03, 0.19, cue.elapsed));
         }
       }
       if (act && (manual(act.kind) || proceduralSave)) {
