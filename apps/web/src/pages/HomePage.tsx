@@ -1,3 +1,4 @@
+import { LastResult } from "@/features/home/LastResult";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import type { Club, Fixture } from "@kagz/shared";
 import { ChevronRight, Play, ShieldCheck, Shirt } from "lucide-react";
@@ -82,7 +83,7 @@ export function HomePage() {
       )}
 
       {myClub && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="home-match-pair grid grid-cols-1 gap-4 md:grid-cols-2">
           <ClubHubCard club={myClub} row={myRow} />
           {loading ? (
             <LoadingList rows={2} />
@@ -91,6 +92,8 @@ export function HomePage() {
           )}
         </div>
       )}
+
+      {myClub && <LastResult clubId={myClub.id} fixtures={all} clubs={byId} />}
 
       {/* Menajerden bekleyenler tek yerde; basın toplantısının soruları açılır pencerede. */}
       {me.data?.user && (

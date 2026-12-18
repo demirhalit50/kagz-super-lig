@@ -69,7 +69,7 @@ export function CelebrationLayer() {
         onClick={dismissCelebration}
         className={cn(
           "celebration-card pointer-events-auto relative flex max-w-[min(22rem,calc(100%-2rem))] items-center gap-3 rounded-xl border border-warning/60 bg-surface-2 px-4 py-3 text-left shadow-xl shadow-black/50",
-          c.signing && "signing-card",
+          c.signing ? "signing-card" : "prize-card",
           big && !c.signing ? "mt-[22dvh]" : "mt-[calc(4.5rem+env(safe-area-inset-top))]",
         )}
       >

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
  * `index.css` taban kuralından; düğme küçük olduğu için basınca biraz daha çok küçülür.
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium motion-safe:active:scale-96 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium motion-safe:active:scale-97 motion-safe:active:duration-75 motion-safe:active:brightness-95 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {

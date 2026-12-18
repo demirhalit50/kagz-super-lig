@@ -11,7 +11,7 @@ export interface Subject {
 }
 
 // Tüm kartlar tek bir tuvali paylaşır. Stadyum, seyirci ve hareket paketini yükleme.
-async function createStudio() {
+async function createStudio(size = 240) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [player, face] = await Promise.all(
     ["player", "face"].map((name) =>
@@ -22,7 +22,7 @@ async function createStudio() {
   if (detail) player!.scene.getObjectByName("Head")?.add(detail);
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.setSize(240, 240);
+  renderer.setSize(size, size);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xfff7eb, 0xffdbbf, 1.78));
   const key = new THREE.DirectionalLight(0xfff4e7, 2.18);
@@ -33,7 +33,7 @@ async function createStudio() {
   const camera = new THREE.PerspectiveCamera(26, 1, 0.01, 10);
   const rigs = new Map<string, PlayerRig>();
   return {
-    render({ id, position, primary, secondary }: Subject) {
+    render({ id, position, primary, secondary }: Subject, turn = 0) {
       for (const r of rigs.values()) r.group.visible = false;
       const keeper = position === "GK";
       const kit = keeper ? { primary: "#078775", secondary: "#ffffff" } : { primary, secondary };
@@ -53,13 +53,13 @@ async function createStudio() {
       rig.group.visible = true;
       rig.setIdentity?.(id, position);
       rig.update(0, 0, 0, 0, new THREE.Vector3(-2, 1, 10), true);
-      rig.group.rotation.y = -0.19;
+      rig.group.rotation.y = -0.19 + turn;
       const center = rig.group.getObjectByName("Head")!.getWorldPosition(new THREE.Vector3());
       center.y -= 0.048;
       camera.position.copy(center).add(new THREE.Vector3(0, 0.04, 1.38));
       camera.lookAt(center);
       renderer.render(scene, camera);
-      return renderer.domElement.toDataURL("image/webp", 0.9);
+      return renderer.domElement;
     },
     close() {
       scene.traverse((obj) => {
@@ -103,7 +103,7 @@ export function requestPortrait(
       try {
         const instance = await current;
         if (signal.aborted) return;
-        const url = instance.render(subject);
+        const url = instance.render(subject).toDataURL("image/webp", 0.9);
         if (cache.size >= 72) cache.delete(cache.keys().next().value!);
         cache.set(k, url);
         show(url);
@@ -117,4 +117,36 @@ export function requestPortrait(
     .catch(() => {
       /* WebGL kapalıysa veya model yoksa baş harfler kalır. */
     });
+}
+
+// Profilde gerçek modeli kısa bir yay üzerinde döndür. Son kare 2D tuvalde
+// kalır, işlem bittikten sonra WebGL bağlamı sayfada açık tutulmaz.
+export async function filmPortrait(
+  subject: Subject,
+  canvas: HTMLCanvasElement,
+  signal: AbortSignal,
+) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx || signal.aborted) return;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stage = await createStudio(canvas.width);
+  try {
+    let start: number | undefined;
+    let previous = -Infinity;
+    while (!signal.aborted) {
+      const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      if (signal.aborted) break;
+      if (now - previous < 1000 / 30) continue;
+      previous = now;
+      start ??= now;
+      const t = motion.matches ? 1 : Math.min(1, (now - start) / 2100);
+      const image = stage.render(subject, -0.52 * (1 - t) ** 3 + 0.105 * Math.sin(Math.PI * t));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0);
+      canvas.dataset.ready = "true";
+      if (t === 1) break;
+    }
+  } finally {
+    stage.close();
+  }
 }

@@ -130,6 +130,42 @@ export class SoundEngine {
     if (this.prefs.enabled) this.armUnlock();
   }
 
+  private lastTap = -Infinity;
+
+  /** Menü dokunuşu. Ana ses yolunu kullanır, ayrı dosya veya ses bağlamı açmaz. */
+  tap(): void {
+    const { ctx, master, prefs } = this;
+    if (
+      !prefs.enabled ||
+      !prefs.ui ||
+      !prefs.volume ||
+      this.hidden ||
+      this.matchScenes ||
+      !ctx ||
+      !master ||
+      ctx.state !== "running" ||
+      ctx.currentTime - this.lastTap < 0.09
+    )
+      return;
+    const now = ctx.currentTime;
+    this.lastTap = now;
+    const tone = ctx.createOscillator();
+    const level = ctx.createGain();
+    tone.frequency.setValueAtTime(660, now);
+    tone.frequency.exponentialRampToValueAtTime(410, now + 0.055);
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(0.055, now + 0.004);
+    level.gain.exponentialRampToValueAtTime(0.0001, now + 0.067);
+    tone.connect(level);
+    level.connect(master);
+    tone.onended = () => {
+      tone.disconnect();
+      level.disconnect();
+    };
+    tone.start(now);
+    tone.stop(now + 0.07);
+  }
+
   getPrefs = (): SoundPrefs => this.prefs;
 
   subscribe = (fn: () => void): (() => void) => {
