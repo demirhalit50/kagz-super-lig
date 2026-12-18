@@ -1,3 +1,4 @@
+import { driveHeight } from "./strike";
 import { planCover } from "./cover";
 import { planDuels } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
@@ -25,6 +26,8 @@ export function motionWindow(
   const flights = shotFlights(recent, actions);
   if (swapped) {
     for (const a of actions) {
+      if (a.stance)
+        a.stance = { ...a.stance, x: -a.stance.x, z: -a.stance.z, yaw: a.stance.yaw + Math.PI };
       if (a.saveOrigin) a.saveOrigin = { x: -a.saveOrigin.x, z: -a.saveOrigin.z };
       if (a.toward) a.toward = { x: -a.toward.x, z: -a.toward.z };
     }
@@ -35,6 +38,8 @@ export function motionWindow(
     contacts: planDuels(events, initial, frames, interval, start, end),
     height(t: number, frame: PositionFrame) {
       const recorded = (frame.ballHeight ?? 0) / 10;
+      for (const [release, end, path] of flights.values())
+        if (path && t >= release && t <= end) return driveHeight(path, t);
       const i = eventCountAt(recent, t) - 1;
       const e = recent[i];
       const next = recent[i + 1];

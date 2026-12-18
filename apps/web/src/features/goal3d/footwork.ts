@@ -28,6 +28,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     const solePoint = (z: number) =>
       c.worldToLocal(new THREE.Vector3(i ? -0.127 : 0.127, -0.009, z));
     return {
+      toe: root.getObjectByName("ball" + end),
       a,
       b,
       c,
@@ -82,36 +83,52 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       goal.x += (anchor.x - point.x) * grip;
       goal.z += (anchor.z - point.z) * grip;
       goal.y -= Math.min(h, h * grip);
-      direction.subVectors(goal, hip);
-      const d = THREE.MathUtils.clamp(
-        direction.length(),
-        Math.abs(lengthA - lengthB) + 0.001,
-        lengthA + lengthB - 0.001,
-      );
-      direction.normalize();
-      goal.copy(hip).addScaledVector(direction, d);
-      // Diz düzleşirken bir önceki bükülmenin yönünü tersine çevirme.
-      pole.subVectors(knee, hip);
-      from.subVectors(ankle, hip).normalize();
-      pole.addScaledVector(from, -pole.dot(from));
-      if (pole.lengthSq() < 1e-6) continue;
-      pole.addScaledVector(direction, -pole.dot(direction)).normalize();
-      const along = (lengthA * lengthA - lengthB * lengthB + d * d) / (2 * d);
-      knee
-        .copy(hip)
-        .addScaledVector(direction, along)
-        .addScaledVector(pole, Math.sqrt(Math.max(0, lengthA * lengthA - along * along)));
-      c.getWorldQuaternion(sole).normalize();
-      remember(a.name);
-      remember(b.name);
-      remember(c.name);
-      rotate(a, b, knee);
-      rotate(b, c, goal);
-      c.quaternion
-        .copy(c.parent!.getWorldQuaternion(angle).normalize().invert())
-        .multiply(sole)
-        .normalize();
+      solve(leg, lengthA, lengthB);
     }
   }
-  return { release, plant };
+
+  function solve(leg: NonNullable<(typeof legs)[number]>, lengthA: number, lengthB: number) {
+    const { a, b, c } = leg;
+    direction.subVectors(goal, hip);
+    const d = THREE.MathUtils.clamp(
+      direction.length(),
+      Math.abs(lengthA - lengthB) + 0.001,
+      lengthA + lengthB - 0.001,
+    );
+    direction.normalize();
+    goal.copy(hip).addScaledVector(direction, d);
+    // Diz düzleşirken bir önceki bükülmenin yönünü tersine çevirme.
+    pole.subVectors(knee, hip);
+    from.subVectors(ankle, hip).normalize();
+    pole.addScaledVector(from, -pole.dot(from));
+    if (pole.lengthSq() < 1e-6) return;
+    pole.addScaledVector(direction, -pole.dot(direction)).normalize();
+    const along = (lengthA * lengthA - lengthB * lengthB + d * d) / (2 * d);
+    knee
+      .copy(hip)
+      .addScaledVector(direction, along)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, lengthA * lengthA - along * along)));
+    c.getWorldQuaternion(sole).normalize();
+    remember(a.name);
+    remember(b.name);
+    remember(c.name);
+    rotate(a, b, knee);
+    rotate(b, c, goal);
+    c.quaternion
+      .copy(c.parent!.getWorldQuaternion(angle).normalize().invert())
+      .multiply(sole)
+      .normalize();
+  }
+
+  function strike(foot: number, x: number, y: number, z: number, w: number) {
+    const leg = legs[foot === 1 ? 0 : 1];
+    if (!leg?.toe || w <= 0) return;
+    const { a, b, c, toe } = leg;
+    a.getWorldPosition(hip);
+    b.getWorldPosition(knee);
+    c.getWorldPosition(ankle);
+    goal.set(x, y, z).sub(toe.getWorldPosition(from)).multiplyScalar(w).add(ankle);
+    solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
+  }
+  return { release, plant, strike };
 }

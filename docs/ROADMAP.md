@@ -41,6 +41,7 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [3D] Koşuda destek ayağı ve ağırlık aktarımı, omuz mücadelesi, kalecinin önkolla inişi, 22 krampon paleti ve temas gölgeleri.
 - [x] [3D] Oyuncuya özgü koşu, yön değişiminde ön yüklenme, topun krampondan çıkışı ve kalecinin ikinci hamlesi.
 - [x] [3D] Top sürmede basışa göre kısa ve uzun dokunuşlar, fren adımı, kurtarıştan sonra destek ve denge adımları.
+- [x] [3D] Şutta son adım, kalça ve dizin sırayla açılması, sabit destek ayağı ve mesafeye bağlı top uçuşu. Çalımda omuz aldatması, pas hızına göre kontrol ve savunmacının son adımda müdahalesi.
 - [x] [3D] Top kaybında geriye koşu, savunma hattı, pas için boş alana açılma ve aynı takımın koşu yollarını ayırma. Vuruşta ağırlık aktarımı, kalecinin tek ayaktan itişi ve kornere çelme hareketi güncellendi.
 - [x] [3D] 3D yayında topsuz savunmacılar baskının arkasına geçer, koşucuları paylaşır ve ters kanadı kapatır. Geri adımlar, koşuya dönüş ve takım pankartları eklendi.
 - [x] [3D][F] Canlı maç ve tam tekrarda koşu ve kaleci hareketleri, topun uçuşu, yayın kamerası ve tribünler yenilendi. Masaüstünde yedek kulübesi açılıp kapanır. Eski ve yeni görüntüler yalnızca fikstürde karşılaştırılabilir.

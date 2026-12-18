@@ -657,3 +657,31 @@ it.each([1, -1])(
     expect(rig.group.position.z).toBe(-side);
   },
 );
+
+it.each([-1, 1])(
+  "şutta %i ayağı gerilir, destek ayağı sabit kalır, krampon topla buluşur",
+  (foot) => {
+    const { rig, action, bone } = pose("strike", 9);
+    action.target = { time: 2, height: 1 };
+    action.stance = { x: 0, z: 0, yaw: 0, approach: 0 };
+    action.kick = { foot, power: 1, height: 0 };
+    const kick = foot === 1 ? "ball_l" : "ball_r",
+      base = foot === 1 ? "ball_r" : "ball_l";
+    const at = (p: number) => {
+      rig.update(0, -0.6 + p * 1.8, ACTION_LEAD.strike + p, 0, new THREE.Vector3(0, 0.11, 0), true);
+      return bone(kick);
+    };
+    const heel = at(-0.19);
+    const plant = bone(base);
+    expect(heel.y).toBeGreaterThan(0.78);
+    expect(heel.z).toBeLessThan(-0.8);
+    const contact = at(0);
+    expect(bone(base).distanceTo(plant)).toBeLessThan(0.022);
+    expect(Math.abs(contact.x)).toBeLessThan(0.065);
+    expect(contact.z).toBeCloseTo(-0.16, 1);
+    expect(contact.y).toBeCloseTo(0.1, 1);
+    expect(at(0.09).z).toBeGreaterThan(0.35);
+    expect(bone(base).distanceTo(plant)).toBeLessThan(0.022);
+    expect(at(0).distanceTo(contact)).toBeLessThan(0.002);
+  },
+);

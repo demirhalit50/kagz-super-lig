@@ -244,3 +244,31 @@ it("iki omuz aynı kuvveti zıt yönde alır, rakip uzaklaşınca baskı biter",
   expect(check(close, false, new Set(["a"])).home[1]?.pressure).toBeUndefined();
   expect(check({ ...close, away: [0, 0, 516, 340] }).home[1]?.pressure).toBeUndefined();
 });
+
+it("sert pası alan oyuncu ayağını daha fazla geri çeker", () => {
+  const pass = { ...action("pass", 0), playerId: "p", targetPlayerId: "h" };
+  const pull = (speed: number) => {
+    const contacts = plan(
+      [pass],
+      frames.map((f) => ({ ...f, ball: [505 + Math.max(0, 2 - f.t) * speed, 340] })),
+    );
+    const t = contacts[0]!.at;
+    return (
+      groundPlay(frame, contacts, t, 0).frame.ball[0] -
+      groundPlay(frame, contacts, t + 0.16, 0).frame.ball[0]
+    );
+  };
+  expect(pull(180)).toBeGreaterThan(pull(38) + 0.45);
+});
+
+it("şut öncesi hızla yaklaşan savunmacı kaymadan son adımda müdahale eder", () => {
+  const contacts = plan(
+    [action("tackle"), action("shot", 2.48)],
+    frames.map((f) => ({ ...f, home: [0, 0, 500 - 65 * Math.max(0, 2 - f.t), 340] })),
+  );
+  const hit = contacts[0]!;
+  expect(hit.at).toBeGreaterThan(1.95);
+  expect(hit.close).toBeGreaterThan(0.5);
+  expect(groundPlay(frame, contacts, hit.at - 0.21, 0).cues.home[1]?.kind).toBe("brace");
+  expect(groundPlay(frame, contacts, hit.at, 0).cues.home[1]?.kind).toBe("poke");
+});

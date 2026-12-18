@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Şutun hazırlığı ve çıkış açısı
+
+Ayakla vuruşta son adım temas saatine göre başlar. Kalça ve omuzlar ters yönlerde yüklenir. Destek ayağı topun yanına basar, diz geç açılır. Vuruş ayağının hedefine ulaşması için kalça ve diz açıları bacak uzunluklarına göre çözülür. Topu krampona taşımak gerekmez.
+
+`strike.ts`, 3D gösterimde kayıtlı çıkış ve varış arasında topun yatay ilerlemesini hız kaybıyla hesaplar. Yükseklik, ilerleme oranı ile hedef yüksekliğinden türetilir. Mesafe ve güç yükselişi sınırlar. Çok kısa mesafede kayıtlı bekleme son kısma yayılır. Bunlar görsel tahminlerdir. Kafa, vole ve direkten dönen toplar kendi uçuşlarını korur. Veri yetersizse önceki yörünge kullanılır.
+
+Çalımda omuz kalçadan önce yön değiştirir. Pası alanın ayağı topun bağıl hızına göre geri çekilir. Ayakta müdahalenin zamanını hesaplarken topun ve iki oyuncunun en uygun konumda olduğu aralık 10 ms adımlarla yeniden taranır. Sonuç, skor ve kayıt değişmez.
+
 ## Top sürme, fren ve kurtarış sonrası toparlanma
 
 `gait.ts` aynı üç konum örneğinden dönüş açısını ve hız kaybını hesaplar. Son iki adım kısalır, kalça alçalır, ağırlık önce öndeki bacağa, sonra gövdenin altına gelen ayağa geçer. Ayak kilidi, itiş bitince bir sonraki basışa kadar tekrar güçlenmez.
