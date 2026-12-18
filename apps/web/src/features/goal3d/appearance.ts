@@ -1,6 +1,6 @@
 import { blendNeck, expression, faceMaterial, FACE_OFFSET_Y } from "./face";
 import type { ActionKind } from "./clip";
-import { bootGeometry } from "./boots";
+import { bootGeometry, bootFinish } from "./boots";
 import * as THREE from "three";
 import type { KitCollar, KitPattern, Position } from "@kagz/shared";
 import { haircut, hairMaterial } from "./hair";
@@ -284,6 +284,7 @@ export function dressPlayer(
   identity: string,
   number?: number,
   position?: string,
+  bootSlot?: number,
 ) {
   const head = root.getObjectByName("Head");
   const face = head?.getObjectByName("MatchFace") as THREE.Mesh | undefined;
@@ -319,19 +320,16 @@ export function dressPlayer(
     uDetail: { value: new THREE.Vector3() },
   };
   const hair: THREE.MeshStandardMaterial[] = [];
-  const shoes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+  const boots = bootFinish(bootSlot ?? Math.floor(playerLook(identity).seed));
   for (const side of [1, -1]) {
     const joint = root.getObjectByName(side === 1 ? "foot_l" : "foot_r");
     if (!joint) continue;
-    const geo = bootGeometry(side, 0xffffff);
+    const geo = bootGeometry(side);
     geo.applyMatrix4(joint.matrixWorld.clone().invert());
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.53 }),
-    );
+    const mesh = new THREE.Mesh(geo, boots.material);
     mesh.name = "Boot";
     mesh.castShadow = true;
-    shoes.push(mesh);
+
     joint.add(mesh);
   }
   function headSpace(_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) {
@@ -500,15 +498,8 @@ export function dressPlayer(
     profile.uHair.value.set(look.hair);
     profile.uSkin.value.set(look.skin);
     profile.uIris.value.set(look.iris);
-    profile.uBoot.value.set(look.boots);
-    for (const mesh of shoes) {
-      const attr = mesh.geometry.getAttribute("color");
-      // Taban ve bağcıklar aynı kalır.
-      const count = mesh.geometry.userData.upperCount;
-      for (let i = count; i < 2 * count; i++)
-        attr.setXYZ(i, profile.uBoot.value.r, profile.uBoot.value.g, profile.uBoot.value.b);
-      attr.needsUpdate = true;
-    }
+    profile.uBoot.value.copy(boots.primary);
+    boots.pattern.value = Math.floor(look.seed) % 4;
     profile.uFeatures.value.set(look.noseWidth, look.eyeSpacing, look.eyeSlope, look.chin);
     profile.uDetail.value.set(look.browHeight, look.browWeight, look.lips);
     profile.uTape.value = Number(look.tape);

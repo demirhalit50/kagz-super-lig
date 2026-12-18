@@ -181,6 +181,7 @@ describe("Temas mesafesi ve koşudan müdahale", () => {
   it("hızlı gelen futbolcu kayar, dururken ayakta hamle yapar", () => {
     const series = frames.map((f) => ({ ...f, home: [0, 0, 500 + 64 * (f.t - 2), 340] }));
     const fast = plan([action("tackle")], series);
+    expect(plan([action("tackle"), action("pass", 2.4)], series)[0]?.slide).toBe(false);
     expect(groundPlay(frame, fast, 2, 0).cues.home[1]?.kind).toBe("slide");
     const exit = groundPlay(series[5]!, fast, 2.5, 0);
     expect(exit.cues.home[1]?.kind).toBe("slide");
@@ -222,4 +223,24 @@ it("pas alıcısına yalnızca top yerde ve aynı hızla giderken bağlanır", (
   run[6]!.ball[0] += 70;
   expect(cue()).toBeUndefined();
   expect(cue(true)).toBeUndefined();
+});
+
+it("iki omuz aynı kuvveti zıt yönde alır, rakip uzaklaşınca baskı biter", () => {
+  const close = { ...frame, t: 2, away: [0, 0, 508, 340] };
+  const run = frames.map((f) => ({ ...f, away: [0, 0, 508 + Math.max(0, 2 - f.t) * 60, 340] }));
+  const motion = { frames: run, interval: 0.5, lineups: initial };
+  const carrier = { side: "home" as const, slot: 1 };
+  const check = (f: PositionFrame, swapped = false, sentOff = new Set<string>()) =>
+    groundPlay(f, [], 2, 0, swapped, { ...motion, sentOff }, carrier).cues;
+  const hit = check(close);
+  const a = hit.home[1]!.pressure!,
+    b = hit.away[1]!.pressure!;
+  expect(a.impact).toBeGreaterThan(0.6);
+  expect(a.load).toBeCloseTo(b.load);
+  expect(a.x).toBeCloseTo(-b.x);
+  expect(a.shield).toBe(true);
+  expect(b.shield).toBe(false);
+  expect(check(mirrorFrame(close), true).home[1]?.pressure?.x).toBeCloseTo(-a.x);
+  expect(check(close, false, new Set(["a"])).home[1]?.pressure).toBeUndefined();
+  expect(check({ ...close, away: [0, 0, 516, 340] }).home[1]?.pressure).toBeUndefined();
 });

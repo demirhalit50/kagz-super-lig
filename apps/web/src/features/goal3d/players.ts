@@ -41,6 +41,8 @@ export interface PlayerRig {
   contact?: { point: THREE.Vector3; weight: number; held: boolean; carrying?: boolean };
   /** Görsel gövdenin yerel ötelemesi. */
   bodyOffset?: THREE.Vector3;
+  shadowJoints?: THREE.Object3D[];
+  pelvis?: THREE.Object3D;
   /** Konum ve maç saati değişince çağrılır; `dt` maç saniyesi (0: durdu, `snap`: atladı). */
   update(
     x: number,
@@ -487,6 +489,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     o.playerId ?? o.side + "-" + o.slot,
     o.shirtNumber,
     o.position,
+    2 * o.slot + (o.side === "home" ? 0 : 1),
   );
   // İtme (kavga) için kollar ve gövde.
   const arms: THREE.Object3D[] = [];
@@ -600,6 +603,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   return {
     contact,
     bodyOffset: body.position,
+    pelvis: root.getObjectByName("pelvis"),
+    shadowJoints: [...toes, ...(keeper ? hands : [])].filter((n): n is THREE.Object3D => !!n),
     setDistant: appearance.setDistant,
     setIdentity: appearance.setIdentity,
     setNumber: appearance.setNumber,
@@ -791,10 +796,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       football.clear();
       mixer.update(snap ? 0 : Math.max(0, dt));
 
-      if (reset || keeper || act || (cue && cue.kind !== "carry")) football.releaseFoot();
+      const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
+      const bracing = cue?.kind === "brace" || cue?.kind === "stumble";
+      if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
       if (!keeper && !act) {
-        if (cue && cue.kind !== "carry") football.duel(cue);
-        else {
+        if (cue && !strideCue) {
+          football.duel(cue);
+          if (bracing) football.braceFeet(speed);
+        } else {
           const glance = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
           gaze +=
             (THREE.MathUtils.clamp(glance, -0.58, 0.58) - gaze) *
@@ -812,6 +821,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
         }
+        if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (act && manual(act.kind)) football.kick(act.kind, t - act.t, lasts(act), act.kick);
       if (keeper && !act) {
@@ -857,7 +867,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             cos = Math.cos(yaw);
           const power = smooth(1.6, 7.2, speed);
           const phase = (2 * stride) % 1;
-          const roll = smooth(0, 0.38, phase) * (1 - smooth(0.38, 1, phase));
+          const pressure = cue.pressure;
+          const load = pressure?.load ?? 0;
+          const roll = smooth(0, 0.38, phase) * (1 - smooth(0.38, 1, phase)) * (1 - 0.65 * load);
           const reach = 0.52 + 0.12 * power + roll * (0.12 + 0.19 * power);
           toe.getWorldPosition(boot);
           const touch = smooth(0.62, 0.995, Math.abs(beat)) * (1 - smooth(0.17, 0.34, boot.y));
@@ -866,6 +878,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             dz = boot.z - z;
           let ahead = THREE.MathUtils.lerp(reach, Math.max(0.29, sin * dx + cos * dz + 0.17), lock);
           let across = THREE.MathUtils.lerp(0.14 * side, cos * dx - sin * dz + 0.022 * side, lock);
+          // Baskı altındayken serbest top rakibin ters tarafına açılır.
+          if (pressure) across -= 0.14 * load * (1 - lock) * (pressure.x * cos - pressure.z * sin);
           // Basan ayak geriye giderken top geri sarılmasın. Yeni dokunuşa
           // kadar ileri hızı ve yanal düzeltmeyi kat edilen yola göre sınırla.
           if (rolling) {

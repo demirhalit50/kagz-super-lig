@@ -333,6 +333,7 @@ export function createGoalScene(
 
   const ball = createBall();
   const contactPoint = new THREE.Vector3();
+  const shadowPoint = new THREE.Vector3();
   if (opts.continuous) ball.mesh.scale.setScalar(1.4);
   scene.add(ball.mesh);
 
@@ -504,11 +505,31 @@ export function createGoalScene(
             dz = foot?.z ?? 0;
           const cos = Math.cos(rig.group.rotation.y),
             sin = Math.sin(rig.group.rotation.y);
-          const px = x + dx * cos + dz * sin,
-            pz = z - dx * sin + dz * cos;
-          shadows.put(shadowCount++, px, pz, 1.15, 0.8);
+          // Dalışta modelin dönüş merkezi ayakların yanında kalır. Gölge
+          // kalçanın altına gelir ve yana yatarken gövde boyunca uzar.
+          const hip = i === 0 ? rig.pelvis?.getWorldPosition(shadowPoint) : undefined;
+          const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
+          const px = hip?.x ?? x + dx * cos + dz * sin,
+            pz = hip?.z ?? z - dx * sin + dz * cos;
+          shadows.put(shadowCount++, px, pz, 1.15 + flat * 0.79, 0.8, rig.group.rotation.y);
           // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
           if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
+          // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
+          if (rig.shadowJoints && !opts.lowPower && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
+            for (const joint of rig.shadowJoints) {
+              joint.getWorldPosition(shadowPoint);
+              const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
+              if (w > 0)
+                shadows.put(
+                  shadowCount++,
+                  shadowPoint.x,
+                  shadowPoint.z,
+                  0.28 * w,
+                  0.43 * w,
+                  rig.group.rotation.y,
+                );
+            }
+          }
           const c = rig.contact;
           if (c && c.weight > 0) {
             // Görsel düzeltme yalnızca yakın temasta. Diğer oyuncuların baktığı top ve kayıt değişmez.

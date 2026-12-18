@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Destek ayağı, omuz mücadelesi ve kramponlar
+
+`footwork.ts` koşarken ön taban ve topuk yüksekliğini ölçer. Kalça ve diz için iki kemikli ters kinematik kullanır. Kramponun açısı korunur, ayak yükselince veya maç saati atlayınca destek bırakılır. Dar alanda rakibe göre omuz ve dirsek yönü seçilir. Yük, mesafe ve yaklaşma hızına bağlıdır. Hemen ardından vuruş gereken müdahaleler ayakta yapılır. Standart kaleci modelinde önkolun çime gelişi, dizlerin toplanması ve ağırlığın ele geçişi hesaplanan düşme süresine bağlıdır.
+
+`boots.ts` her saha yuvası için ayrı renk paleti kullanır. İki krampon aynı malzemeyi paylaşır. Oyuncu kimliği dört panel deseninden birini belirler. Taban, bağcıklar ve dişler aynı geometriye eklenir. Ek doku indirilmez. Krampon ve eldiven altı gölgeler mevcut gölge grubuna eklenir, düşük grafik ayarında kapalıdır.
+
 ## Top sürme ve kaleci teması
 
 Top sürerken iki kramponun konumu modelden okunur. Dokunuş sırasında topu öne gelen krampon yönlendirir. Arada top hızla orantılı açılır, basan ayak geri giderken top ileri yuvarlanır. Pas alıcısının topu erken çekmesini önlemek için maç kaydında 0,16 saniye önce ve sonra top ile oyuncunun göreli hareketi kontrol edilir. Dönüş ekseni görsel temaslardan sonra hesaplanır.
