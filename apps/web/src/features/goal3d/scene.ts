@@ -1,4 +1,4 @@
-import { contactClock } from "./strike";
+import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
@@ -470,8 +470,11 @@ export function createGoalScene(
       }
       // Yakın temas ve serbest uçuşta önceki taşıyıcı ile savunmacının
       // ayak düzeltmeleri topu aynı anda iki farklı yere çekmesin.
+      let spin: DrivenShot | undefined;
       let footInfluence = 1;
       for (const action of opts.actions) {
+        if (action.drive?.kind && t >= action.drive.release && t <= action.drive.end)
+          spin = action.drive;
         const plan = action.preparation;
         if (!plan || t < plan.start - 0.1 || t > plan.release + 0.25) continue;
         const inFlight = action.drive && t >= action.drive.end;
@@ -599,7 +602,7 @@ export function createGoalScene(
       }
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
-      ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump);
+      ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump, spin);
       const shadow = 0.48 + Math.min(0.45, ballHeight * 0.15);
       shadows.put(shadowCount++, ball.mesh.position.x, ball.mesh.position.z, shadow, shadow);
       shadows.mesh.count = shadowCount;

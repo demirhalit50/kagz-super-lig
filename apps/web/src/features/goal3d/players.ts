@@ -1006,7 +1006,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (act?.target || act?.stance) {
-        if (act.target) football.drive(act, strikePhase);
+        if (act.target) football.drive(act, strikePhase, style, fatigue);
         else football.kick(act.kind, t - act.t, lasts(act), act.kick);
         const stance = act.stance;
         const foot = act.kick?.foot ?? -1;
@@ -1024,8 +1024,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const sin = Math.sin(stance.yaw),
             cos = Math.cos(stance.yaw);
           support.getWorldPosition(boot);
-          const back = 0.19,
-            across = foot * 0.29;
+          const back = act.technique?.plantBack ?? 0.19,
+            across = foot * (act.technique?.plantWidth ?? 0.29);
           g.position.x += pin * (stance.x - back * sin - across * cos - boot.x);
           g.position.z += pin * (stance.z - back * cos + across * sin - boot.z);
           football.meetBall(act, strikePhase);
@@ -1043,7 +1043,21 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (incoming?.closeDown) {
           const { release, step } = incoming.closeDown;
           football.closeDown(smooth(release - 0.62, Math.min(release, incoming.t), t), step);
-        } else if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
+        } else {
+          if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
+          const shot = o.actions.find(
+            (a) =>
+              a.side === o.side &&
+              a.slot === o.slot &&
+              a.read?.preload &&
+              t >= a.read.trackAt &&
+              t < a.t,
+          );
+          if (shot?.read) {
+            const weight = smooth(Math.max(shot.read.trackAt, shot.t - 0.34), shot.t, t);
+            football.trackShot(shot.read, shot.reach?.side ?? 0, weight);
+          }
+        }
       }
       if (act && proceduralSave) {
         // Yan toplarda uzanma, gövdeye gelenlerde topun yüksekliğine göre sıçrama veya çökme.
@@ -1074,6 +1088,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.fingertip,
           act.closeDown?.step,
           act.regrip,
+          act.read,
         );
         if (transition < 1) football.blendSave(transition);
       }
