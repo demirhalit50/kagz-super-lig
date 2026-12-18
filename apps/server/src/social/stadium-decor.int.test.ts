@@ -167,7 +167,7 @@ describe.runIf(HAS_TEST_DB)("stadyum süsleri (gerçek veritabanı)", () => {
     expect(res.statusCode).toBe(200);
 
     // Ev sahibi A (seviye 3), deplasman B (süssüz), C bot değil ama süssüz.
-    const fixtureId = await addFixture(db, A.id, B.id, 60);
+    const fixtureId = await addFixture(db, A.id, B.id, 60, "scheduled", 1);
     await freezeMatchDecor(db, { id: fixtureId, homeClubId: A.id, awayClubId: B.id });
     const decor = MatchDecorSchema.parse(
       (await call("B", "GET", `/matches/${fixtureId}/decor`)).json(),
@@ -177,14 +177,14 @@ describe.runIf(HAS_TEST_DB)("stadyum süsleri (gerçek veritabanı)", () => {
     expect(decor.home!.customBannerUrl).toBe(`/api/clubs/${A.id}/stadium-banner?v=1`);
 
     // Deplasmanda yalnızca kale arkası ve 1 efekt.
-    const away = await addFixture(db, C.id, A.id, 90);
+    const away = await addFixture(db, C.id, A.id, 90, "scheduled", 2);
     await freezeMatchDecor(db, { id: away, homeClubId: C.id, awayClubId: A.id });
     const d2 = MatchDecorSchema.parse((await call("A", "GET", `/matches/${away}/decor`)).json());
     expect(d2.home).toBeNull();
     expect(Object.keys(d2.away!.decor).sort()).toEqual(["endBanner1", "show1"]);
 
     // Donmamış maç: iki taraf null; olmayan maç 404.
-    const later = await addFixture(db, A.id, C.id, 120);
+    const later = await addFixture(db, A.id, C.id, 120, "scheduled", 3);
     expect((await call("A", "GET", `/matches/${later}/decor`)).json()).toEqual({
       home: null,
       away: null,
@@ -194,7 +194,7 @@ describe.runIf(HAS_TEST_DB)("stadyum süsleri (gerçek veritabanı)", () => {
 
   it("bot kulübün süsü maça kopyalanmaz", async () => {
     await db.update(clubs).set({ ownerUserId: null }).where(eq(clubs.id, C.id));
-    const f = await addFixture(db, C.id, B.id, 150);
+    const f = await addFixture(db, C.id, B.id, 150, "scheduled", 4);
     await freezeMatchDecor(db, { id: f, homeClubId: C.id, awayClubId: B.id });
     expect((await call("A", "GET", `/matches/${f}/decor`)).json()).toEqual({
       home: null,
@@ -203,7 +203,7 @@ describe.runIf(HAS_TEST_DB)("stadyum süsleri (gerçek veritabanı)", () => {
   });
 
   it("admin yazıyı ve görseli siler; donmuş kopyalardan da kalkar, işlem kaydına düşer", async () => {
-    const fixtureId = await addFixture(db, A.id, B.id, 200);
+    const fixtureId = await addFixture(db, A.id, B.id, 200, "scheduled", 5);
     await freezeMatchDecor(db, { id: fixtureId, homeClubId: A.id, awayClubId: B.id });
 
     let res = await call("A", "POST", `/admin/clubs/${A.id}/stadium-decor/clear`, {
