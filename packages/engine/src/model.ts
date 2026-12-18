@@ -903,7 +903,14 @@ export const MODEL = {
     targetLong: 1.3,
     targetShare: 0.6,
     targetPick: 2,
-    /** Uzun top ve ortada hedef forvetin kafa gücü − savunmanınki (puan başına k); tahmin edilebilirlik (k). */
+    /**
+     * Uzun top ve ortada hedef forvetin kafa gücü − onu karşılayan stoperinki (puan başına k);
+     * tahmin edilebilirlik (k). 0.49.0: karşılayan, rakibin sahadaki havada en güçlü stoperidir
+     * (`targetMarkerAerial`; stoper yoksa bölgenin savunma ortalaması). Önce bölge ortalamasıyla
+     * kıyaslanıyordu: hedef forvet (takımın en iyi kafacısı) hep ~1,5–1,9 puan önde başlıyor,
+     * 15 rakip tipinin 13'ünde kazandırıyordu (0.47.0, ortalama +0,05). Katsayılar değişmedi. Ölçüm:
+     * kafası iyi forvetlerle +0,13, nötr −0,06, kafası iyi stoperlere −0,13 (3000 maç).
+     */
     targetAerial: 0.15,
     targetPredictable: 0.3,
     // --- Çalım ---

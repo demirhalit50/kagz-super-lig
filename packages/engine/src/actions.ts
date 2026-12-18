@@ -198,6 +198,7 @@ import {
   setPieceTaker,
   setShape,
   substitute,
+  targetMarkerAerial,
   targetSlot,
   teamFullBackRuns,
   type TeamState,
@@ -990,7 +991,8 @@ function longBall(c: MatchContext): void {
       (toTarget
         ? targetOdds(
             true,
-            aerialSkill(A.attrs[target]!) - D.defAerial[zoneKey(mirrorZone(to))]!,
+            aerialSkill(A.attrs[target]!) -
+              (targetMarkerAerial(D) ?? D.defAerial[zoneKey(mirrorZone(to))]!),
             strength(c),
           )
         : 1) *
@@ -1322,7 +1324,8 @@ function cross(c: MatchContext): void {
       (toTarget
         ? targetOdds(
             true,
-            aerialSkill(A.attrs[target]!) - D.defAerial[zoneKey(OWN_BOX)]!,
+            aerialSkill(A.attrs[target]!) -
+              (targetMarkerAerial(D) ?? D.defAerial[zoneKey(OWN_BOX)]!),
             strength(c),
           )
         : 1),

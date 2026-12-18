@@ -190,7 +190,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
  * Motor sürümü. Aynı seed farklı sürümlerde farklı maç üretebilir; maçı yeniden oynatarak
  * doğrulamak (commit-reveal) için maçın hangi sürümle oynandığı bilinmeli.
  */
-export const ENGINE_VERSION = "0.48.1";
+export const ENGINE_VERSION = "0.49.0";
 
 /**
  * Bir takımın bir andaki taktiği (`MatchResult.tactics`): formasyon, o an geçerli talimatlar
