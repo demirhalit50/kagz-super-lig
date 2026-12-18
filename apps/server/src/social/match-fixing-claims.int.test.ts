@@ -62,6 +62,17 @@ describe.runIf(HAS_TEST_DB)("şike iddiası (gerçek veritabanı)", () => {
       reason: "kısa",
     });
     expect(short.statusCode).toBe(400);
+    // Menajer kendi kulübünün maçı için iddiada bulunamaz.
+    const own = await req(
+      "POST",
+      `/fixtures/${played}/match-fixing-claim`,
+      await login(app, A.email),
+      {
+        reason,
+      },
+    );
+    expect(own.statusCode).toBe(409);
+    expect(code(own)).toBe("own_match");
 
     const res = await req("POST", `/fixtures/${played}/match-fixing-claim`, cCookie, { reason });
     expect(res.statusCode).toBe(200);

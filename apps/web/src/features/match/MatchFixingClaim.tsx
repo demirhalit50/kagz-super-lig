@@ -19,6 +19,7 @@ const ERRORS: Record<string, string> = {
   fixture_not_played: "Yalnızca oynanmış lig maçı için iddiada bulunulur.",
   claim_limit: "Bu sezonki iddia hakkın bitti.",
   already_claimed: "Bu maç için zaten iddiada bulundun.",
+  own_match: "Kendi maçın için iddiada bulunamazsın.",
 };
 
 function claimError(err: unknown): string | null {
@@ -29,12 +30,20 @@ function claimError(err: unknown): string | null {
 
 /**
  * Şike iddiası (GAME_DESIGN › Admin paneli ve güven › Şike tespiti). Kulübü olan menajer oynanmış
- * bir lig maçı için gerekçesiyle adminlere başvurur; hakkı sezonda sınırlıdır. Karar ve gerekçe
- * yalnızca iddia edene ve adminlere görünür.
+ * bir lig maçı için gerekçesiyle adminlere başvurur; hakkı sezonda sınırlıdır. Kendi kulübünün
+ * maçında kart görünmez (Halit kararı, 2026-12-18). Karar ve gerekçe yalnızca iddia edene ve
+ * adminlere görünür.
  */
-export function MatchFixingClaimCard({ fixture, hasClub }: { fixture: Fixture; hasClub: boolean }) {
+export function MatchFixingClaimCard({
+  fixture,
+  myClubId,
+}: {
+  fixture: Fixture;
+  myClubId: string | null;
+}) {
   const league = (fixture.competition ?? "league") === "league";
-  const enabled = hasClub && league && fixture.status === "played";
+  const own = fixture.homeClubId === myClubId || fixture.awayClubId === myClubId;
+  const enabled = !!myClubId && !own && league && fixture.status === "played";
   const mine = useMyMatchFixingClaims(enabled);
   const [open, setOpen] = useState(false);
   if (!enabled || !mine.data) return null;

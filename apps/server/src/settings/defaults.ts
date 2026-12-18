@@ -79,9 +79,11 @@ export const SETTINGS = {
   // kondisyonerli ~%84–89. 0,35 → 0,40 (Halit kararı, 2026-12-17: "40 yap"). Sezon ölçümü
   // (`pnpm --filter @kagz/server measure`, 12 kulüp, antrenörsüz): hep oynayan oyuncu 6. maçtan
   // sonra ~%76 → ~%79, ligde 2 gün arayla girişte %82,6 → %84, 3 gün arayla %85,4 → %87,7.
+  // 0,40 → 0,50 (Halit kararı, 2026-12-18; canlıda admin ayarından yapıldı, varsayılan eşitlendi).
+  // Ölçüm: hep oynayan oyuncu ~%84, 2 gün arayla %86,5, 3 gün arayla %90,2; sakatlık ve gol aynı.
   "condition.recoveryRate": {
     schema: z.number().min(0.01).max(2),
-    default: 0.4,
+    default: 0.5,
     description:
       "Maçlar arası toparlanma: ortalama oyuncunun bir günde kapattığı kondisyon eksiği oranı (0,35 = %35)",
   },

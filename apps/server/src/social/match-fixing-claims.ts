@@ -21,7 +21,7 @@ import { sendBulletin } from "./match-fixing";
 
 /**
  * Şike iddiası (GAME_DESIGN › Admin paneli ve güven › Şike tespiti › Şike iddiası). Menajer
- * oynanmış bir lig maçı için gerekçeyle iddiada bulunur (sezonda `matchFixing.claimsPerSeason`,
+ * oynanmış bir lig maçı için (kendi kulübünün maçı hariç) gerekçeyle iddiada bulunur (sezonda `matchFixing.claimsPerSeason`,
  * aynı maç için bir kez). İddia bütün adminlere kırmızı bülten olarak gider ve işlem kaydına
  * yalnızca adminlerin gördüğü `matchFixing.claim` olarak yazılır. Admin kararı (yerinde / yersiz)
  * iddia edenin mesaj kutusuna düşer; karar da yalnızca adminlere görünür
@@ -115,6 +115,10 @@ export async function createMatchFixingClaim(
         "fixture_not_played",
         "Şike iddiası yalnızca oynanmış lig maçı için yapılır",
       );
+    }
+    // Menajer kendi kulübünün maçı için iddiada bulunamaz (Halit kararı, 2026-12-18).
+    if (fixture.homeClubId === clubId || fixture.awayClubId === clubId) {
+      throw new HttpError(409, "own_match", "Kendi maçın için şike iddiasında bulunamazsın");
     }
     // Aynı menajerin eşzamanlı iki iddiası hakkı aşmasın.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}))`);
