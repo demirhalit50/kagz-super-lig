@@ -28,6 +28,7 @@ import { HowToPlayAutoOpen } from "@/features/how-to-play/HowToPlay";
 import { VoiceBar, VoiceHeaderLink } from "@/features/voice/VoiceUi";
 import { BettingHeaderLink } from "@/features/betting/BettingUi";
 import { InboxHeaderLink } from "@/features/inbox/InboxUi";
+import { soundEngine } from "@/lib/audio/engine";
 import { SoundButton } from "@/features/audio/SoundButton";
 
 interface NavItem {
@@ -87,6 +88,13 @@ function Shell() {
 
   return (
     <div
+      onClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('a[href],button:enabled,[role="tab"]')
+        )
+          soundEngine().tap();
+      }}
       className="min-h-dvh md:grid md:grid-cols-[220px_1fr]"
       // Ses şeridi açıkken alttaki sabit çubuklar (teklif çubuğu) onun üstüne çıksın diye yüksekliği.
       style={

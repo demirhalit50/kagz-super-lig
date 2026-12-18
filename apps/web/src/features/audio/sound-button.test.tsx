@@ -21,7 +21,12 @@ describe("hoparlör düğmesi", () => {
     expect(screen.getByRole("switch", { name: "Menü müziği" })).toBeDisabled();
     expect(screen.getByLabelText(/Ses seviyesi/)).toBeDisabled();
 
+    const ui = screen.getByRole("switch", { name: "Arayüz sesleri" });
+    expect(ui).toBeDisabled();
+    expect(ui).toHaveAttribute("aria-checked", "false");
     fireEvent.click(master);
+    fireEvent.click(ui);
+    expect(JSON.parse(localStorage.getItem(SOUND_PREFS_KEY)!)).toMatchObject({ ui: true });
     expect(master).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("switch", { name: "Menü müziği" })).toBeEnabled();
     expect(JSON.parse(localStorage.getItem(SOUND_PREFS_KEY)!)).toMatchObject({ enabled: true });

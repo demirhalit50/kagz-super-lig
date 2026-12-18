@@ -158,13 +158,17 @@ function useNow(intervalMs: number) {
   return now;
 }
 
-function Countdown({ at }: { at: string }) {
+export function Countdown({ at }: { at: string }) {
   const now = useNow(1000);
   const ms = Date.parse(at) - now;
+  const lastHour = ms > 0 && ms <= 3_600_000;
   return (
-    <span className="font-display text-base font-bold tabular-nums">
-      {ms > 0 ? formatRemaining(ms) : "Başlamak üzere"}
-    </span>
+    <div className={cn("flex items-center justify-between gap-2", lastHour && "kickoff-hour")}>
+      <span className="text-sm text-muted">{lastHour ? "Maç günü · Son saat" : "Başlamasına"}</span>
+      <span className="font-display text-base font-bold tabular-nums">
+        {ms > 0 ? formatRemaining(ms) : "Başlamak üzere"}
+      </span>
+    </div>
   );
 }
 
@@ -254,10 +258,7 @@ export function NextMatchCard({
         </div>
       ) : (
         <>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm text-muted">Başlamasına</span>
-            <Countdown at={fixture.scheduledAt} />
-          </div>
+          <Countdown at={fixture.scheduledAt} />
           <p role="status" className="flex items-center gap-1.5 text-sm text-muted">
             {fixture.status === "locked" && <Lock className="size-4" aria-hidden />}
             {tacticText}

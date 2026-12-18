@@ -100,6 +100,13 @@ export function SoundSheet({ prefs, onClose }: { prefs: SoundPrefs; onClose: () 
             onChange={(music) => set({ music })}
           />
           <SwitchRow
+            title="Arayüz sesleri"
+            description="Menü ve düğmelerde hafif dokunma sesi."
+            on={prefs.ui ?? false}
+            disabled={!prefs.enabled}
+            onChange={(ui) => set({ ui })}
+          />
+          <SwitchRow
             title="Maç sesleri"
             description="Maç oynarken tribün uğultusu, gol coşkusu ve hakem düdüğü."
             on={prefs.match}

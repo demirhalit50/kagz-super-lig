@@ -94,7 +94,7 @@ function Rows({ kind, rows }: { kind: LoadingKind; rows: number }) {
     case "profile":
       return (
         <>
-          <div className={cn(BOX, "flex items-center gap-3 p-4")}>
+          <div className={cn(BOX, "flex min-h-40 items-center gap-3 p-4")}>
             <Skeleton className="size-14 shrink-0 rounded-full" />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Skeleton className="h-5 w-1/2" />

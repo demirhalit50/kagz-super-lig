@@ -11,6 +11,7 @@ export const SoundPrefsSchema = z.object({
   volume: z.number().min(0).max(1),
   /** Menülerde arka plan müziği. */
   music: z.boolean(),
+  ui: z.boolean().optional(),
   /** Maç ekranında tribün, gol coşkusu ve düdük. */
   match: z.boolean(),
 });

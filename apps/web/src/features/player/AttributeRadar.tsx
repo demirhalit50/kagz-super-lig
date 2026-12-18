@@ -1,4 +1,5 @@
-import type { PlayerPublic } from "@kagz/shared";
+import { useState } from "react";
+import { ATTRIBUTE_LABELS, keyAttributesFor, type PlayerPublic } from "@kagz/shared";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { attributeBand, BAND_FILL } from "@/lib/rating";
@@ -46,20 +47,54 @@ const describe = (points: RadarPoint[]) =>
 export function AttributeRadar({
   player,
   compare,
+  positional = false,
   className,
 }: {
   player: Pick<PlayerPublic, "position" | "attributes">;
+  positional?: boolean;
   compare?: Pick<PlayerPublic, "position" | "attributes">;
   className?: string;
 }) {
-  const axes = radarAxes(player);
-  return (
+  const [byRole, setByRole] = useState(positional);
+  const axes =
+    positional && byRole
+      ? keyAttributesFor(player.position, 6).map((key) => ({
+          key,
+          label: ATTRIBUTE_LABELS[key],
+          keys: [key],
+        }))
+      : radarAxes(player);
+  const chart = (
     <RadarChart
       a={attributeProfile(player, axes)}
       b={compare ? attributeProfile(compare, axes) : undefined}
+      label={positional && byRole ? "Mevki özellikleri" : undefined}
       axes={axes}
       className={className}
     />
+  );
+  if (!positional) return chart;
+  return (
+    <div>
+      <div
+        role="group"
+        aria-label="Radar görünümü"
+        className="mx-auto flex max-w-xs rounded-lg bg-background p-1"
+      >
+        {[true, false].map((role) => (
+          <button
+            key={String(role)}
+            type="button"
+            className="min-h-11 flex-1 rounded-md text-sm text-muted aria-pressed:bg-surface-2 aria-pressed:text-foreground"
+            aria-pressed={byRole === role}
+            onClick={() => setByRole(role)}
+          >
+            {role ? "Mevkiye göre" : "Genel"}
+          </button>
+        ))}
+      </div>
+      {chart}
+    </div>
   );
 }
 
@@ -89,7 +124,12 @@ export function RadarChart({
 
   return (
     <figure className={cn("m-0 mx-auto w-full max-w-xs", className)}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label}>
+      <svg
+        viewBox={a.some((p) => p.label.length > 11) ? `-22 0 ${W + 44} ${H}` : `0 0 ${W} ${H}`}
+        className="block h-auto w-full"
+        role="img"
+        aria-label={label}
+      >
         {RINGS.map((v) => (
           <polygon
             key={v}

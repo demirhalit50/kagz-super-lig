@@ -1,3 +1,6 @@
+import type { CSSProperties } from "react";
+import { ProfilePortrait } from "@/features/player/ProfilePortrait";
+import { RecentRatings } from "@/features/player/RecentRatings";
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
 import { LoanTag } from "@/features/squad/LoanTag";
@@ -70,37 +73,59 @@ export function PlayerPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <span className="font-display text-3xl font-bold text-muted tabular-nums">
-          {player.shirtNumber ?? "–"}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold md:text-2xl">
+      <div
+        className="profile-banner flex min-h-48 items-center gap-3 border border-border p-4 sm:min-h-56 sm:p-6"
+        style={{ "--profile-color": club?.primaryColor ?? "var(--color-home)" } as CSSProperties}
+      >
+        <ProfilePortrait player={player} club={club} />
+        <div className="w-[62%] min-w-0">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            {player.shirtNumber != null && (
+              <span className="font-display text-base font-semibold text-slate-300">
+                #{player.shirtNumber}
+              </span>
+            )}
+            <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+          </div>
+          <h1 className="font-display text-2xl font-bold leading-tight break-words sm:text-4xl">
             {fullName(player)}
             <NickTag playerId={player.id} />
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
             <AvailabilityTags player={player} />
             <PlayingTimeTag player={player} />
             <LoanTag player={player} withOwner />
             {club ? (
               <Link
                 to={`/clubs/${club.id}`}
-                className="flex min-h-11 items-center gap-2 text-foreground underline-offset-2 hover:underline"
+                className="flex min-h-11 min-w-0 items-center gap-2 break-words text-foreground underline-offset-2 hover:underline"
               >
                 <ClubBadge club={club} size="sm" />
-                {club.name}
+                <span className="min-w-0 break-words">{club.name}</span>
               </Link>
             ) : (
               !player.clubId && <span>Serbest oyuncu</span>
             )}
           </div>
+          <div className="mt-2">
+            <ShareCardButton player={player} club={club ?? null} />
+          </div>
         </div>
-        <ShareCardButton player={player} club={club ?? null} />
       </div>
 
-      {/* Sıra: kimlik, güç ve özellikler önce; ödüller, sonra işlemler (sözleşme, takas) altta. */}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        <PlayerAwards data={seasonAwards.data} playerId={player.id} />
+        <PlayerGoalOfWeekAwards winners={awards} />
+        {(teamOfWeek.data?.count ?? 0) > 0 && (
+          <Link
+            to="/team-of-week"
+            className="flex min-h-11 items-center gap-2 rounded-lg border border-warning/25 bg-warning/5 px-3 text-sm"
+          >
+            <Star className="size-4 text-warning" aria-hidden />
+            Haftanın 11'ine {teamOfWeek.data!.count} kez seçildi
+          </Link>
+        )}
+      </div>
 
       <dl className="grid grid-cols-4 gap-2 text-center">
         <Fact
@@ -124,6 +149,9 @@ export function PlayerPage() {
         {PERSONALITY_LABELS[player.personality]}: {PERSONALITY_DESCRIPTIONS[player.personality]}
       </p>
       <SeasonRatingLine rating={player.seasonRating} />
+      {player.clubId && (
+        <RecentRatings clubId={player.clubId} playerId={player.id} clubs={clubs.data ?? []} />
+      )}
       <MarketValueLine value={player.marketValue} />
 
       {myClubId && player.clubId === myClubId && (
@@ -135,7 +163,7 @@ export function PlayerPage() {
           <CardTitle>Özellikler</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start lg:gap-6">
-          <AttributeRadar player={player} />
+          <AttributeRadar key={player.position} player={player} positional />
           <div className="flex min-w-0 flex-col gap-4">
             {changes && (
               <p className="-mb-2 text-xs text-muted">
@@ -166,15 +194,6 @@ export function PlayerPage() {
           )}
         </CardContent>
       </Card>
-
-      <PlayerAwards data={seasonAwards.data} playerId={player.id} />
-      <PlayerGoalOfWeekAwards winners={awards} />
-      {(teamOfWeek.data?.count ?? 0) > 0 && (
-        <Link to="/team-of-week" className="flex min-h-11 items-center gap-2 text-sm">
-          <Star className="size-4 text-warning" aria-hidden />
-          Haftanın 11'ine {teamOfWeek.data!.count} kez seçildi
-        </Link>
-      )}
 
       {myClubId && player.clubId === myClubId && (
         <ContractPanel clubId={myClubId} playerId={player.id} />
