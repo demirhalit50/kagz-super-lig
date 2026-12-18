@@ -23,6 +23,7 @@ import { awardRoutes } from "./routes/awards";
 import { authRoutes } from "./routes/auth";
 import { bettingRoutes } from "./routes/betting";
 import { cosmeticsRoutes } from "./routes/cosmetics";
+import { stadiumDecorRoutes } from "./routes/stadium-decor";
 import { clubRoutes } from "./routes/clubs";
 import { clubTrashRoutes } from "./routes/club-trash";
 import { coachRoutes } from "./routes/coaches";
@@ -218,6 +219,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
   seasonGoalRoutes(app, deps);
   bettingRoutes(app, deps);
   cosmeticsRoutes(app, deps);
+  stadiumDecorRoutes(app, deps);
   trollsRoutes(app, deps);
 
   return app;
