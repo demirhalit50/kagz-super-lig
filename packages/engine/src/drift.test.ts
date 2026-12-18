@@ -10,7 +10,7 @@ import { makeBalancedTeams } from "./test-helpers";
  * Motor her kararı kendi top kaydındaki noktaya göre verir; ekran aynı kayıttan oyuncuları koşturup
  * topu onlara taşır. Top, kararı veren oyuncuya yetişmeden karar verilirse izleyici topu başka yerde
  * görür ("orta sahadan şut", "boştaki adama pas yok"). Ölçüm `cli/audit.ts`'teki "drift" maddesiyle
- * aynıdır; sınırlar ölçülen değerlerin (motor 0.48.1) biraz üstündedir.
+ * aynıdır; sınırlar ölçülen değerlerin (motor 0.50.0) biraz üstündedir.
  */
 
 /** Sonrasında top yerine taşınır: kayma sayılmaz (`cli/audit.ts` ile aynı liste). */
@@ -63,17 +63,27 @@ interface Sample {
   reach: number;
   /** Pas arasında: vuruş anında topun gittiği yönde (15°) bir arkadaş var mı (vuruş bulunamadıysa null). */
   aimed: boolean | null;
+  /**
+   * Pas arasında: vuruş anında kesen oyuncu, takımının saha oyuncuları içinde topun kesileceği yere
+   * en yakın duran mı (vuruş bulunamadıysa null).
+   */
+  nearest: boolean | null;
+}
+
+/** Pasın vuruş karesi: top yarım saniyede 4,5 m'den çok gider (ayaktaki top gitmez); yoksa −1. */
+function kickFrame(frames: PositionFrame[], pass: DecisionRecord): number {
+  let k = indexAt(frames, pass.t) + 1;
+  const ball = (i: number) => metres(frames[i]!.ball);
+  while (k < frames.length && frames[k]!.t < pass.t + 6 && dist(ball(k), ball(k - 1)) <= 4.5) k++;
+  return k >= frames.length - 1 || frames[k]!.t >= pass.t + 6 ? -1 : k;
 }
 
 /** Kesilen pas, pasörün bir arkadaşına dönük mü: vuruş karesinde topun yönüne bakılır. */
 function aimedAtMate(frames: PositionFrame[], pass: DecisionRecord): boolean | null {
-  let k = indexAt(frames, pass.t) + 1;
-  const ball = (i: number) => metres(frames[i]!.ball);
-  // Vuruş: top yarım saniyede 4,5 m'den çok gider (koşan oyuncunun ayağındaki top gitmez).
-  while (k < frames.length && frames[k]!.t < pass.t + 6 && dist(ball(k), ball(k - 1)) <= 4.5) k++;
-  if (k >= frames.length - 1 || frames[k]!.t >= pass.t + 6) return null;
-  const from = ball(k - 1);
-  const to = ball(k);
+  const k = kickFrame(frames, pass);
+  if (k < 0) return null;
+  const from = metres(frames[k - 1]!.ball);
+  const to = metres(frames[k]!.ball);
   const dir = Math.atan2(to[1] - from[1], to[0] - from[0]);
   for (let slot = 1; slot < 11; slot++) {
     const p = player(frames[k - 1]!, pass.side, slot);
@@ -82,6 +92,25 @@ function aimedAtMate(frames: PositionFrame[], pass: DecisionRecord): boolean | n
     if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < (15 * Math.PI) / 180) return true;
   }
   return false;
+}
+
+/**
+ * Kesen oyuncu (`cut` kararını veren), pasın vuruş karesinde takımının saha oyuncuları içinde topun
+ * kesileceği yere (motorun noktası) en yakın duran mı.
+ */
+function cutByNearest(
+  frames: PositionFrame[],
+  pass: DecisionRecord,
+  cut: DecisionRecord,
+): boolean | null {
+  const k = kickFrame(frames, pass);
+  if (k < 0 || cut.slot === 0) return null;
+  const at = metres(cut.ball);
+  const own = dist(player(frames[k - 1]!, cut.side, cut.slot), at);
+  for (let slot = 1; slot < 11; slot++) {
+    if (slot !== cut.slot && dist(player(frames[k - 1]!, cut.side, slot), at) < own) return false;
+  }
+  return true;
 }
 
 function measure(): Sample[] {
@@ -117,6 +146,7 @@ function measure(): Sample[] {
         cut,
         reach,
         aimed: cut ? aimedAtMate(frames, p) : null,
+        nearest: cut ? cutByNearest(frames, p, d) : null,
       });
     }
   }
@@ -130,13 +160,15 @@ describe("görüntü kayması: ekrandaki top motorun topuyla aynı yerde", () =>
 
   it("açık oyundaki kararların çok azında top 15 m'den uzakta (0.46.0'da %24)", () => {
     expect(samples.length).toBeGreaterThan(4000);
-    expect(share(samples, (s) => s.gap > 15)).toBeLessThan(0.09);
+    // Ölçülen %4,0 (0.48.1'de %6,0: topu kesen henüz en yakınlardan seçilmiyordu).
+    expect(share(samples, (s) => s.gap > 15)).toBeLessThan(0.065);
   });
 
   it("pas arasından sonra da top kesen oyuncunun yanında (0.46.0'da %60–85 uzaktaydı)", () => {
     const cuts = samples.filter((s) => s.cut);
     expect(cuts.length).toBeGreaterThan(400);
-    expect(share(cuts, (s) => s.gap > 15)).toBeLessThan(0.16);
+    // Ölçülen %2,5 (0.48.1'de %10,8).
+    expect(share(cuts, (s) => s.gap > 15)).toBeLessThan(0.06);
   });
 
   it("kesilen top kesene gerçekten gelir: 3 m'ye hiç yaklaşmadan oynanan top nadir", () => {
@@ -148,7 +180,14 @@ describe("görüntü kayması: ekrandaki top motorun topuyla aynı yerde", () =>
   it("kesilen pasların çoğu yine bir arkadaşa dönük (isteyen arkadaş pas yoluna girer)", () => {
     const seen = samples.filter((s) => s.aimed !== null);
     expect(seen.length).toBeGreaterThan(400);
-    // Ölçülen ~%70 (0.46.0'da ~%79; isteyen arkadaş olmadan ~%60).
-    expect(share(seen, (s) => s.aimed === true)).toBeGreaterThan(0.64);
+    // Ölçülen ~%67 (30 maçta %68; 0.46.0'da ~%79; isteyen arkadaş olmadan ~%60).
+    expect(share(seen, (s) => s.aimed === true)).toBeGreaterThan(0.61);
+  });
+
+  it("pası, vuruş anında topun kesileceği yere en yakın duran savunmacı keser", () => {
+    const seen = samples.filter((s) => s.nearest !== null);
+    expect(seen.length).toBeGreaterThan(400);
+    // Ölçülen %87 (0.48.1'de yarısı: kesen kurayla seçiliyor, 15–25 m öteden koşuyordu).
+    expect(share(seen, (s) => s.nearest === true)).toBeGreaterThan(0.78);
   });
 });

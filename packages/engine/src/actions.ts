@@ -188,6 +188,7 @@ import {
   personalAt,
   pickAerialTarget,
   pickDefender,
+  pickInterceptor,
   pickReceiver,
   pickSlot,
   refreshTeam,
@@ -499,12 +500,13 @@ function caughtOffside(c: MatchContext, type: "pass" | "longBall"): boolean {
 function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration: number): void {
   const A = attacking(c);
   const D = defending(c);
+  const from = c.zone;
   emit(c, type, c.pos, c.holder);
   advance(c, duration);
   c.zone = to;
   c.stats.offsides[c.pos]++;
   emit(c, "offside", c.pos, pickReceiver(A, to, c.rng, c.holder));
-  const taker = pickDefender(D, mirrorZone(to), c.rng);
+  const taker = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(from));
   turnover(c, taker, mirrorZone(to), { phase: "freeKick", place: true, dead: true });
   // Duran toptan kontra çıkmaz.
   c.counter = 0;
@@ -934,7 +936,8 @@ function pass(c: MatchContext): void {
     advance(c, duration * 0.6);
     return throwIn(c, mirrorZone(to), false);
   }
-  const interceptor = pickDefender(D, mirrorZone(to), c.rng);
+  // Pası, top pasörün ayağındayken düştüğü yere en yakın duran savunmacı keser.
+  const interceptor = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(from));
   advance(c, duration * 0.6);
   c.zone = to;
   emit(c, "interception", other(c.pos), interceptor);
@@ -1035,7 +1038,7 @@ function longBall(c: MatchContext): void {
     advance(c, duration);
     return throwIn(c, mirrorZone(to), false);
   }
-  const winner = pickDefender(D, mirrorZone(to), c.rng);
+  const winner = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(c.zone));
   advance(c, duration);
   c.zone = to;
   emit(c, "interception", other(c.pos), winner);
@@ -1385,7 +1388,7 @@ function cross(c: MatchContext): void {
 
 /** Savunma topu ceza sahasından uzaklaştırır. */
 function clearance(c: MatchContext): boolean {
-  const clearer = pickDefender(defending(c), OWN_BOX, c.rng);
+  const clearer = pickInterceptor(defending(c), OWN_BOX, c.rng);
   c.zone = BOX;
   if (c.rng.chance(ownGoalChance(defending(c).attrs[clearer]!))) {
     ownGoal(c, clearer);
@@ -1471,7 +1474,7 @@ function throwIn(c: MatchContext, zone: Zone, keep: boolean): void {
     keyframe(c);
     return;
   }
-  const interceptor = pickDefender(defending(c), mirrorZone(at), c.rng);
+  const interceptor = pickInterceptor(defending(c), mirrorZone(at), c.rng);
   emit(c, "pass", c.pos, c.holder);
   advance(c, MODEL.duration.throwFlight);
   emit(c, "interception", other(c.pos), interceptor);
@@ -1932,7 +1935,7 @@ function groundCorner(c: MatchContext, routine: "short" | "edgeOfBox"): void {
     }
     return;
   }
-  const interceptor = pickDefender(D, mirrorZone(to), c.rng);
+  const interceptor = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(c.zone));
   emit(c, "pass", c.pos, c.holder);
   advance(c, 1);
   c.zone = to;
@@ -2030,7 +2033,7 @@ function shoot(
     homeOdds: successOdds(c),
   });
   if (c.rng.chance(o.block)) {
-    const blocker = pickDefender(D, mirrorZone(c.zone), c.rng);
+    const blocker = pickInterceptor(D, mirrorZone(c.zone), c.rng);
     if (inBox(c.zone) && c.rng.chance(ownGoalChance(D.attrs[blocker]!))) {
       return ownGoal(c, blocker);
     }

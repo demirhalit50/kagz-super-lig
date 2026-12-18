@@ -1,4 +1,9 @@
-import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
+import {
+  formatMatchMinute,
+  type MatchEvent,
+  type MatchLineups,
+  type PositionFrame,
+} from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -263,7 +268,8 @@ describe("kavga ekranları", () => {
     );
     const heading = screen.getByRole("heading", { name: /Kavga/ });
     const card = heading.parentElement!;
-    expect(heading).toHaveTextContent(`${brawl.minute}'`);
+    // Eklenen sürede "45+2'" yazar (kavga mock maçta uzatmaya denk gelebilir).
+    expect(heading).toHaveTextContent(formatMatchMinute(brawl));
     expect(card).toHaveTextContent("birbirine girdi");
     const cards = within(card).getByRole("list", { name: "Kavganın kartları" });
     expect(within(cards).getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
@@ -293,6 +299,8 @@ describe("kavga ekranları", () => {
     expect(await screen.findByRole("alert", {}, { timeout: 15_000 })).toHaveTextContent(
       "Kavgayı 2D tekrardan izleyebilirsin",
     );
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`Kavga, ${brawl.minute}'`);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      `Kavga, ${formatMatchMinute(brawl)}`,
+    );
   }, 30_000);
 });
