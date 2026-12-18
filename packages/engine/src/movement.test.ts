@@ -344,7 +344,9 @@ describe("maçta gerçekçi hareket", () => {
     offLine.sort((a, b) => a - b);
     expect(offLine.length).toBeGreaterThan(100);
     expect(offLine[Math.floor(offLine.length / 2)]).toBeLessThan(0.6);
-    expect(offLine[Math.floor(offLine.length * 0.9)]).toBeLessThan(1.5);
+    // Şutu atan topu vuracağı yere taşır (motor 0.48.1: son saniyede top ~5 m gider, önceden
+    // ~2,5 m): kaleci arkasından gelir, onda dokuzunda yine 2 m içinde.
+    expect(offLine[Math.floor(offLine.length * 0.9)]).toBeLessThan(2);
   });
 
   it("aut: auta giden şuttan sonra top çizgiden çıkar, kaleci kale alanına koyar, birkaç sn sonra vurur", () => {
@@ -633,29 +635,71 @@ const dist = (a: readonly number[], b: readonly number[]) =>
   Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
 
 describe("pas kesme, blok ve duran top (yalnızca görsel)", () => {
-  it("kesilen pas bir arkadaşa doğru gider; araya giren topu yolda alır", () => {
-    // Ev sahibinin 6 numarası topu orta sahada tutar; pası rakibin 4 numarası keser.
-    const frames = framesOf(
+  /** Ev sahibinin 6 numarası topu orta sahada tutar; 20. saniyede attığı pası rakip `point`'te keser. */
+  const cutPass = (point: [number, number], cutter: number) =>
+    framesOf(
       [
         { t: 0, x: 525, y: 340, side: "home", holder: 6, place: true, phase: "open" },
-        { t: 22, x: 760, y: 120, side: "away", holder: 4, speed: 16, kickAt: 20, phase: "open" },
+        {
+          t: 22,
+          x: point[0],
+          y: point[1],
+          side: "away",
+          holder: cutter,
+          speed: 16,
+          kickAt: 20,
+          phase: "open",
+        },
       ],
       30,
     );
+  /** Pasın vurulduğu kare (top yarım saniyede 2 m'den çok gider) ve topun yönü. */
+  const kickOf = (frames: PositionFrame[]) => {
     const kick = frames.findIndex((f, i) => i > 0 && dist(f.ball, frames[i - 1]!.ball) > 20);
     expect(kick).toBeGreaterThan(0);
     const from = frames[kick - 1]!;
     const later = frames[kick + 1]!;
-    const dir = Math.atan2(later.ball[1] - from.ball[1], later.ball[0] - from.ball[0]);
-    // Topun gittiği yönde (15° içinde), topun gittiği yerden daha ilerde bir arkadaş var.
-    const aimed = players(from, "home").some(([x, y], slot) => {
-      if (slot === 0 || dist([x, y], from.ball) < 30) return false;
+    return { from, dir: Math.atan2(later.ball[1] - from.ball[1], later.ball[0] - from.ball[0]) };
+  };
+  /** Topun gittiği yönde (15° içinde), en az 3 m ötede bir arkadaş var mı. */
+  const aimedAtMate = (frames: PositionFrame[]) => {
+    const { from, dir } = kickOf(frames);
+    return players(from, "home").some(([x, y], slot) => {
+      if (slot === 0 || slot === 6 || dist([x, y], from.ball) < 30) return false;
       const a = Math.atan2(y - from.ball[1], x - from.ball[0]) - dir;
       return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < (15 * Math.PI) / 180;
     });
-    expect(aimed).toBe(true);
-    // Sonunda top araya girende.
+  };
+
+  it("kesilen pas bir arkadaşa doğru gider; araya giren topu motorun kestiği yerde alır", () => {
+    // Pas ileriye, forvetlerin önüne: kesen, o yere en yakın rakip (pas atılmadan önceki yerine göre).
+    const point: [number, number] = [680, 360];
+    const before = cutPass([760, 120], 4)[36]!;
+    const away = players(before, "away");
+    const cutter = away.reduce(
+      (b, p, i) => (i > 0 && dist(p, point) < dist(away[b]!, point) ? i : b),
+      1,
+    );
+    const frames = cutPass(point, cutter);
+    expect(aimedAtMate(frames)).toBe(true);
+    // Top kesenin ayağına, motorun sıradaki kararı verdiği noktanın yanında gelir (kayma yok).
+    const won = frames.find((f) => f.t >= 20 && dist(f.ball, players(f, "away")[cutter]!) < 15);
+    expect(won).toBeDefined();
+    expect(dist(won!.ball, point)).toBeLessThan(100);
     const last = frames.at(-1)!;
+    expect(dist(last.ball, players(last, "away")[cutter]!)).toBeLessThan(25);
+    expect(dist(last.ball, point)).toBeLessThan(100);
+  });
+
+  it("yolunda arkadaş olmayan pas da motorun kestiği yere gider (boşa atılmış pas)", () => {
+    // Sağ kanada, kimsenin olmadığı yere: top yine kesenin durduğu noktada, başka yerde değil.
+    const point: [number, number] = [760, 120];
+    const frames = cutPass(point, 4);
+    const { from, dir } = kickOf(frames);
+    const a = Math.atan2(point[1] - from.ball[1], point[0] - from.ball[0]) - dir;
+    expect(Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))).toBeLessThan((10 * Math.PI) / 180);
+    const last = frames.at(-1)!;
+    expect(dist(last.ball, point)).toBeLessThan(50);
     expect(dist(last.ball, players(last, "away")[4]!)).toBeLessThan(25);
   });
 

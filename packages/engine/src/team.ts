@@ -298,6 +298,16 @@ export function attackSpot(team: TeamState, slot: number, ballX: number): [numbe
   return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, ballX);
 }
 
+/** Yuvanın savunmadaki yeri (takıma göreli), top kendi bakışından (`ballX`, `ballY`)'deyken. */
+export function defendSpot(
+  team: TeamState,
+  slot: number,
+  ballX: number,
+  ballY: number,
+): [number, number] {
+  return defendShape(team.slots[slot]!, team.ins, ballX, ballY);
+}
+
 /** Yuvanın savunmadaki yeri, top (kendi bakışından) `zone` merkezindeyken (bkz. `shape.ts`). */
 function defendPosition(team: TeamState, slot: number, zone: Zone): [number, number] {
   const [bx, by] = zoneCenter(zone);

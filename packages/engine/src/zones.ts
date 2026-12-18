@@ -74,6 +74,20 @@ export function zonePoint(z: Zone, u: number, v: number): [number, number] {
   return [lo + (hi - lo) * (0.15 + 0.7 * u), (z.lane + 0.15 + 0.7 * v) / 3];
 }
 
+/**
+ * Bölgenin içinde, verilen noktaya (takıma göreli) en yakın yer. Kenarlardan `zonePoint` gibi %15
+ * içeride kalınır. Yalnızca görsel: top, onu alan oyuncunun durduğu yere en yakın noktaya konur.
+ */
+export function zoneNearest(z: Zone, x: number, y: number): [number, number] {
+  const lo = BAND_EDGES[z.band];
+  const hi = BAND_EDGES[z.band + 1]!;
+  const x0 = lo + (hi - lo) * 0.15;
+  const x1 = lo + (hi - lo) * 0.85;
+  const y0 = (z.lane + 0.15) / 3;
+  const y1 = (z.lane + 0.85) / 3;
+  return [x < x0 ? x0 : x > x1 ? x1 : x, y < y0 ? y0 : y > y1 ? y1 : y];
+}
+
 // --- Şut geometrisi (xG ve gol zorluk puanı) ---
 
 /** Saha ölçüleri (metre) ve kale genişliği. */

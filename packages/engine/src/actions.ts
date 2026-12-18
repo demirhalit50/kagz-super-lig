@@ -183,6 +183,7 @@ import {
   fatigueBenchFor,
   longThrower,
   attackSpot,
+  defendSpot,
   nearestOutfield,
   personalAt,
   pickAerialTarget,
@@ -211,6 +212,7 @@ import {
   PENALTY_SPOT,
   zoneCenter,
   zoneKey,
+  zoneNearest,
   zonePoint,
   type Band,
   type Lane,
@@ -229,6 +231,12 @@ import {
 
 const BOX: Zone = { band: 4, lane: 1 };
 const OWN_BOX: Zone = { band: 0, lane: 1 };
+
+/**
+ * Topun ayağa geldiği yer (`footSpot`; yalnızca görsel, takıma göreli): çalımla taşınan topun ileri
+ * gittiği yol ve noktanın küçük sapması (boyda ve ende).
+ */
+const FOOT_SPOT = { stride: 0.1, jitterX: 0.03, jitterY: 0.04 } as const;
 
 /** Topu yeni takıma verir. `zone` yeni takımın bakışındandır. */
 function turnover(
@@ -294,11 +302,18 @@ function turnover(
   }
   // Rakip ceza sahasında kazanılan top (kesilen kaleci pası, savunmacıdan kapılan top): yeri
   // sıradaki kararı belirler; topu kazanan oraya taşır.
+  // Başka bölgede top, onu kazanan oyuncunun savunmada durduğu yere en yakın noktada kazanılır.
+  const stood = (): [number, number] => {
+    const [bx, by] = ballSpot(c) ?? zoneCenter(zone);
+    return defendSpot(attacking(c), newHolder, bx, by);
+  };
   keyframe(
     c,
-    inBox(zone) && !view.place
-      ? boxArrival(c, view.point ? relative(c, view.point) : ballSpot(c))
-      : view.point,
+    view.place
+      ? view.point
+      : inBox(zone)
+        ? boxArrival(c, view.point ? relative(c, view.point) : stood())
+        : (view.point ?? footSpot(c, stood())),
     view,
   );
 }
@@ -698,10 +713,39 @@ export function step(c: MatchContext): void {
  * ve `c.spot`'a yazılır. Başka bölgede nokta yalnızca görseldir.
  */
 function arrive(c: MatchContext, carried = false): void {
-  if (!inBox(c.zone)) return keyframe(c);
-  // Top çalımla taşındıysa oyuncu topun son yerinde; pasta alıcı dizilişteki yerinde bekler.
-  const near = carried ? ballSpot(c) : attackSpot(attacking(c), c.holder, zoneCenter(c.zone)[0]);
-  keyframe(c, boxArrival(c, near));
+  const from = ballSpot(c);
+  const box = inBox(c.zone);
+  // Top çalımla taşındıysa oyuncu topun son yerinden ileri çıkar (ceza sahasında yerinde kalır);
+  // pasta alıcı dizilişteki yerindedir: ceza sahasında top oradayken, başka bölgede top pasörün
+  // ayağındayken durduğu yer (ekranda oyuncular topun o anki yerine göre dizilir).
+  const near: readonly [number, number] =
+    carried && from
+      ? [from[0] + (box ? 0 : FOOT_SPOT.stride), from[1]]
+      : attackSpot(attacking(c), c.holder, box || !from ? zoneCenter(c.zone)[0] : from[0]);
+  // Son üçte birde pas alıcının önüne atılır: yoksa geriden gelen oyuncu topu hep bölgenin başında
+  // alır ve uzaktan şutlar hep aynı çizgiden (~33 m) çıkar.
+  keyframe(c, box ? boxArrival(c, near) : footSpot(c, near, !carried && c.zone.band === 3));
+}
+
+/**
+ * Topun ayağa geldiği yer (yalnızca görsel): bölgenin içinde, oyuncunun durduğu yere (`near`,
+ * takıma göreli) en yakın nokta, küçük bir sapmayla. Önceden bölgede rastgele bir noktaydı: oyuncu
+ * oraya yetişemeden sıradaki karar veriliyor, top ekranda motorun topundan uzakta görünüyordu.
+ * `lead`: top oyuncunun önüne, bölgenin derinliğinde rastgele bir yere atılır (gerisine değil).
+ * Görsel akıştan hep iki sayı çekilir (eski rastgele noktayla aynı): direk gibi öteki görsel
+ * seçimler değişmez.
+ */
+function footSpot(
+  c: MatchContext,
+  near: readonly [number, number],
+  lead = false,
+): [number, number] {
+  const u = c.vis.next();
+  const v = c.vis.next();
+  const x = lead
+    ? Math.max(near[0], zonePoint(c.zone, u, 0.5)[0])
+    : near[0] + (u - 0.5) * FOOT_SPOT.jitterX;
+  return toAbs(c.pos, ...zoneNearest(c.zone, x, near[1] + (v - 0.5) * FOOT_SPOT.jitterY));
 }
 
 /** Mutlak nokta (desimetre), topa sahip takıma göreli. */
@@ -1016,8 +1060,11 @@ function longBall(c: MatchContext): void {
 function secondBall(c: MatchContext, winner: number, zone: Zone): void {
   const D = defending(c);
   const forward: Zone = { band: (zone.band + 1) as Band, lane: zone.lane };
-  // Görsel: uzun top önce kafaya çıkan savunmacıya gelir, oradan ileri seker.
-  keyframe(c, undefined, { side: other(c.pos), holder: winner });
+  // Görsel: uzun top önce kafaya çıkan savunmacıya (dizilişte durduğu yere) gelir, oradan ileri
+  // seker.
+  const [bx, by] = ballSpot(c) ?? zoneCenter(c.zone);
+  const [hx, hy] = zoneNearest(zone, ...defendSpot(D, winner, 1 - bx, 1 - by));
+  keyframe(c, toAbs(other(c.pos), hx, hy), { side: other(c.pos), holder: winner });
   const collector = pickReceiver(D, forward, c.rng, winner);
   kickTo(c, BALL_SPEED.pass, c.t);
   advance(c, MODEL.duration.secondBall);
