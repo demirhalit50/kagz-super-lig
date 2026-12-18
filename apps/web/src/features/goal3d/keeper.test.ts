@@ -434,6 +434,8 @@ describe("3D hareketler karelerdeki topa göre", () => {
     const save = actions.find((a) => a.shotSeq === list[0]!.seq)!;
     expect(contact(strike)).toBeCloseTo(10);
     expect(contact(save)).toBeCloseTo(10.3);
+    expect(save.closeDown?.release).toBeCloseTo(contact(strike));
+    expect(save.closeDown?.step).toBeGreaterThan(0);
     expect(save.reactAt).toBeGreaterThan(contact(strike) + 0.1);
     expect(save.reactAt).toBeLessThan(contact(save));
   });
@@ -586,6 +588,8 @@ it.each([-1, 1])("merkezde kaydedilen kornere çelmeyi çıkış tarafına uzat�
   const dive = actions.find((a) => a.parry)!;
   expect(dive.kind).toBe("dive");
   expect(dive.reach?.side).toBe(sign);
+  expect(dive.fingertip).toBe(true);
+  expect(dive.closeDown).toBeUndefined();
   const hit = dive.flight!.end;
   const z = shotPosition(actions, hit, 49.5, 0)[1];
   expect(z * sign).toBeGreaterThan(1.2);

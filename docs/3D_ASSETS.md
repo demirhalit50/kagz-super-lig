@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Kaleci refleksi, sert şut ve depar
+
+Yakın şutta kaleci vuruş öncesi en fazla 66 cm öne çıkar ve dizlerini kırar. Yönlü uzanma şut çıktıktan sonra başlar. Yana çelmede en az 1,2 m uzanıyorsa eldiven teması orta parmağın ucundan hesaplanır. Bu eklem yoksa önceki bilek konumu kullanılır. Sert vuruşta ilk hızla birlikte ilk 200 ms içindeki ortalama hız da ölçülür. Daha hızlı çıkışta sürükleme artar, varış zamanı ve sonuç kayıttan gelir.
+
+Depar başında ve frenlemede adım boyu kısalır. Diz, ayak bileği, kol ve gövde açıları hız değişimine bağlıdır. Yeni animasyon dosyası yoktur.
+
 ## Canlı maç ve tam tekrarda kademe
 
 Hücumcu, bulunduğu hizada ve önünde üçer pas seçeneğini savunmacı ve takım arkadaşlarının konumlarına göre karşılaştırır. Top kaybından sonraki beş saniyede baskıya gitmeyenler merkeze ve kendi kalelerine yaklaşır. Hat derinliği için savunmacıların ortadaki konumu kullanılır. Kesişen iki koşunun yaklaşma mesafesi, sonraki örnek ve kalan hız payıyla sınırlanır.

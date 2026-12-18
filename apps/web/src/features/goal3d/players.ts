@@ -593,6 +593,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const contact = { point: new THREE.Vector3(), weight: 0, held: false };
   const otherHand = new THREE.Vector3();
   const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
+  const tips = [root.getObjectByName("middle_04_leaf_l"), root.getObjectByName("middle_04_leaf_r")];
   const toes = [root.getObjectByName("ball_l"), root.getObjectByName("ball_r")];
 
   return {
@@ -612,11 +613,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const old = speed;
         speed += (measured - speed) * (1 - Math.exp(-dt * 7));
         // İlk adımda gecikmeli gövde hızını kullanmak ayakların hızla patinaj yapmasına yol açar.
+        // İlk birkaç adım ve frenleme adımları kısa ve sık olur.
+        const burst = smooth(0.35, 2.8, Math.abs(measured - old));
         stride =
           (stride +
             (moved * cadence) /
               (strideLength(measured) *
-                (1 - 0.075 * fatigue - (cue?.kind === "carry" ? 0.06 * cue.weight : 0)))) %
+                (1 -
+                  0.14 * burst -
+                  0.075 * fatigue -
+                  (cue?.kind === "carry" ? 0.06 * cue.weight : 0)))) %
           1;
         const before = heading;
         if (moved > 1e-4) {
@@ -807,8 +813,20 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         }
       }
       if (act && manual(act.kind)) football.kick(act.kind, t - act.t, lasts(act), act.kick);
-      if (keeper && !directional && !act)
-        football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
+      if (keeper && !act) {
+        const incoming = o.actions.find(
+          (a) =>
+            a.side === o.side &&
+            a.slot === o.slot &&
+            a.closeDown &&
+            t >= a.closeDown.release - 0.62 &&
+            t < a.t,
+        );
+        if (incoming?.closeDown) {
+          const { release, step } = incoming.closeDown;
+          football.closeDown(smooth(release - 0.62, Math.min(release, incoming.t), t), step);
+        } else if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
+      }
       if (proceduralSave) {
         // Yan toplarda uzanma, gövdeye gelenlerde topun yüksekliğine göre sıçrama veya çökme.
         football.save(
@@ -818,6 +836,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           diveSide === "Left" ? 1 : -1,
           act.reach?.lateral ?? 1.5,
           act.reach?.height ?? 1,
+          act.fingertip,
+          act.closeDown?.step,
         );
       }
       contact.weight = 0;
@@ -861,7 +881,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           phase < 0.81
         ) {
           const left = diveSide === "Left";
-          (left ? hands[0] : hands[1]).getWorldPosition(contact.point);
+          const wrist = left ? hands[0] : hands[1];
+          const tip = act.fingertip && tips[left ? 0 : 1];
+          wrist.getWorldPosition(contact.point);
+          if (tip) {
+            tip.getWorldPosition(otherHand);
+            // Topun merkezini eldivenin 9 cm dışında tut.
+            contact.point.sub(otherHand).normalize().multiplyScalar(-0.09).add(otherHand);
+          }
           if (act.kind === "catch" || (act.reach?.lateral ?? 1) < 0.65) {
             (left ? hands[1] : hands[0]).getWorldPosition(otherHand);
             contact.held = !act.parry && phase >= 0;
@@ -869,7 +896,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             contact.point.x += 0.065 * Math.sin(yaw);
             contact.point.z += 0.065 * Math.cos(yaw);
           }
-          const gather = act.parry ? smooth(0, 0.1, phase) : smooth(0.37, 0.81, phase);
+          const gather = act.parry
+            ? smooth(0, tip ? 0.055 : 0.1, phase)
+            : smooth(0.37, 0.81, phase);
           contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
         } else if (manual(act.kind) && phase > -0.12 && phase < 0.09) {
           const toe = toes[act.kick?.foot === 1 ? 0 : 1];
