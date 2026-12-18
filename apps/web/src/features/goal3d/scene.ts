@@ -1,4 +1,4 @@
-import { upcomingCut } from "./gait";
+import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { goalMesh, netImpact } from "./goal";
@@ -474,7 +474,7 @@ export function createGoalScene(
         radius + ballHeight,
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
       );
-      const cut = upcomingCut(movement, record.t);
+      const step = upcomingStep(movement, record.t);
       let nearest = Infinity;
       let shadowCount = 0;
       let weight = 0;
@@ -491,6 +491,7 @@ export function createGoalScene(
           const [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
           if (mode === "close" && live) nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
 
+          const motion = step?.(side, i);
           rig.update(
             x,
             z,
@@ -501,7 +502,8 @@ export function createGoalScene(
             cues[side][i],
             live?.condition?.[side][i],
             !!live?.carrier && live.carrier.side !== side,
-            cut?.(side, i),
+            motion?.cut,
+            motion?.brake,
           );
           const foot = rig.bodyOffset;
           const dx = foot?.x ?? 0,

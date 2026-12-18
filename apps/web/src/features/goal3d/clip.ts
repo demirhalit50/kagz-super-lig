@@ -337,6 +337,8 @@ export interface ClipAction {
   parry?: boolean;
   /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
   reboundShot?: number;
+  /** Dalışın başladığı kaleci konumu. Duran topa geçerken kayıt erken yer değiştirebilir. */
+  saveOrigin?: { x: number; z: number };
   followUp?: boolean;
   regrip?: boolean;
   /** Vuruşta temas noktası ve ilk 400 ms için kayıtlı yer değiştirme. */
@@ -713,6 +715,7 @@ export function alignActions(
       }
       if (!hit) return a;
       const [x, z] = toWorld(hit.ball[0], hit.ball[1]);
+      const [kx, kz] = toWorld(...spot(hit, a));
       const delta = (hit.ball[1] - spot(hit, a)[1]) / 10;
       const lateral = Math.abs(delta);
       return {
@@ -720,6 +723,7 @@ export function alignActions(
         kind: a.kind === "catch" && lateral > 0.82 ? "dive" : a.kind,
         t: hit.t - lead,
         lineAt,
+        saveOrigin: Number.isFinite(kx) && Number.isFinite(kz) ? { x: kx, z: kz } : undefined,
         toward: { x, z },
         reach: {
           lateral,

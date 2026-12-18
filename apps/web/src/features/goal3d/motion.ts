@@ -25,6 +25,7 @@ export function motionWindow(
   const flights = shotFlights(recent, actions);
   if (swapped) {
     for (const a of actions) {
+      if (a.saveOrigin) a.saveOrigin = { x: -a.saveOrigin.x, z: -a.saveOrigin.z };
       if (a.toward) a.toward = { x: -a.toward.x, z: -a.toward.z };
     }
   }

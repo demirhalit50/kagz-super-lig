@@ -567,3 +567,93 @@ it("sert şutta eldivenler ikinci kavrama için aşağı iner", () => {
   expect(rig.contact!.point.y).toBeLessThan(first - 0.22);
   expect(rig.contact!.held).toBe(true);
 });
+
+it.each([30, 60])(
+  "%i kare/sn depar sırasında iki kramponla kısa temaslar ve serbest yuvarlanma",
+  (fps) => {
+    const { rig, bone } = pose("strike", 6);
+    let last = 1,
+      count = 0,
+      near = 0,
+      free = 0;
+    for (let i = 0; i <= fps * 4; i++) {
+      const t = i / fps,
+        z = t * 7.2;
+      rig.update(0, z, t + 2, 1 / fps, new THREE.Vector3(0, 0.11, z + 0.6), !i, {
+        kind: "carry",
+        foot: 1,
+        weight: 1,
+        yaw: 0,
+        elapsed: t,
+      });
+      if (i <= fps) continue;
+      const ball = rig.contact!.point;
+      const d = Math.min(bone("ball_l").distanceTo(ball), bone("ball_r").distanceTo(ball));
+      if (d < 0.24 && last >= 0.24) count++;
+      if (d < 0.24) near++;
+      if (ball.z - z > 1) free++;
+      expect(d).toBeGreaterThan(0.105);
+      last = d;
+    }
+    expect(count).toBeGreaterThanOrEqual(8);
+    expect(near).toBeLessThan(fps);
+    expect(free).toBeGreaterThan(fps * 0.25);
+  },
+);
+
+it("fren için son adımda kalça alçalır, beklerken eski yük sıfırlanır", () => {
+  const sample = (brake: number) => {
+    const { rig, bone } = pose("strike", 6);
+    for (let i = 0; i <= 60; i++) {
+      rig.update(
+        0,
+        i / 10,
+        2 + i / 60,
+        1 / 60,
+        new THREE.Vector3(0, 0.11, 10),
+        i === 0,
+        undefined,
+        100,
+        false,
+        0,
+        i >= 50 ? brake : 0,
+      );
+    }
+    const low = bone("pelvis").y;
+    const q = bone("foot_l");
+    rig.update(0, 6, 3, 0, new THREE.Vector3(0, 0.11, 10), false);
+    expect(bone("foot_l").distanceTo(q)).toBeLessThan(0.002);
+    rig.update(0, 6, 3, 0, new THREE.Vector3(0, 0.11, 10), true);
+    return { low, reset: bone("pelvis").y };
+  };
+  const stop = sample(1),
+    running = sample(0);
+  expect(stop.low).toBeLessThan(running.low - 0.035);
+  expect(stop.reset).toBeCloseTo(running.reset, 4);
+});
+
+it.each([1, -1])(
+  "kaleci önkolu yerdeyken yeni konuma sürüklenmez, iki ayakla dengelenir (%i)",
+  (side) => {
+    const { rig, bone, action } = pose("dive");
+    action.reach = { side, lateral: 2.14, height: 1.18 };
+    action.parry = true;
+    action.saveOrigin = { x: -50, z: 0 };
+    const show = (t: number) => rig.update(-51, -side, t, 0, new THREE.Vector3(-47, 1, 0), true);
+    show(0.71);
+    expect(rig.group.position.x).toBeCloseTo(-50);
+    expect(rig.group.position.z).toBeCloseTo(0);
+    show(1.12);
+    expect(bone("pelvis").y).toBeLessThan(0.64);
+    const heights = [];
+    for (let i = 0; i <= 20; i++) {
+      show(1.43 + i * 0.022);
+      heights.push(bone("ball_l").y - bone("ball_r").y);
+    }
+    expect(Math.min(...heights)).toBeLessThan(-0.035);
+    expect(Math.max(...heights)).toBeGreaterThan(0.035);
+    show(2.1);
+    expect(rig.group.position.x).toBe(-51);
+    expect(rig.group.position.z).toBe(-side);
+  },
+);
