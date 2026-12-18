@@ -1,3 +1,5 @@
+import { deliverySkill, runSkill, staysBack } from "./pass-options";
+import { openLane, supportDistance, throughDistance } from "./space-run";
 import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@kagz/shared";
 import { nextGroundPass, passRhythm } from "./pass-rhythm";
 import { tiredness } from "./condition";
@@ -289,10 +291,9 @@ const COVER_DIST = 7;
 const COVER_MAX_X = 0.6;
 /**
  * Topsuz koşular (yalnızca görsel; Halit notu, 2026-12-08). Ver-kaç: rakip yarıya yakın pas veren
- * orta saha ya da forvet `GIVE_GO_SECONDS` sn ileri boşluğa (`GIVE_GO_RUN` m) koşar.
+ * orta saha ya da forvet `GIVE_GO_SECONDS` sn uygun pas koridoruna koşar.
  */
 const GIVE_GO_SECONDS = 2.5;
-const GIVE_GO_RUN = 10;
 /** Ver-kaç, top (pas anında) bu göreli x'in ötesindeyken ve pası veren bu yuvanın önündeyse. */
 const GIVE_GO_FROM = 0.35;
 const GIVE_GO_MIN_SLOT_X = 0.3;
@@ -521,10 +522,14 @@ export function simulateMovement(
   const speed = new Float64Array(N);
   const accel = new Float64Array(N);
   const carry = new Float64Array(N);
+  const running = new Float64Array(N),
+    delivery = new Float64Array(N);
   const combinationSkill = new Float64Array(N);
 
   const setPlayer = (idx: number, p: EnginePlayer) => {
     const a = p.attributes;
+    running[idx] = runSkill(a);
+    delivery[idx] = deliverySkill(a);
     combinationSkill[idx] =
       (2 * a.technical.firstTouch + a.technical.passing + a.mental.decisions) / 4;
     speed[idx] = SPEED_MIN + (SPEED_RANGE * (a.physical.pace - 1)) / 19;
@@ -595,6 +600,37 @@ export function simulateMovement(
   let giveGoAt = -Infinity;
   let giveGoX = 0;
   let giveGoY = 0;
+  let returnIndex = -1;
+  const orderOf = (i: number) =>
+    subbed[i] ? undefined : personal[i < 11 ? "home" : "away"][i % 11];
+  const freeToRun = (i: number, side: Side) =>
+    i % 11 !== 0 && !staysBack(ins[side], orderOf(i), shapes[side].slots[i % 11]!);
+  const lane = (
+    idx: number,
+    partner: number,
+    x: number,
+    y: number,
+    fromX: number,
+    fromY: number,
+    range: number,
+    through: boolean,
+    now: number,
+  ) => {
+    const others: [number, number, boolean][] = [];
+    for (let j = 0; j < N; j++) {
+      if (j === idx || j === partner || now >= offAt[j]!) continue;
+      const prediction = through ? 0.42 : 0.65;
+      others.push([
+        px[j]! + vx[j]! * prediction,
+        py[j]! + vy[j]! * prediction,
+        idx < 11 !== j < 11,
+      ]);
+    }
+    return openLane(
+      { x, y, dir: idx < 11 ? 1 : -1, fromX, fromY, range, skill: running[idx]!, through },
+      others,
+    );
+  };
   let possSide: Side = "home";
   let flight: Flight | null = null;
   /** Topun yerden yüksekliği (m; yalnızca uçuşta, `Flight.apex`). */
@@ -803,9 +839,21 @@ export function simulateMovement(
         if (stepping && holder >= 0 && kicks) {
           // Bekleme payı: top varışa normal hızın en fazla 1,3 katıyla yetişebilmeli. Şut da
           // (sonu aut / gol olsa da) vuran topa yetişince çıkar.
-          const slack = k.t - start - len(kx - bx, ky - by) / (1.3 * k.speed);
+          const distance = len(kx - bx, ky - by);
+          const slack = k.t - start - distance / (1.3 * k.speed);
+          // Kısa pasta son adıma kadar bekle. Uzun uçuşta alıcının
+          // yetişeceği süreyi koru, gecikmeyi sonraki paslara taşıma.
+          const close =
+            k.speed === BALL_SPEED.pass &&
+            k.phase === "open" &&
+            phase === "open" &&
+            !k.stray &&
+            target >= 0 &&
+            holder < 11 === target < 11 &&
+            distance < 22;
+          const budget = close ? Math.max(slack, k.t - start + dt) : slack;
           if (
-            now < start + Math.min(KICK_WAIT, slack) &&
+            now < start + Math.min(KICK_WAIT, budget) &&
             len(px[holder]! - bx, py[holder]! - by) > CONTROL
           ) {
             break;
@@ -937,6 +985,29 @@ export function simulateMovement(
         if (k.phase === "open" && target >= 0 && target !== holder && !k.via && !k.block) {
           // Kesilen pasta top, kesenin yerine gider (pasın asıl alıcısına değil).
           if (!cut) [kx, ky] = landingOf(kIdx);
+          // Ver-kaç ve ara pası yalnız sonuçlanmış yerden pasta,
+          // alıcının hızı ve vuruş anındaki talimatlarla planlanır.
+          if (touch !== undefined && freeToRun(target, k.side) && !shotFollows(kIdx)) {
+            const dir = k.side === "home" ? 1 : -1;
+            const depth = dir === 1 ? bx / L : 1 - bx / L;
+            const split = throughDistance(
+              ins[k.side],
+              dir * (kx - bx),
+              depth,
+              delivery[holder]!,
+              running[target]!,
+              onBreak(k.side, now),
+            );
+            if (kIdx === returnIndex && giveGo === target && len(giveGoX - kx, giveGoY - ky) < 14) {
+              kx = giveGoX;
+              ky = giveGoY;
+            } else if (split > 0) {
+              // İleriye yazılmış bir pası ikinci kez uzatma.
+              const ahead = Math.max(0, dir * (kx - px[target]!));
+              const range = Math.max(0, split - ahead);
+              if (range > 0) [kx, ky] = lane(target, holder, kx, ky, bx, by, range, true, now);
+            }
+          }
           // Ayağa pas: alıcı topun düşeceği yere yetişemiyorsa top, alıcının topun gerçek uçuş
           // süresinde (hızlanarak) koşabileceği en uzak noktaya iner (en fazla RECEIVE_SHIFT kadar
           // kayar; yalnızca görsel). İniş noktası uçuş süresini değiştirdiği için birkaç kez.
@@ -1019,8 +1090,21 @@ export function simulateMovement(
         ) {
           giveGo = holder;
           giveGoAt = t0;
-          giveGoX = px[holder]!;
-          giveGoY = py[holder]!;
+          const n = keyframes[kIdx + 1];
+          const wall = touch !== undefined && nextGroundPass(k, n) && n?.holder === holder % 11;
+          returnIndex = wall ? kIdx + 1 : -1;
+          const x = px[holder]!,
+            y = py[holder]!;
+          const range = supportDistance(
+            ins[k.side],
+            orderOf(holder),
+            running[holder]! * fatigue[holder]!,
+            wall,
+            onBreak(k.side, now),
+          );
+          if (freeToRun(holder, k.side) && !k.stray && !k.block && !k.via) {
+            [giveGoX, giveGoY] = lane(holder, target, x, y, kx, ky, range, false, now);
+          } else giveGo = -1;
         }
         flight = {
           sx: bx,
@@ -1610,33 +1694,18 @@ export function simulateMovement(
     rby: number,
     now: number,
   ): [number, number] | null => {
+    if (possSide !== side || !freeToRun(idx, side)) return null;
     const home = side === "home";
     if (
       idx === giveGo &&
-      (subbed[idx] || personal[side][idx % 11]?.positioning !== "holdPosition") &&
-      !(
-        ins[side].fullBackRuns === "stay" &&
-        slot.x <= FULLBACK_SLOT.maxX &&
-        Math.abs(slot.y - 0.5) >= FULLBACK_SLOT.minY
-      ) &&
-      possSide === side &&
       now >= giveGoAt &&
       now - giveGoAt < GIVE_GO_SECONDS &&
-      slot.x >= GIVE_GO_MIN_SLOT_X
+      slot.x >= GIVE_GO_MIN_SLOT_X &&
+      (home ? px[idx]! / L : 1 - px[idx]! / L) >= GIVE_GO_FROM
     ) {
-      // Ver-kaç: pası verdiği yerden ileri boşluğa, biraz içe.
-      const gx = home ? giveGoX / L : 1 - giveGoX / L;
-      const gy = home ? giveGoY / W : 1 - giveGoY / W;
-      if (gx >= GIVE_GO_FROM) {
-        const distance =
-          onBreak(side, now) && ins[side].transition === "hold"
-            ? 0.5
-            : 1 + 0.09 * (ins[side].tempo - 3);
-        return [gx + (distance * GIVE_GO_RUN) / L, gy + (0.5 - gy) * 0.15];
-      }
+      return [home ? giveGoX / L : 1 - giveGoX / L, home ? giveGoY / W : 1 - giveGoY / W];
     }
     // Bindirme ve derinlemesine koşu: takım topa sahipken (top ayakta ya da paslaşmada).
-    if (possSide !== side) return null;
     const flank = rby - 0.5;
     const mode = ins[side].fullBackRuns ?? "balanced";
     if (
@@ -1934,6 +2003,24 @@ export function simulateMovement(
             ct ?? stay ?? lead ?? (holder < 0 && flight ? [flight.ex, flight.ey] : [bx, by]);
           tx[idx] = clamp(ax, 0.5, L - 0.5);
           ty[idx] = clamp(ay, 0.3, W - 0.3);
+          continue;
+        }
+        // Sıradaki pasın alıcısı olduğunda da duvar koşusunu tamamla.
+        // Pas çıkmadan çizgiyi aşma. Sonrasında hedefi uçuş belirler.
+        if (
+          ph === "open" &&
+          inPos &&
+          idx === giveGo &&
+          returnIndex >= kIdx &&
+          runTo[idx] === returnIndex &&
+          freeToRun(idx, side) &&
+          len(giveGoX - keyframes[returnIndex]!.x / 10, giveGoY - keyframes[returnIndex]!.y / 10) <
+            14
+        ) {
+          const line = Math.max(0.5, 1 - oppLine, rbx) * L;
+          tx[idx] = home ? Math.min(giveGoX, line) : Math.max(giveGoX, L - line);
+          ty[idx] = giveGoY;
+          rush[idx] = 1;
           continue;
         }
         if (runTo[idx]! >= 0 && idx !== receiverNext) {

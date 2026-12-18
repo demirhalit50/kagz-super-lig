@@ -1,3 +1,4 @@
+import { openPlayReceiver } from "./pass-options";
 import type { Side, Woodwork } from "@kagz/shared";
 import {
   actionDuration,
@@ -899,7 +900,19 @@ function pass(c: MatchContext): void {
   if (trap === "offside") return offside(c, to, "pass", duration * 0.6);
 
   if (c.rng.chance(p)) {
-    const receiver = pickReceiver(A, to, c.rng, c.holder);
+    const incoming = c.keyframes.at(-1),
+      last = c.keyframes.at(-2);
+    const previous =
+      c.pending.at(-1)?.type === "pass" &&
+      incoming?.side === c.pos &&
+      incoming.holder === c.holder &&
+      incoming.speed === BALL_SPEED.pass &&
+      last?.side === c.pos &&
+      last.phase === "open" &&
+      !last.place
+        ? last.holder
+        : -1;
+    const receiver = openPlayReceiver(A, D, from, to, c.holder, previous, c.inTransition, c.rng);
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     advance(c, duration);

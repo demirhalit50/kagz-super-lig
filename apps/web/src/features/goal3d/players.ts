@@ -1057,8 +1057,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const sin = Math.sin(stance.yaw),
             cos = Math.cos(stance.yaw);
           support.getWorldPosition(boot);
-          const back = act.technique?.plantBack ?? (act.kick?.pass ? 0.025 : 0.19),
-            across = foot * (act.technique?.plantWidth ?? (act.kick?.pass ? 0.26 : 0.29));
+          const inside = act.kick?.pass || act.passTarget !== undefined;
+          const back = act.technique?.plantBack ?? (inside ? 0.025 : 0.19),
+            across = foot * (act.technique?.plantWidth ?? (inside ? 0.26 : 0.29));
           g.position.x += pin * (stance.x - back * sin - across * cos - boot.x);
           g.position.z += pin * (stance.z - back * cos + across * sin - boot.z);
           football.meetBall(act, strikePhase);
@@ -1182,6 +1183,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           contact.weight = cue.weight;
           contact.carrying = true;
         }
+      } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {
+        // Alıcı ayağını topa götürdü. Eski burun düzeltmesi ikinci kez çekmesin.
+        contact.weight = 0;
       } else if (cue && !act && !keeper && ["control", "cut", "slide", "poke"].includes(cue.kind)) {
         const toe = toes[cue.foot === 1 ? 0 : 1];
         if (toe) {

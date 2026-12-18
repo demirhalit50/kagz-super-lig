@@ -455,11 +455,11 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       )
         return;
     }
-    if (pass && a.kick?.pass) {
+    if (pass && (a.kick?.pass || a.passTarget !== undefined)) {
       // İç yüzü pas hattına aç. Tek dokunuşta ayak geriye az gider,
       // duvar pasında top çıktıktan sonra diz daha erken toparlanır.
-      const quick = a.kick.pass === "first";
-      const compact = a.kick.pass !== "open";
+      const quick = a.kick?.pass === "first";
+      const compact = quick || a.kick?.pass === "return";
       const travel =
         back * (quick ? 4 : 6.3) + through * Math.min(compact ? 4.5 : 6.5, 0.65 * speed);
       if (
@@ -987,6 +987,29 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       bend("lowerarm" + end, load, 0.65 + 0.57 * inside);
     }
   }
+  // Topu ayağa ışınlama. Diz ve ayak bileği gelen topa uzanır,
+  // ayak içi topun hızını vücuda doğru sönümler.
+  function receive(cue: DuelCue, ball: THREE.Vector3) {
+    const t = cue.elapsed;
+    const lock = ramp(-0.16, -0.045, t) * (1 - ramp(0.09, 0.27, t)) * cue.weight;
+    if (!lock || ball.y > 0.24) return false;
+    body.getWorldPosition(world);
+    const gap = Math.hypot(world.x - ball.x, world.z - ball.z);
+    const w = lock * (1 - ramp(0.64, 0.96, gap));
+    if (w <= 0) return false;
+    return feet.impact(
+      cue.foot,
+      { kind: "placed", opening: 1.024, pitch: 0.18 },
+      cue.yaw,
+      ball.x,
+      ball.z,
+      0,
+      0,
+      0,
+      w,
+      lock,
+    );
+  }
   function duel({ kind, weight: w, elapsed: t, foot, cushion = 0 }: DuelCue) {
     if (kind === "slide") return slide(foot, w, t);
     const brace = kind === "brace";
@@ -1138,6 +1161,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     shuffle,
     jockey,
     duel,
+    receive,
     pressure,
     braceFeet: (speed: number) => feet.plant(0.9, speed),
     releaseFoot: () => {

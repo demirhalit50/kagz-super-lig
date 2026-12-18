@@ -8,11 +8,13 @@ import {
 } from "@kagz/shared";
 import { eventCountAt, interpolateFrame, lineupsAt } from "../match/replay";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
+import { passLane, recordedCrossing } from "./ground-pass";
 import { spacePlayers, type Movement } from "./spacing";
 
 type Player = { side: Side; slot: number };
 type Point = [number, number];
 type Contact = {
+  seq?: number;
   kind: "control" | "cut" | "poke";
   at: number;
   until: number;
@@ -21,6 +23,7 @@ type Contact = {
   slide?: boolean;
   facing: Point;
   lead?: Point;
+  trap?: boolean;
   cushion?: number;
   close?: number;
   foot: number;
@@ -30,6 +33,7 @@ export interface DuelCue {
   kind: Contact["kind"] | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
   elapsed: number;
+  trap?: boolean;
   foot: number;
   yaw: number;
   cushion?: number;
@@ -66,6 +70,22 @@ export function planFootwork(
   for (const a of actions)
     if (a.kind === "kick" && a.variant !== undefined) passes.set(a.variant, a);
   const contacts = planDuels(events, initial, frames, interval, start, end, passes);
+  for (const a of passes.values()) {
+    if (a.passTarget === undefined || a.passLane || a.variant === undefined) continue;
+    const at = a.t + ACTION_LEAD.kick;
+    const i = eventCountAt(events, at - 3);
+    const hit = contacts.find((c) => c.seq === a.variant);
+    let end = hit?.at;
+    if (end === undefined) {
+      for (let j = i; j < events.length && events[j]!.t <= at + 3; j++) {
+        if (events[j]!.seq === a.variant) {
+          end = events[j + 1]?.t;
+          break;
+        }
+      }
+    }
+    if (end !== undefined) a.crossing = recordedCrossing(a, frames, interval, at, end);
+  }
   return { actions, contacts };
 }
 
@@ -138,7 +158,7 @@ export function planDuels(
     const release = link?.preparation?.release ?? next;
     const sentAt = sent?.launch ? sent.t + ACTION_LEAD.kick : e.t;
     const from =
-      kind === "control" ? (link ? Math.max(e.t, sentAt) : e.t) + 0.15 : Math.max(0, e.t - 0.25);
+      kind === "control" ? (sent ? Math.max(e.t, sentAt) : e.t) + 0.15 : Math.max(0, e.t - 0.25);
     const until = Math.min(last, release, kind === "control" ? e.t + 6 : e.t + 1.5);
     let best = Infinity,
       at = 0;
@@ -248,6 +268,8 @@ export function planDuels(
           };
           link.kick = { ...link.kick, pass: "first" };
           link.stance.approach = 0.5 * lateral(facing, out);
+          if (sent && sent.passTarget === slot)
+            sent.passLane = passLane(sent, frames, interval, start, [fromX, fromZ]);
           // Ayrı kontrol olursa top ikinci kez frenlenir.
           continue;
         }
@@ -268,14 +290,39 @@ export function planDuels(
       }
       if (distance > 0) lead = [direction[0] * distance, direction[1] * distance];
     }
+    const cushion =
+      kind === "control"
+        ? ease(6, 31, length(minus(minus(f.ball, before.ball), incoming)))
+        : undefined;
+    // Pas alıcının merkezinde bitmez. İç yüzün topa değdiği nokta,
+    // ilk kontrolün ve yavaşlayan serbest uçuşun ortak ucudur.
+    const trap =
+      kind === "control" &&
+      sent?.passTarget === slot &&
+      (before.ballHeight ?? 0) <= 1 &&
+      (f.ballHeight ?? 0) <= 1 &&
+      length(minus(before.ball, position(before, player))) > 8 &&
+      at < release - 0.05;
+    if (trap && sent) {
+      const reach = 5 + 0.55 * (cushion ?? 0);
+      sent.passLane = passLane(
+        sent,
+        frames,
+        interval,
+        at,
+        toWorld(
+          pos[0] + reach * facing[0] + 1.6 * foot * facing[1],
+          pos[1] + reach * facing[1] - 1.6 * foot * facing[0],
+        ),
+      );
+    }
     result.push({
       lead,
+      trap,
+      seq: e.seq,
       // 180 ms'deki bağıl yaklaşma (dm) hızlı pası ve savunmacının
       // adımını belirler. Oyuncuyla birlikte giden topa sert tepki verme.
-      cushion:
-        kind === "control"
-          ? ease(6, 31, length(minus(minus(f.ball, before.ball), incoming)))
-          : undefined,
+      cushion,
       close:
         kind === "poke"
           ? ease(
@@ -331,6 +378,7 @@ export function groundPlay(
     foot,
     slide,
     lead,
+    trap,
     cushion = 0,
     close = 0,
   } of contacts) {
@@ -341,7 +389,8 @@ export function groundPlay(
     const pos = position(frame, player);
     const gap = length(minus(frame.ball, pos));
     const fade = 1 - ease(Math.max(at, until - 0.18), until, t);
-    const touch = low * fade * (1 - ease(9, 14, gap));
+    const contact = trap ? ease(-0.13, -0.012, dt) * (1 - ease(0.018, 0.18, dt)) : 0;
+    const touch = low * fade * Math.max(contact, 1 - ease(9, 14, gap));
     const other = rival ? position(frame, rival) : undefined;
     const nearby = other ? low * fade * (1 - ease(9, 16, length(minus(other, pos)))) : 0;
     const strike =
@@ -354,6 +403,7 @@ export function groundPlay(
       if (weight > (cues[p.side][p.slot]?.weight ?? 0))
         cues[p.side][p.slot] = {
           kind: action,
+          trap: trap && action === "control",
           cushion,
           weight,
           foot: sign,
@@ -415,7 +465,9 @@ export function groundPlay(
     // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
     const reach =
       kind === "control"
-        ? 5.6 + 0.55 * cushion - (2.3 + 1.12 * cushion) * ease(-0.018, 0.21 - 0.046 * cushion, dt)
+        ? trap
+          ? 5 + 0.55 * cushion - (1.25 + 0.84 * cushion) * ease(0, 0.2 - 0.05 * cushion, dt)
+          : 5.6 + 0.55 * cushion - (2.3 + 1.12 * cushion) * ease(-0.018, 0.21 - 0.046 * cushion, dt)
         : kind === "cut"
           ? 4.6 + 2 * ease(0, 0.28, dt)
           : 5.5 + 1.6 * ease(0, 0.17, dt);
@@ -429,7 +481,8 @@ export function groundPlay(
       goal[0] += step * lead[0];
       goal[1] += step * lead[1];
     }
-    const scale = w * Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball))));
+    const scale =
+      w * Math.max(contact, Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball)))));
     dx += scale * (goal[0] - frame.ball[0]);
     dz += scale * (goal[1] - frame.ball[1]);
     total += w;

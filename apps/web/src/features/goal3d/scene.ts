@@ -6,6 +6,7 @@ import { goalMesh, netImpact } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import type { Movement } from "./spacing";
+import { clearBoots, passSteps } from "./ground-pass";
 import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import * as THREE from "three";
@@ -444,7 +445,7 @@ export function createGoalScene(
         ballHeight = sample.height;
       }
       const { frame, cues } = groundPlay(
-        record,
+        passSteps(opts.actions, record, t, !!swapped),
         contacts,
         t,
         ballHeight,
@@ -472,7 +473,13 @@ export function createGoalScene(
       // ayak düzeltmeleri topu aynı anda iki farklı yere çekmesin.
       let spin: DrivenShot | undefined;
       let footInfluence = 1;
+      let movingPass: ClipAction | undefined;
       for (const action of opts.actions) {
+        const lane = action.passLane ?? action.crossing;
+        if (lane && t >= lane.start && t <= lane.end) {
+          movingPass = action;
+          if (action.passLane) footInfluence = 0;
+        }
         if (action.drive?.kind && t >= action.drive.release && t <= action.drive.end)
           spin = action.drive;
         if (action.drive?.cross && t >= action.drive.cross.start && t <= action.drive.end)
@@ -537,36 +544,6 @@ export function createGoalScene(
             motion?.cut,
             motion?.brake,
           );
-          const foot = rig.bodyOffset;
-          const dx = foot?.x ?? 0,
-            dz = foot?.z ?? 0;
-          const cos = Math.cos(rig.group.rotation.y),
-            sin = Math.sin(rig.group.rotation.y);
-          // Dalışta modelin dönüş merkezi ayakların yanında kalır. Gölge
-          // kalçanın altına gelir ve yana yatarken gövde boyunca uzar.
-          const hip = i === 0 ? rig.pelvis?.getWorldPosition(shadowPoint) : undefined;
-          const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
-          const px = hip?.x ?? rig.group.position.x + dx * cos + dz * sin,
-            pz = hip?.z ?? rig.group.position.z - dx * sin + dz * cos;
-          shadows.put(shadowCount++, px, pz, 1.15 + flat * 0.79, 0.8, rig.group.rotation.y);
-          // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
-          if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
-          // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
-          if (rig.shadowJoints && !opts.lowPower && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
-            for (const joint of rig.shadowJoints) {
-              joint.getWorldPosition(shadowPoint);
-              const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
-              if (w > 0)
-                shadows.put(
-                  shadowCount++,
-                  shadowPoint.x,
-                  shadowPoint.z,
-                  0.28 * w,
-                  0.43 * w,
-                  rig.group.rotation.y,
-                );
-            }
-          }
           const c = rig.contact;
           if (c && c.weight > 0) {
             // Görsel düzeltme yalnızca yakın temasta. Diğer oyuncuların baktığı top ve kayıt değişmez.
@@ -601,6 +578,56 @@ export function createGoalScene(
       if (weight > 0) {
         ball.mesh.position.lerp(contactPoint, weight);
         ball.mesh.position.y = Math.max(ball.mesh.position.y, BALL_R * ball.mesh.scale.x);
+      }
+      // Son temas topun yerini değiştirebilir. Açıklığı ve ayak
+      // gölgelerini bu son konumdan, takım sırasından bağımsız hesapla.
+      for (const side of ["home", "away"] as const) {
+        teams[side].forEach((rig, i) => {
+          if (!rig.group.visible) return;
+          const { x, z } = rig.group.position;
+          // Önceden atılan yan adımdan sonra koşu salınımındaki bir
+          // krampon hâlâ pas yoluna uzanabilir. Yakın gerçek kemiklerde
+          // son açıklığı koru. Alıcı ve vuranın teması serbest kalır.
+          if (
+            movingPass &&
+            ball.mesh.position.y < 0.28 &&
+            !(movingPass.side === side && (i === movingPass.slot || i === movingPass.passTarget)) &&
+            (x - ball.mesh.position.x) ** 2 + (z - ball.mesh.position.z) ** 2 < 1.6 &&
+            rig.shadowJoints
+          ) {
+            clearBoots(rig, ball.mesh.position, shadowPoint, radius);
+          }
+          const foot = rig.bodyOffset;
+          const dx = foot?.x ?? 0,
+            dz = foot?.z ?? 0;
+          const cos = Math.cos(rig.group.rotation.y),
+            sin = Math.sin(rig.group.rotation.y);
+          // Dalışta modelin dönüş merkezi ayakların yanında kalır. Gölge
+          // kalçanın altına gelir ve yana yatarken gövde boyunca uzar.
+          const hip = i === 0 ? rig.pelvis?.getWorldPosition(shadowPoint) : undefined;
+          const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
+          const px = hip?.x ?? rig.group.position.x + dx * cos + dz * sin,
+            pz = hip?.z ?? rig.group.position.z - dx * sin + dz * cos;
+          shadows.put(shadowCount++, px, pz, 1.15 + flat * 0.79, 0.8, rig.group.rotation.y);
+          // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
+          if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
+          // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
+          if (rig.shadowJoints && !opts.lowPower && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
+            for (const joint of rig.shadowJoints) {
+              joint.getWorldPosition(shadowPoint);
+              const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
+              if (w > 0)
+                shadows.put(
+                  shadowCount++,
+                  shadowPoint.x,
+                  shadowPoint.z,
+                  0.28 * w,
+                  0.43 * w,
+                  rig.group.rotation.y,
+                );
+            }
+          }
+        });
       }
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
