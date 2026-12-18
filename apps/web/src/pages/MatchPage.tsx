@@ -9,6 +9,7 @@ import { useFullTime } from "@/features/match/full-time";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
 import { LiveTacticButton, LiveTacticProvider } from "@/features/match/LiveTactic";
+import { openingData } from "@/features/match/MatchOpening";
 import { MatchPreview } from "@/features/match/MatchPreview";
 import { MatchReport } from "@/features/match/MatchReport";
 import { AnalystMatchReportSection } from "@/features/analyst/AnalystReports";
@@ -41,7 +42,7 @@ import { MatchDecorContext } from "@/features/stadium-decor/context";
 export function MatchPage() {
   const { fixtureId } = useParams();
   const [benchOpen, setBenchOpen] = useState(false);
-  const match = useMatch(fixtureId);
+  const match = useMatch(fixtureId, true);
   // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" tam maçı
   // (`?view=watch`) açar. Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
   const [params, setParams] = useSearchParams();
@@ -85,6 +86,9 @@ export function MatchPage() {
 
   const worn = useMemo(() => wornKits(match.data, home, away), [match.data, home, away]);
 
+  const opening = match.data
+    ? openingData(match.data.fixture, home, away, worn, match.data.lineups)
+    : null;
   return (
     <KitColorsContext.Provider value={kits}>
       <WornKitsContext.Provider value={worn}>
@@ -175,6 +179,8 @@ export function MatchPage() {
                         )}
                       </div>
                       <LiveMatchViewer
+                        key={match.data.fixture.id}
+                        opening={opening}
                         fixtureId={match.data.fixture.id}
                         lineups={match.data.lineups}
                         homeName={home?.name ?? "Ev sahibi"}
@@ -217,7 +223,13 @@ export function MatchPage() {
                       </span>
                     </p>
                   )}
-                  <MatchPreview fixture={match.data.fixture} home={home} away={away} kits={worn} />
+                  <MatchPreview
+                    key={match.data.fixture.id}
+                    fixture={match.data.fixture}
+                    home={home}
+                    away={away}
+                    kits={worn}
+                  />
                   <MascotFaceOff home={home} away={away} />
                   <p className="break-all text-xs text-muted">
                     Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
@@ -257,6 +269,8 @@ export function MatchPage() {
                           <ClipboardList className="size-5" />
                         </Link>
                         <MatchViewer
+                          key={match.data.fixture.id}
+                          opening={params.has("t") ? null : opening}
                           match={match.data}
                           replay={replay.data}
                           replayLoading={replay.isLoading}

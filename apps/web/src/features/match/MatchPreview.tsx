@@ -13,7 +13,8 @@ import {
   type PreviewLineup,
   type StandingRow,
 } from "@kagz/shared";
-import { Ticket } from "lucide-react";
+import { MatchOpening, openingData } from "./MatchOpening";
+import { Ticket, Tv } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { AbilityBadge } from "@/components/AbilityBadge";
@@ -50,6 +51,18 @@ export function MatchPreview({
   kits: Record<Side, KitDesign> | null;
 }) {
   const preview = useMatchPreview(fixture.id, true);
+  const [showIntro, setShowIntro] = useState(true);
+  const opening =
+    preview.data?.home &&
+    preview.data.away &&
+    (fixture.status === "scheduled" || fixture.status === "locked")
+      ? openingData(fixture, home, away, kits, {
+          home: preview.data.home.starters,
+          away: preview.data.away.starters,
+        })
+      : null;
+  if (opening)
+    opening.probable = { home: !preview.data?.home?.final, away: !preview.data?.away?.final };
   const standings = useStandings(home?.division);
   const homeSquad = useClub(fixture.homeClubId);
   const awaySquad = useClub(fixture.awayClubId);
@@ -62,6 +75,19 @@ export function MatchPreview({
 
   return (
     <div className="flex flex-col gap-3">
+      {opening &&
+        (showIntro ? (
+          <MatchOpening data={opening} inline onFinish={() => setShowIntro(false)} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowIntro(true)}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-surface text-sm font-medium hover:bg-surface-2"
+          >
+            <Tv className="size-4 text-home" aria-hidden />
+            Takım tanıtımını izle
+          </button>
+        ))}
       <PreviewHeader
         fixture={fixture}
         home={home}

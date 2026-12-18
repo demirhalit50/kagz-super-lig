@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
-import { fixtures, getResult, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
+import { clubs, fixtures, getResult, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import {
   applyLiveMessage,
@@ -13,6 +13,7 @@ import {
   requestSecondsLeft,
   speedControlView,
 } from "./live-store";
+import { openingData } from "./MatchOpening";
 import { LiveMatchViewer } from "./LiveMatchViewer";
 import { liveRetryDelayMs } from "./useLiveMatch";
 
@@ -166,6 +167,13 @@ function renderViewer() {
   return render(
     <QueryClientProvider client={qc}>
       <LiveMatchViewer
+        opening={openingData(
+          live,
+          clubs.find((c) => c.id === live.homeClubId),
+          clubs.find((c) => c.id === live.awayClubId),
+          null,
+          result.lineups,
+        )}
         fixtureId={LIVE_FIXTURE_ID}
         lineups={result.lineups}
         homeName="Ev"
@@ -176,6 +184,24 @@ function renderViewer() {
 }
 
 describe("canlı maç ekranı", () => {
+  it("yalnızca beklerken tanıtım gösterir ve canlı akış gelince anında kaldırır", () => {
+    renderViewer();
+    const es = FakeEventSource.last!;
+    const intro = () => screen.queryByRole("region", { name: "Takım tanıtımı" });
+    expect(intro()).toBeNull();
+    es.push({
+      type: "state",
+      state: state({ phase: "waiting", serverNow: new Date().toISOString() }),
+    });
+    expect(intro()).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Tanıtımı beklet" }));
+    es.push({
+      type: "state",
+      state: state({ phase: "live", serverNow: new Date().toISOString() }),
+    });
+    expect(intro()).toBeNull();
+    expect(screen.getByText("CANLI")).toBeVisible();
+  });
   it("akışa bağlanır; 2x isteği gönderir, onay beklerken vazgeçebilir", async () => {
     renderViewer();
     const es = FakeEventSource.last!;

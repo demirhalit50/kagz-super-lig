@@ -1,32 +1,11 @@
-import {
-  FORMATION_LAYOUTS,
-  type Formation,
-  type LineupEntry,
-  type MatchLineups,
-  type Side,
-} from "@kagz/shared";
+import { type LineupEntry, type MatchLineups, type Side } from "@kagz/shared";
 import { useContext, useState } from "react";
 import { cn } from "@/lib/utils";
 import { LineupPitch } from "./MatchPreview";
 import { WornKitsContext } from "./Pitch";
 
-/**
- * Sahadaki 11'in dizilişi: yuva mevkilerinden (maç kadrosu yuva sırasında, mevki yuvanın mevkisi)
- * formasyon bulunur. Hiçbiri tutmazsa null.
- */
-export function formationOf(lineup: readonly LineupEntry[]): Formation | null {
-  const bySlot = [...lineup].sort((a, b) => a.slot - b.slot).map((p) => p.position);
-  for (const [formation, layout] of Object.entries(FORMATION_LAYOUTS) as [
-    Formation,
-    (typeof FORMATION_LAYOUTS)[Formation],
-  ][]) {
-    if (layout.length === bySlot.length && layout.every((s, i) => s.position === bySlot[i])) {
-      return formation;
-    }
-  }
-  return null;
-}
-
+import { formationOf } from "./formation-of";
+export { formationOf } from "./formation-of";
 /** 11'in güç ortalaması (gücü bilinen oyuncular). */
 export function averageAbility(
   lineup: readonly LineupEntry[],
