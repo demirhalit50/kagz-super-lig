@@ -38,12 +38,16 @@ export function matchAttributes(p: EnginePlayer): Attributes {
 /** Günün formu seviyesi (−2…+2, girdi yoksa normal; kişiliğe göre). */
 export const formLevel = (p: EnginePlayer): number => effectiveForm(p.form ?? 0, p.personality);
 
-/** Dakika başına kondisyon kaybı: düşük kondisyon özelliği, yaş ve yoğun pres hızlandırır. */
+/**
+ * Dakika başına kondisyon kaybı: düşük kondisyon özelliği, yaş, yoğun pres ve yüksek tempo
+ * hızlandırır; düşük tempo yavaşlatır.
+ */
 export function drainPerMinute(
   p: EnginePlayer,
   isKeeper: boolean,
   pressing: number,
   shift: LevelShift = NO_SHIFT,
+  tempo = 3,
 ): number {
   const C = MODEL.condition;
   if (isKeeper) return C.keeperDrainPerMinute;
@@ -52,7 +56,8 @@ export function drainPerMinute(
     C.drainPerMinute *
     scale(-(p.attributes.physical.stamina - shift.outfield - MODEL.pivot.outfield), C.stamina) *
     age *
-    scale(pressing - 3, C.pressing)
+    scale(pressing - 3, C.pressing) *
+    scale(tempo - 3, C.tempo)
   );
 }
 

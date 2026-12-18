@@ -103,7 +103,11 @@ export const MODEL = {
      * verme; 0.35.0'dan önce yalnızca pozisyon alma) puanı başına.
      */
     positioning: 0.04,
-    tempo: 0.05,
+    /**
+     * Yüksek tempoda pas isabeti düşer (dengeden her puan ÷(1+k), düşük tempoda ×(1+k)). 0,05 → 0,03
+     * (0.45.0): tempo artık rakibe göre kazandırıp kaybettiriyor (pres, alçak blok, kondisyon).
+     */
+    tempo: 0.03,
     /** Kısa pas stili kısa pasları daha isabetli yapar, uzun pas stili daha az (pas stili farkı başına). */
     style: 0.08,
   },
@@ -400,6 +404,12 @@ export const MODEL = {
     agePerYear: 0.025,
     /** Pres talimatı dengeden her puan yoğun olunca kayıp (1 + k) ile çarpılır. */
     pressing: 0.15,
+    /**
+     * Tempo talimatı dengeden her puan yüksekse kayıp ×(1+k), düşükse ÷(1+k) (kullanıcı kararı,
+     * 2026-12-18; motor 0.45.0): yüksek tempo kondisyonu çabuk bitirir, düşük tempo korur.
+     * TODO(design): öneri.
+     */
+    tempo: 0.05,
     floor: 20,
     /** Bu kondisyonun altında özellikler düşmeye başlar; 0'da fiziksel %50, diğerleri %25 düşük. */
     threshold: 85,
@@ -479,6 +489,26 @@ export const MODEL = {
     /** Yoğun pres teknikçe zayıf ve kısa pasla çıkan rakibe daha etkili. */
     pressTechnique: 0.06,
     pressShortPassing: 0.3,
+    /**
+     * Tempo presi kırar (kullanıcı kararı, 2026-12-18; motor 0.45.0): presin dengeden yoğun kısmı,
+     * presi yiyen takımın tempo talimatı dengeden her puan yüksekse ÷(1+k), düşükse ×(1+k). Hızlı
+     * dolaşan top pres gelmeden çıkar; yavaş kuran takım presde top kaptırır. TODO(design): öneri.
+     */
+    pressTempo: 0.3,
+    /**
+     * Tempo ve alçak blok (kullanıcı kararı, 2026-12-18; motor 0.45.0): son üçte birde (hedef bant
+     * 3–4) pas başarı oranı, rakip ne kadar derinde bekliyorsa (`blockDepth`, 0–1) tempo dengeden her
+     * puan düşükse ×(1+k), yüksekse ÷(1+k). Sabırlı takım boşluğu bulur, aceleci takım bloğa çarpar.
+     * TODO(design): öneri.
+     */
+    tempoBlock: 0.2,
+    /**
+     * Presi kıran tempo (kullanıcı kararı, 2026-12-18; motor 0.45.0): yüksek tempolu takım yoğun pres
+     * yapan rakibe karşı kendi yarısından ya da orta sahadan (bant 0–2) ileri oynayınca, önde
+     * yakalanan rakibe karşı atağın kontraya dönme olasılığı: k × tempo fazlası × pres fazlası
+     * (ikisi de dengeden puan; pres yorgunlukla azalır). TODO(design): öneri.
+     */
+    tempoBreak: 0.03,
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
     pressSpentAt: 45,

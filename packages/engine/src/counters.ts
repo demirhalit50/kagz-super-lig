@@ -13,6 +13,8 @@ import type { Band } from "./zones";
  * | Yoğun pres          | teknikçe zayıf, kısa pasla çıkan rakip  | kondisyon biter, etkisi düşer            |
  * | Geniş oyun + orta   | dar savunan rakip, iyi kafacı forvet    | havada güçlü savunma                     |
  * | Derin blok + kontra | hücumcu, yüksek hat oynayan rakip       | rakip de geride bekleyince yol kapanır   |
+ * | Yüksek tempo        | yoğun pres yapan rakip                  | alçak blok, kondisyon çabuk biter        |
+ * | Düşük tempo         | alçak blokta bekleyen rakip             | yoğun pres yapan rakip                   |
  */
 
 const C = MODEL.counters;
@@ -33,7 +35,8 @@ export function pressFreshness(averageCondition: number): number {
 
 /**
  * Etkin pres düzeyi (1–5 ölçeğinde, ondalıklı). Dengeden yoğun olan kısım:
- * - teknikçe zayıf topa sahip oyuncuya ve kısa pasla çıkan takıma karşı büyür,
+ * - teknikçe zayıf topa sahip oyuncuya, kısa pasla ve düşük tempoyla çıkan takıma karşı büyür,
+ *   yüksek tempoyla oynayan takıma karşı küçülür (top pres gelmeden çıkar),
  * - presleyen takım yoruldukça küçülür,
  * - presleyen takımın ortalama çalışkanlığıyla (`workRate`, verilmezse ortalama) büyür ya da küçülür.
  * Düşük pres (3'ün altı, alçak blok): rakip kendi yarısında rahat dolaşır, ama blok kendi ceza
@@ -54,11 +57,50 @@ export function effectivePressing(
   if (extra === 0) return pressing;
   const vulnerability =
     scale(-(passSkill(holder) - MODEL.pivot.outfield), k(C.pressTechnique, s)) *
-    scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s));
+    scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s)) *
+    // Tempo presi kırar: hızlı dolaşan top pres gelmeden çıkar, yavaş kuran takım top kaptırır.
+    scale(-dev3(victim.tempo), k(C.pressTempo, s));
   const fatigue = 1 - s * (1 - pressFreshness(averageCondition));
   // Yoğun pres koşu ister: çalışkan takımda daha etkili, tembel takımda daha az.
   const effort = scale(workRate - MODEL.pivot.outfield, k(MODEL.effort.press, s));
   return 3 + extra * vulnerability * clamp(fatigue, 0, 1) * effort;
+}
+
+// --- Tempo ---
+
+/**
+ * Savunan takımın ne kadar derinde beklediği (0–1): savunma hattı ve oyun anlayışı dengenin ne kadar
+ * altındaysa o kadar derin. Hat 1 ve anlayış 1 tam derin blok (1); ikisinden biri 1, öteki dengede
+ * yarım (0,5); dengede ya da önde 0.
+ */
+export function blockDepth(defensiveLine: number, defenceMentality: number): number {
+  return clamp((6 - defensiveLine - defenceMentality) / 4, 0, 1);
+}
+
+/**
+ * Tempo ve alçak blok: son üçte bire (hedef bant 3–4) pasın başarı çarpanı. Derinde bekleyen
+ * savunmaya karşı sabırlı (düşük tempolu) takım boşluğu bulur, aceleci (yüksek tempolu) takım
+ * bloğa çarpar. Rakip derinde değilse etkisizdir.
+ */
+export function tempoBlockEffect(
+  tempo: number,
+  defensiveLine: number,
+  defenceMentality: number,
+  to: Band,
+  s: number,
+): number {
+  if (to < 3) return 1;
+  return scale(-dev3(tempo) * blockDepth(defensiveLine, defenceMentality), k(C.tempoBlock, s));
+}
+
+/**
+ * Presi kıran tempo: yüksek tempolu takımın yoğun pres yapan rakibe karşı kendi yarısından ileri
+ * oynadığında atağın kontraya dönme olasılığı. `tempoExtra` ve `pressExtra` dengenin üstündeki
+ * puanlardır (pres, presleyen takımın tazeliğiyle çarpılmış); biri 0 ise olasılık 0.
+ */
+export function tempoBreakChance(tempoExtra: number, pressExtra: number, s: number): number {
+  if (tempoExtra <= 0 || pressExtra <= 0) return 0;
+  return clamp(k(C.tempoBreak, s) * tempoExtra * pressExtra, 0, 1);
 }
 
 // --- Savunma hattı ---
