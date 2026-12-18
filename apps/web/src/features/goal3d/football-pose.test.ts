@@ -685,3 +685,72 @@ it.each([-1, 1])(
     expect(at(0).distanceTo(contact)).toBeLessThan(0.002);
   },
 );
+
+it.each(["strike", "kick"] as const)(
+  "%s için vuruşu parmak kemiğinden değil, görünen krampon yüzeyinden ölçer",
+  (kind) => {
+    for (const foot of [-1, 1]) {
+      const { rig, action } = pose(kind, 9);
+      if (kind === "strike") action.target = { time: 2, height: 1 };
+      action.stance = { x: 0, z: 0, yaw: 0, approach: 0 };
+      action.kick = { foot, power: 0.89, height: 0 };
+      const shoe = rig.group
+        .getObjectByName(foot === 1 ? "foot_l" : "foot_r")!
+        .getObjectByName("Boot") as THREE.Mesh;
+      const vertices = shoe.geometry.getAttribute("position");
+      const point = new THREE.Vector3();
+      const ball = new THREE.Vector3(0, 0.11, 0);
+      const distance = (phase: number) => {
+        rig.update(0, -0.57, ACTION_LEAD[kind] + phase, 0, ball, true);
+        shoe.updateWorldMatrix(true, false);
+        let nearest = Infinity;
+        for (let i = 0; i < vertices.count; i++) {
+          point.fromBufferAttribute(vertices, i).applyMatrix4(shoe.matrixWorld);
+          nearest = Math.min(nearest, ball.distanceTo(point));
+        }
+        return nearest - 0.11;
+      };
+      expect(distance(-0.08)).toBeGreaterThan(0.15);
+      expect(Math.abs(distance(0))).toBeLessThan(0.01);
+      expect(Math.abs(distance(0.012))).toBeLessThan(0.015);
+      expect(Math.abs(distance(0))).toBeLessThan(0.01);
+    }
+  },
+);
+
+it("duran topa çapraz koşar, bitirişte hemen kayıtlı savunma konumuna sıçramaz", () => {
+  const { rig, action, bone } = pose("kickLong", 9);
+  action.kick = { foot: 1, power: 1, height: 0 };
+  action.target = { time: 3, height: 1 };
+  action.stance = { x: 0, z: 0, yaw: 0, approach: 0 };
+  action.t = 2 - ACTION_LEAD.kickLong;
+  action.preparation = {
+    runUp: true,
+    start: 1.34,
+    ready: 1.825,
+    release: 2,
+    fromX: 0,
+    fromZ: 0,
+    x: 0,
+    z: 0,
+  };
+  const at = (phase: number) => {
+    rig.update(
+      phase > 0 ? 2 : 0,
+      phase > 0 ? -2 : 0,
+      2 + phase,
+      0,
+      new THREE.Vector3(0, 0.11, 0),
+      true,
+    );
+    return bone("pelvis");
+  };
+  const start = at(-1.4);
+  expect(start.z).toBeLessThan(-2);
+  expect(start.x).toBeLessThan(-0.5);
+  const hit = at(0),
+    after = at(0.35);
+  expect(after.z).toBeGreaterThan(hit.z);
+  expect(hit.distanceTo(after)).toBeLessThan(0.65);
+  expect(at(1.4).x).toBeCloseTo(2, 0);
+});

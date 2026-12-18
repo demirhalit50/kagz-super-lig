@@ -1,4 +1,11 @@
-import { drivePath, driveHeight, drivePosition, type DrivenShot } from "./strike";
+import {
+  prepareBall,
+  type Preparation,
+  drivePath,
+  driveHeight,
+  drivePosition,
+  type DrivenShot,
+} from "./strike";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -187,6 +194,8 @@ export function ballHeight(
   // Direğe çarpan şut: yüksekliği motor kaydeder (top direğe çarptığı yükseklikte varır, sonra
   // yere iner).
   if ((e.type === "shot" && next.woodwork) || e.woodwork) return recorded ?? 0;
+  if (e.type === "shot" && next.type === "block" && t >= (flights?.get(e.seq)?.[1] ?? Infinity))
+    return recorded ?? 0;
   const [t0, t1] = (e.type === "shot" ? flights?.get(e.seq) : undefined) ?? [e.t, next.t];
   const s = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : 1;
   const arc = (peak: number) => peak * 4 * s * (1 - s);
@@ -357,8 +366,9 @@ export interface ClipAction {
   fingertip?: boolean;
   flight?: ShotPath;
   /** Sadece doğrudan ayakla şutlarda. Duran toptan orta ayrı kalır. */
-  target?: { time: number; height: number };
+  target?: { time: number; height: number; block?: boolean; woodwork?: boolean };
   drive?: DrivenShot;
+  preparation?: Preparation;
   stance?: { x: number; z: number; yaw: number; approach: number };
 }
 
@@ -457,10 +467,15 @@ export function clipActions(
       if (
         e.type === "shot" &&
         next &&
-        !next.woodwork &&
+        SHOT_OUTCOMES.has(next.type) &&
         (kind === "strike" || kind === "penaltyKick" || kind === "kickLong")
       )
-        action.target = { time: next.t, height: next.type === "block" ? 0.28 : shotEnd(e, next) };
+        action.target = {
+          time: next.t,
+          block: next.type === "block",
+          woodwork: !!next.woodwork,
+          height: next.type === "block" ? 0.28 : shotEnd(e, next),
+        };
       if (KEEPER_SAVES.has(kind) && prev?.type === "shot") {
         action.reach = { height: shotEnd(prev, e), lateral: 0 };
         action.shotSeq = prev.seq;
@@ -862,39 +877,125 @@ export function alignActions(
       extra,
     };
   }
-  // Kalecinin hedefi ve varsa çelme yönü netleşince vuruş açısını
-  // topun ilk teğetinden hesapla. Vuranın sonraki koşusu yönü değiştirmesin.
+  // Kayıtta çoğu zaman son adım ve şut aynı iki örneğe düşer.
+  // Uçuşu, kalecinin hedefi kesinleştikten sonra tek bir temas noktasına bağla.
   for (const a of aligned) {
-    if (!a.target) continue;
-    const release = a.t + ACTION_LEAD[a.kind];
-    const f = aligned.find((s) => s.shotSeq === a.variant && s.flight)?.flight;
-    const end = f?.end ?? a.target.time;
+    const pass = a.kind === "kick" && !!a.launch && !!a.kick && a.kick.height < 0.08;
+    if (!a.target && !pass) continue;
+    let release = a.t + ACTION_LEAD[a.kind];
+    // Blokta vuruş, çarpma ve sekme tek bir olay aralığındadır.
+    // İlk yükselişin iki kayıtlı ucundan yalnızca ilkini şut olarak işle.
+    if (a.target?.block) {
+      const ground = frames[Math.floor((release + 1e-6) / interval)];
+      const hit = ground && at(ground.t + interval);
+      if (
+        ground &&
+        !ground.ballHeight &&
+        hit &&
+        (hit.ballHeight ?? 0) > 0 &&
+        hit.t <= a.target.time &&
+        gap(ground, spot(ground, a)) <= KICK_REACH
+      ) {
+        release = ground.t;
+        a.t = release - ACTION_LEAD[a.kind];
+        a.target = { ...a.target, time: hit.t, height: (hit.ballHeight ?? 0) / 10 };
+      }
+    }
+    const f = a.target
+      ? aligned.find((s) => s.shotSeq === a.variant && s.flight)?.flight
+      : undefined;
+    const end = f?.end ?? a.target?.time ?? release + 0.4;
     const start = at(release);
-    const [x, z] = toWorld(...start.ball);
+    const [ox, oz] = toWorld(...start.ball);
+    const [px, pz] = toWorld(...spot(start, a));
     const [tx, tz] = toWorld(...at(end).ball);
-    const dx = tx - x + (f?.extra ?? 0),
-      dz = tz - z + (f?.deflection ?? 0);
-    const distance = Math.hypot(dx, dz);
-    if (
-      !Number.isFinite(distance) ||
-      distance < 0.8 ||
-      end - release < 0.08 ||
-      distance / (end - release) > 48
-    )
+    const goalX = tx + (f?.extra ?? 0),
+      goalZ = tz + (f?.deflection ?? 0);
+    const length = Math.hypot(goalX - ox, goalZ - oz);
+    const duration = end - release;
+    if (!Number.isFinite(length) || length < 0.8 || duration < 0.08 || length / duration > 48)
       continue;
+    if (pass && (length < 2.4 || length > 14 || (at(end).ballHeight ?? 0) > 1)) continue;
+
     const kick = a.kick ?? {
       foot: a.slot % 2 ? 1 : -1,
-      power: Math.max(0.5, Math.min(1, distance / (end - release) / 25)),
+      power: Math.max(0.5, Math.min(1, length / duration / 25)),
       height: 0,
     };
-    const path = drivePath(release, end, x, z, dx, dz, a.target.height, kick.power, f?.curl ?? 0);
-    // Iska ve bloklarda kayıttaki yön değişimini düz bir çizgiyle kesme.
+    const near = Math.hypot(ox - px, oz - pz);
+    const reachable = near <= (pass ? 1.45 : KICK_REACH);
+    const prior = rebounds.get(a.variant ?? -1);
+    // Seken şutları ve henüz havada gelen topları yere sabitleme.
+    const stationary = a.kind === "kickLong" || a.kind === "penaltyKick";
+    const lead = stationary ? 0.66 : ACTION_LEAD[a.kind];
+    const begin = Math.max(release - lead, prior ?? -Infinity, 0);
+    const incoming = at(begin);
+    const [fromX, fromZ] = toWorld(...incoming.ball);
+    const prep =
+      reachable &&
+      release - begin > 0.12 &&
+      (incoming.ballHeight ?? 0) <= 1 &&
+      (start.ballHeight ?? 0) <= 1;
     const mid = at((release + end) / 2);
     const [mx, mz] = toWorld(...mid.ball);
-    if (f || Math.hypot(mx - x - dx / 2, mz - z - dz / 2) < Math.max(1.1, distance * 0.32))
+    const direct =
+      !a.target?.woodwork &&
+      (!!f ||
+        Math.hypot(mx - (ox + goalX) / 2, mz - (oz + goalZ) / 2) < Math.max(1.1, length * 0.32));
+    if (pass && (!direct || !prep)) continue;
+    let x = ox,
+      z = oz;
+    if (prep && direct && prior === undefined) {
+      // Duran top son adımı bekler. Seyrek karede çıkış çoktan
+      // başlamışsa şutu oyuncunun erişebildiği yere geri al.
+      if (stationary && Math.hypot(fromX - ox, fromZ - oz) < 1.2) {
+        x = fromX;
+        z = fromZ;
+      } else if (near > 0.95) {
+        const step = 0.52 / length;
+        x = px + (goalX - ox) * step;
+        z = pz + (goalZ - oz) * step;
+      }
+      if (
+        Math.hypot(goalX - x, goalZ - z) > 48 * duration ||
+        Math.hypot(goalX - x, goalZ - z) < 0.8
+      ) {
+        x = ox;
+        z = oz;
+      }
+    }
+    const dx = goalX - x,
+      dz = goalZ - z;
+    const path = drivePath(
+      release,
+      end,
+      x,
+      z,
+      dx,
+      dz,
+      a.target?.height ?? 0,
+      kick.power,
+      f?.curl ?? 0,
+    );
+    if (direct) {
       a.drive = path;
-    const [px, pz] = toWorld(...spot(start, a));
-    if (!Number.isFinite(px + pz) || Math.hypot(x - px, z - pz) > 2.25) continue;
+      if (f) {
+        f.x = x;
+        f.z = z;
+        f.dx = tx - x;
+        f.dz = tz - z;
+      }
+    }
+    if (!reachable) continue;
+    if (prep) {
+      const moving = Math.hypot(fromX - x, fromZ - z) > (pass ? 1.2 : 2);
+      const settle =
+        moving || prior !== undefined
+          ? 0
+          : Math.min(pass ? 0.065 : 0.175, (release - begin) * 0.33);
+      const runUp = stationary && gap(at(release - 1.4), incoming.ball) < 0.35;
+      a.preparation = { start: begin, ready: release - settle, release, fromX, fromZ, x, z, runUp };
+    }
     const yaw = Math.atan2(dx - 2.32 * path.bend * dz, dz + 2.32 * path.bend * dx);
     const [bx, bz] = toWorld(...spot(at(release - 0.4), a));
     const across = (px - bx) * Math.cos(yaw) - (pz - bz) * Math.sin(yaw);
@@ -926,17 +1027,14 @@ export function shotPosition(
   swapped = false,
 ): [number, number] {
   const sign = swapped ? -1 : 1;
+  // İkinci vuruşun hazırlığı gelen şutu kesemez.
   for (const a of actions) {
     const p = a.drive;
-    if (!p) continue;
-    if (t >= p.release && t <= p.end) return drivePosition(p, t, sign);
-    // Son hazırlık dokunuşundan sonra topu geri savrulan ayağa bağlama.
-    if (t < p.release && t > p.release - 0.32 && a.stance) {
-      const s = (t - p.release + 0.32) / 0.32;
-      const d = Math.hypot(sign * p.x - bx, sign * p.z - bz);
-      const w = s * s * (3 - 2 * s) * Math.min(1, 1.35 / Math.max(0.001, d));
-      return [bx + (sign * p.x - bx) * w, bz + (sign * p.z - bz) * w];
-    }
+    if (p && t >= p.release && t <= p.end) return drivePosition(p, t, sign);
+  }
+  for (const a of actions) {
+    const p = a.preparation;
+    if (p && t >= p.start && t <= p.release) return prepareBall(p, t, sign);
   }
   for (const { flight: f } of actions) {
     if (!f || t < f.release || t > f.end + (f.deflection ? 0.85 : 0.25)) continue;
@@ -971,7 +1069,7 @@ export function shotPosition(
   // gider. İlk 400 ms içindeki mesafeyi koru, kısa pas ve sekmeyi aşma.
   for (const a of actions) {
     const p = a.launch;
-    if (!p || !a.kick) continue;
+    if (!p || !a.kick || a.drive || a.target?.woodwork) continue;
     const s = (t - a.t - ACTION_LEAD[a.kind]) / 0.4;
     if (s < 0 || s >= 1) continue;
     if (

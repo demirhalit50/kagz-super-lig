@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Şutta temas ve vuruş sonrası adım
+
+- **V1 · Temas.** Kontrol edilmiş topta son 150 ms boyunca konum sabit kalır. Gelen top hızlıysa hareket sürer. Vuruş anındaki hedef, 11 cm yarıçaplı top ile krampon yüzeyi arasındaki farkın 1 cm altında olmasıdır. İki ayak ve yerden pas için testler modelin krampon köşelerini ölçer.
+- **V2 · Çıkış.** Top gelirken son iki örneğin şut hızını erkenden taşımaması için hazırlık ve çıkış ayrı hesaplanır. Krampon teması kısa süre görünür kalır. İlk ilerlemeyi ayak ile top aynı saatten hesaplar. Blokta ilk çarpmadan sonra kayıtlı sekme sürer. Direkte motorun uçuşu korunur. Canlı yayında iki çizim arasında atlanan temas bir kare gösterilir. Görüntü, top hedefine varmadan ortak saate döner.
+- **V3 · Denge.** Sabit duran serbest vuruş ve penaltıda oyuncu topa çapraz yaklaşır. Açık oyunda son adım daha kısadır. Vuruşun devamında ağırlığı öne taşır ve koşu yoluna kademeli döner.
+
+Hesap 3D gösterim içindir. Yakın konum veya uygun kayıt örneği yoksa hazırlık uygulanmaz. Kafa, vole ve röveşatada ayrı hareketler kullanılır.
+
 ## Şutun hazırlığı ve çıkış açısı
 
 Ayakla vuruşta son adım temas saatine göre başlar. Kalça ve omuzlar ters yönlerde yüklenir. Destek ayağı topun yanına basar, diz geç açılır. Vuruş ayağının hedefine ulaşması için kalça ve diz açıları bacak uzunluklarına göre çözülür. Topu krampona taşımak gerekmez.
