@@ -1,3 +1,28 @@
+// Topu kontrol eden ayağın konumu ile şutun başlangıcı aynı noktadır.
+// Konumlar kayıt yönünde metre, saatler maç saniyesi.
+export interface Preparation {
+  runUp: boolean;
+  start: number;
+  ready: number;
+  release: number;
+  fromX: number;
+  fromZ: number;
+  x: number;
+  z: number;
+}
+
+// Bir gösterim karesi kadar süren temasın ilk kısmı kramponun topa
+// ulaşması, son kısmı topun ayaktan ayrılmasıdır.
+export const IMPACT = 0.018;
+
+export function prepareBall(p: Preparation, t: number, sign: number): [number, number] {
+  if (t >= p.ready) return [sign * p.x, sign * p.z];
+  const u = Math.max(0, (t - p.start) / (p.ready - p.start));
+  // Kayıttaki bir sonraki örnek şutun hızını da içeriyor olabilir.
+  // Kontrollü geliş tek yönde yavaşlar, sekme veya geriye salınım yapmaz.
+  const s = u * (2 - u);
+  return [sign * (p.fromX + (p.x - p.fromX) * s), sign * (p.fromZ + (p.z - p.fromZ) * s)];
+}
 /** Ayaktan çıkan şutun saha düzlemindeki iki ucu ve görsel uçuşu.
  * Süre ile sonuç kayıttan gelir. Rakamlar metre ve maç saniyesidir. */
 export interface DrivenShot {
@@ -59,7 +84,9 @@ export function drivePath(
 }
 
 export function driveProgress(path: DrivenShot, t: number) {
-  const s = Math.min(1, Math.max(0, (t - path.release) / (path.end - path.release)));
+  const duration = path.end - path.release;
+  const contact = Math.min(IMPACT, duration * 0.05);
+  const s = Math.min(1, Math.max(0, (t - path.release - contact) / (duration - contact)));
   const u = s + path.settle * s * (1 - s) * (2 - s);
   return path.drag > 0 ? Math.log1p(u * Math.expm1(path.drag)) / path.drag : u;
 }
@@ -76,4 +103,42 @@ export function drivePosition(path: DrivenShot, t: number, sign: number): [numbe
     sign * (path.x + path.dx * u - path.dz * curve),
     sign * (path.z + path.dz * u + path.dx * curve),
   ];
+}
+
+// 1× yayında bir gerçek saniye üç maç saniyesidir. İki çizim arasında
+// temasın tamamı atlanırsa yalnız 3D görünümde bir kareyi temasa ayır.
+// Gecikme kaleciye/bloka varmadan söner. Geri sarma ve aramada geçmiş
+// kullanılmaz. Zamanında çizilmiş karelerin saatine dokunma.
+export function contactClock() {
+  let last: number | undefined;
+  let delay: { at: number; finish: number; path: DrivenShot; shot: boolean } | undefined;
+  return (
+    actions: readonly { drive?: DrivenShot; preparation?: Preparation; target?: unknown }[],
+    now: number,
+    snap: boolean,
+  ) => {
+    const previous = last;
+    last = now;
+    if (snap || previous === undefined || now < previous || now - previous > 0.25) {
+      delay = undefined;
+      return;
+    }
+    if (delay && now >= delay.finish) delay = undefined;
+    if (!delay && now > previous) {
+      for (const a of actions) {
+        const p = a.drive;
+        if (!p || !a.preparation || previous >= p.release - 0.012 || now <= p.release + 0.012)
+          continue;
+        const finish = Math.min(p.release + 0.46, p.end - 0.03);
+        if (now >= finish) continue;
+        delay = { at: now, finish, path: p, shot: !!a.target };
+        break;
+      }
+    }
+    if (!delay) return;
+    const { at, finish, path, shot } = delay;
+    const u = (now - at) / (finish - at);
+    const t = path.release + (now - at) + (at - path.release) * u * u * (3 - 2 * u);
+    return { t, height: shot ? driveHeight(path, t) : 0 };
+  };
 }

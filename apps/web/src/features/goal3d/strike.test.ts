@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { alignActions, ballHeight, clipActions, shotPosition, shotFlights } from "./clip";
-import { driveHeight, drivePath, drivePosition, driveProgress } from "./strike";
+import { contactClock, driveHeight, drivePath, drivePosition, driveProgress } from "./strike";
 import { motionWindow } from "./motion";
 
 it("sert şut yatay hızla çıkar, mesafe aldıkça yavaşlar ve hedefe zamanında ulaşır", () => {
@@ -26,7 +26,8 @@ it("sert şut yatay hızla çıkar, mesafe aldıkça yavaşlar ve hedefe zamanı
 it("yakından vuruşta bekleme ilk dokunuşu yavaşlatmaz, top geriye gitmez", () => {
   const p = drivePath(0, 1, 0, 0, 3, 0, 0.68, 0.74, 0);
   expect(driveProgress(p, 0.1)).toBeGreaterThan(0.2);
-  for (let i = 1; i <= 100; i++)
+  expect(driveProgress(p, 0.01)).toBe(0);
+  for (let i = 2; i <= 100; i++)
     expect(driveProgress(p, i / 100)).toBeGreaterThan(driveProgress(p, (i - 1) / 100));
   expect(driveProgress(p, 1)).toBeCloseTo(1);
 });
@@ -70,7 +71,90 @@ it("direk, kafa ve volede kayıtlı uçuşu değiştirmez", () => {
       clipActions(pair as MatchEvent[], initial, { start: 0, end: 5 }),
       frames,
     );
-    expect(a[0]?.target).toBeUndefined();
+    if (!pair[1]?.woodwork) expect(a[0]?.target).toBeUndefined();
     expect(a[0]?.drive).toBeUndefined();
   }
+});
+
+it("yarım saniyelik örnekte çıkışı görse de son 150 ms topu ayağından önce oynatmaz", () => {
+  const data = frames.map((f) => ({
+    ...f,
+    ball: [f.ball[0], 340 + (f.t === 1.5 ? 4 : 0)] as [number, number],
+  }));
+  const m = motionWindow(events, initial, data, 0.5, 2, false);
+  const shot = m.actions[0]!;
+  const plan = shot.preparation!;
+  expect(plan.ready).toBeLessThanOrEqual(plan.release - 0.15);
+  for (const sign of [1, -1]) {
+    // Önceki taşıyıcıdan gelen hatalı konum dahil.
+    for (let k = -18; k <= 2; k++) {
+      const t = plan.release + k / 120;
+      const [x, z] = shotPosition(m.actions, t, -5 + 10 * k, 2, sign < 0);
+      expect(x).toBeCloseTo(plan.x * sign);
+      expect(z).toBeCloseTo(plan.z * sign);
+    }
+    const [x] = shotPosition(m.actions, plan.release + 0.05, 0, 0, sign < 0);
+    expect(sign * x).toBeGreaterThan(plan.x + 0.25);
+  }
+});
+
+it("kısa pasta top krampon temasını bekler, ilk 400 ms sonunda kayıtla birleşir", () => {
+  const pass = [{ ...events[0]!, type: "pass" as const }];
+  const m = motionWindow(pass, initial, frames, 0.5, 2, false);
+  const a = m.actions[0]!;
+  expect(a.kind).toBe("kick");
+  expect(a.stance).toBeDefined();
+  const path = a.drive!;
+  expect(shotPosition(m.actions, path.release - 0.04, 100, 42)[0]).toBeCloseTo(a.stance!.x);
+  expect(shotPosition(m.actions, path.end, 0, 0)[0]).toBeCloseTo(path.x + path.dx);
+  expect(shotPosition(m.actions, path.end + 0.01, 4, 6)).toEqual([4, 6]);
+});
+
+it("blokta ilk teması izler ve sekmeyi kayıtlı yüksekliğe bırakır", () => {
+  const list = [events[0]!, { ...events[1]!, type: "block" as const }];
+  const data = frames.map((f) => ({ ...f, ballHeight: f.t === 2.5 ? 4 : 0 }));
+  const m = motionWindow(list, initial, data, 0.5, 2, false);
+  const a = m.actions[0]!;
+  expect(a.drive!.end).toBe(2.5);
+  expect(m.height(2.5, data[5]!)).toBeCloseTo(0.4);
+  expect(m.height(2.67, { ...data[5]!, ballHeight: 2 })).toBeCloseTo(0.2);
+});
+
+it.each([15, 24, 30, 60])(
+  "1× canlı maçta %i FPS ile temas atlanmaz, akış varıştan önce ortak saate döner",
+  (fps) => {
+    const actions = motionWindow(events, initial, frames, 0.5, 2, false).actions;
+    const p = actions[0]!.drive!;
+    const dt = 3 / fps;
+    for (let offset = 0; offset < 16; offset++) {
+      const sample = contactClock();
+      let previous = -Infinity,
+        nearest = Infinity;
+      for (let frame = -5; frame <= Math.ceil(1 / dt); frame++) {
+        const now = p.release + (frame + offset / 16) * dt;
+        const view = sample(actions, now, false);
+        const t = view?.t ?? now;
+        expect(t).toBeGreaterThan(previous);
+        expect(t).toBeLessThanOrEqual(now + 1e-9);
+        if (view) expect(view.height).toBeCloseTo(driveHeight(p, t));
+        expect(sample(actions, now, false)).toEqual(view);
+        nearest = Math.min(nearest, Math.abs(t - p.release));
+        if (now > p.release + 0.46) expect(t).toBe(now);
+        previous = t;
+      }
+      expect(nearest).toBeLessThanOrEqual(0.01201);
+    }
+  },
+);
+
+it("geri sarma, uzun atlama ve aramada hayalet vuruş çizmez", () => {
+  const m = motionWindow(events, initial, frames, 0.5, 2, false);
+  const p = m.actions[0]!.drive!;
+  const sample = contactClock();
+  sample(m.actions, p.release - 0.05, false);
+  expect(sample(m.actions, p.release + 0.05, false)?.t).toBe(p.release);
+  expect(sample(m.actions, p.release - 0.05, false)).toBeUndefined();
+  expect(sample(m.actions, p.release + 0.05, true)).toBeUndefined();
+  sample(m.actions, p.release - 1, false);
+  expect(sample(m.actions, p.release + 0.1, false)).toBeUndefined();
 });

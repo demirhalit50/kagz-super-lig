@@ -1,3 +1,4 @@
+import { contactClock } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
@@ -335,7 +336,7 @@ export function createGoalScene(
   const ball = createBall();
   const contactPoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
-  if (opts.continuous) ball.mesh.scale.setScalar(1.4);
+
   scene.add(ball.mesh);
 
   const frustum = new THREE.Frustum();
@@ -390,6 +391,7 @@ export function createGoalScene(
   }
 
   let lastT: number | null = null;
+  const sampleContact = contactClock();
   return {
     portrait(side, slot) {
       const rig = teams[side][slot];
@@ -436,6 +438,11 @@ export function createGoalScene(
       snap = false,
       cameraCut = false,
     }) {
+      const sample = sampleContact(opts.actions, t, snap);
+      if (sample) {
+        t = sample.t;
+        ballHeight = sample.height;
+      }
       const { frame, cues } = groundPlay(
         record,
         contacts,
@@ -461,9 +468,29 @@ export function createGoalScene(
           ballHeight = Math.max(ballHeight, reboundHeight);
         }
       }
+      // Yakın temas ve serbest uçuşta önceki taşıyıcı ile savunmacının
+      // ayak düzeltmeleri topu aynı anda iki farklı yere çekmesin.
+      let footInfluence = 1;
+      for (const action of opts.actions) {
+        const plan = action.preparation;
+        if (!plan || t < plan.start - 0.1 || t > plan.release + 0.25) continue;
+        const inFlight = action.drive && t >= action.drive.end;
+        if (inFlight) continue;
+        footInfluence = Math.min(
+          footInfluence,
+          1 -
+            THREE.MathUtils.smoothstep(t, plan.start - 0.1, plan.start) +
+            THREE.MathUtils.smoothstep(t, plan.release + 0.085, plan.release + 0.25),
+        );
+        if (t >= plan.start && t <= plan.release) ballHeight = 0;
+      }
       const [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
-      if (opts.continuous)
-        ball.mesh.scale.setScalar(mode === "close" ? 1 : mode === "wide" ? 2.05 : 1.43);
+      // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
+      // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
+      if (opts.continuous) {
+        const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.23;
+        ball.mesh.scale.setScalar(1 + extra * footInfluence);
+      }
       const hit = netImpact(opts.actions, t, swapped);
       leftGoal.updateNet(hit);
       rightGoal.updateNet(hit);
@@ -514,8 +541,8 @@ export function createGoalScene(
           // kalçanın altına gelir ve yana yatarken gövde boyunca uzar.
           const hip = i === 0 ? rig.pelvis?.getWorldPosition(shadowPoint) : undefined;
           const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
-          const px = hip?.x ?? x + dx * cos + dz * sin,
-            pz = hip?.z ?? z - dx * sin + dz * cos;
+          const px = hip?.x ?? rig.group.position.x + dx * cos + dz * sin,
+            pz = hip?.z ?? rig.group.position.z - dx * sin + dz * cos;
           shadows.put(shadowCount++, px, pz, 1.15 + flat * 0.79, 0.8, rig.group.rotation.y);
           // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
           if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
@@ -558,7 +585,7 @@ export function createGoalScene(
               : c.carrying
                 ? THREE.MathUtils.smoothstep(distance, 1.1, 1.65)
                 : THREE.MathUtils.smoothstep(distance, 0.75, 1.25);
-            const w = c.weight * (1 - fade);
+            const w = c.weight * (1 - fade) * (i === 0 ? 1 : footInfluence);
             if (w > weight) {
               weight = w;
               contactPoint.copy(c.point);
