@@ -1,4 +1,4 @@
-import { replayVerification } from "@kagz/engine";
+import { liveRatings, replayVerification } from "@kagz/engine";
 import {
   LIVE_LOOKAHEAD_MATCH_SECONDS,
   LiveTacticStatusSchema,
@@ -13,6 +13,7 @@ import { buildApp } from "../app";
 import type { Db } from "../db/client";
 import { fixtures, matchEvents, matches } from "../db/schema";
 import { finishLiveFixture, runMatchday } from "../jobs/matchday";
+import { toMatchEvent } from "../routes/matches";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addFixture, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
 
@@ -93,6 +94,8 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     for (const id of [...waiting.lineup.map((l) => l.playerId), ...waiting.bench]) {
       expect(waiting.condition?.[id]).toBeTypeOf("number");
     }
+    // Maç başlamadan kimsenin maç puanı yok.
+    expect(waiting.rating).toEqual({});
     const rejected = await post({ instructions: waiting.instructions }, cookieA);
     expect(rejected.statusCode).toBe(409);
     expect(rejected.json().error.code).toBe("live_tactic_closed");
@@ -179,6 +182,15 @@ describe.runIf(HAS_TEST_DB)("canlı taktik değişikliği (gerçek veritabanı)"
     const { outPlayerId, inPlayerId } = s.applied[0]!.change!.substitutions![0]!;
     expect(s.condition?.[outPlayerId]).toBeUndefined();
     expect(s.condition?.[inPlayerId]).toBeTypeOf("number");
+    // Maç puanı: yalnızca yayında gösterilen olaylardan, "Puanlar" panelindeki canlı puanla aynı.
+    const shown = (await events()).map(toMatchEvent).filter((e) => e.t <= now);
+    const panel = liveRatings(shown, row!.lineups).home;
+    expect(panel.length).toBeGreaterThan(0);
+    expect(s.rating).toEqual(Object.fromEntries(panel.map((r) => [r.playerId, r.rating])));
+    expect(s.rating?.[starter.playerId]).toBeGreaterThanOrEqual(1);
+    // Oyuna girmemiş yedeğin ve rakibin puanı listede yok.
+    for (const id of s.bench) expect(s.rating?.[id]).toBeUndefined();
+    for (const p of row!.lineups.away) expect(s.rating?.[p.playerId]).toBeUndefined();
   });
 
   it("menajer izlerken antrenör karışmaz; ayrılınca 1 dakika sonra devralır", async () => {

@@ -447,14 +447,22 @@ function LiveTacticForm({ form }: { form: LiveTacticDraft }) {
               verim kaybeder.
             </p>
           )}
-          {status.condition && (
-            <p className="text-xs text-muted">% = oyuncunun şu anki kondisyonu.</p>
+          {(status.condition || status.rating) && (
+            <p className="text-xs text-muted">
+              {status.condition && <span>% = oyuncunun şu anki kondisyonu.</span>}{" "}
+              {status.rating && (
+                <span>
+                  Ondalıklı sayı = o ana kadarki maç puanı; 10 dakikadan az oynayanın puanı yok.
+                </span>
+              )}
+            </p>
           )}
           <RolesEditor
             draft={draft}
             players={players}
             onChange={setDraft}
             condition={(id) => status.condition?.[id]}
+            rating={status.rating ? (id) => status.rating?.[id] : undefined}
           />
         </section>
 

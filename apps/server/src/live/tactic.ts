@@ -1,4 +1,4 @@
-import { simulateMatch } from "@kagz/engine";
+import { liveRatings, simulateMatch } from "@kagz/engine";
 import {
   LiveTacticStatusSchema,
   liveConditionAt,
@@ -193,7 +193,24 @@ function status(rooms: LiveRooms, l: Loaded, r: Rules): LiveTacticStatus {
       samples: l.room.condition,
       now,
     }),
+    // Taktik penceresinde kimin nasıl oynadığını görmek için: "Puanlar" panelindeki canlı puan,
+    // yalnızca yayında gösterilen ana kadarki olaylardan.
+    rating: liveRatingAt(l.room.events, l.lineups, l.side, now),
   });
+}
+
+/**
+ * Bir takımın oyuncularının `now` (maç saniyesi) anındaki maç puanı: oyuncu kimliği → 1–10
+ * (`LiveTacticStatus.rating`). Yalnızca o ana kadarki olaylar kullanılır; gelecek sızmaz.
+ */
+export function liveRatingAt(
+  events: readonly MatchEvent[],
+  lineups: MatchLineups,
+  side: Side,
+  now: number,
+): Record<string, number> {
+  const shown = events.filter((e) => e.t <= now);
+  return Object.fromEntries(liveRatings(shown, lineups)[side].map((r) => [r.playerId, r.rating]));
 }
 
 /** Olay listelerinin yayında gönderilmiş kısmı aynı mı (konum kaydı hariç). */

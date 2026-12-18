@@ -1,3 +1,4 @@
+import { liveRatings } from "@kagz/engine/ratings";
 import {
   computeStandings,
   contract,
@@ -301,6 +302,13 @@ function tacticStatus(fixtureId: string, side: Side) {
       samples: result.condition ?? [],
       now: time.matchSeconds,
     }),
+    // Sunucudaki gibi: yalnızca yayında gösterilen ana kadarki olaylardan canlı puan.
+    rating: Object.fromEntries(
+      liveRatings(
+        result.events.filter((e) => e.t <= time.matchSeconds),
+        result.lineups,
+      )[side].map((r) => [r.playerId, r.rating]),
+    ),
   };
 }
 

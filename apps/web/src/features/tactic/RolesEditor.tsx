@@ -8,6 +8,7 @@ import {
   type Role,
 } from "@kagz/shared";
 import { AbilityBadge } from "@/components/AbilityBadge";
+import { RatingBadge } from "@/features/match/RatingBadge";
 import { cn } from "@/lib/utils";
 import { setRole, type LineupDraft } from "./lineup-editor";
 
@@ -39,6 +40,7 @@ export function RolesEditor({
   players,
   onChange,
   condition,
+  rating,
 }: {
   draft: LineupDraft;
   players: PlayerPublic[];
@@ -48,6 +50,11 @@ export function RolesEditor({
    * düşükse uyarı renginde.
    */
   condition?: (playerId: string) => number | undefined;
+  /**
+   * Canlı maçta oyuncunun o ana kadarki maç puanı (1–10); verilirse kondisyonun yanında puan
+   * rozeti görünür. Henüz puanı olmayan (10 dakikadan az oynayan) oyuncuda tire.
+   */
+  rating?: (playerId: string) => number | undefined;
 }) {
   const byId = new Map(players.map((p) => [p.id, p]));
   const layout = FORMATION_LAYOUTS[draft.formation];
@@ -58,6 +65,7 @@ export function RolesEditor({
         const role = draft.roles[i]!;
         const name = p ? `${p.firstName} ${p.lastName}` : "Boş yuva";
         const cond = p ? condition?.(p.id) : undefined;
+        const rate = p ? rating?.(p.id) : undefined;
         return (
           <li key={i} className="rounded-lg border border-border bg-surface p-3">
             <div className="mb-2 flex items-center gap-2 text-sm">
@@ -76,6 +84,20 @@ export function RolesEditor({
                   <span className="sr-only">Kondisyon %{cond}</span>
                 </span>
               )}
+              {p &&
+                rating &&
+                (rate !== undefined ? (
+                  <RatingBadge
+                    rating={rate}
+                    label={`Maç puanı ${rate.toFixed(1)}`}
+                    className="shrink-0"
+                  />
+                ) : (
+                  <span className="w-10 shrink-0 text-center text-xs text-muted">
+                    <span aria-hidden="true">–</span>
+                    <span className="sr-only">Henüz maç puanı yok</span>
+                  </span>
+                ))}
               {p && <AbilityBadge value={p.currentAbility} size="sm" />}
             </div>
             <div
