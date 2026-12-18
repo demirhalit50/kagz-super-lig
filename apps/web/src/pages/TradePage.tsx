@@ -1,5 +1,6 @@
 import { POSITION_LABELS, type ActiveLoan, type Club, type Trade } from "@kagz/shared";
-import { useMemo } from "react";
+import { announceTrade } from "@/features/trade/signing";
+import { useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { TradeBuilder } from "@/features/trade/TradeBuilder";
@@ -23,6 +24,18 @@ export function TradePage() {
   const clubId = me.data?.user?.clubId ?? undefined;
   const trades = useClubTrades(clubId);
   const clubs = useClubs();
+  // Teklifi diğer menajer kabul ettiğinde de son imzayı bir kez göster.
+  useEffect(() => {
+    if (!clubId) return;
+    const latest = trades.data?.trades.find(
+      (t) =>
+        t.proposerClubId === clubId &&
+        t.status === "accepted" &&
+        t.respondedAt &&
+        Math.abs(Date.now() - Date.parse(t.respondedAt)) < 60_000,
+    );
+    if (latest) announceTrade(latest, clubId);
+  }, [trades.data, clubId]);
   const [params] = useSearchParams();
   const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
 

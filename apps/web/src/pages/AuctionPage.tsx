@@ -231,7 +231,7 @@ export function AuctionPage() {
 /** Havuz listesi: sırası değişen kart (ör. teklifi geçilen) yeni yerine kayarak gider. */
 /**
  * Kazanılan oyuncu için kutlama: satılan oyuncunun kazananı bu kulüpse bir kez (cihaz başına)
- * konfeti ve "Transfer tamam!" kartı. Aynı anda biten birkaç oyuncu tek kartta toplanır.
+ * imza animasyonlu "Transfer tamam!" kartı. Aynı anda biten birkaç oyuncu tek kartta toplanır.
  */
 function useWinCelebration(lots: Lot[] | undefined, clubId: string | undefined) {
   useEffect(() => {
@@ -242,6 +242,7 @@ function useWinCelebration(lots: Lot[] | undefined, clubId: string | undefined) 
     if (won.length === 0) return;
     const names = won.map((l) => `${l.player.firstName} ${l.player.lastName}`).join(", ");
     celebrate({
+      signing: true,
       title: won.length === 1 ? "Transfer tamam!" : `${won.length} transfer tamam!`,
       subtitle: `${names} artık kadronda.`,
     });

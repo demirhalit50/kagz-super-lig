@@ -1,0 +1,185 @@
+/* Aynı kartta kulüp renkleri, stadyum ve skor. Görseller yazının arkasında kalır. */
+.fixture-card {
+  background: #111c2b;
+  border-color: #354961;
+}
+.fixture-card::before,
+.fixture-card::after,
+.fixture-goal {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.fixture-card::before {
+  background: url("./features/home/matchday.webp") center 47% / cover;
+  filter: saturate(0.55);
+  opacity: 0.34;
+}
+.fixture-card::after {
+  background:
+    linear-gradient(180deg, #08122055, #101a2a55 43%, #111c2bf5 73%, #111c2b),
+    radial-gradient(
+      ellipse 62% 85% at 8% 26%,
+      color-mix(in srgb, var(--fixture-home) 55%, transparent),
+      transparent 90%
+    ),
+    radial-gradient(
+      ellipse 62% 85% at 92% 26%,
+      color-mix(in srgb, var(--fixture-away) 64%, transparent),
+      transparent 90%
+    );
+}
+.fixture-teams {
+  text-shadow: 0 1px 5px #061023;
+}
+.fixture-teams:hover {
+  background: #ffffff06;
+}
+.fixture-goal {
+  opacity: 0;
+  z-index: 0;
+  mix-blend-mode: screen;
+}
+.fixture-goal-home {
+  background: radial-gradient(ellipse 56% 65% at 20% 35%, var(--fixture-home), transparent);
+}
+.fixture-goal-away {
+  background: radial-gradient(ellipse 56% 65% at 80% 35%, var(--fixture-away), transparent);
+}
+.club-showcase > div {
+  overflow: hidden;
+  isolation: isolate;
+}
+.club-shirt {
+  position: relative;
+  flex-shrink: 0;
+  align-self: flex-end;
+  z-index: 1;
+  width: clamp(2.5rem, 4vw, 3.6rem);
+  aspect-ratio: 1;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 3px 4px #0008);
+  pointer-events: none;
+}
+.club-showcase > div::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 0 55%;
+  background: linear-gradient(115deg, transparent 30%, #fff2, transparent 65%);
+  opacity: 0;
+}
+.app-menu [aria-current="page"] svg {
+  color: var(--color-home);
+}
+.star-player {
+  border-color: #d2aa544f;
+  background-image: linear-gradient(120deg, #f9bf3810, transparent 55%);
+}
+.signing-card {
+  border-color: #d8b05b88;
+  background: linear-gradient(115deg, #292b2e, #152230);
+}
+.signing-mark {
+  color: #ffda88;
+}
+@keyframes fixture-light {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.42;
+  }
+}
+@keyframes fixture-pulse {
+  50% {
+    box-shadow: 0 0 0 0.25rem #6af3b534;
+  }
+}
+@keyframes shirt-intro {
+  from {
+    transform: translateY(5px) rotate(-14deg);
+  }
+  60% {
+    transform: translateY(-2px) rotate(-5deg);
+  }
+}
+@keyframes shirt-light {
+  0% {
+    transform: translateX(-55%);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(70%);
+  }
+}
+@keyframes rank-shift {
+  from {
+    opacity: 0.5;
+    transform: translateY(var(--distance));
+  }
+}
+@keyframes ink {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fixture-goal {
+    animation: fixture-light 0.85s ease-out;
+  }
+  .fixture-dot {
+    animation: fixture-pulse 1.7s ease-in-out 2;
+  }
+  .fixture-time {
+    transition: width 0.4s ease-out;
+  }
+  .club-shirt {
+    animation: shirt-intro 0.72s ease-out;
+    transition: transform 0.25s ease;
+  }
+  .club-showcase > div::after {
+    animation: shirt-light 1.1s ease-out 0.2s;
+  }
+  .club-showcase:hover .club-shirt,
+  a:focus-visible .club-shirt {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+  .app-menu a svg,
+  .menu-action svg {
+    transition:
+      transform 0.18s ease,
+      color 0.18s ease;
+  }
+  .app-menu a:is(:focus-visible, :active) svg,
+  .menu-action:is(:focus-visible, :active) svg {
+    transform: scale(1.08) translateY(-1px);
+  }
+  .rank-up,
+  .rank-down {
+    --distance: 5px;
+    animation: rank-shift 0.4s ease-out;
+  }
+  .rank-down {
+    --distance: -5px;
+  }
+  .signing-mark path {
+    stroke-dasharray: 1;
+    animation: ink 0.95s ease-in-out 0.24s both;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .app-menu a:hover svg,
+  .menu-action:hover svg {
+    transform: translateY(-2px) scale(1.08);
+    color: var(--color-home);
+  }
+}

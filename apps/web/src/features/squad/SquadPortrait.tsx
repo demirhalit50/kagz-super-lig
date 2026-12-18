@@ -1,3 +1,5 @@
+import { Star } from "lucide-react";
+import { abilityBand } from "@/lib/rating";
 import type { Club, PlayerPublic } from "@kagz/shared";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
@@ -40,7 +42,7 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       ac.abort();
     };
   }, [id, position, primary, secondary]);
-  return (
+  const pictureNode = (
     <span
       aria-hidden
       ref={ref}
@@ -66,6 +68,20 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       ) : (
         player.firstName[0]! + player.lastName[0]!
       )}
+    </span>
+  );
+  if (hero || abilityBand(player.currentAbility) !== 5) return pictureNode;
+  return (
+    <span className="relative inline-flex shrink-0 rounded-full ring-1 ring-amber-300/60">
+      {pictureNode}
+      <span
+        role="img"
+        aria-label="Yıldız oyuncu"
+        title="Mevcut yetenek 80 ve üzeri"
+        className="absolute -right-1 -bottom-0.5 rounded-full bg-surface p-0.5 text-amber-300"
+      >
+        <Star aria-hidden className="size-3 fill-current" />
+      </span>
     </span>
   );
 }

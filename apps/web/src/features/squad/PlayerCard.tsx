@@ -1,3 +1,4 @@
+import { abilityBand } from "@/lib/rating";
 import { SquadPortrait } from "./SquadPortrait";
 import { AvailabilityTags } from "@/features/squad/Availability";
 import { PlayingTimeTag } from "@/features/squad/PlayingTime";
@@ -39,6 +40,7 @@ export function PlayerCard({
     <article
       className={cn(
         "relative flex gap-3 rounded-lg border border-border bg-surface p-3",
+        abilityBand(player.currentAbility) === 5 && "star-player",
         onOpen && "has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-home",
       )}
       aria-label={fullName(player)}

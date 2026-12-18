@@ -101,7 +101,7 @@ function Shell() {
       {/* Masaüstü yan menü */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-border bg-surface p-3 md:flex">
         <Brand />
-        <nav className="mt-4 flex flex-col gap-1" aria-label="Ana menü">
+        <nav className="app-menu mt-4 flex flex-col gap-1" aria-label="Ana menü">
           {items.map((item) => (
             <NavLink
               key={item.to}
@@ -173,7 +173,7 @@ function Shell() {
 
         {/* Mobil alt sekme çubuğu */}
         <nav
-          className="pb-safe vv-pin fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface md:hidden"
+          className="app-menu pb-safe vv-pin fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface md:hidden"
           aria-label="Alt menü"
         >
           <ul className="flex">
