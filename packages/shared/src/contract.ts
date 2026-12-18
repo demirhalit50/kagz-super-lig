@@ -1531,8 +1531,8 @@ export const contractPart2 = {
    */
   getMatchDecor: endpoint({
     method: "GET",
-    path: "/matches/:matchId/decor",
-    params: z.object({ matchId: IdSchema }).strict(),
+    path: "/matches/:fixtureId/decor",
+    params: z.object({ fixtureId: IdSchema }).strict(),
     response: MatchDecorSchema,
     access: "user",
   }),
