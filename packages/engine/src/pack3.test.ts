@@ -129,6 +129,8 @@ describe("oyun tarzı: kurallar", () => {
       expect(style.dribbleStyleOdds(d.dribbling, 18, 4, true, s)).toBe(1);
       expect(style.dribbleLossCounter(d.dribbling, s)).toBe(1);
       expect(style.defensiveWidth(MODEL_INS, d.defensiveWidth, s)).toBe(MODEL_INS.width);
+      expect(style.narrowOdds(d.defensiveWidth, true, s)).toBe(1);
+      expect(style.narrowOdds(d.defensiveWidth, false, s)).toBe(1);
       expect(style.crossDefenseWeight(d.crossDefense, s)).toBe(1);
       expect(style.crossDefenseOdds(d.crossDefense, 4, s)).toBe(1);
       expect(style.fastKeeperChance(d.keeperDistribution, 5, 5, s)).toBe(0);
@@ -185,6 +187,8 @@ describe("oyun tarzı: kurallar", () => {
     }
     for (const o of DEFENSIVE_WIDTHS) {
       expect(style.defensiveWidth(MODEL_INS, o, 0)).toBe(MODEL_INS.width);
+      expect(style.narrowOdds(o, true, 0)).toBe(1);
+      expect(style.narrowOdds(o, false, 0)).toBe(1);
     }
     for (const o of KEEPER_DISTRIBUTIONS) {
       expect(style.fastKeeperChance(o, 5, 5, 0)).toBe(0);
@@ -310,14 +314,34 @@ describe("oyun tarzı: kurallar", () => {
     expect(style.forceLaneWeight("inside", 1, 1)).toBeGreaterThan(1);
     expect(style.forceLaneWeight("inside", 0, 1)).toBe(1);
     expect(style.forceLaneWeight("outside", 2, 1)).toBeGreaterThan(1);
-    expect(style.forceOdds("inside", 2, 1, pivot - 4, 1)).toBeLessThan(1);
-    expect(style.forceOdds("inside", 2, 1, pivot - 4, 1)).toBeLessThan(
-      style.forceOdds("inside", 2, 1, pivot + 4, 1),
+    // Fark takımın kendi çıkış tekniğine göredir: zayıf koridoruna zorlanan rakip top kaybeder.
+    expect(style.forceOdds("inside", 2, 1, -2, 1)).toBeLessThan(1);
+    expect(style.forceOdds("inside", 2, 1, -2, 1)).toBeLessThan(
+      style.forceOdds("inside", 2, 1, 2, 1),
     );
-    expect(style.forceOdds("inside", 4, 1, pivot - 4, 1)).toBe(1);
+    // İçe zorlamada merkez kalabalıktır (tuzak); kanada zorlamada kanat rakibe bırakılır (alan).
+    expect(style.forceOdds("inside", 2, 1, 0, 1)).toBeLessThan(1);
+    expect(style.forceOdds("outside", 2, 0, 0, 1)).toBeGreaterThan(1);
+    expect(style.forceOdds("outside", 2, 0, -2, 1)).toBeLessThan(
+      style.forceOdds("outside", 2, 0, 0, 1),
+    );
+    expect(style.forceOdds("inside", 4, 1, -2, 1)).toBe(1);
+    expect(style.forceOdds("outside", 2, 1, -2, 1)).toBe(1);
+    // Koridor farkı: iki takımın bant 1–3'teki ortalamasına göre.
+    const tech = Array.from({ length: 15 }, (_, z) => (z % 3 === 1 ? 9 : 12));
+    const even = Array.from({ length: 15 }, () => 11);
+    expect(style.buildTechniqueEdge(tech, tech, 2, 1)).toBeCloseTo(-2);
+    expect(style.buildTechniqueEdge(tech, tech, 2, 0)).toBeCloseTo(1);
+    expect(style.buildTechniqueEdge(even, even, 2, 1)).toBeCloseTo(0);
+    expect(style.buildTechniqueEdge(tech, even, 2, 1)).toBeCloseTo(-2);
 
     expect(style.defensiveWidth(MODEL_INS, "narrow", 1)).toBeLessThan(MODEL_INS.width);
     expect(style.defensiveWidth(MODEL_INS, "wide", 1)).toBeGreaterThan(MODEL_INS.width);
+    // Dar savunma merkezi ayrıca kapatır, kanadı açar; geniş savunmanın böyle bir etkisi yok.
+    expect(style.narrowOdds("narrow", false, 1)).toBeLessThan(1);
+    expect(style.narrowOdds("narrow", true, 1)).toBeGreaterThan(1);
+    expect(style.narrowOdds("wide", false, 1)).toBe(1);
+    expect(style.narrowOdds("wide", true, 1)).toBe(1);
 
     expect(style.crossDefenseOdds("block", 0, 1)).toBeLessThan(1);
     expect(style.crossDefenseWeight("invite", 1)).toBeGreaterThan(1);

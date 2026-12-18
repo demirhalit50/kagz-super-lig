@@ -589,10 +589,18 @@ export const MODEL = {
      * tipine karşı eksiye düşmüyordu (bedeli yoktu); 0,21'e çıktı. Ölçüm (3000 maç, seçen takımın
      * maç başına puanı): nötr +0,03, hücumcu ve yüksek hatlı rakip +0,01, derin ve defansif rakip
      * +0,01; sekiz rakip tipinde ortalama +0,03 → −0,02. 0,25'te ortalama −0,04, 0,30'da derin
-     * rakibe −0,07 (her rakibe zarar). Not: hücumcu, yüksek hatlı rakibe karşı ek kazancı yok;
-     * etkisi rakipten bağımsız (ayrı motor işi).
+     * rakibe −0,07 (her rakibe zarar). Bedel motor 0.52.0'dan beri rakibin açıklığına bağlıdır
+     * (`rushOpen`).
      */
     transitionRush: 0.21,
+    /**
+     * Hemen ileri: aceleyle top kaybının rakibin açıklığına duyarlılığı. Bedel ×(1 − k × açıklık);
+     * açıklık rakibin savunma hattı ve hücum anlayışının dengeden farkı (−1 … 1, `openness`):
+     * hücumcu, yüksek hatlı rakibe (5, 5) bedel yarıya iner, derin ve defansif rakibe (1, 1)
+     * 1,5 katına çıkar. Önce (motor 0.49.0) bedel rakipten bağımsızdı ve seçenek hücumcu, yüksek
+     * hatlı rakibe karşı da kazandırmıyordu (−0,01). TODO(design): motor 0.52.0'da seçildi.
+     */
+    rushOpen: 0.5,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
     holdPress: 0.07,
@@ -935,12 +943,28 @@ export const MODEL = {
     // --- Pres yönü ---
     /** Zorlanan koridorun (içe: merkez, kanada: kanatlar) rakip pas ağırlığı ×. */
     forceShift: 1.6,
-    /** Zorlanan koridorda (bant 1–3) rakibin pas ve çalımı oradaki tekniğine duyarlı (puan başına k); tuzak (k). */
-    forceSkill: 0.1,
+    /**
+     * Zorlanan koridorda (bant 1–3) rakibin pas ve çalımı oradaki tekniğinin maçın çıkış tekniğine
+     * göre farkına duyarlı (puan başına k; motor 0.52.0'da 0,1 → 0,5, fark artık mutlak 10'a değil
+     * iki takımın ortalamasına göre); içe zorlamada merkezde tuzak ÷(1+k).
+     */
+    forceSkill: 0.5,
     forceTrap: 0.1,
+    /**
+     * Kanada zorla: kanat rakibe bırakılır, zorlanan koridorlarda (bant 1–3) rakibin pas ve çalımı
+     * ×(1+k). TODO(design): motor 0.52.0'da seçildi (önce kanatta da tuzak vardı, yarı yarıya).
+     */
+    forceRoom: 0.15,
     // --- Savunma genişliği ---
     /** Dar / geniş: savunmanın genişliği (genişlik talimatı ölçeğinde) bu kadar daralır / açılır. */
     widthShift: 2,
+    /**
+     * Dar (motor 0.52.0): rakibin merkezden son üçte bire / ceza sahasına pası ve uzun topu ÷(1+k)
+     * (`narrowShut`); kanattan pası, uzun topu ve ortası ×(1+k) (`narrowOpen`).
+     * TODO(design): motor 0.52.0'da seçildi.
+     */
+    narrowShut: 0.4,
+    narrowOpen: 0.25,
     // --- Ortaya karşı ---
     /** Ortayı engelle: rakip ortası ÷(1+k); kanatta çalım ×(1+k); beklerin kondisyon kaybı ×(1+k). */
     blockCross: 0.3,

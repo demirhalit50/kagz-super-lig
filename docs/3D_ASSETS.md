@@ -6,8 +6,8 @@ Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden oku
 
 ## Verkaç ve ara pası
 
-- **V13** · Motor 0.51.2 açık oyunda pas başarılıysa kısa pas ve ceza sahasına pasla girme tercihlerinde önceki pasöre dönüşü, ara pası ve hızlı geçişte açık koridora koşabilen alıcıyı değerlendirir. Pasörün görüşü ve tekniği, koşucunun pozisyon alması, çalışma oranı, kararları ve hızı etkilidir. Koşu için beş yön değerlendirilir. Yerini koruyan oyuncuya ve geride kalan beke ileri koşu verilmez.
-- Canlı izleme ve tekrar için başlangıç ve bitiş teması çözülebilen yerden paslarda top iki krampon arasında yavaşlayarak ilerler. Diğer oyuncuların hareketiyle kesişme varsa kısa bir yan adım uygulanır. Temas çözülemezse kayıtlı rota korunur. Havadan toplar ve müdahale sonuçları bu düzeltmenin dışında kalır.
+- **V13** · Motor 0.53.0 açık oyunda pas başarılıysa kısa pas ve ceza sahasına pasla girme tercihlerinde önceki pasöre dönüşü, ara pası ve hızlı geçişte açık koridora koşabilen alıcıyı değerlendirir. Pasörün görüşü ve tekniği, koşucunun pozisyon alması, çalışma oranı, kararları ve hızı etkilidir. Koşu için beş yön değerlendirilir. Yerini koruyan oyuncuya ve geride kalan beke ileri koşu verilmez.
+- Canlı izleme ve tekrar için başlangıç ve bitiş teması çözülebilen yerden paslarda top iki krampon arasında yavaşlayarak ilerler. Diğer oyuncuların hareketiyle kesişme varsa kısa bir yan adım uygulanır. Topun son konumunda iki kramponun da topuk ve burun açıklığı kontrol edilir. Temas çözülemezse kayıtlı rota korunur. Havadan toplar ve müdahale sonuçları bu düzeltmenin dışında kalır.
 - Yeni simülasyonlarda alıcı değişirse sonraki olaylar ve skor da değişebilir. Arşivdeki maçın sonucu ve olayları yeniden hesaplanmaz.
 
 ## Taktiğe göre pas ve ilk kontrol

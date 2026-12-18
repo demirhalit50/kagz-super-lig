@@ -2,7 +2,7 @@ import type { PlayStyleOptions, PlayerInstruction, TeamInstructions } from "@kag
 import type { FormationSlot } from "./formations";
 import { MODEL, type RoleBias } from "./model";
 import { scale } from "./modifiers";
-import type { Band, Lane } from "./zones";
+import { type Band, type Lane, zoneKey } from "./zones";
 
 /**
  * Oyun tarzı talimatları, hedef forvet, çift markaj, oyuncu ve rakip talimatları (GAME_DESIGN ›
@@ -21,8 +21,8 @@ import type { Band, Lane } from "./zones";
  * | Bekler yerinde kalsın| kontra yemez                                | kanat hücumu zayıflar                      |
  * | Hedef forvet         | rakibin stoperinden güçlü, uzun forvet      | tahmin edilebilir; havada güçlü stoper     |
  * | Serbest çalım        | çalımcı kanatlar, yavaş bekler              | top kaybı ve kontra                        |
- * | Pres yönü            | o koridorda tekniği zayıf rakip             | yanlış yön rakibin gücüne oynatır          |
- * | Dar / geniş savunma  | merkezden / kanattan oynayan rakip          | ortalara / ara paslara açık                |
+ * | Pres yönü            | o koridorda tekniği zayıf rakip             | yanlış yön gücüne oynatır; kanat boş kalır |
+ * | Dar / geniş savunma  | merkezden / kanattan oynayan rakip          | kanat oyununa / ara paslara açık           |
  * | Ortayı engelle       | hava gücü yüksek rakip                      | bekler yorulur, çalımla geçilir            |
  * | İçeri davet et       | havada güçlü savunma                        | rakip daha çok orta yapar                  |
  * | Hızlı çıkar          | öne çıkmış rakip                            | hatalı çıkış, kondisyon                    |
@@ -394,20 +394,48 @@ export const forceLaneWeight = (
 ): number => (forced(option, lane) ? mul(P.forceShift, s) : 1);
 
 /**
- * Zorlanan koridorda (bant 1–3) rakibin pas ve çalımının oran çarpanı: oradaki tekniğine
- * (`technique`, 1–20) duyarlı; tekniği zayıfsa top kaybeder, güçlüyse pres boşa çıkar.
+ * Zorlanan koridorda (bant 1–3) rakibin pas ve çalımının oran çarpanı: oradaki tekniğinin maçın
+ * çıkış tekniğine göre farkına (`edge`, `buildTechniqueEdge`) duyarlı. Rakip zayıf koridoruna
+ * zorlanırsa top kaybeder, güçlü koridoruna zorlanırsa pres boşa çıkar.
+ *
+ * Motor 0.52.0: fark önce mutlak ortalamaya (`pivot`, 10) göreydi. Hücumcuların tekniği savunma
+ * oyuncularınınkinden yüksek olduğu için bant 1–3'te teknik ~11'di: dengi rakibe karşı tuzak
+ * teknik payıyla sıfırlanıyor, pres yönü hiçbir rakipte işe yaramıyordu.
  */
 export function forceOdds(
   option: PlayStyleOptions["pressDirection"],
   band: Band,
   lane: Lane,
-  technique: number,
+  edge: number,
   s: number,
 ): number {
   if (band < 1 || band > 3 || !forced(option, lane)) return 1;
-  // Kanada zorlamada zorlanan alan iki koridordur: tuzak her birinde yarı yarıya.
-  const trap = option === "outside" ? P.forceTrap / 2 : P.forceTrap;
-  return scale(technique - pivot, k(P.forceSkill, s)) * scale(-1, k(trap, s));
+  // İçe zorlamada merkez kalabalıktır (tuzak); kanada zorlamada kanat rakibe bırakılır (alan):
+  // rakip kanatta rahat ilerler ama merkezden daha az tehlike yaratır.
+  const lean = option === "inside" ? scale(-1, k(P.forceTrap, s)) : scale(1, k(P.forceRoom, s));
+  return scale(edge, k(P.forceSkill, s)) * lean;
+}
+
+/**
+ * Bir bölgedeki hücum tekniğinin maçın çıkış tekniğine göre farkı: pres yönünün "zayıf koridor"
+ * ölçüsü. Referans iki takımın bant 1–3'teki (çıkış ve orta saha) hücum tekniği ortalamasıdır;
+ * böylece dengi rakipte fark ~0, orta sahası (ya da kanatları) zayıf rakipte o koridorda eksidir.
+ * `technique` zorlanan takımın, `other` zorlayan takımın bölge başına (`zoneKey`) hücum tekniği.
+ */
+export function buildTechniqueEdge(
+  technique: readonly number[],
+  other: readonly number[],
+  band: Band,
+  lane: Lane,
+): number {
+  let sum = 0;
+  for (const b of [1, 2, 3] as const) {
+    for (const l of [0, 1, 2] as const) {
+      const z = zoneKey({ band: b, lane: l });
+      sum += technique[z]! + other[z]!;
+    }
+  }
+  return technique[zoneKey({ band, lane })]! - sum / 18;
 }
 
 // --- Savunma genişliği ---
@@ -421,6 +449,24 @@ export function defensiveWidth(
   if (option === "narrow") return ins.width - k(P.widthShift, s);
   if (option === "wide") return ins.width + k(P.widthShift, s);
   return ins.width;
+}
+
+/**
+ * Dar savunmanın son üçte birdeki ek etkisi (motor 0.52.0), rakibin aksiyonu için oran çarpanı:
+ * merkezden son üçte bire ya da ceza sahasına pas ve uzun top ÷(1+k `narrowShut`); kanattan
+ * (kanat koridoruna ya da kanattan ceza sahasına) pas, uzun top ve orta ×(1+k `narrowOpen`).
+ * Genişlik kaymasının (`defensiveWidth`) etkisi küçüktür ve genişlik kaydırıcısıyla ortaktır;
+ * seçenek merkezden oynayan rakibe karşı kazandırır, kanattan oynayana karşı kaybettirir. Ceza
+ * sahasındaki çalım (her rakipte en büyük xG kaynağı) dışarıda kalır: yoksa dar savunma her rakibe
+ * kazandırıyordu. Diğer seçeneklerde 1.
+ */
+export function narrowOdds(
+  option: PlayStyleOptions["defensiveWidth"],
+  wide: boolean,
+  s: number,
+): number {
+  if (option !== "narrow") return 1;
+  return wide ? scale(1, k(P.narrowOpen, s)) : scale(-1, k(P.narrowShut, s));
 }
 
 // --- Ortaya karşı ---
