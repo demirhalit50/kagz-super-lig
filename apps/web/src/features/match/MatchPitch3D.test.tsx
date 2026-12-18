@@ -64,7 +64,7 @@ it.each([4, 6, 8])(
     );
     render(<MatchPitch3D {...props} />);
     await waitFor(() => expect(view.render).toHaveBeenCalled());
-    expect(context).toHaveBeenCalledWith("webgl2", { antialias: cores > 6 });
+    expect(context).toHaveBeenCalledWith("webgl2", { antialias: true });
     expect(createGoalScene).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ lowPower: cores <= 6 }),

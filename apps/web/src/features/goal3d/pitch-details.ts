@@ -28,32 +28,39 @@ export function contactShadows() {
   return { mesh, put };
 }
 
-export function perimeter() {
+export function perimeter(names?: { home?: string; away?: string }) {
   const group = new THREE.Group();
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 64;
+  canvas.width = 2048;
+  canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#0c1a32";
-  ctx.fillRect(0, 0, 1024, 64);
-  ctx.fillStyle = "#134182";
-  ctx.fillRect(512, 0, 512, 64);
-  for (let i = 0; i < 2; i++) {
-    ctx.fillStyle = i ? "#e5fbff" : "#41e4dd";
-    for (let j = 0; j < 4; j++) {
-      const x = 512 * i + 40 + j * 32;
-      ctx.beginPath();
-      ctx.moveTo(x, 14);
-      ctx.lineTo(x + 20, 14);
-      ctx.lineTo(x + 39, 32);
-      ctx.lineTo(x + 20, 50);
-      ctx.lineTo(x, 50);
-      ctx.lineTo(x + 19, 32);
-      ctx.fill();
-    }
-    ctx.font = "italic bold 36px sans-serif";
-    ctx.fillText(i ? "MAÇ GÜNÜ" : "SÜPER LİG", 220 + 512 * i, 45);
-  }
+  ctx.fillStyle = "#06172a";
+  ctx.fillRect(0, 0, 2048, 128);
+  const stripe = ctx.createLinearGradient(0, 0, 2048, 0);
+  stripe.addColorStop(0, "#061d4a");
+  stripe.addColorStop(0.35, "#1e4680");
+  stripe.addColorStop(0.5, "#06344c");
+  stripe.addColorStop(0.87, "#10276a");
+  stripe.addColorStop(1, "#061d4a");
+  ctx.fillStyle = stripe;
+  ctx.fillRect(0, 7, 2048, 114);
+  ctx.textAlign = "center";
+  const ads = [names?.home || "Süper Lig", "KAGZ   TV", names?.away || "Süper Lig", "MAÇ GÜNÜ"];
+  ads.forEach((name, i) => {
+    const x = 512 * i;
+    ctx.fillStyle = i % 2 ? "#90ffec" : "#fafdff";
+    ctx.font = "italic 900 62px sans-serif";
+    ctx.fillText(name.toLocaleUpperCase("tr"), x + 256, 87, 423);
+    ctx.fillStyle = "#49ead4";
+    ctx.beginPath();
+    ctx.moveTo(x + 1, 23);
+    ctx.lineTo(x + 16, 23);
+    ctx.lineTo(x - 1, 103);
+    ctx.lineTo(x - 16, 103);
+    ctx.fill();
+  });
+  ctx.fillStyle = "rgba(4,11,19,.19)";
+  for (let j = 0; j < 128; j += 4) ctx.fillRect(0, j, 2048, 1);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -62,14 +69,30 @@ export function perimeter() {
   for (const side of [-1, 1]) {
     for (const end of [false, true]) {
       const width = end ? 78 : 118;
-      const geo = new THREE.PlaneGeometry(width, 0.92);
+      const geo = new THREE.PlaneGeometry(width, 1.06);
       const uv = geo.getAttribute("uv");
-      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (end ? 5 : 8));
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (end ? 3 : 4));
       const board = new THREE.Mesh(geo, mat);
-      board.position.set(end ? side * 59 : 0, 0.45, end ? 0 : side * 39);
+      board.position.set(end ? side * 58.8 : 0, 0.52, end ? 0 : side * 38.9);
       board.rotation.y = end ? (-side * Math.PI) / 2 : side > 0 ? Math.PI : 0;
       group.add(board);
     }
   }
+  const pole = new THREE.CylinderGeometry(0.021, 0.023, 1.55, 8);
+  const paint = new THREE.MeshBasicMaterial({ color: 0xf9fffb });
+  const cloth = new THREE.PlaneGeometry(0.43, 0.31, 6, 2);
+  const points = cloth.getAttribute("position");
+  for (let i = 0; i < points.count; i++) {
+    points.setZ(i, 0.06 * Math.sin(points.getX(i) * 14) + 0.035 * points.getY(i));
+  }
+  const fabric = new THREE.MeshBasicMaterial({ color: 0xffc842, side: THREE.DoubleSide });
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const mast = new THREE.Mesh(pole, paint);
+      mast.position.set(x * 52.54, 0.77, z * 34.04);
+      const flag = new THREE.Mesh(cloth, fabric);
+      flag.position.set(x * 52.54 + 0.215, 1.38, z * 34.04);
+      group.add(mast, flag);
+    }
   return group;
 }

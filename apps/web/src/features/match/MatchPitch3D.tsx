@@ -126,7 +126,9 @@ export function MatchPitch3D({
         Math.min(window.innerWidth, window.innerHeight) <= 768;
       const limited = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6;
       const lowPower = limited || !!smallScreen;
-      if (!el.getContext("webgl2", { antialias: !lowPower })) throw new Error("WebGL 2");
+      const smoothEdges =
+        !lowPower || (!smallScreen && navigator.hardwareConcurrency >= 4 && el.clientWidth <= 1440);
+      if (!el.getContext("webgl2", { antialias: smoothEdges })) throw new Error("WebGL 2");
       const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
         import("../goal3d/scene"),
         import("../goal3d/assets"),
@@ -244,18 +246,18 @@ export function MatchPitch3D({
       {ready && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end bg-gradient-to-b from-black/60 to-transparent px-2 pt-2 pb-5">
           <div
-            className="pointer-events-auto flex items-center rounded-full bg-slate-950/85 p-0.5"
+            className="pointer-events-auto flex items-center rounded-xl border border-white/15 bg-slate-950/80 p-0.5 shadow-sm"
             role="group"
             aria-label="Kamera açısı"
           >
-            <Video className="mx-2 size-3.5 text-cyan-300" />
+            <Video className="mx-2 size-3.5 text-teal-200" />
             {(Object.keys(angles) as Angle[]).map((a) => (
               <button
                 key={a}
                 type="button"
                 aria-pressed={mode === a}
                 onClick={() => setMode(a)}
-                className="rounded-full px-2.5 py-2 text-xs font-semibold aria-pressed:bg-cyan-300 aria-pressed:text-slate-950"
+                className="rounded-[9px] px-2.5 py-2 text-xs font-semibold text-slate-300 aria-pressed:bg-white aria-pressed:text-slate-950"
               >
                 {angles[a]}
               </button>
@@ -266,18 +268,21 @@ export function MatchPitch3D({
       {ready && player && carrier && !sentOff.has(player.playerId) && (
         <button
           type="button"
-          className="absolute bottom-2 left-2 max-w-[55%] truncate rounded-md border-l-4 bg-slate-950/90 px-3 py-1.5 text-xs font-bold"
+          className="absolute bottom-2 left-2 max-w-[55%] truncate inline-flex items-center gap-2 rounded-lg border-l-4 bg-slate-950/85 px-2.5 py-1.5 text-xs font-bold shadow-md"
           style={{ borderColor: kits[carrier.side].primary }}
           onClick={() => selectPlayer(carrier)}
         >
-          {player.shirtNumber} {player.name}
+          <span className="font-display text-sm tabular-nums text-teal-200">
+            {player.shirtNumber}
+          </span>
+          <span className="truncate">{player.name}</span>
         </button>
       )}
       {ready && mode !== "wide" && (
         <svg
           aria-label="Taktik radar"
           viewBox={`0 0 ${PITCH_LENGTH} ${PITCH_WIDTH}`}
-          className="pointer-events-none absolute right-2 bottom-2 w-[22%] max-w-36 rounded border border-white/50 bg-slate-950/65"
+          className="pointer-events-none absolute right-2 bottom-2 w-[21%] max-w-36 rounded-md border border-white/50 bg-slate-950/55"
         >
           <path
             d="M525 0V680M0 140H165V540H0M1050 140H885V540H1050"
@@ -303,8 +308,10 @@ export function MatchPitch3D({
                   key={side + i}
                   cx={frame[side][2 * i]}
                   cy={frame[side][2 * i + 1]}
-                  r="18"
-                  fill={side === "home" ? "#67e8f9" : "#fb923c"}
+                  r="21"
+                  stroke="white"
+                  strokeWidth="6"
+                  fill={kits[side].primary}
                 />
               );
             }),
@@ -312,7 +319,7 @@ export function MatchPitch3D({
           <circle
             cx={frame.ball[0]}
             cy={frame.ball[1]}
-            r="26"
+            r="28"
             fill="white"
             stroke="black"
             strokeWidth="7"

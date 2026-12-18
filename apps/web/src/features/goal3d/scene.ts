@@ -1,3 +1,4 @@
+import { daylight, kitDaylight, projectedShadows, turfBlades } from "./daylight";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
@@ -102,7 +103,7 @@ const GRASS_TILE = 2.35;
 
 /** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
 function linesTexture(): THREE.CanvasTexture {
-  const scale = 18;
+  const scale = 24;
   const c = document.createElement("canvas");
   c.width = PITCH_L * scale;
   c.height = PITCH_W * scale;
@@ -112,14 +113,14 @@ function linesTexture(): THREE.CanvasTexture {
   const band = c.width / 18;
   for (let i = 0; i < 18; i++) {
     const x = i * band;
-    g.fillStyle = i % 2 ? "rgba(149,199,130,0.086)" : "rgba(4,49,36,0.092)";
+    g.fillStyle = i % 2 ? "rgba(174,192,137,0.025)" : "rgba(6,35,29,0.042)";
     g.fillRect(x, 0, band, c.height);
-    g.fillStyle = "rgba(18,55,36,0.075)";
+    g.fillStyle = "rgba(18,55,36,0.05)";
     g.fillRect(x, 0, 2, c.height);
   }
   // Enine daha hafif biçme izleri, tribün saçaklarından gelen yumuşak gölge.
   for (let row = 0; row < 12; row += 2) {
-    g.fillStyle = "rgba(12,47,47,.047)";
+    g.fillStyle = "rgba(12,47,47,.025)";
     g.fillRect(0, (row * c.height) / 12, c.width, c.height / 12);
   }
   const shade = g.createLinearGradient(0, 0, 0, c.height);
@@ -160,7 +161,7 @@ function linesTexture(): THREE.CanvasTexture {
   g.arc(c.width / 2, c.height / 2, 0.16 * scale, 0, Math.PI * 2);
   g.fill();
   g.strokeStyle = "rgba(255,255,255,0.9)";
-  g.lineWidth = 0.12 * scale;
+  g.lineWidth = 0.105 * scale;
   const m = (v: number) => v * scale;
   g.strokeRect(m(0.1), m(0.1), m(PITCH_L - 0.2), m(PITCH_W - 0.2));
   g.beginPath();
@@ -191,7 +192,7 @@ function linesTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -238,23 +239,23 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  scene.add(new THREE.HemisphereLight(0xd7ebff, 0x939374, envMap ? 0.82 : 1.28));
-  const rim = new THREE.DirectionalLight(0xd7edff, 0.95);
+  scene.add(new THREE.HemisphereLight(0xe2f4ff, 0xa6ad99, envMap ? 0.82 : 1.56));
+  const rim = new THREE.DirectionalLight(0xe1f4ff, 1.18);
   rim.position.set(22, 16, -38);
   scene.add(rim);
-  const sun = new THREE.DirectionalLight(0xfff4de, 2.32);
+  const sun = new THREE.DirectionalLight(0xffedca, 2.65);
   sun.shadow.normalBias = 0.025;
   sun.shadow.bias = -0.00022;
-  const sunOffset = new THREE.Vector3(-38, 56, 26);
+  const sunOffset = new THREE.Vector3(-48.5, 50, 33.5);
   sun.position.copy(sunOffset);
   sun.castShadow = !opts.lowPower;
-  sun.shadow.mapSize.setScalar(opts.continuous ? 1024 : 2048);
+  sun.shadow.mapSize.setScalar(opts.continuous ? 1536 : 2048);
   scene.add(sun, sun.target);
   function followLight(bx: number, bz: number, mode: RenderState["mode"]) {
     if (opts.lowPower) return;
     const close = mode === "close" || mode === "shooter";
     const wide = mode === "wide";
-    const r = wide ? 65 : close ? 17 : 42;
+    const r = wide ? 65 : close ? 13 : 34;
     const view = sun.shadow.camera;
     if (view.right !== r) {
       Object.assign(view, { left: -r, right: r, top: r, bottom: -r, far: 160 });
@@ -269,15 +270,16 @@ export function createGoalScene(
     grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
     grass.repeat.set(GROUND / GRASS_TILE, GROUND / GRASS_TILE);
     grass.colorSpace = THREE.SRGBColorSpace;
-    grass.anisotropy = opts.lowPower ? 2 : 8;
+    grass.anisotropy = opts.lowPower ? 4 : 8;
   }
   const ground = new THREE.Mesh(
     // Saha çevresi geniş: kale arkası kamerasının önü boş kalmasın.
     new THREE.PlaneGeometry(GROUND, GROUND),
     new THREE.MeshStandardMaterial(
-      grass ? { map: grass, color: 0x78c9cb, roughness: 0.98 } : { color: 0x256a2f },
+      grass ? { map: grass, color: 0xffffff, roughness: 0.98 } : { color: 0x256a2f },
     ),
   );
+  daylight(ground.material, true);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -295,12 +297,15 @@ export function createGoalScene(
   lines.receiveShadow = true;
   scene.add(lines);
   const shadows = contactShadows();
+  let blades: ReturnType<typeof turfBlades> | undefined;
   const leftGoal = goalMesh(-PITCH_L / 2),
     rightGoal = goalMesh(PITCH_L / 2);
-  scene.add(shadows.mesh, perimeter(), leftGoal, rightGoal);
-  const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower);
-  const flags = supporterFlags(opts.home, opts.away);
-  scene.add(stands.group, upperTier(opts.home, opts.away, opts.teamNames), flags.mesh);
+  scene.add(shadows.mesh, perimeter(opts.teamNames), leftGoal, rightGoal);
+  // Tam maçta kale arkası kamerası yok, taraftarlar panoya yakın oturabilir.
+  const endGap = opts.continuous ? 10.5 : undefined;
+  const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower, endGap);
+  const flags = supporterFlags(opts.home, opts.away, endGap);
+  scene.add(stands.group, upperTier(opts.home, opts.away, opts.teamNames, endGap), flags.mesh);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -320,12 +325,17 @@ export function createGoalScene(
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
+  const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
+  bodies.forEach(kitDaylight);
+  const projected = opts.lowPower ? projectedShadows(bodies) : null;
+  if (projected) scene.add(projected.mesh);
+
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.56, 0.605, 56),
+    new THREE.RingGeometry(0.48, 0.498, 56),
     new THREE.MeshBasicMaterial({
       color: 0xfde06e,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.54,
       side: THREE.DoubleSide,
     }),
   );
@@ -335,6 +345,7 @@ export function createGoalScene(
   scene.add(ring);
 
   const ball = createBall();
+  daylight(ball.mesh.material);
   const contactPoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
 
@@ -358,12 +369,12 @@ export function createGoalScene(
       const wide = mode === "wide";
       const close = mode === "close";
       const attack = THREE.MathUtils.smoothstep(Math.abs(bx), 25, 51);
-      const x = bx * (wide ? 0.65 : close ? 1 : 0.96);
+      const x = bx * (wide ? 0.65 : close ? 1 : 1 + attack * 0.027);
       const z = bz * (wide ? 0.42 : 1);
       target.pos.set(
-        wide ? x : close ? bx * 0.934 : x - Math.sign(bx) * attack * 11,
-        wide ? 62 : close ? 2.33 : 15.9 - attack * 3.9,
-        z + (wide ? 38 : close ? 7.4 : 30 - attack * 7),
+        wide ? x : close ? bx * 0.93 - 1.8 : x - Math.sign(bx) * attack * 9 - 2.4 * (1 - attack),
+        wide ? 56 : close ? 1.79 : 10.95 - attack * 0.45,
+        z + (wide ? 36 : close ? 5.9 : 22.1 + attack * 1.4),
       );
       target.look.set(x, close ? 0.95 : 0.5, z);
     } else if (mode === "behindGoal") {
@@ -608,11 +619,17 @@ export function createGoalScene(
           const flat = hip ? 1 - THREE.MathUtils.smoothstep(hip.y, 0.32, 0.8) : 0;
           const px = hip?.x ?? rig.group.position.x + dx * cos + dz * sin,
             pz = hip?.z ?? rig.group.position.z - dx * sin + dz * cos;
-          shadows.put(shadowCount++, px, pz, 1.15 + flat * 0.79, 0.8, rig.group.rotation.y);
-          // Hafif modda ikinci bir gölge haritası yerine güneşe ters yönde yumuşak iz.
-          if (opts.lowPower) shadows.put(shadowCount++, px + 0.52, pz - 0.36, 1.89, 0.56, 0.6);
+          shadows.put(
+            shadowCount++,
+            px,
+            pz,
+            (1.0 + flat * 0.79) * (1 - 0.6 * THREE.MathUtils.smoothstep(foot?.y ?? 0, 0.13, 0.65)),
+            0.76,
+            rig.group.rotation.y,
+          );
+
           // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
-          if (rig.shadowJoints && !opts.lowPower && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
+          if (rig.shadowJoints && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
             for (const joint of rig.shadowJoints) {
               joint.getWorldPosition(shadowPoint);
               const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
@@ -632,8 +649,14 @@ export function createGoalScene(
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
       ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump, spin);
-      const shadow = 0.48 + Math.min(0.45, ballHeight * 0.15);
-      shadows.put(shadowCount++, ball.mesh.position.x, ball.mesh.position.z, shadow, shadow);
+      const shadow = 0.43 + Math.min(0.19, ballHeight * 0.09);
+      shadows.put(
+        shadowCount++,
+        ball.mesh.position.x + ballHeight * 0.97,
+        ball.mesh.position.z - ballHeight * 0.67,
+        shadow,
+        shadow,
+      );
       shadows.mesh.count = shadowCount;
       shadows.mesh.instanceMatrix.needsUpdate = true;
       let sx = bx;
@@ -718,6 +741,15 @@ export function createGoalScene(
           }
         }
       }
+      if (mode === "close" || mode === "shooter") {
+        if (!blades) {
+          blades = turfBlades();
+          scene.add(blades);
+        }
+        blades.visible = true;
+        blades.position.set(bx, 0, bz);
+      } else if (blades) blades.visible = false;
+      projected?.update();
       renderer.render(scene, camera);
     },
     resize(width, height) {

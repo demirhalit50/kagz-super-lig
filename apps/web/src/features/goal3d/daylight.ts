@@ -1,0 +1,243 @@
+import * as THREE from "three";
+
+// Uzak tribünün çatısı ve taşıyıcıları. Hem zeminde hem forma üzerinde aynı dünya koordinatı.
+const shade = `
+float roofShade(vec3 p){
+  vec2 q=p.xz-vec2(.97,-.67)*p.y;
+  float edge=q.y+17.4-.19*q.x+.0016*q.x*q.x;
+  float roof=1.-smoothstep(-.58,.58,edge);
+  float post=abs(fract((q.x+q.y*.58)/6.)-.5)*6.;
+  float crossbar=1.-smoothstep(.05,.46,abs(edge-1.25));
+  float truss=(1.-smoothstep(.06,.39,post))*(1.-smoothstep(.9,1.6,edge));
+  return max(roof,max(crossbar,truss)*.41);
+}
+vec3 pitchPosition(){
+  return cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+}
+`;
+
+/** Herhangi bir yeni gölge haritası veya tam ekran geçişi gerektirmez. */
+const lit = new WeakSet<THREE.MeshStandardMaterial>();
+export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
+  if (lit.has(mat)) return;
+  lit.add(mat);
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + "-day-" + Number(turf);
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", shade + "\nvoid main() {")
+      .replace(
+        "#include <opaque_fragment>",
+        `
+      vec3 world=pitchPosition();
+      float shelter=roofShade(world);
+      outgoingLight*=mix(vec3(1.),vec3(.38,.50,.74),shelter);
+      #include <opaque_fragment>
+    `,
+      );
+    if (!turf) return;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+      #include <map_fragment>
+      vec2 p=pitchPosition().xz;
+      #ifdef USE_MAP
+        // Çim bıçağı, biçme yönü ve metre ölçeğinde ton farkı için tek doku.
+        float leaf=clamp(diffuseColor.g/.23,.35,2.15);
+        vec3 sward=texture2D(map,mat2(.8,.6,-.6,.8)*p*.027).rgb;
+        float broad=clamp((sward.g-.23)*.67,-.11,.12);
+      #else
+        float leaf=1.;
+        float broad=0.;
+      #endif
+      float strip=smoothstep(-.039,.039,sin(p.x*.53856));
+      float row=smoothstep(-.065,.065,sin(p.y*.5544));
+      vec3 grass=mix(vec3(.029,.147,.042),vec3(.052,.205,.054),strip);
+      grass+=vec3(.004,.009,.003)*row;
+      grass*=1.+(leaf-1.)*.63+broad*.63;
+      #ifdef USE_MAP
+        float blade=texture2D(map,vec2(-p.y,p.x)*.76).g;
+        grass*=1.+clamp((blade-.23)*.8,-.13,.17);
+      #endif
+      grass+=vec3(.008,.006,-.006)*smoothstep(-.06,.14,broad);
+      float apron=smoothstep(-.1,.1,max(abs(p.x)-52.5,abs(p.y)-34.));
+      grass=mix(grass,vec3(.018,.091,.049)*(.83+.17*leaf),apron);
+      float track=smoothstep(3.55,3.59,max(abs(p.x)-52.5,abs(p.y)-34.));
+      diffuseColor.rgb=mix(grass,vec3(.026,.035,.052)*(.68+.32*leaf),track);
+    `,
+    );
+  };
+}
+
+export function kitDaylight(group: THREE.Group) {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      daylight(obj.material);
+    }
+  });
+}
+
+// Düşük güçte ikinci kamera ve gölge haritası yok. Eklemleri güneş yönünde
+// zemine izdüşür. Kol ve bacakların gölgesi animasyonla birlikte hareket eder.
+export function projectedShadows(groups: THREE.Group[]) {
+  const bones = [
+    "pelvis",
+    "spine_03",
+    "Head",
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l",
+    "upperarm_r",
+    "lowerarm_r",
+    "hand_r",
+    "thigh_l",
+    "calf_l",
+    "foot_l",
+    "thigh_r",
+    "calf_r",
+    "foot_r",
+  ];
+  const spans: [number, number, number][] = [
+    [0, 1, 0.45],
+    [1, 2, 0.29],
+    [2, 2, 0.29],
+    [3, 4, 0.16],
+    [4, 5, 0.13],
+    [6, 7, 0.16],
+    [7, 8, 0.13],
+    [9, 10, 0.23],
+    [10, 11, 0.18],
+    [12, 13, 0.23],
+    [13, 14, 0.18],
+  ];
+  const skeletons = groups.map((group) => ({
+    group,
+    joints: bones.map((name) => group.getObjectByName(name)),
+  }));
+  const mesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `varying vec2 vPoint;
+     void main(){
+       vPoint=uv*2.-1.;
+       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+     }`,
+      fragmentShader: `varying vec2 vPoint;
+     void main(){
+       float fall=length(vec2(max(0.,abs(vPoint.x)-.56)*2.27,vPoint.y));
+       gl_FragColor=vec4(.018,.045,.075,.29*(1.-smoothstep(.27,1.,fall)));
+     }`,
+    }),
+    groups.length * spans.length,
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  const matrix = new THREE.Matrix4();
+  const points = bones.map(() => new THREE.Vector3());
+  function update() {
+    mesh.count = 0;
+    for (const { group, joints } of skeletons) {
+      if (!group.visible) continue;
+      group.updateMatrixWorld(true);
+      joints.forEach((bone, i) => {
+        if (!bone) return;
+        const pt = points[i]!.setFromMatrixPosition(bone.matrixWorld);
+        pt.x += pt.y * 0.97;
+        pt.z -= pt.y * 0.67;
+      });
+      for (const [a, b, w] of spans) {
+        if (!joints[a] || !joints[b]) continue;
+        const p = points[a]!,
+          q = points[b]!;
+        const dx = q.x - p.x,
+          dz = q.z - p.z;
+        const len = Math.hypot(dx, dz);
+        const c = len > 0 ? dx / len : 1,
+          s = len > 0 ? dz / len : 0;
+        const width = w + 0.085,
+          length = len + width * 0.66;
+        matrix.set(
+          c * length,
+          0,
+          -s * width,
+          (p.x + q.x) * 0.5,
+          0,
+          1,
+          0,
+          0.008,
+          s * length,
+          0,
+          c * width,
+          (p.z + q.z) * 0.5,
+          0,
+          0,
+          0,
+          1,
+        );
+        mesh.setMatrixAt(mesh.count++, matrix);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  return { mesh, update };
+}
+
+// Yakın planda birkaç santimetrelik çim lifleri. Kökler dünya ızgarasına
+// sabitlenir, kenarlarda yere doğru incelir. Bütün saha için geometri üretilmez.
+export function turfBlades() {
+  const count = 14500;
+  const vertices = new Float32Array(count * 9);
+  const colour = new Float32Array(count * 9);
+  const anchors = new Float32Array(count * 6);
+  let seed = 2026;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < count; i++) {
+    const x = random() * 12 - 6,
+      z = random() * 12 - 6;
+    anchors.set([x, z, x, z, x, z], i * 6);
+    const l = random() * 0.019 + 0.011;
+    const w = 0.002 + random() * 0.006;
+    const h = (random() - 0.5) * 0.017;
+    vertices.set([x - w, 0, z, x + w, 0, z, x + h, l, z + 0.007], i * 9);
+    const k = random();
+    colour.set(
+      [0.03, 0.135, 0.035, 0.023, 0.12, 0.03, 0.036 + 0.1 * k, 0.14 + 0.19 * k, 0.04 + 0.04 * k],
+      i * 9,
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(colour, 3));
+  geo.setAttribute("anchor", new THREE.BufferAttribute(anchors, 2));
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.47,
+    depthWrite: false,
+  });
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "attribute vec2 anchor;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+    #include <begin_vertex>
+    vec2 focus=modelMatrix[3].xz;
+    transformed.xz+=mod(anchor-focus+6.,12.)-6.-anchor;
+    vec3 field=(modelMatrix*vec4(transformed,1.)).xyz;
+    float edge=max(abs(field.x)-52.5,abs(field.z)-34.);
+    transformed.y*=1.-smoothstep(4.,5.9,length(transformed.xz));
+    transformed.y-=.004+smoothstep(.0,.2,edge);
+    `,
+      );
+  };
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 1;
+  mesh.visible = false;
+  return mesh;
+}
