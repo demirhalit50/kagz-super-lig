@@ -193,3 +193,33 @@ describe("Temas mesafesi ve koşudan müdahale", () => {
     expect(groundPlay(frame, list, 2.85, 1).cues.home[1]).toBeUndefined();
   });
 });
+
+it("pas alıcısına yalnızca top yerde ve aynı hızla giderken bağlanır", () => {
+  const carrier = { side: "home" as const, slot: 1 };
+  const run = frames.map((f, i): PositionFrame => ({
+    ...f,
+    home: [0, 0, 430 + i * 20, 340],
+    ball: [436 + i * 20, 340],
+  }));
+  const current = run[5]!;
+  const motion = { frames: run, interval: 0.5, lineups: initial };
+  const cue = (swapped = false, height = 0, sentOff = new Set<string>()) =>
+    groundPlay(
+      swapped ? mirrorFrame(current) : current,
+      [],
+      2.5,
+      height,
+      swapped,
+      { ...motion, sentOff },
+      carrier,
+    ).cues.home[1];
+  expect(cue()).toMatchObject({ kind: "carry", weight: 1 });
+  expect(cue(true)?.weight).toBeCloseTo(1);
+  expect(cue(false, 0.6)).toBeUndefined();
+  expect(cue(false, 0, new Set(["h"]))).toBeUndefined();
+  // Top alıcının bir an için ayağının dibinde olsa da yanından geçiyor.
+  run[4]!.ball[0] -= 70;
+  run[6]!.ball[0] += 70;
+  expect(cue()).toBeUndefined();
+  expect(cue(true)).toBeUndefined();
+});

@@ -434,7 +434,15 @@ export function createGoalScene(
       snap = false,
       cameraCut = false,
     }) {
-      const { frame, cues } = groundPlay(record, contacts, t, ballHeight, swapped, movement);
+      const { frame, cues } = groundPlay(
+        record,
+        contacts,
+        t,
+        ballHeight,
+        swapped,
+        movement,
+        live?.carrier,
+      );
       const dt = lastT === null || snap ? 0 : t - lastT;
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
       const jump = snap || lastT === null || dt < 0;
@@ -458,11 +466,11 @@ export function createGoalScene(
       leftGoal.updateNet(hit);
       rightGoal.updateNet(hit);
       const rebound = hit ? 1 - THREE.MathUtils.smoothstep(hit.age, 0.08, 0.65) : 0;
-      ball.move(
+      const radius = BALL_R * ball.mesh.scale.x;
+      ball.mesh.position.set(
         hit ? THREE.MathUtils.lerp(bx, hit.side * (PITCH_L / 2 + hit.depth), rebound) : bx,
+        radius + ballHeight,
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
-        ballHeight,
-        jump,
       );
       let nearest = Infinity;
       let shadowCount = 0;
@@ -513,7 +521,9 @@ export function createGoalScene(
                   1.15,
                   2.65,
                 )
-              : THREE.MathUtils.smoothstep(distance, 0.75, 1.25);
+              : c.carrying
+                ? THREE.MathUtils.smoothstep(distance, 1.1, 1.65)
+                : THREE.MathUtils.smoothstep(distance, 0.75, 1.25);
             const w = c.weight * (1 - fade);
             if (w > weight) {
               weight = w;
@@ -526,6 +536,9 @@ export function createGoalScene(
         ball.mesh.position.lerp(contactPoint, weight);
         ball.mesh.position.y = Math.max(ball.mesh.position.y, BALL_R * ball.mesh.scale.x);
       }
+      // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
+      ballHeight = Math.max(0, ball.mesh.position.y - radius);
+      ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump);
       const shadow = 0.48 + Math.min(0.45, ballHeight * 0.15);
       shadows.put(shadowCount++, ball.mesh.position.x, ball.mesh.position.z, shadow, shadow);
       shadows.mesh.count = shadowCount;
