@@ -158,3 +158,17 @@ it("geri sarma, uzun atlama ve aramada hayalet vuruş çizmez", () => {
   sample(m.actions, p.release - 1, false);
   expect(sample(m.actions, p.release + 0.1, false)).toBeUndefined();
 });
+
+it("şut planı maç kadrosundan gelir ve devre değişiminde aynı teknik korunur", () => {
+  const lineup = {
+    home: [{ slot: 1, playerId: "h", shirtNumber: 8, position: "AM", name: "Orta saha" }],
+    away: [],
+  } as MatchLineups;
+  const action = alignActions(clipActions(events, lineup, { start: 0, end: 5 }), frames)[0]!;
+  expect(action.position).toBe("AM");
+  expect(action.technique?.kind).toBe("instep");
+  expect(action.drive?.kind).toBe(action.technique?.kind);
+  const reverse = motionWindow(events, lineup, frames, 0.5, 2, true).actions[0]!;
+  expect(reverse.technique).toEqual(action.technique);
+  expect(reverse.drive).toEqual(action.drive);
+});

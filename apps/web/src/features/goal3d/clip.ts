@@ -1,3 +1,4 @@
+import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
   prepareBall,
   type Preparation,
@@ -351,6 +352,9 @@ export interface ClipAction {
   /** Kurtarışın bağlı olduğu şut ve kalecinin itişe başladığı maç saniyesi. */
   shotSeq?: number;
   reactAt?: number;
+  read?: ReturnType<typeof readStrike>["read"];
+  position?: string;
+  technique?: StrikePlan;
   parry?: boolean;
   /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
   reboundShot?: number;
@@ -476,6 +480,7 @@ export function clipActions(
           woodwork: !!next.woodwork,
           height: next.type === "block" ? 0.28 : shotEnd(e, next),
         };
+      if (action.target) action.position = now?.[side].find((p) => p.slot === slot)?.position;
       if (KEEPER_SAVES.has(kind) && prev?.type === "shot") {
         action.reach = { height: shotEnd(prev, e), lateral: 0 };
         action.shotSeq = prev.seq;
@@ -901,9 +906,8 @@ export function alignActions(
         a.target = { ...a.target, time: hit.t, height: (hit.ballHeight ?? 0) / 10 };
       }
     }
-    const f = a.target
-      ? aligned.find((s) => s.shotSeq === a.variant && s.flight)?.flight
-      : undefined;
+    const save = a.target ? aligned.find((s) => s.shotSeq === a.variant && s.flight) : undefined;
+    const f = save?.flight;
     const end = f?.end ?? a.target?.time ?? release + 0.4;
     const start = at(release);
     const [ox, oz] = toWorld(...start.ball);
@@ -966,6 +970,32 @@ export function alignActions(
     }
     const dx = goalX - x,
       dz = goalZ - z;
+    if (a.target && prep) {
+      const [sx, sz] = toWorld(...spot(at(release - 0.6), a));
+      const vx = Number.isFinite(sx) ? (px - sx) / 0.6 : 0,
+        vz = Number.isFinite(sz) ? (pz - sz) / 0.6 : 0;
+      const distance = Math.hypot(dx, dz);
+      const opponents = start[a.side === "home" ? "away" : "home"];
+      let nearest = Infinity;
+      for (let i = 2; i + 1 < opponents.length; i += 2) {
+        const [cx, cz] = toWorld(opponents[i]!, opponents[i + 1]!);
+        nearest = Math.min(nearest, Math.hypot(x - cx, z - cz));
+      }
+      a.technique = strikePlan({
+        foot: kick.foot,
+        position: a.position,
+        power: kick.power,
+        distance,
+        height: a.target.height,
+        freeKick: a.kind === "kickLong",
+        penalty: a.kind === "penaltyKick",
+        nearest,
+        speed: Math.hypot(vx, vz),
+        lateral: (kick.foot * (vx * dz - vz * dx)) / distance,
+        offset: (kick.foot * ((x - px) * dz - (z - pz) * dx)) / distance,
+        angle: Math.atan2(Math.abs(dz), Math.abs(dx)),
+      });
+    }
     const path = drivePath(
       release,
       end,
@@ -975,10 +1005,15 @@ export function alignActions(
       dz,
       a.target?.height ?? 0,
       kick.power,
-      f?.curl ?? 0,
+      (direct ? a.technique?.bend : undefined) ?? f?.curl ?? 0,
+      a.technique?.kind,
     );
     if (direct) {
       a.drive = path;
+      if (save?.reach && a.technique) {
+        const hit = save.t + ACTION_LEAD[save.kind];
+        Object.assign(save, readStrike(path, save.reach.side ?? 1, hit, save.t, !!save.followUp));
+      }
       if (f) {
         f.x = x;
         f.z = z;
@@ -999,7 +1034,12 @@ export function alignActions(
     const yaw = Math.atan2(dx - 2.32 * path.bend * dz, dz + 2.32 * path.bend * dx);
     const [bx, bz] = toWorld(...spot(at(release - 0.4), a));
     const across = (px - bx) * Math.cos(yaw) - (pz - bz) * Math.sin(yaw);
-    a.stance = { x, z, yaw, approach: Math.max(-0.55, Math.min(0.55, across * 0.42)) };
+    a.stance = {
+      x,
+      z,
+      yaw,
+      approach: Number.isFinite(across) ? Math.max(-0.55, Math.min(0.55, across * 0.42)) : 0,
+    };
     a.kick = kick;
   }
   return aligned;

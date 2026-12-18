@@ -1,3 +1,5 @@
+import type { StrikePlan } from "./technique";
+import { BALL_R } from "./ball";
 import * as THREE from "three";
 
 // Analitik iki kemik çözümü. Diz, klibin mevcut bükülme düzleminde kalır.
@@ -28,6 +30,10 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     const solePoint = (z: number) =>
       c.worldToLocal(new THREE.Vector3(i ? -0.127 : 0.127, -0.009, z));
     return {
+      bind: c.getWorldQuaternion(new THREE.Quaternion()).normalize(),
+      scale: c.getWorldScale(new THREE.Vector3()),
+      contact: new THREE.Vector3(),
+      kind: undefined as StrikePlan["kind"] | undefined,
       toe: root.getObjectByName("ball" + end),
       a,
       b,
@@ -120,6 +126,85 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       .normalize();
   }
 
+  const orientation = new THREE.Quaternion(),
+    euler = new THREE.Euler();
+  type Leg = NonNullable<(typeof legs)[number]>;
+
+  // Ayağın kemik eksenleri saha eksenlerinden farklı. Yönü, bağlanma
+  // pozundaki krampondan başlayarak saha uzayında kur.
+  function face(leg: Leg, yaw: number, pitch: number, w: number) {
+    if (w <= 0) return;
+    remember(leg.c.name);
+    orientation.setFromEuler(euler.set(pitch, yaw, 0, "YXZ")).multiply(leg.bind);
+    angle.copy(leg.c.parent!.getWorldQuaternion(sole)).normalize().invert().multiply(orientation);
+    leg.c.quaternion.slerp(angle, w);
+  }
+
+  function support(foot: number, yaw: number, w: number) {
+    const leg = legs[foot === 1 ? 1 : 0];
+    if (leg) face(leg, yaw, 0, w);
+  }
+
+  // Vuruşa göre tabanı çimin üzerinde tut, sonra kramponu topa doğru
+  // kaydır. Kürenin ilk değdiği yüzey bileğin hedefini belirler.
+  // Bir bacakta aynı teknik sürerken geometri tekrar taranmaz.
+  function calibrate(leg: Leg, foot: number, plan: StrikePlan) {
+    if (leg.kind === plan.kind) return true;
+    const shoe = leg.c.getObjectByName("Boot");
+    if (!(shoe instanceof THREE.Mesh)) return false;
+    const vertices = shoe.geometry.getAttribute("position");
+    orientation
+      .setFromEuler(euler.set(plan.pitch, foot * plan.opening, 0, "YXZ"))
+      .multiply(leg.bind);
+    const vertex = (i: number) =>
+      from.fromBufferAttribute(vertices, i).multiply(leg.scale).applyQuaternion(orientation);
+    let floor = Infinity;
+    for (let i = 0; i < vertices.count; i++) floor = Math.min(floor, vertex(i).y);
+    const y = 0.012 - floor;
+    // Plase ayağın iç kenarında, dış ayak küçük parmak tarafında,
+    // düz vuruş ise bağcıkların ön bölümünde karşılanır.
+    const x = foot * (plan.kind === "placed" ? -0.108 : plan.kind === "outside" ? 0.054 : -0.029);
+    let front = -Infinity;
+    for (let i = 0; i < vertices.count; i++) {
+      const p = vertex(i);
+      const depth = BALL_R ** 2 - (p.x + x) ** 2 - (p.y + y - BALL_R) ** 2;
+      if (depth >= 0) front = Math.max(front, p.z + Math.sqrt(depth));
+    }
+    if (!Number.isFinite(front)) return false;
+    leg.contact.set(x, y, -front);
+    leg.kind = plan.kind;
+    return true;
+  }
+
+  function impact(
+    foot: number,
+    plan: StrikePlan,
+    yaw: number,
+    x: number,
+    z: number,
+    across: number,
+    lift: number,
+    swing: number,
+    w: number,
+    lock: number,
+  ) {
+    const leg = legs[foot === 1 ? 0 : 1];
+    if (!leg || !calibrate(leg, foot, plan)) return false;
+    face(leg, yaw + foot * plan.opening, plan.pitch, lock);
+    if (w <= 0) return true;
+    const { a, b, c, contact } = leg;
+    a.getWorldPosition(hip);
+    b.getWorldPosition(knee);
+    c.getWorldPosition(ankle);
+    const dx = contact.x + across,
+      dz = contact.z + swing;
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    goal.set(x + dz * sin + dx * cos, contact.y + lift, z + dz * cos - dx * sin).lerp(ankle, 1 - w);
+    solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
+    return true;
+  }
+
   function strike(foot: number, x: number, y: number, z: number, w: number) {
     const leg = legs[foot === 1 ? 0 : 1];
     if (!leg?.toe || w <= 0) return;
@@ -130,5 +215,5 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     goal.set(x, y, z).sub(toe.getWorldPosition(from)).multiplyScalar(w).add(ankle);
     solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
   }
-  return { release, plant, strike };
+  return { release, plant, strike, impact, support };
 }

@@ -1,3 +1,4 @@
+import { strikePlan } from "./technique";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as THREE from "three";
@@ -754,3 +755,88 @@ it("duran topa çapraz koşar, bitirişte hemen kayıtlı savunma konumuna sıç
   expect(hit.distanceTo(after)).toBeLessThan(0.65);
   expect(at(1.4).x).toBeCloseTo(2, 0);
 });
+
+it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
+  "%s için iki ayakta da taban, diz, krampon açısı ve küre teması tutarlıdır",
+  (kind) => {
+    for (const foot of [-1, 1]) {
+      const { rig, action, bone } = pose("strike", 9);
+      const power = kind === "placed" ? 0.84 : 1;
+      action.target = { time: 1.6, height: kind === "low" ? 0.28 : 1 };
+      const yaw = foot * 1.63;
+      action.stance = { x: 0, z: 0, yaw, approach: 0.3 };
+      action.kick = { foot, power, height: 0 };
+      const plan = strikePlan({
+        foot,
+        power,
+        position: "LW",
+        distance: kind === "outside" || kind === "placed" ? 12 : 26,
+        height: action.target.height,
+        freeKick: kind === "knuckle",
+        penalty: false,
+        speed: 2,
+        lateral: 1,
+        angle: 0.04,
+        offset: kind === "outside" ? 0.45 : 0,
+        nearest: kind === "outside" ? 1.4 : 3,
+      });
+      expect(plan.kind).toBe(kind);
+      action.technique = plan;
+      const hit = foot === 1 ? "l" : "r",
+        base = foot === 1 ? "r" : "l";
+      const ball = new THREE.Vector3(0, 0.11, 0);
+      const shoe = rig.group.getObjectByName("foot_" + hit)!.getObjectByName("Boot") as THREE.Mesh;
+      const vertices = shoe.geometry.getAttribute("position");
+      const v = new THREE.Vector3();
+      function at(phase: number) {
+        rig.update(0, -0.45, ACTION_LEAD.strike + phase, 0, ball, true);
+        shoe.updateWorldMatrix(true, false);
+        let floor = Infinity,
+          gap = Infinity;
+        for (let i = 0; i < vertices.count; i++) {
+          v.fromBufferAttribute(vertices, i).applyMatrix4(shoe.matrixWorld);
+          floor = Math.min(floor, v.y);
+          gap = Math.min(gap, v.distanceTo(ball) - 0.11);
+        }
+        return { gap, floor };
+      }
+      function kneeAngle(end: string) {
+        const knee = bone("calf_" + end);
+        return (
+          (bone("thigh_" + end)
+            .sub(knee)
+            .angleTo(bone("foot_" + end).sub(knee)) *
+            180) /
+          Math.PI
+        );
+      }
+      at(-0.18);
+      const heel = bone("foot_" + base),
+        bent = kneeAngle(hit);
+      const shoulders = bone("upperarm_l").sub(bone("upperarm_r"));
+      expect(at(-0.065).gap).toBeGreaterThan(0.15);
+      for (const t of [-0.012, 0, 0.012]) {
+        const { gap, floor } = at(t);
+        expect(Math.abs(gap)).toBeLessThan(0.01);
+        expect(floor).toBeGreaterThan(-0.003);
+        expect(bone("foot_" + base).distanceTo(heel)).toBeLessThan(0.018);
+      }
+      at(0);
+      const direction = bone("ball_" + hit).sub(bone("foot_" + hit));
+      const opening =
+        foot *
+        Math.atan2(
+          direction.x * Math.cos(yaw) - direction.z * Math.sin(yaw),
+          direction.x * Math.sin(yaw) + direction.z * Math.cos(yaw),
+        );
+      expect(opening).toBeCloseTo(plan.opening, 1);
+      expect(kneeAngle(hit)).toBeGreaterThan(117);
+      expect(kneeAngle(hit)).toBeGreaterThan(bent + 20);
+      expect(kneeAngle(base)).toBeGreaterThan(135);
+      expect(kneeAngle(base)).toBeLessThan(178);
+      at(0.1);
+      expect(shoulders.angleTo(bone("upperarm_l").sub(bone("upperarm_r")))).toBeGreaterThan(0.45);
+      expect(Math.abs(at(0).gap)).toBeLessThan(0.01);
+    }
+  },
+);

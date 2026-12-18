@@ -1,3 +1,4 @@
+import type { DrivenShot } from "./strike";
 import * as THREE from "three";
 
 export const BALL_R = 0.11;
@@ -116,7 +117,7 @@ export function createBall() {
   const axis = new THREE.Vector3();
   let lastX = 0,
     lastZ = 0;
-  function move(x: number, z: number, height: number, snap: boolean) {
+  function move(x: number, z: number, height: number, snap: boolean, shot?: DrivenShot) {
     const r = BALL_R * mesh.scale.x;
     axis.set(z - lastZ, 0, lastX - x);
     lastX = x;
@@ -126,8 +127,10 @@ export function createBall() {
     else if (distance > 0) {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
-      axis.y = distance * air * 0.27;
-      const spin = 1 - 0.78 * air;
+      const curve = shot?.kind === "placed" || shot?.kind === "outside";
+      axis.y = distance * (curve ? Math.sign(shot.bend) * 1.35 : air * 0.27);
+      // Az dönüşlü serbest vuruş 25 metrede yaklaşık yarım tur döner.
+      const spin = shot?.kind === "knuckle" ? 0.014 : curve ? 0.32 : 1 - 0.78 * air;
       mesh.rotateOnWorldAxis(axis.normalize(), (spin * distance) / BALL_R);
     }
     mesh.position.set(x, r + height, z);

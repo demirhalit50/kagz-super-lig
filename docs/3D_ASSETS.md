@@ -4,6 +4,21 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Şut tekniği ve vücut hareketi
+
+- **V4 · Vuruş yüzeyi.** `technique.ts` plase için kalçayı ve ayağı açar. Ayak üstünde bilek aşağı bakar. Dış ayak için top vuran bacağın dışına kaçmış, rakip yakın ve koşu o tarafa yönelmiş olmalıdır. Alçak hedefte sert vuruşun yayı kısalır. Uzaktan, kaleye doğru ve güçlü bir serbest vuruşta ölü yaprak seçilebilir. Dönüşü düşüktür ve sınırlı yanal sapmanın ardından top hızla alçalır. Aynı vuruş her tekrarda aynı yolu izler.
+- **V5 · Son adım.** Mesafe, mevki, koşu hızı, yanal hareket ve rakibin uzaklığı seçimde etkilidir. Baskı altında salınım kısalır. Oyuncunun mevcut koşu ritmi, kol hareketi ve biliniyorsa kondisyonu hazırlığı değiştirir. Maç kadrosunda kart puanları ve baskın ayak bilgisi yoktur. Vuruş ayağı topun oyuncuya göre konumundan çıkarılır.
+- **V6 · Kaleci.** Topun ilk teğeti ve açısı, itiş öncesi ağırlık aktarımını yönlendirir. Kaleci falsolu veya az dönen topu daha geç okur. Seken topta ikinci hazırlık adımı atmaz. Kaydedilmiş kurtarış anı ve hedefi korunur.
+- **V7 · İskelet.** Karşı omuz açılırken kalça gerilir, destek dizi yük alır. Önce kalça ve uyluk öne gelir, ardından diz açılır. Destek tabanı sabit kalır. Vuran ayağın bilek hedefi, görünür kramponun tepe noktalarının 11 cm yarıçaplı küreye ilk değdiği yerden hesaplanır. Bu hesap yalnızca teknik değiştiğinde tekrarlanır.
+
+Bunlar 3D gösterim kararlarıdır. Sayılar oyun ölçeğine uyarlanmıştır. Kayıtlı skor, şut olayı, çarpışma ve varış anı korunur. Kafa, vole ve röveşata kendi animasyonlarını kullanır. Yeni model, hareket kaydı, doku veya sunucu verisi eklenmedi.
+
+### Hareket referansları
+
+- [Shan ve Westerhoff, 2005](https://pubmed.ncbi.nlm.nih.gov/15807377/) tam vücut hareketinde karşı omuz ile vuran kalçanın koordinasyonunu inceledi. [Kellis ve Katis, 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3786235/) uyluk, alt bacak ve ayaktaki hızlanma sırasını özetliyor.
+- [Nunome ve arkadaşları, 2002](https://pubmed.ncbi.nlm.nih.gov/12471312/) ve [Levanon ve Dapena, 1998](https://pubmed.ncbi.nlm.nih.gov/9624652/) üç boyutlu çekimlerle iç yüz ve ayak üstü vuruşları karşılaştırıyor. Plasede kalça dışa açılıyor, ayağın iç yüzü topa dönüyor ve ayak daha düşük hızla geliyor.
+- [Az dönüşlü top deneyi, 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9182928/) ve [penaltılarda yön tahmini, 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6162804/) uçuş ve kaleci hareketi için referans alındı. Görsel sapma ve tepki süreleri bu oyuna özgü yaklaşık değerlerdir.
+
 ## Şutta temas ve vuruş sonrası adım
 
 - **V1 · Temas.** Kontrol edilmiş topta son 150 ms boyunca konum sabit kalır. Gelen top hızlıysa hareket sürer. Vuruş anındaki hedef, 11 cm yarıçaplı top ile krampon yüzeyi arasındaki farkın 1 cm altında olmasıdır. İki ayak ve yerden pas için testler modelin krampon köşelerini ölçer.

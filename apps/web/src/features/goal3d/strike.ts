@@ -1,3 +1,5 @@
+import type { StrikeKind } from "./technique";
+
 // Topu kontrol eden ayağın konumu ile şutun başlangıcı aynı noktadır.
 // Konumlar kayıt yönünde metre, saatler maç saniyesi.
 export interface Preparation {
@@ -26,6 +28,7 @@ export function prepareBall(p: Preparation, t: number, sign: number): [number, n
 /** Ayaktan çıkan şutun saha düzlemindeki iki ucu ve görsel uçuşu.
  * Süre ile sonuç kayıttan gelir. Rakamlar metre ve maç saniyesidir. */
 export interface DrivenShot {
+  kind?: StrikeKind;
   release: number;
   end: number;
   x: number;
@@ -50,6 +53,7 @@ export function drivePath(
   height: number,
   power: number,
   bend: number,
+  kind?: StrikeKind,
 ): DrivenShot {
   const distance = Math.hypot(dx, dz);
   const duration = end - release;
@@ -58,7 +62,7 @@ export function drivePath(
   const mean = distance / duration;
   const drag = Math.min(
     0.68,
-    distance * (0.014 + 0.011 * power),
+    distance * (kind === "placed" ? 0.014 : 0.014 + 0.011 * power),
     Math.max(0, Math.log(38 / mean) * 1.8),
   );
   // Motorun seyrek örneklerinde bekleme de uçuş süresine girebilir.
@@ -66,8 +70,16 @@ export function drivePath(
   // Çok yakında, topa erişilen kare ile eldivenin durduğu kare
   // arasındaki beklemeyi uçuşun sonuna yay. İlk hızın büyümesini sınırla.
   const settle = Math.max(0, Math.min(0.78, (11 - mean) / 8));
-  const lift = Math.min(4.905 * duration ** 2, distance * (0.17 - 0.098 * power), 5.1);
+  // Ölü yaprakta topun düşüşü son üçte birlik kısımda belirginleşir.
+  // Yerden sert vuruşta yapay bir ikinci tepe oluşturma.
+  const lift =
+    kind === "knuckle"
+      ? Math.min(6.5, distance * 0.245)
+      : kind === "low"
+        ? Math.min(0.32, distance * 0.023)
+        : Math.min(4.905 * duration ** 2, distance * (0.17 - 0.098 * power), 5.1);
   return {
+    kind,
     release,
     end,
     x,
@@ -93,12 +105,20 @@ export function driveProgress(path: DrivenShot, t: number) {
 
 export function driveHeight(path: DrivenShot, t: number) {
   const u = driveProgress(path, t);
-  return u * (path.height + path.lift * (1 - u));
+  const drop = path.kind === "knuckle" ? 1 + 0.65 * u * u : 1;
+  return u * (path.height + path.lift * (1 - u) * drop);
 }
 
 export function drivePosition(path: DrivenShot, t: number, sign: number): [number, number] {
   const u = driveProgress(path, t);
-  const curve = path.bend * 4 * u * (1 - u) * (0.58 + 0.84 * u);
+  // Girdap sapması iki uçta da konumu ve ilk teğeti korur. Geri
+  // sarıldığında ve diğer yarı saha görünümünde aynı izi verir.
+  const flutter =
+    path.kind === "knuckle"
+      ? (16 * u ** 2 * (1 - u) ** 2 * (0.2 * Math.sin(12 * u) - 0.09 * Math.sin(19 * u))) /
+        Math.hypot(path.dx, path.dz)
+      : 0;
+  const curve = flutter + path.bend * 4 * u * (1 - u) * (0.58 + 0.84 * u);
   return [
     sign * (path.x + path.dx * u - path.dz * curve),
     sign * (path.z + path.dz * u + path.dx * curve),
