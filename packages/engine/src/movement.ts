@@ -1,4 +1,5 @@
 import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@kagz/shared";
+import { nextGroundPass, passRhythm } from "./pass-rhythm";
 import { tiredness } from "./condition";
 import type { RoleBias } from "./model";
 import { styledBias, type PersonalStyle } from "./play-style";
@@ -410,7 +411,9 @@ const len = (x: number, y: number) => Math.sqrt(x * x + y * y);
 const sideIndex = (s: Side) => (s === "home" ? 0 : 1);
 
 interface Flight {
-  /** Tek vuruşa (kafa, vole) giden havadan top: vurana iner, yuvarlanmaz. */
+  /** Alıcının ilk kontrol mesafesi (m). */
+  touch?: number;
+  /** Tek vuruşa (pas, kafa, vole) giden top vurana gelir, yuvarlanmaz. */
   drop?: boolean;
   sx: number;
   sy: number;
@@ -518,9 +521,12 @@ export function simulateMovement(
   const speed = new Float64Array(N);
   const accel = new Float64Array(N);
   const carry = new Float64Array(N);
+  const combinationSkill = new Float64Array(N);
 
   const setPlayer = (idx: number, p: EnginePlayer) => {
     const a = p.attributes;
+    combinationSkill[idx] =
+      (2 * a.technical.firstTouch + a.technical.passing + a.mental.decisions) / 4;
     speed[idx] = SPEED_MIN + (SPEED_RANGE * (a.physical.pace - 1)) / 19;
     accel[idx] = ACCEL_MIN + (ACCEL_RANGE * (a.physical.agility - 1)) / 19;
     carry[idx] = CARRY_MIN + (CARRY_RANGE * (a.technical.dribbling - 1)) / 19;
@@ -585,6 +591,7 @@ export function simulateMovement(
   let controlledBy = -1;
   /** Ver-kaç: son pası veren (−1: yok), pas anı ve yeri (m). */
   let giveGo = -1;
+  let firstTouch = FIRST_TOUCH;
   let giveGoAt = -Infinity;
   let giveGoX = 0;
   let giveGoY = 0;
@@ -628,6 +635,7 @@ export function simulateMovement(
    * çarpan top oradan seker; `hold` verilirse sekme o anda başlar (top o örnekte direkte görünür).
    */
   const land = (fl: Flight, hold?: number) => {
+    firstTouch = fl.touch ?? FIRST_TOUCH;
     bx = fl.ex;
     by = fl.ey;
     rvx = 0;
@@ -654,7 +662,7 @@ export function simulateMovement(
     }
     bz = 0;
     const d = len(fl.ex - fl.sx, fl.ey - fl.sy);
-    // Tek vuruşa gelen havadan top (`drop`) vurana iner, yuvarlanıp geçmez.
+    // Tek vuruşa gelen top (`drop`) vurana iner, yuvarlanıp geçmez.
     if (!fl.fetch && !fl.drop && d > 0.01 && fl.t1 > fl.t0) {
       const arrive = (d / (fl.t1 - fl.t0)) * (1 - fl.ease);
       rvx = ((fl.ex - fl.sx) / d) * arrive;
@@ -832,6 +840,70 @@ export function simulateMovement(
             }
           }
         }
+        // Yayına ham taktik gitmez.
+        // Basış saatini ikinci pasla eşleştirirken normal pasın hızını ve
+        // pasörün bekleme sınırını koru. Kapalı hatta sonradan pas üretme.
+        let pace = k.speed;
+        let linkAt: number | undefined;
+        let touch: number | undefined;
+        if (
+          stepping &&
+          phase === "open" &&
+          k.phase === "open" &&
+          k.speed === BALL_SPEED.pass &&
+          holder >= 0 &&
+          target >= 0 &&
+          holder !== target &&
+          holder < 11 === target < 11 &&
+          k.holder > 0 &&
+          k.kickAt !== undefined &&
+          !k.stray &&
+          !k.via &&
+          !k.block
+        ) {
+          const [ex, ey] = landingOf(kIdx);
+          let space = Infinity;
+          const opponent = k.side === "home" ? 11 : 0;
+          for (let j = opponent; j < opponent + 11; j++)
+            if (now < offAt[j]!) space = Math.min(space, len(px[j]! - ex, py[j]! - ey));
+          const distance = len(ex - bx, ey - by);
+          const n = keyframes[kIdx + 1];
+          const home = k.side === "home";
+          const plan = passRhythm(ins[k.side], {
+            order: subbed[target] ? undefined : personal[k.side][k.holder],
+            technique: combinationSkill[target]!,
+            space,
+            distance,
+            returnPass: n?.holder === holder % 11,
+            forward: home ? ex > bx : ex < bx,
+            counter: onBreak(k.side, now),
+            depth: home ? bx / L : 1 - bx / L,
+          });
+          pace = plan.speed;
+          touch = plan.touch;
+          if (
+            plan.link &&
+            nextGroundPass(k, n) &&
+            len(px[holder]! - bx, py[holder]! - by) <= CONTROL
+          ) {
+            const at = Math.floor((k.t + 1e-9) / dt) * dt;
+            const duration = at - now;
+            const gx = ex - px[target]!,
+              gy = ey - py[target]!;
+            const gap = len(gx, gy);
+            if (
+              duration >= 0.28 &&
+              duration < distance / 9 + 1.3 &&
+              (gap <= CONTROL ||
+                gap < CONTROL + REACH_MARGIN * reachIn(target, duration, gx / gap, gy / gap))
+            ) {
+              // Topu alıcının ayağında bekletme. Pasör en çok bir
+              // adım hazırlanabilir, alıcı kalan sürede koşusunu yapar.
+              if (now + dt <= start + 1.1 && duration - dt > distance / pace) break;
+              linkAt = at;
+            }
+          }
+        }
         // Vuruş: top yuvarlanıyorsa (vuran beklerken de yuvarlanmıştı) olduğu yerden yeniden çıkar.
         rvx = 0;
         rvy = 0;
@@ -841,7 +913,7 @@ export function simulateMovement(
         const arrival = (d: number) =>
           Math.max(
             t0 + d / (MAX_STRETCH * kspeed),
-            Math.min(Math.max(t0 + d / kspeed, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
+            Math.min(Math.max(t0 + d / pace, t0 + 0.2), Math.max(k.t, t0 + 0.2)),
           );
         let cut: [number, number] | null = null;
         if (
@@ -920,7 +992,14 @@ export function simulateMovement(
           ky = via.y;
         }
         const d = len(kx - bx, ky - by);
-        const t1 = arrival(d);
+        // Varış noktasını alıcının koşusuna göre kaydırdıktan sonra
+        // tek pas için gereken ortalama hızı tekrar sınırla (m/s).
+        if (
+          linkAt !== undefined &&
+          (linkAt <= t0 || d < 9 * (linkAt - t0) || d > 20 * (linkAt - t0))
+        )
+          linkAt = undefined;
+        const t1 = linkAt ?? arrival(d);
         const avg = t1 > t0 ? d / (t1 - t0) : 0;
         const shot = kspeed >= BALL_SPEED.shot;
         const ease = cappedEase(easeFor(kspeed), avg, shot ? MAX_LAUNCH_SHOT : MAX_LAUNCH);
@@ -955,7 +1034,8 @@ export function simulateMovement(
           ease,
           ...(loftApex(kspeed, d) > 0 ? { apex: loftApex(kspeed, d) } : {}),
           ...(via && bounceTo ? { z1: via.z, bounce: bounceTo } : {}),
-          ...(oneTouch ? { drop: true } : {}),
+          touch,
+          ...(oneTouch || linkAt !== undefined ? { drop: true } : {}),
         };
         if (k.block && !k.block.back && via && bounceTo) {
           // Korner için auta seken top: sıradaki duran topa (korner) kadar çizgiyi geçsin.
@@ -1402,6 +1482,10 @@ export function simulateMovement(
   let regainSide: Side = possSide;
   let regainAt = -Infinity;
   let regainX = 0;
+  const onBreak = (side: Side, now: number) =>
+    regainSide === side &&
+    now - regainAt < COUNTER_SECONDS &&
+    (side === "home" ? regainX / L : 1 - regainX / L) < COUNTER_FROM_X;
   /**
    * Bu adımdaki koşu (`move`): 1 tam hız (top, pas, pres, markaj, kontra), 2 pas yolunu kapatan
    * (topa yakınlıktan hızlanmaz), 0 tempo.
@@ -1529,6 +1613,12 @@ export function simulateMovement(
     const home = side === "home";
     if (
       idx === giveGo &&
+      (subbed[idx] || personal[side][idx % 11]?.positioning !== "holdPosition") &&
+      !(
+        ins[side].fullBackRuns === "stay" &&
+        slot.x <= FULLBACK_SLOT.maxX &&
+        Math.abs(slot.y - 0.5) >= FULLBACK_SLOT.minY
+      ) &&
       possSide === side &&
       now >= giveGoAt &&
       now - giveGoAt < GIVE_GO_SECONDS &&
@@ -1537,7 +1627,13 @@ export function simulateMovement(
       // Ver-kaç: pası verdiği yerden ileri boşluğa, biraz içe.
       const gx = home ? giveGoX / L : 1 - giveGoX / L;
       const gy = home ? giveGoY / W : 1 - giveGoY / W;
-      if (gx >= GIVE_GO_FROM) return [gx + GIVE_GO_RUN / L, gy + (0.5 - gy) * 0.15];
+      if (gx >= GIVE_GO_FROM) {
+        const distance =
+          onBreak(side, now) && ins[side].transition === "hold"
+            ? 0.5
+            : 1 + 0.09 * (ins[side].tempo - 3);
+        return [gx + (distance * GIVE_GO_RUN) / L, gy + (0.5 - gy) * 0.15];
+      }
     }
     // Bindirme ve derinlemesine koşu: takım topa sahipken (top ayakta ya da paslaşmada).
     if (possSide !== side) return null;
@@ -1735,12 +1831,9 @@ export function simulateMovement(
       for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
       if (!inPos && ph === "open" && !brawl && tIns.marking === "man") assignMarks(side, now);
       // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
-      const regainRel = home ? regainX / L : 1 - regainX / L;
       const counterRun =
-        inPos && ph === "open" && regainSide === side && now - regainAt < COUNTER_SECONDS
-          ? regainRel < COUNTER_FROM_X
-            ? COUNTER_RUN[tIns.transition ?? "balanced"]
-            : 0
+        inPos && ph === "open" && onBreak(side, now)
+          ? COUNTER_RUN[tIns.transition ?? "balanced"]
           : 0;
 
       for (let slot = 0; slot < 11; slot++) {
@@ -2168,8 +2261,8 @@ export function simulateMovement(
       controlledBy = holder;
       // İlk dokunuş: top geldiği yönde biraz öne alınır, oyuncu orada durur.
       holdFor = holder;
-      holdX = clamp(px[holder]! + (v > 0 ? (rvx / v) * FIRST_TOUCH : 0), 0.5, L - 0.5);
-      holdY = clamp(py[holder]! + (v > 0 ? (rvy / v) * FIRST_TOUCH : 0), 0.3, W - 0.3);
+      holdX = clamp(px[holder]! + (v > 0 ? (rvx / v) * firstTouch : 0), 0.5, L - 0.5);
+      holdY = clamp(py[holder]! + (v > 0 ? (rvy / v) * firstTouch : 0), 0.3, W - 0.3);
       rvx = 0;
       rvy = 0;
     }

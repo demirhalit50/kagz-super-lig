@@ -4,6 +4,7 @@ import type { StrikeKind } from "./technique";
 // Konumlar kayıt yönünde metre, saatler maç saniyesi.
 export interface Preparation {
   runUp: boolean;
+  firstTime?: boolean;
   start: number;
   ready: number;
   release: number;
@@ -22,7 +23,8 @@ export function prepareBall(p: Preparation, t: number, sign: number): [number, n
   const u = Math.max(0, (t - p.start) / (p.ready - p.start));
   // Kayıttaki bir sonraki örnek şutun hızını da içeriyor olabilir.
   // Kontrollü geliş tek yönde yavaşlar, sekme veya geriye salınım yapmaz.
-  const s = u * (2 - u);
+  // Tek pasta top durmadan, geliş hızıyla ayağa değer.
+  const s = p.firstTime ? u : u * (2 - u);
   return [sign * (p.fromX + (p.x - p.fromX) * s), sign * (p.fromZ + (p.z - p.fromZ) * s)];
 }
 /** Ayaktan çıkan şutun saha düzlemindeki iki ucu ve görsel uçuşu.

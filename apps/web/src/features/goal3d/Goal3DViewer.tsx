@@ -7,12 +7,11 @@ import { lineupNames } from "@/features/match/report";
 import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
-import { planDuels } from "./duels";
+import { planFootwork } from "./duels";
 import { interpolateFrame, lineupsAt } from "@/features/match/replay";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
-  alignActions,
   ballHeight,
   clipActions,
   clipMatchTime,
@@ -202,15 +201,11 @@ interface Replay3DViewerProps extends ReplayData {
 /** 3D tekrar oynatıcısı (gol ve kavga): sahne, oynat / durdur, hız ve kamera. */
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
-  const contacts = useMemo(
-    () => planDuels(events, props.lineups, frames, frameInterval, clip.start, clip.end),
-    [events, props.lineups, frames, frameInterval, clip],
-  );
   const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
   // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
-  const aligned = useMemo(
-    () => alignActions(actions, frames, frameInterval),
-    [actions, frames, frameInterval],
+  const { actions: aligned, contacts } = useMemo(
+    () => planFootwork(events, lineups, frames, frameInterval, clip.start, clip.end, actions),
+    [actions, frames, frameInterval, events, lineups, clip],
   );
   const flights = useMemo(() => shotFlights(events, aligned), [events, aligned]);
   // Top yüksekliği kaydı olmayan eski maçlarda yükseklik olaylardan tahmin edilir.

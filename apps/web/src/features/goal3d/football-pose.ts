@@ -455,6 +455,29 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       )
         return;
     }
+    if (pass && a.kick?.pass) {
+      // İç yüzü pas hattına aç. Tek dokunuşta ayak geriye az gider,
+      // duvar pasında top çıktıktan sonra diz daha erken toparlanır.
+      const quick = a.kick.pass === "first";
+      const compact = a.kick.pass !== "open";
+      const travel =
+        back * (quick ? 4 : 6.3) + through * Math.min(compact ? 4.5 : 6.5, 0.65 * speed);
+      if (
+        feet.impact(
+          foot,
+          { kind: "placed", opening: 1.024, pitch: 0.18 },
+          stance.yaw,
+          stance.x,
+          stance.z,
+          -foot * 0.5 * (back + through),
+          (quick ? 24 : 42) * back ** 2 + 16 * through ** 2,
+          travel + 0.002 * contact,
+          w,
+          w,
+        )
+      )
+        return;
+    }
     const swing =
       back * (pass ? 8 : 13 + 5 * power) + through * Math.min(pass ? 7 : 13, 0.7 * speed);
     const dz = -0.196 + swing + 0.002 * contact;
@@ -469,7 +492,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const p = elapsed - lead;
     const foot = contact?.foot ?? -1;
     const short = kind === "kick" || kind === "keeperPass";
-    const power = (short ? 0.56 : 1) * (contact?.power ?? 1);
+    const quick = contact?.pass === "first";
+    const power =
+      (quick ? 0.34 : contact?.pass === "return" ? 0.44 : short ? 0.56 : 1) * (contact?.power ?? 1);
     const volley = kind === "volley" ? Math.min(1, Math.max(0.38, contact?.height ?? 0.65)) : 0;
     // Destek bacağı önce yük alır. Kalça öne döndükten sonra diz açılır.
     const weight = ramp(0, lead * 0.64, elapsed) * (1 - ramp(0.11, duration - lead, p));
@@ -485,7 +510,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     bend("pelvis", weight * drive, 0, foot * (0.18 - 0.46 * pelvis), -foot * 0.052);
     const hip =
       THREE.MathUtils.lerp(
-        -(0.54 + 0.16 * hard) * load,
+        -(quick ? 0.23 : 0.54 + 0.16 * hard) * load,
         0.51 + 0.26 * power + 0.67 * volley,
         swing,
       ) +
@@ -507,7 +532,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         "foot" + suffix,
         weight,
         active ? 0.36 * power + 0.22 * volley : -0.18,
-        active ? sign * 0.2 * (1 - power) : 0,
+        active ? sign * (contact?.pass ? 0.58 : 0.2 * (1 - power)) : 0,
       );
       bend(
         "upperarm" + suffix,

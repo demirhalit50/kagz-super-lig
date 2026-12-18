@@ -346,7 +346,10 @@ export interface ClipAction {
    */
   toward?: { x: number; z: number };
   /** Vuruş ayağı (+1 sol), topun çıkış hızından güç ve temas yüksekliği (m). */
-  kick?: { foot: number; power: number; height: number };
+  /** Başarılı yerden pasın alıcısı. Seken topu yanlışlıkla yeni pas sayma. */
+  passTarget?: number;
+  /** Vuruş ayağı (+1 sol), topun çıkış yönü ve hızından güç ve temas yüksekliği (m). */
+  kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
   lineAt?: number;
   /** Temasta kaleciye göre yanal mesafe ve topun yerden yüksekliği (m). */
@@ -510,6 +513,10 @@ export function clipActions(
           action.reboundShot = next.seq;
         action.parry =
           e.type === "save" && (next?.type === "corner" || action.reboundShot !== undefined);
+      }
+      if (kind === "kick" && e.type === "pass") {
+        const target = slotOf(e.targetPlayerId, side);
+        if (target !== null) action.passTarget = target;
       }
       out.push(action);
     };
@@ -676,6 +683,7 @@ export function alignActions(
       )
         for (let j = 1; j < 11; j++) if (j !== a.slot) slots.push(j);
       for (const slot of slots) {
+        if (slot === a.passTarget) continue;
         const who = { ...a, slot };
         const prior = rebounds.get(a.variant ?? -1);
         const start = Math.max(contact - KICK_SEARCH.before, prior ?? -Infinity);
@@ -697,6 +705,20 @@ export function alignActions(
             gap(f, spot(f, who)) > near
           ) {
             const out = at(t + 0.2);
+            // Özellikle iade pasında alıcının önünden sekip giden top
+            // da hızla uzaklaşır. Hedef aksi yöndeyse gerçek çıkışı ara.
+            if (a.passTarget !== undefined) {
+              const team = out[a.side];
+              const tx = team[2 * a.passTarget]! - prev.ball[0];
+              const tz = team[2 * a.passTarget + 1]! - prev.ball[1];
+              const vx = out.ball[0] - prev.ball[0],
+                vz = out.ball[1] - prev.ball[1];
+              const distance = Math.hypot(tx, tz);
+              if (distance > 30 && vx * tx + vz * tz < -0.1 * distance * Math.hypot(vx, vz)) {
+                prev = f;
+                continue;
+              }
+            }
             const [x, z] = toWorld(...out.ball);
             const aligned = { ...who, t: prev.t - lead, toward: { x, z } };
             if (a.kind === "header" || a.kind === "bicycle") return aligned;

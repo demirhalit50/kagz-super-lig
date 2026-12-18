@@ -1,10 +1,10 @@
 import { mirrorAir } from "./aerial";
 import { driveHeight } from "./strike";
 import { planCover } from "./cover";
-import { planDuels } from "./duels";
+import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { eventCountAt } from "../match/replay";
-import { alignActions, ballHeight, clipActions, shotFlights } from "./clip";
+import { ballHeight, clipActions, shotFlights } from "./clip";
 
 // Hareket zamanları sunucunun gönderdiği kısa tamponda hesaplanır. Skor, ses ve tribün
 // tepkisi için bu tampon değil, MatchStage'in ortak saate kadar açtığı olaylar kullanılır.
@@ -19,7 +19,15 @@ export function motionWindow(
   // Geriye doğru bekleyen duran toplar ve kadro değişiklikleri de hesaba katılır.
   const start = second - 10;
   const end = second + 5;
-  const actions = alignActions(clipActions(events, initial, { start, end }), frames, interval);
+  const { actions, contacts } = planFootwork(
+    events,
+    initial,
+    frames,
+    interval,
+    start,
+    end,
+    clipActions(events, initial, { start, end }),
+  );
   const recent = events.slice(
     Math.max(0, eventCountAt(events, start) - 1),
     eventCountAt(events, end + 2),
@@ -37,7 +45,7 @@ export function motionWindow(
   return {
     actions,
     cover: planCover(events, initial, frames, interval, second),
-    contacts: planDuels(events, initial, frames, interval, start, end),
+    contacts,
     height(t: number, frame: PositionFrame) {
       const recorded = (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
