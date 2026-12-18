@@ -201,6 +201,13 @@ const shootingStar: Change = (t) => ({
     playerInstructions: [{ playerId: starSlot(t).playerId, focus: "shootMore" }],
   },
 });
+const passingStar: Change = (t) => ({
+  ...t,
+  tactic: {
+    ...t.tactic,
+    playerInstructions: [{ playerId: starSlot(t).playerId, focus: "passMore" }],
+  },
+});
 /** Yıldızın seçilen özellikleri kayar. */
 const starShift =
   (keys: readonly AttributeKey[], delta: number): Change =>
@@ -589,7 +596,19 @@ const SCENARIOS: Scenario[] = [
     group: "oyun tarzı",
     name: "çizgiye in · çalımcı kanatlar (+)",
     option: ins({ crossType: "byline" }),
-    us: shift(wideMen, ["dribbling", "crossing", "pace"], 4),
+    us: shift(wideMen, ["dribbling", "pace"], 4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "çizgiye in · çalımı zayıf kanatlar (−)",
+    option: ins({ crossType: "byline" }),
+    us: shift(wideMen, ["dribbling", "pace"], -4),
+  },
+  {
+    group: "oyun tarzı",
+    name: "çizgiye in · derin blok rakip (−)",
+    option: ins({ crossType: "byline" }),
+    them: ins({ mentality: 1, defensiveLine: 1 }),
   },
   { group: "oyun tarzı", name: "yerden kes · nötr rakip", option: ins({ crossType: "lowCross" }) },
   {
@@ -847,6 +866,29 @@ const SCENARIOS: Scenario[] = [
     group: "oyuncu talimatı",
     name: "forvetler daha çok pas · nötr rakip",
     option: personal(forwards, { focus: "passMore" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha daha çok pas · nötr rakip",
+    option: personal(midfield, { focus: "passMore" }),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "orta saha daha çok pas · pasör orta saha (+)",
+    option: personal(midfield, { focus: "passMore" }),
+    us: shift(midfield, ["vision", "passing"], 4),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız daha çok pas · pasör yıldız (+)",
+    option: passingStar,
+    us: starShift(["vision", "passing"], 5),
+  },
+  {
+    group: "oyuncu talimatı",
+    name: "yıldız daha çok pas · golcü yıldız (−)",
+    option: passingStar,
+    us: starShift(["shooting", "composure"], 5),
   },
   {
     group: "oyuncu talimatı",

@@ -22,6 +22,7 @@ import { noteChoice } from "./decision-log";
 import { goalDifficulty } from "./difficulty";
 import {
   aerialEffect,
+  blockDepth,
   counterChance,
   effectivePressing,
   footraceChance,
@@ -114,6 +115,7 @@ import {
   takerOdds,
 } from "./set-pieces";
 import {
+  bylineCutback,
   bylineDribble,
   crossDefenseOdds,
   crossDefenseOpenPlay,
@@ -139,6 +141,8 @@ import {
   hardTackleOdds,
   keeperHold,
   keeperPassOdds,
+  passMoreCreate,
+  passMorePassOdds,
   patientChance,
   patientOdds,
   pressOnOdds,
@@ -798,6 +802,9 @@ function pass(c: MatchContext): void {
       (personalAt(A, c.holder)?.freeRole
         ? freeRolePassOdds(A.attrs[c.holder]!.mental.vision, strength(c))
         : 1) *
+      (personalAt(A, c.holder)?.focus === "passMore"
+        ? passMorePassOdds(A.attrs[c.holder]!.mental.vision, strength(c))
+        : 1) *
       crossDefenseOpenPlay(D.ps.crossDefense, to.band, to.lane, false, strength(c)) *
       (inBox(to) && from.band >= 3 ? patientOdds(A.ps.shooting, D.ins.mentality, strength(c)) : 1) *
       // Arkaya atılan pas: hız yarışı ve rakip kalecinin çıkışı.
@@ -820,6 +827,7 @@ function pass(c: MatchContext): void {
 
   if (c.rng.chance(p)) {
     const receiver = pickReceiver(A, to, c.rng, c.holder);
+    const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     advance(c, duration);
     c.holder = receiver;
@@ -843,6 +851,16 @@ function pass(c: MatchContext): void {
     if (inBox(to) && from.band >= 3 && c.quality < 2) {
       const patient = patientChance(A.ps.shooting, strength(c));
       if (patient > 0 && c.rng.chance(patient)) c.quality = (c.quality + 1) as ChanceQuality;
+    }
+    // Daha çok pas (oyuncu talimatı): vizyonu iyi pasör arkadaşını daha iyi pozisyona sokar.
+    if (
+      inBox(to) &&
+      from.band >= 3 &&
+      c.quality < 2 &&
+      personalAt(A, passerSlot)?.focus === "passMore"
+    ) {
+      const create = passMoreCreate(A.attrs[passerSlot]!.mental.vision, strength(c));
+      if (create > 0 && c.rng.chance(create)) c.quality = (c.quality + 1) as ChanceQuality;
     }
     if (to.band > from.band) {
       breakPress(c);
@@ -1241,6 +1259,7 @@ function cross(c: MatchContext): void {
         c.zone.band,
         A.attackPace[zoneKey(BOX)]! - D.defPace[zoneKey(OWN_BOX)]!,
         aerialEdge,
+        blockDepth(D.ins.defensiveLine, D.ins.mentality),
         strength(c),
       ) *
       crossDefenseOdds(D.ps.crossDefense, aerialEdge, strength(c)) *
@@ -1256,15 +1275,25 @@ function cross(c: MatchContext): void {
   const delivery = crossDelivery(A.attrs[c.holder]!);
   kickTo(c, BALL_SPEED.cross, c.t);
   if (c.rng.chance(p)) {
-    if (low) {
+    // Çizgiye in (paket 3): çizgiden yapılan orta çoğu zaman geri çevrimdir. Yalnızca talimat
+    // seçiliyse rastgele sayı tüketir.
+    const cutback = bylineCutback(
+      A.ps.crossType,
+      c.zone.band,
+      dribbleSkill(A.attrs[c.holder]!),
+      blockDepth(D.ins.defensiveLine, D.ins.mentality),
+      strength(c),
+    );
+    if (low || (cutback > 0 && c.rng.chance(cutback))) {
       // Yerden kesilen orta: ceza sahasındaki arkadaş ilk vuruşla, ayakla vurur (kafa vuruşundan
-      // biraz iyi bir pozisyon; net pozisyon değil).
+      // biraz iyi bir pozisyon; net pozisyon değil). Geri çevrim: ceza sahasına koşan arkadaş
+      // ayakla, iyi pozisyondan vurur.
       const receiver = pickReceiver(A, BOX, c.rng, c.holder);
       emit(c, "cross", c.pos, c.holder, { target: receiver });
       advance(c, 2);
       c.holder = receiver;
       c.zone = BOX;
-      c.quality = 0;
+      c.quality = low ? 0 : 1;
       keyframe(c);
       return shoot(c, "foot", delivery);
     }
