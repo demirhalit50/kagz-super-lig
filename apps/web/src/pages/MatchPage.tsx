@@ -282,7 +282,7 @@ export function MatchPage() {
                   )}
                 {played && <MatchVerificationPanel fixture={match.data.fixture} />}
                 {played && (
-                  <MatchFixingClaimCard fixture={match.data.fixture} hasClub={!!myClubId} />
+                  <MatchFixingClaimCard fixture={match.data.fixture} myClubId={myClubId ?? null} />
                 )}
               </>
             ) : null}

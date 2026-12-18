@@ -240,6 +240,9 @@ export function mockCreateClaim(
   if (f.status !== "played" || (f.competition ?? "league") !== "league") {
     return { ok: false, status: 409, code: "fixture_not_played", message: "Oynanmamış" };
   }
+  if (f.homeClubId === user.clubId || f.awayClubId === user.clubId) {
+    return { ok: false, status: 409, code: "own_match", message: "Kendi maçın" };
+  }
   const mine = claims.filter((x) => x.userId === user.id);
   if (mine.some((x) => x.fixtureId === fixtureId)) {
     return { ok: false, status: 409, code: "already_claimed", message: "Zaten iddia var" };

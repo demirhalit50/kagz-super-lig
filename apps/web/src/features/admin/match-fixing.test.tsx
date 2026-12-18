@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, MOCK_TOTP_CODE, resetMockSession } from "@/mocks/handlers";
 import { fixtures } from "@/mocks/data";
-import { mockMatchFixingCases } from "@/mocks/match-fixing";
+import { mockCreateClaim, mockMatchFixingCases } from "@/mocks/match-fixing";
 import { MatchFixingClaimCard } from "@/features/match/MatchFixingClaim";
 import { AdminPage } from "@/pages/AdminPage";
 import { MatchFixingPage } from "@/pages/MatchFixingPage";
@@ -110,7 +110,7 @@ describe("şüpheli maçlar (mock)", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <MatchFixingClaimCard fixture={fixture} hasClub />
+        <MatchFixingClaimCard fixture={fixture} myClubId={mockUser.clubId} />
       </QueryClientProvider>,
     );
     expect(await screen.findByText(/3 hakkından 3 tanesi kaldı/)).toBeInTheDocument();
@@ -135,6 +135,27 @@ describe("şüpheli maçlar (mock)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Kararı kaydet" }));
     expect(await screen.findByText("Yerinde bulundu")).toBeInTheDocument();
     expect(screen.getByText(/Karar notu: Haklısın/)).toBeInTheDocument();
+  });
+
+  it("şike iddiası: menajer kendi maçı için iddiada bulunamaz", async () => {
+    const own = fixtures.find(
+      (f) =>
+        f.status === "played" &&
+        (f.competition ?? "league") === "league" &&
+        (f.homeClubId === mockUser.clubId || f.awayClubId === mockUser.clubId),
+    )!;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <MatchFixingClaimCard fixture={own} myClubId={mockUser.clubId} />
+      </QueryClientProvider>,
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container).toBeEmptyDOMElement();
+    expect(mockCreateClaim(own.id, "Kendi maçımda şike vardı, bilerek", mockUser)).toMatchObject({
+      ok: false,
+      code: "own_match",
+    });
   });
 
   it("menajer listeyi göremez", async () => {
