@@ -7,6 +7,7 @@ export interface Delivery {
   end: number;
   height: number;
   block: boolean;
+  miss: boolean;
   cross: boolean;
   markers: { slot: number; position: string }[];
 }
@@ -145,6 +146,13 @@ export function planAir(
     ball = point(f.ball);
   let end = save?.end ?? delivery.end;
   if (!save && delivery.block) end = Math.min(end, release + interval);
+  // Aut olayı, çizgi geçişini gösteren ilk konum karesinden önce gelebilir.
+  // Aradaki tek çizimi (15 kare/sn yayında 200 ms) temasa ayırabilmek
+  // için bu durumda uçuşu topun gerçekten dışarıda olduğu karede bitir.
+  if (!save && delivery.miss && end < release + interval) {
+    const x = at(release + interval).ball[0];
+    if (x <= 0 || x >= PITCH_LENGTH) end = release + interval;
+  }
   if (!save && end < release + 0.16) end = release + interval;
   if (end - release < 0.08 || end - release > 2.6 || at(end).t < end - 0.01) return;
   const target = point(at(end).ball);

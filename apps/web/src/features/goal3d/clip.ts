@@ -494,6 +494,7 @@ export function clipActions(
           shot: t,
           end: next.t,
           block: next.type === "block",
+          miss: next.type === "miss",
           height: next.type === "block" ? 0.48 : shotEnd(e, next),
           cross: prev?.type === "cross" && prev.side === side,
           markers: (now?.[other] ?? [])

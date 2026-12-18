@@ -15,6 +15,7 @@ function play({
   swapped = false,
   marker = "CB",
   closing = false,
+  earlyMiss = false,
 } = {}) {
   const lineups = {
     home: [{ slot: 1, playerId: "h", position }],
@@ -27,7 +28,7 @@ function play({
     ...(off ? [{ type: "redCard", side: "away", t: 0, seq: 0, playerId: "d" }] : []),
     { type: cross ? "cross" : "longBall", side: "home", t: 1.5, seq: 1, playerId: "c" },
     { type: "shot", shotKind: kind, side: "home", t: 1.5, seq: 2, playerId: "h" },
-    { type: "miss", side: "home", t: 3.5, seq: 3 },
+    { type: "miss", side: "home", t: earlyMiss ? 2.7 : 3.5, seq: 3 },
   ] as MatchEvent[];
   const frames: PositionFrame[] = Array.from({ length: 11 }, (_, i) => ({
     t: i / 2,
@@ -36,6 +37,7 @@ function play({
     ball: i <= 3 ? [900, 150] : i === 4 ? [935, 260] : [960 + Math.min(i - 5, 2) * 45, 340],
     ballHeight: i === 3 ? high : i === 4 ? Math.round(high / 2) : 0,
   }));
+  if (earlyMiss) frames[6]!.ball = [1062, 390];
   const raw = clipActions(events, lineups, { start: 0, end: 5 });
   const before = structuredClone(raw);
   const replay = alignActions(raw, frames, 0.5);
@@ -118,4 +120,18 @@ it("yalnızca motorun seçtiği vole uygun mevkide boş ve yüksek bir ortada ma
   expect(play({ kind: "foot" }).a.air).toBeUndefined();
   expect(play({ kind: "bicycle" }).a.air).toBeUndefined();
   expect(play({ high: 0 }).a.air).toBeUndefined();
+});
+
+it("erken yazılmış auta giden kafada 15 kare/sn yayında temas atlanmaz", () => {
+  const { a, m } = play({ earlyMiss: true });
+  const p = a.drive!;
+  expect(p.end).toBe(3);
+  expect(drivePosition(p, p.end, 1)[0]).toBeCloseTo(53.7);
+  for (let i = 0; i < 100; i++) {
+    const clock = contactClock();
+    const now = p.release - (0.2 * i) / 100;
+    clock(m.actions, now, true);
+    const shown = clock(m.actions, now + 0.2, false)?.t ?? now + 0.2;
+    expect(Math.min(Math.abs(now - p.release), Math.abs(shown - p.release))).toBeLessThan(0.01201);
+  }
 });
