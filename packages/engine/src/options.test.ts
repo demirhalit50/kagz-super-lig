@@ -269,6 +269,7 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     expect(buildUpLongBall("long", 0)).toBeGreaterThan(1);
     expect(buildUpLongBall("long", 2)).toBe(1);
     expect(buildUpOdds("short", 0, 1, 1)).toBeGreaterThan(1);
+    expect(buildUpOdds("short", 0, 1, 1)).toBeGreaterThan(buildUpOdds("short", 0, 3, 1));
     expect(buildUpOdds("short", 1, 5, 1)).toBeLessThan(1);
     expect(buildUpOdds("short", 2, 5, 1)).toBe(1);
     expect(buildUpOdds("long", 0, 5, 1)).toBe(1);

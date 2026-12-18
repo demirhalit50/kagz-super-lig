@@ -639,7 +639,16 @@ export const MODEL = {
     buildShort: 0.35,
     buildLong: 2.5,
     /** Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, rakip presine göre (pres başına). */
-    buildPress: 0.18,
+    buildPress: 0.25,
+    /**
+     * Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, presten bağımsız taban (k).
+     * 0.47.0: taban 0 → 0,2, pres 0,18 → 0,25. Önce kısa kurulum kalecinin uzun topunu kesip
+     * karşılığında yalnızca pres farkını alıyordu (0.45.0: dengi rakibe −0,07, pres yapmayan
+     * rakibe +0,01).
+     * Ölçüm (3000 maç): nötr −0,03, pres yapmayan rakip +0,16, yoğun pres −0,03.
+     * TODO(design): katsayılar Hamıbıra onayı bekler.
+     */
+    buildBase: 0.2,
     /** Uzun kurulum: kendi savunma üçlüsünden atılan uzun topun başarı oranı ÷(1+k) (top kaybı). */
     buildLongCost: 1,
     /** Uzun kurulum hava topuna dayanır: hedef bölgedeki kafa gücü farkı başına (özellik puanı). */
@@ -845,6 +854,25 @@ export const MODEL = {
     bylineCross4: 1.35,
     /** Çizgiden orta (geri çevrim açısı) daha isabetli (k). */
     bylineOdds: 0.2,
+    /**
+     * Derinde bekleyen savunmaya karşı çizgiden orta: isabet farkı (1 − k × derinlik) puan
+     * (`blockDepth`; derinlik 1/k'nın üstünde bonus cezaya döner).
+     */
+    bylineOddsBlock: 2,
+    /** Çizgiden (son bant) isabetli ortanın geri çevrim olma olasılığı (ayakla vuruş, iyi pozisyon). */
+    bylineCutback: 0.35,
+    /** Geri çevrim ortayı yapanın çalım becerisine duyarlı (puan başına k). */
+    bylineSkill: 0.4,
+    /**
+     * Derinde bekleyen savunma geri çevrimi keser: tam derin blokta olasılık ×(1−k).
+     * 0.47.0: geri çevrim, çalım becerisi ve derin blok yeni (`bylineCutback`, `bylineSkill`,
+     * `bylineBlock`, `bylineOddsBlock`). Önce çizgiye in son bantta kafa vuruşuna giden ortayı
+     * artırıyordu ve hiçbir rakibe karşı kazandırmıyordu (nötr −0,04, çalımcı kanatlar −0,05).
+     * Ölçüm (3000 maç): nötr (açık savunma) +0,06, derin blok −0,04; çalımcı kanatlarla (+4 çalım
+     * ve hız) attığı gol +0,09, çalımı zayıf kanatlarla 0,00 (puan +0,05 / +0,03).
+     * TODO(design): katsayılar Hamıbıra onayı bekler.
+     */
+    bylineBlock: 1,
     /** Yerden kes: hava gücüne bağlı değil (kafa farkı puan başına k, tersine); kesilmesi kolay (k). */
     lowAerial: 0.15,
     lowCost: 0.2,
@@ -961,6 +989,17 @@ export const MODEL = {
     passMoreShot: 0.7,
     passMorePush: 0.03,
     passMoreDribble: 0.8,
+    /** Daha çok pas: oyuncunun pası vizyonuna duyarlı (puan başına k). */
+    passMoreSkill: 0.1,
+    /**
+     * Daha çok pas: oyuncunun hücum bandından ceza sahasına isabetli pası pozisyonu bir kademe
+     * iyileştirir; olasılık vizyonun ortalamanın üstündeki her 5 puanı için bu kadar.
+     * 0.47.0: önce daha çok pas yalnızca şutu azaltıyordu, pasörün becerisi sayılmıyordu (0.45.0:
+     * pasör orta saha 0,00, forvetler −0,06). Ölçüm (2500 maç): pasör orta saha (+4 vizyon ve pas)
+     * +0,09, pasör yıldız +0,06, sıradan orta saha 0,00, forvetler −0,01, golcü yıldız −0,04.
+     * TODO(design): katsayılar Hamıbıra onayı bekler.
+     */
+    passMoreCreate: 0.8,
     /** Serbest dolaş: hücumda topu alma ağırlığı × (bant 2+), çalım ×, ileri pas payı; savunmada ×(1−k). */
     freeRoleInvolve: 1.35,
     freeRoleDribble: 1.15,

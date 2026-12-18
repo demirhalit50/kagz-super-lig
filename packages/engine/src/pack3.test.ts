@@ -106,7 +106,8 @@ describe("oyun tarzı: kurallar", () => {
         for (const lane of LANES) {
           expect(style.crossWeight(d.crossType, band, s)).toBe(1);
           expect(style.bylineDribble(d.crossType, band, lane !== 1, s)).toBe(1);
-          expect(style.crossTypeOdds(d.crossType, band, 3, -3, s)).toBe(1);
+          expect(style.crossTypeOdds(d.crossType, band, 3, -3, 1, s)).toBe(1);
+          expect(style.bylineCutback(d.crossType, band, 14, 0, s)).toBe(0);
           expect(style.fullBackOdds(d.fullBackRuns, band, lane, 1, s)).toBe(1);
           expect(style.targetLongWeight(d.targetForward, band, s)).toBe(1);
           expect(style.forceLaneWeight(d.pressDirection, lane, s)).toBe(1);
@@ -156,7 +157,8 @@ describe("oyun tarzı: kurallar", () => {
         for (const o of CROSS_TYPES) {
           expect(style.crossWeight(o, band, 0)).toBe(1);
           expect(style.bylineDribble(o, band, lane !== 1, 0)).toBe(1);
-          expect(style.crossTypeOdds(o, band, 3, -3, 0)).toBe(1);
+          expect(style.crossTypeOdds(o, band, 3, -3, 1, 0)).toBe(1);
+          expect(style.bylineCutback(o, band, 14, 0, 0)).toBe(0);
         }
         for (const o of FULL_BACK_RUNS) {
           expect(style.fullBackOdds(o, band, lane, 1, 0)).toBe(1);
@@ -203,6 +205,8 @@ describe("oyun tarzı: kurallar", () => {
     expect(style.hardInjury(0)).toBe(1);
     expect(style.pressOnOdds(4, 0)).toBe(1);
     expect(style.freeRolePassOdds(18, 0)).toBe(1);
+    expect(style.passMorePassOdds(18, 0)).toBe(1);
+    expect(style.passMoreCreate(18, 0)).toBe(0);
     expect(style.exposeOdds(0.8, 0)).toBe(1);
     const busy = { freeRole: true, positioning: "getForward", focus: "shootMore" } as const;
     expect(style.coverage(busy, 0)).toBe(1);
@@ -238,15 +242,32 @@ describe("oyun tarzı: kurallar", () => {
 
   it("orta tipi ve bekler: güçlü oldukları durumda kazandırır", () => {
     // Erken orta hızlı forvetle, yerden orta havada zayıfken iyidir.
-    expect(style.crossTypeOdds("early", 3, 4, 0, 1)).toBeGreaterThan(
-      style.crossTypeOdds("early", 3, 0, 0, 1),
+    expect(style.crossTypeOdds("early", 3, 4, 0, 0, 1)).toBeGreaterThan(
+      style.crossTypeOdds("early", 3, 0, 0, 0, 1),
     );
-    expect(style.crossTypeOdds("lowCross", 4, 0, -4, 1)).toBeGreaterThan(1);
-    expect(style.crossTypeOdds("lowCross", 4, 0, 4, 1)).toBeLessThan(1);
-    expect(style.crossTypeOdds("byline", 4, 0, 0, 1)).toBeGreaterThan(1);
+    expect(style.crossTypeOdds("lowCross", 4, 0, -4, 0, 1)).toBeGreaterThan(1);
+    expect(style.crossTypeOdds("lowCross", 4, 0, 4, 0, 1)).toBeLessThan(1);
+    expect(style.crossTypeOdds("byline", 4, 0, 0, 0, 1)).toBeGreaterThan(1);
+    // Derinde bekleyen savunmaya karşı çizgiden orta zorlaşır.
+    expect(style.crossTypeOdds("byline", 4, 0, 0, 1, 1)).toBeLessThan(1);
     expect(style.crossWeight("early", 3, 1)).toBeGreaterThan(1);
     expect(style.crossWeight("byline", 3, 1)).toBeLessThan(1);
     expect(style.bylineDribble("byline", 3, true, 1)).toBeGreaterThan(1);
+    // Çizgiye in: çizgiden (son bant) yapılan orta geri çevrim olabilir; hücum bandında olmaz.
+    expect(style.bylineCutback("byline", 4, 10, 0, 1)).toBeGreaterThan(0);
+    expect(style.bylineCutback("byline", 3, 10, 0, 1)).toBe(0);
+    expect(style.bylineCutback("early", 4, 10, 0, 1)).toBe(0);
+    // Adamını geçebilen (çalımı iyi) kanat daha çok geri çevirir.
+    expect(style.bylineCutback("byline", 4, 15, 0, 1)).toBeGreaterThan(
+      style.bylineCutback("byline", 4, 10, 0, 1),
+    );
+    expect(style.bylineCutback("byline", 4, 5, 0, 1)).toBeLessThan(
+      style.bylineCutback("byline", 4, 10, 0, 1),
+    );
+    // Çizgiye inmek zaman alır: derinde bekleyen savunma geri çevrimi keser.
+    expect(style.bylineCutback("byline", 4, 10, 1, 1)).toBeLessThan(
+      style.bylineCutback("byline", 4, 10, 0, 1),
+    );
     // Bindirme dar, içe kat etme geniş savunana karşı; ikisi de kontraya açık; yerinde kalan kapatır.
     expect(style.fullBackOdds("overlap", 3, 0, 1, 1)).toBeGreaterThan(1);
     expect(style.fullBackOdds("overlap", 3, 0, 5, 1)).toBeLessThan(1);
@@ -365,6 +386,12 @@ describe("oyun tarzı: kurallar", () => {
     expect(style.styledBias(base, cm, "balanced", { focus: "passMore" }, 1).shot).toBeLessThan(
       base.shot,
     );
+    // Daha çok pas: güçlü yanı pas (vizyon) olan oyuncunun pası isabetlenir, zayıf olanınki düşer.
+    expect(style.passMorePassOdds(16, 1)).toBeGreaterThan(1);
+    expect(style.passMorePassOdds(6, 1)).toBeLessThan(1);
+    expect(style.passMoreCreate(16, 1)).toBeGreaterThan(0);
+    expect(style.passMoreCreate(MODEL.pivot.outfield, 1)).toBe(0);
+    expect(style.passMoreCreate(6, 1)).toBe(0);
     expect(style.coverage({ positioning: "getForward" }, 1)).toBeLessThan(1);
     expect(style.coverage({ positioning: "holdPosition" }, 1)).toBeGreaterThan(1);
     expect(style.coverage({ freeRole: true }, 1)).toBeLessThan(1);

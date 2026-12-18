@@ -189,8 +189,10 @@ export function buildUpLongBall(option: TacticOptions["buildUp"], band: Band): n
 }
 
 /**
- * Kısa kurulumda kendi savunma üçlüsünde (bant 0–1) hücum eden lehine oran çarpanı: rakip pres
- * dengeden düşükse rahat çıkılır, yoğunsa kaleci ve stoperler hata yapar.
+ * Kısa kurulumda kendi savunma üçlüsünde (bant 0–1) hücum eden lehine oran çarpanı: kısa paslaşan
+ * savunma topu daha az kaybeder (`buildBase`, presten bağımsız); rakip pres dengeden düşükse rahat
+ * çıkılır, yoğunsa kaleci ve stoperler hata yapar (`buildPress`). Kısa kurulum kalecinin uzun
+ * topunu da keser; 0.47.0'a kadar yalnızca pres farkı sayılıyordu ve dengi rakibe karşı zarardı.
  */
 export function buildUpOdds(
   option: TacticOptions["buildUp"],
@@ -198,7 +200,9 @@ export function buildUpOdds(
   pressing: number,
   s: number,
 ): number {
-  return option === "short" && band <= 1 ? scale(-(pressing - 3), k(O.buildPress, s)) : 1;
+  return option === "short" && band <= 1
+    ? scale(1, k(O.buildBase, s)) * scale(-(pressing - 3), k(O.buildPress, s))
+    : 1;
 }
 
 /**

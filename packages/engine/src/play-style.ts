@@ -15,7 +15,7 @@ import type { Band, Lane } from "./zones";
  * | Gördüğün yerde vur   | iyi şutçular, kalabalık (defansif) savunma  | düşük xG'li çok şut, top kaybı             |
  * | Sabırlı              | daha net pozisyon                           | az şut; kalabalık savunmada pas zorlaşır   |
  * | Erken orta           | hızlı forvet                                | isabetsiz                                  |
- * | Çizgiye in           | isabetli orta (geri çevrim açısı)           | önce çalım gerekir                         |
+ * | Çizgiye in           | açık savunma; çalımcı kanat geri çevirir    | önce çalım gerekir; derin blok keser       |
  * | Yerden kes           | kafası zayıf (kısa) forvet                  | kesilmesi kolay                            |
  * | Bindir / içe kat et  | dar / geniş savunan rakip                   | arkada kontra boşluğu                      |
  * | Bekler yerinde kalsın| kontra yemez                                | kanat hücumu zayıflar                      |
@@ -30,7 +30,7 @@ import type { Band, Lane } from "./zones";
  * | Zaman geçir (önde)   | süre geçer, rakibe az zaman kalır           | sarı kart, hücum durur                     |
  * | Çift markaj          | çok güçlü tek oyuncu                        | iki oyuncu bölgesini boşaltır              |
  * | İleri çık / yerinde kal | hücumcu bek, gol atan orta saha          | arkasında boşluk / hücuma az katkı         |
- * | Daha çok şut / pas   | oyuncunun güçlü yanı                        | zayıf yanını kullanmaz olur                |
+ * | Daha çok şut / pas   | iyi şutçu / vizyonu iyi pasör               | zayıf yanını kullanmaz olur                |
  * | Serbest dolaş        | yaratıcı yıldız                             | takım düzeni bozulur (savunmada boşluk)    |
  * | Rakibe sert gir      | soğukkanlılığı zayıf rakip                  | faul, kart                                 |
  * | Rakibe pres yap      | kondisyonu zayıf rakip                      | pres yapan yorulur                         |
@@ -180,6 +180,17 @@ export const exposeOdds = (exposure: number, s: number): number =>
 export const freeRolePassOdds = (vision: number, s: number): number =>
   scale(vision - pivot, k(P.freeRoleSkill, s));
 
+/** Daha çok pas: oyuncunun pası vizyonuna duyarlı (güçlü yanı pas olan kazanır, zayıfı kaybeder). */
+export const passMorePassOdds = (vision: number, s: number): number =>
+  scale(vision - pivot, k(P.passMoreSkill, s));
+
+/**
+ * Daha çok pas: oyuncunun hücum bandından ceza sahasına isabetli pasının pozisyonu bir kademe
+ * iyileştirme olasılığı (yalnızca vizyonu ortalamanın üstündeyse; ortalama ve altında 0).
+ */
+export const passMoreCreate = (vision: number, s: number): number =>
+  Math.min(1, (Math.max(0, vision - pivot) / 5) * k(P.passMoreCreate, s));
+
 // --- Şut tercihi ---
 
 /** Şut ağırlığı çarpanı (ceza sahası dışı; ceza sahasında yalnızca kalitesiz pozisyonda). */
@@ -248,20 +259,46 @@ export const bylineDribble = (
 ): number => (option === "byline" && band === 3 && wide ? mul(P.bylineDribble, s) : 1);
 
 /**
+ * Çizgiye in: çizgiden (son bant) yapılan isabetli ortanın geri çevrim olma olasılığı. Çizgiye inip
+ * geri çevirmek için adamını geçmek gerekir: ortayı yapanın çalım becerisine (`dribbling`, 1–20)
+ * bağlıdır. Çizgiye inmek zaman alır, savunma ceza sahasına döner: rakip ne kadar derinde
+ * bekliyorsa (`depth`, `blockDepth`: 0–1) geri çevrim o kadar kesilir.
+ */
+export const bylineCutback = (
+  option: PlayStyleOptions["crossType"],
+  band: Band,
+  dribbling: number,
+  depth: number,
+  s: number,
+): number =>
+  option === "byline" && band === 4
+    ? Math.min(
+        1,
+        k(P.bylineCutback, s) *
+          scale(dribbling - pivot, k(P.bylineSkill, s)) *
+          Math.max(0, 1 - depth * k(P.bylineBlock, s)),
+      )
+    : 0;
+
+/**
  * Ortanın hücum eden lehine oran çarpanı. `paceEdge`: ceza sahasında hücumcuların hızı −
- * savunmacılarınki; `aerialEdge`: kafa gücü farkı.
+ * savunmacılarınki; `aerialEdge`: kafa gücü farkı; `depth`: rakibin ne kadar derinde beklediği
+ * (`blockDepth`, 0–1). Çizgiden orta açık savunmaya karşı isabetlidir; derinde bekleyen savunma
+ * çizgiye inilene kadar ceza sahasını doldurur ve orta zorlaşır.
  */
 export function crossTypeOdds(
   option: PlayStyleOptions["crossType"],
   band: Band,
   paceEdge: number,
   aerialEdge: number,
+  depth: number,
   s: number,
 ): number {
   if (option === "early") {
     return scale(-1, k(P.earlyCrossCost, s)) * scale(paceEdge, k(P.earlyCrossPace, s));
   }
-  if (option === "byline") return band === 4 ? scale(1, k(P.bylineOdds, s)) : 1;
+  if (option === "byline")
+    return band === 4 ? scale(1 - depth * P.bylineOddsBlock, k(P.bylineOdds, s)) : 1;
   if (option === "lowCross")
     return scale(-aerialEdge, k(P.lowAerial, s)) * scale(-1, k(P.lowCost, s));
   return 1;
