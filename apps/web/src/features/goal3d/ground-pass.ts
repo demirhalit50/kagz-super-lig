@@ -176,29 +176,61 @@ export function passSteps(
   return output;
 }
 
-// Yakın planda parmak kemiği ile krampon ucu arasında 8,5 cm var.
-// Top yarıçapı ve payla birlikte yatayda 21 cm koru. Topun hızını
-// ya da yönünü değiştirme; pas yolundaki oyuncunun konumunu düzelt.
+// GLB'de kramponun en yakın parmak veya ayak bileği kemiğine uzaklığı
+// 11,1 cm'ye kadar çıkıyor. Topun yarıçapını ve model ölçeğini de hesaba kat.
+type Disc = { x: number; z: number; radius2: number };
 export function clearBoots(
   rig: Pick<PlayerRig, "group" | "shadowJoints">,
   ball: Vector3,
   point: Vector3,
+  radius = 0.11,
 ) {
   if (!rig.shadowJoints) return;
-  for (const joint of rig.shadowJoints) {
-    if (joint.name !== "ball_l" && joint.name !== "ball_r") continue;
-    joint.getWorldPosition(point);
-    const x = point.x - ball.x,
-      z = point.z - ball.z,
-      y = point.y - ball.y;
-    const gap = x * x + z * z;
-    if (gap + y * y >= 0.21 ** 2) continue;
-    const sign = joint.name === "ball_l" ? 1 : -1;
-    const length = Math.sqrt(gap);
-    const move = Math.sqrt(0.21 ** 2 - y * y) - length;
-    rig.group.position.x +=
-      move * (length > 0.001 ? x / length : sign * Math.cos(rig.group.rotation.y));
-    rig.group.position.z +=
-      move * (length > 0.001 ? z / length : -sign * Math.sin(rig.group.rotation.y));
+  const discs: Disc[] = [];
+  let collision = false;
+  const add = (p: Vector3) => {
+    const radius2 = (radius + 0.12) ** 2 - (p.y - ball.y) ** 2;
+    if (radius2 <= 0) return;
+    const x = ball.x - p.x,
+      z = ball.z - p.z;
+    if (x * x + z * z < radius2) collision = true;
+    discs.push({ x, z, radius2 });
+  };
+  for (const toe of rig.shadowJoints) {
+    if (toe.name !== "ball_l" && toe.name !== "ball_r") continue;
+    const heel = toe.parent;
+    if (heel?.name === (toe.name === "ball_l" ? "foot_l" : "foot_r"))
+      add(heel.getWorldPosition(point));
+    add(toe.getWorldPosition(point));
   }
+  if (!collision) return;
+
+  // Tek ayağı itmek diğerini topa sokabilir. İki kramponun parmak ve
+  // topuklarını birlikte kurtaran en kısa yatay adımı ara. Her ışında
+  // bir daireden çıkarken başka birine girilebilir.
+  let best = Infinity,
+    dx = 0,
+    dz = 0;
+  for (let i = 0; i < 24; i++) {
+    const a = rig.group.rotation.y + (i * Math.PI) / 12;
+    const x = Math.cos(a),
+      z = -Math.sin(a);
+    let d = 0;
+    for (let j = 0; j < discs.length && d < best; j++) {
+      const before = d;
+      for (const c of discs) {
+        if ((d * x - c.x) ** 2 + (d * z - c.z) ** 2 >= c.radius2) continue;
+        const along = c.x * x + c.z * z;
+        d = along + Math.sqrt(Math.max(0, c.radius2 - (c.x * z - c.z * x) ** 2)) + 0.0001;
+      }
+      if (d === before) break;
+    }
+    if (d < best) {
+      best = d;
+      dx = d * x;
+      dz = d * z;
+    }
+  }
+  rig.group.position.x += dx;
+  rig.group.position.z += dz;
 }

@@ -73,7 +73,33 @@ describe("Krampondan krampona pas", () => {
     expect(group.position.length()).toBe(0);
     joint.name = "ball_r";
     clearBoots(rig, ball, new Vector3());
-    expect(joint.getWorldPosition(new Vector3()).distanceTo(ball)).toBeCloseTo(0.21);
+    expect(joint.getWorldPosition(new Vector3()).distanceTo(ball)).toBeCloseTo(0.23);
+    expect(ball.toArray()).toEqual([0, 0.11, 0]);
+  });
+  it("topu iki topuğun arasından geçirirken diğer kramponu topa itmez", () => {
+    const group = new Group();
+    const ball = new Vector3(0, 0.11, 0);
+    const shadowJoints = ["l", "r"].map((side, i) => {
+      const heel = new Object3D();
+      heel.name = "foot_" + side;
+      heel.position.set(i === 0 ? -0.18 : 0.18, 0.09, 0);
+      const toe = new Object3D();
+      toe.name = "ball_" + side;
+      toe.position.set(0, -0.06, 0.16);
+      heel.add(toe);
+      group.add(heel);
+      return toe;
+    });
+    const before = group.position.clone();
+    clearBoots({ group, shadowJoints }, ball, new Vector3(), 0.15);
+    for (const joint of shadowJoints) {
+      for (const bone of [joint, joint.parent!])
+        expect(bone.getWorldPosition(new Vector3()).distanceTo(ball)).toBeGreaterThanOrEqual(0.27);
+    }
+    expect(group.position.distanceTo(before)).toBeLessThan(0.21);
+    const first = group.position.clone();
+    clearBoots({ group, shadowJoints }, ball, new Vector3(), 0.15);
+    expect(group.position.distanceTo(first)).toBeCloseTo(0);
     expect(ball.toArray()).toEqual([0, 0.11, 0]);
   });
   it("havadan gelen, geri dönen ve yetişilemeyen topun rotasını değiştirmez", () => {
