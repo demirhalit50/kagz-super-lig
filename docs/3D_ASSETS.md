@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Destek ayağı, kafa vuruşu ve vole
+
+- **V8** · Son adımda destek ayağını topun yanına sabitle. Vuruş yönüne göre tabanı çevir, dizi bük ve yükü karşı omuzla dengele. Vuran bacağın topuğu önce kalçanın dışına yükselir. İki kemikli bacak çözümü, son salınımda kramponun yüzeyini topa getirir.
+- **V9** · Orta ile şut aynı anda kaydedilebildiğinden `aerial.ts` yüksek topun alıcıya yaklaştığı kareyi bulur. `aerial-pose.ts` sıçrama, diz çekme, göğsü açma, alınla temas ve inişi oynatır. Mesafe, mevki ve kapanma hızına göre sahadaki bir rakip koşuyu karşılar. Yetişemeyen oyuncu açı kapatır. Kaleci ve kırmızı kart görenler aday değildir.
+- **V10** · Motor, teknik ve çeviklikle ağırlıklandırdığı vuruş türünü kaydeder. Yalnızca `volley` için gelen top yüksek, çapraz ve yeterince uzaktan geliyorsa, vuruş yakındaysa ve rakiplerle arasında alan bulunan santrfor veya kanada geliyorsa yana yatarak makas oynatılır. Diğer volelerde bir ayak yerde kalır. Röveşata ayrı kalır.
+
+Canlı izleme ile tekrarda aynı hesap kullanılır. Yükseklik veya yeterli kare bulunamayan pozisyonlarda eski animasyon korunur. Görselleştirme skora, maç simülasyonuna ve oyuncu özelliklerine müdahale etmez. Maç verisi kişisel oyun stili etiketi taşımadığı için savunma davranışı kayıttaki hareketten çıkarılır. Yeni model ve doku gerekmez.
+
 ## Şut tekniği ve vücut hareketi
 
 - **V4 · Vuruş yüzeyi.** `technique.ts` plase için kalçayı ve ayağı açar. Ayak üstünde bilek aşağı bakar. Dış ayak için top vuran bacağın dışına kaçmış, rakip yakın ve koşu o tarafa yönelmiş olmalıdır. Alçak hedefte sert vuruşun yayı kısalır. Uzaktan, kaleye doğru ve güçlü bir serbest vuruşta ölü yaprak seçilebilir. Dönüşü düşüktür ve sınırlı yanal sapmanın ardından top hızla alçalır. Aynı vuruş her tekrarda aynı yolu izler.

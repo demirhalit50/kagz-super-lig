@@ -61,17 +61,25 @@ export function strikePlan(s: StrikeContext) {
     low = kind === "low";
   const arc = inside ? -0.039 : outside ? 0.031 : dead ? 0 : -0.005;
   return {
-    kind,
     run,
     hurry,
     bank: cut * Math.sign(s.lateral),
     bend: s.foot * arc * unit((s.distance - 2) / 14),
     back: (inside ? 0.76 : outside ? 0.79 : 1) * (1 - 0.32 * hurry),
     follow: (dead ? 0.38 : inside ? 0.74 : low ? 0.69 : 1) * (1 - 0.2 * hurry),
+    ...bootFace(kind),
+    plantWidth: (inside ? 0.286 : outside ? 0.222 : 0.244) + 0.026 * run,
+    plantBack: (low ? -0.018 : inside ? 0.013 : 0.026) - 0.015 * run,
+  };
+}
+export function bootFace(kind: StrikeKind) {
+  const inside = kind === "placed",
+    outside = kind === "outside",
+    dead = kind === "knuckle";
+  return {
+    kind,
     opening: inside ? 1.24 : outside ? -0.51 : dead ? 0.035 : 0.12,
-    pitch: inside ? 0.075 : outside ? 0.39 : low ? 0.42 : dead ? 0.47 : 0.53,
-    plantWidth: (inside ? 0.315 : outside ? 0.255 : 0.285) + 0.022 * run,
-    plantBack: (low ? 0.018 : inside ? 0.049 : 0.076) - 0.023 * run,
+    pitch: inside ? 0.075 : outside ? 0.39 : kind === "low" ? 0.42 : dead ? 0.47 : 0.53,
   };
 }
 export type StrikePlan = ReturnType<typeof strikePlan>;

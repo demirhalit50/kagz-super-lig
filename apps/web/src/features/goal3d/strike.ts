@@ -29,6 +29,7 @@ export function prepareBall(p: Preparation, t: number, sign: number): [number, n
  * Süre ile sonuç kayıttan gelir. Rakamlar metre ve maç saniyesidir. */
 export interface DrivenShot {
   kind?: StrikeKind;
+  cross?: { start: number; x: number; z: number; from: number; height: number };
   release: number;
   end: number;
   x: number;
@@ -104,12 +105,28 @@ export function driveProgress(path: DrivenShot, t: number) {
 }
 
 export function driveHeight(path: DrivenShot, t: number) {
+  const c = path.cross;
+  if (c && t < path.release) {
+    const u = Math.max(0, (t - c.start) / (path.release - c.start));
+    // Ortanın tepesinden alnın veya kramponun yüksekliğine in.
+    const arch = Math.min(
+      4.905 * (path.release - c.start) ** 2,
+      Math.abs(c.from - c.height) + 0.65,
+    );
+    return c.from + (c.height - c.from) * u + arch * u * (1 - u);
+  }
   const u = driveProgress(path, t);
   const drop = path.kind === "knuckle" ? 1 + 0.65 * u * u : 1;
-  return u * (path.height + path.lift * (1 - u) * drop);
+  return (c?.height ?? 0) * (1 - u) + u * (path.height + path.lift * (1 - u) * drop);
 }
 
 export function drivePosition(path: DrivenShot, t: number, sign: number): [number, number] {
+  const c = path.cross;
+  if (c && t < path.release) {
+    const u = Math.max(0, (t - c.start) / (path.release - c.start));
+    const s = u + 0.14 * u * (1 - u);
+    return [sign * (c.x + (path.x - c.x) * s), sign * (c.z + (path.z - c.z) * s)];
+  }
   const u = driveProgress(path, t);
   // Girdap sapması iki uçta da konumu ve ilk teğeti korur. Geri
   // sarıldığında ve diğer yarı saha görünümünde aynı izi verir.
@@ -147,11 +164,16 @@ export function contactClock() {
     if (!delay && now > previous) {
       for (const a of actions) {
         const p = a.drive;
-        if (!p || !a.preparation || previous >= p.release - 0.012 || now <= p.release + 0.012)
+        if (
+          !p ||
+          (!a.preparation && !p.cross) ||
+          previous >= p.release - 0.012 ||
+          now <= p.release + 0.012
+        )
           continue;
         const finish = Math.min(p.release + 0.46, p.end - 0.03);
         if (now >= finish) continue;
-        delay = { at: now, finish, path: p, shot: !!a.target };
+        delay = { at: now, finish, path: p, shot: !!a.target || !!p.cross };
         break;
       }
     }
