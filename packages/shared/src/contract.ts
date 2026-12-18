@@ -41,6 +41,13 @@ import {
 } from "./auction";
 import { AuditLogPageSchema, AuditLogQuerySchema } from "./audit";
 import { CrestStatusSchema, SetClubCrestBodySchema } from "./crest";
+import {
+  AdminClearDecorBodySchema,
+  MatchDecorSchema,
+  SaveStadiumDecorBodySchema,
+  StadiumDecorStatusSchema,
+  UploadDecorImageBodySchema,
+} from "./stadium-decor";
 import { ClubSongKindSchema, ClubSongsSchema, SetClubSongBodySchema } from "./club-songs";
 import {
   KitKindSchema,
@@ -1484,6 +1491,51 @@ export const contractPart2 = {
     response: ManagerLookSchema,
     access: "user",
   }),
+  /**
+   * Stadyum süsleri (GAME_DESIGN › Kara market: stadyum süsleri): kendi kulübünün süsleme ekranı.
+   * Süs eşyaları kozmetik gibi `buyCosmetic` ile alınır (katalog shared `STADIUM_DECOR`, fiyat
+   * `rules.prices`). Kulübü yoksa (misafir) 409 `no_club`.
+   */
+  getStadiumDecor: endpoint({
+    method: "GET",
+    path: "/clubs/mine/stadium-decor",
+    response: StadiumDecorStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Süsleri kaydet (seçim tümüyle değişir). 409 `no_club`, `not_owned`, `place_locked`; 400
+   * `wrong_kind`, `text_too_long`, `item_required` (bkz. `decorProblem`). Küfür filtresi yok.
+   */
+  saveStadiumDecor: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/stadium-decor",
+    body: SaveStadiumDecorBodySchema,
+    response: StadiumDecorStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Özel pankart görselini yükle (1024×256, PNG ya da JPEG, 300 KB; onaysız hemen görünür).
+   * Görsel `GET /clubs/:clubId/stadium-banner` adresinden sunulur. 409 `no_club`, `not_owned`
+   * (özel pankart alınmamış); 400 `bad_decor_image`.
+   */
+  uploadDecorImage: endpoint({
+    method: "PUT",
+    path: "/clubs/mine/stadium-decor/image",
+    body: UploadDecorImageBodySchema,
+    response: StadiumDecorStatusSchema,
+    access: "user",
+  }),
+  /**
+   * Maçın donmuş süsleri (ev sahibi + deplasman); canlı 3D, tam tekrar ve gol tekrarı bununla
+   * çizilir. Girdi henüz donmadıysa iki taraf da null. 404 `not_found`.
+   */
+  getMatchDecor: endpoint({
+    method: "GET",
+    path: "/matches/:fixtureId/decor",
+    params: z.object({ fixtureId: IdSchema }).strict(),
+    response: MatchDecorSchema,
+    access: "user",
+  }),
   /** Menajeri olan kulüplerin görünümü (amblem süsü, profil kartı). Herkese açık. */
   listClubLooks: endpoint({
     method: "GET",
@@ -1601,6 +1653,19 @@ export const contractPart2 = {
     path: "/admin/trolls/:trollId/remove",
     params: z.object({ trollId: IdSchema }).strict(),
     body: AdminRemoveTrollBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: stadyum süsünün yazısını (`target` bir yer) ya da özel pankart görselini (`image`)
+   * gerekçeyle siler; oynanmış maçların donmuş kopyalarından da kalkar. Yazı ya da görsel yoksa
+   * 404 `not_found`. İşlem kaydı `club.decor.clear` (`before`, `after`: `target`, `reason`).
+   */
+  adminClearDecor: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/stadium-decor/clear",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminClearDecorBodySchema,
     response: OkSchema,
     access: "admin",
   }),
