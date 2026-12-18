@@ -167,6 +167,70 @@ describe("canlı taktik (mock)", () => {
     expect(within(bench).getAllByText(/^%\d+$/)).toHaveLength(s.bench.length);
   });
 
+  it("sol pano sahadakilerin maç puanını gösterir; puanı olmayanda ve yedeklerde etiket yok", async () => {
+    const s = await status();
+    const good = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const poor = s.lineup.find((x) => x.slot === 4)!.playerId;
+    const ok = s.lineup.find((x) => x.slot === 6)!.playerId;
+    const none = s.lineup.find((x) => x.slot === 0)!.playerId;
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () =>
+        HttpResponse.json({ ...s, rating: { [good]: 7.4, [poor]: 5.6, [ok]: 6.3 } }),
+      ),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    const name = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    // Puan düğmenin adında ve etiketinde; renkler rapordaki gibi (7+ yeşil, 6 altı kırmızı).
+    const goodButton = within(pitch).getByRole("button", {
+      name: new RegExp(`${name(good)}, kondisyon %\\d+, maç puanı 7\\.4$`),
+    });
+    expect(within(goodButton).getByText("7.4")).toHaveClass("bg-success");
+    const poorButton = within(pitch).getByRole("button", {
+      name: new RegExp(`${name(poor)}.*, maç puanı 5\\.6$`),
+    });
+    expect(within(poorButton).getByText("5.6")).toHaveClass("bg-danger");
+    const okButton = within(pitch).getByRole("button", { name: new RegExp(`${name(ok)}.*6\\.3$`) });
+    expect(within(okButton).getByText("6.3")).not.toHaveClass("bg-success", "bg-danger");
+    // 10 dakikadan az oynayan: etiket yok, adında da geçmez.
+    const noneButton = within(pitch).getByRole("button", { name: new RegExp(name(none)) });
+    expect(noneButton).not.toHaveAccessibleName(/maç puanı/);
+    expect(within(pitch).getAllByText(/^\d\.\d$/)).toHaveLength(3);
+    expect(within(pitch).getByText("Ondalıklı sayı = maç puanı")).toBeInTheDocument();
+    // Yedekler oynamadı: puan yok.
+    expect(within(bench).queryByText(/^\d\.\d$/)).not.toBeInTheDocument();
+  });
+
+  it("sol pano: eski sunucu puan göndermezse puan etiketi ve açıklaması yok", async () => {
+    const { rating: _rating, ...old } = await status();
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () => HttpResponse.json(old)),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveSubBoard arrangement="column" />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const pitch = await screen.findByRole("region", { name: "Sahadakiler" });
+    expect(within(pitch).queryByText("Ondalıklı sayı = maç puanı")).not.toBeInTheDocument();
+    expect(within(pitch).queryByText(/^\d\.\d$/)).not.toBeInTheDocument();
+    expect(within(pitch).getAllByText(/^%\d+$/)).toHaveLength(old.lineup.length);
+  });
+
   it("Taktik penceresi rollerde kondisyonu gösterir; %85 altı sarı", async () => {
     const s = await status();
     const tired = s.lineup.find((x) => x.slot === 9)!.playerId;

@@ -18,6 +18,7 @@ import {
   QueuedSubs,
   useLiveTacticDraft,
 } from "./LiveTactic";
+import { ratingTone } from "./report";
 import { stageButtonClass } from "./stage-button";
 import { AbilityBadge } from "@/components/AbilityBadge";
 
@@ -44,6 +45,8 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
   const byId = new Map(players.map((p) => [p.id, p]));
   // O anki kondisyon (sahadakiler yayındaki dakikadan, yedekler maça giriş); eski sunucuda yok.
   const condition = (id: string) => status.condition?.[id];
+  // O ana kadarki maç puanı (en az 10 dakika oynayanlarda); eski sunucuda yok.
+  const rating = (id: string) => status.rating?.[id];
   const name = shortName(players);
   const layout = FORMATION_LAYOUTS[draft.formation];
   const queuedIn = new Set(subs.map((s) => s.inPlayerId));
@@ -134,6 +137,11 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
       {/* Saha: alt taraf kendi kalemiz, hücum yukarı (taktik ekranıyla aynı). */}
       <div className="relative aspect-[68/70] w-full overflow-hidden rounded-md bg-[#14301f]">
         <PitchLines />
+        {status.rating && (
+          <p className="pointer-events-none absolute bottom-1 left-1.5 max-w-20 text-[10px] leading-3 text-white/75">
+            Ondalıklı sayı = maç puanı
+          </p>
+        )}
         {layout.map((slot, i) => {
           const id = draft.slots[i];
           const p = id ? byId.get(id) : undefined;
@@ -177,6 +185,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
           const sel = outId === id;
           const fresh = queuedIn.has(id);
           const cond = condition(id);
+          const rate = fresh ? undefined : rating(id);
           return (
             <button
               key={i}
@@ -184,7 +193,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
               disabled={!canMove || fresh}
               onClick={() => pick({ kind: "pitch", id })}
               aria-pressed={sel}
-              aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}${cond === undefined ? "" : `, kondisyon %${cond}`}`}
+              aria-label={`${POSITION_LABELS[slot.position]}: ${p.firstName} ${p.lastName}${fresh ? ", oyuna girecek" : ""}${cond === undefined ? "" : `, kondisyon %${cond}`}${rate === undefined ? "" : `, maç puanı ${rate.toFixed(1)}`}`}
               {...dnd({ kind: "pitch", id })}
               className="absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 outline-none disabled:cursor-default"
               style={style}
@@ -202,6 +211,10 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
                     value={cond}
                     className="absolute -top-1.5 -right-3 rounded-full bg-background/90 px-1 shadow"
                   />
+                )}
+                {/* Kondisyonla aynı yanda: komşunun etiketiyle çakışmaz (sıkışık dizilişler). */}
+                {rate !== undefined && (
+                  <RatingTag value={rate} className="absolute -right-3 -bottom-0.5" />
                 )}
               </span>
               <span className="max-w-full truncate rounded bg-black/50 px-1 text-[10px] leading-4 text-white">
@@ -316,6 +329,28 @@ function ConditionTag({ value, className }: { value: number; className?: string 
       )}
     >
       %{value}
+    </span>
+  );
+}
+
+/** Maç puanı etiketi; renkler rapordaki gibi (7 ve üstü yeşil, 6 altı kırmızı). */
+const RATING_TAG_CLASS = {
+  good: "bg-success text-background",
+  ok: "bg-background/90 text-foreground",
+  poor: "bg-danger text-background",
+} as const;
+
+function RatingTag({ value, className }: { value: number; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "rounded-full px-1 font-sans text-[10px] leading-4 font-semibold tabular-nums shadow",
+        RATING_TAG_CLASS[ratingTone(value)],
+        className,
+      )}
+    >
+      {value.toFixed(1)}
     </span>
   );
 }
