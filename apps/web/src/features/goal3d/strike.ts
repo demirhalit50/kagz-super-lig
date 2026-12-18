@@ -148,9 +148,14 @@ export function drivePosition(path: DrivenShot, t: number, sign: number): [numbe
 // kullanılmaz. Zamanında çizilmiş karelerin saatine dokunma.
 export function contactClock() {
   let last: number | undefined;
+  let instant: { at: number; release: number } | undefined;
   let delay: { at: number; finish: number; path: DrivenShot; shot: boolean } | undefined;
   return (
-    actions: readonly { drive?: DrivenShot; preparation?: Preparation; target?: unknown }[],
+    actions: readonly {
+      drive?: DrivenShot;
+      preparation?: Preparation;
+      target?: { time: number };
+    }[],
     now: number,
     snap: boolean,
   ) => {
@@ -158,14 +163,33 @@ export function contactClock() {
     last = now;
     if (snap || previous === undefined || now < previous || now - previous > 0.25) {
       delay = undefined;
+      instant = undefined;
       return;
     }
+    if (instant?.at === now) return { t: instant.release, height: 0 };
+    instant = undefined;
     if (delay && now >= delay.finish) delay = undefined;
     if (!delay && now > previous) {
       for (const a of actions) {
         const p = a.drive;
+        if (!p) {
+          // Direk ve kayıttan izlenen diğer şutlarda yeni yörünge kurma.
+          // Top bir sonraki karede kayıtlı izine döneceği için yalnız
+          // atlanan temas karesini göster, sekmeyi geciktirme.
+          const release = a.preparation?.release;
+          if (
+            a.target &&
+            release !== undefined &&
+            previous < release - 0.012 &&
+            now >= release &&
+            now < a.target.time - 0.03
+          ) {
+            instant = { at: now, release };
+            return { t: release, height: 0 };
+          }
+          continue;
+        }
         if (
-          !p ||
           (!a.preparation && !p.cross) ||
           previous >= p.release - 0.012 ||
           now <= p.release + 0.012
