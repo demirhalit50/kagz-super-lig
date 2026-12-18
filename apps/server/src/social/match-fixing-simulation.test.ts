@@ -43,9 +43,10 @@ describe("karşı-olgu simülasyonu", () => {
   const input = { config: {}, home: sabotage(team("ev")), away: team("dep") } as MatchInput;
 
   it("deterministik; sabote edilen dizilimin kazanma ihtimali en iyi dizilimden düşük", async () => {
-    // 12 maçta kayıp oranları eşit çıkabiliyordu (motor 0.48.0'da 3/12 ve 3/12): 30 maç.
-    const a = await counterfactual(input, "home", "tohum", 30, 80);
-    const b = await counterfactual(input, "home", "tohum", 30, 80);
+    // Az maçta kayıp oranları eşit çıkabiliyordu (0.48.0'da 12 maçta 3/12 ve 3/12, 0.51.0'da 30 maçta
+    // 7/30 ve 7/30): 60 maçta 0.51.0'da %37 ve %18.
+    const a = await counterfactual(input, "home", "tohum", 60, 80);
+    const b = await counterfactual(input, "home", "tohum", 60, 80);
     expect(a).toEqual(b);
     for (const s of [a.played, a.best]) expect(s.win + s.draw + s.loss).toBeCloseTo(1);
     expect(a.best.win).toBeGreaterThan(a.played.win);
