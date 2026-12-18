@@ -1078,10 +1078,16 @@ export const MODEL = {
    * (`spread`: saha boyunun payı, yanlara √2 kat geniş). Savunmada topla kale arasındaki oyuncular
    * sayılır: kenar yumuşaklığı `edge`, şeride yakınlık Gauss `lateral` genişliğinde (saha eninin
    * payı). TODO(design): sayılar öneridir (kalibrasyon: formasyon matrisi, motor 0.44.0).
+   *
+   * Motor 0.54.0: iki ağırlık yarıya indi (0,2 → 0,1 ve 1 → 0,5). 0.52.0'da beşli savunmalar
+   * maç başı 1,12 gol yiyip formasyon tablosunun tepesindeydi, savunma oranı 1 olan 4-4-2 ile
+   * 4-4-1-1 ve ince savunmalı 3-4-3 dibindeydi (formasyon ortalamaları 1,31–1,43, sapma 0,045).
+   * Yarı ağırlıkla 1,33–1,44 (sapma 0,028); oran aynı kaldığı için hücum ile savunmanın payı
+   * değişmedi.
    */
   numbers: {
-    attack: 0.2,
-    defence: 1,
+    attack: 0.1,
+    defence: 0.5,
     fromBand: 3,
     spread: 0.12,
     edge: 0.03,

@@ -5,7 +5,8 @@ import { attackShape, defendShape } from "./shape";
 import { BANDS, LANES, mirrorZone, zoneCenter, zoneKey, type Zone } from "./zones";
 
 /**
- * Formasyonda sayı üstünlüğü (GAME_DESIGN › Formasyonda sayı üstünlüğü, motor 0.44.0).
+ * Formasyonda sayı üstünlüğü (GAME_DESIGN › Formasyonda sayı üstünlüğü, motor 0.44.0; ağırlıklar
+ * motor 0.54.0'da yarıya indi).
  *
  * Bölgenin savunma ve hücum gücü oradaki oyuncuların özellik ortalamasıdır (`team.ts`): kim
  * olduğu sayılır, kaç kişi olduğu sayılmaz. Bu modül son üçte birde sayıyı da katar:
