@@ -152,7 +152,7 @@ describe("önemli anlar ve maç yorumu (kullanıcı isteği, 2026-12-17)", () =>
     expect(moments[0]!.title).not.toBe("?");
   });
 
-  it("3D özet ve 2D tüm maç düğmeleri; spiker satırı ilgili anın altında; maçın yorumu", () => {
+  it("3D özet ve tüm maç düğmeleri; spiker satırı ilgili anın altında; maçın yorumu", () => {
     const goal = match.events.find((e) => e.type === "goal")!;
     const commentary: MatchCommentary = {
       fixtureId: match.fixture.id,
@@ -192,7 +192,7 @@ describe("önemli anlar ve maç yorumu (kullanıcı isteği, 2026-12-17)", () =>
     expect(article).toHaveTextContent("Spiker Rıza · yapay zeka");
   });
 
-  it("2D bağlantısı verilmezse yalnızca 3D özet düğmesi; yorum yoksa bölüm görünmez", () => {
+  it("tam maç bağlantısı verilmezse yalnızca 3D özet düğmesi; yorum yoksa bölüm görünmez", () => {
     renderReport(match, { story: null });
     expect(screen.queryByRole("link", { name: /Tüm maçı izle/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Maçın yorumu" })).not.toBeInTheDocument();

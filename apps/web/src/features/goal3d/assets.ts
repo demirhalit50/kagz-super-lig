@@ -20,14 +20,19 @@ const BASE = `${import.meta.env.BASE_URL}3d/`;
 export async function loadGoalAssets(): Promise<GoalAssets> {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const tex = new THREE.TextureLoader();
-  const [player, stadium, grass, crowd] = await Promise.allSettled([
+  const [player, stadium, grass, crowd, face] = await Promise.allSettled([
     gltf.loadAsync(`${BASE}player.glb`),
     tex.loadAsync(`${BASE}stadium.jpg`),
     tex.loadAsync(`${BASE}grass.webp`),
     gltf.loadAsync(`${BASE}crowd.glb`),
+    gltf.loadAsync(`${BASE}face.glb`),
   ]);
   const ok = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
   const model = ok(player);
+  const detail = ok(face)?.scene.getObjectByName("MatchFace");
+  if (model && detail instanceof THREE.Mesh && detail.morphTargetDictionary) {
+    model.scene.getObjectByName("Head")?.add(detail);
+  }
   if (model) model.animations.push(...(await loadPrivateClips()));
   return {
     player: model,

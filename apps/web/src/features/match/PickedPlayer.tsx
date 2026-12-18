@@ -16,6 +16,7 @@ import { abilityTone } from "@/lib/rating";
  */
 export function PickedPlayer({
   entry,
+  portrait,
   side,
   condition,
   placement,
@@ -23,6 +24,7 @@ export function PickedPlayer({
   onClose,
 }: {
   entry: LineupEntry;
+  portrait?: string;
   side: Side;
   /** O dakikadaki kondisyon (0–100); örnek yoksa gösterilmez. */
   condition?: number;
@@ -39,11 +41,14 @@ export function PickedPlayer({
       role="dialog"
       aria-label={`${entry.name} özellikleri`}
       className={cn(
-        "absolute inset-x-1 z-10 rounded-lg border border-border bg-surface/95 px-2 py-1 shadow-lg backdrop-blur match-wide:inset-x-auto match-wide:right-2 match-wide:w-96",
+        "absolute inset-x-1 z-10 rounded-lg border border-border bg-surface/95 px-2 py-1 shadow-lg backdrop-blur match-wide:inset-x-auto match-wide:right-2 match-wide:w-[27rem] max-w-[calc(100%-0.5rem)]",
         placement === "top" ? "top-1" : "bottom-1",
       )}
     >
       <div className="flex items-center gap-2">
+        {portrait && (
+          <img src={portrait} alt="" className="size-14 shrink-0 rounded-md match-wide:size-20" />
+        )}
         <span
           className={cn(
             "w-6 shrink-0 text-center font-display text-base font-bold tabular-nums",

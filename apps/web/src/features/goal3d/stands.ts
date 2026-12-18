@@ -36,6 +36,7 @@ export interface StandRow {
 }
 
 export interface Seat {
+  sector: number;
   x: number;
   y: number;
   z: number;
@@ -64,7 +65,7 @@ function sideFrame(side: StandSide) {
   if (side === "north" || side === "south") {
     const s = side === "north" ? -1 : 1;
     return {
-      length: PITCH_L + 2 * SIDE_GAP,
+      length: PITCH_L + 2 * (END_GAP - 1),
       inner: halfW + SIDE_GAP,
       at: (along: number, out: number) => [along, s * out] as const,
       yaw: s > 0 ? Math.PI : 0,
@@ -73,7 +74,7 @@ function sideFrame(side: StandSide) {
   }
   const s = side === "west" ? -1 : 1;
   return {
-    length: PITCH_W + 2 * SIDE_GAP,
+    length: PITCH_W + 2 * (SIDE_GAP - 1),
     inner: halfL + END_GAP,
     at: (along: number, out: number) => [s * out, along] as const,
     yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2,
@@ -121,6 +122,7 @@ export function crowdSeats(): Seat[] {
         const along = -f.length / 2 + (i + 0.5) * SEAT_SPACING;
         const [x, z] = f.at(along, out);
         seats.push({
+          sector: si * 10 + Math.floor(i / 26),
           x,
           y: (r + 1) * ROW_RISE,
           z,
@@ -168,12 +170,17 @@ export interface Stands {
  * y = 0, yüz +z, köşe rengi vec4: rgb ten / pantolon / ayakkabı, alfa 1 tişört); boşsa yedek
  * figür. Koltuklar pozlara sırayla dağıtılır. Tişört taraftarın takım renginde.
  */
-export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[] = []): Stands {
+export function buildStands(
+  home: Kit,
+  away: Kit,
+  people: THREE.BufferGeometry[] = [],
+  lowPower = false,
+): Stands {
   const group = new THREE.Group();
   group.name = "stands";
 
   // Basamaklar: beton, her sıranın önünde takım renginde koltuk şeridi.
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.95 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x354354, roughness: 0.95 });
   const seatMat = {
     home: new THREE.MeshStandardMaterial({ color: new THREE.Color(home.primary), roughness: 0.8 }),
     away: new THREE.MeshStandardMaterial({ color: new THREE.Color(away.primary), roughness: 0.8 }),
@@ -223,9 +230,18 @@ export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[]
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const one = new THREE.Vector3(1, 1, 1);
-  poses.forEach((geometry, p) => {
-    const mine = seats.filter((_, i) => i % poses.length === p);
-    if (!mine.length) return;
+  // Birbirine yakın koltukları birlikte çiz. Diğer tribünler kamera dışında
+  // kaldığında Three.js bu grupları tek seferde eleyebilir.
+  const sections = new Map<number, Seat[]>();
+  seats.forEach((seat, i) => {
+    if (lowPower && i % 2 === 1) return;
+    const id = seat.sector * 2 + (lowPower ? 0 : i % 2);
+    const rows = sections.get(id) ?? [];
+    rows.push(seat);
+    sections.set(id, rows);
+  });
+  sections.forEach((mine, id) => {
+    const geometry = poses[id % poses.length]!;
     const g = geometry.clone();
     g.setAttribute(
       "aPhase",
@@ -242,8 +258,8 @@ export function buildStands(home: Kit, away: Kit, people: THREE.BufferGeometry[]
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    // Örnekler geniş alana yayılır: tek kutuyla kırpılmasın.
-    mesh.frustumCulled = false;
+    mesh.computeBoundingSphere();
+    if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.35;
     group.add(mesh);
   });
 

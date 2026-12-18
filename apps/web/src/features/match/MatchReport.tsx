@@ -60,13 +60,13 @@ interface Props {
   commentary?: MatchCommentary;
   /** Spikerin bu maç için yazdığı maç raporu ("Maçın yorumu"); yoksa bölüm görünmez. */
   story?: NewsItem | null;
-  /** "Tüm maçı izle" (2D tekrar) bağlantısı; verilmezse düğme görünmez. */
+  /** "Tüm maçı izle" bağlantısı; verilmezse düğme görünmez. */
   fullMatchHref?: string;
 }
 
 /**
  * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve gol dakikaları, "Maç özetini izle" (3D)
- * ve "Tüm maçı izle" (2D), önemli anlar (spiker satırlarıyla), oyuncu puanları ve maçın oyuncusu,
+ * ve "Tüm maçı izle" (3D ve 2D), önemli anlar (spiker satırlarıyla), oyuncu puanları ve maçın oyuncusu,
  * istatistikler, spikerin maç yorumu, xG zaman çizelgesi, şut haritası, oyuncu ısı haritası.
  * Oynanmış maçın sayfası bununla açılır (kullanıcı isteği, 2026-12-17).
  */
@@ -145,7 +145,7 @@ export function MatchReport({
                 <PlayCircle className="size-5 shrink-0" aria-hidden />
                 <span className="flex flex-col leading-tight">
                   Tüm maçı izle
-                  <span className="text-xs font-normal text-muted">2D</span>
+                  <span className="text-xs font-normal text-muted">3D · 2D</span>
                 </span>
               </Link>
             )}

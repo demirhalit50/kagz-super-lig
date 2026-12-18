@@ -207,7 +207,7 @@ describe("3D tekrar sayfası", () => {
       "3D çizemiyor",
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`${goal.minute}'`);
-    expect(screen.getAllByRole("link", { name: /2D tekrar/ })[0]).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: /Tam maç/ })[0]).toHaveAttribute(
       "href",
       `/matches/${f.id}?t=${Math.max(0, Math.floor(goal.t) - 12)}`,
     );

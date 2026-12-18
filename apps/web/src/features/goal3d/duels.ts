@@ -1,0 +1,293 @@
+import {
+  PITCH_LENGTH,
+  PITCH_WIDTH,
+  type MatchEvent,
+  type MatchLineups,
+  type PositionFrame,
+  type Side,
+} from "@kagz/shared";
+import { eventCountAt, interpolateFrame, lineupsAt } from "../match/replay";
+import { spacePlayers, type Movement } from "./spacing";
+
+type Player = { side: Side; slot: number };
+type Point = [number, number];
+type Contact = {
+  kind: "control" | "cut" | "poke";
+  at: number;
+  until: number;
+  player: Player;
+  rival?: Player;
+  slide?: boolean;
+  facing: Point;
+  lead?: Point;
+  foot: number;
+};
+export interface DuelCue {
+  kind: Contact["kind"] | "brace" | "stumble" | "reach" | "slide" | "carry";
+  weight: number;
+  elapsed: number;
+  foot: number;
+  yaw: number;
+}
+const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
+const length = (a: Point) => Math.hypot(...a);
+function unit(a: Point, fallback: Point): Point {
+  const n = length(a);
+  return n < 0.5 ? fallback : [a[0] / n, a[1] / n];
+}
+const position = (frame: PositionFrame, p: Player): Point => [
+  frame[p.side][2 * p.slot]!,
+  frame[p.side][2 * p.slot + 1]!,
+];
+const lateral = (v: Point, dir: Point) => v[0] * dir[1] - v[1] * dir[0];
+const ease = (a: number, b: number, x: number) => {
+  const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return u * u * (3 - 2 * u);
+};
+
+// Motorun olay saati ile topun ayağa gelmesi aynı kareye denk gelmeyebilir.
+// Arama yalnızca pencere değişince yapılır. Bütün uzaklıklar kayıt biriminde (dm).
+export function planDuels(
+  events: MatchEvent[],
+  initial: MatchLineups | null,
+  frames: PositionFrame[],
+  interval: number,
+  start: number,
+  end: number,
+): Contact[] {
+  const result: Contact[] = [];
+  if (!initial || !frames.length) return result;
+  const last = (frames.length - 1) * interval;
+  for (let i = eventCountAt(events, start - 7); i < events.length; i++) {
+    const e = events[i]!;
+    if (e.t > end + 2) break;
+    if (!e.side) continue;
+    const kind =
+      e.type === "dribble"
+        ? "cut"
+        : e.type === "tackle"
+          ? "poke"
+          : e.type === "pass" || e.type === "longBall" || e.type === "cross"
+            ? "control"
+            : null;
+    if (!kind) continue;
+    const list = lineupsAt(initial, events, i)!;
+    const side = e.side,
+      other = side === "home" ? "away" : "home";
+    const slot = list[side].find(
+      (p) => p.playerId === (kind === "control" ? e.targetPlayerId : e.playerId),
+    )?.slot;
+    if (!slot) continue;
+    const player = { side, slot };
+    const opp = list[other].find((p) => p.playerId === e.targetPlayerId)?.slot;
+    const rival: Player | undefined =
+      kind !== "control" && opp ? { side: other, slot: opp } : undefined;
+    if (kind === "poke" && !rival) continue;
+    const next = events[i + 1]?.t ?? Infinity;
+    const from = kind === "control" ? e.t + 0.15 : Math.max(0, e.t - 0.25);
+    const until = Math.min(last, next, kind === "control" ? e.t + 6 : e.t + 1.5);
+    let best = Infinity,
+      at = 0;
+    for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) {
+      const time = k / 20;
+      const f = interpolateFrame(frames, time, interval)!;
+      if ((f.ballHeight ?? 0) > 2.5) continue;
+      const gap = length(minus(f.ball, position(f, player)));
+      if (gap > 11) continue;
+      const pressure = rival ? length(minus(f.ball, position(f, rival))) : 0;
+      if (kind === "poke" && pressure > 14) continue;
+      const score =
+        kind === "control"
+          ? Math.abs(gap - 5) + 8 * (time - from)
+          : Math.abs(time - e.t) * 9 + Math.abs(gap - 5) * 0.45 + Math.min(pressure, 16) * 0.4;
+      if (score < best) {
+        at = time;
+        best = score;
+      }
+    }
+    if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
+    const f = interpolateFrame(frames, at, interval)!;
+    const before = interpolateFrame(frames, at - 0.18, interval)!;
+    const after = interpolateFrame(frames, at + 0.45, interval)!;
+    const pos = position(f, player);
+    const forward: Point = [side === "home" ? 1 : -1, 0];
+    const run = unit(minus(position(after, player), pos), forward);
+    const incoming = minus(pos, position(before, player));
+    const slide =
+      kind === "poke" &&
+      length(incoming) > 9.5 &&
+      length(incoming) < 20 &&
+      length(minus(f.ball, pos)) < 10;
+    const facing = slide
+      ? unit(incoming, run)
+      : kind === "control"
+        ? unit(minus(before.ball, pos), run)
+        : kind === "poke"
+          ? unit(minus(f.ball, pos), run)
+          : run;
+    const across = rival
+      ? lateral(minus(position(f, rival), pos), facing)
+      : lateral(minus(f.ball, pos), facing);
+    const foot =
+      Math.abs(across) < 0.5 ? (slot % 2 ? 1 : -1) : Math.sign(across) * (kind === "cut" ? -1 : 1);
+    // Koşu yolunda rakip yoksa pası ilk dokunuşla önüne alır.
+    // Baskı altında ve durarak karşılamada top ayağa yakın kalır.
+    let lead: Point | undefined;
+    if (kind === "control") {
+      let space = Infinity;
+      const opponents = f[other];
+      for (let j = 0; j + 1 < opponents.length; j += 2) {
+        space = Math.min(space, Math.hypot(opponents[j]! - pos[0], opponents[j + 1]! - pos[1]));
+      }
+      const stride = length(minus(position(after, player), pos));
+      const distance = 4.2 * ease(5, 23, stride) * ease(12, 34, space);
+      if (distance > 0) lead = [run[0] * distance, run[1] * distance];
+    }
+    result.push({
+      lead,
+      kind,
+      at,
+      slide,
+      until: Math.min(next, at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75)),
+      player,
+      rival,
+      facing,
+      foot,
+    });
+  }
+  return result;
+}
+
+// Kayıt değişmez. Görsel temaslar geri sarma ve ağır çekimde aynı maç saatinden türetilir.
+export function groundPlay(
+  frame: PositionFrame,
+  contacts: Contact[],
+  t: number,
+  height: number,
+  swapped = false,
+  motion?: Movement,
+) {
+  const cues: { home: (DuelCue | undefined)[]; away: (DuelCue | undefined)[] } = {
+    home: [],
+    away: [],
+  };
+  const mirror = swapped ? -1 : 1;
+  let view = spacePlayers(frame, t, mirror, motion);
+  const low = 1 - ease(0.12, 0.35, height);
+  let total = 0,
+    dx = 0,
+    dz = 0;
+  const mutable = () => {
+    if (view === frame) view = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
+    return view;
+  };
+  for (const { kind, at, until, player, rival, facing, foot, slide, lead } of contacts) {
+    const dt = t - at;
+    if ((!low && !(slide && dt >= 0)) || dt < (kind === "poke" ? -1.45 : -0.35) || t >= until)
+      continue;
+    const dir: Point = [mirror * facing[0], mirror * facing[1]];
+    const pos = position(frame, player);
+    const gap = length(minus(frame.ball, pos));
+    const fade = 1 - ease(Math.max(at, until - 0.18), until, t);
+    const touch = low * fade * (1 - ease(9, 14, gap));
+    const other = rival ? position(frame, rival) : undefined;
+    const nearby = other ? low * fade * (1 - ease(9, 16, length(minus(other, pos)))) : 0;
+    const strike = ease(-0.32, -0.04, dt) * (1 - ease(0.06, kind === "control" ? 0.39 : 0.53, dt));
+    const onBall = other ? 1 - ease(10, 15, length(minus(frame.ball, other))) : 0;
+    const w = touch * strike * (kind === "poke" ? nearby * onBall : 1);
+    function pose(p: Player, action: DuelCue["kind"], weight: number, sign: number, d: Point) {
+      if (weight > (cues[p.side][p.slot]?.weight ?? 0))
+        cues[p.side][p.slot] = {
+          kind: action,
+          weight,
+          foot: sign,
+          elapsed: dt,
+          yaw: Math.atan2(...d),
+        };
+    }
+    if (w > 0 && !slide) pose(player, kind, w, foot, dir);
+    if (slide) {
+      // Top uzaklaşsa bile kayış ve toparlanma hareketi tamamlanır.
+      const slideWeight = fade * ease(-0.36, -0.04, dt) * (1 - ease(0.26, 0.89, dt));
+      pose(player, "slide", slideWeight, foot, dir);
+    }
+    if (nearby && rival && other) {
+      const towards = unit(minus(position(view, player), position(view, rival)), [
+        -dir[0],
+        -dir[1],
+      ]);
+      const holderDir = kind === "poke" ? unit(minus(frame.ball, other), towards) : dir;
+      const side = Math.sign(lateral(towards, holderDir)) || foot;
+      if (kind === "poke") {
+        const brace = nearby * ease(-1.45, -1, dt) * (1 - ease(-0.3, 0.06, dt)) * onBall;
+        pose(rival, "brace", brace, side, holderDir);
+        pose(
+          player,
+          "brace",
+          brace * 0.75,
+          -side,
+          Math.abs(lateral(towards, holderDir)) > 0.65 ? holderDir : dir,
+        );
+        pose(
+          rival,
+          "stumble",
+          nearby * ease(-0.07, 0.14, dt) * (1 - ease(0.21, 0.7, dt)),
+          side,
+          towards,
+        );
+      } else {
+        const shield =
+          nearby * touch * ease(0.18, 0.55, dt) * ease(0.35, 0.85, Math.abs(lateral(towards, dir)));
+        pose(player, "brace", shield, -side, dir);
+        pose(rival, "brace", shield * 0.75, side, dir);
+        pose(rival, "reach", nearby * strike * onBall * touch, foot, towards);
+      }
+    }
+    if (slide && rival && dt >= 0) {
+      // Savunmacı kayıp geçince rakip hemen dikilmesin.
+      const recoil = fade * ease(0, 0.12, dt) * (1 - ease(0.16, 0.58, dt));
+      pose(rival, "stumble", recoil, -foot, [-dir[0], -dir[1]]);
+    }
+    if (kind === "cut" && dt > 0.25) {
+      // İlk çalımdan sonra ayak temasını koşu döngüsü belirler.
+      pose(player, "carry", touch * ease(0.25, 0.58, dt), foot, dir);
+    }
+    if (!w) continue;
+    const base = position(view, player);
+    // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
+    const reach =
+      kind === "control"
+        ? 5.6 - 2.3 * ease(0, 0.21, dt)
+        : kind === "cut"
+          ? 4.6 + 2 * ease(0, 0.28, dt)
+          : 5.5 + 1.6 * ease(0, 0.17, dt);
+    const offset = foot * (kind === "cut" ? -2.6 + 7.2 * ease(-0.14, 0.23, dt) : 1.6);
+    const goal: Point = [
+      base[0] + dir[0] * reach + dir[1] * offset,
+      base[1] + dir[1] * reach - dir[0] * offset,
+    ];
+    if (lead) {
+      const step = mirror * ease(0, 0.23, dt);
+      goal[0] += step * lead[0];
+      goal[1] += step * lead[1];
+    }
+    const scale = w * Math.min(1, 5 / Math.max(0.01, length(minus(goal, frame.ball))));
+    dx += scale * (goal[0] - frame.ball[0]);
+    dz += scale * (goal[1] - frame.ball[1]);
+    total += w;
+  }
+  // Pasın alındığı anda başlayan çalımda iki düzeltme arasında sıçrama olmasın.
+  if (
+    total &&
+    frame.ball[0] >= 0 &&
+    frame.ball[0] <= PITCH_LENGTH &&
+    frame.ball[1] >= 0 &&
+    frame.ball[1] <= PITCH_WIDTH
+  ) {
+    mutable().ball = [
+      Math.max(0, Math.min(PITCH_LENGTH, frame.ball[0] + dx / Math.max(1, total))),
+      Math.max(0, Math.min(PITCH_WIDTH, frame.ball[1] + dz / Math.max(1, total))),
+    ];
+  }
+  return { frame: view, cues };
+}

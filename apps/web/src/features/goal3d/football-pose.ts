@@ -1,0 +1,339 @@
+import type { DuelCue } from "./duels";
+import * as THREE from "three";
+import { ACTION_LEAD, type ActionKind, type ClipAction } from "./clip";
+
+const ramp = (a: number, b: number, t: number) => THREE.MathUtils.smoothstep(t, a, b);
+
+// Paket modelinde sağ ayak yürüyüş, koşu ve sprint döngülerinin yarısında yere basar.
+// Aynı fazı koruyarak hız değişimlerinde iki ters adımın birbirini silmesini önle.
+export function strideLength(speed: number) {
+  const jog = 3.6 * (28 / 30);
+  if (speed < 3.6) return THREE.MathUtils.lerp(2, jog, ramp(1.5, 3.6, speed));
+  return THREE.MathUtils.lerp(jog, 6.5 * (20 / 30), ramp(3.6, 6.5, speed));
+}
+
+/** Özel klip yoksa modelin bağlanma pozundan eklem hedefleri üretir. Sahadaki
+ * konuma dokunmaz. Gövde hareketi yalnızca görsel alt grupta uygulanır. */
+export function footballPose(root: THREE.Object3D, body: THREE.Group) {
+  const joints = new Map<
+    string,
+    { bone: THREE.Object3D; rest: THREE.Quaternion; old: THREE.Quaternion }
+  >();
+  root.traverse((bone) => {
+    if (bone instanceof THREE.Bone)
+      joints.set(bone.name, {
+        bone,
+        rest: bone.quaternion.clone(),
+        old: new THREE.Quaternion(),
+      });
+  });
+  const active: string[] = [];
+  const target = new THREE.Quaternion();
+  const rot = new THREE.Euler();
+  // Her eklemi kare başına bir kez, animasyon karışımının üzerine uygula.
+  function bend(name: string, weight: number, x: number, y = 0, z = 0) {
+    const j = joints.get(name);
+    if (!j || weight <= 0) return;
+    j.old.copy(j.bone.quaternion);
+    active.push(name);
+    target.setFromEuler(rot.set(x, y, z, "ZXY")).premultiply(j.rest);
+    j.bone.quaternion.slerp(target, weight);
+  }
+  function clear() {
+    for (const name of active) {
+      const j = joints.get(name)!;
+      j.bone.quaternion.copy(j.old);
+    }
+    active.length = 0;
+    body.rotation.z = 0;
+    body.position.set(0, 0, 0);
+  }
+  const world = new THREE.Vector3();
+  // Ayak bileği ve kramponun ucu zeminin altına inmesin. Kalkarken destek
+  // ayağının yükseklik hatasını gövdeden düzelt, uçuşta iki ayak da yerden kesilebilir.
+  function ground(planted: boolean) {
+    let lift = -Infinity;
+    for (const name of ["foot_l", "foot_r", "ball_l", "ball_r", "hand_l", "hand_r"]) {
+      const joint = joints.get(name);
+      if (!joint) continue;
+      const y = joint.bone.getWorldPosition(world).y;
+      const min = name.startsWith("ball") ? 0.02 : name.startsWith("foot") ? 0.09 : 0.075;
+      lift = Math.max(lift, min - y);
+    }
+    if (Number.isFinite(lift)) body.position.y += planted ? lift : Math.max(0, lift);
+  }
+  // Koşu klibinin doğal kol ve bacak salınımını koru. Dönüşte ağırlık merkezi
+  // virajın içine yatar, omuzlar destek ayağıyla ters yönde döner.
+  function run(
+    speed: number,
+    acceleration: number,
+    bank: number,
+    stride: number,
+    gaze: number,
+    forward: number,
+    fatigue = 0,
+  ) {
+    const moving = ramp(0.4, 2.6, speed) * forward;
+    if (!moving) return;
+    const sprint = ramp(3.5, 7, speed);
+    const lean = moving * (0.085 * sprint + acceleration * 0.025 + fatigue * 0.14);
+    const tilt = bank * moving;
+    const twist =
+      Math.sin(2 * Math.PI * stride) * moving * (0.04 + 0.065 * sprint - fatigue * 0.025);
+    function add(name: string, x: number, y: number, z: number) {
+      const j = joints.get(name);
+      if (!j) return;
+      j.old.copy(j.bone.quaternion);
+      active.push(name);
+      j.bone.quaternion.multiply(target.setFromEuler(rot.set(x, y, z, "ZXY")));
+    }
+    body.rotation.z = -tilt * 0.68;
+    add("spine_01", lean, twist, -tilt * 0.32);
+    add(
+      "neck_01",
+      -0.65 * lean + fatigue * moving * 0.1,
+      moving * THREE.MathUtils.clamp(gaze, -0.58, 0.58) - twist,
+      tilt * 0.52,
+    );
+  }
+  function shuffle(phase: number, speed: number, lateral: number, ready: number) {
+    const w = ready * ramp(0.08, 1, speed) * Math.abs(lateral);
+    if (!w) return;
+    for (const sign of [1, -1]) {
+      const beat = phase * 2 * Math.PI;
+      const foot = sign === 1 ? "l" : "r";
+      const step = Math.max(0, sign * Math.sin(beat));
+      bend(
+        "thigh_" + foot,
+        w,
+        -0.45 - 0.18 * step,
+        0,
+        -sign * (0.17 + 0.16 * Math.cos(beat) * lateral),
+      );
+      bend("calf_" + foot, w, 0.9 + 0.31 * step);
+      bend("foot_" + foot, w, -0.45 - 0.13 * step);
+    }
+    ground(true);
+  }
+  function kick(kind: ActionKind, elapsed: number, duration: number, contact?: ClipAction["kick"]) {
+    const lead = ACTION_LEAD[kind];
+    const p = elapsed - lead;
+    const foot = contact?.foot ?? -1;
+    const short = kind === "kick" || kind === "keeperPass";
+    const power = (short ? 0.56 : 1) * (contact?.power ?? 1);
+    const volley = kind === "volley" ? Math.min(1, Math.max(0.38, contact?.height ?? 0.65)) : 0;
+    // Destek bacağı önce yük alır. Kalça öne döndükten sonra diz açılır.
+    const weight = ramp(0, lead * 0.64, elapsed) * (1 - ramp(0.11, duration - lead, p));
+    const load = ramp(0, lead * 0.54, elapsed);
+    const swing = ramp(-lead * 0.48, 0.025, p);
+    const snap = ramp(-lead * 0.28, 0.012, p);
+    const follow = ramp(0, 0.14, p);
+    const hip =
+      THREE.MathUtils.lerp(-0.54 * load, 0.51 + 0.26 * power + 0.67 * volley, swing) +
+      0.29 * follow * power;
+    const knee = (1 - snap) * 1.17 * power + 0.14 + 0.19 * follow;
+    const twist = foot * (1 - 2 * swing) * power;
+    for (const sign of [1, -1]) {
+      const suffix = sign === 1 ? "_l" : "_r";
+      const active = sign === foot;
+      bend(
+        "thigh" + suffix,
+        weight,
+        active ? -hip : -0.2 - 0.14 * (1 - swing),
+        0,
+        -sign * (active ? 0.08 + 0.16 * volley : 0.06),
+      );
+      bend("calf" + suffix, weight, active ? knee : 0.35 + 0.23 * (1 - swing));
+      bend(
+        "foot" + suffix,
+        weight,
+        active ? 0.36 * power + 0.22 * volley : -0.18,
+        active ? sign * 0.2 * (1 - power) : 0,
+      );
+      bend(
+        "upperarm" + suffix,
+        weight,
+        sign * twist * 0.52,
+        0,
+        -sign * (active ? 1.03 : 0.93 - 0.46 * power),
+      );
+      bend("lowerarm" + suffix, weight, 0.34 + 0.25 * power);
+    }
+    bend(
+      "spine_01",
+      weight,
+      0.12 + 0.16 * follow * power - 0.23 * volley,
+      0.36 * twist,
+      foot * (0.09 + 0.21 * volley),
+    );
+    bend("neck_01", weight, -0.1, -0.2 * twist);
+    body.position.x = -foot * 0.08 * weight * (1 - 0.65 * follow);
+    ground(true);
+  }
+
+  function save(
+    kind: ActionKind,
+    elapsed: number,
+    duration: number,
+    side: number,
+    offset: number,
+    height: number,
+  ) {
+    const lead = ACTION_LEAD[kind];
+    const load = ramp(0, 0.1, elapsed) * (1 - ramp(0.1, 0.2, elapsed));
+    const reach = ramp(0.09, lead, elapsed);
+    const high = THREE.MathUtils.clamp((height - 0.4) / 1.7, 0, 1);
+    const land = ramp(lead, lead + 0.32 + 0.13 * high, elapsed);
+    const up = ramp(lead + 0.49, duration, elapsed);
+    const weight = ramp(0, 0.1, elapsed) * (1 - up);
+    const extend = reach * (1 - up);
+    const failed = kind === "concede";
+    const dive = failed || (kind === "dive" && offset >= 0.65);
+    const block = kind === "keeperBlock";
+    const jump = kind === "dive" && !dive && height > 1.55;
+    const low = kind === "dive" && !dive && height < 0.95;
+    // Önce ağırlık itiş ayağına geçer, gövde uçuşta döner ve kalça yere iner.
+    const roll = dive ? -side * extend * THREE.MathUtils.lerp(1.54 - 0.94 * high, 1.51, land) : 0;
+    const push = dive ? THREE.MathUtils.clamp(offset - 0.84, 0.08, 1.5) * (failed ? 0.78 : 1) : 0;
+    const lift = dive ? THREE.MathUtils.lerp(-0.15 + 0.57 * high, -0.55, land) : 0;
+    // İtişten sonra sıçrama tepeye yaklaşırken yavaşlar, inişte hızlanır.
+    const jumpTime = (elapsed - lead) / (elapsed < lead ? lead - 0.1 : 0.26 + 0.08 * high);
+    const airborne = Math.max(0, 1 - jumpTime ** 2);
+    body.rotation.z = roll;
+    body.position.set(
+      side * (push * extend * (1 + 0.13 * land) - 0.065 * load) + 0.86 * Math.sin(roll),
+      0.86 * (1 - Math.cos(roll)) + lift * extend,
+      0.18 * extend,
+    );
+    const gather = !dive && !block ? ramp(lead, lead + 0.3, elapsed) : 0;
+    const bendKnee = 0.38 * load + (jump ? 0.3 * land * (1 - up) : 0);
+    for (const sign of [1, -1]) {
+      const suffix = sign === 1 ? "l" : "r";
+      const near = side === sign;
+      const angle = dive ? (near ? 1.36 : 1.66) : block ? -0.44 : jump || low ? -0.22 : -0.25;
+      bend(
+        "upperarm_" + suffix,
+        extend,
+        dive
+          ? 0.48
+          : block
+            ? 0.5
+            : THREE.MathUtils.lerp(jump ? 1.64 : low ? 1.34 : 1.38, 1, gather),
+        0,
+        sign * angle,
+      );
+      bend(
+        "lowerarm_" + suffix,
+        extend,
+        dive ? 0.15 : block ? 0.27 : (jump ? 0.24 : 0.68) + 0.86 * gather,
+      );
+      bend(
+        "thigh_" + suffix,
+        weight,
+        THREE.MathUtils.lerp(
+          -0.48,
+          dive ? (near ? -0.15 : -0.45) : block || low ? -0.82 : jump ? -0.14 : -0.45,
+          reach,
+        ) - bendKnee,
+        0,
+        -sign * (block ? 0.4 : 0.13),
+      );
+      bend(
+        "calf_" + suffix,
+        weight,
+        THREE.MathUtils.lerp(
+          0.9,
+          dive ? (near ? 0.36 : 0.87) : block || low ? 1.5 : jump ? 0.32 : 0.9,
+          reach,
+        ) +
+          1.8 * bendKnee,
+      );
+    }
+    bend("spine_01", weight, dive ? 0.12 : block ? 0.24 : jump ? -0.05 : low ? 0.58 : 0.34);
+    bend("neck_01", weight, -0.22);
+    ground(!dive || elapsed < 0.1);
+    if (jump) body.position.y += airborne * THREE.MathUtils.clamp(height - 1.45, 0.12, 0.59);
+  }
+  function slide(foot: number, w: number, t: number) {
+    // Kalça destek tarafına iner. Öndeki bacak uzarken öteki diz katlanır.
+    const extend = ramp(-0.23, 0.02, t) * (1 - ramp(0.22, 0.57, t));
+    const recover = ramp(0.25, 0.68, t);
+    body.rotation.z = foot * w * (0.36 - 0.18 * recover);
+    body.position.x = foot * w * 0.13;
+    for (const side of [1, -1]) {
+      const suffix = side === 1 ? "_l" : "_r";
+      const active = side === foot;
+      // Paket modelin sağ ve sol kalçası simetrik değil. İki kramponu da çime indir.
+      const hip = active ? 1.12 + (foot === 1 ? 0.19 : 0.1) * extend : 1.87;
+      const knee = active ? 1.06 - 0.91 * extend : 2.66;
+      bend("thigh" + suffix, w, -hip, 0, -side * (active ? 0.09 : 0.53));
+      bend("calf" + suffix, w, knee);
+      bend("foot" + suffix, w, hip - knee - 0.17 * extend, side * 0.18);
+      bend("upperarm" + suffix, w, active ? -0.53 : 0.12, 0, -side * (active ? 0.6 : 1.35));
+      bend("lowerarm" + suffix, w, active ? 0.62 : 0.19);
+    }
+    bend("spine_01", w, -0.34 + 0.7 * recover, -foot * 0.22, foot * 0.17);
+    bend("neck_01", w, 0.25 - 0.42 * recover);
+    ground(true);
+  }
+  function duel({ kind, weight: w, elapsed: t, foot }: DuelCue) {
+    if (kind === "slide") return slide(foot, w, t);
+    const brace = kind === "brace";
+    const recoil = kind === "stumble";
+    const cut = kind === "cut";
+    const lunge = kind === "poke" || kind === "reach";
+    const plant = ramp(-0.22, 0.01, t);
+    const pull = ramp(0, 0.2, t);
+    const shift = cut ? 2 * ramp(-0.1, 0.18, t) - 1 : recoil ? -1 : 1;
+    const lean = foot * shift * (brace ? 0.14 : recoil ? 0.24 : cut ? 0.21 : 0.1);
+    // Omuz teması, dengenin bozulması ve karşı ayağa yeniden yüklenme.
+    const impact = ramp(-0.06, 0.13, t) * (1 - ramp(0.17, 0.54, t));
+    body.rotation.z = -lean * w * (recoil ? impact : 0.48);
+    body.position.x = foot * w * (cut ? 0.13 * shift : recoil ? -0.12 * impact : 0);
+
+    bend(
+      "spine_01",
+      w,
+      lunge ? 0.25 : recoil ? 0.15 + 0.34 * impact : 0.12,
+      -foot * (brace ? 0.32 : 0.17) * shift,
+      -lean,
+    );
+    bend("neck_01", w, -0.09, foot * 0.1, lean * 0.36);
+    for (const s of [1, -1]) {
+      const suffix = s === 1 ? "_l" : "_r";
+      const active = s === foot;
+      const arm = brace && active ? 0.44 : recoil ? 0.5 : 0.8;
+      bend("upperarm" + suffix, w, (active ? -1 : 1) * (lunge ? 0.52 : 0.27), 0, -s * arm);
+      bend("lowerarm" + suffix, w, brace ? 0.84 : recoil ? 0.42 : 0.55);
+      if (brace || recoil) {
+        const load = brace ? (active ? 0.44 : 0.24) : (active ? 0.22 : 0.65) * impact;
+        const step = recoil && active ? 0.51 * impact : 0;
+        bend("thigh" + suffix, w * 0.68, -load - step, 0, -s * (brace ? 0.23 : 0.17));
+        bend("calf" + suffix, w * 0.68, 1.86 * load + step);
+        bend("foot" + suffix, w * 0.68, -0.86 * load);
+        continue;
+      }
+      if (!active) {
+        bend("thigh" + suffix, w * 0.75, lunge ? -0.54 : -0.31, 0, s * 0.06);
+        bend("calf" + suffix, w * 0.75, lunge ? 0.93 : 0.53);
+        bend("foot" + suffix, w * 0.75, lunge ? -0.4 : -0.22);
+        continue;
+      }
+      const hip = lunge
+        ? 0.43 + 0.41 * plant - 0.26 * pull
+        : cut
+          ? 0.5 + 0.12 * plant
+          : 0.69 - 0.26 * pull;
+      const knee = lunge
+        ? 0.87 - 0.68 * plant + 0.38 * pull
+        : cut
+          ? 0.64 - 0.34 * plant
+          : 0.38 + 0.15 * pull;
+      bend("thigh" + suffix, w, -hip, 0, -s * (cut ? 0.32 * shift : 0.09));
+      bend("calf" + suffix, w, knee);
+      bend("foot" + suffix, w, hip - knee, s * (lunge ? 0.07 : 0.45));
+    }
+    ground(true);
+  }
+  return { clear, run, kick, save, shuffle, duel };
+}

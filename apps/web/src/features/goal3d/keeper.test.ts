@@ -13,10 +13,12 @@ import {
   clipActions,
   goalClip,
   shotFlights,
+  shotPosition,
   toWorld,
   KEEPER_PLACE_MIN_SECONDS,
   KEEPER_PLACE_SECONDS,
 } from "./clip";
+import { motionWindow } from "./motion";
 import {
   dirWeights,
   diveSideOf,
@@ -373,12 +375,112 @@ describe("3D hareketler karelerdeki topa göre", () => {
   };
   const contact = (a: { t: number; kind: keyof typeof ACTION_LEAD }) => a.t + ACTION_LEAD[a.kind];
 
+  it("3D saha şutun hazırlığını ve uçuşunu topa göre planlar, devre arasında yönü çevirir", () => {
+    const { events } = shotAt();
+    const first = motionWindow(events, lineups, frames, 0.5, 10, false);
+    const second = motionWindow(events, lineups, frames, 0.5, 10, true);
+    const strike = first.actions.find((a) => a.kind === "strike")!;
+    expect(strike.t).toBeLessThan(11);
+    expect(first.height(10.3, frame)).toBe(0);
+    expect(first.height(11.5, frame)).toBeGreaterThan(0.3);
+    for (const kind of ["strike", "concede"]) {
+      const a = first.actions.find((a) => a.kind === kind)!;
+      const b = second.actions.find((a) => a.kind === kind)!;
+      expect(b.t).toBe(a.t);
+      expect(b.toward).toEqual({ x: -a.toward!.x, z: -a.toward!.z });
+    }
+  });
+
   it("vuruş hareketi topun karelerde ayaktan çıktığı ana kayar", () => {
     const { events } = shotAt();
     const acts = alignActions(clipActions(events, lineups, goalClip(events, 11)!), frames);
     const strike = acts.find((a) => a.kind === "strike")!;
     // Olay 10. saniyede, top 11. saniyede çıkıyor.
     expect(Math.abs(contact(strike) - 11)).toBeLessThan(0.3);
+  });
+
+  it("yatay uçuş temas noktalarını korur, devre arasında aynalanır", () => {
+    const { events } = shotAt();
+    const { actions } = motionWindow(events, lineups, frames, 0.5, 10, false);
+    const f = actions.find((a) => a.kind === "concede")!.flight!;
+    expect(shotPosition(actions, f.release, 0, 0)).toEqual([f.x, f.z]);
+    const [endX, endZ] = shotPosition(actions, f.end, 0, 0);
+    expect(endX).toBeCloseTo(f.x + f.dx);
+    expect(endZ).toBeCloseTo(f.z + f.dz);
+    const t = (f.release + f.end) / 2;
+    const [x, z] = shotPosition(actions, t, 0, 0);
+    expect(x).toBeGreaterThan(f.x + f.dx / 2);
+    expect(shotPosition(actions, t, 0, 0, true)).toEqual([-x, -z]);
+  });
+
+  it("yakın şutta topun geri sekmesini ikinci vuruş saymaz, kaleci çıkıştan sonra tepki verir", () => {
+    const list = [
+      ev(10, "shot", { shotKind: "foot", xg: 0.24 }),
+      ev(10.3, "save", { side: "away", playerId: "a0" }),
+    ];
+    const series = Array.from({ length: 131 }, (_, i) => {
+      const t = i / 10;
+      const home = Array(22).fill(0);
+      home[18] = 990;
+      home[19] = 340;
+      const ball: [number, number] = [
+        990 + Math.min(1, Math.max(0, (t - 10) / 0.3)) * 18 - Math.max(0, t - 10.3) * 150,
+        340,
+      ];
+      return { t, ball, home, away: [1008, 340, ...Array(20).fill(0)] };
+    });
+    const { actions } = motionWindow(list, lineups, series, 0.1, 10, false);
+    const strike = actions.find((a) => a.kind === "strike")!;
+    const save = actions.find((a) => a.shotSeq === list[0]!.seq)!;
+    expect(contact(strike)).toBeCloseTo(10);
+    expect(contact(save)).toBeCloseTo(10.3);
+    expect(save.reactAt).toBeGreaterThan(contact(strike) + 0.1);
+    expect(save.reactAt).toBeLessThan(contact(save));
+  });
+
+  it("vuruş olaydan önceyse yay hemen başlar ve tepe noktasında kesilmez", () => {
+    const list = [
+      ev(8, "pass"),
+      ev(10, "shot", { shotKind: "foot" }),
+      ev(11, "goal", { difficulty: 80 }),
+    ];
+    const flights = new Map([[list[1]!.seq, [9.5, 11] as const]]);
+    const y = (t: number) => ballHeight(list, t, 0, flights);
+    expect(y(9.5)).toBeCloseTo(0);
+    expect(y(9.8)).toBeGreaterThan(0);
+    expect(y(10.4)).toBeGreaterThan(2.44);
+    expect((y(10.3) - 2 * y(10.4) + y(10.5)) / 0.01).toBeCloseTo(-9.81);
+    expect(y(11)).toBeLessThan(2.44);
+  });
+
+  it("tutuş ve degaj arasında eksik kalan konumu eldivene taşır, sonra kayda döner", () => {
+    const list = [
+      ev(10, "shot", { shotKind: "foot", xg: 0.01 }),
+      ev(10.5, "save", { side: "away", playerId: "a0" }),
+      ev(10.6, "longBall", { side: "away", playerId: "a0" }),
+    ];
+    const series = frames.map((f) => ({
+      ...f,
+      ball: [900 + Math.max(0, 105 - Math.abs(f.t - 10.5) * 210), 380] as [number, number],
+      away: [1045, 380, ...Array(20).fill(0)],
+    }));
+    const { actions } = motionWindow(list, lineups, series, 0.5, 10, false);
+    const save = actions.find((a) => a.kind === "catch")!;
+    const t = contact(save);
+    const [x] = shotPosition(actions, t, 0, 0);
+    expect(x).toBeCloseTo(toWorld(1045, 380)[0] - 0.65);
+    expect(shotPosition(actions, t + 0.3, 9, 3)).toEqual([9, 3]);
+  });
+
+  it("öne çıkan kaleci top çizgiyi geçmeden uzanır ve şut kaleye kadar havada kalır", () => {
+    const { events, shot } = shotAt();
+    const advanced = frames.map((f) => ({ ...f, away: [970, 340, ...f.away.slice(2)] }));
+    const actions = alignActions(clipActions(events, lineups, goalClip(events, 11)!), advanced);
+    const save = actions.find((a) => a.kind === "concede")!;
+    const flight = shotFlights(events, actions).get(shot.seq)!;
+    expect(contact(save)).toBeCloseTo(11.43, 1);
+    expect(flight[1] - contact(save)).toBeGreaterThan(0.35);
+    expect(flight[1]).toBeCloseTo(11.93, 1);
   });
 
   it("kaleci topun çizgiyi geçtiği yana, o ana göre uçar", () => {
