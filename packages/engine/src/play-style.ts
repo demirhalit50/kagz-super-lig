@@ -19,7 +19,7 @@ import type { Band, Lane } from "./zones";
  * | Yerden kes           | kafası zayıf (kısa) forvet                  | kesilmesi kolay                            |
  * | Bindir / içe kat et  | dar / geniş savunan rakip                   | arkada kontra boşluğu                      |
  * | Bekler yerinde kalsın| kontra yemez                                | kanat hücumu zayıflar                      |
- * | Hedef forvet         | güçlü, uzun forvet                          | tahmin edilebilir, tek kanala bağlı         |
+ * | Hedef forvet         | rakibin stoperinden güçlü, uzun forvet      | tahmin edilebilir; havada güçlü stoper     |
  * | Serbest çalım        | çalımcı kanatlar, yavaş bekler              | top kaybı ve kontra                        |
  * | Pres yönü            | o koridorda tekniği zayıf rakip             | yanlış yön rakibin gücüne oynatır          |
  * | Dar / geniş savunma  | merkezden / kanattan oynayan rakip          | ortalara / ara paslara açık                |
@@ -339,7 +339,10 @@ export function fullBackCounter(option: PlayStyleOptions["fullBackRuns"], s: num
 export const targetLongWeight = (on: boolean, band: Band, s: number): number =>
   on && band <= 3 ? mul(P.targetLong, s) : 1;
 
-/** Hedef forvete giden uzun top ve ortanın oran çarpanı (`aerialEdge`: hedefin kafa gücü − savunmanınki). */
+/**
+ * Hedef forvete giden uzun top ve ortanın oran çarpanı (`aerialEdge`: hedefin kafa gücü − onu
+ * karşılayan stoperinki, `targetMarkerAerial`).
+ */
 export const targetOdds = (on: boolean, aerialEdge: number, s: number): number =>
   on ? scale(aerialEdge, k(P.targetAerial, s)) * scale(-1, k(P.targetPredictable, s)) : 1;
 

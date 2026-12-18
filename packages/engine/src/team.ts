@@ -627,6 +627,20 @@ export function targetSlot(state: TeamState): number {
   return best;
 }
 
+/**
+ * Hedef forveti karşılayan oyuncunun kafa gücü (paket 3): sahadaki stoperlerden (CB) havada en
+ * güçlü olanı. Stoper yoksa `null` (çağıran bölgenin savunma ortalamasını kullanır).
+ */
+export function targetMarkerAerial(state: TeamState): number | null {
+  let best: number | null = null;
+  for (let i = 1; i < state.players.length; i++) {
+    if (state.sentOffAt[i] !== Infinity || state.slots[i]!.position !== "CB") continue;
+    const a = aerialSkill(state.attrs[i]!);
+    if (best === null || a > best) best = a;
+  }
+  return best;
+}
+
 function computeDrain(state: TeamState): void {
   state.drain = state.players.map((_, i) => slotDrain(state, i));
 }
