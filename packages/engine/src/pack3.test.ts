@@ -27,6 +27,7 @@ import {
   sendOff,
   setInstructions,
   substitute,
+  targetMarkerAerial,
   targetSlot,
   teamFullBackRuns,
 } from "./team";
@@ -468,6 +469,15 @@ describe("takım kurulumu: hedef forvet, oyuncu talimatları, çift markaj", () 
     const chosen = buildTeam(withTactic(A, { targetForwardId: cm }), "home");
     substitute(chosen, slotOf(A, cm), 0);
     expect(forwards).toContain(targetSlot(chosen));
+  });
+
+  it("hedef forveti rakibin havada en güçlü stoperi karşılar; stoper kalmazsa yok", () => {
+    const state = buildTeam(B, "away");
+    const backs = idsAt(B, "CB").map((id) => slotOf(B, id));
+    const best = Math.max(...backs.map((i) => aerialSkill(state.attrs[i]!)));
+    expect(targetMarkerAerial(state)).toBe(best);
+    for (const i of backs) sendOff(state, i, 600);
+    expect(targetMarkerAerial(state)).toBeNull();
   });
 
   it("çift markaj iki en yakın oyuncuyla (yakın markajı yapan hariç); rakip talimatları işaretlenir", () => {
