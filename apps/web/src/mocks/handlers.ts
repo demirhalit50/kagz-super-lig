@@ -9,7 +9,6 @@ import {
   type Club,
   type ClubIdentity,
   type ClubTraining,
-  computeStandings,
   contract,
   type Endpoint,
   type GroupInvite,
@@ -486,7 +485,8 @@ function awardsInput(): AwardsInput {
   return {
     league: fixtures,
     goalWinners: goalOfWeek(seasonFixtures(), null, numSetting("goalOfWeek.candidates")).winners,
-    championClubId: computeStandings(leagueClubIds(), fixturesWithScores())[0]?.clubId ?? null,
+    // Şampiyon puan tablosunun birincisidir: kredi puan cezası ve lig ayrımı dahil (Süper Lig).
+    championClubId: divisionStandings().rows[0]?.clubId ?? null,
     cupWinnerClubId: c.rounds.at(-1)?.ties[0]?.winnerClubId ?? null,
     rules: {
       votingDays: numSetting("awards.votingDays"),
