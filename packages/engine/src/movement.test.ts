@@ -1246,6 +1246,13 @@ describe("ölü topta bekleyenler (yalnızca görsel)", () => {
         for (let p = 2; p < 22; p += 2) {
           let still = 0;
           for (let k = 1; k < F.length; k++) {
+            // Kırmızı kart gören oyuncu orta çizgi hizasında kenarda bekler (sahada değil): sayılmaz.
+            // Sayılırken tek kırmızı kart maçın oranını %2–4'e çıkarıyor, test maçların değiştiği
+            // her motor sürümünde şansa takılıyordu (40 maçta oran önce ve sonra aynı: ~%0,4).
+            if (F[k]![s][p + 1]! <= 5 && Math.abs(F[k]![s][p]! - 525) <= 80) {
+              still = 0;
+              continue;
+            }
             all++;
             const d = Math.hypot(
               F[k]![s][p]! - F[k - 1]![s][p]!,

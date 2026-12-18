@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MODEL } from "./model";
 import { simulateMatch } from "./simulate";
 import {
   makeBalancedTeams,
@@ -62,21 +63,32 @@ function shifted(team: EngineTeam, delta: number): EngineTeam {
   };
 }
 
-/** Özellikleri 2–19'a sıkıştırır: ±1 kaydırınca 1–20 dışına çıkmasın. */
+/**
+ * Özellikleri 2–19'a sıkıştırır: ±1 kaydırınca 1–20 dışına çıkmasın. Tembel oyuncunun çalışkanlığı
+ * maçta `lazyWorkRate` puan düşük sayılır ve 1'in altına inmez (`matchAttributes`): o taban da
+ * aşılmasın diye çalışkanlığı en az `2 + lazyWorkRate` tutulur. (0.50.0'da 600 maçın birinde
+ * çalışkanlığı düşük tembel bir yedek oyuna girince kaydırılmış maç bir pasta ayrılıyordu.)
+ */
 const inner = (team: EngineTeam): EngineTeam => {
   const clampGroup = <T extends Record<string, number>>(g: T): T =>
     Object.fromEntries(Object.entries(g).map(([k, v]) => [k, Math.min(19, Math.max(2, v))])) as T;
   return {
     ...team,
-    players: team.players.map((p) => ({
-      ...p,
-      attributes: {
-        technical: clampGroup(p.attributes.technical),
-        mental: clampGroup(p.attributes.mental),
-        physical: clampGroup(p.attributes.physical),
-        goalkeeping: clampGroup(p.attributes.goalkeeping),
-      },
-    })),
+    players: team.players.map((p) => {
+      const mental = clampGroup(p.attributes.mental);
+      if (p.personality === "lazy") {
+        mental.workRate = Math.max(mental.workRate, 2 + MODEL.personality.lazyWorkRate);
+      }
+      return {
+        ...p,
+        attributes: {
+          technical: clampGroup(p.attributes.technical),
+          mental,
+          physical: clampGroup(p.attributes.physical),
+          goalkeeping: clampGroup(p.attributes.goalkeeping),
+        },
+      };
+    }),
   };
 };
 

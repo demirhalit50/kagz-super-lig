@@ -76,7 +76,9 @@ export function zonePoint(z: Zone, u: number, v: number): [number, number] {
 
 /**
  * Bölgenin içinde, verilen noktaya (takıma göreli) en yakın yer. Kenarlardan `zonePoint` gibi %15
- * içeride kalınır. Yalnızca görsel: top, onu alan oyuncunun durduğu yere en yakın noktaya konur.
+ * içeride kalınır. Top, onu alan oyuncunun durduğu yere en yakın noktaya konur (görsel); topu
+ * kazanacak savunmacı da bu noktaya yakınlığıyla seçilir (`zoneDistanceSq`). Yalnızca karşılaştırma
+ * ve dört işlem kullanılır.
  */
 export function zoneNearest(z: Zone, x: number, y: number): [number, number] {
   const lo = BAND_EDGES[z.band];
@@ -88,12 +90,23 @@ export function zoneNearest(z: Zone, x: number, y: number): [number, number] {
   return [x < x0 ? x0 : x > x1 ? x1 : x, y < y0 ? y0 : y > y1 ? y1 : y];
 }
 
-// --- Şut geometrisi (xG ve gol zorluk puanı) ---
-
 /** Saha ölçüleri (metre) ve kale genişliği. */
 const LENGTH_M = 105;
 const WIDTH_M = 68;
 const GOAL_M = 7.32;
+
+/**
+ * Noktanın (takıma göreli) bölgeye uzaklığının karesi (m²): topun bölgede konabileceği en yakın
+ * yere (`zoneNearest`) göre; nokta oradaysa 0. Karekök alınmaz (yalnızca dört işlem).
+ */
+export function zoneDistanceSq(z: Zone, x: number, y: number): number {
+  const [nx, ny] = zoneNearest(z, x, y);
+  const dx = (x - nx) * LENGTH_M;
+  const dy = (y - ny) * WIDTH_M;
+  return dx * dx + dy * dy;
+}
+
+// --- Şut geometrisi (xG ve gol zorluk puanı) ---
 
 export interface ShotGeometry {
   /** Kale çizgisine uzaklık ve kale ortasından yana sapma (metre). */

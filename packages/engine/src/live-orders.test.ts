@@ -116,9 +116,10 @@ describe("canlı taktik emirleri", () => {
           e.type === "substitution" && e.playerId === order.change!.substitutions![0]!.inPlayerId,
       );
       expect(sub).toBeDefined();
-      // Emir dakika sınırından sonraki ilk dakika kontrolünde uygulanır (aksiyon bitince).
+      // Emir dakika sınırından sonraki ilk dakika kontrolünde uygulanır (aksiyon bitince). Sınırda
+      // penaltı ve gol sevinci sürüyorsa santrayı bekler (`live:same:0`: penaltı golü, +97 sn).
       expect(sub!.t).toBeGreaterThanOrEqual(at);
-      expect(sub!.t).toBeLessThan(at + 60);
+      expect(sub!.t).toBeLessThan(at + 150);
       expect(sub!.targetPlayerId).toBe(order.change!.substitutions![0]!.outPlayerId);
       expect(
         live.events.some((e) => e.type === "tacticChange" && e.side === "home" && e.t === sub!.t),
