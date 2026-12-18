@@ -10,6 +10,7 @@ import {
   mirrorZone,
   outputZone,
   zoneCenter,
+  zoneDistanceSq,
   zoneKey,
   zoneNearest,
   zonePoint,
@@ -213,6 +214,18 @@ describe("bölgede oyuncuya en yakın nokta (yalnızca görsel)", () => {
           expect(d).toBeLessThanOrEqual(Math.hypot(qx - px, qy - py) + 1e-9);
         }
       }
+    }
+  });
+
+  it("bölgeye uzaklık metreyle ölçülür: içeride 0, dışarıda en yakın iç noktaya", () => {
+    for (const z of ALL) {
+      const [cx, cy] = zoneCenter(z);
+      expect(zoneDistanceSq(z, cx, cy)).toBe(0);
+      const [x1, y1] = zonePoint(z, 1, 1);
+      // Bölgenin iç köşesinden boyda 10 m, ende 5 m dışarı (saha 105 × 68 m).
+      expect(zoneDistanceSq(z, x1 + 10 / 105, y1)).toBeCloseTo(100, 6);
+      expect(zoneDistanceSq(z, x1, y1 + 5 / 68)).toBeCloseTo(25, 6);
+      expect(zoneDistanceSq(z, x1 + 3 / 105, y1 + 4 / 68)).toBeCloseTo(25, 6);
     }
   });
 });

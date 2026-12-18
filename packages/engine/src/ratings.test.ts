@@ -172,6 +172,9 @@ describe("oyuncu puanı: mevki dengesi", () => {
       expect(m).toBeGreaterThan(6.35);
       expect(m).toBeLessThan(6.95);
     }
+    // 0.49.0: top kesmeler en yakındakine (çoğu savunmacı) geçince eski ağırlıklarla savunma orta
+    // sahanın 0,22 üstüne çıkıyordu; yeni ağırlıklarla fark ~0,02 (1200 maç).
+    expect(Math.abs(mean("savunma") - mean("orta saha"))).toBeLessThan(0.15);
   });
 
   // Önce maçın oyuncusu %52 forvet, %6 savunmacıydı.

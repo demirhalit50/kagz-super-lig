@@ -51,7 +51,7 @@ import type { Rng } from "./rng";
 import { setPiecesOf } from "./set-pieces";
 import { attackShape, defendShape } from "./shape";
 import type { EnginePlayer, EngineTeam } from "./types";
-import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneKey, type Zone } from "./zones";
+import { BANDS, LANES, ZONE_COUNT, zoneCenter, zoneDistanceSq, zoneKey, type Zone } from "./zones";
 
 /**
  * Takımın sahadaki dizilişi: her oyuncunun (yuva indeksine göre) formasyon yeri, rolü ve taktik
@@ -262,6 +262,13 @@ export interface TeamState {
 const SPREAD = 0.02;
 /** Kaleci kendi ceza sahasında pas alabilir ama sık değil. */
 const KEEPER_RECEIVE = 0.15;
+/**
+ * Yola çıkmış topu alacak savunmacının seçiminde yakınlığın keskinliği (m; bkz. `pickInterceptor`): topun
+ * geldiği bölgenin bu kadar dışında duran oyuncunun payı dörtte bire, iki katı uzaktakinin 1/25'e
+ * iner. 30 maçta ekranda, kesilen pası en yakın duran savunmacının aldığı oran: 3 m %83, 5 m %81,
+ * 8 m %77 (yakınlık yokken %54); 5 m'de bölgenin kenarında duran oyuncu hâlâ seçilebilir.
+ */
+const NEAR_REACH = 5;
 
 function proximity(dx: number, dy: number): number {
   return 1 / (SPREAD + dx * dx + 0.5 * dy * dy);
@@ -1329,9 +1336,44 @@ export function pickSlot(weights: readonly number[], rng: Rng, exclude = -1): nu
 export const pickReceiver = (team: TeamState, zone: Zone, rng: Rng, exclude = -1): number =>
   pickSlot(team.attackWeights[zoneKey(zone)]!, rng, exclude);
 
-/** Savunan takımda, top (savunanın bakışından) `zone` bölgesindeyken müdahale eden oyuncu. */
+/**
+ * Savunan takımda, (savunanın bakışından) `zone` bölgesinde topu süren ya da alan rakiple ikili
+ * mücadeleye giren oyuncu: müdahale ağırlığına (`defendWeights`: yerleşim, markaj, oyuncu talimatı)
+ * göre seçilir. Yola çıkmış topa uzananı `pickInterceptor` seçer.
+ */
 export const pickDefender = (team: TeamState, zone: Zone, rng: Rng): number =>
   pickSlot(team.defendWeights[zoneKey(zone)]!, rng);
+
+/**
+ * Savunan takımda, yola çıkmış top (savunanın bakışından) `zone` bölgesine gelirken onu alan oyuncu
+ * (pası kesen, uzun topu kazanan, şutu engelleyen, ortayı uzaklaştıran): topun geldiği yere en
+ * yakın duranlardan seçilir. Müdahale ağırlığı bölgeye yakınlıkla çarpılır: oyuncunun, top
+ * `ballZone`'dayken (topun çıktığı bölge; verilmezse top zaten `zone`'dadır) dizilişte durduğu yer
+ * bölgenin içindeyse tam pay, dışındaysa uzaklıkla hızla azalan pay (`NEAR_REACH`). Top henüz
+ * vuranın ayağındayken durulan yer ölçülür: ekranda oyuncular topun o anki yerine göre dizilidir.
+ *
+ * Önceden yalnızca ağırlıkla kura çekiliyordu (uzak oyuncuların toplam payı ~%35): kesilen pasların
+ * yarısına yakınını en yakın duran değil, 15–25 m öteden gelen bir savunmacı alıyordu. İkili
+ * mücadelede (`pickDefender`) yakınlık kullanılmaz: diziliş savunma hattını topun gerisinde tutar,
+ * yakınlıkla top kapmaların ve kartların neredeyse hepsi orta saha ile forvete kayıyordu.
+ * Takım toplamları (`defPositioning` vb.) değişmez: sonuç olasılıkları aynıdır, yalnızca kimin
+ * aldığı değişir. Tek bir `rng.next()` tüketir; yalnızca dört işlem kullanılır.
+ */
+export function pickInterceptor(
+  team: TeamState,
+  zone: Zone,
+  rng: Rng,
+  ballZone: Zone = zone,
+): number {
+  const [bx, by] = zoneCenter(ballZone);
+  const weights = team.defendWeights[zoneKey(zone)]!.map((w, i) => {
+    if (w <= 0) return 0;
+    const [x, y] = defendShape(team.slots[i]!, team.ins, bx, by);
+    const near = 1 / (1 + zoneDistanceSq(zone, x, y) / (NEAR_REACH * NEAR_REACH));
+    return w * near * near;
+  });
+  return pickSlot(weights, rng);
+}
 
 /** Orta ve kornerde topa yükselen oyuncu. */
 export const pickAerialTarget = (team: TeamState, rng: Rng, exclude = -1): number =>
