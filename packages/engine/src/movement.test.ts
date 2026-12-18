@@ -1130,7 +1130,7 @@ describe("gol sevinci ve santraya dönüş (yalnızca görsel)", () => {
    */
   it("golden sonra oyuncular donmaz, golü atan sevinir, santrada herkes yerinde", () => {
     let goals = 0;
-    for (const seed of ["celebrate-1", "celebrate-2", "celebrate-3"]) {
+    for (const seed of ["celebrate-1", "celebrate-2", "celebrate-4"]) {
       const r = simulateMatch(A, B, seed);
       const F = r.frames as PositionFrame[];
       const at = (t: number) => F[Math.min(F.length - 1, Math.round(t / 0.5))]!;

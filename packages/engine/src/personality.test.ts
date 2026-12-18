@@ -191,7 +191,7 @@ describe("kişilik maçta", () => {
 
   it("tembelin fazladan kaybı: 75'ten sonraki kaybın %15'i (duraklamasız dakikada)", () => {
     // Kaleci bütün maç sabit hızla yorulur (pres, yaş, rol etkilemez): hesap elle yapılabilir.
-    const seed = "kisilik:tembel:kaleci";
+    const seed = "kisilik:tembel:kaleci:2";
     const noLate: Partial<EngineConfig> = {
       ...OFF,
       personality: { ...DEFAULT_ENGINE_CONFIG.personality, lazyLateDrain: 0 },

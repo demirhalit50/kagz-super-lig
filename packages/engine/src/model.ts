@@ -46,14 +46,21 @@ export const MODEL = {
    */
   level: { outfield: 10.5, keeper: 12.9 },
 
-  /** Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). */
+  /**
+   * Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar).
+   * Ceza sahası ortası (0.46.0, Halit gözlemi 2026-12-18): forvet ceza sahasında şut yerine topu
+   * sık sık ceza sahası dışına geri veriyordu (oradaki aksiyonların %30'u, pasların %70'i). Son
+   * bant ortası pas 32 → 29, şut 11,5 → 14; ceza sahası dışı uzaktan şut 2,8 → 1,8. Sonuç (1000
+   * maç): ceza sahası ortasında şut %42 → %48, dışarı geri pas %30 → %21; ceza sahası içinden
+   * şut payı %54 → %57 (gerçekte ~%60–65). Gol `shot.openPlayOdds` ile sabit tutuldu.
+   */
   actionWeights: {
     central: [
       { pass: 70, longBall: 24, dribble: 2, cross: 0, shot: 0 },
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0.5 },
-      { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2.8 },
-      { pass: 32, longBall: 0, dribble: 12, cross: 0, shot: 11.5 },
+      { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 1.8 },
+      { pass: 29, longBall: 0, dribble: 12, cross: 0, shot: 14 },
     ] as readonly Weights[],
     wide: [
       { pass: 72, longBall: 18, dribble: 5, cross: 0, shot: 0 },
@@ -82,8 +89,11 @@ export const MODEL = {
 
   /** Kısa pasın yönü. */
   direction: {
-    /** Son bantta pasın ceza sahasına gitme olasılığı: [ceza sahasından (yan pas), kanattan (geri çevrim)]. */
-    intoBox: [0.3, 0.5] as readonly [number, number],
+    /**
+     * Son bantta pasın ceza sahasına gitme olasılığı: [ceza sahasından (yan pas), kanattan (geri
+     * çevrim)]. Ceza sahasından 0,3 → 0,45 (0.46.0): yan pas ceza sahasında kalır, geri pas azalır.
+     */
+    intoBox: [0.45, 0.5] as readonly [number, number],
     /** İleri pas olasılığı (banda göre). Son bantta ileri yok. */
     forward: [0.55, 0.42, 0.3, 0.22, 0] as PerBand,
     /** Geri pas olasılığı (banda göre). */
@@ -291,9 +301,10 @@ export const MODEL = {
      * (müdahale, kafa, pozisyon alma) yükseldi, 2,42 gol: 0,91 → 0,98 (okuma düzeyi sabitlendikten
      * sonra, `defence.level`; 4000 maçta 2,61 gol, %24,0 beraberlik). Eski tabloyla üretilmiş
      * kadrolarla (mevcut ligler) aynı ayarda 2,75 gol, %24,3 beraberlik: ikisi de hedef aralıkta.
+     * Ceza sahasında şut artınca (0.46.0) 0,98 → 0,88 (4000 maçta 2,62 gol, %24,8 beraberlik).
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.98,
+    openPlayOdds: 0.88,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
