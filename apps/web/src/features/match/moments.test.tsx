@@ -12,7 +12,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const fixture = fixtures.find((f) => f.status === "played")!;
+// Gol ve sarı kart olan ilk oynanmış maç (mock maçlar motorla oynanır; sürüm değişince olaylar değişir).
+const fixture = fixtures.find(
+  (f) =>
+    f.status === "played" &&
+    ["goal", "yellowCard"].every((t) => matchDetail(f).events.some((e) => e.type === t)),
+)!;
 const match = matchDetail(fixture);
 const replay = matchReplay(fixture);
 const lineups: MatchLineups = match.lineups!;

@@ -46,19 +46,22 @@ export const MODEL = {
    */
   level: { outfield: 10.5, keeper: 12.9 },
 
-  /** Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). */
+  /**
+   * Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). Orta bantta (kaleye
+   * 35–70 m) şut yok (0.48.0; önce 0,5 ve 0,2: maç başı ~2 şut 50–65 m'den çekiliyordu).
+   */
   actionWeights: {
     central: [
       { pass: 70, longBall: 24, dribble: 2, cross: 0, shot: 0 },
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
-      { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0.5 },
+      { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0 },
       { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2.8 },
       { pass: 32, longBall: 0, dribble: 12, cross: 0, shot: 11.5 },
     ] as readonly Weights[],
     wide: [
       { pass: 72, longBall: 18, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 12, dribble: 10, cross: 0, shot: 0 },
-      { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0.2 },
+      { pass: 68, longBall: 8, dribble: 16, cross: 1.5, shot: 0 },
       { pass: 56, longBall: 2, dribble: 18, cross: 9, shot: 1 },
       { pass: 36, longBall: 0, dribble: 16, cross: 30, shot: 2 },
     ] as readonly Weights[],
@@ -291,9 +294,11 @@ export const MODEL = {
      * (müdahale, kafa, pozisyon alma) yükseldi, 2,42 gol: 0,91 → 0,98 (okuma düzeyi sabitlendikten
      * sonra, `defence.level`; 4000 maçta 2,61 gol, %24,0 beraberlik). Eski tabloyla üretilmiş
      * kadrolarla (mevcut ligler) aynı ayarda 2,75 gol, %24,3 beraberlik: ikisi de hedef aralıkta.
+     * Orta bantta (kaleye 35–70 m) şut kalkınca ve kısa pas kanattan kanada geçmeyince (0.48.0)
+     * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.98,
+    openPlayOdds: 0.93,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
