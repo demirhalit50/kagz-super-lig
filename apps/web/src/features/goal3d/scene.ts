@@ -441,6 +441,16 @@ export function createGoalScene(
       lastT = t;
       flags.time.value = t;
       stands.update(t, cheerAmount(t, live?.cheerT ?? opts.cheerT ?? null));
+      // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
+      // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
+      for (const a of opts.actions) {
+        if (!a.parry || !a.flight?.deflection || !a.reach) continue;
+        const age = t - a.flight.end;
+        if (age >= 0 && age < 0.8) {
+          const reboundHeight = a.reach.height + 1.74 * age - 4.905 * age * age;
+          ballHeight = Math.max(ballHeight, reboundHeight);
+        }
+      }
       const [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
       if (opts.continuous)
         ball.mesh.scale.setScalar(mode === "close" ? 1 : mode === "wide" ? 2.05 : 1.43);

@@ -111,3 +111,49 @@ describe("Topsuz savunma ve geçişler", () => {
     expect(runningYaw(2, -2, 5, 0)).toBe(2);
   });
 });
+
+describe("Geçiş, boş alan ve takım içi mesafe", () => {
+  it("birbirine giren iki takım arkadaşı ayrılır, topun yanındaki oyuncu yerini korur", () => {
+    const f = structuredClone(frame);
+    f.home.splice(12, 4, 651, 323, 652, 324);
+    const v = render(f);
+    expect(Math.hypot(v.home[12]! - v.home[14]!, v.home[13]! - v.home[15]!)).toBeGreaterThanOrEqual(
+      19.9,
+    );
+    expect(v.home.slice(2, 4)).toEqual(f.home.slice(2, 4));
+  });
+  it("top kaybından sonra orta saha kendi kalesine döner, duran top geçiş başlatmaz", () => {
+    const f = structuredClone(frame);
+    f.ball = [756, 300];
+    f.home.splice(12, 2, 825, 135);
+    const lost = render(f, [
+      { ...live, side: "home" },
+      { ...live, t: 1, type: "interception" },
+      { ...live, t: 1, type: "pass" },
+    ]);
+    const normal = render(f, [
+      { ...live, side: "home", type: "throwIn" },
+      { ...live, t: 1, type: "pass" },
+    ]);
+    expect(lost.home[12]).toBeLessThan(normal.home[12]! - 26);
+    expect(lost.home[13]).toBeGreaterThan(normal.home[13]!);
+    expect(normal.home[12]).toEqual(f.home[12]);
+  });
+  it("hat gerisindeki koşuyu gözetir, önde kalmış bek stoperlerle hizalanır", () => {
+    const f = structuredClone(frame);
+    f.ball = [825, 308];
+    f.home.splice(2, 8, 440, 95, 350, 234, 355, 420, 348, 520);
+    const v = render(f);
+    expect(v.home[2]).toBeLessThan(420);
+    expect(v.home[4]).toBeCloseTo(350);
+  });
+  it("markaj altındaki kanat, boş tarafa açılır", () => {
+    const f = structuredClone(frame);
+    f.ball = [550, 145];
+    f.away.splice(16, 2, 475, 208);
+    f.home.splice(12, 2, 452, 210);
+    const v = render(f);
+    expect(Math.abs(v.away[17]! - 208)).toBeGreaterThan(18);
+    expect(v.away[16]).toBeLessThanOrEqual(475);
+  });
+});

@@ -714,14 +714,33 @@ export function alignActions(
     // Motor kornere çelinen şutu kalecinin merkezinde bitirebilir. Çıkış yönündeki
     // eldiveni hedefle, sekmeden hemen sonra kayıtlı yola geri dön.
     let deflection = 0;
-    if (save.parry && save.kind === "dive" && save.reach.lateral < 0.4 && seconds > 0.38) {
-      const exit = (at(hit + 0.25).ball[1] - at(hit).ball[1]) / 10;
-      if (Math.abs(exit) > 0.8) {
-        deflection = Math.sign(exit) * Math.min(1.45, Math.abs(exit) * 0.75);
+    if (
+      save.parry &&
+      (save.kind === "dive" || save.kind === "catch") &&
+      save.reach.lateral < 0.4 &&
+      seconds > 0.38
+    ) {
+      // İlk örnek hâlâ eldivende olabilir. Çelmenin tarafını ilk belirgin
+      // çıkıştan al, hedefi iki direk arasında ve erişim mesafesinde tut.
+      for (const dt of [0.25, 0.5, 0.75]) {
+        const exit = (at(hit + dt).ball[1] - at(hit).ball[1]) / 10;
+        if (Math.abs(exit) < 0.8) continue;
+        const sign = Math.sign(exit);
+        const post = 3.48 - sign * save.toward.z;
+        const distance = Math.min(
+          post,
+          2.28,
+          0.95 + 0.35 * Math.abs(exit),
+          (hit - save.reactAt) * 6.5,
+        );
+        if (distance < 0.95) break;
+        deflection = sign * distance;
+        save.kind = "dive";
         save.toward.z += deflection;
         const offset = save.toward.z - toWorld(...spot(at(hit), save))[1];
         save.reach.lateral = Math.abs(offset);
         save.reach.side = Math.sign(offset) * (save.side === "home" ? -1 : 1);
+        break;
       }
     }
     // Seyrek kayıtta kalecinin tutuşuyla uzun degaj aynı iki kare arasına
@@ -738,7 +757,11 @@ export function alignActions(
       (length + depth) / seconds < 40
         ? (depth - 0.65) * direction
         : 0;
-    const curl = (kick.kick?.foot ?? 0) * Math.min(0.58, 0.32 * seconds ** 2);
+    // Falso kısa şutta sınırlı kalır, açık ayak ve uzun uçuşta büyür.
+    const curl =
+      (kick.kick?.foot ?? 0) *
+      Math.min(0.85, length * 0.035, 0.46 * seconds ** 2) *
+      (1.35 - 0.48 * (kick.kick?.power ?? 0.75));
     save.flight = {
       release,
       end,
@@ -776,10 +799,21 @@ export function shotPosition(
 ): [number, number] {
   const sign = swapped ? -1 : 1;
   for (const { flight: f } of actions) {
-    if (!f || t < f.release || t > f.end + 0.25) continue;
+    if (!f || t < f.release || t > f.end + (f.deflection ? 0.85 : 0.25)) continue;
     if (t > f.end) {
-      const remaining = sign * (1 - (t - f.end) / 0.25);
-      return [bx + remaining * f.extra, bz + remaining * f.deflection];
+      const dt = t - f.end;
+      const remaining = sign * Math.max(0, 1 - dt / 0.25);
+      if (!f.deflection) return [bx + remaining * f.extra, bz];
+      // Eldivenden çıkan topu tekrar kalecinin merkezine çekme. Kayıt
+      // çelmeye yetiştiğinde iki yolu aynı yönde birleştir.
+      const side = Math.sign(f.deflection) * sign;
+      const progress = side * (bz - sign * (f.z + f.dz));
+      const target = Math.abs(f.deflection) + 3.2 * dt;
+      const blend = Math.min(1, Math.max(0, (dt - 0.54) / 0.31));
+      return [
+        bx,
+        bz + side * Math.max(0, target - progress) * (1 - blend * blend * (3 - 2 * blend)),
+      ];
     }
     const s = (t - f.release) / (f.end - f.release);
     // Hızın karesiyle artan sürükleme: mesafeyi logaritmik zamanla örnekle.

@@ -6,6 +6,10 @@ Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden oku
 
 ## Canlı maç ve tam tekrarda kademe
 
+Hücumcu, bulunduğu hizada ve önünde üçer pas seçeneğini savunmacı ve takım arkadaşlarının konumlarına göre karşılaştırır. Top kaybından sonraki beş saniyede baskıya gitmeyenler merkeze ve kendi kalelerine yaklaşır. Hat derinliği için savunmacıların ortadaki konumu kullanılır. Kesişen iki koşunun yaklaşma mesafesi, sonraki örnek ve kalan hız payıyla sınırlanır.
+
+Kornere giden kurtarışta kayıt topu kaleciyle aynı yerde gösteriyorsa çelme yönü ilk 0,75 saniyedeki çıkıştan alınır. Eldivenin erişimi direkler ve tepki süresiyle sınırlıdır. Çelmeden sonra top kısa bir yayla kayda döner. Göğüste tutuş ve yakın blok ayrı kalır. Bu hareketler kayıtlı sonucu değiştirmez.
+
 `cover.ts` her saniye için konum kaydının yakın çevresinde baskı, kademe, çapraz koşu ve uzak direk görevlerini hesaplar. Topun yakınında, hızlı deparlarda ve duran toplarda kayıt önceliklidir. Kaleci, top, olay sırası ve sonuç korunur. 3D radar aynı yerleşimi kullanır. Bu işlem yalnızca 3D izleyicide yapılır. Sunucuda yeni konum kaydı oluşmaz.
 
 Özel sekiz yönlü klipler bulunmadığında yakın savunmacılar `football-pose.ts` içindeki kısa yan ve geri adımları kullanır. Üst tribün korkuluğundaki pankartlar takımın adı ve giydiği forma renkleri ile mevcut seyirci dokusuna çizilir. Bu sabit şerit, menajerin stadyum süsleri için ayrılan yerlere ve haklara dokunmaz. Yeni dosya indirilmez.

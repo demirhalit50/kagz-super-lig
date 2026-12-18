@@ -560,3 +560,38 @@ describe("3D hareketler karelerdeki topa göre", () => {
     expect(ballHeight(long, 51.5)).toBeGreaterThan(5);
   });
 });
+
+it.each([-1, 1])("merkezde kaydedilen kornere çelmeyi çıkış tarafına uzatır (%s)", (sign) => {
+  const list = [
+    ev(10, "shot", { shotKind: "foot", xg: 0.03 }),
+    ev(11, "save", { side: "away", playerId: "a0" }),
+    ev(11.5, "corner"),
+  ];
+  const frames = Array.from({ length: 30 }, (_, i) => {
+    const t = i * 0.5,
+      home = Array(22).fill(0);
+    home[18] = 800;
+    home[19] = 340;
+    return {
+      t,
+      home,
+      away: [1020, 340, ...Array(20).fill(0)],
+      ball: [
+        800 + 220 * Math.min(1, Math.max(0, t - 10)),
+        340 + sign * Math.max(0, t - 11.5) * 76,
+      ] as [number, number],
+    };
+  });
+  const actions = motionWindow(list, lineups, frames, 0.5, 10, false).actions;
+  const dive = actions.find((a) => a.parry)!;
+  expect(dive.kind).toBe("dive");
+  expect(dive.reach?.side).toBe(sign);
+  const hit = dive.flight!.end;
+  const z = shotPosition(actions, hit, 49.5, 0)[1];
+  expect(z * sign).toBeGreaterThan(1.2);
+  expect(shotPosition(actions, hit + 0.2, 49.5, 0)[1] * sign).toBeGreaterThan(z * sign);
+  expect(shotPosition(actions, hit + 0.9, 49.5, 4 * sign)[1]).toBe(4 * sign);
+  expect(shotPosition(actions, hit, -49.5, 0, true)[1]).toBeCloseTo(-z);
+  const kept = motionWindow(list.slice(0, 2), lineups, frames, 0.5, 10, false).actions;
+  expect(kept.find((a) => a.shotSeq !== undefined)?.kind).toBe("catch");
+});
