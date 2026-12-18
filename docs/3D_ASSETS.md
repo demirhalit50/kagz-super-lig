@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Taktiğe göre pas ve ilk kontrol
+
+- **V12** · Motor 0.50.1 açık oyunda yerden pasın hızını ve ilk kontrol mesafesini o andaki tempo, pas stili, saha bölgesi, rakip mesafesi, teknik ve oyuncu talimatlarıyla hesaplar. Topu yeni kazanan takımın geçiş talimatı yalnızca kontra penceresinde etkilidir. Pası verenin ver-kaç koşusu yerini koruma ve beklerin geride kalma talimatına uyar.
+- Canlı maç ve tekrar aynı `planFootwork` hesabını kullanır. Tek pas için birinci pası alan oyuncu sıradaki yerden pası vermeli, top hâlâ yaklaşmalı ve temas konumu ayağın erişiminde olmalı. Uygun durumda iç yüzle vuruş tek hareket olarak oynar. Ayrı bir kontrol varsa oyuncu sonraki pas yönüne açılır, baskıda topu rakibe uzak ayağına alır. İade pasında topu uzağa itmez.
+- Taktik ve özellikler sunucuda kalır. Mevcut maçlar kayıtlı süreleriyle oynar. Kayıtta yeterli bilgi yoksa normal pas ve kontrol korunur. Temas eşikleri oyun ölçeğine göre ayarlanmıştır.
+
 ## Destek ayağı, kafa vuruşu ve vole
 
 - **V8** · Son adımda destek ayağını topun yanına sabitle. Vuruş yönüne göre tabanı çevir, dizi bük ve yükü karşı omuzla dengele. Vuran bacağın topuğu önce kalçanın dışına yükselir. İki kemikli bacak çözümü, son salınımda kramponun yüzeyini topa getirir.

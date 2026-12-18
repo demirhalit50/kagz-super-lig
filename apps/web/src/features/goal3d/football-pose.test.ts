@@ -688,14 +688,16 @@ it.each([-1, 1])(
   },
 );
 
-it.each(["strike", "kick"] as const)(
+it.each(["strike", "kick", "first", "open", "return"] as const)(
   "%s için vuruşu parmak kemiğinden değil, görünen krampon yüzeyinden ölçer",
-  (kind) => {
+  (mode) => {
+    const pass = mode === "strike" || mode === "kick" ? undefined : mode;
+    const kind = mode === "strike" ? "strike" : "kick";
     for (const foot of [-1, 1]) {
       const { rig, action } = pose(kind, 9);
       if (kind === "strike") action.target = { time: 2, height: 1 };
       action.stance = { x: 0, z: 0, yaw: 0, approach: 0 };
-      action.kick = { foot, power: 0.89, height: 0 };
+      action.kick = { foot, power: 0.89, height: 0, pass };
       const shoe = rig.group
         .getObjectByName(foot === 1 ? "foot_l" : "foot_r")!
         .getObjectByName("Boot") as THREE.Mesh;

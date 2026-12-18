@@ -346,7 +346,7 @@ export interface ClipAction {
    */
   toward?: { x: number; z: number };
   /** Vuruş ayağı (+1 sol), topun çıkış hızından güç ve temas yüksekliği (m). */
-  kick?: { foot: number; power: number; height: number };
+  kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
   lineAt?: number;
   /** Temasta kaleciye göre yanal mesafe ve topun yerden yüksekliği (m). */

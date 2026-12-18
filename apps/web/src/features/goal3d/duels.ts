@@ -7,6 +7,7 @@ import {
   type Side,
 } from "@kagz/shared";
 import { eventCountAt, interpolateFrame, lineupsAt } from "../match/replay";
+import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { spacePlayers, type Movement } from "./spacing";
 
 type Player = { side: Side; slot: number };
@@ -49,6 +50,25 @@ const ease = (a: number, b: number, x: number) => {
   return u * u * (3 - 2 * u);
 };
 
+// Canlı maç ve tekrar aynı temasları kullanır. Yalnızca bu pencerenin
+// hizalanmış hareketleri düzenlenir, maç kaydı ve ham olaylar değişmez.
+export function planFootwork(
+  events: MatchEvent[],
+  initial: MatchLineups | null,
+  frames: PositionFrame[],
+  interval: number,
+  start: number,
+  end: number,
+  raw: ClipAction[],
+) {
+  const actions = alignActions(raw, frames, interval);
+  const passes = new Map<number, ClipAction>();
+  for (const a of actions)
+    if (a.kind === "kick" && a.variant !== undefined) passes.set(a.variant, a);
+  const contacts = planDuels(events, initial, frames, interval, start, end, passes);
+  return { actions, contacts };
+}
+
 // Motorun olay saati ile topun ayağa gelmesi aynı kareye denk gelmeyebilir.
 // Arama yalnızca pencere değişince yapılır. Bütün uzaklıklar kayıt biriminde (dm).
 export function planDuels(
@@ -58,6 +78,7 @@ export function planDuels(
   interval: number,
   start: number,
   end: number,
+  passes?: ReadonlyMap<number, ClipAction>,
 ): Contact[] {
   const result: Contact[] = [];
   if (!initial || !frames.length) return result;
@@ -87,9 +108,38 @@ export function planDuels(
     const rival: Player | undefined =
       kind !== "control" && opp ? { side: other, slot: opp } : undefined;
     if (kind === "poke" && !rival) continue;
-    const next = events[i + 1]?.t ?? Infinity;
-    const from = kind === "control" ? e.t + 0.15 : Math.max(0, e.t - 0.25);
-    const until = Math.min(last, next, kind === "control" ? e.t + 6 : e.t + 1.5);
+    // Takımın gerçek pas zinciri. Araya çalım, top kaybı, oyuncu değişikliği
+    // veya düdük girerse sonraki vuruştan yön ya da tempo çıkarma.
+    const nextEvent = events[i + 1];
+    const next = nextEvent?.t ?? Infinity;
+    const sent = passes?.get(e.seq);
+    const outlet =
+      e.type === "pass" &&
+      sent?.side === side &&
+      sent.slot === list[side].find((p) => p.playerId === e.playerId)?.slot &&
+      nextEvent?.type === "pass" &&
+      nextEvent.side === side &&
+      nextEvent.playerId === e.targetPlayerId &&
+      nextEvent.targetPlayerId &&
+      nextEvent.targetPlayerId !== e.targetPlayerId &&
+      list[side].some((p) => p.playerId === nextEvent.targetPlayerId)
+        ? passes?.get(nextEvent.seq)
+        : undefined;
+    const link =
+      outlet?.side === side &&
+      outlet.slot === slot &&
+      outlet.stance &&
+      outlet.preparation &&
+      outlet.kick &&
+      outlet.drive &&
+      outlet.drive.end <= last
+        ? outlet
+        : undefined;
+    const release = link?.preparation?.release ?? next;
+    const sentAt = sent?.launch ? sent.t + ACTION_LEAD.kick : e.t;
+    const from =
+      kind === "control" ? (link ? Math.max(e.t, sentAt) : e.t) + 0.15 : Math.max(0, e.t - 0.25);
+    const until = Math.min(last, release, kind === "control" ? e.t + 6 : e.t + 1.5);
     let best = Infinity,
       at = 0;
     const sample = (time: number) => {
@@ -137,7 +187,7 @@ export function planDuels(
       length(incoming) > 9.5 &&
       length(incoming) < 20 &&
       length(minus(f.ball, pos)) < 10;
-    const facing = slide
+    let facing = slide
       ? unit(incoming, run)
       : kind === "control"
         ? unit(minus(before.ball, pos), run)
@@ -147,7 +197,7 @@ export function planDuels(
     const across = rival
       ? lateral(minus(position(f, rival), pos), facing)
       : lateral(minus(f.ball, pos), facing);
-    const foot =
+    let foot =
       Math.abs(across) < 0.5 ? (slot % 2 ? 1 : -1) : Math.sign(across) * (kind === "cut" ? -1 : 1);
     // Koşu yolunda rakip yoksa pası ilk dokunuşla önüne alır.
     // Baskı altında ve durarak karşılamada top ayağa yakın kalır.
@@ -155,12 +205,68 @@ export function planDuels(
     if (kind === "control") {
       let space = Infinity;
       const opponents = f[other];
+      let nearest: Point = [0, 0];
       for (let j = 0; j + 1 < opponents.length; j += 2) {
-        space = Math.min(space, Math.hypot(opponents[j]! - pos[0], opponents[j + 1]! - pos[1]));
+        const delta: Point = [opponents[j]! - pos[0], opponents[j + 1]! - pos[1]];
+        const gap = length(delta);
+        if (gap < space) {
+          space = gap;
+          nearest = delta;
+        }
       }
       const stride = length(minus(position(after, player), pos));
-      const distance = 4.2 * ease(5, 23, stride) * ease(12, 34, space);
-      if (distance > 0) lead = [run[0] * distance, run[1] * distance];
+      let distance = 4.2 * ease(5, 23, stride) * ease(12, 34, space);
+      let direction = run;
+      if (
+        link?.kick &&
+        link.stance &&
+        link.preparation &&
+        at <= release + 0.001 &&
+        release - at <= 2.4 &&
+        (before.ballHeight ?? 0) <= 1 &&
+        (f.ballHeight ?? 0) <= 1
+      ) {
+        const wait = release - at;
+        const hit = interpolateFrame(frames, release, interval)!;
+        const gap = length(minus(hit.ball, position(hit, player)));
+        const approach = interpolateFrame(frames, release - 0.18, interval)!;
+        const closing = length(minus(approach.ball, position(approach, player))) - gap;
+        const returnPass = nextEvent?.targetPlayerId === e.playerId;
+        const out: Point = [Math.sin(link.stance.yaw), Math.cos(link.stance.yaw)];
+        // Tek pas için yalnız saatin yakın olması yetmez. Top hâlâ
+        // yaklaşmalı ve giden pas aynı ayağın erişiminde başlamalı.
+        if (wait <= 0.22 && gap <= 9.5 && closing >= 8 && (hit.ballHeight ?? 0) <= 1) {
+          const start = Math.max(link.preparation.start, release - 0.12);
+          const [fromX, fromZ] = toWorld(...interpolateFrame(frames, start, interval)!.ball);
+          link.preparation = {
+            ...link.preparation,
+            start,
+            fromX,
+            fromZ,
+            ready: release,
+            firstTime: true,
+          };
+          link.kick = { ...link.kick, pass: "first" };
+          link.stance.approach = 0.5 * lateral(facing, out);
+          // Ayrı kontrol olursa top ikinci kez frenlenir.
+          continue;
+        }
+        link.kick = { ...link.kick, pass: returnPass ? "return" : "open" };
+        // Açık vücutla karşıla, baskı varsa rakibe uzak ayakla sakla.
+        const free = ease(12, 34, space);
+        const open = (returnPass ? 0.18 : 0.72) * free;
+        facing = unit([facing[0] + open * out[0], facing[1] + open * out[1]], facing);
+        const sidePressure = lateral(nearest, facing);
+        if (space < 21 && Math.abs(sidePressure) > 2) foot = -Math.sign(sidePressure);
+        else if (wait < 0.65) foot = link.kick.foot;
+        const turn = 0.65 * free;
+        direction = unit(
+          [run[0] * (1 - turn) + turn * out[0], run[1] * (1 - turn) + turn * out[1]],
+          out,
+        );
+        distance = returnPass ? 0 : Math.max(distance, 2.6 * free) * ease(0.2, 0.68, wait);
+      }
+      if (distance > 0) lead = [direction[0] * distance, direction[1] * distance];
     }
     result.push({
       lead,
@@ -181,7 +287,7 @@ export function planDuels(
       kind,
       at,
       slide,
-      until: Math.min(next, at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75)),
+      until: Math.min(link ? release : next, at + (slide ? 1.05 : kind === "cut" ? 5 : 0.75)),
       player,
       rival,
       facing,
