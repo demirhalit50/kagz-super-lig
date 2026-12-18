@@ -28,3 +28,14 @@ describe("kutlama katmanı", () => {
     expect(confetti.querySelectorAll(".confetti").length).toBeGreaterThan(0);
   });
 });
+
+it("transfer imzası yalnızca bir kez çizilir, konfeti eklenmez", () => {
+  const { container } = render(<CelebrationLayer />);
+  const event = { title: "Transfer tamam!", signing: true };
+  act(() => void celebrate(event, "transfer-test-1"));
+  expect(container.querySelector(".signing-mark path")).not.toBeNull();
+  expect(container.querySelector(".confetti")).toBeNull();
+  fireEvent.click(screen.getByRole("button"));
+  act(() => void celebrate(event, "transfer-test-1"));
+  expect(screen.queryByRole("status")).toBeNull();
+});

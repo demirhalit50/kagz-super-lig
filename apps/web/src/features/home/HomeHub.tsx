@@ -1,3 +1,6 @@
+import { clubKits } from "@kagz/shared";
+import { PlayerKit } from "@/components/Kit";
+import { MatchdayFace } from "./MatchdayFace";
 import type { Club, Fixture, FormResult, StandingRow } from "@kagz/shared";
 import {
   Award,
@@ -77,17 +80,20 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
   return (
     <Link to="/club" aria-label={`${club.name}, kulübüm`}>
       <Card
-        className="club-hero flex h-full min-h-44 flex-col overflow-hidden rounded-xl transition-colors hover:bg-surface-2"
+        className="club-hero club-showcase flex h-full min-h-44 flex-col overflow-hidden rounded-xl transition-colors hover:bg-surface-2"
         style={{ "--hero-color": club.primaryColor } as CSSProperties}
       >
         <div className="relative flex min-h-28 flex-1 items-center gap-2 bg-linear-to-r from-transparent to-[color-mix(in_srgb,var(--hero-color)_45%,transparent)] p-3 sm:p-4">
           <MatchdayBadge club={club} size="lg" />
-          <div className={cn("min-w-0 flex-1", star && "pr-[34%]")}>
+          <div className="min-w-0 flex-1">
             <div className="line-clamp-2 font-display text-base font-bold break-words sm:text-xl">
               {club.name}
             </div>
             <div className="truncate text-xs text-muted sm:text-sm">{club.stadiumName}</div>
           </div>
+          <span aria-hidden className={cn("club-shirt", star && "mr-[26%]")}>
+            <PlayerKit kit={clubKits(club).home} className="size-full" />
+          </span>
           {star && (
             <PortraitClub.Provider value={club}>
               <SquadPortrait player={star} hero />
@@ -184,8 +190,6 @@ export function NextMatchCard({
     );
   }
   const home = fixture.homeClubId === club.id;
-  const date = formatKickoff(fixture.scheduledAt).split(" ");
-  const time = date.pop();
   const saved = tactic.data?.tactic;
   const competition =
     fixture.competition === "cup" || fixture.competition === "playoff"
@@ -199,11 +203,24 @@ export function NextMatchCard({
   else tacticText = "";
 
   return (
-    <Card role="region" className="flex flex-col gap-3 p-4" aria-label="Sıradaki maç">
+    <Card
+      role="region"
+      className="fixture-card relative isolate flex flex-col gap-3 overflow-hidden rounded-xl p-3 sm:p-4"
+      aria-label="Sıradaki maç"
+      style={
+        {
+          "--fixture-home": clubs.get(fixture.homeClubId)?.primaryColor ?? "var(--color-home)",
+          "--fixture-away": clubs.get(fixture.awayClubId)?.primaryColor ?? "var(--color-away)",
+        } as CSSProperties
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">
           {fixture.status === "live" ? (
-            <span className="text-success">● Canlı maç</span>
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-950/90 px-2 py-1 text-[11px] tracking-wide text-emerald-200 uppercase">
+              <span aria-hidden className="fixture-dot size-1.5 rounded-full bg-current" />
+              Canlı maç
+            </span>
           ) : (
             "Sıradaki maç"
           )}
@@ -213,30 +230,11 @@ export function NextMatchCard({
             </Badge>
           )}
         </p>
-        <span className="text-xs text-muted">{home ? "İç saha" : "Deplasman"}</span>
+        <span className="text-right text-xs text-slate-200">
+          {fixture.round}. hafta · {home ? "İç saha" : "Deplasman"}
+        </span>
       </div>
-      <Link
-        to={`/matches/${fixture.id}`}
-        className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-md hover:bg-surface-2"
-      >
-        {[fixture.homeClubId, fixture.awayClubId].map((id) => {
-          const side = clubs.get(id);
-          return (
-            <div
-              key={id}
-              className="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-semibold"
-            >
-              {side && <MatchdayBadge club={side} size="md" />}
-              <span className="line-clamp-2 break-words">{side?.name ?? "?"}</span>
-            </div>
-          );
-        })}
-        <div className="col-start-2 row-start-1 text-center">
-          <b className="font-display text-xl tabular-nums">{time}</b>
-          <p className="text-xs text-muted">{date.join(" ")}</p>
-          <p className="text-xs text-muted">{fixture.round}. hafta</p>
-        </div>
-      </Link>
+      <MatchdayFace fixture={fixture} clubs={clubs} />
       <HeadToHeadLine fixtureId={fixture.id} home={home} />
       {fixture.status === "live" ? (
         <div className="grid grid-cols-[1fr_1.4fr] gap-2">
@@ -461,7 +459,7 @@ export function QuickLinks({
                   <li key={l.to}>
                     <Link
                       to={l.to}
-                      className="relative flex h-full min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface px-1 py-2 text-center text-xs font-medium hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
+                      className="menu-action relative flex h-full min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface px-1 py-2 text-center text-xs font-medium hover:bg-surface-2 [&_svg]:size-5 [&_svg]:text-home"
                     >
                       {l.icon}
                       <span className="leading-tight break-words hyphens-auto">{l.label}</span>

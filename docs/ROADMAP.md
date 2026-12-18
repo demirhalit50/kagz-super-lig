@@ -48,6 +48,7 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [3D] Şut V11. Koşu mesafesine göre son üç adım, topun yanına basış, yük aktarımı, ayak iç üstüyle temas ve vuruş sonrası denge adımı.
 - [x] [3D] (motor ve web) Pas V12. Taktiğe göre yerden pas hızı, ilk kontrol, tek pas ve ver-kaç koşusu. Canlı maç ve tekrarda aynı ayak içi teması.
 - [x] [3D] (motor ve web) Pas V13. Taktiğe ve oyuncuya göre verkaç, ara pası, pas sonrası boş alan koşusu ve yerden paslarda krampon teması.
+- [x] [3D] (web) Ana sayfada maç kartı, forma ve ışık, menü geçişleri, haftalık sıra hareketi, yıldız oyuncu ve transfer imzası.
 - [x] [3D] Top kaybında geriye koşu, savunma hattı, pas için boş alana açılma ve aynı takımın koşu yollarını ayırma. Vuruşta ağırlık aktarımı, kalecinin tek ayaktan itişi ve kornere çelme hareketi güncellendi.
 - [x] [3D] 3D yayında topsuz savunmacılar baskının arkasına geçer, koşucuları paylaşır ve ters kanadı kapatır. Geri adımlar, koşuya dönüş ve takım pankartları eklendi.
 - [x] [3D][F] Canlı maç ve tam tekrarda koşu ve kaleci hareketleri, topun uçuşu, yayın kamerası ve tribünler yenilendi. Masaüstünde yedek kulübesi açılıp kapanır. Eski ve yeni görüntüler yalnızca fikstürde karşılaştırılabilir.

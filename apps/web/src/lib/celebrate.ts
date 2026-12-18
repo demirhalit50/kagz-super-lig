@@ -9,6 +9,7 @@ export interface Celebration {
   id: number;
   title: string;
   subtitle?: string;
+  signing?: boolean;
   /** `big`: şampiyonluk, ödül, transfer. `small`: günlük gelişim gibi küçük sevinçler. */
   size: "big" | "small";
 }
@@ -58,13 +59,13 @@ export function claimOnce(key: string): boolean {
  * Gösterildiyse `true` döner.
  */
 export function celebrate(
-  what: { title: string; subtitle?: string; size?: Celebration["size"] },
+  what: Omit<Celebration, "id" | "size"> & { size?: Celebration["size"] },
   onceKey?: string,
 ): boolean {
   if (onceKey && !claimOnce(onceKey)) return false;
   const size = what.size ?? "big";
   if (timer) clearTimeout(timer);
-  emit({ id: nextId++, title: what.title, subtitle: what.subtitle, size });
+  emit({ ...what, id: nextId++, size });
   timer = setTimeout(dismissCelebration, CELEBRATION_MS[size]);
   return true;
 }

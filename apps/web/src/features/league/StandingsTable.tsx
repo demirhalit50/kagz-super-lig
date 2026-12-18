@@ -100,7 +100,10 @@ export function StandingsTable({
                   )}
                   {r.position}
                   {previous?.has(r.clubId) && (
-                    <Movement delta={previous.get(r.clubId)! - r.position} />
+                    <Movement
+                      key={previous.get(r.clubId)! - r.position}
+                      delta={previous.get(r.clubId)! - r.position}
+                    />
                   )}
                   {zone && <span className="sr-only">, {DIVISION_ZONE_LABELS[zone]}</span>}
                 </td>
@@ -187,7 +190,8 @@ function Movement({ delta }: { delta: number }) {
       title={text}
       aria-label={text}
       className={cn(
-        "flex h-3 items-center justify-center text-[11px] font-semibold",
+        "mx-auto flex h-3.5 w-fit items-center justify-center rounded px-0.5 text-[11px] font-semibold",
+        delta > 0 ? "rank-up bg-success/10" : delta < 0 ? "rank-down bg-danger/10" : null,
         delta > 0 ? "text-success" : delta < 0 ? "text-danger" : "text-muted",
       )}
     >

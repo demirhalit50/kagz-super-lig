@@ -1,3 +1,4 @@
+import { announceTrade } from "@/features/trade/signing";
 import { useMemo } from "react";
 import {
   useInfiniteQuery,
@@ -1347,7 +1348,6 @@ const actionMessage =
   (_data: unknown, variables: unknown): string | null =>
     texts[(variables as { action?: string } | undefined)?.action ?? ""] ?? null;
 const TRADE_DONE = {
-  accept: "Takas tamamlandı",
   reject: "Teklif reddedildi",
   withdraw: "Teklif geri çekildi",
 };
@@ -1383,10 +1383,21 @@ export function useTradeAction(clubId: string) {
       if (action === "reject") return api.rejectTrade(args);
       return api.withdrawTrade(args);
     },
+    onSuccess: (trade) => {
+      if (trade.status === "accepted") announceTrade(trade, clubId);
+    },
     onSettled: (_trade, _err, { action }) => {
       const keys: (readonly unknown[])[] = [TRADES_KEY, TRADE_BOARD_KEY];
       if (action === "accept") {
-        keys.push(["finance"], ["finances"], AUCTION_KEY, ["club"], ["player"], ["news"]);
+        keys.push(
+          ["finance"],
+          ["finances"],
+          AUCTION_KEY,
+          ["club"],
+          ["player"],
+          ["news"],
+          ["transfers"],
+        );
       }
       for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
     },
