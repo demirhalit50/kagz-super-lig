@@ -335,6 +335,12 @@ export interface ClipAction {
   shotSeq?: number;
   reactAt?: number;
   parry?: boolean;
+  /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
+  reboundShot?: number;
+  followUp?: boolean;
+  regrip?: boolean;
+  /** Vuruşta temas noktası ve ilk 400 ms için kayıtlı yer değiştirme. */
+  launch?: { x: number; z: number; dx: number; dz: number };
   /** Rakibin ayağından çıkıştan önce açı kapatma adımı. */
   closeDown?: { release: number; step: number };
   /** Yana uzanıp tek eldivenin ucuyla çeldiği şut. */
@@ -437,7 +443,10 @@ export function clipActions(
       if (KEEPER_SAVES.has(kind) && prev?.type === "shot") {
         action.reach = { height: shotEnd(prev, e), lateral: 0 };
         action.shotSeq = prev.seq;
-        action.parry = e.type === "save" && next?.type === "corner";
+        if (e.type === "save" && next?.type === "shot" && next.side === other && next.t - e.t <= 2)
+          action.reboundShot = next.seq;
+        action.parry =
+          e.type === "save" && (next?.type === "corner" || action.reboundShot !== undefined);
       }
       out.push(action);
     };
@@ -586,6 +595,10 @@ export function alignActions(
   ];
   const gap = (f: PositionFrame, [x, y]: [number, number]) =>
     Math.hypot(f.ball[0] - x, f.ball[1] - y) / 10;
+  // İkinci şutun tarama penceresi ilk şutun gelişini kapsayabilir.
+  const rebounds = new Map<number, number>();
+  for (const a of actions)
+    if (a.reboundShot !== undefined) rebounds.set(a.reboundShot, a.t + ACTION_LEAD[a.kind]);
   const aligned = actions.map((a): ClipAction => {
     const lead = ACTION_LEAD[a.kind];
     const contact = a.t + lead;
@@ -600,18 +613,25 @@ export function alignActions(
         for (let j = 1; j < 11; j++) if (j !== a.slot) slots.push(j);
       for (const slot of slots) {
         const who = { ...a, slot };
-        let prev = at(contact - KICK_SEARCH.before);
-        for (
-          let t = contact - KICK_SEARCH.before + SAMPLE;
-          t <= contact + KICK_SEARCH.after;
-          t += SAMPLE
-        ) {
+        const prior = rebounds.get(a.variant ?? -1);
+        const start = Math.max(contact - KICK_SEARCH.before, prior ?? -Infinity);
+        let prev = at(start);
+        for (let t = start + SAMPLE; t <= contact + KICK_SEARCH.after; t += SAMPLE) {
           const f = at(t);
           const speed =
             Math.hypot(f.ball[0] - prev.ball[0], f.ball[1] - prev.ball[1]) / 10 / SAMPLE;
           // Top vurana gelirken değil, ondan uzaklaşırken (pası karşılarken de hızlıdır).
           const near = gap(prev, spot(prev, who));
-          if (speed > KICK_SPEED && near <= KICK_REACH && gap(f, spot(f, who)) > near) {
+          // Yakın mesafede ikinci şutun ilk örneği, yön değişiminde yavaş olabilir.
+          const returnShot =
+            prior !== undefined &&
+            near < 1.05 &&
+            (f.ball[0] - prev.ball[0]) * (a.side === "home" ? 1 : -1) > 3;
+          if (
+            (speed > KICK_SPEED || returnShot) &&
+            near <= KICK_REACH &&
+            gap(f, spot(f, who)) > near
+          ) {
             const out = at(t + 0.2);
             const [x, z] = toWorld(...out.ball);
             const aligned = { ...who, t: prev.t - lead, toward: { x, z } };
@@ -626,8 +646,11 @@ export function alignActions(
             // vuruştan sonraki ilk 200 ms içindeki ortalama hızı da ölç.
             const strike = a.kind === "strike" || a.kind === "penaltyKick";
             const launch = strike ? Math.max(speed, Math.hypot(dx, dz) / 2) : speed;
+            const [ox, oz] = toWorld(...prev.ball);
+            const [ex, ez] = toWorld(...at(prev.t + 0.4).ball);
             return {
               ...aligned,
+              launch: { x: ox, z: oz, dx: ex - ox, dz: ez - oz },
               kick: {
                 foot: across > 0.5 ? 1 : -1,
                 power: Math.min(1, Math.max(0.55, launch / (strike ? 25 : 23))),
@@ -647,7 +670,15 @@ export function alignActions(
       let hit: PositionFrame | null = null;
       let lineAt: number | undefined;
       let previous: PositionFrame | undefined;
-      for (let t = contact - SAVE_SEARCH.before; t <= contact + SAVE_SEARCH.after; t += SAMPLE) {
+      const after = rebounds.get(a.shotSeq ?? -1);
+      for (
+        let t = Math.max(
+          contact - SAVE_SEARCH.before,
+          after === undefined ? -Infinity : after + SAMPLE,
+        );
+        t <= contact + SAVE_SEARCH.after;
+        t += SAMPLE
+      ) {
         const f = at(t);
         if (a.kind === "concede") {
           // Uçuşu kalecinin geçtiği dikey düzlemde zamanla. Topun kale çizgisine
@@ -672,7 +703,9 @@ export function alignActions(
         }
         const d = gap(f, spot(f, a));
         // İlk yakın karede durmak, yakın şutta henüz vurmadan kurtarışa yol açar.
-        const cost = d + Math.abs(t - contact) * 0.65;
+        // Çapraz dönüşte top gövdeye en yakınken hâlâ eldivenden uzakta olabilir.
+        const depth = after === undefined ? 0 : Math.abs(f.ball[0] - spot(f, a)[0]) / 10;
+        const cost = d + depth + Math.abs(t - contact) * 0.65;
         if (cost < best) {
           best = cost;
           hit = f;
@@ -716,23 +749,35 @@ export function alignActions(
     const [tx, tz] = toWorld(...at(end).ball);
     const length = Math.hypot(tx - x, tz - z);
     // Kaleci şutu gördükten sonra yüklenir. Çok kısa uçuşta itiş süresi kısalır.
-    const delay = Math.min(0.21, 0.14 + 0.05 * seconds);
+    const second = rebounds.has(save.shotSeq);
+    if (second) save.followUp = true;
+    const delay = second ? 0.095 : Math.min(0.21, 0.14 + 0.05 * seconds);
     save.reactAt = Math.max(save.t, release + Math.min(delay, seconds * 0.55));
     // Yakın şutta kaleci yüzünü rakibe döner ve vuruştan önce küçük adımla
     // açıyı kapatır. Uzanma yönü ancak top ayaktan ayrıldıktan sonra seçilir.
     const distance = gap(at(release), spot(at(release), save));
-    if (distance > 1.3 && distance < 8.5 && kick.kind === "strike") {
+    if (!second && distance > 1.3 && distance < 8.5 && kick.kind === "strike") {
       save.closeDown = {
         release,
         step: Math.min(0.66, (distance - 1.3) * 0.24, (8.5 - distance) * 0.18),
       };
     }
     if (length < 2 || end <= release || length / (end - release) > 48) continue;
+    if (
+      !save.parry &&
+      (save.kind === "catch" || save.kind === "dive") &&
+      save.reach.lateral < 0.55 &&
+      save.reach.height >= 0.8 &&
+      save.reach.height <= 1.35 &&
+      length / seconds >= 20
+    )
+      save.regrip = true;
     // Motor kornere çelinen şutu kalecinin merkezinde bitirebilir. Çıkış yönündeki
     // eldiveni hedefle, sekmeden hemen sonra kayıtlı yola geri dön.
     let deflection = 0;
     if (
       save.parry &&
+      save.reboundShot === undefined &&
       (save.kind === "dive" || save.kind === "catch") &&
       save.reach.lateral < 0.4 &&
       seconds > 0.38
@@ -821,6 +866,7 @@ export function shotPosition(
   for (const { flight: f } of actions) {
     if (!f || t < f.release || t > f.end + (f.deflection ? 0.85 : 0.25)) continue;
     if (t > f.end) {
+      if (!f.deflection && !f.extra) continue;
       const dt = t - f.end;
       const remaining = sign * Math.max(0, 1 - dt / 0.25);
       if (!f.deflection) return [bx + remaining * f.extra, bz];
@@ -845,6 +891,28 @@ export function shotPosition(
       sign * (f.x + (f.dx + f.extra) * progress - f.dz * arc),
       sign * (f.z + (f.dz + f.deflection) * progress + f.dx * arc),
     ];
+  }
+  // Kaleci hedefi olmayan vuruşlarda da örnekler arasındaki yavaş kalkışı
+  // gider. İlk 400 ms içindeki mesafeyi koru, kısa pas ve sekmeyi aşma.
+  for (const a of actions) {
+    const p = a.launch;
+    if (!p || !a.kick) continue;
+    const s = (t - a.t - ACTION_LEAD[a.kind]) / 0.4;
+    if (s < 0 || s >= 1) continue;
+    if (
+      a.variant !== undefined &&
+      actions.some((save) => save.shotSeq === a.variant && save.flight)
+    )
+      continue;
+    const length = Math.hypot(p.dx, p.dz);
+    if (length < 2.4 || length > 14) continue;
+    const drag = length * 0.024;
+    const progress = Math.log1p(s * Math.expm1(drag)) / drag;
+    const x = sign * (p.x + p.dx * progress),
+      z = sign * (p.z + p.dz * progress);
+    const d = Math.hypot(x - bx, z - bz);
+    const blend = (1 - s * s * (3 - 2 * s)) * Math.min(1, 0.65 / Math.max(0.001, d));
+    return [bx + (x - bx) * blend, bz + (z - bz) * blend];
   }
   return [bx, bz];
 }

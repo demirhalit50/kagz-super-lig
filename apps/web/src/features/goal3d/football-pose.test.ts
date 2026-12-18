@@ -515,3 +515,55 @@ it.each([-1, 1])("yan düşüşte önkol yükü alır ve baş çime girmez (%s)"
   show(1.31);
   expect(bone("Head").y).toBeGreaterThan(1.35);
 });
+
+it("ikinci hamlede ilk inişi kesmeden diğer eldiveni topa uzatır", () => {
+  const first: ClipAction = {
+    kind: "dive",
+    side: "home",
+    slot: 0,
+    t: 0,
+    parry: true,
+    reboundShot: 4,
+    reach: { side: -1, height: 1.18, lateral: 0.9 },
+  };
+  const second: ClipAction = {
+    kind: "dive",
+    side: "home",
+    slot: 0,
+    t: 1,
+    reactAt: 1,
+    shotSeq: 4,
+    followUp: true,
+    reach: { side: 1, height: 1.18, lateral: 1.4 },
+  };
+  const rig = modelRig(new THREE.Scene(), model, {
+    slot: 0,
+    side: "home",
+    kit: { primary: "#123456", secondary: "#ffffff" },
+    actions: [first, second],
+  });
+  const show = (t: number) => rig.update(-49, 0, t, 0, new THREE.Vector3(-48, 1, 0), true);
+  const hip = () => rig.pelvis!.getWorldPosition(new THREE.Vector3());
+  show(0.35);
+  expect(rig.contact!.point.z).toBeGreaterThan(0.5);
+  show(0.999);
+  const before = hip();
+  show(1.001);
+  expect(hip().distanceTo(before)).toBeLessThan(0.04);
+  show(1.35);
+  expect(rig.contact!.point.z).toBeLessThan(-1);
+  const target = rig.contact!.point.clone();
+  show(1.14);
+  show(1.35);
+  expect(target.distanceTo(rig.contact!.point)).toBeLessThan(0.001);
+});
+it("sert şutta eldivenler ikinci kavrama için aşağı iner", () => {
+  const { action, show, rig } = pose("dive");
+  action.reach = { lateral: 0, height: 1.1 };
+  action.regrip = true;
+  show(0.35);
+  const first = rig.contact!.point.y;
+  show(0.54);
+  expect(rig.contact!.point.y).toBeLessThan(first - 0.22);
+  expect(rig.contact!.held).toBe(true);
+});
