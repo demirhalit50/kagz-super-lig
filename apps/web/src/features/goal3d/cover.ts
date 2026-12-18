@@ -23,13 +23,18 @@ function targets(
   attack: Side,
   lineup: MatchLineups,
   removed: ReadonlySet<string>,
+  recovery: number,
 ) {
   const defend = attack === "home" ? "away" : "home";
   const sign = defend === "home" ? 1 : -1;
   const depth = (x: number) => (sign === 1 ? x : L - x);
   const bx = depth(f.ball[0]),
     by = f.ball[1];
-  const delta = { home: new Float64Array(22), away: new Float64Array(22) };
+  const delta = {
+    home: new Float64Array(22),
+    away: new Float64Array(22),
+    active: { home: 0, away: 0 },
+  };
   const team = (side: Side) => {
     const list: Runner[] = [];
     for (const p of lineup[side]) {
@@ -38,6 +43,7 @@ function targets(
       const x = depth(f[side][j]!),
         y = f[side][j + 1]!;
       if (!(x > 0 && x < L && y > 0 && y < W)) continue;
+      delta.active[side] |= 1 << j;
       list.push({ j, x, y, gap: Math.hypot(x - bx, y - by), role: p.position });
     }
     return list;
@@ -68,12 +74,87 @@ function targets(
       shift(attack, p, x, y, weight * 36);
     }
   }
-  if (!weight || defenders.length < 3) return delta;
+  // Son adamın arkasına yapay koşu çizme. Koşu yolunda hem ilk karşılayanı
+  // hem de aynı cebe yönelen takım arkadaşını hesaba kat.
+  if (defenders.length < 3) return delta;
+  const line = defenders
+    .filter(back)
+    .map((p) => p.x)
+    .sort((a, b) => a - b);
+  const onside = Math.min(bx, Math.max(0, (line[0] ?? bx) + 12), L / 2);
+  const options = attackers.filter(
+    (p) => !back(p) && p.role !== "DM" && p.gap > 38 && p.gap < 340 && p.x > 60 && p.x < bx + 225,
+  );
+  const reserved: [number, number][] = [];
+  for (const p of options.sort((a, b) => a.x - b.x)) {
+    const wideRole = ["LW", "RW", "LM", "RM"].includes(p.role);
+    const advance = p.x >= bx ? 50 : p.role === "CM" ? 22 : 36;
+    const forward = Math.min(p.x, Math.max(onside, p.x - advance));
+    let targetX = forward;
+    let best = -Infinity,
+      lane = p.y;
+    for (const x of [forward, p.x])
+      for (const offset of [0, -46, 46]) {
+        const y = clamp(p.y + offset, 29, W - 29);
+        let space = 95,
+          marker = 100;
+        for (const d of defenders) {
+          marker = Math.min(marker, Math.hypot(d.x - x, d.y - y));
+          const u = clamp(
+            ((d.x - bx) * (x - bx) + (d.y - by) * (y - by)) /
+              Math.max(1, (x - bx) ** 2 + (y - by) ** 2),
+            0.25,
+            1,
+          );
+          space = Math.min(
+            space,
+            Math.hypot(x - d.x, y - d.y),
+            19 + Math.hypot(bx + u * (x - bx) - d.x, by + u * (y - by) - d.y),
+          );
+        }
+        for (const q of attackers)
+          if (q !== p) space = Math.min(space, Math.hypot(q.x - x, q.y - y) * 0.75);
+        for (const [rx, ry] of reserved) space = Math.min(space, Math.hypot(rx - x, ry - y) * 0.55);
+        const width = Math.abs(y - MID);
+        const score =
+          space +
+          1.35 * Math.min(61, marker) -
+          Math.abs(offset) * 0.08 +
+          (p.x - x) * (p.x >= bx ? 0.75 : 0.28) +
+          (wideRole && bx > 235 ? width * 0.11 : -width * 0.055);
+        if (score > best) {
+          best = score;
+          lane = y;
+          targetX = x;
+        }
+      }
+    reserved.push([targetX, lane]);
+    shift(attack, p, targetX, lane, Math.min(52, Math.max(0, (p.gap - 38) * 0.65)));
+  }
+  const anchor = line[Math.floor((line.length - 1) / 2)];
+  const press = defenders.sort((a, b) => a.gap - b.gap)[0]!;
+  // Presçi topa giderken diğerleri aynı hat üzerinde kayar. Son çizgiyi
+  // öne zorlamak yerine önce ileride kalanları o çizgiye döndür.
+  for (const p of defenders) {
+    if (p === press) continue;
+    const tuck = recovery * (p.x > bx - 45 ? 1 : 0.4);
+    let x = p.x - tuck * (p.role === "ST" ? 16 : 50);
+    if (back(p) && anchor !== undefined && line.length >= 3) {
+      x = Math.min(x, anchor + 19);
+      if (
+        p.x < anchor - 40 &&
+        bx > anchor + 125 &&
+        !attackers.some((a) => a.x < p.x + 55 && Math.abs(a.y - p.y) < 90)
+      )
+        x = Math.min(anchor - 24, p.x + 14);
+    }
+    const y = p.y + tuck * (MID - p.y) * 0.21;
+    shift(defend, p, x, y, 26 + 28 * tuck);
+  }
+  if (!weight) return delta;
 
   // Birinci oyuncu baskıya gider. İkinciyi topa olan mesafeye göre değil,
   // presin arkasındaki iç koridora ne kadar çabuk yetişeceğine göre seç.
-  defenders.sort((a, b) => a.gap - b.gap);
-  const press = defenders[0]!;
   const wide = clamp(Math.abs(by - MID) / 240, 0, 1);
   const cx = Math.max(32, bx - clamp(bx * 0.29, 32, 72));
   const cy = by + (MID - by) * (0.28 + 0.17 * wide);
@@ -136,7 +217,8 @@ function targets(
     if (back(p)) {
       const spread = weakSide ? 135 - 60 * wide : 165 + 50 * wide;
       const y = clamp(p.y, MID - spread, MID + spread);
-      shift(defend, p, Math.min(p.x, Math.max(46, cx - 18)), y, weight * (weakSide ? 50 : 36));
+      const retreat = Math.min(p.x + sign * delta[defend][p.j]!, Math.max(46, cx - 18));
+      shift(defend, p, retreat, y, Math.max(26, weight * (weakSide ? 50 : 36), recovery * 48));
     } else if (p.role === "DM") {
       shift(defend, p, Math.min(p.x, Math.max(166, bx + 28)), MID + (by - MID) * 0.2, weight * 38);
     }
@@ -180,13 +262,28 @@ export function planCover(
       f.ball[1] >= W
     )
       continue;
-    path.set(i, targets(f, event.side, players, removed));
+    // Aynı zaman damgasındaki top kapma ve pas tek geçiştir. Duran
+    // topun ardından önceki hücumun geri koşusunu taşımayız.
+    let recovery = 0;
+    for (let k = count - 2; k >= 0; k--) {
+      const prev = events[k]!;
+      const change = events[k + 1]!.t;
+      if (f.t - change > 5 || !OPEN.has(prev.type)) break;
+      if (prev.side && prev.side !== event.side) {
+        recovery = clamp((f.t - change) / 0.65, 0, 1) * clamp((5 - (f.t - change)) / 2, 0, 1);
+        break;
+      }
+    }
+    path.set(i, targets(f, event.side, players, removed, recovery));
   }
   if (!path.size) return unchanged;
   const samples = [second * 2, second * 2 + 1, second * 2 + 2].map((i) => {
     const out = { home: new Float64Array(22), away: new Float64Array(22) };
-    for (const side of sides)
+    for (const side of sides) {
+      const active = path.get(i)?.active[side] ?? 0;
+      const limits = new Float64Array(22);
       for (let j = 2; j < 22; j += 2) {
+        if (!(active & (1 << j))) continue;
         let dx = 0,
           dy = 0,
           limit = Infinity;
@@ -212,10 +309,14 @@ export function planCover(
           dx += d[side][j]! * weight;
           dy += d[side][j + 1]! * weight;
         }
+        limits[j] = limit;
         const k = Math.min(1, limit / Math.max(1, Math.hypot(dx, dy)));
         out[side][j] = dx * k;
         out[side][j + 1] = dy * k;
       }
+      const f = frames[i];
+      if (f && active) separate(f, side, out[side], limits, active, frames[i + 1]);
+    }
     return out;
   });
   return (f: PositionFrame, t: number, swapped: boolean) => {
@@ -238,4 +339,47 @@ export function planCover(
       }
     return view;
   };
+}
+
+// Aynı takımda kesişen iki koşu için yana adım. Rakip temasına, kaleciye,
+// hızlı koşulara veya topa dokunmak üzere olan oyuncuya alan açtırma.
+function separate(
+  f: PositionFrame,
+  side: Side,
+  shift: Float64Array,
+  limits: Float64Array,
+  active: number,
+  next?: PositionFrame,
+) {
+  const xy = f[side];
+  const valid = (j: number) => (active & (1 << j)) !== 0;
+  const room = (j: number) => clamp(limits[j]! - Math.hypot(shift[j]!, shift[j + 1]!), 0, 11);
+  for (let a = 2; a < 22; a += 2) {
+    if (!valid(a)) continue;
+    for (let b = a + 2; b < 22; b += 2) {
+      if (!valid(b)) continue;
+      const dx = xy[a]! + shift[a]! - xy[b]! - shift[b]!;
+      const dy = xy[a + 1]! + shift[a + 1]! - xy[b + 1]! - shift[b + 1]!;
+      if (Math.abs(dx) > 43 || Math.abs(dy) > 43) continue;
+      const vx = next ? next[side][a]! - next[side][b]! - xy[a]! + xy[b]! : 0;
+      const vy = next ? next[side][a + 1]! - next[side][b + 1]! - xy[a + 1]! + xy[b + 1]! : 0;
+      const t = clamp(-(dx * vx + dy * vy) / Math.max(1, vx * vx + vy * vy), 0, 0.75);
+      let x = dx + t * vx,
+        y = dy + t * vy;
+      const distance = Math.hypot(x, y);
+      const need = Math.min(20 - distance, (44 - Math.hypot(dx, dy)) * 0.55);
+      const ra = room(a),
+        rb = room(b);
+      if (need <= 0 || ra + rb === 0) continue;
+      if (distance < 1) {
+        x = -vy;
+        y = vx || (side === "home" ? 1 : -1);
+      }
+      const k = Math.min(1, need / (ra + rb)) / Math.max(1, Math.hypot(x, y));
+      shift[a] = shift[a]! + x * k * ra;
+      shift[a + 1] = shift[a + 1]! + y * k * ra;
+      shift[b] = shift[b]! - x * k * rb;
+      shift[b + 1] = shift[b + 1]! - y * k * rb;
+    }
+  }
 }
