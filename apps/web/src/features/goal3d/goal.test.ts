@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import type { ClipAction } from "./clip";
+import { shotPosition, type ClipAction } from "./clip";
 import { goalMesh, netImpact } from "./goal";
 
 const shot: ClipAction = {
@@ -10,7 +10,18 @@ const shot: ClipAction = {
   kind: "concede",
   lineAt: 10,
   reach: { height: 1.3, lateral: 2 },
-  flight: { x: 32.5, z: 1, dx: 20, dz: 1, curl: 0, extra: 0, deflection: 0, release: 9, end: 10 },
+  flight: {
+    x: 32.5,
+    z: 1,
+    dx: 20,
+    dz: 1,
+    drive: 0,
+    curl: 0,
+    extra: 0,
+    deflection: 0,
+    release: 9,
+    end: 10,
+  },
 };
 
 it("kaleci çeldiğinde veya top çizgiye henüz varmadığında file hareket etmez", () => {
@@ -54,3 +65,11 @@ it.each([false, true])(
     expect(points.array).toEqual(deformed);
   },
 );
+
+it("sert şut önce daha çabuk yol alır ve aynı anda aynı hedefe ulaşır", () => {
+  const hard = { ...shot, flight: { ...shot.flight!, drive: 1 } };
+  const x = (a: ClipAction, t: number) => shotPosition([a], t, 0, 0)[0];
+  expect(x(hard, 9)).toBe(x(shot, 9));
+  expect(x(hard, 9.35)).toBeGreaterThan(x(shot, 9.35));
+  expect(x(hard, 10)).toBeCloseTo(x(shot, 10));
+});

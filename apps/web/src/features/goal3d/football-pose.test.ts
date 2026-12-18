@@ -35,7 +35,7 @@ function pose(kind: ClipAction["kind"], slot = 0) {
     rig.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
   const show = (t: number, dt = 0) =>
     rig.update(-50, 0, t, dt, new THREE.Vector3(-49, 1, 0), dt === 0);
-  return { action, bone, show };
+  return { action, bone, show, rig };
 }
 it("aynı ana geri dönünce kaleci güncel hedefe uzanır, inişte yere gömülmez", () => {
   const { action, bone, show } = pose("dive");
@@ -351,4 +351,60 @@ it("savunmacı kısa geri adımda sırtını topa dönmez, hızlanınca koşuya 
   }
   for (let i = 46; i <= 106; i++) step(i, -3.6 - (6.5 * (i - 45)) / 30);
   expect(Math.cos(rig.group.rotation.y)).toBeLessThan(-0.9);
+});
+
+it.each([-1, 1])("çelmede top parmak ucuna değer, tutuşa dönüşmez (%s)", (sign) => {
+  const { action, bone, show, rig } = pose("dive");
+  action.reach = { lateral: 2.1, height: 1.18, side: sign };
+  action.fingertip = true;
+  action.parry = true;
+  show(ACTION_LEAD.dive);
+  const side = sign === 1 ? "l" : "r";
+  const point = rig.contact!.point;
+  expect(rig.contact!.held).toBe(false);
+  expect(rig.contact!.weight).toBeCloseTo(1);
+  expect(point.distanceTo(bone("middle_04_leaf_" + side))).toBeCloseTo(0.09);
+  expect(point.distanceTo(bone("hand_" + side))).toBeGreaterThan(0.18);
+  expect(Math.abs(point.z + sign * 2.1)).toBeLessThan(0.5);
+  expect(Math.abs(point.y - 1.18)).toBeLessThan(0.43);
+  show(ACTION_LEAD.dive + 0.062);
+  expect(rig.contact!.weight).toBe(0);
+});
+it("kaleci yakın şutta açı kapatırken iki ayağını dengeler, tepkiye geçişte sıçramaz", () => {
+  const { action, show, bone } = pose("catch");
+  action.closeDown = { release: -0.22, step: 0.52 };
+  show(-1);
+  const x = bone("pelvis").x;
+  show(-0.22);
+  expect(bone("pelvis").x - x).toBeGreaterThan(0.38);
+  const head = bone("Head");
+  const span = bone("ball_r").distanceTo(bone("ball_l"));
+  expect(span).toBeGreaterThan(0.45);
+  show(0);
+  expect(head.distanceTo(bone("Head"))).toBeLessThan(0.06);
+  show(-1);
+  expect(bone("pelvis").x).toBeCloseTo(x);
+});
+it("sert şutta destek ayağı basılı kalır ve vuruş bacağı daha ileri uzanır", () => {
+  const { action, show, bone } = pose("strike", 9);
+  const strike = (power: number) => {
+    action.kick = { foot: 1, power, height: 0 };
+    show(ACTION_LEAD.strike + 0.12);
+    expect(bone("ball_r").y).toBeLessThan(0.16);
+    return bone("ball_l").y;
+  };
+  expect(strike(1)).toBeGreaterThan(strike(0.55) + 0.11);
+});
+it("depar ve fren adımlarında kemik açıları duraklatıldığında birikmez", () => {
+  const { rig, bone } = pose("strike", 9);
+  const ball = new THREE.Vector3(0, 0.11, 15);
+  let z = 0;
+  for (let i = 0; i < 48; i++) {
+    z += Math.min(7, i * 0.5, (48 - i) * 0.35) / 30;
+    rig.update(0, z, 3 + i / 30, 1 / 30, ball, i === 0);
+    const foot = bone("foot_r");
+    rig.update(0, z, 3 + i / 30, 0, ball, false);
+    expect(bone("foot_r").distanceTo(foot)).toBeLessThan(0.005);
+    expect(Math.min(bone("ball_l").y, bone("ball_r").y)).toBeGreaterThan(-0.02);
+  }
 });

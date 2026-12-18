@@ -335,6 +335,10 @@ export interface ClipAction {
   shotSeq?: number;
   reactAt?: number;
   parry?: boolean;
+  /** Rakibin ayağından çıkıştan önce açı kapatma adımı. */
+  closeDown?: { release: number; step: number };
+  /** Yana uzanıp tek eldivenin ucuyla çeldiği şut. */
+  fingertip?: boolean;
   flight?: ShotPath;
 }
 
@@ -618,11 +622,15 @@ export function alignActions(
             const across =
               ((prev.ball[0] - px) * dz - (prev.ball[1] - pz) * dx) /
               Math.max(1, Math.hypot(dx, dz));
+            // İlk örnek henüz hızlanma evresinde kalabilir. Sert şutta
+            // vuruştan sonraki ilk 200 ms içindeki ortalama hızı da ölç.
+            const strike = a.kind === "strike" || a.kind === "penaltyKick";
+            const launch = strike ? Math.max(speed, Math.hypot(dx, dz) / 2) : speed;
             return {
               ...aligned,
               kick: {
                 foot: across > 0.5 ? 1 : -1,
-                power: Math.min(1, Math.max(0.55, speed / 23)),
+                power: Math.min(1, Math.max(0.55, launch / (strike ? 25 : 23))),
                 height: (prev.ballHeight ?? 0) / 10,
               },
             };
@@ -710,6 +718,15 @@ export function alignActions(
     // Kaleci şutu gördükten sonra yüklenir. Çok kısa uçuşta itiş süresi kısalır.
     const delay = Math.min(0.21, 0.14 + 0.05 * seconds);
     save.reactAt = Math.max(save.t, release + Math.min(delay, seconds * 0.55));
+    // Yakın şutta kaleci yüzünü rakibe döner ve vuruştan önce küçük adımla
+    // açıyı kapatır. Uzanma yönü ancak top ayaktan ayrıldıktan sonra seçilir.
+    const distance = gap(at(release), spot(at(release), save));
+    if (distance > 1.3 && distance < 8.5 && kick.kind === "strike") {
+      save.closeDown = {
+        release,
+        step: Math.min(0.66, (distance - 1.3) * 0.24, (8.5 - distance) * 0.18),
+      };
+    }
     if (length < 2 || end <= release || length / (end - release) > 48) continue;
     // Motor kornere çelinen şutu kalecinin merkezinde bitirebilir. Çıkış yönündeki
     // eldiveni hedefle, sekmeden hemen sonra kayıtlı yola geri dön.
@@ -730,7 +747,7 @@ export function alignActions(
         const distance = Math.min(
           post,
           2.28,
-          0.95 + 0.35 * Math.abs(exit),
+          0.95 + 0.35 * Math.abs(exit) + 0.52 * (kick.kick?.power ?? 0),
           (hit - save.reactAt) * 6.5,
         );
         if (distance < 0.95) break;
@@ -757,6 +774,7 @@ export function alignActions(
       (length + depth) / seconds < 40
         ? (depth - 0.65) * direction
         : 0;
+    save.fingertip = save.kind === "dive" && save.parry && save.reach.lateral >= 1.2;
     // Falso kısa şutta sınırlı kalır, açık ayak ve uzun uçuşta büyür.
     const curl =
       (kick.kick?.foot ?? 0) *
@@ -769,6 +787,7 @@ export function alignActions(
       z,
       dx: tx - x,
       dz: tz - z,
+      drive: kick.kind === "strike" ? Math.max(0, ((kick.kick?.power ?? 0) - 0.74) / 0.26) : 0,
       curl: curl / length,
       deflection,
       extra,
@@ -784,6 +803,7 @@ interface ShotPath {
   z: number;
   dx: number;
   dz: number;
+  drive: number;
   curl: number;
   deflection: number;
   extra: number;
@@ -818,7 +838,7 @@ export function shotPosition(
     const s = (t - f.release) / (f.end - f.release);
     // Hızın karesiyle artan sürükleme: mesafeyi logaritmik zamanla örnekle.
     // Verilen çıkış ve varış anları sabit kalır.
-    const drag = Math.min(0.54, Math.hypot(f.dx, f.dz) * 0.013);
+    const drag = Math.min(0.65, Math.hypot(f.dx, f.dz) * (0.013 + 0.007 * f.drive));
     const progress = drag > 0 ? Math.log1p(s * Math.expm1(drag)) / drag : s;
     const arc = f.curl * 4 * s * (1 - s) * (0.76 + 0.48 * s);
     return [
