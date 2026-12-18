@@ -593,8 +593,12 @@ const netOffset = (c: MatchContext) => {
   return y < -0.04 ? -0.04 : y > 0.04 ? 0.04 : y;
 };
 
-/** Pasın gideceği koridor: genişlik talimatı kanatları, mevcut koridor süreklilik kazanır. */
-function pickLane(c: MatchContext, current: Lane): Lane {
+/**
+ * Pasın gideceği koridor: genişlik talimatı kanatları, mevcut koridor süreklilik kazanır. Kısa pas
+ * (`short`) kanattan öbür kanada geçmez (yalnızca komşu koridor): sahanın öbür ucuna 60 m'lik
+ * "kısa pas" kısa pas isabetiyle tutuyordu. Kanat değiştirme uzun topla olur.
+ */
+function pickLane(c: MatchContext, current: Lane, short = false): Lane {
   const A = attacking(c);
   const wide = 1 + 0.2 * (A.ins.width - 3);
   // Hücum yönü talimatı seçilen koridoru öne çıkarır.
@@ -609,6 +613,11 @@ function pickLane(c: MatchContext, current: Lane): Lane {
   if (press !== "balanced" && c.zone.band <= 2) {
     for (const lane of [0, 1, 2] as const)
       w[lane] = w[lane]! * forceLaneWeight(press, lane, strength(c));
+  }
+  if (short && isWide(current)) {
+    // Uzak kanat listeden çıkar (ağırlığı 0 yapmak kayan nokta yuvarlamasında son öğeye düşebilir).
+    const near: readonly Lane[] = current === 0 ? [0, 1] : [1, 2];
+    return c.rng.weighted(near, [w[near[0]!]!, w[near[1]!]!]);
   }
   return c.rng.weighted([0, 1, 2] as const, w);
 }
@@ -739,7 +748,7 @@ function pass(c: MatchContext): void {
     // Son bantta pas: ceza sahasına geri çevrim / yan pas ya da hücum bandına geri.
     const intoBox =
       MODEL.direction.intoBox[isWide(from.lane) ? 1 : 0] + finalThirdIntoBox(A.opt.finalThird);
-    to = c.rng.chance(intoBox) ? BOX : { band: 3, lane: pickLane(c, from.lane) };
+    to = c.rng.chance(intoBox) ? BOX : { band: 3, lane: pickLane(c, from.lane, true) };
   } else {
     const dir = { ...passDirection(from.band, A.ins, A.bias[c.holder]!) };
     if (c.onCounter)
@@ -755,7 +764,7 @@ function pass(c: MatchContext): void {
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
-    to = { band: band as Band, lane: pickLane(c, from.lane) };
+    to = { band: band as Band, lane: pickLane(c, from.lane, true) };
   }
 
   const pressing = pressingOn(c);
