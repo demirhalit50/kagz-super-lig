@@ -62,6 +62,7 @@ export * from "./betting";
 export * from "./verification";
 export * from "./totp";
 export * from "./cosmetics";
+export * from "./stadium-decor";
 export * from "./trolls";
 export * from "./live-betting";
 export * from "./divisions";

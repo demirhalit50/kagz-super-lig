@@ -29,14 +29,26 @@ export const COSMETIC_SLOT_LABELS: Record<CosmeticSlot, string> = {
   banner: "Pankart",
 };
 
-export const RARITIES = ["common", "rare", "legendary"] as const;
+/**
+ * Fiyat kademeleri, ucuzdan pahalıya. Seçkin ve destansı stadyum süsleriyle geldi (Halit kararı,
+ * 2026-12-18); menajer kartı eşyaları (`COSMETICS`) şimdilik üç kademededir
+ * (`COSMETIC_RARITIES`).
+ */
+export const RARITIES = ["common", "select", "rare", "legendary", "epic"] as const;
 export const RaritySchema = z.enum(RARITIES);
 export type Rarity = z.infer<typeof RaritySchema>;
 export const RARITY_LABELS: Record<Rarity, string> = {
   common: "Sıradan",
+  select: "Seçkin",
   rare: "Nadir",
   legendary: "Efsane",
+  epic: "Destansı",
 };
+
+/** Menajer kartı eşyalarının kademeleri (fiyatları `CosmeticRules.prices`). */
+export const COSMETIC_RARITIES = ["common", "rare", "legendary"] as const;
+export const CosmeticRaritySchema = z.enum(COSMETIC_RARITIES);
+export type CosmeticRarity = z.infer<typeof CosmeticRaritySchema>;
 
 const HexSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
@@ -48,7 +60,7 @@ export const CosmeticItemSchema = z
   .object({
     id: IdSchema,
     slot: CosmeticSlotSchema,
-    rarity: RaritySchema,
+    rarity: CosmeticRaritySchema,
     name: z.string().min(1).max(40),
     emoji: z.string().max(8).nullable(),
     colors: z.array(HexSchema).max(5),
@@ -59,7 +71,7 @@ export type CosmeticItem = z.infer<typeof CosmeticItemSchema>;
 const item = (
   id: string,
   slot: CosmeticSlot,
-  rarity: Rarity,
+  rarity: CosmeticRarity,
   name: string,
   colors: string[],
   emoji: string | null = null,
