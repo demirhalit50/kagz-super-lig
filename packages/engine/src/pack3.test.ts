@@ -774,7 +774,7 @@ describe("oyun tarzı: maçta", () => {
       }
     }
     expect(led).toBeGreaterThan(5);
-    // Öne geçip ilk ölü toptan önce gol yiyen takımın maçı değişmeyebilir (en çok iki maç; 0.47.0'da
+    // Öne geçip ilk ölü toptan önce gol yiyen takımın maçı değişmeyebilir (en çok iki maç; 0.48.0'da
     // 26 maçın 2'si).
     expect(changed).toBeGreaterThanOrEqual(led - 2);
   });

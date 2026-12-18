@@ -1130,7 +1130,7 @@ describe("gol sevinci ve santraya dönüş (yalnızca görsel)", () => {
    */
   it("golden sonra oyuncular donmaz, golü atan sevinir, santrada herkes yerinde", () => {
     let goals = 0;
-    // Sevinç kuralını tutmayan gol oranı 30 maçta ~%8 (0.47.0'da önce ve sonra aynı): her golde
+    // Sevinç kuralını tutmayan gol oranı 30 maçta ~%8 (0.48.0'da önce ve sonra aynı): her golde
     // değil, gollerin en az %80'inde beklenir; 3 maçta tek gol testi kırıyordu.
     let celebrated = 0;
     let scored = 0;

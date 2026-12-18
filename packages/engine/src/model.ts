@@ -48,7 +48,7 @@ export const MODEL = {
 
   /**
    * Bölge profili: topa sahip oyuncunun aksiyon eğilimleri (taban ağırlıklar). Orta bantta (kaleye
-   * 35–70 m) şut yok (0.47.0; önce 0,5 ve 0,2: maç başı ~2 şut 50–65 m'den çekiliyordu).
+   * 35–70 m) şut yok (0.48.0; önce 0,5 ve 0,2: maç başı ~2 şut 50–65 m'den çekiliyordu).
    */
   actionWeights: {
     central: [
@@ -294,7 +294,7 @@ export const MODEL = {
      * (müdahale, kafa, pozisyon alma) yükseldi, 2,42 gol: 0,91 → 0,98 (okuma düzeyi sabitlendikten
      * sonra, `defence.level`; 4000 maçta 2,61 gol, %24,0 beraberlik). Eski tabloyla üretilmiş
      * kadrolarla (mevcut ligler) aynı ayarda 2,75 gol, %24,3 beraberlik: ikisi de hedef aralıkta.
-     * Orta bantta (kaleye 35–70 m) şut kalkınca ve kısa pas kanattan kanada geçmeyince (0.47.0)
+     * Orta bantta (kaleye 35–70 m) şut kalkınca ve kısa pas kanattan kanada geçmeyince (0.48.0)
      * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
      * Penaltı ve seri penaltı etkilenmez.
      */
