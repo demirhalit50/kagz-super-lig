@@ -6,7 +6,8 @@ import {
   type MatchReplay,
 } from "@kagz/shared";
 import { FastForward, Maximize, Pause, Play } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { MatchOpening, type OpeningData } from "./MatchOpening";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useClub } from "@/hooks/queries";
 import { formatMinute } from "@/lib/format";
@@ -17,6 +18,7 @@ import { SPEEDS, goalTimes } from "./replay";
 import { useReplayClock } from "./useReplayClock";
 
 interface Props {
+  opening?: OpeningData | null;
   match: MatchDetail;
   replay: MatchReplay | undefined;
   replayLoading?: boolean;
@@ -40,6 +42,7 @@ export function MatchViewer({
   homeName,
   awayName,
   startAt = 0,
+  opening,
 }: Props) {
   const aiCommentary = useMemo(
     () =>
@@ -82,13 +85,34 @@ export function MatchViewer({
   };
   const ready = frames.length > 0;
 
+  const [intro, setIntro] = useState<"ready" | "show" | "done">("ready");
   const onPlay = () => {
     if (!clock.playing) void enterLandscape(rootRef.current?.closest(".landscape-stage") ?? null);
+    if (
+      intro === "ready" &&
+      opening &&
+      startAt === 0 &&
+      clock.t === 0 &&
+      clock.seekKey === 0 &&
+      !clock.playing
+    ) {
+      setIntro("show");
+      return;
+    }
     clock.toggle();
   };
 
   return (
-    <div ref={rootRef} className="h-full">
+    <div ref={rootRef} className="relative h-full">
+      {intro === "show" && opening && (
+        <MatchOpening
+          data={opening}
+          onFinish={() => {
+            setIntro("done");
+            clock.toggle();
+          }}
+        />
+      )}
       <MatchStage
         events={match.events}
         lineups={match.lineups}

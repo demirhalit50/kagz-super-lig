@@ -6,7 +6,8 @@ import {
 } from "@kagz/shared";
 import { useMutation } from "@tanstack/react-query";
 import { Maximize } from "lucide-react";
-import { useMemo, useRef, type ReactNode } from "react";
+import { MatchOpening, type OpeningData } from "./MatchOpening";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useClub } from "@/hooks/queries";
 import { api } from "@/lib/api";
@@ -20,6 +21,7 @@ import { LiveRoundPanel } from "./LiveRoundPanel";
 import { useLiveClock, useLiveMatch } from "./useLiveMatch";
 
 interface Props {
+  opening?: OpeningData | null;
   fixtureId: string;
   lineups: MatchLineups | null;
   homeName: string;
@@ -37,6 +39,7 @@ interface Props {
  */
 export function LiveMatchViewer({
   fixtureId,
+  opening,
   lineups,
   homeName,
   awayName,
@@ -48,6 +51,7 @@ export function LiveMatchViewer({
   const { store, reconnecting, applyState } = useLiveMatch(fixtureId);
   const time = useLiveClock(store);
   const state = store.state;
+  const [introDone, setIntroDone] = useState(false);
   // Kadrolar panelinde güç: iki kulübün herkese açık kadrosundan.
   const home = useClub(homeClubId);
   const away = useClub(awayClubId);
@@ -78,7 +82,10 @@ export function LiveMatchViewer({
         : null;
 
   return (
-    <div ref={rootRef} className="h-full">
+    <div ref={rootRef} className="relative h-full">
+      {state?.phase === "waiting" && opening && !introDone && (
+        <MatchOpening data={opening} onFinish={() => setIntroDone(true)} />
+      )}
       <MatchStage
         events={store.events}
         lineups={lineups}

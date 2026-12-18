@@ -345,10 +345,19 @@ export function useCreateMatchFixingClaim(fixtureId: string) {
 export const useSeasonPlan = (enabled: boolean) =>
   useQuery({ queryKey: ["season-plan"], queryFn: () => api.adminGetSeasonPlan(), enabled });
 
-export const useMatch = (fixtureId: string | undefined) =>
+export const useMatch = (fixtureId: string | undefined, watchKickoff = false) =>
   useQuery({
     queryKey: ["match", fixtureId],
     queryFn: () => api.getMatch({ params: { fixtureId: fixtureId! } }),
+    // Maç önü açık bırakılırsa başlama anında canlı izleyiciye geç.
+    refetchInterval: watchKickoff
+      ? (q) => {
+          const f = q.state.data?.fixture;
+          return f && (f.status === "scheduled" || f.status === "locked")
+            ? kickoffDelay([f])
+            : false;
+        }
+      : false,
     enabled: !!fixtureId,
   });
 
