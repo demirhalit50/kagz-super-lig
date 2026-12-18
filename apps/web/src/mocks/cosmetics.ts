@@ -3,6 +3,7 @@ import {
   bannerTextProblem,
   COSMETIC_SLOTS,
   cosmeticById,
+  decorItemById,
   EMPTY_LOOK,
   type BettingRules,
   type ClubLook,
@@ -10,6 +11,7 @@ import {
   type CosmeticShop,
   type Fixture,
   type ManagerLook,
+  type Rarity,
   type SaveLookBody,
   type User,
 } from "@kagz/shared";
@@ -25,7 +27,7 @@ export const resetCosmetics = () => {
   looks.clear();
 };
 
-const ownedBy = (userId: string) => owned.get(userId) ?? new Set<string>();
+export const ownedBy = (userId: string) => owned.get(userId) ?? new Set<string>();
 export const lookOf = (userId: string): ManagerLook => looks.get(userId) ?? { ...EMPTY_LOOK };
 
 type Fail = { ok: false; status: number; code: string; message: string };
@@ -51,14 +53,19 @@ export function buyCosmetic(
   rules: CosmeticRules,
   betting: BettingRules,
   now = Date.now(),
+  /** Stadyum süsleri de buradan alınır (kademe fiyatları süs kurallarından). */
+  decorPrices?: Record<Rarity, number>,
 ): { ok: true; shop: CosmeticShop } | Fail {
   const item = cosmeticById(itemId);
-  if (!item) return { ok: false, status: 404, code: "not_found", message: "Böyle bir eşya yok" };
+  const decor = item ? undefined : decorItemById(itemId);
+  if (!item && !decor) {
+    return { ok: false, status: 404, code: "not_found", message: "Böyle bir eşya yok" };
+  }
   const mine = ownedBy(user.id);
-  if (mine.has(itemId)) {
+  if (mine.has(itemId) || decor?.free) {
     return { ok: false, status: 409, code: "already_owned", message: "Bu eşya zaten senin" };
   }
-  if (!user.clubId && CLUB_COSMETIC_SLOTS.includes(item.slot)) {
+  if (!user.clubId && (decor || CLUB_COSMETIC_SLOTS.includes(item!.slot))) {
     return {
       ok: false,
       status: 409,
@@ -66,7 +73,7 @@ export function buyCosmetic(
       message: "Bu eşya kulüp için; misafir yalnızca kişisel eşya alabilir",
     };
   }
-  const price = rules.prices[item.rarity];
+  const price = item ? rules.prices[item.rarity] : (decorPrices?.[decor!.rarity] ?? 0);
   if (wallet(fixtures, user, betting).balance < price) {
     return { ok: false, status: 409, code: "insufficient_balance", message: "Jetonun yetmiyor" };
   }

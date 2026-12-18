@@ -24,6 +24,7 @@ import {
   useClub,
   useClubs,
   useMatch,
+  useMatchDecor,
   useMe,
   useMatchCommentary,
   useMatchReplay,
@@ -34,6 +35,8 @@ import {
 import { isFeatureReady } from "@/lib/features";
 import { ErrorBox, LoadingList } from "./common";
 import { MatchSponsors } from "@/features/finance/MatchSponsors";
+import { AdminMatchDecor } from "@/features/stadium-decor/AdminMatchDecor";
+import { MatchDecorContext } from "@/features/stadium-decor/context";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
@@ -66,7 +69,10 @@ export function MatchPage() {
   const rules = useRivalries().data?.rules;
   const kits = useKitColors(match.data?.fixture.homeClubId, match.data?.fixture.awayClubId);
   // Canlı taktik: yalnızca maçın menajerine (kendi kadrosunun adları için kulübü okunur).
-  const myClubId = useMe().data?.user?.clubId ?? undefined;
+  const meUser = useMe().data?.user;
+  const myClubId = meUser?.clubId ?? undefined;
+  const isAdmin = meUser?.role === "admin";
+  const decor = useMatchDecor(fixtureId);
   const myFixture =
     !!myClubId &&
     (match.data?.fixture.homeClubId === myClubId || match.data?.fixture.awayClubId === myClubId);
@@ -82,212 +88,227 @@ export function MatchPage() {
   return (
     <KitColorsContext.Provider value={kits}>
       <WornKitsContext.Provider value={worn}>
-        <StandMascotContext.Provider
-          value={
-            isFeatureReady("mascot") && home?.mascot ? { mascot: home.mascot, club: home } : null
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <Link
-                to="/fixtures"
-                className="inline-flex min-h-11 items-center gap-1 text-sm text-muted"
-              >
-                <ArrowLeft className="size-4" /> Fikstür
-              </Link>
-              {manager && myClub.data && (
-                <button
-                  type="button"
-                  className="landscape-stage-wide min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-semibold hover:border-home aria-expanded:border-home"
-                  aria-expanded={benchOpen}
-                  aria-controls="live-bench"
-                  onClick={() => setBenchOpen((open) => !open)}
+        <MatchDecorContext.Provider value={decor.data ?? null}>
+          <StandMascotContext.Provider
+            value={
+              isFeatureReady("mascot") && home?.mascot ? { mascot: home.mascot, club: home } : null
+            }
+          >
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  to="/fixtures"
+                  className="inline-flex min-h-11 items-center gap-1 text-sm text-muted"
                 >
-                  <ArrowLeftRight aria-hidden className="size-4 text-home" />
-                  {benchOpen ? "Kulübeyi kapat" : "Yedek kulübesi"}
-                </button>
+                  <ArrowLeft className="size-4" /> Fikstür
+                </Link>
+                {manager && myClub.data && (
+                  <button
+                    type="button"
+                    className="landscape-stage-wide min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm font-semibold hover:border-home aria-expanded:border-home"
+                    aria-expanded={benchOpen}
+                    aria-controls="live-bench"
+                    onClick={() => setBenchOpen((open) => !open)}
+                  >
+                    <ArrowLeftRight aria-hidden className="size-4 text-home" />
+                    {benchOpen ? "Kulübeyi kapat" : "Yedek kulübesi"}
+                  </button>
+                )}
+              </div>
+              {match.data?.fixture.competition === "cup" && (
+                <CupMatchNotice fixtureId={match.data.fixture.id} />
               )}
-            </div>
-            {match.data?.fixture.competition === "cup" && (
-              <CupMatchNotice fixtureId={match.data.fixture.id} />
-            )}
-            {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
-            <MatchSponsors
-              home={{ shortName: home?.shortName ?? "?", sponsor: sponsors.get(home?.id ?? "") }}
-              away={{ shortName: away?.shortName ?? "?", sponsor: sponsors.get(away?.id ?? "") }}
-            />
-            {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
-            {match.isLoading ? (
-              <LoadingList rows={3} />
-            ) : match.error ? (
-              <ErrorBox error={match.error} />
-            ) : match.data?.fixture.status === "live" ? (
-              // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
-              <LiveTacticScope
-                fixtureId={match.data.fixture.id}
-                players={manager ? myClub.data?.players : undefined}
-              >
-                <div className="flex items-start gap-3">
-                  {/* Geniş ekranda sahnenin solunda: sahadakiler ve yedekler (oyuncu değişikliği). */}
-                  {manager && myClub.data && (
-                    <aside
-                      id="live-bench"
-                      hidden={!benchOpen}
-                      aria-label="Oyuncu değişikliği"
-                      className={
-                        benchOpen
-                          ? "landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
-                          : "hidden"
-                      }
-                    >
-                      <LiveSubBoard arrangement="column" />
-                    </aside>
-                  )}
-                  <div className="landscape-stage min-w-0 flex-1">
-                    {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
-                    <div className="landscape-stage-back flex-col items-center gap-2">
-                      <Link
-                        to="/fixtures"
-                        aria-label="Fikstüre dön"
-                        className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
+              {derby && rules && <DerbyNotice rivalry={derby} rules={rules} />}
+              <MatchSponsors
+                home={{ shortName: home?.shortName ?? "?", sponsor: sponsors.get(home?.id ?? "") }}
+                away={{ shortName: away?.shortName ?? "?", sponsor: sponsors.get(away?.id ?? "") }}
+              />
+              {fixtureId && !played && <MatchVoiceButton fixtureId={fixtureId} />}
+              {match.isLoading ? (
+                <LoadingList rows={3} />
+              ) : match.error ? (
+                <ErrorBox error={match.error} />
+              ) : match.data?.fixture.status === "live" ? (
+                // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
+                <LiveTacticScope
+                  fixtureId={match.data.fixture.id}
+                  players={manager ? myClub.data?.players : undefined}
+                >
+                  <div className="flex items-start gap-3">
+                    {/* Geniş ekranda sahnenin solunda: sahadakiler ve yedekler (oyuncu değişikliği). */}
+                    {manager && myClub.data && (
+                      <aside
+                        id="live-bench"
+                        hidden={!benchOpen}
+                        aria-label="Oyuncu değişikliği"
+                        className={
+                          benchOpen
+                            ? "landscape-stage-wide max-h-[min(80dvh,760px)] w-72 shrink-0 flex-col overflow-y-auto lg:w-80"
+                            : "hidden"
+                        }
                       >
-                        <ArrowLeft className="size-5" />
-                      </Link>
-                      <VoiceStageMic fixtureId={match.data.fixture.id} />
-                      {isFeatureReady("liveBetting") && (
-                        <LiveBetButton fixtureId={match.data.fixture.id} />
-                      )}
-                      {manager && myClub.data && (
-                        <>
-                          <LiveSubButton />
-                          <LiveTacticButton
-                            fixtureId={match.data.fixture.id}
-                            players={myClub.data.players}
-                          />
-                        </>
-                      )}
-                    </div>
-                    <LiveMatchViewer
-                      fixtureId={match.data.fixture.id}
-                      lineups={match.data.lineups}
-                      homeName={home?.name ?? "Ev sahibi"}
-                      awayName={away?.name ?? "Deplasman"}
-                      homeClubId={match.data.fixture.homeClubId}
-                      awayClubId={match.data.fixture.awayClubId}
-                      actions={
-                        <>
-                          <VoiceStageMic fixtureId={match.data.fixture.id} />
-                          {isFeatureReady("liveBetting") && (
-                            <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
-                          )}
-                          {manager && myClub.data && (
+                        <LiveSubBoard arrangement="column" />
+                      </aside>
+                    )}
+                    <div className="landscape-stage min-w-0 flex-1">
+                      {/* Telefonda sahne tam ekran: ses şeridi görünmez, düğmeler bu sütunda durur. */}
+                      <div className="landscape-stage-back flex-col items-center gap-2">
+                        <Link
+                          to="/fixtures"
+                          aria-label="Fikstüre dön"
+                          className="flex size-11 items-center justify-center rounded-md border border-border bg-surface"
+                        >
+                          <ArrowLeft className="size-5" />
+                        </Link>
+                        <VoiceStageMic fixtureId={match.data.fixture.id} />
+                        {isFeatureReady("liveBetting") && (
+                          <LiveBetButton fixtureId={match.data.fixture.id} />
+                        )}
+                        {manager && myClub.data && (
+                          <>
+                            <LiveSubButton />
                             <LiveTacticButton
                               fixtureId={match.data.fixture.id}
                               players={myClub.data.players}
-                              layout="bar"
                             />
-                          )}
-                        </>
-                      }
-                    />
+                          </>
+                        )}
+                      </div>
+                      <LiveMatchViewer
+                        fixtureId={match.data.fixture.id}
+                        lineups={match.data.lineups}
+                        homeName={home?.name ?? "Ev sahibi"}
+                        awayName={away?.name ?? "Deplasman"}
+                        homeClubId={match.data.fixture.homeClubId}
+                        awayClubId={match.data.fixture.awayClubId}
+                        actions={
+                          <>
+                            <VoiceStageMic fixtureId={match.data.fixture.id} />
+                            {isFeatureReady("liveBetting") && (
+                              <LiveBetButton fixtureId={match.data.fixture.id} layout="bar" />
+                            )}
+                            {manager && myClub.data && (
+                              <LiveTacticButton
+                                fixtureId={match.data.fixture.id}
+                                players={myClub.data.players}
+                                layout="bar"
+                              />
+                            )}
+                          </>
+                        }
+                      />
+                    </div>
                   </div>
-                </div>
-              </LiveTacticScope>
-            ) : match.data && !played ? (
-              <>
-                {myFixture && isFeatureReady("liveTactics") && (
-                  <p
-                    role="note"
-                    className="flex items-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
-                  >
-                    <SlidersHorizontal className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-                    <span>
-                      Maç başlayınca buradan taktik değiştirebilirsin: <strong>Taktik</strong>{" "}
-                      düğmesi telefonda sahnenin yanında, geniş ekranda sahnenin altında çıkar.
-                    </span>
-                  </p>
-                )}
-                <MatchPreview fixture={match.data.fixture} home={home} away={away} kits={worn} />
-                <MascotFaceOff home={home} away={away} />
-                <p className="break-all text-xs text-muted">
-                  Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
-                </p>
-              </>
-            ) : match.data ? (
-              <>
-                {fullTime && (
-                  <p
-                    role="status"
-                    className="flex items-center gap-2 rounded-lg border border-home/40 bg-home/10 p-3 text-sm"
-                  >
-                    <Flag className="size-4 shrink-0 text-home" aria-hidden />
-                    <span>
-                      <strong>Maç bitti.</strong> Oyuncu puanları ve maçın oyuncusu raporun başında.
-                    </span>
-                  </p>
-                )}
-                {view === "watch" ? (
-                  <>
-                    <Link
-                      to="?view=report"
-                      replace
-                      className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-md border border-border bg-surface px-3 text-sm font-medium"
+                </LiveTacticScope>
+              ) : match.data && !played ? (
+                <>
+                  {myFixture && isFeatureReady("liveTactics") && (
+                    <p
+                      role="note"
+                      className="flex items-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
                     >
-                      <ClipboardList className="size-4" aria-hidden /> Maç raporuna dön
-                    </Link>
-                    {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
-                    <div className="landscape-stage">
+                      <SlidersHorizontal
+                        className="mt-0.5 size-4 shrink-0 text-muted"
+                        aria-hidden
+                      />
+                      <span>
+                        Maç başlayınca buradan taktik değiştirebilirsin: <strong>Taktik</strong>{" "}
+                        düğmesi telefonda sahnenin yanında, geniş ekranda sahnenin altında çıkar.
+                      </span>
+                    </p>
+                  )}
+                  <MatchPreview fixture={match.data.fixture} home={home} away={away} kits={worn} />
+                  <MascotFaceOff home={home} away={away} />
+                  <p className="break-all text-xs text-muted">
+                    Seed hash (commit): <code>{match.data.fixture.seedHash}</code>
+                  </p>
+                </>
+              ) : match.data ? (
+                <>
+                  {fullTime && (
+                    <p
+                      role="status"
+                      className="flex items-center gap-2 rounded-lg border border-home/40 bg-home/10 p-3 text-sm"
+                    >
+                      <Flag className="size-4 shrink-0 text-home" aria-hidden />
+                      <span>
+                        <strong>Maç bitti.</strong> Oyuncu puanları ve maçın oyuncusu raporun
+                        başında.
+                      </span>
+                    </p>
+                  )}
+                  {view === "watch" ? (
+                    <>
                       <Link
                         to="?view=report"
                         replace
-                        aria-label="Maç raporu"
-                        className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+                        className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-md border border-border bg-surface px-3 text-sm font-medium"
                       >
-                        <ClipboardList className="size-5" />
+                        <ClipboardList className="size-4" aria-hidden /> Maç raporuna dön
                       </Link>
-                      <MatchViewer
-                        match={match.data}
-                        replay={replay.data}
-                        replayLoading={replay.isLoading}
-                        commentary={commentary.data}
-                        homeName={home?.name ?? "Ev sahibi"}
-                        awayName={away?.name ?? "Deplasman"}
-                        startAt={startAt}
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <MatchReport
-                    homeClub={home}
-                    awayClub={away}
-                    match={match.data}
-                    homeName={home?.name ?? "Ev sahibi"}
-                    awayName={away?.name ?? "Deplasman"}
-                    replay={replay.data}
-                    replayLoading={replay.isLoading}
-                    ratingsFirst={fullTime}
-                    commentary={commentary.data}
-                    story={story.data}
-                    fullMatchHref="?view=watch"
-                  />
-                )}
-                {played &&
-                  myClubId &&
-                  (match.data.fixture.homeClubId === myClubId ||
-                    match.data.fixture.awayClubId === myClubId) && (
-                    <AnalystMatchReportSection
-                      clubId={myClubId}
-                      fixtureId={match.data.fixture.id}
+                      {/* Telefonda yatay, tam ekran sahne (GAME_DESIGN > Maç izleme kuralları). */}
+                      <div className="landscape-stage">
+                        <Link
+                          to="?view=report"
+                          replace
+                          aria-label="Maç raporu"
+                          className="landscape-stage-back size-11 items-center justify-center rounded-md border border-border bg-surface"
+                        >
+                          <ClipboardList className="size-5" />
+                        </Link>
+                        <MatchViewer
+                          match={match.data}
+                          replay={replay.data}
+                          replayLoading={replay.isLoading}
+                          commentary={commentary.data}
+                          homeName={home?.name ?? "Ev sahibi"}
+                          awayName={away?.name ?? "Deplasman"}
+                          startAt={startAt}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <MatchReport
+                      homeClub={home}
+                      awayClub={away}
+                      match={match.data}
+                      homeName={home?.name ?? "Ev sahibi"}
+                      awayName={away?.name ?? "Deplasman"}
+                      replay={replay.data}
+                      replayLoading={replay.isLoading}
+                      ratingsFirst={fullTime}
+                      commentary={commentary.data}
+                      story={story.data}
+                      fullMatchHref="?view=watch"
                     />
                   )}
-                {played && <MatchVerificationPanel fixture={match.data.fixture} />}
-                {played && (
-                  <MatchFixingClaimCard fixture={match.data.fixture} myClubId={myClubId ?? null} />
-                )}
-              </>
-            ) : null}
-          </div>
-        </StandMascotContext.Provider>
+                  {played &&
+                    myClubId &&
+                    (match.data.fixture.homeClubId === myClubId ||
+                      match.data.fixture.awayClubId === myClubId) && (
+                      <AnalystMatchReportSection
+                        clubId={myClubId}
+                        fixtureId={match.data.fixture.id}
+                      />
+                    )}
+                  {played && <MatchVerificationPanel fixture={match.data.fixture} />}
+                  {played && (
+                    <MatchFixingClaimCard
+                      fixture={match.data.fixture}
+                      myClubId={myClubId ?? null}
+                    />
+                  )}
+                  {isAdmin && (
+                    <AdminMatchDecor
+                      fixtureId={match.data.fixture.id}
+                      names={{ home: home?.name ?? "Ev sahibi", away: away?.name ?? "Deplasman" }}
+                    />
+                  )}
+                </>
+              ) : null}
+            </div>
+          </StandMascotContext.Provider>
+        </MatchDecorContext.Provider>
       </WornKitsContext.Provider>
     </KitColorsContext.Provider>
   );

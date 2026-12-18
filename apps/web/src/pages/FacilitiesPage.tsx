@@ -6,7 +6,7 @@ import {
   type Facility,
   type FacilityLevel,
 } from "@kagz/shared";
-import { Binoculars, Building2, ChevronDown, Sprout } from "lucide-react";
+import { Binoculars, Building2, ChevronDown, ChevronRight, Flag, Sprout } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FacilityArt } from "@/features/facilities/FacilityArt";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { HowItWorks } from "@/components/HowItWorks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClubFacilities, useClubs, useMe, useUpgradeFacility } from "@/hooks/queries";
+import { isFeatureReady } from "@/lib/features";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, NoClubPlaceholder } from "./common";
@@ -209,6 +210,17 @@ function FacilityCard({
         )}
 
         <Gains facility={facility} building={!!c} />
+
+        {isOwn && facility.kind === "stadium" && isFeatureReady("stadiumDecor") && (
+          <Link
+            to="/facilities/decor"
+            className="flex min-h-11 items-center gap-3 rounded-md border border-border px-3 py-2 hover:bg-surface-2"
+          >
+            <Flag className="size-5 shrink-0 text-muted" aria-hidden />
+            <span className="flex-1">Stadyumu süsle: pankart, pano, LED ve gösterişli süs</span>
+            <ChevronRight className="size-4 text-muted" aria-hidden />
+          </Link>
+        )}
 
         {isOwn && next && !c && !confirming && (
           <>
