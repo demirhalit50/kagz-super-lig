@@ -215,6 +215,13 @@ const LiveTacticStatusBase = z
      */
     condition: z.record(IdSchema, z.number().int().min(0).max(100)).optional(),
     /**
+     * Kendi oyuncularının o ana kadarki maç puanı (oyuncu kimliği → 1–10): yalnızca yayında
+     * gösterilen olaylardan, "Puanlar" panelindeki canlı puanla aynı hesap (motor `liveRatings`).
+     * En az 10 dakika oynayanın puanı vardır; ötekiler listede yoktur. Taktik penceresinde kimin
+     * iyi, kimin kötü oynadığını görmek için. Eski sunucu göndermez.
+     */
+    rating: z.record(IdSchema, z.number().min(1).max(10)).optional(),
+    /**
      * İkinci yarının eklenen süresi (dakika), 90:00'da duyurulduktan sonra. Kupa uzatmasında emir
      * dakikası 90'dan sonra durmadan saydığı için ekrandaki dakika bununla bulunur
      * (`liveOrderClockMinute`). Duyurulmadıysa ya da eski sunucuda yok.

@@ -312,4 +312,18 @@ describe("canlı kondisyon (değişiklik paneli)", () => {
       }).condition?.b0,
     ).toBe(72);
   });
+
+  it("durum şeması maç puanını kabul eder (1–10); isteğe bağlıdır", () => {
+    const status = liveTacticStatus({ ...base, orders: [], events: [], now: 600 });
+    expect(LiveTacticStatusSchema.parse(status).rating).toBeUndefined();
+    expect(LiveTacticStatusSchema.parse({ ...status, rating: { p0: 6.8, p3: 10 } }).rating).toEqual(
+      { p0: 6.8, p3: 10 },
+    );
+    expect(LiveTacticStatusSchema.safeParse({ ...status, rating: { p0: 0.5 } }).success).toBe(
+      false,
+    );
+    expect(LiveTacticStatusSchema.safeParse({ ...status, rating: { p0: 10.1 } }).success).toBe(
+      false,
+    );
+  });
 });

@@ -201,6 +201,92 @@ describe("canlı taktik (mock)", () => {
     expect(screen.getByText("% = oyuncunun şu anki kondisyonu.")).toBeInTheDocument();
   });
 
+  it("durum o ana kadarki maç puanını verir: ilk 10 dakikada yok, sonra sahadaki herkeste", async () => {
+    // Mock maç sayfa açılmadan 1 dakika önce başladı: henüz kimse 10 dakika oynamadı.
+    const early = await status();
+    expect(early.rating).toEqual({});
+    // 10 dakika sonra (1x'te yaklaşık 30. maç dakikası) ilk 11'in hepsinin puanı var.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10 * 60_000);
+    try {
+      const s = await status();
+      const starters = new Set(getResult(live).lineups[s.side].map((p) => p.playerId));
+      const onPitch = s.lineup.map((x) => x.playerId).filter((id) => starters.has(id));
+      expect(onPitch.length).toBeGreaterThan(0);
+      for (const id of onPitch) {
+        expect(s.rating?.[id]).toBeGreaterThanOrEqual(1);
+        expect(s.rating?.[id]).toBeLessThanOrEqual(10);
+      }
+      // Yalnızca kendi takımı: rakibin oyuncuları listede yok.
+      const other = s.side === "home" ? "away" : "home";
+      for (const p of getResult(live).lineups[other])
+        expect(s.rating?.[p.playerId]).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("Taktik penceresi rollerde maç puanını gösterir; puanı olmayanda tire", async () => {
+    const s = await status();
+    const good = s.lineup.find((x) => x.slot === 9)!.playerId;
+    const poor = s.lineup.find((x) => x.slot === 4)!.playerId;
+    const none = s.lineup.find((x) => x.slot === 0)!.playerId;
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () =>
+        HttpResponse.json({ ...s, rating: { [good]: 7.4, [poor]: 5.6 } }),
+      ),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveTacticPanel fixtureId={LIVE_FIXTURE_ID} players={players} />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    const name = (id: string) => {
+      const p = players.find((x) => x.id === id)!;
+      return `${p.firstName} ${p.lastName}`;
+    };
+    const roleItem = async (id: string) =>
+      (await screen.findByRole("radiogroup", { name: new RegExp(`${name(id)}: rol`) })).closest(
+        "li",
+      )!;
+    // Puan rozeti "Puanlar" panelindeki renklerle: 7+ yeşil, 6 altı kırmızı.
+    const goodBadge = within(await roleItem(good)).getByLabelText("Maç puanı 7.4");
+    expect(goodBadge).toHaveTextContent("7.4");
+    expect(goodBadge).toHaveClass("text-success");
+    expect(within(await roleItem(poor)).getByLabelText("Maç puanı 5.6")).toHaveClass("text-danger");
+    // Kondisyon aynı satırda durmaya devam eder.
+    expect(within(await roleItem(good)).getByText(/^Kondisyon %\d+$/)).toBeInTheDocument();
+    // 10 dakikadan az oynayan: tire.
+    expect(within(await roleItem(none)).getByText("Henüz maç puanı yok")).toBeInTheDocument();
+    expect(screen.getAllByText("Henüz maç puanı yok")).toHaveLength(s.lineup.length - 2);
+    expect(
+      screen.getByText(
+        "Ondalıklı sayı = o ana kadarki maç puanı; 10 dakikadan az oynayanın puanı yok.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("eski sunucu puan göndermezse Taktik penceresinde puan sütunu ve açıklaması yok", async () => {
+    const { rating: _rating, ...old } = await status();
+    server.use(
+      http.get(`/api/matches/${LIVE_FIXTURE_ID}/live/tactic`, () => HttpResponse.json(old)),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <LiveTacticProvider fixtureId={LIVE_FIXTURE_ID} players={players}>
+          <LiveTacticPanel fixtureId={LIVE_FIXTURE_ID} players={players} />
+        </LiveTacticProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("% = oyuncunun şu anki kondisyonu.")).toBeInTheDocument();
+    expect(screen.queryByText("Henüz maç puanı yok")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ondalıklı sayı/)).not.toBeInTheDocument();
+  });
+
   it("sol pano: sahadaki oyuncu ve yedek seçilip değiştirilir, Taktik penceresi aynı taslağı görür", async () => {
     const s = await status();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
