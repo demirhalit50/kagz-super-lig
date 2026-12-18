@@ -52,6 +52,7 @@ Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B
 - [x] [3D] (web) Maç önü tanıtımında müzik ve tribün sesleri, tünelden iki sıra halinde çıkış ve sahaya açılan yayın kamerası.
 - [x] [3D] (web) Yayın kamerası ve yakın plan, çim dokusu ve çatı gölgesi, hareketli oyuncu gölgeleri, kale arkası tribün ve kulüp renkli radar yenilendi.
 - [x] [3D] (web) Top kontrolünde yaklaşan yayın kamerası, çim ve çizgi netliği, koşuda topuk ve kalça hareketi, topu izleyen baş, sesli sohbet için daha kısık menü müziği.
+- [x] [3D] (web) Oyuncu anatomisi, adımla değişen forma kıvrımları, sprintte diz ve kol salınımı, topuk ve ön dişlere göre krampon basışı.
 - [x] [3D] (web) Maç günü görünümü ve son maç özeti, 3D oyuncu profili, mevki radarı ve form grafiği, isteğe bağlı arayüz sesleri.
 - [x] [3D] (web) Ana sayfada maç kartı, forma ve ışık, menü geçişleri, haftalık sıra hareketi, yıldız oyuncu ve transfer imzası.
 - [x] [3D] Top kaybında geriye koşu, savunma hattı, pas için boş alana açılma ve aynı takımın koşu yollarını ayırma. Vuruşta ağırlık aktarımı, kalecinin tek ayaktan itişi ve kornere çelme hareketi güncellendi.

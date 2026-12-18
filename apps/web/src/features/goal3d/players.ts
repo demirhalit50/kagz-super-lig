@@ -894,6 +894,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         Math.atan2(ball.y - 1.62, Math.max(1, ballDist)),
         act?.kind,
         act ? (t - act.t) / lasts(act) : 0,
+        stride,
       );
       g.rotation.y = yaw;
       g.position.set(x, 0, z);

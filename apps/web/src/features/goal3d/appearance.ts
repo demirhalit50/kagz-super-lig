@@ -4,7 +4,7 @@ import { bootGeometry, bootFinish } from "./boots";
 import * as THREE from "three";
 import type { KitCollar, KitPattern, Position } from "@kagz/shared";
 import { haircut, hairMaterial } from "./hair";
-import { anatomy, complexion } from "./anatomy";
+import { anatomy, complexion, fabric } from "./anatomy";
 import type { Kit } from "./players";
 
 // Boy ve en için hedef oranlar. Aynı mevkideki oyuncuların kendi ölçüleri
@@ -183,6 +183,17 @@ float band(float d,float width) {
   return 1.0-smoothstep(width-f,width+f,abs(d));
 }
 ${complexion}
+${fabric}
+// Yüzey eğimini ekran türevlerinden çıkar. Kıvrımlar ışıkla birlikte yön değiştirir.
+vec3 jerseyNormal(vec3 n, vec3 viewPos, vec3 p){
+ vec3 dx=dFdx(viewPos),dy=dFdy(viewPos);
+ float h=clothHeight(p);
+ vec3 a=cross(dy,n),b=cross(n,dx);
+ float det=dot(dx,a);
+ vec3 grad=sign(det)*(a*dFdx(h)+b*dFdy(h))/max(abs(det),1.e-9);
+ float fade=1.-smoothstep(.006,.024,fwidth(p.y));
+ return normalize(n-.64*fade*grad);
+}
 bool neckSkin=false;
 vec3 outfit(vec3 p){
   float x=abs(p.x),y=p.y;
@@ -257,20 +268,26 @@ vec3 outfit(vec3 p){
         c=mix(c,uSecondary,max(band(d,.0036),band(d+.011,.0022)));
       }
     }
-    float fold=sin(86.*y+6.*sin(p.x*13.+y*3.));
+    float fold=clamp(117.*clothHeight(p),-1.,1.);
+    float stitch=y-1.001+.008*cos(p.x*17.);
+    c*=1.-.24*band(stitch,.002)-.11*band(stitch-.006,.001);
+    c*=1.-.24*smoothstep(.132,.189,x)*(1.-smoothstep(.19,.24,x));
+    c*=.78+.22*smoothstep(.979,1.012,y);
     // Kumaşın boyun altı ve koltuk altı gölgeleri.
     c*=1.-.18*ovalShade(vec2(x,y-1.515),vec2(.105,.068));
     c*=1.-.26*ovalShade(vec2(x-.186,y-1.358),vec2(.036,.079));
     c*=1.-.11*ovalShade(vec2(x-.095,y-1.277-.13*x),vec2(.083,.03));
     c*=1.+.04*(grain(floor(p.xy*630.))-.5)*(1.-smoothstep(.001,.004,fwidth(y)));
-    return c*(.96+.04*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
+    return c*(.96+.17*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
   }
   if(y>.59){
     vec3 c=mix(uSecondary,uPrimary,band(y-.619,.009)+band(y-.644,.003));
     if(x>.167)c=mix(c,uPrimary,band(p.z+.023,.018));
-    return c*(.93+.07*sin(x*56.+y*11.));
+    float crease=sin(64.*x+5.*sin(6.*y)+uDrape.x);
+    c*=1.-.28*band(y-.603,.002)-.22*smoothstep(.93,.98,y);
+    return c*(.91+.115*crease+.052*sin(112.*y-42.*x+uDrape.y));
   }
-  if(y>.477)return uSkin;
+  if(y>.477)return uSkin*(.76+.24*smoothstep(.48,.52,y))*(1.-.23*smoothstep(.556,.59,y));
   if(y>.126)return mix(uPrimary,uSecondary,band(y-.453,.011)+band(y-.427,.004));
   if(y<.07)discard;
   float lace=band(mod(p.z+.10,.018)-.009,.002)*step(-.03,p.z)*step(p.z,.046)*step(.07,y);
@@ -313,6 +330,7 @@ export function dressPlayer(
     uFrame: { value: new THREE.Vector4() },
     uFeatures: { value: new THREE.Vector4() },
     uBlink: { value: 0 },
+    uDrape: { value: new THREE.Vector2() },
     uViewToHead: { value: new THREE.Matrix4() },
     uNeck: { value: 1 },
     uStructure: { value: new THREE.Vector4() },
@@ -438,13 +456,18 @@ export function dressPlayer(
           );
       s.fragmentShader =
         KIT_GLSL +
-        s.fragmentShader.replace(
-          "#include <color_fragment>",
-          "#include <color_fragment>\ndiffuseColor.rgb=outfit(vKitPos);",
-        );
+        s.fragmentShader
+          .replace(
+            "#include <normal_fragment_maps>",
+            "#include <normal_fragment_maps>\nnormal=jerseyNormal(normal,-vViewPosition,vKitPos);",
+          )
+          .replace(
+            "#include <color_fragment>",
+            "#include <color_fragment>\ndiffuseColor.rgb=outfit(vKitPos);",
+          );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");
     };
-    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v5" : "match-outfit-v5");
+    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v6" : "match-outfit-v6");
   });
   let blinkSeed = 0;
   function updateExpression(
@@ -456,9 +479,13 @@ export function dressPlayer(
     elevation: number,
     kind: ActionKind | undefined,
     progress: number,
+    stride = 0,
   ) {
     const state = expression(t, blinkSeed, speed, fatigue, distance, kind, progress);
     profile.uBlink.value = state.blink;
+    const flow = THREE.MathUtils.smoothstep(speed, 0.4, 7);
+    const beat = stride * Math.PI * 2;
+    profile.uDrape.value.set(flow * Math.sin(beat - 0.48), flow * Math.sin(2 * beat - 0.75));
     if (!face?.morphTargetInfluences || !face.morphTargetDictionary) return;
     for (const key in state) {
       const i = face.morphTargetDictionary[key];

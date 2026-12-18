@@ -1,6 +1,23 @@
 // Ölçüler oyuncu modelinin bağlanma pozunda, metre cinsinden. Renk ve anatomi
 // aynı koordinatları kullanır. Göz yuvası ile göz küresi birlikte yer değiştirir.
+// Aynı kat izi hem silüeti hem de ışığın örgüdeki yönünü belirler.
+export const fabric = /* glsl */ `
+uniform vec2 uDrape;
+float clothHeight(vec3 p){
+ float x=abs(p.x),y=p.y;
+ float waist=smoothstep(.98,1.026,y)*(1.-smoothstep(1.16,1.35,y));
+ float rib=smoothstep(1.13,1.32,y)*(1.-smoothstep(1.34,1.43,y));
+ float side=smoothstep(.038,.19,x);
+ float bias=sin(13.*p.x+1.4*uDrape.x)+.45*sin(27.*p.x-1.2*uDrape.y);
+ float hem=(y-1.)*84.+bias*2.3+uDrape.y;
+ float flank=57.*y-30.*x+1.3*sin(19.*p.x+uDrape.x);
+ float bunch=.006*sin(hem)+.0025*sin(1.9*hem+.9)+.003*sin(flank);
+ return (1.-smoothstep(.17,.24,x))*(waist*bunch+rib*side*.006*sin(flank));
+}
+`;
+
 export const anatomy = /* glsl */ `
+${fabric}
 uniform vec3 uShape;
 uniform vec4 uFrame;
 uniform float uNeck;
@@ -30,7 +47,10 @@ vec3 sculpt(vec3 p){
    float muscle=uFrame.z*arm*(.75+.25*cos((x-.355)*26.));
    // Ön kolun en geniş kesitini incelt, dirsekten bileğe doğru geçişi koru.
    float forearm=smoothstep(.415,.505,x)*(1.-smoothstep(.53,.675,x));
-   muscle-=.085*forearm;
+   muscle-=.105*forearm;
+   float wrist=smoothstep(.55,.685,x)*(1.-smoothstep(.69,.735,x));
+   muscle-=.12*wrist;
+   p.z+=.006*forearm-.005*smoothstep(.32,.4,x)*(1.-smoothstep(.4,.49,x));
    p.y+=(y-1.455)*muscle;
    p.z+=(p.z+.07)*muscle;
  }
@@ -47,6 +67,12 @@ vec3 sculpt(vec3 p){
    p.x+=sign(p.x)*.006*deltoid*taper;
    p.z+=(p.z+.056)*(.075*deltoid*taper+.058*chest*(1.-smoothstep(.147,.217,x)));
    p.y+=.005*smoothstep(1.48,1.54,y)*smoothstep(.065,.104,x)*(1.-smoothstep(.108,.212,x));
+   // Göğüs kafesinden bele daralma, bel bandının üstünde formaya pay.
+   float waist=smoothstep(.93,1.07,y)*(1.-smoothstep(1.1,1.35,y));
+   p.x*=1.-.045*waist;
+   float blouse=smoothstep(.975,1.028,y)*(1.-smoothstep(1.04,1.12,y));
+   vec2 radial=vec2(p.x,p.z+.03);
+   if(y>.98 && y<1.43)p.xz+=radial/max(.045,length(radial))*(blouse*.012+clothHeight(p));
    float hem=smoothstep(.58,.66,y)*(1.-smoothstep(.985,1.045,y));
    p.z+=.01*hem*sign(p.z+.032);
  }
@@ -56,6 +82,14 @@ vec3 sculpt(vec3 p){
    float volume=uFrame.w*(thigh+.83*calf);
    p.x+=(p.x-sign(p.x)*.114)*volume*smoothstep(.008,.05,x);
    p.z+=(p.z+.04)*volume;
+   // Uyluk önde, baldır arkada dolgun. Diz ve aşil daha dar.
+   float joint=smoothstep(.39,.49,y)*(1.-smoothstep(.505,.59,y));
+   float achilles=smoothstep(.11,.17,y)*(1.-smoothstep(.18,.29,y));
+   float axis=x-.121;
+   p.x+=sign(p.x)*axis*(.052*thigh+.065*calf-.08*joint-.12*achilles);
+   float front=smoothstep(-.07,.022,p.z);
+   p.z+=.008*thigh*front-.011*calf*(1.-front)+.005*joint*front;
+   p.z-=(p.z+.04)*(.1*achilles+.05*joint);
  }
  return p;
 }

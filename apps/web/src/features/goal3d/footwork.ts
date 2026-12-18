@@ -29,7 +29,9 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     if (!a || !b || !c) return;
     // Tabanın topuk ve ön dişleri, kemik uzayında. Ölçüler boots.ts ile aynı.
     const solePoint = (z: number) =>
-      c.worldToLocal(new THREE.Vector3(i ? -0.127 : 0.127, -0.009, z));
+      c.worldToLocal(
+        new THREE.Vector3((i ? -1 : 1) * (0.127 + 0.006 * Math.cos(z * 25)), -0.013, z),
+      );
     return {
       bind: c.getWorldQuaternion(new THREE.Quaternion()).normalize(),
       scale: c.getWorldScale(new THREE.Vector3()),
@@ -39,7 +41,10 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       a,
       b,
       c,
-      front: solePoint(0.122),
+      front: solePoint(0.09),
+      toeTip: c.worldToLocal(new THREE.Vector3(i ? -0.121 : 0.121, 0.003, 0.135)),
+      tip: new THREE.Vector3(),
+      pivot: 0,
       back: solePoint(-0.116),
       point: new THREE.Vector3(),
       heel: new THREE.Vector3(),
@@ -61,8 +66,12 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       const { a, b, c, point, heel, anchor } = leg;
       c.localToWorld(point.copy(leg.front));
       c.localToWorld(heel.copy(leg.back));
-      const h = Math.min(point.y, heel.y);
-      if (h > 0.105) {
+      // Ön dişler kalkarken son temas kramponun burnuna geçer.
+      c.localToWorld(leg.tip.copy(leg.toeTip));
+      const h = Math.min(point.y, heel.y, leg.tip.y);
+      const touch = THREE.MathUtils.smoothstep(speed, 1, 6);
+      const clearance = 0.074 - 0.026 * touch;
+      if (h > clearance) {
         leg.locked = false;
         continue;
       }
@@ -72,20 +81,22 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       const lengthA = knee.distanceTo(hip),
         lengthB = knee.distanceTo(ankle);
       if (!leg.locked) {
-        // İlk temasın az önünde, ağırlık merkezinin altına doğru bas.
+        // Yavaş adımda topuk, sprintte ön dişler ağırlığı alır.
+        leg.pivot = THREE.MathUtils.smoothstep(point.y - heel.y, 0.012, 0.086) * (1 - touch);
+        point.lerp(heel, leg.pivot);
         anchor.copy(point);
         leg.strain = 0;
         const reach = direction.subVectors(point, hip).setY(0);
-        anchor.addScaledVector(reach, -0.31 * THREE.MathUtils.smoothstep(speed, 1, 5));
+        anchor.addScaledVector(reach, -0.075 * touch);
         leg.locked = true;
-      }
+      } else point.lerp(heel, leg.pivot);
       const gap = Math.hypot(anchor.x - point.x, anchor.z - point.z);
       // İtiş bitince aynı basışta eski noktaya tekrar kilitlenme.
       leg.strain = Math.max(leg.strain, gap);
       const grip =
         weight *
-        (1 - THREE.MathUtils.smoothstep(h, 0.012, 0.105)) *
-        (1 - THREE.MathUtils.smoothstep(leg.strain, 0.49, 0.84));
+        (1 - THREE.MathUtils.smoothstep(h, 0.014, clearance)) *
+        (1 - THREE.MathUtils.smoothstep(leg.strain, 0.22, 0.48));
       goal.copy(ankle);
       goal.x += (anchor.x - point.x) * grip;
       goal.z += (anchor.z - point.z) * grip;
