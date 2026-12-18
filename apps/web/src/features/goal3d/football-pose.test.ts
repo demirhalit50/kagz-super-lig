@@ -1075,3 +1075,48 @@ it("duran oyuncu yükselen topu boynuyla izler, duraklatınca poz birikmez", () 
   for (let i = 0; i < 6; i++) rig.update(0, 0, 0, 0, ball, false);
   expect(high.angleTo(neck.quaternion)).toBeLessThan(0.001);
 });
+
+it("sprintte dişler zemine oturur ve itişte krampon ucu sabit kalır", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    side: "home",
+    slot: 9,
+    kit: { primary: "#123456", secondary: "#ffffff" },
+    actions: [],
+  });
+  const boot = rig.group.getObjectByName("foot_l")!.getObjectByName("Boot")! as THREE.Mesh;
+  const pos = boot.geometry.getAttribute("position");
+  const ball = new THREE.Vector3(0, 0, 30),
+    p = new THREE.Vector3(),
+    lowest = new THREE.Vector3(),
+    anchor = new THREE.Vector3();
+  let stance = 0,
+    longest = 0,
+    maxHeight = 0,
+    minHeight = Infinity;
+  // 60 Hz, 6,67 m/s. İlk saniye hızlanmaya ayrılır. Kemiğin merkezi yerine
+  // her karede gerçek krampon geometrisinin en düşük noktasını ölç.
+  for (let i = 0; i < 120; i++) {
+    rig.update(0, i / 9, i / 60, 1 / 60, ball, i === 0);
+    if (i < 60) continue;
+    boot.updateWorldMatrix(true, false);
+    lowest.y = Infinity;
+    for (let j = 0; j < pos.count; j++) {
+      p.fromBufferAttribute(pos, j).applyMatrix4(boot.matrixWorld);
+      if (p.y < lowest.y) lowest.copy(p);
+    }
+    maxHeight = Math.max(maxHeight, lowest.y);
+    minHeight = Math.min(minHeight, lowest.y);
+    if (lowest.y > 0.01) {
+      stance = 0;
+      continue;
+    }
+    if (!stance || Math.abs(lowest.z - anchor.z) > 0.015) {
+      anchor.copy(lowest);
+      stance = 0;
+    }
+    longest = Math.max(longest, ++stance);
+  }
+  expect(minHeight).toBeGreaterThan(-0.007);
+  expect(maxHeight).toBeGreaterThan(0.25);
+  expect(longest).toBeGreaterThanOrEqual(5);
+});

@@ -121,19 +121,23 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const beat = stride * 2 * Math.PI;
     const lean =
       character * (style?.lean ?? 0) +
-      moving * (0.06 * sprint + 0.16 * drive - 0.16 * brake + fatigue * 0.1 - carrying * 0.055);
+      moving * (-0.052 * sprint + 0.092 * drive - 0.16 * brake + fatigue * 0.1 - carrying * 0.055);
     const tilt = THREE.MathUtils.clamp(bank + cut * 0.15, -0.39, 0.39) * moving;
     const twist =
       Math.sin(beat) * moving * (0.06 + 0.08 * sprint - fatigue * 0.025) * (style?.shoulder ?? 1);
     body.rotation.z = -tilt * 0.68;
     // Omuz ve kalça zıt yönde çalışır. Fren ve top sürüşünde kollar denge için açılır.
-    const swing = character * (style?.arm ?? 0) + moving * (0.07 + 0.13 * sprint + 0.17 * drive);
+    const swing = character * (style?.arm ?? 0) + moving * (0.055 + 0.073 * sprint + 0.105 * drive);
     const spread =
       character * (style?.width ?? 0) +
-      moving * (0.04 + 0.27 * brake + 0.14 * carrying + Math.abs(tilt) * 0.4);
+      moving * (0.016 + 0.22 * brake + 0.052 * carrying + Math.abs(tilt) * 0.4);
     for (const sign of [1, -1]) {
       const end = sign === 1 ? "_l" : "_r";
       const pump = sign * Math.cos(beat);
+      // Öndeki dizin karşı kolu göğse yaklaşır. Dirsek omuzdan sonra açılır.
+      const armBeat = sign * Math.cos(beat - 0.22);
+      const strideDrive = moving * sprint * (1 - brake);
+      const forwardArm = 0.5 - 0.5 * armBeat;
       // İtişten sonra topuk kalçaya toplanır. Diz öne geçerken
       // baldır tekrar açılır. Basış ve top dokunuşunda ek katman yok.
       const recover =
@@ -143,14 +147,19 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         (1 - carrying) *
         ramp(0.08, 0.95, -sign * Math.cos(beat - 0.52));
       if (recover > 0) {
-        add("thigh" + end, -0.11 * recover, 0, 0);
-        add("calf" + end, 0.32 * recover, 0, 0);
+        add("thigh" + end, -0.08 * recover, 0, 0);
+        add("calf" + end, 0.21 * recover, 0, 0);
         add("foot" + end, -0.09 * recover, 0, 0);
       }
       // Hızlanırken serbest diz yukarı çıkar. Frenlemede ön ayak
       // uzanır, yükü alan bacak bükülür ve ağırlık merkezi alçalır.
       const front = (1 + pump) * 0.5;
       const lift = character * front ** 2 * (style?.knee ?? 0);
+      // Serbest diz yükselir, incik gecikerek öne açılır.
+      const swingKnee = strideDrive * (1 - carrying) * ramp(0.05, 1, sign * Math.cos(beat + 0.97));
+      add("thigh" + end, -0.145 * swingKnee, 0, 0);
+      add("calf" + end, 0.18 * swingKnee, 0, 0);
+      add("foot" + end, -0.065 * swingKnee, 0, 0);
       const knee = lift + moving * (drive * 0.23 * front + brake * (0.14 + 0.23 * front));
       const hip =
         lift * 0.88 + moving * (drive * (0.33 * front - 0.12) + brake * (0.09 + 0.21 * front));
@@ -180,11 +189,29 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       }
       add(
         "upperarm" + end,
-        -pump * swing,
-        -sign * spread * 0.3,
+        -armBeat * swing,
+        -sign * (spread * 0.3 + forwardArm * 0.12 * strideDrive),
         sign * (spread + moving * 0.32 * Math.max(0, -sign * cut)),
       );
-      add("lowerarm" + end, swing * (0.6 + 0.4 * sign * Math.cos(beat - 0.38)), 0, 0);
+      add(
+        "lowerarm" + end,
+        swing * (0.6 + 0.4 * sign * Math.cos(beat - 0.38)) - strideDrive * 0.13 * forwardArm,
+        0,
+        0,
+      );
+      // Dirsek geride açılır, el göğse yükselirken kapanır. Dönüşte
+      // denge için yana açılan özgün kol hareketini serbest bırak.
+      const pumpWeight = 0.45 * strideDrive * (1 - Math.abs(tilt));
+      bend("upperarm" + end, pumpWeight, -0.15 - 0.65 * armBeat, 0, -sign * (1.34 - spread * 0.48));
+      bend("lowerarm" + end, pumpWeight, 1.04 + 0.53 * forwardArm);
+      // Parmakları avuç içine doğru gevşekçe topla. Serçe daha çok kıvrılır.
+      const curl = moving * (0.5 + 0.43 * sprint) * (1 - 0.55 * brake);
+      for (const digit of ["index", "middle", "ring", "pinky"]) {
+        const flex = digit === "index" ? 0.8 : digit === "pinky" ? 1.18 : 1;
+        bend(digit + "_01" + end, curl, 0.38 * flex);
+        bend(digit + "_02" + end, curl, 0.62 * flex);
+        bend(digit + "_03" + end, curl, 0.3 * flex);
+      }
     }
     add(
       "spine_01",
