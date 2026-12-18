@@ -28,6 +28,8 @@ const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
 type Angle = keyof typeof angles;
 
 interface Props {
+  homeName?: string;
+  awayName?: string;
   frame: PositionFrame;
   frames: PositionFrame[];
   interval: number;
@@ -45,7 +47,9 @@ interface Props {
 }
 
 export function MatchPitch3D({
-  frame,
+  frame: recorded,
+  homeName,
+  awayName,
   frames,
   interval,
   t,
@@ -92,6 +96,7 @@ export function MatchPitch3D({
     () => motionWindow(events, initial, frames, interval, second, swapped),
     [events, initial, frames, interval, second, swapped],
   );
+  const frame = useMemo(() => motion.cover(recorded, t, swapped), [motion, recorded, t, swapped]);
   useLayoutEffect(() => {
     actions.current.splice(0, actions.current.length, ...motion.actions);
   }, [motion]);
@@ -127,6 +132,7 @@ export function MatchPitch3D({
         el,
         {
           ...kits,
+          teamNames: { home: homeName, away: awayName },
           lineup: currentLineup.current ?? undefined,
           lowPower,
           continuous: true,
@@ -159,7 +165,7 @@ export function MatchPitch3D({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail]);
+  }, [kits, onFail, homeName, awayName]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready) return;

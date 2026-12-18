@@ -143,6 +143,28 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       tilt * 0.52,
     );
   }
+  // Topu karşılayan savunmacı kısa, çapraz adımlarla geriler. Basan ayağın
+  // gövdeye göre hızı koşu yönünün tersine, öteki diz yerden kalkar.
+  function jockey(phase: number, speed: number, relative: number, weight: number) {
+    if (weight <= 0.001) return;
+    support = "";
+    const beat = phase * Math.PI * 2;
+    const amplitude = 0.32 * ramp(0, 2.5, speed);
+    for (const sign of [1, -1]) {
+      const foot = sign === 1 ? "_l" : "_r";
+      const lift = Math.max(0, sign * Math.sin(beat)) * ramp(0, 1, speed);
+      const sweep = -sign * amplitude * Math.cos(beat);
+      const bendKnee = 0.56 + 0.39 * lift;
+      const hip = 0.5 * bendKnee + sweep * Math.cos(relative);
+      const side = 0.21 + sign * sweep * 0.5 * Math.sin(relative);
+      bend("thigh" + foot, weight, -hip, 0, -sign * side);
+      bend("calf" + foot, weight, bendKnee);
+      bend("foot" + foot, weight, hip - bendKnee, sign * 0.12);
+    }
+    const previousHeight = body.position.y;
+    ground(true);
+    body.position.y = THREE.MathUtils.lerp(previousHeight, body.position.y, weight);
+  }
   function shuffle(phase: number, speed: number, lateral: number, ready: number) {
     const w = ready * ramp(0.08, 1, speed) * Math.abs(lateral);
     if (!w) return;
@@ -413,6 +435,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     kick,
     save,
     shuffle,
+    jockey,
     duel,
     releaseFoot: () => {
       support = "";
