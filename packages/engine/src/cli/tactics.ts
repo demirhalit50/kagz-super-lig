@@ -709,6 +709,12 @@ const SCENARIOS: Scenario[] = [
   },
   {
     group: "oyun tarzı",
+    name: "kanada zorla · kanatları güçlü rakip (−)",
+    option: ins({ pressDirection: "outside" }),
+    them: shift((s) => fullBacks(s) || wideMen(s), TECHNIQUE, 4),
+  },
+  {
+    group: "oyun tarzı",
     name: "dar savunma · nötr rakip",
     option: ins({ defensiveWidth: "narrow" }),
   },
@@ -720,9 +726,9 @@ const SCENARIOS: Scenario[] = [
   },
   {
     group: "oyun tarzı",
-    name: "dar savunma · orta yapan rakip (−)",
+    name: "dar savunma · geniş oynayıp orta yapan rakip (−)",
     option: ins({ defensiveWidth: "narrow" }),
-    them: ins({ finalThird: "cross" }),
+    them: ins({ width: 5, finalThird: "cross" }),
   },
   {
     group: "oyun tarzı",

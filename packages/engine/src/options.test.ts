@@ -24,6 +24,7 @@ import {
   onLossCounter,
   onLossCover,
   onLossOdds,
+  openness,
   optionsDrain,
   optionsOf,
   pressBrokenChance,
@@ -209,6 +210,22 @@ describe("ayrıntılı talimatlar: kurallar", () => {
     expect(transitionForward("direct", 1)).toBeGreaterThan(0);
     expect(transitionForward("hold", 1)).toBeLessThan(0);
     expect(transitionPassOdds("direct", 2, 3, 1)).toBeLessThan(1);
+    // Hemen ileri: açık (hücumcu, yüksek hatlı) rakibe karşı acele daha az, kapalıya karşı daha
+    // çok top kaybettirir; dengeli rakipte açıklık 0.
+    expect(openness(3, 3)).toBe(0);
+    expect(openness(5, 5)).toBe(1);
+    expect(openness(1, 1)).toBe(-1);
+    expect(transitionPassOdds("direct", 2, 3, 1, 0)).toBe(transitionPassOdds("direct", 2, 3, 1));
+    expect(transitionPassOdds("direct", 2, 3, 1, 1)).toBeGreaterThan(
+      transitionPassOdds("direct", 2, 3, 1, 0),
+    );
+    expect(transitionPassOdds("direct", 2, 3, 1, -1)).toBeLessThan(
+      transitionPassOdds("direct", 2, 3, 1, 0),
+    );
+    expect(transitionPassOdds("direct", 2, 3, 1, 1)).toBeLessThanOrEqual(1);
+    // Açıklık yalnızca hemen ileriyi etkiler.
+    expect(transitionPassOdds("balanced", 2, 3, 1, 1)).toBe(1);
+    expect(transitionPassOdds("hold", 2, 3, 1, 1)).toBe(transitionPassOdds("hold", 2, 3, 1, -1));
     // Topu tut: pres yapmayan rakibe karşı rahat, yoğun preste kendi yarısında kayıp.
     expect(transitionPassOdds("hold", 1, 1, 1)).toBeGreaterThan(
       transitionPassOdds("hold", 1, 3, 1),

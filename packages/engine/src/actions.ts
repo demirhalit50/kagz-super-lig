@@ -88,6 +88,7 @@ import {
   onLossCounter,
   onLossCover,
   onLossOdds,
+  openness,
   pressBrokenChance,
   sideOdds,
   sideWeight,
@@ -116,6 +117,7 @@ import {
 } from "./set-pieces";
 import {
   bylineCutback,
+  buildTechniqueEdge,
   bylineDribble,
   crossDefenseOdds,
   crossDefenseOpenPlay,
@@ -141,6 +143,7 @@ import {
   hardTackleOdds,
   keeperHold,
   keeperPassOdds,
+  narrowOdds,
   passMoreCreate,
   passMorePassOdds,
   patientChance,
@@ -409,7 +412,15 @@ function optionOdds(c: MatchContext, to: Zone): number {
     (c.holder === A.doubleMarkedSlot ? doubleSuccess(strength(c)) : 1) *
     exposeOdds(D.exposure[there]!, strength(c)) *
     fullBackOdds(teamFullBackRuns(A), to.band, to.lane, defWidth(c), strength(c)) *
-    forceOdds(D.ps.pressDirection, to.band, to.lane, A.attackTechnique[zoneKey(to)]!, strength(c))
+    forceOdds(
+      D.ps.pressDirection,
+      to.band,
+      to.lane,
+      D.ps.pressDirection === "balanced"
+        ? 0
+        : buildTechniqueEdge(A.attackTechnique, D.attackTechnique, to.band, to.lane),
+      strength(c),
+    )
   );
 }
 
@@ -419,12 +430,14 @@ function optionOdds(c: MatchContext, to: Zone): number {
  */
 function buildOdds(c: MatchContext, from: Band, pressing: number): number {
   const A = attacking(c);
+  const D = defending(c);
   return (
     transitionPassOdds(
       c.inTransition ? A.opt.transition : "balanced",
       from,
       pressing,
       strength(c),
+      openness(D.ins.defensiveLine, D.ins.mentality),
     ) * buildUpOdds(A.opt.buildUp, from, pressing, strength(c))
   );
 }
@@ -852,6 +865,10 @@ function pass(c: MatchContext): void {
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
         : 1) *
+      // Dar savunma: merkezden son üçte bire / ceza sahasına pas kapanır, kanattan açılır.
+      (to.band >= 3
+        ? narrowOdds(D.ps.defensiveWidth, isWide(inBox(to) ? from.lane : to.lane), strength(c))
+        : 1) *
       // Paket 3: kaleci dağıtımı, rakibin presi, serbest dolaşan oyuncu, ortaya karşı, sabırlı oyun.
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
       orderOdds(c, true) *
@@ -980,6 +997,7 @@ function longBall(c: MatchContext): void {
         c.zone.band,
         pressingOn(c),
         strength(c),
+        openness(D.ins.defensiveLine, D.ins.mentality),
       ) *
       buildUpLongOdds(
         A.opt.buildUp,
@@ -990,6 +1008,7 @@ function longBall(c: MatchContext): void {
       ) *
       matchup(c, (s) => longBallLineEffect(D.ins.defensiveLine, style, s, A.ins.defensiveLine)) *
       numbersOdds(A.formation, D.formation, to, strength(c)) *
+      (to.band >= 3 ? narrowOdds(D.ps.defensiveWidth, isWide(to.lane), strength(c)) : 1) *
       (c.holder === 0 ? keeperPassOdds(A.ps.keeperDistribution, strength(c)) : 1) *
       (toTarget
         ? targetOdds(
@@ -1314,6 +1333,7 @@ function cross(c: MatchContext): void {
           widthEffect("cross", defWidth(c), s) *
           aerialEffect(A.attackAerial[zoneKey(BOX)]!, D.defAerial[zoneKey(OWN_BOX)]!, s),
       ) *
+      narrowOdds(D.ps.defensiveWidth, true, strength(c)) *
       // Paket 3: orta tipi, rakibin ortaya karşı talimatı, hedef forvet.
       crossTypeOdds(
         A.ps.crossType,

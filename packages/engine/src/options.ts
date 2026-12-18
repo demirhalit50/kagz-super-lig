@@ -78,8 +78,17 @@ export function transitionForward(option: TacticOptions["transition"], s: number
 }
 
 /**
+ * Topu kaybeden takımın açıklığı (−1 … 1): savunma hattı ve hücum anlayışı dengeden ne kadar
+ * öndeyse o kadar açık (arkası boş), ne kadar gerideyse o kadar kapalı. Dengede 0.
+ */
+export const openness = (defensiveLine: number, mentality: number): number =>
+  (defensiveLine - 3 + (mentality - 3)) / 4;
+
+/**
  * Pencere içinde pas / uzun top başarı çarpanı.
- * - Hemen ileri: aceleyle oynanır, başarı düşer.
+ * - Hemen ileri: aceleyle oynanır, başarı düşer. Bedel rakibin açıklığına (`open`, `openness`)
+ *   bağlıdır: hücumcu ve yüksek hat oynayan rakibin arkasında boşluk vardır, dikine top yerini
+ *   bulur; derinde bekleyen kalabalık blok aceleyle atılan topu keser (motor 0.52.0).
  * - Topu tut: güvenli pas; kendi yarısında (bant 0–2) rakip pres düşükse rahat çıkılır, yoğunsa
  *   top kaybedilir.
  */
@@ -88,8 +97,10 @@ export function transitionPassOdds(
   from: Band,
   pressing: number,
   s: number,
+  open = 0,
 ): number {
-  if (option === "direct") return scale(-1, k(O.transitionRush, s));
+  if (option === "direct")
+    return scale(-1, k(O.transitionRush * Math.max(0, 1 - O.rushOpen * open), s));
   if (option === "hold") {
     const press = pressing - 3;
     // Kendi yarısında: pres düşükse rahat çıkılır (holdEase), yoğunsa top kaybedilir (holdPress).
