@@ -4,6 +4,7 @@ import {
   EMPTY_LOOK,
   bannerTextProblem,
   cosmeticById,
+  decorItemById,
   type ClubLook,
   type CosmeticRules,
   type CosmeticShop,
@@ -19,6 +20,7 @@ import { cosmeticOwnership, managerLooks, walletTransactions } from "../db/schem
 import { HttpError, notFound } from "../http/errors";
 import { getSetting } from "../settings/service";
 import { balanceOf, ensureStart, type Tx } from "./betting";
+import { decorPrice } from "./stadium-decor";
 
 /**
  * Kara market: kozmetik (GAME_DESIGN › İddia ve kara market; sözleşme shared `cosmetics.ts`).
@@ -79,17 +81,21 @@ export async function buyCosmetic(
   itemId: string,
   now: Date,
 ): Promise<CosmeticShop> {
+  // Stadyum süsleri de buradan alınır (GAME_DESIGN › Kara market: stadyum süsleri).
   const item = cosmeticById(itemId);
-  if (!item) throw new HttpError(404, "not_found", "Böyle bir eşya yok");
-  if (!user.clubId && CLUB_COSMETIC_SLOTS.includes(item.slot)) {
+  const decor = item ? undefined : decorItemById(itemId);
+  if (!item && !decor) throw new HttpError(404, "not_found", "Böyle bir eşya yok");
+  if (decor?.free) throw new HttpError(409, "already_owned", "Bu eşya herkese bedava");
+  if (!user.clubId && (decor || CLUB_COSMETIC_SLOTS.includes(item!.slot))) {
     throw new HttpError(
       409,
       "club_required",
       "Bu eşya kulüp için; misafir yalnızca kişisel eşya alabilir",
     );
   }
-  const rules = await cosmeticRules(db);
-  const price = rules.prices[item.rarity];
+  const price = item
+    ? (await cosmeticRules(db)).prices[item.rarity]
+    : (await decorPrice(db, itemId))!;
   await db.transaction(async (tx) => {
     // Aynı anda iki satın alma bakiyeyi aşmasın, aynı eşya iki kez alınmasın.
     await tx.execute(sql`select 1 from ${users} where ${users.id} = ${user.id} for update`);

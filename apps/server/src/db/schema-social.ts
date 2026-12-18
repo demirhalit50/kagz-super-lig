@@ -10,10 +10,12 @@ import type {
   MatchFixingSignal,
   MatchFixingSimulation,
   MatchFixingClaimStatus,
+  MatchDecor,
   MatchFixingStatus,
   MatchFixingSuspectDetail,
   Division,
   Position,
+  StadiumDecor,
   TeamOfWeekLine,
   TrollKind,
   WalletTx,
@@ -21,6 +23,7 @@ import type {
 import {
   bigint,
   boolean,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -158,6 +161,33 @@ export const managerLooks = pgTable("manager_looks", {
     .references(() => users.id, { onDelete: "cascade" }),
   look: jsonb("look").$type<ManagerLook>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Stadyum süsleri (GAME_DESIGN › Kara market: stadyum süsleri): kulübün seçimi (yer → süs) ve
+ * yüklenen özel pankart görseli (1024×256 PNG ya da JPEG). Satır yoksa süs yok. Seviye düşünce
+ * seçim silinmez; hakkı aşan yerler maça kopyalanmaz. `imageVersion` görsel adresinin sürümü.
+ */
+export const clubStadiumDecor = pgTable("club_stadium_decor", {
+  clubId: uuid("club_id")
+    .primaryKey()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  decor: jsonb("decor").$type<StadiumDecor>().notNull().default({}),
+  image: bytea("image"),
+  imageMime: text("image_mime"),
+  imageVersion: integer("image_version").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Maçın donmuş süsleri: maç girdisi dondurulurken iki kulübün o anki süsleri kopyalanır. */
+export const matchDecor = pgTable("match_decor", {
+  fixtureId: uuid("fixture_id")
+    .primaryKey()
+    .references(() => fixtures.id, { onDelete: "cascade" }),
+  decor: jsonb("decor").$type<MatchDecor>().notNull(),
+  frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**

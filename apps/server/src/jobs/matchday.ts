@@ -81,6 +81,7 @@ import { runLeagueRecords } from "../social/league-records";
 import { scoreMatchFixing } from "../social/match-fixing";
 import { isClosedDoorFixture, matchFixingMorale } from "../social/match-fixing-penalty";
 import { runDueMatchFixingSimulation } from "../social/match-fixing-simulation";
+import { freezeMatchDecor } from "../social/stadium-decor";
 import type { VoiceBackend } from "../voice/livekit";
 import { closeEndedMatchRooms } from "../voice/rooms";
 
@@ -450,6 +451,7 @@ async function lockFixture(tx: Db, fixture: FixtureRow): Promise<MatchInput> {
     }),
   ) as MatchInput;
   await tx.insert(matchInputs).values({ fixtureId: fixture.id, input });
+  await freezeMatchDecor(tx, fixture); // Stadyum süsleri (Halit, social/stadium-decor.ts)
   await tx
     .update(fixtures)
     .set({ status: "locked", inputHash: hashMatchInput(fixture.seed, input), derby })

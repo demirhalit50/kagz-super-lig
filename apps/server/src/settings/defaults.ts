@@ -1,6 +1,8 @@
 import { DEFAULT_ENGINE_CONFIG } from "@kagz/engine";
 import {
   AerialShotRatesSchema,
+  DEFAULT_DECOR_RIGHTS,
+  DecorRightsTableSchema,
   DEFAULT_LIVE_TACTIC_LEAD_SECONDS,
   DEFAULT_LIVE_TACTIC_WINDOWS,
   FACILITY_MAX_LEVEL,
@@ -647,6 +649,28 @@ export const SETTINGS = {
     schema: z.number().int().min(0).max(1000000),
     default: 6000,
     description: "Kara market: efsane kozmetik fiyatı (jeton)",
+  },
+  // GAME_DESIGN › Kara market: stadyum süsleri (Halit kararı, 2026-12-18): yeni kademeler.
+  "market.priceSelect": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 1000,
+    description: "Kara market: seçkin eşya fiyatı (jeton)",
+  },
+  "market.priceEpic": {
+    schema: z.number().int().min(0).max(1000000),
+    default: 15000,
+    description: "Kara market: destansı eşya fiyatı (jeton)",
+  },
+  "decor.rights": {
+    schema: DecorRightsTableSchema,
+    default: DEFAULT_DECOR_RIGHTS,
+    description:
+      "Stadyum süsleri: stadyum seviyesine (1–5) göre pankart, pano, LED ve gösterişli süs hakları; deplasman hakları",
+  },
+  "decor.boardMaxLength": {
+    schema: z.number().int().min(1).max(80),
+    default: 36,
+    description: "Stadyum süsleri: pano ve LED yazısı en çok kaç karakter",
   },
   "market.bannerMaxLength": {
     schema: z.number().int().min(1).max(80),
