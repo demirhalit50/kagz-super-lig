@@ -23,7 +23,8 @@ type Contact = {
   foot: number;
 };
 export interface DuelCue {
-  kind: Contact["kind"] | "brace" | "stumble" | "reach" | "slide" | "carry";
+  pressure?: { x: number; z: number; load: number; impact: number; shield: boolean };
+  kind: Contact["kind"] | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
   elapsed: number;
   foot: number;
@@ -115,6 +116,8 @@ export function planDuels(
     const incoming = minus(pos, position(before, player));
     const slide =
       kind === "poke" &&
+      // Vuruş hemen arkadan geliyorsa kaymak yerine ayakta araya gir.
+      next - at >= 0.72 &&
       length(incoming) > 9.5 &&
       length(incoming) < 20 &&
       length(minus(f.ball, pos)) < 10;
@@ -320,6 +323,56 @@ export function groundPlay(
           elapsed: 0,
           yaw: Math.atan2(...delta),
         };
+    }
+  }
+  // Topu saklayan oyuncuyla en yakın rakibi aynı temas doğrultusunu paylaşır.
+  // Merkezler ayrıldıktan sonra ölç, kayıt üst üste binse bile yön ters dönmesin.
+  if (low && motion?.frames.length && carrier?.slot) {
+    const side = carrier.side,
+      other = side === "away" ? "home" : "away";
+    const [x, z] = position(view, carrier);
+    const active = (p: Player) => {
+      const id = motion.lineups?.[p.side].find((v) => v.slot === p.slot)?.playerId;
+      return !id || !motion.sentOff?.has(id);
+    };
+    const gap = Math.hypot(view.ball[0] - x, view.ball[1] - z);
+    if (gap < 13 && active(carrier)) {
+      let best = 12,
+        slot = 0;
+      for (let j = 2; j + 1 < view[other].length; j += 2) {
+        const d = Math.hypot(view[other][j]! - x, view[other][j + 1]! - z);
+        if (d < best && d > 0.01 && active({ side: other, slot: j / 2 })) {
+          best = d;
+          slot = j / 2;
+        }
+      }
+      if (
+        slot &&
+        cues[other][slot]?.kind !== "slide" &&
+        cues[side][carrier.slot]?.kind !== "slide"
+      ) {
+        const rival = { side: other, slot } as Player;
+        const [rx, rz] = position(view, rival);
+        const dx = (rx - x) / best,
+          dz = (rz - z) / best;
+        const before = interpolateFrame(motion.frames, frame.t - 0.18, motion.interval)!;
+        const prior = length(minus(position(before, rival), position(before, carrier)));
+        const impact = ease(0.65, 5, (prior - best) / 1.8);
+        const load = low * (1 - ease(7.4, 12, best)) * (1 - ease(8, 13, gap));
+        function engage(p: Player, sign: number) {
+          const cue: DuelCue = cues[p.side][p.slot] ?? {
+            kind: "press",
+            elapsed: 0,
+            weight: 0,
+            foot: 1,
+            yaw: 0,
+          };
+          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, shield: sign > 0 };
+          cues[p.side][p.slot] = cue;
+        }
+        engage(carrier, 1);
+        engage(rival, -1);
+      }
     }
   }
   return { frame: view, cues };

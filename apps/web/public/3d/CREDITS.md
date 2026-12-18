@@ -21,3 +21,7 @@ node apps/web/scripts/build-match-face.mjs /path/to/makehuman/makehuman/data
 ```
 
 Betik `3dobjs/base.obj`, `targets/macrodetails/caucasian-male-young.target` ve `targets/expression/units/caucasian/` altındaki seçili ifade dosyalarının CC0 bildirimlerini kontrol eder. Baş ve boyun bölgesini ayırır, gözler ve ağız içi için yüzeyler ekler, sekiz ifade için konum ve normal farklarını hesaplar. Sıkıştırılmış sonuç `apps/web/public/3d/face.glb` dosyasına yazılır.
+
+## Kramponlar ve hareketler
+
+Krampon panelleri, renk paletleri, destek ayağı ve kaleci inişi bu oyun için kaynak kodunda üretildi. Harici marka görseli, animasyon klibi veya doku kullanılmadı. Bu kodlar projenin kaynak koduyla aynı kullanım koşullarına tabidir.

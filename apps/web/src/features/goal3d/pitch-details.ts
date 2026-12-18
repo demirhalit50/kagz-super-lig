@@ -15,7 +15,7 @@ export function contactShadows() {
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    45,
+    22 * 3 + 4 + 1,
   );
   mesh.frustumCulled = false;
   const matrix = new THREE.Matrix4();

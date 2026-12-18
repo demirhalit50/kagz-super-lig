@@ -462,3 +462,56 @@ it("alçak tutuşta bir diz yere iner ve iki el de topun yüksekliğine ulaşır
     if (height === 0.18) expect(Math.min(bone("calf_l").y, bone("calf_r").y)).toBeLessThan(0.17);
   }
 });
+
+it.each([30, 60])(
+  "%i kare/sn top sürüşünde basan krampon sabitlenir, diz bükülür ve ayak kalkar",
+  (fps) => {
+    const { rig, bone } = pose("strike", 6);
+    const steps: THREE.Vector3[] = [];
+    const showStep = (i: number, dt = 1 / fps) => {
+      const t = i / fps,
+        z = 4.5 * t;
+      rig.update(0, z, 2 + t, dt, new THREE.Vector3(0, 0.11, z + 0.6), !i, {
+        kind: "carry",
+        foot: 1,
+        elapsed: t,
+        weight: 1,
+        yaw: 0,
+      });
+    };
+    for (let i = 0; i <= 2.6 * fps; i++) {
+      showStep(i);
+      const toe = bone("ball_l");
+      if (i > fps) steps.push(toe);
+    }
+    // Bir basış içinde 100 ms boyunca aynı noktada kalmalı.
+    const n = Math.round(fps * 0.1);
+    const grip = steps.some(
+      (p, i) =>
+        i + n < steps.length &&
+        p.y < 0.07 &&
+        steps.slice(i, i + n + 1).every((q) => q.distanceTo(p) < 0.085 && q.y < 0.085),
+    );
+    expect(grip).toBe(true);
+    expect(Math.max(...steps.map((p) => p.y))).toBeGreaterThan(0.24);
+    const paused = bone("foot_l");
+    showStep(2.6 * fps, 0);
+    expect(paused.distanceTo(bone("foot_l"))).toBeLessThan(0.001);
+  },
+);
+it.each([-1, 1])("yan düşüşte önkol yükü alır ve baş çime girmez (%s)", (side) => {
+  const { action, bone, show } = pose("dive");
+  action.reach = { height: 1.18, lateral: 2.14, side };
+  action.fingertip = true;
+  let elbow = 1;
+  for (let i = 32; i < 62; i++) {
+    show(i / 60);
+    const y = bone(side === 1 ? "lowerarm_l" : "lowerarm_r").y;
+    elbow = Math.min(elbow, y);
+    expect(y).toBeGreaterThan(0.06);
+    expect(bone("Head").y).toBeGreaterThan(0.13);
+  }
+  expect(elbow).toBeLessThan(0.11);
+  show(1.31);
+  expect(bone("Head").y).toBeGreaterThan(1.35);
+});

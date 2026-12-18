@@ -1,3 +1,4 @@
+import { bootGeometry, bootFinish } from "./boots";
 import { POSITIONS } from "@kagz/shared";
 import { haircut } from "./hair";
 import * as THREE from "three";
@@ -173,3 +174,17 @@ it.each(POSITIONS)(
     }
   },
 );
+
+it("22 saha yuvasında 22 farklı ana renk ve çiftin iki yanında aynı paneller", () => {
+  const finishes = Array.from({ length: 22 }, (_, i) => bootFinish(i));
+  expect(new Set(finishes.map((f) => f.primary.getHex())).size).toBe(22);
+  const left = bootGeometry(1),
+    right = bootGeometry(-1);
+  const panel = left.getAttribute("panel");
+  expect(panel.count).toBe(left.getAttribute("position").count);
+  expect(panel.array).toEqual(right.getAttribute("panel").array);
+  expect(new Set(Array.from({ length: panel.count }, (_, i) => panel.getZ(i))).size).toBe(4);
+  for (const f of finishes) f.material.dispose();
+  left.dispose();
+  right.dispose();
+});

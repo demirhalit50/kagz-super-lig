@@ -1,3 +1,4 @@
+import { footwork } from "./footwork";
 import type { DuelCue } from "./duels";
 import * as THREE from "three";
 import { ACTION_LEAD, type ActionKind, type ClipAction } from "./clip";
@@ -30,14 +31,18 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   const active: string[] = [];
   const target = new THREE.Quaternion();
   const rot = new THREE.Euler();
-  // Her eklemi kare başına bir kez, animasyon karışımının üzerine uygula.
-  function bend(name: string, weight: number, x: number, y = 0, z = 0) {
+  function remember(name: string) {
     const j = joints.get(name);
-    if (!j || weight <= 0) return;
-    if (!active.includes(name)) {
+    if (j && !active.includes(name)) {
       j.old.copy(j.bone.quaternion);
       active.push(name);
     }
+  }
+  const feet = footwork(root, remember);
+  function bend(name: string, weight: number, x: number, y = 0, z = 0) {
+    const j = joints.get(name);
+    if (!j || weight <= 0) return;
+    remember(name);
     target.setFromEuler(rot.set(x, y, z, "ZXY")).premultiply(j.rest);
     j.bone.quaternion.slerp(target, weight);
   }
@@ -66,8 +71,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   }
   // Koşu klibinin doğal kol ve bacak salınımını koru. Dönüşte ağırlık merkezi
   // virajın içine yatar, omuzlar destek ayağıyla ters yönde döner.
-  const plantedToe = new THREE.Vector3();
-  let support = "";
+
   function run(
     speed: number,
     acceleration: number,
@@ -81,7 +85,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   ) {
     const moving = ramp(0.4, 2.6, speed) * forward;
     if (!moving) {
-      support = "";
+      feet.release();
       return;
     }
     const sprint = ramp(3.5, 7, speed);
@@ -95,8 +99,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     function add(name: string, x: number, y: number, z: number) {
       const j = joints.get(name);
       if (!j) return;
-      j.old.copy(j.bone.quaternion);
-      active.push(name);
+      remember(name);
       j.bone.quaternion.multiply(target.setFromEuler(rot.set(x, y, z, "ZXY")));
     }
     body.rotation.z = -tilt * 0.68;
@@ -127,35 +130,15 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       add("upperarm" + end, -pump * swing, -sign * spread * 0.3, sign * spread);
       add("lowerarm" + end, swing * (0.6 + 0.4 * pump), 0, 0);
     }
-    add("spine_01", lean, twist, -tilt * 0.32);
+    add("spine_01", lean, twist, -tilt * 0.32 + 0.058 * moving * Math.cos(beat - 0.67));
     add("spine_02", -lean * 0.12, twist * 0.36, 0.032 * moving * Math.cos(beat));
     body.position.y = -moving * (0.086 * brake + 0.018 * carrying);
-    // Yük alan kramponu kısa bir süre dünya uzayında sabitle. Düzeltme sadece
-    // görsel gövdede ve en fazla 9 cm; konum kaydı ya da sonraki adım değişmez.
-    const l = joints.get("ball_l"),
-      r = joints.get("ball_r");
-    if (l && r) {
-      const ly = l.bone.getWorldPosition(world).y;
-      const ry = r.bone.getWorldPosition(world).y;
-      const name = ly < ry ? "ball_l" : "ball_r";
-      const y = Math.min(ly, ry);
-      if (ly < ry) l.bone.getWorldPosition(world);
-      if (y > 0.115 || !body.parent) support = "";
-      else {
-        if (support !== name || plantedToe.distanceToSquared(world) > 0.16) plantedToe.copy(world);
-        support = name;
-        const yaw = body.parent.rotation.y;
-        const dx = plantedToe.x - world.x,
-          dz = plantedToe.z - world.z;
-        const w =
-          moving *
-          (1 - ramp(0.04, 0.115, y)) *
-          Math.min(1, 0.09 / Math.max(0.001, Math.hypot(dx, dz)));
-        body.position.x = w * (dx * Math.cos(yaw) - dz * Math.sin(yaw));
-        body.position.z = w * (dz * Math.cos(yaw) + dx * Math.sin(yaw));
-        body.position.y += Math.max(0, 0.023 - y);
-      }
-    }
+    // Basışla kalça destek tarafına taşınır, göğüs karşı yönde dengeler.
+    const load = moving * Math.cos(beat - 0.67);
+    body.position.x = load * (0.047 - 0.019 * sprint);
+    body.position.y -= moving * (0.019 + 0.032 * brake) * Math.cos(beat - 0.72) ** 2;
+    add("pelvis", 0, 0, -0.043 * load);
+    feet.plant(ramp(0.35, 1.4, speed) * forward, speed);
     add(
       "neck_01",
       -0.65 * lean + fatigue * moving * 0.1,
@@ -167,7 +150,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   // gövdeye göre hızı koşu yönünün tersine, öteki diz yerden kalkar.
   function jockey(phase: number, speed: number, relative: number, weight: number) {
     if (weight <= 0.001) return;
-    support = "";
+    feet.release();
     const beat = phase * Math.PI * 2;
     const amplitude = 0.32 * ramp(0, 2.5, speed);
     for (const sign of [1, -1]) {
@@ -325,16 +308,29 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const flight = THREE.MathUtils.clamp((elapsed - 0.09) / (lead - 0.09), 0, 1);
     const pushOff = flight * flight * (2.63 - 1.63 * flight);
     const high = THREE.MathUtils.clamp((height - 0.4) / 1.7, 0, 1);
-    const fall = THREE.MathUtils.clamp((elapsed - lead) / (0.28 + 0.16 * high), 0, 1);
+    // Kalçanın uçuşu, eldivenin hedefe ulaşacağı anda kesintisiz devam eder.
+    // İtişten sonra y(t) = y0 + v0*t - g*t²/2. Yerde yükü kalça ve önkol alır.
+    const takeoff = 0.19;
+    const airTime = elapsed - takeoff;
+    const travel = lead - takeoff;
+    const v0 = (0.69 + 0.48 * high - 0.87) / travel + 4.905 * travel;
+    const hipHeight = 0.87 + v0 * airTime - 4.905 * airTime * airTime;
+    // Kalça çime ulaştığında düşey hızın enerjisini dirsek ve yan gövde emer.
+    const impactSpeed = Math.sqrt(v0 * v0 + 2 * 9.81 * (0.87 - 0.285));
+    const hit = takeoff + (v0 + impactSpeed) / 9.81;
+    const age = elapsed - hit;
+    const fall = THREE.MathUtils.clamp(
+      (elapsed - lead) / (dive ? hit - lead : 0.28 + 0.16 * high),
+      0,
+      1,
+    );
     const land = fall * fall * (1.65 - 0.65 * fall);
-
-    const up = ramp(lead + (dive ? 0.42 : 0.49), duration, elapsed);
-    // Yan yatıştan önce omuz, ardından destek dizi ve son olarak kalça yükselir.
-    const tuck = dive
-      ? ramp(lead + 0.29, lead + 0.65, elapsed) * (1 - ramp(lead + 0.74, duration, elapsed))
-      : 0;
-    const rise = dive ? ramp(lead + 0.41, duration, elapsed) : up;
-    const brace = ramp(lead + 0.07, lead + 0.37, elapsed) * (1 - up);
+    const compression = dive ? ramp(-0.055, 0.07, age) * (1 - ramp(0.07, 0.26, age)) : 0;
+    const up = ramp(dive ? hit + 0.115 : lead + 0.49, duration, elapsed);
+    // Önce üst bacak katlanır, el destek alınca kalça öne döner.
+    const tuck = dive ? ramp(-0.01, 0.33, age) * (1 - ramp(hit + 0.34, duration, elapsed)) : 0;
+    const brace = dive ? ramp(-0.22, 0.075, age) * (1 - up) : 0;
+    const rollOver = dive ? ramp(0.02, 0.3, age) * (1 - up) : 0;
     const weight = ramp(0, 0.1, elapsed) * (1 - up);
     const extend = reach * (1 - up);
 
@@ -350,26 +346,25 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       fingertips && dive
         ? ramp(0.08, lead, elapsed) * (1 - ramp(lead + 0.02, lead + 0.25, elapsed))
         : 0;
-    const roll = dive ? -side * extend * THREE.MathUtils.lerp(1.6 - 0.94 * high, 1.5, land) : 0;
+    const roll = dive
+      ? -side *
+        extend *
+        THREE.MathUtils.lerp(1.6 - 0.94 * high, 1.5 + 0.08 * compression - 0.26 * rollOver, land)
+      : 0;
     const push = dive ? THREE.MathUtils.clamp(offset - 1.01, 0.08, 1.5) * (failed ? 0.78 : 1) : 0;
-    // Kalçanın uçuşu, eldivenin hedefe ulaşacağı anda kesintisiz devam eder.
-    // İtişten sonra y(t) = y0 + v0*t - g*t²/2. Yerde yükü kalça ve önkol alır.
-    const takeoff = 0.19;
-    const airTime = elapsed - takeoff;
-    const travel = lead - takeoff;
-    const v0 = (0.69 + 0.48 * high - 0.87) / travel + 4.905 * travel;
-    const hipHeight = 0.87 + v0 * airTime - 4.905 * airTime * airTime;
-    const slide = 1 - (1 - fall) ** 2;
+    // Yatay hız temasta kesilmez. Çimde sürtünmeyle kademeli olarak durur.
+    const slideTime = Math.max(0, Math.min(elapsed, hit) - lead);
+    const slide = slideTime + 0.092 * (1 - Math.exp(-Math.max(0, age) / 0.092));
     // İtişten sonra sıçrama tepeye yaklaşırken yavaşlar, inişte hızlanır.
     const jumpTime = (elapsed - lead) / (elapsed < lead ? lead - 0.1 : 0.26 + 0.08 * high);
     const airborne = Math.max(0, 1 - jumpTime ** 2);
     body.rotation.z = roll;
     body.position.set(
-      side * (push * pushOff * (1 - rise) * (1 + 0.2 * slide) + (dive ? 0.075 * load : 0)) +
+      side * (push * (pushOff + 0.94 * slide) * (1 - up) + (dive ? 0.075 * load : 0)) +
         0.86 * Math.sin(roll) -
         side * 0.1 * tip,
       0,
-      0.18 * extend + (dive ? 0.15 * land * (1 - up) : 0),
+      0.18 * extend + (dive ? (0.12 * land + 0.13 * rollOver) * (1 - up) : 0),
     );
     // Tutuşta dirsekler darbeyi emer, kaleci ağırlığını topun üstüne taşır.
     const gather = collect ? ramp(lead, lead + 0.24, elapsed) : 0;
@@ -382,8 +377,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       const near = side === sign;
       const angle = dive
         ? near
-          ? 1.43 + 0.12 * tip - 0.23 * brace - 0.62 * tuck
-          : 1.49 - 0.9 * brace
+          ? 1.43 + 0.12 * tip - 0.02 * brace - 0.86 * tuck
+          : 1.49 - 1.33 * brace
         : block
           ? -0.44
           : -0.25 + 0.03 * spring + 0.12 * scoop;
@@ -397,7 +392,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         "upperarm_" + suffix,
         dive && !near ? ramp(0.14, lead + 0.04, elapsed) * (1 - up) : extend,
         dive
-          ? (near ? 0.24 - 0.14 * tip : 0.67) + 0.68 * brace + 0.45 * tuck
+          ? (near ? 0.24 - 0.14 * tip : 0.67) +
+              (near ? 0.56 : 0.74) * brace +
+              (near ? 0.38 : 0.18) * tuck
           : block
             ? 0.5
             : THREE.MathUtils.lerp(1.38 + 0.32 * spring - 0.58 * scoop, 1, gather),
@@ -408,7 +405,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         "lowerarm_" + suffix,
         extend,
         dive
-          ? (near ? 0.12 : 0.39) + 0.93 * brace
+          ? (near ? 0.12 : 0.39) + (near ? 0.84 : 0.55) * brace + 0.34 * compression
           : block
             ? 0.27
             : 0.68 - 0.44 * spring - 0.47 * scoop + 0.86 * gather,
@@ -420,7 +417,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           -0.48,
           dive
             ? near
-              ? -0.06 - 0.53 * land
+              ? -0.06 - 0.27 * land
               : -0.94 - 0.27 * land - 0.26 * (1 - flight)
             : block
               ? -0.82
@@ -428,9 +425,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           reach,
         ) -
           bendKnee -
-          tuck * (near ? 0.85 : 1.17),
+          tuck * (near ? 0.97 : 0.93),
         0,
-        -sign * (block ? 0.4 : 0.13) + (!near && dive ? sign * 0.32 * land : 0),
+        -sign * (block ? 0.4 : 0.13) + (dive ? sign * (near ? 0.22 : 0.48) * land : 0),
       );
       bend(
         "calf_" + suffix,
@@ -439,8 +436,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           0.9,
           dive
             ? near
-              ? 0.19 + 0.82 * land
-              : 1.49 + 0.18 * land
+              ? 0.19 + 0.48 * land
+              : 1.49 - 0.48 * land + 0.63 * compression
             : block
               ? 1.5
               : 0.9 - 0.58 * spring + (near ? 1.64 : 1.56) * low,
@@ -454,22 +451,49 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       "spine_01",
       weight,
       dive
-        ? 0.12 + 0.19 * land + 0.59 * tuck
+        ? 0.12 + 0.16 * land + 0.7 * tuck + 0.18 * compression
         : block
           ? 0.24
           : 0.29 - 0.34 * spring + 0.83 * scoop + 0.13 * absorb,
-      dive ? side * land * 0.24 : 0,
+      dive ? side * (land * 0.27 + 0.43 * rollOver) : 0,
     );
-    bend("spine_02", weight * scoop, 0.22);
+    bend(
+      "spine_02",
+      weight * (scoop + compression + 0.4 * rollOver),
+      0.22,
+      dive ? -side * 0.22 : 0,
+    );
     bend("neck_01", weight, -0.22 - 0.26 * scoop, 0, dive ? side * 0.28 * extend : 0);
     ground(true);
     if (dive) {
       const hip = joints.get("pelvis");
       if (hip) {
         const floor = hip.bone.getWorldPosition(world).y;
-        const release = ramp(0.14, 0.21, elapsed) * (1 - ramp(lead + 0.41, lead + 0.68, elapsed));
-        body.position.y += Math.max(0, Math.max(0.255, hipHeight) - floor) * release;
+        const release = ramp(0.14, 0.21, elapsed) * (1 - ramp(hit + 0.1, hit + 0.32, elapsed));
+        body.position.y +=
+          Math.max(0, Math.max(0.285 - 0.059 * compression, hipHeight) - floor) * release;
       }
+    }
+    if (dive) {
+      // Yük eldivenden dirseğe geçerken omuz, diz ve baş çimin altına inmesin.
+      let lift = 0;
+      for (const name of [
+        "Head",
+        "lowerarm_l",
+        "lowerarm_r",
+        "upperarm_l",
+        "upperarm_r",
+        "calf_l",
+        "calf_r",
+      ]) {
+        const joint = joints.get(name);
+        if (joint)
+          lift = Math.max(
+            lift,
+            (name === "Head" ? 0.14 : 0.067) - joint.bone.getWorldPosition(world).y,
+          );
+      }
+      body.position.y += lift;
     }
     if (dive && !failed) {
       const lock = ramp(0.15, lead, elapsed) * (1 - ramp(lead, lead + 0.21, elapsed));
@@ -519,6 +543,34 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     bend("spine_01", w, -0.34 + 0.7 * recover, -foot * 0.22, foot * 0.17);
     bend("neck_01", w, 0.25 - 0.42 * recover);
     ground(true);
+  }
+  function pressure({ x, z, load, impact, shield }: NonNullable<DuelCue["pressure"]>, yaw: number) {
+    const across = x * Math.cos(yaw) - z * Math.sin(yaw);
+    const forward = x * Math.sin(yaw) + z * Math.cos(yaw);
+    const force = load * (0.62 + 0.38 * impact);
+    // Omuz içeri girer, dirsek kapanır. Serbest kol dengeyi korur.
+    const shoulder = across * (shield ? 0.23 : 0.16);
+    bend(
+      "spine_01",
+      load,
+      0.18 + impact * 0.12 + forward * 0.12,
+      across * (shield ? -0.52 : 0.27),
+      -shoulder,
+    );
+    bend("spine_02", force, 0.09, -across * 0.13, -shoulder * 0.56);
+    bend("neck_01", force, -0.23, across * 0.18, shoulder * 0.6);
+    for (const sign of [1, -1]) {
+      const end = sign === 1 ? "_l" : "_r";
+      const inside = (1 + sign * across) / 2;
+      bend(
+        "upperarm" + end,
+        load,
+        0.23 - inside * (shield ? 0.64 : 0.39),
+        0,
+        -sign * (0.93 - 0.69 * inside + 0.13 * impact),
+      );
+      bend("lowerarm" + end, load, 0.65 + 0.57 * inside);
+    }
   }
   function duel({ kind, weight: w, elapsed: t, foot }: DuelCue) {
     if (kind === "slide") return slide(foot, w, t);
@@ -588,8 +640,10 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     shuffle,
     jockey,
     duel,
+    pressure,
+    braceFeet: (speed: number) => feet.plant(0.9, speed),
     releaseFoot: () => {
-      support = "";
+      feet.release();
     },
   };
 }
