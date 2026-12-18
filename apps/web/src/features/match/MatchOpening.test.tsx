@@ -71,3 +71,32 @@ it("beklet, geri, ileri ve atla saatleri çakıştırmaz", () => {
   act(() => vi.advanceTimersByTime(18000));
   expect(finish).toHaveBeenCalledTimes(1);
 });
+
+it("yürüyüş hazırsa ilk 11'lerden sonra görünür ve bekletilince santra başlamaz", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("WebGL2RenderingContext", class {});
+  const renderFrame = vi.fn();
+  vi.doMock("../goal3d/entrance", () => ({ prepareEntrance: async () => renderFrame }));
+  try {
+    const done = vi.fn();
+    render(<MatchOpening data={data} onFinish={done} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+      await vi.dynamicImportSettled();
+    });
+    act(() => vi.advanceTimersByTime(1800));
+    act(() => vi.advanceTimersByTime(5000));
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByText("Sahaya çıkış")).toBeVisible();
+    expect(renderFrame).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Tanıtımı beklet" }));
+    act(() => vi.advanceTimersByTime(9000));
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Tanıtıma devam et" }));
+    act(() => vi.advanceTimersByTime(7000));
+    expect(done).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.doUnmock("../goal3d/entrance");
+  }
+});

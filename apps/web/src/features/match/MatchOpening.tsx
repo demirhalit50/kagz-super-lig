@@ -17,6 +17,10 @@ import { PlayerKit } from "@/components/Kit";
 import { formatKickoff } from "@/lib/format";
 import { withUploadedImages } from "./worn-kits";
 import { formationOf } from "./formation-of";
+import { soundEngine } from "@/lib/audio/engine";
+import { useMatchSoundscape } from "../audio/hooks";
+import { EXIT_SECONDS } from "../goal3d/entrance-motion";
+import { useEntrance } from "./useEntrance";
 import "./opening.css";
 
 export interface OpeningData {
@@ -27,8 +31,8 @@ export interface OpeningData {
   lineups: MatchLineups;
   probable?: Partial<Record<Side, boolean>>;
 }
-const stages = ["teams", "home", "away"] as const;
-export const INTRO_MS = [3000, 5000, 5000] as const;
+const stages = ["teams", "home", "away", "entrance"] as const;
+export const INTRO_MS = [3000, 5000, 5000, EXIT_SECONDS * 1000] as const;
 const sideLabel = { home: "Ev sahibi", away: "Deplasman" };
 const labels = {
   friendly: "Dostluk maçı",
@@ -216,6 +220,28 @@ export function MatchOpening({
   const [step, setStep] = useState(0);
   const [paused, setPaused] = useState(false);
   const current = stages[step]!;
+  const { canvas, ready } = useEntrance(data, current === "entrance", paused);
+  const count = ready ? stages.length : stages.length - 1;
+  const end = step >= count - 1;
+  useMatchSoundscape(!paused);
+  const [seek, setSeek] = useState<{ index: number } | null>(null);
+  const position = useRef(0);
+  useEffect(() => {
+    if (seek !== null) position.current = INTRO_MS.slice(0, seek.index).reduce((a, b) => a + b, 0);
+  }, [seek]);
+  useEffect(() => {
+    if (paused) return;
+    const start = performance.now();
+    const stop = soundEngine().startOpening(
+      position.current / 1000,
+      (INTRO_MS[0] + INTRO_MS[1] + INTRO_MS[2]) / 1000,
+      INTRO_MS.reduce((a, b) => a + b, 0) / 1000,
+    );
+    return () => {
+      position.current += performance.now() - start;
+      stop();
+    };
+  }, [paused, seek]);
   const complete = useRef(onFinish);
   const remaining = useRef<number>(INTRO_MS[0]);
   useEffect(() => {
@@ -231,18 +257,23 @@ export function MatchOpening({
     complete.current();
   }
   function jump(index: number) {
-    if (index >= stages.length) {
+    if (index >= count) {
       finish();
       return;
     }
 
+    setSeek({ index });
     setStep(index);
   }
   useEffect(() => {
+    if (step >= count) {
+      finish();
+      return;
+    }
     if (paused) return;
     const start = performance.now();
     const id = window.setTimeout(() => {
-      if (step === 2) finish();
+      if (end) finish();
       else setStep(step + 1);
     }, remaining.current);
     return () => {
@@ -250,7 +281,7 @@ export function MatchOpening({
       if (remaining.current > 0)
         remaining.current = Math.max(0, remaining.current - (performance.now() - start));
     };
-  }, [step, paused]);
+  }, [step, paused, count, end]);
   const theme = {
     "--bo-home": data.home.primaryColor,
     "--bo-away": data.away.primaryColor,
@@ -270,15 +301,25 @@ export function MatchOpening({
           <span className="bo-brand">
             KAGZ <b>TV</b>
           </span>
-          <span className="bo-caption">Maç önü</span>
+          <span className="bo-caption">{current === "entrance" ? "Sahaya çıkış" : "Maç önü"}</span>
           <div className="bo-steps" aria-hidden>
-            {stages.map((name, i) => (
+            {stages.slice(0, count).map((name, i) => (
               <i key={name} className={i <= step ? "bo-on" : ""} />
             ))}
           </div>
         </header>
-        <div className="bo-body" data-scene={current} key={current}>
-          {current === "teams" ? <Teams data={data} /> : <Eleven data={data} side={current} />}
+        <div className="bo-body" data-scene={current}>
+          <canvas
+            className="bo-entrance"
+            aria-label="Takımlar sahaya çıkıyor"
+            ref={canvas}
+            aria-hidden={current !== "entrance"}
+          />
+          {current === "teams" ? (
+            <Teams data={data} />
+          ) : current !== "entrance" ? (
+            <Eleven key={current} data={data} side={current} />
+          ) : null}
         </div>
         <footer className="bo-footer">
           <button
@@ -298,13 +339,13 @@ export function MatchOpening({
           </button>
           <button
             type="button"
-            aria-label={step === 2 ? "Tanıtımı bitir" : "Sonraki ekran"}
+            aria-label={end ? "Tanıtımı bitir" : "Sonraki ekran"}
             onClick={() => jump(step + 1)}
           >
             <ChevronRight />
           </button>
           <span aria-live="polite" className="bo-index">
-            {step + 1} / 3
+            {step + 1} / {count}
           </span>
           <button className="bo-skip" type="button" onClick={finish}>
             Atla <SkipForward />

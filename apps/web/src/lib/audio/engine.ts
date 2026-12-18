@@ -18,6 +18,7 @@ export const MUSIC_TRACKS = [
   "/audio/music/hella-bumps.mp3",
   "/audio/music/action-track.mp3",
 ] as const;
+export const OPENING_URL = "/audio/music/match-opening.mp3";
 export const APPLAUSE_URL = "/audio/sfx/applause.mp3";
 
 /** Müzik, maç seslerinin yanında kısık durur. */
@@ -116,6 +117,8 @@ export class SoundEngine {
   /** Her istekte artar: geç yüklenen eski parça yenisinin yerine çalmaz. */
   private songToken = 0;
   private musicHolds = 0;
+  private opening: { start: number; applauseAt: number; endAt: number } | null = null;
+  private openingMix: { music: boolean; gain: GainNode; stop: () => void } | null = null;
 
   constructor(private readonly deps: SoundEngineDeps = browserDeps()) {
     this.prefs = loadSoundPrefs(deps.storage());
@@ -272,6 +275,67 @@ export class SoundEngine {
     this.fadeOutSong();
   }
 
+  /** Maçtan ayrı bir saat. Atla, geri sar veya duraklat sonrasında eski bir indirme çalamaz. */
+  startOpening(offset: number, applauseAt: number, endAt: number): () => void {
+    const opening = { start: performance.now() / 1000 - offset, applauseAt, endAt };
+    this.openingMix?.stop();
+    this.openingMix = null;
+    this.opening = opening;
+    this.sync();
+    return () => {
+      if (this.opening !== opening) return;
+      this.opening = null;
+      this.syncOpening();
+    };
+  }
+
+  private syncOpening(): void {
+    const { ctx, matchBus, opening, openingMix } = this;
+    if (!ctx || !matchBus) return;
+    const active = opening && this.matchAudible();
+    if (active && openingMix?.music === this.prefs.music) return;
+    openingMix?.stop();
+    this.openingMix = null;
+    if (!opening || !active) return;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(matchBus);
+    ramp(gain.gain, 1, ctx.currentTime, 0.32);
+    const nodes: AudioBufferSourceNode[] = [];
+    const stop = () => {
+      ramp(gain.gain, 0, ctx.currentTime, 0.16);
+      for (const src of nodes) src.stop(ctx.currentTime + 0.18);
+      setTimeout(() => gain.disconnect(), 250);
+    };
+    this.openingMix = { music: this.prefs.music, gain, stop };
+    const play = async (url: string, volume: number, start: number) => {
+      const buffer = await this.songBuffer(url).catch(() => null);
+      if (!buffer || this.openingMix?.gain !== gain) return;
+      const elapsed = performance.now() / 1000 - opening.start - start;
+      if (elapsed >= buffer.duration) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const level = ctx.createGain();
+      level.gain.value = volume;
+      if (url === OPENING_URL) {
+        const start = ctx.currentTime - elapsed;
+        const exit = start + opening.applauseAt;
+        const end = start + opening.endAt;
+        const now = ctx.currentTime;
+        level.gain.setValueAtTime(elapsed > opening.applauseAt ? volume * 0.68 : volume, now);
+        if (exit > now) level.gain.setValueAtTime(volume, exit);
+        if (exit + 1.1 > now) level.gain.linearRampToValueAtTime(volume * 0.68, exit + 1.1);
+        if (end - 1.2 > now) level.gain.setValueAtTime(volume * 0.68, end - 1.2);
+        if (end > now) level.gain.linearRampToValueAtTime(0, end);
+      }
+      src.connect(level).connect(gain);
+      src.start(ctx.currentTime + Math.max(0, -elapsed), Math.max(0, elapsed));
+      nodes.push(src);
+    };
+    if (this.prefs.music) void play(OPENING_URL, 0.34, 0);
+    void play(APPLAUSE_URL, 0.56, opening.applauseAt);
+  }
+
   /** Maç sesi çalar (ses ya da maç sesleri kapalıysa hiçbir şey yapmaz). */
   cue(cue: Cue): void {
     const ctx = this.ctx;
@@ -379,6 +443,7 @@ export class SoundEngine {
       const level = matchOn && this.crowdHolds > 0 ? CROWD_LEVEL : 0;
       ramp(this.crowd.level, level, now, FADE_SECONDS);
     }
+    this.syncOpening();
     if (!matchOn) this.stopClubSong();
     // Maç ekranından çıkıldı: parçalar bellekte tutulmaz.
     if (this.matchScenes === 0) this.songs.clear();
@@ -440,8 +505,7 @@ export class SoundEngine {
     const ctx = this.ctx;
     if (!ctx || this.applauseLoading) return;
     this.applauseLoading = true;
-    this.deps
-      .fetchBuffer(ctx, APPLAUSE_URL)
+    this.songBuffer(APPLAUSE_URL)
       .then((buf) => {
         this.applause = buf;
       })
@@ -465,6 +529,7 @@ export class SoundEngine {
 
   /** Parçanın çözülmüş hali; bellekte son `SONG_CACHE` parça tutulur. */
   private songBuffer(url: string): Promise<AudioBuffer> {
+    if (url === APPLAUSE_URL && this.applause) return Promise.resolve(this.applause);
     const hit = this.songs.get(url);
     if (hit) {
       this.songs.delete(url);

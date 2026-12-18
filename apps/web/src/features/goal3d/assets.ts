@@ -17,7 +17,7 @@ export interface GoalAssets {
 
 const BASE = `${import.meta.env.BASE_URL}3d/`;
 
-export async function loadGoalAssets(): Promise<GoalAssets> {
+export async function loadGoalAssets(includePrivate = true): Promise<GoalAssets> {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const tex = new THREE.TextureLoader();
   const [player, stadium, grass, crowd, face] = await Promise.allSettled([
@@ -33,7 +33,7 @@ export async function loadGoalAssets(): Promise<GoalAssets> {
   if (model && detail instanceof THREE.Mesh && detail.morphTargetDictionary) {
     model.scene.getObjectByName("Head")?.add(detail);
   }
-  if (model) model.animations.push(...(await loadPrivateClips()));
+  if (model && includePrivate) model.animations.push(...(await loadPrivateClips()));
   return {
     player: model,
     stadium: ok(stadium),
