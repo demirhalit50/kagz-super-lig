@@ -16,6 +16,9 @@ function play({
   marker = "CB",
   closing = false,
   earlyMiss = false,
+  post = false,
+  error = false,
+  fast = false,
 } = {}) {
   const lineups = {
     home: [{ slot: 1, playerId: "h", position }],
@@ -28,7 +31,13 @@ function play({
     ...(off ? [{ type: "redCard", side: "away", t: 0, seq: 0, playerId: "d" }] : []),
     { type: cross ? "cross" : "longBall", side: "home", t: 1.5, seq: 1, playerId: "c" },
     { type: "shot", shotKind: kind, side: "home", t: 1.5, seq: 2, playerId: "h" },
-    { type: "miss", side: "home", t: earlyMiss ? 2.7 : 3.5, seq: 3 },
+    {
+      type: error ? "keeperError" : "miss",
+      side: "home",
+      t: earlyMiss ? 2.7 : 3.5,
+      seq: 3,
+      ...(post ? { woodwork: "bar" } : {}),
+    },
   ] as MatchEvent[];
   const frames: PositionFrame[] = Array.from({ length: 11 }, (_, i) => ({
     t: i / 2,
@@ -37,6 +46,10 @@ function play({
     ball: i <= 3 ? [900, 150] : i === 4 ? [935, 260] : [960 + Math.min(i - 5, 2) * 45, 340],
     ballHeight: i === 3 ? high : i === 4 ? Math.round(high / 2) : 0,
   }));
+  if (fast) {
+    frames[5]!.ball = [960, 390];
+    frames[6]!.ball = [1020, 390];
+  }
   if (earlyMiss) frames[6]!.ball = [1062, 390];
   const raw = clipActions(events, lineups, { start: 0, end: 5 });
   const before = structuredClone(raw);
@@ -119,7 +132,7 @@ it("yalnızca motorun seçtiği vole uygun mevkide boş ve yüksek bir ortada ma
   }
   expect(play({ kind: "foot" }).a.air).toBeUndefined();
   expect(play({ kind: "bicycle" }).a.air).toBeUndefined();
-  expect(play({ high: 0 }).a.air).toBeUndefined();
+  expect(play({ high: 0 }).a.air?.striker).toBeUndefined();
 });
 
 it("erken yazılmış auta giden kafada 15 kare/sn yayında temas atlanmaz", () => {
@@ -134,4 +147,23 @@ it("erken yazılmış auta giden kafada 15 kare/sn yayında temas atlanmaz", () 
     const shown = clock(m.actions, now + 0.2, false)?.t ?? now + 0.2;
     expect(Math.min(Math.abs(now - p.release), Math.abs(shown - p.release))).toBeLessThan(0.01201);
   }
+});
+
+it("direkte ve yükseklik kaydı eksikken eski top yolunu koruyup karşı sıçramayı oynatır", () => {
+  for (const option of [{ post: true }, { high: 0 }, { error: true }]) {
+    const { a } = play(option);
+    expect(a.drive).toBeUndefined();
+    expect(a.air?.striker).toBeUndefined();
+    const t = a.air!.release;
+    expect(airStep([a], "home", 1, t, 0, 0)).toBeUndefined();
+    expect(airStep([a], "away", 1, t, 0, 0)?.jump).toBeGreaterThan(0);
+  }
+});
+
+it("iki örnek arasında alıcının yanından geçen hızlı ortayı baş hizasında yakalar", () => {
+  const { a } = play({ fast: true });
+  expect(a.air?.release).toBeGreaterThan(2);
+  expect(a.air?.release).toBeLessThan(2.5);
+  expect(a.air?.marker?.jump).toBeGreaterThan(0);
+  expect(a.drive?.cross?.height).toBeGreaterThan(1.8);
 });

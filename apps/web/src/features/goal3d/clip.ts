@@ -1,4 +1,4 @@
-import { planAir, reception, type AirPlay, type Delivery } from "./aerial";
+import { markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
   prepareBall,
@@ -483,19 +483,16 @@ export function clipActions(
           woodwork: !!next.woodwork,
           height: next.type === "block" ? 0.28 : shotEnd(e, next),
         };
-      if (
-        (kind === "header" || kind === "volley") &&
-        next &&
-        !next.woodwork &&
-        SHOT_OUTCOMES.has(next.type)
-      ) {
+      if (kind === "header" || (kind === "volley" && next && SHOT_OUTCOMES.has(next.type))) {
         const off = sentOffIds(events, k);
         action.delivery = {
           shot: t,
-          end: next.t,
-          block: next.type === "block",
-          miss: next.type === "miss",
-          height: next.type === "block" ? 0.48 : shotEnd(e, next),
+          end: next?.t ?? t,
+          block: next?.type === "block",
+          miss: next?.type === "miss",
+          // Direkte ve araya kaleci hatası gibi bir olay girdiğinde de rakip eşleşir.
+          preserveFlight: !next || !!next.woodwork || !SHOT_OUTCOMES.has(next.type),
+          height: !next || next.type === "block" ? 0.48 : shotEnd(e, next),
           cross: prev?.type === "cross" && prev.side === side,
           markers: (now?.[other] ?? [])
             .filter((p) => p.slot > 0 && p.position !== "GK" && !off.has(p.playerId))
@@ -815,7 +812,11 @@ export function alignActions(
     const lead = ACTION_LEAD[kick.kind];
     // Yakın mesafede seken top veya kalecinin dağıtımı ikinci bir vuruş gibi görünebilir.
     if (kick.t + lead >= hit - (kick.delivery ? 0.08 : SAMPLE)) {
-      kick = aligned[index] = { ...original, t: Math.min(original.t, hit - 0.2 - lead) };
+      kick = aligned[index] = {
+        ...original,
+        delivery: kick.delivery,
+        t: Math.min(original.t, hit - 0.2 - lead),
+      };
     }
     const release = kick.t + lead;
     const seconds = hit - release;
@@ -913,10 +914,15 @@ export function alignActions(
       extra,
     };
   }
-  for (const a of aligned) {
-    if (!a.delivery) continue;
-    const save = aligned.find((s) => s.shotSeq === a.variant && s.flight);
-    planAir(a, a.delivery, a.t + ACTION_LEAD[a.kind], save?.flight, at, interval);
+  for (const [i, a] of aligned.entries()) {
+    const delivery = actions[i]?.delivery;
+    if (!delivery) continue;
+    const release = a.t + ACTION_LEAD[a.kind];
+    if (a.delivery) {
+      const save = aligned.find((s) => s.shotSeq === a.variant && s.flight);
+      planAir(a, a.delivery, release, save?.flight, at, interval);
+    }
+    markAir(a, delivery, release, at);
   }
   // Kayıtta çoğu zaman son adım ve şut aynı iki örneğe düşer.
   // Uçuşu, kalecinin hedefi kesinleştikten sonra tek bir temas noktasına bağla.

@@ -8,6 +8,7 @@ export interface Delivery {
   height: number;
   block: boolean;
   miss: boolean;
+  preserveFlight: boolean;
   cross: boolean;
   markers: { slot: number; position: string }[];
 }
@@ -32,7 +33,8 @@ export interface AirPlay {
   kind: AirKind;
   release: number;
   foot: number;
-  striker: Run;
+  /** Kayıtlı uçuş korunuyorsa yalnız savunmacı yönlendirilir. */
+  striker?: Run;
   marker?: Run;
 }
 
@@ -59,6 +61,7 @@ export function reception(
 ) {
   let best = Infinity,
     hit: PositionFrame | undefined;
+  if (delivery.preserveFlight) return;
   const { shot } = delivery;
   for (let i = Math.max(0, Math.ceil((shot - 0.85) / interval)); i < frames.length; i++) {
     const f = frames[i]!;
@@ -71,13 +74,38 @@ export function reception(
       best = cost;
     }
   }
+  // Hızlı orta iki yarım saniyelik örneğin arasından geçebilir.
+  // Birbirini izleyen iki karede alıcıya göre en yakın noktayı dene.
+  if (!hit) {
+    const start = Math.max(0, Math.floor((shot - 0.85) / interval));
+    for (let i = start; i + 1 < frames.length; i++) {
+      const f = frames[i]!,
+        g = frames[i + 1]!;
+      if (f.t > Math.min(shot + 1.35, limit - 0.09)) break;
+      const offset = (r: PositionFrame, j: number) =>
+        (r.ball[j]! - r[a.side][2 * a.slot + j]!) / 10;
+      const x = offset(f, 0),
+        z = offset(f, 1);
+      const dx = offset(g, 0) - x,
+        dz = offset(g, 1) - z;
+      const u = clamp(-(x * dx + z * dz) / Math.max(0.001, dx * dx + dz * dz));
+      const t = f.t + u * interval;
+      if (t < shot - 0.85 || t > Math.min(shot + 1.35, limit - 0.09)) continue;
+      const gap = Math.hypot(x + u * dx, z + u * dz);
+      const cost = gap + 0.7 * Math.abs(t - shot);
+      if (gap < 5.6 && cost < best) {
+        best = cost;
+        hit = { ...f, t };
+      }
+    }
+  }
   // Yükseklik kanıtı yoksa eski maçın vuruş zamanına dokunma.
   if (!hit) return;
   for (let j = 1; j * interval <= 2.2; j++) {
     const prev = frames[Math.round(hit.t / interval) - j];
     if (!prev) break;
     if (prev.ballHeight) return hit.t;
-    if (j > 1) break;
+    if (j > 2) break;
   }
 }
 
@@ -99,6 +127,18 @@ function run(
   while (start > 0 && release - start < 2.9 && dist(from, to) > 6.4 * (release - start)) {
     start = Math.max(0, start - 0.24);
     from = point(at(start)[side], slot);
+  }
+  // Kayıttaki depar çoktan başladıysa erken bir kareden kesmek koşuyu
+  // uzatabilir. Son adımlarda yetişilen bir başlangıç varsa onu kullan.
+  if (dist(from, to) > 6.5 * (release - start)) {
+    for (let t = lead - 0.2; t >= 0.5; t -= 0.2) {
+      if (t >= release) continue;
+      const later = point(at(release - t)[side], slot);
+      if (dist(later, to) > 6.4 * t) continue;
+      start = release - t;
+      from = later;
+      break;
+    }
   }
   const d = dist(from, to);
   const ratio = Math.min(1, (6.5 * (release - start)) / Math.max(d, 0.01));
@@ -155,6 +195,20 @@ export function planAir(
   }
   if (!save && end < release + 0.16) end = release + interval;
   if (end - release < 0.08 || end - release > 2.6 || at(end).t < end - 0.01) return;
+  // Kayıt bazen isabetsiz vuruştan önce topu kısa süre sabit tutar.
+  // Şut alıcının arkasında bitmesin, ilk çıkış karesini ara.
+  if (delivery.miss && !save) {
+    for (let i = 1; i <= 2; i++) {
+      const e = at(end + i * interval);
+      if (e.t > end + 1.01 || e.t - release > 2.6) break;
+      if (e.ball[0] <= 0 || e.ball[0] >= PITCH_LENGTH) {
+        const left = player.x < 0;
+        const target = point(at(end).ball);
+        if ((target.x - player.x) * (left ? -1 : 1) < 0.5) end = e.t;
+        break;
+      }
+    }
+  }
   const target = point(at(end).ball);
   target.x += save?.extra ?? 0;
   target.z += save?.deflection ?? 0;
@@ -173,7 +227,7 @@ export function planAir(
   for (let i = 2; i * interval <= 2.2; i++) {
     const sample = at(Math.max(0, release - i * interval));
     if ((sample.ballHeight ?? 0) > (top.ballHeight ?? 0)) top = sample;
-    if (!sample.ballHeight) break;
+    if (!sample.ballHeight && (top.ballHeight || i >= 3)) break;
   }
   if (!(release > 0) || !top.ballHeight || release - top.t < 0.12) return;
   const origin = point(top.ball);
@@ -181,28 +235,10 @@ export function planAir(
   const lateral = ((origin.x - x) * cos - (origin.z - z) * sin) / Math.max(0.1, incoming);
   const foot = lateral < 0 ? -1 : 1;
   const other = a.side === "home" ? "away" : "home";
-  let choice:
-    | { slot: number; position: string; gap: number; score: number; side: number; closing: boolean }
-    | undefined;
-  let space = Infinity;
-  for (const p of delivery.markers) {
-    const pos = point(f[other], p.slot);
-    const gap = dist(pos, player);
-    if (!Number.isFinite(gap)) continue;
-    space = Math.min(space, gap);
-    const prev = point(at(Math.max(0, release - 0.6))[other], p.slot);
-    const closing = dist(prev, player) > gap + 0.65;
-    const score =
-      gap - (p.position === "CB" ? 1.15 : p.position === "DM" ? 0.48 : 0) - (closing ? 0.45 : 0);
-    if (!choice || score < choice.score)
-      choice = {
-        ...p,
-        gap,
-        score,
-        closing,
-        side: Math.sign((pos.x - x) * cos - (pos.z - z) * sin) || -foot,
-      };
-  }
+  const space = delivery.markers.reduce(
+    (r, p) => Math.min(r, dist(point(f[other], p.slot), player)),
+    Infinity,
+  );
   // Teknik ve çeviklik motorun "volley" seçimine zaten dahildir.
   // Yalnızca boş, yüksek ve çapraz gelen ortada yana yatarak bitir.
   const striker = a.position === "ST";
@@ -234,28 +270,6 @@ export function planAir(
     high,
   );
   if (dist(actor, center) > 0.01) return;
-  let marker: Run | undefined;
-  if (choice) {
-    const press = choice.position === "CB" || choice.closing;
-    const width = (head ? (press ? 0.58 : 0.68) : high ? 1.27 : 0.99) * choice.side;
-    const ahead = head ? (press ? 0.16 : 0.29) : 1.04;
-    const mark = {
-      x: center.x + ahead * sin + width * cos,
-      z: center.z + ahead * cos - width * sin,
-    };
-    marker = run(
-      at,
-      other,
-      choice.slot,
-      mark,
-      yaw + Math.PI + choice.side * 0.45,
-      head ? (press ? 0.37 : 0.26) : 0,
-      release,
-      Math.min(2.55, Math.max(1.14, 0.78 + choice.gap / 5)),
-    );
-    marker.approach = lane(marker, actor, "from");
-    marker.returnLane = lane(marker, actor, "exit");
-  }
   const path = drivePath(
     release,
     end,
@@ -269,7 +283,77 @@ export function planAir(
   );
   path.cross = { start: top.t, x: origin.x, z: origin.z, from: (top.ballHeight ?? 0) / 10, height };
   a.drive = path;
-  a.air = { x, z, height, kind, release, foot, striker: actor, marker };
+  a.air = { x, z, height, kind, release, foot, striker: actor };
+}
+
+// Direk veya eksik yükseklik kaydı forvetin eski klibini gerektirse de
+// savunma eşleşmesini kur. Uzak stoper yerine yetişen ikinci adayı dene.
+export function markAir(a: ClipAction, delivery: Delivery, release: number, at: Sample) {
+  if ((!a.air && a.kind !== "header") || release <= 0) return;
+  const f = at(release);
+  const player = point(f[a.side], a.slot);
+  const other = a.side === "home" ? "away" : "home";
+  const actor = a.air?.striker;
+  const center = actor ?? player;
+  const { x, z } = a.air ?? player;
+  const foot = a.air?.foot ?? 1;
+  const head = a.kind === "header",
+    high = a.air?.kind === "scissor";
+  const yaw = actor?.yaw ?? Math.atan2(((x < 0 ? -1 : 1) * PITCH_LENGTH) / 20 - x, -z);
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw);
+  const candidates = [];
+  for (const p of delivery.markers) {
+    const pos = point(f[other], p.slot);
+    const gap = dist(pos, player);
+    if (!Number.isFinite(gap)) continue;
+
+    const prev = point(at(Math.max(0, release - 0.6))[other], p.slot);
+    const closing = dist(prev, player) > gap + 0.65;
+    const score =
+      gap - (p.position === "CB" ? 1.15 : p.position === "DM" ? 0.48 : 0) - (closing ? 0.45 : 0);
+    candidates.push({
+      ...p,
+      gap,
+      score,
+      closing,
+      side: Math.sign((pos.x - x) * cos - (pos.z - z) * sin) || -foot,
+    });
+  }
+  let best: Run | undefined;
+  let bestGap = Infinity;
+  for (const choice of candidates.sort((a, b) => a.score - b.score)) {
+    const press = choice.position === "CB" || choice.closing;
+    const width = (head ? (press ? 0.58 : 0.68) : high ? 1.27 : 0.99) * choice.side;
+    const ahead = head ? (press ? 0.16 : 0.29) : 1.04;
+    const mark = {
+      x: center.x + ahead * sin + width * cos,
+      z: center.z + ahead * cos - width * sin,
+    };
+    const marker = run(
+      at,
+      other,
+      choice.slot,
+      mark,
+      yaw + Math.PI + choice.side * 0.45,
+      head ? (press ? 0.37 : 0.26) : 0,
+      release,
+      Math.min(2.55, Math.max(1.14, 0.78 + choice.gap / 5)),
+    );
+    const gap = dist(marker, mark);
+    if (gap < bestGap) {
+      best = marker;
+      bestGap = gap;
+    }
+    if (!head || marker.jump) break;
+  }
+  if (!best) return;
+  if (actor) {
+    best.approach = lane(best, actor, "from");
+    best.returnLane = lane(best, actor, "exit");
+  }
+  if (!a.air) a.air = { kind: "header", release, foot, x, z, height: 0 };
+  a.air.marker = best;
 }
 
 export function mirrorAir(p: AirPlay): AirPlay {
@@ -284,7 +368,13 @@ export function mirrorAir(p: AirPlay): AirPlay {
     exit: { x: -r.exit.x, z: -r.exit.z },
     yaw: r.yaw + Math.PI,
   });
-  return { ...p, x: -p.x, z: -p.z, striker: flip(p.striker), marker: p.marker && flip(p.marker) };
+  return {
+    ...p,
+    x: -p.x,
+    z: -p.z,
+    striker: p.striker && flip(p.striker),
+    marker: p.marker && flip(p.marker),
+  };
 }
 
 export function airStep(

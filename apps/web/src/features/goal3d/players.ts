@@ -919,7 +919,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         g.position.z += dz * hold;
       }
       const playing =
-        act && def && !proceduralSave && !act.target && !act.air && !manual(act.kind)
+        act && def && !proceduralSave && !act.target && !act.air?.striker && !manual(act.kind)
           ? shotWeights(act.kind, el, pick(act), def)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
@@ -1209,7 +1209,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             ? smooth(0, tip ? 0.055 : 0.1, phase)
             : smooth(0.37, 0.81, phase);
           contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
-        } else if (!act.air && !act.stance && manual(act.kind) && phase > -0.12 && phase < 0.09) {
+        } else if (
+          !act.air?.striker &&
+          !act.stance &&
+          manual(act.kind) &&
+          phase > -0.12 &&
+          phase < 0.09
+        ) {
           const toe = toes[act.kick?.foot === 1 ? 0 : 1];
           if (toe) {
             toe.getWorldPosition(contact.point);
