@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Koşu karakteri, vuruş ve ikinci hamle
+
+`gait.ts` oyuncu kimliğinden sabit bir adım temposu, kol salınımı, gövde eğimi ve diz yüksekliği üretir. Yön değişiminden önceki ve sonraki iki kısa hareket vektörü, omuzların açısı ve destek adımını belirler. Durma ve ışınlanma örnekleri dışarıda kalır.
+
+`clip.ts` vuruşun başlangıcını saklar. Krampon düzeltmesi sönerken top serbest uçuş mesafesini korur. Kaleci hedefi bulunmayan pas ve şutlarda ilk 400 ms içindeki hareket, kayda sınırlı bir sürükleme düzeltmesiyle bağlanır.
+
+Sert ve gövdeye yakın tutuşlarda eller ikinci kez kapanır. Kayıtta kurtarışın hemen ardından iki saniye içinde rakip tekrar vurursa kaleci önceki inişten yeni hedefe geçer. İkinci bir şut üretilmez. Mevcut motorun pas ve kornerle biten kurtarışlarına ikinci şut eklenmez. Tüm değişiklikler izleyicide çalışır ve yeni varlık gerektirmez.
+
 ## Destek ayağı, omuz mücadelesi ve kramponlar
 
 `footwork.ts` koşarken ön taban ve topuk yüksekliğini ölçer. Kalça ve diz için iki kemikli ters kinematik kullanır. Kramponun açısı korunur, ayak yükselince veya maç saati atlayınca destek bırakılır. Dar alanda rakibe göre omuz ve dirsek yönü seçilir. Yük, mesafe ve yaklaşma hızına bağlıdır. Hemen ardından vuruş gereken müdahaleler ayakta yapılır. Standart kaleci modelinde önkolun çime gelişi, dizlerin toplanması ve ağırlığın ele geçişi hesaplanan düşme süresine bağlıdır.

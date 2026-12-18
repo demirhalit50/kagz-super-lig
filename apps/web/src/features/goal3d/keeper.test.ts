@@ -599,3 +599,31 @@ it.each([-1, 1])("merkezde kaydedilen kornere çelmeyi çıkış tarafına uzat�
   const kept = motionWindow(list.slice(0, 2), lineups, frames, 0.5, 10, false).actions;
   expect(kept.find((a) => a.shotSeq !== undefined)?.kind).toBe("catch");
 });
+
+it("dönen topa ikinci şutun zamanını ve ters köşeyi ilk uçuştan ayırır", () => {
+  const shot = (t: number) => ev(t, "shot", { shotKind: "foot", xg: 0.08 });
+  const save = (t: number) => ev(t, "save", { side: "away", playerId: "a0" });
+  const events = [shot(1.5), save(2), shot(2.5), save(3)];
+  const frames = Array.from({ length: 13 }, (_, i): PositionFrame => {
+    const home = Array(22).fill(0);
+    home[18] = i <= 3 ? 906 : 966;
+    home[19] = i <= 3 ? 337 : 322;
+    return {
+      home,
+      away: [1018, 340],
+      t: i * 0.5,
+      ball: i < 4 ? [912, 337] : i === 4 ? [1018, 331] : i === 5 ? [972, 323] : [1018, 354],
+    };
+  });
+  const { actions } = motionWindow(events, lineups, frames, 0.5, 2, false);
+  const [one, two] = actions.filter((a) => a.shotSeq !== undefined);
+  expect(one?.parry).toBe(true);
+  expect(one?.reboundShot).toBe(two?.shotSeq);
+  expect(two?.followUp).toBe(true);
+  expect(two?.flight?.release).toBeCloseTo(2.5);
+  expect(two?.flight?.end).toBeCloseTo(3);
+  expect(two?.reactAt).toBeGreaterThan(2.5);
+  expect(two?.reach?.side).toBe(1);
+  expect(one?.reach?.side).toBe(-1);
+  expect(two?.closeDown).toBeUndefined();
+});

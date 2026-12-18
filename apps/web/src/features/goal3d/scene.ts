@@ -1,3 +1,4 @@
+import { upcomingCut } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
 import { goalMesh, netImpact } from "./goal";
@@ -473,6 +474,7 @@ export function createGoalScene(
         radius + ballHeight,
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
       );
+      const cut = upcomingCut(movement, record.t);
       let nearest = Infinity;
       let shadowCount = 0;
       let weight = 0;
@@ -499,6 +501,7 @@ export function createGoalScene(
             cues[side][i],
             live?.condition?.[side][i],
             !!live?.carrier && live.carrier.side !== side,
+            cut?.(side, i),
           );
           const foot = rig.bodyOffset;
           const dx = foot?.x ?? 0,
@@ -533,6 +536,14 @@ export function createGoalScene(
           const c = rig.contact;
           if (c && c.weight > 0) {
             // Görsel düzeltme yalnızca yakın temasta. Diğer oyuncuların baktığı top ve kayıt değişmez.
+            // Temastan sonra sadece krampon ile çıkış noktası arasındaki
+            // farkı söndür. Serbest uçuş mesafesini tekrar ayağa çekme.
+            if (c.launch) {
+              const sign = swapped ? -1 : 1;
+              c.point.x += ball.mesh.position.x - sign * c.launch.x;
+              c.point.z += ball.mesh.position.z - sign * c.launch.z;
+              c.point.y = ball.mesh.position.y;
+            }
             const distance = c.point.distanceTo(ball.mesh.position);
             // Kayıt, tutulan topu sıfır yüksekliğe indirir. Tutma süresinde
             // düşey fark eldiven bağını erken koparmasın. Pas uzaklaşınca bırak.

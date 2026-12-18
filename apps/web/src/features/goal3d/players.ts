@@ -1,3 +1,4 @@
+import { runningStyle } from "./gait";
 import { dressPlayer } from "./appearance";
 import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
@@ -38,7 +39,13 @@ export interface PlayerRig {
   setDistant?(distant: boolean): void;
   setNumber?(number: number | undefined): void;
   /** Vuruş veya kurtarış anında kramponun ya da eldivenin dünya konumu. */
-  contact?: { point: THREE.Vector3; weight: number; held: boolean; carrying?: boolean };
+  contact?: {
+    point: THREE.Vector3;
+    weight: number;
+    held: boolean;
+    carrying?: boolean;
+    launch?: ClipAction["launch"];
+  };
   /** Görsel gövdenin yerel ötelemesi. */
   bodyOffset?: THREE.Vector3;
   shadowJoints?: THREE.Object3D[];
@@ -54,6 +61,7 @@ export interface PlayerRig {
     cue?: DuelCue,
     condition?: number,
     defending?: boolean,
+    cut?: number,
   ): void;
 }
 
@@ -579,7 +587,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
   const initialStride = (variant % 10) / 10;
   let stride = initialStride;
-  const cadence = 0.96 + (variant % 11) * 0.008;
+  let identity = o.playerId;
+  let style = identity ? runningStyle(identity) : undefined;
+  let anticipation = 0;
   let gaze = 0;
   let acceleration = 0;
   let bank = 0;
@@ -593,7 +603,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let jockeyWeight = 0;
   let jockeyPhase = initialStride;
   const nativeStride = !has("jogF");
-  const contact = { point: new THREE.Vector3(), weight: 0, held: false, carrying: false };
+  const contact = {
+    point: new THREE.Vector3(),
+    weight: 0,
+    held: false,
+    carrying: false,
+    launch: undefined as ClipAction["launch"],
+  };
   const otherHand = new THREE.Vector3();
   const boot = new THREE.Vector3();
   const hands = [root.getObjectByName("hand_l"), root.getObjectByName("hand_r")];
@@ -606,15 +622,24 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     pelvis: root.getObjectByName("pelvis"),
     shadowJoints: [...toes, ...(keeper ? hands : [])].filter((n): n is THREE.Object3D => !!n),
     setDistant: appearance.setDistant,
-    setIdentity: appearance.setIdentity,
+    setIdentity(id, position) {
+      if (identity !== id) {
+        identity = id;
+        style = runningStyle(id);
+        football.releaseFoot();
+      }
+      appearance.setIdentity(id, position);
+    },
     setNumber: appearance.setNumber,
     group: g,
-    update(x, z, t, dt, ball, snap, cue, condition = 100, defending = false) {
+    update(x, z, t, dt, ball, snap, cue, condition = 100, defending = false, cut = 0) {
+      const cadence = style?.cadence ?? 0.96 + (variant % 11) * 0.008;
       const fatigue = 1 - smooth(48, 94, condition);
       const moved = Number.isNaN(last.x) ? 0 : Math.hypot(x - last.x, z - last.y);
       // Duran top için yeni konuma ışınlanmayı sprint sayma.
       const reset = snap || (dt > 0 && moved > Math.max(2, dt * 13));
       if (dt > 1e-4 && !reset) {
+        anticipation += ((keeper ? 0 : cut) - anticipation) * (1 - Math.exp(-dt * 23));
         const measured = Math.min(10, moved / dt);
         const old = speed;
         speed += (measured - speed) * (1 - Math.exp(-dt * 7));
@@ -627,6 +652,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               (strideLength(measured) *
                 (1 -
                   0.14 * burst -
+                  0.15 * Math.abs(anticipation) -
                   0.075 * fatigue -
                   (cue?.kind === "carry" ? 0.06 * cue.weight : 0)))) %
           1;
@@ -640,7 +666,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const lateral = old < 0.6 ? 0 : (speed * (turn(before, heading, 1) - before)) / dt;
         bank += (THREE.MathUtils.clamp(Math.atan(lateral / 9.81), -0.32, 0.32) - bank) * k;
       } else if (reset) {
-        speed = acceleration = bank = 0;
+        speed = acceleration = bank = anticipation = 0;
         stride = initialStride;
         gaze = 0;
       }
@@ -677,7 +703,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (reset) trackingBall = true;
       else if (speed > threshold + margin) trackingBall = false;
       else if (speed < threshold - margin) trackingBall = true;
-      if (!trackingBall && !jockeyFacing) want = heading;
+      if (!trackingBall && !jockeyFacing) want = heading + anticipation * 0.32;
       else if (ballDist > 0.5) want = facing;
       last.set(x, z);
 
@@ -685,9 +711,23 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         defs[kind].manual || (kind === "volley" && !shots.has("volley"));
       const lasts = (a: ClipAction) =>
         a.duration ?? (manual(a.kind) ? ACTION_LEAD[a.kind] + 0.36 : defs[a.kind].duration);
-      const act = o.actions.find(
+      let act = o.actions.find(
         (a) => a.side === o.side && a.slot === o.slot && t >= a.t && t < a.t + lasts(a),
       );
+      // Önceki düşüş klibi ikinci vuruşu perdelemesin. Geçişi maç
+      // saatinden hesapla, geri sarınca önceki pozun belleğine ihtiyaç yok.
+      const previous = act;
+      if (keeper && previous?.reboundShot !== undefined) {
+        const next = o.actions.find(
+          (a) =>
+            a.shotSeq === previous.reboundShot &&
+            a.side === o.side &&
+            a.slot === o.slot &&
+            t >= (a.reactAt ?? a.t) &&
+            t < a.t + lasts(a),
+        );
+        if (next) act = next;
+      }
       const def = act ? defs[act.kind] : null;
       if (!act || snap) diveStart = undefined;
       // Kısaltılmış harekette (ör. aut öncesi topu koyma) animasyon hızlanır.
@@ -715,7 +755,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
       if (reset) yaw = want;
-      else if (act || cue || keeper)
+      else if (act || (cue && cue.kind !== "carry") || keeper)
         yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
       else yaw = runningYaw(yaw, want, speed, dt);
       appearance.updateExpression(
@@ -733,7 +773,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
 
       // Paket modelindeki "dive" bir takla. Kaleciyi bunun yerine hazır duruştan
       // hedefe uzat. Özel kurtarış klipleri kuruluysa bunlara öncelik ver.
-      const proceduralSave = keeper && act && def?.clip && pick(act)(def.clip) === "dive";
+      const proceduralSave =
+        keeper &&
+        act &&
+        def?.clip &&
+        (pick(act)(def.clip) === "dive" ||
+          act.regrip ||
+          act.reboundShot !== undefined ||
+          act.followUp);
       const playing =
         act && def && !proceduralSave && !manual(act.kind)
           ? shotWeights(act.kind, el, pick(act), def)
@@ -817,7 +864,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             fwd * (1 - jockeyWeight),
             fatigue,
             cue?.weight ?? 0,
-            cadence,
+            style,
+            anticipation,
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
         }
@@ -838,8 +886,25 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           football.closeDown(smooth(release - 0.62, Math.min(release, incoming.t), t), step);
         } else if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
       }
-      if (proceduralSave) {
+      if (act && proceduralSave) {
         // Yan toplarda uzanma, gövdeye gelenlerde topun yüksekliğine göre sıçrama veya çökme.
+        const transition =
+          previous && previous !== act
+            ? smooth(act.reactAt ?? act.t, act.t + ACTION_LEAD[act.kind], t)
+            : 1;
+        if (previous && transition < 1) {
+          football.save(
+            previous.kind,
+            t - previous.t,
+            lasts(previous),
+            previous.reach?.side || 1,
+            previous.reach?.lateral ?? 1.5,
+            previous.reach?.height ?? 1,
+            previous.fingertip,
+            previous.closeDown?.step,
+          );
+          football.captureSave();
+        }
         football.save(
           act.kind,
           el,
@@ -849,8 +914,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.reach?.height ?? 1,
           act.fingertip,
           act.closeDown?.step,
+          act.regrip,
         );
+        if (transition < 1) football.blendSave(transition);
       }
+      contact.launch = undefined;
       contact.weight = 0;
       contact.held = false;
       const rolling = contact.carrying && !reset;
@@ -939,6 +1007,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             (left ? hands[1] : hands[0]).getWorldPosition(otherHand);
             contact.held = !act.parry && phase >= 0;
             contact.point.lerp(otherHand, 0.5);
+            if (act.regrip && phase > 0 && phase < 0.19) {
+              // Eldiven arasından kaçan topa kısa bir ileri sekme ver.
+              const rebound = 0.16 * Math.sin((Math.PI * phase) / 0.19);
+              contact.point.x += rebound * Math.sin(yaw);
+              contact.point.z += rebound * Math.cos(yaw);
+              contact.point.y += 4.905 * phase * (0.19 - phase);
+            }
             contact.point.x += 0.065 * Math.sin(yaw);
             contact.point.z += 0.065 * Math.cos(yaw);
           }
@@ -952,7 +1027,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             toe.getWorldPosition(contact.point);
             contact.point.x += 0.13 * Math.sin(yaw);
             contact.point.z += 0.13 * Math.cos(yaw);
-            contact.weight = smooth(-0.12, 0, phase) * (1 - smooth(0, 0.09, phase));
+            if (phase >= 0) contact.launch = act.launch;
+            contact.weight =
+              smooth(-0.12, 0, phase) * (1 - smooth(0, act.launch ? 0.09 : 0.025, phase));
           }
         }
       }
