@@ -11,6 +11,7 @@ import {
   outputZone,
   zoneCenter,
   zoneKey,
+  zoneNearest,
   zonePoint,
   type Zone,
 } from "./zones";
@@ -176,5 +177,42 @@ describe("ceza sahasında topun yeri", () => {
     expect(boxGeometry(0)).toBeLessThan(boxGeometry(1));
     expect(boxGeometry(-1)).toBe(boxGeometry(0));
     expect(boxGeometry(2)).toBe(boxGeometry(1));
+  });
+});
+
+describe("bölgede oyuncuya en yakın nokta (yalnızca görsel)", () => {
+  it("bölgenin içindeki nokta yerinde kalır, dışındaki en yakın iç noktaya çekilir", () => {
+    for (const z of ALL) {
+      const [cx, cy] = zoneCenter(z);
+      // Bölgenin içinde duran oyuncu: top ayağına gelir.
+      expect(zoneNearest(z, cx, cy)).toEqual([cx, cy]);
+      // Sahanın her yerinden: sonuç bölgenin içinde (kenarlardan %15 içeride, `zonePoint` gibi).
+      const [x0, y0] = zonePoint(z, 0, 0);
+      const [x1, y1] = zonePoint(z, 1, 1);
+      for (const [px, py] of [
+        [0, 0],
+        [1, 1],
+        [0.5, 0.5],
+        [0.02, 0.98],
+        [0.98, 0.02],
+      ] as const) {
+        const [x, y] = zoneNearest(z, px, py);
+        expect(x).toBeGreaterThanOrEqual(x0 - 1e-9);
+        expect(x).toBeLessThanOrEqual(x1 + 1e-9);
+        expect(y).toBeGreaterThanOrEqual(y0 - 1e-9);
+        expect(y).toBeLessThanOrEqual(y1 + 1e-9);
+        // Bölgedeki hiçbir köşe oyuncuya daha yakın değil.
+        const d = Math.hypot(x - px, y - py);
+        for (const [qx, qy] of [
+          [x0, y0],
+          [x0, y1],
+          [x1, y0],
+          [x1, y1],
+          [cx, cy],
+        ] as const) {
+          expect(d).toBeLessThanOrEqual(Math.hypot(qx - px, qy - py) + 1e-9);
+        }
+      }
+    }
   });
 });
