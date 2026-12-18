@@ -89,6 +89,13 @@ describe("Gerçek pas zinciri", () => {
     expect(actions.find((a) => a.variant === 6)?.kick?.pass).toBe("return");
     expect(contacts.find((c) => c.player.slot === 2)?.lead).toBeUndefined();
   });
+  it("alıcının önünden geçen topu ters yöndeki iade pası saymaz", () => {
+    const { show, frames } = sample(0, 70, true);
+    for (const frame of frames) if (frame.t > 1.5) frame.ball = [500 + 130 * (frame.t - 1.5), 340];
+    const { actions, contacts } = show();
+    expect(actions.find((a) => a.variant === 6)?.kick?.pass).toBeUndefined();
+    expect(contacts.find((c) => c.player.slot === 2)?.kind).toBe("control");
+  });
   it("kimlik, takım, yükseklik ve eksik yayın tamponu denetimlerini atlamaz", () => {
     for (const patch of [
       { side: "away" as const },
