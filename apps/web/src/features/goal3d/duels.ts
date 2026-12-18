@@ -20,6 +20,8 @@ type Contact = {
   slide?: boolean;
   facing: Point;
   lead?: Point;
+  cushion?: number;
+  close?: number;
   foot: number;
 };
 export interface DuelCue {
@@ -29,6 +31,7 @@ export interface DuelCue {
   elapsed: number;
   foot: number;
   yaw: number;
+  cushion?: number;
 }
 const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
 const length = (a: Point) => Math.hypot(...a);
@@ -89,21 +92,34 @@ export function planDuels(
     const until = Math.min(last, next, kind === "control" ? e.t + 6 : e.t + 1.5);
     let best = Infinity,
       at = 0;
-    for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) {
-      const time = k / 20;
+    const sample = (time: number) => {
       const f = interpolateFrame(frames, time, interval)!;
-      if ((f.ballHeight ?? 0) > 2.5) continue;
+      if ((f.ballHeight ?? 0) > 2.5) return;
       const gap = length(minus(f.ball, position(f, player)));
-      if (gap > 11) continue;
+      if (gap > 11) return;
       const pressure = rival ? length(minus(f.ball, position(f, rival))) : 0;
-      if (kind === "poke" && pressure > 14) continue;
+      if (kind === "poke" && pressure > 14) return;
       const score =
         kind === "control"
           ? Math.abs(gap - 5) + 8 * (time - from)
-          : Math.abs(time - e.t) * 9 + Math.abs(gap - 5) * 0.45 + Math.min(pressure, 16) * 0.4;
+          : kind === "poke"
+            ? Math.abs(time - e.t) * 6 +
+              Math.abs(gap - 5.9) * 1.25 +
+              Math.max(0, pressure - 6) * 0.65
+            : Math.abs(time - e.t) * 9 + Math.abs(gap - 5) * 0.45 + Math.min(pressure, 16) * 0.4;
       if (score < best) {
         at = time;
         best = score;
+      }
+    };
+    for (let k = Math.ceil(from * 20); k <= Math.floor(until * 20); k++) sample(k / 20);
+    // Son adımda ayakla top arasındaki mesafe 50 ms'de bir krampon
+    // boyu değişebilir. Yalnız en iyi aralığı daha sık örnekle.
+    if (kind === "poke" && Number.isFinite(best)) {
+      const center = at;
+      for (let i = -4; i <= 4; i++) {
+        const t = center + i / 100;
+        if (t >= from && t <= until) sample(t);
       }
     }
     if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
@@ -148,6 +164,20 @@ export function planDuels(
     }
     result.push({
       lead,
+      // 180 ms'deki bağıl yaklaşma (dm) hızlı pası ve savunmacının
+      // adımını belirler. Oyuncuyla birlikte giden topa sert tepki verme.
+      cushion:
+        kind === "control"
+          ? ease(6, 31, length(minus(minus(f.ball, before.ball), incoming)))
+          : undefined,
+      close:
+        kind === "poke"
+          ? ease(
+              1,
+              12,
+              length(minus(before.ball, position(before, player))) - length(minus(f.ball, pos)),
+            )
+          : undefined,
       kind,
       at,
       slide,
@@ -185,7 +215,19 @@ export function groundPlay(
     if (view === frame) view = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
     return view;
   };
-  for (const { kind, at, until, player, rival, facing, foot, slide, lead } of contacts) {
+  for (const {
+    kind,
+    at,
+    until,
+    player,
+    rival,
+    facing,
+    foot,
+    slide,
+    lead,
+    cushion = 0,
+    close = 0,
+  } of contacts) {
     const dt = t - at;
     if ((!low && !(slide && dt >= 0)) || dt < (kind === "poke" ? -1.45 : -0.35) || t >= until)
       continue;
@@ -196,13 +238,17 @@ export function groundPlay(
     const touch = low * fade * (1 - ease(9, 14, gap));
     const other = rival ? position(frame, rival) : undefined;
     const nearby = other ? low * fade * (1 - ease(9, 16, length(minus(other, pos)))) : 0;
-    const strike = ease(-0.32, -0.04, dt) * (1 - ease(0.06, kind === "control" ? 0.39 : 0.53, dt));
+    const strike =
+      kind === "poke"
+        ? ease(-0.27 + 0.1 * close, -0.012, dt) * (1 - ease(0.04, 0.34 - 0.09 * close, dt))
+        : ease(-0.32, -0.04, dt) * (1 - ease(0.06, kind === "control" ? 0.39 : 0.53, dt));
     const onBall = other ? 1 - ease(10, 15, length(minus(frame.ball, other))) : 0;
     const w = touch * strike * (kind === "poke" ? nearby * onBall : 1);
     function pose(p: Player, action: DuelCue["kind"], weight: number, sign: number, d: Point) {
       if (weight > (cues[p.side][p.slot]?.weight ?? 0))
         cues[p.side][p.slot] = {
           kind: action,
+          cushion,
           weight,
           foot: sign,
           elapsed: dt,
@@ -244,7 +290,9 @@ export function groundPlay(
           nearby * touch * ease(0.18, 0.55, dt) * ease(0.35, 0.85, Math.abs(lateral(towards, dir)));
         pose(player, "brace", shield, -side, dir);
         pose(rival, "brace", shield * 0.75, side, dir);
-        pose(rival, "reach", nearby * strike * onBall * touch, foot, towards);
+        // Çalımda savunmacı ilk omuz hareketine geç yanıt verir.
+        const bite = ease(-0.17, 0.075, dt) * (1 - ease(0.1, 0.36, dt));
+        pose(rival, "reach", nearby * bite * onBall * touch, foot, towards);
       }
     }
     if (slide && rival && dt >= 0) {
@@ -261,11 +309,11 @@ export function groundPlay(
     // İç ayak topu emer. Çalımda önce ters tarafa gösterip dışa açar, müdahalede ayak topu iter.
     const reach =
       kind === "control"
-        ? 5.6 - 2.3 * ease(0, 0.21, dt)
+        ? 5.6 + 0.55 * cushion - (2.3 + 1.12 * cushion) * ease(-0.018, 0.21 - 0.046 * cushion, dt)
         : kind === "cut"
           ? 4.6 + 2 * ease(0, 0.28, dt)
           : 5.5 + 1.6 * ease(0, 0.17, dt);
-    const offset = foot * (kind === "cut" ? -2.6 + 7.2 * ease(-0.14, 0.23, dt) : 1.6);
+    const offset = foot * (kind === "cut" ? -2.75 + 7.4 * ease(-0.055, 0.215, dt) : 1.6);
     const goal: Point = [
       base[0] + dir[0] * reach + dir[1] * offset,
       base[1] + dir[1] * reach - dir[0] * offset,

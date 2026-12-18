@@ -1,3 +1,4 @@
+import { drivePath, driveHeight, drivePosition, type DrivenShot } from "./strike";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -140,7 +141,8 @@ const ARC_PEAK: Partial<Record<MatchEvent["type"], number>> = {
 const MAX_GOAL_HEIGHT = 2.2;
 
 /** Şutun karelerdeki uçuşu (maç saati, sn): topun ayaktan çıktığı ve kaleciye / kaleye vardığı an. */
-export type ShotFlights = ReadonlyMap<number, readonly [number, number]>;
+type ShotTiming = readonly [number, number, DrivenShot?];
+export type ShotFlights = ReadonlyMap<number, ShotTiming>;
 
 /**
  * Topun yüksekliği (metre). Uzun top, orta, korner ve serbest vuruşta motorun kaydettiği yükseklik
@@ -156,6 +158,12 @@ export function ballHeight(
   recorded?: number,
   flights?: ShotFlights,
 ): number {
+  // Kurtarıştan sonraki olay erken yazılsa bile topun aradaki
+  // son karelerini çime düşürme.
+  if (flights)
+    for (const [start, end, path] of flights.values()) {
+      if (path && t >= start && t <= end) return driveHeight(path, t);
+    }
   let i = -1;
   for (let k = 0; k < events.length; k++) {
     if (events[k]!.t > t) break;
@@ -348,12 +356,16 @@ export interface ClipAction {
   /** Yana uzanıp tek eldivenin ucuyla çeldiği şut. */
   fingertip?: boolean;
   flight?: ShotPath;
+  /** Sadece doğrudan ayakla şutlarda. Duran toptan orta ayrı kalır. */
+  target?: { time: number; height: number };
+  drive?: DrivenShot;
+  stance?: { x: number; z: number; yaw: number; approach: number };
 }
 
 /** Hareketin vuruş anından ne kadar önce başladığı (sn): vuruş, kafa ve uçuşun tepesi olaya denk gelir. */
 export const ACTION_LEAD: Record<ActionKind, number> = {
   kick: 0.25,
-  strike: 0.35,
+  strike: 0.56,
   kickLong: 0.3,
   penaltyKick: 0.6,
   receive: 0.4,
@@ -442,6 +454,13 @@ export function clipActions(
     const add = (t: number, side: Side, slot: number | null, kind: ActionKind) => {
       if (slot === null) return;
       const action: ClipAction = { t: t - ACTION_LEAD[kind], side, slot, kind, variant: e.seq };
+      if (
+        e.type === "shot" &&
+        next &&
+        !next.woodwork &&
+        (kind === "strike" || kind === "penaltyKick" || kind === "kickLong")
+      )
+        action.target = { time: next.t, height: next.type === "block" ? 0.28 : shotEnd(e, next) };
       if (KEEPER_SAVES.has(kind) && prev?.type === "shot") {
         action.reach = { height: shotEnd(prev, e), lateral: 0 };
         action.shotSeq = prev.seq;
@@ -610,6 +629,7 @@ export function alignActions(
       const slots = [a.slot];
       if (
         PASS_KICKS.has(a.kind) &&
+        !a.target &&
         !actions.some((s) => s.shotSeq === a.variant && a.variant !== undefined)
       )
         for (let j = 1; j < 11; j++) if (j !== a.slot) slots.push(j);
@@ -646,7 +666,7 @@ export function alignActions(
               Math.max(1, Math.hypot(dx, dz));
             // İlk örnek henüz hızlanma evresinde kalabilir. Sert şutta
             // vuruştan sonraki ilk 200 ms içindeki ortalama hızı da ölç.
-            const strike = a.kind === "strike" || a.kind === "penaltyKick";
+            const strike = !!a.target || a.kind === "strike" || a.kind === "penaltyKick";
             const launch = strike ? Math.max(speed, Math.hypot(dx, dz) / 2) : speed;
             const [ox, oz] = toWorld(...prev.ball);
             const [ex, ez] = toWorld(...at(prev.t + 0.4).ball);
@@ -663,7 +683,7 @@ export function alignActions(
           prev = f;
         }
       }
-      return a;
+      return a.target ? { ...a } : a;
     }
     if (KEEPER_SAVES.has(a.kind)) {
       // Gol: topun çizgiyi geçtiği an. Kurtarış: topun kaleciye değdiği (ya da en çok yaklaştığı) an.
@@ -842,6 +862,45 @@ export function alignActions(
       extra,
     };
   }
+  // Kalecinin hedefi ve varsa çelme yönü netleşince vuruş açısını
+  // topun ilk teğetinden hesapla. Vuranın sonraki koşusu yönü değiştirmesin.
+  for (const a of aligned) {
+    if (!a.target) continue;
+    const release = a.t + ACTION_LEAD[a.kind];
+    const f = aligned.find((s) => s.shotSeq === a.variant && s.flight)?.flight;
+    const end = f?.end ?? a.target.time;
+    const start = at(release);
+    const [x, z] = toWorld(...start.ball);
+    const [tx, tz] = toWorld(...at(end).ball);
+    const dx = tx - x + (f?.extra ?? 0),
+      dz = tz - z + (f?.deflection ?? 0);
+    const distance = Math.hypot(dx, dz);
+    if (
+      !Number.isFinite(distance) ||
+      distance < 0.8 ||
+      end - release < 0.08 ||
+      distance / (end - release) > 48
+    )
+      continue;
+    const kick = a.kick ?? {
+      foot: a.slot % 2 ? 1 : -1,
+      power: Math.max(0.5, Math.min(1, distance / (end - release) / 25)),
+      height: 0,
+    };
+    const path = drivePath(release, end, x, z, dx, dz, a.target.height, kick.power, f?.curl ?? 0);
+    // Iska ve bloklarda kayıttaki yön değişimini düz bir çizgiyle kesme.
+    const mid = at((release + end) / 2);
+    const [mx, mz] = toWorld(...mid.ball);
+    if (f || Math.hypot(mx - x - dx / 2, mz - z - dz / 2) < Math.max(1.1, distance * 0.32))
+      a.drive = path;
+    const [px, pz] = toWorld(...spot(start, a));
+    if (!Number.isFinite(px + pz) || Math.hypot(x - px, z - pz) > 2.25) continue;
+    const yaw = Math.atan2(dx - 2.32 * path.bend * dz, dz + 2.32 * path.bend * dx);
+    const [bx, bz] = toWorld(...spot(at(release - 0.4), a));
+    const across = (px - bx) * Math.cos(yaw) - (pz - bz) * Math.sin(yaw);
+    a.stance = { x, z, yaw, approach: Math.max(-0.55, Math.min(0.55, across * 0.42)) };
+    a.kick = kick;
+  }
   return aligned;
 }
 
@@ -867,6 +926,18 @@ export function shotPosition(
   swapped = false,
 ): [number, number] {
   const sign = swapped ? -1 : 1;
+  for (const a of actions) {
+    const p = a.drive;
+    if (!p) continue;
+    if (t >= p.release && t <= p.end) return drivePosition(p, t, sign);
+    // Son hazırlık dokunuşundan sonra topu geri savrulan ayağa bağlama.
+    if (t < p.release && t > p.release - 0.32 && a.stance) {
+      const s = (t - p.release + 0.32) / 0.32;
+      const d = Math.hypot(sign * p.x - bx, sign * p.z - bz);
+      const w = s * s * (3 - 2 * s) * Math.min(1, 1.35 / Math.max(0.001, d));
+      return [bx + (sign * p.x - bx) * w, bz + (sign * p.z - bz) * w];
+    }
+  }
   for (const { flight: f } of actions) {
     if (!f || t < f.release || t > f.end + (f.deflection ? 0.85 : 0.25)) continue;
     if (t > f.end) {
@@ -930,13 +1001,14 @@ export function shotFlights(events: MatchEvent[], actions: ClipAction[]): ShotFl
     const a = actions.find((x) => x.variant === seq && kinds(x.kind));
     return a ? (a.lineAt ?? a.t + ACTION_LEAD[a.kind]) : null;
   };
-  const out = new Map<number, readonly [number, number]>();
+  const out = new Map<number, ShotTiming>();
   events.forEach((e, k) => {
     const next = events[k + 1];
     if (e.type !== "shot" || !next) return;
     const t0 = contact(e.seq, (x) => KICKS.has(x)) ?? e.t;
     const t1 = contact(next.seq, (x) => KEEPER_SAVES.has(x)) ?? Math.max(next.t, t0);
-    out.set(e.seq, [t0, Math.max(t1, t0 + SAMPLE)]);
+    const path = actions.find((a) => a.variant === e.seq && a.drive)?.drive;
+    out.set(e.seq, path ? [path.release, path.end, path] : [t0, Math.max(t1, t0 + SAMPLE)]);
   });
   return out;
 }
