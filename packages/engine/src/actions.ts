@@ -27,7 +27,10 @@ import {
   footraceEffect,
   lineEffect,
   longBallLineEffect,
+  pressFreshness,
   stretchEffect,
+  tempoBlockEffect,
+  tempoBreakChance,
   widthEffect,
 } from "./counters";
 import { MODEL } from "./model";
@@ -412,6 +415,22 @@ function breakPress(c: MatchContext): void {
 }
 
 /**
+ * Presi kıran tempo (GAME_DESIGN › Tempo): yüksek tempolu takım yoğun pres yapan rakibe karşı kendi
+ * yarısından ya da orta sahadan ileri oynayınca, önde yakalanan rakibe karşı atak kontraya
+ * dönebilir. Yalnızca tempo ve pres dengenin üstündeyse rastgele sayı tüketir.
+ */
+function tempoBreak(c: MatchContext): void {
+  if (c.zone.band > 2 || c.counter > 0) return;
+  const D = defending(c);
+  const chance = tempoBreakChance(
+    attacking(c).ins.tempo - 3,
+    (D.ins.pressing - 3) * pressFreshness(averageCondition(D)),
+    strength(c),
+  );
+  if (chance > 0 && c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
+}
+
+/**
  * Ofsayt tuzağı (savunan takımın talimatı): arkaya atılan topta forvet ofsayta düşebilir; tuzak
  * tutmazsa savunmanın arkasında tek başına kalabilir. Dönüş: `"offside"`, `"through"` ya da null.
  * Yalnızca tuzak açıkken rastgele sayı tüketir.
@@ -701,6 +720,10 @@ function pass(c: MatchContext): void {
       attackSupport(to.band, A.ins.mentality) *
       numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
+      // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
+      matchup(c, (s) =>
+        tempoBlockEffect(A.ins.tempo, D.ins.defensiveLine, D.ins.mentality, to.band, s),
+      ) *
       (inBox(to)
         ? matchup(c, (s) => widthEffect("center", defWidth(c), s) * stretchEffect(A.ins.width, s))
         : 1) *
@@ -756,7 +779,10 @@ function pass(c: MatchContext): void {
       const patient = patientChance(A.ps.shooting, strength(c));
       if (patient > 0 && c.rng.chance(patient)) c.quality = (c.quality + 1) as ChanceQuality;
     }
-    if (to.band > from.band) breakPress(c);
+    if (to.band > from.band) {
+      breakPress(c);
+      tempoBreak(c);
+    }
     c.zone = to;
     keyframe(c);
     receiveUnderPressure(c);

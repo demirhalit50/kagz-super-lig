@@ -528,7 +528,13 @@ export function buildTeam(
  * talimatlar (adam adama yorar, topu tutmak dinlendirir) ve yakın markaj görevi.
  */
 function slotDrain(state: TeamState, slot: number): number {
-  const base = drainPerMinute(state.players[slot]!, slot === 0, state.ins.pressing, state.shift);
+  const base = drainPerMinute(
+    state.players[slot]!,
+    slot === 0,
+    state.ins.pressing,
+    state.shift,
+    state.ins.tempo,
+  );
   if (slot === 0) return base;
   return (
     base *
