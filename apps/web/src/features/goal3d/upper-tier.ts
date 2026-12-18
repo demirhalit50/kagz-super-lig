@@ -1,0 +1,235 @@
+import * as THREE from "three";
+import { END_GAP, SIDE_GAP, STAND_ROWS, ROW_DEPTH, ROW_RISE } from "./stands";
+import type { Kit } from "./players";
+
+// Üst tribündeki küçük siluetler aynı atlasa çizilir. Dört kenar ve köşeler
+// tek geometri kullanır, uzak sıralar için iskelet ya da ayrı ışık gerekmez.
+function terraceMap(kit: Kit) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!;
+  let seed = 43;
+  const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+  ctx.fillStyle = "#121d29";
+  ctx.fillRect(0, 0, 1024, 512);
+  const shirts = [
+    kit.primary,
+    kit.primary,
+    kit.secondary,
+    "#dadcd6",
+    "#41536a",
+    "#7c8291",
+    "#1a2639",
+    "#27313e",
+    "#9b5139",
+  ];
+  const faces = ["#d7a486", "#895d48", "#ffd1aa", "#ad8065"];
+  for (let r = 0; r < 21; r++) {
+    const y = 8 + r * 21;
+    ctx.fillStyle = "#455064";
+    ctx.fillRect(0, y + 10, 1024, 3);
+    for (let j = 0; j < 56; j++) {
+      const x = 10 + 18 * j + 4 * (random() - 0.5);
+      if (j % 28 < 2) {
+        ctx.fillStyle = "#697079";
+        ctx.fillRect(x - 9, y + 7, 19, 8);
+        continue;
+      }
+      if (r > 13 && j % 28 >= 12 && j % 28 <= 17) continue;
+      if (random() < 0.055) continue;
+      const top = y + random() * 6;
+      ctx.fillStyle = shirts[Math.floor(random() * shirts.length)]!;
+      ctx.fillRect(x - 7, top, 14, 17);
+      ctx.fillStyle = faces[Math.floor(random() * faces.length)]!;
+      ctx.fillRect(x - 4, top - 8, 8, 9);
+      if (random() < 0.15) ctx.fillRect(x + 6, top - 10, 3, 14);
+      ctx.fillStyle = random() > 0.16 ? "#201c20" : "#765d42";
+      ctx.fillRect(x - 4, top - 9, 8, 4);
+      ctx.fillStyle = "rgba(5,12,22," + (0.15 + random() * 0.45) + ")";
+      ctx.fillRect(x - 8, top - 9, 16, 26);
+    }
+  }
+  const shade = ctx.createLinearGradient(0, 0, 0, 440);
+  shade.addColorStop(0, "rgba(5,12,20,.89)");
+  shade.addColorStop(1, "rgba(8,17,28,.12)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 1024, 440);
+  ctx.fillStyle = "#8695a2";
+  ctx.fillRect(0, 442, 1024, 4);
+  ctx.fillStyle = "#102338";
+  ctx.fillRect(0, 446, 1024, 66);
+  ctx.fillStyle = kit.primary;
+  ctx.fillRect(0, 450, 1024, 5);
+  ctx.fillRect(0, 505, 1024, 6);
+  ctx.font = "bold 30px sans-serif";
+  ctx.textAlign = "center";
+  for (const x of [256, 768]) {
+    ctx.fillStyle = "#e5edf7";
+    ctx.fillText("SÜPER LİG", x, 490);
+    ctx.fillStyle = kit.primary;
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++) ctx.fillRect(x + s * (112 + i * 16), 467, 8, 25);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
+}
+
+export function upperTier(home: Kit, away: Kit) {
+  const vertices: number[] = [],
+    uv: number[] = [],
+    indices: number[][] = [[], [], [], []];
+  const width = 52.5 + END_GAP,
+    depth = 34 + SIDE_GAP;
+  const base = STAND_ROWS * ROW_RISE,
+    start = STAND_ROWS * ROW_DEPTH;
+  const dark = new THREE.MeshBasicMaterial({ color: 0x111d2c });
+  const light = new THREE.MeshBasicMaterial({ color: 0xfffbe4, toneMapped: false });
+  const mats = [home, away].map(
+    (kit) => new THREE.MeshBasicMaterial({ map: terraceMap(kit), toneMapped: false }),
+  );
+  const geo = new THREE.BufferGeometry();
+  // Katın iç kenarı alt tribüne oturur. Yan yüzler köşelerde birleşir.
+  for (const side of [0, 1, 2, 3]) {
+    const along = side % 2 ? depth : width,
+      out = side % 2 ? width : depth;
+    const sign = side < 2 ? 1 : -1;
+    function strip(
+      d0: number,
+      y0: number,
+      d1: number,
+      y1: number,
+      mat: number,
+      v0 = 0,
+      v1 = 1,
+      from = -1,
+      to = 1,
+    ) {
+      const segments = d0 === d1 ? 1 : 24;
+      for (let step = 0; step <= segments; step++) {
+        const u = step / segments,
+          f = from + (to - from) * u;
+        const i = vertices.length / 3;
+        for (const [d, y, v] of [
+          [d0, y0, v0],
+          [d1, y1, v1],
+        ] as const) {
+          const x = (along + d) * f * sign,
+            z = -(out + d) * sign;
+          if (side % 2) vertices.push(-z, y, x);
+          else vertices.push(x, y, z);
+          uv.push(u * Math.round(along / 18), v);
+        }
+        if (step > 0) indices[mat]!.push(i - 2, i, i - 1, i - 1, i, i + 1);
+      }
+    }
+    const team = side === 1 ? 1 : 0;
+    // Alt sıradaki ayakta seyircilerin arasından oturanlar görünür.
+    strip(0, 0.87, start, base + 1.02, team, 0.19, 0.6);
+    strip(start, base + 1.02, start, base + 2.67, team, 0, 0.137);
+    strip(start, base + 2.67, start + 16, base + 13, team, 0.137, 1);
+    strip(start + 16, base + 13, start + 16, base + 15, 2);
+    strip(start + 16, base + 15, start + 3, base + 16, 2);
+    strip(start + 3, base + 14.9, start + 3, base + 16, 2);
+    const count = side % 2 ? 6 : 10;
+    for (let j = 0; j < count; j++) {
+      const mid = -1 + (2 * j + 1) / count;
+      strip(
+        start + 2.95,
+        base + 15.14,
+        start + 2.95,
+        base + 15.68,
+        3,
+        0,
+        1,
+        mid - 0.44 / count,
+        mid + 0.44 / count,
+      );
+    }
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  let first = 0;
+  for (const [m, part] of indices.entries()) {
+    geo.addGroup(first, part.length, m);
+    first += part.length;
+  }
+  geo.setIndex(indices.flat());
+  return new THREE.Mesh(geo, [...mats, dark, light]);
+}
+
+// Kumaşın direğe yakın ucu sabit kalır. Bütün bayraklar tek çizim çağrısıdır.
+export function supporterFlags(home: Kit, away: Kit) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    weights: number[] = [],
+    indices: number[] = [];
+  for (const sign of [-1, 1]) {
+    for (const end of [true, false]) {
+      const kit = end && sign > 0 ? away : home;
+      const primary = new THREE.Color(kit.primary),
+        stripe = new THREE.Color(kit.secondary);
+      const count = end ? 5 : 9;
+      for (let i = 0; i < count; i++) {
+        const along = (i - (count - 1) / 2) * 16;
+        const row = 3 + ((i * 7 + (sign + 1)) % 6);
+        const offset = (end ? 52.5 + END_GAP : 34 + SIDE_GAP) + row * ROW_DEPTH;
+        const base = row * ROW_RISE + 1;
+        const vertex = (d: number, h: number, c: THREE.Color, cloth: number) => {
+          positions.push(
+            end ? sign * offset : along + d,
+            base + h,
+            end ? along + d : sign * offset,
+          );
+          colors.push(c.r, c.g, c.b);
+          weights.push(cloth, end ? 1 : 0, along * 0.28 + row);
+        };
+        const quad = (
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+          c: THREE.Color,
+          cloth: boolean,
+        ) => {
+          const k = positions.length / 3;
+          vertex(x, y, c, cloth ? x : 0);
+          vertex(x + w, y, c, cloth ? x + w : 0);
+          vertex(x, y + h, c, cloth ? x : 0);
+          vertex(x + w, y + h, c, cloth ? x + w : 0);
+          indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        };
+        quad(-0.025, 0, 0.05, 2.5, stripe, false);
+        for (let col = 0; col < 9; col++)
+          for (let band = 0; band < 3; band++)
+            quad(col * 0.23, 1.15 + band * 0.45, 0.23, 0.45, band === 1 ? stripe : primary, true);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("cloth", new THREE.Float32BufferAttribute(weights, 3));
+  geometry.setIndex(indices);
+  const time = { value: 0 };
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = time;
+    shader.vertexShader =
+      "uniform float uTime; attribute vec3 cloth;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      float wave=sin(cloth.z+cloth.x*3.6-uTime*5.7);
+      transformed.xz+=vec2(cloth.y,1.-cloth.y)*cloth.x*.135*wave;
+      transformed.y+=cloth.x*(wave*.045-.075);
+      vColor.rgb*=.86+.14*wave;
+    `,
+      );
+  };
+  return { mesh: new THREE.Mesh(geometry, material), time };
+}

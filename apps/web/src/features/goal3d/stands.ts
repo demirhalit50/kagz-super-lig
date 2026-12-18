@@ -19,11 +19,11 @@ export const SIDE_GAP = 10;
 /** Kale arkası kamerası kale çizgisinin 22 m gerisinde: tribün ondan da geride başlar. */
 export const END_GAP = 26;
 export const STAND_ROWS = 10;
-const ROW_DEPTH = 0.85;
-const ROW_RISE = 0.45;
+export const ROW_DEPTH = 0.85;
+export const ROW_RISE = 0.45;
 /** Koltuk aralığı (m) ve dolu koltuk oranı (telefonda da akıcı kalsın diye seyrek). */
 const SEAT_SPACING = 0.8;
-const OCCUPANCY = 0.6;
+const OCCUPANCY = 0.81;
 
 export type StandSide = "north" | "south" | "west" | "east";
 
@@ -118,7 +118,7 @@ export function crowdSeats(): Seat[] {
     for (let r = 0; r < STAND_ROWS; r++) {
       const out = f.inner + (r + 0.5) * ROW_DEPTH;
       for (let i = 0; i < n; i++) {
-        if (hash(i, r, si + 7) >= OCCUPANCY) continue;
+        if (i % 26 === 0 || hash(i, r, si + 7) >= OCCUPANCY) continue;
         const along = -f.length / 2 + (i + 0.5) * SEAT_SPACING;
         const [x, z] = f.at(along, out);
         seats.push({
@@ -182,8 +182,14 @@ export function buildStands(
   // Basamaklar: beton, her sıranın önünde takım renginde koltuk şeridi.
   const concrete = new THREE.MeshStandardMaterial({ color: 0x354354, roughness: 0.95 });
   const seatMat = {
-    home: new THREE.MeshStandardMaterial({ color: new THREE.Color(home.primary), roughness: 0.8 }),
-    away: new THREE.MeshStandardMaterial({ color: new THREE.Color(away.primary), roughness: 0.8 }),
+    home: new THREE.MeshStandardMaterial({
+      color: new THREE.Color(home.primary).multiplyScalar(0.35),
+      roughness: 0.8,
+    }),
+    away: new THREE.MeshStandardMaterial({
+      color: new THREE.Color(away.primary).multiplyScalar(0.35),
+      roughness: 0.8,
+    }),
   };
   for (const r of standRows()) {
     const step = new THREE.Mesh(new THREE.BoxGeometry(...r.size), concrete);
@@ -212,7 +218,12 @@ export function buildStands(
       s.vertexShader
         .replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\ntransformed.y += uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));",
+          `#include <begin_vertex>
+          float wave = sin(uTime * 2.6 + aPhase);
+          float upper = smoothstep(0.55,1.6,position.y);
+          transformed.x += upper * (0.064 + 0.07*uCheer) * wave;
+          transformed.y += upper * 0.035 * wave + uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));
+          transformed.z += upper * 0.045 * cos(uTime*1.75+aPhase);`,
         )
         // Tişört (alfa 1) takım renginde, gerisi kendi renginde; alfa saydamlık değil.
         .replace(
@@ -229,7 +240,9 @@ export function buildStands(
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const one = new THREE.Vector3(1, 1, 1);
+  const size = new THREE.Vector3();
+  const tint = new THREE.Color();
+  const neutral = [0x222f40, 0x7a8d9a, 0xc4c0b5, 0x273343];
   // Birbirine yakın koltukları birlikte çiz. Diğer tribünler kamera dışında
   // kaldığında Three.js bu grupları tek seferde eleyebilir.
   const sections = new Map<number, Seat[]>();
@@ -250,11 +263,17 @@ export function buildStands(
     const mesh = new THREE.InstancedMesh(g, material, mine.length);
     mine.forEach((s, i) => {
       q.setFromAxisAngle(up, s.yaw);
-      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, one);
+      const seed = Math.round(s.phase * 10000);
+      const width = 0.86 + hash(i, seed, 3) * 0.26;
+      size.set(width, 0.88 + hash(i, seed, 4) * 0.19, width);
+      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, size);
       mesh.setMatrixAt(i, m);
       // Taraftarların çoğu ana renkte, bir kısmı ikinci renkte.
       const pair = colors[s.fan];
-      mesh.setColorAt(i, s.phase < Math.PI * 1.4 ? pair[0]! : pair[1]!);
+      const roll = hash(i, seed, 5);
+      if (roll < 0.76) tint.copy(pair[roll < 0.59 ? 0 : 1]!);
+      else tint.setHex(neutral[seed % neutral.length]!);
+      mesh.setColorAt(i, tint.multiplyScalar(0.39 + hash(i, seed, 7) * 0.56));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

@@ -782,8 +782,11 @@ export function shotPosition(
       return [bx + remaining * f.extra, bz + remaining * f.deflection];
     }
     const s = (t - f.release) / (f.end - f.release);
-    const progress = s + Math.min(0.18, 0.12 * (f.end - f.release)) * s * (1 - s);
-    const arc = f.curl * 4 * s * (1 - s);
+    // Hızın karesiyle artan sürükleme: mesafeyi logaritmik zamanla örnekle.
+    // Verilen çıkış ve varış anları sabit kalır.
+    const drag = Math.min(0.54, Math.hypot(f.dx, f.dz) * 0.013);
+    const progress = drag > 0 ? Math.log1p(s * Math.expm1(drag)) / drag : s;
+    const arc = f.curl * 4 * s * (1 - s) * (0.76 + 0.48 * s);
     return [
       sign * (f.x + (f.dx + f.extra) * progress - f.dz * arc),
       sign * (f.z + (f.dz + f.deflection) * progress + f.dx * arc),

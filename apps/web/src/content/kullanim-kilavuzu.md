@@ -379,6 +379,7 @@ Ceza, taktik sahasında oyuncunun dairesinin köşesinde görünür.
 ## 7. Maç günü ve canlı izleme
 
 - Maç başlayınca **Fikstür** veya ana sayfada **3D izle** düğmesine dokun. WebGL 2 bulunmayan cihazlarda **Maçı izle** görünür.
+- Bilgisayarda sahayı geniş tutmak için **Yedek kulübesi** kapalı açılır. Oyuncu değişikliği için bu düğmeye, telefonda **Değişiklik** düğmesine dokun.
 - Maçtan çıkınca üstte son izlediğin maçın dakikası ve skoru görünür. **Maça dön** ile aynı yayını açarsın. Maç bitince şerit kaybolur.
 - **Süre:** 1x hızda maç 30 dakika sürer (her yarı 15 dakika). 2x'te 15 dakika. Uzatma dakikaları buna eklenir: 1x'te eklenen her dakika 20 saniyedir, maç ortalama 32 dakika sürer.
 - **Hız:** Varsayılan 1x. Bir menajer 2x isterse diğer menajerin onayı gerekir; rakip botsa hemen kabul edilir. Herhangi bir taraf 1x'e geri döndürebilir. Yönetici bir maç gününün bütün maçlarını daha hızlı (3x–60x) yayınlayabilir; o gün hız isteği kapanır.

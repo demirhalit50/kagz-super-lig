@@ -67,10 +67,17 @@ describe("maç ekranında canlı taktik ve iddia düğmeleri (mock)", () => {
     expect(container.querySelector(".landscape-stage-wide")).not.toBeNull();
 
     // Oyuncu değişikliği: geniş ekranda sahnenin solunda saha ve yedekler, telefonda sütunda düğme.
+    const bench = await screen.findByRole("button", { name: "Yedek kulübesi" });
+    expect(bench).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("complementary", { name: "Oyuncu değişikliği" })).toBeNull();
+    fireEvent.click(bench);
+    expect(bench).toHaveAttribute("aria-expanded", "true");
     const side = await screen.findByRole("complementary", { name: "Oyuncu değişikliği" });
     expect(side).toHaveClass("landscape-stage-wide");
     expect(await within(side).findByRole("region", { name: "Sahadakiler" })).toBeInTheDocument();
     expect(within(side).getByRole("region", { name: "Yedekler" })).toBeInTheDocument();
+    fireEvent.click(bench);
+    expect(side).not.toBeVisible();
     const subButton = await screen.findByRole("button", { name: "Oyuncu değişikliği" });
     expect(subButton.closest(".landscape-stage-back")).not.toBeNull();
     fireEvent.click(subButton);

@@ -602,7 +602,7 @@ export function MatchStage({
   if (layout.mode === "tall") {
     return (
       <div ref={rootRef} className="@container h-full">
-        <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_minmax(220px,30%)] match-wide:gap-3">
+        <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_clamp(220px,26%,320px)] match-wide:gap-3">
           <div className="flex min-h-0 flex-col gap-2">
             {scoreboardBar}
             {pitchArea}

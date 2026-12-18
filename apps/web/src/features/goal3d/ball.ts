@@ -110,7 +110,7 @@ export function createBall() {
   const geometry = ballPanels();
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.43, emissive: 0x10141b }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.43, emissive: 0x262c36 }),
   );
   mesh.castShadow = true;
   const axis = new THREE.Vector3();
@@ -125,8 +125,10 @@ export function createBall() {
     if (snap) mesh.quaternion.identity();
     else if (distance > 0) {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
-      const spin = 1 - 0.78 * THREE.MathUtils.smoothstep(height, 0.02, 0.32);
-      mesh.rotateOnWorldAxis(axis.normalize(), (spin * distance) / r);
+      const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
+      axis.y = distance * air * 0.27;
+      const spin = 1 - 0.78 * air;
+      mesh.rotateOnWorldAxis(axis.normalize(), (spin * distance) / BALL_R);
     }
     mesh.position.set(x, r + height, z);
   }

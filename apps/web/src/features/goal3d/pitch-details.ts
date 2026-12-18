@@ -15,12 +15,14 @@ export function contactShadows() {
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    23,
+    45,
   );
   mesh.frustumCulled = false;
   const matrix = new THREE.Matrix4();
-  function put(slot: number, x: number, z: number, width: number, depth: number) {
-    matrix.makeScale(width, 1, depth).setPosition(x, 0.012, z);
+  function put(slot: number, x: number, z: number, width: number, depth: number, angle = 0) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    matrix.set(c * width, 0, s * depth, x, 0, 1, 0, 0.012, -s * width, 0, c * depth, z, 0, 0, 0, 1);
     mesh.setMatrixAt(slot, matrix);
   }
   return { mesh, put };
