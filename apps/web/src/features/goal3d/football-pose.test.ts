@@ -1056,3 +1056,22 @@ it.each([1, -1])("ilk kontrolü %i iç ayakla topa değerek yapar", (foot) => {
     expect(rig.contact?.weight).toBe(0);
   }
 });
+
+it("duran oyuncu yükselen topu boynuyla izler, duraklatınca poz birikmez", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    side: "home",
+    slot: 7,
+    kit: { primary: "#123455", secondary: "#ffffff" },
+    actions: [],
+  });
+  const ball = new THREE.Vector3(0, 0, 4);
+  const neck = rig.group.getObjectByName("neck_01")!;
+  rig.update(0, 0, 0, 0, ball, true);
+  const low = neck.quaternion.clone();
+  ball.y = 5;
+  rig.update(0, 0, 0, 0, ball, false);
+  const high = neck.quaternion.clone();
+  expect(high.angleTo(low)).toBeGreaterThan(0.3);
+  for (let i = 0; i < 6; i++) rig.update(0, 0, 0, 0, ball, false);
+  expect(high.angleTo(neck.quaternion)).toBeLessThan(0.001);
+});

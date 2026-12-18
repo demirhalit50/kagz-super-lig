@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { broadcastFov } from "./scene";
+import { broadcastFov, broadcastDistance, fieldScale } from "./scene";
 
 const horizontal = (fov: number, aspect: number) =>
   2 * Math.atan(Math.tan((fov / 2) * (Math.PI / 180)) * aspect) * (180 / Math.PI);
@@ -24,4 +24,17 @@ describe("3D yayın kamerası", () => {
     expect(broadcastFov(6)).toBe(20);
     expect(broadcastFov(Number.NaN)).toBe(40);
   });
+});
+
+it("ayaktaki topa yaklaşır, uzak ve yüksek paslarda kadraj açılır", () => {
+  expect(broadcastDistance(2, 0.5, 0)).toBeCloseTo(0.8);
+  expect(broadcastDistance(12, 1, 0)).toBeGreaterThan(0.8);
+  expect(broadcastDistance(21, 1, 0)).toBeCloseTo(1.05);
+  expect(broadcastDistance(2, 9, 0)).toBeCloseTo(1.05);
+  expect(broadcastDistance(0, 1, 3)).toBeCloseTo(1.05);
+});
+it("küçük tuvali netleştirirken hafif mod ve büyük ekran yükünü sınırlar", () => {
+  expect(fieldScale(900, 480, 1, false)).toBe(1.25);
+  expect(fieldScale(900, 480, 3, true)).toBe(1);
+  expect(fieldScale(2560, 1440, 2, false)).toBe(1);
 });

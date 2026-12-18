@@ -21,8 +21,8 @@ export const MUSIC_TRACKS = [
 export const OPENING_URL = "/audio/music/match-opening.mp3";
 export const APPLAUSE_URL = "/audio/sfx/applause.mp3";
 
-/** Müzik, maç seslerinin yanında kısık durur. */
-const MUSIC_LEVEL = 0.5;
+/** Sesli sohbet sırasında menü müziği arka planda kalsın (önceki seviyeden −12 dB). */
+const MUSIC_LEVEL = 0.125;
 /** Maç oynarken tribün uğultusunun seviyesi. */
 const CROWD_LEVEL = 0.35;
 /** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
