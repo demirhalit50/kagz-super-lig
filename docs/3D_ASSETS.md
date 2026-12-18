@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Canlı maç ve tam tekrarda kademe
+
+`cover.ts` her saniye için konum kaydının yakın çevresinde baskı, kademe, çapraz koşu ve uzak direk görevlerini hesaplar. Topun yakınında, hızlı deparlarda ve duran toplarda kayıt önceliklidir. Kaleci, top, olay sırası ve sonuç korunur. 3D radar aynı yerleşimi kullanır. Bu işlem yalnızca 3D izleyicide yapılır. Sunucuda yeni konum kaydı oluşmaz.
+
+Özel sekiz yönlü klipler bulunmadığında yakın savunmacılar `football-pose.ts` içindeki kısa yan ve geri adımları kullanır. Üst tribün korkuluğundaki pankartlar takımın adı ve giydiği forma renkleri ile mevcut seyirci dokusuna çizilir. Bu sabit şerit, menajerin stadyum süsleri için ayrılan yerlere ve haklara dokunmaz. Yeni dosya indirilmez.
+
 ## Halit'in vereceği kararlar
 
 Bu dört karar verildi (bkz. Yapılanlar). **Yeni kararlar** (kavga, kafa vuruşu, kaleci, tribün): [Kavga, kafa vuruşu, kaleci ve tribün: yeni seçenekler](#kavga-kafa-vuruşu-kaleci-ve-tribün-yeni-seçenekler-hamıbıra-2026-12-04).

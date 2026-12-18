@@ -379,6 +379,8 @@ export function MatchStage({
     <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
       {show3D && frame ? (
         <MatchPitch3D
+          homeName={homeName}
+          awayName={awayName}
           frame={frame}
           events={events}
           frames={frames}

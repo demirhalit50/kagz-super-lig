@@ -327,3 +327,28 @@ it("kaleci yüksek tutuşta sıçrar ve topu toplarken teması korur, çelince b
   expect(rig.contact?.weight).toBe(0);
   expect(rig.contact?.held).toBe(false);
 });
+
+it("savunmacı kısa geri adımda sırtını topa dönmez, hızlanınca koşuya geçer", () => {
+  const rig = modelRig(new THREE.Scene(), model, {
+    slot: 2,
+    side: "home",
+    kit: { primary: "#bb1111", secondary: "#ffffff" },
+    actions: [],
+  });
+  const ball = new THREE.Vector3(0, 0.1, 6);
+  const step = (i: number, z: number) =>
+    rig.update(0, z, i / 30, i ? 1 / 30 : 0, ball, !i, undefined, 100, true);
+  for (let i = 0; i <= 45; i++) {
+    step(i, (-2.4 * i) / 30);
+    if (i > 12) {
+      expect(Math.cos(rig.group.rotation.y)).toBeGreaterThan(0.95);
+      for (const name of ["ball_l", "ball_r"]) {
+        const toe = rig.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+        expect(toe.y).toBeGreaterThan(-0.01);
+        expect(toe.y).toBeLessThan(0.5);
+      }
+    }
+  }
+  for (let i = 46; i <= 106; i++) step(i, -3.6 - (6.5 * (i - 45)) / 30);
+  expect(Math.cos(rig.group.rotation.y)).toBeLessThan(-0.9);
+});

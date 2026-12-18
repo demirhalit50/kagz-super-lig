@@ -4,7 +4,7 @@ import type { Kit } from "./players";
 
 // Üst tribündeki küçük siluetler aynı atlasa çizilir. Dört kenar ve köşeler
 // tek geometri kullanır, uzak sıralar için iskelet ya da ayrı ışık gerekmez.
-function terraceMap(kit: Kit) {
+function terraceMap(kit: Kit, name?: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 512;
@@ -62,14 +62,30 @@ function terraceMap(kit: Kit) {
   ctx.fillStyle = kit.primary;
   ctx.fillRect(0, 450, 1024, 5);
   ctx.fillRect(0, 505, 1024, 6);
-  ctx.font = "bold 30px sans-serif";
+  // Aynı atlasın alt kenarı korkuluktaki bez pankartlar. Ek doku ya da çizim yok.
+  const title = name?.trim().toLocaleUpperCase("tr-TR") || "SÜPER LİG";
   ctx.textAlign = "center";
   for (const x of [256, 768]) {
-    ctx.fillStyle = "#e5edf7";
-    ctx.fillText("SÜPER LİG", x, 490);
     ctx.fillStyle = kit.primary;
-    for (const s of [-1, 1])
-      for (let i = 0; i < 3; i++) ctx.fillRect(x + s * (112 + i * 16), 467, 8, 25);
+    ctx.fillRect(x - 248, 451, 496, 59);
+    ctx.fillStyle = x === 256 ? "rgba(6,12,24,.60)" : "rgba(255,255,255,.86)";
+    ctx.fillRect(x - 203, 454, 406, 52);
+    ctx.fillStyle = kit.secondary;
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(x + sign * 225 - 16 + (i % 2) * 16, 452 + i * 14, 16, 14);
+      }
+    }
+    ctx.font = "italic 900 39px sans-serif";
+    ctx.fillStyle = x === 256 ? "#fff" : "#0c1626";
+    ctx.fillText(x === 256 ? title : name ? "HAYDİ " + title : "TEK YÜREK", x, 494, 391);
+    for (let fold = -246; fold < 246; fold++) {
+      const shade = Math.sin(fold * 0.094) + 0.5 * Math.sin(fold * 0.22);
+      ctx.fillStyle = shade < 0 ? "rgba(0,0,0,.13)" : "rgba(255,255,255,.075)";
+      ctx.globalAlpha = Math.min(1, Math.abs(shade));
+      ctx.fillRect(x + fold, 451, 1, 59);
+    }
+    ctx.globalAlpha = 1;
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -78,7 +94,7 @@ function terraceMap(kit: Kit) {
   return map;
 }
 
-export function upperTier(home: Kit, away: Kit) {
+export function upperTier(home: Kit, away: Kit, names?: { home?: string; away?: string }) {
   const vertices: number[] = [],
     uv: number[] = [],
     indices: number[][] = [[], [], [], []];
@@ -89,7 +105,11 @@ export function upperTier(home: Kit, away: Kit) {
   const dark = new THREE.MeshBasicMaterial({ color: 0x111d2c });
   const light = new THREE.MeshBasicMaterial({ color: 0xfffbe4, toneMapped: false });
   const mats = [home, away].map(
-    (kit) => new THREE.MeshBasicMaterial({ map: terraceMap(kit), toneMapped: false }),
+    (kit, i) =>
+      new THREE.MeshBasicMaterial({
+        map: terraceMap(kit, i ? names?.away : names?.home),
+        toneMapped: false,
+      }),
   );
   const geo = new THREE.BufferGeometry();
   // Katın iç kenarı alt tribüne oturur. Yan yüzler köşelerde birleşir.

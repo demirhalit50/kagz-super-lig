@@ -51,6 +51,7 @@ export interface PlayerRig {
     snap: boolean,
     cue?: DuelCue,
     condition?: number,
+    defending?: boolean,
   ): void;
 }
 
@@ -412,6 +413,14 @@ export function keeperReadyWeight(speed: number, ballDistance: number): number {
   return Math.max(0, Math.min(1, (none - speed) / (none - full)));
 }
 
+/** Yüksek hızda omuzlar koşu yönünü daha geniş bir yayla yakalar. */
+export function runningYaw(yaw: number, want: number, speed: number, dt: number) {
+  if (dt <= 0) return yaw;
+  const maxTurn = (6.8 - 3.4 * smooth(2, 7, speed)) * dt;
+  const step = turn(yaw, want, 1 - Math.exp(-8 * dt)) - yaw;
+  return yaw + THREE.MathUtils.clamp(step, -maxTurn, maxTurn);
+}
+
 /** Açıyı (radyan) hedefe doğru kısa yoldan yaklaştırır. */
 function turn(from: number, to: number, k: number): number {
   let d = to - from;
@@ -576,6 +585,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   const last = new THREE.Vector2(NaN, NaN);
   /** Yumuşatılmış hareket yönü, radyan. */
   let heading = 0;
+  let trackingBall = true;
+  let jockeyFacing = false;
+  let jockeyWeight = 0;
+  let jockeyPhase = initialStride;
   const nativeStride = !has("jogF");
   const contact = { point: new THREE.Vector3(), weight: 0, held: false };
   const otherHand = new THREE.Vector3();
@@ -589,7 +602,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     setIdentity: appearance.setIdentity,
     setNumber: appearance.setNumber,
     group: g,
-    update(x, z, t, dt, ball, snap, cue, condition = 100) {
+    update(x, z, t, dt, ball, snap, cue, condition = 100, defending = false) {
       const fatigue = 1 - smooth(48, 94, condition);
       const moved = Number.isNaN(last.x) ? 0 : Math.hypot(x - last.x, z - last.y);
       // Duran top için yeni konuma ışınlanmayı sprint sayma.
@@ -612,7 +625,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         }
         const k = 1 - Math.exp(-dt * 9);
         acceleration += (THREE.MathUtils.clamp((speed - old) / dt, -7, 7) - acceleration) * k;
-        const lateral = old < 0.6 ? 0 : (speed * (heading - before)) / dt;
+        const lateral = old < 0.6 ? 0 : (speed * (turn(before, heading, 1) - before)) / dt;
         bank += (THREE.MathUtils.clamp(Math.atan(lateral / 9.81), -0.32, 0.32) - bank) * k;
       } else if (reset) {
         speed = acceleration = bank = 0;
@@ -624,13 +637,36 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       // ve geri adım alır, sırtını dönmez); sekiz yönlü koşu varsa oyuncular da orta hıza kadar
       // topa bakarak koşar (geri geri, yana).
       let want = yaw;
-      const faceBall = keeper
-        ? speed <= KEEPER_FACE_BALL_SPEED
-        : directional
-          ? speed <= FACE_BALL_MAX_SPEED
-          : speed <= 0.8;
-      if (!faceBall && moved > 1e-4) want = heading;
-      else if (ballDist > 0.5) want = Math.atan2(ball.x - x, ball.z - z);
+      const facing = Math.atan2(ball.x - x, ball.z - z);
+      const retreat =
+        !keeper &&
+        !directional &&
+        defending &&
+        !cue &&
+        ballDist < 17 &&
+        ballDist > 0.8 &&
+        Math.cos(heading - facing) < 0.4;
+      if (reset) {
+        jockeyFacing = false;
+        jockeyPhase = initialStride;
+        jockeyWeight = 0;
+      } else if (dt > 0) {
+        // Kısa adım döngüsünü kat edilen yola kilitle.
+        jockeyPhase = (jockeyPhase + moved / (1.6 + speed * 0.24)) % 1;
+        const target = retreat ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist)) : 0;
+        jockeyWeight += (target - jockeyWeight) * (1 - Math.exp(-dt * 9));
+        if (jockeyWeight > 0.56) jockeyFacing = true;
+        if (jockeyWeight < 0.32) jockeyFacing = false;
+      }
+      const threshold = keeper ? KEEPER_FACE_BALL_SPEED : directional ? FACE_BALL_MAX_SPEED : 0.95;
+      // Topa dönme ve sprint eşiğini ayır. Ufak hız değişimlerinde omuzlar
+      // her adımda 180 derece dönmesin. Duraklatma da yönü değiştirmesin.
+      const margin = directional || keeper ? 0.45 : 0.28;
+      if (reset) trackingBall = true;
+      else if (speed > threshold + margin) trackingBall = false;
+      else if (speed < threshold - margin) trackingBall = true;
+      if (!trackingBall && !jockeyFacing) want = heading;
+      else if (ballDist > 0.5) want = facing;
       last.set(x, z);
 
       const manual = (kind: ActionKind) =>
@@ -666,9 +702,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         }
       }
       if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
-      yaw = reset
-        ? want
-        : turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
+      if (reset) yaw = want;
+      else if (act || cue || keeper)
+        yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
+      else yaw = runningYaw(yaw, want, speed, dt);
       appearance.updateExpression(
         t,
         speed,
@@ -761,11 +798,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             bank,
             stride,
             gaze,
-            fwd,
+            fwd * (1 - jockeyWeight),
             fatigue,
             cue?.weight ?? 0,
             cadence,
           );
+          football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
         }
       }
       if (act && manual(act.kind)) football.kick(act.kind, t - act.t, lasts(act), act.kick);

@@ -1,3 +1,4 @@
+import { planCover } from "./cover";
 import { planDuels } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { eventCountAt } from "../match/replay";
@@ -29,6 +30,7 @@ export function motionWindow(
   }
   return {
     actions,
+    cover: planCover(events, initial, frames, interval, second),
     contacts: planDuels(events, initial, frames, interval, start, end),
     height(t: number, frame: PositionFrame) {
       const recorded = (frame.ballHeight ?? 0) / 10;

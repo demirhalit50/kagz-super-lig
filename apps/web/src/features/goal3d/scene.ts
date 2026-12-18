@@ -24,6 +24,7 @@ export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
   continuous?: boolean;
+  teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
   home: Kit;
   away: Kit;
@@ -296,7 +297,7 @@ export function createGoalScene(
   scene.add(shadows.mesh, perimeter(), leftGoal, rightGoal);
   const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower);
   const flags = supporterFlags(opts.home, opts.away);
-  scene.add(stands.group, upperTier(opts.home, opts.away), flags.mesh);
+  scene.add(stands.group, upperTier(opts.home, opts.away, opts.teamNames), flags.mesh);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -478,6 +479,7 @@ export function createGoalScene(
             jump,
             cues[side][i],
             live?.condition?.[side][i],
+            !!live?.carrier && live.carrier.side !== side,
           );
           const foot = rig.bodyOffset;
           const dx = foot?.x ?? 0,
