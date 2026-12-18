@@ -1,3 +1,4 @@
+import type { ShotSteps } from "./shot-steps";
 import { aerialPose } from "./aerial-pose";
 import { IMPACT } from "./strike";
 import type { runningStyle } from "./gait";
@@ -385,18 +386,18 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     );
     bend("spine_02", w, 0.06, shoulders * 0.29, -foot * 0.045);
     bend("neck_01", w, 0.23 - lean * 0.72 - 0.29 * chest, -twist - shoulders, 0);
-    if (plan && a.stance)
+    if (plan && a.stance && !a.approachPlan)
       feet.support(
         foot,
         a.stance.yaw - foot * (0.095 + 0.14 * Math.abs(a.stance.approach)),
         w * ramp(-0.34, -0.19, phase) * (1 - ramp(0.1, 0.26, phase)),
       );
-    ground(true);
+    if (!a.approachPlan) ground(true);
   }
 
   // Oyuncunun konumu destek ayak parmağına göre düzeltildikten sonra
   // diz ve bileği topa çöz. Temasta topu çekmek yerine krampon yetişir.
-  function meetBall(a: ClipAction, phase: number) {
+  function meetBall(a: ClipAction, phase: number, planted = false) {
     const stance = a.stance;
     if (!stance) return;
     const w = a.technique
@@ -407,7 +408,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const pass = a.kind === "kick";
     const power = a.kick?.power ?? 0.78;
     const base = joints.get(foot === 1 ? "ball_r" : "ball_l")?.bone;
-    if (base) body.position.y += (0.026 - base.getWorldPosition(world).y) * w;
+    if (base && !planted) body.position.y += (0.026 - base.getWorldPosition(world).y) * w;
     // Kramponun burnu ayak parmağı kemiğinden yaklaşık 8,5 cm
     // ileridedir. Gelen bacağı topa kadar çöz, top ayrılınca hızını
     // topun çıkış hızıyla sınırla. Kısa şutta ayak topun içinden geçmesin.
@@ -426,7 +427,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         stance.z,
         0.132 + 0.118 * plan.back,
         0.48 + 0.4 * power * plan.back,
-        0.65 + 0.22 * plan.back,
+        0.65 + (planted ? 0.22 : 0.18) * plan.back,
         wind,
       );
       const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055, 0.18, phase));
@@ -1056,7 +1057,44 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     }
     ground(true);
   }
+  // Kasılma sırasında destek ayağını gövdeyi taşıyarak sabitlemek
+  // yerine yükü dizden geçir. Boşta kalan kol inişi dengeler.
+  function approach(a: ClipAction, t: number, s: ShotSteps) {
+    const stance = a.stance;
+    const pelvis = joints.get("pelvis")?.bone;
+    if (!stance || !pelvis) return;
+    const foot = a.kick?.foot ?? -1;
+    const recover = ramp(0.115, s.landing, t) * s.pose;
+    const counter = foot * (0.19 * s.sway - 0.135 * recover);
+    bend("spine_02", s.pose, 0.066 + 0.094 * s.sway, -foot * 0.16 * s.sway, counter);
+    for (const sign of [1, -1]) {
+      const end = sign === 1 ? "_l" : "_r";
+      bend("upperarm" + end, recover, sign * foot * 0.52, 0, -sign * (0.68 + 0.26 * sign * foot));
+      bend("lowerarm" + end, recover, 0.61);
+    }
+    // Kalça yüksekliği aynı iskeletin bacak uzunluğunu izler.
+    const thigh = joints.get(foot === 1 ? "thigh_r" : "thigh_l")?.bone;
+    const knee = joints.get(foot === 1 ? "calf_r" : "calf_l")?.bone;
+    const ankle = joints.get(foot === 1 ? "foot_r" : "foot_l")?.bone;
+    if (!thigh || !knee || !ankle) return;
+    const y = thigh.getWorldPosition(world).y;
+    knee.getWorldPosition(legPoint);
+    const length = legPoint.distanceTo(world) + legPoint.distanceTo(ankle.getWorldPosition(world));
+    const extension = ramp(-0.113, 0.005, t) * (1 - ramp(0.035, 0.125, t));
+    const height =
+      0.105 + length * 0.954 + 0.019 * extension - s.dip - 0.044 * (1 - ramp(-0.2, -0.085, t));
+    body.position.y += (height - y) * s.pose;
+    body.worldToLocal(pelvis.getWorldPosition(world));
+    body.position.x -= world.x * s.pose;
+    body.position.z -= world.z * s.pose;
+    feet.step(foot, -foot, stance, s.support, s.pose);
+    feet.step(foot, foot, stance, s.hit, s.pose * s.hitWeight);
+    meetBall(a, t, true);
+  }
+  const legPoint = new THREE.Vector3();
+
   return {
+    approach,
     clear,
     captureSave,
     blendSave,

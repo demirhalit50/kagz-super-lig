@@ -1,3 +1,4 @@
+import { approachPlan, shotSteps } from "./shot-steps";
 import { it, expect } from "vitest";
 import { createBall } from "./ball";
 import { driveHeight, drivePath, drivePosition, driveProgress } from "./strike";
@@ -94,4 +95,23 @@ it("kaleci çıkış yönünü iki kalede aynı okur, sekmede tekrar hazırlık 
   expect(readStrike(p, -1, 1.44, 1.09, false).read.adjust).toBeLessThan(0);
   expect(readStrike(p, 1, 1.85, 1.5, false).read.preload).toBeGreaterThan(0.8);
   expect(readStrike(p, 1, 1.85, 1.5, true).read.preload).toBe(0);
+});
+
+it("çapraz koşuya uzun, dar alana kısa adımla girer ve topun başında durmaz", () => {
+  const plan = strikePlan({ ...chance, power: 1 });
+  const run = approachPlan(3.5, 1.9, false, plan);
+  const small = approachPlan(0.55, 0, false, plan);
+  expect(run.stride).toBeGreaterThan(3 * small.stride);
+  for (const path of [small, run, approachPlan(0, 0, true, plan)]) {
+    let prev = shotSteps(path, plan, -0.74, false);
+    for (let k = -73; k <= 33; k++) {
+      const cur = shotSteps(path, plan, k / 100, false);
+      expect(cur.forward).toBeGreaterThan(prev.forward);
+      expect(cur.forward - prev.forward).toBeLessThan(0.086);
+      expect(Math.abs(cur.across - prev.across)).toBeLessThan(0.063);
+      prev = cur;
+    }
+  }
+  expect(shotSteps(run, plan, -0.74, false).forward).toBeCloseTo(-3.5);
+  expect(shotSteps(small, plan, -0.74, false).forward).toBeGreaterThan(-1);
 });

@@ -1,3 +1,4 @@
+import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { dribbleStep, runningStyle } from "./gait";
 import { dressPlayer } from "./appearance";
@@ -496,8 +497,21 @@ function shootingStep(
       stance = a.stance;
     if (!p || !stance || !a.target || a.side !== side || a.slot !== slot) continue;
     const phase = t - p.release;
-    if (phase < (p.runUp ? -2.45 : -1.06) || phase > 1.34) continue;
+    if (phase < (p.runUp ? -2.45 : a.approachPlan ? -1.38 : -1.06) || phase > 1.34) continue;
     const foot = a.kick?.foot ?? -1;
+    if (a.approachPlan && a.technique) {
+      const steps = shotSteps(a.approachPlan, a.technique, phase, p.runUp);
+      const sin = Math.sin(stance.yaw),
+        cos = Math.cos(stance.yaw);
+      return {
+        action: a,
+        steps,
+        phase,
+        heading: stance.yaw + foot * steps.angle,
+        x: x + steps.weight * (stance.x + steps.forward * sin + foot * steps.across * cos - x),
+        z: z + steps.weight * (stance.z + steps.forward * cos - foot * steps.across * sin - z),
+      };
+    }
     const before = phase < 0;
     const landing = smooth(0.01, 0.32, phase);
     const approach = p.runUp ? 1 - smooth(-1.35, -0.24, phase) : 1 - smooth(-0.66, -0.18, phase);
@@ -821,6 +835,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         (cue?.kind === "control" || cue?.kind === "cut" || cue?.kind === "carry")
       )
         act = undefined;
+      const walk =
+        step && step.steps?.pose && (!act || act === step.action || act.kind === "receive")
+          ? step
+          : undefined;
+      if (walk) cue = undefined;
       const strikePhase = act && (act.target || act.stance) ? t - act.t - ACTION_LEAD[act.kind] : 0;
       const def = act ? defs[act.kind] : null;
       if (!act || snap) diveStart = undefined;
@@ -864,6 +883,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           want,
           smooth(act.target ? -0.39 : -0.21, act.target ? -0.21 : -0.11, strikePhase),
         );
+      if (walk) yaw = turn(yaw, walk.heading, walk.steps.pose);
       if (aerial) yaw = turn(yaw, aerial.yaw, aerial.weight);
       appearance.updateExpression(
         t,
@@ -1015,7 +1035,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
       if (aerial?.weight) football.aerial(aerial);
-      else if (act?.target || act?.stance) {
+      else if (walk) {
+        football.drive(walk.action, walk.phase, style, fatigue);
+        football.approach(walk.action, walk.phase, walk.steps);
+      } else if (act?.target || act?.stance) {
         if (act.target) football.drive(act, strikePhase, style, fatigue);
         else football.kick(act.kind, t - act.t, lasts(act), act.kick);
         const stance = act.stance;

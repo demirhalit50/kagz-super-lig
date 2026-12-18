@@ -170,5 +170,7 @@ it("şut planı maç kadrosundan gelir ve devre değişiminde aynı teknik korun
   expect(action.drive?.kind).toBe(action.technique?.kind);
   const reverse = motionWindow(events, lineup, frames, 0.5, 2, true).actions[0]!;
   expect(reverse.technique).toEqual(action.technique);
+  expect(action.approachPlan).toBeDefined();
+  expect(reverse.approachPlan).toEqual(action.approachPlan);
   expect(reverse.drive).toEqual(action.drive);
 });

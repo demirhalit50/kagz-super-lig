@@ -67,19 +67,12 @@ export function strikePlan(s: StrikeContext) {
     bend: s.foot * arc * unit((s.distance - 2) / 14),
     back: (inside ? 0.76 : outside ? 0.79 : 1) * (1 - 0.32 * hurry),
     follow: (dead ? 0.38 : inside ? 0.74 : low ? 0.69 : 1) * (1 - 0.2 * hurry),
-    ...bootFace(kind),
-    plantWidth: (inside ? 0.286 : outside ? 0.222 : 0.244) + 0.026 * run,
-    plantBack: (low ? -0.018 : inside ? 0.013 : 0.026) - 0.015 * run,
-  };
-}
-export function bootFace(kind: StrikeKind) {
-  const inside = kind === "placed",
-    outside = kind === "outside",
-    dead = kind === "knuckle";
-  return {
     kind,
-    opening: inside ? 1.24 : outside ? -0.51 : dead ? 0.035 : 0.12,
-    pitch: inside ? 0.075 : outside ? 0.39 : kind === "low" ? 0.42 : dead ? 0.47 : 0.53,
+    // Yerden vuruşta iç üst yüzü aç. Havada bağcık vuruşu ayrı kalır.
+    opening: inside ? 1.024 : outside ? -0.51 : dead ? 0.035 : low ? 0.435 : 0.525,
+    pitch: inside ? 0.18 : outside ? 0.39 : low ? 0.42 : dead ? 0.47 : 0.49,
+    plantWidth: (inside ? 0.258 : outside ? 0.222 : 0.233) + 0.018 * run,
+    plantBack: (low ? -0.065 : inside ? -0.038 : -0.045) - 0.012 * run,
   };
 }
 export type StrikePlan = ReturnType<typeof strikePlan>;

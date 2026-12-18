@@ -1,3 +1,4 @@
+import { approachPlan } from "./shot-steps";
 import { strikePlan } from "./technique";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -915,5 +916,94 @@ it.each(["header", "volley", "scissor"] as const)(
       show(0);
       expect(contact.distanceTo(bone("pelvis"))).toBeLessThan(0.001);
     }
+  },
+);
+
+it.each([-1, 1])(
+  "şutu üç adımla alır, yükü destek dizinden iniş ayağına geçirir (ayak %i)",
+  (foot) => {
+    const { action, rig, bone } = pose("strike", 9);
+    const release = ACTION_LEAD.strike;
+    const plan = strikePlan({
+      foot,
+      power: 1,
+      distance: 25,
+      height: 1,
+      angle: 0,
+      offset: 0,
+      nearest: 4,
+      lateral: 0,
+      speed: 3,
+      freeKick: false,
+      penalty: false,
+    });
+    const hit = foot === 1 ? "l" : "r",
+      base = foot === 1 ? "r" : "l";
+    action.kick = { foot, power: 1, height: 0 };
+    action.target = { time: release + 1, height: 1 };
+    action.stance = { x: 0, z: 0, yaw: 0, approach: 0 };
+    action.preparation = {
+      start: 0,
+      ready: release - 0.15,
+      release,
+      fromX: 0,
+      fromZ: 0,
+      x: 0,
+      z: 0,
+      runUp: false,
+    };
+    action.technique = plan;
+    action.approachPlan = approachPlan(1.6, 0.4, false, plan);
+    const ball = new THREE.Vector3(0, 0.11, 0);
+    function sample(t: number) {
+      rig.update(0, -0.5, release + t, 0, ball, true);
+      return { hip: bone("pelvis"), base: bone("foot_" + base), hit: bone("foot_" + hit) };
+    }
+    const first = sample(-0.735),
+      second = sample(-0.456),
+      third = sample(-0.18);
+    expect(first.base.distanceTo(sample(-0.661).base)).toBeLessThan(0.012);
+    expect(second.hit.distanceTo(sample(-0.38).hit)).toBeLessThan(0.012);
+    expect(first.base.z).toBeLessThan(second.hit.z - 0.23);
+    expect(second.hit.z).toBeLessThan(third.base.z - 0.35);
+    expect(third.hit.y).toBeGreaterThan(0.52);
+    const loaded = sample(-0.101),
+      strike = sample(0);
+    expect(foot * loaded.hip.x).toBeLessThan(foot * second.hip.x - 0.08);
+    expect(strike.hip.y - loaded.hip.y).toBeGreaterThan(0.04);
+    expect(strike.hip.z - third.hip.z).toBeGreaterThan(0.23);
+    expect(foot * strike.base.x).toBeCloseTo(-plan.plantWidth, 2);
+    expect(strike.base.z).toBeGreaterThan(-0.14);
+    expect(bone("ball_" + base).z).toBeGreaterThan(0);
+    expect(strike.base.distanceTo(third.base)).toBeLessThan(0.008);
+
+    // Topa en yakın krampon noktası bağcıkların iç tarafında olmalı.
+    const mesh = rig.group.getObjectByName("foot_" + hit)!.getObjectByName("Boot") as THREE.Mesh;
+    mesh.updateWorldMatrix(true, false);
+    const vs = mesh.geometry.getAttribute("position"),
+      v = new THREE.Vector3(),
+      contact = new THREE.Vector3();
+    let gap = Infinity;
+    for (let i = 0; i < vs.count; i++) {
+      v.fromBufferAttribute(vs, i).applyMatrix4(mesh.matrixWorld);
+      if (v.distanceTo(ball) < gap) {
+        gap = v.distanceTo(ball);
+        contact.copy(v);
+      }
+    }
+    expect(gap).toBeCloseTo(0.11, 2);
+    contact.sub(strike.hit);
+    expect(
+      foot * contact.x * Math.cos(plan.opening) - contact.z * Math.sin(plan.opening),
+    ).toBeLessThan(-0.008);
+    const swing = sample(0.155),
+      land = sample(0.332);
+    expect(swing.hit.z).toBeGreaterThan(swing.hip.z + 0.3);
+    expect(swing.base.y).toBeGreaterThan(strike.base.y + 0.045);
+    expect(land.hit.y).toBeLessThan(0.12);
+    expect(land.base.y).toBeGreaterThan(land.hit.y + 0.12);
+    expect(land.hit.distanceTo(sample(0.394).hit)).toBeLessThan(0.01);
+    expect(land.hip.z).toBeGreaterThan(strike.hip.z + 0.32);
+    expect(sample(0).base.distanceTo(strike.base)).toBeLessThan(0.001);
   },
 );
