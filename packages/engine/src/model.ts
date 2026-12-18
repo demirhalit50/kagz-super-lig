@@ -1379,23 +1379,37 @@ const N: RoleBias = {
   inside: 0,
 };
 
+/**
+ * Rol eğilimleri. TODO(design): sayılar öneridir (ROADMAP › Faz 1 notu).
+ *
+ * Motor 0.55.0, rol dengesi (GAME_DESIGN › Rollerin dengesi): her mevkide bir rol her rakibe karşı
+ * önde ya da geride kalıyordu (formasyonun varsayılan rollerine göre, 3–4 formasyon × 3 rakip,
+ * hücre başına 1000 maç). Derin oyun kurucu +0,05 (çapa 0,00), fırsatçı golcü +0,04 (hedef
+ * santrfor −0,01), oyun kurucu stoper +0,04 (stoper +0,01), kanat bek +0,02 (bek −0,01), oyun
+ * kurucu +0,02 (box-to-box −0,02), klasik kanat ters ayaklıdan −0,03. Önde olanlara bedel, geride
+ * olanlara güç verildi: derin oyun kurucu uzun top 1,3 → 1,15 ve ikili mücadelede zayıf (0,88);
+ * çapanın ileri pası −0,04 → −0,02; fırsatçı golcü şut 1,25 → 1,12 ve havada zayıf (0,85); oyun
+ * kurucu stoper ileri pas 0,06 → 0,05 ve ikili mücadelede zayıf (0,88); oyun kurucu ileri pas
+ * 0,06 → 0,04; box-to-box ikili mücadelede 1,06; bek ikili mücadelede 1,08; klasik kanat şut
+ * 0,8 → 0,9.
+ */
 export const ROLE_BIAS: Record<Role, RoleBias> = {
   goalkeeper: { ...N, longBall: 1.3 },
   sweeperKeeper: { ...N, longBall: 0.6 },
   centralDefender: { ...N, longBall: 1.2, aerial: 1.1 },
-  ballPlayingDefender: { ...N, longBall: 1.1, forward: 0.06, dribble: 1.2 },
-  fullBack: { ...N },
+  ballPlayingDefender: { ...N, longBall: 1.1, forward: 0.05, dribble: 1.2, tackle: 0.88 },
+  fullBack: { ...N, tackle: 1.08 },
   wingBack: { ...N, advance: 0.08, cross: 1.2, dribble: 1.1 },
-  anchor: { ...N, advance: -0.04, forward: -0.04, tackle: 1.12 },
-  deepPlaymaker: { ...N, advance: -0.02, forward: 0.06, longBall: 1.3 },
-  boxToBox: { ...N, advance: 0.05, shot: 1.15 },
-  playmaker: { ...N, forward: 0.06 },
+  anchor: { ...N, advance: -0.04, forward: -0.02, tackle: 1.12 },
+  deepPlaymaker: { ...N, advance: -0.02, forward: 0.06, longBall: 1.15, tackle: 0.88 },
+  boxToBox: { ...N, advance: 0.05, shot: 1.15, tackle: 1.06 },
+  playmaker: { ...N, forward: 0.04 },
   ballWinner: { ...N, tackle: 1.15, foul: 1.3 },
   advancedPlaymaker: { ...N, forward: 0.06, dribble: 1.1 },
   shadowStriker: { ...N, advance: 0.07, shot: 1.25 },
-  classicWinger: { ...N, cross: 1.35, dribble: 1.1, shot: 0.8 },
+  classicWinger: { ...N, cross: 1.35, dribble: 1.1, shot: 0.9 },
   invertedWinger: { ...N, cross: 0.65, shot: 1.3, dribble: 1.15, inside: 0.1 },
   targetMan: { ...N, aerial: 1.4, dribble: 0.8 },
-  poacher: { ...N, advance: 0.04, shot: 1.25, dribble: 0.85 },
+  poacher: { ...N, advance: 0.04, shot: 1.12, dribble: 0.85, aerial: 0.85 },
   falseNine: { ...N, advance: -0.08, forward: 0.06, shot: 0.85, dribble: 1.1 },
 };
