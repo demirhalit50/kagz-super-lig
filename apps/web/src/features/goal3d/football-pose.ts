@@ -1062,7 +1062,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   function approach(a: ClipAction, t: number, s: ShotSteps) {
     const stance = a.stance;
     const pelvis = joints.get("pelvis")?.bone;
-    if (!stance || !pelvis) return;
+    if (!stance || !pelvis || !body.parent) return;
     const foot = a.kick?.foot ?? -1;
     const recover = ramp(0.115, s.landing, t) * s.pose;
     const counter = foot * (0.19 * s.sway - 0.135 * recover);
@@ -1077,6 +1077,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const knee = joints.get(foot === 1 ? "calf_r" : "calf_l")?.bone;
     const ankle = joints.get(foot === 1 ? "foot_r" : "foot_l")?.bone;
     if (!thigh || !knee || !ankle) return;
+    // Koşunun frenleme ve yatış payını basışa ikinci kez ekleme.
+    // Vuruş klibi başladığı karede de kalça aynı eğriyi izlemeli.
+    body.rotation.z *= 1 - s.pose;
     const y = thigh.getWorldPosition(world).y;
     knee.getWorldPosition(legPoint);
     const length = legPoint.distanceTo(world) + legPoint.distanceTo(ankle.getWorldPosition(world));
@@ -1084,7 +1087,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const height =
       0.105 + length * 0.954 + 0.019 * extension - s.dip - 0.044 * (1 - ramp(-0.2, -0.085, t));
     body.position.y += (height - y) * s.pose;
-    body.worldToLocal(pelvis.getWorldPosition(world));
+    body.parent.worldToLocal(pelvis.getWorldPosition(world));
     body.position.x -= world.x * s.pose;
     body.position.z -= world.z * s.pose;
     feet.step(foot, -foot, stance, s.support, s.pose);

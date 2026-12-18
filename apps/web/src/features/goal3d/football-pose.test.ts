@@ -1,4 +1,4 @@
-import { approachPlan } from "./shot-steps";
+import { approachPlan, shotSteps } from "./shot-steps";
 import { strikePlan } from "./technique";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -1005,5 +1005,17 @@ it.each([-1, 1])(
     expect(land.hit.distanceTo(sample(0.394).hit)).toBeLessThan(0.01);
     expect(land.hip.z).toBeGreaterThan(strike.hip.z + 0.32);
     expect(sample(0).base.distanceTo(strike.base)).toBeLessThan(0.001);
+    // Koşudan şuta geçişte önceki kareden kalan fren ve gövde salınımı
+    // oyuncuyu bir anlığına geri çekmesin.
+    const sprint = approachPlan(3.5, 1.85, false, plan);
+    action.approachPlan = sprint;
+    for (let frame = -96; frame <= -45; frame++) {
+      const t = frame / 100;
+      rig.update(1, -3, release + t, 0.01, ball, frame === -96, undefined, 75, false, 0.7, 1);
+      if (frame < -74) continue;
+      const steps = shotSteps(sprint, plan, t, false);
+      expect(bone("pelvis").z).toBeCloseTo(steps.forward, 3);
+      expect(bone("pelvis").x * foot).toBeCloseTo(steps.across, 3);
+    }
   },
 );
