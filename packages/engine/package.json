@@ -1,6 +1,6 @@
 {
   "name": "@kagz/engine",
-  "version": "0.50.1",
+  "version": "0.51.1",
   "private": true,
   "type": "module",
   "description": "Deterministik, olay tabanlı maç motoru. Çalışma zamanı bağımlılığı yok.",

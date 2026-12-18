@@ -6,7 +6,7 @@ Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden oku
 
 ## Taktiğe göre pas ve ilk kontrol
 
-- **V12** · Motor 0.50.1 açık oyunda yerden pasın hızını ve ilk kontrol mesafesini o andaki tempo, pas stili, saha bölgesi, rakip mesafesi, teknik ve oyuncu talimatlarıyla hesaplar. Topu yeni kazanan takımın geçiş talimatı yalnızca kontra penceresinde etkilidir. Pası verenin ver-kaç koşusu yerini koruma ve beklerin geride kalma talimatına uyar.
+- **V12** · Motor 0.51.1 açık oyunda yerden pasın hızını ve ilk kontrol mesafesini o andaki tempo, pas stili, saha bölgesi, rakip mesafesi, teknik ve oyuncu talimatlarıyla hesaplar. Topu yeni kazanan takımın geçiş talimatı yalnızca kontra penceresinde etkilidir. Pası verenin ver-kaç koşusu yerini koruma ve beklerin geride kalma talimatına uyar.
 - Canlı maç ve tekrar aynı `planFootwork` hesabını kullanır. Tek pas için birinci pası alan oyuncu sıradaki yerden pası vermeli, top hâlâ yaklaşmalı ve temas konumu ayağın erişiminde olmalı. Uygun durumda iç yüzle vuruş tek hareket olarak oynar. Ayrı bir kontrol varsa oyuncu sonraki pas yönüne açılır, baskıda topu rakibe uzak ayağına alır. İade pasında topu uzağa itmez.
 - Taktik ve özellikler sunucuda kalır. Mevcut maçlar kayıtlı süreleriyle oynar. Kayıtta yeterli bilgi yoksa normal pas ve kontrol korunur. Temas eşikleri oyun ölçeğine göre ayarlanmıştır.
 
