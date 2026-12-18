@@ -1,3 +1,4 @@
+import { MatchBroadcastPreview } from "./MatchBroadcastPreview";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { ReturnToMatch } from "@/features/match/ReturnToMatch";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -126,4 +127,19 @@ it("izlenen maçtan ayrılınca skorla geri bağlanır, maç bitince şerit kalk
   qc.setQueryData(roundKey, { matches: [{ ...live, phase: "finished" }] });
   await waitFor(() => expect(screen.queryByText("Maça dön")).not.toBeInTheDocument());
   qc.clear();
+});
+
+it("3D karşılaştırması yalnızca istenince iki örnek kareyi açar ve kapanır", () => {
+  render(<MatchBroadcastPreview />);
+  const toggle = screen.getByRole("button", { name: /Farkı gör/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getAllByRole("img")).toHaveLength(2);
+  expect(screen.getByText("Önce")).toBeVisible();
+  expect(screen.getByText("Şimdi")).toBeVisible();
+  expect(screen.getByText(/maç 2D açılır/)).toBeVisible();
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("img")).toBeNull();
 });

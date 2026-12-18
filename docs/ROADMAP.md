@@ -36,6 +36,7 @@ Faz 0–7 kapandı; Faz 8'in bugüne kadarki görevleri de tamamlandı (alt madd
 
 Tamamlanan görevler arşivde. Yeni görev buraya, aynı etiketlerle (`[F]`, `[B]`, `[3D]`, `[S]`) eklenir; bitince kutusu işaretlenir. İşaretli görevler dosya yeniden büyüdüğünde toplu olarak arşive taşınır.
 
+- [x] [3D][F] Canlı maç ve tam tekrarda koşu ve kaleci hareketleri, topun uçuşu, yayın kamerası ve tribünler yenilendi. Masaüstünde yedek kulübesi açılıp kapanır. Ana sayfa ve fikstürden eski ve yeni görüntü karşılaştırılabilir.
 - [x] [F] (sunucu) Troll bot Ahmet Çakamaz: maç ve transferden sonra menajere kişiye özel dalga geçen mesaj (yalnızca mesaj kutusu), bir kez cevap, cevap yarı yarıya "Troll köşesi" haberi (GAME_DESIGN › Yapay zeka spiker › Troll bot).
 - [x] [F] (sunucu) Zincirleme kaydın günlük mührü: haber akışında "Günün mührü" ve herkesin yeniden hesaplayabileceği bir uç (GAME_DESIGN › Admin paneli ve güven › Zincirleme kayıt).
 

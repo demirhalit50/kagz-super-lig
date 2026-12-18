@@ -1,3 +1,4 @@
+import { MatchBroadcastPreview } from "@/features/home/MatchBroadcastPreview";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
 import { useEffect, useMemo, useState } from "react";
@@ -248,6 +249,9 @@ function FixturesView() {
           <FixtureRow key={f.id} fixture={f} clubs={byId} />
         ))}
       </Card>
+      <div className="mt-3">
+        <MatchBroadcastPreview />
+      </div>
     </>
   );
 }
