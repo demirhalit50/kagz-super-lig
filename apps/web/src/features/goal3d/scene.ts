@@ -96,6 +96,24 @@ export function broadcastFov(aspect: number): number {
   return Math.max(MIN_BROADCAST_FOV, fov);
 }
 
+// Küçük tuvalde forma ve çizgi kenarlarını daha sık örnekle. Büyük
+// ekranlarda ek örneklemeyi sınırla, hafif modda doğal çözünürlüğü aşma.
+export function fieldScale(width: number, height: number, dpr: number, low: boolean) {
+  if (low) return Math.min(1, dpr);
+  const budget = Math.sqrt(2100000 / Math.max(1, width * height));
+  return Math.max(Math.min(dpr, 1), Math.min(Math.max(1.25, dpr), 1.8, budget));
+}
+
+// Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
+export function broadcastDistance(speed: number, separation: number, height: number) {
+  const flight = Math.max(
+    THREE.MathUtils.smoothstep(speed, 6, 19),
+    THREE.MathUtils.smoothstep(separation, 1.5, 7),
+    THREE.MathUtils.smoothstep(height, 0.35, 2.3),
+  );
+  return THREE.MathUtils.lerp(0.8, 1.05, flight);
+}
+
 /** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
 const GROUND = 400;
 /** Çim dokusunun bir karesi kaç metre. */
@@ -113,14 +131,14 @@ function linesTexture(): THREE.CanvasTexture {
   const band = c.width / 18;
   for (let i = 0; i < 18; i++) {
     const x = i * band;
-    g.fillStyle = i % 2 ? "rgba(174,192,137,0.025)" : "rgba(6,35,29,0.042)";
+    g.fillStyle = i % 2 ? "rgba(185,208,142,0.059)" : "rgba(6,35,29,0.083)";
     g.fillRect(x, 0, band, c.height);
     g.fillStyle = "rgba(18,55,36,0.05)";
     g.fillRect(x, 0, 2, c.height);
   }
   // Enine daha hafif biçme izleri, tribün saçaklarından gelen yumuşak gölge.
   for (let row = 0; row < 12; row += 2) {
-    g.fillStyle = "rgba(12,47,47,.025)";
+    g.fillStyle = "rgba(12,47,47,.044)";
     g.fillRect(0, (row * c.height) / 12, c.width, c.height / 12);
   }
   const shade = g.createLinearGradient(0, 0, 0, c.height);
@@ -161,7 +179,7 @@ function linesTexture(): THREE.CanvasTexture {
   g.arc(c.width / 2, c.height / 2, 0.16 * scale, 0, Math.PI * 2);
   g.fill();
   g.strokeStyle = "rgba(255,255,255,0.9)";
-  g.lineWidth = 0.105 * scale;
+  g.lineWidth = 0.12 * scale;
   const m = (v: number) => v * scale;
   g.strokeRect(m(0.1), m(0.1), m(PITCH_L - 0.2), m(PITCH_W - 0.2));
   g.beginPath();
@@ -539,7 +557,8 @@ export function createGoalScene(
             rig.setNumber?.(player?.shirtNumber ?? undefined);
           }
           const [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
-          if (mode === "close" && live) nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
+          if (live && (mode === "close" || mode === "broadcast"))
+            nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
 
           const motion = step?.(side, i);
           rig.update(
@@ -648,6 +667,8 @@ export function createGoalScene(
       }
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);
+      // Uzaktaki top gölgede de seçilsin. Fiziksel yarıçap ve temas değişmez.
+      ball.mesh.material.emissiveIntensity = live && mode !== "close" ? 2.9 : 1;
       ball.move(ball.mesh.position.x, ball.mesh.position.z, ballHeight, jump, spin);
       const shadow = 0.43 + Math.min(0.19, ballHeight * 0.09);
       shadows.put(
@@ -688,6 +709,9 @@ export function createGoalScene(
         target.look.x += lead.x * predict;
         target.look.z += lead.y * predict;
         if (mode === "broadcast") {
+          const distance = broadcastDistance(lead.length(), Math.sqrt(nearest), ballHeight);
+          target.pos.z = bz + (target.pos.z - bz) * distance;
+          target.pos.y *= 0.9 + distance * 0.1;
           target.look.y += Math.min(1.8, ballHeight * 0.42);
           target.pos.y += Math.min(2, lead.length() * 0.095);
         }
@@ -753,6 +777,10 @@ export function createGoalScene(
       renderer.render(scene, camera);
     },
     resize(width, height) {
+      if (opts.continuous) {
+        const ratio = fieldScale(width, height, window.devicePixelRatio || 1, !!opts.lowPower);
+        if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+      }
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();

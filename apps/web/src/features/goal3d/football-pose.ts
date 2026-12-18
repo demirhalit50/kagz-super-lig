@@ -93,8 +93,23 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     style?: ReturnType<typeof runningStyle>,
     cut = 0,
     braking = 0,
+    breath = 0,
+    elevation = 0,
   ) {
     const moving = Math.max(ramp(0.4, 2.6, speed), braking) * forward;
+    function add(name: string, x: number, y: number, z: number) {
+      const j = joints.get(name);
+      if (!j) return;
+      remember(name);
+      j.bone.quaternion.multiply(target.setFromEuler(rot.set(x, y, z, "ZXY")));
+    }
+    // Beklerken destek ayağını kaydırmadan göğüs ve omuzlar nefesle hareket eder.
+    const idle = (1 - moving) * forward;
+    const watch = THREE.MathUtils.clamp(gaze, -0.58, 0.58);
+    const chestTurn = watch * (0.34 * idle + 0.18 * moving);
+    const inhale = idle * breath * (0.023 + 0.018 * fatigue);
+    add("spine_02", -inhale, chestTurn, 0);
+    add("neck_01", inhale - elevation * forward, watch * idle - chestTurn, 0);
     if (!moving) {
       feet.release();
       return;
@@ -110,12 +125,6 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const tilt = THREE.MathUtils.clamp(bank + cut * 0.15, -0.39, 0.39) * moving;
     const twist =
       Math.sin(beat) * moving * (0.06 + 0.08 * sprint - fatigue * 0.025) * (style?.shoulder ?? 1);
-    function add(name: string, x: number, y: number, z: number) {
-      const j = joints.get(name);
-      if (!j) return;
-      remember(name);
-      j.bone.quaternion.multiply(target.setFromEuler(rot.set(x, y, z, "ZXY")));
-    }
     body.rotation.z = -tilt * 0.68;
     // Omuz ve kalça zıt yönde çalışır. Fren ve top sürüşünde kollar denge için açılır.
     const swing = character * (style?.arm ?? 0) + moving * (0.07 + 0.13 * sprint + 0.17 * drive);
@@ -125,6 +134,19 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     for (const sign of [1, -1]) {
       const end = sign === 1 ? "_l" : "_r";
       const pump = sign * Math.cos(beat);
+      // İtişten sonra topuk kalçaya toplanır. Diz öne geçerken
+      // baldır tekrar açılır. Basış ve top dokunuşunda ek katman yok.
+      const recover =
+        moving *
+        sprint *
+        (1 - brake) *
+        (1 - carrying) *
+        ramp(0.08, 0.95, -sign * Math.cos(beat - 0.52));
+      if (recover > 0) {
+        add("thigh" + end, -0.11 * recover, 0, 0);
+        add("calf" + end, 0.32 * recover, 0, 0);
+        add("foot" + end, -0.09 * recover, 0, 0);
+      }
       // Hızlanırken serbest diz yukarı çıkar. Frenlemede ön ayak
       // uzanır, yükü alan bacak bükülür ve ağırlık merkezi alçalır.
       const front = (1 + pump) * 0.5;
@@ -162,7 +184,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         -sign * spread * 0.3,
         sign * (spread + moving * 0.32 * Math.max(0, -sign * cut)),
       );
-      add("lowerarm" + end, swing * (0.6 + 0.4 * pump), 0, 0);
+      add("lowerarm" + end, swing * (0.6 + 0.4 * sign * Math.cos(beat - 0.38)), 0, 0);
     }
     add(
       "spine_01",
@@ -176,7 +198,12 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const load = moving * Math.cos(beat - 0.67);
     body.position.x = 0.058 * moving * cut + load * (0.047 - 0.019 * sprint);
     body.position.y -= moving * (0.019 + 0.032 * brake) * Math.cos(beat - 0.72) ** 2;
-    add("pelvis", 0, 0, -0.043 * load);
+    const counter = twist * 0.38;
+    add("pelvis", 0, -counter, -0.043 * load);
+    add("spine_01", 0, counter, 0);
+    // Kalça dönerken basan kramponun yönünü koru.
+    add("thigh_l", 0, counter, 0);
+    add("thigh_r", 0, counter, 0);
     body.position.z -= 0.115 * braking * forward;
     if (braking > 0.001) {
       add("spine_02", 0.24 * braking * forward, 0, 0);

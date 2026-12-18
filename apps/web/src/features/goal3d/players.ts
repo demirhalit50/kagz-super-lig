@@ -1029,6 +1029,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             style,
             anticipation,
             braking,
+            Math.sin(t * (2.25 + initialStride * 0.4) + initialStride * 2 * Math.PI),
+            THREE.MathUtils.clamp(
+              Math.atan2(ball.y - 1.62, Math.max(1, ballDist)) * 0.42,
+              -0.24,
+              0.36,
+            ),
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
         }
