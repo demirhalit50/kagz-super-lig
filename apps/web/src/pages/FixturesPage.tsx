@@ -1,13 +1,14 @@
 import { MatchBroadcastPreview } from "@/features/home/MatchBroadcastPreview";
 import { usePreviousPositions } from "@/features/league/weekly-movement";
 import { KAGZ_FULL_NAME } from "@/components/brand/Logo";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { CupView } from "@/features/cup/CupView";
 import { DivisionTabs, PlayoffCard, useDivisionChoice, zoneFor } from "@/features/league/Divisions";
 import { StandingsTable } from "@/features/league/StandingsTable";
+import { liveScoreOf, useRoundLiveScores } from "@/features/league/live-scores";
 import { useClubs, useFixtures, useMe, useStandings } from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -188,6 +189,7 @@ function FixturesView() {
   const { two, division, setDivision } = useDivisionChoice();
   const fixtures = useFixtures({}, true);
   const clubs = useClubs();
+  const me = useMe();
   const byId = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
   // İki lig varken yalnızca seçili ligin maçları.
   const list = useMemo(
@@ -212,7 +214,32 @@ function FixturesView() {
     }
   }, [list, round, rounds]);
 
+  // Seçili hafta şeridin ortasına gelsin (uzun sezonda 20. hafta ekran dışında kalmasın).
+  const selectedWeek = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selectedWeek.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [round]);
+
   const inRound = list.filter((f) => f.round === round);
+  // Haftada canlı maç varsa tüm maçların anlık skoru (maça tıklamadan görünür).
+  const liveScores = useRoundLiveScores(inRound);
+  const weekState = (r: number) => {
+    const fs = list.filter((f) => f.round === r);
+    if (fs.some((f) => f.status === "live")) return "live" as const;
+    if (fs.every((f) => f.status === "played" || f.status === "cancelled"))
+      return "played" as const;
+    return "upcoming" as const;
+  };
+  const finished = inRound.filter(
+    (f) => f.status === "played" || liveScoreOf(f, liveScores)?.phase === "finished",
+  ).length;
+  const playable = inRound.filter((f) => f.status !== "cancelled" && f.status !== "postponed");
+  const progress =
+    finished === playable.length && playable.length
+      ? "Tamamlandı"
+      : finished > 0 || inRound.some((f) => f.status === "live")
+        ? `${finished}/${playable.length} maç bitti`
+        : null;
 
   if (fixtures.error) return <ErrorBox error={fixtures.error} />;
   if (fixtures.isLoading) return <LoadingList kind="fixture" />;
@@ -220,34 +247,70 @@ function FixturesView() {
     <>
       {two && division && <DivisionTabs division={division} onChange={setDivision} />}
       <div
-        className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 pb-1"
+        className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pt-0.5 pb-1.5"
         role="tablist"
         aria-label="Hafta"
       >
-        {rounds.map((r) => (
-          <button
-            key={r}
-            role="tab"
-            aria-selected={r === round}
-            onClick={() => setRound(r)}
-            className={cn(
-              "min-h-11 min-w-11 shrink-0 rounded-md border px-2 text-sm tabular-nums",
-              r === round ? "border-home bg-home/15 text-home" : "border-border text-muted",
-            )}
-          >
-            {r}
-          </button>
-        ))}
+        {rounds.map((r) => {
+          const state = weekState(r);
+          return (
+            <button
+              key={r}
+              ref={r === round ? selectedWeek : undefined}
+              role="tab"
+              aria-selected={r === round}
+              onClick={() => setRound(r)}
+              className={cn(
+                "relative flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-2 font-display text-sm font-bold tabular-nums",
+                r === round
+                  ? "border-home bg-home/15 text-home"
+                  : state === "played"
+                    ? "border-border text-foreground/75"
+                    : "border-border text-muted",
+              )}
+            >
+              {r}
+              <span
+                aria-hidden
+                className={cn(
+                  "size-1.5 rounded-full",
+                  state === "live"
+                    ? "bg-success ring-2 ring-success/20"
+                    : r === round
+                      ? "bg-home"
+                      : state === "played"
+                        ? "bg-surface-3"
+                        : "bg-transparent",
+                )}
+              />
+              <span className="sr-only">
+                {state === "live" ? ", canlı maç var" : state === "played" ? ", oynandı" : ""}
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <Card className="@container p-2">
+      <Card className="@container overflow-hidden">
         {inRound[0] && (
-          <p className="px-2 pb-2 text-xs text-muted">
-            {round}. hafta · {formatKickoff(inRound[0].scheduledAt)}
-          </p>
+          <div className="flex items-baseline justify-between gap-3 border-b border-border px-3 py-2.5 sm:px-4">
+            <h2 className="font-display text-base font-bold">{round}. hafta</h2>
+            <p className="min-w-0 truncate text-xs text-muted">
+              {formatKickoff(inRound[0].scheduledAt).split(" ").slice(0, -1).join(" ")}
+              {progress && ` · ${progress}`}
+            </p>
+          </div>
         )}
-        {inRound.map((f) => (
-          <FixtureRow key={f.id} fixture={f} clubs={byId} />
-        ))}
+        <div className="grid grid-cols-1 gap-2 p-2 @2xl:grid-cols-2 sm:p-3">
+          {inRound.map((f) => (
+            <FixtureRow
+              key={f.id}
+              fixture={f}
+              clubs={byId}
+              live={liveScoreOf(f, liveScores)}
+              ownClubId={me.data?.user?.clubId ?? null}
+            />
+          ))}
+        </div>
       </Card>
       <div className="mt-3">
         <MatchBroadcastPreview />

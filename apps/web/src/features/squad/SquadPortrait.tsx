@@ -1,6 +1,8 @@
 import { Star } from "lucide-react";
 import { abilityBand } from "@/lib/rating";
-import type { Club, PlayerPublic } from "@kagz/shared";
+import { clubKits, type Club, type PlayerPublic } from "@kagz/shared";
+import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
+import type { Kit } from "@/features/goal3d/players";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -8,8 +10,8 @@ import { cn } from "@/lib/utils";
 export const PortraitClub = createContext<Club | undefined>(undefined);
 export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
   const club = useContext(PortraitClub);
-  const primary = club?.primaryColor ?? "#2369bc";
-  const secondary = club?.secondaryColor ?? "#ffffff";
+  const kit = portraitKit(club);
+  const kitKey = JSON.stringify(kit);
   const { id, position } = player;
   const ref = useRef<HTMLSpanElement>(null);
   const [picture, setPicture] = useState<{ id: string; url: string }>();
@@ -28,7 +30,7 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
         observer.disconnect();
         void import("@/features/goal3d/squad-studio")
           .then(({ requestPortrait }) => {
-            requestPortrait({ id, position, primary, secondary }, ac.signal, (url) =>
+            requestPortrait({ id, position, kit: JSON.parse(kitKey) as Kit }, ac.signal, (url) =>
               setPicture({ id, url }),
             );
           })
@@ -41,7 +43,7 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       observer.disconnect();
       ac.abort();
     };
-  }, [id, position, primary, secondary]);
+  }, [id, position, kitKey]);
   const pictureNode = (
     <span
       aria-hidden
@@ -84,4 +86,13 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       </span>
     </span>
   );
+}
+
+/**
+ * Portrede giyilen forma: kulübün iç saha forması (yüklenen görsel varsa renkleri ondan) ve göğüste
+ * kulübün arması; kulüp yoksa varsayılan mavi.
+ */
+export function portraitKit(club: Club | undefined): Kit {
+  if (!club) return { primary: "#2369bc", secondary: "#ffffff" };
+  return { ...fromDesign(clubKits(club).home), crest: kitCrestOf(club) };
 }

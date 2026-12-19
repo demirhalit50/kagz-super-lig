@@ -1,4 +1,4 @@
-import type { KitDesign } from "@kagz/shared";
+import type { Crest, KitDesign } from "@kagz/shared";
 import { collarColorOf } from "@/components/Kit";
 import type { Kit } from "./players";
 
@@ -12,5 +12,27 @@ export function fromDesign(k: KitDesign): Kit {
     collar: k.collar,
     collarColor: collarColorOf(k),
     numberColor: k.numberColor,
+    ...(k.imageUrl ? { imageUrl: k.imageUrl } : {}),
+  };
+}
+
+/**
+ * Formanın göğsündeki arma (kullanıcı isteği, 2026-12-19): kulübün arması; özel arması yoksa maç
+ * kartlarındaki gibi kulüp renklerinde kısa adlı kalkan (`crest-texture.tsx` dokuya çizer).
+ */
+export interface KitCrest {
+  crest?: Crest;
+  shortName: string;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export function kitCrestOf(club: KitCrest | undefined): KitCrest | undefined {
+  if (!club) return undefined;
+  return {
+    ...(club.crest ? { crest: club.crest } : {}),
+    shortName: club.shortName,
+    primaryColor: club.primaryColor,
+    secondaryColor: club.secondaryColor,
   };
 }

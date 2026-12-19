@@ -2,6 +2,8 @@ import { blendNeck, expression, faceMaterial, FACE_OFFSET_Y } from "./face";
 import type { ActionKind } from "./clip";
 import { bootGeometry, bootFinish } from "./boots";
 import * as THREE from "three";
+import { crestTextureNow, loadCrestTexture } from "./crest-texture";
+import { kitWithImage, kitWithImageNow } from "./kit-image";
 import type { KitCollar, KitPattern, Position } from "@kagz/shared";
 import { haircut, hairMaterial } from "./hair";
 import { anatomy, complexion, fabric } from "./anatomy";
@@ -91,6 +93,10 @@ const PATTERN_ID: Record<KitPattern, number> = {
   chestBand: 5,
 };
 
+/** Arma yokken bağlanan şeffaf 1×1 doku. */
+const EMPTY_CREST = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+EMPTY_CREST.needsUpdate = true;
+
 const COLLAR_ID: Record<KitCollar, number> = { round: 0, v: 1, polo: 2 };
 
 /**
@@ -106,6 +112,8 @@ uniform vec3 uNumberColor;
 uniform int uPattern;
 uniform int uCollar;
 uniform int uNumber;
+uniform sampler2D uCrestMap;
+uniform float uHasCrest;
 varying vec3 vKitPos;
 const int SEGMENTS[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
 float digitMask(vec2 q, int d) {
@@ -256,12 +264,21 @@ vec3 outfit(vec3 p){
     if(p.z>.012 && x<.157){
       // Forma arması ve karşı göğüste iki kademeli spor işareti.
       vec2 s=p.xy-vec2(.099,1.420);
-      float shield=max(abs(s.x)-.029,max(s.y-.031,-s.y-.036+.49*abs(s.x)));
-      vec3 crest=mix(vec3(.008,.018,.049),uPrimary,step(0.,s.x)*.68);
-      crest=mix(crest,uSecondary,band(length(s)-.016,.0014));
-      crest=mix(crest,uSecondary,band(abs(s.x)-(.005-.66*s.y),.0023)*(1.-smoothstep(.010,.012,abs(s.y))));
-      crest=mix(crest,vec3(.99,.73,.26),smoothstep(-.004,-.0025,shield));
-      c=mix(c,crest,1.-smoothstep(-.001,.001,shield));
+      if(uHasCrest>.5){
+        // Kulübün arması (dokudan; şeffaf yerlerde forma görünür).
+        vec2 q=vec2(s.x/.072+.5,(s.y+.038)/.074);
+        if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
+          vec4 t=texture2D(uCrestMap,q);
+          c=mix(c,t.rgb,t.a);
+        }
+      }else{
+        float shield=max(abs(s.x)-.029,max(s.y-.031,-s.y-.036+.49*abs(s.x)));
+        vec3 crest=mix(vec3(.008,.018,.049),uPrimary,step(0.,s.x)*.68);
+        crest=mix(crest,uSecondary,band(length(s)-.016,.0014));
+        crest=mix(crest,uSecondary,band(abs(s.x)-(.005-.66*s.y),.0023)*(1.-smoothstep(.010,.012,abs(s.y))));
+        crest=mix(crest,vec3(.99,.73,.26),smoothstep(-.004,-.0025,shield));
+        c=mix(c,crest,1.-smoothstep(-.001,.001,shield));
+      }
       vec2 mark=p.xy-vec2(-.099,1.420);
       if(abs(mark.x)<.022){
         float d=mark.y-.011+.56*abs(mark.x);
@@ -296,13 +313,15 @@ vec3 outfit(vec3 p){
 `;
 export function dressPlayer(
   root: THREE.Object3D,
-  kit: Kit,
+  wornKit: Kit,
   keeper: boolean,
   identity: string,
   number?: number,
   position?: string,
   bootSlot?: number,
 ) {
+  // Yüklenen forma görselinin renkleri okunduysa hemen, değilse okununca uygulanır.
+  let kit = kitWithImageNow(wornKit);
   const head = root.getObjectByName("Head");
   const face = head?.getObjectByName("MatchFace") as THREE.Mesh | undefined;
   const eyes = root.getObjectByName("Eyes");
@@ -319,6 +338,8 @@ export function dressPlayer(
     uPattern: { value: PATTERN_ID[kit.pattern ?? "plain"] },
     uCollar: { value: COLLAR_ID[kit.collar ?? "round"] },
     uNumber: { value: -1 },
+    uCrestMap: { value: (kit.crest && crestTextureNow(kit.crest)) || EMPTY_CREST },
+    uHasCrest: { value: kit.crest && crestTextureNow(kit.crest) ? 1 : 0 },
     uHair: { value: new THREE.Color() },
     uSkin: { value: new THREE.Color() },
     uBoot: { value: new THREE.Color() },
@@ -337,6 +358,22 @@ export function dressPlayer(
     uEffort: { value: 0 },
     uDetail: { value: new THREE.Vector3() },
   };
+  function applyKit(next: Kit) {
+    kit = next;
+    profile.uPrimary.value.set(next.primary);
+    profile.uSecondary.value.set(next.secondary);
+    profile.uSleeve.value.set(next.sleeve ?? next.primary);
+    profile.uCollarColor.value.set(next.collarColor ?? next.secondary);
+    profile.uNumberColor.value.set(next.numberColor ?? next.secondary);
+    profile.uPattern.value = PATTERN_ID[next.pattern ?? "plain"];
+  }
+  if (wornKit.imageUrl && kit === wornKit) void kitWithImage(wornKit).then(applyKit);
+  if (wornKit.crest && !profile.uHasCrest.value)
+    void loadCrestTexture(wornKit.crest).then((t) => {
+      if (!t) return;
+      profile.uCrestMap.value = t;
+      profile.uHasCrest.value = 1;
+    });
   const hair: THREE.MeshStandardMaterial[] = [];
   const boots = bootFinish(bootSlot ?? Math.floor(playerLook(identity).seed));
   for (const side of [1, -1]) {

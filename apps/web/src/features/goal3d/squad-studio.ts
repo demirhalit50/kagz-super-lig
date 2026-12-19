@@ -1,13 +1,22 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { modelRig, type PlayerRig } from "./players";
+import { loadCrestTexture } from "./crest-texture";
+import { kitWithImage } from "./kit-image";
+import { modelRig, type Kit, type PlayerRig } from "./players";
+
+/** Tek karelik çizimden önce forma görselinin renklerini ve armayı yükle. */
+async function prepared(subject: Subject): Promise<Subject> {
+  const kit = await kitWithImage(subject.kit);
+  if (kit.crest) await loadCrestTexture(kit.crest);
+  return { ...subject, kit };
+}
 
 export interface Subject {
   id: string;
   position: string;
-  primary: string;
-  secondary: string;
+  /** Kulübün iç saha forması (desen, kol, yaka dahil; `fromDesign`). Kaleci kendi formasını giyer. */
+  kit: Kit;
 }
 
 // Tüm kartlar tek bir tuvali paylaşır. Stadyum, seyirci ve hareket paketini yükleme.
@@ -33,11 +42,17 @@ async function createStudio(size = 240) {
   const camera = new THREE.PerspectiveCamera(26, 1, 0.01, 10);
   const rigs = new Map<string, PlayerRig>();
   return {
-    render({ id, position, primary, secondary }: Subject, turn = 0) {
+    render({ id, position, kit: outfield }: Subject, turn = 0) {
       for (const r of rigs.values()) r.group.visible = false;
       const keeper = position === "GK";
-      const kit = keeper ? { primary: "#078775", secondary: "#ffffff" } : { primary, secondary };
-      const k = kit.primary + kit.secondary + keeper;
+      const kit: Kit = keeper
+        ? {
+            primary: "#078775",
+            secondary: "#ffffff",
+            ...(outfield.crest ? { crest: outfield.crest } : {}),
+          }
+        : outfield;
+      const k = JSON.stringify(kit) + keeper;
       let rig = rigs.get(k);
       if (!rig) {
         rig = modelRig(scene, player!, {
@@ -103,7 +118,9 @@ export function requestPortrait(
       try {
         const instance = await current;
         if (signal.aborted) return;
-        const url = instance.render(subject).toDataURL("image/webp", 0.9);
+        const ready = await prepared(subject);
+        if (signal.aborted) return;
+        const url = instance.render(ready).toDataURL("image/webp", 0.9);
         if (cache.size >= 72) cache.delete(cache.keys().next().value!);
         cache.set(k, url);
         show(url);
@@ -129,6 +146,8 @@ export async function filmPortrait(
   const ctx = canvas.getContext("2d");
   if (!ctx || signal.aborted) return;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const ready = await prepared(subject);
+  if (signal.aborted) return;
   const stage = await createStudio(canvas.width);
   try {
     let start: number | undefined;
@@ -140,7 +159,7 @@ export async function filmPortrait(
       previous = now;
       start ??= now;
       const t = motion.matches ? 1 : Math.min(1, (now - start) / 2100);
-      const image = stage.render(subject, -0.52 * (1 - t) ** 3 + 0.105 * Math.sin(Math.PI * t));
+      const image = stage.render(ready, -0.52 * (1 - t) ** 3 + 0.105 * Math.sin(Math.PI * t));
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(image, 0, 0);
       canvas.dataset.ready = "true";

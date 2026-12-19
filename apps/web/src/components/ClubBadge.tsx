@@ -10,7 +10,8 @@ import { CrestView } from "./Crest";
 type BadgeClub = Pick<Club, "shortName" | "primaryColor" | "secondaryColor" | "crest"> & {
   id?: string;
 };
-type Size = "sm" | "md" | "lg";
+/** `row`: liste satırı; telefonda 40, geniş ekranda 48 piksel. */
+type Size = "sm" | "md" | "lg" | "row" | "card";
 
 /**
  * Kulübün arması (GAME_DESIGN › Kulüp arması) ya da arma yoksa kısa adı forma renkleriyle;
@@ -55,6 +56,8 @@ function BadgeView({
           size === "sm" && "size-7",
           size === "md" && "size-9",
           size === "lg" && "size-12",
+          size === "row" && "size-10 sm:size-12",
+          size === "card" && "size-14 sm:size-16",
         )}
       >
         <CrestView crest={club.crest} club={club} className="size-full" title={club.shortName} />
@@ -70,6 +73,8 @@ function BadgeView({
         size === "sm" && "h-7 w-10 text-[11px]",
         size === "md" && "h-9 w-12 text-xs",
         size === "lg" && "h-12 w-16 text-sm",
+        size === "row" && "h-10 w-14 text-xs sm:h-12 sm:w-16 sm:text-sm",
+        size === "card" && "h-14 w-20 text-sm sm:h-16 sm:w-24",
       )}
       style={readablePair(
         club.primaryColor,

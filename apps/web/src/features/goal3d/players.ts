@@ -1,3 +1,4 @@
+import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { dribbleStep, runningStyle } from "./gait";
@@ -33,6 +34,10 @@ export interface Kit {
   collarColor?: string;
   /** Sırt numarasının rengi; yoksa numara çizilmez. */
   numberColor?: string;
+  /** Yüklenen ön yüz görseli: varsa renkler görselden okunur (`kit-image.ts`). */
+  imageUrl?: string;
+  /** Göğüsteki arma: kulübün arması ya da kısa adlı kalkan (`crest-texture.tsx`). */
+  crest?: KitCrest;
 }
 
 export interface PlayerRig {
@@ -84,8 +89,8 @@ export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
   const h = pick([home.primary, away.primary]);
   const a = pick([home.primary, away.primary, h]);
   return {
-    home: { primary: h, secondary: "#111827" },
-    away: { primary: a, secondary: "#111827" },
+    home: { primary: h, secondary: "#111827", ...(home.crest ? { crest: home.crest } : {}) },
+    away: { primary: a, secondary: "#111827", ...(away.crest ? { crest: away.crest } : {}) },
   };
 }
 

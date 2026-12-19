@@ -4,7 +4,7 @@ import type { OpeningData } from "../match/MatchOpening";
 import { dressPlayer } from "./appearance";
 import { loadGoalAssets } from "./assets";
 import { entranceStep, EXIT_SECONDS } from "./entrance-motion";
-import { fromDesign } from "./kit";
+import { fromDesign, kitCrestOf } from "./kit";
 import { contactShadows } from "./pitch-details";
 import { keeperKits } from "./players";
 import { buildStands } from "./stands";
@@ -161,14 +161,16 @@ export async function prepareEntrance(
   turf.rotation.x = -Math.PI / 2;
   turf.position.set(0, -0.015, 50);
   scene.add(turf);
-  const kit = (side: "home" | "away") =>
-    data.kits
+  const kit = (side: "home" | "away") => ({
+    ...(data.kits
       ? fromDesign(data.kits[side])
       : {
           primary: data[side].primaryColor,
           secondary: data[side].secondaryColor,
           numberColor: "#ffffff",
-        };
+        }),
+    crest: kitCrestOf(data[side]),
+  });
   const kits = { home: kit("home"), away: kit("away") };
   const keepers = keeperKits(kits.home, kits.away);
   const stands = buildStands(kits.home, kits.away, assets.crowd, true);
