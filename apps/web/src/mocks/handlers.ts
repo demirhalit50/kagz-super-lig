@@ -2299,6 +2299,14 @@ export const handlers = [
     if (!r.ok) return error(r.status, r.code, r.message);
     return r.bet;
   }),
+  handle(contract.listManagerActivity, () => {
+    const user = session.user();
+    if (!user) return error(401, "unauthorized", "Giriş yapmalısın");
+    if (user.role === "guest") return error(403, "forbidden", "Bu işlem için yetkin yok");
+    return clubs
+      .filter((c) => c.ownerName && !c.isBot)
+      .map((c) => ({ clubId: c.id, minutesAgo: c.id === user.clubId ? 0 : 132 }));
+  }),
   handle(contract.listVoiceRooms, () => {
     const user = session.user();
     if (!user) return error(401, "unauthorized", "Giriş yapmalısın");

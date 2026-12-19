@@ -49,6 +49,16 @@ export type VoiceRoom = z.infer<typeof VoiceRoomSchema>;
 /** Lig odası, açık maç odaları ve 24 saat içinde açılacak maç odaları. */
 export const VoiceRoomsSchema = z.array(VoiceRoomSchema).max(100);
 
+/** Yalnızca kulüp ve geçen dakika paylaşılır. İlk etkinliğe kadar süre bilinmez. */
+export const ManagerActivitySchema = z.array(
+  z
+    .object({
+      clubId: IdSchema,
+      minutesAgo: z.number().int().nonnegative().nullable(),
+    })
+    .strict(),
+);
+
 export const VoiceTokenSchema = z
   .object({
     roomId: IdSchema,

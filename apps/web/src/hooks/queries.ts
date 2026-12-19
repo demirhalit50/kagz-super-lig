@@ -1763,6 +1763,15 @@ export const useSaveAgeOutDecision = () =>
       }),
   );
 
+export const useManagerActivity = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["voice-managers"],
+    queryFn: () => api.listManagerActivity(),
+    refetchInterval: 60_000,
+    enabled,
+    retry: false,
+  });
+
 /** Sesli odalar: lig odası ve maç odaları (açılış saatleri değiştiği için 30 sn'de bir). */
 export const useVoiceRooms = (enabled = true) =>
   useQuery({

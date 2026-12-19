@@ -1,4 +1,8 @@
 import { contract } from "@kagz/shared";
+import { and, eq, ne } from "drizzle-orm";
+import { activeClub } from "../db/active-clubs";
+import { clubs, users } from "../db/schema";
+import { forbidden } from "../http/errors";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { registerRoute } from "../http/route";
@@ -10,6 +14,20 @@ export function voiceRoutes(app: FastifyInstance, deps: AppDeps) {
   const { db } = deps;
   const backend = deps.voice !== undefined ? deps.voice : liveKitFromConfig(deps.config);
   const clock = () => deps.now?.() ?? new Date();
+
+  registerRoute(app, contract.listManagerActivity, async ({ user }) => {
+    if (!user || user.role === "guest") throw forbidden();
+    const rows = await db
+      .select({ clubId: clubs.id, seen: users.lastSeenAt })
+      .from(clubs)
+      .innerJoin(users, eq(clubs.ownerUserId, users.id))
+      .where(and(activeClub(), eq(clubs.isBot, false), ne(users.role, "guest")));
+    const now = clock().getTime();
+    return rows.map(({ clubId, seen }) => ({
+      clubId,
+      minutesAgo: seen ? Math.max(0, Math.floor((now - seen.getTime()) / 60_000)) : null,
+    }));
+  });
 
   registerRoute(app, contract.listVoiceRooms, async () => listVoiceRooms(db, backend, clock()));
 

@@ -152,6 +152,13 @@ const leagueCard = async () =>
   (await screen.findByText("Lig odası", { selector: "ul span" })).closest("li")!;
 
 describe("Ses ekranı", () => {
+  it("yalnızca menajerleri ve oyundaki son etkinliği gösterir", async () => {
+    renderVoice();
+    const panel = within(await screen.findByRole("region", { name: "Menajerler · Son görülme" }));
+    expect(panel.getAllByRole("listitem")).toHaveLength(2);
+    expect(panel.getByText("Çevrimiçi")).toBeInTheDocument();
+    expect(panel.getByText("2 saat önce")).toBeInTheDocument();
+  });
   it("odaya mikrofon kapalı girilir, aç-kapa çalışır, ayrılınca şerit kaybolur", async () => {
     renderVoice();
     fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
