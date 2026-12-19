@@ -81,6 +81,7 @@ export async function loadSessionUser(
   const [row] = await db
     .select({
       id: users.id,
+      lastSeenAt: users.lastSeenAt,
       email: users.email,
       displayName: users.displayName,
       role: users.role,
@@ -93,7 +94,23 @@ export async function loadSessionUser(
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
-  const { totpEnabled, favoriteClubId, ...base } = row;
+  const { totpEnabled, favoriteClubId, lastSeenAt, ...base } = row;
+  // Aynı anda gelen istekler dahil, menajer başına dakikada en fazla bir yazma.
+  if (base.clubId && base.role !== "guest") {
+    const now = policy.now();
+    const cutoff = new Date(now.getTime() - 60_000);
+    if (!lastSeenAt || lastSeenAt <= cutoff) {
+      await db
+        .update(users)
+        .set({ lastSeenAt: now })
+        .where(
+          and(
+            eq(users.id, userId),
+            sql`(${users.lastSeenAt} is null or ${users.lastSeenAt} <= ${cutoff.toISOString()})`,
+          ),
+        );
+    }
+  }
   // Favori takım yalnızca misafirde döner (henüz seçmediyse null).
   const user = base.role === "guest" ? { ...base, favoriteClubId } : base;
   if (user.role !== "admin") return { user, adminAccess: null };

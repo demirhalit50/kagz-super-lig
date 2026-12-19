@@ -120,6 +120,7 @@ export const auctionStatus = pgEnum("auction_status", ["scheduled", "open", "clo
 // --- Kullanıcılar ve oturumlar ---
 
 export const users = pgTable("users", {
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   id: id(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),

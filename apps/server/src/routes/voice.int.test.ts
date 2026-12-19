@@ -123,6 +123,26 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
     await close?.();
   });
 
+  it("menajer etkinliği giriş gerektirir, zaman damgası paylaşmaz", async () => {
+    const url = "/api/voice/managers";
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
+    const start = clock;
+    try {
+      await userIdOf(cookieA);
+      clock = new Date(start.getTime() + 125_000);
+      const res = await app.inject({ method: "GET", url, headers: { cookie: cookieC } });
+      expect(res.json()).toEqual(
+        expect.arrayContaining([
+          { clubId: A.id, minutesAgo: 2 },
+          { clubId: B.id, minutesAgo: null },
+          { clubId: C.id, minutesAgo: 0 },
+        ]),
+      );
+    } finally {
+      clock = start;
+    }
+  });
+
   it("ses sunucusu yoksa odalar kapalı görünür, token verilmez", async () => {
     expect(liveKitFromConfig({})).toBeNull();
     expect(

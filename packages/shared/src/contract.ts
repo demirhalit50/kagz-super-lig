@@ -210,7 +210,12 @@ import {
   LiveBoardSchema,
   PlaceLiveBetBodySchema,
 } from "./live-betting";
-import { AdminVoiceKickBodySchema, VoiceRoomsSchema, VoiceTokenSchema } from "./voice";
+import {
+  AdminVoiceKickBodySchema,
+  ManagerActivitySchema,
+  VoiceRoomsSchema,
+  VoiceTokenSchema,
+} from "./voice";
 import { SeasonAwardsQuerySchema, SeasonAwardsSchema, VoteAwardBodySchema } from "./awards";
 import { AnswerPressBodySchema, PressConferenceSchema } from "./press";
 import {
@@ -1677,6 +1682,12 @@ export const contractPart2 = {
     body: AdminClearBannerBodySchema,
     response: OkSchema,
     access: "admin",
+  }),
+  listManagerActivity: endpoint({
+    method: "GET",
+    path: "/voice/managers",
+    response: ManagerActivitySchema,
+    access: "user",
   }),
   /** Sesli odalar: lig odası ve maç odaları (açık ya da 24 saat içinde açılacak). */
   listVoiceRooms: endpoint({

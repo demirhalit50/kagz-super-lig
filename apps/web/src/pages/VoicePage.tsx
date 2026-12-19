@@ -6,8 +6,16 @@ import {
   voiceRoomTitle,
   VoiceRoomCard,
 } from "@/features/voice/VoiceUi";
-import { useMe, useVoiceRooms } from "@/hooks/queries";
+import { useManagerActivity, useMe, useVoiceRooms } from "@/hooks/queries";
 import { ErrorBox, LoadingList, PageTitle } from "./common";
+
+function lastSeen(minutes: number | null) {
+  if (minutes === null) return "—";
+  if (minutes < 2) return "Çevrimiçi";
+  if (minutes < 60) return minutes + " dk önce";
+  if (minutes < 1440) return Math.floor(minutes / 60) + " saat önce";
+  return Math.floor(minutes / 1440) + " gün önce";
+}
 
 /** Sesli odalar (GAME_DESIGN › Sesli lobiler): lig odası ve maç odaları. */
 export function VoicePage() {
@@ -15,6 +23,21 @@ export function VoicePage() {
   const v = useVoice();
   const me = useMe();
   const clubs = useClubMap();
+  const canView = !!me.data?.user && me.data.user.role !== "guest";
+  const activity = useManagerActivity(canView);
+  const managers =
+    canView && activity.isSuccess
+      ? activity.data
+          .flatMap(({ clubId, minutesAgo }) => {
+            const club = clubs.get(clubId);
+            return club?.ownerName && !club.isBot ? [{ club, minutesAgo }] : [];
+          })
+          .sort(
+            (a, b) =>
+              (a.minutesAgo ?? Infinity) - (b.minutesAgo ?? Infinity) ||
+              a.club.name.localeCompare(b.club.name, "tr"),
+          )
+      : [];
   const isAdmin = me.data?.user?.role === "admin";
 
   return (
@@ -61,6 +84,24 @@ export function VoicePage() {
         )}
       </section>
 
+      {managers.length > 0 && (
+        <section aria-labelledby="voice-managers" className="border-t border-border pt-3">
+          <h2 id="voice-managers" className="mb-1 text-xs font-medium text-muted">
+            Menajerler · Son görülme
+          </h2>
+          <ul className="grid gap-x-8 sm:grid-cols-2">
+            {managers.map(({ club, minutesAgo }) => (
+              <li key={club.id} className="flex min-w-0 items-center gap-2 py-1 text-xs">
+                <span className="shrink-0 text-[10px] text-muted">{club.shortName}</span>
+                <span className="truncate">{club.ownerName}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-muted tabular-nums">
+                  {lastSeen(minutesAgo)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="flex gap-2 text-xs text-muted">
         <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden />
         Odaya mikrofonun kapalı girersin. Konuşmalar kaydedilmez. Birini yalnızca kendin için
