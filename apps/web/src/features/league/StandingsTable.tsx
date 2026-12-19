@@ -7,7 +7,7 @@ import {
 } from "@kagz/shared";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { Link } from "react-router";
-import { ClubBadge } from "@/components/ClubBadge";
+import { MatchdayBadge } from "@/components/ClubBadge";
 import { cn } from "@/lib/utils";
 import { ZONE_BAR } from "./Divisions";
 
@@ -72,7 +72,7 @@ export function StandingsTable({
               Y
             </Th>
             <Th title="Averaj">AV</Th>
-            <Th title="Puan" className="pr-3">
+            <Th title="Puan" className="w-11 pr-2 pl-1 text-center sm:w-16 sm:pr-3 sm:pl-3">
               P
             </Th>
             <th scope="col" className={cn(wide, "py-2 pr-3 text-left font-medium")}>
@@ -88,7 +88,10 @@ export function StandingsTable({
             return (
               <tr
                 key={r.clubId}
-                className={cn("border-b border-border/50 last:border-0", own && "bg-home/10")}
+                className={cn(
+                  "border-b border-border/50 last:border-0",
+                  own ? "bg-home/15" : "hover:bg-surface-2/60",
+                )}
                 aria-current={own ? "true" : undefined}
               >
                 <td className="relative py-1 text-center text-muted">
@@ -109,10 +112,15 @@ export function StandingsTable({
                 </td>
                 <td className="max-w-0 py-1">
                   <Link to={`/clubs/${r.clubId}`} className="flex min-h-11 items-center gap-2 pr-1">
-                    {club && <ClubBadge club={club} size="sm" />}
-                    <span className={cn("truncate", own && "font-semibold")}>
+                    {club && <MatchdayBadge club={club} size="md" />}
+                    <span className={cn("truncate", own && "font-bold")}>
                       {club?.name ?? r.clubId}
                     </span>
+                    {own && (
+                      <span className="hidden shrink-0 rounded bg-home px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-background md:inline">
+                        SEN
+                      </span>
+                    )}
                     {r.deduction !== undefined && (
                       <span className="shrink-0 text-xs font-semibold text-danger">
                         −{r.deduction}
@@ -127,8 +135,28 @@ export function StandingsTable({
                 <Td className={wide}>{r.lost}</Td>
                 <Td className={wide}>{r.goalsFor}</Td>
                 <Td className={wide}>{r.goalsAgainst}</Td>
-                <Td>{r.goalDifference > 0 ? `+${r.goalDifference}` : r.goalDifference}</Td>
-                <Td className="pr-3 font-display font-bold">{r.points}</Td>
+                <Td
+                  className={cn(
+                    r.goalDifference > 0 && "text-success",
+                    r.goalDifference < 0 && "text-danger",
+                  )}
+                >
+                  {r.goalDifference > 0
+                    ? `+${r.goalDifference}`
+                    : r.goalDifference < 0
+                      ? `−${-r.goalDifference}`
+                      : 0}
+                </Td>
+                <td className="py-1 pr-2 pl-1 text-center sm:pr-3 sm:pl-3">
+                  <span
+                    className={cn(
+                      "inline-flex h-7 min-w-8 items-center justify-center rounded-md px-1 font-display font-bold",
+                      own ? "bg-home text-background" : "bg-surface-2",
+                    )}
+                  >
+                    {r.points}
+                  </span>
+                </td>
                 <td className={cn(wide, "py-1 pr-3")}>
                   <span
                     className="flex gap-0.5"

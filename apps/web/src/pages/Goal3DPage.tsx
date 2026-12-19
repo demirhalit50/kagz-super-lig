@@ -8,7 +8,7 @@ import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
 import { Highlights3D } from "@/features/goal3d/Highlights3D";
 import type { Kit } from "@/features/goal3d/players";
 import { wornKits } from "@/features/match/worn-kits";
-import { fromDesign } from "@/features/goal3d/kit";
+import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
 import { useClubs, useMatch, useMatchReplay } from "@/hooks/queries";
 import { ErrorBox, LoadingList } from "./common";
 
@@ -39,11 +39,17 @@ export function Goal3DPage() {
   const wornHome = worn?.home;
   const wornAway = worn?.away;
   const homeKit = useMemo(
-    () => (wornHome ? fromDesign(wornHome) : kitOf(home, "#3b82f6")),
+    () => ({
+      ...(wornHome ? fromDesign(wornHome) : kitOf(home, "#3b82f6")),
+      crest: kitCrestOf(home),
+    }),
     [wornHome, home],
   );
   const awayKit = useMemo(
-    () => (wornAway ? fromDesign(wornAway) : kitOf(away, "#f97316")),
+    () => ({
+      ...(wornAway ? fromDesign(wornAway) : kitOf(away, "#f97316")),
+      crest: kitCrestOf(away),
+    }),
     [wornAway, away],
   );
   const clip =

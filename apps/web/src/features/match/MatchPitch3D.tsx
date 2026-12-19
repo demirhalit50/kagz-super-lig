@@ -23,7 +23,7 @@ import type { ClipAction } from "../goal3d/clip";
 import { fromDesign } from "../goal3d/kit";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { eventCountAt } from "./replay";
-import { KitColorsContext, WornKitsContext, type PitchSlot } from "./Pitch";
+import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
 const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
 type Angle = keyof typeof angles;
@@ -76,21 +76,24 @@ export function MatchPitch3D({
   const [mode, setMode] = useState<Angle>("broadcast");
   const worn = useContext(WornKitsContext);
   const { home: homeColor, away: awayColor } = useContext(KitColorsContext);
+  const crests = useContext(KitCrestsContext);
   const home = worn?.home,
     away = worn?.away;
   const kits = useMemo(() => {
     const colors = { home: homeColor, away: awayColor };
     const kit = (side: Side) => {
       const design = side === "home" ? home : away;
-      if (design && !colors[side]) return fromDesign(design);
+      const crest = crests[side];
+      if (design && !colors[side]) return { ...fromDesign(design), ...(crest ? { crest } : {}) };
       return {
         primary: colors[side] ?? (side === "home" ? "#3b82f6" : "#f97316"),
         secondary: "#ffffff",
         numberColor: "#ffffff",
+        ...(crest ? { crest } : {}),
       };
     };
     return { home: kit("home"), away: kit("away") };
-  }, [home, away, homeColor, awayColor]);
+  }, [home, away, homeColor, awayColor, crests]);
   const currentLineup = useRef(lineups);
   useLayoutEffect(() => {
     currentLineup.current = lineups;

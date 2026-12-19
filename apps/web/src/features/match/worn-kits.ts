@@ -19,7 +19,12 @@ export function wornKits(
   away: Club | undefined,
 ): Record<Side, KitDesign> | null {
   if (!isFeatureReady("kits")) return null;
-  if (match?.kits) return match.kits;
+  // Sunucu formayı görselsiz dondurur: şablon aynıysa kulübün yüklediği görsel geri bağlanır.
+  if (match?.kits)
+    return {
+      home: withUploadedImages(match.kits.home, home),
+      away: withUploadedImages(match.kits.away, away),
+    };
   if (!home || !away) return null;
   return matchKits(clubKits(home), clubKits(away));
 }

@@ -1,3 +1,4 @@
+import type { KitCrest } from "@/features/goal3d/kit";
 import {
   memo,
   createContext,
@@ -34,6 +35,8 @@ export const KitColorsContext = createContext<Partial<Record<Side, string>>>({})
  * numaralar numara renginde çizilir. Trol rengi (`KitColorsContext`) bunu ezer. Yoksa tema renkleri.
  */
 export const WornKitsContext = createContext<Record<Side, KitDesign> | null>(null);
+/** 3D sahada formanın göğsündeki armalar (kulübün arması ya da kısa adlı kalkan). */
+export const KitCrestsContext = createContext<Partial<Record<Side, KitCrest>>>({});
 
 /**
  * Ev sahibinin maskotu (GAME_DESIGN › Kulüp maskotu ve sloganı): 2D sahada ev sahibi tribünü
