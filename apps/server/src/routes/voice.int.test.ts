@@ -10,7 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, fixtures, matches, voiceNotices } from "../db/schema";
+import { auditLog, fixtures, matches, voiceKicks, voiceNotices } from "../db/schema";
 import { runMatchday } from "../jobs/matchday";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import {
@@ -28,13 +28,14 @@ import { closeEndedMatchRooms } from "../voice/rooms";
 const MIN = 60_000;
 
 /**
- * Sahte LiveKit: verilen token'ları, çıkarılanları ve silinen odaları saklar; odada `people.count`
+ * Sahte LiveKit: verilen token'ları, çıkarılanları, paylaşımı durdurulanları ve silinen odaları saklar; odada `people.count`
  * kişi var (varsayılan 2, testler değiştirir). `active` ses sunucusunda o an açık duran odalardır
  * (testler doldurur; silinen oda düşer).
  */
 function fakeVoice() {
   const tokens: Parameters<VoiceBackend["token"]>[0][] = [];
   const removed: [string, string][] = [];
+  const stopped: [string, string][] = [];
   const active = new Set<string>();
   const closed: string[] = [];
   const people = { count: 2 };
@@ -50,6 +51,9 @@ function fakeVoice() {
     async remove(roomId, identity) {
       removed.push([roomId, identity]);
     },
+    async stopShare(roomId, identity) {
+      stopped.push([roomId, identity]);
+    },
     async activeRooms() {
       return [...active];
     },
@@ -58,7 +62,7 @@ function fakeVoice() {
       active.delete(roomId);
     },
   };
-  return { backend, tokens, removed, active, closed, people };
+  return { backend, tokens, removed, stopped, active, closed, people };
 }
 
 describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
@@ -278,6 +282,41 @@ describe.runIf(HAS_TEST_DB)("sesli lobiler (gerçek veritabanı)", () => {
     expect((await kick("oda-yok", target)).statusCode).toBe(404);
     expect(
       (await kick(LEAGUE_VOICE_ROOM_ID, "00000000-0000-4000-8000-000000000000")).statusCode,
+    ).toBe(404);
+  });
+
+  it("admin ekran paylaşımını durdurur: kişi odada kalır, işlem kaydına yazılır", async () => {
+    const target = await userIdOf(cookieC);
+    const stop = (roomId: string, userId: string, cookie = adminCookie) =>
+      app.inject({
+        method: "POST",
+        url: `/api/admin/voice/rooms/${roomId}/stop-share`,
+        headers: { cookie },
+        payload: { userId, reason: "Uygunsuz görüntü paylaştı" },
+      });
+    expect((await stop(LEAGUE_VOICE_ROOM_ID, target, cookieA)).statusCode).toBe(403);
+
+    const removedBefore = voice.removed.length;
+    const kicksBefore = (await db.select().from(voiceKicks)).length;
+    const res = await stop(LEAGUE_VOICE_ROOM_ID, target);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true });
+    expect(voice.stopped).toContainEqual([LEAGUE_VOICE_ROOM_ID, target]);
+    expect(voice.removed).toHaveLength(removedBefore);
+    const [audit] = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "voice.stopShare"))
+      .orderBy(desc(auditLog.id))
+      .limit(1);
+    expect(audit).toMatchObject({ target: LEAGUE_VOICE_ROOM_ID });
+    expect(audit!.after).toMatchObject({ userId: target, reason: "Uygunsuz görüntü paylaştı" });
+    // Giriş yasağı yok: odadan çıkarılmaz, yasak kaydı düşmez.
+    expect(await db.select().from(voiceKicks)).toHaveLength(kicksBefore);
+
+    expect((await stop("oda-yok", target)).statusCode).toBe(404);
+    expect(
+      (await stop(LEAGUE_VOICE_ROOM_ID, "00000000-0000-4000-8000-000000000000")).statusCode,
     ).toBe(404);
   });
 

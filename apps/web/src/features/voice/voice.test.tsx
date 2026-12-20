@@ -124,6 +124,25 @@ describe("sesli odalar (mock)", () => {
       }),
     ).rejects.toMatchObject({ status: 404, code: "not_found" });
   });
+  it("admin ekran paylaşımını durdurur: kişi odada kalır, işlem kaydına yazılır", async () => {
+    await api.adminStopVoiceShare({
+      params: { roomId: LEAGUE_VOICE_ROOM_ID },
+      body: { userId: "user-3", reason: "Uygunsuz görüntü paylaştı" },
+    });
+    const log = (await api.getAuditLog({ query: { limit: 1 } })).entries[0]!;
+    expect(log).toMatchObject({
+      action: "voice.stopShare",
+      target: LEAGUE_VOICE_ROOM_ID,
+      after: { userId: "user-3", reason: "Uygunsuz görüntü paylaştı" },
+    });
+    expect((await api.listVoiceRooms())[0]!.participantCount).toBe(3);
+    await expect(
+      api.adminStopVoiceShare({
+        params: { roomId: LEAGUE_VOICE_ROOM_ID },
+        body: { userId: "user-yok", reason: "Uygunsuz görüntü" },
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
 });
 
 const renderVoice = (qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
@@ -282,6 +301,109 @@ describe("Ses ekranı", () => {
     chime.mockRestore();
     bye.mockRestore();
     hold.mockRestore();
+  });
+
+  describe("ekran paylaşımı", () => {
+    /** Bilgisayar tarayıcısı: ekran paylaşımı var (jsdom'da `mediaDevices` yok, telefon gibi). */
+    const withDisplayMedia = () =>
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getDisplayMedia: vi.fn() },
+      });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    });
+
+    it("başkasının ekranı izlenir; admin durdurunca izleme kapanır, sonra sen paylaşırsın", async () => {
+      withDisplayMedia();
+      renderVoice();
+      fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+      const bar = await screen.findByRole("region", { name: "Ses odası" });
+      // Mock lig odasında Emre paylaşıyor: aynı anda tek paylaşım, sen paylaşamazsın.
+      expect(
+        await within(bar).findByRole("button", { name: "Başkası ekranını paylaşıyor" }),
+      ).toBeDisabled();
+      expect(within(bar).getByText("Emre ekranını paylaşıyor")).toBeInTheDocument();
+
+      fireEvent.click(within(bar).getByRole("button", { name: "Emre ekranını izle" }));
+      expect(screen.getByRole("dialog", { name: "Emre ekranı" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "İzlemeyi kapat" }));
+      expect(screen.queryByRole("dialog", { name: "Emre ekranı" })).toBeNull();
+
+      // Listeden de izlenir; admin durdurunca izleme kendiliğinden kapanır.
+      const list = screen.getByRole("list", { name: "Odadaki kişiler" });
+      fireEvent.click(within(list).getByRole("button", { name: "Emre ekranını izle" }));
+      expect(screen.getByRole("dialog", { name: "Emre ekranı" })).toBeInTheDocument();
+      fireEvent.click(within(list).getByRole("button", { name: "Emre ekran paylaşımını durdur" }));
+      const sheet = screen.getByRole("dialog", { name: "Emre ekran paylaşımı durdurulsun mu?" });
+      fireEvent.change(within(sheet).getByLabelText("Gerekçe"), {
+        target: { value: "Uygunsuz görüntü paylaştı" },
+      });
+      fireEvent.click(within(sheet).getByRole("button", { name: "Durdur" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emre ekranı" })).toBeNull());
+      expect(within(list).getByText("Emre")).toBeInTheDocument();
+      expect(within(list).queryByText(/ekranını paylaşıyor/)).toBeNull();
+
+      const share = await within(bar).findByRole("button", { name: "Ekranını paylaş" });
+      fireEvent.click(share);
+      expect(
+        await within(bar).findByRole("button", { name: "Ekran paylaşımını durdur" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(within(list).getByText(/ekranını paylaşıyor/)).toBeInTheDocument();
+      // Kendi ekranını izleme düğmesi yok.
+      expect(screen.queryByRole("button", { name: /ekranını izle/ })).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "Ekran paylaşımını durdur" }));
+      expect(await within(bar).findByRole("button", { name: "Ekranını paylaş" })).toBeEnabled();
+    });
+
+    it("admin senin paylaşımını durdurursa bu bağlantıda yeniden paylaşamazsın", async () => {
+      withDisplayMedia();
+      const sessions: FakeVoiceSession[] = [];
+      const orig = FakeVoiceSession.prototype.subscribe;
+      const sub = vi.spyOn(FakeVoiceSession.prototype, "subscribe").mockImplementation(function (
+        this: FakeVoiceSession,
+        cb,
+      ) {
+        sessions.push(this);
+        return orig.call(this, cb);
+      });
+      renderVoice();
+      fireEvent.click(within(await liveCard()).getByRole("button", { name: "Katıl" }));
+      const bar = await screen.findByRole("region", { name: "Ses odası" });
+      fireEvent.click(await within(bar).findByRole("button", { name: "Ekranını paylaş" }));
+      await within(bar).findByRole("button", { name: "Ekran paylaşımını durdur" });
+
+      act(() => sessions[0]!.revokeShare());
+      expect(
+        await within(bar).findByRole("button", { name: "Admin paylaşımını durdurdu" }),
+      ).toBeDisabled();
+      sub.mockRestore();
+    });
+
+    it("paylaşım seçiminden vazgeçmek hata göstermez; başka hata gösterir", async () => {
+      withDisplayMedia();
+      const spy = vi
+        .spyOn(FakeVoiceSession.prototype, "setScreenShare")
+        .mockRejectedValueOnce(new DOMException("vazgeçti", "NotAllowedError"))
+        .mockRejectedValueOnce(new Error("bozuk"));
+      renderVoice();
+      fireEvent.click(within(await liveCard()).getByRole("button", { name: "Katıl" }));
+      const bar = await screen.findByRole("region", { name: "Ses odası" });
+      fireEvent.click(await within(bar).findByRole("button", { name: "Ekranını paylaş" }));
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "Ekranını paylaş" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Ekran paylaşılamadı");
+      spy.mockRestore();
+    });
+
+    it("telefonda (ekran paylaşımı yok) paylaş düğmesi görünmez, izlenir", async () => {
+      renderVoice();
+      fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+      const bar = await screen.findByRole("region", { name: "Ses odası" });
+      expect(await within(bar).findByRole("button", { name: "Emre ekranını izle" })).toBeEnabled();
+      expect(within(bar).queryByRole("button", { name: /paylaş/ })).toBeNull();
+    });
   });
 
   it("maç bitip oda listeden düşünce bağlantı kapanır", async () => {

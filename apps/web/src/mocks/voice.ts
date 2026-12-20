@@ -30,6 +30,8 @@ export interface MockVoiceParticipant {
   identity: string;
   name: string;
   canSpeak: boolean;
+  /** Ekranını paylaşıyor mu (mock'ta lig odasında Emre paylaşır; izleme denensin diye). */
+  sharing?: boolean;
 }
 
 /** Odadaki sahte kişiler (çıkarılanlar düşer). */
@@ -47,7 +49,7 @@ function participantsOf(roomId: string): MockVoiceParticipant[] {
   if (!list) {
     list =
       roomId === LEAGUE_VOICE_ROOM_ID
-        ? FAKE_MEMBERS.map((m) => ({ ...m, canSpeak: true }))
+        ? FAKE_MEMBERS.map((m) => ({ ...m, canSpeak: true, sharing: m.identity === "user-3" }))
         : FAKE_MEMBERS.slice(0, 2).map((m) => ({ ...m, canSpeak: true }));
     present.set(roomId, list);
   }
@@ -149,6 +151,26 @@ export function banFromVoice(roomId: string, userId: string, until: number) {
   let m = kicked.get(roomId);
   if (!m) kicked.set(roomId, (m = new Map()));
   m.set(userId, until);
+}
+
+/** Admin paylaşımı durdurur: kişi odada kalır (gerçekte LiveKit izni yalnızca mikrofona iner). */
+export function stopVoiceShare(
+  fixtures: Fixture[],
+  admin: User,
+  roomId: string,
+  userId: string,
+  rules: VoiceRules,
+  now = Date.now(),
+): { ok: true; name: string } | Fail {
+  const room = voiceRooms(fixtures, admin, rules, now).find((r) => r.id === roomId);
+  const list = room?.open ? participantsOf(roomId) : [];
+  const target = list.find((p) => p.identity === userId);
+  if (!target) return { ok: false, status: 404, code: "not_found", message: "Bu kişi odada değil" };
+  present.set(
+    roomId,
+    list.map((p) => (p.identity === userId ? { ...p, sharing: false } : p)),
+  );
+  return { ok: true, name: target.name };
 }
 
 export function kickFromVoice(

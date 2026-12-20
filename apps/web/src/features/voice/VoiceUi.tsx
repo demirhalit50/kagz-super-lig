@@ -5,13 +5,33 @@ import {
   type Club,
   type VoiceRoom,
 } from "@kagz/shared";
-import { Headphones, Mic, MicOff, PhoneOff, UserX, Volume2, VolumeX } from "lucide-react";
-import { useState } from "react";
+import {
+  Headphones,
+  Maximize2,
+  Mic,
+  MicOff,
+  MonitorOff,
+  MonitorPlay,
+  PhoneOff,
+  ScreenShare,
+  ScreenShareOff,
+  UserX,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionSheet, fieldClass } from "@/features/admin/ActionSheet";
-import { useClubs, useKickVoiceParticipant, useVoiceRooms } from "@/hooks/queries";
+import { enterLandscape, isTouchPhone } from "@/features/match/landscape";
+import {
+  useClubs,
+  useKickVoiceParticipant,
+  useStopVoiceShare,
+  useVoiceRooms,
+} from "@/hooks/queries";
 import { formatKickoff } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { VoiceParticipant } from "./session";
@@ -30,32 +50,155 @@ export function useClubMap(): ReadonlyMap<string, Club> {
   return new Map((clubs.data ?? []).map((c) => [c.id, c]));
 }
 
-/** Odadayken alt menünün üstünde duran şerit: oda adı, mikrofon, ayrıl. */
+/**
+ * Odadayken alt menünün üstünde duran şerit: oda adı, paylaşılan ekranı izle, ekranını paylaş
+ * (yalnızca bilgisayarda), mikrofon, ayrıl.
+ */
 export function VoiceBar() {
   const v = useVoice();
   const clubs = useClubMap();
   if (v.status === "idle" || !v.room) return null;
   const speaking = v.participants.filter((p) => p.speaking && !v.mutedIds.has(p.identity));
+  const remoteSharer = v.sharers.find((p) => !p.isSelf);
+  return (
+    <>
+      <div
+        role="region"
+        aria-label="Ses odası"
+        className="vv-pin fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-1 rounded-xl border border-border bg-surface p-1 pl-3 shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:w-96"
+      >
+        <Link to="/voice" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+          <span className="truncate text-sm font-semibold">{voiceRoomTitle(v.room, clubs)}</span>
+          <span className="truncate text-xs text-muted">
+            {v.status === "connecting"
+              ? "Bağlanıyor…"
+              : speaking.length
+                ? `Konuşuyor: ${speaking.map((p) => p.name).join(", ")}`
+                : remoteSharer
+                  ? `${remoteSharer.name} ekranını paylaşıyor`
+                  : `${v.participants.length} kişi${v.canSpeak ? "" : " · dinleyicisin"}`}
+          </span>
+        </Link>
+        {remoteSharer && (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label={`${remoteSharer.name} ekranını izle`}
+            onClick={() => v.watch(remoteSharer.identity)}
+          >
+            <MonitorPlay />
+          </Button>
+        )}
+        <ShareButton />
+        <MicButton />
+        <Button variant="ghost" size="icon" aria-label="Odadan ayrıl" onClick={v.leave}>
+          <PhoneOff className="text-danger" />
+        </Button>
+      </div>
+      {v.watching && <ScreenViewer sharer={v.watching} />}
+    </>
+  );
+}
+
+/**
+ * Ekranını paylaş / paylaşımı durdur. Yalnızca paylaşabilen bilgisayarda görünür (telefon
+ * tarayıcıları paylaşamaz); odada başkası paylaşırken kapalıdır (aynı anda tek paylaşım).
+ */
+function ShareButton() {
+  const v = useVoice();
+  if (!v.shareSupported || !v.canSpeak) return null;
+  const self = v.participants.find((p) => p.isSelf);
+  const sharing = self?.sharing ?? false;
+  const other = v.sharers.some((p) => !p.isSelf);
+  return (
+    <Button
+      variant={sharing ? "default" : "ghost"}
+      size="icon"
+      aria-pressed={sharing}
+      disabled={v.status !== "connected" || (!sharing && (other || !v.canShare))}
+      aria-label={
+        sharing
+          ? "Ekran paylaşımını durdur"
+          : !v.canShare
+            ? "Admin paylaşımını durdurdu"
+            : other
+              ? "Başkası ekranını paylaşıyor"
+              : "Ekranını paylaş"
+      }
+      onClick={() => void v.toggleShare()}
+    >
+      {sharing ? <ScreenShareOff /> : <ScreenShare />}
+    </Button>
+  );
+}
+
+type FullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+
+/**
+ * Paylaşılan ekran: bütün ekranı kaplar, paylaşım bitince kapanır. "Tam ekran" telefonda yataya
+ * döner (Android); iPhone'da videonun kendi tam ekranı açılır.
+ */
+function ScreenViewer({ sharer }: { sharer: VoiceParticipant }) {
+  const { attachScreen, watch } = useVoice();
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (!video.current) return;
+    return attachScreen(sharer.identity, video.current);
+  }, [attachScreen, sharer.identity]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) watch(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [watch]);
+
+  const fullscreen = async () => {
+    const el = box.current;
+    const vid = video.current as FullscreenVideo | null;
+    if (!el) return;
+    if (!el.requestFullscreen) {
+      vid?.webkitEnterFullscreen?.();
+      return;
+    }
+    if (isTouchPhone()) await enterLandscape(el);
+    else await el.requestFullscreen().catch(() => undefined);
+  };
+
   return (
     <div
-      role="region"
-      aria-label="Ses odası"
-      className="vv-pin fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-1 rounded-xl border border-border bg-surface p-1 pl-3 shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:w-96"
+      ref={box}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${sharer.name} ekranı`}
+      className="fixed inset-0 z-50 flex flex-col bg-background"
     >
-      <Link to="/voice" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-        <span className="truncate text-sm font-semibold">{voiceRoomTitle(v.room, clubs)}</span>
-        <span className="truncate text-xs text-muted">
-          {v.status === "connecting"
-            ? "Bağlanıyor…"
-            : speaking.length
-              ? `Konuşuyor: ${speaking.map((p) => p.name).join(", ")}`
-              : `${v.participants.length} kişi${v.canSpeak ? "" : " · dinleyicisin"}`}
+      <div className="flex items-center gap-1 border-b border-border bg-surface p-1 pt-[calc(0.25rem+env(safe-area-inset-top))] pl-4">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {sharer.name} ekranını paylaşıyor
         </span>
-      </Link>
-      <MicButton />
-      <Button variant="ghost" size="icon" aria-label="Odadan ayrıl" onClick={v.leave}>
-        <PhoneOff className="text-danger" />
-      </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Tam ekran"
+          onClick={() => void fullscreen()}
+        >
+          <Maximize2 />
+        </Button>
+        <Button variant="ghost" size="icon" aria-label="İzlemeyi kapat" onClick={() => watch(null)}>
+          <X />
+        </Button>
+      </div>
+      <video
+        ref={video}
+        autoPlay
+        playsInline
+        muted
+        className="min-h-0 w-full flex-1 bg-background object-contain"
+      />
     </div>
   );
 }
@@ -125,6 +268,7 @@ export function VoiceHeaderLink() {
 export function ParticipantList({ isAdmin }: { isAdmin: boolean }) {
   const v = useVoice();
   const [kickTarget, setKickTarget] = useState<VoiceParticipant | null>(null);
+  const [stopTarget, setStopTarget] = useState<VoiceParticipant | null>(null);
   return (
     <>
       <ul className="flex flex-col gap-1" aria-label="Odadaki kişiler">
@@ -158,8 +302,19 @@ export function ParticipantList({ isAdmin }: { isAdmin: boolean }) {
                         ? "Mikrofon açık"
                         : "Mikrofon kapalı"}
                   {muted && " · senin için sessiz"}
+                  {p.sharing && " · ekranını paylaşıyor"}
                 </span>
               </span>
+              {!p.isSelf && p.sharing && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${p.name} ekranını izle`}
+                  onClick={() => v.watch(p.identity)}
+                >
+                  <MonitorPlay />
+                </Button>
+              )}
               {!p.isSelf && (
                 <Button
                   variant="ghost"
@@ -169,6 +324,16 @@ export function ParticipantList({ isAdmin }: { isAdmin: boolean }) {
                   onClick={() => v.toggleMute(p.identity)}
                 >
                   {muted ? <VolumeX className="text-danger" /> : <Volume2 />}
+                </Button>
+              )}
+              {!p.isSelf && isAdmin && p.sharing && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${p.name} ekran paylaşımını durdur`}
+                  onClick={() => setStopTarget(p)}
+                >
+                  <MonitorOff />
                 </Button>
               )}
               {!p.isSelf && isAdmin && (
@@ -193,6 +358,17 @@ export function ParticipantList({ isAdmin }: { isAdmin: boolean }) {
           onKicked={() => {
             v.dropParticipant(kickTarget.identity);
             setKickTarget(null);
+          }}
+        />
+      )}
+      {stopTarget && v.room && (
+        <StopShareSheet
+          roomId={v.room.id}
+          target={stopTarget}
+          onClose={() => setStopTarget(null)}
+          onStopped={() => {
+            v.stopShare(stopTarget.identity);
+            setStopTarget(null);
           }}
         />
       )}
@@ -237,6 +413,59 @@ function KickSheet({
       }
     >
       <p className="text-sm text-muted">Bir süre bu odaya tekrar giremez.</p>
+      <label className="flex flex-col gap-1 text-sm">
+        Gerekçe
+        <textarea
+          className={fieldClass}
+          rows={3}
+          maxLength={ADMIN_REASON_MAX}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+    </ActionSheet>
+  );
+}
+
+function stopShareErrorMessage(err: unknown): string | null {
+  if (!err) return null;
+  if (err instanceof ApiRequestError && err.code === "not_found")
+    return "Bu kişi artık odada değil.";
+  if (err instanceof ApiRequestError && err.status === 400) {
+    return `Gerekçe ${ADMIN_REASON_MIN}–${ADMIN_REASON_MAX} karakter olmalı.`;
+  }
+  return "Durdurulamadı. Tekrar dene.";
+}
+
+function StopShareSheet({
+  roomId,
+  target,
+  onClose,
+  onStopped,
+}: {
+  roomId: string;
+  target: VoiceParticipant;
+  onClose: () => void;
+  onStopped: () => void;
+}) {
+  const stop = useStopVoiceShare();
+  const [reason, setReason] = useState("");
+  const trimmed = reason.trim();
+  return (
+    <ActionSheet
+      title={`${target.name} ekran paylaşımı durdurulsun mu?`}
+      submitLabel="Durdur"
+      submitting={stop.isPending}
+      canSubmit={trimmed.length >= ADMIN_REASON_MIN && trimmed.length <= ADMIN_REASON_MAX}
+      error={stopShareErrorMessage(stop.error)}
+      onClose={onClose}
+      onSubmit={() =>
+        stop.mutate({ roomId, userId: target.identity, reason: trimmed }, { onSuccess: onStopped })
+      }
+    >
+      <p className="text-sm text-muted">
+        Odada kalır, konuşmaya devam eder; bu bağlantıda yeniden paylaşamaz.
+      </p>
       <label className="flex flex-col gap-1 text-sm">
         Gerekçe
         <textarea

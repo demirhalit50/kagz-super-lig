@@ -7,7 +7,12 @@ import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app";
 import { registerRoute } from "../http/route";
 import { liveKitFromConfig } from "../voice/livekit";
-import { joinVoiceRoom, kickVoiceParticipant, listVoiceRooms } from "../voice/rooms";
+import {
+  joinVoiceRoom,
+  kickVoiceParticipant,
+  listVoiceRooms,
+  stopVoiceShare,
+} from "../voice/rooms";
 
 /** Sesli lobiler (GAME_DESIGN › Sesli lobiler). LiveKit tanımlı değilse odalar kapalı görünür. */
 export function voiceRoutes(app: FastifyInstance, deps: AppDeps) {
@@ -37,6 +42,11 @@ export function voiceRoutes(app: FastifyInstance, deps: AppDeps) {
 
   registerRoute(app, contract.adminKickVoiceParticipant, async ({ params, body, user }) => {
     await kickVoiceParticipant(db, backend, user!, params.roomId, body, clock());
+    return { ok: true as const };
+  });
+
+  registerRoute(app, contract.adminStopVoiceShare, async ({ params, body, user }) => {
+    await stopVoiceShare(db, backend, user!, params.roomId, body);
     return { ok: true as const };
   });
 }
