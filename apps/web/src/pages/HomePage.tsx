@@ -11,6 +11,7 @@ import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
 import { nextFixtureOf, QuickLinks, useHomeStandings } from "@/features/home/HomeHub";
 import { MatchdayHero, RoundStrip, StandingsAround } from "@/features/home/MatchdayCenter";
+import { PushPrompt } from "@/features/account/PushPrompt";
 import { HomeTodos, pendingRoutes, useHomePending } from "@/features/home/HomeTodos";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
@@ -60,6 +61,8 @@ export function HomePage() {
       )}
 
       <InterimBanner />
+
+      {me.data?.user && <PushPrompt />}
 
       <FavoriteClubCard />
 

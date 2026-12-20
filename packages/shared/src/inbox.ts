@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "./common";
-import { EMAIL_TOPICS } from "./email";
+import { INBOX_EMAIL_TOPICS } from "./email";
 
 /**
  * Mesaj kutusu (kullanıcı isteği, 2026-12-07; GAME_DESIGN › Teknik notlar › Mesaj kutusu).
@@ -10,7 +10,8 @@ import { EMAIL_TOPICS } from "./email";
  * duyurular buraya düşer. Aynı mesaj e-postayla da gider; e-postayı türüne göre profilden kapatmak
  * mesaj kutusunu etkilemez. Mesajlar `settings` › `inbox.keepDays` gün sonra silinir.
  *
- * Türler e-postanınkilerle aynıdır (`EMAIL_TOPICS`); yalnızca `troll` ve `trolled` e-postayla gitmez.
+ * Türler e-postanınkilerle aynıdır (`INBOX_EMAIL_TOPICS`; yalnızca e-postayla giden "maç başlıyor"
+ * hariç); `troll` ve `trolled` e-postayla gitmez.
  *
  * Kara market trolü (`topic: "trolled"`): kulübüne trol yapılınca menajerine haber verilir (yapanın
  * adı yazılmaz; ayna trolü döndürürse yapana yazılır).
@@ -24,7 +25,7 @@ import { EMAIL_TOPICS } from "./email";
  * Kırmızı bülten (`topic: "matchFixing"`; GAME_DESIGN › Şike tespiti): şüphe puanı eşiği geçen maç
  * ve şike iddiası yalnızca adminlere yazılır; iddia eden menajere kararı da bu türle gider.
  */
-export const INBOX_TOPICS = [...EMAIL_TOPICS, "troll", "trolled", "matchFixing"] as const;
+export const INBOX_TOPICS = [...INBOX_EMAIL_TOPICS, "troll", "trolled", "matchFixing"] as const;
 export const InboxTopicSchema = z.enum(INBOX_TOPICS);
 export type InboxTopic = z.infer<typeof InboxTopicSchema>;
 

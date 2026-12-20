@@ -47,7 +47,8 @@ const MAX_ATTEMPTS = 5;
 
 export interface OutboxEntry {
   userId: string;
-  topic: EmailTopic;
+  /** "Maç başlıyor" (`match`) mesaj kutusuna yazılmaz, kuyruğa ayrıca girer (`queueMatchStarting`). */
+  topic: Exclude<EmailTopic, "match">;
   /** Aynı olayın aynı kişiye iki kez yazılmasını önler. */
   key: string;
   title: string;
@@ -349,6 +350,96 @@ export function reminderMail(
   return { to, subject, text, html };
 }
 
+/** Maç başlıyor e-postası: konu satırı bildirimde okunur, tek bağlantı maç sayfası. */
+export function matchMail(
+  to: string,
+  displayName: string,
+  item: Pick<OutboxEntry, "title" | "body" | "path">,
+  siteUrl: string,
+): MailMessage {
+  const end = footer(siteUrl);
+  const url = `${siteUrl}${item.path ?? ""}`;
+  return {
+    to,
+    subject: `${item.title}: ${item.body}`,
+    text: [
+      `Merhaba ${displayName},`,
+      "",
+      `${item.title}: ${item.body}`,
+      "",
+      url,
+      "",
+      end.text,
+    ].join("\n"),
+    html: [
+      `<p>Merhaba ${escapeHtml(displayName)},</p>`,
+      `<p><strong>${escapeHtml(item.title)}</strong><br>${escapeHtml(item.body)}</p>`,
+      `<p><a href="${escapeHtml(url)}">Maçı aç</a></p>`,
+      end.html,
+    ].join("\n"),
+  };
+}
+
+/**
+ * Maç başlıyor (Burak isteği, 2026-12-20): başlamasına `push.matchLeadMinutes` kalan maçlar için
+ * iki kulübün menajerine (bot ve menajersiz kulübe gitmez) bir kez e-posta. Telefon bildirimini
+ * açmamış menajere de haber gitsin diye. Mesaj kutusuna yazılmaz: telefona aynı haber zaten
+ * ayrıca gider (`push/notify.ts`) ve maç başlayınca mesaj bayatlar.
+ */
+export async function queueMatchStarting(db: Db, now: Date): Promise<number> {
+  const leadMinutes = await getSetting(db, "push.matchLeadMinutes");
+  const upcoming = await db
+    .select({
+      id: fixtures.id,
+      homeClubId: fixtures.homeClubId,
+      awayClubId: fixtures.awayClubId,
+      scheduledAt: fixtures.scheduledAt,
+    })
+    .from(fixtures)
+    .where(
+      and(
+        inArray(fixtures.status, ["scheduled", "locked"]),
+        gt(fixtures.scheduledAt, now),
+        lte(fixtures.scheduledAt, new Date(now.getTime() + leadMinutes * 60_000)),
+      ),
+    );
+  if (upcoming.length === 0) return 0;
+  const clubRows = await db
+    .select({ id: clubs.id, name: clubs.name, ownerUserId: clubs.ownerUserId, isBot: clubs.isBot })
+    .from(clubs)
+    .where(inArray(clubs.id, [...new Set(upcoming.flatMap((f) => [f.homeClubId, f.awayClubId]))]));
+  const clubOf = new Map(clubRows.map((c) => [c.id, c]));
+  const timeZone = await getSetting(db, "league.timezone");
+  const time = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const entries = upcoming.flatMap((f) => {
+    const home = clubOf.get(f.homeClubId);
+    const away = clubOf.get(f.awayClubId);
+    if (!home || !away) return [];
+    const minutes = Math.max(1, Math.round((f.scheduledAt.getTime() - now.getTime()) / 60_000));
+    return [home, away].flatMap((club) =>
+      !club.isBot && club.ownerUserId
+        ? [
+            {
+              userId: club.ownerUserId,
+              topic: "match" as const,
+              key: `match:${f.id}`,
+              title: `Maçın ${minutes} dakika sonra başlıyor`,
+              body: `${home.name} – ${away.name} (${time.format(f.scheduledAt)})`,
+              path: `/matches/${f.id}`,
+            },
+          ]
+        : [],
+    );
+  });
+  if (entries.length === 0) return 0;
+  const rows = await db
+    .insert(emailOutbox)
+    .values(entries)
+    .onConflictDoNothing({ target: [emailOutbox.userId, emailOutbox.key] })
+    .returning({ id: emailOutbox.id });
+  return rows.length;
+}
+
 /** Duyuru e-postası. */
 export function announcementMail(
   to: string,
@@ -383,6 +474,7 @@ export async function preferencesOf(
     .where(inArray(emailPreferences.userId, [...userIds]));
   for (const r of rows) {
     out.set(r.userId, {
+      match: r.match,
       tactic: r.tactic,
       outbid: r.outbid,
       transferWindow: r.transferWindow,
@@ -489,6 +581,10 @@ export async function deliverEmails(
     for (const a of rows.filter((r) => r.topic === "announcement")) {
       await send([a], announcementMail(email, a, siteUrl));
     }
+    // Maç başlıyor: beklemeden, ayrı e-postayla (telefondaki e-posta uygulaması bildirim verir).
+    for (const m of rows.filter((r) => r.topic === "match")) {
+      await send([m], matchMail(email, displayName, m, siteUrl));
+    }
     const reminders = rows.filter((r) => isReminder(r.topic));
     if (reminders.length === 0) continue;
     const [last] = await db
@@ -519,7 +615,10 @@ export async function runEmailJobs(
   now: Date,
 ): Promise<EmailJobSummary> {
   // Hatırlatmalar e-posta kapalıyken de üretilir: mesaj kutusuna düşerler (kuyruktakiler silinir).
-  const queued = (await queueTacticReminders(db, now)) + (await queueTransferWaves(db, now));
+  const queued =
+    (await queueTacticReminders(db, now)) +
+    (await queueTransferWaves(db, now)) +
+    (await queueMatchStarting(db, now));
   const keepDays = await getSetting(db, "inbox.keepDays");
   await db
     .delete(inboxMessages)

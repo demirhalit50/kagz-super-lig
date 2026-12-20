@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { PushNotificationsCard } from "./PushNotificationsCard";
+import { PushPrompt } from "./PushPrompt";
 
 const realFetch = globalThis.fetch;
 const server = setupServer(...handlers);
@@ -124,5 +125,49 @@ describe("telefon bildirimi (mock)", () => {
     );
     renderCard();
     expect(await screen.findByText(/siteyi önce ana ekrana ekle/)).toBeTruthy();
+  });
+});
+
+describe("ana sayfadaki bildirim çağrısı", () => {
+  function renderPrompt() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PushPrompt />
+      </QueryClientProvider>,
+    );
+  }
+  beforeEach(() => localStorage.removeItem("kagz.pushPrompt.snoozedAt"));
+
+  it("bu cihazda kapalıysa tek dokunuşla açar; açılınca bir daha çıkmaz", async () => {
+    const { requestPermission } = fakeBrowserPush();
+    renderPrompt();
+    fireEvent.click(await screen.findByRole("button", { name: /Bildirimleri aç/ }));
+    expect(await screen.findByText(/Bildirimler açık/)).toBeTruthy();
+    expect(requestPermission).toHaveBeenCalledOnce();
+    expect((await api.getPushSettings()).devices).toBe(1);
+    cleanup();
+    renderPrompt();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Telefon bildirimi" })).toBeNull(),
+    );
+  });
+
+  it("Sonra denince gizlenir; tarayıcı desteklemiyorsa hiç görünmez", async () => {
+    fakeBrowserPush();
+    renderPrompt();
+    fireEvent.click(await screen.findByRole("button", { name: "Sonra hatırlat" }));
+    expect(screen.queryByRole("region", { name: "Telefon bildirimi" })).toBeNull();
+    cleanup();
+    renderPrompt();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("region", { name: "Telefon bildirimi" })).toBeNull();
+  });
+
+  it("izin daha önce engellendiyse görünmez", async () => {
+    fakeBrowserPush("denied");
+    renderPrompt();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByRole("region", { name: "Telefon bildirimi" })).toBeNull();
   });
 });
