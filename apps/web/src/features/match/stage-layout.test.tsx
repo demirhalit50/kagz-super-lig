@@ -152,13 +152,12 @@ describe("çekmece düzeni", () => {
     expect(screen.queryByRole("dialog", { name: "Maç panelleri" })).not.toBeInTheDocument();
   });
 
-  it("geniş telefonda paneller yanda açık durur, skor yandaki sütundadır", () => {
+  it("geniş telefonda paneller yanda açık durur, skor sahanın üstündeki yayın bandındadır", () => {
     layout.current = { mode: "docked", pitchWidth: 487 };
     renderStage();
     expect(screen.getByRole("tablist", { name: "Maç panelleri" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Anlatımı aç" })).not.toBeInTheDocument();
-    expect(screen.getByText("Ev")).toBeInTheDocument();
-    expect(screen.getByText("Dep")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Ev \d+, Dep \d+, /)).toBeInTheDocument();
   });
 });
 
