@@ -4,7 +4,15 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auctions, auditLog, emailOutbox, fixtures, settings, users } from "../db/schema";
+import {
+  auctions,
+  auditLog,
+  emailOutbox,
+  fixtures,
+  inboxMessages,
+  settings,
+  users,
+} from "../db/schema";
 import { runDueAuctions } from "../league/auction";
 import { startSeason } from "../league/service";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
@@ -12,6 +20,7 @@ import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../t
 import type { MailMessage, Mailer } from "./mailer";
 import {
   deliverEmails,
+  queueMatchStarting,
   queueTacticReminders,
   queueTransferWaves,
   runEmailJobs,
@@ -279,6 +288,41 @@ describe.runIf(HAS_TEST_DB)("e-posta bildirimleri (gerçek veritabanı)", () => 
     expect(rows).toHaveLength(3);
     expect(rows.every((r) => r.path === "/tactic")).toBe(true);
     expect(rows[0]!.body).toContain("otomatik");
+  });
+
+  it("maç başlıyor: maça 15 dakika kala iki menajere bir kez, beklemeden; mesaj kutusuna yazılmaz", async () => {
+    const [first] = await db
+      .select()
+      .from(fixtures)
+      .where(eq(fixtures.status, "scheduled"))
+      .orderBy(asc(fixtures.scheduledAt))
+      .limit(1);
+    const before = (minutes: number) => new Date(first!.scheduledAt.getTime() - minutes * MINUTE);
+    // push.matchLeadMinutes (15) dolmadan yazılmaz.
+    expect(await queueMatchStarting(db, before(20))).toBe(0);
+    // İlk haftada 4 kulüp oynar; bot kulübe gitmez: üç menajere birer e-posta.
+    expect(await queueMatchStarting(db, before(10))).toBe(3);
+    expect(await queueMatchStarting(db, before(5))).toBe(0);
+    const rows = await db.select().from(emailOutbox).where(like(emailOutbox.key, "match:%"));
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.topic === "match" && r.path?.startsWith("/matches/"))).toBe(true);
+    expect(rows[0]!.title).toBe("Maçın 10 dakika sonra başlıyor");
+    // Telefona ayrıca gittiği için mesaj kutusuna düşmez (aynı haber iki kez bildirilmesin).
+    expect(
+      await db.select().from(inboxMessages).where(like(inboxMessages.key, "match:%")),
+    ).toHaveLength(0);
+
+    // Kapatan menajere gitmez; diğerlerine saatlik birleştirmeyi beklemeden ayrı e-posta gider.
+    const bId = await userIdOf(B.email);
+    const bWanted = rows.some((r) => r.userId === bId);
+    expect((await call("PUT", "/me/email", cookieB, { match: false })).statusCode).toBe(200);
+    sent.length = 0;
+    await deliverEmails(db, fakeMailer, SITE, before(9));
+    const matchMails = sent.filter((m) => m.subject.startsWith("Maçın 10 dakika sonra başlıyor: "));
+    expect(matchMails).toHaveLength(bWanted ? 2 : 3);
+    expect(matchMails.some((m) => m.to === B.email)).toBe(false);
+    expect(matchMails[0]!.text).toContain(`${SITE}/matches/`);
+    await call("PUT", "/me/email", cookieB, { match: true });
   });
 
   it("gönderilemeyen yeniden denenir, 5 denemede bırakılır; e-posta kapalıysa bekleyenler silinir", async () => {

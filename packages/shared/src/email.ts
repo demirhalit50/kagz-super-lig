@@ -28,6 +28,7 @@ import { z } from "zod";
  * E-posta sunucuda kapalıysa (SMTP ayarlı değil) hiçbir e-posta gitmez; tercihler yine kaydedilir.
  */
 export const EMAIL_TOPICS = [
+  "match",
   "tactic",
   "outbid",
   "transferWindow",
@@ -41,8 +42,28 @@ export const EMAIL_TOPICS = [
 export const EmailTopicSchema = z.enum(EMAIL_TOPICS);
 export type EmailTopic = z.infer<typeof EmailTopicSchema>;
 
+/**
+ * Mesaj kutusuna da düşen e-posta türleri: "maç başlıyor" (`match`) yalnızca e-postayla gider,
+ * çünkü telefona aynı haber ayrıca gider ve maç başlayınca mesaj bayatlar.
+ */
+export const INBOX_EMAIL_TOPICS = [
+  "tactic",
+  "outbid",
+  "transferWindow",
+  "announcement",
+  "squad",
+  "training",
+  "trade",
+  "friendly",
+  "report",
+] as const satisfies readonly EmailTopic[];
+
 /** Profil ekranındaki başlık ve açıklama. */
 export const EMAIL_TOPIC_LABELS: Record<EmailTopic, { title: string; description: string }> = {
+  match: {
+    title: "Maç başlıyor",
+    description: "Maçına az kala, hemen gider (saatlik e-postayı beklemez)",
+  },
   tactic: {
     title: "Taktik hatırlatması",
     description: "Maçtan önce o maç için taktik kaydetmediysen",
@@ -76,7 +97,10 @@ export const EMAIL_TOPIC_LABELS: Record<EmailTopic, { title: string; description
   report: { title: "Maç raporları", description: "Analistin maç sonu raporu hazır olunca" },
 };
 
-/** Birleşen türler (duyuru dışındaki her şey): saatte tek e-postada toplanır. */
+/**
+ * Birleşen türler (duyuru ve maç başlıyor dışındaki her şey): saatte tek e-postada toplanır.
+ * Duyuru ve "maç başlıyor" ayrı e-postayla hemen gider.
+ */
 export const EMAIL_REMINDER_TOPICS = [
   "tactic",
   "outbid",
@@ -90,6 +114,7 @@ export const EMAIL_REMINDER_TOPICS = [
 
 export const EmailPreferencesSchema = z
   .object({
+    match: z.boolean(),
     tactic: z.boolean(),
     outbid: z.boolean(),
     transferWindow: z.boolean(),
@@ -104,6 +129,7 @@ export const EmailPreferencesSchema = z
 export type EmailPreferences = z.infer<typeof EmailPreferencesSchema>;
 
 export const DEFAULT_EMAIL_PREFERENCES: EmailPreferences = {
+  match: true,
   tactic: true,
   outbid: true,
   transferWindow: true,

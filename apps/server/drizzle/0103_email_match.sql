@@ -1,0 +1,1 @@
+ALTER TABLE "email_preferences" ADD COLUMN "match" boolean DEFAULT true NOT NULL;

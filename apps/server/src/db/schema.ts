@@ -213,6 +213,8 @@ export const emailPreferences = pgTable("email_preferences", {
   userId: uuid("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
+  /** Maç başlıyor e-postası (Burak isteği, 2026-12-20). */
+  match: boolean("match").notNull().default(true),
   tactic: boolean("tactic").notNull().default(true),
   outbid: boolean("outbid").notNull().default(true),
   transferWindow: boolean("transfer_window").notNull().default(true),
