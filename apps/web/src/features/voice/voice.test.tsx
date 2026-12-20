@@ -6,10 +6,12 @@ import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
+import { soundEngine } from "@/lib/audio/engine";
 import { clubs, fixtures, LIVE_FIXTURE_ID, MOCK_PASSWORD, mockUser } from "@/mocks/data";
 import { handlers, resetMockSession } from "@/mocks/handlers";
 import { banFromVoice } from "@/mocks/voice";
 import { VoicePage } from "@/pages/VoicePage";
+import { voiceChime } from "./chime";
 import { FakeVoiceSession } from "./session";
 import { VoiceProvider } from "./VoiceProvider";
 import { VoiceBar } from "./VoiceUi";
@@ -233,6 +235,44 @@ describe("Ses ekranı", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Admin seni odadan çıkardı.");
     expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
     spy.mockRestore();
+  });
+
+  it("girince ve odaya biri gelince giriş sesi çalar; odadayken oyunun sesi kısılır", async () => {
+    const sessions: FakeVoiceSession[] = [];
+    const orig = FakeVoiceSession.prototype.subscribe;
+    const sub = vi.spyOn(FakeVoiceSession.prototype, "subscribe").mockImplementation(function (
+      this: FakeVoiceSession,
+      cb,
+    ) {
+      sessions.push(this);
+      return orig.call(this, cb);
+    });
+    const chime = vi.spyOn(voiceChime, "join").mockImplementation(() => undefined);
+    const release = vi.fn();
+    const hold = vi.spyOn(soundEngine(), "holdVoice").mockImplementation(() => release);
+
+    renderVoice();
+    fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
+    const bar = await screen.findByRole("region", { name: "Ses odası" });
+    await waitFor(() => expect(hold).toHaveBeenCalledTimes(1));
+    expect(chime).toHaveBeenCalledTimes(1);
+
+    act(() => sessions[0]!.addParticipant({ identity: "u-new", name: "Yeni", canSpeak: true }));
+    const list = screen.getByRole("list", { name: "Odadaki kişiler" });
+    expect(await within(list).findByText("Yeni")).toBeInTheDocument();
+    expect(chime).toHaveBeenCalledTimes(2);
+
+    // Ayrılan için ses yok.
+    act(() => sessions[0]!.dropParticipant("u-new"));
+    await waitFor(() => expect(within(list).queryByText("Yeni")).toBeNull());
+    expect(chime).toHaveBeenCalledTimes(2);
+    expect(release).not.toHaveBeenCalled();
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Odadan ayrıl" }));
+    await waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+    sub.mockRestore();
+    chime.mockRestore();
+    hold.mockRestore();
   });
 
   it("maç bitip oda listeden düşünce bağlantı kapanır", async () => {

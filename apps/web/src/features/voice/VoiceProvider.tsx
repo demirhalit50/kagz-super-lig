@@ -12,6 +12,8 @@ import {
 } from "react";
 import { useMe, useVoiceRooms } from "@/hooks/queries";
 import { api } from "@/lib/api";
+import { soundEngine } from "@/lib/audio/engine";
+import { voiceChime } from "./chime";
 import {
   connectVoice,
   type VoiceEndReason,
@@ -91,6 +93,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   const join = useCallback(
     async (target: VoiceRoom) => {
+      // "Katıl" dokunuşunun içinde: giriş sesi için ses bağlamı ancak şimdi açılabilir.
+      voiceChime.prime();
       session.current?.leave();
       reset();
       setError(null);
@@ -102,8 +106,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         session.current = s;
         setCanSpeak(token.canSpeak);
         setParticipants(s.participants());
+        // Giriş sesi: sen girince ve sonra odaya her yeni gelen için (odada olanlar için değil).
+        let present = new Set(s.participants().map((p) => p.identity));
+        voiceChime.join();
         s.subscribe(() => {
-          if (session.current === s) setParticipants(s.participants());
+          if (session.current !== s) return;
+          const list = s.participants();
+          if (list.some((p) => !p.isSelf && !present.has(p.identity))) voiceChime.join();
+          present = new Set(list.map((p) => p.identity));
+          setParticipants(list);
         });
         s.onEnd((reason) => {
           if (session.current !== s) return;
@@ -171,6 +182,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(closeRoom, Math.max(0, Date.parse(closesAt) - Date.now()));
     return () => clearTimeout(t);
   }, [closesAt, closeRoom]);
+
+  // Odadayken konuşmalar duyulsun diye oyunun müziği ve maç sesleri kısılır (GAME_DESIGN › Ses
+  // odaları); ayrılınca eski seviyesine döner.
+  useEffect(() => (status === "connected" ? soundEngine().holdVoice() : undefined), [status]);
 
   // Çıkış yapınca ya da iskelet kapanınca bağlantı kapanır.
   useEffect(() => () => session.current?.leave(), []);
