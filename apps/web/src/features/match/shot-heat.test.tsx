@@ -14,6 +14,9 @@ const played = fixtures.find((f) => f.status === "played")!;
 const match = matchDetail(played);
 const replay = matchReplay(played);
 
+/** Şut haritası "İstatistik", ısı haritası "Analiz" sekmesinde (maç hikayesi, 2026-12-20). */
+const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+
 function renderReport(props: Partial<Parameters<typeof MatchReport>[0]> = {}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -70,12 +73,14 @@ describe("şut haritası", () => {
     expect(shotOutcomeLabel(plain!)).toBe("Auta");
 
     renderReport({ match: { ...match, events: [shot, miss("post")] } });
+    openTab("İstatistik");
     expect(screen.getByRole("button", { name: /Direkten döndü$/ })).toBeInTheDocument();
     expect(screen.getByText("Direkten döndü")).toBeInTheDocument();
   });
 
   it("dokununca ayrıntı yazar, tekrar dokununca kapanır", () => {
     renderReport();
+    openTab("İstatistik");
     const buttons = screen.getAllByRole("button", { name: /xG \d\.\d\d/ });
     expect(buttons).toHaveLength(reportShots(match).length);
     expect(screen.getByText("Ayrıntı için bir şuta dokun.")).toBeInTheDocument();
@@ -136,6 +141,7 @@ describe("ısı haritası", () => {
 
   it("oyuncu seçilir; konum verisi yokken bilgi notu", () => {
     renderReport();
+    openTab("Analiz");
     const select = screen.getByRole("combobox", { name: "Oyuncu" }) as HTMLSelectElement;
     expect(select.value).toBe(match.playerOfTheMatchId);
     const target = lineups.away[9]!;
@@ -146,6 +152,7 @@ describe("ısı haritası", () => {
     cleanup();
 
     renderReport({ replay: undefined, replayLoading: true });
+    openTab("Analiz");
     expect(screen.getByText("Konum verisi yükleniyor…")).toBeInTheDocument();
   });
 });

@@ -73,9 +73,9 @@ describe("canlı maç sonu", () => {
     expect(result.current).toBe(false);
   });
 
-  it("maç sonunda puanlar ve maçın oyuncusu skorun hemen altında", () => {
+  it("maç sonunda rapor Oyuncular sekmesiyle açılır; sonradan girilince Özet", () => {
     const match = matchDetail(fixtures.find((f) => f.status === "played")!);
-    const order = (ratingsFirst: boolean) => {
+    const selected = (ratingsFirst: boolean) => {
       render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
@@ -83,17 +83,13 @@ describe("canlı maç sonu", () => {
           </MemoryRouter>
         </QueryClientProvider>,
       );
-      const motm = screen.getByText("Maçın oyuncusu");
-      const after = (el: HTMLElement) =>
-        !!(motm.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-      // Puanlar her zaman istatistiklerden önce (kullanıcı isteği, 2026-12-17); maç sonunda
-      // önemli anlardan da önce, skorun hemen altında.
-      expect(after(screen.getByText("İsabetli şut"))).toBe(true);
-      const before = after(screen.getByRole("heading", { name: "Önemli anlar" }));
+      // Maçın oyuncusu her iki durumda da skorun altında.
+      expect(screen.getByText("Maçın oyuncusu")).toBeInTheDocument();
+      const tab = screen.getByRole("tab", { selected: true }).textContent;
       cleanup();
-      return before;
+      return tab;
     };
-    expect(order(true)).toBe(true);
-    expect(order(false)).toBe(false);
+    expect(selected(true)).toBe("Oyuncular");
+    expect(selected(false)).toBe("Özet");
   });
 });

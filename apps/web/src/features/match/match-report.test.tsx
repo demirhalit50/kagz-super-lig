@@ -1,6 +1,6 @@
 import { MatchDetailSchema, type MatchCommentary, type NewsItem } from "@kagz/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtures, matchDetail } from "@/mocks/data";
@@ -21,6 +21,9 @@ function renderReport(m = match, extra: Partial<Parameters<typeof MatchReport>[0
     </QueryClientProvider>,
   );
 }
+
+/** Rapor sekmeleri (maç hikayesi, 2026-12-20): Özet, Oyuncular, İstatistik, Analiz. */
+const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 
 describe("maç raporu yardımcıları", () => {
   it("gol listesi skorla tutarlı", () => {
@@ -77,8 +80,15 @@ describe("maç raporu ekranı", () => {
     renderReport();
     const { home, away } = match.fixture.score!;
     expect(screen.getByLabelText(`Skor ${home} – ${away}`)).toBeInTheDocument();
+    expect(screen.getByText("Maçın oyuncusu")).toBeInTheDocument();
+    openTab("İstatistik");
     expect(screen.getByText("İsabetli şut")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Birikimli xG/ })).toBeInTheDocument();
+    openTab("Oyuncular");
+    // Puanlar sahada (ilk 11) ve tam listede (giren yedekler dahil).
+    expect(
+      within(screen.getByRole("list", { name: "Oyuncu puanları sahada" })).getAllByRole("listitem"),
+    ).toHaveLength(22);
     const lists = screen.getAllByRole("list", { name: /oyuncu puanları/ });
     const subs = (side: "home" | "away") =>
       match.events.filter((e) => e.type === "substitution" && e.side === side).length;
@@ -89,22 +99,25 @@ describe("maç raporu ekranı", () => {
     if (subs("home") + subs("away") > 0) {
       expect(screen.getByText("Oyuncu değişiklikleri")).toBeInTheDocument();
     }
-    expect(screen.getByText("Maçın oyuncusu")).toBeInTheDocument();
   });
 
   it("ofsayt satırı sayı varsa görünür; eski maçlarda (alan yok) gizlenir", () => {
     const stats = { ...match.stats!, offsides: { home: 3, away: 1 } };
     const { unmount } = renderReport({ ...match, stats });
+    openTab("İstatistik");
     expect(screen.getByText("Ofsayt")).toBeInTheDocument();
     unmount();
     const { offsides: _, ...old } = stats;
     renderReport({ ...match, stats: old });
+    openTab("İstatistik");
     expect(screen.queryByText("Ofsayt")).not.toBeInTheDocument();
   });
 
   it("puanlar yoksa (sunucu henüz göndermiyor) bilgi notu gösterir", () => {
     renderReport({ ...match, ratings: undefined, playerOfTheMatchId: undefined });
-    expect(screen.getByText(/puanları bu maç için henüz yok/)).toBeInTheDocument();
+    expect(screen.queryByText("Maçın oyuncusu")).not.toBeInTheDocument();
+    openTab("Oyuncular");
+    expect(screen.getAllByText(/puanları bu maç için henüz yok/).length).toBeGreaterThan(0);
   });
 });
 

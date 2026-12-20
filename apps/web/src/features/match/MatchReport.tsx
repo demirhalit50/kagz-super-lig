@@ -22,19 +22,20 @@ import {
   Star,
   Swords,
 } from "lucide-react";
-import { useMemo } from "react";
-import { Link } from "react-router";
+import { useMemo, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { SegmentedTabs } from "@/components/ui/tabs";
 import { brawl3dLink } from "@/features/goal3d/brawl";
 import { highlightMoments, highlights3dLink } from "@/features/goal3d/highlights";
 import { cn } from "@/lib/utils";
 import { MatchResultCard } from "./MatchResultCard";
+import { PlayerOfTheMatch, RatingPitch, ReportHeader } from "./MatchStory";
 import { PlayerHeatmap } from "./PlayerHeatmap";
 import { RatingBadge } from "./RatingBadge";
 import { ShotMap } from "./ShotMap";
 import { StatBar } from "./StatBar";
 import {
   keyMoments,
-  lineupNames,
   reportBrawl,
   reportGoals,
   reportShots,
@@ -66,12 +67,16 @@ interface Props {
   story?: NewsItem | null;
   /** "Tüm maçı izle" bağlantısı; verilmezse düğme görünmez. */
   fullMatchHref?: string;
+  /** "Analiz" sekmesinde ısı haritasının altında gösterilecek bölümler (analist, adillik …). */
+  analysis?: ReactNode;
 }
 
 /**
- * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu): skor ve gol dakikaları, "Maç özetini izle" (3D)
- * ve "Tüm maçı izle" (3D ve 2D), önemli anlar (spiker satırlarıyla), oyuncu puanları ve maçın oyuncusu,
- * istatistikler, spikerin maç yorumu, xG zaman çizelgesi, şut haritası, oyuncu ısı haritası.
+ * Maç sonu raporu (GAME_DESIGN > Maç sonu raporu), "maç hikayesi" düzeninde (Burak onayladı,
+ * 2026-12-20): büyük skor ve gollerin dakika çizgisi, 3D portreli maçın oyuncusu, izleme düğmeleri,
+ * sonra dört sekme. Özet: kısa istatistik, önemli anlar, spikerin yorumu. Oyuncular: puanlar sahada,
+ * değişiklikler, tam liste. İstatistik: tüm sayılar, xG çizgisi, şut haritası. Analiz: ısı haritası
+ * ve sayfanın verdiği bölümler. Seçili sekme adreste (`?bolum=`) durur.
  * Oynanmış maçın sayfası bununla açılır (kullanıcı isteği, 2026-12-17).
  */
 export function MatchReport({
@@ -86,6 +91,7 @@ export function MatchReport({
   commentary,
   story,
   fullMatchHref,
+  analysis,
 }: Props) {
   const goals = useMemo(() => reportGoals(match), [match]);
   const shots = useMemo(() => reportShots(match), [match]);
@@ -96,6 +102,17 @@ export function MatchReport({
   const timeline = useMemo(() => keyMoments(match), [match]);
   const score = match.fixture.score;
   const stats = match.stats;
+  const [params, setParams] = useSearchParams();
+  // Canlı maç az önce bittiyse rapor "Oyuncular" sekmesiyle açılır (GAME_DESIGN › Maç sonu raporu).
+  const tab =
+    REPORT_TABS.find((t) => t.key === params.get("bolum"))?.key ??
+    (ratingsFirst ? "oyuncular" : "ozet");
+  const setTab = (key: ReportTab) => {
+    const next = new URLSearchParams(params);
+    if (key === "ozet") next.delete("bolum");
+    else next.set("bolum", key);
+    setParams(next, { replace: true });
+  };
 
   return (
     <section aria-labelledby="match-report-title" className="flex flex-col gap-3">
@@ -103,147 +120,173 @@ export function MatchReport({
         Maç raporu
       </h2>
 
-      <div className="rounded-lg border border-border bg-surface p-3">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
-          <span className="line-clamp-2 text-sm leading-tight font-semibold text-home">
-            {homeName}
-          </span>
-          <span
-            className="font-display text-3xl font-bold tabular-nums"
-            aria-label={`Skor ${score?.home ?? 0} – ${score?.away ?? 0}`}
-          >
-            {score?.home ?? 0} – {score?.away ?? 0}
-          </span>
-          <span className="line-clamp-2 text-sm leading-tight font-semibold text-away">
-            {awayName}
-          </span>
-        </div>
-        {goals.length > 0 && (
-          <ul aria-label="Goller" className="mt-3 grid grid-cols-2 gap-x-3 text-xs">
-            {(["home", "away"] as const).map((side) => (
-              <li key={side} className={cn("flex flex-col gap-1", side === "away" && "text-right")}>
-                {goals
-                  .filter((g) => g.side === side)
-                  .map((g, i) => (
-                    <span key={i} className="truncate">
-                      <span className="tabular-nums text-muted">{formatMatchMinute(g)}</span>{" "}
-                      {g.name}
-                      {g.ownGoal && <span className="text-muted"> (k.k.)</span>}
-                    </span>
-                  ))}
-              </li>
-            ))}
-          </ul>
-        )}
-        {(moments > 0 || fullMatchHref) && (
-          <div className={cn("mt-3 grid gap-2", moments > 0 && fullMatchHref && "grid-cols-2")}>
-            {moments > 0 && (
-              <Link to={highlights3dLink(match.fixture.id)} className={WATCH_BUTTON}>
-                <Box className="size-5 shrink-0" aria-hidden />
-                <span className="flex flex-col leading-tight">
-                  Maç özetini izle
-                  <span className="text-xs font-normal text-muted">3D ({moments} an)</span>
-                </span>
-              </Link>
-            )}
-            {fullMatchHref && (
-              <Link to={fullMatchHref} className={WATCH_BUTTON}>
-                <PlayCircle className="size-5 shrink-0" aria-hidden />
-                <span className="flex flex-col leading-tight">
-                  Tüm maçı izle
-                  <span className="text-xs font-normal text-muted">3D · 2D</span>
-                </span>
-              </Link>
-            )}
-          </div>
-        )}
-        {score && match.fixture.status === "played" && (
-          <MatchResultCard
-            match={match}
-            home={homeClub}
-            away={awayClub}
-            homeName={homeName}
-            awayName={awayName}
-          />
-        )}
-      </div>
+      <ReportHeader
+        match={match}
+        homeClub={homeClub}
+        awayClub={awayClub}
+        homeName={homeName}
+        awayName={awayName}
+        goals={goals}
+      />
 
-      {ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
+      <PlayerOfTheMatch match={match} homeClub={homeClub} awayClub={awayClub} goals={goals} />
 
-      {timeline.length > 0 && (
-        <KeyMoments
-          moments={timeline}
-          commentary={commentary}
-          homeName={homeName}
-          awayName={awayName}
-        />
-      )}
-
-      {!ratingsFirst && <Ratings match={match} homeName={homeName} awayName={awayName} />}
-
-      {stats && (
-        <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
-          <h3 className="text-sm font-semibold">İstatistikler</h3>
-          <StatBar
-            label="Topa sahip olma"
-            home={stats.possession.home}
-            away={stats.possession.away}
-            suffix="%"
-          />
-          <StatBar label="Şut" home={stats.shots.home} away={stats.shots.away} />
-          <StatBar
-            label="İsabetli şut"
-            home={stats.shotsOnTarget.home}
-            away={stats.shotsOnTarget.away}
-          />
-          <StatBar label="xG" home={round2(stats.xg.home)} away={round2(stats.xg.away)} />
-          <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
-          <StatBar label="Faul" home={stats.fouls.home} away={stats.fouls.away} />
-          {/* Eski maçlarda ofsayt sayısı yok. */}
-          {stats.offsides && (
-            <StatBar label="Ofsayt" home={stats.offsides.home} away={stats.offsides.away} />
+      {(moments > 0 || fullMatchHref) && (
+        <div className={cn("grid gap-2", moments > 0 && fullMatchHref && "grid-cols-2")}>
+          {moments > 0 && (
+            <Link to={highlights3dLink(match.fixture.id)} className={WATCH_PRIMARY}>
+              <Box className="size-5 shrink-0" aria-hidden />
+              <span className="flex flex-col leading-tight">
+                Maç özetini izle
+                <span className="text-xs font-normal opacity-80">3D ({moments} an)</span>
+              </span>
+            </Link>
+          )}
+          {fullMatchHref && (
+            <Link to={fullMatchHref} className={WATCH_BUTTON}>
+              <PlayCircle className="size-5 shrink-0" aria-hidden />
+              <span className="flex flex-col leading-tight">
+                Tüm maçı izle
+                <span className="text-xs font-normal text-muted">3D · 2D</span>
+              </span>
+            </Link>
           )}
         </div>
       )}
-
-      {story && <MatchStory story={story} />}
-
-      {brawl && (
-        <BrawlCard
-          brawl={brawl}
-          fixtureId={match.fixture.id}
+      {score && match.fixture.status === "played" && (
+        <MatchResultCard
+          match={match}
+          home={homeClub}
+          away={awayClub}
           homeName={homeName}
           awayName={awayName}
         />
       )}
 
-      {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
+      <SegmentedTabs
+        label="Rapor bölümleri"
+        tabs={REPORT_TABS}
+        value={tab}
+        onChange={setTab}
+        className="sticky top-14 z-10 md:top-2"
+      />
 
-      <div className="rounded-lg border border-border bg-surface p-3">
-        <XgChart points={xg} goals={goals} events={match.events} />
-      </div>
-
-      {shots.length > 0 && (
-        <div className="rounded-lg border border-border bg-surface p-3">
-          <ShotMap shots={shots} homeName={homeName} awayName={awayName} />
-        </div>
+      {tab === "ozet" && (
+        <>
+          {stats && (
+            <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
+              <StatBar
+                label="Topa sahip olma"
+                home={stats.possession.home}
+                away={stats.possession.away}
+                suffix="%"
+              />
+              <StatBar label="Şut" home={stats.shots.home} away={stats.shots.away} />
+              <StatBar label="xG" home={round2(stats.xg.home)} away={round2(stats.xg.away)} />
+              <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
+            </div>
+          )}
+          {timeline.length > 0 && (
+            <KeyMoments
+              moments={timeline}
+              commentary={commentary}
+              homeName={homeName}
+              awayName={awayName}
+            />
+          )}
+          {story && <MatchStory story={story} />}
+          {brawl && (
+            <BrawlCard
+              brawl={brawl}
+              fixtureId={match.fixture.id}
+              homeName={homeName}
+              awayName={awayName}
+            />
+          )}
+        </>
       )}
 
-      {match.lineups && (
-        <div className="rounded-lg border border-border bg-surface p-3">
-          <PlayerHeatmap
+      {tab === "oyuncular" && (
+        <>
+          <RatingPitch
             match={match}
-            replay={replay}
-            replayLoading={replayLoading}
+            homeClub={homeClub}
+            awayClub={awayClub}
             homeName={homeName}
             awayName={awayName}
           />
-        </div>
+          {subs.length > 0 && <Substitutions subs={subs} homeName={homeName} awayName={awayName} />}
+          <Ratings match={match} homeName={homeName} awayName={awayName} />
+        </>
+      )}
+
+      {tab === "istatistik" && (
+        <>
+          {stats && (
+            <div className="grid gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
+              <h3 className="text-sm font-semibold">İstatistikler</h3>
+              <StatBar
+                label="Topa sahip olma"
+                home={stats.possession.home}
+                away={stats.possession.away}
+                suffix="%"
+              />
+              <StatBar label="Şut" home={stats.shots.home} away={stats.shots.away} />
+              <StatBar
+                label="İsabetli şut"
+                home={stats.shotsOnTarget.home}
+                away={stats.shotsOnTarget.away}
+              />
+              <StatBar label="xG" home={round2(stats.xg.home)} away={round2(stats.xg.away)} />
+              <StatBar label="Korner" home={stats.corners.home} away={stats.corners.away} />
+              <StatBar label="Faul" home={stats.fouls.home} away={stats.fouls.away} />
+              {/* Eski maçlarda ofsayt sayısı yok. */}
+              {stats.offsides && (
+                <StatBar label="Ofsayt" home={stats.offsides.home} away={stats.offsides.away} />
+              )}
+            </div>
+          )}
+          <div className="rounded-lg border border-border bg-surface p-3">
+            <XgChart points={xg} goals={goals} events={match.events} />
+          </div>
+          {shots.length > 0 && (
+            <div className="rounded-lg border border-border bg-surface p-3">
+              <ShotMap shots={shots} homeName={homeName} awayName={awayName} />
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "analiz" && (
+        <>
+          {match.lineups && (
+            <div className="rounded-lg border border-border bg-surface p-3">
+              <PlayerHeatmap
+                match={match}
+                replay={replay}
+                replayLoading={replayLoading}
+                homeName={homeName}
+                awayName={awayName}
+              />
+            </div>
+          )}
+          {analysis}
+        </>
       )}
     </section>
   );
 }
 
+type ReportTab = "ozet" | "oyuncular" | "istatistik" | "analiz";
+const REPORT_TABS: readonly { key: ReportTab; label: string }[] = [
+  { key: "ozet", label: "Özet" },
+  { key: "oyuncular", label: "Oyuncular" },
+  { key: "istatistik", label: "İstatistik" },
+  { key: "analiz", label: "Analiz" },
+];
+
+const WATCH_PRIMARY =
+  "flex min-h-14 items-center justify-center gap-2 rounded-md bg-home px-2 text-sm font-semibold text-background hover:opacity-90";
 const WATCH_BUTTON =
   "flex min-h-14 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm font-semibold text-home hover:bg-surface-2";
 
@@ -584,7 +627,6 @@ function Substitutions({
 
 function Ratings({ match, homeName, awayName }: Props) {
   const ratings = match.ratings;
-  const names = useMemo(() => lineupNames(match.lineups), [match.lineups]);
   if (!ratings || !match.lineups) {
     return (
       <p className="rounded-lg border border-border bg-surface p-3 text-sm text-muted">
@@ -593,27 +635,9 @@ function Ratings({ match, homeName, awayName }: Props) {
     );
   }
   const motm = match.playerOfTheMatchId ?? null;
-  const motmName = motm ? names.get(motm) : undefined;
-  const motmRating = motm
-    ? [...ratings.home, ...ratings.away].find((r) => r.playerId === motm)?.rating
-    : undefined;
 
   return (
     <div className="flex flex-col gap-3">
-      {motmName && (
-        <div className="flex items-center gap-3 rounded-lg border border-home/40 bg-home/10 p-3">
-          <Star className="size-5 shrink-0 fill-current text-home" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted">Maçın oyuncusu</p>
-            <p className="truncate font-semibold">{motmName}</p>
-          </div>
-          {motmRating !== undefined && (
-            <span className="font-display text-xl font-bold tabular-nums">
-              {motmRating.toFixed(1)}
-            </span>
-          )}
-        </div>
-      )}
       <div className="grid gap-3 md:grid-cols-2">
         {(["home", "away"] as const).map((side) => {
           const bySlot = new Map(ratings[side].map((r) => [r.playerId, r.rating]));
