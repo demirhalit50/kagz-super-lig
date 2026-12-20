@@ -73,6 +73,22 @@ describe("ses odası giriş sesi", () => {
     expect(ctx.oscillators).toHaveLength(4);
   });
 
+  it("çıkış sesi girişin tersi: inen iki nota; aynı anda giriş ve çıkış olursa tek ses", () => {
+    const ctx = fakeContext();
+    const chime = new VoiceChime(
+      () => ctx as unknown as AudioContext,
+      () => 1,
+    );
+    chime.prime();
+    chime.leave();
+    chime.join();
+    expect(ctx.oscillators).toHaveLength(2);
+    const [a, b] = ctx.oscillators.map(
+      (o) => o.frequency.setValueAtTime.mock.calls[0]![0] as number,
+    );
+    expect(b!).toBeLessThan(a!);
+  });
+
   it("dokunuş olmadan, bağlam askıdayken ya da ses sıfırken çalmaz", () => {
     const create = vi.fn(() => fakeContext("suspended") as unknown as AudioContext);
     const silent = new VoiceChime(create, () => 1);

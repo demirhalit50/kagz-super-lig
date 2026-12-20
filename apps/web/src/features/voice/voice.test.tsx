@@ -231,13 +231,16 @@ describe("Ses ekranı", () => {
     renderVoice();
     fireEvent.click(within(await leagueCard()).getByRole("button", { name: "Katıl" }));
     await screen.findByRole("region", { name: "Ses odası" });
+    const bye = vi.spyOn(voiceChime, "leave").mockImplementation(() => undefined);
     act(() => sessions[0]!.end("kicked"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Admin seni odadan çıkardı.");
     expect(screen.queryByRole("region", { name: "Ses odası" })).toBeNull();
+    expect(bye).toHaveBeenCalledTimes(1);
+    bye.mockRestore();
     spy.mockRestore();
   });
 
-  it("girince ve odaya biri gelince giriş sesi çalar; odadayken oyunun sesi kısılır", async () => {
+  it("girişte ve çıkışta ses çalar; odadayken oyunun sesi kısılır", async () => {
     const sessions: FakeVoiceSession[] = [];
     const orig = FakeVoiceSession.prototype.subscribe;
     const sub = vi.spyOn(FakeVoiceSession.prototype, "subscribe").mockImplementation(function (
@@ -248,6 +251,7 @@ describe("Ses ekranı", () => {
       return orig.call(this, cb);
     });
     const chime = vi.spyOn(voiceChime, "join").mockImplementation(() => undefined);
+    const bye = vi.spyOn(voiceChime, "leave").mockImplementation(() => undefined);
     const release = vi.fn();
     const hold = vi.spyOn(soundEngine(), "holdVoice").mockImplementation(() => release);
 
@@ -261,17 +265,22 @@ describe("Ses ekranı", () => {
     const list = screen.getByRole("list", { name: "Odadaki kişiler" });
     expect(await within(list).findByText("Yeni")).toBeInTheDocument();
     expect(chime).toHaveBeenCalledTimes(2);
+    expect(bye).not.toHaveBeenCalled();
 
-    // Ayrılan için ses yok.
+    // Biri çıkınca çıkış sesi; konuşan değişince ses yok.
     act(() => sessions[0]!.dropParticipant("u-new"));
     await waitFor(() => expect(within(list).queryByText("Yeni")).toBeNull());
+    expect(bye).toHaveBeenCalledTimes(1);
     expect(chime).toHaveBeenCalledTimes(2);
     expect(release).not.toHaveBeenCalled();
 
+    // Sen çıkınca da çalar.
     fireEvent.click(within(bar).getByRole("button", { name: "Odadan ayrıl" }));
     await waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+    expect(bye).toHaveBeenCalledTimes(2);
     sub.mockRestore();
     chime.mockRestore();
+    bye.mockRestore();
     hold.mockRestore();
   });
 
