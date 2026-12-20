@@ -14,12 +14,14 @@ type BadgeClub = Pick<Club, "shortName" | "primaryColor" | "secondaryColor" | "c
 type Size = "sm" | "md" | "lg" | "row" | "card";
 
 /**
- * Kulübün arması (GAME_DESIGN › Kulüp arması) ya da arma yoksa kısa adı forma renkleriyle;
+ * Kulübün arması (GAME_DESIGN › Kulüp arması) ya da arma yoksa kulüp renklerinde kısa adlı kalkan;
  * menajerin amblem süsü köşede. Etkin trol varsa
  * pembe forma ya da karalama görünür.
  */
-export function ClubBadge({ club, size = "md" }: { club: BadgeClub; size?: Size }) {
+export function ClubBadge({ club: given, size = "md" }: { club: BadgeClub; size?: Size }) {
   const qc = useContext(QueryClientContext);
+  // Özel arması olmayan kulüp her ekranda aynı kalkanla görünür (görsel tutarlılık, 2026-12-20).
+  const club = given.crest ? given : { ...given, crest: leagueShield };
   return qc && club.id ? (
     <TrolledBadge club={club} clubId={club.id} size={size} />
   ) : (
@@ -53,7 +55,7 @@ function BadgeView({
       <span
         className={cn(
           "relative inline-flex shrink-0 items-center justify-center",
-          size === "sm" && "size-7",
+          size === "sm" && "size-8",
           size === "md" && "size-9",
           size === "lg" && "size-12",
           size === "row" && "size-10 sm:size-12",
@@ -93,5 +95,5 @@ function BadgeView({
 /** Özel arması olmayan takımlarda maç kartları aynı kalkanı kullanır. */
 export const leagueShield = { kind: "template", shape: "shield", symbol: "initials" } as const;
 export function MatchdayBadge({ club, size }: { club: BadgeClub; size: Size }) {
-  return <ClubBadge club={club.crest ? club : { ...club, crest: leagueShield }} size={size} />;
+  return <ClubBadge club={club} size={size} />;
 }

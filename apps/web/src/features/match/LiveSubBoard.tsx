@@ -138,7 +138,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
       <div className="relative aspect-[68/70] w-full overflow-hidden rounded-md bg-[#14301f]">
         <PitchLines />
         {status.rating && (
-          <p className="pointer-events-none absolute bottom-1 left-1.5 max-w-20 text-[10px] leading-3 text-white/75">
+          <p className="pointer-events-none absolute bottom-1 left-1.5 max-w-20 text-[11px] leading-3 text-white/75">
             Ondalıklı sayı = maç puanı
           </p>
         )}
@@ -173,7 +173,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
               >
                 <span
                   className={cn(
-                    "flex size-9 items-center justify-center rounded-full border-2 border-dashed border-white/50 text-[10px] text-white/60",
+                    "flex size-9 items-center justify-center rounded-full border-2 border-dashed border-white/50 text-[11px] text-white/60",
                     target && "border-warning text-warning",
                   )}
                 >
@@ -217,7 +217,7 @@ export function LiveSubBoard({ arrangement }: { arrangement: "column" | "row" })
                   <RatingTag value={rate} className="absolute -right-3 -bottom-0.5" />
                 )}
               </span>
-              <span className="max-w-full truncate rounded bg-black/50 px-1 text-[10px] leading-4 text-white">
+              <span className="max-w-full truncate rounded bg-black/50 px-1 text-[11px] leading-4 text-white">
                 {p.lastName}
               </span>
             </button>
@@ -323,7 +323,7 @@ function ConditionTag({ value, className }: { value: number; className?: string 
     <span
       aria-hidden
       className={cn(
-        "font-sans text-[10px] leading-4 tabular-nums",
+        "font-sans text-[11px] leading-4 tabular-nums",
         low ? "font-semibold text-warning" : "font-normal text-foreground",
         className,
       )}
@@ -345,7 +345,7 @@ function RatingTag({ value, className }: { value: number; className?: string }) 
     <span
       aria-hidden
       className={cn(
-        "rounded-full px-1 font-sans text-[10px] leading-4 font-semibold tabular-nums shadow",
+        "rounded-full px-1 font-sans text-[11px] leading-4 font-semibold tabular-nums shadow",
         RATING_TAG_CLASS[ratingTone(value)],
         className,
       )}

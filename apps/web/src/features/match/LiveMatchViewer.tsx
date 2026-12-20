@@ -108,7 +108,7 @@ export function LiveMatchViewer({
         }}
         badge={
           state?.phase === "live" ? (
-            <span className="rounded bg-danger px-1 text-[10px] font-bold text-background">
+            <span className="rounded bg-danger px-1 text-[11px] font-bold text-background">
               CANLI
             </span>
           ) : null

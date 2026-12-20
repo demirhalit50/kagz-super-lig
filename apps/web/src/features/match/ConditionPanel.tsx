@@ -83,7 +83,7 @@ function TeamColumn({
                   {p.shirtNumber ?? p.slot + 1}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                <span className="shrink-0 text-[10px] text-muted">{p.position}</span>
+                <span className="shrink-0 text-[11px] text-muted">{p.position}</span>
                 {ability !== undefined && (
                   <span
                     className="shrink-0 rounded bg-surface-2 px-1 font-semibold tabular-nums"

@@ -78,7 +78,7 @@ export function TieCard({
               <span>{tie.score!.away}</span>
             </>
           ) : tie.status === "live" ? (
-            <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-background">
+            <span className="rounded bg-danger px-1.5 py-0.5 text-[11px] font-bold text-background">
               CANLI
             </span>
           ) : (

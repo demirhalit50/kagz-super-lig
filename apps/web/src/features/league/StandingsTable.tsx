@@ -117,7 +117,7 @@ export function StandingsTable({
                       {club?.name ?? r.clubId}
                     </span>
                     {own && (
-                      <span className="hidden shrink-0 rounded bg-home px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-background md:inline">
+                      <span className="hidden shrink-0 rounded bg-home px-1.5 py-0.5 text-[11px] font-bold tracking-wider text-background md:inline">
                         SEN
                       </span>
                     )}
@@ -167,7 +167,7 @@ export function StandingsTable({
                         key={i}
                         aria-hidden="true"
                         className={cn(
-                          "flex size-5 items-center justify-center rounded text-[10px] font-bold",
+                          "flex size-5 items-center justify-center rounded text-[11px] font-bold",
                           FORM_CLASS[x],
                         )}
                       >
