@@ -1133,6 +1133,7 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 - **Mikrofon:** Odaya mikrofon kapalı girilir; kişi aç-kapa düğmesiyle açar. Sayfalar arasında gezerken oda açık kalır.
 - **Moderasyon:** Herkes bir kişiyi yalnızca kendisi için sessize alabilir (başkaları duymaya devam eder). Admin bir kişiyi gerekçe yazarak odadan çıkarabilir; işlem kaydına düşer ve kişi bir süre o odaya giremez (`voice.kickMinutes`).
 - **Kayıt yok:** Konuşmalar kaydedilmez.
+- **Sesler (kullanıcı isteği, 2026-12-20):** Odaya bağlıyken oyunun sesi kısılır: menü müziği yaklaşık 10 dB, maç sesleri (tribün, düdük, marş, gol müziği) yaklaşık 6 dB; odadan çıkınca eski seviyesine döner. Odaya biri girince (kendin girdiğinde de) kısa, iki notalı bir giriş sesi çalar; aynı anda birkaç kişi girerse tek ses çalar. Giriş sesi oyunun sesi kapalıyken de çalar, seviyesi ses ayarındaki seviyedir (seviye sıfırsa çalmaz). Odadan çıkana ses çalmaz.
 
 **Sosyal akış (kullanıcı isteği, 2026-12-05):** Haberler sayfasının "Sosyal" sekmesinde X benzeri bir akış. Kurgusal futbol hesapları maçlar ve lig üzerine kısa paylaşımlar yazar, lig üyeleri beğenir ve yorum yazar.
 

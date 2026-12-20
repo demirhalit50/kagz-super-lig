@@ -21,8 +21,12 @@ export const MUSIC_TRACKS = [
 export const OPENING_URL = "/audio/music/match-opening.mp3";
 export const APPLAUSE_URL = "/audio/sfx/applause.mp3";
 
-/** Sesli sohbet sırasında menü müziği arka planda kalsın (önceki seviyeden −12 dB). */
+/** Menü müziği arka planda kalsın (#494'te önceki seviyeden −12 dB). */
 const MUSIC_LEVEL = 0.125;
+/** Sesli sohbetteyken (odaya bağlıyken) menü müziği bu oranda kısılır (≈ −10 dB). */
+const VOICE_MUSIC_DUCK = 0.3;
+/** Sesli sohbetteyken maç sesleri (tribün, düdük, marş, gol müziği) bu oranda kısılır (≈ −6 dB). */
+const VOICE_MATCH_DUCK = 0.5;
 /** Maç oynarken tribün uğultusunun seviyesi. */
 const CROWD_LEVEL = 0.35;
 /** Golde uğultu bu kadar kabarır, birkaç saniyede iner. */
@@ -117,6 +121,7 @@ export class SoundEngine {
   /** Her istekte artar: geç yüklenen eski parça yenisinin yerine çalmaz. */
   private songToken = 0;
   private musicHolds = 0;
+  private voiceHolds = 0;
   private opening: { start: number; applauseAt: number; endAt: number } | null = null;
   private openingMix: { music: boolean; gain: GainNode; stop: () => void } | null = null;
 
@@ -228,6 +233,23 @@ export class SoundEngine {
       if (released) return;
       released = true;
       this.musicHolds--;
+      this.sync();
+    };
+  }
+
+  /**
+   * Sesli sohbetteyken konuşmalar duyulsun diye oyunun sesleri kısılır (GAME_DESIGN › Ses
+   * odaları): menü müziği `VOICE_MUSIC_DUCK`, maç sesleri `VOICE_MATCH_DUCK` kadar. Dönen fonksiyon
+   * odadan çıkınca çağrılır; sesler yumuşakça eski seviyesine döner.
+   */
+  holdVoice(): () => void {
+    this.voiceHolds++;
+    this.sync();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.voiceHolds--;
       this.sync();
     };
   }
@@ -428,13 +450,15 @@ export class SoundEngine {
       void ctx.resume();
     }
 
-    // Müzik: yalnızca menülerde (kulüp parçası dinlenirken susar).
+    // Müzik: yalnızca menülerde (kulüp parçası dinlenirken susar). Sesli sohbette kısılır.
+    const voice = this.voiceHolds > 0;
     const musicOn = on && this.prefs.music && this.matchScenes === 0 && this.musicHolds === 0;
-    this.syncMusic(musicOn, now);
+    this.syncMusic(musicOn, now, voice ? MUSIC_LEVEL * VOICE_MUSIC_DUCK : MUSIC_LEVEL);
 
     // Maç: ekran açıkken maç yolu açık; uğultu yalnızca maç oynarken.
     const matchOn = this.matchAudible();
-    ramp(this.matchBus.gain, matchOn ? 1 : 0, now, FADE_SECONDS / 2);
+    const matchLevel = voice ? VOICE_MATCH_DUCK : 1;
+    ramp(this.matchBus.gain, matchOn ? matchLevel : 0, now, FADE_SECONDS / 2);
     if (matchOn) {
       if (!this.crowd && this.noise) this.crowd = createCrowdBed(ctx, this.noise, this.matchBus);
       if (!this.applause) this.loadApplause();
@@ -455,7 +479,7 @@ export class SoundEngine {
     }
   }
 
-  private syncMusic(on: boolean, now: number): void {
+  private syncMusic(on: boolean, now: number, level: number): void {
     const bus = this.musicBus!;
     if (on) {
       if (this.musicStopTimer) {
@@ -464,7 +488,7 @@ export class SoundEngine {
       }
       const el = this.ensureMusic();
       if (!el) return;
-      ramp(bus.gain, MUSIC_LEVEL, now, FADE_SECONDS);
+      ramp(bus.gain, level, now, FADE_SECONDS);
       if (el.paused) void el.play().catch(() => undefined);
       return;
     }

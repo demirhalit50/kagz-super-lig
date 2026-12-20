@@ -21,6 +21,7 @@ function fakeParam() {
 
 function fakeContext() {
   const created: string[] = [];
+  const nodes: { kind: string; gain: ReturnType<typeof fakeParam> }[] = [];
   const node = (kind: string) => {
     created.push(kind);
     const n = {
@@ -37,10 +38,12 @@ function fakeContext() {
       buffer: null as unknown,
       loop: false,
     };
+    nodes.push(n);
     return n;
   };
   const ctx = {
     created,
+    nodes,
     currentTime: 0,
     sampleRate: 4000,
     state: "running" as AudioContextState,
@@ -271,6 +274,29 @@ describe("ses motoru", () => {
       engine.enterMatch();
       engine.preloadClubSongs(["/b.mp3"]);
       expect(songFetches(fetchBuffer as unknown as { mock: { calls: unknown[][] } })).toBe(3);
+    });
+
+    it("sesli sohbette menü müziği ve maç sesleri kısılır, ayrılınca eski seviyesine döner", () => {
+      const { engine, ctx } = setup();
+      engine.update({ enabled: true });
+      // Kurulum sırası: ana kazanç, müzik yolu, maç yolu.
+      const [, musicBus, matchBus] = ctx.nodes.filter((n) => n.kind === "gain");
+      const target = (n: (typeof ctx.nodes)[number] | undefined) =>
+        n!.gain.linearRampToValueAtTime.mock.calls.at(-1)?.[0] as number;
+      const music = target(musicBus);
+      expect(music).toBeGreaterThan(0);
+
+      const release = engine.holdVoice();
+      expect(target(musicBus)).toBeCloseTo(music * 0.3);
+      const leaveMatch = engine.enterMatch();
+      expect(target(matchBus)).toBeCloseTo(0.5);
+
+      release();
+      release(); // ikinci çağrı bir şey yapmaz
+      expect(target(matchBus)).toBeCloseTo(1);
+      leaveMatch();
+      vi.runAllTimers();
+      expect(target(musicBus)).toBeCloseTo(music);
     });
 
     it("dinlerken menü müziği susar, bitince döner", () => {

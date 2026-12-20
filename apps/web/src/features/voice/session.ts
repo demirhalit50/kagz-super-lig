@@ -108,6 +108,12 @@ export class FakeVoiceSession implements VoiceSession {
     this.emit();
   }
 
+  /** Testler için: odaya biri girer. */
+  addParticipant(p: { identity: string; name: string; canSpeak: boolean }) {
+    this.list = [...this.list, { ...p, isSelf: false, micOn: false, speaking: false }];
+    this.emit();
+  }
+
   /** Testler için: sunucunun oturumu bitirmesini taklit eder. */
   end(reason: VoiceEndReason) {
     this.stop();
