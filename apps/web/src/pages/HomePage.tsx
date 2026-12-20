@@ -282,7 +282,7 @@ export function FixtureRow({
       </span>
       <span className="flex flex-col items-center gap-1 text-center">
         {fixture.status === "cancelled" ? (
-          <span className="flex h-8 w-full items-center justify-center rounded-md border border-dashed border-border text-[10px] font-bold tracking-wider text-muted">
+          <span className="flex h-8 w-full items-center justify-center rounded-md border border-dashed border-border text-[11px] font-bold tracking-wider text-muted">
             İPTAL
           </span>
         ) : score ? (
@@ -298,19 +298,19 @@ export function FixtureRow({
               {score.away}
             </span>
             {minute && (
-              <span className="flex items-center gap-1 text-[10px] leading-none font-bold text-success tabular-nums">
+              <span className="flex items-center gap-1 text-[11px] leading-none font-bold text-success tabular-nums">
                 <span aria-hidden className="size-1.5 rounded-full bg-success" />
                 <span className="sr-only">Canlı, </span>
                 {minute}
               </span>
             )}
             {!running && now?.phase === "finished" && fixture.status !== "played" && (
-              <span className="text-[10px] leading-none font-bold tracking-wider text-muted">
+              <span className="text-[11px] leading-none font-bold tracking-wider text-muted">
                 MS
               </span>
             )}
             {fixture.forfeit && (
-              <span className="text-[10px] leading-none font-bold tracking-wider text-muted">
+              <span className="text-[11px] leading-none font-bold tracking-wider text-muted">
                 HÜKMEN
               </span>
             )}
@@ -364,9 +364,9 @@ function LiveFixtureCard({
         {derby && <DerbyBadge />}
       </span>
       <span className="col-span-2 row-start-1 grid grid-cols-[minmax(0,1fr)_3.75rem_minmax(0,1fr)] items-center gap-2 text-xs font-semibold sm:text-sm @2xl:col-span-1 @2xl:col-start-2 @2xl:grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1fr)]">
-        <span className="flex min-w-0 items-center justify-end gap-2 text-right">
+        <span className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          {home && <MatchdayBadge club={home} size="card" />}
           <span className="line-clamp-2 min-w-0 break-words hyphens-auto">{home?.name ?? "?"}</span>
-          {home && <MatchdayBadge club={home} size="lg" />}
         </span>
         <span className="flex h-9 items-center justify-center gap-1 rounded-md bg-background/60 font-display text-lg font-bold tabular-nums">
           {score ? (
@@ -379,8 +379,8 @@ function LiveFixtureCard({
             <span className="text-muted">–</span>
           )}
         </span>
-        <span className="flex min-w-0 items-center gap-2">
-          {away && <MatchdayBadge club={away} size="lg" />}
+        <span className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          {away && <MatchdayBadge club={away} size="card" />}
           <span className="line-clamp-2 min-w-0 break-words hyphens-auto">{away?.name ?? "?"}</span>
         </span>
       </span>

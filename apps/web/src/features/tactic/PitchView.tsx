@@ -102,7 +102,7 @@ export function PitchView({
                   </span>
                 )}
                 {p && (
-                  <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[9px] leading-4 font-bold text-white/90">
+                  <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[10px] leading-4 font-bold text-white/90">
                     {POSITION_LABELS[slot.position]}
                   </span>
                 )}
@@ -117,7 +117,7 @@ export function PitchView({
               </span>
               {p && (
                 <span className="flex max-w-full items-center gap-0.5 rounded bg-black/70 px-1 text-[11px] leading-4 text-white">
-                  {st && st.form !== 0 && <FormMark form={st.form} className="text-[10px]" />}
+                  {st && st.form !== 0 && <FormMark form={st.form} className="text-[11px]" />}
                   <span className="truncate">{p.lastName}</span>
                 </span>
               )}
@@ -138,7 +138,7 @@ export function PitchView({
                   </span>
                   <span
                     className={cn(
-                      "font-display text-[9px] leading-3 font-bold tabular-nums",
+                      "font-display text-[10px] leading-3 font-bold tabular-nums",
                       st.condition < CONDITION_WARNING_BELOW ? "text-warning" : "text-white/90",
                     )}
                   >
@@ -193,7 +193,7 @@ export function SlotPenalty({ player, slot }: { player: Position; slot: Position
   if (pen === 0) return null;
   return (
     <span
-      className="absolute -right-1 -bottom-1 rounded bg-warning px-1 text-[10px] leading-4 font-semibold text-black tabular-nums"
+      className="absolute -right-1 -bottom-1 rounded bg-warning px-1 text-[11px] leading-4 font-semibold text-black tabular-nums"
       aria-label={`Kendi mevkisi ${POSITION_LABELS[player]}, ceza ${pen >= 1000 ? "kaleci değil" : pen}`}
     >
       {pen >= 1000 ? "×" : `−${pen}`}

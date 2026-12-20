@@ -88,7 +88,7 @@ export function ConditionList({
             <span className="min-w-0 flex-1 truncate">{r.player.lastName}</span>
             <span
               className={cn(
-                "shrink-0 rounded px-1.5 text-[10px] leading-5 font-semibold",
+                "shrink-0 rounded px-1.5 text-[11px] leading-5 font-semibold",
                 r.role === "xi"
                   ? "bg-home/15 text-home"
                   : r.role === "bench"

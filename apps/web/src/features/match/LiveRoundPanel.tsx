@@ -196,13 +196,13 @@ function TableRow({
       <td className="py-1 pl-2 whitespace-nowrap text-muted">
         {r.position}
         {moved > 0 && (
-          <span className="ml-1 text-[10px] font-semibold text-success">
+          <span className="ml-1 text-[11px] font-semibold text-success">
             <span aria-hidden="true">▲{moved}</span>
             <span className="sr-only">, {moved} sıra yükseldi</span>
           </span>
         )}
         {moved < 0 && (
-          <span className="ml-1 text-[10px] font-semibold text-danger">
+          <span className="ml-1 text-[11px] font-semibold text-danger">
             <span aria-hidden="true">▼{-moved}</span>
             <span className="sr-only">, {-moved} sıra düştü</span>
           </span>
@@ -220,7 +220,7 @@ function TableRow({
             {club?.name ?? "…"}
           </span>
           {r.live && (
-            <span className="shrink-0 text-[10px] text-danger">
+            <span className="shrink-0 text-[11px] text-danger">
               <span aria-hidden="true">●</span>
               <span className="sr-only">maçı sürüyor</span>
             </span>

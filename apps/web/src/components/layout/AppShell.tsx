@@ -212,7 +212,7 @@ function Shell() {
 
 function SoonBadge() {
   return (
-    <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
+    <Badge variant="outline" className="px-1 py-0 text-[11px] leading-4">
       Yakında
     </Badge>
   );

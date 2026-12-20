@@ -61,7 +61,7 @@ export function PressureChart({
           );
         })}
       </svg>
-      <div className="mt-0.5 flex justify-between text-[10px] text-muted tabular-nums">
+      <div className="mt-0.5 flex justify-between text-[11px] text-muted tabular-nums">
         <span>0'</span>
         <span>45'</span>
         <span>90'</span>

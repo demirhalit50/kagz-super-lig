@@ -663,7 +663,7 @@ export function MatchStage({
                       key={tab.id}
                       type="button"
                       onClick={() => openPanel(tab.id)}
-                      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface px-0.5 text-[10px] leading-none font-medium"
+                      className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface px-0.5 text-[11px] leading-none font-medium"
                     >
                       <Icon className="size-4 text-muted" aria-hidden />
                       <span className="max-w-full truncate">{tab.label}</span>

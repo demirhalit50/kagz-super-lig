@@ -22,7 +22,7 @@ export function InboxHeaderLink() {
       {unread > 0 && (
         <span
           aria-hidden
-          className="absolute top-1.5 right-1 min-w-4 rounded-full bg-home px-1 text-center text-[10px] leading-4 font-semibold text-background tabular-nums"
+          className="absolute top-1.5 right-1 min-w-4 rounded-full bg-home px-1 text-center text-[11px] leading-4 font-semibold text-background tabular-nums"
         >
           {unread > 99 ? "99+" : unread}
         </span>

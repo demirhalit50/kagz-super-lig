@@ -26,7 +26,7 @@ export function DerbyBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger",
+        "inline-flex items-center gap-0.5 rounded bg-danger/15 px-1.5 py-0.5 text-[11px] font-bold text-danger",
         className,
       )}
     >

@@ -509,7 +509,7 @@ export function LineupPitch({
                     {s.shirtNumber ?? "–"}
                   </span>
                 )}
-                <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[9px] leading-4 font-bold text-white/90">
+                <span className="absolute -top-1 -left-1 rounded bg-black/70 px-1 font-display text-[11px] leading-4 font-bold text-white/90">
                   {pos}
                 </span>
                 {ability !== undefined && (

@@ -85,7 +85,7 @@ function Gain({ value }: { value: number }) {
 function Penalty({ value }: { value: number }) {
   if (value === 0) return null;
   return (
-    <span className="rounded bg-warning px-1 text-[10px] leading-4 font-semibold text-black tabular-nums">
+    <span className="rounded bg-warning px-1 text-[11px] leading-4 font-semibold text-black tabular-nums">
       −{value}
     </span>
   );

@@ -147,8 +147,9 @@ describe("trol arayüzü", () => {
     await troll({ kind: "emblemScribble" });
     wrap(<ClubBadge club={clubs[1]!} />);
     expect(await screen.findByRole("img", { name: "Amblem karalanmış" })).toBeTruthy();
-    const badge = screen.getByText(clubs[1]!.shortName);
-    expect(badge.getAttribute("style")).toContain("255, 105, 180");
+    // Arması olmayan kulüp kalkanla görünür: pembe forma trolünde kalkanın zemini pembe.
+    const badge = screen.getByRole("img", { name: clubs[1]!.shortName });
+    expect(badge.querySelector(`[fill="${PINK_KIT.primary}"]`)).toBeTruthy();
     expect(PINK_KIT.primary).toBe("#ff69b4");
   });
 });

@@ -451,7 +451,7 @@ function FormationPicker({
           >
             {f}
             {percent !== undefined && (
-              <span className="font-sans text-[10px] font-normal text-muted">%{percent}</span>
+              <span className="font-sans text-[11px] font-normal text-muted">%{percent}</span>
             )}
           </button>
         );

@@ -116,7 +116,7 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
                     title={FORM_TEXT[r]}
                     aria-label={FORM_TEXT[r]}
                     className={cn(
-                      "inline-flex size-4 items-center justify-center rounded text-[10px] font-bold",
+                      "inline-flex size-4 items-center justify-center rounded text-[11px] font-bold",
                       FORM_CLASS[r],
                     )}
                   >
@@ -465,7 +465,7 @@ export function QuickLinks({
                       {l.icon}
                       <span className="leading-tight break-words hyphens-auto">{l.label}</span>
                       {soon && (
-                        <Badge variant="outline" className="px-1 py-0 text-[10px] leading-4">
+                        <Badge variant="outline" className="px-1 py-0 text-[11px] leading-4">
                           Yakında
                         </Badge>
                       )}

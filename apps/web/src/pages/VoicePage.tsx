@@ -92,7 +92,7 @@ export function VoicePage() {
           <ul className="grid gap-x-8 sm:grid-cols-2">
             {managers.map(({ club, minutesAgo }) => (
               <li key={club.id} className="flex min-w-0 items-center gap-2 py-1 text-xs">
-                <span className="shrink-0 text-[10px] text-muted">{club.shortName}</span>
+                <span className="shrink-0 text-[11px] text-muted">{club.shortName}</span>
                 <span className="truncate">{club.ownerName}</span>
                 <span className="ml-auto shrink-0 text-[11px] text-muted tabular-nums">
                   {lastSeen(minutesAgo)}

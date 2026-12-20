@@ -188,7 +188,7 @@ export function AttributeGroups({
           <h3
             className={cn(
               "mb-1 font-semibold tracking-wide text-muted uppercase",
-              compact ? "text-[10px]" : "text-xs",
+              compact ? "text-[11px]" : "text-xs",
             )}
           >
             {g.title}

@@ -159,7 +159,7 @@ function GroupRows({
       <tr>
         <th
           colSpan={3}
-          className="pt-2 pb-0.5 text-left text-[10px] font-semibold tracking-wide text-muted uppercase"
+          className="pt-2 pb-0.5 text-left text-[11px] font-semibold tracking-wide text-muted uppercase"
         >
           {title}
         </th>
@@ -204,7 +204,7 @@ function CompareRow({
       {better === side && <span className="sr-only">daha iyi: </span>}
       {tone ? displayAttribute(v) : v}
       {better === side && (
-        <span aria-hidden className="ml-0.5 text-[10px] text-success">
+        <span aria-hidden className="ml-0.5 text-[11px] text-success">
           ▲
         </span>
       )}
