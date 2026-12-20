@@ -8,10 +8,12 @@ import {
   type PlayerPublic,
   type Position,
 } from "@kagz/shared";
-import type { DragEvent } from "react";
+import type { DragEvent, PointerEvent } from "react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { PlayerKit } from "@/components/Kit";
 import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
+import { fromDesign } from "@/features/goal3d/kit";
+import { usePortrait } from "@/features/squad/SquadPortrait";
 import { cn } from "@/lib/utils";
 import { isOutOfPosition, positionPenalty, type LineupDraft, type Spot } from "./lineup-editor";
 
@@ -20,6 +22,8 @@ export interface Dnd {
   onDragStart: (e: DragEvent) => void;
   onDragOver: (e: DragEvent) => void;
   onDrop: (e: DragEvent) => void;
+  /** Dokunmatik ekranda basılı tutup sürükleme (bkz. LineupEditor › useTouchDrag). */
+  onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
 }
 
 /**
@@ -73,6 +77,7 @@ export function PitchView({
               key={p ? p.id : `empty-${i}`}
               type="button"
               {...dnd(spot)}
+              data-spot={JSON.stringify(spot)}
               onClick={() => onPick(spot)}
               aria-pressed={selected}
               aria-label={`${POSITION_LABELS[slot.position]} yuvası: ${p ? `${p.firstName} ${p.lastName}` : "boş"}${off ? ", mevki dışı" : ""}${p ? `, güç ${p.currentAbility}` : ""}${st ? `, form ${formLabel(st.form)}, moral ${playerMoraleLabel(st.morale.level)}, kondisyon %${st.condition}` : ""}`}
@@ -90,11 +95,7 @@ export function PitchView({
               >
                 {p ? (
                   <span key={p.id} className="pitch-pop flex">
-                    <PlayerKit
-                      kit={kit}
-                      number={p.shirtNumber ?? undefined}
-                      className="size-11 text-black drop-shadow-md"
-                    />
+                    <PlayerFace player={p} kit={kit} />
                   </span>
                 ) : (
                   <span className="flex size-10 items-center justify-center rounded-full border-2 border-dashed border-white/60 font-display text-[11px] font-bold text-white/80">
@@ -151,6 +152,42 @@ export function PitchView({
         })}
       </div>
     </div>
+  );
+}
+
+/**
+ * Sahadaki ve yedek şeridindeki oyuncu: 3D yüzü (kulübün formasıyla); yüz hazır olana kadar ya da
+ * WebGL yoksa forma simgesi ve numarası.
+ */
+export function PlayerFace({
+  player,
+  kit,
+  className,
+}: {
+  player: PlayerPublic;
+  kit: KitDesign;
+  className?: string;
+}) {
+  const { ref, url } = usePortrait(player.id, player.position, fromDesign(kit));
+  return (
+    <span
+      ref={ref}
+      className={cn(
+        "relative grid size-12 place-items-center overflow-hidden rounded-full",
+        url && "border-2 border-white/80 bg-background shadow-md",
+        className,
+      )}
+    >
+      {url ? (
+        <img alt="" src={url} className="size-full origin-top scale-125 object-cover object-top" />
+      ) : (
+        <PlayerKit
+          kit={kit}
+          number={player.shirtNumber ?? undefined}
+          className="size-11 text-black drop-shadow-md"
+        />
+      )}
+    </span>
   );
 }
 
