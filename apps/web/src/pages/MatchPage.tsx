@@ -96,6 +96,20 @@ export function MatchPage() {
   const opening = match.data
     ? openingData(match.data.fixture, home, away, worn, match.data.lineups)
     : null;
+  // Analist raporu, maç doğrulama ve şike bildirimi: raporda "Analiz" sekmesinde, izlerken altta.
+  const analysisSections =
+    played && match.data ? (
+      <>
+        {myClubId &&
+          (match.data.fixture.homeClubId === myClubId ||
+            match.data.fixture.awayClubId === myClubId) && (
+            <AnalystMatchReportSection clubId={myClubId} fixtureId={match.data.fixture.id} />
+          )}
+        <MatchVerificationPanel fixture={match.data.fixture} />
+        <MatchFixingClaimCard fixture={match.data.fixture} myClubId={myClubId ?? null} />
+      </>
+    ) : null;
+
   return (
     <KitColorsContext.Provider value={kits}>
       <WornKitsContext.Provider value={worn}>
@@ -310,24 +324,10 @@ export function MatchPage() {
                         commentary={commentary.data}
                         story={story.data}
                         fullMatchHref="?view=watch"
+                        analysis={analysisSections}
                       />
                     )}
-                    {played &&
-                      myClubId &&
-                      (match.data.fixture.homeClubId === myClubId ||
-                        match.data.fixture.awayClubId === myClubId) && (
-                        <AnalystMatchReportSection
-                          clubId={myClubId}
-                          fixtureId={match.data.fixture.id}
-                        />
-                      )}
-                    {played && <MatchVerificationPanel fixture={match.data.fixture} />}
-                    {played && (
-                      <MatchFixingClaimCard
-                        fixture={match.data.fixture}
-                        myClubId={myClubId ?? null}
-                      />
-                    )}
+                    {view === "watch" && analysisSections}
                     {isAdmin && (
                       <AdminMatchDecor
                         fixtureId={match.data.fixture.id}

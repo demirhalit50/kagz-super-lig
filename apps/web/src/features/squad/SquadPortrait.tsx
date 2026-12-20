@@ -1,6 +1,6 @@
 import { Star } from "lucide-react";
 import { abilityBand } from "@/lib/rating";
-import { clubKits, type Club, type PlayerPublic } from "@kagz/shared";
+import { clubKits, type Club, type PlayerPublic, type Position } from "@kagz/shared";
 import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
 import type { Kit } from "@/features/goal3d/players";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -10,40 +10,9 @@ import { cn } from "@/lib/utils";
 export const PortraitClub = createContext<Club | undefined>(undefined);
 export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; hero?: boolean }) {
   const club = useContext(PortraitClub);
-  const kit = portraitKit(club);
-  const kitKey = JSON.stringify(kit);
-  const { id, position } = player;
-  const ref = useRef<HTMLSpanElement>(null);
-  const [picture, setPicture] = useState<{ id: string; url: string }>();
-  useEffect(() => {
-    const node = ref.current;
-    if (
-      !node ||
-      typeof WebGL2RenderingContext === "undefined" ||
-      typeof IntersectionObserver === "undefined"
-    )
-      return;
-    const ac = new AbortController();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        observer.disconnect();
-        void import("@/features/goal3d/squad-studio")
-          .then(({ requestPortrait }) => {
-            requestPortrait({ id, position, kit: JSON.parse(kitKey) as Kit }, ac.signal, (url) =>
-              setPicture({ id, url }),
-            );
-          })
-          .catch(() => {});
-      },
-      { rootMargin: "100px" },
-    );
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-      ac.abort();
-    };
-  }, [id, position, kitKey]);
+  const { ref, url } = usePortrait(player.id, player.position, portraitKit(club));
+  const picture = url ? { id: player.id, url } : undefined;
+  const { id } = player;
   const pictureNode = (
     <span
       aria-hidden
@@ -86,6 +55,46 @@ export function SquadPortrait({ player, hero = false }: { player: PlayerPublic; 
       </span>
     </span>
   );
+}
+
+/**
+ * Oyuncunun 3D portresi: öğe ekrana yaklaşınca sıraya girer, hazır olunca resmin adresi döner.
+ * WebGL yoksa adres hiç gelmez (yerine baş harfler ya da forma numarası gösterilir).
+ */
+export function usePortrait(id: string, position: Position, kit: Kit) {
+  const kitKey = JSON.stringify(kit);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [picture, setPicture] = useState<{ id: string; url: string }>();
+  useEffect(() => {
+    const node = ref.current;
+    if (
+      !node ||
+      typeof WebGL2RenderingContext === "undefined" ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
+    const ac = new AbortController();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        void import("@/features/goal3d/squad-studio")
+          .then(({ requestPortrait }) => {
+            requestPortrait({ id, position, kit: JSON.parse(kitKey) as Kit }, ac.signal, (url) =>
+              setPicture({ id, url }),
+            );
+          })
+          .catch(() => {});
+      },
+      { rootMargin: "100px" },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      ac.abort();
+    };
+  }, [id, position, kitKey]);
+  return { ref, url: picture?.id === id ? picture.url : undefined };
 }
 
 /**

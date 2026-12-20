@@ -49,11 +49,15 @@ describe("oynanmış maç sayfası (kullanıcı isteği, 2026-12-17)", () => {
     expect(
       await screen.findByRole("list", { name: "Önemli anlar" }, { timeout: 10_000 }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("list", { name: /oyuncu puanları/ })).toHaveLength(2);
-    expect(screen.getByText("İstatistikler")).toBeInTheDocument();
     expect(
       await screen.findByRole("article", { name: "Maçın yorumu" }, { timeout: 10_000 }),
     ).toHaveTextContent("yapay zeka");
+    // Puanlar "Oyuncular", istatistikler "İstatistik" sekmesinde (maç hikayesi, 2026-12-20).
+    fireEvent.click(screen.getByRole("tab", { name: "Oyuncular" }));
+    expect(screen.getAllByRole("list", { name: /oyuncu puanları/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("tab", { name: "İstatistik" }));
+    expect(screen.getByText("İstatistikler")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Özet" }));
     expect(screen.getByRole("link", { name: /Maç özetini izle/ })).toHaveAttribute(
       "href",
       `/matches/${played.id}/3d?kind=highlights`,
