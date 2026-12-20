@@ -21,7 +21,8 @@ import type { VoiceBackend } from "./livekit";
  *   başlama saatinden `voice.matchRoomMaxMinutes` sonra kapanır.
  * - Kapanan maç odası ses sunucusunda da silinir (`closeEndedMatchRooms`, dakikalık iş): içeride
  *   kalanların bağlantısı kesilir.
- * - Admin birini odadan çıkarabilir: `voice.kickMinutes` boyunca o odaya giremez.
+ * - Admin birini odadan çıkarabilir: `voice.kickMinutes` boyunca o odaya giremez. Ekran
+ *   paylaşımını da durdurabilir (`stopVoiceShare`).
  * - Boş odaya biri girince telefon bildirimi için kayıt düşer (`noteVoiceJoin`).
  * Ses sunucusu (LiveKit) tanımlı değilse bütün odalar kapalı görünür.
  */
@@ -288,15 +289,8 @@ async function noteVoiceJoin(
  * Admin birini odadan çıkarır: LiveKit'ten düşürülür, `voice.kickMinutes` boyunca o odaya token
  * verilmez; işlem kaydına `voice.kick`. 404 `not_found` (oda ya da kullanıcı yok).
  */
-export async function kickVoiceParticipant(
-  db: Db,
-  backend: VoiceBackend | null,
-  actor: Pick<User, "id" | "email">,
-  roomId: string,
-  body: { userId: string; reason: string },
-  now: Date,
-): Promise<void> {
-  const rules = await voiceRules(db);
+/** Admin işlemlerinde oda: lig odası ya da veritabanında olan bir maçın odası. */
+async function assertKnownRoom(db: Db, roomId: string): Promise<void> {
   const valid =
     roomId === LEAGUE_VOICE_ROOM_ID ||
     (roomId.startsWith(MATCH_PREFIX) &&
@@ -308,13 +302,30 @@ export async function kickVoiceParticipant(
           .where(eq(fixtures.id, roomId.slice(MATCH_PREFIX.length)))
       ).length > 0);
   if (!valid) throw notFound("Ses odası");
-  const [target] = UUID.test(body.userId)
+}
+
+async function findUser(db: Db, userId: string): Promise<{ id: string; displayName: string }> {
+  const [target] = UUID.test(userId)
     ? await db
         .select({ id: users.id, displayName: users.displayName })
         .from(users)
-        .where(eq(users.id, body.userId))
+        .where(eq(users.id, userId))
     : [];
   if (!target) throw notFound("Kullanıcı");
+  return target;
+}
+
+export async function kickVoiceParticipant(
+  db: Db,
+  backend: VoiceBackend | null,
+  actor: Pick<User, "id" | "email">,
+  roomId: string,
+  body: { userId: string; reason: string },
+  now: Date,
+): Promise<void> {
+  const rules = await voiceRules(db);
+  await assertKnownRoom(db, roomId);
+  const target = await findUser(db, body.userId);
   const until = new Date(now.getTime() + rules.kickMinutes * MIN);
   await db.transaction(async (transaction) => {
     const tx = transaction as unknown as Db;
@@ -338,4 +349,26 @@ export async function kickVoiceParticipant(
     });
   });
   if (backend) await backend.remove(roomId, target.id);
+}
+
+/**
+ * Admin ekran paylaşımını durdurur (GAME_DESIGN › Ses odaları › Ekran paylaşımı): kişi odada
+ * kalır, o bağlantıda yeniden paylaşamaz. Giriş yasağı yoktur; sürerse admin odadan çıkarır.
+ */
+export async function stopVoiceShare(
+  db: Db,
+  backend: VoiceBackend | null,
+  actor: Pick<User, "id" | "email">,
+  roomId: string,
+  body: { userId: string; reason: string },
+): Promise<void> {
+  await assertKnownRoom(db, roomId);
+  const target = await findUser(db, body.userId);
+  await writeAudit(db, {
+    actor,
+    action: "voice.stopShare",
+    target: roomId,
+    after: { userId: target.id, name: target.displayName, reason: body.reason },
+  });
+  if (backend) await backend.stopShare(roomId, target.id);
 }

@@ -32,11 +32,24 @@ export interface VoiceContextValue {
   /** Bu cihazda sessize alınan kişiler. */
   mutedIds: ReadonlySet<string>;
   error: string | null;
+  /** Bu cihaz ekran paylaşabilir mi (telefon tarayıcıları paylaşamaz, yalnızca izler). */
+  shareSupported: boolean;
+  /** Bu bağlantıda ekran paylaşma izni (konuşabilen; admin durdurursa kalkar). */
+  canShare: boolean;
+  /** Ekranını paylaşanlar (odada aynı anda tek paylaşım olur). */
+  sharers: VoiceParticipant[];
+  /** İzlenen paylaşımın sahibi; paylaşım bitince kapanır. */
+  watching: VoiceParticipant | null;
   join(room: VoiceRoom): Promise<void>;
   leave(): void;
   toggleMic(): Promise<void>;
   toggleMute(identity: string): void;
   dropParticipant(identity: string): void;
+  toggleShare(): Promise<void>;
+  watch(identity: string | null): void;
+  /** Admin paylaşımı durdurunca hemen gösterir. */
+  stopShare(identity: string): void;
+  attachScreen(identity: string, el: HTMLVideoElement): () => void;
 }
 
 const VoiceContext = createContext<VoiceContextValue | null>(null);
@@ -53,6 +66,15 @@ const END_MESSAGES: Record<VoiceEndReason, string | null> = {
   error: "Ses bağlantısı koptu. Tekrar katılabilirsin.",
   left: null,
 };
+
+/** Ekran paylaşımı yalnızca bilgisayar tarayıcılarında var (telefonda `getDisplayMedia` yok). */
+export function screenShareSupported(): boolean {
+  return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+}
+
+/** Paylaşım seçiminden vazgeçmek hata değildir. */
+const cancelled = (e: unknown) =>
+  e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError");
 
 export function joinErrorMessage(err: unknown): string {
   if (err instanceof ApiRequestError && JOIN_ERRORS[err.code]) return JOIN_ERRORS[err.code]!;
@@ -76,6 +98,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
   const [mutedIds, setMutedIds] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [canShare, setCanShare] = useState(false);
+  const [watchId, setWatchId] = useState<string | null>(null);
 
   const reset = useCallback(() => {
     session.current = null;
@@ -83,6 +107,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     setRoom(null);
     setParticipants([]);
     setMutedIds(new Set());
+    setCanShare(false);
+    setWatchId(null);
   }, []);
 
   const leave = useCallback(() => {
@@ -107,6 +133,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         session.current = s;
         setCanSpeak(token.canSpeak);
         setParticipants(s.participants());
+        setCanShare(s.canShareScreen());
         // Giriş sesi: sen girince ve sonra odaya her yeni gelen için (odada olanlar için değil);
         // çıkış sesi: odadan biri çıkınca ve sen çıkınca.
         const others = (list: VoiceParticipant[]) =>
@@ -121,6 +148,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           else if ([...present].some((id) => !now.has(id))) voiceChime.leave();
           present = now;
           setParticipants(list);
+          setCanShare(s.canShareScreen());
         });
         s.onEnd((reason) => {
           if (session.current !== s) return;
@@ -166,6 +194,33 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     session.current?.dropParticipant(identity);
   }, []);
 
+  const sharers = useMemo(() => participants.filter((p) => p.sharing), [participants]);
+  const toggleShare = useCallback(async () => {
+    const s = session.current;
+    const self = s?.participants().find((p) => p.isSelf);
+    if (!s || !self) return;
+    // Odada aynı anda tek paylaşım: başkası paylaşırken başlatılmaz.
+    const other = s.participants().some((p) => !p.isSelf && p.sharing);
+    if (!self.sharing && (other || !s.canShareScreen())) return;
+    try {
+      await s.setScreenShare(!self.sharing);
+      setError(null);
+    } catch (e) {
+      if (!cancelled(e)) setError("Ekran paylaşılamadı. Tekrar dene.");
+    }
+  }, []);
+  const watch = useCallback((identity: string | null) => setWatchId(identity), []);
+  const stopShare = useCallback((identity: string) => {
+    session.current?.stopShare(identity);
+  }, []);
+  const attachScreen = useCallback(
+    (identity: string, el: HTMLVideoElement) =>
+      session.current?.attachScreen(identity, el) ?? (() => undefined),
+    [],
+  );
+  // Paylaşım bitince izleme kendiliğinden kapanır.
+  const watching = sharers.find((p) => p.identity === watchId && !p.isSelf) ?? null;
+
   // Maç odası kapanınca (maç bittikten `voice.matchRoomCloseMinutes` sonra) bağlantı kapanır:
   // kapanış anı gelince ya da oda listeden düşünce / kapalı görününce. Sunucu odayı LiveKit'te
   // silmese de içeride kalınmaz (GAME_DESIGN › Ses odaları).
@@ -207,11 +262,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       participants,
       mutedIds,
       error,
+      shareSupported: screenShareSupported(),
+      canShare,
+      sharers,
+      watching,
       join,
       leave,
       toggleMic,
       toggleMute,
       dropParticipant,
+      toggleShare,
+      watch,
+      stopShare,
+      attachScreen,
     }),
     [
       status,
@@ -220,11 +283,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       participants,
       mutedIds,
       error,
+      canShare,
+      sharers,
+      watching,
       join,
       leave,
       toggleMic,
       toggleMute,
       dropParticipant,
+      toggleShare,
+      watch,
+      stopShare,
+      attachScreen,
     ],
   );
 

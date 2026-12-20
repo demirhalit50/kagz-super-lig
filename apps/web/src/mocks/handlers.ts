@@ -226,7 +226,14 @@ import {
   withDivision,
 } from "./divisions";
 import { listLiveBets, liveBoard, placeLiveBet, resetLiveBetting } from "./live-betting";
-import { joinVoice, kickFromVoice, resetVoice, voiceRooms, type VoiceRules } from "./voice";
+import {
+  joinVoice,
+  kickFromVoice,
+  resetVoice,
+  stopVoiceShare,
+  voiceRooms,
+  type VoiceRules,
+} from "./voice";
 import { matchCommentary } from "./ai-commentary";
 import { commentatorState, resetCommentator, updateCommentator } from "./commentator";
 import { clubFacilities, resetFacilities, scoutNetworkOf, upgradeFacility } from "./facilities";
@@ -3065,6 +3072,26 @@ export const handlers = [
       name: r.name,
       reason: parsed.data.reason,
       minutes: voiceRules().kickMinutes,
+    });
+    return { ok: true as const };
+  }),
+  handle(contract.adminStopVoiceShare, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminStopVoiceShare.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Gerekçe 5–200 karakter olmalı");
+    const r = stopVoiceShare(
+      seasonFixtures(),
+      admin,
+      params.roomId!,
+      parsed.data.userId,
+      voiceRules(),
+    );
+    if (!r.ok) return error(r.status, r.code, r.message);
+    writeAudit(admin, "voice.stopShare", params.roomId!, null, {
+      userId: parsed.data.userId,
+      name: r.name,
+      reason: parsed.data.reason,
     });
     return { ok: true as const };
   }),

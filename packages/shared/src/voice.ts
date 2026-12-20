@@ -13,6 +13,10 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
  * - Herkes başkasını yalnızca kendisi için sessize alabilir (istemcide). Admin birini odadan
  *   çıkarabilir: işlem kaydına `voice.kick` düşer, kişi `voice.kickMinutes` (60) dk o odaya
  *   giremez.
+ * - Ekran paylaşımı (kullanıcı isteği 2026-12-20): konuşabilen herkes bilgisayardan ekranını
+ *   paylaşır (yalnızca görüntü, ses yok; LiveKit token'ında `canPublishSources` mikrofon + ekran).
+ *   Odada aynı anda tek paylaşım olur (istemci). Admin paylaşımı gerekçeyle durdurur: işlem
+ *   kaydına `voice.stopShare` düşer, kişi o bağlantıda yeniden paylaşamaz.
  *
  * LiveKit API anahtarı ve gizli anahtarı yalnızca sunucuda kalır; istemci yalnızca kısa ömürlü
  * oda token'ı ve sunucunun verdiği adresi alır.
@@ -81,6 +85,10 @@ export const AdminVoiceKickBodySchema = z
   })
   .strict();
 export type AdminVoiceKickBody = z.infer<typeof AdminVoiceKickBodySchema>;
+
+/** Admin ekran paylaşımını durdurur: kimin paylaşımı ve gerekçe (çıkarmayla aynı gövde). */
+export const AdminVoiceStopShareBodySchema = AdminVoiceKickBodySchema;
+export type AdminVoiceStopShareBody = z.infer<typeof AdminVoiceStopShareBodySchema>;
 
 /** Token: 409 `room_closed`, 403 `voice_kicked`, 404 `not_found`. Çıkarma: 404 `not_found`. */
 export const VOICE_ERROR_CODES = ["room_closed", "voice_kicked", "not_found"] as const;

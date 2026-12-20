@@ -212,6 +212,7 @@ import {
 } from "./live-betting";
 import {
   AdminVoiceKickBodySchema,
+  AdminVoiceStopShareBodySchema,
   ManagerActivitySchema,
   VoiceRoomsSchema,
   VoiceTokenSchema,
@@ -2326,6 +2327,19 @@ export const contractPart2 = {
     path: "/admin/voice/rooms/:roomId/kick",
     params: z.object({ roomId: IdSchema }).strict(),
     body: AdminVoiceKickBodySchema,
+    response: OkSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: kişinin ekran paylaşımını durdurur (gerekçe zorunlu, işlem kaydına `voice.stopShare`).
+   * Kişi odada kalır, konuşmaya devam eder; o bağlantıda yeniden paylaşamaz. 404 `not_found`
+   * (oda ya da kişi yok).
+   */
+  adminStopVoiceShare: endpoint({
+    method: "POST",
+    path: "/admin/voice/rooms/:roomId/stop-share",
+    params: z.object({ roomId: IdSchema }).strict(),
+    body: AdminVoiceStopShareBodySchema,
     response: OkSchema,
     access: "admin",
   }),

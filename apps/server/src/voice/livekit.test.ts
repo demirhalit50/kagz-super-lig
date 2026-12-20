@@ -49,7 +49,14 @@ describe("LiveKit token'ı", () => {
       canSpeak: true,
       ttlSeconds: 60,
     });
-    expect(decode(jwt)).toMatchObject({ video: { room: "league", canPublish: true } });
+    expect(decode(jwt)).toMatchObject({
+      video: {
+        room: "league",
+        canPublish: true,
+        // Mikrofon ve ekran görüntüsü; kamera ve ekran sesi yok.
+        canPublishSources: ["microphone", "screen_share"],
+      },
+    });
   });
 });
 
@@ -78,6 +85,19 @@ describe("LiveKit yönetim çağrıları", () => {
         };
         if (req.url === "/twirp/livekit.RoomService/ListRooms") {
           return send(200, { rooms: [...open].map((name) => ({ name, sid: `RM_${name}` })) });
+        }
+        if (req.url === "/twirp/livekit.RoomService/UpdateParticipant") {
+          if (body.room !== "league") return send(404, { code: "not_found", msg: "yok" });
+          return send(200, {
+            identity: "kullanici-3",
+            tracks: [
+              { sid: "TR_mic", source: "MICROPHONE" },
+              { sid: "TR_ekran", source: "SCREEN_SHARE" },
+            ],
+          });
+        }
+        if (req.url === "/twirp/livekit.RoomService/MutePublishedTrack") {
+          return send(200, { track: { sid: "TR_ekran", muted: true } });
         }
         if (req.url === "/twirp/livekit.RoomService/DeleteRoom") {
           if (body.room && open.delete(body.room)) return send(200, {});
@@ -112,6 +132,28 @@ describe("LiveKit yönetim çağrıları", () => {
     expect(await backend.activeRooms()).toEqual(["league"]);
 
     await expect(backend.close("match-1")).resolves.toBeUndefined();
+  });
+
+  it("paylaşımı durdurur: izin yalnızca mikrofona iner, ekran görüntüsü susturulur", async () => {
+    calls.length = 0;
+    await backend.stopShare("league", "kullanici-3");
+    expect(calls.map((c) => c.path)).toEqual([
+      "/twirp/livekit.RoomService/UpdateParticipant",
+      "/twirp/livekit.RoomService/MutePublishedTrack",
+    ]);
+    expect(calls[0]).toMatchObject({
+      body: {
+        room: "league",
+        identity: "kullanici-3",
+        permission: { canPublish: true, canSubscribe: true, canPublishSources: ["MICROPHONE"] },
+      },
+      grant: { roomAdmin: true, room: "league" },
+    });
+    expect(calls[1]).toMatchObject({
+      body: { room: "league", identity: "kullanici-3", trackSid: "TR_ekran", muted: true },
+    });
+    // Kişi ya da oda yoksa hata fırlatmaz.
+    await expect(backend.stopShare("match-1", "kimse")).resolves.toBeUndefined();
   });
 
   it("ses sunucusuna ulaşılamazsa hata fırlatmaz: açık oda yok sayılır, silme sessizce geçer", async () => {

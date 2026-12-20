@@ -1792,6 +1792,17 @@ export const useKickVoiceParticipant = () =>
     [["voice-rooms"]],
   );
 
+/** Admin: ses odasında birinin ekran paylaşımını durdurur (gerekçe zorunlu). */
+export const useStopVoiceShare = () =>
+  useAdminMutation(
+    (v: { roomId: string; userId: string; reason: string }) =>
+      api.adminStopVoiceShare({
+        params: { roomId: v.roomId },
+        body: { userId: v.userId, reason: v.reason },
+      }),
+    [],
+  );
+
 /** Kulüp müzesi: kupa dolabı, efsaneler, rekorlar (herkese açık). */
 export const useClubMuseum = (clubId: string | undefined) =>
   useQuery({
