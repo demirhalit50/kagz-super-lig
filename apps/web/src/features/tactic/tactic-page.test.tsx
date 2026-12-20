@@ -66,7 +66,7 @@ describe("taktik ekranı", () => {
     expect(screen.getByRole("region", { name: "Kimin yerine?" })).toBeInTheDocument();
   });
 
-  it("düzen: saha sekmelerle formasyonun hemen altında; özet, forma ve notlar sahadan sonra", async () => {
+  it("düzen: saha sekmelerle formasyonun hemen altında; yedek şeritleri sahadan sonra, özet ve notlar en altta", async () => {
     renderPage();
     const note = await screen.findByText(/Henüz kayıtlı taktiğin yok/);
     const pitch = screen.getByRole("group", { name: /^İlk 11/ });
@@ -79,20 +79,45 @@ describe("taktik ekranı", () => {
     expect(before(await screen.findByRole("button", { name: /^Sıradaki rakip: / }), pitch)).toBe(
       true,
     );
-    // Gerisi sahanın altında, yedeklerden önce.
+    // Taktik tahtası (2026-12-20): sahanın hemen altında ipucu, sonra yedek kulübesi ve kadro
+    // dışı şeritleri; özet, forma ve notlar en altta.
     const bench = screen.getByRole("region", { name: "Yedekler" });
+    const reserves = screen.getByRole("region", { name: "Kadro dışı" });
+    const hint = screen.getByText(/^Oyuncuya dokun:/);
+    expect(before(pitch, hint)).toBe(true);
+    expect(before(hint, bench)).toBe(true);
+    expect(before(bench, reserves)).toBe(true);
     for (const el of [
-      screen.getByText(/^Oyuncuya dokun:/),
       screen.getByRole("radiogroup", { name: "Sahada gösterilen forma" }),
       screen.getByRole("region", { name: "Taktik uyumu" }),
       note,
     ]) {
-      expect(before(pitch, el)).toBe(true);
-      expect(before(el, bench)).toBe(true);
+      expect(before(reserves, el)).toBe(true);
     }
     // Öteki sekmelerde not sekmenin başında durur.
     fireEvent.click(screen.getByRole("tab", { name: "Roller" }));
     expect(screen.getByText(/Henüz kayıtlı taktiğin yok/)).toBeInTheDocument();
+  });
+
+  it("yedekten sahaya giren oyuncu için not çıkar: kim girdi, kim çıktı, güç farkı; Geri al eski hale döner", async () => {
+    renderPage();
+    await screen.findByText(/Henüz kayıtlı taktiğin yok/);
+    const slot = () => screen.getAllByRole("button", { name: /yuvası:/ })[6]!;
+    // Yuvadaki oyuncunun adı (form ve kondisyon sonradan yüklenip etikete eklenir).
+    const who = () => slot().getAttribute("aria-label")!.split(", güç")[0];
+    const before = who();
+    const bench = screen.getByRole("region", { name: "Yedekler" });
+    fireEvent.click(within(bench).getAllByRole("button")[0]!);
+    fireEvent.click(slot());
+    const compare = screen.getByRole("region", { name: "Oyuncu karşılaştırması" });
+    fireEvent.click(within(compare).getByRole("button", { name: /Yer değiştir/ }));
+
+    const note = screen.getByRole("status", { name: "Oyuncu değişikliği" });
+    expect(note).toHaveTextContent(/girdi, .+ çıktı/);
+    expect(who()).not.toBe(before);
+    fireEvent.click(within(note).getByRole("button", { name: "Geri al" }));
+    expect(who()).toBe(before);
+    expect(screen.queryByText(/girdi, .+ çıktı/)).not.toBeInTheDocument();
   });
 
   it("kaydet çubuğu yalnızca gerekince sabitlenir: değişiklik varken ve kayıttan hemen sonra", async () => {

@@ -1,20 +1,23 @@
 import { AvailabilityTags } from "@/features/squad/Availability";
 import {
+  CONDITION_WARNING_BELOW,
   POSITION_LABELS,
   type KitDesign,
   type PlayerCondition,
   type PlayerPublic,
 } from "@kagz/shared";
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { AbilityBadge } from "@/components/AbilityBadge";
-import { Badge } from "@/components/ui/badge";
-import { useSheetDrag } from "@/components/ui/sheet";
 import {
-  ConditionMeter,
-  FormMark,
-  MoraleMark,
-  type StatusMap,
-} from "@/features/squad/PlayerStatus";
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { ArrowLeftRight } from "lucide-react";
+import { AbilityBadge } from "@/components/AbilityBadge";
+import { useSheetDrag } from "@/components/ui/sheet";
+import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
 import {
   BENCH_SIZE,
@@ -27,7 +30,7 @@ import {
   type Spot,
 } from "./lineup-editor";
 import { PlayerComparison, PlayerInfo } from "./PlayerCompare";
-import { PitchView, type Dnd } from "./PitchView";
+import { PitchView, PlayerFace, type Dnd } from "./PitchView";
 import { QuickSwap } from "./QuickSwap";
 
 export { PitchLines } from "./PitchView";
@@ -67,6 +70,7 @@ export function LineupEditor({
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
   const [compare, setCompare] = useState<Spot | null>(null);
+  const [note, setNote] = useState<SwapNote | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -89,20 +93,32 @@ export function LineupEditor({
   // Alt panel lg'ye kadar alttan açılır: aşağı çekince seçim kapanır.
   const drag = useSheetDrag(clear, { ref: panelRef, wideFrom: 1024 });
 
+  /** Yer değiştirir; yedekten ya da kadro dışından sahaya giren olursa kısa not ve "Geri al". */
+  const apply = (from: Spot, to: Spot) => {
+    if (sameSpot(from, to)) return;
+    const a = playerAt(from);
+    const b = playerAt(to);
+    const [into, outOf] = from.kind === "slot" ? [b, a] : to.kind === "slot" ? [a, b] : [];
+    const crossing = (from.kind === "slot") !== (to.kind === "slot");
+    setNote(
+      crossing && into ? { into, out: outOf, before: draft, seq: (note?.seq ?? 0) + 1 } : null,
+    );
+    onChange(swap(draft, from, to));
+    clear();
+  };
   const pick = (spot: Spot) => {
     if (!selected) return setSelected(spot);
     if (sameSpot(selected, spot)) return clear();
     if (compare && sameSpot(compare, spot)) return setCompare(null);
     // İki oyuncu: önce karşılaştır; boş yer: doğrudan taşı.
     if (playerAt(selected) && playerAt(spot)) return setCompare(spot);
-    onChange(swap(draft, selected, spot));
-    clear();
+    apply(selected, spot);
   };
   const swapTo = (spot: Spot) => {
     if (!selected) return;
-    onChange(swap(draft, selected, spot));
-    clear();
+    apply(selected, spot);
   };
+  const touch = useTouchDrag(apply);
 
   const first = selected ? playerAt(selected) : undefined;
   const second = compare ? playerAt(compare) : undefined;
@@ -146,9 +162,9 @@ export function LineupEditor({
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       const from = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as Spot;
-      onChange(swap(draft, from, spot));
-      clear();
+      apply(from, spot);
     },
+    onPointerDown: playerAt(spot) ? (e) => touch.start(e, spot, playerAt(spot)!) : undefined,
   });
 
   const isSel = (spot: Spot) =>
@@ -243,16 +259,26 @@ export function LineupEditor({
             : "Oyuncuya dokun: bilgisi ve yerine girebilecekler açılır."}
       </p>
 
-      {belowPitch}
+      <SwapToast
+        note={note}
+        onUndo={() => {
+          if (note) onChange(note.before);
+          setNote(null);
+        }}
+        onDone={() => setNote(null)}
+      />
 
       <section aria-label="Yedekler">
-        <h2 className="mb-2 text-sm font-semibold">
-          Yedekler{" "}
-          <span className="font-normal text-muted">
-            {draft.bench.length} / {BENCH_SIZE}
+        <h2 className="mb-2 flex items-baseline justify-between text-sm font-semibold">
+          <span>
+            Yedek kulübesi{" "}
+            <span className="font-normal text-muted">
+              {draft.bench.length} / {BENCH_SIZE}
+            </span>
           </span>
+          <span className="text-xs font-normal text-muted">Basılı tut, sahaya sürükle</span>
         </h2>
-        <ul className="flex flex-col gap-1.5">
+        <ul className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pt-2 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
           {Array.from({ length: BENCH_SIZE }, (_, i) => {
             const id = draft.bench[i];
             const p = id ? byId.get(id) : undefined;
@@ -260,20 +286,17 @@ export function LineupEditor({
             if (!p && i > draft.bench.length) return null;
             const spot: Spot = { kind: "bench", index: i };
             return (
-              <li key={p ? p.id : `empty-${i}`}>
-                {p ? (
-                  <PlayerRow
-                    player={p}
-                    status={status?.[p.id]}
-                    selected={isSel(spot)}
-                    onClick={() => pick(spot)}
-                    dnd={dnd(spot)}
-                  />
-                ) : (
-                  <EmptyRow selected={isSel(spot)} onClick={() => pick(spot)} dnd={dnd(spot)}>
-                    Boş yedek yeri
-                  </EmptyRow>
-                )}
+              <li key={p ? p.id : `empty-${i}`} className="shrink-0 snap-start">
+                <BenchCard
+                  player={p}
+                  spot={spot}
+                  kit={kit}
+                  status={p ? status?.[p.id] : undefined}
+                  selected={isSel(spot)}
+                  dragging={!!p && touch.draggingId === p.id}
+                  onClick={() => pick(spot)}
+                  dnd={dnd(spot)}
+                />
               </li>
             );
           })}
@@ -287,15 +310,18 @@ export function LineupEditor({
         {reserves.length === 0 ? (
           <p className="text-sm text-muted">Herkes ilk 11'de ya da yedekte.</p>
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pt-2 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
             {reserves.map((p) => {
               const spot: Spot = { kind: "reserve", playerId: p.id };
               return (
-                <li key={p.id}>
-                  <PlayerRow
+                <li key={p.id} className="shrink-0 snap-start">
+                  <BenchCard
                     player={p}
+                    spot={spot}
+                    kit={kit}
                     status={status?.[p.id]}
                     selected={isSel(spot)}
+                    dragging={touch.draggingId === p.id}
                     onClick={() => pick(spot)}
                     dnd={dnd(spot)}
                   />
@@ -305,79 +331,244 @@ export function LineupEditor({
           </ul>
         )}
       </section>
+
+      {belowPitch}
+
+      {touch.ghost}
     </div>
   );
 }
 
-/** Yedek ve kadro dışı satırı: iki satır (isim kesilmesin), sağda renkli güç. */
-function PlayerRow({
+interface SwapNote {
+  into: PlayerPublic;
+  out: PlayerPublic | undefined;
+  /** Değişiklikten önceki dizilim ("Geri al"). */
+  before: LineupDraft;
+  seq: number;
+}
+
+/** Sahaya giren oyuncunun notu: kim girdi, kim çıktı, güç farkı; birkaç saniye sonra kaybolur. */
+function SwapToast({
+  note,
+  onUndo,
+  onDone,
+}: {
+  note: SwapNote | null;
+  onUndo: () => void;
+  onDone: () => void;
+}) {
+  useEffect(() => {
+    if (!note) return;
+    const t = window.setTimeout(onDone, 6000);
+    return () => window.clearTimeout(t);
+  }, [note, onDone]);
+  if (!note) return null;
+  const diff = note.out ? note.into.currentAbility - note.out.currentAbility : null;
+  return (
+    <div
+      role="status"
+      aria-label="Oyuncu değişikliği"
+      className="flex min-h-12 items-center gap-3 rounded-lg border border-warning/50 bg-surface px-3 py-2 text-sm"
+    >
+      <ArrowLeftRight className="size-4 shrink-0 text-warning" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <b>{note.into.lastName}</b> girdi
+        {note.out && (
+          <>
+            , <b>{note.out.lastName}</b> çıktı
+          </>
+        )}
+        {diff !== null && diff !== 0 && (
+          <span className={cn("ml-1 font-semibold", diff > 0 ? "text-success" : "text-danger")}>
+            · güç {diff > 0 ? `+${diff}` : `−${-diff}`}
+          </span>
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={onUndo}
+        className="min-h-11 shrink-0 rounded-md border border-border px-3 text-sm hover:bg-surface-2"
+      >
+        Geri al
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Yedek ve kadro dışı kartı: 3D yüz, sağ üstte güç (MY), altında soyadı ve sayıyla kondisyon.
+ * Sakat ya da cezalı oyuncunun etiketi kartın altında yazar.
+ */
+function BenchCard({
   player,
+  spot,
+  kit,
   status,
   selected,
+  dragging,
   onClick,
   dnd,
 }: {
-  player: PlayerPublic;
+  player: PlayerPublic | undefined;
+  spot: Spot;
+  kit: KitDesign;
   status?: PlayerCondition;
   selected: boolean;
+  dragging: boolean;
   onClick: () => void;
   dnd: Dnd;
 }) {
+  const low = status && status.condition < CONDITION_WARNING_BELOW;
   return (
     <button
       type="button"
       {...dnd}
+      draggable={!!player}
+      data-spot={JSON.stringify(spot)}
       onClick={onClick}
       aria-pressed={selected}
+      aria-label={
+        player
+          ? `${player.firstName} ${player.lastName} (${POSITION_LABELS[player.position]}, güç ${player.currentAbility}${status ? `, kondisyon %${status.condition}` : ""})`
+          : "Boş yedek yeri"
+      }
       className={cn(
-        "flex min-h-12 w-full items-center gap-3 rounded-md border bg-surface px-3 py-1.5 text-left",
+        "flex w-[4.75rem] flex-col items-center gap-0.5 rounded-lg border bg-surface px-1 pt-2 pb-1.5 select-none [-webkit-touch-callout:none]",
         selected ? "border-warning ring-2 ring-warning" : "border-border hover:bg-surface-2",
+        !player && "min-h-[7.5rem] justify-center border-dashed",
+        dragging && "opacity-30",
       )}
     >
-      <span className="w-6 shrink-0 text-center font-display font-bold text-muted tabular-nums">
-        {player.shirtNumber ?? "–"}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">
-          {player.firstName} {player.lastName}
-        </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
-          <Badge variant="outline">{POSITION_LABELS[player.position]}</Badge>
+      {player ? (
+        <>
+          <span className="relative">
+            <PlayerFace player={player} kit={kit} className="size-11" />
+            <span className="absolute -top-1 -left-2 rounded bg-black/70 px-1 font-display text-[10px] leading-4 font-bold text-white/90">
+              {POSITION_LABELS[player.position]}
+            </span>
+            <AbilityBadge
+              value={player.currentAbility}
+              size="sm"
+              className="absolute -top-1 -right-2 shadow-sm"
+            />
+          </span>
+          <span className="mt-0.5 flex max-w-full items-center gap-0.5 text-[11px] leading-4">
+            {status && status.form !== 0 && <FormMark form={status.form} className="text-[11px]" />}
+            <span className="truncate font-medium">{player.lastName}</span>
+          </span>
+          {status && (
+            <span
+              className={cn(
+                "font-display text-[11px] leading-3 font-bold tabular-nums",
+                low ? "text-warning" : "text-muted",
+              )}
+            >
+              %{status.condition}
+            </span>
+          )}
           <AvailabilityTags player={player} compact />
-          {status && <FormMark form={status.form} />}
-          {status && <MoraleMark level={status.morale.level} />}
-          {status && <ConditionMeter value={status.condition} />}
-        </span>
-      </span>
-      <AbilityBadge value={player.currentAbility} />
+        </>
+      ) : (
+        <span className="text-[11px] text-muted">Boş yer</span>
+      )}
     </button>
   );
 }
 
-function EmptyRow({
-  selected,
-  onClick,
-  dnd,
-  children,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  dnd: Dnd;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      {...dnd}
-      draggable={false}
-      onClick={onClick}
-      aria-pressed={selected}
-      className={cn(
-        "flex min-h-11 w-full items-center rounded-md border border-dashed px-3 text-left text-sm text-muted",
-        selected ? "border-warning ring-2 ring-warning" : "border-border hover:bg-surface-2",
-      )}
+/**
+ * Dokunmatik sürükle-bırak: oyuncuya basılı tutunca (0,25 sn) kart parmağı izler; bir yuvanın ya
+ * da kartın üstünde bırakınca yer değiştirir. Kısa dokunuş eskisi gibi seçer; parmak hemen
+ * kayarsa şerit kayar. Fare için tarayıcının kendi sürükle-bırakı kullanılır.
+ */
+function useTouchDrag(onDrop: (from: Spot, to: Spot) => void) {
+  const [drag, setDrag] = useState<{
+    from: Spot;
+    player: PlayerPublic;
+    x: number;
+    y: number;
+  } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) =>
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY } : d));
+    // Sürüklerken sayfa kaymasın.
+    const block = (e: TouchEvent) => e.preventDefault();
+    const end = (e: PointerEvent) => {
+      const el = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((n) => n instanceof HTMLElement && n.closest("[data-spot]"))
+        ?.closest<HTMLElement>("[data-spot]");
+      const to = el?.dataset.spot ? (JSON.parse(el.dataset.spot) as Spot) : null;
+      const from = drag.from;
+      setDrag(null);
+      suppressClick.current = true;
+      window.setTimeout(() => (suppressClick.current = false), 50);
+      if (to) onDrop(from, to);
+    };
+    const cancel = () => setDrag(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("touchmove", block, { passive: false });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("touchmove", block);
+    };
+    // Yalnızca sürükleme başlayıp bitince yeniden bağlanır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!drag]);
+
+  // Sürükleme bitince gelen tıklamayı yut (seçim açılmasın).
+  useEffect(() => {
+    const swallow = (e: MouseEvent) => {
+      if (!suppressClick.current) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    window.addEventListener("click", swallow, true);
+    return () => window.removeEventListener("click", swallow, true);
+  }, []);
+
+  const start = (e: ReactPointerEvent<HTMLElement>, from: Spot, player: PlayerPublic) => {
+    if (e.pointerType !== "touch") return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const cancel = () => {
+      window.clearTimeout(timer.current);
+      window.removeEventListener("pointermove", early);
+      window.removeEventListener("pointerup", cancel);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    const early = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel();
+    };
+    window.addEventListener("pointermove", early);
+    window.addEventListener("pointerup", cancel);
+    window.addEventListener("pointercancel", cancel);
+    timer.current = window.setTimeout(() => {
+      cancel();
+      navigator.vibrate?.(15);
+      setDrag({ from, player, x: x0, y: y0 });
+    }, 250);
+  };
+
+  const ghost = drag ? (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 scale-110 -rotate-6 drop-shadow-[0_12px_14px_rgba(0,0,0,0.8)]"
+      style={{ left: drag.x, top: drag.y }}
     >
-      {children}
-    </button>
-  );
+      <span className="flex flex-col items-center rounded-lg border-2 border-warning bg-surface px-2 py-1.5">
+        <span className="font-display text-lg font-bold">{drag.player.currentAbility}</span>
+        <span className="text-[11px] font-semibold">{drag.player.lastName}</span>
+      </span>
+    </div>
+  ) : null;
+
+  return { start, ghost, draggingId: drag?.player.id ?? null };
 }
