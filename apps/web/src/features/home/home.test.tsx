@@ -63,7 +63,7 @@ describe("sıradaki maç seçimi", () => {
 });
 
 describe("ana sayfa merkez ekranı", () => {
-  it("menajer: kulüp kartı, sıradaki maç, hızlı erişim ve mini tablo", async () => {
+  it("menajer: maç günü kartı, hazırlık, hızlı erişim ve mini tablo", async () => {
     await api.login({ body: { email: mockUser.email, password: MOCK_PASSWORD } });
     const me = await api.me();
     const club = await api.getClub({ params: { clubId: me.user!.clubId! } });
@@ -75,12 +75,16 @@ describe("ana sayfa merkez ekranı", () => {
       { timeout: 5000 },
     );
     expect(card).toHaveAttribute("href", "/club");
-    expect(within(card).getByText("Sıra")).toBeInTheDocument();
-    expect(within(card).getByText("Puan")).toBeInTheDocument();
     expect(await within(card).findByText(/€/)).toBeInTheDocument();
 
-    const next = await screen.findByRole("region", { name: "Sıradaki maç" });
-    const tacticLink = within(next).getByRole("link", { name: /Taktiği (düzenle|gör)/ });
+    // Kulüp ve sıradaki maç tek kartta: iki takımın sırası, hazırlık kutuları, taktik düğmesi.
+    const hero = screen.getByRole("region", { name: "Maç günü" });
+    expect(await within(hero).findAllByText(/\d+\. sıra · \d+ P/)).toHaveLength(2);
+    const ready = within(hero).getByRole("list", { name: "Maç hazırlığı" });
+    for (const label of ["Taktik", "Eksiğin", "Rakipte eksik"]) {
+      expect(within(ready).getByText(label)).toBeInTheDocument();
+    }
+    const tacticLink = within(hero).getByRole("link", { name: /Taktiği (düzenle|gör)/ });
     expect(tacticLink).toHaveAttribute("href", "/tactic");
 
     const quick = screen.getByRole("navigation", { name: "Hızlı erişim" });
@@ -92,10 +96,11 @@ describe("ana sayfa merkez ekranı", () => {
       "href",
       "/fixtures?view=table",
     );
-    const table = screen.getByRole("table", { name: "Puan tablosu" });
-    const rows = within(table).getAllByRole("row");
-    // Başlık + en fazla 5 + kendi kulübü.
-    expect(rows.length).toBeLessThanOrEqual(7);
+    // Tabloda kendi sıranın çevresi: 5 satır (başlık gizli), biri senin kulübün.
+    const table = screen.getByRole("list", { name: "Puan tablosu" });
+    const rows = within(table).getAllByRole("listitem");
+    expect(rows).toHaveLength(5);
+    expect(within(table).getByText(club.club.name)).toBeInTheDocument();
     // CI makinesi yavaş: çok sorgulu ekran testi.
   }, 15_000);
 
@@ -105,7 +110,7 @@ describe("ana sayfa merkez ekranı", () => {
     const quick = await screen.findByRole("navigation", { name: "Hızlı erişim" });
     expect(within(quick).queryByRole("link", { name: /Antrenman/ })).not.toBeInTheDocument();
     expect(within(quick).getByRole("link", { name: /Haberler/ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Sıradaki maç" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Maç günü" })).not.toBeInTheDocument();
   });
 });
 
@@ -217,6 +222,6 @@ describe("ana sayfa hata durumu", () => {
     renderHome();
     expect(await screen.findByText(/Veri yüklenemedi/)).toBeInTheDocument();
     expect(screen.queryByText("Planlanmış maç yok.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Sıradaki maç" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Maç günü" })).not.toBeInTheDocument();
   });
 });
