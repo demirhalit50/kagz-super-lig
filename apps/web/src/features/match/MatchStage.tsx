@@ -30,7 +30,6 @@ import {
   type ReactNode,
 } from "react";
 import { MascotView } from "@/components/Mascot";
-import { ChangeHighlight } from "@/components/ui/change-highlight";
 import { useEventCues, useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -67,6 +66,7 @@ import { goalMoment } from "./moments";
 import { lineupNames } from "./report";
 import { GoalOverlay, MomentBanner } from "./StageMoments";
 import { useStageLayout } from "./useStageLayout";
+import { ScoreBug } from "./ScoreBug";
 import { useStageMoment } from "./useStageMoment";
 import { MatchDecorContext } from "@/features/stadium-decor/context";
 
@@ -337,47 +337,6 @@ export function MatchStage({
       {show3D ? "2D Saha" : "3D Saha"}
     </button>
   );
-  const scoreboardBar = (
-    <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-home">{homeName}</span>
-      <div className="text-center">
-        <div
-          className="font-display text-2xl font-bold tabular-nums match-wide:text-xl"
-          aria-live="polite"
-        >
-          <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight> –{" "}
-          <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
-        </div>
-        <div className="flex items-center justify-center gap-1.5 text-xs text-muted tabular-nums">
-          {badge}
-          {formatMinute(t, periods)}
-        </div>
-      </div>
-      <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-away">
-        {awayName}
-      </span>
-      {switchView}
-    </div>
-  );
-  // Telefonun yatay sahnesinde skor yandaki sütuna geçer: saha sahnenin bütün yüksekliğini alır.
-  const scoreboardStack = (
-    <div className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1.5">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2" aria-live="polite">
-        <span className="truncate text-xs font-semibold text-home">{homeName}</span>
-        <span className="font-display text-xl leading-6 font-bold tabular-nums">
-          <ChangeHighlight value={live.score.home}>{live.score.home}</ChangeHighlight>
-        </span>
-        <span className="truncate text-xs font-semibold text-away">{awayName}</span>
-        <span className="font-display text-xl leading-6 font-bold tabular-nums">
-          <ChangeHighlight value={live.score.away}>{live.score.away}</ChangeHighlight>
-        </span>
-      </div>
-      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted tabular-nums">
-        {badge}
-        {formatMinute(t, periods)}
-      </div>
-    </div>
-  );
   const pitchArea = (
     <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
       {show3D && frame ? (
@@ -403,6 +362,16 @@ export function MatchStage({
       ) : (
         field2D
       )}
+      <ScoreBug
+        homeClubId={homeClubId}
+        awayClubId={awayClubId}
+        homeName={homeName}
+        awayName={awayName}
+        score={live.score}
+        minute={formatMinute(t, periods)}
+        badge={badge}
+        compact={layout.mode !== "tall"}
+      />
       {failed && (
         <p
           role="status"
@@ -610,9 +579,11 @@ export function MatchStage({
       <div ref={rootRef} className="@container h-full">
         <div className="flex flex-col gap-3 match-wide:grid match-wide:h-full match-wide:grid-cols-[minmax(0,1fr)_clamp(220px,26%,320px)] match-wide:gap-3">
           <div className="flex min-h-0 flex-col gap-2">
-            {scoreboardBar}
             {pitchArea}
-            {controls}
+            <div className="flex items-start justify-between gap-2">
+              {controls}
+              {switchView}
+            </div>
           </div>
           <div className="flex min-h-0 flex-col rounded-lg border border-border bg-surface">
             {tabList}
@@ -632,7 +603,6 @@ export function MatchStage({
           {controls}
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-          {scoreboardStack}
           {switchView}
           {!drawer && panelBox}
           {drawer && (
