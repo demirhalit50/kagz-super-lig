@@ -17,7 +17,7 @@ import {
 import { ArrowLeftRight } from "lucide-react";
 import { AbilityBadge } from "@/components/AbilityBadge";
 import { useSheetDrag } from "@/components/ui/sheet";
-import { FormMark, type StatusMap } from "@/features/squad/PlayerStatus";
+import { FormMark, MoraleMark, type StatusMap } from "@/features/squad/PlayerStatus";
 import { cn } from "@/lib/utils";
 import {
   BENCH_SIZE,
@@ -452,18 +452,22 @@ function BenchCard({
               className="absolute -top-1 -right-2 shadow-sm"
             />
           </span>
-          <span className="mt-0.5 flex max-w-full items-center gap-0.5 text-[11px] leading-4">
-            {status && status.form !== 0 && <FormMark form={status.form} className="text-[11px]" />}
-            <span className="truncate font-medium">{player.lastName}</span>
+          <span className="mt-0.5 max-w-full truncate text-[11px] leading-4 font-medium">
+            {player.lastName}
           </span>
           {status && (
-            <span
-              className={cn(
-                "font-display text-[11px] leading-3 font-bold tabular-nums",
-                low ? "text-warning" : "text-muted",
-              )}
-            >
-              %{status.condition}
+            <span className="flex items-center gap-1 text-[11px] leading-4">
+              <FormMark form={status.form} className="text-[11px]" />
+              <MoraleMark level={status.morale.level} className="size-3.5" />
+              <span
+                aria-label={`Kondisyon %${status.condition}`}
+                className={cn(
+                  "font-display font-bold tabular-nums",
+                  low ? "text-warning" : "text-muted",
+                )}
+              >
+                %{status.condition}
+              </span>
             </span>
           )}
           <AvailabilityTags player={player} compact />
