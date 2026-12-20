@@ -104,10 +104,13 @@ export function HomeTodos({
   pending,
   press,
   onOpenPress,
+  stacked = false,
 }: {
   pending: HomePending;
   press: PressConference | null | undefined;
   onOpenPress: () => void;
+  /** Dar yan sütunda: geniş ekranda da tek sütun. */
+  stacked?: boolean;
 }) {
   const count = pendingCount(pending);
   if (count === 0) return null;
@@ -125,7 +128,7 @@ export function HomeTodos({
           {count}
         </span>
       </h2>
-      <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
+      <ul className={cn("flex flex-col gap-2", !stacked && "lg:grid lg:grid-cols-2")}>
         {pending.pressLeft > 0 && press && (
           <li>
             <PressConferenceRow pc={press} onOpen={onOpenPress} />

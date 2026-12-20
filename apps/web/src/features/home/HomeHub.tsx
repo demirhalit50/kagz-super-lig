@@ -46,9 +46,13 @@ import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 
-const FORM_LABEL: Record<FormResult, string> = { W: "G", D: "B", L: "M" };
-const FORM_TEXT: Record<FormResult, string> = { W: "galibiyet", D: "beraberlik", L: "mağlubiyet" };
-const FORM_CLASS: Record<FormResult, string> = {
+export const FORM_LABEL: Record<FormResult, string> = { W: "G", D: "B", L: "M" };
+export const FORM_TEXT: Record<FormResult, string> = {
+  W: "galibiyet",
+  D: "beraberlik",
+  L: "mağlubiyet",
+};
+export const FORM_CLASS: Record<FormResult, string> = {
   W: "bg-success/20 text-success",
   D: "bg-surface-2 text-muted",
   L: "bg-danger/20 text-danger",

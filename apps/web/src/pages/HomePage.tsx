@@ -9,14 +9,8 @@ import { MyCupCard } from "@/features/cup/CupMatchNotice";
 import { GoalOfWeekPrompt } from "@/features/goal-of-week/GoalOfWeekPrompt";
 import { AwardsPrompt } from "@/features/awards/AwardsPrompt";
 import { DerbyBadge, useDerbyLookup } from "@/features/derby/Derby";
-import {
-  ClubHubCard,
-  MiniStandings,
-  NextMatchCard,
-  nextFixtureOf,
-  QuickLinks,
-  useHomeStandings,
-} from "@/features/home/HomeHub";
+import { nextFixtureOf, QuickLinks, useHomeStandings } from "@/features/home/HomeHub";
+import { MatchdayHero, RoundStrip, StandingsAround } from "@/features/home/MatchdayCenter";
 import { HomeTodos, pendingRoutes, useHomePending } from "@/features/home/HomeTodos";
 import { FavoriteClubCard } from "@/features/guest/FavoriteClubCard";
 import { InterimBanner } from "@/features/league/InterimBanner";
@@ -46,25 +40,24 @@ export function HomePage() {
   const pending = useHomePending(myClub?.id, press.data);
 
   const all = fixtures.data ?? [];
-  const results = all
-    .filter((f) => f.status === "played")
-    .slice(-6)
-    .reverse();
   const nextRound =
     all.find((f) => f.status === "live")?.round ??
     all.find((f) => f.status === "scheduled" || f.status === "locked")?.round;
   const upcoming = all.filter((f) => f.round === nextRound);
   const liveScores = useRoundLiveScores(upcoming);
   const rows = standings.data?.rows ?? [];
-  const myRow = myClub ? rows.find((r) => r.clubId === myClub.id) : undefined;
   const loading = fixtures.isLoading || clubs.isLoading;
   const loadError = fixtures.error ?? clubs.error;
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle>
-        {me.data?.user ? `Hoş geldin, ${me.data.user.displayName}` : "KAGZ Süper Lig"}
-      </PageTitle>
+      {me.data?.user ? (
+        <h1 className="text-sm font-normal text-muted">
+          Hoş geldin, <b className="text-foreground">{me.data.user.displayName}</b>
+        </h1>
+      ) : (
+        <PageTitle>KAGZ Süper Lig</PageTitle>
+      )}
 
       <InterimBanner />
 
@@ -85,27 +78,53 @@ export function HomePage() {
         </Link>
       )}
 
-      {myClub && (
-        <div className="home-match-pair grid grid-cols-1 gap-4 md:grid-cols-2">
-          <ClubHubCard club={myClub} row={myRow} />
-          {loading ? (
-            <LoadingList rows={2} />
-          ) : loadError ? null : (
-            <NextMatchCard club={myClub} fixture={nextFixtureOf(all, myClub.id)} clubs={byId} />
+      {/* Maç günü merkezi: solda tek büyük kart, sağda (telefonda altında) senden bekleyenler. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start">
+        <div className="flex flex-col gap-4 lg:col-start-1 lg:row-start-1">
+          {myClub &&
+            (loading ? (
+              <LoadingList rows={3} />
+            ) : loadError ? (
+              <ErrorBox error={loadError} />
+            ) : (
+              <MatchdayHero
+                club={myClub}
+                fixture={nextFixtureOf(all, myClub.id)}
+                clubs={byId}
+                rows={rows}
+              />
+            ))}
+        </div>
+        <div className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {me.data?.user && (
+            <HomeTodos stacked pending={pending} press={press.data} onOpenPress={pressSheet.show} />
+          )}
+          {myClub && press.data && pending.pressLeft === 0 && (
+            <PressConferenceRow pc={press.data} onOpen={pressSheet.show} />
+          )}
+          {myClub && <LastResult clubId={myClub.id} fixtures={all} clubs={byId} />}
+          {standings.data && (
+            <StandingsAround
+              previous={previous}
+              rows={rows}
+              clubs={byId}
+              ownClubId={myClub?.id ?? null}
+            />
           )}
         </div>
-      )}
+        {!loading && !loadError && (
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <RoundStrip
+              round={nextRound}
+              fixtures={upcoming}
+              clubs={byId}
+              live={(f) => liveScoreOf(f, liveScores)}
+              ownClubId={myClub?.id}
+            />
+          </div>
+        )}
+      </div>
 
-      {myClub && <LastResult clubId={myClub.id} fixtures={all} clubs={byId} />}
-
-      {/* Menajerden bekleyenler tek yerde; basın toplantısının soruları açılır pencerede. */}
-      {me.data?.user && (
-        <HomeTodos pending={pending} press={press.data} onOpenPress={pressSheet.show} />
-      )}
-
-      {myClub && press.data && pending.pressLeft === 0 && (
-        <PressConferenceRow pc={press.data} onOpen={pressSheet.show} />
-      )}
       {myClub && press.data && pressSheet.open && (
         <PressConferenceSheet
           clubId={myClub.id}
@@ -114,6 +133,10 @@ export function HomePage() {
           onClose={pressSheet.close}
         />
       )}
+
+      {myClub && <MyCupCard clubId={myClub.id} clubs={byId} />}
+
+      <h2 className="mt-2 font-display text-base font-semibold text-muted">Kulüp ve lig</h2>
 
       {myClub && <TrainingReportCard clubId={myClub.id} />}
 
@@ -125,54 +148,6 @@ export function HomePage() {
           pending={pendingRoutes(pending)}
         />
       )}
-
-      {standings.data && (
-        <MiniStandings
-          previous={previous}
-          rows={rows}
-          clubs={byId}
-          ownClubId={myClub?.id ?? null}
-        />
-      )}
-
-      {loadError ? (
-        <ErrorBox error={loadError} />
-      ) : loading ? (
-        <LoadingList rows={3} />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>{nextRound ? `${nextRound}. hafta` : "Sıradaki maçlar"}</CardTitle>
-            </CardHeader>
-            <CardContent className="@container flex flex-col gap-1 px-2 sm:px-4">
-              {upcoming.length === 0 && <p className="text-sm text-muted">Planlanmış maç yok.</p>}
-              {upcoming.map((f) => (
-                <FixtureRow
-                  key={f.id}
-                  fixture={f}
-                  clubs={byId}
-                  live={liveScoreOf(f, liveScores)}
-                  ownClubId={myClub?.id}
-                />
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Son sonuçlar</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-1">
-              {results.length === 0 && <p className="text-sm text-muted">Henüz maç oynanmadı.</p>}
-              {results.map((f) => (
-                <FixtureRow key={f.id} fixture={f} clubs={byId} ownClubId={myClub?.id} />
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {myClub && <MyCupCard clubId={myClub.id} clubs={byId} />}
 
       <AwardsPrompt infoOnly />
       <GoalOfWeekPrompt infoOnly />
