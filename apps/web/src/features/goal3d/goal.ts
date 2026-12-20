@@ -93,7 +93,8 @@ export function goalMesh(x: number) {
   rod([1.62, H + 0.02, -z], [1.62, H + 0.02, z], 0.018);
   const frame = new THREE.Mesh(
     mergeGeometries(posts),
-    new THREE.MeshStandardMaterial({ color: 0xf9fbff, roughness: 0.45 }),
+    // Boyalı alüminyum: yayında direkler parlak beyaz, güneşte ince yansıma.
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.15 }),
   );
   for (const g of posts) g.dispose();
   frame.castShadow = true;
@@ -111,11 +112,11 @@ export function goalMesh(x: number) {
         if (j < rows) indices.push(k, k + 1);
       }
   }
-  weave(56, 19, (u, v) => [back(u, v), 0.025 + (H - 0.005) * v, (2 * u - 1) * z]);
+  weave(84, 28, (u, v) => [back(u, v), 0.025 + (H - 0.005) * v, (2 * u - 1) * z]);
   const curtain = wire.length;
-  weave(56, 13, (u, v) => [v * 1.62, H + R - 0.04 * v - 0.032 * sag(u) * sag(v), (2 * u - 1) * z]);
+  weave(84, 19, (u, v) => [v * 1.62, H + R - 0.04 * v - 0.032 * sag(u) * sag(v), (2 * u - 1) * z]);
   for (const s of [-1, 1])
-    weave(13, 19, (u, v) => [
+    weave(19, 28, (u, v) => [
       u * (2.3 - 0.68 * v),
       0.025 + (H + 0.035 - 0.04 * u) * v,
       s * (z + 0.04 * sag(u) * sag(v)),

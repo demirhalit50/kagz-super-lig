@@ -15,6 +15,7 @@ import type { GoalAssets } from "./assets";
 import { shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { buildStands, cheerAmount } from "./stands";
+import { createBroadcastLook, lookTier } from "./broadcast-look";
 
 /**
  * 3D gol sahnesi (Three.js). Yalnızca 3D tekrar açılınca yüklenir. Stadyum panorama (HDRI'nin
@@ -219,12 +220,14 @@ export function createGoalScene(
   opts: SceneOptions,
   assets: GoalAssets = { player: null, stadium: null, grass: null },
 ): GoalScene {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !opts.lowPower });
+  // Yayın görünümü (broadcast-look.ts): orta ve yüksek kademede kenar yumuşatma görüntü işlemede.
+  const tier = lookTier(opts);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio || 1, opts.lowPower ? 1 : opts.continuous ? 1.35 : 2),
   );
   renderer.shadowMap.enabled = !opts.lowPower;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
@@ -267,7 +270,8 @@ export function createGoalScene(
   const sunOffset = new THREE.Vector3(-48.5, 50, 33.5);
   sun.position.copy(sunOffset);
   sun.castShadow = !opts.lowPower;
-  sun.shadow.mapSize.setScalar(opts.continuous ? 1536 : 2048);
+  sun.shadow.mapSize.setScalar(tier === "high" ? 4096 : opts.continuous ? 1536 : 2048);
+  sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
   function followLight(bx: number, bz: number, mode: RenderState["mode"]) {
     if (opts.lowPower) return;
@@ -373,6 +377,7 @@ export function createGoalScene(
   const projection = new THREE.Matrix4();
   const bounds = new THREE.Sphere(new THREE.Vector3(), 3.5);
   const camera = new THREE.PerspectiveCamera(BASE_FOV, BASE_ASPECT, 0.1, 1000);
+  const look = createBroadcastLook(renderer, scene, camera, tier);
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
   const previousBall = new THREE.Vector2();
@@ -740,7 +745,10 @@ export function createGoalScene(
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);
       // Öbür açılar oyuncuya zaten yakın; daraltılırsa ayakları kadraj dışında kalır.
-      const fov = mode === "broadcast" ? broadcastFov(camera.aspect) : BASE_FOV;
+      // Gol tekrarında yayın kamerası teleobjektif gibi biraz daha yakın: oyuncular büyür (yayın
+      // görünümü, 2026-12-21). Tam maçta kadraj aynı (koridor ve pas açıları ona göre ayarlı).
+      const fov =
+        mode === "broadcast" ? broadcastFov(camera.aspect) * (opts.continuous ? 1 : 0.8) : BASE_FOV;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * k;
         camera.updateProjectionMatrix();
@@ -774,7 +782,7 @@ export function createGoalScene(
         blades.position.set(bx, 0, bz);
       } else if (blades) blades.visible = false;
       projected?.update();
-      renderer.render(scene, camera);
+      look.render();
     },
     resize(width, height) {
       if (opts.continuous) {
@@ -782,6 +790,7 @@ export function createGoalScene(
         if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
       }
       renderer.setSize(width, height, false);
+      look.setSize(width, height);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     },
@@ -798,6 +807,7 @@ export function createGoalScene(
           }
         }
       });
+      look.dispose();
       sun.shadow.dispose();
       envMap?.dispose();
       assets.stadium?.dispose();
