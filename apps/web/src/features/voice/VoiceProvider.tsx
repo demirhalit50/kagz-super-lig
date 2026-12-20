@@ -86,6 +86,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const leave = useCallback(() => {
+    if (session.current) voiceChime.leave();
     session.current?.leave();
     reset();
     void qc.invalidateQueries({ queryKey: ["voice-rooms"] });
@@ -106,18 +107,24 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
         session.current = s;
         setCanSpeak(token.canSpeak);
         setParticipants(s.participants());
-        // Giriş sesi: sen girince ve sonra odaya her yeni gelen için (odada olanlar için değil).
-        let present = new Set(s.participants().map((p) => p.identity));
+        // Giriş sesi: sen girince ve sonra odaya her yeni gelen için (odada olanlar için değil);
+        // çıkış sesi: odadan biri çıkınca ve sen çıkınca.
+        const others = (list: VoiceParticipant[]) =>
+          new Set(list.filter((p) => !p.isSelf).map((p) => p.identity));
+        let present = others(s.participants());
         voiceChime.join();
         s.subscribe(() => {
           if (session.current !== s) return;
           const list = s.participants();
-          if (list.some((p) => !p.isSelf && !present.has(p.identity))) voiceChime.join();
-          present = new Set(list.map((p) => p.identity));
+          const now = others(list);
+          if ([...now].some((id) => !present.has(id))) voiceChime.join();
+          else if ([...present].some((id) => !now.has(id))) voiceChime.leave();
+          present = now;
           setParticipants(list);
         });
         s.onEnd((reason) => {
           if (session.current !== s) return;
+          voiceChime.leave();
           setError(END_MESSAGES[reason]);
           reset();
           void qc.invalidateQueries({ queryKey: ["voice-rooms"] });
@@ -169,6 +176,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const gone = watchMatch && rooms.isSuccess && !listed?.open;
   const closeRoom = useCallback(() => {
     if (!session.current) return;
+    voiceChime.leave();
     session.current.leave();
     reset();
     setError(END_MESSAGES.closed);

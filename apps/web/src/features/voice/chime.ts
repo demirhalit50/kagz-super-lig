@@ -1,13 +1,16 @@
 import { soundEngine } from "@/lib/audio/engine";
 import { volumeToGain } from "@/lib/audio/prefs";
 
-/** Aynı anda birkaç kişi girerse tek ses çalar (sn). */
+/** Aynı anda birkaç kişi girer ya da çıkarsa tek ses çalar (sn). */
 const CHIME_GAP = 0.4;
 /** Giriş sesinin tepe seviyesi; ses ayarındaki seviyeyle çarpılır. */
 const CHIME_LEVEL = 0.16;
 /** İki notanın arası ve her notanın sönme süresi (sn). */
 const NOTE_GAP = 0.11;
 const NOTE_DECAY = 0.35;
+/** Notalar (Hz). */
+const MI = 659.25;
+const SI = 987.77;
 
 function browserContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -18,10 +21,10 @@ function browserContext(): AudioContext | null {
 }
 
 /**
- * Ses odasına biri girince (kendin girdiğinde de) çalan kısa, iki notalı ses (GAME_DESIGN › Ses
- * odaları). Oyunun ses motorundan ayrı, kendi ses bağlamını kullanır: sesli sohbetin kendisi gibi
- * oyunun sesi kapalıyken ve sekme arkadayken de çalar. Seviyesi ses ayarındaki seviyedir.
- * Ses dosyası yoktur, tarayıcıda üretilir.
+ * Ses odasının giriş ve çıkış sesleri (GAME_DESIGN › Ses odaları): biri girince (kendin girdiğinde
+ * de) yükselen, biri çıkınca (kendin çıktığında da) inen kısa iki nota. Oyunun ses motorundan
+ * ayrı, kendi ses bağlamını kullanır: sesli sohbetin kendisi gibi oyunun sesi kapalıyken ve sekme
+ * arkadayken de çalar. Seviyesi ses ayarındaki seviyedir. Ses dosyası yoktur, tarayıcıda üretilir.
  */
 export class VoiceChime {
   private ctx: AudioContext | null = null;
@@ -42,17 +45,26 @@ export class VoiceChime {
     if (this.ctx?.state === "suspended") void this.ctx.resume().catch(() => undefined);
   }
 
-  /** Giriş sesi. Bağlam açılmadıysa (dokunuş olmadı) ya da ses seviyesi sıfırsa çalmaz. */
+  /** Giriş sesi: Mi → Si, yükselen yumuşak bir "ding-dong". */
   join(): void {
+    this.play(MI, SI);
+  }
+
+  /** Çıkış sesi: Si → Mi, girişin tersi. */
+  leave(): void {
+    this.play(SI, MI);
+  }
+
+  /** Bağlam açılmadıysa (dokunuş olmadı) ya da ses seviyesi sıfırsa çalmaz. */
+  private play(first: number, second: number): void {
     const ctx = this.ctx;
     const level = CHIME_LEVEL * volumeToGain(this.volume());
     if (!ctx || ctx.state !== "running" || level <= 0) return;
     const now = ctx.currentTime;
     if (now - this.last < CHIME_GAP) return;
     this.last = now;
-    // Mi → Si: yükselen, yumuşak bir "ding-dong".
-    note(ctx, 659.25, now, level);
-    note(ctx, 987.77, now + NOTE_GAP, level);
+    note(ctx, first, now, level);
+    note(ctx, second, now + NOTE_GAP, level);
   }
 }
 
@@ -73,5 +85,5 @@ function note(ctx: AudioContext, freq: number, at: number, level: number): void 
   osc.stop(at + NOTE_DECAY + 0.02);
 }
 
-/** Uygulamanın tek giriş sesi çalıcısı. */
+/** Uygulamanın tek giriş / çıkış sesi çalıcısı. */
 export const voiceChime = new VoiceChime();
