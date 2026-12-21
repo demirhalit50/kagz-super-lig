@@ -16,6 +16,16 @@ vec3 pitchPosition(){
 }
 `;
 
+/**
+ * Hava ön ayarlarının (atmosphere.ts) bütün malzemelere aynı anda verdiği değerler: çatı gölgesi
+ * (gece yok), ıslaklık (yağmurda çim koyulaşır ve parlar).
+ */
+export const ATMOSPHERE = {
+  shelter: { value: 1 },
+  wet: { value: 0 },
+  night: { value: 0 },
+};
+
 /** Herhangi bir yeni gölge haritası veya tam ekran geçişi gerektirmez. */
 const lit = new WeakSet<THREE.MeshStandardMaterial>();
 export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
@@ -26,14 +36,31 @@ export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
   mat.customProgramCacheKey = () => key + "-day-" + Number(turf);
   mat.onBeforeCompile = (shader, renderer) => {
     compile.call(mat, shader, renderer);
+    shader.uniforms = Object.assign(shader.uniforms ?? {}, {
+      uShelter: ATMOSPHERE.shelter,
+      uWet: ATMOSPHERE.wet,
+      uNight: ATMOSPHERE.night,
+    });
     shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", shade + "\nvoid main() {")
+      .replace(
+        "void main() {",
+        "uniform float uShelter;\nuniform float uWet;\nuniform float uNight;\n" +
+          shade +
+          "\nvoid main() {",
+      )
       .replace(
         "#include <opaque_fragment>",
         `
       vec3 world=pitchPosition();
-      float shelter=roofShade(world);
+      float shelter=roofShade(world)*uShelter;
       outgoingLight*=mix(vec3(1.),vec3(.38,.50,.74),shelter);
+      // Gece: saha projektörle dolu, çizgi dışı karanlığa iner.
+      float beyond=length(max(abs(world.xz)-vec2(52.5,34.),0.));
+      // Dört köşe projektörünün sahaya düşen geniş ışık havuzları: ortası ve köşeler parlak,
+      // aralar biraz loş (gece yayınlarındaki dalgalı aydınlık).
+      vec2 pool=abs(world.xz)-vec2(30.,19.);
+      float lit=.7+.26*exp(-dot(pool,pool)/900.)+.08*exp(-dot(world.xz,world.xz)/700.);
+      outgoingLight*=mix(1.,lit*mix(1.,.45,smoothstep(0.,13.,beyond)),uNight);
       #include <opaque_fragment>
     `,
       );
@@ -82,6 +109,9 @@ export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
       grass*=mix(1.,.82,smoothstep(-.1,.1,outside));
       vec3 artificial=vec3(.021,.078,.038)*(.82+.36*blade)*(1.+.08*lane);
       diffuseColor.rgb=mix(grass,artificial,smoothstep(5.8,6.,outside));
+      // Yağmur: ıslak çim biraz koyulaşır ama griye dönmez, yeşili derinleşir
+      // (parlaklık malzemenin pürüzlülüğünden gelir).
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.95,.82),uWet);
     `,
     );
   };
@@ -123,7 +153,15 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
 
 // Düşük güçte ikinci kamera ve gölge haritası yok. Eklemleri güneş yönünde
 // zemine izdüşür. Kol ve bacakların gölgesi animasyonla birlikte hareket eder.
-export function projectedShadows(groups: THREE.Group[]) {
+/**
+ * Telefonda gölge haritası yerine yere yansıtılmış gölgeler. `directions`: ışığın yere düşürdüğü
+ * kayma (yükseklik başına x, z). Gece maçında dört projektörden dört soluk gölge.
+ */
+export function projectedShadows(
+  groups: THREE.Group[],
+  directions: [number, number][] = [[0.97, -0.67]],
+  opacity = 0.29,
+) {
   const bones = [
     "pelvis",
     "spine_03",
@@ -171,10 +209,10 @@ export function projectedShadows(groups: THREE.Group[]) {
       fragmentShader: `varying vec2 vPoint;
      void main(){
        float fall=length(vec2(max(0.,abs(vPoint.x)-.56)*2.27,vPoint.y));
-       gl_FragColor=vec4(.018,.045,.075,.29*(1.-smoothstep(.27,1.,fall)));
+       gl_FragColor=vec4(.018,.045,.075,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
      }`,
     }),
-    groups.length * spans.length,
+    groups.length * spans.length * directions.length,
   );
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
@@ -185,42 +223,44 @@ export function projectedShadows(groups: THREE.Group[]) {
     for (const { group, joints } of skeletons) {
       if (!group.visible) continue;
       group.updateMatrixWorld(true);
-      joints.forEach((bone, i) => {
-        if (!bone) return;
-        const pt = points[i]!.setFromMatrixPosition(bone.matrixWorld);
-        pt.x += pt.y * 0.97;
-        pt.z -= pt.y * 0.67;
-      });
-      for (const [a, b, w] of spans) {
-        if (!joints[a] || !joints[b]) continue;
-        const p = points[a]!,
-          q = points[b]!;
-        const dx = q.x - p.x,
-          dz = q.z - p.z;
-        const len = Math.hypot(dx, dz);
-        const c = len > 0 ? dx / len : 1,
-          s = len > 0 ? dz / len : 0;
-        const width = w + 0.085,
-          length = len + width * 0.66;
-        matrix.set(
-          c * length,
-          0,
-          -s * width,
-          (p.x + q.x) * 0.5,
-          0,
-          1,
-          0,
-          0.008,
-          s * length,
-          0,
-          c * width,
-          (p.z + q.z) * 0.5,
-          0,
-          0,
-          0,
-          1,
-        );
-        mesh.setMatrixAt(mesh.count++, matrix);
+      for (const [shiftX, shiftZ] of directions) {
+        joints.forEach((bone, i) => {
+          if (!bone) return;
+          const pt = points[i]!.setFromMatrixPosition(bone.matrixWorld);
+          pt.x += pt.y * shiftX;
+          pt.z += pt.y * shiftZ;
+        });
+        for (const [a, b, w] of spans) {
+          if (!joints[a] || !joints[b]) continue;
+          const p = points[a]!,
+            q = points[b]!;
+          const dx = q.x - p.x,
+            dz = q.z - p.z;
+          const len = Math.hypot(dx, dz);
+          const c = len > 0 ? dx / len : 1,
+            s = len > 0 ? dz / len : 0;
+          const width = w + 0.085,
+            length = len + width * 0.66;
+          matrix.set(
+            c * length,
+            0,
+            -s * width,
+            (p.x + q.x) * 0.5,
+            0,
+            1,
+            0,
+            0.008,
+            s * length,
+            0,
+            c * width,
+            (p.z + q.z) * 0.5,
+            0,
+            0,
+            0,
+            1,
+          );
+          mesh.setMatrixAt(mesh.count++, matrix);
+        }
       }
     }
     mesh.instanceMatrix.needsUpdate = true;

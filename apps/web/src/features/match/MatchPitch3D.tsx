@@ -21,6 +21,7 @@ import {
 import { motionWindow } from "../goal3d/motion";
 import type { ClipAction } from "../goal3d/clip";
 import { fromDesign } from "../goal3d/kit";
+import { MatchAtmosphereContext } from "../goal3d/match-weather";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { eventCountAt } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
@@ -77,6 +78,7 @@ export function MatchPitch3D({
   const worn = useContext(WornKitsContext);
   const { home: homeColor, away: awayColor } = useContext(KitColorsContext);
   const crests = useContext(KitCrestsContext);
+  const atmosphere = useContext(MatchAtmosphereContext);
   const home = worn?.home,
     away = worn?.away;
   const kits = useMemo(() => {
@@ -129,8 +131,9 @@ export function MatchPitch3D({
         Math.min(window.innerWidth, window.innerHeight) <= 768;
       const limited = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 6;
       const lowPower = limited || !!smallScreen;
-      const smoothEdges =
-        !lowPower || (!smallScreen && navigator.hardwareConcurrency >= 4 && el.clientWidth <= 1440);
+      // Kenar yumuşatma (MSAA) telefonda da açık: karo tabanlı mobil GPU'larda ucuzdur; sahne kare
+      // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
+      const smoothEdges = true;
       if (!el.getContext("webgl2", { antialias: smoothEdges })) throw new Error("WebGL 2");
       const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
         import("../goal3d/scene"),
@@ -147,6 +150,7 @@ export function MatchPitch3D({
           lineup: currentLineup.current ?? undefined,
           lowPower,
           continuous: true,
+          atmosphere,
           scorer: null,
           goalX: PITCH_LENGTH,
           actions: actions.current,
@@ -176,7 +180,7 @@ export function MatchPitch3D({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName]);
+  }, [kits, onFail, homeName, awayName, atmosphere]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready) return;

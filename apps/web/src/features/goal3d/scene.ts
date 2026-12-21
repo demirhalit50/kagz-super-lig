@@ -15,6 +15,7 @@ import type { GoalAssets } from "./assets";
 import { shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { buildStands, cheerAmount } from "./stands";
+import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, lookTier } from "./broadcast-look";
 
 /**
@@ -31,6 +32,8 @@ export interface SceneOptions {
   continuous?: boolean;
   teamNames?: { home?: string; away?: string };
   lowPower?: boolean;
+  /** Gece ve yağmur (match-weather.ts). Verilmezse açık gündüz. */
+  atmosphere?: Atmosphere;
   home: Kit;
   away: Kit;
   /** Hücum edilen kalenin x'i (motor birimi). */
@@ -98,12 +101,21 @@ export function broadcastFov(aspect: number): number {
 }
 
 // Küçük tuvalde forma ve çizgi kenarlarını daha sık örnekle. Büyük
-// ekranlarda ek örneklemeyi sınırla, hafif modda doğal çözünürlüğü aşma.
-export function fieldScale(width: number, height: number, dpr: number, low: boolean) {
-  if (low) return Math.min(1, dpr);
-  const budget = Math.sqrt(2100000 / Math.max(1, width * height));
-  return Math.max(Math.min(dpr, 1), Math.min(Math.max(1.25, dpr), 1.8, budget));
+// ekranlarda ek örneklemeyi sınırla. Telefonda (hafif mod) da ekranın keskinliğine yaklaş:
+// eskiden 1 katla çizilip büyütülüyordu, çizgiler ve oyuncular bulanıktı (2026-12-21).
+// `step`: kare hızı düşünce otomatik kalite her adımda çözünürlüğü %20 indirir.
+export function fieldScale(width: number, height: number, dpr: number, low: boolean, step = 0) {
+  const floor = Math.min(dpr, 1);
+  const px = Math.max(1, width * height);
+  const best = low
+    ? Math.min(dpr, 2, Math.sqrt(1300000 / px))
+    : Math.min(Math.max(1.25, dpr), 1.8, Math.sqrt(2100000 / px));
+  return Math.max(floor, Math.round(best * 0.8 ** step * 100) / 100);
 }
+
+/** Kare süresi (ms) bunu geçerse çözünürlük bir adım iner; pil tasarrufundaki 30 fps'yi saymaz. */
+const SLOW_FRAME_MS = 40;
+const QUALITY_STEPS = 3;
 
 // Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
 export function broadcastDistance(speed: number, separation: number, height: number) {
@@ -222,13 +234,19 @@ export function createGoalScene(
 ): GoalScene {
   // Yayın görünümü (broadcast-look.ts): orta ve yüksek kademede kenar yumuşatma görüntü işlemede.
   const tier = lookTier(opts);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  // Görüntü işlemesiz kademelerde kenar yumuşatma donanımda (MSAA).
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: tier === "live" || tier === "low",
+  });
   renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio || 1, opts.lowPower ? 1 : opts.continuous ? 1.35 : 2),
+    Math.min(window.devicePixelRatio || 1, opts.continuous ? 1.35 : opts.lowPower ? 1 : 2),
   );
   renderer.shadowMap.enabled = !opts.lowPower;
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Tam maçta nötr ton eşleme: ACES çimi koyulaştırıp soluklaştırıyordu; renkler canlı kalsın.
+  // Gol tekrarı görüntü işlemesiyle ACES'e göre ayarlı (broadcast-look.ts).
+  renderer.toneMapping = opts.continuous ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
   let envMap: THREE.Texture | null = null;
@@ -260,7 +278,8 @@ export function createGoalScene(
     scene.background = new THREE.Color(0x0b1220);
     scene.fog = new THREE.Fog(0x0b1220, 90, 180);
   }
-  scene.add(new THREE.HemisphereLight(0xe2f4ff, 0xa6ad99, envMap ? 0.82 : 1.56));
+  const hemi = new THREE.HemisphereLight(0xe2f4ff, 0xa6ad99, envMap ? 0.82 : 1.56);
+  scene.add(hemi);
   const rim = new THREE.DirectionalLight(0xe1f4ff, 1.18);
   rim.position.set(22, 16, -38);
   scene.add(rim);
@@ -327,7 +346,8 @@ export function createGoalScene(
   const endGap = opts.continuous ? 10.5 : undefined;
   const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower, endGap);
   const flags = supporterFlags(opts.home, opts.away, endGap);
-  scene.add(stands.group, upperTier(opts.home, opts.away, opts.teamNames, endGap), flags.mesh);
+  const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap);
+  scene.add(stands.group, upper, flags.mesh);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -349,7 +369,21 @@ export function createGoalScene(
 
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
   bodies.forEach(kitDaylight);
-  const projected = opts.lowPower ? projectedShadows(bodies) : null;
+  // Gece maçında dört projektörden dört soluk gölge (telefonda da).
+  const projected = opts.lowPower
+    ? opts.atmosphere?.night
+      ? projectedShadows(
+          bodies,
+          [
+            [0.62, -0.47],
+            [-0.62, -0.47],
+            [0.62, 0.47],
+            [-0.62, 0.47],
+          ],
+          0.15,
+        )
+      : projectedShadows(bodies)
+    : null;
   if (projected) scene.add(projected.mesh);
 
   const ring = new THREE.Mesh(
@@ -378,6 +412,23 @@ export function createGoalScene(
   const bounds = new THREE.Sphere(new THREE.Vector3(), 3.5);
   const camera = new THREE.PerspectiveCamera(BASE_FOV, BASE_ASPECT, 0.1, 1000);
   const look = createBroadcastLook(renderer, scene, camera, tier);
+  // Gece ve yağmur (atmosphere.ts, 2026-12-21).
+  const weather = applyAtmosphere(opts.atmosphere ?? CLEAR, {
+    scene,
+    look,
+    sun,
+    sunOffset,
+    hemi,
+    rim,
+    ground: ground.material,
+    lines: lines.material,
+    sky,
+    stands: [stands.group, upper, flags.mesh],
+    endGap,
+    lowPower: !!opts.lowPower,
+    shadows: !opts.lowPower,
+    shadowSize: tier === "high" ? 4096 : 2048,
+  });
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
   const previousBall = new THREE.Vector2();
@@ -386,6 +437,43 @@ export function createGoalScene(
   const dir = goalWorldX > 0 ? 1 : -1;
 
   const target = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  // Otomatik kalite (tam maç): yavaş cihazda çözünürlük adım adım iner, hızlıda keskin kalır.
+  const size = { width: 1, height: 1 };
+  const pace = { step: 0, last: 0, sum: 0, count: 0, settle: 0 };
+  function applyScale() {
+    const ratio = fieldScale(
+      size.width,
+      size.height,
+      window.devicePixelRatio || 1,
+      !!opts.lowPower,
+      pace.step,
+    );
+    if (ratio === renderer.getPixelRatio()) return;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(size.width, size.height, false);
+    look.setSize(size.width, size.height);
+  }
+  function measurePace() {
+    const now = performance.now();
+    const dt = now - pace.last;
+    pace.last = now;
+    // Sekme arkadaydı ya da ilk kare: ölçme.
+    if (dt <= 0 || dt > 250 || document.hidden) return;
+    if (pace.settle > 0) {
+      pace.settle--;
+      return;
+    }
+    pace.sum += dt;
+    pace.count++;
+    if (pace.count < 90) return;
+    const average = pace.sum / pace.count;
+    pace.sum = pace.count = 0;
+    if (average > SLOW_FRAME_MS && pace.step < QUALITY_STEPS) {
+      pace.step++;
+      pace.settle = 60;
+      applyScale();
+    }
+  }
   function cameraTarget(mode: RenderState["mode"], bx: number, bz: number, sx: number, sz: number) {
     if (opts.continuous) {
       // Saha kenarında da top ile kamera arasındaki uzaklık değişmez.
@@ -748,7 +836,9 @@ export function createGoalScene(
       // Gol tekrarında yayın kamerası teleobjektif gibi biraz daha yakın: oyuncular büyür (yayın
       // görünümü, 2026-12-21). Tam maçta kadraj aynı (koridor ve pas açıları ona göre ayarlı).
       const fov =
-        mode === "broadcast" ? broadcastFov(camera.aspect) * (opts.continuous ? 1 : 0.8) : BASE_FOV;
+        mode === "broadcast"
+          ? broadcastFov(camera.aspect) * (opts.continuous ? 0.9 : 0.8)
+          : BASE_FOV;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * k;
         camera.updateProjectionMatrix();
@@ -782,11 +872,21 @@ export function createGoalScene(
         blades.position.set(bx, 0, bz);
       } else if (blades) blades.visible = false;
       projected?.update();
+      if (opts.continuous) measurePace();
+      weather.update(t, camLook);
       look.render();
     },
     resize(width, height) {
+      size.width = width;
+      size.height = height;
       if (opts.continuous) {
-        const ratio = fieldScale(width, height, window.devicePixelRatio || 1, !!opts.lowPower);
+        const ratio = fieldScale(
+          width,
+          height,
+          window.devicePixelRatio || 1,
+          !!opts.lowPower,
+          pace.step,
+        );
         if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
       }
       renderer.setSize(width, height, false);
@@ -807,6 +907,7 @@ export function createGoalScene(
           }
         }
       });
+      weather.dispose();
       look.dispose();
       sun.shadow.dispose();
       envMap?.dispose();

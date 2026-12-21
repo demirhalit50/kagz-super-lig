@@ -63,8 +63,17 @@ const GradeShader = {
     }`,
 };
 
+export interface GradeSettings {
+  contrast?: number;
+  saturation?: number;
+  warmth?: number;
+  vignette?: number;
+}
+
 export interface BroadcastLook {
   tier: LookTier;
+  /** Hava ve atmosfer ön ayarları renk düzeltmesini değiştirir (atmosphere.ts). */
+  setGrade(g: GradeSettings): void;
   render(): void;
   setSize(width: number, height: number): void;
   dispose(): void;
@@ -81,6 +90,7 @@ export function createBroadcastLook(
   if (tier === "low" || tier === "live") {
     return {
       tier,
+      setGrade: () => {},
       render: () => renderer.render(scene, camera),
       setSize: () => {},
       dispose: () => {},
@@ -141,6 +151,12 @@ export function createBroadcastLook(
 
   return {
     tier,
+    setGrade(g) {
+      for (const [k, v] of Object.entries(g)) {
+        const u = grade.uniforms[k];
+        if (u && v !== undefined) u.value = v;
+      }
+    },
     render: () => composer.render(),
     setSize(width, height) {
       composer.setPixelRatio(renderer.getPixelRatio());
