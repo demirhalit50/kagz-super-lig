@@ -16,7 +16,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 
 // Aynı şutun canlı görüntüsü, tekrar ve ileri sarma aynı hedefi bulur.
 // Motorun rastgele sayı akışından tüketme, kadraj veya FPS kullanma.
-function variation(a: Aim) {
+export function variation(a: Aim) {
   const stamp = Math.round(a.release * 10);
   let n = Math.imul(a.seq + 1, 0x9e3779b1) ^ Math.imul(stamp, 0x85ebca6b);
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
@@ -121,6 +121,7 @@ export function tipToCorner(
   duration: number,
   cornerX: number,
   cornerZ: number,
+  up = 2.95,
 ) {
   const side = Math.sign(x),
     out = Math.sign(z);
@@ -146,8 +147,7 @@ export function tipToCorner(
   // Top direği geçmeden çizgiyi kesemez.
   const depth = Math.min(smooth(age / 0.92), smooth((Math.abs(lateral) - 3.2) / 2.5));
   const bx = x + (side * 53.55 - x) * depth;
-  const gravity = 9.81,
-    up = 2.95;
+  const gravity = 9.81;
   const fall = (up + Math.sqrt(up * up + 2 * gravity * height)) / gravity;
   let h = height + up * age - 0.5 * gravity * age * age;
   let dt = age - fall,

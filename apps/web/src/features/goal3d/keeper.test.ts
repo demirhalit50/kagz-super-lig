@@ -20,6 +20,7 @@ import {
 } from "./clip";
 import { netImpact } from "./goal";
 import { motionWindow } from "./motion";
+import { drivePath } from "./strike";
 import {
   dirWeights,
   diveSideOf,
@@ -741,5 +742,52 @@ it("tutulan şutta yana adım vuruşu, eldiveni ve maç saatini birlikte korur",
     expect(z).toBeCloseTo((flip ? -1 : 1) * step.offset);
     expect(shotPosition(actions, step.hit + 0.04, 50.5, 0, flip)[1]).toBeCloseTo(z);
     expect(shotPosition(actions, step.end, 50.5, 0, flip)[1]).toBe(0);
+  }
+});
+
+it("V1.2.3 ikinci şut merkezde kalsa bile ilk kurtarışın temas zamanını çalmaz", () => {
+  const shot = (t: number) => ev(t, "shot", { shotKind: "foot", xg: 0.08 });
+  const save = (t: number) => ev(t, "save", { side: "away", playerId: "a0" });
+  const list = [shot(1.5), save(2), shot(2.5), save(3)];
+  const frames = Array.from({ length: 14 }, (_, i): PositionFrame => ({
+    t: i * 0.5,
+    home: [...Array(18).fill(0), i <= 3 ? 906 : 962, i <= 3 ? 338 : 316, 0, 0],
+    away: [1018, 340, ...Array(20).fill(0)],
+    ball:
+      i < 4
+        ? [912, 337]
+        : i === 4
+          ? [1018, 320]
+          : i === 5
+            ? [968, 316]
+            : i === 6
+              ? [1018, 355]
+              : [1018, 340],
+  }));
+  const input = structuredClone({ list, frames });
+  for (const flip of [false, true]) {
+    const m = motionWindow(list, lineups, frames, 0.5, 2, flip);
+    const [first, second] = m.actions.filter((a) => a.shotSeq !== undefined);
+    expect(first!.flight!.end).toBeCloseTo(2);
+    expect(second!.flight!.end).toBeCloseTo(3);
+    expect(second!.keeperPlan!.style).toBe("recover");
+    expect(first!.keeperPlan!.side).toBe(-second!.keeperPlan!.side);
+    expect(
+      m.actions.find((a) => a.variant === second!.shotSeq && a.target)?.preparation?.firstTime,
+    ).toBe(true);
+    expect(m.height(2.01, frames[4]!)).toBeGreaterThan(0.6);
+    expect(m.height(2.49999, frames[5]!)).toBeLessThan(0.001);
+  }
+  expect({ list, frames }).toEqual(input);
+});
+
+it("geç kaydedilen kurtarışta ayaktan seken top bir kareliğine göğüs hizasına çıkmaz", () => {
+  const shot = ev(1, "shot", { shotKind: "foot" });
+  const save = ev(1.8, "save", { side: "away", playerId: "a0" });
+  const flights = new Map([
+    [shot.seq, [1, 1.5, drivePath(1, 1.5, 43, 0, 6, 1, 0.12, 0.7, 0)] as const],
+  ]);
+  for (const t of [1.500001, 1.54, 1.59, 1.75]) {
+    expect(ballHeight([shot, save], t, 0, flights)).toBeLessThanOrEqual(0.12);
   }
 });

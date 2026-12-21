@@ -608,11 +608,11 @@ export function createGoalScene(
           movement.interval > 0 &&
           age >= 0 &&
           age < 8 &&
-          a.fingertip &&
+          (a.fingertip || a.keeperPlan?.style === "palm") &&
           a.reboundShot === undefined
         ) {
           const f = a.flight;
-          const x = f.x + f.dx,
+          const x = f.x + f.dx + f.extra,
             z = f.z + f.dz + f.deflection;
           for (
             let i = Math.ceil((f.end + 2.6) / movement.interval);
@@ -625,12 +625,24 @@ export function createGoalScene(
             const [cx, cz] = toWorld(...frame.ball);
             if (Math.sign(z) * cz < 0 || Math.sign(x) * cx < 41) break;
             if (Math.sign(z) * cz < 32 || Math.sign(x) * cx < 51) continue;
-            cleared = tipToCorner(x, z, a.reach.height, age, span, cx, cz);
+            cleared = tipToCorner(
+              x,
+              z,
+              a.reach.height,
+              age,
+              span,
+              cx,
+              cz,
+              a.keeperPlan?.style === "palm" ? 1.18 : 3.95,
+            );
             break;
           }
         }
         if (age >= 0 && age < 0.8) {
-          const reboundHeight = a.reach.height + 1.74 * age - 4.905 * age * age;
+          const reboundHeight =
+            a.reach.height +
+            (a.keeperPlan?.style === "palm" ? 1.18 : 1.74) * age -
+            4.905 * age * age;
           ballHeight = Math.max(ballHeight, reboundHeight);
         }
       }
@@ -659,7 +671,8 @@ export function createGoalScene(
             THREE.MathUtils.smoothstep(t, plan.start - 0.1, plan.start) +
             THREE.MathUtils.smoothstep(t, plan.release + 0.085, plan.release + 0.25),
         );
-        if (t >= plan.start && t <= plan.release) ballHeight = 0;
+        if (t >= plan.start && t <= plan.release && !(plan.firstTime && action.target))
+          ballHeight = 0;
       }
       let [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
       if (cleared) {

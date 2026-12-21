@@ -1291,3 +1291,96 @@ it("forma tutuşu kol mesafesinde başlar, tuttuktan sonra el serbest kalır", (
   rig.holdShirt!(shirt, 0);
   expect(bone("hand_l").distanceTo(initial)).toBeLessThan(0.001);
 });
+
+it.each([-1, 1])("V1.2.3 açık ayakla müdahale ve iki elle toplama (%i)", (side) => {
+  const { action, show, bone, rig } = pose("dive");
+  action.keeperPlan = { style: "split", side, span: 1.07, reachShare: 1 };
+  action.reach = { side, lateral: 1.07, height: 0.12 };
+  const foot = side > 0 ? "ball_l" : "ball_r";
+  show(0.35);
+  expect(rig.contact!.point.distanceTo(bone(foot))).toBeLessThan(0.22);
+  expect(rig.contact!.point.y).toBeLessThan(0.27);
+  expect(rig.contact!.held).toBe(false);
+  expect(bone("hand_l").distanceTo(bone("hand_r"))).toBeGreaterThan(1.05);
+  const hit = rig.contact!.point.clone();
+  show(0.7);
+  expect(rig.contact!.held).toBe(true);
+  expect(bone("hand_l").distanceTo(bone("hand_r"))).toBeLessThan(0.5);
+  show(0.35);
+  expect(rig.contact!.point.distanceTo(hit)).toBeLessThan(0.001);
+});
+it.each(["palm", "tip"] as const)("V1.2.3 %s çelmesinde yalnız ön el topa gider", (style) => {
+  const { action, show, bone, rig } = pose("dive");
+  action.parry = true;
+  action.fingertip = style === "tip";
+  action.keeperPlan = { style, side: 1, span: 2.12, reachShare: 0 };
+  action.reach = { side: 1, lateral: 2.12, height: style === "tip" ? 1.82 : 0.95 };
+  show(0.35);
+  const point = rig.contact!.point;
+  expect(point.distanceTo(bone("hand_r"))).toBeGreaterThan(0.71);
+  expect(point.distanceTo(bone(style === "tip" ? "middle_04_leaf_l" : "hand_l"))).toBeLessThan(
+    0.12,
+  );
+  expect(rig.contact!.held).toBe(false);
+  show(0.47);
+  expect(rig.contact!.weight).toBe(0);
+});
+it("V1.2.3 penaltıda yönü belli etmeden adımlayıp çizgide bekler", () => {
+  const { action, bone, show, rig } = pose("concede");
+  action.t = 1.13;
+  action.flight = {
+    release: 1,
+    end: 1.6,
+    x: -41,
+    z: 0,
+    dx: -11,
+    dz: 3,
+    curl: 0,
+    drive: 0,
+    extra: 0,
+    deflection: 0,
+  };
+  action.penaltySet = { release: 1 };
+  action.shotSeq = 3;
+  const actions = [
+    action,
+    { t: 0.3, kind: "penaltyKick" as const, side: "away" as const, slot: 9, variant: 3 },
+  ];
+  const player = modelRig(new THREE.Scene(), model, {
+    slot: 0,
+    side: "home",
+    kit: { primary: "#123456", secondary: "#fff" },
+    actions,
+  });
+  const at = (t: number) => {
+    player.update(-50, 0, t, 0, new THREE.Vector3(-41, 0.11, 0), true);
+    return player.pelvis!.getWorldPosition(new THREE.Vector3());
+  };
+  const early = at(0.11);
+  const late = at(0.55);
+  expect(Math.abs(early.z - late.z)).toBeGreaterThan(0.35);
+  expect(player.group.position.x).toBeCloseTo(-52.32);
+  action.reach!.side = -1;
+  action.flight.dz = -3;
+  expect(at(0.11).distanceTo(early)).toBeLessThan(0.01);
+  show(0.2);
+  expect(bone("Head").y).toBeGreaterThan(1);
+  expect(rig.contact!.weight).toBe(0);
+});
+it("V1.2.3 gol sonrasında üç ayrı tepki söner, top kaleciye bağlanmaz", () => {
+  const { action, show, bone, rig } = pose("concede");
+  action.lineAt = 0.7;
+  const heights = [];
+  for (const variant of [0, 1, 2]) {
+    action.variant = variant;
+    show(2.3);
+    heights.push(bone("hand_l").y);
+    expect(rig.contact!.weight).toBe(0);
+  }
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.8);
+  show(4.4);
+  const normal = bone("Head");
+  show(2.3);
+  show(4.4);
+  expect(bone("Head").distanceTo(normal)).toBeLessThan(0.001);
+});

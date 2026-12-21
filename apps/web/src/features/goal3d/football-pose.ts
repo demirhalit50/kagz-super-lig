@@ -1019,10 +1019,17 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     if (weight < 0.001) return;
     const load = ramp(-0.19, 0.015, age);
     const hop = Math.max(0, 1 - ((age + 0.145) / 0.118) ** 2);
-    const shift = penalty ? 0.12 * Math.sin(age * 9) * (1 - load) : 0;
+    // Penaltıda tek ayak sırayla boşalır. Topun seçilmiş yönü kullanılmaz.
+    const beat = Math.sin((age + 0.23) * 7.4);
+    const shift = penalty ? 0.39 * beat * (1 - load) : 0;
     for (const sign of [-1, 1]) {
       const suffix = sign > 0 ? "_l" : "_r";
-      const bendKnee = 0.29 + 0.41 * load - 0.11 * hop + shift * sign;
+      const bendKnee =
+        0.29 +
+        0.41 * load -
+        0.11 * hop +
+        0.38 * shift * sign +
+        (penalty ? 0.14 * Math.max(0, -beat * sign) * (1 - load) : 0);
       bend("thigh" + suffix, weight, -bendKnee, 0, -sign * (0.16 + 0.24 * load));
       bend("calf" + suffix, weight, 1.83 * bendKnee);
       bend("foot" + suffix, weight, -0.8 * bendKnee, sign * 0.2);
@@ -1033,11 +1040,19 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           arm.elbow,
           body.parent,
           sign * (penalty ? 1.23 : 0.78),
-          -0.32 - 0.39 * load,
+          (penalty ? 0.42 + 0.42 * Math.cos(age * 8.2 + sign * 0.7) : -0.32) - 0.69 * load,
           0.19,
           weight,
         );
-        aimArm(arm.elbow, arm.hand, body.parent, sign * 0.33, 0.24 + 0.38 * load, 0.86, weight);
+        aimArm(
+          arm.elbow,
+          arm.hand,
+          body.parent,
+          sign * 0.33,
+          (penalty ? 0.95 : 0.24) + 0.38 * load,
+          0.86,
+          weight,
+        );
       }
     }
     bend("spine_01", weight, 0.18 + 0.26 * load, 0, shift);
@@ -1047,6 +1062,50 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     body.position.y = THREE.MathUtils.lerp(baseline, body.position.y + hop * 0.053, weight);
     body.position.x += weight * shift;
   }
+  // Aynı gol, canlı yayında ve tekrarında aynı tepkiye yol açar.
+  function afterGoal(age: number, variant: number, side: number) {
+    const g = body.parent;
+    const w = ramp(0.78, 1.32, age) * (1 - ramp(2.43, 3.18, age));
+    if (!g || !w) return;
+    const bow = variant === 0,
+      handsOnHead = variant === 1;
+    bend("spine_01", w, bow ? 0.85 : handsOnHead ? -0.19 : 0.03, side * (bow ? 0.06 : 0.36));
+    bend("neck_01", w, bow ? 0.36 : handsOnHead ? -0.32 : 0.02, side * (bow ? 0.1 : 0.5));
+    for (const sign of [-1, 1]) {
+      const arm = armBones[sign > 0 ? 0 : 1];
+      if (!arm) continue;
+      const end = sign > 0 ? "_l" : "_r";
+      if (bow) {
+        bend("thigh" + end, w, -0.56, 0, -sign * 0.38);
+        bend("calf" + end, w, 0.93);
+        bend("foot" + end, w, -0.37);
+      }
+      const lift = 0.2 * Math.sin(age * 6 + sign);
+      aimArm(
+        arm.shoulder,
+        arm.elbow,
+        g,
+        sign * (bow ? 0.25 : 0.92),
+        bow ? -1 : handsOnHead ? 0.68 : -0.14 + lift,
+        bow ? 0.16 : 0.52,
+        w,
+      );
+      aimArm(
+        arm.elbow,
+        arm.hand,
+        g,
+        sign * (bow ? -0.17 : handsOnHead ? -0.87 : 0.7),
+        bow ? -1 : handsOnHead ? 0.37 : 0.48 + lift,
+        handsOnHead ? -0.46 : 0.46,
+        w,
+      );
+      bend("hand" + end, w, handsOnHead ? -0.4 : 0.23, sign * 0.44);
+    }
+    const before = body.position.y;
+    ground(true);
+    body.position.y = THREE.MathUtils.lerp(before, body.position.y, w);
+  }
+
   function captureSave() {
     saved.length = 0;
     for (const name of active) {
@@ -1164,21 +1223,40 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     regrip = false,
     read?: ClipAction["read"],
     followUp = false,
+    plan?: ClipAction["keeperPlan"],
   ) {
     const lead = ACTION_LEAD[kind];
     if (closing && elapsed < 0.15) closeDown(1 - ramp(0, 0.15, elapsed), 0, false);
     const track = read && !closing ? 1 - ramp(0, 0.14, elapsed) : 0;
     if (read && track) trackShot(read, side, track);
     const trackedShift = track ? body.position.x : 0;
+    const style = plan?.style;
+    const single = style === "palm" || style === "tip";
+    const floorSave = style === "smother" || style === "collapse";
+    const split = style === "split";
+    const reflex = style === "reflex";
+    if (plan) {
+      side = plan.side;
+      offset = plan.span;
+      height += 0.11;
+    }
     const failed = kind === "concede";
     if (failed && (offset < 0.82 || !side)) {
       lateBlock(elapsed, duration, side, offset, height);
       return;
     }
-    const dive = failed || (kind === "dive" && offset >= 0.65);
+    const dive =
+      failed ||
+      single ||
+      style === "collapse" ||
+      (!plan && kind === "dive" && offset >= 0.65) ||
+      (followUp && offset > 0.8);
     const load = ramp(0, 0.1, elapsed) * (1 - ramp(0.1, dive ? 0.275 : 0.2, elapsed));
     const correction = (read?.adjust ?? 0) * load;
-    const reach = ramp(0.08 + 0.032 * (read?.uncertainty ?? 0), lead, elapsed);
+    const reach =
+      reflex || followUp
+        ? ramp(0.025, lead - 0.04, elapsed)
+        : ramp(0.08 + 0.032 * (read?.uncertainty ?? 0), lead, elapsed);
     const flight = THREE.MathUtils.clamp((elapsed - 0.09) / (lead - 0.09), 0, 1);
     // İkinci şutta uzun bir hazırlık yerine yere yakın, kısa itiş.
     const pushOff = flight * flight * (2.63 - 1.63 * flight);
@@ -1190,9 +1268,11 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const takeoff = 0.19;
     const airTime = elapsed - takeoff;
     const travel = lead - takeoff;
-    const targetHip = failed
-      ? 0.52 + 0.32 * high + 0.24 * ramp(1.64, 2.4, height)
-      : 0.69 + 0.48 * high;
+    const targetHip = floorSave
+      ? 0.365
+      : failed
+        ? 0.52 + 0.32 * high + 0.24 * ramp(1.64, 2.4, height)
+        : 0.69 + 0.48 * high;
     const v0 = (targetHip - 0.87) / travel + 4.905 * travel;
     const hipHeight = 0.87 + v0 * airTime - 4.905 * airTime * airTime;
     // Kalça çime ulaştığında düşey hızın enerjisini dirsek ve yan gövde emer.
@@ -1214,7 +1294,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const weight = ramp(0, 0.1, elapsed) * (1 - up);
     const extend = reach * (1 - up);
 
-    const block = kind === "keeperBlock";
+    const block = split || (!plan && kind === "keeperBlock");
     const jump = !block && !dive && height > 1.4;
     const collect = !block && !dive;
     // Yerden gelen topu kepçelerken bir diz ikinci bariyeri kurar.
@@ -1418,7 +1498,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     if (block) {
       // Karşı karşıya kalınca top tarafındaki taban dışarı, ters diz
       // içeri kapanır. Göğüs topun arkasında, eller iki yanda kalır.
-      const spread = extend * (1 - ramp(0.38, 1.02, height));
+      const spread =
+        extend * (1 - ramp(0.38, 1.02, height)) * (split ? 1 - ramp(0.09, 0.53, phase) : 1);
       const foot = side || 1;
       const near = foot > 0 ? "_l" : "_r",
         far = foot > 0 ? "_r" : "_l";
@@ -1432,12 +1513,42 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       body.position.z += spread * 0.16;
       ground(true);
     }
+    if (split && body.parent) {
+      // Kapanan ters diz bacak arasını, uzatılan taban kısa köşeyi örter.
+      const w = extend * (1 - ramp(0.06, 0.37, phase));
+      const leg = side > 0 ? "_l" : "_r";
+      bend("thigh" + leg, w, -0.59, 0.28 * side, -side * (0.72 + 0.54 * Math.min(1, offset)));
+      bend("calf" + leg, w, 0.19);
+      bend("foot" + leg, w, 0.17, side * 0.27);
+      bend("thigh" + (side > 0 ? "_r" : "_l"), w, -1.16, -0.18 * side, 0.5 * side);
+      bend("calf" + (side > 0 ? "_r" : "_l"), w, 2.51);
+      for (const sign of [1, -1]) {
+        const arm = armBones[sign > 0 ? 0 : 1];
+        if (!arm) continue;
+        aimArm(arm.shoulder, arm.elbow, body.parent, sign, 0.24, 0.28, w);
+        aimArm(arm.elbow, arm.hand, body.parent, sign, 0.48, 0.49, w);
+      }
+      ground(true);
+    }
     if (dive && failed) {
       // Kısa kalan eldiven de vuruş yönünü izler. Top geçtikten sonra
       // yük inişte tekrar önkola aktarılır.
       const w = ramp(0.12, lead, elapsed) * (1 - ramp(lead + 0.05, lead + 0.26, elapsed));
       reachGlove(side === 1 ? "l" : "r", side * (offset - 0.11), height - 0.19, 0.38, w);
-      reachGlove(side === 1 ? "r" : "l", side * (offset - 0.37), height + 0.04, 0.34, w * 0.9);
+      // Uzak üst köşede ters kol geride kalarak gövdeyi dengeler.
+      const trailing = armBones[side > 0 ? 1 : 0];
+      const stretch = ramp(1.84, 2.49, offset) * ramp(0.42, 1.35, height);
+      reachGlove(
+        side === 1 ? "r" : "l",
+        side * (offset - 0.37),
+        height + 0.04,
+        0.34,
+        w * 0.9 * (1 - stretch),
+      );
+      if (trailing && body.parent && stretch) {
+        aimArm(trailing.shoulder, trailing.elbow, body.parent, -side, -0.52, 0.1, w * stretch);
+        aimArm(trailing.elbow, trailing.hand, body.parent, -side * 0.61, -0.37, 0.81, w * stretch);
+      }
       ground(false);
     }
     if (dive && !failed) {
@@ -1448,13 +1559,42 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         side * (offset - 0.19),
         height + 0.11,
         0.44,
-        lock * (fingertips ? 0.84 : 1),
+        lock * (single ? 0 : fingertips ? 0.84 : 1),
       );
       if (rise > 0) reachGlove(side === 1 ? "l" : "r", side * 0.49, 0.08, 0.56, rise);
       ground(false);
     }
+    if (single && body.parent) {
+      // Öndeki el topa giderken arka kol itişten geride kalır. Avuç
+      // müdahalesinde bilek dışa döner, parmak ucunda kol düz kalır.
+      const rear = armBones[side > 0 ? 1 : 0];
+      const w = ramp(0.09, lead, elapsed) * (1 - ramp(0.02, 0.24, phase));
+      if (rear) {
+        aimArm(rear.shoulder, rear.elbow, body.parent, -side, -0.45, 0.21, w);
+        aimArm(rear.elbow, rear.hand, body.parent, -side * 0.44, -0.28, 0.86, w);
+      }
+      const hitArm = armBones[side > 0 ? 0 : 1];
+      if (hitArm) {
+        const flick = ramp(-0.04, 0.09, phase);
+        bend(
+          hitArm.hand.name,
+          w,
+          style === "tip" ? -0.16 : 0.34 - 0.82 * flick,
+          side * 0.36,
+          -side * 0.24,
+        );
+        reachGlove(
+          side > 0 ? "l" : "r",
+          side * (offset - (fingertips ? 0.21 : 0.045) + 0.21 * flick),
+          height + 0.31 * flick,
+          0.33,
+          w,
+        );
+      }
+      ground(false);
+    }
     // Tek elle çelmede arka el ön kolun yanına inip düşüşü karşılar.
-    if (fingertips && dive && body.parent) {
+    if ((fingertips || single) && dive && body.parent) {
       const rear = armBones[side > 0 ? 1 : 0];
       const brace =
         ramp(lead + 0.015, lead + 0.17, elapsed) * (1 - ramp(lead + 0.24, lead + 0.49, elapsed));
@@ -1465,6 +1605,12 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       }
     }
     if (second) {
+      // Kalkışı bitirmeden, alttaki elden ve tek dizden yeniden it.
+      const spring = second * (1 - ramp(-0.21, -0.015, elapsed - lead));
+      const ankle = side > 0 ? "_r" : "_l";
+      bend("thigh" + ankle, spring, -1.34, side * 0.29, side * 0.42);
+      bend("calf" + ankle, spring, 2.31);
+      reachGlove(side > 0 ? "r" : "l", -side * 0.44, 0.085, 0.5, spring);
       bend("spine_01", second * 0.75, 0.41, side * 0.16, 0);
       bend("neck_01", second, -0.34, side * 0.24);
       body.position.z += 0.16 * second;
@@ -1482,6 +1628,43 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           depth - (regrip ? 0.14 * ramp(0, 0.06, phase) * (1 - ramp(0.06, 0.18, phase)) : 0),
           lock,
         );
+      ground(false);
+    }
+    // İlk temastan sonra topu boşluğa bırakma. Önce elleri topun
+    // etrafında kapat, dirsekleri kaburgalara doğru çek, sonra doğrul.
+    if (plan && !single) {
+      const tuck = ramp(0.015, 0.33, phase);
+      const fold = ramp(-0.14, 0, phase) * (1 - ramp(0.38, 0.66, phase));
+      if (floorSave && fold) {
+        bend("spine_02", fold, 0.38, side * 0.13);
+        bend("neck_01", fold, -0.24, side * 0.16);
+        if (style === "smother") {
+          bend("thigh_" + (side > 0 ? "r" : "l"), fold, -1.38, 0, 0.27 * side);
+          bend("calf_" + (side > 0 ? "r" : "l"), fold, 2.43);
+          bend("spine_01", fold, 1.14 - 0.23 * tuck);
+          ground(true);
+        }
+      }
+      if (reflex) {
+        bend("spine_02", fold, 0.05 + 0.33 * trap, side * 0.32, -side * 0.16);
+        body.position.x += side * fold * Math.min(0.24, offset * 0.55);
+        body.position.z -= fold * 0.19 * ramp(-0.01, 0.13, phase);
+      }
+      const lock = split ? ramp(0.09, 0.31, phase) * (1 - ramp(0.4, 0.65, phase)) : fold;
+      const targetX = side * offset * (1 - (dive ? 0.19 : 0.72) * tuck);
+      const targetY = THREE.MathUtils.lerp(height, floorSave ? 0.31 : split ? 0.48 : 0.89, tuck);
+      if (lock)
+        for (const sign of [-1, 1]) {
+          const suffix = sign === 1 ? "l" : "r";
+          bend("lowerarm_" + suffix, lock, 0.19 + 1.12 * tuck);
+          reachGlove(
+            suffix,
+            targetX + sign * 0.124,
+            targetY,
+            (floorSave ? 0.78 : 0.61) - 0.27 * tuck,
+            lock,
+          );
+        }
       ground(false);
     }
   }
@@ -1873,6 +2056,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     },
     clear,
     splitStep,
+    afterGoal,
     captureSave,
     blendSave,
     run,

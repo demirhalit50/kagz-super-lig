@@ -739,10 +739,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (keeper) {
         for (const a of o.actions) {
-          if (a.side !== o.side || !a.sideStep) continue;
+          if (a.side !== o.side || a.slot !== 0) continue;
+          if (a.penaltySet) {
+            // Çizgiye geri çekil ve şut çıktıktan sonra karşıla.
+            const age = t - a.penaltySet.release;
+            const reach = Math.max(0.08, a.t + ACTION_LEAD[a.kind] - a.penaltySet.release);
+            const set = smooth(-2.1, -1.25, age) * (1 - smooth(0, reach, age));
+            x += Math.sign(x) * Math.min(3.8, Math.max(0, 52.32 - Math.abs(x))) * set;
+          }
+          if (!a.sideStep) continue;
           // Devre değişiminde oyuncu ile top aynı yönde aynalanır.
           const mirror = x < 0 === (o.side === "home") ? 1 : -1;
-          z += mirror * stepOffset(a.sideStep, t);
+          z += mirror * stepOffset(a.sideStep, t) * (1 - (a.keeperPlan?.reachShare ?? 0));
         }
       }
       const cadence = style?.cadence ?? 0.96 + (variant % 11) * 0.008;
@@ -847,6 +855,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       );
       // Önceki düşüş klibi ikinci vuruşu perdelemesin. Geçişi maç
       // saatinden hesapla, geri sarınca önceki pozun belleğine ihtiyaç yok.
+      if (keeper && act?.kind === "keeperDirect") {
+        const save = o.actions.find(
+          (a) => a.side === o.side && a.slot === 0 && a.reach && t >= a.t && t < a.t + lasts(a),
+        );
+        if (save) act = save;
+      }
       const previous = act;
       if (keeper && previous?.reboundShot !== undefined) {
         const next = o.actions.find(
@@ -915,7 +929,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         want = keeperYaw(x);
         if (diveStart !== act.t) {
           diveStart = act.t;
-          const side = act.reach?.side;
+          const side = act.keeperPlan?.side ?? act.reach?.side;
           diveSide = side ? (side > 0 ? "Left" : "Right") : diveSideOf(x, z, act.toward ?? ball);
         }
       }
@@ -961,12 +975,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       g.position.set(x, 0, z);
 
       // Paket modelindeki "dive" bir takla. Kaleciyi bunun yerine hazır duruştan
-      // hedefe uzat. Özel kurtarış klipleri kuruluysa bunlara öncelik ver.
+      // hedefe uzat. Temas planı olmayan olaylarda özel klipleri koru.
       const proceduralSave =
         keeper &&
         act &&
         def?.clip &&
-        (act.kind === "concede" ||
+        (act.keeperPlan ||
+          act.kind === "concede" ||
           pick(act)(def.clip) === "dive" ||
           act.regrip ||
           act.reboundShot !== undefined ||
@@ -985,7 +1000,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
                 (a.reach?.lateral ?? 0) >= 0.65 &&
                 a.reboundShot === undefined &&
                 (!act || act === a) &&
-                pick(a)(defs.dive.clip ?? "dive") === "dive" &&
+                (a.keeperPlan || pick(a)(defs.dive.clip ?? "dive") === "dive") &&
                 age >= 0 &&
                 age < 1.67
               );
@@ -1210,6 +1225,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             previous.reach?.height ?? 1,
             previous.fingertip,
             previous.closeDown?.step,
+            previous.regrip,
+            previous.read,
+            previous.followUp,
+            previous.keeperPlan,
           );
           football.captureSave();
         }
@@ -1225,11 +1244,19 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.regrip,
           act.read,
           act.followUp,
+          act.keeperPlan,
         );
+        if (act.closeDown?.hold) {
+          const age = el - ACTION_LEAD[act.kind];
+          body.position.z +=
+            act.closeDown.hold *
+            smooth(0, ACTION_LEAD[act.kind], el) *
+            (1 - smooth(0.16, 0.76, age));
+        }
         if (transition < 1) football.blendSave(transition);
       }
       if (recovery && recoveryAge > 0.77) football.recover(recoveryAge, recovery.reach?.side || 1);
-      if (keeper && !recovery && (!act || act.flight)) {
+      if (keeper && !recovery && (!act || act.flight || act.kind === "keeperDirect")) {
         const shot = o.actions.find(
           (a) =>
             a.side === o.side &&
@@ -1237,7 +1264,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             a.flight &&
             !a.followUp &&
             !a.passedKeeper &&
-            t >= a.flight.release - 1.25 &&
+            t >= a.flight.release - 1.9 &&
             t < (a.reactAt ?? a.flight.release + 0.12),
         );
         if (shot?.flight) {
@@ -1245,7 +1272,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const penalty = o.actions.some(
             (a) => a.kind === "penaltyKick" && a.variant === shot.shotSeq,
           );
-          const start = penalty ? -1.25 : -0.48;
+          const start = penalty ? -1.9 : -0.48;
           const weight =
             smooth(start, start + 0.21, age) *
             (1 -
@@ -1257,7 +1284,21 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           football.splitStep(age, penalty, weight);
         }
       }
-      if (gesture && !act && !step && !aerial && !cue && !recovery) {
+      const conceded =
+        keeper && !act && !recovery
+          ? o.actions.find(
+              (a) =>
+                a.kind === "concede" &&
+                a.side === o.side &&
+                a.lineAt !== undefined &&
+                t > a.lineAt + 0.78 &&
+                t < a.lineAt + 3.18,
+            )
+          : undefined;
+      if (conceded?.lineAt !== undefined) {
+        const variety = ((conceded.variant ?? 0) + Math.floor(conceded.lineAt / 0.7)) % 3;
+        football.afterGoal(t - conceded.lineAt, variety, conceded.reach?.side || 1);
+      } else if (gesture && !act && !step && !aerial && !cue && !recovery) {
         football.signal(gesture, turn(yaw, facing, 1) - yaw, speed);
       }
       contact.launch = undefined;
@@ -1356,7 +1397,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (
           proceduralSave &&
           act.kind !== "concede" &&
-          act.kind !== "keeperBlock" &&
+          (act.kind !== "keeperBlock" || act.keeperPlan) &&
           hands[0] &&
           hands[1] &&
           t >= (act.reactAt ?? act.t) &&
@@ -1372,7 +1413,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             // Topun merkezini eldivenin 9 cm dışında tut.
             contact.point.sub(otherHand).normalize().multiplyScalar(-0.09).add(otherHand);
           }
-          if (act.kind === "catch" || (act.reach?.lateral ?? 1) < 0.65) {
+          const style = act.keeperPlan?.style;
+          const foot = style === "split" && toes[left ? 0 : 1];
+          const two = style
+            ? style !== "tip" && style !== "palm"
+            : act.kind === "catch" || (act.reach?.lateral ?? 1) < 0.65;
+          if (two) {
             (left ? hands[1] : hands[0]).getWorldPosition(otherHand);
             contact.held = !act.parry && phase >= 0;
             contact.point.lerp(otherHand, 0.5);
@@ -1386,10 +1432,22 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             contact.point.x += 0.065 * Math.sin(yaw);
             contact.point.z += 0.065 * Math.cos(yaw);
           }
+          if (foot && phase < 0.34) {
+            // Topa önce krampon değer. Kontrol edilen kurtarışta top
+            // bir kez seker ve iki el arasında söner, yeni olay üretme.
+            foot.getWorldPosition(otherHand);
+            otherHand.y = Math.max(0.13, otherHand.y + 0.083);
+            otherHand.x += 0.09 * Math.sin(yaw);
+            otherHand.z += 0.09 * Math.cos(yaw);
+            const u = THREE.MathUtils.clamp(phase / 0.34, 0, 1);
+            contact.point.lerp(otherHand, 1 - u);
+            contact.point.y += 0.56 * u * (1 - u);
+            contact.held = !act.parry && phase > 0.12;
+          }
           const gather = act.parry
             ? smooth(0, tip ? 0.055 : 0.1, phase)
             : smooth(0.37, 0.81, phase);
-          contact.weight = smooth(-0.12, 0, phase) * (1 - gather);
+          contact.weight = smooth(foot ? -0.075 : -0.12, 0, phase) * (1 - gather);
         } else if (
           !act.air?.striker &&
           !act.stance &&
