@@ -222,4 +222,22 @@ describe.runIf(HAS_TEST_DB)("lige direkt satış (gerçek veritabanı)", () => {
     );
     expect(trades.trades.find((t) => t.id === tradeId)?.status).toBe("cancelled");
   });
+
+  it("eksi bütçeli kulüp satınca para eksiyi kapatır; özet eksiyi gizlemez", async () => {
+    // Maaş ve bakım bütçeyi sıfırın altına itmiş olsun.
+    await db.update(clubs).set({ budget: -2_000_000 }).where(eq(clubs.id, A.id));
+    // Önceki satışlardan sonra kadro alt sınırı engel olmasın.
+    await db.insert(settings).values({ key: "league.squadMin", value: 1 });
+    const target = (await firstTeam(A.id)).find((p) => p.id !== listed)!.id;
+    const price = await priceOf(target);
+    const res = await sell(cookieA, A.id, target);
+    await db.delete(settings).where(eq(settings.key, "league.squadMin"));
+    expect(res.statusCode).toBe(200);
+    expect(SellPlayerResponseSchema.parse(res.json())).toMatchObject({
+      price,
+      summary: { budget: -2_000_000 + price },
+    });
+    expect(await budgetOf(A.id)).toBe(-2_000_000 + price);
+    expect((await detail(cookieA, A.id)).summary.budget).toBe(-2_000_000 + price);
+  });
 });

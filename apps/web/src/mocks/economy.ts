@@ -154,6 +154,19 @@ export function releasePlayer(clubId: string, p: WagePlayer, available: number, 
  * Lige direkt sat: taban fiyatın %75'i bütçeye girer, oyuncu kadrodan çıkar (sunucuda serbest kalıp
  * sıradaki dönemin havuzuna düşer). Havuzdaki oyuncu satılamaz; A takım en az 18 kalır.
  */
+/** Admin bütçe düzeltmesi: bütçe hareketi olarak yazılır (bütçe eksiye düşebilir). */
+export function adjustBudget(clubId: string, amount: number, reason: string, now = Date.now()) {
+  const before = budgetOf(clubId);
+  addTransaction(clubId, {
+    id: `${clubId}-adjust-${now}-${amount}`,
+    at: new Date(now).toISOString(),
+    kind: "adminAdjustment",
+    amount,
+    description: `Admin düzeltmesi: ${reason}`,
+  });
+  return { before, after: before + amount };
+}
+
 export function sellPlayer(clubId: string, p: WagePlayer, now = Date.now()) {
   const squad = playersByClub.get(clubId) ?? [];
   if (isLockedFiller(p)) return { error: "youth_filler" } as const;

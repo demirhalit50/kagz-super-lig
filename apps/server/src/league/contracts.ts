@@ -112,7 +112,8 @@ export function wageRow(
 }
 
 /** Kulübün herkese açık finans özeti (bütçe, maaş toplamı, tavan). */
-async function summaryOf(tx: Db, clubId: string) {
+/** Kulübün herkese açık finans özeti (bütçe eksi olabilir). */
+export async function summaryOf(tx: Db, clubId: string) {
   const [club] = await tx.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, clubId));
   const [wages] = await tx
     .select({ total: sql<number>`coalesce(sum(${players.salary}), 0)::float` })
@@ -120,7 +121,8 @@ async function summaryOf(tx: Db, clubId: string) {
     .where(eq(players.clubId, clubId));
   return {
     clubId,
-    budget: Math.max(0, club?.budget ?? 0),
+    // Eksi bütçe gizlenmez: eksideki kulübün satış parası önce eksiyi kapatır.
+    budget: club?.budget ?? 0,
     wageTotal: wages?.total ?? 0,
     wageCap: await leagueWageCap(tx),
   };

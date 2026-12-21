@@ -76,7 +76,11 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
       <dl className="grid grid-cols-3 gap-2 text-center">
         <Fact
           label="Bütçe"
-          value={<AnimatedNumber value={d.summary.budget} format={formatMoney} />}
+          value={
+            <span className={cn(d.summary.budget < 0 && "text-danger")}>
+              <AnimatedNumber value={d.summary.budget} format={formatMoney} />
+            </span>
+          }
           strong
         />
         <Fact label="Bloke" value={<AnimatedNumber value={d.blocked} format={formatMoney} />} />
@@ -85,6 +89,12 @@ function OwnFinance({ d }: { d: ClubFinanceDetail }) {
           value={<AnimatedNumber value={d.available} format={formatMoney} />}
         />
       </dl>
+      {d.summary.budget < 0 && (
+        <p role="status" className="-mt-2 text-xs text-danger">
+          Bütçen eksi: maaşlar ve giderler bütçeni aştı. Gelen para (oyuncu satışı, gelirler) önce
+          bu eksiyi kapatır; eksi kapanmadan harcama yapamazsın.
+        </p>
+      )}
       {d.blocked > 0 && (
         <p className="-mt-2 text-xs text-muted">
           Bloke: açık artırmada önde olduğun tekliflerin toplamı. Teklifin geçilirse hemen geri

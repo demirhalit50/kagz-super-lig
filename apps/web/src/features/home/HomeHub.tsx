@@ -108,7 +108,13 @@ export function ClubHubCard({ club, row }: { club: Club; row: StandingRow | unde
           <Stat label="Sıra">{row ? `${row.position}.` : "–"}</Stat>
           <Stat label="Puan">{row ? row.points : "–"}</Stat>
           <Stat label="Bütçe">
-            {budget === undefined ? "–" : <AnimatedNumber value={budget} format={formatMoney} />}
+            {budget === undefined ? (
+              "–"
+            ) : (
+              <span className={cn(budget < 0 && "text-danger")}>
+                <AnimatedNumber value={budget} format={formatMoney} />
+              </span>
+            )}
           </Stat>
           <div className="flex min-w-0 flex-col">
             <dt className="text-xs text-muted">Form</dt>

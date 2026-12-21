@@ -77,7 +77,12 @@ function ClubBand({ club }: { club: Club }) {
         <div className="truncate font-display text-base font-bold sm:text-lg">{club.name}</div>
         <div className="text-xs text-muted">
           Bütçe{" "}
-          <b className="font-display text-foreground tabular-nums">
+          <b
+            className={cn(
+              "font-display tabular-nums",
+              budget !== undefined && budget < 0 ? "text-danger" : "text-foreground",
+            )}
+          >
             {budget === undefined ? "–" : <AnimatedNumber value={budget} format={formatMoney} />}
           </b>
         </div>

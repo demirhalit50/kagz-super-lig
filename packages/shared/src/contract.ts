@@ -16,6 +16,7 @@ import {
   ResetLeagueResponseSchema,
   AdminUpdatePlayerBodySchema,
   AdminUpdateClubBodySchema,
+  AdminAdjustBudgetBodySchema,
   AdminReleaseClubBodySchema,
   AdminDeleteClubBodySchema,
   AdminRestoreClubBodySchema,
@@ -2353,6 +2354,19 @@ export const contractPart2 = {
     params: z.object({ clubId: IdSchema }).strict(),
     body: AdminUpdateClubBodySchema,
     response: ClubSchema,
+    access: "admin",
+  }),
+  /**
+   * Admin: kulübün bütçesine gerekçeyle para ekler ya da düşer (bütçe hareketi `adminAdjustment`,
+   * işlem kaydı `club.budget`; önceki ve sonraki bütçe yazılır). Yanıt kulübün güncel özeti.
+   * 404 `not_found` (kulüp yok ya da çöp kutusunda).
+   */
+  adminAdjustClubBudget: endpoint({
+    method: "POST",
+    path: "/admin/clubs/:clubId/budget",
+    params: z.object({ clubId: IdSchema }).strict(),
+    body: AdminAdjustBudgetBodySchema,
+    response: ClubFinanceSummarySchema,
     access: "admin",
   }),
   /**

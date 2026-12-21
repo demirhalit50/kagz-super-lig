@@ -255,6 +255,7 @@ import {
   youthSquad,
 } from "./youth";
 import {
+  adjustBudget,
   financeDetail,
   financeSummary,
   releasePlayer,
@@ -3037,6 +3038,28 @@ export const handlers = [
       reason: parsed.data.reason,
     });
     return r.club;
+  }),
+  handle(contract.adminAdjustClubBudget, ({ params, body }) => {
+    const admin = session.user();
+    if (admin?.role !== "admin") return error(403, "forbidden", "Yetkin yok");
+    const parsed = contract.adminAdjustClubBudget.body.safeParse(body);
+    if (!parsed.success) return error(400, "bad_request", "Tutar ya da gerekçe geçersiz");
+    const club = clubs.find((c) => c.id === params.clubId);
+    if (!club) return error(404, "not_found", "Kulüp bulunamadı");
+    const r = adjustBudget(club.id, parsed.data.amount, parsed.data.reason);
+    writeAudit(
+      admin,
+      "club.budget",
+      club.id,
+      { budget: r.before },
+      {
+        budget: r.after,
+        amount: parsed.data.amount,
+        club: club.name,
+        reason: parsed.data.reason,
+      },
+    );
+    return financeSummary(club.id);
   }),
   handle(contract.adminReleaseClub, ({ params, body }) => {
     const admin = session.user();

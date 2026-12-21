@@ -376,9 +376,10 @@ export async function financeSummaries(db: Db): Promise<ClubFinanceSummary[]> {
     .where(activeClub())
     .groupBy(clubs.id)
     .orderBy(asc(clubs.name));
+  // Bütçe eksi olabilir (maaş, bakım, ceza); gizlenmez: gelen para önce eksiyi kapatır.
   return rows.map((r) => ({
     clubId: r.clubId,
-    budget: Math.max(0, r.budget),
+    budget: r.budget,
     wageTotal: r.wageTotal,
     wageCap: cap,
   }));
@@ -414,7 +415,8 @@ export async function financeDetail(
   for (const t of txs) {
     if (t.season === season) sums.set(t.kind, (sums.get(t.kind) ?? 0) + t.amount);
   }
-  const budget = Math.max(0, club.budget);
+  // Eksi bütçe olduğu gibi gösterilir; harcanabilir tutar (`available`) sıfırın altına inmez.
+  const budget = club.budget;
   const wageContext = {
     state: await seasonState(db),
     rules: await pricingRules(db),

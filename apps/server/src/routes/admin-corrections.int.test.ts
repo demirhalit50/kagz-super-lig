@@ -1,6 +1,8 @@
 import { autoPickTactic, computeCurrentAbility } from "@kagz/engine";
 import {
   AuditLogPageSchema,
+  ClubFinanceDetailSchema,
+  ClubFinanceSummarySchema,
   ClubSchema,
   PlayerPublicSchema,
   TacticSchema,
@@ -11,7 +13,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app";
 import type { Db } from "../db/client";
-import { auditLog, clubs, players, tactics } from "../db/schema";
+import { auditLog, budgetTransactions, clubs, players, tactics } from "../db/schema";
 import { HAS_TEST_DB, createTestDb } from "../test/db";
 import { addAdmin, login, seedTestLeague, testConfig, type TestClub } from "../test/league";
 
@@ -292,6 +294,84 @@ describe.runIf(HAS_TEST_DB)("süper admin düzeltme uçları (gerçek veritaban�
     });
   });
 
+  describe("bütçe", () => {
+    const adjust = (id: string, payload: unknown, cookie: string | null = adminCookie) =>
+      app.inject({
+        method: "POST",
+        url: `/api/admin/clubs/${id}/budget`,
+        headers: cookie ? { cookie } : {},
+        payload: payload as object,
+      });
+    const budgetOf = async (id: string) =>
+      (await db.select({ budget: clubs.budget }).from(clubs).where(eq(clubs.id, id)))[0]!.budget;
+
+    it("yalnızca admin; gerekçe zorunlu; tutar sıfır olamaz; bilinmeyen kulüp 404", async () => {
+      const body = { amount: 500_000, reason: REASON };
+      expect((await adjust(A.id, body, null)).statusCode).toBe(401);
+      expect((await adjust(A.id, body, userCookie)).statusCode).toBe(403);
+      expect((await adjust(A.id, { amount: 500_000, reason: "kısa" })).statusCode).toBe(400);
+      expect((await adjust(A.id, { amount: 0, reason: REASON })).statusCode).toBe(400);
+      expect((await adjust(A.id, { amount: 1.5, reason: REASON })).statusCode).toBe(400);
+      expect((await adjust(UNKNOWN, body)).statusCode).toBe(404);
+    });
+
+    it("para ekler ve düşer: bütçe hareketi ve önceki/sonraki bütçeyle işlem kaydı", async () => {
+      const start = await budgetOf(A.id);
+      const res = await adjust(A.id, { amount: 750_000, reason: "Lige satış parası gelmedi" });
+      expect(res.statusCode).toBe(200);
+      expect(ClubFinanceSummarySchema.parse(res.json())).toMatchObject({
+        clubId: A.id,
+        budget: start + 750_000,
+      });
+      const [row] = await db
+        .select()
+        .from(budgetTransactions)
+        .where(eq(budgetTransactions.kind, "adminAdjustment"));
+      expect(row).toMatchObject({
+        clubId: A.id,
+        amount: 750_000,
+        description: "Admin düzeltmesi: Lige satış parası gelmedi",
+      });
+      const entry = await latestAudit("club.budget");
+      expect(entry).toMatchObject({ target: A.id });
+      expect(entry.before).toEqual({ budget: start });
+      expect(entry.after).toMatchObject({
+        budget: start + 750_000,
+        amount: 750_000,
+        reason: "Lige satış parası gelmedi",
+      });
+
+      expect((await adjust(A.id, { amount: -250_000, reason: REASON })).statusCode).toBe(200);
+      expect(await budgetOf(A.id)).toBe(start + 500_000);
+    });
+
+    it("eksi bütçe gizlenmez: özet ve ayrıntı eksi gösterir, harcanabilir tutar sıfırda kalır", async () => {
+      const start = await budgetOf(B.id);
+      const res = await adjust(B.id, { amount: -(start + 1_000_000), reason: REASON });
+      expect(res.json()).toMatchObject({ budget: -1_000_000 });
+      const cookieB = await login(app, B.email);
+      const detail = ClubFinanceDetailSchema.parse(
+        (
+          await app.inject({
+            method: "GET",
+            url: `/api/clubs/${B.id}/finance`,
+            headers: { cookie: cookieB },
+          })
+        ).json(),
+      );
+      expect(detail.summary.budget).toBe(-1_000_000);
+      expect(detail.available).toBe(0);
+      const list = await app.inject({
+        method: "GET",
+        url: "/api/finances",
+        headers: { cookie: cookieB },
+      });
+      expect(
+        (list.json() as { clubId: string; budget: number }[]).find((c) => c.clubId === B.id),
+      ).toMatchObject({ budget: -1_000_000 });
+    });
+  });
+
   it("herkese açık işlem kaydı düzeltmeleri gösterir; gizli değer ve e-posta yok", async () => {
     const res = await app.inject({
       method: "GET",
@@ -303,6 +383,7 @@ describe.runIf(HAS_TEST_DB)("süper admin düzeltme uçları (gerçek veritaban�
     const actions = page.entries.map((e) => e.action);
     expect(actions).toContain("player.update");
     expect(actions).toContain("club.update");
+    expect(actions).toContain("club.budget");
     expect(page.entries.every((e) => e.actor?.displayName === "Lig Yöneticisi")).toBe(true);
   });
 });

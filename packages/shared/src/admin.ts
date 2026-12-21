@@ -325,6 +325,27 @@ export const AdminUpdateClubBodySchema = z
   .object({ changes: AdminClubChangesSchema, reason: ReasonSchema })
   .strict();
 
+/** Admin bütçe düzeltmesinde bir seferde en çok bu kadar eklenir ya da düşülür (€). */
+export const ADMIN_BUDGET_ADJUST_MAX = 100_000_000;
+
+/**
+ * Bütçe düzeltmesi (kullanıcı isteği, 2026-12-21; GAME_DESIGN › Admin paneli): admin gerekçe
+ * yazarak kulübün bütçesine para ekler (artı) ya da düşer (eksi). Bütçe hareketi
+ * (`adminAdjustment`) ve işlem kaydı (`club.budget`) olarak yazılır. Tutar sıfır olamaz.
+ */
+export const AdminAdjustBudgetBodySchema = z
+  .object({
+    amount: z
+      .number()
+      .int()
+      .min(-ADMIN_BUDGET_ADJUST_MAX)
+      .max(ADMIN_BUDGET_ADJUST_MAX)
+      .refine((v) => v !== 0, "Tutar sıfır olamaz"),
+    reason: ReasonSchema,
+  })
+  .strict();
+export type AdminAdjustBudgetBody = z.infer<typeof AdminAdjustBudgetBodySchema>;
+
 /**
  * Kulübü bota devret (GAME_DESIGN › Ayrılan menajer): menajer kulüpten çıkar, kulüp bot kurallarına
  * geçer. Kulüp sonra davetle yeni bir menajere verilebilir.

@@ -11,6 +11,8 @@ import { isOnLoan } from "../domain/player-loans";
 import { rowToPublic } from "../domain/players";
 import { HttpError, notFound } from "../http/errors";
 import { registerRoute } from "../http/route";
+import { seasonState, summaryOf } from "../league/contracts";
+import { addTransaction } from "../league/finance";
 import { closeLoanOf } from "../league/player-loans";
 import { viewerPotentialView } from "../league/scouting";
 import { dropFromTactic } from "../league/squad-tactic";
@@ -150,6 +152,49 @@ export function adminCorrectionRoutes(app: FastifyInstance, { db }: AppDeps) {
         after: { ...after, player: `${next.firstName} ${next.lastName}`, reason },
       });
       return rowToPublic(next, view);
+    });
+  });
+
+  /**
+   * Bütçe düzeltmesi (kullanıcı isteği, 2026-12-21; GAME_DESIGN › Admin paneli): gerekçeyle para
+   * eklenir ya da düşülür. Kulübün bütçe hareketlerine `adminAdjustment` olarak, herkese açık işlem
+   * kaydına önceki ve sonraki bütçeyle `club.budget` olarak yazılır. Bütçe eksiye düşebilir.
+   */
+  registerRoute(app, contract.adminAdjustClubBudget, async ({ params, body, user }) => {
+    return db.transaction(async (transaction) => {
+      const tx = transaction as unknown as Db;
+      await tx.execute(sql`select id from clubs where id = ${params.clubId} for update`);
+      const [club] = await tx
+        .select({
+          id: clubs.id,
+          name: clubs.name,
+          budget: clubs.budget,
+          deletedAt: clubs.deletedAt,
+        })
+        .from(clubs)
+        .where(eq(clubs.id, params.clubId));
+      if (!club || club.deletedAt !== null) throw notFound("Kulüp");
+      const state = await seasonState(tx);
+      await addTransaction(tx, {
+        clubId: club.id,
+        amount: body.amount,
+        kind: "adminAdjustment",
+        description: `Admin düzeltmesi: ${body.reason}`,
+        season: state.season,
+      });
+      await writeAudit(tx, {
+        actor: user,
+        action: "club.budget",
+        target: club.id,
+        before: { budget: club.budget },
+        after: {
+          budget: club.budget + body.amount,
+          amount: body.amount,
+          club: club.name,
+          reason: body.reason,
+        },
+      });
+      return summaryOf(tx, club.id);
     });
   });
 
