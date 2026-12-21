@@ -1,21 +1,20 @@
 import { AUCTION_KIND_LABELS, POSITION_LABELS, type AuctionFinance, type Lot } from "@kagz/shared";
-import { ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronRight, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BidBar } from "@/features/auction/BidBar";
-import { LotCard } from "@/features/auction/LotCard";
+import { MarketCard } from "@/features/auction/MarketCard";
 import { WaveStrip } from "@/features/auction/WaveStrip";
 import { useServerNow } from "@/features/auction/auction-utils";
 import { AttributeGroups, Fact } from "@/features/squad/PlayerSheet";
 import { positionGroup } from "@/features/squad/player-utils";
-import { useAuction, useClubs } from "@/hooks/queries";
+import { useAuction } from "@/hooks/queries";
 import { useFlip } from "@/hooks/useFlip";
 import { celebrate, claimOnce } from "@/lib/celebrate";
 import { isFeatureReady } from "@/lib/features";
 import { formatKickoff, formatMoney, formatRemaining } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList, PageTitle, Placeholder } from "./common";
-import { abilityTone } from "@/lib/rating";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 
 const FILTERS = [
@@ -51,13 +50,11 @@ const matches = (lot: Lot, f: Filter, sessionBids: ReadonlySet<string>) =>
  */
 export function AuctionPage() {
   const state = useAuction();
-  const clubs = useClubs();
   const now = useServerNow(state.data?.serverTime, state.dataUpdatedAt);
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Bu oturumda teklif verilen oyuncular ("Teklifin geçildi" için). */
   const [myBids, setMyBids] = useState<ReadonlySet<string>>(new Set());
-  const clubById = useMemo(() => new Map((clubs.data ?? []).map((c) => [c.id, c])), [clubs.data]);
   useWinCelebration(state.data?.lots, state.data?.finance?.clubId);
 
   if (state.isLoading) {
@@ -183,29 +180,31 @@ export function AuctionPage() {
         </p>
       ) : (
         <LotList ids={visible.map((l) => l.id)}>
-          {visible.map((lot) => (
-            <LotCard
-              key={lot.id}
-              lot={lot}
-              name={`${lot.player.firstName} ${lot.player.lastName}`}
-              subtitle={`${POSITION_LABELS[lot.player.position]} · ${lot.player.age} yaş · PO ${lot.player.potentialRange.min}–${lot.player.potentialRange.max}${lot.wave ? ` · Dalga ${lot.wave}` : ""}`}
-              rating={{
-                value: (
-                  <span className={abilityTone(lot.player.currentAbility)}>
-                    {lot.player.currentAbility}
-                  </span>
-                ),
-                label: "MY",
-              }}
-              now={now}
-              auctionEndsAt={endsAt}
-              outbid={isOutbid(lot, myBids)}
-              selected={lot.id === selectedId}
-              winner={lot.winnerClubId ? clubById.get(lot.winnerClubId) : undefined}
-              details={lot.id === selectedId ? <AttributeGroups player={lot.player} /> : null}
-              onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
-            />
-          ))}
+          {visible.flatMap((lot) => {
+            const card = (
+              <MarketCard
+                key={lot.id}
+                lot={lot}
+                now={now}
+                auctionEndsAt={endsAt}
+                outbid={isOutbid(lot, myBids)}
+                selected={lot.id === selectedId}
+                onSelect={() => setSelectedId(lot.id === selectedId ? null : lot.id)}
+              />
+            );
+            // Seçilen oyuncunun ayrıntısı kartın hemen altında, tüm satırı kaplar.
+            return lot.id === selectedId
+              ? [
+                  card,
+                  <LotDetail
+                    key={`${lot.id}-detail`}
+                    lot={lot}
+                    outbid={isOutbid(lot, myBids)}
+                    onClose={() => setSelectedId(null)}
+                  />,
+                ]
+              : [card];
+          })}
         </LotList>
       )}
 
@@ -252,9 +251,53 @@ function useWinCelebration(lots: Lot[] | undefined, clubId: string | undefined) 
 function LotList({ ids, children }: { ids: string[]; children: ReactNode }) {
   const ref = useFlip<HTMLUListElement>(ids);
   return (
-    <ul ref={ref} className="flex flex-col gap-2" aria-label="Havuz">
+    <ul
+      ref={ref}
+      className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+      aria-label="Havuz"
+    >
       {children}
     </ul>
+  );
+}
+
+/** Seçilen oyuncunun ayrıntısı: sözleşme, durumun ve özellikleri (teklif alttaki çubukta). */
+function LotDetail({ lot, outbid, onClose }: { lot: Lot; outbid: boolean; onClose: () => void }) {
+  const p = lot.player;
+  return (
+    <li className="col-span-full rounded-xl border border-home/50 bg-surface p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-display text-lg font-bold">
+            {p.firstName} {p.lastName}
+          </p>
+          <p className="text-xs text-muted tabular-nums">
+            {POSITION_LABELS[p.position]} · {p.age} yaş · MY {p.currentAbility} · PO{" "}
+            {p.potentialRange.min}–{p.potentialRange.max}
+            {lot.wave ? ` · Dalga ${lot.wave}` : ""}
+          </p>
+          <p className="mt-1 text-xs text-muted tabular-nums">
+            Maaş {formatMoney(lot.salary)}/sezon · {lot.contractSeasons} sezon sözleşme
+          </p>
+          {lot.leading ? (
+            <p className="mt-1 text-sm font-semibold text-success">Öndesin</p>
+          ) : outbid ? (
+            <p className="mt-1 text-sm font-semibold text-danger">Teklifin geçildi</p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Ayrıntıyı kapat"
+          className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:text-foreground"
+        >
+          <X className="size-5" />
+        </button>
+      </div>
+      <div className="mt-2">
+        <AttributeGroups player={p} />
+      </div>
+    </li>
   );
 }
 
