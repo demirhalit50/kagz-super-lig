@@ -127,6 +127,18 @@ export function createBroadcastLook(
       rings: 2,
       samples: 12,
     });
+    // Derinlik yazmayan saydam katmanlar (çim lifleri, temas gölgeleri, halka) gölge hesabına
+    // girmesin: çim lifleri yakın planda çimde siyah benekler bırakıyordu (2026-12-21).
+    const pass = gtao as unknown as { overrideVisibility(): void };
+    const hideLines = pass.overrideVisibility.bind(gtao);
+    pass.overrideVisibility = () => {
+      hideLines();
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if ((o as THREE.Mesh).isMesh && m && !Array.isArray(m) && m.transparent && !m.depthWrite)
+          o.visible = false;
+      });
+    };
     composer.addPass(gtao);
   }
 

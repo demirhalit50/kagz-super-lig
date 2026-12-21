@@ -287,7 +287,8 @@ export function turfBlades() {
     vertices.set([x - w, 0, z, x + w, 0, z, x + h, l, z + 0.007], i * 9);
     const k = random();
     colour.set(
-      [0.03, 0.135, 0.035, 0.023, 0.12, 0.03, 0.036 + 0.1 * k, 0.14 + 0.19 * k, 0.04 + 0.04 * k],
+      // Işık almış çimin tonu: eskiden ışıksız koyu yeşildi, yakın planda siyah benek gibiydi.
+      [0.06, 0.27, 0.06, 0.05, 0.24, 0.05, 0.09 + 0.12 * k, 0.33 + 0.18 * k, 0.07 + 0.04 * k],
       i * 9,
     );
   }
