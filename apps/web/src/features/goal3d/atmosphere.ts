@@ -294,15 +294,15 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     }
     flashes = cameraFlashes(endGap, ctx.lowPower ? 140 : 320);
     add(flashes.points);
-    look.setGrade({ contrast: 1.14, saturation: 1.12, warmth: -0.004, vignette: 0.3 });
+    look.setGrade({ contrast: 1.06, saturation: 1.05, warmth: -0.002, vignette: 0.19 });
   }
 
   if (kind.rain) {
     // Renkler canlı kalır: ışık ve gökyüzü değişmez, yalnızca çim ıslanır ve yağmur yağar.
     ATMOSPHERE.wet.value = 1;
-    ground.roughness = Math.min(ground.roughness, 0.72);
-    ground.envMapIntensity = 1.25;
-    lines.roughness = 0.6;
+    ground.roughness = Math.min(ground.roughness, 0.78);
+    ground.envMapIntensity = 1.08;
+    lines.roughness = 0.74;
     rainFx = rain(ctx.lowPower ? 5000 : 9000);
     if (kind.night) rainFx.material.uniforms.uTint!.value.setRGB(0.9, 0.94, 1);
     add(rainFx.mesh);
@@ -322,8 +322,10 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
       ATMOSPHERE.wet.value = 0;
       ATMOSPHERE.night.value = 0;
       for (const [m, c] of tinted) m.color.copy(c);
+      const sprites = new Set<THREE.SpriteMaterial>();
       for (const o of extras) {
         scene.remove(o);
+        if (o instanceof THREE.Sprite) sprites.add(o.material);
         if (o instanceof THREE.Points || o instanceof THREE.LineSegments) {
           o.geometry.dispose();
           (o.material as THREE.Material).dispose();
@@ -333,6 +335,7 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
         scene.remove(l);
         l.shadow.dispose();
       }
+      for (const m of sprites) m.dispose();
       for (const t of textures) t.dispose();
     },
   };

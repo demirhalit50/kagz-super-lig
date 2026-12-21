@@ -1,3 +1,4 @@
+import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows, turfBlades } from "./daylight";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
@@ -100,22 +101,7 @@ export function broadcastFov(aspect: number): number {
   return Math.max(MIN_BROADCAST_FOV, fov);
 }
 
-// Küçük tuvalde forma ve çizgi kenarlarını daha sık örnekle. Büyük
-// ekranlarda ek örneklemeyi sınırla. Telefonda (hafif mod) da ekranın keskinliğine yaklaş:
-// eskiden 1 katla çizilip büyütülüyordu, çizgiler ve oyuncular bulanıktı (2026-12-21).
-// `step`: kare hızı düşünce otomatik kalite her adımda çözünürlüğü %20 indirir.
-export function fieldScale(width: number, height: number, dpr: number, low: boolean, step = 0) {
-  const floor = Math.min(dpr, 1);
-  const px = Math.max(1, width * height);
-  const best = low
-    ? Math.min(dpr, 2, Math.sqrt(1300000 / px))
-    : Math.min(Math.max(1.25, dpr), 1.8, Math.sqrt(2100000 / px));
-  return Math.max(floor, Math.round(best * 0.8 ** step * 100) / 100);
-}
-
-/** Kare süresi (ms) bunu geçerse çözünürlük bir adım iner; pil tasarrufundaki 30 fps'yi saymaz. */
-const SLOW_FRAME_MS = 40;
-const QUALITY_STEPS = 3;
+export { fieldScale };
 
 // Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
 export function broadcastDistance(speed: number, separation: number, height: number) {
@@ -133,8 +119,9 @@ const GROUND = 400;
 const GRASS_TILE = 2.35;
 
 /** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
-function linesTexture(): THREE.CanvasTexture {
-  const scale = 24;
+function linesTexture(low: boolean, limit: number): THREE.CanvasTexture {
+  // 4 texel civarı boya genişliği. Telefonlarda önceki bellek bütçesini koru.
+  const scale = Math.min(low ? 24 : 34, Math.floor(limit / PITCH_L));
   const c = document.createElement("canvas");
   c.width = PITCH_L * scale;
   c.height = PITCH_W * scale;
@@ -249,7 +236,7 @@ export function createGoalScene(
   renderer.toneMapping = opts.continuous ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  let envMap: THREE.Texture | null = null;
+  let envMap: THREE.WebGLRenderTarget | null = null;
   // Tam maçta 4K panoramadan pahalı bir küp yansıma haritası üretme.
   // Arka planı kamerayı izleyen tek bir küreye kapla.
   let sky: THREE.Mesh | undefined;
@@ -270,9 +257,9 @@ export function createGoalScene(
     pano.colorSpace = THREE.SRGBColorSpace;
     scene.background = pano;
     const pmrem = new THREE.PMREMGenerator(renderer);
-    envMap = pmrem.fromEquirectangular(pano).texture;
+    envMap = pmrem.fromEquirectangular(pano);
     pmrem.dispose();
-    scene.environment = envMap;
+    scene.environment = envMap.texture;
     scene.environmentIntensity = 0.6;
   } else {
     scene.background = new THREE.Color(0x0b1220);
@@ -328,7 +315,7 @@ export function createGoalScene(
   const lines = new THREE.Mesh(
     new THREE.PlaneGeometry(PITCH_L, PITCH_W),
     new THREE.MeshStandardMaterial({
-      map: linesTexture(),
+      map: linesTexture(!!opts.lowPower, renderer.capabilities.maxTextureSize),
       transparent: true,
       depthWrite: false,
       roughness: 0.95,
@@ -439,40 +426,23 @@ export function createGoalScene(
   const target = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   // Otomatik kalite (tam maç): yavaş cihazda çözünürlük adım adım iner, hızlıda keskin kalır.
   const size = { width: 1, height: 1 };
-  const pace = { step: 0, last: 0, sum: 0, count: 0, settle: 0 };
-  function applyScale() {
-    const ratio = fieldScale(
-      size.width,
-      size.height,
-      window.devicePixelRatio || 1,
-      !!opts.lowPower,
-      pace.step,
-    );
-    if (ratio === renderer.getPixelRatio()) return;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(size.width, size.height, false);
-    look.setSize(size.width, size.height);
+  const goalDirection = new THREE.Vector2();
+  const ballDirection = new THREE.Vector2();
+  const shotDirection = new THREE.Vector3();
+  const pace = new ResolutionPace();
+  const low = !!opts.lowPower;
+  let maxStep = 0;
+  function scale(step: number) {
+    return fieldScale(size.width, size.height, window.devicePixelRatio || 1, low, step);
   }
   function measurePace() {
-    const now = performance.now();
-    const dt = now - pace.last;
-    pace.last = now;
-    // Sekme arkadaydı ya da ilk kare: ölçme.
-    if (dt <= 0 || dt > 250 || document.hidden) return;
-    if (pace.settle > 0) {
-      pace.settle--;
+    if (document.hidden) {
+      pace.reset();
       return;
     }
-    pace.sum += dt;
-    pace.count++;
-    if (pace.count < 90) return;
-    const average = pace.sum / pace.count;
-    pace.sum = pace.count = 0;
-    if (average > SLOW_FRAME_MS && pace.step < QUALITY_STEPS) {
-      pace.step++;
-      pace.settle = 60;
-      applyScale();
-    }
+    if (!maxStep || !pace.sample(performance.now(), low, maxStep)) return;
+    // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
+    renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
   function cameraTarget(mode: RenderState["mode"], bx: number, bz: number, sx: number, sz: number) {
     if (opts.continuous) {
@@ -494,19 +464,19 @@ export function createGoalScene(
       const cx = goalWorldX + dir * BEHIND_GOAL_DISTANCE;
       const cz = bz * 0.15;
       target.pos.set(cx, BEHIND_GOAL_HEIGHT, cz);
-      const toGoal = new THREE.Vector2(goalWorldX - cx, -cz).normalize();
-      const toBall = new THREE.Vector2(bx - cx, bz - cz).normalize();
+      const toGoal = goalDirection.set(goalWorldX - cx, -cz).normalize();
+      const toBall = ballDirection.set(bx - cx, bz - cz).normalize();
       const mid = toGoal.add(toBall).normalize();
       target.look.set(cx + mid.x * 20, 1, cz + mid.y * 20);
     } else if (mode === "shooter") {
       // Golü atanın arkası: oyuncudan kaleye doğru bakan omuz üstü açı.
-      const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
+      const to = shotDirection.set(goalWorldX - sx, 0, -sz).normalize();
       target.pos.set(sx - to.x * 9, 4, sz - to.z * 9);
       target.look.set(goalWorldX, 1.2, 0);
     } else if (mode === "player") {
       // Oyuncu (Burak, 2026-12-21): golü atanı önden-yandan, göğüs hizasından yakın plan.
       // Kale yönüne göre sabit taraf: vuruşta da sevinçte de yüzü kadrajda kalır.
-      const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
+      const to = shotDirection.set(goalWorldX - sx, 0, -sz).normalize();
       const side = sz > 0 ? -1 : 1;
       target.pos.set(
         sx + to.x * 2.7 - to.z * 1.5 * side,
@@ -891,30 +861,35 @@ export function createGoalScene(
       size.width = width;
       size.height = height;
       if (opts.continuous) {
-        const ratio = fieldScale(
-          width,
-          height,
-          window.devicePixelRatio || 1,
-          !!opts.lowPower,
-          pace.step,
-        );
-        if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-      }
-      renderer.setSize(width, height, false);
+        pace.reset();
+        maxStep = 0;
+        while (maxStep < 4 && scale(maxStep + 1) < scale(maxStep)) maxStep++;
+        pace.step = Math.min(maxStep, pace.step);
+        renderer.setDrawingBufferSize(width, height, scale(pace.step));
+      } else renderer.setSize(width, height, false);
       look.setSize(width, height);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     },
     dispose() {
+      const released = new Set<{ dispose(): void }>();
+      function release(resource?: { dispose(): void } | null) {
+        if (!resource || released.has(resource)) return;
+        released.add(resource);
+        resource.dispose();
+      }
       scene.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+        if (
+          o instanceof THREE.Mesh ||
+          (o instanceof THREE.LineSegments && o.material instanceof THREE.LineBasicMaterial)
+        ) {
           if (o instanceof THREE.InstancedMesh) o.dispose();
-          if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-          o.geometry.dispose();
+          if (o instanceof THREE.SkinnedMesh) release(o.skeleton);
+          release(o.geometry);
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats) {
-            (m as THREE.MeshStandardMaterial).map?.dispose();
-            m.dispose();
+            release((m as THREE.MeshStandardMaterial).map);
+            release(m);
           }
         }
       });
@@ -922,7 +897,7 @@ export function createGoalScene(
       look.dispose();
       sun.shadow.dispose();
       envMap?.dispose();
-      assets.stadium?.dispose();
+      release(assets.stadium);
       renderer.dispose();
     },
   };

@@ -12,7 +12,7 @@ import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
  * Yayın görünümü (Burak, 2026-12-21: "FIFA kadar güzel"): sahnenin üstüne bindirilen görüntü
  * işleme zinciri. Kademeler:
  * - `high` (geniş ekranlı bilgisayar, gol tekrarı): ortam gölgesi (GTAO; oyuncunun ayağı, kale
- *   direği ve file zemine oturur), ışık parlaması, renk düzeltme ve SMAA kenar yumuşatma;
+ *   direği ve file zemine oturur), ışık parlaması, renk düzeltme ve MSAA (desteklenmezse SMAA);
  * - `medium` (telefonda gol tekrarı): parlama, renk düzeltme, FXAA;
  * - `live` (tam maç, her kare): şimdilik ek geçiş yok (bkz. aşağıdaki not);
  * - `low` (düşük güç): doğrudan çizim, ek geçiş yok.
@@ -36,9 +36,9 @@ export function lookTier(opts: { lowPower?: boolean; continuous?: boolean }): Lo
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    contrast: { value: 1.1 },
-    saturation: { value: 1.16 },
-    warmth: { value: 0.018 },
+    contrast: { value: 1.055 },
+    saturation: { value: 1.065 },
+    warmth: { value: 0.006 },
     vignette: { value: 0.2 },
   },
   vertexShader: /* glsl */ `
@@ -85,8 +85,8 @@ export function createBroadcastLook(
   camera: THREE.PerspectiveCamera,
   tier: LookTier,
 ): BroadcastLook {
-  // Tam maçta görüntü işleme zinciri sahayı süt gibi örtüyordu (gol tekrarında yok; nedeni
-  // araştırılacak): canlıda doğrudan çizim. Yeni çim ve kenar ışığı malzemede, burada değil.
+  // Canlıda tek çıktı dönüşümü renderer'da. Tekrarda lineer HDR tamponundan
+  // sRGB'ye yalnızca OutputPass geçer. Sonraki geçişler ekran rengini kullanır.
   if (tier === "low" || tier === "live") {
     return {
       tier,
@@ -99,8 +99,8 @@ export function createBroadcastLook(
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const target = new THREE.WebGLRenderTarget(size.x, size.y, {
     type: THREE.HalfFloatType,
-    // Yüksek kademede donanım kenar yumuşatma (MSAA) da açık: ince çizgiler ve file için.
-    samples: tier === "high" ? 4 : 0,
+    // Yüksek kademede donanım kenar yumuşatma (MSAA): ince çizgiler ve file için.
+    samples: tier === "high" && renderer.capabilities.maxSamples >= 4 ? 4 : 0,
   });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
@@ -144,18 +144,19 @@ export function createBroadcastLook(
 
   // Yalnızca gerçekten parlak yerler (projektör, LED pano, beyaz forma güneşte) hafif parlar.
   // Eşik HDR'de 1'in üstü: çim ve forma parlamaz, yalnızca projektör ve LED pano.
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.5, 1.05);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.19, 0.5, 1.15);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
 
   let smaa: SMAAPass | undefined;
   let fxaa: ShaderPass | undefined;
-  if (tier === "high") {
+  if (tier === "high" && !target.samples) {
     smaa = new SMAAPass(size.x, size.y);
     composer.addPass(smaa);
-  } else {
+  } else if (tier === "medium") {
     fxaa = new ShaderPass(FXAAShader);
     fxaa.uniforms.resolution!.value.set(1 / size.x, 1 / size.y);
     composer.addPass(fxaa);
@@ -180,8 +181,10 @@ export function createBroadcastLook(
       gtao?.dispose();
       bloom.dispose();
       smaa?.dispose();
+      fxaa?.dispose();
+      grade.dispose();
+      output.dispose();
       composer.dispose();
-      target.dispose();
     },
   };
 }

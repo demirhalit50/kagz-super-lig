@@ -136,12 +136,11 @@ float digitMask(vec2 q, int d) {
   if ((m & 64) != 0 && abs(q.y - 0.5) < t * 0.28) hit = 1.0;
   return hit;
 }
-float numberMask(vec3 p) {
-  if (uNumber < 0 || p.z > -0.05 || abs(p.x) > 0.17) return 0.0;
+float printMask(vec2 p) {
   // Arkadan bakan için sağ, -x yönüdür.
   float u = -p.x;
-  float v = (p.y - 1.1) / 0.17;
-  float w = 0.094;
+  float v = (p.y - 1.09) / 0.21;
+  float w = 0.112;
   float gap = 0.02;
   if (uNumber < 10) return digitMask(vec2((u + w * 0.5) / w, v), uNumber);
   float left = -(w + gap * 0.5);
@@ -149,6 +148,14 @@ float numberMask(vec3 p) {
     digitMask(vec2((u - left) / w, v), uNumber / 10),
     digitMask(vec2((u - gap * 0.5) / w, v), uNumber - (uNumber / 10) * 10)
   );
+}
+float numberMask(vec3 p) {
+  vec2 dx = dFdx(p.xy)*.25;
+  vec2 dy = dFdy(p.xy)*.25;
+  if (uNumber < 0 || p.z > -.05 || abs(p.x) > .17 || abs(p.y-1.195) > .16) return 0.;
+  // Yalnızca sırt baskısında dört alt örnek. Küçük rakamlarda titreşimi bastır.
+  return .25*(printMask(p.xy+dx+dy)+printMask(p.xy+dx-dy)
+             +printMask(p.xy-dx+dy)+printMask(p.xy-dx-dy));
 }
 float collarMask(vec3 p) {
   if (abs(p.x) > 0.15) return 0.0;
