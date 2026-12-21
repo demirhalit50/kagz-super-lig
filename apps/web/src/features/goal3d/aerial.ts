@@ -461,7 +461,20 @@ export function airStep(
       const m = phase < 0 ? travel : leave;
       return current + blend * (path - current + (curve ? curve[axis] * 4 * m * (1 - m) : 0));
     };
+    // Mücadele ekseni her iki oyuncunun gerçek sıçrama yerinden gelir.
+    const rival = defending ? play.striker : play.marker;
+    let shoulder = 0;
+    if (play.kind === "header" && rival && rival.jump && run.jump) {
+      const dx = rival.x - run.x,
+        dz = rival.z - run.z;
+      const across = dx * Math.cos(run.yaw) - dz * Math.sin(run.yaw);
+      shoulder =
+        Math.sign(across) *
+        smooth(0.09, 0.35, Math.abs(across)) *
+        (1 - smooth(0.68, 1.04, Math.hypot(dx, dz)));
+    }
     return {
+      shoulder,
       cx: step("x", x),
       cz: step("z", z),
       x: play.x,

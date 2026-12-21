@@ -269,6 +269,34 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     }
   }
 
+  // Faul kaydında müdahale ve düşüş aynı olaya bağlıysa, yakındaki
+  // forma omzuna uzan. Modelin kol boyunu değiştirmeden dirseği geri al.
+  function holdShirt(torso: THREE.Object3D, age: number) {
+    if (!body.parent || age < -0.28 || age > 0.23) return;
+    const target = torso.getWorldPosition(world);
+    if (target.y < 0.99) return;
+    body.parent.worldToLocal(target);
+    const side = target.x >= 0 ? 1 : -1;
+    const d = Math.hypot(target.x, target.z);
+    if (d > 1.08 || target.z < -0.48) return;
+    const w = ramp(-0.28, -0.055, age) * (1 - ramp(0.035, 0.23, age)) * (1 - ramp(0.73, 1.08, d));
+    const hand = side > 0 ? "l" : "r";
+    const pull = ramp(-0.03, 0.135, age);
+    const x = target.x,
+      z = target.z,
+      y = target.y;
+    bend("spine_02", w, 0.15, side * (0.36 - 0.5 * pull), -0.14 * side);
+    bend("lowerarm_" + hand, w, 0.33 + 1.02 * pull);
+    bend("hand_" + hand, w, -0.19, side * 0.34, 0.12);
+    remember("upperarm_" + hand);
+    reachGlove(
+      hand,
+      x * (1 - 0.14 / Math.max(0.3, d)),
+      y + 0.05,
+      z * (1 - 0.14 / Math.max(0.3, d)) - 0.085 * pull,
+      w,
+    );
+  }
   function run(
     speed: number,
     acceleration: number,
@@ -1632,6 +1660,14 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     );
   }
 
+  // Sert frenle duran taşıyıcı topu tabanıyla örter. Serbest yuvarlanma
+  // ve yeniden hızlanmada bileği bırak, topu ayağa doğru çekme.
+  function stopBall(point: THREE.Vector3, foot: number, weight: number) {
+    if (weight <= 0.001 || point.y > 0.17) return;
+    const side = foot > 0 ? "_l" : "_r";
+    bend("foot" + side, weight, -0.25, foot * 0.14);
+    feet.strike(foot, point.x, point.y + 0.147, point.z, weight);
+  }
   function cushionBall(cue: DuelCue, point: THREE.Vector3, yaw: number) {
     const chest = cue.high === "chest",
       w = cue.weight;
@@ -1830,6 +1866,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     offBall,
     checkRun,
     signal,
+    holdShirt,
     setKeeper,
     detail(enabled: boolean) {
       detailed = enabled;
@@ -1852,6 +1889,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     duel,
     receive,
     tapBall,
+    stopBall,
     cushionBall,
     pressure,
     braceFeet: (speed: number) => feet.plant(0.9, speed),

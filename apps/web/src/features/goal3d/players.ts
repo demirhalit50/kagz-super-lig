@@ -60,6 +60,8 @@ export interface PlayerRig {
   bodyOffset?: THREE.Vector3;
   shadowJoints?: THREE.Object3D[];
   pelvis?: THREE.Object3D;
+  shirt?: THREE.Object3D;
+  holdShirt?(shirt: THREE.Object3D, age: number): void;
   /** Konum ve maç saati değişince çağrılır; `dt` maç saniyesi (0: durdu, `snap`: atladı). */
   update(
     x: number,
@@ -689,6 +691,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     contact,
     bodyOffset: body.position,
     pelvis: root.getObjectByName("pelvis"),
+    shirt: root.getObjectByName("spine_03"),
+    holdShirt: football.holdShirt,
     shadowJoints: [...toes, ...(keeper ? hands : [])].filter((n): n is THREE.Object3D => !!n),
     setDistant(distant) {
       football.detail(!distant);
@@ -1325,6 +1329,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             side >= 0 ? 1 : -1,
             touch * cue.weight * smooth(0.6, 1.8, speed),
             load,
+          );
+          football.stopBall(
+            contact.point,
+            side >= 0 ? 1 : -1,
+            cue.weight * smooth(0.2, 0.64, braking) * (1 - smooth(0.3, 1.15, speed)) * (1 - load),
           );
           contact.carrying = true;
         }

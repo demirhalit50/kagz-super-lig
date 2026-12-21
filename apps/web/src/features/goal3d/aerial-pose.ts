@@ -94,6 +94,24 @@ export function aerialPose(
       0,
       -foot * bank * 0.51,
     );
+    if (header && p.shoulder) {
+      // Omuzlar yükselişte kapanır, inişte serbest kol dengeyi toplar.
+      // Alın kilidi en son uygulandığı için kafa vuruşu kaymaz.
+      const side = Math.sign(p.shoulder);
+      const tension = w * Math.abs(p.shoulder);
+      const brace = tension * ramp(-0.36, -0.12, t) * (1 - ramp(0.025, 0.18, t));
+      const separate = tension * ramp(0.018, 0.18, t) * (1 - ramp(0.24, 0.52, t));
+      const inside = side > 0 ? "_l" : "_r",
+        outside = side > 0 ? "_r" : "_l";
+      bend("spine_02", brace, 0.065, side * 0.21, -side * (defending ? 0.25 : 0.15));
+      bend("upperarm" + inside, brace, 0.52, side * 0.28, -side * 1.02);
+      bend("lowerarm" + inside, brace, 1.24);
+      bend("upperarm" + outside, Math.max(brace, separate), -0.21, 0, side * 0.14);
+      bend("spine_01", separate, 0.34, -side * 0.21, side * 0.27);
+      bend("thigh" + outside, separate, -0.74, 0, side * 0.33);
+      bend("calf" + outside, separate, 1.22);
+      body.position.x += side * (0.055 * brace - (defending ? 0.22 : 0.14) * separate);
+    }
     const previous = body.position.y;
     ground(true);
     if (hip && lift) {

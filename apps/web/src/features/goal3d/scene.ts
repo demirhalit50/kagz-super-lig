@@ -15,7 +15,7 @@ import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import * as THREE from "three";
 import type { GoalAssets } from "./assets";
-import { shotPosition, toWorld, type ClipAction } from "./clip";
+import { ACTION_LEAD, shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { buildStands, cheerAmount } from "./stands";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
@@ -750,6 +750,21 @@ export function createGoalScene(
             }
           }
         });
+      }
+      // İki iskelet güncellendikten sonra aynı faulün rakibini bul.
+      // Temiz top kapma ve kart kararları bu hareketi başlatmaz.
+      for (const a of opts.actions) {
+        if (a.kind !== "tackle" || a.variant === undefined || !a.slot) continue;
+        const age = t - a.t - ACTION_LEAD.tackle;
+        if (age < -0.28 || age > 0.23) continue;
+        const rival = opts.actions.find(
+          (b) => b.kind === "trip" && b.variant === a.variant && b.side !== a.side,
+        );
+        if (!rival?.slot) continue;
+        const defender = teams[a.side][a.slot],
+          victim = teams[rival.side][rival.slot];
+        if (victim?.group.visible && defender?.group.visible && victim.shirt)
+          defender.holdShirt?.(victim.shirt, age);
       }
       if (weight > 0) {
         ball.mesh.position.lerp(contactPoint, weight);

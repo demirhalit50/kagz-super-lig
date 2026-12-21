@@ -1272,3 +1272,22 @@ it("kaleci penaltıdan önce iki tarafa eşit hazırlanır, hedefi erkenden ele 
   expect(Math.abs(b.z)).toBeLessThan(0.13);
   expect(b.y).toBeLessThan(0.87);
 });
+it("forma tutuşu kol mesafesinde başlar, tuttuktan sonra el serbest kalır", () => {
+  const { action, rig, bone } = pose("kick", 1);
+  action.t = 10;
+  const show = () => rig.update(0, 0, 0, 0, new THREE.Vector3(0, 0.11, 10), true);
+  show();
+  const shirt = new THREE.Object3D();
+  shirt.position.set(0.62, 1.32, 0.41);
+  const initial = bone("hand_l");
+  rig.holdShirt!(shirt, 0);
+  expect(bone("hand_l").distanceTo(shirt.position)).toBeLessThan(
+    initial.distanceTo(shirt.position),
+  );
+  show();
+  rig.holdShirt!(shirt, 0.3);
+  expect(bone("hand_l").distanceTo(initial)).toBeLessThan(0.001);
+  shirt.position.x = 1.8;
+  rig.holdShirt!(shirt, 0);
+  expect(bone("hand_l").distanceTo(initial)).toBeLessThan(0.001);
+});

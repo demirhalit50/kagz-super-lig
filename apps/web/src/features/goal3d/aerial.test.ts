@@ -231,3 +231,12 @@ it("yanlış hedef, erişilemeyen konum veya yerdeki pas için yapay sıçrama e
     expect(match.replay.drive).toBeUndefined();
   }
 });
+it("omuz yükü yalnız yakın ve birlikte sıçrayan iki oyuncuda oluşur", () => {
+  const a = play({ gap: 12 }).a;
+  const b = play({ gap: 12, swapped: true }).a;
+  const press = (x: typeof a) => airStep([x], "away", 1, 2.5, 0, 0)!.shoulder;
+  expect(Math.abs(press(a))).toBeGreaterThan(0.4);
+  expect(press(b)).toBeCloseTo(press(a));
+  const far = play({ gap: 28 }).a;
+  expect(press(far)).toBe(0);
+});
