@@ -310,6 +310,16 @@ vec3 outfit(vec3 p){
   float lace=band(mod(p.z+.10,.018)-.009,.002)*step(-.03,p.z)*step(p.z,.046)*step(.07,y);
   return mix(uBoot,vec3(.95),max(lace,band(y-.055-.27*p.z,.008)));
 }
+// Ten mi kumaş mı (outfit ile aynı sınırlar): kumaş parlaması ve tenin ışığı buna göre.
+float skinMask(vec3 p){
+  float x=abs(p.x),y=p.y;
+  if(uPart==1) return 0.;
+  if(y>1.46 && x<.15) return step(1.447+1.44*length(vec2(x,(p.z+.036)*.87)),y);
+  if(y>1.59) return 1.;
+  if(x>.355) return uKeeper>.5 && x>.718 ? 0. : 1.;
+  return step(.477,y)*step(y,.59);
+}
+float bootMask(vec3 p){ return 1.-step(.126,p.y); }
 `;
 export function dressPlayer(
   root: THREE.Object3D,
@@ -400,7 +410,20 @@ export function dressPlayer(
       n.material = faceMaterial(n, profile);
       return;
     }
-    const mat = (n.material as THREE.MeshStandardMaterial).clone();
+    const source = n.material as THREE.MeshStandardMaterial;
+    // Gövde: kumaş parlaması (sheen) için fiziksel malzeme; saç ve diğerleri aynen kopyalanır.
+    const mat =
+      n instanceof THREE.SkinnedMesh
+        ? new THREE.MeshPhysicalMaterial({
+            name: source.name,
+            color: source.color,
+            roughness: source.roughness,
+            metalness: source.metalness,
+            sheen: 1,
+            sheenRoughness: 0.42,
+            sheenColor: new THREE.Color(0.42, 0.42, 0.44),
+          })
+        : source.clone();
     n.material = mat;
     if (!(n instanceof THREE.SkinnedMesh)) {
       if (mat.name === "hair") {
@@ -500,11 +523,28 @@ export function dressPlayer(
           )
           .replace(
             "#include <color_fragment>",
-            "#include <color_fragment>\ndiffuseColor.rgb=outfit(vKitPos);",
+            "#include <color_fragment>\ndiffuseColor.rgb=outfit(vKitPos);\nfloat skinPart=skinMask(vKitPos);",
+          )
+          .replace(
+            "#include <roughnessmap_fragment>",
+            // Ten hafif yağlı parlar; kramponun sentetiği daha da parlak.
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,skinPart);\nroughnessFactor=mix(roughnessFactor,.34,bootMask(vKitPos));",
+          )
+          .replace(
+            "#include <lights_physical_fragment>",
+            // Kumaşta yumuşak parlama (forma rengine yakın), tende ve kramponda yok.
+            "#include <lights_physical_fragment>\nmaterial.sheenColor*=(uPart==1?0.:1.)*(1.-skinPart)*(1.-bootMask(vKitPos))*(.55+.45*diffuseColor.rgb);",
+          )
+          .replace(
+            "#include <opaque_fragment>",
+            // Tenin altından geçen ışık: gölgede kalan yer sıcak kırmızıya kayar, ten canlı durur.
+            `float lum=dot(outgoingLight,vec3(.299,.587,.114));
+      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.16,.055,.03)*(1.-smoothstep(.05,.6,lum)),skinPart);
+      #include <opaque_fragment>`,
           );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");
     };
-    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v6" : "match-outfit-v6");
+    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v7" : "match-outfit-v7");
   });
   let blinkSeed = 0;
   function updateExpression(

@@ -91,6 +91,11 @@ vec3 sculpt(vec3 p){
    p.z+=.008*thigh*front-.011*calf*(1.-front)+.005*joint*front;
    p.z-=(p.z+.04)*(.1*achilles+.05*joint);
  }
+ // Şortun arkası: modelin kalçası çok şişkindi, şort ve forma eteği balon gibi duruyordu
+ // (2026-12-21). Arkadaki çıkıntı yarıya iner, şort düz kumaş gibi düşer.
+ float seat=smoothstep(.72,.84,y)*(1.-smoothstep(1.03,1.12,y));
+ float behind=1.-smoothstep(-.112,-.084,p.z);
+ p.z=mix(p.z,-.084+(p.z+.084)*.45,seat*behind);
  return p;
 }
 `;
