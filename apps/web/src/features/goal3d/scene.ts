@@ -15,6 +15,7 @@ import type { GoalAssets } from "./assets";
 import { shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { buildStands, cheerAmount } from "./stands";
+import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, lookTier } from "./broadcast-look";
 
@@ -348,6 +349,15 @@ export function createGoalScene(
   const flags = supporterFlags(opts.home, opts.away, endGap);
   const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap);
   scene.add(stands.group, upper, flags.mesh);
+  // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
+  const show = crowdShow({
+    home: opts.home,
+    away: opts.away,
+    teamNames: opts.teamNames,
+    endGap,
+    lowPower: opts.lowPower,
+  });
+  scene.add(show.group);
 
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
@@ -474,6 +484,54 @@ export function createGoalScene(
       applyScale();
     }
   }
+  /**
+   * Golden sonra en yakın üç takım arkadaşı golcüye koşar, çevresinde toplanıp sevinir
+   * (Burak, 2026-12-21). Kimin koşacağı golün anındaki uzaklıktan bir kez seçilir.
+   */
+  let gatherers: { side: Side; slot: number; angle: number }[] | null = null;
+  function celebrationGather(frame: PositionFrame, t: number) {
+    const scorer = opts.scorer;
+    const cheerT = opts.cheerT ?? null;
+    if (opts.continuous || !scorer || cheerT === null || t < cheerT) return null;
+    const coords = frame[scorer.side];
+    const sx = coords[scorer.slot * 2]!,
+      sz = coords[scorer.slot * 2 + 1]!;
+    if (!gatherers) {
+      const near = [];
+      for (let i = 1; i < coords.length / 2; i++) {
+        if (i === scorer.slot) continue;
+        near.push({ i, d: Math.hypot(coords[i * 2]! - sx, coords[i * 2 + 1]! - sz) });
+      }
+      near.sort((a, b) => a.d - b.d);
+      gatherers = near.slice(0, 3).map((n, k) => ({
+        side: scorer.side,
+        slot: n.i,
+        angle: Math.PI * (0.35 + 0.65 * k),
+      }));
+      // Toplananlar varınca kendi sevinçlerini yapar (golün sırasıyla değişen çeşit).
+      const base = opts.actions.find((a) => a.kind === "celebrate");
+      for (const [k, g] of gatherers.entries())
+        opts.actions.push({
+          t: cheerT + 2.1 + 0.2 * k,
+          side: g.side,
+          slot: g.slot,
+          kind: "celebrate",
+          variant: (base?.variant ?? 0) + k + 1,
+        });
+    }
+    const [wx, wz] = toWorld(sx, sz);
+    const out = new Map<string, { x: number; z: number; k: number }>();
+    for (const [k, g] of gatherers.entries()) {
+      const r = 1.05 + 0.15 * k;
+      out.set(g.side + g.slot, {
+        x: wx + Math.cos(g.angle) * r,
+        z: wz + Math.sin(g.angle) * r,
+        k: THREE.MathUtils.smoothstep(t, cheerT + 0.4 + 0.15 * k, cheerT + 2.4 + 0.15 * k),
+      });
+    }
+    return out;
+  }
+
   function cameraTarget(mode: RenderState["mode"], bx: number, bz: number, sx: number, sz: number) {
     if (opts.continuous) {
       // Saha kenarında da top ile kamera arasındaki uzaklık değişmez.
@@ -592,6 +650,7 @@ export function createGoalScene(
       lastT = t;
       flags.time.value = t;
       stands.update(t, cheerAmount(t, live?.cheerT ?? opts.cheerT ?? null));
+      show.update(t, live?.cheerT ?? opts.cheerT ?? null, opts.scorer?.side ?? null);
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
       for (const a of opts.actions) {
@@ -647,6 +706,7 @@ export function createGoalScene(
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
       );
       const step = upcomingStep(movement, record.t);
+      const gather = celebrationGather(frame, t);
       let nearest = Infinity;
       let shadowCount = 0;
       let weight = 0;
@@ -660,7 +720,12 @@ export function createGoalScene(
             if (player) rig.setIdentity?.(player.playerId, player.position);
             rig.setNumber?.(player?.shirtNumber ?? undefined);
           }
-          const [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
+          let [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
+          const join = gather?.get(side + i);
+          if (join) {
+            x += (join.x - x) * join.k;
+            z += (join.z - z) * join.k;
+          }
           if (live && (mode === "close" || mode === "broadcast"))
             nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
 
@@ -796,7 +861,12 @@ export function createGoalScene(
           ring.position.z = sz = s.group.position.z;
         }
       }
-      cameraTarget(mode, bx, bz, sx, sz);
+      // Gol tekrarının sevinç bölümünde yayın ve kale arkası kamerası golcüye döner.
+      const party =
+        !live && opts.cheerT != null && (mode === "broadcast" || mode === "behindGoal")
+          ? THREE.MathUtils.smoothstep(t, opts.cheerT + 0.6, opts.cheerT + 2.2)
+          : 0;
+      cameraTarget(mode, bx + (sx - bx) * party, bz + (sz - bz) * party, sx, sz);
       // Topun hızıyla pas yönüne önceden bak, ani duran top geçişlerinde izi sıfırla.
       const vx = bx - previousBall.x,
         vz = bz - previousBall.y;
@@ -919,6 +989,7 @@ export function createGoalScene(
         }
       });
       weather.dispose();
+      show.dispose();
       look.dispose();
       sun.shadow.dispose();
       envMap?.dispose();
