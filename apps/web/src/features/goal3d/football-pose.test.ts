@@ -1120,3 +1120,38 @@ it("sprintte dişler zemine oturur ve itişte krampon ucu sabit kalır", () => {
   expect(maxHeight).toBeGreaterThan(0.25);
   expect(longest).toBeGreaterThanOrEqual(5);
 });
+
+it.each([1.2, 3.6, 5.2, 7.2])(
+  "taban kilidi %s m/s hızda kısa destek penceresini korur",
+  (speed) => {
+    const rig = modelRig(new THREE.Scene(), model, {
+      side: "home",
+      slot: 8,
+      kit: { primary: "#112233", secondary: "#ffffff" },
+      actions: [],
+      playerId: "club-2-p9",
+    });
+    const feet = ["ball_l", "ball_r"].map((name) => rig.group.getObjectByName(name)!);
+    const previous = feet.map(() => new THREE.Vector3());
+    const point = new THREE.Vector3();
+    const ball = new THREE.Vector3(0, 0.11, 200);
+    let count = 0,
+      sum = 0;
+    for (let i = 0; i <= 210; i++) {
+      const t = i / 60;
+      rig.update(0, t * speed, t, 1 / 60, ball, !i);
+      expect(rig.group.position.z).toBe(t * speed);
+      feet.forEach((foot, j) => {
+        const last = previous[j]!;
+        foot.getWorldPosition(point);
+        if (i > 60 && point.y < 0.065 && last.y < 0.065) {
+          sum += Math.hypot(point.x - last.x, point.z - last.z);
+          count++;
+        }
+        last.copy(point);
+      });
+    }
+    expect(count).toBeGreaterThan(20);
+    expect(sum / count).toBeLessThan(speed === 1.2 ? 0.015 : 0.009);
+  },
+);

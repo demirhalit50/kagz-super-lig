@@ -647,6 +647,7 @@ export function createGoalScene(
             !!live?.carrier && live.carrier.side !== side,
             motion?.cut,
             motion?.brake,
+            live?.carrier?.side === side,
           );
           const c = rig.contact;
           if (c && c.weight > 0) {

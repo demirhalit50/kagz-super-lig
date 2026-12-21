@@ -50,7 +50,7 @@ export function expression(
     widen: (1 - blink) * Math.max(0, 0.52 - 0.25 * effort - 0.16 * joy),
     squint: (1 - blink) * (0.05 * alert + 0.14 * effort + 0.12 * joy),
     focus,
-    lift: joy * 0.72,
+    lift: joy * 0.72 + (1 - joy) * alert * (1 - effort) * 0.19,
     jaw: Math.min(0.86, jaw),
     smile: joy * 0.64,
     grin: joy * 0.29,
@@ -157,6 +157,9 @@ vec3 portraitColor(){
  c*=1.+.085*grain*close;
  float cheek=oval(vec2(x-.046,y-.074),vec2(.024,.018));
  float front=smoothstep(.01,.057,z);
+ // Koşuda yanaklarda renk ve kaş altında yumuşak gölge.
+ c*=mix(vec3(1.),vec3(1.16,.91,.86),uEffort*front*cheek);
+ c*=1.-.15*front*oval(vec2(x-.03,y-.095),vec2(.024,.009));
  float temple=smoothstep(.056,.080,x);
  float hollow=oval(vec2(x-.051,y-.046),vec2(.016,.019));
  c*=1.-.20*hollow*front-.12*temple;

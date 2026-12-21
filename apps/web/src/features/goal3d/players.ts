@@ -1,3 +1,4 @@
+import { MatchPosture } from "./match-posture";
 import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
@@ -70,6 +71,7 @@ export interface PlayerRig {
     defending?: boolean,
     cut?: number,
     brake?: number,
+    inPossession?: boolean,
   ): void;
 }
 
@@ -644,6 +646,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   // Oyuncular aynı adımda yürümesin.
   mixer.setTime((variant % 10) * 0.13);
 
+  const posture = new MatchPosture(o.playerId ?? o.side + o.slot);
   const initialStride = (variant % 10) / 10;
   let stride = initialStride;
   let identity = o.playerId;
@@ -662,6 +665,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let jockeyFacing = false;
   let jockeyWeight = 0;
   let jockeyPhase = initialStride;
+  const locoW = new Float32Array(loco.length);
   const nativeStride = !has("jogF");
   const contact = {
     point: new THREE.Vector3(),
@@ -681,10 +685,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     bodyOffset: body.position,
     pelvis: root.getObjectByName("pelvis"),
     shadowJoints: [...toes, ...(keeper ? hands : [])].filter((n): n is THREE.Object3D => !!n),
-    setDistant: appearance.setDistant,
+    setDistant(distant) {
+      football.detail(!distant);
+      appearance.setDistant(distant);
+    },
     setIdentity(id, position) {
       if (identity !== id) {
         identity = id;
+        posture.identify(id);
         style = runningStyle(id);
         football.releaseFoot();
       }
@@ -692,7 +700,20 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
     },
     setNumber: appearance.setNumber,
     group: g,
-    update(x, z, t, dt, ball, snap, cue, condition = 100, defending = false, cut = 0, brake = 0) {
+    update(
+      x,
+      z,
+      t,
+      dt,
+      ball,
+      snap,
+      cue,
+      condition = 100,
+      defending = false,
+      cut = 0,
+      brake = 0,
+      inPossession = false,
+    ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
       const aerial = keeper || step ? undefined : airStep(o.actions, o.side, o.slot, t, x, z);
@@ -966,15 +987,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       // Hız eşiklerine göre iki komşu koşu animasyonu karışır.
       const s = Math.min(speed, LOCO[LOCO.length - 1]!.speed);
-      const locoW = loco.map((l, i) => {
+      for (let i = 0; i < loco.length; i++) {
+        const l = loco[i]!;
         const prev = loco[i - 1];
         const next = loco[i + 1];
         if (prev && s >= prev.speed && s <= l.speed)
-          return (s - prev.speed) / (l.speed - prev.speed);
-        if (next && s >= l.speed && s < next.speed)
-          return 1 - (s - l.speed) / (next.speed - l.speed);
-        return !next && s >= l.speed ? 1 : 0;
-      });
+          locoW[i] = (s - prev.speed) / (l.speed - prev.speed);
+        else if (next && s >= l.speed && s < next.speed)
+          locoW[i] = 1 - (s - l.speed) / (next.speed - l.speed);
+        else locoW[i] = !next && s >= l.speed ? 1 : 0;
+      }
       // Sekiz yönlü koşu: hareketin (koşan kısmı) ileri payı koşu animasyonlarında, kalanı yana
       // ve geriye koşularda. Kalecinin hazır duruşu ikisinden de pay alır.
       const rest = (1 - shotW) * (1 - ready);
@@ -1014,6 +1036,19 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const strideCue = !cue || cue.kind === "carry" || cue.kind === "press";
       const bracing = cue?.kind === "brace" || cue?.kind === "stumble";
       if (reset || keeper || act || (!strideCue && !bracing)) football.releaseFoot();
+      posture.update(
+        t,
+        dt,
+        reset,
+        yaw,
+        speed,
+        ballDist,
+        fatigue,
+        defending,
+        keeper,
+        !act && !cue && !step && !aerial && !recovery,
+        inPossession,
+      );
       if (!keeper && !act) {
         if (cue && !strideCue) {
           football.duel(cue);
@@ -1043,6 +1078,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             ),
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
+          if (!cue) football.offBall(posture, stride, gaze, fatigue);
         }
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
@@ -1090,6 +1126,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const { release, step } = incoming.closeDown;
           football.closeDown(smooth(release - 0.62, Math.min(release, incoming.t), t), step);
         } else {
+          football.setKeeper(posture.ready, t, initialStride, facing - yaw, ball.y, ballDist);
           if (!directional) football.shuffle(stride, speed, Math.sin(heading - yaw), ready);
           const shot = o.actions.find(
             (a) =>
@@ -1193,6 +1230,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           across = THREE.MathUtils.clamp(across, -0.4, 0.4);
           contact.point.set(x + sin * ahead + cos * across, ball.y, z + cos * ahead - sin * across);
           contact.weight = cue.weight;
+          football.tapBall(
+            contact.point,
+            yaw,
+            side >= 0 ? 1 : -1,
+            touch * cue.weight * smooth(0.6, 1.8, speed),
+            load,
+          );
           contact.carrying = true;
         }
       } else if (cue?.trap && !act && !keeper && football.receive(cue, ball)) {

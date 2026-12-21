@@ -70,7 +70,8 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       c.localToWorld(leg.tip.copy(leg.toeTip));
       const h = Math.min(point.y, heel.y, leg.tip.y);
       const touch = THREE.MathUtils.smoothstep(speed, 1, 6);
-      const clearance = 0.074 - 0.026 * touch;
+      // Yük alırken aşağı, bırakırken yukarı eşik. Eşik çevresinde çifte basışı önle.
+      const clearance = 0.074 - 0.026 * touch + (leg.locked ? 0.018 * touch : 0);
       if (h > clearance) {
         leg.locked = false;
         continue;
@@ -86,21 +87,23 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
         point.lerp(heel, leg.pivot);
         anchor.copy(point);
         leg.strain = 0;
-        const reach = direction.subVectors(point, hip).setY(0);
-        anchor.addScaledVector(reach, -0.075 * touch);
+        // Kramponun zemine değdiği gerçek nokta sabit kalır.
+        anchor.addScaledVector(direction.subVectors(point, hip).setY(0), -0.09 * touch);
         leg.locked = true;
       } else point.lerp(heel, leg.pivot);
       const gap = Math.hypot(anchor.x - point.x, anchor.z - point.z);
       // İtiş bitince aynı basışta eski noktaya tekrar kilitlenme.
       leg.strain = Math.max(leg.strain, gap);
-      const grip =
-        weight *
-        (1 - THREE.MathUtils.smoothstep(h, 0.014, clearance)) *
-        (1 - THREE.MathUtils.smoothstep(leg.strain, 0.22, 0.48));
+      // Önce topuğu kaldır, sonra yatay sabitlemeyi bırak. Çok uzun
+      // adımda dizi germek yerine itişe geç. İki kemiğin boyu sabittir.
+      const push = THREE.MathUtils.smoothstep(leg.strain, 0.21, 0.44);
+      const lift = THREE.MathUtils.smoothstep(h, 0.035, clearance);
+      const grip = weight * (1 - lift) * (1 - THREE.MathUtils.smoothstep(leg.strain, 0.25, 0.49));
       goal.copy(ankle);
       goal.x += (anchor.x - point.x) * grip;
       goal.z += (anchor.z - point.z) * grip;
       goal.y -= Math.min(h, h * grip);
+      goal.y += weight * push * (0.086 * touch) * (1 - lift);
       solve(leg, lengthA, lengthB);
     }
   }
