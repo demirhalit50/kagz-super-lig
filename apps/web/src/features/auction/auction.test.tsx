@@ -136,7 +136,7 @@ describe("açık artırma ekranı", () => {
     fireEvent.click(within(form).getByRole("button", { name: /Teklif ver/ }));
 
     await waitFor(() =>
-      expect(within(screen.getByRole("button", { name })).getByText("Öndesin")).toBeVisible(),
+      expect(within(screen.getByRole("button", { name })).getByLabelText("Öndesin")).toBeVisible(),
     );
     expect(within(form).getByText(/şu an öndesin/)).toBeInTheDocument();
     expect(screen.getByText(formatMoney(lot.basePrice), { selector: "dd" })).toBeInTheDocument();
@@ -155,9 +155,10 @@ describe("açık artırma ekranı", () => {
     fireEvent.click(filter);
     const items = within(screen.getByRole("list", { name: "Havuz" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("Teklifin geçildi");
+    // Transfer pazarı kartı (2026-12-21): durum kartın köşesinde simgeyle.
+    expect(within(items[0]!).getByLabelText("Teklifin geçildi")).toBeInTheDocument();
     expect(items[0]).toHaveTextContent(passed.player.lastName);
-    expect(items[1]).toHaveTextContent("Öndesin");
+    expect(within(items[1]!).getByLabelText("Öndesin")).toBeInTheDocument();
   });
 });
 
@@ -194,7 +195,9 @@ describe("dalgalı havuz (mock)", () => {
     const strip = await screen.findByRole("region", { name: "Dalgalar" });
     expect(within(strip).getByText("Dalga 1 / 6")).toBeInTheDocument();
     expect(within(strip).getByText(/Sıradaki dalga/)).toBeInTheDocument();
+    // Dalga numarası seçilen oyuncunun ayrıntısında yazar.
     const list = screen.getByRole("list", { name: "Havuz" });
+    fireEvent.click(within(list).getAllByRole("button")[0]!);
     expect(within(list).getAllByText(/Dalga 1/).length).toBeGreaterThan(0);
   });
 });
