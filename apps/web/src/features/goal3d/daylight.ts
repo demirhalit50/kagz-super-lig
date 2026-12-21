@@ -48,24 +48,40 @@ export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
         float leaf=clamp(diffuseColor.g/.23,.35,2.15);
         vec3 sward=texture2D(map,mat2(.8,.6,-.6,.8)*p*.027).rgb;
         float broad=clamp((sward.g-.23)*.67,-.11,.12);
+        float blade=texture2D(map,vec2(-p.y,p.x)*.76).g;
+        // Onlarca metrelik yumuşak lekeler (gerçek sahada sulama ve güneş farkı).
+        float macro=texture2D(map,mat2(.6,-.8,.8,.6)*p*.0049+vec2(.31,.17)).g;
       #else
         float leaf=1.;
         float broad=0.;
+        float blade=.23;
+        float macro=.23;
       #endif
-      float strip=smoothstep(-.039,.039,sin(p.x*.53856));
-      float row=smoothstep(-.065,.065,sin(p.y*.5544));
-      vec3 grass=mix(vec3(.029,.147,.042),vec3(.052,.205,.054),strip);
-      grass+=vec3(.004,.009,.003)*row;
-      grass*=1.+(leaf-1.)*.63+broad*.63;
-      #ifdef USE_MAP
-        float blade=texture2D(map,vec2(-p.y,p.x)*.76).g;
-        grass*=1.+clamp((blade-.23)*.8,-.13,.17);
-      #endif
-      grass+=vec3(.008,.006,-.006)*smoothstep(-.06,.14,broad);
-      float apron=smoothstep(-.1,.1,max(abs(p.x)-52.5,abs(p.y)-34.));
-      grass=mix(grass,vec3(.018,.091,.049)*(.83+.17*leaf),apron);
-      float track=smoothstep(3.55,3.59,max(abs(p.x)-52.5,abs(p.y)-34.));
-      diffuseColor.rgb=mix(grass,vec3(.026,.035,.052)*(.68+.32*leaf),track);
+      // Biçme şeritleri (yayın görünümü, 2026-12-21): komşu şeritler ters yöne biçilir, bıçaklar
+      // biçme yönüne yatar. Kameraya doğru yatan şerit parlak, karşı yatan koyu görünür; kamera
+      // sahanın öbür ucuna dönünce şeritler yer değiştirir (üçte ikisi sabit, kalanı bakışa bağlı: yan kamerada da şerit görünsün).
+      vec2 toCam=normalize(cameraPosition.xz-p+vec2(1e-4));
+      float lane=mod(floor(p.x/5.25+.5),2.)*2.-1.;
+      float mow=lane*(.64+.36*toCam.x);
+      float cross=(mod(floor(p.y/5.67+.5),2.)*2.-1.)*toCam.y;
+      vec3 grass=vec3(.04,.178,.046)*(1.+.27*mow+.05*cross);
+      grass*=1.+(leaf-1.)*.45+broad*.6;
+      grass*=1.+clamp((blade-.23)*.9,-.15,.18);
+      grass*=mix(.9,1.09,smoothstep(.12,.34,macro));
+      grass+=vec3(.007,.006,-.005)*smoothstep(-.06,.14,broad);
+      // Aşınma: kale ağzı, penaltı noktası ve orta yuvarlak; toprak rengine doğru, düzensiz.
+      float gx=52.5-abs(p.x);
+      float mouth=exp(-pow((gx-2.6)/2.6,2.)-pow(p.y/4.6,2.));
+      float spot=.6*exp(-pow((gx-11.)/1.1,2.)-pow(p.y/1.,2.));
+      float centre=.3*exp(-dot(p,p)/14.);
+      float wear=clamp((mouth+spot+centre)*(.45+2.2*(macro-.23)+3.*broad),0.,1.);
+      grass=mix(grass,vec3(.112,.118,.058)*(.78+.5*blade),wear*.62);
+      // Saha dışı: çim çizgilerin 6 m dışına kadar biçilmiş ve biraz koyu, sonra koyu yapay çim
+      // (önceden lacivert pist kale arkasında boş bir leke gibi duruyordu).
+      float outside=max(abs(p.x)-52.5,abs(p.y)-34.);
+      grass*=mix(1.,.82,smoothstep(-.1,.1,outside));
+      vec3 artificial=vec3(.021,.078,.038)*(.82+.36*blade)*(1.+.08*lane);
+      diffuseColor.rgb=mix(grass,artificial,smoothstep(5.8,6.,outside));
     `,
     );
   };
@@ -75,8 +91,34 @@ export function kitDaylight(group: THREE.Group) {
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
       daylight(obj.material);
+      rimLight(obj.material);
     }
   });
+}
+
+const rimmed = new WeakSet<THREE.MeshStandardMaterial>();
+/**
+ * Kenar ışığı (yayın görünümü, 2026-12-21): oyuncunun kenarlarında stadyum ışığından gelen ince
+ * parlaklık. Yayın kamerasında oyuncu çimden ayrışır; tek ek işlem, yeni ışık ya da geçiş yok.
+ */
+function rimLight(mat: THREE.MeshStandardMaterial) {
+  if (rimmed.has(mat)) return;
+  rimmed.add(mat);
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + "-rim";
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      float rim=pow(1.-facing,3.2);
+      outgoingLight+=vec3(1.,.97,.9)*rim*(.07+.25*dot(outgoingLight,vec3(.33)));
+      #include <opaque_fragment>
+    `,
+    );
+  };
 }
 
 // Düşük güçte ikinci kamera ve gölge haritası yok. Eklemleri güneş yönünde
