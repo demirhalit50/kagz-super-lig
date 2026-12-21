@@ -32,6 +32,7 @@ const GOAL_CAMERAS: { mode: CameraMode; label: string }[] = [
   { mode: "broadcast", label: "Yayın" },
   { mode: "behindGoal", label: "Kale arkası" },
   { mode: "shooter", label: "Şutçu" },
+  { mode: "player", label: "Oyuncu" },
 ];
 const BRAWL_CAMERAS: { mode: CameraMode; label: string }[] = [
   { mode: "close", label: "Yakın" },

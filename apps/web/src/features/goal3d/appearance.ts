@@ -295,7 +295,8 @@ vec3 outfit(vec3 p){
     c*=1.-.26*ovalShade(vec2(x-.186,y-1.358),vec2(.036,.079));
     c*=1.-.11*ovalShade(vec2(x-.095,y-1.277-.13*x),vec2(.083,.03));
     c*=1.+.04*(grain(floor(p.xy*630.))-.5)*(1.-smoothstep(.001,.004,fwidth(y)));
-    return c*(.96+.17*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
+    // Bel kıvrımları renkte yumuşak: güçlü hâli karında çizgili desen gibi duruyordu.
+    return c*(.97+.1*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
   }
   if(y>.59){
     vec3 c=mix(uSecondary,uPrimary,band(y-.619,.009)+band(y-.644,.003));
