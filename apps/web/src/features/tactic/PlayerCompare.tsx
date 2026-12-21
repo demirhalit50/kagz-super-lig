@@ -25,12 +25,15 @@ export function PlayerInfo({
   status,
   onClose,
   children,
+  attributesCollapsed = false,
 }: {
   player: PlayerPublic;
   status?: PlayerCondition;
   onClose: () => void;
   /** Başlıkla özellikler arasına (ör. hızlı değişiklik listesi). */
   children?: ReactNode;
+  /** Özellikler kapalı başlar ("Özellikler" ile açılır): taktikte önce değişiklik listesi. */
+  attributesCollapsed?: boolean;
 }) {
   return (
     <section
@@ -56,7 +59,16 @@ export function PlayerInfo({
         </Button>
       </div>
       {children}
-      <AttributeGroups player={player} compact />
+      {attributesCollapsed ? (
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-muted hover:text-foreground">
+            Özellikler
+          </summary>
+          <AttributeGroups player={player} compact />
+        </details>
+      ) : (
+        <AttributeGroups player={player} compact />
+      )}
     </section>
   );
 }
