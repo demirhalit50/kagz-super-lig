@@ -122,7 +122,7 @@ export function aerialPose(
       const offset =
         (p.x - forehead.x) * Math.sin(yaw) + (p.z - forehead.z) * Math.cos(yaw) - BALL_R;
       const side = (p.x - forehead.x) * Math.cos(yaw) - (p.z - forehead.z) * Math.sin(yaw);
-      body.position.z += touch * (offset + 1.65 * t);
+      body.position.z += touch * (offset + 1.65 * Math.min(t, 0) + 1.65 * Math.max(0, t - 0.018));
       body.position.x += touch * side;
       body.position.y += touch * (p.height + BALL_R - forehead.y);
     } else if (volley) {

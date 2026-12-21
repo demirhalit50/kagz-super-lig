@@ -1076,6 +1076,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               -0.24,
               0.36,
             ),
+            nativeStride ? cadence : 0,
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
           if (!cue) football.offBall(posture, stride, gaze, fatigue);

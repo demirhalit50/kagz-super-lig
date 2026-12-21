@@ -1155,3 +1155,31 @@ it.each([1.2, 3.6, 5.2, 7.2])(
     expect(sum / count).toBeLessThan(speed === 1.2 ? 0.015 : 0.009);
   },
 );
+
+it.each([3.6, 7.2])("koşuda %s m/s hızda gövde zıplamaz, eller ters bacakla çalışır", (speed) => {
+  const { rig, bone } = pose("strike", 8);
+  const ball = new THREE.Vector3(0, 0.11, 200);
+  let lo = Infinity,
+    hi = -Infinity,
+    opposite = 0,
+    full = 0;
+  for (let i = 0; i < 210; i++) {
+    rig.update(0, (i * speed) / 60, 2 + i / 60, 1 / 60, ball, !i);
+    if (i < 90) continue;
+    const head = bone("Head");
+    lo = Math.min(lo, head.y);
+    hi = Math.max(hi, head.y);
+    const hands = bone("hand_l").z - bone("hand_r").z;
+    const legs = bone("ball_l").z - bone("ball_r").z;
+    if (Math.abs(legs) > 0.4) {
+      full++;
+      if (legs * hands < 0) opposite++;
+    }
+    expect(bone("hand_l").x).toBeGreaterThan(0);
+    expect(bone("hand_r").x).toBeLessThan(0);
+  }
+  expect(hi - lo).toBeLessThan(0.13);
+  expect(hi - lo).toBeGreaterThan(0.03);
+  expect(full).toBeGreaterThan(30);
+  expect(opposite / full).toBeGreaterThan(0.85);
+});

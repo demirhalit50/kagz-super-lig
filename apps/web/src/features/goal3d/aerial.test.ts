@@ -167,3 +167,67 @@ it("iki örnek arasında alıcının yanından geçen hızlı ortayı baş hizas
   expect(a.air?.marker?.jump).toBeGreaterThan(0);
   expect(a.drive?.cross?.height).toBeGreaterThan(1.8);
 });
+
+// 5. hafta örneğindeki durağan top ve ters koşuyu küçük bir kayıtta tekrarla.
+function delayedHeader(gap = 77, recipient = "nine", height = 18) {
+  const lineups = {
+    home: [
+      { slot: 1, playerId: "nine", position: "ST" },
+      { slot: 2, playerId: "wing", position: "RW" },
+    ],
+    away: [],
+  } as unknown as MatchLineups;
+  const events = [
+    { seq: 1, side: "home", type: "cross", t: 1.7, playerId: "wing", targetPlayerId: recipient },
+    { seq: 2, side: "home", type: "shot", t: 3.7, playerId: "nine", shotKind: "header" },
+    { seq: 3, side: "home", type: "goal", t: 4.7, playerId: "nine" },
+  ] as MatchEvent[];
+  const frames: PositionFrame[] = Array.from({ length: 16 }, (_, i) => ({
+    t: i * 0.5,
+    home: [0, 0, 948 + gap, 318, 787, 193],
+    away: [1030, 340],
+    ball:
+      i < 4
+        ? [787, 193]
+        : i === 4
+          ? [850, 242]
+          : i === 5
+            ? [926, 301]
+            : i < 10
+              ? [948, 318]
+              : [1062, 357],
+    ballHeight: i === 4 ? height : i === 5 ? (height * 2) / 3 : 0,
+  }));
+  const old = structuredClone({ frames, events });
+  const raw = clipActions(events, lineups, { start: 0, end: 7 });
+  const replay = alignActions(raw, frames, 0.5).find((a) => a.kind === "header")!;
+  const live = motionWindow(events, lineups, frames, 0.5, 3, false);
+  expect(live.actions.find((a) => a.kind === "header")?.air).toEqual(replay.air);
+  expect({ frames, events }).toEqual(old);
+  return { replay, live, frames };
+}
+
+it("alıcı uzaktaysa ulaşılabilir kafa vuruşunu kayıtlı top noktasına ve saatine bağlar", () => {
+  const { replay: a, live, frames } = delayedHeader();
+  const r = a.air!.striker!;
+  expect(a.air?.release).toBeCloseTo(3.7);
+  expect(r.start).toBeGreaterThanOrEqual(1.7);
+  expect(Math.hypot(r.from.x - r.x, r.from.z - r.z)).toBeLessThanOrEqual(6.5 * (3.7 - r.start));
+  const [x, z] = shotPosition(live.actions, 3.7, 42.3, -2.2);
+  expect(x).toBeCloseTo(42.3);
+  expect(z).toBeCloseTo(-2.2);
+  expect(live.height(3.7, frames[7]!)).toBeGreaterThan(1.8);
+  const p = airStep([a], "home", 1, 3.7, 50, -2.2)!;
+  expect(Math.hypot(p.cx - x, p.cz - z)).toBeCloseTo(0.24);
+  expect(airStep([a], "home", 1, 3.7 + r.recover + 0.01, 50, -2.2)).toBeUndefined();
+});
+it("yanlış hedef, erişilemeyen konum veya yerdeki pas için yapay sıçrama eklemez", () => {
+  for (const match of [
+    delayedHeader(77, "other"),
+    delayedHeader(120),
+    delayedHeader(77, "nine", 0),
+  ]) {
+    expect(match.replay.air?.striker).toBeUndefined();
+    expect(match.replay.drive).toBeUndefined();
+  }
+});

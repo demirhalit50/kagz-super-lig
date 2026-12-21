@@ -4,6 +4,9 @@ import { drivePath } from "./strike";
 
 export interface Delivery {
   shot: number;
+  // Hedefi belli bir ortadan sonra kayıtlı top noktasına koşu.
+  servedAt?: number;
+  recoverAtBall?: boolean;
   end: number;
   height: number;
   block: boolean;
@@ -107,6 +110,26 @@ export function reception(
     if (prev.ballHeight) return hit.t;
     if (j > 2) break;
   }
+}
+
+// Düşük örnekleme hızında top yere inmiş ve şut öncesi bekliyor
+// görünebilir. Yalnız doğru alıcıya yapılan, havada olduğu kanıtlı
+// ortayı birleştir. Kayıtlı vuruşun saati ve yatay noktası sabit.
+export function recoverHeader(a: ClipAction, d: Delivery, at: Sample, interval: number) {
+  if (a.kind !== "header" || !d.cross || d.preserveFlight || d.servedAt === undefined || d.block)
+    return false;
+  const t = d.shot;
+  if (t - d.servedAt < 0.65 || t - d.servedAt > 3 || d.end <= t || at(d.end).t < d.end - 0.001)
+    return false;
+  const hit = at(t);
+  const ball = point(hit.ball);
+  const gap = dist(ball, point(hit[a.side], a.slot));
+  if (!(gap > 0 && gap <= 10) || dist(point(at(t - interval).ball), ball) > 0.65) return false;
+  for (let i = 1; i * interval <= Math.min(2.2, t - d.servedAt); i++) {
+    const incoming = at(t - i * interval);
+    if ((incoming.ballHeight ?? 0) >= 10 && dist(point(incoming.ball), ball) > 1) return true;
+  }
+  return false;
 }
 
 function run(
@@ -215,7 +238,7 @@ export function planAir(
   // Seyrek karede top bazen alıcının önüne düşer. Çıkışın ve gelişin
   // ortak ucunu alıcıya yakın tut. Varış noktası kayıttan gelir.
   const d = dist(player, ball);
-  const fraction = Math.min(1, 0.82 / Math.max(0.01, d));
+  const fraction = delivery.recoverAtBall ? 1 : Math.min(1, 0.82 / Math.max(0.01, d));
   const x = player.x + (ball.x - player.x) * fraction,
     z = player.z + (ball.z - player.z) * fraction;
   const length = dist({ x, z }, target);
@@ -230,6 +253,15 @@ export function planAir(
     if (!sample.ballHeight && (top.ballHeight || i >= 3)) break;
   }
   if (!(release > 0) || !top.ballHeight || release - top.t < 0.12) return;
+  if (delivery.recoverAtBall && delivery.servedAt !== undefined) {
+    // Gerçek örnekler arasında tepeyi geriye doğru kaydırma. İlk
+    // yükselişten sonraki inişi tek bir kesintisiz yayla tamamla.
+    for (let t = Math.ceil(delivery.servedAt / interval) * interval; t < release; t += interval) {
+      const sample = at(t);
+      if ((sample.ballHeight ?? 0) > (top.ballHeight ?? 0)) top = sample;
+    }
+    if (top.t < delivery.servedAt || release - top.t < 0.12) return;
+  }
   const origin = point(top.ball);
   const incoming = dist(origin, { x, z });
   const lateral = ((origin.x - x) * cos - (origin.z - z) * sin) / Math.max(0.1, incoming);
@@ -258,18 +290,33 @@ export function planAir(
   const back = head ? 0.24 : high ? 0.66 : 0.87;
   const side = head ? 0 : foot * (high ? 0.51 : 0.22);
   const center = { x: x - back * sin - side * cos, z: z - back * cos + side * sin };
+  // Kafa vuruşunda gelen ve çıkan yönler farklı. Alın normalini
+  // hız değişimine doğru çevirerek topun kafanın içinden geçmesini önle.
+  let facing = yaw;
+  if (head && delivery.recoverAtBall && incoming > 0.1) {
+    const ix = (x - origin.x) / incoming,
+      iz = (z - origin.z) / incoming;
+    facing = Math.atan2(sin - 0.84 * ix, cos - 0.84 * iz);
+    center.x = x - back * Math.sin(facing);
+    center.z = z - back * Math.cos(facing);
+  }
   const actor = run(
     at,
     a.side,
     a.slot,
     center,
-    yaw,
+    facing,
     head ? 0.39 : high ? 0.38 : 0,
     release,
-    1.12,
+    delivery.recoverAtBall ? Math.min(1.8, release - delivery.servedAt!) : 1.12,
     high,
   );
   if (dist(actor, center) > 0.01) return;
+  if (
+    delivery.recoverAtBall &&
+    (actor.start < delivery.servedAt! || dist(actor.exit, actor) > 5.65 * (actor.recover - 0.25))
+  )
+    return;
   const path = drivePath(
     release,
     end,
@@ -305,11 +352,11 @@ export function markAir(a: ClipAction, delivery: Delivery, release: number, at: 
   const candidates = [];
   for (const p of delivery.markers) {
     const pos = point(f[other], p.slot);
-    const gap = dist(pos, player);
+    const gap = dist(pos, center);
     if (!Number.isFinite(gap)) continue;
 
     const prev = point(at(Math.max(0, release - 0.6))[other], p.slot);
-    const closing = dist(prev, player) > gap + 0.65;
+    const closing = dist(prev, center) > gap + 0.65;
     const score =
       gap - (p.position === "CB" ? 1.15 : p.position === "DM" ? 0.48 : 0) - (closing ? 0.45 : 0);
     candidates.push({
@@ -399,7 +446,9 @@ export function airStep(
     const travel = u + 0.18 * u * (1 - u ** 4);
     const delay = fall ? 0.72 : 0.16;
     const v = clamp((phase - delay) / (run.recover - delay));
-    const leave = v * v * (1.56 - 0.56 * v);
+    // Uzaktan koşan alıcı, inişten sonra kayıt hattına yaklaşırken
+    // tekrar hızlanmasın. Dönüş eğrisinin son hızı sıfıra iner.
+    const leave = a.delivery?.recoverAtBall ? v * v * (3 - 2 * v) : v * v * (1.56 - 0.56 * v);
     const blend =
       smooth(run.start, run.start + 0.13, t) * (1 - smooth(run.recover - 0.24, run.recover, phase));
     const step = (axis: "x" | "z", current: number) => {

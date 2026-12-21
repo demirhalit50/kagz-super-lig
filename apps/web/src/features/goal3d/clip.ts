@@ -1,5 +1,5 @@
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
-import { markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
+import { recoverHeader, markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { approachPlan, type ApproachPlan } from "./shot-steps";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
@@ -495,6 +495,13 @@ export function clipActions(
         const off = sentOffIds(events, k);
         action.delivery = {
           shot: t,
+          servedAt:
+            prev?.type === "cross" &&
+            prev.side === side &&
+            prev.targetPlayerId &&
+            prev.targetPlayerId === e.playerId
+              ? prev.t
+              : undefined,
           end: next?.t ?? t,
           block: next?.type === "block",
           miss: next?.type === "miss",
@@ -833,6 +840,12 @@ export function alignActions(
     const limit = save ? save.t + ACTION_LEAD[save.kind] : a.delivery.end + interval;
     const time = reception(a, a.delivery, frames, interval, limit);
     if (time !== undefined) aligned[i] = { ...a, t: time - ACTION_LEAD[a.kind] };
+    else if (a.delivery.shot < limit - 0.09 && recoverHeader(a, a.delivery, at, interval))
+      aligned[i] = {
+        ...a,
+        t: a.delivery.shot - ACTION_LEAD[a.kind],
+        delivery: { ...a.delivery, recoverAtBall: true },
+      };
     else aligned[i] = { ...a, delivery: undefined };
   }
   for (const save of aligned) {
@@ -960,6 +973,34 @@ export function alignActions(
   // Kayıtta çoğu zaman son adım ve şut aynı iki örneğe düşer.
   // Uçuşu, kalecinin hedefi kesinleştikten sonra tek bir temas noktasına bağla.
   for (const a of aligned) {
+    // Orta ve uzun topta da destek ayağını sabitle. Kayıtlı çıkış
+    // noktasını yalnız yerde ve krampon erişimindeyse kullan.
+    if (a.kind === "kickLong" && a.launch && a.kick && !a.target && a.kick.height <= 0.04) {
+      const release = a.t + ACTION_LEAD.kickLong;
+      const hit = at(release);
+      const { x, z, dx, dz } = a.launch;
+      const begin = Math.max(0, release - 0.28);
+      const incoming = at(begin);
+      if (
+        Math.hypot(dx, dz) > 2 &&
+        gap(hit, spot(hit, a)) <= 1.95 &&
+        !incoming.ballHeight &&
+        release - begin > 0.15
+      ) {
+        const [fromX, fromZ] = toWorld(...incoming.ball);
+        a.stance = { x, z, yaw: Math.atan2(dx, dz), approach: 0 };
+        a.preparation = {
+          start: begin,
+          ready: release - 0.067,
+          release,
+          fromX,
+          fromZ,
+          x,
+          z,
+          runUp: false,
+        };
+      }
+    }
     const pass = a.kind === "kick" && !!a.launch && !!a.kick && a.kick.height < 0.08;
     if (!a.target && !pass) continue;
     let release = a.t + ACTION_LEAD[a.kind];

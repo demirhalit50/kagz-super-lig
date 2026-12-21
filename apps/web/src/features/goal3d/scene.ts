@@ -444,7 +444,14 @@ export function createGoalScene(
     // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
     renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
   }
-  function cameraTarget(mode: RenderState["mode"], bx: number, bz: number, sx: number, sz: number) {
+  function cameraTarget(
+    mode: RenderState["mode"],
+    bx: number,
+    bz: number,
+    sx: number,
+    sz: number,
+    time: number,
+  ) {
     if (opts.continuous) {
       // Saha kenarında da top ile kamera arasındaki uzaklık değişmez.
       const wide = mode === "wide";
@@ -477,13 +484,38 @@ export function createGoalScene(
       // Oyuncu (Burak, 2026-12-21): golü atanı önden-yandan, göğüs hizasından yakın plan.
       // Kale yönüne göre sabit taraf: vuruşta da sevinçte de yüzü kadrajda kalır.
       const to = shotDirection.set(goalWorldX - sx, 0, -sz).normalize();
-      const side = sz > 0 ? -1 : 1;
+      // Hücumcu sıçrarken kamerayı markajın açık tarafında tut.
+      // Temas anında baş ve top, normal kadrajın üstünde kalabiliyor.
+      let side = sz > 0 ? -1 : 1;
+      let lift = 0;
+      for (const action of opts.actions) {
+        const air = action.air;
+        if (
+          !air?.striker ||
+          air.kind !== "header" ||
+          action.side !== opts.scorer?.side ||
+          action.slot !== opts.scorer.slot ||
+          Math.abs(time - air.release) > 1.45
+        )
+          continue;
+        const age = time - air.release;
+        lift =
+          THREE.MathUtils.smoothstep(age, -1.45, -0.42) *
+          (1 - THREE.MathUtils.smoothstep(age, 0.31, 1.35));
+        if (air.marker) {
+          const dz = air.marker.z - air.striker.z,
+            dx = air.marker.x - air.striker.x;
+          const cross = dz * (goalWorldX - air.striker.x) + dx * air.striker.z;
+          side = THREE.MathUtils.lerp(side, cross > 0 ? -1 : 1, lift);
+        }
+        break;
+      }
       target.pos.set(
-        sx + to.x * 2.7 - to.z * 1.5 * side,
-        1.45,
-        sz + to.z * 2.7 + to.x * 1.5 * side,
+        sx + to.x * (2.7 + lift * 0.6) - to.z * (1.5 + lift * 1.25) * side,
+        1.45 + lift * 0.54,
+        sz + to.z * (2.7 + lift * 0.6) + to.x * (1.5 + lift * 1.25) * side,
       );
-      target.look.set(sx, 1.05, sz);
+      target.look.set(sx, 1.05 + lift * 0.31, sz);
     } else if (mode === "close") {
       // Yakın (kavga): topun olduğu yere yandan, göz hizasının biraz üstünden.
       target.pos.set(bx + 4, 3.2, bz + 8.5);
@@ -767,7 +799,7 @@ export function createGoalScene(
           ring.position.z = sz = s.group.position.z;
         }
       }
-      cameraTarget(mode, bx, bz, sx, sz);
+      cameraTarget(mode, bx, bz, sx, sz, t);
       // Topun hızıyla pas yönüne önceden bak, ani duran top geçişlerinde izi sıfırla.
       const vx = bx - previousBall.x,
         vz = bz - previousBall.y;
@@ -810,7 +842,11 @@ export function createGoalScene(
           ? 1
           : live
             ? 1 - Math.exp(-dt * (tracking ? 12 : mode === "close" ? 6.2 : 3.65))
-            : 0.08;
+            : mode === "player"
+              ? // Oyuncu, 20 Hz çizimde eski sabit %8 geçişle kamerayı
+                // geçebiliyordu. Sadece bu yakın açıda gecikmeyi süreyle sınırla.
+                1 - Math.exp(-Math.max(0, dt) * 18)
+              : 0.08;
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);

@@ -49,6 +49,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       active.add(name);
     }
   }
+  const laces = { kind: "instep", opening: 0.13, pitch: 0.38 } as const;
   const feet = footwork(root, remember);
   function bend(name: string, weight: number, x: number, y = 0, z = 0) {
     const j = joints.get(name);
@@ -150,6 +151,38 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       bend("lowerarm" + end, weight, 0.65 + 0.38 * high);
     }
   }
+  const pelvisBone = root.getObjectByName("pelvis");
+  const armGoal = new THREE.Vector3();
+  const armLocal = new THREE.Vector3();
+  const baseAxis = new THREE.Vector3();
+  const armRot = new THREE.Quaternion();
+  const armBones = ["_l", "_r"].map((end) => {
+    const shoulder = joints.get("upperarm" + end)?.bone;
+    const elbow = joints.get("lowerarm" + end)?.bone;
+    const hand = joints.get("hand" + end)?.bone;
+    if (shoulder && elbow && hand) return { shoulder, elbow, hand };
+  });
+  // Kolun bağlanma yönü modelden gelir. Dirseği gövdenin dışında,
+  // bileği önde göğüs hizasında ve arkada kalçanın yanında tut.
+  function aimArm(
+    joint: THREE.Object3D,
+    child: THREE.Object3D,
+    group: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+  ) {
+    if (!joint.parent) return;
+    remember(joint.name);
+    baseAxis.copy(child.position).normalize().applyQuaternion(joint.quaternion);
+    group.getWorldQuaternion(armRot);
+    armGoal.set(x, y, z).normalize().applyQuaternion(armRot);
+    joint.parent.getWorldQuaternion(armRot).invert();
+    armLocal.copy(armGoal).applyQuaternion(armRot).normalize();
+    armRot.setFromUnitVectors(baseAxis, armLocal).multiply(joint.quaternion);
+    joint.quaternion.slerp(armRot, w);
+  }
   function run(
     speed: number,
     acceleration: number,
@@ -164,6 +197,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     braking = 0,
     breath = 0,
     elevation = 0,
+    nativeCadence = 0,
   ) {
     const moving = Math.max(ramp(0.4, 2.6, speed), braking) * forward;
     function add(name: string, x: number, y: number, z: number) {
@@ -315,7 +349,67 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       ground(true);
       body.position.y = THREE.MathUtils.lerp(base, body.position.y, braking * forward);
     }
-    feet.plant(Math.max(braking, ramp(0.35, 1.4, speed)) * forward, speed);
+    const natural = nativeCadence
+      ? ramp(1.65, 3, speed) *
+        forward *
+        (1 - 0.8 * braking) *
+        (1 - 0.9 * carrying) *
+        (1 - 0.45 * Math.abs(cut))
+      : 0;
+    if (natural > 0.001 && pelvisBone && body.parent) {
+      const phase = (stride + 0.97) % 1;
+      const length = strideLength(speed) / nativeCadence;
+      const support = (0.77 + 0.04 * sprint) / length;
+      const cycle = (phase * 2) % 1;
+      const bounce = 0.5 - 0.5 * Math.cos((cycle - support) * Math.PI * 2);
+      const transfer = Math.cos(2 * Math.PI * (phase - support * 0.5));
+      const targetY = 0.868 - 0.024 * sprint + (0.077 + 0.024 * sprint) * bounce - 0.05 * braking;
+      const hip = body.worldToLocal(pelvisBone.getWorldPosition(world));
+      body.position.y += natural * (targetY - (body.position.y + hip.y));
+      body.position.z += natural * (-0.035 - 0.035 * drive - hip.z - body.position.z);
+      body.position.x += natural * (0.038 * transfer + 0.036 * cut - hip.x - body.position.x);
+      // Diz ilerlediğinde karşı omuz gelir. Dirsek dönüşü, omuzdan gecikmeli.
+      const angle = 2 * Math.PI * phase;
+      const reach = Math.cos(angle + 0.64);
+      const torso =
+        0.11 + 0.08 * sprint + 0.17 * drive - 0.13 * brake + 0.07 * fatigue + (style?.lean ?? 0);
+      bend("spine_01", natural, torso, 0.18 * reach, 0.085 * transfer);
+      bend("spine_02", natural, 0.036, 0.09 * reach, -0.041 * transfer);
+      bend("spine_03", natural, 0.025, -0.04 * reach, 0);
+      bend("neck_01", natural, -0.74 * torso, gaze * 0.4 - 0.26 * reach, 0);
+      for (const sign of [1, -1]) {
+        const arm = armBones[sign === 1 ? 0 : 1];
+        if (!arm) continue;
+        const back = reach * sign;
+        const power = 0.79 + 0.3 * sprint + (style?.arm ?? 0);
+        const sweep = 0.39 + power * back;
+        const follow = sign * Math.cos(angle + 0.34);
+        const spread = 0.21 + 0.21 * brake + 0.21 * Math.abs(tilt) + (style?.width ?? 0);
+        aimArm(
+          arm.shoulder,
+          arm.elbow,
+          body.parent,
+          sign * spread,
+          -Math.cos(sweep),
+          -Math.sin(sweep),
+          natural,
+        );
+        const forearm = 0.27 + 1.05 * follow - 0.085 * sprint;
+        aimArm(
+          arm.elbow,
+          arm.hand,
+          body.parent,
+          -sign * (0.17 - 0.16 * back),
+          -Math.sin(forearm),
+          Math.cos(forearm),
+          natural,
+        );
+      }
+      feet.cycle(body.parent, phase, 0.112, length, sprint, natural);
+    }
+    if (natural < 0.98)
+      feet.plant((1 - natural) * Math.max(braking, ramp(0.35, 1.4, speed)) * forward, speed);
+    else feet.release();
     add(
       "neck_01",
       -0.65 * lean + fatigue * moving * 0.1,
@@ -592,6 +686,25 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           travel + 0.002 * contact,
           w,
           lock,
+        )
+      )
+        return;
+    }
+    if (a.kind === "kickLong" && !a.target) {
+      const wind = Math.sin(Math.min(1.45, -back * 17));
+      const follow = Math.sin(Math.min(1.45, through * 13));
+      if (
+        feet.impact(
+          foot,
+          laces,
+          stance.yaw,
+          stance.x,
+          stance.z,
+          foot * 0.06 * (wind - follow),
+          0.42 * wind * wind + 0.38 * follow * follow,
+          -0.56 * wind + 0.48 * follow,
+          w,
+          w,
         )
       )
         return;
