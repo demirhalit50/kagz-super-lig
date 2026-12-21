@@ -480,7 +480,9 @@ describe("3D hareketler karelerdeki topa göre", () => {
     const actions = alignActions(clipActions(events, lineups, goalClip(events, 11)!), advanced);
     const save = actions.find((a) => a.kind === "concede")!;
     const flight = shotFlights(events, actions).get(shot.seq)!;
-    expect(contact(save)).toBeCloseTo(11.43, 1);
+    // Ham ara kare yerine çizilen top kalecinin düzleminde olmalı.
+    const [atKeeper] = shotPosition(actions, contact(save), 0, 0);
+    expect(atKeeper).toBeCloseTo(toWorld(970, 340)[0], 2);
     expect(flight[1] - contact(save)).toBeGreaterThan(0.35);
     expect(flight[1]).toBeCloseTo(11.93, 1);
   });
@@ -626,4 +628,48 @@ it("dönen topa ikinci şutun zamanını ve ters köşeyi ilk uçuştan ayırır
   expect(two?.reach?.side).toBe(1);
   expect(one?.reach?.side).toBe(-1);
   expect(two?.closeDown).toBeUndefined();
+});
+
+it("kaleci hatası araya girdiğinde kayıtlı topu kalecinin düzleminde izler", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "foot" }),
+    ev(2, "keeperError", { side: "away", playerId: "a0" }),
+    ev(2, "goal"),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 9 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    away: [1027, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 322],
+    ballHeight: i === 3 ? 7 : 0,
+  }));
+  const original = structuredClone(series);
+  for (const flipped of [false, true]) {
+    const result = motionWindow(list, lineups, series, 0.5, 1, flipped);
+    const save = result.actions.find((a) => a.kind === "concede")!;
+    expect(save.reach?.side).toBe(-1);
+    expect(save.toward?.x).toBeCloseTo((flipped ? -1 : 1) * 50.2, 2);
+    expect(save.reach!.interceptHeight).toBeLessThan(0.8);
+    expect(save.t + ACTION_LEAD.concede).toBeLessThan(save.lineAt!);
+  }
+  expect(series).toEqual(original);
+});
+it("ortadan penaltıda falso küçükse rastgele bir dalış yönü seçilmez", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "penalty", xg: 0.76 }),
+    ev(2.5, "goal", { difficulty: 5 }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 937, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 340],
+  }));
+  const save = motionWindow(list, lineups, series, 0.5, 1, false).actions.find(
+    (a) => a.kind === "concede",
+  )!;
+  expect(save.reach?.side).toBe(0);
+  expect(save.reach?.interceptHeight).toBeLessThan(0.7);
+  expect(save.reactAt!).toBeLessThan(save.t + ACTION_LEAD.concede);
 });

@@ -29,7 +29,14 @@ type Contact = {
   foot: number;
 };
 export interface DuelCue {
-  pressure?: { x: number; z: number; load: number; impact: number; shield: boolean };
+  pressure?: {
+    x: number;
+    z: number;
+    load: number;
+    impact: number;
+    shield: boolean;
+    release?: number;
+  };
   kind: Contact["kind"] | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
   elapsed: number;
@@ -565,6 +572,11 @@ export function groundPlay(
         const before = interpolateFrame(motion.frames, frame.t - 0.18, motion.interval)!;
         const prior = length(minus(position(before, rival), position(before, carrier)));
         const impact = ease(0.65, 5, (prior - best) / 1.8);
+        // Aynı temasın iki oyuncusunda da ilk darbe ve ayrılma
+        // evresini aynı iki kayıt örneğinden bul.
+        const after = interpolateFrame(motion.frames, frame.t + 0.2, motion.interval)!;
+        const nextGap = length(minus(position(after, rival), position(after, carrier)));
+        const release = ease(0.7, 5.2, (nextGap - best) / 2) * (1 - impact);
         const load = low * (1 - ease(7.4, 12, best)) * (1 - ease(8, 13, gap));
         function engage(p: Player, sign: number) {
           const cue: DuelCue = cues[p.side][p.slot] ?? {
@@ -574,7 +586,7 @@ export function groundPlay(
             foot: 1,
             yaw: 0,
           };
-          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, shield: sign > 0 };
+          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, release, shield: sign > 0 };
           cues[p.side][p.slot] = cue;
         }
         engage(carrier, 1);

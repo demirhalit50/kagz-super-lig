@@ -216,18 +216,7 @@ export function ballHeight(
   if (e.type === "longThrow") return THROW_IN_HEIGHT * (1 - s) + arc(LONG_THROW_PEAK);
   if (e.type === "shot") {
     if (t < t0) return recorded ?? 0;
-    const start =
-      e.shotKind === "header"
-        ? 1.65
-        : e.shotKind === "bicycle"
-          ? 1.35
-          : e.shotKind === "volley"
-            ? 0.65
-            : 0;
-    // İki temas yüksekliğini sağlayan balistik yay. Eski kayıtlarda bekleme süresini
-    // uçuş sayma. Üst direk sınırı yalnızca çizgide geçerli, tepede değil.
-    const duration = Math.min(2, Math.max(0, t1 - t0));
-    return start * (1 - s) + shotEnd(e, next) * s + (GRAVITY / 2) * duration ** 2 * s * (1 - s);
+    return shotArc(e.shotKind, shotEnd(e, next), t1 - t0, s);
   }
   const peak = ARC_PEAK[e.type];
   if (!peak) return 0;
@@ -241,6 +230,13 @@ export function ballHeight(
     return peak * 4 * f * (1 - f);
   }
   return arc(peak);
+}
+
+// Yolu doğrudan örneklenmeyen eski vuruşlarda da kaleci ve top aynı yayı kullanır.
+function shotArc(kind: ShotKind | null | undefined, end: number, seconds: number, s: number) {
+  const start = kind === "header" ? 1.65 : kind === "volley" ? 0.65 : kind === "bicycle" ? 1.35 : 0;
+  const duration = Math.min(2, Math.max(0, seconds));
+  return start * (1 - s) + end * s + (GRAVITY / 2) * duration ** 2 * s * (1 - s);
 }
 
 /** Şutun kaleye vardığı yükseklik (m): golde zorluk yüksekse köşeye; kaçanda olay sırasından. */
@@ -355,8 +351,10 @@ export interface ClipAction {
   kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
   lineAt?: number;
+  /** Vuruş anında top kaleciyi zaten geçmiş. Çizgiyi izle, dalış üretme. */
+  passedKeeper?: boolean;
   /** Temasta kaleciye göre yanal mesafe ve topun yerden yüksekliği (m). */
-  reach?: { lateral: number; height: number; side?: number };
+  reach?: { lateral: number; height: number; side?: number; interceptHeight?: number };
   /** Kurtarışın bağlı olduğu şut ve kalecinin itişe başladığı maç saniyesi. */
   shotSeq?: number;
   reactAt?: number;
@@ -828,6 +826,11 @@ export function alignActions(
         reach: {
           lateral,
           height: a.reach?.height ?? 1,
+          // Araya kaleci hatası veya kendi kalesine gol girdiyse
+          // yükseklik için bağlanmamış şut yerine kareyi kullan.
+          ...(a.kind === "concede" && a.shotSeq === undefined
+            ? { interceptHeight: (hit.ballHeight ?? 0) / 10 + 0.11 }
+            : {}),
           side: Math.sign(delta) * (a.side === "home" ? -1 : 1),
         },
       };
@@ -1175,6 +1178,71 @@ export function alignActions(
         );
     }
     a.kick = kick;
+  }
+  // Kayıttaki iki örnek arasındaki yay ve falso artık kesin. Kalecinin
+  // kararını da aynı eğriyle ver. Kale çizgisinin saati ve fileye çarpma
+  // yüksekliği ayrı kalır. Bu adım hava topu planından sonra çalışmalı.
+  for (const save of aligned) {
+    if (save.kind !== "concede" || !save.reach || save.lineAt === undefined) continue;
+    const kick =
+      save.shotSeq === undefined
+        ? undefined
+        : aligned.find((a) => a.variant === save.shotSeq && KICKS.has(a.kind));
+    const path = kick?.drive;
+    const flight = path ?? save.flight;
+    if (flight && Math.abs(flight.end - save.lineAt) > 0.001) continue;
+    const point = (t: number) =>
+      path ? drivePosition(path, t, 1) : shotPosition(aligned, t, ...toWorld(...at(t).ball));
+    const dir = save.side === "away" ? 1 : -1;
+    const depth = (t: number) => dir * (point(t)[0] - toWorld(...spot(at(t), save))[0]);
+    // Kaleci hatası ve kendi kalesine golde bağlı bir şut bulunmayabilir.
+    // Ham kayıt için ilk tahminin biraz gerisinden başlayıp aynı kesişimi ara.
+    const release = flight?.release ?? (kick ? kick.t + ACTION_LEAD[kick.kind] : undefined);
+    const end = save.lineAt;
+    let lo = release ?? Math.max(0, save.t + ACTION_LEAD.concede - 0.35),
+      hi = end;
+    if (lo >= hi) continue;
+    const initial = depth(lo);
+    if (path && initial >= 0) {
+      save.passedKeeper = true;
+      continue;
+    }
+    if (!(initial < 0 && depth(hi) >= 0)) continue;
+    for (let n = 0; n < 13; n++) {
+      const t = (lo + hi) / 2;
+      if (depth(t) < 0) lo = t;
+      else hi = t;
+    }
+    if (release !== undefined && hi - release < 0.04) continue;
+    const [x, z] = point(hi);
+    const [kx, kz] = toWorld(...spot(at(hi), save));
+    const offset = dir * (z - kz);
+    if (!Number.isFinite(offset)) continue;
+    save.t = hi - ACTION_LEAD.concede;
+    save.saveOrigin = { x: kx, z: kz };
+    save.toward = { x, z };
+
+    const kind = kick?.kind;
+    const y = path
+      ? driveHeight(path, hi)
+      : release === undefined
+        ? (at(hi).ballHeight ?? 0) / 10
+        : shotArc(
+            kind === "header" || kind === "bicycle" || kind === "volley" ? kind : undefined,
+            save.reach.height,
+            end - release,
+            (hi - release) / (end - release),
+          );
+    save.reach = {
+      height: save.reach.height,
+      interceptHeight: y + 0.11,
+      lateral: Math.abs(offset),
+      side: Math.abs(offset) < 0.16 ? 0 : Math.sign(offset),
+    };
+    if (path)
+      Object.assign(save, readStrike(path, save.reach.side ?? 0, hi, save.t, !!save.followUp));
+    else if (release !== undefined)
+      save.reactAt = Math.max(save.t, release + Math.min(0.16, (hi - release) * 0.55));
   }
   return aligned;
 }

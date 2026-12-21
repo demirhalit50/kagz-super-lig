@@ -72,6 +72,7 @@ export interface PlayerRig {
     cut?: number,
     brake?: number,
     inPossession?: boolean,
+    start?: number,
   ): void;
 }
 
@@ -653,6 +654,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   let style = identity ? runningStyle(identity) : undefined;
   let anticipation = 0;
   let braking = 0;
+  let launch = 0;
   let gaze = 0;
   let acceleration = 0;
   let bank = 0;
@@ -713,6 +715,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       cut = 0,
       brake = 0,
       inPossession = false,
+      start = 0,
     ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
@@ -735,6 +738,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         anticipation += ((keeper ? 0 : cut) - anticipation) * (1 - Math.exp(-dt * 23));
         const measured = Math.min(10, moved / dt);
         const old = speed;
+        const impulse = keeper ? 0 : Math.max(start, smooth(0.95, 3.7, measured - old));
+        launch += (impulse - launch) * (1 - Math.exp(-dt * (impulse > launch ? 20 : 6)));
         // Erken yüklen, hız düştüğünde dizleri bir süre daha bükülü tut.
         const stop = keeper ? 0 : Math.max(brake, smooth(1.1, 3.6, old - measured));
         braking += (stop - braking) * (1 - Math.exp(-dt * (stop > braking ? 22 : 5)));
@@ -747,7 +752,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             (moved * cadence) /
               (strideLength(measured) *
                 (1 -
-                  0.14 * burst -
+                  0.14 * Math.max(burst, launch) -
                   0.095 * braking -
                   0.15 * Math.abs(anticipation) -
                   0.075 * fatigue -
@@ -763,7 +768,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         const lateral = old < 0.6 ? 0 : (speed * (turn(before, heading, 1) - before)) / dt;
         bank += (THREE.MathUtils.clamp(Math.atan(lateral / 9.81), -0.32, 0.32) - bank) * k;
       } else if (reset) {
-        speed = acceleration = bank = anticipation = braking = 0;
+        speed = acceleration = bank = anticipation = braking = launch = 0;
+        heading = 0;
         stride = initialStride;
         gaze = 0;
       }
@@ -800,7 +806,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (reset) trackingBall = true;
       else if (speed > threshold + margin) trackingBall = false;
       else if (speed < threshold - margin) trackingBall = true;
-      if (!trackingBall && !jockeyFacing) want = heading + anticipation * 0.32;
+      if (!trackingBall && !jockeyFacing) want = heading + anticipation * 0.51;
       else if (ballDist > 0.5) want = turn(facing, heading, braking);
       last.set(x, z);
 
@@ -816,7 +822,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       const begins = (a: ClipAction) =>
         a.target && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
       let act = o.actions.find(
-        (a) => a.side === o.side && a.slot === o.slot && t >= begins(a) && t < a.t + lasts(a),
+        (a) =>
+          !a.passedKeeper &&
+          a.side === o.side &&
+          a.slot === o.slot &&
+          t >= begins(a) &&
+          t < a.t + lasts(a),
       );
       // Önceki düşüş klibi ikinci vuruşu perdelemesin. Geçişi maç
       // saatinden hesapla, geri sarınca önceki pozun belleğine ihtiyaç yok.
@@ -902,7 +913,15 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (reset) yaw = want;
       else if (act || (cue && cue.kind !== "carry") || keeper)
         yaw = turn(yaw, want, 1 - Math.exp(-Math.max(0, dt) * (act?.toward || cue ? 18 : 8)));
-      else yaw = runningYaw(yaw, want, speed, dt);
+      else {
+        // Dış tabana yüklenirken kalça dönüşe izin verir. Serbest sprintte
+        // dönüş sınırı korunur. Kısa ilk adımda koşu yönüne daha erken açıl.
+        const plant = Math.abs(anticipation) * (0.55 + 0.45 * braking);
+        if (speed > 0.6 && !jockeyFacing && trackingBall)
+          want = turn(want, heading + anticipation * 0.38, Math.max(plant, launch * 0.78));
+        yaw = runningYaw(yaw, want, speed * (1 - 0.78 * plant), dt);
+      }
+      if (keeper && act?.reach) yaw = turn(yaw, keeperYaw(x), smooth(0, 0.22, el));
       if (act?.stance)
         yaw = turn(
           yaw,
@@ -931,7 +950,8 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         keeper &&
         act &&
         def?.clip &&
-        (pick(act)(def.clip) === "dive" ||
+        (act.kind === "concede" ||
+          pick(act)(def.clip) === "dive" ||
           act.regrip ||
           act.reboundShot !== undefined ||
           act.followUp);
@@ -1077,9 +1097,23 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
               0.36,
             ),
             nativeStride ? cadence : 0,
+            launch,
           );
           football.jockey(jockeyPhase, speed, heading - yaw, jockeyWeight);
-          if (!cue) football.offBall(posture, stride, gaze, fatigue);
+          if (!cue) {
+            football.offBall(posture, stride, gaze, fatigue);
+            if (!step && !aerial && ballDist > 2.5)
+              football.checkRun(
+                speed,
+                launch,
+                braking,
+                anticipation,
+                glance,
+                ballDist,
+                inPossession,
+                defending,
+              );
+          }
         }
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
       }
@@ -1133,6 +1167,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             (a) =>
               a.side === o.side &&
               a.slot === o.slot &&
+              !a.passedKeeper &&
               a.read?.preload &&
               t >= a.read.trackAt &&
               t < a.t,
@@ -1166,9 +1201,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.kind,
           el,
           dur,
-          diveSide === "Left" ? 1 : -1,
-          act.reach?.lateral ?? 1.5,
-          act.reach?.height ?? 1,
+          act.reach?.side ?? (diveSide === "Left" ? 1 : -1),
+          act.reach?.lateral ?? (act.kind === "concede" ? 0 : 1.5),
+          act.reach?.interceptHeight ?? act.reach?.height ?? 1,
           act.fingertip,
           act.closeDown?.step,
           act.regrip,

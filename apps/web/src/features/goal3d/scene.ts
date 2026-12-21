@@ -680,6 +680,7 @@ export function createGoalScene(
             motion?.cut,
             motion?.brake,
             live?.carrier?.side === side,
+            motion?.start,
           );
           const c = rig.contact;
           if (c && c.weight > 0) {

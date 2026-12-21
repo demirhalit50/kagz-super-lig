@@ -157,3 +157,26 @@ describe("Geçiş, boş alan ve takım içi mesafe", () => {
     expect(v.away[16]).toBeLessThanOrEqual(475);
   });
 });
+
+it("topsuz koşuda önündeki rakibin açık omzuna kavis alır, ileri mesafeyi uzatmaz", () => {
+  const run = (offset: number) => {
+    const frames = series(frame).map((f, i) => {
+      const home = f.home.slice(),
+        away = f.away.slice();
+      home[2] = 477 - (i - 6) * 15;
+      home[3] = 300 + offset;
+      away[16] = 500 - (i - 6) * 15;
+      away[17] = 300;
+      return { ...f, home, away };
+    });
+    const snapshot = structuredClone(frames);
+    const view = planCover([live], initial, frames, 0.5, 3)(frames[6]!, 3, false);
+    expect(frames).toEqual(snapshot);
+    expect(view.ball).toEqual(frame.ball);
+    return view.away;
+  };
+  const left = run(6),
+    right = run(-6);
+  expect(left[17]!).toBeLessThan(right[17]! - 5);
+  expect(left[16]).toEqual(right[16]);
+});

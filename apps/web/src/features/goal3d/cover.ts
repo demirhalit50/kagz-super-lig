@@ -226,6 +226,60 @@ function targets(
   return delta;
 }
 
+// Topsuz koşucunun rakibin içinden geçip son anda seken düz rotası
+// yerine boş omzuna doğru yay çiz. Koşuyu savunma arkasına uzatma.
+// Buradaki dm cinsinden ek pay aşağıda aynı süre ve temas sınırlarından geçer.
+function curveRuns(
+  prev: PositionFrame,
+  f: PositionFrame,
+  next: PositionFrame,
+  attack: Side,
+  shape: ReturnType<typeof targets>,
+) {
+  const other = attack === "home" ? "away" : "home";
+  for (const side of sides) {
+    const opp = side === attack ? other : attack;
+    for (let j = 2; j < 22; j += 2) {
+      if (!(shape.active[side] & (1 << j))) continue;
+      const x = f[side][j]!,
+        z = f[side][j + 1]!;
+      const vx = next[side][j]! - x,
+        vz = next[side][j + 1]! - z;
+      const ux = x - prev[side][j]!,
+        uz = z - prev[side][j + 1]!;
+      const speed = Math.hypot(vx, vz);
+      if (!(speed > 6 && speed < 43 && Math.hypot(ux, uz) < 43)) continue;
+      const free = clamp((Math.hypot(f.ball[0] - x, f.ball[1] - z) - 31) / 34, 0, 1);
+      if (!free) continue;
+      // Dönüşte köşeyi yumuşat, duruş ve kalkışta geri salınım yaratma.
+      const bend = clamp((ux * vz - uz * vx) / speed, -17, 17) * 0.34;
+      let room = 0;
+      for (let k = 2; k < 22; k += 2) {
+        if (!(shape.active[opp] & (1 << k))) continue;
+        const dx = f[opp][k]! - x,
+          dz = f[opp][k + 1]! - z;
+        const along = (dx * vx + dz * vz) / speed;
+        if (along < 0 || along > 52) continue;
+        const across = (dz * vx - dx * vz) / speed;
+        if (Math.abs(across) > 21) continue;
+        const width = (21 - Math.abs(across)) * (1 - Math.abs(along - 19) / 34);
+        const sign =
+          Math.abs(across) > 1
+            ? Math.sign(across)
+            : Math.sign((f.ball[1] - z) * vx - (f.ball[0] - x) * vz);
+        room -= sign * width;
+      }
+      const swing =
+        free *
+        clamp((speed - 6) / 9, 0, 1) *
+        clamp(bend + room * (side === attack ? 0.88 : 0.38), -14, 14);
+      const dx = (-vz / speed) * swing;
+      shape[side][j] =
+        shape[side][j]! + (side !== attack || (side === "home" ? dx < 0 : dx > 0) ? dx : 0);
+      shape[side][j + 1] = shape[side][j + 1]! + (vx / speed) * swing;
+    }
+  }
+}
 const sides = ["home", "away"] as const;
 // Aynı saniye penceresi geri sarıldığında ve kameralar değiştiğinde aynı yolu verir.
 // 0,5 saniyelik örneklere yayılmış geçiş, rol değişince ani yön değişimini bastırır.
@@ -274,7 +328,11 @@ export function planCover(
         break;
       }
     }
-    path.set(i, targets(f, event.side, players, removed, recovery));
+    const shape = targets(f, event.side, players, removed, recovery);
+    const next = frames[i + 1],
+      prior = frames[i - 1];
+    if (prior && next) curveRuns(prior, f, next, event.side, shape);
+    path.set(i, shape);
   }
   if (!path.size) return unchanged;
   const samples = [second * 2, second * 2 + 1, second * 2 + 2].map((i) => {

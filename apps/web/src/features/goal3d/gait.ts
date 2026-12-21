@@ -48,6 +48,11 @@ export function upcomingStep(m: Movement | undefined, t: number) {
   const a = sample(t - 0.14),
     b = sample(t + 0.06),
     c = sample(t + 0.26);
+  // 2 Hz kayıtta iki kısa ölçüm de aynı yayın üzerinde kalabiliyor.
+  // Daha geniş pencere fren ve ilk adım hazırlığını bir basış önce başlatır.
+  const before = sample(t - 0.34),
+    after = sample(t + 0.46);
+  const smooth = THREE.MathUtils.smoothstep;
   return (side: Side, i: number) => {
     const x = i * 2,
       z = x + 1;
@@ -55,9 +60,28 @@ export function upcomingStep(m: Movement | undefined, t: number) {
       az = b[side][z]! - a[side][z]!;
     const bx = c[side][x]! - b[side][x]!,
       bz = c[side][z]! - b[side][z]!;
+    const ux = (b[side][x]! - before[side][x]!) / 2,
+      uz = (b[side][z]! - before[side][z]!) / 2;
+    const vx = (after[side][x]! - b[side][x]!) / 2,
+      vz = (after[side][z]! - b[side][z]!) / 2;
+    const u = Math.hypot(ux, uz),
+      v = Math.hypot(vx, vz);
+    const from = Math.hypot(ax, az),
+      to = Math.hypot(bx, bz);
+    if (!(Math.max(u, v, from, to) <= 26)) return { cut: 0, brake: 0, start: 0 };
+    const sharp = cutLoad(ax, az, bx, bz);
+    const arc = Math.atan2(uz * vx - ux * vz, ux * vx + uz * vz);
+    const bend = THREE.MathUtils.clamp(arc / 1.14, -1, 1) * smooth(Math.min(u, v), 1.1, 4.9);
+    const cut = Math.abs(sharp) > Math.abs(bend) ? sharp : bend;
+    const plant = smooth(Math.abs(arc), 0.65, 2.3) * smooth(u, 2.8, 8) * smooth(v, 1.5, 4);
     return {
-      cut: cutLoad(ax, az, bx, bz),
-      brake: brakeLoad(Math.hypot(ax, az), Math.hypot(bx, bz)),
+      cut,
+      brake: Math.max(
+        brakeLoad(from, to),
+        smooth(u, 2.8, 7) * smooth(u - v, 0.85, 5.2),
+        plant * 0.94,
+      ),
+      start: smooth(v, 2.7, 7) * smooth(v - u, 0.9, 5.8) * (1 - plant),
     };
   };
 }

@@ -63,6 +63,9 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     stride: number,
     sprint: number,
     w: number,
+    cut: number,
+    brake: number,
+    drive: number,
   ) {
     const yaw = group.rotation.y,
       sin = Math.sin(yaw),
@@ -80,7 +83,10 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
         THREE.MathUtils.smoothstep(flight, 0, 0.28) *
         (1 - THREE.MathUtils.smoothstep(flight, 0.28, 0.74));
       const swing = THREE.MathUtils.smoothstep(flight, 0.06, 0.8);
-      const advance = 0.3 + 0.02 * sprint;
+      // Dönüşte dış taban geniş basar. İlk adım kalçanın altında,
+      // duruş adımı önde. Destekteki ayağın hızı gövdeye göre geri.
+      const outside = Math.max(0, -side * cut);
+      const advance = 0.3 + 0.02 * sprint + 0.13 * brake + 0.065 * outside - 0.11 * drive;
       const behind = advance - support * stride;
       const z =
         flight === 0
@@ -90,7 +96,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
             stride * (1 - support) * flight * (1 - flight) * (1 - 2 * flight);
       const pitch =
         0.035 + 0.58 * push * (1 - THREE.MathUtils.smoothstep(flight, 0.27, 0.79)) + 0.57 * heel;
-      face(leg, yaw + side * 0.035, pitch, w);
+      face(leg, yaw + side * 0.035 + cut * 0.24 * (1 - push), pitch, w);
       leg.a.getWorldPosition(hip);
       leg.b.getWorldPosition(knee);
       leg.c.getWorldPosition(ankle);
@@ -100,7 +106,7 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       const shift = 0.15 - ((leg.point.x - ankle.x) * sin + (leg.point.z - ankle.z) * cos);
       const along = z + shift;
       const lift = (0.16 + 0.11 * sprint) * heel + 0.21 * Math.sin(Math.PI * flight);
-      const x = side * (width + 0.034 * heel);
+      const x = side * (width + 0.034 * heel + 0.148 * outside * (1 - heel));
       goal
         .set(
           group.position.x + x * cos + along * sin,

@@ -1183,3 +1183,36 @@ it.each([3.6, 7.2])("koşuda %s m/s hızda gövde zıplamaz, eller ters bacakla 
   expect(full).toBeGreaterThan(30);
   expect(opposite / full).toBeGreaterThan(0.85);
 });
+
+it.each([-50, 50])(
+  "ortadan alçak penaltı golünde (%i m) yana uçmaz ve taban yerden kesilmez",
+  (x) => {
+    const { rig, bone, action } = pose("concede");
+    action.reach = { lateral: 0, side: 0, height: 0.395, interceptHeight: 0.47 };
+    action.toward = { x, z: 0 };
+    action.reactAt = 0.14;
+    const ball = new THREE.Vector3(x, 0.47, 0);
+    for (let i = 0; i <= 36; i++) {
+      rig.update(x, 0, i / 60, 1 / 60, ball, i === 0);
+      expect(Math.abs(bone("Head").z)).toBeLessThan(0.15);
+      expect(Math.min(bone("ball_l").y, bone("ball_r").y)).toBeLessThan(0.12);
+      expect(rig.contact?.weight).toBe(0);
+    }
+    expect(bone("pelvis").y).toBeLessThan(0.73);
+    expect(bone("hand_l").y).toBeLessThan(0.87);
+  },
+);
+it.each([-50, 50])("yan şutta (%i m) baş ve uzanan el top tarafında kalır", (x) => {
+  const { rig, bone, action } = pose("concede");
+  for (const sign of [-1, 1]) {
+    const side = sign * Math.sign(x);
+    action.reach = { lateral: 1.93, side, height: 1.05, interceptHeight: 0.68 };
+    action.toward = { x, z: sign * 1.93 };
+    const ball = new THREE.Vector3(x, 0.68, sign * 1.93);
+    rig.update(x, 0, 0, 0, ball, true);
+    rig.update(x, 0, 0.35, 0.35, ball, false);
+    expect(sign * bone("Head").z).toBeGreaterThan(0.6);
+    expect(sign * bone(side > 0 ? "hand_l" : "hand_r").z).toBeGreaterThan(1.2);
+    expect(bone("pelvis").y).toBeLessThan(0.95);
+  }
+});
