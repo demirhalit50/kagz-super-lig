@@ -44,11 +44,18 @@ import { ErrorBox, LoadingList } from "./common";
 import { MatchSponsors } from "@/features/finance/MatchSponsors";
 import { AdminMatchDecor } from "@/features/stadium-decor/AdminMatchDecor";
 import { MatchDecorContext } from "@/features/stadium-decor/context";
+import { MatchAtmosphereContext, resolveAtmosphere } from "@/features/goal3d/match-weather";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
   const [benchOpen, setBenchOpen] = useState(false);
   const match = useMatch(fixtureId, true);
+  // 3D havası: akşam maçı gece, maçların %20'si yağmurlu (goal3d/match-weather.ts).
+  const scheduledAt = match.data?.fixture.scheduledAt;
+  const atmosphere = useMemo(
+    () => resolveAtmosphere(fixtureId, scheduledAt),
+    [fixtureId, scheduledAt],
+  );
   // Oynanmış maç raporla açılır (kullanıcı isteği, 2026-12-17); "Tüm maçı izle" tam maçı
   // (`?view=watch`) açar. Haftanın golü gibi bağlantılar tekrarı belli bir saniyeden açar (`?t=`).
   const [params, setParams] = useSearchParams();
@@ -298,34 +305,38 @@ export function MatchPage() {
                           >
                             <ClipboardList className="size-5" />
                           </Link>
-                          <MatchViewer
-                            key={match.data.fixture.id}
-                            opening={params.has("t") ? null : opening}
-                            match={match.data}
-                            replay={replay.data}
-                            replayLoading={replay.isLoading}
-                            commentary={commentary.data}
-                            homeName={home?.name ?? "Ev sahibi"}
-                            awayName={away?.name ?? "Deplasman"}
-                            startAt={startAt}
-                          />
+                          <MatchAtmosphereContext.Provider value={atmosphere}>
+                            <MatchViewer
+                              key={match.data.fixture.id}
+                              opening={params.has("t") ? null : opening}
+                              match={match.data}
+                              replay={replay.data}
+                              replayLoading={replay.isLoading}
+                              commentary={commentary.data}
+                              homeName={home?.name ?? "Ev sahibi"}
+                              awayName={away?.name ?? "Deplasman"}
+                              startAt={startAt}
+                            />
+                          </MatchAtmosphereContext.Provider>
                         </div>
                       </>
                     ) : (
-                      <MatchReport
-                        homeClub={home}
-                        awayClub={away}
-                        match={match.data}
-                        homeName={home?.name ?? "Ev sahibi"}
-                        awayName={away?.name ?? "Deplasman"}
-                        replay={replay.data}
-                        replayLoading={replay.isLoading}
-                        ratingsFirst={fullTime}
-                        commentary={commentary.data}
-                        story={story.data}
-                        fullMatchHref="?view=watch"
-                        analysis={analysisSections}
-                      />
+                      <MatchAtmosphereContext.Provider value={atmosphere}>
+                        <MatchReport
+                          homeClub={home}
+                          awayClub={away}
+                          match={match.data}
+                          homeName={home?.name ?? "Ev sahibi"}
+                          awayName={away?.name ?? "Deplasman"}
+                          replay={replay.data}
+                          replayLoading={replay.isLoading}
+                          ratingsFirst={fullTime}
+                          commentary={commentary.data}
+                          story={story.data}
+                          fullMatchHref="?view=watch"
+                          analysis={analysisSections}
+                        />
+                      </MatchAtmosphereContext.Provider>
                     )}
                     {view === "watch" && analysisSections}
                     {isAdmin && (

@@ -1,6 +1,6 @@
 import type { MatchEvent, MatchLineups, PositionFrame, Side } from "@kagz/shared";
 import { Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
 import { lineupNames } from "@/features/match/report";
@@ -25,6 +25,7 @@ import {
 } from "./clip";
 import type { Kit } from "./players";
 import type { CameraMode, GoalScene } from "./scene";
+import { MatchAtmosphereContext } from "./match-weather";
 
 /** Kameranın adları (`scene.ts` yalnızca tekrar açılınca yüklendiği için burada da var). */
 const GOAL_CAMERAS: { mode: CameraMode; label: string }[] = [
@@ -202,6 +203,7 @@ interface Replay3DViewerProps extends ReplayData {
 function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
   const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
+  const atmosphere = useContext(MatchAtmosphereContext);
   // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
   const { actions: aligned, contacts } = useMemo(
     () => planFootwork(events, lineups, frames, frameInterval, clip.start, clip.end, actions),
@@ -310,7 +312,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions: aligned, lineup, cheerT },
+          { home, away, goalX, scorer: highlight, actions: aligned, lineup, cheerT, atmosphere },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -327,6 +329,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       sceneRef.current = null;
     };
   }, [
+    atmosphere,
     clip,
     supported,
     frames,
