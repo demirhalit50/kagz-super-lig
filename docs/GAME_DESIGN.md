@@ -504,6 +504,8 @@ Gelirin çoğu ligden eşit dağılır, başarı ve stadyum farkı sadece üstü
 
 **Giderler:** Oyuncu ve hoca maaşları, tesis bakımı ve yatırımlar.
 
+**Eksi bütçe (kullanıcı isteği, 2026-12-21):** Maaşlar ve bakım her hafta bütçeden düşer; giderler bütçeyi aşarsa bütçe sıfırın altına iner. Eksi bütçe gizlenmez: finans ekranında, ana sayfada ve lig finans tablosunda eksi olarak (kırmızı) görünür. Gelen para (oyuncu satışı, gelirler) önce bu eksiyi kapatır; harcanabilir tutar sıfırda kalır, eksi kapanmadan harcama yapılamaz. Lige direkt satıştan sonra menajere bütçenin yeni değeri ve paranın önce eksiyi kapattığı söylenir. Önceden eksi bütçe 0 gösteriliyordu; eksideki kulüp satış yapınca para yatsa bile bütçe 0 göründüğü için "para gelmedi" sanılıyordu.
+
 **Stadyum:** 5 seviye. Her seviye kapasiteyi artırır ama inşaat zaman alır ve her seviyede bakım maliyeti yükselir. Bilet geliri kapasiteyle orantılıdır. Ev sahibi avantajı stadyum seviyesinden bağımsız, sabit ve küçüktür.
 
 **Altyapı tesisi:** Aynı mantıkla 5 seviye (etkisi PAF bölümündeki tabloda). Stadyum ile altyapı aynı bütçeden beslenir.
@@ -1151,6 +1153,8 @@ Derbide stadyum doluluğu +%15 (bilet geliri), kart olasılığı ×1,25; spiker
 Admin aynı zamanda oyuncu olduğu için panelin her işlemi şeffaf, oyunun kendisi de doğrulanabilir olmalı.
 
 **Panelde olanlar:** Lig yönetimi (sezon, fikstür, maç saatleri, erteleme, iptal, yeniden oynatma), açık artırma yönetimi, denge ayarları (`settings` tablosu), düzeltme araçları, spiker ayarları, sistem durumu ve duyurular.
+
+**Bütçe düzeltmesi (kullanıcı isteği, 2026-12-21):** Admin bir hata ya da telafi için gerekçe yazarak bir kulübün bütçesine para ekler ya da düşer (bir seferde en çok 100 M €). Tutar kulübün bütçe hareketlerinde "Admin düzeltmesi" olarak, gerekçesiyle görünür; herkese açık işlem kaydına önceki ve sonraki bütçeyle düşer. Bütçe eksiye düşebilir.
 
 **Güven kuralları:**
 

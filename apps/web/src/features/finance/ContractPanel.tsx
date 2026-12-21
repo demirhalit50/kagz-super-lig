@@ -78,6 +78,14 @@ function ContractSummaryInner({ clubId, playerId }: { clubId: string; playerId: 
  * yenileme): yenile, transfer havuzuna koy / geri al, lige direkt sat, serbest bırak. Her işlem iki
  * adımlı: önce seç, ne olacağını oku, sonra onayla.
  */
+/** Lige satış sonucu: eksideki kulübe paranın eksiyi kapattığı da söylenir. */
+export function soldMessage(price: number, budget: number): string {
+  const sold = `Oyuncu lige satıldı; bütçene ${formatMoney(price)} girdi.`;
+  return budget < 0
+    ? `${sold} Bütçen eksideydi, para önce eksiyi kapattı: şimdi ${formatMoney(budget)}.`
+    : `${sold} Bütçen şimdi ${formatMoney(budget)}.`;
+}
+
 export function ContractPanel(props: { clubId: string; playerId: string }) {
   if (!isFeatureReady("contracts")) return null;
   return <ContractPanelInner {...props} />;
@@ -94,7 +102,7 @@ export function ContractPanelInner({ clubId, playerId }: { clubId: string; playe
   if (!wage) {
     // Satılan ya da bırakılan oyuncu kulüpten çıktı: sonucu yine göster.
     const gone = ops.sell.data
-      ? `Oyuncu lige satıldı; bütçene ${formatMoney(ops.sell.data.price)} girdi.`
+      ? soldMessage(ops.sell.data.price, ops.sell.data.summary.budget)
       : ops.release.data
         ? "Oyuncu serbest bırakıldı."
         : null;

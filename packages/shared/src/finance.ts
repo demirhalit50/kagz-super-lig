@@ -30,7 +30,8 @@ export const EXPENSE_KINDS = [
 /**
  * `sponsor` (gelir): sponsorun peşin tutarı ve sezon sonu primi (bkz. sponsor.ts). `loan` çekilen
  * kredi, `loanRepayment` kredi ödemesi (bkz. loan.ts); ikisi gelir-gider dökümüne girmez, yalnızca
- * hareketlerde görünür (açılış bakiyesi gibi).
+ * hareketlerde görünür (açılış bakiyesi gibi). `adminAdjustment`: adminin gerekçeyle bütçeye
+ * eklediği ya da düştüğü tutar (`adminAdjustClubBudget`); o da yalnızca hareketlerde görünür.
  */
 export const FinanceKindSchema = z.enum([
   ...INCOME_KINDS,
@@ -39,6 +40,7 @@ export const FinanceKindSchema = z.enum([
   "loan",
   "loanRepayment",
   "fine",
+  "adminAdjustment",
 ]);
 export type FinanceKind = z.infer<typeof FinanceKindSchema>;
 
@@ -58,13 +60,21 @@ export const FINANCE_KIND_LABELS: Record<FinanceKind, string> = {
   loan: "Kredi",
   loanRepayment: "Kredi ödemesi",
   fine: "Şike cezası",
+  adminAdjustment: "Admin düzeltmesi",
 };
+
+/** Eksi olabilen tutar (€). */
+export const SignedMoneySchema = z.number().int();
 
 /** Herkese açık özet. */
 export const ClubFinanceSummarySchema = z
   .object({
     clubId: IdSchema,
-    budget: MoneySchema,
+    /**
+     * Bütçe; eksi olabilir: maaş, bakım ve ceza bütçeden fazlaysa sıfırın altına iner (GAME_DESIGN ›
+     * Ekonomi). Gelen para önce eksiyi kapatır. Harcanabilir tutar ayrıntıdaki `available`'dır.
+     */
+    budget: SignedMoneySchema,
     /** Kadronun sezonluk maaş toplamı. */
     wageTotal: MoneySchema,
     /** Maaş tavanı: lig ortak gelirinin bir katı (`settings`). */

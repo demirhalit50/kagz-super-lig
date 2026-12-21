@@ -24,6 +24,7 @@ import { useClub, useClubs, useUpdatePlayer } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { ErrorBox, LoadingList } from "@/pages/common";
 import { ActionSheet, fieldClass } from "./ActionSheet";
+import { AdjustBudgetSheet } from "./AdjustBudgetSheet";
 import { EditClubSheet } from "./EditClubSheet";
 import { ReleaseClubSheet } from "./ReleaseClubSheet";
 import { adminErrorMessage } from "./admin-errors";
@@ -42,6 +43,7 @@ export function PlayersAdmin() {
   const [editing, setEditing] = useState<PlayerPublic | null>(null);
   const [editingClub, setEditingClub] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const selectedClub = clubs.data?.find((c) => c.id === selected);
   const players = [...(club.data?.players ?? [])].sort(
     (a, b) => (a.shirtNumber ?? 100) - (b.shirtNumber ?? 100),
@@ -74,6 +76,9 @@ export function PlayersAdmin() {
           </label>
           <Button variant="outline" disabled={!selectedClub} onClick={() => setEditingClub(true)}>
             Kulübü düzenle
+          </Button>
+          <Button variant="outline" disabled={!selectedClub} onClick={() => setAdjusting(true)}>
+            Bütçe düzelt
           </Button>
           {selectedClub && !selectedClub.isBot && selectedClub.ownerName && (
             <Button variant="outline" onClick={() => setReleasing(true)}>
@@ -120,6 +125,9 @@ export function PlayersAdmin() {
       </CardContent>
       {editingClub && selectedClub && (
         <EditClubSheet club={selectedClub} onClose={() => setEditingClub(false)} />
+      )}
+      {adjusting && selectedClub && (
+        <AdjustBudgetSheet club={selectedClub} onClose={() => setAdjusting(false)} />
       )}
       {releasing && selectedClub && (
         <ReleaseClubSheet club={selectedClub} onClose={() => setReleasing(false)} />

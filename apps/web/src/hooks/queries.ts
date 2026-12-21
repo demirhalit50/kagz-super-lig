@@ -908,6 +908,17 @@ export const useUpdateClub = () =>
     [["club"], ["clubs"]],
   );
 
+/** Admin: kulübün bütçesine gerekçeyle para ekle (artı) ya da düş (eksi). */
+export const useAdjustClubBudget = () =>
+  useAdminMutation(
+    (v: { clubId: string; amount: number; reason: string }) =>
+      api.adminAdjustClubBudget({
+        params: { clubId: v.clubId },
+        body: { amount: v.amount, reason: v.reason },
+      }),
+    [["finance"], ["finances"]],
+  );
+
 /**
  * Süper admin: kulübü bota devret (GAME_DESIGN › Ayrılan menajer). Menajer kulüpten çıkar; kulüp
  * listesi, kulüp sayfaları ve oturum (kendi kulübünü devreden admin için) yenilenir.
