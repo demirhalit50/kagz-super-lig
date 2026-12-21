@@ -234,6 +234,7 @@ export function planAir(
   }
   const target = point(at(end).ball);
   target.x += save?.extra ?? 0;
+  if (save?.placed) target.z = save.z + save.dz;
   target.z += save?.deflection ?? 0;
   // Seyrek karede top bazen alıcının önüne düşer. Çıkışın ve gelişin
   // ortak ucunu alıcıya yakın tut. Varış noktası kayıttan gelir.

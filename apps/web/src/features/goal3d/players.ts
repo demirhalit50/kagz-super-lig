@@ -1,3 +1,4 @@
+import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
 import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
@@ -728,6 +729,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (step) {
         x = step.x;
         z = step.z;
+      }
+      if (keeper) {
+        for (const a of o.actions) {
+          if (a.side !== o.side || !a.sideStep) continue;
+          // Devre değişiminde oyuncu ile top aynı yönde aynalanır.
+          const mirror = x < 0 === (o.side === "home") ? 1 : -1;
+          z += mirror * stepOffset(a.sideStep, t);
+        }
       }
       const cadence = style?.cadence ?? 0.96 + (variant % 11) * 0.008;
       const fatigue = 1 - smooth(48, 94, condition);

@@ -18,6 +18,7 @@ import {
   KEEPER_PLACE_MIN_SECONDS,
   KEEPER_PLACE_SECONDS,
 } from "./clip";
+import { netImpact } from "./goal";
 import { motionWindow } from "./motion";
 import {
   dirWeights,
@@ -654,7 +655,7 @@ it("kaleci hatası araya girdiğinde kayıtlı topu kalecinin düzleminde izler"
   }
   expect(series).toEqual(original);
 });
-it("ortadan penaltıda falso küçükse rastgele bir dalış yönü seçilmez", () => {
+it("merkezden kaydedilen penaltı golünde uçuş, kaleci ve file aynı köşeyi izler", () => {
   const list = [
     ev(1.5, "shot", { shotKind: "penalty", xg: 0.76 }),
     ev(2.5, "goal", { difficulty: 5 }),
@@ -666,10 +667,79 @@ it("ortadan penaltıda falso küçükse rastgele bir dalış yönü seçilmez", 
     away: [1030, 340, ...Array(20).fill(0)],
     ball: [i <= 3 ? 940 : 1062, 340],
   }));
+  const original = structuredClone(series);
+  for (const flip of [false, true]) {
+    const { actions } = motionWindow(list, lineups, series, 0.5, 1, flip);
+    const save = actions.find((a) => a.kind === "concede")!;
+    const at = save.lineAt!;
+    const [, z] = shotPosition(actions, at, 0, 0, flip);
+    expect(Math.abs(z)).toBeGreaterThan(2.75);
+    expect(Math.abs(z)).toBeLessThan(3.46);
+    expect(netImpact(actions, at + 0.12, flip)?.z).toBeCloseTo(z);
+    expect(shotPosition(actions, at + 0.15, flip ? -53 : 53, 0, flip)[1]).toBeCloseTo(z);
+    expect(save.reach?.side).toBe(Math.sign(z) * (flip ? -1 : 1));
+    expect(save.reactAt!).toBeGreaterThan(save.flight!.release);
+    expect(save.reactAt!).toBeLessThan(save.t + ACTION_LEAD.concede);
+  }
+  expect(series).toEqual(original);
+});
+it("kalecinin ortada tuttuğu kısa penaltıda sahte yan dalış eklemez", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "penalty", xg: 0.76 }),
+    ev(2, "save", { side: "away", playerId: "a0" }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 937, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1030, 340],
+  }));
   const save = motionWindow(list, lineups, series, 0.5, 1, false).actions.find(
-    (a) => a.kind === "concede",
+    (a) => a.shotSeq === list[0]!.seq,
   )!;
-  expect(save.reach?.side).toBe(0);
-  expect(save.reach?.interceptHeight).toBeLessThan(0.7);
-  expect(save.reactAt!).toBeLessThan(save.t + ACTION_LEAD.concede);
+  expect(Math.abs(save.reach!.side!)).toBe(0);
+  expect(save.kind).not.toBe("concede");
+});
+it("bağlantısız gol çizgiden önce ham konumu korur, çizgide iki direğin içinde kalır", () => {
+  const list = [ev(2, "goal")];
+  const series: PositionFrame[] = Array.from({ length: 9 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 385],
+  }));
+  const { actions } = motionWindow(list, lineups, series, 0.5, 1, false);
+  const line = actions.find((a) => a.kind === "concede")!.lineAt!;
+  for (const s of [-1, 1]) {
+    expect(shotPosition(actions, line - 0.2, s * 49, s * 4.5, s < 0)[1]).toBe(s * 4.5);
+    expect(shotPosition(actions, line, s * 52.5, s * 4.5, s < 0)[1]).toBeCloseTo(s * 3.42);
+    expect(shotPosition(actions, line, s * 52.5, s * 1.1, s < 0)[1]).toBeCloseTo(s * 1.1);
+  }
+});
+
+it("tutulan şutta yana adım vuruşu, eldiveni ve maç saatini birlikte korur", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "foot", xg: 0.04 }),
+    ev(2.5, "save", { side: "away", playerId: "a0" }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 855, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 860 : i === 4 ? 947 : 1030, 340],
+  }));
+  for (const flip of [true, false]) {
+    const { actions } = motionWindow(list, lineups, series, 0.5, 1, flip);
+    const save = actions.find((a) => a.shotSeq === list[0]!.seq)!;
+    expect(save.kind).toBe("catch");
+    const step = save.sideStep!;
+    expect(step.hit).toBeCloseTo(2.5, 1);
+    const [, z] = shotPosition(actions, step.hit, 50.5, 0, flip);
+    expect(z).toBeCloseTo(save.toward!.z);
+    expect(z).toBeCloseTo((flip ? -1 : 1) * step.offset);
+    expect(shotPosition(actions, step.hit + 0.04, 50.5, 0, flip)[1]).toBeCloseTo(z);
+    expect(shotPosition(actions, step.end, 50.5, 0, flip)[1]).toBe(0);
+  }
 });
