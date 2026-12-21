@@ -1,3 +1,4 @@
+import type { Signal } from "./intent";
 import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
 import type { KitCrest } from "./kit";
@@ -74,6 +75,7 @@ export interface PlayerRig {
     brake?: number,
     inPossession?: boolean,
     start?: number,
+    gesture?: Signal,
   ): void;
 }
 
@@ -717,6 +719,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       brake = 0,
       inPossession = false,
       start = 0,
+      gesture,
     ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
@@ -815,7 +818,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (reset) trackingBall = true;
       else if (speed > threshold + margin) trackingBall = false;
       else if (speed < threshold - margin) trackingBall = true;
-      if (!trackingBall && !jockeyFacing) want = heading + anticipation * 0.51;
+      if (!trackingBall && !jockeyFacing) want = heading + anticipation * (0.43 + 0.41 * braking);
       else if (ballDist > 0.5) want = turn(facing, heading, braking);
       last.set(x, z);
 
@@ -1080,7 +1083,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       );
       if (!keeper && !act) {
         if (cue && !strideCue) {
-          football.duel(cue);
+          if (!cue.high) football.duel(cue);
           if (bracing) football.braceFeet(speed);
         } else {
           const glance = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
@@ -1217,16 +1220,50 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           act.closeDown?.step,
           act.regrip,
           act.read,
+          act.followUp,
         );
         if (transition < 1) football.blendSave(transition);
       }
       if (recovery && recoveryAge > 0.77) football.recover(recoveryAge, recovery.reach?.side || 1);
+      if (keeper && !recovery && (!act || act.flight)) {
+        const shot = o.actions.find(
+          (a) =>
+            a.side === o.side &&
+            a.slot === 0 &&
+            a.flight &&
+            !a.followUp &&
+            !a.passedKeeper &&
+            t >= a.flight.release - 1.25 &&
+            t < (a.reactAt ?? a.flight.release + 0.12),
+        );
+        if (shot?.flight) {
+          const age = t - shot.flight.release;
+          const penalty = o.actions.some(
+            (a) => a.kind === "penaltyKick" && a.variant === shot.shotSeq,
+          );
+          const start = penalty ? -1.25 : -0.48;
+          const weight =
+            smooth(start, start + 0.21, age) *
+            (1 -
+              smooth(
+                0.01,
+                Math.max(0.03, (shot.reactAt ?? shot.flight.release + 0.12) - shot.flight.release),
+                age,
+              ));
+          football.splitStep(age, penalty, weight);
+        }
+      }
+      if (gesture && !act && !step && !aerial && !cue && !recovery) {
+        football.signal(gesture, turn(yaw, facing, 1) - yaw, speed);
+      }
       contact.launch = undefined;
       contact.weight = 0;
       contact.held = false;
       const rolling = contact.carrying && !reset;
       contact.carrying = false;
-      if (cue && !act && !keeper && cue.kind === "carry") {
+      if (cue?.high && !act && !keeper && !aerial && !walk) {
+        contact.weight = football.cushionBall(cue, contact.point, yaw);
+      } else if (cue && !act && !keeper && cue.kind === "carry") {
         const pressure = cue.pressure;
         const load = pressure?.load ?? 0;
         const { side, reach, touch } = dribbleStep(
@@ -1248,12 +1285,12 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             dz = boot.z - z;
           let ahead = THREE.MathUtils.lerp(reach, Math.max(0.29, sin * dx + cos * dz + 0.17), lock);
           let across = THREE.MathUtils.lerp(
-            0.16 * side + 0.12 * anticipation,
+            0.218 * side + 0.235 * anticipation,
             cos * dx - sin * dz + 0.022 * side,
             lock,
           );
           // Baskı altındayken serbest top rakibin ters tarafına açılır.
-          if (pressure) across -= 0.14 * load * (1 - lock) * (pressure.x * cos - pressure.z * sin);
+          if (pressure) across -= 0.21 * load * (1 - lock) * (pressure.x * cos - pressure.z * sin);
           // Basan ayak geriye giderken top geri sarılmasın. Yeni dokunuşa
           // kadar ileri hızı ve yanal düzeltmeyi kat edilen yola göre sınırla.
           if (rolling) {
@@ -1265,15 +1302,22 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             ahead = THREE.MathUtils.clamp(
               ahead,
               along + 0.24 * distance - 0.14 * dt,
-              along + 1.86 * distance + 0.62 * dt,
+              along + 1.98 * distance + 0.62 * dt,
             );
             const width = (1.1 + 0.26 * speed) * dt;
             across = THREE.MathUtils.clamp(across, lateral - width, lateral + width);
           }
           // Keskin dönüşte eski yön topu oyuncunun arkasına taşımasın.
-          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.19);
-          across = THREE.MathUtils.clamp(across, -0.4, 0.4);
-          contact.point.set(x + sin * ahead + cos * across, ball.y, z + cos * ahead - sin * across);
+          ahead = THREE.MathUtils.clamp(ahead, 0.25, 1.48);
+          across = THREE.MathUtils.clamp(across, -0.48, 0.48);
+          // Küçük sekme yalnız açık alanda, iki dokunuşun arasında oluşur.
+          const skip =
+            0.077 * smooth(3.6, 7.7, speed) * (1 - load) * (1 - touch) * smooth(0.68, 1.26, ahead);
+          contact.point.set(
+            x + sin * ahead + cos * across,
+            ball.y + skip,
+            z + cos * ahead - sin * across,
+          );
           contact.weight = cue.weight;
           football.tapBall(
             contact.point,

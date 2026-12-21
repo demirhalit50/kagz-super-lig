@@ -1,3 +1,5 @@
+import { tipToCorner } from "./placement";
+import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows, turfBlades } from "./daylight";
 import { contactClock, type DrivenShot } from "./strike";
@@ -579,6 +581,7 @@ export function createGoalScene(
         t = sample.t;
         ballHeight = sample.height;
       }
+      const carrying = playingCarrier(movement, t, live?.carrier);
       const { frame, cues } = groundPlay(
         passSteps(opts.actions, record, t, !!swapped),
         contacts,
@@ -586,7 +589,7 @@ export function createGoalScene(
         ballHeight,
         swapped,
         movement,
-        live?.carrier,
+        carrying,
       );
       const dt = lastT === null || snap ? 0 : t - lastT;
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
@@ -596,9 +599,36 @@ export function createGoalScene(
       stands.update(t, cheerAmount(t, live?.cheerT ?? opts.cheerT ?? null));
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
+      let cleared: ReturnType<typeof tipToCorner>;
       for (const a of opts.actions) {
         if (!a.parry || !a.flight?.deflection || !a.reach) continue;
         const age = t - a.flight.end;
+        if (
+          movement &&
+          movement.interval > 0 &&
+          age >= 0 &&
+          age < 8 &&
+          a.fingertip &&
+          a.reboundShot === undefined
+        ) {
+          const f = a.flight;
+          const x = f.x + f.dx,
+            z = f.z + f.dz + f.deflection;
+          for (
+            let i = Math.ceil((f.end + 2.6) / movement.interval);
+            i < movement.frames.length;
+            i++
+          ) {
+            const frame = movement.frames[i]!;
+            const span = frame.t - f.end;
+            if (span >= 8) break;
+            const [cx, cz] = toWorld(...frame.ball);
+            if (Math.sign(z) * cz < 0 || Math.sign(x) * cx < 41) break;
+            if (Math.sign(z) * cz < 32 || Math.sign(x) * cx < 51) continue;
+            cleared = tipToCorner(x, z, a.reach.height, age, span, cx, cz);
+            break;
+          }
+        }
         if (age >= 0 && age < 0.8) {
           const reboundHeight = a.reach.height + 1.74 * age - 4.905 * age * age;
           ballHeight = Math.max(ballHeight, reboundHeight);
@@ -631,7 +661,13 @@ export function createGoalScene(
         );
         if (t >= plan.start && t <= plan.release) ballHeight = 0;
       }
-      const [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
+      let [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
+      if (cleared) {
+        const sign = swapped ? -1 : 1;
+        bx += cleared.blend * (sign * cleared.x - bx);
+        bz += cleared.blend * (sign * cleared.z - bz);
+        ballHeight += cleared.blend * (cleared.height - ballHeight);
+      }
       // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
       // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
       if (opts.continuous) {
@@ -648,6 +684,7 @@ export function createGoalScene(
         radius + ballHeight,
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
       );
+      const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
       let nearest = Infinity;
       let shadowCount = 0;
@@ -676,11 +713,12 @@ export function createGoalScene(
             jump,
             cues[side][i],
             live?.condition?.[side][i],
-            !!live?.carrier && live.carrier.side !== side,
+            !!carrying && carrying.side !== side,
             motion?.cut,
             motion?.brake,
-            live?.carrier?.side === side,
+            carrying?.side === side,
             motion?.start,
+            gestures?.get((side === "home" ? 0 : 11) + i),
           );
           const c = rig.contact;
           if (c && c.weight > 0) {

@@ -105,9 +105,10 @@ export function dribbleStep(
   const side = THREE.MathUtils.lerp(foot, Math.cos(Math.PI * step), moving);
   const free = (1 - 0.65 * pressure) * (1 - 0.72 * brake) * (1 - 0.5 * Math.abs(cut));
   const preferred = (Math.floor(step) % 2 === 0 ? 1 : -1) === foot;
-  const push = (0.105 + (preferred ? 0.32 : 0.18) * sprint) * free;
-  const roll = 4 * phase * (1 - phase);
-  const touch = 1 - THREE.MathUtils.smoothstep(Math.abs(step - leg), 0.018, 0.17);
+  // Açık alanda uzun dokunuşu kısa bir kontrol adımı izler.
+  const push = (0.12 + (preferred ? 0.63 : 0.29) * sprint) * free;
+  const roll = 4 * phase * (1 - phase) * (1.16 - 0.32 * phase);
+  const touch = 1 - THREE.MathUtils.smoothstep(Math.abs(step - leg), 0.028, 0.205);
   return {
     side,
     reach: 0.54 + 0.14 * sprint + push * roll - 0.17 * brake - 0.09 * pressure,

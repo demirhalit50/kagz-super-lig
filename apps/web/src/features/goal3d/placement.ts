@@ -109,3 +109,58 @@ export function finishHeight(a: Aim, original: number) {
     r < 0.44 ? 0.15 + 0.8 * r : r < 0.7 ? 0.68 + 2.2 * (r - 0.44) : 1.69 + 1.35 * (r - 0.7);
   return 0.88 * height + 0.12 * original;
 }
+
+// Yalnız kornere çelindiği bilinen ve gerçekten köşede biten kayıt.
+// İlk yarım saniyede kale direğinin dışından geç, sonra çizgi dışında
+// yavaşla. Duran top yerleşimine yaklaşırken tam kayıt konumuna dön.
+export function tipToCorner(
+  x: number,
+  z: number,
+  height: number,
+  age: number,
+  duration: number,
+  cornerX: number,
+  cornerZ: number,
+) {
+  const side = Math.sign(x),
+    out = Math.sign(z);
+  if (!(
+    duration >= 2.6 &&
+    duration < 8 &&
+    age >= 0 &&
+    age < duration &&
+    side * cornerX > 51 &&
+    out * cornerZ > 31 &&
+    Math.abs(x) > 44 &&
+    Math.abs(x) < 52.4 &&
+    Math.abs(z) > 1
+  ))
+    return;
+  const smooth = (u: number) => {
+    u = clamp(u, 0, 1);
+    return u * u * (3 - 2 * u);
+  };
+  const u = age / duration;
+  const along = Math.log1p(3.4 * u) / Math.log(4.4);
+  const lateral = z + (cornerZ - z) * along;
+  // Top direği geçmeden çizgiyi kesemez.
+  const depth = Math.min(smooth(age / 0.92), smooth((Math.abs(lateral) - 3.2) / 2.5));
+  const bx = x + (side * 53.55 - x) * depth;
+  const gravity = 9.81,
+    up = 2.95;
+  const fall = (up + Math.sqrt(up * up + 2 * gravity * height)) / gravity;
+  let h = height + up * age - 0.5 * gravity * age * age;
+  let dt = age - fall,
+    velocity = (gravity * fall - up) * 0.49;
+  for (let i = 0; i < 3 && dt >= 0; i++) {
+    h = velocity * dt - 0.5 * gravity * dt * dt;
+    dt -= (2 * velocity) / gravity;
+    velocity *= 0.47;
+  }
+  return {
+    x: bx + (cornerX - bx) * smooth((u - 0.74) / 0.26),
+    z: lateral,
+    height: Math.max(0, h),
+    blend: 1 - smooth((u - 0.83) / 0.17),
+  };
+}

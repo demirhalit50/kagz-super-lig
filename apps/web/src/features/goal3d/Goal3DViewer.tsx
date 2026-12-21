@@ -292,7 +292,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         s.render({
           frame,
           contacts,
-          movement: { frames, interval: frameInterval },
+          movement: { frames, interval: frameInterval, events, lineups },
           t,
           ballHeight: height,
           mode: L.mode,
@@ -344,6 +344,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     contacts,
     flights,
     recordsHeight,
+    lineups,
     lineup,
     captions,
     cheerT,

@@ -1216,3 +1216,59 @@ it.each([-50, 50])("yan şutta (%i m) baş ve uzanan el top tarafında kalır", 
     expect(bone("pelvis").y).toBeLessThan(0.95);
   }
 });
+it("pas isteği kolu baş hizasına kaldırır ve hareket bitince omuz serbest kalır", () => {
+  const { action, rig, bone } = pose("kick", 1);
+  action.t = 10;
+  const show = (weight: number) =>
+    rig.update(
+      0,
+      0,
+      1,
+      0,
+      new THREE.Vector3(2, 0.11, 11),
+      true,
+      undefined,
+      100,
+      false,
+      0,
+      0,
+      true,
+      0,
+      { kind: "offer", weight, hand: 1 },
+    );
+  show(0);
+  const rest = bone("hand_l").y;
+  show(1);
+  expect(bone("hand_l").y).toBeGreaterThan(rest + 0.52);
+  expect(bone("hand_l").y).toBeGreaterThan(bone("Head").y - 0.05);
+  show(0);
+  expect(bone("hand_l").y).toBeCloseTo(rest, 3);
+});
+it("kaleci penaltıdan önce iki tarafa eşit hazırlanır, hedefi erkenden ele vermez", () => {
+  const { action, bone, rig } = pose("concede");
+  action.t = 1.1;
+  action.reactAt = 1.14;
+  action.flight = {
+    release: 1,
+    end: 1.5,
+    x: -41.5,
+    z: 0,
+    dx: -11,
+    dz: 3,
+    extra: 0,
+    drive: 0,
+    curl: 0,
+    deflection: 0,
+  };
+  const show = (side: number) => {
+    action.reach = { height: 1, side, lateral: 2.9 };
+    action.flight!.dz = side * 3;
+    rig.update(-51, 0, 0.98, 0, new THREE.Vector3(-41.5, 0.11, 0), true);
+    return bone("pelvis");
+  };
+  const a = show(-1),
+    b = show(1);
+  expect(a.distanceTo(b)).toBeLessThan(0.005);
+  expect(Math.abs(b.z)).toBeLessThan(0.13);
+  expect(b.y).toBeLessThan(0.87);
+});
