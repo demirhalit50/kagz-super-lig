@@ -38,6 +38,7 @@ export function PitchView({
   status,
   kit,
   isSelected,
+  gainFor,
   onPick,
   dnd,
 }: {
@@ -46,6 +47,8 @@ export function PitchView({
   status?: StatusMap;
   kit: KitDesign;
   isSelected: (spot: Spot) => boolean;
+  /** Seçili yedek ya da kadro dışı oyuncu bu yuvaya girerse güç farkı (null: giremez). */
+  gainFor?: (slotIndex: number) => number | null;
   onPick: (spot: Spot) => void;
   dnd: (spot: Spot) => Dnd;
 }) {
@@ -115,6 +118,7 @@ export function PitchView({
                   />
                 )}
                 {p && <SlotPenalty player={p.position} slot={slot.position} />}
+                {gainFor && <GainBadge gain={gainFor(i)} />}
               </span>
               {p && (
                 <span className="flex max-w-full items-center gap-0.5 rounded bg-black/70 px-1 text-[11px] leading-4 text-white">
@@ -187,6 +191,25 @@ export function PlayerFace({
           className="size-11 text-black drop-shadow-md"
         />
       )}
+    </span>
+  );
+}
+
+/** Seçili oyuncu bu yuvaya girerse güç farkı: yeşil artı, kırmızı eksi. */
+function GainBadge({ gain }: { gain: number | null }) {
+  if (gain === null) return null;
+  return (
+    <span
+      className={cn(
+        "absolute -bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full px-1.5 font-display text-xs leading-5 font-bold shadow-md",
+        gain > 0
+          ? "bg-success text-background"
+          : gain < 0
+            ? "bg-danger text-background"
+            : "bg-surface-3 text-foreground",
+      )}
+    >
+      {gain > 0 ? `+${gain}` : gain < 0 ? `−${-gain}` : "±0"}
     </span>
   );
 }

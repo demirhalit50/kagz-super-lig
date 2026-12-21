@@ -29,7 +29,7 @@ import {
   type LineupDraft,
   type Spot,
 } from "./lineup-editor";
-import { PlayerComparison, PlayerInfo } from "./PlayerCompare";
+import { PlayerInfo } from "./PlayerCompare";
 import { PitchView, PlayerFace, type Dnd } from "./PitchView";
 import { QuickSwap } from "./QuickSwap";
 
@@ -69,7 +69,6 @@ export function LineupEditor({
   belowPitch?: ReactNode;
 }) {
   const [selected, setSelected] = useState<Spot | null>(null);
-  const [compare, setCompare] = useState<Spot | null>(null);
   const [note, setNote] = useState<SwapNote | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +87,6 @@ export function LineupEditor({
   };
   const clear = () => {
     setSelected(null);
-    setCompare(null);
   };
   // Alt panel lg'ye kadar alttan açılır: aşağı çekince seçim kapanır.
   const drag = useSheetDrag(clear, { ref: panelRef, wideFrom: 1024 });
@@ -109,9 +107,8 @@ export function LineupEditor({
   const pick = (spot: Spot) => {
     if (!selected) return setSelected(spot);
     if (sameSpot(selected, spot)) return clear();
-    if (compare && sameSpot(compare, spot)) return setCompare(null);
-    // İki oyuncu: önce karşılaştır; boş yer: doğrudan taşı.
-    if (playerAt(selected) && playerAt(spot)) return setCompare(spot);
+    // Kolay taktik (2026-12-21): ikinci dokunuşta doğrudan yer değişir; ara karşılaştırma yok,
+    // yanlışlıkta "Geri al" var. Sahada güç farkı seçerken görünür.
     apply(selected, spot);
   };
   const swapTo = (spot: Spot) => {
@@ -121,21 +118,16 @@ export function LineupEditor({
   const touch = useTouchDrag(apply);
 
   const first = selected ? playerAt(selected) : undefined;
-  const second = compare ? playerAt(compare) : undefined;
 
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setSelected(null);
-      setCompare(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
-  useEffect(() => {
-    if (compare) panelRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
-  }, [compare]);
   // Telefonda panel alttan açılıp sahanın altını örter: seçilen oyuncu panelin altında kalıyorsa
   // sayfa, oyuncu panelin hemen üstüne gelecek kadar kayar. (`offsetTop` açılış kaymasından
   // etkilenmez; geniş ekranda panel sabit değildir, hiçbir şey kaymaz.)
@@ -167,12 +159,11 @@ export function LineupEditor({
     onPointerDown: playerAt(spot) ? (e) => touch.start(e, spot, playerAt(spot)!) : undefined,
   });
 
-  const isSel = (spot: Spot) =>
-    (!!selected && sameSpot(selected, spot)) || (!!compare && sameSpot(compare, spot));
+  const isSel = (spot: Spot) => !!selected && sameSpot(selected, spot);
   const selectedName = first ? `${first.firstName} ${first.lastName}` : "Boş yer";
 
   const quick =
-    selected && first && !compare
+    selected && first
       ? selected.kind === "slot"
         ? { mode: "slot" as const, options: slotCandidates(draft, players, selected.index) }
         : { mode: "player" as const, options: slotsFor(draft, players, first.id) }
@@ -188,6 +179,13 @@ export function LineupEditor({
           status={status}
           kit={kit}
           isSelected={isSel}
+          gainFor={
+            quick?.mode === "player"
+              ? (index) =>
+                  quick.options.find((o) => o.spot.kind === "slot" && o.spot.index === index)
+                    ?.gain ?? null
+              : undefined
+          }
           onPick={pick}
           dnd={dnd}
         />
@@ -205,17 +203,13 @@ export function LineupEditor({
             >
               <span className="h-1 w-10 rounded-full bg-border" />
             </div>
-            {first && second ? (
-              <PlayerComparison
-                a={first}
-                b={second}
-                statusA={status?.[first.id]}
-                statusB={status?.[second.id]}
-                onSwap={() => compare && swapTo(compare)}
+            {
+              <PlayerInfo
+                player={first}
+                status={status?.[first.id]}
                 onClose={clear}
-              />
-            ) : (
-              <PlayerInfo player={first} status={status?.[first.id]} onClose={clear}>
+                attributesCollapsed
+              >
                 {quick && (
                   <QuickSwap
                     // Seçim değişince "Tümünü göster" kapanır.
@@ -239,7 +233,7 @@ export function LineupEditor({
                   </button>
                 )}
               </PlayerInfo>
-            )}
+            }
           </div>
         ) : (
           <p className="hidden rounded-lg border border-dashed border-border p-3 text-xs text-muted lg:block">
@@ -250,13 +244,11 @@ export function LineupEditor({
 
       {/* İpucu sahanın altında: telefonda saha ilk ekranda, sekmelerin hemen altında başlar. */}
       <p className="min-h-5 text-xs text-muted" aria-live="polite">
-        {compare
-          ? 'Karşılaştırılıyor. Yer değiştirmek için "Yer değiştir" düğmesine bas.'
-          : selected
-            ? first
-              ? `Seçildi: ${selectedName}. Listeden birini seç ya da karşılaştırmak için başka bir oyuncuya dokun.`
-              : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
-            : "Oyuncuya dokun: bilgisi ve yerine girebilecekler açılır."}
+        {selected
+          ? first
+            ? `${selectedName} seçildi: yerine geçecek oyuncuya dokun.`
+            : "Boş yer seçildi. Oraya koymak istediğin oyuncuya dokun."
+          : "Değiştirmek için önce bir oyuncuya, sonra yerine geçecek oyuncuya dokun."}
       </p>
 
       <SwapToast
