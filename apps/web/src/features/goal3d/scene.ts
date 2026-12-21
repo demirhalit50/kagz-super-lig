@@ -25,7 +25,7 @@ import { createBroadcastLook, lookTier } from "./broadcast-look";
  * golde seyirci zıplar. Kamera hazır açılardan biriyle topu izler.
  */
 
-export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "close"] as const;
+export const CAMERA_MODES = ["broadcast", "behindGoal", "shooter", "player", "close"] as const;
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface SceneOptions {
@@ -294,7 +294,7 @@ export function createGoalScene(
   scene.add(sun, sun.target);
   function followLight(bx: number, bz: number, mode: RenderState["mode"]) {
     if (opts.lowPower) return;
-    const close = mode === "close" || mode === "shooter";
+    const close = mode === "close" || mode === "shooter" || mode === "player";
     const wide = mode === "wide";
     const r = wide ? 65 : close ? 13 : 34;
     const view = sun.shadow.camera;
@@ -503,6 +503,17 @@ export function createGoalScene(
       const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
       target.pos.set(sx - to.x * 9, 4, sz - to.z * 9);
       target.look.set(goalWorldX, 1.2, 0);
+    } else if (mode === "player") {
+      // Oyuncu (Burak, 2026-12-21): golü atanı önden-yandan, göğüs hizasından yakın plan.
+      // Kale yönüne göre sabit taraf: vuruşta da sevinçte de yüzü kadrajda kalır.
+      const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
+      const side = sz > 0 ? -1 : 1;
+      target.pos.set(
+        sx + to.x * 2.7 - to.z * 1.5 * side,
+        1.45,
+        sz + to.z * 2.7 + to.x * 1.5 * side,
+      );
+      target.look.set(sx, 1.05, sz);
     } else if (mode === "close") {
       // Yakın (kavga): topun olduğu yere yandan, göz hizasının biraz üstünden.
       target.pos.set(bx + 4, 3.2, bz + 8.5);
@@ -863,7 +874,7 @@ export function createGoalScene(
           }
         }
       }
-      if (mode === "close" || mode === "shooter") {
+      if (mode === "close" || mode === "shooter" || mode === "player") {
         if (!blades) {
           blades = turfBlades();
           scene.add(blades);

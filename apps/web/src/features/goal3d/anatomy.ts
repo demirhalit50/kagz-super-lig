@@ -96,6 +96,36 @@ vec3 sculpt(vec3 p){
  float seat=smoothstep(.72,.84,y)*(1.-smoothstep(1.03,1.12,y));
  float behind=1.-smoothstep(-.112,-.084,p.z);
  p.z=mix(p.z,-.084+(p.z+.084)*.45,seat*behind);
+ // Futbolcu oranı ve bol forma (Burak, 2026-12-21: "gerçekçi vücut"). Model süper kahraman
+ // kalıbında: göğüs ve kanat sırtı iri, bel ince, şort ve kol bisiklet taytı gibi dar.
+ if(x<.24 && y>1.16 && y<1.47){
+   // Göğüs ve kanat sırtı biraz incelir.
+   float chest=smoothstep(1.16,1.26,y)*(1.-smoothstep(1.40,1.47,y));
+   p.x*=1.-.045*chest;
+   p.z-=max(p.z-.01,0.)*.16*chest;
+ }
+ if(y>.97 && y<1.32 && x<.24){
+   // Forma belden aşağı dökülür: V kalıbı dolar, etek hafif açılır.
+   float drop=(1.-smoothstep(1.12,1.32,y));
+   vec2 r=vec2(p.x,p.z+.012);
+   p.xz+=r/max(.05,length(r))*(.011*drop+.008*(1.-smoothstep(.97,1.05,y)));
+ }
+ if(y>.56 && y<.99 && x<.3){
+   // Şort bacakları bacağa yapışmaz, paçaya doğru açılır.
+   vec2 d=vec2(x-.115,p.z+.045);
+   float flare=(.010+.026*(1.-smoothstep(.6,.8,y)))*smoothstep(.56,.6,y)*(1.-smoothstep(.93,.99,y));
+   vec2 dir=d/max(.03,length(d));
+   if(dir.x<0.)dir.x*=.45;
+   p.x+=sign(p.x)*dir.x*flare;
+   p.z+=dir.y*flare;
+ }
+ if(x>.19 && x<.352 && y>1.3){
+   // Kol ağzı bol: kumaş kola yapışmaz, dirseğe doğru açılır.
+   vec2 a=vec2(y-1.44,p.z+.075);
+   float sleeve=.017*smoothstep(.2,.32,x)*(1.-smoothstep(.334,.351,x));
+   p.y+=a.x/max(.03,length(a))*sleeve;
+   p.z+=a.y/max(.03,length(a))*sleeve;
+ }
  return p;
 }
 `;
