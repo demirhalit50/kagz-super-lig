@@ -5,7 +5,8 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
-import { interpolateFrame } from "../match/replay";
+
+import { playFrame } from "./play-track";
 
 export interface Movement {
   frames: PositionFrame[];
@@ -90,8 +91,8 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
           nz = d > 0.01 ? dz / d : 0;
         let push = WIDTH - d;
         if (!pass && motion?.frames.length) {
-          before ??= interpolateFrame(motion.frames, t - 0.16, motion.interval);
-          after ??= interpolateFrame(motion.frames, t + 0.16, motion.interval);
+          before ??= playFrame(motion.frames, t - 0.16, motion.interval);
+          after ??= playFrame(motion.frames, t + 0.16, motion.interval);
           if (before && after) {
             const velocity = (side: Side, j: number) =>
               mirror * (after![side][j]! - before![side][j]!);

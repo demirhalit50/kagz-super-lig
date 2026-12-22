@@ -6,7 +6,8 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
-import { eventCountAt, interpolateFrame, lineupsAt } from "../match/replay";
+import { eventCountAt, lineupsAt } from "../match/replay";
+import { describePlay, playFrame } from "./play-track";
 import { ACTION_LEAD, alignActions, toWorld, type ClipAction } from "./clip";
 import { passLane, recordedCrossing } from "./ground-pass";
 import { spacePlayers, type Movement } from "./spacing";
@@ -65,6 +66,7 @@ export function planFootwork(
   end: number,
   raw: ClipAction[],
 ) {
+  describePlay(frames, events);
   const actions = alignActions(raw, frames, interval);
   const passes = new Map<number, ClipAction>();
   for (const a of actions)
@@ -163,7 +165,7 @@ export function planDuels(
     let best = Infinity,
       at = 0;
     const sample = (time: number) => {
-      const f = interpolateFrame(frames, time, interval)!;
+      const f = playFrame(frames, time, interval)!;
       if ((f.ballHeight ?? 0) > 2.5) return;
       const gap = length(minus(f.ball, position(f, player)));
       if (gap > 11) return;
@@ -193,9 +195,9 @@ export function planDuels(
       }
     }
     if (!Number.isFinite(best) || at < start - 1 || at > end + 2) continue;
-    const f = interpolateFrame(frames, at, interval)!;
-    const before = interpolateFrame(frames, at - 0.18, interval)!;
-    const after = interpolateFrame(frames, at + 0.45, interval)!;
+    const f = playFrame(frames, at, interval)!;
+    const before = playFrame(frames, at - 0.18, interval)!;
+    const after = playFrame(frames, at + 0.45, interval)!;
     const pos = position(f, player);
     const forward: Point = [side === "home" ? 1 : -1, 0];
     const run = unit(minus(position(after, player), pos), forward);
@@ -247,9 +249,9 @@ export function planDuels(
         (f.ballHeight ?? 0) <= 1
       ) {
         const wait = release - at;
-        const hit = interpolateFrame(frames, release, interval)!;
+        const hit = playFrame(frames, release, interval)!;
         const gap = length(minus(hit.ball, position(hit, player)));
-        const approach = interpolateFrame(frames, release - 0.18, interval)!;
+        const approach = playFrame(frames, release - 0.18, interval)!;
         const closing = length(minus(approach.ball, position(approach, player))) - gap;
         const returnPass = nextEvent?.targetPlayerId === e.playerId;
         const out: Point = [Math.sin(link.stance.yaw), Math.cos(link.stance.yaw)];
@@ -257,7 +259,7 @@ export function planDuels(
         // yaklaşmalı ve giden pas aynı ayağın erişiminde başlamalı.
         if (wait <= 0.22 && gap <= 9.5 && closing >= 8 && (hit.ballHeight ?? 0) <= 1) {
           const start = Math.max(link.preparation.start, release - 0.12);
-          const [fromX, fromZ] = toWorld(...interpolateFrame(frames, start, interval)!.ball);
+          const [fromX, fromZ] = toWorld(...playFrame(frames, start, interval)!.ball);
           link.preparation = {
             ...link.preparation,
             start,
@@ -517,7 +519,7 @@ export function groundPlay(
     ) {
       let weight = low * (1 - ease(7, 10, gap));
       for (const time of [frame.t - 0.16, frame.t + 0.16]) {
-        const sample = interpolateFrame(motion.frames, time, motion.interval)!;
+        const sample = playFrame(motion.frames, time, motion.interval)!;
         const relative = minus(sample.ball, position(sample, carrier));
         const drift = Math.hypot(relative[0] * mirror - delta[0], relative[1] * mirror - delta[1]);
         weight *= (1 - ease(0.8, 4, drift)) * (1 - ease(1, 3, sample.ballHeight ?? 0));
@@ -562,7 +564,7 @@ export function groundPlay(
         const [rx, rz] = position(view, rival);
         const dx = (rx - x) / best,
           dz = (rz - z) / best;
-        const before = interpolateFrame(motion.frames, frame.t - 0.18, motion.interval)!;
+        const before = playFrame(motion.frames, frame.t - 0.18, motion.interval)!;
         const prior = length(minus(position(before, rival), position(before, carrier)));
         const impact = ease(0.65, 5, (prior - best) / 1.8);
         const load = low * (1 - ease(7.4, 12, best)) * (1 - ease(8, 13, gap));

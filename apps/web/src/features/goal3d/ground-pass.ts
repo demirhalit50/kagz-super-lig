@@ -1,7 +1,8 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { Vector3 } from "three";
 import type { PlayerRig } from "./players";
-import { interpolateFrame } from "../match/replay";
+
+import { playFrame } from "./play-track";
 import type { ClipAction } from "./clip";
 import { IMPACT } from "./strike";
 
@@ -89,14 +90,14 @@ function scan(
   const seconds = end - start;
   const samples = Math.ceil(seconds / 0.125);
   const nearest = new Map<number, { gap: number; step: Step }>();
-  let prev = interpolateFrame(frames, start, interval)!;
+  let prev = playFrame(frames, start, interval)!;
   const mx = PITCH_LENGTH / 2,
     mz = PITCH_WIDTH / 2;
   let x = p?.x ?? (prev.ball[0] - mx) / 10,
     z = p?.z ?? (prev.ball[1] - mz) / 10;
   for (let i = 1; i <= samples; i++) {
     const t = start + (i * seconds) / samples;
-    const f = interpolateFrame(frames, t, interval)!;
+    const f = playFrame(frames, t, interval)!;
     const [bx, bz] = p
       ? passSpot(p, t, 1)
       : ([(f.ball[0] - mx) / 10, (f.ball[1] - mz) / 10] as const);
