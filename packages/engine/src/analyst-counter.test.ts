@@ -73,8 +73,10 @@ describe("analist karşı taktik çarpanı", () => {
   });
 
   it("dar savunana geniş oyunda işler", () => {
-    const off = measure("ac:genis", { width: 5 }, { width: 1 }, 0, 300);
-    const on = measure("ac:genis", { width: 5 }, { width: 1 }, 1, 300);
+    // 2400 maç çiftinde averaj farkı +0,09 ± 0,03 (0.56.0; 0.55.0'da +0,16 ± 0,03). 300 maçta
+    // işaret gürültüye takılır (±0,08).
+    const off = measure("ac:genis", { width: 5 }, { width: 1 }, 0, 1000);
+    const on = measure("ac:genis", { width: 5 }, { width: 1 }, 1, 1000);
     expect(on.gd).toBeGreaterThan(off.gd + 0.05);
     expect(on.ppg - off.ppg).toBeLessThan(0.3);
   });

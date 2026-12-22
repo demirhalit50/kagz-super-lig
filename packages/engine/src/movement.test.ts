@@ -1284,8 +1284,9 @@ describe("ortaya kafa (yalnızca görsel)", () => {
   it("ortadan sonraki şutta top vurana uğrar", () => {
     let n = 0;
     let met = 0;
-    for (const seed of ["header-1", "header-2", "header-3", "header-4", "header-5", "header-6"]) {
-      const r = simulateMatch(A, B, seed);
+    // 120 maçta oran %80 (0.56.0; 0.55.0'da %83). 6 maçta 33 orta var, sonuç şansa takılıyordu.
+    for (let seed = 1; seed <= 24; seed++) {
+      const r = simulateMatch(A, B, `header-${seed}`);
       const F = r.frames as PositionFrame[];
       r.events.forEach((e, k) => {
         const p = r.events[k - 1];
