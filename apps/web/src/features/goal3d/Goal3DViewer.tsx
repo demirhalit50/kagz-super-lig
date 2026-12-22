@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
+import { MatchSoundButton } from "@/features/audio/MatchSoundButton";
 import { lineupNames } from "@/features/match/report";
 import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
@@ -408,6 +409,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
             ))}
           </ul>
         )}
+        {!loading && <MatchSoundButton className="absolute right-2 bottom-3 z-10" />}
         <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
           <div ref={progressRef} className="h-full w-0 bg-home" />
         </div>

@@ -296,3 +296,38 @@ export function playWhistle(
   breath.stop(when + total + 0.05);
   tone.onended = () => env.disconnect();
 }
+
+/** Tribün marşının yankı süresi (sn) ve doğrudan / yankılı seviyesi. */
+const CHANT_ECHO_SECONDS = 1.9;
+const CHANT_DRY = 0.3;
+const CHANT_WET = 0.45;
+
+/**
+ * Tribünden gelen marşın yolu: bas ve tiz kesilir (uzaktaki hoparlör ve kalabalık), stadyum
+ * yankısı eklenir. Dönen düğüme bağlanan parça `out`a böyle ulaşır.
+ */
+export function createChantBus(ctx: BaseAudioContext, out: AudioNode): AudioNode {
+  const input = ctx.createBiquadFilter();
+  input.type = "highpass";
+  input.frequency.value = 170;
+  const soft = ctx.createBiquadFilter();
+  soft.type = "lowpass";
+  soft.frequency.value = 2600;
+  input.connect(soft);
+  const dry = ctx.createGain();
+  dry.gain.value = CHANT_DRY;
+  soft.connect(dry).connect(out);
+
+  const length = Math.floor(ctx.sampleRate * CHANT_ECHO_SECONDS);
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const data = impulse.getChannelData(c);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
+  }
+  const echo = ctx.createConvolver();
+  echo.buffer = impulse;
+  const wet = ctx.createGain();
+  wet.gain.value = CHANT_WET;
+  soft.connect(echo).connect(wet).connect(out);
+  return input;
+}

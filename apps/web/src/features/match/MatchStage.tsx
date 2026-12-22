@@ -30,7 +30,13 @@ import {
   type ReactNode,
 } from "react";
 import { MascotView } from "@/components/Mascot";
-import { useEventCues, useMatchSongs, useMatchSoundscape } from "@/features/audio/hooks";
+import {
+  useCrowdChants,
+  useEventCues,
+  useMatchSongs,
+  useMatchSoundscape,
+} from "@/features/audio/hooks";
+import { MatchSoundButton } from "@/features/audio/MatchSoundButton";
 import { formatMinute } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { describeEvent } from "./commentary";
@@ -195,6 +201,7 @@ export function MatchStage({
   useMatchSoundscape(playing);
   const songs = useMatchSongs(homeClubId, awayClubId);
   useEventCues(events, count, t, playing, songs, seekKey);
+  useCrowdChants(songs, playing);
   const countT = count > 0 ? events[count - 1]!.t : 0;
   const live = useMemo(() => computeLiveStats(events, countT), [events, countT]);
   // Oyuncu değişikliklerinden sonra sahadaki dizilim (saha, top kimde, kondisyon).
@@ -372,6 +379,7 @@ export function MatchStage({
         badge={badge}
         compact={layout.mode !== "tall"}
       />
+      {frame && <MatchSoundButton className="absolute right-2 bottom-2 z-10" />}
       {failed && (
         <p
           role="status"
