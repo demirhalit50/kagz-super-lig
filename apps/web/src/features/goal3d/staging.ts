@@ -332,6 +332,50 @@ export function shotScenes(
   return { holds, grips };
 }
 
+/** Büyük fırsatı kaçıran oyuncu birkaç saniye olduğu yerde kalır (elleri başında, intent.ts). */
+export function regretScenes(
+  frames: PositionFrame[],
+  interval: number,
+  events: readonly MatchEvent[],
+  lineups: MatchLineups | null,
+): Hold[] {
+  const holds: Hold[] = [];
+  const end = (frames.length - 1) * interval;
+  events.forEach((e, i) => {
+    const result = events[i + 1];
+    if (e.type !== "shot" || !e.side || (e.xg ?? 0) < 0.12 || !result) return;
+    const next = events[i + 2];
+    const corner = result.type === "save" && next?.type === "corner";
+    if (result.type !== "miss" && !corner) return;
+    // Topla ilk iş onda değilse ve oyun gerçekten durduysa.
+    const resume = events.slice(i + 2).find((v) => v.t > result.t + 1);
+    if (resume && resume.t - result.t < 9) return;
+    const slot = lineupsAt(lineups, events as MatchEvent[], i)?.[e.side].find(
+      (p) => p.playerId === e.playerId,
+    )?.slot;
+    if (!slot || result.t + 10 > end) return;
+    const from = result.t + 1.3;
+    const f = interpolateFrame(frames, from, interval)!;
+    const x = f[e.side][2 * slot]!;
+    const y = f[e.side][2 * slot + 1]!;
+    holds.push({
+      side: e.side,
+      slot,
+      start: result.t + 0.6,
+      from,
+      until: result.t + 6.2,
+      end: result.t + 10,
+      x,
+      y,
+      dx: 0,
+      dy: 0,
+      slideX: 0,
+      slideY: 0,
+    });
+  });
+  return holds;
+}
+
 /** Uçuşun varışını kaydırır; ağlarda bekleyen ya da eldivenden seken top da oradan sürer. */
 function shift(legs: Leg[], k: number, dx: number, dy: number, net: boolean) {
   const leg = legs[k]!;

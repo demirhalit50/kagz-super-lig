@@ -3,9 +3,11 @@ import { ballCarrier, eventCountAt } from "../match/replay";
 import type { Movement } from "./spacing";
 
 export type Signal = {
-  kind: "offer" | "point" | "appeal" | "miss" | "organize" | "regret";
+  kind: "offer" | "point" | "appeal" | "miss" | "organize" | "regret" | "slam";
   weight: number;
   hand: number;
+  /** `slam`: yere vuruşun evresi (0–1; 0,5 yerde). */
+  beat?: number;
 };
 const ease = (x: number) => {
   const u = Math.max(0, Math.min(1, x));
@@ -58,8 +60,24 @@ export function signals(
   const e = events[k];
   if (!e?.side) return;
   const age = t - e.t;
+  // Sıradaki olay (kart hariç) başlarken tepki söner: oyuncu elleri başında oyuna dönmez.
+  const next = events.slice(k + 1, k + 8).find((v) => !/Card|substitution|addedTime/.test(v.type));
+  const fade = next ? ease((next.t - t) / 0.6) : 1;
   const other = e.side === "home" ? "away" : "home";
-  if (e.type === "miss" || e.type === "foul") {
+  const shot = events[k - 1];
+  if (e.type === "save" && next?.type === "corner" && shot?.type === "shot" && shot.side) {
+    // Çelinen büyük fırsat: vuran, topu kornere çelen kaleciye bakıp başını tutar.
+    const slot = lineups[shot.side].find((p) => p.playerId === shot.playerId)?.slot;
+    if (slot && (shot.xg ?? 0) >= 0.12)
+      put(shot.side, slot, "miss", pulse(age - 0.5, 5.6), slot % 2 ? 1 : -1);
+  } else if (e.type === "corner" && shot?.type === "save") {
+    const kick = events[k - 2];
+    const slot = kick?.side
+      ? lineups[kick.side].find((p) => p.playerId === kick.playerId)?.slot
+      : undefined;
+    if (kick?.side && slot && kick.type === "shot" && (kick.xg ?? 0) >= 0.12)
+      put(kick.side, slot, "miss", pulse(t - shot.t - 0.5, 5.6), slot % 2 ? 1 : -1);
+  } else if (e.type === "miss" || e.type === "foul") {
     const kick = events[k - 1];
     const id = e.type === "miss" && kick?.type === "shot" ? kick.playerId : e.playerId;
     const slot = lineups[e.side].find((p) => p.playerId === id)?.slot;
@@ -68,11 +86,21 @@ export function signals(
         e.side,
         slot,
         e.type === "miss" ? "miss" : "appeal",
-        pulse(age - (e.type === "miss" ? 0.18 : 1.02), 2.1),
+        // Kaçan fırsatta top auta çıkmıştır, faulde oyun durmuştur: tepki yakın planda da sürer.
+        fade * (e.type === "miss" ? pulse(age - 0.18, 6.4) : pulse(age - 1.02, 4.6)),
         slot % 2 ? 1 : -1,
       );
   } else if (e.type === "goal") {
-    put(other, 0, "regret", pulse(age - 1.1, 2.05), 1);
+    // Kaleci önce çöküp çimi yumruklar, sonra başı önde kalır; sevinç arasındaki kısa planda yine çöker.
+    const slam = Math.max(pulse(age - 3.2, 7), pulse(age - 23.5, 7.5));
+    if (slam > 0.02) {
+      put(other, 0, "slam", fade * slam, 1);
+      const p = players.get(other === "home" ? 0 : 11);
+      if (p) p.beat = (age / 2.2) % 1;
+    } else put(other, 0, "regret", fade * pulse(age - 1.1, 34), 1);
+    // Savunma da başı önde kalır; her biri biraz arayla.
+    for (let j = 1; j < 11; j++)
+      if (j % 3 !== 2) put(other, j, "regret", fade * 0.8 * pulse(age - 1.6 - 0.35 * j, 14 + j), 1);
   } else if (carrier && open.has(e.type) && carrier.side === e.side) {
     const period = Math.floor((age - 0.1) / 2.8);
     const start = e.t + 0.1 + period * 2.8;

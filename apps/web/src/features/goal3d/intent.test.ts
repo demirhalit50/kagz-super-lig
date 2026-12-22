@@ -51,7 +51,11 @@ it("aut ve faul tepkileri olay saatinden önce başlamaz, duran top eski taşıy
   const miss = { ...move, events: [event("shot"), event("miss", 1)] };
   expect(signals(miss, 0.99, player)).toBeUndefined();
   expect(signals(miss, 1.85, null)?.get(1)?.kind).toBe("miss");
-  expect(signals(miss, 4, null)).toBeUndefined();
+  expect(signals(miss, 4, null)?.get(1)?.weight).toBeCloseTo(1);
+  expect(signals(miss, 8, null)).toBeUndefined();
+  // Oyun yeniden başlarken eller iner.
+  const back = { ...miss, events: [...miss.events, event("goalKick", 4.1)] };
+  expect(signals(back, 4, null)?.get(1)?.weight ?? 0).toBeLessThan(0.2);
   const foul = { ...move, events: [event("dribble"), event("foul", 2), event("yellowCard", 2)] };
   expect(playingCarrier(foul, 1.2)).toEqual(player);
   expect(playingCarrier(foul, 2.2, player)).toBeNull();

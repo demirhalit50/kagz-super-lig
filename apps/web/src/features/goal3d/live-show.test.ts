@@ -136,7 +136,9 @@ describe("yayın yönetmeni", () => {
     for (const { track } of matches)
       for (const shot of track.shots) {
         const [x, z] = "x" in shot ? [(shot.x - 525) / 10, (shot.y - 340) / 10] : [40, 33];
-        const { pos } = shotView(shot, shot.from + 1, x, z, 1);
+        // İkinci yarıda saha çevrilir: değişiklik hep karşı kenardadır.
+        const m = shot.kind === "sub" && z > 0 ? -1 : 1;
+        const { pos } = shotView(shot, shot.from + 1, m * x, m * z, m);
         expect(Math.abs(pos[0])).toBeLessThan(62);
         expect(Math.abs(pos[2])).toBeLessThan(43);
         if (shot.kind === "foul" || shot.kind === "party")
