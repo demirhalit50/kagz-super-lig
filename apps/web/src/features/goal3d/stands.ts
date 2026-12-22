@@ -195,19 +195,31 @@ export function buildStands(
       roughness: 0.8,
     }),
   };
-  for (const r of standRows(endGap)) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(...r.size), concrete);
-    step.position.set(...r.center);
+  // Aynı malzemeli sabit basamakları her tribünde birleştir. Dört yön ayrı
+  // kalır, kamera arkasındaki tribünler hâlâ elenebilir.
+  const rows = standRows(endGap);
+  for (const side of ["north", "south", "west", "east"] as const) {
+    const steps: THREE.BufferGeometry[] = [];
+    const strips: THREE.BufferGeometry[] = [];
+    const horizontal = side === "north" || side === "south";
+    for (const r of rows) {
+      if (r.side !== side) continue;
+      steps.push(new THREE.BoxGeometry(...r.size).translate(...r.center));
+      strips.push(
+        new THREE.BoxGeometry(
+          horizontal ? r.size[0] : 0.35,
+          0.12,
+          horizontal ? 0.35 : r.size[2],
+        ).translate(r.center[0], r.size[1] + 0.06, r.center[2]),
+      );
+    }
+    const step = new THREE.Mesh(mergeGeometries(steps), concrete);
     step.receiveShadow = true;
-    group.add(step);
-    const side = r.side === "east" ? "away" : "home";
-    const horizontal = r.side === "north" || r.side === "south";
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(horizontal ? r.size[0] : 0.35, 0.12, horizontal ? 0.35 : r.size[2]),
-      seatMat[side],
+    group.add(
+      step,
+      new THREE.Mesh(mergeGeometries(strips), seatMat[side === "east" ? "away" : "home"]),
     );
-    strip.position.set(r.center[0], r.size[1] + 0.06, r.center[2]);
-    group.add(strip);
+    for (const part of [...steps, ...strips]) part.dispose();
   }
 
   // Seyirci: pozlara göre birkaç InstancedMesh; renk forma renginden, zıplama gölgelendiricide.
@@ -218,6 +230,15 @@ export function buildStands(
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
+    // Uzakta tek piksele inen seyircilerin ışık farklarını yumuşat.
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      float distanceFade = smoothstep(35., 95., length(vViewPosition));
+      outgoingLight = mix(outgoingLight, vec3(.095,.105,.125), .19*distanceFade);
+      #include <opaque_fragment>
+    `,
+    );
     s.vertexShader =
       "uniform float uCheer;\nuniform float uTime;\nattribute float aPhase;\nattribute vec3 aScarf;\n" +
       CROWD_GLSL +

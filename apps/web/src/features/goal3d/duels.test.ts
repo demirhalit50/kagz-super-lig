@@ -272,3 +272,22 @@ it("şut öncesi hızla yaklaşan savunmacı kaymadan son adımda müdahale eder
   expect(groundPlay(frame, contacts, hit.at - 0.21, 0).cues.home[1]?.kind).toBe("brace");
   expect(groundPlay(frame, contacts, hit.at, 0).cues.home[1]?.kind).toBe("poke");
 });
+
+it("omuzdan ayrılma iki oyuncuda aynı anda başlar, müdahale uydurmaz", () => {
+  const close = { ...frame, t: 2, away: [0, 0, 508, 340] };
+  const run = frames.map((f) => ({ ...f, away: [0, 0, 508 + Math.max(0, f.t - 2) * 62, 340] }));
+  const copy = structuredClone(run);
+  const { cues } = groundPlay(
+    close,
+    [],
+    2,
+    0,
+    false,
+    { frames: run, interval: 0.5, lineups: initial },
+    { side: "home", slot: 1 },
+  );
+  expect(cues.home[1]?.pressure?.release).toBeGreaterThan(0.6);
+  expect(cues.away[1]?.pressure?.release).toEqual(cues.home[1]?.pressure?.release);
+  expect(cues.away[1]?.kind).toBe("press");
+  expect(run).toEqual(copy);
+});

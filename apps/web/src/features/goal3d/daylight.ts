@@ -59,13 +59,13 @@ export function daylight(
         `
       vec3 world=pitchPosition();
       float shelter=roofShade(world)*uShelter;
-      outgoingLight*=mix(vec3(1.),vec3(.38,.50,.74),shelter);
+      outgoingLight*=mix(vec3(1.),vec3(.48,.56,.71),shelter);
       // Gece: saha projektörle dolu, çizgi dışı karanlığa iner.
       float beyond=length(max(abs(world.xz)-vec2(52.5,34.),0.));
       // Dört köşe projektörünün sahaya düşen geniş ışık havuzları: ortası ve köşeler parlak,
       // aralar biraz loş (gece yayınlarındaki dalgalı aydınlık).
       vec2 pool=abs(world.xz)-vec2(30.,19.);
-      float lit=.7+.26*exp(-dot(pool,pool)/900.)+.08*exp(-dot(world.xz,world.xz)/700.);
+      float lit=.76+.20*exp(-dot(pool,pool)/900.)+.08*exp(-dot(world.xz,world.xz)/700.);
       outgoingLight*=mix(1.,lit*mix(1.,.45,smoothstep(0.,13.,beyond)),uNight);
       #include <opaque_fragment>
     `,
@@ -100,7 +100,7 @@ export function daylight(
       float lane=mod(floor(p.x/5.25+.5),2.)*2.-1.;
       float mow=lane*(.64+.36*toCam.x);
       float cross=(mod(floor(p.y/5.67+.5),2.)*2.-1.)*toCam.y;
-      vec3 grass=vec3(.04,.178,.046)*(1.+.27*mow+.05*cross);
+      vec3 grass=vec3(.048,.19,.055)*(1.+.19*mow+.04*cross);
       grass*=1.+(leaf-1.)*.45+broad*.6;
       grass*=1.+clamp((blade-.23)*.9,-.15,.18);
       grass*=mix(.9,1.09,smoothstep(.12,.34,macro));
@@ -159,7 +159,7 @@ function rimLight(mat: THREE.MeshStandardMaterial) {
       `
       float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
       float rim=pow(1.-facing,3.2);
-      outgoingLight+=vec3(1.,.97,.9)*rim*(.07+.25*dot(outgoingLight,vec3(.33)));
+      outgoingLight+=vec3(1.,.97,.9)*rim*(.045+.16*dot(outgoingLight,vec3(.33)));
       #include <opaque_fragment>
     `,
     );

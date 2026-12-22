@@ -231,7 +231,8 @@ export function hairMaterial(hair: number) {
      #include <color_fragment>
      float a=vFibre.x*43.9823+sin(vFibre.y*4.);
      float strands=(.26*sin(a)+.18*cos(a*2.))* (1.-smoothstep(.3,2.5,fwidth(a)));
-     diffuseColor.rgb*=1.+strands;
+     float root=smoothstep(.0,.47,vFibre.y);
+     diffuseColor.rgb*=(.72+.39*root)*(1.+strands);
    `,
       );
   };

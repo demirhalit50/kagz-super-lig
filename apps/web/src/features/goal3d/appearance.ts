@@ -136,12 +136,11 @@ float digitMask(vec2 q, int d) {
   if ((m & 64) != 0 && abs(q.y - 0.5) < t * 0.28) hit = 1.0;
   return hit;
 }
-float numberMask(vec3 p) {
-  if (uNumber < 0 || p.z > -0.05 || abs(p.x) > 0.17) return 0.0;
+float printMask(vec2 p) {
   // Arkadan bakan için sağ, -x yönüdür.
   float u = -p.x;
-  float v = (p.y - 1.1) / 0.17;
-  float w = 0.094;
+  float v = (p.y - 1.09) / 0.21;
+  float w = 0.112;
   float gap = 0.02;
   if (uNumber < 10) return digitMask(vec2((u + w * 0.5) / w, v), uNumber);
   float left = -(w + gap * 0.5);
@@ -149,6 +148,14 @@ float numberMask(vec3 p) {
     digitMask(vec2((u - left) / w, v), uNumber / 10),
     digitMask(vec2((u - gap * 0.5) / w, v), uNumber - (uNumber / 10) * 10)
   );
+}
+float numberMask(vec3 p) {
+  vec2 dx = dFdx(p.xy)*.25;
+  vec2 dy = dFdy(p.xy)*.25;
+  if (uNumber < 0 || p.z > -.05 || abs(p.x) > .17 || abs(p.y-1.195) > .16) return 0.;
+  // Yalnızca sırt baskısında dört alt örnek. Küçük rakamlarda titreşimi bastır.
+  return .25*(printMask(p.xy+dx+dy)+printMask(p.xy+dx-dy)
+             +printMask(p.xy-dx+dy)+printMask(p.xy-dx-dy));
 }
 float collarMask(vec3 p) {
   if (abs(p.x) > 0.15) return 0.0;
@@ -237,7 +244,10 @@ vec3 outfit(vec3 p){
   if(x>.355){
     if(uKeeper>0.5 && x>.718) {
        if(x<.759)return uSecondary;
-       return mix(vec3(.91),uBoot,band(x-.802,.016)+band(x-.858,.006));
+       float strap=band(x-.777,.018);
+       float pad=band(x-.831,.009)+band(x-.865,.008);
+       vec3 latex=mix(vec3(.84,.87,.93),uBoot,.75*pad);
+       return mix(latex,uPrimary,strap)*(.84+.16*smoothstep(.751,.81,x));
     }
     if(uTape>0.5&&p.x>.698&&p.x<.743)return vec3(.85,.86,.89);
     return uSkin;
@@ -301,12 +311,23 @@ vec3 outfit(vec3 p){
   if(y>.59){
     vec3 c=mix(uSecondary,uPrimary,band(y-.619,.009)+band(y-.644,.003));
     if(x>.167)c=mix(c,uPrimary,band(p.z+.023,.018));
+    // Aynı basım maskesi şortun önünde de kullanılır.
+    if(p.z>.022 && p.x>.045 && p.x<.2 && y<.836){
+      vec3 printPoint=vec3((.122-p.x)*1.85,(y-.737)*1.85+1.195,-.1);
+      c=mix(c,uPrimary,numberMask(printPoint));
+    }
     float crease=sin(64.*x+5.*sin(6.*y)+uDrape.x);
     c*=1.-.28*band(y-.603,.002)-.22*smoothstep(.93,.98,y);
     return c*(.91+.115*crease+.052*sin(112.*y-42.*x+uDrape.y));
   }
   if(y>.477)return uSkin*(.76+.24*smoothstep(.48,.52,y))*(1.-.23*smoothstep(.556,.59,y));
-  if(y>.126)return mix(uPrimary,uSecondary,band(y-.453,.011)+band(y-.427,.004));
+  if(y>.126){
+    float rib=1.-smoothstep(.001,.004,fwidth(x));
+    float knit=.032*cos(1190.*x)*rib;
+    float folds=sin(192.*y+21.*p.x)*.082*(1.-smoothstep(.14,.24,y));
+    float welt=band(y-.46,.017)+band(y-.425,.004);
+    return mix(uPrimary,uSecondary,welt)*(.96+knit+folds-.15*band(y-.44,.003));
+  }
   if(y<.07)discard;
   float lace=band(mod(p.z+.10,.018)-.009,.002)*step(-.03,p.z)*step(p.z,.046)*step(.07,y);
   return mix(uBoot,vec3(.95),max(lace,band(y-.055-.27*p.z,.008)));
@@ -563,7 +584,10 @@ export function dressPlayer(
     profile.uBlink.value = state.blink;
     const flow = THREE.MathUtils.smoothstep(speed, 0.4, 7);
     const beat = stride * Math.PI * 2;
-    profile.uDrape.value.set(flow * Math.sin(beat - 0.48), flow * Math.sin(2 * beat - 0.75));
+    profile.uDrape.value.set(
+      flow * Math.sin(beat - 0.48),
+      flow * Math.sin(2 * beat - 0.75) + (1 - flow) * 0.34 * Math.sin(t * 3.4 + blinkSeed),
+    );
     if (!face?.morphTargetInfluences || !face.morphTargetDictionary) return;
     for (const key in state) {
       const i = face.morphTargetDictionary[key];

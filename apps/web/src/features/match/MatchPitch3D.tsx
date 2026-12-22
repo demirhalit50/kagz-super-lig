@@ -205,7 +205,7 @@ export function MatchPitch3D({
       ballHeight: motion.height(t, frame),
       contacts: motion.contacts,
       swapped,
-      movement: { frames, interval, lineups, sentOff },
+      movement: { frames, interval, lineups, sentOff, events },
       live: { carrier, lineups, sentOff, cheerT, cheerSide, condition },
     };
     try {
@@ -217,6 +217,7 @@ export function MatchPitch3D({
   }, [
     ready,
     sizeVersion,
+    events,
     frames,
     interval,
     condition,

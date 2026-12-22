@@ -15,6 +15,7 @@ import { spacePlayers, type Movement } from "./spacing";
 type Player = { side: Side; slot: number };
 type Point = [number, number];
 type Contact = {
+  high?: { time: number; kind: "chest" | "thigh"; yaw: number };
   seq?: number;
   kind: "control" | "cut" | "poke";
   at: number;
@@ -30,7 +31,15 @@ type Contact = {
   foot: number;
 };
 export interface DuelCue {
-  pressure?: { x: number; z: number; load: number; impact: number; shield: boolean };
+  high?: "chest" | "thigh";
+  pressure?: {
+    x: number;
+    z: number;
+    load: number;
+    impact: number;
+    shield: boolean;
+    release?: number;
+  };
   kind: Contact["kind"] | "press" | "brace" | "stumble" | "reach" | "slide" | "carry";
   weight: number;
   elapsed: number;
@@ -318,7 +327,34 @@ export function planDuels(
         ),
       );
     }
+    // Düşen uzun pası, ayak kontrolünden önce erişebildiği ilk yükseklikte karşıla.
+    // Şuta çevrilen ortalar ve ilk vuruşun kendisi ayrı planda kalır.
+    let high: Contact["high"];
+    if (
+      kind === "control" &&
+      e.type === "longBall" &&
+      !trap &&
+      next - at > 0.42 &&
+      nextEvent?.type !== "shot"
+    ) {
+      const inbound = playFrame(frames, at - 0.34, interval)!;
+      const dir = minus(inbound.ball, pos);
+      for (let j = 0; j <= 24; j++) {
+        const time = at - 0.36 + j * 0.015;
+        if (time < e.t + 0.18) continue;
+        const sample = playFrame(frames, time, interval)!;
+        const h = (sample.ballHeight ?? 0) / 10;
+        if (h < 0.64 || h > 1.46 || h >= (inbound.ballHeight ?? 0) / 10) continue;
+        const chest = h > 1.13;
+        const delta = minus(sample.ball, position(sample, player));
+        if (length(delta) > (chest ? 9.2 : 10.1) || length(dir) < 4) continue;
+        if (delta[0] * dir[0] + delta[1] * dir[1] < -1) continue;
+        high = { time, kind: chest ? "chest" : "thigh", yaw: Math.atan2(...dir) };
+        break;
+      }
+    }
     result.push({
+      high,
       lead,
       trap,
       seq: e.seq,
@@ -361,7 +397,83 @@ export function groundPlay(
     away: [],
   };
   const mirror = swapped ? -1 : 1;
-  let view = spacePlayers(frame, t, mirror, motion);
+  // Temiz müdahale sonrası topu kaybeden oyuncu dış tabana
+  // basıp yana çıkar. Çıkışı olay temasındaki eksene sabitle.
+  let shifted = frame;
+  if (motion?.frames.length)
+    for (const c of contacts) {
+      if (c.kind !== "poke" || !c.rival || t < c.at || t >= c.until) continue;
+      const age = t - c.at;
+      const end = Math.min(0.92, c.until - c.at);
+      const weight =
+        ease(0, Math.min(0.24, end * 0.45), age) * (1 - ease(Math.min(0.27, end * 0.5), end, age));
+      if (!weight) continue;
+      const f = playFrame(motion.frames, c.at, motion.interval)!;
+      const delta = minus(position(f, c.rival), position(f, c.player));
+      if (length(delta) > 15 || length(minus(f.ball, position(f, c.rival))) > 14) continue;
+      const { side, slot } = c.rival;
+      const j = 2 * slot;
+      const direction = unit(delta, [c.facing[1] * c.foot, -c.facing[0] * c.foot]);
+      const step = mirror * weight * (c.slide ? 6.4 : 3.5 + 1.8 * (c.close ?? 0));
+      if (shifted === frame)
+        shifted = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
+      shifted[side][j] = Math.max(0, Math.min(PITCH_LENGTH, frame[side][j]! + step * direction[0]));
+      shifted[side][j + 1] = Math.max(
+        0,
+        Math.min(PITCH_WIDTH, frame[side][j + 1]! + step * direction[1]),
+      );
+    }
+  // Aynı topa kapanan üç savunmacının hepsini müdahaleye sokma.
+  // İlk rakibe ve yaklaşan temasa dokunmadan diğerlerini pas yoluna aç.
+  if (carrier?.slot && motion?.frames.length && height < 0.4) {
+    const side = carrier.side === "home" ? "away" : "home";
+    const [cx, cz] = position(frame, carrier);
+    if (Math.hypot(cx - frame.ball[0], cz - frame.ball[1]) < 13) {
+      for (let j = 2; j < frame[side].length; j += 2) {
+        const x = frame[side][j]!,
+          z = frame[side][j + 1]!,
+          dx = x - cx,
+          dz = z - cz;
+        const d = Math.hypot(dx, dz);
+        if (!(d > 3 && d < 40 && x > 0 && z > 0)) continue;
+        let free = 1;
+        for (const c of contacts)
+          if (
+            (c.player.side === side && c.player.slot === j / 2) ||
+            (c.rival?.side === side && c.rival.slot === j / 2)
+          ) {
+            free = Math.min(
+              free,
+              1 - ease(c.at - 0.75, c.at - 0.31, t) * (1 - ease(c.until, c.until + 0.42, t)),
+            );
+          }
+        let nearer = 40;
+        for (let k = 2; k < frame[side].length; k += 2)
+          if (j !== k) {
+            const id = motion.lineups?.[side].find((p) => p.slot === k / 2)?.playerId;
+            if (id && motion.sentOff?.has(id)) continue;
+            nearer = Math.min(nearer, Math.hypot(frame[side][k]! - cx, frame[side][k + 1]! - cz));
+          }
+        const room =
+          free *
+          ease(3, 8, d) *
+          ease(0, 9, d - nearer) *
+          (1 - ease(10, 25, nearer)) *
+          (1 - ease(14, 40, d)) *
+          (1 - ease(6, 13, Math.hypot(cx - frame.ball[0], cz - frame.ball[1])));
+        if (room <= 0) continue;
+        if (shifted === frame)
+          shifted = { ...frame, home: frame.home.slice(), away: frame.away.slice() };
+        const move = (room * Math.min(13, Math.max(0, 34 - d))) / d;
+        shifted[side][j] = Math.max(0, Math.min(PITCH_LENGTH, shifted[side][j]! + move * dx));
+        shifted[side][j + 1] = Math.max(
+          0,
+          Math.min(PITCH_WIDTH, shifted[side][j + 1]! + move * dz),
+        );
+      }
+    }
+  }
+  let view = spacePlayers(shifted, t, mirror, motion);
   const low = 1 - ease(0.12, 0.35, height);
   let total = 0,
     dx = 0,
@@ -382,9 +494,24 @@ export function groundPlay(
     lead,
     trap,
     cushion = 0,
+    high,
     close = 0,
   } of contacts) {
     const dt = t - at;
+    if (high) {
+      const age = t - high.time;
+      const weight = ease(-0.29, -0.035, age) * (1 - ease(0.02, 0.2, age));
+      if (weight > 0 && height <= 4.8 && weight > (cues[player.side][player.slot]?.weight ?? 0)) {
+        cues[player.side][player.slot] = {
+          kind: "control",
+          high: high.kind,
+          foot,
+          elapsed: age,
+          weight,
+          yaw: high.yaw + (swapped ? Math.PI : 0),
+        };
+      }
+    }
     if ((!low && !(slide && dt >= 0)) || dt < (kind === "poke" ? -1.45 : -0.35) || t >= until)
       continue;
     const dir: Point = [mirror * facing[0], mirror * facing[1]];
@@ -473,7 +600,7 @@ export function groundPlay(
         : kind === "cut"
           ? 4.6 + 2 * ease(0, 0.28, dt)
           : 5.5 + 1.6 * ease(0, 0.17, dt);
-    const offset = foot * (kind === "cut" ? -2.75 + 7.4 * ease(-0.055, 0.215, dt) : 1.6);
+    const offset = foot * (kind === "cut" ? -3.65 + 9.3 * ease(-0.055, 0.215, dt) : 1.6);
     const goal: Point = [
       base[0] + dir[0] * reach + dir[1] * offset,
       base[1] + dir[1] * reach - dir[0] * offset,
@@ -567,6 +694,11 @@ export function groundPlay(
         const before = playFrame(motion.frames, frame.t - 0.18, motion.interval)!;
         const prior = length(minus(position(before, rival), position(before, carrier)));
         const impact = ease(0.65, 5, (prior - best) / 1.8);
+        // Aynı temasın iki oyuncusunda da ilk darbe ve ayrılma
+        // evresini aynı iki kayıt örneğinden bul.
+        const after = playFrame(motion.frames, frame.t + 0.2, motion.interval)!;
+        const nextGap = length(minus(position(after, rival), position(after, carrier)));
+        const release = ease(0.7, 5.2, (nextGap - best) / 2) * (1 - impact);
         const load = low * (1 - ease(7.4, 12, best)) * (1 - ease(8, 13, gap));
         function engage(p: Player, sign: number) {
           const cue: DuelCue = cues[p.side][p.slot] ?? {
@@ -576,11 +708,62 @@ export function groundPlay(
             foot: 1,
             yaw: 0,
           };
-          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, shield: sign > 0 };
+          cue.pressure = { x: sign * dx, z: sign * dz, load, impact, release, shield: sign > 0 };
           cues[p.side][p.slot] = cue;
         }
         engage(carrier, 1);
         engage(rival, -1);
+      }
+    }
+  }
+  // Topsuz iki rakip de omuz omuza koşabilir. Baskıyı yalnız
+  // en yakın iki oyuncuya ver, ikiliye hayali bir top kapma atama.
+  if (motion?.frames.length && carrier) {
+    for (let j = 2; j < view.home.length; j += 2) {
+      if (cues.home[j / 2]) continue;
+      const x = view.home[j]!,
+        z = view.home[j + 1]!;
+      if (Math.hypot(x - view.ball[0], z - view.ball[1]) > 220 || !x || !z) continue;
+      let best = 13.5,
+        r = 0;
+      for (let k = 2; k < view.away.length; k += 2) {
+        const d = Math.hypot(x - view.away[k]!, z - view.away[k + 1]!);
+        if (d < best && d > 1 && !cues.away[k / 2]) {
+          best = d;
+          r = k;
+        }
+      }
+      if (!r || Math.hypot(view.away[r]! - view.ball[0], view.away[r + 1]! - view.ball[1]) < 15)
+        continue;
+      const valid = (s: Side, i: number) => {
+        const id = motion.lineups?.[s].find((p) => p.slot === i / 2)?.playerId;
+        return !id || !motion.sentOff?.has(id);
+      };
+      if (!valid("home", j) || !valid("away", r)) continue;
+      const prior = playFrame(motion.frames, frame.t - 0.2, motion.interval)!;
+      const old = Math.hypot(
+        prior.home[j]! - prior.away[r]!,
+        prior.home[j + 1]! - prior.away[r + 1]!,
+      );
+      const load = 0.78 * (1 - ease(8.2, 13.5, best));
+      if (load < 0.02 || old > 38) continue;
+      for (const side of ["home", "away"] as const) {
+        const s = side === "home" ? 1 : -1;
+        cues[side][(s === 1 ? j : r) / 2] = {
+          kind: "press",
+          elapsed: 0,
+          weight: 0,
+          foot: 1,
+          yaw: 0,
+          pressure: {
+            x: (s * (view.away[r]! - x)) / best,
+            z: (s * (view.away[r + 1]! - z)) / best,
+            load,
+            impact: ease(1, 10, old - best),
+            release: ease(1, 6, best - old),
+            shield: side === carrier.side,
+          },
+        };
       }
     }
   }

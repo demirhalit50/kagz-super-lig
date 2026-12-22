@@ -113,6 +113,11 @@ export function createBall() {
     geometry,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.43, emissive: 0x262c36 }),
   );
+  // Uzakta koyu paneller tek piksele düştüğünde topun ortalama parlaklığını koru.
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const far = THREE.MathUtils.smoothstep(camera.position.distanceTo(mesh.position), 12, 48);
+    mesh.material.emissiveIntensity = 1 + 3 * far;
+  };
   mesh.castShadow = true;
   const axis = new THREE.Vector3();
   let lastX = 0,

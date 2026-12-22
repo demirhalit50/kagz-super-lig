@@ -1,5 +1,14 @@
+import { planIntervention, openFinish, type KeeperPlan } from "./keeper-plan";
+import {
+  variation,
+  finishHeight,
+  finishTarget,
+  saveStep,
+  stepOffset,
+  type SideStep,
+} from "./placement";
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
-import { markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
+import { recoverHeader, markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { approachPlan, type ApproachPlan } from "./shot-steps";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
@@ -19,7 +28,7 @@ import {
   type ShotKind,
   type Side,
 } from "@kagz/shared";
-import { lineupsAt, sentOffIds } from "@/features/match/replay";
+import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
 import { playFrame, saveTime } from "./play-track";
 import { FOUL_LEAD } from "./staging";
 
@@ -166,7 +175,7 @@ const ARC_PEAK: Partial<Record<MatchEvent["type"], number>> = {
 const MAX_GOAL_HEIGHT = 2.2;
 
 /** Şutun karelerdeki uçuşu (maç saati, sn): topun ayaktan çıktığı ve kaleciye / kaleye vardığı an. */
-type ShotTiming = readonly [number, number, DrivenShot?];
+type ShotTiming = readonly [number, number, DrivenShot?, number?];
 export type ShotFlights = ReadonlyMap<number, ShotTiming>;
 
 /**
@@ -204,7 +213,20 @@ export function ballHeight(
   else if (late && (events[i]?.type === "goal" || events[i]?.type === "save")) {
     // Ağlara giren top, girdiği yükseklikten yere düşer.
     const fall = t - late[1];
-    return Math.max(0, shotEnd(before!, events[i]!) - (GRAVITY / 2) * fall * fall);
+    // Yakın ikinci şutta topu vuruş anına kadar yere indir. Çelme
+    // yüksekliği ve ikinci şutun çıkış saati aynı yayda birleşir.
+    if (events[i]?.type === "save" && upcoming?.type === "shot" && upcoming.shotKind === "foot") {
+      const dt = (flights?.get(upcoming.seq)?.[0] ?? upcoming.t) - late[1];
+      if (dt > 0 && dt <= 2 && fall <= dt) {
+        const y = late[2]?.height ?? late[3] ?? shotEnd(before!, events[i]!);
+        const u = fall / dt;
+        return (1 - u) * (y + Math.min(1.6, (GRAVITY / 2) * dt * dt) * u);
+      }
+    }
+    return Math.max(
+      0,
+      (late[2]?.height ?? late[3] ?? shotEnd(before!, events[i]!)) - (GRAVITY / 2) * fall * fall,
+    );
   }
   const e = events[i];
   const next = events[i + 1];
@@ -230,18 +252,13 @@ export function ballHeight(
   if (e.type === "longThrow") return THROW_IN_HEIGHT * (1 - s) + arc(LONG_THROW_PEAK);
   if (e.type === "shot") {
     if (t < t0) return recorded ?? 0;
-    const start =
-      e.shotKind === "header"
-        ? 1.65
-        : e.shotKind === "bicycle"
-          ? 1.35
-          : e.shotKind === "volley"
-            ? 0.65
-            : 0;
-    // İki temas yüksekliğini sağlayan balistik yay. Eski kayıtlarda bekleme süresini
-    // uçuş sayma. Üst direk sınırı yalnızca çizgide geçerli, tepede değil.
-    const duration = Math.min(2, Math.max(0, t1 - t0));
-    return start * (1 - s) + shotEnd(e, next) * s + (GRAVITY / 2) * duration ** 2 * s * (1 - s);
+    // Kayıttaki kurtarış olayı eldiven temasından sonra da gelebilir.
+    // Aradaki karelerde eski şut yüksekliğine bir anlığına sıçrama.
+    const flight = flights?.get(e.seq);
+    if (next.type === "save" && flight?.[2] && t >= t1) {
+      return Math.max(0, flight[2].height - (GRAVITY / 2) * (t - t1) ** 2);
+    }
+    return shotArc(e.shotKind, flight?.[3] ?? shotEnd(e, next), t1 - t0, s);
   }
   const peak = ARC_PEAK[e.type];
   if (!peak) return 0;
@@ -255,6 +272,13 @@ export function ballHeight(
     return peak * 4 * f * (1 - f);
   }
   return arc(peak);
+}
+
+// Yolu doğrudan örneklenmeyen eski vuruşlarda da kaleci ve top aynı yayı kullanır.
+function shotArc(kind: ShotKind | null | undefined, end: number, seconds: number, s: number) {
+  const start = kind === "header" ? 1.65 : kind === "volley" ? 0.65 : kind === "bicycle" ? 1.35 : 0;
+  const duration = Math.min(2, Math.max(0, seconds));
+  return start * (1 - s) + end * s + (GRAVITY / 2) * duration ** 2 * s * (1 - s);
 }
 
 /** Şutun kaleye vardığı yükseklik (m): golde zorluk yüksekse köşeye; kaçanda olay sırasından. */
@@ -369,8 +393,10 @@ export interface ClipAction {
   kick?: { foot: number; power: number; height: number; pass?: "first" | "open" | "return" };
   /** Golde top kaleciyi geçtikten sonra da ağlara doğru yol alır. */
   lineAt?: number;
+  /** Vuruş anında top kaleciyi zaten geçmiş. Çizgiyi izle, dalış üretme. */
+  passedKeeper?: boolean;
   /** Temasta kaleciye göre yanal mesafe ve topun yerden yüksekliği (m). */
-  reach?: { lateral: number; height: number; side?: number };
+  reach?: { lateral: number; height: number; side?: number; interceptHeight?: number };
   /** Kurtarışın bağlı olduğu şut ve kalecinin itişe başladığı maç saniyesi. */
   shotSeq?: number;
   reactAt?: number;
@@ -390,10 +416,13 @@ export interface ClipAction {
   /** Vuruşta temas noktası ve ilk 400 ms için kayıtlı yer değiştirme. */
   launch?: { x: number; z: number; dx: number; dz: number };
   /** Rakibin ayağından çıkıştan önce açı kapatma adımı. */
-  closeDown?: { release: number; step: number };
+  closeDown?: { release: number; step: number; hold?: number };
   /** Yana uzanıp tek eldivenin ucuyla çeldiği şut. */
   fingertip?: boolean;
   flight?: ShotPath;
+  sideStep?: SideStep;
+  keeperPlan?: KeeperPlan;
+  penaltySet?: { release: number };
   /** Sadece doğrudan ayakla şutlarda. Duran toptan orta ayrı kalır. */
   target?: { time: number; height: number; block?: boolean; woodwork?: boolean };
   drive?: DrivenShot;
@@ -509,6 +538,13 @@ export function clipActions(
         const off = sentOffIds(events, k);
         action.delivery = {
           shot: t,
+          servedAt:
+            prev?.type === "cross" &&
+            prev.side === side &&
+            prev.targetPlayerId &&
+            prev.targetPlayerId === e.playerId
+              ? prev.t
+              : undefined,
           end: next?.t ?? t,
           block: next?.type === "block",
           miss: next?.type === "miss",
@@ -781,19 +817,46 @@ export function alignActions(
       let lineAt: number | undefined;
       let previous: PositionFrame | undefined;
       const after = rebounds.get(a.shotSeq ?? -1);
-      // Şut sahnesi eldivene varış anını bilir; yoksa en yakın an aranır.
+      // İkinci vuruşun dönüşü gövdeye daha yakın olsa dahi ilk
+      // çelmenin arama aralığı ikinci şut atıldığı anda sona erer.
+      const nextShot =
+        a.reboundShot === undefined
+          ? undefined
+          : actions.find((k) => k.variant === a.reboundShot && KICKS.has(k.kind));
+      const until = nextShot
+        ? Math.min(
+            contact + SAVE_SEARCH.after,
+            Math.max(contact, nextShot.t + ACTION_LEAD[nextShot.kind] - SAMPLE),
+          )
+        : contact + SAVE_SEARCH.after;
+
+      const shotFrame =
+        a.kind === "concede" && a.shotSeq === undefined
+          ? (time: number) => interpolateFrame(frames, time, interval)!
+          : at;
       const met = a.kind === "concede" ? undefined : saveTime(frames, interval, a.shotSeq);
-      if (met !== undefined) hit = at(met);
-      else
+      // İkinci şutta daha sonraki taşıma hareketi kurtarış yerine geçmesin.
+      if (
+        after !== undefined &&
+        contact > after &&
+        a.kind !== "concede" &&
+        (met === undefined || Math.abs(met - contact) > interval * 0.5)
+      ) {
+        const raw = interpolateFrame(frames, contact, interval)!;
+        if (gap(raw, spot(raw, a)) < 2.5) hit = raw;
+      }
+      if (!hit && met !== undefined && met <= until && (after === undefined || met > after))
+        hit = at(met);
+      if (!hit)
         for (
           let t = Math.max(
             contact - SAVE_SEARCH.before,
             after === undefined ? -Infinity : after + SAMPLE,
           );
-          t <= contact + SAVE_SEARCH.after;
+          t <= until + 1e-7;
           t += SAMPLE
         ) {
-          const f = at(t);
+          const f = shotFrame(t);
           if (a.kind === "concede") {
             // Uçuşu kalecinin geçtiği dikey düzlemde zamanla. Topun kale çizgisine
             // varışını ayrı tut, aksi halde henüz havadayken ağlara düşmeye başlar.
@@ -804,7 +867,7 @@ export function alignActions(
               const before = previous.ball[0] - (goal ? line : spot(previous, a)[0]);
               const after = f.ball[0] - (goal ? line : kx);
               if (before * after > 0 || before === after) return f;
-              return at(previous.t + ((f.t - previous.t) * before) / (before - after));
+              return shotFrame(previous.t + ((f.t - previous.t) * before) / (before - after));
             };
             if (!hit && (line === 0 ? f.ball[0] <= kx : f.ball[0] >= kx)) hit = crossing(false);
             if (line === 0 ? f.ball[0] <= 0 : f.ball[0] >= line) {
@@ -819,7 +882,14 @@ export function alignActions(
           // İlk yakın karede durmak, yakın şutta henüz vurmadan kurtarışa yol açar.
           // Çapraz dönüşte top gövdeye en yakınken hâlâ eldivenden uzakta olabilir.
           const depth = after === undefined ? 0 : Math.abs(f.ball[0] - spot(f, a)[0]) / 10;
-          const cost = d + depth + Math.abs(t - contact) * 0.65;
+          const consecutive = after !== undefined || a.reboundShot !== undefined;
+          // Uzanan kalecide top gövdeye değil ele gider. Kaleci
+          // düzlemine varış ve kayıt zamanı yana uzaklıktan daha ayırt edicidir.
+          const cost = consecutive
+            ? (2 * Math.abs(f.ball[0] - spot(f, a)[0])) / 10 +
+              Math.max(0, d - 2.25) +
+              1.45 * Math.abs(t - contact)
+            : d + depth + Math.abs(t - contact) * 0.65;
           if (cost < best) {
             best = cost;
             hit = f;
@@ -840,6 +910,11 @@ export function alignActions(
         reach: {
           lateral,
           height: a.reach?.height ?? 1,
+          // Araya kaleci hatası veya kendi kalesine gol girdiyse
+          // yükseklik için bağlanmamış şut yerine kareyi kullan.
+          ...(a.kind === "concede" && a.shotSeq === undefined
+            ? { interceptHeight: (hit.ballHeight ?? 0) / 10 + 0.11 }
+            : {}),
           side: Math.sign(delta) * (a.side === "home" ? -1 : 1),
         },
       };
@@ -852,6 +927,12 @@ export function alignActions(
     const limit = save ? save.t + ACTION_LEAD[save.kind] : a.delivery.end + interval;
     const time = reception(a, a.delivery, frames, interval, limit);
     if (time !== undefined) aligned[i] = { ...a, t: time - ACTION_LEAD[a.kind] };
+    else if (a.delivery.shot < limit - 0.09 && recoverHeader(a, a.delivery, at, interval))
+      aligned[i] = {
+        ...a,
+        t: a.delivery.shot - ACTION_LEAD[a.kind],
+        delivery: { ...a.delivery, recoverAtBall: true },
+      };
     else aligned[i] = { ...a, delivery: undefined };
   }
   for (const save of aligned) {
@@ -874,10 +955,64 @@ export function alignActions(
     const seconds = hit - release;
     const [x, z] = toWorld(...at(release).ball);
     const end = save.lineAt ?? hit;
-    const [tx, tz] = toWorld(...at(end).ball);
+    const [tx, rawZ] =
+      rebounds.has(save.shotSeq) && save.kind !== "concede"
+        ? [save.toward.x, save.toward.z]
+        : toWorld(...at(end).ball);
+    const [keeperX, keeperZ] = toWorld(...spot(at(hit), save));
+    const second = rebounds.has(save.shotSeq);
+    const aim = {
+      seq: save.shotSeq,
+      release,
+      duration: end - release,
+      x,
+      z,
+      tx,
+      tz: rawZ,
+      keeperX,
+      keeperZ,
+    };
+    const goal = save.kind === "concede" && save.lineAt !== undefined && !kick.target?.woodwork;
+    let tz = goal ? finishTarget(aim) : rawZ;
+    const seed = variation(aim);
+    if (goal && kick.kind === "strike" && tz !== rawZ)
+      tz = openFinish(tz, x, z, tx, keeperX, keeperZ, seed);
+    if (kick.kind === "penaltyKick") {
+      save.penaltySet = { release };
+    }
+    // Kaleci topu tuttuysa yön değişimi için, çıkıştan önce kayıtlı
+    // konumuna dönmesine yetecek süre bulunmalı.
+    const shift =
+      !save.parry &&
+      !second &&
+      (save.kind === "catch" ||
+        save.kind === "dive" ||
+        (save.kind === "keeperBlock" && kick.kind === "penaltyKick"))
+        ? saveStep(aim)
+        : 0;
+    if (
+      shift &&
+      !aligned.some(
+        (a) =>
+          a !== save &&
+          a.side === save.side &&
+          a.slot === 0 &&
+          a.t + ACTION_LEAD[a.kind] > hit &&
+          a.t + ACTION_LEAD[a.kind] < hit + 0.8,
+      )
+    ) {
+      save.sideStep = {
+        start: Math.max(release + 0.13, hit - 0.72),
+        hit,
+        end: hit + 0.78,
+        offset: shift,
+      };
+      // Sahne eldiven için zaten küçük bir yanal pay bırakır. İki kere ekleme.
+      tz = keeperZ + shift;
+      save.toward = { ...save.toward, z: tz };
+    }
     const length = Math.hypot(tx - x, tz - z);
     // Kaleci şutu gördükten sonra yüklenir. Çok kısa uçuşta itiş süresi kısalır.
-    const second = rebounds.has(save.shotSeq);
     if (second) save.followUp = true;
     const delay = second ? 0.095 : Math.min(0.21, 0.14 + 0.05 * seconds);
     save.reactAt = Math.max(save.t, release + Math.min(delay, seconds * 0.55));
@@ -887,10 +1022,15 @@ export function alignActions(
     if (!second && distance > 1.3 && distance < 8.5 && kick.kind === "strike") {
       save.closeDown = {
         release,
-        step: Math.min(0.66, (distance - 1.3) * 0.24, (8.5 - distance) * 0.18),
+        step: Math.min(1.45, (distance - 1.3) * 0.48, (8.5 - distance) * 0.56),
       };
     }
     if (length < 2 || end <= release || length / (end - release) > 48) continue;
+    if (goal && tz !== rawZ && kick.target) {
+      const height = finishHeight(aim, kick.target.height);
+      kick.target = { ...kick.target, height };
+      save.reach = { ...save.reach, height };
+    }
     if (
       !save.parry &&
       (save.kind === "catch" || save.kind === "dive") &&
@@ -936,9 +1076,9 @@ export function alignActions(
     // Seyrek kayıtta kalecinin tutuşuyla uzun degaj aynı iki kare arasına
     // sığabilir. Eksik derinliği sadece yakın, kaleye yönelen tutuşlarda tamamla.
     const direction = save.side === "home" ? -1 : 1;
-    const [keeperX] = toWorld(...spot(at(hit), save));
+
     const depth = (keeperX - tx) * direction;
-    const extra =
+    let extra =
       save.kind === "catch" &&
       !save.parry &&
       (tx - x) * direction > 0 &&
@@ -948,6 +1088,62 @@ export function alignActions(
         ? (depth - 0.65) * direction
         : 0;
     save.fingertip = save.kind === "dive" && save.parry && save.reach.lateral >= 1.2;
+    if (
+      (kick.target || kick.delivery) &&
+      !kick.target?.woodwork &&
+      !kick.delivery?.preserveFlight
+    ) {
+      const choice = planIntervention(save, length, seconds, seed, kick.kind === "penaltyKick");
+      if (choice) {
+        // Merkeze yerleştirilmiş ham konumdan önce eldivenin ya da
+        // kramponun düzlemine gel. Son karede topu geriye çekmek gerekmesin.
+        const style = choice.plan.style;
+        const advance = save.parry ? 0 : Math.min(0.62, (save.closeDown?.step ?? 0) * 0.6);
+        const contactDepth =
+          style === "smother"
+            ? 0.83
+            : style === "split"
+              ? 0.91
+              : style === "palm" || style === "tip"
+                ? 0.31
+                : 0.68;
+        if (
+          Math.abs(depth) < 3 &&
+          !(
+            Math.abs(depth - 0.4) < 0.01 && saveTime(frames, interval, save.shotSeq) !== undefined
+          ) &&
+          (tx - x) * direction > 1.9 &&
+          (length + Math.abs(depth)) / seconds < 44 &&
+          !extra
+        ) {
+          extra = (depth - contactDepth - advance) * direction;
+          if (advance && save.closeDown) save.closeDown.hold = advance;
+        }
+        if (
+          style === "split" &&
+          !save.parry &&
+          !second &&
+          !save.sideStep &&
+          choice.plan.span < 0.6 &&
+          seconds >= 0.4
+        ) {
+          const offset = choice.plan.side * direction * (1.07 - choice.plan.span);
+          if (Math.abs(tz + offset) < 3.4) {
+            save.sideStep = { start: release + 0.1, hit, end: hit + 0.72, offset };
+            choice.plan.reachShare = 1;
+            choice.plan.span = 1.07;
+            tz += offset;
+            save.toward = { ...save.toward, z: tz };
+          }
+        }
+        save.keeperPlan = choice.plan;
+        save.fingertip = choice.plan.style === "tip";
+        save.regrip = choice.plan.style === "reflex" && !save.parry && length / seconds >= 18;
+        save.reach = { ...save.reach, height: choice.height };
+        if (kick.target) kick.target = { ...kick.target, height: choice.height };
+        if (kick.delivery) kick.delivery = { ...kick.delivery, height: choice.height };
+      }
+    }
     // Falso kısa şutta sınırlı kalır, açık ayak ve uzun uçuşta büyür.
     const curl =
       (kick.kick?.foot ?? 0) *
@@ -960,6 +1156,7 @@ export function alignActions(
       z,
       dx: tx - x,
       dz: tz - z,
+      placed: tz !== rawZ,
       drive: kick.kind === "strike" ? Math.max(0, ((kick.kick?.power ?? 0) - 0.74) / 0.26) : 0,
       curl: curl / length,
       deflection,
@@ -979,6 +1176,34 @@ export function alignActions(
   // Kayıtta çoğu zaman son adım ve şut aynı iki örneğe düşer.
   // Uçuşu, kalecinin hedefi kesinleştikten sonra tek bir temas noktasına bağla.
   for (const a of aligned) {
+    // Orta ve uzun topta da destek ayağını sabitle. Kayıtlı çıkış
+    // noktasını yalnız yerde ve krampon erişimindeyse kullan.
+    if (a.kind === "kickLong" && a.launch && a.kick && !a.target && a.kick.height <= 0.04) {
+      const release = a.t + ACTION_LEAD.kickLong;
+      const hit = at(release);
+      const { x, z, dx, dz } = a.launch;
+      const begin = Math.max(0, release - 0.28);
+      const incoming = at(begin);
+      if (
+        Math.hypot(dx, dz) > 2 &&
+        gap(hit, spot(hit, a)) <= 1.95 &&
+        !incoming.ballHeight &&
+        release - begin > 0.15
+      ) {
+        const [fromX, fromZ] = toWorld(...incoming.ball);
+        a.stance = { x, z, yaw: Math.atan2(dx, dz), approach: 0 };
+        a.preparation = {
+          start: begin,
+          ready: release - 0.067,
+          release,
+          fromX,
+          fromZ,
+          x,
+          z,
+          runUp: false,
+        };
+      }
+    }
     const pass = a.kind === "kick" && !!a.launch && !!a.kick && a.kick.height < 0.08;
     if (!a.target && !pass) continue;
     let release = a.t + ACTION_LEAD[a.kind];
@@ -1006,7 +1231,8 @@ export function alignActions(
     const start = at(release);
     const [ox, oz] = toWorld(...start.ball);
     const [px, pz] = toWorld(...spot(start, a));
-    const [tx, tz] = toWorld(...at(end).ball);
+    const [tx, recordedZ] = toWorld(...at(end).ball);
+    const tz = f?.placed ? f.z + f.dz : recordedZ;
     const goalX = tx + (f?.extra ?? 0),
       goalZ = tz + (f?.deflection ?? 0);
     const length = Math.hypot(goalX - ox, goalZ - oz);
@@ -1130,6 +1356,19 @@ export function alignActions(
           : Math.min(pass ? 0.065 : 0.175, (release - begin) * 0.33);
       const runUp = stationary && gap(at(release - 1.4), incoming.ball) < 0.35;
       a.preparation = { start: begin, ready: release - settle, release, fromX, fromZ, x, z, runUp };
+      if (prior !== undefined) {
+        const rebound = aligned.find((b) => b.reboundShot === a.variant)?.flight;
+        if (rebound && rebound.end < release) {
+          // İkinci vuruşa giden top eldivenden sekerek gelir.
+          a.preparation = {
+            ...a.preparation,
+            start: rebound.end,
+            fromX: rebound.x + rebound.dx + rebound.extra,
+            fromZ: rebound.z + rebound.dz + rebound.deflection,
+            firstTime: true,
+          };
+        }
+      }
     }
     const yaw = Math.atan2(dx - 2.32 * path.bend * dz, dz + 2.32 * path.bend * dx);
     const [bx, bz] = toWorld(...spot(at(release - 0.4), a));
@@ -1154,10 +1393,79 @@ export function alignActions(
     }
     a.kick = kick;
   }
+  // Kayıttaki iki örnek arasındaki yay ve falso artık kesin. Kalecinin
+  // kararını da aynı eğriyle ver. Kale çizgisinin saati ve fileye çarpma
+  // yüksekliği ayrı kalır. Bu adım hava topu planından sonra çalışmalı.
+  for (const save of aligned) {
+    if (save.kind !== "concede" || !save.reach || save.lineAt === undefined) continue;
+    const kick =
+      save.shotSeq === undefined
+        ? undefined
+        : aligned.find((a) => a.variant === save.shotSeq && KICKS.has(a.kind));
+    const path = kick?.drive;
+    const flight = path ?? save.flight;
+    if (flight && Math.abs(flight.end - save.lineAt) > 0.001) continue;
+    // Kaleci hatasında ayrı bir şut sahnesi yoktur. Hem top hem kaleci
+    // için aynı kayıt karesini kullan, taşıma animasyonunun kaymasını ekleme.
+    const sample = (t: number) => (flight ? at(t) : interpolateFrame(frames, t, interval)!);
+    const point = (t: number) =>
+      path ? drivePosition(path, t, 1) : shotPosition(aligned, t, ...toWorld(...sample(t).ball));
+    const dir = save.side === "away" ? 1 : -1;
+    const depth = (t: number) => dir * (point(t)[0] - toWorld(...spot(sample(t), save))[0]);
+    // Kaleci hatası ve kendi kalesine golde bağlı bir şut bulunmayabilir.
+    // Ham kayıt için ilk tahminin biraz gerisinden başlayıp aynı kesişimi ara.
+    const release = flight?.release ?? (kick ? kick.t + ACTION_LEAD[kick.kind] : undefined);
+    const end = save.lineAt;
+    let lo = release ?? Math.max(0, save.t + ACTION_LEAD.concede - 0.35),
+      hi = end;
+    if (lo >= hi) continue;
+    const initial = depth(lo);
+    if (path && initial >= 0) {
+      save.passedKeeper = true;
+      continue;
+    }
+    if (!(initial < 0 && depth(hi) >= 0)) continue;
+    for (let n = 0; n < 13; n++) {
+      const t = (lo + hi) / 2;
+      if (depth(t) < 0) lo = t;
+      else hi = t;
+    }
+    if (release !== undefined && hi - release < 0.04) continue;
+    const [x, z] = point(hi);
+    const [kx, kz] = toWorld(...spot(sample(hi), save));
+    const offset = dir * (z - kz);
+    if (!Number.isFinite(offset)) continue;
+    save.t = hi - ACTION_LEAD.concede;
+    save.saveOrigin = { x: kx, z: kz };
+    save.toward = { x, z };
+
+    const kind = kick?.kind;
+    const y = path
+      ? driveHeight(path, hi)
+      : release === undefined
+        ? (sample(hi).ballHeight ?? 0) / 10
+        : shotArc(
+            kind === "header" || kind === "bicycle" || kind === "volley" ? kind : undefined,
+            save.reach.height,
+            end - release,
+            (hi - release) / (end - release),
+          );
+    save.reach = {
+      height: save.reach.height,
+      interceptHeight: y + 0.11,
+      lateral: Math.abs(offset),
+      side: Math.abs(offset) < 0.16 ? 0 : Math.sign(offset),
+    };
+    if (path)
+      Object.assign(save, readStrike(path, save.reach.side ?? 0, hi, save.t, !!save.followUp));
+    else if (release !== undefined)
+      save.reactAt = Math.max(save.t, release + Math.min(0.16, (hi - release) * 0.55));
+  }
   return aligned;
 }
 
 interface ShotPath {
+  placed?: boolean;
   release: number;
   end: number;
   x: number;
@@ -1193,7 +1501,34 @@ export function shotPosition(
     const p = a.preparation;
     if (p && t >= p.start && t <= p.release) return prepareBall(p, t, sign);
   }
-  for (const { flight: f } of actions) {
+  for (const { flight: f, sideStep, kind, lineAt } of actions) {
+    // Bağlantısız kendi kalesine golde seyrek kareler topu direğin
+    // dışından geçirebilir. Yalnız çizgiye yaklaşırken ağın içine sınırla.
+    if (
+      !f &&
+      kind === "concede" &&
+      lineAt !== undefined &&
+      t >= lineAt - 0.32 &&
+      t < lineAt + 6 &&
+      Math.abs(bx) > 51.15 &&
+      Math.abs(bz) > 3.42
+    ) {
+      const u = Math.min(1, (Math.abs(bx) - 51.15) / 1.3);
+      return [bx, bz + (Math.sign(bz) * 3.42 - bz) * u * u * (3 - 2 * u)];
+    }
+    if (f?.placed && t > f.end) {
+      if (sideStep && t < sideStep.end)
+        return [
+          bx + sign * f.extra * Math.max(0, 1 - (t - f.end) / 0.25),
+          bz + (sign * (f.z + f.dz) - bz) * (stepOffset(sideStep, t) / sideStep.offset),
+        ];
+      // Filede kalan top merkeze ışınlanmasın. Santraya dönüşte
+      // eski pozisyondan kalan yön düzeltmesini taşıma.
+      if (kind === "concede" && sign * bx * Math.sign(f.x + f.dx) > 52 && t < f.end + 6) {
+        const u = Math.min(1, Math.max(0, (t - f.end - 0.55) / 4.45));
+        return [bx, bz + (sign * (f.z + f.dz) - bz) * (1 - u * u * (3 - 2 * u))];
+      }
+    }
     if (!f || t < f.release || t > f.end + (f.deflection ? 0.85 : 0.25)) continue;
     if (t > f.end) {
       if (!f.deflection && !f.extra) continue;
@@ -1207,7 +1542,7 @@ export function shotPosition(
       const target = Math.abs(f.deflection) + 3.2 * dt;
       const blend = Math.min(1, Math.max(0, (dt - 0.54) / 0.31));
       return [
-        bx,
+        bx + remaining * f.extra,
         bz + side * Math.max(0, target - progress) * (1 - blend * blend * (3 - 2 * blend)),
       ];
     }
@@ -1263,7 +1598,20 @@ export function shotFlights(events: MatchEvent[], actions: ClipAction[]): ShotFl
     const t0 = contact(e.seq, (x) => KICKS.has(x)) ?? e.t;
     const t1 = contact(next.seq, (x) => KEEPER_SAVES.has(x)) ?? Math.max(next.t, t0);
     const path = actions.find((a) => a.variant === e.seq && a.drive)?.drive;
-    out.set(e.seq, path ? [path.release, path.end, path] : [t0, Math.max(t1, t0 + SAMPLE)]);
+    const placed =
+      !path && (next.type === "goal" || next.type === "save")
+        ? actions.find((a) => a.shotSeq === e.seq && (a.flight?.placed || a.keeperPlan))?.reach
+            ?.height
+        : undefined;
+    const end = Math.max(t1, t0 + SAMPLE);
+    out.set(
+      e.seq,
+      path
+        ? [path.release, path.end, path]
+        : placed !== undefined
+          ? [t0, end, undefined, placed]
+          : [t0, end],
+    );
   });
   return out;
 }

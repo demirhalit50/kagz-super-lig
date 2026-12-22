@@ -12,7 +12,11 @@ float clothHeight(vec3 p){
  float hem=(y-1.)*84.+bias*2.3+uDrape.y;
  float flank=57.*y-30.*x+1.3*sin(19.*p.x+uDrape.x);
  float bunch=.006*sin(hem)+.0025*sin(1.9*hem+.9)+.003*sin(flank);
- return (1.-smoothstep(.17,.24,x))*(waist*bunch+rib*side*.006*sin(flank));
+ // Koşuda gergin omuzdan karşı kalçaya uzanan iki geniş kat.
+ float pull=(p.x*uDrape.x)*44.+(y-1.2)*42.+uDrape.y;
+ float diagonal=sin(pull)+.32*sin(2.*pull+.45);
+ return (1.-smoothstep(.17,.24,x))*(waist*bunch+rib*side*.006*sin(flank)
+      +.0048*diagonal*max(waist,rib)*(.45+.55*side));
 }
 `;
 
@@ -58,7 +62,11 @@ vec3 sculpt(vec3 p){
    float taper=smoothstep(.95,1.38,y)*(1.-smoothstep(1.46,1.57,y));
    float trunk=(1.-smoothstep(.18,.28,x))*smoothstep(.6,.92,y)*(1.-smoothstep(1.47,1.57,y));
    float shoulder=uFrame.x*taper+uFrame.y*(1.-taper);
-   p.x+=p.x*trunk*shoulder;
+   // İskelet, ayaklar ve yaka değişmeden omuz-bel oranını belirginleştir.
+   float back=1.-smoothstep(-.09,.02,p.z);
+   float lat=trunk*smoothstep(1.04,1.29,y)*(1.-smoothstep(1.37,1.49,y));
+   p.x+=p.x*(trunk*shoulder*1.42+lat*(.035+.04*back));
+   p.z+=lat*(.005-.012*back);
    p.z+=(p.z+.021)*trunk*(.12+uShape.z+taper*.045);
    // Omuz eğimini yumuşatırken yaka ve kol uzunluğunu koru.
    float deltoid=smoothstep(.114,.221,x)*(1.-smoothstep(.231,.355,x));
@@ -74,12 +82,16 @@ vec3 sculpt(vec3 p){
    vec2 radial=vec2(p.x,p.z+.03);
    if(y>.98 && y<1.43)p.xz+=radial/max(.045,length(radial))*(blouse*.012+clothHeight(p));
    float hem=smoothstep(.58,.66,y)*(1.-smoothstep(.985,1.045,y));
-   p.z+=.01*hem*sign(p.z+.032);
+   // Şortun iki paçası bacakla ayrı hareket eder. Kenarlar ve dizler sabit.
+   float cuff=smoothstep(.58,.62,y)*(1.-smoothstep(.65,.86,y));
+   float fold=sin(x*69.+y*11.+sign(p.x)*uDrape.x);
+   p.x+=sign(p.x)*cuff*.009*smoothstep(.13,.2,x);
+   p.z+=(.01*hem+.008*cuff+.004*fold*hem)*sign(p.z+.032);
  }
  if(y<.96){
    float thigh=smoothstep(.49,.67,y)*(1.-smoothstep(.74,.96,y));
    float calf=smoothstep(.13,.33,y)*(1.-smoothstep(.35,.49,y));
-   float volume=uFrame.w*(thigh+.83*calf);
+   float volume=uFrame.w*(1.23*thigh+1.08*calf)+.038*calf;
    p.x+=(p.x-sign(p.x)*.114)*volume*smoothstep(.008,.05,x);
    p.z+=(p.z+.04)*volume;
    // Uyluk önde, baldır arkada dolgun. Diz ve aşil daha dar.

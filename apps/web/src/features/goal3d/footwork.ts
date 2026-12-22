@@ -53,6 +53,70 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       strain: 0,
     };
   });
+  // Her destek adımında ayak saha üzerinde sabit bir noktadan geçer.
+  // Uçuşta topuk önce arkada yükselir, sonra diz öne gelir. Poz yalnız
+  // maçta kat edilen yolun fazından türetilir, kök konumu değişmez.
+  function cycle(
+    group: THREE.Object3D,
+    phase: number,
+    width: number,
+    stride: number,
+    sprint: number,
+    w: number,
+    cut: number,
+    brake: number,
+    drive: number,
+  ) {
+    const yaw = group.rotation.y,
+      sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    const support = (0.77 + 0.04 * sprint) / stride;
+    for (let i = 0; i < 2; i++) {
+      const leg = legs[i];
+      if (!leg) continue;
+      const side = i === 0 ? 1 : -1;
+      const u = (phase + i * 0.5 + 1) % 1;
+      const flight = Math.max(0, (u - support) / (1 - support));
+      const stance = Math.min(1, u / support);
+      const push = THREE.MathUtils.smoothstep(stance, 0.71, 1);
+      const heel =
+        THREE.MathUtils.smoothstep(flight, 0, 0.28) *
+        (1 - THREE.MathUtils.smoothstep(flight, 0.28, 0.74));
+      const swing = THREE.MathUtils.smoothstep(flight, 0.06, 0.8);
+      // Dönüşte dış taban geniş basar. İlk adım kalçanın altında,
+      // duruş adımı önde. Destekteki ayağın hızı gövdeye göre geri.
+      const outside = Math.max(0, -side * cut);
+      const advance = 0.3 + 0.02 * sprint + 0.13 * brake + 0.065 * outside - 0.11 * drive;
+      const behind = advance - support * stride;
+      const z =
+        flight === 0
+          ? advance - u * stride
+          : behind +
+            (advance - behind) * swing -
+            stride * (1 - support) * flight * (1 - flight) * (1 - 2 * flight);
+      const pitch =
+        0.035 + 0.58 * push * (1 - THREE.MathUtils.smoothstep(flight, 0.27, 0.79)) + 0.57 * heel;
+      face(leg, yaw + side * 0.035 + cut * 0.24 * (1 - push), pitch, w);
+      leg.a.getWorldPosition(hip);
+      leg.b.getWorldPosition(knee);
+      leg.c.getWorldPosition(ankle);
+      leg.c.localToWorld(leg.point.copy(leg.front));
+      leg.c.localToWorld(leg.tip.copy(leg.toeTip));
+      const soleY = ankle.y - Math.min(leg.point.y, leg.tip.y) + 0.003;
+      const shift = 0.15 - ((leg.point.x - ankle.x) * sin + (leg.point.z - ankle.z) * cos);
+      const along = z + shift;
+      const lift = (0.16 + 0.11 * sprint) * heel + 0.21 * Math.sin(Math.PI * flight);
+      const x = side * (width + 0.034 * heel + 0.148 * outside * (1 - heel));
+      goal
+        .set(
+          group.position.x + x * cos + along * sin,
+          soleY + lift,
+          group.position.z - x * sin + along * cos,
+        )
+        .lerp(ankle, 1 - w);
+      solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle), yaw);
+    }
+  }
   function release() {
     for (const leg of legs) if (leg) leg.locked = false;
   }
@@ -70,7 +134,8 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
       c.localToWorld(leg.tip.copy(leg.toeTip));
       const h = Math.min(point.y, heel.y, leg.tip.y);
       const touch = THREE.MathUtils.smoothstep(speed, 1, 6);
-      const clearance = 0.074 - 0.026 * touch;
+      // Yük alırken aşağı, bırakırken yukarı eşik. Eşik çevresinde çifte basışı önle.
+      const clearance = 0.074 - 0.026 * touch + (leg.locked ? 0.018 * touch : 0);
       if (h > clearance) {
         leg.locked = false;
         continue;
@@ -86,21 +151,23 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
         point.lerp(heel, leg.pivot);
         anchor.copy(point);
         leg.strain = 0;
-        const reach = direction.subVectors(point, hip).setY(0);
-        anchor.addScaledVector(reach, -0.075 * touch);
+        // Kramponun zemine değdiği gerçek nokta sabit kalır.
+        anchor.addScaledVector(direction.subVectors(point, hip).setY(0), -0.09 * touch);
         leg.locked = true;
       } else point.lerp(heel, leg.pivot);
       const gap = Math.hypot(anchor.x - point.x, anchor.z - point.z);
       // İtiş bitince aynı basışta eski noktaya tekrar kilitlenme.
       leg.strain = Math.max(leg.strain, gap);
-      const grip =
-        weight *
-        (1 - THREE.MathUtils.smoothstep(h, 0.014, clearance)) *
-        (1 - THREE.MathUtils.smoothstep(leg.strain, 0.22, 0.48));
+      // Önce topuğu kaldır, sonra yatay sabitlemeyi bırak. Çok uzun
+      // adımda dizi germek yerine itişe geç. İki kemiğin boyu sabittir.
+      const push = THREE.MathUtils.smoothstep(leg.strain, 0.21, 0.44);
+      const lift = THREE.MathUtils.smoothstep(h, 0.035, clearance);
+      const grip = weight * (1 - lift) * (1 - THREE.MathUtils.smoothstep(leg.strain, 0.25, 0.49));
       goal.copy(ankle);
       goal.x += (anchor.x - point.x) * grip;
       goal.z += (anchor.z - point.z) * grip;
       goal.y -= Math.min(h, h * grip);
+      goal.y += weight * push * (0.086 * touch) * (1 - lift);
       solve(leg, lengthA, lengthB);
     }
   }
@@ -302,5 +369,5 @@ export function footwork(root: THREE.Object3D, remember: (name: string) => void)
     goal.set(x, y, z).sub(toe.getWorldPosition(from)).multiplyScalar(w).add(ankle);
     solve(leg, knee.distanceTo(hip), knee.distanceTo(ankle));
   }
-  return { release, plant, strike, impact, support, chamber, step };
+  return { cycle, release, plant, strike, impact, support, chamber, step };
 }

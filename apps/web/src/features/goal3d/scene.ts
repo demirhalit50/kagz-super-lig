@@ -1,3 +1,6 @@
+import { tipToCorner } from "./placement";
+import { playingCarrier, signals } from "./intent";
+import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows, turfBlades } from "./daylight";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
@@ -12,7 +15,7 @@ import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
 import * as THREE from "three";
 import type { GoalAssets } from "./assets";
-import { shotPosition, toWorld, type ClipAction } from "./clip";
+import { ACTION_LEAD, shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { buildStands, cheerAmount } from "./stands";
 import { crowdShow } from "./crowd-show";
@@ -120,6 +123,7 @@ export function broadcastFov(aspect: number): number {
   return Math.max(MIN_BROADCAST_FOV, fov);
 }
 
+export { fieldScale };
 /**
  * Yayın kamerasının topa uzaklık katsayısı (Burak, 2026-12-22: 22 oyuncudan 4'ü görünüyordu).
  * Yüksek tuvalde geri çekilir, oyuncular yine ekran yüksekliğinin en az %7'si kalır. Alçak telefon tuvalinde yer
@@ -131,22 +135,6 @@ export function broadcastZoom(width: number, height: number): number {
   return (1.1 + 0.75 * room) * Math.sqrt(narrow);
 }
 
-// Küçük tuvalde forma ve çizgi kenarlarını daha sık örnekle. Büyük
-// ekranlarda ek örneklemeyi sınırla. Telefonda (hafif mod) da ekranın keskinliğine yaklaş:
-// eskiden 1 katla çizilip büyütülüyordu, çizgiler ve oyuncular bulanıktı (2026-12-21).
-// `step`: kare hızı düşünce otomatik kalite her adımda çözünürlüğü %20 indirir.
-export function fieldScale(width: number, height: number, dpr: number, low: boolean, step = 0) {
-  const floor = Math.min(dpr, 1);
-  const px = Math.max(1, width * height);
-  const best = low
-    ? Math.min(dpr, 2, Math.sqrt(1300000 / px))
-    : Math.min(Math.max(1.25, dpr), 1.8, Math.sqrt(2100000 / px));
-  return Math.max(floor, Math.round(best * 0.8 ** step * 100) / 100);
-}
-
-/** Kare süresi (ms) bunu geçerse çözünürlük bir adım iner; pil tasarrufundaki 30 fps'yi saymaz. */
-const SLOW_FRAME_MS = 40;
-const QUALITY_STEPS = 3;
 const SLOW_REPLAY_MS = 30;
 
 // Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
@@ -165,8 +153,9 @@ const GROUND = 400;
 const GRASS_TILE = 2.35;
 
 /** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
-function linesTexture(): THREE.CanvasTexture {
-  const scale = 24;
+function linesTexture(low: boolean, limit: number): THREE.CanvasTexture {
+  // 4 texel civarı boya genişliği. Telefonlarda önceki bellek bütçesini koru.
+  const scale = Math.min(low ? 24 : 34, Math.floor(limit / PITCH_L));
   const c = document.createElement("canvas");
   c.width = PITCH_L * scale;
   c.height = PITCH_W * scale;
@@ -285,7 +274,7 @@ export function createGoalScene(
   renderer.toneMapping = opts.continuous ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  let envMap: THREE.Texture | null = null;
+  let envMap: THREE.WebGLRenderTarget | null = null;
   // Tam maçta 4K panoramadan pahalı bir küp yansıma haritası üretme.
   // Arka planı kamerayı izleyen tek bir küreye kapla.
   let sky: THREE.Mesh | undefined;
@@ -306,9 +295,9 @@ export function createGoalScene(
     pano.colorSpace = THREE.SRGBColorSpace;
     scene.background = pano;
     const pmrem = new THREE.PMREMGenerator(renderer);
-    envMap = pmrem.fromEquirectangular(pano).texture;
+    envMap = pmrem.fromEquirectangular(pano);
     pmrem.dispose();
-    scene.environment = envMap;
+    scene.environment = envMap.texture;
     scene.environmentIntensity = 0.6;
   } else {
     scene.background = new THREE.Color(0x0b1220);
@@ -357,7 +346,7 @@ export function createGoalScene(
     ),
   );
   // Çizgiler çimin içinde: ikinci bir tam saha katmanı kare süresinin beşte birini alıyordu.
-  const marks = linesTexture();
+  const marks = linesTexture(!!opts.lowPower, renderer.capabilities.maxTextureSize);
   daylight(ground.material, true, marks);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
@@ -495,30 +484,28 @@ export function createGoalScene(
   const target = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   // Otomatik kalite (tam maç): yavaş cihazda çözünürlük adım adım iner, hızlıda keskin kalır.
   const size = { width: 1, height: 1 };
-  let step = 0;
-  // Tekrar 60 karede çizilir: 30 kare/sn'nin altına inmeden bir kademe düşer.
-  const pace = opts.continuous
-    ? createPace(SLOW_FRAME_MS, 90, 60)
-    : createPace(SLOW_REPLAY_MS, 40, 12);
-  const scaleNow = () =>
-    opts.continuous
-      ? fieldScale(size.width, size.height, window.devicePixelRatio || 1, !!opts.lowPower, step)
-      : replayScale(size.width, size.height, window.devicePixelRatio || 1, quality());
-  function applyScale() {
-    const ratio = scaleNow();
-    if (ratio === renderer.getPixelRatio()) return;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(size.width, size.height, false);
-    look.setSize(size.width, size.height);
+  const goalDirection = new THREE.Vector2();
+  const ballDirection = new THREE.Vector2();
+  const shotDirection = new THREE.Vector3();
+  const pace = new ResolutionPace();
+  const low = !!opts.lowPower;
+  let maxStep = 0;
+  function scale(step: number) {
+    return fieldScale(size.width, size.height, window.devicePixelRatio || 1, low, step);
   }
-  /** Kare hızı düştü: tam maçta çözünürlük, tekrarda kademe bir adım iner. */
-  function lowerQuality() {
-    if (opts.continuous) {
-      if (step >= QUALITY_STEPS) return;
-      step++;
-      applyScale();
+  function measurePace() {
+    if (document.hidden) {
+      pace.reset();
       return;
     }
+    if (!maxStep || !pace.sample(performance.now(), low, maxStep)) return;
+    // Canlı yayın doğrudan tuvale çizilir. İki kez tampon ayırma.
+    renderer.setDrawingBufferSize(size.width, size.height, scale(pace.step));
+  }
+  const replayPace = createPace(SLOW_REPLAY_MS, 40, 12);
+  const scaleNow = () =>
+    replayScale(size.width, size.height, window.devicePixelRatio || 1, quality());
+  function lowerQuality() {
     if (opts.level !== undefined || level >= LOWEST) return;
     level++;
     saveLevel(gpu, level);
@@ -580,13 +567,13 @@ export function createGoalScene(
     }
     return out;
   }
-
   function cameraTarget(
     mode: RenderState["mode"],
     bx: number,
     bz: number,
     sx: number,
     sz: number,
+    time: number,
     party = 0,
   ) {
     if (opts.continuous) {
@@ -608,8 +595,8 @@ export function createGoalScene(
       const cx = goalWorldX + dir * BEHIND_GOAL_DISTANCE;
       const cz = bz * 0.15;
       target.pos.set(cx, BEHIND_GOAL_HEIGHT, cz);
-      const toGoal = new THREE.Vector2(goalWorldX - cx, -cz).normalize();
-      const toBall = new THREE.Vector2(bx - cx, bz - cz).normalize();
+      const toGoal = goalDirection.set(goalWorldX - cx, -cz).normalize();
+      const toBall = ballDirection.set(bx - cx, bz - cz).normalize();
       // Sevinçte kale kadrajdan çıkabilir, kamera golcüye döner.
       const mid = toGoal
         .multiplyScalar(1 - 0.85 * party)
@@ -618,20 +605,45 @@ export function createGoalScene(
       target.look.set(cx + mid.x * 24, 0.9, cz + mid.y * 24);
     } else if (mode === "shooter") {
       // Golü atanın arkası: oyuncudan kaleye doğru bakan omuz üstü açı.
-      const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
+      const to = shotDirection.set(goalWorldX - sx, 0, -sz).normalize();
       target.pos.set(sx - to.x * 9, 4, sz - to.z * 9);
       target.look.set(goalWorldX, 1.2, 0);
     } else if (mode === "player") {
       // Oyuncu (Burak, 2026-12-21): golü atanı önden-yandan, göğüs hizasından yakın plan.
       // Kale yönüne göre sabit taraf: vuruşta da sevinçte de yüzü kadrajda kalır.
-      const to = new THREE.Vector3(goalWorldX - sx, 0, -sz).normalize();
-      const side = sz > 0 ? -1 : 1;
+      const to = shotDirection.set(goalWorldX - sx, 0, -sz).normalize();
+      // Hücumcu sıçrarken kamerayı markajın açık tarafında tut.
+      // Temas anında baş ve top, normal kadrajın üstünde kalabiliyor.
+      let side = sz > 0 ? -1 : 1;
+      let lift = 0;
+      for (const action of opts.actions) {
+        const air = action.air;
+        if (
+          !air?.striker ||
+          air.kind !== "header" ||
+          action.side !== opts.scorer?.side ||
+          action.slot !== opts.scorer.slot ||
+          Math.abs(time - air.release) > 1.45
+        )
+          continue;
+        const age = time - air.release;
+        lift =
+          THREE.MathUtils.smoothstep(age, -1.45, -0.42) *
+          (1 - THREE.MathUtils.smoothstep(age, 0.31, 1.35));
+        if (air.marker) {
+          const dz = air.marker.z - air.striker.z,
+            dx = air.marker.x - air.striker.x;
+          const cross = dz * (goalWorldX - air.striker.x) + dx * air.striker.z;
+          side = THREE.MathUtils.lerp(side, cross > 0 ? -1 : 1, lift);
+        }
+        break;
+      }
       target.pos.set(
-        sx + to.x * 2.7 - to.z * 1.5 * side,
-        1.45,
-        sz + to.z * 2.7 + to.x * 1.5 * side,
+        sx + to.x * (2.7 + lift * 0.6) - to.z * (1.5 + lift * 1.25) * side,
+        1.45 + lift * 0.54,
+        sz + to.z * (2.7 + lift * 0.6) + to.x * (1.5 + lift * 1.25) * side,
       );
-      target.look.set(sx, 1.05, sz);
+      target.look.set(sx, 1.05 + lift * 0.31, sz);
     } else if (mode === "close") {
       // Yakın (kavga): topun olduğu yere yandan, göz hizasının biraz üstünden.
       target.pos.set(bx + 4, 3.2, bz + 8.5);
@@ -695,6 +707,7 @@ export function createGoalScene(
         t = sample.t;
         ballHeight = sample.height;
       }
+      const carrying = playingCarrier(movement, t, live?.carrier);
       const { frame, cues } = groundPlay(
         passSteps(opts.actions, record, t, !!swapped),
         contacts,
@@ -702,7 +715,7 @@ export function createGoalScene(
         ballHeight,
         swapped,
         movement,
-        live?.carrier,
+        carrying,
       );
       const dt = lastT === null || snap ? 0 : t - lastT;
       // Geri sarıldıysa (baştan oynatma) oyuncular da atlar.
@@ -722,11 +735,50 @@ export function createGoalScene(
       );
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
+      let cleared: ReturnType<typeof tipToCorner>;
       for (const a of opts.actions) {
         if (!a.parry || !a.flight?.deflection || !a.reach) continue;
         const age = t - a.flight.end;
+        if (
+          movement &&
+          movement.interval > 0 &&
+          age >= 0 &&
+          age < 8 &&
+          (a.fingertip || a.keeperPlan?.style === "palm") &&
+          a.reboundShot === undefined
+        ) {
+          const f = a.flight;
+          const x = f.x + f.dx + f.extra,
+            z = f.z + f.dz + f.deflection;
+          for (
+            let i = Math.ceil((f.end + 2.6) / movement.interval);
+            i < movement.frames.length;
+            i++
+          ) {
+            const frame = movement.frames[i]!;
+            const span = frame.t - f.end;
+            if (span >= 8) break;
+            const [cx, cz] = toWorld(...frame.ball);
+            if (Math.sign(z) * cz < 0 || Math.sign(x) * cx < 41) break;
+            if (Math.sign(z) * cz < 32 || Math.sign(x) * cx < 51) continue;
+            cleared = tipToCorner(
+              x,
+              z,
+              a.reach.height,
+              age,
+              span,
+              cx,
+              cz,
+              a.keeperPlan?.style === "palm" ? 1.18 : 3.95,
+            );
+            break;
+          }
+        }
         if (age >= 0 && age < 0.8) {
-          const reboundHeight = a.reach.height + 1.74 * age - 4.905 * age * age;
+          const reboundHeight =
+            a.reach.height +
+            (a.keeperPlan?.style === "palm" ? 1.18 : 1.74) * age -
+            4.905 * age * age;
           ballHeight = Math.max(ballHeight, reboundHeight);
         }
       }
@@ -755,9 +807,16 @@ export function createGoalScene(
             THREE.MathUtils.smoothstep(t, plan.start - 0.1, plan.start) +
             THREE.MathUtils.smoothstep(t, plan.release + 0.085, plan.release + 0.25),
         );
-        if (t >= plan.start && t <= plan.release) ballHeight = 0;
+        if (t >= plan.start && t <= plan.release && !(plan.firstTime && action.target))
+          ballHeight = 0;
       }
-      const [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
+      let [bx, bz] = shotPosition(opts.actions, t, ...toWorld(...frame.ball), swapped);
+      if (cleared) {
+        const sign = swapped ? -1 : 1;
+        bx += cleared.blend * (sign * cleared.x - bx);
+        bz += cleared.blend * (sign * cleared.z - bz);
+        ballHeight += cleared.blend * (cleared.height - ballHeight);
+      }
       // Yakında bütün kameralarda çap 22 cm. Uzakta görünürlük için
       // yapılan büyütme kramponla temas ölçüsünü değiştirmesin.
       if (opts.continuous) {
@@ -776,6 +835,7 @@ export function createGoalScene(
         radius + ballHeight,
         hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
       );
+      const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
       const gather = celebrationGather(frame, t);
       let nearest = Infinity;
@@ -810,9 +870,12 @@ export function createGoalScene(
             jump,
             cues[side][i],
             live?.condition?.[side][i],
-            !!live?.carrier && live.carrier.side !== side,
+            !!carrying && carrying.side !== side,
             motion?.cut,
             motion?.brake,
+            carrying?.side === side,
+            motion?.start,
+            gestures?.get((side === "home" ? 0 : 11) + i),
           );
           const c = rig.contact;
           if (c && c.weight > 0) {
@@ -844,6 +907,21 @@ export function createGoalScene(
             }
           }
         });
+      }
+      // İki iskelet güncellendikten sonra aynı faulün rakibini bul.
+      // Temiz top kapma ve kart kararları bu hareketi başlatmaz.
+      for (const a of opts.actions) {
+        if (a.kind !== "tackle" || a.variant === undefined || !a.slot) continue;
+        const age = t - a.t - ACTION_LEAD.tackle;
+        if (age < -0.28 || age > 0.23) continue;
+        const rival = opts.actions.find(
+          (b) => b.kind === "trip" && b.variant === a.variant && b.side !== a.side,
+        );
+        if (!rival?.slot) continue;
+        const defender = teams[a.side][a.slot],
+          victim = teams[rival.side][rival.slot];
+        if (victim?.group.visible && defender?.group.visible && victim.shirt)
+          defender.holdShirt?.(victim.shirt, age);
       }
       if (weight > 0) {
         ball.mesh.position.lerp(contactPoint, weight);
@@ -952,7 +1030,7 @@ export function createGoalScene(
         !live && opts.cheerT != null && (mode === "broadcast" || mode === "behindGoal")
           ? THREE.MathUtils.smoothstep(t, opts.cheerT + 0.6, opts.cheerT + 2.2)
           : 0;
-      cameraTarget(mode, bx + (sx - bx) * party, bz + (sz - bz) * party, sx, sz, party);
+      cameraTarget(mode, bx + (sx - bx) * party, bz + (sz - bz) * party, sx, sz, t, party);
       // Topun hızıyla pas yönüne önceden bak, ani duran top geçişlerinde izi sıfırla.
       const vx = bx - previousBall.x,
         vz = bz - previousBall.y;
@@ -1013,7 +1091,11 @@ export function createGoalScene(
           ? 1
           : live
             ? 1 - Math.exp(-dt * (tracking ? 12 : mode === "close" ? 6.2 : 3.65))
-            : 0.08;
+            : mode === "player"
+              ? // Oyuncu, 20 Hz çizimde eski sabit %8 geçişle kamerayı
+                // geçebiliyordu. Sadece bu yakın açıda gecikmeyi süreyle sınırla.
+                1 - Math.exp(-Math.max(0, dt) * 18)
+              : 0.08;
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);
@@ -1060,30 +1142,48 @@ export function createGoalScene(
         blades.position.set(bx, 0, bz);
       } else if (blades) blades.visible = false;
       projected?.update();
-      if (pace.tick(performance.now(), document.hidden)) lowerQuality();
+      if (opts.continuous) measurePace();
+      else if (replayPace.tick(performance.now(), document.hidden)) lowerQuality();
       weather.update(t, camLook);
       look.render();
     },
     resize(width, height) {
       size.width = width;
       size.height = height;
-      const ratio = scaleNow();
-      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-      renderer.setSize(width, height, false);
+      if (opts.continuous) {
+        pace.reset();
+        maxStep = 0;
+        while (maxStep < 4 && scale(maxStep + 1) < scale(maxStep)) maxStep++;
+        pace.step = Math.min(maxStep, pace.step);
+        renderer.setDrawingBufferSize(width, height, scale(pace.step));
+      } else {
+        const ratio = scaleNow();
+        if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+        renderer.setSize(width, height, false);
+      }
       look.setSize(width, height);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     },
     dispose() {
+      const released = new Set<{ dispose(): void }>();
+      function release(resource?: { dispose(): void } | null) {
+        if (!resource || released.has(resource)) return;
+        released.add(resource);
+        resource.dispose();
+      }
       scene.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+        if (
+          o instanceof THREE.Mesh ||
+          (o instanceof THREE.LineSegments && o.material instanceof THREE.LineBasicMaterial)
+        ) {
           if (o instanceof THREE.InstancedMesh) o.dispose();
-          if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-          o.geometry.dispose();
+          if (o instanceof THREE.SkinnedMesh) release(o.skeleton);
+          release(o.geometry);
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats) {
-            (m as THREE.MeshStandardMaterial).map?.dispose();
-            m.dispose();
+            release((m as THREE.MeshStandardMaterial).map);
+            release(m);
           }
         }
       });
@@ -1093,7 +1193,7 @@ export function createGoalScene(
       sun.shadow.dispose();
       marks.dispose();
       envMap?.dispose();
-      assets.stadium?.dispose();
+      release(assets.stadium);
       renderer.dispose();
     },
   };

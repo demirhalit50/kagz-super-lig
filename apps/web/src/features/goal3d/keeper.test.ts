@@ -18,7 +18,9 @@ import {
   KEEPER_PLACE_MIN_SECONDS,
   KEEPER_PLACE_SECONDS,
 } from "./clip";
+import { netImpact } from "./goal";
 import { motionWindow } from "./motion";
+import { drivePath } from "./strike";
 import { playFrame } from "./play-track";
 import {
   dirWeights,
@@ -483,7 +485,9 @@ describe("3D hareketler karelerdeki topa göre", () => {
     const actions = alignActions(clipActions(events, lineups, goalClip(events, 11)!), advanced);
     const save = actions.find((a) => a.kind === "concede")!;
     const flight = shotFlights(events, actions).get(shot.seq)!;
-    expect(contact(save)).toBeCloseTo(11.43, 1);
+    // Ham ara kare yerine çizilen top kalecinin düzleminde olmalı.
+    const [atKeeper] = shotPosition(actions, contact(save), 0, 0);
+    expect(atKeeper).toBeCloseTo(toWorld(970, 340)[0], 2);
     expect(flight[1] - contact(save)).toBeGreaterThan(0.35);
     expect(flight[1]).toBeCloseTo(11.93, 1);
   });
@@ -635,4 +639,164 @@ it("dönen topa ikinci şutun zamanını ve ters köşeyi ilk uçuştan ayırır
   expect(two?.reach?.side).toBe(1);
   expect(one?.reach?.side).toBe(-1);
   expect(two?.closeDown).toBeUndefined();
+});
+
+it("kaleci hatası araya girdiğinde kayıtlı topu kalecinin düzleminde izler", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "foot" }),
+    ev(2, "keeperError", { side: "away", playerId: "a0" }),
+    ev(2, "goal"),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 9 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    away: [1027, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 322],
+    ballHeight: i === 3 ? 7 : 0,
+  }));
+  const original = structuredClone(series);
+  for (const flipped of [false, true]) {
+    const result = motionWindow(list, lineups, series, 0.5, 1, flipped);
+    const save = result.actions.find((a) => a.kind === "concede")!;
+    expect(save.reach?.side).toBe(-1);
+    expect(save.toward?.x).toBeCloseTo((flipped ? -1 : 1) * 50.2, 2);
+    expect(save.reach!.interceptHeight).toBeLessThan(0.8);
+    expect(save.t + ACTION_LEAD.concede).toBeLessThan(save.lineAt!);
+  }
+  expect(series).toEqual(original);
+});
+it("merkezden kaydedilen penaltı golünde uçuş, kaleci ve file aynı köşeyi izler", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "penalty", xg: 0.76 }),
+    ev(2.5, "goal", { difficulty: 5 }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 937, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 340],
+  }));
+  const original = structuredClone(series);
+  for (const flip of [false, true]) {
+    const { actions } = motionWindow(list, lineups, series, 0.5, 1, flip);
+    const save = actions.find((a) => a.kind === "concede")!;
+    const at = save.lineAt!;
+    const [, z] = shotPosition(actions, at, 0, 0, flip);
+    expect(Math.abs(z)).toBeGreaterThan(2.75);
+    expect(Math.abs(z)).toBeLessThan(3.46);
+    expect(netImpact(actions, at + 0.12, flip)?.z).toBeCloseTo(z);
+    expect(shotPosition(actions, at + 0.15, flip ? -53 : 53, 0, flip)[1]).toBeCloseTo(z);
+    expect(save.reach?.side).toBe(Math.sign(z) * (flip ? -1 : 1));
+    expect(save.reactAt!).toBeGreaterThan(save.flight!.release);
+    expect(save.reactAt!).toBeLessThan(save.t + ACTION_LEAD.concede);
+  }
+  expect(series).toEqual(original);
+});
+it("kalecinin ortada tuttuğu kısa penaltıda sahte yan dalış eklemez", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "penalty", xg: 0.76 }),
+    ev(2, "save", { side: "away", playerId: "a0" }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 937, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1030, 340],
+  }));
+  const save = motionWindow(list, lineups, series, 0.5, 1, false).actions.find(
+    (a) => a.shotSeq === list[0]!.seq,
+  )!;
+  expect(Math.abs(save.reach!.side!)).toBe(0);
+  expect(save.kind).not.toBe("concede");
+});
+it("bağlantısız gol çizgiden önce ham konumu korur, çizgide iki direğin içinde kalır", () => {
+  const list = [ev(2, "goal")];
+  const series: PositionFrame[] = Array.from({ length: 9 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 940 : 1062, 385],
+  }));
+  const { actions } = motionWindow(list, lineups, series, 0.5, 1, false);
+  const line = actions.find((a) => a.kind === "concede")!.lineAt!;
+  for (const s of [-1, 1]) {
+    expect(shotPosition(actions, line - 0.2, s * 49, s * 4.5, s < 0)[1]).toBe(s * 4.5);
+    expect(shotPosition(actions, line, s * 52.5, s * 4.5, s < 0)[1]).toBeCloseTo(s * 3.42);
+    expect(shotPosition(actions, line, s * 52.5, s * 1.1, s < 0)[1]).toBeCloseTo(s * 1.1);
+  }
+});
+
+it("tutulan şutta yana adım vuruşu, eldiveni ve maç saatini birlikte korur", () => {
+  const list = [
+    ev(1.5, "shot", { shotKind: "foot", xg: 0.04 }),
+    ev(2.5, "save", { side: "away", playerId: "a0" }),
+  ];
+  const series: PositionFrame[] = Array.from({ length: 10 }, (_, i) => ({
+    ...frame,
+    t: i / 2,
+    home: [...Array(18).fill(0), 855, 340, 0, 0],
+    away: [1030, 340, ...Array(20).fill(0)],
+    ball: [i <= 3 ? 860 : i === 4 ? 947 : 1030, 340],
+  }));
+  for (const flip of [true, false]) {
+    const { actions } = motionWindow(list, lineups, series, 0.5, 1, flip);
+    const save = actions.find((a) => a.shotSeq === list[0]!.seq)!;
+    expect(save.kind).toBe("catch");
+    const step = save.sideStep!;
+    expect(step.hit).toBeCloseTo(2.5, 1);
+    const [, z] = shotPosition(actions, step.hit, 50.5, 0, flip);
+    expect(z).toBeCloseTo(save.toward!.z);
+    expect(z).toBeCloseTo((flip ? -1 : 1) * step.offset);
+    expect(shotPosition(actions, step.hit + 0.04, 50.5, 0, flip)[1]).toBeCloseTo(z);
+    expect(shotPosition(actions, step.end, 50.5, 0, flip)[1]).toBe(0);
+  }
+});
+
+it("V1.2.3 ikinci şut merkezde kalsa bile ilk kurtarışın temas zamanını çalmaz", () => {
+  const shot = (t: number) => ev(t, "shot", { shotKind: "foot", xg: 0.08 });
+  const save = (t: number) => ev(t, "save", { side: "away", playerId: "a0" });
+  const list = [shot(1.5), save(2), shot(2.5), save(3)];
+  const frames = Array.from({ length: 14 }, (_, i): PositionFrame => ({
+    t: i * 0.5,
+    home: [...Array(18).fill(0), i <= 3 ? 906 : 962, i <= 3 ? 338 : 316, 0, 0],
+    away: [1018, 340, ...Array(20).fill(0)],
+    ball:
+      i < 4
+        ? [912, 337]
+        : i === 4
+          ? [1018, 320]
+          : i === 5
+            ? [968, 316]
+            : i === 6
+              ? [1018, 355]
+              : [1018, 340],
+  }));
+  const input = structuredClone({ list, frames });
+  for (const flip of [false, true]) {
+    const m = motionWindow(list, lineups, frames, 0.5, 2, flip);
+    const [first, second] = m.actions.filter((a) => a.shotSeq !== undefined);
+    expect(first!.flight!.end).toBeCloseTo(2);
+    expect(second!.flight!.end).toBeCloseTo(3);
+    expect(second!.keeperPlan!.style).toBe("recover");
+    expect(first!.keeperPlan!.side).toBe(-second!.keeperPlan!.side);
+    expect(
+      m.actions.find((a) => a.variant === second!.shotSeq && a.target)?.preparation?.firstTime,
+    ).toBe(true);
+    expect(m.height(2.01, frames[4]!)).toBeGreaterThan(0.6);
+    expect(m.height(2.49999, frames[5]!)).toBeLessThan(0.001);
+  }
+  expect({ list, frames }).toEqual(input);
+});
+
+it("geç kaydedilen kurtarışta ayaktan seken top bir kareliğine göğüs hizasına çıkmaz", () => {
+  const shot = ev(1, "shot", { shotKind: "foot" });
+  const save = ev(1.8, "save", { side: "away", playerId: "a0" });
+  const flights = new Map([
+    [shot.seq, [1, 1.5, drivePath(1, 1.5, 43, 0, 6, 1, 0.12, 0.7, 0)] as const],
+  ]);
+  for (const t of [1.500001, 1.54, 1.59, 1.75]) {
+    expect(ballHeight([shot, save], t, 0, flights)).toBeLessThanOrEqual(0.12);
+  }
 });
