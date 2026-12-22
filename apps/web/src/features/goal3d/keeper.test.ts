@@ -19,6 +19,7 @@ import {
   KEEPER_PLACE_SECONDS,
 } from "./clip";
 import { motionWindow } from "./motion";
+import { playFrame } from "./play-track";
 import {
   dirWeights,
   diveSideOf,
@@ -180,7 +181,7 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
     const none = () => false;
     expect(shotDef("strike", none).manual).toBe(true);
     expect(shotDef("tackle", none).clip).toBe("tackle");
-    expect(shotDef("trip", none).clip).toBe("fall");
+    expect(shotDef("trip", none).clip).toBe("knockdown");
     expect(shotDef("concede", none).clip).toBe("keeperDive");
     expect(shotDef("receive", none).duration).toBe(0);
     const all = () => true;
@@ -191,7 +192,7 @@ describe("3D tekrarda kaleci ve kafa (Mixamo)", () => {
   it("çelme: düşüş, yerde yatma, kalkma sırayla", () => {
     expect(shotWeights("trip", 0.5)).toEqual([{ clip: "trip", weight: 1, time: 0.5 }]);
     expect(shotWeights("trip", 1.8)).toEqual([{ clip: "lying", weight: 1, time: 0.5 }]);
-    expect(shotWeights("trip", 3)).toEqual([{ clip: "standUp", weight: 1, time: 3 - 2.3 }]);
+    expect(shotWeights("trip", 4.5)).toEqual([{ clip: "standUp", weight: 1, time: 4.5 - 3.6 }]);
   });
 
   it("sekiz yönlü koşu: komşu iki yön karışır", () => {
@@ -471,7 +472,8 @@ describe("3D hareketler karelerdeki topa göre", () => {
     const save = actions.find((a) => a.kind === "catch")!;
     const t = contact(save);
     const [x] = shotPosition(actions, t, 0, 0);
-    expect(Math.abs(x - (toWorld(1045, 380)[0] - 0.65))).toBeLessThan(0.08);
+    // Kalecinin 0,4 m önünde, kollarında.
+    expect(Math.abs(x - (toWorld(1045, 380)[0] - 0.4))).toBeLessThan(0.08);
     expect(shotPosition(actions, t + 1.2, 9, 3)).toEqual([9, 3]);
   });
 
@@ -594,7 +596,13 @@ it.each([-1, 1])("merkezde kaydedilen kornere çelmeyi çıkış tarafına uzat�
   const hit = dive.flight!.end;
   const z = shotPosition(actions, hit, 49.5, 0)[1];
   expect(z * sign).toBeGreaterThan(1.2);
-  expect(shotPosition(actions, hit + 0.2, 49.5, 0)[1] * sign).toBeGreaterThan(z * sign);
+  // Eldivenden çıkan top aynı yana, kaldığı yerden sürer (play-track.ts).
+  const later = (t: number) => {
+    const { ball } = playFrame(frames, t, 0.5)!;
+    return shotPosition(actions, t, ...toWorld(ball[0], ball[1]))[1] * sign;
+  };
+  expect(later(hit + 0.6)).toBeGreaterThan(z * sign - 0.01);
+  expect(later(hit + 1.2)).toBeGreaterThan(z * sign + 1);
   expect(shotPosition(actions, hit + 0.9, 49.5, 4 * sign)[1]).toBe(4 * sign);
   expect(shotPosition(actions, hit, -49.5, 0, true)[1]).toBeCloseTo(-z);
   const kept = motionWindow(list.slice(0, 2), lineups, frames, 0.5, 10, false).actions;

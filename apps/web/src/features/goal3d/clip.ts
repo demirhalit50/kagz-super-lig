@@ -20,7 +20,8 @@ import {
   type Side,
 } from "@kagz/shared";
 import { lineupsAt, sentOffIds } from "@/features/match/replay";
-import { playFrame } from "./play-track";
+import { playFrame, saveTime } from "./play-track";
+import { FOUL_LEAD } from "./staging";
 
 /**
  * 3D gol tekrarının zamanlaması (Halit kararı, 2026-12-01): golden 12 sn önce başlar (duran topta
@@ -613,8 +614,9 @@ export function clipActions(
       );
     } else if (e.type === "foul") {
       // Temiz müdahaleyi top mesafesine göre planDuels canlandırır.
-      add(e.t, e.side, me, "tackle");
-      add(e.t, other, slotOf(e.targetPlayerId, other), "trip");
+      // Temas düdükten az önce (staging.ts), düşüş onunla birlikte başlar.
+      add(e.t - FOUL_LEAD, e.side, me, "tackle");
+      add(e.t - FOUL_LEAD, other, slotOf(e.targetPlayerId, other), "trip");
     } else if (e.type === "goal") {
       // Kaleci topun ağa girmesinden az önce uçar ve kaçırır.
       add(e.t, other, 0, "concede");
@@ -779,46 +781,50 @@ export function alignActions(
       let lineAt: number | undefined;
       let previous: PositionFrame | undefined;
       const after = rebounds.get(a.shotSeq ?? -1);
-      for (
-        let t = Math.max(
-          contact - SAVE_SEARCH.before,
-          after === undefined ? -Infinity : after + SAMPLE,
-        );
-        t <= contact + SAVE_SEARCH.after;
-        t += SAMPLE
-      ) {
-        const f = at(t);
-        if (a.kind === "concede") {
-          // Uçuşu kalecinin geçtiği dikey düzlemde zamanla. Topun kale çizgisine
-          // varışını ayrı tut, aksi halde henüz havadayken ağlara düşmeye başlar.
-          const [kx] = spot(f, a);
-          // İki örnek arasında hızlı bir şut metrelerce ilerleyebilir.
-          const crossing = (goal: boolean) => {
-            if (!previous) return f;
-            const before = previous.ball[0] - (goal ? line : spot(previous, a)[0]);
-            const after = f.ball[0] - (goal ? line : kx);
-            if (before * after > 0 || before === after) return f;
-            return at(previous.t + ((f.t - previous.t) * before) / (before - after));
-          };
-          if (!hit && (line === 0 ? f.ball[0] <= kx : f.ball[0] >= kx)) hit = crossing(false);
-          if (line === 0 ? f.ball[0] <= 0 : f.ball[0] >= line) {
-            lineAt = crossing(true).t;
-            hit ??= f;
-            break;
+      // Şut sahnesi eldivene varış anını bilir; yoksa en yakın an aranır.
+      const met = a.kind === "concede" ? undefined : saveTime(frames, interval, a.shotSeq);
+      if (met !== undefined) hit = at(met);
+      else
+        for (
+          let t = Math.max(
+            contact - SAVE_SEARCH.before,
+            after === undefined ? -Infinity : after + SAMPLE,
+          );
+          t <= contact + SAVE_SEARCH.after;
+          t += SAMPLE
+        ) {
+          const f = at(t);
+          if (a.kind === "concede") {
+            // Uçuşu kalecinin geçtiği dikey düzlemde zamanla. Topun kale çizgisine
+            // varışını ayrı tut, aksi halde henüz havadayken ağlara düşmeye başlar.
+            const [kx] = spot(f, a);
+            // İki örnek arasında hızlı bir şut metrelerce ilerleyebilir.
+            const crossing = (goal: boolean) => {
+              if (!previous) return f;
+              const before = previous.ball[0] - (goal ? line : spot(previous, a)[0]);
+              const after = f.ball[0] - (goal ? line : kx);
+              if (before * after > 0 || before === after) return f;
+              return at(previous.t + ((f.t - previous.t) * before) / (before - after));
+            };
+            if (!hit && (line === 0 ? f.ball[0] <= kx : f.ball[0] >= kx)) hit = crossing(false);
+            if (line === 0 ? f.ball[0] <= 0 : f.ball[0] >= line) {
+              lineAt = crossing(true).t;
+              hit ??= f;
+              break;
+            }
+            previous = f;
+            continue;
           }
-          previous = f;
-          continue;
+          const d = gap(f, spot(f, a));
+          // İlk yakın karede durmak, yakın şutta henüz vurmadan kurtarışa yol açar.
+          // Çapraz dönüşte top gövdeye en yakınken hâlâ eldivenden uzakta olabilir.
+          const depth = after === undefined ? 0 : Math.abs(f.ball[0] - spot(f, a)[0]) / 10;
+          const cost = d + depth + Math.abs(t - contact) * 0.65;
+          if (cost < best) {
+            best = cost;
+            hit = f;
+          }
         }
-        const d = gap(f, spot(f, a));
-        // İlk yakın karede durmak, yakın şutta henüz vurmadan kurtarışa yol açar.
-        // Çapraz dönüşte top gövdeye en yakınken hâlâ eldivenden uzakta olabilir.
-        const depth = after === undefined ? 0 : Math.abs(f.ball[0] - spot(f, a)[0]) / 10;
-        const cost = d + depth + Math.abs(t - contact) * 0.65;
-        if (cost < best) {
-          best = cost;
-          hit = f;
-        }
-      }
       if (!hit) return a;
       const [x, z] = toWorld(hit.ball[0], hit.ball[1]);
       const [kx, kz] = toWorld(...spot(hit, a));

@@ -26,6 +26,7 @@ import {
 } from "./brawl";
 import { clipMatchTime, clipRealDuration, KNOCKDOWN, KNOCKDOWN_SECONDS } from "./clip";
 import { shovePose, shotWeights } from "./players";
+import { FOUL_LEAD } from "./staging";
 
 const frame: PositionFrame = {
   t: 0,
@@ -107,7 +108,12 @@ describe("3D kavga tekrarı", () => {
     expect(acts).toEqual(brawlActions(events, lineups, c));
     // Faulde kayma ve düşme (gol tekrarıyla aynı).
     expect(acts).toContainEqual(expect.objectContaining({ side: "home", slot: 5, kind: "tackle" }));
-    expect(acts).toContainEqual({ t: 100, side: "away", slot: 7, kind: "fall" });
+    expect(acts).toContainEqual({
+      t: 100 - FOUL_LEAD,
+      side: "away",
+      slot: 7,
+      kind: "fall",
+    });
     const shoves = acts.filter((a) => a.kind === "shove");
     const who = new Set(shoves.map((a) => `${a.side}${a.slot}`));
     expect(who).toEqual(new Set(["away7", "home5", "away3"]));
