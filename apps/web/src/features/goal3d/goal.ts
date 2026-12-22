@@ -157,6 +157,13 @@ export function goalMesh(x: number) {
       depthWrite: false,
     }),
   );
+  // Tek piksellik teller uzakta üst üste binip beyaz bir perdeye dönüşmesin.
+  const center = new THREE.Vector3();
+  net.onBeforeRender = (_renderer, _scene, camera) => {
+    center.setFromMatrixPosition(net.matrixWorld);
+    const distance = center.distanceTo(camera.position);
+    net.material.opacity = 0.41 - 0.27 * THREE.MathUtils.smoothstep(distance, 15, 58);
+  };
   group.add(net);
   group.position.x = x;
   group.rotation.y = x < 0 ? Math.PI : 0;

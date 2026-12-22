@@ -88,13 +88,18 @@ function targets(
   const reserved: [number, number][] = [];
   for (const p of options.sort((a, b) => a.x - b.x)) {
     const wideRole = ["LW", "RW", "LM", "RM"].includes(p.role);
-    const advance = p.x >= bx ? 50 : p.role === "CM" ? 22 : 36;
+    // Kanat topun olduğu tarafa bindirir. Karşı kanat çapraz arka
+    // direğe, en yakın merkez oyuncusu ise geri pas açısına yönelir.
+    const wideAttack = clamp((Math.abs(by - MID) - 64) / 95, 0, 1);
+    const far = wideRole && (p.y - MID) * (by - MID) < 0;
+    const supporting = p.role === "CM" && p.x > bx && p.gap < 175;
+    const advance = supporting ? 12 : p.x >= bx ? 67 : wideRole ? 58 : 42;
     const forward = Math.min(p.x, Math.max(onside, p.x - advance));
     let targetX = forward;
     let best = -Infinity,
       lane = p.y;
-    for (const x of [forward, p.x])
-      for (const offset of [0, -46, 46]) {
+    for (const x of [forward, p.x, Math.min(L - 40, p.x + (supporting ? 34 : 0))])
+      for (const offset of [0, -29, 29, -62, 62]) {
         const y = clamp(p.y + offset, 29, W - 29);
         let space = 95,
           marker = 100;
@@ -121,15 +126,23 @@ function targets(
           1.35 * Math.min(61, marker) -
           Math.abs(offset) * 0.08 +
           (p.x - x) * (p.x >= bx ? 0.75 : 0.28) +
-          (wideRole && bx > 235 ? width * 0.11 : -width * 0.055);
+          (wideRole && bx > 235 ? width * 0.11 : -width * 0.055) -
+          (far ? wideAttack * clamp((410 - bx) / 200, 0, 1) * Math.abs(width - 56) * 0.78 : 0) -
+          (supporting ? 0.46 * Math.abs(x - bx - 72) + 0.32 * Math.abs(Math.abs(y - by) - 70) : 0);
         if (score > best) {
           best = score;
           lane = y;
           targetX = x;
         }
       }
+    // Koşunun önünde yakın bir markaj varsa derinliği rakibin
+    // hangi omzundan geçildiği belirlemesin. Enine açılmayı sınırla.
+    if (defenders.some((d) => Math.hypot(d.x - p.x, d.y - p.y) < 32)) {
+      targetX = Math.max(forward, p.x - 36);
+      lane = p.y + clamp(lane - p.y, -36, 36);
+    }
     reserved.push([targetX, lane]);
-    shift(attack, p, targetX, lane, Math.min(52, Math.max(0, (p.gap - 38) * 0.65)));
+    shift(attack, p, targetX, lane, Math.min(70, Math.max(0, (p.gap - 38) * 0.76)));
   }
   const anchor = line[Math.floor((line.length - 1) / 2)];
   const press = defenders.sort((a, b) => a.gap - b.gap)[0]!;
@@ -226,6 +239,66 @@ function targets(
   return delta;
 }
 
+// Topsuz koşucunun rakibin içinden geçip son anda seken düz rotası
+// yerine boş omzuna doğru yay çiz. Koşuyu savunma arkasına uzatma.
+// Buradaki dm cinsinden ek pay aşağıda aynı süre ve temas sınırlarından geçer.
+function curveRuns(
+  prev: PositionFrame,
+  f: PositionFrame,
+  next: PositionFrame,
+  attack: Side,
+  shape: ReturnType<typeof targets>,
+) {
+  const other = attack === "home" ? "away" : "home";
+  for (const side of sides) {
+    const opp = side === attack ? other : attack;
+    for (let j = 2; j < 22; j += 2) {
+      if (!(shape.active[side] & (1 << j))) continue;
+      const x = f[side][j]!,
+        z = f[side][j + 1]!;
+      const vx = next[side][j]! - x,
+        vz = next[side][j + 1]! - z;
+      const ux = x - prev[side][j]!,
+        uz = z - prev[side][j + 1]!;
+      const speed = Math.hypot(vx, vz);
+      if (!(speed > 6 && speed < 43 && Math.hypot(ux, uz) < 43)) continue;
+      const free = clamp((Math.hypot(f.ball[0] - x, f.ball[1] - z) - 31) / 34, 0, 1);
+      if (!free) continue;
+      // Dönüşte köşeyi yumuşat, duruş ve kalkışta geri salınım yaratma.
+      const bend = clamp((ux * vz - uz * vx) / speed, -17, 17) * 0.34;
+      let room = 0;
+      for (let k = 2; k < 22; k += 2) {
+        if (!(shape.active[opp] & (1 << k))) continue;
+        const dx = f[opp][k]! - x,
+          dz = f[opp][k + 1]! - z;
+        const along = (dx * vx + dz * vz) / speed;
+        if (along < 0 || along > 52) continue;
+        const across = (dz * vx - dx * vz) / speed;
+        if (Math.abs(across) > 21) continue;
+        const width = (21 - Math.abs(across)) * (1 - Math.abs(along - 19) / 34);
+        const sign =
+          Math.abs(across) > 1
+            ? Math.sign(across)
+            : Math.sign((f.ball[1] - z) * vx - (f.ball[0] - x) * vz);
+        room -= sign * width;
+      }
+      // Bir adım önce yüklen, keskin dönüşte iç köşeyi daralt.
+      // Hücumda yön düzeltmesi ofsayt çizgisine fazladan mesafe eklemez.
+      const previousSpeed = Math.hypot(ux, uz);
+      const change = clamp((speed - previousSpeed) / 17, -1, 1);
+      const decel = clamp((previousSpeed * speed - ux * vx - uz * vz) / 480, 0, 1);
+      const hold = free * (4.5 * change + 6.4 * decel);
+      const swing =
+        free *
+        clamp((speed - 6) / 9, 0, 1) *
+        clamp(1.4 * bend + room * (side === attack ? 1.24 : 0.69), -20, 20);
+      const dx = (-vz * swing - vx * hold) / speed;
+      shape[side][j] =
+        shape[side][j]! + (side !== attack || (side === "home" ? dx < 0 : dx > 0) ? dx : 0);
+      shape[side][j + 1] = shape[side][j + 1]! + (vx * swing - vz * hold) / speed;
+    }
+  }
+}
 const sides = ["home", "away"] as const;
 // Aynı saniye penceresi geri sarıldığında ve kameralar değiştiğinde aynı yolu verir.
 // 0,5 saniyelik örneklere yayılmış geçiş, rol değişince ani yön değişimini bastırır.
@@ -241,6 +314,7 @@ export function planCover(
   const start = Math.max(0, second * 2 - 4),
     end = Math.min(frames.length - 1, second * 2 + 6);
   const path = new Map<number, ReturnType<typeof targets>>();
+  const lanes = new Map<number, { side: Side; offset: Float64Array }>();
   let cursor = 0;
   let players = initial;
   let removed: ReadonlySet<string> = new Set();
@@ -274,7 +348,62 @@ export function planCover(
         break;
       }
     }
-    path.set(i, targets(f, event.side, players, removed, recovery));
+    const shape = targets(f, event.side, players, removed, recovery);
+    const next = frames[i + 1],
+      prior = frames[i - 1];
+    if (prior && next) curveRuns(prior, f, next, event.side, shape);
+    // Çizgiye inen kanadın arkasında bek tek başına boşluğa çıkar.
+    // Sadece bindirmeye başlamış oyuncuyu destekle, yeni koşu başlatma.
+    const team = event.side,
+      direction = team === "home" ? 1 : -1;
+    if (next && prior && Math.abs(f.ball[1] - MID) > 95) {
+      for (const p of players[team]) {
+        const j = p.slot * 2;
+        if (!(shape.active[team] & (1 << j)) || !["LB", "RB", "RWB", "LWB"].includes(p.position))
+          continue;
+        const gap = direction * (f.ball[0] - f[team][j]!);
+        const lateral = f[team][j + 1]! - MID;
+        const speed = direction * (next[team][j]! - prior[team][j]!);
+        if (gap < 65 || gap > 265 || speed < 10 || speed > 80 || lateral * (f.ball[1] - MID) < 0)
+          continue;
+        const run = clamp((speed - 10) / 32, 0, 1) * clamp((gap - 65) / 65, 0, 1);
+        shape[team][j] = shape[team][j]! + direction * 51 * run;
+        shape[team][j + 1] =
+          shape[team][j + 1]! + run * clamp(Math.sign(lateral) * (MID - 42) - lateral, -35, 35);
+      }
+    }
+    // Üçlü kovalamacada aynı izi paylaşan savunmacıları ayır.
+    // En yakındaki oyuncu basar, diğerleri içeriyi ve çizgiyi kapatır.
+    // Hücumcuya ve kaleciye dokunma. Hareket yalnız enine ve geriye.
+    if (event.type === "dribble" && prior && next) {
+      const side = team === "home" ? "away" : "home";
+      const travel = direction * (next.ball[0] - prior.ball[0]);
+      if (travel > 20 && travel < 99) {
+        const runners = [];
+        for (let j = 2; j < 22; j += 2) {
+          if (!(shape.active[side] & (1 << j))) continue;
+          const back = direction * (f.ball[0] - f[side][j]!);
+          const width = f[side][j + 1]! - f.ball[1];
+          const gap = Math.hypot(back, width);
+          if (gap < 65 && back > -12) runners.push({ j, gap, width });
+        }
+        if (runners.length >= 3) {
+          const [first, ...others] = runners.sort((a, b) => a.gap - b.gap);
+          const offset = new Float64Array(22);
+          const tight = clamp((40 - first!.gap) / 18, 0, 1) * clamp((travel - 20) / 28, 0, 1);
+          others.sort((a, b) => a.width - b.width);
+          for (const [n, r] of others.entries()) {
+            const lane = (n / (others.length - 1)) * 2 - 1;
+            const open = clamp((r.gap - first!.gap) / 9, 0, 1) * clamp((65 - r.gap) / 20, 0, 1);
+            const w = tight * open;
+            offset[r.j + 1] = clamp(lane * 40 - r.width, -36, 36) * w;
+            offset[r.j] = -direction * w * (lane === 0 ? 14 : 5);
+          }
+          lanes.set(i, { side, offset });
+        }
+      }
+    }
+    path.set(i, shape);
   }
   if (!path.size) return unchanged;
   const samples = [second * 2, second * 2 + 1, second * 2 + 2].map((i) => {
@@ -314,7 +443,24 @@ export function planCover(
         out[side][j] = dx * k;
         out[side][j + 1] = dy * k;
       }
+      // Önceden yön değiştir, 2 Hz kayıt sınırlarında tek karelik
+      // itiş yapma. Topa temas veya duran top öncesinde izi bırak.
       const f = frames[i];
+      if (f && active && lanes.size) {
+        for (let j = 2; j < 22; j += 2) {
+          if (!(active & (1 << j))) continue;
+          const gap = Math.hypot(f[side][j]! - f.ball[0], f[side][j + 1]! - f.ball[1]);
+          const room = clamp((gap - 11) / 11, 0, 1);
+          if (!room) continue;
+          for (let n = -2; n <= 2; n++) {
+            const lane = lanes.get(i + n);
+            if (lane?.side !== side) continue;
+            const weight = (room * (3 - Math.abs(n))) / 9;
+            out[side][j] = out[side][j]! + lane.offset[j]! * weight;
+            out[side][j + 1] = out[side][j + 1]! + lane.offset[j + 1]! * weight;
+          }
+        }
+      }
       if (f && active) separate(f, side, out[side], limits, active, frames[i + 1]);
     }
     return out;
@@ -329,7 +475,8 @@ export function planCover(
         const x = f[side][j]!,
           y = f[side][j + 1]!;
         if (!(x > 0 && x < L && y > 0 && y < W)) continue;
-        const clearance = clamp((Math.hypot(x - f.ball[0], y - f.ball[1]) - 22) / 15, 0, 1);
+        const gap = Math.hypot(x - f.ball[0], y - f.ball[1]);
+        const clearance = clamp((gap - 22) / 15, 0, 1);
         const shift = (index: number) =>
           clearance *
           ((1 - k) * samples[i]![side][index]! + k * samples[i + 1]![side][index]!) *

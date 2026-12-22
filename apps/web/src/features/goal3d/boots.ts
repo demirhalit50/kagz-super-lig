@@ -63,7 +63,11 @@ export function bootFinish(slot: number) {
       c=mix(c,uAccent,1.-smoothstep(-104.,-99.,x-.31*y));
       c=mix(c,uTrim,1.-smoothstep(-2.,edge,y-21.));
       // İnce kabartma yalnızca yakından görünür.
-      return c*(1.+.07*sin(.64*a)*(1.-smoothstep(1.,6.,edge)));
+      float stitch=abs(y-33.-.14*x-4.*sin(.053*x));
+      float close=1.-smoothstep(1.,6.,edge);
+      float heel=1.-smoothstep(-96.,-68.,x);
+      c=mix(c,uTrim,.38*heel);
+      return c*(1.+close*(.07*sin(.64*a)-.24*(1.-smoothstep(.5,2.3,stitch))));
     }
     ` +
       shader.fragmentShader.replace(

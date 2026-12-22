@@ -1,3 +1,4 @@
+import { ResolutionPace } from "./resolution";
 import { describe, expect, it } from "vitest";
 import { broadcastDistance, broadcastFov, broadcastZoom, fieldScale } from "./scene";
 
@@ -42,7 +43,7 @@ it("ayaktaki topa yaklaşır, uzak ve yüksek paslarda kadraj açılır", () => 
   expect(broadcastDistance(0, 1, 3)).toBeCloseTo(1.05);
 });
 it("küçük tuvali netleştirirken hafif mod ve büyük ekran yükünü sınırlar", () => {
-  expect(fieldScale(900, 480, 1, false)).toBe(1.25);
+  expect(fieldScale(900, 480, 1, false)).toBe(1.5);
   expect(fieldScale(2560, 1440, 2, false)).toBe(1);
   // Telefon: ekranın keskinliğine yaklaşır ama 2 katı ve piksel bütçesini aşmaz.
   expect(fieldScale(700, 390, 3, true)).toBe(2);
@@ -54,4 +55,45 @@ it("kare hızı düşünce çözünürlük adım adım iner, 1 katın altına in
   expect(fieldScale(700, 390, 3, true, 2)).toBe(1.28);
   expect(fieldScale(700, 390, 3, true, 3)).toBe(1.02);
   expect(fieldScale(900, 480, 3, true, 3)).toBe(1);
+});
+
+describe("otomatik çözünürlük", () => {
+  function monitor(low = false, maxStep = 3) {
+    const pace = new ResolutionPace();
+    let time = 1;
+    pace.sample(time, low, maxStep);
+    return (frames: number, dt: number) => {
+      for (let i = 0; i < frames; i++) pace.sample((time += dt), low, maxStep);
+      return pace.step;
+    };
+  }
+  it("yük düşünce birer adım geri çıkar, sınırda gidip gelmez", () => {
+    const run = monitor();
+    expect(run(70, 30)).toBe(1);
+    expect(run(150, 31)).toBe(2);
+    expect(run(600, 21)).toBe(2);
+    expect(run(510, 16)).toBe(1);
+    expect(run(670, 16)).toBe(0);
+  });
+  it("tek takılma kaliteyi düşürmez, sürekli çok yavaş kareler düşürür", () => {
+    const run = monitor();
+    expect(run(1, 450)).toBe(0);
+    expect(run(120, 16)).toBe(0);
+    expect(run(20, 410)).toBe(1);
+  });
+  it("mobilde kararlı 30 fps ve arka plan arası düşüşe yol açmaz", () => {
+    const run = monitor(true, 1);
+    expect(run(200, 34)).toBe(0);
+    expect(run(1, 8000)).toBe(0);
+    expect(run(250, 50)).toBe(1);
+    expect(run(350, 33)).toBe(0);
+  });
+  it("başarısız bir yükseltmeden sonra yeniden denemeyi geciktirir", () => {
+    const run = monitor();
+    expect(run(50, 40)).toBe(1);
+    expect(run(660, 16)).toBe(0);
+    expect(run(115, 40)).toBe(1);
+    expect(run(670, 16)).toBe(1);
+    expect(run(510, 16)).toBe(0);
+  });
 });

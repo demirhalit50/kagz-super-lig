@@ -1,3 +1,4 @@
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
@@ -20,9 +21,9 @@ import type { Quality } from "./quality";
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    contrast: { value: 1.1 },
-    saturation: { value: 1.16 },
-    warmth: { value: 0.018 },
+    contrast: { value: 1.055 },
+    saturation: { value: 1.065 },
+    warmth: { value: 0.006 },
     vignette: { value: 0.2 },
   },
   vertexShader: /* glsl */ `
@@ -85,7 +86,7 @@ export function createBroadcastLook(
   const target = new THREE.WebGLRenderTarget(size.x, size.y, {
     type: THREE.HalfFloatType,
     // Donanım kenar yumuşatma (MSAA): ince çizgiler ve file için.
-    samples: quality.samples,
+    samples: renderer.capabilities.maxSamples >= quality.samples ? quality.samples : 0,
   });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
@@ -131,16 +132,21 @@ export function createBroadcastLook(
   // Yalnızca gerçekten parlak yerler (projektör, LED pano, beyaz forma güneşte) hafif parlar.
   // Eşik HDR'de 1'in üstü: çim ve forma parlamaz, yalnızca projektör ve LED pano.
   const bloom = quality.bloom
-    ? new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.5, 1.05)
+    ? new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.19, 0.5, 1.15)
     : undefined;
   if (bloom) composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
 
   // MSAA yoksa kenarları görüntü üstünde yumuşat.
+  let smaa: SMAAPass | undefined;
   let fxaa: ShaderPass | undefined;
-  if (!quality.samples) {
+  if (quality.samples && !target.samples) {
+    smaa = new SMAAPass(size.x, size.y);
+    composer.addPass(smaa);
+  } else if (!target.samples) {
     fxaa = new ShaderPass(FXAAShader);
     fxaa.uniforms.resolution!.value.set(1 / size.x, 1 / size.y);
     composer.addPass(fxaa);
@@ -163,8 +169,11 @@ export function createBroadcastLook(
     dispose() {
       gtao?.dispose();
       bloom?.dispose();
+      smaa?.dispose();
+      fxaa?.dispose();
+      grade.dispose();
+      output.dispose();
       composer.dispose();
-      target.dispose();
     },
   };
 }

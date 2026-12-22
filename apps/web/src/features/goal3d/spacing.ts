@@ -2,6 +2,7 @@ import {
   PITCH_LENGTH,
   PITCH_WIDTH,
   type MatchLineups,
+  type MatchEvent,
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
@@ -9,13 +10,14 @@ import {
 import { playFrame } from "./play-track";
 
 export interface Movement {
+  events?: MatchEvent[];
   frames: PositionFrame[];
   interval: number;
   lineups?: MatchLineups | null;
   sentOff?: ReadonlySet<string>;
 }
 
-const WIDTH = 7.2; // İki oyuncunun merkezleri, desimetre.
+const WIDTH = 7.8; // İki oyuncunun merkezleri, desimetre.
 const clamp = (x: number, limit: number) => Math.max(0, Math.min(limit, x));
 
 type Slot = { side: Side; j: number };
@@ -83,13 +85,20 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
         const b = players[k]!;
         const dx = a.x - b.x,
           dz = a.z - b.z;
-        const range = pass === 0 ? 14 : WIDTH;
+        // Takım arkadaşları ve topsuz rakipler yaklaşırken önce koşu
+        // koridorunu aç. Topun dibinde gerçek omuz mesafesine izin ver.
+        const width =
+          WIDTH +
+          (a.side === b.side
+            ? 1.55
+            : 1.24 * clamp((Math.min(a.mobility, b.mobility) - 0.65) / 0.35, 1));
+        const range = pass === 0 ? 18 : width;
         if (Math.abs(dx) >= range || Math.abs(dz) >= range || !(a.mobility + b.mobility)) continue;
         const d = Math.hypot(dx, dz);
         if (d >= range) continue;
         let nx = d > 0.01 ? dx / d : mirror,
           nz = d > 0.01 ? dz / d : 0;
-        let push = WIDTH - d;
+        let push = width - d;
         if (!pass && motion?.frames.length) {
           before ??= playFrame(motion.frames, t - 0.16, motion.interval);
           after ??= playFrame(motion.frames, t + 0.16, motion.interval);
@@ -108,7 +117,7 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
               if (norm > 0.01) {
                 nx = x / norm;
                 nz = z / norm;
-                push = WIDTH - dx * nx - dz * nz;
+                push = width - dx * nx - dz * nz;
               }
             }
             if (speed > 5 && speed < 55) {
@@ -116,7 +125,7 @@ export function spacePlayers(frame: PositionFrame, t: number, mirror: number, mo
               const along = (dx * vx + dz * vz) / speed;
               // Tam karşılaşmada eşitliği sabit yuva sırasıyla boz.
               const sign = across < -0.15 ? -1 : 1;
-              const room = WIDTH * Math.max(0, 1 - (along / 14) ** 2) ** 2;
+              const room = width * Math.max(0, 1 - (along / 18) ** 2) ** 2;
               if (Math.abs(across) < room) {
                 nx = (sign * vz) / speed;
                 nz = (-sign * vx) / speed;

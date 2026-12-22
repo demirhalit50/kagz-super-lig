@@ -76,3 +76,25 @@ it("iki dokunuş arasında top ileri açılır, baskıda ve frende mesafe kısal
   expect(run(0.815).side).toBeCloseTo(1);
   expect(run(0.9999999).reach).toBeCloseTo(run(0).reach, 5);
 });
+
+it("yarım saniyelik kayıtta ilk adım, fren ve dönüşü ayırır", () => {
+  const step = (a: number[], b: number[], c: number[]) => {
+    const frames = [a, a, b, c, c].map((home, i) => ({
+      home,
+      away: home,
+      ball: [0, 0] as [number, number],
+      t: i / 2,
+    }));
+    return upcomingStep({ frames, interval: 0.5 }, 0.94)!("home", 0);
+  };
+  const go = step([100, 100], [100, 100], [132, 100]);
+  const stop = step([100, 100], [132, 100], [132, 100]);
+  const turn = step([100, 100], [125, 100], [125, 125]);
+  expect(go.start).toBeGreaterThan(0.85);
+  expect(go.brake).toBe(0);
+  expect(stop.brake).toBeGreaterThan(0.85);
+  expect(stop.start).toBe(0);
+  expect(turn.cut).toBeLessThan(-0.75);
+  expect(turn.brake).toBeGreaterThan(0.1);
+  expect(step([100, 100], [100, 100], [560, 400])).toEqual({ cut: 0, brake: 0, start: 0 });
+});
