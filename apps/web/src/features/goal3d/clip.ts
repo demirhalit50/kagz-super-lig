@@ -32,6 +32,11 @@ export const SLOW_WINDOW_SECONDS = 3;
 export const SLOW_RATE = 0.5;
 /** Duran toptan gelen golde tekrar, vuruştan bu kadar önce başlar (Halit kararı, 2026-12-03). */
 export const SET_PIECE_LEAD_SECONDS = 2.5;
+/**
+ * Gol tekrarı ağır çekimden sonra sevinçle sürer (Burak, 2026-12-21): golcü sevinir, takım
+ * arkadaşları koşup toplanır. Bu bölüm normal hızda oynar.
+ */
+export const CELEBRATION_TAIL_SECONDS = 3;
 
 export interface GoalClip {
   /** Tekrarın odağı: gol olayı (fırsatta şut, kavgada kavga olayı). */
@@ -41,6 +46,8 @@ export interface GoalClip {
   end: number;
   /** Ağır çekimin başladığı maç saati. */
   slowFrom: number;
+  /** Ağır çekimin bittiği maç saati (sonrası sevinç, normal hızda); yoksa sona kadar. */
+  slowTo?: number;
   /** Golü atan takım (kendi kalesine golde yararlanan takım). */
   side: Side;
   /** Hücum edilen kale: ev sahibi x = PITCH_LENGTH yönüne hücum eder. */
@@ -55,7 +62,8 @@ export function goalClip(events: MatchEvent[], t: number): GoalClip | null {
     if (!goal || Math.abs(e.t - t) < Math.abs(goal.t - t)) goal = e;
   }
   if (!goal?.side) return null;
-  return momentClip(events, goal, goal.t, goal.side);
+  const clip = momentClip(events, goal, goal.t, goal.side);
+  return { ...clip, slowTo: clip.end, end: clip.end + CELEBRATION_TAIL_SECONDS };
 }
 
 /**
@@ -111,18 +119,22 @@ function momentClip(events: MatchEvent[], focus: MatchEvent, at: number, side: S
 }
 
 /** Tekrarın zaman aralığı (gol ya da kavga). */
-export type ClipWindow = Pick<GoalClip, "start" | "end" | "slowFrom">;
+export type ClipWindow = Pick<GoalClip, "start" | "end" | "slowFrom" | "slowTo">;
 
 /** Tekrarın gerçek süresi (sn, 1x hızda). */
 export function clipRealDuration(c: ClipWindow): number {
-  return c.slowFrom - c.start + (c.end - c.slowFrom) / SLOW_RATE;
+  const slowTo = c.slowTo ?? c.end;
+  return c.slowFrom - c.start + (slowTo - c.slowFrom) / SLOW_RATE + (c.end - slowTo);
 }
 
 /** Gerçek süre (sn) → maç saati. Ağır çekim bölümünde saat yarım hızda ilerler. */
 export function clipMatchTime(c: ClipWindow, real: number): number {
   const normal = c.slowFrom - c.start;
   if (real <= normal) return c.start + Math.max(0, real);
-  return Math.min(c.end, c.slowFrom + (real - normal) * SLOW_RATE);
+  const slowTo = c.slowTo ?? c.end;
+  const slowReal = (slowTo - c.slowFrom) / SLOW_RATE;
+  if (real <= normal + slowReal) return c.slowFrom + (real - normal) * SLOW_RATE;
+  return Math.min(c.end, slowTo + (real - normal - slowReal));
 }
 
 /** Golü atanın konum dizisindeki yeri (taraf + yuva). Bulunamazsa null. */

@@ -218,7 +218,8 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
     fallback: { clip: "fall", duration: 0.83 },
   },
   fall: { clip: "fall", duration: 0.83 },
-  celebrate: { clip: "celebrate", duration: 2.5 },
+  // Sevinç: golün sırasına göre üç çeşit (`celebrationSegments`), takım arkadaşları da katılır.
+  celebrate: { clip: "celebrate", duration: 4.6 },
   // Kavgada itme: animasyonsuz, kollar ve gövde elle (`shovePose`).
   shove: { clip: null, duration: 0.7 },
   // Kavgada yumruk (yalnızca doğrudan kırmızı gören başlatan) ve yumruğu yiyenin yere yığılması.
@@ -244,22 +245,50 @@ const SEGMENT_FADE = 0.25;
  * Hareketin `el` saniyesinde hangi animasyon hangi ağırlık ve zamanda oynar. Başta ve sonda
  * `FADE` ile koşuya karışır; `then` varsa animasyonlar arasında `SEGMENT_FADE` ile geçilir.
  */
+/**
+ * Sevinç çeşitleri (Burak, 2026-12-21): modeldeki üç hareketten kurulur, golün sırasından seçilir.
+ * 0: kollar havada sevinç, ardından dans. 1: iki kez yumrukla zıplama, ardından sevinç.
+ * 2: baştan sona dans (döngü). Aynı klip arka arkaya gelirse döngü gibi yeniden başlar.
+ */
+export function celebrationSegments(variant: number): { clip: string; at: number }[] {
+  const kind = ((variant % 3) + 3) % 3;
+  if (kind === 0)
+    return [
+      { clip: "celebrate", at: 0 },
+      { clip: "dance", at: 2.4 },
+      { clip: "dance", at: 3.4 },
+    ];
+  if (kind === 1)
+    return [
+      { clip: "jump", at: 0 },
+      { clip: "jump", at: 1.25 },
+      { clip: "celebrate", at: 2.5 },
+    ];
+  return [0, 1, 2, 3, 4].map((at) => ({ clip: "dance", at }));
+}
+
 export function shotWeights(
   kind: ActionKind,
   el: number,
   pick: (clip: string) => string = (c) => c,
   def: ShotDef = ONE_SHOT[kind],
+  variant = 0,
 ): { clip: string; weight: number; time: number }[] {
   const s = def;
   if (!s.clip) return [];
   const edge = Math.max(0, Math.min(1, el / FADE, (s.duration - el) / FADE));
   if (edge <= 0) return [];
-  const segs = [{ clip: pick(s.clip), at: 0 }, ...(s.then ?? [])];
+  const segs =
+    kind === "celebrate" && s.clip === "celebrate"
+      ? celebrationSegments(variant)
+      : [{ clip: pick(s.clip), at: 0 }, ...(s.then ?? [])];
   let i = 0;
   while (i + 1 < segs.length && el >= segs[i + 1]!.at) i++;
   const cur = segs[i]!;
   if (i === 0) return [{ clip: cur.clip, weight: edge, time: el }];
   const before = segs[i - 1]!;
+  // Aynı klip yeniden başlıyorsa karışım yok (aynı eylem iki ağırlık alamaz).
+  if (before.clip === cur.clip) return [{ clip: cur.clip, weight: edge, time: el - cur.at }];
   const k = Math.min(1, (el - cur.at) / SEGMENT_FADE);
   return [
     { clip: before.clip, weight: edge * (1 - k), time: el - before.at },
@@ -946,7 +975,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       const playing =
         act && def && !proceduralSave && !act.target && !act.air?.striker && !manual(act.kind)
-          ? shotWeights(act.kind, el, pick(act), def)
+          ? shotWeights(act.kind, el, pick(act), def, act.variant)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
       if (readyAction) {

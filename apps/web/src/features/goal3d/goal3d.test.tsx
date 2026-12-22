@@ -63,11 +63,15 @@ describe("3D tekrar zamanlaması", () => {
     expect(c.slowFrom).toBe(113 - SLOW_WINDOW_SECONDS);
     expect(c.side).toBe("home");
     expect(c.goalX).toBe(1050);
-    // 9 sn normal + (3 + 2) sn yarım hızda = 19 sn
-    expect(clipRealDuration(c)).toBeCloseTo(19);
+    // 9 sn normal + (3 + 2) sn yarım hızda + 3 sn sevinç normal hızda = 22 sn
+    expect(c.slowTo).toBe(115);
+    expect(c.end).toBe(118);
+    expect(clipRealDuration(c)).toBeCloseTo(22);
     expect(clipMatchTime(c, 0)).toBe(c.start);
     expect(clipMatchTime(c, 9)).toBe(110);
     expect(clipMatchTime(c, 11)).toBe(111);
+    expect(clipMatchTime(c, 19)).toBe(115);
+    expect(clipMatchTime(c, 20.5)).toBe(116.5);
     expect(clipMatchTime(c, 100)).toBe(c.end);
   });
 

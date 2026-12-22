@@ -283,7 +283,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         if (url) soundEngine().playClubSong(url);
       }
       soundT.current = t;
-      setSlow(t >= clip.slowFrom && t < clip.end);
+      setSlow(t >= clip.slowFrom && t < (clip.slowTo ?? clip.end));
       setShown(captions.filter((c) => c.t <= t).length);
       const frame = interpolateFrame(frames, t, frameInterval);
       if (s && frame) {
