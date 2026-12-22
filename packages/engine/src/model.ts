@@ -390,6 +390,11 @@ export const MODEL = {
     freeKickShot: 0.35,
     /** Kanattaki serbest vuruşun ortaya çevrilmesi. */
     freeKickCross: 0.5,
+    /**
+     * Hücum bandında kısa oynanan serbest vuruş: geriye ve yana pasın payı açık oyundakinin bu
+     * katına iner, kalanı ileri oynanır. TODO(design): sayı öneridir, Hamıbıra onaylayacak.
+     */
+    freeKickRetreat: 0.45,
   },
 
   /** Ev sahibi avantajı: `homeAdvantage` × bu sayı, başarı oranlarına çarpan olarak eklenir. */
