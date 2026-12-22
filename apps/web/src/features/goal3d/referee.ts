@@ -1,6 +1,7 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as THREE from "three";
+import { armAim } from "./arm-aim";
 import { toWorld } from "./clip";
 import { modelRig, type Kit, type PlayerRig } from "./players";
 import { FOUL_LEAD, type FoulScene } from "./staging";
@@ -265,9 +266,6 @@ export function refereeRig(scene: THREE.Scene, gltf: GLTF, home: Kit, away: Kit)
     actions: [],
     playerId: "referee",
   });
-  const upper = rig.group.getObjectByName("upperarm_r");
-  const lower = rig.group.getObjectByName("lowerarm_r");
-  const hand = rig.group.getObjectByName("hand_r");
   const colors = { yellow: new THREE.Color("#ffd60a"), red: new THREE.Color("#e11d2e") };
   const card = new THREE.Mesh(
     // Gerçek karttan büyük: yayın kamerasından seçilsin.
@@ -277,33 +275,14 @@ export function refereeRig(scene: THREE.Scene, gltf: GLTF, home: Kit, away: Kit)
   card.visible = false;
   scene.add(card);
   const look = new THREE.Vector3();
-  const from = new THREE.Vector3();
-  const to = new THREE.Vector3();
   const aim = new THREE.Vector3();
-  const turn = new THREE.Quaternion();
-  const parent = new THREE.Quaternion();
-  const own = new THREE.Quaternion();
-  const none = new THREE.Quaternion();
-  // Animasyonun yazdığı açılar: bir sonraki karede kol kendi duruşundan başlasın.
-  const saved: [THREE.Object3D, THREE.Quaternion][] = [];
-
-  /** Kemiği, çocuğu dünyada `aim` yönünde kalacak kadar çevirir. */
-  function swing(bone: THREE.Object3D, child: THREE.Object3D, weight: number) {
-    saved.push([bone, bone.quaternion.clone()]);
-    bone.updateWorldMatrix(true, true);
-    bone.getWorldPosition(from);
-    child.getWorldPosition(to);
-    turn.setFromUnitVectors(to.sub(from).normalize(), aim);
-    turn.copy(none.identity().slerp(turn, weight));
-    bone.parent!.getWorldQuaternion(parent);
-    bone.getWorldQuaternion(own);
-    bone.quaternion.copy(parent.invert().multiply(turn).multiply(own));
-  }
+  const direction = new THREE.Vector3();
+  const arm = armAim(rig.group);
 
   return {
     rig,
     update(pose, t, dt, snap, swapped) {
-      for (const [bone, q] of saved.splice(0)) bone.quaternion.copy(q);
+      arm.restore();
       card.visible = false;
       rig.group.visible = !!pose;
       if (!pose) return;
@@ -312,14 +291,12 @@ export function refereeRig(scene: THREE.Scene, gltf: GLTF, home: Kit, away: Kit)
       const [lx, lz] = toWorld(pose.lookX, pose.lookY);
       rig.update(m * x, m * z, t, dt, look.set(m * lx, 0.1, m * lz), snap);
       const weight = Math.max(pose.point, pose.raise);
-      if (weight <= 0 || !upper || !lower || !hand) return;
+      if (weight <= 0) return;
       if (pose.raise > pose.point) aim.set(0, 1, 0);
       else aim.set(m * pose.aimX, 0.28, m * pose.aimY).normalize();
-      swing(upper, lower, weight);
-      swing(lower, hand, weight);
-      if (pose.card && pose.raise > 0.3) {
-        hand.updateWorldMatrix(true, false);
-        hand.getWorldPosition(card.position).addScaledVector(aim, 0.2);
+      arm.point("r", aim, weight);
+      if (pose.card && pose.raise > 0.3 && arm.grip("r", card.position, direction)) {
+        card.position.addScaledVector(aim, 0.2);
         card.rotation.y = rig.group.rotation.y;
         card.material.color.copy(colors[pose.card]);
         card.material.emissive.copy(colors[pose.card]);

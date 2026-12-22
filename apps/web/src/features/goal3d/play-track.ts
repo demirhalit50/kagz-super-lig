@@ -9,6 +9,8 @@ import {
 import { interpolateFrame, lineupsAt } from "../match/replay";
 import { shotList, type Shot } from "./director";
 import { goalParties, type Party } from "./party";
+import { flagCalls, type Flag } from "./assistants";
+import { planSwaps, type Swap } from "./swaps";
 import { freeKickWalls, type Wall } from "./wall";
 import {
   applyHolds,
@@ -17,6 +19,7 @@ import {
   type FoulScene,
   type Grip,
   type Hold,
+  regretScenes,
 } from "./staging";
 
 /**
@@ -59,7 +62,7 @@ interface SetPiece {
   dirY: number;
   who: Who;
 }
-interface Track {
+export interface Track {
   /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
   holder: Int8Array;
   /** `i`–`i+1` aralığındaki uçuş (`legs` sırası); topu taşıyan varsa −1. */
@@ -76,6 +79,9 @@ interface Track {
   parties: Party[];
   walls: Wall[];
   shots: Shot[];
+  /** Oyuncu değişiklikleri ve yan hakemlerin bayrakları. */
+  swaps: Swap[];
+  flags: Flag[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -238,6 +244,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     parties: [],
     walls: [],
     shots: [],
+    swaps: [],
+    flags: [],
   };
   let i = 0;
   while (i < n) {
@@ -275,6 +283,13 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
   track.holds = [...holds, ...shots.holds, ...kicks.holds, ...goals.holds].sort(
     (a, b) => a.start - b.start,
   );
+  if (live) {
+    track.holds.push(...regretScenes(frames, interval, events, lineups));
+    const changes = planSwaps(frames, interval, events, lineups, track.holds);
+    track.swaps = changes.swaps;
+    track.holds = [...track.holds, ...changes.holds].sort((a, b) => a.start - b.start);
+    track.flags = flagCalls(events, frames, interval).sort((a, b) => a.from - b.from);
+  }
   if (live)
     track.shots = shotList(
       events,
@@ -282,6 +297,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
       goals.parties,
       kicks.walls,
       track.setPieces,
+      track.swaps,
+      track.flags,
       (k, side, id) =>
         lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
     );
@@ -313,6 +330,8 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       parties: [],
       walls: [],
       shots: [],
+      swaps: [],
+      flags: [],
     };
     flights(own, frames, interval, from, to);
     part = {

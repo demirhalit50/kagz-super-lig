@@ -23,6 +23,8 @@ import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
 import { trackOf, type PlayFrame } from "./play-track";
 import { refereeAt, refereeRig } from "./referee";
+import { shownPlayer } from "./swaps";
+import { touchline } from "./touchline";
 import { attackZoom, shotAt, shotView, type Shot } from "./director";
 import { mirrorFrame } from "../match/replay";
 import {
@@ -392,10 +394,12 @@ export function createGoalScene(
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
+  const edge = assets.player && opts.continuous ? touchline(scene, assets.player, opts) : null;
   const referee = assets.player ? refereeRig(scene, assets.player, opts.home, opts.away) : null;
 
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
   if (referee) bodies.push(referee.rig.group);
+  if (edge) bodies.push(...edge.groups);
   bodies.forEach(kitDaylight);
   // Gece maçında dört projektörden dört soluk gölge (telefonda da).
   const projected = opts.lowPower
@@ -480,6 +484,8 @@ export function createGoalScene(
   const previousBall = new THREE.Vector2();
   /** Yayında şu an kesilen plan (director.ts). */
   let onAir: Shot | undefined;
+  /** Gövdede en son görünen oyuncu (değişiklikte yeni oyuncu kenardan başlar). */
+  const shown = new Map<PlayerRig, string>();
   const lead = new THREE.Vector2();
   const [goalWorldX] = toWorld(opts.goalX, 0);
   const dir = goalWorldX > 0 ? 1 : -1;
@@ -841,6 +847,8 @@ export function createGoalScene(
       const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
       const gather = celebrationGather(frame, t);
+      const track = movement ? trackOf(movement.frames, movement.interval) : null;
+      let entered = false;
       let nearest = Infinity;
       let shadowCount = 0;
       let weight = 0;
@@ -848,10 +856,14 @@ export function createGoalScene(
         const coords = frame[side];
         teams[side].forEach((rig, i) => {
           if (live) {
-            const player = live.lineups?.[side][i];
+            const player =
+              (track && shownPlayer(track.swaps, t, side, i)) ?? live.lineups?.[side][i];
             rig.group.visible = !player || !live.sentOff.has(player.playerId);
             if (!rig.group.visible) return;
             if (player) rig.setIdentity?.(player.playerId, player.position);
+            // Yerine geçen oyuncu kenardan başlar: eski yerinden kayarak gelmesin.
+            entered = !!player && shown.get(rig) !== player.playerId;
+            if (player) shown.set(rig, player.playerId);
             rig.setNumber?.(player?.shirtNumber ?? undefined);
           } else rig.group.visible = true; // önceki karede kadraj dışındaysa
           let [x, z] = toWorld(coords[i * 2]!, coords[i * 2 + 1]!);
@@ -870,7 +882,7 @@ export function createGoalScene(
             t,
             jump ? 0 : dt,
             ball.mesh.position,
-            jump,
+            jump || entered,
             cues[side][i],
             live?.condition?.[side][i],
             !!carrying && carrying.side !== side,
@@ -986,7 +998,20 @@ export function createGoalScene(
           }
         });
       }
-      const track = movement ? trackOf(movement.frames, movement.interval) : null;
+      if (edge && track && movement) {
+        edge.update(
+          movement.frames,
+          movement.interval,
+          track,
+          (swapped ? mirrorFrame(record) : record).ball,
+          t,
+          jump ? 0 : dt,
+          jump,
+          !!swapped,
+        );
+        for (const { visible, position, rotation } of edge.groups)
+          if (visible) shadows.put(shadowCount++, position.x, position.z, 1, 0.76, rotation.y);
+      }
       if (referee) {
         const pose =
           movement && track
@@ -1096,6 +1121,11 @@ export function createGoalScene(
         fz *= sign;
         if ("slot" in shot) {
           const { position } = teams[shot.side][shot.slot]!.group;
+          fx = position.x;
+          fz = position.z;
+        }
+        if (shot.kind === "flag" && edge) {
+          const { position } = edge.groups[shot.who]!;
           fx = position.x;
           fz = position.z;
         }

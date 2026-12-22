@@ -1,7 +1,9 @@
 import { matchPeriods, PITCH_WIDTH, type MatchEvent, type Side } from "@kagz/shared";
 import { sidesSwapped } from "../match/replay";
+import type { Flag } from "./assistants";
 import type { Party } from "./party";
 import type { FoulScene } from "./staging";
+import type { Swap } from "./swaps";
 import type { Wall } from "./wall";
 
 /**
@@ -16,8 +18,9 @@ export type Shot = {
 } & (
   | { kind: "player"; side: Side; slot: number }
   | { kind: "party"; side: Side; slot: number }
-  | { kind: "foul"; x: number; y: number }
+  | { kind: "foul" | "sub"; x: number; y: number }
   | { kind: "freeKick"; x: number; y: number; goalX: number }
+  | { kind: "flag"; who: 0 | 1 }
   | { kind: "corner" | "cornerKick"; x: number; y: number; kick: number }
 );
 
@@ -37,18 +40,27 @@ export function shotList(
   parties: readonly Party[],
   walls: readonly Wall[],
   pieces: readonly Piece[],
+  swaps: readonly Swap[],
+  flags: readonly Flag[],
   slotOf: (index: number, side: Side, playerId: string | null) => number | undefined,
 ): Shot[] {
   const shots: Shot[] = [];
   const periods = matchPeriods(events as MatchEvent[]);
-  for (const p of parties)
-    shots.push({
-      kind: "party",
-      from: p.t + 3,
-      until: p.until + 1.5,
-      side: p.side,
-      slot: p.slot,
-    });
+  for (const p of parties) {
+    const party = { kind: "party" as const, side: p.side, slot: p.slot };
+    const from = p.t + 3;
+    const until = p.until + 1.5;
+    if (until - from < 34) {
+      shots.push({ ...party, from, until });
+      continue;
+    }
+    // Sevincin ortasında kısa bir plan gol yiyen kaleciye.
+    const cut = p.t + 25;
+    const keeper: Side = p.side === "home" ? "away" : "home";
+    shots.push({ ...party, from, until: cut });
+    shots.push({ kind: "player", from: cut, until: cut + 5, side: keeper, slot: 0 });
+    shots.push({ ...party, from: cut + 5, until });
+  }
   for (const f of fouls) {
     // Düşüş geniş açıda görünür; oyuncu yerdeyken yaklaşılır, kart çıkınca biraz daha kalınır.
     const until = Math.min(f.t + (f.card ? 9.5 : 6.5), f.resume - 5);
@@ -97,6 +109,19 @@ export function shotList(
       slot,
     });
   });
+  // Ofsaytta bayrağı kaldıran yan hakeme kısa bir plan.
+  for (const f of flags)
+    if (f.kind === "up")
+      shots.push({ kind: "flag", from: f.from + 0.5, until: f.from + 4.6, who: f.who });
+  // Değişiklik planı yalnızca boş yere girer: faul, korner ve sevinç önceliklidir.
+  for (const s of swaps) {
+    if (!s.walk) continue;
+    let from = s.t + 0.2;
+    for (const v of shots) if (v.from < from + 3 && v.until > from) from = v.until;
+    const next = Math.min(...shots.filter((v) => v.from >= from).map((v) => v.from));
+    const until = Math.min(from + 7.5, s.t + 10, next);
+    if (until - from > 3) shots.push({ kind: "sub", from, until, x: s.walk.x, y: s.walk.line });
+  }
   shots.sort((a, b) => a.from - b.from);
   // Planlar çakışmaz: sonraki başlayınca önceki biter. Çok kısalan plan atlanır.
   return shots
@@ -175,6 +200,16 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
       look: [x + ux * 11, 1.25, z + uz * 11],
       fov: 36,
     };
+  }
+  if (shot.kind === "flag") {
+    // Sahanın içinden çizgiye bakar; bayrak kadrajın üstüne sığar.
+    const inward = z > 0 ? -1 : 1;
+    return { pos: [x + 2.2, 1.9, z + inward * 8.6], look: [x, 1.5, z], fov: 29 };
+  }
+  if (shot.kind === "sub") {
+    // Saha içinden kenara: tabela, bekleyen ve çıkan oyuncu bir arada.
+    const pan = 0.12 * (age - 3);
+    return { pos: [x - 3.4 + pan, 2.3, z + 11], look: [x + 0.7, 1.25, z], fov: 34 };
   }
   // Göz hizasının üstünden, yavaşça kayarak.
   const drift = (shot.kind === "party" ? 0.16 : 0.3) * (age - 3);

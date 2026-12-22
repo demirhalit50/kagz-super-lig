@@ -220,9 +220,38 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     joint.quaternion.slerp(armRot, w);
   }
   // Omuz ve dirseği ayrı hedefle. Kol hareketi koşunun destek ayağını bozmaz.
-  function signal({ kind, weight: w, hand }: Signal, gaze: number, speed: number) {
+  // Diz üstüne çöker, bir eliyle çimi yumruklar; öteki eli dizindedir.
+  function slam(w: number, beat: number) {
+    const hit = ramp(0.28, 0.5, beat) * (1 - ramp(0.62, 0.98, beat));
+    for (const sign of [1, -1]) {
+      const end = sign === 1 ? "_l" : "_r";
+      const front = sign === 1;
+      const thigh = front ? 1.72 : 0.42;
+      const knee = front ? 1.78 : 1.95;
+      bend("thigh" + end, w, -thigh, 0, -sign * 0.14);
+      bend("calf" + end, w, knee);
+      bend("foot" + end, w, front ? thigh - knee : 0.55);
+    }
+    bend("spine_01", w, 0.42 + 0.24 * hit);
+    bend("spine_02", w, 0.26 + 0.12 * hit);
+    bend("neck_01", w, 0.42);
+    const group = body.parent;
+    const [left, right] = armBones;
+    if (group && left && right) {
+      const mix = (a: number, b: number) => a + (b - a) * hit;
+      aimArm(left.shoulder, left.elbow, group, 0.3, -0.62, 0.72, w);
+      aimArm(left.elbow, left.hand, group, -0.15, -0.45, 0.88, w);
+      aimArm(right.shoulder, right.elbow, group, -0.34, mix(0.3, -0.72), mix(0.9, 0.66), w);
+      aimArm(right.elbow, right.hand, group, 0.1, mix(0.94, -0.95), mix(0.3, 0.3), w);
+    }
+    const y = body.position.y;
+    ground(true);
+    body.position.y = THREE.MathUtils.lerp(y, body.position.y, w);
+  }
+  function signal({ kind, weight: w, hand, beat = 0 }: Signal, gaze: number, speed: number) {
     const group = body.parent;
     if (!group) return;
+    if (kind === "slam") return slam(w * (1 - ramp(0.8, 2.4, speed)), beat);
     const miss = kind === "miss",
       appeal = kind === "appeal",
       sad = kind === "regret";
