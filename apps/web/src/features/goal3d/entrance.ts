@@ -7,7 +7,17 @@ import { entranceStep, EXIT_SECONDS } from "./entrance-motion";
 import { fromDesign, kitCrestOf } from "./kit";
 import { contactShadows } from "./pitch-details";
 import { keeperKits } from "./players";
-import { buildStands } from "./stands";
+import {
+  cameraFlashes,
+  glowTexture,
+  NIGHT_SKY,
+  rain,
+  roofLampSpots,
+  skyGradient,
+} from "./atmosphere";
+import { resolveAtmosphere } from "./match-weather";
+import { buildStands, END_GAP } from "./stands";
+import { upperTier } from "./upper-tier";
 
 function tunnel(scene: THREE.Scene, data: OpeningData) {
   const box = new THREE.BoxGeometry();
@@ -100,6 +110,36 @@ function tunnel(scene: THREE.Scene, data: OpeningData) {
   bar(0, 0.001, 32, 0.115, 0.002, 55, light);
 }
 
+/** Biçme şeritleri ve gece ışık havuzu: tek doku, çimin üstünde ince koyuluk. */
+function pitchShade(night: boolean) {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext("2d")!;
+  const stripes = 24;
+  g.fillStyle = "rgba(0,18,6,.2)";
+  for (let i = 0; i < stripes; i += 2)
+    g.fillRect((i * c.width) / stripes, 0, c.width / stripes, c.height);
+  if (night) {
+    // Işık tünelin önünde toplanır, sahanın uzağı koyulaşır.
+    const pool = g.createRadialGradient(512, 0, 60, 512, 0, 470);
+    pool.addColorStop(0, "rgba(0,8,14,0)");
+    pool.addColorStop(1, "rgba(0,8,14,.62)");
+    g.fillStyle = pool;
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(140, 70),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, -0.008, 35.3);
+  return mesh;
+}
+
 /** Kısa yayın planı. Yürüyüşten hafif koşuya geçilir, maç saati ilerlemez. */
 export async function prepareEntrance(
   canvas: HTMLCanvasElement,
@@ -131,15 +171,31 @@ export async function prepareEntrance(
   };
   signal.addEventListener("abort", dispose, { once: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  scene.background = new THREE.Color(0x95bcd8);
-  scene.add(new THREE.HemisphereLight(0xe8f6ff, 0xb9b1a6, 1.43));
-  const key = new THREE.DirectionalLight(0xfff0dc, 2.25);
-  key.position.set(6, 7, 5);
-  scene.add(key);
-  const edge = new THREE.DirectionalLight(0xd4eeff, 2.1);
+  // Maçın havası: gece maçında çıkış da projektör altında (Burak, 2026-12-22).
+  const { night, rain: wet } = resolveAtmosphere(data.fixture.id, data.fixture.scheduledAt);
+  scene.background = night ? skyGradient(NIGHT_SKY) : new THREE.Color(0x95bcd8);
+  scene.add(
+    night
+      ? new THREE.HemisphereLight(0x8fa9d8, 0x27402c, 0.42)
+      : new THREE.HemisphereLight(0xe8f6ff, 0xb9b1a6, 1.43),
+  );
+  const key = new THREE.DirectionalLight(night ? 0xf4f7ff : 0xfff0dc, night ? 2.7 : 2.25);
+  const keyOffset = night ? new THREE.Vector3(7, 11, 9) : new THREE.Vector3(6, 7, 5);
+  key.position.copy(keyOffset);
+  if (!low) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    key.castShadow = true;
+    key.shadow.mapSize.setScalar(1536);
+    key.shadow.normalBias = 0.02;
+    key.shadow.bias = -0.0003;
+    Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 36 });
+  }
+  scene.add(key, key.target);
+  const edge = new THREE.DirectionalLight(night ? 0xdbe8ff : 0xd4eeff, night ? 2.4 : 2.1);
   edge.position.set(-2, 3, -4);
   scene.add(edge);
-  if (assets.stadium) {
+  if (assets.stadium && !night) {
     const sky = assets.stadium;
     sky.colorSpace = THREE.SRGBColorSpace;
     const sphere = new THREE.SphereGeometry(130, 48, 24).scale(-1, 1, 1);
@@ -154,13 +210,15 @@ export async function prepareEntrance(
   const turf = new THREE.Mesh(
     new THREE.PlaneGeometry(140, 100),
     new THREE.MeshStandardMaterial({
-      color: assets.grass ? 0x74bbad : 0x257633,
+      color: assets.grass ? (night ? 0x86c9a4 : 0x74bbad) : 0x257633,
       map: assets.grass,
+      roughness: wet ? 0.9 : 1,
     }),
   );
   turf.rotation.x = -Math.PI / 2;
   turf.position.set(0, -0.015, 50);
-  scene.add(turf);
+  turf.receiveShadow = true;
+  scene.add(turf, pitchShade(night));
   const kit = (side: "home" | "away") => ({
     ...(data.kits
       ? fromDesign(data.kits[side])
@@ -173,9 +231,44 @@ export async function prepareEntrance(
   });
   const kits = { home: kit("home"), away: kit("away") };
   const keepers = keeperKits(kits.home, kits.away);
-  const stands = buildStands(kits.home, kits.away, assets.crowd, true);
+  const stands = buildStands(kits.home, kits.away, assets.crowd, low);
   stands.group.position.set(0, 3.25, 43.9);
   scene.add(stands.group);
+  const flashes = night ? cameraFlashes(END_GAP, low ? 90 : 220) : null;
+  if (night) {
+    const upper = upperTier(kits.home, kits.away, { home: data.home.name, away: data.away.name });
+    stands.group.add(upper);
+    // Tribün loş, ışık sahada: maç sahnesindeki gibi (atmosphere.ts).
+    const seen = new Set<THREE.Material>();
+    stands.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) {
+        if (!m.color || seen.has(m)) continue;
+        seen.add(m);
+        const lamp = !m.toneMapped && !m.map;
+        m.color.multiplyScalar(lamp ? 4 : 0.55);
+      }
+    });
+    const halo = new THREE.SpriteMaterial({
+      map: glowTexture(),
+      color: 0xeef4ff,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const spot of roofLampSpots()) {
+      const s = new THREE.Sprite(halo);
+      s.position.copy(spot);
+      s.scale.setScalar(10);
+      stands.group.add(s);
+    }
+    stands.group.add(flashes!.points);
+  }
+  const drops = wet ? rain(low ? 3000 : 6000) : null;
+  if (drops) {
+    // Tünelin içine yağmaz: yağmur kutusu ağzın önünde başlar.
+    drops.mesh.position.z = 36;
+    scene.add(drops.mesh);
+  }
   tunnel(scene, data);
   const shadows = contactShadows();
   scene.add(shadows.mesh);
@@ -260,6 +353,10 @@ export async function prepareEntrance(
     stands.update(t, 0.6 + 0.18 * Math.sin(t * 2));
     shadows.mesh.count = actors.reduce((n, actor) => actor(t, n), 0);
     shadows.mesh.instanceMatrix.needsUpdate = true;
+    key.target.position.set(0, 0, lead.z - 2);
+    key.position.copy(keyOffset).add(key.target.position);
+    if (flashes) flashes.material.uniforms.uTime!.value = t;
+    if (drops) drops.material.uniforms.uTime!.value = t;
     renderer.render(scene, camera);
   };
 }

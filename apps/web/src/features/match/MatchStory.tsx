@@ -7,12 +7,13 @@ import {
   type Side,
 } from "@kagz/shared";
 import { Star } from "lucide-react";
-import { useContext, useMemo, type CSSProperties } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { MatchdayBadge } from "@/components/ClubBadge";
 import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
 import type { Kit } from "@/features/goal3d/players";
 import { portraitKit, usePortrait } from "@/features/squad/SquadPortrait";
 import { cn } from "@/lib/utils";
+import { placeGoalLabels } from "./goal-lanes";
 import { WornKitsContext } from "./Pitch";
 import { lineupNames, type ReportGoal } from "./report";
 import { ratingPitchSpots } from "./rating-pitch";
@@ -137,45 +138,101 @@ export function ReportHeader({
   );
 }
 
+/** Etiket sırasının yüksekliği (px). */
+const LANE = 17;
+
 /**
  * Gollerin dakika çizgisi: ev sahibi golleri çizginin üstünde, deplasman golleri altında.
- * Uzatma dakikaları 90'ın sağına sıkışır.
+ * Uzatma dakikaları 90'ın sağına sıkışır. Yakın dakikalardaki adlar üst üste binmesin diye ayrı
+ * sıralara dağılır, ince çizgi adı kendi dakikasına bağlar (`goal-lanes.ts`).
  */
 function GoalTimeline({ goals }: { goals: ReportGoal[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(320);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => el.clientWidth && setWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const last = Math.max(90, ...goals.map((g) => g.minute + (g.added ?? 0)));
-  const at = (g: ReportGoal) => Math.min(100, ((g.minute + (g.added ?? 0)) / last) * 100);
-  const label = (g: ReportGoal) =>
-    `${g.name.split(" ").pop()}${g.ownGoal ? " (k.k.)" : ""} ${formatMatchMinute(g)}`;
+  const rows = (["home", "away"] as const).map((side) => {
+    const mine = goals
+      .filter((g) => g.side === side)
+      .map((g) => ({
+        at: Math.min(1, (g.minute + (g.added ?? 0)) / last),
+        text: `${g.name.split(" ").pop()}${g.ownGoal ? " (k.k.)" : ""} ${formatMatchMinute(g)}`,
+      }));
+    const placed = placeGoalLabels(mine, width);
+    return {
+      side,
+      goals: mine.map((g, i) => ({ ...g, ...placed[i]! })),
+      lanes: Math.max(1, ...placed.map((p) => p.lane + 1)),
+    };
+  });
+  const line = rows[0]!.lanes * LANE + 12;
+  const bottom = line + 12 + rows[1]!.lanes * LANE;
   return (
-    <div className="relative mx-1 mt-4 h-20" role="list" aria-label="Goller">
-      <span aria-hidden className="absolute inset-x-0 top-9 h-0.5 rounded bg-white/20" />
-      <span aria-hidden className="absolute top-7 left-1/2 h-5 w-px bg-white/30" />
-      {goals.map((g, i) => {
-        const home = g.side === "home";
-        const left = at(g);
-        return (
-          <span
-            key={i}
-            role="listitem"
-            className={cn(
-              "absolute flex -translate-x-1/2 flex-col items-center text-[11px] font-semibold whitespace-nowrap",
-              home ? "top-0" : "top-[30px] flex-col-reverse",
-              left > 85 && "translate-x-[-85%]",
-              left < 15 && "translate-x-[-15%]",
-            )}
-            style={{ left: `${left}%` }}
-          >
-            {label(g)}
-            <i
-              aria-hidden
-              className={cn(
-                "my-1 block size-3 rounded-full border-2 border-surface",
-                home ? "bg-home" : "bg-away",
+    <div
+      ref={box}
+      className="relative mx-1 mt-4"
+      style={{ height: bottom + 18 }}
+      role="list"
+      aria-label="Goller"
+    >
+      <span
+        aria-hidden
+        className="absolute inset-x-0 h-0.5 rounded bg-white/20"
+        style={{ top: line - 1 }}
+      />
+      <span
+        aria-hidden
+        className="absolute left-1/2 h-5 w-px bg-white/30"
+        style={{ top: line - 10 }}
+      />
+      {rows.flatMap(({ side, goals: mine, lanes }) =>
+        mine.map((g, i) => {
+          const home = side === "home";
+          const top = home ? line - 12 - (g.lane + 1) * LANE : line + 12 + g.lane * LANE;
+          return (
+            <span key={side + i} role="listitem">
+              {g.lane > 0 && (
+                <i
+                  aria-hidden
+                  className="absolute w-px bg-white/25"
+                  style={{
+                    left: g.at * width,
+                    top: home ? top + LANE : line,
+                    height: home ? line - top - LANE : top - line,
+                  }}
+                />
               )}
-            />
-          </span>
-        );
-      })}
+              <i
+                aria-hidden
+                className={cn(
+                  "absolute size-3 -translate-1/2 rounded-full border-2 border-surface",
+                  home ? "bg-home" : "bg-away",
+                )}
+                style={{ left: g.at * width, top: line }}
+              />
+              <span
+                className={cn(
+                  "absolute z-10 -translate-x-1/2 px-0.5 text-[11px] leading-[17px] font-semibold whitespace-nowrap",
+                  // Üst sıraya giden çizgi adın içinden geçmesin.
+                  g.lane < lanes - 1 && "rounded bg-surface",
+                )}
+                style={{ left: g.x, top }}
+              >
+                {g.text}
+              </span>
+            </span>
+          );
+        }),
+      )}
       <span className="absolute bottom-0 left-0 text-[11px] text-muted">0'</span>
       <span className="absolute bottom-0 left-1/2 -translate-x-1/2 text-[11px] text-muted">İY</span>
       <span className="absolute right-0 bottom-0 text-[11px] text-muted">90'</span>

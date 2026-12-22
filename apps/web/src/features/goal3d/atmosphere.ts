@@ -32,7 +32,6 @@ export interface AtmosphereContext {
   hemi: THREE.HemisphereLight;
   rim: THREE.DirectionalLight;
   ground: THREE.MeshStandardMaterial;
-  lines: THREE.MeshStandardMaterial;
   sky: THREE.Mesh | undefined;
   /** Tribünler, üst kat, bayraklar: gece projektör dışında kalır, kararır. */
   stands: THREE.Object3D[];
@@ -40,17 +39,20 @@ export interface AtmosphereContext {
   endGap: number | undefined;
   shadows: boolean;
   shadowSize: number;
+  /** Gece ikinci projektörün gölgesi (pahalı: bütün oyuncular bir kez daha çizilir). */
+  secondShadow: boolean;
   lowPower: boolean;
 }
 
 export interface AtmosphereControl {
   /** `focus`: kameranın baktığı yer (ışıklar ve yağmur onu izler). */
   update(time: number, focus: THREE.Vector3): void;
+  setFullLights(on: boolean): void;
   dispose(): void;
 }
 
 /** Dikey gökyüzü geçişi (equirect arka plan): üstten alta renk durakları. */
-function skyGradient(stops: [number, string][]): THREE.CanvasTexture {
+export function skyGradient(stops: [number, string][]): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 8;
   c.height = 256;
@@ -65,8 +67,18 @@ function skyGradient(stops: [number, string][]): THREE.CanvasTexture {
   return tex;
 }
 
+/** Gece gökyüzü; sahaya çıkış da aynısını kullanır (entrance.ts). */
+export const NIGHT_SKY: [number, string][] = [
+  [0, "#010309"],
+  [0.38, "#071226"],
+  [0.48, "#1a2d52"],
+  [0.53, "#2c3f66"],
+  [0.58, "#0b1424"],
+  [1, "#04070d"],
+];
+
 /** Yumuşak ışık hâlesi: görüntü işlemesiz telefonda da projektör parlasın. */
-function glowTexture(): THREE.CanvasTexture {
+export function glowTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!;
@@ -104,7 +116,7 @@ export function roofLampSpots(endGap = END_GAP): THREE.Vector3[] {
 }
 
 /** Tribünde patlayan fotoğraf flaşları: zamanla yanıp sönen küçük beyaz noktalar. */
-function cameraFlashes(endGap: number, count: number) {
+export function cameraFlashes(endGap: number, count: number) {
   const width = 52.5 + endGap,
     depth = 34 + SIDE_GAP;
   const pos = new Float32Array(count * 3);
@@ -155,7 +167,7 @@ function cameraFlashes(endGap: number, count: number) {
 }
 
 /** Düşen yağmur: kameranın baktığı alanın çevresinde eğik çizgiler, GPU'da kayar. */
-function rain(count: number): { mesh: THREE.LineSegments; material: THREE.ShaderMaterial } {
+export function rain(count: number): { mesh: THREE.LineSegments; material: THREE.ShaderMaterial } {
   const pos = new Float32Array(count * 6);
   let s = 11;
   const rnd = (a: number, b: number) =>
@@ -194,13 +206,21 @@ function rain(count: number): { mesh: THREE.LineSegments; material: THREE.Shader
 }
 
 export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): AtmosphereControl {
-  const { scene, look, sun, sunOffset, hemi, rim, ground, lines, sky } = ctx;
+  const { scene, look, sun, sunOffset, hemi, rim, ground, sky } = ctx;
   const endGap = ctx.endGap ?? END_GAP;
   const extras: THREE.Object3D[] = [];
   const textures: THREE.Texture[] = [];
   const lights: THREE.DirectionalLight[] = [];
   let rainFx: ReturnType<typeof rain> | undefined;
   let flashes: ReturnType<typeof cameraFlashes> | undefined;
+  let soft: THREE.HemisphereLight | undefined;
+  const fullLights = (on: boolean) => {
+    for (const l of lights) {
+      if (l.userData.second) l.castShadow = on;
+      if (l.userData.fill) l.visible = on;
+    }
+    if (soft) soft.visible = !on;
+  };
   const add = (o: THREE.Object3D) => {
     extras.push(o);
     scene.add(o);
@@ -228,14 +248,7 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     // Çatı gölgesi yok: ışık her yerden. Saha dışı karanlığa iner (daylight.ts).
     ATMOSPHERE.shelter.value = 0;
     ATMOSPHERE.night.value = 1;
-    const night = skyGradient([
-      [0, "#010309"],
-      [0.38, "#071226"],
-      [0.48, "#1a2d52"],
-      [0.53, "#2c3f66"],
-      [0.58, "#0b1424"],
-      [1, "#04070d"],
-    ]);
+    const night = skyGradient(NIGHT_SKY);
     textures.push(night);
     scene.background = night;
     if (sky) sky.visible = false;
@@ -259,7 +272,8 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
       const l = new THREE.DirectionalLight(0xf4f7ff, intensity);
       l.userData.offset = new THREE.Vector3(x, y, z);
       if (shadow && ctx.shadows) {
-        l.castShadow = true;
+        l.castShadow = ctx.secondShadow;
+        l.userData.second = true;
         l.shadow.mapSize.setScalar(Math.min(2048, ctx.shadowSize));
         l.shadow.normalBias = 0.025;
         l.shadow.bias = -0.00022;
@@ -267,13 +281,19 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
         Object.assign(l.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, far: 180 });
         l.shadow.camera.updateProjectionMatrix();
       }
+      l.userData.fill = !shadow;
       l.target = sun.target;
       lights.push(l);
       scene.add(l);
     }
+    // Hafif kademe: iki gölgesiz dolgu projektörü yerine aynı parlaklıkta tek gök ışığı. Her piksel
+    // iki yönlü ışık daha az hesaplar, sahnenin aydınlığı değişmez.
+    soft = new THREE.HemisphereLight(0xf4f7ff, 0x3a4350, 0.92);
+    add(soft);
+    fullLights(ctx.secondShadow);
     // Çim ışıkta daha canlı (dolgun gece görünümü).
     ground.color.setRGB(1.08, 1.12, 1.04);
-    dimStands(0.4, new THREE.Color(0.82, 0.9, 1.12), 9);
+    dimStands(0.52, new THREE.Color(0.82, 0.9, 1.12), 9);
     // Lamba hâleleri: her çatı şeridinde bir parlama, uzaktan bile ışığın kaynağı görünsün.
     const glow = glowTexture();
     textures.push(glow);
@@ -302,7 +322,6 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
     ATMOSPHERE.wet.value = 1;
     ground.roughness = Math.min(ground.roughness, 0.72);
     ground.envMapIntensity = 1.25;
-    lines.roughness = 0.6;
     rainFx = rain(ctx.lowPower ? 5000 : 9000);
     if (kind.night) rainFx.material.uniforms.uTint!.value.setRGB(0.9, 0.94, 1);
     add(rainFx.mesh);
@@ -317,6 +336,7 @@ export function applyAtmosphere(kind: Atmosphere, ctx: AtmosphereContext): Atmos
       }
       if (flashes) flashes.material.uniforms.uTime!.value = time;
     },
+    setFullLights: fullLights,
     dispose() {
       ATMOSPHERE.shelter.value = 1;
       ATMOSPHERE.wet.value = 0;

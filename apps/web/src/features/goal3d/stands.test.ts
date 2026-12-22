@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { InstancedMesh } from "three";
+import { InstancedMesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { crowdPoses } from "./assets";
+import { farPerson, PART } from "./crowd-look";
 import {
   buildStands,
   cheerAmount,
@@ -69,6 +70,26 @@ describe("3D tribün ve seyirci", () => {
     };
     expect(count(false)).toBe(crowdSeats().length);
     expect(count(true)).toBe(Math.ceil(crowdSeats().length / 2));
+  });
+
+  it("uzaktaki bölüm sade figüre iner, yaklaşınca ayrıntılı modele döner", () => {
+    const kit = { primary: "#1166ff", secondary: "#ffffff" };
+    const stands = buildStands(kit, kit);
+    const sectors = stands.group.children.filter(
+      (m): m is InstancedMesh => m instanceof InstancedMesh,
+    );
+    const near = sectors.map((m) => m.geometry);
+    stands.setView(new Vector3(0, 10, 0), 5);
+    expect(sectors.every((m, i) => m.geometry !== near[i])).toBe(true);
+    expect(sectors.every((m) => m.geometry.getAttribute("aPhase").count >= m.count)).toBe(true);
+    stands.setView(new Vector3(0, 10, 0), 500);
+    expect(sectors.map((m) => m.geometry)).toEqual(near);
+  });
+
+  it("seyircinin saçı, teni, pantolonu ve atkısı ayrı bölgelerdir", () => {
+    const parts = new Set<number>(farPerson().getAttribute("part").array);
+    for (const p of [PART.skin, PART.hair, PART.trousers, PART.shirt]) expect(parts).toContain(p);
+    expect(farPerson().getAttribute("position").count / 3).toBeLessThan(60);
   });
 
   it("golde seyirci zıplar, 6 sn'de söner; kavgada zıplamaz", () => {

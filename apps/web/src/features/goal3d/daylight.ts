@@ -28,18 +28,24 @@ export const ATMOSPHERE = {
 
 /** Herhangi bir yeni gölge haritası veya tam ekran geçişi gerektirmez. */
 const lit = new WeakSet<THREE.MeshStandardMaterial>();
-export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
+export function daylight(
+  mat: THREE.MeshStandardMaterial,
+  turf = false,
+  /** Saha çizgileri (105×68 m): ayrı katman yerine çimin içinde, saha tek kez ışıklandırılır. */
+  marks?: THREE.Texture,
+) {
   if (lit.has(mat)) return;
   lit.add(mat);
   const compile = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => key + "-day-" + Number(turf);
+  mat.customProgramCacheKey = () => key + "-day-" + Number(turf) + Number(!!marks);
   mat.onBeforeCompile = (shader, renderer) => {
     compile.call(mat, shader, renderer);
     shader.uniforms = Object.assign(shader.uniforms ?? {}, {
       uShelter: ATMOSPHERE.shelter,
       uWet: ATMOSPHERE.wet,
       uNight: ATMOSPHERE.night,
+      ...(marks ? { uMarks: { value: marks } } : {}),
     });
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -65,6 +71,9 @@ export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
     `,
       );
     if (!turf) return;
+    if (marks)
+      shader.fragmentShader =
+        "#define PITCH_MARKS\nuniform sampler2D uMarks;\n" + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <map_fragment>",
       `
@@ -112,6 +121,12 @@ export function daylight(mat: THREE.MeshStandardMaterial, turf = false) {
       // Yağmur: ıslak çim biraz koyulaşır ama griye dönmez, yeşili derinleşir
       // (parlaklık malzemenin pürüzlülüğünden gelir).
       diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.95,.82),uWet);
+      #ifdef PITCH_MARKS
+        vec2 at=vec2(p.x/105.+.5,.5-p.y/68.);
+        vec4 mark=texture2D(uMarks,at);
+        vec2 inside=step(vec2(0.),at)*step(at,vec2(1.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mark.rgb,mark.a*inside.x*inside.y);
+      #endif
     `,
     );
   };

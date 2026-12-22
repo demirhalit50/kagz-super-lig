@@ -428,7 +428,10 @@ export function MatchStage({
     <div
       role="tablist"
       aria-label="Maç panelleri"
-      className={cn("flex overflow-x-auto border-b border-border", drawer && "min-w-0 flex-1")}
+      className={cn(
+        "flex overflow-x-auto border-b border-border [scrollbar-width:none]",
+        drawer && "min-w-0 flex-1",
+      )}
     >
       {tabs.map((tab) => (
         <button

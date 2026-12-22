@@ -112,7 +112,9 @@ export function MatchPitch3D({
     actions.current.splice(0, actions.current.length, ...motion.actions);
   }, [motion]);
   const goals = useMemo(() => events.filter((e) => e.type === "goal"), [events]);
-  const cheerT = goals[eventCountAt(goals, t) - 1]?.t ?? null;
+  const lastGoal = goals[eventCountAt(goals, t) - 1];
+  const cheerT = lastGoal?.t ?? null;
+  const cheerSide = lastGoal?.side ?? null;
   useEffect(() => {
     const el = canvas.current!;
     let closed = false;
@@ -196,7 +198,7 @@ export function MatchPitch3D({
       contacts: motion.contacts,
       swapped,
       movement: { frames, interval, lineups, sentOff },
-      live: { carrier, lineups, sentOff, cheerT, condition },
+      live: { carrier, lineups, sentOff, cheerT, cheerSide, condition },
     };
     try {
       scene.current.render(state);
@@ -218,6 +220,7 @@ export function MatchPitch3D({
     lineups,
     sentOff,
     cheerT,
+    cheerSide,
     onFail,
     motion,
   ]);
