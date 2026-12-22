@@ -18,7 +18,9 @@ import { buildStands, cheerAmount } from "./stands";
 import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
-import type { PlayFrame } from "./play-track";
+import { trackOf, type PlayFrame } from "./play-track";
+import { refereeAt, refereeRig } from "./referee";
+import { mirrorFrame } from "../match/replay";
 import {
   createPace,
   gpuName,
@@ -400,7 +402,10 @@ export function createGoalScene(
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
+  const referee = assets.player ? refereeRig(scene, assets.player, opts.home, opts.away) : null;
+
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
+  if (referee) bodies.push(referee.rig.group);
   bodies.forEach(kitDaylight);
   // Gece maçında dört projektörden dört soluk gölge (telefonda da).
   const projected = opts.lowPower
@@ -899,6 +904,21 @@ export function createGoalScene(
             }
           }
         });
+      }
+      if (referee) {
+        const pose = movement
+          ? refereeAt(
+              movement.frames,
+              movement.interval,
+              trackOf(movement.frames, movement.interval).fouls,
+              (swapped ? mirrorFrame(record) : record).ball,
+              t,
+            )
+          : null;
+        referee.update(pose, t, jump ? 0 : dt, jump, !!swapped);
+        const { group } = referee.rig;
+        if (group.visible)
+          shadows.put(shadowCount++, group.position.x, group.position.z, 1, 0.76, group.rotation.y);
       }
       // Dönüş ekseni ve hızı, ayağın/eldivenin değiştirdiği son yolu izlesin.
       ballHeight = Math.max(0, ball.mesh.position.y - radius);

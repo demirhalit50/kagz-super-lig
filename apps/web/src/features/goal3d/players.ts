@@ -210,12 +210,16 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
   // Çelme: düşüş, yerde yatma, kalkma.
   trip: {
     clip: "trip",
-    duration: 3.9,
+    duration: 5.2,
     then: [
       { clip: "lying", at: 1.3 },
-      { clip: "standUp", at: 2.3 },
+      { clip: "standUp", at: 3.6 },
     ],
-    fallback: { clip: "fall", duration: 0.83 },
+    fallback: {
+      clip: "knockdown",
+      duration: KNOCKDOWN_SECONDS,
+      then: [{ clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie }],
+    },
   },
   fall: { clip: "fall", duration: 0.83 },
   // Sevinç: golün sırasına göre üç çeşit (`celebrationSegments`), takım arkadaşları da katılır.

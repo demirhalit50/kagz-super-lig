@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-// Aynı doku ve tek çizim çağrısı ile 22 oyuncunun ve topun temas gölgeleri.
+// Aynı doku ve tek çizim çağrısı ile 22 oyuncunun, hakemin ve topun temas gölgeleri.
 export function contactShadows() {
   const size = 48,
     data = new Uint8Array(size * size * 4);
@@ -15,7 +15,7 @@ export function contactShadows() {
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    22 * 3 + 4 + 1,
+    22 * 3 + 4 + 2,
   );
   mesh.frustumCulled = false;
   const matrix = new THREE.Matrix4();

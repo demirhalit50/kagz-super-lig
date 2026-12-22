@@ -2,10 +2,19 @@ import {
   PITCH_LENGTH,
   PITCH_WIDTH,
   type MatchEvent,
+  type MatchLineups,
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame } from "../match/replay";
+import {
+  applyHolds,
+  foulScenes,
+  shotScenes,
+  type FoulScene,
+  type Grip,
+  type Hold,
+} from "./staging";
 
 /**
  * Topun gerçek izi (Burak, 2026-12-22: "top oyuncular değmeden dolaşıyor, vurmadıkları yöne
@@ -56,6 +65,10 @@ interface Track {
   setPieces: SetPiece[];
   /** Topa yetişmek için atılan ek adımlar, saat sırasıyla. */
   lunges: Lunge[];
+  /** Faul ve şut sahnelerinde yeri düzeltilen oyuncular; hakemin gittiği fauller. */
+  holds: Hold[];
+  fouls: FoulScene[];
+  grips: Grip[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -177,12 +190,21 @@ function nearest(f: PositionFrame, x: number, y: number) {
 }
 
 const tracks = new WeakMap<PositionFrame[], Track>();
-const plays = new WeakMap<PositionFrame[], readonly MatchEvent[]>();
+interface Play {
+  events: readonly MatchEvent[];
+  lineups: MatchLineups | null;
+}
+const plays = new WeakMap<PositionFrame[], Play>();
 
 /** Maç olayları: hangi bekleyişin serbest vuruş ya da korner olduğu buradan bilinir. */
-export function describePlay(frames: PositionFrame[], events: readonly MatchEvent[]) {
-  if (plays.get(frames) === events) return;
-  plays.set(frames, events);
+export function describePlay(
+  frames: PositionFrame[],
+  events: readonly MatchEvent[],
+  lineups: MatchLineups | null = null,
+) {
+  const known = plays.get(frames);
+  if (known?.events === events && known.lineups === lineups) return;
+  plays.set(frames, { events, lineups });
   tracks.delete(frames);
 }
 
@@ -198,6 +220,9 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     legs: [],
     setPieces: [],
     lunges: [],
+    holds: [],
+    fouls: [],
+    grips: [],
   };
   let i = 0;
   while (i < n) {
@@ -213,7 +238,13 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     i = end;
   }
   track.lunges.sort((a, b) => a.t - b.t);
-  setPieces(track, frames, interval, plays.get(frames) ?? []);
+  const { events, lineups } = plays.get(frames) ?? { events: [], lineups: null };
+  setPieces(track, frames, interval, events);
+  const { holds, fouls } = foulScenes(frames, interval, events, lineups);
+  track.fouls = fouls;
+  const shots = shotScenes(frames, interval, events, track.legs);
+  track.grips = shots.grips;
+  track.holds = [...holds, ...shots.holds].sort((a, b) => a.start - b.start);
   tracks.set(frames, track);
   return track;
 }
@@ -231,7 +262,15 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
   const key = frames[from]!;
   let part = parts.get(key);
   if (!part || part.end !== frames[to] || part.legOf.length !== to - from) {
-    const own: Track = { ...track, legs: [], setPieces: [], lunges: [] };
+    const own: Track = {
+      ...track,
+      legs: [],
+      setPieces: [],
+      lunges: [],
+      holds: [],
+      fouls: [],
+      grips: [],
+    };
     flights(own, frames, interval, from, to);
     part = {
       end: frames[to]!,
@@ -243,7 +282,8 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
     if (to < frames.length - 1) parts.set(key, part);
   }
   const base = track.legs.length;
-  for (const leg of part.legs) track.legs.push(leg);
+  // Şut sahnesi uçuşun ucunu değiştirir: saklanan parça bozulmasın diye kopya.
+  for (const leg of part.legs) track.legs.push({ ...leg });
   for (const l of part.lunges) track.lunges.push(l);
   part.legOf.forEach((k, m) => {
     if (k >= 0) track.legOf[from + m] = base + k;
@@ -466,6 +506,12 @@ function lunge(
   track.lunges.push({ t, who: whoOf(k), dx: (x - px) * pull, dy: (y - py) * pull });
 }
 
+/** Şutun eldivene vardığı an; sahne kurulmadıysa `undefined`. */
+export function saveTime(frames: PositionFrame[], interval: number, seq: number | undefined) {
+  if (seq === undefined || !plays.has(frames)) return;
+  return trackOf(frames, interval).grips.find((g) => g.seq === seq)?.t;
+}
+
 /** Uçuştaki top: düz çizgide, çıkışta hızlı, varışta yavaş; geri dönmez. */
 export function legSpot(leg: Leg, t: number): Point {
   const u = clamp((t - leg.a.t) / leg.travel, 0, 1);
@@ -518,7 +564,15 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
     team[j] = team[j]! + w * l.dx;
     team[j + 1] = team[j + 1]! + w * l.dy;
   }
-  if (piece) stageSetPiece(piece, out, t);
+  const grip = track.grips.find((g) => g.held && t >= g.t - 1e-6 && t < g.until);
+  if (grip && leg !== grip.leg) {
+    // Tutulan top eldivende kalır, kaleci kalkarken ayağının önüne iner.
+    const w = 1 - smooth(grip.t + 0.35 * (grip.until - grip.t), grip.until, t);
+    out.ball = [out.ball[0] + w * grip.dx, out.ball[1] + w * grip.dy];
+  }
+  const holds = active(track.holds, t);
+  applyHolds(holds, out, t, f);
+  if (piece) stageSetPiece(piece, out, t, holds);
   return out;
 }
 
@@ -598,10 +652,23 @@ function near(list: Lunge[], t: number): Lunge[] {
   return lo === end ? NONE : list.slice(lo, end);
 }
 const NONE: Lunge[] = [];
+/** O an süren sahneler: başlangıç sırasındaki listede son 25 saniye. */
+function active(list: Hold[], t: number): Hold[] {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.start < t - 25) lo = mid + 1;
+    else hi = mid;
+  }
+  let end = lo;
+  while (end < list.length && list[end]!.start < t) end++;
+  return list.slice(lo, end);
+}
 
 /** Duran topta vuran geriden koşar; takım arkadaşı topun üstünde durmaz, rakip 9,15 m'ye açılır. */
-function stageSetPiece(s: SetPiece, f: PlayFrame, t: number) {
-  const settle =
+function stageSetPiece(s: SetPiece, f: PlayFrame, t: number, holds: readonly Hold[]) {
+  const ready =
     smooth(s.from, s.from + Math.min(2.2, (s.kick - s.from) * 0.6), t) *
     (1 - smooth(s.kick, s.kick + 0.9, t));
   if (t <= s.kick) {
@@ -609,11 +676,14 @@ function stageSetPiece(s: SetPiece, f: PlayFrame, t: number) {
     const k = smooth(s.from, s.from + 0.6, t);
     f.ball = [f.ball[0] + (s.x - f.ball[0]) * k, f.ball[1] + (s.y - f.ball[1]) * k];
   }
-  if (settle <= 0) return;
+  if (ready <= 0) return;
   for (const side of SIDES) {
     const team = f[side];
     for (let slot = 0; slot * 2 + 1 < team.length; slot++) {
       const j = slot * 2;
+      // Faulde yerde kalan oyuncu kalkana kadar yerinden itilmez.
+      const down = holds.find((h) => h.side === side && h.slot === slot && t < h.end);
+      const settle = down ? ready * smooth(down.until, down.end, t) : ready;
       const dx = team[j]! - s.x;
       const dy = team[j + 1]! - s.y;
       const gap = Math.hypot(dx, dy);
