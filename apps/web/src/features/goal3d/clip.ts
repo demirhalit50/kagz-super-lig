@@ -19,7 +19,8 @@ import {
   type ShotKind,
   type Side,
 } from "@kagz/shared";
-import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
+import { lineupsAt, sentOffIds } from "@/features/match/replay";
+import { playFrame } from "./play-track";
 
 /**
  * 3D gol tekrarının zamanlaması (Halit kararı, 2026-12-01): golden 12 sn önce başlar (duran topta
@@ -669,7 +670,7 @@ export function alignActions(
   const at = (t: number) => {
     let f = samples.get(t);
     if (!f) {
-      f = interpolateFrame(frames, Math.max(0, t), interval)!;
+      f = playFrame(frames, Math.max(0, t), interval)!;
       samples.set(t, f);
     }
     return f;

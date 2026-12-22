@@ -1,0 +1,642 @@
+import {
+  PITCH_LENGTH,
+  PITCH_WIDTH,
+  type MatchEvent,
+  type PositionFrame,
+  type Side,
+} from "@kagz/shared";
+import { interpolateFrame } from "../match/replay";
+
+/**
+ * Topun gerçek izi (Burak, 2026-12-22: "top oyuncular değmeden dolaşıyor, vurmadıkları yöne
+ * gidiyor"). Motor konumları saniyede iki kez kaydeder ve top yalnızca bu kayıt anlarında vurulur.
+ * Aradaki yolu yumuşak eğriyle doldurmak topu daha ayak değmeden döndürüyor, vuruştan önce geri
+ * kaydırıyordu. Burada kayıttan temaslar (kim, ne zaman, nerede) çıkarılır; top iki temas arasında
+ * düz gider ve yalnızca yavaşlar. Yalnızca görüntüdür: kayıt, olaylar ve skor değişmez.
+ *
+ * Ölçüler kayıt birimindedir (desimetre), saatler maç saniyesi.
+ */
+
+type Point = readonly [number, number];
+type Who = { side: Side; slot: number };
+
+/** Topa dokunulan ya da topun durduğu an. */
+export interface Touch {
+  t: number;
+  x: number;
+  y: number;
+  who: Who | null;
+}
+/** İki temas arası: top `a`dan `b`ye `travel` saniyede varır, kalan sürede bekler. */
+export interface Leg {
+  a: Touch;
+  b: Touch;
+  travel: number;
+  /** Çıkış hızının ortalamaya oranı (0: sabit hız). */
+  drag: number;
+  /** Duran topa hazırlanırken topun kendiliğinden yerine kayması: görüntüde gizlenir. */
+  fetch?: boolean;
+}
+/** Duran topun vuruşu: vuran geriden koşar, ötekiler açılır. */
+interface SetPiece {
+  from: number;
+  kick: number;
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  who: Who;
+}
+interface Track {
+  /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
+  holder: Int8Array;
+  /** `i`–`i+1` aralığındaki uçuş (`legs` sırası); topu taşıyan varsa −1. */
+  legOf: Int32Array;
+  legs: Leg[];
+  setPieces: SetPiece[];
+  /** Topa yetişmek için atılan ek adımlar, saat sırasıyla. */
+  lunges: Lunge[];
+}
+/** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
+interface Lunge {
+  t: number;
+  who: Who;
+  dx: number;
+  dy: number;
+}
+/** `hidden`: top o an yerine taşınıyor (yeni top konmuş gibi), çizilmez. */
+export type PlayFrame = PositionFrame & { hidden?: boolean };
+
+const SIDES = ["home", "away"] as const;
+/** Motor, taşınan topu oyuncunun 0,6 m önüne koyar. */
+const CARRY = 6;
+/** Temas noktası, vuran oyuncunun ayağına en çok bu kadar kayar. */
+const REACH = 38;
+/** Kayıttaki yol iki temas arasındaki doğrudan bundan çok saparsa araya sekme girer. */
+const BEND = 16;
+/** Duran topta motorun topu taşıma hızı (dm/sn) ve gizlenecek en kısa yol. */
+const FETCH_SPEED = 80;
+const FETCH_HIDE = 45;
+/** Bundan uzun süre yerinde duran, kimsenin ayağında olmayan top duran toptur (sn). */
+const REST = 2;
+/** Duran topu kullanacak oyuncu motorda topun tam üstünde bekler. */
+const SET_NEAR = 6;
+/** Oyuncu topa bu kadar uzaktan yetişmiş sayılır; aradaki yolu koşarak kapatır. */
+const LUNGE = 80;
+/** Sapmanın temastan önceki ve sonraki süresi (sn). */
+const LUNGE_SECONDS = 1.3;
+/** Vuranın gerilme mesafesi ve koşusu. */
+const RUN_UP = 27;
+const RUN_UP_SECONDS = 1.5;
+/** Serbest vuruşta rakip ve takım arkadaşının topa en az uzaklığı. */
+const RIVAL_GAP = 93;
+const MATE_GAP = 32;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const smooth = (a: number, b: number, v: number) => {
+  const u = clamp((v - a) / (b - a), 0, 1);
+  return u * u * (3 - 2 * u);
+};
+const whoOf = (k: number): Who => ({ side: k < 11 ? "home" : "away", slot: k % 11 });
+const spot = (f: PositionFrame, k: number): Point => {
+  const c = k < 11 ? f.home : f.away;
+  const j = (k % 11) * 2;
+  return [c[j]!, c[j + 1]!];
+};
+
+const holders = new WeakMap<PositionFrame, number>();
+/** Topu ayağında tutan oyuncu: motorun koyduğu tam yerde (hücum yönünde 0,6 m önde). */
+function holderAt(f: PositionFrame): number {
+  let k = holders.get(f);
+  if (k !== undefined) return k;
+  k = -1;
+  let best = 1.6;
+  if (!f.ballHeight)
+    for (let i = 0; i < 22; i++) {
+      const [x, y] = spot(f, i);
+      const dir = i < 11 ? 1 : -1;
+      const d = Math.hypot(f.ball[0] - clamp(x + CARRY * dir, 0, PITCH_LENGTH), f.ball[1] - y);
+      if (d < best) {
+        best = d;
+        k = i;
+      }
+    }
+  holders.set(f, k);
+  return k;
+}
+
+/** Topu süren `k`nin kayıttaki koşu yönü (rad) ve hızı (dm/sn); dururken hücum yönüne bakar. */
+function heading(frames: PositionFrame[], i: number, k: number) {
+  const [ax, ay] = spot(frames[Math.max(0, i - 1)]!, k);
+  const [bx, by] = spot(frames[Math.min(frames.length - 1, i + 1)]!, k);
+  const dx = bx - ax;
+  const dy = by - ay;
+  const speed = Math.hypot(dx, dy);
+  const w = smooth(8, 24, speed);
+  const x = (k < 11 ? 1 : -1) * (1 - w) + (w * dx) / Math.max(1, speed);
+  return { angle: Math.atan2((w * dy) / Math.max(1, speed), x), speed };
+}
+
+/**
+ * Sürülen topun yeri: motor topu hep hücum yönünde 0,6 m öne koyar, geri ya da yana koşan
+ * oyuncunun topu arkasında kalıyordu. Burada koşunun önündedir, hızlandıkça biraz açılır.
+ */
+function carried(
+  frames: PositionFrame[],
+  i: number,
+  k: number,
+  u: number,
+  f: PositionFrame = frames[i]!,
+): Point {
+  const a = heading(frames, i, k);
+  const b = u > 0 ? heading(frames, Math.min(frames.length - 1, i + 1), k) : a;
+  const turn = Math.atan2(Math.sin(b.angle - a.angle), Math.cos(b.angle - a.angle));
+  const angle = a.angle + turn * smooth(0, 1, u);
+  const speed = a.speed + (b.speed - a.speed) * u;
+  const reach = CARRY + 2.4 * smooth(25, 70, speed);
+  const [x, y] = spot(f, k);
+  return [
+    clamp(x + Math.cos(angle) * reach, 0, PITCH_LENGTH),
+    clamp(y + Math.sin(angle) * reach, 0, PITCH_WIDTH),
+  ];
+}
+
+/** Noktaya en yakın oyuncu (iki komşu kaydın arasında, `t` anında). */
+function nearest(f: PositionFrame, x: number, y: number) {
+  let who = -1;
+  let gap = Infinity;
+  for (let k = 0; k < 22; k++) {
+    const [px, py] = spot(f, k);
+    const d = Math.hypot(px - x, py - y);
+    if (d < gap) {
+      gap = d;
+      who = k;
+    }
+  }
+  return { who, gap };
+}
+
+const tracks = new WeakMap<PositionFrame[], Track>();
+const plays = new WeakMap<PositionFrame[], readonly MatchEvent[]>();
+
+/** Maç olayları: hangi bekleyişin serbest vuruş ya da korner olduğu buradan bilinir. */
+export function describePlay(frames: PositionFrame[], events: readonly MatchEvent[]) {
+  if (plays.get(frames) === events) return;
+  plays.set(frames, events);
+  tracks.delete(frames);
+}
+
+export function trackOf(frames: PositionFrame[], interval: number): Track {
+  const hit = tracks.get(frames);
+  if (hit) return hit;
+  const n = frames.length;
+  const holder = new Int8Array(n);
+  for (let i = 0; i < n; i++) holder[i] = holderAt(frames[i]!);
+  const track: Track = {
+    holder,
+    legOf: new Int32Array(n).fill(-1),
+    legs: [],
+    setPieces: [],
+    lunges: [],
+  };
+  let i = 0;
+  while (i < n) {
+    if (holder[i]! >= 0 && (i + 1 >= n || holder[i + 1]! >= 0)) {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < n && holder[end]! < 0) end++;
+    if (end >= n) end = n - 1;
+    if (end <= i) break;
+    append(track, frames, interval, i, end);
+    i = end;
+  }
+  track.lunges.sort((a, b) => a.t - b.t);
+  setPieces(track, frames, interval, plays.get(frames) ?? []);
+  tracks.set(frames, track);
+  return track;
+}
+
+/**
+ * Canlı yayında birkaç saniyede bir yeni kayıt gelir ve dizi uzar. Bitmiş uçuşlar yeniden
+ * hesaplanmaz: aynı iki kayıt arasındaki sonuç saklanır.
+ */
+interface Part extends Pick<Track, "legs" | "lunges"> {
+  end: PositionFrame;
+  legOf: Int32Array;
+}
+const parts = new WeakMap<PositionFrame, Part>();
+function append(track: Track, frames: PositionFrame[], interval: number, from: number, to: number) {
+  const key = frames[from]!;
+  let part = parts.get(key);
+  if (!part || part.end !== frames[to] || part.legOf.length !== to - from) {
+    const own: Track = { ...track, legs: [], setPieces: [], lunges: [] };
+    flights(own, frames, interval, from, to);
+    part = {
+      end: frames[to]!,
+      legs: own.legs,
+      lunges: own.lunges,
+      legOf: own.legOf.slice(from, to),
+    };
+    // Dizinin sonunda kesilen uçuş, devamı gelince değişir.
+    if (to < frames.length - 1) parts.set(key, part);
+  }
+  const base = track.legs.length;
+  for (const leg of part.legs) track.legs.push(leg);
+  for (const l of part.lunges) track.lunges.push(l);
+  part.legOf.forEach((k, m) => {
+    if (k >= 0) track.legOf[from + m] = base + k;
+  });
+}
+
+/** Serbest vuruş ve kornerlerde topun beklediği süre, vuran ve vuruş yönü. */
+function setPieces(
+  track: Track,
+  frames: PositionFrame[],
+  interval: number,
+  events: readonly MatchEvent[],
+) {
+  let index = 0;
+  events.forEach((e, k) => {
+    if (e.type !== "freeKick" && e.type !== "corner") return;
+    const limit = Math.max(e.t, Math.min(events[k + 1]?.t ?? e.t, e.t + 40)) + 2.6;
+    while (index < track.legs.length && track.legs[index]!.a.t < e.t - 0.6) index++;
+    for (let i = index; i < track.legs.length && track.legs[i]!.a.t <= limit; i++) {
+      const { a, b, fetch } = track.legs[i]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy);
+      if (!a.who || fetch || length < 30) continue;
+      let first = Math.min(frames.length - 1, Math.floor(a.t / interval + 1e-6));
+      while (first > 0) {
+        const { ball } = frames[first - 1]!;
+        if (Math.hypot(ball[0] - a.x, ball[1] - a.y) > 14) break;
+        first--;
+      }
+      // Top yerine vardıktan sonra beklemeye başlar.
+      const arrived = track.legs[i - 1]?.b.t ?? 0;
+      const from = Math.max(first * interval, arrived < a.t ? arrived : 0);
+      if (a.t - from < 1) continue;
+      track.setPieces.push({
+        from,
+        kick: a.t,
+        x: a.x,
+        y: a.y,
+        dirX: dx / length,
+        dirY: dy / length,
+        who: a.who,
+      });
+      break;
+    }
+  });
+}
+
+/** Kimsenin ayağında olmayan topun `from`–`to` kayıtları arasındaki temasları ve uçuşları. */
+function flights(
+  track: Track,
+  frames: PositionFrame[],
+  interval: number,
+  from: number,
+  to: number,
+) {
+  const at = (i: number) => frames[i]!.ball;
+  const same = (i: number, j: number) =>
+    Math.hypot(at(i)[0] - at(j)[0], at(i)[1] - at(j)[1]) <= 1.5;
+  type Node = { i: number; j: number; rest?: boolean };
+  const nodes: Node[] = [];
+  // Motor her vuruştan önce topu bir kayıt boyunca yerinde tutar: bekleyiş = temas.
+  let i = from;
+  while (i <= to) {
+    let j = i;
+    while (j < to && same(i, j + 1)) j++;
+    if (i === from || j === to || j > i)
+      nodes.push({ i, j, rest: (j - i) * interval >= REST && track.holder[i]! < 0 });
+    i = j + 1;
+  }
+  if (nodes[nodes.length - 1]!.j < to) nodes.push({ i: to, j: to });
+  // Beklemeden sekilen yer (direk, blok): doğrudan en çok sapan kayıt.
+  for (let k = 0; k + 1 < nodes.length;) {
+    const a = nodes[k]!.j;
+    const b = nodes[k + 1]!.i;
+    const [ax, ay] = at(a);
+    const dx = at(b)[0] - ax;
+    const dy = at(b)[1] - ay;
+    const length = Math.hypot(dx, dy);
+    let worst = Math.max(BEND, length * 0.08);
+    let split = -1;
+    for (let m = a + 1; m < b; m++) {
+      const px = at(m)[0] - ax;
+      const py = at(m)[1] - ay;
+      const u = length > 1 ? clamp((px * dx + py * dy) / (length * length), 0, 1) : 0;
+      const off = Math.hypot(px - u * dx, py - u * dy);
+      if (off > worst) {
+        worst = off;
+        split = m;
+      }
+    }
+    // Son adımda top alıcının ayağına alınır: oradaki küçük sapma sekme değil, karşılamadır.
+    if (split < 0 || (split === b - 1 && track.holder[b]! >= 0 && worst < REACH)) k++;
+    else nodes.splice(k + 1, 0, { i: split, j: split });
+  }
+
+  const touches: { in: Touch; out: Touch; node: Node }[] = nodes.map((node) => {
+    const [x, y] = at(node.i);
+    const start = node.i * interval;
+    const last = node.j * interval;
+    const inside = node.i > from || track.holder[from]! < 0;
+    const held = track.holder[node.i]!;
+    if (held >= 0) {
+      // Vuruştan önceki son kontrol: top ayaktayken çıkar, oyuncu uzaklaştıktan sonra değil.
+      const [cx, cy] = carried(frames, node.i, held, 0);
+      const touch = { t: start, x: cx, y: cy, who: whoOf(held) };
+      return { in: touch, out: touch, node };
+    }
+    const taken = node.rest ? nearest(frames[node.j]!, x, y) : null;
+    if (taken && taken.gap <= SET_NEAR) {
+      const next = node.j < to ? at(node.j + 1) : null;
+      // Duran top: vuruş anı, sonraki kayda kadar gidilen yoldan.
+      const step = next ? Math.hypot(next[0] - x, next[1] - y) : 0;
+      const after = node.j + 2 <= to ? at(node.j + 2) : null;
+      const pace = after && next ? Math.hypot(after[0] - next[0], after[1] - next[1]) : step;
+      const lag = next ? interval * (1 - clamp(step / Math.max(1, pace), 0.1, 1)) : 0;
+      const who = whoOf(taken.who);
+      return { in: { t: start, x, y, who: null }, out: { t: last + lag, x, y, who }, node };
+    }
+    // Tek vuruş, kesme, sekme: bekleyiş içinde oyuncunun topa en yakın olduğu an.
+    let best = { who: -1, gap: Infinity, t: start };
+    const steps = Math.max(4, Math.ceil((last - start) * 5));
+    for (let s = 0; s <= steps; s++) {
+      const t = start + ((last - start) * s) / steps;
+      const near = nearest(interpolateFrame(frames, t, interval)!, x, y);
+      if (near.gap < best.gap - 0.5) best = { ...near, t };
+    }
+    if (node.rest) {
+      // Sahipsiz duran top: ona ilk yetişen vurur, top o ana kadar bekler.
+      const who = best.gap < LUNGE ? whoOf(best.who) : null;
+      if (who) lunge(track, frames, interval, best.t, best.who, x, y);
+      return { in: { t: start, x, y, who: null }, out: { t: best.t, x, y, who }, node };
+    }
+    const goalmouth = x < 12 || x > PITCH_LENGTH - 12;
+    if (!inside || best.gap > LUNGE || (goalmouth && best.gap > 12)) {
+      const touch = { t: best.gap > LUNGE ? start : best.t, x, y, who: null };
+      return { in: touch, out: touch, node };
+    }
+    // Top, vuranın ayağına gelir: oyuncu topa kaymaz, pas ona gider.
+    const [px, py] = spot(interpolateFrame(frames, best.t, interval)!, best.who);
+    const pull = best.gap > CARRY ? Math.min(REACH, best.gap - CARRY) / best.gap : 0;
+    const touch = {
+      t: best.t,
+      x: x + (px - x) * pull,
+      y: y + (py - y) * pull,
+      who: whoOf(best.who),
+    };
+    lunge(track, frames, interval, best.t, best.who, touch.x, touch.y);
+    return { in: touch, out: touch, node };
+  });
+
+  for (let k = 0; k + 1 < touches.length; k++) {
+    const a = touches[k]!.out;
+    const b = touches[k + 1]!.in;
+    const ia = touches[k]!.node.j;
+    const ib = touches[k + 1]!.node.i;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    const total = Math.max(0.05, b.t - a.t);
+    // Topun durduğu an: kalan yol kalmadığında bekleme uçuş süresi sayılmaz.
+    let travel = total;
+    let lag = 0;
+    let count = 0;
+    if (length > 3) {
+      const progress = (m: number) =>
+        ((at(m)[0] - a.x) * dx + (at(m)[1] - a.y) * dy) / (length * length);
+      for (let m = ia + 1; m < ib; m++)
+        if (progress(m) > 0.97) {
+          travel = clamp(m * interval - a.t, 0.2, total);
+          break;
+        }
+      for (let m = ia + 1; m < ib; m++) {
+        const u = (m * interval - a.t) / travel;
+        if (u <= 0.05 || u >= 0.95) continue;
+        lag += (progress(m) - u) / (u * (1 - u));
+        count++;
+      }
+    }
+    const leg: Leg = { a, b, travel, drag: clamp(count ? lag / count : 0.3, 0.05, 0.62) };
+    const node = touches[k + 1]!.node;
+    // Kayıtta top yerine varıp alıcıyı bekleyebilir. Birden kesilmez: kısa bekleyiş uçuşa yayılır,
+    // uzunsa top sürtünmeyle yavaşlayarak durur ve alıcı ona gelir.
+    if (travel < total || node.rest) {
+      leg.travel = Math.min(total, Math.max(travel * 1.45, total - travel < 0.65 ? total : 0));
+      if (leg.travel < total || !b.who)
+        leg.drag = Math.max(leg.drag, clamp(1 - (4 * leg.travel) / Math.max(1, length), 0, 1));
+    }
+    if (node.rest && length > 3) {
+      const speed = length / total;
+      const alone = nearest(frames[ib]!, b.x, b.y).gap > 12 || length > FETCH_HIDE;
+      let steady = true;
+      for (let m = ia + 1; m < ib - 1; m++) {
+        const step = Math.hypot(at(m + 1)[0] - at(m)[0], at(m + 1)[1] - at(m)[1]) / interval;
+        if (Math.abs(step - FETCH_SPEED) > 6) steady = false;
+      }
+      if (steady && speed < FETCH_SPEED + 8 && alone && length > FETCH_HIDE) leg.fetch = true;
+    }
+    const index = track.legs.push(leg) - 1;
+    for (let m = k ? ia : touches[k]!.node.i; m < ib; m++) track.legOf[m] = index;
+    // Bekleyen top da bu uçuşun sonundadır.
+    const next = touches[k + 1]!;
+    for (let m = next.node.i; m < next.node.j; m++) if (track.legOf[m]! < 0) track.legOf[m] = index;
+  }
+}
+
+function lunge(
+  track: Track,
+  frames: PositionFrame[],
+  interval: number,
+  t: number,
+  k: number,
+  x: number,
+  y: number,
+) {
+  const [px, py] = spot(interpolateFrame(frames, t, interval)!, k);
+  const gap = Math.hypot(x - px, y - py);
+  if (gap <= CARRY + 1) return;
+  const pull = (gap - CARRY) / gap;
+  track.lunges.push({ t, who: whoOf(k), dx: (x - px) * pull, dy: (y - py) * pull });
+}
+
+/** Uçuştaki top: düz çizgide, çıkışta hızlı, varışta yavaş; geri dönmez. */
+export function legSpot(leg: Leg, t: number): Point {
+  const u = clamp((t - leg.a.t) / leg.travel, 0, 1);
+  const s = u * (1 + leg.drag * (1 - u));
+  return [leg.a.x + (leg.b.x - leg.a.x) * s, leg.a.y + (leg.b.y - leg.a.y) * s];
+}
+
+/**
+ * Oyuncu görünümünde topun kendisi: ayaktayken motorun kaydı (oyuncuyla ilerler), havadayken ve
+ * yuvarlanırken temaslar arası düz yol. `interpolateFrame` ile aynı imza.
+ */
+export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): PlayFrame | null {
+  const f = interpolateFrame(frames, t, interval);
+  // Olayları tanıtılmamış ya da eksik kadrolu kayıtta iz çıkarılmaz.
+  if (!f || frames.length < 3 || !plays.has(frames) || f.home.length < 22 || f.away.length < 22)
+    return f;
+  const track = trackOf(frames, interval);
+  const i = clamp(Math.floor(t / interval + 1e-6), 0, frames.length - 1);
+  const piece = track.setPieces.find((p) => t > p.from && t < p.kick + 0.9);
+  const out: PlayFrame = { ...f, t };
+  liven(track, frames, out, i, t, interval, piece);
+  const index = track.legOf[i]!;
+  let leg: Leg | undefined = track.legs[index];
+  // Temas anı kayıt aralığının içindeyse önceki ya da sonraki uçuşa geç.
+  if (leg && t < leg.a.t) {
+    const before = track.legs[index - 1];
+    if (before && before.b.t >= (i - 1) * interval) leg = before;
+  } else if (leg && t > leg.b.t) {
+    const after = track.legs[index + 1];
+    if (after && t >= after.a.t) leg = after;
+  }
+  if (leg) {
+    out.ball = [...legSpot(leg, t)] as [number, number];
+    if (leg.fetch && t > leg.a.t + 0.1 && t < leg.b.t - 0.1) out.hidden = true;
+  } else if (track.holder[i]! >= 0) {
+    // Ayaktaki top oyuncunun koştuğu yönde, önünde gider.
+    const a = track.holder[i]!;
+    const b = track.holder[Math.min(frames.length - 1, i + 1)]!;
+    const u = t / interval - i;
+    const from = carried(frames, i, a, u, out);
+    const to = b >= 0 && b !== a ? carried(frames, i, b, u, out) : from;
+    const k = smooth(0, 1, u);
+    out.ball = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+  }
+  for (const l of near(track.lunges, t)) {
+    const w = 1 - smooth(0, LUNGE_SECONDS, Math.abs(t - l.t));
+    if (!w) continue;
+    const team = out[l.who.side];
+    const j = l.who.slot * 2;
+    team[j] = team[j]! + w * l.dx;
+    team[j + 1] = team[j + 1]! + w * l.dy;
+  }
+  if (piece) stageSetPiece(piece, out, t);
+  return out;
+}
+
+/**
+ * Bekleyen oyuncu heykel gibi durmaz: topu olan onu saklayarak kıpırdanır, ötekiler ağırlık
+ * değiştirip birkaç adım yer değiştirir. Kayıtta koşan oyuncuya ve topa dokunmak üzere olana
+ * eklenmez. Rastgelelik yoktur: aynı an hep aynı yerdedir.
+ */
+function liven(
+  track: Track,
+  frames: PositionFrame[],
+  f: PlayFrame,
+  i: number,
+  t: number,
+  interval: number,
+  piece: SetPiece | undefined,
+) {
+  f.home = f.home.slice();
+  f.away = f.away.slice();
+  const last = frames.length - 1;
+  const pose = (m: number) => frames[clamp(m, 0, last)]!;
+  const still = (m: number, k: number) => {
+    let speed = 0;
+    for (let n = -2; n <= 0; n++) {
+      const [ax, ay] = spot(pose(m + n), k);
+      const [bx, by] = spot(pose(m + n + 2), k);
+      speed = Math.max(speed, Math.hypot(bx - ax, by - ay));
+    }
+    return 1 - smooth(3, 13, speed);
+  };
+  const u = t / interval - i;
+  // Topu tutan, vuruştan hemen önce ve topu yeni aldığında yerindedir.
+  const holder = track.legOf[i]! < 0 ? track.holder[i]! : -1;
+  let calm = 0;
+  if (holder >= 0) {
+    calm = 1;
+    for (let n = 1; n <= 3; n++) {
+      if (
+        track.legOf[Math.min(last, i + n)]! >= 0 ||
+        track.holder[Math.min(last, i + n)] !== holder
+      )
+        calm = Math.min(calm, smooth(0, 1, (n - u) * interval));
+      if (track.legOf[Math.max(0, i - n)]! >= 0 || track.holder[Math.max(0, i - n)] !== holder)
+        calm = Math.min(calm, smooth(0, 1, (n - 1 + u) * interval));
+    }
+  }
+  for (let k = 0; k < 22; k++) {
+    if (piece && k === (piece.who.side === "home" ? 0 : 11) + piece.who.slot) continue;
+    const team = k < 11 ? f.home : f.away;
+    const j = (k % 11) * 2;
+    const x = team[j]!;
+    const y = team[j + 1]!;
+    // Oyundan çıkanın kenardaki yer tutucusu.
+    if (x <= 1 || x >= PITCH_LENGTH - 1 || y <= 4 || y >= PITCH_WIDTH - 4) continue;
+    const near = k === holder ? calm : smooth(14, 40, Math.hypot(x - f.ball[0], y - f.ball[1]));
+    if (!near) continue;
+    const w = near * (still(i, k) * (1 - u) + still(i + 1, k) * u);
+    if (w <= 0.01) continue;
+    const size = k % 11 === 0 ? 4 : k === holder ? 8 : 9;
+    const p = k * 2.399;
+    team[j] = x + w * size * (Math.sin(t * 1.13 + p) + 0.35 * Math.sin(t * 2.1 + 3 * p));
+    team[j + 1] = y + w * size * (Math.sin(t * 0.91 + 1.7 * p) + 0.35 * Math.sin(t * 1.9 + p));
+  }
+}
+
+/** `t` çevresindeki sapmalar (saat sırasında; ikili arama). */
+function near(list: Lunge[], t: number): Lunge[] {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.t < t - LUNGE_SECONDS) lo = mid + 1;
+    else hi = mid;
+  }
+  let end = lo;
+  while (end < list.length && list[end]!.t <= t + LUNGE_SECONDS) end++;
+  return lo === end ? NONE : list.slice(lo, end);
+}
+const NONE: Lunge[] = [];
+
+/** Duran topta vuran geriden koşar; takım arkadaşı topun üstünde durmaz, rakip 9,15 m'ye açılır. */
+function stageSetPiece(s: SetPiece, f: PlayFrame, t: number) {
+  const settle =
+    smooth(s.from, s.from + Math.min(2.2, (s.kick - s.from) * 0.6), t) *
+    (1 - smooth(s.kick, s.kick + 0.9, t));
+  if (t <= s.kick) {
+    // Top yerine konduktan sonra vurana kadar kıpırdamaz.
+    const k = smooth(s.from, s.from + 0.6, t);
+    f.ball = [f.ball[0] + (s.x - f.ball[0]) * k, f.ball[1] + (s.y - f.ball[1]) * k];
+  }
+  if (settle <= 0) return;
+  for (const side of SIDES) {
+    const team = f[side];
+    for (let slot = 0; slot * 2 + 1 < team.length; slot++) {
+      const j = slot * 2;
+      const dx = team[j]! - s.x;
+      const dy = team[j + 1]! - s.y;
+      const gap = Math.hypot(dx, dy);
+      if (side === s.who.side && slot === s.who.slot) {
+        // Gerilip bekler, son adımları hızlanarak atar. Topa varınca kayıttaki yerine döner.
+        const near = 1 - smooth(18, 45, gap);
+        const run = clamp((s.kick - t) / RUN_UP_SECONDS, 0, 1);
+        const back = 5 + (RUN_UP - 5) * run ** 0.8;
+        const across = 9 * run * (slot % 2 ? 1 : -1);
+        const x = s.x - s.dirX * back - s.dirY * across;
+        const y = s.y - s.dirY * back + s.dirX * across;
+        team[j] = team[j]! + (x - team[j]!) * near * settle;
+        team[j + 1] = team[j + 1]! + (y - team[j + 1]!) * near * settle;
+        continue;
+      }
+      if (!slot) continue;
+      const need = side === s.who.side ? MATE_GAP : RIVAL_GAP;
+      if (gap >= need) continue;
+      const nx = gap > 1 ? dx / gap : -s.dirX;
+      const ny = gap > 1 ? dy / gap : -s.dirY;
+      const push = (need - gap) * settle;
+      team[j] = clamp(team[j]! + nx * push, 1, PITCH_LENGTH - 1);
+      team[j + 1] = clamp(team[j + 1]! + ny * push, 1, PITCH_WIDTH - 1);
+    }
+  }
+}

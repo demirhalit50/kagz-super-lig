@@ -1,4 +1,5 @@
 import {
+  matchPeriods,
   PITCH_LENGTH,
   PITCH_WIDTH,
   type MatchEvent,
@@ -23,7 +24,8 @@ import type { ClipAction } from "../goal3d/clip";
 import { fromDesign } from "../goal3d/kit";
 import { MatchAtmosphereContext } from "../goal3d/match-weather";
 import type { GoalScene, RenderState } from "../goal3d/scene";
-import { eventCountAt } from "./replay";
+import { playFrame } from "../goal3d/play-track";
+import { eventCountAt, frameTime, mirrorFrame } from "./replay";
 import { KitColorsContext, KitCrestsContext, WornKitsContext, type PitchSlot } from "./Pitch";
 
 const angles = { broadcast: "Yayın", wide: "Geniş", close: "Yakın" };
@@ -107,7 +109,13 @@ export function MatchPitch3D({
     () => motionWindow(events, initial, frames, interval, second, swapped),
     [events, initial, frames, interval, second, swapped],
   );
-  const frame = useMemo(() => motion.cover(recorded, t, swapped), [motion, recorded, t, swapped]);
+  // Top temastan temasa düz gider (goal3d/play-track.ts); 2D'nin yumuşatılmış karesi yalnızca yedek.
+  const periods = useMemo(() => matchPeriods(events), [events]);
+  const played = useMemo(() => {
+    const f = playFrame(frames, frameTime(t, periods, interval), interval);
+    return f ? (swapped ? mirrorFrame(f) : f) : recorded;
+  }, [frames, t, periods, interval, swapped, recorded]);
+  const frame = useMemo(() => motion.cover(played, t, swapped), [motion, played, t, swapped]);
   useLayoutEffect(() => {
     actions.current.splice(0, actions.current.length, ...motion.actions);
   }, [motion]);

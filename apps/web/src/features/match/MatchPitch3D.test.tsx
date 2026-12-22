@@ -88,7 +88,12 @@ it("saat, kamera, taraf değişimi ve kartları aynı sahneye aktarır", async (
   await waitFor(() => expect(view.render).toHaveBeenCalled());
   const sentOff = new Set([lineups!.home[2]!.playerId]);
   rerender(
-    <MatchPitch3D {...props} t={0.1} sentOff={sentOff} frame={{ ...frame, ballHeight: 13 }} />,
+    <MatchPitch3D
+      {...props}
+      t={0.1}
+      sentOff={sentOff}
+      frames={props.frames.map((f) => ({ ...f, ballHeight: 13 }))}
+    />,
   );
   expect(view.render).toHaveBeenLastCalledWith(
     expect.objectContaining({

@@ -9,7 +9,8 @@ import { songCueInWindow, songUrl } from "@/lib/audio/club-songs";
 import { cuesInWindow } from "@/lib/audio/cues";
 import { soundEngine } from "@/lib/audio/engine";
 import { planFootwork } from "./duels";
-import { interpolateFrame, lineupsAt } from "@/features/match/replay";
+import { lineupsAt } from "@/features/match/replay";
+import { playFrame } from "./play-track";
 import { cn } from "@/lib/utils";
 import { brawlActions, brawlCaptions, brawlClip, type ReplayCaption } from "./brawl";
 import {
@@ -286,7 +287,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
       soundT.current = t;
       setSlow(t >= clip.slowFrom && t < (clip.slowTo ?? clip.end));
       setShown(captions.filter((c) => c.t <= t).length);
-      const frame = interpolateFrame(frames, t, frameInterval);
+      const frame = playFrame(frames, t, frameInterval);
       if (s && frame) {
         const recorded = recordsHeight ? (frame.ballHeight ?? 0) / 10 : undefined;
         const height = ballHeight(events, t, recorded, flights);

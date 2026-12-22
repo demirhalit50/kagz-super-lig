@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { interpolateFrame } from "../match/replay";
+
+import { playFrame } from "./play-track";
 import type { Movement } from "./spacing";
 import type { Side } from "@kagz/shared";
 
@@ -44,7 +45,7 @@ export function brakeLoad(before: number, after: number) {
 
 export function upcomingStep(m: Movement | undefined, t: number) {
   if (!m || !m.frames.length) return;
-  const sample = (at: number) => interpolateFrame(m.frames, at, m.interval)!;
+  const sample = (at: number) => playFrame(m.frames, at, m.interval)!;
   const a = sample(t - 0.14),
     b = sample(t + 0.06),
     c = sample(t + 0.26);
