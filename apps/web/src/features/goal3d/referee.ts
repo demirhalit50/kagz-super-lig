@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { toWorld } from "./clip";
 import { modelRig, type Kit, type PlayerRig } from "./players";
 import { FOUL_LEAD, type FoulScene } from "./staging";
+import type { Wall } from "./wall";
 
 /**
  * Orta hakem (Burak, 2026-12-22): kayıtta hakem yok, yeri topun son saniyelerdeki yerinden
@@ -39,9 +40,10 @@ export interface RefereePose {
   /** Baktığı yer: top, faulde yerdeki oyuncu. */
   lookX: number;
   lookY: number;
-  /** Kolun yön gösterme ağırlığı (0–1) ve gösterdiği yön (hücum yönünün işareti). */
+  /** Kolun yön gösterme ağırlığı (0–1) ve gösterdiği yön (birim vektör). */
   point: number;
-  sign: number;
+  aimX: number;
+  aimY: number;
   /** Kartın havadaki ağırlığı (0–1). */
   raise: number;
   card?: "yellow" | "red";
@@ -86,6 +88,7 @@ function pathOf(
   frames: readonly PositionFrame[],
   interval: number,
   fouls: readonly FoulScene[],
+  walls: readonly Wall[],
 ): number[] {
   const known = paths.get(frames[0]!);
   if (known?.frames === frames) return known.data;
@@ -98,6 +101,7 @@ function pathOf(
   let vx = data[data.length - 2]!;
   let vy = data[data.length - 1]!;
   let next = 0;
+  let row = 0;
   const steps = 2;
   const dt = interval / steps;
   for (let i = data.length / 4; i < frames.length; i++) {
@@ -110,6 +114,16 @@ function pathOf(
         const away = Math.max(1, Math.hypot(x - foul.x, y - foul.y));
         tx = foul.x + ((x - foul.x) / away) * NEAR_FOUL;
         ty = foul.y + ((y - foul.y) / away) * NEAR_FOUL;
+      }
+      while (row < walls.length && walls[row]!.kick + 1.8 <= t) row++;
+      const wall = walls[row];
+      if (wall && t > wall.from) {
+        // Barajın yanında, kale tarafında değil: hem barajı hem topu görür.
+        const ux = (wall.x - wall.ballX) / 95;
+        const uy = (wall.y - wall.ballY) / 95;
+        const inward = (PITCH_WIDTH / 2 - wall.y) * ux >= 0 ? 1 : -1;
+        tx = wall.x - ux * 22 - uy * 52 * inward;
+        ty = wall.y - uy * 22 + ux * 52 * inward;
       }
       // Hedefe yaklaştıkça yavaşlar; oyuncunun ve topun yanından dolanır.
       const gap = Math.hypot(tx - x, ty - y);
@@ -155,8 +169,9 @@ export function refereeAt(
   fouls: readonly FoulScene[],
   ball: readonly [number, number],
   t: number,
+  walls: readonly Wall[] = [],
 ): RefereePose {
-  const data = pathOf(frames, interval, fouls);
+  const data = pathOf(frames, interval, fouls, walls);
   const last = data.length / 4 - 1;
   const at = clamp(t / interval, 0, last);
   const i = Math.min(Math.floor(at), Math.max(0, last - 1));
@@ -180,16 +195,32 @@ export function refereeAt(
     lookX: ball[0],
     lookY: ball[1],
     point: 0,
-    sign: 1,
+    aimX: 1,
+    aimY: 0,
     raise: 0,
   };
+  const wall = walls.find((v) => t > v.from && t < v.kick + 1);
+  if (wall && t > wall.ready - 7) {
+    // Barajı geriye alır: eliyle yerini gösterir, sonra vuruşa bakar.
+    const w =
+      smooth(wall.ready - 7, wall.ready - 6, t) * (1 - smooth(wall.kick - 2, wall.kick - 1, t));
+    pose.lookX += w * (wall.x - pose.lookX);
+    pose.lookY += w * (wall.y - pose.lookY);
+    const d = Math.max(1, Math.hypot(wall.x - wall.ballX, wall.y - wall.ballY));
+    pose.aimX = (wall.x - wall.ballX) / d;
+    pose.aimY = (wall.y - wall.ballY) / d;
+    pose.point =
+      smooth(wall.ready - 5, wall.ready - 4.4, t) *
+      (1 - smooth(wall.ready + 0.4, wall.ready + 1, t));
+    return pose;
+  }
   const foul = fouls.find((v) => t > v.t && t < v.resume);
   if (!foul) return pose;
   const since = t - foul.t - WHISTLE;
   const w = smooth(0, 0.6, since) * (1 - smooth(foul.resume - 4, foul.resume - 3, t));
   pose.lookX += w * (foul.x - pose.lookX);
   pose.lookY += w * (foul.y - pose.lookY);
-  pose.sign = foul.victim.side === "home" ? 1 : -1;
+  pose.aimX = foul.victim.side === "home" ? 1 : -1;
   pose.point = smooth(0, 0.35, since) * (1 - smooth(POINT - 0.4, POINT, since));
   if (foul.card) {
     pose.card = foul.card;
@@ -283,7 +314,7 @@ export function refereeRig(scene: THREE.Scene, gltf: GLTF, home: Kit, away: Kit)
       const weight = Math.max(pose.point, pose.raise);
       if (weight <= 0 || !upper || !lower || !hand) return;
       if (pose.raise > pose.point) aim.set(0, 1, 0);
-      else aim.set(m * pose.sign, 0.28, 0).normalize();
+      else aim.set(m * pose.aimX, 0.28, m * pose.aimY).normalize();
       swing(upper, lower, weight);
       swing(lower, hand, weight);
       if (pose.card && pose.raise > 0.3) {

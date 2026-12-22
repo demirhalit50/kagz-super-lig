@@ -6,7 +6,10 @@ import {
   type PositionFrame,
   type Side,
 } from "@kagz/shared";
-import { interpolateFrame } from "../match/replay";
+import { interpolateFrame, lineupsAt } from "../match/replay";
+import { shotList, type Shot } from "./director";
+import { goalParties, type Party } from "./party";
+import { freeKickWalls, type Wall } from "./wall";
 import {
   applyHolds,
   foulScenes,
@@ -69,6 +72,10 @@ interface Track {
   holds: Hold[];
   fouls: FoulScene[];
   grips: Grip[];
+  /** Canlı maçta gol sevinci, serbest vuruş barajı ve yayın kamerasının planları. */
+  parties: Party[];
+  walls: Wall[];
+  shots: Shot[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -193,18 +200,23 @@ const tracks = new WeakMap<PositionFrame[], Track>();
 interface Play {
   events: readonly MatchEvent[];
   lineups: MatchLineups | null;
+  live: boolean;
 }
 const plays = new WeakMap<PositionFrame[], Play>();
 
-/** Maç olayları: hangi bekleyişin serbest vuruş ya da korner olduğu buradan bilinir. */
+/**
+ * Maç olayları: hangi bekleyişin serbest vuruş ya da korner olduğu buradan bilinir. `live`: tam
+ * maç (canlı ya da tekrar); gol sevinci orada kurulur, gol tekrarının kendi sevinci vardır.
+ */
 export function describePlay(
   frames: PositionFrame[],
   events: readonly MatchEvent[],
   lineups: MatchLineups | null = null,
+  live = false,
 ) {
   const known = plays.get(frames);
-  if (known?.events === events && known.lineups === lineups) return;
-  plays.set(frames, { events, lineups });
+  if (known?.events === events && known.lineups === lineups && known.live === live) return;
+  plays.set(frames, { events, lineups, live });
   tracks.delete(frames);
 }
 
@@ -223,6 +235,9 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     holds: [],
     fouls: [],
     grips: [],
+    parties: [],
+    walls: [],
+    shots: [],
   };
   let i = 0;
   while (i < n) {
@@ -238,13 +253,38 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     i = end;
   }
   track.lunges.sort((a, b) => a.t - b.t);
-  const { events, lineups } = plays.get(frames) ?? { events: [], lineups: null };
+  const {
+    events,
+    lineups,
+    live = false,
+  }: Partial<Play> & { events: Play["events"]; lineups: Play["lineups"] } = plays.get(frames) ?? {
+    events: [],
+    lineups: null,
+  };
   setPieces(track, frames, interval, events);
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
   const shots = shotScenes(frames, interval, events, track.legs);
   track.grips = shots.grips;
-  track.holds = [...holds, ...shots.holds].sort((a, b) => a.start - b.start);
+  const kicks = freeKickWalls(frames, interval, events, lineups, track.legs, track.setPieces);
+  track.walls = kicks.walls;
+  const goals = live
+    ? goalParties(frames, interval, events, lineups)
+    : { parties: [], holds: [] as Hold[] };
+  track.parties = goals.parties;
+  track.holds = [...holds, ...shots.holds, ...kicks.holds, ...goals.holds].sort(
+    (a, b) => a.start - b.start,
+  );
+  if (live)
+    track.shots = shotList(
+      events,
+      fouls,
+      goals.parties,
+      kicks.walls,
+      track.setPieces,
+      (k, side, id) =>
+        lineupsAt(lineups, events as MatchEvent[], k)?.[side].find((p) => p.playerId === id)?.slot,
+    );
   tracks.set(frames, track);
   return track;
 }
@@ -270,6 +310,9 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       holds: [],
       fouls: [],
       grips: [],
+      parties: [],
+      walls: [],
+      shots: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -653,12 +696,14 @@ function near(list: Lunge[], t: number): Lunge[] {
 }
 const NONE: Lunge[] = [];
 /** O an süren sahneler: başlangıç sırasındaki listede son 25 saniye. */
+/** Bir oyuncunun sahnede tutulduğu en uzun süre (gol sevinci ve dönüş). */
+const LONGEST_HOLD = 95;
 function active(list: Hold[], t: number): Hold[] {
   let lo = 0;
   let hi = list.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (list[mid]!.start < t - 25) lo = mid + 1;
+    if (list[mid]!.start < t - LONGEST_HOLD) lo = mid + 1;
     else hi = mid;
   }
   let end = lo;

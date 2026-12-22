@@ -23,6 +23,7 @@ import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
 import { trackOf, type PlayFrame } from "./play-track";
 import { refereeAt, refereeRig } from "./referee";
+import { attackZoom, shotAt, shotView, type Shot } from "./director";
 import { mirrorFrame } from "../match/replay";
 import {
   createPace,
@@ -477,6 +478,8 @@ export function createGoalScene(
   const camPos = new THREE.Vector3(0, 30, 60);
   const camLook = new THREE.Vector3();
   const previousBall = new THREE.Vector2();
+  /** Yayında şu an kesilen plan (director.ts). */
+  let onAir: Shot | undefined;
   const lead = new THREE.Vector2();
   const [goalWorldX] = toWorld(opts.goalX, 0);
   const dir = goalWorldX > 0 ? 1 : -1;
@@ -983,16 +986,19 @@ export function createGoalScene(
           }
         });
       }
+      const track = movement ? trackOf(movement.frames, movement.interval) : null;
       if (referee) {
-        const pose = movement
-          ? refereeAt(
-              movement.frames,
-              movement.interval,
-              trackOf(movement.frames, movement.interval).fouls,
-              (swapped ? mirrorFrame(record) : record).ball,
-              t,
-            )
-          : null;
+        const pose =
+          movement && track
+            ? refereeAt(
+                movement.frames,
+                movement.interval,
+                track.fouls,
+                (swapped ? mirrorFrame(record) : record).ball,
+                t,
+                track.walls,
+              )
+            : null;
         referee.update(pose, t, jump ? 0 : dt, jump, !!swapped);
         const { group } = referee.rig;
         if (group.visible)
@@ -1055,7 +1061,12 @@ export function createGoalScene(
         }
       }
       if (mode === "broadcast") {
-        const zoom = broadcastZoom(size.width, size.height);
+        const base = broadcastZoom(size.width, size.height);
+        // Atakta yaklaşır. Alçak telefon tuvalinde kamera zaten yakındır.
+        const zoom = live
+          ? base *
+            THREE.MathUtils.lerp(1, attackZoom(bx), THREE.MathUtils.smoothstep(base, 1.1, 1.6))
+          : base;
         const { pos, look: at } = target;
         pos.sub(at);
         if (live) {
@@ -1070,8 +1081,34 @@ export function createGoalScene(
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
       }
+      const shot = live && mode === "broadcast" ? shotAt(track?.shots ?? [], t) : undefined;
+      if (shot?.from !== onAir?.from) {
+        // Plana keserek girilir; oyun sürerken (korner, serbest vuruş) kamera kayarak döner.
+        if (shot || (onAir && onAir.kind !== "corner" && onAir.kind !== "freeKick"))
+          cameraCut = true;
+        onAir = shot;
+      }
+      let shotFov: number | undefined;
+      if (shot) {
+        const sign = swapped ? -1 : 1;
+        let [fx, fz] = "x" in shot ? toWorld(shot.x, shot.y) : [0, 0];
+        fx *= sign;
+        fz *= sign;
+        if ("slot" in shot) {
+          const { position } = teams[shot.side][shot.slot]!.group;
+          fx = position.x;
+          fz = position.z;
+        }
+        const view = shotView(shot, t, fx, fz, sign);
+        target.pos.set(...view.pos);
+        target.look.set(...view.look);
+        shotFov = (view.fov * broadcastFov(camera.aspect)) / BASE_FOV;
+        if (shot.kind !== "corner") followLight(fx, fz, "close");
+      }
       // Yakın plan güneş gölgesi topu değil, kameranın baktığı oyuncuyu izler.
-      if (mode === "player" || mode === "shooter") followLight(sx, sz, mode);
+      if (shot && shot.kind !== "corner") {
+        // Gölge yukarıda planın odağına çevrildi.
+      } else if (mode === "player" || mode === "shooter") followLight(sx, sz, mode);
       else followLight(bx + (sx - bx) * party, bz + (sz - bz) * party, mode);
       if (live && mode === "close") {
         const rise = Math.max(0, ball.mesh.position.y - 1.65);
@@ -1103,11 +1140,13 @@ export function createGoalScene(
       // Gol tekrarında yayın kamerası teleobjektif gibi biraz daha yakın: oyuncular büyür (yayın
       // görünümü, 2026-12-21). Tam maçta kadraj aynı (koridor ve pas açıları ona göre ayarlı).
       const fov =
-        mode === "broadcast"
-          ? broadcastFov(camera.aspect) * (opts.continuous ? 0.9 : 0.8)
-          : mode === "behindGoal"
-            ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
-            : BASE_FOV;
+        shotFov !== undefined
+          ? shotFov
+          : mode === "broadcast"
+            ? broadcastFov(camera.aspect) * (opts.continuous ? 0.9 : 0.8)
+            : mode === "behindGoal"
+              ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
+              : BASE_FOV;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * k;
         camera.updateProjectionMatrix();

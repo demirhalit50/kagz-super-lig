@@ -74,8 +74,9 @@ export function planFootwork(
   start: number,
   end: number,
   raw: ClipAction[],
+  live = false,
 ) {
-  describePlay(frames, events, initial);
+  describePlay(frames, events, initial, live);
   const actions = alignActions(raw, frames, interval);
   const passes = new Map<number, ClipAction>();
   for (const a of actions)
