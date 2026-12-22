@@ -1,3 +1,4 @@
+import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
 import { tipToCorner } from "./placement";
 import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
@@ -17,6 +18,7 @@ import * as THREE from "three";
 import type { GoalAssets } from "./assets";
 import { ACTION_LEAD, shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
+import { setClothQuality } from "./appearance";
 import { buildStands, cheerAmount } from "./stands";
 import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
@@ -27,6 +29,7 @@ import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
 import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
+import { turfMarks } from "./turf-marks";
 import { attackZoom, EDGE_SHOTS, shotAt, shotView, type Shot } from "./director";
 import { mirrorFrame } from "../match/replay";
 import {
@@ -141,6 +144,16 @@ export function broadcastZoom(width: number, height: number): number {
 }
 
 const SLOW_REPLAY_MS = 30;
+/** Çim yapraklarının seçildiği kadar yakın planlar (director.ts). */
+const NEAR_SHOTS: ReadonlySet<Shot["kind"]> = new Set([
+  "player",
+  "party",
+  "foul",
+  "sub",
+  "coach",
+  "care",
+  "flag",
+]);
 
 // Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
 export function broadcastDistance(speed: number, separation: number, height: number) {
@@ -358,6 +371,8 @@ export function createGoalScene(
   ground.receiveShadow = true;
   scene.add(ground);
   const shadows = contactShadows();
+  const marked = turfMarks();
+  scene.add(marked.mesh);
   let blades: ReturnType<typeof turfBlades> | undefined;
   const leftGoal = goalMesh(-PITCH_L / 2),
     rightGoal = goalMesh(PITCH_L / 2);
@@ -375,23 +390,18 @@ export function createGoalScene(
     ? benchSeats().map(({ x, z, side, seed }) => ({
         sector: side === "home" ? 90 : 91,
         x,
-        y: -0.5,
+        y: 0.02,
         z,
         yaw: ((seed % 3) - 1) * 0.22,
         fan: side,
         phase: (seed * 1.7) % (Math.PI * 2),
+        sit: 2 as const,
+        shirt: opts[side].primary,
       }))
     : [];
-  const stands = buildStands(
-    opts.home,
-    opts.away,
-    assets.crowd ?? [],
-    opts.lowPower,
-    endGap,
-    benched,
-  );
+  const stands = buildStands(opts.home, opts.away, opts.lowPower, endGap, benched);
   const flags = supporterFlags(opts.home, opts.away, endGap);
-  const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap);
+  const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap, opts.lowPower);
   scene.add(stands.group, upper, flags.mesh);
   // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
   const show = crowdShow({
@@ -403,6 +413,7 @@ export function createGoalScene(
   });
   scene.add(show.group);
 
+  setClothQuality(!!opts.lowPower);
   const keepers = keeperKits(opts.home, opts.away);
   const makeTeam = (side: Side): PlayerRig[] =>
     Array.from({ length: 11 }, (_, slot) => {
@@ -593,6 +604,7 @@ export function createGoalScene(
           slot: g.slot,
           kind: "celebrate",
           variant: (base?.variant ?? 0) + k + 1,
+          cheer: mateCheer((base?.variant ?? 0) + k, k === 0),
         });
     }
     const [wx, wz] = toWorld(sx, sz);
@@ -931,7 +943,21 @@ export function createGoalScene(
             carrying?.side === side,
             motion?.start,
             mood
-              ? { kind: mood.kind, weight: mood.weight, hand: 1, beat: (t / 1.5) % 1 }
+              ? {
+                  kind: mood.kind,
+                  weight: mood.weight,
+                  hand: 1,
+                  beat: (t / 1.5) % 1,
+                  ...(mood.kind === "raise"
+                    ? {
+                        cheer: {
+                          kind: fansCheer(i + 1),
+                          time: ((t + i) / 2.6) % CHEER_SECONDS,
+                          seed: (i * 0.37) % 1,
+                        },
+                      }
+                    : {}),
+                }
               : gestures?.get((side === "home" ? 0 : 11) + i),
           );
           const c = rig.contact;
@@ -965,6 +991,26 @@ export function createGoalScene(
           }
         });
       }
+      // Kayan oyuncu ve uçan kaleci çimde iz bırakır.
+      const drag = (side: Side, slot: number, start: number, width: number, low: number) => {
+        const rig = teams[side][slot];
+        const hip = rig?.group.visible ? rig.pelvis?.getWorldPosition(shadowPoint) : undefined;
+        if (!rig || !hip || hip.y > low) return;
+        const key = `${side}${slot}@${start.toFixed(1)}`;
+        marked.drag(key, t, hip.x, hip.z, rig.group.rotation.y, width, !!swapped);
+      };
+      for (const a of opts.actions) {
+        const age = t - a.t - ACTION_LEAD[a.kind];
+        if (age < -0.4 || age > 0.6) continue;
+        if (a.kind === "tackle") drag(a.side, a.slot, a.t, 0.5, 0.6);
+        else if (a.kind === "dive" && a.slot === 0 && age > 0 && (a.reach?.lateral ?? 0) > 0.9)
+          drag(a.side, 0, a.t, 0.62, 0.45);
+      }
+      for (const side of ["home", "away"] as const)
+        for (const [slot, cue] of cues[side].entries())
+          if (cue?.kind === "slide" && cue.elapsed < 0.5)
+            drag(side, slot, t - cue.elapsed, 0.5, 0.66);
+      marked.update(t, !!swapped);
       // İki iskelet güncellendikten sonra aynı faulün rakibini bul.
       // Temiz top kapma ve kart kararları bu hareketi başlatmaz.
       for (const a of opts.actions) {
@@ -1263,13 +1309,18 @@ export function createGoalScene(
           }
         }
       }
-      if (mode === "close" || mode === "shooter" || mode === "player") {
+      // Yakın planda çim yaprakları: topun ya da kesilen planın odağında (telefonda daha seyrek).
+      const closeUp = !!shot && NEAR_SHOTS.has(shot.kind);
+      // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
+      if (closeUp) ring.visible = false;
+      if (mode === "close" || mode === "shooter" || mode === "player" || closeUp) {
         if (!blades) {
-          blades = turfBlades();
+          blades = turfBlades(opts.lowPower ? 12000 : 30000);
           scene.add(blades);
         }
         blades.visible = true;
-        blades.position.set(bx, 0, bz);
+        if (closeUp) blades.position.set(camLook.x, 0, camLook.z);
+        else blades.position.set(bx, 0, bz);
       } else if (blades) blades.visible = false;
       projected?.update();
       if (opts.continuous) measurePace();

@@ -224,6 +224,7 @@ export function wallActions(walls: readonly Wall[], start: number, end: number):
         side: w.side,
         slot,
         kind: "wallJump" as const,
+        variant: slot + n,
       })),
     );
 }

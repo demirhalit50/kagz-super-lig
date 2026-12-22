@@ -135,8 +135,8 @@ function tifo(kit: Kit, name: string, sign: number, endGap: number) {
   // Ön sıradan arka sıraya, seyircinin kafası hizasında (kartı başının üstünde tutar).
   const inner = HALF_L + endGap + 0.4;
   const outer = HALF_L + endGap + STAND_ROWS * ROW_DEPTH - 0.4;
-  const low = ROW_RISE + 1.45,
-    high = STAND_ROWS * ROW_RISE + 1.7;
+  const low = ROW_RISE + 1.62,
+    high = STAND_ROWS * ROW_RISE + 1.98;
   const width = 62;
   const geo = new THREE.BufferGeometry();
   const x0 = sign * inner,

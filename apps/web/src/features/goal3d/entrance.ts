@@ -231,7 +231,7 @@ export async function prepareEntrance(
   });
   const kits = { home: kit("home"), away: kit("away") };
   const keepers = keeperKits(kits.home, kits.away);
-  const stands = buildStands(kits.home, kits.away, assets.crowd, low);
+  const stands = buildStands(kits.home, kits.away, low);
   stands.group.position.set(0, 3.25, 43.9);
   scene.add(stands.group);
   const flashes = night ? cameraFlashes(END_GAP, low ? 90 : 220) : null;

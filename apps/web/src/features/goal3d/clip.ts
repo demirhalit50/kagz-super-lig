@@ -1,3 +1,4 @@
+import type { Cheer } from "./cheer";
 import { planIntervention, openFinish, type KeeperPlan } from "./keeper-plan";
 import {
   variation,
@@ -381,6 +382,8 @@ export interface ClipAction {
    * rastgele değil. Yoksa ilki.
    */
   variant?: number;
+  /** Sevinçte hangi duruş (cheer.ts); yoksa golcünün sırası `variant`'tan. */
+  cheer?: Cheer;
   /** Hareketin bu sefer sürdüğü süre (sn); yoksa kendi süresi. Kısaysa animasyon hızlanır. */
   duration?: number;
   /**

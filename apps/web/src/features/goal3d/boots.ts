@@ -27,8 +27,10 @@ const palettes = [
   [0xfff459, 0x1865eb, 0xff8468],
   [0x414eff, 0xff9580, 0xe6f8ff],
 ] as const;
-export function bootFinish(slot: number) {
-  const [base, accent, trim] = palettes[slot % palettes.length]!;
+/** `plain`: tek renk ayakkabı (takım elbise). */
+export function bootFinish(slot: number, plain?: number) {
+  const [base, accent, trim] =
+    plain === undefined ? palettes[slot % palettes.length]! : [plain, plain, plain];
   const primary = new THREE.Color(base),
     pattern = { value: 0 };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.39, metalness: 0.08 });
