@@ -227,12 +227,14 @@ describe.runIf(HAS_TEST_DB)("maç içi danışman (gerçek veritabanı)", () => 
     ).find((e) => e.type === "tacticChange" && e.side === "away");
     expect(change).toBeDefined();
 
-    // Saat senaryonun anına kadar ilerletilir (gol duraklamaları yüzünden adım adım).
+    // Saat senaryonun anına kadar ilerletilir (gol duraklamaları yüzünden adım adım). Danışmanın
+    // "o an"ı yayının tam saniyesidir (aşağı yuvarlanır), olayın anı ise kesirli olabilir (2967,3):
+    // ham saniyeyle durulursa 2967,6'da olay geçmiş görünür, danışman haklı olarak 2967'yi gösterir.
     let ms = 0;
     let seenBefore = false;
     for (;;) {
       at(ms);
-      const seconds = await matchSeconds(matchCD);
+      const seconds = Math.floor(await matchSeconds(matchCD));
       if (seconds >= change!.t) break;
       if (!seenBefore && seconds >= change!.t - 60) {
         const s = await ok(matchCD, cookieC);
@@ -243,6 +245,7 @@ describe.runIf(HAS_TEST_DB)("maç içi danışman (gerçek veritabanı)", () => 
     }
     expect(seenBefore).toBe(true);
     const after = await ok(matchCD, cookieC);
+    expect(after.scout!.at).toBeGreaterThanOrEqual(change!.t);
     expect(scenarios.has(after.scout!.revealed.instructions.mentality!)).toBe(true);
   });
 });
