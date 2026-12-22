@@ -21,7 +21,11 @@ function fakeParam() {
 
 function fakeContext() {
   const created: string[] = [];
-  const nodes: { kind: string; gain: ReturnType<typeof fakeParam> }[] = [];
+  const nodes: {
+    kind: string;
+    gain: ReturnType<typeof fakeParam>;
+    stop: ReturnType<typeof vi.fn>;
+  }[] = [];
   const node = (kind: string) => {
     created.push(kind);
     const n = {
@@ -52,6 +56,7 @@ function fakeContext() {
     createBiquadFilter: () => node("filter"),
     createOscillator: () => node("oscillator"),
     createBufferSource: () => node("bufferSource"),
+    createConvolver: () => node("convolver"),
     createMediaElementSource: () => node("mediaElement"),
     createBuffer: (_channels: number, length: number, rate: number) => ({
       duration: length / rate,
@@ -297,6 +302,46 @@ describe("ses motoru", () => {
       leaveMatch();
       vi.runAllTimers();
       expect(target(musicBus)).toBeCloseTo(music);
+    });
+
+    it("tribün marşı çalan parçanın arasına girmez; gol müziği marşı susturur", async () => {
+      const fetchBuffer = vi.fn(() => Promise.resolve({ duration: 30 } as AudioBuffer));
+      const { engine, ctx } = setup(undefined, fetchBuffer);
+      expect(engine.playChant("/a.mp3")).toBe(false);
+      engine.update({ enabled: true });
+      engine.enterMatch();
+      await vi.runAllTimersAsync();
+      const before = sources(ctx);
+
+      engine.playClubSong("/goal.mp3");
+      // Gol müziği daha inerken de marş onun yerini almaz.
+      expect(engine.playChant("/a.mp3")).toBe(false);
+      await vi.runAllTimersAsync();
+      expect(engine.playChant("/a.mp3")).toBe(false);
+      expect(sources(ctx)).toBe(before + 1);
+
+      engine.stopClubSong();
+      expect(engine.playChant("/a.mp3")).toBe(true);
+      await vi.runAllTimersAsync();
+      expect(sources(ctx)).toBe(before + 2);
+      const chant = ctx.nodes.filter((n) => n.kind === "bufferSource").at(-1)!;
+      engine.playClubSong("/goal.mp3");
+      await vi.runAllTimersAsync();
+      expect(chant.stop).toHaveBeenCalled();
+      expect(sources(ctx)).toBe(before + 3);
+    });
+
+    it("maçtaki ses düğmesi ilk kez açılınca menü müziğini açmaz, ayar varsa ona dokunmaz", () => {
+      const first = setup();
+      first.engine.setMatchSound(true);
+      expect(first.engine.getPrefs()).toMatchObject({ enabled: true, match: true, music: false });
+      first.engine.setMatchSound(false);
+      expect(first.engine.getPrefs()).toMatchObject({ enabled: true, match: false });
+
+      const saved = setup();
+      saved.engine.update({ enabled: false, volume: 0 });
+      saved.engine.setMatchSound(true);
+      expect(saved.engine.getPrefs()).toMatchObject({ enabled: true, music: true, volume: 0.7 });
     });
 
     it("dinlerken menü müziği susar, bitince döner", () => {

@@ -817,8 +817,8 @@ Sponsor hedefi kulübün gücüne göredir (ör. "ilk 8'i bitir"). Bunlara ek ol
 - **Marş ve gol müziği:**
   - **Seçim:** Kulübüm › **Marş ve gol müziği**. Telifsiz hazır listeden seçersin ya da kendi MP3'ünü yüklersin; her parçayı önce **Dinle** ile dinleyebilirsin.
   - **Yükleme:** Marş en çok 30 saniye ve 600 KB, gol müziği en çok 15 saniye ve 300 KB, MP3. Yalnızca kullanma hakkın olan bir müzik yükle.
-  - **Nerede çalar:** Maç başında ev sahibinin marşı; golde golü atan takımın gol müziği (deplasman takımı da); maç bitince kazananın marşı (beraberlikte çalmaz). 3D gol tekrarında da gol müziği çalar. Herkesin marşını ve gol müziğini kulüp sayfasında dinleyebilirsin.
-  - Maçta duymak için ses ayarından (telefonda üst çubuktaki kişi simgesi › **Ses**, bilgisayarda yan menüdeki hoparlör) ses ve maç sesleri açık olmalı.
+  - **Nerede çalar:** Maç başında ev sahibinin marşı; golde golü atan takımın gol müziği (deplasman takımı da); maç bitince kazananın marşı (beraberlikte çalmaz). 3D gol tekrarında da gol müziği çalar. Maç sürerken iki takımın marşı arada bir tribünden de duyulur. Herkesin marşını ve gol müziğini kulüp sayfasında dinleyebilirsin.
+  - Maçta duymak için maç ekranındaki **Sesi aç** düğmesine dokun; ya da ses ayarından (telefonda üst çubuktaki kişi simgesi › **Ses**, bilgisayarda yan menüdeki hoparlör) ses ve maç sesleri açık olmalı.
   - **Değiştirme:** İstediğin zaman, sınırsız.
 - **Ara dönemde:** Arma, maskot ve forma değişikliği sınırsızdır ve hakkı harcamaz.
 - **Uygunsuz içerik:** Yönetici kaldırabilir; kaldırma işlem kaydına düşer.

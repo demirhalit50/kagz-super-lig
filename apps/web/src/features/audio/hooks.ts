@@ -49,6 +49,38 @@ export function useMatchSongs(
   return songs;
 }
 
+/** Oynamaya başladıktan ilk tribün marşına kadar (sn, gerçek zaman): maç başı marşı bitmiş olur. */
+export const CHANT_FIRST = 75;
+/** İki tribün marşı arasındaki en kısa ve en uzun süre (sn, gerçek zaman). */
+export const CHANT_GAP = [130, 200] as const;
+/** O an başka parça çalıyorsa bu kadar sonra yeniden denenir (sn). */
+const CHANT_RETRY = 15;
+
+/**
+ * Maç oynarken arada bir taraftar marşı (Burak isteği, 2026-12-22): iki kulübün kendi seçtiği
+ * marşlar sırayla, deplasmandan başlayarak (ev sahibininki maç başında çalmıştır). Marşı olmayan
+ * kulüp atlanır. Süreler gerçek zamandır: hızlı oynatılan maçta sıklaşmaz.
+ */
+export function useCrowdChants(songs: MatchSongs | null, playing: boolean): void {
+  const turn = useRef(1);
+  const home = songs?.home.anthem ?? null;
+  const away = songs?.away.anthem ?? null;
+  useEffect(() => {
+    if (!playing || (!home && !away)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = (seconds: number) => {
+      timer = setTimeout(() => {
+        const url = turn.current % 2 ? (away ?? home) : (home ?? away);
+        if (!url || !soundEngine().playChant(url)) return wait(CHANT_RETRY);
+        turn.current++;
+        wait(CHANT_GAP[0] + Math.random() * (CHANT_GAP[1] - CHANT_GAP[0]));
+      }, seconds * 1000);
+    };
+    wait(CHANT_FIRST);
+    return () => clearTimeout(timer);
+  }, [home, away, playing]);
+}
+
 /**
  * 2D maç ekranı: açılan olay sayısı arttıkça yeni olayların sesleri çalar (gol, düdük, kaçan
  * fırsat) ve varsa kulüp parçası (maç başında marş, golde gol müziği, maç sonunda kazananın

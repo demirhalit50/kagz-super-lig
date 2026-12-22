@@ -1,7 +1,15 @@
 import type { Cue } from "./cues";
-import { loadSoundPrefs, saveSoundPrefs, volumeToGain, type SoundPrefs } from "./prefs";
+import {
+  DEFAULT_SOUND_PREFS,
+  loadSoundPrefs,
+  saveSoundPrefs,
+  SOUND_PREFS_KEY,
+  volumeToGain,
+  type SoundPrefs,
+} from "./prefs";
 import {
   WHISTLE_PATTERNS,
+  createChantBus,
   createCrowdBed,
   makeNoiseBuffer,
   playOoh,
@@ -36,8 +44,10 @@ const FADE_SECONDS = 0.8;
 const SONG_LEVEL = 0.6;
 /** Parça istendikten bu kadar sonra (sn) hâlâ yüklenmediyse çalmaz: an geçmiştir. */
 const SONG_MAX_LATE = 3;
-/** Bellekte tutulan çözülmüş parça sayısı (30 sn'lik marş ~10 MB yer tutar). */
-const SONG_CACHE = 4;
+/** Bellekte tutulan çözülmüş parça sayısı: iki marş, iki gol müziği, alkış (marş ~10 MB). */
+const SONG_CACHE = 5;
+/** Maç sürerken tribünden gelen marş yumuşak başlar (sn). */
+const CHANT_FADE_IN = 2.5;
 /** Parça kesilirken (yeni parça, duraklatma, ekrandan çıkış) sönme süresi (sn). */
 const SONG_FADE = 1.2;
 /** Aynı sesin üst üste binmemesi için en kısa ara (sn). */
@@ -120,6 +130,10 @@ export class SoundEngine {
   private song: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** Her istekte artar: geç yüklenen eski parça yenisinin yerine çalmaz. */
   private songToken = 0;
+  /** İstenen parça henüz iniyor: tribün marşı araya girip onu düşürmesin. */
+  private songLoading = false;
+  /** Marşın tribün yankısı (ilk marşta kurulur). */
+  private chantBus: AudioNode | null = null;
   private musicHolds = 0;
   private voiceHolds = 0;
   private opening: { start: number; applauseAt: number; endAt: number } | null = null;
@@ -188,6 +202,29 @@ export class SoundEngine {
     for (const fn of this.listeners) fn();
     if (this.prefs.enabled) this.unlock();
     this.sync();
+  }
+
+  /** Maçtaki ses düğmesi: maç sesleri duyuluyor mu. */
+  matchSoundOn = (): boolean => this.prefs.enabled && this.prefs.match && this.prefs.volume > 0;
+
+  /**
+   * Maç ekranındaki "Sesi aç". Bu cihazda ses ayarına hiç dokunulmadıysa yalnızca maç sesleri
+   * açılır: maçı açan kullanıcı menülerde birden müzikle karşılaşmaz. Dokunuş içinden çağrılmalı.
+   */
+  setMatchSound(on: boolean): void {
+    if (!on) return this.update({ match: false });
+    let untouched = false;
+    try {
+      untouched = !this.deps.storage()?.getItem(SOUND_PREFS_KEY);
+    } catch {
+      // Depo kapalı: saklanan tercih geçerli.
+    }
+    this.update({
+      enabled: true,
+      match: true,
+      ...(this.prefs.volume > 0 ? {} : { volume: DEFAULT_SOUND_PREFS.volume }),
+      ...(untouched ? { music: false } : {}),
+    });
   }
 
   /**
@@ -265,11 +302,30 @@ export class SoundEngine {
    * müziği). Çalan parça söner, yenisi başlar. Maç sesleri duyulmuyorsa hiçbir şey yapmaz.
    */
   playClubSong(url: string): void {
+    this.startSong(url, false);
+  }
+
+  /**
+   * Maç sürerken taraftarın söylediği marş (GAME_DESIGN › Kulüp marşı ve gol müziği): tribünden
+   * geliyormuş gibi boğuk, yankılı ve daha kısık. Başka parça çalıyorsa araya girmez, `false`
+   * döner. Gol müziği onu susturur.
+   */
+  playChant(url: string): boolean {
+    if (this.song || this.songLoading || !this.ctx || !this.matchAudible()) return false;
+    this.startSong(url, true);
+    return true;
+  }
+
+  private startSong(url: string, chant: boolean): void {
     const ctx = this.ctx;
     if (!ctx || !this.matchAudible()) return;
     const token = ++this.songToken;
     const asked = ctx.currentTime;
+    this.songLoading = true;
     this.songBuffer(url)
+      .finally(() => {
+        if (token === this.songToken) this.songLoading = false;
+      })
       .then((buf) => {
         const bus = this.matchBus;
         if (token !== this.songToken || !bus || !this.matchAudible()) return;
@@ -278,8 +334,12 @@ export class SoundEngine {
         const src = ctx.createBufferSource();
         src.buffer = buf;
         const gain = ctx.createGain();
-        gain.gain.value = SONG_LEVEL;
-        src.connect(gain).connect(bus);
+        gain.gain.value = chant ? 0 : SONG_LEVEL;
+        if (chant) {
+          ramp(gain.gain, 1, ctx.currentTime, CHANT_FADE_IN);
+          this.chantBus ??= createChantBus(ctx, bus);
+          src.connect(gain).connect(this.chantBus);
+        } else src.connect(gain).connect(bus);
         const current = { src, gain };
         src.onended = () => {
           gain.disconnect();
@@ -294,6 +354,7 @@ export class SoundEngine {
   /** Çalan kulüp parçası söner (duraklatma, zaman çubuğuyla atlama). */
   stopClubSong(): void {
     this.songToken++;
+    this.songLoading = false;
     this.fadeOutSong();
   }
 
