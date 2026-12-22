@@ -17,12 +17,14 @@ export function MatchSoundButton({ className }: { className?: string }) {
       onClick={() => soundEngine().setMatchSound(!on)}
       aria-label={on ? "Maç sesini kapat" : "Maç sesini aç"}
       className={cn(
-        "flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-xs font-bold backdrop-blur-sm",
-        on ? "bg-slate-950/45 text-white/80" : "bg-slate-950/85 px-3 text-cyan-300",
+        "flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border text-xs font-bold whitespace-nowrap",
+        on
+          ? "border-white/15 bg-slate-950/70 text-white/80"
+          : "border-cyan-400/50 bg-slate-950 px-2 text-cyan-300",
         className,
       )}
     >
-      {on ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+      {on ? <Volume2 className="size-5 shrink-0" /> : <VolumeX className="size-5 shrink-0" />}
       {!on && "Sesi aç"}
     </button>
   );

@@ -329,20 +329,24 @@ export function MatchStage({
       <StandMascot faded={cornerBusy(frame)} />
     </>
   );
+  // Sahanın köşeleri dolu (skor, kamera, oyuncu adı, mini harita): ses düğmesi görünüm düğmesinin yanında.
   const switchView = (
-    <button
-      disabled={!frame}
-      type="button"
-      aria-label={show3D ? "2D Saha" : "3D Saha"}
-      onClick={() => {
-        setShow3D(!show3D);
-        setFailed(false);
-        setPicked(null);
-      }}
-      className="mx-1 flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-slate-950 px-2 text-xs font-bold text-cyan-300 disabled:opacity-50"
-    >
-      {show3D ? "2D Saha" : "3D Saha"}
-    </button>
+    <div className="flex shrink-0 items-center gap-1">
+      <MatchSoundButton className="rounded-lg" />
+      <button
+        disabled={!frame}
+        type="button"
+        aria-label={show3D ? "2D Saha" : "3D Saha"}
+        onClick={() => {
+          setShow3D(!show3D);
+          setFailed(false);
+          setPicked(null);
+        }}
+        className="mr-1 flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-cyan-400/50 bg-slate-950 px-2 text-xs font-bold text-cyan-300 disabled:opacity-50"
+      >
+        {show3D ? "2D Saha" : "3D Saha"}
+      </button>
+    </div>
   );
   const pitchArea = (
     <div className="relative flex min-h-0 items-center justify-center match-wide:flex-1">
@@ -379,7 +383,6 @@ export function MatchStage({
         badge={badge}
         compact={layout.mode !== "tall"}
       />
-      {frame && <MatchSoundButton className="absolute right-2 bottom-2 z-10" />}
       {failed && (
         <p
           role="status"
