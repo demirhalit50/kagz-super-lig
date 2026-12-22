@@ -71,6 +71,10 @@
     @apply bg-background text-foreground font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Windows'un beyaz kaydırma çubukları koyu temada göze batıyordu (Burak, 2026-12-22). */
+  html {
+    scrollbar-color: var(--color-surface-3) transparent;
+  }
   h1,
   h2,
   h3 {

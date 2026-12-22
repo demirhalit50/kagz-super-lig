@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CROWD_GLSL, farPerson, markParts } from "./crowd-look";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Kit } from "./players";
 
@@ -163,6 +164,8 @@ export interface Stands {
   group: THREE.Group;
   /** Maç saati ile seyirci zıplaması. */
   update(t: number, cheer: number): void;
+  /** Uzaktaki tribün bölümlerini sade figürle çiz (kameradan `distance` metre ötesi). */
+  setView(eye: THREE.Vector3, distance: number): void;
 }
 
 /**
@@ -209,31 +212,36 @@ export function buildStands(
 
   // Seyirci: pozlara göre birkaç InstancedMesh; renk forma renginden, zıplama gölgelendiricide.
   const seats = crowdSeats(endGap);
-  const poses = people.length ? people : [fallbackPerson()];
+  const poses = (people.length ? people : [fallbackPerson()]).map((g) => markParts(g));
+  const simple = [farPerson(), farPerson(true)];
   const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader =
-      "uniform float uCheer;\nuniform float uTime;\nattribute float aPhase;\n" +
+      "uniform float uCheer;\nuniform float uTime;\nattribute float aPhase;\nattribute vec3 aScarf;\n" +
+      CROWD_GLSL +
       s.vertexShader
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
           float wave = sin(uTime * 2.6 + aPhase);
           float upper = smoothstep(0.55,1.6,position.y);
+          // Tribünün üçte biri maç boyunca tezahüratla yaylanır, golde herkes zıplar.
+          float fan = step(.66, fract(aPhase*7.31));
+          float bounce = fan * .07 * abs(sin(uTime * 4.4 + floor(aPhase*2.)*.35));
           transformed.x += upper * (0.064 + 0.07*uCheer) * wave;
-          transformed.y += upper * 0.035 * wave + uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));
+          transformed.y += upper * 0.035 * wave + bounce + uCheer * 0.35 * abs(sin(uTime * 9.0 + aPhase));
           transformed.z += upper * 0.045 * cos(uTime*1.75+aPhase);`,
         )
-        // Tişört (alfa 1) takım renginde, gerisi kendi renginde; alfa saydamlık değil.
+        // Tişört ve atkı takım renginde, ten, saç ve pantolon kişiye göre (crowd-look.ts).
         .replace(
           "#include <color_vertex>",
-          "#include <color_vertex>\n#if defined( USE_COLOR_ALPHA ) && defined( USE_INSTANCING_COLOR )\n" +
-            "vColor = vec4( mix( color.rgb, instanceColor.rgb, color.a ), 1.0 );\n#endif",
+          "#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n" +
+            "vColor.rgb = fanColor( instanceColor.rgb, aScarf );\n#endif",
         );
   };
-  material.customProgramCacheKey = () => "crowd";
+  material.customProgramCacheKey = () => "crowd-2";
   const colors = {
     home: [new THREE.Color(home.primary), new THREE.Color(home.secondary)],
     away: [new THREE.Color(away.primary), new THREE.Color(away.secondary)],
@@ -247,6 +255,13 @@ export function buildStands(
   // Birbirine yakın koltukları birlikte çiz. Diğer tribünler kamera dışında
   // kaldığında Three.js bu grupları tek seferde eleyebilir.
   const sections = new Map<number, Seat[]>();
+  const blocks: {
+    mesh: THREE.InstancedMesh;
+    near: THREE.BufferGeometry;
+    far: THREE.BufferGeometry;
+    center: THREE.Vector3;
+  }[] = [];
+  const local = new THREE.Vector3();
   seats.forEach((seat, i) => {
     if (lowPower && i % 2 === 1) return;
     const id = seat.sector * 2 + (lowPower ? 0 : i % 2);
@@ -257,10 +272,17 @@ export function buildStands(
   sections.forEach((mine, id) => {
     const geometry = poses[id % poses.length]!;
     const g = geometry.clone();
-    g.setAttribute(
-      "aPhase",
-      new THREE.InstancedBufferAttribute(new Float32Array(mine.map((s) => s.phase)), 1),
+    const phase = new THREE.InstancedBufferAttribute(new Float32Array(mine.map((s) => s.phase)), 1);
+    // Atkı kulübün öbür renginde (ana renkteki tişörtün üstünde seçilsin).
+    const scarf = new THREE.InstancedBufferAttribute(
+      new Float32Array(mine.flatMap((s) => colors[s.fan][1]!.toArray())),
+      3,
     );
+    const far = simple[id % 3 === 0 ? 1 : 0]!.clone();
+    for (const geo of [g, far]) {
+      geo.setAttribute("aPhase", phase);
+      geo.setAttribute("aScarf", scarf);
+    }
     const mesh = new THREE.InstancedMesh(g, material, mine.length);
     mine.forEach((s, i) => {
       q.setFromAxisAngle(up, s.yaw);
@@ -281,6 +303,7 @@ export function buildStands(
     mesh.computeBoundingSphere();
     if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.35;
     group.add(mesh);
+    blocks.push({ mesh, near: g, far, center: mesh.boundingSphere!.center });
   });
 
   return {
@@ -288,6 +311,13 @@ export function buildStands(
     update(t, cheer) {
       uniforms.uTime.value = t;
       uniforms.uCheer.value = cheer;
+    },
+    setView(eye, distance) {
+      group.worldToLocal(local.copy(eye));
+      for (const b of blocks) {
+        const geometry = local.distanceTo(b.center) > distance ? b.far : b.near;
+        if (b.mesh.geometry !== geometry) b.mesh.geometry = geometry;
+      }
     },
   };
 }
