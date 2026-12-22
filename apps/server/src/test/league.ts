@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Rng, generateBalancedSquads } from "@kagz/engine";
 import type { FixtureStatus } from "@kagz/shared";
 import type { FastifyInstance } from "fastify";
@@ -38,7 +39,19 @@ export interface TestClub {
 }
 
 /**
+ * Test oyuncusunun sabit id'si (UUID biçiminde; kulüp ve kadro sırasından). Oyuncunun günlük formu
+ * maç tohumu ile oyuncu id'sinden hesaplanır (`domain/day-form.ts`): id rastgele olursa tohumlar
+ * sabitken bile (`setup.ts`) maçlar her koşuda başka oynanır ve sonucu maça bağlı test ara sıra
+ * kırılır.
+ */
+export function testPlayerId(club: number, n: number): string {
+  const h = createHash("sha256").update(`kagz-test-player:${club}:${n}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
  * Test ligi: her kulübün bir sahibi (kullanıcı), 20 A takım oyuncusu ve 1 PAF oyuncusu var.
+ * Kadrolar ve oyuncu id'leri her koşuda aynıdır.
  * Fikstür eklenmez (testler `addFixture` ya da `startSeason` ile kendi maçlarını kurar).
  * Sonradan kulüp eklemek için `first` ile numaralandırma kaydırılır.
  */
@@ -70,6 +83,7 @@ export async function seedTestLeague(db: Db, count = 2, first = 0): Promise<Test
       .insert(players)
       .values(
         [...squad, squad[squad.length - 1]!].map((p, n) => ({
+          id: testPlayerId(i, n),
           clubId: club!.id,
           squad: n < squad.length ? ("first" as const) : ("paf" as const),
           firstName: p.firstName,
