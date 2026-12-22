@@ -3,7 +3,18 @@ import { ballCarrier, eventCountAt } from "../match/replay";
 import type { Movement } from "./spacing";
 
 export type Signal = {
-  kind: "offer" | "point" | "appeal" | "miss" | "organize" | "regret" | "slam";
+  kind:
+    | "offer"
+    | "point"
+    | "appeal"
+    | "miss"
+    | "organize"
+    | "regret"
+    | "slam"
+    | "kneel"
+    | "tend"
+    | "shake"
+    | "raise";
   weight: number;
   hand: number;
   /** `slam`: yere vuruşun evresi (0–1; 0,5 yerde). */

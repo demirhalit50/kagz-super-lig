@@ -358,7 +358,9 @@ export type ActionKind =
   | "punch"
   | "knockdown"
   /** Barajdaki oyuncunun vuruşta zıplaması. */
-  | "wallJump";
+  | "wallJump"
+  /** Sakatlanan oyuncu: düşer, sağlık ekibi gelene ve kalkana dek yatar (care.ts). */
+  | "injured";
 
 /**
  * Kavgada yumruk yiyenin yere yığılması (sn): yığılma (`Death01`), yerde yatma, kalkma
@@ -459,6 +461,7 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   punch: 0,
   knockdown: 0,
   wallJump: 0,
+  injured: 0,
 };
 /** Bu xG'nin altındaki şutu kaleci uçmadan tutar (görsel seçim; GAME_DESIGN'da yok). */
 export const CATCH_MAX_XG = 0.1;

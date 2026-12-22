@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { CupMatchNotice } from "@/features/cup/CupMatchNotice";
 import { DerbyNotice, useDerbyLookup } from "@/features/derby/Derby";
 import { LiveBetButton } from "@/features/betting/LiveBetting";
+import { skipFinale, useFinalePlaying } from "@/features/match/finale";
 import { useFullTime } from "@/features/match/full-time";
 import { LiveMatchViewer } from "@/features/match/LiveMatchViewer";
 import { LiveSubBoard, LiveSubButton } from "@/features/match/LiveSubBoard";
@@ -65,12 +66,17 @@ export function MatchPage() {
   const played = match.data?.fixture.status === "played";
   // Canlı izlenen maç bitince rapor açılır, puanlar ve maçın oyuncusu en üstte durur (bir kez).
   const fullTime = useFullTime(fixtureId, match.data?.fixture.status);
+  // 3D izleyende maç sonu sahnesi (kutlama, tokalaşma) bitene kadar canlı ekran açık kalır.
+  const finale = useFinalePlaying();
+  const wasLive = useRef<string | null>(null);
+  if (match.data?.fixture.status === "live") wasLive.current = fixtureId ?? null;
+  const closing = played && finale && !!fixtureId && wasLive.current === fixtureId;
   const shownFullTime = useRef<string | null>(null);
   useEffect(() => {
-    if (!fullTime || !fixtureId || shownFullTime.current === fixtureId) return;
+    if (!fullTime || closing || !fixtureId || shownFullTime.current === fixtureId) return;
     shownFullTime.current = fixtureId;
     setParams({ view: "report" }, { replace: true });
-  }, [fullTime, fixtureId, setParams]);
+  }, [fullTime, closing, fixtureId, setParams]);
   const replay = useMatchReplay(fixtureId, played);
   const commentary = useMatchCommentary(fixtureId, played);
   const story = useMatchStory(fixtureId, played);
@@ -169,7 +175,7 @@ export function MatchPage() {
                   <LoadingList rows={3} />
                 ) : match.error ? (
                   <ErrorBox error={match.error} />
-                ) : match.data?.fixture.status === "live" ? (
+                ) : match.data && (match.data.fixture.status === "live" || closing) ? (
                   // Canlı: ortak saatle, telefonda yatay tam ekran. Rapor ve tekrar maç bitince açılır.
                   <LiveTacticScope
                     fixtureId={match.data.fixture.id}
@@ -215,6 +221,15 @@ export function MatchPage() {
                             </>
                           )}
                         </div>
+                        {closing && (
+                          <button
+                            type="button"
+                            onClick={skipFinale}
+                            className="absolute top-2 right-2 z-20 min-h-11 rounded-lg border border-border bg-surface px-3 text-sm font-semibold"
+                          >
+                            Maç raporuna geç
+                          </button>
+                        )}
                         <LiveMatchViewer
                           key={match.data.fixture.id}
                           opening={opening}

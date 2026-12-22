@@ -251,7 +251,32 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   function signal({ kind, weight: w, hand, beat = 0 }: Signal, gaze: number, speed: number) {
     const group = body.parent;
     if (!group) return;
-    if (kind === "slam") return slam(w * (1 - ramp(0.8, 2.4, speed)), beat);
+    const still = w * (1 - ramp(0.8, 2.4, speed));
+    if (kind === "slam") return slam(still, beat);
+    // Çöken oyuncu: yumruğu çimde, başı önde.
+    if (kind === "kneel") return slam(still, 0.56);
+    if (kind === "tend") return slam(still, 0.44 + 0.16 * Math.sin(beat * Math.PI * 2));
+    if (kind === "shake" || kind === "raise") {
+      const [left, right] = armBones;
+      if (!left || !right) return;
+      if (kind === "raise") {
+        bend("neck_01", w, -0.22);
+        for (const [arm, s] of [
+          [left, 1],
+          [right, -1],
+        ] as const) {
+          aimArm(arm.shoulder, arm.elbow, group, s * 0.5, 0.86, 0.16, w);
+          aimArm(arm.elbow, arm.hand, group, s * 0.16, 0.98, 0.08, w);
+        }
+        return;
+      }
+      // Sağ el öne uzanır, el sıkışırken hafifçe sallanır.
+      const swing = 0.09 * Math.sin(beat * Math.PI * 2);
+      bend("spine_02", still, 0.12, 0.16);
+      aimArm(right.shoulder, right.elbow, group, -0.12, -0.72, 0.62, still);
+      aimArm(right.elbow, right.hand, group, 0.16, 0.06 + swing, 1, still);
+      return;
+    }
     const miss = kind === "miss",
       appeal = kind === "appeal",
       sad = kind === "regret";

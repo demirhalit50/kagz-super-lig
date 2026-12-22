@@ -20,7 +20,14 @@ const matches = mock
 
 describe("oyuncu değişikliği", () => {
   const swaps = matches.flatMap((m) => m.track.swaps.map((s) => ({ ...m, s })));
-  const walked = swaps.filter((v) => v.s.walk);
+  // Sakatlanan oyuncu zaten kenardadır, ayrı sahnedir (care.ts).
+  const walked = swaps.filter(
+    (v) =>
+      v.s.walk &&
+      !v.track.cares.some(
+        (c) => c.side === v.s.side && c.slot === v.s.slot && c.resume === v.s.asked,
+      ),
+  );
 
   it("çoğu oyun durunca yapılır; o ana kadar sahada eski oyuncu görünür", () => {
     expect(swaps.length).toBeGreaterThan(15);

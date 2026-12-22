@@ -1,6 +1,7 @@
 import type { Signal } from "./intent";
 import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
+import { LYING } from "./care";
 import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
@@ -246,6 +247,19 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
     then: [{ clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie }],
   },
   wallJump: { clip: "jump", duration: WALL_JUMP_SECONDS },
+  injured: {
+    clip: "trip",
+    duration: LYING + 2.6,
+    then: [
+      { clip: "lying", at: 1.3 },
+      { clip: "standUp", at: LYING + 0.8 },
+    ],
+    fallback: {
+      clip: "knockdown",
+      duration: LYING + 2.6,
+      then: [{ clip: "getup", at: LYING + 1 }],
+    },
+  },
 };
 
 /** Hareketin bu oyuncuda oynayan tanımı: Mixamo animasyonu yüklüyse kendisi, yoksa yedeği. */
@@ -331,7 +345,7 @@ const SHOVE_ELBOW = 0.5;
 const SHOVE_LEAN = 0.22;
 
 /** Hareket boyunca yönü sabit kalanlar (sevinç, yere düşüp kalkma). */
-const FIXED_YAW = new Set<ActionKind>(["celebrate", "knockdown", "trip", "wallJump"]);
+const FIXED_YAW = new Set<ActionKind>(["celebrate", "knockdown", "trip", "wallJump", "injured"]);
 /** Kalecinin sahaya dönük yaptığı hareketler. */
 const KEEPER_FACES_FIELD = new Set<ActionKind>([
   "dive",

@@ -4,6 +4,8 @@ import { planCover } from "./cover";
 import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { eventCountAt } from "../match/replay";
+import { careActions } from "./care";
+import { finaleActions } from "./finale";
 import { partyActions } from "./party";
 import { playFrame, trackOf } from "./play-track";
 import { overWall, wallActions } from "./wall";
@@ -32,7 +34,17 @@ export function motionWindow(
     clipActions(events, initial, { start, end }),
     true,
   );
-  const { parties, walls } = trackOf(frames, interval);
+  const { parties, walls, cares, finale } = trackOf(frames, interval);
+  // Sakatlanan oyuncunun düşüşü uzun sahnenin parçasıdır.
+  for (let i = actions.length - 1; i >= 0; i--) {
+    const a = actions[i]!;
+    if (
+      a.kind === "trip" &&
+      cares.some((c) => c.side === a.side && c.slot === a.slot && Math.abs(c.t - a.t) < 1)
+    )
+      actions.splice(i, 1);
+  }
+  actions.push(...careActions(cares, start, end), ...finaleActions(finale, start, end));
   // Sevinen takımın hareketleri sahnesinden gelir: golcü koşarken yerinde sevinmesin.
   const seqs = new Set(parties.map((p) => p.seq));
   for (let i = actions.length - 1; i >= 0; i--)

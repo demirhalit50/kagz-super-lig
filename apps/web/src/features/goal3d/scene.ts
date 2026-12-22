@@ -23,9 +23,11 @@ import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
 import { trackOf, type PlayFrame } from "./play-track";
 import { refereeAt, refereeRig } from "./referee";
+import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
+import { moodAt } from "./finale";
 import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
-import { attackZoom, shotAt, shotView, type Shot } from "./director";
+import { attackZoom, EDGE_SHOTS, shotAt, shotView, type Shot } from "./director";
 import { mirrorFrame } from "../match/replay";
 import {
   createPace,
@@ -359,10 +361,35 @@ export function createGoalScene(
   let blades: ReturnType<typeof turfBlades> | undefined;
   const leftGoal = goalMesh(-PITCH_L / 2),
     rightGoal = goalMesh(PITCH_L / 2);
-  scene.add(shadows.mesh, perimeter(opts.teamNames), leftGoal, rightGoal);
+  scene.add(
+    shadows.mesh,
+    perimeter(opts.teamNames, opts.continuous ? BENCH_OPENING : 0),
+    leftGoal,
+    rightGoal,
+  );
+  if (opts.continuous) scene.add(dugouts(opts.home, opts.away));
   // Tam maçta kale arkası kamerası yok, taraftarlar panoya yakın oturabilir.
   const endGap = opts.continuous ? 10.5 : undefined;
-  const stands = buildStands(opts.home, opts.away, assets.crowd ?? [], opts.lowPower, endGap);
+  // Kulübede oturan yedekler seyirciyle birlikte çizilir.
+  const benched = opts.continuous
+    ? benchSeats().map(({ x, z, side, seed }) => ({
+        sector: side === "home" ? 90 : 91,
+        x,
+        y: -0.5,
+        z,
+        yaw: ((seed % 3) - 1) * 0.22,
+        fan: side,
+        phase: (seed * 1.7) % (Math.PI * 2),
+      }))
+    : [];
+  const stands = buildStands(
+    opts.home,
+    opts.away,
+    assets.crowd ?? [],
+    opts.lowPower,
+    endGap,
+    benched,
+  );
   const flags = supporterFlags(opts.home, opts.away, endGap);
   const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap);
   scene.add(stands.group, upper, flags.mesh);
@@ -394,7 +421,10 @@ export function createGoalScene(
     });
   const teams = { home: makeTeam("home"), away: makeTeam("away") };
 
-  const edge = assets.player && opts.continuous ? touchline(scene, assets.player, opts) : null;
+  const edge =
+    assets.player && opts.continuous
+      ? touchline(scene, assets.player, opts, !!opts.lowPower)
+      : null;
   const referee = assets.player ? refereeRig(scene, assets.player, opts.home, opts.away) : null;
 
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
@@ -435,6 +465,7 @@ export function createGoalScene(
   const ball = createBall();
   daylight(ball.mesh.material);
   const contactPoint = new THREE.Vector3();
+  const gazePoint = new THREE.Vector3();
   const shadowPoint = new THREE.Vector3();
 
   scene.add(ball.mesh);
@@ -736,12 +767,16 @@ export function createGoalScene(
         camera.position,
         ((opts.lowPower ? 34 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
       );
-      stands.update(t, cheerAmount(t, live?.cheerT ?? opts.cheerT ?? null));
-      show.update(
-        t,
-        live?.cheerT ?? opts.cheerT ?? null,
-        live?.cheerSide ?? opts.scorer?.side ?? null,
-      );
+      const track = movement ? trackOf(movement.frames, movement.interval) : null;
+      // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
+      const finale = live && track?.finale && t >= track.finale.t ? track.finale : null;
+      const cheerT = finale?.winner
+        ? finale.fans && t > finale.fans.from
+          ? finale.fans.from + 9 * Math.floor((t - finale.fans.from) / 9)
+          : finale.t
+        : (live?.cheerT ?? opts.cheerT ?? null);
+      stands.update(t, cheerAmount(t, cheerT));
+      show.update(t, cheerT, finale?.winner ?? live?.cheerSide ?? opts.scorer?.side ?? null);
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
       let cleared: ReturnType<typeof tipToCorner>;
@@ -847,7 +882,6 @@ export function createGoalScene(
       const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
       const gather = celebrationGather(frame, t);
-      const track = movement ? trackOf(movement.frames, movement.interval) : null;
       let entered = false;
       let nearest = Infinity;
       let shadowCount = 0;
@@ -876,12 +910,18 @@ export function createGoalScene(
             nearest = Math.min(nearest, (x - bx) ** 2 + (z - bz) ** 2);
 
           const motion = step?.(side, i);
+          // Maç sonunda oyuncular topa değil birbirlerine ve tribüne bakar.
+          const mood = finale ? moodAt(finale, t, side, i) : undefined;
+          if (mood) {
+            const [lx, lz] = toWorld(mood.x, mood.y);
+            gazePoint.set(swapped ? -lx : lx, 0.1, swapped ? -lz : lz);
+          }
           rig.update(
             x,
             z,
             t,
             jump ? 0 : dt,
-            ball.mesh.position,
+            mood ? gazePoint : ball.mesh.position,
             jump || entered,
             cues[side][i],
             live?.condition?.[side][i],
@@ -890,7 +930,9 @@ export function createGoalScene(
             motion?.brake,
             carrying?.side === side,
             motion?.start,
-            gestures?.get((side === "home" ? 0 : 11) + i),
+            mood
+              ? { kind: mood.kind, weight: mood.weight, hand: 1, beat: (t / 1.5) % 1 }
+              : gestures?.get((side === "home" ? 0 : 11) + i),
           );
           const c = rig.contact;
           if (c && c.weight > 0) {
@@ -999,16 +1041,28 @@ export function createGoalScene(
         });
       }
       if (edge && track && movement) {
+        // Çizgi kenarındakiler önceki karenin kadrajına göre elenir; onlara kesilen planın ilk
+        // karesinde kamera henüz yerinde değildir, hepsi çizilir.
+        const next = mode === "broadcast" ? shotAt(track.shots, t) : undefined;
+        const near = !!next && EDGE_SHOTS.has(next.kind);
+        const cut = jump || (near && next.from !== onAir?.from);
+        frustum.setFromProjectionMatrix(
+          projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        );
         edge.update(
           movement.frames,
           movement.interval,
           track,
-          (swapped ? mirrorFrame(record) : record).ball,
+          movement.events ?? [],
+          swapped ? mirrorFrame(record) : record,
           t,
           jump ? 0 : dt,
           jump,
           !!swapped,
+          (x, z) => cut || frustum.intersectsSphere(bounds.set(shadowPoint.set(x, 1.4, z), 2.4)),
+          near,
         );
+        bounds.radius = 3.5;
         for (const { visible, position, rotation } of edge.groups)
           if (visible) shadows.put(shadowCount++, position.x, position.z, 1, 0.76, rotation.y);
       }
@@ -1024,6 +1078,12 @@ export function createGoalScene(
                 track.walls,
               )
             : null;
+        if (pose && finale) {
+          // Maç bitti: orta yuvarlağa yürür, iki takımın arasından çekilir.
+          const u = THREE.MathUtils.smoothstep(t, finale.t + 2, finale.t + 16);
+          pose.x += (525 - pose.x) * u;
+          pose.y += (250 - pose.y) * u;
+        }
         referee.update(pose, t, jump ? 0 : dt, jump, !!swapped);
         const { group } = referee.rig;
         if (group.visible)
@@ -1124,8 +1184,9 @@ export function createGoalScene(
           fx = position.x;
           fz = position.z;
         }
-        if (shot.kind === "flag" && edge) {
-          const { position } = edge.groups[shot.who]!;
+        if ((shot.kind === "flag" || shot.kind === "coach") && edge) {
+          const { position } =
+            shot.kind === "flag" ? edge.groups[shot.who]! : edge.coaches[shot.side];
           fx = position.x;
           fz = position.z;
         }

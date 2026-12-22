@@ -1,6 +1,8 @@
 import { matchPeriods, PITCH_WIDTH, type MatchEvent, type Side } from "@kagz/shared";
 import { sidesSwapped } from "../match/replay";
 import type { Flag } from "./assistants";
+import { LYING, type Care } from "./care";
+import { FINALE_SECONDS, type Finale } from "./finale";
 import type { Party } from "./party";
 import type { FoulScene } from "./staging";
 import type { Swap } from "./swaps";
@@ -18,9 +20,13 @@ export type Shot = {
 } & (
   | { kind: "player"; side: Side; slot: number }
   | { kind: "party"; side: Side; slot: number }
+  /** Maç sonunda kazanan takım tribünün önünde: arkadan, sonra yüzlerinden. */
+  | { kind: "fans" | "fansFront"; x: number; y: number }
   | { kind: "foul" | "sub"; x: number; y: number }
   | { kind: "freeKick"; x: number; y: number; goalX: number }
   | { kind: "flag"; who: 0 | 1 }
+  | { kind: "coach"; side: Side }
+  | { kind: "care"; x: number; y: number }
   | { kind: "corner" | "cornerKick"; x: number; y: number; kick: number }
 );
 
@@ -42,6 +48,8 @@ export function shotList(
   pieces: readonly Piece[],
   swaps: readonly Swap[],
   flags: readonly Flag[],
+  cares: readonly Care[],
+  finale: Finale | null,
   slotOf: (index: number, side: Side, playerId: string | null) => number | undefined,
 ): Shot[] {
   const shots: Shot[] = [];
@@ -57,7 +65,11 @@ export function shotList(
     // Sevincin ortasında kısa bir plan gol yiyen kaleciye.
     const cut = p.t + 25;
     const keeper: Side = p.side === "home" ? "away" : "home";
-    shots.push({ ...party, from, until: cut });
+    // Önce golü atan takımın kulübesi: teknik direktör sevinir.
+    const bench = p.t + 14;
+    shots.push({ ...party, from, until: bench });
+    shots.push({ kind: "coach", from: bench, until: bench + 4.5, side: p.side });
+    shots.push({ ...party, from: bench + 4.5, until: cut });
     shots.push({ kind: "player", from: cut, until: cut + 5, side: keeper, slot: 0 });
     shots.push({ ...party, from: cut + 5, until });
   }
@@ -109,6 +121,52 @@ export function shotList(
       slot,
     });
   });
+  // Sakatlık: görevliler çalışırken yakından, oyuncu kenara giderken bir kez daha.
+  for (const c of cares) {
+    shots.push({ kind: "care", from: c.there - 1.5, until: c.there + 12, x: c.x, y: c.y });
+    shots.push({ kind: "coach", from: c.there + 14, until: c.there + 20, side: c.side });
+    shots.push({
+      kind: "player",
+      from: c.t + LYING + 2,
+      until: c.t + LYING + 9,
+      side: c.side,
+      slot: c.slot,
+    });
+  }
+  if (finale) {
+    const { t, down, greet, fans } = finale;
+    if (down) shots.push({ kind: "player", from: t + 2.2, until: t + 7, ...down });
+    if (greet)
+      shots.push({
+        kind: "foul",
+        from: Math.max(t + 7, greet.from),
+        until: greet.until + 0.5,
+        x: greet.x,
+        y: greet.y,
+      });
+    if (fans) {
+      const turn = fans.from + 9;
+      // Tokalaşmadan sonra tribüne koşan oyuncu izlenir.
+      const leave = greet ? greet.until + 0.5 : t + 8;
+      const runner = fans.slots.reduce((a, b) => (b.at > a.at ? b : a));
+      if (fans.from - 7 - leave > 1.9)
+        shots.push({
+          kind: "party",
+          from: leave,
+          until: fans.from - 7,
+          side: fans.side,
+          slot: runner.slot,
+        });
+      shots.push({ kind: "fans", from: fans.from - 7, until: turn, x: fans.x, y: fans.y });
+      shots.push({
+        kind: "fansFront",
+        from: turn,
+        until: t + FINALE_SECONDS + 5,
+        x: fans.x,
+        y: fans.y,
+      });
+    }
+  }
   // Ofsaytta bayrağı kaldıran yan hakeme kısa bir plan.
   for (const f of flags)
     if (f.kind === "up")
@@ -131,6 +189,9 @@ export function shotList(
     })
     .filter((s) => s.until - s.from > 1.8);
 }
+
+/** Çizgi kenarındakileri yakından gösteren planlar. */
+export const EDGE_SHOTS: ReadonlySet<Shot["kind"]> = new Set(["sub", "flag", "coach", "care"]);
 
 export function shotAt(shots: readonly Shot[], t: number): Shot | undefined {
   let lo = 0;
@@ -200,6 +261,23 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
       look: [x + ux * 11, 1.25, z + uz * 11],
       fov: 36,
     };
+  }
+  if (shot.kind === "fans" || shot.kind === "fansFront") {
+    const end = Math.sign(x) || 1;
+    const pan = 0.14 * age;
+    return shot.kind === "fans"
+      ? { pos: [end * 30, 4.2, 12 - pan], look: [end * 48, 2.3, -1], fov: 40 }
+      : { pos: [end * 51.4, 2.2, 10.5 - pan], look: [end * 43.6, 1.15, -1.5], fov: 40 };
+  }
+  if (shot.kind === "care") {
+    // Yandan ve biraz yukarıdan: yerdeki oyuncu ve iki görevli birlikte.
+    const side = x > 0 ? -1 : 1;
+    const cz = Math.min(RAIL, z + 7.6);
+    return { pos: [x + side * (6.4 - 0.12 * age), 3.4, cz], look: [x, 0.55, z], fov: 34 };
+  }
+  if (shot.kind === "coach") {
+    const pan = 0.14 * age;
+    return { pos: [x - 2.6 + pan, 1.75, z + 7.2], look: [x + 0.4, 1.3, z], fov: 32 };
   }
   if (shot.kind === "flag") {
     // Sahanın içinden çizgiye bakar; bayrak kadrajın üstüne sığar.
