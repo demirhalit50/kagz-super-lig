@@ -97,6 +97,8 @@ export interface MatchContext {
   counter: number;
   /** Bu atakta yapılan başarılı çalım sayısı (gol zorluk puanı için). */
   possessionDribbles: number;
+  /** Sıradaki aksiyon serbest vuruşun kendisi: vuran topu sürmez, ayağından çıkarır. */
+  deadBall: boolean;
   /** Son şutun kaydı (gol zorluk puanı için). */
   lastShot: ShotRecord | null;
   /**
@@ -184,6 +186,7 @@ export function createContext(
     quality: 0,
     counter: 0,
     possessionDribbles: 0,
+    deadBall: false,
     lastShot: null,
     spot: null,
     onCounter: false,

@@ -529,6 +529,7 @@ function offside(c: MatchContext, to: Zone, type: "pass" | "longBall", duration:
   settle(c);
   emit(c, "freeKick", c.pos, c.holder);
   wasteTime(c);
+  c.deadBall = true;
 }
 
 /** Yüksek hattın arkasına sarkan forvet hız yarışını kazanırsa kaleciyle karşı karşıya kalır. */
@@ -660,6 +661,7 @@ export function kickoff(c: MatchContext, side: Side): void {
   c.onCounter = false;
   c.lossWindow = 0;
   c.possessionDribbles = 0;
+  c.deadBall = false;
   c.zone = { band: 2, lane: 1 };
   c.quality = 0;
   c.holder = pickReceiver(attacking(c), c.zone, c.rng);
@@ -670,6 +672,8 @@ export function kickoff(c: MatchContext, side: Side): void {
 
 /** Maçın bir adımı: topa sahip oyuncu için bir aksiyon seçilir ve oynanır. */
 export function step(c: MatchContext): void {
+  const deadBall = c.deadBall;
+  c.deadBall = false;
   c.onCounter = c.counter > 0;
   if (c.onCounter) c.counter--;
   c.inTransition = c.regainWindow > 0;
@@ -703,6 +707,8 @@ export function step(c: MatchContext): void {
       dribbleWeight(A.ps.dribbling, s) *
       bylineDribble(A.ps.crossType, c.zone.band, isWide(c.zone.lane), s),
   });
+  // Serbest vuruşu kullanan topa ikinci kez dokunamaz: sürmez. Direkt şut kararı `foul`'da verildi.
+  if (deadBall) weights.dribble = weights.shot = 0;
   // Ceza sahasında aksiyonu topun yeri seçer: sıra pas, …, şut olduğundan kaleyi iyi gören yerdeki
   // oyuncu vurur, yanda kalan pas verir. Sıra tekdüze çekildiği için oranlar çekimle aynıdır.
   const spot = takeSpot(c);
@@ -712,7 +718,7 @@ export function step(c: MatchContext): void {
   noteChoice(weights, action);
   switch (action) {
     case "pass":
-      return pass(c);
+      return pass(c, deadBall);
     case "longBall":
       return longBall(c);
     case "dribble":
@@ -800,7 +806,7 @@ function takeSpot(c: MatchContext): MatchContext["spot"] {
 
 // --- Pas ---
 
-function pass(c: MatchContext): void {
+function pass(c: MatchContext, deadBall = false): void {
   const A = attacking(c);
   const D = defending(c);
   const from = c.zone;
@@ -822,6 +828,11 @@ function pass(c: MatchContext): void {
       // Zaman geçiren (önde) takım topu ayağında tutar.
       (wasting(A.ps, lead(c)) ? wasteForward(strength(c)) : 0);
     if (push !== 0) dir.forward = clamp(dir.forward + push, 0.05, 1 - dir.back - 0.05);
+    if (deadBall && from.band === 3) {
+      const keep = MODEL.restart.freeKickRetreat;
+      dir.back *= keep;
+      dir.forward = 1 - dir.back - (1 - dir.back / keep - dir.forward) * keep;
+    }
     const r = c.rng.next();
     const band =
       r < dir.forward ? from.band + 1 : r < dir.forward + dir.back ? from.band - 1 : from.band;
@@ -1311,6 +1322,7 @@ function foul(c: MatchContext, defender: number): void {
   if (play === "shot") return shoot(c, "freeKick");
   if (play === "cross") return setPieceDelivery(c, false);
   wasteTime(c);
+  c.deadBall = true;
 }
 
 // --- Orta ve duran toplar ---
