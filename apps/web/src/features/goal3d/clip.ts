@@ -356,7 +356,9 @@ export type ActionKind =
   | "celebrate"
   | "shove"
   | "punch"
-  | "knockdown";
+  | "knockdown"
+  /** Barajdaki oyuncunun vuruşta zıplaması. */
+  | "wallJump";
 
 /**
  * Kavgada yumruk yiyenin yere yığılması (sn): yığılma (`Death01`), yerde yatma, kalkma
@@ -456,6 +458,7 @@ export const ACTION_LEAD: Record<ActionKind, number> = {
   shove: 0,
   punch: 0,
   knockdown: 0,
+  wallJump: 0,
 };
 /** Bu xG'nin altındaki şutu kaleci uçmadan tutar (görsel seçim; GAME_DESIGN'da yok). */
 export const CATCH_MAX_XG = 0.1;

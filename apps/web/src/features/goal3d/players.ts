@@ -170,6 +170,10 @@ const DIVE: ShotDef = {
   duration: 1.4,
 };
 
+/** Baraj zıplaması: süre ve ayakların yerden kesildiği yükseklik (m). */
+const WALL_JUMP_SECONDS = 0.9;
+const WALL_JUMP_HEIGHT = 0.42;
+
 /**
  * Harekete karşılık gelen animasyon ve süresi (sn); süre `build-3d-mixamo.mjs`'teki kırpmayla
  * (`before` + `after`) aynı. Mixamo hareketleri (`public/3d/private/mixamo.json`, repoda değil)
@@ -241,6 +245,7 @@ export const ONE_SHOT: Record<ActionKind, ShotDef & { fallback?: ShotDef }> = {
     duration: KNOCKDOWN_SECONDS,
     then: [{ clip: "getup", at: KNOCKDOWN.fall + KNOCKDOWN.lie }],
   },
+  wallJump: { clip: "jump", duration: WALL_JUMP_SECONDS },
 };
 
 /** Hareketin bu oyuncuda oynayan tanımı: Mixamo animasyonu yüklüyse kendisi, yoksa yedeği. */
@@ -326,7 +331,7 @@ const SHOVE_ELBOW = 0.5;
 const SHOVE_LEAN = 0.22;
 
 /** Hareket boyunca yönü sabit kalanlar (sevinç, yere düşüp kalkma). */
-const FIXED_YAW = new Set<ActionKind>(["celebrate", "knockdown", "trip"]);
+const FIXED_YAW = new Set<ActionKind>(["celebrate", "knockdown", "trip", "wallJump"]);
 /** Kalecinin sahaya dönük yaptığı hareketler. */
 const KEEPER_FACES_FIELD = new Set<ActionKind>([
   "dive",
@@ -1180,6 +1185,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           }
         }
         if (cue?.pressure) football.pressure(cue.pressure, yaw);
+      }
+      if (act?.kind === "wallJump") {
+        const p = THREE.MathUtils.clamp((el - 0.12) / (WALL_JUMP_SECONDS - 0.24), 0, 1);
+        body.position.y += WALL_JUMP_HEIGHT * 4 * p * (1 - p);
       }
       if (aerial?.weight) football.aerial(aerial);
       else if (walk) {

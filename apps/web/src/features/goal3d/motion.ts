@@ -4,6 +4,9 @@ import { planCover } from "./cover";
 import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
 import { eventCountAt } from "../match/replay";
+import { partyActions } from "./party";
+import { playFrame, trackOf } from "./play-track";
+import { overWall, wallActions } from "./wall";
 import { ballHeight, clipActions, shotFlights } from "./clip";
 
 // Hareket zamanları sunucunun gönderdiği kısa tamponda hesaplanır. Skor, ses ve tribün
@@ -27,7 +30,15 @@ export function motionWindow(
     start,
     end,
     clipActions(events, initial, { start, end }),
+    true,
   );
+  const { parties, walls } = trackOf(frames, interval);
+  // Sevinen takımın hareketleri sahnesinden gelir: golcü koşarken yerinde sevinmesin.
+  const seqs = new Set(parties.map((p) => p.seq));
+  for (let i = actions.length - 1; i >= 0; i--)
+    if (actions[i]!.kind === "celebrate" && seqs.has(actions[i]!.variant ?? -1))
+      actions.splice(i, 1);
+  actions.push(...partyActions(parties, start, end), ...wallActions(walls, start, end));
   const recent = events.slice(
     Math.max(0, eventCountAt(events, start) - 1),
     eventCountAt(events, end + 2),
@@ -47,6 +58,14 @@ export function motionWindow(
     cover: planCover(events, initial, frames, interval, second),
     contacts,
     height(t: number, frame: PositionFrame) {
+      const plain = this.flight(t, frame);
+      return (
+        plain +
+        overWall(walls, t, (at) => this.flight(at, playFrame(frames, at, interval) ?? frame))
+      );
+    },
+    /** Baraj sayılmadan topun yüksekliği (m). */
+    flight(t: number, frame: PositionFrame): number {
       const recorded = (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
         if (path && t >= (path.cross?.start ?? release) && t <= end) return driveHeight(path, t);
