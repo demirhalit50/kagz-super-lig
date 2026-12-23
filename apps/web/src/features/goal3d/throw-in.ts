@@ -13,6 +13,7 @@ import {
   actKey,
   arc,
   clamp,
+  freeOf,
   mix,
   smooth,
   spotOf,
@@ -218,10 +219,9 @@ function stand(s: ThrowScene, t: number): [number, number] {
 
 /** Görüntüdeki yerler: atan çizginin gerisine gelir, arkadaşları boşa kaçar. */
 export function stageThrow(s: ThrowScene, f: PositionFrame, t: number, holds: readonly Hold[]) {
-  const free = (side: Side, slot: number) =>
-    !holds.some((h) => h.side === side && h.slot === slot && t < h.end);
-  if (free(s.side, s.slot)) {
-    const w = smooth(s.start, s.start + 0.6, t) * (1 - smooth(s.end - 0.6, s.end, t));
+  const k = freeOf(holds, s.side, s.slot, t);
+  if (k > 0) {
+    const w = k * smooth(s.start, s.start + 0.6, t) * (1 - smooth(s.end - 0.6, s.end, t));
     let [x, y] = stand(s, t);
     if (t < s.at) {
       const u = clamp((t - s.start) / (s.at - s.start));
@@ -238,11 +238,11 @@ export function stageThrow(s: ThrowScene, f: PositionFrame, t: number, holds: re
     team[2 * s.slot + 1] = mix(team[2 * s.slot + 1]!, y, w);
   }
   for (const m of s.movers) {
-    if (!free(m.side, m.slot)) continue;
+    const loose = freeOf(holds, m.side, m.slot, t);
     const a = s.release - 2.6 + m.lag;
     const u = clamp((t - a) / (s.land - 0.1 - a));
     // Bir yöne iki adım, sonra ters yöne: marke edenden kurtulma koşusu. Uçlarda sapma sıfırdır.
-    const k = Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * 1.3;
+    const k = loose * Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * 1.3;
     const team = f[m.side];
     team[2 * m.slot] = clamp(team[2 * m.slot]! + m.x * k, 3, PITCH_LENGTH - 3);
     team[2 * m.slot + 1] = clamp(team[2 * m.slot + 1]! + m.y * k, 3, PITCH_WIDTH - 3);

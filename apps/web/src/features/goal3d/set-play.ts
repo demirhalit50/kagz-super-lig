@@ -1,6 +1,7 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
 import { mirrorFrame } from "../match/replay";
 import type { AirStep } from "./aerial";
+import type { Hold } from "./staging";
 import { cornerActs, cornerBall, type CornerScene } from "./corner-scene";
 import { throwActs, throwBall, type ThrowScene } from "./throw-in";
 
@@ -59,6 +60,13 @@ export const spotOf = (f: PositionFrame, side: Side, slot: number): [number, num
   f[side][2 * slot]!,
   f[side][2 * slot + 1]!,
 ];
+/** Faulde yatan ya da başka sahnede tutulan oyuncu bırakıldıkça duran top sahnesine geçer (0–1). */
+export const freeOf = (holds: readonly Hold[], side: Side, slot: number, t: number) => {
+  let k = 1;
+  for (const h of holds)
+    if (h.side === side && h.slot === slot && t < h.end) k = Math.min(k, smooth(h.until, h.end, t));
+  return k;
+};
 /** Desimetre kayıttan dünyaya; devre değiştiyse saha döner. */
 export const world = (x: number, y: number, swapped: boolean): [number, number] => {
   const s = swapped ? -0.1 : 0.1;

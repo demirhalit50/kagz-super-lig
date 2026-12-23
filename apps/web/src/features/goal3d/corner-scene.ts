@@ -5,6 +5,7 @@ import {
   actKey,
   arc,
   clamp,
+  freeOf,
   mix,
   smooth,
   spotOf,
@@ -37,6 +38,8 @@ interface Runner {
   x: number;
   y: number;
   go: number;
+  /** Kayıttaki yerine vardığı an. */
+  end: number;
   /** Tuttuğu ya da onu tutan oyuncu. */
   rival?: { side: Side; slot: number };
   /** Markajcı: hücumcunun hareketini bir an geriden izler. */
@@ -76,7 +79,7 @@ export interface CornerScene {
 }
 
 /** Topun köşe bayrağından iki eksendeki uzaklığı: çeyrek dairenin (1 m) içi. */
-export const SPOT = 5.5;
+const SPOT = 5.5;
 /** Koşunun boyu; bayrak direğinden geçerken bırakılan açıklık açısı. */
 const RUN_UP = 36;
 const RUN_SECONDS = 1.7;
@@ -107,7 +110,9 @@ export function planCorner(
   if (Math.abs(piece.x - goal) > 45 || Math.abs(piece.y - flag) > 45) return;
   const inX = right ? -1 : 1;
   const inY = low ? -1 : 1;
-  const x = goal + inX * SPOT;
+  // Top taç çizgisi boyunca vurulacaksa kale çizgisinden biraz açılır: atanın arkasında yer kalır.
+  const along = Math.abs(leg.b.x - goal) > 1.4 * Math.abs(leg.b.y - flag);
+  const x = goal + inX * (along ? 8 : SPOT);
   const y = flag + inY * SPOT;
   // Kavis kayıtta köşeli bir yolsa top birkaç parçaya bölünmüş olabilir: ilk dokunana kadar git.
   let end = legs.indexOf(leg);
@@ -177,7 +182,7 @@ export function planCorner(
     }
     return list;
   };
-  const runners: Runner[] = [];
+  const runners: Omit<Runner, "end">[] = [];
   const attack = inside(side)
     .sort((a, b) => (a.y - b.y) * far)
     .slice(0, 6);
@@ -219,13 +224,13 @@ export function planCorner(
     for (const [px, py] of posts) {
       const p = take(px, py);
       if (!p) continue;
-      const [sx, sy] = pull(p, px, py, land - 0.2);
+      const [sx, sy] = pull(p, px, py, land - 0.9);
       runners.push({
         side: other,
         slot: p.slot,
         x: sx,
         y: sy,
-        go: land - 0.2,
+        go: land - 0.9,
         marks: false,
         beat: 1 + p.slot,
       });
@@ -290,7 +295,13 @@ export function planCorner(
     // İçe falso: sağ ayağın topu önce sağa açılıp sola döner. Sapma boyla artar.
     bend: short ? 0 : -foot * clamp(length * 0.085, 14, 34),
     short,
-    runners,
+    runners: runners.map((r) => {
+      // Koşu topla birlikte biter; yol uzunsa insanca hızda kalacak kadar uzar.
+      const [px, py] = spotOf(then, r.side, r.slot);
+      const far = Math.hypot(px - r.x, py - r.y);
+      const end = Math.max(r.go + 0.7, land + (r.marks ? 0.15 : -0.05), r.go + far / 40);
+      return { ...r, end: Math.min(end, land + 1.6) };
+    }),
     leapers,
     settled,
   };
@@ -325,14 +336,18 @@ function jostle(t: number, beat: number): [number, number] {
 }
 
 export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: readonly Hold[]) {
-  const free = (side: Side, slot: number) =>
-    !holds.some((h) => h.side === side && h.slot === slot && t < h.end);
   const { side, slot } = c.who;
-  if (free(side, slot)) {
+  if (t > c.from && t <= c.kick) {
+    const k = smooth(c.from, c.from + 0.4, t);
+    f.ball = [mix(f.ball[0], c.x, k), mix(f.ball[1], c.y, k)];
+  }
+  const loose = freeOf(holds, side, slot, t);
+  if (loose > 0) {
     const [x, y] = taker(c, t);
     const team = f[side];
     const gap = Math.hypot(team[2 * slot]! - c.x, team[2 * slot + 1]! - c.y);
     const w =
+      loose *
       smooth(c.set - 0.4, c.set + 0.4, t) *
       (1 - smooth(c.kick, c.kick + 0.9, t)) *
       (t < c.back ? 1 - smooth(25, 70, gap) : 1);
@@ -340,9 +355,10 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
     team[2 * slot + 1] = mix(team[2 * slot + 1]!, y, w);
   }
   for (const r of c.runners) {
-    if (!free(r.side, r.slot)) continue;
-    const end = Math.max(r.go + 0.7, c.land + (r.marks ? 0.15 : -0.05));
-    const w = smooth(c.from - GATHER, c.settled, t) * (1 - smooth(r.go, end, t));
+    const w =
+      freeOf(holds, r.side, r.slot, t) *
+      smooth(c.from - GATHER, c.settled, t) *
+      (1 - smooth(r.go, r.end, t));
     if (w <= 0) continue;
     const [jx, jy] = jostle(t - (r.marks ? 0.22 : 0), r.beat);
     const team = f[r.side];
@@ -350,7 +366,7 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
     team[2 * r.slot + 1] = mix(team[2 * r.slot + 1]!, r.y + jy, w);
   }
   // Rakip kornerde topa 9,15 m'den yaklaşamaz; arkadaşı da vuranın yoluna girmez.
-  const w = smooth(c.from, c.from + 2.2, t) * (1 - smooth(c.kick, c.kick + 0.9, t));
+  const push = smooth(c.from, c.from + 2.2, t) * (1 - smooth(c.kick, c.kick + 0.9, t));
   for (const s of ["home", "away"] as const)
     for (let k = 1; k < 11; k++) {
       if (s === side && k === slot) continue;
@@ -359,7 +375,8 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
       const dy = team[2 * k + 1]! - c.y;
       const gap = Math.max(1, Math.hypot(dx, dy));
       const need = s === side ? 45 : 95;
-      if (gap >= need || !free(s, k)) continue;
+      if (gap >= need) continue;
+      const w = push * freeOf(holds, s, k, t);
       team[2 * k] = clamp(team[2 * k]! + (dx / gap) * (need - gap) * w, 1, PITCH_LENGTH - 1);
       team[2 * k + 1] = clamp(team[2 * k + 1]! + (dy / gap) * (need - gap) * w, 1, PITCH_WIDTH - 1);
     }

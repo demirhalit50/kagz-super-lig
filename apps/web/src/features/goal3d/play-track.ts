@@ -672,7 +672,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   applyHolds(holds, out, clock, f);
   out.t = clock;
   if (piece && !piece.corner) stageSetPiece(piece, out, t, holds);
-  const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1);
+  const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
   return out;
