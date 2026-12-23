@@ -228,20 +228,20 @@ it("değişiklikte yeni oyuncunun yüzünü yükler ve tekrarı geri sarınca es
       kit: { primary: "#123456", secondary: "#ffffff" },
       actions: [],
     });
-  const rig = make(5, "club-5-p3"),
-    other = make(9, "club-5-p3");
+  const rig = make(5, "p-1"),
+    other = make(9, "p-1");
   const head = rig.group.getObjectByName("Head")!;
   const width = head.scale.x;
   const hair = head.getObjectByName("HairDetail")!;
   expect(hair).toBeDefined();
-  rig.setIdentity!("club-5-p3");
+  rig.setIdentity!("p-1");
   expect(head.getObjectByName("HairDetail")).toBe(hair);
-  rig.setIdentity!("club-5-p11");
+  rig.setIdentity!("p-2");
   expect(head.getObjectByName("HairDetail")).toBeUndefined();
   expect(head.scale.x).not.toBe(width);
   expect(other.group.getObjectByName("Head")!.scale.x).toBe(width);
   expect(other.group.getObjectByName("HairDetail")).toBeDefined();
-  rig.setIdentity!("club-5-p3");
+  rig.setIdentity!("p-1");
   rig.update(0, 0, 1, 0, new THREE.Vector3(0, 1, 10), true);
   expect(head.scale.x).toBeCloseTo(width, 6);
   expect(head.children.filter((o) => o.name === "HairDetail")).toHaveLength(1);
@@ -257,8 +257,8 @@ it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", ()
       kit: { primary: "#012345", secondary: "#fff" },
       actions: [],
     });
-  const rig = build("club-5-p15"),
-    other = build("club-5-p15");
+  const rig = build("p-4"),
+    other = build("p-4");
   const hair = (r: typeof rig) => (r.group.getObjectByName("HairDetail") as THREE.Mesh).geometry;
   const first = hair(rig);
   const skull = () => rig.group.getObjectByName("Head")!;
@@ -270,9 +270,9 @@ it("saçın uzak planı ve oyuncu değişikliği diğer modelleri etkilemez", ()
   expect(hair(other).drawRange.count).toBe(Infinity);
   rig.setDistant!(false);
   expect(first.drawRange.count).toBe(Infinity);
-  rig.setIdentity!("club-5-p11");
+  rig.setIdentity!("p-2");
   expect(skull().scale.y).not.toBe(headY);
-  rig.setIdentity!("club-5-p15");
+  rig.setIdentity!("p-4");
   expect(skull().scale.y).toBe(headY);
   expect(hair(rig).getAttribute("position").array).toEqual(first.getAttribute("position").array);
 });

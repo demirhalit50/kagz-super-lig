@@ -257,7 +257,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
         )
         .replace(
           "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.66;",
+          "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.78;",
         )
         .replace(
           "#include <normal_fragment_maps>",
