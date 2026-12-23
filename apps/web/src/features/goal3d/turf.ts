@@ -342,20 +342,20 @@ const groundColour = (mean: number) => /* glsl */ `
   vec3 grass=turfColour(p,field,lane,turfCross(wavy,soft),toCam);
   #ifndef TURF_LOW
     // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
-    float patchy=texture2D(uBlade,mat2(.83,.56,-.56,.83)*p/8.7).r/${mean.toFixed(4)}-1.;
-    grass*=1.+patchy*mix(.55,.22,close);
+    float patchy=texture2D(uBlade,mat2(.83,.56,-.56,.83)*p/8.7,.6).r/${mean.toFixed(4)}-1.;
+    grass*=1.+patchy*mix(.34,.22,close);
     // Silindirin sürüş yönünde bıraktığı ince uzun izler.
     float roller=texture2D(uBlade,vec2(p.x/4.3,p.y/61.)).r/${mean.toFixed(4)}-1.;
-    grass*=1.+roller*.30*(1.-smoothstep(4.,5.5,outside));
+    grass*=1.+roller*.24*(1.-smoothstep(4.,5.5,outside));
   #endif
-  grass*=mix(1.,shade,.62+.38*close);
+  grass*=mix(1.,shade,.40+.60*close);
   grass=mix(grass,grass*vec3(1.75,1.2,1.05),smoothstep(.72,.95,leaf.b)*close*.7);
   // Alçak bakışta yaprak uçları ışığı yansıtır: uzaktaki çim biraz açılır.
   float graze=pow(1.-clamp(toCam.y,0.,1.),5.);
   grass+=vec3(.012,.020,.010)*graze;
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
   grass*=mix(1.,.84,smoothstep(-.1,.1,outside));
-  vec3 artificial=vec3(.020,.082,.030)*(.75+.25*shade);
+  vec3 artificial=vec3(.023,.080,.022)*(.75+.25*shade);
   grass=mix(grass,artificial,smoothstep(5.7,5.9,outside));
   // Kireç yaprakların üstünde durur: kenarı yaprak boyunca tırtıklı, dipte yeşil kalır.
   vec2 at=vec2(p.x/${(HALF_L * 2).toFixed(1)}+.5,.5-p.y/${(HALF_W * 2).toFixed(1)});
@@ -379,7 +379,9 @@ const GROUND_ROUGHNESS = /* glsl */ `
 
 const WET_GLOSS = /* glsl */ `
   #include <lights_physical_fragment>
-  material.specularColor*=mix(1.,.16+.12*field.r,uWet);
+  material.specularColor*=mix(vec3(1.),vec3(.10,.15,.09)*(.7+.6*field.r),uWet);
+  // Alçak bakışta Fresnel payı f0'dan bağımsız 1'e gider: asıl sütü o yapıyordu.
+  material.specularF90*=mix(1.,.28,uWet);
 `;
 
 /** Yaprakların yüzeyi ışığı kırar: ekran türevinden ucuz kabartma, uzakta söner. */

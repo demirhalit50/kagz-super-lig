@@ -108,7 +108,6 @@ export interface GoalScene {
 }
 
 const PITCH_L = 105;
-const PITCH_W = 68;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 // Filenin hemen arkasında: kadrajın altını boş zemin değil kale doldurur (Burak, 2026-12-22).
 const BEHIND_GOAL_DISTANCE = 12.5;
@@ -168,6 +167,7 @@ export function broadcastDistance(speed: number, separation: number, height: num
 
 /** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
 const GROUND = 400;
+
 export function createGoalScene(
   canvas: HTMLCanvasElement,
   opts: SceneOptions,
