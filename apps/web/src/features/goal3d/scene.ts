@@ -2,7 +2,7 @@ import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
 import { tipToCorner } from "./placement";
 import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
-import { daylight, kitDaylight, projectedShadows, turfBlades } from "./daylight";
+import { daylight, kitDaylight, projectedShadows } from "./daylight";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
@@ -29,6 +29,7 @@ import { BENCH_OPENING, benchSeats, dugouts } from "./bench";
 import { moodAt } from "./finale";
 import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
+import { createTurf } from "./turf";
 import { turfMarks } from "./turf-marks";
 import { attackZoom, EDGE_SHOTS, shotAt, shotView, type Shot } from "./director";
 import { mirrorFrame } from "../match/replay";
@@ -107,7 +108,6 @@ export interface GoalScene {
 }
 
 const PITCH_L = 105;
-const PITCH_W = 68;
 /** Kale arkası kamerası: kale çizgisinin kaç metre gerisinde ve kaç metre yüksekte. */
 // Filenin hemen arkasında: kadrajın altını boş zemin değil kale doldurur (Burak, 2026-12-22).
 const BEHIND_GOAL_DISTANCE = 12.5;
@@ -144,7 +144,7 @@ export function broadcastZoom(width: number, height: number): number {
 }
 
 const SLOW_REPLAY_MS = 30;
-/** Çim yapraklarının seçildiği kadar yakın planlar (director.ts). */
+/** Kesilen yakın planlar (director.ts): topu süreni gösteren halka gereksiz. */
 const NEAR_SHOTS: ReadonlySet<Shot["kind"]> = new Set([
   "player",
   "party",
@@ -167,104 +167,6 @@ export function broadcastDistance(speed: number, separation: number, height: num
 
 /** Zemin (çim) genişliği; ötesinde panoramanın tribünleri görünür. */
 const GROUND = 400;
-/** Çim dokusunun bir karesi kaç metre. */
-const GRASS_TILE = 2.35;
-
-/** Saha çizgileri ve biçilmiş çim şeritleri: çimin üstüne yarı saydam katman. */
-function linesTexture(low: boolean, limit: number): THREE.CanvasTexture {
-  // 4 texel civarı boya genişliği. Telefonlarda önceki bellek bütçesini koru.
-  const scale = Math.min(low ? 24 : 34, Math.floor(limit / PITCH_L));
-  const c = document.createElement("canvas");
-  c.width = PITCH_L * scale;
-  c.height = PITCH_W * scale;
-  const g = c.getContext("2d")!;
-  // Büyük ölçekli renk farkları, küçük çim dokusunun tekrarını kırar.
-  // Saha başına bir kez, aynı çizgi katmanında üretilir.
-  const band = c.width / 18;
-  for (let i = 0; i < 18; i++) {
-    const x = i * band;
-    g.fillStyle = i % 2 ? "rgba(185,208,142,0.059)" : "rgba(6,35,29,0.083)";
-    g.fillRect(x, 0, band, c.height);
-    g.fillStyle = "rgba(18,55,36,0.05)";
-    g.fillRect(x, 0, 2, c.height);
-  }
-  // Enine daha hafif biçme izleri, tribün saçaklarından gelen yumuşak gölge.
-  for (let row = 0; row < 12; row += 2) {
-    g.fillStyle = "rgba(12,47,47,.044)";
-    g.fillRect(0, (row * c.height) / 12, c.width, c.height / 12);
-  }
-  const shade = g.createLinearGradient(0, 0, 0, c.height);
-  shade.addColorStop(0, "rgba(5,26,44,.31)");
-  shade.addColorStop(0.14, "rgba(11,36,57,.04)");
-  shade.addColorStop(0.35, "rgba(0,0,0,0)");
-  shade.addColorStop(0.87, "rgba(0,0,0,0)");
-  shade.addColorStop(1, "rgba(8,29,44,.22)");
-  g.fillStyle = shade;
-  g.fillRect(0, 0, c.width, c.height);
-  let seed = 321;
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 2700; i++) {
-    const x = rand() * c.width,
-      y = rand() * c.height;
-    g.fillStyle = i % 2 ? "rgba(150,178,89,0.035)" : "rgba(13,53,44,0.042)";
-    g.fillRect(x, y, 2 + rand() * 6, 12 + rand() * 86);
-  }
-  for (let i = 0; i < 25000; i++) {
-    const x = rand() * c.width,
-      y = rand() * c.height;
-    g.fillStyle = i % 2 ? "rgba(202,212,133,.09)" : "rgba(3,35,24,.13)";
-    g.fillRect(x, y, 1 + rand(), 1 + 3 * rand());
-  }
-  // Kaleci adımlarının ve penaltı noktasının çevresinde seyrelmiş çim.
-  for (const dir of [-1, 1]) {
-    for (let i = 0; i < 1150; i++) {
-      const penalty = i < 110;
-      const dx = penalty ? 11 + (rand() - rand()) * 0.65 : 0.75 + rand() * rand() * 2.9;
-      const x = (dir === 1 ? dx : PITCH_L - dx) * scale;
-      const y = c.height / 2 + (rand() - rand()) * (penalty ? 0.55 : 4.8) * scale;
-      g.fillStyle = i % 3 ? "rgba(179,149,80,0.23)" : "rgba(69,54,22,0.25)";
-      g.fillRect(x, y, 1 + rand() * 4, 1 + rand() * 2);
-    }
-  }
-  g.fillStyle = "white";
-  g.beginPath();
-  g.arc(c.width / 2, c.height / 2, 0.16 * scale, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = "rgba(255,255,255,0.9)";
-  g.lineWidth = 0.12 * scale;
-  const m = (v: number) => v * scale;
-  g.strokeRect(m(0.1), m(0.1), m(PITCH_L - 0.2), m(PITCH_W - 0.2));
-  g.beginPath();
-  g.moveTo(m(PITCH_L / 2), 0);
-  g.lineTo(m(PITCH_L / 2), c.height);
-  g.stroke();
-  g.beginPath();
-  g.arc(m(PITCH_L / 2), m(PITCH_W / 2), m(9.15), 0, Math.PI * 2);
-  g.stroke();
-  for (const left of [true, false]) {
-    const x = (d: number) => m(left ? d : PITCH_L - d);
-    g.strokeRect(Math.min(x(0), x(16.5)), m(PITCH_W / 2 - 20.16), m(16.5), m(40.32));
-    g.strokeRect(Math.min(x(0), x(5.5)), m(PITCH_W / 2 - 9.16), m(5.5), m(18.32));
-    const angle = Math.acos(5.5 / 9.15);
-    const center = left ? 0 : Math.PI;
-    g.beginPath();
-    g.arc(x(11), m(PITCH_W / 2), m(9.15), center - angle, center + angle);
-    g.stroke();
-    for (const y of [0, PITCH_W]) {
-      g.beginPath();
-      g.arc(x(0), m(y), m(1), 0, Math.PI * 2);
-      g.stroke();
-    }
-    g.beginPath();
-    g.arc(x(11), m(PITCH_W / 2), m(0.25), 0, Math.PI * 2);
-    g.fillStyle = "white";
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
 
 export function createGoalScene(
   canvas: HTMLCanvasElement,
@@ -349,31 +251,17 @@ export function createGoalScene(
     sun.position.copy(sunOffset).add(sun.target.position);
   }
 
-  const grass = assets.grass;
-  if (grass) {
-    grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
-    grass.repeat.set(GROUND / GRASS_TILE, GROUND / GRASS_TILE);
-    grass.colorSpace = THREE.SRGBColorSpace;
-    grass.anisotropy = opts.lowPower ? 4 : 8;
-  }
-  const ground = new THREE.Mesh(
-    // Saha çevresi geniş: kale arkası kamerasının önü boş kalmasın.
-    new THREE.PlaneGeometry(GROUND, GROUND),
-    new THREE.MeshStandardMaterial(
-      grass ? { map: grass, color: 0xffffff, roughness: 0.98 } : { color: 0x256a2f },
-    ),
-  );
-  // Çizgiler çimin içinde: ikinci bir tam saha katmanı kare süresinin beşte birini alıyordu.
-  const marks = linesTexture(!!opts.lowPower, renderer.capabilities.maxTextureSize);
-  daylight(ground.material, true, marks);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
-  ground.receiveShadow = true;
+  // Saha çevresi geniş: kale arkası kamerasının önü boş kalmasın.
+  const turf = createTurf(GROUND, {
+    lowPower: !!opts.lowPower,
+    maxTexture: renderer.capabilities.maxTextureSize,
+    blades: opts.lowPower ? 16000 : 110000,
+  });
+  const { ground } = turf;
   scene.add(ground);
   const shadows = contactShadows();
   const marked = turfMarks();
   scene.add(marked.mesh);
-  let blades: ReturnType<typeof turfBlades> | undefined;
   const leftGoal = goalMesh(-PITCH_L / 2),
     rightGoal = goalMesh(PITCH_L / 2);
   scene.add(
@@ -1309,19 +1197,11 @@ export function createGoalScene(
           }
         }
       }
-      // Yakın planda çim yaprakları: topun ya da kesilen planın odağında (telefonda daha seyrek).
       const closeUp = !!shot && NEAR_SHOTS.has(shot.kind);
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
       if (closeUp) ring.visible = false;
-      if (mode === "close" || mode === "shooter" || mode === "player" || closeUp) {
-        if (!blades) {
-          blades = turfBlades(opts.lowPower ? 12000 : 30000);
-          scene.add(blades);
-        }
-        blades.visible = true;
-        if (closeUp) blades.position.set(camLook.x, 0, camLook.z);
-        else blades.position.set(bx, 0, bz);
-      } else if (blades) blades.visible = false;
+      turf.update(camera, renderer.domElement.height, camLook);
+      shadows.mesh.position.y = turf.pile;
       projected?.update();
       if (opts.continuous) measurePace();
       else if (replayPace.tick(performance.now(), document.hidden)) lowerQuality();
@@ -1372,7 +1252,7 @@ export function createGoalScene(
       show.dispose();
       look.dispose();
       sun.shadow.dispose();
-      marks.dispose();
+      turf.dispose();
       envMap?.dispose();
       release(assets.stadium);
       renderer.dispose();
