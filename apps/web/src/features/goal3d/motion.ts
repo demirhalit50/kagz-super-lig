@@ -1,5 +1,5 @@
 import { mirrorAir } from "./aerial";
-import { driveHeight } from "./strike";
+import { runOff } from "./shot-kinds";
 import { planCover } from "./cover";
 import { planFootwork } from "./duels";
 import type { MatchEvent, MatchLineups, PositionFrame } from "@kagz/shared";
@@ -80,7 +80,12 @@ export function motionWindow(
     flight(t: number, frame: PositionFrame): number {
       const recorded = (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
-        if (path && t >= (path.cross?.start ?? release) && t <= end) return driveHeight(path, t);
+        if (
+          path &&
+          t >= (path.cross?.start ?? release) &&
+          (t <= end || (path.missed && runOff(path, t - end)))
+        )
+          return ballHeight(recent, t, recorded, flights);
       const i = eventCountAt(recent, t) - 1;
       const e = recent[i];
       const next = recent[i + 1];
