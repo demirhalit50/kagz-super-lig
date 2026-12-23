@@ -55,6 +55,13 @@ export interface PeriodClock {
   end: number;
 }
 
+/** Şutun çekildiği yer: takıma göreli nokta (sonuca giren) ve görseldeki yeri (mutlak, desimetre). */
+export interface ShotSpot {
+  x: number;
+  y: number;
+  at: [number, number];
+}
+
 /** Maçın değişen durumu. Aksiyonlar (`actions.ts`) bunu günceller. */
 export interface MatchContext {
   cfg: EngineConfig;
@@ -102,19 +109,13 @@ export interface MatchContext {
   /** Son şutun kaydı (gol zorluk puanı için). */
   lastShot: ShotRecord | null;
   /**
-   * Ceza sahasında topun ayağa geldiği yer (bkz. `zones.ts` › `boxSpot`): `rank` kaleyi görme
-   * açısının sırası (0–1), `x`, `y` takıma göreli nokta (sonuca giren: xG, gol zorluğu), `at`
-   * görseldeki yeri (mutlak, desimetre); `side` ve `holder` kimin ayağında olduğu. Bir sonraki
-   * adımda aksiyonu bu sıra seçer (çekimin yerine), adım onu tüketir.
+   * Topun ayağa geldiği yer, son bantlarda: `rank` sıradaki aksiyonu seçen çekim (0–1). Ceza
+   * sahasında kaleyi görme açısının sırasıdır (`zones.ts` › `boxSpot`); dışarıda büyükse oyuncu şut
+   * adayıdır. `point`: şutun çekileceği yer (şut adayı değilse null): `x`, `y` takıma göreli (sonuca
+   * giren: xG, gol zorluğu), `at` görseldeki yeri (mutlak, desimetre). `side` ve `holder` topun
+   * kimin ayağında olduğu. Bir sonraki adım onu tüketir.
    */
-  spot: {
-    rank: number;
-    x: number;
-    y: number;
-    at: [number, number];
-    side: Side;
-    holder: number;
-  } | null;
+  spot: { rank: number; point: ShotSpot | null; side: Side; holder: number } | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
   /** Top kazanıldıktan sonra "top kazanınca" talimatının geçerli olduğu kalan aksiyon sayısı. */

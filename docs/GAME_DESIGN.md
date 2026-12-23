@@ -771,6 +771,14 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - Yeni etkiler toplam güç farkını büyütmedi: ilk 11'inin bütün özellikleri 1 puan iyi olan takım maç başına +0,77 puan alır (önce +0,76). Gol ortalamasını korumak için açık oyun şut çarpanı 0,89 → 0,91 oldu.
 - MY ağırlıkları 0.34.0'da değişmedi; maçtaki etkiye göre yeniden hesaplandı (aşağıda, motor 0.35.0).
 
+**Şut mesafesi ve kaleci (Burak isteği, 2026-12-23, motor 0.57.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Oyuncular topu kalecinin dibine kadar sürüp oradan vuruyordu. Artık ceza sahasına giren oyuncu açı bulduğu yerden vurur. Ölçüm (2400 maç, 10 başlangıç ligi, önce → sonra): takım başına şut 12,9 → 13,5, maç başı gol 2,57 → 2,63, beraberlik %24,6 → %23,9, takım başına kurtarış 3,89 → 4,07.
+
+- **Yer:** Ayağa gelen pasta şut kaleye 8,5–16,2 m'den, karşı karşıya kalınca ve yerden ortada 6,5–13 m'den çekilir (önce 2,5–15,5 m; şut en iyi açıdan, yani en yakından çekildiği için dipte toplanıyordu). Altıpasın içi yalnızca ortadan gelen kafa ve voleye kalır. Ceza sahası dışından şut 17,5–32,5 m arasındadır, yakını daha sık.
+- **Karar:** Açı ve mesafe iyiyse, pozisyon netse ve oyuncunun şutu iyiyse şut; yanda kalan pas verir. Ceza sahasında şutun payı %52 → %60, çalımın payı daha az.
+- **Şutun değeri:** Ceza sahasındaki ayak şutunun xG'si gerçek yerine bağlıdır (penaltı noktası 1; 8 m'den ~1,6 katı, 16 m'den ~0,6 katı).
+- **Kaleci:** Kaleci becerisinin gole etkisi arttı (puan başına %7 → %9). Yakından şutta refleks, uzaktan şutta yer tutma ağır basar. Penaltı sayısı aynı kalsın diye ceza sahasında faul oranı 0,3 → 0,4 (maç başı 0,27 → 0,26 penaltı).
+- **Ekran:** Şut ekranda da motorun şut noktasından çıkar: ceza sahasına pas atılınca alıcı oraya koşar, pas şuttan az önce ulaşır, kornerde vuracak oyuncu ceza sahasına girer. Ekrandaki ve motordaki şut noktası arasındaki fark ortalama 5,8 → 1,6 m; topla ceza sahasında geçen süre (ortanca) 1,9 → 0,8 sn.
+
 **Savunma okuması, orta ve ikili mücadele (MY denetimi, 2026-12-08, motor 0.35.0; sayılar Hamıbıra onayı, 2026-12-09):** Mevkiye göre ölçümde üç şey daha çıktı: bölge savunması yalnızca pozisyon almaya bakıyordu (müdahale stoperde bile az etkiliydi, pozisyon alma ise her mevkide en önemli özellikti), orta özelliği kanat oyuncusunda bile neredeyse etkisizdi ve ikili mücadelede beceri az sayılıyordu.
 
 - **Savunma okuması:** Rakibin pasını kesme, şuta baskı ve blok artık tek özelliğe değil bir bileşime bakar. Takımın kendi yarı sahasında pozisyon alma ve müdahale eşit, karar verme yarısı kadar sayılır. Rakip yarı sahada (önde baskı) müdahale sayılmaz: çalışkanlık iki pay, pozisyon alma, karar verme ve hız birer pay. Orta bantta ikisinin ortalaması.

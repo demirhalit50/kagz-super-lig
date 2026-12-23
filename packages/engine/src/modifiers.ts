@@ -104,13 +104,16 @@ export const shotSkill = (a: Attributes, kind: ShotKind): number =>
 /** Kalecinin saha özelliğinin (çeviklik, karar verme, soğukkanlılık) kaleci ortalamasından farkı. */
 const devMind = (v: number) => v - MODEL.pivot.keeperMind;
 
-/** Şut kurtarma: refleks ağırlıklı kalecilik becerisi + çeviklik (kaleci ölçeğinde, merkez 13). */
-export const keeperSkill = (a: Attributes): number => {
+/**
+ * Şut kurtarma (kaleci ölçeğinde, merkez 13) + çeviklik. Yakından gelen şutta refleks, uzaktan
+ * gelende (`far`: ceza sahası dışı, serbest vuruş) yer tutma ağır basar.
+ */
+export const keeperSkill = (a: Attributes, far = false): number => {
   const g = a.goalkeeping;
-  return (
-    (2 * g.reflexes + g.gkPositioning + g.handling) / 4 +
-    MODEL.keeperMind.agility * devMind(a.physical.agility)
-  );
+  const stop = far
+    ? g.reflexes + 2 * g.gkPositioning + g.handling
+    : 2 * g.reflexes + g.gkPositioning + g.handling;
+  return stop / 4 + MODEL.keeperMind.agility * devMind(a.physical.agility);
 };
 
 /** Çıkış (orta, korner, karşı karşıya): kaleden çıkma ve top tutma + karar verme. */
@@ -568,7 +571,7 @@ export function shotOutcome(i: ShotOutcomeInput): ShotOutcome {
       : applyOdds(blockBase, scale(dev(i.defPositioning), S.block.positioning));
   // Kaleci: şut kurtarma becerisi; karşı karşıya pozisyonda çıkışı, penaltıda soğukkanlılığı da sayılır.
   const K = MODEL.keeperMind;
-  const stop = keeperSkill(i.keeper);
+  const stop = keeperSkill(i.keeper, i.kind !== "penalty" && i.zone.band < 4);
   const keeper =
     i.kind === "penalty"
       ? stop + keeperNerve(i.keeper)

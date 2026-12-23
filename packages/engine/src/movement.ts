@@ -114,6 +114,8 @@ const BLOCK_OUT_MAX = 24;
 const CUT_WAIT = 1;
 /** Vuran oyuncu topa yetişene kadar vuruş en fazla bu kadar bekler (s). */
 const KICK_WAIT = 2.5;
+/** Arkasından şut gelen pas, vuruştan en çok bu kadar (s) önce alıcıya ulaşır (bir iki dokunuş). */
+const SHOT_SETTLE = 0.6;
 /** Vuruştan önce top, motorun vuruş noktasından bu kadar (m) uzaksa oraya taşınır. */
 const KICK_SPOT = 2;
 /** Pasın varışından bu kadar (s) içinde alıcı başka yere taşınıyorsa top doğrudan oraya gider. */
@@ -126,6 +128,11 @@ const BALL_MARGIN = 2;
 const OUT_REST = 2;
 /** Duran toptan pas (serbest vuruş, taç, aut): alacak arkadaş topun gideceği yere önceden geçer. */
 const SET_DELIVERY: ReadonlySet<BallPhase> = new Set(["freeKick", "throwIn", "goalKick"]);
+/**
+ * Kornerde ve uzun taçta topa vuracak oyuncu, topun geleceği yerin `back` m gerisinde bekler ve
+ * vuruşa `before` sn kala oraya koşar.
+ */
+const HEADER_RUN = { back: 6, before: 0.5 } as const;
 /** Ölü topta oyuncular sıradaki duran topa en fazla bu kadar önceden dizilmeye başlar (s). */
 const SET_LOOKAHEAD = 30;
 /**
@@ -775,7 +782,10 @@ export function simulateMovement(
       let spot: [number, number] | null = null;
       const target = holderIdx(k.side, k.holder);
       // Önceki uçuş bu kayıttan önce bitmişse önce onu tamamla (top varış noktasında, alıcıda).
-      if (flight && (flight.fetch || flight.t1 <= start + 1e-9)) land(flight);
+      // Adım adımda "bitmiş" bu adımın anına göredir: kapılan top vuruş anı ile adım arasında
+      // durduysa sahibi bilinmeden vuruluyor, pas alıcının koşusunu beklemeden çıkıyordu.
+      const done = stepping ? Math.max(start, now) : start;
+      if (flight && (flight.fetch || flight.t1 <= done + 1e-9)) land(flight);
       if (k.place) {
         rvx = 0;
         rvy = 0;
@@ -876,6 +886,9 @@ export function simulateMovement(
         ) {
           const [ex, ey] = landingOf(kIdx);
           const flightT = len(ex - bx, ey - by) / k.speed;
+          // Arkasından şut gelen pas şutun hemen öncesinde ulaşır: alıcı topla buluşacağı yere koşar
+          // ve vurur. Önceden pas erken çıkıyor, alıcı topu ceza sahasında sürüp bekliyordu.
+          if (shotFollows(kIdx) && now + dt <= k.t - flightT - SHOT_SETTLE + 1e-9) break;
           if (now + dt <= k.t - flightT + 1e-9) {
             const gx = ex - px[target]!;
             const gy = ey - py[target]!;
@@ -1186,8 +1199,11 @@ export function simulateMovement(
     const next = keyframes[kIdx];
     if (!next || next.place) return null;
     if (next.speed !== undefined) {
-      // Vuruştan önce top, motorun vuruş noktasına (son kayıt) taşınır.
-      return next.phase === "open" && len(bx - lastPointX, by - lastPointY) > KICK_SPOT
+      // Vuruştan önce top, motorun vuruş noktasına (son kayıt) taşınır. Şutta sonucu gol, aut ya da
+      // korner olsa da: önceden yalnızca kurtarılan ve bloklanan şutta taşınıyor, gol olan uzun top
+      // atağında oyuncu topu aldığı yerde (kaleye 50–60 m) durup oradan vuruyordu.
+      return (next.phase === "open" || next.speed >= BALL_SPEED.shot) &&
+        len(bx - lastPointX, by - lastPointY) > KICK_SPOT
         ? [lastPointX, lastPointY]
         : null;
     }
@@ -1827,7 +1843,16 @@ export function simulateMovement(
     if (ph === "goal") ps = goalSide === "home" ? "away" : "home";
     /** Golden sonraki santraya yürüyüş: santradan `KICKOFF_EARLY` sn önce yerinde olacak hızla. */
     strollTo = ph === "kickoff" && phase === "goal" && stepping ? goalKickoffAt : -1;
-    const receiverNext = (ph === "open" || SET_DELIVERY.has(ph)) && !brawl ? nextReceiver() : -1;
+    const receiverNext =
+      (ph === "open" ||
+        SET_DELIVERY.has(ph) ||
+        (ph === "kickoff" && (next?.kickAt ?? now) < now)) &&
+      !brawl
+        ? nextReceiver()
+        : -1;
+    // Kornerde ve uzun taçta topa vuracak oyuncu: önceden dizilişteki yerinde (çoğu kez orta sahada)
+    // bekliyor, top ona doğru kayıyor ve kafa 40 m'den vuruluyordu.
+    const headerNext = (ph === "corner" || ph === "longThrow") && !brawl ? nextReceiver() : -1;
     if (ph === "open" && !brawl) {
       upcomingRuns(now);
     } else {
@@ -2038,6 +2063,14 @@ export function simulateMovement(
           // Pas gelmeden önce boşa koşu: topun gideceği yere.
           const next = keyframes[kIdx]!;
           tx[idx] = clamp(next.x / 10, 0.5, L - 0.5);
+          ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
+          continue;
+        }
+        if (idx === headerNext) {
+          // Vuruşa kadar topun geleceği yerin gerisinde bekler, top gelirken oraya girer.
+          const next = keyframes[kIdx]!;
+          const back = startOf(next, prevKeyT) - now > HEADER_RUN.before ? HEADER_RUN.back : 0;
+          tx[idx] = clamp(next.x / 10 - (home ? back : -back), 0.5, L - 0.5);
           ty[idx] = clamp(next.y / 10, 0.3, W - 0.3);
           continue;
         }

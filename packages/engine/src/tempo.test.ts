@@ -150,8 +150,9 @@ describe("tempo: maç düzeyinde", () => {
     const block = team("block", { defensiveLine: 1, mentality: 1, pressing: 2 });
     const slow = team("slow", { tempo: 1 });
     const fast = team("fast", { tempo: 5 });
-    const slowOn = xgDiffOf(play(slow, block, "slow-block", 300, 1));
-    const slowOff = xgDiffOf(play(slow, block, "slow-block", 300, 0));
+    // Etki 700 maçta +0,12 ± 0,04 (0.57.0; 0.56.0'da +0,11 ± 0,04). 300 maçta sonuç şansa takılıyordu.
+    const slowOn = xgDiffOf(play(slow, block, "slow-block", 700, 1));
+    const slowOff = xgDiffOf(play(slow, block, "slow-block", 700, 0));
     const fastOn = xgDiffOf(play(fast, block, "fast-block", 300, 1));
     const fastOff = xgDiffOf(play(fast, block, "fast-block", 300, 0));
     expect(slowOn).toBeGreaterThan(slowOff + 0.05);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Action } from "./model";
 import { PITCH_L, PITCH_W } from "./positions";
-import { pickAction, shotRank } from "./selector";
+import { pickAction } from "./selector";
 import { simulateMatch } from "./simulate";
 import { makeBalancedTeams } from "./test-helpers";
 import type { EngineTeam, MatchResult } from "./types";
@@ -43,24 +43,11 @@ describe("seçici: tek çekimle karar", () => {
     // Yuvarlama payı: çekim 1'e dayansa da ağırlığı 0 olan aksiyon seçilmez.
     expect(pickAction({ ...w, shot: 0 }, 1)).toBe("dribble");
   });
-
-  it("şut dilimindeki sıra 0'dan 1'e artar; şut yoksa 0", () => {
-    expect(shotRank(w, 0.8)).toBeCloseTo(0, 9);
-    expect(shotRank(w, 0.9)).toBeCloseTo(0.5, 9);
-    expect(shotRank(w, 1)).toBeCloseTo(1, 9);
-    expect(shotRank(w, 0.2)).toBe(0);
-    expect(shotRank({ ...w, shot: 0 }, 0.9)).toBe(0);
-    let prev = 0;
-    for (const roll of ROLLS) {
-      const rank = shotRank(w, roll);
-      expect(rank).toBeGreaterThanOrEqual(prev);
-      prev = rank;
-    }
-  });
 });
 
 describe("ceza sahasında karar topun yerine bağlı", () => {
-  const results = play(120, false);
+  // Şut payı artınca (0.57.0) yandaki kararlar seyrekleşti: 120 maçta 67, eşik için 200 maç.
+  const results = play(200, false);
   type Count = { pass: number; dribble: number; shot: number };
   const centre: Count = { pass: 0, dribble: 0, shot: 0 };
   const side: Count = { pass: 0, dribble: 0, shot: 0 };

@@ -17,6 +17,7 @@ import {
   successOdds,
   other,
   type MatchContext,
+  type ShotSpot,
 } from "./context";
 import { moraleAfterGoal, tiredness } from "./condition";
 import { noteChoice } from "./decision-log";
@@ -177,7 +178,7 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
-import { pickAction, shotRank } from "./selector";
+import { pickAction } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
   activeScenario,
@@ -209,19 +210,23 @@ import {
   type TeamState,
 } from "./team";
 import {
-  boxGeometry,
+  airGeometry,
   boxSpot,
   geometryFactor,
   inBox,
   isWide,
   mirrorZone,
   PENALTY_SPOT,
+  rangeSpot,
+  runMetres,
+  spotGeometry,
   zoneCenter,
   zoneKey,
   zoneNearest,
   zonePoint,
   type Band,
   type Lane,
+  type SpotArea,
   type Zone,
 } from "./zones";
 
@@ -234,6 +239,9 @@ import {
  * ve uzun top yan çizgiden de çıkabilir (taç rakibin); top kapmada seken ya da savunmanın taca
  * uzaklaştırdığı topta taç topa sahip takımda kalır (GAME_DESIGN › Taç).
  */
+
+/** Ortanın havada kaldığı süre (sn). */
+const CROSS_FLIGHT = 2;
 
 const BOX: Zone = { band: 4, lane: 1 };
 const OWN_BOX: Zone = { band: 0, lane: 1 };
@@ -313,15 +321,13 @@ function turnover(
     const [bx, by] = ballSpot(c) ?? zoneCenter(zone);
     return defendSpot(attacking(c), newHolder, bx, by);
   };
-  keyframe(
-    c,
-    view.place
-      ? view.point
-      : inBox(zone)
-        ? boxArrival(c, view.point ? relative(c, view.point) : stood())
-        : (view.point ?? footSpot(c, stood())),
-    view,
-  );
+  const point = (): [number, number] => {
+    if (inBox(zone)) return boxArrival(c, view.point ? relative(c, view.point) : stood());
+    const near = view.point ? relative(c, view.point) : stood();
+    return rangeArrival(c, near) ?? view.point ?? footSpot(c, near);
+  };
+  c.spot = null;
+  keyframe(c, view.place ? view.point : point(), view);
 }
 
 /** Taktik gücü (EngineConfig.tacticStrength): talimatların ve seçeneklerin etkisi. */
@@ -709,8 +715,9 @@ export function step(c: MatchContext): void {
   });
   // Serbest vuruşu kullanan topa ikinci kez dokunamaz: sürmez. Direkt şut kararı `foul`'da verildi.
   if (deadBall) weights.dribble = weights.shot = 0;
-  // Ceza sahasında aksiyonu topun yeri seçer: sıra pas, …, şut olduğundan kaleyi iyi gören yerdeki
-  // oyuncu vurur, yanda kalan pas verir. Sıra tekdüze çekildiği için oranlar çekimle aynıdır.
+  // Son bantlarda aksiyonu topun geldiği yerin çekimi seçer (`arrive`): sıra pas, …, şut olduğundan
+  // ceza sahasında kaleyi iyi gören yerdeki oyuncu vurur, yanda kalan pas verir. Çekim tekdüze
+  // olduğu için oranlar ağırlıklarla aynıdır.
   const spot = takeSpot(c);
   const roll = spot ? spot.rank : c.rng.next();
   const action = pickAction(weights, roll);
@@ -726,28 +733,54 @@ export function step(c: MatchContext): void {
     case "cross":
       return cross(c);
     case "shot":
-      return shoot(c, "foot", 1, spot ? { ...spot, rank: shotRank(weights, roll) } : undefined);
+      return shoot(c, "foot", 1, spot?.point ?? undefined);
   }
 }
 
 /**
  * Top açık oyunda bir oyuncunun ayağına geldi: konumu kaydeder. Ceza sahasında topun yeri sonucu
  * etkiler (aksiyonu o seçer, şut oradan çekilir); bu yüzden sırası olay akışından (`c.rng`) çekilir
- * ve `c.spot`'a yazılır. Başka bölgede nokta yalnızca görseldir.
+ * ve `c.spot`'a yazılır. Son bandın dışındaki şut adayında da öyledir (`rangeArrival`); başka
+ * yerde nokta yalnızca görseldir.
+ *
+ * `run`: pasın çıktığı bölge ve geçen süre. Alıcı şutunu çekeceği yere o sürede koşamıyorsa top
+ * ayağına biraz geç gelir (`runIn`); yoksa ekranda şut, koşunun yarısından çıkıyordu.
  */
-function arrive(c: MatchContext, carried = false): void {
+function arrive(c: MatchContext, run?: { from: Zone; spent: number }): void {
   const from = ballSpot(c);
   const box = inBox(c.zone);
+  c.spot = null;
   // Top çalımla taşındıysa oyuncu topun son yerinden ileri çıkar (ceza sahasında yerinde kalır);
   // pasta alıcı dizilişteki yerindedir: ceza sahasında top oradayken, başka bölgede top pasörün
   // ayağındayken durduğu yer (ekranda oyuncular topun o anki yerine göre dizilir).
   const near: readonly [number, number] =
-    carried && from
+    !run && from
       ? [from[0] + (box ? 0 : FOOT_SPOT.stride), from[1]]
       : attackSpot(attacking(c), c.holder, box || !from ? zoneCenter(c.zone)[0] : from[0]);
+  const at = box ? boxArrival(c, near) : rangeArrival(c, near);
+  // `boxArrival` ve `rangeArrival` yazar.
+  const point = (c as MatchContext).spot?.point;
+  if (run && point) runIn(c, run.from, point, run.spent);
   // Son üçte birde pas alıcının önüne atılır: yoksa geriden gelen oyuncu topu hep bölgenin başında
   // alır ve uzaktan şutlar hep aynı çizgiden (~33 m) çıkar.
-  keyframe(c, box ? boxArrival(c, near) : footSpot(c, near, !carried && c.zone.band === 3));
+  keyframe(c, at ?? footSpot(c, near, !!run && c.zone.band === 3));
+}
+
+/**
+ * Topu ceza sahasında (ya da şut yerinde) alacak oyuncunun koşusu: pas ya da orta çıkarken
+ * dizilişte durduğu yerden topu alacağı yere, `MODEL.duration.run` hızıyla. Geçen süre
+ * (`spent`) yetmezse eksiği eklenir (en çok `max` sn). Top yeni kazanıldıysa oyuncu henüz savunma
+ * yerindedir: uzun kontra koşusu uzun sürer.
+ */
+function runIn(c: MatchContext, from: Zone, to: ShotSpot, spent: number): void {
+  const R = MODEL.duration.run;
+  const [bx, by] = zoneCenter(from);
+  const start =
+    c.regainWindow >= MODEL.options.transitionWindow - 2
+      ? defendSpot(attacking(c), c.holder, bx, by)
+      : attackSpot(attacking(c), c.holder, bx);
+  const need = runMetres(start, [to.x, to.y]) / R.speed + R.settle;
+  if (need > spent) advance(c, Math.min(need - spent, R.max));
 }
 
 /**
@@ -790,18 +823,47 @@ function ballSpot(c: MatchContext): [number, number] | undefined {
  */
 function boxArrival(c: MatchContext, near?: readonly [number, number]): [number, number] {
   const rank = c.rng.next();
-  // Sonuca giren nokta (xG, gol zorluğu) hücrenin ortası; hücrenin içindeki yer yalnızca görsel.
-  const [x, y] = boxSpot(rank, 0.5, 0.5, near);
-  const at = toAbs(c.pos, ...boxSpot(rank, c.vis.next(), c.vis.next(), near));
-  c.spot = { rank, x, y, at, side: c.pos, holder: c.holder };
-  return at;
+  // Karşı karşıya kalan oyuncu kaleye biraz daha yaklaşır; öbürleri açıyı bulduğu yerden vurur.
+  const point = boxPoint(c, rank, c.quality === 2 ? "through" : "open", near);
+  c.spot = { rank, point, side: c.pos, holder: c.holder };
+  return point.at;
 }
 
-/** Ceza sahasında topun yeri, hâlâ aynı oyuncunun ayağındaysa; her adımda tüketilir. */
+/** Ceza sahasında bir vuruş yeri: sonuca giren nokta hücrenin ortası, içindeki yer görsel. */
+function boxPoint(
+  c: MatchContext,
+  rank: number,
+  area: SpotArea,
+  near?: readonly [number, number],
+): ShotSpot {
+  const [x, y] = boxSpot(rank, 0.5, 0.5, near, area);
+  const at = toAbs(c.pos, ...boxSpot(rank, c.vis.next(), c.vis.next(), near, area));
+  return { x, y, at };
+}
+
+/**
+ * Ceza sahası dışında, son iki bantta topu alan oyuncunun sıradaki kararının çekimi: büyükse
+ * (`MODEL.shot.candidate`) oyuncu şut adayıdır ve top şutun çekileceği yere gelir. Önceden şut
+ * kararı top başka yerdeyken veriliyor, şut noktası bölgede yeniden çekiliyordu: ekranda top şuttan
+ * önce ortalama 7 m öteye sıçrıyordu. Aday değilse null (yer yalnızca görsel: `footSpot`).
+ */
+function rangeArrival(c: MatchContext, near: readonly [number, number]): [number, number] | null {
+  if (c.zone.band < 3) return null;
+  const rank = c.rng.next();
+  let point: ShotSpot | null = null;
+  if (rank >= MODEL.shot.candidate) {
+    const [x, y] = rangeSpot(c.zone, c.rng.next(), c.rng.next(), near);
+    point = { x, y, at: toAbs(c.pos, x, y) };
+  }
+  c.spot = { rank, point, side: c.pos, holder: c.holder };
+  return point ? point.at : null;
+}
+
+/** Topun ayağa geldiği yerin kaydı, hâlâ aynı oyuncunun ayağındaysa; her adımda tüketilir. */
 function takeSpot(c: MatchContext): MatchContext["spot"] {
   const spot = c.spot;
   c.spot = null;
-  return spot && spot.side === c.pos && spot.holder === c.holder && inBox(c.zone) ? spot : null;
+  return spot && spot.side === c.pos && spot.holder === c.holder ? spot : null;
 }
 
 // --- Pas ---
@@ -926,7 +988,9 @@ function pass(c: MatchContext, deadBall = false): void {
     const receiver = openPlayReceiver(A, D, from, to, c.holder, previous, c.inTransition, c.rng);
     const passerSlot = c.holder;
     emit(c, "pass", c.pos, c.holder, { target: receiver });
-    advance(c, duration);
+    // Ceza sahasına giden pas sert ve dikinedir: alıcı topu bekletmeden vurabilsin.
+    const spent = inBox(to) ? duration * MODEL.duration.boxPass : duration;
+    advance(c, spent);
     c.holder = receiver;
     // Hücum bandından ya da kanattan ceza sahasına giden pas (ara pas, geri çevrim) iyi pozisyon;
     // kontrada ceza sahasına giriş de iyi pozisyondur.
@@ -964,7 +1028,7 @@ function pass(c: MatchContext, deadBall = false): void {
       tempoBreak(c);
     }
     c.zone = to;
-    arrive(c);
+    arrive(c, { from, spent });
     receiveUnderPressure(c);
     return;
   }
@@ -1070,8 +1134,9 @@ function longBall(c: MatchContext): void {
     c.quality = inBox(to) ? 1 : 0;
     if (band === 4) c.quality = behindLineQuality(c, receiver, c.quality);
     if (trap === "through") c.quality = inBox(to) ? 2 : 1;
+    const start = c.zone;
     c.zone = to;
-    arrive(c);
+    arrive(c, { from: start, spent: duration });
     receiveUnderPressure(c, true);
     return;
   }
@@ -1222,7 +1287,7 @@ function dribble(c: MatchContext): void {
   if (beaten > 0 && c.zone.band >= 3 && c.quality < 2 && c.rng.chance(beaten)) {
     c.quality = (c.quality + 1) as ChanceQuality;
   }
-  arrive(c, true);
+  arrive(c);
 }
 
 /** Şutun kalenin hangi yarısına gittiği (korner yanı; ortaya yakınsa belli değil). */
@@ -1282,6 +1347,7 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
+  c.spot = null;
   c.stats.fouls[fouler]++;
   duel(c, fouler, defender);
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
@@ -1318,8 +1384,14 @@ function foul(c: MatchContext, defender: number): void {
   if (play) c.holder = setPieceTaker(A, play === "shot" ? "freeKickShot" : "freeKickCross");
   emit(c, "freeKick", c.pos, c.holder);
   // Serbest vuruş faulün olduğu yerden (önceden bölgede rastgele bir noktadan).
-  keyframe(c, duelPoint(c) ?? undefined, { phase: "freeKick", place: true });
-  if (play === "shot") return shoot(c, "freeKick");
+  const at = duelPoint(c);
+  keyframe(c, at ?? undefined, { phase: "freeKick", place: true });
+  if (play === "shot") {
+    // Sonuca giren nokta olay akışından; ekranda top konduğu yerden vurulur (önceden vuruş anında
+    // başka bir noktaya sıçrıyordu).
+    const [x, y] = rangeSpot(z, c.rng.next(), c.rng.next());
+    return shoot(c, "freeKick", 1, { x, y, at: at ?? toAbs(c.pos, x, y) });
+  }
   if (play === "cross") return setPieceDelivery(c, false);
   wasteTime(c);
   c.deadBall = true;
@@ -1397,12 +1469,11 @@ function cross(c: MatchContext): void {
       // ayakla, iyi pozisyondan vurur.
       const receiver = pickReceiver(A, BOX, c.rng, c.holder);
       emit(c, "cross", c.pos, c.holder, { target: receiver });
-      advance(c, 2);
+      const from = c.zone;
       c.holder = receiver;
       c.zone = BOX;
       c.quality = low ? 0 : 1;
-      keyframe(c);
-      return shoot(c, "foot", delivery);
+      return shoot(c, "foot", delivery, meetBall(c, "through", from));
     }
     const header = toTarget
       ? pickSlot(
@@ -1412,15 +1483,16 @@ function cross(c: MatchContext): void {
         )
       : pickAerialTarget(A, c.rng, c.holder);
     emit(c, "cross", c.pos, c.holder, { target: header });
-    advance(c, 2);
+    const from = c.zone;
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
-    keyframe(c);
+    const spot = meetBall(c, "air", from);
     return shoot(
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "header"),
       delivery,
+      spot,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -1429,6 +1501,20 @@ function cross(c: MatchContext): void {
     return corner(c, undefined, isWide(c.zone.lane) ? (c.zone.lane as 0 | 2) : null);
   }
   clearance(c);
+}
+
+/**
+ * Ortayla (`from` bölgesinden) gelen topa ilk vuruşun yeri: vuran (`c.holder`) dizilişte bulunduğu
+ * tarafta, oraya koşar; top 2 saniyede ya da koşu bitince gelir. Önceden yer ceza sahasında rastgele
+ * bir noktaydı ve vuran yetişemediği için kafa ekranda 20–40 m'den çıkabiliyordu.
+ */
+function meetBall(c: MatchContext, area: SpotArea, from: Zone): ShotSpot {
+  const near = attackSpot(attacking(c), c.holder, zoneCenter(BOX)[0]);
+  const spot = boxPoint(c, c.rng.next(), area, near);
+  advance(c, CROSS_FLIGHT);
+  runIn(c, from, spot, CROSS_FLIGHT);
+  keyframe(c, spot.at);
+  return spot;
 }
 
 /** Savunma topu ceza sahasından uzaklaştırır. */
@@ -1593,10 +1679,13 @@ function longThrow(c: MatchContext): void {
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
-    keyframe(c);
+    const spot = boxPoint(c, c.rng.next(), "air");
+    keyframe(c, spot.at);
     return shoot(
       c,
       aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader"),
+      1,
+      spot,
     );
   }
   emit(c, "longThrow", c.pos, c.holder);
@@ -1935,13 +2024,15 @@ function setPieceDelivery(c: MatchContext, isCorner: boolean): void {
     c.holder = header;
     c.zone = BOX;
     c.quality = 0;
-    keyframe(c);
+    const spot = boxPoint(c, c.rng.next(), "air");
+    keyframe(c, spot.at);
     const kind = aerialShotKind(c.rng.next(), A.attrs[header]!, c.cfg.aerialShots, "cornerHeader");
     // Korner talimatlarının xG çarpanı yalnızca kafaya: vole ve rövaşata tekniğe bağlı.
     return shoot(
       c,
       kind,
       kind === "cornerHeader" ? cornerHeaderXg(routine, defense, strength(c)) : 1,
+      spot,
     );
   }
   emit(c, "cross", c.pos, c.holder);
@@ -1972,12 +2063,15 @@ function groundCorner(c: MatchContext, routine: "short" | "edgeOfBox"): void {
     c.holder = receiver;
     c.zone = to;
     c.quality = 0;
-    keyframe(c);
     // Ceza yayında boştaki oyuncu ilk vuruşla vurur (iyi pozisyon); kısa kornerde oyun sürer.
     if (routine === "edgeOfBox") {
       c.quality = 1;
-      return shoot(c, "foot");
+      const [x, y] = rangeSpot(to, c.rng.next(), c.rng.next());
+      const spot: ShotSpot = { x, y, at: toAbs(c.pos, x, y) };
+      keyframe(c, spot.at);
+      return shoot(c, "foot", 1, spot);
     }
+    keyframe(c);
     return;
   }
   const interceptor = pickInterceptor(D, mirrorZone(to), c.rng, mirrorZone(c.zone));
@@ -2003,16 +2097,11 @@ function cornerCounter(c: MatchContext): void {
 // --- Şut ---
 
 /**
- * Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). `spot`: ceza sahasında topun
- * ayağa geldiği yerden çekilen şut (bkz. `arrive`); nokta o yerdir (`at` görseldeki yeri), xG
- * geometri çarpanı yerin şut çekilen yerler içindeki sırasından (`rank`) gelir.
+ * Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). `spot`: topun ayağa (ya da
+ * kafaya) geldiği yer (bkz. `arrive`, `meetBall`); şut oradan çekilir ve xG o yerin uzaklığına ve
+ * açısına bağlıdır. Yoksa (duran top, taçtan gelen top) bölgede bir nokta çekilir.
  */
-function shoot(
-  c: MatchContext,
-  kind: ShotKind,
-  xgFactor = 1,
-  spot?: { x: number; y: number; rank: number; at: [number, number] },
-): void {
+function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1, spot?: ShotSpot): void {
   const A = attacking(c);
   const D = defending(c);
   const shooter = c.holder;
@@ -2024,7 +2113,19 @@ function shoot(
       ? PENALTY_SPOT
       : spot
         ? [spot.x, spot.y]
-        : zonePoint(c.zone, c.rng.next(), c.rng.next());
+        : inBox(c.zone)
+          ? boxSpot(c.rng.next())
+          : rangeSpot(c.zone, c.rng.next(), c.rng.next());
+  // Ceza sahasında xG vuruşun gerçek yerinden; havadan gelen topta ortalaması 1 olan çarpanla.
+  const aerial = kind !== "foot" && kind !== "freeKick";
+  const geometry =
+    kind === "penalty"
+      ? 1
+      : !inBox(c.zone)
+        ? geometryFactor(c.zone, sx, sy)
+        : aerial
+          ? airGeometry(sx, sy)
+          : spotGeometry(sx, sy);
   keyframe(
     c,
     spot ? spot.at : toAbs(c.pos, sx, sy),
@@ -2039,8 +2140,7 @@ function shoot(
     quality: c.quality,
     shooter: attributes,
     defPositioning,
-    geometry:
-      kind === "penalty" ? 1 : spot ? boxGeometry(spot.rank) : geometryFactor(c.zone, sx, sy),
+    geometry,
     xgMultiplier:
       c.cfg.xgMultiplier *
       xgFactor *

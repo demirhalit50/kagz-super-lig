@@ -53,6 +53,9 @@ export const MODEL = {
    * çekiyordu (gerçek ~%75–80): orta son bantta şut 11,5 → 16 (pas 32 → 30, çalım 12 → 10); bedeli
    * olarak ceza sahası dışından şut 2,8 → 2 (30 m+ şut %7,6 → %6). Kendi ceza sahasında çalım
    * azaldı (orta 2 → 1, kanat 5 → 2): maç başı ~6 riskli oyun (gerçek ~1–2).
+   * 0.57.0 (Burak isteği): ceza sahasında açı bulan oyuncu vurur, topu altıpasa sürmez: şut 16 → 22,
+   * çalım 10 → 7 (iyi pozisyonda şut payı ~%50 → ~%60). TODO(design): sayılar öneridir, Hamıbıra
+   * onaylayacak.
    */
   actionWeights: {
     central: [
@@ -60,7 +63,7 @@ export const MODEL = {
       { pass: 76, longBall: 14, dribble: 5, cross: 0, shot: 0 },
       { pass: 72, longBall: 9, dribble: 12, cross: 0, shot: 0 },
       { pass: 60, longBall: 4, dribble: 16, cross: 0, shot: 2 },
-      { pass: 30, longBall: 0, dribble: 10, cross: 0, shot: 16 },
+      { pass: 30, longBall: 0, dribble: 7, cross: 0, shot: 22 },
     ] as readonly Weights[],
     wide: [
       { pass: 72, longBall: 18, dribble: 2, cross: 0, shot: 0 },
@@ -266,7 +269,7 @@ export const MODEL = {
    * hedeflerinde (maç seviyesi ve taktik ayarından sonra) ~%2 daha.
    */
   shot: {
-    /** Ayak şutu taban xG: ceza sahası içi pozisyon kalitesine göre (0, 1, 2). */
+    /** Ayak şutu taban xG, penaltı noktasından: pozisyon kalitesine göre (0, 1, 2). */
     boxXg: [0.087, 0.147, 0.26] as readonly number[],
     /** Son bandın kanat koridoru (dar açı): ceza sahası xG'sinin bu kadarı. */
     wideBoxFactor: 0.5,
@@ -302,16 +305,29 @@ export const MODEL = {
      * boşa giden atak azaldı, 2,75 gol: 0,98 → 0,93 (4000 maçta 2,65 gol, %25,2 beraberlik).
      * Ceza sahasının ortasında daha çok şut çekilince (0.51.0) 2,86 gol, %22,6 beraberlik:
      * 0,93 → 0,85 (4000 maçta 2,64 gol, %23,6 beraberlik; #482 dahil).
+     * 0.57.0: ceza sahasında daha çok ama daha uzaktan şut çekiliyor, xG artık vuruşun gerçek
+     * yerinden (`spotGeometry`: penaltı noktasında 1) ve kaleci daha etkili; çarpan 0,85 ile 2,29 gol:
+     * 0,85 → 0,95.
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.85,
+    openPlayOdds: 0.95,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
     /** Gol olmayan, bloke edilmeyen şutun kaleyi bulma olasılığı. */
     onTarget: 0.38,
     onTargetSkill: 0.05,
-    keeper: 0.07,
+    /**
+     * Kalecinin etkisi (kaleci becerisi ortalamadan her puan farklı olunca gol oranı ÷ ya da
+     * ×(1+k)). 0,07 → 0,09 (0.57.0): iyi kaleci daha çok hissedilir (0,1'de
+     * güçlü ile zayıf takımın farkı da belirgin büyüyordu).
+     */
+    keeper: 0.09,
+    /**
+     * Şut adayı (`actions.ts` › `rangeArrival`): ceza sahası dışında sıradaki kararın çekimi bundan
+     * büyükse top şutun çekileceği yere gelir. Şut payı (en çok ~%10) bunun içinde kalır.
+     */
+    candidate: 0.85,
   },
 
   /**
@@ -452,8 +468,11 @@ export const MODEL = {
     manDown: 0.85,
   },
   penalty: {
-    /** Ceza sahası içindeki faul olasılığı, dışarıdakinin bu kadarı. */
-    foulFactor: 0.3,
+    /**
+     * Ceza sahası içindeki faul olasılığı, dışarıdakinin bu kadarı. 0,3 → 0,4 (0.57.0): oyuncu ceza
+     * sahasında topu daha az sürdüğü için penaltı maç başına 0,27'den 0,19'a düşüyordu.
+     */
+    foulFactor: 0.4,
     xg: 0.76,
     skill: 0.03,
   },
@@ -1330,6 +1349,13 @@ export const MODEL = {
   duration: {
     action: [2.5, 5] as readonly [number, number],
     tempo: 0.06,
+    /** Ceza sahasına tutan pasın süresi, öbür pasların bu katı: alıcı topu bekletmeden vurur. */
+    boxPass: 0.7,
+    /**
+     * Şut yerine koşu (`actions.ts` › `runIn`): oyuncunun hızı (m/s), topu düzeltmesi ve eklenecek en
+     * çok süre (sn).
+     */
+    run: { speed: 6.5, settle: 1, max: 7 },
     longBallExtra: 1.5,
     /** İkinci top: kafayla uzaklaştırılan topun takım arkadaşına düşmesi (saniye). */
     secondBall: 1.5,
