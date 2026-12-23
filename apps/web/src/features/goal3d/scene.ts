@@ -20,7 +20,9 @@ import type { GoalAssets } from "./assets";
 import { ACTION_LEAD, shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { setClothQuality } from "./appearance";
-import { buildStands, cheerAmount } from "./stands";
+import { crowdMood } from "./crowd-mood";
+import { upperCrowd } from "./upper-crowd";
+import { buildStands } from "./stands";
 import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
@@ -296,8 +298,18 @@ export function createGoalScene(
     : [];
   const stands = buildStands(opts.home, opts.away, opts.lowPower, endGap, benched);
   const flags = supporterFlags(opts.home, opts.away, endGap);
-  const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap, opts.lowPower);
+  const upper = upperTier(
+    opts.home,
+    opts.away,
+    opts.teamNames,
+    endGap,
+    opts.lowPower,
+    !!opts.lowPower,
+  );
   scene.add(stands.group, upper, flags.mesh);
+  // Telefonda üst tribün dokuya boyalı kalır; güçlü cihazda her koltukta bir taraftar resmi.
+  const above = opts.lowPower ? null : upperCrowd(renderer, opts.home, opts.away, endGap);
+  if (above) scene.add(above.group);
   // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
   const show = crowdShow({
     home: opts.home,
@@ -399,6 +411,7 @@ export function createGoalScene(
       upper,
       flags.mesh,
       show.group,
+      ...(above ? [above.group] : []),
     ]);
   let chain = buildLook();
   const look: BroadcastLook = {
@@ -420,7 +433,7 @@ export function createGoalScene(
     rim,
     ground: ground.material,
     sky,
-    stands: [stands.group, upper, flags.mesh],
+    stands: [stands.group, upper, flags.mesh, ...(above ? [above.group] : [])],
     endGap,
     lowPower: !!opts.lowPower,
     shadows: !opts.lowPower,
@@ -694,7 +707,10 @@ export function createGoalScene(
           : finale.t
         : (live?.cheerT ?? opts.cheerT ?? null);
       const cheerSide = finale?.winner ?? live?.cheerSide ?? opts.scorer?.side ?? null;
-      stands.update(t, cheerAmount(t, cheerT));
+      const [ballX, ballZ] = toWorld(...record.ball);
+      const mood = crowdMood(t, live ? LIVE_PACE : 1, cheerT, cheerSide, [ballX, ballZ], !finale);
+      stands.update(mood);
+      above?.update(mood);
       show.update(t, cheerT, cheerSide);
       if (track?.shots !== planned) shots = withMascots((planned = track?.shots) ?? [], hasMascot);
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
@@ -1294,6 +1310,7 @@ export function createGoalScene(
       });
       weather.dispose();
       for (const rig of Object.values(mascots)) rig.dispose();
+      above?.dispose();
       show.dispose();
       look.dispose();
       sun.shadow.dispose();

@@ -331,7 +331,7 @@ export function mascotAt(side: Side, t: number, cue: MascotCue, pace = 1): Masco
         const run = smooth(0.2, 0.6, age) * (1 - smooth(4.4, 5, age));
         const dir = age < 2.6 ? 1 : -1;
         const way = (Math.PI / 2) * dir * Math.sign(lap || 1);
-        const spin = Math.PI * 2 * smooth(7.4, 8.5, age);
+        const spin = Math.PI * 2 * smooth(5.4, 6.5, age);
         const rejoice = mixPose(
           joy(s),
           {

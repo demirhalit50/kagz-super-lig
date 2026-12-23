@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { fanGeometry, fanMaterial, farFan } from "./fans";
+import { fanGeometry, fanMaterial, fanUniforms, farFan } from "./fans";
+import type { CrowdMood } from "./crowd-mood";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Kit } from "./players";
 
@@ -63,6 +64,12 @@ function hash(a: number, b: number, c: number): number {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
+}
+
+/** 0 erkek, 1 kadın, 2 çocuk. */
+function personOf(s: Seat, i: number): 0 | 1 | 2 {
+  const h = hash(i, Math.round(s.phase * 10000), 23);
+  return s.sit === 2 || h < 0.62 ? 0 : h < 0.93 ? 1 : 2;
 }
 
 const SIDES: StandSide[] = ["north", "south", "west", "east"];
@@ -154,18 +161,10 @@ export function crowdSeats(endGap = END_GAP): Seat[] {
   return seats;
 }
 
-/** Golden sonra seyircinin zıplama gücü (0–1): hemen başlar, 6 sn'de söner. */
-export function cheerAmount(t: number, cheerT: number | null): number {
-  if (cheerT === null) return 0;
-  const d = t - cheerT;
-  if (d < 0 || d > 6) return 0;
-  return Math.min(1, d / 0.3) * (1 - d / 6);
-}
-
 export interface Stands {
   group: THREE.Group;
-  /** Maç saati ile seyirci zıplaması. */
-  update(t: number, cheer: number): void;
+  /** Seyircinin o anki havası (crowd-mood.ts). */
+  update(mood: CrowdMood): void;
   /** Uzaktaki tribün bölümlerini sade figürle çiz (kameradan `distance` metre ötesi). */
   setView(eye: THREE.Vector3, distance: number): void;
 }
@@ -249,20 +248,20 @@ export function buildStands(
 
   // Seyirci: bölüm başına bir InstancedMesh; hareket ve renk gölgelendiricide (fans.ts).
   const seats = [...crowdSeats(endGap), ...extra];
-  const uniforms = { uCheer: { value: 0 }, uTime: { value: 0 } };
-  const material = fanMaterial(uniforms);
   const near = fanGeometry();
   const far = farFan();
   const colors = {
     home: [new THREE.Color(home.primary), new THREE.Color(home.secondary)],
     away: [new THREE.Color(away.primary), new THREE.Color(away.secondary)],
   };
+  const uniforms = fanUniforms(colors.home[0]!, colors.away[0]!);
+  const material = fanMaterial(uniforms);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const size = new THREE.Vector3();
   const tint = new THREE.Color();
-  const neutral = [0x222f40, 0x7a8d9a, 0xc4c0b5, 0x273343];
+  const neutral = [0x1c2430, 0x6d7780, 0xb9b3a4, 0x1b1c20, 0x4a4436, 0x3a4a63, 0x5b2a2a, 0x8b7a5e];
   // Birbirine yakın koltukları birlikte çiz. Diğer tribünler kamera dışında
   // kaldığında Three.js bu grupları tek seferde eleyebilir.
   const sections = new Map<number, Seat[]>();
@@ -293,25 +292,49 @@ export function buildStands(
       new Float32Array(mine.map((s) => s.sit ?? 0)),
       1,
     );
+    const people = mine.map((s, i) => personOf(s, i));
+    // Yan yana ayakta duran ikililer golde birbirine sarılır.
+    const hugs = new Float32Array(mine.length);
+    for (let i = 0; i + 1 < mine.length; i++) {
+      const [a, b] = [mine[i]!, mine[i + 1]!];
+      const beside = Math.hypot(a.x - b.x, a.z - b.z) < SEAT_SPACING * 1.1 && a.y === b.y;
+      if (!beside || hugs[i] || a.sit || b.sit || a.fan !== b.fan) continue;
+      if (people[i] === 2 || people[i + 1] === 2 || hash(i, mine.length, 17) > 0.3) continue;
+      // Komşunun, bakana göre hangi yanda olduğu.
+      const s = Math.sign((b.x - a.x) * Math.cos(a.yaw) - (b.z - a.z) * Math.sin(a.yaw)) || 1;
+      hugs[i] = s;
+      hugs[i + 1] = -s;
+    }
+    const who = new THREE.InstancedBufferAttribute(
+      new Float32Array(mine.flatMap((s, i) => [people[i]!, s.fan === "home" ? 0 : 1, hugs[i]!])),
+      3,
+    );
     const simple = far.clone();
     for (const geo of [g, simple]) {
       geo.setAttribute("aPhase", phase);
       geo.setAttribute("aScarf", scarf);
       geo.setAttribute("aSit", sit);
+      geo.setAttribute("aWho", who);
     }
     const mesh = new THREE.InstancedMesh(g, material, mine.length);
     mine.forEach((s, i) => {
       q.setFromAxisAngle(up, s.yaw);
       const seed = Math.round(s.phase * 10000);
       const width = 0.86 + hash(i, seed, 3) * 0.26;
-      size.set(width, 0.88 + hash(i, seed, 4) * 0.19, width);
+      const child = people[i] === 2;
+      const tall = (people[i] === 1 ? 0.84 : 0.89) + hash(i, seed, 4) * 0.16;
+      size.set(
+        child ? 0.72 : width,
+        child ? 0.62 + 0.14 * hash(i, seed, 4) : tall,
+        child ? 0.74 : width,
+      );
       m.compose(new THREE.Vector3(s.x, s.y, s.z), q, size);
       mesh.setMatrixAt(i, m);
       // Taraftarların çoğu ana renkte, bir kısmı ikinci renkte.
       const pair = colors[s.fan];
       const roll = hash(i, seed, 5);
       if (s.shirt) tint.set(s.shirt);
-      else if (roll < 0.76) tint.copy(pair[roll < 0.59 ? 0 : 1]!);
+      else if (roll < 0.66) tint.copy(pair[roll < 0.52 ? 0 : 1]!);
       else tint.setHex(neutral[seed % neutral.length]!);
       mesh.setColorAt(i, tint.multiplyScalar(s.shirt ? 1 : 0.5 + hash(i, seed, 7) * 0.5));
     });
@@ -325,9 +348,12 @@ export function buildStands(
 
   return {
     group,
-    update(t, cheer) {
-      uniforms.uTime.value = t;
-      uniforms.uCheer.value = cheer;
+    update(mood) {
+      uniforms.uTime.value = mood.time;
+      uniforms.uCheer.value.fromArray(mood.cheer);
+      uniforms.uSad.value.fromArray(mood.sad);
+      uniforms.uTense.value.fromArray(mood.tense);
+      uniforms.uBall.value.fromArray(mood.ball);
     },
     setView(eye, distance) {
       group.worldToLocal(local.copy(eye));

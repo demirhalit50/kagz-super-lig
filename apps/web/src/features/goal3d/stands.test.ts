@@ -1,15 +1,8 @@
 import { InstancedMesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { fanGeometry, farFan, PART } from "./fans";
-import {
-  buildStands,
-  cheerAmount,
-  crowdSeats,
-  END_GAP,
-  SIDE_GAP,
-  STAND_ROWS,
-  standRows,
-} from "./stands";
+import { buildStands, crowdSeats, END_GAP, SIDE_GAP, STAND_ROWS, standRows } from "./stands";
+import { crowdMood } from "./crowd-mood";
 
 describe("3D tribün ve seyirci", () => {
   it("dört kenarda basamaklar; sahanın ve kale arkası kamerasının dışında", () => {
@@ -97,13 +90,19 @@ describe("3D tribün ve seyirci", () => {
     }
   });
 
-  it("golde seyirci zıplar, 6 sn'de söner; kavgada zıplamaz", () => {
-    expect(cheerAmount(99, 100)).toBe(0);
-    expect(cheerAmount(100, 100)).toBe(0);
-    expect(cheerAmount(100.3, 100)).toBeCloseTo(0.95);
-    expect(cheerAmount(103, 100)).toBeCloseTo(0.5);
-    expect(cheerAmount(106.1, 100)).toBe(0);
-    expect(cheerAmount(100.3, null)).toBe(0);
+  it("golde atanın tribünü coşar, yiyeninki susar; kale önündeki atakta herkes ayağa kalkar", () => {
+    const at = (t: number, ball: [number, number] = [0, 0]) =>
+      crowdMood(t, 1, 100, "home", ball, true);
+    expect(at(99).cheer).toEqual([0, 0]);
+    expect(at(101).cheer[0]).toBeGreaterThan(0.95);
+    expect(at(101).cheer[1]).toBe(0);
+    expect(at(103).sad).toEqual([0, 1]);
+    expect(at(103, [48, 2]).tense[0]).toBe(0);
+    expect(at(120)).toMatchObject({ cheer: [0, 0], sad: [0, 0], tense: [0, 0] });
+    expect(at(120, [48, 2]).tense[0]).toBe(1);
+    expect(at(120, [48, 30]).tense[0]).toBe(0);
+    // Canlı maçta saat hızlı akar, coşku gerçek süresini korur.
+    expect(crowdMood(110, 2.6, 100, "away", [0, 0], true).cheer[1]).toBeGreaterThan(0.6);
   });
 });
 
