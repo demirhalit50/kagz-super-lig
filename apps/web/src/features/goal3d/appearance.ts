@@ -331,7 +331,7 @@ vec3 outfit(vec3 p){
     // Örgü dokusu ve kıvrım: tasarımın rengine dokunmadan yalnızca ışığı.
     float fine=1.-smoothstep(.0012,.0038,fwidth(y));
     float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
-    float fold=clamp(117.*clothHeight(p),-1.,1.);
+    float fold=clamp(90.*clothHeight(p),-1.,1.);
     t.rgb*=(1.+.035*weave*fine)*(1.+.055*fold);
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
@@ -380,7 +380,7 @@ vec3 outfit(vec3 p){
       c=mix(c,uSecondary,max(band(d,.0036),band(d+.011,.0022)));
     }
   }
-  float fold=clamp(117.*clothHeight(p),-1.,1.);
+  float fold=clamp(90.*clothHeight(p),-1.,1.);
   float stitch=y-1.001+.008*cos(p.x*17.);
   c*=1.-.24*band(stitch,.002)-.11*band(stitch-.006,.001);
   c*=1.-.24*smoothstep(.132,.189,x)*(1.-smoothstep(.19,.24,x));

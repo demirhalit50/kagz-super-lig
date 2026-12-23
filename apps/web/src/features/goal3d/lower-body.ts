@@ -363,7 +363,7 @@ function buildGarment(spec: Garment, bones: BoneIndex): THREE.BufferGeometry {
     for (const [r, [y, inset]] of rings.entries()) {
       const ring = garmentRing(spec, side, y);
       const mid = ring.reduce((s, p) => [s[0]! + p[0] / N, s[1]! + p[1] / N], [0, 0]);
-      for (const [j, [x, z]] of ring.entries()) {
+      for (const [x, z] of ring) {
         const [dx, dz] = [x - mid[0]!, z - mid[1]!];
         const len = Math.max(0.01, Math.hypot(dx, dz));
         // Paça dış yanda bir parmak yukarıda, kenarı hafif dalgalı durur.
