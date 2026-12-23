@@ -35,7 +35,7 @@ const CUTS: Record<Haircut, Cut> = {
     front: 0.1,
     sweep: [0, 0, 0.1],
   },
-  afro: { fade: [0.02, 0.07], top: 0.036, side: 0.022, texture: 2, front: 0, sweep: [0, 0, 0] },
+  afro: { fade: [0.02, 0.07], top: 0.029, side: 0.017, texture: 2, front: 0, sweep: [0, 0, 0] },
   bun: { fade: [0.055, 0.125], top: 0.006, side: 0.004, texture: 1, front: 0, sweep: [0, 0.3, -1] },
   crop: {
     fade: [0.07, 0.142],
@@ -185,7 +185,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     s.vertexShader =
       headShape +
       hairRegion +
-      "attribute float layer;varying vec3 vRoot;varying float vTip;\n" +
+      "attribute float layer;varying vec3 vRoot,vCurl;varying float vTip;\n" +
       s.vertexShader
         .replace(
           "#include <beginnormal_vertex>",
@@ -196,6 +196,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
           `
     vRoot=position;vTip=layer;
     float len=hairLength(position);
+    vCurl=position+grow*len*layer;
     vec3 lay=uSweep-grow*dot(uSweep,grow);
     // Kökte dik çıkan tel, ucuna doğru tarandığı yöne yatar.
     vec3 transformed=shapeHead(position)+grow*(len*layer*(1.-.18*dot(lay,lay)*layer)+.0004)+lay*len*layer*layer;
@@ -204,7 +205,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     s.fragmentShader =
       softNoise +
       hairRegion +
-      "varying vec3 vRoot;varying float vTip;uniform vec3 uHair;\n" +
+      "varying vec3 vRoot,vCurl;varying float vTip;uniform vec3 uHair;\n" +
       s.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -215,6 +216,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     float px=length(fwidth(p));
     float close=1.-smoothstep(.0009,.0030,px);
     float kind=uComb.y,height,tel,lump;
+    vec3 tuft=p*300.;
     if(kind<.5){
       tel=soft(p*1250.);lump=soft(p*300.);
       height=.45+.8*mix(.6,tel,close);
@@ -223,13 +225,14 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
       vec3 dir=normalize(uSweep+vec3(0.,0.,1e-4));
       vec3 q=p+.0035*vec3(soft(p*85.+uComb.z)-.5,0.,soft(p*85.-uComb.z)-.5);
       q-=.91*dir*dot(q,dir);
-      lump=soft(q*230.+uComb.z);tel=soft(q*1050.);
+      tuft=q*420.;lump=soft(q*230.+uComb.z);tel=soft(q*1050.);
       height=.34+.72*lump+.34*(mix(.5,tel,close)-.5);
     }else if(kind<2.5){
-      vec3 q=p*vec3(1.,.9,1.)+.006*vec3(soft(p*150.+uComb.z),soft(p*150.+9.),soft(p*150.+31.));
+      // Kıvrım hacimdedir: gürültü telin ucundaki konumdan okunur, sütun gibi durmaz.
+      vec3 q=vCurl+.006*vec3(soft(p*150.+uComb.z),soft(p*150.+9.),soft(p*150.+31.));
       float a=1.-abs(2.*soft(q*135.)-1.),b=1.-abs(2.*soft(q*290.+5.)-1.);
-      lump=.62*a+.38*b;tel=soft(p*1000.);
-      height=.16+1.0*lump+.10*(mix(.5,tel,close)-.5);
+      tuft=q*330.;lump=.62*a+.38*b;tel=soft(p*1000.);
+      height=.42+.98*lump;
     }else{
       // Alından enseye uzanan örgü sıraları, aralarında deri görünür.
       float a=atan(p.x,p.y-.092)*4.15+.5;
@@ -248,13 +251,17 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     diffuseColor.a=clamp((a2-.32)/.4,0.,1.);
     float depth=mix(vTip,1.,1.-smoothstep(.001,.012,len));
     diffuseColor.rgb=uHair*(.30+.85*depth)*(.62+.40*lump+.42*mix(.5,tel,close));
-    float relief=(lump*.0030+tel*.0007*close)*smoothstep(.001,.012,len);
+    // Tutamın ışığı türevden değil gürültüden: katmanlar arasında türev kopar, siyah saç kumlanır.
+    vec3 bend=(vec3(soft(tuft),soft(tuft+17.),soft(tuft+41.))-.5)*smoothstep(.001,.010,len);
     `,
         )
         .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.66;",
+        )
+        .replace(
           "#include <normal_fragment_maps>",
-          `normal=normalize(vNormal);
-    normal=emboss(normal,-vViewPosition,relief,1.);`,
+          `normal=normalize(normalize(vNormal)+(viewMatrix*vec4(bend,0.)).xyz*(kind>1.5&&kind<2.5?.9:.62));`,
         );
   };
   return mat;

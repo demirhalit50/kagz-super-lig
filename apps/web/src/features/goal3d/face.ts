@@ -125,9 +125,9 @@ vec3 cornea(vec3 p){
 vec3 mouthInside(vec3 p){
  float x=abs(p.x),y=p.y;
  float tooth=abs(fract(p.x*118.)-.5);
- float edge=.0262+.002*tooth*tooth+.003*smoothstep(.01,.026,x);
+ float edge=.0288+.002*tooth*tooth+.004*smoothstep(.01,.026,x);
  float row=smoothstep(edge-.0005,edge+.0005,y);
- vec3 enamel=vec3(.70,.635,.53)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
+ vec3 enamel=vec3(.84,.70,.56)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
  // Üst dudağın gölgesi ve diş eti.
  enamel*=1.-.62*smoothstep(.031,.039,y);
  enamel=mix(enamel,vec3(.34,.12,.11),smoothstep(.0385,.041,y));
@@ -226,7 +226,7 @@ vec3 portraitColor(){
  float fold=x-(.0195+(.058-y)*.42);
  float foldLine=bell(fold,.0022)*smoothstep(.026,.038,y)*(1.-smoothstep(.052,.060,y));
  c*=1.-(.07+.10*age+.24*uJoy)*foldLine;
- relief-=foldLine*(.0002+.0006*age+.0012*uJoy);
+ relief-=foldLine*(.0002+.0004*age+.0003*uJoy);
  float brows=smoothstep(.126,.132,y)*(1.-smoothstep(.150,.156,y))*(1.-smoothstep(.030,.048,x))*front;
  float furrow=smoothstep(.2,1.,sin((y+.0016*sin(p.x*70.+uStructure.w*3.))*760.))*brows*smoothstep(.35,1.,age)*soft(vec3(p.x*60.,y*700.,2.));
  relief-=.00022*furrow;c*=1.-.05*furrow;

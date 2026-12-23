@@ -1,6 +1,7 @@
 import { bootGeometry, bootFinish } from "./boots";
 import { POSITIONS } from "@kagz/shared";
-import { haircut } from "./hair";
+import { HAIRCUTS } from "./face-look";
+import { hairPiece } from "./hair";
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { playerLook } from "./appearance";
@@ -98,36 +99,50 @@ it("aynı kimlik için yüz ve vücut ölçüleri korunur, kadroda farklı silü
   }
 });
 
-it.each([0, 1, 2, 3, 4, 5, 6])(
-  "saç modeli %s geçerli yüzeylere ve uzak plan sınırına sahiptir",
-  (style) => {
-    const g = haircut(style, 12.45);
-    if (style === 0 || style === 6) {
+it("ten koyulaştıkça saç ve göz de koyulaşır, her kesim kadrolarda görülür", () => {
+  const luma = (hex: number) => {
+    const c = new THREE.Color(hex);
+    return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+  };
+  const crowd = Array.from({ length: 600 }, (_, i) => playerLook("club-" + (i % 12) + "-p" + i));
+  expect(new Set(crowd.map((p) => p.style)).size).toBe(HAIRCUTS.length);
+  const mean = (tone: number, key: "skin" | "iris") => {
+    const group = crowd.filter((p) => p.tone === tone);
+    return group.reduce((sum, p) => sum + luma(p[key]), 0) / group.length;
+  };
+  for (const key of ["skin", "iris"] as const) {
+    expect(mean(0, key)).toBeGreaterThan(mean(1, key));
+    expect(mean(1, key)).toBeGreaterThan(mean(2, key));
+  }
+  // Camgöbeği göz yok: koyu tende iris her zaman kahverengi.
+  for (const p of crowd.filter((p) => p.tone === 2)) {
+    const iris = new THREE.Color(p.iris);
+    expect(iris.r).toBeGreaterThan(iris.b);
+  }
+  // Ağartılmış saç seyrek kalır.
+  const bleached = crowd.filter((p) => p.tone > 0 && luma(p.hair) > 0.15).length;
+  expect(bleached).toBeLessThan(crowd.length * 0.06);
+});
+
+it("topuz ve burgular geçerli yüzeydir, aynı tohumla aynı çıkar, uzakta azalır", () => {
+  for (const [style, name] of HAIRCUTS.entries()) {
+    const g = hairPiece(style, 12.45);
+    if (name !== "bun" && name !== "twists") {
       expect(g).toBeNull();
-      return;
+      continue;
     }
+    const again = hairPiece(style, 12.45)!;
+    expect(g!.getAttribute("position").array).toEqual(again.getAttribute("position").array);
     const index = g!.index!;
     expect(g!.userData.distantCount % 3).toBe(0);
-    expect(g!.userData.distantCount).toBeLessThan(index.count);
     expect(g!.userData.distantCount).toBeGreaterThan(0);
-    expect(index.array.every((i) => i < g!.getAttribute("position").count)).toBe(true);
-    for (const name of ["position", "normal", "uv", "color"]) {
-      expect(g!.getAttribute(name).array.every(Number.isFinite)).toBe(true);
+    expect(g!.userData.distantCount).toBeLessThan(index.count);
+    expect(index.array.every((i: number) => i < g!.getAttribute("position").count)).toBe(true);
+    for (const key of ["position", "normal", "uv", "color"]) {
+      expect(g!.getAttribute(key).array.every(Number.isFinite)).toBe(true);
     }
     g!.dispose();
-  },
-);
-
-it("iki kısa kesim aynı kimlikle tekrar üretilebilir ve uzaktan da görünür", () => {
-  const crop = haircut(1, 66.4)!;
-  const comb = haircut(1, 52.1)!;
-  const again = haircut(1, 66.4)!;
-  expect(crop.getAttribute("position").count).not.toBe(comb.getAttribute("position").count);
-  expect(crop.getAttribute("position").array).toEqual(again.getAttribute("position").array);
-  for (const g of [crop, comb, again]) {
-    expect(g.userData.distantCount).toBeGreaterThan(0);
-    expect(g.userData.distantCount).toBeLessThan(g.index!.count);
-    g.dispose();
+    again.dispose();
   }
 });
 

@@ -58,30 +58,42 @@ it("yüz geometrisi ortak, mimikler ve uzaklık düzeyi oyuncuya özeldir", asyn
   }
   for (const rig of [a, b]) rig.update(0, 0, 1, 0, new THREE.Vector3(0, 0, 2), true);
   const smile = left.morphTargetDictionary!.smile!;
-  expect(left.morphTargetInfluences![smile]).toBeGreaterThan(0);
-  expect(right.morphTargetInfluences![smile]).toBe(0);
+  expect(left.morphTargetInfluences![smile]).toBeGreaterThan(
+    right.morphTargetInfluences![smile]! + 0.2,
+  );
   expect(source.morphTargetInfluences![smile]).toBe(0);
   const eyes = a.group.getObjectByName("Eyes")!;
   a.setDistant!(true);
   a.setIdentity!("club-5-p15", "RM");
-  const hair = a.group.getObjectByName("HairDetail")!;
+  const hair = a.group.getObjectByName("HairShell") as THREE.Mesh;
+  const other = b.group.getObjectByName("HairShell") as THREE.Mesh;
   const headBone = a.group.getObjectByName("Head")!;
   const wideScale = headBone.scale.y;
   a.setIdentity!("club-5-p15", "CB");
   expect(headBone.scale.y).toBeLessThan(wideScale);
-  expect(a.group.getObjectByName("HairDetail")).toBe(hair);
+  expect(a.group.getObjectByName("HairShell")).toBe(hair);
   a.setIdentity!("club-5-p15", "RM");
   expect(headBone.scale.y).toBe(wideScale);
-  expect(hair.position.y).toBe(0);
+  // Uzaktaki baş paket modelin; kabuk ona göre kayar ve daha az katman çizer.
+  expect(hair.position.y).toBe(-FACE_OFFSET_Y);
+  expect(hair.geometry.index!.count).toBeLessThan(other.geometry.index!.count);
+  expect(hair.geometry.getAttribute("position")).toBe(other.geometry.getAttribute("position"));
   expect(left.visible).toBe(false);
   expect(eyes.visible).toBe(true);
   expect(right.visible).toBe(true);
   a.setDistant!(false);
   expect(left.visible).toBe(true);
   expect(eyes.visible).toBe(false);
-  expect(hair.position.y).toBe(FACE_OFFSET_Y);
-  a.setDistant!(true);
   expect(hair.position.y).toBe(0);
-  a.setDistant!(false);
-  expect(hair.position.y).toBe(FACE_OFFSET_Y);
+  // Yakında geometri bütün oyuncularda ortaktır.
+  expect(hair.geometry).toBe(other.geometry);
+});
+
+it("dinlenen yüz şaşkın değildir: kapak hafif iner, ağız kapalı kalır", () => {
+  for (let seed = 0; seed < 70; seed += 3.7) {
+    const rest = expression(1, seed, 0, 0, 30, undefined, 0);
+    expect(rest.widen).toBe(0);
+    expect(rest.jaw).toBeLessThan(0.02);
+    expect(rest.jaw).toBeLessThan(expression(1, seed, 7.5, 0.5, 30, undefined, 0).jaw);
+  }
 });

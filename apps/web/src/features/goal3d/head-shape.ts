@@ -51,7 +51,7 @@ vec3 shapeHead(vec3 p){
  float mouth=(1.-smoothstep(.012,.024,abs(y-.034)))*(1.-smoothstep(.027,.05,x))*front;
  p.x*=1.+mouth*(uDetail.z-1.);
  // Ağın dudak köşeleri aşağı bakar; dinlenen yüz küskün durmasın.
- p.y+=mouth*.0026*smoothstep(.009,.026,x);
+ p.y+=mouth*.0017*smoothstep(.009,.026,x);
  float lips=bell(y-.034,.0105)*(1.-smoothstep(.013,.028,x))*smoothstep(.07,.09,p.z);
  p.z+=lips*(.0008+.0042*uFace.y);
  // Dudak birleşimi yerinde kalır, dolgunluk yalnızca dış kenara gider.
