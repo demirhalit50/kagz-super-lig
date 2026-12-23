@@ -166,7 +166,7 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     follow: 0.44,
     loft: 1.3,
     wrap: 0.5,
-    opening: 0.34,
+    opening: 0.2,
     pitch: 0.2,
     plantWidth: 0.22,
     plantBack: -0.01,
