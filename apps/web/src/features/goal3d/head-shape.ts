@@ -1,12 +1,14 @@
 // Ortak düşey kaydırma, sıkıştırılmış yüzün dinlenme koordinatlarını değiştirmez.
 export const FACE_OFFSET_Y = -0.016;
 
+const bell = /* glsl */ `float bell(float d,float r){d/=r;return exp(-d*d);}`;
+
 /** Bağlanma pozundaki başı oyuncunun oranlarına getirir; saç kabuğu da aynı işlevi kullanır. */
 export const headShape = /* glsl */ `
 uniform vec3 uShape;
 uniform vec3 uDetail;
 uniform vec4 uFeatures,uStructure,uFace,uForm,uTone;
-float bell(float d,float r){d/=r;return exp(-d*d);}
+${bell}
 // Göz küresi ve kapak aynı eğimi paylaşır.
 vec3 shapeHead(vec3 p){
  float x=abs(p.x),y=p.y,side=sign(p.x);
@@ -16,7 +18,7 @@ vec3 shapeHead(vec3 p){
  float cheek=bell(x-.047,.023)*bell(y-.077,.018)*front;
  float lower=1.-smoothstep(.058,.105,y);
  // Çene yukarıdan aşağı daralır; köşeli ve ince çene arasındaki fark burada.
- p.x*=1.+jaw*(.46*uShape.x-.035)+(.028*uStructure.x-.01)*ramus;
+ p.x*=1.+jaw*(.62*uShape.x-.045)+(.028*uStructure.x-.01)*ramus;
  p.x+=side*cheek*(.0012+.0028*uStructure.x);
  p.z+=cheek*(.0032+.0026*uStructure.x);
  float hollow=bell(x-.050,.019)*bell(y-.047,.021)*front;
@@ -44,13 +46,16 @@ vec3 shapeHead(vec3 p){
  p.y+=.0028*nose*uStructure.y;
  float orbital=smoothstep(.068,.084,y)*(1.-smoothstep(.116,.142,y))*smoothstep(.001,.015,x)*(1.-smoothstep(.05,.072,x))*front;
  p.x+=side*orbital*uFeatures.y;
- p.y+=orbital*uFeatures.z*(x-.031);
+ p.y+=orbital*(uFeatures.z+.075)*(x-.031);
  p.y+=.0011*uStructure.w*side*orbital;
  float mouth=(1.-smoothstep(.012,.024,abs(y-.034)))*(1.-smoothstep(.027,.05,x))*front;
  p.x*=1.+mouth*(uDetail.z-1.);
+ // Ağın dudak köşeleri aşağı bakar; dinlenen yüz küskün durmasın.
+ p.y+=mouth*.0026*smoothstep(.009,.026,x);
  float lips=bell(y-.034,.0105)*(1.-smoothstep(.013,.028,x))*smoothstep(.07,.09,p.z);
  p.z+=lips*(.0008+.0042*uFace.y);
- p.y+=(y-.034)*lips*(.12+.42*uFace.y);
+ // Dudak birleşimi yerinde kalır, dolgunluk yalnızca dış kenara gider.
+ p.y+=sign(y-.034)*max(abs(y-.034)-.0045,0.)*lips*(.10+.62*uFace.y);
  // Kepçe duran kulağı başa yatır.
  float ear=max(x-.0735,0.)*smoothstep(.05,.062,y)*(1.-smoothstep(.118,.126,y));
  p.x-=side*ear*(.44-.36*uForm.w);
@@ -71,6 +76,7 @@ vec3 shapeNormal(vec3 p,vec3 n){
 
 /** Yumuşak değer gürültüsü: gözenek, kıl ve saç tutamı aynı işlevden. */
 export const softNoise = /* glsl */ `
+${bell}
 float hash3(vec3 p){
  p=fract(p*vec3(.1031,.1030,.0973));
  p+=dot(p,p.yzx+33.33);
@@ -109,9 +115,12 @@ float hairEdge(vec3 p){
  float x=abs(p.x);
  // Alnın ortası biraz önde, şakak köşeleri geride.
  float brow=p.y-uCut.x-.007*smoothstep(.014,.044,x)+.0012*sin(x*190.+uComb.z);
- float temple=.034+.011*smoothstep(.080,.125,p.y)+.034*smoothstep(.132,.172,p.y)-p.z;
+ float temple=.034+.011*smoothstep(.080,.125,p.y)+.034*smoothstep(.132,.172,p.y)
+              +.0055*bell(p.y-.112,.012)-.0055*bell(p.y-.093,.009)-p.z;
  float low=p.y-(.028+.044*smoothstep(-.058,-.012,p.z));
- return min(max(brow,temple),low);
+ // Alın ile şakak köşesi yuvarlak birleşir.
+ float k=clamp(.5+.5*(brow-temple)/.020,0.,1.);
+ return min(mix(temple,brow,k)+.020*k*(1.-k),low);
 }
 /** Yanlardaki kademeli kısaltma: 0 deri, 1 tam boy. Ensede sıfır daha aşağıda biter. */
 float hairCover(vec3 p){

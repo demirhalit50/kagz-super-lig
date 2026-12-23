@@ -17,7 +17,7 @@ export type Haircut = (typeof HAIRCUTS)[number];
 
 /** Açıktan koyuya değil, eski paletin sırasıyla: tanınan oyuncunun ten tonu yerinde kalır. */
 const SKINS = [
-  0xd6a88b, 0xe2bba0, 0x98694f, 0x7a5241, 0x553a30, 0xba8a6a, 0xe3b397, 0xa67a5e,
+  0xd2a78e, 0xdfbba4, 0x8f6856, 0x725146, 0x503933, 0xb48a71, 0xdeb29b, 0xa07a65,
 ] as const;
 /** Aynı sırayla ton: 0 açık, 1 buğday, 2 koyu. */
 const TONES = [0, 0, 2, 2, 2, 1, 0, 1] as const;
@@ -66,7 +66,7 @@ export function faceLook(
   // Ağartılmış saç koyu tende seyrek ama gerçek: kısa kesimde.
   const bleached = random() < 0.045 && [0, 2, 5].includes(style);
   const jitter = random();
-  const skin = blend(SKINS[picks.skin]!, tone === 2 ? 0x6b4a3c : 0xc99a78, 0.02 + 0.2 * jitter);
+  const skin = blend(SKINS[picks.skin]!, tone === 2 ? 0x6a4b40 : 0xc59a80, 0.02 + 0.2 * jitter);
   return {
     skin,
     hair: bleached ? 0xa88a5a : HAIR[tone][picks.hair]!,

@@ -18,9 +18,9 @@ type Cut = {
   sweep: [number, number, number];
 };
 const CUTS: Record<Haircut, Cut> = {
-  buzz: { fade: [0.045, 0.13], top: 0.0036, side: 0.0016, texture: 0, front: 0, sweep: [0, 0, 0] },
+  buzz: { fade: [0.066, 0.142], top: 0.0036, side: 0.0016, texture: 0, front: 0, sweep: [0, 0, 0] },
   sidePart: {
-    fade: [0.035, 0.105],
+    fade: [0.045, 0.115],
     top: 0.021,
     side: 0.0065,
     texture: 1,
@@ -28,7 +28,7 @@ const CUTS: Record<Haircut, Cut> = {
     sweep: [1.05, 0.1, -0.45],
   },
   curlyFade: {
-    fade: [0.07, 0.138],
+    fade: [0.076, 0.145],
     top: 0.021,
     side: 0.004,
     texture: 2,
@@ -38,7 +38,7 @@ const CUTS: Record<Haircut, Cut> = {
   afro: { fade: [0.02, 0.07], top: 0.036, side: 0.022, texture: 2, front: 0, sweep: [0, 0, 0] },
   bun: { fade: [0.055, 0.125], top: 0.006, side: 0.004, texture: 1, front: 0, sweep: [0, 0.3, -1] },
   crop: {
-    fade: [0.055, 0.13],
+    fade: [0.07, 0.142],
     top: 0.014,
     side: 0.0035,
     texture: 1,
@@ -227,9 +227,9 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
       height=.34+.72*lump+.34*(mix(.5,tel,close)-.5);
     }else if(kind<2.5){
       vec3 q=p*vec3(1.,.9,1.)+.006*vec3(soft(p*150.+uComb.z),soft(p*150.+9.),soft(p*150.+31.));
-      float a=1.-abs(2.*soft(q*165.)-1.),b=1.-abs(2.*soft(q*330.+5.)-1.);
+      float a=1.-abs(2.*soft(q*135.)-1.),b=1.-abs(2.*soft(q*290.+5.)-1.);
       lump=.62*a+.38*b;tel=soft(p*1000.);
-      height=.18+.95*lump+.22*(mix(.5,tel,close)-.5);
+      height=.16+1.0*lump+.10*(mix(.5,tel,close)-.5);
     }else{
       // Alından enseye uzanan örgü sıraları, aralarında deri görünür.
       float a=atan(p.x,p.y-.092)*4.15+.5;
@@ -239,8 +239,11 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
       height=1.12*lump-.16;
     }
     // Öndeki ve yandaki uçlar tek çizgide bitmez.
-    float edge=hairEdge(p)-.0045*(1.-lump)*smoothstep(.002,.008,uCut.w);
-    float a2=clamp((height-vTip)/.16+.5,0.,1.)*smoothstep(.0,.0012,edge)*smoothstep(.0003,.0009,len);
+    float edge=hairEdge(p)-(.0060*(1.-lump)+.0030*(1.-tel)*close)*smoothstep(.002,.008,uCut.w);
+    // Sıfıra inen yanda tel sayısı da azalır, deri boyası görünür.
+    float cover=mix(hairCover(p),1.,smoothstep(.128,.150,p.y));
+    height*=smoothstep(.48,.98,cover+.30*(tel-.5));
+    float a2=clamp((height-vTip)/.16+.5,0.,1.)*smoothstep(.0,.0030,edge)*smoothstep(.0003,.0012,len);
     if(a2<.32)discard;
     diffuseColor.a=clamp((a2-.32)/.4,0.,1.);
     float depth=mix(vTip,1.,1.-smoothstep(.001,.012,len));
@@ -333,14 +336,14 @@ export function hairPiece(style: number, seed: number) {
     }
   } else {
     // Kısa burgular: tepeden çıkar, ağırlıkla yana ve öne devrilir.
-    const count = 92;
+    const count = 150;
     for (let i = 0; i < count; i++) {
       const az = i * 2.39996,
         h = 1 - ((i + 0.5) / count) * 0.62,
         r = Math.sqrt(1 - h * h);
       const out = new V(Math.sin(az) * r, h, Math.cos(az) * r);
       const root = new V(out.x * 0.07, 0.123 + out.y * 0.08, 0.004 + out.z * 0.086);
-      const length = 0.03 + 0.017 * rand(),
+      const length = 0.026 + 0.02 * rand(),
         lean = new V(rand() - 0.5, 0, rand() - 0.4).multiplyScalar(0.02),
         wave = rand() * 6.28;
       const drop = 0.014 + 0.012 * rand();
@@ -357,11 +360,11 @@ export function hairPiece(style: number, seed: number) {
                 0.0016 * Math.cos(t * 9 + wave),
               ),
             ),
-        (t) => (0.0048 + 0.0007 * Math.sin(t * 34 + wave)) * (1 - 0.75 * Math.pow(t, 6)) + 0.0003,
+        (t) => (0.0036 + 0.0005 * Math.sin(t * 34 + wave)) * (1 - 0.6 * Math.pow(t, 8)) + 0.0002,
         5,
         9,
       );
-      if (i === 45) distantCount = indices.length;
+      if (i === 74) distantCount = indices.length;
     }
   }
   const g = new THREE.BufferGeometry();

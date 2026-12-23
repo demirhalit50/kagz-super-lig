@@ -302,13 +302,14 @@ vec3 outfit(vec3 p){
     float neck=length(vec2(x,(p.z+.036)*.87));
     float edge=1.447+1.44*neck;
     float line=y-edge;
-    if(line>0. || y>1.59) {
+    // Uzak başın çenesi de yaka yüksekliğindedir; kumaş rengine girmesin.
+    if(line>0. || y>1.59 || (y>1.55 && p.z>.01)) {
       if(!uHighFace)return faceColor(p);
       neckSkin=true;
       // Köprücük kemiğinden kulağa uzanan iki kas ve gırtlak.
       float front=smoothstep(-.088,.002,p.z);
       float tendon=x-(.018+.39*(y-1.515));
-      float tone=.84-.40*smoothstep(1.522,1.599,y)*(.85+.15*front);
+      float tone=.94-.34*smoothstep(1.522,1.599,y)*(.85+.15*front);
       tone+=front*(.105*ovalShade(vec2(tendon,0.),vec2(.009,1.))-.10*ovalShade(vec2(tendon+.013,0.),vec2(.008,1.)));
       tone+=front*(.105*ovalShade(vec2(x,y-1.55),vec2(.012,.014))-.18*ovalShade(vec2(x,y-1.521),vec2(.020,.014)));
       tone*=.77+.23*smoothstep(0.,.009,line);
@@ -708,7 +709,7 @@ export function dressPlayer(
             "#include <opaque_fragment>",
             // Tenin altından geçen ışık: gölgede kalan yer sıcak kırmızıya kayar, ten canlı durur.
             `float lum=dot(outgoingLight,vec3(.299,.587,.114));
-      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.16,.055,.03)*(1.-smoothstep(.05,.6,lum)),skinPart);
+      outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.06,.98,.95)+diffuseColor.rgb*vec3(.10,.048,.034)*(1.-smoothstep(.05,.6,lum)),skinPart);
       #include <opaque_fragment>`,
           );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");
@@ -829,7 +830,7 @@ export function dressPlayer(
       profile.uHighFace.value = !distant;
     }
     // Uzaktaki paket başı biraz yukarıdadır; kabuk ve parça ona göre kayar.
-    if (short) short.visible = !face && grown;
+    if (short) short.visible = (distant || !face) && grown;
     if (shell) {
       shell.visible = grown;
       shell.position.y = distant ? -FACE_OFFSET_Y : 0;

@@ -41,22 +41,24 @@ export function expression(
   const alert = (1 - smooth(distance, 1, 10)) * (1 - joy);
   const breath = 0.5 + 0.5 * Math.sin(t * 5 + seed);
   const effort = Math.max(run, strain);
-  const focus = (1 - joy) * Math.min(0.94, 0.09 + 0.35 * alert + 0.65 * effort);
+  /** Oyuncunun kendi duruşu: kimi daha kısık bakar, kiminin dudak köşesi yukarıdadır. */
+  const calm = (seed * 1.37) % 1;
+  const focus = (1 - joy) * Math.min(0.94, 0.12 + 0.35 * alert + 0.65 * effort);
   const jaw =
-    0.019 +
-    0.04 * breath +
+    0.012 * breath * (1 - run) +
     (0.12 + 0.12 * breath) * effort +
     0.11 * fatigue +
     0.14 * strain +
     joy * (0.36 + 0.135 * Math.sin(progress * 16));
   return {
     blink,
-    widen: (1 - blink) * Math.max(0, 0.52 - 0.25 * effort - 0.16 * joy),
-    squint: (1 - blink) * (0.05 * alert + 0.14 * effort + 0.12 * joy),
+    // Dinlenirken kapak irisin üstünü örter; ağın kendi açıklığı şaşkın bakar.
+    widen: (1 - blink) * 0.16 * joy * (1 - Math.min(1, progress * 2)),
+    squint: (1 - blink) * Math.min(1, 0.11 + 0.15 * calm + 0.05 * alert + 0.2 * effort + 0.3 * joy),
     focus,
     lift: joy * 0.72 + (1 - joy) * alert * (1 - effort) * 0.19,
     jaw: Math.min(0.86, jaw),
-    smile: joy * 0.64,
+    smile: joy * 0.64 + (1 - joy) * (0.1 + 0.12 * calm) * (1 - 0.6 * effort),
     grin: joy * 0.29,
   };
 }
@@ -88,7 +90,6 @@ varying vec2 vSurface;
 
 const headFragment = /* glsl */ `
 ${softNoise}
-float bell(float d,float r){d/=r;return exp(-d*d);}
 ${hairRegion}
 varying vec3 vRest;
 varying vec2 vSurface;
@@ -126,7 +127,7 @@ vec3 mouthInside(vec3 p){
  float tooth=abs(fract(p.x*118.)-.5);
  float edge=.0262+.002*tooth*tooth+.003*smoothstep(.01,.026,x);
  float row=smoothstep(edge-.0005,edge+.0005,y);
- vec3 enamel=vec3(.60,.555,.48)*(.78+.22*smoothstep(0.,.09,.5-tooth))*(1.-.72*smoothstep(.008,.024,x));
+ vec3 enamel=vec3(.70,.635,.53)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
  // Üst dudağın gölgesi ve diş eti.
  enamel*=1.-.62*smoothstep(.031,.039,y);
  enamel=mix(enamel,vec3(.34,.12,.11),smoothstep(.0385,.041,y));
@@ -166,7 +167,7 @@ vec3 portraitColor(){
  float cover=smoothstep(-.0012,.0045,edge)*(1.-earness)*hairCover(p);
  float roots=mix(.78,.55+.75*soft(p*1250.),close);
  float shaved=step(uCut.w,.0005);
- float density=clamp(cover*roots*1.25,0.,1.)*mix(1.,.34,shaved);
+ float density=clamp(cover*roots*1.2,0.,.94)*mix(1.,.34,shaved);
  c=mix(c,mix(uHair*.55+uSkin*.05,uSkin*vec3(.50,.52,.56),shaved*.6),density);
  relief+=cover*soft(p*900.)*.0002*close;
 
@@ -183,7 +184,7 @@ vec3 portraitColor(){
  c=mix(c,mix(c*vec3(.85,.60,.56),vec3(.016,.011,.010),upper),rim*mix(.55,.9,upper));
  // Göz altı: yaşla belirginleşen torba ve morluk.
  c*=mix(vec3(1.),vec3(.84,.76,.80),(.30+.55*age)*oval(vec2(eye.x+.003,eye.y+.0105),vec2(.014,.0048)));
- relief-=.0005*(.3+.9*age)*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
+ relief-=.00022*age*bell(eye.y+.0165-3.5*eye.x*eye.x,.0014)*(1.-smoothstep(.010,.017,abs(eye.x)));
 
  // Kaş: içte yukarı, dışa doğru yatan kıllar; kenarı seyrelir.
  float t=clamp((x-.009)/.046,0.,1.);
@@ -191,10 +192,10 @@ vec3 portraitColor(){
  float lean=mix(1.3,.16,smoothstep(0.,.45,t));
  float hairU=(x-(y-arch)*min(1./lean,5.)*.55);
  float strand=soft(vec3(hairU*1350.,(y-arch)*mix(150.,900.,smoothstep(.1,.6,t)),1.));
- float thick=(.0040-.0024*t*t)*uDetail.y*smoothstep(-.02,.16,t+.03);
- float body=1.-smoothstep(thick*.45,thick*1.18,abs(y-arch)+(strand-.5)*.0014*close);
- body*=smoothstep(.0085,.0135,x)*(1.-smoothstep(.048,.057,x));
- float hairs=mix(.80,.42+.75*smoothstep(.25,.72,strand),close);
+ float thick=(.0050-.0030*t*t)*uDetail.y*(.55+.45*smoothstep(0.,.22,t));
+ float body=1.-smoothstep(thick*.30,thick*1.22,abs(y-arch)+(strand-.5)*.0016*close);
+ body*=smoothstep(.0070,.0165,x+(strand-.5)*.004)*(1.-smoothstep(.044,.057,x));
+ float hairs=mix(.80,.60+.42*smoothstep(.2,.75,strand),close);
  c=mix(c,mix(uHair*.62,uSkin*.10,.18),clamp(body*hairs,0.,.94));
  relief+=.0004*body*strand*close;
 
@@ -207,7 +208,7 @@ vec3 portraitColor(){
  // Dudaklar: kenarı yumuşak, alt dudak daha dolgun ve ıslak.
  float lx=x/uDetail.z,u=clamp(lx/.0265,0.,1.);
  float seam=.0340+.0011*sin(u*6.)-.0004;
- float up=(.0064+.0010*sin(u*7.))*(1.-u*u);
+ float up=(.0060+.0010*sin(u*7.))*(1.-u*u);
  float down=.0084*(1.-u*u*u);
  float d=y-seam;
  float lip=smoothstep(-down-.0011,-down+.0010,d)*(1.-smoothstep(up-.0009,up+.0009,d))
@@ -227,10 +228,10 @@ vec3 portraitColor(){
  c*=1.-(.07+.10*age+.24*uJoy)*foldLine;
  relief-=foldLine*(.0002+.0006*age+.0012*uJoy);
  float brows=smoothstep(.126,.132,y)*(1.-smoothstep(.150,.156,y))*(1.-smoothstep(.030,.048,x))*front;
- float furrow=smoothstep(.62,1.,sin((y+.0011*sin(x*85.+uStructure.w*3.))*930.))*brows*age;
- relief-=.00035*furrow;c*=1.-.07*furrow;
+ float furrow=smoothstep(.2,1.,sin((y+.0016*sin(p.x*70.+uStructure.w*3.))*760.))*brows*smoothstep(.35,1.,age)*soft(vec3(p.x*60.,y*700.,2.));
+ relief-=.00022*furrow;c*=1.-.05*furrow;
  float crow=smoothstep(.72,1.,sin(atan(y-.099,x-.040)*17.))*oval(vec2(x-.056,y-.099),vec2(.006,.010))*(age*.7+uJoy);
- relief-=.0004*crow;c*=1.-.12*crow;
+ c*=1.-.10*crow;
 
  // Sakal: tıraş gölgesinden gür sakala. Yanakta seyrek, çenede sık.
  float wob=(soft(p*330.)-.5)*.006+(soft(p*1100.)-.5)*.003*close;
@@ -241,12 +242,12 @@ vec3 portraitColor(){
  float full=max(jawHair*(1.-lip),max(lipHair*(1.-lip),soul));
  float goatee=max(lipHair*(1.-lip),max(soul,jawHair*(1.-smoothstep(.018,.034,x))*(1.-lip)));
  float mask=uBeard>2.5&&uBeard<3.5?goatee:full;
- float kil=soft(vec3((x*1.+y*.25)*1300.,y*420.,z*500.));
+ float kil=soft(vec3((x+y*.25)*1500.,y*430.,z*900.));
  float amount=uBeard<.5?.10:uBeard<1.5?.34:uBeard<2.5?.93:uBeard<3.5?.80:.62;
  float grown=smoothstep(.5,.9,amount);
- float cov=mask*mix(amount,clamp(amount*(.62+.75*kil),0.,1.),close);
+ float cov=mask*mix(amount,clamp(amount*(.80+.38*kil),0.,1.),close);
  // Kısa sakalda kıl dibi deriden mavi-gri görünür.
- vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.45+.45*kil),grown);
+ vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
  c=mix(c,beardInk,clamp(cov,0.,.96));
  relief+=mask*grown*kil*.0007*close;
  relief+=pore*.00010*close*(1.-lip);
@@ -270,7 +271,7 @@ export function blendNeck(shader: string, area: string) {
       vec3 radial=vec3(q.x,-.009,q.z+.021);
       vec3 neckNormal=normalize(transpose(mat3(uViewToHead))*radial);
       normal=normalize(mix(normal,neckNormal,join));
-      float tone=.74-.21*smoothstep(-.052,.012,q.z);
+      float tone=.88-.20*smoothstep(-.052,.012,q.z);
       diffuseColor.rgb=mix(diffuseColor.rgb,uSkin*tone,join);
       roughnessFactor=mix(roughnessFactor,.72,join);
     }
