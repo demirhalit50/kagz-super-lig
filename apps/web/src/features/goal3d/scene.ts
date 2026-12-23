@@ -820,7 +820,7 @@ export function createGoalScene(
       const rebound = hit ? 1 - THREE.MathUtils.smoothstep(hit.age, 0.08, 0.65) : 0;
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
-      ball.mesh.visible = !(record as PlayFrame).hidden || !!held?.weight;
+      ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
       ball.mesh.position.set(
         hit ? THREE.MathUtils.lerp(bx, hit.side * (PITCH_L / 2 + hit.depth), rebound) : bx,
         radius + ballHeight,

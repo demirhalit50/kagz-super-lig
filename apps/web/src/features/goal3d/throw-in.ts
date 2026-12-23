@@ -144,13 +144,27 @@ export function planThrows(
     const pace = clamp((release - picked) / RAISE, 0.45, 1);
     const who = leg.b.who;
     const span = Math.hypot(leg.b.x - x, leg.b.y - y);
+    const [rx, ry] = who
+      ? spotOf(frames[Math.min(last, Math.round(land / interval))]!, who.side, who.slot)
+      : [leg.b.x, leg.b.y];
+    // Topu sırtının arkasında sürecek alıcı göğsüyle almaz: top gövdesinin içinden geçerdi.
+    const front = (leg.b.x - rx) * (x - leg.b.x) + (leg.b.y - ry) * (y - leg.b.y) > 0;
     const chest =
       !!who &&
       who.side === e.side &&
       !long &&
+      front &&
       span > 65 &&
-      (e.seq + who.slot) % 3 !== 0 &&
+      (e.seq + who.slot) % 4 !== 0 &&
       (legs[index + 1]?.a.t ?? Infinity) > land + 0.8;
+    // Göğse gelen top ayağın önüne değil, gövdenin atana bakan yüzüne değer. Uzakta kalan alıcı
+    // topa zaten bir adımla yetişir (play-track.ts › lunge).
+    const target = { x: leg.b.x, y: leg.b.y };
+    if (chest) {
+      const gap = Math.max(6, Math.hypot(rx - leg.b.x, ry - leg.b.y));
+      target.x += ((rx - leg.b.x) * 6) / gap + ((x - leg.b.x) / span) * 3;
+      target.y += ((ry - leg.b.y) * 6) / gap + ((y - leg.b.y) / span) * 3;
+    }
     const receiver = who && who.side === e.side ? { ...who, chest } : undefined;
     const before = frames[Math.max(0, Math.round((release - 1) / interval))]!;
     const movers: ThrowScene["movers"] = [];
@@ -200,7 +214,7 @@ export function planThrows(
       runY,
       long,
       pace,
-      target: { x: leg.b.x, y: leg.b.y },
+      target,
       ...(receiver ? { receiver } : {}),
       movers,
     });
@@ -302,12 +316,12 @@ export function throwBall(
     // Göğüste yumuşayan top ayağın önüne düşer.
     const age = t - s.land;
     const height = Math.max(0, CHEST + 0.5 * age - 4.905 * age * age);
-    return { x, z, height, weight: 0, lift: 1 - smooth(0.5, 0.65, age) };
+    return { x, z, height, weight: 1 - smooth(0.1, 0.65, age), lift: 1 - smooth(0.5, 0.65, age) };
   }
   const seconds = land - s.release;
   const height = arc(RELEASE_HEIGHT - 0.11, chest ? CHEST : 0.1, seconds, u);
-  const weight = 1 - smooth(0.72, 1, u);
-  return { x, z, height, weight, lift: chest && met >= s.land ? 1 : weight };
+  const weight = chest && met >= s.land ? 1 : 1 - smooth(0.72, 1, u);
+  return { x, z, height, weight, lift: weight };
 }
 
 export function throwActs(

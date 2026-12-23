@@ -953,7 +953,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         (cue?.kind === "control" || cue?.kind === "cut" || cue?.kind === "carry")
       )
         act = undefined;
-      if (set && (act?.kind === "throwIn" || act?.kind === "receive" || set.kind === "claim"))
+      if (
+        set &&
+        (act?.kind === "throwIn" ||
+          act?.kind === "receive" ||
+          set.kind === "claim" ||
+          set.kind === "chest")
+      )
         act = undefined;
       const walk =
         step && step.steps?.pose && (!act || act === step.action || act.kind === "receive")
