@@ -51,7 +51,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       active.add(name);
     }
   }
-  const laces = { kind: "instep", opening: 0.13, pitch: 0.38 } as const;
+  const laces = { kind: "instep", opening: 0.13, pitch: 0.38, touch: -0.029 } as const;
   const feet = footwork(root, remember);
   function bend(name: string, weight: number, x: number, y = 0, z = 0) {
     const j = joints.get(name);
@@ -734,7 +734,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const plan = a.technique;
     const hurry = plan?.hurry ?? 0,
       run = plan?.run ?? 0;
-    const inside = plan?.kind === "placed" ? 1 : 0;
+    const inside = plan?.inside ?? 0;
     const low = plan?.kind === "low" ? 1 : 0;
     const outside = plan?.kind === "outside" ? 1 : 0;
     const reach = plan ? plan.back * (style?.cadence ?? 1) * (1 - 0.07 * fatigue) : 1;
@@ -855,7 +855,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       (0.3 + 0.2 * carry) * chest -
       0.43 * elevation -
       0.23 * finish +
-      (0.12 * low + 0.065 * run) * load;
+      (0.12 * low + 0.065 * run) * load +
+      (plan?.lean ?? 0) * plant;
     // Karşı omuz gerilme sırasında vuran kalçadan uzaklaşır. Göğüs
     // kalçayı izlerken denge kolu geriye, diğer kol öne gelir.
     const coilAngle = plan ? (0.69 + 0.11 * (style?.shoulder ?? 1)) * reach : 0.64;
@@ -871,7 +872,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         ((plan ? 0.08 : 0.2) * coil +
           0.115 * plant -
           (plan ? 0.16 : 0.31) * chest +
-          0.1 * (plan?.bank ?? 0) * load -
+          0.1 * (plan?.bank ?? 0) * load +
+          (plan?.tilt ?? 0) * plant -
           0.085 * extend),
     );
     bend("spine_02", w, 0.06, shoulders * 0.29, -foot * 0.045);
@@ -931,7 +933,6 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         wind,
       );
       const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055, 0.18, phase));
-      const cross = plan.kind === "placed" ? 3.7 : plan.kind === "outside" ? -1.8 : 0.95;
       // Dairesel salınımın en gerisinde yatay hareket yavaşlar.
       const arc = Math.sin(Math.min(1.52, -back * 19));
       const exit = Math.sin(Math.min(1.52, through * 16.5));
@@ -946,8 +947,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           stance.yaw,
           stance.x,
           stance.z,
-          foot * cross * (arc * 0.054 - exit * 0.037),
-          0.53 * arc ** 2 * plan.back + (0.28 * exit ** 2 + 0.045 * exit) * plan.follow,
+          foot * plan.wrap * (arc * 0.046 - exit * 0.037),
+          0.53 * arc ** 2 * plan.back + (0.28 * exit ** 2 + 0.045 * exit) * plan.follow * plan.loft,
           travel + 0.002 * contact,
           w,
           lock,

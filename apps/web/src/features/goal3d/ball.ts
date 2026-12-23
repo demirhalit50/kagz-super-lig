@@ -1,3 +1,4 @@
+import { ballSpin } from "./shot-kinds";
 import type { DrivenShot } from "./strike";
 import * as THREE from "three";
 
@@ -132,11 +133,10 @@ export function createBall() {
     else if (distance > 0) {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
-      const curve = shot?.kind === "placed" || shot?.kind === "outside";
-      axis.y = distance * (curve ? Math.sign(shot.bend) * 1.35 : air * 0.27);
-      // Az dönüşlü serbest vuruş 25 metrede yaklaşık yarım tur döner.
-      const spin = shot?.kind === "knuckle" ? 0.014 : curve ? 0.32 : 1 - 0.78 * air;
-      mesh.rotateOnWorldAxis(axis.normalize(), (spin * distance) / BALL_R);
+      const spin = ballSpin(shot, air);
+      axis.multiplyScalar(spin.roll).setY(distance * spin.side);
+      if (axis.lengthSq() > 0)
+        mesh.rotateOnWorldAxis(axis.normalize(), (spin.rate * distance) / BALL_R);
     }
     mesh.position.set(x, r + height, z);
   }

@@ -14,7 +14,14 @@ export function approachPlan(depth: number, side: number, runUp: boolean, plan: 
   const speed = 1.38 + pace * 0.59 + plan.follow * 0.24;
   // Süratte topu geçmemek için ilk adımı geliş mesafesine yay.
   const stride = runUp ? 0.89 : clamp((depth - 0.123 - 0.18 * speed) / 2, 0.235, 1.6);
-  const slope = runUp ? -0.32 : clamp(side / Math.max(0.95, stride * 2), -0.615, 0.615);
+  const slope = runUp
+    ? -Math.tan(plan.angle)
+    : clamp(
+        // Kayıttaki geliş yönünü türün açısına doğru biraz çek.
+        side / Math.max(0.95, stride * 2) - 0.3 * Math.tan(plan.angle),
+        -0.615,
+        0.615,
+      );
   return { speed, stride, slope, pace };
 }
 export type ApproachPlan = ReturnType<typeof approachPlan>;
@@ -91,7 +98,7 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     (0.085 + pace * 0.15) * Math.sin(Math.PI * swing) + 0.13 * Math.sin(Math.PI * recover),
     0.47 * ease(-0.62 - 0.075 * sprint, -0.49 - 0.075 * sprint, t) * (1 - ease(-0.49, -0.26, t)) +
       0.92 * push * (1 - recover),
-    mix(-Math.atan(slope), -0.067, swing),
+    mix(-Math.atan(slope), -0.067 - plan.toe, swing),
   );
   const gathering = ease(-0.803 - 0.035 * sprint, -0.46, t);
   const trail = (1 - gathering) * stride * (2 - 0.28 * sprint);
