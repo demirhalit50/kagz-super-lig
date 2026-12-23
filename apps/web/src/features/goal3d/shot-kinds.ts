@@ -48,6 +48,8 @@ interface Style {
   /** Göğsün öne (+) ya da geriye (−) yatışı, destek tarafına yaslanma (rad). */
   lean: number;
   tilt: number;
+  /** Temasta kalçanın toptan destek tarafına çekilmesi (m). */
+  away: number;
   /** Koşunun şut hattıyla açısı (rad). */
   angle: number;
   /** Yolun en çok yana açılması / uzunluğu. Pozitif: vuran ayağın dışına. */
@@ -68,7 +70,8 @@ const LACES: Style = {
   toe: 0,
   inside: 0,
   lean: 0.07,
-  tilt: 0.05,
+  tilt: 0.17,
+  away: 0.075,
   angle: 0.42,
   arc: -0.01,
   touch: -0.057,
@@ -85,7 +88,8 @@ const INSIDE: Style = {
   toe: 0.05,
   inside: 1,
   lean: -0.03,
-  tilt: 0.075,
+  tilt: 0.14,
+  away: 0.06,
   angle: 0.66,
   arc: -0.076,
   touch: -0.108,
@@ -97,6 +101,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
   // Göğüs topun üzerine kapanır, ayak yere yakın uzar.
   low: {
     ...LACES,
+    tilt: 0.15,
+    away: 0.06,
     follow: 0.78,
     loft: 0.62,
     opening: 0.435,
@@ -115,6 +121,7 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     plantWidth: 0.222,
     lean: 0.02,
     tilt: 0.02,
+    away: 0.0,
     angle: 0.12,
     arc: 0.056,
     touch: 0.054,
@@ -131,7 +138,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     plantWidth: 0.226,
     plantBack: -0.03,
     lean: 0.13,
-    tilt: 0.02,
+    tilt: 0.05,
+    away: 0.02,
     angle: 0.16,
     arc: 0,
     touch: -0.04,
@@ -145,7 +153,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     wrap: 5.6,
     opening: 0.86,
     pitch: 0.26,
-    tilt: 0.13,
+    tilt: 0.27,
+    away: 0.13,
     angle: 0.8,
     arc: -0.092,
     touch: -0.092,
@@ -162,7 +171,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     plantWidth: 0.22,
     plantBack: -0.01,
     lean: -0.17,
-    tilt: 0.03,
+    tilt: 0.07,
+    away: 0.03,
     angle: 0.24,
     arc: 0,
     touch: -0.045,
@@ -175,7 +185,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     wrap: 2,
     opening: 0.94,
     lean: 0.05,
-    tilt: 0.03,
+    tilt: 0.06,
+    away: 0.02,
     angle: 0.3,
     arc: -0.02,
   },
@@ -188,7 +199,8 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     opening: 0.03,
     pitch: 0.06,
     lean: 0.09,
-    tilt: 0,
+    tilt: 0.02,
+    away: 0.0,
     angle: 0.08,
     arc: 0,
     touch: -0.012,
@@ -306,7 +318,7 @@ export function flutter(kind: StrikeKind | undefined, u: number): [number, numbe
   if (kind !== "knuckle") return [0, 0];
   const w = 16 * u ** 2 * (1 - u) ** 2;
   return [
-    w * (0.27 * Math.sin(12 * u) - 0.12 * Math.sin(19 * u)),
+    w * (0.24 * Math.sin(12 * u) - 0.11 * Math.sin(19 * u)),
     w * 0.055 * Math.sin(15.5 * u + 0.8),
   ];
 }
@@ -424,4 +436,10 @@ export function runOff(
     weight: 1 - settle * settle * (3 - 2 * settle),
     height: Math.max(0, height),
   };
+}
+
+/** Takip savuruşunun yüksekliği (m) ve bunun için inişten önce kazanılan süre (maç sn). */
+export function followArc(plan: { follow: number; loft: number }) {
+  const swing = plan.follow * plan.loft;
+  return { height: 0.47 * swing, hold: 0.05 * Math.min(1.25, swing) };
 }

@@ -1,3 +1,4 @@
+import { followArc } from "./shot-kinds";
 import { cheerPose, type CheerPose } from "./cheer";
 import type { Signal } from "./intent";
 import type { MatchPosture } from "./match-posture";
@@ -839,7 +840,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         0,
         -sign *
           (hit
-            ? 1.05 - 0.33 * follow - 0.2 * balance
+            ? 1.05 - (plan ? 0.52 : 0.33) * follow * (1 - finish) - 0.2 * balance
             : 0.9 -
               0.88 * coil * spread +
               0.77 * chest -
@@ -902,8 +903,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   function meetBall(a: ClipAction, phase: number, planted = false) {
     const stance = a.stance;
     if (!stance) return;
+    const { height: rise, hold } = a.technique ? followArc(a.technique) : { height: 0, hold: 0 };
     const w = a.technique
-      ? ramp(-0.153, -0.075, phase) * (1 - ramp(0.053, 0.152, phase))
+      ? ramp(-0.153, -0.075, phase) * (1 - ramp(0.053 + hold, 0.152 + hold, phase))
       : ramp(-0.105, -0.052, phase) * (1 - ramp(0.049, 0.122, phase));
     if (!w && !a.technique) return;
     const foot = a.kick?.foot ?? -1;
@@ -932,10 +934,10 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         0.65 + (planted ? 0.22 : 0.18) * plan.back,
         wind,
       );
-      const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055, 0.18, phase));
+      const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055 + hold, 0.18 + hold, phase));
       // Dairesel salınımın en gerisinde yatay hareket yavaşlar.
       const arc = Math.sin(Math.min(1.52, -back * 19));
-      const exit = Math.sin(Math.min(1.52, through * 16.5));
+      const exit = Math.sin(Math.min(1.52, through * (16.5 - 60 * hold)));
       const travel =
         -arc * (0.51 + 0.19 * power) * plan.back +
         exit * Math.min(0.79 * plan.follow, 0.052 * speed);
@@ -948,7 +950,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           stance.x,
           stance.z,
           foot * plan.wrap * (arc * 0.046 - exit * 0.037),
-          0.53 * arc ** 2 * plan.back + (0.28 * exit ** 2 + 0.045 * exit) * plan.follow * plan.loft,
+          0.53 * arc ** 2 * plan.back + (0.87 * exit ** 2 + 0.13 * exit) * rise,
           travel + 0.002 * contact,
           w,
           lock,
