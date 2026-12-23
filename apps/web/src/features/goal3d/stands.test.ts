@@ -75,14 +75,19 @@ describe("3D tribün ve seyirci", () => {
 
   it("seyirci gövdesi: ayaklar yerde, bölgeleri ayrı, telefonda binlercesi çizilecek kadar hafif", () => {
     for (const [g, most] of [
-      [fanGeometry(), 760],
+      // Yakın model yalnızca kameranın çevresinde çizilir (telefonda daha dar bir çevrede).
+      [fanGeometry(), 1200],
       [farFan(), 110],
     ] as const) {
       const parts = new Set<number>(g.getAttribute("part").array);
       for (const p of [PART.skin, PART.hair, PART.trousers, PART.shirt, PART.sleeve, PART.scarf])
         expect(parts).toContain(p);
       g.computeBoundingBox();
-      expect(g.boundingBox!.min.y).toBeGreaterThan(-0.1);
+      // Eldeki bayrak bağlanma pozunda aşağı sarkar; ayaklar ve gövde yerin üstünde.
+      const at = g.getAttribute("position");
+      const limb = g.getAttribute("limb");
+      for (let i = 0; i < at.count; i++)
+        if (limb.getX(i) < 14) expect(at.getY(i)).toBeGreaterThan(-0.1);
       expect(g.boundingBox!.max.y).toBeGreaterThan(1.65);
       expect(g.boundingBox!.max.y).toBeLessThan(1.8);
       expect(g.index!.count / 3).toBeLessThan(most);

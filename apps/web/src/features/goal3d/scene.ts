@@ -1041,9 +1041,9 @@ export function createGoalScene(
         const rig = mascots[side];
         if (!rig) continue;
         const { group } = rig;
-        const onAir = airing?.kind === "mascot" && airing.side === side;
+        const onAir = airing?.kind === "mascot" && airing.side === side ? airing.from : undefined;
         const zoom = Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 9);
-        const near = onAir || camera.position.distanceTo(group.position) * zoom < 13;
+        const near = onAir !== undefined || camera.position.distanceTo(group.position) * zoom < 13;
         rig.update(t, { cheerT, cheerSide, onAir }, live ? LIVE_PACE : 1, near);
         if (group.visible)
           shadows.put(

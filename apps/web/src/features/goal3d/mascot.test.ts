@@ -41,6 +41,12 @@ describe("maskotun hareketi", () => {
     expect(mascotAt("away", 103, cue).pose.upperL[1]).toBeGreaterThan(0.5);
     const after = 100 + JOY + 4;
     expect(mascotAt("home", after, cue)).toEqual(mascotAt("home", after, quiet));
+    // Sevincin ve üzüntünün sonunda olağan gezintiye sıçramadan döner.
+    for (const side of ["home", "away"] as const)
+      for (let t = 100; t < after; t += 0.05)
+        expect(Math.abs(mascotAt(side, t + 0.05, cue).x - mascotAt(side, t, cue).x)).toBeLessThan(
+          0.25,
+        );
   });
 });
 

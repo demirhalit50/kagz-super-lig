@@ -46,6 +46,9 @@ const smooth = (a: number, b: number, v: number) => {
   return u * u * (3 - 2 * u);
 };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** En kısa yoldan dönüş. */
+const turnTo = (a: number, b: number, k: number) =>
+  a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const mixVec = (a: Vec, b: Vec, k: number): Vec => [
   mix(a[0], b[0], k),
   mix(a[1], b[1], k),
@@ -278,7 +281,7 @@ function stroll(side: Side, s: number): MascotState {
   const act =
     ACTS[(((k * 7 + (side === "home" ? 0 : 3)) % ACTS.length) + ACTS.length) % ACTS.length]!;
   const walking = 1 - smooth(time - 0.15, time + 0.35, u);
-  const start = smooth(0, 0.45, u);
+  const start = smooth(0, 0.8, u);
   const last =
     ACTS[((((k - 1) * 7 + (side === "home" ? 0 : 3)) % ACTS.length) + ACTS.length) % ACTS.length]!;
   const calm = mixPose(idle(s), actPose(act, s), smooth(time + 0.5, time + 1, u));
@@ -290,20 +293,19 @@ function stroll(side: Side, s: number): MascotState {
     (((k - 1) % 5) + 5) % 5 < 2
       ? Math.PI * (prevWay > 0 ? 1 : -1) * 0.93
       : 0.15 * homeSign(side) * -1;
-  const gap = Math.atan2(Math.sin(way - prevFace), Math.cos(way - prevFace));
   return {
     x: mix(from, to, clamp(time > 0 ? u / time : 1, 0, 1)),
     z: MASCOT_Z,
-    yaw: mix(prevFace + gap * start, face(k), turnIn),
+    yaw: turnTo(turnTo(prevFace, way, start), face(k), turnIn),
     pose: mixPose(calm, before, walking),
   };
 }
 
 export interface MascotCue {
-  /** Son golün anı ve atan takım; yakın plan sürüyor mu. */
+  /** Son golün anı ve atan takım; yayında gösteriliyorsa planın başladığı an. */
   cheerT: number | null;
   cheerSide: Side | null;
-  onAir?: boolean;
+  onAir?: number;
 }
 
 /** `pace`: maç saatinin gerçek saate oranı (canlı maç hızlı akar, hareketler gerçek hızdadır). */
@@ -322,12 +324,8 @@ export function mascotAt(side: Side, t: number, cue: MascotCue, pace = 1): Masco
       const inward = 0.12 * -homeSign(side);
       if (mine) {
         // Birkaç metre koşar, tam tur döner, zıplar.
-        const lap =
-          3 *
-          Math.sin(Math.min(1, age / 5.2) * Math.PI) *
-          -homeSign(side) *
-          Math.sign(RANGE.mid - Math.abs(start.x) || 1) *
-          -1;
+        const outward = Math.abs(start.x) < RANGE.mid ? 1 : -1;
+        const lap = 3 * Math.sin(Math.min(1, age / 5.2) * Math.PI) * homeSign(side) * outward;
         const run = smooth(0.2, 0.6, age) * (1 - smooth(4.4, 5, age));
         const dir = age < 2.6 ? 1 : -1;
         const way = (Math.PI / 2) * dir * Math.sign(lap || 1);
@@ -346,9 +344,9 @@ export function mascotAt(side: Side, t: number, cue: MascotCue, pace = 1): Masco
         out = {
           x: mix(start.x + lap, base.x, back),
           z: MASCOT_Z,
-          yaw: mix(
-            mix(start.yaw, inward, into) * (1 - run) + way * run * 0.8 + spin,
-            base.yaw + Math.PI * 2 * Math.round(spin / (Math.PI * 2)),
+          yaw: turnTo(
+            turnTo(turnTo(start.yaw, inward, into), way * 0.8, run) + spin,
+            base.yaw,
             back,
           ),
           pose: mixPose(mixPose(start.pose, rejoice, into), base.pose, back),
@@ -357,14 +355,15 @@ export function mascotAt(side: Side, t: number, cue: MascotCue, pace = 1): Masco
         out = {
           x: mix(start.x, base.x, back),
           z: MASCOT_Z,
-          yaw: mix(mix(start.yaw, inward, into), base.yaw, back),
+          yaw: turnTo(turnTo(start.yaw, inward, into), base.yaw, back),
           pose: mixPose(mixPose(start.pose, grief(age), into), base.pose, back),
         };
     }
   }
-  if (cue.onAir && age > JOY) {
-    // Yayında yakından gösterilirken durur ve kameraya el sallar.
-    out = { ...out, yaw: 0.12, pose: actPose("wave", s) };
+  if (cue.onAir !== undefined && (age < 0 || age > JOY)) {
+    // Duraklamada yakından gösterilirken olduğu yerde kameraya el sallar.
+    const { x } = stroll(side, cue.onAir / pace);
+    return { x, z: MASCOT_Z, yaw: 0.12, pose: actPose("wave", s) };
   }
   return out;
 }
