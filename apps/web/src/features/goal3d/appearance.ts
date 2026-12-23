@@ -1,4 +1,12 @@
-import { blendNeck, expression, faceMaterial, FACE_OFFSET_Y } from "./face";
+import {
+  applyFace,
+  blendNeck,
+  expression,
+  faceMaterial,
+  faceUniforms,
+  FACE_OFFSET_Y,
+} from "./face";
+import { faceLook, HAIRCUTS } from "./face-look";
 import type { ActionKind } from "./clip";
 import { bootGeometry, bootFinish } from "./boots";
 import * as THREE from "three";
@@ -7,7 +15,14 @@ import { kitWithImage, kitWithImageNow } from "./kit-image";
 import { ATLAS } from "./kit-atlas";
 import { kitClothNow, loadKitCloth, plainNumber, printNumber, type KitCloth } from "./kit-cloth";
 import type { KitCollar, KitPattern, Position } from "@kagz/shared";
-import { haircut, hairMaterial } from "./hair";
+import {
+  applyHaircut,
+  hairMaterial,
+  hairPiece,
+  hairShell,
+  hairUniforms,
+  shellMaterial,
+} from "./hair";
 import { athleteFrame, dressBottoms, fitShirt } from "./bottoms";
 import { anatomy, complexion, fabric } from "./anatomy";
 import type { Kit, Wear } from "./players";
@@ -42,14 +57,15 @@ export function playerLook(id: string, position?: string) {
     return ((seed ^ (seed >>> 16)) >>> 0) / 4294967296;
   }
   const pick = (list: number[]) => list[Math.floor(random() * list.length)]!;
-  const look = {
-    skin: pick([0xe0aa81, 0xeec39f, 0xa76542, 0x8a5135, 0x633b2c, 0xc9895c, 0xf0b993, 0xba7952]),
-    hair: pick([0x231913, 0x472d1f, 0x171518, 0x241b1b, 0x75402a, 0xb4844f, 0x100e0f]),
-    iris: pick([0x66391e, 0x432819, 0x463022, 0x54663f, 0x507184]),
+  const base = {
+    // Ten, saç ve göz burada yalnızca sıra numarasıdır; rengi `faceLook` birlikte seçer.
+    skin: Math.floor(random() * 8),
+    hair: Math.floor(random() * 7),
+    iris: Math.floor(random() * 5),
     boots: pick([0xff592d, 0xeaff54, 0x111c34, 0xeef5ff, 0x10202b, 0x12dec9]),
-    style: Math.floor(random() * 7),
+    style: Math.floor(random() * HAIRCUTS.length),
     beard: Math.floor(random() * 5),
-    width: 0.94 + random() * 0.19,
+    width: 0.925 + random() * 0.105,
     jaw: random() * 0.26 - 0.1,
     nose: random() * 0.34 - 0.11,
     build: 0.95 + random() * 0.09,
@@ -74,6 +90,7 @@ export function playerLook(id: string, position?: string) {
     midface: random() * 2 - 1,
     asymmetry: random() * 2 - 1,
   };
+  const look = { ...base, ...faceLook(base, random) };
   // Mevkisi bilinmeyen eski kayıtlarda kimlikten üretilen ilk görünümü koru.
   if (!position || !Object.hasOwn(silhouettes, position)) return look;
   const shape = silhouettes[position as Position];
@@ -429,7 +446,8 @@ export function dressPlayer(
   const eyes = root.getObjectByName("Eyes");
   const profile = {
     uHighFace: { value: !!face },
-    uStyle: { value: 0 },
+    ...faceUniforms(),
+    ...hairUniforms(),
     uJoy: { value: 0 },
     uLook: { value: new THREE.Vector2() },
     uPrimary: { value: new THREE.Color(kit.primary) },
@@ -723,6 +741,7 @@ export function dressPlayer(
       if (i !== undefined) face.morphTargetInfluences[i] = state[key as keyof typeof state];
     }
     profile.uJoy.value = state.smile;
+    profile.uTone.value.w = state.jaw;
     profile.uEffort.value = Math.min(
       1,
       0.42 * state.focus + 0.35 * fatigue + 0.23 * THREE.MathUtils.smoothstep(speed, 1, 7),
@@ -735,8 +754,18 @@ export function dressPlayer(
   let current: string | undefined;
   let currentPosition: string | undefined;
   let extension: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
+  /** Bu kesimde saç kabuğu çizilir mi (kazıtılmışta yalnızca deri boyanır). */
+  let grown = false;
+  const layers = face ? hairShell(face) : null;
+  const shell = layers ? new THREE.Mesh(layers.near, shellMaterial(profile)) : null;
+  if (shell) {
+    shell.name = "HairShell";
+    shell.frustumCulled = false;
+    head!.add(shell);
+  }
   const short = head?.getObjectByName("hair_0");
   const parted = head?.getObjectByName("hair_1");
+  if (parted) parted.visible = false;
   let distant = false;
   function setIdentity(id: string, role?: string) {
     if (current === id && currentPosition === role) return;
@@ -751,7 +780,8 @@ export function dressPlayer(
     head?.scale.set(look.width, 1 / look.height, 1);
     if (samePlayer) return;
     blinkSeed = look.seed;
-    profile.uStyle.value = look.style;
+    applyFace(profile, look);
+    grown = applyHaircut(profile, look.style, look.seed, look.hairline);
     profile.uStructure.value.set(look.cheek, look.bridge, look.midface, look.asymmetry);
     profile.uHair.value.set(look.hair);
     profile.uSkin.value.set(look.skin);
@@ -770,7 +800,7 @@ export function dressPlayer(
       extension.material.dispose();
       extension = null;
     }
-    const shape = haircut(look.style, look.seed);
+    const shape = hairPiece(look.style, look.seed);
     if (shape) {
       extension = new THREE.Mesh(shape, hairMaterial(look.hair));
       extension.castShadow = true;
@@ -798,13 +828,19 @@ export function dressPlayer(
       if (eyes) eyes.visible = distant;
       profile.uHighFace.value = !distant;
     }
-    const simple = !face || distant;
-    if (short) short.visible = simple && profile.uStyle.value !== 1 && profile.uStyle.value !== 6;
-    if (parted) parted.visible = simple && profile.uStyle.value === 1;
+    // Uzaktaki paket başı biraz yukarıdadır; kabuk ve parça ona göre kayar.
+    if (short) short.visible = !face && grown;
+    if (shell) {
+      shell.visible = grown;
+      shell.position.y = distant ? -FACE_OFFSET_Y : 0;
+      shell.geometry = distant ? layers!.far : layers!.near;
+    }
     if (!extension) return;
-    extension.position.y = simple ? 0 : FACE_OFFSET_Y;
-    const g = extension.geometry;
-    g.setDrawRange(0, distant ? g.userData.distantCount : Infinity);
+    extension.position.y = distant || !face ? 0 : FACE_OFFSET_Y;
+    extension.geometry.setDrawRange(
+      0,
+      distant ? extension.geometry.userData.distantCount : Infinity,
+    );
   }
   function setWear(wear: Wear | undefined) {
     profile.uWear.value = WEAR[wear ?? "kit"];
