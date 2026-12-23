@@ -256,10 +256,10 @@ export function ballHeight(
   if (e.type === "longThrow") return THROW_IN_HEIGHT * (1 - s) + arc(LONG_THROW_PEAK);
   if (e.type === "shot") {
     if (t < t0) return recorded ?? 0;
-    // Kayıttaki kurtarış olayı eldiven temasından sonra da gelebilir.
+    // Kayıttaki kurtarış ya da gol olayı temastan sonra da gelebilir.
     // Aradaki karelerde eski şut yüksekliğine bir anlığına sıçrama.
     const flight = flights?.get(e.seq);
-    if (next.type === "save" && flight?.[2] && t >= t1) {
+    if ((next.type === "save" || next.type === "goal") && flight?.[2] && t >= t1) {
       return Math.max(0, flight[2].height - (GRAVITY / 2) * (t - t1) ** 2);
     }
     return shotArc(e.shotKind, flight?.[3] ?? shotEnd(e, next), t1 - t0, s);
@@ -1240,15 +1240,15 @@ export function alignActions(
     const save = a.target ? aligned.find((s) => s.shotSeq === a.variant && s.flight) : undefined;
     const f = save?.flight;
     let end = f?.end ?? a.target?.time ?? release + 0.4;
-    // Auta giden top çizgiyi olay yazılmadan önce geçer ve kayıtta geri
-    // taşınır. Uçuşu, çizginin ötesindeki ilk kayıtlı karede bitir.
+    // Aut olayı top çizgiyi geçmeden de geçtikten sonra da yazılabilir; kayıt topu
+    // sonra geri taşır. Uçuşu, çizginin ötesindeki ilk kayıtlı karede bitir.
     let missedAt = 0;
-    if (a.target && !save && !a.target.block && !a.target.woodwork)
-      for (let k = Math.floor((release + 0.2) / interval) + 1; k * interval < end; k++)
-        if (Math.abs(toWorld(...at(k * interval).ball)[0]) > PITCH_LENGTH / 20) {
-          end = missedAt = k * interval;
-          break;
-        }
+    if (a.target && !save && !a.target.block && !a.target.woodwork) {
+      const past = (t: number) => Math.abs(toWorld(...at(t).ball)[0]) > PITCH_LENGTH / 20;
+      let k = Math.floor((release + 0.2) / interval) + 1;
+      while (k * interval < end + 1.5 && !past(k * interval)) k++;
+      if (past(k * interval)) end = missedAt = k * interval;
+    }
     const start = at(release);
     const [ox, oz] = toWorld(...start.ball);
     const [px, pz] = toWorld(...spot(start, a));
