@@ -1,0 +1,94 @@
+// Yüzün kimliği: ten, saç, göz rengi ve yüz oranları. Hepsi oyuncunun kendi rastgele
+// dizisinden gelir; gerçek bir kişiye benzetme yoktur.
+
+export const HAIRCUTS = [
+  "buzz",
+  "sidePart",
+  "curlyFade",
+  "afro",
+  "bun",
+  "crop",
+  "shaved",
+  "braids",
+  "twists",
+  "slick",
+] as const;
+export type Haircut = (typeof HAIRCUTS)[number];
+
+/** Açıktan koyuya değil, eski paletin sırasıyla: tanınan oyuncunun ten tonu yerinde kalır. */
+const SKINS = [
+  0xd6a88b, 0xe2bba0, 0x98694f, 0x7a5241, 0x553a30, 0xba8a6a, 0xe3b397, 0xa67a5e,
+] as const;
+/** Aynı sırayla ton: 0 açık, 1 buğday, 2 koyu. */
+const TONES = [0, 0, 2, 2, 2, 1, 0, 1] as const;
+
+// Koyu tende sarı saç ve camgöbeği göz yüzü maskeye çeviriyordu; renkler artık birlikte seçilir.
+const HAIR = [
+  [0x1f1611, 0x3a2519, 0x120f0f, 0x4c3020, 0x6b4126, 0x9a7146, 0x2a1b14],
+  [0x17110f, 0x241711, 0x100d0d, 0x2f1d14, 0x1b1412, 0x130f0e, 0x3a2418],
+  [0x0f0c0c, 0x14100f, 0x0c0a0a, 0x181110, 0x110e0d, 0x0e0b0b, 0x1a1311],
+] as const;
+const IRIS = [
+  [0x4a2d1a, 0x3a2416, 0x5a3f22, 0x5c6349, 0x5a6d78],
+  [0x3a2416, 0x2f1c12, 0x452a18, 0x3a2416, 0x54452a],
+  [0x23140d, 0x1c100b, 0x2b1910, 0x23140d, 0x1f120c],
+] as const;
+/** Ton başına kesimlerin ağırlığı, `HAIRCUTS` sırasıyla. */
+const CUTS = [
+  [12, 26, 6, 2, 5, 28, 5, 0, 0, 16],
+  [14, 22, 14, 5, 4, 24, 5, 2, 2, 8],
+  [24, 0, 22, 9, 2, 8, 11, 13, 11, 0],
+] as const;
+
+/** İki rengi kanal kanal karıştırır (tam sayı 0xrrggbb). */
+function blend(a: number, b: number, k: number) {
+  let out = 0;
+  for (const shift of [16, 8, 0]) {
+    const from = (a >> shift) & 255,
+      to = (b >> shift) & 255;
+    out |= Math.round(from + (to - from) * k) << shift;
+  }
+  return out;
+}
+
+/**
+ * `picks`: eski dizinin ten, saç ve göz sıraları. `random` yeni ölçüler için dizinin
+ * devamıdır; önceki değerlerin sırası değişmez.
+ */
+export function faceLook(
+  picks: { skin: number; hair: number; iris: number },
+  random: () => number,
+) {
+  const tone = TONES[picks.skin]!;
+  const cuts = CUTS[tone];
+  let ticket = random() * cuts.reduce<number>((sum, n) => sum + n, 0);
+  const style = cuts.findIndex((n) => (ticket -= n) < 0);
+  // Ağartılmış saç koyu tende seyrek ama gerçek: kısa kesimde.
+  const bleached = random() < 0.045 && [0, 2, 5].includes(style);
+  const jitter = random();
+  const skin = blend(SKINS[picks.skin]!, tone === 2 ? 0x6b4a3c : 0xc99a78, 0.02 + 0.2 * jitter);
+  return {
+    skin,
+    hair: bleached ? 0xa88a5a : HAIR[tone][picks.hair]!,
+    iris: blend(IRIS[tone][picks.iris]!, 0x2a1a12, 0.35 * random()),
+    style: Math.max(0, style),
+    tone,
+    /** Alt yüzün uzunluğu, −1…1. */
+    faceLength: random() * 2 - 1,
+    lipFull: Math.min(1, 0.55 * random() + 0.2 * tone + 0.05),
+    browRidge: random() * 2 - 1,
+    /** 0 genç, 1 otuzların ortası: çizgi ve göz altı. */
+    age: Math.pow(random(), 1.4),
+    /** −1 dolgun yanak, 1 çökük. */
+    gaunt: random() * 2 - 1,
+    chinWidth: random() * 2 - 1,
+    foreheadHeight: random() * 2 - 1,
+    earOut: random(),
+    nostrils: 0.5 * tone + random() * 1.2 - 0.6,
+    eyeOpen: random(),
+    /** Alın saç çizgisinin baş kemiğine göre yüksekliği, metre. */
+    hairline: 0.158 + 0.011 * random(),
+    freckles: tone === 0 ? Math.max(0, random() * 2 - 1.3) : 0,
+  };
+}
+export type FaceLook = ReturnType<typeof faceLook>;
