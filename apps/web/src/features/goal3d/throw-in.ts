@@ -39,6 +39,9 @@ export interface ThrowScene {
   release: number;
   land: number;
   end: number;
+  /** Kayıttaki koşusundan ayrıldığı ve ona döndüğü yer. */
+  from: readonly [number, number];
+  back: readonly [number, number];
   /** Atışta durduğu yer ve atış yönü (birim). */
   x: number;
   y: number;
@@ -67,6 +70,9 @@ const RAISE = 1.9;
 const OVERHEAD = 1.15;
 const BEHIND_HEAD = 0.5;
 const LONG_RUN = 30;
+/** Topu alıp kaldırmaya yeten süre ve çizgiye koşu hızı (dm/sn). */
+const PREPARE = 2;
+const JOG = 66;
 const CHEST = 1.28;
 
 export function planThrows(
@@ -112,13 +118,26 @@ export function planThrows(
     const dx = Math.sin(angle);
     const dy = Math.cos(angle) * inward;
     const long = next.type === "longThrow" && release - dead > 2.2;
-    const [px, py] = spotOf(frames[Math.round(dead / interval)]!, e.side, slot);
     const runX = long ? x - dx * LONG_RUN * 0.8 : x;
     const runY = long ? (near ? PITCH_WIDTH + 30 : -30) : y;
-    // Mümkünse 6,5 m/sn koşar; geç kalıyorsa hızlanır ama atıştan önce mutlaka çizgidedir.
-    const far = Math.hypot(px - runX, py - runY);
-    const start = Math.max(0, dead - 0.2);
-    const at = clamp(start + far / 65, start + 0.35, Math.max(start + 0.4, release - 1.7));
+    // Topun başına atıştan yeterince önce varır. Kayıtta uzaktaysa yola top dışarı çıkmadan koyulur;
+    // hızı insanca kalana kadar başlangıç geriye alınır.
+    const place = (t: number) =>
+      spotOf(frames[clamp(Math.round(t / interval), 0, last)]!, e.side!, slot);
+    const away = (t: number) => {
+      const [px, py] = place(t);
+      return Math.hypot(px - runX, py - runY);
+    };
+    const latest = release - PREPARE;
+    let start = Math.max(0, Math.min(dead - 0.2, latest - 0.5));
+    while (start > 0 && latest - start < 14 && away(start) > JOG * (latest - start)) start -= 0.5;
+    start = Math.max(0, start);
+    const from = place(start);
+    const at = clamp(start + away(start) / JOG, start + 0.35, latest);
+    let end = release + 2.1;
+    while (end < release + 9 && end < last * interval && away(end) > JOG * (end - release - 0.6))
+      end += 0.5;
+    const back = place(end);
     const pick = clamp((release - at) * 0.36, 0.45, 1.3);
     const picked = at + pick;
     const pace = clamp((release - picked) / RAISE, 0.45, 1);
@@ -160,11 +179,6 @@ export function planThrows(
     leg.travel = land - release;
     leg.drag = 0.05;
     leg.fetch = false;
-    const [ex, ey] = spotOf(
-      frames[Math.min(last, Math.round((release + 2.5) / interval))]!,
-      e.side,
-      slot,
-    );
     out.push({
       side: e.side,
       slot,
@@ -174,7 +188,9 @@ export function planThrows(
       picked,
       release,
       land,
-      end: release + 0.75 + Math.max(1.5, Math.hypot(ex - x, ey - y) / 50),
+      end,
+      from,
+      back,
       x,
       y,
       dx,
@@ -205,8 +221,18 @@ export function stageThrow(s: ThrowScene, f: PositionFrame, t: number, holds: re
   const free = (side: Side, slot: number) =>
     !holds.some((h) => h.side === side && h.slot === slot && t < h.end);
   if (free(s.side, s.slot)) {
-    const w = smooth(s.start, s.at, t) * (1 - smooth(s.release + 0.6, s.end, t));
-    const [x, y] = stand(s, t);
+    const w = smooth(s.start, s.start + 0.6, t) * (1 - smooth(s.end - 0.6, s.end, t));
+    let [x, y] = stand(s, t);
+    if (t < s.at) {
+      const u = clamp((t - s.start) / (s.at - s.start));
+      const k = u * (1 + 0.35 * u * (1 - u));
+      x = mix(s.from[0], x, k);
+      y = mix(s.from[1], y, k);
+    } else if (t > s.release + 0.6) {
+      const k = clamp((t - s.release - 0.6) / (s.end - s.release - 0.6)) ** 1.25;
+      x = mix(x, s.back[0], k);
+      y = mix(y, s.back[1], k);
+    }
     const team = f[s.side];
     team[2 * s.slot] = mix(team[2 * s.slot]!, x, w);
     team[2 * s.slot + 1] = mix(team[2 * s.slot + 1]!, y, w);

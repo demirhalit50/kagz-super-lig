@@ -69,6 +69,8 @@ export interface CornerScene {
   short: boolean;
   runners: Runner[];
   leapers: { side: Side; slot: number }[];
+  /** İçeridekilerin yerini aldığı an. */
+  settled: number;
 }
 
 /** Topun köşe bayrağından iki eksendeki uzaklığı: çeyrek dairenin (1 m) içi. */
@@ -79,6 +81,8 @@ const RUN_SECONDS = 1.7;
 const FLAG_ANGLE = 1.05;
 /** Bundan kısa vuruş arkadaşa kısa kornerdir. */
 const SHORT = 170;
+/** Ceza sahasındakiler top konmadan bu kadar önce yerlerini almaya başlar (sn). */
+export const GATHER = 2.5;
 const HEAD = 1.98;
 const CLAIM = 2.35;
 
@@ -132,6 +136,18 @@ export function planCorner(
   }
   const [ax, ay] = turnBy(-dx, -dy, turn);
   const wait = piece.kick - piece.from;
+  const settled = Math.min(piece.kick - RUN_SECONDS - 0.2, piece.from + 5);
+  // Kısa beklemede ve hızlı ortada kimse yetişemeyeceği yere gönderilmez.
+  const pull = (
+    p: { x: number; y: number },
+    x: number,
+    y: number,
+    go: number,
+  ): [number, number] => {
+    const span = Math.min(settled - piece.from + GATHER, Math.max(0.7, land - go));
+    const k = Math.min(1, (span * 42) / Math.max(1, Math.hypot(x - p.x, y - p.y)));
+    return [mix(p.x, x, k), mix(p.y, y, k)];
+  };
   const placed = piece.from + clamp(wait * 0.22, 0.3, 2);
   const run = piece.kick - Math.min(RUN_SECONDS, wait * 0.4);
   const back = Math.min(run - 0.1, placed + clamp(wait * 0.3, 0.3, 3.4));
@@ -161,12 +177,16 @@ export function planCorner(
   attack.forEach((p, i) => {
     // Kaydın kendisi koşturuyorsa (yeni motor) ya da ceza yayında bekliyorsa yeri korunur.
     const own = p.gap > 26 || p.depth > 175;
+    const go = piece.kick - 0.5 + 0.2 * ((i * 2) % 3);
+    const [sx, sy] = own
+      ? [p.x, p.y]
+      : pull(p, goal + inX * depth[i]!, mid + far * (-46 + i * 27), go);
     runners.push({
       side,
       slot: p.slot,
-      x: own ? p.x : goal + inX * depth[i]!,
-      y: own ? p.y : mid + far * (-46 + i * 27),
-      go: piece.kick - 0.5 + 0.2 * ((i * 2) % 3),
+      x: sx,
+      y: sy,
+      go,
       marks: false,
       beat: i * 2.1,
     });
@@ -190,16 +210,17 @@ export function planCorner(
     if (defend.length > attack.length + 1) posts.push([goal + inX * 48, mid - far * 44]);
     for (const [px, py] of posts) {
       const p = take(px, py);
-      if (p)
-        runners.push({
-          side: other,
-          slot: p.slot,
-          x: px,
-          y: py,
-          go: land - 0.35,
-          marks: false,
-          beat: 1 + p.slot,
-        });
+      if (!p) continue;
+      const [sx, sy] = pull(p, px, py, land - 0.2);
+      runners.push({
+        side: other,
+        slot: p.slot,
+        x: sx,
+        y: sy,
+        go: land - 0.2,
+        marks: false,
+        beat: 1 + p.slot,
+      });
     }
   }
   for (const r of runners.filter((r) => r.side === side)) {
@@ -209,11 +230,12 @@ export function planCorner(
     const p = take(px, py);
     if (!p) break;
     r.rival = { side: other, slot: p.slot };
+    const [sx, sy] = pull(p, px, py, r.go + 0.18);
     runners.push({
       side: other,
       slot: p.slot,
-      x: px,
-      y: py,
+      x: sx,
+      y: sy,
       go: r.go + 0.18,
       rival: { side, slot: r.slot },
       marks: true,
@@ -261,6 +283,7 @@ export function planCorner(
     short,
     runners,
     leapers,
+    settled,
   };
 }
 
@@ -307,11 +330,10 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
     team[2 * slot] = mix(team[2 * slot]!, x, w);
     team[2 * slot + 1] = mix(team[2 * slot + 1]!, y, w);
   }
-  const settle = Math.min(c.run - 0.2, c.from + 6);
   for (const r of c.runners) {
     if (!free(r.side, r.slot)) continue;
     const end = Math.max(r.go + 0.7, c.land + (r.marks ? 0.15 : -0.05));
-    const w = smooth(c.from + 0.2, settle, t) * (1 - smooth(r.go, end, t));
+    const w = smooth(c.from - GATHER, c.settled, t) * (1 - smooth(r.go, end, t));
     if (w <= 0) continue;
     const [jx, jy] = jostle(t - (r.marks ? 0.22 : 0), r.beat);
     const team = f[r.side];
@@ -426,14 +448,13 @@ export function cornerActs(
       back: true,
     });
   }
-  const settle = Math.min(c.run - 0.2, c.from + 6);
   for (const r of c.runners) {
     if (!r.rival) continue;
     const [x, z] = at(r.side, r.slot);
     const [rx, rz] = at(r.rival.side, r.rival.slot);
     const gap = Math.hypot(rx - x, rz - z);
     const w =
-      smooth(mix(c.from, settle, 0.6), settle, t) *
+      smooth(c.settled - 0.8, c.settled, t) *
       (1 - smooth(r.go + 0.35, r.go + 0.8, t)) *
       (1 - smooth(0.95, 1.35, gap));
     if (w <= 0.01) continue;
