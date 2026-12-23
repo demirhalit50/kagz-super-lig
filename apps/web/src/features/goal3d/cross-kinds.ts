@@ -186,7 +186,7 @@ export function planLofts(
   events: readonly MatchEvent[],
 ) {
   let first = 0;
-  for (const [i, leg] of legs.entries()) {
+  for (const leg of legs) {
     const { a, b } = leg;
     if (leg.fetch || b.t - a.t < 0.55 || Math.hypot(b.x - a.x, b.y - a.y) < 90) continue;
     const start = Math.round(a.t / interval),
@@ -203,6 +203,7 @@ export function planLofts(
     let kick: MatchEvent | undefined,
       gap = 2.8,
       shot: MatchEvent | undefined,
+      cut: MatchEvent | undefined,
       skip = false;
     for (let k = first; k < events.length && events[k]!.t < b.t + 1.6; k++) {
       const e = events[k]!;
@@ -214,18 +215,22 @@ export function planLofts(
       }
       if ((e.type === "longThrow" || prev?.type === "throwIn") && late < 0.7) skip = true;
       if (e.type !== "shot") continue;
-      if (late < 0.7 && e.side === a.who?.side && legs[i - 1]?.b.t !== a.t) skip = true;
+      if (late < 0.7 && e.side === a.who?.side) skip = true;
+      if (e.t > a.t + 0.5 && e.t < b.t - 0.3) cut ??= e;
       if (e.shotKind && e.shotKind in AIR_SHOT && e.t > a.t + 0.5 && Math.abs(e.t - b.t) < 1.3)
         shot = e;
     }
-    if (skip && !kick) continue;
     if (skip && gap > 0.3) continue;
     if (HX - Math.abs(a.x / 10 - HX) < 2 && HZ - Math.abs(a.y / 10 - HZ) < 2) continue;
-    const key = [a.t, b.t, kick?.seq, shot?.seq].join();
+    const key = [a.t, b.t, kick?.seq, shot?.seq, cut?.seq].join();
     const mark = frames[end]!;
     let hit = cache.get(mark);
     if (!hit || hit.from !== frames[start] || hit.key !== key) {
-      hit = { from: frames[start]!, key, loft: plan(leg, frames, interval, last, kick, shot) };
+      hit = {
+        from: frames[start]!,
+        key,
+        loft: plan(leg, frames, interval, last, kick, cut ?? shot),
+      };
       cache.set(mark, hit);
     }
     leg.loft = hit.loft;
@@ -251,7 +256,9 @@ function plan(
   const flank = z < 0 ? -1 : 1;
   const seed = shotSeed(x, z, a.t),
     vary = shotSeed(z + 3.1, x, b.t);
-  const arrive = a.t + leg.travel;
+  // Kayıt şutu aynı uçuşun içinde yazmışsa orta şutun anında biter.
+  const arrive = Math.min(a.t + leg.travel, shot && shot.t < b.t - 0.3 ? shot.t : Infinity);
+  const air = AIR_SHOT[shot?.shotKind as keyof typeof AIR_SHOT] ?? 0;
   const aerial = !!shot;
   // Kayıttaki son iki yükseklikten iniş anı.
   const y = (frames[last]?.ballHeight ?? 0) / 10,
@@ -287,11 +294,11 @@ function plan(
       Math.min(f.least, length * 0.13),
       f.most,
     );
-    const to = shot?.shotKind ? AIR_SHOT[shot.shotKind as keyof typeof AIR_SHOT] : 0;
+    const to = air;
     const from = Math.min(2, (frames[Math.round(a.t / interval)]?.ballHeight ?? 0) / 10);
     const free = (G / 8) * seconds ** 2;
     const high = clamp(f.lift * free, f.low, f.high);
-    const rise = Math.min(Math.max(0.35, high - 0.55 * (to + from)), 1.75 * free + 0.1);
+    const rise = Math.min(Math.max(0.35, high - 0.55 * (to + from)), 1.35 * free + 0.1);
     const hops: number[] = [];
     // Top sekerek gelir: her sekme öncekinin yarısı kadar sürer, sonuncusu alıcının önünde biter.
     let rest = arrive - touch;

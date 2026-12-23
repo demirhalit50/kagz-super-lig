@@ -45,7 +45,7 @@ describe("topun gerçek izi", () => {
     expect(ghostTouches(playFrame)).toBeLessThan(before * 0.12);
   });
 
-  it("uçuşta düz gider, hiç geri dönmez ve hedefine varır", () => {
+  it("yerdeki top düz gider, havadaki kavis çizer, hiç geri dönmez ve hedefine varır", () => {
     for (const leg of track.legs.filter((l) => l.b.t < 1500)) {
       const dx = leg.b.x - leg.a.x;
       const dy = leg.b.y - leg.a.y;
@@ -60,7 +60,8 @@ describe("topun gerçek izi", () => {
         )!.ball;
         const along = ((x - leg.a.x) * dx + (y - leg.a.y) * dy) / length;
         const off = Math.abs((x - leg.a.x) * dy - (y - leg.a.y) * dx) / length;
-        expect(off).toBeLessThan(0.5);
+        if (!leg.loft) expect(off).toBeLessThan(0.5);
+        else expect(off).toBeLessThan(50);
         expect(along).toBeGreaterThanOrEqual(last - 0.01);
         last = along;
       }

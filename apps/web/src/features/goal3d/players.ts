@@ -1154,7 +1154,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           if (!cue.high) football.duel(cue);
           if (bracing) football.braceFeet(speed);
         } else {
-          const glance = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          // Ortadan önce başını kaldırıp ceza sahasına bakar, son adımda topa döner.
+          const aim = step && step.action?.loft && step.phase !== undefined ? step.action : null;
+          const scan =
+            aim && step && step.phase !== undefined
+              ? smooth(-1.25, -1, step.phase) * (1 - smooth(-0.7, -0.5, step.phase))
+              : 0;
+          const watch = ballDist > 1 ? turn(yaw, Math.atan2(ball.x - x, ball.z - z), 1) - yaw : 0;
+          const glance = aim?.stance
+            ? THREE.MathUtils.lerp(watch, turn(yaw, aim.stance.yaw, 1) - yaw, scan)
+            : watch;
           gaze +=
             (THREE.MathUtils.clamp(glance, -0.58, 0.58) - gaze) *
             (1 - Math.exp(-Math.max(0, dt) * 8));
@@ -1171,10 +1180,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
             anticipation,
             braking,
             Math.sin(t * (2.25 + initialStride * 0.4) + initialStride * 2 * Math.PI),
-            THREE.MathUtils.clamp(
-              Math.atan2(ball.y - 1.62, Math.max(1, ballDist)) * 0.42,
-              -0.24,
-              0.36,
+            THREE.MathUtils.lerp(
+              THREE.MathUtils.clamp(
+                Math.atan2(ball.y - 1.62, Math.max(1, ballDist)) * 0.42,
+                -0.24,
+                0.36,
+              ),
+              0.14,
+              scan,
             ),
             nativeStride ? cadence : 0,
             launch,

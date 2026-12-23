@@ -94,7 +94,8 @@ export function motionWindow(
       if (!e) return recorded;
       if (
         (e.type === "shot" && recent[i + 1]) ||
-        (recent[i - 1]?.type === "shot" && (e.type === "goal" || e.type === "save"))
+        (recent[i - 1]?.type === "shot" &&
+          (e.type === "goal" || (e.type === "save" && !(frame as PlayFrame).loft)))
       ) {
         return ballHeight(recent, t, recorded, flights);
       }

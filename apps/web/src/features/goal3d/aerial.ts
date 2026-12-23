@@ -340,6 +340,13 @@ export function planAir(
     const seconds = release - top.t;
     let vx = (to.x - origin.x) / 0.04,
       vz = (to.z - origin.z) / 0.04;
+    // Alıcı kavisin dışında kaldıysa top son metrelerde keskin dönmesin.
+    const ux = (x - origin.x) / Math.max(0.1, incoming),
+      uz = (z - origin.z) / Math.max(0.1, incoming);
+    const along = Math.max((0.6 * incoming) / seconds, vx * ux + vz * uz);
+    const across = Math.max(-0.5 * along, Math.min(0.5 * along, vz * ux - vx * uz));
+    vx = along * ux - across * uz;
+    vz = along * uz + across * ux;
     const limit = (1.7 * incoming) / Math.max(0.1, Math.hypot(vx, vz) * seconds);
     if (limit < 1) {
       vx *= limit;
