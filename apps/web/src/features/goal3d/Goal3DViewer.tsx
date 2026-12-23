@@ -28,6 +28,7 @@ import {
 import type { Kit } from "./players";
 import type { CameraMode, GoalScene } from "./scene";
 import { MatchAtmosphereContext } from "./match-weather";
+import { MatchMascotsContext } from "./mascot-context";
 
 /** Kameranın adları (`scene.ts` yalnızca tekrar açılınca yüklendiği için burada da var). */
 const GOAL_CAMERAS: { mode: CameraMode; label: string }[] = [
@@ -207,6 +208,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
   const { events, frames, frameInterval, home, away, clip, goalX, highlight, actions } = props;
   const { cameras, captions = [], label, fallback, lineups, cheerT = null, onEnd } = props;
   const atmosphere = useContext(MatchAtmosphereContext);
+  const mascots = useContext(MatchMascotsContext);
   // Hareketler topun karelerdeki gerçek vuruş ve varış anına; şutun yayı gerçek uçuş süresine.
   const { actions: aligned, contacts } = useMemo(
     () => planFootwork(events, lineups, frames, frameInterval, clip.start, clip.end, actions),
@@ -315,7 +317,17 @@ function Replay3DViewer(props: Replay3DViewerProps) {
         setLoading(false);
         sceneRef.current = createGoalScene(
           canvas,
-          { home, away, goalX, scorer: highlight, actions: aligned, lineup, cheerT, atmosphere },
+          {
+            home,
+            away,
+            goalX,
+            scorer: highlight,
+            actions: aligned,
+            lineup,
+            cheerT,
+            atmosphere,
+            mascots,
+          },
           assets,
         );
         sceneRef.current.resize(box.clientWidth, box.clientHeight);
@@ -333,6 +345,7 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     };
   }, [
     atmosphere,
+    mascots,
     clip,
     supported,
     frames,

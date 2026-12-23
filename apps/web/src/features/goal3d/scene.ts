@@ -14,12 +14,15 @@ import type { Movement } from "./spacing";
 import { clearBoots, passSteps } from "./ground-pass";
 import { groundPlay, type planDuels } from "./duels";
 import type { PositionFrame, Side, MatchLineups, ConditionSample } from "@kagz/shared";
+import type { Mascots } from "./mascot-context";
 import * as THREE from "three";
 import type { GoalAssets } from "./assets";
 import { ACTION_LEAD, shotPosition, toWorld, type ClipAction } from "./clip";
 import { capsuleRig, keeperKits, type Kit, modelRig, type PlayerRig } from "./players";
 import { setClothQuality } from "./appearance";
-import { buildStands, cheerAmount } from "./stands";
+import { crowdMood } from "./crowd-mood";
+import { upperCrowd } from "./upper-crowd";
+import { buildStands } from "./stands";
 import { crowdShow } from "./crowd-show";
 import { applyAtmosphere, CLEAR, type Atmosphere } from "./atmosphere";
 import { createBroadcastLook, type BroadcastLook, type GradeSettings } from "./broadcast-look";
@@ -31,7 +34,8 @@ import { shownPlayer } from "./swaps";
 import { touchline } from "./touchline";
 import { createTurf } from "./turf";
 import { turfMarks } from "./turf-marks";
-import { attackZoom, EDGE_SHOTS, shotAt, shotView, type Shot } from "./director";
+import { attackZoom, EDGE_SHOTS, shotAt, shotView, withMascots, type Shot } from "./director";
+import { mascotRig, type MascotRig } from "./mascot";
 import { mirrorFrame } from "../match/replay";
 import {
   createPace,
@@ -72,6 +76,8 @@ export interface SceneOptions {
   actions: ClipAction[];
   /** İlk karedeki oyuncu kimlikleri ve forma numaraları. */
   lineup?: MatchLineups;
+  /** Kulüplerin seçtiği maskotlar: saha kenarında dururlar (mascot.ts). */
+  mascots?: Mascots;
   /** Seyircinin zıpladığı an (golün maç saati); kavga tekrarında yok. */
   cheerT?: number | null;
 }
@@ -144,6 +150,8 @@ export function broadcastZoom(width: number, height: number): number {
 }
 
 const SLOW_REPLAY_MS = 30;
+/** Tam maçta saat gerçek zamandan bu kadar hızlı akar: jestler buna bölünür. */
+const LIVE_PACE = 2.6;
 /** Kesilen yakın planlar (director.ts): topu süreni gösteren halka gereksiz. */
 const NEAR_SHOTS: ReadonlySet<Shot["kind"]> = new Set([
   "player",
@@ -153,6 +161,7 @@ const NEAR_SHOTS: ReadonlySet<Shot["kind"]> = new Set([
   "coach",
   "care",
   "flag",
+  "mascot",
 ]);
 
 // Ayakta kontrollü topta yaklaş, uzun pas ve şutta koridoru aç.
@@ -289,8 +298,18 @@ export function createGoalScene(
     : [];
   const stands = buildStands(opts.home, opts.away, opts.lowPower, endGap, benched);
   const flags = supporterFlags(opts.home, opts.away, endGap);
-  const upper = upperTier(opts.home, opts.away, opts.teamNames, endGap, opts.lowPower);
+  const upper = upperTier(
+    opts.home,
+    opts.away,
+    opts.teamNames,
+    endGap,
+    opts.lowPower,
+    !!opts.lowPower,
+  );
   scene.add(stands.group, upper, flags.mesh);
+  // Telefonda üst tribün dokuya boyalı kalır; güçlü cihazda her koltukta bir taraftar resmi.
+  const above = opts.lowPower ? null : upperCrowd(renderer, opts.home, opts.away, endGap);
+  if (above) scene.add(above.group);
   // Tribün şovu: koreografi, meşale, golde konfeti (crowd-show.ts).
   const show = crowdShow({
     home: opts.home,
@@ -324,6 +343,17 @@ export function createGoalScene(
     assets.player && opts.continuous
       ? touchline(scene, assets.player, opts, !!opts.lowPower)
       : null;
+  const mascots: Partial<Record<Side, MascotRig>> = {};
+  for (const side of ["home", "away"] as const) {
+    const mascot = opts.mascots?.[side];
+    if (!mascot) continue;
+    const rig = mascotRig(side, opts[side], mascot, !!opts.lowPower);
+    mascots[side] = rig;
+    scene.add(rig.group);
+  }
+  const hasMascot = { home: !!mascots.home, away: !!mascots.away };
+  let planned: readonly Shot[] | undefined;
+  let shots: Shot[] = [];
   const referee = assets.player ? refereeRig(scene, assets.player, opts.home, opts.away) : null;
 
   const bodies = [...teams.home, ...teams.away].map((rig) => rig.group);
@@ -381,6 +411,7 @@ export function createGoalScene(
       upper,
       flags.mesh,
       show.group,
+      ...(above ? [above.group] : []),
     ]);
   let chain = buildLook();
   const look: BroadcastLook = {
@@ -402,7 +433,7 @@ export function createGoalScene(
     rim,
     ground: ground.material,
     sky,
-    stands: [stands.group, upper, flags.mesh],
+    stands: [stands.group, upper, flags.mesh, ...(above ? [above.group] : [])],
     endGap,
     lowPower: !!opts.lowPower,
     shadows: !opts.lowPower,
@@ -665,7 +696,7 @@ export function createGoalScene(
       // Dar açı yakınlaştırır: uzaktaki tribün de yakındaymış gibi ayrıntılı çizilir.
       stands.setView(
         camera.position,
-        ((opts.lowPower ? 34 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
+        ((opts.lowPower ? 28 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
@@ -675,8 +706,13 @@ export function createGoalScene(
           ? finale.fans.from + 9 * Math.floor((t - finale.fans.from) / 9)
           : finale.t
         : (live?.cheerT ?? opts.cheerT ?? null);
-      stands.update(t, cheerAmount(t, cheerT));
-      show.update(t, cheerT, finale?.winner ?? live?.cheerSide ?? opts.scorer?.side ?? null);
+      const cheerSide = finale?.winner ?? live?.cheerSide ?? opts.scorer?.side ?? null;
+      const [ballX, ballZ] = toWorld(...record.ball);
+      const mood = crowdMood(t, live ? LIVE_PACE : 1, cheerT, cheerSide, [ballX, ballZ], !finale);
+      stands.update(mood);
+      above?.update(mood);
+      show.update(t, cheerT, cheerSide);
+      if (track?.shots !== planned) shots = withMascots((planned = track?.shots) ?? [], hasMascot);
       // Korner olayı eldivenle aynı anda gelebilir. Çelinen topu
       // aniden çime indirmek yerine kısa bir yayla çizgi dışına taşı.
       let cleared: ReturnType<typeof tipToCorner>;
@@ -977,7 +1013,7 @@ export function createGoalScene(
       if (edge && track && movement) {
         // Çizgi kenarındakiler önceki karenin kadrajına göre elenir; onlara kesilen planın ilk
         // karesinde kamera henüz yerinde değildir, hepsi çizilir.
-        const next = mode === "broadcast" ? shotAt(track.shots, t) : undefined;
+        const next = mode === "broadcast" ? shotAt(shots, t) : undefined;
         const near = !!next && EDGE_SHOTS.has(next.kind);
         const cut = jump || (near && next.from !== onAir?.from);
         frustum.setFromProjectionMatrix(
@@ -999,6 +1035,25 @@ export function createGoalScene(
         bounds.radius = 3.5;
         for (const { visible, position, rotation } of edge.groups)
           if (visible) shadows.put(shadowCount++, position.x, position.z, 1, 0.76, rotation.y);
+      }
+      const airing = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
+      for (const side of ["home", "away"] as const) {
+        const rig = mascots[side];
+        if (!rig) continue;
+        const { group } = rig;
+        const onAir = airing?.kind === "mascot" && airing.side === side ? airing.from : undefined;
+        const zoom = Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 9);
+        const near = onAir !== undefined || camera.position.distanceTo(group.position) * zoom < 13;
+        rig.update(t, { cheerT, cheerSide, onAir }, live ? LIVE_PACE : 1, near);
+        if (group.visible)
+          shadows.put(
+            shadowCount++,
+            group.position.x,
+            group.position.z,
+            1.5,
+            1.1,
+            group.rotation.y,
+          );
       }
       if (referee) {
         const pose =
@@ -1100,7 +1155,7 @@ export function createGoalScene(
         // Yakın taç çizgisinde kamera tribünün içine girmesin (yerinde döner).
         if (live) pos.z -= bz * 0.22;
       }
-      const shot = live && mode === "broadcast" ? shotAt(track?.shots ?? [], t) : undefined;
+      const shot = live && mode === "broadcast" ? shotAt(shots, t) : undefined;
       if (shot?.from !== onAir?.from) {
         // Plana keserek girilir; oyun sürerken (korner, serbest vuruş) kamera kayarak döner.
         if (shot || (onAir && onAir.kind !== "corner" && onAir.kind !== "freeKick"))
@@ -1113,7 +1168,7 @@ export function createGoalScene(
         let [fx, fz] = "x" in shot ? toWorld(shot.x, shot.y) : [0, 0];
         fx *= sign;
         fz *= sign;
-        if ("slot" in shot) {
+        if (shot.kind !== "mascot" && "slot" in shot) {
           const { position } = teams[shot.side][shot.slot]!.group;
           fx = position.x;
           fz = position.z;
@@ -1121,6 +1176,11 @@ export function createGoalScene(
         if ((shot.kind === "flag" || shot.kind === "coach") && edge) {
           const { position } =
             shot.kind === "flag" ? edge.groups[shot.who]! : edge.coaches[shot.side];
+          fx = position.x;
+          fz = position.z;
+        }
+        if (shot.kind === "mascot") {
+          const { position } = mascots[shot.side]!.group;
           fx = position.x;
           fz = position.z;
         }
@@ -1249,6 +1309,8 @@ export function createGoalScene(
         }
       });
       weather.dispose();
+      for (const rig of Object.values(mascots)) rig.dispose();
+      above?.dispose();
       show.dispose();
       look.dispose();
       sun.shadow.dispose();

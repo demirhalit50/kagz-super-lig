@@ -26,6 +26,8 @@ export type Shot = {
   | { kind: "freeKick"; x: number; y: number; goalX: number }
   | { kind: "flag"; who: 0 | 1 }
   | { kind: "coach"; side: Side }
+  /** Takımın maskotu; `slot`: maskotu olmayan kulüpte onun yerine gösterilen sevinç. */
+  | { kind: "mascot"; side: Side; slot?: number }
   | { kind: "care"; x: number; y: number }
   | { kind: "corner" | "cornerKick"; x: number; y: number; kick: number }
 );
@@ -39,6 +41,8 @@ interface Piece {
 
 /** Kaçan şut bu xG'nin üstündeyse vuran yakından gösterilir. */
 const BIG_CHANCE = 0.12;
+/** Duraklamadaki maskot planlarının arası en az bu kadar (maç saniyesi). */
+const MASCOT_EVERY = 420;
 
 export function shotList(
   events: readonly MatchEvent[],
@@ -69,7 +73,8 @@ export function shotList(
     const bench = p.t + 14;
     shots.push({ ...party, from, until: bench });
     shots.push({ kind: "coach", from: bench, until: bench + 4.5, side: p.side });
-    shots.push({ ...party, from: bench + 4.5, until: cut });
+    // Tribünün önünde coşan maskot, sonra yıkılan kaleci.
+    shots.push({ kind: "mascot", from: bench + 4.5, until: cut, side: p.side, slot: p.slot });
     shots.push({ kind: "player", from: cut, until: cut + 5, side: keeper, slot: 0 });
     shots.push({ ...party, from: cut + 5, until });
   }
@@ -180,6 +185,18 @@ export function shotList(
     const until = Math.min(from + 7.5, s.t + 10, next);
     if (until - from > 3) shots.push({ kind: "sub", from, until, x: s.walk.x, y: s.walk.line });
   }
+  // Uzun duraklamada (taç, kale vuruşu) kimse gösterilmiyorsa kısaca maskot; ev, deplasman sırayla.
+  let last = -Infinity;
+  let turn: Side = "home";
+  for (const p of pieces) {
+    const from = p.from + 1.5;
+    const until = Math.min(from + 6, p.kick - 3);
+    if (until - from < 4 || from - last < MASCOT_EVERY) continue;
+    if (shots.some((v) => v.from < until + 1 && v.until > from - 1)) continue;
+    shots.push({ kind: "mascot", from, until, side: turn });
+    last = from;
+    turn = turn === "home" ? "away" : "home";
+  }
   shots.sort((a, b) => a.from - b.from);
   // Planlar çakışmaz: sonraki başlayınca önceki biter. Çok kısalan plan atlanır.
   return shots
@@ -188,6 +205,15 @@ export function shotList(
       return next && next.from < s.until ? { ...s, until: next.from } : s;
     })
     .filter((s) => s.until - s.from > 1.8);
+}
+
+/** Maskotu olmayan kulübün maskot planı: golde sevinç sürer, duraklamada plan yoktur. */
+export function withMascots(shots: readonly Shot[], has: Record<Side, boolean>): Shot[] {
+  return shots.flatMap((s): Shot[] => {
+    if (s.kind !== "mascot" || has[s.side]) return [s];
+    const { from, until, side, slot } = s;
+    return slot === undefined ? [] : [{ kind: "party", from, until, side, slot }];
+  });
 }
 
 /** Çizgi kenarındakileri yakından gösteren planlar. */
@@ -278,6 +304,11 @@ export function shotView(shot: Shot, t: number, x: number, z: number, sign: numb
   if (shot.kind === "coach") {
     const pan = 0.14 * age;
     return { pos: [x - 2.6 + pan, 1.75, z + 7.2], look: [x + 0.4, 1.3, z], fov: 32 };
+  }
+  if (shot.kind === "mascot") {
+    // Sahanın içinden: maskot boydan, arkasında tribünü.
+    const pan = 0.16 * age;
+    return { pos: [x - 1.9 + pan, 1.55, z + 6.6], look: [x + 0.15, 1.32, z], fov: 30 };
   }
   if (shot.kind === "flag") {
     // Sahanın içinden çizgiye bakar; bayrak kadrajın üstüne sığar.

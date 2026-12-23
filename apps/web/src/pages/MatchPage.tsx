@@ -46,6 +46,7 @@ import { MatchSponsors } from "@/features/finance/MatchSponsors";
 import { AdminMatchDecor } from "@/features/stadium-decor/AdminMatchDecor";
 import { MatchDecorContext } from "@/features/stadium-decor/context";
 import { MatchAtmosphereContext, resolveAtmosphere } from "@/features/goal3d/match-weather";
+import { MatchMascotsContext, mascotsOf } from "@/features/goal3d/mascot-context";
 
 export function MatchPage() {
   const { fixtureId } = useParams();
@@ -105,6 +106,7 @@ export function MatchPage() {
 
   const worn = useMemo(() => wornKits(match.data, home, away), [match.data, home, away]);
   const crests = useMemo(() => ({ home: kitCrestOf(home), away: kitCrestOf(away) }), [home, away]);
+  const mascots = useMemo(() => mascotsOf(home, away), [home, away]);
 
   const opening = match.data
     ? openingData(match.data.fixture, home, away, worn, match.data.lineups)
@@ -321,36 +323,40 @@ export function MatchPage() {
                             <ClipboardList className="size-5" />
                           </Link>
                           <MatchAtmosphereContext.Provider value={atmosphere}>
-                            <MatchViewer
-                              key={match.data.fixture.id}
-                              opening={params.has("t") ? null : opening}
-                              match={match.data}
-                              replay={replay.data}
-                              replayLoading={replay.isLoading}
-                              commentary={commentary.data}
-                              homeName={home?.name ?? "Ev sahibi"}
-                              awayName={away?.name ?? "Deplasman"}
-                              startAt={startAt}
-                            />
+                            <MatchMascotsContext.Provider value={mascots}>
+                              <MatchViewer
+                                key={match.data.fixture.id}
+                                opening={params.has("t") ? null : opening}
+                                match={match.data}
+                                replay={replay.data}
+                                replayLoading={replay.isLoading}
+                                commentary={commentary.data}
+                                homeName={home?.name ?? "Ev sahibi"}
+                                awayName={away?.name ?? "Deplasman"}
+                                startAt={startAt}
+                              />
+                            </MatchMascotsContext.Provider>
                           </MatchAtmosphereContext.Provider>
                         </div>
                       </>
                     ) : (
                       <MatchAtmosphereContext.Provider value={atmosphere}>
-                        <MatchReport
-                          homeClub={home}
-                          awayClub={away}
-                          match={match.data}
-                          homeName={home?.name ?? "Ev sahibi"}
-                          awayName={away?.name ?? "Deplasman"}
-                          replay={replay.data}
-                          replayLoading={replay.isLoading}
-                          ratingsFirst={fullTime}
-                          commentary={commentary.data}
-                          story={story.data}
-                          fullMatchHref="?view=watch"
-                          analysis={analysisSections}
-                        />
+                        <MatchMascotsContext.Provider value={mascots}>
+                          <MatchReport
+                            homeClub={home}
+                            awayClub={away}
+                            match={match.data}
+                            homeName={home?.name ?? "Ev sahibi"}
+                            awayName={away?.name ?? "Deplasman"}
+                            replay={replay.data}
+                            replayLoading={replay.isLoading}
+                            ratingsFirst={fullTime}
+                            commentary={commentary.data}
+                            story={story.data}
+                            fullMatchHref="?view=watch"
+                            analysis={analysisSections}
+                          />
+                        </MatchMascotsContext.Provider>
                       </MatchAtmosphereContext.Provider>
                     )}
                     {view === "watch" && analysisSections}
