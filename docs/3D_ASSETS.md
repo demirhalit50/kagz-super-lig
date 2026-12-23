@@ -4,6 +4,12 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Beden, şort ve ayakta duruş (2026-12-23)
+
+- **Belden aşağısı koddan üretilir** (`lower-body.ts`): bacak, şort ve pantolon ayrı, iskelete kemikli yüzeylerdir. Paket modelin boyanıp şişirilen şortu, çorabı ve ayakkabısı çizilmez. Şort, bacak ve formanın eteği kalçada aynı kemik kuralını (`hipWeights`) kullanır; bacak kalkınca iç içe geçmezler.
+- **Giydirme** `bottoms.ts`'dedir: şortun boyası ve kıvrımı, kalkan bacakta kumaşın sarkması, formanın eteğinin belin altına inmesi (`shirtDrop`; tasarımın yeri değişmez) ve iskelet ölçüsü (`athleteFrame`: omuz dar, kol biraz uzun, el küçük).
+- **Duruş** `stance.ts`: bekleme klibi yerine bağlanma pozundan kurulan duruş; ayaklar sabit basar, ağırlık bir bacaktadır. Top 8–17 m yaklaşınca dizler yumuşar. Mixamo'nun `readyIdle` klibi artık kullanılmaz.
+
 ## Verkaç ve ara pası
 
 - **V13** · Motor 0.53.0 açık oyunda pas başarılıysa kısa pas ve ceza sahasına pasla girme tercihlerinde önceki pasöre dönüşü, ara pası ve hızlı geçişte açık koridora koşabilen alıcıyı değerlendirir. Pasörün görüşü ve tekniği, koşucunun pozisyon alması, çalışma oranı, kararları ve hızı etkilidir. Koşu için beş yön değerlendirilir. Yerini koruyan oyuncuya ve geride kalan beke ileri koşu verilmez.
