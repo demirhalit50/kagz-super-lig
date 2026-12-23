@@ -7,7 +7,7 @@ import { eventCountAt } from "../match/replay";
 import { careActions } from "./care";
 import { finaleActions } from "./finale";
 import { partyActions } from "./party";
-import { playFrame, trackOf } from "./play-track";
+import { playFrame, trackOf, type PlayFrame } from "./play-track";
 import { overWall, wallActions } from "./wall";
 import { ballHeight, clipActions, shotFlights } from "./clip";
 
@@ -78,7 +78,7 @@ export function motionWindow(
     },
     /** Baraj sayılmadan topun yüksekliği (m). */
     flight(t: number, frame: PositionFrame): number {
-      const recorded = (frame.ballHeight ?? 0) / 10;
+      const recorded = (frame as PlayFrame).loft?.height ?? (frame.ballHeight ?? 0) / 10;
       for (const [release, end, path] of flights.values())
         if (
           path &&

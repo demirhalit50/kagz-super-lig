@@ -1,3 +1,4 @@
+import { loftSpin, type Loft } from "./cross-kinds";
 import { ballSpin } from "./shot-kinds";
 import type { DrivenShot } from "./strike";
 import * as THREE from "three";
@@ -123,7 +124,7 @@ export function createBall() {
   const axis = new THREE.Vector3();
   let lastX = 0,
     lastZ = 0;
-  function move(x: number, z: number, height: number, snap: boolean, shot?: DrivenShot) {
+  function move(x: number, z: number, height: number, snap: boolean, shot?: DrivenShot | Loft) {
     const r = BALL_R * mesh.scale.x;
     axis.set(z - lastZ, 0, lastX - x);
     lastX = x;
@@ -133,7 +134,7 @@ export function createBall() {
     else if (distance > 0) {
       // Havada topun dönüşü sürer, zeminle aynı açısal hızda yuvarlanmaz.
       const air = THREE.MathUtils.smoothstep(height, 0.02, 0.32);
-      const spin = ballSpin(shot, air);
+      const spin = shot && "hops" in shot ? loftSpin(shot, air) : ballSpin(shot, air);
       axis.multiplyScalar(spin.roll).setY(distance * spin.side);
       if (axis.lengthSq() > 0)
         mesh.rotateOnWorldAxis(axis.normalize(), (spin.rate * distance) / BALL_R);

@@ -33,7 +33,15 @@ export interface DrivenShot {
   kind?: StrikeKind;
   /** Auta giden top uçuş bitince panoya doğru yoluna devam eder. */
   missed?: boolean;
-  cross?: { start: number; x: number; z: number; from: number; height: number };
+  cross?: {
+    start: number;
+    x: number;
+    z: number;
+    from: number;
+    height: number;
+    /** Falsolu ortada topun `start` anındaki hızı (m/sn): yol kavisini bozmadan alına iner. */
+    pace?: { x: number; y: number; z: number };
+  };
   release: number;
   end: number;
   x: number;
@@ -101,10 +109,14 @@ export function driveProgress(path: DrivenShot, t: number) {
   return path.drag > 0 ? Math.log1p(u * Math.expm1(path.drag)) / path.drag : u;
 }
 
+/** `a`dan `b`ye, verilen ilk hızla başlayan sabit ivmeli geçiş. */
+const bow = (a: number, b: number, v: number, u: number) => a + v * u + (b - a - v) * u * u;
+
 export function driveHeight(path: DrivenShot, t: number) {
   const c = path.cross;
   if (c && t < path.release) {
     const u = Math.max(0, (t - c.start) / (path.release - c.start));
+    if (c.pace) return Math.max(0, bow(c.from, c.height, c.pace.y * (path.release - c.start), u));
     // Ortanın tepesinden alnın veya kramponun yüksekliğine in.
     const arch = Math.min(
       4.905 * (path.release - c.start) ** 2,
@@ -125,6 +137,13 @@ export function drivePosition(path: DrivenShot, t: number, sign: number): [numbe
   const c = path.cross;
   if (c && t < path.release) {
     const u = Math.max(0, (t - c.start) / (path.release - c.start));
+    if (c.pace) {
+      const seconds = path.release - c.start;
+      return [
+        sign * bow(c.x, path.x, c.pace.x * seconds, u),
+        sign * bow(c.z, path.z, c.pace.z * seconds, u),
+      ];
+    }
     const s = u + 0.14 * u * (1 - u);
     return [sign * (c.x + (path.x - c.x) * s), sign * (c.z + (path.z - c.z) * s)];
   }

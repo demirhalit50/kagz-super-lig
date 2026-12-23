@@ -3,6 +3,7 @@ import { tipToCorner } from "./placement";
 import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows } from "./daylight";
+import type { Loft } from "./cross-kinds";
 import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
@@ -764,7 +765,7 @@ export function createGoalScene(
       }
       // Yakın temas ve serbest uçuşta önceki taşıyıcı ile savunmacının
       // ayak düzeltmeleri topu aynı anda iki farklı yere çekmesin.
-      let spin: DrivenShot | undefined;
+      let spin: DrivenShot | Loft | undefined = (frame as PlayFrame).loft?.flight;
       let footInfluence = 1;
       let movingPass: ClipAction | undefined;
       for (const action of opts.actions) {

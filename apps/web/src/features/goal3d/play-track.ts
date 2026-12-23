@@ -14,6 +14,7 @@ import { careScenes, type Care } from "./care";
 import { planFinale, type Finale } from "./finale";
 import { planSwaps, type Swap } from "./swaps";
 import { freeKickWalls, type Wall } from "./wall";
+import { loftCurve, loftHeight, planLofts, type Loft } from "./cross-kinds";
 import {
   applyHolds,
   foulScenes,
@@ -53,6 +54,8 @@ export interface Leg {
   drag: number;
   /** Duran topa hazırlanırken topun kendiliğinden yerine kayması: görüntüde gizlenir. */
   fetch?: boolean;
+  /** Havadan uçuşun falsosu ve yüksekliği (cross-kinds.ts). */
+  loft?: Loft;
 }
 /** Duran topun vuruşu: vuran geriden koşar, ötekiler açılır. */
 interface SetPiece {
@@ -96,7 +99,11 @@ interface Lunge {
   dy: number;
 }
 /** `hidden`: top o an yerine taşınıyor (yeni top konmuş gibi), çizilmez. */
-export type PlayFrame = PositionFrame & { hidden?: boolean };
+export type PlayFrame = PositionFrame & {
+  hidden?: boolean;
+  /** Havadan uçuşta topun görüntüdeki yüksekliği (m) ve türü. */
+  loft?: { height: number; flight: Loft };
+};
 
 const SIDES = ["home", "away"] as const;
 /** Motor, taşınan topu oyuncunun 0,6 m önüne koyar. */
@@ -277,6 +284,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     lineups: null,
   };
   setPieces(track, frames, interval, events);
+  planLofts(track.legs, frames, interval, events);
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
   const shots = shotScenes(frames, interval, events, track.legs);
@@ -590,11 +598,14 @@ export function saveTime(frames: PositionFrame[], interval: number, seq: number 
   return trackOf(frames, interval).grips.find((g) => g.seq === seq)?.t;
 }
 
-/** Uçuştaki top: düz çizgide, çıkışta hızlı, varışta yavaş; geri dönmez. */
+/** Uçuştaki top: çıkışta hızlı, varışta yavaş, geri dönmez. Havadan giden top kavis çizer. */
 export function legSpot(leg: Leg, t: number): Point {
   const u = clamp((t - leg.a.t) / leg.travel, 0, 1);
   const s = u * (1 + leg.drag * (1 - u));
-  return [leg.a.x + (leg.b.x - leg.a.x) * s, leg.a.y + (leg.b.y - leg.a.y) * s];
+  const dx = leg.b.x - leg.a.x;
+  const dy = leg.b.y - leg.a.y;
+  const c = leg.loft ? loftCurve(leg.loft, s) : 0;
+  return [leg.a.x + dx * s - dy * c, leg.a.y + dy * s + dx * c];
 }
 
 /**
@@ -626,6 +637,8 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   }
   if (leg) {
     out.ball = [...legSpot(leg, t)] as [number, number];
+    if (leg.loft && t >= leg.a.t && t <= leg.b.t)
+      out.loft = { height: loftHeight(leg, t), flight: leg.loft };
     if (leg.fetch && t > leg.a.t + 0.1 && t < leg.b.t - 0.1) out.hidden = true;
   } else if (track.holder[i]! >= 0) {
     // Ayaktaki top oyuncunun koştuğu yönde, önünde gider.

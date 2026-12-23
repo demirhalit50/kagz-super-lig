@@ -31,8 +31,9 @@ import {
   type Side,
 } from "@kagz/shared";
 import { interpolateFrame, lineupsAt, sentOffIds } from "@/features/match/replay";
-import { playFrame, saveTime } from "./play-track";
+import { playFrame, saveTime, trackOf } from "./play-track";
 import { FOUL_LEAD } from "./staging";
+import { crossPlan, loftYaw, type Loft } from "./cross-kinds";
 
 /**
  * 3D gol tekrarının zamanlaması (Halit kararı, 2026-12-01): golden 12 sn önce başlar (duran topta
@@ -415,6 +416,8 @@ export interface ClipAction {
   delivery?: Delivery;
   air?: AirPlay;
   technique?: StrikePlan;
+  /** Açık oyunda havadan orta ya da uzun top. */
+  loft?: Loft;
   approachPlan?: ApproachPlan;
   parry?: boolean;
   /** Aynı hücumda çelinen topa vurulan ikinci şutun olay sırası. */
@@ -1188,6 +1191,11 @@ export function alignActions(
   // Kayıtta çoğu zaman son adım ve şut aynı iki örneğe düşer.
   // Uçuşu, kalecinin hedefi kesinleştikten sonra tek bir temas noktasına bağla.
   for (const a of aligned) {
+    const leg =
+      a.kind === "kickLong" && !a.target
+        ? loftLeg(frames, interval, a, a.t + ACTION_LEAD.kickLong)
+        : undefined;
+    a.loft = leg?.loft;
     // Orta ve uzun topta da destek ayağını sabitle. Kayıtlı çıkış
     // noktasını yalnız yerde ve krampon erişimindeyse kullan.
     if (a.kind === "kickLong" && a.launch && a.kick && !a.target && a.kick.height <= 0.04) {
@@ -1214,6 +1222,24 @@ export function alignActions(
           z,
           runUp: false,
         };
+        if (leg?.loft && a.slot) {
+          // Orta da şut gibi son adımlarla, türünün duruşuyla vurulur.
+          const yaw = loftYaw(leg);
+          const [sx, sz] = toWorld(...spot(at(release - 0.74), a));
+          const u = x - sx,
+            v = z - sz;
+          const foot = leg.loft.foot;
+          a.stance.yaw = yaw;
+          a.kick = { ...a.kick, foot };
+          a.technique = crossPlan(leg.loft, Math.hypot(u, v) / 0.74);
+          if (Number.isFinite(u + v))
+            a.approachPlan = approachPlan(
+              u * Math.sin(yaw) + v * Math.cos(yaw),
+              foot * (-u * Math.cos(yaw) + v * Math.sin(yaw)),
+              false,
+              a.technique,
+            );
+        }
       }
     }
     const pass = a.kind === "kick" && !!a.launch && !!a.kick && a.kick.height < 0.08;
@@ -1526,6 +1552,18 @@ export function alignActions(
   return aligned;
 }
 
+/** Vuruşun başlattığı havadan uçuş. */
+function loftLeg(frames: PositionFrame[], interval: number, a: ClipAction, release: number) {
+  // Olayları tanıtılmamış kayıtta top düz izlenir, duruş da değişmez.
+  if (!playFrame(frames, release + 0.3, interval)?.loft) return;
+  return trackOf(frames, interval).legs.find(
+    (l) =>
+      l.loft &&
+      Math.abs(l.a.t - release) < 0.3 &&
+      (!l.a.who || (l.a.who.side === a.side && l.a.who.slot === a.slot)),
+  );
+}
+
 interface ShotPath {
   placed?: boolean;
   release: number;
@@ -1631,7 +1669,7 @@ export function shotPosition(
   // gider. İlk 400 ms içindeki mesafeyi koru, kısa pas ve sekmeyi aşma.
   for (const a of actions) {
     const p = a.launch;
-    if (!p || !a.kick || a.drive || a.target?.woodwork) continue;
+    if (!p || !a.kick || a.drive || a.loft || a.target?.woodwork) continue;
     const s = (t - a.t - ACTION_LEAD[a.kind]) / 0.4;
     if (s < 0 || s >= 1) continue;
     if (

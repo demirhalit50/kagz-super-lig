@@ -29,7 +29,7 @@ export interface StrikeContext {
   seed?: number;
 }
 
-interface Style {
+export interface Style {
   /** Bacağın geriye açılması ve vuruştan sonraki takibin uzunluğu. */
   back: number;
   follow: number;

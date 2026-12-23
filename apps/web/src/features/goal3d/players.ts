@@ -6,6 +6,7 @@ import { LYING } from "./care";
 import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
+import { fullSwing } from "./cross-kinds";
 import { dribbleStep, runningStyle } from "./gait";
 import { stanceClip } from "./stance";
 import { dressPlayer } from "./appearance";
@@ -541,7 +542,7 @@ function shootingStep(
   for (const a of actions) {
     const p = a.preparation,
       stance = a.stance;
-    if (!p || !stance || !a.target || a.side !== side || a.slot !== slot) continue;
+    if (!p || !stance || !fullSwing(a) || a.side !== side || a.slot !== slot) continue;
     const phase = t - p.release;
     if (phase < (p.runUp ? -2.45 : a.approachPlan ? -1.38 : -1.06) || phase > 1.34) continue;
     const foot = a.kick?.foot ?? -1;
@@ -879,13 +880,13 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         defs[kind].manual || (kind === "volley" && !shots.has("volley"));
       const lasts = (a: ClipAction) =>
         a.duration ??
-        (a.target
+        (fullSwing(a)
           ? ACTION_LEAD[a.kind] + 0.48
           : manual(a.kind)
             ? ACTION_LEAD[a.kind] + 0.36
             : defs[a.kind].duration);
       const begins = (a: ClipAction) =>
-        a.target && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
+        fullSwing(a) && a.kind === "kickLong" ? a.t + ACTION_LEAD.kickLong - 0.56 : a.t;
       let act = o.actions.find(
         (a) =>
           !a.passedKeeper &&
@@ -915,11 +916,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         if (next) act = next;
       }
       // Şut öncesindeki kontrol klibi destek adımını gizlemesin.
-      if (!keeper && act && !act.target && (act.kind === "receive" || manual(act.kind))) {
+      if (!keeper && act && !fullSwing(act) && (act.kind === "receive" || manual(act.kind))) {
         act =
           o.actions.find(
             (a) =>
-              a.target &&
+              fullSwing(a) &&
               a.side === o.side &&
               a.slot === o.slot &&
               t >= begins(a) &&
@@ -976,10 +977,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       }
       if (cue && cue.kind !== "carry" && !act && !keeper) want = turn(want, cue.yaw, cue.weight);
       if (act?.stance) {
-        const plant = act.target ? -0.18 : -0.09;
+        const plant = fullSwing(act) ? -0.18 : -0.09;
         want =
           act.stance.yaw +
-          act.stance.approach * (1 - smooth(act.target ? -0.49 : -0.23, plant, strikePhase));
+          act.stance.approach * (1 - smooth(fullSwing(act) ? -0.49 : -0.23, plant, strikePhase));
       }
       if (reset) yaw = want;
       else if (act || (cue && cue.kind !== "carry") || keeper)
@@ -997,7 +998,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         yaw = turn(
           yaw,
           want,
-          smooth(act.target ? -0.39 : -0.21, act.target ? -0.21 : -0.11, strikePhase),
+          smooth(fullSwing(act) ? -0.39 : -0.21, fullSwing(act) ? -0.21 : -0.11, strikePhase),
         );
       if (walk) yaw = turn(yaw, walk.heading, walk.steps.pose);
       if (aerial) yaw = turn(yaw, aerial.yaw, aerial.weight);
@@ -1058,7 +1059,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         g.position.z += dz * hold;
       }
       const playing =
-        act && def && !proceduralSave && !act.target && !act.air?.striker && !manual(act.kind)
+        act && def && !proceduralSave && !fullSwing(act) && !act.air?.striker && !manual(act.kind)
           ? shotWeights(act.kind, el, pick(act), def)
           : [];
       const shotW = playing.reduce((sum, w) => sum + w.weight, 0);
@@ -1215,7 +1216,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         football.drive(walk.action, walk.phase, style, fatigue);
         football.approach(walk.action, walk.phase, walk.steps);
       } else if (act?.target || act?.stance) {
-        if (act.target) football.drive(act, strikePhase, style, fatigue);
+        if (fullSwing(act)) football.drive(act, strikePhase, style, fatigue);
         else football.kick(act.kind, t - act.t, lasts(act), act.kick);
         const stance = act.stance;
         const foot = act.kick?.foot ?? -1;
@@ -1226,10 +1227,10 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           const pin =
             smooth(
               begins(act) - act.t - ACTION_LEAD[act.kind],
-              act.target ? -0.19 : -0.093,
+              fullSwing(act) ? -0.19 : -0.093,
               strikePhase,
             ) *
-            (1 - smooth(act.target ? 0.14 : 0.06, act.target ? 0.48 : 0.36, strikePhase));
+            (1 - smooth(fullSwing(act) ? 0.14 : 0.06, fullSwing(act) ? 0.48 : 0.36, strikePhase));
           const sin = Math.sin(stance.yaw),
             cos = Math.cos(stance.yaw);
           support.getWorldPosition(boot);
