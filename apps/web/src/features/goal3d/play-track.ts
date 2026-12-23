@@ -1,3 +1,5 @@
+import { GATHER, planCorner, stageCorner, type CornerScene } from "./corner-scene";
+import { planThrows, stageThrow, type ThrowScene } from "./throw-in";
 import {
   PITCH_LENGTH,
   PITCH_WIDTH,
@@ -63,6 +65,8 @@ interface SetPiece {
   dirX: number;
   dirY: number;
   who: Who;
+  /** Kornerde atanın ve ceza sahasının sahnesi (corner-scene.ts). */
+  corner?: CornerScene;
 }
 export interface Track {
   /** Her kayıtta topu ayağında tutan oyuncu (0–21), yoksa −1. */
@@ -87,6 +91,9 @@ export interface Track {
   /** Sakatlıkta sağlık ekibi ve maç sonu. */
   cares: Care[];
   finale: Finale | null;
+  /** Korner ve taç sahneleri. */
+  corners: CornerScene[];
+  throws: ThrowScene[];
 }
 /** Kayıtta topun uzağında kalan vuranın topa ulaşması için yolundan sapması. */
 interface Lunge {
@@ -253,6 +260,8 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     flags: [],
     cares: [],
     finale: null,
+    corners: [],
+    throws: [],
   };
   let i = 0;
   while (i < n) {
@@ -277,6 +286,7 @@ export function trackOf(frames: PositionFrame[], interval: number): Track {
     lineups: null,
   };
   setPieces(track, frames, interval, events);
+  track.throws = planThrows(frames, interval, events, lineups, track.legs);
   const { holds, fouls } = foulScenes(frames, interval, events, lineups);
   track.fouls = fouls;
   const shots = shotScenes(frames, interval, events, track.legs);
@@ -348,6 +358,8 @@ function append(track: Track, frames: PositionFrame[], interval: number, from: n
       flags: [],
       cares: [],
       finale: null,
+      corners: [],
+      throws: [],
     };
     flights(own, frames, interval, from, to);
     part = {
@@ -396,7 +408,7 @@ function setPieces(
       const arrived = track.legs[i - 1]?.b.t ?? 0;
       const from = Math.max(first * interval, arrived < a.t ? arrived : 0);
       if (a.t - from < 1) continue;
-      track.setPieces.push({
+      const piece: SetPiece = {
         from,
         kick: a.t,
         x: a.x,
@@ -404,7 +416,12 @@ function setPieces(
         dirX: dx / length,
         dirY: dy / length,
         who: a.who,
-      });
+      };
+      if (e.type === "corner") {
+        piece.corner = planCorner(frames, interval, piece, track.legs, track.legs[i]!);
+        if (piece.corner) track.corners.push(piece.corner);
+      }
+      track.setPieces.push(piece);
       break;
     }
   });
@@ -654,7 +671,10 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const holds = active(track.holds, clock);
   applyHolds(holds, out, clock, f);
   out.t = clock;
-  if (piece) stageSetPiece(piece, out, t, holds);
+  if (piece && !piece.corner) stageSetPiece(piece, out, t, holds);
+  const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
+  if (corner) stageCorner(corner, out, t, holds);
+  for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
   return out;
 }
 
