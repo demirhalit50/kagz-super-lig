@@ -1,4 +1,5 @@
 import { PITCH_LENGTH, PITCH_WIDTH, type PositionFrame, type Side } from "@kagz/shared";
+import { mirrorFrame } from "../match/replay";
 import type { AirStep } from "./aerial";
 import { cornerActs, cornerBall, type CornerScene } from "./corner-scene";
 import { throwActs, throwBall, type ThrowScene } from "./throw-in";
@@ -65,6 +66,9 @@ export const world = (x: number, y: number, swapped: boolean): [number, number] 
 };
 export const actKey = (side: Side, slot: number) => (side === "home" ? 0 : 11) + slot;
 
+/** Çizilen kare devre değişiminde aynalanmıştır; sahneler kayıttaki yönde kuruludur. */
+const recorded = (f: PositionFrame, swapped: boolean) => (swapped ? mirrorFrame(f) : f);
+
 /** O an duran top sahnesinde olan oyuncuların duruşu (anahtar: ev 0–10, deplasman 11–21). */
 export function setActs(
   { corners, throws }: SetPlays,
@@ -73,9 +77,9 @@ export function setActs(
   swapped: boolean,
 ): Map<number, SetAct> | undefined {
   const c = corners.find((s) => t > s.from && t < s.land + 1.6);
-  if (c) return cornerActs(c, f, t, swapped);
+  if (c) return cornerActs(c, recorded(f, swapped), t, swapped);
   const s = throws.find((s) => t > s.start && t < s.end + 0.2);
-  return s && throwActs(s, f, t, swapped);
+  return s && throwActs(s, recorded(f, swapped), t, swapped);
 }
 
 /** Topun duran top sahnesindeki yeri; sahne yoksa `undefined`. `met`: kafayla buluştuğu an. */
@@ -87,9 +91,9 @@ export function setBall(
   met?: number,
 ): SetBall | undefined {
   const c = corners.find((s) => t > s.from && t < s.land + 1.6);
-  if (c) return cornerBall(c, f, t, swapped, met);
+  if (c) return cornerBall(c, recorded(f, swapped), t, swapped, met);
   const s = throws.find((s) => t > s.dead - 0.7 && t < s.land + 0.7);
-  return s && throwBall(s, f, t, swapped, met);
+  return s && throwBall(s, recorded(f, swapped), t, swapped, met);
 }
 
 /** Topun yerçekimiyle çizdiği yay: iki uç yüksekliği ve uçuş süresinden. */

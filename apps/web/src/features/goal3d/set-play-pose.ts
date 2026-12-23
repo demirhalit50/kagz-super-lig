@@ -114,7 +114,7 @@ export function setPlayPose(
     ] as const) {
       // Uzun taçta sol ayak önde, sağ ayağın burnu yerde sürünür.
       const thigh = 0.08 + crouch * 0.95 + (sign === 1 ? 0.42 : -0.34) * split;
-      const calf = 0.14 + crouch * 1.5 + (sign === 1 ? 0.18 : 0.42) * split;
+      const calf = 0.14 + crouch * 1.5 + (sign === 1 ? 0.18 : 0.02) * split;
       bend("thigh" + end, w, -thigh, 0, -sign * wide);
       bend("calf" + end, w, calf);
       bend("foot" + end, w, thigh - calf + (sign === 1 ? 0 : 0.42 * split), 0.1 * sign);
