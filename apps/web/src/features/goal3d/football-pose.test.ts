@@ -759,7 +759,7 @@ it("duran topa çapraz koşar, bitirişte hemen kayıtlı savunma konumuna sıç
   expect(at(1.4).x).toBeCloseTo(2, 0);
 });
 
-it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
+it.each(["instep", "placed", "outside", "low", "knuckle", "curl", "chip", "tap", "toe"] as const)(
   "%s için iki ayakta da taban, diz, krampon açısı ve küre teması tutarlıdır",
   (kind) => {
     for (const foot of [-1, 1]) {
@@ -773,15 +773,23 @@ it.each(["instep", "placed", "outside", "low", "knuckle"] as const)(
         foot,
         power,
         position: "LW",
-        distance: kind === "outside" || kind === "placed" ? 12 : 26,
+        distance: ["outside", "placed", "toe", "chip"].includes(kind)
+          ? 12
+          : kind === "tap"
+            ? 6
+            : 26,
+        range: kind === "tap" ? 5 : undefined,
+        seed: kind === "toe" ? 0.9 : kind === "curl" ? 0.8 : 0,
+        duration: kind === "chip" ? 1 : undefined,
+        keeper: kind === "chip" ? { gap: 6, off: 5, side: 0 } : undefined,
         height: action.target.height,
-        freeKick: kind === "knuckle",
+        freeKick: kind === "knuckle" || kind === "curl",
         penalty: false,
-        speed: 2,
+        speed: kind === "toe" ? 6.5 : 2,
         lateral: 1,
         angle: 0.04,
         offset: kind === "outside" ? 0.45 : 0,
-        nearest: kind === "outside" ? 1.4 : 3,
+        nearest: kind === "outside" ? 1.4 : kind === "toe" ? 0.8 : 3,
       });
       expect(plan.kind).toBe(kind);
       action.technique = plan;

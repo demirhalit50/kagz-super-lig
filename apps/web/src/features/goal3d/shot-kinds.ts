@@ -164,10 +164,10 @@ export const STYLES: Readonly<Record<StrikeKind, Style>> = {
     ...LACES,
     back: 0.62,
     follow: 0.44,
-    loft: 1.5,
+    loft: 1.3,
     wrap: 0.5,
     opening: 0.34,
-    pitch: 0.12,
+    pitch: 0.2,
     plantWidth: 0.22,
     plantBack: -0.01,
     lean: -0.17,
@@ -237,14 +237,14 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (
     k &&
     !s.penalty &&
-    k.off > 2.6 &&
+    k.off > 2.9 &&
     k.gap > 3 &&
     k.gap < 15 &&
-    k.side < 2.4 &&
+    k.side < 2.8 &&
     s.distance > 7 &&
     s.distance < 26 &&
     s.height > 0.45 &&
-    (s.duration ?? 0) > 0.84
+    (s.duration ?? 0) > 0.66
   )
     return "chip";
   if (!s.penalty && range < 7.2) return "tap";
@@ -302,7 +302,7 @@ export function flightRise(
     case "curl":
       return Math.min(4.2, distance * 0.17);
     case "chip":
-      return Math.min(13, distance * 0.86, 14 * duration ** 2);
+      return Math.min(13, distance * 0.86, 17 * duration ** 2);
     case "low":
       return Math.min(0.32, distance * 0.023);
     case "tap":
