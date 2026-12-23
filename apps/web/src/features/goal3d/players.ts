@@ -15,6 +15,7 @@ import type { KitCollar, KitPattern, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { leapStep, type SetAct } from "./set-play";
 import { footballPose, strideLength } from "./football-pose";
 import {
   ACTION_LEAD,
@@ -88,6 +89,7 @@ export interface PlayerRig {
     inPossession?: boolean,
     start?: number,
     gesture?: Signal,
+    setPlay?: SetAct,
   ): void;
 }
 
@@ -766,6 +768,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       inPossession = false,
       start = 0,
       gesture,
+      setPlay,
     ) {
       // Seken topa ikinci vuruş, önceki hava mücadelesinin dönüşünden öncelikli.
       const step = !keeper && shootingStep(o.actions, o.side, o.slot, t, x, z);
@@ -775,6 +778,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         z = aerial.cz;
         if (aerial.weight) cue = undefined;
       }
+      // Korner ve taç sahnesi (set-play.ts): vuruşun ve hava mücadelesinin kendi planı önceliklidir.
+      const set = step || aerial?.weight ? undefined : setPlay;
+      if (set) cue = undefined;
       if (step) {
         x = step.x;
         z = step.z;
@@ -860,7 +866,11 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       } else if (dt > 0) {
         // Kısa adım döngüsünü kat edilen yola kilitle.
         jockeyPhase = (jockeyPhase + moved / (1.6 + speed * 0.24)) % 1;
-        const target = retreat ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist)) : 0;
+        const target = set?.back
+          ? 1
+          : retreat
+            ? (1 - smooth(3.4, 4.8, speed)) * (1 - smooth(13, 17, ballDist))
+            : 0;
         jockeyWeight += (target - jockeyWeight) * (1 - Math.exp(-dt * 9));
         if (jockeyWeight > 0.56) jockeyFacing = true;
         if (jockeyWeight < 0.32) jockeyFacing = false;
@@ -944,6 +954,14 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         (cue?.kind === "control" || cue?.kind === "cut" || cue?.kind === "carry")
       )
         act = undefined;
+      if (
+        set &&
+        (act?.kind === "throwIn" ||
+          act?.kind === "receive" ||
+          set.kind === "claim" ||
+          set.kind === "chest")
+      )
+        act = undefined;
       const walk =
         step && step.steps?.pose && (!act || act === step.action || act.kind === "receive")
           ? step
@@ -1002,6 +1020,7 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
         );
       if (walk) yaw = turn(yaw, walk.heading, walk.steps.pose);
       if (aerial) yaw = turn(yaw, aerial.yaw, aerial.weight);
+      if (set && !act) yaw = turn(yaw, set.yaw, set.turn);
       appearance.updateExpression(
         t,
         speed,
@@ -1374,6 +1393,9 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
       if (conceded?.lineAt !== undefined) {
         const variety = ((conceded.variant ?? 0) + Math.floor(conceded.lineAt / 0.7)) % 3;
         football.afterGoal(t - conceded.lineAt, variety, conceded.reach?.side || 1);
+      } else if (set && !act && !recovery) {
+        if (set.kind === "leap") football.aerial(leapStep(set));
+        else football.setPlay(set);
       } else if (gesture && !act && !step && !aerial && !cue && !recovery) {
         football.signal(gesture, turn(yaw, facing, 1) - yaw, speed);
       }

@@ -1,5 +1,6 @@
 import { CHEER_SECONDS, fansCheer, mateCheer } from "./cheer";
 import { tipToCorner } from "./placement";
+import { setActs, setBall } from "./set-play";
 import { playingCarrier, signals } from "./intent";
 import { fieldScale, ResolutionPace } from "./resolution";
 import { daylight, kitDaylight, projectedShadows } from "./daylight";
@@ -804,13 +805,23 @@ export function createGoalScene(
         const extra = mode === "wide" ? 0.5 : mode === "close" ? 0 : 0.23;
         ball.mesh.scale.setScalar(1 + extra * footInfluence);
       }
+      // Köşe yayındaki, elde tutulan ve kavisli uçan top (corner-scene.ts, throw-in.ts).
+      const met = opts.actions.find((a) => a.air && t < a.air.release + 0.05)?.air?.release;
+      const held = track ? setBall(track, frame, t, !!swapped, met) : undefined;
+      if (held) {
+        bx += (held.x - bx) * held.weight;
+        bz += (held.z - bz) * held.weight;
+        ballHeight += (held.height - ballHeight) * held.lift;
+        footInfluence *= 1 - Math.max(held.weight, held.lift);
+      }
+      const acts = track ? setActs(track, frame, t, !!swapped) : undefined;
       const hit = netImpact(opts.actions, t, swapped);
       leftGoal.updateNet(hit);
       rightGoal.updateNet(hit);
       const rebound = hit ? 1 - THREE.MathUtils.smoothstep(hit.age, 0.08, 0.65) : 0;
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
-      ball.mesh.visible = !(record as PlayFrame).hidden;
+      ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
       ball.mesh.position.set(
         hit ? THREE.MathUtils.lerp(bx, hit.side * (PITCH_L / 2 + hit.depth), rebound) : bx,
         radius + ballHeight,
@@ -884,6 +895,7 @@ export function createGoalScene(
                     : {}),
                 }
               : gestures?.get((side === "home" ? 0 : 11) + i),
+            acts?.get((side === "home" ? 0 : 11) + i),
           );
           const c = rig.contact;
           if (c && c.weight > 0) {

@@ -3,6 +3,7 @@ import { cheerPose, type CheerPose } from "./cheer";
 import type { Signal } from "./intent";
 import type { MatchPosture } from "./match-posture";
 import type { ShotSteps } from "./shot-steps";
+import { setPlayPose } from "./set-play-pose";
 import { aerialPose } from "./aerial-pose";
 import { IMPACT } from "./strike";
 import type { runningStyle } from "./gait";
@@ -2179,6 +2180,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     drive,
     meetBall,
     aerial: aerialPose(root, body, feet, bend, ground),
+    setPlay: setPlayPose(root, body, bend, remember, ground),
     save,
     trackShot,
     recover,
