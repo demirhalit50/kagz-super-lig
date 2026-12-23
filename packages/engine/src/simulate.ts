@@ -203,6 +203,7 @@ export function simulateMatch(
       condition: c.condition,
       brawls: c.brawls,
       duels: c.duels,
+      beaten: c.beaten,
       seedHash: cyrb128(seed)[0],
       end: c.end,
       half,

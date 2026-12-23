@@ -12,8 +12,16 @@ import { moraleDecay } from "./condition";
 import type { ShotRecord } from "./difficulty";
 import { MODEL } from "./model";
 import { scale, type ChanceQuality } from "./modifiers";
-import { toAbs, type BallPhase, type BrawlSpot, type DuelSpot, type Keyframe } from "./positions";
+import {
+  toAbs,
+  type BallPhase,
+  type BeatenSpot,
+  type BrawlSpot,
+  type DuelSpot,
+  type Keyframe,
+} from "./positions";
 import type { PersonalStyle } from "./play-style";
+import type { PressureLevel } from "./pressure";
 import { Rng } from "./rng";
 import type { TeamShape, TeamState } from "./team";
 import type { EngineConfig, EnginePlayer, TacticSnapshot } from "./types";
@@ -115,7 +123,14 @@ export interface MatchContext {
    * giren: xG, gol zorluğu), `at` görseldeki yeri (mutlak, desimetre). `side` ve `holder` topun
    * kimin ayağında olduğu. Bir sonraki adım onu tüketir.
    */
-  spot: { rank: number; point: ShotSpot | null; side: Side; holder: number } | null;
+  spot: {
+    rank: number;
+    point: ShotSpot | null;
+    side: Side;
+    holder: number;
+    /** Topu alanın üstündeki baskı (`pressure.ts`). */
+    pressure: PressureLevel;
+  } | null;
   /** Şu anki aksiyon kontra atağın parçası mı (adım başında belirlenir, top kaybında biter). */
   onCounter: boolean;
   /** Top kazanıldıktan sonra "top kazanınca" talimatının geçerli olduğu kalan aksiyon sayısı. */
@@ -129,6 +144,10 @@ export interface MatchContext {
   lossWindow: number;
   /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
   afterLoss: boolean;
+  /** Savunanın presi kırıldı: boşluğun sürdüğü kalan aksiyon sayısı (`pressure.ts`). */
+  beatenWindow: number;
+  /** Şu anki aksiyon o pencerenin içinde mi (adım başında belirlenir). */
+  pressBeaten: boolean;
   score: Score;
   stats: Required<MatchStats>;
   possessionTime: Record<Side, number>;
@@ -155,6 +174,8 @@ export interface MatchContext {
   brawls: BrawlSpot[];
   /** İkili mücadeleler (top kapma, faul, çalım; yalnızca görsel hareket için). */
   duels: DuelSpot[];
+  /** Geçilen savunmacılar (yalnızca görsel hareket için; bkz. `BeatenSpot`). */
+  beaten: BeatenSpot[];
   pending: PendingEvent[];
 }
 
@@ -195,6 +216,8 @@ export function createContext(
     inTransition: false,
     lossWindow: 0,
     afterLoss: false,
+    beatenWindow: 0,
+    pressBeaten: false,
     score: { home: 0, away: 0 },
     stats: {
       possession: { home: 0, away: 0 },
@@ -217,6 +240,7 @@ export function createContext(
     boxWeights: [],
     brawls: [],
     duels: [],
+    beaten: [],
     pending: [],
   };
 }

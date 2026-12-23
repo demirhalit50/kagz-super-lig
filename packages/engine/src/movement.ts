@@ -12,6 +12,7 @@ import {
   PITCH_W,
   type BallPhase,
   type BrawlSpot,
+  type BeatenSpot,
   type DuelSpot,
   type Keyframe,
 } from "./positions";
@@ -297,6 +298,19 @@ const PRESS_SPRINT = 4;
 const COVER_DIST = 7;
 const COVER_MAX_X = 0.6;
 /**
+ * Karşılama (0.58.0, yalnızca görsel): pres 3'ün altındayken topa çıkan oyuncu dibine girmez, topla
+ * kalesi arasında basamak başına `STAND_OFF` m mesafe bırakıp geri çekilir. Kendi ceza sahasının
+ * önünde (`BOX_PRESS`: göreli x ve orta koridor) her takım topa çıkar, ikinci oyuncu da yakından
+ * örter: orada boş bırakılan oyuncu vurur.
+ */
+const STAND_OFF = 1.6;
+const BOX_PRESS = { x: 0.19, y: 0.3, gap: 1, cover: 3.5 } as const;
+/**
+ * Geçilen savunmacı (`BeatenSpot`): `stumble` sn dengesini toplar (`pace` hız payı), sonra `chase`
+ * sn topun arkasından kovalar. O sırada basan ve örten seçiminde sayılmaz: arkasındaki boşluk görünür.
+ */
+const BEATEN = { stumble: 1.4, pace: 0.3, chase: 2.6 } as const;
+/**
  * Topsuz koşular (yalnızca görsel; Halit notu, 2026-12-08). Ver-kaç: rakip yarıya yakın pas veren
  * orta saha ya da forvet `GIVE_GO_SECONDS` sn uygun pas koridoruna koşar.
  */
@@ -407,6 +421,8 @@ export interface MovementInput {
   brawls?: readonly BrawlSpot[];
   /** İkili mücadeleler (görsel; bkz. `DuelSpot`). Yoksa savunmacı topa ayrıca koşturulmaz. */
   duels?: readonly DuelSpot[];
+  /** Geçilen savunmacılar (görsel; bkz. `BeatenSpot`). */
+  beaten?: readonly BeatenSpot[];
   seedHash: number;
   end: number;
   half: number;
@@ -1438,6 +1454,29 @@ export function simulateMovement(
     const next = keyframes[lo]?.t ?? d.t;
     return d.t + Math.min(DUEL_HOLD_MAX, Math.max(DUEL_HOLD, next - d.t));
   });
+  /** Oyuncunun geçildiği an (sn); kovalamayı bitirince −sonsuz. */
+  const beatenAt = new Float64Array(N).fill(-Infinity);
+  const beaten = input.beaten ?? [];
+  let beatenPtr = 0;
+  /** Oyuncu az önce geçildi mi: geride kalır, topa basan sayılmaz. */
+  const isBeaten = (idx: number, now: number) =>
+    now < beatenAt[idx]! + BEATEN.stumble + BEATEN.chase;
+  const markBeaten = (now: number): void => {
+    for (; beatenPtr < beaten.length && beaten[beatenPtr]!.t <= now; beatenPtr++) {
+      const b = beaten[beatenPtr]!;
+      let who = b.idx ?? -1;
+      if (who < 0) {
+        // Pasla kırılan pres: topa en yakın saha oyuncusu.
+        const base = b.side === "home" ? 0 : 11;
+        let best = PRESS_REACH;
+        for (let idx = base + 1; idx < base + 11; idx++) {
+          const d = len(px[idx]! - bx, py[idx]! - by);
+          if (now < offAt[idx]! && d < best) [best, who] = [d, idx];
+        }
+      }
+      if (who >= 0) beatenAt[who] = b.t;
+    }
+  };
   /** Oyuncu başına şu an süren mücadele (aynı anda birden çok mücadele olabilir). */
   const duelOf: (DuelSpot | null)[] = Array.from({ length: N }, () => null);
   const activeDuels = (now: number): void => {
@@ -1862,6 +1901,7 @@ export function simulateMovement(
     const cutterNext = ph === "open" && !brawl ? nextCutter(now) : -1;
     const ask = ph === "open" && !brawl ? askFor(now) : null;
     const askerNext = ask ? nextAsker(now, ask) : -1;
+    markBeaten(now);
     if (ph === "open" && !brawl) activeDuels(now);
     else duelOf.fill(null);
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
@@ -1893,12 +1933,14 @@ export function simulateMovement(
       let press2 = -1;
       /** Yoğun pres yoksa ikinci en yakın topa basmaz, arkada kapatır (`COVER_DIST`). */
       let cover = -1;
+      /** Top kendi ceza sahamızın içinde ya da hemen önünde: topa çıkılır, ikinci oyuncu örter. */
+      const danger = !inPos && rbx < BOX_PRESS.x && Math.abs(rby - 0.5) < BOX_PRESS.y;
       if (!inPos && ph === "open") {
         let d1 = Infinity;
         let d2 = Infinity;
         for (let slot = 1; slot < 11; slot++) {
           const idx = base + slot;
-          if (now >= offAt[idx]!) continue;
+          if (now >= offAt[idx]! || isBeaten(idx, now)) continue;
           const dx = px[idx]! - bx;
           const dy = py[idx]! - by;
           const d = dx * dx + dy * dy;
@@ -1916,7 +1958,7 @@ export function simulateMovement(
         if (d1 > reach * reach) {
           press1 = -1;
           press2 = -1;
-        } else if (tIns.pressing < 4) {
+        } else if (tIns.pressing < 4 || danger) {
           if (rbx < COVER_MAX_X) cover = press2;
           press2 = -1;
         }
@@ -1943,7 +1985,8 @@ export function simulateMovement(
           idx === cutterNext ||
           idx === askerNext ||
           duelOf[idx] !== null ||
-          (idx === press1 && tIns.pressing >= PRESS_SPRINT) ||
+          (idx === press1 && (danger || tIns.pressing >= PRESS_SPRINT)) ||
+          (idx === cover && danger) ||
           idx === press2 ||
           markOf[idx]! >= 0 ||
           (counterRun >= COUNTER_RUN.direct && slot > 0 && shapes[side].slots[slot]!.x >= FORWARD_X)
@@ -2182,9 +2225,21 @@ export function simulateMovement(
           const line = Math.max(1 - oppLine, rbx);
           if (rx > line) rx = line;
         }
-        if (idx === press1) {
-          rx = rbx - 0.012;
-          ry = rby;
+        if (!inPos && ph === "open" && isBeaten(idx, now)) {
+          // Geçildi: önce dengesini toplar, sonra topla kalesi arasına girmeye koşar.
+          if (now < beatenAt[idx]! + BEATEN.stumble) paceOf[idx] = BEATEN.pace;
+          else rush[idx] = 1;
+          const goalward = clamp(rbx - 0.03, 0.02, 1);
+          rx = goalward;
+          ry = rby + (0.5 - rby) * 0.15;
+        } else if (idx === press1) {
+          // Basan topun dibine girer; karşılayan topla kalesi arasında mesafe bırakır.
+          const gap = danger ? BOX_PRESS.gap : 1.26 + STAND_OFF * Math.max(0, 3 - tIns.pressing);
+          const gx = -rbx * L;
+          const gy = (0.5 - rby) * W;
+          const d = Math.max(len(gx, gy), 1e-6);
+          rx = rbx + (gx / d) * (gap / L);
+          ry = rby + (gy / d) * (gap / W);
         } else if (idx === press2) {
           rx = rbx - 0.04;
           ry = rby + (ry > rby ? 0.05 : -0.05);
@@ -2193,8 +2248,9 @@ export function simulateMovement(
           const gx = -rbx * L;
           const gy = (0.5 - rby) * W;
           const d = Math.max(len(gx, gy), 1e-6);
-          rx = rbx + (gx / d) * (COVER_DIST / L);
-          ry = rby + (gy / d) * (COVER_DIST / W);
+          const back = danger ? BOX_PRESS.cover : COVER_DIST;
+          rx = rbx + (gx / d) * (back / L);
+          ry = rby + (gy / d) * (back / W);
         }
         setTarget(idx, home, rx, ry);
         if (ph === "freeKick" && !inPos) {

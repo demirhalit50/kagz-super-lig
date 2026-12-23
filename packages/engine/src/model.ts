@@ -331,6 +331,53 @@ export const MODEL = {
   },
 
   /**
+   * Baskı, pres ve karşılama (`pressure.ts`; GAME_DESIGN › Defans ve pres; motor 0.58.0, Burak
+   * isteği). TODO(design): bütün sayılar öneridir, Hamıbıra onaylayacak.
+   */
+  pressure: {
+    /** Ceza sahasında ve dışındaki şut yerinde topu alanın dibinde rakip olması / boş kalması. */
+    box: { tight: 0.42, free: 0.2 },
+    range: { tight: 0.3, free: 0.3 },
+    /** Karşılayan takım ceza sahasını doldurur (dengeden her basamak eksik pres için). */
+    boxBlock: 0.18,
+    /** Ceza sahası dışında pres yapan şutöre çıkar, karşılayan çıkmaz (basamak başına). */
+    rangePress: 0.25,
+    /** Savunma okuması (puan başına). */
+    reading: 0.03,
+    /** Net pozisyonda (adam geçildi) baskı oranı ÷. */
+    clearChance: 4,
+    /** Pres kırıldıysa baskı oranı ÷: basan oyuncular geride kaldı. */
+    beatenGap: 3,
+    /** Baskı düzeyine göre karar ağırlıkları (0 boş, 1 yanında, 2 dibinde). */
+    choice: [
+      { shot: 1.25, dribble: 0.8 },
+      {},
+      { shot: 0.9, dribble: 0.35, pass: 1.25 },
+    ] as readonly Partial<Record<Action, number>>[],
+    /** Baskı düzeyine göre xG ve blok oranı çarpanı. */
+    shot: [
+      { xg: 1.4, block: 0.45 },
+      { xg: 1, block: 0.95 },
+      { xg: 0.72, block: 1.7 },
+    ] as const,
+    /** Pres: rakibin kendi yarısında ve ortada kaybettiği top (etkin presin fazlası başına). */
+    highWin: [0.1, 0.12, 0.08] as readonly number[],
+    /** Pres: rakip yarıda kapılan topun hızlı hücuma dönmesi (basamak başına). */
+    highRegain: 0.12,
+    /** Presin tek ileri pasla / çalımla kırılması (basamak başına), beceri ve yorgunluk payı. */
+    beaten: { pass: 0.05, dribble: 0.2 },
+    beatenSkill: 0.06,
+    beatenTired: 0.6,
+    /** Kırılan presten sonra boşluğun sürdüğü aksiyon sayısı. */
+    beatenActions: 3,
+    /** Boşlukta ileri pasın başarı oranı ×(1+k); ceza sahasına girince pozisyonun netleşmesi. */
+    beatenPass: 0.15,
+    beatenQuality: 0.2,
+    /** Karşılama: bant 3'te şut ve orta payı artar, ceza sahasına pas zorlaşır (basamak başına). */
+    standOff: { shot: 0.18, cross: 0.08, entry: 0.05 },
+  },
+
+  /**
    * Taç (GAME_DESIGN › Taç; sayılar kullanıcı kararıyla "gerçekçi": maç başına iki takım toplam
    * ~40 taç, sim ile ayarlandı). Top yan çizgiden şu oranlarla çıkar ([kanat, orta] koridor):
    * kaçan pas ve uzun top (taç rakibin), top kapmada seken top ve ceza sahasından uzaklaştırma

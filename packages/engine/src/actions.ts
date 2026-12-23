@@ -37,7 +37,7 @@ import {
   tempoBreakChance,
   widthEffect,
 } from "./counters";
-import { MODEL } from "./model";
+import { ACTIONS, MODEL } from "./model";
 import { numbersOdds } from "./numbers";
 import {
   aerialSkill,
@@ -69,6 +69,7 @@ import {
   type ShotKind,
   aerialShotKind,
   publicShotKind,
+  scale,
 } from "./modifiers";
 import {
   aggressionCard,
@@ -178,6 +179,18 @@ import {
   type BallPhase,
   type Keyframe,
 } from "./positions";
+import {
+  highPressWin,
+  highRegainChance,
+  pressBeatenChance,
+  pressEscape,
+  pressureChoice,
+  pressureLevel,
+  pressureShot,
+  standOffChoice,
+  standOffEntry,
+  type PressureLevel,
+} from "./pressure";
 import { pickAction } from "./selector";
 import { noteTactic } from "./tactic-log";
 import {
@@ -283,6 +296,7 @@ function turnover(
   c.regainWindow = view.restart ? 0 : MODEL.options.transitionWindow;
   // "Top kaybedince" talimatı yalnızca açık oyunda (duran top ve kaleci topu hariç) geçerlidir.
   c.lossWindow = view.dead ? 0 : MODEL.options.lossWindow;
+  c.beatenWindow = 0;
   // Kendi yarısında top kazanan takım kontraya çıkabilir (taktiklerin birbirini kesmesi).
   if (zone.band <= 2 && !view.restart) {
     const A = attacking(c);
@@ -313,6 +327,11 @@ function turnover(
       if (exposed !== 1) chance = applyOdds(chance, exposed);
     }
     if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
+  } else if (zone.band >= 3 && !view.restart && !view.dead) {
+    // Önde kapan pres: rakip yerleşmeden kaleye. Yalnızca yoğun preste rastgele sayı tüketir.
+    const A = attacking(c);
+    const fast = highRegainChance(A.ins.pressing, freshness(A), strength(c));
+    if (fast > 0 && c.rng.chance(fast)) c.counter = MODEL.counters.counterActions;
   }
   // Rakip ceza sahasında kazanılan top (kesilen kaleci pası, savunmacıdan kapılan top): yeri
   // sıradaki kararı belirler; topu kazanan oraya taşır.
@@ -485,6 +504,34 @@ function tempoBreak(c: MatchContext): void {
     strength(c),
   );
   if (chance > 0 && c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
+}
+
+/** Takımın pres tazeliği (0–1): yorulan takımın presi zayıflar. */
+const freshness = (T: TeamState): number => pressFreshness(averageCondition(T));
+
+/**
+ * Pres geçildi mi (`pressure.ts`): yoğun pres yapan takım kendi yarı sahasına dönemeden ileri pasla
+ * ya da çalımla geçilince birkaç aksiyon arkası boş kalır. Yalnızca yoğun preste rastgele sayı
+ * tüketir. `t`: geçildiği an; basan oyuncu ekranda o andan sonra geride kalır.
+ */
+function beatPress(c: MatchContext, by: "pass" | "dribble", player: number, t: number): void {
+  const D = defending(c);
+  const chance = pressBeatenChance(
+    D.ins.pressing,
+    by,
+    pressEscape(attacking(c).attrs[player]!, by),
+    freshness(D),
+    strength(c),
+  );
+  if (chance <= 0 || !c.rng.chance(chance)) return;
+  c.beatenWindow = MODEL.pressure.beatenActions;
+  if (by === "pass") c.beaten.push({ t, side: other(c.pos) });
+}
+
+/** Kırılan presin boşluğunda ceza sahasına giren daha net pozisyon bulur. */
+function beatenQuality(c: MatchContext): void {
+  if (c.beatenWindow <= 0 || c.quality === 2 || !inBox(c.zone)) return;
+  if (c.rng.chance(MODEL.pressure.beatenQuality)) c.quality = (c.quality + 1) as ChanceQuality;
 }
 
 /**
@@ -666,6 +713,7 @@ export function kickoff(c: MatchContext, side: Side): void {
   c.counter = 0;
   c.onCounter = false;
   c.lossWindow = 0;
+  c.beatenWindow = 0;
   c.possessionDribbles = 0;
   c.deadBall = false;
   c.zone = { band: 2, lane: 1 };
@@ -686,6 +734,8 @@ export function step(c: MatchContext): void {
   if (c.inTransition) c.regainWindow--;
   c.afterLoss = c.lossWindow > 0;
   if (c.afterLoss) c.lossWindow--;
+  c.pressBeaten = c.beatenWindow > 0;
+  if (c.pressBeaten) c.beatenWindow--;
   const A = attacking(c);
   const D = defending(c);
   const s = strength(c);
@@ -704,11 +754,13 @@ export function step(c: MatchContext): void {
     crossFactor:
       finalThird.cross *
       crossWeight(A.ps.crossType, c.zone.band, s) *
-      crossDefenseWeight(D.ps.crossDefense, s),
+      crossDefenseWeight(D.ps.crossDefense, s) *
+      standOffChoice(D.ins.pressing, c.zone.band, "cross", s),
     shotFactor:
       finalThird.shot *
       shotWeight(A.ps.shooting, inBox(c.zone), c.quality, s) *
-      (wasting(A.ps, lead(c)) ? wasteShot(s) : 1),
+      (wasting(A.ps, lead(c)) ? wasteShot(s) : 1) *
+      standOffChoice(D.ins.pressing, c.zone.band, "shot", s),
     dribbleFactor:
       dribbleWeight(A.ps.dribbling, s) *
       bylineDribble(A.ps.crossType, c.zone.band, isWide(c.zone.lane), s),
@@ -719,6 +771,8 @@ export function step(c: MatchContext): void {
   // ceza sahasında kaleyi iyi gören yerdeki oyuncu vurur, yanda kalan pas verir. Çekim tekdüze
   // olduğu için oranlar ağırlıklarla aynıdır.
   const spot = takeSpot(c);
+  // Baskı kararı değiştirir: dibinde rakip olan sürmez, pas arar ya da acele vurur.
+  if (spot) for (const a of ACTIONS) weights[a] *= pressureChoice(spot.pressure, a);
   const roll = spot ? spot.rank : c.rng.next();
   const action = pickAction(weights, roll);
   // Ölçüm (`cli/audit.ts`): kayıt kapalıyken hiçbir şey yapmaz, rastgele sayı tüketmez.
@@ -733,7 +787,7 @@ export function step(c: MatchContext): void {
     case "cross":
       return cross(c);
     case "shot":
-      return shoot(c, "foot", 1, spot?.point ?? undefined);
+      return shoot(c, "foot", 1, spot?.point ?? undefined, spot?.pressure);
   }
 }
 
@@ -825,8 +879,30 @@ function boxArrival(c: MatchContext, near?: readonly [number, number]): [number,
   const rank = c.rng.next();
   // Karşı karşıya kalan oyuncu kaleye biraz daha yaklaşır; öbürleri açıyı bulduğu yerden vurur.
   const point = boxPoint(c, rank, c.quality === 2 ? "through" : "open", near);
-  c.spot = { rank, point, side: c.pos, holder: c.holder };
+  c.spot = { rank, point, side: c.pos, holder: c.holder, pressure: pressed(c) };
   return point.at;
+}
+
+/**
+ * Şut yerinde topu alan oyuncuya baskı (`pressure.ts`). Dibindeki savunmacı ekranda da o ana kadar
+ * topa koşar (`duel`; kim olduğu yalnızca görsel, `c.vis`).
+ */
+function pressed(c: MatchContext): PressureLevel {
+  const D = defending(c);
+  const here = mirrorZone(c.zone);
+  const level = pressureLevel(
+    {
+      box: inBox(c.zone),
+      pressing: D.ins.pressing,
+      reading: D.defPositioning[zoneKey(here)]! - MODEL.pivot.outfield,
+      quality: c.quality,
+      beaten: c.beatenWindow > 0,
+      s: strength(c),
+    },
+    c.rng.next(),
+  );
+  if (level === 2) duel(c, other(c.pos), pickDefender(D, here, c.vis));
+  return level;
 }
 
 /** Ceza sahasında bir vuruş yeri: sonuca giren nokta hücrenin ortası, içindeki yer görsel. */
@@ -855,7 +931,13 @@ function rangeArrival(c: MatchContext, near: readonly [number, number]): [number
     const [x, y] = rangeSpot(c.zone, c.rng.next(), c.rng.next(), near);
     point = { x, y, at: toAbs(c.pos, x, y) };
   }
-  c.spot = { rank, point, side: c.pos, holder: c.holder };
+  c.spot = {
+    rank,
+    point,
+    side: c.pos,
+    holder: c.holder,
+    pressure: point ? pressed(c) : 1,
+  };
   return point ? point.at : null;
 }
 
@@ -922,6 +1004,10 @@ function pass(c: MatchContext, deadBall = false): void {
       counterOdds(c) *
       optionOdds(c, to) *
       buildOdds(c, from.band, pressing) *
+      (c.pressBeaten && to.band > from.band
+        ? scale(1, MODEL.pressure.beatenPass * strength(c))
+        : 1) *
+      (inBox(to) ? standOffEntry(D.ins.pressing, strength(c)) : 1) *
       lossOdds(c, A.attrs[c.holder]!.technical.passing, to.band > from.band) *
       // Son bölge: araya pas rakip hattına, ceza sahasına giriş rakibin savunma genişliğine göre.
       (from.band === 3 && to.band === 4
@@ -990,6 +1076,7 @@ function pass(c: MatchContext, deadBall = false): void {
     emit(c, "pass", c.pos, c.holder, { target: receiver });
     // Ceza sahasına giden pas sert ve dikinedir: alıcı topu bekletmeden vurabilsin.
     const spent = inBox(to) ? duration * MODEL.duration.boxPass : duration;
+    const kickedAt = c.t;
     advance(c, spent);
     c.holder = receiver;
     // Hücum bandından ya da kanattan ceza sahasına giden pas (ara pas, geri çevrim) iyi pozisyon;
@@ -1026,8 +1113,10 @@ function pass(c: MatchContext, deadBall = false): void {
     if (to.band > from.band) {
       breakPress(c);
       tempoBreak(c);
+      if (from.band <= 2) beatPress(c, "pass", passerSlot, kickedAt);
     }
     c.zone = to;
+    beatenQuality(c);
     arrive(c, { from, spent });
     receiveUnderPressure(c);
     return;
@@ -1203,14 +1292,15 @@ function receiveUnderPressure(c: MatchContext, longBall = false): void {
   // adama markaj tekniği zayıf oyuncuyu ezer; kısa kurulum yoğun preste hata yaptırır; yakın
   // markajdaki oyuncu topu saklayamaz.
   const options =
-    (aggressionWin(D.opt.aggression, s) *
+    ((aggressionWin(D.opt.aggression, s) *
       aggressionIntimidate(D.opt.aggression, receiveSkill(A.attrs[c.holder]!), s)) /
-    (manMarkingOdds(D.opt.marking, receiveSkill(A.attrs[c.holder]!), s) *
-      buildUpOdds(A.opt.buildUp, c.zone.band, pressing, s) *
-      lossOdds(c, receiveSkill(A.attrs[c.holder]!), false) *
-      (c.holder === A.markedSlot ? tightSuccess(s) : 1) *
-      (c.holder === A.doubleMarkedSlot ? doubleSuccess(s) : 1) *
-      orderOdds(c, false));
+      (manMarkingOdds(D.opt.marking, receiveSkill(A.attrs[c.holder]!), s) *
+        buildUpOdds(A.opt.buildUp, c.zone.band, pressing, s) *
+        lossOdds(c, receiveSkill(A.attrs[c.holder]!), false) *
+        (c.holder === A.markedSlot ? tightSuccess(s) : 1) *
+        (c.holder === A.doubleMarkedSlot ? doubleSuccess(s) : 1) *
+        orderOdds(c, false))) *
+    highPressWin(pressing, c.zone.band, s);
   if (options !== 1) p = applyOdds(p, options);
   if (!c.rng.chance(p)) return;
   loseDuel(c, pickDefender(D, mirrorZone(c.zone), c.rng));
@@ -1262,8 +1352,14 @@ function dribble(c: MatchContext): void {
   duel(c, other(c.pos), defender);
   emit(c, "dribble", c.pos, c.holder, { target: defender, targetSide: other(c.pos) });
   c.possessionDribbles++;
+  c.beaten.push({
+    t: c.t,
+    side: other(c.pos),
+    idx: (c.pos === "home" ? 11 : 0) + defender,
+  });
   advance(c, actionDuration(c));
   breakPress(c);
+  if (c.zone.band <= 3) beatPress(c, "dribble", c.holder, c.t);
   const z = c.zone;
   const cutsInside = A.bias[c.holder]!.inside > 0;
   if (z.band === 4) {
@@ -1287,6 +1383,7 @@ function dribble(c: MatchContext): void {
   if (beaten > 0 && c.zone.band >= 3 && c.quality < 2 && c.rng.chance(beaten)) {
     c.quality = (c.quality + 1) as ChanceQuality;
   }
+  beatenQuality(c);
   arrive(c);
 }
 
@@ -1348,6 +1445,7 @@ function loseDuel(c: MatchContext, defender: number, fromDribble = false): void 
 function foul(c: MatchContext, defender: number): void {
   const fouler = other(c.pos);
   c.spot = null;
+  c.beatenWindow = 0;
   c.stats.fouls[fouler]++;
   duel(c, fouler, defender);
   emit(c, "foul", fouler, defender, { target: c.holder, targetSide: c.pos });
@@ -1585,6 +1683,7 @@ function throwIn(c: MatchContext, zone: Zone, keep: boolean): void {
     c.counter = 0;
     c.regainWindow = 0;
     c.lossWindow = 0;
+    c.beatenWindow = 0;
     c.possessionDribbles = 0;
     keyframe(c, view.point, view);
   } else {
@@ -2099,9 +2198,18 @@ function cornerCounter(c: MatchContext): void {
 /**
  * Şut; `xgFactor` duran top talimatlarının xG oran çarpanı (yoksa 1). `spot`: topun ayağa (ya da
  * kafaya) geldiği yer (bkz. `arrive`, `meetBall`); şut oradan çekilir ve xG o yerin uzaklığına ve
- * açısına bağlıdır. Yoksa (duran top, taçtan gelen top) bölgede bir nokta çekilir.
+ * açısına bağlıdır. Yoksa (duran top, taçtan gelen top) bölgede bir nokta çekilir. `pressure`:
+ * vuranın üstündeki baskı; dibinde rakip varsa şut kötü çıkar ve daha çok bloklanır.
  */
-function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1, spot?: ShotSpot): void {
+function shoot(
+  c: MatchContext,
+  kind: ShotKind,
+  xgFactor = 1,
+  spot?: ShotSpot,
+  pressure?: PressureLevel,
+): void {
+  // Baskı yalnızca açık oyunda ayağa gelen topta sayılır; ötekilerin savunması kendi kuralında.
+  const press = pressure === undefined ? null : pressureShot(pressure);
   const A = attacking(c);
   const D = defending(c);
   const shooter = c.holder;
@@ -2144,6 +2252,7 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1, spot?: ShotSpot): 
     xgMultiplier:
       c.cfg.xgMultiplier *
       xgFactor *
+      (press?.xg ?? 1) *
       // Gördüğün yerde vur (paket 3): uzaktan şut şutçuya ve rakibin kalabalığına duyarlı.
       (kind === "foot"
         ? earlyShotXg(
@@ -2175,6 +2284,7 @@ function shoot(c: MatchContext, kind: ShotKind, xgFactor = 1, spot?: ShotSpot): 
     defPositioning,
     keeper: D.attrs[0]!,
     oneOnOne,
+    blockFactor: press?.block ?? 1,
     homeOdds: successOdds(c),
   });
   if (c.rng.chance(o.block)) {

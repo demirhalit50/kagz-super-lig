@@ -88,6 +88,16 @@ export interface DuelSpot {
   carrier?: number;
 }
 
+/**
+ * Geçilen savunmacı (yalnızca görsel): çalımda `idx` (0–21), pasla kırılan preste `side`: o an topa
+ * basan oyuncu. Dengesi bozulur, geride kalır, sonra kovalar.
+ */
+export interface BeatenSpot {
+  t: number;
+  side: Side;
+  idx?: number;
+}
+
 /** Takıma göreli (0–1) koordinatı mutlak desimetreye çevirir. */
 export function toAbs(side: Side, fx: number, fy: number): [number, number] {
   return side === "home"

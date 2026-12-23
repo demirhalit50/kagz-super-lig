@@ -544,6 +544,8 @@ export interface ShotOutcomeInput {
   keeper: Attributes;
   /** Karşı karşıya pozisyon (net pozisyon, ayak şutu): kalecinin çıkışı da belirleyicidir. */
   oneOnOne?: boolean;
+  /** Baskının blok oranına çarpanı (`pressure.ts`); verilmezse 1. */
+  blockFactor?: number;
   homeOdds: number;
 }
 
@@ -568,7 +570,10 @@ export function shotOutcome(i: ShotOutcomeInput): ShotOutcome {
   const block =
     i.kind === "penalty"
       ? 0
-      : applyOdds(blockBase, scale(dev(i.defPositioning), S.block.positioning));
+      : applyOdds(
+          blockBase,
+          scale(dev(i.defPositioning), S.block.positioning) * (i.blockFactor ?? 1),
+        );
   // Kaleci: şut kurtarma becerisi; karşı karşıya pozisyonda çıkışı, penaltıda soğukkanlılığı da sayılır.
   const K = MODEL.keeperMind;
   const stop = keeperSkill(i.keeper, i.kind !== "penalty" && i.zone.band < 4);
