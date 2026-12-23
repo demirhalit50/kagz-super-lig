@@ -779,6 +779,20 @@ Seçenekler üç pakette gelir: **paket 1**, ayrıntılı talimatların motordak
 - **Kaleci:** Kaleci becerisinin gole etkisi arttı (puan başına %7 → %9). Yakından şutta refleks, uzaktan şutta yer tutma ağır basar. Penaltı sayısı aynı kalsın diye ceza sahasında faul oranı 0,3 → 0,4 (maç başı 0,27 → 0,26 penaltı).
 - **Ekran:** Şut ekranda da motorun şut noktasından çıkar: ceza sahasına pas atılınca alıcı oraya koşar, pas şuttan az önce ulaşır, kornerde vuracak oyuncu ceza sahasına girer. Ekrandaki ve motordaki şut noktası arasındaki fark ortalama 5,8 → 1,6 m; topla ceza sahasında geçen süre (ortanca) 1,9 → 0,8 sn.
 
+**Defans ve pres (Burak isteği, 2026-12-23, motor 0.58.0; Hamıbıra onayı bekliyor, sayılar öneridir):** Yeni taktik ayarı yok; hepsi mevcut pres talimatına bağlıdır. Önceden pres yalnızca topu biraz önde kaptırıyordu, bedeli kondisyondu; geçilince boşluk yoktu, ceza sahasında baskı da hesaba girmiyordu.
+
+- **Ceza sahasında baskı:** Topu alan oyuncunun dibinde rakip olabilir (%42), yanında olabilir ya da boş kalabilir (%20). Dibinde rakip olan oyuncu topu sürmez, pas arar ya da acele vurur: şutu daha kötüdür (xG ×0,78) ve daha çok bloklanır. Boş kalan daha çok vurur (xG ×1,5). Adam geçildiyse ya da pres kırıldıysa oyuncu daha sık boştur.
+- **Pres (4–5):** Rakip kendi yarısında topu daha çok kaybeder; rakip yarıda kapılan top hızlı hücuma dönebilir. Bedeli: ileri pasla ya da çalımla geçilirse üç aksiyon boyunca arkası boştur; rakip daha kolay ilerler ve daha net pozisyon bulur. Takım yoruldukça pres daha kolay kırılır.
+- **Karşılama (1–2):** Çizgi geçilmez, ceza sahası kalabalıktır. Bedeli: top geride kapılır, rakip dıştan daha çok şut ve orta dener. Aceleci (yüksek tempolu) rakip bloğa çarpar, sabırlı rakip etkilenmez.
+- **Ekran:** Vuracak oyuncuya en yakın savunmacı çıkar, ikincisi arkasını örter. Geçilen savunmacı önce dengesini toplar, sonra arkadan kovalar. Karşılayan takım topa mesafe bırakır.
+- **Denge** (1500 maç, rakip dengeli, 10 başlangıç ligi): hiçbir seçenek hep üstün değil, averaj farkları ölçüm hatası içinde (±0,04).
+
+| Pres        | Rakip yarıda kapılan top | Rakibin şutu | Şut başına xG | Dıştan şut | Attığı / yediği |
+| ----------- | ------------------------ | ------------ | ------------- | ---------- | --------------- |
+| 1 (karşıla) | %27,6                    | 14,0         | 0,087         | %22        | 1,29 / 1,32     |
+| 3 (dengeli) | %29,1                    | 13,1         | 0,091         | %19        | 1,33 / 1,29     |
+| 5 (yoğun)   | %31,7                    | 11,8         | 0,100         | %16        | 1,38 / 1,38     |
+
 **Savunma okuması, orta ve ikili mücadele (MY denetimi, 2026-12-08, motor 0.35.0; sayılar Hamıbıra onayı, 2026-12-09):** Mevkiye göre ölçümde üç şey daha çıktı: bölge savunması yalnızca pozisyon almaya bakıyordu (müdahale stoperde bile az etkiliydi, pozisyon alma ise her mevkide en önemli özellikti), orta özelliği kanat oyuncusunda bile neredeyse etkisizdi ve ikili mücadelede beceri az sayılıyordu.
 
 - **Savunma okuması:** Rakibin pasını kesme, şuta baskı ve blok artık tek özelliğe değil bir bileşime bakar. Takımın kendi yarı sahasında pozisyon alma ve müdahale eşit, karar verme yarısı kadar sayılır. Rakip yarı sahada (önde baskı) müdahale sayılmaz: çalışkanlık iki pay, pozisyon alma, karar verme ve hız birer pay. Orta bantta ikisinin ortalaması.

@@ -310,7 +310,7 @@ export const MODEL = {
      * 0,85 → 0,95.
      * Penaltı ve seri penaltı etkilenmez.
      */
-    openPlayOdds: 0.95,
+    openPlayOdds: 1,
     skill: 0.07,
     pressure: 0.03,
     block: { box: 0.16, outside: 0.26, positioning: 0.04 },
@@ -339,7 +339,7 @@ export const MODEL = {
     box: { tight: 0.42, free: 0.2 },
     range: { tight: 0.3, free: 0.3 },
     /** Karşılayan takım ceza sahasını doldurur (dengeden her basamak eksik pres için). */
-    boxBlock: 0.18,
+    boxBlock: 0.12,
     /** Ceza sahası dışında pres yapan şutöre çıkar, karşılayan çıkmaz (basamak başına). */
     rangePress: 0.25,
     /** Savunma okuması (puan başına). */
@@ -356,10 +356,12 @@ export const MODEL = {
     ] as readonly Partial<Record<Action, number>>[],
     /** Baskı düzeyine göre xG ve blok oranı çarpanı. */
     shot: [
-      { xg: 1.4, block: 0.45 },
+      { xg: 1.5, block: 0.45 },
       { xg: 1, block: 0.95 },
-      { xg: 0.72, block: 1.7 },
+      { xg: 0.78, block: 1.7 },
     ] as const,
+    /** Baskı düzeyine göre savunmacının ekranda bıraktığı mesafe (m; yalnızca görsel). */
+    closeGap: [0, 2.2, 0.9] as readonly number[],
     /** Pres: rakibin kendi yarısında ve ortada kaybettiği top (etkin presin fazlası başına). */
     highWin: [0.1, 0.12, 0.08] as readonly number[],
     /** Pres: rakip yarıda kapılan topun hızlı hücuma dönmesi (basamak başına). */
@@ -374,7 +376,7 @@ export const MODEL = {
     beatenPass: 0.15,
     beatenQuality: 0.2,
     /** Karşılama: bant 3'te şut ve orta payı artar, ceza sahasına pas zorlaşır (basamak başına). */
-    standOff: { shot: 0.18, cross: 0.08, entry: 0.05 },
+    standOff: { shot: 0.18, cross: 0.08, entry: 0.02 },
   },
 
   /**

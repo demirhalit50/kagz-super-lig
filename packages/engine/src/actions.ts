@@ -180,6 +180,7 @@ import {
   type Keyframe,
 } from "./positions";
 import {
+  haste,
   highPressWin,
   highRegainChance,
   pressBeatenChance,
@@ -755,12 +756,12 @@ export function step(c: MatchContext): void {
       finalThird.cross *
       crossWeight(A.ps.crossType, c.zone.band, s) *
       crossDefenseWeight(D.ps.crossDefense, s) *
-      standOffChoice(D.ins.pressing, c.zone.band, "cross", s),
+      standOffChoice(D.ins.pressing, c.zone.band, "cross", s, haste(A.ins.tempo)),
     shotFactor:
       finalThird.shot *
       shotWeight(A.ps.shooting, inBox(c.zone), c.quality, s) *
       (wasting(A.ps, lead(c)) ? wasteShot(s) : 1) *
-      standOffChoice(D.ins.pressing, c.zone.band, "shot", s),
+      standOffChoice(D.ins.pressing, c.zone.band, "shot", s, haste(A.ins.tempo)),
     dribbleFactor:
       dribbleWeight(A.ps.dribbling, s) *
       bylineDribble(A.ps.crossType, c.zone.band, isWide(c.zone.lane), s),
@@ -879,15 +880,15 @@ function boxArrival(c: MatchContext, near?: readonly [number, number]): [number,
   const rank = c.rng.next();
   // Karşı karşıya kalan oyuncu kaleye biraz daha yaklaşır; öbürleri açıyı bulduğu yerden vurur.
   const point = boxPoint(c, rank, c.quality === 2 ? "through" : "open", near);
-  c.spot = { rank, point, side: c.pos, holder: c.holder, pressure: pressed(c) };
+  c.spot = { rank, point, side: c.pos, holder: c.holder, pressure: pressed(c, point.at) };
   return point.at;
 }
 
 /**
- * Şut yerinde topu alan oyuncuya baskı (`pressure.ts`). Dibindeki savunmacı ekranda da o ana kadar
- * topa koşar (`duel`; kim olduğu yalnızca görsel, `c.vis`).
+ * Şut yerinde topu alan oyuncuya baskı (`pressure.ts`). Baskı ekranda da görünür: en yakın savunmacı
+ * o ana kadar oraya çıkar, dibinde ya da birkaç adım ötede durur (`CloseDown`).
  */
-function pressed(c: MatchContext): PressureLevel {
+function pressed(c: MatchContext, at: readonly [number, number]): PressureLevel {
   const D = defending(c);
   const here = mirrorZone(c.zone);
   const level = pressureLevel(
@@ -897,11 +898,15 @@ function pressed(c: MatchContext): PressureLevel {
       reading: D.defPositioning[zoneKey(here)]! - MODEL.pivot.outfield,
       quality: c.quality,
       beaten: c.beatenWindow > 0,
+      haste: haste(attacking(c).ins.tempo),
       s: strength(c),
     },
     c.rng.next(),
   );
-  if (level === 2) duel(c, other(c.pos), pickDefender(D, here, c.vis));
+  if (level > 0) {
+    const gap = MODEL.pressure.closeGap[level]!;
+    c.closeDowns.push({ t: c.t, side: other(c.pos), x: at[0], y: at[1], gap });
+  }
   return level;
 }
 
@@ -936,7 +941,7 @@ function rangeArrival(c: MatchContext, near: readonly [number, number]): [number
     point,
     side: c.pos,
     holder: c.holder,
-    pressure: point ? pressed(c) : 1,
+    pressure: point ? pressed(c, point.at) : 1,
   };
   return point ? point.at : null;
 }
@@ -1612,6 +1617,8 @@ function meetBall(c: MatchContext, area: SpotArea, from: Zone): ShotSpot {
   advance(c, CROSS_FLIGHT);
   runIn(c, from, spot, CROSS_FLIGHT);
   keyframe(c, spot.at);
+  // Ortaya bir savunmacı da çıkar (yalnızca görsel; sonuca ortanın kendi kuralı bakar).
+  c.closeDowns.push({ t: c.t, side: other(c.pos), x: spot.at[0], y: spot.at[1], gap: 1.2 });
   return spot;
 }
 

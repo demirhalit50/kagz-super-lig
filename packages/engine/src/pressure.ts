@@ -32,15 +32,23 @@ export interface PressureInput {
   quality: ChanceQuality;
   /** Pres az önce kırıldı mı (bkz. `pressBeatenChance`). */
   beaten: boolean;
+  /** Topa sahip takımın acelesi (`haste`); verilmezse 1. */
+  haste?: number;
   s: number;
 }
+
+/**
+ * Topa sahip takımın bloğa karşı acelesi (tempo 1–5 → 0–2, dengede 1): aceleci takım karşılayan
+ * bloğa çarpar ve dıştan vurur, sabırlı takım boşluğu bekler (GAME_DESIGN › Tempo ile aynı yön).
+ */
+export const haste = (tempo: number): number => clamp(1 + 0.5 * (tempo - 3), 0, 2);
 
 /** Topu alan oyuncuya baskı: `u` tek çekim; küçükse rakip dibinde, büyükse oyuncu boş. */
 export function pressureLevel(i: PressureInput, u: number): PressureLevel {
   const place = i.box ? P.box : P.range;
   // Ceza sahasında karşılayan takım kalabalıktır; dışarıda pres yapan çıkar, karşılayan çıkmaz.
   const style = i.box
-    ? scale(down(i.pressing), P.boxBlock * i.s)
+    ? scale(down(i.pressing) * (i.haste ?? 1), P.boxBlock * i.s)
     : scale(i.pressing - 3, P.rangePress * i.s);
   const gone = i.quality === 2 ? P.clearChance : 1;
   const late = i.beaten ? P.beatenGap : 1;
@@ -82,13 +90,18 @@ export function pressBeatenChance(
   return clamp(P.beaten[by] * up(pressing) * s * scale(skill, P.beatenSkill) * tired, 0, 0.9);
 }
 
-/** Karşılayan takıma karşı son bandın önünde (bant 3) şut ve orta daha sık, pres yapana karşı az. */
+/**
+ * Karşılayan takıma karşı son bandın önünde (bant 3) şut ve orta daha sık (acelesi olan takımda
+ * çok, sabırlıda az: `hurry`), pres yapana karşı seyrek.
+ */
 export const standOffChoice = (
   pressing: number,
   band: Band,
   action: "shot" | "cross",
   s: number,
-): number => (band === 3 ? scale(3 - pressing, P.standOff[action] * s) : 1);
+  hurry = 1,
+): number =>
+  band === 3 ? scale(down(pressing) * hurry - up(pressing), P.standOff[action] * s) : 1;
 
 /** Karşılayan takımın önü kapalı: ceza sahasına pas zorlaşır (oran çarpanı). */
 export const standOffEntry = (pressing: number, s: number): number =>

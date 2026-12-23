@@ -89,6 +89,19 @@ export interface DuelSpot {
 }
 
 /**
+ * Şut yerinde topu alacak rakibe çıkış (yalnızca görsel): `side` savunan takım, `x`, `y` topun
+ * geleceği yer (desimetre), `gap` savunmacının o anda bırakacağı mesafe (m). Kimin çıkacağını hareket
+ * seçer: o yere en yakın duran oyuncu.
+ */
+export interface CloseDown {
+  t: number;
+  side: Side;
+  x: number;
+  y: number;
+  gap: number;
+}
+
+/**
  * Geçilen savunmacı (yalnızca görsel): çalımda `idx` (0–21), pasla kırılan preste `side`: o an topa
  * basan oyuncu. Dengesi bozulur, geride kalır, sonra kovalar.
  */

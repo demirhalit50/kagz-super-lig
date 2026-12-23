@@ -16,6 +16,7 @@ import {
   toAbs,
   type BallPhase,
   type BeatenSpot,
+  type CloseDown,
   type BrawlSpot,
   type DuelSpot,
   type Keyframe,
@@ -176,6 +177,8 @@ export interface MatchContext {
   duels: DuelSpot[];
   /** Geçilen savunmacılar (yalnızca görsel hareket için; bkz. `BeatenSpot`). */
   beaten: BeatenSpot[];
+  /** Şut yerindeki oyuncuya çıkışlar (yalnızca görsel; bkz. `CloseDown`). */
+  closeDowns: CloseDown[];
   pending: PendingEvent[];
 }
 
@@ -241,6 +244,7 @@ export function createContext(
     brawls: [],
     duels: [],
     beaten: [],
+    closeDowns: [],
     pending: [],
   };
 }

@@ -13,6 +13,7 @@ import {
   type BallPhase,
   type BrawlSpot,
   type BeatenSpot,
+  type CloseDown,
   type DuelSpot,
   type Keyframe,
 } from "./positions";
@@ -306,6 +307,11 @@ const COVER_MAX_X = 0.6;
 const STAND_OFF = 1.6;
 const BOX_PRESS = { x: 0.19, y: 0.3, gap: 1, cover: 3.5 } as const;
 /**
+ * Şut yerine çıkış (`CloseDown`): top gelmeden `ahead` sn önce en yakın savunmacı oraya koşar, topla
+ * kalesi arasında durur; ikinci en yakın `cover` m geride örter. Vuruştan sonra `hold` sn kalırlar.
+ */
+const CLOSE = { ahead: 3.2, hold: 0.8, cover: 3 } as const;
+/**
  * Geçilen savunmacı (`BeatenSpot`): `stumble` sn dengesini toplar (`pace` hız payı), sonra `chase`
  * sn topun arkasından kovalar. O sırada basan ve örten seçiminde sayılmaz: arkasındaki boşluk görünür.
  */
@@ -423,6 +429,8 @@ export interface MovementInput {
   duels?: readonly DuelSpot[];
   /** Geçilen savunmacılar (görsel; bkz. `BeatenSpot`). */
   beaten?: readonly BeatenSpot[];
+  /** Şut yerindeki rakibe çıkışlar (görsel; bkz. `CloseDown`). */
+  closeDowns?: readonly CloseDown[];
   seedHash: number;
   end: number;
   half: number;
@@ -1454,6 +1462,32 @@ export function simulateMovement(
     const next = keyframes[lo]?.t ?? d.t;
     return d.t + Math.min(DUEL_HOLD_MAX, Math.max(DUEL_HOLD, next - d.t));
   });
+  const closeDowns = input.closeDowns ?? [];
+  let closePtr = 0;
+  /** Süren çıkış ve çıkan iki oyuncu (dibine giren, örten); seçim çıkış başlarken bir kez yapılır. */
+  let closing: CloseDown | null = null;
+  const closers = [-1, -1];
+  const activeClose = (now: number): void => {
+    while (closePtr < closeDowns.length && now > closeDowns[closePtr]!.t + CLOSE.hold) closePtr++;
+    const next = closeDowns[closePtr];
+    if (!next || now < next.t - CLOSE.ahead) {
+      closing = null;
+      return;
+    }
+    if (closing === next) return;
+    closing = next;
+    closers.fill(-1);
+    const best = [Infinity, Infinity];
+    const base = next.side === "home" ? 0 : 11;
+    for (let idx = base + 1; idx < base + 11; idx++) {
+      if (now >= offAt[idx]! || duelOf[idx] || isBeaten(idx, now)) continue;
+      const d = len(px[idx]! - next.x / 10, py[idx]! - next.y / 10);
+      if (d < best[0]!) {
+        [best[1], closers[1]] = [best[0]!, closers[0]!];
+        [best[0], closers[0]] = [d, idx];
+      } else if (d < best[1]!) [best[1], closers[1]] = [d, idx];
+    }
+  };
   /** Oyuncunun geçildiği an (sn); kovalamayı bitirince −sonsuz. */
   const beatenAt = new Float64Array(N).fill(-Infinity);
   const beaten = input.beaten ?? [];
@@ -1904,6 +1938,8 @@ export function simulateMovement(
     markBeaten(now);
     if (ph === "open" && !brawl) activeDuels(now);
     else duelOf.fill(null);
+    if (ph === "open" && !brawl) activeClose(now);
+    else closing = null;
     // Ofsayt çizgisi: her takımın en geride kalan saha oyuncusu (kendi bakışından).
     let lineHome = L;
     let lineAway = 0;
@@ -1985,6 +2021,7 @@ export function simulateMovement(
           idx === cutterNext ||
           idx === askerNext ||
           duelOf[idx] !== null ||
+          (closing !== null && (idx === closers[0] || idx === closers[1])) ||
           (idx === press1 && (danger || tIns.pressing >= PRESS_SPRINT)) ||
           (idx === cover && danger) ||
           idx === press2 ||
@@ -2131,6 +2168,18 @@ export function simulateMovement(
           }
           tx[idx] = clamp(dx, 0.5, L - 0.5);
           ty[idx] = clamp(dy, 0.3, W - 0.3);
+          continue;
+        }
+        if (closing && idx !== holder && (idx === closers[0] || idx === closers[1])) {
+          // Şut yerine çıkan: topun geleceği yerle kalenin ortası arasında.
+          const cx = closing.x / 10;
+          const cy = closing.y / 10;
+          const gx = (home ? 0 : L) - cx;
+          const gy = W / 2 - cy;
+          const d = Math.max(len(gx, gy), 1e-6);
+          const gap = idx === closers[0] ? closing.gap : closing.gap + CLOSE.cover;
+          tx[idx] = clamp(cx + (gx / d) * gap, 0.5, L - 0.5);
+          ty[idx] = clamp(cy + (gy / d) * gap, 0.3, W - 0.3);
           continue;
         }
         if (idx === askerNext) {
