@@ -43,7 +43,7 @@ export function expression(
   const effort = Math.max(run, strain);
   /** Oyuncunun kendi duruşu: kimi daha kısık bakar, kiminin dudak köşesi yukarıdadır. */
   const calm = (seed * 1.37) % 1;
-  const focus = (1 - joy) * Math.min(0.94, 0.12 + 0.35 * alert + 0.65 * effort);
+  const focus = (1 - joy) * Math.min(0.94, 0.05 + 0.35 * alert + 0.65 * effort);
   const jaw =
     0.012 * breath * (1 - run) +
     (0.12 + 0.12 * breath) * effort +
@@ -133,7 +133,7 @@ vec3 mouthInside(vec3 p){
  enamel=mix(enamel,vec3(.34,.12,.11),smoothstep(.0385,.041,y));
  vec3 inside=vec3(.022,.005,.005)+vec3(.20,.055,.05)*oval(vec2(x,y-.013),vec2(.015,.006));
  // Kapalı ağızda dudak arası karanlık kalır; açıldıkça dişler ışık alır.
- return mix(inside,enamel,row)*mix(.10,1.,smoothstep(.10,.42,uTone.w));
+ return mix(inside,enamel,row)*mix(.08,1.,smoothstep(.20,.46,uTone.w));
 }
 vec3 portraitColor(){
  vec3 p=vRest;

@@ -261,7 +261,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
         )
         .replace(
           "#include <normal_fragment_maps>",
-          `normal=normalize(normalize(vNormal)+(viewMatrix*vec4(bend,0.)).xyz*(kind>1.5&&kind<2.5?.9:.62));`,
+          `normal=normalize(normalize(vNormal)+(viewMatrix*vec4(bend,0.)).xyz*(kind>1.5&&kind<2.5?.45:.55));`,
         );
   };
   return mat;

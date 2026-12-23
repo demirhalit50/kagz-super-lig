@@ -46,7 +46,7 @@ vec3 shapeHead(vec3 p){
  p.y+=.0028*nose*uStructure.y;
  float orbital=smoothstep(.068,.084,y)*(1.-smoothstep(.116,.142,y))*smoothstep(.001,.015,x)*(1.-smoothstep(.05,.072,x))*front;
  p.x+=side*orbital*uFeatures.y;
- p.y+=orbital*(uFeatures.z+.075)*(x-.031);
+ p.y+=orbital*(uFeatures.z+.045)*(x-.031);
  p.y+=.0011*uStructure.w*side*orbital;
  float mouth=(1.-smoothstep(.012,.024,abs(y-.034)))*(1.-smoothstep(.027,.05,x))*front;
  p.x*=1.+mouth*(uDetail.z-1.);

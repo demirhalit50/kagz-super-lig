@@ -4,6 +4,14 @@ Hamıbıra kararı, 2026-12-03: 3D gol tekrarındaki kapsül figürler insan mod
 
 Bu belgedeki linkler, fiyatlar ve animasyon adları 2026-12-03'te sitelerden okundu. itch.io'daki ücretli paketlerin lisans sayfaları açılamadı; satın almadan önce lisans okunmalı.
 
+## Yüz ve saç (2026-12-23)
+
+- **Kimlik** `face-look.ts`'dedir: ten, saç ve göz rengi birlikte seçilir (koyu tende sarı saç ve camgöbeği göz yüzü maskeye çeviriyordu), kesim ve yüz oranları oyuncunun kendi dizisinden gelir. Eski dizinin sırası korunur; tanınan oyuncunun ten tonu yerinde kalır. Gerçek kişiye benzetme yoktur.
+- **Biçim** `head-shape.ts` › `shapeHead`: çene, elmacık, kaş kemiği, burun kanadı, dudak dolgunluğu, alın ve kulak. Normal, biçimlenmiş yüzeyden yeniden hesaplanır (`shapeNormal`); yoksa oran değişse de ışık aynı kalır ve yüzler birbirine benzer. Alın saç çizgisi yüzün üçte biri kuralına göre 158–169 mm'dedir.
+- **Ten** `face.ts`: gölge sıcak söner, yanak, burun ve kulak kanlıdır, alın ve burun sırtı terledikçe parlar. Doku dosyası yoktur; gözenek, kıl ve çizgi gürültüden gelir ve uzakta piksele göre kaybolur.
+- **Saç** `hair.ts`: kafa derisinin 14 kat kopyasından oluşan kabuk. Boy, sıfır, tarama yönü ve doku gölgelendiricide uygulanır; tek geometri bütün oyuncularda ortaktır. Uzakta ilk 4 kat çizilir. Kabukta türevle kabartma kullanılmaz: katmanlar arasında türev kopar ve siyah saç kumlanır. Topuz ve burgular ayrı parçadır (`hairPiece`).
+- **İfade** `expression`: ağın kendi göz açıklığı şaşkın durur, dinlenirken kapak hafif iner ve ağız kapanır.
+
 ## Beden, şort ve ayakta duruş (2026-12-23)
 
 - **Belden aşağısı koddan üretilir** (`lower-body.ts`): bacak, şort ve pantolon ayrı, iskelete kemikli yüzeylerdir. Paket modelin boyanıp şişirilen şortu, çorabı ve ayakkabısı çizilmez. Şort, bacak ve formanın eteği kalçada aynı kemik kuralını (`hipWeights`) kullanır; bacak kalkınca iç içe geçmezler.
