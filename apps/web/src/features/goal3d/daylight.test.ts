@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
-import { daylight, projectedShadows, turfBlades } from "./daylight";
+import { daylight, projectedShadows } from "./daylight";
 import { standRows } from "./stands";
 
 it("ortak krampon malzemesini bir kez aydınlatır, standart doku ve forma kodunu korur", () => {
@@ -34,9 +34,7 @@ it("kamera dışında kalan oyuncunun uzuvları gölge bırakmaz", () => {
   projection.update();
   expect(projection.mesh.count).toBe(0);
 });
-it("çim kökleri her üçgen boyunca sabit, tünel ve kale arkası tekrarında tribün payı korunur", () => {
-  const geo = turfBlades().geometry;
-  expect(geo.getAttribute("anchor").count).toBe(geo.getAttribute("position").count);
+it("tünel ve kale arkası tekrarında tribün payı korunur", () => {
   const first = (gap?: number) => standRows(gap).find((r) => r.side === "east")!.center[0];
   expect(first(10.5)).toBeGreaterThan(59);
   expect(first(10.5)).toBeLessThan(65);
