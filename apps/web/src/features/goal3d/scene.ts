@@ -696,7 +696,7 @@ export function createGoalScene(
       // Dar açı yakınlaştırır: uzaktaki tribün de yakındaymış gibi ayrıntılı çizilir.
       stands.setView(
         camera.position,
-        ((opts.lowPower ? 34 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
+        ((opts.lowPower ? 28 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.

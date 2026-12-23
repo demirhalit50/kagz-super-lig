@@ -143,7 +143,7 @@ function arm(side: 1 | -1, sides: number, rows: 1 | 2) {
   const fore =
     rows > 1
       ? [at(0.53, 0.028), at(0.4, 0.041), at(0.27, 0.044)]
-      : [at(0.55, 0.034), at(0.27, 0.046)];
+      : [at(0.6, 0.042), at(0.27, 0.046)];
   const l = side > 0;
   const parts = [
     loft(upper, sides, PART.shirt, l ? LIMB.armL : LIMB.armR, caps),
@@ -155,7 +155,7 @@ function arm(side: 1 | -1, sides: number, rows: 1 | 2) {
     const palm = (d: number, rx: number, rz: number): Ring => [y - d, side * x, 0, rx, rz];
     parts.push(
       loft(
-        [palm(0.7, 0.008, 0.026), palm(0.62, 0.014, 0.043), palm(0.52, 0.02, 0.026)],
+        [palm(0.7, 0.013, 0.036), palm(0.62, 0.016, 0.045), palm(0.52, 0.02, 0.026)],
         6,
         PART.skin,
         hand,
@@ -554,12 +554,14 @@ void fanPose(vec3 p,vec3 n){
   p.x+=up*((.03+.03*cheer)*wave*(1.-.7*sad)+hug*aWho.z*.17);
   p.z+=up*(.03*cos(uTime*1.75+aPhase)+.13*sit+.1*tense+.05*sad);
   p.y+=hop-.44*sit;
+  // İnce bayrak hep sahadan aydınlanır: arkası dönükken kararmasın.
+  if(part>8.5) n=vec3(0.,.4,.9);
   fanP=p; fanN=n;
 }
 vec3 fanColor(vec3 shirt){
   if(part>8.5) return uTeam[int(aWho.y+.5)];
   if(part>7.5) return vec3(.02);
-  vec3 bareSkin=mix(vec3(.72,.44,.31),vec3(.3,.16,.1),pow(fanHash(4.),2.));
+  vec3 bareSkin=mix(vec3(1.05,.7,.54),vec3(.36,.2,.12),pow(fanHash(4.),2.6));
   if(part>6.5) return limb>12.5 ? shirt*.85 : aScarf;
   if(part>5.5){ float h=fanHash(7.); return h<.62||aSit>1.5 ? shirt : bareSkin; }
   if(part>4.5) return aScarf;
@@ -645,7 +647,9 @@ vec3 fanDetail(vec3 c){
   }
   if(part>8.5) c=mix(c,vTrim,step(abs(p.y-.055),.055));
   // Öndeki sıranın gölgesi: aşağı indikçe koyulaşır.
-  return part>7.5 ? c : c*mix(.34,1.,smoothstep(.45,1.3,p.y));
+  // Kafalar ve omuzlar saha ışığını alır: gece de yüzler seçilir.
+  if(part>7.5||(part>4.5&&part<5.5&&p.y<.5)) return c*1.5;
+  return c*mix(.36,1.42,smoothstep(.45,1.45,p.y));
 }
 `;
 
