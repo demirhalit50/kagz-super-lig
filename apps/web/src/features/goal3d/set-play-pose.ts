@@ -178,9 +178,9 @@ export function setPlayPose(
       shoulder.getWorldPosition(center);
       grip.copy(center);
       const s = -p.side;
-      grip.x += s * 0.34 * Math.cos(yaw) + 0.22 * Math.sin(yaw);
-      grip.z += -s * 0.34 * Math.sin(yaw) + 0.22 * Math.cos(yaw);
-      grip.y -= p.defending ? 0.12 : 0.3;
+      grip.x += s * 0.2 * Math.cos(yaw) + 0.24 * Math.sin(yaw);
+      grip.z += -s * 0.2 * Math.sin(yaw) + 0.24 * Math.cos(yaw);
+      grip.y -= p.defending ? 0.24 : 0.36;
       outward.set(s * Math.cos(yaw), -0.4, -s * Math.sin(yaw));
       reach(1 - near, grip, outward, w * 0.75);
       return;

@@ -256,8 +256,8 @@ export function handBall(s: ThrowScene, t: number): { ahead: number; height: num
     [s.at + (s.picked - s.at) * 0.45, REST_AHEAD / 10, 0.11],
     [s.picked, 0.33, 1.2],
     [s.release - RAISE * p, 0.33, 1.2],
-    [s.release - OVERHEAD * p, 0.08, 1.93],
-    [s.release - BEHIND_HEAD * p, -0.2, 1.74],
+    [s.release - OVERHEAD * p, 0, 1.98],
+    [s.release - BEHIND_HEAD * p, -0.44, 1.64],
     [s.release, RELEASE_AHEAD / 10, RELEASE_HEIGHT],
   ];
   let i = 0;

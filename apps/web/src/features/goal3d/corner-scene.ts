@@ -47,6 +47,8 @@ interface Runner {
 export interface CornerScene {
   who: { side: Side; slot: number };
   from: number;
+  /** Atanın topun başına vardığı an. */
+  set: number;
   /** Topu bıraktığı, geri açılmayı bitirdiği ve koşuya başladığı an. */
   placed: number;
   back: number;
@@ -135,7 +137,13 @@ export function planCorner(
     turn -= foot * 0.1;
   }
   const [ax, ay] = turnBy(-dx, -dy, turn);
-  const wait = piece.kick - piece.from;
+  // Top kayıtta köşede beklerken atan hâlâ koşuyor olabilir: hazırlık o gelince başlar.
+  let set = piece.from;
+  for (let t = piece.from; t < piece.kick - 2.5; t += interval) {
+    const [px, py] = spotOf(frames[Math.round(t / interval)]!, side, slot);
+    if (Math.hypot(px - x, py - y) > 40) set = t + interval;
+  }
+  const wait = piece.kick - set;
   const settled = Math.min(piece.kick - RUN_SECONDS - 0.2, piece.from + 5);
   // Kısa beklemede ve hızlı ortada kimse yetişemeyeceği yere gönderilmez.
   const pull = (
@@ -148,7 +156,7 @@ export function planCorner(
     const k = Math.min(1, (span * 42) / Math.max(1, Math.hypot(x - p.x, y - p.y)));
     return [mix(p.x, x, k), mix(p.y, y, k)];
   };
-  const placed = piece.from + clamp(wait * 0.22, 0.3, 2);
+  const placed = set + clamp(wait * 0.22, 0.3, 2);
   const run = piece.kick - Math.min(RUN_SECONDS, wait * 0.4);
   const back = Math.min(run - 0.1, placed + clamp(wait * 0.3, 0.3, 3.4));
 
@@ -225,8 +233,8 @@ export function planCorner(
   }
   for (const r of runners.filter((r) => r.side === side)) {
     // Markajcı kale tarafında ve topa yakın omuzdadır.
-    const px = r.x - inX * 6.6;
-    const py = r.y - far * 3.4;
+    const px = r.x - inX * 5.4;
+    const py = r.y - far * 2.6;
     const p = take(px, py);
     if (!p) break;
     r.rival = { side: other, slot: p.slot };
@@ -264,6 +272,7 @@ export function planCorner(
   return {
     who: piece.who,
     from: piece.from,
+    set,
     placed,
     back,
     run,
@@ -324,7 +333,7 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
     const team = f[side];
     const gap = Math.hypot(team[2 * slot]! - c.x, team[2 * slot + 1]! - c.y);
     const w =
-      smooth(c.from - 0.4, c.from + 0.4, t) *
+      smooth(c.set - 0.4, c.set + 0.4, t) *
       (1 - smooth(c.kick, c.kick + 0.9, t)) *
       (t < c.back ? 1 - smooth(25, 70, gap) : 1);
     team[2 * slot] = mix(team[2 * slot]!, x, w);
@@ -371,6 +380,12 @@ export function cornerFlight(c: CornerScene, t: number, land = c.land) {
   };
 }
 
+/** Atan topu eğilip iki eliyle alır, yaya oturtur (m, yerden açıklık). */
+const handHeight = (c: CornerScene, t: number) => {
+  const u = clamp((t - mix(c.set, c.placed, 0.3)) / (0.5 * (c.placed - c.set)));
+  return 0.22 * Math.sin(Math.PI * u) ** 2;
+};
+
 export function cornerBall(
   c: CornerScene,
   f: PositionFrame,
@@ -379,11 +394,8 @@ export function cornerBall(
   met?: number,
 ): SetBall | undefined {
   if (t <= c.kick) {
-    // Koyana kadar top ellerinde: göğüsten çime iner.
-    const down = mix(c.from, c.placed, 0.55);
-    const hands = smooth(c.from - 0.1, c.from + 0.1, t) * (1 - smooth(c.from + 0.1, down, t));
     const [x, z] = world(c.x, c.y, swapped);
-    return { x, z, height: 0.8 * hands, weight: smooth(c.from - 0.1, c.from + 0.3, t), lift: 1 };
+    return { x, z, height: handHeight(c, t), weight: smooth(c.set - 0.2, c.set + 0.2, t), lift: 1 };
   }
   // Kafa vuruşunun kendi planı varsa top onun saatinde ve yerinde buluşur.
   const planned = met !== undefined && met > c.kick + 0.4 && met <= c.land + 1;
@@ -429,8 +441,7 @@ export function cornerActs(
   if (near && t < c.run + 0.1) {
     const ball = Math.atan2(bx - px, bz - pz);
     const put =
-      smooth(c.from - 0.1, c.from + 0.15, t) * (1 - smooth(c.placed - 0.2, c.placed + 0.25, t));
-    const down = mix(c.from, c.placed, 0.55);
+      smooth(c.set - 0.1, c.set + 0.25, t) * (1 - smooth(c.placed - 0.2, c.placed + 0.25, t));
     // Açıldıktan sonra kolunu kaldırıp içeriye işaret verir, koşmadan indirir.
     const call = smooth(c.back - 0.5, c.back + 0.1, t) * (1 - smooth(c.run - 0.5, c.run - 0.05, t));
     const placing = put > 0;
@@ -441,9 +452,11 @@ export function cornerActs(
       yaw: ball,
       turn: smooth(c.from - 0.1, c.from + 0.3, t) * (1 - smooth(c.run - 0.25, c.run + 0.1, t)),
       x: bx,
-      y: 0.11 + 0.8 * (1 - smooth(c.from + 0.1, down, t)),
+      y: 0.11 + handHeight(c, t),
       z: bz,
-      stoop: smooth(c.from, down, t) * (1 - smooth(down + 0.1, c.placed + 0.2, t)),
+      stoop:
+        smooth(c.set, mix(c.set, c.placed, 0.3), t) *
+        (1 - smooth(mix(c.set, c.placed, 0.8), c.placed + 0.25, t)),
       side: c.foot,
       back: true,
     });
