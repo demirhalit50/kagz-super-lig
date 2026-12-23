@@ -160,13 +160,18 @@ function solid(
   return skinned(s, region, (_x, _y, _z, i) => (typeof color === "function" ? color(i) : color), 0);
 }
 
-function tube(t: Tube, side: number, skin: (x: number, y: number) => number): THREE.BufferGeometry {
+function tube(
+  t: Tube,
+  side: number,
+  skin: (x: number, y: number) => number,
+  pile: number,
+): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(
     t.points.map(([x, y, z]) => new THREE.Vector3(x * side, y, z)),
   );
   const rings = t.points.length > 2 ? 14 : 5;
   const points = curve.getPoints(rings - 1);
-  if (t.onSkin) for (const p of points) p.z = skin(p.x, p.y) + t.r * 0.25;
+  if (t.onSkin) for (const p of points) p.z = skin(p.x, p.y) + t.r * 0.25 + pile * 0.8;
   const position: number[] = [];
   const normal: number[] = [];
   const index: number[] = [];
@@ -180,7 +185,8 @@ function tube(t: Tube, side: number, skin: (x: number, y: number) => number): TH
     if (Math.abs(dir.z) > 0.9 && i === 0) u.set(1, 0, 0);
     v.crossVectors(dir, u).normalize();
     u.crossVectors(v, dir).normalize();
-    const r = t.r + ((t.end ?? t.r) - t.r) * (i / (rings - 1));
+    const along = i / (rings - 1);
+    const r = t.r + ((t.end ?? t.r) - t.r) * (t.plump ? along ** 1.9 : along);
     for (let j = 0; j < sides; j++) {
       const a = (j / sides) * Math.PI * 2;
       n.copy(u).multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
@@ -213,10 +219,10 @@ const ball = (c: Vec3, r: Vec3, color: Rgb, w = 14, h = 10) =>
 
 /** Parlak göz: beyaz, iris, bebek, ışık parıltısı ve kürk renginde üst göz kapağı. */
 function eye(e: Eyes, side: number, z: number, lid: Rgb): THREE.BufferGeometry[] {
-  const { r } = e;
+  const r = e.r * 1.2;
   const depth = z - r * (e.sink ?? 0.38);
   const out: THREE.BufferGeometry[] = [];
-  const profile = [0, 0.2, 0.36, 0.37, 0.66, 0.67, 0.75, 1.05, 1.5, 2, 2.6];
+  const profile = [0, 0.24, 0.44, 0.46, 0.8, 0.81, 0.9, 1.1, 1.5, 2, 2.6];
   const wide = 22;
   const position: number[] = [];
   const colors: Rgb[] = [];
@@ -229,7 +235,7 @@ function eye(e: Eyes, side: number, z: number, lid: Rgb): THREE.BufferGeometry[]
       const b = (j / wide) * Math.PI * 2;
       position.push(Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a));
       colors.push(
-        a < 0.365 && round ? dark : a < 0.6 ? e.iris : a < 0.72 ? rim : [0.86, 0.86, 0.84],
+        a < 0.45 && round ? dark : a < 0.805 ? e.iris : a < 0.85 ? rim : [0.86, 0.86, 0.84],
       );
       if (i > 0) {
         const o = (i - 1) * wide;
@@ -267,7 +273,7 @@ function eye(e: Eyes, side: number, z: number, lid: Rgb): THREE.BufferGeometry[]
   out.push(
     solid(
       place(
-        new THREE.SphereGeometry(1.09, 18, 6, 0, Math.PI * 2, 0, 1.02)
+        new THREE.SphereGeometry(1.09, 18, 6, 0, Math.PI * 2, 0, 0.74)
           .rotateX(0.12)
           .rotateZ(-side * 0.1),
       ),
@@ -314,8 +320,8 @@ export function mascotGeometry(
   low = false,
   head = true,
 ): MascotGeometry {
-  const fine = low ? 0.024 : 0.0165;
-  const coarse = low ? 0.03 : 0.022;
+  const fine = low ? 0.031 : 0.021;
+  const coarse = low ? 0.04 : 0.029;
   const { fur, stripes } = look;
   const paw = look.paw ?? fur;
   const side = (s: number): Blob[] => {
@@ -336,7 +342,7 @@ export function mascotGeometry(
       bar(at(0.87, 1.19, 0), at(0.955, 1.185, 0.0), 0.043, 0.037, paw, 0.02),
       bar(at(0.86, 1.19, -0.055), at(0.935, 1.185, -0.075), 0.041, 0.036, paw, 0.02),
       bar(at(0.77, 1.21, 0.075), at(0.81, 1.235, 0.145), 0.04, 0.034, paw, 0.02),
-      bar(at(0.16, 0.5, 0), at(0.165, 0.3, 0), 0.13, 0.118, fur),
+      bar(at(0.16, 0.5, 0), at(0.165, 0.42, 0), 0.128, 0.112, fur),
     ];
   };
   const paint = stripes
@@ -380,7 +386,7 @@ export function mascotGeometry(
     };
     for (const s of [1, -1]) {
       hard.push(...eye(look.eyes, s, skin(look.eyes.x * s, look.eyes.y), fur));
-      for (const t of look.tubes) if (s > 0 || t.mirror) hard.push(tube(t, s, skin));
+      for (const t of look.tubes) if (s > 0 || t.mirror) hard.push(tube(t, s, skin, look.pile));
       for (const b of look.balls)
         if (s > 0 || b.mirror) hard.push(ball([b.c[0] * s, b.c[1], b.c[2]], b.r, b.color));
     }
@@ -396,7 +402,7 @@ export function mascotGeometry(
       k: 0.05,
     })),
   ];
-  hard.push(plush(cloth, "body", coarse, 0));
+  hard.push(plush(cloth, "body", coarse, 0.5));
   for (const s of [1, -1]) {
     const x = 0.168 * s;
     hard.push(
@@ -405,8 +411,8 @@ export function mascotGeometry(
           {
             c: [x, 0.33, 0],
             to: [x, 0.14, 0],
-            r: [0.127, 0, 0],
-            end: 0.112,
+            r: [0.135, 0, 0],
+            end: 0.114,
             color: colors.socks,
             k: 0.01,
           },
@@ -417,7 +423,7 @@ export function mascotGeometry(
         ],
         "body",
         coarse,
-        0,
+        0.2,
       ),
     );
   }

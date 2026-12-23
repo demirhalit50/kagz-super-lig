@@ -23,6 +23,7 @@ import { motionWindow } from "../goal3d/motion";
 import type { ClipAction } from "../goal3d/clip";
 import { fromDesign } from "../goal3d/kit";
 import { MatchAtmosphereContext } from "../goal3d/match-weather";
+import { MatchMascotsContext } from "../goal3d/mascot-context";
 import type { GoalScene, RenderState } from "../goal3d/scene";
 import { playFrame } from "../goal3d/play-track";
 import { FINALE_SECONDS } from "../goal3d/finale";
@@ -83,6 +84,7 @@ export function MatchPitch3D({
   const { home: homeColor, away: awayColor } = useContext(KitColorsContext);
   const crests = useContext(KitCrestsContext);
   const atmosphere = useContext(MatchAtmosphereContext);
+  const mascots = useContext(MatchMascotsContext);
   const home = worn?.home,
     away = worn?.away;
   const kits = useMemo(() => {
@@ -169,6 +171,7 @@ export function MatchPitch3D({
           lowPower,
           continuous: true,
           atmosphere,
+          mascots,
           scorer: null,
           goalX: PITCH_LENGTH,
           actions: actions.current,
@@ -198,7 +201,7 @@ export function MatchPitch3D({
       scene.current = null;
       last.current = null;
     };
-  }, [kits, onFail, homeName, awayName, atmosphere]);
+  }, [kits, onFail, homeName, awayName, atmosphere, mascots]);
   const [sizeVersion, redraw] = useState(0);
   useLayoutEffect(() => {
     if (!scene.current || !ready) return;

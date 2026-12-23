@@ -25,9 +25,14 @@ export interface MascotRig {
 }
 
 const SHELLS = 10;
+const HEAD_SCALE = 1.34;
+const SINK = 0.05;
 const FUR_NOISE = /* glsl */ `
 float furHash(vec3 p){ p=fract(p*.3183099+vec3(.1,.17,.13)); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 `;
+
+/** Kumaş: göbekte yumuşak kıvrımlar. */
+const CLOTH = /* glsl */ `(.93+.09*sin(vBind.y*34.+5.*sin(vBind.x*9.+vBind.z*4.)))`;
 
 /** Kürk, kumaş ve parlak parçalar tek malzemede: `fur` 1 tüy, 0,5 kumaş, 0 parlak. */
 function bodyMaterial(): THREE.MeshStandardMaterial {
@@ -47,11 +52,12 @@ function bodyMaterial(): THREE.MeshStandardMaterial {
           "#include <color_fragment>",
           `#include <color_fragment>
           float strand=furHash(floor(vBind*150.));
-          diffuseColor.rgb*=mix(1.,.62+.42*strand,step(.9,vFur));`,
+          diffuseColor.rgb*=mix(1.,.62+.42*strand,step(.9,vFur));
+          if(vFur>.4&&vFur<.6) diffuseColor.rgb*=${CLOTH};`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
-          "float roughnessFactor=vFur>.9?1.:mix(.22,1.4,vFur);",
+          "float roughnessFactor=vFur>.9?1.:mix(.2,1.5,vFur);",
         );
   };
   m.customProgramCacheKey = () => "mascot-1";
@@ -115,7 +121,7 @@ function twoFaced(
         `#include <color_fragment>
         vec2 uv; ${map}
         vec3 f=texture2D(uFront,uv).rgb, b=texture2D(uBack,uv).rgb;
-        diffuseColor.rgb*=mix(b,f,smoothstep(-.06,.06,vFace));`,
+        diffuseColor.rgb*=mix(b,f,smoothstep(-.06,.06,vFace))*${CLOTH};`,
       );
   };
   material.customProgramCacheKey = () => key;
@@ -186,7 +192,7 @@ function templateShirt(kit: Kit, crest: CanvasImageSource | null): [THREE.Textur
     g.fillRect(0, 0, px(-0.333), py(1.33));
     g.fillRect(px(0.333), 0, size, py(1.33));
     g.fillStyle = kit.collarColor ?? kit.secondary;
-    g.fillRect(left, 0, w, py(1.525));
+    g.fillRect(px(-0.1), 0, px(0.1) - px(-0.1), py(1.528));
     if (rear) {
       g.save();
       // Arka yüz karşıdan bakınca okunsun.
@@ -280,13 +286,15 @@ export function mascotRig(side: Side, club: Kit, mascot: Mascot, low = false): M
   }
   group.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(BONES.map((n) => bones[n]));
+  // Koca kafa: boyun formanın yakasına gömülür.
+  bones.head.scale.setScalar(HEAD_SCALE);
+  bones.head.position.y -= SINK;
   const reach = new THREE.Sphere(new THREE.Vector3(0, 1.25, 0), 2);
 
   function dress(look: MascotLook, kit: Kit, head: boolean) {
-    const boots = kit.primary.toLowerCase() === "#ffffff" ? kit.secondary : kit.primary;
     const made = mascotGeometry(
       look,
-      { shorts: rgb(kit.secondary), socks: rgb(kit.primary), boots: rgb(boots) },
+      { shorts: rgb(kit.secondary), socks: rgb(kit.primary), boots: rgb(kit.secondary) },
       low,
       head,
     );

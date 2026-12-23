@@ -13,6 +13,8 @@ export interface Tube {
   end?: number;
   color: Rgb;
   mirror?: boolean;
+  /** Gaga gibi: ucuna kadar dolgun kalır. */
+  plump?: boolean;
   /** Noktaların z'si kafanın yüzeyinden bulunur (ağız çizgisi, çizgiler). */
   onSkin?: boolean;
 }
@@ -590,16 +592,6 @@ const shark = (): MascotLook => {
           mirror: true,
         };
       }),
-      ...[0, 1, 2].map((i) => ({
-        points: [
-          [0.262 - i * 0.004, 0.06, -0.03 - i * 0.045],
-          [0.272 - i * 0.006, 0.0, -0.02 - i * 0.045],
-          [0.258 - i * 0.004, -0.06, -0.03 - i * 0.045],
-        ] as Vec3[],
-        r: 0.007,
-        color: rgb("#22384a"),
-        mirror: true,
-      })),
     ],
     balls: [
       { c: [0.045, 0.085, 0.455], r: [0.009, 0.007, 0.007], color: rgb("#1b2c3a"), mirror: true },
@@ -631,7 +623,7 @@ const eagle = (): MascotLook => {
       rod([0, 0.27, -0.02], [0, 0.32, -0.24], 0.085, 0.015, head, 0.04),
       rod([0.09, 0.25, -0.05], [0.13, 0.27, -0.24], 0.07, 0.012, head, 0.04, true),
       // Çatık kaş.
-      rod([0.045, 0.1, 0.245], [0.2, 0.19, 0.16], 0.04, 0.03, rgb("#d5cdbd"), 0.02, true),
+      rod([0.05, 0.125, 0.225], [0.19, 0.185, 0.165], 0.026, 0.02, rgb("#d5cdbd"), 0.02, true),
     ]),
     eyes: { x: 0.115, y: 0.06, r: 0.053, iris: rgb("#f2b417") },
     tubes: [
@@ -642,8 +634,9 @@ const eagle = (): MascotLook => {
           0.0 + 0.045 * Math.sin(u * 2.2) - 0.18 * u * u * u,
           0.2 + 0.27 * Math.sin(u * 1.62),
         ]),
-        r: 0.092,
+        r: 0.105,
         end: 0.012,
+        plump: true,
         color: yellow,
       },
       {
@@ -691,6 +684,7 @@ const owl = (): MascotLook => {
         points: curve(6, (u) => [0, -0.02 - 0.12 * u, 0.29 + 0.05 * Math.sin(u * 2.4)]),
         r: 0.042,
         end: 0.006,
+        plump: true,
         color: rgb("#e08a16"),
       },
       ...[0.235, 0.265].map((r): Tube =>
@@ -744,8 +738,9 @@ const rooster = (): MascotLook => {
           -0.005 + 0.02 * Math.sin(u * 3) - 0.07 * u * u,
           0.18 + 0.24 * u,
         ]),
-        r: 0.075,
+        r: 0.085,
         end: 0.008,
+        plump: true,
         color: rgb("#f3b229"),
       },
       {

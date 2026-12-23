@@ -23,47 +23,73 @@ export interface Blob {
   cut?: boolean;
 }
 
+/** Parçayı saran küre: uzaktaki parça hesaba girmez. */
+const reach = new WeakMap<Blob, [number, number, number, number]>();
+function sphereOf(b: Blob): [number, number, number, number] {
+  let s = reach.get(b);
+  if (!s) {
+    const [x, y, z] = b.c;
+    if (b.to) {
+      const [u, v, w] = b.to;
+      s = [(x + u) / 2, (y + v) / 2, (z + w) / 2, 0];
+      s[3] = Math.hypot(x - u, y - v, z - w) / 2 + Math.max(b.r[0], b.end!);
+    } else s = [x, y, z, Math.max(...b.r)];
+    reach.set(b, s);
+  }
+  return s;
+}
+
 /** Kaynaşan uzaklık; `out` verilirse o noktanın rengi de yazılır. */
 export function distance(blobs: readonly Blob[], x: number, y: number, z: number, out?: number[]) {
   let d = 1e3;
   for (const b of blobs) {
+    const s = sphereOf(b);
+    const sx = x - s[0];
+    const sy = y - s[1];
+    const sz = z - s[2];
+    const far = Math.sqrt(sx * sx + sy * sy + sz * sz) - s[3];
+    if (b.cut ? far > 0.02 : far > d + b.k) continue;
     let e: number;
+    const px = x - b.c[0];
+    const py = y - b.c[1];
+    const pz = z - b.c[2];
     if (b.to) {
       const ax = b.to[0] - b.c[0];
       const ay = b.to[1] - b.c[1];
       const az = b.to[2] - b.c[2];
-      const px = x - b.c[0];
-      const py = y - b.c[1];
-      const pz = z - b.c[2];
       const u = Math.max(
         0,
         Math.min(1, (px * ax + py * ay + pz * az) / (ax * ax + ay * ay + az * az)),
       );
       const f = b.flat ?? 1;
+      const [qx, qy, qz] = [px - u * ax, py - u * ay, (pz - u * az) * f];
       e =
-        Math.hypot(px - u * ax, py - u * ay, (pz - u * az) * f) / (f > 1 ? 1 + (f - 1) * 0.35 : 1) -
+        Math.sqrt(qx * qx + qy * qy + qz * qz) / (f > 1 ? 1 + (f - 1) * 0.35 : 1) -
         (b.r[0] + (b.end! - b.r[0]) * u);
     } else {
-      const px = (x - b.c[0]) / b.r[0];
-      const py = (y - b.c[1]) / b.r[1];
-      const pz = (z - b.c[2]) / b.r[2];
-      const k0 = Math.sqrt(px * px + py * py + pz * pz);
-      const k1 = Math.hypot(px / b.r[0], py / b.r[1], pz / b.r[2]);
-      e = k1 < 1e-6 ? -Math.min(...b.r) : (k0 * (k0 - 1)) / k1;
+      const [rx, ry, rz] = b.r;
+      const [qx, qy, qz] = [px / rx, py / ry, pz / rz];
+      const [gx, gy, gz] = [qx / rx, qy / ry, qz / rz];
+      const k0 = Math.sqrt(qx * qx + qy * qy + qz * qz);
+      const k1 = Math.sqrt(gx * gx + gy * gy + gz * gz);
+      e = k1 < 1e-6 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
     }
-    let w: number;
-    if (b.cut) {
-      // Oyuk: içi kendi renginde.
-      w = e < d + 0.012 && -e > d - 0.012 ? 1 : 0;
-      d = Math.max(d, -e);
-    } else {
+    const before = d;
+    if (b.cut) d = Math.max(d, -e);
+    else {
       const h = Math.max(b.k - Math.abs(d - e), 0) / b.k;
-      w = Math.max(0, Math.min(1, 0.5 + (0.5 * (d - e)) / (b.k * 0.45)));
       d = Math.min(d, e) - h * h * b.k * 0.25;
     }
-    if (out)
-      for (let i = 0; i < 3; i++)
-        out[i] = d === e ? b.color[i]! : out[i]! + (b.color[i]! - out[i]!) * w;
+    if (!out) continue;
+    // Oyuğun içi kendi renginde; kaynaşan parçalar yumuşak geçer.
+    const w = b.cut
+      ? -e > before - 0.012
+        ? 1
+        : 0
+      : before > 100
+        ? 1
+        : Math.max(0, Math.min(1, 0.5 + (0.5 * (before - e)) / (b.k * 0.45)));
+    for (let i = 0; i < 3; i++) out[i] = out[i]! + (b.color[i]! - out[i]!) * w;
   }
   return d;
 }
@@ -125,12 +151,13 @@ export function surface(field: Field, min: Vec3, max: Vec3, step: number): Surfa
         let x = min[0] + (i + sx / n) * step;
         let y = min[1] + (j + sy / n) * step;
         let z = min[2] + (k + sz / n) * step;
-        const gx = field(x + e, y, z) - field(x - e, y, z);
-        const gy = field(x, y + e, z) - field(x, y - e, z);
-        const gz = field(x, y, z + e) - field(x, y, z - e);
+        const o = field(x, y, z);
+        const gx = field(x + e, y, z) - o;
+        const gy = field(x, y + e, z) - o;
+        const gz = field(x, y, z + e) - o;
         const len = Math.hypot(gx, gy, gz) || 1;
         // Köşeyi yüzeye oturt: ızgaranın basamakları görünmez.
-        const d = Math.max(-step * 0.6, Math.min(step * 0.6, field(x, y, z)));
+        const d = Math.max(-step * 0.6, Math.min(step * 0.6, o));
         x -= (gx / len) * d;
         y -= (gy / len) * d;
         z -= (gz / len) * d;

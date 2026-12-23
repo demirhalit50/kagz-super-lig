@@ -7,6 +7,7 @@ import { goalClip } from "@/features/goal3d/clip";
 import { Brawl3DViewer, Goal3DViewer } from "@/features/goal3d/Goal3DViewer";
 import { Highlights3D } from "@/features/goal3d/Highlights3D";
 import { MatchAtmosphereContext, resolveAtmosphere } from "@/features/goal3d/match-weather";
+import { MatchMascotsContext, mascotsOf } from "@/features/goal3d/mascot-context";
 import type { Kit } from "@/features/goal3d/players";
 import { wornKits } from "@/features/match/worn-kits";
 import { fromDesign, kitCrestOf } from "@/features/goal3d/kit";
@@ -42,6 +43,7 @@ export function Goal3DPage() {
   const home = data ? byId.get(data.fixture.homeClubId) : undefined;
   const away = data ? byId.get(data.fixture.awayClubId) : undefined;
   const worn = useMemo(() => wornKits(data, home, away), [data, home, away]);
+  const mascots = useMemo(() => mascotsOf(home, away), [home, away]);
   const wornHome = worn?.home;
   const wornAway = worn?.away;
   const homeKit = useMemo(
@@ -106,42 +108,44 @@ export function Goal3DPage() {
                 </span>
               </h1>
               <div className="min-h-0 flex-1">
-                {highlights ? (
-                  <Highlights3D
-                    events={data.events}
-                    frames={replay.data.frames}
-                    frameInterval={replay.data.frameInterval}
-                    lineups={data.lineups}
-                    home={homeKit}
-                    away={awayKit}
-                    homeClubId={data.fixture.homeClubId}
-                    awayClubId={data.fixture.awayClubId}
-                  />
-                ) : brawl ? (
-                  <Brawl3DViewer
-                    events={data.events}
-                    frames={replay.data.frames}
-                    frameInterval={replay.data.frameInterval}
-                    lineups={data.lineups}
-                    brawlT={t}
-                    home={homeKit}
-                    away={awayKit}
-                    homeClubId={data.fixture.homeClubId}
-                    awayClubId={data.fixture.awayClubId}
-                  />
-                ) : (
-                  <Goal3DViewer
-                    events={data.events}
-                    frames={replay.data.frames}
-                    frameInterval={replay.data.frameInterval}
-                    lineups={data.lineups}
-                    goalT={t}
-                    home={homeKit}
-                    away={awayKit}
-                    homeClubId={data.fixture.homeClubId}
-                    awayClubId={data.fixture.awayClubId}
-                  />
-                )}
+                <MatchMascotsContext.Provider value={mascots}>
+                  {highlights ? (
+                    <Highlights3D
+                      events={data.events}
+                      frames={replay.data.frames}
+                      frameInterval={replay.data.frameInterval}
+                      lineups={data.lineups}
+                      home={homeKit}
+                      away={awayKit}
+                      homeClubId={data.fixture.homeClubId}
+                      awayClubId={data.fixture.awayClubId}
+                    />
+                  ) : brawl ? (
+                    <Brawl3DViewer
+                      events={data.events}
+                      frames={replay.data.frames}
+                      frameInterval={replay.data.frameInterval}
+                      lineups={data.lineups}
+                      brawlT={t}
+                      home={homeKit}
+                      away={awayKit}
+                      homeClubId={data.fixture.homeClubId}
+                      awayClubId={data.fixture.awayClubId}
+                    />
+                  ) : (
+                    <Goal3DViewer
+                      events={data.events}
+                      frames={replay.data.frames}
+                      frameInterval={replay.data.frameInterval}
+                      lineups={data.lineups}
+                      goalT={t}
+                      home={homeKit}
+                      away={awayKit}
+                      homeClubId={data.fixture.homeClubId}
+                      awayClubId={data.fixture.awayClubId}
+                    />
+                  )}
+                </MatchMascotsContext.Provider>
               </div>
             </div>
           </div>
