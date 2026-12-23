@@ -22,8 +22,8 @@ export interface StrikeContext {
   offset: number;
   nearest: number;
   angle: number;
-  /** Kalecinin topa ve kendi çizgisine uzaklığı. Yalnız kaleciyi geçen şutta verilir. */
-  keeper?: { gap: number; off: number };
+  /** Kalecinin topa, kendi çizgisine ve şut hattına uzaklığı. Yalnız kaleciyi geçen şutta verilir. */
+  keeper?: { gap: number; off: number; side: number };
   duration?: number;
   /** Aynı koşullarda türü çeşitlendiren, kayıttan türeyen [0, 1) sayı. */
   seed?: number;
@@ -237,13 +237,14 @@ export function chooseKind(s: StrikeContext, hurry: number): StrikeKind {
   if (
     k &&
     !s.penalty &&
-    k.off > 3 &&
+    k.off > 2.6 &&
     k.gap > 3 &&
-    k.gap < 14 &&
+    k.gap < 15 &&
+    k.side < 2.4 &&
     s.distance > 7 &&
     s.distance < 26 &&
     s.height > 0.45 &&
-    (s.duration ?? 0) > 0.72
+    (s.duration ?? 0) > 0.84
   )
     return "chip";
   if (!s.penalty && range < 7.2) return "tap";
@@ -301,7 +302,7 @@ export function flightRise(
     case "curl":
       return Math.min(4.2, distance * 0.17);
     case "chip":
-      return Math.min(13, distance * 0.86, 12 * duration ** 2);
+      return Math.min(13, distance * 0.86, 14 * duration ** 2);
     case "low":
       return Math.min(0.32, distance * 0.023);
     case "tap":
@@ -318,7 +319,7 @@ export function flutter(kind: StrikeKind | undefined, u: number): [number, numbe
   if (kind !== "knuckle") return [0, 0];
   const w = 16 * u ** 2 * (1 - u) ** 2;
   return [
-    w * (0.24 * Math.sin(12 * u) - 0.11 * Math.sin(19 * u)),
+    w * (0.22 * Math.sin(12 * u) - 0.1 * Math.sin(19 * u)),
     w * 0.055 * Math.sin(15.5 * u + 0.8),
   ];
 }
@@ -390,6 +391,25 @@ export function fairBend(
     if (room >= need - 1e-6 && (inside || at * straight > 0)) return k;
   }
   return 0;
+}
+
+/** Falsonun payını, yolda en az oyuncuya değecek biçimde seçer. Eşitlikte türün kendi kavisi
+ * kalır; düz vuruşta yalnızca hafif bir açılma denenir. */
+export function clearLane(bend: number, straightish: boolean, touched: (bend: number) => number) {
+  const options = straightish
+    ? [bend, bend + 0.024, bend - 0.024, bend + 0.042, bend - 0.042]
+    : [bend, bend * 0.72, bend * 1.26, bend * 0.45, bend * 0.15];
+  let best = bend,
+    least = Infinity;
+  for (const k of options) {
+    const n = touched(k);
+    if (n < least) {
+      best = k;
+      least = n;
+    }
+    if (!least) break;
+  }
+  return best;
 }
 
 /** Arka reklam panosunun topa yakın yüzü (m, saha ortasından). */

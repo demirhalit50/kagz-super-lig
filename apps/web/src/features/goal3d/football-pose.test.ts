@@ -998,13 +998,14 @@ it.each([-1, 1])(
     expect(
       foot * contact.x * Math.cos(plan.opening) - contact.z * Math.sin(plan.opening),
     ).toBeLessThan(-0.008);
+    const { landing } = shotSteps(action.approachPlan, plan, 0, false);
     const swing = sample(0.155),
-      land = sample(0.332);
+      land = sample(landing);
     expect(swing.hit.z).toBeGreaterThan(swing.hip.z + 0.3);
     expect(swing.base.y).toBeGreaterThan(strike.base.y + 0.045);
     expect(land.hit.y).toBeLessThan(0.12);
     expect(land.base.y).toBeGreaterThan(land.hit.y + 0.12);
-    expect(land.hit.distanceTo(sample(0.394).hit)).toBeLessThan(0.01);
+    expect(land.hit.distanceTo(sample(landing + 0.06).hit)).toBeLessThan(0.01);
     expect(land.hip.z).toBeGreaterThan(strike.hip.z + 0.32);
     expect(sample(0).base.distanceTo(strike.base)).toBeLessThan(0.001);
     // Koşudan şuta geçişte önceki kareden kalan fren ve gövde salınımı

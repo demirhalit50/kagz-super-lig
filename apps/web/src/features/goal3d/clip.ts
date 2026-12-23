@@ -11,7 +11,7 @@ import {
 import { passSpot, type GroundPass, type Crossing } from "./ground-pass";
 import { recoverHeader, markAir, planAir, reception, type AirPlay, type Delivery } from "./aerial";
 import { approachPlan, type ApproachPlan } from "./shot-steps";
-import { fairBend, runOff, shotSeed } from "./shot-kinds";
+import { clearLane, fairBend, runOff, shotSeed } from "./shot-kinds";
 import { readStrike, strikePlan, type StrikePlan } from "./technique";
 import {
   prepareBall,
@@ -1340,7 +1340,11 @@ export function alignActions(
         // Kurtarılan ya da çarpan topu aşırtma seçme.
         keeper:
           !a.target.block && (!save || save.kind === "concede")
-            ? { gap: Math.hypot(gx - x, gz - z), off: goalSide - Math.sign(dx) * gx }
+            ? {
+                gap: Math.hypot(gx - x, gz - z),
+                off: goalSide - Math.sign(dx) * gx,
+                side: Math.abs((gx - x) * dz - (gz - z) * dx) / distance,
+              }
             : undefined,
         duration,
         seed: shotSeed(x, z, release),
@@ -1352,7 +1356,6 @@ export function alignActions(
         offset: (kick.foot * ((x - px) * dz - (z - pz) * dx)) / distance,
         angle: Math.atan2(Math.abs(dz), Math.abs(dx)),
       });
-      a.technique.bend = fairBend(x, z, dx, dz, a.technique.bend, !save && !a.target.block);
     }
     const path = drivePath(
       release,
@@ -1367,6 +1370,31 @@ export function alignActions(
       a.technique?.kind,
     );
     if (direct) {
+      if (a.technique) {
+        // Kavis hem kale çizgisindeki sonucu korusun hem gövdelerin arasından geçsin.
+        const fair = (k: number) =>
+          fairBend(x, z, dx, dz, k, !!a.target && !save && !a.target.block);
+        const touched = (k: number) => {
+          const lane = { ...path, bend: fair(k) };
+          let n = 0;
+          for (let i = 1; i < 18; i++) {
+            const t = release + (duration * i) / 20;
+            if (driveHeight(lane, t) > 1.72) continue;
+            const [bx, bz] = drivePosition(lane, t, 1);
+            const frame = at(t);
+            for (const side of ["home", "away"] as const)
+              for (let slot = 1; slot * 2 + 1 < frame[side].length; slot++) {
+                if (side === a.side && slot === a.slot) continue;
+                const [cx, cz] = toWorld(frame[side][slot * 2]!, frame[side][slot * 2 + 1]!);
+                if (Math.hypot(cx - bx, cz - bz) < 0.42) n++;
+              }
+          }
+          return n;
+        };
+        const straight = !["placed", "curl", "outside"].includes(a.technique.kind);
+        path.bend = fair(clearLane(path.bend, straight, touched));
+        a.technique.bend = path.bend;
+      }
       a.drive = path;
       // Dar açıdan yan ağa giden top fileyi delip panoya koşmasın.
       if (missedAt && Math.abs(goalZ) > 4.4) path.missed = true;
