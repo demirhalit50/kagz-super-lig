@@ -7,6 +7,7 @@ import type { KitCrest } from "./kit";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { dribbleStep, runningStyle } from "./gait";
+import { stanceClip } from "./stance";
 import { dressPlayer } from "./appearance";
 import type { DuelCue } from "./duels";
 import type { KitCollar, KitPattern, Side } from "@kagz/shared";
@@ -622,11 +623,18 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
   };
   const has = (name: string) => gltf.animations.some((a) => a.name === name);
   const keeper = o.slot === 0;
-  // Bekleyiş Mixamo'da hazır duruş; orta hızda koşu Mixamo'nun koşusu. Kalecinin rahat beklemesi
-  // eskisi gibi, top yakınken hazır duruşu aşağıda.
+  // Bekleyiş bağlanma pozundan kurulan duruş (stance.ts): top uzaktayken ağırlık bir bacakta,
+  // yakındayken dizler yumuşak. Orta hızda koşu Mixamo'nun koşusu; kalecinin hazır duruşu aşağıda.
+  const standing = (stance: Parameters<typeof stanceClip>[1]) => {
+    const clip = stanceClip(gltf, stance);
+    return clip && mixer.clipAction(clip).play().setEffectiveWeight(0);
+  };
+  const relaxed = standing(variant % 3 === 1 ? "right" : "left");
+  const alert = standing("alert");
+  let alertness = 0;
   const loco = LOCO.map((l) =>
-    l.clip === "idle" && !keeper && has("readyIdle")
-      ? { clip: "readyIdle", speed: 0, action: action("readyIdle") }
+    l.clip === "idle" && relaxed
+      ? { clip: "stance", speed: 0, action: relaxed }
       : l.clip === "jog" && has("jogF")
         ? { clip: "jogF", speed: DIR_SPEED, action: action("jogF") }
         : { ...l, action: action(l.clip) },
@@ -1096,9 +1104,16 @@ export function modelRig(scene: THREE.Scene, gltf: GLTF, o: RigOptions): PlayerR
           a.timeScale = Math.min(1.5, Math.max(0.6, s / DIR_SPEED));
         }
       }
+      if (alert) {
+        const target = keeper ? 0 : 1 - smooth(8, 17, ballDist);
+        alertness = reset
+          ? target
+          : alertness + (target - alertness) * (1 - Math.exp(-Math.max(0, dt) * 3));
+        alert.setEffectiveWeight(locoW[0]! * alertness * rest);
+      }
       for (let i = 0; i < loco.length; i++) {
         const l = loco[i]!;
-        l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 : fwd) * rest);
+        l.action?.setEffectiveWeight(locoW[i]! * (i === 0 ? 1 - alertness : fwd) * rest);
         if (l.action && l.speed > 0) {
           if (nativeStride) {
             l.action.timeScale = 0;

@@ -599,8 +599,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       const bounce = 0.5 - 0.5 * Math.cos((cycle - support) * Math.PI * 2);
       const transfer = Math.cos(2 * Math.PI * (phase - support * 0.5));
       const targetY =
-        0.868 -
-        0.024 * sprint +
+        0.884 -
+        0.02 * sprint +
         (0.077 + 0.024 * sprint) * bounce * (1 - 0.5 * brake) -
         0.145 * braking -
         0.093 * plant -
@@ -614,8 +614,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       const angle = 2 * Math.PI * phase;
       const reach = Math.cos(angle + 0.64);
       const torso =
-        0.11 +
-        0.15 * sprint +
+        0.06 +
+        0.07 * sprint +
         0.23 * drive +
         0.24 * push -
         0.3 * brake +

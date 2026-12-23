@@ -84,21 +84,51 @@ export function bootFinish(slot: number, plain?: number) {
   return { material, primary, pattern };
 }
 
-// Kramponun topuktan buruna kesitleri (mm). Taban, üst yüzey, bağcık ve dişler tek çizim.
+// Kramponun topuktan buruna kesitleri (mm): yer, yarı en, yükseklik. 43 numara, dar kalıp:
+// topuk ince, bel çekik, tarak geniş, burun alçak; boğaz bileğin altında biter.
+const LAST = [
+  [-143, 9, 52],
+  [-135, 25, 84],
+  [-119, 34, 97],
+  [-96, 36.5, 97],
+  [-72, 36, 94],
+  [-48, 35.5, 90],
+  [-22, 37, 81],
+  [8, 41, 69],
+  [38, 46, 58],
+  [66, 47.5, 50],
+  [92, 44, 44],
+  [113, 35, 39],
+  [128, 22, 34],
+  [136, 7, 28],
+] as const;
+/** Kalıbın bir yerdeki yarı eni ve yüksekliği; satırların arası yumuşak eğri. */
+function last(z: number): [number, number] {
+  let i = 0;
+  while (i < LAST.length - 2 && z > LAST[i + 1]![0]) i++;
+  const [p0, p1, p2, p3] = [
+    LAST[Math.max(0, i - 1)]!,
+    LAST[i]!,
+    LAST[i + 1]!,
+    LAST[Math.min(LAST.length - 1, i + 2)]!,
+  ];
+  const span = p2[0] - p1[0];
+  const u = Math.max(0, Math.min(1, (z - p1[0]) / span));
+  const at = (k: 1 | 2) => {
+    const m1 = ((p2[k] - p0[k]) / (p2[0] - p0[0])) * span;
+    const m2 = ((p3[k] - p1[k]) / (p3[0] - p1[0])) * span;
+    const [v, w] = [u * u, u * u * u];
+    return (
+      (2 * w - 3 * v + 1) * p1[k] + (w - 2 * v + u) * m1 + (3 * v - 2 * w) * p2[k] + (w - v) * m2
+    );
+  };
+  return [at(1), at(2)];
+}
+// Taban, üst yüzey, bağcık ve dişler tek çizim.
 export function bootGeometry(side: number) {
-  const profile = [
-    [-149, 12, 65],
-    [-137, 36, 106],
-    [-117, 47, 122],
-    [-84, 49, 121],
-    [-55, 48, 118],
-    [-24, 50, 97],
-    [12, 58, 74],
-    [48, 64, 61],
-    [88, 60, 53],
-    [116, 48, 46],
-    [135, 29, 40],
-    [141, 8, 34],
+  const rows = [
+    -143, -140, -135, -128, -119, -108, -96, -80, -64, -48, -32, -14, 6, 26, 46, 66, 84, 100, 113,
+    122, 129, 134, 136,
   ];
   const pieces: THREE.BufferGeometry[] = [];
   function paint(g: THREE.BufferGeometry, part: number) {
@@ -113,15 +143,15 @@ export function bootGeometry(side: number) {
   for (const sole of [true, false]) {
     const data: number[] = [],
       indices: number[] = [];
-    for (const [row, section] of profile.entries()) {
-      const [z, w, h] = section as [number, number, number];
+    for (const [row, z] of rows.entries()) {
+      const [w, h] = last(z);
       const bottom = Math.max(0, z - 80) * 0.16;
       for (let j = 0; j < 20; j++) {
         const angle = (j * Math.PI) / 10;
         const y = Math.sin(angle);
         data.push(
-          mid(z) + w * Math.cos(angle) * (sole ? 1.02 : 1),
-          bottom + (sole ? 6 + 12 * y : 13 + (h - 13) * Math.max(0, y) ** 0.74),
+          mid(z) + w * Math.cos(angle) * (sole ? 1.03 : 1),
+          bottom + (sole ? 6 + 12 * y : 13 + (h - 13) * Math.max(0, y) ** 0.8),
           z,
         );
         if (row > 0) {
@@ -132,8 +162,8 @@ export function bootGeometry(side: number) {
       }
     }
     for (let j = 1; j < 19; j++) {
-      const last = (profile.length - 1) * 20;
-      indices.push(0, j + 1, j, last, last + j, last + j + 1);
+      const tip = (rows.length - 1) * 20;
+      indices.push(0, j + 1, j, tip, tip + j, tip + j + 1);
     }
     const shell = new THREE.BufferGeometry();
     shell.setAttribute("position", new THREE.Float32BufferAttribute(data, 3));
@@ -141,16 +171,25 @@ export function bootGeometry(side: number) {
     shell.computeVertexNormals();
     paint(shell, sole ? 0 : 1);
   }
-  for (const z of [-116, -85, 27, 64, 90]) {
-    for (const x of [-25, 25])
-      paint(new THREE.CylinderGeometry(8, 5, 12, 6).translate(mid(z) + x, -7, z), 2);
+  for (const [z, x0] of [
+    [-116, 20],
+    [-85, 20],
+    [22, 25],
+    [56, 29],
+    [88, 25],
+  ] as const) {
+    for (const x of [-x0, x0])
+      paint(new THREE.CylinderGeometry(6.5, 4, 12, 6).translate(mid(z) + x, -7, z), 2);
   }
-  for (let i = 0; i < 5; i++) {
-    const z = 4 - i * 12;
+  for (let i = 0; i < 6; i++) {
+    const z = 24 - i * 10.5;
+    // Bağcık ayağın üstündeki eğime yatar.
+    const slope = Math.atan2(last(z - 6)[1] - last(z + 6)[1], 12);
     paint(
-      new THREE.BoxGeometry(47, 6, 5)
-        .rotateY(0.17 * (i % 2 ? 1 : -1))
-        .translate(mid(z), 82 + i * 7.3, z),
+      new THREE.BoxGeometry(27 + i, 3.4, 4.2)
+        .rotateY(0.2 * (i % 2 ? 1 : -1))
+        .rotateX(slope)
+        .translate(mid(z), last(z)[1] - 0.6, z),
       3,
     );
   }

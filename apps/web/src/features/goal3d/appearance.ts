@@ -8,6 +8,7 @@ import { ATLAS } from "./kit-atlas";
 import { kitClothNow, loadKitCloth, plainNumber, printNumber, type KitCloth } from "./kit-cloth";
 import type { KitCollar, KitPattern, Position } from "@kagz/shared";
 import { haircut, hairMaterial } from "./hair";
+import { athleteFrame, dressBottoms, fitShirt } from "./bottoms";
 import { anatomy, complexion, fabric } from "./anatomy";
 import type { Kit, Wear } from "./players";
 
@@ -129,8 +130,6 @@ uniform sampler2D uKitBack;
 uniform sampler2D uNumberMap;
 uniform vec4 uNumberBox;
 uniform float uNumberOn;
-uniform float uNumberOnShorts;
-uniform vec3 uShortsInk;
 // Yan dikişin yeri: gövdenin ortasında, kolda omuzla birlikte geride.
 float seamAt(float x){ return mix(-.028,-.078,smoothstep(.15,.24,x)); }
 // Gövdenin çevresinde açılmış yer: kumaş yanlarda ve omzun üstünde uzamasın diye derinlik de
@@ -228,13 +227,7 @@ vec3 attire(vec3 p){
   if(x>.704) return uWear==1 && x<.716 ? vec3(.86) : uSkin;
   vec3 cloth=uPrimary*(1.+.05*fine*cos(1400.*y)*cos(1400.*p.x));
   if(uWear==1){
-    if(y<.9 && x<.3){
-      // Pantolon: ütü çizgisi önde.
-      vec3 c=uSecondary*(1.+.04*fine*cos(1400.*p.x));
-      if(front) c*=1.+.5*band(x-.115,.0022)*smoothstep(.86,.7,y);
-      return c*(1.-.4*smoothstep(.84,.9,y));
-    }
-    vec3 c=cloth*(1.-.3*band(y-.904,.004));
+    vec3 c=cloth*(1.-.3*band(y-.982,.003));
     if(x>.3) return c*(1.-.3*band(x-.694,.002));
     float open=(y-1.205)*.36;
     if(front && y>1.2){
@@ -259,17 +252,10 @@ vec3 attire(vec3 p){
     if(!front) c*=1.-.35*band(p.x,.0014);
     return c;
   }
-  if(y<.93 && x<.3){
-    vec3 c=mix(uSecondary,vec3(.02,.025,.033),.7);
-    // Dış yanda şerit.
-    float axisX=mix(.126,.106,smoothstep(.45,.85,y)),axisZ=mix(-.083,-.026,smoothstep(.32,.8,y));
-    c=mix(c,uPrimary,step(.025,x-axisX)*band(p.z-axisZ,.0095));
-    return c*(1.-.25*smoothstep(.88,.93,y));
-  }
   vec3 c=cloth;
   // Etek ve kol lastiği.
   float rib=.5+.5*cos(900.*(x>.3?p.z:p.x));
-  if(y<.965 && x<.3 || x>.672) c*=.72+.16*rib*fine;
+  if(y<1.004 && x<.3 || x>.672) c*=.72+.16*rib*fine;
   // Omuzdan bileğe iki şerit.
   if(x>.17 && y>1.4) c=mix(c,uSecondary,max(band(p.z+.062,.0055),band(p.z+.09,.0055)));
   if(front && x<.16){
@@ -337,7 +323,7 @@ vec3 outfit(vec3 p){
     if(uTape>0.5&&p.x>.698&&p.x<.743)return vec3(.85,.86,.89);
     return uSkin;
   }
-  if(y>.979 && uCloth>.5){
+  if(uCloth>.5){
     vec4 t=jersey(p);
     vec3 skin=uSkin*(.78+.22*smoothstep(1.44,1.5,y));
     vec4 digits=numberMask(p);
@@ -350,88 +336,62 @@ vec3 outfit(vec3 p){
     t.rgb*=1.-.16*ovalShade(vec2(x-.186,y-1.358),vec2(.03,.06));
     return mix(skin,t.rgb,smoothstep(.35,.65,t.a));
   }
-  if(y>.979){
-    vec3 c=kitColor(p);
-    vec4 digits=numberMask(p);
-    // Omuzdan koltuk altına uzanan raglan dikiş. Örgü uzakta kaybolur.
-    float fine=1.-smoothstep(.0012,.0038,fwidth(y));
-    float seam=x-.095-(1.534-y)*.61;
-    float panel=smoothstep(-.001,.001,seam);
-    float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
-    float chevron=cos(218.*(y+.47*x));
-    c*=1.+.055*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
-    c*=1.-.18*panel-.23*band(seam,.003);
-    c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
-    c=mix(c,digits.rgb,digits.a);
-    float shoulder=1.534-.22*(x-.097);
-    float stripe=band(y-shoulder,.0043)+.70*band(y-shoulder+.010,.0016);
-    c=mix(c,uSecondary,stripe*smoothstep(.092,.122,x)*(1.-smoothstep(.243,.289,x)));
-    if(x>.297){
-      float cuff=x-.334;
-      c=mix(c,uSecondary,max(band(cuff,.011),band(cuff+.018,.002)));
-      c*=1.-.22*band(cuff-.013,.002);
-    }
-    if(p.z>.012 && x<.157){
-      // Forma arması ve karşı göğüste iki kademeli spor işareti.
-      vec2 s=p.xy-vec2(.099,1.420);
-      if(uHasCrest>.5){
-        // Kulübün arması (dokudan; şeffaf yerlerde forma görünür).
-        vec2 q=vec2(s.x/.072+.5,(s.y+.038)/.074);
-        if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
-          vec4 t=texture2D(uCrestMap,q);
-          c=mix(c,t.rgb,t.a);
-        }
-      }else{
-        float shield=max(abs(s.x)-.029,max(s.y-.031,-s.y-.036+.49*abs(s.x)));
-        vec3 crest=mix(vec3(.008,.018,.049),uPrimary,step(0.,s.x)*.68);
-        crest=mix(crest,uSecondary,band(length(s)-.016,.0014));
-        crest=mix(crest,uSecondary,band(abs(s.x)-(.005-.66*s.y),.0023)*(1.-smoothstep(.010,.012,abs(s.y))));
-        crest=mix(crest,vec3(.99,.73,.26),smoothstep(-.004,-.0025,shield));
-        c=mix(c,crest,1.-smoothstep(-.001,.001,shield));
+  vec3 c=kitColor(p);
+  vec4 digits=numberMask(p);
+  // Omuzdan koltuk altına uzanan raglan dikiş. Örgü uzakta kaybolur.
+  float fine=1.-smoothstep(.0012,.0038,fwidth(y));
+  float seam=x-.095-(1.534-y)*.61;
+  float panel=smoothstep(-.001,.001,seam);
+  float weave=cos(955.*(p.x+.54*y))*cos(803.*(p.x-.54*y));
+  float chevron=cos(218.*(y+.47*x));
+  c*=1.+.055*weave*fine+.045*chevron*(1.-smoothstep(.002,.008,fwidth(y)));
+  c*=1.-.18*panel-.23*band(seam,.003);
+  c=mix(c,uSecondary,.32*band(seam-.006,.0014)*smoothstep(1.35,1.44,y));
+  c=mix(c,digits.rgb,digits.a);
+  float shoulder=1.534-.22*(x-.097);
+  float stripe=band(y-shoulder,.0043)+.70*band(y-shoulder+.010,.0016);
+  c=mix(c,uSecondary,stripe*smoothstep(.092,.122,x)*(1.-smoothstep(.243,.289,x)));
+  if(x>.297){
+    float cuff=x-.334;
+    c=mix(c,uSecondary,max(band(cuff,.011),band(cuff+.018,.002)));
+    c*=1.-.22*band(cuff-.013,.002);
+  }
+  if(p.z>.012 && x<.157){
+    // Forma arması ve karşı göğüste iki kademeli spor işareti.
+    vec2 s=p.xy-vec2(.099,1.420);
+    if(uHasCrest>.5){
+      // Kulübün arması (dokudan; şeffaf yerlerde forma görünür).
+      vec2 q=vec2(s.x/.072+.5,(s.y+.038)/.074);
+      if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
+        vec4 t=texture2D(uCrestMap,q);
+        c=mix(c,t.rgb,t.a);
       }
-      vec2 mark=p.xy-vec2(-.099,1.420);
-      if(abs(mark.x)<.022){
-        float d=mark.y-.011+.56*abs(mark.x);
-        c=mix(c,uSecondary,max(band(d,.0036),band(d+.011,.0022)));
-      }
+    }else{
+      float shield=max(abs(s.x)-.029,max(s.y-.031,-s.y-.036+.49*abs(s.x)));
+      vec3 crest=mix(vec3(.008,.018,.049),uPrimary,step(0.,s.x)*.68);
+      crest=mix(crest,uSecondary,band(length(s)-.016,.0014));
+      crest=mix(crest,uSecondary,band(abs(s.x)-(.005-.66*s.y),.0023)*(1.-smoothstep(.010,.012,abs(s.y))));
+      crest=mix(crest,vec3(.99,.73,.26),smoothstep(-.004,-.0025,shield));
+      c=mix(c,crest,1.-smoothstep(-.001,.001,shield));
     }
-    float fold=clamp(117.*clothHeight(p),-1.,1.);
-    float stitch=y-1.001+.008*cos(p.x*17.);
-    c*=1.-.24*band(stitch,.002)-.11*band(stitch-.006,.001);
-    c*=1.-.24*smoothstep(.132,.189,x)*(1.-smoothstep(.19,.24,x));
-    c*=.78+.22*smoothstep(.979,1.012,y);
-    // Kumaşın boyun altı ve koltuk altı gölgeleri.
-    c*=1.-.18*ovalShade(vec2(x,y-1.515),vec2(.105,.068));
-    c*=1.-.26*ovalShade(vec2(x-.186,y-1.358),vec2(.036,.079));
-    c*=1.-.11*ovalShade(vec2(x-.095,y-1.277-.13*x),vec2(.083,.03));
-    c*=1.+.04*(grain(floor(p.xy*630.))-.5)*(1.-smoothstep(.001,.004,fwidth(y)));
-    // Bel kıvrımları renkte yumuşak: güçlü hâli karında çizgili desen gibi duruyordu.
-    return c*(.97+.1*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
-  }
-  if(y>.59){
-    vec3 c=mix(uSecondary,uPrimary,band(y-.619,.009)+band(y-.644,.003));
-    if(x>.167)c=mix(c,uPrimary,band(p.z+.023,.018));
-    // Aynı basım maskesi şortun önünde de kullanılır.
-    if(p.z>.022 && p.x>.045 && p.x<.2 && y<.836){
-      // Şort baskısı sırttaki numaranın küçüğüdür.
-      vec2 q=uNumberBox.xy+vec2((p.x-.122)/.168,(y-.737)/.576)*2.3;
-      c=mix(c,uShortsInk,numberAt(q).a*uNumberOnShorts);
+    vec2 mark=p.xy-vec2(-.099,1.420);
+    if(abs(mark.x)<.022){
+      float d=mark.y-.011+.56*abs(mark.x);
+      c=mix(c,uSecondary,max(band(d,.0036),band(d+.011,.0022)));
     }
-    float crease=sin(64.*x+5.*sin(6.*y)+uDrape.x);
-    c*=1.-.28*band(y-.603,.002)-.22*smoothstep(.93,.98,y);
-    return c*(.91+.115*crease+.052*sin(112.*y-42.*x+uDrape.y));
   }
-  if(y>.477)return uSkin*(.76+.24*smoothstep(.48,.52,y))*(1.-.23*smoothstep(.556,.59,y));
-  if(y>.126){
-    float rib=1.-smoothstep(.001,.004,fwidth(x));
-    float knit=.032*cos(1190.*x)*rib;
-    float folds=sin(192.*y+21.*p.x)*.082*(1.-smoothstep(.14,.24,y));
-    float welt=band(y-.46,.017)+band(y-.425,.004);
-    return mix(uPrimary,uSecondary,welt)*(.96+knit+folds-.15*band(y-.44,.003));
-  }
-  if(y<.07)discard;
-  float lace=band(mod(p.z+.10,.018)-.009,.002)*step(-.03,p.z)*step(p.z,.046)*step(.07,y);
-  return mix(uBoot,vec3(.95),max(lace,band(y-.055-.27*p.z,.008)));
+  float fold=clamp(117.*clothHeight(p),-1.,1.);
+  float stitch=y-1.001+.008*cos(p.x*17.);
+  c*=1.-.24*band(stitch,.002)-.11*band(stitch-.006,.001);
+  c*=1.-.24*smoothstep(.132,.189,x)*(1.-smoothstep(.19,.24,x));
+  c*=.78+.22*smoothstep(.979,1.012,y);
+  // Kumaşın boyun altı ve koltuk altı gölgeleri.
+  c*=1.-.18*ovalShade(vec2(x,y-1.515),vec2(.105,.068));
+  c*=1.-.26*ovalShade(vec2(x-.186,y-1.358),vec2(.036,.079));
+  c*=1.-.11*ovalShade(vec2(x-.095,y-1.277-.13*x),vec2(.083,.03));
+  c*=1.+.04*(grain(floor(p.xy*630.))-.5)*(1.-smoothstep(.001,.004,fwidth(y)));
+  // Bel kıvrımları renkte yumuşak: güçlü hâli karında çizgili desen gibi duruyordu.
+  return c*(.97+.1*fold+.035*cos(145.*x)*smoothstep(.04,.12,x));
 }
 // Ten mi kumaş mı (outfit ile aynı sınırlar): kumaş parlaması ve tenin ışığı buna göre.
 float skinMask(vec3 p){
@@ -440,10 +400,8 @@ float skinMask(vec3 p){
   if(y>1.46 && x<.15) return step(1.447+1.44*length(vec2(x,(p.z+.036)*.87)),y);
   if(y>1.59) return 1.;
   if(uWear>0) return step(.716,x);
-  if(x>.355) return uKeeper>.5 && x>.718 ? 0. : 1.;
-  return step(.477,y)*step(y,.59);
+  return x>.355 && (uKeeper<.5 || x<.718) ? 1. : 0.;
 }
-float bootMask(vec3 p){ return uWear>0 ? 0. : 1.-step(.126,p.y); }
 `;
 /** Şorttaki küçük numara: formanın rengi; şortla karışıyorsa zıt renk. */
 function shortsInk(kit: Kit): THREE.Color {
@@ -551,6 +509,8 @@ export function dressPlayer(
       profile.uCrestMap.value = t;
       profile.uHasCrest.value = 1;
     });
+  athleteFrame(root);
+  let bottoms: ((kit: boolean) => void) | undefined;
   const hair: THREE.MeshStandardMaterial[] = [];
   const boots = bootFinish(
     bootSlot ?? Math.floor(playerLook(identity).seed),
@@ -571,16 +531,24 @@ export function dressPlayer(
     if (head && profile.uHighFace.value)
       profile.uViewToHead.value.copy(head.matrixWorld).invert().multiply(camera.matrixWorld);
   }
+  const parts: THREE.Mesh[] = [];
   root.traverse((n) => {
-    if (!(n instanceof THREE.Mesh) || n.name === "Boot") return;
+    if (n instanceof THREE.Mesh && n.name !== "Boot") parts.push(n);
+  });
+  for (const n of parts) {
     n.castShadow = true;
     n.frustumCulled = false;
     if (n === face) {
       n.onBeforeRender = headSpace;
       n.material = faceMaterial(n, profile);
-      return;
+      continue;
     }
     const source = n.material as THREE.MeshStandardMaterial;
+    // Paketin boyanmış şortu, çorabı ve kramponu yerine ayrı bacak ve kumaş (bottoms.ts).
+    if (["shorts", "socks", "boots"].includes(source.name)) {
+      n.visible = false;
+      continue;
+    }
     // Gövde: kumaş parlaması (sheen) için fiziksel malzeme; saç ve diğerleri aynen kopyalanır.
     const mat =
       n instanceof THREE.SkinnedMesh
@@ -621,17 +589,22 @@ export function dressPlayer(
             );
         };
       }
-      return;
+      continue;
     }
     if (mat.name === "skin") n.onBeforeRender = headSpace;
     const bone = n.skeleton.bones[0]!;
     const bind = bone.matrixWorld.clone().multiply(n.skeleton.boneInverses[0]!);
     const inverse = bind.clone().invert();
+    if (source.name === "shirt") {
+      n.geometry = fitShirt(n, bind);
+      bottoms = dressBottoms(n, bind, profile);
+      bottoms(!wornKit.wear);
+    }
     const part = mat.name === "eyes" ? 1 : 0;
     // Yüzeyde çizilen kaş ile eski kabartma kaş üst üste gelmesin.
     if (n.name === "Eyebrows") {
       n.visible = false;
-      return;
+      continue;
     }
     mat.color.set(0xffffff);
     mat.roughness = part === 1 ? 0.32 : 0.82;
@@ -656,11 +629,13 @@ export function dressPlayer(
         vec3 n=normalize(mat3(uInverseKit)*radial);
         objectNormal=normalize(mix(objectNormal,n,.84*smoothstep(1.515,1.565,bindPoint.y)));
       }
-      if(uWear>0 && bindPoint.y<.9 && bindPoint.y>.075 && abs(bindPoint.x)<.3){
-        // Pantolon düz iner: kas ve diz ışıkta görünmez.
-        vec4 t=trouser(bindPoint.y);
-        vec3 n=vec3(sign(bindPoint.x)*(abs(bindPoint.x)-t.x),.012,bindPoint.z-t.y);
-        objectNormal=normalize(mix(objectNormal,normalize(mat3(uInverseKit)*n),.9*(1.-smoothstep(.7,.9,bindPoint.y))));
+      // Dökülen kumaş ışığı altındaki kaslardan değil kendi kalıbından alır.
+      float flow=hang(bindPoint);
+      if(flow>0.){
+        vec3 mould=drape(bindPoint.y-shirtDrop(bindPoint.y));
+        float back=bindPoint.z-SPINE,deep=back>0.?mould.y:mould.z;
+        vec3 n=vec3(bindPoint.x/(mould.x*mould.x),0.,back/(deep*deep));
+        objectNormal=normalize(mix(objectNormal,normalize(mat3(uInverseKit)*n),.86*flow));
       }
       `,
           )
@@ -703,13 +678,13 @@ export function dressPlayer(
           )
           .replace(
             "#include <roughnessmap_fragment>",
-            // Ten hafif yağlı parlar; kramponun sentetiği daha da parlak.
-            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,skinPart);\nroughnessFactor=mix(roughnessFactor,.34,bootMask(vKitPos));",
+            // Ten hafif yağlı parlar.
+            "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.5,skinPart);",
           )
           .replace(
             "#include <lights_physical_fragment>",
-            // Kumaşta yumuşak parlama (forma rengine yakın), tende ve kramponda yok.
-            "#include <lights_physical_fragment>\nmaterial.sheenColor*=(uPart==1?0.:1.)*(1.-skinPart)*(1.-bootMask(vKitPos))*(.55+.45*diffuseColor.rgb);",
+            // Kumaşta yumuşak parlama (forma rengine yakın), tende yok.
+            "#include <lights_physical_fragment>\nmaterial.sheenColor*=(uPart==1?0.:1.)*(1.-skinPart)*(.55+.45*diffuseColor.rgb);",
           )
           .replace(
             "#include <opaque_fragment>",
@@ -720,8 +695,8 @@ export function dressPlayer(
           );
       if (mat.name === "skin") s.fragmentShader = blendNeck(s.fragmentShader, "neckSkin");
     };
-    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v9" : "match-outfit-v9");
-  });
+    mat.customProgramCacheKey = () => (mat.name === "skin" ? "match-skin-v10" : "match-outfit-v10");
+  }
   let blinkSeed = 0;
   function updateExpression(
     t: number,
@@ -833,6 +808,7 @@ export function dressPlayer(
   }
   function setWear(wear: Wear | undefined) {
     profile.uWear.value = WEAR[wear ?? "kit"];
+    bottoms?.(!wear);
   }
   return { setIdentity, setNumber, setWear, updateExpression, setDistant };
 }
