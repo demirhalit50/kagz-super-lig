@@ -120,6 +120,7 @@ export function styledBias(
     });
   } else if (personal.positioning === "holdPosition") {
     edit({
+      holds: s > 0,
       advance: b.advance + k(P.holdAdvance, s),
       shot: b.shot * mul(P.holdShot, s),
       forward: b.forward + k(P.holdPush, s),

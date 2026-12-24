@@ -79,18 +79,21 @@ describe("kontra niyeti (counterIntent)", () => {
 });
 
 describe("hücuma katılım (commitment)", () => {
+  const FREE = {};
   const slots = FORMATION_SLOTS["4-4-2"];
   const push = (line: ReturnType<typeof lineOf>, mentality: number, ballX = 0.8) =>
     commitment(
       slots.find((s) => s.position !== "GK" && lineOf(s) === line)!,
+      FREE,
       { ...B, mentality },
       ballX,
+      1,
     );
 
   it("dengede ve top kendi yarısındayken 0; hücumcuda en çok bek ve orta saha çıkar", () => {
     for (const s of slots) {
-      expect(commitment(s, B, 0.9)).toBe(0);
-      expect(commitment(s, ATTACKING, 0.3)).toBe(0);
+      expect(commitment(s, FREE, B, 0.9, 1)).toBe(0);
+      expect(commitment(s, FREE, ATTACKING, 0.3, 1)).toBe(0);
     }
     expect(push("fullBack", 5)).toBeGreaterThan(push("back", 5));
     expect(push("mid", 5)).toBeGreaterThan(push("front", 5));
@@ -98,10 +101,19 @@ describe("hücuma katılım (commitment)", () => {
     expect(push("fullBack", 1)).toBeLessThan(0);
     // Topa sahip olan takımın beki de yükselir (kısa pas + düşük tempo); yalnız kısa pasta değil.
     const back = slots.find((s) => s.position === "LB")!;
-    expect(commitment(back, { ...B, passingStyle: 1, tempo: 2 }, 0.8)).toBeGreaterThan(0);
-    expect(commitment(back, { ...B, passingStyle: 1 }, 0.8)).toBe(0);
-    // "Yerinde kal" talimatı kimlikten önce gelir.
-    expect(commitment(back, { ...ATTACKING, fullBackRuns: "stay" }, 0.8)).toBe(0);
+    expect(commitment(back, FREE, { ...B, passingStyle: 1, tempo: 2 }, 0.8, 1)).toBeGreaterThan(0);
+    expect(commitment(back, FREE, { ...B, passingStyle: 1 }, 0.8, 1)).toBe(0);
+    // Ön libero takımın arkasında kalır; "yerinde kal" denen oyuncu hiç katılmaz.
+    const anchor = FORMATION_SLOTS["4-1-4-1"].find((s) => s.position === "DM")!;
+    const centre = FORMATION_SLOTS["4-1-4-1"].find((s) => s.position === "CM")!;
+    const all = commitment(centre, FREE, ATTACKING, 0.8, 1);
+    expect(commitment(anchor, FREE, ATTACKING, 0.8, 1)).toBeLessThan(all / 2);
+    expect(commitment(centre, { holds: true }, ATTACKING, 0.8, 1)).toBe(0);
+    // Taktik gücü yarıyken katılım da yarıdır, 0'da yoktur.
+    expect(commitment(centre, FREE, ATTACKING, 0.8, 0.5)).toBeCloseTo(all / 2);
+    expect(commitment(centre, FREE, ATTACKING, 0.8, 0)).toBe(0);
+    // Bek "yerinde kal" talimatı kimlikten önce gelir.
+    expect(commitment(back, FREE, { ...ATTACKING, fullBackRuns: "stay" }, 0.8, 1)).toBe(0);
   });
 });
 

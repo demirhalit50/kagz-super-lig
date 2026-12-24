@@ -4,7 +4,7 @@ import type { ConditionSample, PositionFrame, Side, TeamInstructions } from "@ka
 import { nextGroundPass, passRhythm } from "./pass-rhythm";
 import { tiredness } from "./condition";
 import type { RoleBias } from "./model";
-import { styledBias, type PersonalStyle } from "./play-style";
+import { defensiveWidth, styledBias, type PersonalStyle } from "./play-style";
 import {
   BALL_SPEED,
   GOAL_POST_HALF,
@@ -14,6 +14,7 @@ import {
   type BrawlSpot,
   type BeatenSpot,
   type CloseDown,
+  type MarkDuty,
   type DuelSpot,
   type Keyframe,
 } from "./positions";
@@ -282,6 +283,20 @@ const DEEP_SQUEEZE = { length: 0.06, width: 0.1 } as const;
 /** Genişlik talimatı ekranda, her basamakta: hücum eni bu kadar daha açılır / daralır. */
 const LOOK_WIDTH = 0.05;
 /**
+ * Savunma eni ekranda (0.60.0), etkin savunma genişliğinin her basamağında (`play-style.ts` ›
+ * `defensiveWidth`): önceden dar ya da geniş savunan takım ekranda aynı ende duruyordu.
+ */
+const LOOK_DEFEND_WIDTH = 0.045;
+/**
+ * "Top kaybedince" ekranda (0.60.0): top açık oyunda el değiştirdikten sonra bu kadar sn hemen basan
+ * takımın en yakın iki oyuncusu `LOSS_REACH` m'den topa koşar; yerine dönen takımda kimse topa
+ * çıkmaz, topun önünde kalanlar yerlerine depar atar.
+ */
+const LOSS_SECONDS = 5;
+const LOSS_REACH = 30;
+/** Serbest dolaşan oyuncu hücumda topa bu oranda yaklaşır (yalnızca görsel; 0.60.0). */
+const ROAM_SHARE = 0.35;
+/**
  * Pas stili: kısa oynayan takımın orta sahası topa yaklaşıp üçgen kurar, uzun oynayanınki uzaklaşır
  * (her basamakta topa olan uzaklığın payı; top `SUPPORT_REACH` m içindeyken).
  */
@@ -294,6 +309,8 @@ const SUPPORT_REACH = 32;
  */
 const MARK_GAP = 1.5;
 const MARK_REACH = 30;
+/** Yakın markajdaki oyuncu, adamını kendi bakışından bu boya (göreli x) kadar izler (0.60.0). */
+const DUTY_MAX_X = 0.62;
 /**
  * Kompakt blok (yalnızca görsel): savunan takımın saha oyuncuları arka hattına doğru bu oranda
  * sıkışır (pres her basamakta `COMPACT_PRESS` kadar açar: önde baskı yapan takım daha uzun durur),
@@ -448,6 +465,8 @@ export interface MovementInput {
     side: Side;
     personal: readonly (PersonalStyle | undefined)[];
   }[];
+  /** Yakın ve çift markaj görevleri (görsel; bkz. `MarkDuty`). */
+  markDuties?: readonly MarkDuty[];
   condition: readonly ConditionSample[];
   /** Kavgalar (görsel; bkz. `BrawlSpot`). Yoksa ya da boşsa kavga yok. */
   brawls?: readonly BrawlSpot[];
@@ -620,6 +639,9 @@ export function simulateMovement(
   };
   const personalChanges = input.personalChanges ?? [];
   let personalPtr = 0;
+  const duties: Record<Side, MarkDuty["pairs"]> = { home: [], away: [] };
+  const markDuties = input.markDuties ?? [];
+  let dutyPtr = 0;
   const boxTimeline = input.boxWeights ?? [];
   let boxPtr = 0;
   const box: Record<Side, { attack: readonly number[]; defend: readonly number[] } | null> = {
@@ -1456,7 +1478,9 @@ export function simulateMovement(
     const shape = shapes[side];
     const s = shape.slots[slot]!;
     const inPos = side === ps;
-    const x = inPos ? attackX(s, styled[side][slot]!, ins[side], 0.5) : defendX(s, ins[side], 0.5);
+    const x = inPos
+      ? attackX(s, styled[side][slot]!, ins[side], 0.5, teams[side].strength)
+      : defendX(s, ins[side], 0.5);
     const y = inPos ? attackY(s, styled[side][slot]!, ins[side], 0.5) : defendY(s, 0.5);
     return [Math.min(x - 0.08, 0.46), y];
   };
@@ -1750,7 +1774,9 @@ export function simulateMovement(
     const depth = blockDepth(tIns.defensiveLine, tIns.mentality);
     const length =
       COMPACT_LENGTH + COMPACT_PRESS * (tIns.pressing - 3) - DEEP_SQUEEZE.length * depth;
-    const width = COMPACT_WIDTH - DEEP_SQUEEZE.width * depth;
+    // Dar oynayan takım dar savunur; "savunma genişliği" talimatı da görünür (`LOOK_DEFEND_WIDTH`).
+    const wide = defensiveWidth(tIns, tIns.defensiveWidth ?? "normal", teams[side].strength) - 3;
+    const width = COMPACT_WIDTH - DEEP_SQUEEZE.width * depth + LOOK_DEFEND_WIDTH * wide;
     const midY = sumY / n;
     const squeeze = clamp((rbx - SQUEEZE_FROM) / (SQUEEZE_TO - SQUEEZE_FROM), 0, 1);
     const anchor = back + (front - back) * COMPACT_SQUEEZE * squeeze;
@@ -2048,6 +2074,9 @@ export function simulateMovement(
       let cover = -1;
       /** Top kendi ceza sahamızın içinde ya da hemen önünde: topa çıkılır, ikinci oyuncu örter. */
       const danger = !inPos && rbx < BOX_PRESS.x && Math.abs(rby - 0.5) < BOX_PRESS.y;
+      const lost = !inPos && ph === "open" && now - regainAt < LOSS_SECONDS;
+      const chasing = lost && tIns.onLoss === "press";
+      const retreating = lost && tIns.onLoss === "regroup";
       if (!inPos && ph === "open") {
         let d1 = Infinity;
         let d2 = Infinity;
@@ -2067,18 +2096,26 @@ export function simulateMovement(
             press2 = idx;
           }
         }
-        const reach = PRESS_REACH + PRESS_REACH_STEP * (tIns.pressing - 3);
-        if (d1 > reach * reach) {
+        const reach = chasing ? LOSS_REACH : PRESS_REACH + PRESS_REACH_STEP * (tIns.pressing - 3);
+        if (d1 > reach * reach || (retreating && !danger)) {
           press1 = -1;
           press2 = -1;
-        } else if (tIns.pressing < 4 || danger) {
+        } else if ((tIns.pressing < 4 && !chasing) || danger) {
           if (rbx < COVER_MAX_X) cover = press2;
           press2 = -1;
         }
       }
       if (!inPos) defendBlock(side, rbx, rby, now);
       for (let slot = 0; slot < 11; slot++) markOf[base + slot] = -1;
-      if (!inPos && ph === "open" && !brawl && tIns.marking === "man") assignMarks(side, now);
+      if (!inPos && ph === "open" && !brawl) {
+        if (tIns.marking === "man") assignMarks(side, now);
+        // Yakın ve çift markaj: görevli kendi yarısında alanını bırakır, adamına yapışır.
+        for (const [marker, target] of duties[side]) {
+          const man = 11 - base + target;
+          const deep = home ? px[man]! / L : 1 - px[man]! / L;
+          if (now < offAt[man]! && deep < DUTY_MAX_X) markOf[base + marker] = man;
+        }
+      }
       // Kontra: top kendi yarımızda ya da orta sahada yeni kazanıldıysa öndekiler ileri koşar.
       const counterRun =
         inPos && ph === "open" && onBreak(side, now)
@@ -2099,7 +2136,8 @@ export function simulateMovement(
           idx === askerNext ||
           duelOf[idx] !== null ||
           (closing !== null && (idx === closers[0] || idx === closers[1])) ||
-          (idx === press1 && (danger || tIns.pressing >= PRESS_SPRINT)) ||
+          (idx === press1 && (danger || chasing || tIns.pressing >= PRESS_SPRINT)) ||
+          (retreating && slot > 0 && (home ? px[idx]! / L : 1 - px[idx]! / L) > rbx) ||
           (idx === cover && danger) ||
           idx === press2 ||
           markOf[idx]! >= 0 ||
@@ -2294,11 +2332,21 @@ export function simulateMovement(
         let ry: number;
         const mark = markOf[idx]!;
         if (inPos) {
-          rx = lookX(attackX(s, styled[side][slot]!, tIns, rbx), tIns, s.x, true, rbx);
+          rx = lookX(
+            attackX(s, styled[side][slot]!, tIns, rbx, team.strength),
+            tIns,
+            s.x,
+            true,
+            rbx,
+          );
           ry = lookWide(attackY(s, styled[side][slot]!, tIns, rbx), tIns);
           if (runners[side][slot]) rx += counterRun;
           else if (s.x < FORWARD_X && s.x >= BACK_LINE_X) {
             [rx, ry] = supportBall(rx, ry, rbx, rby, tIns.passingStyle);
+          }
+          if (personal[side][slot]?.freeRole && !subbed[idx] && rbx >= COUNTER_FROM_X - 0.2) {
+            rx += (rbx - rx) * ROAM_SHARE;
+            ry += (rby - ry) * ROAM_SHARE;
           }
         } else if (mark >= 0) {
           // Adam adama: adamının kale tarafında, yapışık.
@@ -2621,6 +2669,10 @@ export function simulateMovement(
     while (boxPtr < boxTimeline.length && boxTimeline[boxPtr]!.t <= now) {
       const b = boxTimeline[boxPtr++]!;
       box[b.side] = b;
+    }
+    while (dutyPtr < markDuties.length && markDuties[dutyPtr]!.t <= now) {
+      const duty = markDuties[dutyPtr++]!;
+      duties[duty.side] = duty.pairs;
     }
     // Yeni talimatlar o an sahadaki oyunculara aittir (aynı andaki değişikliklerden sonra).
     while (personalPtr < personalChanges.length && personalChanges[personalPtr]!.t <= now) {

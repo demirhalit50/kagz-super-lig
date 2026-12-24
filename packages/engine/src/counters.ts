@@ -1,4 +1,5 @@
 import type { Attributes, TeamInstructions } from "@kagz/shared";
+import { setupShare } from "./identity";
 import { MODEL } from "./model";
 import { applyOdds, clamp, directness, longBallLine, passSkill, scale } from "./modifiers";
 import type { Band } from "./zones";
@@ -55,11 +56,13 @@ export function effectivePressing(
   const extra = dev3(pressing);
   if (extra < 0) return band >= 3 ? 3 + extra * (1 - clamp(k(C.lowBlockHold, s), 0, 1)) : pressing;
   if (extra === 0) return pressing;
-  const vulnerability =
+  const vulnerability = Math.min(
+    1 + (C.pressStack - 1) * s,
     scale(-(passSkill(holder) - MODEL.pivot.outfield), k(C.pressTechnique, s)) *
-    scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s)) *
-    // Tempo presi kırar: hızlı dolaşan top pres gelmeden çıkar, yavaş kuran takım top kaptırır.
-    scale(-dev3(victim.tempo), k(C.pressTempo, s));
+      scale(-dev3(victim.passingStyle), k(C.pressShortPassing, s)) *
+      // Tempo presi kırar: hızlı dolaşan top pres gelmeden çıkar, yavaş kuran takım top kaptırır.
+      scale(-dev3(victim.tempo), k(C.pressTempo, s)),
+  );
   const fatigue = 1 - s * (1 - pressFreshness(averageCondition));
   // Yoğun pres koşu ister: çalışkan takımda daha etkili, tembel takımda daha az.
   const effort = scale(workRate - MODEL.pivot.outfield, k(MODEL.effort.press, s));
@@ -220,15 +223,18 @@ export interface CounterInput {
 
 /**
  * Kendi yarısında top kazanan takımın kontraya çıkma olasılığı. Defansif ve derin takım kontraya
- * hazırdır; hücumcu ve yüksek hat oynayan rakip açık verir; hızlı forvet yarışı kazanır; topu
- * kaybeden takım çalışkansa geri koşar, kontra zorlaşır.
+ * hazırdır (acelesi varsa; `identity.ts` › `setupShare`); hücumcu ve yüksek hat oynayan rakip açık
+ * verir; hızlı forvet yarışı kazanır; topu kaybeden takım çalışkansa geri koşar, kontra zorlaşır.
  * İki takım da derin oynarsa kontra neredeyse hiç çıkmaz.
  */
 export function counterChance(i: CounterInput, s: number): number {
+  // Pay yalnızca artıyı küçültür: öne çıkmış takımın kontra eksiği tam kalır.
+  const share = setupShare(i.regain);
+  const ready = (setup: number) => (setup > 0 ? setup * share : setup);
   return applyOdds(
     C.counterBase,
-    scale(-dev3(i.regain.mentality), k(C.counterSetup, s)) *
-      scale(-dev3(i.regain.defensiveLine), k(C.counterSetupLine, s)) *
+    scale(ready(-dev3(i.regain.mentality)), k(C.counterSetup, s)) *
+      scale(ready(-dev3(i.regain.defensiveLine)), k(C.counterSetupLine, s)) *
       scale(dev3(i.lost.mentality), k(C.counterExposureMentality, s)) *
       scale(dev3(i.lost.defensiveLine), k(C.counterExposure, s)) *
       scale(i.forwardPace - i.defencePace, k(C.counterPace, s)) *

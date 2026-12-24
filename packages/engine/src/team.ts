@@ -276,7 +276,13 @@ function proximity(dx: number, dy: number): number {
 
 /** Yuvanın hücumdaki yeri, top `zone` merkezindeyken (bkz. `shape.ts`). */
 function attackPosition(team: TeamState, slot: number, zone: Zone): [number, number] {
-  return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, zoneCenter(zone)[0]);
+  return attackShape(
+    team.slots[slot]!,
+    team.bias[slot]!,
+    team.ins,
+    zoneCenter(zone)[0],
+    team.strength,
+  );
 }
 
 /**
@@ -289,7 +295,7 @@ export function nearestOutfield(team: TeamState, x: number, y: number, exclude =
   let bestD = Infinity;
   for (let i = 1; i < team.slots.length; i++) {
     if (i === exclude || team.sentOffAt[i] !== Infinity) continue;
-    const [px, py] = attackShape(team.slots[i]!, team.bias[i]!, team.ins, x);
+    const [px, py] = attackShape(team.slots[i]!, team.bias[i]!, team.ins, x, team.strength);
     // Saha boyu ene göre uzun: mesafe metreye yakın ölçülür (105 × 68).
     const d = (px - x) * (px - x) * 2.4 + (py - y) * (py - y);
     if (d < bestD) {
@@ -302,7 +308,7 @@ export function nearestOutfield(team: TeamState, x: number, y: number, exclude =
 
 /** Yuvanın hücumdaki yeri (takıma göreli), top boyda `ballX`'teyken (bkz. `shape.ts`). */
 export function attackSpot(team: TeamState, slot: number, ballX: number): [number, number] {
-  return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, ballX);
+  return attackShape(team.slots[slot]!, team.bias[slot]!, team.ins, ballX, team.strength);
 }
 
 /** Yuvanın savunmadaki yeri (takıma göreli), top kendi bakışından (`ballX`, `ballY`)'deyken. */

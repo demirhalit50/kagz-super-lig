@@ -16,6 +16,7 @@ import {
   recordBoxWeights,
   recordCondition,
   tickMinutes,
+  refreshMarking,
 } from "./context";
 import { beginDecision, endDecision } from "./decision-log";
 import { LiveOrderQueue } from "./live-orders";
@@ -25,14 +26,7 @@ import { simulateMovement } from "./movement";
 import { computeRatings, findAssists } from "./ratings";
 import { cyrb128 } from "./rng";
 import { noteTactic } from "./tactic-log";
-import {
-  buildTeam,
-  finalCondition,
-  refreshTeam,
-  resolveMarking,
-  setMatchLevel,
-  type TeamState,
-} from "./team";
+import { buildTeam, finalCondition, refreshTeam, setMatchLevel, type TeamState } from "./team";
 import {
   DEFAULT_ENGINE_CONFIG,
   ENGINE_VERSION,
@@ -89,12 +83,13 @@ export function simulateMatch(
   };
   // Her karşılaştırma rakibe göreli: maçın ortalama seviyesi referansa kaydırılır.
   setMatchLevel(teams.home, teams.away);
-  resolveMarking(teams.home, teams.away);
   const c = createContext(cfg, seed, teams);
+  refreshMarking(c);
   noteTactic(c, teams.home);
   noteTactic(c, teams.away);
   const halfLength = cfg.matchLengthSeconds / 2;
   const live = new LiveOrderQueue(orders);
+  c.orderDue = (side) => live.due(c, side);
 
   const play = () => {
     const before = c.minute;
@@ -199,6 +194,7 @@ export function simulateMatch(
       subs: c.subs,
       shapeChanges: c.shapeChanges,
       personalChanges: c.personalChanges,
+      markDuties: c.markDuties,
       boxWeights: c.boxWeights,
       condition: c.condition,
       brawls: c.brawls,

@@ -89,6 +89,16 @@ export interface DuelSpot {
 }
 
 /**
+ * Yakın ve çift markaj görevleri (yalnızca görsel): `t`'den sonra `side` takımında kim (yuva) kimi
+ * (rakip yuvası) tutuyor.
+ */
+export interface MarkDuty {
+  t: number;
+  side: Side;
+  pairs: readonly (readonly [marker: number, target: number])[];
+}
+
+/**
  * Şut yerinde topu alacak rakibe çıkış (yalnızca görsel): `side` savunan takım, `x`, `y` topun
  * geleceği yer (desimetre), `gap` savunmacının o anda bırakacağı mesafe (m). Kimin çıkacağını hareket
  * seçer: o yere en yakın duran oyuncu.

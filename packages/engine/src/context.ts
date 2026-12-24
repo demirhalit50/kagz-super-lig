@@ -20,11 +20,12 @@ import {
   type BrawlSpot,
   type DuelSpot,
   type Keyframe,
+  type MarkDuty,
 } from "./positions";
 import type { PersonalStyle } from "./play-style";
 import type { PressureLevel } from "./pressure";
 import { Rng } from "./rng";
-import type { TeamShape, TeamState } from "./team";
+import { resolveMarking, type TeamShape, type TeamState } from "./team";
 import type { EngineConfig, EnginePlayer, TacticSnapshot } from "./types";
 import { outputZone, zoneKey, zonePoint, type Zone } from "./zones";
 
@@ -164,6 +165,10 @@ export interface MatchContext {
   shapeChanges: { t: number; side: Side; shape: TeamShape }[];
   /** Taktik geçmişi (`MatchResult.tactics`; `tactic-log.ts`). */
   tactics: TacticSnapshot[];
+  /** Yakın ve çift markaj görevleri değiştikçe (görsel; `noteMarking`). */
+  markDuties: MarkDuty[];
+  /** Dakikası gelmiş ama henüz uygulanmamış canlı emri olan taraf mı (`live-orders.ts`). */
+  orderDue: (side: Side) => boolean;
   /** Canlı taktikte oyuncu talimatı değişiklikleri: yuvaya göre yeni talimatlar (o an sahadakilerin). */
   personalChanges: { t: number; side: Side; personal: (PersonalStyle | undefined)[] }[];
   /**
@@ -240,6 +245,8 @@ export function createContext(
     shapeChanges: [],
     tactics: [],
     personalChanges: [],
+    markDuties: [],
+    orderDue: () => false,
     boxWeights: [],
     brawls: [],
     duels: [],
@@ -484,10 +491,24 @@ export const HALF_TIME_ORDER_MINUTE = 45;
  * Canlı emirlerin dakikası (shared `liveOrderTime`): maç saatinin geçen tam dakikası. İlk yarının
  * eklenen süresinde 44'te kalır (45 = devre arası); sonrasında ilk yarının eklenen süresi düşülür.
  */
-export function orderMinute(c: MatchContext): number {
+export function orderMinute(c: MatchContext, minute = c.minute): number {
   return c.periods.length === 1
-    ? Math.min(c.minute, HALF_TIME_ORDER_MINUTE - 1)
-    : c.minute - c.firstHalfAdded;
+    ? Math.min(minute, HALF_TIME_ORDER_MINUTE - 1)
+    : minute - c.firstHalfAdded;
+}
+
+/** Markaj görevlerini yeniden seçer (`team.ts` › `resolveMarking`) ve ekran için kaydeder. */
+export function refreshMarking(c: MatchContext): void {
+  resolveMarking(c.teams.home, c.teams.away);
+  for (const side of ["home", "away"] as const) {
+    const team = c.teams[side];
+    const rival = c.teams[other(side)];
+    const pairs: [number, number][] = [];
+    if (team.markerSlot >= 0) pairs.push([team.markerSlot, rival.markedSlot]);
+    for (const marker of team.doubleMarkers) pairs.push([marker, rival.doubleMarkedSlot]);
+    const last = c.markDuties.filter((d) => d.side === side).at(-1)?.pairs ?? [];
+    if (pairs.join() !== last.join()) c.markDuties.push({ t: c.t, side, pairs });
+  }
 }
 
 /** Duraklama borcu (sn; `MODEL.stoppage.pause`): bir sonraki ölü topta saatten düşer. */

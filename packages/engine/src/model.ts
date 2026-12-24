@@ -139,7 +139,7 @@ export const MODEL = {
      * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
      * Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
-    highLineShare: 0.5,
+    highLineShare: 0.42,
     /**
      * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
      * hattı 3'ün altındaki her kademe için paya bu kadar eklenir (hat 2: 0,65; hat 1: 0,8; en çok
@@ -147,7 +147,7 @@ export const MODEL = {
      * (taktik tipleri tablosunda 1,49 → 1,40; bununla 1,47). Ölçümle ayarlandı; Hamıbıra onayı
      * (2026-12-09).
      */
-    highLineDeep: 0.15,
+    highLineDeep: 0.05,
   },
 
   /** Pası alan oyuncunun baskı altında topu kaybetmesi ("kayıp"). */
@@ -580,6 +580,12 @@ export const MODEL = {
      */
     pressTempo: 0.3,
     /**
+     * Presin karşısındaki takıma göre büyümesinin üst sınırı (0.60.0): kısa pas, düşük tempo ve
+     * zayıf teknik üst üste binince pres üç katına yaklaşıyor, topa sahip olma oyunu yoğun prese
+     * karşı kabaca 19 kazanma puanı yitiriyordu (hedef 5–10).
+     */
+    pressStack: 1.4,
+    /**
      * Tempo ve alçak blok (kullanıcı kararı, 2026-12-18; motor 0.45.0): son üçte birde (hedef bant
      * 3–4) pas başarı oranı, rakip ne kadar derinde bekliyorsa (`blockDepth`, 0–1) tempo dengeden her
      * puan düşükse ×(1+k), yüksekse ÷(1+k). Sabırlı takım boşluğu bulur, aceleci takım bloğa çarpar.
@@ -624,12 +630,12 @@ export const MODEL = {
      */
     counterSetupLine: 0.1,
     /** Kontraya açıklık: topu kaybeden takımın yüksek hattı (kademe başına). */
-    counterExposure: 0.3,
+    counterExposure: 0.22,
     /**
      * Kontraya açıklık: topu kaybeden takımın hücumcu anlayışı (puan başına). 0.3 → 0,45 (0.43.0):
      * hücumcu anlayışın son üçte birdeki artısıyla (`defence.support`) birlikte bedeli de büyüdü.
      */
-    counterExposureMentality: 0.45,
+    counterExposureMentality: 0.32,
     counterPace: 0.05,
     counterActions: 2,
     counterForward: 0.35,
@@ -651,25 +657,29 @@ export const MODEL = {
     commitFrom: 0.42,
     commitTo: 0.72,
     /** Hücumcu anlayışın her puanı: hat başına ileri kayma (göreli x; 0,01 ≈ 1 m). */
-    commit: { back: 0.025, fullBack: 0.085, mid: 0.055, front: 0.015 },
+    commit: { back: 0.025, fullBack: 0.085, holding: 0.02, mid: 0.055, front: 0.015 },
     /** Defansif anlayışın her puanı: aynı oyuncular bu kadar geride kalır. */
-    stay: { back: 0.01, fullBack: 0.045, mid: 0.03, front: 0 },
+    stay: { back: 0.01, fullBack: 0.045, holding: 0.015, mid: 0.03, front: 0 },
     /** Topa sahip olma (`patience` tamken): bekler ve orta saha topla birlikte yükselir. */
-    patient: { back: 0, fullBack: 0.09, mid: 0.02, front: 0 },
+    patient: { back: 0, fullBack: 0.09, holding: 0, mid: 0.02, front: 0 },
     /** Kontra niyeti tamken kontraya çıkma oranı ×(1+k) ve kontranın süresi (aksiyon) +1. */
     counterChance: 0.1,
+    /** Kontra hazırlığının, acelesi olmayan (tempo ve pas dengede) derin takımda geçerli payı. */
+    setupIdle: 0.4,
     counterLong: 0.5,
     /** Kontra dışında, oturmuş savunmaya: son üçte birde başarı oranı ÷(1+k × niyet) (az adam). */
     settled: 0.22,
     /** Defansif anlayış öne az adamla çıkar: kontra dışında, son üçte birde puan başına ÷(1+k). */
     fewUp: 0.05,
+    /** Aynısı orta sahada: defansif takım topu rakibe bırakır (0.60.0). */
+    fewUpMid: 0.3,
     /**
      * Kontracının ileride bıraktığı iki hücumcu savunmaya gelmez: rakibin ceza sahası önüne (bant 3)
      * pasının oranı ×(1+k × niyet).
      */
     outletGap: 0.12,
     /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
-    clear: 0.2,
+    clear: 0.5,
   },
 
   /**
@@ -1479,6 +1489,8 @@ export interface RoleBias {
   /** Hücumda konum kayması: ileri (x, saha boyunun oranı) ve kanattan içe (y). */
   advance: number;
   inside: number;
+  /** "Yerinde kal" denen oyuncu: takımın hücuma katılımına uymaz (`identity.ts` › `commitment`). */
+  holds?: boolean;
 }
 
 const N: RoleBias = {

@@ -21,14 +21,16 @@ export const BALL_PULL = 0.42;
 
 /**
  * Hücumdaki x: takım topla birlikte ileri kayar; rol ileri / geri çıkarır, oyun anlayışı hücuma kaç
- * kişinin katılacağını belirler (`identity.ts` › `commitment`).
+ * kişinin katılacağını belirler (`identity.ts` › `commitment`; `s` taktik gücü).
  */
 export const attackX = (
   slot: FormationSlot,
   role: RoleBias,
   ins: TeamInstructions,
   ballX: number,
-): number => slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance + commitment(slot, ins, ballX);
+  s: number,
+): number =>
+  slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance + commitment(slot, role, ins, ballX, s);
 
 /**
  * Hücumdaki y: genişlik talimatı kanatları açar; "içe kat eden" roller hücumun son bölümünde
@@ -61,8 +63,9 @@ export function attackShape(
   role: RoleBias,
   ins: TeamInstructions,
   ballX: number,
+  s: number,
 ): [number, number] {
-  return [attackX(slot, role, ins, ballX), attackY(slot, role, ins, ballX)];
+  return [attackX(slot, role, ins, ballX, s), attackY(slot, role, ins, ballX)];
 }
 
 /** Savunmadaki yer (x, y), top kendi bakışından (`ballX`, `ballY`); bkz. `defendX`, `defendY`. */

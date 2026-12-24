@@ -12,6 +12,7 @@ import {
   kickTo,
   keyframe,
   owe,
+  refreshMarking,
   scenarioSeconds,
   settle,
   successOdds,
@@ -220,7 +221,6 @@ import {
   pickSlot,
   refreshTeam,
   relayout,
-  resolveMarking,
   sendOff,
   setInstructions,
   setPieceTaker,
@@ -1874,7 +1874,8 @@ const sameInstructions = (a: TeamState["ins"], b: TeamState["ins"]) =>
 export function updateScenarios(c: MatchContext): void {
   for (const team of [c.teams.home, c.teams.away]) {
     // Canlı taktik değişikliğinden sonra senaryolar kapalı (GAME_DESIGN › Canlı taktik değişikliği).
-    if (team.live || team.watched) continue;
+    // Dakikası gelmiş ama uzun bir adım (penaltı, gol sevinci) yüzünden bekleyen emir de önce gelir.
+    if (team.live || team.watched || c.orderDue(team.side)) continue;
     const diff = c.score[team.side] - c.score[other(team.side)];
     const scenario = activeScenario(team, diff, scenarioSeconds(c));
     if (scenario === team.scenario) continue;
@@ -1895,7 +1896,7 @@ export function updateScenarios(c: MatchContext): void {
         side: team.side,
         shape: (scenario === "base" ? undefined : team.shapes[scenario]) ?? team.baseShape,
       });
-      resolveMarking(c.teams.home, c.teams.away);
+      refreshMarking(c);
     }
     if (changed || reshaped) {
       emit(c, "tacticChange", team.side, null);
@@ -1913,7 +1914,7 @@ export function makeSubstitution(
   const { outId, inId } = substitute(team, slot, benchIndex);
   c.subs.push({ t: c.t, side: team.side, slot, player: team.players[slot]! });
   emitIds(c, "substitution", team.side, inId, outId);
-  resolveMarking(c.teams.home, c.teams.away);
+  refreshMarking(c);
   noteTactic(c, team);
   owe(c, MODEL.stoppage.pause.substitution);
 }
@@ -2061,7 +2062,7 @@ function sendOffPlayer(c: MatchContext, team: TeamState, slot: number): void {
   emit(c, "redCard", team.side, slot);
   owe(c, MODEL.stoppage.pause.redCard);
   sendOff(team, slot, c.t);
-  resolveMarking(c.teams.home, c.teams.away);
+  refreshMarking(c);
   noteTactic(c, team);
   // "10 kişi kalınca" senaryosu (paket 2) hemen devreye girer.
   updateScenarios(c);
