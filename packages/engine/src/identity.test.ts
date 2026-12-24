@@ -8,6 +8,7 @@ import {
   counterLength,
   intentCounter,
   lineOf,
+  outletGap,
   settledOdds,
 } from "./identity";
 import { MODEL } from "./model";
@@ -63,6 +64,9 @@ describe("kontra niyeti (counterIntent)", () => {
     expect(intentCounter(1, 0)).toBe(1);
     expect(settledOdds(4, COUNTER, 0)).toBe(1);
     expect(settledOdds(2, COUNTER, 1)).toBe(1);
+    expect(outletGap(3, B, 1)).toBe(1);
+    expect(outletGap(3, DEFENSIVE, 1)).toBe(1);
+    expect(outletGap(3, COUNTER, 1)).toBeGreaterThan(1);
     expect(clearFactor(0, 3, 1)).toBe(1);
     expect(clearFactor(0, 5, 1)).toBe(1);
     expect(counterLength(0)).toBe(MODEL.counters.counterActions);

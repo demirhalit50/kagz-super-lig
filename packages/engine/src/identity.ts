@@ -82,6 +82,10 @@ export const settledOdds = (band: number, ins: TeamInstructions, s: number): num
     ? 1 / (1 + (I.settled * counterIntent(ins) + I.fewUp * Math.max(0, 3 - ins.mentality)) * s)
     : 1;
 
+/** Kontracının önde bekleyenleri geri gelmez: rakip ceza sahası önüne (bant 3) daha rahat ulaşır. */
+export const outletGap = (toBand: number, defence: TeamInstructions, s: number): number =>
+  toBand === 3 ? 1 + I.outletGap * counterIntent(defence) * s : 1;
+
 /** Defansif anlayış topu kendi yarısında (bant 0–1) uzaklaştırır: uzun top ağırlığının çarpanı. */
 export const clearFactor = (band: number, mentality: number, s: number): number =>
   band <= 1 && mentality < 3 ? 1 + I.clear * (3 - mentality) * s : 1;

@@ -663,6 +663,11 @@ export const MODEL = {
     settled: 0.22,
     /** Defansif anlayış öne az adamla çıkar: kontra dışında, son üçte birde puan başına ÷(1+k). */
     fewUp: 0.05,
+    /**
+     * Kontracının ileride bıraktığı iki hücumcu savunmaya gelmez: rakibin ceza sahası önüne (bant 3)
+     * pasının oranı ×(1+k × niyet).
+     */
+    outletGap: 0.12,
     /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
     clear: 0.2,
   },

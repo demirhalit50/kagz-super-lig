@@ -37,7 +37,14 @@ import {
   tempoBreakChance,
   widthEffect,
 } from "./counters";
-import { clearFactor, counterIntent, counterLength, intentCounter, settledOdds } from "./identity";
+import {
+  clearFactor,
+  counterIntent,
+  counterLength,
+  intentCounter,
+  outletGap,
+  settledOdds,
+} from "./identity";
 import { ACTIONS, MODEL } from "./model";
 import { numbersOdds } from "./numbers";
 import {
@@ -1031,6 +1038,7 @@ function pass(c: MatchContext, deadBall = false): void {
       compactness(to.band, D.ins.mentality) *
       attackSupport(to.band, A.ins.mentality) *
       settled(c, to.band) *
+      outletGap(to.band, D.ins, strength(c)) *
       numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
