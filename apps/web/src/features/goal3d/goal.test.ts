@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { shotPosition, type ClipAction } from "./clip";
-import { goalMesh, netImpact } from "./goal";
+import { ballInNet, goalMesh, netImpact } from "./goal";
+import { backAt, catchBall, NET_SECONDS, POST_Z, roofAt, sideAt, type Vec } from "./goal-net";
 
 const shot: ClipAction = {
   t: 9.6,
@@ -23,48 +24,107 @@ const shot: ClipAction = {
     end: 10,
   },
 };
+const parts = (goal: THREE.Group) => {
+  goal.updateMatrixWorld(true);
+  return goal.getObjectByName("net") as THREE.Mesh;
+};
 
 it("kaleci çeldiğinde veya top çizgiye henüz varmadığında file hareket etmez", () => {
   expect(netImpact([{ ...shot, kind: "dive" }], 10.14)).toBeUndefined();
   expect(netImpact([shot], 9.99)).toBeUndefined();
-  expect(netImpact([shot], 10)?.depth).toBeCloseTo(0);
-  expect(netImpact([shot], 10.07)?.age).toBeLessThan(0);
-  expect(netImpact([shot], 12)).toBeUndefined();
+  expect(netImpact([shot], 10 + NET_SECONDS + 1)).toBeUndefined();
+  // Çizgiyi geçtiği anda top kayıttaki yerindedir.
+  const [x, y, z] = ballInNet(netImpact([shot], 10)!, 52.5, 1.3, 2);
+  expect([x, y, z].map((n) => +n.toFixed(3))).toEqual([52.5, 1.3, 2]);
 });
+
 it.each([false, true])(
   "golde yalnızca doğru ağ gerilir, geri sarmada aynı dalga oluşur (devre yönü %s)",
   (swapped) => {
     const sign = swapped ? -1 : 1;
     const goal = goalMesh(sign * 52.5);
-    const net = goal.children.find((c) => c instanceof THREE.LineSegments) as THREE.LineSegments;
-    const points = net.geometry.getAttribute("position");
+    const points = parts(goal).geometry.getAttribute("position");
     const original = points.array.slice();
-    goal.updateNet(netImpact([shot], 10.18, !swapped));
+    goal.update(netImpact([shot], 10.25, !swapped), undefined, 10.25);
     expect(points.array).toEqual(original);
-    const impact = netImpact([shot], 10.18, swapped)!;
+    const impact = netImpact([shot], 10.25, swapped)!;
     expect(impact.side).toBe(sign);
-    expect(impact.z).toBe(2 * sign);
-    expect(impact.depth).toBeGreaterThan(2.1);
-    goal.updateNet(impact);
+    expect(ballInNet(impact, sign * 53, 1, 2 * sign)[2] * sign).toBeGreaterThan(1.8);
+    goal.update(impact, undefined, 10.25);
     const deformed = points.array.slice();
-    let max = 0,
-      center = 0;
+    let most = 0,
+      z = 0;
     for (let i = 0; i < points.count; i++) {
-      const delta = points.getX(i) - original[i * 3]!;
-      if (delta > max) {
-        max = delta;
-        center = points.getZ(i);
+      const pulled = points.getX(i) - original[i * 3]!;
+      if (pulled > most) {
+        most = pulled;
+        z = points.getZ(i);
       }
-      if (points.getY(i) < 0.03 || Math.abs(points.getZ(i)) > 3.71) expect(delta).toBe(0);
+      // Direğe ve yere bağlı ip yerinden oynamaz.
+      if (original[i * 3]! < 0.01 || original[i * 3 + 1]! < 0.02) expect(pulled).toBeCloseTo(0, 5);
     }
-    expect(max).toBeGreaterThan(0.22);
-    expect(center).toBeCloseTo(2, 0);
-    goal.updateNet(undefined);
+    expect(most).toBeGreaterThan(0.25);
+    expect(Math.abs(z - 2)).toBeLessThan(0.5);
+    goal.update(undefined, undefined, 30);
     expect(points.array).toEqual(original);
-    goal.updateNet(impact);
+    goal.update(impact, undefined, 10.25);
     expect(points.array).toEqual(deformed);
   },
 );
+
+/** Ağın üçgenlerinden geçen en yakın nokta: top yüzeyin içinde mi? */
+function outside(mesh: THREE.Mesh, ball: Vec) {
+  // Kalenin ortasından topun merkezine giden ışın ağı kesiyorsa top dışarıdadır.
+  const from = new THREE.Vector3(0.6, 1, 0),
+    to = new THREE.Vector3(...ball);
+  const way = to.clone().sub(from);
+  const ray = new THREE.Raycaster(from, way.clone().normalize(), 0, way.length());
+  return ray.intersectObject(mesh, false).length > 0;
+}
+
+it("her hız ve yönde top ağın içinde kalır, durur ve yere iner", () => {
+  const goal = goalMesh(52.5);
+  goal.position.x = 0;
+  const bad: string[] = [];
+  const mesh = parts(goal);
+  for (const [y, z] of [
+    [0.13, 0],
+    [0.5, -3.4],
+    [1.2, 3],
+    [2.1, 1],
+    [2, 3.3],
+  ] as const)
+    for (const pace of [9, 20, 34])
+      for (const across of [-12, 0, 12]) {
+        const run = catchBall({ at: [0.02, y, z], speed: [pace, -1, across] });
+        for (let t = 0.05; t < NET_SECONDS; t += t < 1 ? 0.05 : 0.5) {
+          goal.update({ side: 1, age: t, run }, undefined, t);
+          mesh.geometry.boundingBox = null;
+          const ball = run.ball(t);
+          if (outside(mesh, ball))
+            bad.push(
+              [y, z, pace, across, t.toFixed(2), ...ball.map((n) => n.toFixed(2))].join(" "),
+            );
+          // Reklam panosuna (6,3 m) ve ağın dışındaki eşyalara ulaşmaz.
+          expect(ball[0]).toBeLessThan(3.5);
+        }
+        const last = run.ball(NET_SECONDS),
+          before = run.ball(NET_SECONDS - 0.5);
+        expect(last[1]).toBeCloseTo(0.125, 2);
+        expect(Math.hypot(last[0] - before[0], last[2] - before[2])).toBeLessThan(0.02);
+        expect(last[0]).toBeGreaterThan(0.2);
+      }
+  expect(bad).toEqual([]);
+});
+
+it("ağın yüzeyleri köşelerde birleşir", () => {
+  for (const z of [0, 2, POST_Z]) {
+    const y = roofAt(1.95, z);
+    expect(backAt(y, z)).toBeGreaterThan(1.8);
+    expect(y).toBeGreaterThan(2.1);
+  }
+  expect(sideAt(0, 1)).toBeCloseTo(POST_Z);
+});
 
 it("sert şut önce daha çabuk yol alır ve aynı anda aynı hedefe ulaşır", () => {
   const hard = { ...shot, flight: { ...shot.flight!, drive: 1 } };

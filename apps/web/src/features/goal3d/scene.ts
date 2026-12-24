@@ -9,7 +9,7 @@ import { contactClock, type DrivenShot } from "./strike";
 import { upcomingStep } from "./gait";
 import { upperTier, supporterFlags } from "./upper-tier";
 import { renderPortrait } from "./portrait";
-import { goalMesh, netImpact } from "./goal";
+import { ballInNet, frameKnock, goalMesh, netImpact, overRoof } from "./goal";
 import { contactShadows, perimeter } from "./pitch-details";
 import { BALL_R, createBall } from "./ball";
 import type { Movement } from "./spacing";
@@ -276,8 +276,8 @@ export function createGoalScene(
   const shadows = contactShadows();
   const marked = turfMarks();
   scene.add(marked.mesh);
-  const leftGoal = goalMesh(-PITCH_L / 2),
-    rightGoal = goalMesh(PITCH_L / 2);
+  const leftGoal = goalMesh(-PITCH_L / 2, opts.lowPower),
+    rightGoal = goalMesh(PITCH_L / 2, opts.lowPower);
   scene.add(
     shadows.mesh,
     perimeter(opts.teamNames, opts.continuous ? BENCH_OPENING : 0),
@@ -839,17 +839,14 @@ export function createGoalScene(
       }
       const acts = track ? setActs(track, frame, t, !!swapped) : undefined;
       const hit = netImpact(opts.actions, t, swapped);
-      leftGoal.updateNet(hit);
-      rightGoal.updateNet(hit);
-      const rebound = hit ? 1 - THREE.MathUtils.smoothstep(hit.age, 0.08, 0.65) : 0;
+      const knock = frameKnock(movement, t, record.t - t, swapped);
+      const roof = knock && overRoof(knock, t, ballHeight);
+      if (roof) ballHeight = roof.height;
+      if (hit) [bx, ballHeight, bz] = ballInNet(hit, bx, ballHeight, bz);
       const radius = BALL_R * ball.mesh.scale.x;
       // Oyun durmuşken top kendiliğinden yerine kaymaz: yeni top duran topun yerine konur.
       ball.mesh.visible = !(record as PlayFrame).hidden || (held?.weight ?? 0) > 0.99;
-      ball.mesh.position.set(
-        hit ? THREE.MathUtils.lerp(bx, hit.side * (PITCH_L / 2 + hit.depth), rebound) : bx,
-        radius + ballHeight,
-        hit ? THREE.MathUtils.lerp(bz, hit.z, rebound) : bz,
-      );
+      ball.mesh.position.set(bx, radius + ballHeight, bz);
       const gestures = signals(movement, t, carrying);
       const step = upcomingStep(movement, record.t);
       const gather = celebrationGather(frame, t);
@@ -1316,6 +1313,13 @@ export function createGoalScene(
       if (closeUp) ring.visible = false;
       turf.update(camera, renderer.domElement.height, camLook);
       shadows.mesh.position.y = turf.pile;
+      const people = [...teams.home, ...teams.away].map(({ group }): [number, number] => [
+        group.position.x,
+        group.position.z,
+      ]);
+      const rolling = { x: ball.mesh.position.x, z: ball.mesh.position.z, roof: !!roof?.roof };
+      for (const goal of [leftGoal, rightGoal])
+        goal.update(hit, knock, t, turf.pile, people, rolling);
       projected?.update();
       if (opts.continuous) measurePace();
       else if (replayPace.tick(performance.now(), document.hidden)) lowerQuality();
