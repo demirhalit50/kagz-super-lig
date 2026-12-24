@@ -328,6 +328,9 @@ primitive.setAttribute(
   doc.createAccessor().setType("VEC2").setArray(slots).setBuffer(buffer),
 );
 mesh.setExtras({ ...mesh.getExtras(), far: distant.length });
-console.log("kilit", lipLock.reduce((a, b) => a + b, 0));
+console.log(
+  "kilit",
+  lipLock.reduce((a, b) => a + b, 0),
+);
 console.log("köşe", total, "uzak üçgen", distant.length / 3, "biçim", identities.length);
 await io.write(fileURLToPath(new URL("../public/3d/face.glb", import.meta.url)), doc);
