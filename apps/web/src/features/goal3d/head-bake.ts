@@ -73,6 +73,14 @@ export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Floa
     const ear =
       Math.max(Math.abs(rest[i]!) - 0.0735, 0) * step(y, 0.05, 0.062) * (1 - step(y, 0.118, 0.126));
     shaped[i]! -= side * ear * 0.3;
+    // Ağın dudak köşeleri aşağı bakar; dinlenen yüz küskün durmasın.
+    const wide = Math.abs(rest[i]!);
+    shaped[i + 1]! +=
+      0.0019 *
+      step(wide, 0.009, 0.026) *
+      (1 - step(wide, 0.03, 0.05)) *
+      (1 - step(Math.abs(y - 0.034), 0.008, 0.022)) *
+      step(z, 0.05, 0.07);
     // Yalnızca baş kemiğini izleyen ense ucunu hareketli boynun içine göm.
     const base = 0.56 * (1 - step(y, -0.035, 0.009)) * (1 - step(z, 0.01, 0.049));
     shaped[i]! *= 1 - base;

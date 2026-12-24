@@ -253,10 +253,10 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
       height=1.12*lump-.16;
     }
     // Öndeki ve yandaki uçlar tek çizgide bitmez.
-    float edge=hairEdge(p)-(.0060*(1.-lump)+.0030*(1.-tel)*close)*smoothstep(.002,.008,uCut.w);
+    float edge=hairEdge(p)-(.0050*(1.-lump)+.0020*(1.-tel)*close)*smoothstep(.002,.008,uCut.w);
     // Sıfıra inen yanda tel sayısı da azalır, deri boyası görünür.
     float cover=mix(hairCover(p),1.,smoothstep(.128,.150,p.y));
-    height*=smoothstep(.48,.98,cover+.30*(tel-.5));
+    height*=smoothstep(.40,.90,cover);
     float a2=clamp((height-vTip)/.16+.5,0.,1.)*smoothstep(.0,.0030,edge)*smoothstep(.0003,.0012,len);
     if(a2<.32)discard;
     diffuseColor.a=clamp((a2-.32)/.4,0.,1.);
@@ -273,7 +273,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
         .replace(
           "#include <lights_physical_fragment>",
           // Sıyıran açıda saçın kenarı aynalaşıp gece gri parlıyordu; kıl ışığı kendi rengiyle yayar.
-          "#include <lights_physical_fragment>\nmaterial.specularF90=.12;material.specularColor=vec3(.018)+.10*uHair;",
+          "#include <lights_physical_fragment>\nmaterial.specularF90=.2;material.specularColor=vec3(.026)+.14*uHair;",
         )
         .replace(
           "#include <normal_fragment_maps>",

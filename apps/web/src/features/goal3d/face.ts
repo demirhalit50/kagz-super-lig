@@ -144,7 +144,10 @@ vec3 portraitColor(){
  float ao=clamp(vSurface.y,.0,1.);
  // Kıvrımlarda koyulaşma: ışık tenin içinden geçtiği için kırmızı kanal daha geç söner.
  vec3 c=uSkin*pow(vec3(mix(.34,1.,ao)),vec3(.80,1.12,1.2));
- c*=1.+.07*mottle+.05*pore*close;
+ c*=1.+vec3(.07,.12,.13)*mottle+.06*pore*close;
+ // Yüzün üç kuşağı: alın sarımsı, orta yüz kızıl, tıraşlı alt yüz soğuk.
+ float lower=(1.-smoothstep(.022,.052,y))*front*smoothstep(-.02,-.004,y);
+ c*=mix(vec3(1.),vec3(.93,.955,.985),lower*(1.-.5*dark));
  // Kan rengi: yanak, burun ucu, kulak. Çene ve alın daha soluk.
  float cheek=oval(vec2(x-.044,y-.070),vec2(.021,.017))*front;
  float tip=oval(vec2(x,y-.063),vec2(.014,.011))*smoothstep(.09,.105,z);
@@ -156,14 +159,13 @@ vec3 portraitColor(){
  c*=1.-.42*earness*oval(vec2(y-.088,z-.004),vec2(.013,.008));
  c*=1.-uTone.y*.24*smoothstep(.60,.78,soft(p*520.+3.))*front*oval(vec2(x-.022,y-.078),vec2(.036,.018));
 
- // Saç dipleri: kazınmış yanda deriye karışır, tepede saçın altını koyultur.
- float edge=hairEdge(p)+.0035*(soft(p*vec3(420.,160.,420.))-.5);
- float cover=smoothstep(-.0012,.0045,edge)*(1.-earness)*hairCover(p);
- float roots=mix(.78,.55+.75*soft(p*1250.),close);
+ // Saç dipleri: çizgi keskin bitmez, son santimde seyrelir. Kazınmış yanda deriye karışır.
+ float edge=hairEdge(p)+.0050*(soft(p*vec3(300.,110.,300.))-.5);
+ float cover=smoothstep(-.002,.0095,edge)*(1.-earness)*hairCover(p);
+ float roots=mix(.86,.62+.62*soft(p*1250.),close);
  float shaved=step(uCut.w,.0005);
- float density=clamp(cover*roots*1.2,0.,.94)*mix(1.,.34,shaved);
- c=mix(c,mix(uHair*.55+uSkin*.05,uSkin*vec3(.50,.52,.56),shaved*.6),density);
- relief+=cover*soft(p*900.)*.0002*close;
+ float density=clamp(cover*(1.+.35*cover)*roots,0.,.97)*mix(1.,.34,shaved);
+ c=mix(c,mix(uHair*.62,uSkin*vec3(.50,.52,.56),shaved*.6),density);
 
  if(z<.008)return c;
  vec2 eye=vec2(x-EYE.x,y-EYE.y);
@@ -244,7 +246,7 @@ vec3 portraitColor(){
  vec3 beardInk=mix(uSkin*vec3(.40,.42,.46)+uHair*.25,uHair*(.52+.34*kil)+uSkin*.03,grown);
  c=mix(c,beardInk,clamp(cov,0.,.96));
  relief+=mask*grown*kil*.0007*close;
- relief+=(pore*.00013+(soft(p*820.)-.5)*.00016)*close*(1.-lip);
+ relief+=(pore*.00008+(soft(p*820.)-.5)*.00009)*close*(1.-lip);
  return c;
 }
 `;
@@ -341,7 +343,7 @@ export function faceMaterial(
         .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
         .replace(
           "#include <lights_physical_fragment>",
-          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.)material.specularF90=.7;\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=open;material.specularColor*=open;}",
+          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=open;material.specularColor*=open;}",
         )
         .replace(
           "#include <opaque_fragment>",

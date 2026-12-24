@@ -1306,8 +1306,12 @@ export function createGoalScene(
             bounds.center.copy(group.position);
             bounds.center.y += 1;
             group.visible = frustum.intersectsSphere(bounds);
-            if (group.visible)
-              setDistant?.(camera.position.distanceToSquared(bounds.center) > far * far);
+            if (!group.visible) continue;
+            // Sınırda gidip gelen oyuncunun yüzü her karede değişmesin: girişle çıkış arasında pay.
+            const edge = far * (group.userData.distant ? 0.9 : 1.06);
+            const distant = camera.position.distanceToSquared(bounds.center) > edge * edge;
+            group.userData.distant = distant;
+            setDistant?.(distant);
           }
         }
       }

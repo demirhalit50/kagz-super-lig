@@ -81,6 +81,17 @@ const AXES = {
   skewFace: 0.8,
 } as const;
 
+/** Sporcu yüzü: MakeHuman ortalamasından zayıf, uzunca ve gözü açık. */
+const LEAN: Record<string, number> = {
+  fat: -0.5,
+  headWide: -0.5,
+  chinLong: 0.3,
+  headLong: 0.2,
+  jawWide: -0.25,
+  cheekbone: 0.2,
+  hood: -0.12,
+};
+
 /** Bir baskın tip, bir ikinci tip ve küçük ölçüler: [biçim, ağırlık]. */
 function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, number][] {
   const types = HEADS[tone];
@@ -92,7 +103,8 @@ function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, n
     [types[second]!, 1 - lead],
     ["age", 0.9 * age - 0.1],
   ];
-  for (const [name, reach] of Object.entries(AXES)) mix.push([name, reach * (random() * 2 - 1)]);
+  for (const [name, reach] of Object.entries(AXES))
+    mix.push([name, (LEAN[name] ?? 0) + reach * (random() * 2 - 1)]);
   return mix;
 }
 
