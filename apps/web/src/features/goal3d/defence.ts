@@ -61,7 +61,7 @@ interface Block {
 
 /**
  * Şuta siper olanlar: vuruş anında topla kale arasında, çizgiye 2,3 m'den yakın duran en çok üç
- * savunmacı. Bloklanan şutta topun vardığı yere en yakın olan çizgiye kadar uzanır.
+ * savunmacı. Bloklanan şutta çizgiye ve vurana en yakın olan topa kadar uzanır.
  */
 export function shotBlocks(
   a: ClipAction,
@@ -188,7 +188,7 @@ export function defenceGuards() {
         if (weight < 0.02) continue;
         // Yan dönük: rakibi kenara gösterir, içteki (kale ortasına yakın) ayak öndedir. Ortada
         // yön yumuşakça değişir.
-        const wide = (by - PITCH_WIDTH / 2) / 90 + (slot % 2 ? 0.25 : -0.25);
+        const wide = (by - PITCH_WIDTH / 2) / 45 + (slot % 2 ? 0.25 : -0.25);
         const turn = clamp(wide, -1, 1) * (goalX === 0 ? -1 : 1);
         const facing = Math.atan2(bx - x, by - y);
         put(side, slot, {

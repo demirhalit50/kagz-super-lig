@@ -123,7 +123,8 @@ export function defencePose(
       return;
     }
     if (snap) active = false;
-    const w = cue.weight;
+    // Yarım yarım karışan iki yürüyüşte ayak kayar: geçiş kısa tutulur.
+    const w = ramp(cue.weight, 0.12, 0.55);
     if (cue.kind === "chase") {
       // Dönüp kalkma: gövde alçalır, omuz dönülen yana düşer, kol dengelemek için açılır.
       active = false;
@@ -132,7 +133,7 @@ export function defencePose(
       bend("spine_02", 0.6 * w, 0.14 + 0.1 * drop, cue.side * 0.24 * drop, 0);
       bend("neck_01", 0.7 * w, -0.24, cue.side * 0.2, 0);
       const s = cue.side > 0 ? 1 : -1;
-      bend(s > 0 ? "upperarm_l" : "upperarm_r", w * drop, 0.25, 0, -s * 0.95);
+      bend(s > 0 ? "upperarm_l" : "upperarm_r", w * drop, 0.1, 0, -s * 0.42);
       body.position.y -= 0.06 * w * drop;
       return;
     }
@@ -153,8 +154,8 @@ export function defencePose(
       bend("neck_01", w, -0.12, 0, -s * 0.14 * reach);
       for (const i of [1, -1]) {
         const end = i === 1 ? "_l" : "_r";
-        bend("upperarm" + end, w, 0.62, 0, -i * 0.16);
-        bend("lowerarm" + end, w, 0.5, -i * 0.5, 0);
+        bend("upperarm" + end, w, 0.55, 0, -i * 1.12);
+        bend("lowerarm" + end, w, 0.35, 0, 0);
       }
     } else {
       const lead = clamp(cue.side, -1, 1);
