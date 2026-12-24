@@ -638,6 +638,32 @@ export const MODEL = {
   },
 
   /**
+   * Oyun kimliği (`identity.ts`; motor 0.59.0, Burak isteği): talimatların birleşiminden hücuma
+   * katılım ve kontra niyeti. TODO(design): sayılar öneridir (Hamıbıra onayı bekler).
+   */
+  identity: {
+    /** Kontra niyeti: derinliğin (0–1) ağırlığı; hat 2 + anlayış 2 dörtte üç sayılır. */
+    depth: 1.5,
+    /** Kontra niyeti: tempo ve uzun pasın her basamağı, "hemen ileri" talimatı. */
+    urge: 0.3,
+    urgeDirect: 0.5,
+    /** Hücuma katılım topun bu boyları arasında tam değerine çıkar (göreli x). */
+    commitFrom: 0.42,
+    commitTo: 0.72,
+    /** Hücumcu anlayışın her puanı: hat başına ileri kayma (göreli x; 0,01 ≈ 1 m). */
+    commit: { back: 0.02, fullBack: 0.06, mid: 0.045, front: 0.015 },
+    /** Defansif anlayışın her puanı: aynı oyuncular bu kadar geride kalır. */
+    stay: { back: 0.01, fullBack: 0.045, mid: 0.03, front: 0 },
+    /** Kontra niyeti tamken kontraya çıkma oranı ×(1+k) ve kontranın süresi (aksiyon) +1. */
+    counterChance: 0.5,
+    counterLong: 0.5,
+    /** Kontra dışında, oturmuş savunmaya: son üçte birde başarı oranı ÷(1+k × niyet) (az adam). */
+    settled: 0.12,
+    /** Defansif anlayış kendi yarısında topu uzaklaştırır: uzun top ağırlığı puan başına ×(1+k). */
+    clear: 0.25,
+  },
+
+  /**
    * Ayrıntılı talimatlar (GAME_DESIGN › Ayrıntılı talimatlar; `options.ts`). Her talimatın güçlü
    * olduğu bir durum ve bir bedeli vardır; etkiler `tacticStrength` ile ölçeklenir ve varsayılan
    * seçeneklerde tam olarak 1'dir (talimat yok = bugünkü davranış).

@@ -37,6 +37,7 @@ import {
   tempoBreakChance,
   widthEffect,
 } from "./counters";
+import { clearFactor, counterIntent, counterLength, intentCounter, settledOdds } from "./identity";
 import { ACTIONS, MODEL } from "./model";
 import { numbersOdds } from "./numbers";
 import {
@@ -327,7 +328,10 @@ function turnover(
         (view.dribbleLoss ? dribbleLossCounter(D.ps.dribbling, c.cfg.tacticStrength) : 1);
       if (exposed !== 1) chance = applyOdds(chance, exposed);
     }
-    if (c.rng.chance(chance)) c.counter = MODEL.counters.counterActions;
+    // Geride bekleyip çıkmaya hazır takım (kontra kimliği) daha sık ve daha uzun kontra oynar.
+    const intent = counterIntent(A.ins);
+    if (intent > 0) chance = applyOdds(chance, intentCounter(intent, strength(c)));
+    if (c.rng.chance(chance)) c.counter = counterLength(intent);
   } else if (zone.band >= 3 && !view.restart && !view.dead) {
     // Önde kapan pres: rakip yerleşmeden kaleye. Yalnızca yoğun preste rastgele sayı tüketir.
     const A = attacking(c);
@@ -421,6 +425,10 @@ const counterOdds = (c: MatchContext) =>
   c.onCounter
     ? MODEL.counters.counterSuccess * onLossCover(defending(c).opt.onLoss, strength(c))
     : 1;
+
+/** Kontracı takım kontra dışında oturmuş savunmaya az adamla gider (`identity.ts`). */
+const settled = (c: MatchContext, band: number): number =>
+  c.onCounter ? 1 : settledOdds(band, counterIntent(attacking(c).ins), strength(c));
 
 /**
  * Ayrıntılı talimatların topla yapılan aksiyona etkisi (hücum eden lehine oran çarpanı): hücum
@@ -751,7 +759,8 @@ export function step(c: MatchContext): void {
     counter: c.onCounter,
     longBallFactor:
       buildUpLongBall(A.opt.buildUp, c.zone.band) *
-      targetLongWeight(A.ps.targetForward, c.zone.band, s),
+      targetLongWeight(A.ps.targetForward, c.zone.band, s) *
+      clearFactor(c.zone.band, A.ins.mentality, s),
     crossFactor:
       finalThird.cross *
       crossWeight(A.ps.crossType, c.zone.band, s) *
@@ -1021,6 +1030,7 @@ function pass(c: MatchContext, deadBall = false): void {
       (inBox(to) && from.band >= 3 ? workOdds(A.opt.finalThird, defWidth(c), strength(c)) : 1) *
       compactness(to.band, D.ins.mentality) *
       attackSupport(to.band, A.ins.mentality) *
+      settled(c, to.band) *
       numbersOdds(A.formation, D.formation, to, strength(c)) *
       matchup(c, (s) => lineEffect(from.band, to.band, D.ins.defensiveLine, s)) *
       // Tempo: alçak blokta bekleyen rakibe son üçte birde sabırlı oyun kazanır, acele kaybeder.
@@ -1343,6 +1353,7 @@ function dribble(c: MatchContext): void {
           aggressionIntimidate(D.opt.aggression, dribbleSkill(A.attrs[c.holder]!), strength(c)))) *
       compactness(c.zone.band, D.ins.mentality) *
       attackSupport(c.zone.band, A.ins.mentality) *
+      settled(c, c.zone.band) *
       numbersOdds(A.formation, D.formation, c.zone, strength(c)) *
       (c.zone.band >= 3
         ? matchup(c, (s) =>
@@ -1526,6 +1537,7 @@ function cross(c: MatchContext): void {
       ) *
       compactness(c.zone.band, D.ins.mentality) *
       attackSupport(c.zone.band, A.ins.mentality) *
+      settled(c, c.zone.band) *
       numbersOdds(A.formation, D.formation, BOX, strength(c)) *
       matchup(
         c,

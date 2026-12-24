@@ -1,5 +1,6 @@
 import type { TeamInstructions } from "@kagz/shared";
 import type { FormationSlot } from "./formations";
+import { commitment } from "./identity";
 import type { RoleBias } from "./model";
 
 /**
@@ -18,9 +19,17 @@ import type { RoleBias } from "./model";
 /** Takımın topla birlikte ileri-geri kayma oranı. */
 export const BALL_PULL = 0.42;
 
-/** Hücumdaki x: takım topla birlikte ileri kayar; rol ileri / geri çıkarır. */
-export const attackX = (slot: FormationSlot, role: RoleBias, ballX: number): number =>
-  slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance;
+/**
+ * Hücumdaki x: takım topla birlikte ileri kayar; rol ileri / geri çıkarır, oyun anlayışı hücuma kaç
+ * kişinin katılacağını belirler (`identity.ts` › `commitment`).
+ */
+export const attackX = (
+  slot: FormationSlot,
+  role: RoleBias,
+  ins: TeamInstructions,
+  ballX: number,
+): number =>
+  slot.x + BALL_PULL * (ballX - 0.5) + 0.1 + role.advance + commitment(slot, ins.mentality, ballX);
 
 /**
  * Hücumdaki y: genişlik talimatı kanatları açar; "içe kat eden" roller hücumun son bölümünde
@@ -54,7 +63,7 @@ export function attackShape(
   ins: TeamInstructions,
   ballX: number,
 ): [number, number] {
-  return [attackX(slot, role, ballX), attackY(slot, role, ins, ballX)];
+  return [attackX(slot, role, ins, ballX), attackY(slot, role, ins, ballX)];
 }
 
 /** Savunmadaki yer (x, y), top kendi bakışından (`ballX`, `ballY`); bkz. `defendX`, `defendY`. */
