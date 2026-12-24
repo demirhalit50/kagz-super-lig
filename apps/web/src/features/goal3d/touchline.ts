@@ -296,7 +296,7 @@ export function touchline(
 
       for (const { who, rig, flag, arm } of lines) {
         arm.restore();
-        const pose = assistantAt(frames, interval, track.flags, ball, t, who);
+        const pose = assistantAt(frames, interval, track.flags, ball, t, who, track.corners);
         flag.visible = place(rig, pose, m, t, dt, snap);
         if (!flag.visible) continue;
         const [ax, ay, h] = pose.aim;

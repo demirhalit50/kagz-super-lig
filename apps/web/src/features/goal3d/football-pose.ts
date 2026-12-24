@@ -1,7 +1,9 @@
+import { followArc } from "./shot-kinds";
 import { cheerPose, type CheerPose } from "./cheer";
 import type { Signal } from "./intent";
 import type { MatchPosture } from "./match-posture";
 import type { ShotSteps } from "./shot-steps";
+import { setPlayPose } from "./set-play-pose";
 import { aerialPose } from "./aerial-pose";
 import { IMPACT } from "./strike";
 import type { runningStyle } from "./gait";
@@ -52,7 +54,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       active.add(name);
     }
   }
-  const laces = { kind: "instep", opening: 0.13, pitch: 0.38 } as const;
+  const laces = { kind: "instep", opening: 0.13, pitch: 0.38, touch: -0.029 } as const;
   const feet = footwork(root, remember);
   function bend(name: string, weight: number, x: number, y = 0, z = 0) {
     const j = joints.get(name);
@@ -735,7 +737,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     const plan = a.technique;
     const hurry = plan?.hurry ?? 0,
       run = plan?.run ?? 0;
-    const inside = plan?.kind === "placed" ? 1 : 0;
+    const inside = plan?.inside ?? 0;
     const low = plan?.kind === "low" ? 1 : 0;
     const outside = plan?.kind === "outside" ? 1 : 0;
     const reach = plan ? plan.back * (style?.cadence ?? 1) * (1 - 0.07 * fatigue) : 1;
@@ -840,7 +842,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         0,
         -sign *
           (hit
-            ? 1.05 - 0.33 * follow - 0.2 * balance
+            ? 1.05 - (plan ? 0.52 : 0.33) * follow * (1 - finish) - 0.2 * balance
             : 0.9 -
               0.88 * coil * spread +
               0.77 * chest -
@@ -856,7 +858,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
       (0.3 + 0.2 * carry) * chest -
       0.43 * elevation -
       0.23 * finish +
-      (0.12 * low + 0.065 * run) * load;
+      (0.12 * low + 0.065 * run) * load +
+      (plan?.lean ?? 0) * plant;
     // Karşı omuz gerilme sırasında vuran kalçadan uzaklaşır. Göğüs
     // kalçayı izlerken denge kolu geriye, diğer kol öne gelir.
     const coilAngle = plan ? (0.69 + 0.11 * (style?.shoulder ?? 1)) * reach : 0.64;
@@ -872,7 +875,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         ((plan ? 0.08 : 0.2) * coil +
           0.115 * plant -
           (plan ? 0.16 : 0.31) * chest +
-          0.1 * (plan?.bank ?? 0) * load -
+          0.1 * (plan?.bank ?? 0) * load +
+          (plan?.tilt ?? 0) * plant -
           0.085 * extend),
     );
     bend("spine_02", w, 0.06, shoulders * 0.29, -foot * 0.045);
@@ -901,8 +905,9 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
   function meetBall(a: ClipAction, phase: number, planted = false) {
     const stance = a.stance;
     if (!stance) return;
+    const { height: rise, hold } = a.technique ? followArc(a.technique) : { height: 0, hold: 0 };
     const w = a.technique
-      ? ramp(-0.153, -0.075, phase) * (1 - ramp(0.053, 0.152, phase))
+      ? ramp(-0.153, -0.075, phase) * (1 - ramp(0.053 + hold, 0.152 + hold, phase))
       : ramp(-0.105, -0.052, phase) * (1 - ramp(0.049, 0.122, phase));
     if (!w && !a.technique) return;
     const foot = a.kick?.foot ?? -1;
@@ -931,11 +936,10 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
         0.65 + (planted ? 0.22 : 0.18) * plan.back,
         wind,
       );
-      const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055, 0.18, phase));
-      const cross = plan.kind === "placed" ? 3.7 : plan.kind === "outside" ? -1.8 : 0.95;
+      const lock = ramp(-0.18, -0.06, phase) * (1 - ramp(0.055 + hold, 0.18 + hold, phase));
       // Dairesel salınımın en gerisinde yatay hareket yavaşlar.
       const arc = Math.sin(Math.min(1.52, -back * 19));
-      const exit = Math.sin(Math.min(1.52, through * 16.5));
+      const exit = Math.sin(Math.min(1.52, through * (16.5 - 60 * hold)));
       const travel =
         -arc * (0.51 + 0.19 * power) * plan.back +
         exit * Math.min(0.79 * plan.follow, 0.052 * speed);
@@ -947,8 +951,8 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
           stance.yaw,
           stance.x,
           stance.z,
-          foot * cross * (arc * 0.054 - exit * 0.037),
-          0.53 * arc ** 2 * plan.back + (0.28 * exit ** 2 + 0.045 * exit) * plan.follow,
+          foot * plan.wrap * (arc * 0.046 - exit * 0.037),
+          0.53 * arc ** 2 * plan.back + (0.87 * exit ** 2 + 0.13 * exit) * rise,
           travel + 0.002 * contact,
           w,
           lock,
@@ -2177,6 +2181,7 @@ export function footballPose(root: THREE.Object3D, body: THREE.Group) {
     drive,
     meetBall,
     aerial: aerialPose(root, body, feet, bend, ground),
+    setPlay: setPlayPose(root, body, bend, remember, ground),
     save,
     trackShot,
     recover,

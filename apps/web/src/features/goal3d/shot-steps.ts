@@ -1,3 +1,4 @@
+import { followArc } from "./shot-kinds";
 import type { StrikePlan } from "./technique";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -14,7 +15,14 @@ export function approachPlan(depth: number, side: number, runUp: boolean, plan: 
   const speed = 1.38 + pace * 0.59 + plan.follow * 0.24;
   // Süratte topu geçmemek için ilk adımı geliş mesafesine yay.
   const stride = runUp ? 0.89 : clamp((depth - 0.123 - 0.18 * speed) / 2, 0.235, 1.6);
-  const slope = runUp ? -0.32 : clamp(side / Math.max(0.95, stride * 2), -0.615, 0.615);
+  const slope = runUp
+    ? -Math.tan(plan.angle)
+    : clamp(
+        // Kayıttaki geliş yönünü türün açısına doğru biraz çek.
+        side / Math.max(0.95, stride * 2) - 0.3 * Math.tan(plan.angle),
+        -0.615,
+        0.615,
+      );
   return { speed, stride, slope, pace };
 }
 export type ApproachPlan = ReturnType<typeof approachPlan>;
@@ -42,7 +50,8 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     before < -0.28
       ? -stride + rate * (before + 0.28)
       : advance(before + 0.28, -stride, 0.28, rate, speed);
-  const landing = 0.285 + 0.045 * plan.follow;
+  const { height: rise, hold } = followArc(plan);
+  const landing = 0.268 + 0.03 * plan.follow + 0.9 * hold;
   const brake = ease(0.04, landing + 0.17, t);
   const forward = t < plant ? impact - drive + lead : impact + speed * t * (1 - 0.36 * brake);
   const load = ease(-0.37, -0.108, t) * (1 - ease(-0.09, 0.04, t));
@@ -51,6 +60,8 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     base +
     0.123 -
     0.085 * load -
+    // Gövde toptan uzağa yaslanır, vuran bacağa yer açar.
+    plan.away * ease(-0.33, -0.07, t) * (1 - ease(0.1, landing + 0.14, t)) -
     0.114 * sway +
     0.071 * brake -
     slope * Math.min(0, lead) +
@@ -91,7 +102,7 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     (0.085 + pace * 0.15) * Math.sin(Math.PI * swing) + 0.13 * Math.sin(Math.PI * recover),
     0.47 * ease(-0.62 - 0.075 * sprint, -0.49 - 0.075 * sprint, t) * (1 - ease(-0.49, -0.26, t)) +
       0.92 * push * (1 - recover),
-    mix(-Math.atan(slope), -0.067, swing),
+    mix(-Math.atan(slope), -0.067 - plan.toe, swing),
   );
   const gathering = ease(-0.803 - 0.035 * sprint, -0.46, t);
   const trail = (1 - gathering) * stride * (2 - 0.28 * sprint);
@@ -104,11 +115,11 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     -Math.atan(slope) + 0.095,
   );
   // Vuruşun devamında öne savrulan ayağa in, ağırlığı yeniden iki bacağa yay.
-  const down = ease(0.117, landing, t);
+  const down = ease(0.117 + hold, landing, t);
   const catchFoot = ankle(
     mix(-0.158, -0.079, down),
     mix(0.595 * plan.follow + 0.168, catchZ, down),
-    (0.17 + 0.18 * plan.follow) * (1 - down),
+    (0.12 + rise) * (1 - down),
     0.27 * (1 - down) + 0.52 * ease(landing + 0.09, landing + 0.24, t),
     -0.145,
   );
@@ -121,7 +132,7 @@ export function shotSteps(path: ApproachPlan, plan: StrikePlan, t: number, runUp
     sway,
     support,
     hit: t < 0 ? set : catchFoot,
-    hitWeight: t < 0 ? 1 - ease(-0.331, -0.205, t) : ease(0.067, 0.15, t),
+    hitWeight: t < 0 ? 1 - ease(-0.331, -0.205, t) : ease(0.067 + hold, 0.15 + hold, t),
     dip:
       0.032 * (Math.cos(((t + 0.68) * Math.PI) / 0.14) + 1) * 0.5 * (1 - ease(-0.37, plant, t)) +
       0.069 * load +

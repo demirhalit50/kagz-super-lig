@@ -52,7 +52,7 @@ it("dış ayak yalnız baskı, enine koşu ve dışa kaçan top bir araya geldi�
 it("ölü yaprakta barajı aşan uçuş iki uçta sabit, az dönüşlü ve tekrarlanabilir", () => {
   const fk = { ...chance, freeKick: true, distance: 26, power: 1 };
   expect(strikePlan(fk).kind).toBe("knuckle");
-  expect(strikePlan({ ...fk, angle: 0.39 }).kind).toBe("placed");
+  expect(strikePlan({ ...fk, angle: 0.39 }).kind).toBe("curl");
   expect(strikePlan({ ...fk, distance: 2 }).kind).toBe("instep");
   const p = drivePath(1, 2.2, 0, 0, 26, 0, 1.35, 1, 0, "knuckle");
   expect(drivePosition(p, 1.012, 1)).toEqual([0, 0]);
