@@ -26,6 +26,8 @@ const EARLIEST = 8;
 /** Faule uğrayanın yerde kaldığı ve oyuna karıştığı süre (sn). */
 const DOWN = 5;
 const BACK_UP = 3.5;
+/** Faulden hemen kavga çıktıysa düşen yine bu kadar yerde kalır, sonra kalkıp karışır (sn). */
+const BRAWL_DOWN = 4.2;
 /** Kale direklerinin iç yüzü (kale ortasından) ve topun direkten payı. */
 const POST = 36.6;
 const INSIDE = 33;
@@ -154,7 +156,10 @@ export function foulScenes(
       .find((v) => v.type === "freeKick" || v.type === "penalty" || v.type === "brawl");
     const room = next ? clamp((next.t - t - 1.5) / (DOWN + BACK_UP), 0.15, 1) : 1;
     const hurt = events.slice(i + 1, i + 6).some((v) => v.type === "injury" && v.t - e.t < 2);
-    const down = (hurt ? DOWN * 1.8 : DOWN) * room;
+    // Kavga faulle aynı anda başlar: `room` düşeni yarım saniyede bırakıyor, oyuncu düşme
+    // hareketi sürerken yattığı yerden kavga halkasına kayıyordu.
+    const brawl = next?.type === "brawl";
+    const down = brawl ? BRAWL_DOWN : (hurt ? DOWN * 1.8 : DOWN) * room;
     const slide = clamp(run * 0.22, 3, 12) / Math.max(1, run);
     holds.push({
       ...fouler,
@@ -174,7 +179,7 @@ export function foulScenes(
       start: t - 0.6,
       from: t,
       until: t + down,
-      end: t + down + BACK_UP * room,
+      end: t + down + BACK_UP * (brawl ? 1 : room),
       x,
       y,
       dx: 0,

@@ -143,7 +143,15 @@ export function defenceGuards() {
       const cx = frame[carrier.side][j]!;
       const cy = frame[carrier.side][j + 1]!;
       const [bx, by] = frame.ball;
-      const held = 1 - ease(16, 30, Math.hypot(cx - bx, cy - by));
+      // Oyun durmuşken (faul, sakatlık, atış beklerken) top saniyelerdir yerindedir: kimse karşılamaz.
+      const past = playFrame(frames, Math.max(0, t - 2.5), interval);
+      const still = past
+        ? Math.hypot(
+            bx - mirrored(past.ball[0], PITCH_LENGTH, mirror),
+            by - mirrored(past.ball[1], PITCH_WIDTH, mirror),
+          )
+        : 99;
+      const held = (1 - ease(16, 30, Math.hypot(cx - bx, cy - by))) * ease(2, 9, still);
       // `frame` ekrandaki (devre arasında aynalanmış) sahadır: savunulan kale kaleciden okunur.
       const goalX = frame[side][0]! < PITCH_LENGTH / 2 ? 0 : PITCH_LENGTH;
       const before = playFrame(frames, t - 0.2, interval);
