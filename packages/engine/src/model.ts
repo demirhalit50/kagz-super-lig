@@ -380,7 +380,7 @@ export const MODEL = {
      * kısa pasla girmeye çalışan rakibe daha çok (pas stilinin her kısa basamağı için `entryShort`
      * katı; 0.60.0: düşük presin topa sahip olmak isteyen rakibe karşı artısı kaybolmuştu).
      */
-    standOff: { shot: 0.18, cross: 0.08, entry: 0.02, entryShort: 2 },
+    standOff: { shot: 0.18, cross: 0.08, entry: 0.02, entryShort: 5 },
   },
 
   /**
@@ -582,13 +582,13 @@ export const MODEL = {
      * presi yiyen takımın tempo talimatı dengeden her puan yüksekse ÷(1+k), düşükse ×(1+k). Hızlı
      * dolaşan top pres gelmeden çıkar; yavaş kuran takım presde top kaptırır. TODO(design): öneri.
      */
-    pressTempo: 0.3,
+    pressTempo: 0.24,
     /**
      * Presin karşısındaki takıma göre büyümesinin üst sınırı (0.60.0): kısa pas, düşük tempo ve
      * zayıf teknik üst üste binince pres üç katına yaklaşıyor, topa sahip olma oyunu yoğun prese
      * karşı kabaca 19 kazanma puanı yitiriyordu (hedef 5–10).
      */
-    pressStack: 1.4,
+    pressStack: 1.5,
     /**
      * Tempo ve alçak blok (kullanıcı kararı, 2026-12-18; motor 0.45.0): son üçte birde (hedef bant
      * 3–4) pas başarı oranı, rakip ne kadar derinde bekliyorsa (`blockDepth`, 0–1) tempo dengeden her
@@ -725,7 +725,7 @@ export const MODEL = {
     rushOpen: 0.5,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
-    holdPress: 0.075,
+    holdPress: 0.04,
     /** Topu tut: kendi yarısında, rakip pres dengeden her puan düşükse pas başarısı ×(1+k). */
     holdEase: 0.084,
     /** Topu tut: pencere içinde güvenli pas, başarı oranı ×(1+k). */
@@ -780,7 +780,7 @@ export const MODEL = {
     buildShort: 0.35,
     buildLong: 2.5,
     /** Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, rakip presine göre (pres başına). */
-    buildPress: 0.25,
+    buildPress: 0.11,
     /**
      * Kısa kurulum: kendi savunma üçlüsünde pas ve top kontrolü, presten bağımsız taban (k).
      * 0.47.0: taban 0 → 0,2, pres 0,18 → 0,25. Önce kısa kurulum kalecinin uzun topunu kesip
@@ -884,7 +884,7 @@ export const MODEL = {
     /** Araya pas: son banda atılan pasın başarısı; rakip hattı dengeden her puan yüksekse ×(1+k), derinse ÷(1+k). */
     throughLine: 0.12,
     /** Araya pas riskli pastır: başarı oranı ÷(1+k). */
-    throughRisk: 0.108,
+    throughRisk: 0.16,
     /** Araya pas tutarsa forvetin savunmanın arkasında kalma olasılığı (taban; hatla ölçeklenir). */
     throughChance: 0.072,
     /** Yukarıdaki olasılığın rakip hattına duyarlılığı (hat başına oran). */
@@ -985,6 +985,8 @@ export const MODEL = {
     patientQuality: 0.08,
     /** Sabırlı: kalabalık savunmada ceza sahasına pas zorlaşır (rakibin anlayışı puan başına k). */
     patientCrowd: 0.25,
+    /** Sabırlı oyunda savunma yerleşir: ceza sahasına pas her rakibe karşı ÷(1+k) (0.60.0). */
+    patientSettle: 0.08,
     // --- Orta tipi ---
     /** Erken orta: hücum bandında (bant 3) orta ağırlığı ×, son bantta ×. */
     earlyCross3: 1.35,
@@ -1056,6 +1058,8 @@ export const MODEL = {
     /** Serbest / az: çalım ağırlığı ×. */
     freeDribble: 1.6,
     lessDribble: 0.5,
+    /** Az çalım: top pasla taşınır, pas arkadaşı hazırdır; pasın oranı ×(1+k) (0.60.0; önce yalnız zarardı). */
+    lessPass: 0.08,
     /** Serbest: çalım başarısı ÷(1+k) taban, tekniğe (puan başına k) ve kanatta hız farkına (puan başına k) duyarlı. */
     freeCost: 0.06,
     freeSkill: 0.08,

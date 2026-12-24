@@ -233,7 +233,10 @@ export const patientOdds = (
   option: PlayStyleOptions["shooting"],
   defenceMentality: number,
   s: number,
-): number => (option === "patient" ? scale(defenceMentality - 3, k(P.patientCrowd, s)) : 1);
+): number =>
+  option === "patient"
+    ? scale(defenceMentality - 3, k(P.patientCrowd, s)) * scale(-1, k(P.patientSettle, s))
+    : 1;
 
 /** Sabırlı: ceza sahasına pasla girince pozisyon kalitesinin artma olasılığı. */
 export const patientChance = (option: PlayStyleOptions["shooting"], s: number): number =>
@@ -361,6 +364,10 @@ export function dribbleWeight(option: PlayStyleOptions["dribbling"], s: number):
   if (option === "less") return mul(P.lessDribble, s);
   return 1;
 }
+
+/** Az çalım: top pasla taşınır, takım pasa göre yerleşir; pasın hücum eden lehine oran çarpanı. */
+export const dribbleStylePass = (option: PlayStyleOptions["dribbling"], s: number): number =>
+  option === "less" ? scale(1, k(P.lessPass, s)) : 1;
 
 /** Serbest çalım: başarı tekniğe ve kanatta hız farkına (`paceEdge`) daha duyarlı. */
 export function dribbleStyleOdds(

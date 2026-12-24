@@ -140,6 +140,7 @@ import {
   doubleSuccess,
   dribbleLossCounter,
   dribbleStyleOdds,
+  dribbleStylePass,
   dribbleWeight,
   earlyShotXg,
   exposeOdds,
@@ -1061,6 +1062,7 @@ function pass(c: MatchContext, deadBall = false): void {
       (personalAt(A, c.holder)?.focus === "passMore"
         ? passMorePassOdds(A.attrs[c.holder]!.mental.vision, strength(c))
         : 1) *
+      dribbleStylePass(A.ps.dribbling, strength(c)) *
       crossDefenseOpenPlay(D.ps.crossDefense, to.band, to.lane, false, strength(c)) *
       (inBox(to) && from.band >= 3 ? patientOdds(A.ps.shooting, D.ins.mentality, strength(c)) : 1) *
       // Arkaya atılan pas: hız yarışı ve rakip kalecinin çıkışı.
