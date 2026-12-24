@@ -119,9 +119,9 @@ vec3 cornea(vec3 p){
 vec3 mouthInside(vec3 p){
  float x=abs(p.x),y=p.y;
  float tooth=abs(fract(p.x*118.)-.5);
- float edge=.0288+.002*tooth*tooth+.004*smoothstep(.01,.026,x);
+ float edge=.0322+.002*tooth*tooth+.004*smoothstep(.01,.026,x);
  float row=smoothstep(edge-.0005,edge+.0005,y);
- vec3 enamel=vec3(.84,.70,.56)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
+ vec3 enamel=vec3(.88,.79,.66)*(.86+.14*smoothstep(0.,.09,.5-tooth))*(1.-.80*smoothstep(.006,.023,x));
  // Üst dudağın gölgesi ve diş eti.
  enamel*=1.-.62*smoothstep(.031,.039,y);
  enamel=mix(enamel,vec3(.34,.12,.11),smoothstep(.0385,.041,y));
@@ -343,17 +343,20 @@ export function faceMaterial(
         .replace("#include <lights_physical_pars_fragment>", SKIN_LIGHT)
         .replace(
           "#include <lights_physical_fragment>",
-          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=open;material.specularColor*=open;}",
+          "#include <lights_physical_fragment>\nsoftLight=vSurface.x<.16?1.:0.;\nif(softLight>0.){float open=smoothstep(.25,.75,vSurface.y);material.specularF90=.7*open;material.specularColor*=open;}\nif(vSurface.x>.5){float open=smoothstep(.2,.46,uTone.w);material.specularF90=.15*open;material.specularColor*=.35*open;}",
         )
         .replace(
           "#include <opaque_fragment>",
           `
       if(vSurface.x<.16){
+        // Yüksek projektör yüzü alnın gölgesinde bırakır; aydınlık çimden dönen ışık onu doldurur.
         // Işığa karşı kulak ve burun kanadı içinden kızarır; kenarda ince tüyün ışığı.
         float thin=smoothstep(.074,.082,abs(vRest.x))*smoothstep(.05,.062,vRest.y);
         float graze=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
-        outgoingLight+=diffuseColor.rgb*(vec3(.040,.020,.015)+thin*vec3(.16,.035,.02)+graze*vec3(.16,.15,.15));
+        outgoingLight+=diffuseColor.rgb*(vec3(.105,.078,.064)+thin*vec3(.16,.035,.02)+graze*vec3(.16,.15,.15));
       }
+      // Dişler dudağın gölgesinde gri kalmasın.
+      if(vSurface.x>.5)outgoingLight=outgoingLight*1.15+diffuseColor.rgb*.16;
       #include <opaque_fragment>
       `,
         )

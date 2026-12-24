@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { expect, it } from "vitest";
 import { expression } from "./face";
-import { FACE_OFFSET_Y } from "./head-bake";
+import { faceLook } from "./face-look";
+import { bakeHead, headLibrary } from "./head-bake";
 import { modelRig } from "./players";
 
 it("kırpma sırasında açılma ve kısma devreden çıkar, geri sarınca aynı ifade gelir", () => {
@@ -75,19 +76,66 @@ it("yüz geometrisi ortak, mimikler ve uzaklık düzeyi oyuncuya özeldir", asyn
   expect(a.group.getObjectByName("HairShell")).toBe(hair);
   a.setIdentity!("club-5-p15", "RM");
   expect(headBone.scale.y).toBe(wideScale);
-  // Uzaktaki baş paket modelin; kabuk ona göre kayar ve daha az katman çizer.
-  expect(hair.position.y).toBe(-FACE_OFFSET_Y);
-  expect(hair.geometry.index!.count).toBeLessThan(other.geometry.index!.count);
-  expect(hair.geometry.getAttribute("position")).toBe(other.geometry.getAttribute("position"));
-  expect(left.visible).toBe(false);
-  expect(eyes.visible).toBe(true);
-  expect(right.visible).toBe(true);
-  a.setDistant!(false);
+  // Uzakta da aynı kafa: aynı köşeler, seyrek dizin, daha az saç katmanı. Paket yüz çizilmez.
   expect(left.visible).toBe(true);
+  expect(left.geometry.getAttribute("position")).toBe(right.geometry.getAttribute("position"));
+  expect(left.geometry.index!.count).toBeLessThan(right.geometry.index!.count / 5);
+  expect(hair.geometry.index!.count).toBeLessThan(other.geometry.index!.count / 10);
+  expect(hair.geometry.getAttribute("position")).toBe(other.geometry.getAttribute("position"));
   expect(eyes.visible).toBe(false);
-  expect(hair.position.y).toBe(0);
-  // Yakında geometri bütün oyuncularda ortaktır.
+  a.setDistant!(false);
+  expect(left.geometry).toBe(right.geometry);
   expect(hair.geometry).toBe(other.geometry);
+});
+
+it("kafalar MakeHuman biçimlerinden karışır: herkes ayrı, sonuç kararlı, kapak gözün üstünde", async () => {
+  await MeshoptDecoder.ready;
+  const file = readFileSync(resolve(__dirname, "../../../public/3d/face.glb"));
+  const gltf = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(Uint8Array.from(file).buffer, "");
+  const face = gltf.scene.getObjectByName("MatchFace") as THREE.Mesh;
+  const library = headLibrary(face);
+  // Biçimler ayrıldı; köşe niteliği olarak ekran kartına gitmez.
+  expect(Object.keys(face.geometry.attributes).sort()).toEqual(["normal", "position", "uv"]);
+  const count = library.rest.length / 3;
+  expect(library.far.every((i) => i < count)).toBe(true);
+  const look = (skin: number, seed: number) => {
+    let state = seed;
+    return faceLook(
+      { skin, hair: 0, iris: 0 },
+      () => (state = (state * 16807) % 2147483647) / 2147483647,
+    );
+  };
+  const bake = (skin: number, seed: number) => {
+    const { head } = look(skin, seed);
+    for (const [name] of head) expect(library.shapes.has(name)).toBe(true);
+    const out = new Float32Array(count * 8);
+    bakeHead(library, head, out);
+    return out;
+  };
+  const heads = Array.from({ length: 11 }, (_, i) => bake(i % 8, 97 + i * 1301));
+  expect(bake(3, 97 + 3 * 1301)).toEqual(heads[3]);
+  for (const [i, a] of heads.entries()) {
+    expect(a.every(Number.isFinite)).toBe(true);
+    for (const b of heads.slice(0, i)) {
+      let far = 0;
+      for (let k = 0; k < a.length; k += 8)
+        far = Math.max(
+          far,
+          Math.hypot(a[k]! - b[k]!, a[k + 1]! - b[k + 1]!, a[k + 2]! - b[k + 2]!),
+        );
+      // En çok ayrışan yerde en az 4 mm: ışık altında ayrı insan okunur.
+      expect(far).toBeGreaterThan(0.004);
+    }
+    // Hiçbir köşe komşusundan kopup diken olmaz.
+    for (let k = 0; k < library.index.length; k += 3) {
+      const [p, q] = [library.index[k]!, library.index[k + 1]!];
+      const edge = (list: ArrayLike<number>, stride: number) =>
+        Math.hypot(...[0, 1, 2].map((c) => list[p * stride + c]! - list[q * stride + c]!));
+      if (edge(a, 8) > edge(library.rest, 3) + 0.012) throw new Error(`diken: ${p}-${q}`);
+    }
+  }
 });
 
 it("dinlenen yüz şaşkın değildir: kapak hafif iner, ağız kapalı kalır", () => {

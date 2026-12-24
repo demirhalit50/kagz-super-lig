@@ -63,10 +63,10 @@ const AXES = {
   noseHump: 0.9,
   noseLong: 0.8,
   noseDepth: 0.7,
-  jawWide: 0.9,
+  jawWide: 0.7,
   chinLong: 0.7,
-  cheekbone: 0.8,
-  fat: 0.75,
+  cheekbone: 0.6,
+  fat: 0.55,
   eyeSize: 0.8,
   eyeSlope: 0.9,
   hood: 1,
@@ -83,7 +83,7 @@ const AXES = {
 
 /** Sporcu yüzü: MakeHuman ortalamasından zayıf, uzunca ve gözü açık. */
 const LEAN: Record<string, number> = {
-  fat: -0.5,
+  fat: -0.35,
   headWide: -0.5,
   chinLong: 0.3,
   headLong: 0.2,
@@ -101,7 +101,7 @@ function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, n
   const mix: [string, number][] = [
     [types[first]!, lead],
     [types[second]!, 1 - lead],
-    ["age", 0.9 * age - 0.1],
+    ["age", 0.7 * age - 0.1],
   ];
   for (const [name, reach] of Object.entries(AXES))
     mix.push([name, (LEAN[name] ?? 0) + reach * (random() * 2 - 1)]);

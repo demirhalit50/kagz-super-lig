@@ -14,6 +14,8 @@ export type HeadLibrary = {
   /** Baş kemiğine göre metre, köşe başına üç sayı. */
   rest: Float32Array;
   shapes: Map<string, Float32Array>;
+  /** Köşe göz küresinde mi. */
+  eyeball: Uint8Array;
   index: ArrayLike<number>;
   /** Uzak başın dizini (aynı köşeler, az üçgen). */
   far: Uint16Array;
@@ -28,6 +30,10 @@ export function headLibrary(face: THREE.Mesh): HeadLibrary {
   face.updateMatrix();
   const at = geometry.getAttribute("position");
   const rest = new Float32Array(at.count * 3);
+  const zone = geometry.getAttribute("uv");
+  const eyeball = Uint8Array.from({ length: at.count }, (_, i) =>
+    Number(zone.getX(i) > 0.16 && zone.getX(i) < 0.5),
+  );
   const p = new THREE.Vector3();
   for (let i = 0; i < at.count; i++)
     p.fromBufferAttribute(at, i)
@@ -50,9 +56,44 @@ export function headLibrary(face: THREE.Mesh): HeadLibrary {
   const far = new Uint16Array((face.userData.far as number | undefined) ?? 0);
   for (let i = 0; i < far.length; i++) far[i] = i % 2 ? slots.getY(i >> 1) : slots.getX(i >> 1);
   geometry.deleteAttribute("_far");
-  const library = { rest, shapes, index: geometry.index!.array, far };
+  const library = { rest, shapes, eyeball, index: geometry.index!.array, far };
   libraries.set(geometry, library);
   return library;
+}
+
+/** Göz küresinin dinlenme konumu ve yarıçapları (`build-match-face.mjs`). */
+const EYE = [0.0305, 0.1001, 0.0759] as const;
+const EYE_RADIUS = [0.0157, 0.0143, 0.0147] as const;
+
+/**
+ * Karışan biçimler kapağı gözden ayrı oynatır; küre alt kapağı delip gri leke gibi çıkıyordu.
+ * Kapak, küreye dinlenme ağındakinden daha fazla yaklaşamaz.
+ */
+function keepLids(library: HeadLibrary, shaped: Float32Array) {
+  const { rest, eyeball } = library;
+  for (const side of [-1, 1]) {
+    const anchor = eyeball.findIndex((on, i) => on === 1 && rest[i * 3]! * side > 0) * 3;
+    if (anchor < 0) return;
+    const shift = [0, 1, 2].map((k) => shaped[anchor + k]! - rest[anchor + k]!);
+    const from = [EYE[0] * side, EYE[1], EYE[2]];
+    const reach = (points: Float32Array, i: number, offset: number[]) =>
+      Math.hypot(
+        ...EYE_RADIUS.map((radius, k) => (points[i + k]! - from[k]! - offset[k]!) / radius),
+      );
+    for (let i = 0; i < rest.length; i += 3) {
+      if (eyeball[i / 3] || rest[i]! * side < 0) continue;
+      const before = reach(rest, i, [0, 0, 0]);
+      if (before > 1.6) continue;
+      const wanted = Math.max(before, 1.03);
+      const after = reach(shaped, i, shift);
+      if (after >= wanted) continue;
+      const push = 1 + (wanted / after - 1) * (1 - step(before, 1.2, 1.6));
+      for (let k = 0; k < 3; k++) {
+        const center = from[k]! + shift[k]!;
+        shaped[i + k] = center + (shaped[i + k]! - center) * push;
+      }
+    }
+  }
 }
 
 const step = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
@@ -65,6 +106,7 @@ export function bakeHead(library: HeadLibrary, head: FaceLook["head"], out: Floa
     const delta = library.shapes.get(name);
     if (delta) for (let i = 0; i < shaped.length; i++) shaped[i]! += delta[i]! * weight;
   }
+  keepLids(library, shaped);
   for (let i = 0; i < rest.length; i += 3) {
     const y = rest[i + 1]!,
       z = rest[i + 2]!,

@@ -19,7 +19,7 @@ MakeHuman'ın `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` sürümündeki `makehum
 node apps/web/scripts/build-match-face.mjs /path/to/makehuman/makehuman/data
 ```
 
-Betik `3dobjs/base.obj`, `targets/macrodetails/caucasian-male-young.target` ve `targets/expression/units/caucasian/` altındaki seçili ifade dosyalarının CC0 bildirimlerini kontrol eder. Baş ve boyun bölgesini ayırır, gözler ve ağız içi için yüzeyler ekler, sekiz ifade için konum ve normal farklarını hesaplar. Sıkıştırılmış sonuç `apps/web/public/3d/face.glb` dosyasına yazılır.
+Betik `3dobjs/base.obj`, `targets/expression/units/caucasian/` altındaki ifadeler ve `scripts/face-types.mjs`'in adını verdiği kalıcı biçimleri (`targets/` altında `macrodetails`, `head`, `nose`, `eyes`, `chin`, `cheek`, `mouth`, `forehead`, `ears`, `asym`) okur; her dosyanın içindeki CC0 bildirimini kontrol eder, bulamazsa durur. Baş ve boyun bölgesini ayırır, gözler ve ağız içi için yüzeyler ekler, sekiz ifade için konum ve normal farklarını hesaplar. Sıkıştırılmış sonuç `apps/web/public/3d/face.glb` dosyasına yazılır.
 
 ## Kramponlar ve hareketler
 
