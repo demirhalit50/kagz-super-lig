@@ -1698,6 +1698,38 @@ export const useYouthSquad = (clubId: string | undefined) =>
     enabled: !!clubId,
   });
 
+/** Avcının haftalık genç önerileri (yalnızca kendi kulübünde). */
+export const useYouthProspects = (clubId: string) =>
+  useQuery({
+    queryKey: ["youth-prospects", clubId],
+    queryFn: () => api.getYouthProspects({ params: { clubId } }),
+  });
+
+/** Öneriyi PAF'a al; kadro doluysa seçilen oyuncu bırakılır. */
+export function useAcceptYouthProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { success: "Genç PAF kadrona katıldı" },
+    mutationFn: (v: { clubId: string; prospectId: string; releasePlayerId: string | null }) =>
+      api.acceptYouthProspect({
+        params: { clubId: v.clubId, prospectId: v.prospectId },
+        body: { releasePlayerId: v.releasePlayerId },
+      }),
+    onSuccess: (squad) => qc.setQueryData(["youth", squad.clubId], squad),
+    // Hata da listeyi yeniler: öneri bu arada düşmüş ya da kadro dolmuş olabilir.
+    onSettled: (_r, _e, v) => {
+      const keys = [
+        ["youth-prospects", v.clubId],
+        ["youth", v.clubId],
+        ["scout", v.clubId],
+        ["finance"],
+        ["finances"],
+      ];
+      for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
+
 export const useYouthLeague = () =>
   useQuery({ queryKey: ["youth-league"], queryFn: () => api.getYouthLeague() });
 

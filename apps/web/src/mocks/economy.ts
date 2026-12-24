@@ -79,6 +79,11 @@ export const fillerIds = new Set<string>();
 export const isLockedFiller = (p: Pick<PlayerPublic, "id" | "age">) =>
   fillerIds.has(p.id) && p.age <= YOUTH_MAX_AGE;
 
+/** Avcının haftalık önerisinden alınan gençler: dolgu gençle aynı kilit. */
+export const weeklyIds = new Set<string>();
+export const isLockedWeekly = (p: Pick<PlayerPublic, "id" | "age">) =>
+  weeklyIds.has(p.id) && p.age <= YOUTH_MAX_AGE;
+
 /** Finans sayfasındaki maaş satırı (yenileme teklifi, tazminat, havuz durumu dahil). */
 export function wageOf(
   p: WagePlayer & Pick<PlayerPublic, "firstName" | "lastName" | "position" | "loan">,
@@ -107,10 +112,11 @@ export function wageOf(
       left === 1 ? { salary: salaryOf(p.currentAbility, p.age), seasons: contractOf(p.age) } : null,
     releaseCost: releaseCostOf(p),
     listed: listedPlayers.has(p.id),
-    ...(listedPlayers.has(p.id) || isLockedFiller(p)
+    ...(listedPlayers.has(p.id) || isLockedFiller(p) || isLockedWeekly(p)
       ? {}
       : { quickSalePrice: quickSalePriceOf(p) }),
     ...(isLockedFiller(p) ? { youthFiller: true as const } : {}),
+    ...(isLockedWeekly(p) ? { youthWeekly: true as const } : {}),
   };
 }
 
@@ -170,6 +176,7 @@ export function adjustBudget(clubId: string, amount: number, reason: string, now
 export function sellPlayer(clubId: string, p: WagePlayer, now = Date.now()) {
   const squad = playersByClub.get(clubId) ?? [];
   if (isLockedFiller(p)) return { error: "youth_filler" } as const;
+  if (isLockedWeekly(p)) return { error: "youth_weekly" } as const;
   if (listedPlayers.has(p.id)) return { error: "player_listed" } as const;
   if (squad.length - 1 < SQUAD_MIN) return { error: "squad_too_small" } as const;
   const price = quickSalePriceOf(p);

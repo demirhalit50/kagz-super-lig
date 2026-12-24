@@ -55,6 +55,8 @@ describe("yetenek avcısı uçları (mock)", () => {
       intakeCount: 3,
       fillCount: 2,
       fillAveragePotential: 55,
+      weeklyCount: 0,
+      weeklyAveragePotential: 55,
     });
     expect(scoutOutlook(20, intake)).toMatchObject({ averagePotential: 75, wonderkidChance: 0.05 });
     expect(scoutOutlook(10, intake).averagePotential).toBeGreaterThan(62);

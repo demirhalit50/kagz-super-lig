@@ -11,7 +11,8 @@ import { IdSchema, IsoDateTimeSchema } from "./common";
  *
  * Tek bir yeteneği vardır (1–20). Her sezon başında PAF'a gelen gençlerin **ortalama potansiyelini
  * ve wonderkid ihtimalini** avcının yeteneği belirler (genç **sayısını** altyapı tesisi belirler).
- * Avcısı olmayan kulübe gençler yine gelir ama en zayıf seviyede.
+ * Avcısı olmayan kulübe gençler yine gelir ama en zayıf seviyede. Avcı ayrıca her hafta genç önerir
+ * (`YouthProspectsSchema`; Halit kararı, 2026-12-24); avcısız kulübe öneri gelmez.
  *
  * Görünürlük antrenörle aynıdır: her kulübün avcısının adı, yaşı ve yeteneği herkese açık; maaş
  * ve sözleşme yalnızca kulübün sahibine (`ClubScout`).
@@ -51,6 +52,9 @@ export const ScoutOutlookSchema = z
     fillCount: z.number().int().min(0),
     /** Dolgu gençlerin ortalama potansiyeli. */
     fillAveragePotential: z.number().min(1).max(100),
+    /** Avcının her hafta önereceği genç sayısı (avcı yoksa 0) ve ortalama potansiyelleri. */
+    weeklyCount: z.number().int().min(0),
+    weeklyAveragePotential: z.number().min(1).max(100),
   })
   .strict();
 export type ScoutOutlook = z.infer<typeof ScoutOutlookSchema>;

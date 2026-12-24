@@ -1555,6 +1555,50 @@ export const SETTINGS = {
     description:
       "Dolgu genç: avcının gençleri geldikten sonra PAF kadrosu size kişiye tamamlanır (0: kapalı). Dolgu gençlerin ortalama potansiyeli, wonderkid ve hazır genç ihtimali. Dolgu genç 21 yaşını geçmeden lige satılamaz, bırakılınca havuza girmez",
   },
+  // --- Haftalık geliş (Halit kararı, 2026-12-24; GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş) ---
+  // Sezonda ~22 hafta olduğu için kalite sezonluk gelişten düşüktür: en iyi avcı sezonda ~90 genç
+  // önerir, sezonluk wonderkid ihtimaliyle (%5) bu 4–5 wonderkid ederdi.
+  "youth.weeklyCount": {
+    schema: z
+      .array(
+        z.object({
+          minAbility: z.number().int().min(1).max(20),
+          count: z.number().int().min(0).max(15),
+        }),
+      )
+      .min(1),
+    default: [
+      { minAbility: 1, count: 2 },
+      { minAbility: 8, count: 3 },
+      { minAbility: 15, count: 4 },
+    ],
+    description:
+      "Avcının her hafta önerdiği genç sayısı: yeteneği minAbility ve üstündeki en yüksek basamak geçerli. Avcısız kulübe ve bot kulüplere öneri gelmez",
+  },
+  "youth.weeklyQuality": {
+    schema: z.object({
+      worst: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+      best: z.object({
+        averagePotential: z.number().min(30).max(90),
+        wonderkidChance: z.number().min(0).max(1),
+      }),
+    }),
+    default: {
+      worst: { averagePotential: 55, wonderkidChance: 0 },
+      best: { averagePotential: 68, wonderkidChance: 0.005 },
+    },
+    description:
+      "Haftalık önerilerin kalitesi: avcının yeteneği 1 iken worst, 20 iken best; arası doğrusal (sezonluk gelişinki youth.intakeQuality)",
+  },
+  "youth.weeklyFillMaxPotential": {
+    schema: z.number().int().min(40).max(99),
+    default: 65,
+    description:
+      "Haftalık dolgu gencin en yüksek potansiyeli: gönderip yenisini bekleyerek iyi genç aranamasın. Kadro büyüklüğü ve ortalama potansiyel youth.fill'den",
+  },
   "youth.intakeAges": {
     schema: z.object({
       min: z.number().int().min(15).max(21),

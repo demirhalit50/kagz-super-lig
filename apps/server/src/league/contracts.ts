@@ -10,7 +10,7 @@ import type { Db } from "../db/client";
 import { activeClub } from "../db/active-clubs";
 import { clubs, fixtures, players, seasons } from "../db/schema";
 import { isOnLoan } from "../domain/player-loans";
-import { dropFromLineup, isLockedFiller } from "../domain/youth";
+import { dropFromLineup, isLockedFiller, isLockedWeekly } from "../domain/youth";
 import {
   contractSeasons,
   contractSeasonsLeft,
@@ -104,10 +104,11 @@ export function wageRow(
     ...(renewal ? { renewal } : {}),
     releaseCost: releaseCompensation(player.salary, left, ctx.releaseRate),
     ...(listed ? { listed: true } : {}),
-    ...(player.squad === "first" && !listed && !isLockedFiller(player)
+    ...(player.squad === "first" && !listed && !isLockedFiller(player) && !isLockedWeekly(player)
       ? { quickSalePrice: quickSalePrice(player, ctx.rules, ctx.quickSaleRate) }
       : {}),
     ...(isLockedFiller(player) ? { youthFiller: true as const } : {}),
+    ...(isLockedWeekly(player) ? { youthWeekly: true as const } : {}),
   };
 }
 
@@ -238,8 +239,8 @@ export async function releasePlayer(
       });
     }
     await freePlayer(tx, player, now);
-    // Dolgu genç havuza girmez, ligden ayrılır (havuz dolgu gençlerle dolmasın).
-    if (isLockedFiller(player)) {
+    // Dolgu genç ve haftalık öneriden alınan genç havuza girmez, ligden ayrılır (havuz dolmasın).
+    if (isLockedFiller(player) || isLockedWeekly(player)) {
       await tx
         .update(players)
         .set({ retiredSeason: state.season })
@@ -293,6 +294,12 @@ export async function sellPlayer(
     }
     if (isLockedFiller(player)) {
       throw contractError("youth_filler", "Dolgu genç 21 yaşını geçmeden lige satılamaz");
+    }
+    if (isLockedWeekly(player)) {
+      throw contractError(
+        "youth_weekly",
+        "Avcının haftalık önerisinden gelen genç 21 yaşını geçmeden lige satılamaz",
+      );
     }
     const listed = await listedPlayerIds(tx, clubId);
     if (listed.has(player.id)) {
