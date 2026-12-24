@@ -25,6 +25,10 @@ const smooth = (a: number, b: number, v: number) => {
   return u * u * (3 - 2 * u);
 };
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Görselin gövdesi önden görünen yüze sığar; kalan pay (koltuk altından ele) yan paneldir. */
+const FACE = 0.9;
+/** Yan panelin payı: kolun birleştiği yerde biter. */
+const flank = (y: number) => 1 - smooth(ARM.low - 0.05, ARM.low - 0.005, y);
 
 /** Gövdenin yarı genişliği: bel dar, göğüs geniş. */
 const halfWidth = (y: number) => lerp(0.161, 0.192, smooth(1.16, 1.34, y));
@@ -319,6 +323,18 @@ function along(line: Point[]): (s: number) => Point {
   };
 }
 
+/** Gövdenin görseldeki kenarı, satır satır (yarı ene oran): etek belden dar çizilmiş olabilir. */
+function bodyEdge({ mask, size: n, left, right }: Garment, s: 1 | -1): Float32Array {
+  const mid = (left + right) / 2;
+  const half = (right - left) / 2;
+  const raw = Array.from({ length: n }, (_, y) => {
+    let x = Math.round(mid + s * 0.6 * half);
+    while (x > 0 && x < n - 1 && mask[y * n + x + s]) x += s;
+    return clamp(((x - mid) * s) / half, 0.7, 1);
+  });
+  return Float32Array.from(raw, (_, y) => median(raw.slice(Math.max(0, y - 9), y + 10)));
+}
+
 /** Model noktasının (bakana göre x, m) görseldeki pikseli. */
 export function garmentMap(g: Garment): (x: number, y: number) => Point {
   const { left, right, top, hem } = g;
@@ -327,7 +343,7 @@ export function garmentMap(g: Garment): (x: number, y: number) => Point {
   const row = (y: number) => lerp(hem, top, (y - HEM) / (NECK - HEM));
   const sides = ([-1, 1] as const).map((s) => {
     const v = s > 0 ? g.sleeves.right : g.sleeves.left;
-    return { upper: along(v.upper), start: v.upper[0]![1], lower: v.lower };
+    return { upper: along(v.upper), start: v.upper[0]![1], lower: v.lower, rim: bodyEdge(g, s) };
   });
   return (x, y) => {
     const s = x < 0 ? 0 : 1;
@@ -344,7 +360,12 @@ export function garmentMap(g: Garment): (x: number, y: number) => Point {
       return [lerp(lerp(a[0], b[0], u), px, k), lerp(lerp(a[1], b[1], u), py, k)];
     }
     const edge = smooth(0.158, ARM.from, ax) * smooth(ARM.low - 0.05, ARM.low, y);
-    return [mid + (x / Math.max(halfWidth(y), ax)) * half, lerp(row(y), joint, edge)];
+    // Kenardaki biye ve şerit yana sıvanmasın diye gövde biraz içeride biter; ortası kıpırdamaz.
+    const v = ax / Math.max(halfWidth(y), ax);
+    const rim = 0.98 * side.rim[clamp(Math.round(row(y)), 0, g.size - 1)]!;
+    const inner = v < 0.6 ? v : Math.min(0.6 + ((v - 0.6) * (rim - 0.6)) / (FACE - 0.6), rim);
+    const u = lerp(v, inner, flank(y));
+    return [mid + Math.sign(x) * u * half, lerp(row(y), joint, edge)];
   };
 }
 
@@ -544,6 +565,40 @@ export function neckHole(g: Garment, flat: Float32Array): Uint8Array | null {
 }
 
 /**
+ * Yan panelin rengi, satır satır: formanın kenar bandındaki ortanca renk. İnce biye ve görselin
+ * kenarındaki kırpıntı ortancaya girmez; panel lekesiz, düz bir kumaş olur.
+ */
+function sidePanel(g: Garment, flat: Float32Array, right: boolean): Float32Array {
+  const n = g.size;
+  const mid = (g.left + g.right) / 2;
+  const half = ((g.right - g.left) / 2) * (right ? 1 : -1);
+  const rim = bodyEdge(g, right ? 1 : -1);
+  const tone = new Float32Array(3 * n);
+  const reach = Math.round(0.05 * n);
+  const step = Math.max(1, Math.round(reach / 6));
+  for (let y = 0; y < n; y++)
+    for (let c = 0; c < 3; c++) {
+      const seen: number[] = [];
+      for (let r = -reach; r <= reach; r += step) {
+        const row = Math.round(clamp(y + r, g.top, g.hem - 4));
+        for (let k = 0; k < 9; k++) {
+          const x = Math.round(mid + half * (rim[row]! - 0.03 - 0.025 * k));
+          seen.push(flat[3 * (row * n + clamp(x, 0, n - 1)) + c]!);
+        }
+      }
+      tone[3 * y + c] = median(seen);
+    }
+  const out = new Float32Array(3 * n);
+  for (let y = 0; y < n; y++)
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let r = -reach; r <= reach; r++) sum += tone[3 * clamp(y + r, 0, n - 1) + c]!;
+      out[3 * y + c] = sum / (2 * reach + 1);
+    }
+  return out;
+}
+
+/**
  * Giydirilecek doku (`size`×`size`): renk ve alfa (0: boyun). `mirror`: arka yüz.
  */
 export function drape(
@@ -557,8 +612,10 @@ export function drape(
   const map = garmentMap(g);
   const data = new Uint8ClampedArray(size * size * 4);
   const rgb = new Float32Array(3);
+  const panels = [sidePanel(g, flat, false), sidePanel(g, flat, true)];
   for (let j = 0; j < size; j++) {
     const y = lerp(ATLAS.y1, ATLAS.y0, (j + 0.5) / size);
+    const part = flank(y);
     for (let i = 0; i < size; i++) {
       const world = lerp(-ATLAS.x, ATLAS.x, (i + 0.5) / size);
       const o = 4 * (j * size + i);
@@ -567,8 +624,15 @@ export function drape(
         data[o + 3] = 255;
         continue;
       }
-      const [px, py] = map(mirror ? -world : world, y);
+      const seen = mirror ? -world : world;
+      const [px, py] = map(seen, y);
       cubic(flat, n, px, py, rgb);
+      const side = part * smooth(FACE - 0.008, FACE + 0.008, Math.abs(seen) / halfWidth(y));
+      if (side > 0) {
+        const panel = panels[seen > 0 ? 1 : 0]!;
+        const row = 3 * clamp(Math.round(py), 0, n - 1);
+        for (let c = 0; c < 3; c++) rgb[c] = lerp(rgb[c]!, panel[row + c]!, side);
+      }
       data[o] = rgb[0]!;
       data[o + 1] = rgb[1]!;
       data[o + 2] = rgb[2]!;

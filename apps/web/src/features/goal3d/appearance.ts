@@ -154,8 +154,10 @@ float seamAt(float x){ return mix(-.028,-.078,smoothstep(.15,.24,x)); }
 vec2 unroll(vec3 p){
   float x=abs(p.x),deep=abs(p.z-seamAt(x));
   float half_=mix(.161,.192,smoothstep(1.16,1.34,p.y));
-  float around=atan(x/half_,deep/.125)/1.5708*half_;
-  float bodyX=mix(x,around,.24);
+  float turn=atan(x/half_,deep/.125)/1.5708;
+  float bodyX=mix(x,turn*half_,.24);
+  // Tam yanda dokunun kenarına (yan panele) ulaşır; önü ve arkası olduğu gibi kalır.
+  bodyX=mix(bodyX,half_,smoothstep(.55,.95,turn)*(1.-smoothstep(1.315,1.36,p.y)));
   float arm=smoothstep(.188,.215,x);
   float roll=.5+atan(p.y-1.437,deep)/3.1416;
   float bodyY=p.y-.45*deep*smoothstep(.125,.18,x)*smoothstep(1.44,1.5,p.y);
