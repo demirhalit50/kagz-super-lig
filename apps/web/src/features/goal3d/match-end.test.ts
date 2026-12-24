@@ -11,7 +11,7 @@ import { describePlay, playFrame, trackOf } from "./play-track";
 const matches = mock
   .fixturesWithScores()
   .filter((f) => f.score)
-  .slice(0, 8)
+  .slice(0, 12)
   .map((f) => {
     const { events, lineups } = mock.matchDetail(f);
     const { frames } = mock.matchReplay(f);

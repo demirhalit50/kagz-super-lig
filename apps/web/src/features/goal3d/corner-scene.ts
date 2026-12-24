@@ -307,8 +307,19 @@ export function planCorner(
   };
 }
 
-/** Vuranın topa göre yeri: koyar, geri geri açılır, hızlanarak gelir. */
+/** Bayrak direğinin çevresi atana kapalıdır (dm): yolu ya da vuruş yeri değerse yana kayar. */
+const POLE = 4;
 function taker(c: CornerScene, t: number): [number, number] {
+  const [x, y] = takerPath(c, t);
+  const px = c.x > PITCH_LENGTH / 2 ? PITCH_LENGTH : 0;
+  const py = c.y > PITCH_WIDTH / 2 ? PITCH_WIDTH : 0;
+  const gap = Math.hypot(x - px, y - py);
+  if (gap >= POLE || gap < 0.01) return [x, y];
+  return [px + ((x - px) * POLE) / gap, py + ((y - py) * POLE) / gap];
+}
+
+/** Vuranın topa göre yeri: koyar, geri geri açılır, hızlanarak gelir. */
+function takerPath(c: CornerScene, t: number): [number, number] {
   // Vuruşta top vuran ayağın önündedir.
   const hitX = c.x - c.dx * 5 + c.dy * 2.2 * -c.foot;
   const hitY = c.y - c.dy * 5 - c.dx * 2.2 * -c.foot;
