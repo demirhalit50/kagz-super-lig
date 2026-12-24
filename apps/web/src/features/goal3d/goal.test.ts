@@ -82,8 +82,8 @@ function outside(mesh: THREE.Mesh, ball: Vec) {
   return ray.intersectObject(mesh, false).length > 0;
 }
 
-it("her hız ve yönde top ağın içinde kalır, durur ve yere iner", () => {
-  const goal = goalMesh(52.5);
+it.each([false, true])("top ağın içinde kalır, durur ve yere iner (telefon %s)", (low) => {
+  const goal = goalMesh(52.5, low);
   goal.position.x = 0;
   const bad: string[] = [];
   const mesh = parts(goal);

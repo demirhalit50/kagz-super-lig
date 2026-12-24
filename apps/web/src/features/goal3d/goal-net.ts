@@ -277,12 +277,14 @@ function netGeometry(fine: boolean) {
     at: (u: number, v: number) => Vec,
     width: number,
     height: number,
+    ease = 1,
   ) {
     const base = rest.length / 3;
     for (let i = 0; i <= cols; i++)
       for (let j = 0; j <= rows; j++) {
-        rest.push(...at(i / cols, j / rows));
-        uv.push(((i / cols) * width) / TILE_W, ((j / rows) * height) / TILE_H);
+        const v = (j / rows) ** ease;
+        rest.push(...at(i / cols, v));
+        uv.push(((i / cols) * width) / TILE_W, (v * height) / TILE_H);
         rope.push(0);
         if (i < cols && j < rows) {
           const k = base + i * (rows + 1) + j;
@@ -293,14 +295,16 @@ function netGeometry(fine: boolean) {
   // Ağ halkalara asıldığı için boydan boya hafif kıvrımlıdır; ortada belirgin, bağda sıfır.
   const fold = (s: number, v: number) =>
     0.022 * bow(v) * (Math.sin(s * 9.3) + 0.6 * Math.sin(s * 15.7 + 1.3));
-  const wide = fine ? 44 : 20;
+  const wide = fine ? 44 : 24;
   const backPoint = (u: number, v: number): Vec => {
     const flat = (2 * u - 1) * POST_Z;
     const y = v * roofAt(HEAD_D, flat);
     const d = backAt(y, flat);
     return [d + fold(flat, v), y, (2 * u - 1) * sideAt(d, y)];
   };
-  panel(wide, fine ? 14 : 7, backPoint, 2 * POST_Z, 2.5);
+  // Telefonda sıralar dibe doğru sıklaşır: düşen top seyrek ağın köşesinden taşmaz.
+  const ease = fine ? 1 : 1.5;
+  panel(wide, fine ? 14 : 9, backPoint, 2 * POST_Z, 2.5, ease);
   panel(
     wide,
     fine ? 9 : 4,
@@ -319,7 +323,7 @@ function netGeometry(fine: boolean) {
       const d = u * backAt(y0, POST_Z);
       return [d, y0, s * (sideAt(d, y0) + 0.7 * fold(d * 1.4, v) * bow(u))];
     };
-  for (const s of [-1, 1]) panel(fine ? 12 : 6, fine ? 14 : 7, sidePoint(s), 2.2, 2.45);
+  for (const s of [-1, 1]) panel(fine ? 12 : 6, fine ? 14 : 9, sidePoint(s), 2.2, 2.45, ease);
   // Etek: ağın fazlası taban çubuğunun arkasında çime serilir, kenarı düzensizdir.
   const hem = (s: number) => 0.26 + 0.07 * Math.sin(s * 3.1) + 0.05 * Math.sin(s * 7.7 + 2);
   const lay = (s: number, v: number) => 0.035 + 0.03 * bow(v) * (1 + Math.sin(s * 11));
