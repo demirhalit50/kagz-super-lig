@@ -307,10 +307,10 @@ const RULES = /* glsl */ `
     // yatan açık (yaprağın sırtı parlar). Desen iki yönlüdür; yayın kamerası boyuna şeridi, kale
     // arkası enine şeridi daha çok seçer.
     float graze=1.-.45*clamp(toCam.y,0.,1.);
-    float mow=(lane*(.05+.25*toCam.z)+across*(.075+.20*toCam.x))*graze;
-    vec3 c=mix(vec3(.058,.140,.027),vec3(.093,.187,.033),field.r);
+    float mow=(lane*(.05+.25*toCam.z)+across*(.11+.20*toCam.x))*graze;
+    vec3 c=mix(vec3(.049,.142,.024),vec3(.082,.194,.028),field.r);
     // Koyu şerit mavimsi yeşile, açık şerit sarıya döner.
-    c*=vec3(1.+1.3*mow,1.+mow,1.+.65*mow);
+    c*=vec3(1.+1.25*mow,1.+mow,1.+.5*mow);
     c=mix(c,vec3(.146,.186,.050),field.b*.42);
     // Yıpranan çim önce sararır ve seyrelir; toprağı zemin tane tane açar (groundColour).
     return mix(c,vec3(.150,.168,.062),smoothstep(.10,.75,field.g)*.55);
@@ -462,13 +462,13 @@ const groundColour = (mean: number) => /* glsl */ `
   float dew=pow(max(dot(bounce,lampA),0.),9.)+pow(max(dot(bounce,lampB),0.),9.);
   dew*=(.55+.9*tuft.r)*(.6+.8*field.r)*(1.+.35*lane);
   dew*=mix(.35,1.,uNight)*mix(1.,1.7,uWet);
-  grass+=vec3(.052,.062,.034)*dew*mix(1.,.45+1.1*leaf.g*leaf.g*2.,close);
+  grass+=vec3(.036,.052,.018)*dew*mix(1.,.45+1.1*leaf.g*leaf.g*2.,close);
   // Yıpranma: çimin seyreldiği yerde öbeklerin arasından kumlu toprak görünür.
   float grain=.5*leaf.g+.5*leaf.r;
-  float cover=.44+.86*mix(tuft.r,wide.r,.3)+.20*(grain-.45)*close;
+  float cover=.50+.92*mix(tuft.r,wide.r,.42)+.20*(grain-.45)*close;
   float bare=smoothstep(-.10-detail,.10+detail,field.g-cover);
   bare=max(bare,tuft.a*smoothstep(.05,.30,field.g+.12*(wide.r-.5))*.85);
-  vec3 soil=mix(vec3(.082,.062,.036),vec3(.205,.165,.098),clamp(.15+.75*wide.r+.9*(leaf.b-.35)*close,0.,1.));
+  vec3 soil=mix(vec3(.082,.062,.036),vec3(.235,.195,.122),clamp(.15+.75*wide.r+.9*(leaf.b-.35)*close,0.,1.));
   grass=mix(grass,soil*mix(1.,.62+.38*shade,close)*(1.+.5*relief),bare*real*.86);
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
   grass*=mix(1.,.84,smoothstep(-.1,.1,outside));
@@ -476,11 +476,11 @@ const groundColour = (mean: number) => /* glsl */ `
   grass=mix(artificial,grass,real);
   // Kireç yaprağın üstüne püskürtülür: kenarı öbek öbek saçılır, aralarda yeşil kalır.
   vec2 at=vec2(p.x/${(HALF_L * 2).toFixed(1)}+.5,.5-p.y/${(HALF_W * 2).toFixed(1)});
-  at+=(tuft.gb-.5)*vec2(.00022,.00034);
+  at+=(tuft.gb-.5)*vec2(.00012,.00018);
   vec2 inside=step(vec2(0.),at)*step(at,vec2(1.));
   float paint=texture2D(uMarks,at).r*inside.x*inside.y;
   float ragged=mix(.5,.16,close);
-  paint=smoothstep(.5-ragged,.5+ragged,paint+(leaf.g-.42)*.62*close+(tuft.r-.5)*.35);
+  paint=smoothstep(.5-ragged,.5+ragged,paint+(leaf.g-.42)*.62*close+(tuft.r-.5)*.2);
   paint*=(.92-.14*field.r-.30*smoothstep(.4,.9,field.g))*(1.-.5*bare)*(.80+.36*tuft.r);
   paint*=mix(1.,smoothstep(.02,.30,leaf.g),close*.8);
   grass=mix(grass,vec3(.70,.74,.66)*mix(1.,.62+.38*shade,close),clamp(paint,0.,1.));

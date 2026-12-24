@@ -159,7 +159,8 @@ export function projectedShadows(
       fragmentShader: `varying vec2 vPoint;
      void main(){
        float fall=length(vec2(max(0.,abs(vPoint.x)-.56)*2.27,vPoint.y));
-       gl_FragColor=vec4(.018,.045,.075,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
+       // Çimin kendi koyu yeşili: gölge haritasından gelen gölgeyle aynı renk dursun.
+       gl_FragColor=vec4(.020,.050,.018,${opacity.toFixed(3)}*(1.-smoothstep(.27,1.,fall)));
      }`,
     }),
     groups.length * spans.length * directions.length,

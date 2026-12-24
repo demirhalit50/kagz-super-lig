@@ -387,7 +387,7 @@ export function createGoalScene(
             [-0.94, -0.71],
             [0.94, 0.71],
           ],
-          0.2,
+          0.27,
         )
       : null;
   if (projected) scene.add(projected.mesh);

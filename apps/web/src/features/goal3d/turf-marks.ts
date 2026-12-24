@@ -28,17 +28,25 @@ function streaks(): THREE.CanvasTexture | null {
   if (!g) return null;
   let seed = 77;
   const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
-  // Yatmış, yer yer sökülmüş çim: uzunlamasına ince çizgiler, ortada toprak.
-  for (let i = 0; i < 260; i++) {
-    const y = 32 + (random() - random()) * 26;
-    const x = random() * 200;
-    const soil = Math.abs(y - 32) < 13 && random() < 0.5;
-    g.fillStyle = soil
-      ? `rgba(92,70,40,${0.1 + 0.25 * random()})`
-      : random() < 0.6
-        ? `rgba(14,44,20,${0.1 + 0.22 * random()})`
-        : `rgba(150,176,92,${0.06 + 0.12 * random()})`;
-    g.fillRect(x, y, 20 + random() * 80, 1 + random() * 2);
+  // Yatmış, yer yer sökülmüş çim: uzunlamasına ince çizgiler, ortada dizin ve kramponun açtığı
+  // toprak oluk, iki yanında yığılan çim.
+  for (let i = 0; i < 420; i++) {
+    const y = 32 + (random() - random()) * 25;
+    const x = random() * 210;
+    const middle = 1 - Math.min(1, Math.abs(y - 32) / 13);
+    const pick = random();
+    g.fillStyle =
+      pick < 0.75 * middle
+        ? `rgba(${84 + 40 * random()},${64 + 30 * random()},38,${0.2 + 0.35 * random()})`
+        : pick < 0.72
+          ? `rgba(16,40,12,${0.14 + 0.26 * random()})`
+          : `rgba(158,178,96,${0.08 + 0.16 * random()})`;
+    g.fillRect(x, y, 8 + random() * random() * 90, 0.8 + random() * 1.8);
+  }
+  // Kopup saçılan parçalar.
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = random() < 0.5 ? "rgba(70,52,30,.6)" : "rgba(20,46,14,.5)";
+    g.fillRect(30 + random() * 215, 32 + (random() - random()) * 30, 1 + 2 * random(), 1.4);
   }
   // Uçlara doğru söner.
   g.globalCompositeOperation = "destination-in";
