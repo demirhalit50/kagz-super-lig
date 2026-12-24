@@ -14,6 +14,7 @@ function fakeParam() {
     value: 0,
     setValueAtTime: vi.fn(),
     linearRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
     exponentialRampToValueAtTime: vi.fn(),
     cancelScheduledValues: vi.fn(),
   };
