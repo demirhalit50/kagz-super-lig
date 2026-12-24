@@ -264,7 +264,16 @@ function plan(
   const y = (frames[last]?.ballHeight ?? 0) / 10,
     fall = Math.max(0.4, (frames[last - 1]?.ballHeight ?? 0) / 10 - y);
   let land = (last + clamp(y / (1.4 * fall), 0.1, 1)) * interval;
-  if (aerial || arrive - land < 0.34) land = arrive;
+  // Temas havadayken kaydedilmişse (sıradaki yol yüksekten başlar) o yükseklikte bit.
+  const recorded = (t: number) => {
+    const k = Math.min(frames.length - 1, Math.floor(t / interval + 1e-6));
+    const h = frames[k]?.ballHeight ?? 0;
+    const w = clamp(t / interval - k, 0, 1);
+    return (h + ((frames[k + 1]?.ballHeight ?? h) - h) * w) / 10;
+  };
+  const high = aerial ? 0 : recorded(b.t);
+  const met = high > 0.5 ? high : 0;
+  if (aerial || met || arrive - land < 0.34) land = arrive;
   land = clamp(land, a.t + Math.min(0.5, leg.travel), arrive);
   const context = {
     cross: kick?.type === "cross",
@@ -294,11 +303,11 @@ function plan(
       Math.min(f.least, length * 0.13),
       f.most,
     );
-    const to = air;
-    const from = Math.min(2, (frames[Math.round(a.t / interval)]?.ballHeight ?? 0) / 10);
+    const to = air || met;
+    const from = recorded(a.t);
     const free = (G / 8) * seconds ** 2;
-    const high = clamp(f.lift * free, f.low, f.high);
-    const rise = Math.min(Math.max(0.35, high - 0.55 * (to + from)), 1.35 * free + 0.1);
+    const top = clamp(f.lift * free, f.low, f.high);
+    const rise = Math.min(Math.max(0.35, top - 0.55 * (to + from)), 1.35 * free + 0.1);
     const hops: number[] = [];
     // Top sekerek gelir: her sekme öncekinin yarısı kadar sürer, sonuncusu alıcının önünde biter.
     let rest = arrive - touch;
