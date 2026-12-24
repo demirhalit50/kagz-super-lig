@@ -325,7 +325,9 @@ function takerPath(c: CornerScene, t: number): [number, number] {
   const hitY = c.y - c.dy * 5 - c.dx * 2.2 * -c.foot;
   if (t < c.run) {
     const d = mix(5.5, RUN_UP, smooth(c.placed, c.back, t));
-    return [c.x + c.ax * d, c.y + c.ay * d];
+    // Beklerken ağırlığını bir ayaktan öbürüne verir; koşuya başlarken yerine oturur.
+    const sway = 2.2 * Math.sin(t * 1.7) * smooth(c.placed, c.back, t) * smooth(0, 0.5, c.run - t);
+    return [c.x + c.ax * d - c.ay * sway, c.y + c.ay * d + c.ax * sway];
   }
   const u = clamp((t - c.run) / (c.kick - c.run));
   const k = u ** 1.45;
