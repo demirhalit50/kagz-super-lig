@@ -41,6 +41,10 @@ export function defencePose(
     yaw: 0,
   })) as [Foot, Foot];
   let active = false;
+  let last: GuardCue | undefined;
+  let lastT = -Infinity;
+  /** Duruşun ekrandaki ağırlığı: hedefe yumuşayarak gider. */
+  let held = 0;
   let lastX = 0;
   let lastZ = 0;
   let vx = 0;
@@ -110,7 +114,7 @@ export function defencePose(
   }
 
   function guard(
-    cue: GuardCue | undefined,
+    next: GuardCue | undefined,
     x: number,
     z: number,
     yaw: number,
@@ -118,13 +122,22 @@ export function defencePose(
     dt: number,
     snap: boolean,
   ) {
-    if (!cue || cue.weight <= 0.01) {
+    // Rakip pası bırakıp öteki alana kadar duruş bozulmaz: çabuk çömelir, yavaş doğrulur. Koşmaya
+    // başlayan hemen doğrulur.
+    const fresh = snap || t < lastT || t - lastT > 0.4;
+    lastT = t;
+    if (fresh) active = false;
+    if (next) last = next;
+    const goal = ramp(next?.weight ?? 0, 0.12, 0.55);
+    const pace = Math.hypot(vx, vz);
+    const rate = goal > held ? 13 : next?.kind === "block" ? 20 : 2.6 + 9 * ramp(pace, 3, 5.5);
+    held = fresh ? goal : held + (goal - held) * (1 - Math.exp(-Math.max(0, dt) * rate));
+    const cue = next ?? last;
+    if (!cue || held <= 0.02) {
       active = false;
       return;
     }
-    if (snap) active = false;
-    // Yarım yarım karışan iki yürüyüşte ayak kayar: geçiş kısa tutulur.
-    const w = ramp(cue.weight, 0.12, 0.55);
+    const w = held;
     if (cue.kind === "chase") {
       // Dönüp kalkma: gövde alçalır, omuz dönülen yana düşer, kol dengelemek için açılır.
       active = false;
