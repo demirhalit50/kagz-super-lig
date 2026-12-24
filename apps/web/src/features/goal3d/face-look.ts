@@ -17,7 +17,7 @@ export type Haircut = (typeof HAIRCUTS)[number];
 
 /** Açıktan koyuya değil, eski paletin sırasıyla: tanınan oyuncunun ten tonu yerinde kalır. */
 const SKINS = [
-  0xd2a78e, 0xdfbba4, 0x8f6856, 0x725146, 0x503933, 0xb48a71, 0xdeb29b, 0xa07a65,
+  0xd2a78e, 0xdfbba4, 0x8f6a55, 0x755340, 0x5b4235, 0xb48a71, 0xdeb29b, 0xa07a65,
 ] as const;
 /** Aynı sırayla ton: 0 açık, 1 buğday, 2 koyu. */
 const TONES = [0, 0, 2, 2, 2, 1, 0, 1] as const;
@@ -51,6 +51,51 @@ function blend(a: number, b: number, k: number) {
   return out;
 }
 
+/** Ton başına kafa tipleri (`scripts/face-types.mjs`); köken ile ten birbirini tutar. */
+const HEADS = [
+  ["nordic", "broad", "boyish", "aquiline", "nordic", "broad", "eastasian"],
+  ["levant", "aquiline", "steppe", "mixed", "broad", "levant"],
+  ["westafrican", "sahel", "mixed", "westafrican", "sahel"],
+] as const;
+/** Tek tek oynayan ölçüler ve en büyük ağırlıkları. */
+const AXES = {
+  noseWidth: 0.8,
+  noseHump: 0.9,
+  noseLong: 0.8,
+  noseDepth: 0.7,
+  jawWide: 0.9,
+  chinLong: 0.7,
+  cheekbone: 0.8,
+  fat: 0.75,
+  eyeSize: 0.8,
+  eyeSlope: 0.9,
+  hood: 1,
+  eyeWide: 0.8,
+  lips: 0.7,
+  mouthWide: 0.9,
+  headLong: 0.7,
+  headWide: 0.6,
+  brow: 0.9,
+  ears: 0.9,
+  skewNose: 0.8,
+  skewFace: 0.8,
+} as const;
+
+/** Bir baskın tip, bir ikinci tip ve küçük ölçüler: [biçim, ağırlık]. */
+function headMix(tone: 0 | 1 | 2, age: number, random: () => number): [string, number][] {
+  const types = HEADS[tone];
+  const first = Math.floor(random() * types.length);
+  const second = (first + 1 + Math.floor(random() * (types.length - 1))) % types.length;
+  const lead = 0.68 + 0.3 * random();
+  const mix: [string, number][] = [
+    [types[first]!, lead],
+    [types[second]!, 1 - lead],
+    ["age", 0.9 * age - 0.1],
+  ];
+  for (const [name, reach] of Object.entries(AXES)) mix.push([name, reach * (random() * 2 - 1)]);
+  return mix;
+}
+
 /**
  * `picks`: eski dizinin ten, saç ve göz sıraları. `random` yeni ölçüler için dizinin
  * devamıdır; önceki değerlerin sırası değişmez.
@@ -66,6 +111,7 @@ export function faceLook(
   // Ağartılmış saç koyu tende seyrek ama gerçek: kısa kesimde.
   const bleached = random() < 0.045 && [0, 2, 5].includes(style);
   const jitter = random();
+  const age = Math.pow(random(), 1.4);
   const skin = blend(SKINS[picks.skin]!, tone === 2 ? 0x6a4b40 : 0xc59a80, 0.02 + 0.2 * jitter);
   return {
     skin,
@@ -73,19 +119,9 @@ export function faceLook(
     iris: blend(IRIS[tone][picks.iris]!, 0x2a1a12, 0.35 * random()),
     style: Math.max(0, style),
     tone,
-    /** Alt yüzün uzunluğu, −1…1. */
-    faceLength: random() * 2 - 1,
-    lipFull: Math.min(1, 0.55 * random() + 0.2 * tone + 0.05),
-    browRidge: random() * 2 - 1,
     /** 0 genç, 1 otuzların ortası: çizgi ve göz altı. */
-    age: Math.pow(random(), 1.4),
-    /** −1 dolgun yanak, 1 çökük. */
-    gaunt: random() * 2 - 1,
-    chinWidth: random() * 2 - 1,
-    foreheadHeight: random() * 2 - 1,
-    earOut: random(),
-    nostrils: 0.5 * tone + random() * 1.2 - 0.6,
-    eyeOpen: random(),
+    age,
+    head: headMix(tone, age, random),
     /** Alın saç çizgisinin baş kemiğine göre yüksekliği, metre. */
     hairline: 0.158 + 0.011 * random(),
     freckles: tone === 0 ? Math.max(0, random() * 2 - 1.3) : 0,

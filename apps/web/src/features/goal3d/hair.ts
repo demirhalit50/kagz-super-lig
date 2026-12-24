@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { HAIRCUTS, type Haircut } from "./face-look";
-import { hairRegion, headShape, softNoise } from "./head-shape";
+import { HEAD_GLSL, headLibrary } from "./head-bake";
+import { bell, hairRegion, softNoise } from "./head-shape";
 
 /** Kabuk katmanları. İlk `FAR_LAYERS` katman uzakta tek başına yeter. */
 const LAYERS = 14;
-const FAR_LAYERS = 2;
+const FAR_LAYERS = 3;
 
 type Cut = {
   /** Yanlardaki sıfırın başladığı ve bittiği yükseklik, metre. */
@@ -106,49 +107,58 @@ const shells = new WeakMap<THREE.BufferGeometry, HairShell>();
 export function hairShell(face: THREE.Mesh): HairShell {
   const known = shells.get(face.geometry);
   if (known) return known;
-  face.updateMatrix();
+  const { rest, index, far: sparse } = headLibrary(face);
   const source = face.geometry;
-  const at = source.getAttribute("position"),
-    normals = source.getAttribute("normal"),
-    region = source.getAttribute("uv"),
-    index = source.index!;
-  const turn = new THREE.Matrix3().getNormalMatrix(face.matrix);
-  const points: number[] = [],
-    directions: number[] = [],
-    triangles: number[] = [];
+  const region = source.getAttribute("uv");
+  const roots: number[] = [];
   const slot = new Map<number, number>();
-  const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
-  const n = new THREE.Vector3();
-  for (let i = 0; i < index.count; i += 3) {
-    const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (region.getX(ids[0]!) > 0.16) continue;
-    ids.forEach((id, k) => corner[k]!.fromBufferAttribute(at, id).applyMatrix4(face.matrix));
-    // Alın ve yanaktan bir sıra fazlası alınır; asıl sınırı gölgelendirici çizer.
-    const inside = corner.some(
-      (p) =>
-        p.y > (p.z > 0.052 ? 0.142 : p.z > -0.02 ? 0.062 : 0.022) &&
-        (Math.abs(p.x) < 0.0775 || p.y > 0.118),
-    );
-    if (!inside) continue;
-    for (const [k, id] of ids.entries()) {
-      if (!slot.has(id)) {
-        slot.set(id, points.length / 3);
-        points.push(...corner[k]!.toArray());
-        directions.push(...n.fromBufferAttribute(normals, id).applyMatrix3(turn).normalize());
+  // Alın ve yanaktan bir sıra fazlası alınır; asıl sınırı gölgelendirici çizer.
+  function scalp(list: ArrayLike<number>) {
+    const triangles: number[] = [];
+    for (let i = 0; i < list.length; i += 3) {
+      const ids = [list[i]!, list[i + 1]!, list[i + 2]!];
+      if (region.getX(ids[0]!) > 0.16) continue;
+      const inside = ids.some((id) => {
+        const x = Math.abs(rest[id * 3]!),
+          y = rest[id * 3 + 1]!,
+          z = rest[id * 3 + 2]!;
+        return y > (z > 0.052 ? 0.142 : z > -0.02 ? 0.062 : 0.022) && (x < 0.0775 || y > 0.118);
+      });
+      if (!inside) continue;
+      for (const id of ids) {
+        if (!slot.has(id)) {
+          slot.set(id, roots.length);
+          roots.push(id);
+        }
+        triangles.push(slot.get(id)!);
       }
-      triangles.push(slot.get(id)!);
     }
+    return triangles;
   }
+  const triangles = scalp(index);
+  const coarseTriangles = scalp(sparse);
   const coarse = Array.from({ length: FAR_LAYERS }, (_, i) =>
     Math.round(((i + 1) * LAYERS) / FAR_LAYERS),
   );
   const fine = Array.from({ length: LAYERS }, (_, i) => i + 1).filter((k) => !coarse.includes(k));
   const layers = [...coarse, ...fine];
-  const count = points.length / 3;
+  const count = roots.length;
   const near = new THREE.BufferGeometry();
-  const repeat = (list: number[]) => layers.flatMap(() => list);
-  near.setAttribute("position", new THREE.Float32BufferAttribute(repeat(points), 3));
-  near.setAttribute("normal", new THREE.Float32BufferAttribute(repeat(directions), 3));
+  near.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      layers.flatMap(() => roots.flatMap((id) => [...rest.subarray(id * 3, id * 3 + 3)])),
+      3,
+    ),
+  );
+  // Biçimlenmiş konum ve normal baş dokusundan, yüzdeki köşe numarasıyla okunur.
+  near.setAttribute(
+    "root",
+    new THREE.Float32BufferAttribute(
+      layers.flatMap(() => roots),
+      1,
+    ),
+  );
   near.setAttribute(
     "layer",
     new THREE.Float32BufferAttribute(
@@ -157,11 +167,11 @@ export function hairShell(face: THREE.Mesh): HairShell {
     ),
   );
   const far = new THREE.BufferGeometry();
-  for (const name of ["position", "normal", "layer"])
-    far.setAttribute(name, near.getAttribute(name));
-  const stack = layers.flatMap((_, k) => triangles.map((i) => i + k * count));
-  near.setIndex(stack);
-  far.setIndex(stack.slice(0, triangles.length * FAR_LAYERS));
+  for (const name of ["position", "root", "layer"]) far.setAttribute(name, near.getAttribute(name));
+  const stacked = (list: number[], height: number) =>
+    layers.slice(0, height).flatMap((_, k) => list.map((i) => i + k * count));
+  near.setIndex(stacked(triangles, layers.length));
+  far.setIndex(stacked(coarseTriangles, FAR_LAYERS));
   const shell = { near, far };
   shells.set(source, shell);
   return shell;
@@ -183,13 +193,14 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, profile);
     s.vertexShader =
-      headShape +
+      HEAD_GLSL +
+      bell +
       hairRegion +
-      "attribute float layer;varying vec3 vRoot,vCurl;varying float vTip;\n" +
+      "attribute float layer,root;varying vec3 vRoot,vCurl;varying float vTip;\n" +
       s.vertexShader
         .replace(
           "#include <beginnormal_vertex>",
-          "vec3 objectNormal=shapeNormal(position,normal);\nvec3 grow=objectNormal;",
+          "int id=int(root+.5);\nvec3 objectNormal=shapedNormal(id);\nvec3 grow=objectNormal;",
         )
         .replace(
           "#include <begin_vertex>",
@@ -199,7 +210,7 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
     vCurl=position+grow*len*layer;
     vec3 lay=uSweep-grow*dot(uSweep,grow);
     // Kökte dik çıkan tel, ucuna doğru tarandığı yöne yatar.
-    vec3 transformed=shapeHead(position)+grow*(len*layer*(1.-.18*dot(lay,lay)*layer)+.0004)+lay*len*layer*layer;
+    vec3 transformed=shapedHead(id)+grow*(len*layer*(1.-.18*dot(lay,lay)*layer)+.0004)+lay*len*layer*layer;
     `,
         );
     s.fragmentShader =
@@ -258,6 +269,11 @@ export function shellMaterial(profile: Record<string, THREE.IUniform>) {
         .replace(
           "#include <roughnessmap_fragment>",
           "#include <roughnessmap_fragment>\nroughnessFactor=kind>1.5?.92:.78;",
+        )
+        .replace(
+          "#include <lights_physical_fragment>",
+          // Sıyıran açıda saçın kenarı aynalaşıp gece gri parlıyordu; kıl ışığı kendi rengiyle yayar.
+          "#include <lights_physical_fragment>\nmaterial.specularF90=.12;material.specularColor=vec3(.018)+.10*uHair;",
         )
         .replace(
           "#include <normal_fragment_maps>",

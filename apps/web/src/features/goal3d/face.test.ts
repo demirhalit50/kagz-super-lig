@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { expect, it } from "vitest";
-import { expression, FACE_OFFSET_Y } from "./face";
+import { expression } from "./face";
+import { FACE_OFFSET_Y } from "./head-bake";
 import { modelRig } from "./players";
 
 it("kırpma sırasında açılma ve kısma devreden çıkar, geri sarınca aynı ifade gelir", () => {

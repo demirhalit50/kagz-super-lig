@@ -1,11 +1,5 @@
-import {
-  applyFace,
-  blendNeck,
-  expression,
-  faceMaterial,
-  faceUniforms,
-  FACE_OFFSET_Y,
-} from "./face";
+import { applyFace, blendNeck, expression, faceMaterial, faceUniforms } from "./face";
+import { FACE_OFFSET_Y, farHead, headLibrary, headTexture } from "./head-bake";
 import { faceLook, HAIRCUTS } from "./face-look";
 import type { ActionKind } from "./clip";
 import { bootGeometry, bootFinish } from "./boots";
@@ -446,9 +440,13 @@ export function dressPlayer(
   let kit = kitWithImageNow(wornKit);
   const head = root.getObjectByName("Head");
   const face = head?.getObjectByName("MatchFace") as THREE.Mesh | undefined;
-  const eyes = root.getObjectByName("Eyes");
+  // Ayrıntılı yüz varken paket modelin gözü, kaşı ve saçı hiçbir uzaklıkta çizilmez.
+  const packed = ["Eyes", "Face", "hair_0"].flatMap((name) => root.getObjectByName(name) ?? []);
+  const library = face && headLibrary(face);
+  const baked = library && headTexture(library);
   const profile = {
     uHighFace: { value: !!face },
+    uHead: { value: baked?.texture ?? null },
     ...faceUniforms(),
     ...hairUniforms(),
     uJoy: { value: 0 },
@@ -532,6 +530,8 @@ export function dressPlayer(
     });
   athleteFrame(root);
   let bottoms: ((kit: boolean) => void) | undefined;
+  const nearFace = face && { geometry: face.geometry, material: faceMaterial(face, profile) };
+  const farFace = face && { geometry: farHead(face), material: faceMaterial(face, profile, true) };
   const hair: THREE.MeshStandardMaterial[] = [];
   const boots = bootFinish(
     bootSlot ?? Math.floor(playerLook(identity).seed),
@@ -562,7 +562,7 @@ export function dressPlayer(
     n.frustumCulled = false;
     if (n === face) {
       n.onBeforeRender = headSpace;
-      n.material = faceMaterial(n, profile);
+      n.material = nearFace!.material;
       continue;
     }
     const source = n.material as THREE.MeshStandardMaterial;
@@ -785,6 +785,7 @@ export function dressPlayer(
     if (samePlayer) return;
     blinkSeed = look.seed;
     applyFace(profile, look);
+    baked?.write(look.head);
     grown = applyHaircut(profile, look.style, look.seed, look.hairline);
     profile.uStructure.value.set(look.cheek, look.bridge, look.midface, look.asymmetry);
     profile.uHair.value.set(look.hair);
@@ -828,20 +829,17 @@ export function dressPlayer(
   }
   function applyDetail() {
     if (face) {
-      face.visible = !distant;
-      if (eyes) eyes.visible = distant;
-      profile.uHighFace.value = !distant;
-    }
-    // Uzaktaki paket başı biraz yukarıdadır; kabuk ve parça ona göre kayar.
-    if (short) short.visible = (distant || !face) && grown;
+      // Aynı kafa, daha az üçgen: yaklaşınca yüz değişmez.
+      Object.assign(face, distant ? farFace : nearFace);
+      for (const part of packed) part.visible = false;
+    } else if (short) short.visible = grown;
     if (shell) {
       shell.visible = grown;
-      shell.position.y = distant ? -FACE_OFFSET_Y : 0;
       shell.geometry = distant ? layers!.far : layers!.near;
     }
     for (const g of bootParts) g.setDrawRange(0, distant ? g.userData.distantCount : Infinity);
     if (!extension) return;
-    extension.position.y = distant || !face ? 0 : FACE_OFFSET_Y;
+    extension.position.y = face ? FACE_OFFSET_Y : 0;
     extension.geometry.setDrawRange(
       0,
       distant ? extension.geometry.userData.distantCount : Infinity,
