@@ -553,7 +553,7 @@ export function planReview(a: {
       phases:
         phases.length > 1
           ? phases.map((p) => ({
-              minutes: `${formatMatchMinute(matchClock(p.from, periods))}–${formatMatchMinute(matchClock(p.to - 1, periods))}`,
+              minutes: `${formatMatchMinute(matchClock(p.from + 1, periods))}–${formatMatchMinute(matchClock(p.to - 1, periods))}`,
               setting: settingName(key, p.level),
               good: countFacts(facts, v.good, side, p.from, p.to),
               bad: countFacts(facts, v.bad, side, p.from, p.to),
