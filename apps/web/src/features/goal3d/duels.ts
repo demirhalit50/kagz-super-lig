@@ -319,7 +319,7 @@ export function planDuels(
         distance = returnPass ? 0 : Math.max(distance, 2.6 * free) * ease(0.2, 0.68, wait);
       }
       // Tek pas: top geldiği anda yeniden çıkar. Ayrı bir kontrol topu vuruş yerinden ayırırdı.
-      if (kept && kept.until - kept.from < 0.2 && (!link || release - at < 0.2)) {
+      if (kept && kept.until - kept.from < 0.2 && (!link || release - at < 0.6)) {
         const met = playFrame(frames, at, interval)!.ball;
         if (sent?.passTarget === slot)
           sent.passLane = passLane(sent, frames, interval, at, toWorld(...met));

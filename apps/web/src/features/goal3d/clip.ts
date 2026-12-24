@@ -1453,13 +1453,8 @@ export function alignActions(
           : Math.min(pass ? 0.065 : 0.175, (release - begin) * 0.33);
       const runUp = stationary && gap(at(release - 1.4), incoming.ball) < 0.35;
       a.preparation = { start: begin, ready: release - settle, release, fromX, fromZ, x, z, runUp };
-      // Topun ayaktan çıktığı an izden biliniyorsa gelen yol da güvenilirdir.
-      const known = departure(frames, interval, a, release);
-      if (
-        known !== undefined &&
-        Math.abs(known - release) < 0.02 &&
-        Math.hypot(fromX - ox, fromZ - oz) >= (stationary ? 1.2 : 0.5)
-      )
+      // Ayakta bekleyen top son adımı bekler, hareketli top kendi yolunda gelir.
+      if (Math.hypot(fromX - ox, fromZ - oz) >= (stationary ? 1.2 : 0.5))
         a.preparation.glide = { from: Math.max(0, release - 0.6), dx: x - ox, dz: z - oz };
       if (prior !== undefined) {
         const rebound = aligned.find((b) => b.reboundShot === a.variant)?.flight;

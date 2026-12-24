@@ -44,8 +44,8 @@ export function createBall() {
       if (axis.lengthSq() > 0) mesh.rotateOnWorldAxis(axis.normalize(), angle);
       turned = Math.abs(angle);
     }
-    // Bir karede çeyrek turdan fazla dönen topun deseni göze karışır.
-    skin.spin.value = THREE.MathUtils.smoothstep(turned, 0.7, 2.2);
+    // Bir karede üçte bir turdan fazla dönen topun deseni göze karışır.
+    skin.spin.value = THREE.MathUtils.smoothstep(turned, 1.1, 3);
     skin.press.value.set(0, 0, 0);
     if (press) skin.press.value.copy(press).applyQuaternion(undo.copy(mesh.quaternion).invert());
     mesh.position.set(x, r + height, z);

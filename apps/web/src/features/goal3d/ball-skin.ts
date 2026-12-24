@@ -56,7 +56,7 @@ const PAINT = `
   float groove=1.-smoothstep(.007,.016+px,d);
   skin*=1.-.62*groove*(1.-smoothstep(.02,.12,px));
   // Hızlı dönen topta desen göze karışır.
-  skin=mix(skin,vec3(.70,.73,.77),uSpin*.72);
+  skin=mix(skin,vec3(.80,.83,.87),uSpin*.45);
   diffuseColor.rgb=skin;
 }
 `;
