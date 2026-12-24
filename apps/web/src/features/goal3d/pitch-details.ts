@@ -15,18 +15,49 @@ export function contactShadows() {
   const map = new THREE.DataTexture(data, size, size);
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  // Gövdenin altındaki geniş gölge soluk, kramponun altındaki koyu: koyuluk örnek başına.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute float strength;\nvarying float vStrength;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\nvStrength=strength;",
+      );
+    shader.fragmentShader =
+      "varying float vStrength;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        "#include <map_fragment>\ndiffuseColor.a*=vStrength;",
+      );
+  };
   const mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    material,
     22 * 3 + 2 * 2 + 4 + 2 + 11 + 2,
   );
   mesh.frustumCulled = false;
+  const strength = new THREE.InstancedBufferAttribute(
+    new Float32Array(mesh.instanceMatrix.count).fill(1),
+    1,
+  );
+  mesh.geometry.setAttribute("strength", strength);
   const matrix = new THREE.Matrix4();
-  function put(slot: number, x: number, z: number, width: number, depth: number, angle = 0) {
+  function put(
+    slot: number,
+    x: number,
+    z: number,
+    width: number,
+    depth: number,
+    angle = 0,
+    dark = 1,
+  ) {
     const c = Math.cos(angle),
       s = Math.sin(angle);
     matrix.set(c * width, 0, s * depth, x, 0, 1, 0, 0.012, -s * width, 0, c * depth, z, 0, 0, 0, 1);
     mesh.setMatrixAt(slot, matrix);
+    strength.setX(slot, dark);
+    strength.needsUpdate = true;
   }
   return { mesh, put };
 }

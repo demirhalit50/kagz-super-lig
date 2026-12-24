@@ -415,7 +415,7 @@ export function createTurf(
  * Havanın rengi: gündüz güneşi sıcak olduğu için çimin sarısı kısılır. Yağmurda çim biraz koyulaşır
  * ama griye dönmez, yeşili derinleşir.
  */
-const WEATHER = "mix(vec3(.80,1.,1.22),vec3(1.),uNight)*mix(vec3(1.),vec3(.82,.95,.76),uWet)";
+const WEATHER = "mix(vec3(.80,1.,1.22),vec3(1.),uNight)*mix(vec3(1.),vec3(.86,.94,.88),uWet)";
 
 const groundColour = (mean: number) => /* glsl */ `
   vec3 turfAt=pitchPosition();
@@ -427,7 +427,7 @@ const groundColour = (mean: number) => /* glsl */ `
   vec4 field=turfField(p);
   float outside=max(abs(p.x)-${HALF_L.toFixed(1)},abs(p.y)-${HALF_W.toFixed(1)});
   // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
-  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.);
+  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.,.25);
   vec4 wide=texture2D(uTuft,mat2(.83,.56,-.56,.83)*p/19.7);
   float real=1.-smoothstep(5.7,5.9,outside);
   vec2 slope=((tuft.gb-.5)+.45*(wide.gb-.5)*mat2(.83,.56,-.56,.83))*real;
@@ -448,7 +448,8 @@ const groundColour = (mean: number) => /* glsl */ `
     float pass=abs(fract(wavy.x/1.1)-.5)*1.1;
     grass*=1.-.085*(1.-smoothstep(.02,.07+detail,pass))*smoothstep(.4,.62,wide.r)*(.07/(.07+detail));
   #endif
-  grass*=mix(1.,shade,.40+.60*close);
+  // Uzakta yaprak dokusu yalnızca titrer; dokuyu orada öbekler taşır.
+  grass*=mix(1.,shade,.16+.84*close);
   grass=mix(grass,grass*vec3(1.75,1.2,1.05),smoothstep(.72,.95,leaf.b)*close*.7);
   // Alçak bakışta yaprak uçları ışığı yansıtır: uzaktaki çim biraz açılır.
   float graze=pow(1.-clamp(toCam.y,0.,1.),5.);
@@ -462,13 +463,20 @@ const groundColour = (mean: number) => /* glsl */ `
   float dew=pow(max(dot(bounce,lampA),0.),9.)+pow(max(dot(bounce,lampB),0.),9.);
   dew*=(.55+.9*tuft.r)*(.6+.8*field.r)*(1.+.35*lane);
   dew*=mix(.35,1.,uNight)*mix(1.,1.7,uWet);
-  grass+=vec3(.036,.052,.018)*dew*mix(1.,.45+1.1*leaf.g*leaf.g*2.,close);
+  grass+=vec3(.029,.043,.015)*dew*mix(1.,.45+1.1*leaf.g*leaf.g*2.,close);
   // Yıpranma: çimin seyreldiği yerde öbeklerin arasından kumlu toprak görünür.
   float grain=.5*leaf.g+.5*leaf.r;
-  float cover=.50+.92*mix(tuft.r,wide.r,.42)+.20*(grain-.45)*close;
+  float crumb=tuft.r;
+  #ifndef TURF_LOW
+    crumb=texture2D(uTuft,mat2(.39,-.92,.92,.39)*p/2.3).r;
+  #endif
+  float cover=.50+.92*(.38*tuft.r+.27*wide.r+.35*crumb)+.20*(grain-.45)*close;
   float bare=smoothstep(-.10-detail,.10+detail,field.g-cover);
   bare=max(bare,tuft.a*smoothstep(.05,.30,field.g+.12*(wide.r-.5))*.85);
-  vec3 soil=mix(vec3(.082,.062,.036),vec3(.235,.195,.122),clamp(.15+.75*wide.r+.9*(leaf.b-.35)*close,0.,1.));
+  // Toprağın çevresinde ezilip samana dönmüş, seyrek çim halkası.
+  float thin=smoothstep(-.42-detail,.12+detail,field.g-cover);
+  grass=mix(grass,vec3(.150,.150,.066)*(.55+.9*crumb)*mix(1.,shade,close),thin*real*.55);
+  vec3 soil=mix(vec3(.082,.062,.036),vec3(.235,.195,.122),clamp(.55*wide.r+.45*crumb+.9*(leaf.b-.35)*close,0.,1.));
   grass=mix(grass,soil*mix(1.,.62+.38*shade,close)*(1.+.5*relief),bare*real*.86);
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
   grass*=mix(1.,.84,smoothstep(-.1,.1,outside));
@@ -702,7 +710,7 @@ const BLADE_VERTEX = /* glsl */ `
   toCam/=away;
   float bare=smoothstep(.35,.95,field.g);
   float grown=keep*uGrow*(1.-.75*bare)*(1.-smoothstep(5.2,5.6,outside));
-  float tall=(.032+.024*traits.x)*(.85+.4*field.r)*grown;
+  float tall=(.036+.030*traits.x)*(.85+.4*field.r)*grown;
   // Yaprak hiçbir uzaklıkta bir pikselden ince çizilmez: kamera kayarken titremesin.
   float broad=max(.0032+.0026*traits.y,.62*uPixel*away);
   float turn=(traits.z-.5)*2.2;
@@ -716,9 +724,9 @@ const BLADE_VERTEX = /* glsl */ `
   // Basan ayak yaprağı yatırır ve dışa iter.
   for(int i=0;i<${FEET};i++){
     vec2 off=root-uFeet[i].xy;
-    float push=uFeet[i].z*(1.-smoothstep(.05,.17,length(off)));
-    lean+=normalize(off+vec2(1e-4))*push*1.3;
-    tall*=1.-.62*push;
+    float push=uFeet[i].z*(1.-smoothstep(.04,.15,length(off)));
+    lean+=normalize(off+vec2(1e-4))*push*1.1;
+    tall*=1.-.35*push;
   }
   vLeaf=normalize(vec3(side.y*(traits.x-.5)*1.1+lean.x*.25,1.,-side.x*(traits.x-.5)*1.1+lean.y*.25));
   vec3 transformed=vec3(root.x,${TURF_LEVEL.toFixed(2)},root.y);

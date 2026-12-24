@@ -1040,6 +1040,7 @@ export function createGoalScene(
             (1.0 + flat * 0.79) * (1 - 0.6 * THREE.MathUtils.smoothstep(foot?.y ?? 0, 0.13, 0.65)),
             0.76,
             rig.group.rotation.y,
+            0.62,
           );
 
           // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
@@ -1053,8 +1054,8 @@ export function createGoalScene(
                 shadowCount++,
                 shadowPoint.x,
                 shadowPoint.z,
-                0.28 * w,
-                0.43 * w,
+                0.32 * w,
+                0.5 * w,
                 rig.group.rotation.y,
               );
             }
