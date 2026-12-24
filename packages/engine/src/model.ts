@@ -139,7 +139,7 @@ export const MODEL = {
      * direkt oynayan rakibe −0,23); hattın bütün bedeli bu üç etkiydi. Derin hat (hat < 3) aynı.
      * Ölçümle ayarlandı; Hamıbıra onayı (2026-12-09).
      */
-    highLineShare: 0.42,
+    highLineShare: 0.36,
     /**
      * Uzun topu atan takım geride bekliyorsa yüksek hat daha çok öne çıkmıştır: atan takımın kendi
      * hattı 3'ün altındaki her kademe için paya bu kadar eklenir (hat 2: 0,65; hat 1: 0,8; en çok
@@ -567,7 +567,7 @@ export const MODEL = {
      * Derin hattın önü: ceza sahası çevresine (bant 3) pas derin hatta kolaylaşır. 0.14 → 0,2
      * (0.43.0): derin hat neredeyse bedavaydı (hat 1 ort. +0,03, en kötü rakibe −0,02).
      */
-    lineFront: 0.2,
+    lineFront: 0.17,
     /** Uzun top derin hatta zorlaşır (koşacak boşluk yok), yüksek hatta kolaylaşır (hat başına). */
     longBallLine: 0.06,
     /** Yüksek hattın arkasına atılan topta hız yarışı (hız farkı × hat yüksekliği). */
@@ -595,14 +595,14 @@ export const MODEL = {
      * puan düşükse ×(1+k), yüksekse ÷(1+k). Sabırlı takım boşluğu bulur, aceleci takım bloğa çarpar.
      * TODO(design): öneri.
      */
-    tempoBlock: 0.2,
+    tempoBlock: 0.17,
     /**
      * Presi kıran tempo (kullanıcı kararı, 2026-12-18; motor 0.45.0): yüksek tempolu takım yoğun pres
      * yapan rakibe karşı kendi yarısından ya da orta sahadan (bant 0–2) ileri oynayınca, önde
      * yakalanan rakibe karşı atağın kontraya dönme olasılığı: k × tempo fazlası × pres fazlası
      * (ikisi de dengeden puan; pres yorgunlukla azalır). TODO(design): öneri.
      */
-    tempoBreak: 0.03,
+    tempoBreak: 0.02,
     /** Presin yorgunlukla zayıflaması: takım ort. kondisyonu bu aralıkta 1'den 0'a iner. */
     pressFreshAt: 80,
     pressSpentAt: 45,
@@ -634,7 +634,7 @@ export const MODEL = {
      */
     counterSetupLine: 0.1,
     /** Kontraya açıklık: topu kaybeden takımın yüksek hattı (kademe başına). */
-    counterExposure: 0.22,
+    counterExposure: 0.18,
     /**
      * Kontraya açıklık: topu kaybeden takımın hücumcu anlayışı (puan başına). 0.3 → 0,45 (0.43.0):
      * hücumcu anlayışın son üçte birdeki artısıyla (`defence.support`) birlikte bedeli de büyüdü.
@@ -725,11 +725,11 @@ export const MODEL = {
     rushOpen: 0.5,
     /** Topu tut: pencere içinde, kendi yarısında pas başarısı; rakip pres dengeden her puan
      * düşükse ×(1+k), her puan yüksekse ÷(1+k). */
-    holdPress: 0.04,
+    holdPress: 0.055,
     /** Topu tut: kendi yarısında, rakip pres dengeden her puan düşükse pas başarısı ×(1+k). */
-    holdEase: 0.084,
+    holdEase: 0.07,
     /** Topu tut: pencere içinde güvenli pas, başarı oranı ×(1+k). */
-    holdCalm: 0.1,
+    holdCalm: 0.08,
     /** Topu tut: kondisyon kaybı bu oranda azalır. */
     holdRest: 0.04,
     // --- Markaj: adam adama ---
