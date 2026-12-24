@@ -116,3 +116,32 @@ describe("korner", () => {
     expect(Math.cos(turned.yaw - plain.yaw)).toBeCloseTo(-1);
   });
 });
+
+describe("duran topta ışınlanma yok", () => {
+  it("beklerken, koşarken ve vuruşta kimse bir karede sıçramaz", () => {
+    for (const id of ["fx-1", "fx-2"]) {
+      const fx = mock.fixturesWithScores().find((f) => f.id === id)!;
+      const detail = mock.matchDetail(fx);
+      const record = mock.matchReplay(fx).frames;
+      describePlay(record, detail.events, detail.lineups, true);
+      const subs = detail.events.filter((e) => e.type === "substitution").map((e) => e.t);
+      for (const p of trackOf(record, 0.5).setPieces) {
+        let before = playFrame(record, p.from - 0.5, 0.5)!;
+        for (let t = p.from - 0.45; t < p.kick + 1; t += 0.05) {
+          const now = playFrame(record, t, 0.5)!;
+          // Oyuncu değişikliğinde yuva kenardaki yeni oyuncuya geçer.
+          const swap = subs.some((s) => Math.abs(s - t) < 5);
+          for (const side of swap ? [] : (["home", "away"] as const))
+            for (let slot = 1; slot < 11; slot++) {
+              const [x, y] = spotOf(now, side, slot);
+              if (y > PITCH_WIDTH || y < 0) continue;
+              const [px, py] = spotOf(before, side, slot);
+              if (py > PITCH_WIDTH || py < 0) continue;
+              expect(Math.hypot(x - px, y - py)).toBeLessThan(16);
+            }
+          before = now;
+        }
+      }
+    }
+  });
+});

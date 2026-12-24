@@ -311,7 +311,11 @@ function Replay3DViewer(props: Replay3DViewerProps) {
     };
 
     // Sahne kodu ve dosyalar (model, stadyum, çim) yalnızca burada yüklenir.
-    Promise.all([import("./scene"), import("./assets").then((m) => m.loadGoalAssets())])
+    Promise.all([
+      import("./scene"),
+      import("./assets").then((m) => m.loadGoalAssets()),
+      import("./kit-ready").then((m) => m.prepareKits([home, away], false)),
+    ])
       .then(([{ createGoalScene }, assets]) => {
         if (cancelled) return;
         setLoading(false);

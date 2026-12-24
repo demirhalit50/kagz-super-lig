@@ -537,6 +537,7 @@ export function dressPlayer(
     bootSlot ?? Math.floor(playerLook(identity).seed),
     wornKit.wear === "suit" ? 0x0d0c0c : undefined,
   );
+  const bootParts: THREE.BufferGeometry[] = [];
   for (const side of [1, -1]) {
     const joint = root.getObjectByName(side === 1 ? "foot_l" : "foot_r");
     if (!joint) continue;
@@ -545,7 +546,7 @@ export function dressPlayer(
     const mesh = new THREE.Mesh(geo, boots.material);
     mesh.name = "Boot";
     mesh.castShadow = true;
-
+    bootParts.push(geo);
     joint.add(mesh);
   }
   function headSpace(_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) {
@@ -838,6 +839,7 @@ export function dressPlayer(
       shell.position.y = distant ? -FACE_OFFSET_Y : 0;
       shell.geometry = distant ? layers!.far : layers!.near;
     }
+    for (const g of bootParts) g.setDrawRange(0, distant ? g.userData.distantCount : Infinity);
     if (!extension) return;
     extension.position.y = distant || !face ? 0 : FACE_OFFSET_Y;
     extension.geometry.setDrawRange(

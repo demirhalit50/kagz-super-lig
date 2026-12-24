@@ -359,9 +359,10 @@ export function stageCorner(c: CornerScene, f: PositionFrame, t: number, holds: 
     const gap = Math.hypot(team[2 * slot]! - c.x, team[2 * slot + 1]! - c.y);
     const w =
       loose *
-      smooth(c.set - 0.4, c.set + 0.4, t) *
+      smooth(c.set - 0.4, Math.min(c.set + 1.2, c.back), t) *
       (1 - smooth(c.kick, c.kick + 0.9, t)) *
-      (t < c.back ? 1 - smooth(25, 70, gap) : 1);
+      // Uzaktaysa önce kendi koşar; geri açılma bitene kadar yerine yavaşça çekilir.
+      mix(1 - smooth(25, 70, gap), 1, smooth(c.back - 2.2, c.back, t));
     team[2 * slot] = mix(team[2 * slot]!, x, w);
     team[2 * slot + 1] = mix(team[2 * slot + 1]!, y, w);
   }

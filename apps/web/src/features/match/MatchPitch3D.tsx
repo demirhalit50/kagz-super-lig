@@ -155,12 +155,16 @@ export function MatchPitch3D({
       // hızı düşerse çözünürlüğü kendisi indirir (goal3d/scene.ts › otomatik kalite, 2026-12-21).
       const smoothEdges = true;
       if (!el.getContext("webgl2", { antialias: smoothEdges })) throw new Error("WebGL 2");
-      const [{ createGoalScene }, { loadGoalAssets }] = await Promise.all([
+      const [{ createGoalScene }, { loadGoalAssets }, { prepareKits }] = await Promise.all([
         import("../goal3d/scene"),
         import("../goal3d/assets"),
+        import("../goal3d/kit-ready"),
       ]);
       if (closed) return;
-      const assets = await loadGoalAssets();
+      const [assets] = await Promise.all([
+        loadGoalAssets(),
+        prepareKits([kits.home, kits.away], lowPower),
+      ]);
       if (closed) return;
       const view = createGoalScene(
         el,

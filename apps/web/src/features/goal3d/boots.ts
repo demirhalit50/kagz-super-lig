@@ -140,7 +140,8 @@ export function bootGeometry(side: number) {
     pieces.push(g);
   }
   const mid = (z: number) => side * (127 + 6 * Math.cos(z * 0.025));
-  for (const sole of [true, false]) {
+  // Üst yüzey ilk çizilir: uzakta yalnızca o yeter (`distantCount`).
+  for (const sole of [false, true]) {
     const data: number[] = [],
       indices: number[] = [];
     for (const [row, z] of rows.entries()) {
@@ -194,6 +195,7 @@ export function bootGeometry(side: number) {
     );
   }
   const geometry = mergeGeometries(pieces);
+  geometry.userData.distantCount = pieces[0]!.index!.count;
   for (const p of pieces) p.dispose();
 
   geometry.scale(0.001, 0.001, 0.001);

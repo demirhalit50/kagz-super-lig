@@ -258,8 +258,11 @@ export function stageThrow(s: ThrowScene, f: PositionFrame, t: number, holds: re
     // Bir yöne iki adım, sonra ters yöne: marke edenden kurtulma koşusu. Uçlarda sapma sıfırdır.
     const k = loose * Math.sin(u * Math.PI * 2) * Math.sin(u * Math.PI) * 1.3;
     const team = f[m.side];
-    team[2 * m.slot] = clamp(team[2 * m.slot]! + m.x * k, 3, PITCH_LENGTH - 3);
-    team[2 * m.slot + 1] = clamp(team[2 * m.slot + 1]! + m.y * k, 3, PITCH_WIDTH - 3);
+    // Sahanın dışındaki oyuncu (köşeden yeni vurmuş olabilir) bir anda içeri alınmaz.
+    const x = team[2 * m.slot]!;
+    const y = team[2 * m.slot + 1]!;
+    team[2 * m.slot] = mix(x, clamp(x + m.x, 3, PITCH_LENGTH - 3), k);
+    team[2 * m.slot + 1] = mix(y, clamp(y + m.y, 3, PITCH_WIDTH - 3), k);
   }
 }
 

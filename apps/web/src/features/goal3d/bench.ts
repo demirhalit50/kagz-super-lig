@@ -1,3 +1,4 @@
+import { kitWithImageNow } from "./kit-image";
 import type { MatchEvent, MatchLineups, Side } from "@kagz/shared";
 import * as THREE from "three";
 import type { Signal } from "./intent";
@@ -59,7 +60,7 @@ export function dugouts(home: Kit, away: Kit): THREE.Group {
   const post = new THREE.BoxGeometry(0.09, 2.1, 0.09);
   for (const side of ["home", "away"] as const) {
     const x = benchSign(side) * BENCH_X;
-    const kit = side === "home" ? home : away;
+    const kit = kitWithImageNow(side === "home" ? home : away);
     const g = new THREE.Group();
     g.position.set(x, 0, BENCH_Z);
     const cover = new THREE.Mesh(roof, glass);
@@ -93,7 +94,7 @@ export const coachKit = (kit: Kit, side: Side): Kit => {
   return {
     primary,
     secondary: side === "home" ? "#171c25" : "#2c323b",
-    collarColor: kit.primary,
+    collarColor: kitWithImageNow(kit).primary,
     wear: "suit",
   };
 };

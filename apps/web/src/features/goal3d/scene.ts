@@ -713,7 +713,7 @@ export function createGoalScene(
       // Dar açı yakınlaştırır: uzaktaki tribün de yakındaymış gibi ayrıntılı çizilir.
       stands.setView(
         camera.position,
-        ((opts.lowPower ? 28 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
+        ((opts.lowPower ? 10 : 48) * BASE_FOV) / Math.min(BASE_FOV, camera.fov),
       );
       const track = movement ? trackOf(movement.frames, movement.interval) : null;
       // Son düdükte kazananın tribünü gol gibi coşar, takım önüne gelince yeniden.
@@ -1261,6 +1261,18 @@ export function createGoalScene(
       camPos.lerp(target.pos, k);
       const pan = live && !jump && !cameraCut && mode === "broadcast" ? 1 - Math.exp(-dt * 6.7) : k;
       camLook.lerp(target.look, pan);
+      // Uzun topta kamera yukarı bakar: geniş telefon ekranında da top kadrajdan çıkmaz.
+      if (live && mode === "broadcast" && !shot) {
+        const half = THREE.MathUtils.degToRad(broadcastFov(camera.aspect) * 0.9) * 0.5;
+        const angle = (p: THREE.Vector3) =>
+          Math.atan2(p.y - camPos.y, Math.hypot(p.x - camPos.x, p.z - camPos.z));
+        const lift = angle(ball.mesh.position) - half * 0.78 - angle(camLook);
+        if (lift > 0)
+          camLook.y =
+            camPos.y +
+            Math.tan(angle(camLook) + lift) *
+              Math.hypot(camLook.x - camPos.x, camLook.z - camPos.z);
+      }
       // Öbür açılar oyuncuya zaten yakın; daraltılırsa ayakları kadraj dışında kalır.
       // Gol tekrarında yayın kamerası teleobjektif gibi biraz daha yakın: oyuncular büyür (yayın
       // görünümü, 2026-12-21). Tam maçta kadraj aynı (koridor ve pas açıları ona göre ayarlı).
@@ -1268,7 +1280,8 @@ export function createGoalScene(
         shotFov !== undefined
           ? shotFov
           : mode === "broadcast"
-            ? broadcastFov(camera.aspect) * (opts.continuous ? 0.9 : 0.8)
+            ? broadcastFov(camera.aspect) *
+              (opts.continuous ? 0.9 + 0.2 * THREE.MathUtils.smoothstep(ballHeight, 3, 10) : 0.8)
             : mode === "behindGoal"
               ? THREE.MathUtils.lerp(BASE_FOV, 24, party)
               : BASE_FOV;
@@ -1285,7 +1298,8 @@ export function createGoalScene(
         frustum.setFromProjectionMatrix(
           projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
-        const far = live ? 18 : quality().detailDistance;
+        // Telefonda ayrıntılı baş ve krampon yalnızca yakın planlarda çizilir.
+        const far = live ? (low ? 12 : 18) : quality().detailDistance;
         for (const side of ["home", "away"] as const) {
           for (const { group, setDistant } of teams[side]) {
             if (!group.visible) continue;

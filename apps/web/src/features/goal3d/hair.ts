@@ -4,7 +4,7 @@ import { hairRegion, headShape, softNoise } from "./head-shape";
 
 /** Kabuk katmanları. İlk `FAR_LAYERS` katman uzakta tek başına yeter. */
 const LAYERS = 14;
-const FAR_LAYERS = 4;
+const FAR_LAYERS = 2;
 
 type Cut = {
   /** Yanlardaki sıfırın başladığı ve bittiği yükseklik, metre. */

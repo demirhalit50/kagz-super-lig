@@ -4,6 +4,7 @@ import { stepOffset } from "./placement";
 import { MatchPosture } from "./match-posture";
 import { LYING } from "./care";
 import type { KitCrest } from "./kit";
+import { kitWithImageNow } from "./kit-image";
 import { shotSteps } from "./shot-steps";
 import { airStep } from "./aerial";
 import { fullSwing } from "./cross-kinds";
@@ -99,6 +100,9 @@ export interface PlayerRig {
 /** Kalecinin forması: iki takımın ana renginden en uzak aday (kaleciler de birbirinden ayrı). */
 const KEEPER_COLORS = ["#22c55e", "#facc15", "#a855f7", "#111827", "#06b6d4", "#f472b6"];
 export function keeperKits(home: Kit, away: Kit): Record<Side, Kit> {
+  // Yüklenen forma şablondan başka renkteyse görülen renk esas alınır.
+  home = kitWithImageNow(home);
+  away = kitWithImageNow(away);
   const dist = (a: string, b: string) => {
     const x = new THREE.Color(a);
     const y = new THREE.Color(b);

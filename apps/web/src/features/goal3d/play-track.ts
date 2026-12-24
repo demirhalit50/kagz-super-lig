@@ -138,6 +138,7 @@ const RIVAL_GAP = 93;
 const MATE_GAP = 32;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const smooth = (a: number, b: number, v: number) => {
   const u = clamp((v - a) / (b - a), 0, 1);
   return u * u * (3 - 2 * u);
@@ -684,7 +685,7 @@ export function playFrame(frames: PositionFrame[], t: number, interval = 0.5): P
   const holds = active(track.holds, clock);
   applyHolds(holds, out, clock, f);
   out.t = clock;
-  if (piece && !piece.corner) stageSetPiece(piece, out, t, holds);
+  if (piece && !piece.corner) stageSetPiece(piece, out, t, holds, frames, interval);
   const corner = track.corners.find((c) => t > c.from - GATHER && t < c.land + 1.6);
   if (corner) stageCorner(corner, out, t, holds);
   for (const s of track.throws) if (t > s.start && t < s.end) stageThrow(s, out, t, holds);
@@ -783,8 +784,49 @@ function active(list: Hold[], t: number): Hold[] {
   return list.slice(lo, end);
 }
 
+const bypasses = new WeakMap<SetPiece, Map<string, Float32Array>>();
+const BYPASS_SMOOTH = 2;
+/**
+ * Oyuncunun duran topa göre yönü (açı), zamana yayılmış. Kayıtta topun üstünden geçen oyuncunun
+ * yönü bir anda ters döner; yumuşatılan açıyla topun çevresinden dolanır.
+ */
+function bypassAngle(s: SetPiece, frames: PositionFrame[], interval: number, who: Who, t: number) {
+  let all = bypasses.get(s);
+  if (!all) bypasses.set(s, (all = new Map()));
+  const first = Math.max(0, Math.floor((s.from - 1) / interval));
+  const last = Math.min(frames.length - 1, Math.ceil((s.kick + 2) / interval));
+  const id = `${who.side}${who.slot}`;
+  let smoothed = all.get(id);
+  if (!smoothed) {
+    const raw: number[] = [];
+    for (let i = first; i <= last; i++) {
+      const [x, y] = [frames[i]![who.side][2 * who.slot]!, frames[i]![who.side][2 * who.slot + 1]!];
+      const angle = Math.atan2(y - s.y, x - s.x);
+      const before = raw.at(-1) ?? angle;
+      raw.push(before + Math.atan2(Math.sin(angle - before), Math.cos(angle - before)));
+    }
+    const reach = Math.round(BYPASS_SMOOTH / interval);
+    smoothed = Float32Array.from(raw, (_, i) => {
+      const part = raw.slice(Math.max(0, i - reach), i + reach + 1);
+      return part.reduce((a, b) => a + b, 0) / part.length;
+    });
+    all.set(id, smoothed);
+  }
+  const at = clamp(t / interval - first, 0, smoothed.length - 1);
+  const i = Math.floor(at);
+  const next = smoothed[Math.min(smoothed.length - 1, i + 1)]!;
+  return smoothed[i]! + (next - smoothed[i]!) * (at - i);
+}
+
 /** Duran topta vuran geriden koşar; takım arkadaşı topun üstünde durmaz, rakip 9,15 m'ye açılır. */
-function stageSetPiece(s: SetPiece, f: PlayFrame, t: number, holds: readonly Hold[]) {
+function stageSetPiece(
+  s: SetPiece,
+  f: PlayFrame,
+  t: number,
+  holds: readonly Hold[],
+  frames: PositionFrame[],
+  interval: number,
+) {
   const ready =
     smooth(s.from, s.from + Math.min(2.2, (s.kick - s.from) * 0.6), t) *
     (1 - smooth(s.kick, s.kick + 0.9, t));
@@ -799,17 +841,24 @@ function stageSetPiece(s: SetPiece, f: PlayFrame, t: number, holds: readonly Hol
     for (let slot = 0; slot * 2 + 1 < team.length; slot++) {
       const j = slot * 2;
       // Faulde yerde kalan oyuncu kalkana kadar yerinden itilmez.
-      const down = holds.find((h) => h.side === side && h.slot === slot && t < h.end);
-      const settle = down ? ready * smooth(down.until, down.end, t) : ready;
+      let settle = ready;
+      for (const h of holds)
+        if (h.side === side && h.slot === slot && t < h.end)
+          settle = Math.min(
+            settle,
+            ready * Math.max(1 - smooth(h.start, h.start + 0.7, t), smooth(h.until, h.end, t)),
+          );
       const dx = team[j]! - s.x;
       const dy = team[j + 1]! - s.y;
       const gap = Math.hypot(dx, dy);
       if (side === s.who.side && slot === s.who.slot) {
         // Gerilip bekler, son adımları hızlanarak atar. Topa varınca kayıttaki yerine döner.
-        const near = 1 - smooth(18, 45, gap);
+        const near = 1 - smooth(10, 90, gap);
         const run = clamp((s.kick - t) / RUN_UP_SECONDS, 0, 1);
         const back = 5 + (RUN_UP - 5) * run ** 0.8;
-        const across = 9 * run * (slot % 2 ? 1 : -1);
+        // Beklerken ağırlığını bir ayaktan öbürüne verir.
+        const sway = 2.2 * run * Math.sin(t * 1.7 + slot);
+        const across = 9 * run * (slot % 2 ? 1 : -1) + sway;
         const x = s.x - s.dirX * back - s.dirY * across;
         const y = s.y - s.dirY * back + s.dirX * across;
         team[j] = team[j]! + (x - team[j]!) * near * settle;
@@ -819,11 +868,13 @@ function stageSetPiece(s: SetPiece, f: PlayFrame, t: number, holds: readonly Hol
       if (!slot) continue;
       const need = side === s.who.side ? MATE_GAP : RIVAL_GAP;
       if (gap >= need) continue;
-      const nx = gap > 1 ? dx / gap : -s.dirX;
-      const ny = gap > 1 ? dy / gap : -s.dirY;
-      const push = (need - gap) * settle;
-      team[j] = clamp(team[j]! + nx * push, 1, PITCH_LENGTH - 1);
-      team[j + 1] = clamp(team[j + 1]! + ny * push, 1, PITCH_WIDTH - 1);
+      const angle = bypassAngle(s, frames, interval, { side, slot }, t);
+      // Topun üstünden geçen oyuncu çembere yavaşça alınır; duran oyuncu doğrudan açılır.
+      const turn = Math.atan2(dy, dx) - angle;
+      const across = Math.min(1, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+      const w = settle * smooth(0, need * (0.05 + 0.95 * across), need - gap);
+      team[j] = clamp(mix(team[j]!, s.x + need * Math.cos(angle), w), 1, PITCH_LENGTH - 1);
+      team[j + 1] = clamp(mix(team[j + 1]!, s.y + need * Math.sin(angle), w), 1, PITCH_WIDTH - 1);
     }
   }
 }
