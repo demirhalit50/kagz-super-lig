@@ -116,10 +116,7 @@ export function ballSkin() {
         "#include <roughnessmap_fragment>",
         "float roughnessFactor=mix(roughness,.13,uBallWet);",
       )
-      .replace(
-        "#include <normal_fragment_maps>",
-        RELIEF.replace("ballNormal", "normalMatrix"),
-      );
+      .replace("#include <normal_fragment_maps>", RELIEF.replace("ballNormal", "normalMatrix"));
   };
   return { material, spin, press };
 }

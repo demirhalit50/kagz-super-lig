@@ -806,8 +806,7 @@ export function alignActions(
             const dx = out.ball[0] - hit.ball[0],
               dz = out.ball[1] - hit.ball[1];
             const across =
-              ((hit.ball[0] - px) * dz - (hit.ball[1] - pz) * dx) /
-              Math.max(1, Math.hypot(dx, dz));
+              ((hit.ball[0] - px) * dz - (hit.ball[1] - pz) * dx) / Math.max(1, Math.hypot(dx, dz));
             // İlk örnek henüz hızlanma evresinde kalabilir. Sert şutta
             // vuruştan sonraki ilk 200 ms içindeki ortalama hızı da ölç.
             const strike = !!a.target || a.kind === "strike" || a.kind === "penaltyKick";
@@ -1228,7 +1227,9 @@ export function alignActions(
           runUp: false,
           // Yuvarlanarak ya da sekerek gelen topa vuruluyorsa top kendi yolunda kalır.
           glide:
-            Math.hypot(fromX - x, fromZ - z) > 1.2 ? { from: begin, dx: 0, dz: 0 } : undefined,
+            leg && Math.hypot(fromX - x, fromZ - z) > 1.2
+              ? { from: begin, dx: 0, dz: 0 }
+              : undefined,
         };
         if (leg?.loft && a.slot) {
           // Orta da şut gibi son adımlarla, türünün duruşuyla vurulur.
@@ -1452,7 +1453,13 @@ export function alignActions(
           : Math.min(pass ? 0.065 : 0.175, (release - begin) * 0.33);
       const runUp = stationary && gap(at(release - 1.4), incoming.ball) < 0.35;
       a.preparation = { start: begin, ready: release - settle, release, fromX, fromZ, x, z, runUp };
-      if (!stationary || Math.hypot(fromX - ox, fromZ - oz) >= 1.2)
+      // Topun ayaktan çıktığı an izden biliniyorsa gelen yol da güvenilirdir.
+      const known = departure(frames, interval, a, release);
+      if (
+        known !== undefined &&
+        Math.abs(known - release) < 0.02 &&
+        Math.hypot(fromX - ox, fromZ - oz) >= (stationary ? 1.2 : 0.5)
+      )
         a.preparation.glide = { from: Math.max(0, release - 0.6), dx: x - ox, dz: z - oz };
       if (prior !== undefined) {
         const rebound = aligned.find((b) => b.reboundShot === a.variant)?.flight;
@@ -1640,7 +1647,7 @@ function pathPosition(
   }
   for (const a of actions) {
     const p = a.preparation;
-    if (p && !p.glide && t >= p.start && t <= p.release) return prepareBall(p, t, sign);
+    if (p && t >= (p.glide ? p.release : p.start) && t <= p.release) return prepareBall(p, t, sign);
   }
   for (const { flight: f, sideStep, kind, lineAt } of actions) {
     // Bağlantısız kendi kalesine golde seyrek kareler topu direğin

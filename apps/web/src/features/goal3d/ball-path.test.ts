@@ -55,6 +55,7 @@ describe("topun yolu", () => {
     const step = 0.04;
     let jumps = 0;
     let pushes = 0;
+    let pushed = -1;
     let win = motionWindow(events, lineups, frames, 0.5, 0, false);
     const path: { x: number; z: number; near: number; open: boolean }[] = [];
     for (let t = 20; t < 620; t += step) {
@@ -92,7 +93,11 @@ describe("topun yolu", () => {
       const v = seen.slice(1).map((p, i) => Math.hypot(p.x - seen[i]!.x, p.z - seen[i]!.z) / step);
       if (v[3]! > 1.7 * Math.max(v[2]!, v[4]!) + 15) jumps++;
       const gain = (v[4]! + v[5]! - v[0]! - v[1]!) / 2;
-      if (gain > 6 && Math.min(...seen.map((p) => p.near)) > 1.5) pushes++;
+      if (gain > 6 && Math.min(...seen.map((p) => p.near)) > 1.5) {
+        // Aynı an birkaç örnekte birden görünür.
+        if (t - pushed > 0.35) pushes++;
+        pushed = t;
+      }
     }
     expect(jumps).toBeLessThanOrEqual(1);
     expect(pushes).toBeLessThanOrEqual(3);

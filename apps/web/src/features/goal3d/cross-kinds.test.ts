@@ -82,7 +82,12 @@ describe("havadan uçuş", () => {
       const { reach } = leg.loft!;
       const slope = (s: number) =>
         (loftCurve(leg.loft!, s + 1e-5) - loftCurve(leg.loft!, s - 1e-5)) / 2e-5;
-      expect(slope(reach - 1e-4)).toBeCloseTo(slope(reach + 1e-4), 2);
+      // Sekmede dönüş yolu yalnız kavisin içine doğru, en çok birkaç derece kırar.
+      const kink = slope(reach + 1e-4) - slope(reach - 1e-4);
+      if (leg.loft!.keep) {
+        expect(kink * Math.sign(leg.loft!.bend)).toBeLessThan(0.002);
+        expect(Math.abs(kink)).toBeLessThan(0.25);
+      } else expect(kink).toBeCloseTo(0, 2);
     }
   });
 

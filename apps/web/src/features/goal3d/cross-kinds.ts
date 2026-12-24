@@ -113,8 +113,8 @@ const G = 9.81;
 /** Yolun `s` oranındaki yana sapma / uzunluk. İnişe kadar sabit dönüşle kavis çizer; yere
  * değince dönüş onu biraz daha içeri kırar ve oradan düz gider. */
 export function loftCurve(l: Pick<Loft, "bend" | "reach" | "kick">, s: number) {
-  const m = (4 * l.bend) / (2 - l.reach) ** 2;
   const kick = l.kick ?? 0;
+  const m = (4 * l.bend) / (2 - l.reach + kick * (1 - l.reach)) ** 2;
   if (s >= l.reach) return m * (1 + kick) * (1 - s);
   return (m * s * (2 - l.reach - s / l.reach + kick * (1 - l.reach))) / l.reach;
 }
