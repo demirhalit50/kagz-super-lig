@@ -365,7 +365,8 @@ export function createGoalScene(
   if (referee) bodies.push(referee.rig.group);
   if (edge) bodies.push(...edge.groups);
   bodies.forEach(kitDaylight);
-  // Gece maçında dört projektörden dört soluk gölge (telefonda da).
+  // Gece maçında dört projektörden dört gölge. Masaüstünde ikisi gölge haritasından gelir, gölgesiz
+  // iki dolgu projektörünün gölgesi yere yansıtılır; telefonda dördü de yansıtılır.
   const projected = opts.lowPower
     ? opts.atmosphere?.night
       ? projectedShadows(
@@ -376,10 +377,19 @@ export function createGoalScene(
             [0.62, 0.47],
             [-0.62, 0.47],
           ],
-          0.15,
+          0.24,
         )
       : projectedShadows(bodies)
-    : null;
+    : opts.atmosphere?.night
+      ? projectedShadows(
+          bodies,
+          [
+            [-0.94, -0.71],
+            [0.94, 0.71],
+          ],
+          0.2,
+        )
+      : null;
   if (projected) scene.add(projected.mesh);
 
   const ring = new THREE.Mesh(
@@ -1033,19 +1043,20 @@ export function createGoalScene(
           );
 
           // Kramponun altındaki küçük gölge ayağın kalkmasıyla daralır.
-          if (rig.shadowJoints && (x - bx) ** 2 + (z - bz) ** 2 < 100) {
+          if (rig.shadowJoints && (x - bx) ** 2 + (z - bz) ** 2 < (opts.lowPower ? 100 : 1600)) {
             for (const joint of rig.shadowJoints) {
               joint.getWorldPosition(shadowPoint);
               const w = 1 - THREE.MathUtils.smoothstep(shadowPoint.y, 0.05, 0.23);
-              if (w > 0)
-                shadows.put(
-                  shadowCount++,
-                  shadowPoint.x,
-                  shadowPoint.z,
-                  0.28 * w,
-                  0.43 * w,
-                  rig.group.rotation.y,
-                );
+              if (w <= 0) continue;
+              turf.press(shadowPoint.x, shadowPoint.z, w);
+              shadows.put(
+                shadowCount++,
+                shadowPoint.x,
+                shadowPoint.z,
+                0.28 * w,
+                0.43 * w,
+                rig.group.rotation.y,
+              );
             }
           }
         });
@@ -1314,8 +1325,9 @@ export function createGoalScene(
       const closeUp = !!shot && NEAR_SHOTS.has(shot.kind);
       // Halka oyunu izlerken topu süreni gösterir; kesilen yakın planda gereksizdir.
       if (closeUp) ring.visible = false;
-      turf.update(camera, renderer.domElement.height, camLook);
+      turf.update(camera, renderer.domElement.height, camLook, t);
       shadows.mesh.position.y = turf.pile;
+      if (projected) projected.mesh.position.y = turf.pile;
       projected?.update();
       if (opts.continuous) measurePace();
       else if (replayPace.tick(performance.now(), document.hidden)) lowerQuality();

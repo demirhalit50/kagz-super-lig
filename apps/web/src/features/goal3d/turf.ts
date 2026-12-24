@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { daylight } from "./daylight";
 
 /**
- * Çim (Burak, 2026-12-23: "çimler daha da gerçekçi olsun"). Üç parça aynı renk kuralından çalışır:
+ * Çim (Burak, 2026-12-23: "çimler daha da gerçekçi olsun"). Dört parça aynı renk kuralından çalışır:
  * - `bladeTexels`: kodla üretilen, döşenebilir yaprak dokusu (parlaklık, yükseklik, kuruluk).
  * - `fieldTexels`: sahanın bütününü kaplayan harita (ton farkı, yıpranma, kuru yamalar).
+ * - `tuftTexels`: karış boyu öbekler; yayın kamerasındaki kabartmayı ve yıpranmanın tanesini verir.
  * - `turfBlades`: yakın planda kameranın önünü dolduran gerçek yapraklar.
  * Uzakta yalnızca doku okunur. Rastgelelik sabit tohumdan gelir.
  */
@@ -15,6 +16,11 @@ const HALF_W = 34;
 export const TURF_LEVEL = -0.02;
 /** Yaprak dokusunun bir karesi kaç metre. */
 const BLADE_TILE = 1.5;
+/** Öbek dokusunun bir karesi kaç metre, kaç teksel. */
+const TUFT_TILE = 6;
+const TUFT_PX = 512;
+/** Yaprakları ezen en çok ayak sayısı. */
+const FEET = 12;
 /** Saha haritasının kapladığı alan (m) ve boyutu (teksel). */
 const FIELD_L = 128;
 const FIELD_W = 96;
@@ -107,6 +113,73 @@ export function bladeTexels(size: number): { data: Uint8Array; mean: number } {
   let sum = 0;
   for (let i = 0; i < n; i++) sum += data[i * 4]!;
   return { data, mean: sum / n / 255 };
+}
+
+/**
+ * Çim öbekleri: 8–20 cm'lik kubbeler ve aralarındaki çukurlar. Yaprak dokusu yayın kamerasında
+ * mip'e gömülüp düz halıya dönüyordu; bu ölçek 2–5 cm'lik pikselde de seçilir. R yükseklik
+ * (ortalaması yarım: uzakta renk kaymaz), G ve B eğim (x, z), A krampon söküğü.
+ */
+export function tuftTexels(size = TUFT_PX): Uint8Array<ArrayBuffer> {
+  const random = lehmer(90210);
+  const n = size * size;
+  const metre = size / TUFT_TILE;
+  const wrap = (v: number) => ((v % size) + size) % size;
+  const height = new Float32Array(n);
+  const fine = noise(120, 120, 41);
+  const small = noise(46, 46, 43);
+  const broad = noise(9, 9, 47);
+  for (let i = 0; i < n; i++) {
+    const [u, v] = [(i % size) / size, Math.floor(i / size) / size];
+    height[i] = 0.34 * fine(u, v) + 0.36 * small(u, v) + 0.42 * broad(u, v);
+  }
+  const domes = new Float32Array(n);
+  for (let d = 0; d < 5200; d++) {
+    const [cx, cy] = [random() * size, random() * size];
+    const radius = (0.035 + 0.06 * random() * random()) * metre;
+    const top = 0.35 + 0.65 * random();
+    for (let y = Math.floor(cy - radius); y <= cy + radius; y++)
+      for (let x = Math.floor(cx - radius); x <= cx + radius; x++) {
+        const far = ((x - cx) ** 2 + (y - cy) ** 2) / (radius * radius);
+        if (far >= 1) continue;
+        const i = wrap(y) * size + wrap(x);
+        domes[i] = Math.max(domes[i]!, top * (1 - far));
+      }
+  }
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += height[i]! += 0.62 * domes[i]!;
+  mean /= n;
+  let spread = 0;
+  for (let i = 0; i < n; i++) spread += (height[i]! - mean) ** 2;
+  spread = Math.sqrt(spread / n);
+  // Krampon sökükleri: hilal biçimli, birkaç santimlik kopuklar.
+  const scuff = new Float32Array(n);
+  for (let d = 0; d < 46; d++) {
+    const [cx, cy, turn] = [random() * size, random() * size, random() * Math.PI * 2];
+    const long = (0.045 + 0.075 * random()) * metre;
+    const wide = long * (0.3 + 0.25 * random());
+    const reach = Math.ceil(long + 1);
+    const [c, k] = [Math.cos(turn), Math.sin(turn)];
+    for (let y = -reach; y <= reach; y++)
+      for (let x = -reach; x <= reach; x++) {
+        const a = (x * c + y * k) / long;
+        const b = (y * c - x * k) / wide - 0.6 * a * a;
+        const i = wrap(Math.floor(cy + y)) * size + wrap(Math.floor(cx + x));
+        scuff[i] = Math.max(scuff[i]!, Math.min(1, 1.6 * (1 - a * a - b * b)));
+      }
+  }
+  const data = new Uint8Array(n * 4);
+  const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const at = (dx: number, dy: number) => height[wrap(y + dy) * size + wrap(x + dx)]!;
+      const k = (y * size + x) * 4;
+      data[k] = byte(127.5 + (44 * (at(0, 0) - mean)) / spread);
+      data[k + 1] = byte(127.5 + (58 * (at(1, 0) - at(-1, 0))) / spread);
+      data[k + 2] = byte(127.5 + (58 * (at(0, 1) - at(0, -1))) / spread);
+      data[k + 3] = byte(255 * scuff[y * size + x]!);
+    }
+  return data;
 }
 
 /**
@@ -216,7 +289,7 @@ const RULES = /* glsl */ `
   uniform sampler2D uField;
   uniform sampler2D uMarks;
   // Şeritler ceza sahasına oturur: çizgiden 16,5 m'ye kadar 5,5 m'lik üç şerit, ortada 6 m'lik on
-  // iki. Kenar yumuşak ve biraz dalgalı (biçme makinesinin izi), blok gibi kesilmez.
+  // iki. Kenar bir karıştan dar: silindir çimi bir hatta öbür yana yatırır.
   float turfEdge(float u, float w, float soft){
     float f=fract(u);
     return (mod(floor(u),2.)*2.-1.)*smoothstep(0.,soft,min(f,1.-f)*w);
@@ -230,18 +303,17 @@ const RULES = /* glsl */ `
   float turfCross(vec2 p, float soft){ return turfEdge(p.y/5.667+20., 5.667, soft); }
   vec4 turfField(vec2 p){ return texture2D(uField, p/vec2(${FIELD_L}.,${FIELD_W}.)+.5); }
   vec3 turfColour(vec2 p, vec4 field, float lane, float across, vec3 toCam){
-    // Yaprak biçildiği yöne yatar: kameraya doğru yatan şerit koyu, uzağa yatan parlak görünür.
-    // Şerit sahayı enine keser; en çok yayın kamerasından seçilir, kale arkasından enine izler.
+    // Yaprak biçildiği yöne yatar: kameraya doğru yatan şerit koyu (yaprağın arası görünür), uzağa
+    // yatan açık (yaprağın sırtı parlar). Desen iki yönlüdür; yayın kamerası boyuna şeridi, kale
+    // arkası enine şeridi daha çok seçer.
     float graze=1.-.45*clamp(toCam.y,0.,1.);
-    float mow=lane*(.09+.17*toCam.z)*graze+across*(.022+.09*toCam.x)*graze;
-    vec3 c=mix(vec3(.049,.160,.031),vec3(.068,.196,.035),field.r);
-    c*=1.+mow;
-    c.r*=1.+.18*mow;
-    c=mix(c,vec3(.112,.196,.046),field.b*.34);
-    // Yıpranma: önce sararan ve seyrelen çim, sonra toprak.
-    c=mix(c,vec3(.122,.150,.052),smoothstep(.10,.60,field.g)*.7);
-    c=mix(c,vec3(.116,.106,.052),smoothstep(.5,1.05,field.g)*.6);
-    return c;
+    float mow=(lane*(.05+.25*toCam.z)+across*(.075+.20*toCam.x))*graze;
+    vec3 c=mix(vec3(.058,.140,.027),vec3(.093,.187,.033),field.r);
+    // Koyu şerit mavimsi yeşile, açık şerit sarıya döner.
+    c*=vec3(1.+1.3*mow,1.+mow,1.+.65*mow);
+    c=mix(c,vec3(.146,.186,.050),field.b*.42);
+    // Yıpranan çim önce sararır ve seyrelir; toprağı zemin tane tane açar (groundColour).
+    return mix(c,vec3(.150,.168,.062),smoothstep(.10,.75,field.g)*.55);
   }
 `;
 
@@ -251,7 +323,14 @@ export interface Turf {
    * Yakın plan yapraklarını kameraya ve baktığı yere (`focus`) göre yerleştirir; yaprak
    * seçilmeyecek kadar uzaksa gizler.
    */
-  update(camera: THREE.PerspectiveCamera, pixelHeight: number, focus: THREE.Vector3): void;
+  update(
+    camera: THREE.PerspectiveCamera,
+    pixelHeight: number,
+    focus: THREE.Vector3,
+    time: number,
+  ): void;
+  /** Yere basan ayak: çevresindeki yapraklar bu karede ezilir. `weight` 0–1. */
+  press(x: number, z: number, weight: number): void;
   /** Yapraklar ayaktayken temas gölgeleri onların üstüne çıkar (m); yoksa 0. */
   readonly pile: number;
   dispose(): void;
@@ -268,9 +347,12 @@ export function createTurf(
   const blade = dataTexture(data as Uint8Array<ArrayBuffer>, px, px, sharp);
   blade.wrapS = blade.wrapT = THREE.RepeatWrapping;
   const field = dataTexture(fieldTexels(), FIELD_PX, FIELD_PY, 4);
+  const tuft = dataTexture(tuftTexels(), TUFT_PX, TUFT_PX, sharp);
+  tuft.wrapS = tuft.wrapT = THREE.RepeatWrapping;
   const marks = linesTexture(lowPower, opts.maxTexture);
   const uniforms = {
     uBlade: { value: blade },
+    uTuft: { value: tuft },
     uField: { value: field },
     uMarks: { value: marks },
   };
@@ -279,12 +361,14 @@ export function createTurf(
   material.onBeforeCompile = (shader) => {
     shader.uniforms = Object.assign(shader.uniforms ?? {}, uniforms);
     shader.fragmentShader =
-      `uniform sampler2D uBlade;\n${lowPower ? "#define TURF_LOW\n" : ""}${RULES}` +
+      `uniform sampler2D uBlade;\nuniform sampler2D uTuft;\n${lowPower ? "#define TURF_LOW\n" : ""}${RULES}` +
       shader.fragmentShader
         .replace("#include <map_fragment>", groundColour(mean))
         .replace("#include <roughnessmap_fragment>", GROUND_ROUGHNESS)
         .replace("#include <normal_fragment_maps>", GROUND_BUMP)
-        .replace("#include <lights_physical_fragment>", WET_GLOSS);
+        .replace("#include <lights_physical_fragment>", WET_GLOSS)
+        .replace("#include <lights_fragment_begin>", deepShadows())
+        .replace("#include <lights_fragment_end>", SHADOW_DEPTH);
   };
   material.customProgramCacheKey = () => "turf" + Number(lowPower);
   daylight(material);
@@ -294,26 +378,34 @@ export function createTurf(
   ground.receiveShadow = true;
 
   let blades: ReturnType<typeof turfBlades> | undefined;
+  const feet = Array.from({ length: FEET }, () => new THREE.Vector3());
+  let pressed = 0;
   return {
     ground,
     get pile() {
       return blades?.mesh.visible ? 0.014 : 0;
     },
-    update(camera, pixelHeight, focus) {
+    press(x, z, weight) {
+      if (pressed < FEET) feet[pressed++]!.set(x, z, weight);
+    },
+    update(camera, pixelHeight, focus, time) {
+      for (let i = pressed; i < FEET; i++) feet[i]!.z = 0;
+      pressed = 0;
       const near = nearGround(camera, pixelHeight);
       if (!near) {
         if (blades) blades.mesh.visible = false;
         return;
       }
       if (!blades) {
-        blades = turfBlades(opts.blades, uniforms, material.color);
+        blades = turfBlades(opts.blades, { ...uniforms, uFeet: { value: feet } }, material.color);
         ground.parent?.add(blades.mesh);
       }
-      blades.place(near, focus);
+      blades.place(near, focus, time);
     },
     dispose() {
       blade.dispose();
       field.dispose();
+      tuft.dispose();
       marks.dispose();
     },
   };
@@ -330,42 +422,90 @@ const groundColour = (mean: number) => /* glsl */ `
   vec2 p=turfAt.xz;
   vec3 toCam=normalize(cameraPosition-turfAt);
   float detail=length(fwidth(p));
-  // Yakında yaprak dokusu, orta uzaklıkta aynı dokunun büyütülmüş hali (karış boyu öbekler).
+  // Yakında yaprak dokusu, yayın uzaklığında öbek dokusu.
   float close=1.-smoothstep(.014,.075,detail);
   vec4 field=turfField(p);
   float outside=max(abs(p.x)-${HALF_L.toFixed(1)},abs(p.y)-${HALF_W.toFixed(1)});
-  float soft=.22+detail;
-  vec2 wavy=p+.09*(field.rb-.5);
+  // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
+  vec4 tuft=texture2D(uTuft,p/${TUFT_TILE}.);
+  vec4 wide=texture2D(uTuft,mat2(.83,.56,-.56,.83)*p/19.7);
+  float real=1.-smoothstep(5.7,5.9,outside);
+  vec2 slope=((tuft.gb-.5)+.45*(wide.gb-.5)*mat2(.83,.56,-.56,.83))*real;
+  // Şerit kenarı öbek öbek geçer, cetvelle çekilmiş gibi durmaz.
+  vec2 wavy=p+.05*(field.rb-.5)+.10*(tuft.r-.5)+.07*(wide.rg-.5);
+  float soft=.07+1.2*detail;
   float lane=turfLane(wavy,soft);
   vec4 leaf=texture2D(uBlade,p/${BLADE_TILE.toFixed(1)});
   float shade=leaf.r/${mean.toFixed(4)};
   vec3 grass=turfColour(p,field,lane,turfCross(wavy,soft),toCam);
+  // Kabartma: öbeğin tepesi ışıkta, arası gölgede; kameraya dönük yüzü biraz koyu.
+  float relief=(tuft.r-.5)*.62+(wide.r-.5)*.40-dot(slope,toCam.xz)*.42;
+  grass*=1.+relief*mix(1.,.62,close);
+  // Uzun çimen tepede sarıya, dipte koyu yeşile döner.
+  grass*=1.+vec3(.20,.02,-.10)*(tuft.r+wide.r-1.);
   #ifndef TURF_LOW
-    // Tekrar eden kareyi kırmak için ikinci okuma döndürülmüş ve büyük.
-    float patchy=texture2D(uBlade,mat2(.83,.56,-.56,.83)*p/8.7,.6).r/${mean.toFixed(4)}-1.;
-    grass*=1.+patchy*mix(.34,.22,close);
-    // Silindirin sürüş yönünde bıraktığı ince uzun izler.
-    float roller=texture2D(uBlade,vec2(p.x/4.3,p.y/61.)).r/${mean.toFixed(4)}-1.;
-    grass*=1.+roller*.24*(1.-smoothstep(4.,5.5,outside));
+    // Biçme makinesinin yan yana geçişleri: şeridin içinde yer yer seçilen ince hatlar.
+    float pass=abs(fract(wavy.x/1.1)-.5)*1.1;
+    grass*=1.-.085*(1.-smoothstep(.02,.07+detail,pass))*smoothstep(.4,.62,wide.r)*(.07/(.07+detail));
   #endif
   grass*=mix(1.,shade,.40+.60*close);
   grass=mix(grass,grass*vec3(1.75,1.2,1.05),smoothstep(.72,.95,leaf.b)*close*.7);
   // Alçak bakışta yaprak uçları ışığı yansıtır: uzaktaki çim biraz açılır.
   float graze=pow(1.-clamp(toCam.y,0.,1.),5.);
-  grass+=vec3(.012,.020,.010)*graze;
+  grass+=vec3(.014,.020,.009)*graze;
+  // Çiy: karşı çatıdaki projektörlerin yaprak uçlarındaki parıltısı. Eğimi ve yatışı izler, bu yüzden
+  // düz bir süt tabakası değil, açık şeritte ve öbek tepelerinde dolaşan bir ışıktır.
+  vec3 tilt=normalize(vec3(-slope.x*.9,1.,-slope.y*.9-lane*.05));
+  vec3 bounce=reflect(-toCam,tilt);
+  vec3 lampA=normalize(vec3(-44.,30.,-58.*sign(cameraPosition.z))-turfAt);
+  vec3 lampB=normalize(vec3(44.,30.,-58.*sign(cameraPosition.z))-turfAt);
+  float dew=pow(max(dot(bounce,lampA),0.),9.)+pow(max(dot(bounce,lampB),0.),9.);
+  dew*=(.55+.9*tuft.r)*(.6+.8*field.r)*(1.+.35*lane);
+  dew*=mix(.35,1.,uNight)*mix(1.,1.7,uWet);
+  grass+=vec3(.052,.062,.034)*dew*mix(1.,.45+1.1*leaf.g*leaf.g*2.,close);
+  // Yıpranma: çimin seyreldiği yerde öbeklerin arasından kumlu toprak görünür.
+  float grain=.5*leaf.g+.5*leaf.r;
+  float cover=.44+.86*mix(tuft.r,wide.r,.3)+.20*(grain-.45)*close;
+  float bare=smoothstep(-.10-detail,.10+detail,field.g-cover);
+  bare=max(bare,tuft.a*smoothstep(.05,.30,field.g+.12*(wide.r-.5))*.85);
+  vec3 soil=mix(vec3(.082,.062,.036),vec3(.205,.165,.098),clamp(.15+.75*wide.r+.9*(leaf.b-.35)*close,0.,1.));
+  grass=mix(grass,soil*mix(1.,.62+.38*shade,close)*(1.+.5*relief),bare*real*.86);
   // Saha dışı bandı biraz koyu biçilmiş, 5,8 m'den sonra yapay çim.
   grass*=mix(1.,.84,smoothstep(-.1,.1,outside));
-  vec3 artificial=vec3(.023,.080,.022)*(.75+.25*shade);
-  grass=mix(grass,artificial,smoothstep(5.7,5.9,outside));
-  // Kireç yaprakların üstünde durur: kenarı yaprak boyunca tırtıklı, dipte yeşil kalır.
+  vec3 artificial=vec3(.030,.076,.022)*(.75+.25*shade);
+  grass=mix(artificial,grass,real);
+  // Kireç yaprağın üstüne püskürtülür: kenarı öbek öbek saçılır, aralarda yeşil kalır.
   vec2 at=vec2(p.x/${(HALF_L * 2).toFixed(1)}+.5,.5-p.y/${(HALF_W * 2).toFixed(1)});
+  at+=(tuft.gb-.5)*vec2(.00022,.00034);
   vec2 inside=step(vec2(0.),at)*step(at,vec2(1.));
   float paint=texture2D(uMarks,at).r*inside.x*inside.y;
   float ragged=mix(.5,.16,close);
-  paint=smoothstep(.5-ragged,.5+ragged,paint+(leaf.g-.42)*.62*close);
-  paint*=(.93-.10*field.r-.22*smoothstep(.4,.9,field.g))*mix(1.,smoothstep(.02,.30,leaf.g),close*.8);
-  grass=mix(grass,vec3(.72,.76,.70)*mix(1.,.62+.38*shade,close),paint);
+  paint=smoothstep(.5-ragged,.5+ragged,paint+(leaf.g-.42)*.62*close+(tuft.r-.5)*.35);
+  paint*=(.92-.14*field.r-.30*smoothstep(.4,.9,field.g))*(1.-.5*bare)*(.80+.36*tuft.r);
+  paint*=mix(1.,smoothstep(.02,.30,leaf.g),close*.8);
+  grass=mix(grass,vec3(.70,.74,.66)*mix(1.,.62+.38*shade,close),clamp(paint,0.,1.));
   diffuseColor.rgb*=grass*${WEATHER};
+`;
+
+/**
+ * Projektör gölgesi: çimde yaprakların arası da karanlıkta kaldığı için gölge düz bir zemindekinden
+ * derindir. Işıkların gölge payı burada toplanır, yayılan ışığın tümünden bir pay daha alır. Yalnızca
+ * çimde; oyuncunun üstündeki ışık değişmez.
+ */
+function deepShadows(): string {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin.replace(
+    /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*) : 1\.0;/,
+    `{ float seen=(directLight.visible&&receiveShadow)?$1:1.;
+       directLight.color*=seen; turfSeen*=mix(${SHADOW_FLOOR},1.,seen); }`,
+  );
+  return "float turfSeen=1.;\n" + chunk;
+}
+/** Gölgenin göbeğinde kalan ışık payı (ışığın kendisi ayrıca kesilir). */
+const SHADOW_FLOOR = "mix(.86,.66,uNight)";
+const SHADOW_DEPTH = /* glsl */ `
+  #include <lights_fragment_end>
+  reflectedLight.directDiffuse*=turfSeen;
+  reflectedLight.indirectDiffuse*=turfSeen;
 `;
 
 /**
@@ -388,6 +528,7 @@ const WET_GLOSS = /* glsl */ `
 const GROUND_BUMP = /* glsl */ `
   #include <normal_fragment_maps>
   #ifndef TURF_LOW
+    normal=normalize(normal-(viewMatrix*vec4(slope.x,0.,slope.y,0.)).xyz*.42);
     if(close>.01){
       vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
       vec3 r1=cross(sy,normal), r2=cross(normal,sx);
@@ -486,6 +627,7 @@ export function turfBlades(
     uCentre: { value: LATTICE.map(() => new THREE.Vector2()) },
     uPixel: { value: 0.001 },
     uGrow: { value: 1 },
+    uTime: { value: 0 },
   };
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.92 });
   // Hava ön ayarı zeminin rengini değiştirir; yapraklar aynı renk nesnesini paylaşır.
@@ -497,23 +639,28 @@ export function turfBlades(
        uniform vec2 uCentre[${LATTICE.length}];
        uniform float uPixel;
        uniform float uGrow;
+       uniform float uTime;
+       uniform vec3 uFeet[${FEET}];
        varying vec3 vTurf;
+       varying vec3 vLeaf;
        ${RULES}` +
       shader.vertexShader
         .replace("#include <beginnormal_vertex>", "vec3 objectNormal=vec3(0.,1.,0.);")
         .replace("#include <begin_vertex>", BLADE_VERTEX);
     shader.fragmentShader =
-      "varying vec3 vTurf;\n" +
+      "varying vec3 vTurf;\nvarying vec3 vLeaf;\n" +
       shader.fragmentShader
         .replace("#include <color_fragment>", `diffuseColor.rgb*=vTurf*${WEATHER};`)
         .replace(
           "#include <roughnessmap_fragment>",
           "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.8,uWet);",
         )
-        // Işık yaprağın yüzüne değil zeminin yönüne göre: zeminle aynı parlaklık.
+        .replace("#include <lights_fragment_begin>", deepShadows())
+        .replace("#include <lights_fragment_end>", SHADOW_DEPTH)
+        // Işık çoğunlukla zeminin yönüne göre (zeminle aynı parlaklık), biraz da yaprağın yüzüne.
         .replace(
           "#include <normal_fragment_begin>",
-          "#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);",
+          "#include <normal_fragment_begin>\nnormal=normalize((viewMatrix*vec4(vLeaf,0.)).xyz);",
         );
   };
   daylight(material);
@@ -523,8 +670,9 @@ export function turfBlades(
   mesh.frustumCulled = false;
   return {
     mesh,
-    place(near: NearGround, focus: THREE.Vector3) {
+    place(near: NearGround, focus: THREE.Vector3, time: number) {
       mesh.visible = true;
+      uniforms.uTime.value = time;
       LATTICE.forEach(({ period }, i) => {
         const centre = uniforms.uCentre.value[i]!;
         const reach = near.from + period * 0.36;
@@ -562,6 +710,17 @@ const BLADE_VERTEX = /* glsl */ `
   vec2 side=vec2(-view.y,view.x)*cos(turn)+view*sin(turn);
   // Biçildiği yöne yatar, rastgele de dağılır.
   vec2 lean=vec2(sin(traits.w*40.),cos(traits.y*37.))*.55+vec2(0.,-lane*.35);
+  // Rüzgâr dalga dalga geçer (tam maç üç kat hızlı akar; dalga yavaş tutulur).
+  float gust=sin(dot(root,vec2(1.1,.6))-uTime*1.3+traits.w*1.8);
+  lean+=vec2(.20,.08)*gust;
+  // Basan ayak yaprağı yatırır ve dışa iter.
+  for(int i=0;i<${FEET};i++){
+    vec2 off=root-uFeet[i].xy;
+    float push=uFeet[i].z*(1.-smoothstep(.05,.17,length(off)));
+    lean+=normalize(off+vec2(1e-4))*push*1.3;
+    tall*=1.-.62*push;
+  }
+  vLeaf=normalize(vec3(side.y*(traits.x-.5)*1.1+lean.x*.25,1.,-side.x*(traits.x-.5)*1.1+lean.y*.25));
   vec3 transformed=vec3(root.x,${TURF_LEVEL.toFixed(2)},root.y);
   if(corner>1.5) transformed+=vec3(lean.x*tall,tall,lean.y*tall);
   else transformed.xz+=side*broad*(corner*2.-1.)*step(.001,grown);
@@ -574,5 +733,7 @@ const BLADE_VERTEX = /* glsl */ `
   float tip=step(1.5,corner);
   // Dip gölgede, uç ışıkta; uzaklaştıkça zeminin düz rengine iner.
   float strong=grown*(1.-.6*smoothstep(6.,20.,away));
-  vTurf=colour*mix(1.,mix(.5,1.35+.5*traits.y,tip),strong);
+  // Uç incedir, karşı projektörün ışığı içinden sarı-yeşil geçer.
+  vec3 glow=mix(vec3(1.),vec3(1.38,1.12,.72),tip*(.35+.65*traits.y)*(1.-paint));
+  vTurf=colour*mix(vec3(1.),mix(vec3(.40,.46,.42),(1.30+.62*traits.y)*glow,tip),strong);
 `;
