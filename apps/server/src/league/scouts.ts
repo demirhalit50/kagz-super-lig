@@ -11,7 +11,7 @@ import { and, asc, eq, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { writeAudit } from "../audit/audit";
 import type { Db } from "../db/client";
 import { clubs, facilities, players, scouts } from "../db/schema";
-import { intakePlan, intakeQuality } from "../domain/youth";
+import { intakePlan, intakeQuality, weeklyProspectCount } from "../domain/youth";
 import { contractSeasonsLeft, releaseCompensation } from "../domain/pricing";
 import { HttpError } from "../http/errors";
 import { getSetting } from "../settings/service";
@@ -89,6 +89,9 @@ export async function outlookOf(
     intakeCount,
     fillCount: plan.filled,
     fillAveragePotential: fill.averagePotential,
+    weeklyCount: weeklyProspectCount(ability, await getSetting(db, "youth.weeklyCount")),
+    weeklyAveragePotential: intakeQuality(ability, await getSetting(db, "youth.weeklyQuality"))
+      .averagePotential,
   };
 }
 

@@ -60,6 +60,11 @@ export const scoutsPublic = (): ScoutPublic[] => [...contracts.values()].map((c)
 export const scoutAbilityOf = (clubId: string): number | null =>
   contracts.get(clubId)?.scout.ability ?? null;
 
+/** `youth.weeklyCount` ve `youth.weeklyQuality` varsayılanları: haftalık öneriler. */
+export const weeklyCountOf = (ability: number | null) =>
+  ability === null ? 0 : ability >= 15 ? 4 : ability >= 8 ? 3 : 2;
+const WEEKLY_POTENTIAL = { worst: 55, best: 68 };
+
 /** `youth.fill` varsayılanı: dolgu gençlerin ortalama potansiyeli. */
 const FILL_AVERAGE_POTENTIAL = 55;
 
@@ -83,6 +88,8 @@ export function scoutOutlook(ability: number | null, intake: MockIntake): ScoutO
     intakeCount: intake.count,
     fillCount: intake.fill,
     fillAveragePotential: FILL_AVERAGE_POTENTIAL,
+    weeklyCount: weeklyCountOf(ability),
+    weeklyAveragePotential: lerp(WEEKLY_POTENTIAL.worst, WEEKLY_POTENTIAL.best),
   };
 }
 

@@ -55,6 +55,7 @@ import { analystCounterBonus } from "../league/analyst-effects";
 import { ensureBotAnalysts } from "../league/analyst-shortlist";
 import { ensureBotCoaches } from "../league/coach-shortlist";
 import { runDueDevelopment } from "../league/development";
+import { runYouthWeek } from "../league/youth-weekly";
 import { recordMatchFinance } from "../league/finance";
 import { settleLoansAfterFixture } from "../league/loans";
 import { fixtureManagers } from "../league/managers";
@@ -132,6 +133,8 @@ export interface MatchdaySummary {
   botAnalystsHired: number;
   /** Seçim süresi dolduğu için kendiliğinden sabit sponsor teklifi verilen kulüp sayısı. */
   sponsorsAssigned: number;
+  /** PAF'ın haftalık gelişi yapılan kulüp sayısı. */
+  youthWeekly: number;
   /** Salı Turnuvası: bu çalışmada kaydı açılan, kurası çekilen ve iptal edilen turnuvalar. */
   tournaments: TournamentRun;
   /** Kapandığı için ses sunucusunda silinen maç odaları. */
@@ -148,6 +151,7 @@ export interface MatchdaySummary {
       | "develop"
       | "awards"
       | "playoff"
+      | "youthWeek"
       | "seasonEnd"
       | "auction"
       | "facilities"
@@ -781,6 +785,7 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     botCoachesHired: 0,
     botAnalystsHired: 0,
     sponsorsAssigned: 0,
+    youthWeekly: 0,
     tournaments: { opened: null, drawn: [], cancelled: [] },
     voiceRoomsClosed: [],
     skipped: 0,
@@ -1065,6 +1070,15 @@ export async function runMatchday(db: Db, options: MatchdayOptions = {}): Promis
     summary.botAnalystsHired = await ensureBotAnalysts(db);
   } catch (err) {
     summary.failed.push({ fixtureId: "", step: "botAnalysts", error: message(err) });
+  }
+
+  // --- 6c. PAF'ın haftalık gençleri: eksik kadro dolar, avcı yeni gençler önerir ---
+  // (GAME_DESIGN › PAF takım ve altyapı › Haftalık geliş). Transfer dönemlerinden önce: yaz dönemi
+  // kapanınca gelen sezonluk gençler bu haftanın dolgularının yerine geçebilsin.
+  try {
+    summary.youthWeekly = await runYouthWeek(db, now);
+  } catch (err) {
+    summary.failed.push({ fixtureId: "", step: "youthWeek", error: message(err) });
   }
 
   // --- 7. Transfer dönemleri ---
